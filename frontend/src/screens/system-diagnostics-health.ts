@@ -5,5 +5,6 @@
  */
 import '../components/recorder-health-panel'; // CR-026: per-recorder health cards and thresholds (בריאות ועבודות)
 import '../components/camera-image-health-settings'; // CAMHEALTH091: the camera picture check (off by default), its thresholds and recipients
+import '../components/recording-proof-settings'; // RECORDING-PROOF-2640: the nightly recording proof, its targets and recipients
 import '../components/health-log-export'; // CR-FE-LOGEXPORT-TARIFF-EN-2440 (T033): the redacted log export, with consent
 import '../components/module-health-panel'; // MODULE-HEALTH-2610: health by module, start-up times, the home system components (system.configure)
