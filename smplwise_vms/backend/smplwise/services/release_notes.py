@@ -39,14 +39,38 @@ def _candidates() -> list[Path]:
     return out
 
 
-def read_changelog(path: Path | None = None) -> str | None:
+def changelog_path(path: Path | None = None) -> Path | None:
+    """The first candidate that is a regular file (`path` alone when given), or None."""
     for p in [path] if path is not None else _candidates():
         try:
-            if p.is_file() and p.stat().st_size <= MAX_BYTES:
-                return p.read_text(encoding="utf-8", errors="replace")
+            if p.is_file():
+                return p
         except OSError:
             continue
     return None
+
+
+def read_head(p: Path, limit: int | None = None) -> str | None:
+    """The first `limit` bytes (default MAX_BYTES) of the file as text, or None when it cannot be read. The newest version comes first,
+    so the head is what the readers need. WHATS-NEW-2640: a longer file is cut (its last, partial line dropped), never refused - the
+    add-on changelog had grown to 1.97 MB of the 2 MB cap, and a refused file silently lost the running version's `[platform-restart]`
+    marker. A UTF-8 sequence cut at the edge decodes to the replacement character."""
+    cap = MAX_BYTES if limit is None else limit
+    try:
+        with p.open("rb") as fh:
+            data = fh.read(cap + 1)
+    except OSError:
+        return None
+    cut = len(data) > cap
+    text = data[:cap].decode("utf-8", errors="replace")
+    if cut:
+        text = text[: text.rfind("\n") + 1] if "\n" in text else ""
+    return text.removeprefix("\ufeff")
+
+
+def read_changelog(path: Path | None = None) -> str | None:
+    p = changelog_path(path)
+    return None if p is None else read_head(p)
 
 
 def section(text: str, version: str) -> list[str] | None:

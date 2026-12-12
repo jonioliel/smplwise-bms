@@ -419,6 +419,7 @@ def view(conn: sqlite3.Connection) -> dict[str, Any]:
     permitted = get_setting(conn, K_PERMITTED, "unknown")
     run = conn.execute("SELECT id, state, step, created_at, finished_at, from_version, to_version, error_code, restart_platform FROM update_runs WHERE state NOT IN ('succeeded', 'failed', 'abandoned') ORDER BY created_at DESC LIMIT 1").fetchone()
     from . import platform_restart  # S3: the "restart required" row of Settings and the user-menu dot (owner answer 7)
+    from . import whats_new  # WHATS-NEW-2640: the "What's new" card from the bundled CHANGELOG (imports this module: lazy)
 
     reasons = platform_restart.reasons(conn)
     run_out = None
@@ -430,7 +431,9 @@ def view(conn: sqlite3.Connection) -> dict[str, Any]:
         "checked_at": get_setting(conn, K_CHECKED_AT) or None, "check_result": get_setting(conn, K_RESULT) or None,
         "interval_hours": get_interval(conn), "permitted": permitted if permitted in ("unknown", "yes", "no") else "unknown",
         "apply_enabled": apply_enabled(conn),
-        "notes": [],  # release notes arrive with S4 (CR-021 section 4 point 3)
+        # WHATS-NEW-2640 (CR-021 section 4 point 3): the running version's entry of the bundled CHANGELOG, and while an update is offered
+        # the newer versions' entries that file has (normally none - the newer text is never fetched); services/whats_new.py
+        "notes": whats_new.notes(installed, latest or None, available),
         "requires_platform_restart": bool(reasons), "platform_restart_reasons": reasons,
         "run": run_out,
     }
