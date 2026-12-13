@@ -535,6 +535,14 @@ VIEWING / SHIFT / SELF-HEAL +4, ALARM-PROCEDURE +15 (`incidents/procedure-panel.
 by the same update) and put `.rcol[data-scrolls]` on the scroll allow-list as kind `settings` (a settings page that scrolls only on short
 screens, as the readiness checklist). Follow-ups in section 7.1.
 
+**Entry bundle budget (lead decision 14.12).** The phase B pixel-lane build (Linux dist at `b1eae2971`) measured the entry at 672,413 B
+gzip / 2,301,674 raw: 2,413 B over the 670,000 gzip budget (raw inside), so `bundle-budget --enforce` (the gate's fe_static lane and the
+add-on build) would fail. The entry was 659,348 at `7a243d260` and 665,600 at `5ab41534e`; each row was inside the budget alone. The
++6.8 KB since `5ab41534e` is mostly ALARM-PROCEDURE-2660 (`i18n/incidents.ts`, `api/incidents.ts`, `incidents/store.ts`, in the entry
+through `sw-app`'s incidents store) and a little SHIFT-HANDOVER (`startShift`, the nav rows). `frontend/scripts/gates-baseline.json`:
+`bundle.measured` = this build (672,413 / 2,301,674), `marginPct` 5 -> 1, budget 680,000 / 2,325,000 (about 7.6 KB of headroom instead
+of 707 KB with the 5 % margin). Follow-up in section 7.1.
+
 NOT_RUN on the PC for these merges: the evidence / layout specs of SELF-HEAL, ALARM-PROCEDURE, RECORDING-CERT and MONTHLY (the gate's
 preview / dev / fixture lanes run them), the tablet project, every pixel comparison, the real fpdf2 / WeasyPrint renders (the runner).
 
@@ -707,6 +715,8 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
 - Tokenise the px literals of ALARM-PROCEDURE's `incidents/procedure-panel.ts` (12), `procedures-editor.ts` (1) and
   `investigate-incidents.ts` (+2), and MONTHLY's insights screens (+20 together), then lower the design ratchet's px-literal
   baseline again (it was raised to 25542 for the combined tree, `6fb25c1b8`).
+- Move ALARM-PROCEDURE's procedure texts, API and store parts out of the entry chunk (a lazy chunk), then re-measure the entry and
+  restore the 5 % margin in `frontend/scripts/gates-baseline.json` (cut to 1 % for the combined 2.64.0 tree, section 4.10).
 - A compact report card for short screens that removes the handover report column's scroll (`.rcol[data-scrolls]`, allowed as a
   settings page in `6fb25c1b8`) - an owner idea.
 - The report picker: the frontend `SECTION_IDS` has no `recording` (never had on this train), so a manager cannot untick the
