@@ -12,6 +12,7 @@ import base64
 import datetime as dt
 import hashlib
 import json
+import re
 import threading
 import time
 from dataclasses import replace
@@ -31,6 +32,7 @@ API = "/api/v1"
 UTC = dt.timezone.utc
 # 07:00 in Israel on 1.12.2026 (winter, UTC+2): November has ended, its last night was checked at 04:00
 DEC1 = dt.datetime(2026, 12, 1, 5, 0, tzinfo=UTC)
+DEC2 = dt.datetime(2026, 12, 2, 5, 0, tzinfo=UTC)  # a day later: the night of 30.11 can no longer be checked, whatever its sweep did
 OLDEST = "2026-10-20T22:00:00Z"
 
 
@@ -161,7 +163,7 @@ def test_fine_days_need_a_checked_night_without_gap_and_with_the_target(w):
 def test_nights_never_checked_are_not_checked_never_fine(w):
     for d in month_days()[:10]:
         put(w, "לובי", d)
-    m = model(w)
+    m = model(w, now=DEC2)
     lobby, park = cam_of(m, "לובי"), cam_of(m, "חניון")
     assert lobby["marks"] == "O" * 10 + "N" * 20 and lobby["ok_pct"] == "33.3" and lobby["days_not_checked"] == 20
     assert park["marks"] == "N" * 30 and park["days_checked"] == 0 and park["ok_pct"] == "0.0", "a camera in the system with no checked night"
@@ -169,6 +171,8 @@ def test_nights_never_checked_are_not_checked_never_fine(w):
 
 
 def test_a_camera_gone_mid_month_counts_until_its_last_night_and_an_excluded_one_is_named(w):
+    """Review 13.12 M1 (probe P4): a camera switched off on the 11th still counts its ten nights, but the certificate names it on page 1
+    and is never "clean" - switching a camera off does not buy the green "every camera, every day" sentence."""
     for d in month_days():
         put(w, "לובי", d)
     for d in month_days()[:10]:
@@ -179,16 +183,51 @@ def test_a_camera_gone_mid_month_counts_until_its_last_night_and_an_excluded_one
     m = model(w)
     park = cam_of(m, "חניון")
     assert park["status"] == "removed" and park["in_service_to"] == "2026-11-10" and park["days_in_service"] == 10 and park["ok_pct"] == "100.0"
-    assert park["marks"] == "O" * 10 + "-" * 20
+    assert park["marks"] == "O" * 10 + "-" * 20 and park["left"] is True
     assert m["excluded"] == ["כניסה"] and "כניסה" not in {c["name"] for c in m["cameras"]}
-    assert m["totals"]["clean"] is True and m["totals"]["camera_days"] == 40
+    assert m["left"] == ["חניון"] and m["totals"]["cameras_left"] == 1 and m["totals"]["camera_days"] == 40
+    assert m["totals"]["ok_pct"] == "100.0" and m["totals"]["clean"] is False, "every counted day fine, but a camera left: not clean"
+    he = engine.verdict_sentence(m["totals"], "he")
+    assert he == engine.LABELS["he"]["clean_left"] and he != engine.LABELS["he"]["clean"]
+    assert engine.LABELS["he"]["s_left"].format(names="חניון") in engine.doc_lines({**m, "lang": "he", "code": "C"})
 
 
-def test_a_month_still_running_is_an_interim_certificate_up_to_yesterday(w):
+def test_a_camera_excluded_mid_month_counts_until_its_last_night_and_is_named_too(w):
+    """Excluding a camera mid-month works like switching it off: its days before count, the days after are out of the check, page 1 names
+    it, and the certificate is not clean."""
+    for d in month_days():
+        put(w, "לובי", d)
+        put(w, "חניון", d)
+    for d in month_days()[:12]:
+        put(w, "כניסה", d)
+    with w.db.connection() as conn:
+        rp.save(conn, {"excluded": [w.cams["כניסה"]]})
+    m = model(w)
+    gate = cam_of(m, "כניסה")
+    assert gate["status"] == "excluded" and gate["left"] is True and gate["in_service_to"] == "2026-11-12"
+    assert gate["marks"] == "O" * 12 + "-" * 18 and gate["days_in_service"] == 12 and gate["excluded_now"] is True
+    assert m["left"] == ["כניסה"] and m["excluded"] == [] and m["totals"]["clean"] is False and m["totals"]["camera_days"] == 72
+    notes = engine.camera_notes(gate, m, "en")
+    assert engine.LABELS["en"]["n_left_excluded"].format(d="12.11.2026") in notes and engine.LABELS["en"]["n_excluded_now"] not in notes
+
+
+def test_a_month_still_running_is_an_interim_certificate_up_to_the_last_fully_checked_night(w):
+    """Review 13.12 L5: the period ends at the last night the check has fully covered - not yesterday before the check hour, and not a
+    night whose sweep still has cameras to go."""
     for d in ("2026-12-01", "2026-12-02"):
         put(w, "לובי", d)
     m = model(w, "2026-12", dt.datetime(2026, 12, 3, 8, 0, tzinfo=UTC))
+    assert (m["first_day"], m["last_day"], m["days"], m["complete"]) == ("2026-12-01", "2026-12-01", 1, False), "2.12's sweep is not over"
+    for name in ("חניון", "כניסה"):
+        put(w, name, "2026-12-02")
+    m = model(w, "2026-12", dt.datetime(2026, 12, 3, 8, 0, tzinfo=UTC))
     assert (m["first_day"], m["last_day"], m["days"], m["complete"]) == ("2026-12-01", "2026-12-02", 2, False)
+    m = model(w, "2026-12", dt.datetime(2026, 12, 3, 1, 30, tzinfo=UTC))  # 03:30 local: before the check hour, 2.12 is not checked yet
+    assert m["last_day"] == "2026-12-01"
+    # issued by hand at 00:30 on the 1st (probe P5): November's last night is not checked yet, so the certificate is an interim one
+    november(w)
+    early = model(w, "2026-11", dt.datetime(2026, 11, 30, 22, 30, tzinfo=UTC))
+    assert (early["last_day"], early["complete"], early["totals"]["not_checked_days"]) == ("2026-11-29", False, 1)
     with w.db.connection(mode="read") as conn:
         with pytest.raises(rc.CertificateError) as e:
             rc.build_model(conn, "2026-12", dt.datetime(2026, 11, 30, 23, 0, tzinfo=UTC))  # 01:00 on 1.12 local: no day has ended
@@ -219,6 +258,9 @@ def test_names_that_look_like_addresses_are_masked_and_the_site_name_falls_back(
         set_setting(conn, "handover.site_name", "בית הדוגמה")
     m = model(w)
     assert cam_of(m, "cam •••")["name"] == "cam •••" and "192.0.2" not in json.dumps(m)
+    for typed, shown in (("door fe80::1", "door •••"), ("2001:db8:0:0:0:0:0:1 gate", "••• gate"), ("aa:bb:cc:dd:ee:ff", "•••"),
+                         ("לובי 12:30", "לובי 12:30"), ("Lobby :: 2", "Lobby :: 2")):
+        assert rc.safe_name(typed) == shown, typed
     assert m["site"] == "בית הדוגמה"
     with w.db.connection() as conn:
         rp.save(conn, {rp.SITE_NAME_KEY: "מגדל הים"})
@@ -282,16 +324,95 @@ def test_the_qr_is_checkable_offline_with_the_public_key_alone(w):
     assert fields["ok_pct"] == "93.2" and fields["month"] == "2026-11" and fields["not_checked_days"] == "1"
 
 
-def test_a_changed_stored_model_no_longer_verifies(w):
+def _not_valid_everywhere(w, cert_id: str, code: str, reason: str, qr_names_this_row: bool = True) -> None:
+    """Review 13.12 H2: a stored row that fails the one integrity check reads "not valid" on every path - the history, the details, the
+    verification by code, QR and file - shows no numbers, and no PDF is made from it."""
+    renders: list[dict] = []
+    cert_pdf.set_renderer(lambda m: renders.append(m) or b"%PDF-1.7 must not be made")
+    with w.db.connection(mode="read") as conn:
+        row = rc.get_row(conn, cert_id)
+        entry = next(e for e in rc.list_entries(conn, signing.load_keyring(w.settings)) if e["id"] == cert_id)
+        assert entry["valid"] is False and entry["problem"] == reason and entry["totals"] is None, entry
+        d = rc.detail(conn, row, w.settings)
+        assert d["signature"]["valid"] is False and d["model"] is None and d["qr"] is None and d["totals"] is None and d["problem"] == reason
+        v = rc.verify_code(conn, w.settings, code)
+        assert v["found"] and v["valid"] is False and v["reason"] == reason and v["certificate"]["totals"] is None and v["site"] == ""
+        q = rc.verify_qr(conn, w.settings, rc.qr_text(row["statement"], json.loads(row["signature_json"])))
+        if qr_names_this_row:
+            assert q["valid"] is False and q["certificate"]["id"] == cert_id and q["certificate"]["valid"] is False
+        else:  # the row carries another certificate's genuine QR: it verifies as THAT certificate, never as this row
+            assert q["certificate"]["id"] != cert_id
+    with pytest.raises(rc.CertificateError) as e:
+        rc.pdf_bytes(w.db, w.settings, row, "he")
+    assert e.value.code == "invalid" and renders == []
+    assert rc.attachment(w.db, w.settings, row["month"], "he") is None
+    r = w.c.get(f"{API}/recording-proof/certificates/{cert_id}/pdf")
+    assert r.status_code == 409 and r.json()["code"] == "certificate_invalid"
+    lst = w.c.get(f"{API}/recording-proof/certificates").json()["certificates"]
+    assert next(c for c in lst if c["id"] == cert_id)["valid"] is False
+    one = w.c.get(f"{API}/recording-proof/certificates/{cert_id}").json()
+    assert one["signature"]["valid"] is False and one["model"] is None
+
+
+def test_a_changed_stored_model_is_not_valid_anywhere_also_in_the_details(w):
+    """Probe P1: model_json edited - verification said `model_changed`, but the details dialog still showed a green "signature valid"
+    badge over the altered numbers. Now every path says not valid."""
     november(w)
     row = _issue(w)
     with w.db.connection() as conn:
         m = json.loads(row["model_json"])
         m["totals"]["ok_pct"] = "100.0"
         conn.execute("UPDATE recording_certificates SET model_json = ? WHERE id = ?", (json.dumps(m), row["id"]))
+    _not_valid_everywhere(w, row["id"], row["code"], "model_changed")
+
+
+def test_the_totals_shown_come_from_the_signed_statement_never_from_the_totals_column(w):
+    """Probe P2: totals_json edited to 100 % (really 93.2 %): the history, the details and the verification answer still show 93.2 %
+    and the certificate stays valid - the column is never read as evidence."""
+    november(w)
+    row = _issue(w)
+    with w.db.connection() as conn:
+        forged = {**json.loads(row["totals_json"]), "ok_pct": "100.0", "ok_days": 74, "gaps": 0, "clean": True}
+        conn.execute("UPDATE recording_certificates SET totals_json = ? WHERE id = ?", (json.dumps(forged), row["id"]))
     with w.db.connection(mode="read") as conn:
-        v = rc.verify_code(conn, w.settings, row["code"])
-    assert v["found"] and v["valid"] is False and v["reason"] == "model_changed"
+        entry = rc.list_entries(conn, signing.load_keyring(w.settings))[0]
+        assert entry["valid"] is True and entry["totals"]["ok_pct"] == "93.2" and entry["totals"]["ok_days"] == 69 and entry["totals"]["clean"] is False
+        assert rc.detail(conn, rc.get_row(conn, row["id"]), w.settings)["totals"]["ok_pct"] == "93.2"
+        for v in (rc.verify_code(conn, w.settings, row["code"]),
+                  rc.verify_qr(conn, w.settings, rc.qr_text(row["statement"], json.loads(row["signature_json"])))):
+            assert v["valid"] is True and v["certificate"]["totals"]["ok_pct"] == "93.2" and v["certificate"]["totals"]["gaps"] == 3
+
+
+def test_a_statement_copied_from_another_month_is_not_valid(w):
+    """Probe P3: October's statement, signature and model copied into November's row (a genuine signature over the wrong month) - caught by
+    the statement's month and id against the row."""
+    november(w)
+    for d in month_days("2026-10"):
+        put(w, "לובי", d)
+    october = _issue(w, "2026-10")
+    nov = rc.issue(w.db, w.settings, "2026-11", trigger="manual", now=DEC1 + dt.timedelta(minutes=5))
+    with w.db.connection() as conn:
+        conn.execute("UPDATE recording_certificates SET statement = ?, signature_json = ?, model_json = ?, model_sha256 = ? WHERE id = ?",
+                     (october["statement"], october["signature_json"], october["model_json"], october["model_sha256"], nov["id"]))
+    _not_valid_everywhere(w, nov["id"], nov["code"], "row_changed", qr_names_this_row=False)
+    with w.db.connection(mode="read") as conn:  # the code column copied too: still caught (the id and month of the statement)
+        conn_row = rc.get_row(conn, nov["id"])
+        assert rc.integrity({**conn_row, "code": october["code"]}, signing.load_keyring(w.settings))["reason"] == "row_changed"
+        assert rc.verify_code(conn, w.settings, october["code"])["valid"] is True, "October itself is untouched"
+
+
+def test_an_unsigned_column_changed_in_the_row_is_caught_too(w):
+    november(w)
+    row = _issue(w, trigger="auto")
+    ring = signing.load_keyring(w.settings)
+    assert rc.integrity(row, ring, json.loads(row["model_json"]))["ok"] is True
+    for change in ({"complete": 0}, {"first_day": "2026-11-02"}, {"issued_at": "2026-12-01T06:00:00Z"}, {"kid": "ffffffffffffffff"},
+                   {"month": "2026-10"}):
+        assert rc.integrity({**row, **change}, ring)["reason"] == "row_changed", change
+    assert rc.integrity({**row, "trigger": "manual"}, ring, json.loads(row["model_json"]))["reason"] == "row_changed", "the trigger is in the model"
+    assert rc.integrity({**row, "statement": row["statement"].replace("|93.2|", "|99.9|")}, ring)["ok"] is False
+    assert rc.integrity({**row, "signature_json": "{"}, ring)["reason"] == "statement_changed"
+    assert rc.integrity(row, None)["reason"] == "unknown_key", "no keyring: nothing is taken as this installation's"
 
 
 def test_the_pdf_is_stored_once_and_an_uploaded_copy_is_checked_byte_for_byte(w):
@@ -309,6 +430,7 @@ def test_the_pdf_is_stored_once_and_an_uploaded_copy_is_checked_byte_for_byte(w)
     assert data == again and sha == sha2 and len(calls) == 1, "rendered once, then the stored file"
     m = calls[0]
     assert m["lang"] == "he" and m["code"] == rc.code_text(row["code"]) and m["qr"].startswith(row["statement"]) and "private" not in json.dumps(m)
+    assert "public_key" not in m and m["kid"] == row["kid"], "review 13.12 H1: the document prints the key id, never a key to trust"
     with w.db.connection(mode="read") as conn:
         ok = rc.verify_file(conn, w.settings, data)
         assert ok["found"] and ok["valid"] and ok["file"] == {"sha256": sha, "bytes": len(data), "lang": "he"}
@@ -349,7 +471,7 @@ def test_a_second_certificate_of_the_month_keeps_the_first_and_says_which_is_new
     put(w, "חניון", "2026-11-05")  # the missing night arrives later (a late check)
     second = rc.issue(w.db, w.settings, "2026-11", trigger="manual", now=DEC1 + dt.timedelta(hours=1))
     with w.db.connection(mode="read") as conn:
-        entries = rc.list_entries(conn)
+        entries = rc.list_entries(conn, signing.load_keyring(w.settings))
         assert [e["id"] for e in entries] == [second["id"], first["id"]] and [e["newest"] for e in entries] == [True, False]
         v = rc.verify_code(conn, w.settings, first["code"])
     assert v["valid"] is True and v["newer"]["id"] == second["id"], "an older certificate stays valid and points at the newer one"
@@ -385,12 +507,69 @@ def test_the_automatic_certificate_waits_for_the_last_night_then_comes_once(w):
         assert conn.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'recording_certificate.issue'").fetchone()[0] == 1
 
 
-def test_the_automatic_certificate_stops_waiting_after_the_grace_and_obeys_the_switches(w):
+def test_a_sweep_still_running_gets_an_interim_certificate_after_six_hours_then_the_final_one(w):
+    """Review 13.12 M3: the automatic certificate waits for the last night's sweep; six hours after the check hour it issues an interim one
+    (its period ends the night before), and the final one when the sweep is over. At most one of each per month."""
+    november(w)
+    with w.db.connection() as conn:
+        conn.execute("DELETE FROM recording_proof_days WHERE day = '2026-11-30' AND camera_id = ?", (w.cams["חניון"],))
+    at = lambda h, m=0: dt.datetime(2026, 12, 1, h, m, tzinfo=UTC)  # noqa: E731 - local = UTC+2, the check hour 04:00 = 02:00 UTC
+    with w.db.connection(mode="read") as conn:
+        assert rc.auto_due(conn, at(2, 0)) is None, "the sweep is running"
+        assert rc.auto_due(conn, at(5, 0)) is None, "three hours: still waiting (the old grace issued here, with the worse numbers)"
+        assert rc.auto_due(conn, at(7, 59)) is None
+        assert rc.auto_due(conn, at(8, 0)) == "2026-11", "six hours after the check hour"
+    interim = rc.janitor(w.db, w.settings, at(8, 0).timestamp())
+    assert interim["issued"] is True and interim["complete"] is False
+    with w.db.connection(mode="read") as conn:
+        row = rc.get_row(conn, interim["id"])
+        assert (row["trigger"], row["complete"], row["last_day"]) == ("auto", 0, "2026-11-29"), "an interim one, up to the last fully checked night"
+        assert rc.auto_due(conn, at(9, 0)) is None, "one interim certificate a month"
+    put(w, "חניון", "2026-11-30")  # the sweep ends
+    with w.db.connection(mode="read") as conn:
+        assert rc.auto_due(conn, at(9, 0)) == "2026-11"
+    rc.reset()
+    final = rc.janitor(w.db, w.settings, at(9, 0).timestamp())
+    assert final["issued"] is True and final["complete"] is True
+    rc.reset()
+    assert rc.janitor(w.db, w.settings, at(10, 0).timestamp()) is None, "one final certificate a month"
+    with w.db.connection(mode="read") as conn:
+        rows = [tuple(r) for r in conn.execute("SELECT trigger, complete, last_day FROM recording_certificates ORDER BY issued_at").fetchall()]
+        assert rows == [("auto", 0, "2026-11-29"), ("auto", 1, "2026-11-30")]
+        entries = rc.list_entries(conn, signing.load_keyring(w.settings))
+        assert [e["newest"] for e in entries] == [True, False] and entries[0]["id"] == final["id"], "the final one stands for the month"
+        assert rc.newest_for_month(conn, "2026-11")["id"] == final["id"]
+
+
+def test_an_add_on_down_at_the_check_hour_waits_six_hours_from_its_return(w):
+    """Probe P6: the add-on was down at 04:00 and came back at 15:00; the janitor does not issue at once with the night still being
+    checked - the six hours count from when this process first saw the month waiting."""
+    november(w)
+    with w.db.connection() as conn:
+        conn.execute("DELETE FROM recording_proof_days WHERE day = '2026-11-30'")
+    back = dt.datetime(2026, 12, 1, 13, 0, tzinfo=UTC)  # 15:00 local
+    with w.db.connection(mode="read") as conn:
+        assert rc.auto_due(conn, back) is None
+        assert rc.auto_due(conn, back + dt.timedelta(hours=5, minutes=59)) is None
+        assert rc.auto_due(conn, back + dt.timedelta(hours=6)) == "2026-11"
+
+
+def test_the_final_certificate_comes_on_the_2nd_when_the_last_night_can_no_longer_be_checked(w):
     for d in month_days()[:-1]:  # the last night never comes
         put(w, "לובי", d)
     with w.db.connection(mode="read") as conn:
-        assert rc.auto_due(conn, dt.datetime(2026, 12, 1, 4, 59, tzinfo=UTC)) is None
-        assert rc.auto_due(conn, dt.datetime(2026, 12, 1, 5, 0, tzinfo=UTC)) == "2026-11", "check hour + 3 h"
+        assert rc.auto_due(conn, dt.datetime(2026, 12, 1, 21, 0, tzinfo=UTC)) is None, "23:00 on the 1st: still the day the sweep could run"
+        assert rc.auto_due(conn, dt.datetime(2026, 12, 1, 22, 30, tzinfo=UTC)) == "2026-11", "00:30 on the 2nd: that night is over for good"
+    got = rc.janitor(w.db, w.settings, dt.datetime(2026, 12, 1, 22, 30, tzinfo=UTC).timestamp())
+    assert got["complete"] is True
+    with w.db.connection(mode="read") as conn:
+        row = rc.get_row(conn, got["id"])
+        assert row["last_day"] == "2026-11-30" and json.loads(row["model_json"])["totals"]["not_checked_days"] == 3 * 30 - 29
+
+
+def test_the_automatic_certificate_obeys_the_switches(w):
+    for d in month_days()[:-1]:
+        put(w, "לובי", d)
     with w.db.connection() as conn:
         rp.save(conn, {"cert_auto": False})
     with w.db.connection(mode="read") as conn:
@@ -413,17 +592,22 @@ def test_the_janitor_looks_at_most_every_five_minutes(w):
 
 
 def test_the_unique_automatic_index_and_the_trigger_check(w):
+    """At most one final and one interim automatic certificate per month (the index on month and completeness); a bad trigger is refused."""
     import sqlite3
 
     november(w)
     row = _issue(w, trigger="auto")
+    cols = "id, month, first_day, last_day, complete, trigger, issued_at, code, kid, statement, signature_json, model_json, model_sha256, totals_json"
     with w.db.connection() as conn:
-        cols = "id, month, first_day, last_day, complete, trigger, issued_at, code, kid, statement, signature_json, model_json, model_sha256, totals_json"
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute(f"INSERT INTO recording_certificates({cols}) VALUES ('aaaaaaaaaaaaaaaa','2026-11','a','b',1,'auto','t','C','k','s','{{}}','{{}}','x','{{}}')")
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute(f"INSERT INTO recording_certificates({cols}) VALUES ('bbbbbbbbbbbbbbbb','2026-11','a','b',1,'cron','t','D','k','s','{{}}','{{}}','x','{{}}')")
-    assert row["trigger"] == "auto"
+    with w.db.connection() as conn:
+        conn.execute(f"INSERT INTO recording_certificates({cols}) VALUES ('cccccccccccccccc','2026-11','a','b',0,'auto','t','E','k','s','{{}}','{{}}','x','{{}}')")
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(f"INSERT INTO recording_certificates({cols}) VALUES ('dddddddddddddddd','2026-11','a','b',0,'auto','t','F','k','s','{{}}','{{}}','x','{{}}')")
+    assert row["trigger"] == "auto" and row["complete"] == 1
 
 
 def test_the_guard_list_holds_this_migrations_real_number(w):
@@ -444,7 +628,28 @@ def test_the_guard_list_holds_this_migrations_real_number(w):
     assert {"recording_certificates", "recording_certificate_files"} <= set(added)
     with w.db.connection(mode="read") as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master").fetchall()}
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(recording_certificate_files)").fetchall()}
     assert {"recording_certificates", "recording_certificate_files", "idx_recording_certificates_auto", "idx_recording_certificate_files_sha"} <= names
+    assert "signature_json" in cols, "the guarded ALTER adds the signed file record's column"
+
+
+def test_a_database_that_ran_the_old_0237_gets_the_new_column_and_the_file_runs_again_harmlessly(w):
+    """Review 13.12 L1/L2: the pilot's 0236 / first 0237 created the tables without `signature_json`. The start-up guard adds the column; the
+    file itself is idempotent (CREATE ... IF NOT EXISTS, the column only when it is missing)."""
+    from smplwise import db as dbmod
+
+    with w.db.connection() as conn:
+        conn.execute("ALTER TABLE recording_certificate_files DROP COLUMN signature_json")
+    assert w.db.ensure_migration_objects() == ["recording_certificate_files.signature_json"]
+    assert w.db.ensure_migration_objects() == [], "idempotent"
+    sql = (dbmod.MIGRATIONS_DIR / "0237_recording_certificates.sql").read_text(encoding="utf-8")
+    assert "CREATE TABLE recording" not in sql and sql.count("CREATE TABLE IF NOT EXISTS") == 2
+    raw = w.db._open()  # noqa: SLF001 - a plain connection, as migrate() uses
+    try:
+        raw.executescript(dbmod._without_present_columns(raw, sql))  # noqa: SLF001 - what migrate() runs for a guarded file
+        assert "signature_json" in {r[1] for r in raw.execute("PRAGMA table_info(recording_certificate_files)").fetchall()}
+    finally:
+        raw.close()
 
 
 def test_old_certificates_are_pruned_with_their_files(w):
@@ -474,6 +679,74 @@ def test_the_mail_pull_gives_the_months_newest_pdf_or_nothing(w):
 
     cert_pdf.set_renderer(broken)
     assert rc.attachment(w.db, w.settings, "2026-11", "he") is None, "a render failure never fails the mail"
+
+
+def test_a_month_older_than_the_nightly_rows_keep_is_not_issued_again(w):
+    """Review 13.12 M4: in December 2027 the nights of October 2026 are partly pruned (stage 1 keeps 400 days): no new certificate (a 409 in
+    plain words), the month is not offered, and the accurate certificate issued at the time stays the one that stands for the month."""
+    november(w)
+    for d in month_days("2026-10"):
+        put(w, "לובי", d)
+    first = _issue(w, "2026-10")
+    late = dt.datetime(2027, 12, 5, 8, 0, tzinfo=UTC)
+    with pytest.raises(rc.CertificateError) as e:
+        rc.issue(w.db, w.settings, "2026-10", trigger="manual", now=late)
+    assert e.value.code == "rows_pruned"
+    w.clock.now = late
+    r = w.c.post(f"{API}/recording-proof/certificates", json={"month": "2026-10"})
+    assert r.status_code == 409 and r.json()["code"] == "certificate_rows_pruned" and r.json()["user_message"].startswith("הבדיקות הליליות")
+    lst = w.c.get(f"{API}/recording-proof/certificates").json()
+    assert "2026-10" not in lst["months"] and "2026-11" in lst["months"]
+    assert [c["id"] for c in lst["certificates"] if c["month"] == "2026-10"] == [first["id"]] and lst["certificates"][-1]["newest"] is True
+
+
+def test_the_render_slot_is_waited_for_a_short_while_and_a_failed_render_is_remembered(w):
+    """Review 13.12 M5: a download waits at most RENDER_WAIT_S for the one render slot (then 503 "busy, try again shortly"), and a render
+    that failed is not tried again for FAILED_RENDER_S - no click starts another child."""
+    november(w)
+    row = _issue(w)
+    started, release = threading.Event(), threading.Event()
+
+    def slow(model):
+        started.set()
+        release.wait(10)
+        return b"%PDF-1.7 slow"
+
+    cert_pdf.set_renderer(slow)
+    first = threading.Thread(target=lambda: rc.pdf_bytes(w.db, w.settings, row, "he"))
+    first.start()
+    try:
+        assert started.wait(5)
+        t0 = time.monotonic()
+        with pytest.raises(cert_pdf.PdfError) as e:
+            rc.pdf_bytes(w.db, w.settings, row, "en", wait_s=0.2)
+        assert e.value.code == "pdf_busy" and time.monotonic() - t0 < 5
+        old = rc.RENDER_WAIT_S
+        rc.RENDER_WAIT_S = 0.2
+        try:
+            busy = w.c.get(f"{API}/recording-proof/certificates/{row['id']}/pdf", params={"lang": "en"})
+        finally:
+            rc.RENDER_WAIT_S = old
+        assert busy.status_code == 503 and busy.json()["code"] == "pdf_busy" and busy.json()["retryable"] is True
+    finally:
+        release.set()
+        first.join(10)
+    calls: list[str] = []
+
+    def broken(model):
+        calls.append(model["lang"])
+        raise cert_pdf.PdfError("pdf_timeout")
+
+    cert_pdf.set_renderer(broken)
+    for _ in range(3):
+        with pytest.raises(cert_pdf.PdfError) as e:
+            rc.pdf_bytes(w.db, w.settings, row, "en")
+        assert e.value.code == "pdf_timeout"
+    assert calls == ["en"], "one child, then the remembered answer"
+    assert w.c.get(f"{API}/recording-proof/certificates/{row['id']}/pdf", params={"lang": "en"}).status_code == 503
+    rc._FAILED[(row["id"], "en")] = ("pdf_timeout", 0.0)  # noqa: SLF001 - five minutes later
+    cert_pdf.set_renderer(lambda m: b"%PDF-1.7 at last")
+    assert rc.pdf_bytes(w.db, w.settings, row, "en")[0] == b"%PDF-1.7 at last"
 
 
 # ---------------------------------------------------------------- the project backup (lead 13.12): tables and PDFs travel
@@ -792,8 +1065,104 @@ def test_the_real_pdf_reads_back_with_the_numbers_the_names_and_the_code(w, lang
         assert "Monthly recording certificate" in flat and "November 2026" in flat and "Days not checked" in flat
         assert L["n_added"].format(d="17.11.2026") in flat, "the camera added mid-month says so"
         assert L["page_of"].format(n=1, total=doc.page_count) in flat
+    # one pass: the page count comes from fpdf2's alias, filled in when the file is written - in Hebrew too, never the alias itself
+    assert "{nb}" not in flat and "}bn{" not in flat
+    for page in doc:  # the foot alone (the bottom 15 mm), where the code's digits never stand alone
+        foot = page.get_text(clip=pymupdf.Rect(0, page.rect.height - 15 * 72 / 25.4, page.rect.width, page.rect.height)).replace("\u200e", "")
+        nums = re.findall(r"(?<![0-9A-Za-z-])\d+(?![0-9A-Za-z-])", foot)
+        assert nums.count(str(doc.page_count)) >= 1 and str(page.number + 1) in nums, (page.number, foot)
+        assert ("מתוך" if lang == "he" else " of ") in foot
     assert doc.metadata.get("creationDate", "").startswith("D:20261201"), "the creation date is the issue time: the same model, the same bytes"
     assert engine.render_fpdf2(m) == data, "deterministic"
+
+
+def test_the_document_never_asks_the_reader_to_trust_a_key_printed_in_it(w):
+    """Review 13.12 H1: no public key in the PDF; the wording sends the reader to the site's own verification screen or to the site's public
+    key obtained from the installer by a separate channel; the key id is printed for comparison only."""
+    pymupdf = pytest.importorskip("pymupdf")
+    for lang in ("he", "en"):
+        L = engine.LABELS[lang]
+        assert "v_public" not in L and "public key above" not in L["v_how"] and "שלמעלה" not in L["v_how"]
+    assert "separate channel" in engine.LABELS["en"]["v_how"] and "ערוץ נפרד" in engine.LABELS["he"]["v_how"]
+    data, m = _real_doc(w, "en")
+    public = signing.load_keyring(w.settings)["keys"][0]["public_key"]
+    flat = " ".join("\n".join(p.get_text() for p in pymupdf.open(stream=data, filetype="pdf")).split())
+    assert public not in flat and public[:24] not in flat, "the public key is not printed"
+    assert m["kid"] in flat and "Signing key id (for comparison only)" in flat and "separate channel" in flat
+
+
+def _big_model(w, cams: int = 120, gaps: int = 40) -> dict:
+    """A real certificate's document model with `cams` cameras of `gaps` listed gaps each (and 15 more counted): the worst month of a large
+    site, for the page limit (review 13.12 M6)."""
+    november(w)
+    row = _issue(w)
+    m = rc.doc_model(row, "he")
+    base = cam_of(m, "חניון")
+    one = {"day": "2026-11-07", "start": "2026-11-07T07:00:00Z", "end": "2026-11-07T07:45:00Z", "s": 2700, "whole_day": False,
+           "start_local": "07.11 09:00", "end_local": "07.11 09:45"}
+    m["cameras"] = [{**base, "id": f"c{i:03d}", "name": f"מצלמה {i:03d}", "gaps": [dict(one) for _ in range(gaps)], "gaps_count": gaps + 15,
+                     "gaps_more": 15, "gap_s": 2700 * (gaps + 15)} for i in range(cams)]
+    m["totals"] = {**m["totals"], "cameras": cams, "gaps": cams * (gaps + 15)}
+    return m
+
+
+def test_the_gap_listing_is_compressed_so_a_large_month_stays_within_the_page_limit(w):
+    """120 cameras x 40 gaps: about 90 cameras of 40 gap rows used to pass 120 pages and refuse the month that matters. Now the engine lists
+    the first N gaps per camera plus "and X more", says so once, and stays within the limit."""
+    pytest.importorskip("fpdf")
+    pymupdf = pytest.importorskip("pymupdf")
+    m = _big_model(w)
+    limit = cert_pdf.page_limit(m)
+    assert limit == cert_pdf.MAX_PAGES + 30, "the limit grows only with the camera count"
+    cap = engine.gap_cap(m, limit)
+    assert 0 < cap < 40
+    t0 = time.monotonic()
+    data = engine.render_fpdf2(m, limit)
+    took = time.monotonic() - t0
+    doc = pymupdf.open(stream=data, filetype="pdf")
+    assert doc.page_count <= cert_pdf.MAX_PAGES, (doc.page_count, cap)
+    text = " ".join("\n".join(p.get_text() for p in doc).replace("\u200e", "").split())
+    assert text.count("מצלמה") >= 120 and "119" in text, "every camera is in the document"
+    assert "{nb}" not in text
+    assert "15" in text and str(40 - cap + 15) in text, "the rest of each camera's gaps is counted"
+    assert "כדי שהמסמך יישאר באורך סביר" in text
+    budget = cert_pdf.render_timeout(m)
+    assert budget == 120 and took < budget, f"the render child's timeout for 120 cameras is {budget:.0f} s; this took {took:.0f} s (a loaded PC)"
+
+
+def test_the_gap_cap_steps_down_until_the_document_fits(w):
+    m = _big_model(w, cams=10, gaps=40)
+    assert engine.gap_cap(m, 120) == 40, "a small site's month lists every gap it stored"
+    assert engine.gap_cap(_big_model(w, cams=30, gaps=40), 120) == 20, "a mid-size one lists the first 20 per camera"
+    assert engine.gap_cap(_big_model(w, cams=400, gaps=40), 430) in (0, 2)
+    assert cert_pdf.page_limit({"cameras": []}) == cert_pdf.MAX_PAGES and cert_pdf.page_limit({"cameras": [{}] * 500}) == 530
+
+
+def test_the_band_carries_the_installers_logo_beside_the_smplwise_logo(w):
+    """Review 13.12 L12: with white label on and a PNG installer logo, the band draws it beside the SmplWise logo (CR-LOGOS295 section 8:
+    an addition, never a replacement); without it, the SmplWise logo alone."""
+    pytest.importorskip("fpdf")
+    pymupdf = pytest.importorskip("pymupdf")
+    from PIL import Image
+
+    from smplwise.services import brand_assets as ba
+    from smplwise.services import white_label
+
+    buf = __import__("io").BytesIO()
+    Image.new("RGB", (240, 80), (200, 30, 30)).save(buf, format="PNG")
+    november(w)
+    row = _issue(w)
+    assert rc.installer_logo(w.db) is None, "white label off"
+    with w.db.connection() as conn:
+        set_setting(conn, white_label.K_ENABLED, "1")
+        set_setting(conn, white_label.K_NAME, "מתקין הדוגמה")
+        ba.put(conn, "light", ba.normalise(buf.getvalue()), None, kind=white_label.KIND)
+    logo = rc.installer_logo(w.db)
+    assert logo and base64.b64decode(logo).startswith(b"\x89PNG")
+    plain = engine.render_fpdf2(rc.doc_model(row, "he"))
+    branded = engine.render_fpdf2(rc.doc_model(row, "he", logo))
+    count = lambda data: len(pymupdf.open(stream=data, filetype="pdf")[0].get_images())  # noqa: E731
+    assert count(plain) == 1 and count(branded) == 2
 
 
 def test_the_document_lines_and_plural_words(w):
@@ -816,6 +1185,7 @@ def test_the_render_child_is_launched_with_its_own_module_and_limits(monkeypatch
     assert cert_pdf.render({"m": 1}) == b"%PDF-1.7 child" and cert_pdf.LAST_ENGINE["engine"] == "fpdf2"
     assert seen["module"] == "smplwise.services.recording_certificate_engine" and seen["error"] is cert_pdf.PdfError
     assert seen["job"]["engine"] == "fpdf2" and seen["job"]["max_pages"] == cert_pdf.MAX_PAGES and seen["timeout"] >= 90
+    assert cert_pdf.render_timeout({"cameras": [{}] * 40}) == 90 and cert_pdf.render_timeout({"cameras": [{}] * 120}) == 120
     monkeypatch.setattr(cert_pdf, "run_report_child", lambda *a, **k: (b"%PDF-" + b"x" * 30_000_000, "fpdf2"))
     with pytest.raises(cert_pdf.PdfError) as e:
         cert_pdf.render({"m": 1})

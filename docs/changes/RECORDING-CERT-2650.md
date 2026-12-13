@@ -22,22 +22,33 @@ asked from a recorder here), with detail per recorder and per camera:
 - a night that was not checked (the check did not run, the camera was not on the list) is **"not checked"**; a night the recorder answered
   in part or not at all is **"unknown"**. Neither is ever counted as fine - both are printed as their own counts and their own marks;
 - days in service start on the 1st or on the day the camera was added (its `created_at`, or its first checked night if earlier): a camera
-  added on the 17th is judged on 17..30, the days before are "not in service" and in no total. A camera no longer in the system counts
-  until its last checked night. A camera excluded from the check with no night in the month is **named** as excluded, not counted;
-- a month still running (issued by hand) is an **interim** certificate up to yesterday and says so in the list, the details and the PDF;
+  added on the 17th is judged on 17..30, the days before are "not in service" and in no total. A camera no longer in the system, switched
+  off or excluded during the month counts until its last checked night, and is **named** on page 1 ("מצלמות שהוצאו מהבדיקה במהלך החודש:
+  ..."); the green "every camera, every day" sentence is printed only when no camera left the check that month (review 13.12 M1). A camera
+  excluded from the check with no night in the month is named as excluded, not counted;
+- **the period ends at the last fully checked night**: before the check hour, or while that night's check is still running, the last day
+  is the night before (review 13.12 L5). A month still running (issued by hand) is an **interim** certificate up to that night and says so
+  in the list, the details and the PDF;
 - the DST night: a gap in the repeated hour of the autumn change prints its UTC offset (`(UTC+03:00)` / `(UTC+02:00)`), the 23- and
   25-hour days are counted as their real length;
-- names only: a camera name that looks like an IPv4 or MAC address is masked (`•••`); no address, serial, credential or picture.
+- names only: a camera name that looks like an IPv4, IPv6 or MAC address is masked (`•••`); no address, serial, credential or picture.
 
 **Signed** (`services/signing.py`, the installation's Ed25519 evidence key, the manifest pattern of the evidence bundles):
 
 - a statement line `SWRC1|id|month|first|last|complete|issued at|cameras|camera days|fine days|percent|gaps|gap seconds|not checked|
-  unknown|below|model sha256` is signed with `signing.sign_manifest`; the SHA-256 of the stored document inside it ties every number of the
-  certificate to the signature;
+  unknown|below|cameras left|model sha256` is signed with `signing.sign_manifest`; the SHA-256 of the stored document inside it ties every
+  number of the certificate to the signature;
+- **one integrity check** (`integrity(row, ring)`, review 13.12 H2) is used by every path - the history, the details, verify by code, by
+  QR text and by file, the PDF download and the mail pull: the signature is valid and by a key of this installation; the statement's id,
+  month, days, complete flag, issue time, key id and code equal the stored row; the SHA-256 of the stored document equals the signed one;
+  the document's own id / month / days / trigger equal the row. Totals and percentages shown come only from the signed statement or the
+  validated document, never from the `totals_json` column. A row that fails reads **"not valid"** everywhere, shows no numbers, and no PDF
+  is made from it (409 `certificate_invalid`);
 - a **verification code** of 16 characters (`XXXX-XXXX-XXXX-XXXX`, Crockford base 32 of SHA-256(signature); case, spaces, dashes, O/0
   and I/L/1 forgiven when typed);
 - a **QR code** (a new pure-Python encoder, `services/qr_code.py` - the backend had none) with the statement, the key id and the
-  signature: it can be checked **offline** with the public key from Settings > Storage > Evidence signing (snippet below);
+  signature: it can be checked **offline** with the site's public key **obtained from the installer through a separate channel** (on the
+  site itself: Settings > Storage > Evidence signing) - never with a key printed in the document (snippet below; review 13.12 H1);
 - the PDF handed out is stored (`/data/recording_certificates/{id}-{lang}.pdf`) and its SHA-256 recorded, so a PDF someone sends back is
   checked **byte for byte**; the next download is the same file. The file record is **signed** too (`SWRCF1|id|lang|sha256|bytes`, the
   same key): only a record with this installation's signature makes a file "handed out here" - a record written straight into the
@@ -50,8 +61,9 @@ asked from a recorder here), with detail per recorder and per camera:
   whom, "interim", "a newer certificate exists"), six rows per page; **PDF** in the page's language; **details** (a dialog: signature
   state, six counts, a legend, per camera a strip of one square per day - fine, gap, below the target, both, unknown, not checked, not in
   service - and its gap table, paged), problems first, the camera pager in the dialog footer: three cameras and six gaps per page on a
-  900-pixel-high window, **one camera and three gaps per page on a phone**; a lower window gets smaller pages, measured (a camera fewer,
-  down to one, then a gap fewer, down to two) - the dialog never scrolls; "Code" and the code stay together on one line (the code an LTR
+  900-pixel-high window, **one camera and three gaps per page on a phone**; a lower window gets smaller pages, measured in one step
+  (the cameras whose height covers the overflow leave the page, down to one, then the gap rows that overflow, down to one; the camera
+  whose gap list is open stays on the page; a phone's URL bar showing or hiding does not reset the pages) - the dialog never scrolls; "Code" and the code stay together on one line (the code an LTR
   isolate), the same for the key id); **issue now** (a month that has checked nights; a manager only);
   **verify** (a dialog: the code, the text of the QR code, or the PDF file - "genuine", "genuine, and a newer one exists", "not found here",
   "changed after it was issued" in plain words). No inner scroll: pages, never a scrolling list. No banner.
@@ -59,29 +71,42 @@ asked from a recorder here), with detail per recorder and per camera:
   site name printed on the certificate (empty = the handover form's site name, else the site names).
 
 **Automatic on the 1st:** the housekeeping pass (`services/janitors.py`, a new step "recording certificate", recorder installations only,
-looks at most every 5 minutes) issues the previous month's certificate once the night of its last day was checked for every camera, or 3
-hours after the check hour of the 1st, whichever comes first - only while the check and `cert_auto` are on and only when at least one night
-of that month was checked. One automatic certificate per month (a unique index); certificates issued again by hand keep the earlier ones
-(history of 60 months, files pruned with them).
+looks at most every 5 minutes) issues the previous month's **final** certificate once that night's sweep has finished (every camera of the
+check has a row for the month's last day) - review 13.12 M3. If the sweep has not finished 6 hours after the check hour (or 6 hours after
+the add-on came back, if it was down then), it issues an **interim** automatic certificate up to the last fully checked night, and the
+final one when the sweep completes, or on the 2nd when the last night can no longer be checked. At most one final and one interim
+automatic certificate per month (a unique index on month and complete flag); only while the check and `cert_auto` are on and only when at
+least one night of that month was checked. Certificates issued again by hand keep the earlier ones (history of 60 months, files pruned with
+them); the history and the PDF of the month prefer a final certificate over an interim one. A month whose nightly rows were already pruned
+(older than the rows' 400 days) is refused with 409 `certificate_rows_pruned` - the accurate certificate is never replaced by a worse
+one (review 13.12 M4).
 
 **PDF:** fpdf2 in the existing render child (`bill_pdf.run_report_child`, the building report's engine and fonts; WeasyPrint not used),
-A4, Hebrew right to left first and English: the band with the installer's logo (`white_label`), the site and the month on every page; the
-headline percentage with a plain sentence; the counts; per recorder; per camera; the daily detail per camera (strip + gaps); the legend;
-**how it was checked** (what the nightly check reads, the thresholds, what "not checked" and "unknown" mean, what the signature proves and
-what it does not); the verification block (QR, code, key id, public key). Page X of Y and the code in every footer. No Home Assistant name.
-Rendered on the first download (not when issued: a Hebrew document takes 5-20 s on a loaded PC), with a 90 s child timeout and 120 pages
-at most.
+A4, Hebrew right to left first and English: the band with the SmplWise logo and, when white label is on and the installer uploaded a
+logo, **the installer's logo beside it** (the light PNG, `white_label`; CR-LOGOS295 section 8: the installer's logo is an addition and never
+replaces the SmplWise mark or the "SmplWise Arx" name - see section 5), the site and the month on every page; the headline percentage with
+a plain sentence; the counts; per recorder; per camera; the daily detail per camera (strip + gaps); the legend; **how it was checked**
+(what the nightly check reads, the thresholds, what "not checked" and "unknown" mean, what the signature proves and what it does not); the
+verification block (QR, code, the signing key id "for comparison only", and how to verify: the site's own verification screen, or the
+site's public key obtained from the installer through a separate channel - **no public key is printed**, review 13.12 H1). Page X of Y
+and the code in every footer. No Home Assistant name. Rendered on the first download (not when issued: a Hebrew document takes 5-20 s on
+a loaded PC), in **one pass** (the page count of "page X of Y" is fpdf2's alias, filled in when the file is written; two passes doubled
+the shaping time), with a 90 s child timeout plus half a second per camera above 60. The page limit is 120, or 30 + one page per camera on a larger site, and it never refuses a
+month: the gap listing is compressed (the first 40, 20, 10, 5 or 2 gaps per camera plus "ועוד X חורים", said once under the legend) until
+the document fits (review 13.12 M6). One render at a time: a download waits at most 15 s for the render slot, then answers 503 "busy, try
+again shortly" (`retryable`); a failed render is remembered per certificate and language for 5 minutes (review 13.12 M5).
 
 **E-mail:** no transport here (pilot/MONTHLY-REPORT-EMAIL-2650 builds the monthly report e-mail). The hook is a pull:
 `services.recording_certificate.attachment(db, settings, month, lang="he") -> (file_name, pdf_bytes) | None` - the newest certificate of
 the month, None when none was issued yet or its PDF cannot be made now (the mail then goes without it).
 
-Offline check of the QR text (`SWRC1|...|kid|signature`), with the public key (raw 32-byte Ed25519, base 64) from Settings > Storage:
+Offline check of the QR text (`SWRC1|...|kid|signature`), with the site's public key (raw 32-byte Ed25519, base 64) **obtained from the
+installer through a separate channel** (the installer reads it in Settings > Storage > Evidence signing; never a key printed in a PDF):
 
 ```python
 import base64
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-text = "<the QR text>"; public_key_b64 = "<from Settings > Storage > Evidence signing>"
+text = "<the QR text>"; public_key_b64 = "<the site's public key, from the installer>"
 statement, kid, sig = text.rsplit("|", 2)
 sig = base64.urlsafe_b64decode(sig + "=" * (-len(sig) % 4))
 Ed25519PublicKey.from_public_bytes(base64.b64decode(public_key_b64)).verify(sig, statement.encode())  # raises if changed
@@ -100,9 +125,11 @@ Ed25519PublicKey.from_public_bytes(base64.b64decode(public_key_b64)).verify(sig,
 | POST | `/recording-proof/certificates/verify-file` (raw PDF, 12 MiB) | reports.building | byte-for-byte check of a PDF handed out, and that certificate's signature |
 
 Settings (`/recording-proof/settings`, system.configure, stage 1's): `cert_auto` (bool, default true), `cert_site_name` (up to 80).
-Migration **0237** `recording_certificates` (+ unique automatic certificate per month, `trigger` CHECK) and `recording_certificate_files`
-(guarded like 0232/0233; the number follows the coordinator's plan of 13.12: 0236 is SHIFT-HANDOVER in the 2.64 train, 0238 / 0239 are
-SELF-HEAL-2660 / ALARM-PROCEDURE-2660). Five new refusal texts with English (`error_text_en.json`).
+Migration **0237** `recording_certificates` (+ unique automatic certificate per month and complete flag, `trigger` CHECK) and
+`recording_certificate_files` (+ `signature_json`, added by an `ALTER TABLE` so the start-up guard adds it to a database that ran an
+earlier 0237; every `CREATE` is `IF NOT EXISTS`; guarded like 0232/0233; the number follows the coordinator's plan of 13.12: 0236 is SHIFT-HANDOVER in the 2.64 train, 0238 / 0239 are
+SELF-HEAL-2660 / ALARM-PROCEDURE-2660). Eight refusal texts with English (`error_text_en.json`; review 13.12 added
+`certificate_rows_pruned`, `certificate_invalid`, 503 `pdf_busy`).
 
 **In the project backup** (lead 13.12; `services/backup.py`): stage 1's `recording_proof_days` and both certificate tables are project
 tables, and the stored PDFs travel as files (`files/recording_certificates/<id>-<lang>.pdf`, one per certificate and language with a
@@ -167,9 +194,13 @@ Frontend:
   the dialog footer; an earlier run on the four-per-page build: 12 passed too). Screenshots `docs/evidence/RECORDING-CERT-2650/`: `card-*` (the history), `details-*` (one certificate, a gap list
   open), `verify-ok-*`, `verify-changed-*`, `card-en-*`, `details-en-*`, `settings-*` (each `-desktop` / `-mobile`); stage 1's shots in
   `docs/evidence/RECORDING-PROOF-2640/` refreshed (no certificate block on the proof card).
-- PDF pages: `pdf-he-p1..p4.png`, `pdf-en-p1..p4.png` and the PDFs `pdf-sample-he.pdf` / `pdf-sample-en.pdf` - rendered with the real
-  engine (fpdf2 2.8.9, in-process) from a synthetic 12-camera, 2-recorder month (no real site data): Hebrew 4 pages 98 437 bytes, English
-  4 pages 71 287 bytes, byte-identical on a second render (deterministic).
+- PDF pages: `pdf-he-p1..p4.png`, `pdf-en-p1..p4.png` and the PDFs `pdf-sample-he.pdf` / `pdf-sample-en.pdf` - re-rendered after the
+  review with the real engine (fpdf2 2.8.9, in-process, one pass) from a synthetic 12-camera month issued automatically (no real site
+  data): one camera excluded from the 21st (named on page 1, the orange sentence), white label on with a synthetic installer logo beside
+  the SmplWise logo, no public key, the new verification wording, "page X of Y" filled in: Hebrew 4 pages 99 453 bytes, English 4 pages
+  72 412 bytes, byte-identical on a second render (deterministic). Found while checking the pages and fixed: the Hebrew page count was
+  blank with fpdf2's alias in shaped text and in the Hebrew cut (it has no digits) - that one foot line is now drawn unshaped in the Latin
+  cut; fpdf2 garbled the last word of a wrapped Hebrew bullet line - the long method line is now two short ones.
 - `tsc -p tsconfig.json`: exit 0. `tsc -p tsconfig.tests.json`: one error, `tests/unit-small-fixes-2631.spec.ts(25,9)`
   (`relay_not_restored`, SMALL-FIXES-2631 on the base - the same one stage 1 reported; none of this branch's files). An earlier run caught
   the card's private `lang` getter shadowing `HTMLElement.lang` (TS2415) - renamed (`58dbcf578`).
@@ -197,6 +228,68 @@ Frontend:
   a certificate pruned from the history (or a copy of the database without it) still reads "genuine, not in this history" by its QR text.
 - The QR encoder was checked against eight reference matrices from the frontend's `qrcode-generator` 1.4.4 (versions 1-21, the same
   modules under the same mask); no phone camera scan was done (NOT_RUN).
-- The measured page size steps down on the first render of a page (one frame at the larger size on a low window) and grows back only when
-  the window is resized or the dialog is opened again.
+- The measured page size steps down on the first render of a page (one frame at the larger size on a low window) and grows back when
+  the window grows by more than 96 px or the dialog is opened again.
 - NOT_RUN: the runner gate, the full backend suite, pixel baselines, any lab / NMC check, a real recorder (none is touched by this change).
+
+## 6. Review of 13.12 (Fable, head `5a9910bab`): 0 critical, 2 high, 7 medium, 16 low - what changed
+
+The lead's decisions, finding by finding (the round-A work of the same day - the backup, the paged phone details, the code kept with its
+label - is in `dec29dca3`).
+
+- **H1** The PDF no longer prints the public key and never tells the reader to verify with a key printed in the document. The verification
+  block prints the key id "for comparison only" and says, in Hebrew and English: verify on the site's own verification screen, or with the
+  site's public key obtained from the installer through a separate channel (`v_how`). The offline snippet above says the same.
+- **H2** One integrity function, `recording_certificate.integrity(row, ring, model=None)`, used by the history, the details, verify by
+  code / QR text / file, the PDF download, the stage-1 month PDF address and the mail pull. It recomputes the stored document's SHA-256 and
+  compares it with the signed statement; it checks that the statement's id, month, first and last day, complete flag and issue time, the
+  key id and the code equal the row; with the document, that its id, month, days, trigger and issue time equal the row. Totals and
+  percentages come only from the signed statement (the history, the verify answers) or the validated document (the details, the PDF),
+  never from `totals_json`. A failing row is "not valid" everywhere (`valid: false`, `problem` = `statement_changed` / `row_changed` /
+  `model_changed` / `unknown_key` / the signature's reason), carries no numbers, and no PDF is rendered or served from it (409
+  `certificate_invalid`). The card shows a red "לא תקינה" badge, a dash for the share, no PDF button; its details say why and show nothing
+  else. Tests: the review's three probes (an edited `totals_json`, a statement copied from another month, an edited `model_json` with the
+  details), plus an unsigned column changed in the row.
+- **M1** A camera switched off, removed or excluded during the month counts until its last checked night (`left: true`), page 1 names
+  it in amber ("מצלמות שהוצאו מהבדיקה במהלך החודש: ..."), the signed statement carries `cameras_left`, and the green "every camera, every
+  day" sentence appears only when no camera left (otherwise a separate sentence: every counted day fine, but cameras left). The card's
+  details name them too, and the tone is orange.
+- **M2** The file records are signed (`SWRCF1|id|lang|sha256|bytes`); byte-for-byte verify checks that signature too.
+- **M3** The automatic certificate waits for the sweep of the month's last night to finish; after 6 hours (from the check hour, or from
+  the add-on's return) it issues an interim automatic one, then the final one when the sweep completes or on the 2nd. At most one final
+  automatic certificate per month (unique index on `(month, complete)` for `trigger = 'auto'`).
+- **M4** A month whose first day is older than the nightly rows' retention (400 days) is refused with 409 `certificate_rows_pruned`; the
+  month picker offers only months whose nightly rows are still whole, so the accurate certificate is never marked as replaced by a worse one.
+- **M5** The render slot is waited for at most 15 s (the mail pull: 120 s), then 503 `pdf_busy` "התעודה בהכנה כרגע. נסו שוב בעוד רגע."
+  (retryable); a failed render is remembered per certificate and language for 5 minutes.
+- **M6** The page limit never blocks: the gap listing is compressed (first 40 / 20 / 10 / 5 / 2 / 0 gaps per camera plus "ועוד X חורים",
+  one note under the legend) until the document fits; the limit is 120 pages or 30 + one per camera. Test: 120 cameras x 40 gaps.
+- **M7** The details fit is measured in one step (the cameras whose height covers the overflow leave the page; at one camera, the gap rows
+  that overflow), keeps the camera whose gap list is open, does not reset when a phone's URL bar changes the height (only a window that
+  grows by more than 96 px, or changes between phone and desktop, chooses again, keeping the first camera of the page). Evidence re-shot:
+  the 900-pixel desktop, a 640-pixel desktop, the phone with its URL bar shown.
+- **L1 / L2** 0237: every `CREATE` is `IF NOT EXISTS`; `signature_json` is added with `ALTER TABLE`, which the start-up guard
+  (`ensure_migration_objects`) runs on a database that ran the earlier 0237 (test).
+- **L5** The period ends at the last fully checked night: before the check hour (or while that night's sweep runs) the last day is the
+  night before.
+- **L8** "Genuine" now adds "compare them with the copy in your hand" (Hebrew and English).
+- **L9** (part) IPv6 addresses are masked too.
+- **L12** The band draws the white-label installer's logo beside the SmplWise logo when one is set. **Recorded contradiction:** the lead
+  asked for "the installer logo and name, with SmplWise as the fallback"; the approved change request CR-LOGOS295 section 8 (which ranks
+  above the lead's decision, CLAUDE.md precedence) says the installer's logo is additional and never replaces the SmplWise mark or the
+  "SmplWise Arx" name (the `white_label` module says the same). Built per the CR: both logos, the installer's first in reading order; the
+  footer keeps "SmplWise Arx". To replace the SmplWise mark the CR must change first - a question for the owner.
+- **L13** The details show "excluded now" and "more than 48 gaps on one night: 48 kept", as the PDF does.
+- **L14** The PDF routes answer 503 when the database is not open.
+
+**Left as they are (listed):** L3 the `trigger` column name (an SQL keyword SQLite accepts; renaming is churn in a signed field); L4 the
+contiguity test until the train merges the branch; L6 no certificate for a month with no checked night (the history simply has no row);
+L7 the automatic certificate only for the previous month (a month missed by a long outage is issued by hand); L9 host names, DDNS names
+and serials typed into a camera name are printed, and a hard-deleted camera prints its internal id as its name (the nightly rows keep no
+name); L10 fonts (Heebo he/la only, like the building report); L11 no cap on manual certificates per month, `LIST_MAX = 72`, no rate limit
+on verify; L15 no QR decoder test (reference matrices only, no phone scan); L16 losing `keyring.json` makes every earlier certificate read
+"unknown key" (keys must travel with a backup that carries certificates). Also: a development database that ran the earlier 0237 keeps
+its old unique index (one automatic certificate per month); the janitor tolerates it (catches the IntegrityError). To my knowledge no
+persistent database ran the pilot migration. A very large site renders slowly on its first download: the 120 x 40 test month took about
+147 s in two passes on this loaded PC (87 s in one), so the render is now one pass, aims at 50 pages, and the child's timeout grows with the camera count
+(120 s for 120 cameras); the test measures it against that budget.

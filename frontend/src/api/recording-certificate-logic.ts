@@ -30,10 +30,11 @@ export function stripDays(marks: string, firstDay: string): StripDay[] {
 }
 
 /** The badge tone of a result: every camera-day fine green, a period without a day in service neutral, anything else orange (a warning,
- * never red: the certificate reports, it does not alarm). */
-export function resultTone(t: { ok_days: number; camera_days: number }): 'recorded' | 'stale' | 'neutral' {
+ * never red: the certificate reports, it does not alarm). Green only for a clean certificate: every counted day fine but a camera taken
+ * out of the check during the month is orange (review 13.12 M1 - `clean` is false then). */
+export function resultTone(t: { ok_days: number; camera_days: number; clean?: boolean }): 'recorded' | 'stale' | 'neutral' {
   if (!t.camera_days) return 'neutral';
-  return t.ok_days === t.camera_days ? 'recorded' : 'stale';
+  return t.ok_days === t.camera_days && t.clean !== false ? 'recorded' : 'stale';
 }
 
 /** Cameras with a problem first (the lowest share of fine days), then by name. */

@@ -26,7 +26,8 @@ class RecordingCertificateListTotals(ExactModel):
 
 
 class RecordingCertificateEntry(ExactModel):
-    """One issued certificate in the history: month, period, how and when it was issued, the verification code and the totals."""
+    """One issued certificate in the history: month, period, how and when it was issued, the verification code, whether it passed the
+    integrity check (`problem`: why not) and, only then, the signed totals."""
     id: str
     month: str
     first_day: str
@@ -38,7 +39,9 @@ class RecordingCertificateEntry(ExactModel):
     code: str
     kid: str
     newest: bool
-    totals: RecordingCertificateListTotals
+    valid: bool
+    problem: str | None
+    totals: RecordingCertificateListTotals | None
 
 
 class RecordingCertificateAuto(ExactModel):
@@ -87,6 +90,7 @@ class RecordingCertificateTotals(ExactModel):
     cameras_all_ok: int
     cameras_with_gaps: int
     cameras_below: int
+    cameras_left: int
     clean: bool
     target_min: int
     target_max: int
@@ -123,6 +127,7 @@ class RecordingCertificateCamera(ExactModel):
     recorder: str
     status: str
     excluded_now: bool
+    left: bool
     in_service_from: str
     in_service_to: str
     expect: str
@@ -170,6 +175,7 @@ class RecordingCertificateModel(ExactModel):
     recorders: list[RecordingCertificateRecorder]
     cameras: list[RecordingCertificateCamera]
     excluded: list[str]
+    left: list[str]
 
 
 class RecordingCertificateSignature(ExactModel):
@@ -186,10 +192,10 @@ class RecordingCertificateFile(ExactModel):
 
 
 class RecordingCertificateDetail(RecordingCertificateEntry):
-    """RECORDING-CERT-2650: one certificate - the stored document, its QR text, its signature against this installation's keys, the files
-    handed out."""
-    model: RecordingCertificateModel
-    qr: str
+    """RECORDING-CERT-2650: one certificate - and, only when it passes the integrity check, the stored document, its QR text and the files
+    handed out; its signature against this installation's keys."""
+    model: RecordingCertificateModel | None
+    qr: str | None
     public_key: str | None
     signature: RecordingCertificateSignature
     files: list[RecordingCertificateFile]

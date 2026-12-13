@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 // interim certificate and one replaced by a newer one), the PDF download in the page's language, the details of one certificate (a strip of
 // one square per day for every camera, its gaps in local time, pages of cameras), "issue now" for a manager, and the verification by code,
 // by the QR text and by the PDF file - genuine, changed and unknown in plain words. Then the same card in English, and the settings card's
-// two new fields (automatic on the 1st, the site name).
+// two new fields (automatic on the 1st, the site name). Review 13.12: a certificate that failed the server's integrity check reads "not
+// valid" with no numbers and no PDF; cameras taken out of the check during the month are named; the details never scroll, also in a low
+// desktop window and when a phone's URL bar changes the height.
 // What it does not prove: the server's counting, signature and PDF (tests/test_recording_certificate_2650.py), a real recorder.
 //   SW_BASE_URL=http://127.0.0.1:4391/ npx playwright test tests/evidence-recording-cert-2650.spec.ts --workers=2
 
@@ -44,7 +46,7 @@ function camera(i: number): Obj {
   const ok = [...marks].filter((m) => m === 'O').length;
   const count = (m: string) => [...marks].filter((x) => x === m).length;
   return {
-    id: `c${i}`, name: NAMES[i], recorder_id: i < 6 ? 'nvr-1' : 'nvr-2', recorder: i < 6 ? 'מקליט ראשי' : 'מקליט חניון', status: 'active', excluded_now: false,
+    id: `c${i}`, name: NAMES[i], recorder_id: i < 6 ? 'nvr-1' : 'nvr-2', recorder: i < 6 ? 'מקליט ראשי' : 'מקליט חניון', status: 'active', excluded_now: false, left: false,
     in_service_from: i === 4 ? '2026-11-17' : '2026-11-01', in_service_to: '2026-11-30', expect: i === 1 ? 'events' : 'continuous', days_in_service: ins,
     days_checked: [...marks].filter((m) => 'OGBXU'.includes(m)).length, days_ok: ok, days_no_gap: ok, days_gap: count('G'), days_target_met: ins - count('B') - count('N') - count('U'),
     days_below: count('B'), days_unknown: count('U'), days_not_checked: count('N'), recorded_s: ok * 86400, gap_s: gaps.reduce((a, g) => a + (g.s as number), 0),
@@ -62,18 +64,25 @@ const LIST_TOTALS = { ...TOT, ok_pct: PCT, clean: false };
 
 const entry = (id: string, month: string, over: Obj = {}): Obj => ({
   id, month, first_day: `${month}-01`, last_day: month === '2026-11' ? '2026-11-30' : `${month}-31`, complete: true, trigger: 'auto', issued_at: '2026-12-01T05:00:00Z',
-  issued_by: null, code: '7K3M-Q9XP-2D4F-8HJT', kid: '1a2b3c4d5e6f7a8b', newest: true, totals: LIST_TOTALS, ...over,
+  issued_by: null, code: '7K3M-Q9XP-2D4F-8HJT', kid: '1a2b3c4d5e6f7a8b', newest: true, valid: true, problem: null, totals: LIST_TOTALS, ...over,
 });
 const HISTORY: Obj[] = [
   entry('a000000000000001', '2026-12', { first_day: '2026-12-01', last_day: '2026-12-12', complete: false, trigger: 'manual', issued_by: 'מנהל', issued_at: '2026-12-13T08:10:00Z', code: 'Q2W8-JN4R-6TZB-1MXA', totals: { ...LIST_TOTALS, camera_days: 108, ok_days: 108, gaps: 0, gap_s: 0, below_days: 0, unknown_days: 0, not_checked_days: 0, ok_pct: '100.0', clean: true } }),
   entry('a000000000000002', '2026-11'),
   entry('a000000000000003', '2026-11', { newest: false, trigger: 'manual', issued_by: 'מנהל', issued_at: '2026-12-01T03:00:00Z', code: 'H6C3-0PVE-K8S2-RD5N', totals: { ...LIST_TOTALS, not_checked_days: 5 } }),
   entry('a000000000000004', '2026-10', { last_day: '2026-10-31', code: 'M1N9-7XQK-3VBT-J2PF', totals: { ...LIST_TOTALS, ok_pct: '99.6', gaps: 1, not_checked_days: 0 } }),
+  // a stored row changed after it was issued: the server's integrity check fails it, so no numbers and no PDF (review 13.12 H2)
+  entry('a000000000000005', '2026-09', { last_day: '2026-09-30', code: 'T4KD-8W2N-PQ6R-0ZB3', valid: false, problem: 'model_changed', totals: null }),
 ];
+/** the October certificate: the gate camera was excluded from the check on 20.11 (review 13.12 M1) */
+const LEFT_ID = 'a000000000000004';
 const QR = 'SWRC1|a000000000000002|2026-11|2026-11-01|2026-11-30|1|2026-12-01T05:00:00Z|9|256|240|93.7|3|101100|3|2|5|' + 'ab'.repeat(32) + '|1a2b3c4d5e6f7a8b|' + 'S'.repeat(86);
 
 function detail(id: string): Obj {
   const e = HISTORY.find((h) => h.id === id) ?? HISTORY[1];
+  if (!e.valid) return { ...e, qr: null, public_key: null, signature: { valid: false, known: true, retired: false }, files: [], model: null };
+  const left = id === LEFT_ID;
+  const cams = left ? CAMS.map((c) => (c.id === 'c8' ? { ...c, status: 'excluded', left: true, in_service_to: '2026-11-20', marks: 'O'.repeat(20) + '-'.repeat(10) } : c)) : CAMS;
   return {
     ...e, qr: QR, public_key: 'mJ0q1A7Zr1QWb3m9Yxj3n1QeUe7mK3mS2b3G1a9xY0E=', signature: { valid: true, known: true, retired: false },
     files: [{ lang: 'he', sha256: 'f'.repeat(64), bytes: 98437, created_at: '2026-12-01T05:01:00Z' }],
@@ -81,8 +90,8 @@ function detail(id: string): Obj {
       schema: 'smplwise-recording-certificate/1', id, trigger: e.trigger, month: '2026-11', zone: 'Asia/Jerusalem', first_day: '2026-11-01', last_day: '2026-11-30', days: 30,
       complete: true, issued_at: e.issued_at, site: 'מגדל הדוגמה', installer: { name: 'מתקין לדוגמה', contact: '03-0000000' },
       rules: { required_days: 14, gap_min: 30, check_hour: 4, slack_days: 0.25, enabled: true },
-      totals: { ...TOT, recorders: 2, checked_days: sum('days_checked'), ok_pct: PCT, gap_days: sum('days_gap'), target_met_days: sum('days_target_met'), cameras_all_ok: 4, cameras_with_gaps: 2, cameras_below: 1, clean: false, target_min: 14, target_max: 14 },
-      recorders: [], cameras: CAMS, excluded: ['מצלמת בדיקה'],
+      totals: { ...TOT, recorders: 2, checked_days: sum('days_checked'), ok_pct: PCT, gap_days: sum('days_gap'), target_met_days: sum('days_target_met'), cameras_all_ok: 4, cameras_with_gaps: 2, cameras_below: 1, cameras_left: left ? 1 : 0, clean: false, target_min: 14, target_max: 14 },
+      recorders: [], cameras: cams, excluded: ['מצלמת בדיקה'], left: left ? ['שער צפוני'] : [],
     },
   };
 }
@@ -233,7 +242,7 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     const card = page.locator('recording-certificates-card');
     await expect(card.locator('[data-rc-history]')).toBeVisible({ timeout: 20000 });
     const rows = card.locator('[data-rc-row]');
-    await expect(rows).toHaveCount(4);
+    await expect(rows).toHaveCount(5);
     await expect(card.locator('[data-rc-row="a000000000000002"] [data-rc-pct]')).toHaveText(`${PCT}%`);
     await expect(card.locator('[data-rc-row="a000000000000002"]')).toHaveAttribute('data-rc-tone', 'stale');
     await expect(card.locator('[data-rc-row="a000000000000001"]')).toHaveAttribute('data-rc-tone', 'recorded');
@@ -248,7 +257,14 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     expect(text).toContain('נובמבר 2026');
     expect(text).toContain('אוטומטית');
     expect(text).toContain('ידנית · מנהל');
-    expect(text).not.toMatch(/Home Assistant|SWRC1|undefined|NaN/);
+    expect(text).not.toMatch(/Home Assistant|SWRC1|undefined|NaN|null/);
+    // the certificate that failed the integrity check: a "not valid" badge, a dash for the share, no gaps, no PDF button
+    const bad = card.locator('[data-rc-row="a000000000000005"]');
+    await expect(bad).toHaveAttribute('data-rc-tone', 'invalid');
+    await expect(bad.locator('[data-rc-invalid]')).toHaveAttribute('label', 'לא תקינה');
+    await expect(bad.locator('[data-rc-pct]')).toHaveText('—');
+    await expect(bad.locator('[data-rc-gaps]')).toHaveCount(0);
+    await expect(bad.locator('[data-rc-pdf]')).toHaveCount(0);
     await shot(page, card, `card-${info.project.name}`, phone);
 
     const [download] = await Promise.all([page.waitForEvent('download'), card.locator('[data-rc-row="a000000000000002"] [data-rc-pdf]').click()]);
@@ -315,6 +331,69 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     await expect(dlg.locator('[data-rc-camera="c4"]')).toContainText('נוספה ב־17.11.2026');
     await toPage(9);
     await expect(cams).toHaveCount(1);
+    expect(await fits()).toBeLessThanOrEqual(1);
+  });
+
+  test('a certificate that failed the integrity check, and one with a camera taken out of the check during the month', async ({ page }, info) => {
+    const phone = info.project.name === 'mobile';
+    await open(page, '/system/storage');
+    const card = page.locator('recording-certificates-card');
+    await expect(card.locator('[data-rc-history]')).toBeVisible({ timeout: 20000 });
+    await card.locator('[data-rc-row="a000000000000005"] [data-rc-details]').click();
+    const dlg = card.locator('[data-rc-detail]');
+    await expect(dlg.locator('[role="dialog"]')).toBeVisible();
+    await expect(dlg.locator('[data-rc-sig]')).toHaveAttribute('data-rc-sig', 'invalid');
+    await expect(dlg.locator('[data-rc-invalid-note]')).toContainText('לא עברה את בדיקת השלמות');
+    await expect(dlg.locator('[data-rc-camera]')).toHaveCount(0);
+    await expect(dlg.locator('[data-rc-pdf-he], [data-rc-pdf]')).toHaveCount(0);
+    expect(await deepText(dlg)).not.toMatch(/%|undefined|NaN|null/);
+    await dialogShot(page, `details-invalid-${info.project.name}`, phone);
+    await dlg.locator('[data-rc-close]').click();
+    await expect(card.locator('[data-rc-detail]')).toHaveCount(0);
+
+    await card.locator(`[data-rc-row="${LEFT_ID}"] [data-rc-details]`).click();
+    await expect(dlg.locator('[data-rc-left]')).toHaveText('הוצאו מהבדיקה במהלך החודש: שער צפוני. הן נספרות עד הלילה האחרון שנבדק.');
+    const fits = () => dlg.evaluate((d) => { const b = d.shadowRoot!.querySelector('.body') as HTMLElement; return b.scrollHeight - b.clientHeight; });
+    expect(await fits()).toBeLessThanOrEqual(1);
+    await dialogShot(page, `details-left-${info.project.name}`, phone);
+    // the gate camera is the last by name among the fine ones: its note says it was excluded, and until when
+    const last = phone ? 9 : 3;
+    await dlg.locator('[data-rc-cam-pager]').evaluate((el, pg) => el.dispatchEvent(new CustomEvent('page-change', { detail: { page: pg }, bubbles: true, composed: true })), last);
+    await expect(dlg.locator('[data-rc-camera="c8"]')).toContainText('הוחרגה מהבדיקה · עד 20.11.2026');
+  });
+
+  test('the details never scroll: a low desktop window takes fewer cameras per page; a phone URL bar does not reset the page', async ({ page }, info) => {
+    const phone = info.project.name === 'mobile';
+    const size = page.viewportSize()!;
+    await open(page, '/system/storage');
+    const card = page.locator('recording-certificates-card');
+    await expect(card.locator('[data-rc-history]')).toBeVisible({ timeout: 20000 });
+    await card.locator('[data-rc-row="a000000000000002"] [data-rc-details]').click();
+    const dlg = card.locator('[data-rc-detail]');
+    await expect(dlg.locator('[role="dialog"]')).toBeVisible();
+    const cams = dlg.locator('[data-rc-camera]');
+    const fits = () => dlg.evaluate((d) => { const b = d.shadowRoot!.querySelector('.body') as HTMLElement; return b.scrollHeight - b.clientHeight; });
+    const toPage = (n: number) =>
+      dlg.locator('[data-rc-cam-pager]').evaluate((el, pg) => el.dispatchEvent(new CustomEvent('page-change', { detail: { page: pg }, bubbles: true, composed: true })), n);
+    if (!phone) {
+      await page.setViewportSize({ width: size.width, height: 640 });
+      await expect.poll(fits).toBeLessThanOrEqual(1);
+      expect(await cams.count()).toBeGreaterThanOrEqual(1);
+      expect(await cams.count()).toBeLessThan(3);
+      await expect(cams.nth(0)).toHaveAttribute('data-rc-camera', 'c2'); // the first camera of the page stays on it
+      await dialogShot(page, `details-low-${info.project.name}`, phone);
+      await page.setViewportSize(size); // taller again: three cameras per page
+      await expect(cams).toHaveCount(3);
+      expect(await fits()).toBeLessThanOrEqual(1);
+      return;
+    }
+    await toPage(4);
+    const at = await cams.nth(0).getAttribute('data-rc-camera');
+    await page.setViewportSize({ width: size.width, height: size.height - 56 }); // the URL bar shows
+    await expect.poll(fits).toBeLessThanOrEqual(1);
+    await expect(cams.nth(0)).toHaveAttribute('data-rc-camera', at!); // the reader stays on the same camera
+    await page.setViewportSize(size); // and hides again
+    await expect(cams.nth(0)).toHaveAttribute('data-rc-camera', at!);
     expect(await fits()).toBeLessThanOrEqual(1);
   });
 

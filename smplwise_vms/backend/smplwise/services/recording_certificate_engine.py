@@ -2,18 +2,23 @@
 code, key id and QR text, services/recording_certificate.doc_model), the PDF on stdout, no network (services/bill_pdf_engine.child_main).
 
 The layout, fpdf2 only (services/recording_certificate_pdf.py says why), A4 portrait, Hebrew right to left first and English:
-- a band on every page (the SmplWise logo, the site, the title and month) and a foot (page X of Y, the verification code);
+- a band on every page (the site, the title and month; the installer's logo while white label is on, then the SmplWise logo - an
+  addition, never a replacement, CR-LOGOS295 section 8) and a foot (page X of Y, the verification code);
 - page 1: the title, the period and zone, the installer's line (white label), the verdict (the percentage of fine camera-days, the one line
   "30 cameras · target 14 days kept · 0 gaps"), the count tiles, then per recorder and per camera tables;
 - the daily detail of every camera: a strip of one square per day (fine / gap / below the target / unknown / not checked / not in service),
-  its numbers, its notes (added in the month, no longer in the system, records on events) and its gaps with start, end (local time by the
-  installation's IANA zone) and length;
-- what was checked and how (the honest rules), then the verification block: the code, the key, the QR code (services/qr_code.py) and how to
-  check it.
+  its numbers, its notes (added in the month, left the check, records on events) and its gaps with start, end (local time by the
+  installation's IANA zone) and length - the first `gap_cap` gaps of each camera and a count of the rest, so a long month stays within the
+  page limit (review 13.12 M6: never refused for its length);
+- what was checked and how (the honest rules), then the verification block: the code, the key id (for comparison only), the QR code
+  (services/qr_code.py) and how to check it - on the site's own verification screen, or with the site's public key obtained from the
+  installer by a separate channel. The public key is NOT printed: a key printed in the document proves nothing (review 13.12 H1).
 Every word comes from LABELS (he / en); names come from the model as they are. Nothing is fetched: the logo and fonts are bundled files."""
 from __future__ import annotations
 
+import base64
 import datetime as dt
+import io
 import os
 from typing import Any
 
@@ -34,10 +39,12 @@ LABELS: dict[str, dict[str, str]] = {
         "cams_one": "מצלמה אחת", "cams_n": "{n} מצלמות", "gaps_one": "חור אחד", "gaps_n": "{n} חורים",
         "clean": "כל המצלמות הוקלטו בלי חורים ושמרו את יעד ימי השמירה בכל ימי התקופה.",
         "not_clean": "לא כל הימים היו תקינים. הפירוט בטבלאות ובפירוט היומי.",
+        "clean_left": "כל ימי המצלמה שנספרו היו תקינים, אבל מצלמות הוצאו מהבדיקה במהלך החודש ונספרות רק עד אז.",
         "k_cameras": "מצלמות", "k_ok": "ימים תקינים", "k_of": "{a} מתוך {b}", "k_gaps": "חורים", "k_below": "ימים מתחת ליעד",
         "k_unknown": "ימים לא ידועים", "k_not_checked": "ימים שלא נבדקו",
         "s_recorders": "לפי מקליט", "s_cameras": "לפי מצלמה", "s_details": "פירוט יומי לכל מצלמה", "s_method": "מה נבדק ואיך",
         "s_verify": "אימות התעודה", "s_excluded": "מצלמות שהוחרגו מהבדיקה (אינן נספרות): {names}",
+        "s_left": "מצלמות שהוצאו מהבדיקה במהלך החודש: {names}. הן נספרות עד הלילה האחרון שנבדק.",
         "h_recorder": "מקליט", "h_cameras": "מצלמות", "h_camera_days": "ימי מצלמה", "h_ok": "תקינים", "h_pct": "% תקין", "h_gaps": "חורים",
         "h_below": "מתחת ליעד", "h_not_checked": "לא נבדקו", "h_unknown": "לא ידוע", "h_camera": "מצלמה", "h_in_service": "ימים בשירות",
         "h_checked": "נבדקו", "h_target_met": "יעד נשמר", "h_gap_time": "זמן חורים", "h_oldest": "ההקלטה הישנה ביותר",
@@ -47,7 +54,10 @@ LABELS: dict[str, dict[str, str]] = {
         "d_gaps": "{gaps} · יחד {t} · הארוך {l}", "d_no_gaps": "לא נמצא חור באף לילה שנבדק.",
         "n_added": "נוספה למערכת ב־{d}: הימים שלפני כן אינם נספרים.", "n_removed": "כבר לא במערכת: נספרת עד הלילה האחרון שנבדק, {d}.",
         "n_excluded_now": "מוחרגת כעת מהבדיקה.", "n_events": "מקליטה לפי אירועים: נבדק רק יום שלם בלי הקלטה.",
+        "n_left_excluded": "הוחרגה מהבדיקה במהלך החודש: נספרת עד הלילה האחרון שנבדק, {d}.",
         "n_capped": "בלילה אחד נמצאו יותר מ־48 חורים: נשמרו 48.", "n_more_gaps": "ועוד {n} חורים שאינם מפורטים כאן.",
+        "n_gap_cap": "כדי שהמסמך יישאר באורך סביר, בכל מצלמה מפורטים {n} החורים הראשונים בלבד. כל החורים נספרים במספרים ובטבלאות.",
+        "n_gap_cap0": "כדי שהמסמך יישאר באורך סביר, החורים אינם מפורטים לכל מצלמה. כל החורים נספרים במספרים ובטבלאות.",
         "g_day": "תאריך", "g_start": "התחלה", "g_end": "סיום", "g_len": "משך", "g_whole": "כל היום, לא הוקלט דבר",
         "m_O": "תקין", "m_G": "חור", "m_B": "מתחת ליעד", "m_X": "חור ומתחת ליעד", "m_U": "לא ידוע", "m_N": "לא נבדק", "m_-": "לא בשירות",
         "method": "\n".join((
@@ -56,13 +66,16 @@ LABELS: dict[str, dict[str, str]] = {
             "ימי שמירה: עד כמה אחורה המקליט מחזיק הקלטות (לפי ההקלטה הישנה ביותר שלו), נמדד בכל לילה מול היעד. חוסר של עד 6 שעות אינו נחשב.",
             "יום תקין: הלילה נבדק, לא נמצא בו חור, והיעד נשמר. האחוז הוא ימים תקינים חלקי ימים בשירות.",
             "לא ידוע: המקליט לא ענה או ענה רק בחלקו. לא נבדק: הבדיקה לא רצה באותו לילה. שני אלה לעולם אינם נספרים כתקינים.",
-            "מצלמה שנוספה באמצע החודש נספרת מיום הוספתה. מצלמה שהוסרה נספרת עד הלילה האחרון שנבדק.",
+            # two short lines: fpdf2 (2.8.9, shaping + fallback fonts) garbles the last word of a wrapped Hebrew bullet line
+            "מצלמה שנוספה באמצע החודש נספרת מיום הוספתה.",
+            "מצלמה שהוסרה, הושבתה או הוחרגה במהלך החודש נספרת עד הלילה האחרון שנבדק, ושמה מופיע בעמוד הראשון.",
+            "התקופה מסתיימת בלילה האחרון שהבדיקה שלו הסתיימה לכל המצלמות.",
             "מה לא נבדק: איכות התמונה, כיוון המצלמה ותוכן הקבצים. הבדיקה מסתמכת על רשימת ההקלטות שהמקליט מדווח.",
         )),
-        "v_code": "קוד אימות", "v_key": "מפתח החתימה", "v_public": "המפתח הציבורי (Ed25519)",
-        "v_how": "איך מאמתים: במערכת, בהגדרות › אחסון ותוכנית הקלטה › תעודות הקלטה › אימות, מקלידים את הקוד, מעלים את קובץ ה־PDF או מדביקים "
-                 "את תוכן קוד ה־QR. קוד ה־QR מכיל את נתוני התעודה ואת החתימה הדיגיטלית של המערכת, ואפשר לבדוק אותו גם בלי המערכת בעזרת המפתח "
-                 "הציבורי שלמעלה.",
+        "v_code": "קוד אימות", "v_key": "מזהה מפתח החתימה (להשוואה בלבד)",
+        "v_how": "איך מאמתים: במסך האימות של המערכת באתר עצמו (הגדרות › אחסון ותוכנית הקלטה › תעודות הקלטה › אימות) מקלידים את הקוד, "
+                 "מעלים את קובץ ה־PDF או מדביקים את תוכן קוד ה־QR. קוד ה־QR מכיל את נתוני התעודה ואת החתימה הדיגיטלית של המערכת. בלי "
+                 "המערכת בודקים אותו רק עם המפתח הציבורי של האתר שמקבלים מהמתקין בערוץ נפרד, ולעולם לא עם מפתח שמודפס במסמך.",
         "v_proves": "החתימה מוכיחה שהמספרים בתעודה הונפקו על ידי המערכת הזו ולא שונו מאז. היא אינה מוכיחה דבר מעבר למה שהמקליט דיווח.",
         "hm": "{h} שע׳ {m} דק׳", "h": "{h} שע׳", "m": "{m} דק׳", "days": "{d} ימים",
     },
@@ -74,10 +87,12 @@ LABELS: dict[str, dict[str, str]] = {
         "cams_one": "1 camera", "cams_n": "{n} cameras", "gaps_one": "1 gap", "gaps_n": "{n} gaps",
         "clean": "Every camera recorded without gaps and kept the days-kept target on every day of the period.",
         "not_clean": "Not every day was fine. The tables and the daily detail show where.",
+        "clean_left": "Every camera-day counted was fine, but cameras were taken out of the check during the month and are counted only until then.",
         "k_cameras": "Cameras", "k_ok": "Fine days", "k_of": "{a} of {b}", "k_gaps": "Gaps", "k_below": "Days below the target",
         "k_unknown": "Unknown days", "k_not_checked": "Days not checked",
         "s_recorders": "By recorder", "s_cameras": "By camera", "s_details": "Daily detail per camera", "s_method": "What was checked and how",
         "s_verify": "Verifying this certificate", "s_excluded": "Cameras excluded from the check (not counted): {names}",
+        "s_left": "Cameras taken out of the check during the month: {names}. They are counted until their last checked night.",
         "h_recorder": "Recorder", "h_cameras": "Cameras", "h_camera_days": "Camera-days", "h_ok": "Fine", "h_pct": "% fine", "h_gaps": "Gaps",
         "h_below": "Below target", "h_not_checked": "Not checked", "h_unknown": "Unknown", "h_camera": "Camera", "h_in_service": "Days in service",
         "h_checked": "Checked", "h_target_met": "Target kept", "h_gap_time": "Gap time", "h_oldest": "Oldest recording",
@@ -87,7 +102,12 @@ LABELS: dict[str, dict[str, str]] = {
         "d_gaps": "{gaps} · together {t} · the longest {l}", "d_no_gaps": "No gap was found on any night checked.",
         "n_added": "Added on {d}: the days before are not counted.", "n_removed": "No longer in the system: counted until its last checked night, {d}.",
         "n_excluded_now": "Excluded from the check now.", "n_events": "Records on events: only a whole day without any recording is a gap.",
+        "n_left_excluded": "Excluded from the check during the month: counted until its last checked night, {d}.",
         "n_capped": "More than 48 gaps on one night: 48 were kept.", "n_more_gaps": "And {n} more gaps not listed here.",
+        "n_gap_cap": "To keep the document to a sensible length, only the first {n} gaps of each camera are listed. Every gap is counted in the "
+                     "numbers and the tables.",
+        "n_gap_cap0": "To keep the document to a sensible length, the gaps are not listed per camera. Every gap is counted in the numbers and the "
+                      "tables.",
         "g_day": "Date", "g_start": "Start", "g_end": "End", "g_len": "Length", "g_whole": "Whole day, nothing recorded",
         "m_O": "Fine", "m_G": "Gap", "m_B": "Below target", "m_X": "Gap and below", "m_U": "Unknown", "m_N": "Not checked", "m_-": "Not in service",
         "method": "\n".join((
@@ -99,14 +119,17 @@ LABELS: dict[str, dict[str, str]] = {
             "Fine day: the night was checked, no gap was found and the target was kept. The percentage is fine days divided by days in service.",
             "Unknown: the recorder did not answer, or answered only in part. Not checked: the check did not run that night. Neither is ever counted "
             "as fine.",
-            "A camera added during the month is counted from the day it was added. A camera removed is counted until its last checked night.",
+            "A camera added during the month is counted from the day it was added.",
+            "A camera removed, switched off or excluded during the month is counted until its last checked night, and page 1 names it.",
+            "The period ends at the last night whose check was over for every camera.",
             "Not checked: picture quality, where the camera points and the content of the files. The check relies on the recorder's own list of "
             "recordings.",
         )),
-        "v_code": "Verification code", "v_key": "Signing key", "v_public": "Public key (Ed25519)",
-        "v_how": "How to verify: in the system, Settings › Storage and recording plan › Recording certificates › Verify - type the code, upload "
-                 "the PDF file or paste the content of the QR code. The QR code holds the certificate's numbers and the system's digital signature; "
-                 "it can also be checked without the system, with the public key above.",
+        "v_code": "Verification code", "v_key": "Signing key id (for comparison only)",
+        "v_how": "How to verify: on the site's own verification screen (Settings › Storage and recording plan › Recording certificates › Verify) "
+                 "type the code, upload the PDF file or paste the content of the QR code. The QR code holds the certificate's numbers and the "
+                 "system's digital signature. Without the system, check it only with the site's public key obtained from the installer through a "
+                 "separate channel - never with a key printed in a document.",
         "v_proves": "The signature proves that the numbers in this certificate were issued by this system and were not changed since. It proves "
                     "nothing beyond what the recorder reported.",
         "hm": "{h} h {m} min", "h": "{h} h", "m": "{m} min", "days": "{d} days",
@@ -120,6 +143,11 @@ MARK_FILL = {"O": (63, 166, 106), "G": (232, 146, 36), "B": (181, 120, 46), "X":
              "-": (244, 246, 250)}
 MARK_EDGE = {"N": (150, 160, 178), "-": (232, 235, 241)}
 MARGIN, TOP, BOTTOM, BAND_H, LOGO_H = 14.0, 30.0, 20.0, 22.0, 7.0
+INSTALLER_LOGO_H, INSTALLER_LOGO_W = 11.0, 34.0  # the installer's logo in the band: at most this high and this wide (mm)
+# the gap list of one camera: the most rows printed, tried in this order until the document fits the page limit (review 13.12 M6)
+GAP_CAPS = (40, 20, 10, 5, 2, 0)
+CAP_PAGES = 50                  # the length the first try aims at (render time grows with the pages), below the hard page limit
+PAGE_MM = 297.0 - TOP - BOTTOM
 _MIRROR = str.maketrans("()[]{}<>«»", ")(][}{><»«")
 
 
@@ -138,6 +166,12 @@ def visual_ltr(text: str) -> str:
 
     chars = BidiParagraph(text=text, base_direction=TextDirection.LTR).get_reordered_characters()
     return "".join(c.character.translate(_MIRROR) if c.embedding_level % 2 else c.character for c in chars if c.character not in "\u200e\u200f")
+
+
+def visual_words(template: str) -> str:
+    """A right-to-left line of Hebrew words and placeholders ("עמוד {n} מתוך {total}") in drawing order, for text drawn without the
+    shaping engine: the words in reverse order, each Hebrew word's letters reversed (Hebrew letters need no joining)."""
+    return " ".join(w[::-1] if _hebrew(w) else w for w in reversed(template.split(" ")))
 
 
 def rtl_value(text: str) -> str:
@@ -216,7 +250,9 @@ def camera_notes(c: dict[str, Any], model: dict[str, Any], lang: str) -> list[st
         out.append(L["n_added"].format(d=day_text(c["in_service_from"])))
     if c["status"] == "removed":
         out.append(L["n_removed"].format(d=day_text(c["in_service_to"])))
-    if c.get("excluded_now"):
+    if c["status"] == "excluded" and c.get("left"):
+        out.append(L["n_left_excluded"].format(d=day_text(c["in_service_to"])))
+    elif c.get("excluded_now"):
         out.append(L["n_excluded_now"])
     if c["expect"] == "events":
         out.append(L["n_events"])
@@ -225,14 +261,42 @@ def camera_notes(c: dict[str, Any], model: dict[str, Any], lang: str) -> list[st
     return out
 
 
+def verdict_sentence(t: dict[str, Any], lang: str) -> str:
+    """The sentence under the verdict: "every camera, every day" only for a clean certificate - never while a camera left the check during
+    the month (review 13.12 M1: then the qualified sentence)."""
+    L = LABELS[lang]
+    if t["clean"]:
+        return L["clean"]
+    if t.get("cameras_left") and t["camera_days"] and t["ok_days"] == t["camera_days"]:
+        return L["clean_left"]
+    return L["not_clean"]
+
+
+def gap_cap(model: dict[str, Any], max_pages: int) -> int:
+    """The first try of the gap rows per camera: the most (GAP_CAPS) whose estimated length fits CAP_PAGES (or the page limit, if lower);
+    render_fpdf2 steps down further when the page limit is still hit. Millimetres per element, measured on the layout below."""
+    cams = model.get("cameras") or []
+    budget = min(max_pages, CAP_PAGES) * PAGE_MM * 0.8
+    fixed = 150.0 + 7.0 * (len(cams) + len(model.get("recorders") or [])) + 170.0
+    for cap in GAP_CAPS:
+        need = fixed
+        for c in cams:
+            rows = min(len(c.get("gaps") or []), cap)
+            need += 36.0 + (9.0 + 6.6 * rows if rows else 0.0) + (4.0 if int(c.get("gaps_count") or 0) > rows else 0.0)
+        if need <= budget:
+            return cap
+    return 0
+
+
 def doc_lines(model: dict[str, Any]) -> list[str]:
     """The document's words as plain lines (no layout): what a text extraction of the PDF must find (tests)."""
     lang = model.get("lang") or "he"
     L = LABELS[lang]
     t = model["totals"]
     lines = [L["title"], month_title(model["month"], lang), model.get("site") or L["no_site"],
-             verdict_text(t, lang), f'{t["ok_pct"]}%', L["clean"] if t["clean"] else L["not_clean"],
-             model["code"]]
+             verdict_text(t, lang), f'{t["ok_pct"]}%', verdict_sentence(t, lang), model["code"]]
+    if model.get("left"):
+        lines.append(L["s_left"].format(names=", ".join(model["left"])))
     for c in model["cameras"]:
         lines.append(c["name"])
     return lines
@@ -241,12 +305,28 @@ def doc_lines(model: dict[str, Any]) -> list[str]:
 # ---------------------------------------------------------------- the drawing
 
 def render_fpdf2(model: dict[str, Any], max_pages: int = MAX_PAGES) -> bytes:
-    """Two passes: the first counts the pages, the second prints "page X of Y" in every foot (the foot never moves the text)."""
-    total = _draw(model, max_pages, None).pages_count
-    data = _output(_draw(model, max_pages, total))
-    if len(data) > MAX_PDF_BYTES:
-        raise RenderRefused("pdf_too_large")
-    return data
+    """One pass: "page X of Y" in every foot takes Y from fpdf2's page-count alias, filled in when the file is written (it reserves the
+    width of three digits; the foot never moves the text). A render over the page limit is tried again with fewer gap rows per camera
+    (GAP_CAPS, from `gap_cap`), down to none: the length of the month never refuses the certificate (review 13.12 M6) - the caller sizes
+    the limit so that the rows without gap lists fit. (Two passes - one to count the pages - doubled the Hebrew shaping time: a 120-camera
+    month took about 150 s on a loaded PC, past the render child's 90 s.)"""
+    first = gap_cap(model, max_pages)
+    caps = [c for c in GAP_CAPS if c <= first]
+    for i, cap in enumerate(caps):
+        try:
+            pdf = _draw(model, max_pages, cap)
+        except RenderRefused as e:
+            if e.code == "pdf_page_limit" and i < len(caps) - 1:
+                continue
+            raise
+        data = _output(pdf)
+        if len(data) > MAX_PDF_BYTES:
+            raise RenderRefused("pdf_too_large")
+        return data
+    raise RenderRefused("pdf_page_limit")
+
+
+NB = "{nb}"  # fpdf2's page-count alias (alias_nb_pages), replaced by the number of pages when the file is written
 
 
 def _output(pdf: Any) -> bytes:
@@ -254,7 +334,24 @@ def _output(pdf: Any) -> bytes:
     return bytes(out) if not isinstance(out, bytes) else out
 
 
-def _draw(model: dict[str, Any], max_pages: int, total: int | None) -> Any:  # noqa: C901 - one page layout, top to bottom
+def _installer_logo(model: dict[str, Any]) -> tuple[bytes, float, float] | None:
+    """(PNG bytes, width, height in mm) of the installer's logo the job carries (services/recording_certificate.installer_logo), or None."""
+    text = model.get("installer_logo")
+    if not text:
+        return None
+    try:
+        from PIL import Image
+
+        raw = base64.b64decode(text, validate=True)
+        with Image.open(io.BytesIO(raw)) as im:
+            ratio = im.width / im.height
+    except Exception:  # noqa: BLE001 - a logo is decoration: the document is printed without it
+        return None
+    w = min(INSTALLER_LOGO_W, INSTALLER_LOGO_H * ratio)
+    return raw, w, w / ratio
+
+
+def _draw(model: dict[str, Any], max_pages: int, cap: int = GAP_CAPS[0]) -> Any:  # noqa: C901 - one page layout, top to bottom
     from fpdf import FPDF
     from fpdf.fonts import FontFace
 
@@ -271,6 +368,7 @@ def _draw(model: dict[str, Any], max_pages: int, total: int | None) -> Any:  # n
     site = model.get("site") or L["no_site"]
     band_sub = f'{L["title"]} · {month_title(model["month"], lang)}'
     foot_code = L["code_foot"].format(code=model["code"])
+    inst_logo = _installer_logo(model)
 
     class Doc(FPDF):
         def header(self) -> None:  # the band of every page: the logo (left in Hebrew, right in English), the site, the title and month
@@ -280,9 +378,14 @@ def _draw(model: dict[str, Any], max_pages: int, total: int | None) -> Any:  # n
             self.set_line_width(0.6)
             self.line(0, BAND_H, self.w, BAND_H)
             logo_w = LOGO_H * 1024 / 162  # the bundled logo's own proportions
-            text_w = self.w - 2 * MARGIN - logo_w - 8
+            inst_w = inst_logo[1] + 5 if inst_logo else 0.0
+            text_w = self.w - 2 * MARGIN - logo_w - inst_w - 8
             if logo.is_file():
                 self.image(str(logo), x=MARGIN if rtl else self.w - MARGIN - logo_w, y=(BAND_H - LOGO_H) / 2, w=logo_w, h=LOGO_H)
+            if inst_logo:  # the installer first in reading order, the SmplWise logo after it (CR-LOGOS295 section 8)
+                raw, iw, ih = inst_logo
+                ix = MARGIN + logo_w + 5 if rtl else self.w - MARGIN - logo_w - 5 - iw
+                self.image(io.BytesIO(raw), x=ix, y=(BAND_H - ih) / 2, w=iw, h=ih)
             text_x = self.w - MARGIN - text_w if rtl else MARGIN
             self.set_text_color(*NAVY)
             self.set_font(font, "B", 11.5)
@@ -301,7 +404,17 @@ def _draw(model: dict[str, Any], max_pages: int, total: int | None) -> Any:  # n
             self.set_text_color(*GREY)
             self.set_font(font, "", 8)
             self.set_xy(MARGIN, self.h - 12.5)
-            self.cell(self.w - 2 * MARGIN, 5, shown(L["page_of"].format(n=self.page_no(), total=total or "?")), align="C")
+            if rtl:  # the page-count alias is filled in only in unshaped text and in a font with digits (the Latin cut; the Hebrew one has
+                # none): this one line is drawn unshaped, in visual order, in the Latin cut with the Hebrew cut as its fallback
+                shaping, self.text_shaping = self.text_shaping, None
+                self.set_fallback_fonts(["HeeboHe"])
+                self.set_font("HeeboLa", "", 8)
+                self.cell(self.w - 2 * MARGIN, 5, visual_words(L["page_of"]).format(n=self.page_no(), total=NB), align="C")
+                self.set_font(font, "", 8)
+                self.set_fallback_fonts(["HeeboLa"])
+                self.text_shaping = shaping
+            else:
+                self.cell(self.w - 2 * MARGIN, 5, L["page_of"].format(n=self.page_no(), total=NB), align="C")
             self.set_xy(MARGIN, self.h - 12.5)
             self.cell(self.w - 2 * MARGIN, 5, shown(foot_code), align=side)
             self.set_xy(MARGIN, self.h - 12.5)
@@ -309,6 +422,7 @@ def _draw(model: dict[str, Any], max_pages: int, total: int | None) -> Any:  # n
             self.set_text_color(*NAVY)
 
     pdf = Doc(format="A4")
+    pdf.alias_nb_pages(NB, align="R" if rtl else "L")  # the count hugs the word before it in reading order
     pdf.set_creator("SmplWise Arx")
     pdf.set_title(f'{L["title"]} {model["month"]}')
     pdf.set_subject(f'{model["month"]} {model["code"]}')
@@ -424,7 +538,7 @@ def _draw(model: dict[str, Any], max_pages: int, total: int | None) -> Any:  # n
     pdf.set_font(font, "", 9)
     pdf.set_text_color(*(GREEN if t["clean"] else NAVY))
     pdf.set_xy(xr(body_x, body_w), pdf.get_y() + 1.5)
-    pdf.multi_cell(body_w, 4.6, shown(L["clean"] if t["clean"] else L["not_clean"]), align=side)
+    pdf.multi_cell(body_w, 4.6, shown(verdict_sentence(t, lang)), align=side)
     pdf.set_y(y0 + box_h + 4)
 
     # ---------------------------------------------------------------- the count tiles
@@ -450,6 +564,8 @@ def _draw(model: dict[str, Any], max_pages: int, total: int | None) -> Any:  # n
         pdf.set_xy(x + 1, y0 + 9.5)
         pdf.multi_cell(tile_w - 2, 3.2, shown(L[key]), align="C")
     pdf.set_y(y0 + tile_h + 2)
+    if model.get("left"):  # review 13.12 M1: named on page 1, never only in the per-camera detail
+        text(L["s_left"].format(names=", ".join(name_mark(n, lang) for n in model["left"])), 8.5, AMBER, bold=True, gap=1)
     if model.get("excluded"):
         text(L["s_excluded"].format(names=", ".join(name_mark(n, lang) for n in model["excluded"])), 8, GREY, gap=1)
 
@@ -519,9 +635,12 @@ def _draw(model: dict[str, Any], max_pages: int, total: int | None) -> Any:  # n
         pdf.set_y(y + 2.8 + cell_h + 1.6)
 
     legend()
+    if cap < GAP_CAPS[0] and any(len(c["gaps"]) > cap for c in model["cameras"]):
+        text(L["n_gap_cap"].format(n=cap) if cap else L["n_gap_cap0"], 8, GREY, gap=1.5)
     for c in model["cameras"]:
         notes = camera_notes(c, model, lang)
-        gaps = c["gaps"]
+        gaps = c["gaps"][:cap]
+        more = int(c.get("gaps_more") or 0) + len(c["gaps"]) - len(gaps)
         need = 24 + 4.2 * len(notes) + (12 + 4.4 * min(len(gaps), 6) if gaps else 0)
         keep(min(need, 90))
         pdf.set_draw_color(*RULE)
@@ -534,7 +653,7 @@ def _draw(model: dict[str, Any], max_pages: int, total: int | None) -> Any:  # n
         text(L["d_numbers"].format(s=c["days_in_service"], c=c["days_checked"], o=c["days_ok"], t=c["days_target_met"], target=c["target_days"]), 8, NAVY)
         oldest = day_text(c["oldest_local"]) if c.get("oldest_local") else L["none"]
         text(L["d_kept"].format(last=days_num(c["days_kept_last"]), low=days_num(c["days_kept_min"]), oldest=oldest), 8, NAVY)
-        if gaps:
+        if c["gaps_count"]:
             text(L["d_gaps"].format(gaps=count_words(c["gaps_count"], "gaps", lang), t=duration(c["gap_s"], lang), l=duration(c["longest_gap_s"], lang)),
                  8, AMBER)
         else:
@@ -550,8 +669,8 @@ def _draw(model: dict[str, Any], max_pages: int, total: int | None) -> Any:  # n
                 else:
                     grows.append([(day_text(g["day"]), None), (g["start_local"], None), (g["end_local"], None), (duration(g["s"], lang), AMBER)])
             table([L["g_day"], L["g_start"], L["g_end"], L["g_len"]], grows, [1.4, 2.2, 2.2, 1.6])
-            if c.get("gaps_more"):
-                text(L["n_more_gaps"].format(n=c["gaps_more"]), 7.5, GREY)
+        if more:
+            text(L["n_more_gaps"].format(n=more), 7.5, GREY)
         pdf.ln(2)
 
     # ---------------------------------------------------------------- how it was checked
@@ -593,10 +712,6 @@ def _draw(model: dict[str, Any], max_pages: int, total: int | None) -> Any:  # n
     pdf.set_font("HeeboLa", "", 8.5)
     pdf.set_x(ix)
     pdf.cell(info_w, 4.5, model["kid"], align=side, new_x="LMARGIN", new_y="NEXT")
-    text(L["v_public"], 8, GREY, w=info_w, x=ix)
-    pdf.set_font("HeeboLa", "", 7)
-    pdf.set_x(ix)
-    pdf.multi_cell(info_w, 3.6, model["public_key"], align=side, new_x="LMARGIN", new_y="NEXT")
     pdf.ln(1.5)
     text(L["v_how"], 8, NAVY, w=info_w, x=ix, gap=1.2)
     text(L["v_proves"], 8, GREY, w=info_w, x=ix)

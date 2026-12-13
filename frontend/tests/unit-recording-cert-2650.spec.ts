@@ -33,6 +33,8 @@ test('tones: every camera-day fine is green, anything less orange, nothing in se
   expect(resultTone({ ok_days: 270, camera_days: 270 })).toBe('recorded');
   expect(resultTone({ ok_days: 269, camera_days: 270 })).toBe('stale');
   expect(resultTone({ ok_days: 0, camera_days: 0 })).toBe('neutral');
+  expect(resultTone({ ok_days: 270, camera_days: 270, clean: true })).toBe('recorded');
+  expect(resultTone({ ok_days: 270, camera_days: 270, clean: false })).toBe('stale'); // a camera left the check during the month
 });
 
 test('the cameras of a certificate: the lowest share of fine days first, then by name; the input is not changed', () => {
@@ -52,6 +54,9 @@ test('verification answers in words: genuine, genuine with a newer one, genuine 
   expect(verifyWord(verify({ how: 'qr', reason: 'unknown_key' }))).toEqual({ word: 'vUnknownKey', tone: 'bad' });
   expect(verifyWord(verify({ how: 'qr', found: true, reason: 'statement_changed' }))).toEqual({ word: 'vChanged', tone: 'bad' });
   expect(verifyWord(verify({ how: 'qr', found: true, reason: 'bad_signature' }))).toEqual({ word: 'vChanged', tone: 'bad' });
+  // review 13.12 H2: a stored row that fails the integrity check (another month's statement, a changed model) reads "changed"
+  expect(verifyWord(verify({ how: 'code', found: true, reason: 'row_changed' }))).toEqual({ word: 'vChanged', tone: 'bad' });
+  expect(verifyWord(verify({ how: 'code', found: true, reason: 'model_changed' }))).toEqual({ word: 'vChanged', tone: 'bad' });
 });
 
 test('a typed code: case, spaces and dashes do not matter, O reads as 0 and I / L as 1; anything else is refused', () => {

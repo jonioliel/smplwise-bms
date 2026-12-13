@@ -16,6 +16,7 @@ export interface RecordingCertificateCamera {
   recorder: string;
   status: string;
   excluded_now: boolean;
+  left: boolean;
   in_service_from: string;
   in_service_to: string;
   expect: string;
@@ -46,8 +47,8 @@ export interface RecordingCertificateCamera {
 }
 
 /**
- * RECORDING-CERT-2650: one certificate - the stored document, its QR text, its signature against this installation's keys, the files
- * handed out.
+ * RECORDING-CERT-2650: one certificate - and, only when it passes the integrity check, the stored document, its QR text and the files
+ * handed out; its signature against this installation's keys.
  */
 export interface RecordingCertificateDetail {
   id: string;
@@ -61,15 +62,20 @@ export interface RecordingCertificateDetail {
   code: string;
   kid: string;
   newest: boolean;
-  totals: RecordingCertificateListTotals;
-  model: RecordingCertificateModel;
-  qr: string;
+  valid: boolean;
+  problem: string | null;
+  totals: RecordingCertificateListTotals | null;
+  model: RecordingCertificateModel | null;
+  qr: string | null;
   public_key: string | null;
   signature: RecordingCertificateSignature;
   files: RecordingCertificateFile[];
 }
 
-/** One issued certificate in the history: month, period, how and when it was issued, the verification code and the totals. */
+/**
+ * One issued certificate in the history: month, period, how and when it was issued, the verification code, whether it passed the
+ * integrity check (`problem`: why not) and, only then, the signed totals.
+ */
 export interface RecordingCertificateEntry {
   id: string;
   month: string;
@@ -82,7 +88,9 @@ export interface RecordingCertificateEntry {
   code: string;
   kid: string;
   newest: boolean;
-  totals: RecordingCertificateListTotals;
+  valid: boolean;
+  problem: string | null;
+  totals: RecordingCertificateListTotals | null;
 }
 
 export interface RecordingCertificateFile {
@@ -138,6 +146,7 @@ export interface RecordingCertificateModel {
   recorders: RecordingCertificateRecorder[];
   cameras: RecordingCertificateCamera[];
   excluded: string[];
+  left: string[];
 }
 
 export interface RecordingCertificateNewer {
@@ -191,6 +200,7 @@ export interface RecordingCertificateTotals {
   cameras_all_ok: number;
   cameras_with_gaps: number;
   cameras_below: number;
+  cameras_left: number;
   clean: boolean;
   target_min: number;
   target_max: number;

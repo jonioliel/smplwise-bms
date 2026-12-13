@@ -2460,6 +2460,9 @@
 "לא ניתן להפיק את התעודה כרגע.": "The certificate cannot be produced now.",
 "התעודה ארוכה מדי להפקה.": "The certificate is too long to produce.",
 "לחודש הזה עוד לא הונפקה תעודת הקלטה.": "No recording certificate has been issued for this month yet.",
-"אין עדיין יום שהסתיים בחודש הזה.": "No day of this month has ended yet.",
+"אין עדיין לילה בחודש הזה שהבדיקה שלו הסתיימה.": "No night of this month has been fully checked yet.",
+"הבדיקות הליליות של החודש הזה כבר נמחקו בחלקן, ולכן אי אפשר להפיק לו תעודה מדויקת. התעודות שכבר הונפקו לחודש הזה נשמרות.": "Some of this month's nightly checks have already been deleted, so an accurate certificate cannot be issued for it. The certificates already issued for this month are kept.",
+"התעודה הזו לא עברה את בדיקת השלמות: הנתונים השמורים שלה שונו אחרי ההנפקה. היא לא מופקת.": "This certificate failed the integrity check: its stored data was changed after it was issued. It is not produced.",
+"התעודה בהכנה כרגע. נסו שוב בעוד רגע.": "The certificate is being prepared. Try again shortly.",
 "אף לילה בחודש הזה לא נבדק, ולכן אין ממה להפיק תעודה.": "No night of this month was checked, so there is nothing to issue a certificate from."
 }

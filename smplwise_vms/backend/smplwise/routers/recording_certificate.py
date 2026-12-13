@@ -52,10 +52,12 @@ def _row(conn: sqlite3.Connection, cert_id: str) -> dict[str, Any]:
 
 
 @router.get("/recording-proof/certificates", **wire(W.RecordingCertificates))
-def list_certificates(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """RECORDING-CERT-2650: the issued certificates (newest month first), the months with checked nights and the next automatic one."""
+def list_certificates(request: Request, principal: Principal = Depends(current_principal_ro),
+                      conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """RECORDING-CERT-2650: the issued certificates (newest month first; each through the integrity check), the months that can be
+    certified and the next automatic one."""
     _reader(conn, principal)
-    return {**rc.listing(conn), "can_issue": authorize(conn, principal, MANAGE, INSTALLATION).allowed}
+    return {**rc.listing(conn, settings_of(request)), "can_issue": authorize(conn, principal, MANAGE, INSTALLATION).allowed}
 
 
 @router.get("/recording-proof/certificates/{cert_id}", **wire(W.RecordingCertificateDetail))
@@ -70,10 +72,16 @@ def _pdf_answer(conn: sqlite3.Connection, request: Request, principal: Principal
     from ..services import recording_certificate_pdf as engine
 
     db = database_of(conn)
+    if db is None:
+        raise ApiError(503, "unavailable", "לא ניתן להפיק את התעודה כרגע.")
     try:
         with unlocked(conn):  # no read snapshot held while the render child runs
             data, sha = rc.pdf_bytes(db, settings_of(request), row, lang)
+    except rc.CertificateError as e:  # the stored row failed the integrity check: nothing is printed from it
+        raise rc.api_error(e) from None
     except engine.PdfError as e:
+        if e.code == "pdf_busy":  # review 13.12 M5: the one render slot stayed taken for RENDER_WAIT_S
+            raise ApiError(503, "pdf_busy", "התעודה בהכנה כרגע. נסו שוב בעוד רגע.", retryable=True) from None
         status = 422 if e.code in ("pdf_page_limit", "pdf_too_large") else 503
         raise ApiError(status, e.code, "לא ניתן להפיק את התעודה כרגע." if status == 503 else "התעודה ארוכה מדי להפקה.") from None
     audit(conn, actor=principal, action="recording_certificate.download", decision="allowed", resource_type="recording_certificate", resource_id=row["id"],
@@ -101,10 +109,7 @@ def month_certificate_pdf(request: Request, month: str | None = Query(None, max_
             rp.month_span(month)
         except rp.MonthError:
             raise field_error("ערך לא תקין.", ["month"], legacy={"field": "month"}) from None
-        row = rc.newest_for_month(conn, month)
-    else:
-        newest = rc.list_entries(conn, limit=1)
-        row = rc.get_row(conn, newest[0]["id"]) if newest else None
+    row = rc.newest_for_month(conn, month)
     if row is None:
         raise ApiError(404, "certificate_not_issued", "לחודש הזה עוד לא הונפקה תעודת הקלטה.")
     return _pdf_answer(conn, request, principal, row, lang)

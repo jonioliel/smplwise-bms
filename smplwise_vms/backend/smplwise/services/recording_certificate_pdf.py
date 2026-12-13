@@ -4,7 +4,8 @@ the shape of services/building_report_pdf.py.
 
 One engine on purpose: fpdf2 (a fixed certificate layout drawn the same way on every installation, and the engine the development PC can render
 and read back in its tests). `render(model)` returns PDF bytes or raises PdfError(code): `pdf_unavailable`, `pdf_timeout`, `pdf_page_limit`,
-`pdf_too_large`. Tests may replace the renderer with `set_renderer`; the real-render tests call the engine itself."""
+`pdf_too_large` (and `pdf_busy` from services/recording_certificate.pdf_bytes: the one render slot stayed taken). Tests may replace the
+renderer with `set_renderer`; the real-render tests call the engine itself."""
 from __future__ import annotations
 
 import logging
@@ -15,6 +16,13 @@ from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.recording_certificate.pdf")
 MAX_PAGES = 120  # a site of 64 cameras: the summary, the recorders, the cameras and a detail block per camera
+PAGES_PER_CAMERA = 1.0  # above that the limit grows with the cameras: a camera's block without its gap list is a fifth of a page
+
+
+def page_limit(model: dict[str, Any]) -> int:
+    """The page limit of one certificate: MAX_PAGES, more for a site so large that its camera blocks alone need it - the engine lists
+    fewer gaps per camera until the document fits (review 13.12 M6), so the limit never refuses a certificate for its length."""
+    return max(MAX_PAGES, 30 + int(PAGES_PER_CAMERA * len(model.get("cameras") or [])))
 
 
 class PdfError(Exception):
@@ -33,13 +41,19 @@ def set_renderer(fn: Callable[[dict[str, Any]], bytes] | None) -> None:
     _RENDERER = fn
 
 
+def render_timeout(model: dict[str, Any], base_s: float = 0.0) -> float:
+    """The render child's time: 90 s (Hebrew shaping of a camera list takes longer than a bill), plus half a second per camera above 60 -
+    the first download of a very large site's month (a 120-camera month of 40 gaps each took about 87 s on a loaded PC)."""
+    return max(base_s, 90.0 + 0.5 * max(0, len(model.get("cameras") or []) - 60))
+
+
 def render(model: dict[str, Any]) -> bytes:
     if _RENDERER is not None:
         LAST_ENGINE["engine"] = "test"
         return _RENDERER(model)
     limits = _limits(None, "fpdf2")
-    timeout = max(limits.timeout_s, 90.0)  # Hebrew shaping of a long camera list in two passes takes longer than a bill
-    job = {"model": model, "engine": "fpdf2", "max_pages": MAX_PAGES, "memory_bytes": limits.memory_bytes, "cpu_seconds": int(timeout) + 5,
+    timeout = render_timeout(model, limits.timeout_s)
+    job = {"model": model, "engine": "fpdf2", "max_pages": page_limit(model), "memory_bytes": limits.memory_bytes, "cpu_seconds": int(timeout) + 5,
            "fsize_bytes": limits.max_pdf_bytes + 1_000_000}
     out, used = run_report_child(job, timeout, module="smplwise.services.recording_certificate_engine", what="recording certificate pdf",
                                  error=PdfError, logger=log)
