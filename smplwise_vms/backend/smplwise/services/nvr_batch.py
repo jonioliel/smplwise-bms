@@ -518,7 +518,8 @@ def create_rollback_batch(conn: sqlite3.Connection, db: Any, settings: Settings,
     mode = meta.get("mode") or "svc"
     extra = {"on_refusal": refusal_policy(conn), "roles": meta.get("roles") or {}} if mode == "encoding" else {}  # CAM-H264-VERIFY-2361
     bid = _new_batch(conn, principal, kind="rollback", rid=rid, key=key, items=items, request_id=request_id, source_batch_id=source_id,
-                     extra_meta={"mode": mode, **({"settings": meta["settings"]} if meta.get("settings") else {}), **extra})
+                     extra_meta={"mode": mode, **({"settings": meta["settings"]} if meta.get("settings") else {}),
+                                 **({"role_settings": meta["role_settings"]} if meta.get("role_settings") else {}), **extra})
     _audit_batch(conn, principal, "rollback", "allowed", rid, {"phase": "attempt", "batch_id": bid, "source_batch_id": source_id, "total": len(items),
                                                                 "targets": [{"camera_id": r["camera_id"], "stream_ref": r["stream_ref"], "rollback_of": r["id"]} for r in applied]},
                  request_id=request_id)
@@ -562,6 +563,7 @@ def batch_status(conn: sqlite3.Connection, principal: Any, batch_id: str, *, off
         "created_at": meta.get("created_at"), "started_by": meta.get("actor_username"), "stopped_at": meta.get("stopped_at"),
         "stopped_reason": meta.get("stopped_reason"), "source_batch_id": meta.get("source_batch_id"),
         "mode": meta.get("mode") or "svc", "settings": meta.get("settings"),
+        **({"role_settings": meta["role_settings"]} if meta.get("role_settings") else {}),  # H265-FIRST-2640: a per-role layout
         # CAM-H264-VERIFY-2361: the refusal policy of this batch, the streams it stepped over, the verification report (encoding only)
         "on_refusal": meta.get("on_refusal") or "stop", "skipped": len(skipped),
         # re-review R6: the items partially restored now (a write item whose change, or an undo-all item whose undone change, is)

@@ -109,7 +109,7 @@ function renderRemote(h: SystemDiagnostics) {
         <sw-field class="ctl"><input type="number" min="1" max="128" data-ltr data-set-remote="remote.max_live_streams" .value=${v('remote.max_live_streams', '16')} ?disabled=${ro} @change=${(e: Event) => h.set('remote.max_live_streams', Number((e.target as HTMLInputElement).value))} /></sw-field></div>
       ${h.liveCapWarning('remote.max_live_streams') ? html`<div class="err" data-remote-live-warning style="margin-block-start:-4px">${h.liveCapWarning('remote.max_live_streams')}</div>` : nothing}
       ${renderCodecSummary(h)}
-      <div class="muted" data-remote-codec-hint style="margin-block-start:8px">${tr('דפדפנים מפענחים ב־WebRTC רק H.264 ללא B-frames; H.265 לא מתנגן ב־WebRTC ברוב הדפדפנים. אם הזרם הראשי של ה־NVR אינו כזה, הגדירו בו H.264 ללא B-frames או בחרו כאן בזרם המשני.')}</div>
+      <div class="muted" data-remote-codec-hint style="margin-block-start:8px">${tr('ב־WebRTC מתנגן H.264 ללא B-frames בכל דפדפן, ו־H.265 במכשיר שמפענח אותו (מומלץ Chrome, או Safari במכשירי Apple); במכשיר אחר מוצג זרם חלופי. אם הזרם הראשי של ה־NVR הוא H.264 עם B-frames, הגדירו בו H.264 ללא B-frames או בחרו כאן בזרם המשני.')}</div>
     </sw-card>
     ${api && can('system.configure') ? html`<system-video-conn-test></system-video-conn-test>` : nothing}
     ${h.canEdit

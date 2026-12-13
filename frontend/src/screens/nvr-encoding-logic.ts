@@ -266,7 +266,8 @@ export function onBitrateMode(d: EncDraft, mode: EncDraft['bitrate_mode']): EncD
 }
 
 /** One short line under the form / in the preview: H.264 is what the live view plays over WebRTC. Shown only when the codec is changed. */
-export const WEBRTC_NOTE = tr('הצפייה החיה מנגנת ב־WebRTC רק H.264.');
+/** H265-FIRST-2640: the live view and the codec - no browser-name claim; the device decides (api/h265-support.ts). */
+export const WEBRTC_NOTE = tr('בשידור חי H.265 מוצג כמו שהוא בכל מכשיר שמפענח אותו (מומלץ Chrome, או Safari במכשירי Apple); במכשיר אחר מוצג זרם חלופי או המרה ל־H.264.');
 
 // ------------------------------------------------------------------------------------------------ the preview
 
@@ -313,6 +314,7 @@ export function previewSummary(p: EncodingPreview): string {
 export function startRequest(p: EncodingPreview, onRefusal?: RefusalPolicy): EncodingStartRequest {
   return {
     confirm: true, settings: p.settings, recorder_id: p.recorder_id,
+    ...(p.role_settings ? { role_settings: p.role_settings } : {}), // H265-FIRST-2640: the layout's per-role target, exactly as previewed
     targets: p.items.filter((i) => i.status === 'change' && i.if_match).map((i) => ({ camera_id: i.camera_id, stream_ref: i.stream_ref, if_match: i.if_match as string, changes: i.changes })),
     // CAM-H264-VERIFY-2361: the person's choice for a refused stream (absent: the installation setting)
     ...(onRefusal ? { on_refusal: onRefusal } : {}),

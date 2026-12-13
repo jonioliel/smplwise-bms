@@ -27428,6 +27428,31 @@
     "executed_at": null
   },
   {
+    "id": "AT-H265-FIRST-2640-1",
+    "requirement_ids": [
+      "R-H265-FIRST-2640-1"
+    ],
+    "task_ids": [
+      "H265-FIRST-2640"
+    ],
+    "title": "H.265 first: device-level H.265 detection, decode watchdog with step-down, H.265+ tolerance, neutral encoding layouts, transcode cap 4",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The live player asks the device itself per transport whether it decodes H.265 (MediaCapabilities.decodingInfo type webrtc / video/H265 and type media-source with the camera's real fMP4 codec string; getCapabilities and isTypeSupported as fallbacks, ManagedMediaSource on an iPhone) and sends h265=1 only for a transport that decodes it; an H.265 attempt that receives frames and decodes none (WebRTC statistics or the MSE watch, never while waiting for a key frame) remembers it on this device for 7 days for that camera and stream shape (codec string, resolution, frame rate, H.265+ flag) only when it is a fact - frames arrived and the attempt used the stream's own probe answer, never the generic one; the shape for every camera only after sure failures of two different cameras newer than the shape's last success, the whole transport only after two sure or three failed cameras since its last success (a shape that decoded there is exempt), a full 64-camera list makes room from busy or pre-success entries and marks the shape out only when all 64 are newer non-busy failures, a camera whose encoding changed loses its entries (Settings › Video and media shows it with a reset, and every viewer has a per-camera retry beside the fallback tag, a small key on compact tiles) and restarts the walk at most once per transport: the next transport that decodes H.265, then the server's H.264 safety net (other profile, transcode within the cap, refreshing snapshot); H.265+ / smart-codec streams (Hikvision SmartCodec, Provision h265plus) get the long first-frame grace with the snapshot kept and a plain-Hebrew line; the stale 'Chrome cannot show H.265' wording is gone; the bulk encoding dialog offers three neutral layouts (main H.265 + sub H.264 via role_settings, all H.265, all H.264) through the existing preview / confirm / undo flow only; media.h265_max_transcodes defaults to 4 (limit 16) and media.h265_transcode_hw (off/auto, default off - opt-in per host after a measurement there) appends go2rtc's #hardware to Arx's own transcode source only. Change note docs/changes/H265-FIRST-2640.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record. Workstation results in docs/changes/H265-FIRST-2640.md; real browsers / devices and the NMC H.265 / H.265+ check are open.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
     "id": "AT-RELEASE-2632-ALL-1",
     "requirement_ids": [
       "R-RELEASE-2632-ALL-1"

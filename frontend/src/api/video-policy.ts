@@ -11,8 +11,9 @@
  * transport choice (הגדרות › וידאו ומדיה; automatic = WebRTC first since the owner decision of 2026-10-05); it walks a
  * short ladder instead:
  *
- *   1. the preferred profile over WebRTC - skipped when the NVR says that stream cannot play there (H.265, MJPEG,
- *      H.264 with B-frames or SVC: the camera registry's `encoding.<profile>.webrtc === 'no'`);
+ *   1. the preferred profile over WebRTC - skipped when the NVR says that stream cannot play there (MJPEG, H.264 with
+ *      B-frames: the camera registry's `encoding.<profile>.webrtc === 'no'`). H.265 and SVC are `unknown`, never skipped
+ *      here: whether THIS device decodes H.265 is the device's answer per transport (api/h265-support.ts, H265-FIRST-2640);
  *   2. `remote.mse_fallback` true  → the same profile over MSE (the video itself through the tunnel: the last resort,
  *                                    announced on the player) - unless the transport choice is WebRTC only, which
  *                                    never falls back to MSE (owner bug 2026-10-01): then as with false;

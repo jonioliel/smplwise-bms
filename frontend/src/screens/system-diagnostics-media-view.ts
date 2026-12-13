@@ -27,12 +27,43 @@ import { DENSITY_STEPS, eventMarkMinutes, flagSetting, wallModeOf, type WallMode
 import { SystemDiagnostics } from './system-diagnostics';
 
 /** LIVE-H265-2341: הגדרות › וידאו ומדיה › "קידוד H.265 בדפדפן" (media.h265_policy). */
-const H265_POLICY_OPTIONS: [H265Policy, string][] = [['auto', tr('אוטומטי — ברירת המחדל')], ['sub', tr('תמיד זרם משני')], ['transcode', tr('תמיד תרגום')], ['off', tr('כבוי (הזרם כמו שהוא)')]];
+const H265_POLICY_OPTIONS: [H265Policy, string][] = [['auto', tr('אוטומטי — ברירת המחדל')], ['sub', tr('תמיד זרם משני')], ['transcode', tr('תמיד המרה')], ['off', tr('כבוי (הזרם כמו שהוא)')]];
 /** CAM-H264-VERIFY-2361: הגדרות › וידאו ומדיה › "מצלמה שה־NVR מסרב לשנות" (nvr.batch_on_refusal) - owner 2026-11-02: skip is the default. */
-const REFUSAL_OPTIONS: ['skip' | 'stop', string][] = [['skip', tr('לדלג ולהמשיך — ברירת המחדל')], ['stop', tr('לעצור את כל ההמרה')]];
+const REFUSAL_OPTIONS: ['skip' | 'stop', string][] = [['skip', tr('לדלג ולהמשיך — ברירת המחדל')], ['stop', tr('לעצור את כל שינוי הקידוד')]];
+/** H265-FIRST-2640 (owner 12.12): "המרות במקביל" - the default is 4 (was 2), the server's limit 16. */
+const TRANSCODES_DEFAULT = 4;
+const TRANSCODE_CHOICES = [0, 1, 2, 3, 4, 6, 8, 12, 16];
 const WALL_MODE_OPTIONS: [WallMode, string][] = [['grid', tr('רשת (מומלץ)')], ['focus', tr('מוקד')], ['floors', tr('לפי קומות (חדר בקרה)')]];
 /** CAMWALL-REDESIGN-2630: the wall's density keys; a count stored before them (e.g. 16) stays listed as itself (the wall shows the key above it) */
 const wallCountSteps = (cur: number): number[] => (cur > 0 && !DENSITY_STEPS.includes(cur) ? [...DENSITY_STEPS, cur].sort((a, b) => a - b) : [...DENSITY_STEPS]);
+
+/** H265-FIRST-2640: "H.265 במכשיר הזה" - what this browser decodes per transport (the player's own probe), the streams remembered
+ * as not decoded here (review F1: per stream; the whole transport only after two cameras failed for sure) with the expiry, and the
+ * reset (this browser's memory only: no permission, no request; every viewer also has "נסה H.265" on the camera itself). */
+function renderH265Device(h: SystemDiagnostics) {
+  const d = h.h265Device;
+  if (!d) return nothing;
+  const day = (ms: number) => {
+    const t = new Date(ms);
+    return `${String(t.getDate()).padStart(2, '0')}.${String(t.getMonth() + 1).padStart(2, '0')}`;
+  };
+  const state = (t: 'webrtc' | 'mse') => {
+    const m = d.memory[t];
+    if (!d.report[t].ok) return tr('לא מפענח');
+    // H265-FIRST-2640 check 3 N5: the sizes that decoded here keep playing under the device-wide state - say so
+    if (m?.deviceWide && m.stillPlays.length) return tr('לא מפענח, חוץ מזרמים שכבר פוענחו כאן ({sizes}) (נכשל כאן בכמה מצלמות; ייבדק שוב ב־{until})', { sizes: m.stillPlays.slice(0, 3).join(', ') + (m.stillPlays.length > 3 ? ' …' : ''), until: day(m.until) });
+    if (m?.deviceWide) return tr('לא מפענח (נכשל כאן בכמה מצלמות; ייבדק שוב ב־{until})', { until: day(m.until) });
+    if (m) return tr('מפענח; זרמים שלא פוענחו כאן: {n} (ייבדקו שוב ב־{until})', { n: m.shapes, until: day(m.until) });
+    return tr('מפענח');
+  };
+  const ok = { webrtc: d.report.webrtc.ok && !d.memory.webrtc?.deviceWide, mse: d.report.mse.ok && !d.memory.mse?.deviceWide };
+  const label = ok.webrtc && ok.mse ? tr('WebRTC ו־MSE') : ok.webrtc ? tr('WebRTC בלבד') : ok.mse ? tr('MSE בלבד') : tr('זרם חלופי');
+  const remembered = !!(d.memory.webrtc || d.memory.mse);
+  return html`<div class="row" data-h265-device data-h265-webrtc=${ok.webrtc ? 'yes' : 'no'} data-h265-mse=${ok.mse ? 'yes' : 'no'} data-h265-via=${`${d.report.webrtc.via},${d.report.mse.via}`}>
+    <span class="lbl">${tr('H.265 במכשיר הזה')}<span class="muted" data-h265-device-line>${tr('WebRTC: {webrtc} · MSE: {mse}. נבדק בדפדפן הזה בלבד; מה שהמכשיר לא מפענח מוצג אוטומטית בזרם חלופי', { webrtc: state('webrtc'), mse: state('mse') })}</span></span>
+    <span class="end"><sw-badge kind=${ok.webrtc || ok.mse ? 'live' : 'neutral'} label=${label}></sw-badge>${remembered ? html`<sw-button size="sm" variant="ghost" data-h265-reset @click=${() => h.resetH265Device()}>${tr('איפוס')}</sw-button>` : nothing}</span>
+  </div>`;
+}
 
 function renderMedia(h: SystemDiagnostics) {
   const api = isApi();
@@ -51,15 +82,20 @@ function renderMedia(h: SystemDiagnostics) {
         <sw-field class="ctl"><select data-set-video-notices ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set('media.video_notices', (e.target as HTMLSelectElement).value as 'true' | 'false')}>
           <option value="false" ?selected=${String(h.value('media.video_notices') ?? 'false') !== 'true'}>${tr('מוסתרות')}</option><option value="true" ?selected=${String(h.value('media.video_notices') ?? 'false') === 'true'}>${tr('מוצגות')}</option>
         </select></sw-field></div>
-      <div class="row"><span class="lbl">${tr('קידוד H.265 בדפדפן')}<span class="muted">${tr('מצלמה שהזרם שלה H.265 ודפדפן שלא מפענח אותו (Chrome ו־Edge ב־WebRTC). אוטומטי (ברירת מחדל): הזרם האחר של המצלמה כשהוא H.264, אחרת תרגום ל־H.264 בשרת הווידאו, אחרת הודעה על האריח · תמיד זרם משני: רק הזרם האחר · תמיד תרגום: רק תרגום · כבוי: הזרם כמו שהוא. קידוד ה־NVR לא משתנה')}</span></span>
+      <div class="row"><span class="lbl">${tr('קידוד H.265 בדפדפן')}<span class="muted">${tr('H.265 (וגם H.265+) מוצג כמו שהוא בכל מכשיר שמפענח אותו; הנגן בודק את המכשיר עצמו. ההגדרה קובעת מה יוצג במכשיר שלא מפענח: אוטומטי (ברירת מחדל): הזרם האחר של המצלמה כשהוא H.264, אחרת המרה ל־H.264 בשרת הווידאו, אחרת תמונה מתעדכנת או הודעה על האריח · תמיד זרם משני: רק הזרם האחר · תמיד המרה: רק המרה · כבוי: הזרם כמו שהוא. קידוד ה־NVR לא משתנה')}</span></span>
         <sw-field class="ctl"><select data-set-h265-policy ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set('media.h265_policy', (e.target as HTMLSelectElement).value as H265Policy)}>
           ${H265_POLICY_OPTIONS.map(([v, l]) => html`<option value=${v} ?selected=${normalizePolicy(h.value('media.h265_policy')) === v}>${l}</option>`)}
         </select></sw-field></div>
-      <div class="row"><span class="lbl">${tr('תרגומים במקביל')}<span class="muted">${tr('כמה מצלמות שונות מתורגמות ל־H.264 בו־זמנית (התרגום כבד על המעבד של שרת הווידאו). מעבר למכסה האריח מציג תמונה מתעדכנת עם הודעה. 0 = בלי תרגום')}</span></span>
+      ${renderH265Device(h)}
+      <div class="row"><span class="lbl">${tr('המרות במקביל')}<span class="muted">${tr('כמה מצלמות שונות מומרות ל־H.264 בו־זמנית. ההמרה רצה בשרת הווידאו (go2rtc), לא ב־Arx, וכבדה על המעבד שלו. מעבר למכסה האריח מציג תמונה מתעדכנת עם הודעה. 0 = בלי המרה')}</span></span>
         <sw-field class="ctl"><select data-set-h265-transcodes ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set('media.h265_max_transcodes', Number((e.target as HTMLSelectElement).value))}>
-          ${[0, 1, 2, 3, 4, 6, 8].map((n) => html`<option value=${n} ?selected=${Number(h.value('media.h265_max_transcodes') ?? 2) === n}>${n === 2 ? tr('{n} — ברירת המחדל', { n }) : n === 0 ? tr('0 — בלי תרגום') : n}</option>`)}
+          ${TRANSCODE_CHOICES.map((n) => html`<option value=${n} ?selected=${Number(h.value('media.h265_max_transcodes') ?? TRANSCODES_DEFAULT) === n}>${n === TRANSCODES_DEFAULT ? tr('{n} — ברירת המחדל', { n }) : n === 0 ? tr('0 — בלי המרה') : n}</option>`)}
         </select></sw-field></div>
-      <div class="row"><span class="lbl">${tr('מצלמה שה־NVR מסרב לשנות')}<span class="muted">${tr('בהמרת קידוד לכמה מצלמות (למשל הכל ל־H.264). לדלג ולהמשיך (ברירת מחדל): המצלמה נשארת כמו שהיא, נרשמת בדוח הבדיקה, וההמרה ממשיכה · לעצור: ההמרה נעצרת במצלמה הראשונה שנדחתה. אפשר לשנות גם לפני כל המרה')}</span></span>
+      <div class="row"><span class="lbl">${tr('האצת חומרה בהמרה')}<span class="muted">${tr('כבוי (ברירת מחדל): ההמרה ל־H.264 רצה במעבד של שרת הווידאו (go2rtc). אוטומטי: go2rtc בודק פעם אחת, כשהוא עולה, אם יש במחשב שלו מאיץ וידאו, ומשתמש בו. להפעיל רק אחרי בדיקה במחשב הזה: מאיצים שונים מוגבלים ברזולוציה או במספר ההמרות, ואם המאיץ נכשל באמצע אין חזרה אוטומטית למעבד. חל רק על ההמרות של Arx')}</span></span>
+        <sw-field class="ctl"><select data-set-h265-hw ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set('media.h265_transcode_hw', (e.target as HTMLSelectElement).value as 'auto' | 'off')}>
+          <option value="off" ?selected=${h.value('media.h265_transcode_hw') !== 'auto'}>${tr('כבוי (במעבד) — ברירת המחדל')}</option><option value="auto" ?selected=${h.value('media.h265_transcode_hw') === 'auto'}>${tr('אוטומטי (מאיץ וידאו)')}</option>
+        </select></sw-field></div>
+      <div class="row"><span class="lbl">${tr('מצלמה שה־NVR מסרב לשנות')}<span class="muted">${tr('בשינוי הקידוד במקליט לכמה מצלמות (למשל הכל ל־H.264). לדלג ולהמשיך (ברירת מחדל): המצלמה נשארת כמו שהיא, נרשמת בדוח הבדיקה, ושינוי הקידוד ממשיך · לעצור: שינוי הקידוד נעצר במצלמה הראשונה שנדחתה. אפשר לשנות גם לפני כל שינוי קידוד')}</span></span>
         <sw-field class="ctl"><select data-set-batch-refusal ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set('nvr.batch_on_refusal', (e.target as HTMLSelectElement).value as 'skip' | 'stop')}>
           ${REFUSAL_OPTIONS.map(([v, l]) => html`<option value=${v} ?selected=${(h.value('nvr.batch_on_refusal') === 'stop' ? 'stop' : 'skip') === v}>${l}</option>`)}
         </select></sw-field></div>

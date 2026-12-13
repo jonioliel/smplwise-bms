@@ -57,12 +57,12 @@ export const REFUSAL_LABEL = tr('אם ה־NVR מסרב לשנות מצלמה');
 
 export const REFUSAL_ITEMS: readonly { id: RefusalPolicy; label: string }[] = [
   { id: 'skip', label: tr('לדלג ולהמשיך') },
-  { id: 'stop', label: tr('לעצור את כל ההמרה') },
+  { id: 'stop', label: tr('לעצור את כל שינוי הקידוד') },
 ];
 
 export const REFUSAL_HINT: Record<RefusalPolicy, string> = {
-  skip: tr('המצלמה נשארת כמו שהיא ונרשמת בדוח, וההמרה ממשיכה לשאר המצלמות.'),
-  stop: tr('ההמרה נעצרת במצלמה הראשונה שה־NVR מסרב לשנות; מה שכבר השתנה נשאר, ואפשר להחזיר אותו.'),
+  skip: tr('המצלמה נשארת כמו שהיא ונרשמת בדוח, ושינוי הקידוד במקליט ממשיך לשאר המצלמות.'),
+  stop: tr('שינוי הקידוד במקליט נעצר במצלמה הראשונה שה־NVR מסרב לשנות; מה שכבר השתנה נשאר, ואפשר להחזיר אותו.'),
 };
 
 /** A stored / answered value; anything else reads as the default (`skip`, owner 2026-11-02). An older server that names none stops (`fallback`). */
@@ -73,7 +73,7 @@ const VERIFY_NOTE = tr('בסוף תוצג בדיקה של מה שכל מצלמה
 /** The lead of the ONE confirmation of an encoding change, by policy. */
 export function encodingLead(policy: RefusalPolicy): string {
   return policy === 'skip'
-    ? tr('השידור של כל מצלמה ייקטע לכמה שניות. השינוי יתבצע מצלמה אחרי מצלמה; מצלמה שה־NVR מסרב לשנות תדולג וההמרה תמשיך. {VERIFY_NOTE}', { VERIFY_NOTE })
+    ? tr('השידור של כל מצלמה ייקטע לכמה שניות. השינוי יתבצע מצלמה אחרי מצלמה; מצלמה שה־NVR מסרב לשנות תדולג ושינוי הקידוד ימשיך. {VERIFY_NOTE}', { VERIFY_NOTE })
     : tr('השידור של כל מצלמה ייקטע לכמה שניות. השינוי יתבצע מצלמה אחרי מצלמה ויעצור בשגיאה הראשונה. {VERIFY_NOTE}', { VERIFY_NOTE });
 }
 
@@ -170,6 +170,9 @@ export function whenLabel(iso: string | null | undefined): string {
 }
 
 export function recentLabel(b: Batch): string {
-  const what = b.kind === 'rollback' ? tr('החזרה לערכים הקודמים') : b.settings?.codec ? tr('המרה ל־{codec}', { codec: b.settings.codec }) : tr('שינוי קידוד');
+  const roles = b.role_settings;
+  const what = b.kind === 'rollback' ? tr('החזרה לערכים הקודמים')
+    : roles?.main?.codec && roles?.sub?.codec ? tr('ראשי {main} · משני {sub}', { main: roles.main.codec, sub: roles.sub.codec }) // H265-FIRST-2640: a layout batch
+      : b.settings?.codec ? tr('שינוי הקידוד ל־{codec}', { codec: b.settings.codec }) : tr('שינוי קידוד');
   return join([what, whenLabel(b.created_at)]);
 }

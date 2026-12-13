@@ -14,6 +14,7 @@ import '../components/sw-state-panel';
 import { isApi, nvrLess, onRemote, LOCAL_ONLY_GENERIC } from '../api/session';
 import { getSettings, listSessions, listStreams, patchSettings, type AndroidDownloadStatus, type MediaStream, type ProductSettings } from '../api/media';
 import { invalidateSettings } from '../api/prefs';
+import { h265MemorySummary, primeH265Support, readH265Memory, resetH265Failures, type H265Report } from '../api/h265-support'; // H265-FIRST-2640: the media view's "H.265 במכשיר הזה" row
 import { describeError, get } from '../api/client';
 import { loadOnboardingDismissal, onboardingLoaded } from '../api/onboarding'; // DOCS-ONBOARDING-2530: the support tab's getting-started card
 import { navigate, parseRoute, replaceRoute } from '../router';
@@ -186,6 +187,8 @@ export class SystemDiagnostics extends LitElement {
   @state() draft: Partial<ProductSettings> = {};
   @state() streams: MediaStream[] | null = null;
   @state() go2rtc: Record<string, unknown> | null = null;
+  /** H265-FIRST-2640: what THIS device decodes (the player's own probe) and the transports it was seen failing on */
+  @state() h265Device: { report: H265Report; memory: ReturnType<typeof h265MemorySummary> } | null = null;
   @state() foreign = 0;
   @state() sessions: { id: string; camera_id: string; stream: string; username: string; seconds: number; bytes_down: number }[] = [];
   @state() busy = false;
@@ -822,8 +825,24 @@ export class SystemDiagnostics extends LitElement {
     this.siteLoc = (await planViewPrefs(true).catch(() => null))?.location ?? null;
   }
 
+  /** H265-FIRST-2640: ask this device (the same probe the player uses) for the "H.265 במכשיר הזה" row. */
+  async loadH265Device() {
+    try {
+      const report = await primeH265Support();
+      this.h265Device = { report, memory: h265MemorySummary(readH265Memory()) };
+    } catch {
+      this.h265Device = null;
+    }
+  }
+
+  resetH265Device() {
+    resetH265Failures();
+    void this.loadH265Device();
+  }
+
   async loadMedia() {
     void this.loadSkins();
+    void this.loadH265Device();
     if (!isApi() || !this.canEdit || nvrLess()) return; // NVR-less mode: no camera streams to list
     try {
       const [s, sess] = await Promise.all([listStreams(), listSessions()]);

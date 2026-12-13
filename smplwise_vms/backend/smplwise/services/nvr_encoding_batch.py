@@ -23,6 +23,10 @@ start-up recovery, undo-all as a new reversed batch, and batch runtime state out
 (`nvr.configure`, a system permission), audit rows `nvr.stream.batch` with `mode: "encoding"`. The routes are refused on
 the remote channel (remote_channel.BLOCKED_ON_REMOTE, and the undo of an encoding batch in routers/nvr_batch.py). No
 response, audit row or log line carries a device address, a device user name, a password, a serial number or a MAC.
+
+H265-FIRST-2640: the optional `role_settings` (`{"main": {...}, "sub": {...}}`, each validated like `settings`) gives a stream
+of that role its own target - one preview, one confirmation and one batch for a layout such as "main H.265 · sub H.264"; a
+stream of another role (or a role absent from it) takes `settings`. Absent = exactly the behaviour before.
 """
 from __future__ import annotations
 
@@ -174,12 +178,32 @@ def parse_recorder(raw: Any) -> str | None:
     return raw
 
 
+ROLES = ("main", "sub")
+
+
+def parse_role_settings(raw: Any) -> dict[str, dict[str, Any]] | None:
+    """H265-FIRST-2640: `role_settings` - absent / null = none; otherwise an object keyed by `main` / `sub` (at least one), each
+    value validated exactly like `settings`."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or not raw or any(k not in ROLES for k in raw):
+        raise _invalid("בקשה לא תקינה.", field="role_settings")
+    return {role: parse_settings(raw[role]) for role in ROLES if role in raw}
+
+
+def target_for(target: dict[str, Any], role_target: dict[str, dict[str, Any]] | None, role: Any) -> dict[str, Any]:
+    """The settings one stream is planned against: its role's own (`role_settings`), else the common `settings`."""
+    return (role_target or {}).get(role) or target if isinstance(role, str) else target
+
+
 def parse_preview_body(body: Any) -> tuple[dict[str, Any], list[Target], str | None]:
+    """`role_settings` (H265-FIRST-2640) is validated here and read by `parse_role_settings`."""
     if not isinstance(body, dict):
         raise _invalid("בקשה לא תקינה.")
-    extra = set(body) - {"settings", "targets", "recorder_id"}
+    extra = set(body) - {"settings", "targets", "recorder_id", "role_settings"}
     if extra:
         raise _invalid("בקשה לא תקינה.", extra=sorted(str(k)[:32] for k in extra)[:5])
+    parse_role_settings(body.get("role_settings"))
     return parse_settings(body.get("settings")), parse_targets(body.get("targets"), planned=False), parse_recorder(body.get("recorder_id"))
 
 
@@ -188,10 +212,11 @@ def parse_start_body(body: Any) -> tuple[dict[str, Any], list[Target], str | Non
     `on_refusal` (CAM-H264-VERIFY-2361) is read by `parse_on_refusal`."""
     if not isinstance(body, dict) or body.get("confirm") is not True:
         raise ApiError(422, "confirm_required", "יש לאשר את השינוי.")
-    extra = set(body) - {"confirm", "settings", "targets", "recorder_id", "on_refusal"}
+    extra = set(body) - {"confirm", "settings", "targets", "recorder_id", "on_refusal", "role_settings"}
     if extra:
         raise _invalid("בקשה לא תקינה.", extra=sorted(str(k)[:32] for k in extra)[:5])
     parse_on_refusal(body)
+    parse_role_settings(body.get("role_settings"))
     return parse_settings(body.get("settings")), parse_targets(body.get("targets"), planned=True), parse_recorder(body.get("recorder_id"))
 
 
@@ -453,10 +478,11 @@ def _options_codec(target: dict[str, Any], current_codec: Any) -> str | None:
 
 
 def plan_targets(conn: sqlite3.Connection, settings: Settings, rid: str, cams: dict[str, sqlite3.Row], targets: list[Target],
-                 target: dict[str, Any]) -> list[dict[str, Any]]:
+                 target: dict[str, Any], role_target: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Read-only: ONE LIST read (and one channel list for online state) for the recorder, then per stream its capability
     discovery for the codec it will have (cached per process), then `plan_stream`. A LIST that cannot be read refuses
-    the whole request (503); a stream whose options cannot be read is a skip with the reason. Never a write."""
+    the whole request (503); a stream whose options cannot be read is a skip with the reason. Never a write.
+    `role_target` (H265-FIRST-2640): a stream of a role named there is planned against that role's settings."""
     adapter = registry.adapter_for(conn, settings, rid)
     pending = {str(r["stream_ref"]) for r in conn.execute("SELECT stream_ref FROM nvr_changes WHERE recorder_id = ? AND status = 'pending' AND stream_ref IS NOT NULL",
                                                           (rid,)).fetchall()}
@@ -474,7 +500,7 @@ def plan_targets(conn: sqlite3.Connection, settings: Settings, rid: str, cams: d
                 found[i] = (stream, None)
                 continue
             try:
-                found[i] = (stream, adapter.stream_options(t.stream_ref, _options_codec(target, stream.encoding.get("codec"))))
+                found[i] = (stream, adapter.stream_options(t.stream_ref, _options_codec(target_for(target, role_target, stream.role), stream.encoding.get("codec"))))
             except ApiError as exc:
                 found[i] = (stream, exc.code)
     out: list[dict[str, Any]] = []
@@ -497,7 +523,7 @@ def plan_targets(conn: sqlite3.Connection, settings: Settings, rid: str, cams: d
         elif opts is None or not opts.writable or opts.options is None or opts.write_via is None:
             plan = _skip("capabilities_unreadable" if opts is None or opts.writable else (opts.reason if opts.reason in (*nvr_settings.NOT_SUPPORTED_REASONS, "capabilities_unreadable", "writes_disabled") else "not_writable"))
         else:
-            plan = plan_stream(cur, opts.options, target)
+            plan = plan_stream(cur, opts.options, target_for(target, role_target, stream.role))
         out.append({**base, **plan.as_dict()})
     return out
 
@@ -511,26 +537,28 @@ def _summary(items: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def preview(conn: sqlite3.Connection, settings: Settings, principal: Any, target: dict[str, Any], targets: list[Target], recorder_id: str | None,
-            *, request_id: str | None = None) -> dict[str, Any]:
+            *, request_id: str | None = None, role_target: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     """`POST /nvr/encoding-batches/preview`: the plan, read-only (one audit row with counts only)."""
     try:
         rid, cams = _recorder_of(conn, targets, recorder_id)
     except ApiError as exc:
         raise nvr_batch.refuse(conn, principal, exc, request_id, kind="preview", targets=len(targets), mode=MODE) from None
     try:
-        items = plan_targets(conn, settings, rid, cams, targets, target)
+        items = plan_targets(conn, settings, rid, cams, targets, target, role_target)
     except ApiError as exc:  # the recorder's LIST could not be read: nothing to plan from
         raise nvr_batch.refuse(conn, principal, exc, request_id, kind="preview", recorder_id=rid, targets=len(targets), mode=MODE) from None
     summary = _summary(items)
-    nvr_batch._audit_batch(conn, principal, "preview", "allowed", rid, {"phase": "preview", "mode": MODE, "settings": target, "targets": len(targets), **summary},
+    roles_part = {"role_settings": role_target} if role_target else {}
+    nvr_batch._audit_batch(conn, principal, "preview", "allowed", rid, {"phase": "preview", "mode": MODE, "settings": target, **roles_part, "targets": len(targets), **summary},
                            request_id=request_id)
     running = conn.execute("SELECT 1 FROM settings WHERE key = ?", (nvr_batch.lock_key(conn, settings, rid),)).fetchone() is not None
-    return {"recorder_id": rid, "settings": target, "items": items, **summary, "batch_in_progress": running,
+    return {"recorder_id": rid, "settings": target, **roles_part, "items": items, **summary, "batch_in_progress": running,
             "on_refusal": nvr_batch.refusal_policy(conn)}  # CAM-H264-VERIFY-2361: the default the confirmation shows
 
 
 def create_encoding_batch(conn: sqlite3.Connection, db: Any, settings: Settings, principal: Any, target: dict[str, Any], targets: list[Target],
-                          recorder_id: str | None, *, request_id: str | None = None, on_refusal: str | None = None) -> dict[str, Any]:
+                          recorder_id: str | None, *, request_id: str | None = None, on_refusal: str | None = None,
+                          role_target: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     """`POST /nvr/encoding-batches`. The caller has checked `nvr.configure` at installation, parsed the body (confirm first)
     and authorized every target camera. Re-plans from a fresh read: every target must still be a planned change, with the
     etag and the exact change the person confirmed; then the phase C placeholders, ONE `nvr.stream.batch` attempt row
@@ -543,7 +571,7 @@ def create_encoding_batch(conn: sqlite3.Connection, db: Any, settings: Settings,
     try:
         nvr_batch.recover_dead(conn, settings, rid)
         nvr_settings.batch_guard(conn, key)  # cheap refusal before any device read
-        plans = plan_targets(conn, settings, rid, cams, targets, target)
+        plans = plan_targets(conn, settings, rid, cams, targets, target, role_target)
         for i, (t, p) in enumerate(zip(targets, plans)):
             if p["status"] == "skip" and p["reason"] in ("not_found",):
                 raise ApiError(404, "not_found", "הזרם אינו שייך למצלמה הזו.", details={"index": i})
@@ -560,10 +588,11 @@ def create_encoding_batch(conn: sqlite3.Connection, db: Any, settings: Settings,
     # CAM-H264-VERIFY-2361: the refusal policy is fixed for the batch's life; the role of each stream names its go2rtc stream for the media check
     policy = nvr_batch.refusal_policy(conn, on_refusal)
     roles = {t.stream_ref: p["role"] for t, p in zip(targets, plans) if p.get("role") in ("main", "sub")}
+    roles_part = {"role_settings": role_target} if role_target else {}
     bid = nvr_batch._new_batch(conn, principal, kind="write", rid=rid, key=key, items=items, request_id=request_id,
-                               extra_meta={"mode": MODE, "settings": target, "on_refusal": policy, "roles": roles})
+                               extra_meta={"mode": MODE, "settings": target, **roles_part, "on_refusal": policy, "roles": roles})
     nvr_batch._audit_batch(conn, principal, "write", "allowed", rid, {
-        "phase": "attempt", "mode": MODE, "batch_id": bid, "total": len(items), "settings": target, "on_refusal": policy,
+        "phase": "attempt", "mode": MODE, "batch_id": bid, "total": len(items), "settings": target, **roles_part, "on_refusal": policy,
         "fields": sorted({k for p in plans for k in p["fields"]}), "targets": [{"camera_id": t.camera_id, "stream_ref": t.stream_ref} for t in targets],
     }, request_id=request_id)
     commit_now(conn)  # the rows exist before the runner looks for them

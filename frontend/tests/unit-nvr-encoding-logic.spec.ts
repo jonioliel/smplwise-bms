@@ -124,6 +124,10 @@ test.describe('nvr-encoding-logic', () => {
       confirm: true, settings: { codec: 'H.265' }, recorder_id: 'nvr-1',
       targets: [{ camera_id: 'c1', stream_ref: '101', if_match: '0123456789abcdef', changes: { codec: 'H.265', profile: 'Main' } }, { camera_id: 'c1', stream_ref: '102', if_match: '0123456789abcdef', changes: { codec: 'H.265' } }],
     });
+    // H265-FIRST-2640: a layout's per-role targets travel from the preview to the start unchanged; without them the body is as before
+    const roles = { main: { codec: 'H.265' as const }, sub: { codec: 'H.264' as const } };
+    expect(startRequest({ ...preview, role_settings: roles }).role_settings).toEqual(roles);
+    expect('role_settings' in startRequest(preview)).toBe(false);
     const m = encodingConfirmModel(preview, (it) => streamName('כניסה', it.role));
     expect([m.heading, m.count, m.confirmLabel, m.names]).toEqual(['לשנות את הקידוד ב־2 זרמים?', '3 שינויים', 'החל', ['כניסה · ראשי', 'כניסה · משני']]);
     expect(encErrorLine({ status: 409, code: 'plan_changed' }).reload).toBe(true);
