@@ -523,7 +523,10 @@ export class RecordingCertificatesCard extends LitElement {
       margin-block-start: var(--sw-s-1);
     }
     /* a label and its code or key id never part at a line end; the value itself is an LTR isolate */
+    /* "Code" and the code: one atomic box (an inline run of mixed directions is split into several boxes by the bidi order, and a plain
+       nowrap still lets the line end fall before the box) - never parted at a line end */
     .pair {
+      display: inline-block;
       white-space: nowrap;
     }
     /* verify */

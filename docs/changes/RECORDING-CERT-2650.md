@@ -151,6 +151,31 @@ not know", and its file records are not trusted - see section 5.
 
 ## 4. Tests and checks (PC, 13.12, under load, heavy jobs through the shared limiter)
 
+**After the review fixes (13.12 afternoon, head of the fixes `732320233` + the code-pair style fix):**
+
+- `tests/test_recording_certificate_2650.py` (49 tests with parameters, among them the review's probes: an edited `totals_json`, a
+  statement copied from another month, an edited `model_json` with the details, an unsigned column changed; a camera excluded mid-month;
+  the period before the check hour; interim then final automatic certificate, the add-on back after the check hour, the final one on the
+  2nd; the old 0237 database gets the new column and the file runs again harmlessly; a month past the rows' retention refused; the render
+  slot waited for at most a short while and a failed render remembered; 120 cameras x 40 gaps within the page limit and inside the render
+  budget (42-44 s on this loaded PC, one pass); the gap cap steps; the installer's logo beside the SmplWise logo; no public key in the
+  document and the separate-channel wording; "page X of Y" read back on every page in Hebrew and English) with `tests/test_qr_code_2650.py`
+  (10), fpdf2 on `PYTHONPATH`, `SW_WIRE_STRICT=1`: **59 tests, 59 passed**.
+- One backend run of 31 files through the limiter (the two above, stage 1, the backup and restore files, migrations x2, janitor, wire
+  ratchet / route coverage / drift, singletons, signing, white label, English errors, PDF child): **419 tests - 417 passed, 1 failed,
+  1 skipped**. The failure is the expected `test_migrations_263_upgrade::test_the_release_numbers_are_contiguous_and_final` (237 after
+  234 on this branch alone; passes once the 2.64 train merges the branch).
+- `ruff` on the changed backend files: clean. `gen_wire_types.py --check`: exit 0. `migration_downgrade_check.py --from 9d6545b87`: PASS.
+- Frontend (one limiter slot): eslint on the changed files exit 0; `tsc -p tsconfig.json` exit 0; `tsc -p tsconfig.tests.json` only the
+  pre-existing `unit-small-fixes-2631.spec.ts(25,9)` error (not this branch); unit specs **17 passed** (10 + stage 1's 7); `vite build`
+  exit 0; evidence (stage 1's spec + this one, desktop + phone): 14 passed, 2 failed - the history test on both projects, at the check
+  that "Code" and the code form one box: an inline run of mixed directions is split into three boxes by the bidi order, so the pair is
+  now one atomic box (`display: inline-block`). Re-run of this spec after a fresh `vite build` (eslint on the card exit 0, build exit 0): **12 passed** (6 + 6, desktop + phone, 5.1 min). Honest note: the re-run's own preview could not start (port 4653 still held by the first run's preview, my own, left running by the run script's trap); the specs ran against that server, which serves `dist/` from disk - the rebuilt files were served (the code-pair check that failed on the old build passed). The leftover preview was stopped by its process id.
+- i18n ratchet exit 0 (`EN_RATCHET.json` unchanged); design ratchet PASS; unused exports `--enforce` OK; impeccable detector on the card:
+  no finding.
+
+The earlier rounds' results follow.
+
 Backend, new: `tests/test_recording_certificate_2650.py` **28 tests** (honest counting: fine needs a checked night without gap and with
 the target; never-checked nights are "not checked"; a camera gone mid-month counts until its last night, an excluded one is named; the
 interim month up to yesterday; gap times local on both DST days of Asia/Jerusalem; address-like names masked, site name fallback; the
@@ -188,6 +213,9 @@ Frontend:
 
 - `tests/unit-recording-cert-2650.spec.ts` (Node, `playwright.unit.config.ts`): **10 passed**, with stage 1's
   `unit-recording-proof-2640.spec.ts` **7 passed** (17 in one run, re-run after the last logic change: 17 passed).
+- Shots added by the review round: `details-invalid-*` (a certificate that failed the integrity check), `details-left-*` (a camera
+  taken out of the check during the month), `details-low-desktop` (a 640-pixel-high window: fewer cameras per page, no scroll),
+  `details-first-mobile`; the others re-shot.
 - `tests/evidence-recording-cert-2650.spec.ts` (mocked backend, fresh `vite build` preview on port 4653, 2 workers, desktop + phone)
   together with stage 1's `evidence-recording-proof-2640.spec.ts` (its certificate block removed, the settings card's new fields):
   **12 passed** (8 + 4, desktop + phone, 2.4 min; the final run on the build of `858302988` - three cameras per details page, the pager in
@@ -293,3 +321,15 @@ its old unique index (one automatic certificate per month); the janitor tolerate
 persistent database ran the pilot migration. A very large site renders slowly on its first download: the 120 x 40 test month took about
 147 s in two passes on this loaded PC (87 s in one), so the render is now one pass, aims at 50 pages, and the child's timeout grows with the camera count
 (120 s for 120 cameras); the test measures it against that budget.
+
+## 7. State at 13.12 17:35 (the PC goes offline for a few hours)
+
+- **Done:** every finding of the 13.12 review answered as the lead decided (section 6: H1, H2, M1-M7 and the cheap lows), plus the two
+  PDF defects found on the re-rendered pages; tests and checks in section 4 (backend 59/59 on the two certificate files, 417 of 419 in the
+  31-file run with only the expected contiguity failure and 1 skip; frontend eslint, tsc, unit 17/17, build, evidence 12/12 after the
+  code-pair fix); change note, evidence shots and PDF pages refreshed; registry row updated; pushed.
+- **Left:** the lead's short re-review of the H1 / H2 fixes; the owner's answer on the installer logo (CR-LOGOS295 vs "SmplWise as the
+  fallback", section 6 L12); the train merge onto stage 1 (contiguity then passes). The lows listed in section 6 stay open by decision.
+- **Next command** (after a resume, from the worktree `C:\cloude\wt-reccert-2650`): `git fetch origin && git status` - then nothing is
+  pending on this branch until the re-review answers; a re-run of the certificate tests is
+  `cd smplwise_vms/backend && PYTHONPATH=<pdfdeps> python -m pytest tests/test_recording_certificate_2650.py tests/test_qr_code_2650.py`.
