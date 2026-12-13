@@ -335,6 +335,48 @@ limiter, the build and the evidence specs in the lead's release slot.
 With these, every PC check the lead listed for run 2 has run. Still NOT_RUN on the PC: the full backend suite and unit lane, the
 tablet / mobile projects, every other layout spec, the pixel comparisons, `docker build` (section 9.8).
 
+### 9.11 Gate run 2632r2 result: PASS (at `17f7a0e14`)
+
+The lead's run on the runner at `17f7a0e14` (code `55758d660` plus docs): `~/work/r2632g2.sh` (preflight 0 active `wkha-*` units, 0
+release-gate / Playwright processes, MemAvailable 14,766 MB; queue and tests lock free) started `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10
+~/gate2/release_gate2.sh release/2632-all --full` at 01:38:36 UTC (03:38 local, 13.12); finished 04:16:01 UTC (06:16 local), 157 min 25 s,
+tier L, schedule v2. Engine verdict pass ("עבר"; 0 likely real failures, 0 run faults, 0 unclear), gate-2 verdict **PASS** (0 hard
+failures, 0 test failures, 0 recovered shards). Report `~/smplwise-results/gate_release-2632-all_17f7a0e14.{md,json,gate2.md}`; log
+`~/smplwise-results/gate2_2632_run2632r2.log`; memory log `~/smplwise-results/memwatch_2632r2.log`.
+
+| lane | passed / failed | flaky | skipped |
+|---|---|---|---|
+| backend | 48,991 / 0 | 1 | 33 |
+| preview | 28,796 / 0 | 1 | 10,797 |
+| dev | 1,188 / 0 | 1 | 186 |
+| fixture | 324 / 0 | 0 | 173 |
+| visual | 72 / 0 (0 different, against `origin/main`) | 0 | 0 |
+| pixel | 526 / 0 | 0 | 89 |
+| tsc, build, fe_static (bundle-budget, unused-exports, eslint), release_check, addon_build (Supervisor-like image build from both base images: import, create_app, `/healthz`, tools, `run.sh`) | PASS | - | - |
+
+Every lane at 100% of its baseline (2632r1 `4c5caa777` for the test lanes); backend lint lane (ruff F) 0 findings; peak load1 45.5,
+lowest MemAvailable 956 MB, no shard killed.
+
+Flaky (failed once in the full run, passed alone), 3:
+
+- [dev] `unit-mfa-reset-channel-ui-2520.spec.ts:104` [desktop] (`route.fulfill: Fetch response has been disposed`; the MFA step-up
+  family of GATE-FLAKES-2640 section 4);
+- [preview] `unit-ha-token-rotation-2631.spec.ts:230` [tablet] (a deep-equality `expect`);
+- [backend] `tests/test_route_cache.py::test_the_product_app_answers_the_same_with_and_without_the_cache` (shard run only).
+
+Quarantine: the gate-2 managed list is empty (active 0, expired 0, invalid 0), so no failure was explained away by it. The engine's
+streak list names one test, the same `tests/test_route_cache.py::test_the_product_app_answers_the_same_with_and_without_the_cache`
+[backend]: it failed on the first run in two consecutive gates (2632r1 `4c5caa777`, 2632r2 `17f7a0e14`; before them 2620r1
+`006b32f5b`), always ran and passed alone. The report carries no ticket id for it; its record is GATE-FLAKES-2640 (table row 9, section
+4: not reproduced, not fixed).
+
+The release check inside the gate: "ready for the owner's approval"; the only FAIL is the expected one, tag `v2.63.2` not yet created;
+the green-gate row found 2632r1 (`4c5caa777`) as the green ancestor.
+
+Publishing: 2.63.2 is covered by the owner's standing approval of 12.12 (every version that passes a green release gate may be
+published). The tag `v2.63.2` goes on the commit that carries this section; then `main`, the `addon` branch, the WisKey INBOX line and the
+release notes. No install on any site and no home-system restart.
+
 ### 9.9 Rollback (run 2)
 
 FIX-2632-REVIEW reverts with its merge (`git revert -m 1 954ff4841`), COLORFIX-FRAME-2633 with its merge (`git revert -m 1 401734d36`);
