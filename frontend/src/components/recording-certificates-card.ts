@@ -34,10 +34,10 @@ import { rpt } from '../i18n/recording-proof';
 import { SkinController } from '../design/skin';
 import { ltrStyles } from '../styles/fragments';
 
-/** History rows per page, cameras per page of the details and gaps listed per camera (pages and the PDF, never an inner scroll: four
- * cameras with one gap list open fit the desktop dialog). */
+/** History rows per page, cameras per page of the details and gaps listed per camera (pages and the PDF, never an inner scroll: three
+ * cameras with one gap list open fit a laptop-height dialog; the pager sits in the dialog's footer, always in reach). */
 const HISTORY_ROWS = 6;
-const CAMERA_ROWS = 4;
+const CAMERA_ROWS = 3;
 const GAP_ROWS = 6;
 type VerifyMode = 'code' | 'qr' | 'file';
 
@@ -414,6 +414,10 @@ export class RecordingCertificatesCard extends LitElement {
       justify-content: flex-end;
       margin-block-start: var(--sw-s-2);
     }
+    /* the details' camera pager: first in the dialog's footer, the actions after it */
+    .cam-pager {
+      margin-inline-end: auto;
+    }
     /* verify */
     .vform {
       display: grid;
@@ -626,7 +630,7 @@ export class RecordingCertificatesCard extends LitElement {
       <div class="legend" aria-hidden="true">${MARKS.map((mk) => html`<span><i class="sq" data-m=${mk}></i>${rpt(markWord(mk))}</span>`)}</div>
       ${cams.rows.map((cam) => this.camera(cam, m.first_day, m.days, m.first_day))}
       ${m.excluded.length ? html`<div class="ok" data-rc-excluded>${rpt('dExcluded', { names: m.excluded.join(', ') })}</div>` : nothing}
-      ${cams.pages > 1 ? html`<div class="pg"><sw-pager .page=${cams.page} .pages=${cams.pages} data-rc-cam-pager @page-change=${(e: CustomEvent<{ page: number }>) => ((this.camPage = e.detail.page), (this.openGaps = ''))}></sw-pager></div>` : nothing}
+      ${cams.pages > 1 ? html`<sw-pager slot="footer" class="cam-pager" .page=${cams.page} .pages=${cams.pages} data-rc-cam-pager @page-change=${(e: CustomEvent<{ page: number }>) => ((this.camPage = e.detail.page), (this.openGaps = ''))}></sw-pager>` : nothing}
       <sw-button slot="footer" size="sm" icon="download" data-rc-detail-pdf ?disabled=${this.busy === `pdf:${c.id}`} @click=${() => void this.pdf(c)}>${this.busy === `pdf:${c.id}` ? rpt('cPdfBusy') : rpt('cPdf')}</sw-button>
       <sw-button slot="footer" size="sm" variant="ghost" data-rc-close @click=${() => (this.detail = null)}>${rpt('dClose')}</sw-button>
     </sw-dialog>`;

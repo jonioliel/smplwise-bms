@@ -253,7 +253,7 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     await expect(dlg.locator('[role="dialog"]')).toBeVisible(); // the dialog box lives in the top layer: the host itself has no box
     await expect(dlg.locator('[data-rc-sig]')).toHaveAttribute('data-rc-sig', 'valid');
     const cams = dlg.locator('[data-rc-camera]');
-    await expect(cams).toHaveCount(4); // a page of four cameras, problems first (no scroll inside the dialog)
+    await expect(cams).toHaveCount(3); // a page of three cameras, problems first (no scroll inside the dialog)
     await expect(cams.nth(0)).toHaveAttribute('data-rc-camera', 'c2'); // five days below the target: the lowest share of fine days
     await dlg.locator('[data-rc-gaps-toggle="c0"]').click();
     const gl = dlg.locator('[data-rc-camera="c0"] [data-rc-gaplist]');
@@ -265,13 +265,13 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     const toPage = (n: number) =>
       dlg.locator('[data-rc-cam-pager]').evaluate((el, pg) => el.dispatchEvent(new CustomEvent('page-change', { detail: { page: pg }, bubbles: true, composed: true })), n);
     await toPage(2);
-    await expect(cams).toHaveCount(4);
+    await expect(cams).toHaveCount(3);
     // a camera added on the 17th: sixteen days not in service, then judged
     await expect(dlg.locator('[data-rc-camera="c4"] [data-rc-strip]')).toHaveAttribute('data-rc-strip', '-'.repeat(16) + 'O'.repeat(14));
     await expect(dlg.locator('[data-rc-camera="c4"] .sq')).toHaveCount(30);
     await expect(dlg.locator('[data-rc-camera="c4"]')).toContainText('נוספה ב־17.11.2026');
     await toPage(3);
-    await expect(cams).toHaveCount(1);
+    await expect(cams).toHaveCount(3);
   });
 
   test('issue now, then verify: a genuine code, a changed QR text, an unknown file', async ({ page }, info) => {
