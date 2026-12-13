@@ -374,3 +374,12 @@ persistent database ran the pilot migration. A very large site renders slowly on
   certificate's own strings had it (the PDF's labels are backend text, outside that check).
 - **Rights wording (lead's release-notes pass):** section 3 now says what the UI offers - the card only on Settings › Storage, which
   opens for `system.configure` - and that the API itself grants read, download and verify to `reports.building`. No right was widened.
+- **Checks of round D** (PC, 13.12 evening, fix `cc9c40cc4`; the lead trimmed the list to this branch's own files because the overnight
+  runner gate covers the broad suites): `test_recording_certificate_2650.py` 50 + `test_qr_code_2650.py` 10 + `test_get_routes_read_conn.py`
+  764 + `test_migrations.py` 7 = **831 passed, 0 failed, 0 skipped** (`SW_WIRE_STRICT=1`, fpdf2 on `PYTHONPATH`); ruff clean;
+  `gen_wire_types --check` exit 0. Through the limiter: eslint exit 0; tsc app exit 0, tsc tests only the pre-existing
+  `unit-small-fixes-2631` error (not this branch's); `unit-uxfix-rtl` + `unit-recording-cert-2650` **24 passed**; vite build exit 0;
+  `evidence-recording-cert-2650` **12 passed** (desktop + phone, a fresh preview on a private port; the UI did not change, so the committed
+  shots were kept). **NOT_RUN in round D:** the broad backup / restore files and `test_migrations_263_upgrade.py` (the contiguity test,
+  expected to fail until the train merges the branch) - a queued run was cancelled on the lead's instruction; the full backend and
+  frontend suites; pixel baselines; the runner gate; lab / NMC; the migration downgrade check (no migration changed since its PASS).
