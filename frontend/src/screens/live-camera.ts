@@ -24,6 +24,7 @@ import { keepAwakePref, setKeepAwakePref, WakeKeeper, wakeView, type WakeDocumen
 import { demoScene, demoWall } from '../fixtures/catalog';
 import { navigate } from '../router';
 import { crt } from '../i18n/camera-reboot';
+import '../components/self-heal-camera'; // SELF-HEAL-2660: this camera's line of the automatic restart, under the manual one
 import { rebootErrorText, rebootView } from './camera-reboot-logic';
 import '../components/camera-source-dialog';
 import { getCameraSource, type CameraSource } from '../api/camera-sources';
@@ -1739,7 +1740,7 @@ export class LiveCamera extends LitElement {
         ${reboot !== nothing
           ? html`<details class="acc" data-acc-reboot ?open=${this.rebootOpen || !!this.rebootMsg}>
               <summary><span class="lbl"><sw-icon class="chev" name="chevron" size=${14}></sw-icon>${crt('section')}</span></summary>
-              <div class="acc-content">${reboot}</div>
+              <div class="acc-content">${reboot}<self-heal-camera camera-id=${cam.id}></self-heal-camera></div>
             </details>`
           : nothing}
       </div>`

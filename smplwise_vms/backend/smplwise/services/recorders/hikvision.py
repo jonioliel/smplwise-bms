@@ -71,14 +71,22 @@ def parse_health_disks(xml: str) -> tuple[DiskReading, ...]:
     return tuple(out)
 
 
-def parse_channel_online(xml: str) -> dict[int, bool]:
-    online: dict[int, bool] = {}
+def parse_channel_states(xml: str) -> dict[int, bool | None]:
+    """SELF-HEAL-2660: channel -> True (`<online>true`), False (`<online>false`), None (no `<online>`, empty or another word)."""
+    states: dict[int, bool | None] = {}
     for el in xmlsafe.parse(xml).iter():
         if nvr._local(el.tag) == "InputProxyChannelStatus":
             cid = nvr._text(el, "id")
             if cid.isdigit():
-                online[int(cid)] = nvr._text(el, "online").strip().lower() == "true"
-    return online
+                word = nvr._text(el, "online").strip().lower()
+                states[int(cid)] = True if word == "true" else (False if word == "false" else None)
+    return states
+
+
+def parse_channel_online(xml: str) -> dict[int, bool]:
+    """Channel -> connected; anything but an explicit `true` is not connected (unchanged for every caller - the self-heal path reads
+    `ChannelReading.stated` as well and never acts on a channel the device said nothing about)."""
+    return {ch: state is True for ch, state in parse_channel_states(xml).items()}
 
 
 def parse_working_records(text: str) -> dict[int, bool] | None:
@@ -261,9 +269,11 @@ class HikvisionAdapter:
                     errors["disks"] = "source_invalid"
             status_xml = read("channels", CHANNEL_STATUS_PATH)
             online: dict[int, bool] | None = None
+            stated: dict[int, bool | None] = {}
             if status_xml is not None:
                 try:
-                    online = parse_channel_online(status_xml)
+                    stated = parse_channel_states(status_xml)
+                    online = {ch: state is True for ch, state in stated.items()}
                 except ET.ParseError:
                     errors["channels"] = "source_invalid"
             working = read("recording", WORKING_STATUS_PATH)
@@ -276,7 +286,8 @@ class HikvisionAdapter:
                 if records is not None and not set(online) <= set(records):
                     errors["recording"] = "channel_map_unproven"
                     records = None
-                channels = tuple(ChannelReading(channel=ch, connected=up, record_state=None if records is None else ("recording" if records.get(ch) else "idle"))
+                channels = tuple(ChannelReading(channel=ch, connected=up, record_state=None if records is None else ("recording" if records.get(ch) else "idle"),
+                                                stated=stated.get(ch) is not None)
                                  for ch, up in sorted(online.items()))
             zone_name = self.health_zone
             if zone_name:

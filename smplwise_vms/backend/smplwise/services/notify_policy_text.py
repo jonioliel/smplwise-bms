@@ -30,6 +30,8 @@ LABELS: dict[str, tuple[str, str]] = {
     "recorder.certificate": ("תעודת המקליט", "Recorder certificate"),
     "camera.image": ("תמונת מצלמה לא תקינה", "Faulty camera picture"),
     "recording.proof": ("הוכחת הקלטה: חור או מתחת ליעד", "Recording proof: gap or below the target"),
+    "camera.self_heal": ("מצלמה לא חזרה אחרי אתחול אוטומטי", "Camera did not come back after an automatic restart"),
+    "camera.self_heal_mass": ("כמה מצלמות במקליט לא מחוברות", "Several cameras of a recorder not connected"),
     "camera.source": ("מקור וידאו ידני לא עובד", "Manual video source not working"),
     "device.unavailable": ("התקן לא זמין", "Device unavailable"),
     "elevator.fire_service": ("מעלית: פיקוד כבאים", "Elevator: firefighter service"),

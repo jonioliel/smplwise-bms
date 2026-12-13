@@ -414,6 +414,26 @@ def _fold(conn: sqlite3.Connection, row: sqlite3.Row, s: Signal, severity: str, 
     return EmitResult(nid, "renotified" if rose else "folded")
 
 
+def reopen_quietly(conn: sqlite3.Connection, signal: Signal, *, resolutions: tuple[str, ...], within_s: int) -> str | None:
+    """SELF-HEAL-2660 (re-review M2): the newest row of the signal's dedupe key, when it was resolved with one of `resolutions` (the
+    source's own codes - never a person's acknowledgement) in the last `within_s` seconds, is open again: no new row and no push (the
+    recipients' read state stays), a `folded` timeline entry counts it. None = a row is open already, or there is nothing to reopen."""
+    key = dedupe_key_of(signal)
+    if conn.execute("SELECT 1 FROM notifications WHERE dedupe_key = ? AND state != 'resolved'", (key,)).fetchone() is not None:
+        return None
+    now = now_utc()
+    row = conn.execute("SELECT * FROM notifications WHERE dedupe_key = ? ORDER BY created_at DESC, rowid DESC LIMIT 1", (key,)).fetchone()
+    if (row is None or row["state"] != "resolved" or row["resolution"] not in resolutions or not row["resolved_at"]
+            or row["resolved_at"] < iso_utc(now - dt.timedelta(seconds=within_s))):
+        return None
+    stamp = iso_utc(now)
+    nid, count = row["id"], row["count"] + 1
+    conn.execute("UPDATE notifications SET state = 'open', resolved_at = NULL, resolution = NULL, last_at = ?, count = ? WHERE id = ?", (stamp, count, nid))
+    _event(conn, nid, "folded", stamp, count=count)
+    _frames(conn, nid, [{"type": "notification_state", "payload": {"id": nid, "state": "open", "count": count}}])
+    return nid
+
+
 def _resolve(conn: sqlite3.Connection, row: sqlite3.Row, policy: dict[str, Any], now: dt.datetime, resolution: str, text: str | None, *, notice: bool = True) -> None:
     stamp = iso_utc(now)
     nid = row["id"]

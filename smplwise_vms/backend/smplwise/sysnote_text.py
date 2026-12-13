@@ -78,6 +78,16 @@ NOTES: dict[str, tuple[str, str]] = {
     "ticket.scenario_source": ("נפתח על ידי התרחיש \"{name}\" (זהות שירות {identity}).\n{text}",
                                "Opened by the scenario \"{name}\" (service identity {identity}).\n{text}"),
     "ticket.scenario_again": ("התרחיש הופעל שוב בזמן שהבקשה פתוחה.", "The scenario ran again while the request is open."),
+    # services/self_heal.py (SELF-HEAL-2660; `name` is the camera's name - data, `since` a local date and time)
+    "ticket.self_heal_title": ("מצלמה לא חזרה אחרי אתחול אוטומטי: {name}", "Camera did not come back after an automatic restart: {name}"),
+    "ticket.self_heal_source": ("נפתח אוטומטית: אתחול אוטומטי של מצלמה לא עזר.", "Opened automatically: an automatic camera restart did not help."),
+    "ticket.self_heal_attempts": ("המערכת הפעילה מחדש את המצלמה \"{name}\" {n} פעמים והיא עדיין לא עונה למקליט. לא זמינה מאז {since}.",
+                                  "The system restarted the camera \"{name}\" {n} times and it still does not answer the recorder. Unavailable since {since}."),
+    "ticket.self_heal_daily_cap": ("המצלמה \"{name}\" נפלה שוב. המערכת כבר הפעילה אותה מחדש {n} פעמים ב־24 השעות האחרונות ולכן לא ניסתה שוב. לא זמינה מאז {since}.",
+                                   "The camera \"{name}\" went down again. The system already restarted it {n} times in the last 24 hours, so it did not try again. Unavailable since {since}."),
+    "ticket.self_heal_refused": ("המקליט דחה את פקודת ההפעלה מחדש של המצלמה \"{name}\" ({n} ב־24 השעות האחרונות). לא זמינה מאז {since}.",
+                                 "The recorder refused the restart command for the camera \"{name}\" ({n} in the last 24 hours). Unavailable since {since}."),
+    "ticket.self_heal_back": ("המצלמה \"{name}\" חזרה לענות למקליט.", "The camera \"{name}\" answers the recorder again."),
 
     # ---------------------------------------------------------------- plans and maps
     # routers/plans.py (plan_versions.notes of a restored version)
@@ -182,6 +192,10 @@ NOTES: dict[str, tuple[str, str]] = {
     "bell.schedule": ("תזמון", "Schedule"),
     "bell.run_not_confirmed": ("הריצה לא אושרה במלואה", "The run was not fully confirmed"),
     "bell.run_skipped": ("הריצה דולגה: התקן לא זמין", "The run was skipped: the device is unavailable"),
+    # a camera the automatic restart did not bring back (camera.self_heal, services/self_heal.py)
+    "bell.self_heal_attempts": ("{n} הפעלות מחדש אוטומטיות לא החזירו אותה", "{n} automatic restarts did not bring it back"),
+    "bell.self_heal_daily_cap": ("נפלה שוב אחרי {n} הפעלות מחדש אוטומטיות ב־24 שעות", "went down again after {n} automatic restarts in 24 hours"),
+    "bell.self_heal_refused": ("המקליט דחה את פקודת ההפעלה מחדש", "the recorder refused the restart command"),
     # an automation's run (automation.failed / automation.notify; the details come from services/automation_runs._announce, `step` is
     # the step's own sentence - data)
     "bell.automation": ("אוטומציה", "Automation"),

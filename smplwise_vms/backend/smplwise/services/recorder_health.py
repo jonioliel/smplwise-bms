@@ -69,6 +69,7 @@ _CAMERA_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 SOURCES = ("recorder.unreachable", "recorder.slow", "recorder.disk", "recorder.disk_space", "recorder.recording", "recorder.clock", "recorder.certificate")
 DETAIL_SOURCES = SOURCES[2:]
 STALE_PASSES = 3            # a recorder whose last read is older than this many intervals is not judged
+FUTURE_SLACK_S = 5  # SELF-HEAL-2660 (re-review L2): a reading more than this far in the future of the wall clock is no evidence
 SAMPLE_EVERY_S = 600        # free-space samples for the fill trend
 SAMPLE_KEEP_S = 48 * 3600
 TREND_MIN_SPAN_S = 6 * 3600
@@ -238,6 +239,7 @@ class RecState:
     samples: deque = field(default_factory=lambda: deque(maxlen=SAMPLE_KEEP_S // SAMPLE_EVERY_S + 2))  # (ts, free_mb, total_mb)
     rec_seen: dict[int, float] = field(default_factory=dict)    # channel -> last time seen recording
     idle_since: dict[int, float] = field(default_factory=dict)  # channel -> first time seen not recording (since the last recording)
+    online_at: dict[int, float] = field(default_factory=dict)   # SELF-HEAL-2660: channel -> the last reading that SAID it is connected
 
 
 STORE: dict[str, RecState] = {}
@@ -273,6 +275,8 @@ def record(state: RecState, *, reachable: bool, error: str | None, latency_ms: i
             while state.samples and now_ts - state.samples[0][0] > SAMPLE_KEEP_S:
                 state.samples.popleft()
         for ch in reading.channels or ():
+            if ch.connected is True and getattr(ch, "stated", True):
+                state.online_at[ch.channel] = now_ts
             if ch.record_state == "recording":
                 state.rec_seen[ch.channel] = now_ts
                 state.idle_since.pop(ch.channel, None)
@@ -303,6 +307,48 @@ def recent_online(recorder_id: str, max_age_s: float, now_ts: float | None = Non
 
 def fresh(state: RecState, interval_s: int, now_ts: float) -> bool:
     return state.checked_at is not None and now_ts - state.checked_at <= STALE_PASSES * interval_s + 5
+
+
+def channel_evidence(recorder_id: str, channel: int, now_ts: float, interval_s: int) -> tuple[str, float | None]:
+    """SELF-HEAL-2660: the poller's last word on one channel, for a decision that may restart the camera - (verdict, the reading's own
+    time). online | offline (the recorder ANSWERED and the device SAID the channel is not connected) | recorder_offline (the last fresh
+    check found the recorder unreachable; the time is that check's) | no_reading (no fresh check, no channel list, the channel is not in
+    it, or the device did not say - a missing `<online>` is never "offline" here). Cache only, no device I/O. The caller judges the
+    reading's age and counts each reading once (by its time)."""
+    with _LOCK:
+        st = STORE.get(recorder_id)
+        if st is None or st.checked_at is None or st.reachable is None:
+            return "no_reading", None
+        limit = STALE_PASSES * (interval_s or THRESHOLDS["interval_s"][0]) + 5
+        if now_ts - st.checked_at > limit or st.checked_at - now_ts > FUTURE_SLACK_S:
+            return "no_reading", None  # stale, or taken "in the future" (the wall clock went back since): never fresh evidence
+        if not st.reachable:
+            return "recorder_offline", st.checked_at
+        if (st.reading is None or st.reading.channels is None or st.reading_at is None or now_ts - st.reading_at > limit
+                or st.reading_at - now_ts > FUTURE_SLACK_S):
+            return "no_reading", None
+        for ch in st.reading.channels:
+            if ch.channel == channel:
+                if ch.connected is None or not ch.stated:
+                    return "no_reading", st.reading_at
+                return ("online" if ch.connected else "offline"), st.reading_at
+    return "no_reading", None
+
+
+def last_online(recorder_id: str, channel: int) -> float | None:
+    """SELF-HEAL-2660 (re-review L1): the time of the last reading that said this channel is connected (cache only). The self-heal engine
+    passes once a minute and the poller may read more often: a camera that answered in a reading the engine never saw starts its offline
+    clock again."""
+    with _LOCK:
+        st = STORE.get(recorder_id)
+        return None if st is None else st.online_at.get(int(channel))
+
+
+def reading_after(recorder_id: str, after_ts: float) -> bool:
+    """SELF-HEAL-2660: the poller found the recorder answering in a check made after `after_ts` (cache only)."""
+    with _LOCK:
+        st = STORE.get(recorder_id)
+        return bool(st is not None and st.reachable and st.checked_at is not None and st.checked_at > after_ts)
 
 
 def channel_connected(recorder_id: str, channel: int, now_ts: float | None = None, interval_s: int | None = None) -> bool | None:

@@ -119,6 +119,7 @@ class ChannelReading:
     channel: int
     connected: bool | None  # None = the device does not say
     record_state: str | None  # "recording" | "idle" | "exception" | None (not reported)
+    stated: bool = True  # SELF-HEAL-2660: False = `connected` is the parser's default, not the device's word (Hikvision: no / empty `<online>`)
 
 
 @dataclass(frozen=True)

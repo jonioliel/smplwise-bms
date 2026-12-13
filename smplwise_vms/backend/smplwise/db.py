@@ -55,7 +55,9 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 # SITE-HANDOVER-2640 / RECORDING-PROOF-2640: both pilot branches numbered their migration 0234; RELEASE-2640-ALL kept the recording
 # proof at 0234 and renumbered the equipment register to 0235. Both are guarded: a database that ran the register's pilot records 234
 # without recording_proof_days (the guard creates it), and one that recorded 235 for anything else still gets equipment_register
-GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235")
+# SELF-HEAL-2660: 0238 (lead's migration plan 2026-12-13: 0237 RECORDING-CERT-2650, 0239 ALARM-PROCEDURE-2660); guarded so a renumbering
+# never skips its tables - tests/test_self_heal_2660.py checks this list holds the file's real number
+GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0238")
 # one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
 _ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
 

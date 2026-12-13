@@ -436,6 +436,45 @@ def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return None
 
 
+def _self_heal_check(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> dict[str, Any] | None:
+    # SELF-HEAL-2660: the automatic camera restart - shown only while it is on (off, the default, has nothing to say), with its counts; a
+    # warning when a camera did not come back, when the tickets module is on without a department for its tickets, or when no supported
+    # recorder allows changes. No device I/O.
+    if ha_only:
+        return None
+    from . import self_heal
+    from .tickets import access as taccess, store as tstore
+    from .timeutil import parse_utc, site_zone
+
+    cfg = self_heal.read_settings(conn)
+    if not cfg["enabled"]:
+        return None
+    clk = self_heal.clock_now()
+    s = self_heal.summary(conn, clk)
+    recs = sorted({str(r[0] or "nvr-1") for r in conn.execute("SELECT DISTINCT recorder_id FROM cameras WHERE enabled = 1 AND channel IS NOT NULL "
+                                                                "AND COALESCE(recorder_id, '') <> 'standalone'").fetchall()})
+    able = any(sup and writes for sup, writes, _v in (self_heal.recorder_caps(settings, rid) for rid in recs))
+    dept = cfg["ticket_department_id"]
+    no_dept = taccess.module_on(conn) and (not dept or not (tstore.department(conn, dept) or {}).get("active"))
+    paused = self_heal.paused_recorders(conn, recs, clk)
+    names = {str(r[0]): str(r[1] or r[0]) for r in conn.execute("SELECT id, name FROM recorders").fetchall()} if paused else {}
+    zone = site_zone(conn)
+    local = lambda iso: (parse_utc(iso).astimezone(zone).strftime("%H:%M") if iso else "")  # noqa: E731
+    clock = self_heal.clock_state(clk.now)
+    slow, interval, minutes = self_heal.readings_slow(conn, cfg)
+    detail = cat(t("health.self_heal.detail", attempts=s["attempts_24h"], recovered=s["recovered_24h"], waiting=s["watching"] + s["rebooting"]),
+                 t("health.self_heal.escalated", n=s["escalated"]) if s["escalated"] else "", t("health.self_heal.no_department") if no_dept else "",
+                 "" if able else t("health.self_heal.no_writes"),
+                 *(t("health.self_heal.paused", name=names.get(p["id"], p["id"]), until=local(p["until"]), n=p["streak"]) for p in paused),
+                 t("health.self_heal.clock_behind", until=local(clock["behind_until"])) if clock["behind_until"] else
+                 (t("health.self_heal.clock_jump") if clock["jump_at"] else ""),
+                 t("health.self_heal.slow_readings", interval=interval, minutes=minutes) if slow else "")
+    status = "warn" if (s["escalated"] or no_dept or not able or paused or clock["behind_until"] or clock["jump_at"]) else "ok"
+    return _check("self_heal", t("health.self_heal.label"), status, detail, enabled=True, **s, no_department=bool(no_dept), can_restart=able,
+                  paused_recorders=[p["id"] for p in paused], clock_jump=bool(clock["jump_at"]), clock_behind=bool(clock["behind_until"]),
+                  slow_readings=slow)
+
+
 def _secret_options_check() -> dict[str, Any] | None:
     # 2.6.3 transitional (delta review S-1): a former secret option still holds a value in the add-on configuration (names only)
     from . import secrets_store
@@ -577,7 +616,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
     for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
-                  _recording_proof_check(conn), _warranty_check(conn)):
+                  _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status

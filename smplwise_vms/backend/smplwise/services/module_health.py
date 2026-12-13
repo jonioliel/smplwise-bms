@@ -48,7 +48,7 @@ SLOWEST_MAX = 8
 # (`recorder_time_<id>`) goes to "video".
 MODULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("core", ("db", "storage", "backups", "process_restarts", "secret_options")),
-    ("video", ("nvr", "go2rtc", "video_webrtc", "video_colour", "discovery", "thumbnails", "exports", "sessions")),
+    ("video", ("nvr", "go2rtc", "video_webrtc", "video_colour", "discovery", "thumbnails", "exports", "sessions", "self_heal")),
     ("events", ("events_ingest", "events_derive")),
     ("home", ("ha_sync", "bridge")),
     ("access", ("wiskey_requirements",)),
@@ -67,7 +67,7 @@ MODULE_IDS = tuple(m for m, _c in MODULES)
 # module id -> its background workers: (worker id, "services module:attribute"). A worker is alive when its thread runs.
 WORKERS: dict[str, tuple[tuple[str, str], ...]] = {
     "video": (("exports", "exports:WORKER"), ("thumbnails", "thumbnails:WORKER"), ("recorder_health", "recorder_health:POLLER"),
-              ("camera_sources", "camera_sources:POLLER")),
+              ("camera_sources", "camera_sources:POLLER"), ("self_heal", "self_heal:ENGINE")),
     "events": (("alert_stream", "events_ingest:LISTENER"),),
     "home": (("ha_sync", "ha_sync:SYNC"),),
     "access": (("entry_feed", "intercom_sync:SYNC"), ("access_grants", "access_grants:WORKER"), ("door_windows", "door_windows:WORKER"),

@@ -32,6 +32,9 @@ PLACEHOLDERS = ("alert", "details", "place", "source", "since")
 # never a trigger: the module's own sources (a ticket would raise a notification that opens a ticket), people's sessions and security
 EXCLUDED_CATEGORIES = ("tickets", "security")
 EXCLUDED_SUBJECTS = ("ticket", "rfq", "session")
+# SELF-HEAL-2660: the automatic camera restart opens its own ticket (one per camera, absorbed into an open one); a rule on its
+# notification would open a second ticket for the same failure
+EXCLUDED_SOURCES = ("camera.self_heal",)
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 
@@ -58,7 +61,7 @@ def allowed_sources() -> dict[str, SourceInfo]:
 
     out: dict[str, SourceInfo] = {}
     for s in notify_policy.SOURCES:
-        if not s.resolves or s.category in EXCLUDED_CATEGORIES or s.subject in EXCLUDED_SUBJECTS:
+        if not s.resolves or s.category in EXCLUDED_CATEGORIES or s.subject in EXCLUDED_SUBJECTS or s.key in EXCLUDED_SOURCES:
             continue
         out[s.key] = SourceInfo(s.key, s.label, s.category, s.subject)
     return out

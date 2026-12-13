@@ -188,7 +188,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     // "system updates" / "infrastructure backup") still find them, as the rows still in that group are found by its label
     alias: tr('מערכת ותשתית'),
     entries: [
-      { tab: 'general', label: tr('בריאות ועבודות'), href: `${GEN}?tab=health`, keywords: 'דיאגנוסטיקה מצב רכיבים תור', keywordsEn: 'health and jobs diagnostics component status queue' },
+      { tab: 'general', label: tr('בריאות ועבודות'), href: `${GEN}?tab=health`, keywords: 'דיאגנוסטיקה מצב רכיבים תור אתחול אוטומטי מצלמה מנותקת', keywordsEn: 'health and jobs diagnostics component status queue self-healing automatic camera restart' },
       { tab: 'logs', label: tr('יומן חי'), href: '#/system/logs', keywords: 'יומן לוג לוגים שגיאות אזהרות חיפוש רכיב חי מנהל מערכת', keywordsEn: 'live log logs errors warnings search component system administrator' }, // LIVE-LOGS-2610 (the words inline, like the other rows: the screen's dictionary stays out of the entry chunk, RELEASE-2600-ALL)
       { tab: 'fleet-report', label: tr('דיווח בריאות'), href: '#/system/fleet-report', keywords: 'דוח יומי smplwise fleet צי קוד רישום חתימה שקט לא מדווחת מה נשלח', keywordsEn: 'health reporting daily report smplwise fleet code registration signature quiet not reporting what was sent' }, // CR-FLEET215 (readiness and demo mode: the readiness tab, READYFLEET-295)
       { tab: 'general', label: tr('גיבוי ושחזור'), href: `${GEN}?tab=backup`, keywords: 'backup restore שחזור קובץ zip ייבוא מערכת ישנה legacy', keywordsEn: 'backup restore file zip legacy import migration' },
