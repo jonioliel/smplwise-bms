@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expectKnobPlaced, knobs, type Knob } from './helpers/toggle-knob';
 
 // SW-TOGGLE-LTR-2640: in the English interface (LTR) a sw-toggle that is ON drew its knob OUTSIDE the track, on the left. The knob starts
@@ -118,4 +120,41 @@ test('a press in the English interface moves the knob to the right end (after th
   await expect(off).toHaveAttribute('checked', '');
   await expect.poll(async () => (await byId(page))['md-off'].tx, { timeout: 5_000 }).toBe(18);
   expectKnobPlaced((await byId(page))['md-off']);
+});
+
+// The same fault in the area quick sheet: `:host-context([dir='ltr']) :host([mode='drawer']) .panel` never matched (and in Safari /
+// Firefox dropped its rule, with the data-ltr fallback). The REAL rule, read from the source, on a test host: the English drawer hides
+// towards the inline start (-100%) by :dir(ltr) alone (no data-ltr), the Hebrew one keeps the default (+100%).
+test('the area quick sheet drawer rule: an LTR drawer hides to the inline start by :dir(ltr) alone, an RTL one is unchanged', async ({ page }) => {
+  const src = readFileSync(fileURLToPath(new URL('../src/screens/area-quick-sheet-css.ts', import.meta.url)), 'utf8');
+  const rule = /[^{}]*\{\s*--qc-out: -100%;\s*\}/.exec(src)?.[0];
+  expect(rule, 'the drawer LTR rule').toBeTruthy();
+  await openApp(page, 'classic');
+  const out = await page.evaluate((css) => {
+    if (!customElements.get('qc2640-host')) {
+      customElements.define('qc2640-host', class extends HTMLElement {
+        constructor() {
+          super();
+          const root = this.attachShadow({ mode: 'open' });
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(css);
+          root.adoptedStyleSheets = [sheet];
+          root.innerHTML = '<div class="panel"></div>';
+        }
+      });
+    }
+    const read = (dir: string, mode: string) => {
+      const box = document.createElement('div');
+      box.dir = dir;
+      const host = document.createElement('qc2640-host');
+      host.setAttribute('mode', mode);
+      box.append(host);
+      document.body.append(box);
+      const v = getComputedStyle(host.shadowRoot!.querySelector('.panel')!).getPropertyValue('--qc-out').trim();
+      box.remove();
+      return v;
+    };
+    return { ltr: read('ltr', 'drawer'), rtl: read('rtl', 'drawer'), ltrSheet: read('ltr', 'sheet') };
+  }, rule!);
+  expect(out).toEqual({ ltr: '-100%', rtl: '', ltrSheet: '' });
 });

@@ -103,11 +103,82 @@ LTR context (`sw.ui.lang`, the `ui.lang` preference, `dir="ltr"`, `documentEleme
 So the train builder has no baseline to refresh for this row. If a later English pixel spec includes an ON switch, its first baseline
 will show the knob at the right end.
 
-## Side notes (not changed)
+## Side notes
 
-- `screens/area-quick-sheet-css.ts`: `:host-context([dir='ltr']) :host([mode='drawer']) .panel` can never match (`:host` has no
-  ancestor inside its own shadow tree). It works today in Chromium through its sibling selector `:host([mode='drawer'][data-ltr])`. Firefox and
-  Safari have no `:host-context()`, and an unknown pseudo-class invalidates the whole selector list, so there the fallback is dropped
-  with it. Worth a separate look.
 - The Vite dev server re-optimised its dependency cache in the shared `frontend/node_modules/.vite` (the junction to the main
   checkout's `node_modules`, as the other worktrees use). It is a cache and is rebuilt on demand.
+
+## Addition (13.12, the lead): the other invalid `:host-context()` selectors
+
+The first pass noted one more selector of the same family; the lead asked to fix it the same way (Safari on Apple devices is a supported
+browser) and to sweep `frontend/src` for the rest.
+
+### Fixed
+
+| file | before | after |
+|---|---|---|
+| `frontend/src/screens/area-quick-sheet-css.ts` | `:host-context([dir='ltr']) :host([mode='drawer']) .panel,` | `:host([mode='drawer']:dir(ltr)) .panel,` |
+
+The rule moves the closed drawer towards the inline start in LTR (`--qc-out: -100%`; the default `100%` is right for Hebrew). Its first
+selector never matched: `:host` has no ancestor inside its own shadow tree, so `:host-context(...) :host(...)` is dead. Chromium still
+drew the English drawer correctly through the second selector, `:host([mode='drawer'][data-ltr])` (the element sets `data-ltr` from
+its parent's computed direction in `updated()`). Safari and Firefox have no `:host-context()`: an unknown pseudo-class invalidates the
+whole selector list, so there the rule was dropped **with** its `data-ltr` fallback and the English drawer slid in from the wrong side
+(on open it travelled from +100% instead of from the left edge). The `data-ltr` selector stays as it was. In Hebrew `:dir(ltr)` does not
+match (the sheet's parents are the devices screens, no `dir="ltr"` ancestor), so Hebrew is unchanged; `:dir(ltr)` and `data-ltr`
+agree for both places the sheet is used (`devices-area.ts`, `devices-building.ts`: no CSS `direction` override on the way).
+
+### Sweep result (`grep ':host-context(' frontend/src`, comments excluded)
+
+- **A direction beside a host attribute in one compound:** only the three switch rules fixed in the first pass. None left.
+- **`:host` after `:host-context(...)`:** only the area quick sheet rule above. None left.
+- **`:host(...[dir=...])` (a `dir` the host never carries):** only the Arx Soft switch rule fixed in the first pass. None left.
+
+### Listed, not changed (valid in Chromium, ignored in Safari and Firefox)
+
+These are valid selectors (`:host-context([dir='ltr'])` alone, the state inside the shadow tree), so Chromium draws them correctly. Safari
+and Firefox drop each rule, so in the English interface there they keep the Hebrew look. Each would be mechanical (`:host(:dir(ltr)) ...`),
+but it changes the matching from "any ancestor with dir=ltr" to "the nearest dir", so it is a separate decision:
+
+| file:line | rule | English look in Safari / Firefox today |
+|---|---|---|
+| `messaging/policy-switch.ts:55` | `:host-context([dir='ltr']) .sw[aria-checked='true'] .track::after` | **hand-built switch: the ON knob outside its track** (the same bug as this row) |
+| `screens/system-security-public.ts:78` | `:host-context([dir='ltr']) .sw[aria-checked='true'] .track::after` | **hand-built switch: the ON knob outside its track** |
+| `access-control/status-css.ts:225`, `screens/wiskey-events.ts:995` | `... .chev { transform: scaleX(-1) }` | chevron points the Hebrew way |
+| `tickets/board-tree.ts:80`, `notices/places-tree.ts:45` | folded tree arrow rotation | arrow rotated the Hebrew way |
+| `screens/automation-editor-css.ts:256` | `.selx` background position | select arrow on the wrong side |
+| `screens/nvr-batch-shell.ts:157`, `screens/nvr-confirm.ts:126`, `screens/system-security-privacy-masks.ts:633 / 732 / 882` | `box-shadow: inset 4px 0 0` accent bar | accent bar on the right edge |
+
+The theme / skin rules (`calendars/styles.ts:20`, `map/sw-plan-3d.ts:578-592`, `wall/sw-wall.ts:202-203`) are not direction rules;
+`components/sw-icon.ts:34` already has its own Safari / Firefox fallback (RTL-CHEVRON-2600).
+
+### Tests added
+
+- `frontend/tests/unit-host-context-guard-2640.spec.ts` (node, reads the source): (1) no `:host-context()` in `frontend/src` puts `[dir=...]`
+  beside another attribute, and none is followed by `:host` (comments excluded); (2) pins the four fixed rules (the two `sw-toggle` rules,
+  the Arx Soft rule, the area quick sheet rule) and that `sw-toggle.ts` / `area-quick-sheet-css.ts` have no `:host-context(` left.
+- `frontend/tests/unit-sw-toggle-ltr-2640.spec.ts`, one more page test: the area quick sheet's real LTR rule (read from the source) on a
+  test host without `data-ltr`: `--qc-out` is `-100%` in a `dir="ltr"` block for `mode="drawer"`, empty in a `dir="rtl"` block and for
+  `mode="sheet"`. With the old rule the LTR value is empty (its only live selector needs `data-ltr`); that "before" case was reasoned,
+  not run.
+
+### Results of the addition (this PC, 13.12, PC limiter; the page spec on a Vite dev server the run started and stopped itself, no backend)
+
+| check | result |
+|---|---|
+| `eslint src/screens/area-quick-sheet-css.ts src/components/sw-toggle.ts src/design/skins/arx-components.ts` | first run **1 error**: a parsing error in `area-quick-sheet-css.ts`. My new CSS comment quoted the old selector in backticks inside the `css` template literal; the backticks were replaced by quotes. Re-run: exit 0, 0 problems |
+| `tsc --noEmit -p tsconfig.json` (app, started after the comment fix) | exit 0, 0 errors |
+| `tsc --noEmit` on the four new / changed test files (throwaway config, removed) | exit 0, 0 errors |
+| `unit-host-context-guard-2640.spec.ts` + `unit-skincomp-297.spec.ts` (node) | 8 passed, 0 failed |
+| `unit-sw-toggle-ltr-2640.spec.ts` (page spec, `--workers=2`, ran in 1 worker) | 8 passed, 0 failed (the 7 switch tests and the new drawer test) |
+| the guard's two patterns against the old lines (node one-liner) | flag all three old selectors; do not flag `:host-context([dir='ltr']) .chev` or the theme rules |
+
+The evidence spec was not re-run: the switch CSS is unchanged since the first pass. NOT_RUN as before: full suites, vite build, Firefox /
+WebKit (so the Safari case itself is not run on the PC), the runner gate.
+
+### Pixel baselines, re-checked for the addition
+
+Same method. No spec with `toHaveScreenshot` (still 79 files) refers to the area quick sheet (`area-quick`, `quick-sheet`), and
+`tests/visual/matrix.json` has no quick sheet state and no language. The specs with English / LTR content are the same three as before
+(`pixel-sw-checkbox`, `pixel-sw-field`, `pixel-sw-table`), and none of them opens the sheet. In Hebrew the new `:dir(ltr)` selector does
+not match. **Affected baselines: none**, English or Hebrew.
