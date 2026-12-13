@@ -13,15 +13,21 @@ SAFETY FIRST - what it never does
   READING's own time, never by this engine's passes: a restart needs at least MIN_READINGS distinct readings that showed the camera
   offline, spanning `offline_min`, and the newest of them at most EVIDENCE_AGE_S old (a fixed bound, whatever the poller's interval).
   A recorder that is unreachable, a reading that is stale or silent about the channel, is "not judged": nothing is done.
-- The offline clock restarts after a gap in readings and whenever a hold that taints the evidence ends (CLOCK_HOLDS: a mass outage, the
+- The offline clock restarts after a gap in readings (every camera, whatever it went through before), when a reading the engine did not
+  see between two passes showed the camera connected, and whenever a hold that taints the evidence ends (CLOCK_HOLDS: a mass outage, the
   recorder busy restarting, the recorder unreachable, no reading): after a power return a camera that is still booting is not restarted.
+  The first pass after a process start (add-on or host restart) holds every stored camera as `no_reading`: each needs MIN_READINGS fresh
+  readings after the start. A reading that lies in the future of the wall clock (it went back) is no reading.
 - Limits: at most `attempts_per_day` restarts per camera in any 24 hours; at most `site_per_hour` on the whole installation in any hour;
   `verify_min` minutes between a restart and its verdict (judged on a reading taken after that time); quiet hours (local time); never
   while the camera is played back or exported (when this process knows it); never while a bulk reboot of its recorder runs, the
   recorder itself was restarted, or the camera is inside its reboot window / cooldown (anyone's restart); never in a mass outage (MASS_*:
   many cameras of one recorder, every camera of a recorder, or CORRELATION_MIN cameras anywhere that dropped within CORRELATION_S of each
   other - a switch, a PoE budget or power: restarting cameras one by one would not help). Cameras already handed over are left out of
-  those counts, so old dead channels never block a new fault.
+  those counts, so old dead channels never block a new fault. Cameras first seen in the first pass after the feature was turned on or
+  the process started (`seeded`) share the engine's time, not a real drop time, so they are never part of the correlation rule. A mass
+  outage has an end: a camera held as one for MASS_HANDOVER_S is handed over (no restart, no ticket) with ONE notification per recorder
+  (`camera.self_heal_mass`), and leaves the counts.
 - Two clocks: every restart and escalation is stored with the wall time AND the host's monotonic time (and boot id); a restart counts
   against a limit while EITHER clock says it is inside the window, and a wait ends only when BOTH say so. A pass whose wall clock moved
   more than CLOCK_SLACK_S away from the monotonic one, or that finds stored history in its future, is held (fail closed).
@@ -30,14 +36,18 @@ SAFETY FIRST - what it never does
   the recorder off (NOT_SENT_WAIT_S and a newer good reading; after NOT_SENT_STREAK in a row an hour, doubling while it keeps failing).
 - Gives up loudly, once: when the attempts did not help (or the daily limit was used, or the recorder refused) the camera is `escalated`:
   ONE notification (`camera.self_heal`) and, only while the tickets module is on and a department is chosen, ONE service ticket - absorbed
-  into an open ticket of the same camera. At most one escalation per camera in any 24 hours; a later drop inside that window is only a
-  history line. Nothing more is tried until the camera comes back.
+  into an open ticket of the same camera. At most one escalation per camera in any 24 hours; a later drop inside that window reopens
+  the camera's notification quietly (no new row, no push). When those 24 hours end (both clocks) and the camera is still offline, it
+  goes back to the normal path (clock restarted), so it can be restarted and handed over again. A camera of a mass hand-over waits
+  until the shared fault is over (counted back in, its recorder is no mass outage any more); if it is still down then, it goes back to
+  the normal path as a single fault.
 
 THE ENGINE
-- One thread (`ENGINE`, a PeriodicWorker, every TICK_S) plus a process lock (`_RUN`): one pass at a time. A pass plans under one write
+- One thread (`ENGINE`, a PeriodicWorker, every TICK_S) plus a process lock (`_RUN`): one pass at a time. A pass checks the clocks
+  first (a held pass prunes nothing and judges nothing; it is logged and audited once per hold), then plans under one write
   transaction (evidence, verdicts, holds, escalations), then restarts the chosen cameras ONE AT A TIME, newest drop first: each is
-  claimed under its own write transaction - the camera observed AGAIN, the mass outage of its recorder and the site computed AGAIN, every
-  limit re-checked - and the change-log row `sending` plus an `nvr.write` audit row are committed BEFORE the request; the device call runs
+  claimed under its own write transaction - the clocks checked AGAIN, the camera observed AGAIN, the mass outage of its recorder and the
+  site computed AGAIN, every limit re-checked - and the change-log row `sending` plus an `nvr.write` audit row are committed BEFORE the request; the device call runs
   with no database lock held, then the outcome is settled (a second audit row). A `sending` row left by a stopped process becomes
   `unknown` after SENDING_STALE_S (history and change log).
 - State is in the database (`self_heal_cameras`, `self_heal_events`; migration 0238) and survives a restart; instants are UTC.
@@ -69,6 +79,7 @@ log = logging.getLogger("smplwise.self_heal")
 
 SETTING_KEY = "self_heal.settings"
 SOURCE = "camera.self_heal"  # the notification source (services/notify_policy.py)
+MASS_SOURCE = "camera.self_heal_mass"  # one notification per recorder when a mass outage is handed over (re-review M1)
 AUDIT_ACTION = "camera.self_heal"  # a restart outcome, an escalation, a recovery
 SETTINGS_ACTION = "self_heal.settings"  # a settings change (or its refusal)
 CAMERA_ACTION = "self_heal.camera"  # one camera opted out / in
@@ -99,6 +110,8 @@ SENDING_STALE_S = 300  # a `sending` history / change-log row older than this (t
 NOT_SENT_WAIT_S = 300  # after a command that never left: this long, and a newer good health reading, before that recorder is tried again
 NOT_SENT_STREAK = 3  # ... and after this many in a row the recorder is paused for an hour, doubling while it keeps failing (at most a day)
 CLOCK_SLACK_S = 120  # the wall clock may drift this far from the monotonic one between two passes before the pass is held
+FUTURE_SLACK_S = 5  # a reading more than this far in the future of the wall clock is no evidence (the clock went back)
+MASS_HANDOVER_S = 1800  # a camera held as a mass outage this long (both clocks) is handed over: one notification per recorder, no restart
 DAY_S = 86400
 HOUR_S = 3600
 
@@ -106,8 +119,9 @@ COUNTED = ("sending", "sent", "timeout", "unknown", "refused")  # restart result
 CLOCK_HOLDS = ("mass_outage", "recorder_busy", "recorder_offline", "no_reading")  # holds that restart the offline clock when they end
 HOLD_REASONS = ("not_supported", "writes_off", "mass_outage", "recorder_busy", "recently_rebooted", "quiet_hours", "in_use", "site_cap",
                 "recorder_offline", "no_reading", "few_readings", "send_backoff", "escalated_recently")
-ESCALATION_REASONS = ("attempts", "daily_cap", "refused")
-TICKET_OUTCOMES = ("created", "absorbed", "tickets_off", "no_department", "failed", "repeat")
+ESCALATION_REASONS = ("attempts", "daily_cap", "refused", "mass_outage")
+TICKET_OUTCOMES = ("created", "absorbed", "tickets_off", "no_department", "failed", "repeat", "mass")
+NOT_A_HANDOVER = ("repeat", "mass")  # escalation details that are not a camera's own hand-off (the 24-hour window counts only those)
 EVENT_KINDS = ("reboot", "not_recovered", "recovered", "escalated", "held")
 STATES = ("offline", "rebooting", "escalated")
 # why a camera's live state is dropped -> (the notification's resolution code, its resolve text; English: services/notify_delivery_lang)
@@ -117,6 +131,8 @@ FORGET_WHY: dict[str, tuple[str, str]] = {
     "excluded": ("camera_excluded", "המצלמה הוצאה מהאתחול האוטומטי"),
     "removed": ("camera_removed", "המצלמה הוסרה או הושבתה"),
 }
+MASS_BACK = ("cameras_back", "המצלמות חזרו")  # the recorder's mass notification when its last handed-over camera answers again
+MASS_ENDED = ("mass_ended", "התקלה המשותפת הסתיימה")  # ... when the shared fault is over and a camera still down is judged alone
 
 
 def utcnow() -> dt.datetime:
@@ -386,10 +402,11 @@ def since_restart(conn: sqlite3.Connection, camera_id: str, clk: Clk) -> float |
 
 
 def escalated_recently(conn: sqlite3.Connection, camera_id: str, clk: Clk) -> bool:
-    """This camera was handed over (notified) in the last 24 hours, on either clock."""
+    """This camera was handed over on its own (its own notification) in the last 24 hours, on either clock. A `repeat` and a mass
+    hand-over (one notification for the recorder) are not counted."""
     cond, args = _window(clk, DAY_S)
-    return conn.execute(f"SELECT 1 FROM self_heal_events WHERE camera_id = ? AND kind = 'escalated' AND COALESCE(detail, '') <> 'repeat' AND {cond} LIMIT 1",
-                        (camera_id, *args)).fetchone() is not None
+    return conn.execute(f"SELECT 1 FROM self_heal_events WHERE camera_id = ? AND kind = 'escalated' AND COALESCE(detail, '') NOT IN (?, ?) AND {cond} "
+                        "LIMIT 1", (camera_id, *NOT_A_HANDOVER, *args)).fetchone() is not None
 
 
 def backoff(conn: sqlite3.Connection, recorder_id: str, clk: Clk) -> dict[str, Any] | None:
@@ -473,7 +490,9 @@ def mass_outage(cams: list[Any], obs: dict[str, tuple[str, float | None]], rows:
     opted-out cameras are left out of every count, so old dead channels never block a new fault. Three rules:
     - per recorder: at least MASS_MIN offline AND at least MASS_SHARE of its cameras; or, with 2 or more cameras, all of them offline;
     - correlation: at least CORRELATION_MIN offline cameras anywhere (site-wide, so also per recorder) whose first offline readings
-      (`dropped_at`) fall within CORRELATION_S of each other are one event."""
+      (`dropped_at`) fall within CORRELATION_S of each other are one event. A `seeded` camera (first seen in the first pass after the
+      feature was turned on or the process started) is left out of this rule: its `dropped_at` is the engine's time, shared by every
+      camera that was already down, not the time it dropped."""
     per: dict[str, list[Any]] = {}
     dropped: list[tuple[float, str]] = []
     for c in cams:
@@ -488,7 +507,7 @@ def mass_outage(cams: list[Any], obs: dict[str, tuple[str, float | None]], rows:
         n[0] += 1
         if state == "offline":
             n[1].append(cid)
-            t = _ts(row["dropped_at"]) if row is not None else None
+            t = _ts(row["dropped_at"]) if row is not None and not row.get("seeded") else None
             if t is not None:
                 dropped.append((t, cid))
     mass: set[str] = set()
@@ -553,12 +572,16 @@ _RUN = threading.Lock()  # one pass at a time in this process (the worker; a tes
 STATS: dict[str, Any] = {"last_run_at": None, "passes": 0, "errors": 0, "last_error_at": None}
 _PRUNE: dict[str, float] = {"at": 0.0}
 _CLOCK: dict[str, Any] = {"wall": None, "mono": None, "jump_at": None, "behind_until": None}
+# the first plan of this process (every stored camera is held `no_reading`) and the switch-on it saw (a new `enabled_at` = the first plan
+# after turning it on: the cameras first seen then are `seeded`); updated only after a plan committed
+_SEEN: dict[str, Any] = {"planned": False, "enabled_at": None}
 
 
 def _reset() -> None:
     STATS.update({"last_run_at": None, "passes": 0, "errors": 0, "last_error_at": None})
     _PRUNE["at"] = 0.0
     _CLOCK.update({"wall": None, "mono": None, "jump_at": None, "behind_until": None})
+    _SEEN.update({"planned": False, "enabled_at": None})
     _BOOT.clear()
 
 
@@ -584,15 +607,22 @@ def tick(db: Database, settings_src: Settings | Callable[[], Settings]) -> dict[
             enabled = read_settings(conn)["enabled"]
         if not enabled:  # OFF (the default): one read, no write lock, nothing else
             return out
+        planned: dict[str, Any] | None = None
         with db.connection(label="self_heal.plan") as conn:
-            _housekeeping(conn, clk)
+            held = _clock_held(conn, clk)  # first: a pass on a clock that jumped prunes nothing and judges nothing
+            _housekeeping(conn, clk, prune=not held)
             cfg = read_settings(conn)
             targets: list[Target] = []
             if cfg["enabled"]:
-                if _clock_held(conn, clk):
+                if held:
                     out["clock"] = 1  # the wall clock jumped, or the history is in its future: nothing is judged or sent this pass
                 else:
-                    targets = _plan(conn, settings, cfg, clk, out)
+                    start = not _SEEN["planned"]
+                    seed = start or _SEEN["enabled_at"] != cfg.get("enabled_at")
+                    targets = _plan(conn, settings, cfg, clk, out, start=start, seed=seed)
+                    planned = {"planned": True, "enabled_at": cfg.get("enabled_at")}
+        if planned is not None:
+            _SEEN.update(planned)  # committed: the next plan is an ordinary one
         for i, t in enumerate(targets):
             if i:
                 _pause(STAGGER_S)
@@ -622,19 +652,35 @@ def _clock_held(conn: sqlite3.Connection, clk: Clk) -> bool:
     prev_wall, prev_mono = _CLOCK["wall"], _CLOCK["mono"]
     _CLOCK.update(wall=wall, mono=mono)
     if prev_wall is not None and prev_mono is not None and abs((wall - prev_wall) - (mono - prev_mono)) > CLOCK_SLACK_S:
+        moved = (wall - prev_wall) - (mono - prev_mono)
         _CLOCK["jump_at"] = _iso(clk.now)
-        log.warning("self-heal: the wall clock moved %.0f s against the monotonic clock since the last pass; this pass is held",
-                    (wall - prev_wall) - (mono - prev_mono))
+        log.warning("self-heal: the wall clock moved %.0f s against the monotonic clock since the last pass; this pass is held", moved)
+        _clock_audit(conn, "jump", {"moved_s": int(moved)})
         return True
     newest = conn.execute("SELECT MAX(at) FROM self_heal_events").fetchone()[0]
     ahead = _ts(newest)
     if ahead is not None and ahead - wall > CLOCK_SLACK_S:
-        if _CLOCK["behind_until"] != newest:
+        if _CLOCK["behind_until"] != newest:  # once per hold, not every pass
             log.warning("self-heal: the history is ahead of the wall clock (until %s); passes are held until the clock passes it", newest)
+            _clock_audit(conn, "behind", {"until": newest})
         _CLOCK["behind_until"] = newest
         return True
     _CLOCK["behind_until"] = None
     return False
+
+
+def _clock_audit(conn: sqlite3.Connection, why: str, extra: dict[str, Any]) -> None:
+    """A held pass in the audit log (re-review L6): once per jump, once per "history ahead" hold."""
+    audit(conn, actor=None, action=AUDIT_ACTION, decision="denied", resource_type="settings", resource_id=SETTING_KEY, reason="clock_" + why,
+          details={"phase": "clock_held", "why": why, **extra})
+
+
+def _clock_moved(clk: Clk) -> bool:
+    """The claim's own clock check (re-review L3): the wall clock moved against the monotonic one since this pass's plan."""
+    wall, mono = _CLOCK["wall"], _CLOCK["mono"]
+    if wall is None or mono is None:
+        return True
+    return abs((clk.now.timestamp() - wall) - (clk.mono - mono)) > CLOCK_SLACK_S
 
 
 def clock_state(now: dt.datetime | None = None) -> dict[str, Any]:
@@ -645,9 +691,10 @@ def clock_state(now: dt.datetime | None = None) -> dict[str, Any]:
             "behind_until": _CLOCK["behind_until"]}
 
 
-def _housekeeping(conn: sqlite3.Connection, clk: Clk) -> None:
+def _housekeeping(conn: sqlite3.Connection, clk: Clk, *, prune: bool = True) -> None:
     """A `sending` history row left by a stopped process becomes `unknown`, and so does its change-log row (with an `nvr.write` audit
-    row: the command may have left); history older than KEEP_DAYS goes (at most hourly)."""
+    row: the command may have left); history older than KEEP_DAYS goes (at most hourly, never on a pass the clock check held: a wall
+    clock that jumped far ahead would delete the history the limits count)."""
     from . import camera_reboot
 
     stale = _iso(clk.now - dt.timedelta(seconds=SENDING_STALE_S))
@@ -661,7 +708,7 @@ def _housekeeping(conn: sqlite3.Connection, clk: Clk) -> None:
               details={"kind": camera_reboot.KIND, "self_heal": True, "phase": "reconciled", "change_id": r["id"], "result": "unknown",
                        "recorder_id": r["recorder_id"]})
     ts = time.monotonic()
-    if ts - _PRUNE["at"] >= HOUR_S or not _PRUNE["at"]:
+    if prune and (ts - _PRUNE["at"] >= HOUR_S or not _PRUNE["at"]):
         _PRUNE["at"] = ts
         conn.execute("DELETE FROM self_heal_events WHERE at < ?", (_iso(clk.now - dt.timedelta(days=KEEP_DAYS)),))
 
@@ -697,9 +744,12 @@ def _clock_hold(conn: sqlite3.Connection, rid: str, state: str, in_mass: bool, e
     return None
 
 
-def _plan(conn: sqlite3.Connection, settings: Settings, cfg: dict[str, Any], clk: Clk, out: dict[str, int]) -> list[Target]:
+def _plan(conn: sqlite3.Connection, settings: Settings, cfg: dict[str, Any], clk: Clk, out: dict[str, int], *, start: bool = False,
+          seed: bool = False) -> list[Target]:
     """Evidence -> verdicts, holds and escalations (stored), and the cameras to restart now, newest drop first (claimed later, one by
-    one, with everything checked again)."""
+    one, with everything checked again). `start`: the first plan of this process - every stored camera is held `no_reading` (its clock
+    starts again on the next pass: MIN_READINGS fresh readings after the start). `seed`: the first plan after a start or after turning it
+    on - a camera first seen now is `seeded` (left out of the correlation rule)."""
     from . import recorder_health, reboot_window
 
     now = clk.now
@@ -712,6 +762,7 @@ def _plan(conn: sqlite3.Connection, settings: Settings, cfg: dict[str, Any], clk
     for cid in [c for c in rows if c not in present or c in excluded]:  # removed, disabled, moved off a recorder, opted out
         forget(conn, cid, "excluded" if cid in excluded else "removed")
         rows.pop(cid, None)
+    stored = set(rows) if start else set()
     obs = _observations(cams, now_ts, interval)
     # 1. evidence: every new reading counted once, by its own time; a camera that answers ends its episode
     for c in cams:
@@ -726,23 +777,42 @@ def _plan(conn: sqlite3.Connection, settings: Settings, cfg: dict[str, Any], clk
                 _recovered(conn, row, c, clk, out)
                 rows.pop(cid, None)
         elif state == "offline" and at is not None:
-            rows[cid] = _count_reading(conn, c, row, at, interval, now)
+            rows[cid] = _count_reading(conn, c, row, at, interval, now, seed=seed)
     # 2. verdicts
     mass = mass_outage(cams, obs, rows, excluded)
+    # the cameras of a mass hand-over counted back in: still one event? (when not, each is a single fault again and is judged alone)
+    group_on = mass_outage(cams, obs, {k: ({**r, "state": "offline"} if _mass_row(r) else r) for k, r in rows.items()}, excluded) \
+        if any(_mass_row(r) for r in rows.values()) else set()
+    ended: set[str] = set()
     expected = reboot_window.expected(conn, now)
     zone = site_zone(conn)
     caps: dict[str, tuple[bool, bool, str]] = {}
     candidates: list[tuple[dict[str, Any], Any, str]] = []
+    handover: dict[str, list[tuple[dict[str, Any], Any]]] = {}
     for c in cams:
         cid = str(c["id"])
         row = rows.get(cid)
-        if row is None or cid in excluded or row["state"] == "escalated":
+        if row is None or cid in excluded:
             continue
         rid = _rid(c)
         state, at = obs[cid]
+        if row["state"] == "escalated":
+            if state == "offline" and at is not None:
+                if _mass_row(row):
+                    if cid not in group_on:  # the shared fault is over but this camera is still down: a single fault now
+                        _resume(conn, row, at, clk, why="mass_ended")
+                        ended.add(rid)
+                elif not escalated_recently(conn, cid, clk):
+                    _resume(conn, row, at, clk)  # its 24 hours ended and it is still offline: the normal path again (re-review M2)
+            continue
+        if cid in stored:
+            _hold(conn, row, "no_reading", clk, out)  # the first plan after a process start: nothing stored is judged (re-review M3)
+            continue
         held = _clock_hold(conn, rid, state, cid in mass, expected)
         if held:
             _hold(conn, row, held, clk, out)
+            if held == "mass_outage" and _held_for(conn, row, "mass_outage", clk) >= MASS_HANDOVER_S:
+                handover.setdefault(rid, []).append((row, c))
             continue
         if row.get("hold_reason") in CLOCK_HOLDS:
             _restart_clock(conn, row, at or now_ts, now)  # the hold ended: the offline clock starts again from this reading
@@ -769,6 +839,10 @@ def _plan(conn: sqlite3.Connection, settings: Settings, cfg: dict[str, Any], clk
             _escalate(conn, cfg, c, row, reason or "attempts", facts.attempts_24h, clk, out)
         else:
             candidates.append((row, c, rid))
+    for rid in ended:
+        _end_mass_notice(conn, rid, MASS_ENDED)
+    for rid, group in handover.items():
+        _mass_handover(conn, rid, group, clk, out)
     # 3. the site budget, newest drop first (a fresh drop is the one a restart can help; long-dead cameras wait behind it)
     candidates.sort(key=lambda x: (str(x[0]["dropped_at"]), str(x[0]["offline_since"])), reverse=True)
     site_used = count_attempts(conn, clk, HOUR_S)
@@ -782,23 +856,32 @@ def _plan(conn: sqlite3.Connection, settings: Settings, cfg: dict[str, Any], clk
     return targets
 
 
-def _count_reading(conn: sqlite3.Connection, cam: Any, row: dict[str, Any] | None, at: float, interval: int, now: dt.datetime) -> dict[str, Any]:
-    """A reading that showed the camera offline: a new episode, or one more distinct reading (the same reading is counted once); a gap
-    in readings longer than GAP_S / two poller intervals restarts the clock of an untouched episode (unobserved time never counts)."""
+def _count_reading(conn: sqlite3.Connection, cam: Any, row: dict[str, Any] | None, at: float, interval: int, now: dt.datetime, *,
+                   seed: bool = False) -> dict[str, Any]:
+    """A reading that showed the camera offline: a new episode (`seeded` in the first plan after a start or after turning it on), or one
+    more distinct reading (the same reading is counted once). The offline clock starts again from this reading - whatever the camera went
+    through before, attempts included (re-review M3) - after a gap in readings longer than GAP_S / two poller intervals (unobserved time
+    never counts), and when a reading this engine did not see between two passes said the camera is connected (re-review L1)."""
+    from . import recorder_health
+
     stamp, upd = _iso_ts(at), _iso(now)
     cid = str(cam["id"])
     if row is None:
         row = {"camera_id": cid, "recorder_id": _rid(cam), "state": "offline", "episode_id": new_id(), "dropped_at": stamp, "offline_since": stamp,
                "observed_at": stamp, "readings": 1, "attempts": 0, "last_attempt_at": None, "verify_after": None, "hold_reason": None,
-               "escalated_at": None, "ticket_id": None, "updated_at": upd}
+               "escalated_at": None, "ticket_id": None, "seeded": 1 if seed else 0, "updated_at": upd}
         conn.execute("INSERT INTO self_heal_cameras(camera_id, recorder_id, state, episode_id, dropped_at, offline_since, observed_at, readings, attempts, "
-                     "updated_at) VALUES (?,?,?,?,?,?,?,1,0,?)", (cid, row["recorder_id"], "offline", row["episode_id"], stamp, stamp, stamp, upd))
+                     "seeded, updated_at) VALUES (?,?,?,?,?,?,?,1,0,?,?)",
+                     (cid, row["recorder_id"], "offline", row["episode_id"], stamp, stamp, stamp, row["seeded"], upd))
         return row
     last = _ts(row["observed_at"])
     if last is not None and math.floor(at) <= last:
         return row  # the poller has not read again: no new evidence
-    if row["state"] == "offline" and not row["attempts"] and (last is None or at - last > max(GAP_S, 2 * interval + 30)):
-        row.update(offline_since=stamp, readings=1, hold_reason=None if row.get("hold_reason") not in CLOCK_HOLDS else row["hold_reason"])
+    seen_online = recorder_health.last_online(_rid(cam), int(cam["channel"]))
+    gap = last is None or at - last > max(GAP_S, 2 * interval + 30)
+    if gap or (seen_online is not None and last is not None and seen_online > last):
+        keep = row["state"] == "escalated" or row.get("hold_reason") in CLOCK_HOLDS  # a hand-off keeps its mark; a clock hold ends on its own
+        row.update(offline_since=stamp, readings=1, hold_reason=row.get("hold_reason") if keep else None)
     else:
         row["readings"] = int(row.get("readings") or 0) + 1
     row.update(observed_at=stamp, updated_at=upd)
@@ -825,7 +908,7 @@ def _due(row: dict[str, Any], cfg: dict[str, Any], at: float, now_ts: float) -> 
         return False, None
     if int(row.get("readings") or 0) < MIN_READINGS:
         return False, "few_readings"
-    return now_ts - at <= EVIDENCE_AGE_S, None
+    return -FUTURE_SLACK_S <= now_ts - at <= EVIDENCE_AGE_S, None  # a reading "from the future" (the clock went back) is never fresh
 
 
 def _verify_due(conn: sqlite3.Connection, row: dict[str, Any], at: float, clk: Clk, cfg: dict[str, Any]) -> bool:
@@ -850,6 +933,84 @@ def _facts(conn: sqlite3.Connection, cfg: dict[str, Any], cid: str, rid: str, ro
                  send_backoff=backoff(conn, rid, clk) is not None)
 
 
+def _held_for(conn: sqlite3.Connection, row: dict[str, Any], reason: str, clk: Clk) -> float:
+    """Seconds this camera has been held for `reason` without a break in this episode (both clocks; `_hold` writes a history line each
+    time the reason changes, so the newest such line is where the current hold began)."""
+    r = conn.execute("SELECT at, mono, boot FROM self_heal_events WHERE camera_id = ? AND episode_id = ? AND kind = 'held' AND reason = ? "
+                     "ORDER BY rowid DESC LIMIT 1", (row["camera_id"], row["episode_id"], reason)).fetchone()
+    return 0.0 if r is None else _elapsed(clk, r["at"], r["mono"], r["boot"])
+
+
+def _resume(conn: sqlite3.Connection, row: dict[str, Any], at: float, clk: Clk, *, why: str = "day_over") -> None:
+    """Back to the normal path, audited. `day_over` (re-review M2): the 24 hours after this camera's own hand-off ended (both clocks) and
+    it is still offline - the restarts of the last 24 hours decide again; its notification and ticket stay as they are (a new hand-off
+    folds into an open notification and is absorbed into an open ticket). `mass_ended` (M1): the camera was handed over in a mass
+    outage that is over, and it is still down - a single fault now. Either way the offline clock starts again from this reading."""
+    stamp = _iso_ts(at)
+    row.update(state="offline", hold_reason=None, verify_after=None, offline_since=stamp, observed_at=stamp, readings=1)
+    conn.execute("UPDATE self_heal_cameras SET state = 'offline', hold_reason = NULL, verify_after = NULL, offline_since = ?, observed_at = ?, readings = 1, "
+                 "updated_at = ? WHERE camera_id = ?", (stamp, stamp, _iso(clk.now), row["camera_id"]))
+    audit(conn, actor=None, action=AUDIT_ACTION, decision="allowed", resource_type="camera", resource_id=row["camera_id"],
+          details={"phase": "resumed", "why": why, "attempts": int(row["attempts"] or 0), "episode_id": row["episode_id"],
+                   "recorder_id": row.get("recorder_id")})
+
+
+def _mass_row(row: dict[str, Any]) -> bool:
+    """A camera handed over in a mass outage (it waits for the shared fault to end)."""
+    return row.get("state") == "escalated" and row.get("hold_reason") == "mass_outage"
+
+
+def _end_mass_notice(conn: sqlite3.Connection, rid: str, why: tuple[str, str]) -> None:
+    """The recorder's mass notification is resolved when no camera of it waits in a mass hand-over any more. Never raises."""
+    from . import notify
+
+    if conn.execute("SELECT 1 FROM self_heal_cameras WHERE recorder_id = ? AND state = 'escalated' AND hold_reason = 'mass_outage' LIMIT 1",
+                    (rid,)).fetchone() is not None:
+        return
+    conn.execute("SAVEPOINT self_heal_mass_end")
+    try:
+        notify.emit_full(conn, notify.Signal(MASS_SOURCE, "system", rid, resolve=True, params={"resolution": why[0], "resolve_text": why[1]}))
+    except Exception:  # noqa: BLE001 - the state change never depends on the notification centre
+        conn.execute("ROLLBACK TO self_heal_mass_end")
+        log.warning("self-heal: resolving the mass-outage notification of recorder %s failed", rid, exc_info=True)
+    conn.execute("RELEASE self_heal_mass_end")
+
+
+def _recorder_name(conn: sqlite3.Connection, rid: str) -> str:
+    try:
+        r = conn.execute("SELECT name FROM recorders WHERE id = ?", (rid,)).fetchone()
+    except sqlite3.Error:
+        r = None
+    return str(r[0]) if r is not None and r[0] else rid
+
+
+def _mass_handover(conn: sqlite3.Connection, rid: str, group: list[tuple[dict[str, Any], Any]], clk: Clk, out: dict[str, int]) -> None:
+    """Re-review M1: a mass outage held MASS_HANDOVER_S ends here. Every camera of the group is handed over WITHOUT a restart and without
+    a ticket (state `escalated`, hold `mass_outage`: it leaves every mass count, so a later single fault on the recorder is judged on
+    its own) and the recorder gets ONE notification - an open one of the same recorder is folded into, never a second push. A history
+    line and an audit row per camera. A camera waits here until it comes back or the shared fault is over (`mass_ended`: then, still
+    down, it is a single fault again); the notification is resolved when no camera of the recorder waits here any more."""
+    from . import notify
+
+    stamp = _iso(clk.now)
+    for row, _cam in group:
+        conn.execute("UPDATE self_heal_cameras SET state = 'escalated', escalated_at = ?, hold_reason = 'mass_outage', verify_after = NULL, updated_at = ? "
+                     "WHERE camera_id = ?", (stamp, stamp, row["camera_id"]))
+        row.update(state="escalated", escalated_at=stamp, hold_reason="mass_outage", verify_after=None)
+        _event(conn, clk=clk, row=row, kind="escalated", reason="mass_outage", attempt=int(row["attempts"] or 0), detail="mass")
+        audit(conn, actor=None, action=AUDIT_ACTION, decision="allowed", resource_type="camera", resource_id=row["camera_id"],
+              details={"phase": "escalated", "reason": "mass_outage", "attempts": int(row["attempts"] or 0), "ticket": "mass", "group": len(group),
+                       "episode_id": row["episode_id"], "recorder_id": rid})
+        out["escalated"] += 1
+    conn.execute("SAVEPOINT self_heal_mass")
+    try:
+        notify.emit_full(conn, notify.Signal(MASS_SOURCE, "system", rid, params={"name": _recorder_name(conn, rid)}, origin={"recorder_id": rid}))
+    except Exception:  # noqa: BLE001 - the hand-over and its history stand
+        conn.execute("ROLLBACK TO self_heal_mass")
+        log.warning("self-heal: the mass-outage notification of recorder %s failed", rid, exc_info=True)
+    conn.execute("RELEASE self_heal_mass")
+
+
 def _hold(conn: sqlite3.Connection, row: dict[str, Any], reason: str, clk: Clk, out: dict[str, int]) -> None:
     """Waiting: the reason on the row, and a history line only when the reason changed."""
     if row.get("hold_reason") == reason:
@@ -871,7 +1032,7 @@ def _not_recovered(conn: sqlite3.Connection, row: dict[str, Any], clk: Clk, out:
 
 def _recovered(conn: sqlite3.Connection, row: dict[str, Any], cam: Any, clk: Clk, out: dict[str, int]) -> None:
     """The camera answers again: the episode ends. A history line when the engine had done or decided something in it (a camera that
-    dropped again inside the 24 hours after its escalation ends quietly)."""
+    dropped again inside the 24 hours after its escalation ends with no history line; its reopened notification is resolved)."""
     quiet = row.get("hold_reason") == "escalated_recently"
     if not quiet and (row["attempts"] or row["state"] == "escalated" or row.get("hold_reason")):
         _event(conn, clk=clk, row=row, kind="recovered", attempt=int(row["attempts"] or 0), ticket_id=row.get("ticket_id"))
@@ -886,17 +1047,20 @@ def _recovered(conn: sqlite3.Connection, row: dict[str, Any], cam: Any, clk: Clk
 
 def forget(conn: sqlite3.Connection, camera_id: str, why: str = "back") -> None:
     """Drop one camera's live state (`why`: back | off | excluded | removed); its open `camera.self_heal` notification is resolved with a
-    resolution that says why. Never raises for the notification: turning the feature off, or opting a camera out, always works. The
+    resolution that says why (a camera of a mass hand-over: the recorder's `camera.self_heal_mass` one, when it was the last of them). Never raises for the notification: turning the feature off, or opting a camera out, always works. The
     history stays."""
     from . import notify
 
-    row = conn.execute("SELECT state, hold_reason FROM self_heal_cameras WHERE camera_id = ?", (camera_id,)).fetchone()
+    row = conn.execute("SELECT state, hold_reason, recorder_id FROM self_heal_cameras WHERE camera_id = ?", (camera_id,)).fetchone()
     if row is None:
         return
     conn.execute("DELETE FROM self_heal_cameras WHERE camera_id = ?", (camera_id,))
-    if row["state"] != "escalated" or row["hold_reason"] == "escalated_recently":
+    if row["state"] != "escalated":
         return
     code, text = FORGET_WHY.get(why, FORGET_WHY["back"])
+    if row["hold_reason"] == "mass_outage":  # the recorder's one notification ends with the last camera of its mass hand-over
+        _end_mass_notice(conn, str(row["recorder_id"] or PRIMARY), MASS_BACK if why == "back" else (code, text))
+        return
     conn.execute("SAVEPOINT self_heal_resolve")
     try:
         notify.emit_full(conn, notify.Signal(SOURCE, "camera", camera_id, resolve=True, params={"resolution": code, "resolve_text": text}))
@@ -992,7 +1156,8 @@ def _ticket_note(conn: sqlite3.Connection, ticket_id: str, note: Any, now: dt.da
 def _escalate(conn: sqlite3.Connection, cfg: dict[str, Any], cam: Any, row: dict[str, Any], reason: str, n: int, clk: Clk,
               out: dict[str, int]) -> None:
     """Give up on this episode: the ticket (when allowed), ONE notification, the history line and the audit row. At most once per camera
-    in any 24 hours: a camera handed over inside that window is only marked (a `repeat` history line; no notification, no ticket)."""
+    in any 24 hours: a camera handed over inside that window is marked (a `repeat` history line and an audit row; no ticket) and its
+    notification, resolved when it came back, is reopened quietly - one open notification, no new row, no push (re-review M2)."""
     from . import notify
 
     stamp = _iso(clk.now)
@@ -1001,6 +1166,18 @@ def _escalate(conn: sqlite3.Connection, cfg: dict[str, Any], cam: Any, row: dict
                      "ticket_id = NULL, updated_at = ? WHERE camera_id = ?", (stamp, stamp, row["camera_id"]))
         row.update(state="escalated", escalated_at=stamp, hold_reason="escalated_recently", ticket_id=None)
         _event(conn, clk=clk, row=row, kind="escalated", reason=reason, attempt=int(row["attempts"] or 0), detail="repeat")
+        reopened: str | None = None
+        conn.execute("SAVEPOINT self_heal_reopen")
+        try:
+            reopened = notify.reopen_quietly(conn, notify.Signal(SOURCE, "camera", row["camera_id"]), resolutions=(FORGET_WHY["back"][0],),
+                                             within_s=DAY_S + HOUR_S)
+        except Exception:  # noqa: BLE001 - the mark and its history stand
+            conn.execute("ROLLBACK TO self_heal_reopen")
+            log.warning("self-heal: reopening the notification of %s failed", row["camera_id"], exc_info=True)
+        conn.execute("RELEASE self_heal_reopen")
+        audit(conn, actor=None, action=AUDIT_ACTION, decision="allowed", resource_type="camera", resource_id=row["camera_id"],
+              details={"phase": "repeat", "reason": reason, "attempts": int(row["attempts"] or 0), "attempts_24h": n,
+                       "notification": "reopened" if reopened else "unchanged", "episode_id": row["episode_id"], "recorder_id": row.get("recorder_id")})
         return
     outcome, ticket_id, number = _open_ticket(conn, cfg, cam, row, reason, n)
     conn.execute("UPDATE self_heal_cameras SET state = 'escalated', escalated_at = ?, hold_reason = NULL, verify_after = NULL, ticket_id = ?, updated_at = ? "
@@ -1052,6 +1229,8 @@ def _claim(conn: sqlite3.Connection, settings: Settings, t: Target, clk: Clk, ou
     cfg = read_settings(conn)
     if not cfg["enabled"] or t.camera_id in cfg["excluded"]:
         return None
+    if _clock_moved(clk):
+        return None  # the wall clock moved against the monotonic one since the plan: the next pass checks it (and is held)
     row = conn.execute("SELECT * FROM self_heal_cameras WHERE camera_id = ?", (t.camera_id,)).fetchone()
     if row is None or row["state"] != "offline" or row["episode_id"] != t.episode_id:
         return None
@@ -1070,8 +1249,8 @@ def _claim(conn: sqlite3.Connection, settings: Settings, t: Target, clk: Clk, ou
     if held:
         _hold(conn, row, held, clk, out)
         return None
-    if state != "offline" or at is None or now_ts - at > EVIDENCE_AGE_S:
-        return None  # it may be back, or the newest reading is too old to act on: the next pass judges again
+    if state != "offline" or at is None or not -FUTURE_SLACK_S <= now_ts - at <= EVIDENCE_AGE_S:
+        return None  # it may be back, or the newest reading is too old (or "from the future") to act on: the next pass judges again
     supported, writes, _vendor = recorder_caps(settings, t.recorder_id)
     facts = _facts(conn, cfg, t.camera_id, t.recorder_id, row, clk, supported=supported, writes=writes, mass=False, expected=expected,
                    site_used=count_attempts(conn, clk, HOUR_S), zone=site_zone(conn))
@@ -1093,7 +1272,7 @@ def _claim(conn: sqlite3.Connection, settings: Settings, t: Target, clk: Clk, ou
     row.update(attempts=attempt)
     eid = _event(conn, clk=clk, row=row, kind="reboot", result="sending", attempt=attempt, change_id=rec["id"])
     audit(conn, actor=None, action="nvr.write", decision="allowed", resource_type="camera", resource_id=t.camera_id,
-          details={"kind": camera_reboot.KIND, "self_heal": True, "phase": "sent", "change_id": rec["id"], "path": path, "recorder_id": t.recorder_id,
+          details={"kind": camera_reboot.KIND, "self_heal": True, "phase": "sending", "change_id": rec["id"], "path": path, "recorder_id": t.recorder_id,
                    "attempt": attempt, "enabled_by": cfg.get("enabled_by")})
     return {"change_id": rec["id"], "event_id": eid, "path": path, "attempt": attempt, "enabled_by": cfg.get("enabled_by")}
 
@@ -1143,7 +1322,7 @@ def _reset_all() -> None:
     ENGINE.shutdown(0.5)
 
 
-register_reset(__name__, ("STATS", "_PRUNE", "_CLOCK", "_BOOT", "ENGINE"), _reset_all)
+register_reset(__name__, ("STATS", "_PRUNE", "_CLOCK", "_SEEN", "_BOOT", "ENGINE"), _reset_all)
 
 
 # ------------------------------------------------------------------------------------------------ views
@@ -1243,7 +1422,7 @@ def state_view(conn: sqlite3.Connection, settings: Settings, *, visible: Any, ca
             "recorders": recs, "cameras": cameras, "summary": summary(conn, clk), "offline_now": offline_now(conn, cfg, clk.now.timestamp()),
             "engine": {"running": bool(ENGINE.thread and ENGINE.thread.is_alive()), "last_run_at": STATS["last_run_at"]},
             "limits": {"mass_min": MASS_MIN, "mass_share": MASS_SHARE, "keep_days": KEEP_DAYS, "gap_s": GAP_S, "min_readings": MIN_READINGS,
-                       "correlation_min": CORRELATION_MIN, "correlation_s": CORRELATION_S}}
+                       "correlation_min": CORRELATION_MIN, "correlation_s": CORRELATION_S, "mass_handover_min": MASS_HANDOVER_S // 60}}
 
 
 HISTORY_MAX = 100

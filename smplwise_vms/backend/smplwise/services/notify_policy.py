@@ -86,6 +86,10 @@ SOURCES: tuple[Source, ...] = (
     # resolved when the camera answers again). `detail` is a system note (bell family).
     _s("camera.self_heal", "מצלמה לא חזרה אחרי אתחול אוטומטי", "device_faults", "alert", "מצלמה לא חזרה אחרי אתחול אוטומטי", "{name}: {detail}.",
        who="managers", subject="camera", resolve_text="המצלמה חזרה"),
+    # SELF-HEAL-2660 (re-review M1): several cameras of one recorder dropped together and stayed down 30 minutes - nothing is restarted
+    # (a switch, PoE or power fault); ONE notification per recorder, resolved when the last of them answers again. `name` = the recorder.
+    _s("camera.self_heal_mass", "כמה מצלמות במקליט לא מחוברות", "device_faults", "alert", "כמה מצלמות לא מחוברות",
+       "כמה מצלמות במקליט {name} לא מחוברות — אין אתחול אוטומטי, נדרשת בדיקה.", who="managers", subject="system", resolve_text="המצלמות חזרו"),
     # CAMERA-STREAM-SOURCES-2410 (services/camera_sources.py, owner answer 5): a camera whose video comes from its own RTSP address (manual source)
     # and that address stopped answering. No fallback to the recorder: the row stays until the source works again, is changed or removed.
     _s("camera.source", "מקור וידאו ידני לא עובד", "device_faults", "alert", "מקור הווידאו של המצלמה לא עובד", "{name}: {detail}.", after_s=120,

@@ -48,6 +48,9 @@ test.describe('why the system waits', () => {
     expect(escalationText('daily_cap', 0)).toContain('24');
     expect(escalationText('refused', 1)).toContain('דחה');
     expect(escalationText(null, 1)).toBe('');
+    expect(escalationText('mass_outage', 0)).toBe('כמה מצלמות במקליט נפלו יחד · לא אותחלו');
+    expect(ticketText('mass', null)).toBe('התראה אחת למקליט, בלי קריאת שירות');
+    expect(stateLine('escalated', 'mass_outage', 0, 2, 10).text).toContain('בלי אתחול');
     expect(ticketText('created', 41)).toBe('נפתחה קריאת שירות #41');
     expect(ticketText('absorbed', 7)).toBe('נוסף לקריאה הפתוחה #7');
     expect(ticketText('tickets_off', null)).toContain('התראה בלבד');
@@ -145,11 +148,12 @@ test.describe('the card', () => {
 
   test('the turn-on question says how many are offline now, what happens, the limits, when it never acts, the ticket, the audit, and what is not verified', () => {
     const v = { offline_min: 10, verify_min: 10, attempts_per_day: 2, site_per_hour: 4 };
-    const on = confirmLines(v, true, 3);
+    const on = confirmLines(v, true, 3, 30);
     expect(on).toHaveLength(7);
-    expect(on[0]).toBe('3 מצלמות מנותקות כרגע. הן הראשונות שהמערכת תטפל בהן.');
-    expect(confirmLines(v, true, 1)[0]).toBe('מצלמה אחת מנותקת כרגע. היא הראשונה שהמערכת תטפל בה.');
-    expect(confirmLines(v, true, 0)[0]).toBe('כרגע אין מצלמות מנותקות.');
+    expect(on[0]).toBe('3 מצלמות מנותקות כרגע. כל אחת נבדקת לבד לפי הכללים שלמטה.');
+    expect(confirmLines(v, true, 1, 30)[0]).toBe('מצלמה אחת מנותקת כרגע. גם היא נבדקת לפי הכללים שלמטה.');
+    expect(confirmLines(v, true, 0, 30)[0]).toBe('כרגע אין מצלמות מנותקות.');
+    expect(on[3]).toBe('כשכמה מצלמות נפלו יחד אין אתחול: אחרי 30 דק׳ נשלחת התראה אחת לבדיקה. לא מאתחלים גם כשהמקליט לא זמין, בשעות שקטות, או בזמן צפייה בהקלטה או ייצוא.');
     expect(on[1]).toContain('10 דק׳');
     expect(on[1]).toContain('בשלוש בדיקות לפחות');
     expect(on[2]).toContain('עד 2 אתחולים');
@@ -157,7 +161,7 @@ test.describe('the card', () => {
     expect(on[4]).toContain('קריאת שירות');
     expect(on[5]).toContain('אודיט');
     expect(on[6]).toContain('עדיין לא נבדק על מקליט אמיתי');
-    expect(confirmLines(v, false, 0)[4]).not.toContain('קריאת');
+    expect(confirmLines(v, false, 0, 30)[4]).not.toContain('קריאת');
   });
 
   test('the draft goes to the server as added / removed cameras, never as the whole list', () => {

@@ -9,7 +9,7 @@
 -- self_heal_cameras: one row per camera the engine saw OFFLINE (a camera that is online has no row). Kept across restarts: an add-on
 -- restart in the middle of an attempt finds the attempt and verifies it. All instants are UTC ISO-8601 (`...Z`).
 --   state          offline (counting / waiting) | rebooting (a restart was sent, verify at verify_after) | escalated (gave up: ticket /
---                  notification; nothing more is tried until the camera comes back)
+--                  notification; 24 hours later a camera still offline goes back to the normal path, so it can be handed over again)
 --   episode_id     one continuous offline period (a new id when the camera went offline again)
 --   dropped_at     the time of the FIRST health reading that showed the camera offline in this episode (the mass-outage correlation)
 --   offline_since  the time of the first health reading of the current offline clock (a reading's own time, never a pass time; the
@@ -17,7 +17,10 @@
 --   observed_at    the time of the last health reading that showed the camera offline (a reading is counted once)
 --   readings       distinct health readings that showed the camera offline since offline_since (a restart needs at least 3)
 --   attempts       restarts sent in this episode
---   hold_reason    why the engine is waiting (quiet_hours, site_cap, writes_off, mass_outage, ...), NULL = not held
+--   hold_reason    why the engine is waiting (quiet_hours, site_cap, writes_off, mass_outage, ...), NULL = not held; on an escalated row
+--                  `mass_outage` = handed over as part of a mass outage, `escalated_recently` = a repeat inside the 24 hours
+--   seeded         1 = the row was created in the first pass after the feature was turned on or the process started: its first reading
+--                  is the engine's time, not the camera's, so it is never part of the mass-outage correlation (judged one by one)
 CREATE TABLE IF NOT EXISTS self_heal_cameras (
   camera_id       TEXT PRIMARY KEY,   -- cameras.id (no FK, like every other table that names a camera)
   recorder_id     TEXT,
@@ -33,6 +36,7 @@ CREATE TABLE IF NOT EXISTS self_heal_cameras (
   hold_reason     TEXT,
   escalated_at    TEXT,
   ticket_id       TEXT,
+  seeded          INTEGER NOT NULL DEFAULT 0,
   updated_at      TEXT NOT NULL
 );
 
@@ -40,9 +44,10 @@ CREATE TABLE IF NOT EXISTS self_heal_cameras (
 -- user name, password, serial or MAC.
 --   kind     reboot | not_recovered | recovered | escalated | held
 --   result   reboot: sending | sent | refused | not_sent | timeout | unknown
---   reason   held: the hold reason; escalated: attempts | daily_cap | refused; reboot: the refusal / not-sent code
---   detail   escalated: the ticket outcome (created | absorbed | tickets_off | no_department | failed), or `repeat` (an escalation in the
---            last 24 hours already notified: nothing more is sent)
+--   reason   held: the hold reason; escalated: attempts | daily_cap | refused | mass_outage; reboot: the refusal / not-sent code
+--   detail   escalated: the ticket outcome (created | absorbed | tickets_off | no_department | failed), `repeat` (an escalation in the
+--            last 24 hours already notified: its notification is reopened quietly, nothing new is sent) or `mass` (handed over as part of a
+--            mass outage: one notification for the recorder, no restart, no ticket)
 --   mono / boot  the host's monotonic clock and boot id at the event: a restart counts against the limits while EITHER clock says it is
 --            inside the window, so a wall-clock jump never shortens a wait or forgets a restart (the same boot only)
 CREATE TABLE IF NOT EXISTS self_heal_events (

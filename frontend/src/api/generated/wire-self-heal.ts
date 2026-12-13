@@ -63,7 +63,8 @@ export interface SelfHealHistory {
 
 /**
  * The fixed safety limits (not settings): a mass outage, the history kept, the reading gap that restarts the clock, the readings a
- * restart needs, the correlation rule (that many cameras dropping within that many seconds of each other are one event).
+ * restart needs, the correlation rule (that many cameras dropping within that many seconds of each other are one event), and the
+ * minutes a mass outage is held before it is handed over (one notification per recorder, no restart).
  */
 export interface SelfHealLimits {
   mass_min: number;
@@ -73,6 +74,7 @@ export interface SelfHealLimits {
   min_readings: number;
   correlation_min: number;
   correlation_s: number;
+  mass_handover_min: number;
 }
 
 export interface SelfHealRange {

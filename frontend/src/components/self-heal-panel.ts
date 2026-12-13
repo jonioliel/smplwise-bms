@@ -155,7 +155,7 @@ export class SelfHealPanel extends LitElement {
     const v = this.values!;
     const ok = await confirmDialog({
       heading: tr('להפעיל אתחול אוטומטי של מצלמות?'),
-      body: html`<ul>${confirmLines(v, st.tickets.module_on, st.offline_now).map((l) => html`<li>${l}</li>`)}</ul>`,
+      body: html`<ul>${confirmLines(v, st.tickets.module_on, st.offline_now, st.limits.mass_handover_min).map((l) => html`<li>${l}</li>`)}</ul>`,
       confirmLabel: tr('הפעל'),
       focusCancel: true,
     });

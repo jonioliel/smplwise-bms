@@ -107,6 +107,7 @@ RESOLVE_TEXT_EN: dict[str, str] = {
     "האתחול האוטומטי של מצלמות כובה": "Automatic camera restart was turned off",
     "המצלמה הוצאה מהאתחול האוטומטי": "The camera was left out of the automatic restart",
     "המצלמה הוסרה או הושבתה": "The camera was removed or disabled",
+    "התקלה המשותפת הסתיימה": "The shared fault is over",  # camera.self_heal_mass (re-review M1)
 }
 
 

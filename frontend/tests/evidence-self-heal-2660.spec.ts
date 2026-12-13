@@ -74,7 +74,7 @@ function stateOf(w: World) {
     summary: busy ? { watching: 1, rebooting: 1, escalated: 1, attempts_24h: 3, recovered_24h: 1, escalated_24h: 1 } : { watching: 0, rebooting: 0, escalated: 0, attempts_24h: 0, recovered_24h: 0, escalated_24h: 0 },
     offline_now: 2,
     engine: { running: true, last_run_at: at(1) },
-    limits: { mass_min: 3, mass_share: 0.5, keep_days: 90, gap_s: 300, min_readings: 3, correlation_min: 3, correlation_s: 180 },
+    limits: { mass_min: 3, mass_share: 0.5, keep_days: 90, gap_s: 300, min_readings: 3, correlation_min: 3, correlation_s: 180, mass_handover_min: 30 },
   };
 }
 
@@ -208,11 +208,15 @@ test.describe('self-healing cameras (Settings › health)', () => {
     const toggle = panel.locator('[data-self-heal-toggle]');
     await toggle.click();
     const dlg = page.locator('sw-confirm-dialog');
-    await expect(dlg.locator('[data-confirm-text]')).toContainText('2 מצלמות מנותקות כרגע');
+    await expect(dlg.locator('[data-confirm-text]')).toContainText('2 מצלמות מנותקות כרגע. כל אחת נבדקת לבד');
+    await expect(dlg.locator('[data-confirm-text]')).toContainText('כשכמה מצלמות נפלו יחד אין אתחול: אחרי 30 דק׳ נשלחת התראה אחת לבדיקה');
     await expect(dlg.locator('[data-confirm-text]')).toContainText('מנותקת לפחות 10 דק׳, בשלוש בדיקות לפחות');
     await expect(dlg.locator('[data-confirm-text]')).toContainText('עדיין לא נבדק על מקליט אמיתי');
     await expect(dlg.locator('[data-confirm-text]')).toContainText('עד 2 אתחולים למצלמה ב־24 שעות');
     await expect(dlg.locator('[data-confirm-text]')).toContainText('קריאת שירות אחת למצלמה');
+    const clipped = await dlg.evaluate((host) => [host, ...(host.shadowRoot?.querySelectorAll('*') ?? [])]
+      .filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1).length);
+    expect(clipped, 'the whole question is visible without scrolling').toBe(0);
     await shot(page, info, 'self-heal-confirm');
     await dlg.locator('[data-confirm-cancel]').click();
     await expect(dlg).toHaveCount(0);

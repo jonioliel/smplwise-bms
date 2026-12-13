@@ -53,6 +53,8 @@ export function escalationText(reason: string | null | undefined, attempts: numb
       return tr('נוצלו האתחולים המותרים ב־24 השעות האחרונות');
     case 'refused':
       return tr('המקליט דחה את פקודת האתחול');
+    case 'mass_outage':
+      return tr('כמה מצלמות במקליט נפלו יחד · לא אותחלו');
     default:
       return '';
   }
@@ -73,6 +75,8 @@ export function ticketText(outcome: string | null | undefined, number: number | 
       return tr('הקריאה לא נפתחה · נשלחה התראה');
     case 'repeat':
       return tr('כבר הועברה לטיפול ב־24 השעות האחרונות · בלי התראה נוספת');
+    case 'mass':
+      return tr('התראה אחת למקליט, בלי קריאת שירות');
     default:
       return '';
   }
@@ -129,7 +133,9 @@ export function stateLine(state: CameraState, hold: HoldReason | null, attempts:
     case 'escalated':
       return hold === 'escalated_recently'
         ? { text: tr('נפלה שוב · כבר הועברה לטיפול ב־24 השעות האחרונות'), tone: 'err' }
-        : { text: tr('לא חזרה אחרי אתחול · הועבר לטיפול'), tone: 'err' };
+        : hold === 'mass_outage'
+          ? { text: tr('כמה מצלמות במקליט לא מחוברות · הועבר לבדיקה בלי אתחול'), tone: 'err' }
+          : { text: tr('לא חזרה אחרי אתחול · הועבר לטיפול'), tone: 'err' };
     default:
       return { text: tr('פעיל · מצלמה שמנותקת יותר מ־{m} דק׳ תאותחל אוטומטית', { m: offlineMin }), tone: 'ok' };
   }
@@ -178,19 +184,21 @@ export function quietError(enabled: boolean, start: string, end: string): string
   return start === end ? tr('שעת ההתחלה והסיום זהות') : '';
 }
 
-/** The lines of the "turn on" confirmation: how many cameras are offline right now (they are the first the system will act on), and
- * that the restart through the recorder of a disconnected camera is not yet verified on a real recorder. */
+/** The lines of the "turn on" confirmation: how many cameras are offline right now (each is judged on its own by the rules below - a
+ * camera already down at turn-on is never counted as part of a shared fault by its time alone), what a mass outage gets (no restart; one
+ * notification after `massMin` minutes), and that the restart through the recorder of a disconnected camera is not yet verified on a
+ * real recorder. */
 export function confirmLines(v: Pick<SelfHealState['values'], 'offline_min' | 'verify_min' | 'attempts_per_day' | 'site_per_hour'>, ticketsOn: boolean,
-  offlineNow: number): string[] {
+  offlineNow: number, massMin: number): string[] {
   return [
     offlineNow === 0
       ? tr('כרגע אין מצלמות מנותקות.')
       : offlineNow === 1
-        ? tr('מצלמה אחת מנותקת כרגע. היא הראשונה שהמערכת תטפל בה.')
-        : tr('{n} מצלמות מנותקות כרגע. הן הראשונות שהמערכת תטפל בהן.', { n: offlineNow }),
+        ? tr('מצלמה אחת מנותקת כרגע. גם היא נבדקת לפי הכללים שלמטה.')
+        : tr('{n} מצלמות מנותקות כרגע. כל אחת נבדקת לבד לפי הכללים שלמטה.', { n: offlineNow }),
     tr('מצלמה שהמקליט מדווח שהיא מנותקת לפחות {m} דק׳, בשלוש בדיקות לפחות, תקבל פקודת אתחול דרך המקליט. לכמה דקות אין ממנה לייב והקלטה.', { m: v.offline_min }),
     tr('עד {k} אתחולים למצלמה ב־24 שעות, ועד {h} באתר בשעה. אחרי כל אתחול ממתינים {w} דק׳ לבדוק אם חזרה.', { k: v.attempts_per_day, h: v.site_per_hour, w: v.verify_min }),
-    tr('לא מאתחלים כשהמקליט לא זמין, כשכמה מצלמות נפלו יחד, בשעות שקטות, או בזמן צפייה בהקלטה או ייצוא.'),
+    tr('כשכמה מצלמות נפלו יחד אין אתחול: אחרי {m} דק׳ נשלחת התראה אחת לבדיקה. לא מאתחלים גם כשהמקליט לא זמין, בשעות שקטות, או בזמן צפייה בהקלטה או ייצוא.', { m: massMin }),
     ticketsOn ? tr('אם לא עזר: נשלחת התראה ונפתחת קריאת שירות אחת למצלמה.') : tr('אם לא עזר: נשלחת התראה.'),
     tr('כל פקודה נרשמת ביומן השינויים ובאודיט. אפשר לכבות בכל רגע.'),
     tr('עדיין לא נבדק על מקליט אמיתי שהמקליט מעביר אתחול למצלמה שהוא מדווח שהיא מנותקת. אם המקליט ידחה את הפקודה, המצלמה תועבר לטיפול מיד.'),

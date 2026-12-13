@@ -98,7 +98,8 @@ class SelfHealEngine(WireModel):
 
 class SelfHealLimits(WireModel):
     """The fixed safety limits (not settings): a mass outage, the history kept, the reading gap that restarts the clock, the readings a
-    restart needs, the correlation rule (that many cameras dropping within that many seconds of each other are one event)."""
+    restart needs, the correlation rule (that many cameras dropping within that many seconds of each other are one event), and the
+    minutes a mass outage is held before it is handed over (one notification per recorder, no restart)."""
     mass_min: int
     mass_share: Num
     keep_days: int
@@ -106,6 +107,7 @@ class SelfHealLimits(WireModel):
     min_readings: int
     correlation_min: int
     correlation_s: int
+    mass_handover_min: int
 
 
 class SelfHealState(WireModel):
