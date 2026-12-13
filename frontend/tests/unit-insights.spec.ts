@@ -1,10 +1,10 @@
 import { test, expect } from '@playwright/test';
 import {
-  ALL_PLACES, BOUNDS, canGoNext, chosen, customRange, defaultMonth, doorCounts, doorLines, fmtChange, fmtHM, fmtMS, fromForm, inPlace, monthLabel, numErrors, pickable,
-  placeTree, reportEmpty, reportFigures, shiftMonth, storedPicks, timelineSpan, toForm, wasteCounts, wasteLines,
+  ALL_PLACES, BOUNDS, canGoNext, chosen, customRange, defaultMonth, doorCounts, doorLines, fmtChange, fmtHM, fmtMoney, fmtMS, fmtPct, fromForm, inPlace, monthLabel,
+  numErrors, pickable, picksDoc, placeTree, reportEmpty, reportFigures, shiftMonth, storedPicks, timelineSpan, toForm, wasteCounts, wasteLines,
 } from '../src/insights/model';
 import { IX_KEYS, IX_TABLES, ix } from '../src/i18n/insights';
-import { SECTION_IDS, fieldErrors, isOff, type DoorsAnswer, type InsightSettings, type ReportModel, type WasteAnswer } from '../src/api/insights';
+import { LEGACY_SECTION_IDS, SECTION_IDS, fieldErrors, isOff, type DoorsAnswer, type InsightSettings, type ReportModel, type WasteAnswer } from '../src/api/insights';
 import { ApiError } from '../src/api/client';
 import { TICKETS_REPORTS_HREF, TICKETS_REPORTS_PAGES, TICKETS_TABS, applyInfraInsights, applyTicketsHidden, ticketsSectionOf, ticketsPageOf, visibleTabs } from '../src/shell/nav';
 import { parseRoute } from '../src/router';
@@ -63,6 +63,45 @@ test('stored section picks survive junk', () => {
   expect([...storedPicks('["tickets","nope"]', SECTION_IDS)]).toEqual(['tickets']);
   expect(storedPicks('garbage', SECTION_IDS).size).toBe(SECTION_IDS.length);
   expect(storedPicks(null, SECTION_IDS).size).toBe(SECTION_IDS.length);
+});
+
+test('MONTHLY-REPORT-EMAIL-2650: a section added later joins an old choice once; one left out later stays out', () => {
+  const added = SECTION_IDS.filter((s) => !LEGACY_SECTION_IDS.includes(s));
+  expect(added).toEqual(['costs', 'water', 'incidents', 'uptime']);
+  // a choice saved before 2.65 (a plain array, made from the old nine): the new sections are picked
+  expect([...storedPicks('["tickets","doors"]', SECTION_IDS, LEGACY_SECTION_IDS)].sort()).toEqual(['tickets', 'doors', ...added].sort());
+  // saved from every section, water left out: it stays out
+  const doc = picksDoc(new Set(SECTION_IDS.filter((s) => s !== 'water')), SECTION_IDS);
+  expect(JSON.parse(doc).known).toEqual([...SECTION_IDS]);
+  const back = storedPicks(doc, SECTION_IDS, LEGACY_SECTION_IDS);
+  expect(back.has('water')).toBe(false);
+  expect(back.size).toBe(SECTION_IDS.length - 1);
+  expect(storedPicks('{"picked":"x"}', SECTION_IDS, LEGACY_SECTION_IDS).size).toBe(SECTION_IDS.length);
+});
+
+test('MONTHLY-REPORT-EMAIL-2650: availability, money and the new figures', () => {
+  expect(fmtPct(99.5)).toBe('99.5%');
+  expect(fmtPct(99.999)).toBe('100%');
+  expect(fmtPct(100)).toBe('100%');
+  expect(fmtPct(null)).toBe('-');
+  expect(fmtMoney(120000, 'ILS')).toBe('₪1,200');
+  expect(fmtMoney(12345, 'ILS')).toBe('₪123.45');
+  expect(fmtMoney(-500, 'USD')).toBe('-$5');
+  expect(fmtMoney(100, 'SEK')).toBe('SEK 1');
+  expect(fmtMoney(null, 'ILS')).toBe('-');
+  const m = model({
+    water: { available: true, meters: [], total_m3: 60, prev_total_m3: 31, change_pct: 93.5, daily: [], alerts: 1, alarms: 0, alert_kinds: [] },
+    incidents: { opened: 3, closed: 2, open_end: 1, median_ack_min: 7, median_close_min: 60, by_source: [], by_floor: [] },
+    uptime: { cameras: 2, full: 1, avg_pct: 98.6, outages: 3, down_min: 240, lowest: [], recorders: [] },
+    costs: { totals: [{ currency: 'ILS', approved_minor: 140000, pending_minor: 45000, claims: 3, tickets: 3, labor_minor: 0, parts_minor: 0, travel_minor: 0, other_minor: 0 }], departments: [], claims: 3 },
+  }, [], ['water', 'incidents', 'uptime', 'costs']);
+  const f = reportFigures(m, 'he');
+  expect(f.map((x) => x.id)).toEqual(['water', 'incidents', 'uptime', 'costs']);
+  expect(f[0].tone).toBe('up');
+  expect(f[2]).toMatchObject({ value: '98.6%', tone: 'up' });
+  expect(f[3].value).toBe('₪1,400');
+  expect(f[3].note).toContain('₪450');
+  expect(reportEmpty(m)).toBe(false);
 });
 
 const door = (name: string, floor: string | null, area: string | null, over: Partial<DoorsAnswer['doors'][number]> = {}): DoorsAnswer['doors'][number] => ({

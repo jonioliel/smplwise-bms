@@ -24,7 +24,21 @@ Idempotent: `insights_report_sends` has one row per (month, channel, recipient),
 whatever the restarts. A row that cannot leave is retried a few times (`MAX_ATTEMPTS`), then `failed`; a row that was never tried because the
 WhatsApp channel is down or the shared account's pacing says "not now" is HELD (CU2-20: no attempt counted, a bounded back-off of 5 to 60 minutes)
 and settled `failed` with that reason only after HOLD_MAX_S. No phone number, address or message text is
-stored or audited: a row keeps the user id (or a short hash of an address), the month and the outcome."""
+stored or audited: a row keeps the user id (or a short hash of an address), the month and the outcome.
+
+MONTHLY-REPORT-EMAIL-2650 (idea 5, "the full monthly report for the building manager, by e-mail"):
+* the e-mail carries the full PDF (`attach_pdf`, default on): rendered once per distinct report per pass (services/building_report_pdf.py,
+  the isolated render child). A render that timed out is retried with the row (RETRY_STEPS_MIN); any other PDF failure - or a file over the
+  mail's attachment cap - sends the text summary alone and records why on the `sent` row (`pdf_unavailable`, `pdf_too_large`, ...), so the
+  delivery log says "sent without the file" instead of failing the month.
+* e-mail recipients may also be chosen PEOPLE (`email_users`, at most MAX_USERS): each gets the report at his own account e-mail
+  (users.email, the notification channel's address), built with HIS OWN permissions; only a user holding `reports.building` can be chosen.
+  The installation's notification addresses (`email`) stay as before, built with the permissions of the person who enabled the delivery.
+* a failed attempt waits RETRY_STEPS_MIN (5, 20, 60 minutes) before the next one; after MAX_ATTEMPTS the row is `failed`. A manager may
+  queue the failed rows of a month again (`retry_failed`, audited) - `unknown_outcome` rows only when he says the report did not arrive.
+* "send a test now" (`send_test`, audited, 3 a minute per user): the previous month's report, PDF included, to the caller's own e-mail or to
+  one of the notification addresses, built with the caller's permissions; recorded as the last test, never in the monthly ledger.
+* the delivery log: the latest LOG_ROWS rows of the ledger with the recipient as a name or a masked address (never an address)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -36,7 +50,7 @@ import time
 from typing import Any
 
 from ..db import Database, get_setting, new_id, set_setting
-from ..rbac import INSTALLATION, authorize
+from ..rbac import INSTALLATION, authorize, bindings_of
 from . import insights_access as access
 from . import insights_common as ic
 from . import messaging_accounts as ma
@@ -53,6 +67,10 @@ CONFIG_KEY = "insights.delivery"
 STATE_KEY = "insights.delivery.state"
 MAX_USERS = 30
 MAX_ATTEMPTS = 4
+RETRY_STEPS_MIN = (5, 20, 60)  # MONTHLY-REPORT-EMAIL-2650: the wait after the 1st, 2nd, 3rd failed attempt (then `failed`)
+LOG_ROWS = 40
+TEST_KEY = "insights.delivery.last_test"
+PDF_TRANSIENT = frozenset({"pdf_timeout"})  # a render that ran out of time is tried again with the row; any other PDF failure sends the text
 CLAIM_STALE_S = 15 * 60  # FIX-UTIL3-2571 (CU3-09): a row still `claimed` this long after the claim was left by a restart before the send
 # CU2-20: a state in which nothing was tried (the channel is down, the shared account's pacing holds the send) is a hold, never an attempt
 HOLD_REASONS = frozenset({"channel_down", "rate_limited"})
@@ -65,8 +83,8 @@ _HHMM = (0, 23, 0, 59)
 _PASS = Every(THROTTLE_S, clock=time.time)  # CR-JANITOR-REGISTRY-2438: the shared throttle on the wall clock (callers pass now_ts)
 
 DEFAULTS: dict[str, Any] = {"enabled": False, "dom": 1, "at": "08:00", "lang": "he", "email": False, "whatsapp": False, "users": [],
-                            "enabled_at": None, "enabled_by": None}
-EDITABLE = ("dom", "at", "lang", "email", "whatsapp", "users")
+                            "email_users": [], "attach_pdf": True, "enabled_at": None, "enabled_by": None}
+EDITABLE = ("dom", "at", "lang", "email", "whatsapp", "users", "email_users", "attach_pdf")
 # NOTIFY-LANG-SENDERS-2520: `recipient` = each recipient's own language, decided when the month is planned: a WhatsApp recipient's `ui.lang`,
 # an e-mail address's the language of the Arx users whose own e-mail it is (services/notify_delivery_lang); unknown = Hebrew.
 LANGS = ("he", "en", "recipient")
@@ -145,7 +163,7 @@ def validate(body: Any, conn: sqlite3.Connection) -> dict[str, Any]:
             fields.append("lang")
         else:
             out["lang"] = body["lang"]
-    for k in ("email", "whatsapp"):
+    for k in ("email", "whatsapp", "attach_pdf"):
         if k in body:
             if not isinstance(body[k], bool):
                 fields.append(k)
@@ -161,9 +179,41 @@ def validate(body: Any, conn: sqlite3.Connection) -> dict[str, Any]:
                 fields.append("users")
             else:
                 out["users"] = list(dict.fromkeys(users))
+    if "email_users" in body:  # MONTHLY-REPORT-EMAIL-2650: people who get the report at their own e-mail - only holders of reports.building
+        users = body["email_users"]
+        if not isinstance(users, list) or len(users) > MAX_USERS or any(not isinstance(u, str) for u in users) or not all(_may_read(conn, u) for u in users):
+            fields.append("email_users")
+        else:
+            out["email_users"] = list(dict.fromkeys(users))
     if fields:
         raise Invalid("validation", fields)
     return out
+
+
+def _may_read(conn: sqlite3.Connection, user_id: str) -> bool:
+    """An active user who holds `reports.building` (installation-wide: the report has no place filter)."""
+    from .notify_visibility import principal_of
+
+    p = principal_of(conn, user_id)
+    return p is not None and authorize(conn, p, ic.REPORT, INSTALLATION).allowed
+
+
+def own_address(conn: sqlite3.Connection, user_id: str | None) -> str | None:
+    """The user's own e-mail (users.email, set by him or an administrator for the notification channel) when it is a plain address."""
+    from .notify_email import valid_address
+
+    if not user_id:
+        return None
+    try:
+        row = conn.execute("SELECT email FROM users WHERE id = ? AND active = 1", (user_id,)).fetchone()
+    except sqlite3.Error:
+        return None
+    a = (row["email"] or "").strip() if row else ""
+    return a if valid_address(a) else None
+
+
+def address_key(address: str) -> str:
+    return hashlib.sha256(address.lower().encode("utf-8")).hexdigest()[:16]
 
 
 def mail_ready(conn: sqlite3.Connection) -> bool:
@@ -178,9 +228,10 @@ def mail_ready(conn: sqlite3.Connection) -> bool:
 def setup_problems(conn: sqlite3.Connection, cfg: dict[str, Any]) -> list[str]:
     """Why the delivery cannot be turned on yet ([] = setup is complete). Stable codes the screen words."""
     out = []
-    if not cfg["email"] and not cfg["whatsapp"]:
+    mail_wanted = bool(cfg["email"] or cfg.get("email_users"))
+    if not mail_wanted and not cfg["whatsapp"]:
         out.append("no_channel")
-    if cfg["email"] and not mail_ready(conn):
+    if mail_wanted and not mail_ready(conn):
         out.append("email_not_configured")
     if cfg["whatsapp"] and not cfg["users"]:
         out.append("no_recipients")
@@ -190,36 +241,108 @@ def setup_problems(conn: sqlite3.Connection, cfg: dict[str, Any]) -> list[str]:
 
 
 def recipients(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """The users the WhatsApp text can go to. `reach` = ok | no_address | no_consent | no_permission (the person does not hold
-    reports.building: nothing is sent to him). Never a number."""
+    """The users the report can go to. `reach` = the WhatsApp reach: ok | no_address | no_consent | no_permission (the person does not hold
+    reports.building: nothing is sent to him). MONTHLY-REPORT-EMAIL-2650: `email_reach` the same for his own e-mail (ok | no_address |
+    no_permission), `email_hint` the masked address (d***@example.com), `roles` the names of his roles. Never a number or an address."""
+    from .notify_email import mask_address
     from .notify_visibility import principal_of
     from .notify_whatsapp import raw_number, resolve_number
 
     out = []
     for r in conn.execute("SELECT id, username, display_name FROM users WHERE active = 1 AND deleted_at IS NULL ORDER BY display_name, username").fetchall():
         p = principal_of(conn, r["id"])
-        if p is None or not authorize(conn, p, ic.REPORT, INSTALLATION).allowed:
+        permitted = p is not None and authorize(conn, p, ic.REPORT, INSTALLATION).allowed
+        if not permitted:
             reach = "no_permission"
         elif raw_number(conn, r["id"]) is None:
             reach = "no_address"
         else:
             found = resolve_number(conn, r["id"])
             reach = "ok" if found is not None and found.consent == "granted" else "no_consent"
-        out.append({"id": r["id"], "name": r["display_name"] or r["username"], "reach": reach})
+        own = own_address(conn, r["id"])
+        roles = list(dict.fromkeys(b["role_name"] for b in bindings_of(conn, p) if b["effect"] != "deny")) if p is not None else []
+        out.append({"id": r["id"], "name": r["display_name"] or r["username"], "reach": reach,
+                    "email_reach": "no_permission" if not permitted else ("ok" if own else "no_address"),
+                    "email_hint": mask_address(own) if own else None, "roles": roles[:4]})
     return out
 
 
-def view(conn: sqlite3.Connection) -> dict[str, Any]:
+def delivery_log(conn: sqlite3.Connection, limit: int = LOG_ROWS) -> list[dict[str, Any]]:
+    """MONTHLY-REPORT-EMAIL-2650: the latest rows of the ledger for the delivery card. A person is named, an address only masked (and only
+    while it is still a configured notification address); nothing else of the recipient is shown."""
+    from . import notify_email as ne
+
+    try:
+        cfg = ne.load_config(conn)
+    except Exception:  # noqa: BLE001 - the log never fails because of the mail settings
+        cfg = None
+    masked = {address_key(a): ne.mask_address(a) for a in (cfg.recipients if cfg else ())}
+    names = {r["id"]: r["display_name"] or r["username"] for r in conn.execute("SELECT id, username, display_name FROM users").fetchall()}
+    out = []
+    for r in conn.execute("SELECT id, month, channel, recipient_key, user_id, status, reason, attempts, not_before, finished_at, created_at "
+                          "FROM insights_report_sends ORDER BY COALESCE(finished_at, not_before, created_at) DESC, id LIMIT ?", (limit,)).fetchall():
+        if r["user_id"]:
+            label, kind = names.get(r["user_id"], "—"), "user"
+        else:
+            label, kind = masked.get(r["recipient_key"]), "address"
+        out.append({"id": r["id"], "month": r["month"], "channel": r["channel"], "recipient": label, "recipient_kind": kind, "status": r["status"],
+                    "reason": r["reason"], "attempts": int(r["attempts"] or 0), "at": r["finished_at"] or r["not_before"],
+                    "retryable": (r["status"] == "failed" and r["reason"] not in ("claimed", "unknown_outcome"))
+                    or (r["status"] == "skipped" and r["reason"] in RETRYABLE_SKIPS)})  # what retry_failed queues again
+    return out
+
+
+def _last_test_view(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """The last "send a test now": when, by whom (a name), to a masked address, the outcome and whether the PDF went with it."""
+    try:
+        v = json.loads(get_setting(conn, TEST_KEY, "null") or "null")
+    except ValueError:
+        return None
+    if not isinstance(v, dict):
+        return None
+    row = conn.execute("SELECT username, display_name FROM users WHERE id = ?", (v.get("by"),)).fetchone() if v.get("by") else None
+    return {"at": v.get("at"), "by": (row["display_name"] or row["username"]) if row else None, "to": v.get("to"), "month": v.get("month"),
+            "status": v.get("status"), "reason": v.get("reason"), "attached": bool(v.get("attached"))}
+
+
+def view(conn: sqlite3.Connection, now_ts: float | None = None) -> dict[str, Any]:
     cfg = load(conn)
     st = _state(conn)
     last = conn.execute("SELECT month, status, COUNT(*) AS n FROM insights_report_sends WHERE month = (SELECT MAX(month) FROM insights_report_sends) GROUP BY month, status").fetchall()
     out = {"config": {k: cfg[k] for k in (*EDITABLE, "enabled", "enabled_at")}, "problems": setup_problems(conn, cfg), "email_ready": mail_ready(conn),
            "recipients": recipients(conn), "planned_month": st.get("planned"),
-           "last": {"month": last[0]["month"], "counts": {r["status"]: r["n"] for r in last}} if last else None}
+           "last": {"month": last[0]["month"], "counts": {r["status"]: r["n"] for r in last}} if last else None,
+           "log": delivery_log(conn), "last_test": _last_test_view(conn), "addresses": _address_choices(conn), "next_send": _next_send(conn, cfg, now_ts)}
     if last:  # FIX-UTIL3-2571 (CU3-09): the rows that may not have arrived (never resent automatically) - for a manual check and send
         out["last"]["unknown"] = int(conn.execute("SELECT COUNT(*) FROM insights_report_sends WHERE month = ? AND status = 'failed' AND reason = 'unknown_outcome'",
                                                   (last[0]["month"],)).fetchone()[0])
     return out
+
+
+def _address_choices(conn: sqlite3.Connection) -> list[dict[str, str]]:
+    """The notification addresses as the test-send picker shows them: a key (the ledger's hash) and the masked address."""
+    from . import notify_email as ne
+
+    try:
+        cfg = ne.load_config(conn)
+    except Exception:  # noqa: BLE001
+        cfg = None
+    return [{"key": address_key(a), "hint": ne.mask_address(a)} for a in (cfg.recipients if cfg else ())]
+
+
+def _next_send(conn: sqlite3.Connection, cfg: dict[str, Any], now_ts: float | None = None) -> str | None:
+    """The next send instant (UTC ISO) while the delivery is on: this month's when still ahead, else next month's (DST-safe: the local wall
+    time in the site's zone, services/temperature.local_instant)."""
+    if not cfg["enabled"]:
+        return None
+    t = float(now_ts if now_ts is not None else time.time())
+    tz = ic.site_zone(conn)
+    at = send_instant(t, cfg, tz)
+    if at <= t:
+        local = dt.datetime.fromtimestamp(t, dt.timezone.utc).astimezone(tz)
+        nxt = (local.replace(day=1) + dt.timedelta(days=32)).replace(day=1)
+        at = send_instant(nxt.timestamp(), cfg, tz)
+    return iso_utc(dt.datetime.fromtimestamp(at, dt.timezone.utc))
 
 
 def save(conn: sqlite3.Connection, edit: dict[str, Any], enable: bool | None, user_id: str | None, now_ts: float) -> dict[str, Any]:
@@ -284,6 +407,7 @@ def plan(conn: sqlite3.Connection, month: str, now_ts: float) -> int:
                               VALUES (?,?,?,?,?,?, 'queued', ?, ?, ?)""", (new_id(), month, channel, key, user_id, lang, stamp, cfg["enabled_by"], stamp))
         n += cur.rowcount
 
+    addresses: list[str] = []
     if cfg["email"]:
         from . import notify_email
         from .notify_delivery_lang import address_langs
@@ -292,7 +416,17 @@ def plan(conn: sqlite3.Connection, month: str, now_ts: float) -> int:
         addresses = list(mail.recipients) if mail else []
         by_address = address_langs(conn, addresses) if each else {}
         for a in addresses:
-            add("email", hashlib.sha256(a.lower().encode("utf-8")).hexdigest()[:16], None, by_address.get(a, "he") if each else fixed)
+            add("email", address_key(a), None, by_address.get(a, "he") if each else fixed)
+    if cfg.get("email_users"):  # MONTHLY-REPORT-EMAIL-2650: a chosen person at his own address (one mail when it is also a notification address)
+        from .notify_delivery_lang import user_langs
+
+        shared = {a.lower() for a in addresses}
+        by_user = user_langs(conn, list(cfg["email_users"])) if each else {}
+        for uid in cfg["email_users"]:
+            own = own_address(conn, uid)
+            if own and own.lower() in shared:
+                continue
+            add("email", "u:" + uid, uid, by_user.get(uid, "he") if each else fixed)
     if cfg["whatsapp"]:
         from .notify_delivery_lang import user_langs
 
@@ -305,13 +439,14 @@ def plan(conn: sqlite3.Connection, month: str, now_ts: float) -> int:
 
 # ---------------------------------------------------------------- the message
 
-def build_model(conn: sqlite3.Connection, principal: Any, month: str, lang: str, now_ts: float, store: Any = None) -> dict[str, Any] | None:
+def build_model(conn: sqlite3.Connection, principal: Any, month: str, lang: str, now_ts: float, store: Any = None, water_store: Any = None) -> dict[str, Any] | None:
     """The report model as `principal` may read it (None when he may not read the report at all)."""
     from . import building_report as rep
 
     if not authorize(conn, principal, ic.REPORT, INSTALLATION).allowed or not ic.switch_on(conn, ic.SW_REPORT):
         return None
-    return rep.build(conn, principal, list(ic.load(conn)["report"]["sections"]), month, lang, now_ts, store=store, **access.build_args(conn, principal))
+    return rep.build(conn, principal, list(ic.load(conn)["report"]["sections"]), month, lang, now_ts, store=store, water_store=water_store,
+                     **access.build_args(conn, principal))
 
 
 def whatsapp_text(model: dict[str, Any]) -> str:
@@ -327,23 +462,34 @@ def whatsapp_text(model: dict[str, Any]) -> str:
     return out if len(out) <= TEXT_MAX else "\n".join([*lines[:1], *lines[1:][: max(0, TEXT_MAX // 60)], foot])[:TEXT_MAX]
 
 
-def email_message(model: dict[str, Any], link_base: str = "") -> Any:
+def email_message(model: dict[str, Any], link_base: str = "", pdf: bytes | None = None, *, test: bool = False) -> Any:
     """NOTIFY-LANG-SENDERS-2520: an English report mail is English through and through - the footer, no right-to-left marks, a left-to-right
-    page (before, it carried the Hebrew footer and a right-to-left page). The Hebrew mail is byte for byte as before."""
+    page (before, it carried the Hebrew footer and a right-to-left page). MONTHLY-REPORT-EMAIL-2650: `pdf` = the full report attached (the
+    note says so); the summary lines are the report's own (also when the summary section is not chosen); `test` marks the subject."""
     from . import building_report as rep
     from . import notify_email as ne
+    from .building_report_extra import month_name
     from .notify_delivery_lang import word
 
     lang = model["lang"]
     L = rep.LABELS[lang]
-    rows = [(x["title"], x["text"]) for x in model["data"].get("summary") or []]
-    intro = f'{L["month"]}: {model["month"]}'
-    note = "הדוח המלא (PDF) זמין להורדה ב-Arx." if lang == "he" else "The full PDF report is available for download in Arx."
+    summary = model["data"].get("summary") or rep.summary(model["data"], lang)
+    rows = [(x["title"], x["text"]) for x in summary]
+    site = ((model.get("site") or {}).get("name") or "").strip()
+    intro = f'{L["month"]}: {model["month"]}' + (f" · {site}" if site else "")
+    if pdf is not None:
+        note = "הדוח המלא מצורף כקובץ PDF." if lang == "he" else "The full report is attached as a PDF."
+    else:
+        note = "הדוח המלא (PDF) זמין להורדה ב-Arx." if lang == "he" else "The full PDF report is available for download in Arx."
     link = f"{link_base}/#/tickets/reports/building" if link_base else ""
     footer = word(ne.FOOTER, lang)
     text = "\n".join([ne._rtl(L["title"], lang), ne._rtl(intro, lang), "", *[ne._rtl(f"{k}: {v}", lang) for k, v in rows], "", ne._rtl(note, lang), "",
                       ne._rtl(footer, lang)])
-    return ne.Rendered(f'Arx · {L["title"]} {model["month"]}', text, ne._page(L["title"], rows, "info", link, footer, f"{intro} · {note}", cta=False, lang=lang))
+    mark = ("[בדיקה] " if lang == "he" else "[Test] ") if test else ""
+    subject = f'{mark}Arx · {L["title"]} {model["month"]}' + (f" · {site}" if site else "")
+    files = (ne.Attachment(rep.filename(model), pdf),) if pdf is not None else ()
+    title = f'{L["title"]} · {month_name(model["month"], lang)}'
+    return ne.Rendered(subject, text, ne._page(title, rows, "info", link, footer, f"{intro} · {note}", cta=False, lang=lang), files)
 
 
 # ---------------------------------------------------------------- sending
@@ -440,7 +586,8 @@ def _send_whatsapp(db: Database, row: dict[str, Any], digits: str, text: str, no
 def _retry_or_fail(db: Database, row: dict[str, Any], reason: str | None, ts: float, now: dt.datetime, out: dict[str, int]) -> None:
     attempts = int(row["attempts"] or 0) + 1
     if attempts < MAX_ATTEMPTS:
-        _finish(db, row["id"], "retry", reason, ts, attempts=attempts, not_before=iso_utc(now + dt.timedelta(minutes=5 * attempts)))
+        wait = RETRY_STEPS_MIN[min(attempts, len(RETRY_STEPS_MIN)) - 1]  # MONTHLY-REPORT-EMAIL-2650: 5, 20, 60 minutes
+        _finish(db, row["id"], "retry", reason, ts, attempts=attempts, not_before=iso_utc(now + dt.timedelta(minutes=wait)))
         out["retry"] += 1
     else:
         _finish(db, row["id"], "failed", reason, ts, attempts=attempts)
@@ -462,29 +609,64 @@ def _hold_or_fail(db: Database, row: dict[str, Any], reason: str | None, ts: flo
     out["held"] += 1
 
 
-def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetime, out: dict[str, int], store: Any) -> None:
+def pdf_of(model: dict[str, Any], cache: dict[str, tuple[bytes | None, str | None]] | None = None) -> tuple[bytes | None, str | None]:
+    """MONTHLY-REPORT-EMAIL-2650: (the report's PDF, None) or (None, why): `pdf_timeout` (tried again with the row), `pdf_unavailable`,
+    `pdf_page_limit`, `pdf_too_large` (over the mail's attachment cap too). One render per distinct report (its digest) per pass."""
+    from . import building_report_pdf as bpdf
+    from .notify_email import MAX_ATTACHMENT_BYTES
+
+    key = str(model.get("digest") or "")
+    if cache is not None and key in cache:
+        return cache[key]
+    try:
+        data = bpdf.render(model)
+        got: tuple[bytes | None, str | None] = (data, None) if len(data) <= MAX_ATTACHMENT_BYTES else (None, "pdf_too_large")
+    except bpdf.PdfError as e:
+        got = (None, e.code if e.code in ("pdf_timeout", "pdf_page_limit", "pdf_too_large") else "pdf_unavailable")
+    except Exception:  # noqa: BLE001 - a broken render never stops the month: the text goes alone
+        log.warning("insights report pdf render failed")
+        got = (None, "pdf_unavailable")
+    if cache is not None:
+        cache[key] = got
+    return got
+
+
+def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetime, out: dict[str, int], store: Any,
+                   pdfs: dict[str, tuple[bytes | None, str | None]] | None = None, water_store: Any = None) -> None:
     from . import notify_email as ne
     from .notify_visibility import principal_of
 
     month = row["month"]
+    personal = bool(row.get("user_id"))
     with db.connection(mode="read", label="insights.delivery.mail") as conn:
         cfg = ne.load_config(conn)
-        mail = None
+        attach = load(conn)["attach_pdf"]
         target = None
-        if cfg is not None:
-            target = next((a for a in cfg.recipients if hashlib.sha256(a.lower().encode("utf-8")).hexdigest()[:16] == row["recipient_key"]), None)
-        who = principal_of(conn, row["created_by"]) if row["created_by"] else None
-        model = build_model(conn, who, month, row["lang"], ts, store) if who is not None else None
-        if model is not None and cfg is not None and target is not None:
-            mail = email_message(model, cfg.link_base)
-    if cfg is None or target is None:
+        if personal:  # a chosen person: his own address, his own permissions
+            target = own_address(conn, row["user_id"])
+            who = principal_of(conn, row["user_id"])
+        else:
+            if cfg is not None:
+                target = next((a for a in cfg.recipients if address_key(a) == row["recipient_key"]), None)
+            who = principal_of(conn, row["created_by"]) if row["created_by"] else None
+        model = build_model(conn, who, month, row["lang"], ts, store, water_store) if who is not None else None
+    if cfg is None or (target is None and not personal):
         _finish(db, row["id"], "skipped", "email_not_configured", ts)
         out["skipped"] += 1
         return
-    if model is None or mail is None:
+    if target is None:
+        _finish(db, row["id"], "skipped", "no_address", ts)
+        out["skipped"] += 1
+        return
+    if model is None:
         _finish(db, row["id"], "skipped", "not_permitted", ts)
         out["skipped"] += 1
         return
+    pdf, why = pdf_of(model, pdfs) if attach else (None, None)
+    if why in PDF_TRANSIENT and int(row["attempts"] or 0) + 1 < MAX_ATTEMPTS:
+        _retry_or_fail(db, row, why, ts, now, out)  # nothing left yet: the render is tried again with the row (the last attempt sends the text)
+        return
+    mail = email_message(model, cfg.link_base, pdf)
     _begin_send(db, row, ts)  # CU3-09: committed "may have left" before the hand-over (raises _ClaimLost: nothing sent)
     try:
         ne.smtp_send(cfg, target, mail)
@@ -495,11 +677,11 @@ def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetim
             _finish(db, row["id"], "failed", e.kind, ts, attempts=int(row["attempts"] or 0) + 1)
             out["failed"] += 1
         return
-    _finish(db, row["id"], "sent", None, ts, attempts=int(row["attempts"] or 0) + 1)
+    _finish(db, row["id"], "sent", why, ts, attempts=int(row["attempts"] or 0) + 1)  # `why` = sent without the file, and the reason
     out["sent"] += 1
 
 
-def _deliver_whatsapp(db: Database, row: dict[str, Any], ts: float, now: dt.datetime, out: dict[str, int], store: Any) -> None:
+def _deliver_whatsapp(db: Database, row: dict[str, Any], ts: float, now: dt.datetime, out: dict[str, int], store: Any, water_store: Any = None) -> None:
     from .notify_visibility import principal_of
     from .notify_whatsapp import resolve_number
 
@@ -515,7 +697,7 @@ def _deliver_whatsapp(db: Database, row: dict[str, Any], ts: float, now: dt.date
         elif who is None:
             why = "no_user"
         else:
-            model = build_model(conn, who, row["month"], row["lang"], ts, store)
+            model = build_model(conn, who, row["month"], row["lang"], ts, store, water_store)
             if model is None:
                 why = "not_permitted"
             else:
@@ -550,8 +732,10 @@ def _still_wanted(db: Database, rows: list[dict[str, Any]], cfg: dict[str, Any] 
             why = "report_off"  # FIX-CORE3-2571 (CD3-15): the report switch is off - settled, not kept for a later month
         elif not cfg["enabled"]:
             why = "delivery_off"
-        elif r["channel"] == "email" and not cfg.get("email"):
+        elif r["channel"] == "email" and not r.get("user_id") and not cfg.get("email"):
             why = "channel_off"
+        elif r["channel"] == "email" and r.get("user_id") and str(r["user_id"]) not in {str(u) for u in (cfg.get("email_users") or [])}:
+            why = "not_chosen"  # MONTHLY-REPORT-EMAIL-2650: a person taken off the e-mail list after the plan
         elif r["channel"] == "whatsapp" and not cfg.get("whatsapp"):
             why = "channel_off"
         elif r["channel"] == "whatsapp" and str(r.get("user_id") or "") not in users:
@@ -564,7 +748,7 @@ def _still_wanted(db: Database, rows: list[dict[str, Any]], cfg: dict[str, Any] 
     return keep
 
 
-def process(db: Database, now_ts: float | None = None, store: Any = None) -> dict[str, int]:
+def process(db: Database, now_ts: float | None = None, store: Any = None, water_store: Any = None) -> dict[str, int]:
     """One pass: plan the month when it is due, then send the due rows (WhatsApp only inside the installation's send hours)."""
     from .tickets import hours
     from .tickets import messaging as tmsg
@@ -587,6 +771,7 @@ def process(db: Database, now_ts: float | None = None, store: Any = None) -> dic
         except sqlite3.Error:
             return out
     rows = _still_wanted(db, rows, cfg, ts, out, report_off)
+    pdfs: dict[str, tuple[bytes | None, str | None]] = {}  # MONTHLY-REPORT-EMAIL-2650: one render per distinct report in this pass
     for r in rows:
         if r["channel"] == "whatsapp" and not hours.in_window(now, window, tz):
             _finish(db, r["id"], "held", "send_hours", ts, not_before=iso_utc(hours.next_opening(now, window, tz)))
@@ -595,7 +780,10 @@ def process(db: Database, now_ts: float | None = None, store: Any = None) -> dic
         if not _claim(db, r["id"], ts):
             continue  # another pass took it, or it left the due states meanwhile
         try:
-            (_deliver_email if r["channel"] == "email" else _deliver_whatsapp)(db, r, ts, now, out, store)
+            if r["channel"] == "email":
+                _deliver_email(db, r, ts, now, out, store, pdfs, water_store)
+            else:
+                _deliver_whatsapp(db, r, ts, now, out, store, water_store)
         except _ClaimLost:
             continue  # CU3-09: another pass owns the row now; nothing left from here
         except Exception:  # noqa: BLE001 - one bad row never stops the others; before the send it is retried, then failed
@@ -606,6 +794,70 @@ def process(db: Database, now_ts: float | None = None, store: Any = None) -> dic
             else:
                 _retry_or_fail(db, r, "internal", ts, now, out)
     return out
+
+
+# ---------------------------------------------------------------- MONTHLY-REPORT-EMAIL-2650: a test now, a retry of a month
+
+RETRYABLE_SKIPS = ("no_address", "no_consent", "not_permitted", "email_not_configured", "no_user")  # fixable since; never a deliberate skip
+
+
+class Refused(Exception):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def send_test(db: Database, principal: Any, user_id: str, to: str, now_ts: float, store: Any = None, water_store: Any = None) -> dict[str, Any]:
+    """The previous month's report, by e-mail, now: to the caller's own address (`to` = "me") or to one notification address (`to` = its
+    key), built with the CALLER's permissions, the PDF attached when the delivery attaches it. Raises Refused(code): `email_not_configured`,
+    `no_address` (no own e-mail / an unknown key), `not_permitted` (the caller may not read the report). Never stored in the monthly ledger;
+    the result is kept as the last test (masked address only)."""
+    from . import notify_email as ne
+    from .notify_delivery_lang import address_langs, user_langs
+
+    with db.connection(mode="read", label="insights.delivery.test") as conn:
+        mail_cfg = ne.load_config(conn)
+        if mail_cfg is None:
+            raise Refused("email_not_configured")
+        cfg = load(conn)
+        if to == "me":
+            target = own_address(conn, user_id)
+            lang = user_langs(conn, [user_id]).get(user_id, "he") if cfg["lang"] == "recipient" else cfg["lang"]
+        else:
+            target = next((a for a in mail_cfg.recipients if address_key(a) == to), None)
+            lang = (address_langs(conn, [target]).get(target, "he") if target else "he") if cfg["lang"] == "recipient" else cfg["lang"]
+        if target is None:
+            raise Refused("no_address")
+        month = previous_month(now_ts, ic.site_zone(conn))
+        model = build_model(conn, principal, month, lang if lang in ("he", "en") else "he", now_ts, store, water_store)
+    if model is None:
+        raise Refused("not_permitted")
+    pdf, why = pdf_of(model) if cfg["attach_pdf"] else (None, None)
+    status, reason = "sent", why
+    try:
+        ne.smtp_send(mail_cfg, target, email_message(model, mail_cfg.link_base, pdf, test=True), deadline=time.monotonic() + ne.TEST_DEADLINE_S)
+    except ne.MailError as e:
+        status, reason = "failed", e.kind
+    except Exception:  # noqa: BLE001 - the test answers what happened, never a traceback
+        log.warning("insights report test send failed")
+        status, reason = "failed", "internal"
+    result = {"status": status, "reason": reason, "attached": pdf is not None and status == "sent", "month": month, "to": ne.mask_address(target),
+              "at": iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc)), "by": user_id}
+    with db.connection(label="insights.delivery.test.record") as conn:
+        set_setting(conn, TEST_KEY, json.dumps(result))
+    return result
+
+
+def retry_failed(conn: sqlite3.Connection, month: str, include_unknown: bool, now_ts: float) -> int:
+    """Queue the month's rows that did not arrive again, from the first attempt: `failed` rows (an `unknown_outcome` one only with
+    `include_unknown` - the manager says it did not arrive) and rows skipped for a reason that may be fixed since (no address, no consent,
+    no permission, mail not configured). A deliberate skip (delivery or channel off, taken off the list, report off) stays. Returns the count."""
+    stamp = iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc))
+    unknown = "" if include_unknown else " AND reason <> 'unknown_outcome'"
+    marks = ",".join("?" * len(RETRYABLE_SKIPS))
+    return conn.execute(f"""UPDATE insights_report_sends SET status = 'retry', reason = 'manual_retry', attempts = 0, not_before = ?, created_at = ?, finished_at = NULL
+                            WHERE month = ? AND ((status = 'failed' AND COALESCE(reason, '') <> 'claimed'{unknown}) OR (status = 'skipped' AND reason IN ({marks})))""",
+                        (stamp, stamp, month, *RETRYABLE_SKIPS)).rowcount
 
 
 def janitor(db: Database, settings: Any = None, now_ts: float | None = None) -> dict[str, int] | None:
@@ -621,15 +873,18 @@ def janitor(db: Database, settings: Any = None, now_ts: float | None = None) -> 
             return None
     if not busy:
         return None
-    store = None
+    store = water_store = None
     if settings is not None:
         from pathlib import Path
 
         from . import energy_store as st
+        from . import water_meters as wm
 
         if (Path(settings.data_dir) / st.FILE_NAME).exists():
             store = st.store_for(settings)
-    out = process(db, t, store)
+        if (Path(settings.data_dir) / wm.FILE_NAME).exists():  # MONTHLY-REPORT-EMAIL-2650: the water section
+            water_store = wm.store_for(settings)
+    out = process(db, t, store, water_store)
     with db.connection(label="insights.delivery.prune") as conn:
         cutoff = iso_utc(dt.datetime.fromtimestamp(t - 400 * 86400, dt.timezone.utc))
         conn.execute("DELETE FROM insights_report_sends WHERE finished_at IS NOT NULL AND finished_at < ?", (cutoff,))

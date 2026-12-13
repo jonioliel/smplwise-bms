@@ -1,0 +1,410 @@
+"""MONTHLY-REPORT-EMAIL-2650: the sections the monthly building report gained in 2.65 and the rule that keeps an empty section out of it.
+
+New sections (each from data Arx already keeps; nothing is asked of a device or of Home Assistant):
+
+* `water`     - litres per meter of the local calendar month from the water store (`water.db`, services/water_meters.py), the previous
+                month and the same month last year over the same number of days, the data coverage, the month's water alerts by kind
+                (`water_alert_events`) and the total per local day (the PDF's column chart). Needs `water.view`; `module_off` while the
+                water module (`water.enabled`) is off.
+* `incidents` - the live incidents (`incidents`, CR-LIVEEVENT100): opened, closed, open at the end of the month, by source and by
+                floor, the median time to acknowledge and to close. Never a title or a note (a person may have typed a name there).
+                Needs `events.read`; `module_off` while `incident.enabled` is off.
+* `costs`     - the vendors' cost claims of the service requests (services/tickets/costs_report.py): approved and waiting for
+                approval, per currency (never summed across currencies) and per department, with the labour / parts / travel / other
+                split. Every claim passes the module's own rule (its ticket visible to the caller AND tickets.costs.view on its place).
+                Vendor names are left out (a vendor may be a private person).
+* `uptime`    - the availability of every enabled camera and recorder: the share of the month (from the moment the device was added)
+                not covered by its `camera.offline` / `recorder.unreachable` notifications. Measured from those notifications only:
+                a break shorter than the source's delay (2 minutes) is not counted, and time in which Arx itself was not running is not
+                counted as down - the PDF says so under the table.
+
+THE EMPTY-SECTION RULE (`has_data`): a section with nothing measured in the month - no meter, unit, elevator, camera or device, no
+service request, incident or claim - is left out of the report with the reason `no_data` (the cover lists it), never printed as an
+empty table. A section that measured something and found it fine (every camera at 100 %, no alarm) IS shown: "all fine" is news.
+
+Read-only. Labels are merged into building_report.LABELS at import; nothing here imports building_report at module level."""
+from __future__ import annotations
+
+import datetime as dt
+import sqlite3
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from . import insights_common as ic
+
+TOP = 8
+WATER_KINDS = ("night_flow", "abnormal", "burst", "offline", "health")
+INCIDENT_SOURCES = ("alarm", "event", "notification", "manual")
+COST_KINDS = ("labor_minor", "parts_minor", "travel_minor", "other_minor")
+CURRENCY_SIGN = {"ILS": "₪", "USD": "$", "EUR": "€", "GBP": "£", "CHF": "CHF", "CAD": "CA$", "AUD": "A$"}
+
+LABELS_EXTRA: dict[str, dict[str, str]] = {
+    "he": {
+        # the new sections
+        "costs": "עלויות שירות", "water": "מים", "incidents": "אירועים", "uptime": "זמינות מצלמות ומקליטים",
+        # water
+        "m3": "מ״ק", "water_meter": "מונה מים", "water_alerts": "התראות מים", "daily_m3": "צריכה יומית (מ״ק)",
+        "wk_night_flow": "זרימה בלילה", "wk_abnormal": "צריכה חריגה", "wk_burst": "זרימה חריגה פתאומית", "wk_offline": "מונה לא מדווח",
+        "wk_health": "תקינות המונה", "kind": "סוג", "count": "מספר",
+        "s_water": "{v} מ״ק · {d} מול חודש קודם · {a} התראות",
+        # incidents
+        "inc_opened": "נפתחו", "inc_closed": "נסגרו", "inc_open_end": "פתוחים בסוף החודש", "inc_ack": "זמן אישור חציוני",
+        "inc_close": "זמן סגירה חציוני", "inc_by_source": "לפי מקור", "inc_by_floor": "לפי קומה", "floor": "קומה", "whole_site": "כל האתר",
+        "src_alarm": "מערכת האזעקה", "src_event": "אירוע ממצלמה או חיישן", "src_notification": "התראת מערכת", "src_manual": "נפתח ידנית",
+        "source": "מקור", "s_incidents": "{o} נפתחו · {c} נסגרו · אישור חציוני {a}",
+        # costs
+        "cost_approved": "אושר לתשלום", "cost_pending": "ממתין לאישור", "cost_claims": "דרישות תשלום", "cost_tickets": "בקשות שירות",
+        "currency": "מטבע", "k_labor": "עבודה", "k_parts": "חלקים", "k_travel": "נסיעות", "k_other": "אחר", "cost_split": "פירוט לפי סוג",
+        "cost_by_department": "לפי מחלקה", "s_costs": "{a} אושרו · {p} ממתינים לאישור",
+        # uptime
+        "availability": "זמינות", "up_cameras": "מצלמות", "up_recorders": "מקליטים", "up_full": "בזמינות מלאה", "up_avg": "זמינות ממוצעת",
+        "up_outages": "הפסקות", "up_down": "זמן השבתה", "up_lowest": "הזמינות הנמוכה ביותר", "recorder_name": "מקליט",
+        "up_all_full": "כל המצלמות והמקליטים היו זמינים לאורך כל החודש.",
+        "up_note": "נמדד לפי התראות הניתוק של המערכת: הפסקה קצרה מזמן ההמתנה של ההתראה (שתי דקות כברירת מחדל) לא נספרת, והפסקה שהתחילה והסתיימה בזמן שהמערכת לא פעלה לא נראית.",
+        "s_uptime": "{p} זמינות מצלמות · {n} הפסקות",
+        # the cover, the contents and the reasons a section was left out
+        "cover_period": "תקופת הדוח", "cover_prepared": "הופק", "contents": "בדוח הזה", "omitted_title": "לא נכללו בדוח",
+        "why_not_permitted": "אין הרשאה לפרק הזה", "why_module_off": "המודול כבוי באתר", "why_switch_off": "הפרק כבוי בהגדרות",
+        "why_no_data": "לא היו נתונים בחודש הזה", "page_of": "עמוד {n} מתוך {total}", "highlights": "עיקרי החודש",
+        "daily_kwh": "צריכה יומית (קוט״ש)", "avg_line": "הקו המקווקו: הממוצע היומי", "no_camera_faults": "לא היו תקלות מצלמה או מקליט בחודש הזה.",
+        "temp_all_fine": "כל היחידות נשארו בטווח לאורך החודש.",
+        "m1": "ינואר", "m2": "פברואר", "m3_": "מרץ", "m4": "אפריל", "m5": "מאי", "m6": "יוני", "m7": "יולי", "m8": "אוגוסט",
+        "m9": "ספטמבר", "m10": "אוקטובר", "m11": "נובמבר", "m12": "דצמבר",
+    },
+    "en": {
+        "costs": "Service costs", "water": "Water", "incidents": "Incidents", "uptime": "Camera and recorder availability",
+        "m3": "m³", "water_meter": "Water meter", "water_alerts": "Water alerts", "daily_m3": "Daily consumption (m³)",
+        "wk_night_flow": "Night flow", "wk_abnormal": "Abnormal consumption", "wk_burst": "Sudden high flow", "wk_offline": "Meter not reporting",
+        "wk_health": "Meter health", "kind": "Kind", "count": "Count",
+        "s_water": "{v} m³ · {d} vs previous month · {a} alerts",
+        "inc_opened": "Opened", "inc_closed": "Closed", "inc_open_end": "Open at month end", "inc_ack": "Median time to acknowledge",
+        "inc_close": "Median time to close", "inc_by_source": "By source", "inc_by_floor": "By floor", "floor": "Floor", "whole_site": "Whole site",
+        "src_alarm": "Alarm system", "src_event": "Camera or sensor event", "src_notification": "System notification", "src_manual": "Opened by hand",
+        "source": "Source", "s_incidents": "{o} opened · {c} closed · median acknowledge {a}",
+        "cost_approved": "Approved for payment", "cost_pending": "Waiting for approval", "cost_claims": "Payment claims", "cost_tickets": "Service requests",
+        "currency": "Currency", "k_labor": "Labour", "k_parts": "Parts", "k_travel": "Travel", "k_other": "Other", "cost_split": "Split by kind",
+        "cost_by_department": "By department", "s_costs": "{a} approved · {p} waiting for approval",
+        "availability": "Availability", "up_cameras": "Cameras", "up_recorders": "Recorders", "up_full": "Fully available", "up_avg": "Average availability",
+        "up_outages": "Outages", "up_down": "Down time", "up_lowest": "Lowest availability", "recorder_name": "Recorder",
+        "up_all_full": "Every camera and recorder was available for the whole month.",
+        "up_note": "Measured from the system's disconnection alerts: a break shorter than the alert's waiting time (two minutes by default) is "
+                   "not counted, and a break that began and ended while Arx was not running is not seen.",
+        "s_uptime": "{p} camera availability · {n} outages",
+        "cover_period": "Report period", "cover_prepared": "Generated", "contents": "In this report", "omitted_title": "Not included in this report",
+        "why_not_permitted": "No permission for this section", "why_module_off": "The module is off at this site", "why_switch_off": "The section is off in the settings",
+        "why_no_data": "There was no data this month", "page_of": "Page {n} of {total}", "highlights": "The month at a glance",
+        "daily_kwh": "Daily consumption (kWh)", "avg_line": "Dashed line: the daily average", "no_camera_faults": "There were no camera or recorder faults this month.",
+        "temp_all_fine": "Every unit stayed within its range for the whole month.",
+        "m1": "January", "m2": "February", "m3_": "March", "m4": "April", "m5": "May", "m6": "June", "m7": "July", "m8": "August",
+        "m9": "September", "m10": "October", "m11": "November", "m12": "December",
+    },
+}
+
+EXTRA_SECTIONS = ("costs", "water", "incidents", "uptime")
+
+
+def month_name(month: str, lang: str) -> str:
+    """'2026-11' -> 'נובמבר 2026' / 'November 2026' (the cover and the band)."""
+    try:
+        y, m = int(month[:4]), int(month[5:7])
+    except ValueError:
+        return month
+    key = "m3_" if m == 3 else f"m{m}"  # "m3" is the cubic-metre unit
+    words = LABELS_EXTRA.get(lang, LABELS_EXTRA["he"])
+    return f"{words.get(key, month)} {y}" if 1 <= m <= 12 else month
+
+
+def _median(values: list[float]) -> float | None:
+    if not values:
+        return None
+    v = sorted(values)
+    n = len(v)
+    return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
+
+
+def _clip(a: float, b: float | None, lo: float, hi: float) -> tuple[float, float] | None:
+    s, e = max(a, lo), min(b if b is not None else hi, hi)
+    return (s, e) if e > s else None
+
+
+# ---------------------------------------------------------------- water
+
+def _month_days(tz: ZoneInfo, lo: int, hi: int) -> tuple[dt.date, dt.date]:
+    d0 = dt.datetime.fromtimestamp(lo, dt.timezone.utc).astimezone(tz).date()
+    d1 = dt.datetime.fromtimestamp(hi - 1, dt.timezone.utc).astimezone(tz).date() + dt.timedelta(days=1)
+    return d0, d1
+
+
+def comparison_spans(d0: dt.date, d1: dt.date) -> tuple[tuple[dt.date, dt.date], tuple[dt.date, dt.date]]:
+    """(previous month, same month last year) over the same number of days as [d0, d1) when the month is still running, else whole
+    months (the electricity section's rule, review CU3-24). A 29 February start of last year is the 28th."""
+    p0 = (d0 - dt.timedelta(days=1)).replace(day=1)
+    ly0 = d0.replace(year=d0.year - 1)
+    ly1 = d1.replace(year=d1.year - 1) if not (d1.month == 2 and d1.day == 29) else d1.replace(year=d1.year - 1, day=28)
+    p1 = d0
+    month_end = (d0.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    if d1 < month_end:
+        days = (d1 - d0).days
+        p1 = min(d0, p0 + dt.timedelta(days=days))
+        ly1 = ly0 + dt.timedelta(days=days)
+    return (p0, p1), (ly0, ly1)
+
+
+def water(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int) -> dict[str, Any]:
+    """Litres per meter (shown in m³), the comparisons, coverage, alerts by kind and the per-day total."""
+    alerts = _water_alerts(conn, lo, hi)
+    if store is None:
+        return {"available": False, "meters": [], "daily": [], **alerts}
+    d0, d1 = _month_days(tz, lo, hi)
+    (p0, p1), (ly0, ly1) = comparison_spans(d0, d1)
+    days = max(1, (d1 - d0).days)
+    meters = []
+    per_day: dict[dt.date, float] = {}
+    rows = conn.execute("SELECT id, display_name FROM water_meters WHERE medium = 'water' AND (status <> 'retired' OR retired_at >= ?) "
+                        "ORDER BY display_name", (ic.iso(lo),)).fetchall()
+    for m in rows:
+        cur = store.daily(m["id"], d0, d1)
+        litres = sum(r[0] for r in cur.values() if r[1] > 0) / 1000 if cur else None
+        cov = round(sum(min(1.0, r[1] / max(1, r[2])) for r in cur.values()) / days * 100) if cur else 0
+        for day, r in cur.items():
+            if r[1] > 0:
+                per_day[day] = per_day.get(day, 0.0) + r[0] / 1000
+
+        def total(a: dt.date, b: dt.date, mid: str = m["id"]) -> float | None:
+            got = store.daily(mid, a, b)
+            return round(sum(r[0] for r in got.values() if r[1] > 0) / 1_000_000, 2) if got else None
+
+        meters.append({"name": m["display_name"], "m3": round(litres / 1000, 2) if litres is not None else None,
+                       "prev_m3": total(p0, p1), "last_year_m3": total(ly0, ly1), "coverage": cov})
+    tot = round(sum(x["m3"] or 0 for x in meters), 2)
+    ptot = round(sum(x["prev_m3"] or 0 for x in meters), 2)
+    daily = []
+    d = d0
+    while d < d1:
+        v = per_day.get(d)
+        daily.append({"date": d.isoformat(), "m3": round(v / 1000, 3) if v is not None else None})
+        d += dt.timedelta(days=1)
+    return {"available": True, "meters": meters, "total_m3": tot, "prev_total_m3": ptot,
+            "change_pct": round((tot - ptot) / ptot * 100, 1) if ptot else None, "daily": daily, **alerts}
+
+
+def _water_alerts(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
+    try:
+        rows = conn.execute("SELECT kind, severity FROM water_alert_events WHERE opened_at >= ? AND opened_at < ?", (ic.iso(lo), ic.iso(hi))).fetchall()
+    except sqlite3.Error:  # a database before the water alerts: none
+        rows = []
+    by = {k: 0 for k in WATER_KINDS}
+    for r in rows:
+        if r["kind"] in by:
+            by[r["kind"]] += 1
+    return {"alerts": len(rows), "alarms": sum(1 for r in rows if r["severity"] == "alarm"),
+            "alert_kinds": [{"kind": k, "count": n} for k, n in by.items() if n]}
+
+
+# ---------------------------------------------------------------- incidents
+
+def incidents(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
+    a, b = ic.iso(lo), ic.iso(hi)
+    rows = conn.execute("SELECT source, floor_id, opened_at, acked_at, closed_at, status FROM incidents "
+                        "WHERE (opened_at >= ? AND opened_at < ?) OR (closed_at >= ? AND closed_at < ?) "
+                        "OR (opened_at < ? AND (closed_at IS NULL OR closed_at >= ?))", (a, b, a, b, b, b)).fetchall()
+    opened = [r for r in rows if a <= r["opened_at"] < b]
+    closed = [r for r in rows if r["closed_at"] and a <= r["closed_at"] < b]
+    open_end = [r for r in rows if r["opened_at"] < b and (not r["closed_at"] or r["closed_at"] >= b)]
+    ack = [(ic.ts_of(r["acked_at"]) - ic.ts_of(r["opened_at"])) / 60 for r in opened if r["acked_at"]]
+    close = [(ic.ts_of(r["closed_at"]) - ic.ts_of(r["opened_at"])) / 60 for r in closed]
+    by_source = {s: 0 for s in INCIDENT_SOURCES}
+    for r in opened:
+        if r["source"] in by_source:
+            by_source[r["source"]] += 1
+    floors = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM floors").fetchall()}
+    by_floor: dict[str | None, int] = {}
+    for r in opened:
+        key = r["floor_id"] if r["floor_id"] in floors else None
+        by_floor[key] = by_floor.get(key, 0) + 1
+    floor_rows = sorted(({"name": floors[k] if k else None, "count": n} for k, n in by_floor.items()), key=lambda x: (-x["count"], x["name"] or ""))[:TOP]
+    med_ack, med_close = _median(ack), _median(close)
+    return {"opened": len(opened), "closed": len(closed), "open_end": len(open_end),
+            "median_ack_min": round(med_ack, 1) if med_ack is not None else None, "median_close_min": round(med_close, 1) if med_close is not None else None,
+            "by_source": [{"source": s, "count": n} for s, n in by_source.items() if n], "by_floor": floor_rows}
+
+
+# ---------------------------------------------------------------- service costs
+
+def costs(conn: sqlite3.Connection, principal: Any, lo: int, hi: int) -> dict[str, Any]:
+    """The month's claims the caller may see (the costs report's own visibility rule), approved (period = approval) and waiting for
+    approval (period = submission), per currency and per department."""
+    from .tickets import access as ta
+    from .tickets import costs_report as cr
+
+    if principal is None:  # no caller to judge the visibility by: nothing is shown
+        return {"totals": [], "departments": [], "claims": 0}
+    viewer = ta.Viewer(conn, principal)
+    rows = cr.visible_rows(conn, viewer, cr.Filters(group_by="department", date_from=ic.iso(lo), date_to=ic.iso(hi)))
+    totals: dict[str, dict[str, Any]] = {}
+    depts: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in rows:
+        cur = r["currency"]
+        settled = r["status"] in ("approved", "paid") and r["approved_total_minor"] is not None
+        amount = int(r["approved_total_minor"] if settled else r["total_minor"])
+        bucket = "approved_minor" if r["status"] in ("approved", "paid") else "pending_minor"
+        t = totals.setdefault(cur, {"currency": cur, "approved_minor": 0, "pending_minor": 0, "claims": 0, "_tickets": set(),
+                                    **{k: 0 for k in COST_KINDS}})
+        name = str(r["snapshot"].get("department") or "")
+        g = depts.setdefault((name, cur), {"name": name, "currency": cur, "approved_minor": 0, "pending_minor": 0, "claims": 0})
+        for x in (t, g):
+            x[bucket] += amount
+            x["claims"] += 1
+        t["_tickets"].add(r["ticket_id"] or r["claim_id"])
+        if bucket == "approved_minor":
+            for k in COST_KINDS:
+                t[k] += int(r[k] or 0)
+    out_totals = []
+    for cur in sorted(totals):
+        t = dict(totals[cur])
+        t["tickets"] = len(t.pop("_tickets"))
+        out_totals.append(t)
+    out_depts = sorted(depts.values(), key=lambda x: (x["currency"], -(x["approved_minor"] + x["pending_minor"]), x["name"]))[:TOP * 2]
+    return {"totals": out_totals, "departments": out_depts, "claims": len(rows)}
+
+
+def money(minor: int | None, currency: str) -> str:
+    """12345 ILS -> '₪123.45' (whole amounts without the agorot: '₪1,200'). The number is left-to-right inside a Hebrew line."""
+    if minor is None:
+        return "—"
+    sign = CURRENCY_SIGN.get(currency, currency)
+    whole, part = divmod(abs(int(minor)), 100)
+    text = f"{whole:,}" + (f".{part:02d}" if part else "")
+    return ("-" if minor < 0 else "") + sign + text
+
+
+# ---------------------------------------------------------------- availability
+
+def uptime(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
+    """Every enabled camera's and every active recorder's share of the month not covered by its offline / unreachable notifications."""
+    a, b = ic.iso(lo), ic.iso(hi)
+    cams = conn.execute("SELECT id, alias, name_source, channel, created_at FROM cameras WHERE enabled = 1 AND created_at < ?", (b,)).fetchall()
+    recs = conn.execute("SELECT id, name, created_at FROM recorders WHERE enabled = 1 AND removed_at IS NULL AND created_at < ?", (b,)).fetchall()
+    notes = conn.execute("SELECT source, subject_id, first_at, resolved_at FROM notifications WHERE source IN ('camera.offline', 'recorder.unreachable') "
+                         "AND first_at < ? AND (resolved_at IS NULL OR resolved_at >= ?)", (b, a)).fetchall()
+    down: dict[tuple[str, str], list[tuple[float, float]]] = {}
+    count: dict[tuple[str, str], int] = {}
+    for n in notes:
+        key = ("camera" if n["source"] == "camera.offline" else "recorder", n["subject_id"] or "")
+        span = _clip(ic.ts_of(n["first_at"]), ic.ts_of(n["resolved_at"]) if n["resolved_at"] else None, lo, hi)
+        if span:
+            down.setdefault(key, []).append(span)
+            count[key] = count.get(key, 0) + 1
+
+    def row(kind: str, ident: str, name: str, created: str) -> dict[str, Any]:
+        start = max(float(lo), ic.ts_of(created)) if created else float(lo)
+        period = max(1.0, hi - start)
+        lost = ic.total(ic.merge([(max(x, start), y) for x, y in down.get((kind, ident), []) if y > start]))
+        return {"name": name, "pct": round(max(0.0, 100.0 * (1 - lost / period)), 2), "outages": count.get((kind, ident), 0), "down_min": int(lost // 60)}
+
+    cam_rows = [row("camera", c["id"], (c["alias"] or c["name_source"] or f"#{c['channel']}")[:80], c["created_at"]) for c in cams]
+    rec_rows = [row("recorder", r["id"], (r["name"] or "")[:80], r["created_at"]) for r in recs]
+    lowest = sorted((c for c in cam_rows if c["pct"] < 100), key=lambda c: (c["pct"], -c["outages"], c["name"]))[:TOP]
+    avg = round(sum(c["pct"] for c in cam_rows) / len(cam_rows), 2) if cam_rows else None
+    return {"cameras": len(cam_rows), "full": sum(1 for c in cam_rows if c["pct"] >= 100), "avg_pct": avg,
+            "outages": sum(c["outages"] for c in cam_rows) + sum(r["outages"] for r in rec_rows),
+            "down_min": sum(c["down_min"] for c in cam_rows), "lowest": lowest,
+            "recorders": sorted(rec_rows, key=lambda r: (r["pct"], r["name"]))}
+
+
+def pct_text(v: float | None) -> str:
+    """99.5 -> '99.5%', 100.0 -> '100%', None -> '—'."""
+    if v is None:
+        return "—"
+    return "100%" if v >= 100 else f"{v:.2f}".rstrip("0").rstrip(".") + "%"
+
+
+# ---------------------------------------------------------------- the empty-section rule
+
+def has_data(section: str, d: dict[str, Any]) -> bool:
+    """False = nothing was measured in the month: the section is left out (`no_data`) instead of printing an empty table."""
+    if section == "tickets":
+        return d["opened"] + d["closed"] + d["open_end"] > 0
+    if section == "costs":
+        return bool(d["totals"])
+    if section == "energy":
+        return bool(d.get("available")) and any(m["kwh"] is not None for m in d["meters"])
+    if section == "water":
+        return (bool(d.get("available")) and any(m["m3"] is not None for m in d["meters"])) or d.get("alerts", 0) > 0
+    if section == "elevators":
+        return any(i["has_data"] for i in d["items"])
+    if section == "generator":
+        runs = d.get("runs")
+        return bool(d["devices"]) or bool(runs and runs.get("devices"))
+    if section == "temperature":
+        return bool(d["units"])
+    if section == "doors":  # door pairs set: shown, also when the state history does not cover the month (CU3-06 says so in words)
+        return bool(d["configured"])
+    if section == "incidents":
+        return d["opened"] + d["closed"] + d["open_end"] > 0
+    if section == "cameras":
+        return d["events"] > 0 or bool(d.get("watched"))
+    if section == "uptime":
+        return d["cameras"] > 0 or bool(d["recorders"])
+    if section == "waste":  # something is watched (a device of the checked kinds or a meter): shown, "nothing wasted" is news
+        return d["minutes"]["empty_room"] + d["minutes"]["after_hours"] + d["anomalies"] > 0 or bool(d.get("judged")) or bool(d.get("meters_judged"))
+    return True  # a section this module does not know (another branch's) keeps its own empty handling
+
+
+# ---------------------------------------------------------------- the summary line and the fallback engine's lines
+
+def summary_text(section: str, d: dict[str, Any], lang: str, dur: Any) -> str:
+    """One summary line of a new section (building_report.summary). `dur` = building_report.dur_text."""
+    L = LABELS_EXTRA[lang]
+    if section == "water":
+        ch = d.get("change_pct")
+        return L["s_water"].format(v=_num(d.get("total_m3")), d="—" if ch is None else f"{ch:+.1f}%", a=d.get("alerts", 0))
+    if section == "incidents":
+        return L["s_incidents"].format(o=d["opened"], c=d["closed"], a="—" if d["median_ack_min"] is None else dur(d["median_ack_min"], lang))
+    if section == "costs":
+        app = " + ".join(money(t["approved_minor"], t["currency"]) for t in d["totals"]) or "—"
+        pend = " + ".join(money(t["pending_minor"], t["currency"]) for t in d["totals"]) or "—"
+        return L["s_costs"].format(a=app, p=pend)
+    if section == "uptime":
+        return L["s_uptime"].format(p=pct_text(d["avg_pct"]), n=d["outages"])
+    return ""
+
+
+def plain(section: str, d: dict[str, Any], lang: str, dur: Any) -> list[tuple[str, float]]:
+    """The fallback engine's lines of a new section: the same numbers, no tables."""
+    from .building_report import LABELS
+
+    L = LABELS[lang]
+    if section == "water":
+        out = [(summary_text(section, d, lang, dur), 9.0)]
+        out += [(f'{m["name"]}: {_num(m["m3"])} {L["m3"]} · {L["prev"]} {_num(m["prev_m3"])} · {L["last_year"]} {_num(m["last_year_m3"])}', 8.5) for m in d["meters"]]
+        out += [(f'{L["wk_" + k["kind"]]}: {k["count"]}', 8.5) for k in d.get("alert_kinds", [])]
+        return out
+    if section == "incidents":
+        out = [(f'{L["inc_opened"]} {d["opened"]} · {L["inc_closed"]} {d["closed"]} · {L["inc_open_end"]} {d["open_end"]}', 9.0)]
+        if d["median_ack_min"] is not None:
+            out.append((f'{L["inc_ack"]}: {dur(d["median_ack_min"], lang)}', 8.5))
+        if d["median_close_min"] is not None:
+            out.append((f'{L["inc_close"]}: {dur(d["median_close_min"], lang)}', 8.5))
+        out += [(f'{L["src_" + s["source"]]}: {s["count"]}', 8.5) for s in d["by_source"]]
+        return out
+    if section == "costs":
+        out = [(f'{L["cost_approved"]} {money(t["approved_minor"], t["currency"])} · {L["cost_pending"]} {money(t["pending_minor"], t["currency"])} · '
+                f'{L["cost_claims"]} {t["claims"]}', 9.0) for t in d["totals"]]
+        out += [(f'{x["name"] or "—"}: {money(x["approved_minor"], x["currency"])} / {money(x["pending_minor"], x["currency"])}', 8.5) for x in d["departments"]]
+        return out
+    if section == "uptime":
+        out = [(summary_text(section, d, lang, dur), 9.0)]
+        out += [(f'{c["name"]}: {pct_text(c["pct"])} · {L["up_outages"]} {c["outages"]}', 8.5) for c in d["lowest"]]
+        out += [(f'{L["recorder_name"]} {r["name"]}: {pct_text(r["pct"])}', 8.5) for r in d["recorders"]]
+        out.append((L["up_note"], 7.5))
+        return out
+    return []
+
+
+def _num(v: Any) -> str:
+    if v is None:
+        return "—"
+    if isinstance(v, float):
+        return f"{v:,.2f}".rstrip("0").rstrip(".") if v != int(v) else f"{int(v):,}"
+    return f"{v:,}"

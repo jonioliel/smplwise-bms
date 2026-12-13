@@ -88,6 +88,11 @@ MAX_RECIPIENTS = 10
 MAX_ADDRESS = 254
 MAX_SUBJECT = 150
 MAX_MESSAGE_BYTES = 64 * 1024
+# MONTHLY-REPORT-EMAIL-2650: a message with a file attached (the monthly building report's PDF) has its own caps: the file itself at most
+# MAX_ATTACHMENT_BYTES (a bigger PDF is not attached - the mail says where to download it), the whole wire message at most
+# MAX_MESSAGE_WITH_ATTACHMENT_BYTES (base64 grows a file by a third). Every other message keeps the 64 KB cap.
+MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
+MAX_MESSAGE_WITH_ATTACHMENT_BYTES = MAX_MESSAGE_BYTES + (MAX_ATTACHMENT_BYTES * 4) // 3 + 256 * 1024
 MAX_NOTIFICATION_S = 45.0                          # all recipients of one notification together: past this the rest wait for a retry
 WORKER_QUEUE_MAX = 200                             # dispatches waiting for the e-mail worker thread
 ALLOW_LOOPBACK_HOST = False                        # tests only: the validator refuses loopback / link-local hosts
@@ -519,10 +524,20 @@ def update_email(conn: Any, data_dir: Path, body: dict[str, Any], actor_user_id:
 # ---------------------------------------------------------------- the message
 
 @dataclass(frozen=True)
+class Attachment:
+    """MONTHLY-REPORT-EMAIL-2650: one file sent with a message. The name is ASCII only (it is built by the caller, never from user text)."""
+    filename: str
+    data: bytes
+    maintype: str = "application"
+    subtype: str = "pdf"
+
+
+@dataclass(frozen=True)
 class Rendered:
     subject: str
     text: str
     html: str
+    attachments: tuple[Attachment, ...] = ()
 
 
 def _rtl(line: str, lang: str = "he") -> str:
@@ -663,7 +678,7 @@ def compose_test(tz_name: str, lang: str = "he") -> Rendered:
 
 def build_message(cfg: MailConfig, to: str, r: Rendered) -> EmailMessage:
     """The wire message for one recipient. Raises MailError(invalid) for any address or header with a CR/LF/NUL (or an address that is not
-    a plain one) and MailError(too_large) over MAX_MESSAGE_BYTES."""
+    a plain one) and MailError(too_large) over MAX_MESSAGE_BYTES (MAX_MESSAGE_WITH_ATTACHMENT_BYTES with a file attached)."""
     if not valid_address(to) or not valid_address(cfg.sender):
         raise MailError("invalid")
     msg = EmailMessage()
@@ -677,12 +692,16 @@ def build_message(cfg: MailConfig, to: str, r: Rendered) -> EmailMessage:
         msg["X-Auto-Response-Suppress"] = "All"
         msg.set_content(r.text, charset="utf-8", cte="base64")
         msg.add_alternative(r.html, subtype="html", charset="utf-8", cte="base64")
+        for a in r.attachments:  # MONTHLY-REPORT-EMAIL-2650: the report's PDF
+            if len(a.data) > MAX_ATTACHMENT_BYTES or not a.filename.isascii() or not a.filename or any(c in a.filename for c in '/\\"\r\n\0'):
+                raise MailError("too_large" if len(a.data) > MAX_ATTACHMENT_BYTES else "invalid")
+            msg.add_attachment(a.data, maintype=a.maintype, subtype=a.subtype, filename=a.filename)
         size = len(msg.as_bytes())
     except MailError:
         raise
     except (ValueError, UnicodeError):  # the stdlib's own refusal of a header with a line break
         raise MailError("invalid") from None
-    if size > MAX_MESSAGE_BYTES:
+    if size > (MAX_MESSAGE_WITH_ATTACHMENT_BYTES if r.attachments else MAX_MESSAGE_BYTES):
         raise MailError("too_large")
     return msg
 

@@ -58,7 +58,11 @@ _NUM: dict[str, dict[str, tuple[float, float, float]]] = {
 _INTS = {"before_s", "after_s", "min_open_s", "empty_after_min", "min_waste_min", "night_min_min", "baseline_weeks", "min_run_s"}
 RUNS_MODES = ("report_readers", "generator_viewers", "off")  # who sees the generator run counts in the report (owner answer 262: report readers, editable)
 WASTE_DOMAINS = ("light", "climate", "fan", "switch")
-SECTIONS = ("summary", "tickets", "energy", "elevators", "generator", "temperature", "doors", "cameras", "waste")
+SECTIONS = ("summary", "tickets", "costs", "energy", "water", "elevators", "generator", "temperature", "doors", "incidents", "cameras", "uptime", "waste")
+# MONTHLY-REPORT-EMAIL-2650: the sections of the report before 2.65. A document saved before then lists only these, so a section added
+# later is not in its list although nobody ever left it out: `load` adds it (see KNOWN_KEY). Never edit this tuple.
+LEGACY_SECTIONS = ("summary", "tickets", "energy", "elevators", "generator", "temperature", "doors", "cameras", "waste")
+KNOWN_KEY = "insights.report.known_sections"  # the sections the installation's saved list was chosen from (written with every save)
 
 
 class Invalid(ServiceInvalid):
@@ -180,13 +184,31 @@ def load(conn: sqlite3.Connection) -> dict[str, Any]:
     if not raw:
         return code_defaults()
     try:
-        return validate(json.loads(raw))
+        doc = validate(json.loads(raw))
     except (ValueError, TypeError):
         return code_defaults()
+    added = new_sections(conn)
+    if added:  # MONTHLY-REPORT-EMAIL-2650: a section the saved list was not chosen from is in the report until someone leaves it out
+        doc["report"]["sections"] = [s for s in SECTIONS if s in doc["report"]["sections"] or s in added]
+    return doc
+
+
+def new_sections(conn: sqlite3.Connection) -> list[str]:
+    """The sections added to the code after the installation's report list was last saved (none before anything was saved: the code
+    default already holds every section). An unreadable mark reads as the pre-2.65 set, so a new section is never silently dropped."""
+    try:
+        raw = get_setting(conn, KNOWN_KEY, None)
+        known = json.loads(raw) if raw else list(LEGACY_SECTIONS)
+    except (ValueError, TypeError, sqlite3.Error):
+        known = list(LEGACY_SECTIONS)
+    if not isinstance(known, list):
+        known = list(LEGACY_SECTIONS)
+    return [s for s in SECTIONS if s not in known]
 
 
 def save(conn: sqlite3.Connection, doc: dict[str, Any]) -> None:
     set_setting(conn, SETTINGS_KEY, json.dumps(doc, ensure_ascii=False, sort_keys=True))
+    set_setting(conn, KNOWN_KEY, json.dumps(list(SECTIONS)))  # the list above was chosen from every section this version has
 
 
 def switch_on(conn: sqlite3.Connection, key: str) -> bool:

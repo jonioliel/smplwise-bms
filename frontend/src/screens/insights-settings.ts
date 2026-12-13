@@ -1,18 +1,23 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { toggled } from '../components/sw-toggle';
+import '../components/sw-checkbox';
+import { checkedOf } from '../components/sw-checkbox-logic';
 import '../components/sw-dialog';
 import '../components/sw-icon';
 import '../components/sw-state-panel';
+import '../components/sw-table';
+import type { TableColumn } from '../components/sw-table';
 import { ApiError } from '../api/client';
 import { dateInputLang } from '../api/day-format';
 import { listEntities, type HaEntity } from '../api/ha';
 import {
-  fieldErrors, getDelivery, getSettings, isOff, isSetupIncomplete, putDelivery, putSettings, RUNS_MODES, SECTION_IDS, SWITCH_KEYS,
-  type DeliveryAnswer, type DeliveryEdit, type DoorPair, type RunsMode, type SectionId, type SettingsAnswer, type SwitchKey,
+  fieldErrors, getDelivery, getSettings, isOff, isSetupIncomplete, putDelivery, putSettings, retryDelivery, RUNS_MODES, SECTION_IDS, sendDeliveryTest, SWITCH_KEYS,
+  type DeliveryAnswer, type DeliveryEdit, type DeliveryLogRow, type DeliveryRecipient, type DeliveryTestResult, type DoorPair, type RunsMode, type SectionId,
+  type SettingsAnswer, type SwitchKey,
 } from '../api/insights';
 import { refreshInsightsVisibility } from '../insights/access';
-import { BOUNDS, fieldHint, fromForm, hasField, numErrors, toForm, type NumKey, type SettingsForm } from '../insights/model';
+import { BOUNDS, fieldHint, fmtWhen, fromForm, hasField, monthLabel, numErrors, toForm, type NumKey, type SettingsForm } from '../insights/model';
 import { insightCss } from '../insights/styles';
 import { ix, type IxKey } from '../i18n/insights';
 import { SkinController } from '../design/skin';
@@ -58,6 +63,13 @@ export class InsightsSettings extends LitElement {
   @state() private delBusy = false;
   @state() private delBad: string[] = [];
   @state() private delNote: { tone: 'ok' | 'bad'; text: string } | null = null;
+  // MONTHLY-REPORT-EMAIL-2650: the recipients table, the test send and the delivery log
+  @state() private delAllPeople = false;
+  @state() private delAllLog = false;
+  @state() private testTo = 'me';
+  @state() private testBusy = false;
+  @state() private testResult: DeliveryTestResult | { error: string } | null = null;
+  @state() private retryBusy = false;
 
   static styles = [insightCss, bubbleChrome, leadReserveStyles];
 
@@ -229,6 +241,10 @@ export class InsightsSettings extends LitElement {
     this.delEdit = { ...this.delEdit, ...patch };
     this.delNote = null;
   }
+  /** MONTHLY-REPORT-EMAIL-2650: WhatsApp is on exactly when someone is picked for it (no separate channel switch to forget). */
+  private setWhatsapp(users: string[]) {
+    this.setDel({ users, whatsapp: users.length > 0 });
+  }
 
   private async saveDelivery(enabled?: boolean) {
     if (!this.del || this.delBusy) return;
@@ -247,8 +263,130 @@ export class InsightsSettings extends LitElement {
     }
   }
 
+  private async sendTest() {
+    if (!this.del || this.testBusy) return;
+    this.testBusy = true;
+    this.testResult = null;
+    try {
+      this.testResult = await sendDeliveryTest(this.testTo);
+      this.del = await getDelivery().catch(() => this.del);
+    } catch (e) {
+      const code = e instanceof ApiError ? String(e.body.code ?? '') : '';
+      this.testResult = { error: code === 'rate_limited' || code === 'no_address' || code === 'email_not_configured' || code === 'not_permitted' ? code : 'failed' };
+    } finally {
+      this.testBusy = false;
+    }
+  }
+
+  private async retryMonth(month: string, includeUnknown: boolean) {
+    if (!this.del || this.retryBusy) return;
+    this.retryBusy = true;
+    try {
+      const ans = await retryDelivery(month, includeUnknown);
+      const { queued, ...view } = ans;
+      this.del = view;
+      this.delNote = { tone: 'ok', text: ix('logRetried', { n: queued }) };
+    } catch {
+      this.delNote = { tone: 'bad', text: ix('logRetryFailed') };
+    } finally {
+      this.retryBusy = false;
+    }
+  }
+
   private problemText(p: string): string {
     return p === 'no_channel' || p === 'email_not_configured' || p === 'no_recipients' || p === 'report_off' ? ix(`problem_${p}` as IxKey) : p;
+  }
+
+  /** The people the report can go to: holders of the report permission only (the rest are counted, not listed). The shared table; a
+   * person is picked for his own e-mail and / or WhatsApp with the shared selection box (a pick, not a setting). */
+  private recipientsTable(d: DeliveryAnswer) {
+    const people = d.recipients.filter((u) => u.reach !== 'no_permission' || this.dv('users').includes(u.id) || this.dv('email_users').includes(u.id));
+    const others = d.recipients.length - people.length;
+    const LIMIT = 6;
+    const shown = this.delAllPeople ? people : people.slice(0, LIMIT);
+    const sub = (text: string) => html`<span class="t2">${text}</span>`;
+    const cols: TableColumn<DeliveryRecipient>[] = [
+      { key: 'name', label: ix('deliveryRecipients'), render: (u) => html`<span class="t1">${u.name}</span>${u.roles.length ? sub(u.roles.join(' · ')) : nothing}` },
+      {
+        key: 'mail', label: ix('colOwnMail'),
+        render: (u) => {
+          const picked = this.dv('email_users').includes(u.id);
+          return html`<sw-checkbox data-delivery-mail-user=${u.id} .checked=${picked} ?disabled=${u.email_reach !== 'ok' && !picked} label=${ix('chEmailOf', { name: u.name })} labelHidden
+              @change=${() => this.setDel({ email_users: this.toggleIn(this.dv('email_users'), u.id) })}></sw-checkbox>
+            ${u.email_reach === 'ok' ? html`<span class="num mut">${u.email_hint}</span>` : html`<span class="mut">${ix(`mailReach_${u.email_reach}` as IxKey)}</span>`}`;
+        },
+      },
+      {
+        key: 'wa', label: ix('chWhatsapp'),
+        render: (u) => {
+          const picked = this.dv('users').includes(u.id);
+          return html`<sw-checkbox data-delivery-user=${u.id} .checked=${picked} ?disabled=${u.reach === 'no_permission' && !picked} label=${ix('chWhatsappOf', { name: u.name })} labelHidden
+              @change=${(e: Event) => this.setWhatsapp(checkedOf(e) ? [...new Set([...this.dv('users'), u.id])] : this.dv('users').filter((x) => x !== u.id))}></sw-checkbox>
+            ${u.reach === 'ok' ? nothing : html`<span class="mut">${ix(`reach_${u.reach}` as IxKey)}</span>`}`;
+        },
+      },
+    ];
+    return html`<sw-table bare static-rows data-delivery-recipients .columns=${cols as unknown as TableColumn[]} .rows=${shown as unknown as Record<string, unknown>[]}
+        .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-recipient': String(r.id) })}></sw-table>
+      ${people.length > LIMIT || others ? html`<div class="pad people-foot">
+        ${people.length > LIMIT ? html`<button class="btn" data-delivery-all-people aria-expanded=${this.delAllPeople ? 'true' : 'false'} @click=${() => (this.delAllPeople = !this.delAllPeople)}>
+          ${this.delAllPeople ? ix('showFewer') : ix('showAllPeople', { n: people.length })}</button>` : nothing}
+        ${others ? html`<span class="muted" data-delivery-ineligible>${ix('peopleNoPermission', { n: others })}</span>` : nothing}</div>` : nothing}`;
+  }
+
+  private testRow(d: DeliveryAnswer) {
+    const targets = [...(d.me_email ? [{ key: 'me', label: ix('testToMe', { a: d.me_email }) }] : []), ...d.addresses.map((a) => ({ key: a.key, label: a.hint }))];
+    const to = targets.some((t) => t.key === this.testTo) ? this.testTo : targets[0]?.key ?? '';
+    const r = this.testResult;
+    const last = d.last_test;
+    let line: unknown = nothing;
+    if (r && 'error' in r) line = html`<span class="ferr" role="alert" data-test-result="error">${ix(`testErr_${r.error}` as IxKey)}</span>`;
+    else if (r) line = html`<span class=${r.status === 'sent' ? 'state s-ok' : 'state s-bad'} data-test-result=${r.status}>${r.status === 'sent' ? ix(r.attached ? 'testSentPdf' : 'testSentText', { a: r.to }) : ix('testFailed', { why: this.reasonText(r.reason) })}</span>`;
+    else if (last?.at) line = html`<span class="muted" data-test-last>${ix('testLast', { t: fmtWhen(last.at), by: last.by ?? '-', outcome: last.status === 'sent' ? ix('stSent') : ix('stFailed') })}</span>`;
+    return html`<div class="pad test-row" data-delivery-test>
+      <div class="test-ctl"><label class="test-to">${ix('testTitle')}<select class="inp" data-test-to ?disabled=${!targets.length} @change=${(e: Event) => (this.testTo = (e.target as HTMLSelectElement).value)}>
+        ${targets.map((t) => html`<option value=${t.key} ?selected=${t.key === to}>${t.label}</option>`)}</select></label>
+      <button class="btn" data-test-send ?disabled=${!targets.length || !d.email_ready || this.testBusy} aria-busy=${this.testBusy ? 'true' : 'false'}
+        @click=${() => { this.testTo = to; void this.sendTest(); }}><sw-icon name="mail" size="16"></sw-icon>${this.testBusy ? ix('testSending') : ix('testSend')}</button></div>
+      <div class="test-out" aria-live="polite">${!d.email_ready ? html`<span class="muted">${ix('problem_email_not_configured')}</span>` : !targets.length ? html`<span class="muted">${ix('testNoTarget')}</span>` : line}</div>
+    </div>`;
+  }
+
+  private reasonText(reason: string | null): string {
+    if (!reason) return '';
+    const known = ['connect', 'dns', 'tls', 'auth', 'refused', 'timeout', 'invalid', 'too_large', 'pdf_unavailable', 'pdf_timeout', 'pdf_too_large', 'pdf_page_limit',
+      'no_address', 'no_consent', 'not_permitted', 'email_not_configured', 'unknown_outcome', 'send_hours', 'rate_limited', 'channel_down', 'delivery_off', 'channel_off',
+      'not_chosen', 'report_off', 'manual_retry', 'provider_refused', 'internal'];
+    return known.includes(reason) ? ix(`why_${reason}` as IxKey) : ix('why_other');
+  }
+
+  private logTable(d: DeliveryAnswer) {
+    if (!d.log.length) return html`<div class="pad muted" data-delivery-log-empty>${ix('logEmpty')}</div>`;
+    const rows = this.delAllLog ? d.log : d.log.slice(0, 6);
+    const tone = (r: DeliveryLogRow) => (r.status === 'sent' ? (r.reason ? 'warn' : 'ok') : r.status === 'failed' ? 'bad' : r.status === 'skipped' ? '' : 'warn');
+    const retryMonths = [...new Set(d.log.filter((r) => r.retryable).map((r) => r.month))];
+    const unknownMonth = d.last?.unknown ? d.last.month : null;
+    const more = d.log.length > 6;
+    const retries = d.config.enabled ? retryMonths : [];
+    const unknownRetry = d.config.enabled && unknownMonth;
+    const cols: TableColumn<DeliveryLogRow>[] = [
+      { key: 'month', label: ix('month'), render: (r) => html`<span class="num">${monthLabel(r.month)}</span>` },
+      { key: 'who', label: ix('deliveryRecipients'), render: (r) => r.recipient ?? ix('logGoneAddress') },
+      { key: 'channel', label: ix('deliveryChannels'), hideBelow: 'tablet', render: (r) => ix(r.channel === 'email' ? 'chEmail' : 'chWhatsapp') },
+      {
+        key: 'status', label: ix('colStatus'),
+        render: (r) => html`<span class="chip" data-tone=${tone(r)}>${ix(`st_${r.status}` as IxKey)}</span>${r.reason
+          ? html`<span class="t2">${this.reasonText(r.reason)}${r.attempts > 1 ? ` · ${ix('logAttempts', { n: r.attempts })}` : ''}</span>` : nothing}`,
+      },
+      { key: 'at', label: ix('colWhen'), kind: 'num', hideBelow: 'tablet', render: (r) => (r.at ? fmtWhen(r.at) : '-') },
+    ];
+    return html`<sw-table bare static-rows data-delivery-log .columns=${cols as unknown as TableColumn[]} .rows=${rows as unknown as Record<string, unknown>[]}
+        .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-log-row': String(r.id) })}></sw-table>
+      ${more || retries.length || unknownRetry ? html`<div class="pad log-foot">
+        ${more ? html`<button class="btn" data-delivery-all-log aria-expanded=${this.delAllLog ? 'true' : 'false'} @click=${() => (this.delAllLog = !this.delAllLog)}>${this.delAllLog ? ix('showFewer') : ix('logShowAll', { n: d.log.length })}</button>` : nothing}
+        ${retries.map((m) => html`<button class="btn" data-log-retry=${m} ?disabled=${this.retryBusy} @click=${() => void this.retryMonth(m, false)}><sw-icon name="refresh" size="16"></sw-icon>${ix('logRetry', { month: monthLabel(m) })}</button>`)}
+        ${unknownRetry ? html`<button class="btn" data-log-retry-unknown=${unknownMonth} ?disabled=${this.retryBusy} @click=${() => void this.retryMonth(unknownMonth, true)}>${ix('logRetryUnknown', { n: d.last?.unknown ?? 0 })}</button>` : nothing}
+      </div>` : nothing}`;
   }
 
   private deliveryCard() {
@@ -256,15 +394,15 @@ export class InsightsSettings extends LitElement {
     if (!d) return nothing;
     const dirty = Object.keys(this.delEdit).length > 0;
     const on = d.config.enabled;
-    const wa = this.dv('whatsapp');
     const last = d.last
       ? ix('deliveryLast', { month: d.last.month, sent: d.last.counts.sent ?? 0 }) + (d.last.unknown ? ix('deliveryUnknown', { n: d.last.unknown }) : '') // CU3-09
       : ix('deliveryLastNone');
+    const attach = this.dv('attach_pdf');
     return html`<div class="card" data-delivery><div class="ch-h"><h2>${ix('deliveryTitle')}</h2>
         <span class="sw" style="padding:0"><span class="muted" data-delivery-state>${on ? ix('deliveryOn', { day: d.config.dom, time: d.config.at }) : ix('deliveryOff')}</span>
           <sw-toggle controlled data-delivery-switch .checked=${on} ?disabled=${!d.can_enable || this.delBusy || dirty || (!on && d.problems.length > 0)} label=${ix('deliveryEnable')} labelHidden
             @change=${(e: CustomEvent<{ checked: boolean }>) => void this.saveDelivery(e.detail.checked)}></sw-toggle></span></div>
-      <div class="pad muted">${ix('deliveryMonthly')}</div>
+      <div class="pad muted" data-delivery-what>${ix(attach ? 'deliveryMonthlyPdf' : 'deliveryMonthly')}${on && d.next_send ? html` <span class="num" data-delivery-next>${ix('deliveryNext', { t: fmtWhen(d.next_send) })}</span>` : nothing}</div>
       ${this.delNote ? html`<div class="banner ${this.delNote.tone}" data-delivery-note role=${this.delNote.tone === 'bad' ? 'alert' : 'status'} style="margin:0 14px 10px">${this.delNote.text}${this.delNote.tone === 'bad' && this.delBad.length ? ` ${this.delBad.map((p) => this.problemText(p)).join(' · ')}` : ''}</div>` : nothing}
       ${!on && d.problems.length ? html`<div class="pad ferr" data-delivery-problems>${ix('deliverySetupMissing')} ${d.problems.map((p) => this.problemText(p)).join(' · ')}</div>` : nothing}
       ${!d.can_enable && !on ? html`<div class="pad muted">${ix('deliveryNeedsAdmin')}</div>` : nothing}
@@ -275,17 +413,17 @@ export class InsightsSettings extends LitElement {
         <label>${ix('deliveryLang')}<select class="inp" data-delivery-lang @change=${(e: Event) => this.setDel({ lang: (e.target as HTMLSelectElement).value as 'he' | 'en' | 'recipient' })}>
           <option value="he" ?selected=${this.dv('lang') === 'he'}>${'עברית' /* i18n-keep: the Hebrew language's own name */}</option><option value="en" ?selected=${this.dv('lang') === 'en'}>English</option>
           <option value="recipient" ?selected=${this.dv('lang') === 'recipient'}>${ix('deliveryLangRecipient')}</option></select></label>
-        <label>${ix('deliveryChannels')}<span class="checks">
-          <label><input type="checkbox" data-delivery-email .checked=${this.dv('email')} @change=${(e: Event) => this.setDel({ email: (e.target as HTMLInputElement).checked })} />${ix('chEmail')}</label>
-          <label><input type="checkbox" data-delivery-whatsapp .checked=${wa} @change=${(e: Event) => this.setDel({ whatsapp: (e.target as HTMLInputElement).checked })} />${ix('chWhatsapp')}</label></span>
-          ${this.dv('email') ? html`<span class="muted">${ix('deliveryEmailHint')}</span>` : nothing}</label>
       </div>
-      ${wa ? html`<div class="pad" data-delivery-recipients><div class="muted" style="margin-block-end:6px">${ix('deliveryRecipients')}</div>
-        <div class="checks scrollbox">${d.recipients.map((u) => {
-          const picked = this.dv('users').includes(u.id);
-          return html`<label><input type="checkbox" data-delivery-user=${u.id} .checked=${picked} ?disabled=${u.reach === 'no_permission' && !picked}
-            @change=${() => this.setDel({ users: this.toggleIn(this.dv('users'), u.id) })} />${u.name} <span class="muted">· ${ix(`reach_${u.reach}` as IxKey)}</span></label>`;
-        })}</div></div>` : nothing}
+      <div class="sw opt"><span>${ix('deliveryAttach')}</span>
+        <sw-toggle data-delivery-attach .checked=${attach} label=${ix('deliveryAttach')} labelHidden @change=${(e: Event) => this.setDel({ attach_pdf: toggled(e) })}></sw-toggle></div>
+      <div class="pad opts checks">
+        <label><input type="checkbox" data-delivery-email .checked=${this.dv('email')} @change=${(e: Event) => this.setDel({ email: (e.target as HTMLInputElement).checked })} />${ix('deliveryNotifyAddresses')}
+          <span class="muted num">${d.addresses.length ? d.addresses.map((a) => a.hint).join(' · ') : ix('deliveryNoAddresses')}</span></label>
+      </div>
+      ${this.recipientsTable(d)}
+      ${this.testRow(d)}
+      <div class="ch-h sub"><h3>${ix('logTitle')}</h3></div>
+      ${this.logTable(d)}
       <div class="pad set-foot"><span class="muted" data-delivery-last>${last}</span>
         <button class="btn pri" data-delivery-save ?disabled=${!dirty || this.delBusy} @click=${() => void this.saveDelivery()}>${ix('deliverySave')}</button></div></div>`;
   }

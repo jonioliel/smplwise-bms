@@ -6,9 +6,9 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import type { RouteState } from '../router';
 import { navigate } from '../router';
 import { ApiError } from '../api/client';
-import { downloadReportPdf, getReport, isOff, SECTION_IDS, type ReportModel, type SectionId } from '../api/insights';
+import { downloadReportPdf, getReport, isOff, LEGACY_SECTION_IDS, SECTION_IDS, type ReportModel, type SectionId } from '../api/insights';
 import { insightsAccess, onInsightsAccess, STATUS_EVENT, type InsightsAccess } from '../insights/access';
-import { canGoNext, chosen, defaultMonth, monthLabel, REASON_ICON, reportEmpty, reportFigures, shiftMonth, storedPicks } from '../insights/model';
+import { canGoNext, chosen, defaultMonth, monthLabel, picksDoc, REASON_ICON, reportEmpty, reportFigures, shiftMonth, storedPicks } from '../insights/model';
 import { renderPreview } from '../insights/report-preview';
 import { insightCss } from '../insights/styles';
 import { kpi, pageHead } from '../insights/chrome';
@@ -54,7 +54,7 @@ export class InfraReport extends LitElement {
     } catch {
       raw = null; // storage unavailable: every section
     }
-    this.picked = storedPicks(raw, SECTION_IDS);
+    this.picked = storedPicks(raw, SECTION_IDS, LEGACY_SECTION_IDS);
     const m = this.route?.params.get('month') ?? '';
     this.month = /^\d{4}-\d{2}$/.test(m) ? m : defaultMonth(new Date());
     this.rlang = this.route?.params.get('lang') === 'en' ? 'en' : 'he';
@@ -97,7 +97,7 @@ export class InfraReport extends LitElement {
     if (!next.size) return; // a report with no section is not a report
     this.picked = next;
     try {
-      localStorage.setItem(PICKS_KEY, JSON.stringify([...next]));
+      localStorage.setItem(PICKS_KEY, picksDoc(next, SECTION_IDS));
     } catch {
       /* storage unavailable: the choice lasts for this page */
     }

@@ -1,7 +1,9 @@
 import { html, nothing, type TemplateResult } from 'lit';
+import '../components/sw-table';
+import type { TableColumn } from '../components/sw-table';
 import type { ReportModel, SectionId } from '../api/insights';
 import { ix, type IxKey, type IxLang } from '../i18n/insights';
-import { deviceLabel, fmtChange, fmtHM, fmtNum, fmtWhen, monthLabel, reportFigures, shiftMonth } from './model';
+import { deviceLabel, fmtChange, fmtHM, fmtMoney, fmtNum, fmtPct, fmtWhen, monthLabel, reportFigures, shiftMonth } from './model';
 
 /**
  * CR-INSIGHT215: the in-page preview of the monthly building report - the SAME model the PDF is made from, one section after the other in
@@ -18,6 +20,15 @@ interface PreviewOptions {
 }
 
 const th = (lang: IxLang, k: IxKey, cls = '') => html`<th class=${cls}>${ix(k, undefined, lang)}</th>`;
+
+/** MONTHLY-REPORT-EMAIL-2650: the 2.65 sections draw the shared table (bare inside the section, read only; a few short columns keep
+ * their grid on a phone). `hook` names it for the specs. */
+function grid<R extends object>(cols: TableColumn<R>[], rows: readonly R[], hook: string): TemplateResult {
+  const keyed = rows.map((r, i) => ({ id: String(i), ...r }));
+  return html`<sw-table bare static-rows keep-columns data-preview-table=${hook} .columns=${cols as unknown as TableColumn[]}
+    .rows=${keyed as unknown as Record<string, unknown>[]}></sw-table>`;
+}
+const numCol = <R,>(key: string, label: string, value: (r: R) => string, hideBelow?: 'phone' | 'tablet'): TableColumn<R> => ({ key, label, kind: 'num', render: value, ...(hideBelow ? { hideBelow } : {}) });
 
 function figures(model: ReportModel, lang: IxLang): TemplateResult | typeof nothing {
   const figs = reportFigures(model, lang);
@@ -150,6 +161,85 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
           ? html`<div class="tw"><table><thead><tr>${th(lang, 'cameraOrRecorder')}${th(lang, 'events', 'n')}${th(lang, 'minutes', 'n')}</tr></thead>
             <tbody>${c.top.map((r) => html`<tr><td>${r.name ?? T('recorder')}</td><td class="n">${r.count}</td><td class="n">${r.minutes}</td></tr>`)}</tbody></table></div>`
           : html`<div class="muted">${T('none')}</div>`,
+      };
+    }
+    // MONTHLY-REPORT-EMAIL-2650: the 2.65 sections (each is in the model only when it holds data - an empty one is `no_data`)
+    case 'water': {
+      const x = d.water;
+      if (!x) return { head, body: nothing };
+      return {
+        head,
+        right: x.available ? html`<span class="num">${fmtNum(x.total_m3, 1)} ${T('m3')}</span>` : html`<span class="num">${x.alerts} ${T('waterAlerts')}</span>`,
+        body: html`${x.available ? grid<(typeof x.meters)[number]>([
+            { key: 'name', label: T('waterMeter'), render: (m) => m.name },
+            numCol('m3', T('m3'), (m) => fmtNum(m.m3, 1)),
+            numCol('prev', T('prevMonthCol'), (m) => fmtNum(m.prev_m3, 1)),
+            numCol('ly', T('lastYear'), (m) => fmtNum(m.last_year_m3, 1), 'phone'),
+          ], x.meters, 'water') : nothing}
+          ${x.alert_kinds.length ? grid<(typeof x.alert_kinds)[number]>([
+            { key: 'kind', label: T('waterAlerts'), render: (k) => T(`wk_${k.kind}` as IxKey) },
+            numCol('n', T('countCol'), (k) => String(k.count)),
+          ], x.alert_kinds, 'water-alerts') : nothing}`,
+      };
+    }
+    case 'incidents': {
+      const x = d.incidents;
+      if (!x) return { head, body: nothing };
+      return {
+        head,
+        right: x.median_ack_min !== null ? T('medianAck', { t: fmtHM(x.median_ack_min) }) : '',
+        body: html`<div class="figs" style="margin-block-end:12px">
+            <div class="fig"><div class="l">${T('opened')}</div><div class="v">${fmtNum(x.opened)}</div></div>
+            <div class="fig"><div class="l">${T('closed')}</div><div class="v">${fmtNum(x.closed)}</div></div>
+            <div class="fig"><div class="l">${T('openAtEndInc')}</div><div class="v">${fmtNum(x.open_end)}</div></div>
+            <div class="fig"><div class="l">${T('medianCloseInc')}</div><div class="v">${fmtHM(x.median_close_min)}</div></div></div>
+          ${x.by_source.length ? grid<(typeof x.by_source)[number]>([
+            { key: 'source', label: T('sourceCol'), render: (r) => T(`src_${r.source}` as IxKey) },
+            numCol('n', T('countCol'), (r) => String(r.count)),
+          ], x.by_source, 'incident-sources') : nothing}
+          ${x.by_floor.length ? grid<(typeof x.by_floor)[number]>([
+            { key: 'floor', label: T('floorCol'), render: (r) => r.name ?? T('wholeSite') },
+            numCol('n', T('countCol'), (r) => String(r.count)),
+          ], x.by_floor, 'incident-floors') : nothing}`,
+      };
+    }
+    case 'costs': {
+      const x = d.costs;
+      if (!x) return { head, body: nothing };
+      return {
+        head,
+        right: html`<span class="num">${x.claims} ${T('claimsCol')}</span>`,
+        body: html`${grid<(typeof x.totals)[number]>([
+            { key: 'cur', label: T('currencyCol'), render: (t) => t.currency },
+            numCol('ok', T('approvedCol'), (t) => fmtMoney(t.approved_minor, t.currency)),
+            numCol('wait', T('pendingCol'), (t) => fmtMoney(t.pending_minor, t.currency)),
+            numCol('n', T('claimsCol'), (t) => String(t.claims), 'phone'),
+          ], x.totals, 'costs')}
+          ${x.departments.length ? grid<(typeof x.departments)[number]>([
+            { key: 'dept', label: T('department'), render: (r) => r.name || '-' },
+            numCol('ok', T('approvedCol'), (r) => fmtMoney(r.approved_minor, r.currency)),
+            numCol('wait', T('pendingCol'), (r) => fmtMoney(r.pending_minor, r.currency)),
+          ], x.departments, 'cost-departments') : nothing}`,
+      };
+    }
+    case 'uptime': {
+      const x = d.uptime;
+      if (!x) return { head, body: nothing };
+      type Up = (typeof x.lowest)[number];
+      const upCols = (first: IxKey): TableColumn<Up>[] => [
+        { key: 'name', label: T(first), render: (r) => r.name },
+        { key: 'pct', label: T('availabilityCol'), kind: 'num', render: (r) => (r.pct < 99 ? html`<span class="chip" data-tone="bad" data-nodot>${fmtPct(r.pct)}</span>` : fmtPct(r.pct)) },
+        numCol('n', T('outagesCol'), (r) => String(r.outages)),
+        numCol('down', T('downCol'), (r) => fmtHM(r.down_min), 'phone'),
+      ];
+      const recsDown = x.recorders.filter((r) => r.pct < 100);
+      return {
+        head,
+        right: html`<span class="num">${fmtPct(x.avg_pct)}</span>`,
+        body: html`${!x.lowest.length && !recsDown.length ? html`<div class="muted" data-uptime-full>${T('upAllFull')}</div>` : nothing}
+          ${x.lowest.length ? grid(upCols('cameraCol'), x.lowest, 'uptime-cameras') : nothing}
+          ${recsDown.length ? grid(upCols('recorder'), recsDown, 'uptime-recorders') : nothing}
+          <div class="muted up-note">${T('upNote')}</div>`,
       };
     }
     case 'waste': {

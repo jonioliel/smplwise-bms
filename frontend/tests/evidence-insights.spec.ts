@@ -12,7 +12,7 @@ const ALL = ['reports.building', 'insights.read', 'insights.manage', 'system.con
 const NOW = Date.parse('2026-10-23T10:00:00Z');
 const at = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString();
 
-const SECS = ['summary', 'tickets', 'energy', 'elevators', 'generator', 'temperature', 'doors', 'cameras', 'waste'];
+const SECS = ['summary', 'tickets', 'costs', 'energy', 'water', 'elevators', 'generator', 'temperature', 'doors', 'incidents', 'cameras', 'uptime', 'waste'];
 const model = (o: { lang?: string; month?: string; omitted?: { section: string; reason: string }[]; empty?: boolean } = {}) => {
   const omitted = o.omitted ?? [{ section: 'elevators', reason: 'module_off' }, { section: 'cameras', reason: 'not_permitted' }];
   const off = new Set(omitted.map((x) => x.section));
@@ -26,6 +26,14 @@ const model = (o: { lang?: string; month?: string; omitted?: { section: string; 
     temperature: { units: [{ name: 'חדר שרתים', alarms: 3, warnings: 1, out_min: 160, offline: 0 }], alarms: 3, out_min: 160 },
     doors: { configured: true, total: { openings: 412, explained: 406, unexplained: 4, unverifiable: 2 }, ranking: [], doors: [{ name: 'דלת אחורית', openings: 64, unexplained: 3, unverifiable: 0 }, { name: 'יציאה לגג', openings: 38, unexplained: 0, unverifiable: 2 }] },
     cameras: { events: 1284, minutes: 90, top: [{ name: 'לובי', count: 311, minutes: 40 }] },
+    // MONTHLY-REPORT-EMAIL-2650: the 2.65 sections
+    costs: { totals: [{ currency: 'ILS', approved_minor: 1840000, pending_minor: 245000, claims: 14, tickets: 11, labor_minor: 920000, parts_minor: 610000, travel_minor: 120000, other_minor: 190000 }],
+      departments: [{ name: 'אחזקה', currency: 'ILS', approved_minor: 1210000, pending_minor: 245000, claims: 9 }, { name: 'חשמל', currency: 'ILS', approved_minor: 630000, pending_minor: 0, claims: 5 }], claims: 14 },
+    water: { available: true, meters: [{ name: 'מונה ראשי', m3: 412.6, prev_m3: 398.1, last_year_m3: 455.2, coverage: 100 }], total_m3: 412.6, prev_total_m3: 398.1, change_pct: 3.6,
+      daily: Array.from({ length: 30 }, (_, i) => ({ date: `2026-09-${String(i + 1).padStart(2, '0')}`, m3: 12 + ((i * 7) % 9) })), alerts: 2, alarms: 1, alert_kinds: [{ kind: 'night_flow', count: 1 }, { kind: 'burst', count: 1 }] },
+    incidents: { opened: 7, closed: 6, open_end: 1, median_ack_min: 4, median_close_min: 52, by_source: [{ source: 'alarm', count: 4 }, { source: 'event', count: 3 }], by_floor: [{ name: 'קומת קרקע', count: 4 }, { name: null, count: 3 }] },
+    uptime: { cameras: 24, full: 21, avg_pct: 99.86, outages: 5, down_min: 610, lowest: [{ name: 'חניון מזרח', pct: 98.7, outages: 3, down_min: 560 }, { name: 'יציאה לגג', pct: 99.88, outages: 1, down_min: 50 }],
+      recorders: [{ name: 'מקליט ראשי', pct: 100, outages: 0, down_min: 0 }] },
     waste: { minutes: { empty_room: 1110, after_hours: 850 }, top: [{ key: 'a', kind: 'empty_room', name: 'מזגן', area: 'חדר ישיבות', floor: 'קומה 2', domain: 'climate', minutes: 165, segments: 1, longest_min: 165, first_at: at(900), last_at: at(735) }], anomalies: 1, anomaly_top: [{ key: 'n', kind: 'energy', name: 'מונה ראשי', night: '2026-10-20', from: at(3000), to: at(2600), kwh: 14.2, baseline_kwh: 8.1, ratio: 1.75, baseline_nights: 4 }] },
   };
   const shown = SECS.filter((s) => !off.has(s));
@@ -63,7 +71,8 @@ const ent = (entity_id: string, name: string, domain: string, extra: Record<stri
 const ENTITIES = [ent('binary_sensor.back', 'דלת אחורית', 'binary_sensor', { device_class: 'door' }), ent('lock.back', 'מנעול אחורי', 'lock'), ent('binary_sensor.back_exit', 'לחצן אחורי', 'binary_sensor')];
 
 interface Mock { calls: { method: string; path: string; body: unknown }[]; }
-interface MockOpts { canEnable?: boolean; emailReady?: boolean; status?: Record<string, boolean>; report?: 'ok' | 'empty' | 'error' | 'off' | 'slow'; doors?: 'ok' | 'empty' | 'off'; saveError?: boolean; pdf?: number; perms?: string[] }
+interface MockOpts { canEnable?: boolean; emailReady?: boolean; status?: Record<string, boolean>; report?: 'ok' | 'empty' | 'error' | 'off' | 'slow'; doors?: 'ok' | 'empty' | 'off'; saveError?: boolean; pdf?: number; perms?: string[];
+  enabled?: boolean; log?: boolean; testAnswer?: 'sent' | 'text' | 'failed' | 'rate' }
 
 async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
   const mock: Mock = { calls: [] };
@@ -72,14 +81,32 @@ async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
   // a real clock the month-picker expectations (2026-09 -> 2026-08) held only during October and broke on 1.11. Timers still run.
   await page.clock.setFixedTime(NOW);
   // the scheduled delivery: a small stateful fake of routers/insights.py (setup is complete once a channel is chosen and, for WhatsApp, a recipient)
-  const del = { enabled: false, enabled_at: null as string | null, dom: 1, at: '08:00', lang: 'he', email: false, whatsapp: false, users: [] as string[] };
+  const del = { enabled: false, enabled_at: null as string | null, dom: 1, at: '08:00', lang: 'he', email: false, whatsapp: false, users: [] as string[],
+    email_users: [] as string[], attach_pdf: true };
+  if (o.enabled) Object.assign(del, { enabled: true, enabled_at: '2026-09-15T08:00:00Z', email: true, dom: 5, at: '09:30', email_users: ['u1'] });
+  // MONTHLY-REPORT-EMAIL-2650: the delivery log (masked addresses, a person by name), the last test, the next send
+  const log = o.log ? [
+    { id: 'l1', month: '2026-09', channel: 'email', recipient: 'b***@example.com', recipient_kind: 'address', status: 'sent', reason: null, attempts: 1, at: '2026-10-01T05:00:12Z', retryable: false },
+    { id: 'l2', month: '2026-09', channel: 'email', recipient: 'דנה', recipient_kind: 'user', status: 'sent', reason: 'pdf_too_large', attempts: 1, at: '2026-10-01T05:00:14Z', retryable: false },
+    { id: 'l3', month: '2026-09', channel: 'email', recipient: 'm***@example.com', recipient_kind: 'address', status: 'failed', reason: 'auth', attempts: 4, at: '2026-10-01T06:25:40Z', retryable: true },
+    { id: 'l4', month: '2026-09', channel: 'whatsapp', recipient: 'רון', recipient_kind: 'user', status: 'skipped', reason: 'no_consent', attempts: 0, at: '2026-10-01T05:00:15Z', retryable: true },
+  ] : [];
+  let lastTest: Record<string, unknown> | null = null;
   const delView = () => {
     const problems: string[] = [];
-    if (!del.email && !del.whatsapp) problems.push('no_channel');
-    if (del.email && o.emailReady === false) problems.push('email_not_configured');
+    const mail = del.email || del.email_users.length > 0;
+    if (!mail && !del.whatsapp) problems.push('no_channel');
+    if (mail && o.emailReady === false) problems.push('email_not_configured');
     if (del.whatsapp && !del.users.length) problems.push('no_recipients');
-    return { config: { ...del }, problems, email_ready: o.emailReady !== false, can_enable: o.canEnable !== false, planned_month: null, last: null,
-      recipients: [{ id: 'u1', name: 'דנה', reach: 'ok' }, { id: 'u2', name: 'אורי', reach: 'no_permission' }] };
+    return { config: { ...del }, problems, email_ready: o.emailReady !== false, can_enable: o.canEnable !== false, planned_month: null,
+      last: o.log ? { month: '2026-09', counts: { sent: 2, failed: 1, skipped: 1 }, unknown: 0 } : null,
+      recipients: [
+        { id: 'u1', name: 'דנה', reach: 'ok', email_reach: 'ok', email_hint: 'd***@example.com', roles: ['מנהל אתר'] },
+        { id: 'u3', name: 'רון', reach: 'no_consent', email_reach: 'no_address', email_hint: null, roles: ['מנהל אחזקה', 'צופה'] },
+        { id: 'u2', name: 'אורי', reach: 'no_permission', email_reach: 'no_permission', email_hint: null, roles: ['מפעיל'] },
+      ],
+      log: log.map((r) => ({ ...r })), last_test: lastTest, addresses: [{ key: 'k1', hint: 'b***@example.com' }, { key: 'k2', hint: 'm***@example.com' }],
+      next_send: del.enabled ? '2026-11-05T07:30:00Z' : null, me_email: 'd***@example.com' };
   };
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request();
@@ -105,6 +132,21 @@ async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
         return json(route, { ...SETTINGS, settings: b.settings ?? SETTINGS.settings, switches: { ...SETTINGS.switches, ...(b.switches ?? {}) } });
       }
       return json(route, SETTINGS);
+    }
+    if (p === 'reports/building/delivery/test') {
+      if (o.testAnswer === 'rate') return err(route, 429, 'rate_limited', 'יותר מדי בדיקות.');
+      const b = body as { to?: string };
+      const to = b.to === 'k2' ? 'm***@example.com' : b.to === 'k1' ? 'b***@example.com' : 'd***@example.com';
+      const ans = { status: o.testAnswer === 'failed' ? 'failed' : 'sent', reason: o.testAnswer === 'failed' ? 'auth' : o.testAnswer === 'text' ? 'pdf_unavailable' : null,
+        attached: !o.testAnswer || o.testAnswer === 'sent', month: '2026-09', to, at: '2026-10-23T10:00:00Z' };
+      lastTest = { ...ans, by: 'דנה' };
+      return json(route, ans);
+    }
+    if (p === 'reports/building/delivery/retry') {
+      if (!del.enabled) return err(route, 409, 'delivery_off', 'השליחה החודשית כבויה.');
+      let n = 0;
+      for (const r of log) if (r.retryable && r.month === (body as { month: string }).month) { r.status = 'retry'; r.reason = 'manual_retry'; r.attempts = 0; r.retryable = false; n += 1; }
+      return json(route, { ...delView(), queued: n });
     }
     if (p === 'reports/building/delivery') {
       if (method === 'PUT') {
@@ -254,6 +296,20 @@ test.describe('insights - doors and waste', () => {
   });
 });
 
+test('MONTHLY-REPORT-EMAIL-2650: the preview draws water, incidents, costs and availability in the shared table', async ({ page }) => {
+  await install(page);
+  await page.goto(url('/tickets/reports/building'));
+  const doc = page.locator('[data-report-doc]');
+  await expect(doc).toBeVisible();
+  await expect(doc.locator('[data-sec="water"] [data-preview-table="water"]')).toContainText('412.6');
+  await expect(doc.locator('[data-sec="water"] [data-preview-table="water-alerts"]')).toContainText('זרימה חריגה פתאומית');
+  await expect(doc.locator('[data-sec="incidents"]')).toContainText('מערכת האזעקה');
+  await expect(doc.locator('[data-sec="incidents"] [data-preview-table="incident-floors"]')).toContainText('כל האתר');
+  await expect(doc.locator('[data-sec="costs"] [data-preview-table="costs"]')).toContainText('₪18,400');
+  await expect(doc.locator('[data-sec="uptime"] [data-preview-table="uptime-cameras"]')).toContainText('98.7%');
+  await expect(doc.locator('[data-sec="uptime"]')).toContainText('שתי דקות כברירת מחדל');
+});
+
 test.describe('insights - settings', () => {
   test('the monthly delivery stays off until it is set up and then switched on', async ({ page }) => {
     const m = await install(page);
@@ -280,16 +336,81 @@ test.describe('insights - settings', () => {
     await expect(page.locator('[data-delivery-problems]')).toHaveCount(0);
   });
 
-  test('WhatsApp needs a recipient; one without the report permission cannot be picked', async ({ page }) => {
-    await install(page);
+  test('the recipients are the report readers with their roles; the rest are counted, not listed', async ({ page }) => {
+    const m = await install(page);
     await page.goto(url('/system/infra/insights'));
-    await page.locator('[data-delivery-whatsapp]').check();
-    await expect(page.locator('[data-delivery-recipients]')).toBeVisible();
-    await expect(page.locator('[data-delivery-user="u2"]')).toBeDisabled();
-    await page.locator('[data-delivery-user="u1"]').check();
+    const people = page.locator('[data-delivery-recipients]');
+    await expect(people).toBeVisible();
+    await expect(people.locator('[data-recipient]')).toHaveCount(2);
+    await expect(page.locator('[data-recipient="u3"]')).toContainText('מנהל אחזקה · צופה');
+    await expect(page.locator('[data-delivery-user="u2"]')).toHaveCount(0);
+    await expect(page.locator('[data-delivery-ineligible]')).toContainText('עוד 1 משתמשים בלי הרשאה לדוח');
+    // own e-mail: offered only with an address; the masked address is shown, never the full one
+    await expect(page.locator('[data-delivery-mail-user="u3"]')).toHaveAttribute('disabled', '');
+    await expect(page.locator('[data-recipient="u1"]')).toContainText('d***@example.com');
+    await page.locator('[data-delivery-mail-user="u1"]').click();
+    await expect(page.locator('[data-delivery-mail-user="u1"]')).toHaveAttribute('checked', '');
+    // WhatsApp is on when someone is picked for it
+    await page.locator('[data-delivery-user="u1"]').click();
     await page.locator('[data-delivery-save]').click();
     await expect(page.locator('[data-delivery-note]')).toContainText('ההגדרה נשמרה');
     await expect(page.locator('[data-delivery-problems]')).toHaveCount(0);
+    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body) === '{"config":{"email_users":["u1"],"users":["u1"],"whatsapp":true}}')).toBe(true);
+  });
+
+  test('the PDF attachment is a choice and the card says what is sent', async ({ page }) => {
+    const m = await install(page);
+    await page.goto(url('/system/infra/insights'));
+    await expect(page.locator('[data-delivery-what]')).toContainText('PDF מצורף');
+    await page.locator('[data-delivery-attach]').click();
+    await expect(page.locator('[data-delivery-what]')).toContainText('זמין להורדה');
+    await page.locator('[data-delivery-email]').check();
+    await page.locator('[data-delivery-save]').click();
+    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body) === '{"config":{"attach_pdf":false,"email":true}}')).toBe(true);
+  });
+
+  test('send a test now: to me or to a notification address, the outcome in words, the rate limit', async ({ page }) => {
+    const m = await install(page);
+    await page.goto(url('/system/infra/insights'));
+    const pick = page.locator('[data-test-to]');
+    await expect(pick.locator('option')).toHaveCount(3);
+    await expect(pick.locator('option').first()).toHaveText('אליי · d***@example.com');
+    await page.locator('[data-test-send]').click();
+    await expect(page.locator('[data-test-result="sent"]')).toContainText('נשלח אל d***@example.com עם קובץ PDF');
+    await pick.selectOption('k2');
+    await page.locator('[data-test-send]').click();
+    await expect.poll(() => m.calls.some((c) => c.path === 'reports/building/delivery/test' && JSON.stringify(c.body) === '{"to":"k2"}')).toBe(true);
+    await expect(page.locator('[data-test-result="sent"]')).toContainText('m***@example.com');
+  });
+
+  test('a failed test says why in plain words', async ({ page }) => {
+    await install(page, { testAnswer: 'failed' });
+    await page.goto(url('/system/infra/insights'));
+    await page.locator('[data-test-send]').click();
+    await expect(page.locator('[data-test-result="failed"]')).toContainText('השליחה נכשלה: שרת הדואר דחה את הכניסה');
+  });
+
+  test('the test rate limit is said in plain words', async ({ page }) => {
+    await install(page, { testAnswer: 'rate' });
+    await page.goto(url('/system/infra/insights'));
+    await page.locator('[data-test-send]').click();
+    await expect(page.locator('[data-test-result="error"]')).toContainText('יותר מדי בדיקות');
+  });
+
+  test('the delivery log: statuses and reasons in words, a month sent again', async ({ page }) => {
+    const m = await install(page, { enabled: true, log: true });
+    await page.goto(url('/system/infra/insights'));
+    await expect(page.locator('[data-delivery-state]')).toContainText('פעילה');
+    await expect(page.locator('[data-delivery-next]')).toBeVisible();
+    const rows = page.locator('[data-delivery-log] [data-log-row]');
+    await expect(rows).toHaveCount(4);
+    await expect(page.locator('[data-log-row="l2"]')).toContainText('בלי קובץ PDF: הקובץ גדול מדי');
+    await expect(page.locator('[data-log-row="l3"]')).toContainText('4 ניסיונות');
+    await expect(page.locator('[data-log-row="l4"]')).toContainText('אין הסכמה');
+    await page.locator('[data-log-retry="2026-09"]').click();
+    await expect.poll(() => m.calls.some((c) => c.path === 'reports/building/delivery/retry' && JSON.stringify(c.body) === '{"month":"2026-09","include_unknown":false}')).toBe(true);
+    await expect(page.locator('[data-delivery-note]')).toContainText('2 נמענים בתור לשליחה חוזרת');
+    await expect(page.locator('[data-log-retry]')).toHaveCount(0);
   });
 
   test('without system.configure the switch stays locked and says why', async ({ page }) => {
@@ -356,6 +477,29 @@ test('shots', async ({ page }) => {
       await page.goto(url(route, scheme));
       await page.waitForTimeout(1500);
       await page.screenshot({ path: `${dir}/${name}-${w}-${scheme}.png` });
+    }
+  }
+});
+
+// MONTHLY-REPORT-EMAIL-2650: the delivery card (on, with a log) and the report's 2.65 sections; skipped unless SW_SHOTS_DIR is set
+test('shots 2650', async ({ page }) => {
+  const dir = process.env.SW_SHOTS_DIR;
+  test.skip(!dir, 'SW_SHOTS_DIR not set');
+  test.setTimeout(240_000);
+  await install(page, { enabled: true, log: true });
+  const views = [[1440, 'light'], [1920, 'light'], [1024, 'light'], [390, 'light'], [390, 'dark']] as const;
+  for (const [w, scheme] of views) {
+    await page.setViewportSize({ width: w, height: w < 600 ? 844 : 900 });
+    await page.goto(url('/system/infra/insights', scheme));
+    await page.waitForSelector('[data-delivery-log]');
+    await page.waitForTimeout(800);
+    await page.locator('[data-delivery]').screenshot({ path: `${dir}/delivery-card-${w}-${scheme}.png` });
+    await page.goto(url('/tickets/reports/building', scheme));
+    await page.waitForSelector('[data-report-doc]');
+    await page.waitForTimeout(800);
+    for (const sec of ['water', 'incidents', 'costs', 'uptime']) {
+      const el = page.locator(`[data-report-doc] [data-sec="${sec}"]`);
+      if (await el.count()) await el.first().screenshot({ path: `${dir}/report-${sec}-${w}-${scheme}.png` });
     }
   }
 });

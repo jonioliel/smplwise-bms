@@ -17767,5 +17767,21 @@
     "test_ids": [
       "AT-RELEASE-2632-ALL-1"
     ]
+  },
+  {
+    "id": "R-MONTHLY-REPORT-EMAIL-2650-1",
+    "title": "Full monthly building-manager report by e-mail (2.65 row)",
+    "statement": "The monthly building report carries every section Arx has data for (costs, water, incidents and camera/recorder availability added; a section with nothing measured omitted, never empty), prints as a Hebrew RTL first PDF with a cover, contents with page numbers and page X of Y, and is e-mailed with the PDF through the existing outgoing-mail channel to the chosen people who may read it, on a DST-safe schedule in the site zone, with retry, a delivery log, a manual retry, a test send and audit, the secrets never in logs; off by default; as scoped in docs/changes/MONTHLY-REPORT-EMAIL-2650.md; target 2.65.",
+    "task_ids": [
+      "MONTHLY-REPORT-EMAIL-2650"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-MONTHLY-REPORT-EMAIL-2650-1"
+    ]
   }
 ]

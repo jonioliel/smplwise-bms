@@ -20,9 +20,9 @@ import sqlite3
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
+from . import building_report_extra as extra
 from . import insights_common as ic
-from .bill_pdf_html import BRAND_URL
-from .timeutil import zone
+from .building_report_extra import LABELS_EXTRA
 
 E = html.escape
 TOP = 5
@@ -68,6 +68,8 @@ LABELS: dict[str, dict[str, str]] = {
            "runs": "Runs", "run_hours": "Run hours", "longest": "Longest run (min)", "meter_hours": "Controller hour meter", "s_temperature": "{a} alarms · {o} out of range",
            "s_doors": "{u} unexplained of {n} openings", "s_cameras": "{n} conditions · {m} minutes", "s_waste": "{e} min in empty rooms · {n} min at night · {a} anomalies"},
 }
+for _lang, _words in LABELS_EXTRA.items():  # MONTHLY-REPORT-EMAIL-2650: the 2.65 sections, the cover and the reasons (services/building_report_extra.py)
+    LABELS[_lang].update(_words)
 
 
 class MonthError(ValueError):
@@ -146,22 +148,31 @@ def energy(conn: sqlite3.Connection, store: Any, tz: ZoneInfo, lo: int, hi: int)
         p1 = min(d0, p0 + dt.timedelta(days=days))
         ly1 = ly0 + dt.timedelta(days=days)
     out = []
+    per_day: dict[dt.date, float] = {}  # MONTHLY-REPORT-EMAIL-2650: the month's total per local day (the PDF's column chart)
     # FIX-UTIL3-2571 (review CU3-24): a meter retired during or after the month still counted in it - its energy stays in the month's total
     for m in conn.execute("SELECT id, display_name FROM energy_meters WHERE status <> 'retired' OR retired_at >= ? ORDER BY display_name", (ic.iso(lo),)).fetchall():
-        def kwh(a: dt.date, b: dt.date) -> tuple[float | None, float]:
+        def kwh(a: dt.date, b: dt.date, days_out: dict[dt.date, float] | None = None) -> tuple[float | None, float]:
             rows = store.daily(m["id"], a, b)
             days = max(1, (b - a).days)
             wh = sum(r[0] for r in rows.values() if r[1] > 0)
             cov = sum(min(1.0, r[1] / max(1, r[2])) for r in rows.values()) / days
+            if days_out is not None:
+                for day, r in rows.items():
+                    if r[1] > 0:
+                        days_out[day] = days_out.get(day, 0.0) + r[0] / 1000
             return (round(wh / 1000, 1) if rows else None), round(cov * 100)
-        cur, cov = kwh(d0, d1)
+        cur, cov = kwh(d0, d1, per_day)
         prev, _ = kwh(p0, p1)
         ly, _ = kwh(ly0, ly1)
         out.append({"name": m["display_name"], "kwh": cur, "prev_kwh": prev, "last_year_kwh": ly, "coverage": cov})
     tot = round(sum(x["kwh"] or 0 for x in out), 1)
     ptot = round(sum(x["prev_kwh"] or 0 for x in out), 1)
+    daily, d = [], d0
+    while d < d1:
+        daily.append({"date": d.isoformat(), "kwh": round(per_day[d], 1) if d in per_day else None})
+        d += dt.timedelta(days=1)
     return {"available": True, "meters": out, "total_kwh": tot, "prev_total_kwh": ptot,
-            "change_pct": round((tot - ptot) / ptot * 100, 1) if ptot else None}
+            "change_pct": round((tot - ptot) / ptot * 100, 1) if ptot else None, "daily": daily}
 
 
 def elevators(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
@@ -231,15 +242,20 @@ def cameras(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
         x["count"] += 1
         x["minutes"] += mins
     top = sorted(by.values(), key=lambda x: (-x["minutes"], -x["count"]))[:TOP]
-    return {"events": len(rows), "minutes": int(total_min), "top": [{"name": x["name"], "count": x["count"], "minutes": int(x["minutes"])} for x in top]}
+    watched = conn.execute("SELECT COUNT(*) FROM cameras WHERE enabled = 1").fetchone()[0]  # MONTHLY-REPORT-EMAIL-2650: "no fault" is news only with cameras
+    return {"events": len(rows), "minutes": int(total_min), "top": [{"name": x["name"], "count": x["count"], "minutes": int(x["minutes"])} for x in top],
+            "watched": int(watched)}
 
 
 # ---------------------------------------------------------------- the model
 
 def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: str | None, lang: str, now_ts: float, *,
-          allowed: Callable[[str], str | None], store: Any = None, generator_parts: tuple[bool, bool] = (True, True)) -> dict[str, Any]:
+          allowed: Callable[[str], str | None], store: Any = None, generator_parts: tuple[bool, bool] = (True, True),
+          water_store: Any = None) -> dict[str, Any]:
     """The report model. `allowed(section)` returns None when the caller may have the section, else the reason it is omitted
-    (`not_permitted`, `module_off`, `switch_off`) - decided by the route (permissions) so this module only reads data."""
+    (`not_permitted`, `module_off`, `switch_off`) - decided by the route (permissions) so this module only reads data.
+    MONTHLY-REPORT-EMAIL-2650: a section with nothing measured in the month is omitted too (`no_data`, building_report_extra.has_data),
+    never printed as an empty table; `site` carries the cover's building name and the installer's name (white label on)."""
     lang = lang if lang in LABELS else "he"
     tz = ic.site_zone(conn)
     mo, lo, hi = month_bounds(month, tz, now_ts)
@@ -248,12 +264,16 @@ def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: 
     omitted: list[dict[str, str]] = []
     builders: dict[str, Callable[[], dict[str, Any]]] = {
         "tickets": lambda: tickets(conn, principal, lo, hi, now_ts),
+        "costs": lambda: extra.costs(conn, principal, lo, hi),
         "energy": lambda: energy(conn, store, tz, lo, hi),
+        "water": lambda: extra.water(conn, water_store, tz, lo, hi),
         "elevators": lambda: elevators(conn, lo, hi),
         "generator": lambda: generator(conn, lo, hi, generator_parts),
         "temperature": lambda: temperature(conn, lo, hi),
         "doors": lambda: _doors(conn, lo, hi),
+        "incidents": lambda: extra.incidents(conn, lo, hi),
         "cameras": lambda: cameras(conn, lo, hi),
+        "uptime": lambda: extra.uptime(conn, lo, hi),
         "waste": lambda: _waste(conn, store, lo, hi),
     }
     for s in wanted:
@@ -263,14 +283,41 @@ def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: 
         if why:
             omitted.append({"section": s, "reason": why})
             continue
-        data[s] = builders[s]()
+        d = builders[s]()
+        if not extra.has_data(s, d):
+            omitted.append({"section": s, "reason": "no_data"})
+            continue
+        data[s] = d
     shown = [s for s in wanted if s in data or (s == "summary" and data)]
     if "summary" in shown:
         data["summary"] = summary(data, lang)
     model: dict[str, Any] = {"v": 1, "lang": lang, "month": mo, "zone": str(tz), "from": lo, "to": hi, "generated": int(now_ts),
-                             "sections": shown, "omitted": omitted, "data": data}
+                             "sections": shown, "omitted": omitted, "data": data, "site": site_of(conn)}
     model["digest"] = digest(model)
     return model
+
+
+def site_of(conn: sqlite3.Connection) -> dict[str, Any]:
+    """The cover's names: the project name (Settings › General › appearance), else the first live building, else none; and the installer's
+    name while the white label is on (an addition to the SmplWise mark, never a replacement). Names only - no address."""
+    from . import brand_assets, white_label
+
+    name = ""
+    try:
+        name = brand_assets.project_name(conn)
+        if not name:
+            row = conn.execute("SELECT b.name FROM buildings b JOIN sites s ON s.id = b.site_id WHERE b.deleted_at IS NULL AND s.deleted_at IS NULL "
+                               "ORDER BY b.sort_order, b.created_at LIMIT 1").fetchone()
+            name = row["name"] if row and row["name"] else ""
+    except sqlite3.Error:
+        name = ""
+    installer = None
+    try:
+        line = white_label.email_line(conn)
+        installer = line[0][:60] if line and line[0] else None
+    except Exception:  # noqa: BLE001 - the cover never fails because of the installer profile
+        installer = None
+    return {"name": name[:80], "installer": installer}
 
 
 def history_cover(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
@@ -304,7 +351,8 @@ def _waste(conn: sqlite3.Connection, store: Any, lo: int, hi: int) -> dict[str, 
 
     r = insights_waste.report(conn, store, None, lo, hi)
     return {"minutes": r["devices"]["minutes"], "top": r["devices"]["items"][:TOP], "anomalies": len(r["energy"]["items"]) + r["energy"].get("items_more", 0),
-            "anomaly_top": r["energy"]["items"][:TOP], **history_cover(conn, lo, hi)}
+            "anomaly_top": r["energy"]["items"][:TOP], "judged": int(r["devices"].get("judged") or 0), "meters_judged": int(r["energy"].get("meters") or 0),
+            **history_cover(conn, lo, hi)}
 
 
 def history_note(d: dict[str, Any], lang: str) -> str:
@@ -350,10 +398,14 @@ def summary(data: dict[str, Any], lang: str) -> list[dict[str, str]]:
                 t = history_note(d, lang) if d.get("has_history") is False else f"{t} · {history_note(d, lang)}"
         elif s == "cameras":
             t = L["s_cameras"].format(n=d["events"], m=d["minutes"])
-        else:
+        elif s in extra.EXTRA_SECTIONS:  # MONTHLY-REPORT-EMAIL-2650
+            t = extra.summary_text(s, d, lang, dur_text)
+        elif s == "waste":
             t = L["s_waste"].format(e=d["minutes"]["empty_room"], n=d["minutes"]["after_hours"], a=d["anomalies"])
             if history_note(d, lang):
                 t = f"{t} · {history_note(d, lang)}"
+        else:
+            continue  # a section this version does not word (never a wrong line)
         out.append({"section": s, "title": L[s], "text": t})
     return out
 
@@ -379,35 +431,7 @@ def filename(model: dict[str, Any]) -> str:
     return f"building-report-{model['month']}.pdf"
 
 
-# ---------------------------------------------------------------- the HTML (WeasyPrint)
-
-def _css(lang: str) -> str:
-    from .bill_pdf_html import ASSET_SCHEME
-
-    fonts = "".join(f'@font-face {{ font-family: {fam}; src: url("{ASSET_SCHEME}{f}-{w}.ttf"); font-weight: {w}; }}\n'
-                    for fam, f in (("HeeboHe", "Heebo-he"), ("HeeboLa", "Heebo-la"), ("NotoCy", "NotoSans-cy"), ("NotoAr", "NotoSansArabic-ar")) for w in (400, 700))
-    side = "left" if lang == "he" else "right"
-    return fonts + f"""
-@page {{ size: A4; margin: 14mm 14mm 18mm;
-  @bottom-center {{ content: counter(page) " / " counter(pages); font: 8pt HeeboLa; color: #5b6a85; }}
-  @bottom-{side} {{ content: element(foot); }} }}
-body {{ font-family: HeeboHe, HeeboLa, NotoCy, NotoAr; font-size: 9.5pt; color: #1d2433; }}
-.hd {{ border-bottom: 1.5pt solid #1d2433; padding-bottom: 4pt; margin-bottom: 10pt; display: flex; justify-content: space-between; align-items: flex-end; }}
-.hd h1 {{ margin: 0; font-size: 17pt; }} .brand {{ font-weight: 700; font-size: 11pt; }} .brand img {{ display: block; height: 8mm; width: auto; }}
-.sub {{ color: #5b6a85; font-size: 8.5pt; }}
-h2 {{ font-size: 12pt; margin: 14pt 0 5pt; border-bottom: 0.6pt solid #d5dbe6; padding-bottom: 2pt; break-after: avoid; }}
-section {{ break-inside: auto; }}
-.sum {{ width: 100%; border-collapse: collapse; }} .sum td {{ padding: 5pt 6pt; border-bottom: 0.5pt solid #e3e8f0; font-size: 10pt; }}
-.sum td.k {{ font-weight: 700; width: 32%; }}
-.kpis {{ display: flex; gap: 5pt; margin: 4pt 0 8pt; }}
-.kpis div {{ flex: 1; border: 0.6pt solid #d5dbe6; border-radius: 4pt; padding: 4pt 6pt; }}
-.kpis span {{ display: block; color: #5b6a85; font-size: 7.5pt; }} .kpis b {{ font-size: 13pt; direction: ltr; unicode-bidi: isolate; }}
-table {{ width: 100%; border-collapse: collapse; font-size: 8.5pt; }} tr {{ break-inside: avoid; }}
-th, td {{ border-bottom: 0.5pt solid #e3e8f0; padding: 3pt 4pt; text-align: start; }} th {{ color: #5b6a85; font-weight: 700; }}
-.n {{ direction: ltr; unicode-bidi: isolate; white-space: nowrap; }}
-.foot {{ position: running(foot); font-size: 6.5pt; color: #8a94a8; }}
-"""
-
+# ---------------------------------------------------------------- the section bodies (the page layout: building_report_layout.py)
 
 def _table(head: list[str], rows: list[list[str]], L: dict[str, str]) -> str:
     if not rows:
@@ -486,37 +510,37 @@ def section_html(s: str, d: dict[str, Any], lang: str) -> str:
 
 
 def html_of(model: dict[str, Any]) -> str:
-    lang = model["lang"]
-    L = LABELS[lang]
-    tz = zone(model["zone"])
-    gen = dt.datetime.fromtimestamp(model["generated"], dt.timezone.utc)
-    foot = (f'<div class="foot">{E(L["site"])} · {E(L["generated"])} {gen.astimezone(tz):%d.%m.%Y %H:%M} ({E(model["zone"])}) · '
-            f'<span class="n">{gen:%Y-%m-%dT%H:%M:%SZ}</span> · {E(L["digest"])} <span class="n">sha256 {model["digest"][:16]}</span></div>')
-    parts = [f'<div class="hd"><div><h1>{E(L["title"])}</h1><div class="sub">{E(L["month"])}: <span class="n">{E(model["month"])}</span></div></div>'
-             f'<div class="brand"><img src="{BRAND_URL}" alt="SmplWise"></div></div>']
-    for s in model["sections"]:
-        d = model["data"].get(s)
-        if s == "summary":
-            rows = "".join(f'<tr><td class="k">{E(x["title"])}</td><td>{E(x["text"])}</td></tr>' for x in d or [])
-            parts.append(f'<section data-section="summary"><h2>{E(L["summary"])}</h2><table class="sum">{rows}</table></section>')
-        elif d is not None:
-            parts.append(f'<section data-section="{s}"><h2>{E(L[s])}</h2>{section_html(s, d, lang)}</section>')
-    direction = "rtl" if lang == "he" else "ltr"
-    return (f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8"><title>{E(L["title"])}</title><style>{_css(lang)}</style></head>'
-            f'<body>{foot}{"".join(parts)}</body></html>')
+    """The report's HTML for WeasyPrint: MONTHLY-REPORT-EMAIL-2650 moved the layout (cover, contents, running band, page X of Y, charts) to
+    services/building_report_layout.py; `section_html` above still prints the sections that module does not lay out itself."""
+    from . import building_report_layout
+
+    return building_report_layout.html_of(model)
 
 
 def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
-    """The fallback engine's content: (text, size) lines with the same numbers (no tables)."""
+    """The fallback engine's content: (text, size) lines with the same numbers (no tables). MONTHLY-REPORT-EMAIL-2650: the cover's words
+    first (building, title, month, the local date range and zone) and the omitted sections with their reasons, like the WeasyPrint cover."""
     lang = model["lang"]
     L = LABELS[lang]
-    out: list[tuple[str, float]] = [(L["title"], 16), (f'{L["month"]}: {model["month"]}', 10)]
+    title = L.get(model.get("title_key") or "title", L["title"])
+    tz = ic.zone(model.get("zone") or "")
+    name = ((model.get("site") or {}).get("name") or "").strip()
+    span = (f'{dt.datetime.fromtimestamp(model["from"], dt.timezone.utc).astimezone(tz):%d.%m.%Y} – '
+            f'{dt.datetime.fromtimestamp(max(model["from"], model["to"] - 1), dt.timezone.utc).astimezone(tz):%d.%m.%Y}')
+    out: list[tuple[str, float]] = [(name, 18), (f'{title} · {extra.month_name(model["month"], lang)}', 12)] if name else \
+        [(title, 16), (extra.month_name(model["month"], lang), 12)]
+    out += [(f'{L["month"]}: {model["month"]} · {L["cover_period"]}: {span} · {model.get("zone", "")}', 9)]
+    if model.get("omitted"):
+        out.append((L["omitted_title"], 11))
+        out += [(f'{L.get(o["section"], o["section"])}: {L.get("why_" + o["reason"], o["reason"])}', 8.5) for o in model["omitted"]]
     for s in model["sections"]:
         d = model["data"].get(s)
         if d is None:
             continue
-        out.append((L[s], 12))
-        if s == "summary":
+        out.append((L.get(s, s), 12))
+        if s in extra.EXTRA_SECTIONS:
+            out += extra.plain(s, d, lang, dur_text)
+        elif s == "summary":
             out += [(f'{x["title"]}: {x["text"]}', 9.5) for x in d]
         elif s == "tickets":
             out.append((f'{L["opened"]} {d["opened"]} · {L["closed"]} {d["closed"]} · {L["open_end"]} {d["open_end"]} · {L["overdue"]} {d["overdue"]}', 9))

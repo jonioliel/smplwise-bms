@@ -85,7 +85,7 @@ export function fmtChange(pct: number | null | undefined, lang: IxLang): string 
 
 // ---------------------------------------------------------------- the report
 
-export const REASON_ICON: Record<OmitReason, 'lock' | 'power' | 'layers'> = { not_permitted: 'lock', switch_off: 'power', module_off: 'layers' };
+export const REASON_ICON: Record<OmitReason, 'lock' | 'power' | 'layers' | 'minus'> = { not_permitted: 'lock', switch_off: 'power', module_off: 'layers', no_data: 'minus' };
 
 interface Figure {
   id: string;
@@ -111,6 +111,17 @@ export function reportFigures(model: ReportModel, lang: IxLang = model.lang): Fi
   if (out.length < 4 && d.generator?.runs) out.push({ id: 'genRuns', label: 'fGenRuns', value: fmtNum(d.generator.runs.runs), note: `${fmtNum(d.generator.runs.hours, 1)} ${ix('hoursShort', undefined, lang)}`, tone: 'muted' });
   else if (out.length < 4 && d.generator) out.push({ id: 'generator', label: 'fGenerator', value: fmtNum(d.generator.total), tone: d.generator.critical ? 'up' : 'muted' });
   if (out.length < 4 && d.cameras) out.push({ id: 'cameras', label: 'fCameras', value: fmtNum(d.cameras.events), tone: 'muted' });
+  // MONTHLY-REPORT-EMAIL-2650: the 2.65 sections fill what is left
+  if (out.length < 4 && d.water?.available && d.water.total_m3 !== undefined) {
+    const ch = d.water.change_pct;
+    out.push({ id: 'water', label: 'fWater', value: fmtNum(d.water.total_m3, 1), unit: 'm3', note: ch === null || ch === undefined ? undefined : fmtChange(ch, lang), tone: ch === null || ch === undefined ? undefined : ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted' });
+  }
+  if (out.length < 4 && d.incidents) out.push({ id: 'incidents', label: 'fIncidents', value: fmtNum(d.incidents.opened), note: ix('closedOf', { n: d.incidents.closed }, lang), tone: 'muted' });
+  if (out.length < 4 && d.uptime && d.uptime.avg_pct !== null) out.push({ id: 'uptime', label: 'fUptime', value: fmtPct(d.uptime.avg_pct), tone: d.uptime.avg_pct < 99 ? 'up' : 'muted' });
+  if (out.length < 4 && d.costs?.totals.length) {
+    const t = d.costs.totals[0];
+    out.push({ id: 'costs', label: 'fCosts', value: fmtMoney(t.approved_minor, t.currency), note: ix('pendingAmount', { v: fmtMoney(t.pending_minor, t.currency) }, lang), tone: 'muted' });
+  }
   return out.slice(0, 4);
 }
 
@@ -137,22 +148,52 @@ export function reportEmpty(model: ReportModel): boolean {
     (d.temperature && d.temperature.units.length > 0) ||
     (d.doors?.configured && d.doors.total.openings > 0) ||
     (d.cameras && d.cameras.events > 0) ||
-    (d.waste && (d.waste.minutes.empty_room + d.waste.minutes.after_hours + d.waste.anomalies > 0));
+    (d.waste && (d.waste.minutes.empty_room + d.waste.minutes.after_hours + d.waste.anomalies > 0)) ||
+    // MONTHLY-REPORT-EMAIL-2650: the server leaves a section without data out (`no_data`); one that is in holds something
+    Boolean(d.water || d.incidents || d.costs || d.uptime);
   return !any;
 }
 
-export const storedPicks = (raw: string | null, all: readonly SectionId[]): Set<SectionId> => {
+/** 99.5 -> '99.5%', 100 -> '100%' (two decimals at most, trailing zeros dropped). */
+export function fmtPct(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return '-';
+  return v >= 100 ? '100%' : `${Number(v.toFixed(2))}%`;
+}
+
+const CURRENCY_SIGN: Record<string, string> = { ILS: '₪', USD: '$', EUR: '€', GBP: '£' };
+
+/** Minor units as money: 120000 ILS -> '₪1,200', 12345 -> '₪123.45' (the PDF's own form). */
+export function fmtMoney(minor: number | null | undefined, currency: string): string {
+  if (minor === null || minor === undefined || Number.isNaN(minor)) return '-';
+  const whole = Math.trunc(Math.abs(minor) / 100);
+  const part = Math.abs(minor) % 100;
+  const text = whole.toLocaleString('en-US') + (part ? `.${String(part).padStart(2, '0')}` : '');
+  return `${minor < 0 ? '-' : ''}${CURRENCY_SIGN[currency] ?? `${currency} `}${text}`;
+}
+
+/**
+ * The picked sections kept in the browser. MONTHLY-REPORT-EMAIL-2650: kept as `{ picked, known }` - `known` = the sections the choice was
+ * made from, so a section added later is picked until the user leaves it out. A plain array (saved before 2.65) was made from
+ * `legacy`. Junk or an empty choice reads as every section.
+ */
+export const storedPicks = (raw: string | null, all: readonly SectionId[], legacy: readonly SectionId[] = all): Set<SectionId> => {
   try {
-    const list = JSON.parse(raw ?? 'null') as unknown;
-    if (Array.isArray(list)) {
-      const set = new Set(list.filter((s): s is SectionId => all.includes(s as SectionId)));
-      if (set.size) return set;
+    const doc = JSON.parse(raw ?? 'null') as unknown;
+    const list = Array.isArray(doc) ? doc : doc && typeof doc === 'object' && Array.isArray((doc as { picked?: unknown }).picked) ? (doc as { picked: unknown[] }).picked : null;
+    const knownRaw = Array.isArray(doc) ? legacy : doc && typeof doc === 'object' && Array.isArray((doc as { known?: unknown }).known) ? (doc as { known: unknown[] }).known : legacy;
+    if (list) {
+      const known = new Set(knownRaw.filter((s): s is SectionId => all.includes(s as SectionId)));
+      const set = new Set(all.filter((s) => list.includes(s) || !known.has(s)));
+      if (list.some((s) => all.includes(s as SectionId))) return set;
     }
   } catch {
     /* unreadable: every section */
   }
   return new Set(all);
 };
+
+/** What `storedPicks` reads back. */
+export const picksDoc = (picked: ReadonlySet<SectionId>, all: readonly SectionId[]): string => JSON.stringify({ picked: all.filter((s) => picked.has(s)), known: [...all] });
 
 // ---------------------------------------------------------------- doors
 

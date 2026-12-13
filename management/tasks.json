@@ -39487,5 +39487,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "MONTHLY-REPORT-EMAIL-2650",
+    "title": "Full monthly building-manager report by e-mail (2.65 row)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Ideas page 12.12 idea 5 (unanswered = recommendation): the monthly building report gains the sections costs, water, incidents and camera/recorder availability from data Arx already keeps, each behind its module and permission; a section with nothing measured is omitted with reason no_data, never an empty table; a section added later joins an old saved choice, a removed one stays removed; the PDF has a cover (site, month, period, zone, headline figures), contents with page numbers, an omitted list, a running band and page X of Y, Hebrew RTL first with numbers isolated, embedded fonts, no Home Assistant branding; the monthly delivery e-mails the PDF (setting, default on; text alone with the reason when it cannot be attached) through the existing outgoing-mail channel (password only in its secret file, never in logs or audit) to chosen people who may read the report (their own e-mail) and the notification addresses, deduplicated; day and time in the site zone, UTC inside, DST-safe; retry 5/20/60 minutes then failed; a delivery log with a manual retry (unknown outcome only on request); a send-test-now button (rate-limited, never in the ledger); audited without addresses; module and delivery off by default. Scope: docs/changes/MONTHLY-REPORT-EMAIL-2650.md; target 2.65."
+    ],
+    "requirement_ids": [
+      "R-MONTHLY-REPORT-EMAIL-2650-1"
+    ],
+    "test_ids": [
+      "AT-MONTHLY-REPORT-EMAIL-2650-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/MONTHLY-REPORT-EMAIL-2650, change note docs/changes/MONTHLY-REPORT-EMAIL-2650.md, evidence docs/evidence/MONTHLY-REPORT-EMAIL-2650/, tests"
+    ],
+    "evidence": [
+      "2026-12-13 (MONTHLY-REPORT-EMAIL-2650): Built on pilot/MONTHLY-REPORT-EMAIL-2650 from origin/release/2632-all 2d186436f; not merged. PC only (no runner, no device, no lab, no real e-mail). No migration. Test counts in the change note; acceptance test NOT_RUN as a catalog record (the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

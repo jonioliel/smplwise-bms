@@ -260,13 +260,16 @@ def test_enabling_also_needs_system_configure(w, monkeypatch):
 
 @pytest.fixture()
 def mail(monkeypatch):
+    from smplwise.services import building_report_pdf as bpdf
     from smplwise.services import notify_email as ne
 
     sent: list[tuple[str, str, str]] = []
     cfg = ne.MailConfig("smtp.test", 587, "starttls", "", "arx@test.example", ("boss@test.example", "board@test.example"), "https://arx.test", None)
     monkeypatch.setattr(ne, "load_config", lambda conn, data_dir=None: cfg)
     monkeypatch.setattr(ne, "smtp_send", lambda c, to, r, deadline=None: sent.append((to, r.subject, r.text)))
-    return sent
+    bpdf.set_renderer(lambda model: b"%PDF-1.4 fake")  # MONTHLY-REPORT-EMAIL-2650: the attached PDF, without a render child
+    yield sent
+    bpdf.set_renderer(None)
 
 
 def enable(w, **cfg):

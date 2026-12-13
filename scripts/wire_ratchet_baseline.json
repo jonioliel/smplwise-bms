@@ -1,6 +1,6 @@
 {
  "about": "Response-model ratchet baseline (scripts/wire_ratchet.py, RESPONSE-MODELS-E-2480): unmodelled JSON routes per router module. The check fails when a count differs from its number here: above = a route without a wire model; below = lower the baseline with --update. Raising needs --allow-raise and a reason in the change note.",
- "total": 897,
+ "total": 895,
  "routers": {
   "access_control_calls": 3,
   "access_control_credentials": 4,
@@ -45,7 +45,7 @@
   "home_family": 14,
   "home_ticket_photo": 1,
   "incidents": 11,
-  "insights": 9,
+  "insights": 7,
   "intercom_listen": 1,
   "local_passkeys": 1,
   "local_privacy": 2,
