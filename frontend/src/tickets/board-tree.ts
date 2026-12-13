@@ -77,7 +77,7 @@ export class TicketBoardTree extends LitElement {
     .tw:focus-visible { outline: 2px solid var(--dv-focus); }
     .tw .ic { font-size: var(--sw-fs-lg); transition: transform var(--mm-motion, 160ms) ease; }
     .tw[aria-expanded='false'] .ic { transform: rotate(90deg); }
-    :host-context([dir='ltr']) .tw[aria-expanded='false'] .ic { transform: rotate(-90deg); }
+    :host(:dir(ltr)) .tw[aria-expanded='false'] .ic { transform: rotate(-90deg); }
   `];
 
   connectedCallback() {

@@ -135,7 +135,7 @@ export class NvrConfirm extends LitElement {
       font-weight: 800;
       letter-spacing: -0.02em;
     }
-    :host-context([dir='ltr']) .count {
+    :host(:dir(ltr)) .count {
       box-shadow: inset 4px 0 0 var(--sw-accent);
     }
     summary {

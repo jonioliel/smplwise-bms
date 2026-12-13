@@ -154,7 +154,7 @@ export const nvrBatchShellCss = css`
     /* the bar sits at the row's START edge: box-shadow offsets are physical, so RTL (the default) is the right edge */
     box-shadow: inset -4px 0 0 var(--sw-accent);
   }
-  :host-context([dir='ltr']) .sel[aria-checked='true'] {
+  :host(:dir(ltr)) .sel[aria-checked='true'] {
     box-shadow: inset 4px 0 0 var(--sw-accent);
   }
   .sel[aria-checked='true'] .nm {

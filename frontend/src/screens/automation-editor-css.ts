@@ -253,7 +253,7 @@ export const editorShared = [
       background-size: 16px;
       inline-size: 100%;
     }
-    :host-context([dir='ltr']) .selx {
+    :host(:dir(ltr)) .selx {
       background-position: right 10px center;
     }
     .selx.sm {
