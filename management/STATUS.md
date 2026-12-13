@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-13T09:10:13.345018+00:00
+Generated: 2026-12-13T09:20:01.805416+00:00
 
-Tasks: 941 | Requirements: 1055 | Tests: 1072 | Screens: 32
+Tasks: 942 | Requirements: 1056 | Tests: 1073 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 9
-- REVIEW: 356
+- REVIEW: 357
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 846
+- V1: 847
 - V2: 29
 - V3: 3
 
@@ -991,6 +991,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WHATS-NEW-2640](tasks/WHATS-NEW-2640.md) | V1 | REVIEW | A "What's new" card that really fills: the update screen's notes from the bundled changelog (no network) | — |
 | [FIX-2632-REVIEW](tasks/FIX-2632-REVIEW.md) | V1 | REVIEW | FIX-2632-REVIEW - the 2.63.2 code review findings: watched streams are not re-created, sync audit on change, forced rewrite, failed recorders shown | NMC-VIDEO-2632 |
 | [COLORFIX-FRAME-2633](tasks/COLORFIX-FRAME-2633.md) | V1 | REVIEW | Colour fix: no picture lost after a keyframe (unit guard before the metadata filter) | — |
+| [SW-TOGGLE-LTR-2640](tasks/SW-TOGGLE-LTR-2640.md) | V1 | REVIEW | Shared switch: the ON knob stays inside the track in the English (LTR) interface | — |
 | [HA-2701-READY-2640](tasks/HA-2701-READY-2640.md) | V1 | REVIEW | Home Assistant 2027.1 readiness: an orange health warning when the installed WisKey requirements cannot be met, and the legacy trigger behavior values in the automation compatibility scan (2.64.0 row) | WISKEY-BUNDLE-2631 |
 | [SETTINGS-SPLIT-2640](tasks/SETTINGS-SPLIT-2640.md) | V1 | REVIEW | Settings screen chunk split: tab rows load with their tab (2.63.x row) | — |
 | [RECORDING-PROOF-2640](tasks/RECORDING-PROOF-2640.md) | V1 | REVIEW | Recording proof: a nightly check per camera (gaps, days kept against a target), a morning alert, a monthly certificate | — |

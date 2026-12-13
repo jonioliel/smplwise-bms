@@ -69,7 +69,9 @@ export const areaQuickSheetStyles = [
         border-end-end-radius: var(--sw-r-xl);
         transform: translateX(var(--qc-out, 100%));
       }
-      :host-context([dir='ltr']) :host([mode='drawer']) .panel,
+      /* SW-TOGGLE-LTR-2640: was ":host-context([dir='ltr']) :host(...)", which never matched (:host has no ancestor in its own tree) and,
+         in Safari / Firefox (no :host-context), dropped this whole rule with the data-ltr fallback - the English drawer then slid from the wrong side */
+      :host([mode='drawer']:dir(ltr)) .panel,
       :host([mode='drawer'][data-ltr]) .panel {
         --qc-out: -100%;
       }

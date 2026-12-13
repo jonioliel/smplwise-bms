@@ -27553,6 +27553,31 @@
     "executed_at": null
   },
   {
+    "id": "AT-SW-TOGGLE-LTR-2640-1",
+    "requirement_ids": [
+      "R-SW-TOGGLE-LTR-2640-1"
+    ],
+    "task_ids": [
+      "SW-TOGGLE-LTR-2640"
+    ],
+    "title": "Shared switch: the ON knob stays inside the track in the English (LTR) interface",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "In the English interface (html dir=ltr) an ON sw-toggle draws its knob inside the track at the right end, in the regular size (18 px travel), the compact size (size=\"sm\", 14 px) and the Arx Soft skin's 51 x 31 switch (20 px); the LTR rules read the host's own direction (:dir(ltr)) instead of :host-context([dir='ltr'][checked]), which never matched because [checked] is on the host; a switch follows its nearest dir (an English block in a Hebrew page, a Hebrew block in an English page); every Hebrew (RTL) rule and transform is unchanged (-18 / -14 / -20 px), so Hebrew stays pixel-identical. The area quick sheet's English drawer rule reads :host([mode='drawer']:dir(ltr)) instead of the dead :host-context([dir='ltr']) :host(...), so Safari and Firefox keep the rule and its data-ltr fallback; no :host-context() in frontend/src puts a direction beside a host attribute or a :host after it. CSS only. Change note docs/changes/SW-TOGGLE-LTR-2640.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-13; NOT_RUN as a catalog record. Workstation results in docs/changes/SW-TOGGLE-LTR-2640.md.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
     "id": "AT-HA-2701-READY-2640-1",
     "requirement_ids": [
       "R-HA-2701-READY-2640-1"
