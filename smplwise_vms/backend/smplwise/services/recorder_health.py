@@ -305,6 +305,19 @@ def fresh(state: RecState, interval_s: int, now_ts: float) -> bool:
     return state.checked_at is not None and now_ts - state.checked_at <= STALE_PASSES * interval_s + 5
 
 
+def recorder_reachable(recorder_id: str, now_ts: float | None = None, interval_s: int | None = None) -> bool | None:
+    """SELF-HEAL-2660: the poller's FRESH verdict on the recorder itself - True answered, False unreachable, None no fresh check (never
+    polled, or the last check is older than STALE_PASSES intervals). Cache only, no device I/O."""
+    now_ts = now_ts or _now_ts()
+    with _LOCK:
+        st = STORE.get(recorder_id)
+        if st is None or st.checked_at is None or st.reachable is None:
+            return None
+        if now_ts - st.checked_at > STALE_PASSES * (interval_s or THRESHOLDS["interval_s"][0]) + 5:
+            return None
+        return bool(st.reachable)
+
+
 def channel_connected(recorder_id: str, channel: int, now_ts: float | None = None, interval_s: int | None = None) -> bool | None:
     """The fresh connectivity of one channel (None: no fresh reading says). Used by notify_sources.cameras_tick."""
     now_ts = now_ts or _now_ts()

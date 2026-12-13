@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-12T18:24:49.073304+00:00
+Generated: 2026-12-13T00:37:42.012939+00:00
 
-Tasks: 932 | Requirements: 1046 | Tests: 1063 | Screens: 32
+Tasks: 933 | Requirements: 1047 | Tests: 1064 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 8
-- REVIEW: 348
+- REVIEW: 349
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 837
+- V1: 838
 - V2: 29
 - V3: 3
 
@@ -987,3 +987,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CAMGEAR-2631](tasks/CAMGEAR-2631.md) | V1 | REVIEW | CAMGEAR-2631 - the single-camera screen froze on Provision-ISR recorder cameras (gear, quality, day timeline): a recorder clock label is never used as a time zone | — |
 | [NMC-VIDEO-2632](tasks/NMC-VIDEO-2632.md) | V1 | REVIEW | NMC live video: WebRTC answer bound, per-recorder stream sync, no needless go2rtc rewrites | — |
 | [RELEASE-2632-ALL](tasks/RELEASE-2632-ALL.md) | V1 | IN_PROGRESS | RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632) | — |
+| [SELF-HEAL-2660](tasks/SELF-HEAL-2660.md) | V1 | REVIEW | Self-healing cameras: a dropped camera is restarted by the system within the installer's limits, a ticket only if that did not help | — |

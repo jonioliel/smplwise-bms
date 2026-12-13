@@ -436,6 +436,30 @@ def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return None
 
 
+def _self_heal_check(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> dict[str, Any] | None:
+    # SELF-HEAL-2660: the automatic camera restart - off (the default), or on with its counts; a warning when a camera did not come back,
+    # when the tickets module is on without a department for its tickets, or when no supported recorder allows changes. No device I/O.
+    if ha_only:
+        return None
+    from . import self_heal
+    from .tickets import access as taccess, store as tstore
+
+    cfg = self_heal.read_settings(conn)
+    if not cfg["enabled"]:
+        return _check("self_heal", t("health.self_heal.label"), "off", t("health.self_heal.off"), enabled=False)
+    s = self_heal.summary(conn)
+    recs = {str(r[0] or "nvr-1") for r in conn.execute("SELECT DISTINCT recorder_id FROM cameras WHERE enabled = 1 AND channel IS NOT NULL "
+                                                         "AND COALESCE(recorder_id, '') <> 'standalone'").fetchall()}
+    able = any(sup and writes for sup, writes, _v in (self_heal.recorder_caps(settings, rid) for rid in recs))
+    dept = cfg["ticket_department_id"]
+    no_dept = taccess.module_on(conn) and (not dept or not (tstore.department(conn, dept) or {}).get("active"))
+    detail = cat(t("health.self_heal.detail", attempts=s["attempts_24h"], recovered=s["recovered_24h"], waiting=s["watching"] + s["rebooting"]),
+                 t("health.self_heal.escalated", n=s["escalated"]) if s["escalated"] else "", t("health.self_heal.no_department") if no_dept else "",
+                 "" if able else t("health.self_heal.no_writes"))
+    status = "warn" if (s["escalated"] or no_dept or not able) else "ok"
+    return _check("self_heal", t("health.self_heal.label"), status, detail, enabled=True, **s, no_department=bool(no_dept), can_restart=able)
+
+
 def _secret_options_check() -> dict[str, Any] | None:
     # 2.6.3 transitional (delta review S-1): a former secret option still holds a value in the add-on configuration (names only)
     from . import secrets_store
@@ -506,7 +530,8 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _event_checks(settings, conn, ha_only)
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
-    for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn)):
+    for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn),
+                  _self_heal_check(settings, conn, ha_only)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status

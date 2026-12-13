@@ -1996,6 +1996,7 @@ export class SystemDiagnostics extends LitElement {
       ${this.renderModuleHealth()}
       ${r.mode !== 'ha_only' ? html`<recorder-health-panel ?manage=${this.canEdit}></recorder-health-panel>` : nothing}
       ${r.mode !== 'ha_only' && this.canEdit ? html`<camera-image-health-settings></camera-image-health-settings>` : nothing}
+      ${r.mode !== 'ha_only' ? html`<self-heal-panel></self-heal-panel>` : nothing}
       ${this.renderLogExport()}
     </div>`;
   }
