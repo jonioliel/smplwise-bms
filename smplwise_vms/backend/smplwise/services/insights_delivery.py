@@ -44,7 +44,7 @@ Review fixes (MONTHLY-REPORT-EMAIL-2650, Fable review):
 * a message the server may have taken (the whole message was written, then a timeout or a reset before its answer: MailError.may_have_left)
   is `failed / unknown_outcome`, never retried automatically - only a manager's "did not arrive - send again" (confirmed on the card) sends
   it again. Only a failure where nothing can have left is retried (RETRY_STEPS_MIN).
-* an upgrade widens nothing: a delivery stored before 2.65 reads `attach_pdf` False and keeps exactly the sections it was set up with
+* an upgrade widens nothing: a delivery stored before 2.64.0 reads `attach_pdf` False and keeps exactly the sections it was set up with
   (`sections_known`, `delivery_sections`) until a manager saves the report's section choice; the card says so in one quiet line.
 * a month whose send time fell in the previous local month while the server was down is sent late in the first LATE_DAYS days of this month
   (the log marks it "sent late"), after that recorded as `skipped / missed` (`missed`).
@@ -59,7 +59,7 @@ import json
 import logging
 import sqlite3
 import time
-from typing import Any
+from typing import Any, Callable
 
 from ..db import Database, get_setting, new_id, set_setting
 from ..rbac import INSTALLATION, authorize, bindings_of
@@ -143,10 +143,10 @@ def load(conn: sqlite3.Connection) -> dict[str, Any]:
     out.update({k: doc[k] for k in DEFAULTS if k in doc})
     out["enabled"] = out["enabled"] is True
     if not isinstance(doc.get("attach_pdf"), bool):
-        out["attach_pdf"] = False  # review 2: stored before 2.65 - nobody chose the file yet; a delivery set up from 2.65 on stores its choice
+        out["attach_pdf"] = False  # review 2: stored before 2.64.0 - nobody chose the file yet; a delivery set up from 2.64.0 on stores its choice
     known = doc.get("sections_known")
     if not isinstance(known, list) or any(not isinstance(x, str) for x in known):
-        out["sections_known"] = list(ic.LEGACY_SECTIONS)  # review 2: stored before 2.65 - set up with the sections 2.64 had
+        out["sections_known"] = list(ic.LEGACY_SECTIONS)  # review 2: stored before 2.64.0 - set up with the sections 2.63 had
     return out
 
 
@@ -553,6 +553,52 @@ def delivery_sections(conn: sqlite3.Connection) -> tuple[list[str], list[str]]:
     return [s for s in chosen if s in known] or ["summary"], [s for s in chosen if s not in known]
 
 
+def certificate_of(db: Database, settings: Any, month: str, lang: str, room: int, cache: dict[tuple[str, str], Any] | None = None) -> Any | None:
+    """2.64.0 (one release with RECORDING-CERT-2650): the month's signed recording certificate as a second attachment, through that row's
+    pull `recording_certificate.attachment(db, settings, month, lang) -> (file name, PDF bytes) | None`. Degrades cleanly to None - the mail
+    then goes with the report alone - when that module is not in this build, has no such hook, has no certificate for the month, cannot
+    make its PDF now, or raises; and when the certificate does not fit in `room` (the bytes left under the one attachment cap, so the
+    message never grows past the size the mail channel accepts). The reader of a certificate needs `reports.building`, which every
+    recipient of the report already holds. One pull per (month, language) per pass (`cache`)."""
+    from . import notify_email as ne
+
+    if settings is None:
+        return None
+    key = (month, lang)
+    if cache is not None and key in cache:
+        got = cache[key]
+    else:
+        got = None
+        try:
+            from . import recording_certificate as rc  # RECORDING-CERT-2650; absent from a build without it
+        except ImportError:
+            rc = None
+        hook = getattr(rc, "attachment", None) if rc is not None else None
+        if callable(hook):
+            try:
+                answer = hook(db, settings, month, lang)
+                if answer:
+                    name, data = answer
+                    if isinstance(data, (bytes, bytearray)) and bytes(data[:5]) == b"%PDF-" and isinstance(name, str) and name.isascii():
+                        got = ne.Attachment(name, bytes(data))
+            except Exception:  # noqa: BLE001 - the report goes without the certificate, never fails because of it
+                log.warning("insights delivery: the recording certificate of %s could not be attached", month)
+        if cache is not None:
+            cache[key] = got
+    return got if got is not None and len(got.data) <= room else None
+
+
+def _signs_ltr(lang: str) -> Callable[[str], str]:
+    """In a Hebrew line a leading "+" / "-" or a currency sign lands on the far side of its number in a mail or chat client too ("6.8%-"):
+    the fallback PDF's left-to-right mark before each signed number, amount and percentage (building_report_engine._rtl_numbers, review
+    4) fixes the text and the HTML body and the WhatsApp text alike. An English line is left as it is."""
+    if lang != "he":
+        return lambda text: text
+    from .building_report_engine import _rtl_numbers
+
+    return _rtl_numbers
+
+
 def whatsapp_text(model: dict[str, Any]) -> str:
     from . import building_report as rep
     from .notify_whatsapp import TEXT_MAX, clean
@@ -561,12 +607,16 @@ def whatsapp_text(model: dict[str, Any]) -> str:
     L = rep.LABELS[lang]
     foot = "הדוח המלא (PDF) זמין ב-Arx." if lang == "he" else "The full PDF report is available in Arx."
     lines = [f'{L["title"]} · ⁦{model["month"]}⁩']
-    lines += [f'{clean(x["title"], 30)}: {clean(x["text"], 120)}' for x in model["data"].get("summary") or []]
+    signs = _signs_ltr(lang)  # after `clean`, which strips every bidi mark
+    lines += [f'{clean(x["title"], 30)}: {signs(clean(x["text"], 120))}' for x in model["data"].get("summary") or []]
+    quiet = rep.nothing_line(model)  # owner 13.12: the empty sections in one short line, never one line each
+    if quiet:
+        lines.append(clean(quiet, 200))
     out = "\n".join([*lines, foot])
     return out if len(out) <= TEXT_MAX else "\n".join([*lines[:1], *lines[1:][: max(0, TEXT_MAX // 60)], foot])[:TEXT_MAX]
 
 
-def email_message(model: dict[str, Any], link_base: str = "", pdf: bytes | None = None, *, test: bool = False) -> Any:
+def email_message(model: dict[str, Any], link_base: str = "", pdf: bytes | None = None, *, test: bool = False, extra: tuple[Any, ...] = ()) -> Any:
     """NOTIFY-LANG-SENDERS-2520: an English report mail is English through and through - the footer, no right-to-left marks, a left-to-right
     page (before, it carried the Hebrew footer and a right-to-left page). MONTHLY-REPORT-EMAIL-2650: `pdf` = the full report attached (the
     note says so); the summary lines are the report's own (also when the summary section is not chosen); `test` marks the subject."""
@@ -578,11 +628,17 @@ def email_message(model: dict[str, Any], link_base: str = "", pdf: bytes | None 
     lang = model["lang"]
     L = rep.LABELS[lang]
     summary = model["data"].get("summary") or rep.summary(model["data"], lang)
-    rows = [(x["title"], x["text"]) for x in summary]
+    signs = _signs_ltr(lang)
+    rows = [(x["title"], signs(x["text"])) for x in summary]
+    quiet = rep.nothing_parts(model)  # owner 13.12: the sections with nothing to report, named once in one short line at the end
+    if quiet:
+        rows.append(quiet)
     site = ((model.get("site") or {}).get("name") or "").strip()
     intro = f'{L["month"]}: {model["month"]}' + (f" · {site}" if site else "")
     if pdf is not None:
         note = "הדוח המלא מצורף כקובץ PDF." if lang == "he" else "The full report is attached as a PDF."
+        if extra:  # RECORDING-CERT-2650 (same release): the month's signed recording certificate goes along
+            note += " " + ("גם תעודת ההקלטה החתומה של החודש מצורפת." if lang == "he" else "The month's signed recording certificate is attached too.")
     else:
         note = "הדוח המלא (PDF) זמין להורדה ב-Arx." if lang == "he" else "The full PDF report is available for download in Arx."
     link = f"{link_base}/#/tickets/reports/building" if link_base else ""
@@ -592,7 +648,7 @@ def email_message(model: dict[str, Any], link_base: str = "", pdf: bytes | None 
     mark = ("[בדיקה] " if lang == "he" else "[Test] ") if test else ""
     # review 9: one header line whatever the site name holds (a line break in it would fail every row as `invalid`)
     subject = ne.oneline(f'{mark}Arx · {L["title"]} {model["month"]}' + (f" · {site}" if site else ""), ne.MAX_SUBJECT)
-    files = (ne.Attachment(rep.filename(model), pdf),) if pdf is not None else ()
+    files = ((ne.Attachment(rep.filename(model), pdf), *extra) if pdf is not None else ())
     title = f'{L["title"]} · {month_name(model["month"], lang)}'
     return ne.Rendered(subject, text, ne._page(title, rows, "info", link, footer, f"{intro} · {note}", cta=False, lang=lang), files)
 
@@ -737,7 +793,8 @@ def pdf_of(model: dict[str, Any], cache: dict[str, tuple[bytes | None, str | Non
 
 
 def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetime, out: dict[str, int], store: Any,
-                   pdfs: dict[str, tuple[bytes | None, str | None]] | None = None, water_store: Any = None) -> None:
+                   pdfs: dict[str, tuple[bytes | None, str | None]] | None = None, water_store: Any = None, settings: Any = None,
+                   certs: dict[tuple[str, str], Any] | None = None) -> None:
     from . import notify_email as ne
     from .notify_visibility import principal_of
 
@@ -771,7 +828,8 @@ def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetim
     if why in PDF_TRANSIENT and int(row["attempts"] or 0) + 1 < MAX_ATTEMPTS:
         _retry_or_fail(db, row, why, ts, now, out)  # nothing left yet: the render is tried again with the row (the last attempt sends the text)
         return
-    mail = email_message(model, cfg.link_base, pdf)
+    cert = certificate_of(db, settings, month, row["lang"], ne.MAX_ATTACHMENT_BYTES - len(pdf), certs) if pdf is not None else None
+    mail = email_message(model, cfg.link_base, pdf, extra=(cert,) if cert is not None else ())
     _begin_send(db, row, ts)  # CU3-09: committed "may have left" before the hand-over (raises _ClaimLost: nothing sent)
     try:
         ne.smtp_send(cfg, target, mail)
@@ -856,8 +914,9 @@ def _still_wanted(db: Database, rows: list[dict[str, Any]], cfg: dict[str, Any] 
     return keep
 
 
-def process(db: Database, now_ts: float | None = None, store: Any = None, water_store: Any = None) -> dict[str, int]:
-    """One pass: plan the month when it is due, then send the due rows (WhatsApp only inside the installation's send hours)."""
+def process(db: Database, now_ts: float | None = None, store: Any = None, water_store: Any = None, settings: Any = None) -> dict[str, int]:
+    """One pass: plan the month when it is due, then send the due rows (WhatsApp only inside the installation's send hours). `settings`
+    lets the e-mail pull the month's recording certificate (`certificate_of`; without it the report goes alone)."""
     from .tickets import hours
     from .tickets import messaging as tmsg
 
@@ -883,6 +942,7 @@ def process(db: Database, now_ts: float | None = None, store: Any = None, water_
             return out
     rows = _still_wanted(db, rows, cfg, ts, out, report_off)
     pdfs: dict[str, tuple[bytes | None, str | None]] = {}  # MONTHLY-REPORT-EMAIL-2650: one render per distinct report in this pass
+    certs: dict[tuple[str, str], Any] = {}  # 2.64.0: one recording-certificate pull per (month, language) in this pass
     for r in rows:
         if r["channel"] == "whatsapp" and not hours.in_window(now, window, tz):
             _finish(db, r["id"], "held", "send_hours", ts, not_before=iso_utc(hours.next_opening(now, window, tz)))
@@ -892,7 +952,7 @@ def process(db: Database, now_ts: float | None = None, store: Any = None, water_
             continue  # another pass took it, or it left the due states meanwhile
         try:
             if r["channel"] == "email":
-                _deliver_email(db, r, ts, now, out, store, pdfs, water_store)
+                _deliver_email(db, r, ts, now, out, store, pdfs, water_store, settings, certs)
             else:
                 _deliver_whatsapp(db, r, ts, now, out, store, water_store)
         except _ClaimLost:
@@ -918,7 +978,8 @@ class Refused(Exception):
         self.code = code
 
 
-def send_test(db: Database, principal: Any, user_id: str, to: str, now_ts: float, store: Any = None, water_store: Any = None) -> dict[str, Any]:
+def send_test(db: Database, principal: Any, user_id: str, to: str, now_ts: float, store: Any = None, water_store: Any = None,
+              settings: Any = None) -> dict[str, Any]:
     """The previous month's report, by e-mail, now: to the caller's own address (`to` = "me") or to one notification address (`to` = its
     key), built with the CALLER's permissions, the PDF attached when the delivery attaches it. Raises Refused(code): `email_not_configured`,
     `no_address` (no own e-mail / an unknown key), `not_permitted` (the caller may not read the report). Never stored in the monthly ledger;
@@ -947,7 +1008,9 @@ def send_test(db: Database, principal: Any, user_id: str, to: str, now_ts: float
     pdf, why = pdf_of(model) if cfg["attach_pdf"] else (None, None)
     status, reason = "sent", why
     try:
-        ne.smtp_send(mail_cfg, target, email_message(model, mail_cfg.link_base, pdf, test=True), deadline=time.monotonic() + ne.TEST_DEADLINE_S)
+        cert = certificate_of(db, settings, month, model["lang"], ne.MAX_ATTACHMENT_BYTES - len(pdf)) if pdf is not None else None
+        ne.smtp_send(mail_cfg, target, email_message(model, mail_cfg.link_base, pdf, test=True, extra=(cert,) if cert is not None else ()),
+                     deadline=time.monotonic() + ne.TEST_DEADLINE_S)
     except ne.MailError as e:
         status, reason = "failed", "unknown_outcome" if e.may_have_left else e.kind  # review 1: it may still arrive
     except Exception:  # noqa: BLE001 - the test answers what happened, never a traceback
@@ -996,7 +1059,7 @@ def janitor(db: Database, settings: Any = None, now_ts: float | None = None) -> 
             store = st.store_for(settings)
         if (Path(settings.data_dir) / wm.FILE_NAME).exists():  # MONTHLY-REPORT-EMAIL-2650: the water section
             water_store = wm.store_for(settings)
-    out = process(db, t, store, water_store)
+    out = process(db, t, store, water_store, settings)
     with db.connection(label="insights.delivery.prune") as conn:
         cutoff = iso_utc(dt.datetime.fromtimestamp(t - 400 * 86400, dt.timezone.utc))
         conn.execute("DELETE FROM insights_report_sends WHERE finished_at IS NOT NULL AND finished_at < ?", (cutoff,))

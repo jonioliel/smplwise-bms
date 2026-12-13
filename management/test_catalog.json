@@ -27460,7 +27460,7 @@
     "task_ids": [
       "MONTHLY-REPORT-EMAIL-2650"
     ],
-    "title": "Full monthly building-manager report by e-mail (2.65 row)",
+    "title": "Full monthly building-manager report by e-mail (2.64.0 row)",
     "kind": "unit/integration",
     "preconditions": [
       "Build tied to a recorded commit",
@@ -27469,9 +27469,9 @@
     "procedure": [
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
-    "expected": "The new sections, the no_data omission, the printed layout (cover, contents with page numbers, page X of Y, RTL), the e-mail with the PDF through the existing outgoing-mail channel, the recipients and their permissions, the DST-safe schedule, the retry, the delivery log, the test send and the audit behave as scoped in docs/changes/MONTHLY-REPORT-EMAIL-2650.md; target 2.65.",
+    "expected": "The new sections, the no_data omission, the printed layout (cover, contents with page numbers, page X of Y, RTL), the e-mail with the PDF through the existing outgoing-mail channel, the recipients and their permissions, the DST-safe schedule, the retry, the delivery log, the test send and the audit behave as scoped in docs/changes/MONTHLY-REPORT-EMAIL-2650.md; empty sections are left out and named in one line at the end (owner 13.12); the month's recording certificate goes along when RECORDING-CERT-2650 is in the build; target 2.64.0 (combined release).",
     "status": "NOT_RUN",
-    "notes": "Registered 2026-12-13; NOT_RUN as a catalog record. Review fixes 2026-12-13 add tests/test_monthly_report_review_2650.py (change note section 10); PC results in the change note, the runner gate is still the proof.",
+    "notes": "Registered 2026-12-13; NOT_RUN as a catalog record. Review fixes 2026-12-13 add tests/test_monthly_report_review_2650.py (change note section 10); PC results in the change note, the runner gate is still the proof. Owner rule 13.12 (empty sections in one end line), the recording-certificate attachment and the report render budget: change note 10.12-10.16.",
     "commit": null,
     "environment": null,
     "evidence": [],

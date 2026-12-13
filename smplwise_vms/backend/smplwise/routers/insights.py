@@ -303,7 +303,8 @@ def test_delivery(request: Request, body: DeliveryTestIn, principal: Principal =
         err = ApiError(429, "rate_limited", "יותר מדי בדיקות. נסו שוב בעוד דקה.", retryable=True, details={"retry_after_s": secs, "message_en": "Too many tests. Try again in a minute."})
         return JSONResponse(status_code=429, content=err.payload(rid(request) or ""), headers={"Retry-After": str(secs)})
     try:
-        out = dl.send_test(request.app.state.db, principal, principal.user_id, body.to, now_ts(), _store(request), _water_store(request))
+        out = dl.send_test(request.app.state.db, principal, principal.user_id, body.to, now_ts(), _store(request), _water_store(request),
+                           settings=settings_of(request))
     except dl.Refused as e:
         status, he, en = TEST_REFUSED[e.code]
         audit(conn, actor=principal, action="reports.building.delivery.test", decision="denied" if status == 403 else "allowed",

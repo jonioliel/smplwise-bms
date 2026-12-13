@@ -26,7 +26,7 @@ const model = (o: { lang?: string; month?: string; omitted?: { section: string; 
     temperature: { units: [{ name: 'חדר שרתים', alarms: 3, warnings: 1, out_min: 160, offline: 0 }], alarms: 3, out_min: 160 },
     doors: { configured: true, total: { openings: 412, explained: 406, unexplained: 4, unverifiable: 2 }, ranking: [], doors: [{ name: 'דלת אחורית', openings: 64, unexplained: 3, unverifiable: 0 }, { name: 'יציאה לגג', openings: 38, unexplained: 0, unverifiable: 2 }] },
     cameras: { events: 1284, minutes: 90, top: [{ name: 'לובי', count: 311, minutes: 40 }] },
-    // MONTHLY-REPORT-EMAIL-2650: the 2.65 sections
+    // MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections
     costs: { totals: [{ currency: 'ILS', approved_minor: 1840000, pending_minor: 245000, claims: 14, tickets: 11, labor_minor: 920000, parts_minor: 610000, travel_minor: 120000, other_minor: 190000 }],
       departments: [{ name: 'אחזקה', currency: 'ILS', approved_minor: 1210000, pending_minor: 245000, claims: 9 }, { name: 'חשמל', currency: 'ILS', approved_minor: 630000, pending_minor: 0, claims: 5 }], claims: 14 },
     water: { available: true, meters: [{ name: 'מונה ראשי', m3: 412.6, prev_m3: 398.1, last_year_m3: 455.2, coverage: 100 }], total_m3: 412.6, prev_total_m3: 398.1, change_pct: 3.6,
@@ -72,7 +72,7 @@ const ENTITIES = [ent('binary_sensor.back', 'דלת אחורית', 'binary_senso
 
 interface Mock { calls: { method: string; path: string; body: unknown }[]; }
 interface MockOpts { canEnable?: boolean; emailReady?: boolean; status?: Record<string, boolean>; report?: 'ok' | 'empty' | 'error' | 'off' | 'slow'; doors?: 'ok' | 'empty' | 'off'; saveError?: boolean; pdf?: number; perms?: string[];
-  enabled?: boolean; log?: boolean | 'more'; testAnswer?: 'sent' | 'text' | 'failed' | 'rate'; held?: boolean; unknown?: number }
+  enabled?: boolean; log?: boolean | 'more'; testAnswer?: 'sent' | 'text' | 'failed' | 'rate'; held?: boolean; unknown?: number; omitted?: { section: string; reason: string }[] }
 
 async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
   const mock: Mock = { calls: [] };
@@ -177,7 +177,7 @@ async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
       if (o.report === 'error') return err(route, 500, 'internal', 'שגיאה');
       if (o.report === 'slow') await new Promise((r) => setTimeout(r, 1500));
       const lang = u.searchParams.get('lang') ?? 'he';
-      return json(route, model({ lang, month: u.searchParams.get('month') ?? '2026-09', empty: o.report === 'empty' }));
+      return json(route, model({ lang, month: u.searchParams.get('month') ?? '2026-09', empty: o.report === 'empty', omitted: o.omitted }));
     }
     if (p === 'reports/building.pdf') {
       if (o.pdf) return err(route, o.pdf, 'pdf_render_failed', 'לא ניתן להפיק את הדוח כרגע.');
@@ -422,6 +422,15 @@ test.describe('insights - settings', () => {
     await expect(page.locator('[data-log-retry]')).toHaveCount(0);
   });
 
+  test('owner 13.12: an empty section has no row in the not-included card; one short line names the empty ones', async ({ page }) => {
+    await install(page, { omitted: [{ section: 'water', reason: 'no_data' }, { section: 'cameras', reason: 'not_permitted' }, { section: 'incidents', reason: 'no_data' }] });
+    await page.goto(url('/tickets/reports/building'));
+    await expect(page.locator('[data-omitted-row="cameras"]')).toContainText('אין הרשאה');
+    await expect(page.locator('[data-omitted-row="water"], [data-omitted-row="incidents"]')).toHaveCount(0);
+    await expect(page.locator('[data-nothing]')).toHaveText('אין מה לדווח החודש: מים, אירועים');
+    await expect(page.locator('[data-omitted]')).not.toContainText('אין נתונים');
+  });
+
   test('review fixes: a row being sent says so, a late month is marked, every reason has words', async ({ page }) => {
     await install(page, { enabled: true, log: 'more' });
     await page.goto(url('/system/infra/insights'));
@@ -529,7 +538,7 @@ test('shots', async ({ page }) => {
   }
 });
 
-// MONTHLY-REPORT-EMAIL-2650: the delivery card (on, with a log) and the report's 2.65 sections; skipped unless SW_SHOTS_DIR is set
+// MONTHLY-REPORT-EMAIL-2650: the delivery card (on, with a log) and the report's 2.64.0 sections; skipped unless SW_SHOTS_DIR is set
 test('shots 2650', async ({ page }) => {
   const dir = process.env.SW_SHOTS_DIR;
   test.skip(!dir, 'SW_SHOTS_DIR not set');

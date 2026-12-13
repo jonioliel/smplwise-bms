@@ -198,6 +198,7 @@ export const insightCss = css`
   .omitted .o { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; border-block-end: 1px solid var(--sw-border); min-block-size: 44px; flex-wrap: wrap; }
   .omitted .o:last-child { border-block-end: 0; }
   .omitted .o span:first-child { color: var(--sw-text-2); }
+  .nothing-line { margin-block: 12px 0; padding-inline: 4px; }
   .reason { color: var(--sw-text-3); font-size: var(--sw-fs-sm); display: inline-flex; gap: 6px; align-items: center; }
   .reason sw-icon { inline-size: 14px; block-size: 14px; }
 

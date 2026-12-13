@@ -25,6 +25,7 @@ export const en = {
   generatedAt: 'Generated {t}',
   vsMonth: 'Compared with {m}',
   omittedTitle: 'Not included',
+  nothingLine: 'Nothing to report this month: {list}',
   reason_not_permitted: 'No permission',
   reason_module_off: 'The module is off',
   reason_switch_off: 'The switch is off',

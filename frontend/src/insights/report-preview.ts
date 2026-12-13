@@ -21,7 +21,7 @@ interface PreviewOptions {
 
 const th = (lang: IxLang, k: IxKey, cls = '') => html`<th class=${cls}>${ix(k, undefined, lang)}</th>`;
 
-/** MONTHLY-REPORT-EMAIL-2650: the 2.65 sections draw the shared table (bare inside the section, read only; a few short columns keep
+/** MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections draw the shared table (bare inside the section, read only; a few short columns keep
  * their grid on a phone). `hook` names it for the specs. */
 function grid<R extends object>(cols: TableColumn<R>[], rows: readonly R[], hook: string): TemplateResult {
   const keyed = rows.map((r, i) => ({ id: String(i), ...r }));
@@ -163,7 +163,7 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
           : html`<div class="muted">${T('none')}</div>`,
       };
     }
-    // MONTHLY-REPORT-EMAIL-2650: the 2.65 sections (each is in the model only when it holds data - an empty one is `no_data`)
+    // MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections (each is in the model only when it holds data - an empty one is `no_data`)
     case 'water': {
       const x = d.water;
       if (!x) return { head, body: nothing };

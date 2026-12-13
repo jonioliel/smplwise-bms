@@ -1,4 +1,4 @@
-"""MONTHLY-REPORT-EMAIL-2650: the sections the monthly building report gained in 2.65 and the rule that keeps an empty section out of it.
+"""MONTHLY-REPORT-EMAIL-2650: the sections the monthly building report gained in 2.64.0 and the rule that keeps an empty section out of it.
 
 New sections (each from data Arx already keeps; nothing is asked of a device or of Home Assistant):
 
@@ -67,7 +67,7 @@ LABELS_EXTRA: dict[str, dict[str, str]] = {
         "why_short_history": "היסטוריית ההתראות שמורה לפחות ממחצית החודש, ולכן הזמינות לא נמדדה",
         "cost_split_scaled": "פירוט לפי סוג (יחסי לסכום שאושר)",
         # the cover, the contents and the reasons a section was left out
-        "cover_period": "תקופת הדוח", "cover_prepared": "הופק", "contents": "בדוח הזה", "omitted_title": "לא נכללו בדוח",
+        "cover_period": "תקופת הדוח", "cover_prepared": "הופק", "contents": "בדוח הזה", "omitted_title": "לא נכללו בדוח", "nothing_title": "אין מה לדווח החודש",
         "why_not_permitted": "אין הרשאה לפרק הזה", "why_module_off": "המודול כבוי באתר", "why_switch_off": "הפרק כבוי בהגדרות",
         "why_no_data": "לא היו נתונים בחודש הזה", "page_of": "עמוד {n} מתוך {total}", "highlights": "עיקרי החודש",
         "daily_kwh": "צריכה יומית (קוט״ש)", "avg_line": "הקו המקווקו: הממוצע היומי", "no_camera_faults": "לא היו תקלות מצלמה או מקליט בחודש הזה.",
@@ -98,7 +98,7 @@ LABELS_EXTRA: dict[str, dict[str, str]] = {
         "why_source_off": "The camera disconnection alerts are off, so availability was not measured",
         "why_short_history": "The alert history covers less than half of the month, so availability was not measured",
         "cost_split_scaled": "Split by kind (in proportion to the approved amount)",
-        "cover_period": "Report period", "cover_prepared": "Generated", "contents": "In this report", "omitted_title": "Not included in this report",
+        "cover_period": "Report period", "cover_prepared": "Generated", "contents": "In this report", "omitted_title": "Not included in this report", "nothing_title": "Nothing to report this month",
         "why_not_permitted": "No permission for this section", "why_module_off": "The module is off at this site", "why_switch_off": "The section is off in the settings",
         "why_no_data": "There was no data this month", "page_of": "Page {n} of {total}", "highlights": "The month at a glance",
         "daily_kwh": "Daily consumption (kWh)", "avg_line": "Dashed line: the daily average", "no_camera_faults": "There were no camera or recorder faults this month.",

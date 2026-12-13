@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import {
   ALL_PLACES, BOUNDS, LOG_REASONS, REASON_ICON, canGoNext, chosen, customRange, defaultMonth, doorCounts, doorLines, fmtChange, fmtHM, fmtMoney, fmtMS, fmtPct, fromForm, inPlace,
-  logRowView, monthLabel, numErrors, pickable, picksDoc, placeTree, reasonWords, reportEmpty, reportFigures, shiftMonth, storedPicks, timelineSpan, toForm, wasteCounts, wasteLines,
+  logRowView, monthLabel, numErrors, pickable, picksDoc, placeTree, reasonWords, reportEmpty, reportFigures, shiftMonth, splitOmitted, storedPicks, timelineSpan, toForm,
+  wasteCounts, wasteLines,
 } from '../src/insights/model';
 import { IX_KEYS, IX_TABLES, ix } from '../src/i18n/insights';
 import { LEGACY_SECTION_IDS, SECTION_IDS, fieldErrors, isOff, type DoorsAnswer, type InsightSettings, type ReportModel, type WasteAnswer } from '../src/api/insights';
@@ -68,7 +69,7 @@ test('stored section picks survive junk', () => {
 test('MONTHLY-REPORT-EMAIL-2650: a section added later joins an old choice once; one left out later stays out', () => {
   const added = SECTION_IDS.filter((s) => !LEGACY_SECTION_IDS.includes(s));
   expect(added).toEqual(['costs', 'water', 'incidents', 'uptime']);
-  // a choice saved before 2.65 (a plain array, made from the old nine): the new sections are picked
+  // a choice saved before 2.64.0 (a plain array, made from the old nine): the new sections are picked
   expect([...storedPicks('["tickets","doors"]', SECTION_IDS, LEGACY_SECTION_IDS)].sort()).toEqual(['tickets', 'doors', ...added].sort());
   // saved from every section, water left out: it stays out
   const doc = picksDoc(new Set(SECTION_IDS.filter((s) => s !== 'water')), SECTION_IDS);
@@ -257,4 +258,16 @@ test('MONTHLY-REPORT-EMAIL-2650 review: the confirmation, the quiet line and the
     expect(ix(`reason_${r}`, undefined, 'he')).not.toBe(`reason_${r}`);
     expect(ix(`reason_${r}`, undefined, 'en')).not.toBe(`reason_${r}`);
   }
+});
+
+test('owner 13.12: an empty section gets no row - the empty ones are named once in one short line', () => {
+  const om: ReportModel['omitted'] = [
+    { section: 'summary', reason: 'no_data' }, { section: 'water', reason: 'no_data' }, { section: 'costs', reason: 'not_permitted' }, { section: 'incidents', reason: 'no_data' },
+  ];
+  const he = splitOmitted(om, 'he');
+  expect(he.listed).toEqual([{ section: 'costs', reason: 'not_permitted' }]);
+  expect(he.quiet).toBe('אין מה לדווח החודש: מים, אירועים');  // the summary is not a module: never named
+  expect(splitOmitted(om, 'en').quiet).toBe('Nothing to report this month: Water, Incidents');
+  expect(splitOmitted([{ section: 'costs', reason: 'module_off' }], 'he')).toEqual({ listed: [{ section: 'costs', reason: 'module_off' }], quiet: '' });
+  expect(splitOmitted(null)).toEqual({ listed: [], quiet: '' });
 });

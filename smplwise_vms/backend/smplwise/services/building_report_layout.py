@@ -82,6 +82,7 @@ section.s {{ margin: 0 0 9mm; }}
 h2 {{ font-size: 13pt; font-weight: 700; margin: 0 0 3mm; padding-bottom: 1.5mm; border-bottom: 0.6pt solid #d5dbe6; break-after: avoid; }}
 h3, h3.sub {{ font-size: 9pt; font-weight: 700; color: #5b6a85; margin: 4mm 0 1.5mm; break-after: avoid; }}
 .sub {{ color: #5b6a85; font-size: 8.5pt; }}
+.nothing {{ margin-top: 6mm; break-inside: avoid; }}
 .lede {{ margin: 0 0 3mm; font-size: 9.5pt; }}
 .kpis {{ display: flex; gap: 5mm; margin: 0 0 4mm; break-inside: avoid; }}
 .kpis div {{ flex: 1; border-top: 0.6pt solid #d5dbe6; padding-top: 1.5mm; }}
@@ -195,9 +196,10 @@ def _cover(model: dict[str, Any], L: dict[str, str], lang: str, title: str) -> s
         rows = "".join("<tr>" + cells[i] + '<td class="gap"></td>' + (cells[i + half] if i + half < len(cells) else '<td></td><td class="pg"></td>') + "</tr>"
                        for i in range(half))
         parts.append(f'<h2 class="cv-h">{E(L["contents"])}</h2><table class="toc">{rows}</table>')
-    if model["omitted"]:
+    listed = br.listed_omitted(model)  # owner 13.12: an empty section gets no row here; it is named once at the end of the report
+    if listed:
         rows = "".join(f'<tr><td class="k">{E(L.get(o["section"], o["section"]))}</td><td>{E(L.get("why_" + o["reason"], o["reason"]))}</td></tr>'
-                       for o in model["omitted"])
+                       for o in listed)
         parts.append(f'<h2 class="cv-h">{E(L["omitted_title"])}</h2><table class="om">{rows}</table>')
     gen = dt.datetime.fromtimestamp(model["generated"], dt.timezone.utc)
     parts.append(f'<p class="cv-foot">{E(L["site"])} · {E(L["cover_prepared"])} <span class="n">{gen.astimezone(tz):%d.%m.%Y %H:%M}</span> · '
@@ -221,7 +223,7 @@ def _table(head: list[str], rows: list[list[str]]) -> str:
 
 
 def body_of(s: str, d: dict[str, Any], lang: str) -> str:
-    """The body of one section: the 2.65 sections and the charted ones here, every other section as building_report prints it."""
+    """The body of one section: the 2.64.0 sections and the charted ones here, every other section as building_report prints it."""
     L = br.LABELS[lang]
     avg = L["avg_line"]
     if s == "energy" and d.get("available"):
@@ -312,6 +314,9 @@ def html_of(model: dict[str, Any]) -> str:
         else:
             body = body_of(s, d, lang)
         parts.append(f'<section class="s" id="s-{E(s)}" data-section="{E(s)}"><h2>{E(L.get(s, s))}</h2>{body}</section>')
+    quiet = br.nothing_line(model)
+    if quiet:  # owner 13.12: the empty sections, named once in one short line at the very end
+        parts.append(f'<p class="sub nothing" data-nothing>{E(quiet)}</p>')
     direction = "rtl" if lang == "he" else "ltr"
     return (f'<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8"><title>{E(title)} · {E(month)}</title>'
             f'<style>{css(lang)}</style></head><body>{"".join(parts)}</body></html>')

@@ -68,7 +68,7 @@ LABELS: dict[str, dict[str, str]] = {
            "runs": "Runs", "run_hours": "Run hours", "longest": "Longest run (min)", "meter_hours": "Controller hour meter", "s_temperature": "{a} alarms · {o} out of range",
            "s_doors": "{u} unexplained of {n} openings", "s_cameras": "{n} conditions · {m} minutes", "s_waste": "{e} min in empty rooms · {n} min at night · {a} anomalies"},
 }
-for _lang, _words in LABELS_EXTRA.items():  # MONTHLY-REPORT-EMAIL-2650: the 2.65 sections, the cover and the reasons (services/building_report_extra.py)
+for _lang, _words in LABELS_EXTRA.items():  # MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections, the cover and the reasons (services/building_report_extra.py)
     LABELS[_lang].update(_words)
 
 
@@ -520,6 +520,28 @@ def html_of(model: dict[str, Any]) -> str:
     return building_report_layout.html_of(model)
 
 
+def listed_omitted(model: dict[str, Any]) -> list[dict[str, str]]:
+    """Owner decision 13.12 (MONTHLY-REPORT-EMAIL-2650): a section with nothing to report is left out COMPLETELY - no "no data" box, no row
+    with a reason. The cover's "not included" list keeps only the sections left out for another reason (permission, module or switch off,
+    not measurable); the empty ones are named once, in `nothing_line` at the end. The model itself still records `no_data` (the screen's
+    section picker reads it)."""
+    return [o for o in model.get("omitted") or [] if o.get("reason") != "no_data"]
+
+
+def nothing_parts(model: dict[str, Any]) -> tuple[str, str] | None:
+    """(title, the empty sections' names) for the one short line at the end of the report, None when every section had something. The
+    summary is not a module, so it is never named."""
+    L = LABELS[model["lang"]]
+    names = [L.get(o["section"], o["section"]) for o in model.get("omitted") or [] if o.get("reason") == "no_data" and o.get("section") != "summary"]
+    return (L["nothing_title"], ", ".join(names)) if names else None
+
+
+def nothing_line(model: dict[str, Any]) -> str:
+    """The one short line at the end of the report (PDF, mail, WhatsApp): "אין מה לדווח החודש: מים, אירועים"; '' when there is none."""
+    parts = nothing_parts(model)
+    return f"{parts[0]}: {parts[1]}" if parts else ""
+
+
 def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
     """The fallback engine's content: (text, size) lines with the same numbers (no tables). MONTHLY-REPORT-EMAIL-2650: the cover's words
     first (building, title, month, the local date range and zone) and the omitted sections with their reasons, like the WeasyPrint cover."""
@@ -533,9 +555,10 @@ def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
     out: list[tuple[str, float]] = [(name, 18), (f'{title} · {extra.month_name(model["month"], lang)}', 12)] if name else \
         [(title, 16), (extra.month_name(model["month"], lang), 12)]
     out += [(f'{L["month"]}: {model["month"]} · {L["cover_period"]}: {span} · {model.get("zone", "")}', 9)]
-    if model.get("omitted"):
+    listed = listed_omitted(model)  # owner 13.12: an empty section is not listed here; it is named once at the end
+    if listed:
         out.append((L["omitted_title"], 11))
-        out += [(f'{L.get(o["section"], o["section"])}: {L.get("why_" + o["reason"], o["reason"])}', 8.5) for o in model["omitted"]]
+        out += [(f'{L.get(o["section"], o["section"])}: {L.get("why_" + o["reason"], o["reason"])}', 8.5) for o in listed]
     for s in model["sections"]:
         d = model["data"].get(s)
         if d is None:
@@ -564,4 +587,7 @@ def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
             out += [(f'{x["name"] or L["recorder"]}: {x["count"]} · {x["minutes"]} {L["min_u"]}', 8.5) for x in d["top"]]
         elif s == "waste":
             out += [(f'{x["name"]}: {x["minutes"]} {L["min_u"]} · {L[x["kind"]]}', 8.5) for x in d["top"]]
+    quiet = nothing_line(model)
+    if quiet:  # owner 13.12: the empty sections, named once at the very end
+        out.append((quiet, 9))
     return out

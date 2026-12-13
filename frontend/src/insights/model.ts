@@ -113,7 +113,7 @@ export function reportFigures(model: ReportModel, lang: IxLang = model.lang): Fi
   if (out.length < 4 && d.generator?.runs) out.push({ id: 'genRuns', label: 'fGenRuns', value: fmtNum(d.generator.runs.runs), note: `${fmtNum(d.generator.runs.hours, 1)} ${ix('hoursShort', undefined, lang)}`, tone: 'muted' });
   else if (out.length < 4 && d.generator) out.push({ id: 'generator', label: 'fGenerator', value: fmtNum(d.generator.total), tone: d.generator.critical ? 'up' : 'muted' });
   if (out.length < 4 && d.cameras) out.push({ id: 'cameras', label: 'fCameras', value: fmtNum(d.cameras.events), tone: 'muted' });
-  // MONTHLY-REPORT-EMAIL-2650: the 2.65 sections fill what is left
+  // MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections fill what is left
   if (out.length < 4 && d.water?.available && d.water.total_m3 !== undefined) {
     const ch = d.water.change_pct;
     out.push({ id: 'water', label: 'fWater', value: fmtNum(d.water.total_m3, 1), unit: 'm3', note: ch === null || ch === undefined ? undefined : fmtChange(ch, lang), tone: ch === null || ch === undefined ? undefined : ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted' });
@@ -125,6 +125,15 @@ export function reportFigures(model: ReportModel, lang: IxLang = model.lang): Fi
     out.push({ id: 'costs', label: 'fCosts', value: fmtMoney(t.approved_minor, t.currency), note: ix('pendingAmount', { v: fmtMoney(t.pending_minor, t.currency) }, lang), tone: 'muted' });
   }
   return out.slice(0, 4);
+}
+
+/** Owner decision 13.12 (MONTHLY-REPORT-EMAIL-2650): a section with nothing to report is left out completely - no "no data" row or box.
+ * `listed` = the sections left out for another reason (shown with it); `quiet` = the empty ones, named once in one short line at the end
+ * ('' when none). The summary is not a module and is never named. */
+export function splitOmitted(omitted: ReportModel['omitted'] | null, lang?: IxLang): { listed: ReportModel['omitted']; quiet: string } {
+  const all = omitted ?? [];
+  const names = all.filter((o) => o.reason === 'no_data' && o.section !== 'summary').map((o) => ix(`sec_${o.section}` as IxKey, undefined, lang));
+  return { listed: all.filter((o) => o.reason !== 'no_data'), quiet: names.length ? ix('nothingLine', { list: names.join(', ') }, lang) : '' };
 }
 
 /** Sections the user may pick: the ones the server did not leave out (those are listed, greyed, with their reason). */
@@ -175,7 +184,7 @@ export function fmtMoney(minor: number | null | undefined, currency: string): st
 
 /**
  * The picked sections kept in the browser. MONTHLY-REPORT-EMAIL-2650: kept as `{ picked, known }` - `known` = the sections the choice was
- * made from, so a section added later is picked until the user leaves it out. A plain array (saved before 2.65) was made from
+ * made from, so a section added later is picked until the user leaves it out. A plain array (saved before 2.64.0) was made from
  * `legacy`. Junk or an empty choice reads as every section.
  */
 export const storedPicks = (raw: string | null, all: readonly SectionId[], legacy: readonly SectionId[] = all): Set<SectionId> => {

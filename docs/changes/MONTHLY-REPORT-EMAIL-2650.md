@@ -1,6 +1,7 @@
 # MONTHLY-REPORT-EMAIL-2650 - the full monthly building-manager report, by e-mail
 
-Branch `pilot/MONTHLY-REPORT-EMAIL-2650`, from `origin/release/2632-all` at `2d186436f`. Not merged, no tag. Planned for 2.65.
+Branch `pilot/MONTHLY-REPORT-EMAIL-2650`, from `origin/release/2632-all` at `2d186436f`. Not merged, no tag. Targets the combined 2.64.0 release (lead, 13.12; first planned for 2.65). The train merges it; the branch is not
+rebased here.
 PC only: no runner, no device, no lab, no real e-mail (every send in the tests goes to a fake SMTP sender).
 
 Source: ideas page 12.12, idea 5 ("דוח חודשי מלא למנהל הבניין, במייל"). The owner left the page unanswered, so its recommendations
@@ -13,14 +14,16 @@ delivery log and the retry.
 On the chosen day and time (site time zone), every chosen person receives one e-mail:
 
 - subject `Arx · <report title> <month> · <site name>`;
-- a short text: the summary lines and the omitted sections;
-- the full report as a PDF attachment (a setting: on for a delivery first set up from 2.65 on, off for one stored by 2.64; see 10.2).
+- a short text: the summary lines, then one short line naming the sections with nothing to report this month (10.12);
+- the full report as a PDF attachment (a setting: on for a delivery first set up from 2.64.0 on, off for one stored by 2.63; see 10.2). When
+  RECORDING-CERT-2650 is in the build, the month's signed recording certificate goes along as a second attachment (10.13).
 
 The PDF has these parts:
 
 - **Cover:** the site name, the month, the period, the time zone, and up to six headline figures.
 - **Contents:** in two columns, with page numbers.
-- **Omitted list:** the sections that are not in the report, each with its reason.
+- **Omitted list:** the sections left out for a reason other than "nothing to report" (permission, module or switch off, not measurable),
+  each with its reason. A section with nothing to report gets no row and no box (10.12).
 - **Sections:** one per chosen section.
 - **Page furniture:** a running band with the site and the title from page 2 on, and "page X of Y" on every page.
 
@@ -35,10 +38,11 @@ The new sections use only data Arx already keeps:
 | `incidents` | incidents module on + `events.read` | `incidents` | opened / closed / open at month end; median time to acknowledge and to close; by source and by floor. Titles are never printed |
 | `uptime` (camera and recorder availability) | `events.read` | the offline notifications, clipped to the month and to the span the notification retention still holds (10.3) | average availability, cameras fully up, outages, time down; the lowest cameras and every recorder, each with an availability bar; "measured from <date>" when the kept span starts after the month start |
 
-A section with nothing measured in the month is **omitted** with the reason `no_data` ("no data this month"). It is never printed
-as an empty table. Service requests are the exception: zero requests is a real answer.
+A section with nothing measured in the month is **omitted** with the reason `no_data`. It is never printed as an empty table, and
+(owner decision 13.12, 10.12) it gets no row or box anywhere. The empty sections are named once, in one short line at the end of the
+report and of the e-mail. Service requests are the exception: zero requests is a real answer.
 
-This applies to the sections that existed before 2.65 too:
+This applies to the sections that existed before 2.64.0 too:
 
 - A configured device with a quiet month still shows, for example a generator with no alerts.
 - A site with nothing configured for a section gets `no_data`.
@@ -57,7 +61,7 @@ site removed on purpose stays removed. The monthly **e-mail** holds the new sect
 (10.2). The rules:
 
 - `insights.report.known_sections` records the section list the choice was made from;
-- `LEGACY_SECTIONS` is the pre-2.65 list, used when no record exists. This is the frontend's `storedPicks` rule too.
+- `LEGACY_SECTIONS` is the pre-2.64.0 list (the 2.63 sections), used when no record exists. This is the frontend's `storedPicks` rule too.
 
 ## 3. The PDF
 
@@ -160,12 +164,12 @@ The card shows the next send. Tests cover January, July and the two DST nights, 
 - Both switches are off by default, like every insight module:
   - the report: `reports.building.enabled`;
   - the delivery: `enabled: false`.
-- A delivery first set up from 2.65 on attaches the PDF by default. A delivery stored by 2.64 reads "attach" as off. Either way it is
+- A delivery first set up from 2.64.0 on attaches the PDF by default. A delivery stored by 2.63 reads "attach" as off. Either way it is
   a switch on the card.
 - Nothing new is sent on a site until a manager turns it on:
   - a site whose delivery was off sends nothing;
-  - a site whose delivery was already on keeps exactly its 2.64 mail (the same sections, no attachment) until a manager saves the
-    section choice or turns on the attachment (10.2, test `test_an_upgraded_delivery_sends_exactly_what_2_64_sent_until_the_section_choice_is_saved`).
+  - a site whose delivery was already on keeps exactly its 2.63 mail (the same sections, no attachment) until a manager saves the
+    section choice or turns on the attachment (10.2, test `test_an_upgraded_delivery_sends_exactly_what_2_63_sent_until_the_section_choice_is_saved`).
 
 ## 5. UI (settings card, report preview)
 
@@ -187,25 +191,32 @@ The report preview shows the four new sections. Hebrew is the default; every new
 
 **None.** The ledger, settings and audit tables already existed.
 
-If a later change needs one, take the next free number after the 2.64 and 2.65 rows:
+If a later change needs one, take the next free number after the other 2.64.0 rows:
 
 | number | row |
 |---|---|
 | 0234 | RECORDING-PROOF-2640 |
-| 0234 | SITE-HANDOVER-2640 (to be renumbered by the 2.64 train builder) |
-| 0236 | RECORDING-CERT-2650 |
+| 0234 | SITE-HANDOVER-2640 (to be renumbered by the train builder) |
+| 0237 | RECORDING-CERT-2650 (renumbered from 0236 on its branch) |
 
-So the next number is **0237**.
+So the next number is **0238**.
 
 ## 7. Merge notes (for the train builder)
 
 - **RECORDING-PROOF-2640 / RECORDING-CERT-2650** add a `recording` section in the same files (`insights_common.SECTIONS`,
   `insights_access`, `building_report.py`). Keep both lists:
   - add `recording` to `SECTIONS` (for example after `uptime`) and to the frontend `SECTION_IDS`.
-  - **If 2.64 ships `recording`, add it to `LEGACY_SECTIONS` and `LEGACY_SECTION_IDS` too.** These lists are "the sections of the last
-    release before 2.65". Without this, a site that unticked `recording` in 2.64 would see it come back.
+  - **Do not add `recording` to `LEGACY_SECTIONS` or `LEGACY_SECTION_IDS`.** These lists are "the sections of the last release before
+    this one" (2.63). `recording` and this row now ship in the same 2.64.0 release, so `recording` is a new section like costs or water:
+    an upgraded delivery holds it until a manager saves the section choice (10.2). (Earlier text said to add it if 2.64 shipped it
+    first; with one combined release that case no longer exists.)
   - The new layout prints any section it has no own body for through `building_report.section_html`, so `recording` needs no layout
-    change.
+    change. A month with no recording data must be omitted with reason `no_data`: the owner rule of 10.12 then names it in the end line
+    and prints no box.
+- **RECORDING-CERT-2650 attachment hook:** nothing to resolve. `insights_delivery.certificate_of` imports
+  `services.recording_certificate` lazily and calls its `attachment(db, settings, month, lang)`; on a build without that module the
+  report goes alone (10.13). After the merge, run `tests/test_monthly_report_review_2650.py -k certificate` and
+  `tests/test_recording_certificate_2650.py` together once.
 - **Shared files:**
   - `error_text_en.json`: two lines appended at the end. Keep both sides.
   - `scripts/gen_wire_types.py`: one family (`Insights`) added. Keep both sides.
@@ -403,3 +414,144 @@ The lead's decisions, item by item. New tests are in `tests/test_monthly_report_
   `KeyError`.
 - "Did not arrive - send again" asks for confirmation.
 - Not changed: the claim owner token (review 11, first bullet). It is theoretical with one worker, and not in the lead's decisions.
+
+### 10.12 Owner decision 13.12: empty sections are left out completely
+
+- A section with nothing to report this month (`no_data`) gets no row, no box and no "no data" text:
+  - not in the PDF's "not included" list;
+  - not in the fallback PDF's lines;
+  - not in the e-mail;
+  - not in the screen's "not included" card.
+- **The one exception:** a single short line at the very end names the empty modules, for example
+  "אין מה לדווח החודש: מים, אירועים" / "Nothing to report this month: Water, Incidents". It appears:
+  - in the WeasyPrint PDF, after the last section (`data-nothing`);
+  - as the last line of the fallback PDF;
+  - in the e-mail body, as the last row after the summary, in the text and in the HTML;
+  - in the WhatsApp text;
+  - on the screen, under the report.
+- The summary is not a module and is never named.
+- Sections left out for another reason (no permission, module or switch off, not measurable) keep their row with the reason.
+- If every left-out section was empty, there is no "not included" list at all.
+- The model still records `no_data`, because the screen's section picker reads it.
+- Code: `building_report.listed_omitted` / `nothing_parts` / `nothing_line`, the layout cover and end, `plain_lines`,
+  `insights_delivery.email_message` / `whatsapp_text`, and the frontend `splitOmitted` in `insights/model.ts` used by
+  `screens/infra-report.ts`.
+- Tests:
+  - backend, he + en: `test_an_empty_section_gets_no_box_and_is_named_once_in_one_line_at_the_end`;
+  - backend: `test_only_empty_sections_left_out_means_no_not_included_list_and_none_empty_means_no_line`;
+  - backend, a fallback-PDF read-back: `test_the_fallback_pdf_names_the_empty_sections_once_and_prints_no_no_data_row`;
+  - frontend unit: `splitOmitted`;
+  - frontend evidence: the "not included" card and the line.
+- Evidence, from invented data with water and incidents empty, in `docs/evidence/MONTHLY-REPORT-EMAIL-2650/pdf/`:
+  - `owner-rule-fallback-{he,en}-p1.png`: the cover, whose "not included" list now holds only the switched-off section;
+  - `owner-rule-fallback-{he,en}-last.png`: the end line;
+  - `owner-rule-email-{he,en}.txt`: the e-mail text, whose last row is the end line.
+
+### 10.13 2.64.0: the recording certificate goes along (lead, 13.12)
+
+The lead moved this row into the combined 2.64.0 release, together with RECORDING-CERT-2650. The feature stays behind its switches
+(the report switch and the delivery's `enabled`, both off by default; 4.5).
+
+- **The pull.** When the delivery attaches the report PDF, `insights_delivery.certificate_of(db, settings, month, lang, room)` asks
+  RECORDING-CERT-2650's hook `recording_certificate.attachment(db, settings, month, lang)` for the month's newest signed certificate and
+  adds it as a second attachment. The mail's note then says so: "גם תעודת ההקלטה החתומה של החודש מצורפת." / "The month's signed
+  recording certificate is attached too."
+- **Clean degrade.** The report goes alone, with no error and no ledger reason, when:
+  - the module is not in the build (ImportError);
+  - the module has no `attachment`;
+  - the hook answers None (no certificate yet, or its PDF cannot be made now);
+  - the hook raises (logged as a warning, never a failed row);
+  - the answer is not a PDF, or its name is not ASCII;
+  - report and certificate together would pass the one attachment cap (`MAX_ATTACHMENT_BYTES`), so the message never grows past the
+    size the mail channel accepts or the size-aware DATA timeout was set for.
+- **Scope.**
+  - The certificate is asked for only when the report PDF is attached. A delivery without the file sends no certificate either.
+  - The pull happens once per (month, language) in a pass.
+  - Monthly mail and test send carry the same files.
+  - The janitor now passes `settings` to `process`, and the test-send route passes it to `send_test`.
+  - Reading a certificate needs `reports.building`, which every recipient of the report already holds (10.6).
+- **Tests:** in `tests/test_monthly_report_review_2650.py`, 8 tests:
+  - `test_the_months_recording_certificate_goes_along_when_that_row_is_in_the_build`;
+  - `test_without_a_usable_certificate_the_report_goes_alone`, over 6 variants: absent, no_hook, none, raises, not_pdf, too_big;
+  - `test_with_the_file_off_the_certificate_is_not_asked_for`.
+  - They stand a module in for RECORDING-CERT-2650, so they pass with or without that row merged.
+- **Version wording.** "before 2.65" now reads "before 2.64.0", and "stored by 2.64" now reads "stored by 2.63", in code comments,
+  test names and this note. `LEGACY_SECTIONS` itself is unchanged: it was always the 2.63 list.
+
+### 10.14 The report's own render budget
+
+- `building_report_pdf.render` used the bill's 20 s child timeout (`SW_BILL_PDF_TIMEOUT_S`), which was set for a one-page bill. The
+  report is now a five-page Hebrew document with a cover, contents and charts, and the fallback engine lays it out twice for "page X
+  of Y". On this loaded PC the real-child test `test_insight215_report.py::test_a_real_pdf_renders_through_the_child_with_hebrew`
+  overran 20 s inside a full suite and passed alone. In production, an overrun meant a month mailed without its PDF.
+- The report now has its own budget: 60 s by default, set by `SW_REPORT_PDF_TIMEOUT_S` and clamped to 10-120 s. The CPU cap stays
+  5 s above the budget. The bill keeps its 20 s.
+- The fallback's counting pass no longer writes a file: it returns the page count only. Font subsetting was measured at about a
+  quarter of a pass (he 3.1 s for two passes, of which 0.7 s was output). The footer is drawn inside the bottom margin, so both passes
+  break the pages alike.
+- Test: `test_the_report_child_gets_its_own_time_budget_not_the_bills`. It checks 60 s by default, the clamp at both ends, and one
+  `output()` per fallback render.
+- Not measured: the render time on the installation's own hardware. The real WeasyPrint render on the runner (10.5) finished inside
+  the old 20 s.
+
+### 10.15 Hebrew mail and WhatsApp text keep the sign before the number
+
+- A mail or chat client applies the same bidirectional algorithm as the PDF. A Hebrew summary line printed "6.8%-" there too.
+- The fallback's left-to-right mark (10.4, `_rtl_numbers`) is now applied to the Hebrew summary lines of:
+  - the e-mail text body;
+  - the e-mail HTML body;
+  - the WhatsApp text (after `clean`, which strips bidi marks).
+- English lines are unchanged.
+- Test: `test_the_hebrew_mail_and_whatsapp_text_keep_the_sign_before_the_number`.
+- Evidence: `docs/evidence/MONTHLY-REPORT-EMAIL-2650/pdf/owner-rule-email-{he,en}.txt` (the owner-rule sample, 10.12).
+
+### 10.16 Results of the review round (13.12.2026, workstation unless stated)
+
+Backend, junit counts:
+
+| run | code | result |
+|---|---|---|
+| related suite, 31 files (limiter) | review fixes, before 10.12 | 619 tests: 618 passed, 1 failed, 0 skipped. The failure was `test_insight215_report.py::test_a_real_pdf_renders_through_the_child_with_hebrew[fpdf2]`, `pdf_timeout` at 20 s under load. Alone, 2 / 2 passed. Answered by 10.14 |
+| 8 files: review, email, insight215_report, util3_report, util3_delivery, notify_lang_senders, insights_hold, fix_core3 | + 10.12, 10.13 | 124 tests: 122 passed, 2 failed (the same real-child test, both engines, `pdf_timeout` at 20 s) |
+| the 8 files + `test_pdf_child_2440.py` + `test_insight215_slice3.py` | + 10.14 | 182 tests: 182 passed, 0 failed, 0 skipped |
+| review, email, notify_lang_senders, insight215_slice3, util3_delivery | + 10.15 (final code) | 127 tests: 127 passed, 0 failed, 0 skipped. Of these, `test_monthly_report_review_2650.py` ran 44 |
+
+`ruff check` on every changed backend file and test: all checks passed (final code).
+
+Frontend (owner-rule code; later edits there were comments only):
+
+| check | result |
+|---|---|
+| `tsc` app + tests | exit 0 |
+| `vite build` | exit 0 |
+| evidence `tests/evidence-insights.spec.ts`, desktop + mobile, 2 workers | 62 tests: 58 passed, 4 skipped (the screenshot tests without `SW_SHOTS_DIR`). Includes the owner-rule test in both projects |
+| screenshots `-g "shots 2650"` | 1 passed. 25 pictures; 2 changed (`delivery-card-1440/1920-light.png`) |
+| unit `tests/unit-insights.spec.ts` | 16 passed (including `splitOmitted`) |
+| `eslint` on the 8 changed source files | 0 errors. The two spec files are ignored by the lint config |
+
+Static checks (after 10.12 and 10.13), all exit 0:
+
+- `design_ratchet.py`: no count above baseline (px-literal 25497 against 25509);
+- `i18n_missing_keys.mjs`;
+- `i18n_backend_errors.py --check` (0 without English);
+- `gen_wire_types.py --check`;
+- `wire_ratchet.py`;
+- `error_contract_inventory.py --check`;
+- `request_strict_ratchet.py --check` (144);
+- `wire_route_coverage.py`;
+- `ruff --select F smplwise`.
+
+Done earlier in this round:
+
+- the real WeasyPrint render on the runner, inside the add-on image (10.5);
+- the fallback evidence read-back (10.4).
+
+NOT_RUN:
+
+- the runner gate;
+- the lab;
+- a real SMTP server;
+- a WeasyPrint re-render after 10.12. The runner sample has no empty section, so its pages would not change; the end line is covered by
+  the layout test and the fallback read-back;
+- the hook tests against the real RECORDING-CERT-2650 module (they use a stand-in; see the merge note in section 7);
+- the render time on the installation's own hardware.

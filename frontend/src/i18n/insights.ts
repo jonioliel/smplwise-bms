@@ -34,6 +34,7 @@ const he = {
   generatedAt: 'הופק {t}',
   vsMonth: 'לעומת {m}',
   omittedTitle: 'לא נכללו',
+  nothingLine: 'אין מה לדווח החודש: {list}',
   reason_not_permitted: 'אין הרשאה',
   reason_module_off: 'המודול כבוי',
   reason_switch_off: 'המתג כבוי',
@@ -47,12 +48,12 @@ const he = {
   sec_doors: 'דלתות',
   sec_cameras: 'מצלמות',
   sec_waste: 'צריכת אנרגיה',
-  // MONTHLY-REPORT-EMAIL-2650: the 2.65 sections
+  // MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections
   sec_costs: 'עלויות שירות',
   sec_water: 'מים',
   sec_incidents: 'אירועים',
   sec_uptime: 'זמינות מצלמות ומקליטים',
-  // MONTHLY-REPORT-EMAIL-2650: the 2.65 sections in the preview
+  // MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections in the preview
   reason_no_data: 'אין נתונים בחודש',
   fWater: 'צריכת מים',
   fIncidents: 'אירועים',

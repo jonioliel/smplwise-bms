@@ -59,7 +59,7 @@ _INTS = {"before_s", "after_s", "min_open_s", "empty_after_min", "min_waste_min"
 RUNS_MODES = ("report_readers", "generator_viewers", "off")  # who sees the generator run counts in the report (owner answer 262: report readers, editable)
 WASTE_DOMAINS = ("light", "climate", "fan", "switch")
 SECTIONS = ("summary", "tickets", "costs", "energy", "water", "elevators", "generator", "temperature", "doors", "incidents", "cameras", "uptime", "waste")
-# MONTHLY-REPORT-EMAIL-2650: the sections of the report before 2.65. A document saved before then lists only these, so a section added
+# MONTHLY-REPORT-EMAIL-2650: the sections of the report before 2.64.0. A document saved before then lists only these, so a section added
 # later is not in its list although nobody ever left it out: `load` adds it (see KNOWN_KEY). Never edit this tuple.
 LEGACY_SECTIONS = ("summary", "tickets", "energy", "elevators", "generator", "temperature", "doors", "cameras", "waste")
 KNOWN_KEY = "insights.report.known_sections"  # the sections the installation's saved list was chosen from (written with every save)
@@ -199,7 +199,7 @@ def load(conn: sqlite3.Connection) -> dict[str, Any]:
 
 
 def known_sections(conn: sqlite3.Connection) -> list[str]:
-    """The sections the installation's saved report list was chosen from. Never saved, or an unreadable mark: the pre-2.65 set, so a new
+    """The sections the installation's saved report list was chosen from. Never saved, or an unreadable mark: the pre-2.64.0 set, so a new
     section is never silently dropped (and never silently mailed: insights_delivery.delivery_sections)."""
     try:
         raw = get_setting(conn, KNOWN_KEY, None)
@@ -213,14 +213,14 @@ def known_sections(conn: sqlite3.Connection) -> list[str]:
 
 def new_sections(conn: sqlite3.Connection) -> list[str]:
     """The sections added to the code after the installation's report list was last saved (none before anything was saved: the code
-    default already holds every section). An unreadable mark reads as the pre-2.65 set, so a new section is never silently dropped."""
+    default already holds every section). An unreadable mark reads as the pre-2.64.0 set, so a new section is never silently dropped."""
     known = known_sections(conn)
     return [s for s in SECTIONS if s not in known]
 
 
 def save(conn: sqlite3.Connection, doc: dict[str, Any]) -> None:
     """Store the validated document. Review 11: `report.known` = the sections the saving client listed; a client that does not send it is
-    older than the field and knew the pre-2.65 sections. A section the client did not know keeps the state it has now (it was not on that
+    older than the field and knew the pre-2.64.0 sections. A section the client did not know keeps the state it has now (it was not on that
     screen, so nobody chose it out) and stays "new" - only a client that listed it makes it known."""
     doc = {**doc, "report": dict(doc["report"])}
     client_known = doc["report"].pop("known", None)

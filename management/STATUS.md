@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-13T07:38:05.612425+00:00
+Generated: 2026-12-13T11:24:39.864764+00:00
 
 Tasks: 933 | Requirements: 1047 | Tests: 1064 | Screens: 32
 
@@ -987,4 +987,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CAMGEAR-2631](tasks/CAMGEAR-2631.md) | V1 | REVIEW | CAMGEAR-2631 - the single-camera screen froze on Provision-ISR recorder cameras (gear, quality, day timeline): a recorder clock label is never used as a time zone | — |
 | [NMC-VIDEO-2632](tasks/NMC-VIDEO-2632.md) | V1 | REVIEW | NMC live video: WebRTC answer bound, per-recorder stream sync, no needless go2rtc rewrites | — |
 | [RELEASE-2632-ALL](tasks/RELEASE-2632-ALL.md) | V1 | IN_PROGRESS | RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632) | — |
-| [MONTHLY-REPORT-EMAIL-2650](tasks/MONTHLY-REPORT-EMAIL-2650.md) | V1 | REVIEW | Full monthly building-manager report by e-mail (2.65 row) | — |
+| [MONTHLY-REPORT-EMAIL-2650](tasks/MONTHLY-REPORT-EMAIL-2650.md) | V1 | REVIEW | Full monthly building-manager report by e-mail (2.64.0 row) | — |

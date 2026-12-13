@@ -18,7 +18,8 @@ render_weasyprint = render_html_weasyprint  # CR-PDF-CHILD: the shared WeasyPrin
 
 def render_fpdf2(model: dict[str, Any], max_pages: int = MAX_PAGES) -> bytes:
     """MONTHLY-REPORT-EMAIL-2650: headings in bold, a running line (building · title · month) from page 2 and "page X of Y" on every page.
-    The total is known only after a first pass (fpdf2's {nb} alias does not survive the RTL shaping), so the lines are laid out twice."""
+    The total is known only after a first pass (fpdf2's {nb} alias does not survive the RTL shaping), so the lines are laid out twice;
+    the first pass only counts the pages (no output: the font subsetting is a quarter of a pass)."""
     pages = _fpdf2_pass(model, max_pages, None)[1]
     data = _fpdf2_pass(model, max_pages, pages)[0]
     if len(data) > MAX_PDF_BYTES:
@@ -52,6 +53,8 @@ def _rtl_numbers(text: str) -> str:
 
 
 def _fpdf2_pass(model: dict[str, Any], max_pages: int, total: int | None) -> tuple[bytes, int]:
+    """One layout of the lines. `total` None = the counting pass: the page count only (b"", pages); the footer is drawn inside the bottom
+    margin, so it never moves a line and both passes break the pages alike."""
     from fpdf import FPDF
 
     from .building_report import LABELS, plain_lines
@@ -113,6 +116,8 @@ def _fpdf2_pass(model: dict[str, Any], max_pages: int, total: int | None) -> tup
     pdf.set_font(base, size=7)
     pdf.multi_cell(0, 4, f'{L["digest"]}: sha256 {model.get("digest", "")[:16]} · {model.get("zone", "")}', align=align,
                    new_x="LMARGIN", new_y="NEXT")
+    if total is None:
+        return b"", pdf.page_no()
     out = pdf.output()
     return (bytes(out) if not isinstance(out, bytes) else out), pdf.page_no()
 

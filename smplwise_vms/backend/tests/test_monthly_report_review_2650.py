@@ -4,7 +4,7 @@
    out or the connection reset - is `failed / unknown_outcome` and never resent automatically (the reviewer's probe, now a regression test);
    only a failure where nothing can have left is retried. The DATA step's timeout grows with the message (10 s + 1 s per 100 KB, at most
    120 s). Proven against the in-process fake SMTP server (tests/fake_smtp.py), never a real one.
-2. An upgrade widens nothing: a delivery stored by 2.64 reads `attach_pdf` False and keeps exactly its sections until the section choice is
+2. An upgrade widens nothing: a delivery stored by 2.63 reads `attach_pdf` False and keeps exactly its sections until the section choice is
    saved; a stale screen saving without the new sections does not drop them.
 3. The availability section is measured only over what the notification history still holds (`measured_from`), and left out when the camera
    alerts are off or the history covers under half of the month.
@@ -28,7 +28,7 @@ from fake_smtp import FakeSMTP
 from insight215_fixtures import API, NOW, switch
 import test_monthly_report_email_2650 as base
 from test_insight215_slice3 import _fake_enabled_at, ts
-from test_monthly_report_email_2650 import NOTIFY, SEND, _camera, _model, _offline, enable, ledger, post, set_email
+from test_monthly_report_email_2650 import FAKE_PDF, NOTIFY, SEND, _camera, _model, _offline, enable, ledger, post, set_email
 
 from smplwise.db import get_setting, set_setting
 from smplwise.services import building_report as br
@@ -181,8 +181,8 @@ def test_a_failure_where_nothing_left_is_retried_and_a_test_that_may_have_arrive
 
 # ---------------------------------------------------------------- 2. an upgrade widens nothing
 
-def _as_264(w, sections: list[str] | None = None) -> None:
-    """The documents as 2.64 stored them: the delivery without the 2.65 keys, the report sections (None = never saved), no known mark."""
+def _as_263(w, sections: list[str] | None = None) -> None:
+    """The documents as 2.63 stored them: the delivery without the 2.64.0 keys, the report sections (None = never saved), no known mark."""
     with w["db"].connection() as conn:
         doc = json.loads(get_setting(conn, dl.CONFIG_KEY, "{}"))
         set_setting(conn, dl.CONFIG_KEY, json.dumps({k: v for k, v in doc.items() if k not in ("attach_pdf", "email_users", "sections_known")}))
@@ -205,12 +205,12 @@ def _built_sections(monkeypatch) -> list[list[str]]:
     return seen
 
 
-def test_an_upgraded_delivery_sends_exactly_what_2_64_sent_until_the_section_choice_is_saved(w, box, monkeypatch):
+def test_an_upgraded_delivery_sends_exactly_what_2_63_sent_until_the_section_choice_is_saved(w, box, monkeypatch):
     enable(w)
-    _as_264(w, ["summary", "tickets"])
+    _as_263(w, ["summary", "tickets"])
     seen = _built_sections(monkeypatch)
     dl.process(w["db"], SEND)
-    assert len(box) == 2 and all(not m.r.attachments for m in box), "a 2.64 delivery never chose the file"
+    assert len(box) == 2 and all(not m.r.attachments for m in box), "a 2.63 delivery never chose the file"
     assert seen and all(s == ["summary", "tickets"] for s in seen), seen
     view = w["c"].get(f"{API}/reports/building/delivery").json()
     assert view["config"]["attach_pdf"] is False and view["held_sections"] == NEW
@@ -224,15 +224,15 @@ def test_an_upgraded_delivery_sends_exactly_what_2_64_sent_until_the_section_cho
         assert dl.delivery_sections(conn) == (["summary", "tickets", "water"], [])
 
 
-def test_an_upgraded_delivery_whose_sections_were_never_saved_keeps_the_2_64_default(w, box):
+def test_an_upgraded_delivery_whose_sections_were_never_saved_keeps_the_2_63_default(w, box):
     enable(w)
-    _as_264(w, None)
+    _as_263(w, None)
     with w["db"].connection(mode="read") as conn:
         assert dl.delivery_sections(conn) == (list(ic.LEGACY_SECTIONS), NEW)
         assert dl.load(conn)["attach_pdf"] is False
 
 
-def test_a_delivery_set_up_from_2_65_on_sends_every_section_and_attaches_the_file(w, box):
+def test_a_delivery_set_up_from_2_64_0_on_sends_every_section_and_attaches_the_file(w, box):
     enable(w)  # stored for the first time by this version
     with w["db"].connection(mode="read") as conn:
         assert dl.delivery_sections(conn) == (list(ic.SECTIONS), [])
@@ -494,3 +494,168 @@ def test_put_sets_the_report_known_list_only_from_section_names(w):
     assert r.status_code == 200, r.text
     with w["db"].connection(mode="read") as conn:
         assert "bogus" not in json.loads(get_setting(conn, ic.KNOWN_KEY, "[]"))
+
+
+# ---------------------------------------------------------------- owner decision 13.12: an empty section is left out completely
+
+def _with_empty(lang: str) -> dict:
+    m = _model(lang)  # costs left out (not permitted), doors empty
+    m["omitted"].append({"section": "incidents", "reason": "no_data"})
+    return m
+
+
+@pytest.mark.parametrize("lang", ["he", "en"])
+def test_an_empty_section_gets_no_box_and_is_named_once_in_one_line_at_the_end(lang):
+    import html as h
+
+    m, L = _with_empty(lang), br.LABELS[lang]
+    line = f'{L["nothing_title"]}: {L["doors"]}, {L["incidents"]}'
+    page = br.html_of(m)
+    assert L["why_no_data"] not in page and L["no_data"] not in page, "no 'no data' row or box"
+    assert page.count(h.escape(line)) == 1 and page.index(h.escape(line)) > page.index('id="s-uptime"'), "one line, after the last section"
+    assert 'data-section="doors"' not in page and 'data-section="incidents"' not in page
+    assert L["omitted_title"] in page and L["why_not_permitted"] in page, "a section left out for another reason keeps its row"
+    lines = [t for t, _ in br.plain_lines(m)]  # the fallback PDF
+    assert lines[-1] == line and sum(line in t for t in lines) == 1 and not any(L["why_no_data"] in t for t in lines)
+    mail = dl.email_message(m)  # the e-mail body: text and HTML
+    assert mail.text.count(line) == 1 and L["why_no_data"] not in mail.text
+    assert mail.text.index(line) > mail.text.index(m["data"]["summary"][-1]["text"].split(" ")[0])
+    assert h.escape(L["nothing_title"]) in mail.html and h.escape(f'{L["doors"]}, {L["incidents"]}') in mail.html and L["why_no_data"] not in mail.html
+    assert line in dl.whatsapp_text(m)
+
+
+def test_only_empty_sections_left_out_means_no_not_included_list_and_none_empty_means_no_line():
+    m, L = _model("he"), br.LABELS["he"]
+    m["omitted"] = [{"section": "summary", "reason": "no_data"}, {"section": "doors", "reason": "no_data"}]
+    page = br.html_of(m)
+    assert L["omitted_title"] not in page and f'{L["nothing_title"]}: {L["doors"]}' in page, "the summary is never named"
+    assert br.listed_omitted(m) == [] and br.nothing_line(m) == f'{L["nothing_title"]}: {L["doors"]}'
+    m["omitted"] = [{"section": "costs", "reason": "not_permitted"}]
+    assert br.nothing_line(m) == "" and L["nothing_title"] not in br.html_of(m)
+    assert not any(L["nothing_title"] in t for t, _ in br.plain_lines(m)) and L["nothing_title"] not in dl.email_message(m).text
+
+
+def test_the_fallback_pdf_names_the_empty_sections_once_and_prints_no_no_data_row():
+    pytest.importorskip("fpdf")
+    fitz = pytest.importorskip("fitz")
+    from smplwise.services.building_report_engine import render_fpdf2
+
+    text = " ".join("".join(p.get_text() for p in fitz.open(stream=render_fpdf2(_with_empty("en")), filetype="pdf")).split())
+    assert text.count("Nothing to report this month:") == 1 and "There was no data this month" not in text
+    assert "Unexplained door openings, Incidents" in text
+
+
+# ---------------------------------------------------------------- 2.64.0: the recording certificate goes along when that row is in the build
+
+CERT_MODULE = "smplwise.services.recording_certificate"
+CERT = b"%PDF-1.7 fake signed recording certificate"
+
+
+def _cert_module(monkeypatch, attachment) -> None:
+    """Stands in for RECORDING-CERT-2650's module (the same release); `attachment` None = a module without the hook, "absent" = no module."""
+    import sys
+    import types
+
+    import smplwise.services as pkg
+
+    if attachment == "absent":
+        monkeypatch.setitem(sys.modules, CERT_MODULE, None)  # the import raises ImportError, as in a build without that row
+        monkeypatch.delattr(pkg, "recording_certificate", raising=False)
+        return
+    mod = types.ModuleType(CERT_MODULE)
+    if attachment is not None:
+        mod.attachment = attachment
+    monkeypatch.setitem(sys.modules, CERT_MODULE, mod)
+    monkeypatch.setattr(pkg, "recording_certificate", mod, raising=False)
+
+
+def test_the_months_recording_certificate_goes_along_when_that_row_is_in_the_build(w, box, monkeypatch):
+    enable(w)
+    asked: list[tuple[str, str]] = []
+
+    def attachment(db, settings, month, lang="he"):
+        asked.append((month, lang))
+        return f"recording-certificate-{month}-abcd-{lang}.pdf", CERT
+
+    _cert_module(monkeypatch, attachment)
+    dl.process(w["db"], SEND, settings=w["settings"])
+    assert len(box) == 2 and asked == [("2026-09", "he")], "one pull per month and language in a pass"
+    for m in box:
+        assert [a.data for a in m.r.attachments] == [FAKE_PDF, CERT]
+        assert m.r.attachments[1].filename == "recording-certificate-2026-09-abcd-he.pdf"
+        assert "גם תעודת ההקלטה החתומה של החודש מצורפת." in m.r.text
+    assert {r["status"] for r in ledger(w)} == {"sent"}
+    set_email(w["db"], "dev-joni", "manager@example.com")
+    assert post(w, "test", {"to": "me"}).json()["status"] == "sent"
+    assert [a.data for a in box[-1].r.attachments] == [FAKE_PDF, CERT], "the test send shows the same mail"
+
+
+@pytest.mark.parametrize("variant", ["absent", "no_hook", "none", "raises", "not_pdf", "too_big"])
+def test_without_a_usable_certificate_the_report_goes_alone(w, box, monkeypatch, variant):
+    enable(w)
+
+    def boom(*a, **k):
+        raise RuntimeError("the certificate PDF cannot be made now")
+
+    hooks = {"absent": "absent", "no_hook": None, "none": lambda *a, **k: None, "raises": boom, "not_pdf": lambda *a, **k: ("c.pdf", b"not a pdf"),
+             "too_big": lambda *a, **k: ("c.pdf", CERT)}
+    if variant == "too_big":
+        monkeypatch.setattr(ne, "MAX_ATTACHMENT_BYTES", len(FAKE_PDF) + 5)  # the report fits; report + certificate would not
+    _cert_module(monkeypatch, hooks[variant])
+    dl.process(w["db"], SEND, settings=w["settings"])
+    assert len(box) == 2 and all([a.data for a in m.r.attachments] == [FAKE_PDF] for m in box)
+    assert all("תעודת ההקלטה" not in m.r.text for m in box)
+    assert {(r["status"], r["reason"]) for r in ledger(w)} == {("sent", None)}
+
+
+def test_with_the_file_off_the_certificate_is_not_asked_for(w, box, monkeypatch):
+    enable(w, attach_pdf=False)
+    asked: list[str] = []
+    _cert_module(monkeypatch, lambda db, settings, month, lang="he": asked.append(month) or ("c.pdf", CERT))
+    dl.process(w["db"], SEND, settings=w["settings"])
+    assert len(box) == 2 and all(not m.r.attachments for m in box) and asked == []
+
+
+# ---------------------------------------------------------------- the report's own render budget (a five-page document, not a one-page bill)
+
+def test_the_report_child_gets_its_own_time_budget_not_the_bills(monkeypatch):
+    from smplwise.services import building_report_engine as eng
+    from smplwise.services import building_report_pdf as bpdf
+
+    seen: list[tuple[float, int]] = []
+
+    def fake_run(job, timeout_s):
+        seen.append((timeout_s, job["cpu_seconds"]))
+        return b"%PDF-1.7 x", "fpdf2"
+
+    monkeypatch.setattr(bpdf, "_run", fake_run)
+    monkeypatch.delenv("SW_REPORT_PDF_TIMEOUT_S", raising=False)
+    monkeypatch.setenv("SW_BILL_PDF_TIMEOUT_S", "20")
+    model = _model("he")
+    bpdf.render(model, "fpdf2")
+    monkeypatch.setenv("SW_REPORT_PDF_TIMEOUT_S", "500")
+    bpdf.render(model, "fpdf2")
+    monkeypatch.setenv("SW_REPORT_PDF_TIMEOUT_S", "3")
+    bpdf.render(model, "fpdf2")
+    assert seen == [(60.0, 65), (120.0, 125), (10.0, 15)], "60 s by default, the setting clamped to 10-120 s, the CPU cap 5 s above"
+
+    # the counting pass makes no file: the font subsetting runs once, in the pass whose bytes are kept
+    fpdf = pytest.importorskip("fpdf")
+    outputs: list[int] = []
+
+    real = fpdf.FPDF.output
+    monkeypatch.setattr(fpdf.FPDF, "output", lambda self, *a, **k: outputs.append(self.page_no()) or real(self, *a, **k))
+    pdf = eng.render_fpdf2(model)
+    assert pdf.startswith(b"%PDF") and len(outputs) == 1
+
+
+def test_the_hebrew_mail_and_whatsapp_text_keep_the_sign_before_the_number():
+    """The fallback PDF's fix (review 4) for the mail too: a mail or chat client applies the same bidirectional algorithm."""
+    he, en = _model("he"), _model("en")
+    for m in (he, en):
+        m["data"]["summary"] = br.summary(m["data"], m["lang"])
+    mail, chat = dl.email_message(he, "", FAKE_PDF), dl.whatsapp_text(he)
+    for body in (mail.text, mail.html, chat):
+        assert re.search("\u200e[+\-\u2212]\d", body), "a signed change carries the left-to-right mark"
+        assert not re.search("[^\u200e][+\-\u2212]\d[\d.,]*%", body.replace("\u200e-", "").replace("\u200e+", "")), "no bare signed percentage"
+    assert "\u200e" not in dl.email_message(en, "", FAKE_PDF).text, "an English mail has no marks"

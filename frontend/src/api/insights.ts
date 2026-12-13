@@ -15,7 +15,7 @@ export type SectionId =
 export const SECTION_IDS: readonly SectionId[] = [
   'summary', 'tickets', 'costs', 'energy', 'water', 'elevators', 'generator', 'temperature', 'doors', 'incidents', 'cameras', 'uptime', 'waste',
 ];
-/** The sections of the report before 2.65 (a picker choice saved then never saw the new ones: they are picked by default). */
+/** The sections of the report before 2.64.0 (a picker choice saved then never saw the new ones: they are picked by default). */
 export const LEGACY_SECTION_IDS: readonly SectionId[] = ['summary', 'tickets', 'energy', 'elevators', 'generator', 'temperature', 'doors', 'cameras', 'waste'];
 /** `no_data` (MONTHLY-REPORT-EMAIL-2650): nothing was measured in the month - left out instead of an empty table. `source_off` /
  * `short_history` (review 3): the availability section was not measured (the camera alerts are off; the alert history covers under half
