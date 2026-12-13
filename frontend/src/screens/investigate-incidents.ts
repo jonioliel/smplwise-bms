@@ -53,6 +53,9 @@ type Look = 'ok' | 'warn' | 'alarm' | 'off' | 'unk' | 'acc';
 type Panel<T> = { state: 'loading' } | { state: 'ready'; data: T } | { state: 'forbidden' } | { state: 'error'; message: string } | { state: 'hidden' };
 
 const NARROW = '(max-width: 1199px)';
+/** ALARM-PROCEDURE-2660 re-review RH1: on a phone the handling panel's note / change-procedure buttons ride in its head (icons), so the
+ *  checklist keeps the footer's row (375x667 and 390x664 had no room for one full step). */
+const PHONE = '(max-width: 767px)';
 const ELEVATOR_STATE_KEY: Record<string, Parameters<typeof elt>[0]> = {
   fire_service: 'stateFireService', fault: 'stateFault', out_of_service: 'stateOutOfService', active: 'stateActive', moving_up: 'stateMovingUp',
   moving_down: 'stateMovingDown', door_open: 'stateDoorOpen', waiting: 'stateWaiting', travelling: 'stateTravelling', unknown: 'stateUnknown',
@@ -91,6 +94,9 @@ export class InvestigateIncidents extends LitElement {
 
   @state() private pane: Part = 'cams';
   @state() private narrow = typeof window !== 'undefined' && window.matchMedia(NARROW).matches;
+  @state() private phone = typeof window !== 'undefined' && window.matchMedia(PHONE).matches;
+  private phoneMq?: MediaQueryList;
+  private onPhoneMq = (e: MediaQueryListEvent) => (this.phone = e.matches);
   @state() private now = Date.now();
   @state() private pageError: { kind: 'off' | 'error' | 'forbidden' | 'missing'; message: string } | null = null;
   @state() private detail: IncidentDetail | null = null;
@@ -208,6 +214,7 @@ export class InvestigateIncidents extends LitElement {
     /* ALARM-PROCEDURE-2660: the procedure panel fills the rail like the chain; the close sheet's "required steps open" box */
     .panel > incident-procedure { flex: 1; min-block-size: 0; }
     .panel .hd sw-segmented { flex: none; }
+    .panel .hd .hdacts { flex: none; display: inline-flex; gap: 4px; }
     .override { display: grid; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-sm); background: var(--sw-warning-soft); color: var(--sw-warning-text); }
     .override b { display: inline-flex; align-items: center; gap: var(--sw-s-1h); font-size: var(--sw-fs-sm); }
     .override label { color: var(--sw-warning-text); }
@@ -281,6 +288,8 @@ export class InvestigateIncidents extends LitElement {
     super.connectedCallback();
     this.mq = window.matchMedia(NARROW);
     this.mq.addEventListener('change', this.onMq);
+    this.phoneMq = window.matchMedia(PHONE);
+    this.phoneMq.addEventListener('change', this.onPhoneMq);
     document.addEventListener('visibilitychange', this.onVisibility);
     this.clockTimer = window.setInterval(() => (this.now = Date.now()), 1000);
   }
@@ -288,6 +297,7 @@ export class InvestigateIncidents extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this.mq?.removeEventListener('change', this.onMq);
+    this.phoneMq?.removeEventListener('change', this.onPhoneMq);
     document.removeEventListener('visibilitychange', this.onVisibility);
     for (const t of [this.clockTimer, this.snapTimer]) window.clearInterval(t);
     for (const t of [this.pollTimer, this.hiddenTimer, ...this.capTimers.values()]) window.clearTimeout(t);
@@ -903,6 +913,7 @@ export class InvestigateIncidents extends LitElement {
     const left = p?.required_open ?? 0;
     // the chain view keeps fewer rows here: the switch and the footer take a row of the rail
     const max = this.narrow ? 7 : 6;
+    const headActs = this.phone && view === 'proc' && open && d.can_ack; // re-review RH1: the footer's two buttons as icons in the head
     return html`<div class="panel fill" data-pane="chain" data-incident-handling=${view} ?hidden-part=${this.hiddenPart('chain')}>
       <div class="hd">
         <h2>${view === 'proc' ? (p?.name || it('viewProc')) : it('chainTitle')}</h2>
@@ -913,9 +924,13 @@ export class InvestigateIncidents extends LitElement {
           @change=${(e: CustomEvent<SegmentedChange>) => (this.handView = e.detail.value as 'proc' | 'chain')}
           .options=${[{ value: 'proc', label: it('viewProc'), count: p ? `${p.done}/${p.total}` : '', attrs: { 'data-view': 'proc' } },
             { value: 'chain', label: it('viewChain'), count: d.steps.length, attrs: { 'data-view': 'chain' } }]}></sw-segmented>
+        ${headActs ? html`<span class="hdacts">
+            <sw-button size="sm" variant="ghost" iconOnly icon="edit" label=${it('addNote')} data-incident-note @click=${() => (this.sheet = 'note')}></sw-button>
+            <sw-button size="sm" variant="ghost" iconOnly icon="list" label=${it('procChange')} data-incident-change-procedure @click=${() => this.openChangeProcedure()}></sw-button>
+          </span>` : nothing}
       </div>
       ${view === 'proc' ? html`<incident-procedure .detail=${d} @incident-handled=${(e: CustomEvent<HandledDetail>) => this.onHandled(e)}></incident-procedure>` : this.chainList(d, max)}
-      ${open && d.can_ack ? html`<div class="chainfoot">
+      ${open && d.can_ack && !headActs ? html`<div class="chainfoot">
           <sw-button size="sm" variant="ghost" icon="edit" data-incident-note @click=${() => (this.sheet = 'note')}>${it('addNote')}</sw-button>
           ${view === 'proc' ? html`<sw-button size="sm" variant="ghost" icon="list" data-incident-change-procedure @click=${() => this.openChangeProcedure()}>${it('procChange')}</sw-button>` : nothing}
           <span class="sp"></span>

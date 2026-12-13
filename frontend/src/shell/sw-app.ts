@@ -858,13 +858,16 @@ export class SwApp extends LitElement {
       animation: sw-evpulse 1.6s ease-in-out infinite;
     }
     @keyframes sw-evpulse { 50% { opacity: .35; } }
-    /* ALARM-PROCEDURE-2660 RM3: while a jump of this station waits, the pill is a button "אירוע חדש · מעבר" (its text shows on the phone too) */
-    .float button.evpill { border: 0; font-family: inherit; cursor: pointer; }
+    /* ALARM-PROCEDURE-2660 RM3: while a jump of this station waits, the pill is a button "אירוע חדש · מעבר". The corner's own keys
+       (.float button: 28 / 44 px wide, grey wash on hover and press) must not shape it: it keeps the pill's width and red. On the phone
+       there is no room beside the corner (the page's switch starts there), so it keeps the dot like the other pill; its name is the label. */
+    .float button.evpill { inline-size: auto; border: 0; font-family: inherit; cursor: pointer; }
+    .float button.evpill:hover,
+    .float button.evpill:active { background: var(--sw-danger); color: var(--sw-text-inverse); filter: brightness(0.92); }
     .float button.evpill:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     @media (max-width: 767px) {
       .float .evpill span { display: none; }
       .float .evpill { padding: 0 10px; }
-      .float .evpill[data-incident-jump] span { display: inline; }
     }
     @media (prefers-reduced-motion: reduce) { .float .evpill i { animation: none; } }
     /* CR-LIVEEVENT100: the red dot on the security area icon (rail and bottom bar) */
@@ -2844,7 +2847,7 @@ export class SwApp extends LitElement {
     const latest = incidentState().latest_id;
     const jumpTo = pendingJump(); // ALARM-PROCEDURE-2660 RM3: a held-back jump of this station - one tap goes
     const pill = incidents && !this.gated && jumpTo
-      ? html`<button type="button" class="evpill" data-incident-pill data-incident-jump=${jumpTo} @click=${() => jumpNow()}><i aria-hidden="true"></i><span>${incText('jumpPill')}</span></button>`
+      ? html`<button type="button" class="evpill" data-incident-pill data-incident-jump=${jumpTo} aria-label=${incText('jumpPill')} @click=${() => jumpNow()}><i aria-hidden="true"></i><span>${incText('jumpPill')}</span></button>`
       : incidents && !this.gated
       ? html`<a class="evpill" data-incident-pill href=${incidents === 1 && latest ? `#/investigate/incidents/${encodeURIComponent(latest)}` : '#/investigate/incidents'}
           aria-label=${incidents === 1 ? incText('activeAria', { title: incidentState().latest_title ?? '' }) : incText('activePillN', { n: incidents })}><i aria-hidden="true"></i><span>${incidents === 1 ? incText('activePill') : incText('activePillN', { n: incidents })}</span></a>`

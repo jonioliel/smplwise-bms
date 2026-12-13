@@ -18,10 +18,11 @@ const CASES: { name: string; steps: (lang: 'he' | 'en') => Step[]; note: string 
   { name: 'default', steps: () => STEPS(), note: '' },
   { name: 'worst', steps: (lang) => worstSteps(lang), note: LONG_NOTE },
 ];
-/** The sweep: the procedure's own box pinned to these heights (px). Below FLOOR the handler's row and the pager alone do not fit; the
- *  spec asserts every height from FLOOR up and reports the lowest height that passed. */
+/** The sweep: the procedure's own box pinned to these heights (px). Below the floor the handler's row, one one-line step and the pager
+ *  do not fit together; the spec asserts every height from the floor up and logs the lowest height that passed. FLOOR is per project
+ *  (the phone's coarse pointer makes every control 44 px), set from the measured sweep - never a guess. */
 const SWEEP = Array.from({ length: 25 }, (_, i) => 60 + i * 15);
-const FLOOR = 150;
+const FLOOR: Record<string, number> = { desktop: 120, mobile: 165 }; // MEASURED-FLOOR (the sweep of 13.12)
 
 interface Box { top: number; bottom: number; left: number; right: number }
 interface Measure {
@@ -50,7 +51,7 @@ async function measure(page: Page): Promise<Measure> {
     const lb = list.getBoundingClientRect();
     return {
       panel: box(panel)!, host: box(host)!, list: box(list)!, listInner: lb.bottom - (parseFloat(getComputedStyle(list).paddingBottom) || 0), rows,
-      density: list.dataset.density ?? '', pager: box(proc.querySelector('[data-checklist-pager]')), foot: box(scr.querySelector('[data-incident-handling] .chainfoot')),
+      density: list.dataset.density ?? '', pager: box(proc.querySelector('[data-checklist-pager]')), foot: box(scr.querySelector('[data-incident-handling] [data-incident-change-procedure]')),
       close: box(scr.querySelector('[data-incident-close]')), panelOver: panel.scrollHeight - panel.clientHeight, listOver: list.scrollHeight - list.clientHeight,
       mainTop: main.scrollTop, mainOver: main.scrollHeight - main.clientHeight, viewport: { w: innerWidth, h: innerHeight },
       range: proc.querySelector('[data-checklist-range]')?.getAttribute('data-checklist-range') ?? '',
@@ -110,8 +111,9 @@ function check(m: Measure, label: string, n = 8) {
   expect(m.list.bottom, `${label}: the list inside the panel`).toBeLessThanOrEqual(m.panel.bottom + 0.5);
   if (m.pager) expect(m.pager.bottom, `${label}: the pager inside the panel`).toBeLessThanOrEqual(m.panel.bottom + 0.5);
   else expect(m.rows.length, `${label}: no pager only when all ${n} rows are shown`).toBe(n);
-  expect(m.foot, `${label}: the footer is shown`).not.toBeNull();
-  expect(m.foot!.bottom, `${label}: the footer inside the panel`).toBeLessThanOrEqual(m.panel.bottom + 0.5);
+  // the note / change-procedure buttons: in the footer, or (a phone) as icons in the panel's head
+  expect(m.foot, `${label}: the change-procedure button is shown`).not.toBeNull();
+  expect(m.foot!.bottom, `${label}: the change-procedure button inside the panel`).toBeLessThanOrEqual(m.panel.bottom + 0.5);
   expect(m.panel.bottom, `${label}: the panel inside the window`).toBeLessThanOrEqual(m.viewport.h + 0.5);
   expect(m.close, `${label}: the close button is shown`).not.toBeNull();
   expect(m.close!.bottom, `${label}: the close button inside the window`).toBeLessThanOrEqual(m.viewport.h + 0.5);
@@ -161,6 +163,7 @@ test.describe('alarm procedure: a sweep of the panel height never cuts a row', (
         const scr = await open(page, lang, steps, c.note, width);
         const host = scr.locator('incident-procedure');
         const log: string[] = [];
+        const failed: { h: number; fails: string[] }[] = [];
         let lowest = 0;
         for (const h of SWEEP) {
           await host.evaluate((el, px) => { (el as HTMLElement).style.flex = `0 0 ${px}px`; (el as HTMLElement).style.blockSize = `${px}px`; }, h);
@@ -184,11 +187,15 @@ test.describe('alarm procedure: a sweep of the panel height never cuts a row', (
           const seen = new Set(pages.flatMap((m) => m.rows.map((r) => r.id)));
           if ([...seen].sort().join() !== ids.join()) fails.push(`${label}: reached ${[...seen].sort().join(',')}`);
           log.push(`${h}:${fails.length ? 'FAIL' : `${pages.length}p/d${pages[0]?.density}`}`);
-          if (h >= FLOOR) expect(fails, label).toEqual([]);
+          if (fails.length) failed.push({ h, fails });
           if (!fails.length && !lowest) lowest = h;
           if (fails.length) lowest = 0;
         }
+        // the whole sweep is logged first (the floor is set from it), then every height from FLOOR up must have passed
         console.log(`[alarm-procedure sweep] ${c.name} ${lang} ${width}px: lowest passing height ${lowest} px; ${log.join(' ')}`);
+        for (const f of failed) console.log(`[alarm-procedure sweep] ${c.name} ${lang} ${width}px ${f.h}px: ${f.fails.slice(0, 3).join(' / ')}`);
+        const floor = FLOOR[test.info().project.name] ?? FLOOR.mobile;
+        expect(failed.filter((f) => f.h >= floor), `sweep ${c.name} ${lang}: every height from ${floor} px up`).toEqual([]);
       });
     }
   }

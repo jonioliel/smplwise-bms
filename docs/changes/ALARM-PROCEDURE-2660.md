@@ -38,7 +38,8 @@ When it is on:
   call step shows WHO and the number as a `tel:` chip (a person dials - nothing is operated; `#` encoded, no chip without a digit);
   required steps carry a "חובה" tag (text, not colour only). When the rows do not all fit (long texts, the phone, a raised type), the list
   is PAGED (review H1): as many rows as the panel really holds, "צעדים 1-5 מתוך 8" with previous / next and "N required steps on other
-  pages"; nothing is clipped or scrolled and the footer stays. The rows are measured after every element inside the panel has drawn (the
+  pages"; nothing is clipped or scrolled and the footer stays (on a phone, below 768 px, the footer's two buttons - add a note, change
+  the procedure - sit in the panel's head as icon buttons with their names as labels, so the list keeps that height). The rows are measured after every element inside the panel has drawn (the
   pager's buttons included; the pager also keeps its buttons' height from the start), measured again when the list or a row changes size,
   and checked against the final layout - the last row shown must end inside the list, or the page takes one row less (re-review RH1).
   When not even one full row fits, the panel steps down instead of showing a cut row or an empty page: one-line rows that open the step's
@@ -73,7 +74,8 @@ When it is on:
   goes to the newest; the older unseen ones stay in the pill and the list. Re-review RM3 (lead 13.12): the busy state is kept by events -
   `focusin` / `focusout` on the document, the modal stack's change callback, the call banner's own "up / gone" signal
   (`components/call-presence.ts`) and `hashchange` - with a one-second fallback timer only while a jump waits; nothing walks the page.
-  While a jump waits, the pill reads "אירוע חדש · מעבר" ("New incident · Go") and is a button: one tap goes at once. The summary
+  While a jump waits, the pill reads "אירוע חדש · מעבר" ("New incident · Go") and is a button: one tap goes at once (on the phone it
+  keeps the dot only, like the other pill - the page's switch starts right beside the corner - and carries the text as its name). The summary
   carries up to 500 open ids, and an id the station has not seen that comes AFTER one it has seen (an older incident that came into the
   capped list) is learnt, never jumped to (re-review RL11).
 
@@ -141,6 +143,54 @@ removes the checklist and the log with the incident (cascade, tested).
 ## 6. Results (workstation)
 
 All on the workstation (Windows, the main checkout's virtualenv for pytest, Node 24), fakes only; no runner, no device.
+
+**Re-review round (13.12 evening), after the fixes of section 9.** The lead cut the round to this branch's own suites: the 2.64.0
+release gate runs the broad ones overnight on the runner.
+
+- Backend (`SW_WIRE_STRICT=1`; the backend of `8d7e1432a` - no backend file changed after it), three runs:
+  - `test_alarm_procedure_2660` (the 5 new re-review tests), `test_liveevent_100`, `test_migrations`, `test_migrations_263_upgrade`,
+    `test_db_conn_pool`, `test_area_phone_cams_first_2600`, `test_routers_table_2440`, `test_singletons_registered`,
+    `test_backup_drill`: 114 passed, 1 failed - the expected branch-only gap
+    (`test_migrations_263_upgrade.py::test_the_release_numbers_are_contiguous_and_final`, section 5).
+  - `test_secfix_daily_backup_2520`, `test_secfix_restore_fk_2520`, `test_secfix_restore_settings_2520`,
+    `test_secfix_restore_validate_2520`, `test_default_names_i18n_2490`, `test_fake_doorwin_closed_rule_sr1`, `test_janitor`,
+    `test_mfa_stepup_gates_2490`, `test_error_envelope_family678_2520`: 106 passed.
+  - `test_get_routes_read_conn` (the branch's GET routes `/incident-procedures` and `/incidents/{id}/assignees` read through
+    `get_read_conn` / `current_principal_ro`): 761 passed.
+- Frontend, the final code, one heavy slot (22:07-22:54): `vite build` OK. The height sweep first (it measures the floor), then the
+  layout spec asserted with that floor: `layout-alarm-procedure-worst-2660` desktop + phone projects 72 passed (per project 8 sizes x
+  default / worst x Hebrew / English, and the 4 sweeps). `evidence-alarm-procedure-2660` desktop + mobile 32 passed (every screenshot
+  regenerated; new `compact` - the box pinned low enough to step down, so the band under it is the pinned-off part of the panel - and
+  `jump-pill`). `layout-incidents` 16 passed. Unit (`unit-alarm-procedure-2660`, `unit-i18n-en-ratchet-2490`, `unit-icon-registries`,
+  `unit-incidents-nav`, `unit-uxfix-rtl` - no Hebrew source line carries U+203A) 53 passed. After the jump pill fix below was in the source: `tsc -p tsconfig.json` 0 errors, `tsc -p tsconfig.tests.json` 0 errors, eslint on the changed source files 0 problems, `design_ratchet.py` no count above the baseline (px-literal 25493 <= 25509, scroll-container 13 = 13), the impeccable detector on `procedure-panel.ts`, `investigate-incidents.ts`, `sw-app.ts` `[]`.
+- The jump pill fix (section 9, RM3 b), found in the new `jump-pill` screenshot after that round: `vite build` OK; the two jump tests (desktop + mobile, 4 tests; they now also check the pill's accessible name, that its text ends inside the pill, and that the phone shows the dot only) 3 passed, 1 failed on the first run - a check of mine compared `scrollWidth`, which counts the corner keys' -8 px hit ring; that check was dropped - then 4 passed (the `jump-pill` screenshots are from this run); `layout-incidents` 16 passed; `unit-uxfix-rtl` + `unit-alarm-procedure-2660` 24 passed; `tsc -p tsconfig.tests.json` on the final test file (after that two-line trim): NOT_RUN at this commit - the run was cut by the round's 2-hour limit and its re-run waits behind the PC's limiter (the run before the trim: 0 errors).
+- The same layout spec before the phone fix (the code of `8d7e1432a`): 60 passed, 12 failed, all in the phone project - 390x664 and
+  375x667, default / worst x Hebrew / English, "the list has nothing hidden" 23 px over, and the four phone sweeps below 165 px. That
+  run moved the phone's footer buttons into the panel head (section 9, RH1). Also run then, before the phone fix: `evidence-incidents`
+  + `evidence-incoming-call` (desktop) 16 passed; not re-run after it.
+- The sweep (the procedure box pinned to 60-420 px in 15 px steps; the desktop project 1440 px wide, the phone project 390 px with a
+  coarse pointer): lowest passing height 120 px in the desktop project and 165 px in the phone project, the same for all four cases
+  (default / worst x Hebrew / English). In the desktop project the worst case runs at density 2 (the note behind "i") at 120-150 px,
+  density 1 at 165-195, full rows from 210; on the phone density 2 at 165-195, density 1 at 210-225, full rows from 240. Below the
+  floor the box cannot hold the handler row, one row and the pager. `FLOOR = { desktop: 120, mobile: 165 }`.
+- Row / list bottoms, every size (px: the last shown row's bottom <= the list's bottom, at the tightest page; "p." = pages; the desktop
+  project uses a fine pointer at every size, the phone project a coarse one - 44 px rows and pager):
+
+  | Size | desktop project, default | desktop project, worst | phone project, default | phone project, worst |
+  | --- | --- | --- | --- | --- |
+  | 1366x768 | he 1 p., 568.6 <= 703; en 1 p., 590.3 <= 703 | 2 p., 647.1 <= 667 | he 1 p., 568.6 <= 703; en 1 p., 590.3 <= 703 | 2 p., 647.1 <= 667 |
+  | 1440x900 | he 1 p., 568.6 <= 835; en 1 p., 590.3 <= 835 | 1 p., 820.1 <= 835 | he 1 p., 568.6 <= 835; en 1 p., 590.3 <= 835 | 1 p., 820.1 <= 835 |
+  | 1024x768 | 1 p., 588.8 <= 703 | 2 p., 647.3 <= 667 | 1 p., 588.8 <= 703 | 2 p., 647.3 <= 667 |
+  | 390x844 | he 1 p., 698.7 <= 772; en 1 p., 720.4 <= 772 | 2 p., 719.5 <= 736 | he 1 p., 732.7 <= 772; en 1 p., 754.4 <= 772 | 3 p., 695.8 <= 720 |
+  | 390x664 | he 3 p., 530.7 <= 556; en 3 p., 532.4 <= 556 | 8 p., 546.4 <= 556 | he 5 p., 508.7 <= 540; en 5 p., 525.3 <= 540 | 8 p., 503.0 <= 544 (density 2) |
+  | 375x667 | he 3 p., 530.7 <= 559; en 3 p., 549.0 <= 559 | 8 p., 546.4 <= 559 | he 5 p., 508.7 <= 543; en 5 p., 525.3 <= 543 | 8 p., 503.0 <= 547 (density 2) |
+  | 360x740 | he 2 p., 586.7 <= 632; en 2 p., 606.7 <= 632 | 4 p., 604.1 <= 632 | he 3 p., 564.7 <= 616; en 3 p., 583.0 <= 616 | 8 p., 580.4 <= 616 |
+  | 412x915 | he 1 p., 679.9 <= 843; en 1 p., 720.4 <= 843 | he 2 p., 758.3 <= 807; en 2 p., 777.1 <= 807 | he 1 p., 713.9 <= 843; en 1 p., 754.4 <= 843 | he 2 p., 734.6 <= 791; en 2 p., 753.5 <= 791 |
+
+  On a small phone the default procedure shows one step a page (5 pages) and the worst case one step a page at density 2 (8 pages);
+  every step is reachable, nothing is cut or empty. Hiding the note by default on a phone stays the owner's choice (RL12).
+
+NOT_RUN in this round (the lead's cut; the overnight 2.64.0 gate runs the broad suites): the backend static scripts (wire and request-strict ratchets, the error-contract and backend-i18n inventories, the API inventory; they last ran in the review round, before this round's backend changes - which add no route and no error reply), the rest of the backend suite, `evidence-incidents` + `evidence-incoming-call` after the phone fix, the tablet project, the rest of the browser and unit suites; eslint does not lint test files (its ignore pattern).
 
 **Review round (13.12), after the fixes of section 8:**
 
@@ -250,10 +300,10 @@ Left, as the lead allowed (cheap ones only):
 
 | Finding | Done |
 | --- | --- |
-| RH1 the measure ran before the pager's buttons drew (pager 27 px measured, 52 px settled; a row cut by 13-25 px) and `max(1, ...)` showed a row that did not fit | The measure is async: it waits until the panel and every Lit element inside it (through their shadow roots) have rendered, and a stale measure stops (token). The pager keeps its buttons' height from the start (`min-block-size`: the `sm` control height, the phone's 44 px touch size on a coarse pointer). A ResizeObserver on the list and its rows measures again when a size the last measure did not see appears. After the page is drawn the last row is checked against the list (row bottom <= list bottom), and the page takes one row less while it is cut. `max(1, ...)` is gone: when not one full row fits, the panel steps down - density 1, one-line rows (no sub-line, no call chip; a tap opens the step's sheet with everything) and the note in one line; density 2, the note behind an "i" button on the pager (also in the step's sheet). The layout spec now covers 8 sizes (adding 390x664, 375x667, 360x740, 412x915), the default built-in procedure and the worst case with its note, Hebrew and English, in the desktop and phone projects, and a sweep of the procedure box's height (60-420 px): no row cut, no empty page, every step reachable from the floor up; the row / list bottoms are logged (section 6). |
+| RH1 the measure ran before the pager's buttons drew (pager 27 px measured, 52 px settled; a row cut by 13-25 px) and `max(1, ...)` showed a row that did not fit | The measure is async: it waits until the panel and every Lit element inside it (through their shadow roots) have rendered, and a stale measure stops (token). The pager keeps its buttons' height from the start (`min-block-size`: the `sm` control height, the phone's 44 px touch size on a coarse pointer). A ResizeObserver on the list and its rows measures again when a size the last measure did not see appears. After the page is drawn the last row is checked against the list (row bottom <= list bottom), and the page takes one row less while it is cut. `max(1, ...)` is gone: when not one full row fits, the panel steps down - density 1, one-line rows (no sub-line, no call chip; a tap opens the step's sheet with everything) and the note in one line; density 2, the note behind an "i" button on the pager (also in the step's sheet). The layout spec now covers 8 sizes (adding 390x664, 375x667, 360x740, 412x915), the default built-in procedure and the worst case with its note, Hebrew and English, in the desktop and phone projects, and a sweep of the procedure box's height (60-420 px): no row cut, no empty page, every step reachable from the floor up; the row / list bottoms are logged (section 6). The first run of the new sizes failed on the phone at 390x664 and 375x667 (the phone page's head left the procedure box about 135-140 px, below the phone's floor of 165 px): on a phone the footer's two buttons moved into the panel's head as icon buttons, and the compact densities drop the bottom padding of the handler row, the list and the pager to `--sw-s-1`. The sweep floor (`FLOOR` in the spec) is the measured lowest passing height, not a guess: 120 px in the desktop project (1440 px wide, every case and language) and 165 px in the phone project (390 px wide, coarse pointer: 44 px rows and pager); the spec fails on any height at or above it that cuts a row or leaves a page empty. |
 | RM1 pilot database | Not supported: that pilot was never installed. Said in section 5 and in the migration's header; nothing added. |
 | RM2 off-state traces | With `incident.procedures.enabled` off, `raise_type` only keeps the stored type (so turning the procedures on starts from the right type): no `type_raised` chain row, no `incident.type.raise` audit. The merge and open audits carry no type / procedure keys while off, and the own-incident rule for a hand-chosen fire / panic applies only while on (RL7). Test: `test_rereview_rm2_procedures_off_means_no_trace_of_the_type`. |
-| RM3 jump busy check (lead: keep the deferral) | (a) Busy is kept by `focusin` / `focusout` (the first element of the composed path), the modal stack's change callback and the call banner's own signal (`components/call-presence.ts`, set from `sw-incoming-call`'s `updated()` / disconnect); no DOM walk, the `dialog[open]` / `[aria-modal]` query is gone. (b) While a jump waits, the pill is a button "אירוע חדש · מעבר" / "New incident · Go" (`data-incident-jump`); one tap goes. (c) Focus leaving a field, a layer closing, the call screen going or the address changing tries again after 150 ms; a 1 s fallback timer runs only while a jump waits. Unit test for the signal; two browser tests (the jump goes within a second of leaving the field; the pill's tap goes while still busy). |
+| RM3 jump busy check (lead: keep the deferral) | (a) Busy is kept by `focusin` / `focusout` (the first element of the composed path), the modal stack's change callback and the call banner's own signal (`components/call-presence.ts`, set from `sw-incoming-call`'s `updated()` / disconnect); no DOM walk, the `dialog[open]` / `[aria-modal]` query is gone. (b) While a jump waits, the pill is a button "אירוע חדש · מעבר" / "New incident · Go" (`data-incident-jump`, the text also its name); one tap goes. The final round caught the button taking the corner keys' own size (`.float button`: 28 px, 44 px on touch; its text spilled over the logo) and their grey hover: it keeps the pill's width and red now, and on the phone the dot only (no room beside the corner); the browser test checks the text ends inside the pill and nothing spills out. (c) Focus leaving a field, a layer closing, the call screen going or the address changing tries again after 150 ms; a 1 s fallback timer runs only while a jump waits. Unit test for the signal; two browser tests (the jump goes within a second of leaving the field; the pill's tap goes while still busy). |
 | RL1 `SchemaIncomplete` for a table that exists | After a failed repair the tables are read again before the check. Test. |
 | RL2 swallowed repair error | Logged (`log.warning`) when nothing is absent, and when the migration is not recorded. Test (caplog). |
 | RL3 the drill and the stricter guard | Both drill call sites catch `SchemaIncomplete` / `sqlite3.Error` and report a failed check (`scratch_schema` / `live_copy_restore`). Test. |
@@ -275,27 +325,3 @@ Left, as the lead allowed:
 - RL13 a phone on its side (844x390): the page's own limit (the handling panel's body is a few pixels high); below the sweep's floor the
   panel shows one one-line row, but the handler's row and the pager no longer fit. A "turn the phone" notice is a page-wide decision.
 - From the first review: L9, L10, L12 (partly: the type is still stored while off, by design), L13, L14 (section 8).
-
-## 10. State at 13.12 17:35 (the PC goes offline at 17:45; WIP commit)
-
-Done (code, tests and this note; section 9 lists each finding): RH1 (settled measuring, pager height, list / row observers, last-row
-check, density steps instead of `max(1, ...)`; layout spec extended with 8 sizes, the default and the worst case, Hebrew and English,
-and a height sweep), RM1 (text only), RM2 + RL7 (+ test), RM3 (event-driven busy, the "אירוע חדש · מעבר" pill button, jump within 1 s;
-unit + browser tests), RL1-RL3, RL5, RL8-RL11 (+ tests). Registry rows not yet updated for this round.
-
-Checks run so far (one heavy slot, 16:58-17:33): `tsc -p tsconfig.json` 0 errors, `tsc -p tsconfig.tests.json` 0 errors, eslint on the
-changed source files 0 problems (the changed test files are in eslint's ignore pattern: skipped, 4 warnings saying so). unit (`unit-alarm-procedure-2660` with the new RL11 and
-call-signal tests, `unit-i18n-en-ratchet-2490`, `unit-icon-registries`, `unit-incidents-nav`) 39 passed. `vite build` OK. The run was stopped at 17:32 before the browser specs (the limiter slot released, no preview server
-left). NOT_RUN yet: the layout spec (sizes + sweep), the evidence spec (desktop + mobile,
-screenshots), layout-incidents, evidence-incidents + evidence-incoming-call, design ratchet, impeccable, the backend chunks A-C and the
-backend static scripts. So the row / list bottoms at the new sizes are not measured yet.
-
-Left: run the checks, fix what they find, set the sweep floor (`FLOOR` in the layout spec) from the measured lowest passing height,
-regenerate the screenshots, fill section 6 with the results and the bottoms, update the registry rows (`scripts/ap_reg3.py`-style edit
-of tasks / requirements / test_catalog + `scripts/project_status.py --write`), commit, push, report.
-
-Next command (the check script is in this session's scratchpad, `C:\Users\jon\AppData\Local\Temp\claude\s\535835447461\scratchpad\ap_round3.sh`;
-one heavy slot runs every check in order - tsc x2, eslint, unit, vite build, preview on 127.0.0.1:4266, the layout spec in the desktop
-and mobile projects, the evidence spec, layout-incidents, evidence-incidents + evidence-incoming-call, design ratchet, impeccable,
-backend chunks A-C with `SW_WIRE_STRICT=1`, backend static):
-`bash run_heavy.sh timeout 7200 bash ap_round3.sh > ap_round3.log 2>&1`

@@ -264,12 +264,28 @@ test.describe('alarm procedure evidence', () => {
     await expect(page.locator('sw-app investigate-incidents')).toBeAttached();
     await page.clock.runFor(1_000);
     // the operator is typing (a field of this station has the focus)
-    await page.evaluate(() => { const i = document.createElement('input'); i.id = 'rr-busy'; document.body.append(i); i.focus(); });
+    await page.evaluate(() => { // a field of this station has the focus (fixed in a corner: the page itself must not move)
+      const i = document.createElement('input');
+      i.id = 'rr-busy';
+      i.setAttribute('style', 'position:fixed;inset-block-end:8px;inset-inline-start:8px;inline-size:140px;z-index:9999');
+      document.body.append(i);
+      i.focus({ preventScroll: true });
+    });
     open = ['i1'];
     await page.clock.runFor(16_000); // the next summary read
     const pill = page.locator('sw-app [data-incident-pill][data-incident-jump="i1"]');
     await expect(pill).toBeVisible();
     await expect(pill).toContainText('אירוע חדש · מעבר');
+    await expect(pill).toHaveAccessibleName('אירוע חדש · מעבר');
+    // the corner's own keys (.float button, 28 / 44 px wide) must not shape the pill: its text sits inside it; the phone keeps the dot only
+    const fit = await pill.evaluate((b) => {
+      const r = b.getBoundingClientRect();
+      const s = b.querySelector('span')!.getBoundingClientRect();
+      // (not scrollWidth: the corner keys' 44 px hit ring, ::after at -8 px, is meant to reach past the drawing)
+      return { shown: s.width > 0, inside: s.width === 0 || (s.left >= r.left - 0.5 && s.right <= r.right + 0.5) };
+    });
+    expect(fit.inside, 'the pill text ends inside the pill').toBe(true);
+    expect(fit.shown, 'the text shows beside the corner on a wide screen, the dot alone on the phone').toBe((page.viewportSize()?.width ?? 1440) >= 768);
     await expect(page).not.toHaveURL(/incidents\/i1/);
     await shot(page, 'jump-pill');
     await page.evaluate(() => (document.getElementById('rr-busy') as HTMLInputElement).blur());
@@ -289,7 +305,13 @@ test.describe('alarm procedure evidence', () => {
     await page.goto(url('/investigate/incidents'));
     await expect(page.locator('sw-app investigate-incidents')).toBeAttached();
     await page.clock.runFor(1_000);
-    await page.evaluate(() => { const i = document.createElement('input'); i.id = 'rr-busy'; document.body.append(i); i.focus(); });
+    await page.evaluate(() => { // a field of this station has the focus (fixed in a corner: the page itself must not move)
+      const i = document.createElement('input');
+      i.id = 'rr-busy';
+      i.setAttribute('style', 'position:fixed;inset-block-end:8px;inset-inline-start:8px;inline-size:140px;z-index:9999');
+      document.body.append(i);
+      i.focus({ preventScroll: true });
+    });
     open = ['i1'];
     await page.clock.runFor(16_000);
     await page.locator('sw-app [data-incident-jump="i1"]').click();

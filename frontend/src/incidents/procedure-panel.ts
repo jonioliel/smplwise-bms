@@ -158,6 +158,9 @@ export class IncidentProcedurePanel extends LitElement {
     @media (max-width: 767px) and (pointer: coarse) {
       .pager { min-block-size: max(44px, var(--sw-ctl-h-sm, 28px)); } /* the phone's touch size of sw-button size="sm" */
     }
+    /* re-review RH1: the one-line densities also take the rows' bottom spacing down a step (a lower floor for one full row) */
+    :host([data-density='1']) .who, :host([data-density='1']) .list, :host([data-density='1']) .pager,
+    :host([data-density='2']) .who, :host([data-density='2']) .list, :host([data-density='2']) .pager { padding-block-end: var(--sw-s-1); }
     @media (pointer: coarse) { a.call { min-block-size: var(--sw-check-touch); } }
     @media (prefers-reduced-motion: reduce) { .it { transition: none; } }
   `;
@@ -207,6 +210,7 @@ export class IncidentProcedurePanel extends LitElement {
   }
 
   protected updated(): void {
+    if (this.dataset.density !== String(this.density)) this.dataset.density = String(this.density); // the host styles of the densities
     const note = this.renderRoot.querySelector<HTMLElement>('.pnote p');
     if (note) {
       const clamped = note.scrollHeight > note.clientHeight + 1;
