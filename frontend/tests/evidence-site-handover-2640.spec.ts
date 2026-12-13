@@ -275,9 +275,11 @@ test.describe('SITE-HANDOVER-TABS-2640 one settings row, two tabs', () => {
     await expect(tabs.locator('[data-readiness-tab="readiness"]')).toContainText(phone ? 'מוכנות' : 'מוכנות ההתקנה');
     await expect(tabs.locator('[data-readiness-tab="handover"]')).toContainText(phone ? 'מסירה' : 'דוח מסירה ופנקס ציוד');
     if (!phone) {
-      // the column: the "תחזוקה ואבחון" group keeps 9 rows, the row is "מוכנות ומסירה" and is the current page; the tab is no row of its own
+      // the column: the "תחזוקה ואבחון" group stays within 9 rows (the rows this session is offered: 8 here), the row is "מוכנות ומסירה"
+      // and is the current page; the tab is no row of its own (the 9-row bound with all rows: unit-settings-index)
       const grp = page.locator(`${COLUMN} [data-settings-group="maintenance"]`);
-      await expect(grp.locator('a')).toHaveCount(9);
+      await expect(grp.locator('a[data-settings-link="#/system/readiness"]')).toHaveCount(1);
+      expect(await grp.locator('a').count()).toBeLessThanOrEqual(9);
       await expect(grp.locator('a[data-settings-link="#/system/readiness"]')).toHaveAttribute('aria-current', 'page');
       await expect(grp.locator('a[data-settings-link="#/system/readiness"]')).toContainText('מוכנות ומסירה');
       await expect(grp.locator('a[data-settings-link="#/system/readiness?tab=handover"]')).toHaveCount(0);
