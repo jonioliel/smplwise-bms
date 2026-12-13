@@ -15,8 +15,9 @@ async function shot(page: Page, info: TestInfo, name: string, el?: ReturnType<Pa
   fs.mkdirSync(SHOTS, { recursive: true });
   await settlePage(page);
   const file = path.join(SHOTS, `${name}-${info.project.name}.png`);
-  if (el) await el.screenshot({ path: file });
-  else await page.screenshot({ path: file });
+  // the shell scrolls inside its own container, so a card taller than the screen is shot as the screen with the card's top in view
+  if (el) await el.evaluate((n) => n.scrollIntoView({ block: 'start' }));
+  await page.screenshot({ path: file });
 }
 
 const ALL = ['video.live', 'video.playback', 'map.read', 'entity.state.read', 'devices.read', 'events.read', 'system.configure', 'nvr.configure', 'nvr.camera.reboot', 'audit.read'];
@@ -78,8 +79,12 @@ function stateOf(w: World) {
 
 async function mock(page: Page, w: World) {
   await page.addInitScript((en) => {
-    if (en) localStorage.setItem('sw.ui.lang', 'en');
-    else localStorage.removeItem('sw.ui.lang');
+    try {
+      if (en) localStorage.setItem('sw.ui.lang', 'en');
+      else localStorage.removeItem('sw.ui.lang');
+    } catch {
+      // about:blank has no storage; the app's own page does
+    }
   }, w.en);
   await page.route('**/api/v1/**', async (route: Route) => {
     const req = route.request();
@@ -176,7 +181,7 @@ test.describe('self-healing cameras (Settings › health)', () => {
     await noOverflow(page);
     await card.scrollIntoViewIfNeeded();
     await shot(page, info, 'self-heal-ready', card);
-    await shot(page, info, 'self-heal-ready-page');
+    await shot(page, info, 'self-heal-ready-history', panel.locator('#self-heal-history'));
     // "עוד" adds the next page to the list (no inner scrolling)
     await panel.locator('[data-self-heal-more]').click();
     await expect(panel.locator('[data-self-heal-event]')).toHaveCount(12);

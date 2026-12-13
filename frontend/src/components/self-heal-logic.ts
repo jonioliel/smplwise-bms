@@ -34,7 +34,7 @@ export function holdText(reason: HoldReason | string | null | undefined): string
     case 'no_reading':
       return tr('אין קריאה עדכנית מהמקליט');
     default:
-      return tr('ממתין');
+      return tr('ממתין לפני אתחול');
   }
 }
 
@@ -42,7 +42,7 @@ export function holdText(reason: HoldReason | string | null | undefined): string
 export function escalationText(reason: string | null | undefined, attempts: number): string {
   switch (reason) {
     case 'attempts':
-      return tr('לא חזרה אחרי {n} אתחולים', { n: attempts });
+      return attempts === 1 ? tr('לא חזרה אחרי אתחול אחד') : tr('לא חזרה אחרי {n} אתחולים', { n: attempts });
     case 'daily_cap':
       return tr('נוצלו האתחולים המותרים ב־24 השעות האחרונות');
     case 'refused':
@@ -93,11 +93,11 @@ export function eventView(ev: Pick<SelfHealEvent, 'kind' | 'result' | 'reason' |
     case 'not_recovered':
       return { title: tr('לא חזרה אחרי האתחול'), detail: tr('ניסיון {n}', { n }), tone: 'warn' };
     case 'recovered':
-      return { title: tr('המצלמה חזרה'), detail: n > 0 ? tr('אחרי {n} אתחולים', { n }) : tr('חזרה לבד, בלי אתחול'), tone: 'ok' };
+      return { title: tr('המצלמה חזרה'), detail: n > 1 ? tr('אחרי {n} אתחולים', { n }) : n === 1 ? tr('אחרי אתחול אחד') : tr('חזרה לבד, בלי אתחול'), tone: 'ok' };
     case 'escalated':
       return { title: tr('הועבר לטיפול'), detail: [escalationText(ev.reason, n), ticketText(ev.detail, ev.ticket_number)].filter(Boolean).join(' · '), tone: 'err' };
     case 'held':
-      return { title: tr('ממתין'), detail: holdText(ev.reason), tone: 'muted' };
+      return { title: tr('ממתין לפני אתחול'), detail: holdText(ev.reason), tone: 'muted' };
     default:
       return { title: ev.kind, detail: '', tone: 'muted' };
   }

@@ -37,12 +37,13 @@ test.describe('why the system waits', () => {
     expect(new Set(texts).size).toBe(HOLDS.length);
     expect(texts.every((t) => t.length > 0)).toBe(true);
     expect(holdText(null)).toBe('');
-    expect(holdText('something_new')).toBe('ממתין');
+    expect(holdText('something_new')).toBe('ממתין לפני אתחול');
     expect(holdText('mass_outage')).toContain('רשת או חשמל');
   });
 
   test('handing over: the reason and the ticket outcome', () => {
     expect(escalationText('attempts', 2)).toBe('לא חזרה אחרי 2 אתחולים');
+    expect(escalationText('attempts', 1)).toBe('לא חזרה אחרי אתחול אחד');
     expect(escalationText('daily_cap', 0)).toContain('24');
     expect(escalationText('refused', 1)).toContain('דחה');
     expect(escalationText(null, 1)).toBe('');
@@ -70,12 +71,14 @@ test.describe('the history lines ("מה המערכת ניסתה לבד")', () =>
 
   test('recovered, not recovered, handed over, waiting', () => {
     expect(eventView(ev({ kind: 'recovered', attempt: 2 }))).toEqual({ title: 'המצלמה חזרה', detail: 'אחרי 2 אתחולים', tone: 'ok' });
+    expect(eventView(ev({ kind: 'recovered', attempt: 1 })).detail).toBe('אחרי אתחול אחד');
     expect(eventView(ev({ kind: 'recovered', attempt: 0 })).detail).toBe('חזרה לבד, בלי אתחול');
     expect(eventView(ev({ kind: 'not_recovered', attempt: 1 })).tone).toBe('warn');
     const esc = eventView(ev({ kind: 'escalated', reason: 'attempts', attempt: 2, detail: 'created', ticket_number: 12 }));
     expect(esc).toEqual({ title: 'הועבר לטיפול', detail: 'לא חזרה אחרי 2 אתחולים · נפתחה קריאת שירות #12', tone: 'err' });
     const held = eventView(ev({ kind: 'held', reason: 'quiet_hours' }));
     expect(held.tone).toBe('muted');
+    expect(held.title).toBe('ממתין לפני אתחול');
     expect(held.detail).toBe(holdText('quiet_hours'));
   });
 });

@@ -173,7 +173,7 @@ export class SelfHealPanel extends LitElement {
       ${NUMS.map((n) => {
         const rg = st.ranges[n.key];
         const err = numError(v[n.key], rg);
-        return html`<sw-field label=${n.label()} unit=${n.unit()} hint=${err ? '' : tr('{min}–{max}', { min: rg.min, max: rg.max })}>
+        return html`<sw-field label=${n.label()} unit=${n.unit()} hint=${err ? '' : tr('{min} עד {max}', { min: rg.min, max: rg.max })}>
           <input type="number" inputmode="numeric" step="1" min=${rg.min} max=${rg.max} data-self-heal-field=${n.key} ?disabled=${ro}
             aria-invalid=${err ? 'true' : 'false'} .value=${String(v[n.key])}
             @input=${(e: Event) => { const x = (e.target as HTMLInputElement).valueAsNumber; this.set(n.key, Number.isFinite(x) ? x : Number.NaN); }} />
