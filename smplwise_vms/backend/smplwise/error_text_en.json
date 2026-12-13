@@ -2468,5 +2468,21 @@
 "העמדה אינה מחוברת כרגע, או שלא ניתן היה לאמת את זהותה. הפקודה לא נשלחה לעמדה. פתחו את הדלת בדרך אחרת ובדקו את חיבור העמדה במסך העמדות.": "The station is not connected right now, or its identity could not be verified. Nothing was sent to the station. Open the door another way and check the station's connection on the stations screen.",
 "הממסר של הדלת הזו אינו מנוהל בבקרת הכניסה לעמדה הזו. הפקודה לא נשלחה לעמדה, וניסיון חוזר לא יעזור. פתחו את הדלת בדרך אחרת ובדקו את שיוך הממסרים של העמדה בבקרת הכניסה.": "This door's relay is not managed in access control for this station. Nothing was sent to the station, and trying again will not help. Open the door another way and check the station's relay mapping in access control.",
 "החיבור של בקרת הכניסה לעמדה נסגר לפני שהפתיחה התחילה. הפקודה לא נשלחה לעמדה. פתחו את הדלת בדרך אחרת ובדקו את חיבור העמדה במסך העמדות.": "Access control's connection to the station closed before the opening started. Nothing was sent to the station. Open the door another way and check the station's connection on the stations screen.",
-"פתיחה קודמת בעמדה הזו עדיין בטיפול. הפקודה לא נשלחה לעמדה. פתחו את הדלת בדרך אחרת, או המתינו עד שהפתיחה הקודמת תסתיים.": "An earlier opening at this station is still being handled. Nothing was sent to the station. Open the door another way, or wait until the earlier opening has finished."
+"פתיחה קודמת בעמדה הזו עדיין בטיפול. הפקודה לא נשלחה לעמדה. פתחו את הדלת בדרך אחרת, או המתינו עד שהפתיחה הקודמת תסתיים.": "An earlier opening at this station is still being handled. Nothing was sent to the station. Open the door another way, or wait until the earlier opening has finished.",
+"נוהלי הטיפול באירוע כבויים בהגדרות.": "The incident handling procedures are turned off in the settings.",
+"לנוהל חייב להיות שם.": "The procedure needs a name.",
+"בנוהל חייב להיות לפחות צעד אחד.": "The procedure needs at least one step.",
+"לכל צעד חייב להיות טקסט.": "Every step needs a text.",
+"מזהה צעד מופיע פעמיים.": "A step id appears twice.",
+"בצעד שיחה חייב להיות שם או מספר טלפון.": "A call step needs a name or a phone number.",
+"הגעת למספר הנהלים המרבי.": "You have reached the maximum number of procedures.",
+"הנוהל השתנה בינתיים. יש לטעון אותו מחדש.": "The procedure changed meanwhile. Load it again.",
+"הנוהל כבר בברירת המחדל.": "The procedure is already the default.",
+"אי אפשר לשייך את האירוע למשתמש הזה: אין לו הרשאה לטפל באירועים במקום הזה.": "The incident cannot be assigned to this user: they have no permission to handle incidents here.",
+"יש לבחור סיווג לאירוע לפני הסגירה.": "Choose a classification before closing the incident.",
+"יש לכתוב סיבה לסגירה.": "Write a reason for closing.",
+"יש צעדי חובה שלא סומנו. כדי לסגור בכל זאת יש לכתוב למה.": "Some required steps are not ticked. To close anyway, write why.",
+"הנוהל לא נמצא.": "The procedure was not found.",
+"הנוהל לא נמצא או שהוא כבוי.": "The procedure was not found or it is turned off.",
+"הצעד לא נמצא בנוהל של האירוע.": "The step is not in the incident's procedure."
 }

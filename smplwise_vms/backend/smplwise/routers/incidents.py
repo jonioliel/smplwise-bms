@@ -12,8 +12,10 @@ settings card, where the switch itself is turned on).
 * `GET  /incidents/{id}`                  head + chain of handling (events.read at the floor)
 * `GET  /incidents/{id}/cameras`          the nearest cameras the caller may watch live (video.live per camera)
 * `GET  /incidents/{id}/doors`            the doors near it (state: entity.state.read; who opened: access.events.read per station)
-* `POST /incidents/{id}/ack|note|close`   events.ack at the floor; audited
+* `POST /incidents/{id}/ack|note|close`   events.ack at the floor; audited (ALARM-PROCEDURE-2660: while `incident.procedures.enabled` is on,
+                                          closing needs a class and a reason, and an override reason for required steps left open)
 
+The procedure, the assignee and the procedure templates have their own router (routers/incident_procedures.py).
 Read-only towards the building: no route here opens a door, arms / disarms an alarm, moves a camera or sends a notification by hand."""
 from __future__ import annotations
 
@@ -28,6 +30,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, require
 from ..services import default_names as dn
+from ..services import incident_procedures as procs
 from ..services import incidents as svc
 from ..services import incidents_store as store
 from ..services.access import require_camera
@@ -110,7 +113,7 @@ def list_incidents(status: Literal["open", "closed", "all"] = "all", limit: int 
     cfg = svc.read_settings(conn)
     return {"incidents": [svc.serialize(conn, r, principal, with_chain=False) for r in rows], "retention_days": cfg["incidents.retention_days"],
             "can_open": _acks_anywhere(conn, principal), "can_configure": authorize(conn, principal, CONFIGURE, INSTALLATION).allowed,
-            "settings": {k: cfg[k] for k in ("incident.header_clock", "incident.red_dot", "incident.refresh_s")}}
+            "settings": {k: cfg[k] for k in ("incident.header_clock", "incident.red_dot", "incident.refresh_s", "incident.procedures.enabled")}}
 
 
 def _reads_anywhere(conn: sqlite3.Connection, principal: Principal) -> bool:
@@ -134,6 +137,8 @@ class OpenIn(BaseModel):
     x: float | None = Field(default=None, ge=0, le=1)
     y: float | None = Field(default=None, ge=0, le=1)
     title: str | None = Field(default=None, max_length=svc.TITLE_MAX)
+    # ALARM-PROCEDURE-2660: the incident type chosen by the person who opens it (its procedure); absent = decided from the trigger
+    incident_type: Literal["intrusion", "fire", "door_forced", "door_held", "panic", "device_offline", "general"] | None = None
 
 
 @router.post("/incidents", status_code=201)
@@ -160,7 +165,8 @@ def open_incident(body: OpenIn, request: Request, principal: Principal = Depends
         try:
             row, merged = svc.open_incident(conn, source="event", title=title, floor_id=anchor["floor_id"] if anchor else None, x=anchor["x"] if anchor else None,
                                             y=anchor["y"] if anchor else None, anchor_id=anchor["id"] if anchor else None, source_ref=ev["id"],
-                                            source_camera=ev["camera_id"], actor=principal, request_id=_rid(request), event_label=label)
+                                            source_camera=ev["camera_id"], actor=principal, request_id=_rid(request), event_label=label,
+                                            incident_type=body.incident_type, event_type=ev["type"])
         except svc.Disabled:
             raise _off() from None
     elif body.anchor_id:
@@ -176,7 +182,7 @@ def open_incident(body: OpenIn, request: Request, principal: Principal = Depends
         try:
             row, merged = svc.open_incident(conn, source="manual", title=(body.title or "").strip() or dn.name("incident.manual_at", lang, name=name), floor_id=a["floor_id"], x=a["x"], y=a["y"],
                                             anchor_id=a["id"], source_ref=a["resource_id"], source_camera=a["resource_id"] if a["resource_type"] == "camera" else None,
-                                            actor=principal, request_id=_rid(request))
+                                            actor=principal, request_id=_rid(request), incident_type=body.incident_type)
         except svc.Disabled:
             raise _off() from None
     elif body.alarm_panel:
@@ -187,7 +193,8 @@ def open_incident(body: OpenIn, request: Request, principal: Principal = Depends
         try:
             row, merged = svc.open_incident(conn, source="alarm", title=(body.title or "").strip() or title, floor_id=anchor["floor_id"] if anchor else None,
                                             x=anchor["x"] if anchor else None, y=anchor["y"] if anchor else None, anchor_id=anchor["id"] if anchor else None,
-                                            source_ref=body.alarm_panel, actor=principal, request_id=_rid(request), event_label=dn.name("incident.burglary", lang))
+                                            source_ref=body.alarm_panel, actor=principal, request_id=_rid(request), event_label=dn.name("incident.burglary", lang),
+                                            incident_type=body.incident_type)
         except svc.Disabled:
             raise _off() from None
     else:
@@ -201,7 +208,7 @@ def open_incident(body: OpenIn, request: Request, principal: Principal = Depends
             raise field_error("נקודה על התוכנית: x ו־y יחד.", ["x"], legacy={"field": "x"})
         try:
             row, merged = svc.open_incident(conn, source="manual", title=(body.title or "").strip() or dn.name("incident.manual", lang), floor_id=fl["id"], x=body.x, y=body.y,
-                                            actor=principal, request_id=_rid(request))
+                                            actor=principal, request_id=_rid(request), incident_type=body.incident_type)
         except svc.Disabled:
             raise _off() from None
     return {"incident": svc.serialize(conn, row, principal), "merged": merged}
@@ -267,7 +274,10 @@ def note_incident(incident_id: str, body: NoteIn, request: Request, principal: P
 
 class CloseIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    note: str | None = Field(default=None, max_length=svc.NOTE_MAX)
+    note: str | None = Field(default=None, max_length=svc.NOTE_MAX)  # with procedures on: the reason of the closing (required)
+    # ALARM-PROCEDURE-2660: required while `incident.procedures.enabled` is on (incident_procedures.close_rules)
+    classification: Literal["real", "false_alarm", "test", "technical_fault"] | None = None
+    override_reason: str | None = Field(default=None, max_length=procs.REASON_MAX)
 
 
 @router.post("/incidents/{incident_id}/close")
@@ -277,5 +287,8 @@ def close_incident(incident_id: str, request: Request, body: CloseIn | None = No
     row = _incident(conn, principal, incident_id, ACK)
     if row["status"] != "open":
         raise ApiError(409, "incident_closed", "האירוע כבר נסגר.")
-    svc.close(conn, row, principal, body.note if body else None, _rid(request))
+    b = body or CloseIn()
+    rules = procs.close_rules(conn, row, classification=b.classification, note=b.note, override_reason=b.override_reason)
+    svc.close(conn, row, principal, b.note, _rid(request), classification=rules["classification"], override_reason=rules["override_reason"],
+              open_required=rules["open_required"])
     return svc.serialize(conn, svc.get(conn, row["id"]), principal)

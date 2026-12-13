@@ -13,6 +13,13 @@ import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import '../map/sw-plan-canvas';
 import '../incidents/settings-form';
+import '../incidents/procedure-panel';
+import '../components/sw-segmented';
+import '../components/sw-chip-choice';
+import '../components/sw-field';
+import type { SegmentedChange } from '../components/sw-segmented';
+import type { ChipChoiceChange } from '../components/sw-chip-choice';
+import type { HandledDetail, IncidentProcedurePanel } from '../incidents/procedure-panel';
 import type { PlanMarker } from '../map/sw-plan-canvas';
 import type { NewCaseItem } from '../api/cases';
 import { ApiError, describeError } from '../api/client';
@@ -29,11 +36,12 @@ import { getAccessEvents } from '../api/access-events';
 import { loadTree } from '../api/catalog';
 import { dayMonthText, timeText } from '../api/day-format';
 import {
-  ackIncident, closeIncident, elapsed, getIncident, incidentCameras, incidentDoors, listIncidents, noteIncident, openIncident, DEFAULT_SETTINGS,
-  type Incident, type IncidentCameras, type IncidentDetail, type IncidentDoors, type IncidentStep, type IncidentSettings,
+  ackIncident, closeIncident, elapsed, getIncident, incidentCameras, incidentDoors, listIncidents, noteIncident, openIncident, CLASSIFICATIONS, DEFAULT_SETTINGS,
+  INCIDENT_TYPES, type Classification, type Incident, type IncidentCameras, type IncidentDetail, type IncidentDoors, type IncidentStep, type IncidentSettings,
+  type IncidentType,
 } from '../api/incidents';
 import { elt } from '../i18n/elevators';
-import { it } from '../i18n/incidents';
+import { CLS_KEY, it, PROC_TYPE_KEY } from '../i18n/incidents';
 import { navigate } from '../router';
 import { refreshIncidents } from '../incidents/store';
 import { SkinController } from '../design/skin';
@@ -113,6 +121,12 @@ export class InvestigateIncidents extends LitElement {
   @state() private manualFloors: { id: string; label: string }[] = [];
   @state() private manualFloor = '';
   @state() private manualTitle = '';
+  /** ALARM-PROCEDURE-2660: the handling column shows the procedure or the chain (one panel, no scroll); the close sheet's class, the
+   *  override reason (asked when required steps are open), the manual sheet's incident type. */
+  @state() private handView: 'proc' | 'chain' = 'proc';
+  @state() private closeCls: Classification | '' = '';
+  @state() private closeOverride = '';
+  @state() private manualType: IncidentType | '' = '';
 
   private mq?: MediaQueryList;
   private clockTimer = 0;
@@ -189,7 +203,14 @@ export class InvestigateIncidents extends LitElement {
     .step .t2 { font-size: var(--sw-fs-xs); color: var(--sw-text-2); line-height: 1.35; overflow-wrap: anywhere; }
     .step .w { font-size: var(--sw-fs-xs); color: var(--sw-text-3); font-variant-numeric: tabular-nums; padding-block-start: 2px; }
     .step.wait .t1 { color: var(--sw-text-3); font-weight: var(--sw-fw-medium); }
-    .chainfoot { flex: none; display: flex; gap: 8px; padding: 0 16px 12px; }
+    .chainfoot { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px 12px; }
+    .chainfoot .sp, .form .acts .need { flex: 1; }
+    /* ALARM-PROCEDURE-2660: the procedure panel fills the rail like the chain; the close sheet's "required steps open" box */
+    .panel > incident-procedure { flex: 1; min-block-size: 0; }
+    .panel .hd sw-segmented { flex: none; }
+    .override { display: grid; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-sm); background: var(--sw-warning-soft); color: var(--sw-warning-text); }
+    .override b { display: inline-flex; align-items: center; gap: var(--sw-s-1h); font-size: var(--sw-fs-sm); }
+    .override label { color: var(--sw-warning-text); }
     .ptabs { display: none; }
     .only-phone { display: none; }
     /* CR-CMP2-TABLES-2450 (owner N10): the recent incidents are the shared table (its rows answer the pointer and the keyboard);
@@ -319,6 +340,7 @@ export class InvestigateIncidents extends LitElement {
       this.doors = { state: 'loading' };
       this.live = new Set();
       this.pane = 'cams';
+      this.handView = 'proc';
     }
     try {
       if (!id) {
@@ -490,21 +512,53 @@ export class InvestigateIncidents extends LitElement {
     }
   }
 
+  /** ALARM-PROCEDURE-2660: while the procedures are on, closing needs a class and a reason, and an override reason when required
+   *  steps are still open (the server checks the same rules). */
+  private get closeProblem(): string {
+    const d = this.detail;
+    if (!d?.procedures_on) return '';
+    if (!this.closeCls || !this.closeNoteText.trim()) return it('closeNeed');
+    if ((d.procedure?.required_open ?? 0) > 0 && !this.closeOverride.trim()) return it('closeNeedOverride');
+    return '';
+  }
+
+  private openClose() {
+    this.closeCls = '';
+    this.closeOverride = '';
+    this.sheet = 'close';
+  }
+
   private async doClose() {
-    if (!this.detail || this.busy) return;
+    if (!this.detail || this.busy || this.closeProblem) return;
     this.busy = true;
     try {
-      await closeIncident(this.detail.id, this.closeNoteText.trim() || undefined);
+      const on = !!this.detail.procedures_on;
+      await closeIncident(this.detail.id, { note: this.closeNoteText, classification: this.closeCls || undefined,
+        override_reason: on && (this.detail.procedure?.required_open ?? 0) > 0 ? this.closeOverride : undefined });
       this.sheet = null;
       this.closeNoteText = '';
+      this.closeCls = '';
+      this.closeOverride = '';
       this.flash(it('closeDone'));
       void refreshIncidents();
       await this.reload(true);
     } catch (err) {
+      // a step ticked elsewhere meanwhile: the fresh incident shows what is still open and the sheet asks for the override reason
+      if (err instanceof ApiError && err.code === 'procedure_incomplete') void this.reload(true);
       this.flash(describeError(err));
     } finally {
       this.busy = false;
     }
+  }
+
+  /** The procedure panel answered: merge the incident's procedure, handler and type, then read the chain again. */
+  private onHandled(e: CustomEvent<HandledDetail>) {
+    const h = e.detail.handling;
+    if (h && this.detail && h.id === this.detail.id) {
+      this.detail = { ...this.detail, procedure: h.procedure, assignee: h.assignee, incident_type: h.incident_type, type_label: h.type_label };
+      void this.reload(true);
+    }
+    if (e.detail.message) this.flash(e.detail.message);
   }
 
   private async doNote() {
@@ -538,9 +592,10 @@ export class InvestigateIncidents extends LitElement {
     if (!this.manualFloor || this.busy) return;
     this.busy = true;
     try {
-      const r = await openIncident({ floor_id: this.manualFloor, title: this.manualTitle.trim() || undefined });
+      const r = await openIncident({ floor_id: this.manualFloor, title: this.manualTitle.trim() || undefined, incident_type: this.manualType || undefined });
       this.sheet = null;
       this.manualTitle = '';
+      this.manualType = '';
       void refreshIncidents();
       navigate(`/investigate/incidents/${r.incident.id}`);
     } catch (err) {
@@ -562,13 +617,19 @@ export class InvestigateIncidents extends LitElement {
    * closed, duration (the times are LTR isolates). sw-table gives every row a tab stop and Enter / Space (its row-select listener). */
   private incidentColumns(srcWord: (i: Incident) => string, dur: (i: Incident) => string): TableColumn<Incident>[] {
     return [
-      { key: 'status', label: it('colState'), kind: 'status', render: (i) => html`<sw-badge filled kind=${i.status === 'open' ? 'error' : 'offline'} label=${i.status === 'open' ? it('statusOpen') : it('statusClosed')}></sw-badge>` },
+      { key: 'status', label: it('colState'), kind: 'status', render: (i) => html`<sw-badge filled kind=${i.status === 'open' ? 'error' : 'offline'} label=${this.statusWord(i)}></sw-badge>` },
       { key: 'title', label: it('colIncident'), render: (i) => html`<span class="t1">${i.title}</span><span class="t2">${[i.building_name, i.floor_name].filter(Boolean).join(' · ')}</span>` },
       { key: 'source', label: it('colSource'), render: (i) => srcWord(i) },
       { key: 'opened', label: it('colOpened'), render: (i) => html`<span class="num">${this.when(i.opened_at, true)}</span>` },
       { key: 'closed', label: it('colClosed'), render: (i) => html`<span class="num">${i.closed_at ? this.when(i.closed_at, true) : '-'}</span>` },
       { key: 'duration', label: it('colDuration'), render: (i) => html`<span class="num">${dur(i)}</span>` },
     ];
+  }
+
+  /** "פעיל" / "נסגר", and the class of a classified closing (ALARM-PROCEDURE-2660). */
+  private statusWord(i: Incident): string {
+    if (i.status === 'open') return it('statusOpen');
+    return i.classification ? `${it('statusClosed')} · ${it(CLS_KEY[i.classification])}` : it('statusClosed');
   }
 
   private when(iso: string | null | undefined, withDay = false): string {
@@ -626,7 +687,7 @@ export class InvestigateIncidents extends LitElement {
             .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-incident-row': String(r.id), 'data-status': String(r.status) })}
             @row-select=${(e: CustomEvent<{ id: string }>) => navigate(`/investigate/incidents/${e.detail.id}`)}></sw-table>
           <div class="cards">${rows.slice(0, 5).map((i) => html`<button type="button" class="c" data-incident-card=${i.id} @click=${() => navigate(`/investigate/incidents/${i.id}`)}>
-            <div class="r1"><span class="t1">${i.title}</span><sw-badge filled kind=${i.status === 'open' ? 'error' : 'offline'} label=${i.status === 'open' ? it('statusOpen') : it('statusClosed')}></sw-badge></div>
+            <div class="r1"><span class="t1">${i.title}</span><sw-badge filled kind=${i.status === 'open' ? 'error' : 'offline'} label=${this.statusWord(i)}></sw-badge></div>
             <div class="mut">${srcWord(i)} · ${this.when(i.opened_at, true)} · ${dur(i)}</div></button>`)}</div>`
         : html`<sw-state-panel icon="list" state="empty" compact quiet heading=${it('listNone')}></sw-state-panel>`}
       </div>
@@ -643,6 +704,7 @@ export class InvestigateIncidents extends LitElement {
     const sub = [place, d.source_label, it('openedBy', { t: this.when(d.opened_at), who: d.opened_by_name || it('system') })].filter(Boolean).join(' · ');
     const doorsOpen = this.doors.state === 'ready' ? this.doors.data.doors.filter((x) => x.open).length : 0;
     const steps = d.steps.length + (d.pending.length ? 1 : 0);
+    const proc = d.procedures_on ? d.procedure ?? null : null;
     const since = elapsed(d.opened_at, d.closed_at ? new Date(d.closed_at).getTime() : this.now);
     return html`<sw-page class="screen" wide data-incident=${d.id} data-status=${d.status} data-part=${this.pane} heading=${d.title} subheading=${sub}>
       <div slot="crumbs" class="eyebrow">
@@ -654,7 +716,7 @@ export class InvestigateIncidents extends LitElement {
         <div class="meta">
           ${open && d.can_ack ? html`<sw-button variant="primary" icon="check" data-incident-ack ?disabled=${this.busy} @click=${() => void this.doAck()}>${it('ack')}</sw-button>` : nothing}
           ${d.can_case ? html`<sw-button icon="case" data-incident-case @click=${() => (this.casePick = this.caseItem())}><span class="only-desk">${it('addCase')}</span><span class="only-phone">${it('addCaseShort')}</span></sw-button>` : nothing}
-          ${open && d.can_ack ? html`<sw-button variant="danger" data-incident-close @click=${() => (this.sheet = 'close')}><span class="only-desk">${it('close')}</span><span class="only-phone">${it('closeShort')}</span></sw-button>` : nothing}
+          ${open && d.can_ack ? html`<sw-button variant="danger" data-incident-close @click=${() => this.openClose()}><span class="only-desk">${it('close')}</span><span class="only-phone">${it('closeShort')}</span></sw-button>` : nothing}
           ${d.can_configure ? html`<sw-button iconOnly icon="system" label=${it('settings')} title=${it('settings')} data-incident-settings-open @click=${() => (this.sheet = 'settings')}></sw-button>` : nothing}
           <sw-button class="only-desk" variant="ghost" icon="list" data-incident-to-events @click=${() => navigate('/investigate/events')}>${it('toEvents')}</sw-button>
         </div>
@@ -662,13 +724,13 @@ export class InvestigateIncidents extends LitElement {
       <div class="ptabs" role="group" aria-label=${it('parts')} data-incident-parts>
         ${(['cams', 'map', 'doors', 'chain'] as Part[]).map((p) => html`<button type="button" data-part-btn=${p} aria-pressed=${this.pane === p ? 'true' : 'false'} @click=${() => (this.pane = p)}>
           ${p === 'cams' ? html`<sw-icon name="camera" size=${16}></sw-icon>${it('partCams')}` : p === 'map' ? html`<sw-icon name="map" size=${16}></sw-icon>${it('partMap')}`
-            : p === 'doors' ? html`${it('partDoors')}${doorsOpen ? html`<span class="n" data-look="warn">${doorsOpen}</span>` : nothing}` : html`${it('partChain')}<span class="n">${steps}</span>`}
+            : p === 'doors' ? html`${it('partDoors')}${doorsOpen ? html`<span class="n" data-look="warn">${doorsOpen}</span>` : nothing}` : html`${it('partChain')}<span class="n" data-look=${proc && proc.required_open && open ? 'warn' : nothing}>${proc ? `${proc.done}/${proc.total}` : steps}</span>`}
         </button>`)}
       </div>
       <div class="board">
         <div class="col">${this.renderMap(d)}${this.renderDoors()}</div>
         <div class="col">${this.renderCameras(d)}${this.renderInfra()}</div>
-        <div class="col">${this.renderChain(d)}</div>
+        <div class="col">${d.procedures_on ? this.renderHandling(d) : this.renderChain(d)}</div>
       </div>
     </sw-page>`;
   }
@@ -798,7 +860,13 @@ export class InvestigateIncidents extends LitElement {
       case 'door_open': return { t1: s.actor ? it('stepDoorOpenBy', { who: s.actor }) : it('stepDoorOpen'), t2: [s.text, s.unconfirmed ? it('stepDoorUnconfirmed') : ''].filter(Boolean).join(' · '), look: 'warn' };
       case 'note': return { t1: it('stepNote', { who }), t2: s.text ? `"${s.text}"` : '', look: 'acc' };
       case 'event_added': return { t1: it('stepAdded'), t2: s.text ?? '', look: 'warn' };
-      case 'closed': return { t1: it('stepClosed', { who }), t2: s.text ?? '', look: 'off' };
+      case 'closed': return { t1: it('stepClosed', { who }), t2: [s.classification ? it(CLS_KEY[s.classification]) : '', s.text ?? ''].filter(Boolean).join(' · '), look: 'off' };
+      // ALARM-PROCEDURE-2660: the procedure handling
+      case 'assigned': return { t1: it('stepAssigned', { name: s.text ?? '', who }), t2: '', look: 'acc' };
+      case 'unassigned': return { t1: it('stepUnassigned', { who }), t2: s.text ?? '', look: 'unk' };
+      case 'step_done': return { t1: it('stepDone', { who }), t2: s.text ?? '', look: 'ok' };
+      case 'step_undone': return { t1: it('stepUndone', { who }), t2: s.text ?? '', look: 'warn' };
+      case 'procedure_set': return { t1: it('stepProcSet', { who }), t2: s.text ?? '', look: 'acc' };
       default: return { t1: s.text ?? '', t2: '', look: 'unk' };
     }
   }
@@ -806,19 +874,80 @@ export class InvestigateIncidents extends LitElement {
   private renderChain(d: IncidentDetail) {
     // the newest steps when the rail cannot hold them all (never an inner scroll): the full chain is in the audit
     const max = this.narrow ? 9 : 8;
-    const steps = d.steps.slice(-max);
     return html`<div class="panel fill" data-pane="chain" ?hidden-part=${this.hiddenPart('chain')}>
       <div class="hd"><h2>${it('chainTitle')}</h2>${d.pending.length ? html`<span class="chip" data-look="warn"><span class="d"></span>${it('chainWaiting', { n: d.pending.length })}</span>` : nothing}<span class="sp"></span>
         ${d.can_audit ? html`<a class="lnk" href=${`#/system/audit?resource_id=${encodeURIComponent(d.id)}`} data-incident-audit>${it('audit')}</a>` : nothing}</div>
-      <ol class="chain" data-incident-chain>
+      ${this.chainList(d, max)}
+      ${d.status === 'open' && d.can_ack ? html`<div class="chainfoot"><sw-button size="sm" variant="ghost" icon="edit" data-incident-note @click=${() => (this.sheet = 'note')}>${it('addNote')}</sw-button></div>` : nothing}
+    </div>`;
+  }
+
+  private chainList(d: IncidentDetail, max: number) {
+    const steps = d.steps.slice(-max);
+    return html`<ol class="chain" data-incident-chain>
         ${steps.map((s) => {
           const t = this.stepText(s);
           return html`<li class="step" data-look=${t.look} data-step=${s.kind}><span class="dot"></span><div><div class="t1">${t.t1}</div>${t.t2 ? html`<div class="t2">${t.t2}</div>` : nothing}</div><span class="w num">${this.when(s.at)}</span></li>`;
         })}
         ${d.pending.length && d.status === 'open' ? html`<li class="step wait" data-step="waiting"><span class="dot"></span><div><div class="t1">${it('stepWaiting')}</div><div class="t2">${d.pending.join(' · ')}</div></div><span class="w">-</span></li>` : nothing}
-      </ol>
-      ${d.status === 'open' && d.can_ack ? html`<div class="chainfoot"><sw-button size="sm" variant="ghost" icon="edit" data-incident-note @click=${() => (this.sheet = 'note')}>${it('addNote')}</sw-button></div>` : nothing}
+      </ol>`;
+  }
+
+  /** ALARM-PROCEDURE-2660: the handling column while the procedures are on - ONE panel whose head switches between the procedure (the
+   *  handler and the checklist, first) and the chain, so the column never scrolls; the footer keeps the note and the change of procedure. */
+  private renderHandling(d: IncidentDetail) {
+    const p = d.procedure ?? null;
+    const open = d.status === 'open';
+    const view = this.handView;
+    const left = p?.required_open ?? 0;
+    // the chain view keeps fewer rows here: the switch and the footer take a row of the rail
+    const max = this.narrow ? 7 : 6;
+    return html`<div class="panel fill" data-pane="chain" data-incident-handling=${view} ?hidden-part=${this.hiddenPart('chain')}>
+      <div class="hd">
+        <h2>${view === 'proc' ? (p?.name || it('viewProc')) : it('chainTitle')}</h2>
+        ${view === 'proc' && p && open ? html`<span class="chip" data-look=${left ? 'warn' : 'ok'} data-incident-required-left=${left}><span class="d"></span>${left ? it('procLeft', { n: left }) : it('procAllDone')}</span>` : nothing}
+        ${view === 'chain' && d.pending.length ? html`<span class="chip" data-look="warn"><span class="d"></span>${it('chainWaiting', { n: d.pending.length })}</span>` : nothing}
+        <span class="sp"></span>
+        <sw-segmented size="sm" label=${it('viewAria')} value=${view} data-incident-view
+          @change=${(e: CustomEvent<SegmentedChange>) => (this.handView = e.detail.value as 'proc' | 'chain')}
+          .options=${[{ value: 'proc', label: it('viewProc'), count: p ? `${p.done}/${p.total}` : '', attrs: { 'data-view': 'proc' } },
+            { value: 'chain', label: it('viewChain'), count: d.steps.length, attrs: { 'data-view': 'chain' } }]}></sw-segmented>
+      </div>
+      ${view === 'proc' ? html`<incident-procedure .detail=${d} @incident-handled=${(e: CustomEvent<HandledDetail>) => this.onHandled(e)}></incident-procedure>` : this.chainList(d, max)}
+      ${open && d.can_ack ? html`<div class="chainfoot">
+          <sw-button size="sm" variant="ghost" icon="edit" data-incident-note @click=${() => (this.sheet = 'note')}>${it('addNote')}</sw-button>
+          ${view === 'proc' ? html`<sw-button size="sm" variant="ghost" icon="list" data-incident-change-procedure @click=${() => this.openChangeProcedure()}>${it('procChange')}</sw-button>` : nothing}
+          <span class="sp"></span>
+          ${view === 'chain' && d.can_audit ? html`<a class="lnk" href=${`#/system/audit?resource_id=${encodeURIComponent(d.id)}`} data-incident-audit>${it('audit')}</a>` : nothing}
+        </div>` : nothing}
     </div>`;
+  }
+
+  private openChangeProcedure() {
+    (this.renderRoot.querySelector('incident-procedure') as IncidentProcedurePanel | null)?.openChange();
+  }
+
+  /** The close form. With the procedures on (ALARM-PROCEDURE-2660): the class (four chips), the reason (required) and, while required steps
+   *  are open, why it is closed anyway (required, kept in the incident and the audit). Off: the optional note, as before. */
+  private renderCloseForm() {
+    const d = this.detail;
+    const on = !!d?.procedures_on;
+    const left = on ? d?.procedure?.required_open ?? 0 : 0;
+    const problem = this.closeProblem;
+    return html`<div class="form"><p>${it('closeConfirm')}</p>
+      ${on ? html`<sw-chip-choice label=${it('clsLabel')} value=${this.closeCls} data-incident-classification-pick
+          .options=${CLASSIFICATIONS.map((c) => ({ value: c, label: it(CLS_KEY[c]), attrs: { 'data-cls': c } }))}
+          @change=${(e: CustomEvent<ChipChoiceChange>) => (this.closeCls = e.detail.value as Classification)}></sw-chip-choice>` : nothing}
+      <label>${on ? it('closeReason') : it('closeNote')}<textarea maxlength="500" .value=${this.closeNoteText} placeholder=${on ? it('closeReasonPh') : ''} data-incident-close-note
+        @input=${(e: Event) => (this.closeNoteText = (e.target as HTMLTextAreaElement).value)}></textarea></label>
+      ${left ? html`<div class="override" data-incident-override>
+          <b><sw-icon name="warning" size=${14}></sw-icon>${it('closeOpenReq', { n: left })}</b>
+          <label>${it('closeOverride')}<textarea maxlength="300" .value=${this.closeOverride} placeholder=${it('closeOverridePh')} data-incident-override-text
+            @input=${(e: Event) => (this.closeOverride = (e.target as HTMLTextAreaElement).value)}></textarea></label>
+        </div>` : nothing}
+      <div class="acts">${problem && (this.closeCls || this.closeNoteText) ? html`<span class="mut need">${problem}</span>` : nothing}
+        <sw-button @click=${() => (this.sheet = null)}>${it('cancel')}</sw-button>
+        <sw-button variant="danger" data-incident-close-confirm ?disabled=${this.busy || !!problem} @click=${() => void this.doClose()}>${it('closeDo')}</sw-button></div></div>`;
   }
 
   private renderSheets() {
@@ -828,9 +957,7 @@ export class InvestigateIncidents extends LitElement {
         ${this.sheet === 'settings' ? html`<incident-settings-form sheet @close=${() => (this.sheet = null)} @saved=${() => { this.sheet = null; this.flash(it('saved')); void this.reload(true); }}></incident-settings-form>` : nothing}
       </sw-sheet>
       <sw-sheet ?open=${this.sheet === 'close'} narrow heading=${it('close')} data-incident-close-sheet @close=${() => (this.sheet = null)}>
-        <div class="form"><p>${it('closeConfirm')}</p>
-          <label>${it('closeNote')}<textarea maxlength="500" .value=${this.closeNoteText} @input=${(e: Event) => (this.closeNoteText = (e.target as HTMLTextAreaElement).value)}></textarea></label>
-          <div class="acts"><sw-button @click=${() => (this.sheet = null)}>${it('cancel')}</sw-button><sw-button variant="danger" data-incident-close-confirm ?disabled=${this.busy} @click=${() => void this.doClose()}>${it('closeDo')}</sw-button></div></div>
+        ${this.renderCloseForm()}
       </sw-sheet>
       <sw-sheet ?open=${this.sheet === 'note'} narrow heading=${it('addNote')} @close=${() => (this.sheet = null)}>
         <div class="form"><label>${it('addNote')}<textarea maxlength="500" placeholder=${it('notePlaceholder')} .value=${this.noteText} data-incident-note-text @input=${(e: Event) => (this.noteText = (e.target as HTMLTextAreaElement).value)}></textarea></label>
@@ -841,6 +968,10 @@ export class InvestigateIncidents extends LitElement {
           <label>${it('manualFloor')}<select data-incident-manual-floor .value=${this.manualFloor} @change=${(e: Event) => (this.manualFloor = (e.target as HTMLSelectElement).value)}>
             ${this.manualFloors.map((f) => html`<option value=${f.id} ?selected=${f.id === this.manualFloor}>${f.label}</option>`)}</select></label>
           <label>${it('manualTitle')}<input maxlength="120" placeholder=${it('manualDefault')} .value=${this.manualTitle} @input=${(e: Event) => (this.manualTitle = (e.target as HTMLInputElement).value)} /></label>
+          ${this.list?.settings['incident.procedures.enabled'] ? html`<sw-field label=${it('manualType')}><select data-incident-manual-type .value=${this.manualType}
+              @change=${(e: Event) => (this.manualType = (e.target as HTMLSelectElement).value as IncidentType | '')}>
+              <option value="" ?selected=${!this.manualType}>${it('ptGeneral')}</option>
+              ${INCIDENT_TYPES.filter((t) => t !== 'general').map((t) => html`<option value=${t} ?selected=${t === this.manualType}>${it(PROC_TYPE_KEY[t])}</option>`)}</select></sw-field>` : nothing}
           <p>${it('physicalNote')}</p>
           <div class="acts"><sw-button @click=${() => (this.sheet = null)}>${it('cancel')}</sw-button><sw-button variant="primary" data-incident-manual-open ?disabled=${this.busy || !this.manualFloor} @click=${() => void this.doManual()}>${it('manualOpen')}</sw-button></div>
         </div>

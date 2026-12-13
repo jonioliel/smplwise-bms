@@ -7,13 +7,13 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import { describeError } from '../api/client';
 import { DEFAULT_BOUNDS, incidentSettings, saveIncidentSettings, type IncidentSettingKey, type IncidentSettings, type SettingBound } from '../api/incidents';
 import { it } from '../i18n/incidents';
-import { refreshIncidents, startIncidents } from './store';
+import { refreshIncidents, setStationAutoOpen, startIncidents, stationAutoOpen } from './store';
 import '../components/sw-toggle';
 import { switchPress } from '../components/sw-toggle';
 import { live } from 'lit/directives/live.js';
 
 type IntKey = Extract<IncidentSettingKey, 'incident.merge_window_s' | 'incident.max_live' | 'incident.max_live_phone' | 'incident.snapshot_refresh_s' | 'incident.refresh_s' | 'incident.hidden_stop_s' | 'incident.door_window_s' | 'incident.near_radius_pct' | 'incidents.retention_days'>;
-type BoolKey = Extract<IncidentSettingKey, 'incident.enabled' | 'incident.auto_open.alarm' | 'incident.header_clock'>;
+type BoolKey = Extract<IncidentSettingKey, 'incident.enabled' | 'incident.auto_open.alarm' | 'incident.header_clock' | 'incident.procedures.enabled'>;
 /** Shown in minutes, stored in seconds. */
 const MINUTE_KEYS = new Set<IntKey>(['incident.merge_window_s', 'incident.door_window_s']);
 
@@ -34,6 +34,8 @@ export class IncidentSettingsForm extends LitElement {
   @state() private error = '';
   @state() private saving = false;
   @state() private invalid = new Set<IncidentSettingKey>();
+  /** ALARM-PROCEDURE-2660: this station's automatic jump to a new incident (local, saved at once - not a server setting). */
+  @state() private station = stationAutoOpen();
 
   static styles = css`
     :host { display: block; }
@@ -193,6 +195,9 @@ export class IncidentSettingsForm extends LitElement {
             .options=${[{ value: 'active', label: it('sDotActive'), attrs: { 'data-dot': 'active' } }, { value: 'off', label: it('sDotOff'), attrs: { 'data-dot': 'off' } }]}></sw-segmented>`)}
         ${this.row(it('sClock'), it('sClockHint'), this.toggle('incident.header_clock', it('sClock')))}
         ${this.row(it('sRetention'), it('sRetentionHint'), this.num('incidents.retention_days', it('sRetention')))}
+        ${this.row(it('sProcedures'), it('sProceduresHint'), this.toggle('incident.procedures.enabled', it('sProcedures')))}
+        ${this.row(it('sStation'), it('sStationHint'), html`<sw-toggle .checked=${live(this.station)} label=${it('sStation')} labelHidden data-station-auto-open
+          @change=${switchPress(this.station, () => { this.station = !this.station; setStationAutoOpen(this.station); })}></sw-toggle>`)}
         ${this.row(it('sRecipients'), it('sRecipientsHint'), html`<a href="#/system/notifications" data-recipients-link>${it('sRecipientsLink')}</a>`)}
       </div>
       <div class="foot">

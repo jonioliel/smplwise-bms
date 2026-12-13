@@ -17767,5 +17767,21 @@
     "test_ids": [
       "AT-RELEASE-2632-ALL-1"
     ]
+  },
+  {
+    "id": "R-ALARM-PROCEDURE-2660-1",
+    "title": "Operator alarm procedure, stage 1: steps per incident type, assignment, classified closing, per-station jump to the incident",
+    "statement": "The operator's alarm procedure, stage 1 (idea 4 of the ideas page 12.12), behind the new setting incident.procedures.enabled (OFF by default; while off the live incident page and its closing work exactly as before): a short procedure per incident type (intrusion, fire, door forced, door held open, panic, device offline, general) - built-ins in Hebrew and English that a system.configure holder may edit and reset, plus up to 30 custom procedures, at most 8 ordered steps each (required / optional, call steps with a contact name and number, one of the emergency contacts may be copied in), revision-guarded and audited without phone numbers; on opening, the incident takes its type from the trigger (or as chosen) and COPIES that procedure (template edits and merged triggers never change it); events.ack holders at the incident's floor tick steps (who and when, UTC, shown in the site zone), assign / reassign / unassign to an active user holding events.ack there, and change the procedure; closing needs a class (real / false alarm / test / technical fault) and a reason, and an override reason while required steps are open; everything is in the chain and the audit; a per-station switch (off by default) jumps the control-room station to a new incident, whose page brings up the nearest cameras within the existing live budget and permissions. Migration 0238 (provisional, after 2.64's 0234-0236 and 2.65's 0237). Change note docs/changes/ALARM-PROCEDURE-2660.md; target 2.66.",
+    "task_ids": [
+      "ALARM-PROCEDURE-2660"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ALARM-PROCEDURE-2660-1"
+    ]
   }
 ]

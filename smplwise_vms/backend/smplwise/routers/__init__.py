@@ -245,6 +245,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("energy_meters", "energy"),  # CR-023 P1: מוני חשמל - meters, readings, consumption, settings
     Mount("shift_summary", "reports"),  # CR-SHIFT114: the shift / 24-hour summary (read-only; OFF by default)
     Mount("incidents", "events"),  # CR-LIVEEVENT100: אירוע חי - one page per incident (read-mostly; OFF by default)
+    Mount("incident_procedures", "events"),  # ALARM-PROCEDURE-2660: the operator's procedure, assignee, classified closing (OFF by default)
     Mount("water", "infra"),  # CR-WATER78 slice 1: מים - meters, readings, consumption, settings (module switch, default off)
     Mount("insights", "insights"),  # CR-INSIGHT215: insights and the monthly building report (its own line; every part OFF by default)
     Mount("water_billing", "infra"),  # CR-WATER78 slice 3: water accounts, tariffs, bills (shared billing settings)
