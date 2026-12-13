@@ -13,7 +13,10 @@
 --   signature_json  services/signing.sign_manifest over the statement bytes (Ed25519, key id, public key; never the private key)
 --   code            the verification code printed on the document (16 Crockford base-32 characters of SHA-256 of the signature)
 -- recording_certificate_files: every PDF file handed out for a certificate (language, SHA-256, size), so an uploaded copy can be checked byte
--- for byte. The files themselves live under /data/recording_certificates (not in the database).
+-- for byte. The files themselves live under /data/recording_certificates (not in the database). signature_json signs the record itself
+-- (`SWRCF1|certificate id|lang|sha256|bytes`, the same evidence key): the three tables and the files travel in the project backup, and an
+-- archive is not signed - a record a restore brings without this installation's signature is never trusted (the file is made again from
+-- the stored model, an uploaded copy reads "unknown file").
 -- Rollback: additive only (two new tables); older code ignores them.
 
 CREATE TABLE recording_certificates (
@@ -43,6 +46,7 @@ CREATE TABLE recording_certificate_files (
   bytes           INTEGER NOT NULL,
   engine          TEXT,
   created_at      TEXT NOT NULL,
+  signature_json  TEXT,
   PRIMARY KEY (certificate_id, lang, sha256)
 );
 CREATE INDEX IF NOT EXISTS idx_recording_certificate_files_sha ON recording_certificate_files (sha256);

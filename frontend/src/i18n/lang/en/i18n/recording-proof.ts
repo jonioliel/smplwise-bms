@@ -93,7 +93,7 @@ export const en = {
   cLoading: 'Reading…',
   cRetry: 'Try again',
   dHeading: 'Recording certificate · {month}',
-  dSub: '{a} to {b} · {zone} · code {code}',
+  dSub: '{a} to {b} · {zone}',
   dSigOk: 'Signature valid',
   dSigBad: 'Signature not verified',
   dSigKey: 'Key',

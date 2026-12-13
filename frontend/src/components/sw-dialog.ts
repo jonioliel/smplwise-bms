@@ -333,6 +333,13 @@ export class SwDialog extends LitElement {
     }
   }
 
+  /** RECORDING-CERT-2650: how many pixels the body's content is taller than the body (0 when it fits). A host that pages the dialog's
+   * content reads it to choose a page size that never scrolls (the owner's rule: no scrolling inside a control screen). */
+  get bodyOverflow(): number {
+    const body = this.renderRoot?.querySelector<HTMLElement>('.body');
+    return body ? Math.max(0, body.scrollHeight - body.clientHeight) : 0;
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback();
     this.track(false);

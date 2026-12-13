@@ -9,6 +9,7 @@ import './sw-pager';
 import './sw-segmented';
 import './sw-state-panel';
 import type { SegmentedChange } from './sw-segmented';
+import type { SwDialog } from './sw-dialog';
 import { ApiError, describeError } from '../api/client';
 import { dayTimeText } from '../api/day-format';
 import {
@@ -32,13 +33,18 @@ import type {
 import { docLang } from '../i18n/core';
 import { rpt } from '../i18n/recording-proof';
 import { SkinController } from '../design/skin';
+import { PhoneWidth } from '../shell/phone';
 import { ltrStyles } from '../styles/fragments';
 
-/** History rows per page, cameras per page of the details and gaps listed per camera (pages and the PDF, never an inner scroll: three
- * cameras with one gap list open fit a laptop-height dialog; the pager sits in the dialog's footer, always in reach). */
+/** History rows per page, and the most cameras per page of the details and gaps per page of a camera's list - pages, never an inner
+ * scroll (owner rule): three cameras with a gap list of six fit a 900-pixel-high dialog; a phone sheet holds one camera and three gaps.
+ * A lower window gets smaller pages, measured (`fitDetail`): cameras first, down to one, then gaps, down to two. The camera pager sits in
+ * the dialog's footer, always in reach; the gap pager under its list. */
 const HISTORY_ROWS = 6;
 const CAMERA_ROWS = 3;
+const CAMERA_ROWS_PHONE = 1;
 const GAP_ROWS = 6;
+const GAP_ROWS_PHONE = 3;
 type VerifyMode = 'code' | 'qr' | 'file';
 
 /**
@@ -51,6 +57,7 @@ type VerifyMode = 'code' | 'qr' | 'file';
 @customElement('recording-certificates-card')
 export class RecordingCertificatesCard extends LitElement {
   readonly skin = new SkinController(this);
+  private readonly phone = new PhoneWidth(this);
   @state() private data: CertList | null = null;
   @state() private error = '';
   @state() private hidden403 = false;
@@ -61,6 +68,16 @@ export class RecordingCertificatesCard extends LitElement {
   @state() private detail: CertDetail | null = null;
   @state() private camPage = 1;
   @state() private openGaps = '';
+  @state() private gapPage = 1;
+  /** the page sizes the measurement chose for this window (0 = the most, see CAMERA_ROWS / GAP_ROWS) */
+  @state() private camFit = 0;
+  @state() private gapFit = 0;
+  private fitFrame = 0;
+  private readonly onResize = () => {
+    if (!this.detail) return;
+    this.camFit = 0;
+    this.gapFit = 0;
+  };
   @state() private verifyOpen = false;
   @state() private mode: VerifyMode = 'code';
   @state() private code = '';
@@ -71,7 +88,48 @@ export class RecordingCertificatesCard extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    window.addEventListener('resize', this.onResize);
     void this.load();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener('resize', this.onResize);
+    cancelAnimationFrame(this.fitFrame);
+    this.fitFrame = 0;
+  }
+
+  private get camPer(): number {
+    const most = this.phone.matches ? CAMERA_ROWS_PHONE : CAMERA_ROWS;
+    return this.camFit ? Math.min(most, this.camFit) : most;
+  }
+
+  private get gapPer(): number {
+    const most = this.phone.matches ? GAP_ROWS_PHONE : GAP_ROWS;
+    return this.gapFit ? Math.min(most, this.gapFit) : most;
+  }
+
+  updated() {
+    if (this.detail && !this.fitFrame) this.fitFrame = requestAnimationFrame(() => void this.fitDetail());
+  }
+
+  /** One step smaller when the open details dialog would scroll: a camera fewer per page (the first camera of the page stays on it), then,
+   * at one camera, a gap fewer per page of the open list. The next render measures again, until it fits or both are at their least. */
+  private async fitDetail() {
+    const dlg = this.renderRoot.querySelector<SwDialog>('sw-dialog[data-rc-detail]');
+    if (dlg) await dlg.updateComplete;
+    this.fitFrame = 0;
+    if (!dlg || !this.detail || dlg.bodyOverflow <= 1) return;
+    const per = this.camPer;
+    if (per > 1) {
+      const first = (this.camPage - 1) * per;
+      this.camFit = per - 1;
+      this.camPage = Math.floor(first / (per - 1)) + 1;
+    } else if (this.openGaps && this.gapPer > 2) {
+      const first = (this.gapPage - 1) * this.gapPer;
+      this.gapFit = this.gapPer - 1;
+      this.gapPage = Math.floor(first / (this.gapPer - 1)) + 1;
+    }
   }
 
   private get uiLang(): 'he' | 'en' {
@@ -122,6 +180,9 @@ export class RecordingCertificatesCard extends LitElement {
   private async openDetail(id: string, known?: CertDetail) {
     this.camPage = 1;
     this.openGaps = '';
+    this.gapPage = 1;
+    this.camFit = 0;
+    this.gapFit = 0;
     this.detail = known ?? null;
     if (known) return;
     this.busy = `detail:${id}`;
@@ -418,6 +479,15 @@ export class RecordingCertificatesCard extends LitElement {
     .cam-pager {
       margin-inline-end: auto;
     }
+    .gap-pg {
+      display: flex;
+      justify-content: flex-start;
+      margin-block-start: var(--sw-s-1);
+    }
+    /* a label and its code or key id never part at a line end; the value itself is an LTR isolate */
+    .pair {
+      white-space: nowrap;
+    }
     /* verify */
     .vform {
       display: grid;
@@ -475,6 +545,24 @@ export class RecordingCertificatesCard extends LitElement {
       .daynums span:not([data-show]) {
         visibility: hidden;
       }
+      /* the details sheet holds one camera without scrolling: the six counts in two rows of three, tighter tiles and gap columns */
+      .kpis {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--sw-s-1h);
+        margin-block-end: var(--sw-s-2);
+      }
+      .kpi {
+        padding: var(--sw-s-1h) var(--sw-s-2);
+      }
+      .kpi b {
+        font-size: var(--sw-fs-md);
+      }
+      .sig {
+        margin-block-end: var(--sw-s-2);
+      }
+      .gaps {
+        column-gap: var(--sw-s-2);
+      }
     }
     ${ltrStyles}
     :host([data-skin='bubble']) select,
@@ -513,7 +601,7 @@ export class RecordingCertificatesCard extends LitElement {
       </div>
       <div class="meta">
         <span class=${t.gaps ? 'warn' : ''} data-rc-gaps>${this.gapsWord(t.gaps)}</span>${t.not_checked_days ? html` · <span class="warn" data-rc-notchecked>${rpt('cNotChecked', { n: t.not_checked_days })}</span>` : nothing}
-        <small>${rpt('cCode')} <span class="ltr num" data-rc-code>${c.code}</span> · ${how}</small>
+        <small><span class="pair">${rpt('cCode')} <span class="ltr num" data-rc-code>${c.code}</span></span> · ${how}</small>
       </div>
       <div class="acts">
         <sw-button size="sm" variant="ghost" icon="list" data-rc-details ?disabled=${this.busy === `detail:${c.id}`} @click=${() => void this.openDetail(c.id)}>${rpt('cDetails')}</sw-button>
@@ -584,7 +672,7 @@ export class RecordingCertificatesCard extends LitElement {
         ${c.days_not_checked ? html`<span class="warn">${rpt('kNotChecked')}: <span class="num">${c.days_not_checked}</span></span>` : nothing}
         ${notes.map((n) => html`<span>${n}</span>`)}
         ${c.gaps_count
-          ? html`<sw-button size="sm" variant="ghost" data-rc-gaps-toggle=${c.id} @click=${() => (this.openGaps = open ? '' : c.id)}>${open ? rpt('dHideGaps') : rpt('dShowGaps', { n: c.gaps_count })}</sw-button>`
+          ? html`<sw-button size="sm" variant="ghost" data-rc-gaps-toggle=${c.id} @click=${() => ((this.openGaps = open ? '' : c.id), (this.gapPage = 1))}>${open ? rpt('dHideGaps') : rpt('dShowGaps', { n: c.gaps_count })}</sw-button>`
           : html`<span>${rpt('cGapsNone')}</span>`}
       </div>
       ${open ? this.gapList(c.gaps, c.gaps_more) : nothing}
@@ -592,15 +680,19 @@ export class RecordingCertificatesCard extends LitElement {
   }
 
   private gapList(gaps: CertGap[], more: number) {
+    const pg = pageOf(gaps, this.gapPage, this.gapPer);
     return html`<div class="gaps" data-rc-gaplist>
         <span class="h">${rpt('gDay')}</span><span class="h">${rpt('gStart')}</span><span class="h">${rpt('gEnd')}</span><span class="h">${rpt('gLen')}</span>
-        ${gaps.slice(0, GAP_ROWS).map((g) =>
+        ${pg.rows.map((g) =>
           g.whole_day
             ? html`<span class="ltr num">${dayDots(g.day)}</span><span class="whole">${rpt('gWhole')}</span><span class="num">${this.dur(g.s)}</span>`
             : html`<span class="ltr num">${dayDots(g.day)}</span><span class="ltr num">${g.start_local}</span><span class="ltr num">${g.end_local}</span><span class="num">${this.dur(g.s)}</span>`,
         )}
       </div>
-      ${more + Math.max(0, gaps.length - GAP_ROWS) ? html`<div class="ok" data-rc-more-gaps>${rpt('dMoreGaps', { n: more + Math.max(0, gaps.length - GAP_ROWS) })}</div>` : nothing}`;
+      ${pg.pages > 1
+        ? html`<div class="gap-pg"><sw-pager .page=${pg.page} .pages=${pg.pages} data-rc-gap-pager @page-change=${(e: CustomEvent<{ page: number }>) => (e.stopPropagation(), (this.gapPage = e.detail.page))}></sw-pager></div>`
+        : nothing}
+      ${more ? html`<div class="ok" data-rc-more-gaps>${rpt('dMoreGaps', { n: more })}</div>` : nothing}`;
   }
 
   private renderDetail() {
@@ -609,13 +701,14 @@ export class RecordingCertificatesCard extends LitElement {
     const m = c.model;
     const t = m.totals;
     const tone = resultTone(t);
-    const cams = pageOf(problemsFirst(m.cameras), this.camPage, CAMERA_ROWS);
+    const cams = pageOf(problemsFirst(m.cameras), this.camPage, this.camPer);
     return html`<sw-dialog open xl heading=${rpt('dHeading', { month: monthName(c.month, this.uiLang) })}
-      subheading=${rpt('dSub', { a: dayDots(m.first_day), b: dayDots(m.last_day), zone: m.zone, code: c.code })} data-rc-detail=${c.id}
+      subheading=${rpt('dSub', { a: dayDots(m.first_day), b: dayDots(m.last_day), zone: m.zone })} data-rc-detail=${c.id}
       @close=${() => (this.detail = null)}>
       <div class="sig" data-rc-sig=${c.signature.valid ? 'valid' : 'invalid'}>
         <sw-badge kind=${c.signature.valid ? 'recorded' : 'error'} label=${c.signature.valid ? rpt('dSigOk') : rpt('dSigBad')}></sw-badge>
-        <span>${rpt('dSigKey')} <span class="ltr num">${c.kid}</span></span>
+        <span class="pair">${rpt('cCode')} <span class="ltr num" data-rc-detail-code>${c.code}</span></span>
+        <span class="pair">${rpt('dSigKey')} <span class="ltr num">${c.kid}</span></span>
         <span>${rpt('cIssued', { at: dayTimeText(c.issued_at) })} · ${c.trigger === 'auto' ? rpt('cAuto') : c.issued_by ? rpt('cBy', { name: c.issued_by }) : rpt('cByAnon')}</span>
         ${!c.complete ? html`<sw-badge kind="partial" label=${rpt('cInterim')}></sw-badge>` : nothing}
       </div>
@@ -630,7 +723,7 @@ export class RecordingCertificatesCard extends LitElement {
       <div class="legend" aria-hidden="true">${MARKS.map((mk) => html`<span><i class="sq" data-m=${mk}></i>${rpt(markWord(mk))}</span>`)}</div>
       ${cams.rows.map((cam) => this.camera(cam, m.first_day, m.days, m.first_day))}
       ${m.excluded.length ? html`<div class="ok" data-rc-excluded>${rpt('dExcluded', { names: m.excluded.join(', ') })}</div>` : nothing}
-      ${cams.pages > 1 ? html`<sw-pager slot="footer" class="cam-pager" .page=${cams.page} .pages=${cams.pages} data-rc-cam-pager @page-change=${(e: CustomEvent<{ page: number }>) => ((this.camPage = e.detail.page), (this.openGaps = ''))}></sw-pager>` : nothing}
+      ${cams.pages > 1 ? html`<sw-pager slot="footer" class="cam-pager" .page=${cams.page} .pages=${cams.pages} data-rc-cam-pager @page-change=${(e: CustomEvent<{ page: number }>) => ((this.camPage = e.detail.page), (this.openGaps = ''), (this.gapPage = 1))}></sw-pager>` : nothing}
       <sw-button slot="footer" size="sm" icon="download" data-rc-detail-pdf ?disabled=${this.busy === `pdf:${c.id}`} @click=${() => void this.pdf(c)}>${this.busy === `pdf:${c.id}` ? rpt('cPdfBusy') : rpt('cPdf')}</sw-button>
       <sw-button slot="footer" size="sm" variant="ghost" data-rc-close @click=${() => (this.detail = null)}>${rpt('dClose')}</sw-button>
     </sw-dialog>`;

@@ -25,6 +25,10 @@ function camera(i: number): Obj {
   if (i === 0) {
     set(3, 'G');
     gaps.push({ day: '2026-11-03', start: '2026-11-03T07:00:00Z', end: '2026-11-03T10:15:00Z', s: 11700, whole_day: false, start_local: '03.11 09:00', end_local: '03.11 12:15' });
+    set(14, 'G');
+    gaps.push({ day: '2026-11-14', start: '2026-11-14T11:20:00Z', end: '2026-11-14T12:05:00Z', s: 2700, whole_day: false, start_local: '14.11 13:20', end_local: '14.11 14:05' });
+    set(18, 'G');
+    gaps.push({ day: '2026-11-18', start: '2026-11-18T01:00:00Z', end: '2026-11-18T03:30:00Z', s: 9000, whole_day: false, start_local: '18.11 03:00', end_local: '18.11 05:30' });
     set(25, 'G');
     gaps.push({ day: '2026-11-25', start: '2026-11-24T23:10:00Z', end: '2026-11-25T00:00:00Z', s: 3000, whole_day: false, start_local: '25.11 01:10', end_local: '25.11 02:00' });
   }
@@ -236,7 +240,9 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     await expect(card.locator('[data-rc-row="a000000000000001"] [data-rc-interim]')).toHaveAttribute('label', 'ביניים');
     await expect(card.locator('[data-rc-row="a000000000000003"] [data-rc-replaced]')).toHaveAttribute('label', 'יש תעודה חדשה יותר');
     await expect(card.locator('[data-rc-row="a000000000000003"] [data-rc-notchecked]')).toHaveText('5 ימים לא נבדקו');
-    await expect(card.locator('[data-rc-row="a000000000000002"] [data-rc-gaps]')).toHaveText('3 חורים');
+    await expect(card.locator('[data-rc-row="a000000000000002"] [data-rc-gaps]')).toHaveText(`${TOT.gaps} חורים`);
+    // the label and the code never part at a line end (one box), the code an LTR isolate
+    expect(await card.locator('[data-rc-row="a000000000000002"] [data-rc-code]').evaluate((e) => e.parentElement!.getClientRects().length)).toBe(1);
     await expect(card.locator('[data-rc-row="a000000000000002"] [data-rc-code]')).toHaveText('7K3M-Q9XP-2D4F-8HJT');
     const text = await deepText(card);
     expect(text).toContain('נובמבר 2026');
@@ -252,26 +258,64 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     const dlg = card.locator('[data-rc-detail]');
     await expect(dlg.locator('[role="dialog"]')).toBeVisible(); // the dialog box lives in the top layer: the host itself has no box
     await expect(dlg.locator('[data-rc-sig]')).toHaveAttribute('data-rc-sig', 'valid');
+    await expect(dlg.locator('[data-rc-detail-code]')).toHaveText('7K3M-Q9XP-2D4F-8HJT');
+    expect(await dlg.locator('[data-rc-detail-code]').evaluate((e) => e.parentElement!.getClientRects().length)).toBe(1);
+    await expect(dlg.locator('[data-rc-sig]')).toContainText('1a2b3c4d5e6f7a8b');
+    await expect(dlg.locator('[data-rc-excluded]')).toHaveText('הוחרגו מהבדיקה: מצלמת בדיקה');
     const cams = dlg.locator('[data-rc-camera]');
-    await expect(cams).toHaveCount(3); // a page of three cameras, problems first (no scroll inside the dialog)
-    await expect(cams.nth(0)).toHaveAttribute('data-rc-camera', 'c2'); // five days below the target: the lowest share of fine days
+    const toPage = (n: number) =>
+      dlg.locator('[data-rc-cam-pager]').evaluate((el, pg) => el.dispatchEvent(new CustomEvent('page-change', { detail: { page: pg }, bubbles: true, composed: true })), n);
+    // the owner's rule: never a scroll inside the dialog - its body is as tall as its content
+    const fits = () => dlg.evaluate((d) => { const b = d.shadowRoot!.querySelector('.body') as HTMLElement; return b.scrollHeight - b.clientHeight; });
+    // problems first: c2 (five days below the target), c0 (four gaps), c5, c3, c1, then the fine ones (c4 the first of them by name)
+    if (!phone) {
+      await expect(cams).toHaveCount(3); // a page of three cameras
+      await expect(cams.nth(0)).toHaveAttribute('data-rc-camera', 'c2');
+      await dlg.locator('[data-rc-gaps-toggle="c0"]').click();
+      const gl = dlg.locator('[data-rc-camera="c0"] [data-rc-gaplist]');
+      await expect(gl).toContainText('03.11 09:00');
+      await expect(gl).toContainText('3 שע׳ 15 דק׳');
+      await expect(gl).toContainText('25.11 01:10'); // four gaps: one page of the list (six per page on a laptop)
+      await expect(dlg.locator('[data-rc-gap-pager]')).toHaveCount(0);
+      expect(await fits()).toBeLessThanOrEqual(1);
+      await dialogShot(page, `details-${info.project.name}`, phone);
+      await toPage(2);
+      await expect(cams).toHaveCount(3);
+      await expect(dlg.locator('[data-rc-camera="c4"] [data-rc-strip]')).toHaveAttribute('data-rc-strip', '-'.repeat(16) + 'O'.repeat(14));
+      await expect(dlg.locator('[data-rc-camera="c4"] .sq')).toHaveCount(30);
+      await expect(dlg.locator('[data-rc-camera="c4"]')).toContainText('נוספה ב־17.11.2026');
+      await toPage(3);
+      await expect(cams).toHaveCount(3);
+      return;
+    }
+    // the phone: one camera per page, three gaps per page of its list, the sheet never scrolls
+    await expect(cams).toHaveCount(1);
+    await expect(cams.nth(0)).toHaveAttribute('data-rc-camera', 'c2');
+    expect(await fits()).toBeLessThanOrEqual(1);
+    await dialogShot(page, `details-first-${info.project.name}`, phone);
+    await toPage(2);
+    await expect(cams).toHaveCount(1);
+    await expect(cams.nth(0)).toHaveAttribute('data-rc-camera', 'c0');
     await dlg.locator('[data-rc-gaps-toggle="c0"]').click();
     const gl = dlg.locator('[data-rc-camera="c0"] [data-rc-gaplist]');
     await expect(gl).toContainText('03.11 09:00');
     await expect(gl).toContainText('3 שע׳ 15 דק׳');
-    await expect(dlg.locator('[data-rc-excluded]')).toHaveText('הוחרגו מהבדיקה: מצלמת בדיקה');
-    await expect(dlg.locator('[data-rc-sig]')).toContainText('1a2b3c4d5e6f7a8b');
+    await expect(gl).not.toContainText('25.11 01:10'); // the fourth gap is on the list's second page
+    const gp = dlg.locator('[data-rc-gap-pager]');
+    await expect(gp).toHaveCount(1);
+    expect(await fits()).toBeLessThanOrEqual(1);
     await dialogShot(page, `details-${info.project.name}`, phone);
-    const toPage = (n: number) =>
-      dlg.locator('[data-rc-cam-pager]').evaluate((el, pg) => el.dispatchEvent(new CustomEvent('page-change', { detail: { page: pg }, bubbles: true, composed: true })), n);
-    await toPage(2);
-    await expect(cams).toHaveCount(3);
-    // a camera added on the 17th: sixteen days not in service, then judged
+    await gp.evaluate((el) => el.dispatchEvent(new CustomEvent('page-change', { detail: { page: 2 }, bubbles: true, composed: true })));
+    await expect(gl).toContainText('25.11 01:10');
+    await expect(gl).not.toContainText('03.11 09:00');
+    await expect(cams.nth(0)).toHaveAttribute('data-rc-camera', 'c0'); // the gap pager does not turn the camera page
+    expect(await fits()).toBeLessThanOrEqual(1);
+    await toPage(6);
     await expect(dlg.locator('[data-rc-camera="c4"] [data-rc-strip]')).toHaveAttribute('data-rc-strip', '-'.repeat(16) + 'O'.repeat(14));
-    await expect(dlg.locator('[data-rc-camera="c4"] .sq')).toHaveCount(30);
     await expect(dlg.locator('[data-rc-camera="c4"]')).toContainText('נוספה ב־17.11.2026');
-    await toPage(3);
-    await expect(cams).toHaveCount(3);
+    await toPage(9);
+    await expect(cams).toHaveCount(1);
+    expect(await fits()).toBeLessThanOrEqual(1);
   });
 
   test('issue now, then verify: a genuine code, a changed QR text, an unknown file', async ({ page }, info) => {
@@ -329,7 +373,12 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     const [download] = await Promise.all([page.waitForEvent('download'), card.locator('[data-rc-row="a000000000000002"] [data-rc-pdf]').click()]);
     expect(download.suggestedFilename()).toBe('recording-certificate-2026-11-7k3m-en.pdf');
     await card.locator('[data-rc-row="a000000000000002"] [data-rc-details]').click();
-    await expect(card.locator('[data-rc-detail]')).toContainText('Signature valid');
+    const dlg = card.locator('[data-rc-detail]');
+    await expect(dlg).toContainText('Signature valid');
+    await expect(dlg.locator('[data-rc-camera]')).toHaveCount(phone ? 1 : 3);
+    // longer English words: still no scroll inside the dialog, and "Code" stays with its code
+    expect(await dlg.evaluate((d) => { const b = d.shadowRoot!.querySelector('.body') as HTMLElement; return b.scrollHeight - b.clientHeight; })).toBeLessThanOrEqual(1);
+    expect(await dlg.locator('[data-rc-detail-code]').evaluate((e) => e.parentElement!.getClientRects().length)).toBe(1);
     await dialogShot(page, `details-en-${info.project.name}`, phone);
   });
 

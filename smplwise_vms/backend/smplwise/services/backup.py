@@ -80,6 +80,13 @@ PROJECT_TABLES = PROJECT_TABLES + ["home_notify_quiet"]
 # WALL-ROOMS-2630 (migration 0232): the rooms of cameras chosen by hand (the automatic room is never stored). Travels with `cameras`;
 # an archive written before the table keeps the current choices (KEEP_WHEN_ABSENT below) - a row of a camera the archive lacks is ignored.
 PROJECT_TABLES = PROJECT_TABLES + ["camera_rooms"]
+# RECORDING-CERT-2650 (lead 13.12): the recording proof's nightly rows (migration 0234) and the signed monthly certificates with their file
+# records (migration 0237) are evidence of the site and travel with the project; the stored PDFs (recording_certificates/<id>-<lang>.pdf)
+# travel as files (_file_refs). An archive written before the tables keeps the current rows (KEEP_WHEN_ABSENT below): an older backup never
+# erases the evidence. A file record is trusted only with this installation's signature (services/recording_certificate.py), so an
+# archive cannot vouch for a PDF; a certificate itself verifies wherever its key is in the installation's key ring (keys/ never travels).
+RECORDING_EVIDENCE_TABLES = ["recording_proof_days", "recording_certificates", "recording_certificate_files"]
+PROJECT_TABLES = PROJECT_TABLES + RECORDING_EVIDENCE_TABLES
 # USR2 (owner answer Q8): the Arx-only identities' password hashes travel with the access part of a project backup (a restore to a
 # new host keeps the users) - the rows hold PHC hashes only, and since BACKUP-HASH-ENC (owner 2026-10-17) the hash column travels
 # ONLY inside the encrypted sensitive section (backup_sensitive.py; an export without a backup password leaves it out); sessions, links, the failure counters and the TOTP secrets
@@ -152,6 +159,7 @@ NEVER_EXPORTED_TABLES = frozenset({"auth_local_sessions", "auth_local_links", "a
 # policy is NOT kept (an older archive without it leaves every class OFF - the default - never a class that happened to be on).
 KEEP_WHEN_ABSENT = frozenset({"door_automations", "device_bulk_protected", "device_switch_classified", "frigate_changes", "frigate_review_state", *DEVICE_TYPE_TABLES, "plan_view_prefs", *MAINTENANCE_TABLES}) | _energy_backup.KEEP_WHEN_ABSENT | _water_backup.KEEP_WHEN_ABSENT
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"camera_rooms"}  # WALL-ROOMS-2630: an older archive does not forget the rooms chosen by hand
+KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | set(RECORDING_EVIDENCE_TABLES)  # RECORDING-CERT-2650: an older archive never erases the evidence
 OPTIONAL_TABLES = {"audit": ["audit_log"], "events": ["events"]}
 if NEVER_EXPORTED_TABLES & set(PROJECT_TABLES + ACCESS_TABLES + OPTIONAL_TABLES["audit"] + OPTIONAL_TABLES["events"]):
     raise RuntimeError("a never-exported table is listed for backup")
@@ -259,6 +267,8 @@ RESTORABLE_ROOTS = ("plans/", "ui_backgrounds/") + _energy_backup.RESTORABLE_ROO
 # its own, disjoint from every other module's. The ticket tables are operational data and are not in PROJECT_TABLES, so a project
 # archive references no ticket file today: the root is what the spec asks, and it lets a later archive kind carry the photos.
 RESTORABLE_ROOTS = RESTORABLE_ROOTS + ("tickets/",)
+# RECORDING-CERT-2650: the stored certificate PDFs (only `<16 hex>-<he|en>.pdf` names that a restored file record references)
+RESTORABLE_ROOTS = RESTORABLE_ROOTS + ("recording_certificates/",)
 _NEVER_RESTORED_NAME = re.compile(r"(^options\.json$|\.db$|\.db-|\.sqlite|-wal$|-shm$|-journal$|\.key$)", re.IGNORECASE)
 # CR-020 S2C security review finding 4: runtime state of the multi-camera batches (the batch record with who started it and
 # the request id, its heartbeat, the device lock). Never exported, never restored, never deleted by a `replace` restore -
@@ -528,6 +538,10 @@ def _file_refs(data: dict[str, list[dict[str, Any]]]) -> list[str]:
             for slot, stamp in stored_stamps(row.get("value")).items():
                 if stamp and rel_path(slot) not in refs:
                     refs.append(rel_path(slot))
+    # RECORDING-CERT-2650: the stored PDF of every certificate and language with a file record (well-formed names only)
+    from .recording_certificate import backup_refs
+
+    refs.extend(r for r in backup_refs(data.get("recording_certificate_files", [])) if r not in refs)
     return refs
 
 
@@ -840,6 +854,7 @@ def _unsafe_rows(settings: Settings, data: dict[str, list[dict[str, Any]]]) -> d
     rest of the restore goes on. A `case_items.file_path` or `sites` / `buildings` `image_path` of a shape the product never
     writes (services/safe_paths) is set to NULL instead and counted as `"<table>.<column>"`. Returns {table: rows skipped}."""
     from ..db import ID_RE
+    from .recording_certificate import BACKUP_TABLES as CERT_TABLES, backup_row_ok as cert_row_ok
     from .skins import store as skins_store
 
     skipped: dict[str, int] = {}
@@ -866,6 +881,8 @@ def _unsafe_rows(settings: Settings, data: dict[str, list[dict[str, Any]]]) -> d
                         unsafe = True
                     elif v is not None and safe_paths.column_file(settings.data_dir, table, c, r) is None:
                         unsafe = True  # CR-PATH-CONFINE-2438 (05:P2-13): only the column's own folder (safe_paths.COLUMN_ROOTS)
+            if not unsafe and table in CERT_TABLES and not cert_row_ok(table, r):
+                unsafe = True  # RECORDING-CERT-2650: a certificate id names its PDF - only the shape the product writes
             if not unsafe and table.startswith("plan_skin") and r.get("path") is not None:
                 try:
                     skins_store.confine_stored(settings, r["path"])
@@ -1109,6 +1126,12 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     from . import plan_bakes
 
     bakes_swept = plan_bakes.sweep_orphans(settings, conn)  # CR-029 S3: bakes of floors the restored project no longer has
+    if "recording_certificates" in existing:  # RECORDING-CERT-2650: PDFs of certificates the restored project no longer has (logged only:
+        from . import recording_certificate  # the restore answer's wire model is closed)
+
+        certs_swept = recording_certificate.sweep_orphans(settings, conn)
+        if certs_swept:
+            log.info("restore removed %s stored certificate PDF(s) of certificates the archive does not have", certs_swept)
     if skipped:
         log.warning("restore skipped %s row(s) with an unsafe id or path", sum(skipped.values()))
     if files_skipped:

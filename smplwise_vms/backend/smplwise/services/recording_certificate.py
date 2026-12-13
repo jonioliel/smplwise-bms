@@ -391,10 +391,86 @@ def _files_dir(settings: Settings) -> Path:
     return Path(settings.data_dir) / FILES_DIR
 
 
+# a certificate id (new_id(): 16 lowercase hex characters) names its stored PDF files - nothing else is ever a file name
+ID_RE = re.compile(r"[0-9a-f]{16}")
+_FILE_NAME = re.compile(r"([0-9a-f]{16})-(he|en)\.pdf")
+
+
 def _file_path(settings: Settings, cert_id: str, lang: str) -> Path:
-    if not re.fullmatch(r"[0-9a-f]{16}", cert_id) or lang not in LANGS:
+    if not isinstance(cert_id, str) or not ID_RE.fullmatch(cert_id) or lang not in LANGS:
         raise ValueError("certificate file name")
     return _files_dir(settings) / f"{cert_id}-{lang}.pdf"
+
+
+def _file_statement(cert_id: str, lang: str, sha: str, size: int) -> bytes:
+    """What a file record's signature covers: this installation handed out these bytes for this certificate in this language."""
+    return f"SWRCF1|{cert_id}|{lang}|{sha}|{int(size)}".encode("ascii")
+
+
+def _file_record_ok(rec: sqlite3.Row | dict[str, Any], ring: dict[str, Any]) -> bool:
+    """A file record is trusted only with this installation's signature over it (a restored archive is not signed: a record it brought,
+    or one written straight into the database, is never taken as a file this installation handed out)."""
+    try:
+        sig = json.loads(rec["signature_json"] or "null")
+        statement = _file_statement(str(rec["certificate_id"]), str(rec["lang"]), str(rec["sha256"]), int(rec["bytes"]))
+    except (ValueError, TypeError, KeyError, UnicodeEncodeError):
+        return False
+    if not isinstance(sig, dict):
+        return False
+    check = signing.verify_signature(sig, statement, ring)
+    return bool(check["valid"] and check["known"])
+
+
+# ---------------------------------------------------------------- the project backup (services/backup.py)
+
+# what travels: stage 1's nightly rows, the certificates and their file records (parents first); the PDFs under FILES_DIR with them
+BACKUP_TABLES = ("recording_proof_days", "recording_certificates", "recording_certificate_files")
+
+
+def backup_refs(rows: list[dict[str, Any]]) -> list[str]:
+    """The stored PDFs an archive carries, as paths relative to the data directory: one per certificate and language that has a file
+    record (only well-formed ids and languages ever make a path)."""
+    out: list[str] = []
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        cid, lang = r.get("certificate_id"), r.get("lang")
+        if isinstance(cid, str) and ID_RE.fullmatch(cid) and lang in LANGS:
+            ref = f"{FILES_DIR}/{cid}-{lang}.pdf"
+            if ref not in out:
+                out.append(ref)
+    return out
+
+
+def backup_row_ok(table: str, row: Any) -> bool:
+    """An archive row a restore may write: a certificate id that can name a file, a known language and trigger. Anything else is skipped as
+    unsafe (an id is used to build the PDF's path)."""
+    if not isinstance(row, dict):
+        return False
+    if table == "recording_certificates":
+        return isinstance(row.get("id"), str) and bool(ID_RE.fullmatch(row["id"])) and row.get("trigger") in ("auto", "manual")
+    if table == "recording_certificate_files":
+        return isinstance(row.get("certificate_id"), str) and bool(ID_RE.fullmatch(row["certificate_id"])) and row.get("lang") in LANGS
+    return True
+
+
+def sweep_orphans(settings: Settings, conn: sqlite3.Connection) -> int:
+    """After a restore: remove the stored PDFs of certificates the database no longer has (each one is made again from its row on the next
+    download, so only files nobody can ask for are removed). Returns how many."""
+    folder = _files_dir(settings)
+    if not folder.is_dir():
+        return 0
+    ids = {str(r[0]) for r in conn.execute("SELECT id FROM recording_certificates").fetchall()}
+    gone = 0
+    for f in folder.iterdir():
+        m = _FILE_NAME.fullmatch(f.name)
+        if m and m.group(1) not in ids and f.is_file():
+            try:
+                f.unlink()
+                gone += 1
+            except OSError:
+                log.warning("recording certificate file %s could not be removed", f.name)
+    return gone
 
 
 def _entry(row: sqlite3.Row | dict[str, Any], newest: dict[str, str] | None = None) -> dict[str, Any]:
@@ -481,11 +557,14 @@ def detail(conn: sqlite3.Connection, row: dict[str, Any], settings: Settings | N
     sig = json.loads(row["signature_json"])
     newest = _newest_by_month(conn)
     entry = _entry({**row, "issued_by_name": _user_name(conn, row.get("issued_by"))}, newest)
-    check = signing.verify_signature(sig, row["statement"].encode("ascii"), signing.load_keyring(settings) if settings is not None else None)
+    ring = signing.load_keyring(settings) if settings is not None else None
+    check = signing.verify_signature(sig, row["statement"].encode("ascii"), ring)
+    recs = conn.execute("SELECT certificate_id, lang, sha256, bytes, created_at, signature_json FROM recording_certificate_files WHERE certificate_id = ? "
+                        "ORDER BY created_at", (row["id"],)).fetchall()
+    files = [{k: f[k] for k in ("lang", "sha256", "bytes", "created_at")} for f in recs if ring is not None and _file_record_ok(f, ring)]
     return {**entry, "model": model, "qr": qr_text(row["statement"], sig), "public_key": sig.get("public_key"),
             "signature": {"valid": bool(check["valid"] and check["known"]), "known": bool(check["known"]), "retired": check["retired"]},
-            "files": [dict(f) for f in conn.execute("SELECT lang, sha256, bytes, created_at FROM recording_certificate_files WHERE certificate_id = ? "
-                                                     "ORDER BY created_at", (row["id"],)).fetchall()]}
+            "files": files}
 
 
 def _user_name(conn: sqlite3.Connection, uid: str | None) -> str | None:
@@ -586,17 +665,19 @@ def filename(row: dict[str, Any], lang: str) -> str:
     return f"recording-certificate-{row['month']}-{row['code'][:4].lower()}-{lang}.pdf"
 
 
-def _stored(db: Database, path: Path, cert_id: str, lang: str) -> tuple[bytes, str] | None:
-    """The stored file of a certificate when it is still the one recorded, else None."""
+def _stored(db: Database, settings: Settings, path: Path, cert_id: str, lang: str) -> tuple[bytes, str] | None:
+    """The stored file of a certificate when it is still one recorded with this installation's signature, else None."""
     if not path.is_file():
         return None
     with db.connection(mode="read", label="recording_certificate.files") as conn:
-        known = {str(r[0]) for r in conn.execute("SELECT sha256 FROM recording_certificate_files WHERE certificate_id = ? AND lang = ?", (cert_id, lang)).fetchall()}
+        recs = conn.execute("SELECT certificate_id, lang, sha256, bytes, signature_json FROM recording_certificate_files WHERE certificate_id = ? AND lang = ?",
+                            (cert_id, lang)).fetchall()
     data = path.read_bytes()
     sha = hashlib.sha256(data).hexdigest()
-    if sha in known:
+    ring = signing.load_keyring(settings)
+    if any(str(r["sha256"]) == sha and _file_record_ok(r, ring) for r in recs):
         return data, sha
-    log.warning("recording certificate %s: the stored %s file is not the one recorded; made again", cert_id, lang)
+    log.warning("recording certificate %s: the stored %s file is not one recorded and signed here; made again", cert_id, lang)
     return None
 
 
@@ -607,22 +688,25 @@ def pdf_bytes(db: Database, settings: Settings, row: dict[str, Any], lang: str) 
     from . import recording_certificate_pdf as engine
 
     path = _file_path(settings, row["id"], lang)
-    hit = _stored(db, path, row["id"], lang)
+    hit = _stored(db, settings, path, row["id"], lang)
     if hit is not None:
         return hit
     with _RENDER_LOCK:
-        hit = _stored(db, path, row["id"], lang)  # made by the download that held the lock
+        hit = _stored(db, settings, path, row["id"], lang)  # made by the download that held the lock
         if hit is not None:
             return hit
         data = engine.render(doc_model(row, lang))
         sha = hashlib.sha256(data).hexdigest()
+        sig = signing.sign_manifest(settings, _file_statement(row["id"], lang, sha, len(data)))  # the key file is read with no database lock held
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_bytes(data)
         tmp.replace(path)
         with db.connection(label="recording_certificate.file") as conn:
-            conn.execute("INSERT OR IGNORE INTO recording_certificate_files(certificate_id, lang, sha256, bytes, engine, created_at) VALUES (?,?,?,?,?,?)",
-                         (row["id"], lang, sha, len(data), engine.LAST_ENGINE.get("engine"), iso_utc(dt.datetime.now(UTC))))
+            # a record with the same bytes but no valid signature (brought by a restore) is replaced by this signed one
+            conn.execute("INSERT OR REPLACE INTO recording_certificate_files(certificate_id, lang, sha256, bytes, engine, created_at, signature_json) "
+                         "VALUES (?,?,?,?,?,?,?)", (row["id"], lang, sha, len(data), engine.LAST_ENGINE.get("engine"), iso_utc(dt.datetime.now(UTC)),
+                                                     json.dumps(sig, sort_keys=True, separators=(",", ":"))))
     return data, sha
 
 
@@ -718,15 +802,19 @@ def verify_file(conn: sqlite3.Connection, settings: Settings, data: bytes) -> di
     if not data.startswith(b"%PDF-"):
         return _not_found("file", "not_pdf")
     sha = hashlib.sha256(data).hexdigest()
-    f = conn.execute("SELECT certificate_id, lang FROM recording_certificate_files WHERE sha256 = ? LIMIT 1", (sha,)).fetchone()
+    ring = signing.load_keyring(settings)
+    recs = conn.execute("SELECT certificate_id, lang, sha256, bytes, signature_json FROM recording_certificate_files WHERE sha256 = ?", (sha,)).fetchall()
+    f = next((r for r in recs if int(r["bytes"]) == len(data) and _file_record_ok(r, ring)), None)
     if f is None:
+        if recs:
+            log.warning("recording certificate file check: a record of these bytes has no valid signature of this installation")
         return {**_not_found("file", "file_unknown"), "file": {"sha256": sha, "bytes": len(data), "lang": None}}
     r = conn.execute("SELECT * FROM recording_certificates WHERE id = ?", (f["certificate_id"],)).fetchone()
     if r is None:
         return {**_not_found("file", "not_in_history"), "file": {"sha256": sha, "bytes": len(data), "lang": f["lang"]}}
     row = dict(r)
     sig = json.loads(row["signature_json"])
-    key = _key_state(sig, row["statement"].encode("ascii"), signing.load_keyring(settings))
+    key = _key_state(sig, row["statement"].encode("ascii"), ring)
     return _found(conn, row, key, "file", file={"sha256": sha, "bytes": len(data), "lang": f["lang"]})
 
 

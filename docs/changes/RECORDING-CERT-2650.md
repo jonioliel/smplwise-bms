@@ -1,10 +1,10 @@
 # RECORDING-CERT-2650 - the signed monthly recording certificate per site
 
-Branch `pilot/RECORDING-CERT-2650` from `origin/pilot/RECORDING-PROOF-2640` (`9d6545b87`, stage 1). Target: 2.65 (idea 1 of the ideas
+Branch `pilot/RECORDING-CERT-2650` from `origin/pilot/RECORDING-PROOF-2640` (`9d6545b87`, stage 1). Target: **2.64.0** (one combined release, owner decision of 13.12; first planned for 2.65) (idea 1 of the ideas
 page of 12.12, "הוכחת הקלטה", stage 2 "תעודת הקלטה חודשית"; the page is unanswered, so its recommendations apply). Not merged, no tag.
 
-**Rebase before merge:** stage 1 is being merged into the 2.64 train by another agent. Once the train carries it, this branch must be
-rebased onto the 2.64 train head (or the 2.65 train base); the migration is 0237 by the coordinator's plan of 13.12 (section 5).
+**Integration:** the 2.64.0 train merges this branch on top of stage 1 (the lead's instruction: no rebase on the branch). The migration
+stays 0237 (section 5).
 
 ## 1. What the user gets
 
@@ -39,7 +39,9 @@ asked from a recorder here), with detail per recorder and per camera:
 - a **QR code** (a new pure-Python encoder, `services/qr_code.py` - the backend had none) with the statement, the key id and the
   signature: it can be checked **offline** with the public key from Settings > Storage > Evidence signing (snippet below);
 - the PDF handed out is stored (`/data/recording_certificates/{id}-{lang}.pdf`) and its SHA-256 recorded, so a PDF someone sends back is
-  checked **byte for byte**; the next download is the same file.
+  checked **byte for byte**; the next download is the same file. The file record is **signed** too (`SWRCF1|id|lang|sha256|bytes`, the
+  same key): only a record with this installation's signature makes a file "handed out here" - a record written straight into the
+  database or brought by a restore never does (the download is made again from the signed model, an uploaded copy reads "unknown file").
 
 **Where:**
 
@@ -47,7 +49,10 @@ asked from a recorder here), with detail per recorder and per camera:
   with a green / orange badge - never red, the certificate reports, it does not alarm -, gaps, days not checked, the code, automatic or by
   whom, "interim", "a newer certificate exists"), six rows per page; **PDF** in the page's language; **details** (a dialog: signature
   state, six counts, a legend, per camera a strip of one square per day - fine, gap, below the target, both, unknown, not checked, not in
-  service - and its gap table (six gaps, the rest counted and listed in the PDF), three cameras per page with the pager in the dialog footer, problems first); **issue now** (a month that has checked nights; a manager only);
+  service - and its gap table, paged), problems first, the camera pager in the dialog footer: three cameras and six gaps per page on a
+  900-pixel-high window, **one camera and three gaps per page on a phone**; a lower window gets smaller pages, measured (a camera fewer,
+  down to one, then a gap fewer, down to two) - the dialog never scrolls; "Code" and the code stay together on one line (the code an LTR
+  isolate), the same for the key id); **issue now** (a month that has checked nights; a manager only);
   **verify** (a dialog: the code, the text of the QR code, or the PDF file - "genuine", "genuine, and a newer one exists", "not found here",
   "changed after it was issued" in plain words). No inner scroll: pages, never a scrolling list. No banner.
 - **Health and jobs** settings card (stage 1's): two new fields - "issue the certificate automatically on the 1st" (on by default) and the
@@ -99,6 +104,16 @@ Migration **0237** `recording_certificates` (+ unique automatic certificate per 
 (guarded like 0232/0233; the number follows the coordinator's plan of 13.12: 0236 is SHIFT-HANDOVER in the 2.64 train, 0238 / 0239 are
 SELF-HEAL-2660 / ALARM-PROCEDURE-2660). Five new refusal texts with English (`error_text_en.json`).
 
+**In the project backup** (lead 13.12; `services/backup.py`): stage 1's `recording_proof_days` and both certificate tables are project
+tables, and the stored PDFs travel as files (`files/recording_certificates/<id>-<lang>.pdf`, one per certificate and language with a
+file record). An archive written before the tables keeps the current rows (`KEEP_WHEN_ABSENT`): an older backup never erases the evidence.
+A restore writes only well-formed rows (a certificate id of 16 hex characters - it names the PDF -, a known language and trigger; anything
+else is skipped as unsafe) and only files under `recording_certificates/` that a restored record names; a `replace` restore removes the
+stored PDFs of certificates the restored project no longer has (logged; the restore answer's wire model is closed). On the same
+installation a restored certificate verifies by code, QR text and file, and its PDF is served from the archive's copy. **On another
+installation** (keys/ never travels, so the evidence key differs) the certificate is found but reads "signed with a key this system does
+not know", and its file records are not trusted - see section 5.
+
 ## 3. Rights, audit, load
 
 - Read, download and verify: `reports.building` (whoever may read the building report and the stage-1 recording section). Issue and
@@ -131,7 +146,7 @@ on `PYTHONPATH`: **502 tests, 498 passed, 4 failed**:
 - `test_mfa_stepup_gates_2490::test_every_listed_exception_names_a_live_route_or_reference` - this branch had listed the GET certificate
   list as an exception, but the scanner walks write routes only. Removed (`599af42e7`); the file re-run alone: **21 passed**.
 - `test_migrations_263_upgrade::test_the_release_numbers_are_contiguous_and_final` - **expected on this branch alone**: 0237 follows 0234
-  here; 0235 and 0236 (SHIFT-HANDOVER) are the 2.64 train's. Passes after the rebase onto the train. Re-run after the renumbering to 0237
+  here; 0235 and 0236 (SHIFT-HANDOVER) are the 2.64 train's. Passes once the train merges the branch. Re-run after the renumbering to 0237
   (`test_migrations.py` + `test_migrations_263_upgrade.py`): **9 tests, 8 passed, 1 failed** - the same expected failure (237 after 234).
 - `test_insight215_report::test_a_real_pdf_renders_through_the_child_with_hebrew` [None] and [fpdf2] - the building report's real render
   child runs with a scrubbed environment and the PC venv has no fpdf2 (`ModuleNotFoundError: No module named 'fpdf'`): BLOCKED on the PC
@@ -166,12 +181,13 @@ Frontend:
 ## 5. Known limits (honest)
 
 - **Migration number 0237** comes from the coordinator's plan of 13.12 (0236 = SHIFT-HANDOVER in the 2.64 train, 0238 / 0239 =
-  SELF-HEAL-2660 / ALARM-PROCEDURE-2660). The branch is still based before the train, so the contiguity test fails here until the rebase.
+  SELF-HEAL-2660 / ALARM-PROCEDURE-2660). The branch is still based before the train, so the contiguity test fails here until the train merges it.
   `GUARDED_MIGRATIONS` names 0237, and `test_the_guard_list_holds_this_migrations_real_number` reads the file's real number, so a later
   rename that forgets the guard list fails.
-- **Certificates are not in the project backup** - like the stage-1 rows. The signed document is stored whole in the database (history
-  survives the pruning of nightly rows), but a restore onto a new box keeps them only when the database itself is restored. Open question for
-  the owner (recommendation: add both tables to the backup in the 2.65 train).
+- **A restore onto another installation** brings the certificates and their PDFs back, but they verify only where the evidence key that
+  signed them is in the key ring - keys/ never travels in a backup (T067). There they read "signed with a key this system does not know";
+  the QR text still checks offline against the original installation's public key. Open question for the owner: carry the public part of
+  the old key (recommendation: in the encrypted section of the backup, imported as a retired key on an explicit restore choice) - not built.
 - **The real PDF in the add-on was not rendered**: on the PC fpdf2 2.8.9 runs from a side folder (the venv has no fpdf2); the add-on image
   has fpdf2 2.8.9 + uharfbuzz 0.56.2. The PDF tests render with fpdf2 in-process; the render child itself is covered by a launch test with a
   stub and a child-job test. The runner gate is the proof for the image.
@@ -181,6 +197,6 @@ Frontend:
   a certificate pruned from the history (or a copy of the database without it) still reads "genuine, not in this history" by its QR text.
 - The QR encoder was checked against eight reference matrices from the frontend's `qrcode-generator` 1.4.4 (versions 1-21, the same
   modules under the same mask); no phone camera scan was done (NOT_RUN).
-- On a phone the details dialog is a full-height sheet: three cameras with their strips are taller than the screen, so the sheet scrolls like
-  the phone pages do (on a desktop or laptop the page of three, with one gap list open, fits without scrolling).
+- The measured page size steps down on the first render of a page (one frame at the larger size on a low window) and grows back only when
+  the window is resized or the dialog is opened again.
 - NOT_RUN: the runner gate, the full backend suite, pixel baselines, any lab / NMC check, a real recorder (none is touched by this change).

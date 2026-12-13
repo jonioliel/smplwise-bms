@@ -99,7 +99,7 @@ const he = {
   cRetry: 'נסה שוב',
   // the details dialog
   dHeading: 'תעודת הקלטה · {month}',
-  dSub: '{a} עד {b} · {zone} · קוד {code}',
+  dSub: '{a} עד {b} · {zone}',
   dSigOk: 'החתימה תקינה',
   dSigBad: 'החתימה לא אומתה',
   dSigKey: 'מפתח',
