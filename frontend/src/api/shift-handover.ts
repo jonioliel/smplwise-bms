@@ -21,8 +21,10 @@ export const shiftPending = () => get<ShiftHandoverPending>('shift-handovers/pen
 export const shiftHistory = (page: number, size: number) => get<ShiftHandoverPage>(`shift-handovers${query({ page, size })}`);
 export const acknowledgeHandover = (id: string) => post<ShiftHandoverDetail>(`shift-handovers/${encodeURIComponent(id)}/read`);
 
+/** When the shift began, as the server computes it (review L7): since the latest handover (at most 72 hours back), or N hours back. */
+export type ShiftStart = 'since_last' | '8h' | '12h' | '24h';
 interface HandoverIn {
-  from: string;
+  start: ShiftStart;
   notes: string;
   items: string[];
   closed: string[];

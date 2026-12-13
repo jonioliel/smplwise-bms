@@ -100,7 +100,7 @@ export class ShiftSettingsForm extends LitElement {
       this.keepRaw = String(this.data.values.keep_days);
       this.error = '';
       this.note = sh('sSaved');
-      startShift(this.data.values.enabled);
+      startShift(this.data.values.enabled, canNav('reports.shift')); // review L9: the dot's poll only for a holder of the right
       void refreshShift();
     } catch (err) {
       this.error = describeError(err) || sh('sSaveError');

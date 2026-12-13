@@ -4,21 +4,23 @@ import { live } from 'lit/directives/live.js';
 import '../components/sw-sheet';
 import '../components/sw-button';
 import '../components/sw-checkbox';
+import '../components/sw-pager';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { ApiError, describeError } from '../api/client';
 import { dayMonthTimeText } from '../api/day-format';
 import { writeHandover, type ShiftHandoverCurrent, type ShiftHandoverDetail } from '../api/shift-handover';
-import { ITEMS_MAX, ITEM_MAX, NOTES_MAX, cleanItem, defaultStart, draftProblem, minutesBetween, openItems, startChoices, startOf, type StartChoice } from '../api/shift-handover-logic';
+import { FORM_ROWS, ITEMS_MAX, ITEM_MAX, NOTES_MAX, cleanItem, defaultStart, draftProblem, minutesBetween, openItems, pageCount, startChoices, startClamped, startOf, startParam, type StartChoice } from '../api/shift-handover-logic';
 import { docLang } from '../i18n/core';
 import { sh, shortDuration } from '../i18n/shift-handover';
 
 /**
  * SHIFT-HANDOVER-2640: "סיום משמרת" - the outgoing operator hands the shift over: when it began (since the previous handover, or N hours
- * back), the notes for the next shift, the previous shift's open items (each one marked done or carried on) and new open items. One
- * press sends it (POST /shift-handovers); the server checks every rule again and refuses a form drawn from a handover that is no longer
- * the latest (409 `shift_handover_moved`): the form then takes the new latest handover's items and keeps what was typed.
- * Events: `close`, `sent` (detail: the written handover), `moved` (the screen reloads its current state and hands it back here).
+ * back - a choice; the server computes the instant, review L7), the notes for the next shift (a field of fixed height), the previous
+ * shift's open items (each one marked done or carried on) and new open items - one list, FORM_ROWS rows a page (review M3: nothing
+ * scrolls inside the sheet). One press sends it (POST /shift-handovers); the server checks every rule again and refuses a form drawn from
+ * a handover that is no longer the latest (409 `shift_handover_moved`): the form then takes the new latest handover's items and keeps
+ * what was typed. Events: `close`, `sent` (detail: the written handover), `moved` (the screen reloads its current state and hands it back).
  */
 @customElement('shift-end-sheet')
 export class ShiftEndSheet extends LitElement {
@@ -30,6 +32,7 @@ export class ShiftEndSheet extends LitElement {
   @state() private done = new Set<string>();
   @state() private added: string[] = [];
   @state() private newItem = '';
+  @state() private rowPage = 1;
   @state() private error = '';
   @state() private sending = false;
   private drawnFrom: string | null | undefined = undefined;
@@ -45,20 +48,28 @@ export class ShiftEndSheet extends LitElement {
       font: inherit; font-size: var(--sw-fs-base); color: var(--sw-text); background: var(--sw-surface); border: thin solid var(--sw-border-strong);
       border-radius: var(--sw-r-md); padding: var(--sw-s-2) var(--sw-s-3); box-sizing: border-box; inline-size: 100%;
     }
-    textarea { min-block-size: 7.5rem; resize: vertical; line-height: 1.5; }
-    /* a phone keeps the open items and the new-item row in sight above the keyboard: three lines, the field grows as one types */
-    @media (max-width: 47.9375em) { textarea { min-block-size: 5rem; field-sizing: content; max-block-size: 12rem; } }
+    /* a fixed height (review M3): the sheet never grows with the notes */
+    textarea { block-size: 7.5rem; resize: none; line-height: 1.5; }
+    @media (max-width: 47.9375em) {
+      form { gap: var(--sw-s-3); }
+      textarea { block-size: 5.5rem; }
+      .start > .lbl { display: none; }
+    }
     textarea:focus-visible, input.new:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     textarea[aria-invalid='true'] { border-color: var(--sw-danger); }
     .count { justify-self: end; font-size: var(--sw-fs-xs); color: var(--sw-text-3); font-variant-numeric: tabular-nums; }
     .count[data-over] { color: var(--sw-danger-text); }
-    fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: var(--sw-s-2); min-inline-size: 0; }
-    legend { padding: 0; margin-block-end: var(--sw-s-2); }
+    .items { display: grid; gap: var(--sw-s-2); min-inline-size: 0; }
+    .ih { display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-ctl-h-md); }
+    .ih .lbl { flex: 1; min-inline-size: 0; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sw-s-1); }
-    li { display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-s-10); padding-inline: var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
-    li .t { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; color: var(--sw-text); }
+    li { display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-s-10); padding: var(--sw-s-1) var(--sw-s-3); box-sizing: border-box; border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
+    /* a row is at most two lines: the page holds FORM_ROWS rows whatever their length (the whole text is the row's title) */
+    li .t, li sw-checkbox::part(label) { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+    li .t { flex: 1; min-inline-size: 0; color: var(--sw-text); }
     li[data-done] .t { color: var(--sw-text-3); text-decoration: line-through; }
     li sw-checkbox { flex: 1; min-inline-size: 0; }
+    li .tag { flex: none; font-size: var(--sw-fs-xs); color: var(--sw-text-3); white-space: nowrap; }
     .add { display: flex; gap: var(--sw-s-2); align-items: center; }
     .add input { flex: 1; min-inline-size: 0; min-block-size: var(--sw-s-10); }
     .foot { display: flex; align-items: center; gap: var(--sw-s-2); inline-size: 100%; }
@@ -82,6 +93,7 @@ export class ShiftEndSheet extends LitElement {
       this.done = new Set();
       this.newItem = '';
       this.error = '';
+      this.rowPage = 1;
     }
   }
 
@@ -99,9 +111,17 @@ export class ShiftEndSheet extends LitElement {
       this.error = sh('esItemLong');
       return;
     }
-    if (!this.added.includes(s) && !this.carried.includes(s)) this.added = [...this.added, s];
+    if (!this.added.includes(s) && !this.carried.includes(s)) {
+      this.added = [...this.added, s];
+      this.rowPage = pageCount(this.carried.length + this.added.length, FORM_ROWS); // the new row in sight
+    }
     this.newItem = '';
     this.error = '';
+  }
+
+  private removeAdded(item: string) {
+    this.added = this.added.filter((x) => x !== item);
+    this.rowPage = Math.min(this.rowPage, pageCount(this.carried.length + this.added.length, FORM_ROWS));
   }
 
   private items(): string[] {
@@ -121,7 +141,7 @@ export class ShiftEndSheet extends LitElement {
     this.sending = true;
     this.error = '';
     try {
-      const r: ShiftHandoverDetail = await writeHandover({ from: startOf(this.start, cur, Date.now()), notes: this.notes, items, closed: [...this.done], previous_id: cur.draft.previous_id });
+      const r: ShiftHandoverDetail = await writeHandover({ start: startParam(this.start), notes: this.notes, items, closed: [...this.done], previous_id: cur.draft.previous_id });
       this.dispatchEvent(new CustomEvent<ShiftHandoverDetail>('sent', { detail: r, bubbles: true, composed: true }));
     } catch (err) {
       if (err instanceof ApiError && err.body.code === 'shift_handover_moved') {
@@ -146,36 +166,42 @@ export class ShiftEndSheet extends LitElement {
     const items = this.items();
     const over = this.notes.length > NOTES_MAX;
     const tooMany = items.length > ITEMS_MAX;
+    const rows = [...this.carried.map((t) => ({ t, carried: true })), ...this.added.map((t) => ({ t, carried: false }))];
+    const pages = pageCount(rows.length, FORM_ROWS);
+    const at = Math.min(this.rowPage, pages);
+    const shown = rows.slice((at - 1) * FORM_ROWS, at * FORM_ROWS);
+    const clamped = startClamped(this.start, cur);
     return html`<sw-sheet open solid heading=${sh('endShift')} @close=${() => this.close()} data-shift-end-sheet>
       <form @submit=${(e: Event) => void this.send(e)} novalidate>
         <div class="start">
           <span class="lbl">${sh('esStart')}</span>
           <sw-segmented size="sm" label=${sh('esStart')} value=${String(this.start)} data-shift-start
-            .options=${startChoices(cur).map((c) => ({ value: String(c), label: c === 'last' ? sh('esSinceLast') : sh('esHours', { n: c }), attrs: { 'data-start': String(c) } }))}
-            @change=${(e: CustomEvent<SegmentedChange>) => { this.start = (e.detail.value === 'last' ? 'last' : Number(e.detail.value)) as StartChoice; }}></sw-segmented>
-          <p class="when" data-shift-when>${sh('esUntilNow', { start: dayMonthTimeText(from, { timeZone: cur.zone, lang }), dur: shortDuration(minutesBetween(from, now)) })}</p>
+            .options=${startChoices(cur).map((c) => ({ value: String(c), label: c === 'since_last' ? sh('esSinceLast') : sh('esHours', { n: c }), attrs: { 'data-start': String(c) } }))}
+            @change=${(e: CustomEvent<SegmentedChange>) => { this.start = (e.detail.value === 'since_last' ? 'since_last' : Number(e.detail.value)) as StartChoice; }}></sw-segmented>
+          <p class="when" data-shift-when>${clamped
+            ? sh('esClamped')
+            : sh('esUntilNow', { start: dayMonthTimeText(from, { timeZone: cur.zone, lang }), dur: shortDuration(minutesBetween(from, now)) })}</p>
         </div>
         <label class="notes">
           <span class="lbl">${sh('esNotes')}</span>
-          <textarea dir="auto" .value=${live(this.notes)} rows="4" placeholder=${sh('esNotesPh')} aria-invalid=${over ? 'true' : 'false'} data-shift-notes
+          <textarea dir="auto" .value=${live(this.notes)} placeholder=${sh('esNotesPh')} aria-invalid=${over ? 'true' : 'false'} data-shift-notes
             @input=${(e: Event) => { this.notes = (e.target as HTMLTextAreaElement).value; }}></textarea>
           ${this.notes.length > NOTES_MAX * 0.9 ? html`<span class="count" ?data-over=${over}>${this.notes.length}/${NOTES_MAX}</span>` : nothing}
         </label>
-        ${this.carried.length
-          ? html`<fieldset data-shift-carried>
-              <legend class="lbl">${sh('esCarried')}</legend>
-              <ul>${this.carried.map((it) => html`<li ?data-done=${this.done.has(it)}>
-                <sw-checkbox .checked=${this.done.has(it)} label=${it} data-item=${it}
-                  @change=${(e: CustomEvent<{ checked: boolean }>) => this.toggleDone(it, e.detail.checked)}></sw-checkbox>
-                <span class="lbl">${this.done.has(it) ? sh('esDone') : nothing}</span></li>`)}</ul>
-            </fieldset>`
-          : nothing}
-        <fieldset data-shift-added>
-          <legend class="lbl">${sh('itemsTitle')}</legend>
-          ${this.added.length
-            ? html`<ul>${this.added.map((it) => html`<li><span class="t" dir="auto">${it}</span>
-                <sw-button size="sm" variant="ghost" icon="trash" iconOnly label=${sh('esRemove', { t: it })} data-remove=${it}
-                  @click=${() => { this.added = this.added.filter((x) => x !== it); }}></sw-button></li>`)}</ul>`
+        <div class="items" role="group" aria-labelledby="es-items-h" data-shift-items data-rows=${rows.length} data-row-page=${at}>
+          <div class="ih">
+            <span class="lbl" id="es-items-h">${sh('itemsTitle')}</span>
+            ${pages > 1 ? html`<sw-pager .page=${at} .pages=${pages} data-shift-rows-pager @page-change=${(e: CustomEvent<{ page: number }>) => { this.rowPage = e.detail.page; }}></sw-pager>` : nothing}
+          </div>
+          ${shown.length
+            ? html`<ul data-shift-rows>${shown.map((r) => r.carried
+              ? html`<li data-carried ?data-done=${this.done.has(r.t)} title=${r.t}>
+                  <sw-checkbox .checked=${this.done.has(r.t)} label=${r.t} data-item=${r.t}
+                    @change=${(e: CustomEvent<{ checked: boolean }>) => this.toggleDone(r.t, e.detail.checked)}></sw-checkbox>
+                  ${this.done.has(r.t) ? html`<span class="tag">${sh('esDone')}</span>` : nothing}</li>`
+              : html`<li data-added title=${r.t}><span class="t" dir="auto">${r.t}</span>
+                  <sw-button size="sm" variant="ghost" icon="trash" iconOnly label=${sh('esRemove', { t: r.t })} data-remove=${r.t}
+                    @click=${() => this.removeAdded(r.t)}></sw-button></li>`)}</ul>`
             : nothing}
           <div class="add">
             <input class="new" dir="auto" type="text" maxlength=${ITEM_MAX} .value=${live(this.newItem)} placeholder=${sh('esNew')} aria-label=${sh('esNew')} data-shift-new-item
@@ -183,7 +209,7 @@ export class ShiftEndSheet extends LitElement {
               @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); this.addItem(); } }} />
             <sw-button icon="plus" ?disabled=${!cleanItem(this.newItem) || tooMany} data-shift-add @click=${() => this.addItem()}>${sh('esAdd')}</sw-button>
           </div>
-        </fieldset>
+        </div>
       </form>
       <div class="foot" slot="footer">
         <span class="msg" role="alert">${this.error || (tooMany ? sh('esTooMany', { n: ITEMS_MAX }) : '')}</span>

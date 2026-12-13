@@ -14,7 +14,7 @@ import { SkinController } from '../design/skin';
 import { ApiError, describeError } from '../api/client';
 import { dayMonthTimeText } from '../api/day-format';
 import { acknowledgeHandover, shiftCurrent, shiftSummary, type ShiftHandover, type ShiftHandoverCurrent, type ShiftSummary, type ShiftSummarySection } from '../api/shift-handover';
-import { defaultPeriod, figuresOf, leadFigures, periodKeys, sectionTone, windowOf, type ShiftPeriod } from '../api/shift-handover-logic';
+import { MIN_WINDOW_MS, defaultPeriod, figuresOf, justBegan, leadFigures, periodKeys, sectionTone, windowKey, windowOf, type ShiftPeriod } from '../api/shift-handover-logic';
 import { docLang } from '../i18n/core';
 import { figureLabel, sh, shortDuration } from '../i18n/shift-handover';
 import { handoverCss, handoverView } from '../shift/handover-view';
@@ -37,10 +37,15 @@ type Status = 'loading' | 'ready' | 'error' | 'forbidden';
  * the shift the latest handover covered, the shift running now (since that handover) or the last 24 hours; a handover of the history can
  * be shown too. "העתקת הסיכום" copies the server's plain text (the reader's language).
  *
- * The handover: the latest one - who, when, the notes, the open items, whether it was read - with "קראתי" for the next shift (never the
- * author). "סיום משמרת" writes the next one (shift/end-shift-sheet.ts); "היסטוריה" lists them all (shift/history-sheet.ts).
+ * The handover: the latest one - who, when, the notes, the open items, who acknowledged it and when - with "קראתי" for the next shift
+ * (never the author). "סיום משמרת" writes the next one (shift/end-shift-sheet.ts); "היסטוריה" lists them all (shift/history-sheet.ts).
  * Wide screens show both side by side; up to 1200 px a two-key control switches between them (the handover first while it waits for
- * this reader). Polled every minute while visible. Read-only towards the building: nothing here operates a device or sends a message.
+ * this reader). The handovers' text is site-wide: a holder bound to floors (`access: scoped`) sees the own tiles and one quiet line in
+ * place of the card, no handover action (review M1).
+ * Every minute while visible only GET /shift-handovers/current is read; the summary is read again only when the period's window changes
+ * (a new handover, the shift's first minute over) or on the reader's own action (a period, retry, a handover sent or acknowledged) -
+ * review M2. A shift in its first minute shows "just begun" (review L4). A window that ended before now labels its "now" figures "at
+ * the end of the shift" (review L10). Read-only towards the building: nothing here operates a device or sends a message.
  */
 @customElement('live-shift')
 export class LiveShift extends LitElement {
@@ -56,11 +61,15 @@ export class LiveShift extends LitElement {
   @state() private endOpen = false;
   @state() private histOpen = false;
   @state() private acking = false;
+  @state() private young = false;
   private shown = new Map<string, ShiftHandover>();
   private seq = 0;
   private timer = 0;
+  private wake = 0;
+  /** The window the shown summary was read for (windowKey); a poll reads the summary again only when it changes. */
+  private readFor = '';
   private readonly onVisible = () => {
-    if (document.visibilityState === 'visible' && this.status === 'ready') void this.refresh();
+    if (document.visibilityState === 'visible' && this.status === 'ready') void this.poll();
   };
 
   static styles = [handoverCss, css`
@@ -86,6 +95,9 @@ export class LiveShift extends LitElement {
     .hand[data-for-me] { background: color-mix(in srgb, var(--sw-warning) 7%, var(--sw-surface)); border-color: color-mix(in srgb, var(--sw-warning) 55%, transparent); }
     .hand h2 { margin: 0; font-size: var(--sw-fs-lg); font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
     .hand sw-button[data-shift-ack] { justify-self: stretch; }
+    /* a holder bound to floors: no card, one quiet line (the handovers speak of the whole site) */
+    .body[data-scoped] { grid-template-columns: minmax(0, 1fr); }
+    .scoped { margin: 0 0 var(--sw-s-3); font-size: var(--sw-fs-sm); color: var(--sw-text-3); }
 
     /* the summary tiles: a ledger of figures per section */
     .tiles { display: grid; gap: var(--sw-s-3); grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); align-content: start; min-inline-size: 0; }
@@ -148,44 +160,66 @@ export class LiveShift extends LitElement {
     super.disconnectedCallback();
     document.removeEventListener('visibilitychange', this.onVisible);
     window.clearTimeout(this.timer);
+    window.clearTimeout(this.wake);
   }
 
   private schedule() {
     window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => {
-      if (document.visibilityState === 'visible') void this.refresh();
+      if (document.visibilityState === 'visible') void this.poll();
       this.schedule();
     }, POLL_MS);
   }
 
-  /** The current state; the first load also picks the period and the pane (the handover first while it waits for this reader). */
+  /** The current state; the first load also picks the period and the pane (the handover first while it waits for this reader). The
+   * summary is read again (`force`: the reader acted - a period, a retry, a handover sent or acknowledged). */
   private async load(first = false) {
+    if (await this.fetchCurrent(first)) await this.loadSummary(true);
+  }
+
+  /** The minute's poll (review M2): GET /current only; the summary only when the period's window changed. */
+  private async poll() {
+    if (await this.fetchCurrent(false)) await this.loadSummary(false);
+  }
+
+  private async fetchCurrent(first: boolean): Promise<boolean> {
     try {
       this.cur = await shiftCurrent();
       this.status = 'ready';
       this.error = '';
       if (first) {
         this.period = defaultPeriod(this.cur);
-        this.pane = this.cur.pending ? 'handover' : 'summary';
+        this.pane = this.cur.pending && this.cur.access === 'site' ? 'handover' : 'summary';
       } else if (this.period === 'previous' && !periodKeys(this.cur).includes('previous')) this.period = 'current';
+      if (this.cur.access !== 'site') this.pane = 'summary';
       this.schedule();
-      await this.loadSummary();
+      return true;
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) this.status = 'forbidden';
       else if (!this.cur) {
         this.status = 'error';
         this.error = describeError(err);
       }
+      return false;
     }
   }
 
-  private async refresh() {
-    await this.load();
-  }
-
-  private async loadSummary() {
-    const w = windowOf(this.period, this.cur, new Map([...this.shown].map(([id, h]) => [id, h.window])));
-    if (!w) return;
+  private async loadSummary(force = true) {
+    const now = Date.now();
+    const w = windowOf(this.period, this.cur, new Map([...this.shown].map(([id, h]) => [id, h.window])), now);
+    this.young = this.period === 'current' && justBegan(this.cur, now);
+    window.clearTimeout(this.wake);
+    if (this.young && this.cur) {
+      // the shift's first minute: read the summary as soon as its window is long enough (not at the next minute's poll)
+      this.wake = window.setTimeout(() => void this.loadSummary(false), Date.parse(this.cur.draft.from) + MIN_WINDOW_MS - now + 1000);
+    }
+    const key = windowKey(w);
+    if (!w) {
+      this.summary = null;
+      this.readFor = '';
+      return;
+    }
+    if (!force && key === this.readFor && (this.summary || this.sumError)) return;
     const n = ++this.seq;
     if (!this.summary) this.sumError = ''; // a retry shows the still wells again, not the old error
     try {
@@ -193,9 +227,11 @@ export class LiveShift extends LitElement {
       if (n !== this.seq) return;
       this.summary = s;
       this.sumError = '';
+      this.readFor = key;
     } catch (err) {
       if (n !== this.seq) return;
       this.sumError = describeError(err);
+      this.readFor = key;
     }
   }
 
@@ -203,7 +239,8 @@ export class LiveShift extends LitElement {
     if (p === this.period) return;
     this.period = p;
     this.summary = null;
-    void this.loadSummary();
+    this.sumError = '';
+    void this.loadSummary(true);
   }
 
   private async copy() {
@@ -222,9 +259,9 @@ export class LiveShift extends LitElement {
     if (!h || this.acking) return;
     this.acking = true;
     try {
-      const r = await acknowledgeHandover(h.id);
-      if (this.cur) this.cur = { ...this.cur, latest: r.handover, pending: false };
+      await acknowledgeHandover(h.id);
       this.toaster.show(sh('acked'));
+      await this.load(); // review L6: the card, the dot and the periods as the server now has them
       void refreshShift();
     } catch (err) {
       this.toaster.show(describeError(err) || sh('ackError'));
@@ -261,10 +298,11 @@ export class LiveShift extends LitElement {
     const s = this.summary;
     if (!s) return '';
     const w = s.window;
-    return `${w.start_label} – ${w.end_label} · ${w.duration_text}${s.quiet ? ` · ${sh('quiet')}` : ''}`;
+    const cut = this.period === 'current' && this.cur?.draft.source === 'clamped' ? ` · ${sh('clamped')}` : '';
+    return `${w.start_label} – ${w.end_label} · ${w.duration_text}${cut}${s.quiet ? ` · ${sh('quiet')}` : ''}`;
   }
 
-  private tile(s: ShiftSummarySection) {
+  private tile(s: ShiftSummarySection, past: boolean) {
     const tone = sectionTone(s);
     const lead = new Set(leadFigures(s, 2).map((f) => f.key));
     return html`<article class="tile" data-section=${s.key} data-tone=${tone} aria-label=${s.title}>
@@ -274,15 +312,17 @@ export class LiveShift extends LitElement {
         ${s.truncated ? html`<span class="part" data-truncated>${sh('truncated')}</span>` : nothing}
       </header>
       <dl>${figuresOf(s).map((f) => html`<div class="fig" data-fig=${f.key} data-tone=${f.tone || nothing} ?data-zero=${f.n === 0} ?data-lead=${lead.has(f.key)}>
-        <dt>${figureLabel(s.key, f.key)}</dt><dd>${f.minutes ? (f.n ? shortDuration(f.n) : '0') : f.n}</dd></div>`)}</dl>
+        <dt>${figureLabel(s.key, f.key, past)}</dt><dd>${f.minutes ? (f.n ? shortDuration(f.n) : '0') : f.n}</dd></div>`)}</dl>
     </article>`;
   }
 
   private summaryPane() {
+    if (this.young && !this.summary) return html`<sw-state-panel compact state="empty" icon="clock" heading=${sh('justBegan')} data-state="young"></sw-state-panel>`;
     if (this.sumError && !this.summary) return html`<sw-state-panel compact state="error" heading=${sh('loadError')} hint=${this.sumError} actionLabel=${sh('retry')} @action=${() => void this.loadSummary()} data-state="error"></sw-state-panel>`;
     if (!this.summary) return html`<div class="tiles" data-state="loading" role="status" aria-busy="true" aria-label=${sh('title')}>${[0, 1, 2, 3, 4, 5].map(() => html`<div class="sk" aria-hidden="true"></div>`)}</div>`;
     if (!this.summary.sections.length) return html`<sw-state-panel compact state="empty" heading=${sh('nothing')} data-state="empty"></sw-state-panel>`;
-    return html`<div class="tiles" data-state="ready" ?data-quiet=${this.summary.quiet}>${this.summary.sections.map((s) => this.tile(s))}</div>`;
+    const past = !this.summary.window.ends_now;
+    return html`<div class="tiles" data-state="ready" ?data-quiet=${this.summary.quiet} ?data-past=${past}>${this.summary.sections.map((s) => this.tile(s, past))}</div>`;
   }
 
   private handoverPane() {
@@ -291,7 +331,7 @@ export class LiveShift extends LitElement {
     if (!cur) return html`<div class="sk sk-hand" aria-hidden="true"></div>`;
     return html`<section class="hand" ?data-for-me=${!!h?.can_read && cur.pending} data-state=${h ? h.state : 'empty'} aria-labelledby="hand-h">
       <h2 id="hand-h">${sh('handoverTitle')}</h2>
-      ${h ? handoverView(h, cur.zone, { clamp: true }) : html`<sw-state-panel bare compact state="empty" icon="history" heading=${sh('emptyHandover')} data-state="empty"></sw-state-panel>`}
+      ${h ? handoverView(h, cur.zone) : html`<sw-state-panel bare compact state="empty" icon="history" heading=${sh('emptyHandover')} data-state="empty"></sw-state-panel>`}
       ${h?.can_read ? html`<sw-button variant="primary" icon="check" ?disabled=${this.acking} data-shift-ack @click=${() => void this.acknowledge()}>${sh('ack')}</sw-button>` : nothing}
     </section>`;
   }
@@ -304,31 +344,43 @@ export class LiveShift extends LitElement {
     const keys = periodKeys(this.cur);
     const options = [...keys, ...(this.period.startsWith('h:') ? [this.period] : [])];
     const waiting = !!this.cur?.pending;
+    const site = this.cur?.access !== 'scoped';
     return html`<sw-page heading=${sh('title')} subheading=${this.subheading()} data-shift-page data-period=${this.period}>
       <div class="actions" slot="actions">
         <sw-segmented size="sm" label=${sh('periodLabel')} value=${this.period} data-shift-period ?disabled=${!this.cur}
           .options=${options.map((p) => ({ value: p, label: this.periodLabel(p), attrs: { 'data-period': p.startsWith('h:') ? 'handover' : p } }))}
           @change=${(e: CustomEvent<SegmentedChange>) => this.choose(e.detail.value as ShiftPeriod)}></sw-segmented>
         <sw-button icon="copy" iconOnly label=${sh('copy')} ?disabled=${!this.summary} data-shift-copy @click=${() => void this.copy()}></sw-button>
-        <sw-button icon="history" ?disabled=${!this.cur} data-shift-history @click=${() => { this.histOpen = true; }}>${sh('history')}</sw-button>
+        ${site ? html`<sw-button icon="history" ?disabled=${!this.cur} data-shift-history @click=${() => { this.histOpen = true; }}>${sh('history')}</sw-button>` : nothing}
       </div>
-      <sw-button slot="primary" variant="primary" icon="check" ?disabled=${!this.cur} data-shift-end @click=${() => { this.endOpen = true; }}>${sh('endShift')}</sw-button>
-      <div class="panes">
+      ${site ? html`<sw-button slot="primary" variant="primary" icon="check" ?disabled=${!this.cur} data-shift-end @click=${() => { this.endOpen = true; }}>${sh('endShift')}</sw-button>` : nothing}
+      ${site ? this.panes(waiting) : nothing}
+      <div class="body" ?data-scoped=${!site}>
+        ${site
+          ? html`<div ?data-pane-hidden=${this.pane !== 'handover'} data-pane-body="handover">${this.handoverPane()}</div>`
+          : nothing}
+        <div ?data-pane-hidden=${this.pane !== 'summary'} data-pane-body="summary">
+          ${site ? nothing : html`<p class="scoped" data-shift-scoped>${sh('scopedLine')}</p>`}
+          ${this.summaryPane()}
+        </div>
+      </div>
+    </sw-page>
+    ${site
+      ? html`<shift-end-sheet .open=${this.endOpen} .current=${this.cur} @close=${() => { this.endOpen = false; }}
+          @sent=${() => void this.sent()} @moved=${() => void this.load()}></shift-end-sheet>
+        <shift-history-sheet .open=${this.histOpen} @close=${() => { this.histOpen = false; }}
+          @show-summary=${(e: CustomEvent<ShiftHandover>) => this.showHandover(e.detail)}></shift-history-sheet>`
+      : nothing}
+    ${this.toaster.text ? html`<div class="toast" role="status" aria-live="polite">${this.toaster.text}</div>` : nothing}`;
+  }
+
+  private panes(waiting: boolean) {
+    return html`<div class="panes">
         <sw-segmented block label=${sh('panesLabel')} value=${this.pane} data-shift-panes
           .options=${[{ value: 'summary', label: sh('paneSummary'), attrs: { 'data-pane': 'summary' } },
             { value: 'handover', label: sh('paneHandover'), attrs: { 'data-pane': 'handover' }, ...(waiting ? { badge: sh('newBadge'), badgeAttrs: { 'data-pane-new': '' } } : {}) }]}
           @change=${(e: CustomEvent<SegmentedChange>) => { this.pane = e.detail.value as Pane; }}></sw-segmented>
-      </div>
-      <div class="body">
-        <div ?data-pane-hidden=${this.pane !== 'handover'} data-pane-body="handover">${this.handoverPane()}</div>
-        <div ?data-pane-hidden=${this.pane !== 'summary'} data-pane-body="summary">${this.summaryPane()}</div>
-      </div>
-    </sw-page>
-    <shift-end-sheet .open=${this.endOpen} .current=${this.cur} @close=${() => { this.endOpen = false; }}
-      @sent=${() => void this.sent()} @moved=${() => void this.load()}></shift-end-sheet>
-    <shift-history-sheet .open=${this.histOpen} @close=${() => { this.histOpen = false; }}
-      @show-summary=${(e: CustomEvent<ShiftHandover>) => this.showHandover(e.detail)}></shift-history-sheet>
-    ${this.toaster.text ? html`<div class="toast" role="status" aria-live="polite">${this.toaster.text}</div>` : nothing}`;
+      </div>`;
   }
 }
 

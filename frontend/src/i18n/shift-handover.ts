@@ -30,6 +30,9 @@ const he = {
   loadError: 'לא ניתן לטעון את המשמרת',
   retry: 'ניסיון חוזר',
   truncated: 'חלקי',
+  justBegan: 'המשמרת התחילה זה עתה',
+  clamped: 'עד 72 שעות אחורה',
+  scopedLine: 'מסירות המשמרת מיועדות למפעילים של כל האתר',
   // the handover card
   handoverTitle: 'מסירה אחרונה',
   stWaiting: 'ממתינה לקריאה',
@@ -38,9 +41,10 @@ const he = {
   ack: 'קראתי',
   acked: 'סומן שקראת',
   ackError: 'הסימון לא נשמר',
-  readBy: 'נקראה על ידי {names}',
-  readByMe: 'קראת',
-  readByMeAnd: 'נקראה על ידי {names} ועל ידך',
+  readsLabel: 'אישורי קריאה',
+  meInList: 'אני',
+  notesTitle: 'הערות',
+  notesCont: 'הערות (המשך)',
   noNotes: 'ללא הערות',
   itemsTitle: 'פתוח למשמרת הבאה',
   closedOne: 'נסגר פריט אחד מהמשמרת הקודמת',
@@ -76,6 +80,15 @@ const he = {
   'f.generator.alerts': 'התראות',
   'f.generator.critical': 'קריטיות',
   'f.generator.active': 'פעילות עכשיו',
+  // the same figures for a window that ended before now (the previous shift, a handover of the history - review L10)
+  'p.tickets.open': 'פתוחות בסוף המשמרת',
+  'p.alarms.active': 'פעילות בסוף המשמרת',
+  'p.alarms.safety_active': 'בטיחות בסוף המשמרת',
+  'p.incidents.open': 'פתוחים בסוף המשמרת',
+  'p.devices.unavailable_now': 'לא זמינים בסוף המשמרת',
+  'p.temperature.ongoing': 'נמשכו בסוף המשמרת',
+  'p.elevators.down_now': 'מושבתות בסוף המשמרת',
+  'p.generator.active': 'פעילות בסוף המשמרת',
   durH: '{h} ש׳',
   durM: '{m} ד׳',
   durHM: '{h} ש׳ {m} ד׳',
@@ -84,9 +97,9 @@ const he = {
   esSinceLast: 'מהמסירה הקודמת',
   esHours: '{n} שעות',
   esUntilNow: '{start} עד עכשיו · {dur}',
+  esClamped: 'המסירה הקודמת לפני יותר מ־72 שעות · נמסרות 72 השעות האחרונות',
   esNotes: 'הערות למשמרת הבאה',
   esNotesPh: 'מה חשוב שהמשמרת הבאה תדע',
-  esCarried: 'פתוח מהמשמרת הקודמת',
   esDone: 'בוצע',
   esNew: 'פריט פתוח חדש',
   esAdd: 'הוספה',
@@ -133,8 +146,11 @@ export function sh(key: Key, vars?: Record<string, string | number>, lang: ShLan
   return fill(raw, vars);
 }
 
-/** A figure's label: `f.<section>.<count key>`; a key this table does not know reads as the key itself (never empty). */
-export function figureLabel(section: string, key: string): string {
+/** A figure's label: `f.<section>.<count key>`; a key this table does not know reads as the key itself (never empty). `past`: the
+ * window ended before now - a "now" figure reads "at the end of the shift" (`p.<section>.<count key>`, review L10). */
+export function figureLabel(section: string, key: string, past = false): string {
+  const p = `p.${section}.${key}` as Key;
+  if (past && p in he) return sh(p);
   const k = `f.${section}.${key}` as Key;
   return k in he ? sh(k) : key;
 }
