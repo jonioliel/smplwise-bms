@@ -17799,5 +17799,21 @@
     "test_ids": [
       "AT-COLORFIX-FRAME-2633-1"
     ]
+  },
+  {
+    "id": "R-SW-TOGGLE-LTR-2640-1",
+    "title": "Shared switch: the ON knob stays inside the track in the English (LTR) interface",
+    "statement": "In the English interface (html dir=ltr) an ON sw-toggle draws its knob inside the track at the right end, in the regular size (18 px travel), the compact size (size=\"sm\", 14 px) and the Arx Soft skin's 51 x 31 switch (20 px); the LTR rules read the host's own direction (:dir(ltr)) instead of :host-context([dir='ltr'][checked]), which never matched because [checked] is on the host; a switch follows its nearest dir (an English block in a Hebrew page, a Hebrew block in an English page); every Hebrew (RTL) rule and transform is unchanged (-18 / -14 / -20 px), so Hebrew stays pixel-identical. CSS only. Change note docs/changes/SW-TOGGLE-LTR-2640.md.",
+    "task_ids": [
+      "SW-TOGGLE-LTR-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SW-TOGGLE-LTR-2640-1"
+    ]
   }
 ]

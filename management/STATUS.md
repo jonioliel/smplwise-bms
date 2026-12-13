@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-13T01:31:39.311455+00:00
+Generated: 2026-12-13T05:42:31.864744+00:00
 
-Tasks: 934 | Requirements: 1048 | Tests: 1065 | Screens: 32
+Tasks: 935 | Requirements: 1049 | Tests: 1066 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 8
-- REVIEW: 350
+- REVIEW: 351
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 839
+- V1: 840
 - V2: 29
 - V3: 3
 
@@ -989,3 +989,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RELEASE-2632-ALL](tasks/RELEASE-2632-ALL.md) | V1 | IN_PROGRESS | RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632, FIX-2632-REVIEW, COLORFIX-FRAME-2633) | — |
 | [FIX-2632-REVIEW](tasks/FIX-2632-REVIEW.md) | V1 | REVIEW | FIX-2632-REVIEW - the 2.63.2 code review findings: watched streams are not re-created, sync audit on change, forced rewrite, failed recorders shown | NMC-VIDEO-2632 |
 | [COLORFIX-FRAME-2633](tasks/COLORFIX-FRAME-2633.md) | V1 | REVIEW | Colour fix: no picture lost after a keyframe (unit guard before the metadata filter) | — |
+| [SW-TOGGLE-LTR-2640](tasks/SW-TOGGLE-LTR-2640.md) | V1 | REVIEW | Shared switch: the ON knob stays inside the track in the English (LTR) interface | — |
