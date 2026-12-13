@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
+import { LitElement, ReactiveElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-button';
 import '../components/sw-checkbox';
@@ -6,7 +6,7 @@ import '../components/sw-icon';
 import '../components/sw-sheet';
 import '../components/sw-state-panel';
 import '../components/sw-field';
-import { describeError } from '../api/client';
+import { ApiError, describeError } from '../api/client';
 import { isApi, session } from '../api/session';
 import { timeText } from '../api/day-format';
 import {
@@ -28,10 +28,14 @@ const REASON_MAX = 300;
  * and when; a "call" step shows who to call and the number to dial on this phone or desk - a person dials, nothing is operated) and, once
  * closed, the class of the closing.
  *
- * Never clipped and never scrolled (owner rule 2026-10-24; review H1): compact rows (the step's text in at most 2 lines, its full text
- * in the step's sheet on a tap), and when the rows do not all fit the list is PAGED - as many rows as the panel really holds (measured)
- * with "צעדים 1-5 מתוך 8" and previous / next; the required steps left on other pages are named. A merged trigger of a more severe type
- * can make the list longer than 8 (review M5): the pages carry it. Acting needs `can_ack` (events.ack at the incident's floor, checked
+ * Never clipped and never scrolled (owner rule 2026-10-24; review H1, re-review RH1): compact rows (the step's text in at most 2 lines,
+ * its full text in the step's sheet on a tap), and when the rows do not all fit the list is PAGED - as many rows as the panel really
+ * holds with "צעדים 1-5 מתוך 8" and previous / next; the required steps left on other pages are named. The rows are measured after every
+ * child element has rendered (the pager's buttons included), and checked again against the final layout: the last row shown must end
+ * inside the list, or the page takes one row less. When not even one full row fits, the panel steps down - one-line rows that open the
+ * step's sheet (density 1, the note in one line), then the note moves behind an icon on the pager (density 2) - so a page never shows a
+ * cut row and never an empty one, down to the floor the layout spec measures. A merged trigger of a more severe type can make the list
+ * longer than 8 (review M5): the pages carry it. Acting needs `can_ack` (events.ack at the incident's floor, checked
  * again by the server); everyone else reads. The sheets (a step, hand over, change the procedure) are pop-ups of their own. Events:
  * `incident-handled` ({ handling?, message? }) - the page merges the answer and refreshes.
  */
@@ -40,7 +44,7 @@ export class IncidentProcedurePanel extends LitElement {
   @property({ attribute: false }) detail: IncidentDetail | null = null;
 
   @state() private pending = new Set<string>();
-  @state() private sheet: 'assign' | 'procedure' | 'step' | null = null;
+  @state() private sheet: 'assign' | 'procedure' | 'step' | 'note' | null = null;
   @state() private people: AssigneeOption[] | null = null;
   @state() private peopleError = '';
   @state() private filter = '';
@@ -52,17 +56,26 @@ export class IncidentProcedurePanel extends LitElement {
   @state() private reason = '';
   @state() private busy = false;
   @state() private stepId = '';
+  /** Re-review RL10: the server refused a change for required steps the page did not know were open (a colleague unticked one). */
+  @state() private forceOpen = 0;
   /** The paged checklist: the first step shown, how many from there fit (measured), the starts of the pages before (for "back"). */
   @state() private start = 0;
   @state() private fit = 8;
-  /** 0 = measured; 1 = measuring every row left without the pager; 2 = measuring with the pager's row taken. */
-  @state() private phase: 0 | 1 | 2 = 1;
-  @state() private noteOpen = false;
+  /** 0 = settled; 1 = measuring (every row left from `start` is drawn, with the pager). */
+  @state() private phase: 0 | 1 = 1;
+  /** 0 = full rows; 1 = one-line rows and the note in one line; 2 = one-line rows and the note behind the pager's icon. */
+  @state() private density: 0 | 1 | 2 = 0;
   @state() private noteClamped = false;
   private back: number[] = [];
   private procId = '';
+  private layoutKey = '';
   private ro: ResizeObserver | null = null;
+  private listRo: ResizeObserver | null = null;
+  private observed = new Set<Element>();
   private size = '';
+  private listH = -1;
+  private token = 0;
+  private focusAfter: 'prev' | 'next' | null = null;
 
   static styles = css`
     :host { display: flex; flex-direction: column; flex: 1; min-block-size: 0; color: var(--sw-text); font-family: var(--sw-font); }
@@ -81,7 +94,8 @@ export class IncidentProcedurePanel extends LitElement {
       padding: var(--sw-s-1h) var(--sw-s-2); border-radius: var(--sw-r-sm); background: var(--sw-accent-soft); color: var(--sw-text); font-size: var(--sw-fs-sm); line-height: 1.35; }
     .pnote sw-icon { color: var(--sw-accent-text); margin-block-start: 2px; }
     .pnote p { margin: 0; overflow-wrap: anywhere; }
-    .pnote:not([data-open]) p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .pnote p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .pnote[data-density='1'] p { -webkit-line-clamp: 1; }
     .pnote .more { border: 0; background: none; padding: 0 var(--sw-s-1); min-block-size: 24px; color: var(--sw-accent-text); font: inherit; font-weight: var(--sw-fw-semibold); cursor: pointer; }
     /* the list takes the space left in the panel (it shrinks below its rows, never pushes the panel) and is measured into pages */
     .list { list-style: none; margin: 0; padding: 0 var(--sw-s-3) var(--sw-s-2); display: flex; flex-direction: column; gap: var(--sw-s-1); flex: 1 1 auto; min-block-size: 0; overflow: hidden; }
@@ -95,6 +109,8 @@ export class IncidentProcedurePanel extends LitElement {
     .req { display: inline-block; margin-inline-end: var(--sw-s-1h); padding: 0 var(--sw-s-1h); border-radius: var(--sw-r-pill); background: var(--sw-danger-soft);
       color: var(--sw-danger-text); font-size: var(--sw-fs-2xs); font-weight: var(--sw-fw-semibold); vertical-align: 1px; white-space: nowrap; }
     .t2 { display: block; font-size: var(--sw-fs-xs); color: var(--sw-text-3); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* re-review RH1: one-line rows when not even one full row fits (the rest of the step is in its sheet) */
+    .list:not([data-density='0']) .t1 { -webkit-line-clamp: 1; }
     .it[data-done] .t2 { color: var(--sw-success-text); }
     a.call { display: inline-flex; align-items: center; gap: var(--sw-s-1); min-block-size: var(--sw-ctl-h-lg); padding: 0 var(--sw-s-3); border-radius: var(--sw-r-pill);
       background: var(--sw-accent-soft); color: var(--sw-accent-text); font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); text-decoration: none; white-space: nowrap; max-inline-size: 15em; }
@@ -102,7 +118,9 @@ export class IncidentProcedurePanel extends LitElement {
     a.call .num { flex: none; }
     a.call:focus-visible, .opt:focus-visible, .txt:focus-visible, .pnote .more:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     @media (hover: hover) and (pointer: fine) { a.call:hover { text-decoration: underline; } .opt:hover { background: var(--sw-hover-wash); } .txt:hover .t1 { text-decoration: underline; } }
-    .pager { flex: none; display: flex; align-items: center; gap: var(--sw-s-2); padding: 0 var(--sw-s-3) var(--sw-s-2); min-inline-size: 0; }
+    /* re-review RH1: the pager keeps its buttons' height before they have drawn (a measure never sees it shorter than it ends) */
+    .pager { flex: none; display: flex; align-items: center; gap: var(--sw-s-2); padding: 0 var(--sw-s-3) var(--sw-s-2); min-inline-size: 0;
+      min-block-size: var(--sw-ctl-h-sm, 28px); }
     .pager .pg { font-size: var(--sw-fs-sm); color: var(--sw-text-2); white-space: nowrap; }
     .pager .else { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--sw-s-1h); border-radius: var(--sw-r-pill);
       background: var(--sw-warning-soft); color: var(--sw-warning-text); font-size: var(--sw-fs-xs); font-weight: var(--sw-fw-semibold); }
@@ -137,6 +155,9 @@ export class IncidentProcedurePanel extends LitElement {
       .pager { padding-inline: var(--sw-s-2); }
       a.call { max-inline-size: 11em; padding-inline: var(--sw-s-2); }
     }
+    @media (max-width: 767px) and (pointer: coarse) {
+      .pager { min-block-size: max(44px, var(--sw-ctl-h-sm, 28px)); } /* the phone's touch size of sw-button size="sm" */
+    }
     @media (pointer: coarse) { a.call { min-block-size: var(--sw-check-touch); } }
     @media (prefers-reduced-motion: reduce) { .it { transition: none; } }
   `;
@@ -149,15 +170,24 @@ export class IncidentProcedurePanel extends LitElement {
       const size = `${Math.round(r.width)}x${Math.round(r.height)}`;
       if (size === this.size) return;
       this.size = size;
-      this.phase = 1;
+      this.queueMeasure();
     });
     this.ro.observe(this);
+    // re-review RH1: the list and its rows too - a size the last measure did not see (a late font, a row that grew) is measured again
+    this.listRo = new ResizeObserver(() => {
+      const list = this.listEl();
+      if (!list || this.phase) return;
+      if (Math.abs(list.clientHeight - this.listH) >= 0.5 || IncidentProcedurePanel.lastRowCut(list)) this.queueMeasure();
+    });
+    for (const el of this.observed) this.listRo.observe(el);
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.ro?.disconnect();
     this.ro = null;
+    this.listRo?.disconnect();
+    this.listRo = null;
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -168,50 +198,147 @@ export class IncidentProcedurePanel extends LitElement {
       this.procId = p?.id ?? '';
       this.start = 0;
       this.back = [];
-      this.noteOpen = false;
     }
-    this.phase = 1; // a tick adds a "who · when" line: the rows are measured again
+    // measured again only when what is drawn changed (a tick adds a "who · when" line), not on every refresh of the page
+    const key = JSON.stringify([p?.id, p?.note, this.detail?.status, this.detail?.can_ack, p?.steps.map((x) => [x.id, x.text, x.done, x.done_by, x.done_at, x.required, x.hint, x.contact])]);
+    if (key === this.layoutKey) return;
+    this.layoutKey = key;
+    this.queueMeasure();
   }
 
   protected updated(): void {
     const note = this.renderRoot.querySelector<HTMLElement>('.pnote p');
-    if (note && !this.noteOpen) {
+    if (note) {
       const clamped = note.scrollHeight > note.clientHeight + 1;
       if (clamped !== this.noteClamped) this.noteClamped = clamped;
     }
-    if (!this.phase) return;
-    const steps = this.detail?.procedure?.steps ?? [];
-    const list = this.renderRoot.querySelector<HTMLElement>('.list');
-    if (!list || !steps.length) {
-      this.phase = 0;
-      return;
-    }
-    const rest = steps.length - this.start;
-    const fits = IncidentProcedurePanel.fitting(list);
-    if (this.phase === 1) {
-      if (this.start === 0 && fits >= rest) {
-        this.fit = rest;
-        this.phase = 0;
-      } else {
-        this.phase = 2; // the pager takes a row: measured again with it
-      }
-      return;
-    }
-    this.fit = Math.max(1, Math.min(fits, rest)); // at least one row a page: every step is reachable
-    this.phase = 0;
+    const list = this.listEl();
+    const now = new Set<Element>(list ? [list, ...list.querySelectorAll('.it')] : []);
+    for (const el of this.observed) if (!now.has(el)) this.listRo?.unobserve(el);
+    for (const el of now) if (!this.observed.has(el)) this.listRo?.observe(el);
+    this.observed = now;
   }
 
-  /** How many rows, from the first, end inside the list's box. */
-  private static fitting(list: HTMLElement): number {
-    const box = list.getBoundingClientRect();
-    if (!box.height) return Number.MAX_SAFE_INTEGER; // not laid out (a hidden part): measured again when it shows
-    const bottom = box.bottom - (parseFloat(getComputedStyle(list).paddingBottom) || 0) + 0.5;
-    let n = 0;
-    for (const row of list.querySelectorAll<HTMLElement>('.it')) {
-      if (row.getBoundingClientRect().bottom > bottom) break;
-      n += 1;
+  private listEl(): HTMLElement | null {
+    return this.renderRoot?.querySelector<HTMLElement>('.list') ?? null;
+  }
+
+  /** Start a new measure (the one before stops at its next step). */
+  private queueMeasure() {
+    this.phase = 1;
+    const t = ++this.token;
+    void this.measure(t);
+  }
+
+  /** Re-review RH1 (cause 1): wait until this panel and every element inside it (the pager's buttons, the check boxes, their icons) have
+   *  rendered - a child renders after the parent's `updated()`, so a measure taken there sees the pager as its text line only. */
+  private async settle(): Promise<void> {
+    if (typeof document !== 'undefined' && document.fonts?.status === 'loading') await document.fonts.ready; // a late font changes the rows
+    for (let i = 0; i < 4; i += 1) {
+      await this.updateComplete;
+      const pending: ReactiveElement[] = [];
+      const walk = (root: ParentNode) => {
+        for (const el of root.querySelectorAll('*')) {
+          if (el instanceof ReactiveElement && el.isUpdatePending) pending.push(el);
+          if (el.shadowRoot) walk(el.shadowRoot);
+        }
+      };
+      walk(this.renderRoot);
+      if (!pending.length && !this.isUpdatePending) return;
+      await Promise.all(pending.map((el) => el.updateComplete));
     }
-    return n;
+  }
+
+  /** The paging: draw every row left with the pager, count the rows that end inside the list (and inside it plus the pager's height, for
+   *  "no pager needed"), step down the density when not one full row fits, then check the final layout and take a row off while the last
+   *  one ends below the list. Never `max(1, ...)` into a list that clips (re-review RH1, cause 2). */
+  private async measure(t: number): Promise<void> {
+    let done = false;
+    for (const density of [0, 1, 2] as const) {
+      this.density = density;
+      this.phase = 1;
+      await this.settle();
+      if (t !== this.token) return;
+      const list = this.listEl();
+      const rest = (this.detail?.procedure?.steps.length ?? 0) - this.start;
+      if (!list || rest <= 0) {
+        this.fit = Math.max(rest, 1);
+        done = true;
+        break;
+      }
+      const pager = this.renderRoot.querySelector<HTMLElement>('.pager');
+      const m = IncidentProcedurePanel.fitting(list, pager ? pager.getBoundingClientRect().height : 0);
+      if (!m) {
+        this.fit = rest; // not laid out (a hidden part): measured again when it shows (the host's size changes)
+        done = true;
+        break;
+      }
+      // with the note behind the pager's "i" (density 2) the pager stays, so "all rows without the pager" does not apply
+      const pagerStays = density === 2 && !!this.detail?.procedure?.note;
+      if (this.start === 0 && !pagerStays && m.without >= rest) {
+        this.fit = rest;
+        done = true;
+        break;
+      }
+      if (m.with >= 1) {
+        this.fit = Math.min(m.with, rest);
+        done = true;
+        break;
+      }
+    }
+    if (!done) this.fit = 1; // below the floor the layout spec measures (a phone on its side): one one-line row
+    this.phase = 0;
+    for (let i = 0; i < 16; i += 1) {
+      await this.settle();
+      if (t !== this.token) return;
+      const list = this.listEl();
+      if (!list || !IncidentProcedurePanel.lastRowCut(list)) break;
+      if (this.fit > 1) this.fit -= 1;
+      else if (this.density < 2) this.density = this.density === 0 ? 1 : 2;
+      else break;
+    }
+    this.listH = this.listEl()?.clientHeight ?? -1;
+    this.restoreFocus();
+  }
+
+  /** How many rows, from the first, end inside the list's box - as drawn, and with `extra` more height (the pager's, when it goes). */
+  private static fitting(list: HTMLElement, extra: number): { with: number; without: number } | null {
+    const box = list.getBoundingClientRect();
+    if (!box.height) return null;
+    const bottom = box.bottom - (parseFloat(getComputedStyle(list).paddingBottom) || 0) + 0.5;
+    let withPager = 0;
+    let without = 0;
+    let cut = false;
+    for (const row of list.querySelectorAll<HTMLElement>('.it')) {
+      const b = row.getBoundingClientRect().bottom;
+      if (!cut && b <= bottom) withPager += 1;
+      else cut = true;
+      if (b <= bottom + extra) without += 1;
+      else break;
+    }
+    return { with: withPager, without };
+  }
+
+  /** The last row shown ends below the list (it would be clipped). */
+  private static lastRowCut(list: HTMLElement): boolean {
+    const rows = list.querySelectorAll<HTMLElement>('.it');
+    const last = rows[rows.length - 1];
+    if (!last) return false;
+    const box = list.getBoundingClientRect();
+    if (!box.height) return false;
+    return last.getBoundingClientRect().bottom > box.bottom - (parseFloat(getComputedStyle(list).paddingBottom) || 0) + 0.5;
+  }
+
+  /** Re-review RL8: after paging, focus stays on the pager - on the arrow pressed, or on the other one when the pressed one is now
+   *  disabled (first / last page); a button disabled for a moment while the page was measured has lost the focus, so it is put back. */
+  private restoreFocus() {
+    const want = this.focusAfter;
+    this.focusAfter = null;
+    if (!want) return;
+    const pressed = this.renderRoot.querySelector<HTMLElement>(`[data-checklist-${want}]`);
+    const target = pressed && !pressed.hasAttribute('disabled') ? pressed
+      : this.renderRoot.querySelector<HTMLElement>(`[data-checklist-${want === 'next' ? 'prev' : 'next'}]`);
+    (target?.shadowRoot?.querySelector('button') ?? null)?.focus();
   }
 
   private get canAct(): boolean {
@@ -233,14 +360,15 @@ export class IncidentProcedurePanel extends LitElement {
     }
   }
 
-  private async tick(s: ChecklistStep, done: boolean) {
+  private async tick(s: ChecklistStep, done: boolean): Promise<boolean> {
     const d = this.detail;
-    if (!d || !this.canAct || this.pending.has(s.id)) return;
+    if (!d || !this.canAct || this.pending.has(s.id)) return false;
     this.pending = new Set([...this.pending, s.id]);
-    await this.run(() => tickStep(d.id, s.id, done));
+    const ok = await this.run(() => tickStep(d.id, s.id, done));
     const next = new Set(this.pending);
     next.delete(s.id);
     this.pending = next;
+    return ok;
   }
 
   private async assignTo(userId: string | null) {
@@ -272,6 +400,7 @@ export class IncidentProcedurePanel extends LitElement {
     this.procQuery = '';
     this.procPageAt = 0;
     this.reason = '';
+    this.forceOpen = 0;
     this.templates = null;
     this.templatesError = '';
     try {
@@ -282,17 +411,30 @@ export class IncidentProcedurePanel extends LitElement {
   }
 
   /** Review M3: changing the procedure while required steps are open needs a reason (the server refuses it without one). */
+  private get openRequired(): number {
+    return Math.max(this.detail?.procedure?.required_open ?? 0, this.forceOpen);
+  }
+
   private get reasonNeeded(): boolean {
-    return (this.detail?.procedure?.required_open ?? 0) > 0;
+    return this.openRequired > 0;
   }
 
   private async changeProcedure() {
     const d = this.detail;
     if (!d || !this.pick || this.busy || (this.reasonNeeded && !this.reason.trim())) return;
     this.busy = true;
-    const ok = await this.run(() => setIncidentProcedure(d.id, this.pick, this.reasonNeeded ? this.reason : undefined), it('procChangeDone'));
-    this.busy = false;
-    if (ok) this.sheet = null;
+    try {
+      const h = await setIncidentProcedure(d.id, this.pick, this.reasonNeeded ? this.reason : undefined);
+      this.emit({ handling: h, message: h.changed ? it('procChangeDone') : undefined });
+      this.sheet = null;
+    } catch (err) {
+      // re-review RL10: required steps the page did not know about are open - the sheet asks for the reason now
+      const open = err instanceof ApiError && err.code === 'procedure_incomplete' ? (err.body.details?.open_steps as unknown[] | undefined) : undefined;
+      if (Array.isArray(open) && open.length) this.forceOpen = open.length;
+      this.emit({ message: describeError(err) });
+    } finally {
+      this.busy = false;
+    }
   }
 
   /** The page's footer opens the change sheet ("החלפת נוהל"). */
@@ -315,7 +457,8 @@ export class IncidentProcedurePanel extends LitElement {
     } else {
       return;
     }
-    this.phase = 1;
+    this.focusAfter = dir > 0 ? 'next' : 'prev';
+    this.queueMeasure();
   }
 
   render() {
@@ -324,10 +467,10 @@ export class IncidentProcedurePanel extends LitElement {
     const p = d.procedure ?? null;
     return html`${this.renderWho(d)}${d.classification ? html`<div class="cls" data-incident-classification=${d.classification}>${it('clsLabel')}: <b>${it(CLS_KEY[d.classification])}</b>
         ${d.override_reason ? html`<span>· ${d.override_reason}</span>` : nothing}</div>` : nothing}
-      ${p?.note ? html`<div class="pnote" data-incident-procedure-note ?data-open=${this.noteOpen}><sw-icon name="info" size=${14}></sw-icon>
+      ${p?.note && this.density < 2 ? html`<div class="pnote" data-incident-procedure-note data-density=${this.density}><sw-icon name="info" size=${14}></sw-icon>
           <p aria-label=${it('procNoteLabel')}>${p.note}</p>
-          ${this.noteClamped || this.noteOpen ? html`<button type="button" class="more" data-procedure-note-toggle aria-expanded=${this.noteOpen ? 'true' : 'false'}
-              @click=${() => { this.noteOpen = !this.noteOpen; this.phase = 1; }}>${this.noteOpen ? it('procNoteLess') : it('procNoteMore')}</button>` : html`<span></span>`}</div>` : nothing}
+          ${this.noteClamped ? html`<button type="button" class="more" data-procedure-note-toggle aria-haspopup="dialog"
+              @click=${() => (this.sheet = 'note')}>${it('procNoteMore')}</button>` : html`<span></span>`}</div>` : nothing}
       ${p ? this.renderList(p.steps) : html`<sw-state-panel icon="list" state="empty" compact quiet heading=${it('procNone')} hint=${this.canAct ? it('procNoneHint') : ''} data-incident-no-procedure
             actionLabel=${this.canAct ? it('procPick') : ''} @action=${() => void this.openProcedures()}></sw-state-panel>`}
       ${this.renderSheets()}`;
@@ -335,16 +478,21 @@ export class IncidentProcedurePanel extends LitElement {
 
   private renderList(steps: ChecklistStep[]) {
     const n = steps.length;
-    const shown = this.phase ? steps.slice(this.start) : steps.slice(this.start, this.start + this.fit);
-    const paged = this.phase === 2 || (!this.phase && (this.start > 0 || this.start + this.fit < n));
-    const to = Math.min(n, this.start + (this.phase ? n : this.fit));
+    const to = Math.min(n, this.start + this.fit);
+    // while measuring: every row left and the pager (its height is part of the measure); settled: the page
+    const shown = this.phase ? steps.slice(this.start) : steps.slice(this.start, to);
+    const note = this.detail?.procedure?.note ?? '';
+    const paged = this.phase ? true : this.start > 0 || to < n || (this.density === 2 && !!note);
     const elsewhere = steps.filter((s, i) => s.required && !s.done && (i < this.start || i >= to)).length;
-    return html`<ol class="list" data-incident-checklist=${this.detail?.procedure?.id ?? ''} data-measuring=${this.phase ? 'true' : 'false'}>${shown.map((s) => this.renderStep(s))}</ol>
+    return html`<ol class="list" start=${this.start + 1} data-incident-checklist=${this.detail?.procedure?.id ?? ''} data-density=${this.density}
+        data-measuring=${this.phase ? 'true' : 'false'}>${shown.map((s) => this.renderStep(s))}</ol>
       ${paged ? html`<div class="pager" data-checklist-pager>
           <sw-button size="sm" variant="ghost" iconOnly icon="chevronBack" label=${it('procPrev')} data-checklist-prev ?disabled=${this.start === 0} @click=${() => this.page(-1)}></sw-button>
-          <span class="pg" data-checklist-range=${`${this.start + 1}-${to}/${n}`}>${it('procPage', { from: this.start + 1, to, n })}</span>
+          <span class="pg" aria-live="polite" data-checklist-range=${`${this.start + 1}-${to}/${n}`}>${it('procPage', { from: this.start + 1, to, n })}</span>
           ${elsewhere ? html`<span class="else" data-required-elsewhere=${elsewhere}>${itn('procReqElsewhere', elsewhere)}</span>` : nothing}
           <span class="sp"></span>
+          ${note && this.density === 2 ? html`<sw-button size="sm" variant="ghost" iconOnly icon="info" label=${it('procNoteLabel')} aria-haspopup="dialog" data-procedure-note-open
+              @click=${() => (this.sheet = 'note')}></sw-button>` : nothing}
           <sw-button size="sm" variant="ghost" iconOnly icon="chevron" label=${it('procNext')} data-checklist-next ?disabled=${to >= n} @click=${() => this.page(1)}></sw-button>
         </div>` : nothing}`;
   }
@@ -380,14 +528,15 @@ export class IncidentProcedurePanel extends LitElement {
 
   private renderStep(s: ChecklistStep) {
     const busy = this.pending.has(s.id);
-    const sub = this.sub(s);
+    const compact = this.density > 0; // one line: the rest (who / when, the number to call) is in the step's sheet
+    const sub = compact ? '' : this.sub(s);
     return html`<li class="it" data-step=${s.id} ?data-done=${s.done} ?data-required=${s.required} data-kind=${s.kind}>
       <sw-checkbox .checked=${s.done} label=${it('procTickAria', { text: s.text })} labelHidden value=${s.id} ?disabled=${!this.canAct || busy}
         @change=${(e: CustomEvent<{ checked: boolean }>) => void this.tick(s, e.detail.checked)}></sw-checkbox>
       <button type="button" class="txt" data-step-open=${s.id} aria-label=${it('procStepOpen', { text: s.text })} @click=${() => this.openStep(s.id)}>
         <span class="t1">${s.required && !s.done ? html`<span class="req">${it('procRequired')}</span>` : nothing}${s.text}</span>
         ${sub ? html`<span class="t2 ${s.done ? 'num' : ''}">${sub}</span>` : nothing}</button>
-      ${this.callChip(s) ?? html`<span></span>`}
+      ${(compact ? null : this.callChip(s)) ?? html`<span></span>`}
     </li>`;
   }
 
@@ -404,9 +553,10 @@ export class IncidentProcedurePanel extends LitElement {
         <span data-step-state>${s.done ? it('procStepDoneBy', { who: s.done_by ?? '', when: s.done_at ? timeText(s.done_at) : '' }) : it('procStepNotDone')}</span>
       </div>
       ${this.callChip(s) ?? nothing}
+      ${this.density === 2 && this.detail?.procedure?.note ? html`<p class="mut" data-step-sheet-note>${it('procNoteLabel')}: ${this.detail.procedure.note}</p>` : nothing}
       <div class="acts"><sw-button @click=${() => (this.sheet = null)}>${it('cancel')}</sw-button>
         ${this.canAct ? html`<sw-button variant=${s.done ? 'secondary' : 'primary'} data-step-sheet-tick ?disabled=${busy}
-            @click=${async () => { await this.tick(s, !s.done); this.sheet = null; }}>${s.done ? it('procStepUntick') : it('procStepTick')}</sw-button>` : nothing}</div>
+            @click=${async () => { if (await this.tick(s, !s.done)) this.sheet = null; }}>${s.done ? it('procStepUntick') : it('procStepTick')}</sw-button>` : nothing}</div>
     </div>`;
   }
 
@@ -422,11 +572,15 @@ export class IncidentProcedurePanel extends LitElement {
     const opt = (t: ProcedureTemplate, i: number) => html`${i === firstCustom && (i > 0 || pg.page > 0 || all.some((x) => x.builtin)) ? html`<p class="grp">${it('procCustom')}</p>` : nothing}
       <button type="button" class="opt" aria-pressed=${this.pick === t.id ? 'true' : 'false'} data-procedure-option=${t.id}
         @click=${() => (this.pick = t.id)}><span class="grow">${t.name}</span><span class="tag">${itn('peSteps', t.steps.length)}</span></button>`;
-    const left = d?.procedure?.required_open ?? 0;
+    const left = this.openRequired;
     const blocked = this.busy || !this.pick || this.pick === d?.procedure?.id || (this.reasonNeeded && !this.reason.trim());
     return html`
       <sw-sheet ?open=${this.sheet === 'step'} narrow heading=${it('procStepTitle')} data-incident-step-sheet @close=${() => (this.sheet = null)}>
         ${this.sheet === 'step' ? this.renderStepSheet() : nothing}
+      </sw-sheet>
+      <sw-sheet ?open=${this.sheet === 'note'} narrow heading=${it('procNoteLabel')} data-procedure-note-sheet @close=${() => (this.sheet = null)}>
+        ${this.sheet === 'note' ? html`<div class="form"><p class="full" data-procedure-note-full>${d?.procedure?.note ?? ''}</p>
+            <div class="acts"><sw-button @click=${() => (this.sheet = null)}>${it('procSheetBack')}</sw-button></div></div>` : nothing}
       </sw-sheet>
       <sw-sheet ?open=${this.sheet === 'assign'} narrow heading=${it('assignTitle')} data-incident-assign-sheet @close=${() => (this.sheet = null)}>
         <div class="form">

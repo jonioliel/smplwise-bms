@@ -155,7 +155,7 @@ interface IncidentDoor {
   available: boolean | null; station_id?: string; door?: number;
 }
 export interface IncidentDoors { doors: IncidentDoor[]; state_visible: boolean; window: { from: string; to: string }; window_s: number }
-/** `open_ids` (ALARM-PROCEDURE-2660 review M1): the open incidents this viewer may read, newest first (at most 50). */
+/** `open_ids` (ALARM-PROCEDURE-2660 review M1): the open incidents this viewer may read, newest first (at most 500). */
 export interface IncidentSummary { enabled: boolean; open: number; latest_id: string | null; latest_title?: string | null; open_ids?: string[]; red_dot: 'active' | 'off' }
 interface IncidentList { incidents: Incident[]; retention_days: number; can_open: boolean; can_configure: boolean; settings: Partial<IncidentSettings> }
 export interface SettingsAnswer { settings: IncidentSettings; bounds: Record<IncidentSettingKey, SettingBound>; can_edit: boolean; notify_source?: string; policy?: string }

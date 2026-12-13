@@ -2,7 +2,7 @@
 // Moved by scripts/i18n-split-langs.mjs; edit the texts here.
 /* eslint-disable */
 
-export const en = { pageTitle: 'Live incident', activePill: 'Active incident', activePillN: '{n} active incidents', activeAria: 'Active incident - {title}',
+export const en = { pageTitle: 'Live incident', activePill: 'Active incident', activePillN: '{n} active incidents', activeAria: 'Active incident - {title}', jumpPill: 'New incident · Go',
   railDot: 'Active incident', statusOpen: 'Active', statusClosed: 'Closed', openedBy: 'Opened {t} by {who}', clock: 'Current time', ack: 'Acknowledge',
   acked: 'Acknowledged', addCase: 'Add to case', addCaseShort: 'Case', close: 'Close incident', closeShort: 'Close',
   closeConfirm: 'Close the incident? Closing is audited; it does not silence the alarm and does not touch any door.', closeNote: 'Closing note (optional)',
@@ -47,7 +47,7 @@ export const en = { pageTitle: 'Live incident', activePill: 'Active incident', a
   procTickAria: 'Tick the step: {text}', procPage: 'Steps {from}-{to} of {n}', procPrev: 'Previous steps', procNext: 'Next steps',
   procReqElsewhere: '{n} required steps on other pages', procReqElsewhereOne: '1 required step on another page', procStepTitle: 'Step details',
   procStepOpen: 'Step details: {text}', procStepDoneBy: 'Ticked by {who} · {when}', procStepNotDone: 'Not ticked yet', procStepTick: 'Tick the step',
-  procStepUntick: 'Untick', procNoteLabel: 'Note for the operator', procNoteMore: 'More', procNoteLess: 'Less',
+  procStepUntick: 'Untick', procNoteLabel: 'Note for the operator', procNoteMore: 'More', procSheetBack: 'Back',
   procChangeReason: 'Why change it before every required step is ticked', procChangeReasonPh: 'For example: it turned out to be a fire, not a break-in',
   procSearch: 'Search procedures', procSearchNone: 'No procedure by that name', procPageOf: '{from}-{to} of {n}', procPrevPage: 'Previous', procNextPage: 'Next',
   stepTypeRaised: 'Incident type raised · {who}', assigneeGone: 'Not available',

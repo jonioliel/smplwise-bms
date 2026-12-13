@@ -58,7 +58,7 @@ import '../xsection/sw-fire-bar'; // 2.29.0: the alarm bar (off unless the optio
 import '../components/sw-incoming-call'; // WISKEY-INBOUND-CALLS-2382: the incoming door-station call banner (off unless its setting is on)
 import { setXsOptions, xsOptions } from '../xsection/xs-options'; // CR-SHELL-LAZY-2436: the options only, not the cross-section model
 import { classifyDevice, classifyOptionsFor, readDeviceEnv, wallModeFor, watchDeviceClass } from '../wall/device-class';
-import { incidentState, onIncidentState, startIncidents } from '../incidents/store';
+import { incidentState, jumpNow, onIncidentState, pendingJump, startIncidents } from '../incidents/store';
 import { it as incText } from '../i18n/incidents';
 import { tr } from '../i18n/msg/shell';
 import { setReadinessChip } from '../api/readiness';
@@ -858,9 +858,13 @@ export class SwApp extends LitElement {
       animation: sw-evpulse 1.6s ease-in-out infinite;
     }
     @keyframes sw-evpulse { 50% { opacity: .35; } }
+    /* ALARM-PROCEDURE-2660 RM3: while a jump of this station waits, the pill is a button "אירוע חדש · מעבר" (its text shows on the phone too) */
+    .float button.evpill { border: 0; font-family: inherit; cursor: pointer; }
+    .float button.evpill:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     @media (max-width: 767px) {
       .float .evpill span { display: none; }
       .float .evpill { padding: 0 10px; }
+      .float .evpill[data-incident-jump] span { display: inline; }
     }
     @media (prefers-reduced-motion: reduce) { .float .evpill i { animation: none; } }
     /* CR-LIVEEVENT100: the red dot on the security area icon (rail and bottom bar) */
@@ -2838,7 +2842,10 @@ export class SwApp extends LitElement {
     const open = this.searchOpen && !!this.searchQ.trim();
     const incidents = incidentsOpen();
     const latest = incidentState().latest_id;
-    const pill = incidents && !this.gated
+    const jumpTo = pendingJump(); // ALARM-PROCEDURE-2660 RM3: a held-back jump of this station - one tap goes
+    const pill = incidents && !this.gated && jumpTo
+      ? html`<button type="button" class="evpill" data-incident-pill data-incident-jump=${jumpTo} @click=${() => jumpNow()}><i aria-hidden="true"></i><span>${incText('jumpPill')}</span></button>`
+      : incidents && !this.gated
       ? html`<a class="evpill" data-incident-pill href=${incidents === 1 && latest ? `#/investigate/incidents/${encodeURIComponent(latest)}` : '#/investigate/incidents'}
           aria-label=${incidents === 1 ? incText('activeAria', { title: incidentState().latest_title ?? '' }) : incText('activePillN', { n: incidents })}><i aria-hidden="true"></i><span>${incidents === 1 ? incText('activePill') : incText('activePillN', { n: incidents })}</span></a>`
       : nothing;

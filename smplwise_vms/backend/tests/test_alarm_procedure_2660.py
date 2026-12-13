@@ -599,3 +599,76 @@ def test_review_h2_a_recorded_migration_whose_objects_cannot_be_made_fails_loud(
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", tmp_path)
     with pytest.raises(dbmod.SchemaIncomplete, match="broken_x"):
         database.ensure_migration_objects()
+
+
+# ---------------------------------------------------------------- re-review (13.12): RM2, RL1, RL3, RL5, RL7, RL11
+
+def test_rereview_rm2_procedures_off_means_no_trace_of_the_type(w):
+    """RM2 (lead 13.12): with `incident.procedures.enabled` off there is zero behaviour change - a merged trigger of a more severe type
+    writes no `type_raised` chain row and no `incident.type.raise` audit, the merge audit is as before, and (RL7) a fire / panic sent
+    by an API client merges like any trigger."""
+    w.enable()  # the module on, the procedures not
+    a = w.open("device_offline")
+    r = w.c.post(f"{API}/incidents", json={"floor_id": w.f2, "x": 0.3, "y": 0.25, "title": "אש", "incident_type": "fire"})
+    assert r.status_code in (200, 201) and r.json()["merged"] is True and r.json()["incident"]["id"] == a["id"]
+    r = w.c.post(f"{API}/incidents", json={"floor_id": w.f2, "x": 0.3, "y": 0.25, "title": "מצוקה", "incident_type": "panic"})
+    assert r.json()["merged"] is True and r.json()["incident"]["id"] == a["id"], "RL7: no own incident while the procedures are off"
+    assert w.audit("incident.type.raise") == []
+    assert w.rows("SELECT * FROM incident_log WHERE kind = 'type_raised'") == []
+    assert all("incident_type" not in m["details"] for m in w.audit("incident.merge")), "the merge audit as before this feature"
+    assert all("incident_type" not in m["details"] and "procedure" not in m["details"] for m in w.audit("incident.open")), "the open audit too"
+    d = w.detail(a["id"])
+    assert d["procedure"] is None and d["procedures_on"] is False and not [s for s in d["steps"] if s["kind"] == "type_raised"]
+    assert w.rows("SELECT * FROM incident_checklist") == []
+    # turned on later, the incident starts from the type its triggers had (the stored type followed, silently)
+    w.on()
+    assert w.detail(a["id"])["incident_type"] == "fire"
+
+
+def test_rereview_rl5_steps_above_the_cap_are_named_not_lost(w, monkeypatch):
+    w.on()
+    monkeypatch.setattr(procs, "MAX_MERGED_STEPS", 5)
+    a = w.open("device_offline")  # health, around, tech, note
+    r = w.c.post(f"{API}/incidents", json={"floor_id": w.f2, "x": 0.3, "y": 0.25, "title": "אש", "incident_type": "fire"})
+    assert r.json()["merged"] is True
+    raised = w.audit("incident.type.raise")[-1]["details"]
+    assert raised["added_steps"] == ["look", "note"] and raised["dropped_steps"] == ["call", "evacuate"]
+    meta = json.loads(w.rows("SELECT meta_json FROM incident_log WHERE kind = 'type_raised'")[0]["meta_json"])
+    assert meta["dropped"] == ["call", "evacuate"]
+    assert [s["id"] for s in w.detail(a["id"])["procedure"]["steps"]] == ["health", "around", "tech", "note", "look"]
+
+
+def test_rereview_rl1_rl2_a_repair_that_failed_after_its_tables_is_not_a_missing_table(settings, monkeypatch, tmp_path, caplog):
+    database = dbmod.Database(settings.db_path)
+    database.migrate()
+    (tmp_path / "0239_half.sql").write_text("CREATE TABLE IF NOT EXISTS rr_half (id TEXT PRIMARY KEY);\nINSERT INTO rr_nope VALUES (1);\n",
+                                            encoding="utf-8")
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", tmp_path)
+    with caplog.at_level("WARNING", logger="smplwise.db"):
+        assert database.ensure_migration_objects() == [], "nothing recorded as made: the script failed"
+    assert any("0239_half.sql" in m and "rr_nope" in m for m in caplog.messages), "RL2: the swallowed error is logged"
+
+
+def test_rereview_rl3_a_drill_on_an_incomplete_schema_is_a_failed_check(settings, monkeypatch):
+    from test_backup_drill import _archive
+
+    from smplwise.services import backup_drill as drill
+
+    _archive(settings)
+
+    def broken(self):
+        raise dbmod.SchemaIncomplete("migration 0239_incident_procedures.sql is recorded but its objects are missing: incident_checklist")
+
+    monkeypatch.setattr(dbmod.Database, "ensure_migration_objects", broken)
+    result = drill.run_drill(settings, write_result=False)
+    assert result["result"] == "FAIL"
+    failed = [c for c in result["checks"] if not c["ok"] and c["severity"] == "fail"]
+    assert [c["name"] for c in failed] == ["scratch_schema"] and "SchemaIncomplete" in failed[0]["detail"]
+
+
+def test_rereview_rl11_the_summary_carries_up_to_500_open_ids(w):
+    assert svc.SUMMARY_MAX == 500
+    w.enable(**{"incident.merge_window_s": 0})
+    ids = [w.open()["id"] for _ in range(3)]
+    s = w.c.get(f"{API}/incidents/summary").json()
+    assert s["open"] == 3 and s["open_ids"] == ids[::-1]

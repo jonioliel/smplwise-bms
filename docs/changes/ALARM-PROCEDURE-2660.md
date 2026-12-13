@@ -37,10 +37,16 @@ When it is on:
   sheet on a tap, with tick / untick there too), who ticked it and when in one line (stored UTC, shown in the site zone by `timeText`); a
   call step shows WHO and the number as a `tel:` chip (a person dials - nothing is operated; `#` encoded, no chip without a digit);
   required steps carry a "חובה" tag (text, not colour only). When the rows do not all fit (long texts, the phone, a raised type), the list
-  is PAGED (review H1): as many rows as the panel really holds (measured, at least one), "צעדים 1-5 מתוך 8" with previous / next and "N
-  required steps on other pages"; nothing is clipped or scrolled and the footer stays. The procedure's note for the operator sits above
-  the steps, 2 lines with "עוד" (review M6). Ticking / unticking is idempotent, recorded in the chain (`step_done` / `step_undone`) and
-  audited (`incident.step`).
+  is PAGED (review H1): as many rows as the panel really holds, "צעדים 1-5 מתוך 8" with previous / next and "N required steps on other
+  pages"; nothing is clipped or scrolled and the footer stays. The rows are measured after every element inside the panel has drawn (the
+  pager's buttons included; the pager also keeps its buttons' height from the start), measured again when the list or a row changes size,
+  and checked against the final layout - the last row shown must end inside the list, or the page takes one row less (re-review RH1).
+  When not even one full row fits, the panel steps down instead of showing a cut row or an empty page: one-line rows that open the step's
+  sheet with the note in one line, then the note behind an "i" button on the pager (and in the step's sheet). The procedure's note for
+  the operator sits above the steps, 2 lines; "עוד" opens it in full in a sheet, so the list keeps its pages (review M6). The range is
+  announced (`aria-live`), the list numbers continue across pages (`<ol start>`), and focus moves to "previous" when "next" becomes
+  disabled on the last page (re-review RL8). Ticking / unticking is idempotent, recorded in the chain (`step_done` / `step_undone`) and
+  audited (`incident.step`); the step's sheet closes only when the tick succeeded (re-review RL9).
 - **Handler.** "מטפל: <name>" under the head; "אני מטפל" (take it) and "העברה" (a sheet with the people who may handle it: active users
   holding events.ack at the incident's floor, me first - sorted before the 200 cut - and a search above 8). A handler who was deactivated
   or lost events.ack there after the assignment shows "לא זמין" and "אני מטפל" becomes the main button (review L2). Assign / reassign / unassign are in the chain
@@ -64,7 +70,12 @@ When it is on:
   never trigger it. The jump is DEFERRED, never dropped (review M2), while the operator is on an incident page, while focus is in a form
   control (input, select, text area, editable element, a button inside a form), while any sheet / dialog / modal is open (the shared
   modal stack) or an intercom call screen is up; it fires within a second of that ending, unless the incident closed meanwhile. One jump
-  goes to the newest; the older unseen ones stay in the pill and the list.
+  goes to the newest; the older unseen ones stay in the pill and the list. Re-review RM3 (lead 13.12): the busy state is kept by events -
+  `focusin` / `focusout` on the document, the modal stack's change callback, the call banner's own "up / gone" signal
+  (`components/call-presence.ts`) and `hashchange` - with a one-second fallback timer only while a jump waits; nothing walks the page.
+  While a jump waits, the pill reads "אירוע חדש · מעבר" ("New incident · Go") and is a button: one tap goes at once. The summary
+  carries up to 500 open ids, and an id the station has not seen that comes AFTER one it has seen (an older incident that came into the
+  capped list) is learnt, never jumped to (re-review RL11).
 
 ## 2. Templates (settings)
 
@@ -121,7 +132,8 @@ recorded 239 for another numbering gets the tables, then the columns, then the i
 the tables, before the columns they name; fixed), and a recorded guarded migration whose objects are still missing after that repair raises
 `db.SchemaIncomplete` and stops the start with their names (`startup_steps.ensure_migration_objects` re-raises only that error) instead of a
 500 on every later read. Merge note: `SELF-HEAL-2660` may add `"0238"` to the same tuple - both entries stay. A database that ran this
-branch's unmerged pilot 0238 is not supported (the pilot was never installed anywhere). On this branch alone the sequence has a gap
+branch's unmerged pilot 0238 is NOT supported: that pilot was never installed anywhere, so nothing is added for it (re-review RM1, lead
+13.12; the migration's header says the same). On this branch alone the sequence has a gap
 (0234-0238 live on other branches): `tests/test_migrations_263_upgrade.py::test_the_release_numbers_are_contiguous_and_final` and
 release_check's contiguity are expected to fail here and pass on the integrated train. The retention prune (`incidents.retention_days`)
 removes the checklist and the log with the incident (cascade, tested).
@@ -233,3 +245,57 @@ Left, as the lead allowed (cheap ones only):
 - L14 the station's memory survives a sign-out / sign-in in the same tab, and two tabs of one browser both jump.
 - M2 trade-off: a station left with focus in a form control or with a sheet open keeps the jump pending (the pill and the red dot still
   show the incident) - by the lead's rule, never thrown away.
+
+## 9. Re-review of 13.12 (Fable, of `f2190349a`: H2 and M1-M7 confirmed fixed; 1 HIGH, 3 MEDIUM, 13 LOW) and what was done
+
+| Finding | Done |
+| --- | --- |
+| RH1 the measure ran before the pager's buttons drew (pager 27 px measured, 52 px settled; a row cut by 13-25 px) and `max(1, ...)` showed a row that did not fit | The measure is async: it waits until the panel and every Lit element inside it (through their shadow roots) have rendered, and a stale measure stops (token). The pager keeps its buttons' height from the start (`min-block-size`: the `sm` control height, the phone's 44 px touch size on a coarse pointer). A ResizeObserver on the list and its rows measures again when a size the last measure did not see appears. After the page is drawn the last row is checked against the list (row bottom <= list bottom), and the page takes one row less while it is cut. `max(1, ...)` is gone: when not one full row fits, the panel steps down - density 1, one-line rows (no sub-line, no call chip; a tap opens the step's sheet with everything) and the note in one line; density 2, the note behind an "i" button on the pager (also in the step's sheet). The layout spec now covers 8 sizes (adding 390x664, 375x667, 360x740, 412x915), the default built-in procedure and the worst case with its note, Hebrew and English, in the desktop and phone projects, and a sweep of the procedure box's height (60-420 px): no row cut, no empty page, every step reachable from the floor up; the row / list bottoms are logged (section 6). |
+| RM1 pilot database | Not supported: that pilot was never installed. Said in section 5 and in the migration's header; nothing added. |
+| RM2 off-state traces | With `incident.procedures.enabled` off, `raise_type` only keeps the stored type (so turning the procedures on starts from the right type): no `type_raised` chain row, no `incident.type.raise` audit. The merge and open audits carry no type / procedure keys while off, and the own-incident rule for a hand-chosen fire / panic applies only while on (RL7). Test: `test_rereview_rm2_procedures_off_means_no_trace_of_the_type`. |
+| RM3 jump busy check (lead: keep the deferral) | (a) Busy is kept by `focusin` / `focusout` (the first element of the composed path), the modal stack's change callback and the call banner's own signal (`components/call-presence.ts`, set from `sw-incoming-call`'s `updated()` / disconnect); no DOM walk, the `dialog[open]` / `[aria-modal]` query is gone. (b) While a jump waits, the pill is a button "אירוע חדש · מעבר" / "New incident · Go" (`data-incident-jump`); one tap goes. (c) Focus leaving a field, a layer closing, the call screen going or the address changing tries again after 150 ms; a 1 s fallback timer runs only while a jump waits. Unit test for the signal; two browser tests (the jump goes within a second of leaving the field; the pill's tap goes while still busy). |
+| RL1 `SchemaIncomplete` for a table that exists | After a failed repair the tables are read again before the check. Test. |
+| RL2 swallowed repair error | Logged (`log.warning`) when nothing is absent, and when the migration is not recorded. Test (caplog). |
+| RL3 the drill and the stricter guard | Both drill call sites catch `SchemaIncomplete` / `sqlite3.Error` and report a failed check (`scratch_schema` / `live_copy_restore`). Test. |
+| RL5 steps above 16 dropped silently | `dropped` in the chain row's meta and `dropped_steps` in the audit. Test (cap lowered to 5). |
+| RL7 own-incident rule while off | Applies only while the procedures are on (with RM2). |
+| RL8 paged list and assistive technology | `aria-live` on the range, `<ol start>`, focus kept on the pager (the other arrow when the pressed one becomes disabled). |
+| RL9 step sheet closed on a failed tick | Closes on success only. |
+| RL10 stale "required left" | A 409 `procedure_incomplete` on the swap shows the reason box with the server's `open_steps` count. Browser test. |
+| RL11 `open_ids` cut at 50 | Up to 500; an unseen id that comes after a seen one (an older incident entering the capped list) is learnt, never jumped to. Unit test. |
+
+Left, as the lead allowed:
+
+- RL4 the `GUARDED_MIGRATIONS` line conflicts textually with `pilot/SELF-HEAL-2660` at integration: resolve as `(..., "0238", "0239")` (section 5).
+- RL6 a less severe type chosen by hand next to an open more severe incident is merged (its type is only in the merge audit); after a
+  panic opened its own incident beside a fire incident, the next fire on that floor merges into the newest (the panic) and raises it.
+  Edge cases of stage 1; recorded.
+- RL12 the worst case on a phone pages 2-3 steps a page (long texts and the note); the density steps apply only when not one full row
+  fits. Hiding the note by default on the phone is a design choice left for the owner.
+- RL13 a phone on its side (844x390): the page's own limit (the handling panel's body is a few pixels high); below the sweep's floor the
+  panel shows one one-line row, but the handler's row and the pager no longer fit. A "turn the phone" notice is a page-wide decision.
+- From the first review: L9, L10, L12 (partly: the type is still stored while off, by design), L13, L14 (section 8).
+
+## 10. State at 13.12 17:35 (the PC goes offline at 17:45; WIP commit)
+
+Done (code, tests and this note; section 9 lists each finding): RH1 (settled measuring, pager height, list / row observers, last-row
+check, density steps instead of `max(1, ...)`; layout spec extended with 8 sizes, the default and the worst case, Hebrew and English,
+and a height sweep), RM1 (text only), RM2 + RL7 (+ test), RM3 (event-driven busy, the "אירוע חדש · מעבר" pill button, jump within 1 s;
+unit + browser tests), RL1-RL3, RL5, RL8-RL11 (+ tests). Registry rows not yet updated for this round.
+
+Checks run so far (one heavy slot, 16:58-17:33): `tsc -p tsconfig.json` 0 errors, `tsc -p tsconfig.tests.json` 0 errors, eslint on the
+changed source files 0 problems (the changed test files are in eslint's ignore pattern: skipped, 4 warnings saying so). unit (`unit-alarm-procedure-2660` with the new RL11 and
+call-signal tests, `unit-i18n-en-ratchet-2490`, `unit-icon-registries`, `unit-incidents-nav`) 39 passed. `vite build` OK. The run was stopped at 17:32 before the browser specs (the limiter slot released, no preview server
+left). NOT_RUN yet: the layout spec (sizes + sweep), the evidence spec (desktop + mobile,
+screenshots), layout-incidents, evidence-incidents + evidence-incoming-call, design ratchet, impeccable, the backend chunks A-C and the
+backend static scripts. So the row / list bottoms at the new sizes are not measured yet.
+
+Left: run the checks, fix what they find, set the sweep floor (`FLOOR` in the layout spec) from the measured lowest passing height,
+regenerate the screenshots, fill section 6 with the results and the bottoms, update the registry rows (`scripts/ap_reg3.py`-style edit
+of tasks / requirements / test_catalog + `scripts/project_status.py --write`), commit, push, report.
+
+Next command (the check script is in this session's scratchpad, `C:\Users\jon\AppData\Local\Temp\claude\s\535835447461\scratchpad\ap_round3.sh`;
+one heavy slot runs every check in order - tsc x2, eslint, unit, vite build, preview on 127.0.0.1:4266, the layout spec in the desktop
+and mobile projects, the evidence spec, layout-incidents, evidence-incidents + evidence-incoming-call, design ratchet, impeccable,
+backend chunks A-C with `SW_WIRE_STRICT=1`, backend static):
+`bash run_heavy.sh timeout 7200 bash ap_round3.sh > ap_round3.log 2>&1`

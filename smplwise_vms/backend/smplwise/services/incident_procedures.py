@@ -529,13 +529,19 @@ def raise_type(conn: sqlite3.Connection, row: sqlite3.Row, new_type: str, princi
     procedures are on the effective procedure of that type leads - its REQUIRED steps the list does not have yet are appended (the
     ticked steps stay; a step already there that the new type requires becomes required); an incident without a list gets that procedure
     whole. Chain row `type_raised` and audit `incident.type.raise`. Returns the appended (or newly required) step ids, or None when the
-    type is not more severe (nothing written)."""
+    type is not more severe (nothing written).
+
+    Re-review RM2: while `incident.procedures.enabled` is off nothing of this feature shows - only the stored type follows (so turning the
+    procedures on later starts from the right type); no chain row, no audit, no step."""
     cur = row["incident_type"] or "general"
     if new_type not in TYPES or rank(new_type) >= rank(cur):
         return None
     conn.execute("UPDATE incidents SET incident_type = ? WHERE id = ?", (new_type, row["id"]))
+    if not procedures_on(conn):
+        return None
     added: list[str] = []
-    item = get_procedure(conn, f"{BUILTIN_PREFIX}{new_type}", "he") if procedures_on(conn) else None
+    dropped: list[str] = []
+    item = get_procedure(conn, f"{BUILTIN_PREFIX}{new_type}", "he")
     if item is not None and item["active"]:
         have = _checklist_rows(conn, row["id"])
         if not have:
@@ -554,6 +560,7 @@ def raise_type(conn: sqlite3.Connection, row: sqlite3.Row, new_type: str, princi
                         added.append(same["step_id"])
                     continue
                 if len(ids) >= MAX_MERGED_STEPS:
+                    dropped.append(r["step_id"])  # re-review RL5: kept in the chain row and the audit, never silently lost
                     continue
                 sid = r["step_id"] if r["step_id"] not in ids else f"{new_type}-{r['step_id']}"[:48]
                 conn.execute("INSERT INTO incident_checklist(incident_id, step_id, pos, kind, required, text, text_key, hint, contact_name, contact_key, "
@@ -568,9 +575,9 @@ def raise_type(conn: sqlite3.Connection, row: sqlite3.Row, new_type: str, princi
             conn.execute("UPDATE incidents SET procedure_id = ?, procedure_name = ?, procedure_note = ? WHERE id = ?",
                          (item["id"], None if keyed else item["name"], item["note"] or row["procedure_note"] or None, row["id"]))
     _log(conn, row["id"], "type_raised", principal, ref_id=new_type, text=str(t(f"incproc.type.{new_type}")), text_key=f"incproc.type.{new_type}",
-         meta={"from": cur, "added": added})
+         meta={"from": cur, "added": added, **({"dropped": dropped} if dropped else {})})
     audit(conn, actor=principal, action="incident.type.raise", decision="allowed", resource_type="incident", resource_id=row["id"], request_id=request_id,
-          details={"from": cur, "to": new_type, "added_steps": added, "auto": principal is None})
+          details={"from": cur, "to": new_type, "added_steps": added, "auto": principal is None, **({"dropped_steps": dropped} if dropped else {})})
     return added
 
 

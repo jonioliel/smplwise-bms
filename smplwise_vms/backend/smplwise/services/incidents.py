@@ -349,7 +349,8 @@ def open_incident(conn: sqlite3.Connection, *, source: str, title: str, floor_id
     kind = "user" if actor is not None else "system"
     itype = incident_type or procs.type_for(source, event_type, event_raw_type)
     merge = _merge_target(conn, floor_id, int(cfg["incident.merge_window_s"]), now)
-    if (merge is not None and incident_type in procs.OWN_INCIDENT and (merge["incident_type"] or "general") != incident_type
+    procs_on = procs.procedures_on(conn)  # re-review RM2 / RL7: with the procedures off, the merge is exactly as before this feature
+    if (merge is not None and procs_on and incident_type in procs.OWN_INCIDENT and (merge["incident_type"] or "general") != incident_type
             and procs.rank(incident_type) >= procs.rank(merge["incident_type"] or "general")):
         merge = None  # a fire / panic chosen by hand next to a more severe incident: its own incident, never a silent merge
     if merge is not None:
@@ -357,7 +358,7 @@ def open_incident(conn: sqlite3.Connection, *, source: str, title: str, floor_id
         add_step(conn, merge["id"], "event_added", at=at, actor=who, actor_user_id=getattr(actor, "user_id", None), actor_kind=kind,
                  ref_type=source, ref_id=source_ref, text=title)
         audit(conn, actor=actor, action="incident.merge", decision="allowed", resource_type="incident", resource_id=merge["id"], request_id=request_id,
-              details={"source": source, "source_ref": source_ref, "auto": actor is None, "incident_type": itype})
+              details={"source": source, "source_ref": source_ref, "auto": actor is None, **({"incident_type": itype} if procs_on else {})})
         procs.raise_type(conn, merge, itype, actor, request_id)
         return _row(conn, merge["id"]), True
     fl = floor_info(conn, floor_id)
@@ -382,7 +383,8 @@ def open_incident(conn: sqlite3.Connection, *, source: str, title: str, floor_id
              text=title)
     procedure = procs.on_open(conn, iid, itype)
     audit(conn, actor=actor, action="incident.open", decision="allowed", resource_type="incident", resource_id=iid, request_id=request_id,
-          details={"source": source, "floor_id": fl["id"] if fl else None, "auto": actor is None, "incident_type": itype, "procedure": procedure})
+          details={"source": source, "floor_id": fl["id"] if fl else None, "auto": actor is None,
+                   **({"incident_type": itype, "procedure": procedure} if procs_on else {})})  # re-review RM2: as before while off
     _notify_opened(conn, iid, title, fl)
     return _row(conn, iid), False
 
@@ -617,13 +619,16 @@ def visible(conn: sqlite3.Connection, principal: Principal, *, status: str = "al
     return out
 
 
+SUMMARY_MAX = 500
+
+
 def summary(conn: sqlite3.Connection, principal: Principal) -> dict[str, Any]:
     """What the shell needs for the pill and the dots: the number of open incidents this viewer may read and the newest one.
-    ALARM-PROCEDURE-2660 review M1: `open_ids`, the open incidents newest first (at most 50), so the station's automatic jump tracks every
-    incident it has not seen rather than the newest alone."""
+    ALARM-PROCEDURE-2660 review M1: `open_ids`, the open incidents newest first (at most 500 - re-review RL11), so the station's automatic
+    jump tracks every incident it has not seen rather than the newest alone."""
     if not module_on(conn):
         return {"enabled": False, "open": 0, "latest_id": None, "red_dot": "off"}  # unchanged shape while off (no open_ids)
-    rows = visible(conn, principal, status="open", limit=50)
+    rows = visible(conn, principal, status="open", limit=SUMMARY_MAX)
     cfg = read_settings(conn)
     return {"enabled": True, "open": len(rows), "latest_id": rows[0]["id"] if rows else None, "latest_title": rows[0]["title"] if rows else None,
             "open_ids": [r["id"] for r in rows], "red_dot": cfg["incident.red_dot"]}

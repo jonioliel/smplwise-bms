@@ -1081,9 +1081,14 @@ class Database:
                         self._repair_guarded(conn, sql, tables, here, added)
                     except sqlite3.Error as e:  # reported by the check below when the objects are still missing
                         cause = f" ({e})"
+                        # re-review RL1: the script may have failed after it made some tables - check what is there now, not before
+                        tables.clear()
+                        tables.update(r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall())
                     else:
                         cause = ""
                     if not here:
+                        if cause:
+                            log.warning("schema guard: repairing %s failed%s", file.name, cause)  # re-review RL2: never without a trace
                         continue
                     # fail loud at start-up, never a 500 on every later read: what the recorded migration declares must be there now
                     absent = [t for t in re.findall(r"^CREATE TABLE (?:IF NOT EXISTS )?(\w+)", sql, flags=re.M) if t not in tables]
@@ -1091,6 +1096,8 @@ class Database:
                                if m.group(1) in tables and m.group(2) not in _columns(conn, m.group(1))]
                     if absent:
                         raise SchemaIncomplete(f"migration {file.name} is recorded but its objects are missing: {', '.join(absent)}{cause}")
+                    if cause:
+                        log.warning("schema guard: repairing %s failed%s; its tables and columns are there", file.name, cause)
         finally:
             conn.close()
         if added:

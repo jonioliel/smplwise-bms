@@ -1,8 +1,9 @@
 -- ALARM-PROCEDURE-2660 (idea 4 "alarm procedure for the operator", stage 1; docs/changes/ALARM-PROCEDURE-2660.md).
 -- Number 0239 by the lead's plan for the 2.65 / 2.66 rows (13.12): 0237 RECORDING-CERT-2650, 0238 SELF-HEAL-2660, 0239 this row (after
--- the 2.64 train's 0234 recording proof, 0235 equipment register, 0236 shift handovers). GUARDED (db.GUARDED_MIGRATIONS, tested): a lab or
--- pilot database may have recorded 0238 or 0239 for another row, so the start-up guard creates these tables and adds these columns
--- whatever schema_migrations says, and an ADD COLUMN that is already there is skipped. On this pilot branch the sequence has a gap
+-- the 2.64 train's 0234 recording proof, 0235 equipment register, 0236 shift handovers). GUARDED (db.GUARDED_MIGRATIONS, tested): a
+-- database that recorded 0239 for another row gets these tables and columns from the start-up guard whatever schema_migrations says,
+-- and an ADD COLUMN that is already there is skipped. A database that ran this row's unmerged pilot (numbered 0238 then) is NOT
+-- supported: that pilot was never installed anywhere (re-review RM1). On this pilot branch the sequence has a gap
 -- (0234..0238 belong to other rows): the contiguity checks (test_migrations_263_upgrade, release_check) pass only on the integrated train.
 --
 -- Additive only. Nothing here is written while `incident.enabled` is off, and the checklist / assignment / classification rules apply

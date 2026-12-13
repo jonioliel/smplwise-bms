@@ -5,7 +5,8 @@ import {
 } from '../src/api/incidents';
 import { CLS_KEY, IT_KEYS, IT_TABLES, PROC_CONTACT_KEY, PROC_TYPE_KEY, it as itText, itn, procStepKey } from '../src/i18n/incidents';
 import { PROC_PAGE, draftProblem, procedurePage, telHref, toDraft } from '../src/incidents/procedure-logic';
-import { JUMP_START, decideJump, isFormControl, noteSummary, type JumpState } from '../src/incidents/store';
+import { JUMP_RETRY_MS, JUMP_SETTLE_MS, JUMP_START, decideJump, isFormControl, noteSummary, type JumpState } from '../src/incidents/store';
+import { callScreenUp, onCallScreenChange, setCallScreenUp } from '../src/components/call-presence';
 
 // ALARM-PROCEDURE-2660 (node-only): the operator's procedure on the page side - the words, the editor's rules, the station's automatic
 // jump, and the static demo's procedure flow (no backend). Fake data only.
@@ -77,6 +78,34 @@ test('the station jumps only to an unseen incident, only when switched on, never
   // an older summary shape (no open_ids) still works by the newest id
   st = noteSummary(noteSummary(JUMP_START, { enabled: true, open: 1, latest_id: 'x', red_dot: 'active' }, true), { enabled: true, open: 2, latest_id: 'y', red_dot: 'active' }, true);
   expect(st.pending).toEqual(['y']);
+});
+
+test('an older incident that comes into the capped list is learnt, never jumped to (re-review RL11)', () => {
+  let st: JumpState = noteSummary(JUMP_START, sum(['b', 'a']), true);
+  st = noteSummary(st, sum(['b', 'a', 'z']), true); // one above the cap closed: z (older than a) is in the list now
+  expect(st.pending).toEqual([]);
+  expect(st.known?.has('z')).toBe(true);
+  st = noteSummary(st, sum(['n', 'b', 'a', 'z']), true); // a new one is newest: pending
+  expect(st.pending).toEqual(['n']);
+  st = noteSummary(noteSummary(JUMP_START, sum(['a']), true), sum(['y']), true); // nothing known left in the list: the new one counts
+  expect(st.pending).toEqual(['y']);
+});
+
+test('the call screen signal tells its watchers once per change (re-review RM3)', () => {
+  let n = 0;
+  const stop = onCallScreenChange(() => (n += 1));
+  expect(callScreenUp()).toBe(false);
+  setCallScreenUp(true);
+  setCallScreenUp(true);
+  expect(callScreenUp()).toBe(true);
+  setCallScreenUp(false);
+  expect(n).toBe(2);
+  stop();
+  setCallScreenUp(true);
+  setCallScreenUp(false);
+  expect(n).toBe(2);
+  expect(JUMP_SETTLE_MS).toBeLessThan(JUMP_RETRY_MS); // a blocker that ends is followed by a jump within a second
+  expect(itText('jumpPill')).toBe('אירוע חדש · מעבר');
 });
 
 test('the station is busy while focus is in any form control (review M2)', () => {

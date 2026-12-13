@@ -5,12 +5,16 @@
  */
 import { incidentSummary, type IncidentSummary } from '../api/incidents';
 import { storedText, storeText } from '../api/safe-storage';
-import { deepActive, layerCount } from '../components/modal-stack';
+import { callScreenUp, onCallScreenChange } from '../components/call-presence';
+import { deepActive, layerCount, onLayersChange } from '../components/modal-stack';
 import { applyIncidents } from '../shell/nav';
 
 export const POLL_MS = 15_000;
-/** While a jump waits (the operator is busy), how often the station looks again whether it may go. */
+/** While a jump waits (the operator is busy), how often the station looks again whether it may go (a fallback: the events below
+ *  - focus leaving a field, a sheet closing, the call screen going, the address changing - try at once). */
 export const JUMP_RETRY_MS = 1_000;
+/** After a blocker ends, how long the station waits before it goes (focus moving from one field to the next is not an end). */
+export const JUMP_SETTLE_MS = 150;
 
 let timer = 0;
 let running = false;
@@ -37,6 +41,9 @@ export function onIncidentState(fn: (s: IncidentSummary) => void): () => void {
 // control (an input, a select, a text area, an editable element, a button inside a form), while any sheet, dialog or modal is open, or
 // while an intercom call screen is up; it fires when that ends, unless the incident has closed meanwhile. One jump takes the operator to
 // the newest; the older unseen ones are then shown by the pill and the list, not jumped to one after the other.
+// Re-review RM3 (lead 13.12): the busy state is tracked by events (focusin / focusout, the modal stack, the call screen), not by walking
+// the page every second; while a jump waits, the pill reads "אירוע חדש · מעבר" and is a button - one tap goes; when the blocker ends,
+// the station goes within a second.
 
 export const STATION_AUTO_OPEN_KEY = 'sw.incidents.station.autoOpen';
 
@@ -54,14 +61,17 @@ export interface JumpState { known: ReadonlySet<string> | null; pending: readonl
 export const JUMP_START: JumpState = { known: null, pending: [] };
 
 /** Pure: one summary answer folded into the state. The first answer only learns what is open; later answers add the new ids to the
- *  pending ones (the station switch on), and a pending incident that is no longer open (closed, or no longer readable) is dropped. */
+ *  pending ones (the station switch on), and a pending incident that is no longer open (closed, or no longer readable) is dropped.
+ *  Re-review RL11: the list is newest first and capped, so an id the station has not seen that comes AFTER one it has seen is an older
+ *  incident that came into the list (one above the cap closed, or a reader's rights grew) - it is learnt, never jumped to. */
 export function noteSummary(st: JumpState, s: IncidentSummary, stationOn: boolean): JumpState {
   if (!s.enabled) return JUMP_START;
   const open = s.open_ids ?? (s.latest_id ? [s.latest_id] : []);
   if (!st.known) return { known: new Set(open), pending: [] };
   const known = new Set(st.known);
-  const fresh = open.filter((id) => !known.has(id));
-  for (const id of fresh) known.add(id);
+  const firstKnown = open.findIndex((id) => known.has(id));
+  const fresh = (firstKnown < 0 ? open : open.slice(0, firstKnown)).filter((id) => !known.has(id));
+  for (const id of open) known.add(id);
   if (!stationOn) return { known, pending: [] };
   const want = new Set([...st.pending, ...fresh]);
   return { known, pending: open.filter((id) => want.has(id)) };
@@ -101,41 +111,79 @@ export function isFormControl(el: Element | null): boolean {
   return false;
 }
 
-/** The intercom's incoming-call screen is up (its banner draws `[data-incoming-call]`; the full-screen home call is a modal layer). */
-function callScreenUp(): boolean {
-  const roots: ParentNode[] = [document];
-  for (let i = 0; i < roots.length && i < 400; i += 1) {
-    for (const host of roots[i].querySelectorAll('sw-incoming-call')) {
-      if (host.shadowRoot?.querySelector('[data-incoming-call]')) return true;
-    }
-    for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
-  }
-  return false;
+/** Re-review RM3 (a): whether focus is in a form control, kept by focusin / focusout on the document (focus events cross the shadow
+ *  roots; the first element of the composed path is the control itself). */
+let fieldFocused = false;
+let watching = false;
+
+function watchBusy() {
+  if (watching || typeof document === 'undefined' || typeof window === 'undefined') return;
+  watching = true;
+  fieldFocused = isFormControl(deepActive());
+  document.addEventListener('focusin', (e) => {
+    fieldFocused = isFormControl((e.composedPath()[0] as Element | undefined) ?? null);
+  }, true);
+  document.addEventListener('focusout', () => {
+    fieldFocused = false;
+    soon();
+  }, true);
+  onLayersChange(soon);
+  onCallScreenChange(soon);
+  window.addEventListener('hashchange', soon);
 }
 
-/** The operator is busy: focus in a form control, a sheet / dialog / modal open, or an intercom call screen up. */
+/** The operator is busy: focus in a form control, a sheet / dialog / modal of the shared stack open, or an intercom call screen up. */
 function busyNow(): boolean {
-  if (typeof document === 'undefined') return false;
-  if (isFormControl(deepActive())) return true;
-  if (layerCount() > 0 || document.querySelector('dialog[open], [aria-modal="true"]')) return true;
-  return callScreenUp();
+  return fieldFocused || layerCount() > 0 || callScreenUp();
+}
+
+/** A blocker may have ended: look again shortly (re-review RM3 (c): the jump goes within a second of it). */
+function soon() {
+  if (!jump.pending.length || typeof window === 'undefined') return;
+  window.clearTimeout(retry);
+  retry = window.setTimeout(tryJump, JUMP_SETTLE_MS);
 }
 
 let jump: JumpState = JUMP_START;
 let retry = 0;
+const INCIDENT_PAGE = /^#\/investigate\/incidents\/[^/?]+/;
+
+function notify() {
+  listeners.forEach((fn) => fn(current));
+}
 
 function tryJump() {
   if (typeof window === 'undefined') return;
   window.clearTimeout(retry);
   if (!jump.pending.length) return;
+  const before = jump.pending[0];
   if (!stationAutoOpen()) {
     jump = { ...jump, pending: [] };
+    notify();
     return;
   }
-  const r = decideJump(jump, window.location.hash, busyNow());
+  watchBusy();
+  const hash = window.location.hash;
+  const r = decideJump(jump, hash, !INCIDENT_PAGE.test(hash) && busyNow()); // on an incident page the answer is known: never ask
   jump = r.state;
   if (r.to) window.location.hash = `#/investigate/incidents/${encodeURIComponent(r.to)}`;
   else if (jump.pending.length) retry = window.setTimeout(tryJump, JUMP_RETRY_MS);
+  if (jump.pending[0] !== before) notify();
+}
+
+/** Re-review RM3 (b): the incident a held-back jump waits for (the newest), or null - the pill offers it as a one-tap button. */
+export function pendingJump(): string | null {
+  return jump.pending.length && stationAutoOpen() ? jump.pending[0] : null;
+}
+
+/** The pill's "אירוע חדש · מעבר": go now, whatever held the jump back. */
+export function jumpNow(): void {
+  const to = pendingJump();
+  if (!to || typeof window === 'undefined') return;
+  window.clearTimeout(retry);
+  jump = { ...jump, pending: [] };
+  notify();
+  window.location.hash = `#/investigate/incidents/${encodeURIComponent(to)}`;
 }
 
 function publish(s: IncidentSummary) {

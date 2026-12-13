@@ -182,7 +182,7 @@ test.describe('alarm procedure evidence', () => {
     await shot(page, 'step-sheet');
   });
 
-  test('note: the operator note above the steps opens in full on "עוד"', async ({ page }) => {
+  test('note: the operator note above the steps opens in full on "עוד" (in a sheet: the list keeps its pages)', async ({ page }) => {
     await install(page, { note: LONG_NOTE });
     await page.goto('about:blank');
     await page.goto(url('/investigate/incidents/i1'));
@@ -191,9 +191,109 @@ test.describe('alarm procedure evidence', () => {
     const note = scr.locator('[data-incident-procedure-note]');
     await expect(note).toBeVisible();
     await scr.locator('[data-procedure-note-toggle]').click();
-    await expect(note).toHaveAttribute('data-open', '');
-    await expect(scr.locator('[data-incident-checklist][data-measuring="false"]')).toBeVisible();
+    const sheet = scr.locator('[data-procedure-note-sheet]');
+    await expect(sheet.locator('[data-procedure-note-full]')).toContainText('שלוש פעמים');
     await shot(page, 'note-open');
+    await sheet.getByRole('button', { name: 'חזרה' }).click();
+    await expect(sheet.locator('[data-procedure-note-full]')).toHaveCount(0);
+    await expect(scr.locator('[data-incident-checklist][data-measuring="false"]')).toBeVisible();
+  });
+
+  // ---------------------------------------------------------------- re-review 13.12: RH1 (density), RL10, RM3
+
+  test('a panel too low for one full row: one-line steps that open their sheet, never a cut row or an empty page (RH1)', async ({ page }) => {
+    await install(page, { steps: worstSteps('he'), note: LONG_NOTE });
+    await page.goto('about:blank');
+    await page.goto(url('/investigate/incidents/i1'));
+    const scr = page.locator('sw-app investigate-incidents');
+    await handlingPart(page);
+    await expect(scr.locator('[data-incident-checklist][data-measuring="false"]')).toBeVisible();
+    // the procedure's box lowered step by step until a full row no longer fits (the height differs per project: the phone's touch sizes)
+    const list = scr.locator('[data-incident-checklist][data-measuring="false"]');
+    let pinned = 0;
+    for (let h = 300; h >= 100 && !pinned; h -= 10) {
+      await scr.locator('incident-procedure').evaluate((el, px) => { (el as HTMLElement).style.flex = `0 0 ${px}px`; (el as HTMLElement).style.blockSize = `${px}px`; }, h);
+      await page.waitForTimeout(50);
+      await expect(list).toBeVisible();
+      if ((await list.getAttribute('data-density')) !== '0') pinned = h;
+    }
+    expect(pinned, 'a height where the panel steps down').toBeGreaterThan(0);
+    await expect(list.locator('[data-step]')).toHaveCount(1);
+    const fits = await list.evaluate((l) => {
+      const row = l.querySelector('.it')!.getBoundingClientRect();
+      return row.bottom <= l.getBoundingClientRect().bottom + 0.5;
+    });
+    expect(fits, 'the one-line row ends inside the list').toBe(true);
+    await shot(page, 'compact');
+    await list.locator('[data-step-open]').first().click();
+    await expect(scr.locator('[data-incident-step-sheet] [data-step-full]')).toBeVisible();
+  });
+
+  test('a required step a colleague unticked meanwhile: the change sheet asks for the reason on the refusal (RL10)', async ({ page }) => {
+    const w = await install(page);
+    for (const st of w.steps) Object.assign(st, { done: true, done_at: new Date().toISOString(), done_by: 'דנה' });
+    await page.goto('about:blank');
+    await page.goto(url('/investigate/incidents/i1'));
+    const scr = page.locator('sw-app investigate-incidents');
+    await handlingPart(page);
+    await expect(scr.locator('[data-incident-checklist][data-measuring="false"]')).toBeVisible();
+    Object.assign(w.steps[1], { done: false, done_at: null, done_by: null }); // a colleague unticked it; this page has not polled yet
+    await scr.locator('[data-incident-change-procedure]').click();
+    const sheet = scr.locator('[data-incident-procedure-sheet]');
+    await expect(sheet.locator('[data-procedure-option="builtin:fire"]')).toBeVisible({ timeout: 15_000 });
+    await expect(sheet.locator('[data-procedure-reason-box]')).toHaveCount(0);
+    await sheet.locator('[data-procedure-option="builtin:fire"]').click();
+    await sheet.locator('[data-procedure-change]').click();
+    await expect(sheet.locator('[data-procedure-reason-box]')).toContainText('צעד חובה אחד לא סומן');
+    await expect(sheet.locator('[data-procedure-change]')).toHaveAttribute('disabled', '');
+    await sheet.locator('[data-procedure-reason]').fill('התברר שזו שריפה');
+    await sheet.locator('[data-procedure-change]').click();
+    await expect(sheet).not.toHaveAttribute('open', '');
+    expect(w.reason).toBe('התברר שזו שריפה');
+  });
+
+  test('station jump held back while busy: the pill reads "אירוע חדש · מעבר", and the jump goes once the field is left (RM3)', async ({ page }) => {
+    await page.clock.install();
+    await install(page);
+    let open: string[] = [];
+    await page.route('**/api/v1/incidents/summary', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ enabled: true, open: open.length, latest_id: open[0] ?? null, latest_title: 'פריצה', open_ids: open, red_dot: 'active' }) }));
+    await page.addInitScript(() => { try { localStorage.setItem('sw.incidents.station.autoOpen', '1'); } catch { /* about:blank */ } });
+    await page.goto('about:blank');
+    await page.goto(url('/investigate/incidents'));
+    await expect(page.locator('sw-app investigate-incidents')).toBeAttached();
+    await page.clock.runFor(1_000);
+    // the operator is typing (a field of this station has the focus)
+    await page.evaluate(() => { const i = document.createElement('input'); i.id = 'rr-busy'; document.body.append(i); i.focus(); });
+    open = ['i1'];
+    await page.clock.runFor(16_000); // the next summary read
+    const pill = page.locator('sw-app [data-incident-pill][data-incident-jump="i1"]');
+    await expect(pill).toBeVisible();
+    await expect(pill).toContainText('אירוע חדש · מעבר');
+    await expect(page).not.toHaveURL(/incidents\/i1/);
+    await shot(page, 'jump-pill');
+    await page.evaluate(() => (document.getElementById('rr-busy') as HTMLInputElement).blur());
+    await page.clock.runFor(1_000); // within a second of the blocker ending
+    await expect(page).toHaveURL(/#\/investigate\/incidents\/i1/);
+    await expect(page.locator('sw-app [data-incident-jump]')).toHaveCount(0);
+  });
+
+  test('station jump: one tap on the pill goes while the operator is still busy (RM3)', async ({ page }) => {
+    await page.clock.install();
+    await install(page);
+    let open: string[] = [];
+    await page.route('**/api/v1/incidents/summary', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ enabled: true, open: open.length, latest_id: open[0] ?? null, latest_title: 'פריצה', open_ids: open, red_dot: 'active' }) }));
+    await page.addInitScript(() => { try { localStorage.setItem('sw.incidents.station.autoOpen', '1'); } catch { /* about:blank */ } });
+    await page.goto('about:blank');
+    await page.goto(url('/investigate/incidents'));
+    await expect(page.locator('sw-app investigate-incidents')).toBeAttached();
+    await page.clock.runFor(1_000);
+    await page.evaluate(() => { const i = document.createElement('input'); i.id = 'rr-busy'; document.body.append(i); i.focus(); });
+    open = ['i1'];
+    await page.clock.runFor(16_000);
+    await page.locator('sw-app [data-incident-jump="i1"]').click();
+    await expect(page).toHaveURL(/#\/investigate\/incidents\/i1/);
   });
 
   test('change the procedure while required steps are open: a reason is required and kept in the chain', async ({ page }) => {
