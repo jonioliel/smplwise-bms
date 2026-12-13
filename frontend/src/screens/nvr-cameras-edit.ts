@@ -371,7 +371,7 @@ function rawFields(c: StreamChange): Record<string, unknown> | null {
 
 /** PROVISION-H265-PROFILES-2640 (safety review): an entry recorded as an object - `unconfirmed` (changed during a write whose outcome was
  * unclear, not confirmed as ours: only "החזרת הערכים הנותרים" writes it back) or `not_restored` (an undo could not write it back). */
-export type ChangeMark = 'unconfirmed' | 'not_restored';
+type ChangeMark = 'unconfirmed' | 'not_restored';
 
 const markOf = (v: Record<string, unknown>): ChangeMark | undefined => (v.unconfirmed === true ? 'unconfirmed' : v.not_restored === true ? 'not_restored' : undefined);
 
