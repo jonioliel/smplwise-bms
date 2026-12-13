@@ -361,3 +361,21 @@ baselines may move). No end-to-end test of the MSE-group steps, of `canMoveToWeb
 - The decode notice appears only inside the "more" menu, never as a banner (as built).
 - The side rail's glass turns solid only during a decode shortage (as built: the plain step).
 - The kiosk wall is not part of this branch; it comes in the next version.
+
+## Pre-gate fix (gate-2640p1, train at 7a243d260)
+
+The pre-gate reported three places in `frontend/tests/evidence-wall-perf-2640.spec.ts`: two spec-lint findings (a style read right
+after a hover / a key press with no animation wait) and one failed assertion (the band tile's `box-shadow` was not `none`).
+
+Root cause of the failed assertion: test timing; the product is right. A tile fades its card shadow out when it starts to play (the
+host's `transition: box-shadow`), and `data-real="live"` is set at the start of that fade. The runner read the shadow mid-fade (alpha
+0.01-0.03, sub-pixel offsets); it ends at `none`. Fix: `settle(page)` before the three reads, and the mouse is moved off the tiles
+before the band read. No product change.
+
+Checks on the PC at 164a914dc (branch `pilot/WALL-PERF-2640-PREGATE-FIX`):
+
+- `scripts/gate/lint_spec_waits.py` on the spec: 0 findings.
+- `vite build`: exit 0.
+- The spec on desktop, tablet and mobile, 2 workers: 21 tests - 6 passed, 15 skipped, 0 failed. Desktop: 6 passed, 1 skipped (the
+  screenshots test runs on request only). Tablet and mobile: 7 skipped each - the wall tests skip below a 1200 px viewport by design.
+- NOT_RUN: the full suite, pixel baselines, the gate.
