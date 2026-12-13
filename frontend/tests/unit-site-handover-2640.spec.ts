@@ -211,7 +211,9 @@ test('tabs: the shell routes the row by tab; both screens draw the strip; the re
     expect(src, file).toContain('readinessHeading(offered, ');
   }
   const ho = readFileSync(path.join(SRC, 'screens', 'system-handover.ts'), 'utf8');
-  expect(ho).toContain("const crumbs = tabbed ? '' : tr('הגדרות');"); // one header for both tabs (the readiness page has no crumbs)
+  expect(ho).toContain("const crumbs = tabbed ? '' : tr('הגדרות');"); // the row's header: no crumbs (the readiness page has none)
+  expect(ho).toContain("const sub = tabbed ? '' :"); // and no description line (as the calendars row); the demo marker on the site line
+  expect(ho).toContain("${tabbed && !isApi() ? ` · ${hot('demo')}` : ''}</p>");
   expect(ho).toContain('this.phone ? PHONE_ROWS : tabbed ? TAB_ROWS : ROWS_PER_PAGE');
   expect(ho).not.toContain("crumbs=${tr('הגדרות')}");
   const ready = readFileSync(path.join(SRC, 'screens', 'system-readiness.ts'), 'utf8');
