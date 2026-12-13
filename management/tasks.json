@@ -39523,7 +39523,7 @@
       "2026-12-13: Registered as REVIEW, target 2.66 (stage 1 of idea 4; stage 2 = statistics and the priority queue, 2.67). The owner left the ideas page unanswered, so its recommendations apply (camera jump: per station, off by default). Branch pilot/ALARM-PROCEDURE-2660 pushed, not merged into any release branch. PC only: fakes, no device, no runner. Workstation results in the change note; acceptance test NOT_RUN as a catalog record."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "89ab5c0d4",
     "actual_cost_usd": null
   }
 ]
