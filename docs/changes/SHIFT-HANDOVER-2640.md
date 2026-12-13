@@ -159,7 +159,7 @@ shared PC limiter:
   sheet's body; the failure names the place) runs in 11 of the 18 tests: every ready, scoped, first-minute, acknowledge, end-of-shift and
   history state, worst cases included. The first pass found the worst case 23 px over on the phone (the card under the sheet) and the
   end-of-shift sheet 8 px over: fixed (phone card: four lines of notes, tighter padding; phone sheet: tighter form gap, 5rem notes field).
-- tsc (app) 0 errors; vite build OK; eslint on the changed files 0 errors; unused exports: nothing outside the baseline; design ratchet,
+- tsc (app) 0 errors; tsc of the two shift specs (narrow config) 0 errors in them; vite build OK; eslint on the changed files 0 errors; unused exports: nothing outside the baseline; design ratchet,
   i18n missing keys, lazy tags: no count above the baseline; impeccable detector on the five changed views: 0 findings. Backend: ruff clean,
   `gen_wire_types --check` OK, wire ratchet 894 = baseline, request strict 144 holds, error contract 0 legacy 422, backend i18n errors 0
   without English, API inventory regenerated (2010 routes).
@@ -189,13 +189,10 @@ Lead decisions applied as given (migration 0236 unchanged):
 
 - **Done:** every review item (M1-M3, L4-L12) and the owner's default-off decision, committed and pushed on `pilot/SHIFT-HANDOVER-2640`
   (backend 323d523a4, frontend 5087f393a, phone fit b2247a9c4, tests / evidence / docs / registry 4303f4938); results in section 6.
-- **Left:** the narrow type check of the two spec files after their last edit (the no-scroll helper, the stepped fake clock) was still
-  waiting for a limiter slot - NOT_RUN at this commit (Playwright ran both specs green). Then the lead's merge into the 2.64 train, where
-  `contracts/API_INVENTORY.md` is regenerated and migration contiguity holds.
-- **Next command** (from `frontend/`, through the limiter):
-  `bash <scratchpad>/run_heavy.sh npx tsc --noEmit -p <scratchpad>/tsconfig.shift-specs.json` (a config naming only
-  `tests/evidence-shift-handover-2640.spec.ts` and `tests/unit-shift-handover-2640.spec.ts` on top of `tsconfig.tests.json`; the errors
-  it reports outside these two files are the narrow config's missing globals, not this branch).
+- **Left:** nothing on this branch. The narrow type check of the two spec files ran at 17:19 after their last edit: 0 errors in them (the
+  12 it reports sit in 7 unrelated app files - the narrow config's missing globals such as `__ARX_BUILD__` and `import.meta.glob`). Next is
+  the lead's merge into the 2.64 train, where `contracts/API_INVENTORY.md` is regenerated and migration contiguity holds.
+- **Next command:** none for this row; at the train, `python scripts/api_inventory.py` after the merge, then the train's gate.
 
 ## 7. Not built (later slices)
 
