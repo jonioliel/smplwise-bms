@@ -14,7 +14,7 @@ device contact, the runner not used in phase A. **2.64.0 publishing is NOT appro
 pass (SITE-HANDOVER-2640's settings column row broke the 8-row headroom of owner decision 402) is fixed by the lead's decision (a), per
 owner rule 402: the handover report is the second tab of the readiness row, on `fix/SITE-HANDOVER-TABS-2640`, merged here (section 4.3).
 Everything else passed on the PC or is explained (environment / load flakes that passed alone, the expected UI-bundle and tag rows;
-section 4). The final 2.63.2 head is merged at its tag (section 6 step 1).
+section 4). The released 2.63.2 (tag target `5a7727406`) is merged in `22d00b5d7` and re-checked (section 4.4).
 
 ## 1. Contents
 
@@ -23,7 +23,7 @@ section 4). The final 2.63.2 head is merged at its tag (section 6 step 1).
 | 1 | `HA-2701-READY-2640` | `d7065e00a` | `1c3ab802e` | Home Assistant 2027.1 readiness (change note `docs/changes/HA-2701-READY-2640.md`): health check `wiskey_requirements` (orange, administrators' report only, no bell, no banner) when a known core pin (`services/ha_requirements.py` `CORE_PINS`: 2026.12.2 -> cryptography 50.0.2, 2027.1 -> 51.0.1, read from core `dev` on 2026-12-11 - must be re-checked at 2027.1.0b0 and 2027.1.0) breaks a ceiling of the installed WisKey manifest's `requirements`; the advance warning (`when: next`) says "do not upgrade to the next platform version until an updated WisKey is installed"; the running-version problem (`when: now`) wins. Compat scan: `trigger_behavior_legacy` (`options.behavior` `any` / `last`), shown in Settings › Automations. No setting, no route, no wire model, nothing stored |
 | 2 | `SETTINGS-SPLIT-2640` | `090c3974f` | `1c3ab802e` | Frontend only (change note `docs/changes/SETTINGS-SPLIT-2640.md`): every settings tab's rows move into `screens/system-diagnostics-<tab>-view.ts`, imported last by the tab's chunk; `SystemDiagnostics.tabViews` registry; the settings screen's own chunk 592,940 -> 364,125 source bytes (`OWN_BUDGET` 621,000 -> 383,000), the first settings page about 40 % lighter. Markup unchanged by design |
 | 3 | `RECORDING-PROOF-2640` | `9d6545b87` | `1c3ab802e` | The nightly recording proof (change note `docs/changes/RECORDING-PROOF-2640.md`): per camera and night, gaps and days kept against the target (read-only record search / day lists, one camera per pass every 15 s, `PeriodicWorker` `recording-proof`); storage card, settings card (Settings › Health and jobs), orange health item, notification source `recording.proof`, building-report section `recording`, monthly certificate PDF; six routes `/recording-proof*`; migration `0234_recording_proof.sql` (table `recording_proof_days`). **Default ON** (section 4.2) |
-| 4 | `SITE-HANDOVER-2640` | `f656c116e` | `1c3ab802e` | The site handover PDF and the equipment register (change note `docs/changes/SITE-HANDOVER-2640.md`, owner-approved 12.12 with two changes: the logo band on every page; device serials stored as read from the device, a typed serial wins): Settings › Handover, six routes (`/reports/handover*`, `/equipment-register*`), permission `reports.handover`, 11 `handover.*` settings, health check `warranty`, the serial read on the existing discovery paths (`autosync.sync_cameras`, Provision-ISR `<sn>` kept out of the cached info). Migration `0234_equipment_register.sql` on the branch, **`0235_equipment_register.sql` in the train** (section 2.2) |
+| 4 | `SITE-HANDOVER-2640` | `f656c116e` | `1c3ab802e` | The site handover PDF and the equipment register (change note `docs/changes/SITE-HANDOVER-2640.md`, owner-approved 12.12 with two changes: the logo band on every page; device serials stored as read from the device, a typed serial wins): Settings › Readiness and handover, the Handover tab (section 4.3; first a row of its own), six routes (`/reports/handover*`, `/equipment-register*`), permission `reports.handover`, 11 `handover.*` settings, health check `warranty`, the serial read on the existing discovery paths (`autosync.sync_cameras`, Provision-ISR `<sn>` kept out of the cached info). Migration `0234_equipment_register.sql` on the branch, **`0235_equipment_register.sql` in the train** (section 2.2) |
 
 Routes: twelve new (`scripts/api_inventory.py`: 2014 routes, 2002 at 2.63.2). Migrations: two added (235 files, last
 `0235_equipment_register.sql`), both additive. Bridge: unchanged (0.10.12). Wire: two new families (`RecordingProof`, `SiteHandover`),
@@ -54,7 +54,9 @@ Then on the release branch:
 | `0c1fa97f5` | merge of `fix/SITE-HANDOVER-TABS-2640` at `f4803b97e`: the evidence column check counts the rows the session is offered (`22002f768`); the handover tab under the strip scrolled the shell by 52 px at 1440x900 - first fit (no crumbs, a 7-row register page, a wider report column); no conflict |
 | `29e1fda90` | merge at `448ae3e36`: the wider report column made the register's table scroll sideways by 8 px - the column is 7 x s-10 again and the handover tab takes the row's header (no description line either); no conflict |
 | `b8119df27` | merge at `91acebd2d`: the row note's section 7 (`docs/changes/SITE-HANDOVER-2640.md`) and the evidence screenshots; no conflict |
-| (this commit) | this note's second pass; registry: `RELEASE-2640-ALL`'s blocker cleared with an evidence line, `SITE-HANDOVER-2640` an evidence line; views regenerated, LF |
+| `ea0651337` | this note's second pass; registry: `RELEASE-2640-ALL`'s blocker cleared with an evidence line, `SITE-HANDOVER-2640` an evidence line; views regenerated, LF |
+| `22d00b5d7` | merge of v2.63.2 (`release/2632-all` `5a7727406`, the tag target: the gate note on top of the gated code `17f7a0e14`; lead go 2026-12-13). Conflicts: CHANGELOG (2.64.0 above 2.63.2's final entry), `system-diagnostics.ts` (the train's version; FIX-2632-REVIEW's media-tab change carried into the split `system-diagnostics-media-view.ts`: `sync(h, force)` with the confirm dialog, the "write all streams again" button `data-sync-force`, `syncFailedText` in the summary and the tab's message after the reload), the registry (three-way by id: FIX-2632-REVIEW and COLORFIX-FRAME-2633 with their R-/AT- rows added, nothing changed on both sides) and the views; section 4.4 |
+| (this commit) | the CHANGELOG's handover line points at the readiness row's tab ("Settings › Readiness and handover, the Handover tab"); this note's third pass; registry: `RELEASE-2640-ALL` an evidence line; views regenerated, LF |
 
 The registry conflicts (every row appended at the end of `management/tasks.json`, `requirements.json` and `test_catalog.json`): resolved
 by a three-way merge by `id` from the stage-1 / 2 / 3 files - every row of both sides kept, no row changed by both sides, nothing dropped
@@ -254,6 +256,28 @@ search is desktop-only). An earlier pass at `5f36872e9` also ran `layout-setting
 passed. Under load Playwright's own preview start (30 s) timed out twice; the evidence runs then used a preview started beforehand on
 `127.0.0.1` (`SW_BASE_URL`).
 
+### 4.4 After the v2.63.2 merge (`22d00b5d7`)
+
+2.63.2 brings FIX-2632-REVIEW (the forced stream sync, the sync summary naming a recorder it left unbuilt, health and wizard texts),
+COLORFIX-FRAME-2633 (the colour fix no longer drops the frame after a keyframe) and the NMC-VIDEO-2632 follow-ups; no migration (0233 ->
+0234 -> 0235 stay contiguous, `GUARDED_MIGRATIONS` unchanged), no new route (`scripts/api_inventory.py` regenerated: 2014 routes, file
+unchanged). The only code conflict was the media tab, which SETTINGS-SPLIT had moved out of `system-diagnostics.ts` (see the merge row).
+Results on the PC at `22d00b5d7` (heavy runs through the PC limiter, one slot, sequential):
+
+| check | result |
+|---|---|
+| backend pytest, 20 files: 2.63.2's suites (`test_colorfix_frame_2633`, `test_fix_2632_review`, `test_release_2632_fixes_together`, `test_color_flag_2620`, `test_color_followup_2621`, `test_provision_wiring`, `test_nmc_video_2632`) + the files both sides touched or read (`test_autosync`, `test_go2rtc_stream_sync_2436`, `test_go2rtc_owned_streams`, `test_go2rtc_big_media`, `test_health_go2rtc_2430`, `test_health_report`, `test_health_report_char_2450`, `test_setup_wizard`, `test_exports`) + this train's (`test_ha2701_ready_2640`, `test_recording_proof_2640`, `test_site_handover_2640`, `test_migrations`); venv, `SW_WIRE_STRICT=1`, `-p no:xdist -o addopts=""` | **466 passed, 3 skipped** (1605 s) |
+| `tsc` app / tests | exit 0 / exit 0 |
+| `npm run lint` | exit 0 |
+| eslint on `system-diagnostics.ts`, `system-diagnostics-media-view.ts` | exit 0 |
+| unit: `unit-fix-2632-review`, `unit-settings-split-2640`, `unit-settings-index`, `unit-site-handover-2640`, `unit-recording-proof-2640`, `unit-i18n-en-ratchet-2490`, `unit-shell-lazy-2436`, `unit-entry-diet-2610` | **55 passed** |
+| vite build / bundle budget | exit 0 / exit 0 |
+| `node scripts/i18n_missing_keys.mjs --ratchet` | exit 0 (keys 34,109, hard-coded 0; `EN_RATCHET.json` unchanged) |
+| `project_status.py --write` | PASS (939 tasks) |
+
+NOT_RUN after this merge: the evidence specs of the media tab (no spec drives the new "write all streams again" button; 2.63.2's own
+gate covered it on its layout), the full suites (phase B gate).
+
 ## 5. Registry rows added by this train
 
 - `RELEASE-2640-ALL` (IN_PROGRESS): this train.
@@ -267,10 +291,9 @@ passed. Under load Playwright's own preview start (30 s) timed out twice; the ev
 The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by this train.
 
 0. Done: the open defect of the first pass (section 4.3) is fixed and merged; the branch is pushed.
-1. 2.63.2 is released (lead, 2026-12-13: its gate 2632r2 at `17f7a0e14` passed, the publish under way). When the lead names the v2.63.2
-   tag target, the train builder merges that `release/2632-all` head into `release/2640-all` (`--no-ff`) before the build, so the
-   CHANGELOG's rollback target 2.63.2 stays right; until then only what is already in the train is merged. At this push
-   `origin/release/2632-all` was `17f7a0e14` (not merged). When
+1. Done: 2.63.2 is released (its gate 2632r2 at `17f7a0e14` passed) and its tag target `5a7727406` (tag `v2.63.2`) is merged here in
+   `22d00b5d7`, so the CHANGELOG's rollback target 2.63.2 is the real release (section 4.4). A later docs-only `release/2632-all` commit
+   (the "published" note) is merged the same way. When
    `pilot/H265-FIRST-2640` is ready, the lead merges it the same way (`--no-ff`, its change note first) and re-runs the PC checks it touches.
    **Migration numbers for the next 2.64 rows** (lead, 2026-12-13): 0234 = RECORDING-PROOF, 0235 = SITE-HANDOVER (both in this train).
    First plan: H265-FIRST takes 0236 if it needs one; the later rows (SHIFT-HANDOVER-2640, VIEWING-REPORT-2640, WHATS-NEW-2640,
@@ -325,7 +348,9 @@ SITE-HANDOVER `be021eaea` (with the renumbered 0235 and both guards; the lint fi
 `29e1fda90`, `0c1fa97f5`, `5f36872e9`, `c68c6ca05` go with it - revert those first, in that order). The tabs alone revert with those five
 merges (the row then has its own settings row again and breaks the headroom rule - section 4.3). Reverting RECORDING-PROOF
 alone leaves 0234 guarded with no file (harmless: the guard reads files only) - drop `"0234"` from `GUARDED_MIGRATIONS` too. The version
-bump and the registry commits are reverted by hand if the whole train is dropped. Both migrations are additive (new tables only; each
+bump and the registry commits are reverted by hand if the whole train is dropped. The v2.63.2 merge `22d00b5d7` is the released base and
+is not reverted; if SETTINGS-SPLIT is reverted, FIX-2632-REVIEW's media-tab change (in `system-diagnostics-media-view.ts`) goes back
+into `system-diagnostics.ts` by hand, like NMC-VIDEO-2632's answer-wait row. Both migrations are additive (new tables only; each
 carries its rollback note): 2.63.x never reads `recording_proof_days` or `equipment_register`, and the `recording_proof.settings` /
 `handover.*` settings stay in the settings table unread. An installation goes back to 2.63.2 by restoring the "auto-pre-upgrade" backup
 "before upgrade 2.63.2 -> 2.64.0" (or to 2.63.1 the same way if 2.63.2 is never installed).
