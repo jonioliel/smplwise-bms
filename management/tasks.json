@@ -39520,7 +39520,7 @@
       "Branch pilot/WALL-PERF-2640 (from release/2632-all), change note docs/changes/WALL-PERF-2640.md, frontend unit and evidence tests"
     ],
     "evidence": [
-      "docs/changes/WALL-PERF-2640.md: site measurements (read-only) and the checks run on the PC 2026-12-13 - review round: unit 111 passed + 1 unrelated spec that passed when run alone (3 passed), evidence 98 passed / 4 skipped on the desktop project; the built branch measured on the real wall (read-only); pixel baselines NOT_RUN"
+      "docs/changes/WALL-PERF-2640.md: site measurements (read-only) and the checks run on the PC 2026-12-13 - review round: unit 111 passed + 1 unrelated spec that passed when run alone (3 passed), evidence 98 passed / 4 skipped on the desktop project; the built branch measured on the real wall (read-only); pixel baselines NOT_RUN; MSE-group addition: unit 49 passed, evidence 98 passed / 4 skipped again, the rule itself unit-tested only"
     ],
     "owner": null,
     "commit": null,

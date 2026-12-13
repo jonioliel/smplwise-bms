@@ -996,6 +996,22 @@ export class SwCameraTile extends LitElement {
     return this.mark ? html`<span class="evring" aria-hidden="true"></span><span class="mark" data-tile-mark>${this.mark}</span>` : nothing;
   }
 
+  /** WALL-PERF-2640 (MSE group): the transport this tile's player plays over right now ('' while it does not play), whether an MSE
+   * tile could play over WebRTC instead, and the request to do so (sw-live-player `canMoveToWebrtc` / `moveToWebrtc`). */
+  private get player(): (HTMLElement & { transport: string; status: string; canMoveToWebrtc: boolean; moveToWebrtc(): boolean }) | null {
+    return this.renderRoot?.querySelector?.('sw-live-player') ?? null;
+  }
+  get playingTransport(): string {
+    const p = this.player;
+    return p && p.status === 'playing' ? p.transport : '';
+  }
+  get canMoveToWebrtc(): boolean {
+    return this.player?.canMoveToWebrtc ?? false;
+  }
+  moveToWebrtc(): boolean {
+    return this.player?.moveToWebrtc() ?? false;
+  }
+
   render() {
     const off = this.state === 'offline' || this.state === 'forbidden' || this.state === 'unknown';
     if (off) {

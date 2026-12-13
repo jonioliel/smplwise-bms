@@ -244,6 +244,8 @@ export class SwLivePlayer extends LitElement {
   private edgeJumps = 0;
   private edgeJumped = 0;
   private mseDry = 0;
+  /** WALL-PERF-2640 (MSE group): the reconnect being started skips the remembered working step (`moveToWebrtc`) */
+  private webrtcFirst = false;
   private freezeGrows = 0;
   private freezeAhead = 0;
   private starvedWarnAt = -Infinity;
@@ -1033,6 +1035,25 @@ export class SwLivePlayer extends LitElement {
     this.connect();
   }
 
+  /** WALL-PERF-2640 (MSE group): this player plays over MSE and its own plan would start on WebRTC - the choice allows it, this tab
+   * does not remember WebRTC as unreachable, and the stream is not one this browser plays over MSE only (H.265). */
+  get canMoveToWebrtc(): boolean {
+    if (this.transport !== 'mse' || this.mode === 'mse' || this.recorded || !!this.wsUrl || webrtcUnreachable()) return false;
+    const natural = this.laddered
+      ? orderForH265(decodeLadder(this.plan), this.encoding, h265Support(), this.mode, this.h265Policy)
+      : this.cameraId ? orderForH265(lanLadder(this.profile, this.mode, this.autoProfile), this.encoding, h265Support(), this.mode, this.h265Policy) : [];
+    return natural[0]?.transport === 'webrtc';
+  }
+
+  /** WALL-PERF-2640 (MSE group): the wall asks this MSE tile to play over WebRTC - a fresh connection that starts at the top of the
+   * plan, whatever step this tab remembers as the one that worked. A WebRTC miss falls back to MSE the usual way. False = not moved. */
+  moveToWebrtc(): boolean {
+    if (!this.canMoveToWebrtc) return false;
+    this.webrtcFirst = true;
+    this.reconnect();
+    return true;
+  }
+
   /** LAN / Ingress: the fallback chain of a live catalogue camera, a remembered working step first. */
   private buildChain() {
     this.chainIndex = 0;
@@ -1042,7 +1063,8 @@ export class SwLivePlayer extends LitElement {
       return;
     }
     const natural = lanLadder(this.profile, this.mode, this.autoProfile);
-    const remembered = rememberedStep(this.cameraId, this.profile, this.mode);
+    const remembered = this.webrtcFirst ? null : rememberedStep(this.cameraId, this.profile, this.mode);
+    this.webrtcFirst = false;
     this.chain = orderLadder(natural, remembered);
     this.chainRemembered = !!remembered && sameStep(this.chain[0], remembered) && !sameStep(natural[0], remembered);
     this.chainConnectFailed = false;

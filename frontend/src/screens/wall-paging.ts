@@ -264,6 +264,9 @@ export const RECOVER_MAX_MS = 30 * 60_000;
 export const STREAM_REPORTS = 3;
 export const STREAM_QUIET_MS = 60_000;
 const WALL_WIDE_MIN = 3;
+/** the MSE tiles of a page are a group of their own from this many, when this part of them is starved */
+export const MSE_GROUP_MIN = 3;
+const MSE_GROUP_PART = 2 / 3;
 const SHARE_GAIN = 0.05;
 // two missed rounds (a report comes every 15 s) and a tile's row of reports starts again
 const ROUND_GAP_MS = 40_000;
@@ -278,8 +281,14 @@ export function shedLive(live: number): number | null {
   return live <= SHED_MIN_LIVE ? null : Math.max(SHED_MIN_LIVE, Math.floor((live * 2) / 3));
 }
 
-/** What a report led to: the plain look, fewer live tiles, a tile marked for its own stream, the last step given back; null = nothing. */
-export type ShortageStep = 'lean' | 'shed' | 'stream' | 'stalled' | null;
+/** How many starved tiles make the MSE tiles of a page starved as a group of `mse` (null: too few tiles to be a group). */
+export function mseGroupWide(mse: number): number | null {
+  return mse >= MSE_GROUP_MIN ? Math.ceil(mse * MSE_GROUP_PART - 1e-9) : null;
+}
+
+/** What a report led to: the plain look, fewer live tiles, a tile marked for its own stream, the last step given back, the starved
+ * MSE tiles asked to play over WebRTC (`moving`), the starved MSE tiles turned into stills (`still`); null = nothing. */
+export type ShortageStep = 'lean' | 'shed' | 'stream' | 'stalled' | 'mse-move' | 'mse-still' | null;
 
 export class DecodeShortage {
   /** the plain look is on */
@@ -291,6 +300,13 @@ export class DecodeShortage {
   /** the wait before a step up; doubles when the shortage returns after one */
   recoverMs = RECOVER_MS;
 
+  /** MSE-group step 2: these tiles show their refreshing still (the WebRTC tiles stay live) */
+  still: ReadonlySet<string> = new Set();
+  /** MSE-group step 1, the last one taken: the tiles the wall is to move to WebRTC */
+  moving: readonly string[] = [];
+
+  /** tiles already asked to move to WebRTC: a second shortage of theirs is answered with stills */
+  private moved = new Set<string>();
   /** tiles whose own stream is the trouble -> when they last said so */
   private marked = new Map<string, number>();
   private starved = new Map<string, { at: number; share: number | null }>();
@@ -304,7 +320,7 @@ export class DecodeShortage {
   private history: (number | undefined)[] = [];
 
   get active(): boolean {
-    return this.lean || this.ceiling != null;
+    return this.lean || this.ceiling != null || this.still.size > 0;
   }
 
   /** this tile is marked for its own stream */
@@ -312,8 +328,15 @@ export class DecodeShortage {
     return this.marked.has(id);
   }
 
-  /** A live tile said `starved` (`share` = the part of its frames it decoded, when the player knows). `live` = the page's live set. */
-  report(id: string, live: ReadonlySet<string>, now: number, share: number | null = null): ShortageStep {
+  /** A live tile said `starved` (`share` = the part of its frames it decoded, when the player knows). `live` = the page's live set;
+   * `mse` = its tiles that play over MSE right now -> can this one be asked to play over WebRTC instead (the camera's plan starts
+   * there and the wall's transport allows it).
+   * The MSE group (lead, 13.12, after the mixed wall measured at the site): the page is NOT short as a whole, but its MSE tiles are -
+   * at least MSE_GROUP_MIN of them and two thirds starved. That is this device's MSE path, not those cameras: never marked per
+   * stream. Step 1 asks the starved ones that can to move to WebRTC; a tile that was asked and is starved again (on either
+   * transport), or cannot move, becomes a refreshing still - the WebRTC tiles stay live. One bad MSE stream among healthy MSE tiles
+   * is still its own stream's matter. */
+  report(id: string, live: ReadonlySet<string>, now: number, share: number | null = null, mse: ReadonlyMap<string, boolean> = new Map()): ShortageStep {
     if (!live.has(id)) return null;
     if (this.marked.has(id)) {
       this.marked.set(id, now);
@@ -332,7 +355,24 @@ export class DecodeShortage {
     if (this.starved.size < counted && now - this.collectFrom < SHED_COLLECT_MS) return null;
     this.collectFrom = null; // weighed now; the next report opens the next round
     if (this.starved.size < wallWide(counted)) {
-      // not the page: the tiles that keep saying so have their own trouble
+      // not the page. Its MSE tiles as a group? (a tile moved off MSE that is starved again still belongs to them)
+      const group = [...live].filter((cam) => !this.marked.has(cam) && (mse.has(cam) || (this.moved.has(cam) && this.starved.has(cam))));
+      const hit = group.filter((cam) => this.starved.has(cam));
+      const need = mseGroupWide(group.length);
+      if (need != null && hit.length >= need) {
+        if (this.recovered) {
+          this.recoverMs = Math.min(RECOVER_MAX_MS, this.recoverMs * 2);
+          this.recovered = false;
+        }
+        const move = hit.filter((cam) => mse.get(cam) === true && !this.moved.has(cam));
+        const stills = hit.filter((cam) => !move.includes(cam));
+        this.settle(now);
+        if (stills.length) this.still = new Set([...this.still, ...stills]);
+        for (const cam of move) this.moved.add(cam);
+        this.moving = move;
+        return move.length ? 'mse-move' : 'mse-still';
+      }
+      // not the group either: the tiles that keep saying so have their own trouble
       const own = [...this.starved.keys()].filter((cam) => (this.rounds.get(cam)?.n ?? 0) >= STREAM_REPORTS);
       for (const cam of own) {
         this.marked.set(cam, this.starved.get(cam)!.at);
@@ -384,9 +424,16 @@ export class DecodeShortage {
       }
     }
     if (now - Math.max(this.quietSince, this.stepAt) < this.recoverMs) return changed;
-    if (!this.active) return changed;
+    if (!this.active) {
+      this.moved.clear(); // a long quiet after a move: the next MSE-group shortage starts with a move again
+      return changed;
+    }
     if (this.ceiling != null) this.ceiling = this.history.pop();
-    else this.lean = false;
+    else if (this.still.size) {
+      // the stills play again, and may be asked to move once more; a relapse doubles the wait as any other
+      this.still = new Set();
+      this.moved.clear();
+    } else this.lean = false;
     this.recovered = true;
     this.stalled = false;
     this.before = null;
@@ -408,6 +455,9 @@ export class DecodeShortage {
   reset(): void {
     this.lean = false;
     this.ceiling = undefined;
+    this.still = new Set();
+    this.moving = [];
+    this.moved.clear();
     this.marked.clear();
     this.stalled = false;
     this.recoverMs = RECOVER_MS;

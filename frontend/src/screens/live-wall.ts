@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { toggled } from '../components/sw-toggle';
 import '../components/sw-page';
 import '../components/sw-camera-tile';
+import type { SwCameraTile } from '../components/sw-camera-tile';
 import '../components/sw-button';
 import '../components/sw-field';
 import '../components/sw-icon';
@@ -1596,10 +1597,12 @@ export class LiveWall extends LitElement {
     const onWall = new Set(this.liveOrder);
     for (const id of [...this.wanted]) if (!onWall.has(id)) this.wanted.delete(id);
     const cap = Math.min(this.liveCap, this.ceiling ?? this.liveCap, this.shortage.ceiling ?? this.liveCap);
-    const wanted = new Set([...this.wanted].filter((id) => !this.refused.has(id)));
+    // WALL-PERF-2640 (MSE group): the starved MSE tiles that became stills hold no live slot (the WebRTC tiles keep theirs)
+    const off = (id: string) => this.refused.has(id) || this.shortage.still.has(id);
+    const wanted = new Set([...this.wanted].filter((id) => !off(id)));
     const next = typeof IntersectionObserver === 'undefined'
-      ? new Set(this.liveOrder.filter((id) => !this.refused.has(id)).slice(0, cap))
-      : allocateLive(this.liveOrder, wanted, this.liveSet, cap);
+      ? new Set(this.liveOrder.filter((id) => !off(id)).slice(0, cap))
+      : allocateLive(this.liveOrder, wanted, new Set([...this.liveSet].filter((id) => !off(id))), cap);
     if (!sameSet(next, this.liveSet)) this.liveSet = next;
   }
 
@@ -1628,13 +1631,34 @@ export class LiveWall extends LitElement {
     const el = e.composedPath().find((n) => n instanceof HTMLElement && n.dataset?.cam) as HTMLElement | undefined;
     const id = el?.dataset.cam;
     if (!id) return;
-    const step = this.shortage.report(id, this.liveSet, performance.now(), typeof d.share === 'number' ? d.share : null);
+    const step = this.shortage.report(id, this.liveSet, performance.now(), typeof d.share === 'number' ? d.share : null, this.mseTiles());
     if (!step) return;
+    if (step === 'mse-move') {
+      const moved = this.shortage.moving.filter((cam) => this.tileOf(cam)?.moveToWebrtc()).length;
+      console.warn('live wall: the MSE tiles of this page are not decoded well on this device;', moved, 'asked to play over WebRTC');
+    } else if (step === 'mse-still') console.warn('live wall: the MSE tiles of this page are not decoded well on this device;', this.shortage.still.size, 'show stills, the WebRTC tiles stay live');
+    else
     if (step === 'lean') console.warn('live wall: this device does not keep up with', this.liveSet.size, 'live tiles; plain tiles first');
     else if (step === 'shed') console.warn('live wall: this device does not keep up with', this.liveSet.size, 'live tiles; keeping', this.shortage.ceiling);
     else if (step === 'stream') console.warn('live wall: one stream is not decoded well on this device while the page is fine; nothing is taken off');
     else console.warn('live wall: fewer live tiles did not help; the step is given back and nothing further is taken');
     this.shortageChanged();
+  }
+
+  private tileOf(id: string): SwCameraTile | null {
+    return [...(this.renderRoot?.querySelectorAll<SwCameraTile>('sw-camera-tile[data-cam]') ?? [])].find((t) => t.dataset.cam === id) ?? null;
+  }
+
+  /** WALL-PERF-2640 (MSE group): the live tiles that play over MSE right now -> can this one play over WebRTC instead. The wall's own
+   * transport choice decides first (an explicit MSE wall moves nothing). */
+  private mseTiles(): Map<string, boolean> {
+    const out = new Map<string, boolean>();
+    const wall = this.tech?.transport ?? 'auto';
+    for (const t of this.renderRoot?.querySelectorAll<SwCameraTile>('sw-camera-tile[data-cam]') ?? []) {
+      const id = t.dataset.cam;
+      if (id && this.liveSet.has(id) && t.playingTransport === 'mse') out.set(id, wall !== 'mse' && t.canMoveToWebrtc);
+    }
+    return out;
   }
 
   private shortageChanged() {
@@ -2787,7 +2811,7 @@ export class LiveWall extends LitElement {
     void this.shortageRev;
     if (!this.shortage.active) return nothing;
     const ceiling = this.shortage.ceiling;
-    const fewer = ceiling != null && this.liveOrder.length > ceiling;
+    const fewer = (ceiling != null && this.liveOrder.length > ceiling) || this.shortage.still.size > 0;
     return html`<br /><span data-wall-shed-note data-wall-shed=${fewer ? 'fewer' : 'plain'}>${fewer
       ? tr('במכשיר הזה אין די כוח פענוח לכל המצלמות בעמוד: {live} חיות, השאר תמונות מתרעננות', { live: this.liveSet.size })
       : tr('במכשיר הזה אין די כוח פענוח לעמוד הזה: האריחים מוצגים במראה פשוט')} · <button type="button" class="nlink" data-wall-shed-retry @click=${() => this.retryAllLive()}>${tr('נסה שוב את כולן')}</button></span>`;

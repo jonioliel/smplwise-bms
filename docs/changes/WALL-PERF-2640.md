@@ -194,17 +194,45 @@ step); the steps happen on their own in real Chrome over both transports; the MS
 rule - 30 % dropped OR a slow playhead - sat exactly on the plain step's 30 % dropped at 0.73 of real time and only a minority
 reported; the final rule multiplies the two, and the wall then took the step that brought 24 pictures a second).
 
-Known from run 3: on a mixed wall the WebRTC tiles recover with the plain step while a few MSE tiles stay starved. By the
-wall-wide rule they are a small stable set: marked on their chip ("not decoded well on this device"), nothing is shed. The words
-are true, but the cause there is the device, not those streams; taking tiles off would have helped them (run 2). Left as the
-lead's decision stands; a rule that also counts "every MSE tile of the page is starved" is a possible follow-up.
+Known from run 3: on a mixed wall the WebRTC tiles recover with the plain step while a few MSE tiles stay starved. Under the
+wall-wide rule alone they were a small stable set and were marked per stream, though the cause was the device. Answered by the
+MSE-group rule below.
+
+### The MSE group (lead, 13.12, second addition)
+
+`DecodeShortage.report` now also takes the live tiles that play over MSE right now (and whether each could play over WebRTC).
+When the page is NOT short as a whole but its MSE tiles are - at least 3 MSE tiles and two thirds of them starved inside the
+window (`mseGroupWide`) - that is this device's MSE path, not those cameras, and nothing is marked per stream:
+
+1. The starved MSE tiles that can are asked to play over WebRTC (`sw-live-player.moveToWebrtc()`: a fresh connection from the
+   top of the plan, skipping the remembered working step; a WebRTC miss falls back to MSE the usual way). "Can" = the wall's
+   transport is not an explicit MSE, this tab does not remember WebRTC as unreachable, and the camera's own plan starts on WebRTC
+   (not an H.265 stream this browser plays over MSE only). There is no separate WebRTC quota on the wall; the page's live cap
+   is unchanged by a move. Nothing is shown for this step (no note: nothing was taken).
+2. A tile that was asked and is starved again - back on MSE or over WebRTC - or that cannot move, becomes a refreshing still
+   (`DecodeShortage.still`; `reallocate` gives it no live slot). The WebRTC tiles and the healthy MSE tiles stay live.
+3. The same note in the menu (the real number of live tiles), the same retry, way back (3 quiet minutes, the stills play again and
+   may be asked to move once more) and back-off (a relapse doubles the wait up to 30 minutes); a page / layout / mode / camera-set
+   change resets it.
+
+A wall-wide shortage is weighed first (a page whose every tile is on MSE takes the plain look and the two-thirds steps as before).
+One bad MSE stream among healthy MSE tiles, fewer than two thirds, or fewer than 3 MSE tiles are still the stream's own matter.
+
+After this addition, on the real wall (same read-only way): forced MSE - plain step at 57 s, 31 -> 20 at 102 s, then 24.4 fps
+steady (as before; that is the wall-wide path). WebRTC wall, run 4 - all 31 tiles came up on WebRTC, 9-14 fps at open, plain
+step at 56 s, then 24.0-25.8 fps on all 31 with 0 PLI for 130 s. Run 5 was disturbed: twice (at about 61 s and 120 s) every
+stream of the page dropped at once and the page's camera count moved 31 -> 29 -> 28 -> 31, so the shortage state was reset each
+time (as it should on a camera-set change); the cause was not established (nothing on this side reloads streams; the page was
+not reloaded). It ended as a mixed wall, 26 WebRTC + 5 MSE: all were starved, the plain step was taken, and both kinds recovered
+(WebRTC 24-25, MSE 14-24.5 fps). So the MSE-group steps themselves did NOT fire on the real wall in these runs: they are covered
+by unit tests only.
 
 Not measured on the real wall: the way back (3 minutes; the sessions were kept short), the floors and focus modes, a second
 viewing device, an idle PC.
 
 ## Tests
 
-- `frontend/tests/unit-wall-perf-2640.spec.ts` (Node only, 37 tests): the measured WebRTC signatures and what is never judged;
+- `frontend/tests/unit-wall-perf-2640.spec.ts` (Node only, 49 tests): the measured WebRTC signatures and what is never judged;
   loss as its own answer (lost up, lost down, NACK); the row of three (a not-judged sample breaks it, the window after a loss is not
   counted); the MSE measure with the real wall's numbers, the crawl with data in hand, edge jumps as unplayed seconds, a stall then
   a burst, a link that stalls and bursts in every window, a buffered gap, hidden / paused / first / short, no frame statistics, the
@@ -212,7 +240,11 @@ viewing device, an idle PC.
   moves the page and is marked, two broken streams on a 6-tile wall, a mark that goes quiet, fewer than 3 tiles; a real shortage
   down to the floor, the settle, a step that did not help is given back and the page is weighed afresh later, progress by a smaller
   share; the way back (3 minutes, the order, a report restarts the wait), the back-off 6 / 12 / 24 / 30 / 30, retry clears both,
-  reset clears everything, and what the state's key follows.
+  reset clears everything, and what the state's key follows. The MSE group (12 tests): the two-thirds-of-three threshold; 5 MSE
+  tiles of 31 all starved are asked to move and never marked; the move did not help -> stills, WebRTC tiles untouched; a moved
+  tile that is healthy leaves the group; tiles that cannot move -> stills at once; a mix of both; 3 of 5 and ONE bad MSE stream
+  among healthy MSE tiles stay per stream; two MSE tiles are no group; wall-wide is weighed first; the way back, the doubled
+  wait, retry and reset; a later wall-wide shortage of the rest.
 - `frontend/tests/evidence-wall-perf-2640.spec.ts` (built app, mocked API, a fake media stack whose decode CAPACITY is a number and
   which can carry streams that are starved whatever the load; 6 tests + the on-request screenshots):
   1. 12 live tiles on a device that decodes 9: caps on 12 playing tiles and no blur over the picture (counted over 12 tiles - the
@@ -243,6 +275,12 @@ viewing device, an idle PC.
 | evidence, desktop project, 2 workers: wall-perf-2640, wall-live-cap, nmc-video-2632, camwall-scale-2590, video-transport-2400, webrtc-first, camwall-redesign-2630, wall | 98 passed, 4 skipped (by the specs' own rules), 0 failed |
 | look screenshots, desktop + mobile (`WALL_PERF_SHOTS`) | 2 passed; before / after viewed side by side: same rounded tiles; the only visible difference is the soft shadow under a playing tile |
 
+After the MSE-group addition (same day, on the final code of the commit that carries it): this card's unit spec 49 passed;
+eslint on the five changed sources exit 0; `unused-exports --enforce` exit 0; `vite build` + bundle budget exit 0; the 8 wall
+evidence specs on the desktop project, 2 workers: 98 passed, 4 skipped, 0 failed; `tsc --noEmit -p tsconfig.tests.json` exit 0.
+The other 11 unit files, the design ratchet, the i18n key check and the look screenshots were not run again (no file of theirs
+changed).
+
 NOT_RUN: pixel baselines (not refreshed on the workstation by rule); the full frontend suite; the tablet and mobile projects of the
 evidence specs; back-end tests (no back-end change); the release gate; an MSE end-to-end test with fake media.
 
@@ -264,6 +302,15 @@ worth a look as well: `pixel-audit30g-video`, `pixel-frigate-f2b-2405`, `pixel-h
 - The workstation was saturated in every run (CPU 100 %, 1-5 GB free); the real-wall numbers are from that state only.
 - Heavy jobs ran in the lead's priority slot, one at a time, never beside a probe. One `tsc` run earlier in this round was started
   outside the limiter by mistake.
+- The MSE-group rule has no end-to-end test: the evidence spec's fake media stack is WebRTC only, and the rule did not fire on
+  the real wall in the runs made. Unit tests only.
 - Differences from the lead's wording: the "last step did not help" rule is applied after a shed step only (the plain step is not
   weighed - on the real wall it needs 25 s to show) and progress is judged by the starved part OR the decoded share; a shed step
   that did not help is given back.
+
+## Owner decisions (13.12, morning questions)
+
+- The tile look without the soft shadow under a playing tile is approved.
+- The decode notice appears only inside the "more" menu, never as a banner (as built).
+- The side rail's glass turns solid only during a decode shortage (as built: the plain step).
+- The kiosk wall is not part of this branch; it comes in the next version.

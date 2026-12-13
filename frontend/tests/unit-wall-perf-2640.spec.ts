@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { DECODE_HEALTH_POLL_MS, DECODE_STARVED_AFTER, NO_STREAK, aheadInRange, decodeHealth, decodedShare, mseFreezeStarved, mseHealth, mseShare, streakStep, type DecodeHealth, type MseMark, type RtpMark } from '../src/api/video-policy';
-import { DecodeShortage, RECOVER_MAX_MS, RECOVER_MS, SHED_COLLECT_MS, SHED_MIN_LIVE, SHED_SETTLE_MS, STREAM_QUIET_MS, STREAM_REPORTS, shedLive, shortageKey, wallWide, type ShortageStep } from '../src/screens/wall-paging';
+import { DecodeShortage, MSE_GROUP_MIN, mseGroupWide, RECOVER_MAX_MS, RECOVER_MS, SHED_COLLECT_MS, SHED_MIN_LIVE, SHED_SETTLE_MS, STREAM_QUIET_MS, STREAM_REPORTS, shedLive, shortageKey, wallWide, type ShortageStep } from '../src/screens/wall-paging';
 
 // WALL-PERF-2640 (measured 12-13.12, private note wall_perf_rootcause_2026-12-13): a viewing device that cannot decode its wall does
 // not slow down gracefully. Over WebRTC every frame still arrives (25 a second, nothing lost) while the browser decodes a few and asks
@@ -366,5 +366,141 @@ test.describe('DecodeShortage H1: the state belongs to one page of one layout in
     expect(shortageKey('floors', false, page1)).not.toBe(key);
     expect(shortageKey('grid', true, page1)).not.toBe(key); // the full wall
     expect(shortageKey('grid', false, [...page1.slice(0, 11), 'x'])).not.toBe(key); // another selection
+  });
+});
+
+test.describe('the MSE group (lead 13.12): the page is fine, its MSE tiles are not', () => {
+  // the mixed wall measured at the site: 26 WebRTC tiles recovered, 5 MSE tiles stayed at 0-6 pictures a second
+  const wall = ids(31);
+  const mseIds = ids(5, 27); // c27..c31
+  const live = new Set(wall);
+  const can = (list: string[], movable = true) => new Map(list.map((c) => [c, movable] as const));
+  const say = (s: DecodeShortage, who: string[], now: number, mse: ReadonlyMap<string, boolean>, on: ReadonlySet<string> = live): ShortageStep[] =>
+    who.map((c, i) => s.report(c, on, now + i * 10, 0.2, mse)).filter((x) => x != null);
+
+  test('how many make the group starved: two thirds, of at least three', () => {
+    expect(MSE_GROUP_MIN).toBe(3);
+    expect([2, 3, 4, 5, 6, 9, 20].map((n) => mseGroupWide(n))).toEqual([null, 2, 3, 4, 4, 6, 14]);
+  });
+  test('5 MSE tiles of 31, all starved, WebRTC fine: asked to move to WebRTC - never marked per stream, nothing shed, no plain look', () => {
+    const s = new DecodeShortage();
+    expect(say(s, mseIds, 1000, can(mseIds))).toEqual([]); // the round is still open (26 tiles have not spoken)
+    expect(say(s, mseIds, 1000 + SHED_COLLECT_MS, can(mseIds))).toEqual(['mse-move']);
+    expect([...s.moving].sort()).toEqual([...mseIds].sort());
+    expect(mseIds.some((c) => s.own(c))).toBe(false);
+    expect([s.lean, s.ceiling, s.still.size, s.active]).toEqual([false, undefined, 0, false]); // nothing to show yet: no note
+    // the move helped: they play over WebRTC, nobody reports - and many rounds later nothing was marked or taken
+    expect(s.tick(1000 + RECOVER_MS + 60000)).toBe(false);
+    expect(s.active).toBe(false);
+  });
+  test('the move did not help (back on MSE, or starved over WebRTC): those tiles become stills, the WebRTC tiles stay live', () => {
+    const s = new DecodeShortage();
+    say(s, mseIds, 1000, can(mseIds));
+    say(s, mseIds, 1000 + SHED_COLLECT_MS, can(mseIds));
+    const t = 1000 + SHED_COLLECT_MS + SETTLED;
+    // three fell back to MSE, two play WebRTC and are starved there: all five still belong to the group
+    const back = can(mseIds.slice(0, 3));
+    expect(say(s, mseIds, t, back)).toEqual([]);
+    expect(say(s, mseIds, t + SHED_COLLECT_MS, back)).toEqual(['mse-still']);
+    expect([...s.still].sort()).toEqual([...mseIds].sort());
+    expect([s.active, s.lean, s.ceiling]).toEqual([true, false, undefined]); // the note of "עוד" shows; the page budget is whole
+    expect(wall.slice(0, 26).some((c) => s.still.has(c) || s.own(c))).toBe(false);
+  });
+  test('a tile that moved and is healthy over WebRTC leaves the group', () => {
+    const s = new DecodeShortage();
+    say(s, mseIds, 1000, can(mseIds));
+    say(s, mseIds, 1000 + SHED_COLLECT_MS, can(mseIds));
+    // four play WebRTC well; one fell back to MSE and is starved alone: its own stream's matter (a group of one is no group)
+    let t = 1000 + SHED_COLLECT_MS + SETTLED;
+    const steps: ShortageStep[] = [];
+    for (let i = 0; i < 4; i++, t += 15000) steps.push(...say(s, ['c31'], t, can(['c31'])));
+    expect(steps).toEqual(['stream']);
+    expect(s.own('c31')).toBe(true);
+    expect(s.still.size).toBe(0);
+  });
+  test('MSE tiles that cannot move (an MSE-only wall, H.265 this browser plays over MSE only): stills at once', () => {
+    const s = new DecodeShortage();
+    say(s, mseIds, 1000, can(mseIds, false));
+    expect(say(s, mseIds, 1000 + SHED_COLLECT_MS, can(mseIds, false))).toEqual(['mse-still']);
+    expect(s.still.size).toBe(5);
+    expect(s.moving).toEqual([]);
+  });
+  test('some can move and some cannot: the first move, the others become stills in the same step', () => {
+    const s = new DecodeShortage();
+    const mse = new Map<string, boolean>([['c27', true], ['c28', true], ['c29', false], ['c30', false], ['c31', true]]);
+    say(s, mseIds, 1000, mse);
+    expect(say(s, mseIds, 1000 + SHED_COLLECT_MS, mse)).toEqual(['mse-move']);
+    expect([...s.moving].sort()).toEqual(['c27', 'c28', 'c31']);
+    expect([...s.still].sort()).toEqual(['c29', 'c30']);
+  });
+  test('two thirds are needed: 3 starved of 5 MSE tiles is not the group - each is marked for its own stream after three rounds', () => {
+    const s = new DecodeShortage();
+    const steps: ShortageStep[] = [];
+    for (let i = 0; i < 7; i++) steps.push(...say(s, mseIds.slice(0, 3), 1000 + i * 16100, can(mseIds)));
+    expect([...new Set(steps)]).toEqual(['stream']);
+    expect(mseIds.map((c) => s.own(c))).toEqual([true, true, true, false, false]);
+    expect([s.still.size, s.moving.length]).toEqual([0, 0]);
+  });
+  test('ONE bad MSE stream among healthy MSE tiles is still per stream', () => {
+    const s = new DecodeShortage();
+    const steps: ShortageStep[] = [];
+    for (let i = 0; i < 4; i++) steps.push(...say(s, ['c29'], 1000 + i * 16000, can(mseIds)));
+    expect(steps).toEqual(['stream']);
+    expect(s.own('c29')).toBe(true);
+    expect([s.still.size, s.moving.length, s.active]).toEqual([0, 0, false]);
+  });
+  test('fewer than three MSE tiles are no group, even when both are starved', () => {
+    const s = new DecodeShortage();
+    const two = ['c30', 'c31'];
+    const steps: ShortageStep[] = [];
+    for (let i = 0; i < 4; i++) steps.push(...say(s, two, 1000 + i * 16000, can(two)));
+    expect(steps).toEqual(['stream']);
+    expect([s.own('c30'), s.own('c31')]).toEqual([true, true]);
+  });
+  test('a wall-wide shortage is weighed first: every tile on MSE and starved takes the plain look, not the group steps', () => {
+    const s = new DecodeShortage();
+    expect(say(s, wall, 1000, can(wall))).toEqual(['lean']);
+    expect([s.still.size, s.moving.length]).toEqual([0, 0]);
+  });
+  test('the same way back: the stills play again after 3 quiet minutes; a relapse doubles the wait; retry and reset clear them', () => {
+    const s = new DecodeShortage();
+    const none = can(mseIds, false);
+    say(s, mseIds, 1000, none);
+    say(s, mseIds, 1000 + SHED_COLLECT_MS, none);
+    const t0 = 1000 + SHED_COLLECT_MS;
+    expect(s.still.size).toBe(5);
+    expect(s.tick(t0 + RECOVER_MS - 5000)).toBe(false);
+    expect(s.tick(t0 + RECOVER_MS + 1000)).toBe(true);
+    expect([s.still.size, s.active, s.recoverMs]).toEqual([0, false, RECOVER_MS]);
+    // the shortage returns
+    const t1 = t0 + RECOVER_MS + 1000 + SETTLED;
+    say(s, mseIds, t1, none);
+    expect(say(s, mseIds, t1 + SHED_COLLECT_MS, none)).toEqual(['mse-still']);
+    expect(s.recoverMs).toBe(RECOVER_MS * 2);
+    expect(s.tick(t1 + SHED_COLLECT_MS + RECOVER_MS + 1000)).toBe(false); // 3 minutes are not enough now
+    expect(s.tick(t1 + SHED_COLLECT_MS + RECOVER_MS * 2 + 1000)).toBe(true);
+    expect(s.still.size).toBe(0);
+    // "נסה שוב את כולן"
+    const t2 = t1 + SHED_COLLECT_MS + RECOVER_MS * 2 + 1000 + SETTLED;
+    say(s, mseIds, t2, none);
+    say(s, mseIds, t2 + SHED_COLLECT_MS, none);
+    expect(s.still.size).toBe(5);
+    s.retry(t2 + 60000);
+    expect([s.still.size, s.moving.length, s.active]).toEqual([0, 0, false]);
+    // and a tile that was moved may be asked to move again after a retry
+    const t3 = t2 + 60000 + SETTLED;
+    say(s, mseIds, t3, can(mseIds));
+    expect(say(s, mseIds, t3 + SHED_COLLECT_MS, can(mseIds))).toEqual(['mse-move']);
+    s.reset();
+    expect([s.still.size, s.moving.length, s.recoverMs]).toEqual([0, 0, RECOVER_MS]);
+  });
+  test('after the stills a wall-wide shortage of the rest still takes its own steps', () => {
+    const s = new DecodeShortage();
+    const none = can(mseIds, false);
+    say(s, mseIds, 1000, none);
+    say(s, mseIds, 1000 + SHED_COLLECT_MS, none);
+    const rest = wall.slice(0, 26);
+    expect(say(s, rest, 1000 + SHED_COLLECT_MS + SETTLED, new Map(), new Set(rest))).toEqual(['lean']);
+    expect([s.lean, s.still.size]).toEqual([true, 5]);
   });
 });
