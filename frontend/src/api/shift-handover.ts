@@ -1,0 +1,35 @@
+/**
+ * SHIFT-HANDOVER-2640: the shift summary (CR-SHIFT114, routers/shift_summary.py) and the shift handover (routers/shift_handover.py) against
+ * the add-on backend. Types are the generated wire types. Read-mostly: the only writes are a handover, its acknowledgement and the settings.
+ * Nothing here operates a device or sends a message. Without a backend (the static demo) the tab is hidden and nothing is called.
+ */
+import { get, post, put, query } from './client';
+import type { ShiftHandoverCurrent, ShiftHandoverDetail, ShiftHandoverPage, ShiftHandoverPending, ShiftHandoverSettings } from './generated/wire-shift-handover';
+import type { ShiftSummary } from './generated/wire-shift-summary';
+
+export type { ShiftHandover, ShiftHandoverCurrent, ShiftHandoverDetail, ShiftHandoverDraft, ShiftHandoverPage, ShiftHandoverPending, ShiftHandoverSettings } from './generated/wire-shift-handover';
+export type { ShiftSummary, ShiftSummarySection } from './generated/wire-shift-summary';
+
+/** The summary of [from, to) (`to` omitted = now), or of the last `hours` (8 / 12 / 24). */
+export function shiftSummary(w: { from: string; to?: string } | { hours: 8 | 12 | 24 }): Promise<ShiftSummary> {
+  const q = 'hours' in w ? query({ range: `${w.hours}h` }) : query({ range: 'custom', from: w.from, to: w.to ?? null });
+  return get<ShiftSummary>(`reports/shift${q}`);
+}
+
+export const shiftCurrent = () => get<ShiftHandoverCurrent>('shift-handovers/current');
+export const shiftPending = () => get<ShiftHandoverPending>('shift-handovers/pending');
+export const shiftHistory = (page: number, size: number) => get<ShiftHandoverPage>(`shift-handovers${query({ page, size })}`);
+export const acknowledgeHandover = (id: string) => post<ShiftHandoverDetail>(`shift-handovers/${encodeURIComponent(id)}/read`);
+
+interface HandoverIn {
+  from: string;
+  notes: string;
+  items: string[];
+  closed: string[];
+  previous_id: string | null;
+}
+export const writeHandover = (body: HandoverIn) => post<ShiftHandoverDetail>('shift-handovers', body);
+
+export const shiftSettings = () => get<ShiftHandoverSettings>('shift-handovers/settings');
+export type ShiftSettingsChange = Partial<{ enabled: boolean; default_hours: 8 | 12 | 24; keep_days: number }>;
+export const saveShiftSettings = (change: ShiftSettingsChange) => put<ShiftHandoverSettings>('shift-handovers/settings', change);

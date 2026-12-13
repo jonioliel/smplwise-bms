@@ -59,6 +59,7 @@ import '../components/sw-incoming-call'; // WISKEY-INBOUND-CALLS-2382: the incom
 import { setXsOptions, xsOptions } from '../xsection/xs-options'; // CR-SHELL-LAZY-2436: the options only, not the cross-section model
 import { classifyDevice, classifyOptionsFor, readDeviceEnv, wallModeFor, watchDeviceClass } from '../wall/device-class';
 import { incidentState, onIncidentState, startIncidents } from '../incidents/store';
+import { startShift } from '../shift/store';
 import { it as incText } from '../i18n/incidents';
 import { tr } from '../i18n/msg/shell';
 import { setReadinessChip } from '../api/readiness';
@@ -2071,6 +2072,7 @@ export class SwApp extends LitElement {
       wireCalendars(); // CALENDARS-UI-2310: the module asks GET /calendar/module on every session (OFF in the navigation until it answers)
       setTicketNames(s.me?.modules?.tickets_name);
       startIncidents(s.mode === 'api' && !!s.me?.modules?.incidents); // CR-LIVEEVENT100: the open-incident pill / dots (OFF by default, the static demo too)
+      startShift(s.mode === 'api' && !!s.me?.modules?.shift, canNav('reports.shift')); // SHIFT-HANDOVER-2640: the tab and its dot (OFF by default, never in the demo)
       setReadinessChip(s.mode === 'api' ? s.me?.readiness : null); // CR-READY96: the score chip on the settings entry (configure holders only)
       // TKFIX260 (review A F13): the setup-hint dismissal is one user's - a sign-out or another user on this tab starts clean
       if (resetOnboardingFor(s.mode === 'api' ? s.me?.user.id ?? null : null) && this.sysStarted) void loadOnboardingDismissal(); // DOCS-ONBOARDING-2530: the same per-user rule
@@ -2949,6 +2951,7 @@ export class SwApp extends LitElement {
       case 'live':
         if (s[1] === 'wall') return html`<live-wall .cameras=${r.params.get('cameras') ?? ''} .fromMap=${r.params.get('from') === 'map'} .savedView=${r.params.get('view') ?? ''}></live-wall>`;
         if (s[1] === 'views') return html`<live-views></live-views>`;
+        if (s[1] === 'shift') return html`<live-shift></live-shift>`; // SHIFT-HANDOVER-2640
         if (s[1] === 'cameras') return html`<live-camera .cameraId=${s[2] ?? 'cam-1'}></live-camera>`;
         return this.snapshotHidden() ?? html`<live-overview></live-overview>`;
       case 'investigate':

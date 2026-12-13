@@ -30,6 +30,7 @@ export const en = {
   'קריאות בקרת כניסה': 'Access control readings',
   'מסכות פרטיות': 'Privacy masks',
   'מצב אירוע חי': 'Live incident mode',
+  'סיכום ומסירת משמרת': 'Shift summary and handover',
   'אודיט': 'Audit log',
   'התראות ואוטומציה': 'Notifications and automation',
   'התראות': 'Notifications',
