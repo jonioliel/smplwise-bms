@@ -33,6 +33,11 @@ const SETTING_KEY: Record<string, HandoverKey> = {
   'handover.include_register': 'sRegister', 'handover.include_issues': 'sIssues', 'handover.warranty_notice_days': 'sWarranty',
 };
 type Row = RegisterDevice & Record<string, unknown>;
+/** RELEASE-2640-PREGATE-FIX: the two-column layout (`.layout`), where the page takes the height the shell gives it */
+const WIDE_MQ = '(min-width: 64em)';
+/** The register's steps while its table is wider than its card: 1 the supplier note steps out, 2 the long cells (name, serial) end
+ * in their ellipsis earlier and the report column gives 20 px, 3 the serial steps out too. The edit dialog always shows every field. */
+const FIT_STEPS = 3;
 
 /**
  * SITE-HANDOVER-2640: הגדרות › מסירה (`#/system/handover`) - the site handover report and the equipment register.
@@ -65,9 +70,27 @@ export class SystemHandover extends LitElement {
   @state() private settingsError = '';
   @state() private invalid: string[] = [];
   @state() private phone = false;
+  /** RELEASE-2640-PREGATE-FIX: the rows a register page holds on the filled page (null = not measured: TAB_ROWS / ROWS_PER_PAGE) */
+  @state() private fitRows: number | null = null;
+  /** the register's fit step (FIT_STEPS; measured: the table never scrolls sideways) */
+  @state() private dropCols = 0;
+  /** the report column scrolls inside itself (only on a screen shorter than the report card) */
+  @state() private reportScrolls = false;
   private mq: MediaQueryList | null = null;
+  private wideMq: MediaQueryList | null = null;
+  private ro: ResizeObserver | null = null;
+  private observed: Element | null = null;
+  /** the register table's own box (inside sw-table): it grows past the card when a late font or a late cell widens it */
+  private tro: ResizeObserver | null = null;
+  private tableObserved: Element | null = null;
+  private size = { w: 0, h: 0 };
+  private per = ROWS_PER_PAGE;
+  private fitRaf = 0;
   private noteTimer = 0;
-  private readonly onMq = () => { this.phone = !!this.mq?.matches; };
+  private readonly onMq = () => { this.phone = !!this.mq?.matches; this.refit(true); };
+  private readonly onWideMq = () => this.refit(true);
+  /** a web font (a weight the register draws first) landed after the measure: wider or narrower words, so measure again */
+  private readonly onFonts = () => this.refit(true);
 
   static styles = [settingsStyles, css`
     :host {
@@ -85,6 +108,38 @@ export class SystemHandover extends LitElement {
     @media (max-width: 63.9375em) {
       .layout {
         grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    /* RELEASE-2640-PREGATE-FIX: with the two columns the page takes the height the shell gives it, as the row's readiness tab - the
+       document and the shell never scroll (fit(): the register pages what its card holds; the report column scrolls inside itself only
+       on a screen shorter than the report card, e.g. 1024x768 and 1366x768; at 1440x900 it fits and nothing changes) */
+    @media (min-width: 64em) {
+      :host {
+        block-size: 100%;
+        min-block-size: 0;
+        overflow: hidden;
+      }
+      sw-page {
+        block-size: 100%;
+        min-block-size: 0;
+        overflow: hidden;
+      }
+      .layout {
+        flex: 1 1 0;
+        min-block-size: 0;
+        grid-template-rows: minmax(0, 1fr);
+      }
+      .rcol {
+        align-self: stretch;
+        min-block-size: 0;
+      }
+      /* the fit's second step also gives the register 20 px of the report column (which then scrolls inside itself anyway) */
+      .layout[data-tight] {
+        grid-template-columns: minmax(0, calc(var(--sw-s-10) * 6.5)) minmax(0, 1fr);
+      }
+      .rcol[data-scrolls] {
+        overflow-y: auto;
+        scrollbar-width: thin;
       }
     }
     .site {
@@ -179,6 +234,14 @@ export class SystemHandover extends LitElement {
     /* the register's long texts (a device name, a supplier note) end in an ellipsis early enough for every column to fit the card */
     sw-table {
       --sw-table-trunc: calc(var(--sw-s-10) * 4);
+      /* RELEASE-2640-PREGATE-FIX: no fixed 560 px floor under the table (sw-table's default): on the 1024 px tablet the register card is
+         narrower than that, so the floor alone scrolled the table sideways whatever columns it showed. The columns' own widths decide,
+         and fit() steps them down while they are wider than the card */
+      --sw-table-min: 0px;
+    }
+    /* RELEASE-2640-PREGATE-FIX: the fit's second step on a narrow card (fit()): the long cells end in their ellipsis earlier */
+    .layout[data-tight] sw-table {
+      --sw-table-trunc: calc(var(--sw-s-10) * 2.5);
     }
     .foot {
       display: flex;
@@ -227,13 +290,109 @@ export class SystemHandover extends LitElement {
     this.mq = window.matchMedia('(max-width: 47.9375em)');
     this.phone = this.mq.matches;
     this.mq.addEventListener('change', this.onMq);
+    this.wideMq = window.matchMedia(WIDE_MQ);
+    this.wideMq.addEventListener('change', this.onWideMq);
+    document.fonts?.addEventListener('loadingdone', this.onFonts);
     void this.load();
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.mq?.removeEventListener('change', this.onMq);
+    this.wideMq?.removeEventListener('change', this.onWideMq);
+    document.fonts?.removeEventListener('loadingdone', this.onFonts);
+    this.ro?.disconnect();
+    this.tro?.disconnect();
+    this.observed = null;
+    this.tableObserved = null;
+    cancelAnimationFrame(this.fitRaf);
     window.clearTimeout(this.noteTimer);
+  }
+
+  // ---------------------------------------------------------------- the fit (RELEASE-2640-PREGATE-FIX)
+  // From 1024 px the two cards stand side by side and the page takes the height the shell gives it (as the row's readiness tab): the
+  // document and the shell never scroll. Measured, not guessed - the room differs between 1440x900, 1366x768 and a 1024x768 tablet
+  // (where the shell stacks the settings column above the page): the register's optional columns step out while its table is wider
+  // than the card, the register pages as many rows as the card holds (at most TAB_ROWS / ROWS_PER_PAGE), and the report card - a fixed
+  // set of lines - scrolls inside its own column only when the screen is shorter than the card.
+
+  protected updated(): void {
+    const layout = this.renderRoot.querySelector('.layout');
+    if (layout !== this.observed) {
+      this.ro ??= new ResizeObserver((entries) => {
+        const r = entries[entries.length - 1]?.contentRect;
+        if (!r) return;
+        const w = Math.round(r.width), h = Math.round(r.height);
+        const first = !this.size.w, widthChanged = w !== this.size.w;
+        if (!widthChanged && h === this.size.h) return;
+        this.size = { w, h };
+        // the room changed (not its first measure: updated() fitted that one): the measures start again from every column and the full
+        // page (a page that grew back included); in the next frame, never inside the observer's own callback
+        if (!first) requestAnimationFrame(() => this.refit(widthChanged));
+      });
+      this.ro.disconnect();
+      this.observed = layout;
+      this.size = { w: 0, h: 0 };
+      if (layout) this.ro.observe(layout);
+    }
+    // in the same task as the render (the table's own update is a microtask): what the page shows next is already fitted
+    void this.fit();
+  }
+
+  /** Watch the register table's own box (a late cell or font can widen it without changing the layout's size). */
+  private watchTable(table: HTMLElement | null | undefined): void {
+    const inner = table?.shadowRoot?.querySelector('table') ?? null;
+    if (inner === this.tableObserved) return;
+    this.tro ??= new ResizeObserver(() => this.scheduleFit());
+    this.tro.disconnect();
+    this.tableObserved = inner;
+    if (inner) this.tro.observe(inner);
+  }
+
+  /** Measure again from the full page (and from every column when `columns`). */
+  private refit(columns: boolean): void {
+    if (columns) this.dropCols = 0;
+    this.fitRows = null;
+    this.scheduleFit();
+  }
+
+  private scheduleFit(): void {
+    cancelAnimationFrame(this.fitRaf);
+    this.fitRaf = requestAnimationFrame(() => void this.fit());
+  }
+
+  private async fit(): Promise<void> {
+    const layout = this.renderRoot.querySelector<HTMLElement>('.layout');
+    const reg = this.renderRoot.querySelector<HTMLElement>('[data-handover-register]');
+    const table = reg?.querySelector<HTMLElement>('sw-table');
+    if (!layout || !reg) return;
+    const step = this.dropCols, per = this.per;
+    await (table as unknown as { updateComplete?: Promise<unknown> } | null)?.updateComplete;
+    // a measure for a state that already moved on (another pass stepped, a render is on its way) is dropped: that render fits again
+    if (this.isUpdatePending || step !== this.dropCols || per !== this.per) return;
+    this.watchTable(table);
+    // 1. sideways: one fit step more while the table is wider than its card (one per pass; the next pass measures again)
+    if (table && table.scrollWidth - table.clientWidth > 1 && this.dropCols < FIT_STEPS) {
+      this.dropCols += 1;
+      return;
+    }
+    const filled = !!this.wideMq?.matches && !this.phone;
+    // 2. the report card scrolls inside its column only when the column is shorter than the card
+    const rcol = this.renderRoot.querySelector<HTMLElement>('.rcol');
+    const card = rcol?.firstElementChild as HTMLElement | null | undefined;
+    const scrolls = filled && !!rcol && !!card && card.offsetHeight > rcol.clientHeight + 1;
+    if (scrolls !== this.reportScrolls) this.reportScrolls = scrolls;
+    // 3. the register pages what its card holds: fewer rows while the card runs past the layout's bottom edge
+    if (!filled || !table) return;
+    const over = reg.getBoundingClientRect().bottom - layout.getBoundingClientRect().bottom;
+    if (over <= 1) return;
+    const rows = [...(table.shadowRoot?.querySelectorAll<HTMLElement>('[data-register-row]') ?? [])];
+    const rowH = Math.max(1, ...rows.map((r) => r.offsetHeight));
+    const next = Math.max(1, Math.min(rows.length, this.per) - Math.ceil(over / rowH));
+    if (next >= this.per) return;
+    // keep the first row of the page in view, so a page is never skipped
+    this.page = Math.floor(((this.page - 1) * this.per) / next) + 1;
+    this.fitRows = next;
   }
 
   private async load(): Promise<void> {
@@ -425,13 +584,18 @@ export class SystemHandover extends LitElement {
       // an editor opens a row by tapping it (the phone's compact row has no button); the pencil keeps the action visible on wider screens
       cols.push({ key: 'actions', label: '', kind: 'actions', card: 'hide', render: (d) => html`<sw-button size="sm" variant="ghost" icon="edit" iconOnly label=${`${hot('edit')} · ${d.name}`} data-register-edit=${`${d.kind}:${d.device_id}`} @click=${(e: Event) => { e.stopPropagation(); this.openEdit(d); }}></sw-button>` });
     }
-    return cols as unknown as TableColumn[];
+    // RELEASE-2640-PREGATE-FIX: the optional columns that stepped out on a narrow card (the edit dialog still shows every field)
+    const out = [...(this.dropCols >= 1 ? ['supplier_note'] : []), ...(this.dropCols >= 3 ? ['serial'] : [])];
+    return cols.filter((c) => !out.includes(c.key)) as unknown as TableColumn[];
   }
 
   private renderRegister(reg: RegisterList, tabbed: boolean): TemplateResult {
     const days = reg.warranty_notice_days;
     const rows = visibleDevices(reg.devices, this.filter, days);
-    const p = pageOf(rows, this.page, this.phone ? PHONE_ROWS : tabbed ? TAB_ROWS : ROWS_PER_PAGE); // tabbed: under the readiness tab strip
+    // tabbed: under the readiness tab strip; on the filled page at most what the card holds (RELEASE-2640-PREGATE-FIX, measured in fit())
+    const cap = this.phone ? PHONE_ROWS : tabbed ? TAB_ROWS : ROWS_PER_PAGE;
+    this.per = this.phone ? cap : Math.min(cap, this.fitRows ?? cap);
+    const p = pageOf(rows, this.page, this.per);
     const soon = visibleDevices(reg.devices, 'soon', days).length;
     const count = (k: RegisterFilter) => visibleDevices(reg.devices, k, days).length;
     const opts = (['all', 'recorder', 'camera', 'station', 'soon'] as RegisterFilter[])
@@ -537,7 +701,7 @@ export class SystemHandover extends LitElement {
     return html`<sw-page wide crumbs=${crumbs} heading=${heading} subheading=${sub} data-handover data-state="ready">
       ${s.can_configure ? html`<span slot="actions"><sw-button icon="wrench" data-handover-open-settings @click=${() => this.openSettings()}>${hot('settings')}</sw-button></span>` : nothing}
       ${tabs}
-      <div class="layout">${this.renderReport(s, tabbed)}${this.renderRegister(this.register, tabbed)}</div>
+      <div class="layout" ?data-tight=${this.dropCols >= 2}><div class="rcol" ?data-scrolls=${this.reportScrolls}>${this.renderReport(s, tabbed)}</div>${this.renderRegister(this.register, tabbed)}</div>
       ${this.renderEditDialog()}${s.can_configure ? this.renderSettingsDialog() : nothing}
     </sw-page>`;
   }
