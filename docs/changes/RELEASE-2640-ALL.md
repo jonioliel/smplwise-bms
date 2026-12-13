@@ -26,7 +26,8 @@ section 4). The released 2.63.2 (tag target `5a7727406`) is merged in `22d00b5d7
 | 4 | `SITE-HANDOVER-2640` | `f656c116e` | `1c3ab802e` | The site handover PDF and the equipment register (change note `docs/changes/SITE-HANDOVER-2640.md`, owner-approved 12.12 with two changes: the logo band on every page; device serials stored as read from the device, a typed serial wins): Settings › Readiness and handover, the Handover tab (section 4.3; first a row of its own), six routes (`/reports/handover*`, `/equipment-register*`), permission `reports.handover`, 11 `handover.*` settings, health check `warranty`, the serial read on the existing discovery paths (`autosync.sync_cameras`, Provision-ISR `<sn>` kept out of the cached info). Migration `0234_equipment_register.sql` on the branch, **`0235_equipment_register.sql` in the train** (section 2.2) |
 | 5 | `WHATS-NEW-2640` | `50e922d71` | `2d186436f` | The "What's new" card of Settings › Updates fills from the bundled changelog (change note `docs/changes/WHATS-NEW-2640.md`): the installed version's notes (or the newer one's when known), the reader's language, plain text, four lines then "more"; `notes[]` of `GET /system/update/state` filled (was always `[]`); `release_notes.read_changelog` reads the first 2 MB instead of refusing a larger file. Merged after the push, lead go 2026-12-13 (reviewed, ready). No route, permission, migration or wire model. |
 | 6 | `WALL-PERF-2640` | `fa52815fd` | `2d186436f` | The camera wall no longer starves its own decoding (change note `docs/changes/WALL-PERF-2640.md`): no `backdrop-filter` over a playing picture on any screen; the wall's live tiles without shadow and with corner caps instead of a rounded clip (mouse devices); a decode-shortage watch in the player (WebRTC and MSE); the wall makes room wall-wide (plain look, then fewer live tiles; MSE tiles as a group to WebRTC first) and finds its way back. Measured on a real 31-camera wall at 22-26 fps per tile against 3-5. Frontend only: no route, migration or setting. Lead go 2026-12-13 (4 HIGH + 8 MED review findings fixed; a re-review of the fix round runs, follow-ups are re-merged). |
-| 7 | `SW-TOGGLE-LTR-2640` | `8d4df8867` | `49aea7d6f` | The switch knob stays inside its track in the English interface (change note `docs/changes/SW-TOGGLE-LTR-2640.md`): the LTR rules of `sw-toggle` and the Arx Soft skin read the host's own direction with `:dir(ltr)` (the old `:host-context([dir='ltr'][checked])` never matched); the area quick sheet's English drawer rule survives in Safari / Firefox; a guard test against invalid `:host-context` shapes. Frontend CSS only; no pixel baseline moves (lead). Lead go 2026-12-13, final head. |
+| 7 | `SW-TOGGLE-LTR-2640` | `8d4df8867` | `49aea7d6f` | The switch knob stays inside its track in the English interface (change note `docs/changes/SW-TOGGLE-LTR-2640.md`): the LTR rules of `sw-toggle` and the Arx Soft skin read the host's own direction with `:dir(ltr)` (the old `:host-context([dir='ltr'][checked])` never matched); the area quick sheet's English drawer rule survives in Safari / Firefox; a guard test against invalid `:host-context` shapes. Frontend CSS only; no pixel baseline moves (lead). Lead go 2026-12-13, final head. Follow-up `e7a97b509` (merged `77c6b30f1`): the twelve Chromium-only `:host-context([dir='ltr'])` rules elsewhere read `:host(:dir(ltr))`, a source guard flags any `:host-context([dir=...])` (`DIR_CONTEXT_KEPT` lists the kept ones) and a page spec (`unit-host-dir-rules-2640`) checks the rules. |
+| 8 | `PROVISION-H265-PROFILES-2640` | `c41785e74` | `2d186436f` | H.264, H.265 and H.265+ through Arx's own encoding tool on Provision recorders, with an exact undo (change note `docs/changes/PROVISION-H265-PROFILES-2640.md`): the encodeLevel list under every H.26x codec (`smart_codec_by_codec`), the range check only on values a write introduces, the recorder's own changes recorded (`device_changed`) and undone exactly (one completing write when needed), a partly restored change with "restore the remaining values" (`restore_remaining` + `if_match` + `fields`) or "leave as it is" (`leave_as_is`). Fake recorders only (the site test needs the owner's go). No migration, no new route (additive fields and a query flag). Released ahead of the lead's order (no migration), 2026-12-13; Fable re-review 0 HIGH, every MED / LOW fixed. |
 
 Routes: twelve new (`scripts/api_inventory.py`: 2014 routes, 2002 at 2.63.2). Migrations: two added (235 files, last
 `0235_equipment_register.sql`), both additive. Bridge: unchanged (0.10.12). Wire: two new families (`RecordingProof`, `SiteHandover`),
@@ -65,7 +66,11 @@ Then on the release branch:
 | `cf23f35f5` | the update-screen layout flake on the GATE-FLAKES-2640 watch list (its row 15) |
 | `e672f5f94` | merge of `pilot/WALL-PERF-2640` at `fa52815fd` (lead go 2026-12-13). Conflicts only in the registry (three-way by id; the row's R-/AT- entries added), the views regenerated; `frontend/src/shell/sw-app.ts` (also changed by the handover tabs) merged cleanly |
 | `72398d145` | merge of `pilot/SW-TOGGLE-LTR-2640` at `8d4df8867` (lead go 2026-12-13, final head). Conflicts only in the registry (`tasks.json`, `requirements.json`, `test_catalog.json` three-way by id from the branch base `49aea7d6f`), the views regenerated |
-| (this commit) | CHANGELOG 2.64.0: a Fixed section with WALL-PERF's and SW-TOGGLE's lines, the heading and both summaries name the camera wall; this note's fifth pass (the WALL-PERF and SW-TOGGLE rows, section 4.6, WALL-PERF's pixel shots in section 6 step 3); registry: `WALL-PERF-2640`, `SW-TOGGLE-LTR-2640` and `RELEASE-2640-ALL` evidence lines; views regenerated, LF |
+| `7450eba7a` | CHANGELOG 2.64.0: a Fixed section with WALL-PERF's and SW-TOGGLE's lines, the heading and both summaries name the camera wall; this note's fifth pass (the WALL-PERF and SW-TOGGLE rows, section 4.6, WALL-PERF's pixel shots in section 6 step 3); registry: `WALL-PERF-2640`, `SW-TOGGLE-LTR-2640` and `RELEASE-2640-ALL` evidence lines; views regenerated, LF |
+| `1b8efde45` | merge of `pilot/WALL-PERF-2640` at `a71d49aaf` (the re-review fix round N1-N15, lead go 2026-12-13). Conflicts only in the registry (three-way by id from `fa52815fd`; the row's evidence lines kept in time order by hand), the views regenerated |
+| `2c9c3727a` | merge of `pilot/PROVISION-H265-PROFILES-2640` at `c41785e74` (lead go 2026-12-13, ahead of the order: no migration). Conflicts only in the registry (three-way by id from `2d186436f`), the views regenerated; `provision_isr.py` / `provision_isr_xml.py` / `sysnote_text.py` / `error_text_en.json` / `system-b.ts` auto-merged with 2.63.2's colour-fix lines. The contract changes (undo-all steps over a partly restored stream; `restore_remaining` needs `if_match` and `fields`, else 422; `undoConfirmModel` takes two arguments) have no caller in the train outside the branch's own files |
+| `77c6b30f1` | merge of `pilot/SW-TOGGLE-LTR-2640` follow-up at `e7a97b509` (lead go 2026-12-13). Conflicts only in the registry and its views (`tasks.json` three-way by id from `8d4df8867`); `nvr-confirm.ts` auto-merged with PROVISION's change |
+| (this commit) | CHANGELOG 2.64.0: PROVISION's Improved and API lines, the heading and both summaries name it; this note's sixth pass (rows 7-8, section 4.7, the merge order, phase B list, rollback); registry evidence lines; views regenerated |
 
 The registry conflicts (every row appended at the end of `management/tasks.json`, `requirements.json` and `test_catalog.json`): resolved
 by a three-way merge by `id` from the stage-1 / 2 / 3 files - every row of both sides kept, no row changed by both sides, nothing dropped
@@ -332,13 +337,42 @@ still waiting for a slot when SW-TOGGLE was released, so it was stopped unstarte
 
 No backend file in either row (no pytest needed); no migration, no route (API inventory unchanged).
 
+### 4.7 After the second WALL-PERF-2640 (`1b8efde45`), PROVISION-H265-PROFILES-2640 (`2c9c3727a`) and SW-TOGGLE follow-up (`77c6b30f1`) merges
+
+One run at `77c6b30f1` (the three merges; heavy runs through the PC limiter, one slot, sequential - the WALL-PERF run was still waiting
+for a slot when PROVISION and the SW-TOGGLE follow-up were released, so its script was widened before it started):
+
+| check | result |
+|---|---|
+| `node scripts/i18n_missing_keys.mjs --ratchet` / `py -3.12 scripts/design_ratchet.py` | exit 0 / exit 0 (`EN_RATCHET.json` unchanged) |
+| backend, 39 files: PROVISION's own and every neighbour on the encoding / batch / write path (`test_provision_h265_profiles_2640`, `test_nvr_stream_*` x10, `test_nvr_encoding_batch`, `test_nvr_encoding_plan`, `test_nvr_write`, `test_nvr_write_guard_2438`, `test_nvr_h264_bulk_2341`, `test_nvr_validate_changes_char_2480`, `test_provision_*` x9), 2.63.2's colour-fix suites (`test_colorfix_frame_2633`, `test_fix_2632_review`, `test_nmc_video_2632`, `test_release_2632_fixes_together`, `test_color_flag_2620`, `test_color_followup_2621`), `test_cam_h264_verify_2361`, the backend i18n suites (`test_i18n_sysnotes_2630`, `test_i18n_backend_2490{,b,c}`), `test_error_envelope_family3_2510`, `test_mfa_stepup_gates_2490`, `test_migrations` | **2427 passed** |
+| `ruff check` of PROVISION's package files | clean; 2 F811 in `tests/test_provision_h265_profiles_2640.py` (a pytest fixture imported from `nvr_batch_helpers` and named as a parameter - the pattern `test_nvr_stream_batch.py` / `test_nvr_encoding_batch.py` already carry; the gate's blocking lint covers `smplwise/` only, which is clean: `ruff check smplwise/` all passed) |
+| `scripts/api_inventory.py` | 2014 routes (no new route); one description changed - the rollback route's docstring now names `restore_remaining` (the branch had not regenerated it): committed with this pass |
+| `i18n-split-langs.mjs --dry` | moved 0 tables (the English packs are current) |
+| `tsc` app / tests | exit 0 / exit 0 |
+| eslint on WALL-PERF's four wall files and PROVISION's eleven frontend files | exit 0 |
+| `unused-exports --enforce` | OK |
+| unit, 11 files: `unit-wall-perf-2640`, `unit-nmc-video-2632`, `unit-camwall-followup-2631`, `unit-i18n-en-ratchet-2490`, `unit-wall-logic`, `unit-camwall-redesign-2630`, `unit-video-policy-webrtc-first`, `unit-nvr-h265-profiles-2640`, `unit-nvr-verify-report`, `unit-nvr-batch-logic`, `unit-nvr-encoding-logic` | **175 passed** |
+| vite build / bundle budget | exit 0 / exit 0 |
+| desktop evidence, 17 specs: the eight wall specs of 4.6, `evidence-sw-toggle-ltr-2640`, and every NVR camera / encoding / Provision spec (`evidence-nvr-cameras{,-batch,-fixture,-write}`, `evidence-nvr-encoding-batch`, `evidence-nvr-provision-encoding`, `evidence-provision-connection`, `evidence-provision-test-clarity-2590`) (own preview on `127.0.0.1`) | **192 passed, 9 skipped, 3 failed** - see below |
+
+The three failures:
+- `evidence-nvr-cameras-batch.spec.ts:152` and `:296`: the cameras page did not reach `data-state="ready"` within 5 s (element not
+  found) in the 31-minute run under the PC's load; both **passed** alone (`--workers=1`). A load flake.
+- `evidence-nvr-cameras.spec.ts:342` "no horizontal page scroll at 820 and 390": **8 px of table scroll at 820** (table 674 px in a
+  666 px box), reproducible alone. **Not this train:** the committed 2.63.2 UI build (`smplwise_vms/www`, build stamp 2.63.2) served
+  the same way gives the same 674 / 666 with every column the same width - it predates the train (Windows fonts on the PC; the gate
+  runs it on Linux; 2.63.2's gate passed with this spec not quarantined, so the Linux fonts are taken to fit). Left for the gate to decide; if it fails there too, it goes to GATE-FLAKES-2640.
+
+Mobile: not run for these rows (the wall specs skip phones by their own rules; PROVISION changes no phone layout).
+
 ## 5. Registry rows added by this train
 
 - `RELEASE-2640-ALL` (IN_PROGRESS): this train.
-- `HA-2701-READY-2640`, `SETTINGS-SPLIT-2640`, `RECORDING-PROOF-2640`, `SITE-HANDOVER-2640`, `WHATS-NEW-2640`, `WALL-PERF-2640`, `SW-TOGGLE-LTR-2640` stay REVIEW with `commit` = their head and an
+- `HA-2701-READY-2640`, `SETTINGS-SPLIT-2640`, `RECORDING-PROOF-2640`, `SITE-HANDOVER-2640`, `WHATS-NEW-2640`, `WALL-PERF-2640`, `SW-TOGGLE-LTR-2640`, `PROVISION-H265-PROFILES-2640` stay REVIEW with `commit` = their head and an
   evidence line naming their merge; they close after the 2.64.0 gate (and, for HA-2701-READY, the pin re-check at 2027.1.0b0 / 2027.1.0;
   for RECORDING-PROOF and SITE-HANDOVER, a look at NMC or the lab: a real night's proof, a WeasyPrint render of the handover PDF and the
-  real device serials).
+  real device serials; for PROVISION-H265-PROFILES, the site test of its change note section 4, which needs the owner's go).
 
 ## 6. Phase B plan (the lead; the runner only after the lead's explicit go)
 
@@ -369,10 +403,14 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
    (`private/planning/RELEASE_NOTES_2.64.0_HE_EN.md`) grows with each row. **The runner is used once:** one pixel refresh round for
    every row (the combined list in step 3, kept current as rows arrive), then one full gate - nothing on the runner before every row is
    in.
-   **Phase B waits** (lead, 2026-12-13) for: WALL-PERF's second merge (the re-review of its fix round found no HIGH; follow-up
-   commits for 6 MEDIUM and 9 LOW findings land on `pilot/WALL-PERF-2640` and are re-merged when the lead releases them), and for
-   H265-FIRST, PROVISION-H265-PROFILES, SHIFT-HANDOVER, VIEWING-REPORT, MONTHLY-REPORT-EMAIL, RECORDING-CERT, SELF-HEAL and
-   ALARM-PROCEDURE.
+   **Merge order of the rows still to come** (lead, 2026-12-13; each released after its fixes and re-review): VIEWING-REPORT,
+   RECORDING-CERT, SHIFT-HANDOVER, H265-FIRST, PROVISION-H265-PROFILES, MONTHLY-REPORT-EMAIL, SELF-HEAL, ALARM-PROCEDURE; the
+   migrations stay 0234-0239 contiguous (so RECORDING-CERT, merged before SHIFT-HANDOVER, keeps 0237 and leaves 0236 to
+   SHIFT-HANDOVER: `test_migrations` / `release_check`'s contiguity is checked against the final set, and a gap between the two merges
+   is expected and recorded). PROVISION-H265-PROFILES was released ahead of that order (no migration) and is merged at `2c9c3727a`;
+   WALL-PERF's re-review fix round is merged at `1b8efde45`, SW-TOGGLE's follow-up at `77c6b30f1`.
+   **Phase B waits** (lead, 2026-12-13) for: H265-FIRST, SHIFT-HANDOVER, VIEWING-REPORT, MONTHLY-REPORT-EMAIL, RECORDING-CERT,
+   SELF-HEAL and ALARM-PROCEDURE.
 2. **UI rebuild on the runner** (all four rows change the UI: the settings split, the media / health views, the recording proof cards,
    the handover screen and the shell, the automations compat card, the English packs - the committed `www` / `www-public` are the
    2.63.2 build until then and `release_check.py` fails exactly the two UI-bundle rows): the 2.63.2 recipe
@@ -421,10 +459,15 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
      (`wallModeOf`); searched every `*-snapshots` folder (no wall "focus" shot; `r28-stack-focus` is the 3D plan) and the specs. So
      the focus frame is covered by evidence only (`evidence-camwall-redesign-2630`, `evidence-wall-perf-2640`, screenshots not
      compared); in the grid shots (`pixel-wall-followups-2390` `wall-desktop-{light,dark}`, `visual-matrix` `live-wall-ready-*`) the
-     hairline shows only on a pressed tile, which no shot presses. If phase B wants a compared focus-mode shot, it is a new baseline
-     made in the same refresh round, not a refresh.
-   - SW-TOGGLE-LTR-2640 (merged at `72398d145`): no pixel baseline moves (lead; Hebrew drew the switch right before and
-     after).
+     hairline shows only on a pressed tile, which no shot presses. Lead (2026-12-13): no compared focus-mode baseline is added; the
+     evidence is enough.
+   - SW-TOGGLE-LTR-2640 (merged at `72398d145`, follow-up `77c6b30f1`): no pixel baseline moves (lead; Hebrew drew the switch
+     right before and after; the follow-up's twelve rules are LTR-only).
+   - PROVISION-H265-PROFILES-2640 (merged at `2c9c3727a`): none expected. The only pixel spec on its screens is
+     `pixel-nvr-encoding-batch` (the bulk encoding dialog's settings and preview phases, `enc-<skin>-dialog-{settings,preview}-
+     {1440-desktop,390-mobile}`); the row adds a `warn` note to a preview row (the mock has none) and picks smart codec under the target
+     codec (the mock's options carry no `smart_codec_by_codec`, so the old flag decides). Watch it; a diff there is to be looked at, not
+     refreshed blindly. The partly restored line and its two dialogs are in the camera editor, which no pixel spec shoots.
    Total expected: 2 desktop refreshes in `pixel-onboarding-2530`, WALL-PERF's shots whose diff is the blur / shadow / corners, and the
    visual matrix's settings shots if the visual step runs them.
 4. Evidence on Linux, all three projects: covered by the gate (its preview / dev / fixture lanes run every evidence spec), including
@@ -455,7 +498,7 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
 
 Each row reverts with its merge commit (`git revert -m 1 <merge>`): HA-2701-READY `458a42287`, SETTINGS-SPLIT `a26a0f009` (its revert
 must keep NMC-VIDEO-2632's answer-wait row: put it back into `system-diagnostics.ts`'s media render by hand), RECORDING-PROOF `9a416f7be`,
-SW-TOGGLE `72398d145` (and its CHANGELOG line by hand), WALL-PERF `e672f5f94` (and its CHANGELOG line by hand), WHATS-NEW `b62a45d0b` (and its CHANGELOG lines by hand), SITE-HANDOVER `be021eaea` (with the renumbered 0235 and both guards; the lint fix `2e4ccf5b5` and the tab merges `b8119df27`,
+PROVISION-H265-PROFILES `2c9c3727a` (and its CHANGELOG lines by hand), SW-TOGGLE `77c6b30f1` then `72398d145` (and its CHANGELOG line by hand), WALL-PERF `1b8efde45` then `e672f5f94` (and its CHANGELOG line by hand), WHATS-NEW `b62a45d0b` (and its CHANGELOG lines by hand), SITE-HANDOVER `be021eaea` (with the renumbered 0235 and both guards; the lint fix `2e4ccf5b5` and the tab merges `b8119df27`,
 `29e1fda90`, `0c1fa97f5`, `5f36872e9`, `c68c6ca05` go with it - revert those first, in that order). The tabs alone revert with those five
 merges (the row then has its own settings row again and breaks the headroom rule - section 4.3). Reverting RECORDING-PROOF
 alone leaves 0234 guarded with no file (harmless: the guard reads files only) - drop `"0234"` from `GUARDED_MIGRATIONS` too. The version

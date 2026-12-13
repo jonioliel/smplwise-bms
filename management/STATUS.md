@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-13T11:36:17.936738+00:00
+Generated: 2026-12-13T13:44:04.921764+00:00
 
 Tasks: 943 | Requirements: 1057 | Tests: 1074 | Screens: 32
 
