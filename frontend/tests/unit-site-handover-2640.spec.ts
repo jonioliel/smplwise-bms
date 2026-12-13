@@ -207,7 +207,7 @@ test('tabs: the shell routes the row by tab; both screens draw the strip; the re
   expect(app).not.toMatch(/s\[1\] === 'handover'\) return html/);
   for (const [file, tab] of [['system-readiness.ts', 'readiness'], ['system-handover.ts', 'handover']] as const) {
     const src = readFileSync(path.join(SRC, 'screens', file), 'utf8');
-    expect(src, file).toContain(`readinessTabStrip('${tab}', offered, this.phone.matches)`);
+    expect(src, file).toContain(`readinessTabStrip('${tab}', offered, this.phone`); // the phone flag: PhoneWidth there, the screen's own here
     expect(src, file).toContain('readinessHeading(offered, ');
   }
   const ready = readFileSync(path.join(SRC, 'screens', 'system-readiness.ts'), 'utf8');

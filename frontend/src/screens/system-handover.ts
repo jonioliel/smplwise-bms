@@ -24,7 +24,6 @@ import { docLang } from '../i18n/core';
 import { tr } from '../i18n/msg/system-a';
 import { settingsStyles } from '../styles/settings';
 import { SkinController } from '../design/skin';
-import { PhoneWidth } from '../shell/phone';
 import { readinessHeading, readinessTabStrip, readinessTabsOffered } from './readiness-tabs'; // SITE-HANDOVER-TABS-2640: the row's two tabs
 
 const KIND_KEY: Record<string, HandoverKey> = { recorder: 'kindRecorder', camera: 'kindCamera', station: 'kindStation' };
@@ -49,7 +48,6 @@ type Row = RegisterDevice & Record<string, unknown>;
 @customElement('system-handover')
 export class SystemHandover extends LitElement {
   readonly skin = new SkinController(this);
-  private readonly phone = new PhoneWidth(this); // SITE-HANDOVER-TABS-2640: the tab strip's short labels
   @state() private loadState: 'loading' | 'ready' | 'forbidden' | 'error' = 'loading';
   @state() private summary: HandoverSummary | null = null;
   @state() private register: RegisterList | null = null;
@@ -519,7 +517,7 @@ export class SystemHandover extends LitElement {
     // SITE-HANDOVER-TABS-2640 (lead decision 13.12, owner rule 402): the second tab of הגדרות › מוכנות ומסירה (`#/system/readiness?tab=handover`)
     const offered = readinessTabsOffered();
     const heading = readinessHeading(offered, hot('title'));
-    const tabs = readinessTabStrip('handover', offered, this.phone.matches);
+    const tabs = readinessTabStrip('handover', offered, this.phone); // the screen's own phone flag (its register rows) gives the short labels
     if (this.loadState === 'loading') {
       return html`<sw-page crumbs=${tr('הגדרות')} heading=${heading} subheading=${hot('sub')} data-handover data-state="loading">${tabs}
         <sw-state-panel state="loading" heading=${hot('loading')}></sw-state-panel></sw-page>`;
