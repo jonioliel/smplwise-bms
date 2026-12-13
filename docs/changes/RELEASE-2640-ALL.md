@@ -26,8 +26,9 @@ section 4). The released 2.63.2 (tag target `5a7727406`) is merged in `22d00b5d7
 | 4 | `SITE-HANDOVER-2640` | `f656c116e` | `1c3ab802e` | The site handover PDF and the equipment register (change note `docs/changes/SITE-HANDOVER-2640.md`, owner-approved 12.12 with two changes: the logo band on every page; device serials stored as read from the device, a typed serial wins): Settings › Readiness and handover, the Handover tab (section 4.3; first a row of its own), six routes (`/reports/handover*`, `/equipment-register*`), permission `reports.handover`, 11 `handover.*` settings, health check `warranty`, the serial read on the existing discovery paths (`autosync.sync_cameras`, Provision-ISR `<sn>` kept out of the cached info). Migration `0234_equipment_register.sql` on the branch, **`0235_equipment_register.sql` in the train** (section 2.2) |
 | 5 | `WHATS-NEW-2640` | `50e922d71` | `2d186436f` | The "What's new" card of Settings › Updates fills from the bundled changelog (change note `docs/changes/WHATS-NEW-2640.md`): the installed version's notes (or the newer one's when known), the reader's language, plain text, four lines then "more"; `notes[]` of `GET /system/update/state` filled (was always `[]`); `release_notes.read_changelog` reads the first 2 MB instead of refusing a larger file. Merged after the push, lead go 2026-12-13 (reviewed, ready). No route, permission, migration or wire model. |
 | 6 | `WALL-PERF-2640` | `fa52815fd` | `2d186436f` | The camera wall no longer starves its own decoding (change note `docs/changes/WALL-PERF-2640.md`): no `backdrop-filter` over a playing picture on any screen; the wall's live tiles without shadow and with corner caps instead of a rounded clip (mouse devices); a decode-shortage watch in the player (WebRTC and MSE); the wall makes room wall-wide (plain look, then fewer live tiles; MSE tiles as a group to WebRTC first) and finds its way back. Measured on a real 31-camera wall at 22-26 fps per tile against 3-5. Frontend only: no route, migration or setting. Lead go 2026-12-13 (4 HIGH + 8 MED review findings fixed; a re-review of the fix round runs, follow-ups are re-merged). |
-| 7 | `SW-TOGGLE-LTR-2640` | `8d4df8867` | `49aea7d6f` | The switch knob stays inside its track in the English interface (change note `docs/changes/SW-TOGGLE-LTR-2640.md`): the LTR rules of `sw-toggle` and the Arx Soft skin read the host's own direction with `:dir(ltr)` (the old `:host-context([dir='ltr'][checked])` never matched); the area quick sheet's English drawer rule survives in Safari / Firefox; a guard test against invalid `:host-context` shapes. Frontend CSS only; no pixel baseline moves (lead). Lead go 2026-12-13, final head. Follow-up `e7a97b509` (merged `77c6b30f1`): the twelve Chromium-only `:host-context([dir='ltr'])` rules elsewhere read `:host(:dir(ltr))`, a source guard flags any `:host-context([dir=...])` (`DIR_CONTEXT_KEPT` lists the kept ones) and a page spec (`unit-host-dir-rules-2640`) checks the rules. |
+| 7 | `SW-TOGGLE-LTR-2640` | `8d4df8867` | `49aea7d6f` | The switch knob stays inside its track in the English interface (change note `docs/changes/SW-TOGGLE-LTR-2640.md`): the LTR rules of `sw-toggle` and the Arx Soft skin read the host's own direction with `:dir(ltr)` (the old `:host-context([dir='ltr'][checked])` never matched); the area quick sheet's English drawer rule survives in Safari / Firefox; a guard test against invalid `:host-context` shapes. Frontend CSS only; no pixel baseline moves (lead). Lead go 2026-12-13, final head. Follow-up `e7a97b509` (merged `77c6b30f1`): the twelve Chromium-only `:host-context([dir='ltr'])` rules elsewhere read `:host(:dir(ltr))`, a source guard flags any `:host-context([dir=...])` (`DIR_CONTEXT_KEPT` lists the kept ones) and a page spec (`unit-host-dir-rules-2640`) checks the rules. Follow-up 2 `5d38f1006` (merged `9ed7b63b2`): the five theme / skin `:host-context()` rules (calendars dark - 17 classes, the 3D plan chip field, the wall bubble skin) key on host attributes mirrored by the new `PageLookController` (`design/page-look.ts`); the guard fails on any new `:host-context` (lead: Chromium values identical in all 14 states, WebKit 14 / 14). |
 | 8 | `PROVISION-H265-PROFILES-2640` | `c41785e74` | `2d186436f` | H.264, H.265 and H.265+ through Arx's own encoding tool on Provision recorders, with an exact undo (change note `docs/changes/PROVISION-H265-PROFILES-2640.md`): the encodeLevel list under every H.26x codec (`smart_codec_by_codec`), the range check only on values a write introduces, the recorder's own changes recorded (`device_changed`) and undone exactly (one completing write when needed), a partly restored change with "restore the remaining values" (`restore_remaining` + `if_match` + `fields`) or "leave as it is" (`leave_as_is`). Fake recorders only (the site test needs the owner's go). No migration, no new route (additive fields and a query flag). Released ahead of the lead's order (no migration), 2026-12-13; Fable re-review 0 HIGH, every MED / LOW fixed. |
+| 9 | `H265-FIRST-2640` | `a849382d3` | `2d186436f` | H.265 first (change note `docs/changes/H265-FIRST-2640.md`): the player asks the device per transport (MediaCapabilities, then getCapabilities / isTypeSupported) and plays H.265 / H.265+ as it is where it decodes; a watchdog that steps down once per transport and a 7-day per-stream memory (`sw.live.h265_failed`), with the "H.265 במכשיר הזה" row and its reset; H.265+ tolerance (longer first-frame bounds); three neutral layouts in the encoding tool (`role_settings` on the encoding-batch preview / start); `media.h265_max_transcodes` default 2 -> 4, new `media.h265_transcode_hw` (off); "המרה" for transcoding throughout. No migration, no new route. Lead go 2026-12-13 after three review rounds (check 3: no HIGH, N1-N6 fixed). |
 
 Routes: twelve new (`scripts/api_inventory.py`: 2014 routes, 2002 at 2.63.2). Migrations: two added (235 files, last
 `0235_equipment_register.sql`), both additive. Bridge: unchanged (0.10.12). Wire: two new families (`RecordingProof`, `SiteHandover`),
@@ -70,7 +71,10 @@ Then on the release branch:
 | `1b8efde45` | merge of `pilot/WALL-PERF-2640` at `a71d49aaf` (the re-review fix round N1-N15, lead go 2026-12-13). Conflicts only in the registry (three-way by id from `fa52815fd`; the row's evidence lines kept in time order by hand), the views regenerated |
 | `2c9c3727a` | merge of `pilot/PROVISION-H265-PROFILES-2640` at `c41785e74` (lead go 2026-12-13, ahead of the order: no migration). Conflicts only in the registry (three-way by id from `2d186436f`), the views regenerated; `provision_isr.py` / `provision_isr_xml.py` / `sysnote_text.py` / `error_text_en.json` / `system-b.ts` auto-merged with 2.63.2's colour-fix lines. The contract changes (undo-all steps over a partly restored stream; `restore_remaining` needs `if_match` and `fields`, else 422; `undoConfirmModel` takes two arguments) have no caller in the train outside the branch's own files |
 | `77c6b30f1` | merge of `pilot/SW-TOGGLE-LTR-2640` follow-up at `e7a97b509` (lead go 2026-12-13). Conflicts only in the registry and its views (`tasks.json` three-way by id from `8d4df8867`); `nvr-confirm.ts` auto-merged with PROVISION's change |
-| (this commit) | CHANGELOG 2.64.0: PROVISION's Improved and API lines, the heading and both summaries name it; this note's sixth pass (rows 7-8, section 4.7, the merge order, phase B list, rollback); registry evidence lines; views regenerated |
+| `7a243d260` | CHANGELOG 2.64.0: PROVISION's Improved and API lines, the heading and both summaries name it; this note's sixth pass (rows 7-8, section 4.7, the merge order, phase B list, rollback); registry evidence lines; views regenerated |
+| `9ed7b63b2` | merge of `pilot/SW-TOGGLE-LTR-2640` follow-up 2 at `5d38f1006` (lead go 2026-12-13; supersedes `e7a97b509`, merged before). Conflicts only in the registry and its views (`tasks.json` three-way by id from `e7a97b509`) |
+| `1259d2344` | merge of `pilot/H265-FIRST-2640` at `a849382d3` (lead go 2026-12-13, after PROVISION and the SW-TOGGLE follow-ups). Conflicts: `components/sw-live-player.ts` (the `<video>` keeps WALL-PERF's `@waiting` and adds H265-FIRST's `@error`; every other player hunk auto-merged), `screens/system-diagnostics.ts` (section 2.3), the registry (three-way by id from `2d186436f`) and the views |
+| (this commit) | CHANGELOG 2.64.0: H265-FIRST's Improved and API lines, the heading and both summaries; this note's seventh pass (follow-up 2 and H265-FIRST: contents, section 2.3, section 4.8, the phase B lists, rollback); registry evidence lines; views regenerated |
 
 The registry conflicts (every row appended at the end of `management/tasks.json`, `requirements.json` and `test_catalog.json`): resolved
 by a three-way merge by `id` from the stage-1 / 2 / 3 files - every row of both sides kept, no row changed by both sides, nothing dropped
@@ -122,6 +126,19 @@ train has two 0234 files):
 - `release_check.py`'s "migrations contiguous" (1..235) and `scripts/migration_downgrade_check.py --from v2.63.1` (0234 and 0235 both
   "compatible", each with its rollback note) pass (section 4). No other test or registry lists the migration count (`grep` for 0233 /
   233 across `scripts/`, `smplwise_vms/backend/smplwise` and the tests found only `test_migrations.py` and `db.py`).
+
+### 2.3 H265-FIRST-2640's settings rows in the split views (merge `1259d2344`)
+
+SETTINGS-SPLIT-2640 moved the media tab's rows to `screens/system-diagnostics-media-view.ts` and the remote tab's to
+`screens/system-diagnostics-remote-view.ts`; H265-FIRST changed them in `system-diagnostics.ts` (its note, "Merge order"). The train's
+side of every `system-diagnostics.ts` hunk was kept and the row's six changes were carried over by hand, text for text:
+- the class (`system-diagnostics.ts`): the state `h265Device` and the loaders `loadH265Device()` / `resetH265Device()` (public - the
+  view calls the reset), the `h265-support` import for them; `loadMedia()` calls `loadH265Device()` (auto-merged);
+- the media view: `H265_POLICY_OPTIONS` ("תמיד המרה"), `REFUSAL_OPTIONS` ("לעצור את כל שינוי הקידוד"), `TRANSCODES_DEFAULT` 4 /
+  `TRANSCODE_CHOICES` up to 16, the reworded "קידוד H.265 בדפדפן" / "המרות במקביל" / refusal rows, the new "האצת חומרה בהמרה" row
+  (`media.h265_transcode_hw`), and `renderH265Device(h)` ("H.265 במכשיר הזה", drawn after the policy row as on the branch);
+- the remote view: the reworded `data-remote-codec-hint` line.
+The Hebrew strings are the branch's, so its English tables (auto-merged) translate them unchanged.
 
 ## 3. Version and CHANGELOG
 
@@ -366,13 +383,51 @@ The three failures:
 
 Mobile: not run for these rows (the wall specs skip phones by their own rules; PROVISION changes no phone layout).
 
+### 4.8 After the SW-TOGGLE follow-up 2 (`9ed7b63b2`) and H265-FIRST-2640 (`1259d2344`) merges: NOT_RUN on the PC
+
+Two check jobs were queued in the PC limiter: the frontend (`hotabs_train11b.sh`: ratchets, i18n split dry, `tsc` app / tests, eslint on
+both rows' sources and the ported views, unused exports, 60 unit specs - follow-up 2's guard / page-look specs, the settings split, every
+player / video / wall / H.265 unit and every `unit-nvr-*` - build, budget, then on desktop the whole player regression set (37
+evidence / layout specs), every encoding / NVR evidence spec (23) and follow-up 2's seven) and the backend (`hotabs_train12be.sh`:
+99 files - `test_h265*`, `test_live_*`, `test_nvr_*`, `test_provision_*`, `test_go2rtc_*`, `test_settings_*`, the setting callers /
+value parity / restore validation, every `test_wire_*`, the 2.63.2 colour-fix suites, `test_migrations`, `test_health_report`, the
+backend i18n suites - then ruff over `smplwise/` and the API inventory). Both slots stayed held by other agents' jobs (since 14:05 and
+14:28 UTC), and the PC goes offline at about 17:45 local, so both were stopped unstarted at 16:44 local: **NOT_RUN**. Section "State at
+13.12 17:35" says where the two merges are and what runs next.
+
+### State at 13.12 17:35 (the PC goes offline for a few hours)
+
+- **`release/2640-all`** pushed head: **`7a243d260`** (PC-checked: sections 4.1 - 4.7). Rows merged there: HA-2701-READY,
+  SETTINGS-SPLIT, RECORDING-PROOF, SITE-HANDOVER (+ tabs), v2.63.2, WHATS-NEW, WALL-PERF (+ re-review fixes), SW-TOGGLE (+ follow-up 1),
+  PROVISION-H265-PROFILES. Migrations end at 0235.
+- **Merged after it, not on the release branch** (their PC checks did not run - section 4.8): `9ed7b63b2` SW-TOGGLE follow-up 2
+  (`5d38f1006`) and `1259d2344` H265-FIRST-2640 (`a849382d3`), plus this docs commit, pushed as **`pilot/RELEASE-2640-ALL-PENDING`** so
+  nothing is local only. `release/2640-all` moves to it (a fast-forward) only after those checks are green.
+- **Pre-run gate on the runner** (lead, 13.12; the owner's unanswered-means-recommendation rule at 17:30): see the next paragraph.
+  It is not the final 2.64.0 gate; its purpose is the non-pixel failures and the list of pixel baselines the merged rows move, for
+  phase B's single pixel round. Expected red from the start: `test_release_check::test_repository_is_release_consistent` and
+  `test_release_bundle_version_2520::test_run_checks_reports_the_bundle_row_on_this_tree` (the committed `www` is still the 2.63.2 build;
+  the UI rebuild is phase B step 2, not done for a pre-run). Preflight 14:44 UTC: runner queue free, 0 `wkha-*` units, 0 gate /
+  Playwright processes, MemAvailable 14,708 MB, the tests lock free; `engine_sync.py check --ref origin/release/2640-all`: tooling
+  matches (`7a243d260`, engine sha256 `8764ba10a025`); `~/gate2/gate2_quarantine.json` = the committed file (sha256 `a7db4dd602d6`),
+  0 active / 0 expired / 0 invalid.
+  PRE-RUN-GATE-START-RECORD
+- **Next, when the PC is back:** (1) the two queued check scripts on `pilot/RELEASE-2640-ALL-PENDING` (the lead asked for the whole
+  player regression set and every encoding / NVR evidence spec after H265-FIRST); green -> `release/2640-all` fast-forwards to it and
+  is pushed. (2) VIEWING-REPORT-2640 at **`899ba39a0`** (released; its note section 8: `system-index.ts` by hand, then `en.ts`, the
+  API inventory, `EN_RATCHET` and the views regenerated, the ratchets re-run; the shared `csv_cell` guard and
+  `test_get_routes_read_conn`'s `AUDITS_ON_SUCCESS` in the merge check; no migration). (3) Then RECORDING-CERT (0237),
+  SHIFT-HANDOVER (0236), MONTHLY-REPORT-EMAIL, SELF-HEAL (0238), ALARM-PROCEDURE (0239), one at a time as the lead releases them.
+  (4) The pre-run gate's report read for the pixel list (section 6 step 3). (5) Phase B only on the lead's go.
+
 ## 5. Registry rows added by this train
 
 - `RELEASE-2640-ALL` (IN_PROGRESS): this train.
-- `HA-2701-READY-2640`, `SETTINGS-SPLIT-2640`, `RECORDING-PROOF-2640`, `SITE-HANDOVER-2640`, `WHATS-NEW-2640`, `WALL-PERF-2640`, `SW-TOGGLE-LTR-2640`, `PROVISION-H265-PROFILES-2640` stay REVIEW with `commit` = their head and an
+- `HA-2701-READY-2640`, `SETTINGS-SPLIT-2640`, `RECORDING-PROOF-2640`, `SITE-HANDOVER-2640`, `WHATS-NEW-2640`, `WALL-PERF-2640`, `SW-TOGGLE-LTR-2640`, `PROVISION-H265-PROFILES-2640`, `H265-FIRST-2640` stay REVIEW with `commit` = their head and an
   evidence line naming their merge; they close after the 2.64.0 gate (and, for HA-2701-READY, the pin re-check at 2027.1.0b0 / 2027.1.0;
   for RECORDING-PROOF and SITE-HANDOVER, a look at NMC or the lab: a real night's proof, a WeasyPrint render of the handover PDF and the
-  real device serials; for PROVISION-H265-PROFILES, the site test of its change note section 4, which needs the owner's go).
+  real device serials; for PROVISION-H265-PROFILES, the site test of its change note section 4, which needs the owner's go; for H265-FIRST, the
+  owner-approved NMC camera test and a real iPhone for the ManagedMediaSource path).
 
 ## 6. Phase B plan (the lead; the runner only after the lead's explicit go)
 
@@ -408,9 +463,10 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
    migrations stay 0234-0239 contiguous (so RECORDING-CERT, merged before SHIFT-HANDOVER, keeps 0237 and leaves 0236 to
    SHIFT-HANDOVER: `test_migrations` / `release_check`'s contiguity is checked against the final set, and a gap between the two merges
    is expected and recorded). PROVISION-H265-PROFILES was released ahead of that order (no migration) and is merged at `2c9c3727a`;
-   WALL-PERF's re-review fix round is merged at `1b8efde45`, SW-TOGGLE's follow-up at `77c6b30f1`.
-   **Phase B waits** (lead, 2026-12-13) for: H265-FIRST, SHIFT-HANDOVER, VIEWING-REPORT, MONTHLY-REPORT-EMAIL, RECORDING-CERT,
-   SELF-HEAL and ALARM-PROCEDURE.
+   WALL-PERF's re-review fix round is merged at `1b8efde45`, SW-TOGGLE's follow-ups at `77c6b30f1` and `9ed7b63b2`, H265-FIRST
+   (no migration) at `1259d2344`.
+   **Phase B waits** (lead, 2026-12-13) for: SHIFT-HANDOVER, VIEWING-REPORT, MONTHLY-REPORT-EMAIL, RECORDING-CERT, SELF-HEAL and
+   ALARM-PROCEDURE, then the lead's go (the runner was reserved for WisKey acceptance runs on 2026-12-13 afternoon and is idle again).
 2. **UI rebuild on the runner** (all four rows change the UI: the settings split, the media / health views, the recording proof cards,
    the handover screen and the shell, the automations compat card, the English packs - the committed `www` / `www-public` are the
    2.63.2 build until then and `release_check.py` fails exactly the two UI-bundle rows): the 2.63.2 recipe
@@ -462,12 +518,22 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
      hairline shows only on a pressed tile, which no shot presses. Lead (2026-12-13): no compared focus-mode baseline is added; the
      evidence is enough.
    - SW-TOGGLE-LTR-2640 (merged at `72398d145`, follow-up `77c6b30f1`): no pixel baseline moves (lead; Hebrew drew the switch
-     right before and after; the follow-up's twelve rules are LTR-only).
+     right before and after; the follow-up's twelve rules are LTR-only). Follow-up 2 (`9ed7b63b2`, the theme / skin rules through
+     `PageLookController`): **watch, not expected to move** (lead): `audit30-f-calendars`, `pixel-plan3d-r28-ui`, `pixel-walk-touch`,
+     `pixel-wall-plan`, `pixel-wall-followups-2390`, and the visual matrix's `live-wall` / `map-floor` shots. A diff there is a
+     look change the rules were meant not to make: report it, do not refresh it.
    - PROVISION-H265-PROFILES-2640 (merged at `2c9c3727a`): none expected. The only pixel spec on its screens is
      `pixel-nvr-encoding-batch` (the bulk encoding dialog's settings and preview phases, `enc-<skin>-dialog-{settings,preview}-
      {1440-desktop,390-mobile}`); the row adds a `warn` note to a preview row (the mock has none) and picks smart codec under the target
      codec (the mock's options carry no `smart_codec_by_codec`, so the old flag decides). Watch it; a diff there is to be looked at, not
      refreshed blindly. The partly restored line and its two dialogs are in the camera editor, which no pixel spec shoots.
+   - H265-FIRST-2640 (merged at `1259d2344`): the encoding tool's layout chooser is in the dialog's `select` phase, which
+     `pixel-nvr-encoding-batch` does not shoot (it shoots `settings` and `preview`); the row also drops the old "WebRTC plays H.264
+     only" note and rewords "המרה" -> "שינוי הקידוד" in the batch texts, so **watch** `pixel-nvr-encoding-batch`
+     `enc-<skin>-dialog-{settings,preview}-*` (a diff that is only that note or wording is the row's; refresh after looking). The media
+     tab's rows (the new "H.265 במכשיר הזה" and "האצת חומרה בהמרה") and the remote tab's hint: no pixel spec shoots those tabs.
+     The player: the H.265 watchdog draws nothing new on an H.264 stream (every pixel shot); the H.265+ "מתחבר" line shows only on a
+     smart-codec camera, which no pixel mock has. None expected beyond the watch.
    Total expected: 2 desktop refreshes in `pixel-onboarding-2530`, WALL-PERF's shots whose diff is the blur / shadow / corners, and the
    visual matrix's settings shots if the visual step runs them.
 4. Evidence on Linux, all three projects: covered by the gate (its preview / dev / fixture lanes run every evidence spec), including
@@ -498,7 +564,8 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
 
 Each row reverts with its merge commit (`git revert -m 1 <merge>`): HA-2701-READY `458a42287`, SETTINGS-SPLIT `a26a0f009` (its revert
 must keep NMC-VIDEO-2632's answer-wait row: put it back into `system-diagnostics.ts`'s media render by hand), RECORDING-PROOF `9a416f7be`,
-PROVISION-H265-PROFILES `2c9c3727a` (and its CHANGELOG lines by hand), SW-TOGGLE `77c6b30f1` then `72398d145` (and its CHANGELOG line by hand), WALL-PERF `1b8efde45` then `e672f5f94` (and its CHANGELOG line by hand), WHATS-NEW `b62a45d0b` (and its CHANGELOG lines by hand), SITE-HANDOVER `be021eaea` (with the renumbered 0235 and both guards; the lint fix `2e4ccf5b5` and the tab merges `b8119df27`,
+H265-FIRST `1259d2344` (and its CHANGELOG lines by hand; with SETTINGS-SPLIT still in, the media / remote views lose the ported
+rows with it - section 2.3), PROVISION-H265-PROFILES `2c9c3727a` (and its CHANGELOG lines by hand), SW-TOGGLE `9ed7b63b2`, `77c6b30f1` then `72398d145` (and its CHANGELOG line by hand), WALL-PERF `1b8efde45` then `e672f5f94` (and its CHANGELOG line by hand), WHATS-NEW `b62a45d0b` (and its CHANGELOG lines by hand), SITE-HANDOVER `be021eaea` (with the renumbered 0235 and both guards; the lint fix `2e4ccf5b5` and the tab merges `b8119df27`,
 `29e1fda90`, `0c1fa97f5`, `5f36872e9`, `c68c6ca05` go with it - revert those first, in that order). The tabs alone revert with those five
 merges (the row then has its own settings row again and breaks the headroom rule - section 4.3). Reverting RECORDING-PROOF
 alone leaves 0234 guarded with no file (harmless: the guard reads files only) - drop `"0234"` from `GUARDED_MIGRATIONS` too. The version
