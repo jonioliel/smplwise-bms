@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settle } from './helpers/settle';
 
 // RECORDING-CERT-2650 (docs/changes/RECORDING-CERT-2650.md), a mocked backend (page.route on api/v1). The signed monthly recording
 // certificates on אחסון ותוכנית הקלטה: the history (the share of fine camera-days, gaps, days not checked, the code, automatic / by hand, an
@@ -353,6 +354,7 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
 
     await card.locator(`[data-rc-row="${LEFT_ID}"] [data-rc-details]`).click();
     await expect(dlg.locator('[data-rc-left]')).toHaveText('הוצאו מהבדיקה במהלך החודש: שער צפוני. הן נספרות עד הלילה האחרון שנבדק.');
+    await settle(page);
     const fits = () => dlg.evaluate((d) => { const b = d.shadowRoot!.querySelector('.body') as HTMLElement; return b.scrollHeight - b.clientHeight; });
     expect(await fits()).toBeLessThanOrEqual(1);
     await dialogShot(page, `details-left-${info.project.name}`, phone);
@@ -371,6 +373,7 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     await card.locator('[data-rc-row="a000000000000002"] [data-rc-details]').click();
     const dlg = card.locator('[data-rc-detail]');
     await expect(dlg.locator('[role="dialog"]')).toBeVisible();
+    await settle(page);
     const cams = dlg.locator('[data-rc-camera]');
     const fits = () => dlg.evaluate((d) => { const b = d.shadowRoot!.querySelector('.body') as HTMLElement; return b.scrollHeight - b.clientHeight; });
     const toPage = (n: number) =>
@@ -455,6 +458,7 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     const dlg = card.locator('[data-rc-detail]');
     await expect(dlg).toContainText('Signature valid');
     await expect(dlg.locator('[data-rc-camera]')).toHaveCount(phone ? 1 : 3);
+    await settle(page);
     // longer English words: still no scroll inside the dialog, and "Code" stays with its code
     expect(await dlg.evaluate((d) => { const b = d.shadowRoot!.querySelector('.body') as HTMLElement; return b.scrollHeight - b.clientHeight; })).toBeLessThanOrEqual(1);
     expect(await dlg.locator('[data-rc-detail-code]').evaluate((e) => e.parentElement!.getClientRects().length)).toBe(1);
