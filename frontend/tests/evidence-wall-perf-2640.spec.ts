@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { openWallMenu } from './helpers/wall-menu';
+import { settle } from './helpers/settle';
 
 // WALL-PERF-2640 (measured 12-13.12 at a real site, private note wall_perf_rootcause_2026-12-13): a viewing PC that cannot decode its
 // wall showed every WebRTC tile as a burst of a few pictures every 2-4 s - all frames received, 3 a second decoded, 3-4 key frame
@@ -174,6 +175,7 @@ test.describe('WALL-PERF-2640: the wall makes room on a device that cannot decod
     // M1 / M2 (a mouse): a hovered or pressed tile does not move (a transform would unpin the caps' window-placed background), its
     // shadow stays off, and the focus ring is drawn above the caps
     await tiles.nth(5).hover();
+    await settle(page); // the resting hover state, not a frame of its transition
     expect(await tiles.nth(5).evaluate((el) => [getComputedStyle(el).transform, getComputedStyle(el).boxShadow])).toEqual(['none', 'none']);
     expect(await tiles.nth(5).evaluate((el) => getComputedStyle(el, '::after').boxShadow)).not.toBe('none'); // the hover hairline
     await page.mouse.move(2, 2);
@@ -260,6 +262,7 @@ test.describe('WALL-PERF-2640: the wall makes room on a device that cannot decod
     await page.keyboard.press('Escape');
     const focus = page.locator('live-wall .focus sw-camera-tile');
     await expect(focus).toHaveAttribute('data-real', 'live');
+    await settle(page);
     const r = await focus.evaluate((el) => ({ host: getComputedStyle(el).borderTopLeftRadius, cap: getComputedStyle(el.shadowRoot!.querySelector('.cap')!).width }));
     expect(parseFloat(r.cap)).toBeCloseTo(parseFloat(r.host), 1);
     // re-review N7: no shadow on the frame of a playing focus tile (its caps would cut a notch into it at each corner)
@@ -308,6 +311,10 @@ test.describe('WALL-PERF-2640: the wall makes room on a device that cannot decod
     await page.keyboard.press('Escape');
     const band = page.locator('live-wall [data-wall-floor] sw-camera-tile[data-real="live"]').first();
     await expect(band).toBeVisible({ timeout: 15000 });
+    // The tile fades its card shadow out when it starts to play (the host's 'transition: box-shadow'); `data-real="live"` is set at
+    // the START of that fade. Pre-gate 2640p1 read it mid-way (alpha 0.01-0.03, sub-pixel offsets) on the faster runner: wait for rest.
+    await page.mouse.move(2, 2);
+    await settle(page);
     expect(await band.evaluate((el) => [el.hasAttribute('caps'), el.hasAttribute('flat'), getComputedStyle(el).overflow, getComputedStyle(el).boxShadow, el.shadowRoot!.querySelectorAll('.cap').length])).toEqual([false, true, 'hidden', 'none', 0]);
   });
 
