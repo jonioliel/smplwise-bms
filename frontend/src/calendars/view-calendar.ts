@@ -12,6 +12,7 @@ import {
   DAY_LONG, DAY_SHORT, MONTHS, TYPE_GROUP, addDays, colorVar, grouped, hm, isoDate, markOf, minutesOf, monthGrid, onDay, pad, pageOf, placeDay, sameDay, startOfDay, weekStart,
 } from './model';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
 import { drawerDetail, parseDateParam, readHashParam, rruleOf, writeHashParams } from './booking-logic';
 import {
@@ -54,6 +55,7 @@ interface Toast { text: string; undo: boolean; bad: boolean }
  */
 @customElement('cal-view-calendar')
 export class CalViewCalendar extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, css`
     :host { display: flex; gap: 14px; min-block-size: 0; min-inline-size: 0; position: relative; }
     .main { flex: 1; min-inline-size: 0; }

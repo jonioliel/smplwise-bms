@@ -11,6 +11,7 @@ import { calErrorText } from './conflict-hint';
 import type { CalRequest, Occurrence } from '../api/calendars';
 import { CAL_EVENTS, emit, type CalCtx } from './ctx';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
 import { addDays, colorVar, ddmm, DAY_SHORT, hm, pageOf, queueOrder, rowsThatFit, startOfDay, whenText } from './model';
 import { LongListsController, perPageFor } from '../api/long-lists';
@@ -34,6 +35,7 @@ interface Lane { id: string; title: string; who: string; start: string; end: str
  */
 @customElement('cal-view-approvals')
 export class CalViewApprovals extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, css`
     /* PAGING-SETTING-2439: the long lists scroll - the list box scrolls inside itself (the page never does) */
     :host([data-long-lists='scroll']) .list { overflow-y: auto !important; overscroll-behavior: contain; }

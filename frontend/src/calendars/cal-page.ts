@@ -13,6 +13,7 @@ import { calendarsBase, CALENDARS_SETTINGS_HREF } from '../shell/nav';
 import { calAccess, onCalAccess, refreshCalendars, type CalAccess } from './access';
 import { CAL_EVENTS, CAL_VIEWS, calSub, type CalCtx, type CalView, type NewEventDetail, type NewMaintDetail } from './ctx';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
 import './view-calendar';
 import './view-rooms';
@@ -36,6 +37,7 @@ const TAB_SHORT: Record<CalView, string> = { cal: tr('יומן'), rooms: tr('ח�
  */
 @customElement('calendars-page')
 export class CalendarsPage extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, css`
     /* AUDIT30-F2 (#6): the page frame is the shared sw-page (title, actions at the row's end); the frame fills the screen, the view the rest */
     :host { display: flex; flex-direction: column; min-block-size: 0; flex: 1; overflow: hidden; }

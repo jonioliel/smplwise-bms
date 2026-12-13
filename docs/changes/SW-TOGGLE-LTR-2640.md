@@ -261,3 +261,106 @@ Same method. 13 of the 79 snapshot specs shoot these screens:
 All of them run in Hebrew. The only specs with English or LTR content are still `pixel-sw-checkbox`, `pixel-sw-field` and `pixel-sw-table`, and none of them shows these screens. No snapshot spec uses `setContent` (a page without `dir`, where `:dir(ltr)` would match by default). The app's pages always carry `dir`. In a Hebrew page the new selectors do not match, exactly as the old ones did not.
 
 **Affected baselines: none.**
+
+## Follow-up 2 (13.12, the lead, for 2.64): the theme and skin rules
+
+The owner recommends Safari to Apple users, so a theme rule that Safari and Firefox drop is a real bug. The last five
+`:host-context()` rules in `frontend/src` keyed on the page's scheme or skin:
+
+| file | rule | in Safari / Firefox before |
+|---|---|---|
+| `calendars/styles.ts:20` (`calCss`, 17 element classes) | `:host-context(html[data-theme='dark'])`: the calendar hues and the event fill / ink of the dark scheme | the calendars kept their **light hues in the dark scheme** |
+| `map/sw-plan-3d.ts:578-592` | the opaque soft field of the selected chip over the 3D canvas (dark; light outside classic / infra) and its alpha per skin | the chip field stayed translucent over the scene |
+| `wall/sw-wall.ts:202-203` | the bubble skin's pill corners on the strip and the panel | square corners in the bubble skin |
+
+### The mechanism
+
+- **What the app already uses:** a host attribute set by a controller. `SkinController` (`design/skin.ts`) mirrors the skin onto the
+  host as `data-skin` for `:host([data-skin='bubble'])`, and the device screens carry `data-devices-scheme`.
+- **The new controller:** `PageLookController` (`design/page-look.ts`, about 40 lines, no imports) does the same for both page
+  attributes. It copies `<html>`'s `data-theme` and `data-skin` onto the host as `data-page-theme` and `data-page-skin`, so a rule
+  becomes `:host([data-page-theme='dark'])`.
+- **Why not `SkinController`:**
+  - it follows the design state (`onDesign`), while the old selectors read the `<html>` attributes themselves;
+  - several evidence specs write `data-theme` on `<html>` directly;
+  - so the new controller reads the attributes, through one shared `MutationObserver` on `<html>`. It mirrors when the host connects
+    (before its first render) and on every change, and it stops when the last host disconnects. No re-render.
+- **Not used:**
+  - container style queries: I could not confirm Firefox support for custom-property style queries, so they are not relied on;
+  - design tokens: `tokens.ts` allows only semantic `--sw-*` names, and the calendar palette is module data.
+- **Every host of these rules creates the controller:** the 17 element classes that adopt `calCss` (13 in `calendars/`, plus
+  `system-calendars` and `system-calendar-sync`), `sw-plan-3d` and `sw-wall`. Each is one field before `static styles`.
+
+### Chrome stays identical
+
+- **Same match:** the new selectors match exactly when the old ones did, for every scheme x skin. The page spec below checks this
+  in Chromium against the old rule text.
+- **Specificity:** each rule loses one type selector (`html`, 0,0,1). I checked every competing declaration:
+  - calendars: only the base `:host` (0,1,0) sets the hues;
+  - `sw-plan-3d`: nothing else sets `--sw-accent-soft` or `--p3d-soft-alpha` on `.bar`, and the two field rules exclude each other;
+  - `sw-wall`: the only other `border-radius` on `.strip` / `.panel` is the base (0,1,0);
+  - no skin sheet styles these hosts.
+
+  So no cascade result changes.
+
+### Guard and tests
+
+- `frontend/tests/unit-host-context-guard-2640.spec.ts` (node):
+  - now flags **any** `:host-context(` in `frontend/src`. The only allow-list entry is sw-icon's rule, and a stale entry fails.
+    `selector(:host-context(*))`, the `CSS.supports` feature query in `components/dir-context.ts`, is not a rule and is not counted;
+  - one more test pins the converted theme / skin selectors and the controller wiring: `sw-plan-3d` and `sw-wall` create
+    `PageLookController`, and every `static styles = [calCss ...` class creates exactly one (17 in all).
+- `frontend/tests/unit-page-look-2640.spec.ts` (node, new) runs the controller on a fake `<html>` and a fake `MutationObserver`:
+  - mirrors when the host connects, and an attribute missing on `<html>` stays absent on the host;
+  - every change reaches the connected hosts and never a disconnected one;
+  - a removed attribute is removed from the host, and `data-rail` and other attributes are not watched;
+  - one shared observer, disconnected after the last host leaves;
+  - a host that reconnects reads the page as it is now.
+- `frontend/tests/unit-page-look-css-2640.spec.ts` (page spec, new):
+  - each of the seven converted cases is read from the real source and adopted in a test shadow root in the app, for every scheme
+    (light, dark) x skin (classic, infra, domus, tesla, crystal, soft, bubble);
+  - four sheets per case: the base alone, the base plus the **old** `:host-context` rule (verbatim from e7a97b509), the base plus the
+    rule as shipped (the host carrying the mirror), and the base plus the rule on `:host` alone where the old condition holds;
+  - the shipped rule must draw the expected value in every state. In an engine with `:host-context()` (Chromium) the old rule must
+    draw exactly the same (Chrome unchanged); elsewhere the old rule draws nothing (the bug);
+  - a third test loads the real `design/page-look.ts` in the page and checks it against live `<html>` changes. It runs on the Vite
+    dev server only and skips on a built app, which does not serve the source.
+
+### Results of follow-up 2 (this PC, 13.12, PC limiter; page specs on a Vite dev server the run started and stopped itself, no backend)
+
+| check | result |
+|---|---|
+| `eslint` on the 19 changed source files and `design/page-look.ts` | exit 0, 0 errors |
+| `tsc --noEmit -p tsconfig.json` (app) | exit 0, 0 errors |
+| `tsc --noEmit` on the seven test files (throwaway config, removed) | exit 0, 0 errors |
+| node: `unit-host-context-guard-2640` (5) + `unit-page-look-2640` (3) + `unit-skincomp-297` (6) | 14 passed, 0 failed |
+| page, Chromium: `unit-page-look-css-2640` (3) + `unit-host-dir-rules-2640` (3) + `unit-sw-toggle-ltr-2640` (8) | 14 passed, 0 failed |
+| page, **WebKit** (Playwright webkit-2359, the Safari engine), the same 14 tests (throwaway config, removed) | **14 passed, 0 failed**: the theme / skin rules, the direction rules, the switch knob and the quick sheet drawer all draw right in WebKit |
+| page, Firefox (firefox-1543) | **BLOCKED**: every launch failed with `browserType.launch: spawn UNKNOWN`. Windows did not start `firefox.exe`, although the file is installed. Not worked around |
+
+NOT_RUN: full suites, vite build, the runner gate, the pixel suites (their baselines are the runner's Linux images).
+
+### Pixel baselines for follow-up 2
+
+Snapshot specs whose source names these screens (a text search for calendar, 3D, map and wall routes or tags; not every hit shows
+the converted rules):
+
+- `audit30-f-calendars`, `pixel-round4-leftovers-2390`, `pixel-time-correct-2540`, `pixel-dst-timeline-2540`, `pixel-mb-filter-2520`;
+- `pixel-plan3d-r28-ui`, `evidence-replay-3d`, `pixel-walk-touch`, `pixel-home-fb-2431`, `pixel-medium-rest-2540`, `home-perms-warn-2550`;
+- `pixel-wall-plan`, `pixel-wall-followups-2390`, `pixel-skin-qa-2403`, `pixel-notice-tv-portrait-chips`, `pixel-sw-segmented`,
+  `evidence-audit30g-video`;
+- `visual-matrix`: `live-wall` and `map-floor`, in the light and the dark scheme (classic).
+
+Several evidence specs set `data-theme` on `<html>` directly instead of through the app.
+
+**Expected to move: none.**
+
+- In Chromium the new rules draw the same values as the old ones in all 14 scheme x skin states. The page spec checks this against
+  the old rule text.
+- The mirror is on the host before its first render. A direct `<html>` write reaches the host in a microtask, before the next frame
+  and before any screenshot round trip.
+- No competing declaration sits between the old and the new specificity.
+- The two new host attributes are read by nothing else. No spec snapshots host attributes: `evidence-replay-3d`'s
+  `toMatchSnapshot` is a canvas image.
+
+The pixel suites were not run on the PC. If the runner shows a move in one of the specs above, that is the place to look.

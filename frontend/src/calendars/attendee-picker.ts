@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-icon';
 import type { DirectoryHit } from '../api/calendar-attendees';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
 import {
   CONTACT_NOTE, KIND_LABEL, ROLE_LABEL, STATUS_LABEL, chipLabel, draftOfGuest, freshHits, hasErrors, toggleRole, validateGuest,
@@ -26,6 +27,7 @@ let uid = 0;
  */
 @customElement('cal-attendee-picker')
 export class CalAttendeePicker extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, css`
     ${hostBlockStyles}
     .wrap { display: flex; flex-direction: column; gap: 8px; min-inline-size: 0; }
