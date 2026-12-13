@@ -10,11 +10,15 @@ import logging
 from typing import Any, Callable
 
 from . import building_report as rep
-from .bill_pdf import _limits, run_report_child
+from .bill_pdf import _env_number, _limits, run_report_child
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.insights.pdf")
 MAX_PAGES = 40
+# MONTHLY-REPORT-EMAIL-2650: the report's own time budget. It is a five-page Hebrew document with a cover, contents and charts now (the
+# bill's 20 s was set for one page), and the fallback engine lays it out twice for "page X of Y". A render that overran was a month
+# mailed without its PDF. SW_REPORT_PDF_TIMEOUT_S overrides it (10-120 s).
+REPORT_TIMEOUT_DEFAULT_S = 60.0
 
 
 class PdfError(Exception):
@@ -36,7 +40,7 @@ def set_renderer(fn: Callable[[dict[str, Any]], bytes] | None) -> None:
 def render(model: dict[str, Any], engine: str | None = None) -> bytes:
     if _RENDERER is not None:
         return _RENDERER(model)
-    limits = _limits(None, engine)
+    limits = _limits(_env_number("SW_REPORT_PDF_TIMEOUT_S", REPORT_TIMEOUT_DEFAULT_S, 10, 120), engine)
     job = {"html": rep.html_of(model), "model": model, "engine": limits.engine, "max_pages": MAX_PAGES, "memory_bytes": limits.memory_bytes,
            "cpu_seconds": int(limits.timeout_s) + 5, "fsize_bytes": limits.max_pdf_bytes + 1_000_000}
     out, used = _run(job, limits.timeout_s)

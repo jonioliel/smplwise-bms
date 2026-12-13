@@ -39531,6 +39531,47 @@
     "actual_cost_usd": null
   },
   {
+    "id": "MONTHLY-REPORT-EMAIL-2650",
+    "title": "Full monthly building-manager report by e-mail (2.64.0 row)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Ideas page 12.12 idea 5 (unanswered = recommendation): the monthly building report gains the sections costs, water, incidents and camera/recorder availability from data Arx already keeps, each behind its module and permission; a section with nothing measured is omitted with reason no_data, never an empty table; a section added later joins an old saved choice, a removed one stays removed; the PDF has a cover (site, month, period, zone, headline figures), contents with page numbers, an omitted list, a running band and page X of Y, Hebrew RTL first with numbers isolated, embedded fonts, no Home Assistant branding; the monthly delivery e-mails the PDF (setting: on for a delivery first set up from 2.64.0, off for one stored by 2.63; the month's signed recording certificate goes along only behind its own switch, off by default and turned on only by a reports.building holder, when RECORDING-CERT-2650 is in the build (the month waits up to 6 h for the final certificate, then decides once for all recipients); text alone with the reason when it cannot be attached) through the existing outgoing-mail channel (password only in its secret file, never in logs or audit) to chosen people who may read the report (their own e-mail) and the notification addresses, deduplicated; day and time in the site zone, UTC inside, DST-safe; retry 5/20/60 minutes then failed; a delivery log with a manual retry (unknown outcome only on request); a send-test-now button (rate-limited, never in the ledger); audited without addresses; module and delivery off by default. Scope: docs/changes/MONTHLY-REPORT-EMAIL-2650.md; empty sections are left out and named in one line at the end (owner 13.12); target 2.64.0 (combined release)."
+    ],
+    "requirement_ids": [
+      "R-MONTHLY-REPORT-EMAIL-2650-1"
+    ],
+    "test_ids": [
+      "AT-MONTHLY-REPORT-EMAIL-2650-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/MONTHLY-REPORT-EMAIL-2650, change note docs/changes/MONTHLY-REPORT-EMAIL-2650.md, evidence docs/evidence/MONTHLY-REPORT-EMAIL-2650/, tests"
+    ],
+    "evidence": [
+      "2026-12-13 (MONTHLY-REPORT-EMAIL-2650): Built on pilot/MONTHLY-REPORT-EMAIL-2650 from origin/release/2632-all 2d186436f; not merged. PC only (no runner, no device, no lab, no real e-mail). No migration. Test counts in the change note; acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-13 (MONTHLY-REPORT-EMAIL-2650 review fixes): Fable review of 761677cc1 (1 HIGH, 5 MEDIUM, 5 LOW) fixed per the lead's decisions, change note section 10: a message the SMTP server may have taken is failed/unknown_outcome and never resent automatically (size-aware DATA timeout); an upgraded 2.64 delivery keeps its sections and no attachment until the section choice is saved; availability measured only over the kept alert history (omitted when the source is off or under half a month is kept); fallback PDF keeps signs in logical order; non-permitted people only counted, HMAC picker keys; a missed month goes out late within 7 days, then recorded missed; cost split clamped to approved; one-line subject; log texts; test send needs reports.building. New tests tests/test_monthly_report_review_2650.py. Real WeasyPrint render run on the runner inside the built add-on image (WeasyPrint 70.0), he + en, 5 pages each, fonts embedded, signs in logical order; PDFs and page PNGs in docs/evidence/MONTHLY-REPORT-EMAIL-2650/pdf/weasyprint-*.",
+      "2026-12-13 (MONTHLY-REPORT-EMAIL-2650 owner rule + 2.64.0): retargeted to the combined 2.64.0 release (lead 13.12; no rebase, the train merges). Owner decision 13.12: empty sections are left out completely (no box, no no-data row) in the WeasyPrint and fallback PDFs, the e-mail text and HTML, WhatsApp and the screen, and named once in one short line at the end. The month's signed recording certificate goes along through recording_certificate.attachment(...) when RECORDING-CERT-2650 is in the build, and the report goes alone otherwise. The report child has its own render budget (60 s, SW_REPORT_PDF_TIMEOUT_S 10-120), and the fallback's counting pass writes no file. Hebrew mail and WhatsApp lines keep the sign before the number. Change note 10.12-10.16. PC results: final 5 files 127/127 passed; 10 files 182/182 passed; frontend tsc/build 0, evidence 58 passed + 4 skipped, unit 16 passed, eslint 0 errors; static checks exit 0. NOT_RUN: runner gate, lab, real SMTP, WeasyPrint re-render after the owner rule.",
+      "2026-12-13 (MONTHLY-REPORT-EMAIL-2650 re-review fixes): Fable re-review of 0770f711d (0 CRITICAL, 0 HIGH, 3 MEDIUM, 5 LOW) fixed per the lead's decisions, change note section 11: one attachment file-name rule (a bad certificate name drops the certificate, never a failed month); a janitor pass makes at most one new render or certificate pull and takes no row after 90 s (the rest go next pass, untouched); the recording certificate is its own delivery switch attach_certificate, off by default, turned on only by a reports.building holder, offered only when the certificate is in the build, its text says it lists every camera; with it on the month waits up to 6 h for the final certificate and decides once for every recipient; a missed month is caught up only if the delivery was ready before its send time; shared sign helper; nan/inf/garbage render-time settings fall back to the default. PC results: backend 9-file limiter run 248 passed / 28 skipped, the one failure fixed (two-pass language test, rerun 15/15) and one Windows-only test-id error in an unchanged bill test; review file 73 passed; janitor + notify_email 67 passed; frontend tsc 0/0, eslint 0, unit 17 passed, build 0, evidence 60 passed / 6 skipped / 4 failed by a 5 s card wait under load, the 4 rerun alone 8/8 passed, shots 1 passed; final backend rerun review + email + notify_lang_senders 116/116 passed. NOT_RUN: runner gate, lab, real SMTP, the real RECORDING-CERT-2650 module."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
     "id": "ALARM-PROCEDURE-2660",
     "title": "Operator alarm procedure, stage 1: steps per incident type, assignment, classified closing, per-station jump to the incident",
     "epic": "EVENTS",

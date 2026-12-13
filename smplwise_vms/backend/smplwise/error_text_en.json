@@ -2510,5 +2510,7 @@
 "הבדיקות הליליות של החודש הזה כבר נמחקו בחלקן, ולכן אי אפשר להפיק לו תעודה מדויקת. התעודות שכבר הונפקו לחודש הזה נשמרות.": "Some of this month's nightly checks have already been deleted, so an accurate certificate cannot be issued for it. The certificates already issued for this month are kept.",
 "התעודה הזו לא עברה את בדיקת השלמות: הנתונים השמורים שלה שונו אחרי ההנפקה. היא לא מופקת.": "This certificate failed the integrity check: its stored data was changed after it was issued. It is not produced.",
 "התעודה בהכנה כרגע. נסו שוב בעוד רגע.": "The certificate is being prepared. Try again shortly.",
-"אף לילה בחודש הזה לא נבדק, ולכן אין ממה להפיק תעודה.": "No night of this month was checked, so there is nothing to issue a certificate from."
+"אף לילה בחודש הזה לא נבדק, ולכן אין ממה להפיק תעודה.": "No night of this month was checked, so there is nothing to issue a certificate from.",
+"יותר מדי בדיקות. נסו שוב בעוד דקה.": "Too many tests. Try again in a minute.",
+"השליחה החודשית כבויה.": "The monthly delivery is off."
 }

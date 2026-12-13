@@ -198,6 +198,7 @@ export const insightCss = css`
   .omitted .o { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; border-block-end: 1px solid var(--sw-border); min-block-size: 44px; flex-wrap: wrap; }
   .omitted .o:last-child { border-block-end: 0; }
   .omitted .o span:first-child { color: var(--sw-text-2); }
+  .nothing-line { margin-block: 12px 0; padding-inline: 4px; }
   .reason { color: var(--sw-text-3); font-size: var(--sw-fs-sm); display: inline-flex; gap: 6px; align-items: center; }
   .reason sw-icon { inline-size: 14px; block-size: 14px; }
 
@@ -245,6 +246,9 @@ export const insightCss = css`
   @media (min-width: 1180px) {
     .set { display: block; columns: 2; column-gap: 14px; max-inline-size: 1240px; }
     .set > .card { break-inside: avoid; margin-block-end: 14px; }
+    /* MONTHLY-REPORT-EMAIL-2650: the delivery card holds the recipients and the delivery log - tables that need the full width, not
+       half a column (the cards before it stay in two columns, the card after it follows below) */
+    .set > .card[data-delivery] { column-span: all; }
     .set .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; padding: 12px 14px; }
   }
   .sw { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-block-end: 1px solid var(--sw-border); min-block-size: 52px; }
@@ -263,6 +267,28 @@ export const insightCss = css`
   .banner.bad { background: var(--sw-danger-soft); color: var(--sw-danger-text); }
   .banner.ok { background: var(--sw-success-soft); color: var(--sw-success-text); }
   .set-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  /* MONTHLY-REPORT-EMAIL-2650: the delivery card - options, the recipients table (no inner scroll: a "show all" button), the test send, the log */
+  .opts { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding-block: 2px 10px; }
+  .opts label { flex-wrap: wrap; }
+  .opts label .muted { font-size: var(--sw-fs-sm); }
+  .sw.opt { border-block-start: 1px solid var(--sw-border); }
+  .sw.opt + .sw.opt { border-block-start: 0; }
+  .sw .sub { display: grid; gap: 2px; min-inline-size: 0; }
+  .sw .sub .muted { font-size: var(--sw-fs-sm); }
+  /* the shared table inside a report section or the delivery card: the card's quiet header band, never wider than the card */
+  .rs sw-table, [data-delivery] sw-table { --sw-table-min: 0; --sw-table-head-bg: var(--sw-surface-2); }
+  [data-delivery] sw-table { border-block: 1px solid var(--sw-border); }
+  .rs sw-table + sw-table { margin-block-start: 12px; }
+  .rs .up-note { margin-block-start: 8px; font-size: var(--sw-fs-sm); }
+  .people-foot, .log-foot { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+  .sections-new { margin-block-end: 10px; } /* review 2: the one quiet line about sections a newer version added */
+  .test-row { display: grid; gap: 8px; border-block-end: 1px solid var(--sw-border); }
+  .test-ctl { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+  .test-to { display: grid; gap: 4px; flex: 1 1 220px; color: var(--sw-text-2); font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-medium); }
+  .test-out:empty { display: none; }
+  .ch-h.sub { padding-block: 10px; }
+  .ch-h.sub h3 { margin: 0; font-size: var(--sw-fs-md); font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
+  .why { font-size: var(--sw-fs-sm); margin-block-start: 2px; }
 
   /* hover is only for fine pointers - a touch must not leave a row or a tile lit */
   @media (hover: hover) and (pointer: fine) {

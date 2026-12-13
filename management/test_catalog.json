@@ -27478,6 +27478,31 @@
     "executed_at": null
   },
   {
+    "id": "AT-MONTHLY-REPORT-EMAIL-2650-1",
+    "requirement_ids": [
+      "R-MONTHLY-REPORT-EMAIL-2650-1"
+    ],
+    "task_ids": [
+      "MONTHLY-REPORT-EMAIL-2650"
+    ],
+    "title": "Full monthly building-manager report by e-mail (2.64.0 row)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action; no real e-mail (a fake SMTP sender)"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The new sections, the no_data omission, the printed layout (cover, contents with page numbers, page X of Y, RTL), the e-mail with the PDF through the existing outgoing-mail channel, the recipients and their permissions, the DST-safe schedule, the retry, the delivery log, the test send and the audit behave as scoped in docs/changes/MONTHLY-REPORT-EMAIL-2650.md; empty sections are left out and named in one line at the end (owner 13.12); the month's recording certificate goes along only behind its own off-by-default switch (reports.building to turn on) when RECORDING-CERT-2650 is in the build, decided once per month after waiting up to 6 h for the final certificate; target 2.64.0 (combined release).",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-13; NOT_RUN as a catalog record. Review fixes 2026-12-13 add tests/test_monthly_report_review_2650.py (change note section 10); PC results in the change note, the runner gate is still the proof. Owner rule 13.12 (empty sections in one end line), the recording-certificate attachment and the report render budget: change note 10.12-10.16.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
     "id": "AT-ALARM-PROCEDURE-2660-1",
     "requirement_ids": [
       "R-ALARM-PROCEDURE-2660-1"

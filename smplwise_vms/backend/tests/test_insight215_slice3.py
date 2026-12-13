@@ -67,7 +67,8 @@ def test_new_settings_have_defaults_and_bounds(w):
     for bad in ({"generator": {"min_run_s": 3601}}, {"generator": {"min_run_s": -1}}, {"generator": {"nope": 1}}, {"report": {"generator_runs": "everyone"}}):
         r = c.put(f"{API}/insights/settings", json={"settings": bad})
         assert r.status_code == 422, bad
-    ok = c.put(f"{API}/insights/settings", json={"settings": {"generator": {"min_run_s": 120}, "report": {"generator_runs": "generator_viewers", "sections": ["generator"]}}})
+    ok = c.put(f"{API}/insights/settings", json={"settings": {"generator": {"min_run_s": 120}, "report": {"generator_runs": "generator_viewers", "sections": ["generator"],
+                                                                                                        "known": list(ic.SECTIONS)}}})
     assert ok.status_code == 200
     saved = ok.json()["settings"]
     assert saved["generator"]["min_run_s"] == 120 and saved["report"] == {"sections": ["generator"], "generator_runs": "generator_viewers"}
@@ -164,6 +165,8 @@ def test_the_generator_section_carries_the_runs(w):
 
 @pytest.mark.parametrize("mode,runs_shown", [("report_readers", True), ("generator_viewers", True), ("off", False)])
 def test_the_runs_follow_the_setting(w, mode, runs_shown):
+    with w["db"].connection() as conn:
+        seed_generator(conn)  # MONTHLY-REPORT-EMAIL-2650: a report without any generator leaves the section out (no_data)
     save = w["c"].put(f"{API}/insights/settings", json={"settings": {"report": {"generator_runs": mode}}})
     assert save.status_code == 200
     g = _report(w)["data"]["generator"]
@@ -260,13 +263,16 @@ def test_enabling_also_needs_system_configure(w, monkeypatch):
 
 @pytest.fixture()
 def mail(monkeypatch):
+    from smplwise.services import building_report_pdf as bpdf
     from smplwise.services import notify_email as ne
 
     sent: list[tuple[str, str, str]] = []
     cfg = ne.MailConfig("smtp.test", 587, "starttls", "", "arx@test.example", ("boss@test.example", "board@test.example"), "https://arx.test", None)
     monkeypatch.setattr(ne, "load_config", lambda conn, data_dir=None: cfg)
     monkeypatch.setattr(ne, "smtp_send", lambda c, to, r, deadline=None: sent.append((to, r.subject, r.text)))
-    return sent
+    bpdf.set_renderer(lambda model: b"%PDF-1.4 fake")  # MONTHLY-REPORT-EMAIL-2650: the attached PDF, without a render child
+    yield sent
+    bpdf.set_renderer(None)
 
 
 def enable(w, **cfg):

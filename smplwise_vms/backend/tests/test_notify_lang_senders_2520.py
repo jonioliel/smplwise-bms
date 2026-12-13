@@ -145,7 +145,9 @@ def test_the_report_language_may_be_each_recipients_own(w, mail):  # noqa: F811
     assert w["c"].get(f"{API}/reports/building/delivery").json()["config"]["lang"] == "recipient"
     _fake_enabled_at(w, "2026-09-15T00:00:00Z")
     out = dl.process(w["db"], ts(2026, 10, 1, 6, 0))
-    assert out["sent"] == 2
+    # MONTHLY-REPORT-EMAIL-2650 re-review M2: one new report render per janitor pass - the second language's report goes on the next pass
+    assert out["sent"] == 1 and out["deferred"] == 1
+    assert dl.process(w["db"], ts(2026, 10, 1, 6, 1))["sent"] == 1 and len(mail) == 2
     by = {m[0]: m for m in mail}
     assert by["boss@test.example"][1] == "Arx · Monthly building report 2026-09" and not HEB.search(by["boss@test.example"][2])
     assert by["board@test.example"][1] == "Arx · דוח בניין חודשי 2026-09"  # nobody owns this address: Hebrew

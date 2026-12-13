@@ -6,9 +6,9 @@ import type { SegmentedChange } from '../components/sw-segmented';
 import type { RouteState } from '../router';
 import { navigate } from '../router';
 import { ApiError } from '../api/client';
-import { downloadReportPdf, getReport, isOff, SECTION_IDS, type ReportModel, type SectionId } from '../api/insights';
+import { downloadReportPdf, getReport, isOff, LEGACY_SECTION_IDS, SECTION_IDS, type ReportModel, type SectionId } from '../api/insights';
 import { insightsAccess, onInsightsAccess, STATUS_EVENT, type InsightsAccess } from '../insights/access';
-import { canGoNext, chosen, defaultMonth, monthLabel, REASON_ICON, reportEmpty, reportFigures, shiftMonth, storedPicks } from '../insights/model';
+import { canGoNext, chosen, defaultMonth, monthLabel, picksDoc, REASON_ICON, reportEmpty, reportFigures, shiftMonth, splitOmitted, storedPicks } from '../insights/model';
 import { renderPreview } from '../insights/report-preview';
 import { insightCss } from '../insights/styles';
 import { kpi, pageHead } from '../insights/chrome';
@@ -54,7 +54,7 @@ export class InfraReport extends LitElement {
     } catch {
       raw = null; // storage unavailable: every section
     }
-    this.picked = storedPicks(raw, SECTION_IDS);
+    this.picked = storedPicks(raw, SECTION_IDS, LEGACY_SECTION_IDS);
     const m = this.route?.params.get('month') ?? '';
     this.month = /^\d{4}-\d{2}$/.test(m) ? m : defaultMonth(new Date());
     this.rlang = this.route?.params.get('lang') === 'en' ? 'en' : 'he';
@@ -97,7 +97,7 @@ export class InfraReport extends LitElement {
     if (!next.size) return; // a report with no section is not a report
     this.picked = next;
     try {
-      localStorage.setItem(PICKS_KEY, JSON.stringify([...next]));
+      localStorage.setItem(PICKS_KEY, picksDoc(next, SECTION_IDS));
     } catch {
       /* storage unavailable: the choice lasts for this page */
     }
@@ -191,11 +191,13 @@ export class InfraReport extends LitElement {
   }
 
   private omitted() {
-    const list = this.model?.omitted ?? [];
-    if (!list.length || this.phase === 'loading' || this.phase === 'error') return nothing;
-    return html`<div class="card omitted" data-omitted><div class="ch-h"><h2>${ix('omittedTitle')}</h2></div>
-      ${list.map((o) => html`<div class="o" data-omitted-row=${o.section}><span>${ix(`sec_${o.section}` as IxKey)}</span>
-        <span class="reason"><sw-icon name=${REASON_ICON[o.reason]}></sw-icon>${ix(`reason_${o.reason}` as IxKey)}</span></div>`)}</div>`;
+    // owner 13.12: an empty section gets no row; the empty ones are named once, in one short line at the end
+    const { listed, quiet } = splitOmitted(this.model?.omitted ?? null);
+    if ((!listed.length && !quiet) || this.phase === 'loading' || this.phase === 'error') return nothing;
+    return html`${listed.length ? html`<div class="card omitted" data-omitted><div class="ch-h"><h2>${ix('omittedTitle')}</h2></div>
+      ${listed.map((o) => html`<div class="o" data-omitted-row=${o.section}><span>${ix(`sec_${o.section}` as IxKey)}</span>
+        <span class="reason"><sw-icon name=${REASON_ICON[o.reason]}></sw-icon>${ix(`reason_${o.reason}` as IxKey)}</span></div>`)}</div>` : nothing}
+      ${quiet ? html`<p class="muted nothing-line" data-nothing>${quiet}</p>` : nothing}`;
   }
 
   render() {

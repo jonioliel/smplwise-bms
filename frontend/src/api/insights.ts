@@ -4,12 +4,23 @@
  * uniform 404 - `isOff()` tells that apart from a real failure. Door and waste rows carry names, never entity ids; the settings route (for
  * its managers) is the one exception: the door pairs are entity ids by nature.
  */
-import { ApiError, apiBlob, fieldsOf, get, put } from './client';
+import { ApiError, apiBlob, fieldsOf, get, post, put } from './client';
 import { dispositionName, saveBlob } from './download';
+import type { InsightsRoutes } from './generated/wire-insights';
+import type { WireFit, WireFits } from './wire-fit';
 
-export type SectionId = 'summary' | 'tickets' | 'energy' | 'elevators' | 'generator' | 'temperature' | 'doors' | 'cameras' | 'waste';
-export const SECTION_IDS: readonly SectionId[] = ['summary', 'tickets', 'energy', 'elevators', 'generator', 'temperature', 'doors', 'cameras', 'waste'];
-export type OmitReason = 'not_permitted' | 'module_off' | 'switch_off';
+/** MONTHLY-REPORT-EMAIL-2650: + costs, water, incidents, uptime (the order is the server's `insights_common.SECTIONS`). */
+export type SectionId =
+  | 'summary' | 'tickets' | 'costs' | 'energy' | 'water' | 'elevators' | 'generator' | 'temperature' | 'doors' | 'incidents' | 'cameras' | 'uptime' | 'waste';
+export const SECTION_IDS: readonly SectionId[] = [
+  'summary', 'tickets', 'costs', 'energy', 'water', 'elevators', 'generator', 'temperature', 'doors', 'incidents', 'cameras', 'uptime', 'waste',
+];
+/** The sections of the report before 2.64.0 (a picker choice saved then never saw the new ones: they are picked by default). */
+export const LEGACY_SECTION_IDS: readonly SectionId[] = ['summary', 'tickets', 'energy', 'elevators', 'generator', 'temperature', 'doors', 'cameras', 'waste'];
+/** `no_data` (MONTHLY-REPORT-EMAIL-2650): nothing was measured in the month - left out instead of an empty table. `source_off` /
+ * `short_history` (review 3): the availability section was not measured (the camera alerts are off; the alert history covers under half
+ * of the month). */
+export type OmitReason = 'not_permitted' | 'module_off' | 'switch_off' | 'no_data' | 'source_off' | 'short_history';
 export type SwitchKey = 'insights.doors.enabled' | 'insights.waste.enabled' | 'reports.building.enabled';
 export const SWITCH_KEYS: readonly SwitchKey[] = ['insights.doors.enabled', 'insights.waste.enabled', 'reports.building.enabled'];
 export type RangeId = '24h' | '7d' | '30d' | 'custom';
@@ -48,7 +59,9 @@ export interface InsightSettings {
   /** Slice 3: a run shorter than `min_run_s` (a blip, a failed start) is not counted in the report. */
   generator: { min_run_s: number };
   /** `generator_runs`: who sees the generator's run counts and hours in the report (owner answer 262: the report's readers; editable). */
-  report: { sections: SectionId[]; generator_runs: RunsMode };
+  /** `known` (review 11, sent on save): the sections this screen listed - the server keeps the state of a section it did not list, so an
+   * older open tab never drops a section a newer version added. */
+  report: { sections: SectionId[]; generator_runs: RunsMode; known?: SectionId[] };
 }
 export type RunsMode = 'report_readers' | 'generator_viewers' | 'off';
 export const RUNS_MODES: readonly RunsMode[] = ['report_readers', 'generator_viewers', 'off'];
@@ -183,6 +196,48 @@ interface ReportData {
     total_kwh?: number;
     prev_total_kwh?: number;
     change_pct?: number | null;
+    /** MONTHLY-REPORT-EMAIL-2650: the month's total per local day (null = no reading that day) */
+    daily?: { date: string; kwh: number | null }[];
+  };
+  /** MONTHLY-REPORT-EMAIL-2650: water meters (m³), the month's alerts by kind */
+  water?: {
+    available: boolean;
+    meters: { name: string; m3: number | null; prev_m3: number | null; last_year_m3: number | null; coverage: number }[];
+    total_m3?: number;
+    prev_total_m3?: number;
+    change_pct?: number | null;
+    daily: { date: string; m3: number | null }[];
+    alerts: number;
+    alarms: number;
+    alert_kinds: { kind: WaterAlertKind; count: number }[];
+  };
+  /** MONTHLY-REPORT-EMAIL-2650: live incidents - counts and medians only (never a title or a note) */
+  incidents?: {
+    opened: number;
+    closed: number;
+    open_end: number;
+    median_ack_min: number | null;
+    median_close_min: number | null;
+    by_source: { source: IncidentSource; count: number }[];
+    by_floor: { name: string | null; count: number }[];
+  };
+  /** MONTHLY-REPORT-EMAIL-2650: the vendors' cost claims per currency (amounts in minor units) and per department */
+  costs?: {
+    totals: CostTotal[];
+    departments: { name: string; currency: string; approved_minor: number; pending_minor: number; claims: number }[];
+    claims: number;
+  };
+  /** MONTHLY-REPORT-EMAIL-2650: camera / recorder availability from the disconnection alerts */
+  uptime?: {
+    cameras: number;
+    full: number;
+    avg_pct: number | null;
+    outages: number;
+    down_min: number;
+    lowest: UptimeRow[];
+    recorders: UptimeRow[];
+    /** review 3: set = measured from then only (the notification history keeps no older outages) */
+    measured_from?: string | null;
   };
   elevators?: { items: { name: string; fault_min: number; out_min: number; fire_min: number; history_from: string | null; has_data: boolean }[]; down_min: number };
   generator?: {
@@ -204,7 +259,7 @@ interface ReportData {
     history_from?: string | null;
     has_history?: boolean;
   };
-  cameras?: { events: number; minutes: number; top: { name: string | null; count: number; minutes: number }[] };
+  cameras?: { events: number; minutes: number; top: { name: string | null; count: number; minutes: number }[]; watched?: number };
   waste?: {
     minutes: { empty_room: number; after_hours: number };
     top: WasteItem[];
@@ -214,6 +269,27 @@ interface ReportData {
     history_from?: string | null;
     has_history?: boolean;
   };
+}
+export type WaterAlertKind = 'night_flow' | 'abnormal' | 'burst' | 'offline' | 'health';
+export type IncidentSource = 'alarm' | 'event' | 'notification' | 'manual';
+export interface CostTotal {
+  currency: string;
+  approved_minor: number;
+  pending_minor: number;
+  claims: number;
+  tickets: number;
+  labor_minor: number;
+  parts_minor: number;
+  travel_minor: number;
+  other_minor: number;
+  /** review 8: the split was scaled to the approved amount (a partial approval) - it never adds up to more than the whole */
+  split_scaled?: boolean;
+}
+export interface UptimeRow {
+  name: string;
+  pct: number;
+  outages: number;
+  down_min: number;
 }
 interface GeneratorRuns {
   devices: { name: string; runs: number; hours: number; longest_min: number; meter_hours: number | null }[];
@@ -234,6 +310,8 @@ export interface ReportModel {
   data: ReportData;
   digest: string;
   filename: string;
+  /** MONTHLY-REPORT-EMAIL-2650: the cover's names (the project or first building; the installer while the white label is on) */
+  site?: { name: string; installer: string | null };
 }
 export interface ReportQuery {
   month?: string;
@@ -258,6 +336,8 @@ export async function downloadReportPdf(q: ReportQuery): Promise<void> {
 
 type DeliveryProblem = 'no_channel' | 'email_not_configured' | 'no_recipients' | 'report_off';
 type RecipientReach = 'ok' | 'no_address' | 'no_consent' | 'no_permission';
+export type MailReach = 'ok' | 'no_address' | 'no_permission';
+export type SendStatus = 'queued' | 'held' | 'retry' | 'sent' | 'failed' | 'skipped';
 interface DeliveryConfig {
   /** On only after setup AND an explicit switch (needs system.configure). */
   enabled: boolean;
@@ -266,23 +346,96 @@ interface DeliveryConfig {
   at: string;
   /** NOTIFY-LANG-SENDERS-2520: `recipient` = each recipient's own language (a user's interface language; an address's owner's). */
   lang: 'he' | 'en' | 'recipient';
+  /** The installation's notification addresses (Settings › notifications › e-mail). */
   email: boolean;
   whatsapp: boolean;
+  /** WhatsApp recipients (user ids). */
   users: string[];
+  /** MONTHLY-REPORT-EMAIL-2650: people who get the report at their own e-mail, built with their own permissions. */
+  email_users: string[];
+  /** MONTHLY-REPORT-EMAIL-2650: the full PDF goes with the e-mail (default on). */
+  attach_pdf: boolean;
+  /** Re-review M3: the month's signed recording certificate goes with the PDF - its own switch, off by default; turning it on needs
+   * reports.building (the certificate lists every camera on the site). */
+  attach_certificate: boolean;
+}
+export interface DeliveryRecipient {
+  id: string;
+  name: string;
+  /** WhatsApp reach */
+  reach: RecipientReach;
+  /** MONTHLY-REPORT-EMAIL-2650: the reach of his own e-mail and its masked form (d***@example.com) */
+  email_reach: MailReach;
+  email_hint: string | null;
+  roles: string[];
+}
+export interface DeliveryLogRow {
+  id: string;
+  month: string;
+  channel: 'email' | 'whatsapp';
+  /** a person's name, or a masked address (null = an address no longer configured) */
+  recipient: string | null;
+  recipient_kind: 'user' | 'address';
+  status: SendStatus;
+  reason: string | null;
+  attempts: number;
+  at: string | null;
+  retryable: boolean;
+  /** review 7: planned two or more months after its report month - "sent late" */
+  late: boolean;
+}
+export interface DeliveryTestResult {
+  status: 'sent' | 'failed';
+  reason: string | null;
+  attached: boolean;
+  month: string;
+  to: string;
+  at: string;
 }
 export interface DeliveryAnswer {
   config: DeliveryConfig;
   /** What is still missing before the delivery can be switched on ([] = the setup is complete). */
   problems: DeliveryProblem[];
   email_ready: boolean;
-  recipients: { id: string; name: string; reach: RecipientReach }[];
+  /** review 6: only people who may read the report (and people already chosen); the others are a count */
+  recipients: DeliveryRecipient[];
+  ineligible: number;
+  /** review 2: sections a newer version added that the delivery does not send until the section choice is saved */
+  held_sections: SectionId[];
   planned_month: string | null;
   /** `unknown` (FIX-UTIL3-2571, CU3-09): reports that may not have arrived - never resent automatically, for a manual check */
   last: { month: string; counts: Record<string, number>; unknown?: number } | null;
+  /** MONTHLY-REPORT-EMAIL-2650: the latest ledger rows, the last test, the notification addresses (masked) and the next send instant */
+  log: DeliveryLogRow[];
+  last_test: (Omit<DeliveryTestResult, 'status' | 'month' | 'to' | 'at'> & { status: string | null; month: string | null; to: string | null; at: string | null; by: string | null }) | null;
+  addresses: { key: string; hint: string }[];
+  next_send: string | null;
   can_enable: boolean;
+  /** the caller's own e-mail, masked (the test picker's "to me"); null = none set */
+  me_email: string | null;
+  /** re-review M3: this build has the recording certificate (the switch is shown only then) */
+  certificate_available: boolean;
+  /** re-review M3: the caller holds reports.building and may turn the certificate switch on */
+  can_certificate: boolean;
 }
-export type DeliveryEdit = Partial<Pick<DeliveryConfig, 'dom' | 'at' | 'lang' | 'email' | 'whatsapp' | 'users'>>;
+export type DeliveryEdit = Partial<Pick<DeliveryConfig, 'dom' | 'at' | 'lang' | 'email' | 'whatsapp' | 'users' | 'email_users' | 'attach_pdf' | 'attach_certificate'>>;
 export const getDelivery = () => get<DeliveryAnswer>('reports/building/delivery');
 export const putDelivery = (body: { config?: DeliveryEdit; enabled?: boolean }) => put<DeliveryAnswer>('reports/building/delivery', body);
 /** 422 `setup_incomplete`: the missing pieces (`details.fields`). */
 export const isSetupIncomplete = (err: unknown): boolean => err instanceof ApiError && err.status === 422 && err.body.code === 'setup_incomplete';
+/** MONTHLY-REPORT-EMAIL-2650: the previous month's report now, to my own e-mail (`me`) or one notification address (its key). */
+export const sendDeliveryTest = (to: string) => post<DeliveryTestResult>('reports/building/delivery/test', { to });
+/** MONTHLY-REPORT-EMAIL-2650: queue the month's undelivered rows again (`include_unknown`: also those that may have arrived). */
+export const retryDelivery = (month: string, includeUnknown = false) =>
+  post<DeliveryAnswer & { queued: number }>('reports/building/delivery/retry', { month, include_unknown: includeUnknown });
+
+/* MONTHLY-REPORT-EMAIL-2650: what the delivery card reads from these routes, compared at compile time with the backend's answers
+ * (./generated/wire-insights.ts; api/wire-fit.ts). */
+export type WireContract = WireFits<
+  [
+    WireFit<InsightsRoutes['GET /api/v1/reports/building/delivery'], DeliveryAnswer>,
+    WireFit<InsightsRoutes['PUT /api/v1/reports/building/delivery'], DeliveryAnswer>,
+    WireFit<InsightsRoutes['POST /api/v1/reports/building/delivery/test'], DeliveryTestResult>,
+    WireFit<InsightsRoutes['POST /api/v1/reports/building/delivery/retry'], DeliveryAnswer & { queued: number }>,
+  ]
+>;
