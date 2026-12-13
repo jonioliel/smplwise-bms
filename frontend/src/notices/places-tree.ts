@@ -42,7 +42,7 @@ export class NoticePlaces extends LitElement {
     button.fold { justify-content: center; min-inline-size: 36px; padding-inline: 0; color: var(--sw-text-3); }
     button.fold sw-icon { transition: transform var(--sw-t-fast, 120ms) var(--sw-ease, ease); }
     button.fold[aria-expanded='false'] sw-icon { transform: rotate(var(--fold-rot, 90deg)); }
-    :host-context([dir='ltr']) { --fold-rot: -90deg; }
+    :host(:dir(ltr)) { --fold-rot: -90deg; }
     .grp .name { font-weight: var(--sw-fw-semibold); }
     .d1 { padding-inline-start: var(--sw-s-4, 16px); }
     .d2 { padding-inline-start: calc(var(--sw-s-4, 16px) * 2); }

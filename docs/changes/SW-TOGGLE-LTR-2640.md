@@ -182,3 +182,82 @@ Same method. No spec with `toHaveScreenshot` (still 79 files) refers to the area
 `tests/visual/matrix.json` has no quick sheet state and no language. The specs with English / LTR content are the same three as before
 (`pixel-sw-checkbox`, `pixel-sw-field`, `pixel-sw-table`), and none of them opens the sheet. In Hebrew the new `:dir(ltr)` selector does
 not match. **Affected baselines: none**, English or Hebrew.
+
+## Follow-up (13.12, the lead): the Chromium-only direction rules
+
+The twelve rules listed above under "Listed, not changed" are converted from `:host-context([dir='ltr']) X` to `:host(:dir(ltr)) X`
+(for `notices/places-tree.ts`, `:host(:dir(ltr)) { --fold-rot: -90deg; }`). The specificity is the same - `:host()` and
+`:host-context()` each count as a pseudo-class plus their argument - so each override still beats its RTL rule exactly as before.
+Every RTL rule is unchanged.
+
+| area | file:line | LTR override, now |
+|---|---|---|
+| hand-built switches | `messaging/policy-switch.ts:55` (the settings cards "הודעות", "מדיניות" and the person's "הודעות" tab), `screens/system-security-public.ts:78` | `:host(:dir(ltr)) .sw[aria-checked='true'] .track::after { transform: translateX(18px) }` |
+| chevrons | `access-control/status-css.ts:225`, `screens/wiskey-events.ts:995` | `:host(:dir(ltr)) .chev { transform: scaleX(-1) }` |
+| tree arrows | `tickets/board-tree.ts:80`, `notices/places-tree.ts:45` | `:host(:dir(ltr)) .tw[aria-expanded='false'] .ic { rotate(-90deg) }`, `:host(:dir(ltr)) { --fold-rot: -90deg }` |
+| select arrow | `screens/automation-editor-css.ts:256` | `:host(:dir(ltr)) .selx { background-position: right 10px center }` |
+| accent bars | `screens/nvr-batch-shell.ts:157`, `screens/nvr-confirm.ts:126`, `screens/system-security-privacy-masks.ts:633 / 732 / 882` | `:host(:dir(ltr)) ... { box-shadow: inset 4px 0 0 var(--sw-accent) }` |
+
+### A subtree with its own `dir`
+
+The matching changes from "any ancestor with `dir="ltr"`" to "the nearest `dir`". The app sets `dir` on `<html>`
+(`index.html` ships `dir="rtl"`, `src/i18n/ui-lang-boot.ts` sets it from the interface language), so the two agree unless a block
+below `<html>` carries its own `dir`. I checked every place that renders these hosts (`system-access-control`, `wiskey-person-drawer`,
+`system-security`, `wiskey-embed` / `sw-app`, `tickets-board`, `devices-notices`, `system-security-cameras`, `nvr-camera-editor`,
+`nvr-camera-batch`, `nvr-encoding-batch`, `automation-editor-base`, `automation-builder`, `automation-drawer`, `automation-editors`,
+`devices-automations`, `system-diagnostics`, `system-security-wiskey-package`): none sets `dir` on a container (only on single inputs
+and `bdi` runs). The containers in `frontend/src` that do set their own `dir` (the WhatsApp
+sections, the report and paper previews, the message template previews, the ticket names block) hold none of these components. So no
+rule needed the old matching, and none is kept.
+
+If one of these components is ever put inside such a block, the new rule follows the block (an RTL block in an English page draws the
+Hebrew side). The old rule would still have drawn the English side there, because `<html dir="ltr">` is an ancestor.
+
+### Kept: `components/sw-icon.ts:34`
+
+`:host-context([dir='rtl']) svg[data-dir]` stays. RTL-CHEVRON-2600 chose "any rtl ancestor" on purpose: an LTR island inside a Hebrew
+page keeps its mirrored chevron. `tests/unit-rtl-chevron-page-2600.spec.ts` pins that, and Safari and Firefox get the same match from
+`data-rtl` (`components/dir-context.ts`). It is the only entry in the guard's allow-list.
+
+### Guard and tests
+
+- `frontend/tests/unit-host-context-guard-2640.spec.ts` (node), two more tests:
+  - any `:host-context(...[dir...])` in `frontend/src` (`.ts` and `.css`, comments excluded, so the notes that quote the old selectors
+    do not count) fails unless it is listed in `DIR_CONTEXT_KEPT`. A listed rule that disappears also fails, so the list cannot go stale;
+  - the twelve converted overrides and their RTL rules are present, and none of the ten files has a `:host-context(` left.
+
+  A comment now keeps its line breaks, so the reported line numbers are the real ones.
+- `frontend/tests/unit-host-dir-rules-2640.spec.ts` (page spec, new; table in `frontend/tests/helpers/dir-rules-2640.ts`):
+  - each of the twelve pairs is read from the real source (the RTL rule and the override as written) and adopted in a test shadow root
+    inside the app (its tokens, demo mode);
+  - three sheets per case: the RTL rule alone (Hebrew), the RTL rule plus the override as shipped, and the RTL rule plus the override
+    on `:host` alone (what LTR draws). The shipped sheet must match the Hebrew one in a Hebrew page and the LTR one in an English page,
+    and the two must differ;
+  - in a block with its own direction, the nearest `dir` decides: an LTR block in a Hebrew page draws LTR, an RTL block in an English
+    page draws RTL;
+  - with the old selectors, Chromium draws the same picture except in the last case; that was reasoned, not run.
+
+### Results of the follow-up (this PC, 13.12, PC limiter; the page specs on a Vite dev server the run started and stopped itself, no backend)
+
+| check | result |
+|---|---|
+| `eslint` on the ten changed source files (the three test files are on the lint config's ignore list: 3 "file ignored" warnings) | exit 0, 0 errors |
+| `tsc --noEmit -p tsconfig.json` (app) | exit 0, 0 errors |
+| `tsc --noEmit` on the guard, the new page spec, both helpers and the switch spec (throwaway config, removed) | exit 0, 0 errors (both runs) |
+| `unit-host-context-guard-2640.spec.ts` + `unit-skincomp-297.spec.ts` (node) | 10 passed, 0 failed |
+| `unit-host-dir-rules-2640.spec.ts` + `unit-sw-toggle-ltr-2640.spec.ts` (page specs, `--workers=2`), first run | 9 passed, **2 failed**: a test fault, not a product fault. The 11 cases before it passed in the Hebrew page. The last case, `sw-dialog .count`, read an empty value: the fixture's `sw-dialog` had not rendered its slot yet, and a child that is not slotted has no computed style. The spec now waits for each fixture component's first render and one frame before it reads, and it fails on an empty value |
+| the same two page specs, after the fix | 11 passed, 0 failed |
+
+NOT_RUN: full suites, vite build, Firefox / WebKit (so Safari itself is not run on the PC), the runner gate.
+
+### Pixel baselines, re-checked for the follow-up
+
+Same method. 13 of the 79 snapshot specs shoot these screens:
+
+- `pixel-access-status`, `pixel-access-events`, `pixel-access-s12`, `pixel-access-wiskey-status-2520`;
+- `pixel-wiskey-messaging`, `pixel-nvr-encoding-batch`, `pixel-dialog-toplayer-2381`, `pixel-settings-intercom-cards-2401`;
+- `pixel-sw-tabs`, `pixel-audit30a-glass-bridge`, `evidence-audit30a-glass-bridge`, `evidence-audit30c-tickets`, `evidence-audit30i-devices`.
+
+All of them run in Hebrew. The only specs with English or LTR content are still `pixel-sw-checkbox`, `pixel-sw-field` and `pixel-sw-table`, and none of them shows these screens. No snapshot spec uses `setContent` (a page without `dir`, where `:dir(ltr)` would match by default). The app's pages always carry `dir`. In a Hebrew page the new selectors do not match, exactly as the old ones did not.
+
+**Affected baselines: none.**

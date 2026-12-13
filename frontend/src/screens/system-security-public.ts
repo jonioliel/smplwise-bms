@@ -75,7 +75,7 @@ export class SystemSecurityPublic extends LitElement {
       .track::after { content: ''; position: absolute; inset-block-start: 3px; inset-inline-start: 3px; inline-size: 18px; block-size: 18px; border-radius: 50%; background: var(--sw-toggle-thumb); box-shadow: var(--sw-shadow-1); transition: transform var(--sw-t-fast) var(--sw-ease); }
       .sw[aria-checked='true'] .track { background: var(--sw-toggle-on); }
       .sw[aria-checked='true'] .track::after { transform: translateX(-18px); }
-      :host-context([dir='ltr']) .sw[aria-checked='true'] .track::after { transform: translateX(18px); }
+      :host(:dir(ltr)) .sw[aria-checked='true'] .track::after { transform: translateX(18px); }
       @media (max-width: 767px) { .grp { padding: 12px; } .fields { grid-template-columns: minmax(0, 1fr); } }
       @media (prefers-reduced-motion: reduce) { .track, .track::after { transition: none; } }
     `,

@@ -52,7 +52,7 @@ export const switchTrackStyles = css`
   .sw[aria-checked='true'] .track::after {
     transform: translateX(-18px);
   }
-  :host-context([dir='ltr']) .sw[aria-checked='true'] .track::after {
+  :host(:dir(ltr)) .sw[aria-checked='true'] .track::after {
     transform: translateX(18px);
   }
   @media (prefers-reduced-motion: reduce) {

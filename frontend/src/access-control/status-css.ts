@@ -222,7 +222,7 @@ export const statusStyles = css`
     flex: none;
     color: var(--sw-text-3);
   }
-  :host-context([dir='ltr']) .chev {
+  :host(:dir(ltr)) .chev {
     transform: scaleX(-1);
   }
   /* a phone: the station row is two lines - the dot, the name and the chevron, then the sync word and when it was last seen */
