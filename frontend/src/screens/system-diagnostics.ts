@@ -1285,6 +1285,8 @@ export class SystemDiagnostics extends LitElement {
     const state = (t: 'webrtc' | 'mse') => {
       const m = d.memory[t];
       if (!d.report[t].ok) return tr('לא מפענח');
+      // H265-FIRST-2640 check 3 N5: the sizes that decoded here keep playing under the device-wide state - say so
+      if (m?.deviceWide && m.stillPlays.length) return tr('לא מפענח, חוץ מזרמים שכבר פוענחו כאן ({sizes}) (נכשל כאן בכמה מצלמות; ייבדק שוב ב־{until})', { sizes: m.stillPlays.slice(0, 3).join(', ') + (m.stillPlays.length > 3 ? ' …' : ''), until: day(m.until) });
       if (m?.deviceWide) return tr('לא מפענח (נכשל כאן בכמה מצלמות; ייבדק שוב ב־{until})', { until: day(m.until) });
       if (m) return tr('מפענח; זרמים שלא פוענחו כאן: {n} (ייבדקו שוב ב־{until})', { n: m.shapes, until: day(m.until) });
       return tr('מפענח');

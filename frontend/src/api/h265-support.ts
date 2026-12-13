@@ -268,9 +268,12 @@ export async function probeH265(env: H265Env | undefined = globalThis as unknown
 //     newer than the shape's latest success, or more cameras than the list keeps (64, H2), rule the shape out for every camera;
 //   - device scope (H2): two different cameras failed for sure, or three different cameras failed at all, after the latest
 //     success over that transport in this browser: every H.265 stream over it falls back - except a shape that itself
-//     decoded here within the 7 days;
+//     decoded here within the 7 days, until three different cameras of that shape failed after its success (check 3 N2);
 //   - a failure while another player of this page was decoding H.265 over the same transport (`busy`: likely the hardware
-//     decoders ran out on a big wall) stays on its camera: it never counts towards the shape or the device;
+//     decoders ran out on a big wall) stays on its camera for 24 hours (check 3 N4): it never counts towards the shape or
+//     the device, and never makes its camera's entry "sure" (N3);
+//   - a full list (64 cameras) makes room by dropping its oldest busy entry or its oldest entry not newer than the shape's
+//     success; only a list of 64 non-busy failures newer than that success marks the shape out for every camera (N1);
 //   - a success is stamped per shape (H1): it clears that shape's entry of the camera that succeeded only, and lifts the shape
 //     and device evidence older than it; it never stops a failure from being kept for its camera;
 //   - a camera's entries are written with its encoding token (both profiles' shapes); a different token at the next connect
@@ -285,6 +288,10 @@ export const H265_FAIL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const H265_MAX_CAMS = 64;
 const WIDE_SURE_CAMS = 2;
 const WIDE_ANY_CAMS = 3;
+/** check 3 N4: a failure next to another decoding player is kept 24 hours, not 7 days */
+export const H265_BUSY_TTL_MS = 24 * 60 * 60 * 1000;
+/** check 3 N6: at most this many cameras' encoding tokens (the least recently written go first) */
+const MAX_TOKENS = 512;
 
 interface CamFail {
   /** the latest failure (ms since the epoch) */
@@ -367,13 +374,15 @@ export function readH265Memory(o: FailOptions = {}): H265Memory {
       if (!s || typeof s !== 'object') continue;
       const shape: ShapeFail = { cams: {} };
       for (const [cam, c] of Object.entries(s.cams ?? {}).slice(0, H265_MAX_CAMS)) {
-        if (cam && c && fresh(c.at, now)) shape.cams[cam] = { at: c.at, sure: c.sure === true, busy: c.busy === true };
+        if (!cam || !c || !fresh(c.at, now) || (c.busy === true && now - c.at >= H265_BUSY_TTL_MS)) continue;
+        shape.cams[cam] = { at: c.at, sure: c.sure === true, busy: c.busy === true };
       }
       if (fresh(s.many, now)) shape.many = s.many;
       if (Object.keys(shape.cams).length || shape.many) (out.failed[t] ??= {})[key] = shape;
     }
   }
   for (const [cam, k] of Object.entries(r.tok ?? {})) if (cam && k && typeof k.v === 'string' && fresh(k.at, now)) out.tok[cam] = { v: k.v, at: k.at };
+  capTokens(out.tok);
   return out;
 }
 
@@ -419,7 +428,7 @@ export interface H265FailFacts {
   token?: string;
 }
 
-type H265FailWrite = 'stored' | 'no_frames' | 'not_probed' | 'busy_full';
+type H265FailWrite = 'stored' | 'no_frames' | 'not_probed';
 
 /**
  * Remember (7 days) that this browser received the stream over `t` and decoded nothing - only when that is a fact about the
@@ -429,22 +438,35 @@ type H265FailWrite = 'stored' | 'no_frames' | 'not_probed' | 'busy_full';
 export function noteH265Failed(t: StepTransport, f: H265FailFacts, o: FailOptions = {}): H265FailWrite {
   if (!f.framesArrived) return 'no_frames';
   if (!f.probed || !f.key || f.key === GENERIC || f.key === `${GENERIC}+` || !f.camera) return 'not_probed';
-  let kept = false;
   mutate(o, (m, now) => {
     const shape = ((m.failed[t] ??= {})[f.key] ??= { cams: {} });
     const prev = shape.cams[f.camera];
+    const stamp = m.worked[t]?.[f.key] ?? 0;
+    if (!prev && Object.keys(shape.cams).length >= H265_MAX_CAMS) {
+      // check 3 N1: make room - the oldest entry that is busy or not newer than the shape's success
+      const spare = Object.entries(shape.cams).filter(([, c]) => c.busy || c.at <= stamp).sort(([, a], [, b]) => a.at - b.at)[0];
+      if (spare) delete shape.cams[spare[0]];
+      else shape.many = now; // 64 non-busy failures since the shape's success: the shape is out for every camera (unsure)
+    }
     if (prev || Object.keys(shape.cams).length < H265_MAX_CAMS) {
-      // sure once = sure; busy only while every failure of the camera was next to another decoding player
-      shape.cams[f.camera] = { at: now, sure: f.sure || !!prev?.sure, busy: !!f.busy && (prev ? prev.busy : true) };
-      kept = true;
-    } else if (!f.busy) {
-      shape.many = now; // H2: never drop a camera silently - the shape is out for every camera (unsure)
-      kept = true;
-    } // a full list and the decoders busy elsewhere: not a fact about the shape - nothing kept
-    if (kept && f.token) m.tok[f.camera] = { v: f.token, at: now };
-    return kept;
+      // check 3 N3: "sure" only from a failure that was not next to another decoding player; busy only while every failure
+      // of the camera was
+      shape.cams[f.camera] = { at: now, sure: f.busy ? !!prev?.sure : f.sure || !!prev?.sure, busy: !!f.busy && (prev ? prev.busy : true) };
+    }
+    if (f.token) {
+      m.tok[f.camera] = { v: f.token, at: now };
+      capTokens(m.tok);
+    }
+    return true;
   });
-  return kept ? 'stored' : 'busy_full';
+  return 'stored';
+}
+
+/** check 3 N6: keep the encoding tokens of the MAX_TOKENS most recently written cameras. */
+function capTokens(tok: H265Memory['tok']): void {
+  const all = Object.entries(tok);
+  if (all.length <= MAX_TOKENS) return;
+  for (const [cam] of all.sort(([, a], [, b]) => b.at - a.at).slice(MAX_TOKENS)) delete tok[cam];
 }
 
 /** H.265 decoded over `t` (the first frame of an H.265 attempt): stamped for the shape; that camera's entry of the shape is
@@ -526,7 +548,15 @@ export function deviceWideH265Failure(m: H265Memory, t: StepTransport): boolean 
 export function h265Blocked(m: H265Memory, t: StepTransport, key: string, camera: string): boolean {
   if (camera && m.failed[t]?.[key]?.cams[camera]) return true;
   if (shapeWideH265Failure(m, t, key)) return true;
-  return !m.worked[t]?.[key] && deviceWideH265Failure(m, t);
+  return !h265ShapeExempt(m, t, key) && deviceWideH265Failure(m, t);
+}
+
+/** The shape decoded here within the 7 days and fewer than three different cameras of it failed (not busy) since: the device
+ * scope does not take it (check 3 N2: past that the device rule applies to it too). */
+function h265ShapeExempt(m: H265Memory, t: StepTransport, key: string): boolean {
+  const stamp = m.worked[t]?.[key];
+  if (stamp === undefined) return false;
+  return Object.values(m.failed[t]?.[key]?.cams ?? {}).filter((c) => !c.busy && c.at > stamp).length < WIDE_ANY_CAMS;
 }
 
 /** The answer with the remembered failures of this stream (and the shape- and device-wide ones) taken out. */
@@ -576,16 +606,30 @@ export function resetH265Failures(o: FailOptions & { camera?: string; keys?: rea
   return n;
 }
 
-/** Settings › Video and media: per transport, how many stream shapes are remembered, whether the device as a whole is, and
- * until when (the latest expiry); null when nothing is remembered on that transport. */
-export function h265MemorySummary(m: H265Memory): Record<StepTransport, { shapes: number; deviceWide: boolean; until: number } | null> {
+/** Settings › Video and media: per transport, how many stream shapes are remembered, whether the device as a whole is, the
+ * sizes that still play under the device scope (check 3 N5: they decoded here), and until when (the latest expiry); null
+ * when nothing is remembered on that transport. */
+export function h265MemorySummary(m: H265Memory): Record<StepTransport, { shapes: number; deviceWide: boolean; stillPlays: string[]; until: number } | null> {
   const one = (t: StepTransport) => {
     const list = Object.values(m.failed[t] ?? {});
     if (!list.length) return null;
-    const ats = list.flatMap((s) => [...Object.values(s.cams).map((c) => c.at), ...(s.many ? [s.many] : [])]);
-    return { shapes: list.length, deviceWide: deviceWideH265Failure(m, t), until: failureExpiry({ at: Math.max(...ats) }) };
+    const ends = list.flatMap((s) => [...Object.values(s.cams).map(camExpiry), ...(s.many ? [failureExpiry({ at: s.many })] : [])]);
+    const deviceWide = deviceWideH265Failure(m, t);
+    const stillPlays = deviceWide
+      ? Object.keys(m.worked[t] ?? {}).filter((key) => !shapeWideH265Failure(m, t, key) && h265ShapeExempt(m, t, key)).map(shapeLabel).sort()
+      : [];
+    return { shapes: list.length, deviceWide, stillPlays: [...new Set(stillPlays)], until: Math.max(...ends) };
   };
   return { webrtc: one('webrtc'), mse: one('mse') };
+}
+
+/** When a remembered camera entry expires (a busy one after 24 hours, check 3 N4). */
+const camExpiry = (c: CamFail): number => c.at + (c.busy ? H265_BUSY_TTL_MS : H265_FAIL_TTL_MS);
+
+/** "704x576" / "704x576 H.265+" from a shape key ("hvc1.1.6.L90.B0@704x576@25" / "...+"). */
+function shapeLabel(key: string): string {
+  const size = key.split('@')[1] ?? key;
+  return key.endsWith('+') ? `${size} H.265+` : size;
 }
 
 /** When a remembered failure expires (ms since the epoch). */

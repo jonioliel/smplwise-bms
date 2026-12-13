@@ -1226,6 +1226,7 @@ export const en = {
   'WebRTC: {webrtc} · MSE: {mse}. נבדק בדפדפן הזה בלבד; מה שהמכשיר לא מפענח מוצג אוטומטית בזרם חלופי': 'WebRTC: {webrtc} · MSE: {mse}. Checked in this browser only; what the device does not decode plays as an alternative stream automatically',
   'מפענח': 'Decodes',
   'לא מפענח': 'Does not decode',
+  'לא מפענח, חוץ מזרמים שכבר פוענחו כאן ({sizes}) (נכשל כאן בכמה מצלמות; ייבדק שוב ב־{until})': 'Does not decode, except the streams that already decoded here ({sizes}) (failed here on several cameras; checked again on {until})',
   'לא מפענח (נכשל כאן בכמה מצלמות; ייבדק שוב ב־{until})': 'Does not decode (failed here on several cameras; checked again on {until})',
   'מפענח; זרמים שלא פוענחו כאן: {n} (ייבדקו שוב ב־{until})': 'Decodes; streams that did not decode here: {n} (checked again on {until})',
   'WebRTC ו־MSE': 'WebRTC and MSE',
