@@ -297,6 +297,10 @@ export class SwCameraTile extends LitElement {
       :host([caps][data-real='live']:hover)::after {
         box-shadow: inset 0 0 0 1px var(--sw-border-strong);
       }
+      /* re-review N14: the press answers without a transform - a heavier hairline while the button is down */
+      :host([caps][data-real='live']:active)::after {
+        box-shadow: inset 0 0 0 2px var(--sw-border-strong);
+      }
       :host([caps][data-real='live']:focus-visible)::after {
         box-shadow: 0 0 0 var(--sw-focus-w) var(--sw-focus);
       }

@@ -1035,14 +1035,27 @@ export class SwLivePlayer extends LitElement {
     this.connect();
   }
 
-  /** WALL-PERF-2640 (MSE group): this player plays over MSE and its own plan would start on WebRTC - the choice allows it, this tab
-   * does not remember WebRTC as unreachable, and the stream is not one this browser plays over MSE only (H.265). */
+  /** WALL-PERF-2640 (MSE group): this player plays over MSE and a fresh connection of its would start on WebRTC - the choice allows
+   * it and this tab does not remember WebRTC as unreachable. Re-review N5: judged on the chain `reconnect()` would really walk (a sub
+   * stream remembered dead puts main first), and in a browser that plays H.265 over MSE only the move needs proof that the stream
+   * it would ask for is H.264: never an H.265 tile, never a stream the server already replaced, never one whose codec is unknown
+   * (the server would answer `h265=0` with another profile, a refusal or a transcode). */
   get canMoveToWebrtc(): boolean {
-    if (this.transport !== 'mse' || this.mode === 'mse' || this.recorded || !!this.wsUrl || webrtcUnreachable()) return false;
-    const natural = this.laddered
-      ? orderForH265(decodeLadder(this.plan), this.encoding, h265Support(), this.mode, this.h265Policy)
-      : this.cameraId ? orderForH265(lanLadder(this.profile, this.mode, this.autoProfile), this.encoding, h265Support(), this.mode, this.h265Policy) : [];
-    return natural[0]?.transport === 'webrtc';
+    if (this.transport !== 'mse' || this.status !== 'playing' || this.mode === 'mse' || this.recorded || !!this.wsUrl || webrtcUnreachable()) return false;
+    const support = h265Support();
+    let chain = this.laddered
+      ? orderForH265(decodeLadder(this.plan).filter((st) => this.mode !== 'webrtc' || st.transport === 'webrtc'), this.encoding, support, this.mode, this.h265Policy)
+      : this.cameraId ? orderForH265(lanLadder(this.profile, this.mode, this.autoProfile), this.encoding, support, this.mode, this.h265Policy) : [];
+    if (this.subFallbackApplies() && subDown(this.cameraId)) chain = mainFirst(chain);
+    const first = chain[0];
+    if (first?.transport !== 'webrtc') return false;
+    if (support.webrtc) return true;
+    const served = this.served;
+    if (served && served.kind !== 'native') return false;
+    const playing = (served?.codec ?? '').toLowerCase().replace(/[.+\- ]/g, '');
+    if (/h265|hevc|hvc1|hev1/.test(playing)) return false;
+    const known = streamCodec(this.encoding, first.profile);
+    return known === 'h264' || (known === 'unknown' && !!served && served.profile === first.profile && /h264|avc/.test(playing));
   }
 
   /** WALL-PERF-2640 (MSE group): the wall asks this MSE tile to play over WebRTC - a fresh connection that starts at the top of the
@@ -1058,13 +1071,14 @@ export class SwLivePlayer extends LitElement {
   private buildChain() {
     this.chainIndex = 0;
     this.chainRemembered = false;
+    const webrtcFirst = this.webrtcFirst;
+    this.webrtcFirst = false; // re-review N13: on every path, the remote plan's too
     if (this.laddered || this.wsUrl || !this.cameraId) {
       this.chain = [];
       return;
     }
     const natural = lanLadder(this.profile, this.mode, this.autoProfile);
-    const remembered = this.webrtcFirst ? null : rememberedStep(this.cameraId, this.profile, this.mode);
-    this.webrtcFirst = false;
+    const remembered = webrtcFirst ? null : rememberedStep(this.cameraId, this.profile, this.mode);
     this.chain = orderLadder(natural, remembered);
     this.chainRemembered = !!remembered && sameStep(this.chain[0], remembered) && !sameStep(natural[0], remembered);
     this.chainConnectFailed = false;
@@ -2404,13 +2418,13 @@ export class SwLivePlayer extends LitElement {
         data-arrival=${m}
         data-tone=${tone}
         ?data-decode-issue=${issue}
-        title=${issue ? tr('הזרם הזה לא מפוענח היטב במכשיר הזה') : nothing}
+        title=${issue ? tr('המצלמה הזו לא מוצגת חלק במכשיר הזה') : nothing}
         ?data-video-badge=${!!step}
         data-step=${step ? badgeLabel(step) : nothing}
         data-state=${playing ? 'playing' : 'trying'}
         aria-haspopup="dialog"
         aria-expanded=${this.arrivalOpen ? 'true' : 'false'}
-        aria-label=${`${tr('איך הווידאו מגיע')}: ${full}${issue ? ` · ${tr('הזרם הזה לא מפוענח היטב במכשיר הזה')}` : ''}`}
+        aria-label=${`${tr('איך הווידאו מגיע')}: ${full}${issue ? ` · ${tr('המצלמה הזו לא מוצגת חלק במכשיר הזה')}` : ''}`}
         @click=${this.onArrivalClick}
         @keydown=${this.keepKeys}
         @pointerdown=${(e: Event) => e.stopPropagation()}
