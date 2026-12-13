@@ -213,3 +213,14 @@ generated counts by hand:
   `management/test_catalog.json` - each side adds its own rows).
 * Re-run anyway (their counts are totals): `scripts/design_ratchet.py` (this row adds no allow-list entry any more) and
   `scripts/wire_ratchet.py`; `scripts/gen_wire_types.py --check`.
+
+## 9. State at 13.12 17:35 (the PC goes offline for a few hours)
+
+* Done: the first version (`4ee8bf934`) and every fix of the Fable review (M1-M6, L1-L14) on `pilot/VIEWING-REPORT-2640`, pushed
+  (`7ae5d6dc6` before this section); the checks and their counts in section 5 - all green after the read-connection set was fixed.
+* Left: nothing on this branch. For the 2.64.0 train: merge it as section 8 says. NOT_RUN and owned by the train / runner: the
+  WeasyPrint render, the pixel suites, the runner gate, the lab, a full re-run of the route-wide group after the `AUDITS_ON_SUCCESS`
+  edit (only the touched tests were re-run), the volume test on a quiet machine or add-on hardware.
+* Next command (the train's merger, in its worktree of `release/2640-all`): `git merge --no-ff origin/pilot/VIEWING-REPORT-2640`, then
+  the steps of section 8; on the runner, the gate as usual.
+* Nothing of this row runs on the PC: no dev server, no limiter slot, no background job.
