@@ -164,6 +164,9 @@ Everything is built from the real shared components, in the insights module's ex
 There is no new palette, no permanent banner and no inner scroll box (the old scroll box was removed and replaced by "show all"). The
 design ratchet is at its baseline: native-table 58, hand-switch 158, scroll-container 13.
 
+On a wide window (1180 px and up) the settings cards flow in two columns. The delivery card spans both columns
+(`column-span: all`), because its recipients table and delivery log need the full width; in half a column the log was cut.
+
 The report preview shows the four new sections. Hebrew is the default; every new string also has its English text.
 
 ## 6. Migration
@@ -220,8 +223,9 @@ All runs are on the workstation, 13.12.2026, against the code in this commit unl
 | related backend suite, 25 files, at `bcb674755` | 541 tests: 505 passed, 6 failed, 2 errors, 28 skipped. Triage below |
 | the 11 report files again, after the fixes (see the triage) | 3 files: 80 passed; 8 files: 89 tests, 88 passed + 1 expectation fixed, then that file 4 / 4 |
 | frontend unit `tests/unit-insights.spec.ts` | 13 passed |
-| `vite build` | exit 0 |
-| evidence `tests/evidence-insights.spec.ts`, desktop + mobile, 2 workers | 54 tests: 50 passed, 4 skipped (the two screenshot tests in both projects, without `SW_SHOTS_DIR`) |
+| final frontend pass, after the full-width delivery card (CSS) and the screenshot-test fix | `tsc` app + tests exit 0; `eslint src/insights/styles.ts` 0; `vite build` exit 0 |
+| evidence `tests/evidence-insights.spec.ts`, desktop + mobile, 2 workers (final pass) | 54 tests: 50 passed, 4 skipped (the two screenshot tests in both projects, without `SW_SHOTS_DIR`) |
+| screenshots `-g "shots 2650"` with `SW_SHOTS_DIR` (final pass) | 1 passed, 25 pictures in `ui/` |
 | `ruff check` on the changed backend files and tests | all checks passed |
 | `tsc --noEmit` (app, tests, scripts) | exit 0, 0 errors |
 | `eslint` on the 8 changed source files | 0 errors. The two spec files are outside the lint config (ignored pattern) |

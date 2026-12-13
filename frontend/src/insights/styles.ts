@@ -245,6 +245,9 @@ export const insightCss = css`
   @media (min-width: 1180px) {
     .set { display: block; columns: 2; column-gap: 14px; max-inline-size: 1240px; }
     .set > .card { break-inside: avoid; margin-block-end: 14px; }
+    /* MONTHLY-REPORT-EMAIL-2650: the delivery card holds the recipients and the delivery log - tables that need the full width, not
+       half a column (the cards before it stay in two columns, the card after it follows below) */
+    .set > .card[data-delivery] { column-span: all; }
     .set .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; padding: 12px 14px; }
   }
   .sw { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-block-end: 1px solid var(--sw-border); min-block-size: 52px; }

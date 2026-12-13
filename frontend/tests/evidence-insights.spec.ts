@@ -489,11 +489,18 @@ test('shots 2650', async ({ page }) => {
   await install(page, { enabled: true, log: true });
   const views = [[1440, 'light'], [1920, 'light'], [1024, 'light'], [390, 'light'], [390, 'dark']] as const;
   for (const [w, scheme] of views) {
-    await page.setViewportSize({ width: w, height: w < 600 ? 844 : 900 });
+    const height = w < 600 ? 844 : 900;
+    await page.setViewportSize({ width: w, height });
     await page.goto(url('/system/infra/insights', scheme));
-    await page.waitForSelector('[data-delivery-log]');
+    const card = page.locator('[data-delivery]');
+    await expect(page.locator('[data-delivery-log] [data-log-row]')).toHaveCount(4);
+    // the page scrolls inside the app shell, so a card taller than the window is cut in an element shot: the window grows to hold it
+    const box = await card.boundingBox();
+    await page.setViewportSize({ width: w, height: Math.max(height, Math.ceil((box?.height ?? 0) + 260)) });
+    await card.scrollIntoViewIfNeeded();
     await page.waitForTimeout(800);
-    await page.locator('[data-delivery]').screenshot({ path: `${dir}/delivery-card-${w}-${scheme}.png` });
+    await card.screenshot({ path: `${dir}/delivery-card-${w}-${scheme}.png` });
+    await page.setViewportSize({ width: w, height });
     await page.goto(url('/tickets/reports/building', scheme));
     await page.waitForSelector('[data-report-doc]');
     await page.waitForTimeout(800);
