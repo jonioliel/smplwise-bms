@@ -72,7 +72,7 @@ export class RecordingCertificatesCard extends LitElement {
     void this.load();
   }
 
-  private get lang(): 'he' | 'en' {
+  private get uiLang(): 'he' | 'en' {
     return docLang(['en']) === 'en' ? 'en' : 'he';
   }
 
@@ -109,7 +109,7 @@ export class RecordingCertificatesCard extends LitElement {
     this.busy = `pdf:${c.id}`;
     this.msg = null;
     try {
-      await downloadRecordingCertificate(c.id, c.month, this.lang);
+      await downloadRecordingCertificate(c.id, c.month, this.uiLang);
     } catch (err) {
       this.msg = { tone: 'err', text: describeError(err) };
     } finally {
@@ -492,7 +492,7 @@ export class RecordingCertificatesCard extends LitElement {
     const how = c.trigger === 'auto' ? rpt('cAuto') : c.issued_by ? rpt('cBy', { name: c.issued_by }) : rpt('cByAnon');
     return html`<div class="row" data-rc-row=${c.id} data-rc-month=${c.month} data-rc-tone=${tone}>
       <div class="mo">
-        <b>${monthName(c.month, this.lang)}</b>
+        <b>${monthName(c.month, this.uiLang)}</b>
         <small class="ltr num">${dayDots(c.first_day)} – ${dayDots(c.last_day)}</small>
         ${!c.complete || !c.newest
           ? html`<div class="tags">
@@ -519,7 +519,7 @@ export class RecordingCertificatesCard extends LitElement {
   private subheading(d: CertList): string {
     if (!d.enabled) return rpt('cSubCheckOff');
     if (!d.auto.on) return rpt('cSubOff');
-    return rpt('cSubAuto', { month: monthName(d.auto.month, this.lang), at: dayTimeText(d.auto.at) });
+    return rpt('cSubAuto', { month: monthName(d.auto.month, this.uiLang), at: dayTimeText(d.auto.at) });
   }
 
   render() {
@@ -538,7 +538,7 @@ export class RecordingCertificatesCard extends LitElement {
             ? html`<div class="issue" data-rc-issue>
                 ${d.months.length
                   ? html`<sw-field label=${rpt('cIssueMonth')}><select data-rc-month @change=${(e: Event) => (this.month = (e.target as HTMLSelectElement).value)}>
-                        ${d.months.map((m) => html`<option value=${m} .selected=${m === this.month}>${monthName(m, this.lang)}</option>`)}
+                        ${d.months.map((m) => html`<option value=${m} .selected=${m === this.month}>${monthName(m, this.uiLang)}</option>`)}
                       </select></sw-field>
                       <sw-button size="sm" variant="primary" data-rc-issue-btn ?disabled=${this.busy === 'issue' || !this.month} @click=${() => void this.issue()}>${this.busy === 'issue' ? rpt('cIssuing') : rpt('cIssue')}</sw-button>`
                   : html`<span class="note" data-rc-nomonths>${rpt('cNoMonths')}</span>`}
@@ -604,7 +604,7 @@ export class RecordingCertificatesCard extends LitElement {
     const t = m.totals;
     const tone = resultTone(t);
     const cams = pageOf(problemsFirst(m.cameras), this.camPage, CAMERA_ROWS);
-    return html`<sw-dialog open xl heading=${rpt('dHeading', { month: monthName(c.month, this.lang) })}
+    return html`<sw-dialog open xl heading=${rpt('dHeading', { month: monthName(c.month, this.uiLang) })}
       subheading=${rpt('dSub', { a: dayDots(m.first_day), b: dayDots(m.last_day), zone: m.zone, code: c.code })} data-rc-detail=${c.id}
       @close=${() => (this.detail = null)}>
       <div class="sig" data-rc-sig=${c.signature.valid ? 'valid' : 'invalid'}>
@@ -638,7 +638,7 @@ export class RecordingCertificatesCard extends LitElement {
     if (!r) return nothing;
     const { word, tone } = verifyWord(r);
     const cert = r.certificate;
-    const month = cert ? monthName(cert.month, this.lang) : r.statement?.month ? monthName(r.statement.month, this.lang) : '';
+    const month = cert ? monthName(cert.month, this.uiLang) : r.statement?.month ? monthName(r.statement.month, this.uiLang) : '';
     const about = month ? (r.site ? rpt('vFor', { month, site: r.site }) : rpt('vForNoSite', { month })) : '';
     return html`<div class="answer" data-tone=${tone} role="status" data-rc-answer=${word}>
       ${rpt(word, { code: r.newer?.code ?? '' })}

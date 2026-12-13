@@ -5,15 +5,15 @@ import type { RecordingCertificateCamera, RecordingCertificateVerify } from './g
 import { previousMonth } from './recording-proof-logic';
 
 /** One day of a camera's strip: O fine, G gap, B below the target, X both, U unknown, N not checked, - not in service. */
-export type DayMark = 'O' | 'G' | 'B' | 'X' | 'U' | 'N' | '-';
+type DayMark = 'O' | 'G' | 'B' | 'X' | 'U' | 'N' | '-';
 export const MARKS: readonly DayMark[] = ['O', 'G', 'B', 'X', 'U', 'N', '-'];
 
 /** The word of a day mark (a key of i18n/recording-proof). */
-export type MarkWord = 'mFine' | 'mGap' | 'mBelow' | 'mGapBelow' | 'mUnknown' | 'mNotChecked' | 'mOut';
+type MarkWord = 'mFine' | 'mGap' | 'mBelow' | 'mGapBelow' | 'mUnknown' | 'mNotChecked' | 'mOut';
 const MARK_WORD: Record<DayMark, MarkWord> = { O: 'mFine', G: 'mGap', B: 'mBelow', X: 'mGapBelow', U: 'mUnknown', N: 'mNotChecked', '-': 'mOut' };
 export const markWord = (m: DayMark): MarkWord => MARK_WORD[m];
 
-export interface StripDay {
+interface StripDay {
   day: string;
   n: number;
   mark: DayMark;
@@ -44,7 +44,7 @@ export function problemsFirst(cams: readonly RecordingCertificateCamera[]): Reco
 
 /** What a verification means, as one key of i18n/recording-proof and a tone. A valid signature of this installation that is no longer in
  * its history (pruned, or another copy of the database) is still genuine: the QR code carries the numbers and the signature. */
-export type VerifyWord = 'vOk' | 'vOkNewer' | 'vOkNotHere' | 'vNotFound' | 'vMalformed' | 'vFileUnknown' | 'vNotPdf' | 'vUnknownKey' | 'vChanged';
+type VerifyWord = 'vOk' | 'vOkNewer' | 'vOkNotHere' | 'vNotFound' | 'vMalformed' | 'vFileUnknown' | 'vNotPdf' | 'vUnknownKey' | 'vChanged';
 export function verifyWord(v: RecordingCertificateVerify): { word: VerifyWord; tone: 'ok' | 'warn' | 'bad' } {
   if (v.valid && v.found) return { word: v.newer ? 'vOkNewer' : 'vOk', tone: 'ok' };
   if (v.valid) return { word: 'vOkNotHere', tone: 'ok' };
