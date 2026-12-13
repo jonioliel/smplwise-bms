@@ -1,8 +1,9 @@
 # SELF-HEAL-2660 - self-healing cameras: a dropped camera is restarted by the system, a ticket only if that did not help
 
 Branch `pilot/SELF-HEAL-2660` from `origin/release/2632-all` (`2d186436f`; BULK-REBOOT-2631 is already in it), worktree
-`C:\cloude\wt-selfheal-2660`. Idea 3 of the ideas page of 12.12 ("מצלמה שנפלה חוזרת לבד"), planned for 2.66; the owner left the page
-unanswered, so its recommendations apply (owner rule 14.11). Code and tests only: no recorder, camera or other device was contacted and
+`C:\cloude\wt-selfheal-2660`. Idea 3 of the ideas page of 12.12 ("מצלמה שנפלה חוזרת לבד"). It was first planned for 2.66 and is
+now **targeted at 2.64.0**, one combined release (owner decision, 13.12): migration 0238 stays, no rebase, off by default. The owner
+left the ideas page unanswered, so its recommendations apply (owner rule 14.11). Code and tests only: no recorder, camera or other device was contacted and
 nothing was restarted. The tests use a fake Hikvision NVR (`httpx.MockTransport`), a hand-filled recorder health cache and a fake clock.
 The runner was not used.
 
@@ -342,7 +343,7 @@ and whether the camera came back. Those go in this note and in the registry row'
 - The Linux pixel baselines of the Settings › health tab may need a runner refresh. The card is new on that tab, so a page baseline
   that shows the whole tab will differ.
 
-## CHANGELOG (DRAFT, for the 2.66 section)
+## CHANGELOG (DRAFT, for the 2.64.0 section)
 
 - מצלמה שנפלה חוזרת לבד: בהגדרות › בריאות ועבודות יש הגדרה חדשה, כבויה כברירת מחדל. כשמפעילים אותה (מנהל מערכת עם הרשאת אתחול מצלמות, אחרי אישור), מצלמה שהמקליט מדווח שהיא מנותקת יותר מ־10 דקות מקבלת פקודת אתחול דרך המקליט. המערכת ממתינה 10 דקות ובודקת אם המצלמה חזרה. עד 2 אתחולים למצלמה ב־24 שעות, ועד 4 באתר בשעה. כל המספרים ניתנים לשינוי. אין אתחול כשהמקליט לא זמין, כשכמה מצלמות נפלו יחד, בשעות שקטות, בזמן צפייה בהקלטה או ייצוא, או כשהמתג „אפשר שינויי הגדרות ב־NVR” כבוי. אפשר להוציא מצלמה מהאתחול האוטומטי. אם האתחול לא עזר, נשלחת התראה אחת, ואם מודול הקריאות פעיל ונבחרה מחלקה נפתחת קריאת שירות אחת (או שמתווסף עדכון לקריאה פתוחה על המצלמה). „מה המערכת ניסתה לבד” מציג כל ניסיון, וכל פקודה נרשמת ביומן השינויים ובאודיט. במקליטי Provision-ISR האפשרות אינה נתמכת. - A dropped camera comes back by itself: Settings › health has a new setting, off by default. Once turned on (a system administrator with the camera-restart permission, after a confirmation), a camera that the recorder reports disconnected for more than 10 minutes gets a restart command through the recorder. The system waits 10 minutes and checks whether it came back. There are up to 2 restarts per camera in 24 hours and up to 4 per hour on the site; every number can be changed. There is no restart while the recorder is unreachable, when several cameras dropped together, in quiet hours, while recordings are watched or exported, or while "Allow setting changes on the NVR" is off. A camera can be left out. If the restart did not help, one notification goes out, and, when the tickets module is on and a department is chosen, one service ticket is opened (or an update is added to an open ticket on that camera). "What the system tried by itself" lists every attempt, and every command is recorded in the change log and the audit. Not supported on Provision-ISR recorders.
 - API: `GET`/`PUT /api/v1/self-heal` (the opt-out list changes by `exclude_add` / `exclude_remove`), `GET /api/v1/self-heal/history`, `GET`/`PUT /api/v1/cameras/{id}/self-heal` (new). Notification source `camera.self_heal`. Health check `self_heal`. Migration 0238.
