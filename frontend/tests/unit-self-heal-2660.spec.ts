@@ -194,7 +194,7 @@ test.describe('English and placement', () => {
   });
 
   test('the panel sits in Settings › health after the picture check; the line sits under the manual restart', () => {
-    const diag = read('screens/system-diagnostics.ts');
+    const diag = read('screens/system-diagnostics-health-view.ts'); // SETTINGS-SPLIT-2640: the health tab's rows live in its view
     expect(diag.indexOf('<self-heal-panel>')).toBeGreaterThan(diag.indexOf('<camera-image-health-settings>'));
     expect(read('screens/system-diagnostics-health.ts')).toContain("import '../components/self-heal-panel'");
     const live = read('screens/live-camera.ts');
