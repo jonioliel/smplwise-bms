@@ -379,7 +379,6 @@ ALLOWED_REFERENCES: dict[str, str] = {
     "routers.device_layouts._record": "view: who saved a layout is shown to configurers",
     "routers.camera_image_health._answer": "view: the can_manage flag of the answer",
     "routers.recording_proof._rights": "view: the can_manage / can_certificate flags of the answer (RECORDING-PROOF-2640)",
-    "routers.recording_certificate.list_certificates": "view: the can_issue flag of the answer (RECORDING-CERT-2650)",
     "routers.insights._settings_out": "view: the can_switch flag of the answer",
     "routers.insights._delivery_out": "view: the flags of the answer",
     "routers.water.status": "view: the water tab capability flags (water writes use the water permissions)",
