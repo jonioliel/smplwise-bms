@@ -411,7 +411,15 @@ backend i18n suites - then ruff over `smplwise/` and the API inventory). Both sl
   Playwright processes, MemAvailable 14,708 MB, the tests lock free; `engine_sync.py check --ref origin/release/2640-all`: tooling
   matches (`7a243d260`, engine sha256 `8764ba10a025`); `~/gate2/gate2_quarantine.json` = the committed file (sha256 `a7db4dd602d6`),
   0 active / 0 expired / 0 invalid.
-  PRE-RUN-GATE-START-RECORD
+  **Pre-run gate 2640p1 started** at **15:29:33 UTC (17:29 local)** as the transient user unit **`gate-2640p1.service`** (invocation
+  `a7ee229c040f`), starter `~/work/r2640p1g.sh` (a copy of `r2632g2.sh` that runs the gate in the foreground, so the unit lives as long
+  as the gate), at **`7a243d260`** (base `v2.63.2`), the lead's OK at about 17:15 with the condition "no WisKey run": 0 active `wkha-*`
+  units at 15:29:25 UTC. Preflight inside the unit: queue free, 0 gate / Playwright processes, MemAvailable 14,748 MB; the tests lock
+  free at once; backend lint 0 findings (ruff 0.17.5); limit 16,425 s (273 min; estimate 219 min). Command `GATE_BACKEND_SHARDS=3
+  GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2640-all --full`. Log `~/smplwise-results/gate2_2640_run2640p1.log`; start record
+  `~/work/r2640p1g_start.txt`; memory log `~/smplwise-results/memwatch_2640p1.log`; report
+  `~/smplwise-results/gate_release-2640-all_7a243d260.{md,json,gate2.md}`. Expected end about 19:10 UTC (21:10 local), hard limit about
+  20:03 UTC (22:03 local). The two release_check UI-bundle reds above are **accepted as expected** for this run (lead, 13.12).
 - **Next, when the PC is back:** (1) the two queued check scripts on `pilot/RELEASE-2640-ALL-PENDING` (the lead asked for the whole
   player regression set and every encoding / NVR evidence spec after H265-FIRST); green -> `release/2640-all` fast-forwards to it and
   is pushed. (2) VIEWING-REPORT-2640 at **`899ba39a0`** (released; its note section 8: `system-index.ts` by hand, then `en.ts`, the
