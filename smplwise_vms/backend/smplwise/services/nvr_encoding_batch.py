@@ -373,6 +373,9 @@ def _plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target
     if "smart_codec" in target:
         if options.get("smart_codec_source") == "device_refused" and target["smart_codec"] is True and current.get("smart_codec") is not True:
             note("kept", "smart_codec", "smart_codec_refused", True)  # H265PLUS-HIK-2640: the recorder did not take it here before
+        elif target["smart_codec"] is False and current.get("smart_codec") is True and "smart_codec" not in unsupported:
+            changes["smart_codec"] = False  # review M2b: turning it OFF never depends on the device's offer (that concerns ON)
+            smart_after = False
         elif "smart_codec" in unsupported or not options.get("smart_codec") or current.get("smart_codec") is None:
             note("kept", "smart_codec", "not_in_stream", target["smart_codec"])
         elif target["smart_codec"] is True and not nvr_settings.smart_offered(options, codec_after):

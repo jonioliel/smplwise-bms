@@ -452,7 +452,9 @@ def _smart_alone(effective: dict[str, Any], current: dict[str, Any], options: di
 def smart_not_accepted(status: str, fields: dict[str, list[Any]], options: dict[str, Any] | None) -> bool:
     """H265PLUS-HIK-2640, verify-after-write: the recorder answered OK, the read-back shows nothing of the change (`no_effect`), and the
     change asked for smart codec - on a Hikvision stream (its options name where smart codec comes from)."""
-    return status == "no_effect" and "smart_codec" in fields and isinstance(options, dict) and options.get("smart_codec_source") in ("stream", "capabilities")
+    # review M1: only when smart codec was the ONLY field - a mixed change that changed nothing keeps the old `nvr_no_effect` answer
+    return status == "no_effect" and set(fields) == {"smart_codec"} and isinstance(options, dict) \
+        and options.get("smart_codec_source") in ("stream", "capabilities")
 
 
 def smart_not_accepted_error(cid: str, fields: dict[str, list[Any]], codec: Any) -> ApiError:
@@ -486,6 +488,8 @@ def validate_changes(current: dict[str, Any], options: dict[str, Any], requested
     mode_after = requested.get("bitrate_mode", current.get("bitrate_mode"))
     smart_after = requested.get("smart_codec", current.get("smart_codec"))
     for name, value in requested.items():
+        if name == "smart_codec" and value is False and name not in unsupported and current.get("smart_codec") is not None:
+            continue  # review M2b: OFF is always allowed where the stream carries the block (the device's offer concerns ON only)
         if name in _HELD_RANGE_FIELDS and "bitrate_mode" not in requested and name not in unsupported and _same(value, field_value(current, name)):
             continue  # the value the stream holds now: nothing is written for it (PROVISION-H265-PROFILES-2640)
         _check_requested(name, value, options, requested, unsupported, codec_after, mode_after)
@@ -542,7 +546,7 @@ def _check_field_value(name: str, value: Any, options: dict[str, Any], codec_aft
         if not options.get(name):
             raise _not_supported(name)
     elif name == "smart_codec":
-        if not options.get(name):
+        if not options.get(name):  # review M2b: OFF on a stream that carries the block never gets here (validate_changes lets it through)
             raise _not_supported(name)
         if value is True and not smart_offered(options, codec_after):  # e.g. H.264 on a camera whose only "+" token is h265plus
             raise _not_allowed(name, {"codec": codec_after, "offered": False})

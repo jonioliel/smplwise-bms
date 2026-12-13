@@ -31,7 +31,8 @@ such element, although every camera stream's own STREAM document carries `<Smart
 `smart_codec` fields, and the existing `options.smart_codec` / `smart_codec_by_codec` members the screens already read.
 
 1. **What the capability document says** (`nvr.smart_codec_statement`, new member `options.smart_codec_cap`):
-   - `listed`: `<SmartCodec>` in `<Video>` with no `opt` on its `<enabled>`, or an `opt` that contains `true` (offered, as before);
+   - `listed`: `<SmartCodec>` in `<Video>` with no `opt` (or an empty one) on its OWN `<enabled>`, or an `opt` that contains `true`
+     (offered, as before);
    - `refused`: an explicit `opt` without `true`, or an `isSupport...SmartCodec` element saying `false` (not offered; before 2.64 an
      explicit `opt="false"` block still counted as offered - corrected);
    - `silent`: no element named smart codec anywhere;
@@ -49,9 +50,12 @@ such element, although every camera stream's own STREAM document carries `<Smart
    same change again afterwards.
 4. **Smart codec ON from the stream document is written alone** (422 `smart_codec_alone` when asked with any other changed field;
    the batch plans the other fields and keeps smart codec with a note). So a recorder that answers OK and ignores the block leaves
-   the stream exactly as it was, never half changed. Turning it OFF is not limited (it may ride with a codec switch).
+   the stream exactly as it was, never half changed. Turning it OFF is not limited (it may ride with a codec switch), and
+   it is allowed on every stream whose document carries the block whatever the capability document says, in the single write and in
+   the batch plan (review M2b), so a camera put on "+" in its own web page is never a dead end.
 5. **Verify-after-write.** The write already re-reads the stream (`classify`: applied / no_effect / diverged). When the device
-   answered OK, smart codec was asked, and the read-back shows nothing changed, the answer is 409 `nvr_smart_codec_not_accepted`
+   answered OK, smart codec was the ONLY field asked (review M1: a mixed change keeps `nvr_no_effect`), and the read-back shows
+   nothing changed, the answer is 409 `nvr_smart_codec_not_accepted`
    with one plain Hebrew line ("המקליט לא קיבל את השינוי: H.265+ לא הופעל, וההגדרות נשארו כפי שהיו." / "לא כובה"), instead of the
    generic `nvr_no_effect`. The change row stays `no_effect` (nothing to undo) with `error = nvr_smart_codec_not_accepted`; an audit
    row records the answer (`phase: "answer"`); Arx does not retry. An inferred ON that was not taken withdraws the offer for that
@@ -115,6 +119,14 @@ Frontend (Node 24, the train's `node_modules` through a junction; package files 
   exit 0;
 - the full `tsc --noEmit -p tsconfig.json` and `-p tsconfig.tests.json`, and the Playwright unit run of the two specs
   (`--workers=2`, node only): waiting in the PC-wide heavy-job queue when this note was written - NOT_RUN here.
+
+Review fixes (Fable review of 6eaad0225, MERGE-WITH-NOTES): M1, M2a, M2b and the route-level `smart_codec_alone` test (L5), with
+10 new tests (the new file now has 39). Run through the PC-wide limiter on 2026-12-14, one process: `test_h265plus_hik_2640`,
+`test_nvr_stream_write`, `test_nvr_stream_write_locks`, `test_nvr_validate_changes_char_2480`, `test_nvr_stream_document`,
+`test_nvr_encoding_plan`, `test_nvr_encoding_batch`, `test_nvr_stream_batch`, `test_nvr_stream_batch_review_fixes`,
+`test_nvr_stream_batch_recovery`, `test_nvr_stream_rollback`, `test_provision_h265_profiles_2640`, `test_i18n_runtime_errors_2520`:
+**1878 passed, 0 failed** (17 min 52 s). The reviewer's run of 6eaad0225: full app and tests `tsc` exit 0, the two Playwright unit
+specs 23 passed. The frontend was not changed by the review fixes.
 
 ## 7. NOT verified on a real device
 

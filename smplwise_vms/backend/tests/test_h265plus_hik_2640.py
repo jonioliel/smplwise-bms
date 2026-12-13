@@ -443,3 +443,77 @@ def test_batch_preview_notes_then_a_run_that_completes_and_one_the_recorder_igno
     u = c.post(f"/api/v1/nvr/stream-batches/{ok['batch_id']}/rollback", json={"confirm": True})
     assert u.status_code == 202, u.text
     assert wait_done(c, u.json()["batch_id"])["state"] == "completed" and fake._encoding(1, "main")["smart"] is False
+
+
+# ------------------------------------------------------------------------------------------------ review fixes (Fable review of 6eaad0225)
+
+@pytest.mark.parametrize("block, statement", [
+    ('<SmartCodec><enabled opt="">false</enabled></SmartCodec>', "listed"),  # M2a: an empty opt is no list
+    ('<SmartCodec><Mode><enabled opt="false">false</enabled></Mode><enabled opt="true,false">false</enabled></SmartCodec>', "listed"),  # its OWN <enabled>
+    ('<SmartCodec><Mode><enabled opt="false">false</enabled></Mode></SmartCodec>', "listed"),  # no own <enabled>: presence is the offer
+    ('<SmartCodec><Mode><enabled opt="true,false">false</enabled></Mode><enabled opt="false">false</enabled></SmartCodec>', "refused"),
+    ('<SmartCodec><enabled opt=" TRUE , FALSE ">false</enabled></SmartCodec>', "listed"),
+])
+def test_review_m2a_the_block_s_own_enabled_decides_and_an_empty_opt_is_no_list(block, statement):
+    o = nvr.parse_stream_capabilities(caps(block))
+    assert (o["smart_codec_cap"], o["smart_codec"]) == (statement, statement == "listed")
+
+
+def refused_options() -> dict:
+    """The lab document with a smart codec block whose own options leave "on" out: the device refuses H.264+ / H.265+."""
+    doc = LAB["capabilities_xml"]["1301"].replace("</Video>", '<SmartCodec><enabled opt="false">false</enabled></SmartCodec></Video>')
+    o = {**nvr.parse_stream_capabilities(doc), "source": "proxy_capabilities"}
+    assert (o["smart_codec_cap"], o["smart_codec"]) == ("refused", False)
+    return o
+
+
+@pytest.mark.parametrize("cap", ["refused", "unclear"])
+def test_review_m2b_turning_smart_codec_off_always_works_where_the_stream_runs_it(cap):
+    o = refused_options() if cap == "refused" else \
+        {**nvr.parse_stream_capabilities(LAB["capabilities_xml"]["1301"].replace("</StreamingChannel>", "<SmartCodecCap/></StreamingChannel>")), "source": "proxy_capabilities"}
+    assert o["smart_codec_cap"] == cap and o["smart_codec"] is False
+    plus = lab_reading("camera_main", codec="H.265", smart_codec=True)  # "+" turned on in the camera's own web page
+    assert nvr_settings.effective_options("nvr-1", "1301", o, plus) is o
+    assert nvr_settings.validate_changes(plus, o, {"smart_codec": False})[0] == {"smart_codec": False}
+    assert nvr_settings.validate_changes(plus, o, {"codec": "H.264", "smart_codec": False})[0] == {"codec": "H.264", "smart_codec": False}
+    with pytest.raises(ApiError) as e:  # keeping it on into H.264 still names the way out ("turn it off and save again")
+        nvr_settings.validate_changes(plus, o, {"codec": "H.264"})
+    assert (e.value.code, e.value.details["field"]) == ("value_not_allowed", "smart_codec")
+    with pytest.raises(ApiError) as e:  # ON stays refused
+        nvr_settings.validate_changes(lab_reading("camera_main", codec="H.265"), o, {"smart_codec": True})
+    assert e.value.code == "field_not_supported"
+    plan = enc.plan_stream(plus, o, {"codec": "H.264", "smart_codec": False})  # the bulk "H.264" target
+    assert plan.status == "change" and plan.changes == {"codec": "H.264", "smart_codec": False}
+    implied = enc.plan_stream(plus, o, {"codec": "H.264"})
+    assert implied.changes == {"codec": "H.264", "smart_codec": False}
+    door = lab_reading("door_station_main")  # no block in the stream: still nothing to turn off
+    with pytest.raises(ApiError) as e:
+        nvr_settings.validate_changes(door, lab_options("door_station_main"), {"smart_codec": False})
+    assert e.value.code == "field_not_supported"
+
+
+def test_review_m1_the_smart_codec_answer_only_when_smart_codec_was_the_only_field():
+    stream = {"smart_codec_source": "stream"}
+    assert nvr_settings.smart_not_accepted("no_effect", {"smart_codec": [False, True]}, stream)
+    assert not nvr_settings.smart_not_accepted("no_effect", {"smart_codec": [True, False], "codec": ["H.265", "H.264"]}, stream)
+    assert not nvr_settings.smart_not_accepted("no_effect", {"smart_codec": [True, False], "codec": ["H.265", "H.264"]}, {"smart_codec_source": "capabilities"})
+    assert not nvr_settings.smart_not_accepted("applied", {"smart_codec": [False, True]}, stream)
+
+
+def test_review_m1_a_mixed_change_the_recorder_ignores_keeps_the_old_no_effect_answer(lab):
+    app, c, fake, ids = lab
+    assert put(c, ids[2], "201", {"smart_codec": True}).status_code == 200  # H.265+ on (channel 2 runs H.265)
+    fake.nvr["put"] = {"status": "ok", "keeps_old": True}
+    r = put(c, ids[2], "201", {"codec": "H.264", "smart_codec": False})
+    assert r.status_code == 409 and r.json()["code"] == "nvr_no_effect", r.text
+    [_, ch] = rows(app, "SELECT * FROM nvr_changes WHERE kind = 'stream_encoding' ORDER BY rowid")
+    assert (ch["status"], ch["error"]) == ("no_effect", "no_effect") and len(puts(fake)) == 2, "the error every earlier release recorded"
+    assert detail(c, ids[2])["options"]["201"]["smart_codec"] is True, "nothing withdrawn"
+
+
+def test_review_l5_the_route_refuses_smart_codec_on_with_another_change_before_any_write(lab):
+    app, c, fake, ids = lab
+    r = put(c, ids[1], "102", {"smart_codec": True, "bitrate_kbps": 512})
+    assert r.status_code == 422 and r.json()["code"] == "smart_codec_alone" and r.json()["details"]["fields"] == ["smart_codec"]
+    assert r.json()["user_message"].startswith("את H.264+ מפעילים בשמירה נפרדת")
+    assert puts(fake) == [] and rows(app, "SELECT id FROM nvr_changes") == []

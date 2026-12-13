@@ -122,8 +122,8 @@ so `profile` carries that list under EVERY H.26x codec the device offers (before
 already H.265, and every H.264 -> H.265 switch was skipped as `profile_unavailable`).
 
 H265PLUS-HIK-2640 (Hikvision): two more members say where the smart codec offer comes from.
-`"smart_codec_cap"` is what the capability document says: `listed` (a `<SmartCodec>` block in `<Video>`, with no `opt` on its
-`<enabled>` or one that contains `true`), `refused` (an explicit `opt` without `true`, or an `isSupport...SmartCodec` element that
+`"smart_codec_cap"` is what the capability document says: `listed` (a `<SmartCodec>` block in `<Video>`, with no `opt` (or an empty one) on its
+OWN `<enabled>`, or one that contains `true`), `refused` (an explicit `opt` without `true`, or an `isSupport...SmartCodec` element that
 says `false`), `silent` (no element named smart codec anywhere) or `unclear` (named in a shape Arx does not read). Only `silent`
 lets the stream's own document speak: when the stream document (`GET /ISAPI/Streaming/channels`) carries a `SmartCodec` block,
 the stream is offered smart codec under the codec it runs NOW only: `"smart_codec": true`,
@@ -189,8 +189,10 @@ holds for smart codec kept ON into a codec without its own "+" variant (`field: 
 H265PLUS-HIK-2640: smart codec turned ON from the stream's own document (`options.smart_codec_source: "stream"`) is written alone:
 the same request with any other field changed is 422 `smart_codec_alone` (`details.field: "smart_codec"`, `codec`; a Hebrew
 `user_message` naming H.264+ / H.265+), nothing is written. So a device that answers OK and ignores the block leaves nothing half
-changed. Turning it OFF is not limited. When the verify read after such a write (or after any smart codec write on a Hikvision
-stream whose options come from a capability document or a stream document) still shows the old value, the answer is 409
+changed. Turning it OFF is not limited, and is allowed on every stream whose document carries the block, whatever the capability
+document says (review M2b: a camera put on "+" in its own web page can always be switched back). When the verify read after a
+write whose ONLY field is smart codec (on a Hikvision stream whose options come from a capability document or a stream document)
+still shows the old value, the answer is 409
 `nvr_smart_codec_not_accepted` (not `nvr_no_effect`), with `details: {change_id, fields: ["smart_codec"], field, codec,
 requested}` and the Hebrew line "המקליט לא קיבל את השינוי: H.265+ לא הופעל, וההגדרות נשארו כפי שהיו." (or "לא כובה"). The
 change row stays `no_effect` with `error: "nvr_smart_codec_not_accepted"`; an audit row (`phase: "answer"`) records it; Arx does not

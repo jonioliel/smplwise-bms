@@ -1270,11 +1270,12 @@ _SMART_WORD = "smartcodec"
 
 def smart_codec_statement(root: ET.Element, video: ET.Element) -> str:
     """What a stream capability document says about smart codec: "listed" | "refused" | "silent" | "unclear" (see above).
-    A <SmartCodec> in <Video> without an `opt` list on its <enabled> stays "listed": its presence was the offer before 2.64."""
+    A <SmartCodec> in <Video> without an `opt` list on its own <enabled> (none, or an empty one) stays "listed": its presence was the
+    offer before 2.64. Review M2a: the block's OWN <enabled> child is read, never a nested one."""
     block = _find(video, "SmartCodec")
     if block is not None:
-        enabled = _find(block, "enabled")
-        if enabled is None or enabled.get("opt") is None:
+        enabled = _child(block, "enabled")
+        if enabled is None or not _opt(enabled):
             return "listed"
         return "listed" if "true" in (t.lower() for t in _opt(enabled)) else "refused"
     named = [el for el in root.iter() if _SMART_WORD in _local(el.tag).lower()]
