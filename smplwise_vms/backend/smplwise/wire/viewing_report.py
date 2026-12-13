@@ -54,10 +54,12 @@ class ViewingTotals(ExactModel):
 
 
 class ViewingUser(ExactModel):
+    """One person of the per-person table; `removed` = no longer a user of the installation (then never `active`)."""
     user_id: str
     name: str
     username: str
     active: bool
+    removed: bool
     sessions: Num
     live_sessions: Num
     playback_sessions: Num
@@ -91,10 +93,12 @@ class ViewingCamera(ExactModel):
 
 
 class ViewingLine(ExactModel):
-    """One view (live / playback session) or one action (export step, refusal)."""
+    """One view (live / playback session) or one action (export step, refusal). `start` is null for a playback stop whose start row was
+    never read (`start_before`: the start is unknown and the line counts no time); `user_id` and `user` are empty for a row no person acted
+    in (the system)."""
     kind: str
     state: str
-    start: str
+    start: str | None
     end: str | None
     seconds: Num | None
     inside_seconds: Num

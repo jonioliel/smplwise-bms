@@ -10,9 +10,14 @@ camera id or a home-platform camera entity id), `area` (`site:<id>` | `building:
 export, refused), `lang` (the CSV / PDF words; the reader's interface language otherwise).
 
 Authorization (docs/security/HA_IDENTITY_RBAC_HE.md section 15): reading the audit is `audit.read` at the installation (system administrators
-only), refused with the audited 403 of `require`; a camera the reader is denied `audit.read` on is never shown - a filter naming it is the
-audited 403 of that camera, its rows are left out of everything else. Every answer is itself recorded (`reports.viewing.read` / `.csv` /
-`.pdf`, ids and counts only, never a name)."""
+only), refused with the audited 403 of `require`; a camera the reader is denied `audit.read` on is never shown - its rows are left out of
+everything. For a reader with a deny, a filter naming a denied camera or place and one naming an unknown camera or place get the SAME
+answer (an empty report, the asked id as its name) and the same `denied` audit row: the answer never tells which ids exist. Every answer is
+itself recorded (`reports.viewing.read` / `.csv` / `.pdf`, ids and counts only, never a name).
+
+Bounds: a period whose video audit rows exceed services/viewing_report.MAX_READ_ROWS is refused before it is read (422
+`period_too_large`); the CSV stops at services/viewing_report_doc.CSV_MAX_ROWS data rows (422 `csv_too_large`); the PDF at its pages and
+bytes (422 `pdf_page_limit` / `pdf_too_large`)."""
 from __future__ import annotations
 
 import csv
@@ -67,13 +72,20 @@ def now_ts() -> float:
 
 
 def _running() -> vr.Running:
-    """The sessions running right now: the live sockets' registry, the playback sessions and groups still held."""
+    """The sessions running right now: the live sockets' registry, the playback sessions and groups still held. This route runs in a
+    worker thread while others add and remove sessions, so nothing is iterated live: the playback registry is read under its own lock,
+    and the two tables without a lock (the live sockets, written on the event loop; the groups) are copied first with one `dict.copy()` -
+    a single C call that holds the interpreter lock for the whole copy - and only the copies are walked."""
     from ..services import playback as pb
     from ..services import playback_groups as pg
     from .media import REGISTRY
 
-    live = {sid: (s.camera_id, s.user_id, s.username, float(s.started_at)) for sid, s in list(REGISTRY.sessions.items())}
-    return vr.Running(live=live, playback=frozenset(s.id for s in pb.REGISTRY.active()), groups=frozenset(list(pg.GROUPS)))
+    with pb.REGISTRY.lock:
+        playback = frozenset(sid for sid, s in pb.REGISTRY.sessions.items() if s.state not in pb.TERMINAL_STATES)
+    live_now = REGISTRY.sessions.copy()
+    groups = frozenset(pg.GROUPS.copy())
+    live = {sid: (s.camera_id, s.user_id, s.username, float(s.started_at)) for sid, s in live_now.items()}
+    return vr.Running(live=live, playback=playback, groups=groups)
 
 
 class _Ask:
@@ -89,21 +101,37 @@ class _Ask:
         except vr.PeriodError as e:
             raise field_error(t(f"viewing.period_{e.reason}", days=vr.MAX_DAYS), [e.field], extra={"reason": e.reason}) from None
         self.kinds = _kinds(kinds)
-        self.reach = vr.Reach(conn, principal)
+        if vr.read_rows(conn, self.period, self.kinds) > vr.MAX_READ_ROWS:
+            raise field_error(t("viewing.period_too_large"), ["from"], code="period_too_large", extra={"reason": "too_large"})
         self.names = vr.names(conn)
-        area_key = _area(area, self.names)
+        self.reach = vr.Reach(conn, principal, self.names)
+        area_key = _area(area, self.names, self.reach)
+        hidden = False
+        if area_key and not self.reach.unrestricted and (not vr.area_exists(self.names, area_key) or self.reach.place_denied(area_key)):
+            hidden = self._refuse(conn, principal, area_key[0], area_key[1])
         if camera and not self.reach.allows(vr.rtype_of(camera), camera):
-            require(conn, principal, vr.PERMISSION, ("camera", camera))  # the audited 403 of the camera the reader may not see
-        self.filters = vr.Filters(user_id=user or None, camera=camera or None, area=area_key, kinds=self.kinds)
+            hidden = self._refuse(conn, principal, vr.rtype_of(camera), camera)
+        self.filters = vr.Filters(user_id=user or None, camera=camera or None, area=area_key, kinds=self.kinds, hidden=hidden)
+
+    @staticmethod
+    def _refuse(conn: sqlite3.Connection, principal: Principal, rtype: str, rid: str) -> bool:
+        """A camera or a place this reader may not see, or one that does not exist: the same `denied` row for both (VIEWING-REPORT-2640
+        review L8), and the report answers empty - never a 403 that would tell a denied id from an unknown one."""
+        audit(conn, actor=principal, action=vr.PERMISSION, decision="denied", resource_type=rtype, resource_id=rid, reason="not_in_reach")
+        return True
 
     def filter_names(self) -> dict[str, str | None]:
+        """The filter in words for the PDF; a hidden filter is named by the id that was asked (a denied camera's or place's name is never
+        printed)."""
         n, f = self.names, self.filters
         area = None
         if f.area:
             kind, aid = f.area
-            area = n.sites.get(aid) if kind == "site" else (n.buildings.get(aid) or ("", ""))[0] if kind == "building" else (n.floors.get(aid) or ("", ""))[0]
-        return {"user": n.user(f.user_id, f.user_id) if f.user_id else None, "camera": (n.camera(vr.rtype_of(f.camera), f.camera) or f.camera) if f.camera else None,
-                "area": area}
+            area = aid if f.hidden else n.sites.get(aid) if kind == "site" else (n.buildings.get(aid) or ("", ""))[0] if kind == "building" else (n.floors.get(aid) or ("", ""))[0]
+        camera = None
+        if f.camera:
+            camera = f.camera if f.hidden else (n.camera(vr.rtype_of(f.camera), f.camera) or f.camera)
+        return {"user": n.user(f.user_id, f.user_id) if f.user_id else None, "camera": camera, "area": area}
 
     def audit_details(self, extra: dict[str, Any]) -> dict[str, Any]:
         p = self.period
@@ -119,13 +147,15 @@ def _kinds(text: str | None) -> tuple[str, ...]:
     return tuple(k for k in vr.KINDS if k in asked)
 
 
-def _area(text: str | None, n: vr.Names) -> tuple[str, str] | None:
+def _area(text: str | None, n: vr.Names, reach: vr.Reach) -> tuple[str, str] | None:
+    """The place filter: a malformed one is a 422; an unknown one too for an unrestricted reader (for a restricted reader it is the same
+    empty answer as a denied place - _Ask._refuse)."""
     if not text:
         return None
     kind, _, aid = text.partition(":")
     if kind not in vr.AREA_TYPES or not aid:
         raise field_error(t("viewing.area"), ["area"])
-    if not vr.area_exists(n, (kind, aid)):
+    if reach.unrestricted and not vr.area_exists(n, (kind, aid)):
         raise field_error(t("viewing.area_unknown"), ["area"])
     return kind, aid
 
@@ -149,13 +179,17 @@ def report(request: Request, first: str | None = _first(), last: str | None = _l
 
 def _csv_bytes(rows: Iterator[list[Any]]) -> tuple[Any, int]:
     """The CSV (UTF-8 with a BOM, every cell quoted, CRLF - the product's export format) written to a spooled file inside the request (the
-    database connection ends with it); (the file rewound, the number of data rows)."""
+    database connection ends with it); (the file rewound, the number of data rows). More than doc.CSV_MAX_ROWS data rows is refused as soon
+    as the next row comes (422 `csv_too_large`): the file is never larger than that, and the statements stop reading there."""
     out = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)
     out.write("﻿".encode("utf-8"))
     count = -1
     buf = io.StringIO(newline="")
     writer = csv.writer(buf, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     for row in rows:
+        if count >= doc.CSV_MAX_ROWS:  # the header is row 0: this would be data row CSV_MAX_ROWS + 1 - stop before writing it
+            out.close()
+            raise ApiError(422, "csv_too_large", t("viewing.csv_too_large", rows=f"{doc.CSV_MAX_ROWS:,}"), retryable=False)
         writer.writerow(row)
         count += 1
         if buf.tell() > 64 * 1024:

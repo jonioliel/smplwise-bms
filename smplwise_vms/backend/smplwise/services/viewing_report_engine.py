@@ -3,7 +3,10 @@
 the PDF on stdout, no network.
 
 Primary engine: WeasyPrint over the report HTML (services/viewing_report_doc.html_of, built in the parent; bundled fonts only).
-Fallback engine: fpdf2 - the same figures as plain text lines (services/viewing_report_doc.plain_lines), used when WeasyPrint / Pango cannot load."""
+Fallback engine: fpdf2 - the same figures as plain text lines (services/viewing_report_doc.plain_lines), used when WeasyPrint / Pango cannot load.
+Its fonts are the bundled subsets the HTML uses too (Heebo Hebrew and Latin, Noto Sans Cyrillic and Arabic): a Russian or Arabic name has
+its glyphs. Its limit: fpdf2 shapes the Hebrew document's lines only for Hebrew, and the English document's lines are reordered without
+shaping, so an Arabic name prints its letters in the right order but unjoined (WeasyPrint, the primary engine, joins them)."""
 from __future__ import annotations
 
 import os
@@ -16,14 +19,21 @@ from .viewing_report_doc import ISOLATE, POP
 render_weasyprint = render_html_weasyprint
 
 _MIRROR = str.maketrans("()[]{}<>«»", ")(][}{><»«")
+# the right-to-left scripts a name may carry: Hebrew, Arabic (with its supplement, extended blocks and presentation forms)
+_RTL_RANGES = (("\u0590", "\u08ff"), ("\ufb1d", "\ufdff"), ("\ufe70", "\ufefc"))
+_FONTS = (("HeeboHe", "Heebo-he-400.ttf"), ("HeeboLa", "Heebo-la-400.ttf"), ("NotoCy", "NotoSans-cy-400.ttf"), ("NotoAr", "NotoSansArabic-ar-400.ttf"))
+
+
+def _rtl_letter(ch: str) -> bool:
+    return any(lo <= ch <= hi for lo, hi in _RTL_RANGES)
 
 
 def visual_ltr(text: str) -> str:
     """A line of the English report in drawing order. The English report still prints Hebrew names (people, cameras, places); without
     the shaping engine fpdf2 would draw a Hebrew run left to right, and with it a number after a Hebrew run lands on the wrong side. The
     line is reordered with fpdf2's own Unicode bidi levels (the approach of SITE-HANDOVER-2640's engine); a bracket inside a right-to-left
-    run is mirrored. Lines without Hebrew letters are returned unchanged."""
-    if not any("\u0590" <= ch <= "\u05ff" for ch in text):
+    run is mirrored. Lines without a Hebrew or Arabic letter are returned unchanged."""
+    if not any(_rtl_letter(ch) for ch in text):
         return _plain(text)
     from fpdf.bidi import BidiParagraph
     from fpdf.enums import TextDirection
@@ -46,9 +56,13 @@ def render_fpdf2(model: dict[str, Any], max_pages: int = MAX_PAGES) -> bytes:
     rtl = lang == "he"
     pdf = FPDF(format="A4")
     pdf.set_creator("SmplWise Arx")
-    pdf.add_font("HeeboHe", fname=str(FONT_DIR / "Heebo-he-400.ttf"))
-    pdf.add_font("HeeboLa", fname=str(FONT_DIR / "Heebo-la-400.ttf"))
-    pdf.set_fallback_fonts(["HeeboLa"] if rtl else ["HeeboHe"])  # the English report still prints Hebrew names
+    loaded = []
+    for family, file in _FONTS:
+        if (FONT_DIR / file).is_file():  # the two Heebo subsets always ship; the Noto ones are bundled with them for the HTML engine
+            pdf.add_font(family, fname=str(FONT_DIR / file))
+            loaded.append(family)
+    main = "HeeboHe" if rtl else "HeeboLa"
+    pdf.set_fallback_fonts([f for f in loaded if f != main])  # the English report prints Hebrew names; either may print Cyrillic or Arabic ones
     pdf.set_margins(14, 14, 14)
     pdf.set_auto_page_break(True, margin=18)
     if rtl:

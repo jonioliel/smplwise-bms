@@ -1,14 +1,18 @@
 """VIEWING-REPORT-2640: the camera viewing report (routers/viewing_report.py, services/viewing_report.py, services/viewing_report_doc.py).
 
 1. Sessions from the audit rows: live (the stop row's length; open / unclosed starts), playback (start / seek / stop paired by id; estimated
-   and unclosed ends; a stop whose start is older than the lookback), synchronised groups (one session per member that played), exports
-   and refusals; one person's overlapping sessions on one camera count once; a session crossing an edge of the period counts inside only.
+   and unclosed ends; the first stop wins; a stop without its start row has an unknown start and no time), synchronised groups (one
+   session per member that played), exports and refusals; one person's overlapping sessions on one camera count once, across the kinds;
+   a session crossing an edge of the period counts inside only; one rule for who is counted (the figures equal the tables).
 2. The period: local days of the installation's zone (23- and 25-hour days at the clock changes, three zones), the refusals (format,
-   order, future, too long, partial), the retention edge (rows older than `audit.retention_days` are never read).
+   range, order, future, too long, partial), the retention edge (rows older than `audit.retention_days` are never read, the playback
+   lookback included), the soft cap on the rows one report reads.
 3. Authorization: `audit.read` at the installation (the audited 403 for anyone else, on all three routes); a camera denied to the reader
-   is left out of totals, lists and choices, and a filter naming it is the audited 403 of that camera; a removed camera's rows stay.
-4. The report's own audit rows (ids and counts, never a name); the CSV (BOM, quoting, the formula guard, the three views); the PDF (the
-   renderer seam, the refusals' mapping); a year of rows within a bound."""
+   is left out of totals, lists and choices; a place deny hides its home-platform cameras and never shows as a choice; a reader with a
+   deny does not see removed cameras (the unrestricted administrator does); a denied and an unknown camera or place get the same answer.
+4. The report's own audit rows (ids and counts, never a name); the CSV (BOM, quoting, the formula guard, the three views, the row cap,
+   the system and removed people); the PDF (the renderer seam, the refusals' mapping, isolated names, the fallback's fonts); the running
+   registries' snapshot; a year of rows within a bound (and, under SW_PERF=1, a year of 1,000+ sessions a day)."""
 from __future__ import annotations
 
 import csv
@@ -19,7 +23,7 @@ import time
 from typing import Any
 
 import pytest
-from conftest import as_user, bind, png_bytes, seed_tree
+from conftest import as_user, bind, png_bytes, seed_tree, sw_perf_enabled
 from fastapi.testclient import TestClient
 
 from smplwise.db import Database, new_id, now_iso, permission_revision
@@ -153,17 +157,18 @@ def test_playback_pairs_estimates_and_lookback(world, monkeypatch):
     put(app, "2026-12-10T06:00:00Z", "video.playback.start", lobby, details={"session": "p1", "start_at": "2026-12-09T20:00:00Z"})
     put(app, "2026-12-10T06:02:00Z", "video.playback.seek", lobby, details={"session": "p1", "generation": 1, "start_at": "2026-12-09T21:00:00Z"})
     put(app, "2026-12-10T06:05:00Z", "video.playback.stop", lobby, details={"session": "p1", "generation": 1, "bytes_down": 9})
+    put(app, "2026-12-10T09:05:00Z", "video.playback.stop", lobby, details={"session": "p1", "generation": 1})  # a repeated stop: the first wins
     # p2: start and a seek, never stopped, no longer held (the idle lease expired) - its end is the last row seen
     put(app, "2026-12-10T07:00:00Z", "video.playback.start", gate, details={"session": "p2", "start_at": "2026-12-09T20:00:00Z"})
     put(app, "2026-12-10T07:04:00Z", "video.playback.seek", gate, details={"session": "p2", "generation": 1, "start_at": "2026-12-09T20:30:00Z"})
     # p3: a start only, not held - unclosed; p4: a start only, still held - open until now
     put(app, "2026-12-10T08:00:00Z", "video.playback.start", roof, details={"session": "p3", "start_at": "2026-12-09T20:00:00Z"})
     put(app, "2026-12-10T11:00:00Z", "video.playback.start", roof, details={"session": "p4", "start_at": "2026-12-09T20:00:00Z"})
-    # p5: a stop inside the period whose start row is older than the day of lookback: counted from the period's start
+    # p5: a stop inside the period whose start row was never read (older than the day of lookback, or never written): no start, no time
     put(app, "2026-12-10T00:00:00Z", "video.playback.stop", lobby, user="dev-eli", uname="eli", details={"session": "p5", "generation": 0})
     monkeypatch.setattr(router_mod, "_running", lambda: vr.Running(playback=frozenset({"p4"})))
     m = get(w)
-    pb = {x["camera"] + x["start"]: x for x in m["lines"] if x["kind"] == "playback"}
+    pb = {x["camera"] + (x["start"] or ""): x for x in m["lines"] if x["kind"] == "playback"}
     p1 = pb[lobby + "2026-12-10T06:00:00Z"]
     assert p1["state"] == "closed" and p1["seconds"] == 300 and p1["seeks"] == 1 and p1["media_from"] == "2026-12-09T20:00:00Z"
     p2 = pb[gate + "2026-12-10T07:00:00Z"]
@@ -171,10 +176,15 @@ def test_playback_pairs_estimates_and_lookback(world, monkeypatch):
     assert pb[roof + "2026-12-10T08:00:00Z"]["state"] == "unclosed"
     assert pb[roof + "2026-12-10T11:00:00Z"]["state"] == "open" and pb[roof + "2026-12-10T11:00:00Z"]["seconds"] == 3600
     p5 = [x for x in m["lines"] if x["user_id"] == "dev-eli"][0]
-    assert p5["start_before"] is True and p5["inside_seconds"] == 2 * 3600, "counted from 00:00 local (22:00 UTC)"
+    assert p5["start_before"] is True and p5["start"] is None and p5["end"] == "2026-12-10T00:00:00Z", "no start is invented"
+    assert p5["seconds"] is None and p5["inside_seconds"] == 0
     t = m["totals"]
     assert t["playback_sessions"] == 5 and t["estimated"] == 1 and t["unclosed"] == 1 and t["open"] == 1
-    assert t["playback_seconds"] == 300 + 240 + 3600 + 7200
+    assert t["playback_seconds"] == 300 + 240 + 3600, "the repeated stop adds nothing, the unknown start counts no time"
+    eli = [u for u in m["by_user"] if u["user_id"] == "dev-eli"][0]
+    assert eli["sessions"] == 1 and eli["watch_seconds"] == 0
+    rows = list(csv.reader(io.StringIO(w["c"].get(URL + ".csv", params={"from": "2026-12-10", "to": "2026-12-10", "lang": "en"}).content.decode("utf-8-sig"))))
+    assert [r[1] for r in rows if r[8] == "eli"] == ["Start unknown"]
 
 
 def test_synchronised_group_is_one_session_per_member_that_played(world):
@@ -184,6 +194,7 @@ def test_synchronised_group_is_one_session_per_member_that_played(world):
                  "start_at": "2026-12-09T08:00:00Z"})
     put(app, "2026-12-10T09:01:00Z", "video.playback.group.seek", "*", rtype="installation", details={"group": "g1", "generation": 1})
     put(app, "2026-12-10T09:10:00Z", "video.playback.group.stop", "*", rtype="installation", details={"group": "g1"})
+    put(app, "2026-12-10T09:50:00Z", "video.playback.group.stop", "*", rtype="installation", details={"group": "g1"})  # repeated: ignored
     m = get(w)
     lines = [x for x in m["lines"] if x["kind"] == "playback"]
     assert sorted(x["camera"] for x in lines) == sorted([cams["lobby"], cams["gate"]]), "the missing member did not play"
@@ -276,7 +287,9 @@ def test_period_refusals(world):
     c = world["c"]
     cases = [({"from": "2026-12-11", "to": "2026-12-11"}, "to", "future"), ({"from": "2026-12-10", "to": "2026-12-01"}, "from", "order"),
              ({"from": "2025-01-01", "to": "2026-12-10"}, "from", "too_long"), ({"from": "2026-12-01"}, "to", "partial"),
-             ({"from": "2026-13-01", "to": "2026-12-10"}, "from", "format"), ({"from": "10.12.2026", "to": "2026-12-10"}, "from", "format")]
+             ({"from": "2026-13-01", "to": "2026-12-10"}, "from", "format"), ({"from": "10.12.2026", "to": "2026-12-10"}, "from", "format"),
+             ({"from": "0001-01-01", "to": "0001-01-02"}, "from", "range"), ({"from": "1999-12-31", "to": "2000-01-01"}, "from", "range"),
+             ({"from": "2026-12-01", "to": "2101-01-01"}, "to", "range")]
     for params, field, reason in cases:
         r = c.get(URL, params=params)
         assert r.status_code == 422, (params, r.text)
@@ -294,9 +307,16 @@ def test_rows_older_than_the_retention_are_never_read(world):
     assert w["c"].patch("/api/v1/settings", json={"audit.retention_days": 30}).status_code == 200
     live(app, "2026-11-01T10:00:00Z", 60, cams["lobby"])  # still in the table (the janitor has not pruned it), older than 30 days
     live(app, "2026-11-20T10:00:00Z", 120, cams["lobby"])
+    # the retention edge is 2026-11-10 12:00Z: a playback start 2 h older than it (inside the day of lookback, not yet pruned) is not read
+    put(app, "2026-11-10T10:00:00Z", "video.playback.start", cams["gate"], details={"session": "old-pb", "start_at": "2026-11-01T05:00:00Z"})
+    put(app, "2026-11-10T13:00:00Z", "video.playback.stop", cams["gate"], details={"session": "old-pb"})
     m = get(w, **{"from": "2026-10-01", "to": "2026-12-10"})
     assert m["period"]["clamped"] is True and m["period"]["earliest"] == "2026-11-10" and m["period"]["retention_days"] == 30
-    assert m["totals"]["live_seconds"] == 120 and len(m["lines"]) == 1
+    assert m["totals"]["live_seconds"] == 120 and [x["kind"] for x in m["lines"] if x["kind"] == "live"] == ["live"]
+    pb = [x for x in m["lines"] if x["kind"] == "playback"]
+    assert len(pb) == 1 and pb[0]["start"] is None and "media_from" not in pb[0], "nothing of the row older than the edge is shown"
+    assert m["totals"]["playback_seconds"] == 0 and "2026-11-10T10:00:00Z" not in json.dumps(m)
+    assert "2026-11-01T05:00:00Z" not in json.dumps(m)
 
 
 # ---------------------------------------------------------------- 3. authorization
@@ -336,24 +356,60 @@ def test_a_denied_camera_is_left_out_everywhere(world):
     assert m["totals"]["live_seconds"] == 120 and m["totals"]["exports"] == 0
     assert {x["camera"] for x in m["lines"]} == {cams["lobby"]}
     assert f"floor:{w['floor3']}" not in {a["id"] for a in m["options"]["areas"]}, "a place holding only denied cameras is no choice"
-    r = c.get(URL, params={"camera": cams["roof"]}, headers=h)
-    assert r.status_code == 403
-    assert [x for x in _denied_rows(app, "audit.read") if x["resource_id"] == cams["roof"] and x["actor_user_id"] == "dev-eli"]
+    # a filter naming the denied camera answers exactly like one naming a camera that does not exist (and both are audited)
+    day = {"from": "2026-12-10", "to": "2026-12-10"}
+    denied = c.get(URL, params={**day, "camera": cams["roof"]}, headers=h)
+    unknown = c.get(URL, params={**day, "camera": "no-such-camera"}, headers=h)
+    assert denied.status_code == unknown.status_code == 200
+    same = lambda m: {k: v for k, v in m.items() if k != "filters"}  # noqa: E731 - the filters echo the id that was asked
+    assert same(denied.json()) == same(unknown.json()) and denied.json()["totals"]["lines"] == 0
+    assert "roof" not in json.dumps(denied.json(), ensure_ascii=False).replace(cams["roof"], "")
+    refusals = {x["resource_id"]: x["reason"] for x in _denied_rows(app, "audit.read") if x["actor_user_id"] == "dev-eli"}
+    assert refusals[cams["roof"]] == refusals["no-such-camera"] == "not_in_reach"
     csv_text = c.get(URL + ".csv", params={"from": "2026-12-10", "to": "2026-12-10"}, headers=h).content.decode("utf-8-sig")
     assert "roof" not in csv_text and cams["roof"] not in csv_text
     # the full administrator sees it
     assert cams["roof"] in json.dumps(get(w))
 
 
-def test_a_floor_deny_hides_its_cameras_and_a_removed_camera_stays(world):
+def test_a_floor_deny_hides_its_cameras_home_platform_cameras_and_removed_cameras(world):
+    """A deny on floor 2: the cameras anchored there (gate, and the home-platform camera.porch) and a camera removed since (its chain can
+    no longer be checked) are left out of everything; floor 2 is no choice and no label. The unrestricted administrator sees them all."""
     w, app, c, cams = world, world["app"], world["c"], world["cams"]
     _binding(w["settings"], "eli", "system_admin", "installation", "*")
     _binding(w["settings"], "eli", "system_admin", "floor", w["floor2"], effect="deny")
     live(app, "2026-12-10T08:00:00Z", 60, cams["gate"])
     live(app, "2026-12-10T08:00:00Z", 70, "gone-camera-id")
-    m = c.get(URL, params={"from": "2026-12-10", "to": "2026-12-10"}, headers=as_user("eli")).json()
-    assert {x["camera"] for x in m["lines"]} == {"gone-camera-id"}
-    assert m["lines"][0]["removed"] is True and m["lines"][0]["camera_name"] == ""
+    live(app, "2026-12-10T08:00:00Z", 80, "camera.porch", rtype="ha_entity")
+    live(app, "2026-12-10T08:00:00Z", 90, cams["roof"])
+    live(app, "2026-12-10T08:00:00Z", 100, cams["cam_free"])
+    h = as_user("eli")
+    day = {"from": "2026-12-10", "to": "2026-12-10"}
+    m = c.get(URL, params=day, headers=h).json()
+    assert {x["camera"] for x in m["lines"]} == {cams["roof"], cams["cam_free"]}
+    assert m["totals"]["live_seconds"] == 190 and m["totals"]["cameras"] == 2
+    body = json.dumps(m, ensure_ascii=False)
+    assert "camera.porch" not in body and "מרפסת" not in body and "gone-camera-id" not in body and "קומה 2" not in body
+    assert f"floor:{w['floor2']}" not in {a["id"] for a in m["options"]["areas"]}
+    assert {x["id"] for x in m["options"]["cameras"]} == {cams["roof"], cams["cam_free"]}
+    # the denied floor and a floor that does not exist: the same empty answer, the same audited refusal
+    denied = c.get(URL, params={**day, "area": f"floor:{w['floor2']}"}, headers=h)
+    unknown = c.get(URL, params={**day, "area": "floor:nope"}, headers=h)
+    assert denied.status_code == unknown.status_code == 200
+    assert {k: v for k, v in denied.json().items() if k != "filters"} == {k: v for k, v in unknown.json().items() if k != "filters"}
+    assert denied.json()["totals"]["lines"] == 0
+    refusals = {x["resource_id"] for x in _denied_rows(app, "audit.read") if x["actor_user_id"] == "dev-eli" and x["resource_type"] == "floor"}
+    assert refusals == {w["floor2"], "nope"}
+    # the same for a home-platform camera on the denied floor and one the installation does not know
+    porch = c.get(URL, params={**day, "camera": "camera.porch"}, headers=h).json()
+    nope = c.get(URL, params={**day, "camera": "camera.nope"}, headers=h).json()
+    assert {k: v for k, v in porch.items() if k != "filters"} == {k: v for k, v in nope.items() if k != "filters"} and porch["totals"]["lines"] == 0
+    assert {"camera.porch", "camera.nope"} <= {x["resource_id"] for x in _denied_rows(app, "audit.read") if x["resource_type"] == "ha_entity"}
+    # the unrestricted administrator: every camera, the removed one marked
+    full = get(w)
+    gone = [x for x in full["lines"] if x["camera"] == "gone-camera-id"][0]
+    assert gone["removed"] is True and gone["camera_name"] == ""
+    assert {x["camera"] for x in full["lines"]} == {cams["gate"], "gone-camera-id", "camera.porch", cams["roof"], cams["cam_free"]}
 
 
 # ---------------------------------------------------------------- 4. the report's own audit rows, the CSV, the PDF
@@ -478,7 +534,7 @@ def test_fallback_pdf_lines_isolate_names_and_word_refusals():
 def test_a_year_of_rows_is_read_within_a_bound(world):
     """A year of a busy site: 40 live sessions, 6 playback sessions and 1 export a day on 12 cameras by 8 people (~37,000 views, ~75,000
     rows), plus other audit traffic. The year's report and one old week stay well within the bound (a loose default; SW_PERF=1 tightens)."""
-    from conftest import sw_load_factor, sw_perf_enabled
+    from conftest import sw_load_factor
 
     w, app = world, world["app"]
     cams = [w["cams"]["lobby"], w["cams"]["gate"], w["cams"]["roof"]] + [f"old-{i}" for i in range(9)]
@@ -517,6 +573,187 @@ def test_a_year_of_rows_is_read_within_a_bound(world):
     factor = sw_load_factor()
     limit_year, limit_week = (4.0, 2.0) if sw_perf_enabled() else (20.0 * factor, 10.0 * factor)
     assert year_s < limit_year and week_s < limit_week, (year_s, week_s, factor)
+
+
+def test_live_and_a_recording_at_once_count_once_and_the_counts_agree(world):
+    """Review L4: live and a recording of the same camera by one person at the same time is one watching time (each kind keeps its own
+    column). Review L5: the people and cameras figures are the tables' lengths (a refusal-only person is counted in both)."""
+    w, app, cams = world, world["app"], world["cams"]
+    live(app, "2026-12-10T08:00:00Z", 600, cams["lobby"])
+    put(app, "2026-12-10T08:00:00Z", "video.playback.start", cams["lobby"], details={"session": "pp", "start_at": "2026-12-09T08:00:00Z"})
+    put(app, "2026-12-10T08:10:00Z", "video.playback.stop", cams["lobby"], details={"session": "pp"})
+    put(app, "2026-12-10T09:00:00Z", "video.live", cams["roof"], user="dev-dana", uname="dana", decision="denied", reason="no_binding")
+    m = get(w)
+    t = m["totals"]
+    assert (t["live_seconds"], t["playback_seconds"], t["watch_seconds"]) == (600, 600, 600)
+    joni = [u for u in m["by_user"] if u["user_id"] == "dev-joni"][0]
+    lobby = [x for x in m["by_camera"] if x["camera"] == cams["lobby"]][0]
+    assert joni["watch_seconds"] == lobby["watch_seconds"] == 600 and joni["live_seconds"] == joni["playback_seconds"] == 600
+    assert t["users"] == len(m["by_user"]) == 2 and t["cameras"] == len(m["by_camera"]) == 2, "one rule for the figures and the tables"
+    assert {u["user_id"] for u in m["by_user"]} == {"dev-joni", "dev-dana"}
+
+
+def test_the_system_and_a_removed_user_are_named(world):
+    """Review L6: a row with no actor (an export cancelled when a permission was taken away) is the system's, in words. Review L7: a person
+    no longer a user of the installation is marked as removed, never as active."""
+    w, app, c, cams = world, world["app"], world["c"], world["cams"]
+    put(app, "2026-12-10T09:00:00Z", "video.export.cancel", cams["lobby"], user=None, uname=None, reason="access_lost",
+        details={"job": "j1", "owner_user_id": "dev-dana"})
+    live(app, "2026-12-10T08:00:00Z", 60, cams["gate"], user="dev-ghost", uname="ghost")
+    m = get(w)
+    cancel = [x for x in m["lines"] if x["kind"] == "export"][0]
+    assert (cancel["user_id"], cancel["user"], cancel["action"]) == ("", "", "cancel")
+    ghost = [u for u in m["by_user"] if u["user_id"] == "dev-ghost"][0]
+    assert ghost["removed"] is True and ghost["active"] is False and ghost["name"] == "ghost"
+    assert all(u["removed"] is False for u in m["by_user"] if u["user_id"] != "dev-ghost")
+    day = {"from": "2026-12-10", "to": "2026-12-10", "lang": "en"}
+    lines = list(csv.reader(io.StringIO(c.get(URL + ".csv", params=day).content.decode("utf-8-sig"))))
+    assert [r[7] for r in lines if r[0] == "Export"] == ["The system"]
+    people = list(csv.reader(io.StringIO(c.get(URL + ".csv", params={**day, "view": "users"}).content.decode("utf-8-sig"))))
+    assert [r[0] for r in people[1:]] == ["ghost (removed)"]
+    he = c.get(URL + ".csv", params={**day, "lang": "he"}).content.decode("utf-8-sig")
+    assert "המערכת" in he
+
+
+def test_the_csv_row_cap(world, monkeypatch):
+    """Review M4: more than CSV_MAX_ROWS data rows is refused (422 csv_too_large, in words), never written whole to the temp disk."""
+    app, c, cams = world["app"], world["c"], world["cams"]
+    monkeypatch.setattr(doc, "CSV_MAX_ROWS", 2)
+    for i in range(2):
+        live(app, f"2026-12-10T0{i}:00:00Z", 60, cams["lobby"])
+    day = {"from": "2026-12-10", "to": "2026-12-10"}
+    ok = c.get(URL + ".csv", params=day)
+    assert ok.status_code == 200 and len(list(csv.reader(io.StringIO(ok.content.decode("utf-8-sig"))))) == 3, "exactly the cap passes"
+    live(app, "2026-12-10T05:00:00Z", 60, cams["gate"])
+    r = c.get(URL + ".csv", params=day)
+    assert r.status_code == 422 and r.json()["code"] == "csv_too_large" and "2" in r.json()["user_message"]
+    en = c.get(URL + ".csv", params=day, headers={"Accept-Language": "en"})
+    assert en.status_code == 422
+    assert c.get(URL + ".csv", params={**day, "view": "users"}).status_code == 200, "the per-person table is one row"
+    with app.state.db.connection() as conn:
+        rows = [json.loads(r[0])["rows"] for r in conn.execute("SELECT details_json FROM audit_log WHERE action = 'reports.viewing.csv' ORDER BY id")]
+    assert rows == [2, 1], "a refused file is no file: only the two answered ones are recorded"
+
+
+def test_the_soft_cap_on_the_rows_one_report_reads(world, monkeypatch):
+    """Review M5: a period holding more video audit rows than MAX_READ_ROWS is refused before it is read, on all three routes (422
+    period_too_large, a field error on the period); the count is of the asked kinds only."""
+    w, app, c, cams = world, world["app"], world["c"], world["cams"]
+    monkeypatch.setattr(vr, "MAX_READ_ROWS", 3)
+    live(app, "2026-12-10T08:00:00Z", 60, cams["lobby"])
+    live(app, "2026-12-10T09:00:00Z", 60, cams["gate"])  # 4 video rows
+    day = {"from": "2026-12-10", "to": "2026-12-10"}
+    for path in (URL, URL + ".csv", URL + ".pdf"):
+        r = c.get(path, params=day)
+        assert r.status_code == 422, (path, r.text)
+        assert r.json()["code"] == "period_too_large" and r.json()["details"]["fields"] == ["from"] and "קצרה" in r.json()["user_message"]
+    assert get(w, kinds="export,refused")["totals"]["lines"] == 0, "the export and refusal rows of the period are few"
+    with app.state.db.connection() as conn:
+        p = vr.period("2026-12-10", "2026-12-10", "Asia/Jerusalem", NOW.timestamp(), 365)
+        assert vr.read_rows(conn, p, vr.KINDS) == 4 and vr.read_rows(conn, p, ("export",)) == 0
+
+
+def test_pdf_names_are_isolated_and_the_fallback_has_every_script(world, monkeypatch):
+    """Review L9: a name or place in a table cell and in the filter line is isolated (a Latin name ending in a bracket keeps it in the
+    Hebrew document). Review L10: the fallback engine loads the bundled Cyrillic and Arabic fonts."""
+    from smplwise.services import viewing_report_engine as engine
+
+    app, c, cams = world["app"], world["c"], world["cams"]
+    with app.state.db.connection() as conn:
+        conn.execute("UPDATE cameras SET alias = 'Gate (2)' WHERE id = ?", (cams["gate"],))
+        conn.execute("UPDATE users SET display_name = 'Иван Петров' WHERE id = 'dev-dana'")
+        conn.execute("UPDATE users SET display_name = 'سامي' WHERE id = 'dev-eli'")
+    live(app, "2026-12-10T08:00:00Z", 60, cams["gate"], user="dev-dana", uname="dana")
+    live(app, "2026-12-10T09:00:00Z", 60, cams["gate"], user="dev-eli", uname="eli")
+    seen: list[dict[str, Any]] = []
+    monkeypatch.setattr(viewing_report_pdf, "_RENDERER", lambda model: seen.append(model) or b"%PDF-1.7 fake")
+    assert c.get(URL + ".pdf", params={"from": "2026-12-10", "to": "2026-12-10", "camera": cams["gate"]}).status_code == 200
+    model = seen[0]
+    out = doc.html_of(model)
+    assert "<bdi>\u2068Gate (2)\u2069</bdi>" in out and "<bdi>\u2068Иван Петров\u2069</bdi>" in out
+    assert "מצלמה: \u2068Gate (2)\u2069" in out, "the filter line isolates the name"
+    lines = [text for text, _ in doc.plain_lines(model)]
+    assert any("\u2068Gate (2)\u2069" in text for text in lines)
+    assert engine.visual_ltr("\u2068سامي\u2069 · 2") == "يماس · 2", "an Arabic run is reordered like a Hebrew one"
+    pytest.importorskip("fpdf")
+    for lang in ("he", "en"):
+        data = engine.render_fpdf2({**model, "lang": lang})
+        assert data.startswith(b"%PDF") and b"NotoSans" in data and b"NotoSansArabic" in data, lang
+
+
+def test_running_sessions_are_read_from_snapshots():
+    """Review L12: the running registries are read from copies (the playback registry under its lock), never iterated live."""
+    from types import SimpleNamespace
+
+    from smplwise.routers import media
+    from smplwise.services import playback as pb
+    from smplwise.services import playback_groups as pg
+
+    media.REGISTRY.sessions["ls1"] = SimpleNamespace(camera_id="c1", user_id="u1", username="n1", started_at=5.0)
+    pb.REGISTRY.sessions["ps1"] = SimpleNamespace(id="ps1", state="playing")
+    pb.REGISTRY.sessions["ps2"] = SimpleNamespace(id="ps2", state="closed")
+    pg.GROUPS["g1"] = SimpleNamespace(id="g1")
+    try:
+        got = router_mod._running()
+        assert got.live == {"ls1": ("c1", "u1", "n1", 5.0)} and got.playback == frozenset({"ps1"}) and got.groups == frozenset({"g1"})
+        assert pb.REGISTRY.lock.acquire(blocking=False), "the lock is released"
+        pb.REGISTRY.lock.release()
+    finally:
+        media.REGISTRY.sessions.pop("ls1", None)
+        pb.REGISTRY.sessions.pop("ps1", None)
+        pb.REGISTRY.sessions.pop("ps2", None)
+        pg.GROUPS.pop("g1", None)
+
+
+@pytest.mark.skipif(not sw_perf_enabled(), reason="opt-in volume test (SW_PERF=1): ~0.8 million rows")
+def test_a_year_of_a_thousand_sessions_a_day(world):
+    """Review M5 (c): a year of a busy site - 1,000 sessions a day (900 live, 100 playback) on 32 cameras by 40 people, ~0.75 million audit
+    rows with other traffic (730,000 of them video rows). The year is above the soft cap (MAX_READ_ROWS): refused at once, in words; the
+    largest period under it (half a year), the latest week and an old week are measured (SW_PERF=1 only; the numbers are in
+    docs/changes/VIEWING-REPORT-2640.md). A period counts every session that overlaps it: a week holds its 7,000 plus the two or three
+    that started up to four minutes before it."""
+    w, app = world, world["app"]
+    cams = [w["cams"]["lobby"], w["cams"]["gate"], w["cams"]["roof"]] + [f"old-{i}" for i in range(29)]
+    users = [f"dev-u{i}" for i in range(40)]
+    start = NOW - dt.timedelta(days=364)
+    with app.state.db.connection() as conn:
+        for day in range(365):
+            rows = []
+            base = start + dt.timedelta(days=day)
+            for i in range(900):
+                s = base + dt.timedelta(seconds=96 * i)
+                sid, cam, user = f"l{day}-{i}", cams[(day + i) % 32], users[i % 40]
+                rows.append((iso(s), user, user, "video.live.start", "camera", cam, "allowed", None, json.dumps({"session": sid, "stream": "sub"})))
+                rows.append((iso(s + dt.timedelta(seconds=240)), user, user, "video.live.stop", "camera", cam, "allowed", None,
+                             json.dumps({"session": sid, "seconds": 240, "bytes_down": 1, "reason": "ended", "channel": "local"})))
+            for i in range(100):
+                s = base + dt.timedelta(seconds=864 * i)
+                sid, cam, user = f"p{day}-{i}", cams[i % 32], users[(day + i) % 40]
+                rows.append((iso(s), user, user, "video.playback.start", "camera", cam, "allowed", None, json.dumps({"session": sid, "start_at": iso(s)})))
+                rows.append((iso(s + dt.timedelta(seconds=300)), user, user, "video.playback.stop", "camera", cam, "allowed", None, json.dumps({"session": sid})))
+            for i in range(60):
+                rows.append((iso(base + dt.timedelta(minutes=23 * i)), users[1], "u1", "ha.state.read", "installation", "*", "allowed", None, "{}"))
+            conn.executemany("INSERT INTO audit_log(at, actor_user_id, actor_username, action, resource_type, resource_id, decision, reason, details_json) "
+                             "VALUES (?,?,?,?,?,?,?,?,?)", rows)
+    get(w)  # warm-up
+    timings: dict[str, Any] = {}
+    t0 = time.perf_counter()
+    year = w["c"].get(URL, params={"from": "2025-12-11", "to": "2026-12-10"})
+    timings["year_refused"] = time.perf_counter() - t0
+    assert year.status_code == 422 and year.json()["code"] == "period_too_large", year.text
+    with app.state.db.connection(mode="read") as conn:
+        timings["year_rows"] = vr.read_rows(conn, vr.period("2025-12-11", "2026-12-10", "Asia/Jerusalem", NOW.timestamp(), 3650), vr.KINDS)
+        timings["half_year_rows"] = vr.read_rows(conn, vr.period("2026-06-14", "2026-12-10", "Asia/Jerusalem", NOW.timestamp(), 3650), vr.KINDS)
+    for name, frm, to in (("half_year", "2026-06-14", "2026-12-10"), ("latest_week", "2026-12-04", "2026-12-10"), ("old_week", "2026-01-05", "2026-01-11")):
+        t0 = time.perf_counter()
+        m = get(w, **{"from": frm, "to": to})
+        timings[name] = time.perf_counter() - t0
+        timings[name + "_sessions"] = m["totals"]["sessions"]
+    print("\nVIEWING-REPORT-2640 perf:", json.dumps({k: round(v, 2) if isinstance(v, float) else v for k, v in timings.items()}))
+    assert timings["year_rows"] > vr.MAX_READ_ROWS >= timings["half_year_rows"] >= 180 * 2000
+    assert timings["half_year_sessions"] >= 180 * 1000
+    assert 7 * 1000 <= timings["latest_week_sessions"] <= 7 * 1000 + 4 and timings["old_week_sessions"] == timings["latest_week_sessions"]
+    assert timings["year_refused"] < 5.0 and timings["half_year"] < 40.0 and timings["latest_week"] < 3.0 and timings["old_week"] < 3.0, timings
 
 
 # ---------------------------------------------------------------- the pure parts

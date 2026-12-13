@@ -16,6 +16,7 @@ from .timeutil import zone as tz_zone
 
 E = html.escape
 PDF_LINES = 200  # the newest lines the PDF prints (the CSV carries all of them)
+CSV_MAX_ROWS = 50_000  # the most data rows one CSV carries; more is refused (422 csv_too_large: choose a shorter period or a filter)
 
 LABELS: dict[str, dict[str, str]] = {
     "he": {
@@ -32,10 +33,12 @@ LABELS: dict[str, dict[str, str]] = {
         "live": "לייב", "playback": "הקלטה", "export": "ייצוא", "refused": "נחסם",
         "closed": "", "open": "בצפייה עכשיו", "unclosed": "ללא רישום סיום", "estimated": "סיום משוער", "event": "",
         "create": "יצירת קובץ", "download": "הורדת קובץ", "delete": "מחיקת קובץ", "cancel": "ביטול ייצוא",
-        "removed": "מצלמה שהוסרה", "group": "ניגון מסונכרן", "yes": "כן", "no": "",
+        "removed": "מצלמה שהוסרה", "group": "ניגון מסונכרן", "yes": "כן", "no": "", "no_start": "התחלה לא ידועה", "system": "המערכת",
+        "user_removed": "(הוסר)",
         "access_lost": "נקטע: ההרשאה הוסרה", "upstream_failure": "נקטע: תקלת וידאו",
         "none": "אין צפיות ופעולות בתקופה הזו.", "clamped": "הרשומות נשמרות {days} ימים: הדוח מתחיל ב־{day}.",
-        "foot": "הזמנים לפי {zone}. זמן צפייה של אדם במצלמה נספר פעם אחת גם כשצפה בה בכמה חלונות יחד. הפקת הדוח נרשמת ביומן האודיט.",
+        "foot": "הזמנים לפי {zone}. זמן הצפייה של אדם במצלמה נספר פעם אחת גם כשצפה בה בכמה חלונות, או בלייב ובהקלטה, באותו זמן. "
+                "הפקת הדוח נרשמת ביומן האודיט.",
         "digest": "חתימת תוכן", "page": "עמוד",
     },
     "en": {
@@ -52,10 +55,12 @@ LABELS: dict[str, dict[str, str]] = {
         "live": "Live", "playback": "Recording", "export": "Export", "refused": "Refused",
         "closed": "", "open": "Watching now", "unclosed": "No end recorded", "estimated": "Estimated end", "event": "",
         "create": "File created", "download": "File downloaded", "delete": "File deleted", "cancel": "Export cancelled",
-        "removed": "Removed camera", "group": "Synchronised playback", "yes": "yes", "no": "",
+        "removed": "Removed camera", "group": "Synchronised playback", "yes": "yes", "no": "", "no_start": "Start unknown", "system": "The system",
+        "user_removed": "(removed)",
         "access_lost": "Cut: permission removed", "upstream_failure": "Cut: video failure",
         "none": "No views or actions in this period.", "clamped": "Records are kept for {days} days: the report starts on {day}.",
-        "foot": "Times in {zone}. A person's time on a camera counts once even when they watched it in several windows at once. Producing this report is recorded in the audit log.",
+        "foot": "Times in {zone}. A person's time on a camera counts once even when they watched it in several windows, or live and recorded, "
+                "at the same time. Producing this report is recorded in the audit log.",
         "digest": "Content digest", "page": "Page",
     },
 }
@@ -98,6 +103,23 @@ def _day(text: str) -> str:
         return dt.date.fromisoformat(text).strftime("%d.%m.%Y")
     except ValueError:
         return text
+
+
+def who(row: dict[str, Any], L: dict[str, str]) -> str:
+    """The person of a line: their name, or "the system" for a row no person acted in (an export cancelled when a permission was taken
+    away)."""
+    return str(row.get("user") or ("" if row.get("user_id") else L["system"]))
+
+
+def person(row: dict[str, Any], L: dict[str, str]) -> str:
+    """A person of the per-person table, marked when they are no longer a user of the installation."""
+    name = str(row.get("name") or ("" if row.get("user_id") else L["system"]))
+    return f'{name} {L["user_removed"]}' if row.get("removed") else name
+
+
+def start_text(row: dict[str, Any], L: dict[str, str], zone_name: str, with_seconds: bool = True) -> str:
+    """A line's start in local time, or "start unknown" for a playback stop whose start row was never read."""
+    return local(row["start"], zone_name, with_seconds) if row.get("start") else L["no_start"]
 
 
 def camera_label(row: dict[str, Any], L: dict[str, str]) -> str:
@@ -147,7 +169,7 @@ def csv_rows(view: str, model: dict[str, Any], lines: Iterable[dict[str, Any]], 
         yield [csv_cell(c) for c in (L["c_name"], L["c_username"], L["c_sessions"], L["c_live"] + " (s)", L["c_playback"] + " (s)", L["c_watch"],
                                      L["c_cameras"], L["c_exports"], L["c_downloads"], L["c_refused"], L["c_last"] + tz_note)]
         for u in model["by_user"]:
-            yield [csv_cell(v) for v in (u["name"], u["username"], u["sessions"], u["live_seconds"], u["playback_seconds"], dur(u["watch_seconds"]),
+            yield [csv_cell(v) for v in (person(u, L), u["username"], u["sessions"], u["live_seconds"], u["playback_seconds"], dur(u["watch_seconds"]),
                                          u["cameras"], u["exports"], u["downloads"], u["refused"], local(u["last_at"], zone_name))]
         return
     if view == "cameras":
@@ -162,8 +184,8 @@ def csv_rows(view: str, model: dict[str, Any], lines: Iterable[dict[str, Any]], 
                                  L["c_media_from"] + tz_note, L["c_media_to"] + tz_note, L["c_seeks"], L["c_reason"])]
     for r in lines:
         yield [csv_cell(v) for v in (
-            L[r["kind"]], local(r["start"], zone_name), local(r["end"], zone_name), r["seconds"], dur(r["seconds"]), r["inside_seconds"],
-            L.get(r["state"], r["state"]), r["user"], r.get("username", ""), camera_label(r, L), r["camera"], r["place"], L["yes"] if r["remote"] else "",
+            L[r["kind"]], start_text(r, L, zone_name), local(r["end"], zone_name), r["seconds"], dur(r["seconds"]), r["inside_seconds"],
+            L.get(r["state"], r["state"]), who(r, L), r.get("username", ""), camera_label(r, L), r["camera"], r["place"], L["yes"] if r["remote"] else "",
             L.get(r.get("action", ""), r.get("action", "")), local(r.get("media_from"), zone_name), local(r.get("media_to"), zone_name),
             r.get("seeks", ""), L.get(r.get("reason", ""), r.get("reason", "")))]
 
@@ -182,11 +204,12 @@ def digest(model: dict[str, Any]) -> str:
 # ---------------------------------------------------------------- PDF: the HTML (WeasyPrint) and the fallback lines (fpdf2)
 
 def _filter_text(model: dict[str, Any], L: dict[str, str]) -> str:
+    """The filter line; each name isolated (FSI ... PDI), so a name never pulls the separators and labels around it."""
     names = model.get("filter_names") or {}
     parts = []
     for key, label in (("user", "person"), ("camera", "camera"), ("area", "area")):
         if names.get(key):
-            parts.append(f'{L[label]}: {names[key]}')
+            parts.append(f'{L[label]}: {_i(names[key])}')
     kinds = model["filters"]["kinds"]
     if len(kinds) < 4:
         parts.append(f'{L["kinds"]}: ' + ", ".join(L[k] for k in kinds))
@@ -240,6 +263,12 @@ def _n(v: Any) -> str:
     return f'<span class="n">{E(str(v))}</span>'
 
 
+def _name(v: Any) -> str:
+    """A name or a place in a table cell: isolated (<bdi> and FSI ... PDI), so a Latin name in the Hebrew document - or a Hebrew one in
+    the English document - keeps its own order ("Gate (2)" keeps its bracket) while the cell keeps the page's alignment."""
+    return f"<bdi>{E(_i(v))}</bdi>" if v else ""
+
+
 def html_of(model: dict[str, Any]) -> str:
     from .bill_pdf_html import BRAND_URL
 
@@ -257,18 +286,18 @@ def html_of(model: dict[str, Any]) -> str:
     parts.append('<div class="kpis">' + "".join(f'<div><span>{E(k)}</span><b>{E(v)}</b></div>' for k, v in kpis(model, lang)) + "</div>")
     parts.append(f'<section data-section="users"><h2>{E(L["by_user"])}</h2>' + _table(
         [L["c_name"], L["c_sessions"], L["c_live"], L["c_playback"], L["c_watch"], L["c_cameras"], L["c_exports"], L["c_downloads"], L["c_refused"], L["c_last"]],
-        [[E(u["name"]), _n(u["sessions"]), _n(dur(u["live_seconds"])), _n(dur(u["playback_seconds"])), _n(dur(u["watch_seconds"])), _n(u["cameras"]),
+        [[_name(person(u, L)), _n(u["sessions"]), _n(dur(u["live_seconds"])), _n(dur(u["playback_seconds"])), _n(dur(u["watch_seconds"])), _n(u["cameras"]),
           _n(u["exports"]), _n(u["downloads"]), _n(u["refused"]), _n(local(u["last_at"], z, False))] for u in model["by_user"]], L["none"]) + "</section>")
     parts.append(f'<section data-section="cameras"><h2>{E(L["by_camera"])}</h2>' + _table(
         [L["c_name"], L["c_place"], L["c_sessions"], L["c_live"], L["c_playback"], L["c_watch"], L["c_users"], L["c_exports"], L["c_downloads"], L["c_refused"]],
-        [[E(camera_label(c, L)), E(c["place"]), _n(c["sessions"]), _n(dur(c["live_seconds"])), _n(dur(c["playback_seconds"])), _n(dur(c["watch_seconds"])),
+        [[_name(camera_label(c, L)), _name(c["place"]), _n(c["sessions"]), _n(dur(c["live_seconds"])), _n(dur(c["playback_seconds"])), _n(dur(c["watch_seconds"])),
           _n(c["users"]), _n(c["exports"]), _n(c["downloads"]), _n(c["refused"])] for c in model["by_camera"]], L["none"]) + "</section>")
     lines = model["lines"][:PDF_LINES]
     note = (f'<p class="note">{E(L["lines_note"].format(shown=len(lines), total=model["lines_total"]))}</p>' if model["lines_total"] > len(lines) else "")
     parts.append(f'<section data-section="lines"><h2>{E(L["lines"])}</h2>{note}' + _table(
         [L["c_start"], L["c_end"], L["c_kind"], L["person"], L["camera"], L["c_length"], L["c_state"], L["c_detail"]],
-        [[_n(local(r["start"], z)), _n(local(r["end"], z)), E(L[r["kind"]]), E(r["user"]), E(camera_label(r, L)), _n(dur(r["seconds"])),
-          E(L.get(r["state"], "")), E(detail(r, L, z))] for r in lines], L["none"]) + "</section>")
+        [[_n(local(r["start"], z)) if r.get("start") else E(L["no_start"]), _n(local(r["end"], z)), E(L[r["kind"]]), _name(who(r, L)),
+          _name(camera_label(r, L)), _n(dur(r["seconds"])), E(L.get(r["state"], "")), E(detail(r, L, z))] for r in lines], L["none"]) + "</section>")
     gen = dt.datetime.fromisoformat(p["generated_at"].replace("Z", "+00:00"))
     foot = (f'<div class="foot">{E(L["foot"].format(zone=z))} · {E(L["generated"])} {gen.astimezone(tz_zone(z)):%d.%m.%Y %H:%M} · '
             f'{E(L["digest"])} <span class="n">sha256 {E(model["digest"][:16])}</span></div>')
@@ -289,7 +318,7 @@ def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
         out.append((L["clamped"].format(days=p["retention_days"], day=_day(p["earliest"])), 8.5))
     out.append((" · ".join(f"{k}: {v}" for k, v in kpis(model, lang)), 9.5))
     out.append((L["by_user"], 12))
-    out += [(f'{_i(u["name"])}: {L["c_sessions"]} {u["sessions"]} · {L["c_live"]} {dur(u["live_seconds"])} · {L["c_playback"]} {dur(u["playback_seconds"])} · '
+    out += [(f'{_i(person(u, L))}: {L["c_sessions"]} {u["sessions"]} · {L["c_live"]} {dur(u["live_seconds"])} · {L["c_playback"]} {dur(u["playback_seconds"])} · '
              f'{L["c_cameras"]} {u["cameras"]} · {L["c_exports"]} {u["exports"]} · {L["c_downloads"]} {u["downloads"]} · {L["c_refused"]} {u["refused"]}', 8.5)
             for u in model["by_user"]] or [(L["none"], 8.5)]
     out.append((L["by_camera"], 12))
@@ -302,8 +331,8 @@ def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
         out.append((L["lines_note"].format(shown=len(lines), total=model["lines_total"]), 8))
     for r in lines:
         extra = " · ".join(x for x in (L.get(r["state"], ""), detail(r, L, z)) if x)
-        when = local(r["start"], z) if r["kind"] in ("export", "refused") else f'{local(r["start"], z)} - {local(r["end"], z) or "…"}'
-        fields = (when, L[r["kind"]], _i(r["user"]), _i(camera_label(r, L)), dur(r["seconds"]), extra)
+        when = start_text(r, L, z) if r["kind"] in ("export", "refused") else f'{start_text(r, L, z)} - {local(r["end"], z) or "…"}'
+        fields = (when, L[r["kind"]], _i(who(r, L)), _i(camera_label(r, L)), dur(r["seconds"]), extra)
         out.append((" · ".join(x for x in fields if x), 8))
     if not lines:
         out.append((L["none"], 8.5))

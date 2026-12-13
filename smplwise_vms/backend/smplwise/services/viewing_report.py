@@ -25,14 +25,20 @@ Sessions
 Time: inside, every instant is UTC epoch seconds. The period is a span of LOCAL days of the installation's IANA zone (`time.zone`):
 [00:00 of the first day, 24:00 of the last day), each edge converted by the zone's rules (a 23- or 25-hour day is exact; no fixed offset).
 A session crossing an edge of the period is listed with its real start and end; its time inside the period is what the totals count.
-One person's watching time on one camera is the UNION of their sessions there (two tabs on the same camera at once count once); a
-camera's time is the sum over people; the totals are the sum over people.
+One person's watching time on one camera is the UNION of their sessions there, across the kinds (two tabs on the same camera at once,
+or live and a recording of it at once, count once); the live and the recording columns are each that kind's own union, so they may add
+up to more than the watching time. A camera's time is the sum over people; the totals are the sum over people. A playback stop whose
+start row is not read (older than the scan, or never written) has an unknown start and counts no time. Stop rows are read up to a day
+after the period (STOP_SLACK_S): a session ending later than that is listed without an end.
 
 Authorization (docs/security/HA_IDENTITY_RBAC_HE.md section 15 "audit": reading the audit stays `audit.read` at the installation):
 the router requires it before anything is read; rows of a camera the reader is explicitly denied `audit.read` on (a deny binding of a
 role holding it anywhere on the camera's chain) are left out everywhere - totals, lists, the filter choices - see `Reach`. A home-platform
-camera (`ha_entity`) has no camera scope (the rule of routers/media.live_ha_ws): its rows follow the installation grant. Retention: rows
-older than `audit.retention_days` are never read, even before the janitor pruned them.
+camera (`ha_entity`) has no camera scope of its own: its rows follow the installation grant, less a deny on a place it is anchored on.
+A reader with any deny does not see removed cameras (their chain can no longer be checked: fail closed). Retention: rows older than
+`audit.retention_days` are never read, even before the janitor pruned them (the playback lookback stops at the same edge). Cost: the
+statements read the period's video rows through `idx_audit_action_at`; a period holding more than MAX_READ_ROWS of them is refused
+before anything is read (`period_too_large`).
 """
 from __future__ import annotations
 
@@ -46,7 +52,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Iterator
 
 from ..i18n import register
-from ..rbac import Principal, authorize
+from ..rbac import Principal, _active_bindings, role_permissions
 from .timeutil import UTC, local_day_bounds
 from .timeutil import zone as tz_zone
 
@@ -57,7 +63,13 @@ AREA_TYPES = ("site", "building", "floor")
 MAX_DAYS = 366  # one year (a leap year included); the audit keeps 365 days by default
 DEFAULT_DAYS = 7
 LIST_LIMIT = 500  # the newest lines the screen receives (the CSV carries every line)
-PB_LOOKBACK_S = 86400  # a playback stop inside the period whose start row is older than this counts from the period's start
+PB_LOOKBACK_S = 86400  # playback rows are read from this long before the period (a session that started the evening before)
+STOP_SLACK_S = 86400  # stop rows are read until this long after the period's end (a session that started inside it and ended later)
+# the most video audit rows one report reads (the soft cap: a larger period is refused, `period_too_large`). Measured (review M5, SW_PERF
+# volume test on a loaded PC): ~51 us a row, so this cap keeps the slowest report near 25 s - well inside the screen's 60 s read deadline
+# (frontend api.GET_DEADLINE_MS). A site of 1,000 views a day reaches it at about eight months.
+MAX_READ_ROWS = 500_000
+FIRST_DAY, LAST_DAY = dt.date(2000, 1, 1), dt.date(2100, 12, 31)  # a day outside these is refused (`range`)
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 HA_CAMERA_RE = re.compile(r"^camera\.[A-Za-z0-9_]{1,200}$")  # = services/camera_cards.HA_CAMERA_RE (the live-ha route's id rule)
 
@@ -73,12 +85,17 @@ register("viewing", {
     "period_order": ("תאריך ההתחלה מאוחר מתאריך הסיום.", "The start date is after the end date."),
     "period_future": ("תאריך הסיום עוד לא הגיע.", "The end date is in the future."),
     "period_too_long": ("אפשר להציג עד {days} ימים בדוח אחד.", "One report can show up to {days} days."),
+    "period_range": ("התאריך צריך להיות בין 2000 ל־2100.", "The date must be between 2000 and 2100."),
+    "period_too_large": ("בתקופה הזו יש יותר מדי רשומות צפייה לדוח אחד. אפשר לבחור תקופה קצרה יותר.",
+                         "This period holds too many viewing records for one report. Choose a shorter period."),
     "kinds": ("סוג לא מוכר. הסוגים: live, playback, export, refused.", "Unknown kind. The kinds are: live, playback, export, refused."),
     "area": ("המקום צריך להיות site:<id>, building:<id> או floor:<id>.", "The place must be site:<id>, building:<id> or floor:<id>."),
     "area_unknown": ("המקום לא נמצא.", "The place was not found."),
     "pdf_unavailable": ("לא ניתן להפיק את דוח הצפייה כרגע.", "The viewing report cannot be produced right now."),
     "pdf_too_large": ("דוח הצפייה גדול מדי. אפשר לקצר את התקופה או לסנן ולנסות שוב.",
                       "The viewing report is too large. Choose a shorter period or a filter and try again."),
+    "csv_too_large": ("בקובץ היו יותר מ־{rows} שורות. אפשר לקצר את התקופה או לסנן ולנסות שוב.",
+                      "The file would have more than {rows} rows. Choose a shorter period or a filter and try again."),
 })
 
 # a JSON field of the row's details; a row whose details are not JSON reads NULL (never an error that would stop the report)
@@ -98,7 +115,7 @@ def rtype_of(resource_id: str) -> str:
 # ---------------------------------------------------------------- the period
 
 class PeriodError(ValueError):
-    """A period the report refuses: `field` (from | to) and a closed `reason` (format | order | future | too_long | partial)."""
+    """A period the report refuses: `field` (from | to) and a closed `reason` (format | range | order | future | too_long | partial)."""
 
     def __init__(self, field_name: str, reason: str):
         super().__init__(f"{field_name}: {reason}")
@@ -118,6 +135,7 @@ class Period:
     retention_days: int
     earliest: dt.date  # the local day of the retention edge: no row before it is read
     clamped: bool  # the period starts before the retention edge
+    cutoff: int  # the retention edge itself (epoch): no statement reads a row older than this, the playback lookback included
 
     @property
     def days(self) -> int:
@@ -128,9 +146,12 @@ def _day(text: str, name: str) -> dt.date:
     if not DAY_RE.fullmatch(text or ""):
         raise PeriodError(name, "format")
     try:
-        return dt.date.fromisoformat(text)
+        day = dt.date.fromisoformat(text)
     except ValueError:
         raise PeriodError(name, "format") from None
+    if not FIRST_DAY <= day <= LAST_DAY:
+        raise PeriodError(name, "range")  # a far day would overflow the zone conversion (date value out of range)
+    return day
 
 
 def period(first_text: str | None, last_text: str | None, zone_name: str, now_ts: float, retention_days: int) -> Period:
@@ -155,7 +176,7 @@ def period(first_text: str | None, last_text: str | None, zone_name: str, now_ts
     cutoff = now - max(1, int(retention_days)) * 86400  # services/audit.prune deletes rows with `at` before this instant
     lo = min(max(start, cutoff), hi)
     earliest = dt.datetime.fromtimestamp(cutoff, UTC).astimezone(tz).date()
-    return Period(first, last, getattr(tz, "key", zone_name), start, hi, lo, now, int(retention_days), earliest, start < cutoff)
+    return Period(first, last, getattr(tz, "key", zone_name), start, hi, lo, now, int(retention_days), earliest, start < cutoff, cutoff)
 
 
 # ---------------------------------------------------------------- the filters and the reader's reach
@@ -166,6 +187,7 @@ class Filters:
     camera: str | None = None  # a registered camera id or a home-platform camera entity id
     area: tuple[str, str] | None = None  # (site | building | floor, id)
     kinds: tuple[str, ...] = KINDS
+    hidden: bool = False  # the camera or place asked for is unknown or denied to this reader: the report is empty (the same answer for both)
 
     def ids(self) -> dict[str, Any]:
         """The filter as ids only (the report's own audit row)."""
@@ -174,34 +196,64 @@ class Filters:
 
 class Reach:
     """Which cameras' rows this reader may see in the report: `audit.read` on the camera (services/access.camera_scope - deny-overrides
-    along the camera's chain, computed once per request). A camera no longer registered (removed since) is decided on its own id
-    (rbac.authorize on ("camera", id): only an explicit deny on that id or on the installation takes it away). A home-platform camera
-    follows the installation grant the router already required."""
+    along the camera's chain, computed once per request). The router already required `audit.read` at the installation, so a reader
+    without any deny binding sees everything (`unrestricted`). For a reader with a deny:
+    * a registered camera: its scope (no deny on its chain);
+    * a camera no longer registered (removed since): never - its chain cannot be checked any more, so it fails closed (VIEWING-REPORT-2640
+      review M1: removing a camera must not widen what a restricted reader sees);
+    * a home-platform camera (`ha_entity`): no deny on a place it is anchored on (its floor, that floor's building and site); one the
+      installation no longer knows is left out like a removed camera;
+    * a place: no deny on it or on a place above it (`place_denied`)."""
 
-    def __init__(self, conn: sqlite3.Connection, principal: Principal):
+    def __init__(self, conn: sqlite3.Connection, principal: Principal, n: "Names | None" = None):
         from .access import camera_scope
 
-        self._conn = conn
-        self._principal = principal
         self.scope = camera_scope(conn, principal, PERMISSION)
+        self.unrestricted = self.scope.everything
         self.registered = frozenset(r[0] for r in conn.execute("SELECT id FROM cameras").fetchall())
-        self.denied = frozenset() if self.scope.everything else frozenset(self.registered - self.scope.ids)
-        self._memo: dict[str, bool] = {}
+        self.denied = frozenset() if self.unrestricted else frozenset(self.registered - self.scope.ids)
+        self.deny: frozenset[tuple[str, str]] = frozenset() if self.unrestricted else frozenset(
+            (b["scope_type"], b["scope_id"]) for b in _active_bindings(conn, principal)
+            if b["effect"] == "deny" and PERMISSION in role_permissions(conn, b["role_id"]))
+        self._n = n
+        self.denied_entities: frozenset[str] = frozenset()
+        self.known_entities: frozenset[str] = frozenset()
+        if not self.unrestricted:
+            self._n = n or names(conn)
+            self.known_entities = frozenset(self._n.entities)
+            self.denied_entities = frozenset(rid for (rt, rid), places in self._n.places.items()
+                                             if rt == "ha_entity" and any(self._anchor_chain(pl) & self.deny for pl in places))
+
+    @staticmethod
+    def _anchor_chain(place: tuple[str, str, str]) -> set[tuple[str, str]]:
+        """The places above an anchor (site, building, floor) - the chain services/access._chains gives a camera on that floor."""
+        sid, bid, fid = place
+        return {("floor", fid), ("building", bid)} | ({("site", sid)} if sid else set())
 
     def allows(self, rtype: str, rid: str | None) -> bool:
-        if not rid:
+        if not rid or rtype not in RTYPES:
             return False
+        if self.unrestricted:
+            return True
         if rtype == "ha_entity":
-            return True
-        if rtype != "camera":
+            return rid in self.known_entities and rid not in self.denied_entities
+        return rid in self.scope.ids  # a removed camera is not registered, so not in the scope: left out
+
+    def place_denied(self, area: tuple[str, str]) -> bool:
+        """True when a deny lies on the place or on a place above it (a floor's building and site, a building's site)."""
+        if not self.deny:
             return False
-        if self.scope.everything:
-            return True
-        if rid in self.registered:
-            return rid in self.scope.ids
-        if rid not in self._memo:
-            self._memo[rid] = authorize(self._conn, self._principal, PERMISSION, ("camera", rid)).allowed
-        return self._memo[rid]
+        n = self._n
+        kind, aid = area
+        chain = {(kind, aid)}
+        if n is not None and kind == "floor":
+            kind, aid = "building", n.floors.get(aid, ("", ""))[1]
+            chain.add((kind, aid))
+        if n is not None and kind == "building":
+            sid = n.buildings.get(aid, ("", ""))[1]
+            if sid:
+                chain.add(("site", sid))
+        return bool(chain & self.deny)
 
 
 # ---------------------------------------------------------------- names and places
@@ -217,10 +269,15 @@ class Names:
     floors: dict[str, tuple[str, str]] = field(default_factory=dict)  # id -> (name, building id)
 
     def user(self, uid: str | None, username: str | None) -> str:
+        """The person's name; "" for a row with no actor at all (the system acted - the screen and the documents say so in words)."""
         u = self.users.get(uid or "")
         if u:
             return u[0] or u[1] or (username or uid or "")
         return username or uid or ""
+
+    def user_removed(self, uid: str | None) -> bool:
+        """A person who acted (an id in the row) and is no longer a user of the installation."""
+        return bool(uid) and uid not in self.users
 
     def username(self, uid: str | None, username: str | None) -> str:
         u = self.users.get(uid or "")
@@ -309,11 +366,12 @@ class Session:
     media_to: str = ""  # export: the range's end
     seeks: int = 0
     group: bool = False
-    start_before: bool = False  # playback: the start row is older than the scan; `start` is that bound
+    start_before: bool = False  # playback: no start row was read (older than the scan, or never written) - the start is unknown;
+    # `start` is then the stop's instant (the line's place in time order) and the session counts no time
 
     def inside(self, p: Period) -> int:
         """Seconds of this session inside the period (0 for a line without a length)."""
-        if self.end is None or self.state in ("event", "unclosed"):
+        if self.end is None or self.state in ("event", "unclosed") or self.start_before:
             return 0
         return max(0, min(self.end, p.hi, p.now) - max(self.start, p.lo))
 
@@ -344,10 +402,11 @@ def _resource_sql(f: Filters, reach: Reach, members: set[tuple[str, str]] | None
                 sub.append(f"(resource_type = '{rt}' AND resource_id IN ({','.join('?' * len(ids))}))")
                 args += ids
         parts.append("(" + " OR ".join(sub) + ")" if sub else "0")
-    if reach.denied:
-        ids = sorted(reach.denied)
-        parts.append(f"NOT (resource_type = 'camera' AND resource_id IN ({','.join('?' * len(ids))}))")
-        args += ids
+    for rt, denied in (("camera", reach.denied), ("ha_entity", reach.denied_entities)):
+        if denied:
+            ids = sorted(denied)
+            parts.append(f"NOT (resource_type = '{rt}' AND resource_id IN ({','.join('?' * len(ids))}))")
+            args += ids
     return " AND ".join(parts), args
 
 
@@ -356,15 +415,16 @@ def _remote(channel: Any) -> bool:
 
 
 def _live_closed(conn: sqlite3.Connection, p: Period, where: str, args: list[Any]) -> Iterator[Session]:
-    """Every live session with a stop row that overlaps the period, by start. The stop row says when it ended and how long it ran; rows
-    from the period's start to now are read (a session that started inside the period may end long after it)."""
+    """Every live session with a stop row that overlaps the period, by start. The stop row says when it ended and how long it ran; stop
+    rows from the period's start to a day after its end are read (a session that started inside the period may end after it; one that
+    ended later than that is `_live_unpaired`'s `unclosed`)."""
     sql = f"""SELECT e - secs AS s, e, actor_user_id, actor_username, resource_type, resource_id, sid, ch, why FROM (
                 SELECT {_EPOCH} AS e, CAST(COALESCE({_J.format('seconds')}, 0) AS INTEGER) AS secs, actor_user_id, actor_username,
                        resource_type, resource_id, {_J.format('session')} AS sid, {_J.format('channel')} AS ch, {_J.format('reason')} AS why
-                FROM audit_log WHERE action = '{LIVE_STOP}' AND decision = 'allowed' AND at >= ? AND {where})
+                FROM audit_log WHERE action = '{LIVE_STOP}' AND decision = 'allowed' AND at >= ? AND at < ? AND {where})
               WHERE e - secs < ? AND (e > ? OR secs = 0) ORDER BY s, e"""
     # half-open [lo, hi): a session that ended exactly at the period's first instant is not in it (an instant one starting there is)
-    for s, e, uid, uname, rt, rid, sid, ch, why in conn.execute(sql, [iso(p.lo), *args, p.hi, p.lo]):
+    for s, e, uid, uname, rt, rid, sid, ch, why in conn.execute(sql, [iso(p.lo), iso(p.hi + STOP_SLACK_S), *args, p.hi, p.lo]):
         yield Session("live", int(s), int(e), "closed", uid or "", uname or "", rt, rid or "", _remote(ch), str(sid or ""),
                       reason=why if why in ("access_lost", "upstream_failure") else "")
 
@@ -377,10 +437,11 @@ def _live_unpaired(conn: sqlite3.Connection, p: Period, where: str, args: list[A
                 SELECT at, actor_user_id, actor_username, resource_type, resource_id, {_J.format('session')} AS sid, {_J.format('channel')} AS ch
                 FROM audit_log WHERE action = '{LIVE_START}' AND decision = 'allowed' AND at >= ? AND at < ? AND {where})
               WHERE sid IS NOT NULL AND sid NOT IN (
-                SELECT {_J.format('session')} FROM audit_log WHERE action = '{LIVE_STOP}' AND at >= ? AND {where} AND {_J.format('session')} IS NOT NULL)"""
+                SELECT {_J.format('session')} FROM audit_log WHERE action = '{LIVE_STOP}' AND at >= ? AND at < ? AND {where}
+                AND {_J.format('session')} IS NOT NULL)"""
     out: list[Session] = []
     seen: set[str] = set()
-    for t, uid, uname, rt, rid, sid, ch in conn.execute(sql, [iso(p.lo), iso(p.hi), *args, iso(p.lo), *args]):
+    for t, uid, uname, rt, rid, sid, ch in conn.execute(sql, [iso(p.lo), iso(p.hi), *args, iso(p.lo), iso(p.hi + STOP_SLACK_S), *args]):
         sid = str(sid)
         seen.add(sid)
         is_open = sid in running.live
@@ -409,14 +470,15 @@ def _matches(f: Filters, reach: Reach, members: set[tuple[str, str]] | None, uid
 
 
 def _playback(conn: sqlite3.Connection, p: Period, where: str, args: list[Any], running: Running) -> list[Session]:
-    """Playback sessions paired by their id: start, seeks, stop. Rows from a day before the period to now are read."""
+    """Playback sessions paired by their id: start, seeks, stop. Rows from a day before the period (never before the retention edge) to a
+    day after its end are read."""
     sql = f"""SELECT {_EPOCH}, action, actor_user_id, actor_username, resource_type, resource_id, {_J.format('session')}, {_J.format('channel')},
                      {_J.format('start_at')}
-              FROM audit_log WHERE action IN ('{PB_START}', '{PB_SEEK}', '{PB_STOP}') AND decision = 'allowed' AND at >= ? AND {where}
+              FROM audit_log WHERE action IN ('{PB_START}', '{PB_SEEK}', '{PB_STOP}') AND decision = 'allowed' AND at >= ? AND at < ? AND {where}
               ORDER BY at, id"""
-    scan_lo = p.lo - PB_LOOKBACK_S
+    scan_lo = _scan_lo(p)
     acc: dict[str, dict[str, Any]] = {}
-    for t, action, uid, uname, rt, rid, sid, ch, media in conn.execute(sql, [iso(scan_lo), *args]):
+    for t, action, uid, uname, rt, rid, sid, ch, media in conn.execute(sql, [iso(scan_lo), iso(p.hi + STOP_SLACK_S), *args]):
         if not sid:
             continue
         a = acc.setdefault(str(sid), {"start": None, "stop": None, "last": int(t), "uid": uid or "", "uname": uname or "", "rt": rt, "rid": rid or "",
@@ -430,20 +492,29 @@ def _playback(conn: sqlite3.Connection, p: Period, where: str, args: list[Any], 
             a["seeks"] += 1
             if not a["media"]:
                 a["media"] = media or ""
-        else:
+        elif a["stop"] is None:  # a repeated stop row never lengthens the session: the first one ends it
             a["stop"] = int(t)
     out: list[Session] = []
     for sid, a in acc.items():
-        out.extend(_pb_session(p, sid, a, running.playback, scan_lo, group=False))
+        out.extend(_pb_session(p, sid, a, running.playback, group=False))
     return out
 
 
-def _pb_session(p: Period, sid: str, a: dict[str, Any], running_ids: frozenset[str], scan_lo: int, group: bool) -> list[Session]:
+def _scan_lo(p: Period) -> int:
+    """Where the playback statements start reading: a day before the period, never before the retention edge."""
+    return max(p.lo - PB_LOOKBACK_S, p.cutoff)
+
+
+def _pb_session(p: Period, sid: str, a: dict[str, Any], running_ids: frozenset[str], group: bool) -> list[Session]:
     start, stop = a["start"], a["stop"]
     if start is None and stop is None:
         return []  # seeks only: the start is older than the scan and the stop is missing - nothing reliable to show
-    before = start is None
-    s = scan_lo if before else start
+    if start is None:  # a stop without a start row: the start is unknown, never invented - the line sits at the stop's instant, no time
+        if stop <= p.lo:
+            return []
+        return [Session("playback", stop, stop, "closed", a["uid"], a["uname"], a["rt"], a["rid"], a["remote"], sid, media_from=a["media"] or "",
+                        seeks=a["seeks"], group=group, start_before=True)]
+    s = start
     if stop is not None:
         end, state = stop, "closed"
     elif sid in running_ids:
@@ -455,7 +526,7 @@ def _pb_session(p: Period, sid: str, a: dict[str, Any], running_ids: frozenset[s
     if s >= p.hi or (end is not None and (end < p.lo or (end == p.lo and s < p.lo))) or (end is None and s < p.lo):
         return []
     return [Session("playback", s, end, state, a["uid"], a["uname"], a["rt"], a["rid"], a["remote"], sid, media_from=a["media"] or "",
-                    seeks=a["seeks"], group=group, start_before=before)]
+                    seeks=a["seeks"], group=group)]
 
 
 def _groups(conn: sqlite3.Connection, p: Period, f: Filters, reach: Reach, members: set[tuple[str, str]] | None, running: Running) -> list[Session]:
@@ -463,10 +534,10 @@ def _groups(conn: sqlite3.Connection, p: Period, f: Filters, reach: Reach, membe
     user = "AND actor_user_id = ?" if f.user_id else ""
     sql = f"""SELECT {_EPOCH}, action, actor_user_id, actor_username, {_J.format('group')}, {_J.format('cameras')}, {_J.format('missing')},
                      {_J.format('channel')}, {_J.format('start_at')}
-              FROM audit_log WHERE action IN ('{PBG_START}', '{PBG_SEEK}', '{PBG_STOP}') AND decision = 'allowed' AND at >= ? {user} ORDER BY at, id"""
-    scan_lo = p.lo - PB_LOOKBACK_S
+              FROM audit_log WHERE action IN ('{PBG_START}', '{PBG_SEEK}', '{PBG_STOP}') AND decision = 'allowed' AND at >= ? AND at < ? {user}
+              ORDER BY at, id"""
     acc: dict[str, dict[str, Any]] = {}
-    for t, action, uid, uname, gid, cams, missing, ch, media in conn.execute(sql, [iso(scan_lo)] + ([f.user_id] if f.user_id else [])):
+    for t, action, uid, uname, gid, cams, missing, ch, media in conn.execute(sql, [iso(_scan_lo(p)), iso(p.hi + STOP_SLACK_S)] + ([f.user_id] if f.user_id else [])):
         if not gid:
             continue
         a = acc.setdefault(str(gid), {"start": None, "stop": None, "last": int(t), "uid": uid or "", "uname": uname or "", "remote": False, "media": "",
@@ -479,7 +550,7 @@ def _groups(conn: sqlite3.Connection, p: Period, f: Filters, reach: Reach, membe
             a["cams"] = _members(cams, missing)
         elif action == PBG_SEEK:
             a["seeks"] += 1
-        else:
+        elif a["stop"] is None:
             a["stop"] = int(t)
     out: list[Session] = []
     for gid, a in acc.items():
@@ -487,7 +558,7 @@ def _groups(conn: sqlite3.Connection, p: Period, f: Filters, reach: Reach, membe
             rt = rtype_of(cam)
             if not _matches(f, reach, members, a["uid"], rt, cam):
                 continue
-            for s in _pb_session(p, gid, {**a, "rt": rt, "rid": cam}, running.groups, scan_lo, group=True):
+            for s in _pb_session(p, gid, {**a, "rt": rt, "rid": cam}, running.groups, group=True):
                 s.sid = f"{gid}:{cam}"
                 out.append(s)
     return out
@@ -528,7 +599,7 @@ def sessions(conn: sqlite3.Connection, p: Period, f: Filters, reach: Reach, n: N
     members = area_members(n, f.area) if f.area else None
     where, args = _resource_sql(f, reach, members)
     streams: list[Iterable[Session]] = []
-    if p.lo < p.hi:
+    if p.lo < p.hi and not f.hidden:
         if "live" in f.kinds:
             streams += [_live_closed(conn, p, where, args), _live_unpaired(conn, p, where, args, running, f, reach, members)]
         if "playback" in f.kinds:
@@ -540,8 +611,28 @@ def sessions(conn: sqlite3.Connection, p: Period, f: Filters, reach: Reach, n: N
         if "refused" in f.kinds:
             streams.append(_refused(conn, p, where, args))
     for s in heapq.merge(*streams, key=lambda x: (x.start, x.end or 0)):
-        if reach.allows(s.rtype, s.rid):  # a camera removed since: decided on its own id (the statement left only the registered denied ones out)
+        if reach.allows(s.rtype, s.rid):  # the statement left out only the denied ones it knows; removed and unknown cameras fail closed here
             yield s
+
+
+def _actions(kinds: Iterable[str]) -> list[str]:
+    out: list[str] = []
+    for k in kinds:
+        out += {"live": [LIVE_START, LIVE_STOP], "playback": [PB_START, PB_SEEK, PB_STOP, PBG_START, PBG_SEEK, PBG_STOP],
+                "export": list(EXPORT_ACTIONS), "refused": list(REFUSED_ACTIONS)}[k]
+    return out
+
+
+def read_rows(conn: sqlite3.Connection, p: Period, kinds: Iterable[str]) -> int:
+    """How many video audit rows the report's statements read for this period (the soft cap's measure): the rows of the asked kinds from
+    the playback lookback to a day after the period, counted on `idx_audit_action_at` alone (no table row is read). The person, camera and
+    place filters are left out on purpose: the statements reach the table through the same index range whatever they filter."""
+    acts = _actions(kinds)
+    if p.lo >= p.hi or not acts:
+        return 0
+    row = conn.execute(f"SELECT COUNT(*) FROM audit_log WHERE action IN ({','.join('?' * len(acts))}) AND at >= ? AND at < ?",
+                       [*acts, iso(_scan_lo(p)), iso(p.hi + STOP_SLACK_S)]).fetchone()
+    return int(row[0])
 
 
 # ---------------------------------------------------------------- the summary
@@ -567,12 +658,21 @@ class _Union:
 
 
 def _blank(**extra: Any) -> dict[str, Any]:
-    return {"sessions": 0, "live_sessions": 0, "playback_sessions": 0, "live_seconds": 0, "playback_seconds": 0, "exports": 0, "downloads": 0,
-            "refused": 0, "last_at": 0, **extra}
+    return {"sessions": 0, "live_sessions": 0, "playback_sessions": 0, "live_seconds": 0, "playback_seconds": 0, "watch_seconds": 0, "exports": 0,
+            "downloads": 0, "refused": 0, "last_at": 0, **extra}
+
+
+def counted(a: dict[str, Any]) -> bool:
+    """THE rule for who and what the report counts (the people and cameras figures, the two tables and their tabs): a person or a camera
+    with a view, an export, a download or a refusal in the period. A line that is none of these (an export deleted or cancelled) is listed
+    but makes no one counted."""
+    return bool(a["sessions"] or a["exports"] or a["downloads"] or a["refused"])
 
 
 def summarize(lines: Iterable[Session], p: Period, list_limit: int = LIST_LIMIT) -> dict[str, Any]:
-    """Totals, per person, per camera and the newest `list_limit` lines (the stream is in time order: the newest are the last ones)."""
+    """Totals, per person, per camera and the newest `list_limit` lines (the stream is in time order: the newest are the last ones).
+    Live and recording seconds are each kind's own union per person and camera; the watching time is the union across the kinds (live and
+    a recording of the same camera at once count once)."""
     unions: dict[tuple[str, str, str, str], _Union] = {}
     users: dict[str, dict[str, Any]] = {}
     cams: dict[tuple[str, str], dict[str, Any]] = {}
@@ -596,9 +696,10 @@ def summarize(lines: Iterable[Session], p: Period, list_limit: int = LIST_LIMIT)
                 agg[f"{s.kind}_sessions"] += 1
             if s.state in states:
                 states[s.state] += 1
-            a, b = max(s.start, p.lo), (min(s.end, p.hi, p.now) if s.end is not None and s.state != "unclosed" else None)
+            a, b = max(s.start, p.lo), (min(s.end, p.hi, p.now) if s.end is not None and s.state != "unclosed" and not s.start_before else None)
             if b is not None and b > a:
                 unions.setdefault((s.uid, s.rtype, s.rid, s.kind), _Union()).add(a, b)
+                unions.setdefault((s.uid, s.rtype, s.rid, "watch"), _Union()).add(a, b)
             user_cams.setdefault(s.uid, set()).add((s.rtype, s.rid))
             cam_users.setdefault((s.rtype, s.rid), set()).add(s.uid)
         elif s.kind == "export":
@@ -631,12 +732,12 @@ def summarize(lines: Iterable[Session], p: Period, list_limit: int = LIST_LIMIT)
         "downloads": sum(a["downloads"] for a in users.values()),
         "deletions": deletions,
         "refused": sum(a["refused"] for a in users.values()),
-        "users": sum(1 for a in users.values() if a["sessions"] or a["exports"] or a["downloads"]),
-        "cameras": sum(1 for a in cams.values() if a["sessions"] or a["exports"] or a["downloads"]),
+        "watch_seconds": sum(a["watch_seconds"] for a in users.values()),
+        "users": sum(1 for a in users.values() if counted(a)),
+        "cameras": sum(1 for a in cams.values() if counted(a)),
         **states,
         "lines": total,
     }
-    totals["watch_seconds"] = totals["live_seconds"] + totals["playback_seconds"]
     return {"totals": totals, "users": users, "cameras": cams, "recent": list(reversed(recent))}
 
 
@@ -651,8 +752,9 @@ def _local(ts: int | None, tz: Any) -> str:
 def line(s: Session, p: Period, n: Names) -> dict[str, Any]:
     """One line of the list, as the screen and the CSV read it."""
     out: dict[str, Any] = {
-        "kind": s.kind, "state": s.state, "start": iso(s.start), "end": iso(s.end) if s.end is not None else None,
-        "seconds": (s.end - s.start) if s.end is not None and s.state not in ("event", "unclosed") else None, "inside_seconds": s.inside(p),
+        "kind": s.kind, "state": s.state, "start": None if s.start_before else iso(s.start), "end": iso(s.end) if s.end is not None else None,
+        "seconds": (s.end - s.start) if s.end is not None and s.state not in ("event", "unclosed") and not s.start_before else None,
+        "inside_seconds": s.inside(p),
         "user_id": s.uid, "user": n.user(s.uid, s.uname), "camera": s.rid, "camera_kind": s.rtype, "camera_name": n.camera(s.rtype, s.rid),
         "place": n.place(s.rtype, s.rid), "removed": n.removed(s.rtype, s.rid), "remote": s.remote,
     }
@@ -676,7 +778,8 @@ def options(conn: sqlite3.Connection, n: Names, reach: Reach) -> dict[str, Any]:
     users = sorted(({"id": uid, "name": u[0] or u[1] or uid, "active": u[2]} for uid, u in n.users.items() if not uid.startswith("automation:")),
                    key=lambda x: (not x["active"], x["name"].casefold()))
     cams = [{"id": cid, "name": c[0], "kind": "camera", "place": n.place("camera", cid)} for cid, c in n.cameras.items() if reach.allows("camera", cid)]
-    cams += [{"id": eid, "name": name, "kind": "ha_entity", "place": n.place("ha_entity", eid)} for eid, name in n.entities.items()]
+    cams += [{"id": eid, "name": name, "kind": "ha_entity", "place": n.place("ha_entity", eid)} for eid, name in n.entities.items()
+             if reach.allows("ha_entity", eid)]
     cams.sort(key=lambda x: (x["name"] or x["id"]).casefold())
     used: set[tuple[str, str]] = set()
     for (rt, rid), places in n.places.items():
@@ -700,20 +803,20 @@ def options(conn: sqlite3.Connection, n: Names, reach: Reach) -> dict[str, Any]:
 
 def build(conn: sqlite3.Connection, principal: Principal, p: Period, f: Filters, running: Running, *, list_limit: int = LIST_LIMIT,
           reach: Reach | None = None, n: Names | None = None) -> dict[str, Any]:
-    reach = reach or Reach(conn, principal)
     n = n or names(conn)
+    reach = reach or Reach(conn, principal, n)
     tz = tz_zone(p.zone)
     summ = summarize(sessions(conn, p, f, reach, n, running), p, list_limit)
     by_user = []
     for uid, a in summ["users"].items():
-        if not (a["sessions"] or a["exports"] or a["downloads"] or a["refused"]):
+        if not counted(a):
             continue
         by_user.append({"user_id": uid, "name": n.user(uid, a["uname"]), "username": n.username(uid, a["uname"]),
-                        "active": n.users.get(uid, ("", "", True))[2], **_figures(a), "cameras": a["cameras"]})
+                        "active": n.users.get(uid, ("", "", False))[2], "removed": n.user_removed(uid), **_figures(a), "cameras": a["cameras"]})
     by_user.sort(key=lambda x: (-x["watch_seconds"], -x["sessions"], x["name"].casefold()))
     by_camera = []
     for (rt, rid), a in summ["cameras"].items():
-        if not (a["sessions"] or a["exports"] or a["downloads"] or a["refused"]):
+        if not counted(a):
             continue
         by_camera.append({"camera": rid, "camera_kind": rt, "name": n.camera(rt, rid), "place": n.place(rt, rid), "removed": n.removed(rt, rid),
                           **_figures(a), "users": a["users"]})
@@ -734,5 +837,5 @@ def build(conn: sqlite3.Connection, principal: Principal, p: Period, f: Filters,
 
 def _figures(a: dict[str, Any]) -> dict[str, Any]:
     return {"sessions": a["sessions"], "live_sessions": a["live_sessions"], "playback_sessions": a["playback_sessions"],
-            "live_seconds": a["live_seconds"], "playback_seconds": a["playback_seconds"], "watch_seconds": a["live_seconds"] + a["playback_seconds"],
+            "live_seconds": a["live_seconds"], "playback_seconds": a["playback_seconds"], "watch_seconds": a["watch_seconds"],
             "exports": a["exports"], "downloads": a["downloads"], "refused": a["refused"], "last_at": iso(a["last_at"]) if a["last_at"] else None}
