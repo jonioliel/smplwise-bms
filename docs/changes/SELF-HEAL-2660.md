@@ -7,21 +7,15 @@ left the ideas page unanswered, so its recommendations apply (owner rule 14.11).
 nothing was restarted. The tests use a fake Hikvision NVR (`httpx.MockTransport`), a hand-filled recorder health cache and a fake clock.
 The runner was not used.
 
-## State at 13.12 17:35 (WIP commit; the PC goes offline for a few hours)
+## State at 13.12 22:35 (round 2 complete)
 
 - **Done:** every round-2 decision of the lead (M1-M3, L1-L6) in the engine, the notification tables, the wire, the UI texts and the
-  tests; this note and the registry rows. `tests/test_self_heal_2660.py` 74 passed; static checks, backend lint and the frontend light
-  gates OK; `tests/unit-self-heal-2660.spec.ts` 16 passed (see Tests).
-- **Left:** typecheck, build, the evidence spec (the dialog text and its no-scroll check on desktop and phone), budget, and the related
-  backend suites: NOT_RUN (the typecheck was stopped at the cutoff). Then look at the confirm screenshots (Hebrew and
-  English, desktop and phone), shorten line 3 if it makes the dialog scroll, fill the counts in Tests, and make the final (non-WIP)
-  commit.
-- **Next commands** (each through the PC-wide limiter `run_heavy.sh`), in `frontend/`: `npm run build`, `npm run typecheck`,
-  `SW_BASE_URL=http://127.0.0.1:4277/ npx playwright test -c playwright.config.ts tests/evidence-self-heal-2660.spec.ts --project=desktop --project=mobile --workers=2`,
-  `npm run gate:budget`; in `smplwise_vms/backend/`: pytest over the related files listed in Tests (round 1) plus `test_notify_channels`,
-  `test_notify_payload_golden`, `test_notify_recipients`, `test_notify_sources`, `test_notify_fanout_2436`, `test_notify_email`,
-  `test_quiet103`, `test_wiskey_door_overrides`, `test_mfa_factor_harden_2520`, `test_mfa_secfix_2500`. Expected there: only the two
-  migration-contiguity checks fail on this branch alone.
+  tests; this note and the registry rows. All the checks the lead kept for this row ran and passed (see Tests, round 2). The 17:35 WIP
+  commits are superseded by this one.
+- **Left to the release gate** (lead decision 13.12 evening: the full gate runs overnight on the runner): the broad backend groups (the
+  40 related files of round 1 plus the notify, quiet-hours, door-override and MFA files) and the bundle budget. On this branch alone two
+  migration-contiguity checks are expected to fail (0234-0237 are on other branches); on the train they pass.
+- **Open, not for the train:** the device question and the owner-approved lab test (NOT_RUN); the runner pixel suite.
 
 ## Safety (short)
 
@@ -33,7 +27,10 @@ The runner was not used.
   who turned the feature on).
 - **When it never restarts:**
   - a vendor without a per-camera restart (Provision-ISR: shown as "not supported");
-  - the recorder's switch "אפשר שינויי הגדרות ב־NVR" is off;
+  - the recorder's switch "אפשר שינויי הגדרות ב־NVR" is off (checked when the pass plans and again in the claim, the step that
+    commits just before the request is sent; test `test_writes_switch_off_holds`). That switch is the recorder's, not this feature's: a Hikvision
+    recorder whose switch was never set is on, as shipped since CR-020 (Provision-ISR is off unless set, and is not supported here).
+    What keeps the system from restarting anything by default is this feature's own setting, which is off;
   - the camera was opted out;
   - the recorder is unreachable, or its reading is stale, does not mention the channel, or does not state `<online>` for it;
   - the recorder itself is restarting, or a bulk reboot of it runs;
@@ -212,7 +209,7 @@ review's five proof tests (P1-P5) are among them.
 | 11 LOW | Turning it on acted on months-dead cameras first, using the site budget. | Newest drop first. The enable dialog says how many cameras are offline right now. |
 | 12 LOW | "The camera is back" was announced when nobody came back. | The resolve says why: `camera_back`, `self_heal_off`, `camera_excluded`, `camera_removed`, in Hebrew and English. |
 | 13 LOW | A missing `<online>` read as offline. | On the self-heal path it is `no_reading`; the generic Hikvision parser is unchanged for every other caller. |
-| 14 notes | The guard-list literal, `enabled_by` to every reader, a silent cut of the stored list, the device question. | The change note names `db.py:56` and a test checks it; `enabled_by` only for `system.configure`; over the limit is a 422 and a stored list is never cut; the device question is NOT_RUN, in this note and in the enable dialog. |
+| 14 notes | The guard-list literal, `enabled_by` to every reader, a silent cut of the stored list, the device question. | The change note names `db.py:57` and a test checks it; `enabled_by` only for `system.configure`; over the limit is a 422 and a stored list is never cut; the device question is NOT_RUN, in this note and in the enable dialog. |
 
 The review's note that `PUT /self-heal` validates the body before the permission check is the codebase's usual FastAPI order and is
 left as is.
@@ -261,10 +258,18 @@ All runs on the workstation, under the slot limiter, on 2026-12-13. Nothing ran 
   --enforce`; `lazy-tags-check`.
 - `tests/unit-self-heal-2660.spec.ts`: **16 passed** (the new dialog lines 0 and 3 with the 30 minutes, the mass words, an English
   string with the same placeholders for every new text).
-- **NOT_RUN at the WIP commit** (the limiter slot came at 17:20; stopped at 17:33 because the PC goes offline): `npm run typecheck`
-  (stopped while running, no result), `npm run build`, `tests/evidence-self-heal-2660.spec.ts` (the new dialog text and its no-scroll
-  check), `gate:budget`, and the related backend suites (the 40 files of round 1 plus the notify, quiet-hours, door-override and MFA files that share the
-  notification tables).
+- Final run at the round-2 head (13.12 evening):
+  - `tests/test_self_heal_2660.py`: **74 passed, 0 failed** (again, at the final code).
+  - The tests of the directly touched modules, one run of 9 files (`test_recorder_health`, `test_recorder_health_nn6`, `test_notify_core`,
+    `test_notify_sources`, `test_notify_lang_senders_2520`, `test_notify_recipient_lang_2520`, `test_i18n_sysnotes_2630`,
+    `test_get_routes_read_conn` (the three new GET routes run on the read connection), `test_migrations`): **936 passed, 0 failed**.
+  - Frontend, in one limiter slot: `tests/unit-self-heal-2660.spec.ts` + `tests/unit-uxfix-rtl.spec.ts` **30 passed** (16 + 14; the
+    latter includes "no source line pairs a Hebrew string with U+203A"; the two `›` on this branch's lines are in comments);
+    `npm run typecheck` exit 0, no TS errors; `npm run build` exit 0; `tests/evidence-self-heal-2660.spec.ts` **12 passed** (6 tests ×
+    desktop and mobile, `--workers=2`, its own preview on port 4277). The turn-on test checks the new lines 0 and 3 and that no element
+    of the dialog scrolls; the Hebrew screenshots (desktop and phone) show all 7 lines and both buttons without scrolling.
+- NOT_RUN for this row (lead decision: the overnight release gate covers them): `gate:budget` and the broad backend groups. Not shot:
+  the turn-on dialog in English (the English test covers the card, not the dialog).
 
 **Round 1 (the review fixes)**
 
@@ -429,9 +434,9 @@ and whether the camera came back. Those go in this note and in the registry row'
   seen.
 - A `camera.offline` ticket rule that fires *after* the engine opened its own ticket opens its own ticket, because the rule engine
   dedupes by its own key. Before that, the engine absorbs into the rule's ticket.
-- Found, not changed (a shared component, there before this row): in English (LTR), the checked `sw-toggle` thumb is drawn outside its
-  track on the left. `:host-context([dir='ltr'][checked])` never matches, because `[checked]` is on the host, not on an ancestor. It
-  shows on every switch in English, including this card.
+- Found, not changed here (a shared component, there before this row): in English (LTR), the checked `sw-toggle` thumb was drawn
+  outside its track on the left (`:host-context([dir='ltr'][checked])` never matches, because `[checked]` is on the host, not on an
+  ancestor). **Fixed in the 2.64 train by SW-TOGGLE-LTR-2640**; this branch, cut before it, still shows it.
 - The Linux pixel baselines of the Settings › health tab may need a runner refresh. The card is new on that tab, so a page baseline
   that shows the whole tab will differ.
 - **Known limit, a slow cascade** (re-review L5, documented, not changed): cameras that fail one after another more than 3 minutes
