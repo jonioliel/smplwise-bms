@@ -76,7 +76,7 @@ export const en = {
   'H.264 · המרה': 'H.264 · transcode',
   'זרם משני': 'Sub stream',
   'זרם ראשי': 'Main stream',
-  'H.265 מוצג כמו שהוא בכל מכשיר שמפענח אותו (WebRTC או MSE). במכשיר שלא מפענח, Arx מציג זרם חלופי לפי ההגדרה "קידוד H.265 בדפדפן" (הגדרות ‹ וידאו ומדיה); קידוד ה-NVR לא משתנה': 'H.265 plays as it is on every device that decodes it (WebRTC or MSE). On a device that does not, Arx shows an alternative stream according to the setting "H.265 in the browser" (Settings › Video and media); the NVR encoding does not change',
+  'H.265 מוצג כמו שהוא בכל מכשיר שמפענח אותו (WebRTC או MSE). במכשיר שלא מפענח, Arx מציג זרם חלופי לפי ההגדרה "קידוד H.265 בדפדפן" (הגדרות ‹ וידאו ומדיה); קידוד ה-NVR לא משתנה': 'H.265 plays as it is on every device that decodes it (WebRTC or MSE). On a device that does not, Arx shows an alternative stream according to the setting "H.265 in the browser" (Settings > Video and media); the NVR encoding does not change',
   'המצלמה משדרת {codec} - פתיחה עשויה לקחת כמה שניות': 'The camera sends {codec} - opening may take a few seconds',
   '{codec} (קודק חכם): מרווח ארוך בין תמונות מפתח, לכן פתיחת השידור עשויה לקחת כמה שניות': '{codec} (smart codec): a long gap between key frames, so opening the live view may take a few seconds',
   // api/nvr-settings.ts
