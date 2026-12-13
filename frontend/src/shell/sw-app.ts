@@ -2970,6 +2970,7 @@ export class SwApp extends LitElement {
         if (s[1] === 'rules') return html`<investigate-rules .initialTab=${r.params.get('tab') ?? ''}></investigate-rules>`;
         return html`<investigate-playback></investigate-playback>`;
       case 'system':
+        if (s[1] === 'audit' && s[2] === 'viewing') return html`<system-viewing-report></system-viewing-report>`; // VIEWING-REPORT-2640: דוח צפייה במצלמות
         if (s[1] === 'audit') return html`<system-audit></system-audit>`;
         if (s[1] === 'setup') return html`<system-setup></system-setup>`;
         if (s[1] === 'wizard') return html`<system-wizard></system-wizard>`;

@@ -3,6 +3,7 @@ import { tt } from '../tickets/text';
 import { tr } from '../i18n/msg/system-b';
 import type { IconName } from '../components/sw-icon';
 import type { RouteState } from '../router';
+import { vrt } from '../i18n/viewing-report'; // VIEWING-REPORT-2640: the viewing report row's label
 
 /**
  * SET-polish (2026-10-10): the index of the settings - every destination an administrator can reach under הגדרות, grouped the
@@ -85,6 +86,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { tab: 'security', label: tr('מסכות פרטיות'), href: '#/system/security/privacy-masks', sub: true, keywords: 'מסכה פרטיות privacy mask כיסוי אזור', keywordsEn: 'privacy masks mask cover area' },
       { tab: 'security', label: tr('מצב אירוע חי'), href: '#/system/security/incidents', sub: true, keywords: 'אירוע חי אירוע פעיל איחוד מצלמות חיות נקודה אדומה שעון שמירה incident', keywordsEn: 'live incident mode active incident one tap cameras doors red dot clock retention' },
       { tab: 'audit', label: tr('אודיט'), href: '#/system/audit', keywords: 'יומן מי עשה מה request_id', keywordsEn: 'audit log who did what request_id trail' },
+      { tab: 'audit', get label() { return vrt('title'); }, href: '#/system/audit/viewing', sub: true, keywords: 'צפייה מי צפה מצלמה לייב הקלטה ייצוא זמן צפייה דוח csv pdf', keywordsEn: 'viewing report who watched camera live recording playback export watching time csv pdf' }, // VIEWING-REPORT-2640
     ],
   },
   {

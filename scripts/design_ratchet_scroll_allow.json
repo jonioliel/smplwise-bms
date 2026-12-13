@@ -1045,6 +1045,13 @@
    "screen": "video connection test report"
   },
   {
+   "file": "screens/system-viewing-report.ts",
+   "selector": ".kinds",
+   "kind": "strip-x",
+   "screen": "settings - audit log - camera viewing report (phone)",
+   "reason": "the four kind chips stay one line on a phone; a longer language slides sideways inside the strip (VIEWING-REPORT-2640)"
+  },
+  {
    "file": "screens/system-wizard.ts",
    "selector": ".rail",
    "kind": "settings",
