@@ -8,10 +8,13 @@ import { openWallMenu } from './helpers/wall-menu';
 // Here on the built app with a mocked API and a fake media stack whose decoding CAPACITY is a number: while more peer connections play
 // than the capacity, every one of them reports the starved counters (the browser's behaviour: all tiles suffer alike); at or below it
 // they report a healthy stream. What it does not prove: a real browser's decoder (measured on the real wall, not here).
+// Review 13.12: only a WALL-WIDE shortage moves the page (half of the live tiles), a stream that is starved on its own is marked and
+// nothing is taken off, the page finds its way back after a quiet wait, another mode starts fresh, and the look's details (rings
+// above the caps, no movement on hover, the focus tile's radius, band tiles, an unknown camera, the glass really solid).
 
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 
-const FAKE_MEDIA = (o: { capacity: number; lossy: boolean }) => {
+const FAKE_MEDIA = (o: { capacity: number; lossy: boolean; broken: number[] }) => {
   const w = window as unknown as Record<string, unknown>;
   const RealWS = window.WebSocket;
   class FakeLive {
@@ -46,7 +49,10 @@ const FAKE_MEDIA = (o: { capacity: number; lossy: boolean }) => {
 
   const playing = new Set<unknown>();
   w.__playing = () => playing.size;
+  let made = 0;
   class FakePC {
+    // `broken`: the n-th connection made on the page carries a stream this browser decodes key frames of only, whatever the load
+    private broken = o.broken.includes(made++);
     connectionState = 'new';
     ontrack: ((e: { streams: MediaStream[]; track: MediaStreamTrack }) => void) | null = null;
     onicecandidate: ((e: { candidate: null }) => void) | null = null;
@@ -84,7 +90,7 @@ const FAKE_MEDIA = (o: { capacity: number; lossy: boolean }) => {
           window.setInterval(() => {
             ctx.fillStyle = '#16a34a';
             ctx.fillRect(0, 0, 64, 48);
-            const over = playing.size > o.capacity;
+            const over = this.broken || playing.size > o.capacity;
             this.bytes += 4000;
             this.received += 2.5; // 25 frames a second arrive whatever the device does with them
             this.frames += over ? 0.3 : 2.5; // the measured wall: about 3 of 25 decoded
@@ -108,8 +114,8 @@ const FAKE_MEDIA = (o: { capacity: number; lossy: boolean }) => {
   (window as unknown as { RTCPeerConnection: unknown }).RTCPeerConnection = FakePC;
 };
 
-async function openWall(page: Page, cams: number, capacity: number, lossy = false) {
-  await page.addInitScript(FAKE_MEDIA, { capacity, lossy });
+async function openWall(page: Page, cams: number, capacity: number, o: { lossy?: boolean; broken?: number[]; unknown?: number[] } = {}) {
+  await page.addInitScript(FAKE_MEDIA, { capacity, lossy: !!o.lossy, broken: o.broken ?? [] });
   await page.addInitScript(() => localStorage.setItem('sw.wall.count', '32'));
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
@@ -120,7 +126,7 @@ async function openWall(page: Page, cams: number, capacity: number, lossy = fals
     if (path === 'cameras') {
       const cameras = Array.from({ length: cams }, (_, i) => ({
         id: `c${i + 1}`, recorder_id: 'r', channel: i + 1, name: `מצלמה ${i + 1}`, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1, main_track: 1, sub_track: 2,
-        status: 'online', last_seen_at: null, can_view_live: true, encoding: { main: { codec: 'H.264', webrtc: 'ok' }, sub: { codec: 'H.264', webrtc: 'ok' } },
+        status: o.unknown?.includes(i + 1) ? 'unknown' : 'online', last_seen_at: null, can_view_live: true, encoding: { main: { codec: 'H.264', webrtc: 'ok' }, sub: { codec: 'H.264', webrtc: 'ok' } },
       }));
       return json({ cameras, recorder: null, can_sync: false, media: {} });
     }
@@ -135,67 +141,178 @@ async function openWall(page: Page, cams: number, capacity: number, lossy = fals
 const players = (page: Page) => page.locator('live-wall sw-live-player');
 const stills = (page: Page) => page.locator('live-wall sw-camera-tile[snapshotonly]');
 
+const leanTiles = (page: Page) => page.locator('live-wall sw-camera-tile[lean]');
+const shownCaps = (tile: import('@playwright/test').Locator) => tile.evaluate((el) => [...el.shadowRoot!.querySelectorAll('.cap')].filter((c) => getComputedStyle(c).display !== 'none').length);
+const htmlLean = (page: Page) => page.evaluate(() => document.documentElement.hasAttribute('data-decode-lean'));
+
 test.describe('WALL-PERF-2640: the wall makes room on a device that cannot decode its page', () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) < 1200, 'a desktop wall: 12 tiles on one page');
   test.setTimeout(200_000);
 
-  test('12 live tiles on a device that decodes 9: two thirds stay live, the rest become refreshing stills, and "עוד" says so; "נסה שוב" asks for all again', async ({ page }) => {
+  test('12 live tiles on a device that decodes 9: the plain look, then two thirds stay live; "עוד" says so with the real number; "נסה שוב" clears both', async ({ page }) => {
     await openWall(page, 12, 9);
     await expect(players(page)).toHaveCount(12, { timeout: 15000 });
     await expect(stills(page)).toHaveCount(0);
     // the wall's tile: the live picture is not clipped round - the host does not clip and four corner caps keep the look
     const tiles = page.locator('live-wall sw-camera-tile');
+    await expect(page.locator('live-wall sw-camera-tile[data-real="live"]')).toHaveCount(12);
     expect(await tiles.first().evaluate((el) => getComputedStyle(el).overflow)).toBe('visible');
     expect(await tiles.first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).not.toBe('0px');
-    expect(await tiles.first().evaluate((el) => [...el.shadowRoot!.querySelectorAll('.cap')].filter((c) => getComputedStyle(c).display !== 'none').length)).toBe(4);
-    expect(await page.evaluate(() => document.documentElement.hasAttribute('data-decode-lean'))).toBe(false);
+    expect(await shownCaps(tiles.first())).toBe(4);
+    expect(await htmlLean(page)).toBe(false);
     // nothing over the live picture blurs what is behind it
-    expect(await page.evaluate(() => {
-      let n = 0;
-      document.querySelectorAll('live-wall').forEach((w) => w.shadowRoot!.querySelectorAll('sw-camera-tile').forEach((t) => {
+    const overPicture = await tiles.evaluateAll((els) => {
+      let seen = 0;
+      let blurred = 0;
+      for (const t of els) {
         const roots = [t.shadowRoot!, ...[...t.shadowRoot!.querySelectorAll('sw-live-player')].map((p) => p.shadowRoot!)];
-        roots.forEach((r) => r.querySelectorAll('*').forEach((e) => { if (getComputedStyle(e).backdropFilter !== 'none') n++; }));
-      }));
-      return n;
-    })).toBe(0);
-    // 15 s of the starved signature from every tile: first the plain step (no rounding, no shadow, solid chrome) - every tile stays live
-    await expect(page.locator('live-wall sw-camera-tile[lean]')).toHaveCount(12, { timeout: 40000 });
+        roots.forEach((r) => r.querySelectorAll('*').forEach((e) => { seen++; if (getComputedStyle(e).backdropFilter !== 'none') blurred++; }));
+      }
+      return { tiles: els.length, seen: seen > 100, blurred };
+    });
+    expect(overPicture).toEqual({ tiles: 12, seen: true, blurred: 0 });
+    // M1 / M2 (a mouse): a hovered or pressed tile does not move (a transform would unpin the caps' window-placed background), its
+    // shadow stays off, and the focus ring is drawn above the caps
+    await tiles.nth(5).hover();
+    expect(await tiles.nth(5).evaluate((el) => [getComputedStyle(el).transform, getComputedStyle(el).boxShadow])).toEqual(['none', 'none']);
+    expect(await tiles.nth(5).evaluate((el) => getComputedStyle(el, '::after').boxShadow)).not.toBe('none'); // the hover hairline
+    await page.mouse.move(2, 2);
+    await page.keyboard.press('Tab'); // the keyboard is in use: a focused tile shows its ring
+    await tiles.nth(2).focus();
+    const ring = await tiles.nth(2).evaluate((t) => {
+      const after = getComputedStyle(t, '::after');
+      return { visible: t.matches(':focus-visible'), ring: after.boxShadow, z: Number(after.zIndex), cap: Number(getComputedStyle(t.shadowRoot!.querySelector('.cap')!).zIndex), host: getComputedStyle(t).boxShadow };
+    });
+    expect(ring.visible).toBe(true);
+    expect(ring.ring).not.toBe('none');
+    expect(ring.z).toBeGreaterThan(ring.cap);
+    expect(ring.host).toBe('none');
+    await tiles.nth(2).evaluate((t) => (t as HTMLElement).blur());
+    // every tile shows the starved signature: first the plain step (no rounding, no shadow, solid chrome) - every tile stays live
+    await expect(leanTiles(page)).toHaveCount(12, { timeout: 45000 });
     await expect(players(page)).toHaveCount(12);
     expect(await tiles.first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('0px');
-    expect(await tiles.first().evaluate((el) => [...el.shadowRoot!.querySelectorAll('.cap')].filter((c) => getComputedStyle(c).display !== 'none').length)).toBe(0);
-    expect(await page.evaluate(() => document.documentElement.hasAttribute('data-decode-lean'))).toBe(true);
+    expect(await shownCaps(tiles.first())).toBe(0);
+    expect(await htmlLean(page)).toBe(true);
+    // M6: the glass is really solid - every blur token off and the glass fills solid, a custom palette's inline tokens included
+    expect(await page.evaluate(() => {
+      const root = document.documentElement;
+      root.style.setProperty('--sw-glass-blur-nav', 'blur(9px)');
+      root.style.setProperty('--sw-glass-blur-sheet', 'blur(9px)');
+      const cs = getComputedStyle(root);
+      const out = ['--sw-glass-blur', '--sw-glass-blur-nav', '--sw-glass-blur-sheet', '--sw-backdrop-blur', '--sw-perf-blur'].map((k) => cs.getPropertyValue(k).trim());
+      const solid = cs.getPropertyValue('--sw-surface-solid').trim();
+      out.push(String(cs.getPropertyValue('--sw-nav-glass').trim() === solid && cs.getPropertyValue('--sw-perf-glass-bg').trim() === solid && solid !== ''));
+      root.style.removeProperty('--sw-glass-blur-nav');
+      root.style.removeProperty('--sw-glass-blur-sheet');
+      return out;
+    })).toEqual(['none', 'none', 'none', 'none', 'none', 'true']);
+    // the plain step says so in "עוד" too, with the way back (H1)
+    let menu = await openWallMenu(page);
+    await expect(menu.locator('[data-wall-shed-note][data-wall-shed="plain"]')).toContainText('במכשיר הזה אין די כוח פענוח לעמוד הזה: האריחים מוצגים במראה פשוט');
+    await expect(menu.locator('button[data-wall-shed-retry]')).toHaveText('נסה שוב את כולן');
+    await page.keyboard.press('Escape');
     // still starved after the 20 s settle: one step, 12 -> 8 (within the device's 9)
     await expect(players(page)).toHaveCount(8, { timeout: 60000 });
     await expect(stills(page)).toHaveCount(4);
     // the first tiles of the wall's order keep their streams (no reconnect of what stays)
     for (const id of ['c1', 'c8']) await expect(page.locator(`live-wall sw-camera-tile[data-cam="${id}"] sw-live-player`)).toHaveCount(1);
     await expect(page.locator('live-wall sw-camera-tile[data-cam="c12"] sw-live-player')).toHaveCount(0);
-    const menu = await openWallMenu(page);
-    await expect(menu.locator('[data-wall-shed-note]')).toContainText('המחשב הזה לא עומד בפענוח של כל המצלמות בעמוד: 8 חיות, השאר תמונות מתרעננות');
-    // healthy now: it stays at 8 (no further step, no return on its own)
+    menu = await openWallMenu(page);
+    await expect(menu.locator('[data-wall-shed-note][data-wall-shed="fewer"]')).toContainText('במכשיר הזה אין די כוח פענוח לכל המצלמות בעמוד: 8 חיות, השאר תמונות מתרעננות');
+    // healthy now: no further step
     await page.waitForTimeout(25000);
     await expect(players(page)).toHaveCount(8);
+    // "נסה שוב את כולן": every tile live again AND the usual look back; the menu closes and the focus returns to its key (L4)
     await menu.locator('[data-wall-shed-retry]').click();
     await expect(players(page)).toHaveCount(12, { timeout: 15000 });
+    await expect(leanTiles(page)).toHaveCount(0);
+    expect(await htmlLean(page)).toBe(false);
+    await expect(page.locator('live-wall [data-wall-menu] .menu')).toHaveCount(0);
+    expect(await page.evaluate(() => {
+      let a: Element | null = document.activeElement;
+      while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+      return a?.hasAttribute('data-wall-more') ?? false;
+    })).toBe(true);
   });
 
-  test('a device with room is left alone', async ({ page }) => {
-    await openWall(page, 12, 12);
+  test('H1 the way back: 3 quiet minutes after a step and the page takes one step up on its own', async ({ page }) => {
+    test.setTimeout(420_000);
+    await openWall(page, 12, 9);
     await expect(players(page)).toHaveCount(12, { timeout: 15000 });
-    await page.waitForTimeout(25000);
+    await expect(players(page)).toHaveCount(8, { timeout: 110000 }); // plain, then 12 -> 8
+    const shedAt = Date.now();
+    // quiet at 8 (the device decodes 9): after the wait the whole budget is back; the plain look stays for its own turn
+    await expect(players(page)).toHaveCount(12, { timeout: 215000 });
+    expect(Date.now() - shedAt).toBeGreaterThan(170000);
+    await expect(leanTiles(page)).toHaveCount(12);
+  });
+
+  test('H1: another wall mode starts fresh - the plain look of one page is not carried to the next', async ({ page }) => {
+    await openWall(page, 12, 9);
+    await expect(leanTiles(page)).toHaveCount(12, { timeout: 60000 });
+    const menu = await openWallMenu(page);
+    await menu.locator('[data-wall-mode-key="focus"]').click();
+    await expect(page.locator('live-wall [data-wall-focus-grid]')).toBeVisible();
+    await expect(leanTiles(page)).toHaveCount(0);
+    expect(await htmlLean(page)).toBe(false);
+    // M8: the focus tile's corner caps follow its own (larger) radius
+    await page.keyboard.press('Escape');
+    const focus = page.locator('live-wall .focus sw-camera-tile');
+    await expect(focus).toHaveAttribute('data-real', 'live');
+    const r = await focus.evaluate((el) => ({ host: getComputedStyle(el).borderTopLeftRadius, cap: getComputedStyle(el.shadowRoot!.querySelector('.cap')!).width }));
+    expect(parseFloat(r.cap)).toBeCloseTo(parseFloat(r.host), 1);
+    const small = await page.locator('live-wall .cells > sw-camera-tile').first().evaluate((el) => getComputedStyle(el.shadowRoot!.querySelector('.cap')!).width);
+    expect(parseFloat(r.cap)).toBeGreaterThan(parseFloat(small));
+  });
+
+  test('H2: two streams that are starved on their own (the page is fine) - nothing is taken off, no plain look; their quality chip says so', async ({ page }) => {
+    await openWall(page, 12, 12, { broken: [1, 6] });
+    await expect(players(page)).toHaveCount(12, { timeout: 15000 });
+    // each is marked after three rounds of saying so (a round = 15 s), weighed every other round
+    const wallTiles = page.locator('live-wall sw-camera-tile');
+    await expect.poll(() => wallTiles.evaluateAll((els) => els.filter((t) => (t as unknown as { decodeIssue: boolean }).decodeIssue).length), { timeout: 150000, intervals: [3000] }).toBe(2);
     await expect(players(page)).toHaveCount(12);
     await expect(stills(page)).toHaveCount(0);
-    await expect(page.locator('live-wall sw-camera-tile[lean]')).toHaveCount(0);
+    await expect(leanTiles(page)).toHaveCount(0);
+    expect(await htmlLean(page)).toBe(false);
+    // the chip (where the wall shows one): the warning tone and the words
+    const chips = await wallTiles.evaluateAll((els) => els.map((t) => t.shadowRoot!.querySelector('sw-live-player')?.shadowRoot?.querySelector('.vbadge.arr')).filter((b) => b?.hasAttribute('data-decode-issue')).map((b) => [b!.getAttribute('data-tone'), b!.getAttribute('title')]));
+    const withChip = await wallTiles.first().evaluate((el) => !!(el as unknown as { arrival: string }).arrival);
+    if (withChip) expect(chips).toEqual([['warn', 'הזרם הזה לא מפוענח היטב במכשיר הזה'], ['warn', 'הזרם הזה לא מפוענח היטב במכשיר הזה']]);
     const menu = await openWallMenu(page);
     await expect(menu.locator('[data-wall-shed-note]')).toHaveCount(0);
   });
 
-  test('the same counters with packet loss are a network matter: nothing is taken off the wall', async ({ page }) => {
-    await openWall(page, 12, 9, true);
-    await expect(players(page)).toHaveCount(12, { timeout: 15000 });
+  test('a device with room is left alone; an unknown camera in the live set keeps its rounded card (M3); band tiles keep the real clip (H4)', async ({ page }) => {
+    await openWall(page, 12, 12, { unknown: [3] });
+    await expect(players(page)).toHaveCount(11, { timeout: 15000 });
+    // M3: the unknown camera draws its card, not a player: clipped round as any card, no caps
+    const unknown = page.locator('live-wall sw-camera-tile[data-cam="c3"]');
+    await expect(unknown).not.toHaveAttribute('data-real', 'live');
+    expect(await unknown.evaluate((el) => [getComputedStyle(el).overflow, el.shadowRoot!.querySelectorAll('.cap').length, getComputedStyle(el).borderTopLeftRadius !== '0px'])).toEqual(['hidden', 0, true]);
     await page.waitForTimeout(25000);
+    await expect(players(page)).toHaveCount(11);
+    await expect(stills(page)).toHaveCount(0);
+    await expect(leanTiles(page)).toHaveCount(0);
+    const menu = await openWallMenu(page);
+    await expect(menu.locator('[data-wall-shed-note]')).toHaveCount(0);
+    // H4: in the floors mode the tiles lie on a band's surface - no corner caps there (they would repaint the canvas colour), the
+    // real rounded clip instead, and still no shadow around the playing picture
+    await menu.locator('[data-wall-mode-key="floors"]').click();
+    await page.keyboard.press('Escape');
+    const band = page.locator('live-wall [data-wall-floor] sw-camera-tile[data-real="live"]').first();
+    await expect(band).toBeVisible({ timeout: 15000 });
+    expect(await band.evaluate((el) => [el.hasAttribute('caps'), el.hasAttribute('flat'), getComputedStyle(el).overflow, getComputedStyle(el).boxShadow, el.shadowRoot!.querySelectorAll('.cap').length])).toEqual([false, true, 'hidden', 'none', 0]);
+  });
+
+  test('the same counters with packet loss are a network matter: nothing is taken off the wall', async ({ page }) => {
+    await openWall(page, 12, 9, { lossy: true });
+    await expect(players(page)).toHaveCount(12, { timeout: 15000 });
+    await page.waitForTimeout(30000);
     await expect(players(page)).toHaveCount(12);
     await expect(stills(page)).toHaveCount(0);
+    await expect(leanTiles(page)).toHaveCount(0);
   });
 });
 
@@ -209,14 +326,18 @@ test.describe('WALL-PERF-2640: the tile look, before and after', () => {
     await page.waitForTimeout(3000);
     const dir = process.env.WALL_PERF_SHOTS!;
     await page.screenshot({ path: `${dir}/tile_look_after_${info.project.name}.png` });
-    await page.evaluate(() => {
+    // the previous recipe put back on the same page: the rounded clip and the shadow on the tile, blurred pills over the picture
+    const changed = await page.locator('live-wall sw-camera-tile').evaluateAll((els) => {
       const sheet = new CSSStyleSheet();
-      sheet.replaceSync('.status,.vbadge,.subtag,.h265tag,.abadge{-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}');
-      document.querySelectorAll('live-wall').forEach((w) => w.shadowRoot!.querySelectorAll('sw-camera-tile').forEach((t) => {
+      sheet.replaceSync('.status,.vbadge,.subtag,.h265tag{-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}');
+      for (const t of els) {
         t.removeAttribute('caps');
+        t.removeAttribute('flat');
         [t.shadowRoot!, ...[...t.shadowRoot!.querySelectorAll('sw-live-player')].map((p) => p.shadowRoot!)].forEach((r) => (r.adoptedStyleSheets = [...r.adoptedStyleSheets, sheet]));
-      }));
+      }
+      return els.length;
     });
+    expect(changed).toBe(12);
     await page.waitForTimeout(800);
     await page.screenshot({ path: `${dir}/tile_look_before_${info.project.name}.png` });
   });

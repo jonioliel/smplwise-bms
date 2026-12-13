@@ -57,32 +57,112 @@ on the wall with blur and animations off (14-15 with every radius, shadow and ov
 
 ## What changed
 
-1. **No `backdrop-filter` over the live picture** (`sw-live-player.ts` `.status`, `.vbadge`, `.subtag`, `.h265tag`; `sw-camera-tile.ts`
-   `.abadge`). The pills keep their scrim fill (`--sw-video-scrim`), as the lite performance tier always drew them. The breathing live
-   dot stays: measured free.
-2. **Corner caps instead of a rounded clip on the wall's live tiles** (`sw-camera-tile.ts` `caps`, set by `live-wall`). Where a mouse
-   is used (`(hover: hover) and (pointer: fine)` - the many-tile walls) the tile host keeps its radius and its selected / focus rings but does not
-   clip, and drops its resting shadow (the shadow around a playing picture is the second half of the cost); the live picture is a plain rectangle and four small caps repaint what lies behind the tile over the picture's corners:
-   `--sw-tile-backdrop`, declared by `sw-app` (`--sw-bg`) and by the skins that paint a canvas (bubble, domus, soft: `--sw-canvas`;
-   crystal: its veil + artwork + canvas), placed by the window (`background-attachment: fixed`) exactly like the canvas itself; the
-   full-wall mode sets it to the video ink. The look is the same rounded tile. Touch devices keep the real clip (few tiles; a
-   window-placed background is not dependable on phones). Tiles outside the wall are unchanged.
-3. **Decode-shortage watch in the player** (`video-policy.ts` `decodeHealth`, `mseStarved`, `edgeJumpsStarved`; `sw-live-player.ts`
-   `startDecodeWatch`). A playing live WebRTC stream is sampled every 5 s (`getStats`, inbound video RTP): frames arrive (5 a second or
-   more), under 70 % are decoded, a key frame request every 3 s or more often, no packet lost = `starved`; three such samples in a row
-   and the player dispatches `player-decode` `{ state: 'starved', transport }`. A live MSE stream says the same when its playhead stands
-   still while its buffer grew by 2 s or more, or when it was thrown to the live edge 3 times within 20 s. A hidden tab is not judged; a
-   sample with packet loss is not judged (that is the network's matter).
-4. **The wall makes room** (`wall-paging.ts` `shedLive`; `live-wall.ts` `onPlayerDecode`, `retryAllLive`). When a quarter of the page's
-   live tiles (at least 2) say `starved` within 30 s:
-   - first step, "plain": the live tiles lose rounding, caps and shadow (`lean` on `sw-camera-tile`; the selected and focus rings
-     stay) and the chrome's glass turns solid while the wall is shown (`<html data-decode-lean>`, `design/css.ts`: the same solid
-     twins as under reduced transparency). Every tile stays live;
-   - said again after a 20 s settle: the page keeps two thirds of its live tiles (31 -> 20 -> 13 -> 8 -> 5 -> 4, never fewer than 4);
-     the rest show their refreshing still, exactly as tiles beyond the live quota do. The wall's order decides who stays.
-   - the technical line at the bottom of the wall's "עוד" menu says "המחשב הזה לא עומד בפענוח של כל המצלמות בעמוד: N חיות, השאר תמונות
-     מתרעננות" with "נסה שוב את כולן" (English entries added). Leaving the wall resets everything.
+1. **No `backdrop-filter` over the live picture** (`sw-live-player.ts` `.status`, `.vbadge`, `.subtag`, `.h265tag`). The pills keep
+   their scrim fill (`--sw-video-scrim`), as the lite performance tier always drew them. The breathing live dot stays: measured free.
+   This applies on every screen that shows a player (camera screen, kiosk wall, home wall panel, overview, device camera card,
+   incidents). The tile's still badge (`.abadge`) sits over a still, never over the playing picture, and keeps its blur.
+2. **The wall's live tiles: no shadow, and corner caps instead of a rounded clip** (`sw-camera-tile.ts` `flat`, `caps`, set by
+   `live-wall`; both only where a mouse is used - `(hover: hover) and (pointer: fine)`, the many-tile walls - and only on a tile
+   that really draws a player, `data-real="live"`):
+   - `flat` (every wall tile): no resting and no hover shadow around the playing picture (the shadow alone costs as much as the clip);
+   - `caps` (grid, focus and full-wall modes): the host keeps its radius but does not clip; the live picture is a plain rectangle and
+     four small caps repaint what lies behind the tile over the picture's corners - `--sw-tile-backdrop`, declared by `sw-app`
+     (`--sw-bg`) and by the skins that paint a canvas (bubble, domus, soft: `--sw-canvas`; crystal: its veil + artwork + canvas),
+     placed by the window (`background-attachment: fixed`) exactly like the canvas itself; the full-wall mode sets it to the video
+     ink. The radius is `--ct-r` where the container gives one (the focus tile: `--sw-r-lg`), else `--sw-r-md`;
+   - the selected / focus rings are drawn above the caps (`::after`, z-index 4), so their arcs are complete; the soft shadow that
+     used to accompany a ring is not drawn around a playing picture;
+   - a caps tile does not move on hover or press (`transform: none`): any transform, `translateY(0)` included, turns a
+     window-placed background into a local one and the caps would show the wrong part of the canvas. The hover cue is a 1 px
+     hairline inside the tile (`--sw-border-strong`) instead of the lift and its shadow;
+   - the floors mode: tiles lie on a band's surface (`--sw-surface-3`), not on the canvas, so band tiles get no caps - they keep
+     the real rounded clip (measured 20.8 of 25 against 24-25 with caps) and lose only the shadow.
+   Touch devices keep the real clip and the shadow (few tiles; a window-placed background is not dependable on phones). Tiles
+   outside the wall are unchanged apart from item 1.
+3. **Decode-shortage watch in the player** (`video-policy.ts` `decodeHealth`, `streakStep`, `mseHealth`, `mseShare`, `aheadInRange`,
+   `mseFreezeStarved`; `sw-live-player.ts` `startDecodeWatch`). One watch per connection, sampled every 5 s; three starved samples
+   IN A ROW dispatch `player-decode` `{ state: 'starved', transport, share }` (`share` = the part of its frames the stream turned
+   into pictures), and again every further three while it lasts. Any other sample - healthy, not judged, lossy - starts the row
+   again.
+   - WebRTC (`getStats`, inbound video RTP): frames arrive (5 a second or more), under 70 % are decoded, a key frame request every
+     3 s or more often = `starved`. Packet loss in the window (`packetsLost` changed in either direction, or a NACK) = `loss`: not
+     judged, and the window after it is not counted either (the decoder is still waiting for the key frame the loss cost it).
+   - MSE (`video.getVideoPlaybackQuality()` and the playhead against its buffer): the measure is the part of real time's pictures
+     that reached the screen - (frames not dropped / frames) x (media seconds played / seconds passed; our own jumps to the live
+     edge are not playing) - and under 70 %, the same line as WebRTC, is `starved`. A slow playhead counts only with data in hand:
+     at least 0.3 s ahead of it IN THE SAME BUFFERED RANGE when the window began, and the playhead never seen out of data in the
+     window (under 0.25 s ahead at a `waiting` event or on a poll). Edge jumps are only seconds that were not played. A network
+     stall is not judged; a stall then a burst is not (out of data, then a jump: that window is not judged at all, a seek discards
+     frames on its own; afterwards the playhead runs at real time); a hole in the buffered ranges (a camera timestamp jump)
+     leaves nothing ahead in the same range, so it is the stream's matter.
+   - The frozen-MSE watch (VIDEO-TRANSPORT-2400, reconnects after 8 s) says `starved` before it reconnects only when the data ahead
+     of the still playhead, in its own range, grew on three polls in a row and is at least 1 s.
+   - A hidden tab is never judged and its jumps are not counted. A `playing` event that fires again (after our own seek, after a
+     stall) does not restart the watch; a sample in flight when the watch is replaced is dropped. The log line is written at most
+     once a minute per player.
+4. **The wall makes room, and finds its way back** (`wall-paging.ts` `DecodeShortage`, `wallWide`, `shedLive`, `shortageKey`;
+   `live-wall.ts` `onPlayerDecode`, `retryAllLive`, `shedNote`). The decisions are a pure class; the wall applies them.
+   - **Wall-wide only.** A step needs at least half of the counted live tiles (3 at least) starved within 30 s. The page is weighed
+     once every starved tile had its turn to speak (16 s after the first report, or at once when all of them did).
+   - **Steps down**, 20 s apart: first "plain" - the live tiles lose rounding, caps and shadow (`lean`; the rings stay, square), the
+     focus frame too, and the chrome's glass turns solid while the wall is shown (`<html data-decode-lean>`, `design/css.ts`: every
+     blur token `none`, the glass fills `--sw-nav-glass` / `--sw-perf-glass-bg` = `--sw-surface-solid`, all `!important` so a
+     custom palette's inline tokens do not keep the blur). Then two thirds of the live tiles (31 -> 20 -> 13 -> 8 -> 5 -> 4, never
+     fewer than 4); the rest show their refreshing still, exactly as tiles beyond the live quota do.
+   - **No progress, no more steps.** After tiles were taken off, the starved share must be smaller or the tiles must decode a
+     larger part of their frames (+0.05). If neither, capacity was not the trouble (streams this browser decodes only key frames
+     of, on every tile): that step is given back and nothing further is taken; a recovery wait later the look steps back too and
+     the page is weighed afresh, each round with a longer wait. The plain look itself is not weighed this way.
+   - **A small stable set is the stream's own trouble.** A tile that reports three rounds in a row while the page is not short is
+     marked: its quality chip takes the warning tone with "הזרם הזה לא מפוענח היטב במכשיר הזה", it is no longer counted, nothing
+     is shed, one log line. The mark goes after a quiet minute.
+   - **The way back.** After 3 minutes with no report from a counted tile the page takes one step up (live tiles first, in the
+     order they were taken; the look last). A shortage that returns after a step up doubles the wait: 6, 12, 24, 30 minutes (the
+     cap).
+   - **Reset.** The state belongs to one page of one layout in one mode: another page, tile count, wall mode, full-wall mode or
+     camera set (`shortageKey`: mode, full, the page's camera ids sorted) starts fresh; a camera going offline and back does not.
+     Leaving the wall clears everything.
+   - **The note** at the bottom of the wall's "עוד" menu, for the plain step too: "במכשיר הזה אין די כוח פענוח לעמוד הזה: האריחים
+     מוצגים במראה פשוט", or with fewer tiles "במכשיר הזה אין די כוח פענוח לכל המצלמות בעמוד: N חיות, השאר תמונות מתרעננות" - N
+     is the number really playing on the page, and the fewer-tiles wording shows only while the page has more cameras than the
+     ceiling. "נסה שוב את כולן" is a button; it clears the ceiling AND the plain look, closes the menu and returns the focus to
+     the "עוד" key. English entries added.
    A device with room is never touched: the rounded tile and the glass chrome are the look wherever the device keeps up.
+
+## Review 13.12 (Fable, 4 HIGH / 8 MEDIUM / 8 LOW) and what was done
+
+| Finding | Done |
+| --- | --- |
+| H1 one-way ratchet | recovery after 3 quiet minutes with back-off to 30; reset on page / layout / mode / camera set; retry clears both; the plain step has the note and the retry |
+| H2 per-stream failure read as the device | wall-wide threshold (half, min 3), weighed after a full round; a step that did not help is given back and escalation stops; a stable small set is marked, not shed |
+| H3 MSE signal | `getVideoPlaybackQuality` (dropped / total) x the playing rate with data in hand, over 3 samples in a row; edge jumps are only unplayed seconds and are not cleared by a re-fired `playing`; nothing counted while hidden; a stall-then-burst is not judged. Seen firing in real Chrome on the real wall (below) |
+| H4 floors mode corners | band tiles use the real clip (no caps), no shadow |
+| M1 rings under the caps | rings on `::after` above the caps |
+| M2 transform breaks the caps | no hover / press transform on a caps tile |
+| M3 unknown camera in the live set | the caps / flat / lean rules follow `data-real="live"` (what is drawn) |
+| M4 streak and loss | a not-judged sample breaks the row; loss (either direction, or NACK) is not judged and spoils the next window |
+| M5 buffered gap | only data ahead in the playhead's own range counts |
+| M6 glass not solid | all blur tokens off, glass fills solid, `!important` over inline palette tokens |
+| M7 wrong count | the real live count; the fewer-tiles wording only while it applies |
+| M8 focus tile radius | `--ct-r` set to `--sw-r-lg` on the focus tile; the focus frame is square and shadowless in the plain step |
+| L1 hover shadow | decided: no shadow around a playing wall picture, hover included; a hairline is the cue (documented above) |
+| L2 doubled watch | a per-watch token, checked after the await |
+| L3 log every 15 s | once a minute per player |
+| L4 retry link | a `<button>`; the menu closes and the focus returns to its key |
+| L5 wording | "במכשיר הזה" / "This device" |
+| L7 still badge blur | restored (it is never over the playing picture) |
+
+Left as they are, on purpose:
+- L6 the wall relearns on every return and on every page (the reset above is the lead's decision). A device that is short pays
+  about 20 s for the plain step and about 30 s more for the first shed on each page it opens.
+- L8 the caps' window-placed backgrounds repaint when the wall's container scrolls (mouse devices; the wall pages instead of
+  scrolling, so this is the list view beside it at most). Not measured.
+- A skin that paints its rail or panel from a literal of its own keeps that fill in the plain step, without the blur.
+- The focus frame keeps its shadow around the one large picture outside the plain step (one tile; measured cost is per tile).
+- A browser without `pliCount` (WebRTC) is never judged; one without `getVideoPlaybackQuality` (MSE) is judged by the playhead alone.
+- A slow decoder that drops frames without asking for key frames (decoded = received, `framesDropped` grows) is not the measured
+  Chrome behaviour and is not detected over WebRTC.
+- Forced colours and zoom / devicePixelRatio seams of the caps: not rendered, NOT_RUN.
 
 ## Not changed, on purpose
 
@@ -92,41 +172,98 @@ on the wall with blur and animations off (14-15 with every radius, shadow and ov
 - MSE's live-edge policy, and the choice of transport on large walls.
 - go2rtc: nothing. A `#keyframe=` style answer to PLI would shorten the recovery after a stall, not remove its cause.
 
+## The built branch on the real wall (13.12, after the review)
+
+The UI files of this branch's build were served to the browser from the workstation (the document, scripts, styles, fonts); every
+API call, live socket and snapshot went to the site's installed back end, through the same read-only viewer session as the earlier
+measurements. Nothing was installed, written or changed at the site. Same PC, CPU 100 % busy from other work in every run, free RAM
+1.2-5 GB, 31 sub streams of one recorder, Chrome 159, hardware decoding on every tile. Per-tile median over 10 s buckets.
+
+| Run | at open | after the plain step | after 31 -> 20 |
+| --- | --- | --- | --- |
+| installed version, WebRTC (control, back to back) | 3.3-4.8 fps, 3.0-3.4 PLI/s, for the whole 100 s | - | - |
+| branch build, WebRTC, run 1 (31 WebRTC) | 11.3-12.8 fps, 2.0 PLI/s | 17.7-23.8 fps, 0 PLI (the step came about 35 s after the tiles began to play) | not needed |
+| branch build, WebRTC, run 2 (27 WebRTC + 4 MSE, free RAM 1.1-2 GB) | 6.3-7.5 fps, 2.8-3.4 PLI/s | 10.5-13.5 fps, 1.8-2.2 PLI/s | 22.1-26.4 fps, 0 PLI; the MSE tiles 18-24 (shed 41 s after the plain step) |
+| branch build, WebRTC, run 3 (26 WebRTC + 5 MSE, free RAM 1.2 GB) | 9.1-10.5 fps, 2.2 PLI/s | 22.6-25.8 fps, 0 PLI, from about 25 s after the step; the 5 MSE tiles stayed at 0-6 fps and were marked "their own stream" | not taken (fewer than half starved) |
+| installed version, forced MSE (control) | 0 fps; the tiles failed one after another | - | - |
+| branch build, forced MSE, first MSE rule | 1.1-3.5 fps | 8.0-15.8 fps from about 25 s after the step; only a minority still reported, so no further step | - |
+| branch build, forced MSE, final MSE rule | 0-1.6 fps | (27 s) | 24.2-24.8 fps on 20 tiles, 11 refreshing stills, steady for 150 s |
+
+What this shows: the build does on the real wall what the injected CSS predicted (2-4 -> 11-13 at open -> 18-25 after the plain
+step); the steps happen on their own in real Chrome over both transports; the MSE measure fires in a real browser (the first MSE
+rule - 30 % dropped OR a slow playhead - sat exactly on the plain step's 30 % dropped at 0.73 of real time and only a minority
+reported; the final rule multiplies the two, and the wall then took the step that brought 24 pictures a second).
+
+Known from run 3: on a mixed wall the WebRTC tiles recover with the plain step while a few MSE tiles stay starved. By the
+wall-wide rule they are a small stable set: marked on their chip ("not decoded well on this device"), nothing is shed. The words
+are true, but the cause there is the device, not those streams; taking tiles off would have helped them (run 2). Left as the
+lead's decision stands; a rule that also counts "every MSE tile of the page is starved" is a possible follow-up.
+
+Not measured on the real wall: the way back (3 minutes; the sessions were kept short), the floors and focus modes, a second
+viewing device, an idle PC.
+
 ## Tests
 
-- `frontend/tests/unit-wall-perf-2640.spec.ts` (Node only, 10 tests): the measured signatures (the 3 fps wall, the milder 13 fps case,
-  the healthy single tile and 12-tile wall), what is never judged (first sample, short span, restarted counter, a stream that barely
-  arrives, packet loss), the MSE faces, and the shedding steps.
-- `frontend/tests/evidence-wall-perf-2640.spec.ts` (built app, mocked API, a fake media stack whose decode CAPACITY is a number, 3 tests):
-  12 live tiles on a device that decodes 9 - the caps and no blur over the picture, the plain step first (no caps, square, solid
-  chrome), then 8 live + 4 refreshing stills, the note, and "נסה שוב" brings 12 back; a device with room is left alone; the same counters with packet loss take nothing off the wall. It does not prove a real
-  browser's decoder - that is the site measurement above.
+- `frontend/tests/unit-wall-perf-2640.spec.ts` (Node only, 37 tests): the measured WebRTC signatures and what is never judged;
+  loss as its own answer (lost up, lost down, NACK); the row of three (a not-judged sample breaks it, the window after a loss is not
+  counted); the MSE measure with the real wall's numbers, the crawl with data in hand, edge jumps as unplayed seconds, a stall then
+  a burst, a link that stalls and bursts in every window, a buffered gap, hidden / paused / first / short, no frame statistics, the
+  frozen-picture rule; `wallWide` and `shedLive`; `DecodeShortage` - every tile starved, half after a full round, 15 of 31 never
+  moves the page and is marked, two broken streams on a 6-tile wall, a mark that goes quiet, fewer than 3 tiles; a real shortage
+  down to the floor, the settle, a step that did not help is given back and the page is weighed afresh later, progress by a smaller
+  share; the way back (3 minutes, the order, a report restarts the wait), the back-off 6 / 12 / 24 / 30 / 30, retry clears both,
+  reset clears everything, and what the state's key follows.
+- `frontend/tests/evidence-wall-perf-2640.spec.ts` (built app, mocked API, a fake media stack whose decode CAPACITY is a number and
+  which can carry streams that are starved whatever the load; 6 tests + the on-request screenshots):
+  1. 12 live tiles on a device that decodes 9: caps on 12 playing tiles and no blur over the picture (counted over 12 tiles - the
+     first version of this check looked in the wrong tree and counted nothing); a hovered tile does not move and has no shadow, its
+     hairline shows; the keyboard focus ring is above the caps; the plain step (square, no caps, every blur token `none` and the
+     glass fills solid even with a palette's inline blur tokens set); the plain note and its button; then 8 live + 4 stills; the
+     note with the real number; retry brings 12 back, clears the plain look, closes the menu and returns the focus to its key.
+  2. The way back: 3 quiet minutes after the step and 12 play again on their own, the plain look still on (a 4-minute test).
+  3. Another wall mode starts fresh (the plain look is gone at once); the focus tile's caps follow its larger radius.
+  4. Two streams starved on their own on a 12-tile wall with room: nothing shed, no plain look, both marked; the chip's tone and words.
+  5. A device with room is left alone; an unknown camera in the live set keeps its rounded card with no caps; band tiles of the
+     floors mode have no caps, the real clip and no shadow.
+  6. The same counters with packet loss take nothing off the wall.
+  It does not prove a real browser's decoder - that is the site measurement above. MSE has no fake stack here: unit tests and the
+  real wall only.
 
-## Checks run (PC, at most 2 Playwright workers)
+## Checks run (workstation, 2026-12-13, on the final code of this commit)
 
-- `tsc --noEmit -p tsconfig.json` and `-p tsconfig.tests.json`: clean.
-- `eslint` on the changed sources (player, tile, wall, wall-paging, video-policy, sw-app, design/css, design/skins, the English text): 0 errors.
-- `node scripts/unused-exports.mjs --enforce`: OK (baseline unchanged). `py -3.12 scripts/design_ratchet.py`: no count above the baseline.
-  `node scripts/i18n_missing_keys.mjs`: exit 0.
-- Unit (`playwright.unit.config.ts`): `unit-wall-perf-2640` with `unit-nmc-video-2632`, `unit-camwall-followup-2631`,
-  `unit-i18n-en-ratchet-2490`, `unit-design-tokens`, `unit-designtokens-297`, `unit-token-lint`, `unit-skincomp-297`,
-  `unit-skinfound-297`, `unit-skin-qa-followup-2404`, `unit-arx-pending-tokens`, `unit-lookdev-house`: 85 passed.
-- `vite build`: built; `bundle-budget.mjs --dir dist --enforce`: OK.
-- Evidence, desktop project, built app: `evidence-wall-perf-2640`, `evidence-wall-live-cap`, `evidence-nmc-video-2632`,
-  `evidence-camwall-scale-2590`, `evidence-video-transport-2400`, `evidence-webrtc-first`, `evidence-camwall-redesign-2630`,
-  `evidence-wall`: 95 passed, 4 skipped (3 standing skips and the on-request screenshots), 0 failed.
-- The look screenshots (`WALL_PERF_SHOTS`), desktop + mobile projects: 2 passed.
-- NOT_RUN: the full frontend suite, tablet / mobile projects of the evidence specs, pixel specs and baselines, backend tests (no
-  backend change), the release gate, any run of this build against a real site.
+| Check | Result |
+| --- | --- |
+| `tsc --noEmit -p tsconfig.tests.json` (sources and tests) | exit 0 |
+| eslint on the changed sources | exit 0 |
+| `scripts/unused-exports.mjs --enforce` | exit 0 |
+| `scripts/design_ratchet.py` | exit 0 |
+| `scripts/i18n_missing_keys.mjs` | exit 0 |
+| unit, 12 files (this card's, nmc-video-2632, camwall-followup-2631, i18n-en-ratchet-2490, the token / skin lints, arx-pending-tokens, lookdev-house), 2 workers | 111 passed, 1 failed: `unit-arx-pending-tokens` test 1 failed in `page.addScriptTag` while the PC had under 1 GB free; not touched by this change; run again alone: 3 passed |
+| `vite build` + `scripts/bundle-budget.mjs --enforce` | exit 0 |
+| evidence, desktop project, 2 workers: wall-perf-2640, wall-live-cap, nmc-video-2632, camwall-scale-2590, video-transport-2400, webrtc-first, camwall-redesign-2630, wall | 98 passed, 4 skipped (by the specs' own rules), 0 failed |
+| look screenshots, desktop + mobile (`WALL_PERF_SHOTS`) | 2 passed; before / after viewed side by side: same rounded tiles; the only visible difference is the soft shadow under a playing tile |
+
+NOT_RUN: pixel baselines (not refreshed on the workstation by rule); the full frontend suite; the tablet and mobile projects of the
+evidence specs; back-end tests (no back-end change); the release gate; an MSE end-to-end test with fake media.
+
+Correction to the first round: its "before" screenshots were not the old recipe - the test changed the tiles through a page query
+that does not cross the app's shadow root, so nothing was changed and before = after. Fixed (the recipe now runs on the located
+tiles and the test asserts that 12 were changed) and the pictures were retaken.
+
+## Pixel baselines that may move (refresh on the runner, not here)
+
+A playing wall tile has no soft shadow and draws its corners with caps; label chips over live video have no blur; the wall's
+"more" menu note changed. Stills, phone tiles and cards outside the wall are unchanged, so most of these should not move at all:
+`pixel-wall-followups-2390`, `pixel-wall-plan`, `pixel-skin-qa-2403`, `pixel-skin-qa-followup-2404`, `pixel-medium-rest-2540`,
+`pixel-home-fb-2431`, `pixel-home-next-2500`, `home-perms-warn-2550`, `pixel-wiskey-station-media`, `pixel-wiskey-talk-dial-2382`;
+worth a look as well: `pixel-audit30g-video`, `pixel-frigate-f2b-2405`, `pixel-home-auditfix-2437`, `pixel-home-gaps-2436`,
+`pixel-shades-home-2590`.
 
 ## Limits
 
-- The fix itself was not measured on the real wall (a build cannot be installed there by this task); its effect was measured as the
-  equivalent CSS injected into the installed version's wall, and on the blank-page bench.
-- All measurements ran on a PC whose CPU was fully busy with other work; absolute capacity on an idle PC is higher. The comparisons are
-  back to back under the same load.
-- Pixel baselines: NOT_RUN (no runner). Tiles and the player draw their pills without the blur and the wall's live tiles carry
-  corner caps, so baselines that show a pill over a picture or a live wall tile need a refresh on the runner before this boards a
-  train. Before / after screenshots of the tile (desktop, phone) for the owner: `private-evidence/wall-perf-2026-12-13/look/`.
-- The corner caps assume the tile lies directly on the app's canvas (the wall's grid does). A wall tile placed on another surface
-  would show that canvas in its corners; `--sw-tile-backdrop` on the container corrects it.
+- The workstation was saturated in every run (CPU 100 %, 1-5 GB free); the real-wall numbers are from that state only.
+- Heavy jobs ran in the lead's priority slot, one at a time, never beside a probe. One `tsc` run earlier in this round was started
+  outside the limiter by mistake.
+- Differences from the lead's wording: the "last step did not help" rule is applied after a shed step only (the plain step is not
+  weighed - on the real wall it needs 25 s to show) and progress is judged by the starved part OR the decoded share; a shed step
+  that did not help is given back.

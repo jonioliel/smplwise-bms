@@ -232,15 +232,205 @@ export const viewRetryMs = (attempt: number): number => Math.min(60_000, 2000 * 
 
 /**
  * WALL-PERF-2640: making room on a viewing device that cannot decode its page (measured 12-13.12: 31 live tiles on a loaded PC decoded
- * 3 pictures a second each over WebRTC and under one over MSE, 12 tiles decoded 19, one tile all 25). When enough of the live tiles say
- * `player-decode` `starved` within SHED_WINDOW_MS - a quarter of them, at least 2 - the page keeps two thirds of its live tiles (never
- * fewer than SHED_MIN_LIVE); the rest show their refreshing still, as tiles beyond the live quota do. After a step the page settles for
- * SHED_SETTLE_MS before it is judged again. Returns the new number of live tiles, or null when nothing changes.
+ * 3 pictures a second each over WebRTC and under one over MSE, 12 tiles decoded 19, one tile all 25). The players say `player-decode`
+ * `starved` (every 15 s while it lasts); `DecodeShortage` decides what the page does about it. Pure: the time is passed in, the wall
+ * only applies the result.
+ *
+ * Steps down, SHED_SETTLE_MS apart: first the plain look (`lean`), then two thirds of the live tiles (`shedLive`, never fewer than
+ * SHED_MIN_LIVE); the rest show their refreshing still, as tiles beyond the live quota do.
+ *
+ * Review 13.12, the lead's decisions:
+ *  - H2 wall-wide only: a step needs at least half of the counted live tiles (3 at least) starved within SHED_WINDOW_MS. The page is
+ *    weighed once every starved tile had its turn to speak (SHED_COLLECT_MS after the first report, or at once when all of them
+ *    did), so the starved share is the page's, not "the first half that spoke". A page of fewer than 3 live tiles is never stepped.
+ *  - H2 no progress, no more steps: after tiles were taken off, the starved share must be smaller or the tiles must decode a larger
+ *    part of their frames (SHARE_GAIN). If neither, capacity was not the trouble: that step is given back and nothing further is
+ *    taken (`stalled`) until the state is cleared or a recovery wait passed since (the look then steps back and the page is weighed
+ *    afresh, each round with a longer wait). The plain look itself is not weighed this way (it may be worth nothing on a device
+ *    and tiles must still be taken off).
+ *  - H2 a small stable set: a tile that keeps reporting (STREAM_REPORTS rounds in a row) while the page as a whole is not short has
+ *    its own trouble (a stream this browser decodes only the key frames of, a broken bitstream). It is marked (`streams`), no
+ *    longer counted, and nothing is shed for it. The mark goes when the tile was quiet for STREAM_QUIET_MS.
+ *  - H1 the way back: after `recoverMs` with no report from a counted tile the page takes one step up (more live tiles, last the
+ *    look). A shortage that returns after a step up doubles the wait (RECOVER_MS, 2x, 4x ... RECOVER_MAX_MS).
+ *  - H1 `retry` (the note's key) clears the ceiling and the plain look; `reset` (another page, layout, mode or camera set) everything.
  */
 export const SHED_MIN_LIVE = 4;
-export const SHED_WINDOW_MS = 30000;
+const SHED_WINDOW_MS = 30000;
 export const SHED_SETTLE_MS = 20000;
-export function shedLive(live: number, starved: number): number | null {
-  if (live <= SHED_MIN_LIVE || starved < Math.max(2, Math.ceil(live / 4))) return null;
-  return Math.max(SHED_MIN_LIVE, Math.floor((live * 2) / 3));
+export const SHED_COLLECT_MS = 16000;
+export const RECOVER_MS = 3 * 60_000;
+export const RECOVER_MAX_MS = 30 * 60_000;
+export const STREAM_REPORTS = 3;
+export const STREAM_QUIET_MS = 60_000;
+const WALL_WIDE_MIN = 3;
+const SHARE_GAIN = 0.05;
+// two missed rounds (a report comes every 15 s) and a tile's row of reports starts again
+const ROUND_GAP_MS = 40_000;
+
+/** How many starved tiles make a wall-wide shortage of `live` counted tiles: half of them, 3 at least. */
+export function wallWide(live: number): number {
+  return Math.max(WALL_WIDE_MIN, Math.ceil(live / 2));
+}
+
+/** The next smaller number of live tiles (two thirds, never under the floor), or null when `live` is at the floor already. */
+export function shedLive(live: number): number | null {
+  return live <= SHED_MIN_LIVE ? null : Math.max(SHED_MIN_LIVE, Math.floor((live * 2) / 3));
+}
+
+/** What a report led to: the plain look, fewer live tiles, a tile marked for its own stream, the last step given back; null = nothing. */
+export type ShortageStep = 'lean' | 'shed' | 'stream' | 'stalled' | null;
+
+export class DecodeShortage {
+  /** the plain look is on */
+  lean = false;
+  /** the live tiles the page is given, or undefined = its whole budget */
+  ceiling: number | undefined;
+  /** the last step did not help: nothing further is taken */
+  stalled = false;
+  /** the wait before a step up; doubles when the shortage returns after one */
+  recoverMs = RECOVER_MS;
+
+  /** tiles whose own stream is the trouble -> when they last said so */
+  private marked = new Map<string, number>();
+  private starved = new Map<string, { at: number; share: number | null }>();
+  private rounds = new Map<string, { n: number; at: number }>();
+  private collectFrom: number | null = null;
+  private stepAt = -Infinity;
+  private quietSince = 0;
+  private recovered = false;
+  /** what the page looked like when tiles were last taken off */
+  private before: { share: number; decoded: number | null } | null = null;
+  private history: (number | undefined)[] = [];
+
+  get active(): boolean {
+    return this.lean || this.ceiling != null;
+  }
+
+  /** this tile is marked for its own stream */
+  own(id: string): boolean {
+    return this.marked.has(id);
+  }
+
+  /** A live tile said `starved` (`share` = the part of its frames it decoded, when the player knows). `live` = the page's live set. */
+  report(id: string, live: ReadonlySet<string>, now: number, share: number | null = null): ShortageStep {
+    if (!live.has(id)) return null;
+    if (this.marked.has(id)) {
+      this.marked.set(id, now);
+      return null;
+    }
+    if (now - this.stepAt < SHED_SETTLE_MS) return null;
+    // a page whose last step did not help is not kept plain by the tiles that go on saying so (the wait runs from that step)
+    if (!this.stalled) this.quietSince = now;
+    this.starved.set(id, { at: now, share });
+    for (const [cam, s] of [...this.starved]) if (now - s.at > SHED_WINDOW_MS || !live.has(cam)) this.starved.delete(cam);
+    const round = this.rounds.get(id);
+    this.rounds.set(id, { n: round && now - round.at <= ROUND_GAP_MS ? round.n + 1 : 1, at: now });
+    this.collectFrom ??= now;
+    const counted = [...live].filter((cam) => !this.marked.has(cam)).length;
+    // every starved tile has its turn to speak before the page is weighed
+    if (this.starved.size < counted && now - this.collectFrom < SHED_COLLECT_MS) return null;
+    this.collectFrom = null; // weighed now; the next report opens the next round
+    if (this.starved.size < wallWide(counted)) {
+      // not the page: the tiles that keep saying so have their own trouble
+      const own = [...this.starved.keys()].filter((cam) => (this.rounds.get(cam)?.n ?? 0) >= STREAM_REPORTS);
+      for (const cam of own) {
+        this.marked.set(cam, this.starved.get(cam)!.at);
+        this.starved.delete(cam);
+        this.rounds.delete(cam);
+      }
+      return own.length ? 'stream' : null;
+    }
+    if (this.stalled) return null;
+    const part = this.starved.size / counted;
+    const known = [...this.starved.values()].map((s) => s.share).filter((s): s is number => s != null);
+    const decoded = known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
+    if (this.before) {
+      const fewer = part < this.before.share - 1e-9;
+      const better = decoded != null && this.before.decoded != null && decoded >= this.before.decoded + SHARE_GAIN;
+      if (!fewer && !better) {
+        // taking tiles off did not help: give that step back and stop
+        this.ceiling = this.history.pop();
+        this.stalled = true;
+        this.before = null;
+        this.settle(now);
+        return 'stalled';
+      }
+    }
+    const next = this.lean ? shedLive(Math.min(counted, this.ceiling ?? counted)) : null;
+    if (this.lean && next == null) return null; // at the floor
+    if (this.recovered) {
+      this.recoverMs = Math.min(RECOVER_MAX_MS, this.recoverMs * 2);
+      this.recovered = false;
+    }
+    this.settle(now);
+    if (!this.lean) {
+      this.lean = true;
+      return 'lean';
+    }
+    this.before = { share: part, decoded };
+    this.history.push(this.ceiling);
+    this.ceiling = next!;
+    return 'shed';
+  }
+
+  /** Called now and then: one step up after `recoverMs` of quiet, and a quiet marked tile loses its mark. True when something changed. */
+  tick(now: number): boolean {
+    let changed = false;
+    for (const [cam, at] of [...this.marked]) {
+      if (now - at >= STREAM_QUIET_MS) {
+        this.marked.delete(cam);
+        changed = true;
+      }
+    }
+    if (now - Math.max(this.quietSince, this.stepAt) < this.recoverMs) return changed;
+    if (!this.active) return changed;
+    if (this.ceiling != null) this.ceiling = this.history.pop();
+    else this.lean = false;
+    this.recovered = true;
+    this.stalled = false;
+    this.before = null;
+    this.settle(now); // and the next step up waits its turn
+    this.quietSince = now;
+    return true;
+  }
+
+  /** "נסה שוב את כולן": the whole budget and the usual look again; judged again once the page settled. */
+  retry(now: number): void {
+    const wait = this.recoverMs;
+    this.reset();
+    this.recoverMs = wait;
+    this.stepAt = now;
+    this.quietSince = now;
+  }
+
+  /** Another page, layout, mode or camera set: nothing learned about the old one applies. */
+  reset(): void {
+    this.lean = false;
+    this.ceiling = undefined;
+    this.marked.clear();
+    this.stalled = false;
+    this.recoverMs = RECOVER_MS;
+    this.starved.clear();
+    this.rounds.clear();
+    this.collectFrom = null;
+    this.stepAt = -Infinity;
+    this.quietSince = 0;
+    this.recovered = false;
+    this.before = null;
+    this.history = [];
+  }
+
+  private settle(now: number): void {
+    this.stepAt = now;
+    this.starved.clear();
+    this.rounds.clear();
+    this.collectFrom = null;
+  }
+}
+
+/** What the shortage state belongs to: the wall's mode and the page's cameras in order (a camera going offline and back is the same
+ * page; another page, tile count, mode or selection is not). */
+export function shortageKey(mode: string, full: boolean, pageIds: readonly string[]): string {
+  return `${mode}|${full ? 1 : 0}|${pageIds.join(',')}`;
 }

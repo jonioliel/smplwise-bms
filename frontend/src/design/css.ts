@@ -94,8 +94,11 @@ export function tokensCss(): string {
   css += '@media (prefers-reduced-transparency: reduce){:root,:root[data-skin]{--sw-sheet-alpha:1 !important;--sw-glass-blur:none;--sw-glass-blur-nav:none;--sw-glass-blur-sheet:none;--sw-backdrop-blur:none}}\n';
   // WALL-PERF-2640: a camera wall on a device short of decoding (live-wall sets <html data-decode-lean> while it is shown): the glass
   // of the chrome around many playing pictures costs decoding capacity (31 tiles: 13.5 pictures a second with it, 22.8 without) - the
-  // translucent layers become their solid twins, as under reduced transparency
-  css += ':root[data-decode-lean],:root[data-decode-lean][data-skin]{--sw-sheet-alpha:1 !important;--sw-glass-blur:none;--sw-glass-blur-nav:none;--sw-perf-blur:none}\n';
+  // translucent layers become solid. Review 13.12 (M6): every blur token is off (the sheet's and the backdrop's too), the token fills
+  // of the glass (the rail / dock / tree fill, the lite tier's glass fill) are the skin's solid surface, and all of it is `!important`
+  // so a custom palette's inline tokens on <html> do not keep the blur on. A skin that paints a panel from a literal of its own keeps
+  // that fill, without the blur.
+  css += ':root[data-decode-lean],:root[data-decode-lean][data-skin]{--sw-sheet-alpha:1 !important;--sw-glass-blur:none !important;--sw-glass-blur-nav:none !important;--sw-glass-blur-sheet:none !important;--sw-backdrop-blur:none !important;--sw-perf-blur:none !important;--sw-popup-blur:none !important;--sw-nav-glass:var(--sw-surface-solid) !important;--sw-perf-glass-bg:var(--sw-surface-solid) !important}\n';
   return css;
 }
 
