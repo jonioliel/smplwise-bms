@@ -355,6 +355,9 @@ interface DeliveryConfig {
   email_users: string[];
   /** MONTHLY-REPORT-EMAIL-2650: the full PDF goes with the e-mail (default on). */
   attach_pdf: boolean;
+  /** Re-review M3: the month's signed recording certificate goes with the PDF - its own switch, off by default; turning it on needs
+   * reports.building (the certificate lists every camera on the site). */
+  attach_certificate: boolean;
 }
 export interface DeliveryRecipient {
   id: string;
@@ -410,8 +413,12 @@ export interface DeliveryAnswer {
   can_enable: boolean;
   /** the caller's own e-mail, masked (the test picker's "to me"); null = none set */
   me_email: string | null;
+  /** re-review M3: this build has the recording certificate (the switch is shown only then) */
+  certificate_available: boolean;
+  /** re-review M3: the caller holds reports.building and may turn the certificate switch on */
+  can_certificate: boolean;
 }
-export type DeliveryEdit = Partial<Pick<DeliveryConfig, 'dom' | 'at' | 'lang' | 'email' | 'whatsapp' | 'users' | 'email_users' | 'attach_pdf'>>;
+export type DeliveryEdit = Partial<Pick<DeliveryConfig, 'dom' | 'at' | 'lang' | 'email' | 'whatsapp' | 'users' | 'email_users' | 'attach_pdf' | 'attach_certificate'>>;
 export const getDelivery = () => get<DeliveryAnswer>('reports/building/delivery');
 export const putDelivery = (body: { config?: DeliveryEdit; enabled?: boolean }) => put<DeliveryAnswer>('reports/building/delivery', body);
 /** 422 `setup_incomplete`: the missing pieces (`details.fields`). */

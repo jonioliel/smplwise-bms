@@ -11,6 +11,7 @@ import re
 from typing import Any
 
 from .bill_pdf_engine import FONT_DIR, MAX_PAGES, MAX_PDF_BYTES, RenderRefused, child_main, render_html_weasyprint, run_report_job
+from .building_report_extra import rtl_numbers as _rtl_numbers  # re-review L3: the shared helper (the mail and WhatsApp text use it too)
 
 
 render_weasyprint = render_html_weasyprint  # CR-PDF-CHILD: the shared WeasyPrint step, under the name this module always had
@@ -34,22 +35,6 @@ def _ltr_marks(text: str) -> str:
     """MONTHLY-REPORT-EMAIL-2650: on a left-to-right page a Hebrew name followed by ": 21 / 19" pulls the colon and the numbers into its
     right-to-left run (the bidirectional algorithm), printing ":אחזקה21 / 19". A left-to-right mark after each Hebrew run ends it."""
     return _HEB_END.sub("\\1\u200e", text)
-
-
-# a number as the report prints it: an optional sign, an optional currency sign, digits with separators, an optional percent sign
-_NUM = re.compile(r"(?<!\w)([+\-\u2212]?[\u20aa$\u20ac]?\d[\d,.]*%?)")
-_LEADS = frozenset("+-\u2212\u20aa$\u20ac")
-
-
-def _rtl_numbers(text: str) -> str:
-    """Review 4: in a right-to-left line a leading "+" / "-" (and a currency sign) is neutral and lands on the far side of the number
-    ("3.6%+", "6.8%-"). A left-to-right mark before every signed number, amount and percentage makes the whole token one left-to-right run
-    (the mark is strong L: the digits become L, the sign between two L's is L): "+3.6%", "-6.8%", "₪1,200". fpdf2 does not honour the
-    isolates (LRI / PDI), so the mark is used, as on the English page."""
-    def mark(m: re.Match[str]) -> str:
-        t = m.group(1)
-        return "\u200e" + t if t[0] in _LEADS or t.endswith("%") else t
-    return _NUM.sub(mark, text)
 
 
 def _fpdf2_pass(model: dict[str, Any], max_pages: int, total: int | None) -> tuple[bytes, int]:

@@ -98,6 +98,7 @@ MAX_MESSAGE_BYTES = 64 * 1024
 MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
 MAX_MESSAGE_WITH_ATTACHMENT_BYTES = MAX_MESSAGE_BYTES + (MAX_ATTACHMENT_BYTES * 4) // 3 + 256 * 1024
 MAX_NOTIFICATION_S = 45.0                          # all recipients of one notification together: past this the rest wait for a retry
+MAX_ATTACHMENT_NAME = 120                          # re-review M1: the longest file name an attachment may carry
 WORKER_QUEUE_MAX = 200                             # dispatches waiting for the e-mail worker thread
 ALLOW_LOOPBACK_HOST = False                        # tests only: the validator refuses loopback / link-local hosts
 CHANNEL_DOWN_AFTER_S = 15 * 60
@@ -531,6 +532,14 @@ def update_email(conn: Any, data_dir: Path, body: dict[str, Any], actor_user_id:
 
 # ---------------------------------------------------------------- the message
 
+def attachment_name_ok(name: Any) -> bool:
+    """Re-review M1: the one file-name rule of an attachment, checked by `build_message` and by every caller that takes a name from
+    another module before the send (a refused name inside the send would fail the whole message as `invalid`): a non-empty ASCII
+    string of at most MAX_ATTACHMENT_NAME characters with no path separator, quote, line break or NUL."""
+    return (isinstance(name, str) and 0 < len(name) <= MAX_ATTACHMENT_NAME and name.isascii()
+            and not any(c in name for c in '/\\"\r\n\0'))
+
+
 @dataclass(frozen=True)
 class Attachment:
     """MONTHLY-REPORT-EMAIL-2650: one file sent with a message. The name is ASCII only (it is built by the caller, never from user text)."""
@@ -701,7 +710,7 @@ def build_message(cfg: MailConfig, to: str, r: Rendered) -> EmailMessage:
         msg.set_content(r.text, charset="utf-8", cte="base64")
         msg.add_alternative(r.html, subtype="html", charset="utf-8", cte="base64")
         for a in r.attachments:  # MONTHLY-REPORT-EMAIL-2650: the report's PDF
-            if len(a.data) > MAX_ATTACHMENT_BYTES or not a.filename.isascii() or not a.filename or any(c in a.filename for c in '/\\"\r\n\0'):
+            if len(a.data) > MAX_ATTACHMENT_BYTES or not attachment_name_ok(a.filename):
                 raise MailError("too_large" if len(a.data) > MAX_ATTACHMENT_BYTES else "invalid")
             msg.add_attachment(a.data, maintype=a.maintype, subtype=a.subtype, filename=a.filename)
         size = len(msg.as_bytes())

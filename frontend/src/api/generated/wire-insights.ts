@@ -19,6 +19,7 @@ export interface DeliveryConfig {
   users: string[];
   email_users: string[];
   attach_pdf: boolean;
+  attach_certificate: boolean;
   enabled: boolean;
   enabled_at: string | null;
 }
@@ -74,6 +75,8 @@ export interface DeliveryRetryAnswer {
   next_send: string | null;
   can_enable: boolean;
   me_email: string | null;
+  certificate_available: boolean;
+  can_certificate: boolean;
   queued: number;
 }
 
@@ -117,6 +120,8 @@ export interface DeliveryView {
   next_send: string | null;
   can_enable: boolean;
   me_email: string | null;
+  certificate_available: boolean;
+  can_certificate: boolean;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */

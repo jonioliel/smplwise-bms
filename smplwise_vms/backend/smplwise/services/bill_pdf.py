@@ -19,6 +19,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import math
 import os
 import re
 import signal
@@ -70,10 +71,15 @@ class _Limits:
 
 
 def _env_number(name: str, default: float, low: float, high: float) -> float:
+    """An operator's number from the environment, clamped to [low, high]. Re-review L4 (MONTHLY-REPORT-EMAIL-2650): empty, unreadable,
+    nan or infinite falls back to `default` (nan passed the clamp, and `int(nan)` failed the render)."""
     try:
-        return min(max(float(os.environ.get(name, default)), low), high)
-    except ValueError:
+        v = float(os.environ.get(name, default))
+    except (TypeError, ValueError):
         return default
+    if not math.isfinite(v):
+        return default
+    return min(max(v, low), high)
 
 
 def _limits(timeout_s: float | None, engine: str | None) -> _Limits:

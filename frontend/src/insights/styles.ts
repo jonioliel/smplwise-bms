@@ -272,6 +272,9 @@ export const insightCss = css`
   .opts label { flex-wrap: wrap; }
   .opts label .muted { font-size: var(--sw-fs-sm); }
   .sw.opt { border-block-start: 1px solid var(--sw-border); }
+  .sw.opt + .sw.opt { border-block-start: 0; }
+  .sw .sub { display: grid; gap: 2px; min-inline-size: 0; }
+  .sw .sub .muted { font-size: var(--sw-fs-sm); }
   /* the shared table inside a report section or the delivery card: the card's quiet header band, never wider than the card */
   .rs sw-table, [data-delivery] sw-table { --sw-table-min: 0; --sw-table-head-bg: var(--sw-surface-2); }
   [data-delivery] sw-table { border-block: 1px solid var(--sw-border); }

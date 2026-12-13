@@ -164,6 +164,7 @@ The card shows the next send. Tests cover January, July and the two DST nights, 
 - Both switches are off by default, like every insight module:
   - the report: `reports.building.enabled`;
   - the delivery: `enabled: false`.
+- The recording certificate has its own switch on the delivery, `attach_certificate`, off by default (re-review M3, 11.3).
 - A delivery first set up from 2.64.0 on attaches the PDF by default. A delivery stored by 2.63 reads "attach" as off. Either way it is
   a switch on the card.
 - Nothing new is sent on a site until a manager turns it on:
@@ -215,7 +216,9 @@ So the next number is **0238**.
     and prints no box.
 - **RECORDING-CERT-2650 attachment hook:** nothing to resolve. `insights_delivery.certificate_of` imports
   `services.recording_certificate` lazily and calls its `attachment(db, settings, month, lang)`; on a build without that module the
-  report goes alone (10.13). After the merge, run `tests/test_monthly_report_review_2650.py -k certificate` and
+  report goes alone (10.13). Since the re-review it also reads that module's public `newest_for_month(conn, month)` (its `complete`
+  field) to know whether the month's final certificate exists (11.4); a module without it means "unknown", and nothing is waited for.
+  After the merge, run `tests/test_monthly_report_review_2650.py -k "certificate or switch"` and
   `tests/test_recording_certificate_2650.py` together once.
 - **Shared files:**
   - `error_text_en.json`: two lines appended at the end. Keep both sides.
@@ -386,6 +389,7 @@ The lead's decisions, item by item. New tests are in `tests/test_monthly_report_
   - within the first 7 days of the next month it is sent late, and the log marks it "נשלח באיחור" (`late` on the row);
   - after day 7 its rows are recorded `skipped / missed`, which "send again" can still queue.
 - The search reaches at most one month back.
+- Re-review L2 (11.5): only when the delivery was on with a complete setup since before that month's send time.
 
 ### 10.8 Cost split
 
@@ -555,3 +559,160 @@ NOT_RUN:
   the layout test and the fallback read-back;
 - the hook tests against the real RECORDING-CERT-2650 module (they use a stand-in; see the merge note in section 7);
 - the render time on the installation's own hardware.
+
+## 11. Re-review fixes (Fable re-review of `0770f711d`: 0 CRITICAL, 0 HIGH, 3 MEDIUM, 5 LOW)
+
+The re-review confirmed HIGH #1 (no automatic resend of a report the server may have taken) fixed on every path. The lead decided each
+finding; all are fixed on this branch except L5 (out of scope).
+
+### 11.1 M1: one file-name rule for every attachment
+
+- `notify_email.attachment_name_ok(name)` is the one rule: a non-empty ASCII string of at most 120 characters (`MAX_ATTACHMENT_NAME`),
+  with no `/`, `\`, `"`, CR, LF or NUL.
+- `build_message` refuses a file with a bad name (`MailError("invalid")`) by this rule, as before.
+- `certificate_of` now checks the same rule. A bad name is logged and the certificate is dropped, so the report goes alone. Before, a
+  bad name passed `certificate_of`, then `build_message` refused the whole message and the month failed for every recipient.
+- Tests: `test_one_file_name_rule_for_every_attachment` (the rule, and that the send refuses exactly what is dropped) and
+  `test_without_a_usable_certificate_the_report_goes_alone_and_says_so[name0..name7]`: empty, `a/b.pdf`, `a\b.pdf`, `a"b.pdf`,
+  `a\r\nb.pdf`, NUL, a 125-character name, a Hebrew name.
+
+### 11.2 M2: the janitor pass has a budget
+
+- One pass makes at most **one row's heavy step**: a report render, or a certificate pull, that the pass has not made yet. The next
+  row that needs another one is handed back exactly as it was before the claim (`_release`: status, reason, `finished_at`; `attempts`
+  untouched) and counted as `deferred`. The next pass takes it first (its `not_before` is unchanged).
+- A pass takes **no further row after 90 s** (`PASS_BUDGET_S`). The rows left are not touched and stay due.
+- Rows that reuse this pass's render and pull still go out in the same pass (the notification addresses share one report).
+- Nothing is lost: a handed-back row is `queued` / `held` / `retry` as before. Nothing is sent twice: the row is released only while
+  it is still this pass's claim, before `_begin_send`.
+- Tests: `test_one_pass_makes_one_heavy_step_and_hands_the_next_row_back_untouched` (two distinct reports: pass 1 renders one and
+  defers the other, pass 2 sends it; every recipient once) and `test_a_pass_takes_no_more_rows_once_it_has_run_its_time` (a stand-in
+  clock).
+- The janitor runs the delivery once a minute, so ten distinct reports (people with other permissions or another language) go out
+  over about ten minutes. `test_notify_lang_senders_2520.py::test_the_report_language_may_be_each_recipients_own` now runs two passes
+  (an English and a Hebrew report).
+
+### 11.3 M3: the certificate is its own switch, off by default
+
+- New delivery setting `attach_certificate`, "צרף תעודת הקלטה חודשית" / "Attach the monthly recording certificate". It is off by
+  default and stored as a boolean; anything other than `true` reads as off.
+- The switch's note says what it means: "התעודה החתומה מפרטת את כל המצלמות באתר, גם מצלמות שהדוח לא כולל." / "The signed certificate
+  lists every camera on the site, including cameras the report leaves out."
+- **Who may turn it on:** only a holder of `reports.building` (403 otherwise, audited as denied). Turning it off needs only the card's
+  own permission (`insights.manage`). The card shows the switch locked, with the reason, to someone without the permission
+  (`can_certificate` in the view).
+- **Where it is offered:** only in a build that has the recording certificate (`certificate_available` in the view). A build without it
+  refuses to turn it on (422 on `attach_certificate`), and a switch left on there sends the report alone with no note.
+- It goes only with the report PDF. With the PDF off, the switch is locked and says why, and nothing is pulled.
+- The test send follows the switch.
+- Wire: `DeliveryConfig.attach_certificate`, `DeliveryView.certificate_available`, `DeliveryView.can_certificate` (generated types
+  regenerated).
+- Tests: `test_the_certificate_is_its_own_switch_off_by_default_and_only_a_report_reader_turns_it_on`,
+  `test_without_the_certificate_in_the_build_the_switch_is_not_offered_and_cannot_be_turned_on`,
+  `test_a_switch_left_on_in_a_build_without_the_certificate_sends_the_report_alone_without_a_note[absent|no_hook]`; frontend unit
+  "re-review M3 / L1 ..." and three evidence tests "re-review M3: ..." (hidden without the certificate; off by default, says every
+  camera, saves `attach_certificate: true`, locked with the PDF off; locked without the permission).
+- Evidence: `docs/evidence/MONTHLY-REPORT-EMAIL-2650/ui/delivery-certificate-{1440-light,390-light,390-dark}.png` (the PDF row and
+  the certificate row).
+
+### 11.4 L1: the month waits for its final certificate, then decides once
+
+- **Ready** means the month has a final certificate: `recording_certificate.newest_for_month(conn, month)` answers a row with
+  `complete` set. The automatic job issues it after the month's last checked night. A final one a manager issued by hand counts too,
+  because it is the one the pull attaches (the module orders final before interim).
+- With the switch on and the month not yet decided:
+  - not ready and less than 6 h (`CERT_WAIT_S`) after the month's scheduled send time: the row is held `certificate_wait` and looked at
+    again every 15 min (`CERT_LOOK_S`), the last look exactly at the end of the 6 h. Nothing is rendered or sent; no attempt counts;
+  - otherwise the month is **decided once**: `attach` if the final certificate was pulled and fits, else not. The decision is stored
+    in the settings key `insights.delivery.certificate` (`{month: {attach, why, at}}`, the newest 6 months kept). The first decision
+    stored wins.
+- Every later row of the month follows the decision, so every recipient gets the same attachments:
+  - decided "attach" but this row's pull fails: the row is tried again (`retry / certificate_unavailable`); on its last attempt it
+    goes without the certificate, and the mail says so;
+  - decided "not attached": no pull; the mail says the certificate was not ready yet (`why = not_ready`), or that it is not attached
+    this time (`why = unusable`, it existed but could not go along). Both add "אפשר להוריד אותה ב-Arx." / "it can be downloaded in
+    Arx."
+- Readiness unknown (a certificate module without `newest_for_month`, or an unreadable state): nothing is waited for; the pull
+  decides.
+- The test send never waits; it attaches the certificate if one can be pulled now, else it says so.
+- New ledger reasons with words (he + en): `certificate_wait`, `certificate_unavailable`.
+- Tests: `test_the_month_waits_for_its_final_certificate_then_every_recipient_gets_it`,
+  `test_after_six_hours_without_its_certificate_the_month_goes_without_it_and_says_so_once_for_all` (a row of the same month sent
+  later, after the certificate arrived, still goes without it), `test_a_failed_pull_in_a_month_that_carries_the_certificate_is_tried_again_not_sent_different`.
+
+### 11.5 L2: no late month for a setup finished later
+
+- New settings key `insights.delivery.ready_since`: since when the delivery has been on (`enabled` with `enabled_at`) with a complete
+  setup (`setup_problems` empty: channel, mail, recipients, the report switch). Every pass notes it before `missed()`; it is written
+  only when the state changes and cleared when the setup stops being complete.
+- `missed()` catches a month up only if `ready_since` is set and not later than that month's send time. A month the site could not send
+  at its time is never sent late, and is not recorded `missed` either.
+- An existing site keeps its behaviour after the first pass of the new code: the stamp starts then. A month whose send time fell
+  before the first pass of the upgraded add-on is not caught up (at most one month, only when the server was down over the send time
+  across the upgrade).
+- Tests: `test_a_month_is_never_sent_late_because_the_setup_was_completed_after_its_send_time`,
+  `test_a_month_is_caught_up_only_if_the_delivery_was_ready_before_its_send_time`; the three missed-month tests of 10.7 seed the stamp.
+
+### 11.6 L3: one shared sign helper
+
+- `_NUM`, `_LEADS` and `rtl_numbers` moved to `building_report_extra.py` (pure text). The fallback engine imports it (under its old
+  name `_rtl_numbers`), and the mail and WhatsApp text (`_signs_ltr`) import it from there; no private import across modules.
+- Test: `test_the_sign_helper_is_one_shared_function`.
+
+### 11.7 L4: a broken render-time setting falls back safely
+
+- `bill_pdf._env_number` (used by both the bill and the report time budgets) returns the default for an empty, unreadable, nan or
+  infinite value. Before, `nan` passed the clamp. This changes the bill's reading too: `inf` used to clamp to the upper bound, it now
+  reads as the default.
+- Test: `test_a_broken_render_time_setting_falls_back_to_60_s[nan|NaN|inf|-inf|1e999|empty|spaces|abc|60s]`.
+
+### 11.8 L5: out of scope
+
+- The installation's notification-mail queue (`notify_email` outbox) does not honour `MailError.may_have_left`, so a timeout after the
+  closing dot can resend an alert mail. It does not touch the monthly report; follow-up row for the notification queue.
+
+### 11.9 Results (13.12.2026, workstation)
+
+Backend (final code):
+
+| run | result |
+|---|---|
+| limiter run, 9 files: review, email, notify_lang_senders, insight215_slice3, util3_delivery, insights_hold, fix_core3, insight215_report, bill_pdf | 279 test entries: 248 passed, 28 skipped (WeasyPrint and poppler not on this PC, one POSIX-only limit), 1 failed, 2 errors. The failure was `test_notify_lang_senders_2520.py::test_the_report_language_may_be_each_recipients_own`: two languages are two reports, and M2 now sends the second one on the next pass. The test was changed to say so (two passes); rerun 15 / 15 passed. The 2 errors are one `test_bill_pdf.py::test_logo_refusals[...logo_too_large]` case, at setup and teardown: its test id is longer than the Windows environment limit (`PYTEST_CURRENT_TEST`, 32767 characters). That test file is unchanged; the error is Windows-only and not caused by this round |
+| `test_monthly_report_review_2650.py` alone | 73 passed |
+| `test_janitor.py` + `test_notify_email.py` | 67 passed |
+| `test_notify_lang_senders_2520.py` after the test change | 15 passed |
+
+`ruff check` on every changed backend file and test: all checks passed.
+
+Static checks, exit 0: `gen_wire_types.py --check` (after regenerating `wire-insights.ts`), `wire_ratchet.py` (895, equal to the
+baseline), `i18n_missing_keys.mjs`.
+
+Frontend:
+
+| check | result |
+|---|---|
+| `tsc` app + tests (limiter) | exit 0, exit 0 |
+| `eslint` on the 6 changed source files | exit 0 |
+| unit `tests/unit-insights.spec.ts` | 17 passed (including "re-review M3 / L1") |
+| `vite build` | exit 0 |
+| evidence `tests/evidence-insights.spec.ts`, desktop + mobile, 2 workers (11.4 min under load) | 70 tests: 60 passed, 6 skipped (screenshot tests without `SW_SHOTS_DIR`), 4 failed. The 3 new "re-review M3" tests passed in both projects. The 4 failures are older delivery-card tests, each in one project only (desktop: "the PDF attachment is a choice", "send a test now", "without system.configure the switch stays locked"; mobile: "the monthly delivery stays off until it is set up"). In all four, the delivery card was not on the page within the 5 s wait ("element(s) not found"); each passed in the other project. This looks like load, but it is not confirmed: rerun pending (11.10) |
+| screenshots `-g "shots 2650 certificate switch"` | 1 passed; 3 new pictures `ui/delivery-certificate-*.png` |
+
+NOT_RUN: the runner gate; the lab; a real SMTP server; the hook against the real RECORDING-CERT-2650 module (stand-ins are used; see
+section 7).
+
+### 11.10 State at 13.12 17:35 (Israel time; the PC goes offline for a few hours)
+
+- **Done:** M1, M2, M3, L1, L2, L3, L4 in code with tests; L5 noted (11.8); wire types regenerated; change note and registry updated.
+  The backend suites and the frontend type checks, unit specs and build are green (11.9).
+- **Left:**
+  - rerun the 4 evidence tests that failed by timeout under load (11.9), in both projects;
+  - if they pass: drop "WIP" (a commit that updates 11.9 and this section) and report the head to the lead for the train;
+  - if one fails again: find the cause before anything else.
+- **Next command** (from `frontend/`, through the limiter):
+
+```bash
+bash C:/Users/jon/AppData/Local/Temp/claude/s/535835447461/scratchpad/run_heavy.sh npx playwright test tests/evidence-insights.spec.ts \
+  -g "the PDF attachment is a choice|send a test now|without system.configure the switch stays locked|stays off until it is set up" \
+  --project=desktop --project=mobile --workers=2 --reporter=line
+```

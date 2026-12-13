@@ -22,6 +22,7 @@ class DeliveryConfig(WireModel):
     users: list[str]
     email_users: list[str]
     attach_pdf: bool
+    attach_certificate: bool  # re-review M3: the month's signed recording certificate goes with the PDF (its own switch, off by default)
     enabled: bool
     enabled_at: str | None
 
@@ -92,6 +93,8 @@ class DeliveryView(WireModel):
     next_send: str | None
     can_enable: bool
     me_email: str | None
+    certificate_available: bool  # this build has the recording certificate (the switch is offered only then)
+    can_certificate: bool  # the caller holds reports.building and may turn the certificate switch on
 
 
 class DeliveryRetryAnswer(DeliveryView):

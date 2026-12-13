@@ -240,7 +240,9 @@ def _delivery_out(conn: sqlite3.Connection, principal: Principal) -> dict[str, A
     from ..services.notify_email import mask_address
 
     own = dl.own_address(conn, principal.user_id)  # MONTHLY-REPORT-EMAIL-2650: the test picker's "to me" (masked)
-    return {**dl.view(conn, now_ts()), "can_enable": authorize(conn, principal, ic.CONFIGURE, INSTALLATION).allowed, "me_email": mask_address(own) if own else None}
+    return {**dl.view(conn, now_ts()), "can_enable": authorize(conn, principal, ic.CONFIGURE, INSTALLATION).allowed, "me_email": mask_address(own) if own else None,
+            # re-review M3: the certificate switch is offered only in a build that has it, and only a reports.building holder may turn it on
+            "certificate_available": dl.certificate_available(), "can_certificate": authorize(conn, principal, ic.REPORT, INSTALLATION).allowed}
 
 
 @router.get("/reports/building/delivery", **wire(W.DeliveryView))
@@ -264,6 +266,8 @@ def put_delivery(body: DeliveryIn, principal: Principal = Depends(current_princi
     try:
         edit = dl.validate(body.config or {}, conn)
         before = dl.load(conn)
+        if edit["attach_certificate"] and not before["attach_certificate"]:
+            require(conn, principal, ic.REPORT, INSTALLATION)  # re-review M3: the certificate lists every camera - a report reader decides
         cfg = dl.save(conn, edit, body.enabled, principal.user_id, now_ts())
     except dl.Invalid as e:
         if e.code == "setup_incomplete":
@@ -271,7 +275,7 @@ def put_delivery(body: DeliveryIn, principal: Principal = Depends(current_princi
         raise field_error(ic.MESSAGES["validation"]["he"], e.fields[:40], extra={"message_en": ic.MESSAGES["validation"]["en"]}) from None
     audit(conn, actor=principal, action="reports.building.delivery.update", decision="allowed", resource_type="building_report_delivery", resource_id="delivery",
           details={"enabled": cfg["enabled"], "was_enabled": before["enabled"], "email": cfg["email"], "whatsapp": cfg["whatsapp"], "users": len(cfg["users"]),
-                   "email_users": len(cfg["email_users"]), "attach_pdf": cfg["attach_pdf"], "dom": cfg["dom"], "at": cfg["at"]})
+                   "email_users": len(cfg["email_users"]), "attach_pdf": cfg["attach_pdf"], "attach_certificate": cfg["attach_certificate"], "dom": cfg["dom"], "at": cfg["at"]})
     return _delivery_out(conn, principal)
 
 

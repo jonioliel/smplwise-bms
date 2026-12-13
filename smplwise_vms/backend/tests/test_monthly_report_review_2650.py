@@ -16,6 +16,7 @@
     unknown kind or source in the layout prints a generic label."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import smtplib
@@ -27,10 +28,11 @@ from conftest import as_user, bind
 from fake_smtp import FakeSMTP
 from insight215_fixtures import API, NOW, switch
 import test_monthly_report_email_2650 as base
-from test_insight215_slice3 import _fake_enabled_at, ts
+from test_insight215_slice3 import _fake_enabled_at, put, ts
 from test_monthly_report_email_2650 import FAKE_PDF, NOTIFY, SEND, _camera, _model, _offline, enable, ledger, post, set_email
 
 from smplwise.db import get_setting, set_setting
+from smplwise.services.timeutil import iso_utc
 from smplwise.services import building_report as br
 from smplwise.services import building_report_extra as extra
 from smplwise.services import insights_common as ic
@@ -364,9 +366,16 @@ def test_a_chosen_person_who_lost_the_permission_is_listed_by_name_only(w, box):
 
 # ---------------------------------------------------------------- 7. a month missed while the server was down
 
+def _ready_since(w, when: str) -> None:
+    """Re-review L2: the delivery has been on with a complete setup since `when` (what the passes before the outage would have noted)."""
+    with w["db"].connection() as conn:
+        set_setting(conn, dl.READY_KEY, when)
+
+
 def test_a_month_missed_while_the_server_was_down_goes_out_late_in_the_first_seven_days(w, box):
     enable(w, dom=28, at="23:00")
     _fake_enabled_at(w, "2026-08-01T00:00:00Z")
+    _ready_since(w, "2026-08-01T00:00:00Z")
     with w["db"].connection() as conn:
         set_setting(conn, dl.STATE_KEY, json.dumps({"planned": "2026-08"}))  # August went out on 28.9; the server was down from 28.10 22:00
     dl.process(w["db"], ts(2026, 11, 3, 8, 0))  # back on 3.11: September (due 28.10 23:00) is sent now, late
@@ -384,6 +393,7 @@ def test_a_month_missed_while_the_server_was_down_goes_out_late_in_the_first_sev
 def test_a_missed_month_found_after_the_seventh_day_is_recorded_not_sent(w, box):
     enable(w, dom=28, at="23:00")
     _fake_enabled_at(w, "2026-08-01T00:00:00Z")
+    _ready_since(w, "2026-08-01T00:00:00Z")
     with w["db"].connection() as conn:
         set_setting(conn, dl.STATE_KEY, json.dumps({"planned": "2026-08"}))
     dl.process(w["db"], ts(2026, 11, 9, 8, 0))  # back on 9.11: too late for September
@@ -397,8 +407,44 @@ def test_a_missed_month_found_after_the_seventh_day_is_recorded_not_sent(w, box)
 def test_no_missed_month_before_the_delivery_was_enabled(w, box):
     enable(w, dom=28, at="23:00")
     _fake_enabled_at(w, "2026-11-01T00:00:00Z")  # turned on after the October send time
+    _ready_since(w, "2026-08-01T00:00:00Z")
     with w["db"].connection() as conn:
         assert dl.missed(conn, ts(2026, 11, 3, 8, 0)) is None
+
+
+def _no_mail_setup(monkeypatch):
+    monkeypatch.setattr(ne, "load_config", lambda conn, data_dir=None: None)
+
+
+def test_a_month_is_never_sent_late_because_the_setup_was_completed_after_its_send_time(w, box, monkeypatch):
+    box_cfg = ne.load_config(None)  # the fake mail setup of `box`
+    enable(w, dom=28, at="23:00")
+    _fake_enabled_at(w, "2026-08-01T00:00:00Z")
+    with w["db"].connection() as conn:
+        set_setting(conn, dl.STATE_KEY, json.dumps({"planned": "2026-08"}))
+    _no_mail_setup(monkeypatch)
+    dl.process(w["db"], ts(2026, 10, 20, 8, 0))  # on, but the mail is not set up: not ready
+    with w["db"].connection(mode="read") as conn:
+        assert (get_setting(conn, dl.READY_KEY, "") or "") == ""
+    monkeypatch.setattr(ne, "load_config", lambda conn, data_dir=None: box_cfg)  # the mail set up on 3.11, after the 28.10 send time
+    dl.process(w["db"], ts(2026, 11, 3, 8, 0))
+    assert box == [] and ledger(w) == [], "September is not sent late (nor recorded as missed): the site could not send it on 28.10"
+    with w["db"].connection(mode="read") as conn:
+        assert get_setting(conn, dl.READY_KEY, "") == "2026-11-03T08:00:00Z", "ready from now on"
+    dl.process(w["db"], ts(2026, 11, 28, 21, 1))  # 28.11 23:01 local: October, on time
+    assert {r["month"] for r in ledger(w)} == {"2026-10"} and len(box) == 2
+
+
+def test_a_month_is_caught_up_only_if_the_delivery_was_ready_before_its_send_time(w, box, monkeypatch):
+    enable(w, dom=28, at="23:00")
+    _fake_enabled_at(w, "2026-08-01T00:00:00Z")
+    with w["db"].connection() as conn:
+        set_setting(conn, dl.STATE_KEY, json.dumps({"planned": "2026-08"}))
+    dl.process(w["db"], ts(2026, 10, 20, 8, 0))  # a pass before the outage notes the complete setup
+    with w["db"].connection(mode="read") as conn:
+        assert get_setting(conn, dl.READY_KEY, "") == "2026-10-20T08:00:00Z"
+    dl.process(w["db"], ts(2026, 11, 3, 8, 0))  # the server was down over the 28.10 send time
+    assert {(r["month"], r["status"]) for r in ledger(w)} == {("2026-09", "sent")} and len(box) == 2
 
 
 # ---------------------------------------------------------------- 8, 9: the cost split and the subject
@@ -442,7 +488,8 @@ def test_every_reason_the_ledger_can_hold_has_words_in_both_languages():
     reasons = set(re.findall(r'(?:return |_finish\([^\n]*?)"(?:failed|skipped|held|retry|sent)", "([a-z_]+)"', src))  # _finish(...), the senders' (status, reason)
     assert {"channel_unavailable", "provider_refused", "unknown_outcome", "no_address", "email_not_configured"} <= reasons, reasons
     reasons |= set(dl.RETRYABLE_SKIPS) | set(dl.HOLD_REASONS) | {"claimed", "unknown_outcome", "restart_before_send", "not_sent", "manual_retry", "internal", "missed",
-                                                                   "not_chosen", "channel_off", "delivery_off", "report_off", "send_hours"}
+                                                                   "not_chosen", "channel_off", "delivery_off", "report_off", "send_hours",
+                                                                   "certificate_unavailable"}
     he = (FRONTEND / "i18n" / "insights.ts").read_text(encoding="utf-8")
     en = (FRONTEND / "i18n" / "lang" / "en" / "i18n" / "insights.ts").read_text(encoding="utf-8")
     model = (FRONTEND / "insights" / "model.ts").read_text(encoding="utf-8")
@@ -545,14 +592,16 @@ def test_the_fallback_pdf_names_the_empty_sections_once_and_prints_no_no_data_ro
     assert "Unexplained door openings, Incidents" in text
 
 
-# ---------------------------------------------------------------- 2.64.0: the recording certificate goes along when that row is in the build
+# ---------------------------------------------------------------- 2.64.0: the recording certificate (its own switch, re-review M1 / M3 / L1)
 
 CERT_MODULE = "smplwise.services.recording_certificate"
 CERT = b"%PDF-1.7 fake signed recording certificate"
 
 
-def _cert_module(monkeypatch, attachment) -> None:
-    """Stands in for RECORDING-CERT-2650's module (the same release); `attachment` None = a module without the hook, "absent" = no module."""
+def _cert_module(monkeypatch, attachment, ready=None) -> None:
+    """Stands in for RECORDING-CERT-2650's module (the same release). `attachment` None = a module without the hook, "absent" = no module.
+    `ready` None = no `newest_for_month` (readiness unknown: nothing is waited for); else a callable (month) -> bool, the month's newest
+    certificate covers the whole month."""
     import sys
     import types
 
@@ -565,19 +614,66 @@ def _cert_module(monkeypatch, attachment) -> None:
     mod = types.ModuleType(CERT_MODULE)
     if attachment is not None:
         mod.attachment = attachment
+    if ready is not None:
+        mod.newest_for_month = lambda conn, month: {"id": "c1", "complete": 1} if ready(month) else None
     monkeypatch.setitem(sys.modules, CERT_MODULE, mod)
     monkeypatch.setattr(pkg, "recording_certificate", mod, raising=False)
 
 
-def test_the_months_recording_certificate_goes_along_when_that_row_is_in_the_build(w, box, monkeypatch):
+def _good(db, settings, month, lang="he"):
+    return f"recording-certificate-{month}-abcd-{lang}.pdf", CERT
+
+
+def _cert_on(w, user: str | None = None):
+    return put(w, {"config": {"attach_certificate": True}}, user)
+
+
+def _mira_manages_only(w) -> None:
+    """mira holds insights.manage (the card) but not reports.building."""
+    w["c"].get(f"{API}/me", headers=as_user("mira"))
+    r = w["c"].post(f"{API}/access/roles", json={"name": "Insights settings only", "permissions": ["insights.manage"], "sensitive": []})
+    assert r.status_code in (200, 201), r.text
+    b = w["c"].post(f"{API}/access/bindings", json={"subject_kind": "user", "subject_id": "dev-mira", "role_id": r.json()["id"], "scope_type": "installation", "scope_id": "*"})
+    assert b.status_code == 201, b.text
+
+
+def test_the_certificate_is_its_own_switch_off_by_default_and_only_a_report_reader_turns_it_on(w, box, monkeypatch):
+    asked: list[str] = []
+    _cert_module(monkeypatch, lambda db, settings, month, lang="he": asked.append(month) or _good(db, settings, month, lang))
+    view = enable(w)
+    assert view["config"]["attach_certificate"] is False and view["certificate_available"] is True and view["can_certificate"] is True
+    dl.process(w["db"], SEND, settings=w["settings"])
+    assert len(box) == 2 and all([a.data for a in m.r.attachments] == [FAKE_PDF] for m in box) and asked == [], "off: never asked for"
+    assert all("תעודת ההקלטה" not in m.r.text for m in box)
+    _mira_manages_only(w)
+    mine = w["c"].get(f"{API}/reports/building/delivery", headers=as_user("mira")).json()
+    assert mine["can_certificate"] is False
+    assert _cert_on(w, "mira").status_code == 403
+    assert w["c"].get(f"{API}/reports/building/delivery").json()["config"]["attach_certificate"] is False
+    on = _cert_on(w)
+    assert on.status_code == 200 and on.json()["config"]["attach_certificate"] is True
+    off = put(w, {"config": {"attach_certificate": False}}, "mira")
+    assert off.status_code == 200 and off.json()["config"]["attach_certificate"] is False, "turning it off needs only the card"
+
+
+def test_without_the_certificate_in_the_build_the_switch_is_not_offered_and_cannot_be_turned_on(w, box, monkeypatch):
+    _cert_module(monkeypatch, "absent")
+    view = enable(w)
+    assert view["certificate_available"] is False
+    r = _cert_on(w)
+    assert r.status_code == 422 and "attach_certificate" in json.dumps(r.json())
+
+
+def test_the_months_recording_certificate_goes_along_when_the_switch_is_on(w, box, monkeypatch):
     enable(w)
     asked: list[tuple[str, str]] = []
 
     def attachment(db, settings, month, lang="he"):
         asked.append((month, lang))
-        return f"recording-certificate-{month}-abcd-{lang}.pdf", CERT
+        return _good(db, settings, month, lang)
 
     _cert_module(monkeypatch, attachment)
+    assert _cert_on(w).status_code == 200
     dl.process(w["db"], SEND, settings=w["settings"])
     assert len(box) == 2 and asked == [("2026-09", "he")], "one pull per month and language in a pass"
     for m in box:
@@ -590,30 +686,172 @@ def test_the_months_recording_certificate_goes_along_when_that_row_is_in_the_bui
     assert [a.data for a in box[-1].r.attachments] == [FAKE_PDF, CERT], "the test send shows the same mail"
 
 
-@pytest.mark.parametrize("variant", ["absent", "no_hook", "none", "raises", "not_pdf", "too_big"])
-def test_without_a_usable_certificate_the_report_goes_alone(w, box, monkeypatch, variant):
+BAD_NAMES = ["", "a/b.pdf", "a\\b.pdf", 'a"b.pdf', "a\r\nb.pdf", "a\0b.pdf", "c" * 121 + ".pdf", "תעודה.pdf"]
+
+
+def test_one_file_name_rule_for_every_attachment():
+    assert ne.attachment_name_ok("recording-certificate-2026-09-abcd-he.pdf") and ne.attachment_name_ok("c" * 120)
+    for name in [*BAD_NAMES, None, 5]:
+        assert not ne.attachment_name_ok(name), repr(name)
+    cfg = ne.MailConfig("smtp.example.com", 587, "starttls", "arx-user", "arx@example.com", NOTIFY, "", "x")
+    for name in BAD_NAMES:
+        with pytest.raises(ne.MailError) as e:
+            ne.build_message(cfg, NOTIFY[0], ne.Rendered("s", "t", "<p>t</p>", (ne.Attachment(name, CERT),)))
+        assert e.value.kind == "invalid" and not e.value.transient, "the send refuses exactly what certificate_of drops"
+
+
+@pytest.mark.parametrize("variant", ["none", "raises", "not_pdf", "too_big", *[f"name{i}" for i in range(len(BAD_NAMES))]])
+def test_without_a_usable_certificate_the_report_goes_alone_and_says_so(w, box, monkeypatch, variant):
     enable(w)
 
     def boom(*a, **k):
         raise RuntimeError("the certificate PDF cannot be made now")
 
-    hooks = {"absent": "absent", "no_hook": None, "none": lambda *a, **k: None, "raises": boom, "not_pdf": lambda *a, **k: ("c.pdf", b"not a pdf"),
-             "too_big": lambda *a, **k: ("c.pdf", CERT)}
+    hooks = {"none": lambda *a, **k: None, "raises": boom, "not_pdf": lambda *a, **k: ("c.pdf", b"not a pdf"), "too_big": lambda *a, **k: ("c.pdf", CERT)}
+    hooks.update({f"name{i}": (lambda n: lambda *a, **k: (n, CERT))(n) for i, n in enumerate(BAD_NAMES)})
     if variant == "too_big":
         monkeypatch.setattr(ne, "MAX_ATTACHMENT_BYTES", len(FAKE_PDF) + 5)  # the report fits; report + certificate would not
-    _cert_module(monkeypatch, hooks[variant])
+    exists = variant != "none"  # "none": no certificate yet (readiness unknown, so nothing is waited for)
+    _cert_module(monkeypatch, hooks[variant], ready=(lambda m: True) if exists else None)
+    assert _cert_on(w).status_code == 200
     dl.process(w["db"], SEND, settings=w["settings"])
     assert len(box) == 2 and all([a.data for a in m.r.attachments] == [FAKE_PDF] for m in box)
-    assert all("תעודת ההקלטה" not in m.r.text for m in box)
-    assert {(r["status"], r["reason"]) for r in ledger(w)} == {("sent", None)}
+    note = "לא צורפה הפעם" if exists else "עוד לא הייתה מוכנה"
+    assert all(note in m.r.text for m in box), "the mail says the certificate did not come along"
+    assert {(r["status"], r["reason"]) for r in ledger(w)} == {("sent", None)}, "never a failed month because of the certificate"
+
+
+@pytest.mark.parametrize("variant", ["absent", "no_hook"])
+def test_a_switch_left_on_in_a_build_without_the_certificate_sends_the_report_alone_without_a_note(w, box, monkeypatch, variant):
+    enable(w)
+    with w["db"].connection() as conn:
+        cfg = dl.load(conn)
+        cfg["attach_certificate"] = True
+        set_setting(conn, dl.CONFIG_KEY, json.dumps(cfg))
+    _cert_module(monkeypatch, "absent" if variant == "absent" else None)
+    dl.process(w["db"], SEND, settings=w["settings"])
+    assert len(box) == 2 and all([a.data for a in m.r.attachments] == [FAKE_PDF] and "תעודת ההקלטה" not in m.r.text for m in box)
 
 
 def test_with_the_file_off_the_certificate_is_not_asked_for(w, box, monkeypatch):
     enable(w, attach_pdf=False)
     asked: list[str] = []
     _cert_module(monkeypatch, lambda db, settings, month, lang="he": asked.append(month) or ("c.pdf", CERT))
+    assert _cert_on(w).status_code == 200
     dl.process(w["db"], SEND, settings=w["settings"])
     assert len(box) == 2 and all(not m.r.attachments for m in box) and asked == []
+
+
+def _decisions(w) -> dict:
+    with w["db"].connection(mode="read") as conn:
+        return dl._cert_decisions(conn)
+
+
+def test_the_month_waits_for_its_final_certificate_then_every_recipient_gets_it(w, box, monkeypatch):
+    enable(w)
+    state = {"ready": False}
+    _cert_module(monkeypatch, _good, ready=lambda m: state["ready"])
+    assert _cert_on(w).status_code == 200
+    out = dl.process(w["db"], SEND, settings=w["settings"])
+    assert box == [] and out["held"] == 2
+    rows = ledger(w)
+    assert {(r["status"], r["reason"], r["attempts"]) for r in rows} == {("held", "certificate_wait", 0)}
+    assert {r["not_before"] for r in rows} == {iso_utc(dt.datetime.fromtimestamp(SEND + dl.CERT_LOOK_S, dt.timezone.utc))}
+    assert dl.process(w["db"], SEND + 60, settings=w["settings"])["sent"] == 0, "not looked at again before its time"
+    state["ready"] = True
+    dl.process(w["db"], SEND + dl.CERT_LOOK_S + 1, settings=w["settings"])
+    assert len(box) == 2 and all([a.data for a in m.r.attachments] == [FAKE_PDF, CERT] for m in box)
+    assert _decisions(w)["2026-09"]["attach"] is True
+
+
+def test_after_six_hours_without_its_certificate_the_month_goes_without_it_and_says_so_once_for_all(w, box, monkeypatch):
+    enable(w)
+    state = {"ready": False}
+    _cert_module(monkeypatch, _good, ready=lambda m: state["ready"])
+    assert _cert_on(w).status_code == 200
+    send_at = ts(2026, 10, 1, 5, 0)  # 08:00 local
+    t = SEND
+    while t < send_at + dl.CERT_WAIT_S:
+        assert dl.process(w["db"], t, settings=w["settings"])["sent"] == 0
+        t += dl.CERT_LOOK_S
+    with w["db"].connection(mode="read") as conn:
+        last_look = max(r["not_before"] for r in conn.execute("SELECT not_before FROM insights_report_sends"))
+    assert last_look == iso_utc(dt.datetime.fromtimestamp(send_at + dl.CERT_WAIT_S, dt.timezone.utc)), "the last look is at the end of the wait"
+    dl.process(w["db"], send_at + dl.CERT_WAIT_S + 1, settings=w["settings"])
+    assert len(box) == 2 and all([a.data for a in m.r.attachments] == [FAKE_PDF] for m in box)
+    assert all("עוד לא הייתה מוכנה" in m.r.text for m in box)
+    assert _decisions(w)["2026-09"] == {"attach": False, "why": "not_ready", "at": _decisions(w)["2026-09"]["at"]}
+    state["ready"] = True  # it arrives later: a row of the same month sent again still matches the others
+    with w["db"].connection() as conn:
+        conn.execute("UPDATE insights_report_sends SET status = 'retry', finished_at = NULL, not_before = ? WHERE recipient_key = ?",
+                     (iso_utc(dt.datetime.fromtimestamp(send_at + dl.CERT_WAIT_S + 2, dt.timezone.utc)), dl.address_key(NOTIFY[0])))
+    dl.process(w["db"], send_at + dl.CERT_WAIT_S + 120, settings=w["settings"])
+    assert len(box) == 3 and [a.data for a in box[-1].r.attachments] == [FAKE_PDF], "decided once for the month"
+
+
+def test_a_failed_pull_in_a_month_that_carries_the_certificate_is_tried_again_not_sent_different(w, box, monkeypatch):
+    enable(w)
+    with w["db"].connection() as conn:
+        set_setting(conn, dl.CERT_KEY, json.dumps({"2026-09": {"attach": True, "why": None, "at": "2026-10-01T06:00:00Z"}}))
+    _cert_module(monkeypatch, lambda *a, **k: None, ready=lambda m: True)
+    assert _cert_on(w).status_code == 200
+    dl.process(w["db"], SEND, settings=w["settings"])
+    assert box == [] and {(r["status"], r["reason"], r["attempts"]) for r in ledger(w)} == {("retry", "certificate_unavailable", 1)}
+
+
+def test_the_month_decision_is_kept_for_the_newest_six_months_and_for_an_old_month_sent_again(w):
+    for m in range(1, 9):
+        dl._decide_certificate(w["db"], f"2026-{m:02d}", True, SEND)
+    assert sorted(_decisions(w)) == [f"2026-{m:02d}" for m in range(3, 9)]
+    assert dl._decide_certificate(w["db"], "2025-12", False, SEND, "unusable") is False
+    assert _decisions(w)["2025-12"]["why"] == "unusable" and dl._decide_certificate(w["db"], "2025-12", True, SEND) is False, "the first decision stands"
+
+
+# ---------------------------------------------------------------- re-review M2: the janitor pass has a budget
+
+def _distinct_reports(monkeypatch) -> None:
+    """Each reader's own report gets its own digest (as a person with other permissions would): a distinct render per reader."""
+    real = dl.build_model
+
+    def per_reader(conn, who, *a, **k):
+        m = real(conn, who, *a, **k)
+        if m is not None:
+            m["digest"] = f'{m["digest"]}:{getattr(who, "user_id", "")}'
+        return m
+
+    monkeypatch.setattr(dl, "build_model", per_reader)
+
+
+def test_one_pass_makes_one_heavy_step_and_hands_the_next_row_back_untouched(w, box, monkeypatch):
+    from smplwise.services import building_report_pdf as bpdf
+
+    bind(w["c"], w["settings"], "dana", "system_admin", "installation", "*")
+    set_email(w["db"], "dev-dana", "dana@example.com")
+    enable(w, email_users=["dev-dana"])
+    _distinct_reports(monkeypatch)
+    renders: list[str] = []
+    bpdf.set_renderer(lambda model: renders.append(model["digest"]) or FAKE_PDF)
+    out = dl.process(w["db"], SEND)
+    assert len(renders) == 1, "one render in the pass (the two notification addresses share one report; dana's is her own)"
+    assert out["deferred"] >= 1 and len(box) + out["deferred"] == 3
+    waiting = [r for r in ledger(w) if r["status"] != "sent"]
+    assert len(waiting) == out["deferred"]
+    assert {(r["status"], r["reason"], r["attempts"], r["finished_at"]) for r in waiting} == {("queued", None, 0, None)}, "handed back as it was"
+    dl.process(w["db"], SEND + 60)
+    assert len(renders) == 2 and sorted(m.to for m in box) == sorted([*NOTIFY, "dana@example.com"]), "every recipient once, nothing twice"
+    assert {r["status"] for r in ledger(w)} == {"sent"} and len(ledger(w)) == 3
+
+
+def test_a_pass_takes_no_more_rows_once_it_has_run_its_time(w, box, monkeypatch):
+    enable(w)
+    ticks = iter([0.0, *[dl.PASS_BUDGET_S + 1] * 20])
+    monkeypatch.setattr(dl, "_clock", lambda: next(ticks))
+    out = dl.process(w["db"], SEND)
+    assert len(box) == 1 and out["deferred"] == 1
+    assert sorted(r["status"] for r in ledger(w)) == ["queued", "sent"]
+    monkeypatch.setattr(dl, "_clock", lambda: 0.0)
+    dl.process(w["db"], SEND + 60)
+    assert sorted(m.to for m in box) == sorted(NOTIFY) and {r["status"] for r in ledger(w)} == {"sent"}
 
 
 # ---------------------------------------------------------------- the report's own render budget (a five-page document, not a one-page bill)
@@ -647,6 +885,29 @@ def test_the_report_child_gets_its_own_time_budget_not_the_bills(monkeypatch):
     monkeypatch.setattr(fpdf.FPDF, "output", lambda self, *a, **k: outputs.append(self.page_no()) or real(self, *a, **k))
     pdf = eng.render_fpdf2(model)
     assert pdf.startswith(b"%PDF") and len(outputs) == 1
+
+
+@pytest.mark.parametrize("raw", ["nan", "NaN", "inf", "-inf", "1e999", "", "  ", "abc", "60s"])
+def test_a_broken_render_time_setting_falls_back_to_60_s(monkeypatch, raw):
+    """Re-review L4: nan, inf, empty or garbage never reach the child's timer (nan compared false with both bounds and went through)."""
+    from smplwise.services import bill_pdf
+    from smplwise.services import building_report_pdf as bpdf
+
+    seen: list[float] = []
+    monkeypatch.setattr(bpdf, "_run", lambda job, timeout_s: seen.append(timeout_s) or (b"%PDF-1.7 x", "fpdf2"))
+    monkeypatch.setenv("SW_REPORT_PDF_TIMEOUT_S", raw)
+    bpdf.render(_model("he"), "fpdf2")
+    assert seen == [60.0]
+    assert bill_pdf._env_number("SW_REPORT_PDF_TIMEOUT_S", 60.0, 10, 120) == 60.0
+
+
+def test_the_sign_helper_is_one_shared_function():
+    """Re-review L3: the fallback PDF, the e-mail and the WhatsApp text use the one helper (no private import across modules)."""
+    from smplwise.services import building_report_engine as eng
+    from smplwise.services import building_report_extra as extra
+
+    assert eng._rtl_numbers is extra.rtl_numbers and dl._signs_ltr("he") is extra.rtl_numbers
+    assert dl._signs_ltr("en")("-5%") == "-5%"
 
 
 def test_the_hebrew_mail_and_whatsapp_text_keep_the_sign_before_the_number():

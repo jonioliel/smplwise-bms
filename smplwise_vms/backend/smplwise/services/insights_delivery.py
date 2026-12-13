@@ -59,6 +59,7 @@ import json
 import logging
 import sqlite3
 import time
+from dataclasses import dataclass
 from typing import Any, Callable
 
 from ..db import Database, get_setting, new_id, set_setting
@@ -91,14 +92,26 @@ HOLD_STEP_MIN_S = 300.0  # the bounded back-off of a hold: half the row's age, b
 HOLD_STEP_MAX_S = 3600.0
 HOLD_MAX_S = 3 * 86400.0  # a row held this long after it was planned is settled `failed` with the hold's reason (nothing left)
 PER_PASS = 5
+# Re-review M2: one janitor pass makes at most ONE row's heavy step (a report render and / or a certificate pull it has not made yet in
+# this pass) and takes no further row once it has run PASS_BUDGET_S. A row that would need a second heavy step is handed back exactly as it
+# was (nothing left, no attempt counted) and the next pass takes it: no delivery is lost, none is sent twice.
+PASS_BUDGET_S = 90.0
+_clock = time.monotonic  # the pass budget's clock (tests replace it)
+# Re-review L1: with the certificate switch on, the month's mail waits for the month's final certificate at most this long after the send
+# time, looking again every CERT_LOOK_S; then it is decided once for the month (every recipient gets the same files).
+CERT_WAIT_S = 6 * 3600.0
+CERT_LOOK_S = 15 * 60.0
+CERT_KEY = "insights.delivery.certificate"  # {month: {"attach": bool, "why": str | None, "at": iso}} - the month's decision (newest 6 kept)
+READY_KEY = "insights.delivery.ready_since"  # re-review L2: since when the delivery has been on with a complete setup (iso), "" = not now
 LATE_DAYS = 7  # review 7: a month missed while the server was down is still sent in the first 7 days of the next month, then recorded `missed`
 THROTTLE_S = 55.0
 _HHMM = (0, 23, 0, 59)
 _PASS = Every(THROTTLE_S, clock=time.time)  # CR-JANITOR-REGISTRY-2438: the shared throttle on the wall clock (callers pass now_ts)
 
 DEFAULTS: dict[str, Any] = {"enabled": False, "dom": 1, "at": "08:00", "lang": "he", "email": False, "whatsapp": False, "users": [],
-                            "email_users": [], "attach_pdf": True, "enabled_at": None, "enabled_by": None, "sections_known": None}
-EDITABLE = ("dom", "at", "lang", "email", "whatsapp", "users", "email_users", "attach_pdf")
+                            "email_users": [], "attach_pdf": True, "enabled_at": None, "enabled_by": None, "sections_known": None,
+                            "attach_certificate": False}
+EDITABLE = ("dom", "at", "lang", "email", "whatsapp", "users", "email_users", "attach_pdf", "attach_certificate")
 # NOTIFY-LANG-SENDERS-2520: `recipient` = each recipient's own language, decided when the month is planned: a WhatsApp recipient's `ui.lang`,
 # an e-mail address's the language of the Arx users whose own e-mail it is (services/notify_delivery_lang); unknown = Hebrew.
 LANGS = ("he", "en", "recipient")
@@ -142,6 +155,7 @@ def load(conn: sqlite3.Connection) -> dict[str, Any]:
         return out
     out.update({k: doc[k] for k in DEFAULTS if k in doc})
     out["enabled"] = out["enabled"] is True
+    out["attach_certificate"] = out["attach_certificate"] is True  # re-review M3: its own switch, off unless a manager turned it on
     if not isinstance(doc.get("attach_pdf"), bool):
         out["attach_pdf"] = False  # review 2: stored before 2.64.0 - nobody chose the file yet; a delivery set up from 2.64.0 on stores its choice
     known = doc.get("sections_known")
@@ -182,12 +196,14 @@ def validate(body: Any, conn: sqlite3.Connection) -> dict[str, Any]:
             fields.append("lang")
         else:
             out["lang"] = body["lang"]
-    for k in ("email", "whatsapp", "attach_pdf"):
+    for k in ("email", "whatsapp", "attach_pdf", "attach_certificate"):
         if k in body:
             if not isinstance(body[k], bool):
                 fields.append(k)
             else:
                 out[k] = body[k]
+    if out["attach_certificate"] and not cur["attach_certificate"] and not certificate_available():
+        fields.append("attach_certificate")  # re-review M3: a build without the recording certificate cannot turn it on
     if "users" in body:
         users = body["users"]
         if not isinstance(users, list) or len(users) > MAX_USERS or any(not isinstance(u, str) for u in users):
@@ -462,10 +478,27 @@ def due(conn: sqlite3.Connection, now_ts: float) -> str | None:
     return None if _state(conn).get("planned") == month else month
 
 
+def _note_ready(conn: sqlite3.Connection, now_ts: float) -> None:
+    """Re-review L2: keep since when the delivery has been on with a complete setup (report switch on, channel and mail ready, recipients) -
+    written only when that changes. `missed` catches a month up only when this began before the month's send time."""
+    try:
+        cfg = load(conn)
+        ready = bool(cfg["enabled"] and cfg["enabled_at"]) and not setup_problems(conn, cfg)
+        since = get_setting(conn, READY_KEY, "") or ""
+    except Exception:  # noqa: BLE001 - an unreadable state is "not ready" (nothing is caught up)
+        return
+    if ready and not since:
+        set_setting(conn, READY_KEY, iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc)))
+    elif not ready and since:
+        set_setting(conn, READY_KEY, "")
+
+
 def missed(conn: sqlite3.Connection, now_ts: float) -> tuple[str, bool] | None:
     """Review 7: the report whose send time fell in the PREVIOUS local month but that was never planned (the server was down from the send
     time to that month's end, so `due` never saw it). (month, True) = send it now, late (the first LATE_DAYS days of this month); (month,
-    False) = too late, record it `skipped / missed`; None = nothing was missed. One month back only; never a month before `enabled_at`."""
+    False) = too late, record it `skipped / missed`; None = nothing was missed. One month back only; never a month before `enabled_at`.
+    Re-review L2: only when the delivery was on with a complete setup since before that month's send time (READY_KEY): a month the site
+    could not send then (report switch off, mail not set up) is never sent late because the setup was finished afterwards."""
     cfg = load(conn)
     if not cfg["enabled"] or not cfg["enabled_at"] or setup_problems(conn, cfg):
         return None
@@ -474,6 +507,9 @@ def missed(conn: sqlite3.Connection, now_ts: float) -> tuple[str, bool] | None:
     before = local.replace(day=1) - dt.timedelta(days=1)  # a day of the previous local month
     at = send_instant(before.timestamp(), cfg, tz)  # that month's send time
     if at > now_ts or at < ic.ts_of(cfg["enabled_at"]):
+        return None
+    since = epoch_or_none(get_setting(conn, READY_KEY, "") or None)
+    if since is None or since > at:  # re-review L2: the setup was not complete at that send time - never sent late for a setup finished later
         return None
     month = previous_month(before.timestamp(), tz)
     planned = _state(conn).get("planned")
@@ -553,13 +589,81 @@ def delivery_sections(conn: sqlite3.Connection) -> tuple[list[str], list[str]]:
     return [s for s in chosen if s in known] or ["summary"], [s for s in chosen if s not in known]
 
 
+def _certificate_module() -> Any | None:
+    try:
+        from . import recording_certificate as rc  # RECORDING-CERT-2650; absent from a build without it
+    except ImportError:
+        return None
+    return rc if callable(getattr(rc, "attachment", None)) else None
+
+
+def certificate_available() -> bool:
+    """Re-review M3: this build has the recording certificate's pull (the card offers the switch only then)."""
+    return _certificate_module() is not None
+
+
+def certificate_ready(db: Database, month: str) -> bool | None:
+    """Re-review L1: the month's final certificate exists - the newest certificate of the month covers the whole month (`complete`: the
+    automatic one issued after the month's last night, or one issued by hand after the month ended). None = unknown (the module has no
+    `newest_for_month`, or it failed): then nothing is waited for."""
+    rc = _certificate_module()
+    newest = getattr(rc, "newest_for_month", None) if rc is not None else None
+    if not callable(newest):
+        return None
+    try:
+        with db.connection(mode="read", label="insights.delivery.cert_ready") as conn:
+            row = newest(conn, month)
+    except Exception:  # noqa: BLE001 - an unreadable state waits for nothing
+        return None
+    return bool(row and row.get("complete"))
+
+
+def month_send_instant(conn: sqlite3.Connection, cfg: dict[str, Any], month: str) -> float:
+    """The scheduled send instant of `month`'s report: day `dom`, time `at` of the following local month."""
+    tz = ic.site_zone(conn)
+    y, m = int(month[:4]), int(month[5:7])
+    nxt = dt.datetime(y + (m == 12), m % 12 + 1, 15, 12, tzinfo=tz)
+    return send_instant(nxt.timestamp(), cfg, tz)
+
+
+def _cert_decisions(conn: sqlite3.Connection) -> dict[str, Any]:
+    try:
+        v = json.loads(get_setting(conn, CERT_KEY, "{}") or "{}")
+    except ValueError:
+        return {}
+    return v if isinstance(v, dict) else {}
+
+
+def _decide_certificate(db: Database, month: str, attach: bool, now_ts: float, why: str = "not_ready") -> bool:
+    """Store the month's decision once; a decision already stored wins (two passes deciding at once agree on the first). Returns it.
+    `why` (when not attached): `not_ready` (no final certificate by the end of the wait) or `unusable` (it exists but could not be attached)."""
+    with db.connection(label="insights.delivery.cert_decide") as conn:
+        cur = _cert_decisions(conn)
+        got = cur.get(month)
+        if isinstance(got, dict) and isinstance(got.get("attach"), bool):
+            return got["attach"]
+        cur[month] = {"attach": attach, "why": None if attach else why, "at": iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc))}
+        keep = dict(sorted(cur.items())[-6:])
+        keep[month] = cur[month]  # an old month sent again keeps its own decision too
+        set_setting(conn, CERT_KEY, json.dumps(keep, sort_keys=True))
+    return attach
+
+
+def _cert_why(db: Database, month: str) -> str:
+    with db.connection(mode="read", label="insights.delivery.cert_why") as conn:
+        got = _cert_decisions(conn).get(month)
+    why = got.get("why") if isinstance(got, dict) else None
+    return why if why in ("not_ready", "unusable") else "not_ready"
+
+
 def certificate_of(db: Database, settings: Any, month: str, lang: str, room: int, cache: dict[tuple[str, str], Any] | None = None) -> Any | None:
     """2.64.0 (one release with RECORDING-CERT-2650): the month's signed recording certificate as a second attachment, through that row's
     pull `recording_certificate.attachment(db, settings, month, lang) -> (file name, PDF bytes) | None`. Degrades cleanly to None - the mail
     then goes with the report alone - when that module is not in this build, has no such hook, has no certificate for the month, cannot
     make its PDF now, or raises; and when the certificate does not fit in `room` (the bytes left under the one attachment cap, so the
     message never grows past the size the mail channel accepts). The reader of a certificate needs `reports.building`, which every
-    recipient of the report already holds. One pull per (month, language) per pass (`cache`)."""
+    recipient of the report already holds. One pull per (month, language) per pass (`cache`). Re-review: asked for only when the
+    delivery's own certificate switch is on (M3); a file name the send would refuse is dropped here, by the same rule (M1)."""
     from . import notify_email as ne
 
     if settings is None:
@@ -569,17 +673,15 @@ def certificate_of(db: Database, settings: Any, month: str, lang: str, room: int
         got = cache[key]
     else:
         got = None
-        try:
-            from . import recording_certificate as rc  # RECORDING-CERT-2650; absent from a build without it
-        except ImportError:
-            rc = None
-        hook = getattr(rc, "attachment", None) if rc is not None else None
-        if callable(hook):
+        rc = _certificate_module()
+        if rc is not None:
             try:
-                answer = hook(db, settings, month, lang)
+                answer = rc.attachment(db, settings, month, lang)
                 if answer:
                     name, data = answer
-                    if isinstance(data, (bytes, bytearray)) and bytes(data[:5]) == b"%PDF-" and isinstance(name, str) and name.isascii():
+                    if not ne.attachment_name_ok(name):  # re-review M1: the send's own name rule, checked here - never a failed month
+                        log.warning("insights delivery: the recording certificate of %s has an unusable file name", month)
+                    elif isinstance(data, (bytes, bytearray)) and bytes(data[:5]) == b"%PDF-":
                         got = ne.Attachment(name, bytes(data))
             except Exception:  # noqa: BLE001 - the report goes without the certificate, never fails because of it
                 log.warning("insights delivery: the recording certificate of %s could not be attached", month)
@@ -590,13 +692,13 @@ def certificate_of(db: Database, settings: Any, month: str, lang: str, room: int
 
 def _signs_ltr(lang: str) -> Callable[[str], str]:
     """In a Hebrew line a leading "+" / "-" or a currency sign lands on the far side of its number in a mail or chat client too ("6.8%-"):
-    the fallback PDF's left-to-right mark before each signed number, amount and percentage (building_report_engine._rtl_numbers, review
-    4) fixes the text and the HTML body and the WhatsApp text alike. An English line is left as it is."""
+    the fallback PDF's left-to-right mark before each signed number, amount and percentage (building_report_extra.rtl_numbers, review 4,
+    shared since re-review L3) fixes the text and the HTML body and the WhatsApp text alike. An English line is left as it is."""
     if lang != "he":
         return lambda text: text
-    from .building_report_engine import _rtl_numbers
+    from .building_report_extra import rtl_numbers
 
-    return _rtl_numbers
+    return rtl_numbers
 
 
 def whatsapp_text(model: dict[str, Any]) -> str:
@@ -616,7 +718,8 @@ def whatsapp_text(model: dict[str, Any]) -> str:
     return out if len(out) <= TEXT_MAX else "\n".join([*lines[:1], *lines[1:][: max(0, TEXT_MAX // 60)], foot])[:TEXT_MAX]
 
 
-def email_message(model: dict[str, Any], link_base: str = "", pdf: bytes | None = None, *, test: bool = False, extra: tuple[Any, ...] = ()) -> Any:
+def email_message(model: dict[str, Any], link_base: str = "", pdf: bytes | None = None, *, test: bool = False, extra: tuple[Any, ...] = (),
+                  cert_missing: bool = False, cert_why: str | None = None) -> Any:
     """NOTIFY-LANG-SENDERS-2520: an English report mail is English through and through - the footer, no right-to-left marks, a left-to-right
     page (before, it carried the Hebrew footer and a right-to-left page). MONTHLY-REPORT-EMAIL-2650: `pdf` = the full report attached (the
     note says so); the summary lines are the report's own (also when the summary section is not chosen); `test` marks the subject."""
@@ -639,6 +742,12 @@ def email_message(model: dict[str, Any], link_base: str = "", pdf: bytes | None 
         note = "הדוח המלא מצורף כקובץ PDF." if lang == "he" else "The full report is attached as a PDF."
         if extra:  # RECORDING-CERT-2650 (same release): the month's signed recording certificate goes along
             note += " " + ("גם תעודת ההקלטה החתומה של החודש מצורפת." if lang == "he" else "The month's signed recording certificate is attached too.")
+        elif cert_missing and cert_why == "unusable":  # re-review L1: the switch is on; the certificate exists but could not go along
+            note += " " + ("תעודת ההקלטה החתומה של החודש לא צורפה הפעם; אפשר להוריד אותה ב-Arx." if lang == "he"
+                           else "The month's signed recording certificate is not attached this time; it can be downloaded in Arx.")
+        elif cert_missing:  # re-review L1: the switch is on, but the month's certificate was not ready when the month was decided
+            note += " " + ("תעודת ההקלטה החתומה של החודש עוד לא הייתה מוכנה; אפשר להוריד אותה ב-Arx." if lang == "he"
+                           else "The month's signed recording certificate was not ready yet; it can be downloaded in Arx.")
     else:
         note = "הדוח המלא (PDF) זמין להורדה ב-Arx." if lang == "he" else "The full PDF report is available for download in Arx."
     link = f"{link_base}/#/tickets/reports/building" if link_base else ""
@@ -792,9 +901,27 @@ def pdf_of(model: dict[str, Any], cache: dict[str, tuple[bytes | None, str | Non
     return got
 
 
+@dataclass
+class _Budget:
+    """Re-review M2: one pass's time and heavy-step budget (PASS_BUDGET_S, one row's heavy step)."""
+    started: float
+    heavy: bool = False
+
+    def over(self) -> bool:
+        return _clock() - self.started >= PASS_BUDGET_S
+
+
+def _release(db: Database, row: dict[str, Any]) -> None:
+    """Re-review M2: hand a claimed row back exactly as it was before the claim (status, reason, finished_at; attempts untouched) - nothing
+    left, so the next pass takes it as if this one never had. A row no longer this pass's claim is not touched."""
+    with db.connection(label="insights.delivery.release") as conn:
+        conn.execute("UPDATE insights_report_sends SET status = ?, reason = ?, finished_at = ? WHERE id = ? AND status = 'failed' AND reason = 'claimed'",
+                     (row["status"], row["reason"], row["finished_at"], row["id"]))
+
+
 def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetime, out: dict[str, int], store: Any,
                    pdfs: dict[str, tuple[bytes | None, str | None]] | None = None, water_store: Any = None, settings: Any = None,
-                   certs: dict[tuple[str, str], Any] | None = None) -> None:
+                   certs: dict[tuple[str, str], Any] | None = None, budget: _Budget | None = None) -> None:
     from . import notify_email as ne
     from .notify_visibility import principal_of
 
@@ -802,7 +929,12 @@ def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetim
     personal = bool(row.get("user_id"))
     with db.connection(mode="read", label="insights.delivery.mail") as conn:
         cfg = ne.load_config(conn)
-        attach = load(conn)["attach_pdf"]
+        dcfg = load(conn)
+        attach = dcfg["attach_pdf"]
+        # re-review M3: the certificate only when its own switch is on (and the report's PDF goes along)
+        want_cert = bool(attach and dcfg["attach_certificate"] and settings is not None and certificate_available())
+        decision = _cert_decisions(conn).get(month) if want_cert else None
+        send_at = month_send_instant(conn, dcfg, month) if want_cert else 0.0
         target = None
         if personal:  # a chosen person: his own address, his own permissions
             target = own_address(conn, row["user_id"])
@@ -824,12 +956,43 @@ def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetim
         _finish(db, row["id"], "skipped", "not_permitted", ts)
         out["skipped"] += 1
         return
+    decided = decision.get("attach") if isinstance(decision, dict) and isinstance(decision.get("attach"), bool) else None
+    ready = certificate_ready(db, month) if want_cert and decided is None else None
+    if want_cert and decided is None and ready is False:
+        if ts < send_at + CERT_WAIT_S:
+            # re-review L1: the month's final certificate is not there yet - wait for it (nothing left, no attempt), at most CERT_WAIT_S
+            look = min(ts + CERT_LOOK_S, send_at + CERT_WAIT_S)
+            _finish(db, row["id"], "held", "certificate_wait", ts, not_before=iso_utc(dt.datetime.fromtimestamp(look, dt.timezone.utc)))
+            out["held"] += 1
+            return
+        decided = _decide_certificate(db, month, False, ts, "not_ready")  # the wait is over: the month goes without it (never a partial one)
+    heavy = (attach and str(model.get("digest") or "") not in (pdfs if pdfs is not None else {})) or \
+            (want_cert and decided is not False and (month, row["lang"]) not in (certs if certs is not None else {}))
+    if heavy and budget is not None and budget.heavy:
+        _release(db, row)  # re-review M2: this pass already made its one heavy step - the next pass takes the row
+        out["deferred"] = out.get("deferred", 0) + 1
+        return
     pdf, why = pdf_of(model, pdfs) if attach else (None, None)
+    if heavy and budget is not None:
+        budget.heavy = True
     if why in PDF_TRANSIENT and int(row["attempts"] or 0) + 1 < MAX_ATTEMPTS:
         _retry_or_fail(db, row, why, ts, now, out)  # nothing left yet: the render is tried again with the row (the last attempt sends the text)
         return
-    cert = certificate_of(db, settings, month, row["lang"], ne.MAX_ATTACHMENT_BYTES - len(pdf), certs) if pdf is not None else None
-    mail = email_message(model, cfg.link_base, pdf, extra=(cert,) if cert is not None else ())
+    cert, cert_missing, cert_why = None, False, None
+    if want_cert and pdf is not None:
+        if decided is not False:
+            cert = certificate_of(db, settings, month, row["lang"], ne.MAX_ATTACHMENT_BYTES - len(pdf), certs)
+        if decided is None:  # re-review L1: decided once for the month - every recipient of the month gets the same files
+            decided = _decide_certificate(db, month, cert is not None, ts, "unusable" if ready else "not_ready")
+            cert = cert if decided else None
+        if decided and cert is None:
+            if int(row["attempts"] or 0) + 1 < MAX_ATTEMPTS:  # the month carries it, this pull failed: tried again with the row
+                _retry_or_fail(db, row, "certificate_unavailable", ts, now, out)
+                return
+            cert_missing, cert_why = True, "unusable"  # the last attempt goes without it, and says so
+        elif not decided:
+            cert_missing, cert_why = True, _cert_why(db, month)
+    mail = email_message(model, cfg.link_base, pdf, extra=(cert,) if cert is not None else (), cert_missing=cert_missing, cert_why=cert_why)
     _begin_send(db, row, ts)  # CU3-09: committed "may have left" before the hand-over (raises _ClaimLost: nothing sent)
     try:
         ne.smtp_send(cfg, target, mail)
@@ -923,10 +1086,12 @@ def process(db: Database, now_ts: float | None = None, store: Any = None, water_
     ts = float(now_ts if now_ts is not None else time.time())
     now = dt.datetime.fromtimestamp(ts, dt.timezone.utc)
     stamp = iso_utc(now)
-    out = {"planned": 0, "sent": 0, "held": 0, "skipped": 0, "failed": 0, "retry": 0}
+    out = {"planned": 0, "sent": 0, "held": 0, "skipped": 0, "failed": 0, "retry": 0, "deferred": 0}
+    budget = _Budget(_clock())
     with db.connection(label="insights.delivery.plan") as conn:
         try:
             out["recovered"] = _recover(conn, ts)  # CU3-09: a restart between the claim and the send is retried, never lost
+            _note_ready(conn, ts)  # re-review L2: before `missed`, which reads it
             gone = missed(conn, ts)  # review 7: first, so the month it plans never hides behind the regular one
             if gone is not None:
                 out["planned"] += plan(conn, gone[0], ts, None if gone[1] else "missed")
@@ -943,7 +1108,10 @@ def process(db: Database, now_ts: float | None = None, store: Any = None, water_
     rows = _still_wanted(db, rows, cfg, ts, out, report_off)
     pdfs: dict[str, tuple[bytes | None, str | None]] = {}  # MONTHLY-REPORT-EMAIL-2650: one render per distinct report in this pass
     certs: dict[tuple[str, str], Any] = {}  # 2.64.0: one recording-certificate pull per (month, language) in this pass
-    for r in rows:
+    for i, r in enumerate(rows):
+        if i and budget.over():  # re-review M2: the pass has run its time; the rest stay due for the next pass (untouched)
+            out["deferred"] += len(rows) - i
+            break
         if r["channel"] == "whatsapp" and not hours.in_window(now, window, tz):
             _finish(db, r["id"], "held", "send_hours", ts, not_before=iso_utc(hours.next_opening(now, window, tz)))
             out["held"] += 1
@@ -952,7 +1120,7 @@ def process(db: Database, now_ts: float | None = None, store: Any = None, water_
             continue  # another pass took it, or it left the due states meanwhile
         try:
             if r["channel"] == "email":
-                _deliver_email(db, r, ts, now, out, store, pdfs, water_store, settings, certs)
+                _deliver_email(db, r, ts, now, out, store, pdfs, water_store, settings, certs, budget)
             else:
                 _deliver_whatsapp(db, r, ts, now, out, store, water_store)
         except _ClaimLost:
@@ -1007,10 +1175,12 @@ def send_test(db: Database, principal: Any, user_id: str, to: str, now_ts: float
         raise Refused("not_permitted")
     pdf, why = pdf_of(model) if cfg["attach_pdf"] else (None, None)
     status, reason = "sent", why
+    want_cert = bool(pdf is not None and cfg["attach_certificate"] and settings is not None and certificate_available())  # re-review M3
     try:
-        cert = certificate_of(db, settings, month, model["lang"], ne.MAX_ATTACHMENT_BYTES - len(pdf)) if pdf is not None else None
-        ne.smtp_send(mail_cfg, target, email_message(model, mail_cfg.link_base, pdf, test=True, extra=(cert,) if cert is not None else ()),
-                     deadline=time.monotonic() + ne.TEST_DEADLINE_S)
+        cert = certificate_of(db, settings, month, model["lang"], ne.MAX_ATTACHMENT_BYTES - len(pdf)) if want_cert and pdf is not None else None
+        mail = email_message(model, mail_cfg.link_base, pdf, test=True, extra=(cert,) if cert is not None else (), cert_missing=want_cert and cert is None,
+                             cert_why=("unusable" if certificate_ready(db, month) else "not_ready") if want_cert and cert is None else None)
+        ne.smtp_send(mail_cfg, target, mail, deadline=time.monotonic() + ne.TEST_DEADLINE_S)
     except ne.MailError as e:
         status, reason = "failed", "unknown_outcome" if e.may_have_left else e.kind  # review 1: it may still arrive
     except Exception:  # noqa: BLE001 - the test answers what happened, never a traceback

@@ -416,6 +416,10 @@ export class InsightsSettings extends LitElement {
       ? ix('deliveryLast', { month: d.last.month, sent: d.last.counts.sent ?? 0 }) + (d.last.unknown ? ix('deliveryUnknown', { n: d.last.unknown }) : '') // CU3-09
       : ix('deliveryLastNone');
     const attach = this.dv('attach_pdf');
+    const cert = this.dv('attach_certificate');
+    // re-review M3: the certificate goes only with the PDF; only a reader of the building report may turn it on (off is always allowed)
+    const certLocked = !attach || (!cert && !d.can_certificate);
+    const certWhy = !attach ? ix('deliveryCertificateNeedsPdf') : !cert && !d.can_certificate ? ix('deliveryCertificateNeedsReport') : '';
     return html`<div class="card" data-delivery><div class="ch-h"><h2>${ix('deliveryTitle')}</h2>
         <span class="sw" style="padding:0"><span class="muted" data-delivery-state>${on ? ix('deliveryOn', { day: d.config.dom, time: d.config.at }) : ix('deliveryOff')}</span>
           <sw-toggle controlled data-delivery-switch .checked=${on} ?disabled=${!d.can_enable || this.delBusy || dirty || (!on && d.problems.length > 0)} label=${ix('deliveryEnable')} labelHidden
@@ -434,6 +438,10 @@ export class InsightsSettings extends LitElement {
       </div>
       <div class="sw opt"><span>${ix('deliveryAttach')}</span>
         <sw-toggle data-delivery-attach .checked=${attach} label=${ix('deliveryAttach')} labelHidden @change=${(e: Event) => this.setDel({ attach_pdf: toggled(e) })}></sw-toggle></div>
+      ${d.certificate_available ? html`<div class="sw opt" data-delivery-certificate-row><span class="sub"><span>${ix('deliveryCertificate')}</span>
+          <span class="muted" data-delivery-certificate-note>${ix('deliveryCertificateNote')}${certWhy ? html` <span data-delivery-certificate-why>${certWhy}</span>` : nothing}</span></span>
+        <sw-toggle data-delivery-certificate .checked=${cert} ?disabled=${certLocked} label=${ix('deliveryCertificate')} labelHidden
+          @change=${(e: Event) => this.setDel({ attach_certificate: toggled(e) })}></sw-toggle></div>` : nothing}
       <div class="pad opts checks">
         <label><input type="checkbox" data-delivery-email .checked=${this.dv('email')} @change=${(e: Event) => this.setDel({ email: (e.target as HTMLInputElement).checked })} />${ix('deliveryNotifyAddresses')}
           <span class="muted num">${d.addresses.length ? d.addresses.map((a) => a.hint).join(' · ') : ix('deliveryNoAddresses')}</span></label>

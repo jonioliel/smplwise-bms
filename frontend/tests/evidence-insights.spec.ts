@@ -72,7 +72,9 @@ const ENTITIES = [ent('binary_sensor.back', 'דלת אחורית', 'binary_senso
 
 interface Mock { calls: { method: string; path: string; body: unknown }[]; }
 interface MockOpts { canEnable?: boolean; emailReady?: boolean; status?: Record<string, boolean>; report?: 'ok' | 'empty' | 'error' | 'off' | 'slow'; doors?: 'ok' | 'empty' | 'off'; saveError?: boolean; pdf?: number; perms?: string[];
-  enabled?: boolean; log?: boolean | 'more'; testAnswer?: 'sent' | 'text' | 'failed' | 'rate'; held?: boolean; unknown?: number; omitted?: { section: string; reason: string }[] }
+  enabled?: boolean; log?: boolean | 'more'; testAnswer?: 'sent' | 'text' | 'failed' | 'rate'; held?: boolean; unknown?: number; omitted?: { section: string; reason: string }[];
+  /** re-review M3: the build has the recording certificate; the caller may turn its switch on (reports.building) */
+  cert?: boolean; canCert?: boolean }
 
 async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
   const mock: Mock = { calls: [] };
@@ -82,7 +84,7 @@ async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
   await page.clock.setFixedTime(NOW);
   // the scheduled delivery: a small stateful fake of routers/insights.py (setup is complete once a channel is chosen and, for WhatsApp, a recipient)
   const del = { enabled: false, enabled_at: null as string | null, dom: 1, at: '08:00', lang: 'he', email: false, whatsapp: false, users: [] as string[],
-    email_users: [] as string[], attach_pdf: true };
+    email_users: [] as string[], attach_pdf: true, attach_certificate: false };
   if (o.enabled) Object.assign(del, { enabled: true, enabled_at: '2026-09-15T08:00:00Z', email: true, dom: 5, at: '09:30', email_users: ['u1'] });
   // MONTHLY-REPORT-EMAIL-2650: the delivery log (masked addresses, a person by name), the last test, the next send
   const log = o.log ? [
@@ -114,7 +116,7 @@ async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
       ],
       ineligible: 1, held_sections: [...held],
       log: log.map((r) => ({ ...r })), last_test: lastTest, addresses: [{ key: 'k1', hint: 'b***@example.com' }, { key: 'k2', hint: 'm***@example.com' }],
-      next_send: del.enabled ? '2026-11-05T07:30:00Z' : null, me_email: 'd***@example.com' };
+      next_send: del.enabled ? '2026-11-05T07:30:00Z' : null, me_email: 'd***@example.com', certificate_available: o.cert === true, can_certificate: o.canCert !== false };
   };
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request();
@@ -378,6 +380,38 @@ test.describe('insights - settings', () => {
     await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body) === '{"config":{"attach_pdf":false,"email":true}}')).toBe(true);
   });
 
+  test('re-review M3: no recording-certificate switch in a build without the certificate', async ({ page }) => {
+    await install(page);
+    await page.goto(url('/system/infra/insights'));
+    await expect(page.locator('[data-delivery-attach]')).toHaveCount(1);
+    await expect(page.locator('[data-delivery-certificate]')).toHaveCount(0);
+  });
+
+  test('re-review M3: the recording certificate is its own switch, off by default, and says it lists every camera', async ({ page }) => {
+    const m = await install(page, { cert: true });
+    await page.goto(url('/system/infra/insights'));
+    const sw = page.locator('[data-delivery-certificate]');
+    await expect(page.locator('[data-delivery-certificate-row]')).toContainText('צרף תעודת הקלטה חודשית');
+    await expect(page.locator('[data-delivery-certificate-note]')).toContainText('מפרטת את כל המצלמות באתר');
+    await expect(sw).not.toHaveAttribute('checked', '');
+    await expect(sw).not.toHaveAttribute('disabled', '');
+    await sw.click();
+    await page.locator('[data-delivery-save]').click();
+    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && JSON.stringify(c.body) === '{"config":{"attach_certificate":true}}')).toBe(true);
+    await expect(sw).toHaveAttribute('checked', '');
+    // it goes only with the PDF: with the file off the switch is locked and says why
+    await page.locator('[data-delivery-attach]').click();
+    await expect(sw).toHaveAttribute('disabled', '');
+    await expect(page.locator('[data-delivery-certificate-why]')).toHaveText('נשלחת רק יחד עם קובץ ה-PDF של הדוח.');
+  });
+
+  test('re-review M3: without the building-report permission the certificate switch cannot be turned on', async ({ page }) => {
+    await install(page, { cert: true, canCert: false });
+    await page.goto(url('/system/infra/insights'));
+    await expect(page.locator('[data-delivery-certificate]')).toHaveAttribute('disabled', '');
+    await expect(page.locator('[data-delivery-certificate-why]')).toHaveText('רק מי שרשאי לקרוא את דוח הבניין יכול להפעיל.');
+  });
+
   test('send a test now: to me or to a notification address, the outcome in words, the rate limit', async ({ page }) => {
     const m = await install(page);
     await page.goto(url('/system/infra/insights'));
@@ -535,6 +569,25 @@ test('shots', async ({ page }) => {
       await page.waitForTimeout(1500);
       await page.screenshot({ path: `${dir}/${name}-${w}-${scheme}.png` });
     }
+  }
+});
+
+// re-review M3: the recording-certificate switch row (Hebrew light / dark, English); skipped unless SW_SHOTS_DIR is set
+test('shots 2650 certificate switch', async ({ page }) => {
+  const dir = process.env.SW_SHOTS_DIR;
+  test.skip(!dir, 'SW_SHOTS_DIR not set');
+  test.setTimeout(120_000);
+  await install(page, { enabled: true, cert: true });
+  for (const [w, scheme] of [[1440, 'light'], [390, 'light'], [390, 'dark']] as const) {
+    await page.setViewportSize({ width: w, height: w < 600 ? 844 : 900 });
+    await page.goto(url('/system/infra/insights', scheme));
+    const rows = page.locator('[data-delivery] .sw.opt');
+    await expect(rows).toHaveCount(2);
+    await rows.first().scrollIntoViewIfNeeded();
+    await page.waitForTimeout(600);
+    const a = await rows.first().boundingBox();
+    const b = await rows.last().boundingBox();
+    if (a && b) await page.screenshot({ path: `${dir}/delivery-certificate-${w}-${scheme}.png`, clip: { x: Math.min(a.x, b.x), y: a.y, width: Math.max(a.width, b.width), height: b.y + b.height - a.y } });
   }
 });
 

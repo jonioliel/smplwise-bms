@@ -26,6 +26,7 @@ Read-only. Labels are merged into building_report.LABELS at import; nothing here
 from __future__ import annotations
 
 import datetime as dt
+import re
 import sqlite3
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -36,6 +37,23 @@ TOP = 8
 WATER_KINDS = ("night_flow", "abnormal", "burst", "offline", "health")
 INCIDENT_SOURCES = ("alarm", "event", "notification", "manual")
 COST_KINDS = ("labor_minor", "parts_minor", "travel_minor", "other_minor")
+# a number as the report prints it: an optional sign, an optional currency sign, digits with separators, an optional percent sign
+_NUM = re.compile(r"(?<!\w)([+\-\u2212]?[\u20aa$\u20ac]?\d[\d,.]*%?)")
+_LEADS = frozenset("+-\u2212\u20aa$\u20ac")
+
+
+def rtl_numbers(text: str) -> str:
+    """Review 4: in a right-to-left line a leading "+" / "-" (and a currency sign) is neutral and lands on the far side of the number
+    ("3.6%+", "6.8%-"). A left-to-right mark before every signed number, amount and percentage makes the whole token one left-to-right run
+    (the mark is strong L: the digits become L, the sign between two L's is L): "+3.6%", "-6.8%", "₪1,200". fpdf2 does not honour the
+    isolates (LRI / PDI), so the mark is used, as on the English page. Re-review L3: shared here (pure text) - the fallback engine, the
+    e-mail and the WhatsApp text import it from this module."""
+    def mark(m: re.Match[str]) -> str:
+        t = m.group(1)
+        return "\u200e" + t if t[0] in _LEADS or t.endswith("%") else t
+    return _NUM.sub(mark, text)
+
+
 CURRENCY_SIGN = {"ILS": "₪", "USD": "$", "EUR": "€", "GBP": "£", "CHF": "CHF", "CAD": "CA$", "AUD": "A$"}
 
 LABELS_EXTRA: dict[str, dict[str, str]] = {

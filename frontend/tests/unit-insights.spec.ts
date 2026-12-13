@@ -260,6 +260,22 @@ test('MONTHLY-REPORT-EMAIL-2650 review: the confirmation, the quiet line and the
   }
 });
 
+test('re-review M3 / L1: the recording-certificate switch and its waiting reasons have words in both languages', () => {
+  expect(ix('deliveryCertificate', undefined, 'he')).toBe('צרף תעודת הקלטה חודשית');
+  expect(ix('deliveryCertificate', undefined, 'en')).toBe('Attach the monthly recording certificate');
+  expect(ix('deliveryCertificateNote', undefined, 'he')).toContain('כל המצלמות');
+  expect(ix('deliveryCertificateNote', undefined, 'en')).toContain('every camera');
+  for (const k of ['deliveryCertificateNeedsPdf', 'deliveryCertificateNeedsReport'] as const) {
+    expect(ix(k, undefined, 'he')).toBeTruthy();
+    expect(ix(k, undefined, 'en')).toBeTruthy();
+  }
+  for (const r of ['certificate_wait', 'certificate_unavailable']) {
+    expect(reasonWords(r, 'he')).not.toBe(ix('why_other', undefined, 'he'));
+    expect(reasonWords(r, 'en')).not.toBe(ix('why_other', undefined, 'en'));
+  }
+  expect(reasonWords('certificate_wait', 'he')).toBe('ממתין לתעודת ההקלטה של החודש');
+});
+
 test('owner 13.12: an empty section gets no row - the empty ones are named once in one short line', () => {
   const om: ReportModel['omitted'] = [
     { section: 'summary', reason: 'no_data' }, { section: 'water', reason: 'no_data' }, { section: 'costs', reason: 'not_permitted' }, { section: 'incidents', reason: 'no_data' },
