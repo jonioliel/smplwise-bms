@@ -13,6 +13,7 @@ import datetime as dt
 import hashlib
 import json
 import re
+import sqlite3
 import threading
 import time
 from dataclasses import replace
@@ -652,6 +653,41 @@ def test_a_database_that_ran_the_old_0237_gets_the_new_column_and_the_file_runs_
         raw.close()
 
 
+def _auto_index_sql(w) -> str | None:
+    with w.db.connection(mode="read") as conn:
+        row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_recording_certificates_auto'").fetchone()
+    return row[0] if row else None
+
+
+def test_a_pilot_database_with_the_old_auto_index_gets_the_new_one(w):
+    """Re-review 13.12 N2: a pilot database that ran the first 0237 keeps its one-per-month unique index (CREATE INDEX IF NOT EXISTS never
+    replaces it), so the interim and the final automatic certificate of one month could not both be stored. The start-up guard drops it and
+    builds the (month, complete) one - once: a second start changes nothing; an index missing altogether is built too."""
+    from smplwise import db as dbmod
+
+    assert "(month, complete)" in _auto_index_sql(w), "a fresh database has the new index"
+    assert w.db.ensure_migration_objects() == [], "nothing to do on a fresh database"
+    with w.db.connection() as conn:
+        conn.execute("DROP INDEX idx_recording_certificates_auto")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_recording_certificates_auto ON recording_certificates (month) WHERE trigger = 'auto'")
+    november(w)
+    interim = rc.issue(w.db, w.settings, "2026-11", trigger="auto", now=dt.datetime(2026, 11, 20, 5, 0, tzinfo=UTC))
+    assert interim["complete"] in (0, False)
+    with pytest.raises(sqlite3.IntegrityError):  # the old index refuses the month's final automatic certificate
+        rc.issue(w.db, w.settings, "2026-11", trigger="auto", now=DEC1)
+    assert w.db.ensure_migration_objects() == ["index idx_recording_certificates_auto"]
+    assert "(month, complete)" in _auto_index_sql(w)
+    assert w.db.ensure_migration_objects() == [], "idempotent"
+    final = rc.issue(w.db, w.settings, "2026-11", trigger="auto", now=DEC1)
+    assert final["complete"] in (1, True)
+    with w.db.connection(mode="read") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM recording_certificates WHERE trigger = 'auto'").fetchone()[0] == 2
+    with w.db.connection() as conn:
+        conn.execute("DROP INDEX idx_recording_certificates_auto")
+    assert w.db.ensure_migration_objects() == ["index idx_recording_certificates_auto"] and "(month, complete)" in _auto_index_sql(w)
+    assert dbmod.REDEFINED_INDEXES == {"idx_recording_certificates_auto"}, "only a named index is ever rebuilt"
+
+
 def test_old_certificates_are_pruned_with_their_files(w):
     november(w)
     row = _issue(w)
@@ -793,88 +829,108 @@ def _lose_everything(w) -> None:
     shutil.rmtree(w.settings.data_dir / "recording_certificates", ignore_errors=True)
 
 
-def test_the_backup_lists_the_evidence_tables_and_keeps_them_from_an_older_archive():
+def test_the_evidence_travels_in_every_archive_but_a_restore_never_writes_it():
+    """Re-review 13.12 N1: the nightly rows and the certificates are export only - in the project archive (an off-box copy), never read
+    back by a restore, never emptied by one, and no restore may write a certificate PDF."""
     from smplwise.services import backup as backup_svc
 
-    tables = ["recording_proof_days", "recording_certificates", "recording_certificate_files"]
-    assert set(tables) <= set(backup_svc.PROJECT_TABLES) and set(tables) <= backup_svc.KEEP_WHEN_ABSENT
-    assert not set(tables) & backup_svc.NEVER_EXPORTED_TABLES
-    assert backup_svc.restorable("recording_certificates/0123456789abcdef-he.pdf")
-    for bad in ("recording_certificates/../keys/evidence.key", "recording_certificates/x.db", "recording_certificates/keys/a.pdf"):
-        assert not backup_svc.restorable(bad), bad
+    tables = {"recording_proof_days", "recording_certificates", "recording_certificate_files"}
+    assert tables <= set(backup_svc.PROJECT_TABLES) and tables == backup_svc.EXPORT_ONLY_TABLES
+    assert not tables & backup_svc.NEVER_EXPORTED_TABLES and not tables & backup_svc.KEEP_WHEN_ABSENT
+    assert set(rc.BACKUP_TABLES) == tables
+    for path in ("recording_certificates/0123456789abcdef-he.pdf", "recording_certificates/../keys/evidence.key", "recording_certificates/x.db"):
+        assert not backup_svc.restorable(path), path
 
 
-def test_a_restored_certificate_still_verifies_by_code_qr_and_file(w):
-    """Back up, lose the tables and the PDFs, restore (replace): the certificate verifies by code, QR text and the PDF byte for byte, and
-    its stored PDF comes back from the archive (not made again)."""
+def _evidence(w) -> dict:
+    with w.db.connection(mode="read") as conn:
+        return {t: [tuple(r) for r in conn.execute(f"SELECT * FROM {t} ORDER BY 1, 2").fetchall()]
+                for t in ("recording_proof_days", "recording_certificates", "recording_certificate_files")}
+
+
+def test_a_restore_keeps_the_live_evidence_and_the_archive_carries_a_copy(w):
+    """The archive carries the rows and the stored PDF; a later certificate, issued after the archive, survives a `replace` restore of it
+    (with its PDF) - a restore never deletes a certificate a customer holds - and every certificate still verifies by code, QR and file."""
     import zipfile
 
     november(w)
     row = _issue(w)
     cert_pdf.set_renderer(_pdf)
     data, sha = rc.pdf_bytes(w.db, w.settings, row, "he")
-    with w.db.connection(mode="read") as conn:
-        nights = conn.execute("SELECT COUNT(*) FROM recording_proof_days").fetchone()[0]
-    assert nights == 30 + 29 + 14  # november(): every night of לובי, חניון without the 5th, כניסה from the 17th
     path = _archive(w)
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
         assert {"data/recording_proof_days.json", "data/recording_certificates.json", "data/recording_certificate_files.json"} <= names
-        assert z.read(f"files/recording_certificates/{row['id']}-he.pdf") == data
+        assert z.read(f"files/recording_certificates/{row['id']}-he.pdf") == data, "the off-box copy of the PDF a customer holds"
         manifest = json.loads(z.read("manifest.json"))
-    assert manifest["tables"]["recording_certificates"] == 1 and manifest["tables"]["recording_proof_days"] == nights
-    assert not any("recording_certificates/" in m for m in manifest["missing_files"])
-    # a second certificate issued after the archive: the restore takes the project back to the archive, and its PDF goes too
+    assert manifest["tables"]["recording_certificates"] == 1 and manifest["tables"]["recording_proof_days"] == 30 + 29 + 14
     later = rc.issue(w.db, w.settings, "2026-11", trigger="manual", now=DEC1 + dt.timedelta(hours=1))
-    rc.pdf_bytes(w.db, w.settings, later, "en")
-    later_pdf = w.settings.data_dir / "recording_certificates" / f"{later['id']}-en.pdf"
-    assert later_pdf.is_file()
-
-    res = _restore(w, path)
-    assert res["tables"]["recording_certificates"] == 1 and res["tables"]["recording_certificate_files"] == 1
-    assert res["tables"]["recording_proof_days"] == nights and res["files"] >= 1 and not res["skipped_unsafe"]
-    assert not later_pdf.exists(), "the PDF of a certificate the restored project does not have is removed"
-    stored = w.settings.data_dir / "recording_certificates" / f"{row['id']}-he.pdf"
-    assert stored.read_bytes() == data
-
-    def boom(_m):
-        raise AssertionError("the restored PDF is served as it is, never made again")
-
-    cert_pdf.set_renderer(boom)
-    assert rc.pdf_bytes(w.db, w.settings, row, "he") == (data, sha)
+    later_data, _ = rc.pdf_bytes(w.db, w.settings, later, "en")
+    before = _evidence(w)
+    for mode in ("replace", "merge"):
+        res = _restore(w, path, mode)
+        assert not {"recording_proof_days", "recording_certificates", "recording_certificate_files"} & set(res["tables"])
+        assert _evidence(w) == before, f"{mode}: the live evidence is untouched"
+    assert (w.settings.data_dir / "recording_certificates" / f"{later['id']}-en.pdf").read_bytes() == later_data
     with w.db.connection(mode="read") as conn:
-        restored = rc.get_row(conn, row["id"])
-        by_code = rc.verify_code(conn, w.settings, row["code"])
-        by_qr = rc.verify_qr(conn, w.settings, rc.qr_text(restored["statement"], json.loads(restored["signature_json"])))
-        by_file = rc.verify_file(conn, w.settings, data)
-        shown = rc.detail(conn, restored, w.settings)
-        assert rc.get_row(conn, later["id"]) is None
-    assert by_code["found"] and by_code["valid"] and by_code["certificate"]["id"] == row["id"]
-    assert by_qr["found"] and by_qr["valid"] and by_qr["key"]["known"] is True
-    assert by_file["valid"] and by_file["file"] == {"sha256": sha, "bytes": len(data), "lang": "he"}
-    assert shown["signature"]["valid"] is True and [f["sha256"] for f in shown["files"]] == [sha]
-    # the certificate's numbers came back with it (stage 1's nightly rows too: a new certificate of the month is the same)
-    assert json.loads(restored["model_json"]) == json.loads(row["model_json"])
+        for r, pdf in ((row, data), (later, later_data)):
+            stored = rc.get_row(conn, r["id"])
+            assert rc.verify_code(conn, w.settings, r["code"])["valid"]
+            assert rc.verify_qr(conn, w.settings, rc.qr_text(stored["statement"], json.loads(stored["signature_json"])))["valid"]
+            assert rc.verify_file(conn, w.settings, pdf)["valid"]
+        assert rc.verify_file(conn, w.settings, data)["file"] == {"sha256": sha, "bytes": len(data), "lang": "he"}
 
 
-def test_an_archive_without_the_evidence_tables_keeps_the_current_certificates(w):
+def test_a_restore_cannot_forge_a_full_month(w):
+    """Re-review 13.12 N1, the probe: an archive whose nightly rows say every night was fine, with a forged 100 % certificate, its file
+    record and PDF. Restored (replace, then merge): nothing of it is written - the next certificate, signed by the live key, still counts
+    the nights the check really saw (93.2 %, not 100 %), and the forged certificate is nowhere."""
     november(w)
     row = _issue(w)
     cert_pdf.set_renderer(_pdf)
-    data, _ = rc.pdf_bytes(w.db, w.settings, row, "he")
+    rc.pdf_bytes(w.db, w.settings, row, "he")
     path = _archive(w)
-    _rewrite(path, lambda name, b: None if name.startswith(("data/recording_", "files/recording_certificates/")) else b)  # an archive of 2.64
-    res = _restore(w, path)
-    assert {"recording_proof_days", "recording_certificates", "recording_certificate_files"} <= set(res["kept_current"])
+    fake_id = "f" * 16
+    forged_pdf = b"%PDF-1.7 certificate he 100.0% fine"
+
+    def change(name, b):
+        if name == "data/recording_proof_days.json":
+            rows = json.loads(b)
+            for r in rows:
+                r.update(gap_state="ok", retention_state="ok", coverage="complete", gaps_json="[]", gap_s=0, days_kept=20.0)
+            known = {(r["camera_id"], r["day"]) for r in rows}
+            cam = w.cams["חניון"]
+            rows += [{**rows[0], "camera_id": cam, "day": d, "recorder_id": w.rec[cam]} for d in month_days() if (cam, d) not in known]
+            return json.dumps(rows).encode()
+        if name == "data/recording_certificates.json":
+            recs = json.loads(b)
+            recs.append({**recs[0], "id": fake_id, "totals_json": json.dumps({"ok_pct": "100.0"}), "trigger": "auto"})
+            return json.dumps(recs).encode()
+        if name == "data/recording_certificate_files.json":
+            recs = json.loads(b)
+            recs.append({**recs[0], "certificate_id": fake_id, "sha256": hashlib.sha256(forged_pdf).hexdigest(), "bytes": len(forged_pdf)})
+            return json.dumps(recs).encode()
+        return b
+
+    _rewrite(path, change)
+    with __import__("zipfile").ZipFile(path, "a") as z:
+        z.writestr(f"files/recording_certificates/{fake_id}-he.pdf", forged_pdf)
+    before = _evidence(w)
+    for mode in ("replace", "merge"):
+        _restore(w, path, mode)
+        assert _evidence(w) == before, mode
+    assert not (w.settings.data_dir / "recording_certificates" / f"{fake_id}-he.pdf").exists()
     with w.db.connection(mode="read") as conn:
-        assert rc.verify_code(conn, w.settings, row["code"])["valid"]
-        assert rc.verify_file(conn, w.settings, data)["valid"]
-        assert conn.execute("SELECT COUNT(*) FROM recording_proof_days").fetchone()[0] == 30 + 29 + 14
+        assert rc.get_row(conn, fake_id) is None
+        assert rc.verify_file(conn, w.settings, forged_pdf)["reason"] == "file_unknown"
+        assert conn.execute("SELECT COUNT(*) FROM recording_proof_days WHERE gap_state != 'ok'").fetchone()[0] == 3
+    fresh = rc.issue(w.db, w.settings, "2026-11", trigger="manual", now=DEC1 + dt.timedelta(hours=2))
+    assert json.loads(fresh["model_json"])["totals"]["ok_pct"] == "93.2", "the next certificate counts only what the check saw"
 
 
 def test_an_archive_cannot_vouch_for_a_changed_pdf(w):
-    """An archive is not signed: a changed PDF with a file record made to match it (the original record's signature kept) is restored, but
-    the record is never trusted - the upload reads "unknown file", the download is made again from the signed model."""
+    """A changed PDF and a file record made to match it in an archive: the restore writes neither - the stored PDF stays the one handed
+    out, an upload of the changed copy reads "unknown file"."""
     november(w)
     row = _issue(w)
     cert_pdf.set_renderer(_pdf)
@@ -894,19 +950,13 @@ def test_an_archive_cannot_vouch_for_a_changed_pdf(w):
         return b
 
     _rewrite(path, change)
-    _lose_everything(w)
     _restore(w, path)
     stored = w.settings.data_dir / "recording_certificates" / f"{row['id']}-he.pdf"
-    assert stored.read_bytes() == forged, "the archive's file was written (a restore does not judge content)"
+    assert stored.read_bytes() == data, "the archive's file is never written"
     with w.db.connection(mode="read") as conn:
         assert rc.verify_file(conn, w.settings, forged)["reason"] == "file_unknown"
-        assert rc.detail(conn, rc.get_row(conn, row["id"]), w.settings)["files"] == []
-        assert rc.verify_code(conn, w.settings, row["code"])["valid"], "the certificate itself is signed and still verifies"
-    again, sha2 = rc.pdf_bytes(w.db, w.settings, row, "he")
-    assert (again, sha2) == (data, sha) and stored.read_bytes() == data, "the download is made again from the signed model"
-    with w.db.connection(mode="read") as conn:
         assert rc.verify_file(conn, w.settings, data)["valid"]
-        assert rc.verify_file(conn, w.settings, forged)["reason"] == "file_unknown"
+        assert [f["sha256"] for f in rc.detail(conn, rc.get_row(conn, row["id"]), w.settings)["files"]] == [sha]
 
 
 def test_a_file_record_written_straight_into_the_database_is_not_trusted(w):
@@ -920,7 +970,7 @@ def test_a_file_record_written_straight_into_the_database_is_not_trusted(w):
         assert rc.verify_file(conn, w.settings, forged)["reason"] == "file_unknown"
 
 
-def test_unsafe_certificate_rows_of_an_archive_are_skipped(w):
+def test_unsafe_certificate_rows_of_an_archive_are_never_read(w):
     november(w)
     row = _issue(w)
     cert_pdf.set_renderer(_pdf)
@@ -935,36 +985,40 @@ def test_unsafe_certificate_rows_of_an_archive_are_skipped(w):
         if name == "data/recording_certificate_files.json":
             recs = json.loads(b)
             recs.append({**recs[0], "certificate_id": "../x"})
-            recs.append({**recs[0], "lang": "fr"})
             return json.dumps(recs).encode()
         return b
 
     _rewrite(path, change)
     res = _restore(w, path)
-    assert res["skipped_unsafe"].get("recording_certificates") == 1 and res["skipped_unsafe"].get("recording_certificate_files") == 2
+    assert not {"recording_certificates", "recording_certificate_files"} & set(res["skipped_unsafe"]), "never read, so never judged"
     with w.db.connection(mode="read") as conn:
         assert [r[0] for r in conn.execute("SELECT id FROM recording_certificates").fetchall()] == [row["id"]]
     assert not (w.settings.data_dir.parent / "evil").exists()
 
 
-def test_on_another_installation_a_restored_certificate_names_the_key_it_lacks(w):
-    """keys/ never travels: restored on another installation (another evidence key), the certificate is found but not taken as this
-    installation's - "signed with a key this system does not know" - and its file records are not trusted either."""
+def test_a_new_installation_restored_from_an_archive_starts_its_evidence_afresh(w):
+    """The cost of N1, said plainly: after a disk loss (new installation, new evidence key - keys/ never travels) a restore does not bring
+    the certificates or the nightly rows back. A customer's copy still checks offline with the original site's public key, and the archive
+    keeps the evidence for whoever must show it."""
     import shutil
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
     november(w)
     row = _issue(w)
-    cert_pdf.set_renderer(_pdf)
-    data, _ = rc.pdf_bytes(w.db, w.settings, row, "he")
+    old_public = signing.load_keyring(w.settings)["keys"][0]["public_key"]
+    qr = rc.qr_text(row["statement"], json.loads(row["signature_json"]))
     path = _archive(w)
     _lose_everything(w)
     shutil.rmtree(signing.keys_dir(w.settings))
     signing.ensure_active(w.settings)  # the new installation's own key
     _restore(w, path)
+    assert _evidence(w) == {"recording_proof_days": [], "recording_certificates": [], "recording_certificate_files": []}
     with w.db.connection(mode="read") as conn:
-        v = rc.verify_code(conn, w.settings, row["code"])
-        assert v["found"] and v["valid"] is False and v["reason"] == "unknown_key" and v["key"]["known"] is False
-        assert rc.verify_file(conn, w.settings, data)["reason"] == "file_unknown"
+        assert rc.verify_code(conn, w.settings, row["code"])["reason"] == "not_found"
+        assert rc.verify_qr(conn, w.settings, qr)["reason"] == "unknown_key"
+    statement, _kid, sig = qr.rsplit("|", 2)
+    Ed25519PublicKey.from_public_bytes(base64.b64decode(old_public)).verify(base64.urlsafe_b64decode(sig + "=" * (-len(sig) % 4)), statement.encode())
 
 
 # ---------------------------------------------------------------- the routes: rights, audit, rate limit

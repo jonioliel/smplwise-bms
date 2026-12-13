@@ -432,7 +432,7 @@ def _run_locked(settings: Settings, archive: Path | None, *, trigger: str, keep_
             existing = svc._tables(conn)
             mismatched: list[str] = []
             for table, n in sorted((manifest.get("tables") or {}).items()):
-                if table not in in_scope or table in svc.NEVER_EXPORTED_TABLES:
+                if table not in in_scope or table in svc.NEVER_EXPORTED_TABLES or table in svc.EXPORT_ONLY_TABLES:
                     result["tables"][table] = {"archive": n, "restored": None, "note": "not restored by design"}
                     continue
                 if table not in existing:

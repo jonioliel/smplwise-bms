@@ -52,7 +52,7 @@ asked from a recorder here), with detail per recorder and per camera:
 - the PDF handed out is stored (`/data/recording_certificates/{id}-{lang}.pdf`) and its SHA-256 recorded, so a PDF someone sends back is
   checked **byte for byte**; the next download is the same file. The file record is **signed** too (`SWRCF1|id|lang|sha256|bytes`, the
   same key): only a record with this installation's signature makes a file "handed out here" - a record written straight into the
-  database or brought by a restore never does (the download is made again from the signed model, an uploaded copy reads "unknown file").
+  database never does (a restore does not write them at all, section 2; the download is made again from the signed model, an uploaded copy reads "unknown file").
 
 **Where:**
 
@@ -131,20 +131,28 @@ earlier 0237; every `CREATE` is `IF NOT EXISTS`; guarded like 0232/0233; the num
 SELF-HEAL-2660 / ALARM-PROCEDURE-2660). Eight refusal texts with English (`error_text_en.json`; review 13.12 added
 `certificate_rows_pruned`, `certificate_invalid`, 503 `pdf_busy`).
 
-**In the project backup** (lead 13.12; `services/backup.py`): stage 1's `recording_proof_days` and both certificate tables are project
-tables, and the stored PDFs travel as files (`files/recording_certificates/<id>-<lang>.pdf`, one per certificate and language with a
-file record). An archive written before the tables keeps the current rows (`KEEP_WHEN_ABSENT`): an older backup never erases the evidence.
-A restore writes only well-formed rows (a certificate id of 16 hex characters - it names the PDF -, a known language and trigger; anything
-else is skipped as unsafe) and only files under `recording_certificates/` that a restored record names; a `replace` restore removes the
-stored PDFs of certificates the restored project no longer has (logged; the restore answer's wire model is closed). On the same
-installation a restored certificate verifies by code, QR text and file, and its PDF is served from the archive's copy. **On another
-installation** (keys/ never travels, so the evidence key differs) the certificate is found but reads "signed with a key this system does
-not know", and its file records are not trusted - see section 5.
+**In the project backup - export only** (lead 13.12, re-review 13.12 N1; `services/backup.py` `EXPORT_ONLY_TABLES`): stage 1's
+`recording_proof_days` and both certificate tables are written into every project archive, and the stored PDFs travel as files
+(`files/recording_certificates/<id>-<lang>.pdf`, one per certificate and language with a file record) - an off-box copy of the evidence;
+each certificate and PDF in it checks offline against the site's public key (the QR text). **A restore never writes them and never
+empties them**, in `replace` and in `merge` mode: the live nightly rows, certificates, file records and PDFs stay exactly as they are, and
+`recording_certificates/` is not a restorable folder. Why (N1): the nightly rows are not signed, so an archive whose rows were edited to
+"every night fine" would let the next certificate - signed by the live key - vouch for a month that never happened, and a `replace`
+restore of an older archive would delete certificates a customer already holds. The restore drill lists the three tables as "not restored
+by design". See section 8 for the choice and its cost.
 
 ## 3. Rights, audit, load
 
-- Read, download and verify: `reports.building` (whoever may read the building report and the stage-1 recording section). Issue and
-  settings: `system.configure` (stage 1's manage right). A reader without the right does not see the card (403 hides it).
+- **The API:** read, download and verify (`GET /recording-proof/certificates`, `.../{id}`, `.../{id}/pdf`, `GET /recording-proof/certificate.pdf`,
+  `POST .../verify`, `POST .../verify-file`) need `reports.building` at installation scope; issue (`POST /recording-proof/certificates`)
+  and the two settings need `system.configure` (stage 1's manage right).
+- **The screens in 2.64:** the certificate card lives only on Settings › Storage and recording plan (`#/system/storage`), and that page
+  opens only for `system.configure` (`frontend/src/shell/nav.ts`). So in this version only a system administrator reaches the certificates
+  in the UI. A site administrator who holds `reports.building` but not `system.configure` has **no screen** for them - not the building
+  report (`screens/infra-report.ts` has no certificate link), no link, no separate verify page; the API answers such a user, but nothing in
+  the product calls it for him. The monthly report e-mail (pilot/MONTHLY-REPORT-EMAIL-2650, another branch) attaches the PDF to its
+  recipients. Nothing was widened in this version (lead 13.12); a place for building-report readers (for example a "certificates" block in
+  the building report) is a follow-up for the owner. A reader without the right does not see the card (403 hides it).
 - Audited: issue (who / automatic, month, code), every download (language, code, SHA-256), every verification (how, found, valid).
 - Load: issuing reads one month of local rows (no device); the PDF is one render child at a time (a lock: two downloads of a new
   certificate make one file), then served from disk.
@@ -243,10 +251,11 @@ Frontend:
   SELF-HEAL-2660 / ALARM-PROCEDURE-2660). The branch is still based before the train, so the contiguity test fails here until the train merges it.
   `GUARDED_MIGRATIONS` names 0237, and `test_the_guard_list_holds_this_migrations_real_number` reads the file's real number, so a later
   rename that forgets the guard list fails.
-- **A restore onto another installation** brings the certificates and their PDFs back, but they verify only where the evidence key that
-  signed them is in the key ring - keys/ never travels in a backup (T067). There they read "signed with a key this system does not know";
-  the QR text still checks offline against the original installation's public key. Open question for the owner: carry the public part of
-  the old key (recommendation: in the encrypted section of the backup, imported as a retired key on an explicit restore choice) - not built.
+- **A restore does not bring the evidence back** (N1, section 8): after a disk loss the new installation starts its nightly rows and its
+  certificate history afresh (and has its own evidence key - keys/ never travels, T067). The archive still holds the old rows,
+  certificates and PDFs, and a customer's PDF or QR text still checks offline against the original installation's public key. Restorable
+  evidence would need signed nightly rows and a verified import of old certificates (the old public key as a retired key) - not built,
+  open for the owner.
 - **The real PDF in the add-on was not rendered**: on the PC fpdf2 2.8.9 runs from a side folder (the venv has no fpdf2); the add-on image
   has fpdf2 2.8.9 + uharfbuzz 0.56.2. The PDF tests render with fpdf2 in-process; the render child itself is covered by a launch test with a
   stub and a child-job test. The runner gate is the proof for the image.
@@ -333,3 +342,35 @@ persistent database ran the pilot migration. A very large site renders slowly on
 - **Next command** (after a resume, from the worktree `C:\cloude\wt-reccert-2650`): `git fetch origin && git status` - then nothing is
   pending on this branch until the re-review answers; a re-run of the certificate tests is
   `cd smplwise_vms/backend && PYTHONPATH=<pdfdeps> python -m pytest tests/test_recording_certificate_2650.py tests/test_qr_code_2650.py`.
+
+## 8. Re-review of 13.12 (Fable, head `11a541636`: MERGE-WITH-NOTES) - N1, N2 and the pre-gate checks
+
+- **N1 (medium) - a restore could forge a "100 %" certificate.** Two fixes were offered: (a) leave the nightly rows and the certificate
+  tables out of a restore, keeping the live ones; (b) sign every nightly row and check it when a certificate is built. **Chosen: (a)**,
+  the smaller safe fix - one exclusion in `services/backup.py` (`EXPORT_ONLY_TABLES`, out of the restore's table list, out of
+  `KEEP_WHEN_ABSENT`, `recording_certificates/` out of `RESTORABLE_ROOTS`; the round-A unsafe-row check and the PDF sweep after a restore
+  are gone with it, the drill reports the three tables as "not restored by design"). Nothing in stage 1's writer, no migration, no new
+  signed format. (b) would change stage 1's row format, need a migration and a signature check per row and still leave a `replace`
+  restore able to delete certificates a customer holds. Cost of (a), said in section 5: a restore onto a new box does not bring the
+  evidence back; the archive keeps it. Tests: `test_a_restore_cannot_forge_a_full_month` (an archive with every night "fine", a forged
+  100 % certificate, its file record and PDF; restored in `replace` and `merge`: nothing of it is written, the next certificate still
+  reads 93.2 %), `test_a_restore_keeps_the_live_evidence_and_the_archive_carries_a_copy` (the archive carries rows and PDF; a later
+  certificate and its PDF survive a `replace` restore of the older archive; all verify by code, QR and file),
+  `test_an_archive_cannot_vouch_for_a_changed_pdf`, `test_unsafe_certificate_rows_of_an_archive_are_never_read`,
+  `test_a_new_installation_restored_from_an_archive_starts_its_evidence_afresh` (the QR text still checks with the old public key), and
+  `test_the_evidence_travels_in_every_archive_but_a_restore_never_writes_it`. The forgery and keep-live tests were run against the old
+  `backup.py` too: both fail there, so they probe the hole.
+- **N2 (low) - the old unique index on (month) survives on pilot databases.** `Database.ensure_migration_objects` (`smplwise/db.py`)
+  now compares the stored definition of each index named in `REDEFINED_INDEXES` (only `idx_recording_certificates_auto`) with the
+  guarded file's and, when they differ or the index is missing, drops and creates it in one transaction (reported as `index <name>`);
+  a second start changes nothing. Test `test_a_pilot_database_with_the_old_auto_index_gets_the_new_one`: a database with the old
+  `(month) WHERE trigger = 'auto'` index refuses the month's final automatic certificate after the interim one (IntegrityError); after
+  the guard it holds both; idempotent; a missing index is built too. Run against the old `db.py` it fails.
+- **Pre-gate: GET routes on the read connection.** `tests/test_get_routes_read_conn.py` on this branch: all four certificate GET routes
+  (`/recording-proof/certificates`, `.../{cert_id}`, `.../{cert_id}/pdf`, `/recording-proof/certificate.pdf`) answer while another
+  connection holds the write lock (PASSED, together with stage 1's recording-proof routes).
+- **Pre-gate: U+203A in Hebrew.** The only Hebrew source line with the forward chevron was stage 1's "switched off" text in
+  `frontend/src/i18n/recording-proof.ts` ("בהגדרות › בריאות ועבודות"); it now uses the shared separator ‹ (`CRUMB_SEP`). None of the
+  certificate's own strings had it (the PDF's labels are backend text, outside that check).
+- **Rights wording (lead's release-notes pass):** section 3 now says what the UI offers - the card only on Settings › Storage, which
+  opens for `system.configure` - and that the API itself grants read, download and verify to `reports.building`. No right was widened.

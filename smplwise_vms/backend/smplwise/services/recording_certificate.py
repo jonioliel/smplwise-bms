@@ -460,7 +460,6 @@ def _files_dir(settings: Settings) -> Path:
 
 # a certificate id (new_id(): 16 lowercase hex characters) names its stored PDF files - nothing else is ever a file name
 ID_RE = re.compile(r"[0-9a-f]{16}")
-_FILE_NAME = re.compile(r"([0-9a-f]{16})-(he|en)\.pdf")
 
 
 def _file_path(settings: Settings, cert_id: str, lang: str) -> Path:
@@ -475,8 +474,8 @@ def _file_statement(cert_id: str, lang: str, sha: str, size: int) -> bytes:
 
 
 def _file_record_ok(rec: sqlite3.Row | dict[str, Any], ring: dict[str, Any]) -> bool:
-    """A file record is trusted only with this installation's signature over it (a restored archive is not signed: a record it brought,
-    or one written straight into the database, is never taken as a file this installation handed out)."""
+    """A file record is trusted only with this installation's signature over it: one written straight into the database (or by an older
+    build's restore - a restore no longer writes these tables) is never taken as a file this installation handed out."""
     try:
         sig = json.loads(rec["signature_json"] or "null")
         statement = _file_statement(str(rec["certificate_id"]), str(rec["lang"]), str(rec["sha256"]), int(rec["bytes"]))
@@ -490,7 +489,8 @@ def _file_record_ok(rec: sqlite3.Row | dict[str, Any], ring: dict[str, Any]) -> 
 
 # ---------------------------------------------------------------- the project backup (services/backup.py)
 
-# what travels: stage 1's nightly rows, the certificates and their file records (parents first); the PDFs under FILES_DIR with them
+# what every project archive carries (export only: a restore never writes it - services/backup.EXPORT_ONLY_TABLES, re-review 13.12 N1):
+# stage 1's nightly rows, the certificates and their file records; the PDFs under FILES_DIR with them
 BACKUP_TABLES = ("recording_proof_days", "recording_certificates", "recording_certificate_files")
 
 
@@ -507,37 +507,6 @@ def backup_refs(rows: list[dict[str, Any]]) -> list[str]:
             if ref not in out:
                 out.append(ref)
     return out
-
-
-def backup_row_ok(table: str, row: Any) -> bool:
-    """An archive row a restore may write: a certificate id that can name a file, a known language and trigger. Anything else is skipped as
-    unsafe (an id is used to build the PDF's path)."""
-    if not isinstance(row, dict):
-        return False
-    if table == "recording_certificates":
-        return isinstance(row.get("id"), str) and bool(ID_RE.fullmatch(row["id"])) and row.get("trigger") in ("auto", "manual")
-    if table == "recording_certificate_files":
-        return isinstance(row.get("certificate_id"), str) and bool(ID_RE.fullmatch(row["certificate_id"])) and row.get("lang") in LANGS
-    return True
-
-
-def sweep_orphans(settings: Settings, conn: sqlite3.Connection) -> int:
-    """After a restore: remove the stored PDFs of certificates the database no longer has (each one is made again from its row on the next
-    download, so only files nobody can ask for are removed). Returns how many."""
-    folder = _files_dir(settings)
-    if not folder.is_dir():
-        return 0
-    ids = {str(r[0]) for r in conn.execute("SELECT id FROM recording_certificates").fetchall()}
-    gone = 0
-    for f in folder.iterdir():
-        m = _FILE_NAME.fullmatch(f.name)
-        if m and m.group(1) not in ids and f.is_file():
-            try:
-                f.unlink()
-                gone += 1
-            except OSError:
-                log.warning("recording certificate file %s could not be removed", f.name)
-    return gone
 
 
 # ---------------------------------------------------------------- integrity: the one check behind every path (review 13.12 H2)
@@ -912,7 +881,7 @@ def pdf_bytes(db: Database, settings: Settings, row: dict[str, Any], lang: str, 
         tmp.write_bytes(data)
         tmp.replace(path)
         with db.connection(label="recording_certificate.file") as conn:
-            # a record with the same bytes but no valid signature (brought by a restore) is replaced by this signed one
+            # a record with the same bytes but no valid signature (written straight into the database) is replaced by this signed one
             conn.execute("INSERT OR REPLACE INTO recording_certificate_files(certificate_id, lang, sha256, bytes, engine, created_at, signature_json) "
                          "VALUES (?,?,?,?,?,?,?)", (row["id"], lang, sha, len(data), engine.LAST_ENGINE.get("engine"), iso_utc(dt.datetime.now(UTC)),
                                                      json.dumps(sig, sort_keys=True, separators=(",", ":"))))
