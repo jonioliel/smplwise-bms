@@ -39487,5 +39487,43 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "VIEWING-REPORT-2640",
+    "title": "Camera viewing report: who watched which camera, when, how long, live or recorded, what was exported (2.64 row)",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "A system administrator (audit.read at the installation; anyone else gets the audited 403) opens Settings > Audit log > Viewing report (#/system/audit/viewing) and sees, for a period of local days in the installation's IANA zone (today / 7 / 30 days / a range up to 366 days; 23- and 25-hour days exact), who watched which camera, when, for how long, live or recorded, and what was exported or refused - built only from the audit rows the media routers already write (live start/stop, playback start/seek/stop, synchronised groups, export create/download/delete/cancel, refusals): sessions paired by id, a running session counted until now, a session with no end row shown without a length (never guessed), an expired playback session ended at its last row (estimated); one person's overlapping windows on one camera count once; totals per person and per camera; filters by person, camera, place (site / building / floor) and kind; a person's or camera's row opens its views; CSV of the table on screen (BOM, every cell quoted, formula guard) and a printable PDF through the existing isolated report child (WeasyPrint, fpdf2 fallback). A camera the reader is denied audit.read on is left out of totals, lists and choices (a filter naming it is the audited 403 of that camera); rows older than audit.retention_days are never read; every answer is itself audited (reports.viewing.read/.csv/.pdf, ids and counts only). No migration. Scope: docs/changes/VIEWING-REPORT-2640.md; target 2.64."
+    ],
+    "requirement_ids": [
+      "R-VIEWING-REPORT-2640-1"
+    ],
+    "test_ids": [
+      "AT-VIEWING-REPORT-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/VIEWING-REPORT-2640, change note docs/changes/VIEWING-REPORT-2640.md, services/viewing_report*.py, routers/viewing_report.py, wire/viewing_report.py, screens/system-viewing-report.ts, tests; no migration"
+    ],
+    "evidence": [
+      "2026-12-13 (VIEWING-REPORT-2640): Built on pilot/VIEWING-REPORT-2640 from origin/release/2632-all 2d186436f; not merged (owner's choice). PC only (no runner, no device, no lab). Test counts in the change note; acceptance test NOT_RUN as a catalog record (the runner gate is the proof)."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
