@@ -415,7 +415,9 @@ class HikvisionAdapter:
                 _OPTIONS[key] = (_monotonic() + (OPTIONS_TTL_S if result.writable else NEGATIVE_TTL_S), result)
             return result
 
-    def write_stream_encoding(self, stream_ref: str, expect_etag: str, element: str, write_via: str) -> WriteOutcome:
+    def write_stream_encoding(self, stream_ref: str, expect_etag: str, element: str, write_via: str, *, restore: object = None) -> WriteOutcome:
+        """PROVISION-H265-PROFILES-2640: `restore` (an undo's values) is accepted for the shared contract and not needed here - Arx keeps no
+        local range check on the ISAPI document; the device decides, and its refusal is reported."""
         if not self.writes_enabled:  # NVR-H264-BULK-2341: refused locally, nothing is sent
             raise ApiError(409, "nvr_not_supported", "כתיבה ל־NVR הזה כבויה. אפשר להפעיל אותה בהגדרות החיבור.", details={"op": "put", "reason": "writes_disabled"})
         if write_via not in WRITE_PATHS:

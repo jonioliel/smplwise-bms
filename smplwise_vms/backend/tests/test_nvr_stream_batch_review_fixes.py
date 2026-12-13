@@ -112,9 +112,13 @@ def test_unknown_check_does_not_take_a_foreign_change_for_ours_and_undo_keeps_it
     # a single undo of the diverged item restores ONLY our field (SVC), never the whole before document
     cid = body["items"][1]["change_id"]
     u = c.post(f"/api/v1/nvr/changes/{cid}/rollback", json={"confirm": True})
-    assert u.status_code == 201, u.text
+    # PROVISION-H265-PROFILES-2640 (safety review 2026-12-13, finding 2): the settle recorded the bitrate as unconfirmed; the undo
+    # still never writes it back by itself, but it no longer reports the change as undone while that value differs
+    assert u.status_code == 409 and u.json()["code"] == "nvr_partially_restored", u.text
+    assert u.json()["details"]["remaining"] == {"bitrate_kbps": [2048, 3072]} and u.json()["details"]["unconfirmed"] == ["bitrate_kbps"]
     assert (main_of(fake, 2)["svc"], main_of(fake, 2)["bitrate_kbps"]) == (True, 2048), "the other administrator's bitrate survives the undo"
     assert "<vbrUpperCap>2048</vbrUpperCap>" in fake.nvr["put_bodies"][-1] and "3072" not in fake.nvr["put_bodies"][-1]
+    assert rows(app, "SELECT error FROM nvr_changes WHERE id = ?", cid)[0]["error"] == "partially_restored"
 
 
 def test_single_write_settled_by_the_janitor_keeps_a_foreign_change(bw, monkeypatch, settings):
@@ -131,7 +135,9 @@ def test_single_write_settled_by_the_janitor_keeps_a_foreign_change(bw, monkeypa
     row = rows(app, "SELECT * FROM nvr_changes WHERE stream_ref = '301' AND batch_id IS NULL")[-1]
     assert (row["status"], row["error"]) == ("diverged", "diverged"), "SVC is off, but the bitrate moved too: not ours alone"
     u = c.post(f"/api/v1/nvr/changes/{row['id']}/rollback", json={"confirm": True})
-    assert u.status_code == 201, u.text
+    # safety review 2026-12-13 (finding 2): SVC goes back, the unconfirmed bitrate is kept and named - never "undone" while it differs
+    assert u.status_code == 409 and u.json()["code"] == "nvr_partially_restored", u.text
+    assert u.json()["details"]["unconfirmed"] == ["bitrate_kbps"]
     assert (main_of(fake, 3)["svc"], main_of(fake, 3)["bitrate_kbps"]) == (True, 2048)
 
 

@@ -62,6 +62,9 @@ NOTE_HE = {
     "not_offered": "המצלמה אינה מאפשרת לשנות; נשאר כמו שהוא.",
     "locked_smart": "נעול כש־Smart codec פעיל; נשאר כמו שהוא.",
     "quality_cbr": "איכות קיימת רק בקצב משתנה; נשארה כמו שהיא.",
+    # PROVISION-H265-PROFILES-2640
+    "smart_codec_codec": "ל־Smart codec אין גרסה בקידוד החדש; הוא יכובה.",
+    "out_of_range": "הערך הנוכחי מחוץ לטווח שהמצלמה מפרסמת. Arx לא משנה אותו, אבל ה־NVR עשוי לשנות אותו; השינוי יירשם, והביטול ינסה להחזיר את הערך הקודם (ה־NVR עשוי לסרב, והביטול יציג זאת).",
 }
 SKIP_HE = {
     "capabilities_unreadable": "ה־NVR אינו מפרסם את יכולות הזרם.",
@@ -278,7 +281,8 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
         if profile_now not in allowed:
             if not allowed:
                 return _skip("profile_unavailable")
-            pick = profile_now if profile_now in allowed else ("Main" if "Main" in allowed else allowed[0])
+            # "Main" in the device's own spelling (Hikvision "Main", Provision-ISR "main"), else the first offered
+            pick = next((p for p in allowed if str(p).lower() == "main"), allowed[0])
             changes["profile"] = pick
             note("adjusted", "profile", "profile_codec", profile_now, pick)
 
@@ -320,9 +324,20 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
     if "smart_codec" in target:
         if "smart_codec" in unsupported or not options.get("smart_codec") or current.get("smart_codec") is None:
             note("kept", "smart_codec", "not_in_stream", target["smart_codec"])
+        elif target["smart_codec"] is True and not nvr_settings.smart_offered(options, codec_after):
+            note("kept", "smart_codec", "not_offered", True)  # e.g. H.264+ on a camera whose only "+" is h265plus
+            if smart_after is True and switching:  # ... and the codec switch cannot keep the current "+" either
+                changes["smart_codec"] = False
+                smart_after = False
+                note("adjusted", "smart_codec", "smart_codec_codec", True, False)
         else:
             changes["smart_codec"] = target["smart_codec"]
             smart_after = target["smart_codec"]
+    elif switching and smart_after is True and not nvr_settings.smart_offered(options, codec_after):
+        # PROVISION-H265-PROFILES-2640: the stream is on "+" now and the new codec has no "+" of its own: the switch turns it off (shown)
+        changes["smart_codec"] = False
+        smart_after = False
+        note("adjusted", "smart_codec", "smart_codec_codec", True, False)
     locked = set((options.get("locks") or {}).get("smart_codec") or []) if smart_after is True else set()
 
     mode_after = current.get("bitrate_mode")
@@ -342,6 +357,8 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
         v = _clamp(want, options.get("bitrate_kbps"))
         if "bitrate_kbps" in unsupported and not (mode_after == "CBR" and "bitrate_mode" in changes):
             note("kept", "bitrate_kbps", "not_in_stream", want)
+        elif "bitrate_mode" not in changes and nvr_settings._same(want, current.get("bitrate_kbps")):
+            pass  # PROVISION-H265-PROFILES-2640: the value the stream already holds - never clamped down to the published range
         elif v is None:
             note("kept", "bitrate_kbps", "not_offered", want)
         else:
@@ -368,6 +385,8 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
             note("kept", "gop", "locked_smart", want)
         elif "gop" in unsupported:
             note("kept", "gop", "not_in_stream", want)
+        elif nvr_settings._same(want, current.get("gop")):
+            pass  # the value the stream already holds (see bitrate above)
         elif v is None:
             note("kept", "gop", "not_offered", want)
         else:
@@ -386,7 +405,24 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
         return Plan(status="skip", notes=notes, reason="invalid_for_device")
     if not effective:
         return Plan(status="unchanged", notes=notes)
+    notes.extend(_held_out_of_range(current, options, effective))
     return Plan(status="change", changes=effective, fields=fields, notes=notes)
+
+
+def _held_out_of_range(current: dict[str, Any], options: dict[str, Any], changes: dict[str, Any]) -> list[dict[str, Any]]:
+    """PROVISION-H265-PROFILES-2640: the values this change leaves as they are although they sit outside the range the device publishes
+    (the NMC main streams: 4096 kbps under a published maximum of 3072). Arx re-sends them unchanged; the NVR may adjust one when
+    the codec changes - the preview says so (`notes[].kind = "warn"`), the write records whatever the device did and the undo writes
+    the old value back (exactly, never clamped); the NVR may still refuse it, and the undo then says so (it never reports success)."""
+    out: list[dict[str, Any]] = []
+    for name in nvr_settings._HELD_RANGE_FIELDS:
+        bounds, now = options.get(name), current.get(name)
+        if name in changes or not isinstance(bounds, dict) or not isinstance(now, int) or isinstance(now, bool):
+            continue
+        if isinstance(bounds.get("min"), int) and isinstance(bounds.get("max"), int) and not bounds["min"] <= now <= bounds["max"]:
+            out.append({"kind": "warn", "field": name, "reason": "out_of_range", "message": NOTE_HE["out_of_range"], "requested": now,
+                        "value": {"min": bounds["min"], "max": bounds["max"]}})
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ device reads + plan

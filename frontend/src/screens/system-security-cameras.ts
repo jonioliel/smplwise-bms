@@ -25,7 +25,7 @@ import { ApiError, describeError } from '../api/client';
 import { nvrSettings, type CameraDetail, type CameraList, type EncodingChanges, type NvrCamera, type Recorder, type StreamEncoding } from '../api/nvr-settings';
 import type { SwToggle } from '../components/sw-toggle';
 import { runUndo, runWrite, type ActionResult } from './nvr-cameras-actions';
-import { confirmModel, control, type Control, type ConfirmModel } from './nvr-cameras-edit';
+import { confirmModel, control, partialUndoToast, type Control, type ConfirmModel } from './nvr-cameras-edit';
 import {
   DASH,
   DEFAULT_SORT,
@@ -903,10 +903,13 @@ export class SystemSecurityCameras extends LitElement {
   private applyResult(cameraId: string, ref: string, r: ActionResult, from: 'row' | 'editor') {
     const rowKey = `${this.cameraById(cameraId)?.recorder_id ?? 'nvr-1'}:${this.cameraById(cameraId)?.source_ref ?? ''}:${ref}`;
     if (r.ok) {
-      this.replaceStream(cameraId, r.stream);
+      if (r.stream) this.replaceStream(cameraId, r.stream);
       if (from === 'editor') this.editing = null;
       this.setLine(rowKey, null);
-      if (r.kind === 'undo') this.showToast(r.rebootRequired ? tr('השינוי בוטל. ה־NVR מבקש הפעלה מחדש.') : tr('השינוי בוטל'), r.rebootRequired ? { reboot: true } : {});
+      // re-review R4: an undo that left recorded values behind (201 with `not_restored`) says so, in every path that runs an undo
+      if (r.kind === 'undo' && r.notRestored?.length) this.showToast(partialUndoToast(r.notRestored), r.rebootRequired ? { reboot: true } : {});
+      else if (r.kind === 'undo') this.showToast(r.rebootRequired ? tr('השינוי בוטל. ה־NVR מבקש הפעלה מחדש.') : tr('השינוי בוטל'), r.rebootRequired ? { reboot: true } : {});
+      else if (r.kind === 'leave') this.showToast(tr('השינוי נסגר. הערכים הנוכחיים נשארו כפי שהם.'));
       else if (r.unchanged || !r.change) this.showToast(tr('ללא שינוי'));
       else this.showToast(r.rebootRequired ? tr('נשמר. ה־NVR מבקש הפעלה מחדש.') : tr('נשמר'), { undo: { changeId: r.change.id, cameraId, ref }, ...(r.rebootRequired ? { reboot: true } : {}) });
       return;

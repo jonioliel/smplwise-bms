@@ -196,6 +196,9 @@ export const en = {
   '{field} אינו נתמך בזרם הזה.': '{field} is not supported on this stream.',
   '{field} נעול כש־Smart codec פעיל.': '{field} is locked while Smart codec is on.',
   'השינוי לא נמצא.': 'The change was not found.',
+  // PROVISION-H265-PROFILES-2640 re-review: the demo's answers to 'leave as it is' and an unbound restore
+  'השינוי אינו בוטל חלקית, ולכן אין מה להשאיר.': 'The change is not partly undone, so there is nothing to leave.',
+  'אי אפשר לבטל את השינוי הזה.': 'This change cannot be undone.',
   'אין לשינוי הזה מסמך קודם להחזיר.': 'This change has no earlier document to restore.',
   'ה־NVR לא נמצא.': 'The NVR was not found.',
   'חסרים פרטים.': 'Details are missing.',

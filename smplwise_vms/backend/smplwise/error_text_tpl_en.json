@@ -177,6 +177,7 @@
   "המצלמה מקבלת עד {max_regions} אזורי מסכה.": "The camera accepts up to {max_regions} mask areas.",
   "נדרשות {lo} עד {hi} נקודות בתחום 0..1000.": "{lo} to {hi} points in the range 0..1000 are required.",
   "{kept_he} בקידוד {codec}. בחרו ערך אחר ושמרו שוב.": "{kept_he} with the {codec} encoding. Choose another value and save again.",
+  "Smart codec אינו קיים בקידוד {codec}. כבו את Smart codec ושמרו שוב.": "Smart codec does not exist with the {codec} encoding. Turn Smart codec off and save again.",
   "אחרי הסנכרון שעון ה־NVR סוטה ב־{drift} שניות. בדקו את השעון במסך המערכת; במצב NTP הוא יתוקן בסנכרון הבא.": "After the sync the NVR clock is off by {drift} seconds. Check the clock on the system screen; in NTP mode it is corrected at the next sync.",
   "המזהה {id} שמור לערכה מובנית ולא ניתן לדרוס אותה; ערכה מותאמת חייבת מזהה חדש שמתחיל ב־custom-": "The ID {id} is reserved for a built-in palette and cannot be overwritten; a custom palette needs a new ID that starts with custom-",
   "ערכות צבעים מותאמות: עד {max_custom}": "Custom colour palettes: up to {max_custom}",

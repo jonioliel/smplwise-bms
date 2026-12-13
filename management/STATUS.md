@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-13T11:25:48.176763+00:00
+Generated: 2026-12-13T11:35:06.875754+00:00
 
-Tasks: 942 | Requirements: 1056 | Tests: 1073 | Screens: 32
+Tasks: 943 | Requirements: 1057 | Tests: 1074 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 9
-- REVIEW: 357
+- REVIEW: 358
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 847
+- V1: 848
 - V2: 29
 - V3: 3
 
@@ -987,6 +987,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [CAMGEAR-2631](tasks/CAMGEAR-2631.md) | V1 | REVIEW | CAMGEAR-2631 - the single-camera screen froze on Provision-ISR recorder cameras (gear, quality, day timeline): a recorder clock label is never used as a time zone | — |
 | [NMC-VIDEO-2632](tasks/NMC-VIDEO-2632.md) | V1 | REVIEW | NMC live video: WebRTC answer bound, per-recorder stream sync, no needless go2rtc rewrites | — |
 | [RELEASE-2632-ALL](tasks/RELEASE-2632-ALL.md) | V1 | IN_PROGRESS | RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632, FIX-2632-REVIEW, COLORFIX-FRAME-2633) | — |
+| [PROVISION-H265-PROFILES-2640](tasks/PROVISION-H265-PROFILES-2640.md) | V1 | REVIEW | Provision-ISR (and Hikvision): H.264, H.265 and H.265+ through Arx's encoding tool, with an exact undo | — |
 | [WALL-PERF-2640](tasks/WALL-PERF-2640.md) | V1 | REVIEW | Camera wall performance: no backdrop blur over live video, decode-shortage watch, the wall makes room | — |
 | [WHATS-NEW-2640](tasks/WHATS-NEW-2640.md) | V1 | REVIEW | A "What's new" card that really fills: the update screen's notes from the bundled changelog (no network) | — |
 | [FIX-2632-REVIEW](tasks/FIX-2632-REVIEW.md) | V1 | REVIEW | FIX-2632-REVIEW - the 2.63.2 code review findings: watched streams are not re-created, sync audit on change, forced rewrite, failed recorders shown | NMC-VIDEO-2632 |

@@ -10,7 +10,7 @@
  */
 import type { Batch, BatchItem, BatchItemStatus, BatchState } from '../api/nvr-batch';
 import type { CameraDetail, NvrCamera, StreamEncoding } from '../api/nvr-settings';
-import { errorLine } from './nvr-cameras-edit';
+import { errorLine, fieldName, partialUndoToast } from './nvr-cameras-edit';
 import { encodingUndoLead } from './nvr-verify-logic';
 import { tr } from '../i18n/msg/media';
 
@@ -120,9 +120,18 @@ export const scrollFor = (i: number, viewH: number, rowH: number): number => Mat
 
 // ------------------------------------------------------------------------------------------------ the batch's numbers
 
-export type Tone = 'wait' | 'spin' | 'ok' | 'bad' | 'unk' | 'skip';
+/** `part`: partially restored (re-review R6) - neither put back nor failed. */
+export type Tone = 'wait' | 'spin' | 'ok' | 'bad' | 'unk' | 'skip' | 'part';
 
-const SETTLED_OK: BatchItemStatus[] = ['applied', 'unchanged', 'rolled_back'];
+/** PROVISION-H265-PROFILES-2640 (re-review R6): the server marks an item partially restored NOW (a write item whose change, or an undo-all
+ * item whose undone change, still misses recorded values) with `error_code: partially_restored`, whatever its status. */
+export const isPartialItem = (i: BatchItem): boolean => i.error_code === 'partially_restored';
+
+/** Re-review R4: the field names an undo-all item could not write back (its `not_restored` marks). */
+const notRestoredOf = (i: BatchItem): string[] =>
+  Object.entries(i.fields ?? {}).filter(([, v]) => !Array.isArray(v) && v && typeof v === 'object' && v.not_restored === true).map(([f]) => fieldName(f));
+
+const SETTLED_OK: BatchItemStatus[] = ['applied', 'unchanged', 'rolled_back', 'closed_partial'];
 const BAD: BatchItemStatus[] = ['failed', 'refused', 'no_effect', 'diverged'];
 const IN_FLIGHT: BatchItemStatus[] = ['running', 'pending'];
 
@@ -143,8 +152,10 @@ export interface Tally {
   processed: number;
   /** Items the batch changed and still holds changed (an undo-all would reach them). */
   applied: number;
-  /** A write batch: applied; a rollback: put back. */
+  /** A write batch: applied; a rollback: put back (partially restored items are not). */
   restored: number;
+  /** Re-review R6: items partially restored now (their own line, never "saved" / "put back"). */
+  partial: number;
 }
 
 /** Counts from the items; with no items the server's `counts` stand in. */
@@ -157,6 +168,10 @@ export function tally(b: Batch): Tally {
   const total = b.total ?? (b.items ? b.items.length : Object.values(by).reduce((a, v) => a + (v ?? 0), 0));
   const ok = n(...SETTLED_OK);
   const bad = n(...BAD);
+  const items = b.items ?? [];
+  const partial = b.items ? items.filter(isPartialItem).length : (b.partially_restored ?? 0);
+  // a partially restored undo-all item whose own row is `applied` (the codec went back) is not "put back"
+  const partialPutBack = items.filter((i) => isPartialItem(i) && (i.status === 'applied' || i.status === 'rolled_back')).length;
   return {
     total,
     ok,
@@ -168,7 +183,8 @@ export function tally(b: Batch): Tally {
     processed: ok + bad,
     // in a rollback batch an item that went well is `applied` (the rollback's own change row) or `rolled_back`: both mean "put back"
     applied: b.kind === 'rollback' ? n('applied') + n('rolled_back') : n('applied'),
-    restored: b.kind === 'rollback' ? n('applied', 'rolled_back') : n('applied'),
+    restored: b.kind === 'rollback' ? n('applied', 'rolled_back') - partialPutBack : n('applied'),
+    partial,
   };
 }
 
@@ -183,6 +199,7 @@ const inUnits = (b: Pick<Batch, 'mode'>, n: number): string => (isEncoding(b) ? 
 
 /** The icon of a row. */
 export function toneOf(i: BatchItem): Tone {
+  if (isPartialItem(i)) return 'part';
   if (SETTLED_OK.includes(i.status)) return 'ok';
   if (BAD.includes(i.status)) return 'bad';
   if (i.status === 'unknown') return 'unk';
@@ -193,6 +210,9 @@ export function toneOf(i: BatchItem): Tone {
 
 /** The one muted line of a row (the server's `user_message` or a plain line of our own; never a device string we did not escape: the caller renders text). */
 export function itemLine(i: BatchItem, kind: Batch['kind']): string {
+  if (isPartialItem(i)) return tr('בוטל חלקית');
+  const lost = kind === 'rollback' && i.status === 'applied' ? notRestoredOf(i) : [];
+  if (lost.length) return partialUndoToast(lost); // re-review R4: put back, but not every recorded value
   switch (i.status) {
     case 'queued':
       return '';
@@ -203,6 +223,8 @@ export function itemLine(i: BatchItem, kind: Batch['kind']): string {
       return kind === 'rollback' ? tr('הוחזר') : tr('נשמר');
     case 'rolled_back':
       return tr('הוחזר');
+    case 'closed_partial':
+      return tr('בוטל חלקית · הושאר כפי שהוא');
     case 'unchanged':
       return tr('ללא שינוי');
     case 'unknown':
@@ -258,20 +280,22 @@ type ViewFlags = Pick<BatchView, 'canStop' | 'showUndo' | 'canUndo' | 'showRetry
 /** The counts line of a batch that ended: put back / not put back (a rollback), or saved / failed / unknown / not attempted. */
 function countsLine(b: Batch, t: Tally, rb: boolean, left: number): string {
   const inN = (n: number) => inUnits(b, n);
+  const part = t.partial > 0 && tr('בוטל חלקית {where}', { where: inN(t.partial) });
   return rb
-    ? join([t.restored > 0 && tr('הוחזר {where}', { where: inN(t.restored) }), left > 0 && tr('לא הוחזר {where}', { where: inN(left) })])
-    : join([t.applied > 0 && tr('נשמר {where}', { where: inN(t.applied) }), t.bad > 0 && tr('נכשל {where}', { where: inN(t.bad) }), t.unknown > 0 && tr('לא ברור אם בוצע {where}', { where: inN(t.unknown) }), t.notAttempted > 0 && tr('לא בוצע {where}', { where: inN(t.notAttempted) })]);
+    ? join([t.restored > 0 && tr('הוחזר {where}', { where: inN(t.restored) }), part, left > 0 && tr('לא הוחזר {where}', { where: inN(left) })])
+    : join([t.applied > 0 && tr('נשמר {where}', { where: inN(t.applied) }), part, t.bad > 0 && tr('נכשל {where}', { where: inN(t.bad) }), t.unknown > 0 && tr('לא ברור אם בוצע {where}', { where: inN(t.unknown) }), t.notAttempted > 0 && tr('לא בוצע {where}', { where: inN(t.notAttempted) })]);
 }
 
 /** A completed batch: what it changed (encoding / SVC wording), then the unchanged and the skipped streams. */
 function completedView(b: Batch, t: Tally, rb: boolean, flags: ViewFlags): BatchView {
   const inN = (n: number) => inUnits(b, n);
   return {
-    ...flags, tone: (b.skipped ?? 0) > 0 ? 'warn' : 'done',
+    ...flags, tone: (b.skipped ?? 0) > 0 || t.partial > 0 ? 'warn' : 'done',
     title: isEncoding(b)
       ? rb ? tr('הקידוד הוחזר {where}', { where: inN(t.restored) }) : t.applied > 0 ? tr('הקידוד עודכן {where}', { where: inN(t.applied) }) : tr('ללא שינוי')
       : rb ? tr('SVC הוחזר {where}', { where: inCameras(t.restored) }) : t.applied > 0 ? tr('SVC כבוי {where}', { where: inCameras(t.applied) }) : tr('ללא שינוי'),
-    sub: join([!rb && t.applied > 0 && t.ok > t.applied && tr('ללא שינוי {where}', { where: inN(t.ok - t.applied) }), (b.skipped ?? 0) > 0 && tr('דולג {where}', { where: inN(b.skipped ?? 0) })]),
+    sub: join([!rb && t.applied > 0 && t.ok > t.applied && tr('ללא שינוי {where}', { where: inN(t.ok - t.applied) }), t.partial > 0 && tr('בוטל חלקית {where}', { where: inN(t.partial) }),
+      (b.skipped ?? 0) > 0 && tr('דולג {where}', { where: inN(b.skipped ?? 0) })]),
   };
 }
 
@@ -296,7 +320,7 @@ export function batchView(b: Batch, nameOf: (i: BatchItem) => string, stopping =
   const rb = b.kind === 'rollback';
   const problem = firstProblem(b);
   const pname = problem ? nameOf(problem) : '';
-  const left = t.total - t.restored; // a rollback that stopped: still changed
+  const left = t.total - t.restored - t.partial; // a rollback that stopped: still changed (partially restored ones are counted apart)
   const undoWait = isUnsettled(b) || b.state === 'running' || b.can_rollback === false;
   // the server stops after an unknown outcome it could not verify: `interrupted` with the reason `unknown_unverified` (older builds: `stopped_unknown`)
   // (once the janitor settled the item as applied there is no problem camera left: it reads as a plain interruption)
@@ -316,7 +340,8 @@ export function batchView(b: Batch, nameOf: (i: BatchItem) => string, stopping =
 export function doneToast(b: Batch): { message: string; undo: boolean } {
   const t = tally(b);
   const skip = (b.skipped ?? 0) > 0 ? ` · ${tr('דולג {where}', { where: inUnits(b, b.skipped ?? 0) })}` : ''; // CAM-H264-VERIFY-2361
-  if (b.kind === 'rollback') return { message: `${tr('בוטל {where}', { where: inUnits(b, t.restored) })}${skip}`, undo: false };
+  const part = t.partial > 0 ? ` · ${tr('בוטל חלקית {where}', { where: inUnits(b, t.partial) })}` : ''; // re-review R6
+  if (b.kind === 'rollback') return { message: `${tr('בוטל {where}', { where: inUnits(b, t.restored) })}${part}${skip}`, undo: false };
   if (t.applied === 0) return { message: `${tr('ללא שינוי')}${skip}`, undo: false };
   return { message: `${tr('נשמר {where}', { where: inUnits(b, t.applied) })}${skip}`, undo: true };
 }
@@ -357,7 +382,8 @@ export function startErrorLine(e: { status: number; code: string; user_message?:
 // ------------------------------------------------------------------------------------------------ the confirmations
 
 const CONFIRM_LEAD = tr('השידור של כל מצלמה ייקטע לכמה שניות. השינוי יתבצע מצלמה אחרי מצלמה ויעצור בשגיאה הראשונה.');
-const UNDO_LEAD = tr('השידור של כל מצלמה ייקטע לכמה שניות. ההחזרה תתבצע מצלמה אחרי מצלמה ותעצור בשגיאה הראשונה.');
+/** PROVISION-H265-PROFILES-2640 (re-review R7): every undo-all steps over a stream it cannot (fully) put back, lists it and carries on. */
+const UNDO_LEAD = encodingUndoLead('skip');
 
 interface BatchConfirm {
   heading: string;
@@ -372,9 +398,10 @@ export function batchConfirmModel(names: string[]): BatchConfirm {
   return { heading: tr('לכבות SVC {where}?', { where: inCameras(names.length) }), lead: CONFIRM_LEAD, count: camerasLabel(names.length), confirmLabel: tr('כבה'), details: [], names };
 }
 
-export function undoConfirmModel(names: string[], mode: Batch['mode'] = 'svc', onRefusal?: Batch['on_refusal']): BatchConfirm {
+/** Re-review R7: the refusal policy of the batch no longer changes the undo-all (it always steps over and carries on). */
+export function undoConfirmModel(names: string[], mode: Batch['mode'] = 'svc'): BatchConfirm {
   if (mode === 'encoding') {
-    return { heading: tr('להחזיר את הקידוד {where}?', { where: inStreamsOf(names.length) }), lead: onRefusal ? encodingUndoLead(onRefusal) : UNDO_LEAD, count: names.length === 1 ? tr('זרם אחד') : tr('{length} זרמים', { length: names.length }), confirmLabel: tr('החזר'), details: [], names };
+    return { heading: tr('להחזיר את הקידוד {where}?', { where: inStreamsOf(names.length) }), lead: UNDO_LEAD, count: names.length === 1 ? tr('זרם אחד') : tr('{length} זרמים', { length: names.length }), confirmLabel: tr('החזר'), details: [], names };
   }
   return { heading: tr('להחזיר SVC {where}?', { where: inCameras(names.length) }), lead: UNDO_LEAD, count: camerasLabel(names.length), confirmLabel: tr('החזר'), details: [], names };
 }

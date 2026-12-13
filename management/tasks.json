@@ -39490,6 +39490,46 @@
     "actual_cost_usd": null
   },
   {
+    "id": "PROVISION-H265-PROFILES-2640",
+    "title": "Provision-ISR (and Hikvision): H.264, H.265 and H.265+ through Arx's encoding tool, with an exact undo",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "An installer switches camera streams between H.264, H.265 and H.265+ (smart codec) through Arx's own encoding tool - preview, confirm, change log, undo - on Provision-ISR and Hikvision recorders, every layout equal (all H.264, all H.265, mixed, H.265+). The Provision adapter lists the stream's profiles under every H.26x codec (no more profile_unavailable on H.264 -> H.265) and smart codec per codec (smart_codec_by_codec); a bitrate / GOP the stream holds outside the published range (the site's 4096 kbps under 3072) never blocks a write and is never clamped by the planner; fields the recorder changes on its own are recorded with the change (device_changed, note, audit) and the undo writes every recorded value it can back EXACTLY (restore past the range check; one completing write when a codec switch moved a value again, resumable; a refusal is reported, never clamped); a value that cannot be written back (None, B-frames, a field the stream no longer carries) is reported not_restored, values changed during a write with an unknown outcome are recorded unconfirmed and go back only through the operator's explicit 'restore the remaining values', and an undo is never reported done while a recorded value is still missing (409 nvr_partially_restored); the explicit restore is bound to the etag and the values its confirmation showed (shown open, unconfirmed values marked, focus on cancel), 'leave as it is' closes a partially restored change without any device write, both audited; undo-all steps over a stream it cannot complete and carries on; the preview warns about a held out-of-range value. Fakes only; the site test (one camera to H.265, one to H.265+, then restore) is NOT_RUN and needs the owner's go. Change note docs/changes/PROVISION-H265-PROFILES-2640.md; target the 2.64 train."
+    ],
+    "requirement_ids": [
+      "R-PROVISION-H265-PROFILES-2640-1"
+    ],
+    "test_ids": [
+      "AT-PROVISION-H265-PROFILES-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PROVISION-H265-PROFILES-2640 (from release/2632-all), change note docs/changes/PROVISION-H265-PROFILES-2640.md, backend and frontend tests"
+    ],
+    "evidence": [
+      "2026-12-13 (PROVISION-H265-PROFILES-2640): Built on pilot/PROVISION-H265-PROFILES-2640 from origin/release/2632-all 2d186436f; head c9fe60ed1, not merged, no tag. Fakes only, no device write. PC runs: 28 backend test files touching the encoding path 2219 passed (new test_provision_h265_profiles_2640.py: 20); frontend encoding unit specs (5 files, new unit-nvr-h265-profiles-2640.spec.ts: 8) passed; app typecheck and eslint of the changed files clean. NOT_RUN: any real device write (the site test in the change note section 4 needs the owner's go), the full backend suite and the release gate. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-13 (PROVISION-H265-PROFILES-2640, safety review of 8e4d830c7): fixes on pilot/PROVISION-H265-PROFILES-2640 at ad0e18435 (98242c9f8 code, ff4368e92 two CR-020 S2C tests moved to the partial-restore contract, ad0e18435 export gate), not merged, no tag. Fakes only, no device write. Findings 1-4 fixed, 5 documented, 6-7 done; each probe scenario is a regression test (7 new in test_provision_h265_profiles_2640.py, all 7 fail on 8e4d830c7). PC runs: test_provision_h265_profiles_2640.py 27 passed; 36 backend files touching the encoding / undo / janitor / batch paths 2302 passed + 2 failed (the two tests pinning the old 201 after a settled foreign change; updated, test_nvr_stream_batch_review_fixes.py then 17 passed); i18n catalogue tests 33 passed; frontend unit specs unit-nvr-h265-profiles-2640 + unit-nvr-cameras-edit 35 passed, unit-i18n-en-ratchet-2490 6 passed; app typecheck, focused tests typecheck, eslint of the changed files and the unused-exports gate clean. NOT_RUN: any real device write (the site test in the change note section 4 needs the owner's go), the full backend suite and the release gate. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-13 re-review R1-R11 at 1a3c7a9af: backend test_provision_h265_profiles_2640.py -k 'rereview or finding' 17 passed, 21 deselected; the same file against b9b7a0613 -k rereview 11 failed (all 11 new regression tests), 27 deselected; 36 backend files (NVR settings/stream write/batch/rollback/janitor/Provision/Hikvision/i18n/safety neighbours) 2315 passed; backend English inventory 0 missing; frontend tsc app exit 0, eslint on changed files exit 0, unused-exports OK against the baseline, English ratchet 6 passed, 5 nvr unit specs 79 passed. NOT_RUN: device writes / NMC site test (procedure section 4 step 7 updated), full backend suite, Playwright preview and pixel lanes, release gate."
+    ],
+    "owner": null,
+    "commit": "1a3c7a9af",
+    "actual_cost_usd": null
+  },
+  {
     "id": "WALL-PERF-2640",
     "title": "Camera wall performance: no backdrop blur over live video, decode-shortage watch, the wall makes room",
     "epic": "VIDEO",
