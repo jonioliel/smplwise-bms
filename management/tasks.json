@@ -39520,10 +39520,10 @@
       "Branch pilot/SELF-HEAL-2660 (from release/2632-all), change note docs/changes/SELF-HEAL-2660.md, migration 0238 (provisional), backend and frontend tests"
     ],
     "evidence": [
-      "2026-12-13 (SELF-HEAL-2660): ideas page 12.12 idea 3 (unanswered = the recommendations). Branch pilot/SELF-HEAL-2660 pushed, not merged into any release branch. Fakes only, no device contacted, no device restarted. Migration number 0238 is provisional (after the 2.64 train's 0234-0236 and the 2.65 RECORDING-CERT branch); the train builder renumbers if needed. Results in the change note. Acceptance test NOT_RUN as a catalog record (the runner gate and a lab check are open)."
+      "2026-12-13 (SELF-HEAL-2660): ideas page 12.12 idea 3 (unanswered = the recommendations). Branch pilot/SELF-HEAL-2660 pushed, not merged into any release branch. Fakes only, no device contacted, no device restarted. Migration number 0238 is provisional (after the 2.64 train's 0234-0236 and the 2.65 RECORDING-CERT branch); the train builder renumbers if needed. Workstation results: backend new suite 38 tests; related suites run 1 832 passed / 7 failed, fixed in 7f70c21d3, rerun of the 10 affected files 300 passed / 2 failed (only the migration contiguity checks, expected on this branch alone because 0234-0237 are on the 2.64/2.65 branches); frontend build and typecheck exit 0, unit spec 14 passed, evidence spec 12 passed (6 x desktop/mobile, 20 screenshots), light gates OK. Acceptance test NOT_RUN as a catalog record (the runner gate and a lab check are open)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "7f70c21d3",
     "actual_cost_usd": null
   }
 ]

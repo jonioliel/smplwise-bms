@@ -82,7 +82,8 @@ Settings live in the stored setting `self_heal.settings`. Each change is partial
 - **Ticket.** Created by `tickets.create.create_by_rule` (`origin=rule`, `rule_ref=self_heal:<camera>`), with the dedupe key
   `self_heal:camera:<hash>`. Before creating, the engine looks for an open ticket with its own key or a `camera.offline` rule's key.
   Titles and notes are system notes (`ticket.self_heal_*`, `bell.self_heal_*`) in Hebrew and English.
-- **Health line** `self_heal`: off, ok, or warn. It warns when cameras were handed over, when a ticket is expected but no department
+- **Health line** `self_heal`: shown only while the setting is on (off, the default, has nothing to say, like the other optional
+  checks), then ok or warn. It warns when cameras were handed over, when a ticket is expected but no department
   is chosen, or when no recorder can be acted on. `module_health` lists the worker under video.
 
 ### 4. UI
@@ -118,7 +119,63 @@ request-strictness ratchet (144) and the error-contract ratchet (0).
 
 ## Tests
 
-RESULTS_PLACEHOLDER
+All runs on the workstation, under the slot limiter, on 2026-12-13. Nothing ran against a real device.
+
+**Backend**
+- `tests/test_self_heal_2660.py` (new): **38 tests** (25 functions, two of them parametrized). They cover:
+  - the policy order and quiet-hours windows;
+  - off by default;
+  - threshold, restart, verify and recovery;
+  - the per-camera and site caps, quiet hours, the recorder unreachable / stale / disabled, the writes switch off, Provision unsupported,
+    mass outage, playback and export holds, the manual-restart window;
+  - a refused command, a command that never left, an unknown outcome;
+  - one ticket and one notification, dedupe with an open `camera.offline` rule ticket, the tickets module off, no department;
+  - opt-out, turning off, state across a restart, one pass at a time (busy and a threaded race);
+  - the settings API validation and confirmation, permissions with denied cases and their audit, history paging and scope, the health
+    line.
+  The adapter is a fake Hikvision NVR (`httpx.MockTransport`) and a fake clock.
+- The related suites (33 files: camera and bulk reboot, singletons, routers table, i18n, notify, wire, migrations, janitor, request
+  strictness, error contract, health, module health, recorder health, ticket rules, release check):
+  - run 1: 832 passed, 7 failed;
+  - fixed in `7f70c21d3`: raw SQL in the router, the health line when off, the two 2630 M4 migration-history tests;
+  - rerun of the 10 affected files: **300 passed, 2 failed**. The two failures are expected on this branch alone:
+    `test_migrations_263_upgrade::test_the_release_numbers_are_contiguous_and_final` and
+    `test_release_check::test_repository_is_release_consistent` ("migrations contiguous"). Both fail because the provisional 0238 sits
+    after 0234-0237, which are on the 2.64/2.65 branches and not here. SHIFT-HANDOVER-2640 recorded the same failure. The numbers are
+    contiguous once the train holds them.
+- Static checks:
+  - `api_inventory.py`: 2007 routes;
+  - `request_strict_ratchet.py --check`: holds, 144;
+  - `error_contract_inventory.py --check`: holds, 0;
+  - `gen_wire_types.py --check`: OK;
+  - `wire_ratchet.py`: 897 unmodelled (baseline 897).
+
+**Frontend**
+- `npm run build` (tsc on src and the vite build): exit 0. `npm run typecheck` (tests and scripts): exit 0, no TS errors.
+- `tests/unit-self-heal-2660.spec.ts`: **14 passed**. It covers:
+  - the wording, states, field checks and confirmation lines;
+  - an English string for every key, with the same placeholders and no Hebrew;
+  - placement: Settings › health, and the camera drawer;
+  - the controlled switch with the focus on cancel, no inner scrolling, no hand-built switch.
+- `tests/evidence-self-heal-2660.spec.ts`: **12 passed** (6 tests × desktop and mobile). The six tests:
+  - ready, with "עוד" and no inner scrollers or page errors;
+  - turning on with confirm and cancel, then off;
+  - the draft and its field checks;
+  - read-only, and Provision;
+  - loading and error;
+  - English (LTR).
+  It wrote 20 screenshots (desktop and mobile; RTL and English; loading, empty, error and ready).
+- Light gates:
+  - eslint on src: 0 errors;
+  - `i18n_missing_keys`: no gap in the components pack (the overall gap of 4 was there before);
+  - design ratchet: no count above the baseline;
+  - `unused-exports --enforce`: OK;
+  - `lazy-tags-check`: OK;
+  - `gate:budget`: OK;
+  - `impeccable detect` on the new components: no findings.
+- NOT_RUN:
+  - the Linux pixel suite on the runner (no runner in this task);
+  - any real recorder or camera.
 
 ## Decisions (the ideas page left them to the recommendation)
 
@@ -138,6 +195,9 @@ RESULTS_PLACEHOLDER
   seen.
 - A `camera.offline` ticket rule that fires *after* the engine opened its own ticket opens its own ticket, because the rule engine
   dedupes by its own key. Before that, the engine absorbs into the rule's ticket.
+- Found, not changed (a shared component, there before this row): in English (LTR), the checked `sw-toggle` thumb is drawn outside its
+  track on the left. `:host-context([dir='ltr'][checked])` never matches, because `[checked]` is on the host, not on an ancestor. It
+  shows on every switch in English, including this card.
 - The Linux pixel baselines of the Settings › health tab may need a runner refresh. The card is new on that tab, so a page baseline
   that shows the whole tab will differ.
 
