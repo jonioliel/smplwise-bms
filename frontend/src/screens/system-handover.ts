@@ -15,7 +15,7 @@ import type { TableColumn } from '../components/sw-table';
 import { ApiError, describeError } from '../api/client';
 import { isApi } from '../api/session';
 import {
-  PHONE_ROWS, ROWS_PER_PAGE, SETTING_FIELDS, changedSettings, copyIncludes, dayText, downloadHandoverPdf, draftOf, draftProblem, loadRegister, loadSummary,
+  PHONE_ROWS, ROWS_PER_PAGE, SETTING_FIELDS, TAB_ROWS, changedSettings, copyIncludes, dayText, downloadHandoverPdf, draftOf, draftProblem, loadRegister, loadSummary,
   pageOf, saveDevice, saveSettings, serialInUse, visibleDevices, warrantyState,
   type HandoverCopy, type HandoverLang, type HandoverSettings, type HandoverSummary, type RegisterDevice, type RegisterDraft, type RegisterFilter, type RegisterList,
 } from '../api/handover';
@@ -76,9 +76,11 @@ export class SystemHandover extends LitElement {
     .rtabs {
       flex: none;
     }
+    /* SITE-HANDOVER-TABS-2640: the report column 8 x s-10 (was 7): its notes and lists wrap less, so the report card (the taller one
+       with a 7-row register page) fits under the readiness tab strip at 1440x900; the register keeps 700+ px */
     .layout {
       display: grid;
-      grid-template-columns: minmax(0, calc(var(--sw-s-10) * 7)) minmax(0, 1fr);
+      grid-template-columns: minmax(0, calc(var(--sw-s-10) * 8)) minmax(0, 1fr);
       gap: var(--sw-gap);
       align-items: start;
     }
@@ -428,10 +430,10 @@ export class SystemHandover extends LitElement {
     return cols as unknown as TableColumn[];
   }
 
-  private renderRegister(reg: RegisterList): TemplateResult {
+  private renderRegister(reg: RegisterList, tabbed: boolean): TemplateResult {
     const days = reg.warranty_notice_days;
     const rows = visibleDevices(reg.devices, this.filter, days);
-    const p = pageOf(rows, this.page, this.phone ? PHONE_ROWS : ROWS_PER_PAGE);
+    const p = pageOf(rows, this.page, this.phone ? PHONE_ROWS : tabbed ? TAB_ROWS : ROWS_PER_PAGE); // tabbed: under the readiness tab strip
     const soon = visibleDevices(reg.devices, 'soon', days).length;
     const count = (k: RegisterFilter) => visibleDevices(reg.devices, k, days).length;
     const opts = (['all', 'recorder', 'camera', 'station', 'soon'] as RegisterFilter[])
@@ -518,22 +520,25 @@ export class SystemHandover extends LitElement {
     const offered = readinessTabsOffered();
     const heading = readinessHeading(offered, hot('title'));
     const tabs = readinessTabStrip('handover', offered, this.phone); // the screen's own phone flag (its register rows) gives the short labels
+    // with the strip both tabs share one header (the readiness page has no crumbs line): it and TAB_ROWS keep the page within 1440x900
+    const tabbed = offered.length > 1;
+    const crumbs = tabbed ? '' : tr('הגדרות');
     if (this.loadState === 'loading') {
-      return html`<sw-page crumbs=${tr('הגדרות')} heading=${heading} subheading=${hot('sub')} data-handover data-state="loading">${tabs}
+      return html`<sw-page crumbs=${crumbs} heading=${heading} subheading=${hot('sub')} data-handover data-state="loading">${tabs}
         <sw-state-panel state="loading" heading=${hot('loading')}></sw-state-panel></sw-page>`;
     }
     if (this.loadState !== 'ready' || !this.summary || !this.register) {
       const forbidden = this.loadState === 'forbidden';
-      return html`<sw-page crumbs=${tr('הגדרות')} heading=${heading} data-handover data-state=${this.loadState}>${tabs}
+      return html`<sw-page crumbs=${crumbs} heading=${heading} data-handover data-state=${this.loadState}>${tabs}
         <sw-state-panel icon="list" state=${forbidden ? 'forbidden' : 'error'} heading=${forbidden ? hot('forbiddenTitle') : hot('errorTitle')}
           hint=${forbidden ? hot('forbiddenHint') : hot('errorHint')} actionLabel=${forbidden ? '' : hot('retry')} @action=${() => { this.loadState = 'loading'; void this.load(); }}></sw-state-panel></sw-page>`;
     }
     const s = this.summary;
     const sub = `${hot('sub')}${isApi() ? '' : ` · ${hot('demo')}`}`;
-    return html`<sw-page wide crumbs=${tr('הגדרות')} heading=${heading} subheading=${sub} data-handover data-state="ready">
+    return html`<sw-page wide crumbs=${crumbs} heading=${heading} subheading=${sub} data-handover data-state="ready">
       ${s.can_configure ? html`<span slot="actions"><sw-button icon="wrench" data-handover-open-settings @click=${() => this.openSettings()}>${hot('settings')}</sw-button></span>` : nothing}
       ${tabs}
-      <div class="layout">${this.renderReport(s)}${this.renderRegister(this.register)}</div>
+      <div class="layout">${this.renderReport(s)}${this.renderRegister(this.register, tabbed)}</div>
       ${this.renderEditDialog()}${s.can_configure ? this.renderSettingsDialog() : nothing}
     </sw-page>`;
   }
