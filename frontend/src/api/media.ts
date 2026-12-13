@@ -74,6 +74,8 @@ export interface ProductSettings {
   'media.wall_stills_above'?: number | string;
   /** Owner 2026-10-01: 'true' shows the live player's notes about how it plays (banner, remote-policy hint, "מנגן דרך" line); default 'false'. */
   'media.video_notices'?: 'true' | 'false';
+  /** NMC-VIDEO-2632: seconds a live player waits for the answer to its WebRTC offer (3..30, default 10); its ICE bound starts at the answer. */
+  'media.webrtc_answer_s'?: number | string;
   /** HEALTH-WARN-2620: the non-blocking (orange) health warnings in the top banner too - default off, administrators only */
   'health.banner_warnings'?: 'true' | 'false';
   /** HEALTH-GO2RTC-FOLLOWUP-2431 (owner 11.11): minutes the video service must stay unreachable before the administrators' notice - 1 | 5 | 15 | 30 | 60, default 15. */
@@ -355,7 +357,20 @@ interface LiveInfo {
 
 // CR-FE-DEAD-CODE-2442 (O15 a): no caller yet - kept; built ahead by live video (go2rtc adapter, 0.1.x).
 export const liveInfo = (cameraId: string, profile: 'sub' | 'main') => get<LiveInfo>(path`media/live/${cameraId}` + query({ profile }));
-export const syncStreams = () => post<{ created: number; updated: number; unchanged: number; streams: string[]; foreign_streams_untouched: number }>('media/streams/sync');
+/** FIX-2632-REVIEW: a recorder whose streams the sync could not build - its saved name, the first error code, `streams` not built `of` how many. */
+type SyncFailedRecorder = { recorder_id: string; name: string; code: string; streams: number; of: number };
+type SyncStreamsResult = { created: number; updated: number; unchanged: number; skipped?: number; streams: string[]; foreign_streams_untouched: number; failed_recorders?: Record<string, string>; failed_recorder_details?: SyncFailedRecorder[]; forced?: boolean };
+/** `force` (FIX-2632-REVIEW): write every recorder-channel stream again whatever the video server lists (viewers reconnect). */
+export const syncStreams = (force = false) => post<SyncStreamsResult>('media/streams/sync' + query({ force: force || undefined }));
+/** FIX-2632-REVIEW: the recorders a stream sync left unbuilt, as one line for its message ("חניון: 2 מתוך 32 זרמים (nvr_not_supported)"); '' when none. */
+export function syncFailedText(r: Pick<SyncStreamsResult, 'failed_recorders' | 'failed_recorder_details'>): string {
+  const details = r.failed_recorder_details?.length
+    ? r.failed_recorder_details
+    : Object.entries(r.failed_recorders ?? {}).map(([recorder_id, code]) => ({ recorder_id, name: recorder_id, code, streams: 0, of: 0 }));
+  return details
+    .map((f) => (f.of > 0 ? tr('{name}: {n} מתוך {m} זרמים ({code})', { name: f.name || f.recorder_id, n: f.streams, m: f.of, code: f.code }) : tr('{name} ({code})', { name: f.name || f.recorder_id, code: f.code })))
+    .join(', ');
+}
 /** GO2RTC-STREAM-SYNC-2436: `online` = go2rtc pulls the stream right now. go2rtc connects a source on demand, so a stream nobody
  * watches is `idle` - ready, not down (lab 12.11: 41/41 idle between viewers, every one played in under a second). */
 type MediaStreamState = 'active' | 'idle' | 'no_source';

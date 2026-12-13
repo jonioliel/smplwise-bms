@@ -16,9 +16,10 @@ import { parseSearchRoles, searchModeOf } from '../api/search-access';
 import { logout as arxLogout } from '../arx/auth';
 import { demoHealth, demoJobs } from '../fixtures/catalog';
 import { can, canAnywhere, isApi, nvrLess, onRemote, session, LOCAL_ONLY_GENERIC } from '../api/session';
-import { getSettings, listSessions, listStreams, patchSettings, streamStateLabel, syncStreams, type AndroidDownloadStatus, type MediaStream, type ProductSettings } from '../api/media';
+import { getSettings, listSessions, listStreams, patchSettings, streamStateLabel, syncFailedText, syncStreams, type AndroidDownloadStatus, type MediaStream, type ProductSettings } from '../api/media';
 import { invalidateSettings, TRANSPORT_DEFAULT, transportLabel } from '../api/prefs';
 import { normalizePolicy, type H265Policy } from '../api/h265-support';
+import { webrtcAnswerMs } from '../api/video-policy'; // NMC-VIDEO-2632: the answer-wait setting, read like the player reads it
 
 /** LIVE-H265-2341: הגדרות › וידאו ומדיה › "קידוד H.265 בדפדפן" (media.h265_policy). */
 const H265_POLICY_OPTIONS: [H265Policy, string][] = [['auto', tr('אוטומטי — ברירת המחדל')], ['sub', tr('תמיד זרם משני')], ['transcode', tr('תמיד תרגום')], ['off', tr('כבוי (הזרם כמו שהוא)')]];
@@ -81,6 +82,7 @@ import {
 } from '../access-control/settings-cards-logic';
 import { sct } from '../i18n/settings-cards';
 import { tr } from '../i18n/msg/system-a';
+import { confirmDialog } from '../components/confirm-dialog';
 import { loadPushHelp, pushHelpFailedPanel } from '../components/recorder-push-help-lazy';
 import { pushHelpOfCheck, pushHelpParam, type PushHelpTarget } from '../components/recorder-alert-link-logic';
 import { tr as trm } from '../i18n/msg/mfa';
@@ -1113,13 +1115,18 @@ export class SystemDiagnostics extends LitElement {
     }
   }
 
-  private async sync() {
+  /** FIX-2632-REVIEW: `force` writes every recorder-channel stream again (asked first: everyone watching is reconnected). */
+  private async sync(force = false) {
+    if (force && !(await confirmDialog({ heading: tr('כתיבה מחדש של כל הזרמים'), body: tr('כל זרמי הווידאו של המצלמות ייכתבו מחדש בשרת הווידאו, גם אם נראה שלא השתנו. כל מי שצופה כעת יתנתק לרגע ויתחבר מחדש. להמשיך?'), confirmLabel: tr('כתיבה מחדש'), focusCancel: true }))) return;
     this.busy = true;
     this.setError('media', '');
     try {
-      const r = await syncStreams();
-      this.toaster.show(tr('זרמים: {created} נוצרו, {updated} עודכנו, {unchanged} ללא שינוי · {foreign_streams_untouched} זרמים זרים לא נגעו', { created: r.created, updated: r.updated, unchanged: r.unchanged, foreign_streams_untouched: r.foreign_streams_untouched }), { ms: 0 });
+      const r = await syncStreams(force);
+      const summary = tr('זרמים: {created} נוצרו, {updated} עודכנו, {unchanged} ללא שינוי · {foreign_streams_untouched} זרמים זרים לא נגעו', { created: r.created, updated: r.updated, unchanged: r.unchanged, foreign_streams_untouched: r.foreign_streams_untouched });
+      const failed = syncFailedText(r); // the run is a success since NMC-VIDEO-2632 even when a recorder's streams were not built: say so
+      this.toaster.show(failed ? tr('{summary} · לא עודכנו: {failed}', { summary, failed }) : summary, { ms: 0 });
       await this.loadMedia();
+      if (failed) this.setError('media', tr('הסנכרון לא עדכן את כל הזרמים — {failed}. בדקו את חיבור המקליט; הזרמים הקיימים ממשיכים לפעול.', { failed })); // after the reload (it clears the tab's message)
     } catch (err) {
       this.setError('media', describeError(err));
     } finally {
@@ -1294,6 +1301,10 @@ export class SystemDiagnostics extends LitElement {
         <div class="row" data-set-wall-mse-row><span class="lbl">${tr('קיר: מעבר אוטומטי ל־MSE')}<span class="muted">${tr('גם כשנבחר WebRTC בלבד: אריח בקיר או בקיוסק שלא מקבל וידאו ב־WebRTC תוך כמה שניות עובר ל־MSE, והדפדפן זוכר זאת לעשר דקות (אין אריחים תקועים על "מתחבר"). במסך של מצלמה אחת הבחירה נשמרת כמו שהיא')}</span></span>
           <sw-field class="ctl"><select data-set-wall-mse-fallback ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.wall_mse_fallback', (e.target as HTMLSelectElement).value as 'true' | 'false')}>
             <option value="true" ?selected=${String(this.value('media.wall_mse_fallback') ?? 'true') !== 'false'}>${tr('פעיל (מומלץ)')}</option><option value="false" ?selected=${String(this.value('media.wall_mse_fallback') ?? 'true') === 'false'}>${tr('כבוי')}</option>
+          </select></sw-field></div>
+        <div class="row" data-set-webrtc-answer-row><span class="lbl">${tr('המתנה לתשובת שרת הווידאו (WebRTC)')}<span class="muted">${tr('כמה שניות נגן ממתין שהשרת יתחיל את הזרם ויענה לפני שהוא עובר ל־MSE. זמן החיבור עצמו נספר רק אחרי התשובה. מומלץ: 10')}</span></span>
+          <sw-field class="ctl"><select data-set-webrtc-answer ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.webrtc_answer_s', Number((e.target as HTMLSelectElement).value))}>
+            ${[5, 8, 10, 15, 20, 30].map((n) => html`<option value=${n} ?selected=${webrtcAnswerMs(this.value('media.webrtc_answer_s')) === n * 1000}>${n === 10 ? tr('{n} שניות (מומלץ)', { n }) : tr('{n} שניות', { n })}</option>`)}
           </select></sw-field></div>
         <div class="row"><span class="lbl">${tr('מצלמות בקיר כברירת מחדל')}<span class="muted">${tr('כל דפדפן זוכר את הבחירה האחרונה שלו; זו נקודת הפתיחה. לפי גודל המסך: 42 במסך גדול, 30 במחשב נייד ובטאבלט, 12 בטלפון. מעל מכסת הזרמים החיים האריחים מציגים תמונה מתרעננת')}</span></span>
           <sw-field class="ctl"><select data-set-wall-count ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('ui.wall_count', Number((e.target as HTMLSelectElement).value))}>
@@ -1489,7 +1500,7 @@ export class SystemDiagnostics extends LitElement {
       <sw-card heading="go2rtc" subheading=${tr('זרמים של המוצר בשרת החיצוני (קריאה); זרמים זרים אינם מוצגים ואינם משתנים')}>
         ${!api || !this.canEdit
           ? html`<div class="muted">${api ? tr('נדרשת הרשאת מנהל מערכת.') : tr('נתוני הדגמה.')}</div>`
-          : html`<div class="row"><span class="lbl">${tr('שרת')}<span class="muted">${this.go2rtc ? tr('גרסה {v}', { v: String((this.go2rtc as { version?: string }).version ?? '?') }) : tr('לא נבדק')}</span></span><span class="end"><sw-button size="sm" icon="refresh" ?disabled=${this.busy} @click=${() => this.loadMedia()}>${tr('בדיקה')}</sw-button><sw-button size="sm" variant="primary" icon="link" ?disabled=${this.busy} @click=${() => this.sync()}>${tr('סנכרון זרמים')}</sw-button></span></div>
+          : html`<div class="row"><span class="lbl">${tr('שרת')}<span class="muted">${this.go2rtc ? tr('גרסה {v}', { v: String((this.go2rtc as { version?: string }).version ?? '?') }) : tr('לא נבדק')}</span></span><span class="end"><sw-button size="sm" icon="refresh" ?disabled=${this.busy} @click=${() => this.loadMedia()}>${tr('בדיקה')}</sw-button><sw-button size="sm" variant="primary" icon="link" ?disabled=${this.busy} @click=${() => this.sync()}>${tr('סנכרון זרמים')}</sw-button><sw-button size="sm" icon="refresh" data-sync-force ?disabled=${this.busy} title=${tr('כותב מחדש כל זרם בשרת הווידאו, גם אם נראה שלא השתנה. לשימוש אחרי שחזור או החלפה של שרת הווידאו')} @click=${() => this.sync(true)}>${tr('כתיבה מחדש של כל הזרמים')}</sw-button></span></div>
               ${this.streams === null ? nothing : this.streams.length ? this.streams.map((st) => { const l = streamStateLabel(st); return html`<div class="stream" data-stream-state=${l.state}><span>${st.name}</span><span>${l.text}</span></div>`; }) : html`<div class="muted">${tr('אין עדיין זרמים של המוצר — לחץ "סנכרון זרמים".')}</div>`}
               ${this.streams !== null ? html`<div class="muted" style="margin-block-start:6px">${tr('{foreign} זרמים זרים (אינטרקום, מצלמות אחרות) קיימים בשרת ולא נגענו בהם.', { foreign: this.foreign })}</div>` : nothing}`}
       </sw-card>

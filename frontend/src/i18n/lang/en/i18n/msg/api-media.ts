@@ -128,6 +128,9 @@ export const en = {
   'צופה': 'viewer',
   'צופים': 'viewers',
   'פעיל כעת': 'Active now',
+  // FIX-2632-REVIEW: the recorders a stream sync left unbuilt
+  '{name}: {n} מתוך {m} זרמים ({code})': '{name}: {n} of {m} streams ({code})',
+  '{name} ({code})': '{name} ({code})',
   'ללא מקור': 'No source',
   'מוכן (מתחבר בצפייה)': 'Ready (connects on viewing)',
   // api/wall.ts

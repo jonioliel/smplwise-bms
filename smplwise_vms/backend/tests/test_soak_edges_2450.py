@@ -430,8 +430,9 @@ def test_d3_go2rtc_down_then_back_empty_streams_restored(settings, monkeypatch):
     monkeypatch.setattr(nvr, "discover_channels", lambda _s: [nvr.DiscoveredChannel(channel=1, name="Entrance", online=True, main_track=101, sub_track=102),
                                                               nvr.DiscoveredChannel(channel=2, name="Yard", online=True, main_track=201, sub_track=202)])
     monkeypatch.setattr(nvr, "fetch_stream_encodings", lambda _s: {})
-    with g2._SOURCE_DIGEST_LOCK:
-        g2._SOURCE_DIGEST.clear()
+    from smplwise.services import go2rtc_applied
+
+    go2rtc_applied._reset_for_tests()  # NMC-VIDEO-2632: the record of written sources (was go2rtc._SOURCE_DIGEST)
     app = create_app(s)
     c = TestClient(app)
     db = app.state.db

@@ -58,7 +58,7 @@ VIEWER_MISS_INTERVAL_S = 600.0
 FAILING_MIN_VIEWERS = 2
 NOTES = ("single_viewer_ice_timeout",)
 CHANNELS = ("local", "remote")
-FALLBACK_REASONS = ("ice_timeout", "ice_remembered")
+FALLBACK_REASONS = ("ice_timeout", "ice_remembered", "answer_timeout")  # NMC-VIDEO-2632: answer_timeout is never an ICE miss
 
 CLASSES = ("private", "cgnat_vpn", "mdns", "relay", "public_fixed", "public_random")
 VERDICTS = ("outside_relay", "outside_ok", "outside_failing", "inside_only", "unknown")

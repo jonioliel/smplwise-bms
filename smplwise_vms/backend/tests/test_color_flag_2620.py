@@ -24,8 +24,11 @@ from fake_provision import HOST, PASSWORD, USER, FakeProvision, settings_for  # 
 BASE = f"rtsp://{USER}:{PASSWORD}@{HOST}:554"
 URL = f"{BASE}/chID=11&streamType=main"
 VUI = "colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"
-FIX_264 = f"#raw=-bsf:v#raw=h264_metadata={VUI}"
-FIX_265 = f"#raw=-bsf:v#raw=hevc_metadata={VUI}"
+# COLORFIX-FRAME-2633: the metadata filter runs behind a unit guard (slices and parameter sets only), see tests/test_colorfix_frame_2633.py
+GUARD_264 = "filter_units=remove_types=6,filter_units=pass_types=1-8"
+GUARD_265 = "filter_units=pass_types=0-34"
+FIX_264 = f"#raw=-bsf:v#raw={GUARD_264},h264_metadata={VUI}"
+FIX_265 = f"#raw=-bsf:v#raw={GUARD_265},hevc_metadata={VUI}"
 
 
 # ---------------------------------------------------------------------------------------------- the source string
@@ -93,7 +96,7 @@ def test_raw_parameters_are_option_then_value(settings):
     src = vendor_io.go2rtc_source(settings_for(settings), URL, "h264")
     params = src.split("#")[1:]
     i = params.index("raw=-bsf:v")
-    assert params[i + 1] == f"raw=h264_metadata={VUI}" and params.count("raw=-bsf:v") == 1
+    assert params[i + 1] == f"raw={GUARD_264},h264_metadata={VUI}" and params.count("raw=-bsf:v") == 1
 
 
 def test_go2rtc_source_comparison_sees_the_change_and_then_nothing(settings):
