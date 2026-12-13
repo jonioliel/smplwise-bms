@@ -185,6 +185,18 @@ Lead decisions applied as given (migration 0236 unchanged):
 | L11 the note did not match | sections 2 and 5 rewritten (five routes 404 while off, `/pending` `{enabled: false}`, settings exempt, the `GET /reports/shift` changes) | - |
 | L12 summary inside the write gate; no gap | the audit row's counts are computed on the read connection, then a short write transaction (`db.write_aside`) holds the checks, the insert and the audit row; 409 `shift_handover_too_soon` inside 60 s for the same author | backend `test_the_summary_for_the_audit_row_is_computed_before_the_write_gate`, `test_one_author_writes_at_most_one_handover_a_minute` |
 
+## 6b. State at 13.12 17:35 (the PC goes offline for a few hours)
+
+- **Done:** every review item (M1-M3, L4-L12) and the owner's default-off decision, committed and pushed on `pilot/SHIFT-HANDOVER-2640`
+  (backend 323d523a4, frontend 5087f393a, phone fit b2247a9c4, tests / evidence / docs / registry 4303f4938); results in section 6.
+- **Left:** the narrow type check of the two spec files after their last edit (the no-scroll helper, the stepped fake clock) was still
+  waiting for a limiter slot - NOT_RUN at this commit (Playwright ran both specs green). Then the lead's merge into the 2.64 train, where
+  `contracts/API_INVENTORY.md` is regenerated and migration contiguity holds.
+- **Next command** (from `frontend/`, through the limiter):
+  `bash <scratchpad>/run_heavy.sh npx tsc --noEmit -p <scratchpad>/tsconfig.shift-specs.json` (a config naming only
+  `tests/evidence-shift-handover-2640.spec.ts` and `tests/unit-shift-handover-2640.spec.ts` on top of `tsconfig.tests.json`; the errors
+  it reports outside these two files are the narrow config's missing globals, not this branch).
+
 ## 7. Not built (later slices)
 
 - **Automatic delivery** of the summary at the end of every shift or every morning to chosen recipients (the idea card's third part;
