@@ -728,8 +728,9 @@ def _stream_failures(conn: sqlite3.Connection) -> list[tuple[str, str, dict[str,
 def _stream_sync_items(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """NMC-VIDEO-2632: one warning per such recorder (never the top banner by default: HEALTH-WARN-2620) - its existing streams keep
     playing, only their refresh failed. Each item names its recorder."""
-    return [{"id": f"stream_sync_{rid}", "status": "warn", "label": t("health.sum.streams_recorder", name=name), "recorder_id": rid,
-             "recorder_name": name} for rid, name, _f in _stream_failures(conn)]
+    return [{"id": f"stream_sync_{rid}", "status": "warn", "recorder_id": rid, "recorder_name": name,
+             "label": t("health.sum.streams_recorder", name=name, n=int(f.get("streams") or 0), m=int(f.get("of") or f.get("streams") or 0))}
+            for rid, name, f in _stream_failures(conn)]
 
 
 def _stream_sync_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
@@ -737,9 +738,9 @@ def _stream_sync_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     failed = _stream_failures(conn)
     if not failed:
         return None
-    listed = ", ".join(t("health.stream_sync.item", name=name, n=int(f.get("streams") or 0), code=str(f.get("code"))) for _rid, name, f in failed)
+    listed = ", ".join(t("health.stream_sync.item", name=name, n=int(f.get("streams") or 0), m=int(f.get("of") or f.get("streams") or 0), code=str(f.get("code"))) for _rid, name, f in failed)
     return _check("stream_sync", t("health.stream_sync.label"), "warn", t("health.stream_sync.detail", list=listed), degraded=True,
-                  recorders=[{"recorder_id": rid, "code": f.get("code"), "streams": f.get("streams"), "at": f.get("at")} for rid, _n, f in failed])
+                  recorders=[{"recorder_id": rid, "code": f.get("code"), "streams": f.get("streams"), "of": f.get("of"), "at": f.get("at")} for rid, _n, f in failed])
 
 
 def _recorder_items(settings: Settings, conn: sqlite3.Connection, ing: Any) -> list[dict[str, Any]]:

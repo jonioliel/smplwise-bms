@@ -188,8 +188,8 @@ def test_heads_without_readable_video():
 
 
 def test_ffmpeg_arguments_of_the_fix():
-    assert vendor_io.color_fix_ffmpeg_args("h264") == ["-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"]
-    assert vendor_io.color_fix_ffmpeg_args("H.265") == ["-bsf:v", "hevc_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"]
+    assert vendor_io.color_fix_ffmpeg_args("h264") == ["-bsf:v", "filter_units=remove_types=6,filter_units=pass_types=1-8,h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"]
+    assert vendor_io.color_fix_ffmpeg_args("H.265") == ["-bsf:v", "filter_units=pass_types=0-34,hevc_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1"]
     assert vendor_io.color_fix_ffmpeg_args("hevc") == vendor_io.color_fix_ffmpeg_args("h265")
     for other in (None, "", "MJPEG", "MPEG4", "h266"):
         assert vendor_io.color_fix_ffmpeg_args(other) == [], other
@@ -954,7 +954,7 @@ def test_a_failing_colour_filter_retries_once_without_it_and_the_manifest_says_s
 
     def fake_ffmpeg(ff, args, cwd=None):
         calls.append(args)
-        if "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1" in args:
+        if any(a.endswith("h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1") for a in args):
             Path(args[-1]).write_bytes(b"half")  # a partial output the retry must not keep
             raise RuntimeError("ffmpeg failed (1): Error initializing bitstream filter")
         Path(args[-1]).write_bytes(b"\x00" * 64)

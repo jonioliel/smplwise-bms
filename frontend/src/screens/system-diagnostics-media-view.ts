@@ -8,7 +8,7 @@ import { html, nothing } from 'lit';
 import { sa } from '../i18n/search-access';
 import { parseSearchRoles, searchModeOf } from '../api/search-access';
 import { isApi, nvrLess } from '../api/session';
-import { streamStateLabel, syncStreams, type ProductSettings } from '../api/media';
+import { streamStateLabel, syncFailedText, syncStreams, type ProductSettings } from '../api/media';
 import { TRANSPORT_DEFAULT, transportLabel } from '../api/prefs';
 import { normalizePolicy, type H265Policy } from '../api/h265-support';
 import { webrtcAnswerMs } from '../api/video-policy'; // NMC-VIDEO-2632: the answer-wait setting, read like the player reads it
@@ -17,6 +17,7 @@ import { fmtTime } from '../api/ha';
 import { NOTICE_AFTER_CHOICES, noticeAfterLabel, noticeAfterValue } from '../api/video-services';
 import { runSkinsTest } from '../api/skins';
 import { tr } from '../i18n/msg/system-a';
+import { confirmDialog } from '../components/confirm-dialog';
 import { OWN_MODES, QUALITY_MODES, QUALITY_MODE_HINT, QUALITY_MODE_LABEL, modeFromWire, modeToWire, ownModeFromWire, type QualityWire } from '../map/quality-mode';
 import { RUNG_HE } from '../map/quality-ladder';
 import { saveOwnMode } from '../api/plan-quality';
@@ -276,7 +277,7 @@ function renderMedia(h: SystemDiagnostics) {
     <sw-card heading="go2rtc" subheading=${tr('זרמים של המוצר בשרת החיצוני (קריאה); זרמים זרים אינם מוצגים ואינם משתנים')}>
       ${!api || !h.canEdit
         ? html`<div class="muted">${api ? tr('נדרשת הרשאת מנהל מערכת.') : tr('נתוני הדגמה.')}</div>`
-        : html`<div class="row"><span class="lbl">${tr('שרת')}<span class="muted">${h.go2rtc ? tr('גרסה {v}', { v: String((h.go2rtc as { version?: string }).version ?? '?') }) : tr('לא נבדק')}</span></span><span class="end"><sw-button size="sm" icon="refresh" ?disabled=${h.busy} @click=${() => h.loadMedia()}>${tr('בדיקה')}</sw-button><sw-button size="sm" variant="primary" icon="link" ?disabled=${h.busy} @click=${() => sync(h)}>${tr('סנכרון זרמים')}</sw-button></span></div>
+        : html`<div class="row"><span class="lbl">${tr('שרת')}<span class="muted">${h.go2rtc ? tr('גרסה {v}', { v: String((h.go2rtc as { version?: string }).version ?? '?') }) : tr('לא נבדק')}</span></span><span class="end"><sw-button size="sm" icon="refresh" ?disabled=${h.busy} @click=${() => h.loadMedia()}>${tr('בדיקה')}</sw-button><sw-button size="sm" variant="primary" icon="link" ?disabled=${h.busy} @click=${() => sync(h)}>${tr('סנכרון זרמים')}</sw-button><sw-button size="sm" icon="refresh" data-sync-force ?disabled=${h.busy} title=${tr('כותב מחדש כל זרם בשרת הווידאו, גם אם נראה שלא השתנה. לשימוש אחרי שחזור או החלפה של שרת הווידאו')} @click=${() => sync(h, true)}>${tr('כתיבה מחדש של כל הזרמים')}</sw-button></span></div>
             ${h.streams === null ? nothing : h.streams.length ? h.streams.map((st) => { const l = streamStateLabel(st); return html`<div class="stream" data-stream-state=${l.state}><span>${st.name}</span><span>${l.text}</span></div>`; }) : html`<div class="muted">${tr('אין עדיין זרמים של המוצר — לחץ "סנכרון זרמים".')}</div>`}
             ${h.streams !== null ? html`<div class="muted" style="margin-block-start:6px">${tr('{foreign} זרמים זרים (אינטרקום, מצלמות אחרות) קיימים בשרת ולא נגענו בהם.', { foreign: h.foreign })}</div>` : nothing}`}
     </sw-card>
@@ -328,13 +329,18 @@ function playbackWarning(h: SystemDiagnostics): string {
   return tr('{v} סשני ניגון במקביל זה יותר ממחצית הערוצים שה־NVR בנוי להם ({channels}). זה עלול להעמיס על ה־NVR ולפגוע בהקלטה ובצפייה החיה. השמירה אפשרית.', { v, channels });
 }
 
-async function sync(h: SystemDiagnostics) {
+/** FIX-2632-REVIEW: `force` writes every recorder-channel stream again (asked first: everyone watching is reconnected). */
+async function sync(h: SystemDiagnostics, force = false) {
+  if (force && !(await confirmDialog({ heading: tr('כתיבה מחדש של כל הזרמים'), body: tr('כל זרמי הווידאו של המצלמות ייכתבו מחדש בשרת הווידאו, גם אם נראה שלא השתנו. כל מי שצופה כעת יתנתק לרגע ויתחבר מחדש. להמשיך?'), confirmLabel: tr('כתיבה מחדש'), focusCancel: true }))) return;
   h.busy = true;
   h.setError('media', '');
   try {
-    const r = await syncStreams();
-    h.toaster.show(tr('זרמים: {created} נוצרו, {updated} עודכנו, {unchanged} ללא שינוי · {foreign_streams_untouched} זרמים זרים לא נגעו', { created: r.created, updated: r.updated, unchanged: r.unchanged, foreign_streams_untouched: r.foreign_streams_untouched }), { ms: 0 });
+    const r = await syncStreams(force);
+    const summary = tr('זרמים: {created} נוצרו, {updated} עודכנו, {unchanged} ללא שינוי · {foreign_streams_untouched} זרמים זרים לא נגעו', { created: r.created, updated: r.updated, unchanged: r.unchanged, foreign_streams_untouched: r.foreign_streams_untouched });
+    const failed = syncFailedText(r); // the run is a success since NMC-VIDEO-2632 even when a recorder's streams were not built: say so
+    h.toaster.show(failed ? tr('{summary} · לא עודכנו: {failed}', { summary, failed }) : summary, { ms: 0 });
     await h.loadMedia();
+    if (failed) h.setError('media', tr('הסנכרון לא עדכן את כל הזרמים — {failed}. בדקו את חיבור המקליט; הזרמים הקיימים ממשיכים לפעול.', { failed })); // after the reload (it clears the tab's message)
   } catch (err) {
     h.setError('media', describeError(err));
   } finally {

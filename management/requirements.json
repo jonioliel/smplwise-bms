@@ -17769,6 +17769,38 @@
     ]
   },
   {
+    "id": "R-FIX-2632-REVIEW-1",
+    "title": "FIX-2632-REVIEW - the 2.63.2 code review findings: watched streams are not re-created, sync audit on change, forced rewrite, failed recorders shown",
+    "statement": "A go2rtc stream whose producer is connected (listed by its connection's address: the ffmpeg input, the loopback address of a named base stream, a native address without its # parameters) is compared as far as that shows and the durable applied-source record decides: a watched stream with unchanged settings is never re-created by a live open or by repeated stream syncs (also after a restart), a changed colour fix, password or channel is written, a missing stream is written; the media.streams.sync audit row of a background run is written when a stream was written or the set of failing recorders changed; health says N of M streams; a playback generation is never recorded (no state-file write per seek); the manual sync answers failed_recorder_details and takes force=true (every recorder-channel stream written again, only smplwise_ names, audited), the screen and the setup wizard name the recorders that were not built. Change note docs/changes/FIX-2632-REVIEW.md; target 2.63.2.",
+    "task_ids": [
+      "FIX-2632-REVIEW"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FIX-2632-REVIEW-1"
+    ]
+  },
+  {
+    "id": "R-COLORFIX-FRAME-2633-1",
+    "title": "Colour fix: no picture lost after a keyframe (unit guard before the metadata filter)",
+    "statement": "The per-recorder colour fix (nvr_extra.color_fix, COLOR-FLAG-2620) never costs a picture: ffmpeg's h264_metadata / hevc_metadata drop a whole access unit when one of its units cannot be read (NMC 12.12: nvr-2 sub streams, 49 of 50 pictures per GOP, dark-green tiles on a hardware decoder), so the go2rtc source and the export's remux run filter_units first in the same -bsf:v chain and hand the metadata filter only coded slices and parameter sets (H.264 unit types 1-5 and 7-8, H.265 0-34); the colour description is still rewritten to BT.709 without re-encoding; the chain has no whitespace and no '|'; a stream holding the 2.62 source is rewritten once. Change note docs/changes/COLORFIX-FRAME-2633.md; target 2.63.2.",
+    "task_ids": [
+      "COLORFIX-FRAME-2633"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-COLORFIX-FRAME-2633-1"
+    ]
+  },
+  {
     "id": "R-HA-2701-READY-2640-1",
     "title": "Home Assistant 2027.1 readiness: an orange health warning when the installed WisKey requirements cannot be met, and the legacy trigger behavior values in the automation compatibility scan (2.64.0 row)",
     "statement": "The health report warns (orange) when the installed WisKey integration's declared requirement ceilings are broken by the known core pins of the running Home Assistant version, and the automation compatibility scan flags the legacy entity-trigger behavior values any / last; as scoped in docs/changes/HA-2701-READY-2640.md; target 2.64.0.",

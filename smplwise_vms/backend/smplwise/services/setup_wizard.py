@@ -656,6 +656,24 @@ def go2rtc_background(settings: Settings, conn: sqlite3.Connection) -> dict[str,
         p = _go2rtc_problem(str(ds["streams_last_error"]))
         return _step("go2rtc", "failed", p["message"], facts=facts, evidence=evidence, settings_link=link, problem=p, source="background", checked_at=ds.get("streams_last_run"))
     if ds.get("streams_last_ok"):
+        # FIX-2632-REVIEW: a sync that ran to its end may still have left a recorder's streams unbuilt (NMC-VIDEO-2632 made that a
+        # per-recorder outcome, so the step said "done" for an unreachable recorder): nothing built at all is a failed step, some
+        # unbuilt is "done" with a warning that names the recorders
+        failed = autosync.stream_failure_details(conn)
+        if failed:
+            # one Msg (so the requester's language reaches every part): the items chained with the catalogue's own separator
+            listed: Any = None
+            for f in failed:
+                item = t("wizard.go2rtc.failed_item", name=f["name"], n=f["streams"], m=f["of"], code=str(f["code"]))
+                listed = item if listed is None else t("wizard.go2rtc.failed_join", a=listed, b=item)
+            evidence["failed_recorders"] = [{k: f[k] for k in ("recorder_id", "code", "streams", "of")} for f in failed]
+            if sum(f["streams"] for f in failed) >= expected > 0:
+                p = _problem("streams_not_built", t("wizard.go2rtc.none_built", list=listed), t("wizard.go2rtc.none_built_action"), _link("connections"))
+                return _step("go2rtc", "failed", p["message"], facts=facts, evidence=evidence, settings_link=link, problem=p, source="background",
+                             checked_at=ds.get("streams_last_ok"))
+            message = t("wizard.go2rtc.partial", list=listed)
+            return _step("go2rtc", "done", message, facts=facts, evidence=evidence, settings_link=link, source="background",
+                         warnings=[_warning("streams_partial", message, _link("health"))], checked_at=ds.get("streams_last_ok"))
         return _step("go2rtc", "done", t("wizard.go2rtc.synced", n=expected), facts=facts, evidence=evidence, settings_link=link, source="background", checked_at=ds.get("streams_last_ok"))
     p = _problem("not_checked", t("wizard.go2rtc.not_checked"), t("wizard.go2rtc.not_checked_action"), link)
     return _step("go2rtc", "todo", p["message"], facts=facts, evidence=evidence, settings_link=link, problem=p, source="background")

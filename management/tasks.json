@@ -39452,7 +39452,7 @@
   },
   {
     "id": "RELEASE-2632-ALL",
-    "title": "RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632)",
+    "title": "RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632, FIX-2632-REVIEW, COLORFIX-FRAME-2633)",
     "epic": "RELEASE",
     "phase": "V1",
     "dependencies": [],
@@ -39482,10 +39482,92 @@
       "Branch release/2632-all (worktree C:\\cloude\\smplwise-2632all), train merges, version bump 2.63.2, bilingual CHANGELOG section, train note docs/changes/RELEASE-2632-ALL.md, UI rebuild and the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
     ],
     "evidence": [
-      "2026-12-12: Registered as IN_PROGRESS, target 2.63.2. Cut from release/2631-all at 185d9b2f6; rows merged: NMC-VIDEO-2632 (merge 0b72d9cc9), then the 2.63.1 gate-PASS note (release/2631-all f24f3183e, merge 8f5fec2c6). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-12: Registered as IN_PROGRESS, target 2.63.2. Cut from release/2631-all at 185d9b2f6; rows merged: NMC-VIDEO-2632 (merge 0b72d9cc9), then the 2.63.1 gate-PASS note (release/2631-all f24f3183e, merge 8f5fec2c6). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-13 (run 2): gate 2632r1 PASSED at 4c5caa777 (the lead's report) but the code review held the release. Merged FIX-2632-REVIEW (954ff4841) and COLORFIX-FRAME-2633 (401734d36), merge test e2a2b36ec, CHANGELOG 84d38a59b, registry 0c3c10c08; UI rebuilt on the PC with the runner recipe (the PC reproduced run 1's runner bundle byte for byte except the stamp's commit and time): 55758d660, patch sha256 7e3da7be277f; release_check ready (only the tag fails). PC checks in docs/changes/RELEASE-2632-ALL.md section 9. Gate 2632r2 is the lead's. Nothing tagged or published."
     ],
     "owner": null,
     "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FIX-2632-REVIEW",
+    "title": "FIX-2632-REVIEW - the 2.63.2 code review findings: watched streams are not re-created, sync audit on change, forced rewrite, failed recorders shown",
+    "epic": "VIDEO",
+    "phase": "V1",
+    "dependencies": [
+      "NMC-VIDEO-2632"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "A go2rtc stream whose producer is connected (listed by its connection's address: the ffmpeg input, the loopback address of a named base stream, a native address without its # parameters) is compared as far as that shows and the durable applied-source record decides: a watched stream with unchanged settings is never re-created by a live open or by repeated stream syncs (also after a restart), a changed colour fix, password or channel is written, a missing stream is written; the media.streams.sync audit row of a background run is written when a stream was written or the set of failing recorders changed; health says N of M streams; a playback generation is never recorded (no state-file write per seek); the manual sync answers failed_recorder_details and takes force=true (every recorder-channel stream written again, only smplwise_ names, audited), the screen and the setup wizard name the recorders that were not built. Change note docs/changes/FIX-2632-REVIEW.md; target 2.63.2."
+    ],
+    "requirement_ids": [
+      "R-FIX-2632-REVIEW-1"
+    ],
+    "test_ids": [
+      "AT-FIX-2632-REVIEW-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch fix/2632-review (from release/2632-all), change note docs/changes/FIX-2632-REVIEW.md, backend and frontend tests, the go2rtc 1.10.0 active-streams fixture"
+    ],
+    "evidence": [
+      "2026-12-13: Implemented on fix/2632-review (from release/2632-all 2d186436f) after the 2.63.2 code review held the publish for finding 1; go2rtc 1.10.0 behaviour read from its source and confirmed by the lead on a real go2rtc 1.10.0. PC results in docs/changes/FIX-2632-REVIEW.md (backend: 56 related files 1341 passed, 1 skipped, 0 failed; the three go2rtc files on the final code 103 passed; frontend unit spec 3 passed). NOT_RUN: NMC, lab, runner, the UI rebuild and the gate. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-13 (RELEASE-2632-ALL run 2): merged into release/2632-all at 954ff4841 (second parent 42821c010, the branch head; no conflict); with COLORFIX-FRAME-2633 a watched stream running the 2.62 colour-fix chain is written once and then left alone (tests/test_release_2632_fixes_together.py). Stays REVIEW until the 2.63.2 gate (2632r2) and the NMC check."
+    ],
+    "owner": null,
+    "commit": "42821c010",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "COLORFIX-FRAME-2633",
+    "title": "Colour fix: no picture lost after a keyframe (unit guard before the metadata filter)",
+    "epic": "VIDEO",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The per-recorder colour fix (nvr_extra.color_fix, COLOR-FLAG-2620) never costs a picture: ffmpeg's h264_metadata / hevc_metadata drop a whole access unit when one of its units cannot be read (NMC 12.12: nvr-2 sub streams, 49 of 50 pictures per GOP, dark-green tiles on a hardware decoder), so the go2rtc source and the export's remux run filter_units first in the same -bsf:v chain and hand the metadata filter only coded slices and parameter sets (H.264 unit types 1-5 and 7-8, H.265 0-34); the colour description is still rewritten to BT.709 without re-encoding; the chain has no whitespace and no '|'; a stream holding the 2.62 source is rewritten once. Change note docs/changes/COLORFIX-FRAME-2633.md; target 2.63.2."
+    ],
+    "requirement_ids": [
+      "R-COLORFIX-FRAME-2633-1"
+    ],
+    "test_ids": [
+      "AT-COLORFIX-FRAME-2633-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch fix/COLORFIX-FRAME-2633 (from release/2632-all), change note docs/changes/COLORFIX-FRAME-2633.md, backend tests"
+    ],
+    "evidence": [
+      "2026-12-13 (COLORFIX-FRAME-2633): root cause reproduced on the PC (ffmpeg 9.0.1, local RTSP replay with go2rtc's command line, and offline on a synthetic clip): the bare metadata filter drops the access unit that holds an unreadable unit (49 of 50 pictures per GOP), the guarded chain keeps 50 of 50 and rewrites the VUI to 1/1/1. Backend related groups 760 passed, 0 failed, 0 skipped; new test file 15 passed; ruff F clean on the changed files. Branch fix/COLORFIX-FRAME-2633 pushed, not merged into any release branch. NOT_RUN: NMC confirmation (nvr-2 stays off until checked on site), a real go2rtc with its bundled ffmpeg, ffmpeg 6.x-8.x, the runner gate. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-13 (verification, private/planning/colorfix_go2rtc_verify_2026-12-13.md): the branch's own go2rtc sources through a real go2rtc 1.10.0 (official image, its own ffmpeg 8.1.3, --network none, synthetic clips, no device): the new chain PASS in all four cases (H.264 / H.265, clean / truncated SEI after each keyframe): 50 of 50 pictures per GOP, VUI 1/1/1, 0 filter errors, on the RTSP and the MP4 output; the 2.62 filter alone 49 of 50 on the truncated-SEI clips (H.265: ffmpeg decodes 1 picture per GOP); go2rtc passes the chain to ffmpeg as one -bsf:v argument, intact; file to file on ffmpeg 6.1.1 the same. Not proven: the image NMC runs, the recorder's real unit, a browser / hardware decoder.",
+      "2026-12-13 (RELEASE-2632-ALL run 2): target changed from 2.63.3 to 2.63.2 (the lead); merged into release/2632-all at 401734d36 (second parent 8a36e1359, the branch head; registry conflicts only). Stays REVIEW until the 2.63.2 gate (2632r2) and the NMC check (nvr-2 back to auto, the change note's on-site steps)."
+    ],
+    "owner": null,
+    "commit": "8a36e1359",
     "actual_cost_usd": null
   },
   {
