@@ -122,6 +122,9 @@ export interface StreamOptions {
   gop: { min: number; max: number };
   svc: boolean;
   smart_codec: boolean;
+  /** PROVISION-H265-PROFILES-2640: smart codec ("+": H.265+) per codec, when the device names it per codec (Provision-ISR's `h265plus` /
+   * `h264plus` tokens). Absent: `smart_codec` holds for every codec (Hikvision's SmartCodec block). */
+  smart_codec_by_codec?: Record<string, boolean>;
   b_frames: boolean;
   /** field → the fields it locks while on. */
   locks: Partial<Record<EncodingField, EncodingField[]>>;
@@ -183,6 +186,9 @@ export interface StreamWriteResult {
   stream: StreamEncoding;
   applied_fields: EncodingField[];
   unchanged_fields: EncodingField[];
+  /** PROVISION-H265-PROFILES-2640: fields the device changed on its own (e.g. the bitrate on a codec switch), `{field: [before, after]}`;
+   * they are part of the change's `fields` too, so the change log shows them and the undo puts them back. */
+  device_changed?: Record<string, [unknown, unknown]>;
   reboot_required: boolean;
 }
 
@@ -191,6 +197,7 @@ export interface UndoResult {
   change: ChangeRef;
   stream: StreamEncoding;
   rollback_of: string;
+  device_changed?: Record<string, [unknown, unknown]>;
   reboot_required: boolean;
 }
 

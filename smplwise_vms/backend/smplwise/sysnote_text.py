@@ -49,6 +49,10 @@ NOTES: dict[str, tuple[str, str]] = {
     "nvr.restart_done": ("הפעלה מחדש של ה־NVR", "NVR restart"),
     # services/nvr_write.py, nvr_settings.py, nvr_batch.py, nvr_privacy.py (the undo of a change)
     "nvr.rollback": ("החזר של {id}", "Undo of {id}"),
+    # services/nvr_settings.py (PROVISION-H265-PROFILES-2640): the recorder changed fields nobody asked for (e.g. the bitrate on a codec switch)
+    "nvr.device_changed": ("המקליט שינה גם ערכים שלא התבקשו; הביטול מחזיר גם אותם", "The recorder also changed values that were not asked for; the undo puts them back too"),
+    "nvr.device_changed_after": ("{note} · המקליט שינה גם ערכים שלא התבקשו", "{note} · the recorder also changed values that were not asked for"),
+    "nvr.rollback_rest": ("החזר של {id}: הערך שהמקליט שינה במעבר הקידוד", "Undo of {id}: the value the recorder changed during the codec switch"),
     # services/nvr_privacy.py
     "nvr.privacy": ("מסכת פרטיות: {state} · {count} אזורים", "Privacy mask: {state} · {count} areas"),
     "nvr.privacy.on": ("פעילה", "on"),

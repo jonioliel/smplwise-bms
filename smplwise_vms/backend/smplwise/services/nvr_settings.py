@@ -354,7 +354,21 @@ def _not_allowed(name: str, allowed: Any = None) -> ApiError:
                        extra={"allowed": allowed} if allowed is not None else None)
 
 
-_KEPT_HE = {"profile": "הפרופיל הנוכחי אינו נתמך", "resolution": "הרזולוציה הנוכחית אינה נתמכת"}
+_KEPT_HE = {"profile": "הפרופיל הנוכחי אינו נתמך", "resolution": "הרזולוציה הנוכחית אינה נתמכת", "smart_codec": "Smart codec אינו קיים"}
+# PROVISION-H265-PROFILES-2640: range fields whose CURRENT value may sit outside the range the device publishes (the NMC main streams:
+# 4096 kbps under a published maximum of 3072) - asking for the value the stream already holds is a no-op, never a refusal
+_HELD_RANGE_FIELDS = ("bitrate_kbps", "gop")
+
+
+def smart_offered(options: dict[str, Any], codec: Any) -> bool:
+    """PROVISION-H265-PROFILES-2640: whether smart codec ("+": H.265+) exists under `codec`. A device that names it per codec
+    (`options.smart_codec_by_codec`, Provision-ISR's `h265plus` / `h264plus` tokens) decides per codec; otherwise `options.smart_codec`."""
+    if not options.get("smart_codec"):
+        return False
+    by = options.get("smart_codec_by_codec")
+    if isinstance(by, dict) and isinstance(codec, str) and codec in by:
+        return bool(by[codec])
+    return True
 
 
 def _kept_not_allowed(name: str, codec: str, allowed: Any) -> ApiError:
@@ -374,6 +388,8 @@ def validate_changes(current: dict[str, Any], options: dict[str, Any], requested
     mode_after = requested.get("bitrate_mode", current.get("bitrate_mode"))
     smart_after = requested.get("smart_codec", current.get("smart_codec"))
     for name, value in requested.items():
+        if name in _HELD_RANGE_FIELDS and "bitrate_mode" not in requested and name not in unsupported and _same(value, field_value(current, name)):
+            continue  # the value the stream holds now: nothing is written for it (PROVISION-H265-PROFILES-2640)
         _check_requested(name, value, options, requested, unsupported, codec_after, mode_after)
     _check_smart_locks(current, options, requested, smart_after)
     _check_kept_under_new_codec(current, options, requested, codec_after)
@@ -422,9 +438,14 @@ def _check_field_value(name: str, value: Any, options: dict[str, Any], codec_aft
             raise field_error("השדה נעול בגלל ערך של שדה אחר.", [name], code="field_locked", legacy={"field": name}, extra={"by": "bitrate_mode"})
         if value not in (options.get("quality") or []):
             raise _not_allowed(name, options.get("quality"))
-    elif name in ("svc", "smart_codec"):
+    elif name == "svc":
         if not options.get(name):
             raise _not_supported(name)
+    elif name == "smart_codec":
+        if not options.get(name):
+            raise _not_supported(name)
+        if value is True and not smart_offered(options, codec_after):  # e.g. H.264 on a camera whose only "+" token is h265plus
+            raise _not_allowed(name, {"codec": codec_after, "offered": False})
 
 
 def _check_smart_locks(current: dict[str, Any], options: dict[str, Any], requested: dict[str, Any], smart_after: Any) -> None:
@@ -448,6 +469,9 @@ def _check_kept_under_new_codec(current: dict[str, Any], options: dict[str, Any]
         allowed = (options.get("resolution") or {}).get(str(codec_after)) or []
         if allowed and current.get("resolution") not in allowed:
             raise _kept_not_allowed("resolution", str(codec_after), allowed)
+    # PROVISION-H265-PROFILES-2640: smart codec kept ON through a codec change needs the new codec's own "+" variant
+    if codec_changes and current.get("smart_codec") is True and "smart_codec" not in requested and not smart_offered(options, codec_after):
+        raise _kept_not_allowed("smart_codec", str(codec_after), [False])
 
 
 def _stream_diff(current: dict[str, Any], requested: dict[str, Any]) -> tuple[dict[str, Any], dict[str, list[Any]], list[str]]:
@@ -476,6 +500,22 @@ def classify(parsed: dict[str, Any], fields: dict[str, list[Any]]) -> str:
     if all(_same(now[n], ft[0]) for n, ft in fields.items()):
         return "no_effect"
     return "diverged"
+
+
+def device_changed(before: dict[str, Any] | None, after: dict[str, Any], fields: dict[str, list[Any]]) -> dict[str, list[Any]]:
+    """PROVISION-H265-PROFILES-2640: the encoding fields the DEVICE changed although the write did not name them - {field: [before,
+    after]} from the reading right before the write (`before`, the etag-checked snapshot) and the verified reading after it. A codec
+    switch may move the bitrate into the new codec's range, smart codec may reset the GOP: such a value is recorded with the change
+    (its `fields`), shown in the change log and the answer, and put back by the undo exactly - never lost silently."""
+    if not before:
+        return {}
+    return {name: [field_value(before, name), field_value(after, name)] for name in WRITE_FIELDS
+            if name not in fields and not _same(field_value(before, name), field_value(after, name))}
+
+
+def not_applied(parsed: dict[str, Any], fields: dict[str, list[Any]]) -> list[str]:
+    """The fields of a change that do not show their new value in `parsed` (a diverged write or undo: what the device did not take)."""
+    return sorted(n for n, ft in fields.items() if not _same(field_value(parsed, n), ft[1]))
 
 
 def refresh_registry(conn: sqlite3.Connection, camera_id: str | None, role: str, element: str, adapter: Any = None) -> None:
@@ -599,15 +639,17 @@ def _insert_pending(conn: sqlite3.Connection, principal: Any, *, rid: str, camer
     return cid
 
 
-def _device_write(conn: sqlite3.Connection, adapter: RecorderAdapter, stream_ref: str, expect_etag: str, element: str, write_via: str) -> tuple[Any, ApiError | None]:
+def _device_write(conn: sqlite3.Connection, adapter: RecorderAdapter, stream_ref: str, expect_etag: str, element: str, write_via: str,
+                  restore: dict[str, Any] | None = None) -> tuple[Any, ApiError | None]:
     """Phase 3: the adapter call with the write lock released - the block touches no SQLite. A busy database while taking
-    the lock back propagates: the committed pending row stays and `settle_pending` settles it."""
+    the lock back propagates: the committed pending row stays and `settle_pending` settles it. `restore` (an undo): the values
+    put back from the change log, passed to the adapter only when there are any (PROVISION-H265-PROFILES-2640)."""
     outcome: Any = None
     error: ApiError | None = None
     try:
         with unlocked(conn):
             try:
-                outcome = adapter.write_stream_encoding(stream_ref, expect_etag, element, write_via)
+                outcome = adapter.write_stream_encoding(stream_ref, expect_etag, element, write_via, **({"restore": restore} if restore else {}))
             except ApiError as exc:
                 error = exc
     except sqlite3.OperationalError as exc:
@@ -624,11 +666,23 @@ def _forget_options(adapter: Any, stream_ref: str) -> None:
         forget(stream_ref)
 
 
+def _device_note(conn: sqlite3.Connection, cid: str) -> Any:
+    """The change row's note once the device also changed fields nobody asked for: "the recorder also changed..." (alone, or after the
+    row's own note, e.g. an undo's "Undo of ..."). Stored language-neutral (I18N-SYSNOTES-2630)."""
+    row = conn.execute("SELECT note, note_i18n FROM nvr_changes WHERE id = ?", (cid,)).fetchone()
+    old = sysnote.restore(row["note"], row["note_i18n"], ("nvr",)) if row is not None and row["note"] else None
+    return sysnote.note("nvr.device_changed_after", note=old) if old else sysnote.note("nvr.device_changed")
+
+
 def _record_outcome(conn: sqlite3.Connection, principal: Any, *, cid: str, action: str, camera_id: str, role: str, base: dict[str, Any], fields: dict[str, list[Any]],
-                    outcome: Any, error: ApiError | None, request_id: str | None, rollback_of: str | None = None, adapter: Any = None) -> tuple[dict[str, Any], str, Any]:
+                    outcome: Any, error: ApiError | None, request_id: str | None, rollback_of: str | None = None, adapter: Any = None,
+                    before: dict[str, Any] | None = None) -> tuple[dict[str, Any], str, Any]:
     """Phase 4 in one transaction: the change row, the outcome audit row, the registry. Returns (row, status, verified).
     Every UPDATE is guarded by `status = 'pending'`: when the janitor settled the row meanwhile (review L5) the request
-    records nothing more - no second outcome audit row, no registry write - and answers with the janitor's verdict."""
+    records nothing more - no second outcome audit row, no registry write - and answers with the janitor's verdict.
+    PROVISION-H265-PROFILES-2640: `before` (the etag-checked reading the write was built on) lets the outcome record the fields the
+    device changed on its own (`device_changed`): they join the row's `fields` (so the undo restores them), the row gets a note and
+    the audit row names them (`device_fields`)."""
     if error is not None:
         if error.details.get("outcome") == "unknown":
             error.retryable = False  # review M2: an unknown device outcome is never retried by a client
@@ -645,11 +699,16 @@ def _record_outcome(conn: sqlite3.Connection, principal: Any, *, cid: str, actio
         return change_row(row), status, None
     verified: StreamSnapshot = outcome.verified
     status = classify(verified.parsed, fields)
+    side = device_changed(before, verified.parsed, fields) if status in ("applied", "diverged") else {}
     if status != "no_effect":
         _forget_options(adapter, verified.stream_ref)
+    note = _device_note(conn, cid) if side else None
+    note_text, note_json = (sysnote.plain(note), sysnote.dumps(note)) if note is not None else (None, None)
     if not conn.execute(
-        "UPDATE nvr_changes SET status = ?, error = ?, after_xml = ?, etag_after = ?, device_status = ?, reboot_required = ? WHERE id = ? AND status = 'pending'",
-        (status, None if status == "applied" else status, verified.element, verified.etag, outcome.device_status, 1 if outcome.reboot_required else 0, cid),
+        "UPDATE nvr_changes SET status = ?, error = ?, after_xml = ?, etag_after = ?, device_status = ?, reboot_required = ?, fields_json = ?,"
+        " note = COALESCE(?, note), note_i18n = CASE WHEN ? IS NULL THEN note_i18n ELSE ? END WHERE id = ? AND status = 'pending'",
+        (status, None if status == "applied" else status, verified.element, verified.etag, outcome.device_status, 1 if outcome.reboot_required else 0,
+         json.dumps({**fields, **side}), note_text, note_text, note_json, cid),
     ).rowcount:
         row = conn.execute("SELECT * FROM nvr_changes WHERE id = ?", (cid,)).fetchone()
         return change_row(row), str(row["status"]), verified
@@ -660,18 +719,22 @@ def _record_outcome(conn: sqlite3.Connection, principal: Any, *, cid: str, actio
     audit(conn, actor=principal, action=action, decision="allowed" if status == "applied" else "denied", resource_type="camera", resource_id=camera_id,
           reason=None if status == "applied" else status, request_id=request_id,
           details={"phase": "outcome", **base, "fields": fields, "change_id": cid, "status": status, "device_status": outcome.device_status,
-                   "reboot_required": outcome.reboot_required, **({"rollback_of": rollback_of} if rollback_of else {})})
+                   "reboot_required": outcome.reboot_required, **({"device_fields": side} if side else {}),
+                   **({"not_applied": not_applied(verified.parsed, fields)} if status == "diverged" else {}),
+                   **({"rollback_of": rollback_of} if rollback_of else {})})
     return change_row(conn.execute("SELECT * FROM nvr_changes WHERE id = ?", (cid,)).fetchone()), status, verified
 
 
-def _raise_for(status: str, error: ApiError | None, cid: str) -> None:
+def _raise_for(status: str, error: ApiError | None, cid: str, verified: Any = None, fields: dict[str, list[Any]] | None = None) -> None:
     if error is not None:
-        error.details = {**{k: v for k, v in error.details.items() if k in ("op", "code", "sub", "status", "outcome")}, "change_id": cid}
+        error.details = {**{k: v for k, v in error.details.items() if k in ("op", "code", "sub", "status", "outcome", "device_code")}, "change_id": cid}
         raise error
     if status in ("no_effect", "failed"):  # "failed": the janitor settled the row meanwhile and found the old values
         raise ApiError(409, "nvr_no_effect", "ה־NVR אישר את הכתיבה אבל לא שינה את ההגדרה.", details={"change_id": cid})
     if status == "diverged":
-        raise ApiError(409, "nvr_diverged", "ה־NVR שינה רק חלק מההגדרות. בדקו את הזרם.", details={"change_id": cid})
+        # PROVISION-H265-PROFILES-2640: which fields the device did not take (e.g. an undo whose bitrate the recorder would not put back)
+        missing = not_applied(verified.parsed, fields) if verified is not None and fields else []
+        raise ApiError(409, "nvr_diverged", "ה־NVR שינה רק חלק מההגדרות. בדקו את הזרם.", details={"change_id": cid, **({"not_applied": missing} if missing else {})})
 
 
 def _with_codec_lists(options: dict[str, Any], for_codec: dict[str, Any] | None, codec: str) -> dict[str, Any]:
@@ -747,10 +810,11 @@ def write_stream(conn: sqlite3.Connection, settings: Settings, principal: Any, c
           details={"phase": "attempt", **base, "fields": fields, "change_id": cid})
     outcome, error = _device_write(conn, adapter, stream_ref, snap.etag, document, opts.write_via)
     rec, status, verified = _record_outcome(conn, principal, cid=cid, action="nvr.stream.write", camera_id=camera_id, role=str(base["role"]), base=base,
-                                            fields=fields, outcome=outcome, error=error, request_id=request_id, adapter=adapter)
-    _raise_for(status, error, cid)
+                                            fields=fields, outcome=outcome, error=error, request_id=request_id, adapter=adapter, before=snap.parsed)
+    _raise_for(status, error, cid, verified, fields)
+    # PROVISION-H265-PROFILES-2640: `device_changed` - fields the device changed on its own (recorded with the change; the undo restores them)
     return {"change": rec, "stream": stream_from_parsed(verified.parsed, opts), "applied_fields": sorted(fields), "unchanged_fields": unchanged,
-            "reboot_required": bool(outcome.reboot_required)}
+            "device_changed": device_changed(snap.parsed, verified.parsed, fields), "reboot_required": bool(outcome.reboot_required)}
 
 
 def rollback_stream(conn: sqlite3.Connection, settings: Settings, principal: Any, orig: sqlite3.Row, *, request_id: str | None = None,
@@ -797,7 +861,11 @@ def rollback_stream(conn: sqlite3.Connection, settings: Settings, principal: Any
                   if isinstance(v, list) and len(v) == 2 and not _same(field_value(snap.parsed, k), v[0])}
         if not fields:
             raise ApiError(409, "not_rollbackable", "אי אפשר לבטל את השינוי הזה.")
-        document = _stream_document(adapter)(snap.element, {k: v[1] for k, v in fields.items()})  # only our fields, on what the stream shows now
+        # only our fields, on what the stream shows now - every field the change recorded, the device's own changes included
+        # (PROVISION-H265-PROFILES-2640: e.g. a bitrate the codec switch moved), put back EXACTLY: never clamped into today's published
+        # range (the device held these values before; `restore` lets them past the adapter's range check, the device still decides)
+        restore = {k: v[1] for k, v in fields.items()}
+        document = _stream_document(adapter)(snap.element, restore)
         if batch is None:
             batch_guard(conn, lock_key)
         if authorize is not None:
@@ -809,11 +877,49 @@ def rollback_stream(conn: sqlite3.Connection, settings: Settings, principal: Any
         raise _refuse(conn, principal, "nvr.rollback", camera_id or "*", exc, base, request_id) from None
     audit(conn, actor=principal, action="nvr.rollback", decision="allowed", resource_type="camera", resource_id=camera_id, request_id=request_id,
           details={"phase": "attempt", **base, "fields": fields, "change_id": cid})
-    outcome, error = _device_write(conn, adapter, stream_ref, snap.etag, document, opts.write_via)
+    outcome, error = _device_write(conn, adapter, stream_ref, snap.etag, document, opts.write_via, restore)
     rec, status, verified = _record_outcome(conn, principal, cid=cid, action="nvr.rollback", camera_id=camera_id, role=str(base["role"]), base=base,
-                                            fields=fields, outcome=outcome, error=error, request_id=request_id, rollback_of=orig["id"], adapter=adapter)
-    _raise_for(status, error, cid)
-    return {"change": rec, "stream": stream_from_parsed(verified.parsed, opts), "rollback_of": orig["id"], "reboot_required": bool(outcome.reboot_required)}
+                                            fields=fields, outcome=outcome, error=error, request_id=request_id, rollback_of=orig["id"], adapter=adapter,
+                                            before=snap.parsed)
+    asked = fields
+    rest = _undo_rest(status, error, fields, verified)
+    if rest:
+        # PROVISION-H265-PROFILES-2640: the codec went back but the recorder moved a range value again while switching (a bitrate above
+        # the published maximum): ONE more write puts exactly that value back, now without a codec change - its own pending row, audit
+        # and outcome (CR-020), never a repeat of the same request. Applied: the first row is complete too, and the change is undone.
+        first_id, between = cid, verified.parsed
+        back = {k: v[1] for k, v in rest.items()}
+        try:
+            document = _stream_document(adapter)(verified.element, back)
+            if authorize is not None:
+                authorize(conn)
+            cid = _insert_pending(conn, principal, rid=rid, camera_id=camera_id, stream_ref=stream_ref, path=f"{opts.write_via}:{stream_ref}", before=verified.element,
+                                  after=document, fields=rest, etag_before=verified.etag, rollback_of=orig["id"], note=sysnote.note("nvr.rollback_rest", id=orig["id"]))
+        except ApiError as exc:
+            raise _refuse(conn, principal, "nvr.rollback", camera_id, exc, base, request_id) from None
+        audit(conn, actor=principal, action="nvr.rollback", decision="allowed", resource_type="camera", resource_id=camera_id, request_id=request_id,
+              details={"phase": "attempt", **base, "fields": rest, "change_id": cid, "completes": first_id})
+        outcome, error = _device_write(conn, adapter, stream_ref, verified.etag, document, opts.write_via, back)
+        rec, status, verified = _record_outcome(conn, principal, cid=cid, action="nvr.rollback", camera_id=camera_id, role=str(base["role"]), base=base,
+                                                fields=rest, outcome=outcome, error=error, request_id=request_id, rollback_of=orig["id"], adapter=adapter,
+                                                before=between)
+        if status == "applied":
+            conn.execute("UPDATE nvr_changes SET status = 'applied', error = NULL WHERE id = ? AND status = 'diverged'", (first_id,))
+        fields = rest
+    _raise_for(status, error, cid, verified, fields)
+    return {"change": rec, "stream": stream_from_parsed(verified.parsed, opts), "rollback_of": orig["id"],
+            "device_changed": device_changed(snap.parsed, verified.parsed, asked), "reboot_required": bool(outcome.reboot_required)}
+
+
+def _undo_rest(status: str, error: ApiError | None, fields: dict[str, list[Any]], verified: Any) -> dict[str, list[Any]]:
+    """PROVISION-H265-PROFILES-2640: after an undo that switched the codec back, the range values the device did not take (it moved them
+    again while switching) - {field: [shown now, the value to put back]}; empty when anything else is missing (a real divergence)."""
+    if status != "diverged" or error is not None or verified is None or "codec" not in fields:
+        return {}
+    missing = not_applied(verified.parsed, fields)
+    if not missing or not set(missing) <= set(_HELD_RANGE_FIELDS):
+        return {}
+    return {k: [field_value(verified.parsed, k), fields[k][1]] for k in missing}
 
 
 def stream_options(conn: sqlite3.Connection, settings: Settings, camera_id: str, stream_ref: str, codec: str | None = None) -> dict[str, Any]:

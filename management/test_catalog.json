@@ -27451,5 +27451,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-PROVISION-H265-PROFILES-2640-1",
+    "requirement_ids": [
+      "R-PROVISION-H265-PROFILES-2640-1"
+    ],
+    "task_ids": [
+      "PROVISION-H265-PROFILES-2640"
+    ],
+    "title": "Provision-ISR (and Hikvision): H.264, H.265 and H.265+ through Arx's encoding tool, with an exact undo",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run smplwise_vms/backend/tests/test_provision_h265_profiles_2640.py, test_provision_isr.py, test_provision_encoding_write.py, test_nvr_encoding_plan.py, test_nvr_encoding_batch.py, test_nvr_stream_write.py and frontend/tests/unit-nvr-h265-profiles-2640.spec.ts, unit-nvr-provision-encoding, unit-nvr-encoding-logic (unit config) against the commit recorded here, plus the checks named in the change note."
+    ],
+    "expected": "An installer switches camera streams between H.264, H.265 and H.265+ (smart codec) through Arx's own encoding tool - preview, confirm, change log, undo - on Provision-ISR and Hikvision recorders, every layout equal (all H.264, all H.265, mixed, H.265+). The Provision adapter lists the stream's profiles under every H.26x codec (no more profile_unavailable on H.264 -> H.265) and smart codec per codec (smart_codec_by_codec); a bitrate / GOP the stream holds outside the published range (the site's 4096 kbps under 3072) never blocks a write and is never clamped by the planner; fields the recorder changes on its own are recorded with the change (device_changed, note, audit) and the undo restores every recorded value EXACTLY (restore past the range check; one completing write when a codec switch moved a value again; a refusal is reported, never clamped); the preview warns about a held out-of-range value. Fakes only; the site test (one camera to H.265, one to H.265+, then restore) is NOT_RUN and needs the owner's go. Change note docs/changes/PROVISION-H265-PROFILES-2640.md; target the 2.64 train.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-13; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

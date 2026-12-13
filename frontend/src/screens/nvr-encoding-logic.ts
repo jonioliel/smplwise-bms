@@ -13,7 +13,7 @@ import type { EncodingPreview, EncodingSettings, EncodingStartRequest, PlanItem,
 import { encodingLead } from './nvr-verify-logic';
 import type { CameraDetail, EncodingField, NvrCamera, StreamEncoding, StreamOptions, StreamRole, Verdict } from '../api/nvr-settings';
 import { DASH, ROLE_HE } from './nvr-cameras-logic';
-import { FIELD_HE, REASON_HE, countLabel, reasonHe, valueLabel, type ConfirmModel } from './nvr-cameras-edit';
+import { FIELD_HE, REASON_HE, countLabel, reasonHe, smartOffered, valueLabel, type ConfirmModel } from './nvr-cameras-edit';
 import { tr } from '../i18n/msg/media';
 
 // ------------------------------------------------------------------------------------------------ the streams that can be chosen
@@ -188,7 +188,8 @@ export function choicesFor(rows: EncStream[], details: Map<string, CameraDetail 
     for (const q of o.quality) add(out.quality, q);
     if (o.gop) out.gop = out.gop ? { min: Math.min(out.gop.min, o.gop.min), max: Math.max(out.gop.max, o.gop.max) } : { ...o.gop };
     out.svc ||= o.svc;
-    out.smart ||= o.smart_codec;
+    // PROVISION-H265-PROFILES-2640: smart codec under the codec the stream will have (a camera with H.265+ only offers no H.264+)
+    out.smart ||= smartOffered(o, codec || r.codec || '');
   }
   out.codec.sort();
   out.resolution.sort((a, b) => px(b) - px(a));
@@ -225,6 +226,32 @@ export function settingsOf(d: EncDraft, ch: EncChoices): { settings: EncodingSet
 }
 
 export const hasSettings = (s: EncodingSettings): boolean => Object.keys(s).length > 0;
+
+/** PROVISION-H265-PROFILES-2640: the three codec targets as settings, every one equal - H.264, H.265 and H.265+ (H.265 with smart codec on).
+ * The plain ones turn smart codec off where the stream has it, so the result is exactly the named codec. The server plans each stream
+ * against its own device: the profile the new codec needs (adjusted), smart codec off where the new codec has no "+" variant (adjusted),
+ * a stream without smart codec keeps that field as it is (kept). For the layout presets (main / sub) of the encoding tool. */
+export type CodecTarget = 'H.264' | 'H.265' | 'H.265+';
+export const CODEC_TARGETS: Record<CodecTarget, EncodingSettings> = {
+  'H.264': { codec: 'H.264', smart_codec: false },
+  'H.265': { codec: 'H.265', smart_codec: false },
+  'H.265+': { codec: 'H.265', smart_codec: true },
+};
+
+/** The codec targets the chosen streams can take: H.264 / H.265 when some stream's device offers the codec, H.265+ when some stream offers
+ * smart codec under H.265. */
+export function codecTargets(rows: EncStream[], details: Map<string, CameraDetail | 'error'>): CodecTarget[] {
+  const out = new Set<CodecTarget>();
+  for (const r of rows) {
+    const d = details.get(r.cameraId);
+    const o: StreamOptions | null | undefined = d && d !== 'error' ? d.options?.[r.streamRef] : null;
+    if (!o) continue;
+    if (o.codec.includes('H.264')) out.add('H.264');
+    if (o.codec.includes('H.265')) out.add('H.265');
+    if (o.codec.includes('H.265') && smartOffered(o, 'H.265')) out.add('H.265+');
+  }
+  return (['H.264', 'H.265', 'H.265+'] as CodecTarget[]).filter((c) => out.has(c));
+}
 
 /** A different codec makes the old resolution choice meaningless when the new codec's list lacks it: it goes back to "ללא שינוי". */
 export function onCodec(d: EncDraft, codec: EncDraft['codec'], ch: EncChoices): EncDraft {
@@ -265,6 +292,11 @@ export function deltas(it: PlanItem): Delta[] {
 /** The fields this stream keeps as they are, with the server's line ("לא קיים בזרם הזה", "נעול כש־Smart codec פעיל"). */
 export const keptNotes = (it: PlanItem): { label: string; why: string }[] =>
   it.notes.filter((n) => n.kind === 'kept').map((n) => ({ label: FIELD_HE[n.field as EncodingField] ?? n.field, why: n.message }));
+
+/** PROVISION-H265-PROFILES-2640: the values this change leaves as they are although they sit outside the range the device publishes (the
+ * recorder may move them while the codec changes; the change log records it and the undo puts them back), with the server's line. */
+export const warnNotes = (it: PlanItem): { label: string; value: string; why: string }[] =>
+  it.notes.filter((n) => n.kind === 'warn').map((n) => ({ label: FIELD_HE[n.field as EncodingField] ?? n.field, value: valueLabel(n.field, n.requested), why: n.message }));
 
 export type PreviewTab = 'change' | 'skip' | 'unchanged';
 

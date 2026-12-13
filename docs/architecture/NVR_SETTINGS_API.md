@@ -115,6 +115,12 @@ The one camera as in §3.2, plus per stream `options` (read now, cached per proc
 }
 ```
 
+PROVISION-H265-PROFILES-2640: a device that names smart codec per codec (Provision-ISR's `h265plus` / `h264plus` tokens) adds
+`"smart_codec_by_codec": {"H.264": false, "H.265": true}` - smart codec ("+") exists only under a codec marked true; without the
+member `smart_codec` holds for every codec (Hikvision's one `SmartCodec` block). Provision-ISR lists `encodeLevel` once per stream,
+so `profile` carries that list under EVERY H.26x codec the device offers (before 2.64 it was listed for H.265 only when the stream was
+already H.265, and every H.264 -> H.265 switch was skipped as `profile_unavailable`).
+
 `GET /nvr/cameras/{camera_id}/streams/{stream_ref}/options?codec=H.265` answers one stream's options for a codec the
 stream is not on yet (Hikvision `dynamicCap` when the firmware has it, else the static capability document). A stream
 whose capability documents cannot be read has `options: null` and `writable:false, not_writable_reason:"capabilities_unreadable"`.
@@ -131,9 +137,14 @@ Only the fields being changed; at least one. Answer 200:
 {
   "change": {"id": "ch_01J...", "status": "applied", "kind": "stream_encoding", "created_at": "2026-10-01T09:14:20Z"},
   "stream": { "...": "the stream re-read from the device, §3.2 shape, new etag" },
-  "applied_fields": ["svc"], "unchanged_fields": [], "reboot_required": false
+  "applied_fields": ["svc"], "unchanged_fields": [], "device_changed": {}, "reboot_required": false
 }
 ```
+
+`device_changed` (PROVISION-H265-PROFILES-2640): the encoding fields the DEVICE changed although the request did not name them,
+`{field: [before, after]}` from the etag-checked reading before the write and the verified one after it (e.g. a recorder that pulls
+the bitrate into the new codec's range on a codec switch). They join the change's `fields` (so the change log shows them and the undo
+puts them back), the row's note says so (`nvr.device_changed`), and the outcome audit row names them (`device_fields`).
 
 Validation, in this order, all **before** any device write:
 
@@ -144,17 +155,21 @@ Validation, in this order, all **before** any device write:
 | `resolution` | `"WxH"` | in `options.resolution[codec]` (the codec after this change) | `videoResolutionWidth` + `videoResolutionHeight` |
 | `fps` | number or `"full"` | in `options.fps`; `"full"` only when `options.fps_full` | `maxFrameRate` (x100; `"full"` = 0) |
 | `bitrate_mode` | `CBR` / `VBR` | in `options.bitrate_mode` | `videoQualityControlType` |
-| `bitrate_kbps` | integer | `min..max`; applies to the mode after this change | `constantBitRate` (CBR) / `vbrUpperCap` (VBR) |
+| `bitrate_kbps` | integer | `min..max`; applies to the mode after this change; the value the stream holds now (mode unchanged) is accepted as it is, even outside `min..max` | `constantBitRate` (CBR) / `vbrUpperCap` (VBR) |
 | `quality` | integer | in `options.quality`; VBR only | `fixedQuality` |
-| `gop` | integer | `min..max` | `GovLength` |
+| `gop` | integer | `min..max`; the value the stream holds now is accepted as it is | `GovLength` |
 | `svc` | boolean | `options.svc` true | `SVC/enabled` (`SVCMode` kept as is) |
-| `smart_codec` | boolean | `options.smart_codec` true | `SmartCodec/enabled` |
+| `smart_codec` | boolean | `options.smart_codec` true; `true` only under a codec `smart_codec_by_codec` does not mark false | `SmartCodec/enabled` (Provision-ISR: the `h265plus` / `h264plus` token) |
 | `b_frames` | boolean | `options.b_frames` true (false on the lab firmware: 422 `field_not_supported`) | the device's own B-frame element |
 
 Codec change (2026-10-04): the profile and resolution lists are those of the NEW codec (the options of
 `?codec=<new>`, so `dynamicCap` applies; the static capability lists when that read fails). A profile or a resolution the
 stream keeps (not named in `changes`) that the new codec does not offer is 422 `value_not_allowed` with
-`details: {field, codec, allowed}` and a Hebrew `user_message` naming the field and the codec; nothing is written.
+`details: {field, codec, allowed}` and a Hebrew `user_message` naming the field and the codec; nothing is written. The same
+holds for smart codec kept ON into a codec without its own "+" variant (`field: "smart_codec"`, `allowed: [false]`).
+PROVISION-H265-PROFILES-2640: the 2026-12-12 site capture holds main streams at 4096 kbps under a published maximum of 3072 - the
+Provision adapter's own range check (the last line behind this validation) checks only the values a write INTRODUCES, so such a value
+never blocks a codec change, and an undo may put it back (`restore`, §3.5).
 The screen reads `GET .../options?codec=` as the envelope of §3.3 and uses its `options` member.
 
 Cross-field: a field locked by another field's value after this change (`options.locks`) is 422 `field_locked`. Only
@@ -175,6 +190,14 @@ modified put back (`stream_document`), never the stored whole `before` document 
 kept. A change settled after an unknown outcome (§4, janitor) is `applied` only when its fields have the new values AND
 every other encoding field still has its value from before the change; otherwise it is `diverged` (audit `phase:"settle"`
 with `foreign_change: true`). Response shapes unchanged.
+PROVISION-H265-PROFILES-2640 - the undo restores the EXACT old values, never clamped into today's published range: the values come
+from the change's `fields` (the device's own side effects included, see `device_changed` in §3.4) and pass the adapter's range check
+as `restore` (the device held them before; the device itself still decides). A device that refuses one answers the refusal
+(e.g. 409 `nvr_rejected`, `details.device_code`) and the change stays `applied` (the undo can be tried again). An undo that switched
+the codec back but finds a bitrate / GOP moved again by the codec switch completes with ONE more write of exactly those values
+(no codec change; its own pending row, audit `phase:"attempt"` with `completes: <first row>`, note `nvr.rollback_rest`); applied,
+the first row is `applied` too and the change `rolled_back`. A `diverged` answer names the fields the device did not take
+(`details.not_applied`).
 
 ### 3.7 The same change on many cameras (S2 phase C, backend 2026-10-03)
 
@@ -334,8 +357,13 @@ an invalid write is never planned):
   profile the new codec needs when the current one is not valid there (same name, else `Main`, else the first offered;
   `profile_codec`) - shown in the preview, never silent;
 - a field the stream does not have (no SVC element on a sub, no smart codec), a field smart codec locks while on (GOP, bitrate
-  mode, quality per the device's `locks`), quality under CBR → `notes[].kind = "kept"`: that field stays as it is and the rest
-  of the change applies;
+  mode, quality per the device's `locks`), quality under CBR, smart codec ON asked under a codec without a "+" variant
+  (`not_offered`) → `notes[].kind = "kept"`: that field stays as it is and the rest of the change applies;
+- PROVISION-H265-PROFILES-2640: a stream on smart codec switched to a codec without its own "+" variant gets `smart_codec: false`
+  (`notes[].kind = "adjusted"`, `smart_codec_codec`); a target bitrate / GOP equal to what the stream holds is not clamped down into
+  the published range; a planned change that leaves a bitrate / GOP outside the published range adds
+  `notes[].kind = "warn"`, `reason: "out_of_range"`, `requested: <the held value>`, `value: {min, max}` - the recorder may move it
+  while the codec changes (recorded as `device_changed`, put back by the undo);
 - every value already the device's → `unchanged` (no item).
 
 `POST /nvr/encoding-batches` → **202** (the §3.7 status body, `mode: "encoding"`, `settings`):

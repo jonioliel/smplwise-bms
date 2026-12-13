@@ -1,0 +1,112 @@
+import { test, expect } from '@playwright/test';
+import { draftOf, diffDraft, invalidFields, reconcile, shownFields, smartOffered } from '../src/screens/nvr-cameras-edit';
+import { CODEC_TARGETS, choicesFor, codecTargets, encodingStreams, warnNotes, type CodecTarget } from '../src/screens/nvr-encoding-logic';
+import type { PlanItem } from '../src/api/nvr-batch';
+import type { CameraDetail, NvrCamera, StreamEncoding, StreamOptions } from '../src/api/nvr-settings';
+
+// PROVISION-H265-PROFILES-2640: H.264, H.265 and H.265+ offered equally by the camera editor and the bulk encoding editor. The options are the
+// shape the server now sends for the site's Provision-ISR cameras (2026-12-12 capture): the profile list under BOTH codecs, smart codec per
+// codec (`smart_codec_by_codec`), and a main stream holding 4096 kbps under a published maximum of 3072. Node only.
+
+function nstream(ref: string, role: StreamEncoding['role'], v: Partial<StreamEncoding> = {}): StreamEncoding {
+  return {
+    stream_ref: ref, role, enabled: true, codec: 'H.264', codec_raw: 'h264', codec_plus: false, profile: 'baseline', resolution: '2560x1440', fps: 25, fps_full: false,
+    bitrate_mode: 'VBR', bitrate_kbps: 4096, quality: 4, gop: 50, svc: null, smart_codec: false, b_frames: null, webrtc: 'unknown', webrtc_reason: 'b_frames_unknown',
+    fields: { svc: { supported: false, editable: false }, b_frames: { supported: false, editable: false } },
+    writable: true, not_writable_reason: null, etag: `${ref}e1`, ...v,
+  };
+}
+
+const LEVELS = ['baseline', 'main', 'high'];
+const NOPTS: StreamOptions = {
+  codec: ['H.264', 'H.265'], profile: { 'H.264': LEVELS, 'H.265': LEVELS },
+  resolution: { 'H.264': ['2560x1440', '2304x1296', '1920x1080', '1280x720'], 'H.265': ['2560x1440', '2304x1296', '1920x1080', '1280x720'] },
+  fps: Array.from({ length: 25 }, (_, i) => i + 1), fps_full: false, bitrate_mode: ['CBR', 'VBR'], bitrate_kbps: { min: 32, max: 3072 }, quality: [1, 2, 3, 4, 5],
+  gop: { min: 1, max: 400 }, svc: false, smart_codec: true, smart_codec_by_codec: { 'H.264': true, 'H.265': true }, b_frames: false, locks: {}, source: 'stream_caps',
+};
+/** A camera whose only "+" token is h265plus. */
+const PLUS265: StreamOptions = { ...NOPTS, smart_codec_by_codec: { 'H.264': false, 'H.265': true } };
+
+test.describe('the camera editor', () => {
+  const main = nstream('101', 'main');
+
+  test('H.264 -> H.265 keeps the profile (it exists under H.265 now) and the held 4096 kbps is neither invalid nor sent', () => {
+    const d = reconcile({ ...draftOf(main), codec: 'H.265' }, NOPTS);
+    expect(d.profile).toBe('baseline');
+    expect(invalidFields(main, NOPTS, d)).toEqual([]);
+    expect(diffDraft(main, NOPTS, d)).toEqual({ codec: 'H.265' });
+  });
+
+  test('a NEW bitrate outside the published range is still invalid, and so is the held one when the codec AND the bitrate mode change', () => {
+    expect(invalidFields(main, NOPTS, { ...draftOf(main), codec: 'H.265', bitrate_kbps: '4000' })).toEqual(['bitrate_kbps']);
+    expect(invalidFields(main, NOPTS, { ...draftOf(main), codec: 'H.265', bitrate_mode: 'CBR' })).toContain('bitrate_kbps');
+  });
+
+  test('H.265+ is H.265 with smart codec on', () => {
+    expect(diffDraft(main, NOPTS, { ...draftOf(main), codec: 'H.265', smart_codec: true })).toEqual({ codec: 'H.265', smart_codec: true });
+  });
+
+  test('smart codec is per codec: no H.264+ on a camera with h265plus only', () => {
+    expect(smartOffered(PLUS265, 'H.265')).toBe(true);
+    expect(smartOffered(PLUS265, 'H.264')).toBe(false);
+    expect(smartOffered({ ...NOPTS, smart_codec_by_codec: undefined }, 'H.264')).toBe(true); // Hikvision: one SmartCodec block
+    expect(smartOffered({ ...NOPTS, smart_codec: false }, 'H.265')).toBe(false);
+    expect(shownFields(main, PLUS265, draftOf(main))).not.toContain('smart_codec'); // H.264 stream, no H.264+
+    expect(shownFields(main, PLUS265, { ...draftOf(main), codec: 'H.265' })).toContain('smart_codec');
+    // on H.265+ now, H.264 chosen with smart codec still on (before the new codec's options arrived): refused in the form
+    const plus = nstream('101', 'main', { codec: 'H.265', codec_raw: 'h265plus', codec_plus: true, smart_codec: true });
+    expect(invalidFields(plus, PLUS265, { ...draftOf(plus), codec: 'H.264' })).toEqual(['smart_codec']);
+  });
+
+  test('H.265+ -> H.264 without an H.264+ variant turns smart codec off in the form and sends it', () => {
+    const plus = nstream('101', 'main', { codec: 'H.265', codec_raw: 'h265plus', codec_plus: true, smart_codec: true });
+    const d = reconcile({ ...draftOf(plus), codec: 'H.264' }, PLUS265);
+    expect(d.smart_codec).toBe(false);
+    expect(shownFields(plus, PLUS265, d)).toContain('smart_codec');
+    expect(invalidFields(plus, PLUS265, d)).toEqual([]);
+    expect(diffDraft(plus, PLUS265, d)).toEqual({ codec: 'H.264', smart_codec: false });
+  });
+});
+
+test.describe('the bulk encoding editor', () => {
+  const cam = (ch: number, o: StreamOptions): [NvrCamera, CameraDetail] => {
+    const c: NvrCamera = {
+      camera_id: `n${ch}`, recorder_id: 'nvr-1', source_ref: String(ch), channel: ch, name: `Cam ${ch}`, online: true, enabled_in_arx: true, error: null,
+      streams: [nstream(`${ch}01`, 'main'), nstream(`${ch}02`, 'sub', { resolution: '704x576', bitrate_mode: 'CBR', bitrate_kbps: 512, quality: null })],
+    };
+    return [c, { camera: c, options: Object.fromEntries(c.streams.map((s) => [s.stream_ref, o])), can_write: true, stale: false }];
+  };
+
+  test('the codec targets H.264, H.265 and H.265+ are offered equally, each as exact settings', () => {
+    const [c1, d1] = cam(1, NOPTS);
+    const details = new Map<string, CameraDetail | 'error'>([[c1.camera_id as string, d1]]);
+    const rows = encodingStreams([c1], details, false);
+    const all: CodecTarget[] = ['H.264', 'H.265', 'H.265+'];
+    expect(codecTargets(rows, details)).toEqual(all);
+    expect(Object.keys(CODEC_TARGETS)).toEqual(all);
+    expect(CODEC_TARGETS['H.265+']).toEqual({ codec: 'H.265', smart_codec: true });
+    expect(CODEC_TARGETS['H.265']).toEqual({ codec: 'H.265', smart_codec: false });
+    expect(CODEC_TARGETS['H.264']).toEqual({ codec: 'H.264', smart_codec: false });
+    const noPlus = cam(2, { ...NOPTS, smart_codec: false, smart_codec_by_codec: { 'H.264': false, 'H.265': false } });
+    const dn = new Map<string, CameraDetail | 'error'>([[noPlus[0].camera_id as string, noPlus[1]]]);
+    expect(codecTargets(encodingStreams([noPlus[0]], dn, false), dn)).toEqual(['H.264', 'H.265']);
+  });
+
+  test('the smart codec field follows the target codec', () => {
+    const [c1, d1] = cam(1, PLUS265);
+    const details = new Map<string, CameraDetail | 'error'>([[c1.camera_id as string, d1]]);
+    const rows = encodingStreams([c1], details, false);
+    expect(choicesFor(rows, details, 'H.265').smart).toBe(true);
+    expect(choicesFor(rows, details, 'H.264').smart).toBe(false);
+    expect(choicesFor(rows, details, '').smart).toBe(false); // the streams are on H.264 now
+  });
+
+  test('the preview names a held value outside the published range (the recorder may move it; the undo puts it back)', () => {
+    const it = {
+      index: 0, camera_id: 'n1', stream_ref: '101', role: 'main', if_match: 'e', status: 'change', changes: { codec: 'H.265' }, fields: { codec: ['H.264', 'H.265'] },
+      notes: [{ kind: 'warn', field: 'bitrate_kbps', reason: 'out_of_range', message: 'הערך הנוכחי מחוץ לטווח', requested: 4096, value: { min: 32, max: 3072 } }],
+      reason: null, message: null,
+    } as unknown as PlanItem;
+    expect(warnNotes(it)).toEqual([{ label: 'קצב', value: '4096 kbps', why: 'הערך הנוכחי מחוץ לטווח' }]);
+  });
+});

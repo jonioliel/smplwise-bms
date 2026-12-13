@@ -181,7 +181,9 @@ def test_read_stream_and_options_are_read_only(settings, fake):
     opts = a.stream_options("102")
     assert opts.writable is False and opts.reason == "writes_disabled" and opts.write_via is None
     assert opts.options["resolution"] == {"H.264": ["704x576"], "H.265": ["704x576"], "MJPEG": ["704x576"]}
-    assert opts.options["codec"] == ["H.264", "H.265", "MJPEG"] and opts.options["profile"] == {"H.264": ["baseline"]}
+    # PROVISION-H265-PROFILES-2640: the stream's encodeLevel list applies to every H.26x family the device offers (it was H.264 only)
+    assert opts.options["codec"] == ["H.264", "H.265", "MJPEG"] and opts.options["profile"] == {"H.264": ["baseline"], "H.265": ["baseline"]}
+    assert opts.options["smart_codec_by_codec"] == {"H.264": False, "H.265": False}
     assert opts.options["bitrate_list"] == [128, 256, 512, 768, 1024] and opts.options["gop"] == {"min": 6, "max": 360}
     assert opts.options["quality"] == [1, 2, 3, 4, 5] and opts.options["fps"][-1] == 25.0 and opts.options["svc"] is False
     with pytest.raises(ApiError) as e:

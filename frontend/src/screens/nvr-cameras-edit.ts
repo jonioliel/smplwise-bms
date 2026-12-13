@@ -221,6 +221,14 @@ export function draftOf(s: StreamEncoding): Draft {
 
 const num = (v: string): number | null => (/^\d{1,7}$/.test(v.trim()) ? Number(v) : null);
 
+/** PROVISION-H265-PROFILES-2640: whether smart codec ("+": H.265+) exists under `codec` - per codec when the device names it so
+ * (`smart_codec_by_codec`, Provision-ISR's `h265plus` / `h264plus`), else `smart_codec` for every codec. The server's `smart_offered`. */
+export function smartOffered(o: StreamOptions, codec: string): boolean {
+  if (!o.smart_codec) return false;
+  const by = o.smart_codec_by_codec;
+  return by && codec in by ? !!by[codec] : true;
+}
+
 /** Which fields the editor shows for this stream and these options (unsupported fields are not shown at all). */
 export function shownFields(s: StreamEncoding, o: StreamOptions, d: Draft): EncodingField[] {
   const codec = d.codec || s.codec || '';
@@ -235,7 +243,8 @@ export function shownFields(s: StreamEncoding, o: StreamOptions, d: Draft): Enco
   if (has('quality') && o.quality.length) out.push('quality');
   if (has('gop') && o.gop) out.push('gop');
   if (has('svc') && o.svc && s.svc !== null) out.push('svc');
-  if (has('smart_codec') && o.smart_codec && s.smart_codec !== null) out.push('smart_codec');
+  // shown under a codec that has a "+" variant, and while the stream is on "+" now (so switching to a codec without one shows it going off)
+  if (has('smart_codec') && o.smart_codec && s.smart_codec !== null && (smartOffered(o, codec) || s.smart_codec === true)) out.push('smart_codec');
   return out;
 }
 
@@ -258,6 +267,9 @@ export function invalidFields(s: StreamEncoding, o: StreamOptions, d: Draft): En
     if (lockedBy(f, s, o, d)) continue;
     // a value the person did not touch (and the codec is the same) is what the device already holds: never "invalid", even when it is unset
     if (d.codec === was.codec && f in was && d[f as keyof Draft] === was[f as keyof Draft]) continue;
+    // PROVISION-H265-PROFILES-2640: the bitrate / GOP the stream holds now stays the device's own value through a codec change, even outside
+    // the published range (4096 kbps under 3072): it is not sent, the server accepts it as it is
+    if ((f === 'bitrate_kbps' || f === 'gop') && d[f] === was[f] && d.bitrate_mode === was.bitrate_mode) continue;
     switch (f) {
       case 'codec':
         if (!o.codec.includes(d.codec)) bad.push(f);
@@ -287,6 +299,9 @@ export function invalidFields(s: StreamEncoding, o: StreamOptions, d: Draft): En
         if (n === null || n < o.gop.min || n > o.gop.max) bad.push(f);
         break;
       }
+      case 'smart_codec':
+        if (d.smart_codec === true && !smartOffered(o, codec)) bad.push(f);
+        break;
       default:
         break;
     }
@@ -328,12 +343,14 @@ export function diffDraft(s: StreamEncoding, o: StreamOptions, d: Draft): Encodi
   return out;
 }
 
-/** After the options of a new codec arrived: a profile / resolution the new codec does not offer is cleared (never picked silently); the user chooses. */
+/** After the options of a new codec arrived: a profile / resolution the new codec does not offer is cleared (never picked silently); the user chooses.
+ * Smart codec ON under a codec without a "+" variant (H.265+ -> H.264 on a camera that has no H.264+) goes off, shown in the form. */
 export function reconcile(d: Draft, o: StreamOptions): Draft {
   const codec = d.codec;
   const next = { ...d };
   if (!(o.profile[codec] ?? []).includes(next.profile)) next.profile = '';
   if (!(o.resolution[codec] ?? []).includes(next.resolution)) next.resolution = '';
+  if (next.smart_codec === true && !smartOffered(o, codec)) next.smart_codec = false;
   return next;
 }
 

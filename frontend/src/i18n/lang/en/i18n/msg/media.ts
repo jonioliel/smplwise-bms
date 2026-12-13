@@ -814,6 +814,7 @@ export const en = {
   'מתבצע': 'In progress',
   'הוחזר': 'Restored',
   'ללא שינוי': 'No change',
+  'מחוץ לטווח של המצלמה': "outside the camera's range",
   'לא ברור אם בוצע. נבדק מול ה־NVR.': 'Unclear whether it was done. Checking with the NVR.',
   'לא בוצע': 'Not done',
   '{processed} מתוך {total}': '{processed} of {total}',

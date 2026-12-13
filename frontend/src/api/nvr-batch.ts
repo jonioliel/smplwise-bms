@@ -155,8 +155,10 @@ interface StreamRef {
 }
 
 interface PlanNote {
-  /** adjusted: another value than the one asked (the closest valid one); kept: this stream keeps the field as it is. */
-  kind: 'adjusted' | 'kept';
+  /** adjusted: another value than the one asked (the closest valid one); kept: this stream keeps the field as it is; warn
+   * (PROVISION-H265-PROFILES-2640): a value left as it is that sits outside the range the device publishes - the recorder may move it
+   * while the codec changes (the change log records it and the undo puts it back). */
+  kind: 'adjusted' | 'kept' | 'warn';
   field: string;
   reason: string;
   /** The server's short Hebrew line (text only). */
