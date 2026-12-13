@@ -11,13 +11,12 @@ The runner was not used.
 
 - **Done:** every round-2 decision of the lead (M1-M3, L1-L6) in the engine, the notification tables, the wire, the UI texts and the
   tests; this note and the registry rows. `tests/test_self_heal_2660.py` 74 passed; static checks, backend lint and the frontend light
-  gates OK (see Tests).
-- **Left:** the frontend heavy chain (build, typecheck, unit spec, evidence spec with the dialog text and its no-scroll check on desktop
-  and phone, budget) and the related backend suites: NOT_RUN, queued behind the limiter. Then look at the confirm screenshots (Hebrew and
+  gates OK; `tests/unit-self-heal-2660.spec.ts` 16 passed (see Tests).
+- **Left:** typecheck, build, the evidence spec (the dialog text and its no-scroll check on desktop and phone), budget, and the related
+  backend suites: NOT_RUN (the typecheck was stopped at the cutoff). Then look at the confirm screenshots (Hebrew and
   English, desktop and phone), shorten line 3 if it makes the dialog scroll, fill the counts in Tests, and make the final (non-WIP)
   commit.
 - **Next commands** (each through the PC-wide limiter `run_heavy.sh`), in `frontend/`: `npm run build`, `npm run typecheck`,
-  `npx playwright test -c playwright.unit.config.ts tests/unit-self-heal-2660.spec.ts --workers=2`,
   `SW_BASE_URL=http://127.0.0.1:4277/ npx playwright test -c playwright.config.ts tests/evidence-self-heal-2660.spec.ts --project=desktop --project=mobile --workers=2`,
   `npm run gate:budget`; in `smplwise_vms/backend/`: pytest over the related files listed in Tests (round 1) plus `test_notify_channels`,
   `test_notify_payload_golden`, `test_notify_recipients`, `test_notify_sources`, `test_notify_fanout_2436`, `test_notify_email`,
@@ -260,9 +259,11 @@ All runs on the workstation, under the slot limiter, on 2026-12-13. Nothing ran 
 - Frontend light gates, all exit 0: eslint on src; `i18n_missing_keys` (the new strings have English; the overall gap of 4 and the one
   placeholder mismatch in `tickets/rfq-text` were there before); design ratchet (no count above the baseline); `unused-exports
   --enforce`; `lazy-tags-check`.
-- **NOT_RUN at the WIP commit** (queued behind the PC-wide limiter when the PC went offline): `npm run build`, `npm run typecheck`,
-  `tests/unit-self-heal-2660.spec.ts`, `tests/evidence-self-heal-2660.spec.ts` (the new dialog text and its no-scroll check), `gate:budget`,
-  and the related backend suites (the 40 files of round 1 plus the notify, quiet-hours, door-override and MFA files that share the
+- `tests/unit-self-heal-2660.spec.ts`: **16 passed** (the new dialog lines 0 and 3 with the 30 minutes, the mass words, an English
+  string with the same placeholders for every new text).
+- **NOT_RUN at the WIP commit** (the limiter slot came at 17:20; stopped at 17:33 because the PC goes offline): `npm run typecheck`
+  (stopped while running, no result), `npm run build`, `tests/evidence-self-heal-2660.spec.ts` (the new dialog text and its no-scroll
+  check), `gate:budget`, and the related backend suites (the 40 files of round 1 plus the notify, quiet-hours, door-override and MFA files that share the
   notification tables).
 
 **Round 1 (the review fixes)**
