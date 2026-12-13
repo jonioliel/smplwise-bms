@@ -76,11 +76,9 @@ export class SystemHandover extends LitElement {
     .rtabs {
       flex: none;
     }
-    /* SITE-HANDOVER-TABS-2640: the report column 8 x s-10 (was 7): its notes and lists wrap less, so the report card (the taller one
-       with a 7-row register page) fits under the readiness tab strip at 1440x900; the register keeps 700+ px */
     .layout {
       display: grid;
-      grid-template-columns: minmax(0, calc(var(--sw-s-10) * 8)) minmax(0, 1fr);
+      grid-template-columns: minmax(0, calc(var(--sw-s-10) * 7)) minmax(0, 1fr);
       gap: var(--sw-gap);
       align-items: start;
     }
@@ -354,14 +352,14 @@ export class SystemHandover extends LitElement {
 
   // ---------------------------------------------------------------- render
 
-  private renderReport(s: HandoverSummary): TemplateResult {
+  private renderReport(s: HandoverSummary, tabbed: boolean): TemplateResult {
     const inc = copyIncludes(s.settings, this.copy);
     const r = s.readiness;
     const kpi = (label: string, value: string | number, warn = false, hook = '') => html`<div class="kpi ${warn ? 'warn' : ''}" data-handover-kpi=${hook}><span>${label}</span><b>${value}</b></div>`;
     const line = (on: boolean, onKey: HandoverKey, offKey: HandoverKey, hook: string, vars?: Record<string, number>) =>
       html`<li data-on=${on ? 'true' : 'false'} data-handover-includes=${hook}>${hot(on ? onKey : offKey, vars)}</li>`;
     return html`<sw-card heading=${hot('reportTitle')} data-handover-report>
-      <p class="site" data-handover-site>${s.site_name || hot('siteUnnamed')}</p>
+      <p class="site" data-handover-site>${s.site_name || hot('siteUnnamed')}${tabbed && !isApi() ? ` · ${hot('demo')}` : ''}</p>
       <div class="kpis">
         ${kpi(hot('kRecorders'), s.counts.recorders, false, 'recorders')}${kpi(hot('kCameras'), s.counts.cameras, false, 'cameras')}
         ${kpi(hot('kOnline'), s.counts.online, false, 'online')}${kpi(hot('kOffline'), s.counts.offline, s.counts.offline > 0, 'offline')}
@@ -520,11 +518,12 @@ export class SystemHandover extends LitElement {
     const offered = readinessTabsOffered();
     const heading = readinessHeading(offered, hot('title'));
     const tabs = readinessTabStrip('handover', offered, this.phone); // the screen's own phone flag (its register rows) gives the short labels
-    // with the strip both tabs share one header (the readiness page has no crumbs line): it and TAB_ROWS keep the page within 1440x900
+    // with the strip the header is the row's: no crumbs line (the readiness page has none) and no description line (as the calendars
+    // row; the report card lists what the document holds, the demo marker moves to its site line) - with TAB_ROWS the page fits 1440x900
     const tabbed = offered.length > 1;
     const crumbs = tabbed ? '' : tr('הגדרות');
     if (this.loadState === 'loading') {
-      return html`<sw-page crumbs=${crumbs} heading=${heading} subheading=${hot('sub')} data-handover data-state="loading">${tabs}
+      return html`<sw-page crumbs=${crumbs} heading=${heading} subheading=${tabbed ? '' : hot('sub')} data-handover data-state="loading">${tabs}
         <sw-state-panel state="loading" heading=${hot('loading')}></sw-state-panel></sw-page>`;
     }
     if (this.loadState !== 'ready' || !this.summary || !this.register) {
@@ -534,11 +533,11 @@ export class SystemHandover extends LitElement {
           hint=${forbidden ? hot('forbiddenHint') : hot('errorHint')} actionLabel=${forbidden ? '' : hot('retry')} @action=${() => { this.loadState = 'loading'; void this.load(); }}></sw-state-panel></sw-page>`;
     }
     const s = this.summary;
-    const sub = `${hot('sub')}${isApi() ? '' : ` · ${hot('demo')}`}`;
+    const sub = tabbed ? '' : `${hot('sub')}${isApi() ? '' : ` · ${hot('demo')}`}`;
     return html`<sw-page wide crumbs=${crumbs} heading=${heading} subheading=${sub} data-handover data-state="ready">
       ${s.can_configure ? html`<span slot="actions"><sw-button icon="wrench" data-handover-open-settings @click=${() => this.openSettings()}>${hot('settings')}</sw-button></span>` : nothing}
       ${tabs}
-      <div class="layout">${this.renderReport(s)}${this.renderRegister(this.register, tabbed)}</div>
+      <div class="layout">${this.renderReport(s, tabbed)}${this.renderRegister(this.register, tabbed)}</div>
       ${this.renderEditDialog()}${s.can_configure ? this.renderSettingsDialog() : nothing}
     </sw-page>`;
   }
