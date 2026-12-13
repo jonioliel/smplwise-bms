@@ -85,7 +85,7 @@ export const en = {
   estimated: 'Estimated end',
   remote: 'Remote',
   group: 'Synchronised playback',
-  startBefore: 'Started before the period',
+  startUnknown: 'Start unknown',
   recordingAt: 'Recording from {at}',
   create: 'File created',
   download: 'File downloaded',
@@ -99,6 +99,8 @@ export const en = {
   upstreamFailure: 'Cut: video failure',
   removedCamera: 'Removed camera',
   unknownPerson: 'Unknown user',
+  system: 'The system',
+  removedPerson: '(removed)',
 
   csv: 'CSV',
   csvTitle: 'Export this table to a CSV file',

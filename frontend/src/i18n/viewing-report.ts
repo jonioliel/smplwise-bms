@@ -94,7 +94,7 @@ const he = {
   estimated: 'סיום משוער',
   remote: 'מרחוק',
   group: 'ניגון מסונכרן',
-  startBefore: 'התחיל לפני התקופה',
+  startUnknown: 'התחלה לא ידועה',
   recordingAt: 'הקלטה מ־{at}',
   create: 'יצירת קובץ',
   download: 'הורדת קובץ',
@@ -108,6 +108,8 @@ const he = {
   upstreamFailure: 'נקטע: תקלת וידאו',
   removedCamera: 'מצלמה שהוסרה',
   unknownPerson: 'משתמש לא מוכר',
+  system: 'המערכת',
+  removedPerson: '(הוסר)',
 
   // the documents
   csv: 'CSV',

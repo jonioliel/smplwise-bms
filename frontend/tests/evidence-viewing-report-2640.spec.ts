@@ -11,7 +11,10 @@ import { fileURLToPath } from 'node:url';
 // - each filter change is ONE read with the question in the query (period, person, camera, place, kinds); a person's row opens their views;
 // - the CSV of the tab on screen and the PDF ask their routes with the same question and save the file;
 // - the states: loading, empty (with "clear filter"), error (with "try again"), forbidden (no audit.read);
-// - the audit log's header has the way in.
+// - the audit log's header has the way in;
+// - the four kind chips wrap to a second row where a language needs it (no strip that scrolls sideways); a view whose start was never
+//   recorded says so, and a row no person acted in is the system's. The browser's clock is pinned to 10.12.2026 14:00 (Asia/Jerusalem):
+//   the screen's "today" is the clock's day in the installation's zone.
 // What it does not prove: the server's sessions, sums, zones and refusals (tests/test_viewing_report_2640.py), the real PDF render.
 //   SW_BASE_URL=http://127.0.0.1:4396/ npx playwright test tests/evidence-viewing-report-2640.spec.ts --workers=2
 
@@ -28,13 +31,15 @@ function line(i: number) {
   const kind = i % 9 === 4 ? 'export' : i % 13 === 7 ? 'refused' : i % 3 === 0 ? 'playback' : 'live';
   const start = BASE - i * 47 * 60_000;
   const len = kind === 'live' || kind === 'playback' ? 180 + ((i * 337) % 3400) : null;
+  const unknownStart = i === 3; // a recording stop whose start row was never read: no start, no length, no time
+  const system = i === 4; // an export cancelled by the system (a permission was taken away): no person
   return {
-    kind, state: i === 0 ? 'open' : i === 5 ? 'unclosed' : kind === 'export' || kind === 'refused' ? 'event' : 'closed', start: iso(start),
-    end: len !== null && i !== 5 ? iso(start + len * 1000) : null, seconds: i === 5 ? null : len, inside_seconds: i === 5 ? 0 : len ?? 0, user_id: `u${i % 10}`,
-    user: PEOPLE[i % 10], camera: `c${i % 10}`, camera_kind: 'camera', camera_name: CAMERAS[(i * 3) % 10], place: 'בניין א · קומת קרקע', removed: false, remote: i % 11 === 2,
+    kind, state: i === 0 ? 'open' : i === 5 ? 'unclosed' : kind === 'export' || kind === 'refused' ? 'event' : 'closed', start: unknownStart ? null : iso(start),
+    end: len !== null && i !== 5 ? iso(start + len * 1000) : null, seconds: i === 5 || unknownStart ? null : len, inside_seconds: i === 5 || unknownStart ? 0 : len ?? 0,
+    user_id: system ? '' : `u${i % 10}`, user: system ? '' : PEOPLE[i % 10], camera: `c${i % 10}`, camera_kind: 'camera', camera_name: CAMERAS[(i * 3) % 10], place: 'בניין א · קומת קרקע', removed: false, remote: i % 11 === 2,
     ...(kind === 'export' ? { action: 'create', media_from: iso(start - 86_400_000), media_to: iso(start - 86_400_000 + 300_000) } : {}),
     ...(kind === 'refused' ? { action: 'video.live', reason: 'no_binding' } : {}),
-    ...(kind === 'playback' ? { seeks: 1, group: false, start_before: false, media_from: iso(start - 3 * 86_400_000) } : {}),
+    ...(kind === 'playback' ? { seeks: 1, group: false, start_before: unknownStart, media_from: iso(start - 3 * 86_400_000) } : {}),
   };
 }
 
@@ -55,7 +60,7 @@ class Mock {
     const people = PEOPLE.map((name, i) => ({ name, i })).filter(({ i }) => lines.some((l) => l.user_id === `u${i}`)).map(({ name, i }) => {
       const mine = lines.filter((l) => l.user_id === `u${i}`);
       const w = mine.reduce((n, l) => n + l.inside_seconds, 0);
-      return { user_id: `u${i}`, name, username: `user${i}`, active: i !== 9, sessions: mine.filter((l) => l.kind === 'live' || l.kind === 'playback').length,
+      return { user_id: `u${i}`, name, username: `user${i}`, active: i !== 9, removed: false, sessions: mine.filter((l) => l.kind === 'live' || l.kind === 'playback').length,
         live_sessions: mine.filter((l) => l.kind === 'live').length, playback_sessions: mine.filter((l) => l.kind === 'playback').length,
         live_seconds: mine.filter((l) => l.kind === 'live').reduce((n, l) => n + l.inside_seconds, 0), playback_seconds: mine.filter((l) => l.kind === 'playback').reduce((n, l) => n + l.inside_seconds, 0),
         watch_seconds: w, ...blank, exports: mine.filter((l) => l.kind === 'export').length, refused: mine.filter((l) => l.kind === 'refused').length, last_at: mine[0]?.start ?? null, cameras: 2 };
@@ -125,6 +130,7 @@ class Mock {
 }
 
 async function open(page: Page, lang: 'he' | 'en' = 'he', state = 'ready') {
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00Z'));
   await page.goto('about:blank');
   await page.addInitScript((en) => {
     if (en) localStorage.setItem('sw.ui.lang', 'en');
@@ -209,9 +215,12 @@ test.describe('VIEWING-REPORT-2640 camera viewing report', () => {
     await vr.locator('[data-vr-tabs] button', { hasText: 'כל הצפיות' }).click();
     await expect(vr.locator('[data-vr-table="lines"] [data-vr-kind]').first()).toBeVisible();
     await expect(vr.locator('[data-vr-table="lines"] [data-vr-row]')).toHaveCount(phone ? 4 : 8);
-    // the kind chips sit on the table's own line, one line on a phone too
+    // the kind chips sit on the table's own line; at most two rows of chips, and never a strip that scrolls sideways
     const chips = await vr.locator('[data-vr-kind-chip]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-    expect(new Set(chips).size, 'the four kind chips are one line').toBe(1);
+    expect(new Set(chips).size, 'the four kind chips take one or two rows').toBeLessThanOrEqual(2);
+    expect(await vr.locator('[data-vr-kinds]').evaluate((e) => getComputedStyle(e).overflowX), 'the chips never scroll').toBe('visible');
+    await expect(vr.locator('[data-vr-table="lines"]'), 'a view whose start was never recorded says so').toContainText('התחלה לא ידועה');
+    if (!phone) await expect(vr.locator('[data-vr-table="lines"]'), 'a row no person acted in is the system\'s').toContainText('המערכת');
     await shot(page, `ready-lines-${info.project.name}`);
     expect(await fits(page), 'every view fits').toBeLessThanOrEqual(1);
 
@@ -282,6 +291,9 @@ test.describe('VIEWING-REPORT-2640 camera viewing report', () => {
     await expect(vr.locator('[data-vr-table="lines"] [data-vr-kind]').first()).toBeVisible();
     // a Hebrew name in an English row is cut at its own reading end: the name's start stays on screen
     await expect(vr.locator('[data-vr-table="lines"] [part="vr-cut"]').first()).toHaveAttribute('dir', 'auto');
+    await expect(vr.locator('[data-vr-table="lines"]')).toContainText('Start unknown');
+    const chips = await vr.locator('[data-vr-kind-chip]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(new Set(chips).size, 'the English chips wrap to two rows at most').toBeLessThanOrEqual(2);
     await shot(page, `ready-lines-en-${info.project.name}`);
     expect(await fits(page), 'the English list of views fits').toBeLessThanOrEqual(1);
   });

@@ -1,10 +1,11 @@
 /**
  * VIEWING-REPORT-2640: the demo answer of the viewing report (no backend: the design / demo mode). Loaded on demand by
- * api/viewing-report.ts. A small fixed week of views on four cameras by four people; the filters are applied here as the server applies
- * them, the totals are sums of the lines (no overlap in this data).
+ * api/viewing-report.ts. A small week of views on four cameras by four people, ending today in the installation's zone (the screen's own
+ * "today"); the filters are applied here as the server applies them, the totals are sums of the lines (no overlap in this data), and the
+ * people and cameras figures are the two tables' lengths (the server's one rule).
  */
 import type { ViewingCamera, ViewingLine, ViewingReport, ViewingUser } from './generated/wire-viewing-report';
-import { KINDS, addDays, type ViewingQuery } from './viewing-report';
+import { KINDS, addDays, zoneDay, type ViewingQuery } from './viewing-report';
 
 const PEOPLE = [
   { id: 'u-dana', name: 'דנה כהן', username: 'dana' },
@@ -32,7 +33,7 @@ const SEEDS: Seed[] = [
 const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 export function demoReport(q: ViewingQuery): ViewingReport {
-  const to = q.to || '2026-12-10';
+  const to = q.to || zoneDay(new Date(), 'Asia/Jerusalem');
   const from = q.from || addDays(to, -6);
   const end = Date.parse(`${to}T22:00:00Z`);
   const lines: ViewingLine[] = SEEDS.map(([day, hour, min, kind, pi, ci, len, extra]) => {
@@ -48,7 +49,7 @@ export function demoReport(q: ViewingQuery): ViewingReport {
     } as ViewingLine;
   }).filter((l) => (!q.user || l.user_id === q.user) && (!q.camera || l.camera === q.camera) && (!q.area || CAMERAS.find((c) => c.id === l.camera)?.area === q.area)
     && q.kinds.includes(l.kind as (typeof KINDS)[number]));
-  lines.sort((a, b) => b.start.localeCompare(a.start));
+  lines.sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''));
   const blank = { sessions: 0, live_sessions: 0, playback_sessions: 0, live_seconds: 0, playback_seconds: 0, watch_seconds: 0, exports: 0, downloads: 0, refused: 0, last_at: null as string | null };
   const users = new Map<string, ViewingUser>();
   const cams = new Map<string, ViewingCamera>();
@@ -57,7 +58,7 @@ export function demoReport(q: ViewingQuery): ViewingReport {
   for (const l of lines) {
     const p = PEOPLE.find((x) => x.id === l.user_id)!;
     const c = CAMERAS.find((x) => x.id === l.camera)!;
-    const u = users.get(p.id) ?? { user_id: p.id, name: p.name, username: p.username, active: true, cameras: 0, ...blank };
+    const u = users.get(p.id) ?? { user_id: p.id, name: p.name, username: p.username, active: true, removed: false, cameras: 0, ...blank };
     const k = cams.get(c.id) ?? { camera: c.id, camera_kind: 'camera', name: c.name, place: c.place, removed: false, users: 0, ...blank };
     for (const a of [u, k]) {
       if (l.kind === 'live' || l.kind === 'playback') {
@@ -71,7 +72,8 @@ export function demoReport(q: ViewingQuery): ViewingReport {
       } else {
         a.refused += 1;
       }
-      if (!a.last_at || l.start > a.last_at) a.last_at = l.end ?? l.start;
+      const at = l.end ?? l.start;
+      if (at && (!a.last_at || at > a.last_at)) a.last_at = at;
     }
     if (l.kind === 'live' || l.kind === 'playback') {
       userCams.set(p.id, (userCams.get(p.id) ?? new Set()).add(c.id));
@@ -92,8 +94,7 @@ export function demoReport(q: ViewingQuery): ViewingReport {
       sessions: sum((l) => (timed(l) ? 1 : 0)), live_sessions: sum((l) => (l.kind === 'live' ? 1 : 0)), playback_sessions: sum((l) => (l.kind === 'playback' ? 1 : 0)),
       live_seconds: sum((l) => (l.kind === 'live' ? l.inside_seconds : 0)), playback_seconds: sum((l) => (l.kind === 'playback' ? l.inside_seconds : 0)),
       watch_seconds: sum((l) => l.inside_seconds), exports: sum((l) => (l.action === 'create' ? 1 : 0)), downloads: sum((l) => (l.action === 'download' ? 1 : 0)), deletions: 0,
-      refused: sum((l) => (l.kind === 'refused' ? 1 : 0)), users: byUser.filter((u) => u.sessions || u.exports || u.downloads).length,
-      cameras: byCamera.filter((c) => c.sessions || c.exports || c.downloads).length, open: sum((l) => (l.state === 'open' ? 1 : 0)),
+      refused: sum((l) => (l.kind === 'refused' ? 1 : 0)), users: byUser.length, cameras: byCamera.length, open: sum((l) => (l.state === 'open' ? 1 : 0)),
       unclosed: sum((l) => (l.state === 'unclosed' ? 1 : 0)), estimated: sum((l) => (l.state === 'estimated' ? 1 : 0)), lines: lines.length,
     },
     by_user: byUser,

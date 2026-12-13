@@ -37,10 +37,13 @@ type Row = Record<string, unknown>;
  * recorded, and what was exported, read from the audit log (GET /reports/viewing; audit.read at the installation, system administrators).
  *  - the filters: the period (today / 7 / 30 days / a range of local days in the installation's zone), a person, a camera, a place and the
  *    kinds (live, recordings, exports, refusals); each change is one read (and one audit row on the server);
- *  - the figures: views, watching time (one person's overlapping windows on one camera count once), people, cameras, exports, refusals;
+ *  - the figures: views, watching time (one person's overlapping windows on one camera count once, live and recorded alike), people,
+ *    cameras (the same counts as the two tabs: the server's one rule), exports, refusals;
  *  - one card, three tabs: by person, by camera, every view - 8 rows a page (4 on a phone, 3 while it shows a range of days), no scrolling list; a person's or a camera's
  *    row opens its views;
  *  - CSV of the table on screen and the printable PDF (both audited on the server).
+ *  "Today" is the installation zone's day of the browser's clock, checked every minute: past midnight a rolling period (today / 7 / 30
+ *  days) reads again, so the screen never offers yesterday as today.
  */
 @customElement('system-viewing-report')
 export class SystemViewingReport extends LitElement {
@@ -59,6 +62,8 @@ export class SystemViewingReport extends LitElement {
   @state() private phone = false;
   private reads = new Latest();
   private mq: MediaQueryList | null = null;
+  private dayTimer: ReturnType<typeof setInterval> | undefined;
+  private shownDay = '';
   private readonly onMq = () => { this.phone = !!this.mq?.matches; };
 
   static styles = [settingsStyles, css`
@@ -233,21 +238,11 @@ export class SystemViewingReport extends LitElement {
       .head {
         margin-block-end: var(--sw-s-1);
       }
-      /* the four kind chips stay one line: a longer language slides sideways inside the strip, the screen itself never scrolls (the
-         padding and the matching negative margin keep the focus ring inside the strip) */
+      /* the four kind chips wrap: a longer language takes a second row of chips - nothing scrolls, nothing is hidden (owner rule: no
+         scrolling in a control screen) */
       .kinds {
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
         max-inline-size: 100%;
-        overflow-x: auto;
-        scrollbar-width: none;
-        padding: 3px;
-        margin: -3px;
-      }
-      .kinds::-webkit-scrollbar {
-        display: none;
-      }
-      .kinds sw-chip {
-        flex: none;
       }
       .report {
         --sw-card-pad: var(--sw-s-2);
@@ -265,13 +260,26 @@ export class SystemViewingReport extends LitElement {
     this.mq = window.matchMedia('(max-width: 47.9375em)');
     this.phone = this.mq.matches;
     this.mq.addEventListener('change', this.onMq);
+    this.shownDay = this.today();
+    this.dayTimer = setInterval(() => this.onMinute(), 60_000);
     void this.load(this.q);
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.mq?.removeEventListener('change', this.onMq);
+    clearInterval(this.dayTimer);
     this.reads.cancel();
+  }
+
+  /** Past midnight in the installation's zone: a rolling period reads its new days; a range keeps its days (the date fields' latest day
+   *  moves on). */
+  private onMinute(): void {
+    const day = this.today();
+    if (day === this.shownDay) return;
+    this.shownDay = day;
+    if (this.loadState === 'ready' && this.preset !== 'custom' && !this.reading) this.ask(presetRange(this.preset, day));
+    else this.requestUpdate();
   }
 
   /** One read of the report for a question; the newest question wins. The first read asks without a period (the server's default week
@@ -289,8 +297,11 @@ export class SystemViewingReport extends LitElement {
       this.loadState = 'ready';
     } catch (err) {
       if (!current()) return;
-      if (err instanceof ApiError && err.status === 403 && this.report && (q.camera || q.user || q.area)) {
-        this.note = describeError(err); // a choice the reader may not see: the report stays as it was
+      if (err instanceof ApiError && this.report && ((err.status === 403 && (q.camera || q.user || q.area)) || err.status === 422)) {
+        // a choice the reader may not see, or a period the server will not read (too many records): the report stays as it was, its
+        // period choice with it, and the server's words say why
+        this.note = describeError(err);
+        if (this.preset !== 'custom') this.preset = presetOf(this.q.from, this.q.to, this.today());
       } else {
         this.loadState = err instanceof ApiError && err.status === 403 ? 'forbidden' : 'error';
       }
@@ -299,9 +310,9 @@ export class SystemViewingReport extends LitElement {
     }
   }
 
+  /** The installation zone's day now (the browser's clock; never the last answer's, which ages while the screen stays open). */
   private today(): string {
-    const p = this.report?.period;
-    return p ? zoneDay(new Date(p.generated_at), p.zone) : zoneDay(new Date(), 'Asia/Jerusalem');
+    return zoneDay(new Date(), this.report?.period.zone ?? 'Asia/Jerusalem');
   }
 
   private ask(change: Partial<ViewingQuery>, tab?: ViewingTab): void {
@@ -348,10 +359,21 @@ export class SystemViewingReport extends LitElement {
     return at ? dayTimeText(at, this.zoneOpts()) : '';
   }
 
+  /** A line's start; a playback stop whose start was never recorded says so (no start is invented). */
+  private lineStart(l: ViewingLine, text: (at: string) => string): string {
+    return l.start ? text(l.start) : vrt('startUnknown');
+  }
+
   private lineEnd(l: ViewingLine): string {
     if (!l.end) return vrt('unclosed');
     const o = this.zoneOpts();
-    return dayText(l.end, o) === dayText(l.start, o) ? timeText(l.end, o) : dayMonthTimeText(l.end, o);
+    return l.start && dayText(l.end, o) === dayText(l.start, o) ? timeText(l.end, o) : dayMonthTimeText(l.end, o);
+  }
+
+  /** The person of a line or a row: the name, "the system" for a row no person acted in, marked when no longer a user. */
+  private who(name: string, id: string, removed = false): string {
+    const base = name || (id ? vrt('unknownPerson') : vrt('system'));
+    return removed ? `${base} ${vrt('removedPerson')}` : base;
   }
 
   private camName(name: string, removed: boolean, id: string): string {
@@ -370,7 +392,6 @@ export class SystemViewingReport extends LitElement {
       if (l.reason === 'access_lost') parts.push(vrt('accessLost'));
       if (l.reason === 'upstream_failure') parts.push(vrt('upstreamFailure'));
       if (l.group) parts.push(vrt('group'));
-      if (l.start_before) parts.push(vrt('startBefore'));
       if (l.media_from) parts.push(vrt('recordingAt', { at: dayMonthTimeText(l.media_from, this.zoneOpts()) }));
     }
     if (l.remote) parts.push(vrt('remote'));
@@ -389,13 +410,13 @@ export class SystemViewingReport extends LitElement {
     if (this.tab === 'people') {
       const cols: TableColumn<ViewingUser & Row>[] = this.phone
         ? [
-            { key: 'name', label: vrt('cPerson'), cellTitle: (u) => u.name, render: (u) => cut(u.name || vrt('unknownPerson')) },
+            { key: 'name', label: vrt('cPerson'), cellTitle: (u) => this.who(u.name, u.user_id, u.removed), render: (u) => cut(this.who(u.name, u.user_id, u.removed)) },
             { key: 'sessions', label: vrt('cViews'), kind: 'num', render: (u) => n(u.sessions) },
             { key: 'watch_seconds', label: vrt('cTotal'), kind: 'num', render: (u) => html`<b>${t(u.watch_seconds)}</b>` },
           ]
         : [
-            { key: 'name', label: vrt('cPerson'), cellTitle: (u) => [u.name, u.username].filter(Boolean).join(' · '),
-              render: (u) => cut(`${u.name || vrt('unknownPerson')}${u.active ? '' : ` ${vrt('inactive')}`}`) },
+            { key: 'name', label: vrt('cPerson'), cellTitle: (u) => [this.who(u.name, u.user_id, u.removed), u.username].filter(Boolean).join(' · '),
+              render: (u) => cut(`${this.who(u.name, u.user_id, u.removed)}${u.active || u.removed ? '' : ` ${vrt('inactive')}`}`) },
             { key: 'sessions', label: vrt('cViews'), kind: 'num', render: (u) => n(u.sessions) },
             { key: 'live_seconds', label: vrt('cLive'), kind: 'num', hideBelow: 'tablet', render: (u) => t(u.live_seconds) },
             { key: 'playback_seconds', label: vrt('cPlayback'), kind: 'num', hideBelow: 'tablet', render: (u) => t(u.playback_seconds) },
@@ -432,16 +453,17 @@ export class SystemViewingReport extends LitElement {
     const cam = (l: ViewingLine) => this.camName(l.camera_name, l.removed, l.camera);
     const cols: TableColumn<ViewingLine & Row>[] = this.phone
       ? [
-          { key: 'start', label: vrt('cWhen'), kind: 'num', render: (l) => dayMonthTimeText(l.start, this.zoneOpts()) },
+          { key: 'start', label: vrt('cWhen'), kind: 'num', render: (l) => this.lineStart(l, (at) => dayMonthTimeText(at, this.zoneOpts())) },
           { key: 'kind', label: vrt('cKind'), render: (l) => this.kindBadge(l.kind) },
-          { key: 'user', label: vrt('cWho'), cellTitle: (l) => `${l.user} · ${cam(l)}`, render: (l) => cut(`${l.user || vrt('unknownPerson')} · ${cam(l)}`) },
+          { key: 'user', label: vrt('cWho'), cellTitle: (l) => `${this.who(l.user, l.user_id)} · ${cam(l)}`, render: (l) => cut(`${this.who(l.user, l.user_id)} · ${cam(l)}`) },
           { key: 'seconds', label: vrt('cLength'), kind: 'num', render: (l) => t(l.seconds) },
         ]
       : [
-          { key: 'start', label: vrt('cWhen'), kind: 'num', cellTitle: (l) => (l.kind === 'live' || l.kind === 'playback' ? `${this.when(l.start)} - ${this.lineEnd(l)}` : this.when(l.start)),
-            render: (l) => this.when(l.start) },
+          { key: 'start', label: vrt('cWhen'), kind: 'num',
+            cellTitle: (l) => (l.kind === 'live' || l.kind === 'playback' ? `${this.lineStart(l, (at) => this.when(at))} - ${this.lineEnd(l)}` : this.when(l.start)),
+            render: (l) => this.lineStart(l, (at) => this.when(at)) },
           { key: 'kind', label: vrt('cKind'), render: (l) => this.kindBadge(l.kind) },
-          { key: 'user', label: vrt('cPerson'), cellTitle: (l) => l.user, render: (l) => cut(l.user || vrt('unknownPerson')) },
+          { key: 'user', label: vrt('cPerson'), cellTitle: (l) => this.who(l.user, l.user_id), render: (l) => cut(this.who(l.user, l.user_id)) },
           { key: 'camera', label: vrt('cCamera'), cellTitle: (l) => [cam(l), l.place].filter(Boolean).join(' · '), render: (l) => cut(cam(l)) },
           { key: 'seconds', label: vrt('cLength'), kind: 'num', render: (l) => t(l.seconds) },
           { key: 'detail', label: vrt('cDetail'), hideBelow: 'tablet', cellTitle: (l) => this.detail(l), render: (l) => cut(this.detail(l)) },
@@ -516,9 +538,12 @@ export class SystemViewingReport extends LitElement {
     return r.lines as unknown as Row[];
   }
 
+  /** A person's or a camera's row opens its views; a row without an id (the system) opens nothing - an empty id would clear the filter. */
   private openRow(row: Row): void {
-    if (this.tab === 'people') this.ask({ user: String(row.user_id) }, 'lines');
-    else if (this.tab === 'cameras') this.ask({ camera: String(row.camera) }, 'lines');
+    const id = String((this.tab === 'people' ? row.user_id : row.camera) ?? '');
+    if (!id) return;
+    if (this.tab === 'people') this.ask({ user: id }, 'lines');
+    else if (this.tab === 'cameras') this.ask({ camera: id }, 'lines');
   }
 
   private renderTable(r: ViewingReport): TemplateResult {
@@ -544,7 +569,7 @@ export class SystemViewingReport extends LitElement {
         ? html`<sw-state-panel icon="eye" compact bare state="empty" heading=${vrt('emptyTitle')} hint=${vrt('emptyHint')} data-vr-empty
             actionLabel=${filtered(this.q) ? vrt('clearFilters') : ''} @action=${() => this.ask({ user: '', camera: '', area: '', kinds: KINDS })}></sw-state-panel>`
         : html`<sw-table ?dense=${!this.phone} bare keep-columns .columns=${this.columns()} .rows=${p.rows} rowKey=${key} ?static-rows=${!opens} data-vr-table=${this.tab}
-            .rowAttrs=${(row: Row) => ({ 'data-vr-row': String(row[key] ?? ''), ...(opens ? { title: vrt('showLines', { name: String(row.name || row.camera || '') }) } : {}) })}
+            .rowAttrs=${(row: Row) => ({ 'data-vr-row': String(row[key] ?? ''), ...(opens && (row.user_id || row.camera) ? { title: vrt('showLines', { name: String(row.name || row.camera || '') }) } : {}) })}
             @row-select=${(e: CustomEvent<{ row: Row }>) => { if (opens) this.openRow(e.detail.row); }}></sw-table>`}
       <div class="tail">
         <p class="small" data-vr-foot>

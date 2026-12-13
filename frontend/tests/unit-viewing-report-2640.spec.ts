@@ -106,6 +106,7 @@ test('the demo answer follows the filters and its totals are the sums of its lin
   expect(all.totals.sessions).toBe(all.by_user.reduce((n, u) => n + u.sessions, 0));
   expect(all.totals.watch_seconds).toBe(all.by_camera.reduce((n, c) => n + c.watch_seconds, 0));
   expect(all.lines.map((l) => l.start)).toEqual([...all.lines.map((l) => l.start)].sort().reverse());
+  expect([all.totals.users, all.totals.cameras], 'the figures are the tables (the server\'s one rule)').toEqual([all.by_user.length, all.by_camera.length]);
   const one = demoReport(Q({ user: 'u-guard', kinds: ['live'] }));
   expect(new Set(one.lines.map((l) => l.user_id))).toEqual(new Set(['u-guard']));
   expect(one.lines.every((l) => l.kind === 'live')).toBe(true);

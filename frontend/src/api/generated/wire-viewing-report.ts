@@ -42,11 +42,15 @@ export interface ViewingFilters {
   kinds: string[];
 }
 
-/** One view (live / playback session) or one action (export step, refusal). */
+/**
+ * One view (live / playback session) or one action (export step, refusal). `start` is null for a playback stop whose start row was
+ * never read (`start_before`: the start is unknown and the line counts no time); `user_id` and `user` are empty for a row no person acted
+ * in (the system).
+ */
 export interface ViewingLine {
   kind: string;
   state: string;
-  start: string;
+  start: string | null;
   end: string | null;
   seconds: number | null;
   inside_seconds: number;
@@ -121,11 +125,13 @@ export interface ViewingTotals {
   lines: number;
 }
 
+/** One person of the per-person table; `removed` = no longer a user of the installation (then never `active`). */
 export interface ViewingUser {
   user_id: string;
   name: string;
   username: string;
   active: boolean;
+  removed: boolean;
   sessions: number;
   live_sessions: number;
   playback_sessions: number;
