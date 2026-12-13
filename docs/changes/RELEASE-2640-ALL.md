@@ -10,10 +10,11 @@ builds it; the lead merges it later). No row changes `frontend/package.json` or 
 `www-public`) and the gate run on the runner in phase B (section 6), run by the lead. No tag, `main` untouched, no install, no site /
 device contact, the runner not used in phase A. **2.64.0 publishing is NOT approved**: the train stops at a green gate.
 
-**Status at the end of phase A (2026-12-13): NOT green, NOT pushed.** One open defect from SITE-HANDOVER-2640 needs a decision: its new
-settings column row breaks the 8-row headroom of owner decision 402 (section 4.3). Everything else passed on the PC or is explained
-(environment / load flakes that passed alone, the expected UI-bundle and tag rows; section 4). Push after the fix:
-`git push -u origin release/2640-all`.
+**Status at the end of phase A (2026-12-13): green on the PC, pushed to `origin/release/2640-all`.** The one open defect of the first
+pass (SITE-HANDOVER-2640's settings column row broke the 8-row headroom of owner decision 402) is fixed by the lead's decision (a), per
+owner rule 402: the handover report is the second tab of the readiness row, on `fix/SITE-HANDOVER-TABS-2640`, merged here (section 4.3).
+Everything else passed on the PC or is explained (environment / load flakes that passed alone, the expected UI-bundle and tag rows;
+section 4). The final 2.63.2 head is merged at its tag (section 6 step 1).
 
 ## 1. Contents
 
@@ -47,7 +48,13 @@ Then on the release branch:
 | `1933bf491` | Version bump 2.64.0 (the 2.63.2 pattern of `d2a689358`): `smplwise_vms/config.yaml`, the Dockerfile `io.hass.version` label, backend `__version__`; `contracts/API_INVENTORY.md` regenerated (2014 routes, only the version line); the 2.64.0 CHANGELOG section (section 3) |
 | `a864f7acc` | Registry: the four rows keep REVIEW with `commit` = their head and an evidence line naming their merge; new IN_PROGRESS row `RELEASE-2640-ALL` with `R-RELEASE-2640-ALL-1` / `AT-RELEASE-2640-ALL-1` (catalog NOT_RUN); `project_status.py --write` PASS (937 tasks, 1051 requirements), LF |
 | `2e4ccf5b5` | Lint fix: SITE-HANDOVER-2640's `routers/site_handover.py` imported `fastapi.Query` unused (ruff F401, the gate's blocking backend lint) |
-| (this note) | `docs/changes/RELEASE-2640-ALL.md`; registry: `RELEASE-2640-ALL` gets the PC results and the open defect as its `blocker`, `SITE-HANDOVER-2640` an evidence line; views regenerated (PASS, 937 tasks), LF |
+| `fb56f8849` | `docs/changes/RELEASE-2640-ALL.md` (the first pass); registry: `RELEASE-2640-ALL` gets the PC results and the open defect as its `blocker`, `SITE-HANDOVER-2640` an evidence line; views regenerated (PASS, 937 tasks), LF |
+| `c68c6ca05` | merge of `fix/SITE-HANDOVER-TABS-2640` at `8f5f1b595` (the tabs, section 4.3); no conflict |
+| `5f36872e9` | merge of `fix/SITE-HANDOVER-TABS-2640` at `cdb8176a6` (a duplicate `phone` member in the handover screen, found by this train's tsc); no conflict |
+| `0c1fa97f5` | merge of `fix/SITE-HANDOVER-TABS-2640` at `f4803b97e`: the evidence column check counts the rows the session is offered (`22002f768`); the handover tab under the strip scrolled the shell by 52 px at 1440x900 - first fit (no crumbs, a 7-row register page, a wider report column); no conflict |
+| `29e1fda90` | merge at `448ae3e36`: the wider report column made the register's table scroll sideways by 8 px - the column is 7 x s-10 again and the handover tab takes the row's header (no description line either); no conflict |
+| `b8119df27` | merge at `91acebd2d`: the row note's section 7 (`docs/changes/SITE-HANDOVER-2640.md`) and the evidence screenshots; no conflict |
+| (this commit) | this note's second pass; registry: `RELEASE-2640-ALL`'s blocker cleared with an evidence line, `SITE-HANDOVER-2640` an evidence line; views regenerated, LF |
 
 The registry conflicts (every row appended at the end of `management/tasks.json`, `requirements.json` and `test_catalog.json`): resolved
 by a three-way merge by `id` from the stage-1 / 2 / 3 files - every row of both sides kept, no row changed by both sides, nothing dropped
@@ -107,7 +114,8 @@ version) written from the four rows' change notes (none had a draft line): Impro
 report, the equipment register with device serials and the warranty warning, the WisKey requirements warning with the advance "do not
 upgrade", the automations old trigger behaviour finding, the lighter settings screen; no Fixed section (no row fixes a defect); API change -
 the twelve routes, the settings keys, `reports.handover`, the health checks / summary item, the compat finding; Install - the two additive
-migrations (0234, 0235), no bridge update, rollback to 2.63.2. Bilingual per line as before. **No DRAFT mark** (a DRAFT head fails
+migrations (0234, 0235), no bridge update, rollback to 2.63.2 (confirmed by the lead 2026-12-13: 2.63.2 is released; its final head is
+merged here at its tag - section 6 step 1). Bilingual per line as before. **No DRAFT mark** (a DRAFT head fails
 `release_check`'s "one version everywhere"). The release step may re-date it.
 
 ## 4. PC results
@@ -130,7 +138,7 @@ ruff and `lint_backend` were run again after it); everything else at `2e4ccf5b5`
 | lint | `npm run lint` | exit 0 (453 s) |
 | unused exports | `node scripts/unused-exports.mjs --enforce` | exit 0: unreferenced 46, file-local 52 (= baseline) |
 | lazy tags | `node scripts/lazy-tags-check.mjs` | OK: files 2145, eager 379, groups 444, tags 592, not in entry 46 |
-| i18n ratchet | `node frontend/scripts/i18n_missing_keys.mjs --ratchet` (repo root) | exit 0: catalogues 166, keys 34,097, missing 20, identical 3, gap 4, placeholder 1, hard-coded 0, kept 875; `EN_RATCHET.json` unchanged |
+| i18n ratchet | `node scripts/i18n_missing_keys.mjs --ratchet` (repo root) | exit 0: catalogues 166, keys 34,097, missing 20, identical 3, gap 4, placeholder 1, hard-coded 0, kept 875; `EN_RATCHET.json` unchanged |
 | design ratchet | `py -3.12 scripts/design_ratchet.py` | exit 0: no count above the baseline (color-literal 1984, px-literal 25478 < 25509, undefined-token 0, native-dialog 3, native-select 262 < 263, native-table 58, hand-switch 160, scroll-container 13) |
 | wire types | `scripts/gen_wire_types.py --check` (venv) | exit 0 (the two new families are generated) |
 | wire ratchet | `scripts/wire_ratchet.py` (venv) | exit 0: 897 unmodelled JSON routes (baseline 897) in 118 router modules |
@@ -191,7 +199,7 @@ The lead asked for the recording proof ON by default (the owner's open question 
 the run above). The poller's `SW_RECORDING_PROOF` switch defaults to on (`PeriodicWorker`: only `"0"` stops it); the tests set it to `"0"`
 in `tests/conftest.py` and drive the passes with explicit instants.
 
-### 4.3 The open defect: SITE-HANDOVER-2640's settings column row breaks the headroom rule
+### 4.3 The defect of the first pass and its fix: SITE-HANDOVER-2640's settings column row broke the headroom rule
 
 SITE-HANDOVER-2640 adds one row, "דוח מסירה ופנקס ציוד" (`#/system/handover`), to the settings column's "תחזוקה ואבחון" group
 (`frontend/src/screens/system-index.ts`), after "מוכנות ההתקנה". That group was the longest at 9 rows; it becomes 10. Owner decision 402
@@ -214,6 +222,38 @@ the readiness page (one row "מוכנות ומסירה", `ownTabs` as the calend
 "handover"); (b) a sub-row under "מוכנות ההתקנה" does not help - the drawn tree is 10 rows on those two pages; (c) the owner relaxes the
 headroom for this group to 7 rows (both specs change). Whichever is chosen, it goes on a fix branch of the row and is merged here.
 
+**Decision and fix (lead, per owner rule 402, 2026-12-13): option (a).** Branch `fix/SITE-HANDOVER-TABS-2640`, cut from the row's head
+`f656c116e` (so the row stays one coherent change), merged with `--no-ff` (the merges in section 2); the change is described in
+`docs/changes/SITE-HANDOVER-2640.md` section 7:
+
+- One settings row "מוכנות ומסירה" / "Readiness and handover" (`#/system/readiness`, `ownTabs`) in the readiness row's place; the group is
+  9 rows again. Both screens draw the same tab strip under the page header: "מוכנות ההתקנה" and "דוח מסירה ופנקס ציוד"
+  (`#/system/readiness?tab=handover`), "מוכנות" / "מסירה" on a phone.
+- The shell keeps its two settings tabs (`readiness`: system.configure; `handover`: reports.handover or system.configure): a site
+  administrator (the report right only) gets the row opening straight on the handover tab, with no strip.
+- `#/system/handover` keeps working: it lands on the tab (`legacyRedirect`, the query travels). The readiness card links the tab.
+- The two specs keep their thresholds (at most 9 drawn rows; 8 more rows of room). `unit-settings-index.spec.ts` lists the new
+  search-only sub-entry in the "maintenance" hrefs and names `handover` a search-only settings tab (as `intercom-operations`).
+
+Fix commits on the branch: `8f5f1b595` (the tabs), `cdb8176a6` (the duplicate `phone` member), `22002f768` (the evidence column count),
+`f4803b97e` and `448ae3e36` (the page fit), `91acebd2d` (note and screenshots); head `91acebd2d`. On the handover tab under the strip the
+header is the row's (no crumbs, no description line; in demo mode the demo marker moves to the report card) and a desktop register page
+holds 7 rows (`TAB_ROWS`): header 100 -> 58 px, register card 701 -> 650 px, the shell's overflow 52 -> 0 px. A site administrator's
+single-tab page is unchanged.
+
+Results on the PC after the merges (heavy runs through the PC limiter; the last pass at `29e1fda90`, then only the note and screenshots
+merged): `tsc` app / tests / scripts exit 0; `npm run lint` 0; `unused-exports --enforce` OK; `lazy-tags-check` OK; `node
+scripts/i18n_missing_keys.mjs --ratchet` 0 (keys 34,101, hard-coded 0); 16 unit specs (`unit-settings-index`, `unit-site-handover-2640`,
+`unit-readiness-96`, `unit-settings-split-2640`, `unit-settings-search-en-2490`, `unit-nav-labels-2436`, `unit-shell-lazy-2436`,
+`unit-entry-diet-2610`, `unit-no-ha-branding-2443`, `unit-uxfix-nav-295`, `unit-tabs-config`, `unit-tabset-registry`,
+`unit-onboarding-2530`, `unit-recording-proof-2640`, `unit-i18n-en-ratchet-2490`, `unit-i18n-lang-packs-2443`) 119 passed; vite build 0;
+bundle budget 0; desktop: `layout-settings-nav-fit-402` + `evidence-site-handover-2640` + `evidence-readiness-96` 32 passed - the two
+specs of the first pass pass with their thresholds unchanged ("maintenance: 9 rows", 8 more rows: +25 px at 1440x900, +51 px at
+1366x768, +83 px at 1280x800; "system" 8 rows +56 / +76 / +108 px); mobile `evidence-site-handover-2640` 6 passed, 1 skipped (the column
+search is desktop-only). An earlier pass at `5f36872e9` also ran `layout-settings-nav-295` and `evidence-recording-proof-2640` (desktop):
+passed. Under load Playwright's own preview start (30 s) timed out twice; the evidence runs then used a preview started beforehand on
+`127.0.0.1` (`SW_BASE_URL`).
+
 ## 5. Registry rows added by this train
 
 - `RELEASE-2640-ALL` (IN_PROGRESS): this train.
@@ -226,12 +266,20 @@ headroom for this group to 7 rows (both specs change). Whichever is chosen, it g
 
 The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by this train.
 
-0. **First the open defect (section 4.3)**: the lead / owner chooses where the handover row goes; the fix goes on a fix branch of the row
-   (with `unit-settings-index`, `layout-settings-nav-fit-402` and `evidence-site-handover-2640` run on the PC) and is merged here with
-   `--no-ff`; then push.
-1. If `origin/release/2632-all` moves (the 2632r1 result note, a `fix/2632r1` test fix, the 2.63.2 release commit or tag), merge it into
-   `release/2640-all` before the build; push. When `pilot/H265-FIRST-2640` is ready, the lead merges it the same way (`--no-ff`, its change
-   note first) and re-runs the PC checks it touches.
+0. Done: the open defect of the first pass (section 4.3) is fixed and merged; the branch is pushed.
+1. 2.63.2 is released (lead, 2026-12-13: its gate 2632r2 at `17f7a0e14` passed, the publish under way). When the lead names the v2.63.2
+   tag target, the train builder merges that `release/2632-all` head into `release/2640-all` (`--no-ff`) before the build, so the
+   CHANGELOG's rollback target 2.63.2 stays right; until then only what is already in the train is merged. At this push
+   `origin/release/2632-all` was `17f7a0e14` (not merged). When
+   `pilot/H265-FIRST-2640` is ready, the lead merges it the same way (`--no-ff`, its change note first) and re-runs the PC checks it touches.
+   **Migration numbers for the next 2.64 rows** (lead, 2026-12-13): 0234 = RECORDING-PROOF, 0235 = SITE-HANDOVER (both in this train).
+   First plan: H265-FIRST takes 0236 if it needs one; the later rows (SHIFT-HANDOVER-2640, VIEWING-REPORT-2640, WHATS-NEW-2640,
+   PROVISION-H265-PROFILES-2640, WALL-PERF-2640) get their numbers at merge time, in merge order. Updated by the lead later the same day:
+   **0236 = SHIFT-HANDOVER-2640** (its provisional 0236 is checked in the merge); any other row that needs one takes the next free number
+   at merge time, in merge order (a row branch that already numbered one is renumbered in its merge, guarded in `db.GUARDED_MIGRATIONS`
+   and its migration tests rewritten, as in section 2.2). Merge order constraints from the lead: H265-FIRST only together with or after
+   PROVISION-H265-PROFILES (and SETTINGS-SPLIT's split file must carry H265-FIRST's settings rows); nothing still under review is merged
+   before the lead says so.
 2. **UI rebuild on the runner** (all four rows change the UI: the settings split, the media / health views, the recording proof cards,
    the handover screen and the shell, the automations compat card, the English packs - the committed `www` / `www-public` are the
    2.63.2 build until then and `release_check.py` fails exactly the two UI-bundle rows): the 2.63.2 recipe
@@ -260,7 +308,7 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
 ## 7. NOT_RUN (phase A)
 
 - On the PC: the full backend suite (only section 4's files), the full unit lane (only section 4's specs), the tablet / mobile projects of
-  the evidence specs, every other evidence / layout spec, every pixel comparison (Linux baselines), the committed `www` / `www-public`
+  the evidence specs (but `evidence-site-handover-2640` on mobile, section 4.3), every other evidence / layout spec, every pixel comparison (Linux baselines), the committed `www` / `www-public`
   rebuild, `docker build`.
 - The real PDF renders: WeasyPrint and fpdf2 are not installed in the PC venv (the handover PDF and the recording certificate are proven
   through the render seam and, for the handover's fpdf2 engine, on the row's own PC run with a scratch path - its note, section 4).
@@ -273,7 +321,9 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
 
 Each row reverts with its merge commit (`git revert -m 1 <merge>`): HA-2701-READY `458a42287`, SETTINGS-SPLIT `a26a0f009` (its revert
 must keep NMC-VIDEO-2632's answer-wait row: put it back into `system-diagnostics.ts`'s media render by hand), RECORDING-PROOF `9a416f7be`,
-SITE-HANDOVER `be021eaea` (with the renumbered 0235 and both guards; the lint fix `2e4ccf5b5` goes with it). Reverting RECORDING-PROOF
+SITE-HANDOVER `be021eaea` (with the renumbered 0235 and both guards; the lint fix `2e4ccf5b5` and the tab merges `b8119df27`,
+`29e1fda90`, `0c1fa97f5`, `5f36872e9`, `c68c6ca05` go with it - revert those first, in that order). The tabs alone revert with those five
+merges (the row then has its own settings row again and breaks the headroom rule - section 4.3). Reverting RECORDING-PROOF
 alone leaves 0234 guarded with no file (harmless: the guard reads files only) - drop `"0234"` from `GUARDED_MIGRATIONS` too. The version
 bump and the registry commits are reverted by hand if the whole train is dropped. Both migrations are additive (new tables only; each
 carries its rollback note): 2.63.x never reads `recording_proof_days` or `equipment_register`, and the `recording_proof.settings` /
