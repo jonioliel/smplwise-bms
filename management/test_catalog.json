@@ -27471,7 +27471,7 @@
     ],
     "expected": "The new sections, the no_data omission, the printed layout (cover, contents with page numbers, page X of Y, RTL), the e-mail with the PDF through the existing outgoing-mail channel, the recipients and their permissions, the DST-safe schedule, the retry, the delivery log, the test send and the audit behave as scoped in docs/changes/MONTHLY-REPORT-EMAIL-2650.md; target 2.65.",
     "status": "NOT_RUN",
-    "notes": "Registered 2026-12-13; NOT_RUN as a catalog record.",
+    "notes": "Registered 2026-12-13; NOT_RUN as a catalog record. Review fixes 2026-12-13 add tests/test_monthly_report_review_2650.py (change note section 10); PC results in the change note, the runner gate is still the proof.",
     "commit": null,
     "environment": null,
     "evidence": [],

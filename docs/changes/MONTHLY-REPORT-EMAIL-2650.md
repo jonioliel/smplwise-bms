@@ -14,7 +14,7 @@ On the chosen day and time (site time zone), every chosen person receives one e-
 
 - subject `Arx · <report title> <month> · <site name>`;
 - a short text: the summary lines and the omitted sections;
-- the full report as a PDF attachment (a setting, default on).
+- the full report as a PDF attachment (a setting: on for a delivery first set up from 2.65 on, off for one stored by 2.64; see 10.2).
 
 The PDF has these parts:
 
@@ -33,7 +33,7 @@ The new sections use only data Arx already keeps:
 | `costs` (service costs) | tickets module on + `tickets.costs.view` | `costs_report.visible_rows`, the caller's own view | approved / waiting per currency, split by kind (labor, parts, travel, other), per department; the month by approval date |
 | `water` | water module on + `water.view` | the water store (litres, shown in m³) | per meter: this month, previous month, same month last year, data coverage; the daily column chart; water alerts by kind |
 | `incidents` | incidents module on + `events.read` | `incidents` | opened / closed / open at month end; median time to acknowledge and to close; by source and by floor. Titles are never printed |
-| `uptime` (camera and recorder availability) | `events.read` | the offline notifications, clipped to the month | average availability, cameras fully up, outages, time down; the lowest cameras and every recorder, each with an availability bar |
+| `uptime` (camera and recorder availability) | `events.read` | the offline notifications, clipped to the month and to the span the notification retention still holds (10.3) | average availability, cameras fully up, outages, time down; the lowest cameras and every recorder, each with an availability bar; "measured from <date>" when the kept span starts after the month start |
 
 A section with nothing measured in the month is **omitted** with the reason `no_data` ("no data this month"). It is never printed
 as an empty table. Service requests are the exception: zero requests is a real answer.
@@ -44,15 +44,17 @@ This applies to the sections that existed before 2.65 too:
 - A site with nothing configured for a section gets `no_data`.
 - When no section has data, the summary is omitted with `no_data` too. Before, it simply disappeared.
 
-Omitted reasons: `not_permitted`, `module_off`, `switch_off`, `no_data`.
+Omitted reasons: `not_permitted`, `module_off`, `switch_off`, `no_data`, and for the availability section `source_off` (the camera
+disconnection alerts are off) and `short_history` (the kept alert history covers under half of the month). See 10.3.
 
 Charts are inline SVG and support the numbers; they do not replace them:
 
 - daily columns for electricity and water, with the month's peak day marked and a dashed average line;
 - availability bars for the uptime section.
 
-**Sections added later.** A section added in a later version joins a site's saved choice automatically. A section the site removed on
-purpose stays removed:
+**Sections added later.** A section added in a later version joins a site's saved choice automatically **on the screen**. A section the
+site removed on purpose stays removed. The monthly **e-mail** holds the new sections back until a manager saves the section choice
+(10.2). The rules:
 
 - `insights.report.known_sections` records the section list the choice was made from;
 - `LEGACY_SECTIONS` is the pre-2.65 list, used when no record exists. This is the frontend's `storedPicks` rule too.
@@ -64,7 +66,8 @@ purpose stays removed:
 - **Page numbers:** `counter(page)` / `counter(pages)` in the page margin. The contents page numbers come from
   `target-counter(attr(href), page)`.
 - **Direction:** the HTML is `dir="rtl"` for Hebrew. Numbers inside a Hebrew line are isolated left to right, so "+3.6%" no longer
-  prints as "3.6%+". A figure with a Hebrew unit keeps the line's direction (number first, then the unit).
+  prints as "3.6%+". A figure with a Hebrew unit keeps the line's direction (number first, then the unit). The fallback engine does the
+  same with a left-to-right mark (10.4).
 - **Fallback engine:** fpdf2 over `plain_lines`, used when WeasyPrint or Pango cannot load. It now has:
   - the cover lines;
   - a running band from page 2;
@@ -93,12 +96,16 @@ screen). No new transport, no Home Assistant notify service.
 ### 4.2 Recipients and permissions
 
 The settings card has a recipients table. It lists only the people who may read the report (`reports.building`), with their roles.
+The server answers only those people. Everyone else is a count with no name, address hint or roles. The one exception is a person who
+was chosen and has since lost the permission: they are listed by name only, so a manager can take them off the list (10.6).
 For each person there are two choices:
 
 - **their own e-mail:** the address from their profile, shown masked as `d***@example.com`;
 - **WhatsApp:** the existing channel.
 
 The notification-group addresses stay available as before. A person's own e-mail that is also a group address gets one e-mail, not two.
+That e-mail is the person's **own view**, built with their permissions (10.11). If the person has lost the permission, the address gets
+the group copy, as before.
 
 Who may do what:
 
@@ -123,7 +130,9 @@ The card shows the next send. Tests cover January, July and the two DST nights, 
 
 - **Ledger:** `insights_report_sends`, one row per recipient per month. It already existed, with the claim / recover / unknown-outcome
   rules.
-- **Automatic retry:** a failed attempt waits 5, 20 and then 60 minutes. After 4 attempts the row is `failed`.
+- **Automatic retry:** a failed attempt waits 5, 20 and then 60 minutes. After 4 attempts the row is `failed`. A failure is retried
+  only when nothing can have left. Once the whole message was written, a timeout or a reset is `failed / unknown_outcome`, and that is
+  never retried automatically (10.1).
 - **Delivery log:** the card shows the latest ledger rows (`LOG_ROWS`): month, recipient (a person by name, an address masked), channel, status, reason, attempts and time.
   Six rows are shown, with "show all".
 - **Manual retry:** `POST /reports/building/delivery/retry` with `{month, include_unknown}`. It queues the month's rows again from
@@ -133,7 +142,8 @@ The card shows the next send. Tests cover January, July and the two DST nights, 
   - `unknown_outcome` rows, only with the flag, because they may already have arrived.
 
   The delivery must be on, or the answer is 409 `delivery_off`.
-- **Send test now:** `POST /reports/building/delivery/test` with `{to: "me" | <address key>}`:
+- **Send test now:** `POST /reports/building/delivery/test` with `{to: "me" | <address key>}`. It needs `insights.manage` **and**
+  `reports.building`. The address key is an HMAC under the installation's messaging key (10.6). The test:
   - it sends the previous month's report now, with the caller's permissions and the PDF when attaching is on;
   - it is never written to the monthly ledger, and the card shows it as the last test;
   - its rate limit is shared with the mail test: 3 a minute per user (429 + Retry-After);
@@ -150,8 +160,12 @@ The card shows the next send. Tests cover January, July and the two DST nights, 
 - Both switches are off by default, like every insight module:
   - the report: `reports.building.enabled`;
   - the delivery: `enabled: false`.
-- Once the delivery is on, attaching the PDF is on by default; it is a switch on the card.
-- Nothing new is sent on a site until a manager turns the delivery on.
+- A delivery first set up from 2.65 on attaches the PDF by default. A delivery stored by 2.64 reads "attach" as off. Either way it is
+  a switch on the card.
+- Nothing new is sent on a site until a manager turns it on:
+  - a site whose delivery was off sends nothing;
+  - a site whose delivery was already on keeps exactly its 2.64 mail (the same sections, no attachment) until a manager saves the
+    section choice or turns on the attachment (10.2, test `test_an_upgraded_delivery_sends_exactly_what_2_64_sent_until_the_section_choice_is_saved`).
 
 ## 5. UI (settings card, report preview)
 
@@ -202,10 +216,10 @@ So the next number is **0237**.
 All under `docs/evidence/MONTHLY-REPORT-EMAIL-2650/`, made from invented data (example names, no real site):
 
 - **`pdf/fallback-fpdf2-{he,en}.pdf` + `-p1/-p2.png`:** the fallback engine, rendered on this PC. This is a real product render.
-- **`pdf/layout-approx-chromium-{he,en}-p1..p5.png`:** the WeasyPrint HTML printed by Chromium as an **approximation**:
-  - WeasyPrint is not installed on this PC (only in the add-on image), and nothing is downloaded for this row;
-  - Chromium has no running band and no target-counter, so the contents page numbers and the band are missing in these pictures only;
-  - the real WeasyPrint render is NOT_RUN here; the runner is the proof.
+- **`pdf/weasyprint-{he,en}.pdf` + `-p1..p5.png`:** the **real WeasyPrint render**, made on the runner inside the built add-on image
+  (review fix 10.5).
+- **`pdf/layout-approx-chromium-{he,en}-p1..p5.png`:** the same HTML printed by Chromium on the PC, an approximation that is kept for
+  comparison. Chromium has no running band and no target-counter.
 - **`ui/`:** the delivery card (on, with a log) and the new preview sections at 1440, 1920, 1024 and 390, light and dark. These come
   from `tests/evidence-insights.spec.ts -g "shots 2650"` with `SW_SHOTS_DIR` set.
 
@@ -259,3 +273,133 @@ Triage of the first suite run (every item is fixed or explained):
     characters.
   - The file is unchanged here; this is Windows only.
 - **Skips:** all 28 are in `test_bill_pdf.py`: 25 need WeasyPrint, 2 need poppler (neither is on this PC), and 1 is POSIX only.
+
+## 10. Review fixes (Fable review of `761677cc1`: 1 HIGH, 5 MEDIUM, 5 LOW)
+
+The lead's decisions, item by item. New tests are in `tests/test_monthly_report_review_2650.py` unless a line says otherwise.
+
+### 10.1 HIGH: a month mailed again after a timeout
+
+- `notify_email.smtp_send` now reports how far the session got (`MailError.may_have_left`):
+  - it watches smtplib's DATA step: the DATA command, the message upload, and the closing `\r\n.\r\n`;
+  - once the whole message, closing dot included, has been written, a timeout or a reset means the server may have the mail, so
+    `may_have_left = True`;
+  - a reply to the dot (4xx / 5xx), or any failure before the dot, can never have left.
+- `insights_delivery._deliver_email`:
+  - `may_have_left` -> `failed / unknown_outcome`, with no automatic retry;
+  - the row is only offered by "did not arrive - send again" (`include_unknown`), and that button now asks for confirmation;
+  - only a failure where nothing can have left is retried (5 / 20 / 60 minutes).
+- A test send that may have arrived answers `unknown_outcome`.
+- **Size-aware DATA timeout:** `data_timeout(size) = min(120, TIMEOUT_S + size / 100 KB)` seconds, so 10 s + 1 s per 100 KB, at most
+  120 s. The overall deadline of a test send still caps it.
+- **Tests, all against the in-process fake SMTP server** (`tests/fake_smtp.py` gained `after_dot` = hang / drop / a reply line, and
+  `after_dot_delay`):
+  - hang and reset after the dot: `may_have_left`, and the server holds the message;
+  - 451 and 554 to the dot, 450 to RCPT, 451 to DATA: never `may_have_left`;
+  - an upload broken before the dot: not handed;
+  - a server that scans for 1.5 s passes with the size-aware timeout and fails with the plain one;
+  - the formula values.
+- **The reviewer's probe as a regression test:** `test_a_report_the_server_may_have_taken_is_never_resent_automatically`. Each address is
+  handed over **once** across five passes, and the rows end `failed / unknown_outcome / 1 attempt`. The probe showed 4 hand-overs per
+  address.
+
+### 10.2 Upgrade widening
+
+- A stored delivery document without `attach_pdf` reads as `False`. A delivery first saved by 2.65 or later stores `True`.
+- New key `sections_known` in the delivery document:
+  - a document stored by 2.64 lacks it and reads as the pre-2.65 list;
+  - a fresh 2.65 save writes the full list.
+- `delivery_sections(conn)`:
+  - the delivery sends the saved choice minus any section that neither the delivery nor the section choice has seen;
+  - those sections are *held* (`held_sections` in `GET /reports/building/delivery`);
+  - they join once a manager saves the section choice, and this version's screen sends every section it lists as `known`.
+- The card shows one quiet line above the sections, with no banner: "נוספו חלקים חדשים לדוח - בחרו אם לכלול אותם".
+- Tests:
+  - a 2.64-shaped stored document (no `attach_pdf`, no `email_users`, no `sections_known`, a two-section choice, no known mark) sends
+    exactly those two sections without a file;
+  - after a settings save with `known`, nothing is held;
+  - a never-saved choice keeps the 2.64 default;
+  - a fresh delivery sends every section with the file.
+
+### 10.3 Availability: only what was measured
+
+- The covered span starts at `max(month start, now - retention_days)` (`notify_settings`, default 30).
+- If the span starts after the month start, the percentages are computed over the span, and the section, the summary line and both
+  PDFs say "נמדד מ־<date>" / "Measured from <date>". This is the `history_cover` pattern of doors and waste.
+- The section is omitted with a reason in two cases:
+  - `source_off`: `camera.offline` is disabled;
+  - `short_history`: the kept span is under half of the month.
+- A recorder is listed only while `recorder.unreachable` is on.
+- No camera is ever printed at 100% without a measurement.
+- The existing clipping test now sets retention to 90 days.
+
+### 10.4 Fallback engine bidi
+
+- `building_report_engine._rtl_numbers` puts a left-to-right mark (U+200E) before a signed number, a percentage or an amount of money
+  in a right-to-left line.
+- A probe on this PC measured fpdf2 ignoring LRI / PDI: the PDI was drawn as a glyph. The mark works: the glyph positions put "-" left
+  of "6".
+- Read-back test: the rendered Hebrew fallback PDF contains "+3.6%" and "-6.8%", and never "3.6%+" or "6.8%-".
+- The fallback evidence is regenerated. The sample now also shows "נמדד מ־04.09.2026" on the availability line.
+
+### 10.5 Real WeasyPrint render (run on the runner, 13.12.2026)
+
+- **Where:** inside the built add-on image on the runner (`smplwise-gate/amd64-addon-smplwise_vms:gate`: WeasyPrint 70.0, Python
+  3.12.16), with this branch's `smplwise` package mounted, `--network none`.
+- **When:** the runner was idle (no release gate, Playwright, vendor acceptance or nightly running). It was checked right before.
+- **How:** through the product path, `building_report_pdf.render(model, engine="weasyprint")`. That is the isolated render child with
+  its limits. `LAST_ENGINE` confirmed `weasyprint`, not the fallback.
+- **Model:** the invented sample model of the evidence (he and en).
+- **Result, both languages:** 5 pages. Proven on the real engine:
+  - the cover;
+  - the two-column contents with real page numbers (`target-counter` works);
+  - the running band from page 2;
+  - "page X of Y";
+  - the availability bars and the "נמדד מ־04.09.2026" note.
+- **Fonts:** `pdffonts` lists HeeboHe / HeeboLa (regular and bold) embedded as subsets.
+- **Text read-back** (`pdftotext`): "+3.6%" and "-6.8%" three times in each language, never "3.6%+" or "6.8%-", and no "Home
+  Assistant".
+- **Files:** `pdf/weasyprint-{he,en}.pdf` and `pdf/weasyprint-{he,en}-p1..p5.png` (80 dpi, `pdftoppm` in the same image). The runner
+  copy was removed afterwards.
+
+### 10.6 Masking and keys
+
+- `recipients()` answers only people who may read the report, plus `ineligible`, a count.
+- A chosen person who lost the permission is listed with `no_permission`, no hint and no roles.
+- The test picker key is `HMAC(installation messaging key, address)[:16]`. The ledger key stays the plain hash, which is never sent to
+  a client by the picker. The old hash is refused (422 `no_address`).
+
+### 10.7 Missed month
+
+- On a pass, if the previous month's send time fell after `enabled_at` and that month was never planned:
+  - within the first 7 days of the next month it is sent late, and the log marks it "נשלח באיחור" (`late` on the row);
+  - after day 7 its rows are recorded `skipped / missed`, which "send again" can still queue.
+- The search reaches at most one month back.
+
+### 10.8 Cost split
+
+- `split_within` scales labour / parts / travel / other to the approved amount, with largest-remainder rounding, when they add up to
+  more than the approved amount.
+- The heading then reads "Split by kind (pro rata to the approved amount)".
+
+### 10.9 Subject
+
+`ne.oneline(..., MAX_SUBJECT)`. A site name with CR/LF can no longer fail every row as `invalid`.
+
+### 10.10 Log texts
+
+- New texts (he + en): `no_user`, `restart_before_send`, `not_sent`, `claimed`, `missed`, and `channel_unavailable` (found by the new
+  test).
+- A row in flight (`failed / claimed`) shows "בשליחה" ("Sending"), not failed.
+- A backend test checks that every reason the ledger can hold has words in both languages and is in `LOG_REASONS`.
+
+### 10.11 Smaller points
+
+- The test send also requires `reports.building` (403, no mail).
+- A person whose own address is also a group address gets their own view, once. The group row is not planned. The address match
+  ignores case.
+- A stale client that saves without `known` cannot drop the new sections. Sections the client did not know keep their state.
+- The layout and the plain lines print a generic label for an unknown water-alert kind or incident source, instead of raising
+  `KeyError`.
+- "Did not arrive - send again" asks for confirmation.
+- Not changed: the claim owner token (review 11, first bullet). It is theoretical with one worker, and not in the lead's decisions.

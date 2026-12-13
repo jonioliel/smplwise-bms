@@ -236,7 +236,8 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
       return {
         head,
         right: html`<span class="num">${fmtPct(x.avg_pct)}</span>`,
-        body: html`${!x.lowest.length && !recsDown.length ? html`<div class="muted" data-uptime-full>${T('upAllFull')}</div>` : nothing}
+        body: html`${x.measured_from ? html`<div class="muted" data-measured="partial">${T('upMeasuredFrom', { d: fmtWhen(x.measured_from) })}</div>` : nothing}
+          ${!x.lowest.length && !recsDown.length ? html`<div class="muted" data-uptime-full>${T('upAllFull')}</div>` : nothing}
           ${x.lowest.length ? grid(upCols('cameraCol'), x.lowest, 'uptime-cameras') : nothing}
           ${recsDown.length ? grid(upCols('recorder'), recsDown, 'uptime-recorders') : nothing}
           <div class="muted up-note">${T('upNote')}</div>`,

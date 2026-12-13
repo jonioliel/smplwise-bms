@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import {
-  ALL_PLACES, BOUNDS, canGoNext, chosen, customRange, defaultMonth, doorCounts, doorLines, fmtChange, fmtHM, fmtMoney, fmtMS, fmtPct, fromForm, inPlace, monthLabel,
-  numErrors, pickable, picksDoc, placeTree, reportEmpty, reportFigures, shiftMonth, storedPicks, timelineSpan, toForm, wasteCounts, wasteLines,
+  ALL_PLACES, BOUNDS, LOG_REASONS, REASON_ICON, canGoNext, chosen, customRange, defaultMonth, doorCounts, doorLines, fmtChange, fmtHM, fmtMoney, fmtMS, fmtPct, fromForm, inPlace,
+  logRowView, monthLabel, numErrors, pickable, picksDoc, placeTree, reasonWords, reportEmpty, reportFigures, shiftMonth, storedPicks, timelineSpan, toForm, wasteCounts, wasteLines,
 } from '../src/insights/model';
 import { IX_KEYS, IX_TABLES, ix } from '../src/i18n/insights';
 import { LEGACY_SECTION_IDS, SECTION_IDS, fieldErrors, isOff, type DoorsAnswer, type InsightSettings, type ReportModel, type WasteAnswer } from '../src/api/insights';
@@ -217,4 +217,44 @@ test('no user-visible insights string says "waste" (owner review 24.10: the word
   }
   expect(ix('tabWaste', undefined, 'he')).toBe('צריכת אנרגיה');
   expect(ix('wasteTitle', undefined, 'en')).toBe('Energy consumption');
+});
+
+test('MONTHLY-REPORT-EMAIL-2650 review: every ledger reason has words in both languages; a row being sent is "sending"; a late month says so', () => {
+  for (const r of LOG_REASONS) {
+    expect(IX_TABLES.he[`why_${r}` as keyof typeof IX_TABLES.he], `why_${r} (he)`).toBeTruthy();
+    expect(IX_TABLES.en[`why_${r}` as keyof typeof IX_TABLES.en], `why_${r} (en)`).toBeTruthy();
+  }
+  for (const r of ['no_user', 'restart_before_send', 'not_sent', 'claimed', 'missed']) expect(reasonWords(r, 'he')).not.toBe(ix('why_other', undefined, 'he'));
+  expect(reasonWords('something_new', 'he')).toBe(ix('why_other', undefined, 'he'));
+  expect(reasonWords(null)).toBe('');
+
+  const sending = logRowView({ status: 'failed', reason: 'claimed', attempts: 0, late: false }, 'he');
+  expect(sending.status).toBe('sending');
+  expect(sending.label).toBe('בשליחה');
+  expect(sending.tone).toBe('warn');
+  expect(sending.detail).toBe('');
+  expect(logRowView({ status: 'failed', reason: 'claimed', attempts: 0, late: false }, 'en').label).toBe('Sending');
+
+  const late = logRowView({ status: 'sent', reason: null, attempts: 1, late: true }, 'he');
+  expect(late.label).toBe('נשלח');
+  expect(late.detail).toBe('נשלח באיחור');
+  expect(late.tone).toBe('warn');
+  expect(logRowView({ status: 'sent', reason: 'pdf_too_large', attempts: 2, late: true }, 'he').detail).toBe('נשלח באיחור · בלי קובץ PDF: הקובץ גדול מדי · 2 ניסיונות');
+  expect(logRowView({ status: 'sent', reason: null, attempts: 3, late: false }, 'he').detail).toBe('');  // the attempts only beside something else
+  expect(logRowView({ status: 'retry', reason: 'restart_before_send', attempts: 1, late: false }, 'he').detail).toBe('המערכת הופעלה מחדש לפני השליחה');
+  expect(logRowView({ status: 'failed', reason: 'unknown_outcome', attempts: 1, late: false }, 'he').tone).toBe('bad');
+  expect(logRowView({ status: 'skipped', reason: 'missed', attempts: 0, late: false }, 'en').detail).toBe('The system was not running at the send time');
+});
+
+test('MONTHLY-REPORT-EMAIL-2650 review: the confirmation, the quiet line and the availability reasons have words', () => {
+  expect(ix('sectionsNew', undefined, 'he')).toBe('נוספו חלקים חדשים לדוח - בחרו אם לכלול אותם');
+  expect(ix('sectionsNew', undefined, 'en')).toContain('New sections');
+  expect(ix('logRetryUnknownConfirm', { n: 3 }, 'he')).toContain('3 נמענים');
+  expect(ix('logRetryUnknownConfirm', { n: 3 }, 'en')).toContain('3 recipients');
+  expect(ix('upMeasuredFrom', { d: '12.09.2026' }, 'he')).toBe('נמדד מ־12.09.2026');
+  for (const r of ['source_off', 'short_history'] as const) {
+    expect(REASON_ICON[r]).toBeTruthy();
+    expect(ix(`reason_${r}`, undefined, 'he')).not.toBe(`reason_${r}`);
+    expect(ix(`reason_${r}`, undefined, 'en')).not.toBe(`reason_${r}`);
+  }
 });

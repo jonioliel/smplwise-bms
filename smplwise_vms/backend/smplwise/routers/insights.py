@@ -289,13 +289,14 @@ TEST_REFUSED = {"email_not_configured": (409, "הדואר היוצא עדיין 
 def test_delivery(request: Request, body: DeliveryTestIn, principal: Principal = Depends(current_principal_ro),
                   conn: sqlite3.Connection = Depends(get_read_conn)) -> Any:
     """MONTHLY-REPORT-EMAIL-2650: the previous month's report by e-mail NOW, built with the caller's permissions, the PDF attached when the
-    delivery attaches it - to the caller's own e-mail (`to` = "me") or to one notification address (its key). insights.manage, 3 a minute per
-    user (429 + Retry-After). Never written to the monthly ledger; kept as the last test. Audited without the address."""
+    delivery attaches it - to the caller's own e-mail (`to` = "me") or to one notification address (its key). insights.manage AND
+    reports.building (review 11), 3 a minute per user (429 + Retry-After). Never written to the monthly ledger; kept as the last test. Audited without the address."""
     from ..services import insights_delivery as dl
     from ..services import notify_email as ne
 
     _off(conn, ic.SW_REPORT)
     require(conn, principal, ic.MANAGE, INSTALLATION)
+    require(conn, principal, ic.REPORT, INSTALLATION)  # review 11: the test is the report itself - only someone who may read it sends it
     allowed, wait = ne.take_test_token(principal.user_id)
     if not allowed:
         secs = int(wait) + 1

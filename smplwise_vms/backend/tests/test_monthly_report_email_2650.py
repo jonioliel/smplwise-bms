@@ -145,8 +145,8 @@ def test_a_person_without_the_report_permission_cannot_be_put_on_the_mail_list(w
     assert put(w, {"config": {"email_users": ["dev-joni"], "attach_pdf": False}}).status_code == 200
     got = w["c"].get(f"{API}/reports/building/delivery").json()
     assert got["config"]["email_users"] == ["dev-joni"] and got["config"]["attach_pdf"] is False
-    nina = next(u for u in got["recipients"] if u["id"] == "dev-nina")
-    assert nina["email_reach"] == "no_permission" and nina["roles"] == []
+    # review 6: a person who may not read the report is only counted - no name, no address hint, no roles
+    assert all(u["id"] != "dev-nina" for u in got["recipients"]) and got["ineligible"] >= 1
 
 
 # ---------------------------------------------------------------- the delivery: the PDF, the people, the retries
@@ -209,12 +209,12 @@ def test_the_retry_steps_are_5_20_60_minutes_then_failed(w, box, monkeypatch):
 def test_a_chosen_person_gets_the_report_at_his_own_address_once_and_without_an_address_is_skipped(w, box):
     set_email(w["db"], "dev-joni", "manager@example.com")
     bind(w["c"], w["settings"], "dana", "system_admin", "installation", "*")
-    set_email(w["db"], "dev-dana", NOTIFY[0])  # her own address is also a notification address: one mail, not two
+    set_email(w["db"], "dev-dana", NOTIFY[0])  # her own address is also a notification address: one mail, not two - her own view (review 11)
     enable(w, email_users=["dev-joni", "dev-dana"])
     dl.process(w["db"], SEND)
     assert sorted(m.to for m in box) == sorted([*NOTIFY, "manager@example.com"])
     keys = [r["recipient_key"] for r in ledger(w)]
-    assert "u:dev-joni" in keys and "u:dev-dana" not in keys
+    assert "u:dev-joni" in keys and "u:dev-dana" in keys and dl.address_key(NOTIFY[0]) not in keys
     view = w["c"].get(f"{API}/reports/building/delivery").json()
     joni = next(r for r in view["log"] if r["recipient_kind"] == "user")
     assert joni["recipient"] and "@" not in joni["recipient"]
@@ -319,6 +319,7 @@ def test_a_new_section_joins_an_old_saved_choice_once_and_a_section_left_out_lat
         assert got == [s for s in ic.SECTIONS if s in {"summary", "tickets", "doors", *extra.EXTRA_SECTIONS}], got
         doc = ic.load(conn)
         doc["report"]["sections"] = [s for s in doc["report"]["sections"] if s != "water"]
+        doc["report"]["known"] = list(ic.SECTIONS)  # saved by a screen that listed every section (review 11)
         ic.save(conn, doc)
         assert "water" not in ic.load(conn)["report"]["sections"] and "uptime" in ic.load(conn)["report"]["sections"]
 
@@ -344,6 +345,7 @@ def _offline(conn, source: str, subject: str, first: str, resolved: str | None) 
 
 def test_the_availability_section_counts_the_offline_alerts_clipped_to_the_month(db):
     with db.connection() as conn:
+        assert conn.execute("UPDATE notify_settings SET retention_days = 90 WHERE id = 1").rowcount == 1  # the whole month is still kept (review 3)
         _camera(conn, "c1", 1, "לובי")
         _camera(conn, "c2", 2, "חניון")
         _offline(conn, "camera.offline", "c1", "2026-08-31T20:00:00Z", "2026-08-31T22:00:00Z")   # began before the month (local midnight = 21:00Z): 1 h inside
@@ -354,7 +356,7 @@ def test_the_availability_section_counts_the_offline_alerts_clipped_to_the_month
     assert u["cameras"] == 2 and u["full"] == 1 and u["outages"] == 3
     lobby = u["lowest"][0]
     assert lobby["name"] == "לובי" and lobby["outages"] == 2 and lobby["down_min"] == 240  # 1 h inside the month + 3 h
-    assert u["recorders"][0]["down_min"] == 30 and u["recorders"][0]["pct"] < 100
+    assert u["recorders"][0]["down_min"] == 30 and u["recorders"][0]["pct"] < 100 and u["measured_from"] is None
 
 
 def test_the_incidents_section_counts_and_medians_without_titles(db):

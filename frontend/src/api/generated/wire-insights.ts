@@ -3,7 +3,7 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
-/** A notification address for the test picker: the ledger key and the masked address. */
+/** A notification address for the test picker: its key (an HMAC under an installation secret) and the masked address. */
 export interface DeliveryAddress {
   key: string;
   hint: string;
@@ -42,9 +42,13 @@ export interface DeliveryLogRow {
   attempts: number;
   at: string | null;
   retryable: boolean;
+  late: boolean;
 }
 
-/** An active user: the WhatsApp reach, the e-mail reach (his own address), the masked address and his role names. */
+/**
+ * An active user who may read the report (or one already chosen): the WhatsApp reach, the e-mail reach (his own address), the masked
+ * address and his role names - the last two only for a person who may read the report.
+ */
 export interface DeliveryRecipient {
   id: string;
   name: string;
@@ -60,6 +64,8 @@ export interface DeliveryRetryAnswer {
   problems: string[];
   email_ready: boolean;
   recipients: DeliveryRecipient[];
+  ineligible: number;
+  held_sections: string[];
   planned_month: string | null;
   last: DeliveryLast | null;
   log: DeliveryLogRow[];
@@ -101,6 +107,8 @@ export interface DeliveryView {
   problems: string[];
   email_ready: boolean;
   recipients: DeliveryRecipient[];
+  ineligible: number;
+  held_sections: string[];
   planned_month: string | null;
   last: DeliveryLast | null;
   log: DeliveryLogRow[];

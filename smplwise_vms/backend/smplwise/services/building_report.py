@@ -273,7 +273,7 @@ def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: 
         "doors": lambda: _doors(conn, lo, hi),
         "incidents": lambda: extra.incidents(conn, lo, hi),
         "cameras": lambda: cameras(conn, lo, hi),
-        "uptime": lambda: extra.uptime(conn, lo, hi),
+        "uptime": lambda: extra.uptime(conn, lo, hi, now_ts),
         "waste": lambda: _waste(conn, store, lo, hi),
     }
     for s in wanted:
@@ -284,8 +284,9 @@ def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: 
             omitted.append({"section": s, "reason": why})
             continue
         d = builders[s]()
-        if not extra.has_data(s, d):
-            omitted.append({"section": s, "reason": "no_data"})
+        why = extra.omit_reason(s, d)  # `no_data`, or the builder's own reason (review 3: availability not measured)
+        if why:
+            omitted.append({"section": s, "reason": why})
             continue
         data[s] = d
     shown = [s for s in wanted if s in data or (s == "summary" and data)]

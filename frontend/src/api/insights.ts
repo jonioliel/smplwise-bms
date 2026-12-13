@@ -17,8 +17,10 @@ export const SECTION_IDS: readonly SectionId[] = [
 ];
 /** The sections of the report before 2.65 (a picker choice saved then never saw the new ones: they are picked by default). */
 export const LEGACY_SECTION_IDS: readonly SectionId[] = ['summary', 'tickets', 'energy', 'elevators', 'generator', 'temperature', 'doors', 'cameras', 'waste'];
-/** `no_data` (MONTHLY-REPORT-EMAIL-2650): nothing was measured in the month - left out instead of an empty table. */
-export type OmitReason = 'not_permitted' | 'module_off' | 'switch_off' | 'no_data';
+/** `no_data` (MONTHLY-REPORT-EMAIL-2650): nothing was measured in the month - left out instead of an empty table. `source_off` /
+ * `short_history` (review 3): the availability section was not measured (the camera alerts are off; the alert history covers under half
+ * of the month). */
+export type OmitReason = 'not_permitted' | 'module_off' | 'switch_off' | 'no_data' | 'source_off' | 'short_history';
 export type SwitchKey = 'insights.doors.enabled' | 'insights.waste.enabled' | 'reports.building.enabled';
 export const SWITCH_KEYS: readonly SwitchKey[] = ['insights.doors.enabled', 'insights.waste.enabled', 'reports.building.enabled'];
 export type RangeId = '24h' | '7d' | '30d' | 'custom';
@@ -57,7 +59,9 @@ export interface InsightSettings {
   /** Slice 3: a run shorter than `min_run_s` (a blip, a failed start) is not counted in the report. */
   generator: { min_run_s: number };
   /** `generator_runs`: who sees the generator's run counts and hours in the report (owner answer 262: the report's readers; editable). */
-  report: { sections: SectionId[]; generator_runs: RunsMode };
+  /** `known` (review 11, sent on save): the sections this screen listed - the server keeps the state of a section it did not list, so an
+   * older open tab never drops a section a newer version added. */
+  report: { sections: SectionId[]; generator_runs: RunsMode; known?: SectionId[] };
 }
 export type RunsMode = 'report_readers' | 'generator_viewers' | 'off';
 export const RUNS_MODES: readonly RunsMode[] = ['report_readers', 'generator_viewers', 'off'];
@@ -232,6 +236,8 @@ interface ReportData {
     down_min: number;
     lowest: UptimeRow[];
     recorders: UptimeRow[];
+    /** review 3: set = measured from then only (the notification history keeps no older outages) */
+    measured_from?: string | null;
   };
   elevators?: { items: { name: string; fault_min: number; out_min: number; fire_min: number; history_from: string | null; has_data: boolean }[]; down_min: number };
   generator?: {
@@ -276,6 +282,8 @@ export interface CostTotal {
   parts_minor: number;
   travel_minor: number;
   other_minor: number;
+  /** review 8: the split was scaled to the approved amount (a partial approval) - it never adds up to more than the whole */
+  split_scaled?: boolean;
 }
 export interface UptimeRow {
   name: string;
@@ -370,6 +378,8 @@ export interface DeliveryLogRow {
   attempts: number;
   at: string | null;
   retryable: boolean;
+  /** review 7: planned two or more months after its report month - "sent late" */
+  late: boolean;
 }
 export interface DeliveryTestResult {
   status: 'sent' | 'failed';
@@ -384,7 +394,11 @@ export interface DeliveryAnswer {
   /** What is still missing before the delivery can be switched on ([] = the setup is complete). */
   problems: DeliveryProblem[];
   email_ready: boolean;
+  /** review 6: only people who may read the report (and people already chosen); the others are a count */
   recipients: DeliveryRecipient[];
+  ineligible: number;
+  /** review 2: sections a newer version added that the delivery does not send until the section choice is saved */
+  held_sections: SectionId[];
   planned_month: string | null;
   /** `unknown` (FIX-UTIL3-2571, CU3-09): reports that may not have arrived - never resent automatically, for a manual check */
   last: { month: string; counts: Record<string, number>; unknown?: number } | null;

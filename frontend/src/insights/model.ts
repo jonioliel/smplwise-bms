@@ -3,7 +3,7 @@
  * "not included" rows, the places tree of the door / waste lists, and the settings form with the server's bounds. Unit-tested.
  */
 import { localeFor } from '../i18n/locale';
-import type { DoorItem, DoorsAnswer, InsightSettings, OmitReason, RangeId, ReportModel, SectionId, WasteAnswer, WasteItem } from '../api/insights';
+import type { DeliveryLogRow, DoorItem, DoorsAnswer, InsightSettings, OmitReason, RangeId, ReportModel, SectionId, WasteAnswer, WasteItem } from '../api/insights';
 import { ix, type IxKey, type IxLang } from '../i18n/insights';
 
 // ---------------------------------------------------------------- months
@@ -85,7 +85,9 @@ export function fmtChange(pct: number | null | undefined, lang: IxLang): string 
 
 // ---------------------------------------------------------------- the report
 
-export const REASON_ICON: Record<OmitReason, 'lock' | 'power' | 'layers' | 'minus'> = { not_permitted: 'lock', switch_off: 'power', module_off: 'layers', no_data: 'minus' };
+export const REASON_ICON: Record<OmitReason, 'lock' | 'power' | 'layers' | 'minus'> = {
+  not_permitted: 'lock', switch_off: 'power', module_off: 'layers', no_data: 'minus', source_off: 'power', short_history: 'minus',
+};
 
 interface Figure {
   id: string;
@@ -368,3 +370,30 @@ export function numErrors(fields: readonly string[]): Set<NumKey> {
 export const fieldHint = (k: NumKey): string => ix('fieldRange', { lo: BOUNDS[k].lo, hi: BOUNDS[k].hi });
 export const hasField = (fields: readonly string[], prefix: string): boolean => fields.some((f) => f === prefix || f.startsWith(`${prefix}.`) || f.startsWith(`${prefix}[`));
 
+// ---------------------------------------------------------------- the delivery log (MONTHLY-REPORT-EMAIL-2650)
+
+/** The ledger reasons the delivery card words; any other reads "another reason". Review 10 added `no_user`, `restart_before_send`,
+ * `not_sent`, `claimed` (review 7: `missed`). */
+export const LOG_REASONS = [
+  'connect', 'dns', 'tls', 'auth', 'refused', 'timeout', 'invalid', 'too_large', 'pdf_unavailable', 'pdf_timeout', 'pdf_too_large', 'pdf_page_limit',
+  'no_address', 'no_consent', 'not_permitted', 'email_not_configured', 'unknown_outcome', 'send_hours', 'rate_limited', 'channel_down', 'delivery_off',
+  'channel_off', 'not_chosen', 'report_off', 'manual_retry', 'provider_refused', 'channel_unavailable', 'internal', 'no_user', 'restart_before_send', 'not_sent', 'claimed', 'missed',
+] as const;
+
+/** The words of a ledger reason ('' for none). */
+export function reasonWords(reason: string | null, lang?: IxLang): string {
+  if (!reason) return '';
+  return (LOG_REASONS as readonly string[]).includes(reason) ? ix(`why_${reason}` as IxKey, undefined, lang) : ix('why_other', undefined, lang);
+}
+
+/** How the card shows one log row. Review 10: a row the worker took this very moment (`failed` / `claimed`, nothing has left yet) is
+ * "being sent", never "failed". Review 7: a sent row planned two or more months after its month says "sent late". `detail` = the second
+ * line (late, the reason, the attempts - the attempts only beside something else). */
+export function logRowView(r: Pick<DeliveryLogRow, 'status' | 'reason' | 'attempts' | 'late'>, lang?: IxLang): { status: string; label: string; tone: string; detail: string } {
+  const sending = r.status === 'failed' && r.reason === 'claimed';
+  const status = sending ? 'sending' : r.status;
+  const tone = sending ? 'warn' : r.status === 'sent' ? (r.reason || r.late ? 'warn' : 'ok') : r.status === 'failed' ? 'bad' : r.status === 'skipped' ? '' : 'warn';
+  const parts = [r.status === 'sent' && r.late ? ix('logLate', undefined, lang) : '', sending ? '' : reasonWords(r.reason, lang)].filter(Boolean);
+  if (parts.length && r.attempts > 1) parts.push(ix('logAttempts', { n: r.attempts }, lang));
+  return { status, label: ix(`st_${status}` as IxKey, undefined, lang), tone, detail: parts.join(' · ') };
+}

@@ -242,14 +242,14 @@ def body_of(s: str, d: dict[str, Any], lang: str) -> str:
         else:
             out += _kpis([(L["water_alerts"], extra._num(d["alerts"])), (L["alarms"], extra._num(d["alarms"]))])
         if d.get("alert_kinds"):
-            out += f'<h3>{E(L["water_alerts"])}</h3>' + _table([L["kind"], L["count"]], [[E(L["wk_" + k["kind"]]), _n(k["count"])] for k in d["alert_kinds"]])
+            out += f'<h3>{E(L["water_alerts"])}</h3>' + _table([L["kind"], L["count"]], [[E(L.get("wk_" + k["kind"], L["k_other"])), _n(k["count"])] for k in d["alert_kinds"]])
         return out
     if s == "incidents":
         dur = (lambda v: "—" if v is None else br.dur_text(v, lang))
         out = _kpis([(L["inc_opened"], extra._num(d["opened"])), (L["inc_closed"], extra._num(d["closed"])), (L["inc_open_end"], extra._num(d["open_end"])),
                      (L["inc_ack"], dur(d["median_ack_min"])), (L["inc_close"], dur(d["median_close_min"]))])
         if d["by_source"]:
-            out += f'<h3>{E(L["inc_by_source"])}</h3>' + _table([L["source"], L["count"]], [[E(L["src_" + x["source"]]), _n(x["count"])] for x in d["by_source"]])
+            out += f'<h3>{E(L["inc_by_source"])}</h3>' + _table([L["source"], L["count"]], [[E(L.get("src_" + x["source"], L["k_other"])), _n(x["count"])] for x in d["by_source"]])
         if d["by_floor"]:
             out += f'<h3>{E(L["inc_by_floor"])}</h3>' + _table([L["floor"], L["count"]], [[E(x["name"] or L["whole_site"]), _n(x["count"])] for x in d["by_floor"]])
         return out
@@ -258,8 +258,8 @@ def body_of(s: str, d: dict[str, Any], lang: str) -> str:
                      [[E(t["currency"]), f'<span class="n">{E(extra.money(t["approved_minor"], t["currency"]))}</span>',
                        f'<span class="n">{E(extra.money(t["pending_minor"], t["currency"]))}</span>', _n(t["claims"]), _n(t["tickets"])] for t in d["totals"]])
         split = [t for t in d["totals"] if any(t[k] for k in extra.COST_KINDS)]
-        if split:
-            out += f'<h3>{E(L["cost_split"])}</h3>' + _table(
+        if split:  # review 8: never more than the approved amount; said so when a partial approval scaled it
+            out += f'<h3>{E(L["cost_split_scaled"] if any(t.get("split_scaled") for t in split) else L["cost_split"])}</h3>' + _table(
                 [L["currency"], L["k_labor"], L["k_parts"], L["k_travel"], L["k_other"]],
                 [[E(t["currency"])] + [f'<span class="n">{E(extra.money(t[k], t["currency"]))}</span>' for k in extra.COST_KINDS] for t in split])
         if d["departments"]:
@@ -269,8 +269,9 @@ def body_of(s: str, d: dict[str, Any], lang: str) -> str:
                   f'<span class="n">{E(extra.money(x["pending_minor"], x["currency"]))}</span>', _n(x["claims"])] for x in d["departments"]])
         return out
     if s == "uptime":
-        out = _kpis([(L["up_avg"], extra.pct_text(d["avg_pct"])), (L["up_full"], f'{d["full"]} / {d["cameras"]}'),
-                     (L["up_outages"], extra._num(d["outages"])), (L["up_down"], br.dur_text(d["down_min"], lang))])
+        out = (f'<p class="sub" data-measured="partial">{_t(extra.measured_note(d, lang))}</p>' if d.get("measured_from") else "")  # review 3
+        out += _kpis([(L["up_avg"], extra.pct_text(d["avg_pct"])), (L["up_full"], f'{d["full"]} / {d["cameras"]}'),
+                      (L["up_outages"], extra._num(d["outages"])), (L["up_down"], br.dur_text(d["down_min"], lang))])
         recs_down = [r for r in d["recorders"] if r["pct"] < 100]
         if not d["lowest"] and not recs_down:
             out += f'<p class="lede ok">{E(L["up_all_full"])}</p>'

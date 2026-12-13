@@ -27,7 +27,8 @@ class DeliveryConfig(WireModel):
 
 
 class DeliveryRecipient(WireModel):
-    """An active user: the WhatsApp reach, the e-mail reach (his own address), the masked address and his role names."""
+    """An active user who may read the report (or one already chosen): the WhatsApp reach, the e-mail reach (his own address), the masked
+    address and his role names - the last two only for a person who may read the report."""
     id: str
     name: str
     reach: Reach
@@ -55,6 +56,7 @@ class DeliveryLogRow(WireModel):
     attempts: int
     at: str | None
     retryable: bool
+    late: bool  # planned two or more months after its report month: "sent late"
 
 
 class DeliveryTest(WireModel):
@@ -69,7 +71,7 @@ class DeliveryTest(WireModel):
 
 
 class DeliveryAddress(WireModel):
-    """A notification address for the test picker: the ledger key and the masked address."""
+    """A notification address for the test picker: its key (an HMAC under an installation secret) and the masked address."""
     key: str
     hint: str
 
@@ -80,6 +82,8 @@ class DeliveryView(WireModel):
     problems: list[str]
     email_ready: bool
     recipients: list[DeliveryRecipient]
+    ineligible: int  # active users who may not read the report: counted, never listed
+    held_sections: list[str]  # sections a newer version added that the delivery does not send until the section choice is saved
     planned_month: str | None
     last: DeliveryLast | None
     log: list[DeliveryLogRow]

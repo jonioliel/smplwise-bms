@@ -160,9 +160,14 @@ def validate(doc: Any, conn: sqlite3.Connection | None = None) -> dict[str, Any]
     if out["waste"]["night_from"] == out["waste"]["night_to"]:
         fields.append("waste.night_to")
     r = doc.get("report", {})
-    if not isinstance(r, dict) or set(r) - {"sections", "generator_runs"}:
+    if not isinstance(r, dict) or set(r) - {"sections", "generator_runs", "known"}:
         fields.append("report")
     else:
+        if "known" in r:  # review 11: the sections the saving client listed (`save` keeps the state of a section it did not know)
+            if not isinstance(r["known"], list) or len(r["known"]) > 64 or any(not isinstance(s, str) for s in r["known"]):
+                fields.append("report.known")
+            else:
+                out["report"]["known"] = [s for s in SECTIONS if s in r["known"]]
         if "generator_runs" in r:
             if r["generator_runs"] not in RUNS_MODES:
                 fields.append("report.generator_runs")
@@ -193,9 +198,9 @@ def load(conn: sqlite3.Connection) -> dict[str, Any]:
     return doc
 
 
-def new_sections(conn: sqlite3.Connection) -> list[str]:
-    """The sections added to the code after the installation's report list was last saved (none before anything was saved: the code
-    default already holds every section). An unreadable mark reads as the pre-2.65 set, so a new section is never silently dropped."""
+def known_sections(conn: sqlite3.Connection) -> list[str]:
+    """The sections the installation's saved report list was chosen from. Never saved, or an unreadable mark: the pre-2.65 set, so a new
+    section is never silently dropped (and never silently mailed: insights_delivery.delivery_sections)."""
     try:
         raw = get_setting(conn, KNOWN_KEY, None)
         known = json.loads(raw) if raw else list(LEGACY_SECTIONS)
@@ -203,12 +208,29 @@ def new_sections(conn: sqlite3.Connection) -> list[str]:
         known = list(LEGACY_SECTIONS)
     if not isinstance(known, list):
         known = list(LEGACY_SECTIONS)
+    return [s for s in SECTIONS if s in known]
+
+
+def new_sections(conn: sqlite3.Connection) -> list[str]:
+    """The sections added to the code after the installation's report list was last saved (none before anything was saved: the code
+    default already holds every section). An unreadable mark reads as the pre-2.65 set, so a new section is never silently dropped."""
+    known = known_sections(conn)
     return [s for s in SECTIONS if s not in known]
 
 
 def save(conn: sqlite3.Connection, doc: dict[str, Any]) -> None:
+    """Store the validated document. Review 11: `report.known` = the sections the saving client listed; a client that does not send it is
+    older than the field and knew the pre-2.65 sections. A section the client did not know keeps the state it has now (it was not on that
+    screen, so nobody chose it out) and stays "new" - only a client that listed it makes it known."""
+    doc = {**doc, "report": dict(doc["report"])}
+    client_known = doc["report"].pop("known", None)
+    knew = set(LEGACY_SECTIONS if client_known is None else client_known)
+    if knew != set(SECTIONS):
+        now = set(load(conn)["report"]["sections"])
+        doc["report"]["sections"] = [s for s in SECTIONS if (s in doc["report"]["sections"] if s in knew else s in now)]
+    known = set(known_sections(conn)) | knew
     set_setting(conn, SETTINGS_KEY, json.dumps(doc, ensure_ascii=False, sort_keys=True))
-    set_setting(conn, KNOWN_KEY, json.dumps(list(SECTIONS)))  # the list above was chosen from every section this version has
+    set_setting(conn, KNOWN_KEY, json.dumps([s for s in SECTIONS if s in known]))
 
 
 def switch_on(conn: sqlite3.Connection, key: str) -> bool:

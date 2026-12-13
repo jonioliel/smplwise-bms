@@ -35,6 +35,22 @@ def _ltr_marks(text: str) -> str:
     return _HEB_END.sub("\\1\u200e", text)
 
 
+# a number as the report prints it: an optional sign, an optional currency sign, digits with separators, an optional percent sign
+_NUM = re.compile(r"(?<!\w)([+\-\u2212]?[\u20aa$\u20ac]?\d[\d,.]*%?)")
+_LEADS = frozenset("+-\u2212\u20aa$\u20ac")
+
+
+def _rtl_numbers(text: str) -> str:
+    """Review 4: in a right-to-left line a leading "+" / "-" (and a currency sign) is neutral and lands on the far side of the number
+    ("3.6%+", "6.8%-"). A left-to-right mark before every signed number, amount and percentage makes the whole token one left-to-right run
+    (the mark is strong L: the digits become L, the sign between two L's is L): "+3.6%", "-6.8%", "₪1,200". fpdf2 does not honour the
+    isolates (LRI / PDI), so the mark is used, as on the English page."""
+    def mark(m: re.Match[str]) -> str:
+        t = m.group(1)
+        return "\u200e" + t if t[0] in _LEADS or t.endswith("%") else t
+    return _NUM.sub(mark, text)
+
+
 def _fpdf2_pass(model: dict[str, Any], max_pages: int, total: int | None) -> tuple[bytes, int]:
     from fpdf import FPDF
 
@@ -85,7 +101,7 @@ def _fpdf2_pass(model: dict[str, Any], max_pages: int, total: int | None) -> tup
         pdf.set_text_shaping(use_shaping_engine=True, direction="ltr")
     pdf.add_page()
     for text, size in plain_lines(model):
-        text = text if rtl else _ltr_marks(text)
+        text = _rtl_numbers(text) if rtl else _ltr_marks(text)
         heading = size >= 11
         if heading and size < 16:
             pdf.ln(2.5)

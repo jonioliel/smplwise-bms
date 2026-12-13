@@ -67,7 +67,8 @@ def test_new_settings_have_defaults_and_bounds(w):
     for bad in ({"generator": {"min_run_s": 3601}}, {"generator": {"min_run_s": -1}}, {"generator": {"nope": 1}}, {"report": {"generator_runs": "everyone"}}):
         r = c.put(f"{API}/insights/settings", json={"settings": bad})
         assert r.status_code == 422, bad
-    ok = c.put(f"{API}/insights/settings", json={"settings": {"generator": {"min_run_s": 120}, "report": {"generator_runs": "generator_viewers", "sections": ["generator"]}}})
+    ok = c.put(f"{API}/insights/settings", json={"settings": {"generator": {"min_run_s": 120}, "report": {"generator_runs": "generator_viewers", "sections": ["generator"],
+                                                                                                        "known": list(ic.SECTIONS)}}})
     assert ok.status_code == 200
     saved = ok.json()["settings"]
     assert saved["generator"]["min_run_s"] == 120 and saved["report"] == {"sections": ["generator"], "generator_runs": "generator_viewers"}

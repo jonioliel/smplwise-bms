@@ -277,6 +277,7 @@ export const insightCss = css`
   .rs sw-table + sw-table { margin-block-start: 12px; }
   .rs .up-note { margin-block-start: 8px; font-size: var(--sw-fs-sm); }
   .people-foot, .log-foot { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+  .sections-new { margin-block-end: 10px; } /* review 2: the one quiet line about sections a newer version added */
   .test-row { display: grid; gap: 8px; border-block-end: 1px solid var(--sw-border); }
   .test-ctl { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
   .test-to { display: grid; gap: 4px; flex: 1 1 220px; color: var(--sw-text-2); font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-medium); }

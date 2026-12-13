@@ -1,6 +1,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { toggled } from '../components/sw-toggle';
+import { confirmDialog } from '../components/confirm-dialog';
 import '../components/sw-checkbox';
 import { checkedOf } from '../components/sw-checkbox-logic';
 import '../components/sw-dialog';
@@ -17,7 +18,7 @@ import {
   type SettingsAnswer, type SwitchKey,
 } from '../api/insights';
 import { refreshInsightsVisibility } from '../insights/access';
-import { BOUNDS, fieldHint, fmtWhen, fromForm, hasField, monthLabel, numErrors, toForm, type NumKey, type SettingsForm } from '../insights/model';
+import { BOUNDS, fieldHint, fmtWhen, fromForm, hasField, logRowView, monthLabel, numErrors, reasonWords, toForm, type NumKey, type SettingsForm } from '../insights/model';
 import { insightCss } from '../insights/styles';
 import { ix, type IxKey } from '../i18n/insights';
 import { SkinController } from '../design/skin';
@@ -104,6 +105,18 @@ export class InsightsSettings extends LitElement {
     }
   }
 
+  /** Review 2: after the section choice is saved the delivery sends every chosen section - only the held list is read again (an unsaved
+   * edit of the delivery card stays). */
+  private async refreshHeld() {
+    if (!this.del) return;
+    try {
+      const d = await getDelivery();
+      if (this.del) this.del = { ...this.del, held_sections: d.held_sections };
+    } catch {
+      /* the line stays until the next load */
+    }
+  }
+
   private async loadEntities() {
     try {
       const parts = await Promise.all(['binary_sensor', 'lock', 'button', 'input_button', 'event'].map((domain) => listEntities({ domain, limit: 1000 })));
@@ -124,12 +137,14 @@ export class InsightsSettings extends LitElement {
     this.bad = [];
     try {
       const doc = fromForm(this.form, this.ans.settings);
-      doc.report = { sections: SECTION_IDS.filter((s) => this.sections.has(s)), generator_runs: this.runsMode };
+      // review 11: `known` = every section this screen lists, so the server knows the choice covers them all
+      doc.report = { sections: SECTION_IDS.filter((s) => this.sections.has(s)), generator_runs: this.runsMode, known: [...SECTION_IDS] };
       this.ans = await putSettings({ settings: doc, ...extra });
       this.form = toForm(this.ans.settings);
       this.runsMode = this.ans.settings.report.generator_runs;
       this.note = { tone: 'ok', text: ix('saved') };
       void refreshInsightsVisibility();
+      void this.refreshHeld();
     } catch (e) {
       this.bad = fieldErrors(e);
       this.note = { tone: 'bad', text: ix('saveFailed') };
@@ -197,7 +212,9 @@ export class InsightsSettings extends LitElement {
   }
 
   private sectionsCard() {
-    return html`<div class="card" data-default-sections><div class="ch-h"><h2>${ix('sectionsGroup')}</h2></div><div class="pad"><span class="checks">${SECTION_IDS.map(
+    // review 2: one quiet line while sections a newer version added wait for this choice (the monthly mail does not send them before)
+    const held = this.del?.held_sections.length ? html`<div class="muted sections-new" data-sections-new>${ix('sectionsNew')}</div>` : nothing;
+    return html`<div class="card" data-default-sections><div class="ch-h"><h2>${ix('sectionsGroup')}</h2></div><div class="pad">${held}<span class="checks">${SECTION_IDS.map(
       (s) => html`<label><input type="checkbox" data-section=${s} .checked=${this.sections.has(s)} @change=${() => { const n = new Set(this.sections); if (n.has(s)) n.delete(s); else n.add(s); if (n.size) this.sections = n; this.requestUpdate(); }} />${ix(`sec_${s}` as IxKey)}</label>`,
     )}</span>
       <label class="formrow" style="margin-block-start:12px">${ix('runsModeTitle')}<select class="inp" data-runs-mode @change=${(e: Event) => (this.runsMode = (e.target as HTMLSelectElement).value as RunsMode)}>
@@ -280,6 +297,8 @@ export class InsightsSettings extends LitElement {
 
   private async retryMonth(month: string, includeUnknown: boolean) {
     if (!this.del || this.retryBusy) return;
+    // review 11: a report that may have arrived goes out again only when the manager says so on purpose - it can duplicate
+    if (includeUnknown && !(await confirmDialog({ body: ix('logRetryUnknownConfirm', { n: this.del.last?.unknown ?? 0 }), confirmLabel: ix('logRetryUnknownGo') }))) return;
     this.retryBusy = true;
     try {
       const ans = await retryDelivery(month, includeUnknown);
@@ -297,11 +316,12 @@ export class InsightsSettings extends LitElement {
     return p === 'no_channel' || p === 'email_not_configured' || p === 'no_recipients' || p === 'report_off' ? ix(`problem_${p}` as IxKey) : p;
   }
 
-  /** The people the report can go to: holders of the report permission only (the rest are counted, not listed). The shared table; a
-   * person is picked for his own e-mail and / or WhatsApp with the shared selection box (a pick, not a setting). */
+  /** The people the report can go to: holders of the report permission only (review 6: the server lists only them and people already
+   * chosen; the rest are a count). The shared table; a person is picked for his own e-mail and / or WhatsApp with the shared selection
+   * box (a pick, not a setting). */
   private recipientsTable(d: DeliveryAnswer) {
-    const people = d.recipients.filter((u) => u.reach !== 'no_permission' || this.dv('users').includes(u.id) || this.dv('email_users').includes(u.id));
-    const others = d.recipients.length - people.length;
+    const people = d.recipients;
+    const others = d.ineligible;
     const LIMIT = 6;
     const shown = this.delAllPeople ? people : people.slice(0, LIMIT);
     const sub = (text: string) => html`<span class="t2">${text}</span>`;
@@ -353,17 +373,12 @@ export class InsightsSettings extends LitElement {
   }
 
   private reasonText(reason: string | null): string {
-    if (!reason) return '';
-    const known = ['connect', 'dns', 'tls', 'auth', 'refused', 'timeout', 'invalid', 'too_large', 'pdf_unavailable', 'pdf_timeout', 'pdf_too_large', 'pdf_page_limit',
-      'no_address', 'no_consent', 'not_permitted', 'email_not_configured', 'unknown_outcome', 'send_hours', 'rate_limited', 'channel_down', 'delivery_off', 'channel_off',
-      'not_chosen', 'report_off', 'manual_retry', 'provider_refused', 'internal'];
-    return known.includes(reason) ? ix(`why_${reason}` as IxKey) : ix('why_other');
+    return reasonWords(reason);
   }
 
   private logTable(d: DeliveryAnswer) {
     if (!d.log.length) return html`<div class="pad muted" data-delivery-log-empty>${ix('logEmpty')}</div>`;
     const rows = this.delAllLog ? d.log : d.log.slice(0, 6);
-    const tone = (r: DeliveryLogRow) => (r.status === 'sent' ? (r.reason ? 'warn' : 'ok') : r.status === 'failed' ? 'bad' : r.status === 'skipped' ? '' : 'warn');
     const retryMonths = [...new Set(d.log.filter((r) => r.retryable).map((r) => r.month))];
     const unknownMonth = d.last?.unknown ? d.last.month : null;
     const more = d.log.length > 6;
@@ -375,8 +390,11 @@ export class InsightsSettings extends LitElement {
       { key: 'channel', label: ix('deliveryChannels'), hideBelow: 'tablet', render: (r) => ix(r.channel === 'email' ? 'chEmail' : 'chWhatsapp') },
       {
         key: 'status', label: ix('colStatus'),
-        render: (r) => html`<span class="chip" data-tone=${tone(r)}>${ix(`st_${r.status}` as IxKey)}</span>${r.reason
-          ? html`<span class="t2">${this.reasonText(r.reason)}${r.attempts > 1 ? ` · ${ix('logAttempts', { n: r.attempts })}` : ''}</span>` : nothing}`,
+        render: (r) => {
+          const v = logRowView(r); // review 10: `claimed` = being sent; review 7: sent late
+          return html`<span class="chip" data-tone=${v.tone} data-status=${v.status}>${v.label}</span>${v.detail
+            ? html`<span class="t2" data-late=${r.late && r.status === 'sent' ? 'true' : nothing}>${v.detail}</span>` : nothing}`;
+        },
       },
       { key: 'at', label: ix('colWhen'), kind: 'num', hideBelow: 'tablet', render: (r) => (r.at ? fmtWhen(r.at) : '-') },
     ];

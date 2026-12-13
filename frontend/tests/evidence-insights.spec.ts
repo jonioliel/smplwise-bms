@@ -72,7 +72,7 @@ const ENTITIES = [ent('binary_sensor.back', 'דלת אחורית', 'binary_senso
 
 interface Mock { calls: { method: string; path: string; body: unknown }[]; }
 interface MockOpts { canEnable?: boolean; emailReady?: boolean; status?: Record<string, boolean>; report?: 'ok' | 'empty' | 'error' | 'off' | 'slow'; doors?: 'ok' | 'empty' | 'off'; saveError?: boolean; pdf?: number; perms?: string[];
-  enabled?: boolean; log?: boolean; testAnswer?: 'sent' | 'text' | 'failed' | 'rate' }
+  enabled?: boolean; log?: boolean | 'more'; testAnswer?: 'sent' | 'text' | 'failed' | 'rate'; held?: boolean; unknown?: number }
 
 async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
   const mock: Mock = { calls: [] };
@@ -86,11 +86,18 @@ async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
   if (o.enabled) Object.assign(del, { enabled: true, enabled_at: '2026-09-15T08:00:00Z', email: true, dom: 5, at: '09:30', email_users: ['u1'] });
   // MONTHLY-REPORT-EMAIL-2650: the delivery log (masked addresses, a person by name), the last test, the next send
   const log = o.log ? [
-    { id: 'l1', month: '2026-09', channel: 'email', recipient: 'b***@example.com', recipient_kind: 'address', status: 'sent', reason: null, attempts: 1, at: '2026-10-01T05:00:12Z', retryable: false },
-    { id: 'l2', month: '2026-09', channel: 'email', recipient: 'דנה', recipient_kind: 'user', status: 'sent', reason: 'pdf_too_large', attempts: 1, at: '2026-10-01T05:00:14Z', retryable: false },
-    { id: 'l3', month: '2026-09', channel: 'email', recipient: 'm***@example.com', recipient_kind: 'address', status: 'failed', reason: 'auth', attempts: 4, at: '2026-10-01T06:25:40Z', retryable: true },
-    { id: 'l4', month: '2026-09', channel: 'whatsapp', recipient: 'רון', recipient_kind: 'user', status: 'skipped', reason: 'no_consent', attempts: 0, at: '2026-10-01T05:00:15Z', retryable: true },
+    { id: 'l1', month: '2026-09', channel: 'email', recipient: 'b***@example.com', recipient_kind: 'address', status: 'sent', reason: null, attempts: 1, at: '2026-10-01T05:00:12Z', retryable: false, late: false },
+    { id: 'l2', month: '2026-09', channel: 'email', recipient: 'דנה', recipient_kind: 'user', status: 'sent', reason: 'pdf_too_large', attempts: 1, at: '2026-10-01T05:00:14Z', retryable: false, late: false },
+    { id: 'l3', month: '2026-09', channel: 'email', recipient: 'm***@example.com', recipient_kind: 'address', status: 'failed', reason: 'auth', attempts: 4, at: '2026-10-01T06:25:40Z', retryable: true, late: false },
+    { id: 'l4', month: '2026-09', channel: 'whatsapp', recipient: 'רון', recipient_kind: 'user', status: 'skipped', reason: 'no_consent', attempts: 0, at: '2026-10-01T05:00:15Z', retryable: true, late: false },
+    // review 7 / 10: a row being sent this moment, a month sent late, a row that may have arrived
+    ...(o.log === 'more' ? [
+      { id: 'l5', month: '2026-09', channel: 'email', recipient: 'ש***@example.com', recipient_kind: 'address', status: 'failed', reason: 'claimed', attempts: 0, at: '2026-10-01T05:00:16Z', retryable: false, late: false },
+      { id: 'l6', month: '2026-08', channel: 'email', recipient: 'b***@example.com', recipient_kind: 'address', status: 'sent', reason: null, attempts: 1, at: '2026-10-02T05:00:12Z', retryable: false, late: true },
+      { id: 'l7', month: '2026-09', channel: 'email', recipient: 'דנה', recipient_kind: 'user', status: 'retry', reason: 'restart_before_send', attempts: 1, at: '2026-10-01T05:20:00Z', retryable: false, late: false },
+    ] : []),
   ] : [];
+  let held = o.held ? ['costs', 'water', 'incidents', 'uptime'] : [];
   let lastTest: Record<string, unknown> | null = null;
   const delView = () => {
     const problems: string[] = [];
@@ -99,12 +106,13 @@ async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
     if (mail && o.emailReady === false) problems.push('email_not_configured');
     if (del.whatsapp && !del.users.length) problems.push('no_recipients');
     return { config: { ...del }, problems, email_ready: o.emailReady !== false, can_enable: o.canEnable !== false, planned_month: null,
-      last: o.log ? { month: '2026-09', counts: { sent: 2, failed: 1, skipped: 1 }, unknown: 0 } : null,
+      last: o.log ? { month: '2026-09', counts: { sent: 2, failed: 1, skipped: 1 }, unknown: o.unknown ?? 0 } : null,
+      // review 6: the server lists only the report readers (and people already chosen); the others are a count
       recipients: [
         { id: 'u1', name: 'דנה', reach: 'ok', email_reach: 'ok', email_hint: 'd***@example.com', roles: ['מנהל אתר'] },
         { id: 'u3', name: 'רון', reach: 'no_consent', email_reach: 'no_address', email_hint: null, roles: ['מנהל אחזקה', 'צופה'] },
-        { id: 'u2', name: 'אורי', reach: 'no_permission', email_reach: 'no_permission', email_hint: null, roles: ['מפעיל'] },
       ],
+      ineligible: 1, held_sections: [...held],
       log: log.map((r) => ({ ...r })), last_test: lastTest, addresses: [{ key: 'k1', hint: 'b***@example.com' }, { key: 'k2', hint: 'm***@example.com' }],
       next_send: del.enabled ? '2026-11-05T07:30:00Z' : null, me_email: 'd***@example.com' };
   };
@@ -128,7 +136,8 @@ async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
     if (p === 'insights/settings') {
       if (method === 'PUT' && o.saveError) return err(route, 422, 'validation', 'ערך לא תקין.', { fields: ['waste.min_waste_min'] });
       if (method === 'PUT') {
-        const b = body as { settings?: typeof SETTINGS.settings; switches?: Record<string, boolean> };
+        const b = body as { settings?: typeof SETTINGS.settings & { report?: { known?: string[] } }; switches?: Record<string, boolean> };
+        if (b.settings?.report?.known?.length === SECS.length) held = []; // review 2: the choice now covers every section
         return json(route, { ...SETTINGS, settings: b.settings ?? SETTINGS.settings, switches: { ...SETTINGS.switches, ...(b.switches ?? {}) } });
       }
       return json(route, SETTINGS);
@@ -411,6 +420,45 @@ test.describe('insights - settings', () => {
     await expect.poll(() => m.calls.some((c) => c.path === 'reports/building/delivery/retry' && JSON.stringify(c.body) === '{"month":"2026-09","include_unknown":false}')).toBe(true);
     await expect(page.locator('[data-delivery-note]')).toContainText('2 נמענים בתור לשליחה חוזרת');
     await expect(page.locator('[data-log-retry]')).toHaveCount(0);
+  });
+
+  test('review fixes: a row being sent says so, a late month is marked, every reason has words', async ({ page }) => {
+    await install(page, { enabled: true, log: 'more' });
+    await page.goto(url('/system/infra/insights'));
+    await page.locator('[data-delivery-all-log]').click();
+    await expect(page.locator('[data-delivery-log] [data-log-row]')).toHaveCount(7);
+    await expect(page.locator('[data-log-row="l5"] [data-status]')).toHaveAttribute('data-status', 'sending');
+    await expect(page.locator('[data-log-row="l5"]')).toContainText('בשליחה');
+    await expect(page.locator('[data-log-row="l5"]')).not.toContainText('נכשל');
+    await expect(page.locator('[data-log-row="l6"]')).toContainText('נשלח באיחור');
+    await expect(page.locator('[data-log-row="l7"]')).toContainText('המערכת הופעלה מחדש לפני השליחה');
+    await expect(page.locator('[data-delivery-log]')).not.toContainText('סיבה אחרת');
+  });
+
+  test('review fixes: sending again reports that may have arrived asks first', async ({ page }) => {
+    const m = await install(page, { enabled: true, log: true, unknown: 2 });
+    await page.goto(url('/system/infra/insights'));
+    const go = page.locator('[data-log-retry-unknown="2026-09"]');
+    await go.click();
+    await expect(page.locator('sw-confirm-dialog [data-confirm-text]').last()).toContainText('2 נמענים');
+    await page.locator('sw-confirm-dialog [data-confirm-cancel]').last().click();
+    await expect(page.locator('sw-confirm-dialog [data-confirm-ok]:visible')).toHaveCount(0);
+    expect(m.calls.some((c) => c.path === 'reports/building/delivery/retry')).toBe(false);
+    await go.click();
+    await page.locator('sw-confirm-dialog [data-confirm-ok]').last().click();
+    await expect.poll(() => m.calls.some((c) => c.path === 'reports/building/delivery/retry' && JSON.stringify(c.body) === '{"month":"2026-09","include_unknown":true}')).toBe(true);
+  });
+
+  test('review fixes: sections a newer version added wait for the choice - one quiet line, gone once it is saved', async ({ page }) => {
+    const m = await install(page, { enabled: true, held: true });
+    await page.goto(url('/system/infra/insights'));
+    const line = page.locator('[data-sections-new]');
+    await expect(line).toHaveText('נוספו חלקים חדשים לדוח - בחרו אם לכלול אותם');
+    await expect(line).not.toHaveClass(/banner/);
+    await page.locator('[data-save]').click();
+    await expect.poll(() => m.calls.some((c) => c.method === 'PUT' && c.path === 'insights/settings'
+      && JSON.stringify((c.body as { settings: { report: { known?: string[] } } }).settings.report.known) === JSON.stringify(SECS))).toBe(true);
+    await expect(line).toHaveCount(0);
   });
 
   test('without system.configure the switch stays locked and says why', async ({ page }) => {

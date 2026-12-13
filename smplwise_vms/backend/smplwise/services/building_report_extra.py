@@ -62,6 +62,10 @@ LABELS_EXTRA: dict[str, dict[str, str]] = {
         "up_all_full": "כל המצלמות והמקליטים היו זמינים לאורך כל החודש.",
         "up_note": "נמדד לפי התראות הניתוק של המערכת: הפסקה קצרה מזמן ההמתנה של ההתראה (שתי דקות כברירת מחדל) לא נספרת, והפסקה שהתחילה והסתיימה בזמן שהמערכת לא פעלה לא נראית.",
         "s_uptime": "{p} זמינות מצלמות · {n} הפסקות",
+        "up_from": "נמדד מ־{d}",
+        "why_source_off": "התראות הניתוק של המצלמות כבויות, ולכן הזמינות לא נמדדה",
+        "why_short_history": "היסטוריית ההתראות שמורה לפחות ממחצית החודש, ולכן הזמינות לא נמדדה",
+        "cost_split_scaled": "פירוט לפי סוג (יחסי לסכום שאושר)",
         # the cover, the contents and the reasons a section was left out
         "cover_period": "תקופת הדוח", "cover_prepared": "הופק", "contents": "בדוח הזה", "omitted_title": "לא נכללו בדוח",
         "why_not_permitted": "אין הרשאה לפרק הזה", "why_module_off": "המודול כבוי באתר", "why_switch_off": "הפרק כבוי בהגדרות",
@@ -90,6 +94,10 @@ LABELS_EXTRA: dict[str, dict[str, str]] = {
         "up_note": "Measured from the system's disconnection alerts: a break shorter than the alert's waiting time (two minutes by default) is "
                    "not counted, and a break that began and ended while Arx was not running is not seen.",
         "s_uptime": "{p} camera availability · {n} outages",
+        "up_from": "Measured from {d}",
+        "why_source_off": "The camera disconnection alerts are off, so availability was not measured",
+        "why_short_history": "The alert history covers less than half of the month, so availability was not measured",
+        "cost_split_scaled": "Split by kind (in proportion to the approved amount)",
         "cover_period": "Report period", "cover_prepared": "Generated", "contents": "In this report", "omitted_title": "Not included in this report",
         "why_not_permitted": "No permission for this section", "why_module_off": "The module is off at this site", "why_switch_off": "The section is off in the settings",
         "why_no_data": "There was no data this month", "page_of": "Page {n} of {total}", "highlights": "The month at a glance",
@@ -257,15 +265,34 @@ def costs(conn: sqlite3.Connection, principal: Any, lo: int, hi: int) -> dict[st
             x["claims"] += 1
         t["_tickets"].add(r["ticket_id"] or r["claim_id"])
         if bucket == "approved_minor":
+            parts, scaled = split_within(r, amount)
             for k in COST_KINDS:
-                t[k] += int(r[k] or 0)
+                t[k] += parts[k]
+            t["split_scaled"] = bool(t.get("split_scaled")) or scaled
     out_totals = []
     for cur in sorted(totals):
         t = dict(totals[cur])
         t["tickets"] = len(t.pop("_tickets"))
+        t["split_scaled"] = bool(t.get("split_scaled"))
         out_totals.append(t)
     out_depts = sorted(depts.values(), key=lambda x: (x["currency"], -(x["approved_minor"] + x["pending_minor"]), x["name"]))[:TOP * 2]
     return {"totals": out_totals, "departments": out_depts, "claims": len(rows)}
+
+
+def split_within(r: Any, approved: int) -> tuple[dict[str, int], bool]:
+    """Review 8: a claim's labour / parts / travel / other as claimed, or - when they add up to more than the amount approved (a partial
+    approval) - in proportion to that amount, the rounding remainder on the largest parts, so the parts never add up to more than the whole.
+    (parts, scaled)."""
+    raw = {k: max(0, int(r[k] or 0)) for k in COST_KINDS}
+    whole = sum(raw.values())
+    approved = max(0, int(approved))
+    if whole <= approved:
+        return raw, False
+    out = {k: v * approved // whole for k, v in raw.items()}
+    rest = approved - sum(out.values())
+    for k in sorted(COST_KINDS, key=lambda k: (-(raw[k] * approved % whole), COST_KINDS.index(k)))[:rest]:
+        out[k] += 1
+    return out, True
 
 
 def money(minor: int | None, currency: str) -> str:
@@ -280,26 +307,63 @@ def money(minor: int | None, currency: str) -> str:
 
 # ---------------------------------------------------------------- availability
 
-def uptime(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
-    """Every enabled camera's and every active recorder's share of the month not covered by its offline / unreachable notifications."""
-    a, b = ic.iso(lo), ic.iso(hi)
+def _source_on(conn: sqlite3.Connection, source: str) -> bool:
+    """Whether the notification source is on (its policy row, else the source's default)."""
+    from . import notify_policy as npol
+
+    try:
+        r = conn.execute("SELECT enabled FROM notify_policies WHERE source = ?", (source,)).fetchone()
+    except sqlite3.Error:
+        return True
+    if r is None:
+        spec = npol.BY_KEY.get(source)
+        return bool(npol.default_row(spec)["enabled"]) if spec is not None else True
+    return bool(r["enabled"])
+
+
+def _retention_days(conn: sqlite3.Connection) -> int:
+    """How long resolved notifications are kept (notify_settings.retention_days; services/notify.retention_sweep deletes them after)."""
+    try:
+        r = conn.execute("SELECT retention_days FROM notify_settings WHERE id = 1").fetchone()
+    except sqlite3.Error:
+        r = None
+    try:
+        return max(1, int(r["retention_days"])) if r is not None else 30
+    except (TypeError, ValueError):
+        return 30
+
+
+def uptime(conn: sqlite3.Connection, lo: int, hi: int, now_ts: float | None = None) -> dict[str, Any]:
+    """Every enabled camera's and every active recorder's share of the month not covered by its offline / unreachable notifications.
+    Review 3: an outage is known only while its notification is kept - resolved ones are deleted `retention_days` after they ended - so the
+    month is measured from max(its start, now - retention): `measured_from` when that is after the start ("נמדד מ־"), and the section is
+    left out (`unmeasured`: `short_history`) when that leaves less than half of the month, or (`source_off`) while the camera source is off.
+    A recorder is listed only while its own source is on. Nothing is ever shown at 100 % for a span nobody measured."""
+    if not _source_on(conn, "camera.offline"):
+        return {"unmeasured": "source_off"}
+    start = float(lo) if now_ts is None else max(float(lo), float(now_ts) - _retention_days(conn) * 86400.0)
+    if hi - start < (hi - lo) / 2:
+        return {"unmeasured": "short_history"}
+    lo_m = int(start)
+    a, b = ic.iso(lo_m), ic.iso(hi)
     cams = conn.execute("SELECT id, alias, name_source, channel, created_at FROM cameras WHERE enabled = 1 AND created_at < ?", (b,)).fetchall()
-    recs = conn.execute("SELECT id, name, created_at FROM recorders WHERE enabled = 1 AND removed_at IS NULL AND created_at < ?", (b,)).fetchall()
+    recs = conn.execute("SELECT id, name, created_at FROM recorders WHERE enabled = 1 AND removed_at IS NULL AND created_at < ?", (b,)).fetchall() \
+        if _source_on(conn, "recorder.unreachable") else []
     notes = conn.execute("SELECT source, subject_id, first_at, resolved_at FROM notifications WHERE source IN ('camera.offline', 'recorder.unreachable') "
                          "AND first_at < ? AND (resolved_at IS NULL OR resolved_at >= ?)", (b, a)).fetchall()
     down: dict[tuple[str, str], list[tuple[float, float]]] = {}
     count: dict[tuple[str, str], int] = {}
     for n in notes:
         key = ("camera" if n["source"] == "camera.offline" else "recorder", n["subject_id"] or "")
-        span = _clip(ic.ts_of(n["first_at"]), ic.ts_of(n["resolved_at"]) if n["resolved_at"] else None, lo, hi)
+        span = _clip(ic.ts_of(n["first_at"]), ic.ts_of(n["resolved_at"]) if n["resolved_at"] else None, lo_m, hi)
         if span:
             down.setdefault(key, []).append(span)
             count[key] = count.get(key, 0) + 1
 
     def row(kind: str, ident: str, name: str, created: str) -> dict[str, Any]:
-        start = max(float(lo), ic.ts_of(created)) if created else float(lo)
-        period = max(1.0, hi - start)
-        lost = ic.total(ic.merge([(max(x, start), y) for x, y in down.get((kind, ident), []) if y > start]))
+        begin = max(float(lo_m), ic.ts_of(created)) if created else float(lo_m)
+        period = max(1.0, hi - begin)
+        lost = ic.total(ic.merge([(max(x, begin), y) for x, y in down.get((kind, ident), []) if y > begin]))
         return {"name": name, "pct": round(max(0.0, 100.0 * (1 - lost / period)), 2), "outages": count.get((kind, ident), 0), "down_min": int(lost // 60)}
 
     cam_rows = [row("camera", c["id"], (c["alias"] or c["name_source"] or f"#{c['channel']}")[:80], c["created_at"]) for c in cams]
@@ -309,7 +373,23 @@ def uptime(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
     return {"cameras": len(cam_rows), "full": sum(1 for c in cam_rows if c["pct"] >= 100), "avg_pct": avg,
             "outages": sum(c["outages"] for c in cam_rows) + sum(r["outages"] for r in rec_rows),
             "down_min": sum(c["down_min"] for c in cam_rows), "lowest": lowest,
-            "recorders": sorted(rec_rows, key=lambda r: (r["pct"], r["name"]))}
+            "recorders": sorted(rec_rows, key=lambda r: (r["pct"], r["name"])), "measured_from": ic.iso(lo_m) if lo_m > lo else None}
+
+
+def omit_reason(section: str, d: dict[str, Any]) -> str | None:
+    """Why a built section is left out (None = it is shown): the builder's own `unmeasured` reason (review 3: the availability section's
+    `source_off` / `short_history`), else `no_data` when nothing was measured in the month."""
+    why = d.get("unmeasured")
+    if isinstance(why, str) and why:
+        return why
+    return None if has_data(section, d) else "no_data"
+
+
+def measured_note(d: dict[str, Any], lang: str) -> str:
+    """Review 3: "נמדד מ־<date>" when the availability was measured over part of the month only ('' for the whole month)."""
+    from .building_report import _day
+
+    return LABELS_EXTRA[lang]["up_from"].format(d=_day(d["measured_from"])) if d.get("measured_from") else ""
 
 
 def pct_text(v: float | None) -> str:
@@ -366,7 +446,8 @@ def summary_text(section: str, d: dict[str, Any], lang: str, dur: Any) -> str:
         pend = " + ".join(money(t["pending_minor"], t["currency"]) for t in d["totals"]) or "—"
         return L["s_costs"].format(a=app, p=pend)
     if section == "uptime":
-        return L["s_uptime"].format(p=pct_text(d["avg_pct"]), n=d["outages"])
+        t = L["s_uptime"].format(p=pct_text(d["avg_pct"]), n=d["outages"])
+        return f"{t} · {measured_note(d, lang)}" if d.get("measured_from") else t
     return ""
 
 
@@ -378,7 +459,7 @@ def plain(section: str, d: dict[str, Any], lang: str, dur: Any) -> list[tuple[st
     if section == "water":
         out = [(summary_text(section, d, lang, dur), 9.0)]
         out += [(f'{m["name"]}: {_num(m["m3"])} {L["m3"]} · {L["prev"]} {_num(m["prev_m3"])} · {L["last_year"]} {_num(m["last_year_m3"])}', 8.5) for m in d["meters"]]
-        out += [(f'{L["wk_" + k["kind"]]}: {k["count"]}', 8.5) for k in d.get("alert_kinds", [])]
+        out += [(f'{L.get("wk_" + k["kind"], L["k_other"])}: {k["count"]}', 8.5) for k in d.get("alert_kinds", [])]
         return out
     if section == "incidents":
         out = [(f'{L["inc_opened"]} {d["opened"]} · {L["inc_closed"]} {d["closed"]} · {L["inc_open_end"]} {d["open_end"]}', 9.0)]
@@ -386,7 +467,7 @@ def plain(section: str, d: dict[str, Any], lang: str, dur: Any) -> list[tuple[st
             out.append((f'{L["inc_ack"]}: {dur(d["median_ack_min"], lang)}', 8.5))
         if d["median_close_min"] is not None:
             out.append((f'{L["inc_close"]}: {dur(d["median_close_min"], lang)}', 8.5))
-        out += [(f'{L["src_" + s["source"]]}: {s["count"]}', 8.5) for s in d["by_source"]]
+        out += [(f'{L.get("src_" + s["source"], L["k_other"])}: {s["count"]}', 8.5) for s in d["by_source"]]
         return out
     if section == "costs":
         out = [(f'{L["cost_approved"]} {money(t["approved_minor"], t["currency"])} · {L["cost_pending"]} {money(t["pending_minor"], t["currency"])} · '
