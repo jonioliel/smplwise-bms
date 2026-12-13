@@ -32,8 +32,8 @@ def _watched(db: Database) -> None:
 def test_the_report_states_the_covered_span_of_the_state_history(settings):
     db = Database(settings.db_path)
     db.migrate()
-    empty = _model(db, "2026-10")  # nothing watched yet: both sections are left out as `no_data`, never "0 minutes"
-    assert {o["section"]: o["reason"] for o in empty["omitted"]} == {"doors": "no_data", "waste": "no_data"} and empty["sections"] == []
+    empty = _model(db, "2026-10")  # nothing watched yet: both sections are left out as `no_data`, never "0 minutes" - and so is the summary
+    assert {o["section"]: o["reason"] for o in empty["omitted"]} == {"summary": "no_data", "doors": "no_data", "waste": "no_data"} and empty["sections"] == []
     _watched(db)
     _hist(db, "binary_sensor.door_a", "2026-10-20T08:00:00Z")  # the kept history starts on 20.10
     m = _model(db, "2026-10")

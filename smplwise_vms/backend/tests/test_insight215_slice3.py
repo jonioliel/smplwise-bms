@@ -164,6 +164,8 @@ def test_the_generator_section_carries_the_runs(w):
 
 @pytest.mark.parametrize("mode,runs_shown", [("report_readers", True), ("generator_viewers", True), ("off", False)])
 def test_the_runs_follow_the_setting(w, mode, runs_shown):
+    with w["db"].connection() as conn:
+        seed_generator(conn)  # MONTHLY-REPORT-EMAIL-2650: a report without any generator leaves the section out (no_data)
     save = w["c"].put(f"{API}/insights/settings", json={"settings": {"report": {"generator_runs": mode}}})
     assert save.status_code == 200
     g = _report(w)["data"]["generator"]

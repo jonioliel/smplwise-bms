@@ -328,8 +328,8 @@ def test_a_section_with_nothing_measured_is_left_out_not_printed_empty(db):
     with db.connection(mode="read") as conn:
         m = br.build(conn, None, wanted, "2026-09", "he", NOW, allowed=lambda s: None)
     reasons = {o["section"]: o["reason"] for o in m["omitted"]}
-    assert reasons == {s: "no_data" for s in wanted if s != "summary"}, reasons
-    assert m["sections"] == [] and "summary" not in m["data"]
+    assert reasons == {s: "no_data" for s in wanted}, reasons  # the summary too: nothing to sum up is said, never just dropped
+    assert m["sections"] == [] and "summary" not in m["data"] and m["omitted"][0]["section"] == "summary"
 
 
 def _camera(conn, cid: str, channel: int, name: str, created: str = "2026-01-01T00:00:00Z") -> None:

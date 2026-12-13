@@ -38,6 +38,12 @@ The new sections use only data Arx already keeps:
 A section with nothing measured in the month is **omitted** with the reason `no_data` ("no data this month"). It is never printed
 as an empty table. Service requests are the exception: zero requests is a real answer.
 
+This applies to the sections that existed before 2.65 too:
+
+- A configured device with a quiet month still shows, for example a generator with no alerts.
+- A site with nothing configured for a section gets `no_data`.
+- When no section has data, the summary is omitted with `no_data` too. Before, it simply disappeared.
+
 Omitted reasons: `not_permitted`, `module_off`, `switch_off`, `no_data`.
 
 Charts are inline SVG and support the numbers; they do not replace them:
@@ -211,6 +217,11 @@ All runs are on the workstation, 13.12.2026, against the code in this commit unl
 | check | result |
 |---|---|
 | `pytest tests/test_monthly_report_email_2650.py` | 28 passed, 0 failed, 0 skipped (junit counts) |
+| related backend suite, 25 files, at `bcb674755` | 541 tests: 505 passed, 6 failed, 2 errors, 28 skipped. Triage below |
+| the 11 report files again, after the fixes (see the triage) | 3 files: 80 passed; 8 files: 89 tests, 88 passed + 1 expectation fixed, then that file 4 / 4 |
+| frontend unit `tests/unit-insights.spec.ts` | 13 passed |
+| `vite build` | exit 0 |
+| evidence `tests/evidence-insights.spec.ts`, desktop + mobile, 2 workers | 54 tests: 50 passed, 4 skipped (the two screenshot tests in both projects, without `SW_SHOTS_DIR`) |
 | `ruff check` on the changed backend files and tests | all checks passed |
 | `tsc --noEmit` (app, tests, scripts) | exit 0, 0 errors |
 | `eslint` on the 8 changed source files | 0 errors. The two spec files are outside the lint config (ignored pattern) |
@@ -229,5 +240,18 @@ NOT_RUN here:
 - the lab;
 - a real SMTP server (every send goes to a fake sender).
 
-The related backend suite, the frontend unit spec, the evidence spec and the screenshots are added below when they have run. They wait
-for the PC's shared heavy-job slots.
+Triage of the first suite run (every item is fixed or explained):
+
+- **Fixed in the code:** `test_every_requested_section_is_shown_or_omitted_with_a_reason`. When every section was `no_data`, the
+  summary vanished without a reason. It is now omitted with `no_data`.
+- **Fixed in the tests**, because `no_data` changed what they assumed:
+  - `test_the_runs_follow_the_setting` x3 seeded no generator, so the section is now left out. The test now seeds one generator.
+  - `test_the_report_states_the_covered_span_of_the_state_history` now also expects the summary in the omitted list.
+- **Workstation only:** `test_a_real_pdf_renders_through_the_child_with_hebrew[None|fpdf2]`.
+  - The render child runs with a scrubbed environment, and this PC's virtualenv has no fpdf2 (the add-on image has it).
+  - With a local fpdf2 put on the child's path by a scratch pytest plugin (not in the repository), both pass. They are in the 80 above.
+- **Not from this change:** `tests/test_bill_pdf.py::test_logo_refusals` x2 ERROR at setup.
+  - The test id holds a large PNG byte string, and pytest's `PYTEST_CURRENT_TEST` variable passes the Windows limit of 32767
+    characters.
+  - The file is unchanged here; this is Windows only.
+- **Skips:** all 28 are in `test_bill_pdf.py`: 25 need WeasyPrint, 2 need poppler (neither is on this PC), and 1 is POSIX only.

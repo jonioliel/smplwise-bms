@@ -291,6 +291,8 @@ def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: 
     shown = [s for s in wanted if s in data or (s == "summary" and data)]
     if "summary" in shown:
         data["summary"] = summary(data, lang)
+    elif "summary" in wanted:  # MONTHLY-REPORT-EMAIL-2650: nothing to sum up - said so, the summary never just disappears
+        omitted.insert(0, {"section": "summary", "reason": "no_data"})
     model: dict[str, Any] = {"v": 1, "lang": lang, "month": mo, "zone": str(tz), "from": lo, "to": hi, "generated": int(now_ts),
                              "sections": shown, "omitted": omitted, "data": data, "site": site_of(conn)}
     model["digest"] = digest(model)
