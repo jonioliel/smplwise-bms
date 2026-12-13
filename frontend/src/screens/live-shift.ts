@@ -146,7 +146,8 @@ export class LiveShift extends LitElement {
       .ico { inline-size: var(--sw-s-6); block-size: var(--sw-s-6); }
       .fig:not([data-lead]) { display: none; }
       .fig:first-child dd { font-size: var(--sw-fs-xl); }
-      .hand { --hv-lines: 5; }
+      /* the worst card (long notes, ten items, readers) fits a 390 x 844 phone under the pane switch without scrolling */
+      .hand { --hv-lines: 4; padding: var(--sw-s-3); gap: var(--sw-s-2); }
     }
   `];
 

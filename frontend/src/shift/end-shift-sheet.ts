@@ -50,9 +50,10 @@ export class ShiftEndSheet extends LitElement {
     }
     /* a fixed height (review M3): the sheet never grows with the notes */
     textarea { block-size: 7.5rem; resize: none; line-height: 1.5; }
+    /* a phone (390 x 844): the worst case (2,000 characters, a full page of two-line rows) fits the bottom sheet without scrolling */
     @media (max-width: 47.9375em) {
-      form { gap: var(--sw-s-3); }
-      textarea { block-size: 5.5rem; }
+      form { gap: var(--sw-s-2); }
+      textarea { block-size: 5rem; }
       .start > .lbl { display: none; }
     }
     textarea:focus-visible, input.new:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
