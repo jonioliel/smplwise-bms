@@ -64,7 +64,7 @@ NOTE_HE = {
     "quality_cbr": "איכות קיימת רק בקצב משתנה; נשארה כמו שהיא.",
     # PROVISION-H265-PROFILES-2640
     "smart_codec_codec": "ל־Smart codec אין גרסה בקידוד החדש; הוא יכובה.",
-    "out_of_range": "הערך הנוכחי מחוץ לטווח שהמצלמה מפרסמת. Arx לא משנה אותו, אבל המקליט עשוי להתאים אותו; השינוי יירשם והביטול יחזיר את הערך הזה בדיוק.",
+    "out_of_range": "הערך הנוכחי מחוץ לטווח שהמצלמה מפרסמת. Arx לא משנה אותו, אבל ה־NVR עשוי לשנות אותו; השינוי יירשם, והביטול ינסה להחזיר את הערך הקודם (ה־NVR עשוי לסרב, והביטול יציג זאת).",
 }
 SKIP_HE = {
     "capabilities_unreadable": "ה־NVR אינו מפרסם את יכולות הזרם.",
@@ -411,9 +411,9 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
 
 def _held_out_of_range(current: dict[str, Any], options: dict[str, Any], changes: dict[str, Any]) -> list[dict[str, Any]]:
     """PROVISION-H265-PROFILES-2640: the values this change leaves as they are although they sit outside the range the device publishes
-    (the NMC main streams: 4096 kbps under a published maximum of 3072). Arx re-sends them unchanged; the recorder may adjust one when
-    the codec changes - the preview says so (`notes[].kind = "warn"`), the write records whatever the device did and the undo puts the
-    value back exactly."""
+    (the NMC main streams: 4096 kbps under a published maximum of 3072). Arx re-sends them unchanged; the NVR may adjust one when
+    the codec changes - the preview says so (`notes[].kind = "warn"`), the write records whatever the device did and the undo writes
+    the old value back (exactly, never clamped); the NVR may still refuse it, and the undo then says so (it never reports success)."""
     out: list[dict[str, Any]] = []
     for name in nvr_settings._HELD_RANGE_FIELDS:
         bounds, now = options.get(name), current.get(name)

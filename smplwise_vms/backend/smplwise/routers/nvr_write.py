@@ -805,11 +805,16 @@ def _rollback_gate(change_id: str, principal: Principal = Depends(current_princi
 
 @router.post("/nvr/changes/{change_id}/rollback", status_code=201, openapi_extra={"requestBody": {"required": False, "content": {"application/json": {"schema": {
     "type": "object", "properties": {"confirm": {"type": "boolean", "enum": [True], "description": "required for a stream_encoding change (CR-020 S2)"},
+                                     "restore_remaining": {"type": "boolean", "description": "stream_encoding: the operator's explicit 'restore the remaining "
+                                                           "values' - writes exactly the recorded before-values still missing, unconfirmed ones included "
+                                                           "(PROVISION-H265-PROFILES-2640)"},
                                      "force": {"type": "boolean", "description": "any other change: undo although the device no longer holds what the change left "
                                                "(409 changed_since) or the change was undone already (409 already_rolled_back) (CAST-RELAY-HARDEN-2540)"}}}}}}})
 def rollback_change(change_id: str, request: Request, principal: Principal = Depends(_rollback_gate), raw: bytes = Depends(_raw_body),
                     conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Undo. stream_encoding: nvr.configure + camera, body {"confirm": true}, 201 {change, stream, rollback_of, reboot_required}."""
+    """Undo. stream_encoding: nvr.configure + camera, body {"confirm": true} (+ `"restore_remaining": true`, the explicit action that also
+    writes back values recorded as unconfirmed), 201 {change, stream, rollback_of, device_changed, not_restored, reboot_required}; 409
+    `nvr_partially_restored` {remaining, unconfirmed} while recorded before-values are still missing."""
     r = nvr_write.get_change(conn, change_id)
     if not r:
         raise ApiError(404, "not_found", "השינוי לא נמצא.")
@@ -823,7 +828,7 @@ def rollback_change(change_id: str, request: Request, principal: Principal = Dep
                                               _rid(request), action="nvr.rollback")
         settings = settings_of(request)
         ensure_nvr(settings)
-        return nvr_settings.rollback_stream(conn, settings, principal, r, request_id=_rid(request))
+        return nvr_settings.rollback_stream(conn, settings, principal, r, request_id=_rid(request), remaining=body.get("restore_remaining") is True)
     body = json_body(raw)
     force = isinstance(body, dict) and body.get("force") is True  # CAST-RELAY-HARDEN-2540: only the literal true; any other body as before
     with unlocked(conn):

@@ -144,7 +144,10 @@ Only the fields being changed; at least one. Answer 200:
 `device_changed` (PROVISION-H265-PROFILES-2640): the encoding fields the DEVICE changed although the request did not name them,
 `{field: [before, after]}` from the etag-checked reading before the write and the verified one after it (e.g. a recorder that pulls
 the bitrate into the new codec's range on a codec switch). They join the change's `fields` (so the change log shows them and the undo
-puts them back), the row's note says so (`nvr.device_changed`), and the outcome audit row names them (`device_fields`).
+writes them back), the row's note says so (`nvr.device_changed`), and the outcome audit row names them (`device_fields`).
+Window (safety review 2026-12-13, finding 5): a foreign change made between the pre-write read and the verify read (about a second)
+cannot be told apart and is recorded the same way. It is never reverted silently - the change-log row lists it and only the
+operator's undo of that change writes it back. A write whose outcome is unknown has no such bound: see the unconfirmed entries (§3.5).
 
 Validation, in this order, all **before** any device write:
 
@@ -198,6 +201,32 @@ the codec back but finds a bitrate / GOP moved again by the codec switch complet
 (no codec change; its own pending row, audit `phase:"attempt"` with `completes: <first row>`, note `nvr.rollback_rest`); applied,
 the first row is `applied` too and the change `rolled_back`. A `diverged` answer names the fields the device did not take
 (`details.not_applied`).
+
+PROVISION-H265-PROFILES-2640, safety review 2026-12-13 - what the undo writes, and when it is done:
+- A change's `fields` hold `[from, to]` entries (the fields asked for, and the device's own changes during a CONFIRMED write) and,
+  from the janitor's settle of a write whose outcome was unknown (`diverged`), `{"from", "to", "unconfirmed": true}` entries: the
+  other encoding fields that read differently than right before the write - "changed during an unclear write, not confirmed as ours"
+  (note `nvr.unclear_changed`, settle audit `unconfirmed_fields`). The same holds for the bulk path (`unknown_diverged`, §3.7/3.8);
+  undo-all never touches such an item (it undoes `applied` items only).
+- Never written back: a value that was None before, `b_frames`, a field the stream's document no longer carries (the CBR bitrate
+  excepted, inserted with the switch back to CBR). The undo writes the rest (codec and smart codec still go back) and is classified
+  on what it wrote; the values it could not put back and that still differ are `not_restored` - in the answer
+  (`{field: [now, before]}`), in the undo row's `fields` as `{"from", "to", "not_restored": true}`, its note (`nvr.not_restored`)
+  and its outcome audit row.
+- Unconfirmed values are not written back by the undo itself. While one of them (or a `[from, to]` value a completing write did not
+  get back) still differs, the change is NOT `rolled_back`: it keeps its status, gets `error: "partially_restored"`, and the answer
+  is 409 `nvr_partially_restored` with `details: {rollback_of, remaining: {field: [now, before]}, unconfirmed: [names],
+  not_restored?, change_id?}`.
+- "החזרת הערכים הנותרים": `POST .../rollback` with `{"confirm": true, "restore_remaining": true}` - the operator's explicit, confirmed
+  action - writes exactly the recorded before-values still missing (unconfirmed ones included) with `restore`; authorized, audited
+  (`remaining: true`), behind the write switch and the batch lock like any write; note `nvr.rollback_remaining`.
+- Resume (finding 3): when the stream's etag equals the `etag_after` of an earlier undo row of the same change (a completing write
+  refused, a restart between the two writes, a deadline), the undo continues from there instead of answering `stale`: one write of
+  the bitrate / GOP still missing (or, with `restore_remaining`, every remaining value); audit `resumes: <that row>`. Anything else
+  missing is still `stale`.
+- The completing write passes the batch lock, the permission and the pending check again (finding 4). When it applies, the earlier
+  `diverged` undo row whose values the stream now shows becomes `applied`, with its own audit row (`phase: "complete"`, finding 7).
+- An undo that puts smart codec back writes the token the stream had (Provision-ISR `h265smart` stays `h265smart`, finding 6).
 
 ### 3.7 The same change on many cameras (S2 phase C, backend 2026-10-03)
 
@@ -508,6 +537,7 @@ The next discovery run (every 10 min) re-reads everything anyway.
 | 422 | `batch_field_not_allowed` / `batch_target_not_allowed` | §3.7: a change other than `{"svc": false}` / a target that is not an H.264 main stream with SVC on |
 | 409 | `nvr_busy` / `nvr_not_supported` / `nvr_rejected` / `nvr_no_effect` | §5.2 |
 | 409 | `not_rollbackable` | removal, or a change without a `before` document |
+| 409 | `nvr_partially_restored` | §3.5: an undo left recorded before-values missing (`details.remaining`, `unconfirmed`); "החזרת הערכים הנותרים" writes them |
 | 409 | `channel_slots_full` | add: no free InputProxy slot |
 | 422 | `validation` | body shape |
 | 422 | `confirm_required` | `confirm` missing / false, or `confirm_name` mismatch |

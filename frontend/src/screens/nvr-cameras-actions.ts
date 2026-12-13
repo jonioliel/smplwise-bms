@@ -38,10 +38,11 @@ export async function runWrite(cameraId: string, stream: StreamEncoding, changes
   }
 }
 
-/** The undo: the press on the toast / the list's "בטל" IS the confirmation, so `confirm: true` goes with it (the adapter sends it). */
-export async function runUndo(changeId: string): Promise<ActionResult> {
+/** The undo: the press on the toast / the list's "בטל" IS the confirmation, so `confirm: true` goes with it (the adapter sends it).
+ * `remaining`: "החזרת הערכים הנותרים", after its own confirmation dialog (PROVISION-H265-PROFILES-2640). */
+export async function runUndo(changeId: string, remaining = false): Promise<ActionResult> {
   try {
-    const r: UndoResult = await nvrSettings().undo(changeId);
+    const r: UndoResult = await nvrSettings().undo(changeId, remaining);
     return { ok: true, stream: r.stream, change: r.change, rebootRequired: r.reboot_required, kind: 'undo', unchanged: false };
   } catch (err) {
     return failed(err, true);

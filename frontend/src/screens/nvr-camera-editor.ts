@@ -20,7 +20,9 @@ import {
   invalidFields,
   lastChanges,
   lockedBy,
+  partiallyRestored,
   reconcile,
+  remainingChanges,
   shownFields,
   undoable,
   type ConfirmModel,
@@ -39,6 +41,12 @@ const SAVE_LINE = {
   invalid: tr('יש לבחור ערך תקין'),
   nothing: tr('אין שינויים לשמירה.'),
   failed: tr('השינוי לא נשמר. נסו שוב.'),
+} as const;
+
+/** PROVISION-H265-PROFILES-2640 (safety review): the change-log mark of a value recorded as an object (see `changeFields`). */
+const MARK_HE = {
+  unconfirmed: tr('לא אושר שזה שלנו'),
+  not_restored: tr('לא הוחזר'),
 } as const;
 
 /**
@@ -71,6 +79,8 @@ export class NvrCameraEditor extends LitElement {
   @state() private line = '';
   @state() private history: StreamChange[] | null = null;
   private pending: EncodingChanges | null = null;
+  /** PROVISION-H265-PROFILES-2640: the change whose "החזרת הערכים הנותרים" waits for the confirmation (instead of a write). */
+  private pendingRemaining: string | null = null;
   /** Sequence guards: a late answer of an older request never overwrites a newer one (history and options separately). */
   private hseq = 0;
   private oseq = 0;
@@ -209,6 +219,15 @@ export class NvrCameraEditor extends LitElement {
     li sw-button {
       grid-column: 2;
       grid-row: 1 / span 2;
+    }
+    li sw-button.rest {
+      grid-column: 1 / -1;
+      grid-row: auto;
+      justify-self: start;
+    }
+    .mark {
+      color: var(--sw-text-3);
+      font-size: var(--sw-fs-xs);
     }
     bdi {
       direction: ltr;
@@ -424,8 +443,11 @@ export class NvrCameraEditor extends LitElement {
     const cam = this.camera;
     const s = this.stream;
     const changes = this.pending;
+    const remaining = this.pendingRemaining;
     this.confirm = null;
     this.pending = null;
+    this.pendingRemaining = null;
+    if (remaining) return void (await this.undo(remaining, true));
     if (!cam?.camera_id || !s || !changes) {
       this.line = SAVE_LINE.gone;
       return;
@@ -443,12 +465,21 @@ export class NvrCameraEditor extends LitElement {
     }
   }
 
-  private async undo(id: string) {
+  private async undo(id: string, remaining = false) {
     this.busy = true;
     this.line = '';
-    const r = await runUndo(id);
+    const r = await runUndo(id, remaining);
     this.busy = false;
     this.result(r);
+  }
+
+  /** "החזרת הערכים הנותרים" of a partially restored change: its own confirmation, listing the values that go back (unconfirmed ones included). */
+  private askRemaining(c: StreamChange) {
+    const s = this.stream;
+    if (!s || !this.camera) return;
+    this.pending = null;
+    this.pendingRemaining = c.id;
+    this.confirm = { ...confirmModel(this.camera.name, s, remainingChanges(c, s)), heading: tr('להחזיר את הערכים הנותרים?'), confirmLabel: tr('החזר') };
   }
 
   private result(r: ActionResult) {
@@ -537,9 +568,15 @@ export class NvrCameraEditor extends LitElement {
       <summary>${tr('שינויים אחרונים')}</summary>
       <ol>${list.map(
         (c) => html`<li data-change=${c.id} data-status=${c.status}>
-          <span class="when">${this.when(c.created_at)} · ${STATUS_HE[c.status] ?? c.status}</span>
-          <span class="what">${changeFields(c).map((x) => html`<span>${fieldName(x.field)} <bdi>${x.from}</bdi> ${changeArrow()} <bdi>${x.to}</bdi></span>`)}</span>
+          <span class="when">${this.when(c.created_at)} · ${partiallyRestored(c) ? tr('בוטל חלקית') : (STATUS_HE[c.status] ?? c.status)}</span>
+          <span class="what">${changeFields(c).map(
+            (x) =>
+              html`<span data-mark=${x.mark ?? nothing}>${fieldName(x.field)} <bdi>${x.from}</bdi> ${changeArrow()} <bdi>${x.to}</bdi>${x.mark ? html` <span class="mark">${MARK_HE[x.mark]}</span>` : nothing}</span>`,
+          )}</span>
           ${last && last.id === c.id ? html`<sw-button size="sm" data-nvr-undo-change ?disabled=${this.busy} @click=${() => void this.undo(c.id)}>${tr('בטל')}</sw-button>` : nothing}
+          ${partiallyRestored(c)
+            ? html`<sw-button size="sm" class="rest" data-nvr-restore-remaining ?disabled=${this.busy} @click=${() => this.askRemaining(c)}>${tr('החזרת הערכים הנותרים')}</sw-button>`
+            : nothing}
         </li>`,
       )}</ol>
     </details>`;
@@ -563,7 +600,7 @@ export class NvrCameraEditor extends LitElement {
             <sw-button slot="footer" variant="ghost" data-nvr-editor-cancel @click=${this.close}>${tr('ביטול')}</sw-button>
             <sw-button slot="footer" variant="primary" data-nvr-editor-save ?disabled=${!dirty || !valid || this.busy || !this.optsFit} @click=${this.save}>${tr('שמור')}</sw-button>`
         : nothing}
-      <nvr-confirm .model=${this.confirm} @confirm=${() => void this.confirmed()} @cancel=${() => ((this.confirm = null), (this.pending = null))}></nvr-confirm>
+      <nvr-confirm .model=${this.confirm} @confirm=${() => void this.confirmed()} @cancel=${() => ((this.confirm = null), (this.pending = null), (this.pendingRemaining = null))}></nvr-confirm>
     </sw-drawer>`;
   }
 }

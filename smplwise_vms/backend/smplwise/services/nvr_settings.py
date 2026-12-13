@@ -354,7 +354,7 @@ def _not_allowed(name: str, allowed: Any = None) -> ApiError:
                        extra={"allowed": allowed} if allowed is not None else None)
 
 
-_KEPT_HE = {"profile": "הפרופיל הנוכחי אינו נתמך", "resolution": "הרזולוציה הנוכחית אינה נתמכת", "smart_codec": "Smart codec אינו קיים"}
+_KEPT_HE = {"profile": "הפרופיל הנוכחי אינו נתמך", "resolution": "הרזולוציה הנוכחית אינה נתמכת"}
 # PROVISION-H265-PROFILES-2640: range fields whose CURRENT value may sit outside the range the device publishes (the NMC main streams:
 # 4096 kbps under a published maximum of 3072) - asking for the value the stream already holds is a no-op, never a refusal
 _HELD_RANGE_FIELDS = ("bitrate_kbps", "gop")
@@ -372,7 +372,11 @@ def smart_offered(options: dict[str, Any], codec: Any) -> bool:
 
 
 def _kept_not_allowed(name: str, codec: str, allowed: Any) -> ApiError:
-    """A value the stream keeps through a codec change that the new codec does not offer: the person must choose one."""
+    """A value the stream keeps through a codec change that the new codec does not offer: the person must choose one (smart codec:
+    turn it off - the only other value)."""
+    if name == "smart_codec":
+        return field_error(tpl("Smart codec אינו קיים בקידוד {codec}. כבו את Smart codec ושמרו שוב.", codec=codec), [name], code="value_not_allowed",
+                           legacy={"field": name}, extra={"codec": codec, "allowed": allowed})
     return field_error(tpl("{kept_he} בקידוד {codec}. בחרו ערך אחר ושמרו שוב.", kept_he=_KEPT_HE[name], codec=codec), [name], code="value_not_allowed", legacy={"field": name}, extra={"codec": codec, "allowed": allowed})
 
 
@@ -506,7 +510,12 @@ def device_changed(before: dict[str, Any] | None, after: dict[str, Any], fields:
     """PROVISION-H265-PROFILES-2640: the encoding fields the DEVICE changed although the write did not name them - {field: [before,
     after]} from the reading right before the write (`before`, the etag-checked snapshot) and the verified reading after it. A codec
     switch may move the bitrate into the new codec's range, smart codec may reset the GOP: such a value is recorded with the change
-    (its `fields`), shown in the change log and the answer, and put back by the undo exactly - never lost silently."""
+    (its `fields`), shown in the change log and the answer, and written back by the undo with its exact old value (never clamped; the
+    device may still refuse it, and the undo then reports what is missing) - never lost silently. Window (safety review finding 5): a
+    foreign change made between the pre-write read and the verify read (about a second) cannot be told apart and is recorded here as the
+    device's own. It is never reverted silently: the change-log row lists it and only the operator's undo of THAT change (its one
+    confirmation) writes it back. A write whose outcome is unknown has no such window bound - its other changes are recorded as
+    unconfirmed (`unconfirmed_changes`) and need the separate explicit "restore the remaining values"."""
     if not before:
         return {}
     return {name: [field_value(before, name), field_value(after, name)] for name in WRITE_FIELDS
@@ -516,6 +525,81 @@ def device_changed(before: dict[str, Any] | None, after: dict[str, Any], fields:
 def not_applied(parsed: dict[str, Any], fields: dict[str, list[Any]]) -> list[str]:
     """The fields of a change that do not show their new value in `parsed` (a diverged write or undo: what the device did not take)."""
     return sorted(n for n, ft in fields.items() if not _same(field_value(parsed, n), ft[1]))
+
+
+# PROVISION-H265-PROFILES-2640 (safety review 2026-12-13): what an undo may write back, and what it leaves for the operator.
+# A change's `fields` hold two kinds of entries: `[from, to]` - the fields the change asked for and the fields the device changed
+# itself during a CONFIRMED write (the undo puts them back) - and `{"from", "to", "unconfirmed": true}` - fields that changed while a
+# write's outcome was unknown (the janitor's settle): not provably ours, so never reverted by the undo itself, only by the operator's
+# explicit "restore the remaining values" (`rollback_stream(remaining=True)`). An undo row may carry `{"from", "to", "not_restored": true}`:
+# a recorded value that cannot be written back (no value before, B-frames, a field the stream no longer has) and still differs.
+PARTIAL = "partially_restored"  # nvr_changes.error of a change whose undo left recorded before-values behind (status stays)
+NOT_WRITTEN_BACK = ("b_frames",)  # no adapter writes it (Hikvision refuses it, Provision-ISR has none)
+
+
+def _list_entry(v: Any) -> bool:
+    return isinstance(v, list) and len(v) == 2
+
+
+def _unconfirmed_entry(v: Any) -> bool:
+    return isinstance(v, dict) and v.get("unconfirmed") is True
+
+
+def unconfirmed_changes(before: dict[str, Any] | None, now: dict[str, Any], fields: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The encoding fields a write did not name that read differently now than right before it, as unconfirmed entries - recorded by
+    the settle of a write whose outcome was unknown (they may be the device's side effect or someone else's change)."""
+    if not before:
+        return {}
+    return {name: {"from": field_value(before, name), "to": field_value(now, name), "unconfirmed": True} for name in WRITE_FIELDS
+            if name not in fields and not _same(field_value(before, name), field_value(now, name))}
+
+
+def _restorable(name: str, target: Any, parsed: dict[str, Any], targets: dict[str, Any]) -> bool:
+    """Whether an undo can write `target` back into `name` on the stream as `parsed` shows it: never None (the field had no value),
+    never B-frames, never a field the stream's document does not carry (except the CBR bitrate, inserted with a switch back to CBR)."""
+    if name in NOT_WRITTEN_BACK or name not in WRITE_FIELDS or target is None:
+        return False
+    if name in (parsed.get("fields") or {}):
+        return name == "bitrate_kbps" and targets.get("bitrate_mode") == "CBR"
+    return True
+
+
+def undo_remaining(original: dict[str, Any], parsed: dict[str, Any]) -> tuple[dict[str, list[Any]], dict[str, list[Any]], dict[str, list[Any]]]:
+    """The recorded before-values of a change that the stream (`parsed`) does not show, each `{field: [shown now, before]}`:
+    (`ours` - list entries an undo writes back, `unconfirmed` - entries only the operator's explicit action writes back,
+    `lost` - entries of either kind that cannot be written back at all)."""
+    want: dict[str, Any] = {}
+    kinds: dict[str, str] = {}
+    for k, v in original.items():
+        if _list_entry(v):
+            want[k], kinds[k] = v[0], "ours"
+        elif _unconfirmed_entry(v):
+            want[k], kinds[k] = v.get("from"), "unconfirmed"
+    out: dict[str, dict[str, list[Any]]] = {"ours": {}, "unconfirmed": {}, "lost": {}}
+    for k, before in want.items():
+        now = field_value(parsed, k)
+        if _same(now, before):
+            continue
+        out[kinds[k] if _restorable(k, before, parsed, want) else "lost"][k] = [now, before]
+    return out["ours"], out["unconfirmed"], out["lost"]
+
+
+def _loads_fields(raw: Any) -> dict[str, Any]:
+    try:
+        value = json.loads(raw or "{}")
+    except (ValueError, TypeError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _parse_before(before_xml: Any, parse: Callable[[str], dict[str, Any]] | None = None) -> dict[str, Any] | None:
+    """A stored stream element (`before_xml`) parsed by the adapter's own parser (else the ISAPI one); None when unreadable."""
+    if not before_xml:
+        return None
+    try:
+        return (parse or nvr.parse_stream_element)(str(before_xml))
+    except (ApiError, ET.ParseError, ValueError):
+        return None
 
 
 def refresh_registry(conn: sqlite3.Connection, camera_id: str | None, role: str, element: str, adapter: Any = None) -> None:
@@ -666,23 +750,54 @@ def _forget_options(adapter: Any, stream_ref: str) -> None:
         forget(stream_ref)
 
 
-def _device_note(conn: sqlite3.Connection, cid: str) -> Any:
-    """The change row's note once the device also changed fields nobody asked for: "the recorder also changed..." (alone, or after the
-    row's own note, e.g. an undo's "Undo of ..."). Stored language-neutral (I18N-SYSNOTES-2630)."""
+def _row_note(conn: sqlite3.Connection, cid: str) -> Any:
     row = conn.execute("SELECT note, note_i18n FROM nvr_changes WHERE id = ?", (cid,)).fetchone()
-    old = sysnote.restore(row["note"], row["note_i18n"], ("nvr",)) if row is not None and row["note"] else None
-    return sysnote.note("nvr.device_changed_after", note=old) if old else sysnote.note("nvr.device_changed")
+    return sysnote.restore(row["note"], row["note_i18n"], ("nvr",)) if row is not None and row["note"] else None
+
+
+def _note_after(old: Any, key: str) -> Any:
+    """A note `key` ("the NVR also changed...", "values changed during an unclear write...") alone, or after the row's own note (e.g.
+    an undo's "Undo of ...") as `key_after`. Stored language-neutral (I18N-SYSNOTES-2630)."""
+    return sysnote.note(key + "_after", note=old) if old else sysnote.note(key)
+
+
+def _note_columns(note: Any) -> tuple[Any, Any]:
+    return (sysnote.plain(note), sysnote.dumps(note)) if note is not None else (None, None)
+
+
+def not_restored(kept: dict[str, list[Any]] | None, parsed: dict[str, Any]) -> dict[str, list[Any]]:
+    """Of the values an undo could not write back (`kept`, {field: [shown, before]}), those the stream still does not show after it
+    ({field: [shown now, before]}); a value the device put back by itself (e.g. no quality under CBR) is not listed."""
+    return {k: [field_value(parsed, k), v[1]] for k, v in (kept or {}).items() if not _same(field_value(parsed, k), v[1])}
+
+
+def _finish_undo(conn: sqlite3.Connection, orig_id: str, parsed: dict[str, Any]) -> dict[str, list[Any]]:
+    """An undo of `orig_id` left the device changed (`parsed`, its verified reading). The change is `rolled_back` only when the stream
+    shows every recorded before-value that can be written back; otherwise it keeps its status and is marked `partially_restored`, and
+    the values still missing are returned ({field: [shown, before]}) - an unconfirmed one is put back only by the operator's explicit
+    "restore the remaining values". Values that cannot be written back at all never hold the change open (they are reported)."""
+    row = conn.execute("SELECT fields_json FROM nvr_changes WHERE id = ?", (orig_id,)).fetchone()
+    ours, unconfirmed, _lost = undo_remaining(_loads_fields(row["fields_json"]) if row is not None else {}, parsed)
+    rest = {**ours, **unconfirmed}
+    if rest:
+        conn.execute("UPDATE nvr_changes SET error = ? WHERE id = ? AND status IN ('applied', 'diverged')", (PARTIAL, orig_id))
+    else:
+        conn.execute("UPDATE nvr_changes SET status = 'rolled_back', error = CASE WHEN error = ? THEN NULL ELSE error END WHERE id = ? AND status IN ('applied', 'diverged')",
+                     (PARTIAL, orig_id))
+    return rest
 
 
 def _record_outcome(conn: sqlite3.Connection, principal: Any, *, cid: str, action: str, camera_id: str, role: str, base: dict[str, Any], fields: dict[str, list[Any]],
                     outcome: Any, error: ApiError | None, request_id: str | None, rollback_of: str | None = None, adapter: Any = None,
-                    before: dict[str, Any] | None = None) -> tuple[dict[str, Any], str, Any]:
+                    before: dict[str, Any] | None = None, kept: dict[str, list[Any]] | None = None) -> tuple[dict[str, Any], str, Any]:
     """Phase 4 in one transaction: the change row, the outcome audit row, the registry. Returns (row, status, verified).
     Every UPDATE is guarded by `status = 'pending'`: when the janitor settled the row meanwhile (review L5) the request
     records nothing more - no second outcome audit row, no registry write - and answers with the janitor's verdict.
     PROVISION-H265-PROFILES-2640: `before` (the etag-checked reading the write was built on) lets the outcome record the fields the
-    device changed on its own (`device_changed`): they join the row's `fields` (so the undo restores them), the row gets a note and
-    the audit row names them (`device_fields`)."""
+    device changed on its own (`device_changed`): they join the row's `fields` (so the undo tries to put them back), the row gets a
+    note and the audit row names them (`device_fields`). `kept` (an undo): recorded values it could not write back ({field: [shown,
+    before]}); those still differing after the write are recorded as `not_restored` entries, in the note and in the audit row. An undo
+    that left the device changed settles the change it undid (`_finish_undo`)."""
     if error is not None:
         if error.details.get("outcome") == "unknown":
             error.retryable = False  # review M2: an unknown device outcome is never retried by a client
@@ -702,25 +817,34 @@ def _record_outcome(conn: sqlite3.Connection, principal: Any, *, cid: str, actio
     side = device_changed(before, verified.parsed, fields) if status in ("applied", "diverged") else {}
     if status != "no_effect":
         _forget_options(adapter, verified.stream_ref)
-    note = _device_note(conn, cid) if side else None
-    note_text, note_json = (sysnote.plain(note), sysnote.dumps(note)) if note is not None else (None, None)
+    lost = not_restored(kept, verified.parsed) if status != "no_effect" else {}
+    note = None
+    if side or lost:
+        note = _row_note(conn, cid)
+        if side:
+            note = _note_after(note, "nvr.device_changed")
+        if lost:
+            note = _note_after(note, "nvr.not_restored")
+    note_text, note_json = _note_columns(note)
+    marks = {k: {"from": v[0], "to": v[1], "not_restored": True} for k, v in lost.items() if k not in side}
     if not conn.execute(
         "UPDATE nvr_changes SET status = ?, error = ?, after_xml = ?, etag_after = ?, device_status = ?, reboot_required = ?, fields_json = ?,"
         " note = COALESCE(?, note), note_i18n = CASE WHEN ? IS NULL THEN note_i18n ELSE ? END WHERE id = ? AND status = 'pending'",
         (status, None if status == "applied" else status, verified.element, verified.etag, outcome.device_status, 1 if outcome.reboot_required else 0,
-         json.dumps({**fields, **side}), note_text, note_text, note_json, cid),
+         json.dumps({**fields, **side, **marks}), note_text, note_text, note_json, cid),
     ).rowcount:
         row = conn.execute("SELECT * FROM nvr_changes WHERE id = ?", (cid,)).fetchone()
         return change_row(row), str(row["status"]), verified
     if status != "no_effect":
         refresh_registry(conn, camera_id, role, verified.element, adapter)
-    if status == "applied" and rollback_of:
-        conn.execute("UPDATE nvr_changes SET status = 'rolled_back' WHERE id = ? AND status IN ('applied', 'diverged')", (rollback_of,))
+    if rollback_of and status in ("applied", "diverged"):
+        _finish_undo(conn, rollback_of, verified.parsed)
     audit(conn, actor=principal, action=action, decision="allowed" if status == "applied" else "denied", resource_type="camera", resource_id=camera_id,
           reason=None if status == "applied" else status, request_id=request_id,
           details={"phase": "outcome", **base, "fields": fields, "change_id": cid, "status": status, "device_status": outcome.device_status,
                    "reboot_required": outcome.reboot_required, **({"device_fields": side} if side else {}),
                    **({"not_applied": not_applied(verified.parsed, fields)} if status == "diverged" else {}),
+                   **({"not_restored": lost} if lost else {}),
                    **({"rollback_of": rollback_of} if rollback_of else {})})
     return change_row(conn.execute("SELECT * FROM nvr_changes WHERE id = ?", (cid,)).fetchone()), status, verified
 
@@ -732,7 +856,7 @@ def _raise_for(status: str, error: ApiError | None, cid: str, verified: Any = No
     if status in ("no_effect", "failed"):  # "failed": the janitor settled the row meanwhile and found the old values
         raise ApiError(409, "nvr_no_effect", "ה־NVR אישר את הכתיבה אבל לא שינה את ההגדרה.", details={"change_id": cid})
     if status == "diverged":
-        # PROVISION-H265-PROFILES-2640: which fields the device did not take (e.g. an undo whose bitrate the recorder would not put back)
+        # PROVISION-H265-PROFILES-2640: which fields the device did not take (e.g. an undo whose bitrate the NVR would not put back)
         missing = not_applied(verified.parsed, fields) if verified is not None and fields else []
         raise ApiError(409, "nvr_diverged", "ה־NVR שינה רק חלק מההגדרות. בדקו את הזרם.", details={"change_id": cid, **({"not_applied": missing} if missing else {})})
 
@@ -812,24 +936,37 @@ def write_stream(conn: sqlite3.Connection, settings: Settings, principal: Any, c
     rec, status, verified = _record_outcome(conn, principal, cid=cid, action="nvr.stream.write", camera_id=camera_id, role=str(base["role"]), base=base,
                                             fields=fields, outcome=outcome, error=error, request_id=request_id, adapter=adapter, before=snap.parsed)
     _raise_for(status, error, cid, verified, fields)
-    # PROVISION-H265-PROFILES-2640: `device_changed` - fields the device changed on its own (recorded with the change; the undo restores them)
+    # PROVISION-H265-PROFILES-2640: `device_changed` - fields the device changed on its own (recorded with the change; the undo writes them back)
     return {"change": rec, "stream": stream_from_parsed(verified.parsed, opts), "applied_fields": sorted(fields), "unchanged_fields": unchanged,
             "device_changed": device_changed(snap.parsed, verified.parsed, fields), "reboot_required": bool(outcome.reboot_required)}
 
 
 def rollback_stream(conn: sqlite3.Connection, settings: Settings, principal: Any, orig: sqlite3.Row, *, request_id: str | None = None,
-                    batch: tuple[str, int] | None = None, adopt: str | None = None, authorize: Callable[[sqlite3.Connection], None] | None = None) -> dict[str, Any]:
+                    batch: tuple[str, int] | None = None, adopt: str | None = None, authorize: Callable[[sqlite3.Connection], None] | None = None,
+                    remaining: bool = False) -> dict[str, Any]:
     """API 3.5: undo of an applied `stream_encoding` change - a write of its own (same two phases), allowed only while the
     stream still shows exactly what the change left (etag of its `after`). The caller has checked `nvr.configure` at
     installation scope and on the change's camera, and `confirm`.
 
     Security review (2026-10-04, finding 1): the undo document is built from the CURRENT device reading with only the
     fields this change modified put back (`stream_document`), never the stored whole `before_xml` - a field someone else
-    changed meanwhile (e.g. the bitrate, when an unknown outcome was settled as `diverged`) is never silently reverted."""
+    changed meanwhile (e.g. the bitrate, when an unknown outcome was settled as `diverged`) is never silently reverted.
+
+    PROVISION-H265-PROFILES-2640 (safety review 2026-12-13):
+    - only values that CAN be written back are written: never None (the field had no value), never B-frames, never a field the stream
+      no longer carries - those are reported (`not_restored` in the answer, the undo row and its audit row) and the undo is judged on
+      the fields it wrote (codec and smart codec still go back);
+    - values recorded as unconfirmed (changed during a write whose outcome was unknown) are not written back by the undo; while one of
+      them still differs the change is NOT `rolled_back`: it is marked `partially_restored` and the answer is 409
+      `nvr_partially_restored` listing the remaining values. `remaining=True` (the operator's explicit, confirmed "restore the remaining
+      values") writes exactly the recorded before-values still missing - authorized, audited, behind the write switch and the batch lock;
+    - resume: when the stream shows exactly what an earlier undo row of this change left (its etag_after - a completing write refused,
+      a restart between the two writes, a deadline), the undo continues from there: only the bitrate / GOP still missing (or, with
+      `remaining`, every remaining value) - one write, never a repeat of the codec switch."""
     if orig["kind"] != KIND:
         raise ApiError(409, "not_rollbackable", "השינוי הזה אינו שינוי קידוד.")
     camera_id, stream_ref, rid = orig["camera_id"], orig["stream_ref"], orig["recorder_id"]
-    base = _details(rid, stream_ref, None, rollback_of=orig["id"], **_batch_details(batch))
+    base = _details(rid, stream_ref, None, rollback_of=orig["id"], **_batch_details(batch), **({"remaining": True} if remaining else {}))
     try:
         adapter = registry.adapter_for(conn, settings, rid)
         lock_key = batch_lock_key(adapter, rid)
@@ -847,68 +984,135 @@ def rollback_stream(conn: sqlite3.Connection, settings: Settings, principal: Any
         base["role"] = snap.parsed.get("role")
         if snap.parsed.get("channel") != cam["channel"]:
             raise ApiError(404, "not_found", "הזרם אינו שייך למצלמה הזו.", details={"stream_ref": stream_ref})
+        resume = None
         if snap.etag != orig["etag_after"]:
-            raise ApiError(409, "stale", "הזרם השתנה מאז השינוי, ולכן אי אפשר לבטל אותו.", details={"stream": stream_from_parsed(snap.parsed, opts)})
+            resume = _undo_row_at(conn, orig["id"], snap.etag)
+            if resume is None:
+                raise ApiError(409, "stale", "הזרם השתנה מאז השינוי, ולכן אי אפשר לבטל אותו.", details={"stream": stream_from_parsed(snap.parsed, opts)})
         if not opts.writable or opts.write_via is None:
             raise not_writable_error(opts, "ה־NVR אינו מפרסם את יכולות הזרם הזה, ולכן הביטול בוטל.")
-        try:
-            original = json.loads(orig["fields_json"] or "{}")
-        except ValueError:
-            original = {}
-        # from what the stream shows now back to the original values: for a diverged change only the fields the device
-        # really changed (the others already have their old value)
-        fields = {k: [field_value(snap.parsed, k), v[0]] for k, v in original.items()
-                  if isinstance(v, list) and len(v) == 2 and not _same(field_value(snap.parsed, k), v[0])}
+        original = _loads_fields(orig["fields_json"])
+        # from what the stream shows now back to the recorded values: for a diverged change only the fields the device really
+        # changed (the others already have their old value); every field the change recorded, the device's own changes of a
+        # confirmed write included, put back EXACTLY - never clamped into today's published range (`restore` lets them past the
+        # adapter's range check, the device still decides)
+        ours, unconfirmed, lost = undo_remaining(original, snap.parsed)
+        if remaining:
+            fields = {**ours, **unconfirmed}
+        elif resume is not None and ours and not set(ours) <= set(_HELD_RANGE_FIELDS):
+            raise ApiError(409, "stale", "הזרם השתנה מאז השינוי, ולכן אי אפשר לבטל אותו.", details={"stream": stream_from_parsed(snap.parsed, opts)})
+        else:
+            fields = ours
         if not fields:
-            raise ApiError(409, "not_rollbackable", "אי אפשר לבטל את השינוי הזה.")
-        # only our fields, on what the stream shows now - every field the change recorded, the device's own changes included
-        # (PROVISION-H265-PROFILES-2640: e.g. a bitrate the codec switch moved), put back EXACTLY: never clamped into today's published
-        # range (the device held these values before; `restore` lets them past the adapter's range check, the device still decides)
+            if unconfirmed:  # only values the operator must confirm are left: say so, and mark the change for the explicit action
+                conn.execute("UPDATE nvr_changes SET error = ? WHERE id = ? AND status IN ('applied', 'diverged')", (PARTIAL, orig["id"]))
+                raise _partial_error(_REMAINING_HE, orig["id"], unconfirmed, unconfirmed, lost)
+            raise ApiError(409, "not_rollbackable", "אי אפשר לבטל את השינוי הזה.", details={"not_restored": lost} if lost else None)
         restore = {k: v[1] for k, v in fields.items()}
-        document = _stream_document(adapter)(snap.element, restore)
+        document = _stream_document(adapter)(snap.element, {**restore, **_codec_hint(adapter, orig, restore)})
         if batch is None:
             batch_guard(conn, lock_key)
         if authorize is not None:
             authorize(conn)
         _clear_pending(conn, settings, rid, stream_ref)
+        note = sysnote.note("nvr.rollback_remaining" if remaining else "nvr.rollback_rest" if resume is not None else "nvr.rollback", id=orig["id"])
         cid = _insert_pending(conn, principal, rid=rid, camera_id=camera_id, stream_ref=stream_ref, path=f"{opts.write_via}:{stream_ref}", before=snap.element,
-                              after=document, fields=fields, etag_before=snap.etag, rollback_of=orig["id"], note=sysnote.note("nvr.rollback", id=orig["id"]), adopt=adopt)
+                              after=document, fields=fields, etag_before=snap.etag, rollback_of=orig["id"], note=note, adopt=adopt)
     except ApiError as exc:
         raise _refuse(conn, principal, "nvr.rollback", camera_id or "*", exc, base, request_id) from None
     audit(conn, actor=principal, action="nvr.rollback", decision="allowed", resource_type="camera", resource_id=camera_id, request_id=request_id,
-          details={"phase": "attempt", **base, "fields": fields, "change_id": cid})
+          details={"phase": "attempt", **base, "fields": fields, "change_id": cid, **({"resumes": resume["id"]} if resume is not None else {}),
+                   **({"not_restorable": lost} if lost else {})})
     outcome, error = _device_write(conn, adapter, stream_ref, snap.etag, document, opts.write_via, restore)
     rec, status, verified = _record_outcome(conn, principal, cid=cid, action="nvr.rollback", camera_id=camera_id, role=str(base["role"]), base=base,
                                             fields=fields, outcome=outcome, error=error, request_id=request_id, rollback_of=orig["id"], adapter=adapter,
-                                            before=snap.parsed)
+                                            before=snap.parsed, kept=lost)
     asked = fields
     rest = _undo_rest(status, error, fields, verified)
     if rest:
-        # PROVISION-H265-PROFILES-2640: the codec went back but the recorder moved a range value again while switching (a bitrate above
-        # the published maximum): ONE more write puts exactly that value back, now without a codec change - its own pending row, audit
-        # and outcome (CR-020), never a repeat of the same request. Applied: the first row is complete too, and the change is undone.
-        first_id, between = cid, verified.parsed
-        back = {k: v[1] for k, v in rest.items()}
-        try:
-            document = _stream_document(adapter)(verified.element, back)
-            if authorize is not None:
-                authorize(conn)
-            cid = _insert_pending(conn, principal, rid=rid, camera_id=camera_id, stream_ref=stream_ref, path=f"{opts.write_via}:{stream_ref}", before=verified.element,
-                                  after=document, fields=rest, etag_before=verified.etag, rollback_of=orig["id"], note=sysnote.note("nvr.rollback_rest", id=orig["id"]))
-        except ApiError as exc:
-            raise _refuse(conn, principal, "nvr.rollback", camera_id, exc, base, request_id) from None
-        audit(conn, actor=principal, action="nvr.rollback", decision="allowed", resource_type="camera", resource_id=camera_id, request_id=request_id,
-              details={"phase": "attempt", **base, "fields": rest, "change_id": cid, "completes": first_id})
-        outcome, error = _device_write(conn, adapter, stream_ref, verified.etag, document, opts.write_via, back)
-        rec, status, verified = _record_outcome(conn, principal, cid=cid, action="nvr.rollback", camera_id=camera_id, role=str(base["role"]), base=base,
-                                                fields=rest, outcome=outcome, error=error, request_id=request_id, rollback_of=orig["id"], adapter=adapter,
-                                                before=between)
-        if status == "applied":
-            conn.execute("UPDATE nvr_changes SET status = 'applied', error = NULL WHERE id = ? AND status = 'diverged'", (first_id,))
+        # the codec went back but the device moved a range value again while switching (a bitrate above the published maximum): ONE
+        # more write puts exactly that value back, now without a codec change - its own pending row, audit and outcome (CR-020), behind
+        # the same batch lock / pending checks as any single write (review finding 4), never a repeat of the same request
+        cid, rec, status, verified, outcome, error = _completing_write(conn, settings, principal, adapter=adapter, lock_key=lock_key, batch=batch,
+                                                                       authorize=authorize, orig=orig, first_id=cid, between=verified, rest=rest,
+                                                                       write_via=str(opts.write_via), base=base, request_id=request_id)
         fields = rest
+    if status == "applied" and (rest or resume is not None):
+        _complete_undo_rows(conn, principal, orig["id"], verified.parsed, by=cid, camera_id=camera_id, base=base, request_id=request_id)
     _raise_for(status, error, cid, verified, fields)
+    ours, unconfirmed, lost = undo_remaining(original, verified.parsed)
+    if ours or unconfirmed:  # never "undone" while a recorded value that can be written back is still missing
+        raise _partial_error(_PARTIAL_HE, orig["id"], {**ours, **unconfirmed}, unconfirmed, lost, cid)
     return {"change": rec, "stream": stream_from_parsed(verified.parsed, opts), "rollback_of": orig["id"],
-            "device_changed": device_changed(snap.parsed, verified.parsed, asked), "reboot_required": bool(outcome.reboot_required)}
+            "device_changed": device_changed(snap.parsed, verified.parsed, asked), "not_restored": lost, "reboot_required": bool(outcome.reboot_required)}
+
+
+_PARTIAL_HE = "השינוי בוטל חלקית: חלק מהערכים הקודמים עדיין לא הוחזרו. כדי להחזיר אותם בחרו בהחזרת הערכים הנותרים."
+_REMAINING_HE = "נותרו ערכים שהשתנו בזמן כתיבה שתוצאתה לא ברורה. כדי להחזיר אותם בחרו בהחזרת הערכים הנותרים."
+
+
+def _partial_error(message: str, orig_id: str, rest: dict[str, list[Any]], unconfirmed: dict[str, list[Any]], lost: dict[str, list[Any]],
+                   cid: str | None = None) -> ApiError:
+    """409 `nvr_partially_restored`: the change is not undone yet - `remaining` ({field: [shown, before]}) is what is still missing,
+    `unconfirmed` the names among them that only the operator's explicit "restore the remaining values" writes back."""
+    return ApiError(409, "nvr_partially_restored", message, details={"rollback_of": orig_id, "remaining": rest, "unconfirmed": sorted(unconfirmed),
+                                                                    **({"not_restored": lost} if lost else {}), **({"change_id": cid} if cid else {})})
+
+
+def _undo_row_at(conn: sqlite3.Connection, orig_id: str, etag: str) -> sqlite3.Row | None:
+    """Review finding 3: the newest undo row of `orig_id` that left the stream exactly as it reads now (its etag_after) - the undo
+    is resumed from there instead of refusing `stale` forever."""
+    return conn.execute("SELECT * FROM nvr_changes WHERE rollback_of = ? AND kind = ? AND etag_after = ? AND status IN ('applied', 'diverged', 'no_effect')"
+                        " ORDER BY created_at DESC, rowid DESC LIMIT 1", (orig_id, KIND, etag)).fetchone()
+
+
+def _codec_hint(adapter: Any, orig: sqlite3.Row, restore: dict[str, Any]) -> dict[str, Any]:
+    """Review finding 6: the device's own codec token before the change (Provision-ISR `h265smart` vs `h265plus`), so an undo that puts
+    the codec / smart codec back writes the same variant. Only for an adapter with its own document editor; never part of `fields`."""
+    if not ("codec" in restore or "smart_codec" in restore) or getattr(adapter, "stream_document", None) is None:
+        return {}
+    raw = (_parse_before(orig["before_xml"], getattr(adapter, "parse_element", None)) or {}).get("codec_raw")
+    return {"codec_raw": raw} if isinstance(raw, str) and raw else {}
+
+
+def _completing_write(conn: sqlite3.Connection, settings: Settings, principal: Any, *, adapter: Any, lock_key: str, batch: tuple[str, int] | None,
+                      authorize: Callable[[sqlite3.Connection], None] | None, orig: sqlite3.Row, first_id: str, between: Any, rest: dict[str, list[Any]],
+                      write_via: str, base: dict[str, Any], request_id: str | None) -> tuple[str, dict[str, Any], str, Any, Any, ApiError | None]:
+    """The second write of a two-write undo (`_undo_rest`): the batch lock, the permission and the pending check again (review finding 4),
+    its own pending row, attempt audit (`completes`) and outcome. Returns (change id, row, status, verified, outcome, error)."""
+    camera_id, stream_ref, rid = orig["camera_id"], orig["stream_ref"], orig["recorder_id"]
+    back = {k: v[1] for k, v in rest.items()}
+    try:
+        document = _stream_document(adapter)(between.element, back)
+        if batch is None:
+            batch_guard(conn, lock_key)
+        if authorize is not None:
+            authorize(conn)
+        _clear_pending(conn, settings, rid, stream_ref)
+        cid = _insert_pending(conn, principal, rid=rid, camera_id=camera_id, stream_ref=stream_ref, path=f"{write_via}:{stream_ref}", before=between.element,
+                              after=document, fields=rest, etag_before=between.etag, rollback_of=orig["id"], note=sysnote.note("nvr.rollback_rest", id=orig["id"]))
+    except ApiError as exc:
+        raise _refuse(conn, principal, "nvr.rollback", camera_id, exc, base, request_id) from None
+    audit(conn, actor=principal, action="nvr.rollback", decision="allowed", resource_type="camera", resource_id=camera_id, request_id=request_id,
+          details={"phase": "attempt", **base, "fields": rest, "change_id": cid, "completes": first_id})
+    outcome, error = _device_write(conn, adapter, stream_ref, between.etag, document, write_via, back)
+    rec, status, verified = _record_outcome(conn, principal, cid=cid, action="nvr.rollback", camera_id=camera_id, role=str(base["role"]), base=base,
+                                            fields=rest, outcome=outcome, error=error, request_id=request_id, rollback_of=orig["id"], adapter=adapter,
+                                            before=between.parsed)
+    return cid, rec, status, verified, outcome, error
+
+
+def _complete_undo_rows(conn: sqlite3.Connection, principal: Any, orig_id: str, parsed: dict[str, Any], *, by: str, camera_id: str, base: dict[str, Any],
+                        request_id: str | None) -> None:
+    """Review finding 7: after a completing (or resumed) write `by`, an earlier `diverged` undo row of the same change whose every value
+    the stream shows now is complete - `applied`, with an audit row of its own (phase `complete`, `completed_by`)."""
+    for r in conn.execute("SELECT id, fields_json FROM nvr_changes WHERE rollback_of = ? AND kind = ? AND status = 'diverged' AND id != ?",
+                          (orig_id, KIND, by)).fetchall():
+        own = {k: v for k, v in _loads_fields(r["fields_json"]).items() if _list_entry(v)}
+        if own and not not_applied(parsed, own) and conn.execute(
+                "UPDATE nvr_changes SET status = 'applied', error = NULL WHERE id = ? AND status = 'diverged'", (r["id"],)).rowcount:
+            audit(conn, actor=principal, action="nvr.rollback", decision="allowed", resource_type="camera", resource_id=camera_id, request_id=request_id,
+                  details={"phase": "complete", **base, "change_id": r["id"], "completed_by": by, "status": "applied"})
 
 
 def _undo_rest(status: str, error: ApiError | None, fields: dict[str, list[Any]], verified: Any) -> dict[str, list[Any]]:
@@ -952,41 +1156,45 @@ def _settle_one(conn: sqlite3.Connection, settings: Settings, r: sqlite3.Row) ->
             snap = None
     if snap is None:
         return None
-    try:
-        fields = json.loads(r["fields_json"] or "{}")
-    except ValueError:
-        fields = {}
+    fields = {k: v for k, v in _loads_fields(r["fields_json"]).items() if _list_entry(v)}
     verdict = classify(snap.parsed, fields) if fields else "diverged"
     # Security review (2026-10-04, finding 1): after an unknown outcome the device may also have been changed by someone
     # else (the NVR's own interface). `applied` only when our fields have their new values AND every other encoding field
     # still has its value from before our change; otherwise the change is not provably ours alone -> `diverged`.
-    foreign = verdict == "applied" and not _others_unchanged(r["before_xml"], snap.parsed, fields, getattr(adapter, "parse_element", None))
+    parse = getattr(adapter, "parse_element", None)
+    foreign = verdict == "applied" and not _others_unchanged(r["before_xml"], snap.parsed, fields, parse)
     if foreign:
         verdict = "diverged"
     status, error = {"applied": ("applied", None), "no_effect": ("failed", "interrupted")}.get(verdict, ("diverged", "diverged"))
-    if not conn.execute("UPDATE nvr_changes SET status = ?, error = ?, after_xml = CASE WHEN ? = 'failed' THEN after_xml ELSE ? END, etag_after = ? WHERE id = ? AND status = 'pending'",
-                        (status, error, status, snap.element, snap.etag, r["id"])).rowcount:
+    # PROVISION-H265-PROFILES-2640 (safety review 2026-12-13, finding 2): a diverged settle records the other encoding fields that read
+    # differently than right before the write, marked unconfirmed ("changed during an unclear write - not confirmed as ours"): shown in
+    # the change log, never written back by the undo itself - only by the operator's explicit "restore the remaining values"
+    unconfirmed = unconfirmed_changes(_parse_before(r["before_xml"], parse), snap.parsed, fields) if status == "diverged" else {}
+    note_text, note_json = _note_columns(_note_after(_row_note(conn, r["id"]), "nvr.unclear_changed") if unconfirmed else None)
+    if not conn.execute("UPDATE nvr_changes SET status = ?, error = ?, after_xml = CASE WHEN ? = 'failed' THEN after_xml ELSE ? END, etag_after = ?,"
+                        " fields_json = COALESCE(?, fields_json), note = COALESCE(?, note), note_i18n = CASE WHEN ? IS NULL THEN note_i18n ELSE ? END"
+                        " WHERE id = ? AND status = 'pending'",
+                        (status, error, status, snap.element, snap.etag, json.dumps({**fields, **unconfirmed}) if unconfirmed else None, note_text, note_text,
+                         note_json, r["id"])).rowcount:
         return None  # settled by someone else meanwhile
     if status != "failed":
         refresh_registry(conn, r["camera_id"], str(snap.parsed.get("role")), snap.element, adapter)
         _forget_options(adapter, str(r["stream_ref"]))
-    if status == "applied" and r["rollback_of"]:
-        conn.execute("UPDATE nvr_changes SET status = 'rolled_back' WHERE id = ? AND status IN ('applied', 'diverged')", (r["rollback_of"],))
+    if r["rollback_of"] and status in ("applied", "diverged"):
+        _finish_undo(conn, r["rollback_of"], snap.parsed)
     audit(conn, actor=None, action="nvr.rollback" if r["rollback_of"] else "nvr.stream.write", decision="allowed" if status == "applied" else "denied",
           resource_type="camera", resource_id=r["camera_id"], reason=error,
           details={"phase": "settle", "recorder_id": r["recorder_id"], "stream_ref": r["stream_ref"], "change_id": r["id"], "status": status, "fields": fields,
-                   **({"foreign_change": True} if foreign else {})})
+                   **({"foreign_change": True} if foreign else {}),
+                   **({"unconfirmed_fields": {k: [v["from"], v["to"]] for k, v in unconfirmed.items()}} if unconfirmed else {})})
     return status
 
 
 def _others_unchanged(before_xml: Any, now: dict[str, Any], fields: dict[str, Any], parse: Callable[[str], dict[str, Any]] | None = None) -> bool:
     """True when every encoding field our change did not touch reads now as it did before the change (`before_xml`, the
     element read right before the PUT). An unreadable or missing before document proves nothing: False."""
-    if not before_xml:
-        return False
-    try:
-        before = (parse or nvr.parse_stream_element)(str(before_xml))
-    except (ApiError, ET.ParseError):
+    before = _parse_before(before_xml, parse)
+    if before is None:
         return False
     return all(_same(field_value(before, name), field_value(now, name)) for name in WRITE_FIELDS if name not in fields)
 

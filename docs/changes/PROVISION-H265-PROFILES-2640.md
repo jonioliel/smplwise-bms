@@ -42,17 +42,17 @@ Backend:
   - `device_changed()`: after a write or an undo, the fields the device changed although nobody asked are merged into the change's
     `fields` (change log, undo), the row gets the note `nvr.device_changed` (or `nvr.device_changed_after` behind the undo's own
     note), the outcome audit row gets `device_fields`, and the answer `device_changed`.
-  - `rollback_stream`: the undo puts back every recorded field EXACTLY (the device's own changes included) and passes them as
-    `restore`. If the codec went back but the codec switch moved a bitrate / GOP again, ONE more write of exactly those values
-    (no codec change; own pending row, audit `completes`, note `nvr.rollback_rest`) completes the undo. A device that refuses a
-    value is reported (`nvr_rejected` + `device_code`), the change stays `applied`, nothing is clamped. A `diverged` answer names
-    `details.not_applied`.
+  - `rollback_stream`: the undo writes every recorded field that can be written back with its EXACT old value (the device's own
+    changes of a confirmed write included) and passes them as `restore`. If the codec went back but the codec switch moved a
+    bitrate / GOP again, ONE more write of exactly those values (no codec change; own pending row, audit `completes`, note
+    `nvr.rollback_rest`) completes the undo. A device that refuses a value is reported (`nvr_rejected` + `device_code`), nothing
+    is clamped, and the undo is never reported as done while a recorded value is still missing (section 6).
 - `services/nvr_encoding_batch.py` (`plan_stream`): smart codec per codec (`not_offered` kept note; a switch to a codec without
   "+" turns it off as an `adjusted` note `smart_codec_codec`); the profile pick matches "main" in any case; a target bitrate / GOP
   equal to the held value is never clamped down; a planned change that leaves a bitrate / GOP outside the published range adds a
   `warn` note (`out_of_range`, the held value and the published bounds) - the preview names what the recorder may move.
-- `sysnote_text.py`: `nvr.device_changed`, `nvr.device_changed_after`, `nvr.rollback_rest` (Hebrew + English).
-  `error_text_tpl_en.json`: the English of the new kept-field text.
+- `sysnote_text.py`: `nvr.device_changed`, `nvr.device_changed_after`, `nvr.rollback_rest` (Hebrew + English), plus the notes of
+  section 6. `error_text_tpl_en.json` / `error_text_en.json`: the English of the new refusal texts.
 
 Frontend (kept small on purpose; see section 5):
 - `api/nvr-settings.ts`: `StreamOptions.smart_codec_by_codec`, `device_changed` on the write / undo answers. `api/nvr-batch.ts`:
@@ -112,20 +112,29 @@ Candidates from the capture: recorder `nvr-1`, channel 1 (H.265) and channel 2 (
 is already on for `nvr-1`. Both cameras hold main H.264 baseline 2560x1440 25 fps VBR 4096 kbps quality 4 GOP 50, sub H.264
 baseline 704x576 25 fps CBR 512 GOP 50 (etags in the private capture).
 
+0. Before anything: read both cameras and record, per stream, the RAW codec token (`codec_raw`: `h264`, `h265plus`, `h265smart`,
+   ...) next to every other field, and keep that reading with the private capture. The undo is compared against it.
 1. Install the build that carries this row. Open מערכת › אבטחה › מצלמות, read both cameras (the detail must show `H.265` in the
    codec list and the profile list under H.265).
 2. Encoding tool: tick channel 1 main + sub, target codec H.265, smart codec "off". Preview: two `change` rows, `codec H.264 ->
-   H.265`, and on the main row the warning that the held bitrate 4096 kbps is outside the camera's range (tooltip: the recorder
-   may adjust it; the change log records it and the undo puts it back). Confirm. Wait for `completed`.
+   H.265`, and on the main row the warning that the held bitrate 4096 kbps is outside the camera's range (tooltip: the NVR may
+   change it; the change is recorded and the undo tries to write the old value back). Confirm. Wait for `completed`.
 3. Encoding tool: tick channel 2 main + sub, codec H.265, smart codec "on". Preview: `codec -> H.265`, `Smart codec -> on`.
    Confirm.
-4. Re-read both cameras. In the change log, look at each change's fields: if the recorder moved the bitrate, the row shows
-   `bitrate 4096 -> <new>` with the note "the recorder also changed values that were not asked for".
+4. Re-read both cameras. In the change log, look at each change's fields: if the NVR moved the bitrate, the row shows
+   `bitrate 4096 -> <new>` with the note "the NVR also changed values that were not asked for". If any row is `diverged`
+   ("נשמר חלקית") or carries a value marked "לא אושר שזה שלנו" (an unclear write), STOP: do not undo it. Compare the camera with
+   the step-0 reading and report; the owner decides.
 5. Measure (single view main on WebRTC and MSE, a 2-tile wall of the subs, the H.265 policy notices) with the prepared probes.
 6. Undo-all of each batch (change log or the batch's "undo all"), channel 2 first. Then re-read both cameras and compare EVERY field
    with the capture (`c_candidates_encoding_before.json`): codec_raw h264, profile baseline, resolution, fps, VBR / CBR, 4096 / 512,
-   quality 4, GOP 50, smart codec off. An undo the recorder refuses answers "ה־NVR דחה את ההגדרות" with the device code and leaves
-   the change undoable; stop there and report - do not write the value by another path without the owner.
+   quality 4, GOP 50, smart codec off, and the raw codec token of step 0. An undo the NVR refuses answers "ה־NVR דחה את
+   ההגדרות" with the device code; stop there and report - do not write the value by another path without the owner.
+7. Resume (only if step 6 left a change "בוטל חלקית"): the codec went back but the completing bitrate write was refused or
+   interrupted. A second "undo all" of the same batch resumes each such stream with ONE write of the bitrate alone (the stream must
+   still show exactly what the first undo left; otherwise `stale` - stop and report). For a single change the change log offers
+   "החזרת הערכים הנותרים": its confirmation lists exactly the values it will write - confirm only after comparing them with the
+   step-0 reading.
 
 ## 5. Merge points with pilot/H265-FIRST-2640 (the layout presets)
 
@@ -139,3 +148,34 @@ That branch changes the same screens. Expected overlaps (small, textual):
 - `frontend/src/screens/nvr-encoding-batch.ts`: here the preview row (`warnNotes`) and one import; there the preset form.
 - `frontend/src/screens/nvr-h264-preset.ts`: not changed here (`PRESET_SETTINGS` stays `{codec: 'H.264'}`).
 - `frontend/src/api/nvr-batch.ts`: here the note kind `warn`; there the request's `role_settings`.
+- Presets and smart codec (safety review note): H265-FIRST's `PRESETS` send `{codec}` without `smart_codec`. With this branch's
+  planner, smart codec is left as it is when the target does not name it and the target codec offers a "+" variant - so "הכול
+  H.264" on an H.265+ camera that also offers H.264+ yields **H.264+**, not plain H.264. Recommendation for the train builder:
+  build every preset's settings from `CODEC_TARGETS` (`{codec, smart_codec: false}`; `smart_codec: true` only when the H.265+
+  toggle is on), so each layout is exact. Not changed here (the presets live on that branch); to reconcile at merge.
+
+## 6. Safety review 2026-12-13 (fixes on this branch, after `8e4d830c7`)
+
+A safety review reproduced three undo-exactness bugs on the NMC fake. Each scenario is now a regression test in
+`test_provision_h265_profiles_2640.py` (the `test_finding*` tests and `test_undo_remaining_*`); run against `8e4d830c7` they fail.
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 (high) | A device side change whose ORIGINAL value was empty (sub CBR without quality -> H.265+ -> VBR + quality 3) made the undo send `quality=None`: 422 forever, camera stuck on H.265+. | `undo_remaining` / `_restorable`: never write back a value that was None, `b_frames`, or a field the stream's document no longer carries (the CBR bitrate excepted). The undo writes the rest (codec, smart codec, mode) and is classified on what it wrote; the values it could not put back and that still differ are `not_restored` (answer, undo row `{"from","to","not_restored":true}`, note `nvr.not_restored`, outcome audit). |
+| 2 (high) | An unknown outcome settled `diverged` recorded the codec only; the undo answered 201 / `rolled_back` while 4096 was lost (3072 left). | `_settle_one` (also the bulk `_check_unknown`) records the other encoding fields that differ from the pre-write reading as `{"from","to","unconfirmed":true}` (note `nvr.unclear_changed`, audit `unconfirmed_fields`). The undo restores codec / smart codec, never an unconfirmed value, and is never `applied`/`rolled_back` while a recorded value still differs: 409 `nvr_partially_restored` with `remaining` / `unconfirmed`, the change marked `error: partially_restored`. "החזרת הערכים הנותרים" (`restore_remaining: true`, operator-confirmed in the editor's change log) writes exactly the recorded before-values - authorized, audited (`remaining: true`), write switch + batch lock. Texts that promised exactness (`NOTE_HE["out_of_range"]`, `nvr.device_changed`) now say the undo TRIES to write the value back and reports a refusal. |
+| 3 (medium) | A two-write undo whose second write failed (refused / restart / no effect / deadline) answered 409 `stale` forever. | `_undo_row_at`: when the stream's etag equals the `etag_after` of an earlier undo row of the change, the undo resumes - one write of the bitrate / GOP still missing (or the remaining values with `restore_remaining`); audit `resumes`. |
+| 4 (low) | The completing write skipped the batch lock and the pending check. | `_completing_write`: `batch_guard` (single undo), `authorize`, `_clear_pending` before its pending row. |
+| 5 (low) | A foreign change between the pre-write read and the verify read (~1 s) is recorded as the device's own. | Documented (`device_changed`, API §3.4): it cannot be told apart; it is listed in the change log and written back only by the operator's undo of that change. A write with an unknown outcome has no such bound - its other changes are unconfirmed (finding 2). |
+| 6 (low) | The undo of a smart codec change wrote `h265plus` where the stream had `h265smart`. | `_codec_hint` + `provision_isr_xml._encode_type(prefer=)`: the undo writes the token of the stream's `before` reading when it names the same codec and smart state. |
+| 7 (low) | The flip of the first undo row to `applied` after the completing write was not audited. | `_complete_undo_rows`: flipped only when the stream shows all its values, with an audit row `phase: "complete"` (`completed_by`). |
+
+Also: the kept smart codec refusal on a codec switch now says to turn smart codec off ("Smart codec אינו קיים בקידוד {codec}. כבו
+את Smart codec ושמרו שוב."), and the new texts say "ה־NVR", like the surrounding services.
+
+Frontend: `changeFields` returns the `unconfirmed` / `not_restored` mark (shown next to the value in the editor's change log);
+`partiallyRestored()` shows "בוטל חלקית" and the button "החזרת הערכים הנותרים", which opens the one confirmation listing
+`remainingChanges()` (the recorded before-values the stream does not show) and sends `restore_remaining: true`;
+`nvr_partially_restored` re-reads the camera like `nvr_diverged`. Interpretation to confirm by the lead: the device's own changes of a
+CONFIRMED write stay `[from, to]` entries that the plain undo writes back (the NMC bitrate case and undo-all keep working in one step);
+only an unclear write's changes need the explicit action. Treating confirmed side changes as unconfirmed too would leave every NMC
+main stream at 3072 after undo-all until the operator restores each one.

@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { draftOf, diffDraft, invalidFields, reconcile, shownFields, smartOffered } from '../src/screens/nvr-cameras-edit';
+import { changeFields, draftOf, diffDraft, errorLine, invalidFields, partiallyRestored, reconcile, remainingChanges, shownFields, smartOffered } from '../src/screens/nvr-cameras-edit';
 import { CODEC_TARGETS, choicesFor, codecTargets, encodingStreams, warnNotes, type CodecTarget } from '../src/screens/nvr-encoding-logic';
 import type { PlanItem } from '../src/api/nvr-batch';
-import type { CameraDetail, NvrCamera, StreamEncoding, StreamOptions } from '../src/api/nvr-settings';
+import type { CameraDetail, NvrCamera, StreamChange, StreamEncoding, StreamOptions } from '../src/api/nvr-settings';
 
 // PROVISION-H265-PROFILES-2640: H.264, H.265 and H.265+ offered equally by the camera editor and the bulk encoding editor. The options are the
 // shape the server now sends for the site's Provision-ISR cameras (2026-12-12 capture): the profile list under BOTH codecs, smart codec per
@@ -101,12 +101,42 @@ test.describe('the bulk encoding editor', () => {
     expect(choicesFor(rows, details, '').smart).toBe(false); // the streams are on H.264 now
   });
 
-  test('the preview names a held value outside the published range (the recorder may move it; the undo puts it back)', () => {
+  test('the preview names a held value outside the published range (the NVR may move it; the undo writes it back)', () => {
     const it = {
       index: 0, camera_id: 'n1', stream_ref: '101', role: 'main', if_match: 'e', status: 'change', changes: { codec: 'H.265' }, fields: { codec: ['H.264', 'H.265'] },
       notes: [{ kind: 'warn', field: 'bitrate_kbps', reason: 'out_of_range', message: 'הערך הנוכחי מחוץ לטווח', requested: 4096, value: { min: 32, max: 3072 } }],
       reason: null, message: null,
     } as unknown as PlanItem;
     expect(warnNotes(it)).toEqual([{ label: 'קצב', value: '4096 kbps', why: 'הערך הנוכחי מחוץ לטווח' }]);
+  });
+});
+
+// Safety review 2026-12-13: a change whose undo left recorded values behind (an unknown outcome's unconfirmed bitrate, a refused completing
+// write) is marked by the server; the change log shows the marks and offers "החזרת הערכים הנותרים" with its own confirmation.
+test.describe('the change log after a partial undo', () => {
+  const change = (v: Partial<StreamChange> = {}): StreamChange => ({
+    id: 'c1', status: 'diverged', kind: 'stream_encoding', created_at: '2026-12-13T01:00:00Z', camera_id: 'n1', stream_ref: '101', error: 'partially_restored',
+    fields: { codec: ['H.264', 'H.265'], bitrate_kbps: { from: 4096, to: 3072, unconfirmed: true } }, ...v,
+  });
+
+  test('unconfirmed and not restored values are listed with their mark', () => {
+    expect(changeFields(change())).toEqual([
+      { field: 'codec', from: 'H.264', to: 'H.265' },
+      { field: 'bitrate_kbps', from: '4096 kbps', to: '3072 kbps', mark: 'unconfirmed' },
+    ]);
+    expect(changeFields(change({ fields: { quality: { from: 3, to: null, not_restored: true } } }))[0].mark).toBe('not_restored');
+  });
+
+  test('only a partially restored change offers the remaining values, and they are what the stream does not show', () => {
+    expect(partiallyRestored(change())).toBe(true);
+    expect(partiallyRestored(change({ error: 'diverged' }))).toBe(false);
+    expect(partiallyRestored(change({ status: 'rolled_back' }))).toBe(false);
+    const now = nstream('101', 'main', { codec: 'H.264', bitrate_kbps: 3072 });
+    expect(remainingChanges(change(), now)).toEqual({ bitrate_kbps: 4096 });
+    expect(remainingChanges(change({ fields: { quality: { from: null, to: 3, unconfirmed: true }, b_frames: [false, true] } }), now)).toEqual({});
+  });
+
+  test('a partial undo reloads the camera, like a diverged write', () => {
+    expect(errorLine({ status: 409, code: 'nvr_partially_restored', user_message: 'השינוי בוטל חלקית', details: {} })).toEqual({ text: 'השינוי בוטל חלקית', reload: true });
   });
 });

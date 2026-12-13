@@ -439,6 +439,8 @@
 "ה־NVR קיבל את השינוי אבל לא ניתן לאמת אותו. המצב ייבדק מחדש.": "The NVR accepted the change but it could not be verified. The state will be checked again.",
 "ה־NVR קיבל פקודת הפעלה מחדש לפני רגע, או שלא ידוע אם קיבל אותה. חכו כמה דקות ובדקו שהוא חזר לפני לחיצה חוזרת.": "The NVR was sent a restart a moment ago, or it is not known whether it received one. Wait a few minutes and check that it is back before pressing again.",
 "ה־NVR שינה רק חלק מההגדרות. בדקו את הזרם.": "The NVR changed only some of the settings. Check the stream.",
+"השינוי בוטל חלקית: חלק מהערכים הקודמים עדיין לא הוחזרו. כדי להחזיר אותם בחרו בהחזרת הערכים הנותרים.": "The change was undone only in part: some of the earlier values are not back yet. To put them back, choose Restore the remaining values.",
+"נותרו ערכים שהשתנו בזמן כתיבה שתוצאתה לא ברורה. כדי להחזיר אותם בחרו בהחזרת הערכים הנותרים.": "Values that changed during a write with an unclear outcome remain. To put them back, choose Restore the remaining values.",
 "ה־PDF לא ניתן לקריאה.": "The PDF cannot be read.",
 "האדם ביקש לא לקבל הודעות.": "The person asked not to receive messages.",
 "האדם במערכת הכניסה כבר מקושר לאיש קשר אחר.": "The person in the access control system is already linked to another contact.",

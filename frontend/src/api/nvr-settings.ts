@@ -198,6 +198,8 @@ export interface UndoResult {
   stream: StreamEncoding;
   rollback_of: string;
   device_changed?: Record<string, [unknown, unknown]>;
+  /** PROVISION-H265-PROFILES-2640 (safety review): recorded values the undo could not write back (no value before, B-frames), `{field: [now, before]}`. */
+  not_restored?: Record<string, [unknown, unknown]>;
   reboot_required: boolean;
 }
 
@@ -228,8 +230,9 @@ interface NvrSettingsAdapter {
   writeStream(cameraId: string, streamRef: string, req: StreamWriteRequest): Promise<StreamWriteResult>;
   /** The newest changes of one camera (the caller filters by stream); rows carry no XML. */
   changes(cameraId: string, limit?: number): Promise<{ changes: StreamChange[] }>;
-  /** The change-log rollback of a stream change (needs nvr.configure). The press on the undo toast IS the confirmation: sends `confirm: true`. */
-  undo(changeId: string): Promise<UndoResult>;
+  /** The change-log rollback of a stream change (needs nvr.configure). The press on the undo toast IS the confirmation: sends `confirm: true`.
+   * `remaining`: the operator's confirmed "החזרת הערכים הנותרים" (`restore_remaining: true`) - also writes back values recorded as unconfirmed. */
+  undo(changeId: string, remaining?: boolean): Promise<UndoResult>;
   addChannel(recorderId: string, spec: NewChannel): Promise<AddChannelResult>;
   removeChannel(cameraId: string, confirmName: string): Promise<void>;
 }
@@ -244,7 +247,7 @@ const http: NvrSettingsAdapter = {
   options: async (cameraId, streamRef, codec) => unwrapOptions(await get<unknown>(`nvr/cameras/${enc(cameraId)}/streams/${enc(streamRef)}/options${codec ? `?codec=${enc(codec)}` : ''}`)),
   writeStream: (cameraId, streamRef, req) => put(`nvr/cameras/${enc(cameraId)}/streams/${enc(streamRef)}`, req),
   changes: (cameraId, limit = 30) => get(`nvr/changes?camera_id=${enc(cameraId)}&limit=${limit}`),
-  undo: (changeId) => post(`nvr/changes/${enc(changeId)}/rollback`, { confirm: true }),
+  undo: (changeId, remaining) => post(`nvr/changes/${enc(changeId)}/rollback`, remaining ? { confirm: true, restore_remaining: true } : { confirm: true }),
   addChannel: (recorderId, spec) => post(`nvr/recorders/${enc(recorderId)}/channels`, spec),
   // DELETE with a body (the shared `del` sends none): the typed name is the server-checked confirmation
   removeChannel: (cameraId, confirmName) => api<void>(`nvr/cameras/${enc(cameraId)}/channel`, { method: 'DELETE', body: JSON.stringify({ confirm_name: confirmName }) }),

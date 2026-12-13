@@ -37,8 +37,9 @@ export interface BatchItem {
   error_code?: string | null;
   /** The server's one line; shown as text only. */
   user_message?: string | null;
-  /** CR-020 phase D: the item's `{field: [from, to]}` (field names and values only). */
-  fields?: Record<string, [unknown, unknown]> | null;
+  /** CR-020 phase D: the item's `{field: [from, to]}` (field names and values only). PROVISION-H265-PROFILES-2640: an item settled after an
+   * unknown outcome may carry `{from, to, unconfirmed: true}` entries (other fields that changed meanwhile, not confirmed as ours). */
+  fields?: Record<string, [unknown, unknown] | { from: unknown; to: unknown; unconfirmed?: boolean; not_restored?: boolean }> | null;
   /** CAM-H264-VERIFY-2361: the NVR refused this stream and the batch stepped over it (`on_refusal: skip`). */
   skipped?: boolean;
   /** CAM-H264-VERIFY-2361: what the verification found for this stream (encoding batches; null until checked). */

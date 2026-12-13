@@ -49,10 +49,16 @@ NOTES: dict[str, tuple[str, str]] = {
     "nvr.restart_done": ("הפעלה מחדש של ה־NVR", "NVR restart"),
     # services/nvr_write.py, nvr_settings.py, nvr_batch.py, nvr_privacy.py (the undo of a change)
     "nvr.rollback": ("החזר של {id}", "Undo of {id}"),
-    # services/nvr_settings.py (PROVISION-H265-PROFILES-2640): the recorder changed fields nobody asked for (e.g. the bitrate on a codec switch)
-    "nvr.device_changed": ("המקליט שינה גם ערכים שלא התבקשו; הביטול מחזיר גם אותם", "The recorder also changed values that were not asked for; the undo puts them back too"),
-    "nvr.device_changed_after": ("{note} · המקליט שינה גם ערכים שלא התבקשו", "{note} · the recorder also changed values that were not asked for"),
-    "nvr.rollback_rest": ("החזר של {id}: הערך שהמקליט שינה במעבר הקידוד", "Undo of {id}: the value the recorder changed during the codec switch"),
+    # services/nvr_settings.py (PROVISION-H265-PROFILES-2640): the NVR changed fields nobody asked for (e.g. the bitrate on a codec switch)
+    "nvr.device_changed": ("ה־NVR שינה גם ערכים שלא התבקשו; הביטול ינסה להחזיר גם אותם", "The NVR also changed values that were not asked for; the undo tries to put them back too"),
+    "nvr.device_changed_after": ("{note} · ה־NVR שינה גם ערכים שלא התבקשו", "{note} · the NVR also changed values that were not asked for"),
+    "nvr.rollback_rest": ("החזר של {id}: השלמת הערכים שה־NVR שינה", "Undo of {id}: completing the values the NVR changed"),
+    "nvr.rollback_remaining": ("החזר של {id}: הערכים הנותרים, באישור המפעיל", "Undo of {id}: the remaining values, confirmed by the operator"),
+    "nvr.not_restored": ("ערכים שאי אפשר להחזיר נשארו כפי שהם", "Values that cannot be put back were left as they are"),
+    "nvr.not_restored_after": ("{note} · ערכים שאי אפשר להחזיר נשארו כפי שהם", "{note} · values that cannot be put back were left as they are"),
+    "nvr.unclear_changed": ("בזמן כתיבה שתוצאתה לא ברורה השתנו גם ערכים שלא התבקשו - לא אושר שהשינוי שלנו; הביטול לא מחזיר אותם בלי אישור",
+                            "Values that were not asked for changed during a write with an unclear outcome - not confirmed as ours; the undo does not put them back without confirmation"),
+    "nvr.unclear_changed_after": ("{note} · השתנו גם ערכים שלא התבקשו (לא אושר שזה שלנו)", "{note} · values that were not asked for changed too (not confirmed as ours)"),
     # services/nvr_privacy.py
     "nvr.privacy": ("מסכת פרטיות: {state} · {count} אזורים", "Privacy mask: {state} · {count} areas"),
     "nvr.privacy.on": ("פעילה", "on"),

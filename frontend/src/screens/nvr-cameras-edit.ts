@@ -185,7 +185,7 @@ function fieldOf(e: ErrorShape): string | undefined {
 /** The one muted line under a row / in the editor for a failed write or undo. */
 export function errorLine(e: ErrorShape): ErrorLine {
   if (isUnknownOutcome(e)) return { text: tr('הסטטוס נבדק'), reload: true };
-  const reload = e.code === 'stale' || e.code === 'nvr_diverged';
+  const reload = e.code === 'stale' || e.code === 'nvr_diverged' || e.code === 'nvr_partially_restored';
   // a value kept through a codec change that the new codec lacks: the server's own line names the field and the codec
   if (e.code === 'value_not_allowed' && typeof e.details?.codec === 'string' && e.user_message) return { text: e.user_message, reload };
   const field = e.code === 'value_not_allowed' ? fieldOf(e) : undefined;
@@ -356,8 +356,8 @@ export function reconcile(d: Draft, o: StreamOptions): Draft {
 
 // ------------------------------------------------------------------------------------------------ the change log (last 5)
 
-/** `{field: [from, to]}` of a change row: the contract's `fields` object, or the legacy JSON string. Anything else: empty. */
-export function changeFields(c: StreamChange): { field: string; from: string; to: string }[] {
+/** A change row's raw `fields` object (the contract's object, or the legacy JSON string); null for anything else. */
+function rawFields(c: StreamChange): Record<string, unknown> | null {
   let raw: unknown = c.fields;
   if (raw === undefined || raw === null) {
     try {
@@ -366,13 +366,44 @@ export function changeFields(c: StreamChange): { field: string; from: string; to
       raw = null;
     }
   }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
-  const out: { field: string; from: string; to: string }[] = [];
-  for (const [field, v] of Object.entries(raw as Record<string, unknown>)) {
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+}
+
+/** PROVISION-H265-PROFILES-2640 (safety review): an entry recorded as an object - `unconfirmed` (changed during a write whose outcome was
+ * unclear, not confirmed as ours: only "החזרת הערכים הנותרים" writes it back) or `not_restored` (an undo could not write it back). */
+export type ChangeMark = 'unconfirmed' | 'not_restored';
+
+const markOf = (v: Record<string, unknown>): ChangeMark | undefined => (v.unconfirmed === true ? 'unconfirmed' : v.not_restored === true ? 'not_restored' : undefined);
+
+/** `{field: [from, to]}` of a change row: the contract's `fields` object, or the legacy JSON string. Anything else: empty. */
+export function changeFields(c: StreamChange): { field: string; from: string; to: string; mark?: ChangeMark }[] {
+  const raw = rawFields(c);
+  if (!raw) return [];
+  const out: { field: string; from: string; to: string; mark?: ChangeMark }[] = [];
+  for (const [field, v] of Object.entries(raw)) {
     if (Array.isArray(v) && v.length === 2) out.push({ field, from: valueLabel(field, v[0]), to: valueLabel(field, v[1]) });
-    else if (v && typeof v === 'object' && 'to' in v) out.push({ field, from: valueLabel(field, (v as Record<string, unknown>).from), to: valueLabel(field, (v as Record<string, unknown>).to) });
+    else if (v && typeof v === 'object' && 'to' in v) {
+      const o = v as Record<string, unknown>;
+      const mark = markOf(o);
+      out.push({ field, from: valueLabel(field, o.from), to: valueLabel(field, o.to), ...(mark ? { mark } : {}) });
+    }
   }
   return out;
+}
+
+/** The server's mark of a change whose undo left recorded values behind (codec back, a bitrate still missing): `error = partially_restored`. */
+export const partiallyRestored = (c: StreamChange): boolean => c.error === 'partially_restored' && (c.status === 'applied' || c.status === 'diverged');
+
+/** What "החזרת הערכים הנותרים" would write: every recorded before-value (`[from, to]` and unconfirmed entries) the stream does not show
+ * now. Shown in the one confirmation; the server computes the same from the device's reading and writes exactly that. */
+export function remainingChanges(c: StreamChange, s: StreamEncoding): EncodingChanges {
+  const out: Record<string, unknown> = {};
+  for (const [field, v] of Object.entries(rawFields(c) ?? {})) {
+    const before = Array.isArray(v) && v.length === 2 ? v[0] : v && typeof v === 'object' && (v as Record<string, unknown>).unconfirmed === true ? (v as Record<string, unknown>).from : undefined;
+    if (before === undefined || before === null || field === 'b_frames' || !(field in FIELD_HE)) continue;
+    if (String(currentValue(s, field as EncodingField)) !== String(before)) out[field] = before;
+  }
+  return out as EncodingChanges;
 }
 
 export const fieldName = (f: string): string => FIELD_HE[f as EncodingField] ?? f;
