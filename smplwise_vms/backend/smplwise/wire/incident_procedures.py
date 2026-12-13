@@ -106,6 +106,7 @@ class IncidentAssignee(ExactModel):
     name: str
     at: str | None
     is_me: bool
+    available: bool | None = None  # review L2: still an active user with events.ack at the floor (None = not checked: the list)
 
 
 class IncidentHandling(ExactModel):

@@ -81,6 +81,8 @@ class AssignIn(BaseModel):
 class SetProcedureIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     procedure_id: str = Field(min_length=1, max_length=80, pattern=PROC_ID)
+    # review M3: why the procedure is changed while required steps are open (required then, like the override of closing)
+    reason: str | None = Field(default=None, max_length=procs.REASON_MAX)
 
 
 class TickIn(BaseModel):
@@ -105,7 +107,13 @@ def list_procedures(principal: Principal = Depends(current_principal_ro), conn: 
     if not can_edit and ACK not in set(permissions_anywhere(conn, principal)):
         require(conn, principal, CONFIGURE, INSTALLATION)  # the audited 403: neither an administrator nor anyone who handles incidents
     lang = dn.lang_of(conn, principal)
-    return {"procedures": procs.list_procedures(conn, lang), "types": [{"key": k, "label": procs.type_label(k, lang) or k} for k in procs.TYPES],
+    items = procs.list_procedures(conn, lang)
+    if not can_edit:  # review L8: which emergency contact a step was copied from is the editors' business
+        for p in items:
+            for st in p["steps"]:
+                if st.get("contact"):
+                    st["contact"] = {**st["contact"], "ref": None}
+    return {"procedures": items, "types": [{"key": k, "label": procs.type_label(k, lang) or k} for k in procs.TYPES],
             "can_edit": can_edit, "enabled": procs.procedures_on(conn), "limits": _limits()}
 
 
@@ -163,7 +171,7 @@ def _handling(conn: sqlite3.Connection, incident_id: str, principal: Principal, 
     row = svc.get(conn, incident_id)
     lang = dn.lang_of(conn, principal)
     return {"id": row["id"], "status": row["status"], "incident_type": row["incident_type"], "type_label": procs.type_label(row["incident_type"], lang),
-            "procedure": procs.procedure_view(conn, row, lang), "assignee": procs.assignee_view(row, principal), "changed": changed}
+            "procedure": procs.procedure_view(conn, row, lang), "assignee": procs.assignee_view(row, principal, conn), "changed": changed}
 
 
 @router.get("/incidents/{incident_id}/assignees", **wire(W.IncidentAssignees))
@@ -185,14 +193,14 @@ def assign(incident_id: str, body: AssignIn, request: Request, principal: Princi
 def set_procedure(incident_id: str, body: SetProcedureIn, request: Request, principal: Principal = Depends(current_principal),
                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     row = _incident(conn, principal, incident_id, ACK, open_only=True)
-    changed = procs.set_procedure(conn, row, principal, body.procedure_id, _rid(request))
+    changed = procs.set_procedure(conn, row, principal, body.procedure_id, _rid(request), body.reason)
     if changed is None:
         raise field_error("הנוהל לא נמצא או שהוא כבוי.", ["procedure_id"], problems=[{"field": "procedure_id", "code": "unknown"}])
     return _handling(conn, row["id"], principal, changed)
 
 
 @router.post("/incidents/{incident_id}/procedure/steps/{step_id}", **wire(W.IncidentHandling))
-def tick_step(incident_id: str, body: TickIn, request: Request, step_id: str = Path(min_length=1, max_length=24),
+def tick_step(incident_id: str, body: TickIn, request: Request, step_id: str = Path(min_length=1, max_length=48),
               principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     row = _incident(conn, principal, incident_id, ACK, open_only=True)
     changed = procs.tick(conn, row, principal, step_id, body.done, _rid(request))

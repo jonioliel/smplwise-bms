@@ -176,6 +176,7 @@ const he = {
   viewChain: 'שרשרת',
   viewAria: 'מה להציג בטור הטיפול',
   procLeft: 'נותרו {n} צעדי חובה',
+  procLeftOne: 'נותר צעד חובה אחד',
   procAllDone: 'כל צעדי החובה סומנו',
   procRequired: 'חובה',
   procCall: 'חיוג',
@@ -190,6 +191,31 @@ const he = {
   procNoneHint: 'אפשר לבחור נוהל שמתאים לאירוע.',
   procPick: 'בחירת נוהל',
   procTickAria: 'סימון הצעד: {text}',
+  // review 13.12: the paged checklist (never clipped), the step's full text, the operator's note, the change sheet's reason and search
+  procPage: 'צעדים {from}-{to} מתוך {n}',
+  procPrev: 'הצעדים הקודמים',
+  procNext: 'הצעדים הבאים',
+  procReqElsewhere: '{n} צעדי חובה בעמודים אחרים',
+  procReqElsewhereOne: 'צעד חובה אחד בעמוד אחר',
+  procStepTitle: 'פרטי הצעד',
+  procStepOpen: 'פרטי הצעד: {text}',
+  procStepDoneBy: 'סומן על ידי {who} · {when}',
+  procStepNotDone: 'עוד לא סומן',
+  procStepTick: 'סימון הצעד',
+  procStepUntick: 'ביטול הסימון',
+  procNoteLabel: 'הערה למפעיל',
+  procNoteMore: 'עוד',
+  procNoteLess: 'פחות',
+  procChangeReason: 'למה מחליפים לפני שכל צעדי החובה סומנו',
+  procChangeReasonPh: 'למשל: התברר שזו שריפה ולא פריצה',
+  procSearch: 'חיפוש נוהל',
+  procSearchNone: 'אין נוהל בשם הזה',
+  procPageOf: '{from}-{to} מתוך {n}',
+  procPrevPage: 'הקודמים',
+  procNextPage: 'הבאים',
+  stepTypeRaised: 'סוג האירוע עודכן · {who}',
+  assigneeGone: 'לא זמין',
+  assigneeGoneHint: 'המטפל כבר לא יכול לטפל באירוע הזה. אפשר להעביר אותו למישהו אחר',
   assignee: 'מטפל',
   assigneeNone: 'לא שויך',
   assignMe: 'אני מטפל',
@@ -214,6 +240,7 @@ const he = {
   closeReason: 'סיבת הסגירה',
   closeReasonPh: 'מה נמצא ולמה סוגרים',
   closeOpenReq: '{n} צעדי חובה לא סומנו',
+  closeOpenReqOne: 'צעד חובה אחד לא סומן',
   closeOverride: 'למה לסגור בכל זאת',
   closeOverridePh: 'למשל: השומר דיווח בטלפון שהכול תקין',
   closeNeed: 'יש לבחור סיווג ולכתוב סיבה',
@@ -232,7 +259,9 @@ const he = {
   peEdited: 'נערך',
   peInactive: 'כבוי',
   peSteps: '{n} צעדים',
+  peStepsOne: 'צעד אחד',
   peReq: '{n} חובה',
+  peReqOne: 'צעד חובה אחד',
   peCustomType: 'בחירה ידנית',
   peName: 'שם הנוהל',
   peNote: 'הערה למפעיל (רשות)',
@@ -246,6 +275,7 @@ const he = {
   peContactName: 'למי מתקשרים',
   pePhone: 'טלפון',
   peFromContacts: 'מאנשי הקשר לחירום',
+  peFromContactsCopy: 'השם והמספר מועתקים לנוהל: שינוי באיש הקשר לא משנה את הנוהל',
   peAddStep: 'הוספת צעד',
   peRemoveStep: 'הסרת צעד {n}',
   peUp: 'הזזת צעד {n} למעלה',
@@ -317,6 +347,12 @@ const TABLES: Record<ItLang, Partial<Record<Key, string>>> = { he, en };
 export function it(key: Key, vars?: Record<string, string | number>, lang: ItLang = itLang()): string {
   const raw = TABLES[lang][key] ?? he[key] ?? key;
   return fill(raw, vars);
+}
+
+/** A count text with its singular form (review L11: "נותר צעד חובה אחד", never "נותרו 1 צעדי חובה"): `<key>One` when n is 1. */
+export function itn(key: Key, n: number, vars?: Record<string, string | number>): string {
+  const one = `${key}One` as Key;
+  return n === 1 && one in he ? it(one, vars) : it(key, { ...vars, n });
 }
 
 export const IT_KEYS = Object.keys(he) as Key[];

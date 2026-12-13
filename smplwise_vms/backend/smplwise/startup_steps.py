@@ -62,10 +62,15 @@ def load_mic_mode(app: FastAPI, settings: Settings, applied: list[int] | None) -
 
 
 def ensure_migration_objects(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
+    from .db import SchemaIncomplete
+
     try:  # review M2: objects of 0036 (alarm) and 0037 (user_prefs) exist whatever schema_migrations recorded
         guarded = app.state.db.ensure_migration_objects()
         if guarded:
             log.warning("schema guard created objects missing despite the recorded migrations: %s", guarded)
+    except SchemaIncomplete:  # ALARM-PROCEDURE-2660 review H2: fail loud, never a 500 on every read of the missing tables
+        log.critical("the schema is incomplete after the start-up repair; the start stops here")
+        raise
     except Exception:  # noqa: BLE001 - never block the start
         log.exception("could not check the alarm / user_prefs schema")
 

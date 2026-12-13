@@ -13,7 +13,7 @@ type IncidentStatus = 'open' | 'closed';
 type IncidentSource = 'alarm' | 'event' | 'notification' | 'manual';
 type StepKind = 'opened' | 'notified' | 'acked' | 'door_open' | 'door_state' | 'note' | 'event_added' | 'closed'
   // ALARM-PROCEDURE-2660: the procedure handling (incident_log)
-  | 'assigned' | 'unassigned' | 'step_done' | 'step_undone' | 'procedure_set';
+  | 'assigned' | 'unassigned' | 'step_done' | 'step_undone' | 'procedure_set' | 'type_raised';
 
 export interface IncidentStep {
   at: string;
@@ -27,6 +27,8 @@ export interface IncidentStep {
   unconfirmed?: boolean;
   /** ALARM-PROCEDURE-2660: the class of the closing, on the `closed` step. */
   classification?: Classification;
+  /** ALARM-PROCEDURE-2660 review M3: why the procedure was changed while required steps were open (`procedure_set`). */
+  reason?: string;
 }
 
 // ---------------------------------------------------------------- ALARM-PROCEDURE-2660: the operator's procedure (stage 1)
@@ -49,7 +51,8 @@ export interface ChecklistStep {
   done_by: string | null;
 }
 export interface IncidentProcedure { id: string; name: string; builtin: boolean; note: string; steps: ChecklistStep[]; done: number; total: number; required_open: number }
-export interface IncidentAssignee { user_id: string; name: string; at: string | null; is_me: boolean }
+/** `available` (review L2): false when the handler was deactivated or lost events.ack at the floor after the assignment; null on list rows. */
+export interface IncidentAssignee { user_id: string; name: string; at: string | null; is_me: boolean; available?: boolean | null }
 /** The answer of every procedure action on one incident. */
 export interface IncidentHandling {
   id: string; status: IncidentStatus; incident_type: IncidentType | null; type_label: string | null; procedure: IncidentProcedure | null;
@@ -152,7 +155,8 @@ interface IncidentDoor {
   available: boolean | null; station_id?: string; door?: number;
 }
 export interface IncidentDoors { doors: IncidentDoor[]; state_visible: boolean; window: { from: string; to: string }; window_s: number }
-export interface IncidentSummary { enabled: boolean; open: number; latest_id: string | null; latest_title?: string | null; red_dot: 'active' | 'off' }
+/** `open_ids` (ALARM-PROCEDURE-2660 review M1): the open incidents this viewer may read, newest first (at most 50). */
+export interface IncidentSummary { enabled: boolean; open: number; latest_id: string | null; latest_title?: string | null; open_ids?: string[]; red_dot: 'active' | 'off' }
 interface IncidentList { incidents: Incident[]; retention_days: number; can_open: boolean; can_configure: boolean; settings: Partial<IncidentSettings> }
 export interface SettingsAnswer { settings: IncidentSettings; bounds: Record<IncidentSettingKey, SettingBound>; can_edit: boolean; notify_source?: string; policy?: string }
 
@@ -268,7 +272,7 @@ let demoOpen = true;
 // ---------------------------------------------------------------- calls
 
 export async function incidentSummary(): Promise<IncidentSummary> {
-  if (!isApi()) return { enabled: true, open: demoOpen ? 1 : 0, latest_id: demoOpen ? DEMO_ID : null, latest_title: demoIncident().title, red_dot: demoSettings['incident.red_dot'] };
+  if (!isApi()) return { enabled: true, open: demoOpen ? 1 : 0, latest_id: demoOpen ? DEMO_ID : null, latest_title: demoIncident().title, open_ids: demoOpen ? [DEMO_ID] : [], red_dot: demoSettings['incident.red_dot'] };
   return get<IncidentSummary>('incidents/summary');
 }
 
@@ -369,8 +373,9 @@ export async function incidentAssignees(id: string): Promise<IncidentAssignees> 
   return get<IncidentAssignees>(`incidents/${encodeURIComponent(id)}/assignees`);
 }
 
-/** Replace the incident's checklist with another procedure (the steps ticked so far stay in the chain). */
-export async function setIncidentProcedure(id: string, procedureId: string): Promise<IncidentHandling> {
+/** Replace the incident's checklist with another procedure (the steps ticked so far stay in the chain). `reason` (review M3): required by the
+ *  server while required steps are open (409 procedure_incomplete without it). */
+export async function setIncidentProcedure(id: string, procedureId: string, reason?: string): Promise<IncidentHandling> {
   if (!isApi()) {
     const t = procedureId.replace('builtin:', '') as IncidentType;
     const changed = t !== demoProcedureType && (INCIDENT_TYPES as readonly string[]).includes(t);
@@ -380,7 +385,7 @@ export async function setIncidentProcedure(id: string, procedureId: string): Pro
     }
     return demoHandlingAnswer(changed);
   }
-  return post<IncidentHandling>(`incidents/${encodeURIComponent(id)}/procedure`, { procedure_id: procedureId });
+  return post<IncidentHandling>(`incidents/${encodeURIComponent(id)}/procedure`, { procedure_id: procedureId, ...(reason?.trim() ? { reason: reason.trim() } : {}) });
 }
 
 const DEMO_LIMITS: ProcedureLimits = { max_steps: 8, max_custom: 30, name_max: 60, text_max: 120, hint_max: 200, note_max: 300, contact_name_max: 60, phone_max: 24 };

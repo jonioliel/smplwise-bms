@@ -1,9 +1,9 @@
 -- ALARM-PROCEDURE-2660 (idea 4 "alarm procedure for the operator", stage 1; docs/changes/ALARM-PROCEDURE-2660.md).
--- PROVISIONAL number 0238: the 2.64 train holds 0234 (recording proof), 0235 (equipment register) and 0236 (shift handovers); 0237 is
--- left for the 2.65 recording certificates (built as 0236 on pilot/RECORDING-CERT-2650). Renumber at integration if another row takes
--- it first: the content does not depend on the number (every CREATE is IF NOT EXISTS; add the final number to db.GUARDED_MIGRATIONS if
--- another branch's database may have recorded it for something else). On this pilot branch the sequence has a gap (0234..0237 belong to
--- other rows), so the contiguity checks (test_migrations_263_upgrade, release_check) pass only on the integrated train.
+-- Number 0239 by the lead's plan for the 2.65 / 2.66 rows (13.12): 0237 RECORDING-CERT-2650, 0238 SELF-HEAL-2660, 0239 this row (after
+-- the 2.64 train's 0234 recording proof, 0235 equipment register, 0236 shift handovers). GUARDED (db.GUARDED_MIGRATIONS, tested): a lab or
+-- pilot database may have recorded 0238 or 0239 for another row, so the start-up guard creates these tables and adds these columns
+-- whatever schema_migrations says, and an ADD COLUMN that is already there is skipped. On this pilot branch the sequence has a gap
+-- (0234..0238 belong to other rows): the contiguity checks (test_migrations_263_upgrade, release_check) pass only on the integrated train.
 --
 -- Additive only. Nothing here is written while `incident.enabled` is off, and the checklist / assignment / classification rules apply
 -- only while `incident.procedures.enabled` is on (both "false" by default, services/incidents.py SETTINGS).
@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS incident_procedures (
   note         TEXT NOT NULL DEFAULT '',
   steps_json   TEXT NOT NULL,                 -- [{id, kind: check|call, required, text, hint, contact: {name, phone, ref} | null}]
   active       INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+  is_default   INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),  -- a built-in put back to its default: the row stays, so the
+                                                                         -- revision only ever grows (review L3: no ABA after a reset)
   revision     INTEGER NOT NULL DEFAULT 1,
   created_by   TEXT NOT NULL,
   created_at   TEXT NOT NULL,
@@ -55,12 +57,15 @@ CREATE TABLE IF NOT EXISTS incident_log (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   incident_id   TEXT NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
   at            TEXT NOT NULL,
-  kind          TEXT NOT NULL CHECK (kind IN ('assigned', 'unassigned', 'step_done', 'step_undone', 'procedure_set')),
+  kind          TEXT NOT NULL CHECK (kind IN ('assigned', 'unassigned', 'step_done', 'step_undone', 'procedure_set', 'type_raised')),
   actor         TEXT,
   actor_user_id TEXT,
-  ref_id        TEXT,                         -- the step id / the assignee's user id / the procedure id
+  ref_id        TEXT,                         -- the step id / the assignee's user id / the procedure id / the raised type
   text          TEXT,                         -- the step text / the assignee's name / the procedure name at that moment
-  text_key      TEXT
+  text_key      TEXT,
+  reason        TEXT,                         -- procedure_set: why the procedure was changed while required steps were open
+  meta_json     TEXT,                         -- procedure_set / type_raised: {from, open_required | added}
+  after_step    INTEGER NOT NULL DEFAULT 0    -- the newest incident_steps.id when written: the chain's order inside one second
 );
 CREATE INDEX IF NOT EXISTS idx_incident_log_incident ON incident_log (incident_id, at);
 

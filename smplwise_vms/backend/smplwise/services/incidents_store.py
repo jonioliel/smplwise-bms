@@ -6,7 +6,7 @@ import sqlite3
 
 
 def event(conn: sqlite3.Connection, event_id: str) -> sqlite3.Row | None:
-    return conn.execute("SELECT id, camera_id, type, occurred_at, source, details_json FROM events WHERE id = ?", (event_id,)).fetchone()
+    return conn.execute("SELECT id, camera_id, raw_type, type, occurred_at, source, details_json FROM events WHERE id = ?", (event_id,)).fetchone()
 
 
 def entity_name_row(conn: sqlite3.Connection, entity_id: str) -> sqlite3.Row | None:

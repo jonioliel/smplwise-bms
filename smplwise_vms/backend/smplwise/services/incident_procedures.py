@@ -8,14 +8,17 @@ OFF by default). While it is off the incident page works exactly as before: no c
 Model:
 * Built-in procedures, one per incident type (TYPES), live in code (BUILTIN) and render in the reader's language. An administrator may
   edit one: the edit is stored as an override row (`incident_procedures.builtin_key` = the type) in the words the administrator wrote;
-  "back to the default" deletes the row. Custom procedures (no type) are chosen by hand on the incident page.
+  "back to the default" marks the row `is_default` (the row stays, so its revision only grows). Custom procedures (no type) are chosen
+  by hand on the incident page.
 * When an incident opens, its type is decided from the trigger (type_for) or chosen by the person who opened it, and the effective
   procedure of that type is COPIED into `incident_checklist`. A later template edit never changes an open incident. A second trigger
-  merged into the incident (incidents.merge_window_s) changes nothing here: the ticked steps stay.
+  merged into the incident (incidents.merge_window_s) keeps the ticked steps; when it is MORE severe (SEVERITY) it raises the incident's
+  type and appends the required steps of that type the list does not have yet (raise_type; chain and audit).
 * A step is ticked (or unticked) by a holder of events.ack at the incident's floor - who and when are stored (UTC) and shown in the
   chain (incident_log). Assignment: to one active user who holds events.ack at that floor (self or another); reassignment and
-  unassignment are logged. Closing: a class is required and the reason (the close note) too; open REQUIRED steps need an explicit
-  override reason. Everything is audited.
+  unassignment are logged. Changing the procedure while REQUIRED steps are open needs a reason. Closing: a class is required and the
+  reason (the close note) too; open REQUIRED steps need an explicit override reason. Everything is audited (the close record carries the
+  procedure changes of the incident).
 
 Permissions (no new key): reading = events.read at the incident's floor (the page itself); ticking, assigning, changing the procedure,
 closing = events.ack there; the procedure templates are edited by system.configure (installation), like every incident setting, and
@@ -55,8 +58,13 @@ PHONE_MAX = 24
 REF_MAX = 64
 REASON_MAX = 300
 MAX_ASSIGNEES = 200
+MAX_MERGED_STEPS = 16  # a raised type appends its missing required steps up to this (the page pages the list, never clips it)
 STEP_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,23}$")
 PHONE = re.compile(r"^[0-9+*#() -]*$")
+# the severity order of the types, most severe first (lead 13.12): a merged trigger of a more severe type raises the incident's type
+SEVERITY: tuple[str, ...] = ("fire", "panic", "intrusion", "door_forced", "door_held", "device_offline", "general")
+# chosen by hand, these never disappear silently into an incident of another type: they raise it, or open their own incident
+OWN_INCIDENT: frozenset[str] = frozenset({"fire", "panic"})
 
 # ---------------------------------------------------------------- texts (Hebrew first; the English by hand, docs/i18n/GLOSSARY_EN.md)
 
@@ -98,6 +106,11 @@ register("incproc", {
     "step.general.tell": ("לעדכן את האחראי", "Update the person in charge"),
 })
 
+
+def rank(type_key: str | None) -> int:
+    """The severity rank of a type: 0 = the most severe; an unknown or missing type ranks last."""
+    return SEVERITY.index(type_key) if type_key in SEVERITY else len(SEVERITY)
+
 # the public emergency numbers of the product's home market (an administrator edits them per site)
 _POLICE = {"key": "contact.police", "phone": "100"}
 _FIRE = {"key": "contact.fire", "phone": "102"}
@@ -128,18 +141,27 @@ BUILTIN: dict[str, list[dict[str, Any]]] = {
     "general": [_s("look", "step.general.look"), _s("tell", "step.general.tell", required=False), _s("note", "step.note")],
 }
 
-# the incident type of a trigger. Only the burglary alarm, the video intrusion rules, a door event and a device fault are recognised;
-# fire and panic have no automatic source today (the person who opens the incident, or the operator later, chooses them)
-_EVENT_TYPE = {"field": "intrusion", "line": "intrusion", "door": "door_forced", "offline": "device_offline", "storage": "device_offline",
-               "system": "device_offline"}
+# the incident type of a trigger (review M4, lead 13.12). The burglary alarm, the video intrusion rules (line / field, also when the camera
+# refined them to a person or a vehicle), camera tamper, a door event and a real device fault (video lost, storage) are recognised.
+# `system` events (a failed login, an address conflict, a broken network card) and plain motion / person / vehicle detections are general.
+# Fire and panic have no automatic source today (the person who opens the incident, or the operator later, chooses them).
+EVENT_TYPE: dict[str, str] = {"line": "intrusion", "field": "intrusion", "tamper": "intrusion", "door": "door_forced",
+                              "offline": "device_offline", "storage": "device_offline"}
+REFINED = frozenset({"person", "vehicle"})  # events_ingest.normalize_type: a line / field / motion alert with detectionTarget
 
 
-def type_for(source: str, event_type: str | None = None) -> str:
+def type_for(source: str, event_type: str | None = None, raw_type: str | None = None) -> str:
     if source == "alarm":
         return "intrusion"
-    if source == "event":
-        return _EVENT_TYPE.get(event_type or "", "general")
-    return "general"
+    if source != "event":
+        return "general"
+    et = event_type or ""
+    if et in REFINED:
+        from .events_ingest import TYPE_MAP
+
+        base = TYPE_MAP.get((raw_type or "").lower(), ("", ""))[0]
+        return "intrusion" if base in ("line", "field") else "general"
+    return EVENT_TYPE.get(et, "general")
 
 
 def _txt(key: str, lang: str) -> str:
@@ -208,8 +230,10 @@ def _item(*, pid: str, name: str, type_key: str | None, customized: bool, active
             "note": note, "steps": steps, "revision": revision, "updated_at": updated_at, "updated_by": updated_by}
 
 
-def _from_row(row: sqlite3.Row) -> dict[str, Any]:
+def _from_row(row: sqlite3.Row, lang: str = "he") -> dict[str, Any]:
     key = row["builtin_key"]
+    if key and row["is_default"]:  # put back to its default: the code's procedure, with the row's revision (it only grows)
+        return {**_default(key, lang), "revision": int(row["revision"]), "updated_at": row["updated_at"], "updated_by": row["updated_by"]}
     return _item(pid=f"{BUILTIN_PREFIX}{key}" if key else row["id"], name=row["name"], type_key=key, customized=True, active=bool(row["active"]),
                  note=row["note"] or "", steps=_row_steps(row), revision=int(row["revision"]), updated_at=row["updated_at"], updated_by=row["updated_by"])
 
@@ -227,7 +251,7 @@ def list_procedures(conn: sqlite3.Connection, lang: str) -> list[dict[str, Any]]
     """Every procedure: the seven built-ins in type order (an edited one as edited), then the custom ones by name."""
     rows = conn.execute("SELECT * FROM incident_procedures ORDER BY name, id").fetchall()
     over = {r["builtin_key"]: r for r in rows if r["builtin_key"]}
-    out = [_from_row(over[k]) if k in over else _default(k, lang) for k in TYPES]
+    out = [_from_row(over[k], lang) if k in over else _default(k, lang) for k in TYPES]
     out += [_from_row(r) for r in rows if not r["builtin_key"]]
     return out
 
@@ -238,7 +262,7 @@ def get_procedure(conn: sqlite3.Connection, pid: str, lang: str) -> dict[str, An
         if key not in TYPES:
             return None
         row = _override(conn, key)
-        return _from_row(row) if row is not None else _default(key, lang)
+        return _from_row(row, lang) if row is not None else _default(key, lang)
     row = conn.execute("SELECT * FROM incident_procedures WHERE id = ? AND builtin_key IS NULL", (pid,)).fetchone()
     return _from_row(row) if row is not None else None
 
@@ -277,6 +301,9 @@ def normalize(body: dict[str, Any]) -> dict[str, Any]:
             if not cname and not phone:
                 raise field_error("בצעד שיחה חייב להיות שם או מספר טלפון.", [f"steps.{i}.contact"],
                                   problems=[{"field": f"steps.{i}.contact", "code": "required"}])
+            if phone and not any(ch.isdigit() for ch in phone):  # review L4: "( ) -" alone is not a number to dial
+                raise field_error("מספר הטלפון חייב לכלול ספרות.", [f"steps.{i}.contact.phone"],
+                                  problems=[{"field": f"steps.{i}.contact.phone", "code": "phone_invalid"}])
             contact = {"name": cname, "phone": phone, "ref": (str(c.get("ref") or "").strip() or None)}
         steps.append({"id": sid, "kind": s.get("kind") or "check", "required": bool(s.get("required")), "text": text,
                       "hint": str(s.get("hint") or "").strip(), "contact": contact})
@@ -318,14 +345,15 @@ def update(conn: sqlite3.Connection, principal: Principal, pid: str, body: dict[
     now, who = _now(), principal.username or principal.user_id
     steps = json.dumps(p["steps"], ensure_ascii=False)
     key = cur["incident_type"]
-    if key and not cur["customized"]:
+    if key and not cur["customized"] and _override(conn, key) is None:
         rid = new_id()
         conn.execute("INSERT INTO incident_procedures(id, name, builtin_key, note, steps_json, active, revision, created_by, created_at, updated_by, updated_at) "
                      "VALUES (?,?,?,?,?,?,1,?,?,?,?)", (rid, p["name"], key, p["note"], steps, int(p["active"]), who, now, who, now))
     else:
         where, arg = ("builtin_key = ?", key) if key else ("id = ? AND builtin_key IS NULL", pid)
-        hit = conn.execute(f"UPDATE incident_procedures SET name = ?, note = ?, steps_json = ?, active = ?, revision = revision + 1, updated_by = ?, "
-                           f"updated_at = ? WHERE {where} AND revision = ?", (p["name"], p["note"], steps, int(p["active"]), who, now, arg, revision)).rowcount
+        hit = conn.execute(f"UPDATE incident_procedures SET name = ?, note = ?, steps_json = ?, active = ?, is_default = 0, revision = revision + 1, "
+                           f"updated_by = ?, updated_at = ? WHERE {where} AND revision = ?",
+                           (p["name"], p["note"], steps, int(p["active"]), who, now, arg, revision)).rowcount
         if not hit:  # a concurrent writer between the read and this statement
             raise _revision_conflict(int((get_procedure(conn, pid, lang) or {}).get("revision") or 0))
     audit(conn, actor=principal, action="incident.procedure.update", decision="allowed", resource_type="incident_procedure", resource_id=pid,
@@ -335,8 +363,9 @@ def update(conn: sqlite3.Connection, principal: Principal, pid: str, body: dict[
 
 def remove(conn: sqlite3.Connection, principal: Principal, pid: str, revision: int, request_id: str | None,
            lang: str) -> tuple[dict[str, Any] | None, bool, bool] | None:
-    """Delete a custom procedure, or put a built-in back to its default (its override row goes). Returns (the procedure after, deleted,
-    reset); None for an unknown id. An unedited built-in cannot be reset (409). Open incidents keep the steps they copied."""
+    """Delete a custom procedure, or put a built-in back to its default (its row is marked `is_default` and its revision grows, so an
+    editor holding the old revision gets 409 - review L3). Returns (the procedure after, deleted, reset); None for an unknown id. An
+    unedited built-in cannot be reset (409). Open incidents keep the steps they copied."""
     cur = get_procedure(conn, pid, lang)
     if cur is None:
         return None
@@ -345,7 +374,8 @@ def remove(conn: sqlite3.Connection, principal: Principal, pid: str, revision: i
     if revision != cur["revision"]:
         raise _revision_conflict(cur["revision"])
     if cur["builtin"]:
-        conn.execute("DELETE FROM incident_procedures WHERE builtin_key = ?", (cur["incident_type"],))
+        conn.execute("UPDATE incident_procedures SET is_default = 1, revision = revision + 1, updated_by = ?, updated_at = ? WHERE builtin_key = ?",
+                     (principal.username or principal.user_id, _now(), cur["incident_type"]))
         action, after, deleted, reset = "incident.procedure.reset", get_procedure(conn, pid, lang), False, True
     else:
         conn.execute("DELETE FROM incident_procedures WHERE id = ? AND builtin_key IS NULL", (pid,))
@@ -428,9 +458,14 @@ def required_open(conn: sqlite3.Connection, incident_id: str) -> list[str]:
 
 
 def _log(conn: sqlite3.Connection, incident_id: str, kind: str, principal: Principal | None, *, ref_id: str | None = None, text: str | None = None,
-         text_key: str | None = None, at: str | None = None) -> None:
-    conn.execute("INSERT INTO incident_log(incident_id, at, kind, actor, actor_user_id, ref_id, text, text_key) VALUES (?,?,?,?,?,?,?,?)",
-                 (incident_id, at or _now(), kind, _who(principal), getattr(principal, "user_id", None), ref_id, text, text_key))
+         text_key: str | None = None, at: str | None = None, reason: str | None = None, meta: dict[str, Any] | None = None) -> None:
+    """One handling row of the chain. `after_step` (the newest incident_steps row so far) keeps the order against the incident's own steps
+    inside one second (review L1: a tick and a close in the same second)."""
+    after = conn.execute("SELECT COALESCE(MAX(id), 0) FROM incident_steps WHERE incident_id = ?", (incident_id,)).fetchone()[0]
+    conn.execute("INSERT INTO incident_log(incident_id, at, kind, actor, actor_user_id, ref_id, text, text_key, reason, meta_json, after_step) "
+                 "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                 (incident_id, at or _now(), kind, _who(principal), getattr(principal, "user_id", None), ref_id, text, text_key, reason,
+                  json.dumps(meta, ensure_ascii=False) if meta is not None else None, int(after)))
 
 
 def tick(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, step_id: str, done: bool, request_id: str | None) -> bool | None:
@@ -453,34 +488,123 @@ def tick(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, step_
     return True
 
 
-def set_procedure(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, pid: str, request_id: str | None) -> bool | None:
+def set_procedure(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, pid: str, request_id: str | None,
+                  reason: str | None = None) -> bool | None:
     """Replace the incident's checklist with another procedure (the operator chose another type, or a custom procedure). The steps
-    ticked before stay in the chain; the new list starts unticked. None = unknown or switched-off procedure; False = already that one."""
+    ticked before stay in the chain; the new list starts unticked. While REQUIRED steps are open a reason is needed, like the override of
+    closing (review M3: a swap is not a way around the close rules) - 409 `procedure_incomplete` naming them otherwise; the swap's chain row
+    and audit keep the open required steps and the reason, and the close audit lists every swap. None = unknown or switched-off
+    procedure; False = already that one."""
     item = get_procedure(conn, pid, "he")
     if item is None or not item["active"]:
         return None
     if row["procedure_id"] == item["id"]:
         return False
+    open_req = required_open(conn, row["id"])
+    why = (reason or "").strip()[:REASON_MAX] or None
+    if open_req and not why:
+        raise conflict("procedure_incomplete", "יש צעדי חובה שלא סומנו. כדי להחליף נוהל יש לכתוב למה.", open_steps=open_req)
     before = conn.execute("SELECT COUNT(*) FROM incident_checklist WHERE incident_id = ? AND done_at IS NOT NULL", (row["id"],)).fetchone()[0]
     type_key = item["incident_type"]
     _write_checklist(conn, row["id"], item, type_key)
     if type_key:
         conn.execute("UPDATE incidents SET incident_type = ? WHERE id = ?", (type_key, row["id"]))
     keyed = item["builtin"] and not item["customized"]
+    why = why if open_req else None
     _log(conn, row["id"], "procedure_set", principal, ref_id=item["id"], text=str(t(f"incproc.type.{type_key}")) if keyed else item["name"],
-         text_key=f"incproc.type.{type_key}" if keyed else None)
+         text_key=f"incproc.type.{type_key}" if keyed else None, reason=why, meta={"from": row["procedure_id"], "open_required": open_req})
     audit(conn, actor=principal, action="incident.procedure.set", decision="allowed", resource_type="incident", resource_id=row["id"], request_id=request_id,
-          details={"from": row["procedure_id"], "to": item["id"], "ticked_before": before})
+          details={"from": row["procedure_id"], "to": item["id"], "ticked_before": before, "open_required": open_req,
+                   "open_required_count": len(open_req), "reason": why})
     return True
+
+
+def _same_step(r: dict[str, Any] | sqlite3.Row) -> str:
+    """What makes two checklist steps the same step: the catalogue key of a built-in text, else the text itself (trimmed, any case)."""
+    return r["text_key"] or " ".join(str(r["text"] or "").split()).casefold()
+
+
+def raise_type(conn: sqlite3.Connection, row: sqlite3.Row, new_type: str, principal: Principal | None, request_id: str | None) -> list[str] | None:
+    """A trigger of a MORE severe type merged into the open incident (lead 13.12, review M5): the incident takes that type, and while
+    procedures are on the effective procedure of that type leads - its REQUIRED steps the list does not have yet are appended (the
+    ticked steps stay; a step already there that the new type requires becomes required); an incident without a list gets that procedure
+    whole. Chain row `type_raised` and audit `incident.type.raise`. Returns the appended (or newly required) step ids, or None when the
+    type is not more severe (nothing written)."""
+    cur = row["incident_type"] or "general"
+    if new_type not in TYPES or rank(new_type) >= rank(cur):
+        return None
+    conn.execute("UPDATE incidents SET incident_type = ? WHERE id = ?", (new_type, row["id"]))
+    added: list[str] = []
+    item = get_procedure(conn, f"{BUILTIN_PREFIX}{new_type}", "he") if procedures_on(conn) else None
+    if item is not None and item["active"]:
+        have = _checklist_rows(conn, row["id"])
+        if not have:
+            _write_checklist(conn, row["id"], item, new_type)
+            added = [s["id"] for s in item["steps"]]
+        else:
+            seen, ids = {_same_step(r): r for r in have}, {r["step_id"] for r in have}
+            pos = max(int(r["pos"]) for r in have) + 1
+            for r in _rows_of(item, new_type):
+                if not r["required"]:
+                    continue
+                same = seen.get(_same_step(r))
+                if same is not None:  # the step is there: required now if the more severe type requires it
+                    if not same["required"]:
+                        conn.execute("UPDATE incident_checklist SET required = 1 WHERE incident_id = ? AND step_id = ?", (row["id"], same["step_id"]))
+                        added.append(same["step_id"])
+                    continue
+                if len(ids) >= MAX_MERGED_STEPS:
+                    continue
+                sid = r["step_id"] if r["step_id"] not in ids else f"{new_type}-{r['step_id']}"[:48]
+                conn.execute("INSERT INTO incident_checklist(incident_id, step_id, pos, kind, required, text, text_key, hint, contact_name, contact_key, "
+                             "contact_phone, contact_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                             (row["id"], sid, pos, r["kind"], r["required"], r["text"], r["text_key"], r["hint"], r["contact_name"], r["contact_key"],
+                              r["contact_phone"], r["contact_ref"]))
+                ids.add(sid)
+                seen[_same_step(r)] = {**r, "step_id": sid}
+                added.append(sid)
+                pos += 1
+            keyed = item["builtin"] and not item["customized"]
+            conn.execute("UPDATE incidents SET procedure_id = ?, procedure_name = ?, procedure_note = ? WHERE id = ?",
+                         (item["id"], None if keyed else item["name"], item["note"] or row["procedure_note"] or None, row["id"]))
+    _log(conn, row["id"], "type_raised", principal, ref_id=new_type, text=str(t(f"incproc.type.{new_type}")), text_key=f"incproc.type.{new_type}",
+         meta={"from": cur, "added": added})
+    audit(conn, actor=principal, action="incident.type.raise", decision="allowed", resource_type="incident", resource_id=row["id"], request_id=request_id,
+          details={"from": cur, "to": new_type, "added_steps": added, "auto": principal is None})
+    return added
+
+
+def history(conn: sqlite3.Connection, incident_id: str) -> list[dict[str, Any]]:
+    """The procedure changes of one incident for the close audit: every swap (with the required steps open then and the reason) and every
+    raised type (with the appended steps)."""
+    out = []
+    for r in conn.execute("SELECT * FROM incident_log WHERE incident_id = ? AND kind IN ('procedure_set', 'type_raised') ORDER BY at, id",
+                          (incident_id,)).fetchall():
+        try:
+            meta = json.loads(r["meta_json"] or "{}")
+        except ValueError:
+            meta = {}
+        out.append({"at": r["at"], "kind": r["kind"], "to": r["ref_id"], **(meta if isinstance(meta, dict) else {}),
+                    **({"reason": r["reason"]} if r["reason"] else {})})
+    return out
 
 
 # ---------------------------------------------------------------- one incident: the assignee
 
-def assignee_view(row: sqlite3.Row, principal: Principal) -> dict[str, Any] | None:
+def assignee_view(row: sqlite3.Row, principal: Principal, conn: sqlite3.Connection | None = None) -> dict[str, Any] | None:
+    """The handler. With `conn`, also whether they can still handle it (review L2: deactivated, or events.ack at the floor withdrawn after
+    the assignment - the page says "no longer available" and offers the hand-over); without it (the list) `available` is None (not checked)."""
     if not row["assignee_user_id"]:
         return None
+    available: bool | None = None
+    if conn is not None:
+        from .incidents import target_of
+        from .notify_visibility import principal_of
+
+        p = principal_of(conn, row["assignee_user_id"])
+        available = p is not None and authorize(conn, p, "events.ack", target_of(row)).allowed
     return {"user_id": row["assignee_user_id"], "name": row["assignee_name"] or row["assignee_user_id"], "at": row["assigned_at"],
-            "is_me": row["assignee_user_id"] == principal.user_id}
+            "is_me": row["assignee_user_id"] == principal.user_id, "available": available}
 
 
 def eligible(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal) -> list[dict[str, Any]]:
@@ -494,10 +618,8 @@ def eligible(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal) -
     for p in active_principals(conn):
         if authorize(conn, p, "events.ack", target).allowed:
             out.append({"user_id": p.user_id, "name": p.display_name or p.username or p.user_id, "is_me": p.user_id == principal.user_id})
-            if len(out) >= MAX_ASSIGNEES:
-                break
-    out.sort(key=lambda a: (not a["is_me"], a["name"].casefold()))
-    return out
+    out.sort(key=lambda a: (not a["is_me"], a["name"].casefold()))  # sorted before the cut: "me" is never cut off (review L6)
+    return out[:MAX_ASSIGNEES]
 
 
 def assign(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, user_id: str | None, request_id: str | None) -> bool:
@@ -548,10 +670,14 @@ def close_rules(conn: sqlite3.Connection, row: sqlite3.Row, *, classification: s
 # ---------------------------------------------------------------- the chain
 
 def log_steps(conn: sqlite3.Connection, incident_id: str, lang: str) -> list[dict[str, Any]]:
-    """The handling rows of the chain (incident_log), in the shape of incident_steps' rows."""
+    """The handling rows of the chain (incident_log), in the shape of incident_steps' rows (a swap with its reason). `_k` is the order key
+    incidents.chain sorts on and drops: (at, the newest incident step before it, 1, the row id)."""
     out = []
     for r in conn.execute("SELECT * FROM incident_log WHERE incident_id = ? ORDER BY at, id", (incident_id,)).fetchall():
-        out.append({"at": r["at"], "kind": r["kind"], "actor": r["actor"], "actor_kind": "user" if r["actor_user_id"] else "system",
-                    "ref_type": "procedure" if r["kind"] in ("step_done", "step_undone", "procedure_set") else "user", "ref_id": r["ref_id"],
-                    "text": _render(r["text"], r["text_key"], lang)})
+        d = {"at": r["at"], "kind": r["kind"], "actor": r["actor"], "actor_kind": "user" if r["actor_user_id"] else "system",
+             "ref_type": "procedure" if r["kind"] in ("step_done", "step_undone", "procedure_set", "type_raised") else "user", "ref_id": r["ref_id"],
+             "text": _render(r["text"], r["text_key"], lang), "_k": (r["at"], int(r["after_step"] or 0), 1, int(r["id"]))}
+        if r["reason"]:
+            d["reason"] = r["reason"]
+        out.append(d)
     return out

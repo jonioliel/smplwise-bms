@@ -17,7 +17,7 @@ import {
   createProcedure, listProcedures, removeProcedure, updateProcedure,
   type ProcedureDraft, type ProcedureList, type ProcedureTemplate,
 } from '../api/incidents';
-import { it } from '../i18n/incidents';
+import { it, itn } from '../i18n/incidents';
 import { draftProblem, toDraft } from './procedure-logic';
 
 type DraftStep = ProcedureDraft['steps'][number];
@@ -221,7 +221,7 @@ export class IncidentProceduresEditor extends LitElement {
     const kind = !p.active ? 'offline' : p.customized ? 'recorded' : 'neutral';
     const word = !p.active ? it('peInactive') : p.builtin ? (p.customized ? it('peEdited') : it('peDefault')) : it('peCustomType');
     return html`<div class="row" data-procedure-row=${p.id}>
-      <div class="grow"><div class="t1">${p.name}</div><div class="t2">${it('peSteps', { n: p.steps.length })} · ${it('peReq', { n: req })}</div></div>
+      <div class="grow"><div class="t1">${p.name}</div><div class="t2">${itn('peSteps', p.steps.length)} · ${itn('peReq', req)}</div></div>
       <sw-badge kind=${kind} label=${word}></sw-badge>
       <sw-button size="sm" variant="ghost" data-procedure-edit=${p.id} @click=${() => this.open(p)}>${l.can_edit ? it('peEdit') : it('peTitle')}</sw-button>
     </div>`;
@@ -286,7 +286,8 @@ export class IncidentProceduresEditor extends LitElement {
             @input=${(ev: Event) => this.patchStep(i, { contact: { name: s.contact?.name ?? '', phone: (ev.target as HTMLInputElement).value, ref: null } })} /></sw-field>
         </div>
         ${canEdit && contacts.length ? html`<div class="picks"><span>${it('peFromContacts')}:</span>${contacts.slice(0, 6).map((c) => html`<button type="button" class="pick"
-            data-step-contact-pick=${c.id} @click=${() => this.patchStep(i, { contact: { name: c.display_name, phone: c.phone ?? '', ref: `emergency:${c.id}` } })}>${c.display_name}</button>`)}</div>` : nothing}` : nothing}
+            data-step-contact-pick=${c.id} @click=${() => this.patchStep(i, { contact: { name: c.display_name, phone: c.phone ?? '', ref: `emergency:${c.id}` } })}>${c.display_name}</button>`)}
+            <span data-contact-copy-note>${it('peFromContactsCopy')}</span></div>` : nothing}` : nothing}
     </div>`;
   }
 }

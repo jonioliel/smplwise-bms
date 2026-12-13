@@ -41,7 +41,7 @@ import {
   type IncidentType,
 } from '../api/incidents';
 import { elt } from '../i18n/elevators';
-import { CLS_KEY, it, PROC_TYPE_KEY } from '../i18n/incidents';
+import { CLS_KEY, it, itn, PROC_TYPE_KEY } from '../i18n/incidents';
 import { navigate } from '../router';
 import { refreshIncidents } from '../incidents/store';
 import { SkinController } from '../design/skin';
@@ -866,7 +866,8 @@ export class InvestigateIncidents extends LitElement {
       case 'unassigned': return { t1: it('stepUnassigned', { who }), t2: s.text ?? '', look: 'unk' };
       case 'step_done': return { t1: it('stepDone', { who }), t2: s.text ?? '', look: 'ok' };
       case 'step_undone': return { t1: it('stepUndone', { who }), t2: s.text ?? '', look: 'warn' };
-      case 'procedure_set': return { t1: it('stepProcSet', { who }), t2: s.text ?? '', look: 'acc' };
+      case 'procedure_set': return { t1: it('stepProcSet', { who }), t2: [s.text ?? '', s.reason ? `"${s.reason}"` : ''].filter(Boolean).join(' · '), look: 'acc' };
+      case 'type_raised': return { t1: it('stepTypeRaised', { who }), t2: s.text ?? '', look: 'alarm' };
       default: return { t1: s.text ?? '', t2: '', look: 'unk' };
     }
   }
@@ -905,7 +906,7 @@ export class InvestigateIncidents extends LitElement {
     return html`<div class="panel fill" data-pane="chain" data-incident-handling=${view} ?hidden-part=${this.hiddenPart('chain')}>
       <div class="hd">
         <h2>${view === 'proc' ? (p?.name || it('viewProc')) : it('chainTitle')}</h2>
-        ${view === 'proc' && p && open ? html`<span class="chip" data-look=${left ? 'warn' : 'ok'} data-incident-required-left=${left}><span class="d"></span>${left ? it('procLeft', { n: left }) : it('procAllDone')}</span>` : nothing}
+        ${view === 'proc' && p && open ? html`<span class="chip" data-look=${left ? 'warn' : 'ok'} data-incident-required-left=${left}><span class="d"></span>${left ? itn('procLeft', left) : it('procAllDone')}</span>` : nothing}
         ${view === 'chain' && d.pending.length ? html`<span class="chip" data-look="warn"><span class="d"></span>${it('chainWaiting', { n: d.pending.length })}</span>` : nothing}
         <span class="sp"></span>
         <sw-segmented size="sm" label=${it('viewAria')} value=${view} data-incident-view
@@ -941,7 +942,7 @@ export class InvestigateIncidents extends LitElement {
       <label>${on ? it('closeReason') : it('closeNote')}<textarea maxlength="500" .value=${this.closeNoteText} placeholder=${on ? it('closeReasonPh') : ''} data-incident-close-note
         @input=${(e: Event) => (this.closeNoteText = (e.target as HTMLTextAreaElement).value)}></textarea></label>
       ${left ? html`<div class="override" data-incident-override>
-          <b><sw-icon name="warning" size=${14}></sw-icon>${it('closeOpenReq', { n: left })}</b>
+          <b><sw-icon name="warning" size=${14}></sw-icon>${itn('closeOpenReq', left)}</b>
           <label>${it('closeOverride')}<textarea maxlength="300" .value=${this.closeOverride} placeholder=${it('closeOverridePh')} data-incident-override-text
             @input=${(e: Event) => (this.closeOverride = (e.target as HTMLTextAreaElement).value)}></textarea></label>
         </div>` : nothing}

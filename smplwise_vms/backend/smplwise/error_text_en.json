@@ -2484,5 +2484,7 @@
 "יש צעדי חובה שלא סומנו. כדי לסגור בכל זאת יש לכתוב למה.": "Some required steps are not ticked. To close anyway, write why.",
 "הנוהל לא נמצא.": "The procedure was not found.",
 "הנוהל לא נמצא או שהוא כבוי.": "The procedure was not found or it is turned off.",
-"הצעד לא נמצא בנוהל של האירוע.": "The step is not in the incident's procedure."
+"הצעד לא נמצא בנוהל של האירוע.": "The step is not in the incident's procedure.",
+"יש צעדי חובה שלא סומנו. כדי להחליף נוהל יש לכתוב למה.": "Some required steps are not ticked. To change the procedure, write why.",
+"מספר הטלפון חייב לכלול ספרות.": "The phone number must contain digits."
 }

@@ -21,6 +21,7 @@ import json
 import logging
 import math
 import sqlite3
+import sys
 from typing import Any
 
 from ..audit import audit
@@ -313,22 +314,25 @@ def _actor_name(p: Principal | None) -> str | None:
 
 
 def _merge_target(conn: sqlite3.Connection, floor_id: str | None, window_s: int, now: dt.datetime) -> sqlite3.Row | None:
+    # ALARM-PROCEDURE-2660: the stamps have one-second resolution; `rowid DESC` makes "the newest" the one inserted last inside a second
     if window_s <= 0:
         return None
     lo = _stamp(now - dt.timedelta(seconds=window_s))
     if floor_id:
-        return conn.execute("SELECT * FROM incidents WHERE status = 'open' AND floor_id = ? AND last_trigger_at >= ? ORDER BY last_trigger_at DESC LIMIT 1", (floor_id, lo)).fetchone()
-    return conn.execute("SELECT * FROM incidents WHERE status = 'open' AND floor_id IS NULL AND last_trigger_at >= ? ORDER BY last_trigger_at DESC LIMIT 1", (lo,)).fetchone()
+        return conn.execute("SELECT * FROM incidents WHERE status = 'open' AND floor_id = ? AND last_trigger_at >= ? ORDER BY last_trigger_at DESC, rowid DESC LIMIT 1", (floor_id, lo)).fetchone()
+    return conn.execute("SELECT * FROM incidents WHERE status = 'open' AND floor_id IS NULL AND last_trigger_at >= ? ORDER BY last_trigger_at DESC, rowid DESC LIMIT 1", (lo,)).fetchone()
 
 
 def open_incident(conn: sqlite3.Connection, *, source: str, title: str, floor_id: str | None = None, x: float | None = None, y: float | None = None,
                   anchor_id: str | None = None, source_ref: str | None = None, source_camera: str | None = None, actor: Principal | None = None,
                   request_id: str | None = None, event_label: str | None = None, incident_type: str | None = None,
-                  event_type: str | None = None) -> tuple[sqlite3.Row, bool]:
+                  event_type: str | None = None, event_raw_type: str | None = None) -> tuple[sqlite3.Row, bool]:
     """Open an incident - or, within the merge window, attach this trigger to the open incident of the same floor as a chain step.
     Returns (row, merged). Raises Disabled while the module is off. The caller has checked the permission (events.ack at the floor).
     ALARM-PROCEDURE-2660: a new incident gets its type (`incident_type` as chosen, else decided from the trigger) and, while procedures
-    are on, the procedure of that type; a merged trigger changes neither (the steps ticked so far stay)."""
+    are on, the procedure of that type. A merged trigger keeps the steps ticked so far; when its type is MORE severe it raises the
+    incident's type and appends that type's missing required steps (incident_procedures.raise_type, review M5). A fire or a panic
+    chosen by hand never disappears into an incident of another, more severe type: it opens its own incident."""
     from . import incident_procedures as procs
 
     if source not in SOURCES:
@@ -343,13 +347,18 @@ def open_incident(conn: sqlite3.Connection, *, source: str, title: str, floor_id
     title = (title or SOURCE_HE[source]).strip()[:TITLE_MAX] or SOURCE_HE[source]
     who = _actor_name(actor)
     kind = "user" if actor is not None else "system"
+    itype = incident_type or procs.type_for(source, event_type, event_raw_type)
     merge = _merge_target(conn, floor_id, int(cfg["incident.merge_window_s"]), now)
+    if (merge is not None and incident_type in procs.OWN_INCIDENT and (merge["incident_type"] or "general") != incident_type
+            and procs.rank(incident_type) >= procs.rank(merge["incident_type"] or "general")):
+        merge = None  # a fire / panic chosen by hand next to a more severe incident: its own incident, never a silent merge
     if merge is not None:
         conn.execute("UPDATE incidents SET last_trigger_at = ? WHERE id = ?", (at, merge["id"]))
         add_step(conn, merge["id"], "event_added", at=at, actor=who, actor_user_id=getattr(actor, "user_id", None), actor_kind=kind,
                  ref_type=source, ref_id=source_ref, text=title)
         audit(conn, actor=actor, action="incident.merge", decision="allowed", resource_type="incident", resource_id=merge["id"], request_id=request_id,
-              details={"source": source, "source_ref": source_ref, "auto": actor is None})
+              details={"source": source, "source_ref": source_ref, "auto": actor is None, "incident_type": itype})
+        procs.raise_type(conn, merge, itype, actor, request_id)
         return _row(conn, merge["id"]), True
     fl = floor_info(conn, floor_id)
     radius = cfg["incident.near_radius_pct"] / 100.0
@@ -371,7 +380,6 @@ def open_incident(conn: sqlite3.Connection, *, source: str, title: str, floor_id
     )
     add_step(conn, iid, "opened", at=at, actor=who, actor_user_id=getattr(actor, "user_id", None), actor_kind=kind, ref_type=source, ref_id=source_ref,
              text=title)
-    itype = incident_type or procs.type_for(source, event_type)
     procedure = procs.on_open(conn, iid, itype)
     audit(conn, actor=actor, action="incident.open", decision="allowed", resource_type="incident", resource_id=iid, request_id=request_id,
           details={"source": source, "floor_id": fl["id"] if fl else None, "auto": actor is None, "incident_type": itype, "procedure": procedure})
@@ -410,12 +418,15 @@ def chain(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, lang
     """The chain of handling in time order: the incident's own steps, the notification's recipients and acknowledge (mirrored from the
     notification tables at read time - one row and its events, no join against the video path), the door-open commands near the incident
     (the audit rows of the release path; the person only with access.events.read), and who is still waiting. ALARM-PROCEDURE-2660: also
-    the procedure handling (assigned, a step ticked / unticked, the procedure changed) and the class of the closing."""
+    the procedure handling (assigned, a step ticked / unticked, the procedure changed, the type raised) and the class of the closing.
+    Order (review L1): the time, then the incident's own steps by id with each handling row after the step that was the newest when it
+    was written (a tick and a close in one second stay in that order), then the mirrored rows."""
     from . import incident_procedures as procs
 
     steps: list[dict[str, Any]] = []
     for s in conn.execute("SELECT * FROM incident_steps WHERE incident_id = ? ORDER BY at, id", (row["id"],)).fetchall():
         d = {k: s[k] for k in ("at", "kind", "actor", "actor_kind", "ref_type", "ref_id", "text")}
+        d["_k"] = (s["at"], int(s["id"]), 0, 0)
         if s["kind"] == "notified" and s["ref_id"]:
             uids = [r[0] for r in conn.execute("SELECT user_id FROM notification_recipients WHERE notification_id = ? ORDER BY added_at, user_id", (s["ref_id"],)).fetchall()]
             d["recipients"] = list(_user_names(conn, uids).values())
@@ -435,7 +446,10 @@ def chain(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, lang
             uids = [r[0] for r in conn.execute("SELECT user_id FROM notification_recipients WHERE notification_id = ? ORDER BY added_at, user_id", (nid,)).fetchall()]
             pending = list(_user_names(conn, uids).values())
     steps += door_opens(conn, row, principal)
-    steps.sort(key=lambda s: s["at"])
+    last = sys.maxsize
+    steps.sort(key=lambda s: s.get("_k") or (s["at"], last, 2, 0))
+    for s in steps:
+        s.pop("_k", None)
     return {"steps": steps, "pending": pending}
 
 
@@ -553,7 +567,9 @@ def doors_panel(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal
 
 # ---------------------------------------------------------------- serialise, list, summary
 
-def serialize(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, *, with_chain: bool = True) -> dict[str, Any]:
+def serialize(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, *, with_chain: bool = True, lang: str | None = None) -> dict[str, Any]:
+    """One incident for the page (`with_chain`) or a list row. `lang`: the reader's language when the caller already has it (the list
+    reads it once, review L7)."""
     from . import default_names as dn
     from . import incident_procedures as procs
 
@@ -568,10 +584,10 @@ def serialize(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, 
     facts = _facts(row)
     d["event_label"] = facts.get("event_label")
     # ALARM-PROCEDURE-2660: the type, the assignee and the class (the list shows them too); the procedure itself only with the chain
-    lang = dn.lang_of(conn, principal)
+    lang = lang or dn.lang_of(conn, principal)
     d["incident_type"] = row["incident_type"]
     d["type_label"] = procs.type_label(row["incident_type"], lang)
-    d["assignee"] = procs.assignee_view(row, principal)
+    d["assignee"] = procs.assignee_view(row, principal, conn if with_chain else None)
     d["classification"] = row["classification"]
     d["override_reason"] = row["override_reason"]
     if with_chain:
@@ -587,7 +603,7 @@ def serialize(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, 
 
 def visible(conn: sqlite3.Connection, principal: Principal, *, status: str = "all", limit: int = 50) -> list[sqlite3.Row]:
     where, args = ("", []) if status == "all" else ("WHERE status = ?", [status])
-    rows = conn.execute(f"SELECT * FROM incidents {where} ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, opened_at DESC LIMIT 500", args).fetchall()
+    rows = conn.execute(f"SELECT * FROM incidents {where} ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, opened_at DESC, rowid DESC LIMIT 500", args).fetchall()
     out = []
     cache: dict[tuple[str, str], bool] = {}
     for r in rows:
@@ -602,13 +618,15 @@ def visible(conn: sqlite3.Connection, principal: Principal, *, status: str = "al
 
 
 def summary(conn: sqlite3.Connection, principal: Principal) -> dict[str, Any]:
-    """What the shell needs for the pill and the dots: the number of open incidents this viewer may read and the newest one."""
+    """What the shell needs for the pill and the dots: the number of open incidents this viewer may read and the newest one.
+    ALARM-PROCEDURE-2660 review M1: `open_ids`, the open incidents newest first (at most 50), so the station's automatic jump tracks every
+    incident it has not seen rather than the newest alone."""
     if not module_on(conn):
-        return {"enabled": False, "open": 0, "latest_id": None, "red_dot": "off"}
+        return {"enabled": False, "open": 0, "latest_id": None, "red_dot": "off"}  # unchanged shape while off (no open_ids)
     rows = visible(conn, principal, status="open", limit=50)
     cfg = read_settings(conn)
     return {"enabled": True, "open": len(rows), "latest_id": rows[0]["id"] if rows else None, "latest_title": rows[0]["title"] if rows else None,
-            "red_dot": cfg["incident.red_dot"]}
+            "open_ids": [r["id"] for r in rows], "red_dot": cfg["incident.red_dot"]}
 
 
 # ---------------------------------------------------------------- acknowledge / note / close
@@ -655,7 +673,10 @@ def close(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, clos
           classification: str | None = None, override_reason: str | None = None, open_required: list[str] | None = None) -> None:
     """Close the incident. Never acknowledges the alarm panel and never touches the NVR or a door. Audited with the duration and the
     acknowledgers (ALARM-PROCEDURE-2660: and the class, the required steps left open and the reason they were overridden - the caller
-    checked incident_procedures.close_rules first). Closing a closed incident is a no-op for the caller to report."""
+    checked incident_procedures.close_rules first; review M3: and every change of the procedure or raise of the type on the way).
+    Closing a closed incident is a no-op for the caller to report."""
+    from . import incident_procedures as procs
+
     at = _stamp()
     text = (close_note or "").strip()[:NOTE_MAX] or None
     conn.execute("UPDATE incidents SET status = 'closed', closed_at = ?, closed_by = ?, close_note = ?, classification = ?, override_reason = ? WHERE id = ?",
@@ -665,7 +686,7 @@ def close(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, clos
     duration = int((parse_utc(at) - parse_utc(row["opened_at"])).total_seconds())
     audit(conn, actor=principal, action="incident.close", decision="allowed", resource_type="incident", resource_id=row["id"], request_id=request_id,
           details={"note": text, "duration_s": duration, "acknowledgers": ackers, "classification": classification,
-                   "open_required": open_required or [], "override_reason": override_reason})
+                   "open_required": open_required or [], "override_reason": override_reason, "procedure_changes": procs.history(conn, row["id"])})
     if row["notification_id"]:
         from . import notify
 

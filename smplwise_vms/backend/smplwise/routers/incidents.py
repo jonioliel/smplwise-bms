@@ -111,7 +111,8 @@ def list_incidents(status: Literal["open", "closed", "all"] = "all", limit: int 
         require(conn, principal, READ, INSTALLATION)  # the audited 403: no events.read anywhere
     rows = svc.visible(conn, principal, status=status, limit=limit)
     cfg = svc.read_settings(conn)
-    return {"incidents": [svc.serialize(conn, r, principal, with_chain=False) for r in rows], "retention_days": cfg["incidents.retention_days"],
+    lang = dn.lang_of(conn, principal)  # once for the list (ALARM-PROCEDURE-2660 review L7)
+    return {"incidents": [svc.serialize(conn, r, principal, with_chain=False, lang=lang) for r in rows], "retention_days": cfg["incidents.retention_days"],
             "can_open": _acks_anywhere(conn, principal), "can_configure": authorize(conn, principal, CONFIGURE, INSTALLATION).allowed,
             "settings": {k: cfg[k] for k in ("incident.header_clock", "incident.red_dot", "incident.refresh_s", "incident.procedures.enabled")}}
 
@@ -166,7 +167,8 @@ def open_incident(body: OpenIn, request: Request, principal: Principal = Depends
             row, merged = svc.open_incident(conn, source="event", title=title, floor_id=anchor["floor_id"] if anchor else None, x=anchor["x"] if anchor else None,
                                             y=anchor["y"] if anchor else None, anchor_id=anchor["id"] if anchor else None, source_ref=ev["id"],
                                             source_camera=ev["camera_id"], actor=principal, request_id=_rid(request), event_label=label,
-                                            incident_type=body.incident_type, event_type=ev["type"])
+                                            incident_type=body.incident_type, event_type=ev["type"],
+                                            event_raw_type=ev["raw_type"])
         except svc.Disabled:
             raise _off() from None
     elif body.anchor_id:
