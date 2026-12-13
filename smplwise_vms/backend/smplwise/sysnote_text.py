@@ -59,6 +59,8 @@ NOTES: dict[str, tuple[str, str]] = {
     "nvr.unclear_changed": ("בזמן כתיבה שתוצאתה לא ברורה השתנו גם ערכים שלא התבקשו - לא אושר שהשינוי שלנו; הביטול לא מחזיר אותם בלי אישור",
                             "Values that were not asked for changed during a write with an unclear outcome - not confirmed as ours; the undo does not put them back without confirmation"),
     "nvr.unclear_changed_after": ("{note} · השתנו גם ערכים שלא התבקשו (לא אושר שזה שלנו)", "{note} · values that were not asked for changed too (not confirmed as ours)"),
+    "nvr.left_as_is": ("בוטל חלקית והושאר כפי שהוא, באישור המפעיל", "Partly undone and left as it is, confirmed by the operator"),
+    "nvr.left_as_is_after": ("{note} · בוטל חלקית והושאר כפי שהוא, באישור המפעיל", "{note} · partly undone and left as it is, confirmed by the operator"),
     # services/nvr_privacy.py
     "nvr.privacy": ("מסכת פרטיות: {state} · {count} אזורים", "Privacy mask: {state} · {count} areas"),
     "nvr.privacy.on": ("פעילה", "on"),

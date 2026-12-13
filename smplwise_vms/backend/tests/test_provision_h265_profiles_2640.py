@@ -379,6 +379,11 @@ def _undo(c: TestClient, cid: str, **extra):
     return c.post(f"/api/v1/nvr/changes/{cid}/rollback", json={"confirm": True, **extra})
 
 
+def _restore(c: TestClient, cid: str, cam: str, ref: str, remaining: dict):
+    """Re-review R1: "restore the remaining values" exactly as its confirmation shows them - the stream's etag and {field: value to write}."""
+    return _undo(c, cid, restore_remaining=True, if_match=etag(c, cam, ref), fields={k: v[1] for k, v in remaining.items()})
+
+
 def test_undo_remaining_sorts_values_into_written_back_unconfirmed_and_lost():
     original = {"codec": ["H.264", "H.265"], "smart_codec": [False, True], "quality": [None, 3], "b_frames": [False, True], "gop": [50, 30],
                 "bitrate_kbps": {"from": 4096, "to": 3072, "unconfirmed": True}, "fps": {"from": 25.0, "to": 20.0, "unconfirmed": True}}
@@ -508,7 +513,7 @@ def test_finding2_an_unknown_outcome_records_the_other_changes_unconfirmed_and_o
     sets = len(fake.set_bodies)
     u = _undo(c, cid)  # a plain undo again: nothing written, the same answer
     assert (u.status_code, u.json()["code"], len(fake.set_bodies)) == (409, "nvr_partially_restored", sets)
-    u = _undo(c, cid, restore_remaining=True)
+    u = _restore(c, cid, ids[1], "101", d["remaining"])
     assert u.status_code == 201, u.text
     assert "<encodeType>" not in fake.set_bodies[-1] and "<maxBitRate>4096</maxBitRate>" in fake.set_bodies[-1]
     assert fake._state(1) == fake.initial()
@@ -532,7 +537,7 @@ def test_finding2_bulk_an_unknown_batch_item_is_recorded_unconfirmed_and_left_to
     assert (u.status_code, u.json()["code"]) == (409, "not_rollbackable"), "undo-all never touches an unclear item"
     u = _undo(c, item["change_id"])
     assert (u.status_code, u.json()["code"]) == (409, "nvr_partially_restored"), u.text
-    u = _undo(c, item["change_id"], restore_remaining=True)
+    u = _restore(c, item["change_id"], ids[1], "101", u.json()["details"]["remaining"])
     assert u.status_code == 201, u.text
     assert fake._state(1) == fake.initial()
 
@@ -549,6 +554,259 @@ def test_finding6_an_undo_writes_back_the_smart_variant_token_the_stream_had(sit
     u = _undo(c, r.json()["change"]["id"])
     assert u.status_code == 201, u.text
     assert "<encodeType>h265smart</encodeType>" in fake.set_bodies[-1] and fake._state(1)[1]["encodeType"] == "h265smart", "not h265plus"
+
+
+# ------------------------------------------------------------------------------------------------ re-review 2026-12-13 (R1-R10)
+
+def _unknown_then_partial(site, monkeypatch):
+    """A lost answer settled `diverged` with the bitrate recorded unconfirmed; the plain undo puts the codec back and answers 409
+    `nvr_partially_restored` (the bitrate is left to the operator)."""
+    monkeypatch.setattr(nvr_settings, "UNKNOWN_SETTLE_MIN_S", 0.0)
+    app, c, fake, ids, s = site
+    fake.clamp_on_codec_change = "unnamed"
+    _wrap_set(fake, after=_first_answer_lost)
+    r = c.put(f"/api/v1/nvr/cameras/{ids[1]}/streams/101", json={"if_match": etag(c, ids[1], "101"), "confirm": True, "changes": {"codec": "H.265"}})
+    cid = r.json()["details"]["change_id"]
+    assert nvr_settings.settle_pending(app.state.db, s, older_than_s=0) == 1
+    u = _undo(c, cid)
+    assert (u.status_code, u.json()["code"]) == (409, "nvr_partially_restored"), u.text
+    assert (fake._state(1)[1]["encodeType"], fake._state(1)[1]["maxBitRate"]) == ("h264", "3072")
+    return app, c, fake, ids, s, cid, u
+
+
+def _partials(c: TestClient, cam: str) -> list[dict]:
+    r = c.get("/api/v1/nvr/changes", params={"camera_id": cam, "partially_restored": "true"})
+    assert r.status_code == 200, r.text
+    return r.json()["changes"]
+
+
+def _denied(app, action: str) -> list[str]:
+    return [a["reason"] for a in audits(app, action) if a["decision"] == "denied"]
+
+
+def test_rereview_r1_restore_remaining_is_bound_to_the_etag_and_the_values_its_confirmation_showed(site, monkeypatch):
+    app, c, fake, ids, s, cid, u = _unknown_then_partial(site, monkeypatch)
+    d = u.json()["details"]
+    assert d["etag"] == etag(c, ids[1], "101") and d["actions"] == ["restore_remaining", "leave_as_is"]
+    assert "השארה כפי שהוא" in u.json()["user_message"] and "החזרת הערכים הנותרים" in u.json()["user_message"]
+    sets = len(fake.set_bodies)
+    r = _undo(c, cid, restore_remaining=True)  # not bound to a confirmation at all
+    assert (r.status_code, r.json()["code"]) == (422, "validation"), r.text
+    for shown in ({"bitrate_kbps": 4096, "gop": 50}, {"bitrate_kbps": 2048}, {"gop": 50}):  # another set / another value than the server's
+        r = _undo(c, cid, restore_remaining=True, if_match=d["etag"], fields=shown)
+        assert (r.status_code, r.json()["code"]) == (409, "stale"), (shown, r.text)
+        assert r.json()["details"]["remaining"] == {"bitrate_kbps": [3072, 4096]}
+    fake._state(1)[1]["maxBitRate"] = "2048"  # another administrator, after the dialog was built
+    r = _undo(c, cid, restore_remaining=True, if_match=d["etag"], fields={"bitrate_kbps": 4096})
+    assert (r.status_code, r.json()["code"]) == (409, "stale"), r.text
+    assert len(fake.set_bodies) == sets and fake._state(1)[1]["maxBitRate"] == "2048", "nothing written"
+    assert _denied(app, "nvr.rollback").count("stale") == 4 and "validation" in _denied(app, "nvr.rollback")
+    fake._state(1)[1]["maxBitRate"] = "3072"  # back to what the dialog showed
+    r = _restore(c, cid, ids[1], "101", d["remaining"])
+    assert r.status_code == 201 and r.json()["written"] is True, r.text
+    assert fake._state(1) == fake.initial() and len(fake.set_bodies) == sets + 1
+    r = _undo(c, cid, restore_remaining=True, if_match=etag(c, ids[1], "101"), fields={"bitrate_kbps": 4096})  # a replay
+    assert (r.status_code, r.json()["code"]) == (409, "not_rollbackable") and len(fake.set_bodies) == sets + 1
+
+
+def test_rereview_r2_leave_as_is_closes_a_partially_restored_change_without_any_write(site, monkeypatch):
+    app, c, fake, ids, s, cid, u = _unknown_then_partial(site, monkeypatch)
+    assert [x["id"] for x in _partials(c, ids[1])] == [cid] and _partials(c, ids[1])[0]["partially_restored"] is True
+    sets = len(fake.set_bodies)
+    r = _undo(c, cid, leave_as_is=True, restore_remaining=True)
+    assert (r.status_code, r.json()["code"]) == (422, "validation"), r.text
+    r = _undo(c, cid, leave_as_is=True)
+    assert r.status_code == 201, r.text
+    assert (r.json()["written"], r.json()["left"], r.json()["change"]["status"]) == (False, {"bitrate_kbps": [3072, 4096]}, "closed_partial")
+    assert len(fake.set_bodies) == sets and fake._state(1)[1]["maxBitRate"] == "3072", "no device write"
+    row = _row(app, cid)
+    assert (row["status"], row["error"]) == ("closed_partial", None) and "nvr.left_as_is" in (row["note_i18n"] or "")
+    leave = _phase(app, "nvr.rollback", "leave")
+    assert len(leave) == 1 and (leave[0]["change_id"], leave[0]["left"], leave[0]["unconfirmed"], leave[0]["written"]) == (
+        cid, {"bitrate_kbps": [3072, 4096]}, ["bitrate_kbps"], False)
+    assert _partials(c, ids[1]) == []
+    got = c.get(f"/api/v1/nvr/changes/{cid}").json()
+    assert (got["status"], got["partially_restored"]) == ("closed_partial", False)
+    r = _undo(c, cid, leave_as_is=True)
+    assert (r.status_code, r.json()["code"]) == (409, "not_partially_restored"), r.text
+    r = _undo(c, cid)
+    assert (r.status_code, r.json()["code"]) == (409, "not_rollbackable"), r.text
+    assert "not_partially_restored" in _denied(app, "nvr.rollback") and len(fake.set_bodies) == sets
+    # a change that is not partially restored is never "left"
+    r = c.put(f"/api/v1/nvr/cameras/{ids[2]}/streams/201", json={"if_match": etag(c, ids[2], "201"), "confirm": True, "changes": {"codec": "H.265"}})
+    assert r.status_code == 200, r.text
+    r = _undo(c, r.json()["change"]["id"], leave_as_is=True)
+    assert (r.status_code, r.json()["code"]) == (409, "not_partially_restored"), r.text
+
+
+def test_rereview_r3_the_partial_undo_and_its_409_are_audited_as_partial(site, monkeypatch):
+    app, c, fake, ids, s, cid, u = _unknown_then_partial(site, monkeypatch)
+    out = [a for a in audits(app, "nvr.rollback") if details(a).get("phase") == "outcome"][-1]
+    d = details(out)
+    assert (out["decision"], out["reason"], d["status"]) == ("denied", "partially_restored", "applied")
+    assert (d["outcome"], d["remaining"], d["unconfirmed"]) == ("partially_restored", ["bitrate_kbps"], ["bitrate_kbps"])
+    answer = [a for a in audits(app, "nvr.rollback") if details(a).get("phase") == "answer"]
+    assert len(answer) == 1 and (answer[0]["decision"], answer[0]["reason"]) == ("denied", "nvr_partially_restored")
+    assert (details(answer[0])["change_id"], details(answer[0])["remaining"]) == (u.json()["details"]["change_id"], ["bitrate_kbps"])
+
+
+def test_rereview_r3_a_settled_undo_that_leaves_values_is_audited_as_partial(site, monkeypatch):
+    monkeypatch.setattr(nvr_settings, "UNKNOWN_SETTLE_MIN_S", 0.0)
+    app, c, fake, ids, s = site
+    fake.clamp_on_codec_change = "unnamed"
+
+    def lost(n, request, ch, answer):  # the change's answer and the undo's answer are both lost
+        if n in (1, 2):
+            raise httpx.ReadTimeout("lost", request=request)
+
+    _wrap_set(fake, after=lost)
+    r = c.put(f"/api/v1/nvr/cameras/{ids[1]}/streams/101", json={"if_match": etag(c, ids[1], "101"), "confirm": True, "changes": {"codec": "H.265"}})
+    cid = r.json()["details"]["change_id"]
+    assert nvr_settings.settle_pending(app.state.db, s, older_than_s=0) == 1
+    u = _undo(c, cid)
+    assert (u.status_code, u.json()["details"].get("outcome")) == (503, "unknown"), u.text
+    assert nvr_settings.settle_pending(app.state.db, s, older_than_s=0) == 1
+    settle = [a for a in audits(app, "nvr.rollback") if details(a).get("phase") == "settle"][-1]
+    d = details(settle)
+    assert (settle["decision"], settle["reason"], d["status"]) == ("denied", "partially_restored", "applied")
+    assert (d["outcome"], d["remaining"], d["unconfirmed"]) == ("partially_restored", ["bitrate_kbps"], ["bitrate_kbps"])
+    assert (_row(app, cid)["status"], _row(app, cid)["error"]) == ("diverged", "partially_restored")
+
+
+def test_rereview_r5_a_partially_restored_change_stays_listed_whatever_its_age(site):
+    """The device keeps pulling the restored bitrate back: every try adds a no_effect row, the change drops out of the newest rows,
+    and `?partially_restored=true` still lists it (one write per try, no loop)."""
+    app, c, fake, ids, s = site
+    fake.clamp_on_codec_change = "always"
+    r = c.put(f"/api/v1/nvr/cameras/{ids[1]}/streams/101", json={"if_match": etag(c, ids[1], "101"), "confirm": True, "changes": {"codec": "H.265"}})
+    cid = r.json()["change"]["id"]
+
+    def clamp(n, request, ch, answer):
+        if int(fake._state(1)[1]["maxBitRate"]) > 3072:
+            fake._state(1)[1]["maxBitRate"] = "3072"
+
+    _wrap_set(fake, after=clamp)
+    sets = len(fake.set_bodies)
+    for _ in range(6):
+        u = _undo(c, cid)
+        assert u.status_code == 409, u.text
+    assert len(fake.set_bodies) == sets + 7, "two writes the first time, then one bitrate write per try"
+    newest = c.get("/api/v1/nvr/changes", params={"camera_id": ids[1], "limit": 5}).json()["changes"]
+    assert cid not in [x["id"] for x in newest] and all(x["partially_restored"] is False for x in newest)
+    listed = _partials(c, ids[1])
+    assert [x["id"] for x in listed] == [cid] and listed[0]["partially_restored"] is True
+    assert c.get(f"/api/v1/nvr/changes/{cid}").json()["partially_restored"] is True
+
+
+def test_rereview_r6_r7_undo_all_steps_over_a_stream_it_cannot_complete_and_shows_it_partial(site):
+    app, c, fake, ids, s = site
+    fake.clamp_on_codec_change = "always"
+    p = c.post(PREVIEW, json={"settings": {"codec": "H.265"}, "targets": refs(ids, (1, 2), ("01",))}).json()
+    done = wait_done(c, c.post(START, json={"confirm": True, "settings": {"codec": "H.265"}, "targets": planned(p)}).json()["batch_id"])
+    assert done["state"] == "completed", done
+
+    def stubborn(n, request, ch, answer):  # channel 2 takes the codec back but always pulls the bitrate into its range
+        if ch == 2 and int(fake._state(2)[1]["maxBitRate"]) > 3072:
+            fake._state(2)[1]["maxBitRate"] = "3072"
+
+    _wrap_set(fake, after=stubborn)
+    u = c.post(f"/api/v1/nvr/stream-batches/{done['batch_id']}/rollback", json={"confirm": True})
+    assert u.status_code == 202, u.text
+    back = wait_done(c, u.json()["batch_id"])
+    assert (back["state"], back["stopped_reason"], back["skipped"], back["partially_restored"]) == ("completed", None, 1, 1), back
+    by = {i["stream_ref"]: i for i in back["items"]}
+    assert [i["stream_ref"] for i in back["items"]] == ["201", "101"], "reverse order, and the run carried on past channel 2"
+    assert (by["201"]["skipped"], by["201"]["error_code"], by["201"]["user_message"]) == (True, "partially_restored", "בוטל חלקית.")
+    assert by["101"]["status"] == "applied" and by["101"]["error_code"] is None
+    assert fake._state(1) == fake.initial() and (fake._state(2)[1]["encodeType"], fake._state(2)[1]["maxBitRate"]) == ("h264", "3072")
+    src = c.get(f"/api/v1/nvr/stream-batches/{done['batch_id']}").json()
+    sby = {i["stream_ref"]: i for i in src["items"]}
+    assert (sby["201"]["status"], sby["201"]["error_code"], sby["201"]["user_message"]) == ("applied", "partially_restored", "בוטל חלקית.")
+    assert sby["101"]["status"] == "rolled_back" and src["partially_restored"] == 1
+    skip = [details(a) for a in audits(app, "nvr.stream.batch.rollback") if details(a).get("phase") == "skip"]
+    assert len(skip) == 1 and skip[0]["stream_ref"] == "201"
+
+
+def test_rereview_r7_a_second_undo_all_starts_with_the_streams_no_undo_has_tried(site):
+    app, c, fake, ids, s = site
+    p = c.post(PREVIEW, json={"settings": {"codec": "H.265"}, "targets": refs(ids, (1, 2), ("01",))}).json()
+    done = wait_done(c, c.post(START, json={"confirm": True, "settings": {"codec": "H.265"}, "targets": planned(p)}).json()["batch_id"])
+    assert done["state"] == "completed", done
+    ch2 = next(i for i in done["items"] if i["stream_ref"] == "201")["change_id"]
+    _wrap_set(fake, before=lambda n, request, ch: _refused(fake, request) if n == 1 else None)
+    u = _undo(c, ch2)  # an undo of channel 2 by hand, refused by the recorder: channel 2 has been tried
+    assert (u.status_code, u.json()["code"]) == (409, "nvr_rejected"), u.text
+    u = c.post(f"/api/v1/nvr/stream-batches/{done['batch_id']}/rollback", json={"confirm": True})
+    back = wait_done(c, u.json()["batch_id"])
+    assert [i["stream_ref"] for i in back["items"]] == ["101", "201"], "the untried stream first, although reverse order puts 201 first"
+    assert back["state"] == "completed" and fake._state(1) == fake.initial() and fake._state(2) == fake.initial()
+
+
+def test_rereview_r8_the_janitor_completes_the_first_undo_row_like_the_request_does(site, monkeypatch):
+    monkeypatch.setattr(nvr_settings, "UNKNOWN_SETTLE_MIN_S", 0.0)
+    app, c, fake, ids, s = site
+    fake.clamp_on_codec_change = "always"
+    r = c.put(f"/api/v1/nvr/cameras/{ids[1]}/streams/101", json={"if_match": etag(c, ids[1], "101"), "confirm": True, "changes": {"codec": "H.265"}})
+    cid = r.json()["change"]["id"]
+
+    def second_lost(n, request, ch, answer):  # the completing write's answer is lost
+        if n == 2:
+            raise httpx.ReadTimeout("lost", request=request)
+
+    _wrap_set(fake, after=second_lost)
+    u = _undo(c, cid)
+    assert u.status_code == 503, u.text
+    assert nvr_settings.settle_pending(app.state.db, s, older_than_s=0) == 1
+    rows = change_rows(app)
+    assert [(x["status"], x["error"]) for x in rows] == [("rolled_back", None), ("applied", None), ("applied", None)], rows
+    complete = [a for a in audits(app, "nvr.rollback") if details(a).get("phase") == "complete"]
+    assert len(complete) == 1 and (details(complete[0])["change_id"], details(complete[0])["completed_by"]) == (rows[1]["id"], rows[2]["id"])
+    assert complete[0]["actor_user_id"] is None and fake._state(1) == fake.initial()
+
+
+def test_rereview_r9_an_undo_of_the_undo_row_ends_the_partial_state(site, monkeypatch):
+    app, c, fake, ids, s, cid, u = _unknown_then_partial(site, monkeypatch)
+    u1 = u.json()["details"]["change_id"]
+    r = _undo(c, u1)
+    assert r.status_code == 201, r.text
+    assert fake._state(1)[1]["encodeType"] == "h265"
+    assert (_row(app, cid)["status"], _row(app, cid)["error"]) == ("diverged", None)
+    assert _row(app, u1)["status"] == "rolled_back" and _partials(c, ids[1]) == []
+    assert c.get(f"/api/v1/nvr/changes/{cid}").json()["partially_restored"] is False
+
+
+def test_rereview_r9_a_stream_back_on_its_recorded_values_closes_the_change_without_a_write(site, monkeypatch):
+    app, c, fake, ids, s, cid, u = _unknown_then_partial(site, monkeypatch)
+    fake._state(1)[1]["maxBitRate"] = "4096"  # someone put the bitrate back on the recorder itself
+    sets = len(fake.set_bodies)
+    r = _undo(c, cid)
+    assert r.status_code == 201 and r.json()["written"] is False, r.text
+    assert len(fake.set_bodies) == sets and fake._state(1) == fake.initial()
+    assert (_row(app, cid)["status"], _row(app, cid)["error"]) == ("rolled_back", None)
+    closed = _phase(app, "nvr.rollback", "closed")
+    assert len(closed) == 1 and (closed[0]["change_id"], closed[0]["reason"]) == (cid, "values_shown")
+    assert _partials(c, ids[1]) == []
+
+
+def test_rereview_r10_resume_needs_no_newer_change_of_the_stream(site):
+    """Content-equal is not enough: two later changes through Arx (3072 -> 2048 -> 3072) bring the stream back to what the first undo
+    row left, and the old change is no longer resumed."""
+    app, c, fake, ids, s = site
+    fake.clamp_on_codec_change = "always"
+    r = c.put(f"/api/v1/nvr/cameras/{ids[1]}/streams/101", json={"if_match": etag(c, ids[1], "101"), "confirm": True, "changes": {"codec": "H.265"}})
+    cid = r.json()["change"]["id"]
+    _wrap_set(fake, before=lambda n, request, ch: _refused(fake, request) if n == 2 else None)
+    u = _undo(c, cid)
+    assert (u.status_code, u.json()["code"]) == (409, "nvr_rejected"), u.text
+    first_undo = change_rows(app)[1]
+    for kbps in (2048, 3072):
+        w = c.put(f"/api/v1/nvr/cameras/{ids[1]}/streams/101", json={"if_match": etag(c, ids[1], "101"), "confirm": True, "changes": {"bitrate_kbps": kbps}})
+        assert w.status_code == 200, w.text
+    assert etag(c, ids[1], "101") == first_undo["etag_after"], "the stream reads exactly as the first undo row left it"
+    sets = len(fake.set_bodies)
+    u = _undo(c, cid)
+    assert (u.status_code, u.json()["code"]) == (409, "stale"), u.text
+    assert len(fake.set_bodies) == sets and fake._state(1)[1]["maxBitRate"] == "3072"
 
 
 # ------------------------------------------------------------------------------------------------ Hikvision: both directions + H.265+

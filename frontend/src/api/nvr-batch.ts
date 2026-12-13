@@ -26,7 +26,9 @@ export type BatchItemStatus =
   | 'diverged'
   | 'unknown'
   | 'not_attempted'
-  | 'rolled_back';
+  | 'rolled_back'
+  /** PROVISION-H265-PROFILES-2640 (re-review R2): a source item whose partial undo was closed with "השארה כפי שהוא". */
+  | 'closed_partial';
 
 export interface BatchItem {
   index: number;
@@ -129,6 +131,8 @@ export interface Batch {
   on_refusal?: RefusalPolicy;
   /** CAM-H264-VERIFY-2361: how many streams the batch stepped over. */
   skipped?: number;
+  /** PROVISION-H265-PROFILES-2640 (re-review R6): how many items are partially restored now (their item says `error_code: partially_restored`). */
+  partially_restored?: number;
   /** CAM-H264-VERIFY-2361: the verification report (encoding batches only; null for an SVC batch). */
   verify?: BatchVerify | null;
   /** Listings only. */

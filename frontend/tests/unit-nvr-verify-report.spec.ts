@@ -126,8 +126,9 @@ test.describe('the refusal policy', () => {
     expect(encodingLead('skip')).toContain('תדולג וההמרה תמשיך');
     expect(encodingLead('stop')).toContain('ויעצור בשגיאה הראשונה');
     expect(encodingConfirmModel(plan, (i) => i.camera_id).lead).toContain('ויעצור בשגיאה הראשונה');
-    expect(undoConfirmModel(['a'], 'encoding', 'skip').lead).toBe(encodingUndoLead('skip'));
-    expect(undoConfirmModel(['a'], 'encoding').lead).toContain('ותעצור בשגיאה הראשונה');
+    // PROVISION-H265-PROFILES-2640 re-review R7: every undo-all steps over a stream it cannot put back and carries on, whatever the policy
+    expect(undoConfirmModel(['a'], 'encoding').lead).toBe(encodingUndoLead('skip'));
+    expect(undoConfirmModel(['a']).lead).toBe(encodingUndoLead('skip'));
   });
 
   test('the start carries the choice only when the server named its default', () => {

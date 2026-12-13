@@ -101,6 +101,8 @@ export interface Detail {
   label: string;
   from: string;
   to: string;
+  /** Re-review R1: a value recorded as unconfirmed (it may be another administrator's) - marked in the dialog. */
+  mark?: 'unconfirmed';
 }
 
 export interface ConfirmModel {
@@ -115,6 +117,12 @@ export interface ConfirmModel {
   names?: string[];
   /** CR-020 S2C: a second, text button before "ביטול" (the SVC dialog's "החל גם על מצלמות נוספות"); the dialog then also fires `extra`. */
   extraLabel?: string;
+  /** Re-review R1: the field list is shown open (one line per field: current value → value to be written), not under "פרטים". */
+  expanded?: boolean;
+  /** Re-review R1: a plain warning line above the list (unconfirmed values may belong to another administrator). */
+  warning?: string;
+  /** Re-review R1: the focus starts on "ביטול", not on the confirming button. */
+  focusCancel?: boolean;
 }
 
 export const countLabel = (n: number): string => (n === 1 ? tr('שינוי אחד') : tr('{n} שינויים', { n }));
@@ -391,26 +399,78 @@ export function changeFields(c: StreamChange): { field: string; from: string; to
   return out;
 }
 
-/** The server's mark of a change whose undo left recorded values behind (codec back, a bitrate still missing): `error = partially_restored`. */
-export const partiallyRestored = (c: StreamChange): boolean => c.error === 'partially_restored' && (c.status === 'applied' || c.status === 'diverged');
+/** A change whose undo left recorded values behind (codec back, a bitrate still missing). Re-review R9: the server derives it on read
+ * (`partially_restored`); an older server only sent the stored mark `error = partially_restored`. */
+export const partiallyRestored = (c: StreamChange): boolean =>
+  typeof c.partially_restored === 'boolean' ? c.partially_restored : c.error === 'partially_restored' && (c.status === 'applied' || c.status === 'diverged');
 
-/** What "החזרת הערכים הנותרים" would write: every recorded before-value (`[from, to]` and unconfirmed entries) the stream does not show
- * now. Shown in the one confirmation; the server computes the same from the device's reading and writes exactly that. */
-export function remainingChanges(c: StreamChange, s: StreamEncoding): EncodingChanges {
-  const out: Record<string, unknown> = {};
+/** The recorded before-values of a change: `[from, to]` entries (ours) and unconfirmed entries, {field: [before, unconfirmed]}. */
+function recordedBefore(c: StreamChange): Map<string, { before: unknown; unconfirmed: boolean }> {
+  const out = new Map<string, { before: unknown; unconfirmed: boolean }>();
   for (const [field, v] of Object.entries(rawFields(c) ?? {})) {
-    const before = Array.isArray(v) && v.length === 2 ? v[0] : v && typeof v === 'object' && (v as Record<string, unknown>).unconfirmed === true ? (v as Record<string, unknown>).from : undefined;
+    if (Array.isArray(v) && v.length === 2) out.set(field, { before: v[0], unconfirmed: false });
+    else if (v && typeof v === 'object' && (v as Record<string, unknown>).unconfirmed === true) out.set(field, { before: (v as Record<string, unknown>).from, unconfirmed: true });
+  }
+  return out;
+}
+
+/** What "החזרת הערכים הנותרים" would write: every recorded before-value the stream does not show now and that can be written back - the
+ * server's rule (nvr_settings._restorable): never None, never B-frames, never a field the stream does not carry (except the CBR bitrate).
+ * Shown in the one confirmation and sent with it (re-review R1): the server compares it with its own set and refuses any difference. */
+export function remainingChanges(c: StreamChange, s: StreamEncoding): EncodingChanges {
+  const recorded = recordedBefore(c);
+  const cbr = recorded.get('bitrate_mode')?.before === 'CBR';
+  const out: Record<string, unknown> = {};
+  for (const [field, { before }] of recorded) {
     if (before === undefined || before === null || field === 'b_frames' || !(field in FIELD_HE)) continue;
+    if (s.fields?.[field as EncodingField]?.supported === false && !(field === 'bitrate_kbps' && cbr)) continue;
     if (String(currentValue(s, field as EncodingField)) !== String(before)) out[field] = before;
   }
   return out as EncodingChanges;
 }
 
+/** Re-review R1: the confirmation of "החזרת הערכים הנותרים" - the list open (current value → value to be written), unconfirmed values
+ * marked with a plain warning that they may be another administrator's, the focus on "ביטול". */
+export function remainingModel(camera: string, s: StreamEncoding, c: StreamChange): ConfirmModel {
+  const changes = remainingChanges(c, s);
+  const recorded = recordedBefore(c);
+  const base = confirmModel(camera, s, changes);
+  const details = base.details.map((d) => (recorded.get(d.field)?.unconfirmed ? { ...d, mark: 'unconfirmed' as const } : d));
+  const doubtful = details.some((d) => d.mark === 'unconfirmed');
+  return {
+    ...base, heading: tr('להחזיר את הערכים הנותרים?'), confirmLabel: tr('החזר'), details, expanded: true, focusCancel: true,
+    warning: doubtful
+      ? tr('הערכים המסומנים השתנו בזמן כתיבה שתוצאתה לא ברורה, וייתכן שמנהל אחר הגדיר אותם. החזירו רק אם הם אינם של מישהו אחר; אחרת בחרו "השארה כפי שהוא".')
+      : undefined,
+  };
+}
+
+/** Re-review R2: the confirmation of "השארה כפי שהוא" - the values that stay (current value) and what they were before; nothing is written. */
+export function leaveModel(camera: string, s: StreamEncoding, c: StreamChange): ConfirmModel {
+  const base = remainingModel(camera, s, c);
+  return {
+    ...base, heading: tr('להשאיר את הזרם כפי שהוא?'), confirmLabel: tr('השאר'),
+    lead: tr('{camera} · {role}. השינוי ייסגר בלי לכתוב דבר ל־NVR; הערכים הנוכחיים נשארים.', { camera, role: ROLE_HE[s.role] }),
+    warning: undefined,
+  };
+}
+
+/** Re-review R1: the binding a confirmed "החזרת הערכים הנותרים" sends - the stream's etag and exactly the values the dialog listed. */
+export const restoreBinding = (s: StreamEncoding, c: StreamChange): { if_match: string; fields: EncodingChanges } | null =>
+  s.etag ? { if_match: s.etag, fields: remainingChanges(c, s) } : null;
+
 export const fieldName = (f: string): string => FIELD_HE[f as EncodingField] ?? f;
+
+/** Re-review R4: the field names of an undo's `not_restored` answer, or of the not-restored marks of an undo row (batch items). */
+export const notRestoredNames = (m: Record<string, unknown> | null | undefined): string[] => Object.keys(m ?? {}).map(fieldName);
+
+/** Re-review R4: the toast of an undo that left values behind (201 with `not_restored`). */
+export const partialUndoToast = (names: string[]): string => tr('השינוי בוטל חלקית - {fields} לא הוחזרו', { fields: names.join(', ') });
 
 export const STATUS_HE: Record<string, string> = {
   pending: tr('בתהליך'), applied: tr('נשמר'), unchanged: tr('ללא שינוי'), no_effect: tr('לא נקלט'), refused: tr('נדחה'), failed: tr('נכשל'), diverged: tr('נשמר חלקית'), rolled_back: tr('בוטל'),
   unknown: tr('לא ידוע · לבדוק במקום'), // FIX-VD4-2572: a change whose answer was lost was shown as the raw code "unknown"
+  closed_partial: tr('בוטל חלקית · הושאר כפי שהוא'), // re-review R2
 };
 
 /** The newest `limit` stream-encoding changes of one stream, newest first. Rows without XML, by contract. */

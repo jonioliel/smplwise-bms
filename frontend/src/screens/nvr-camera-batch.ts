@@ -143,7 +143,8 @@ export class NvrCameraBatch extends NvrBatchShell {
         white-space: nowrap;
       }
       .row.bad .ln,
-      .row.unk .ln {
+      .row.unk .ln,
+      .row.part .ln {
         color: var(--sw-text-2);
       }
       .row.skip .nm {
@@ -165,7 +166,8 @@ export class NvrCameraBatch extends NvrBatchShell {
         color: var(--sw-danger);
         background: var(--sw-danger-soft);
       }
-      .ic.unk {
+      .ic.unk,
+      .ic.part {
         color: var(--sw-warning-text);
         background: var(--sw-warning-soft);
         font-weight: var(--sw-fw-semibold);
@@ -552,7 +554,7 @@ export class NvrCameraBatch extends NvrBatchShell {
     if (!sourceId) return;
     const names = (b.items ?? []).filter((i) => (b.kind === 'rollback' ? toneOf(i) !== 'ok' : i.status === 'applied')).map(this.nameOf);
     this.line = '';
-    this.confirmFor = { model: undoConfirmModel(names, b.mode, b.on_refusal), run: () => void this.runUndo(sourceId) };
+    this.confirmFor = { model: undoConfirmModel(names, b.mode), run: () => void this.runUndo(sourceId) };
     this.phase = 'undo-confirm';
   }
 
@@ -657,7 +659,7 @@ export class NvrCameraBatch extends NvrBatchShell {
   }
 
   private icon(t: Tone) {
-    return html`<span class="ic ${t}" aria-hidden="true">${t === 'ok' ? CHECK : t === 'bad' ? CROSS : t === 'unk' ? '?' : nothing}</span>`;
+    return html`<span class="ic ${t}" aria-hidden="true">${t === 'ok' ? CHECK : t === 'bad' ? CROSS : t === 'unk' ? '?' : t === 'part' ? '!' : nothing}</span>`;
   }
 
   private progressRow(b: Batch, i: BatchItem) {

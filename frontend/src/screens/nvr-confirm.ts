@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import '../components/sw-dialog';
 import '../components/sw-button';
@@ -8,7 +8,8 @@ import { changeArrow } from '../i18n/bidi';
 
 /**
  * CR-020 S2: the ONE confirmation of every stream change (owner Q3 = A): the heading, one line naming the camera and the stream,
- * the number of changes and two buttons; the field-by-field list is collapsed under "פרטים". Renders only text (device strings
+ * the number of changes and two buttons; the field-by-field list is collapsed under "פרטים" (open, with a warning line and the focus
+ * on "ביטול", when the model says so - "החזרת הערכים הנותרים", PROVISION-H265-PROFILES-2640 re-review R1). Renders only text (device strings
  * such as the codec or the profile are values, never markup). It sits inside the editor drawer when that is open (a modal drawer
  * makes everything outside its top layer inert) and at the screen level for the SVC toggle.
  * Events: `confirm`, `cancel` (also for Escape / the backdrop / the X).
@@ -83,6 +84,17 @@ export class NvrConfirm extends LitElement {
     .arrow {
       color: var(--sw-text-3);
     }
+    /* re-review R1: the plain warning of the restore dialog, and the mark of a value that may be another administrator's */
+    .warn {
+      padding: 10px 14px;
+      border-radius: var(--sw-r-md);
+      background: var(--sw-warning-soft);
+      color: var(--sw-warning-text);
+    }
+    .mark {
+      color: var(--sw-warning-text);
+      font-weight: var(--sw-fw-medium);
+    }
     /* R5-LIVE-297 (the HOMEFABLE type scale in the one confirmation): the lead line 14 px in the reading ink, the number of changes a
        WELL with a 17 px bold line - the one thing the owner must read before he presses - and the change list as wells */
     p {
@@ -138,6 +150,28 @@ export class NvrConfirm extends LitElement {
 
   private cancel = () => this.dispatchEvent(new CustomEvent('cancel', { bubbles: true, composed: true }));
 
+  /** Re-review R1: `focusCancel` - sw-dialog moves the focus on the next frame and skips footer buttons; this puts it on "ביטול" after that. */
+  protected updated(changed: PropertyValues<this>) {
+    if (!changed.has('model') || !this.model?.focusCancel) return;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const b = this.renderRoot.querySelector<HTMLElement>('[data-nvr-cancel]');
+        (b?.shadowRoot?.querySelector<HTMLElement>('button') ?? b)?.focus({ preventScroll: true });
+      }),
+    );
+  }
+
+  private list(m: NonNullable<NvrConfirm['model']>) {
+    return m.names
+      ? html`<ul class="names" data-nvr-confirm-names tabindex="0" aria-label=${tr('המצלמות')}>${m.names.map((n) => html`<li>${n}</li>`)}</ul>`
+      : html`<ul data-nvr-confirm-list>${m.details.map(
+          (d) =>
+            html`<li data-field=${d.field} data-mark=${d.mark ?? nothing}><span class="k">${d.label}</span><bdi>${d.from}</bdi><span class="arrow" aria-hidden="true">${changeArrow()}</span><bdi>${d.to}</bdi>${d.mark
+              ? html`<span class="mark">${tr('לא אושר שזה שלנו')}</span>`
+              : nothing}</li>`,
+        )}</ul>`;
+  }
+
   render() {
     const m = this.model;
     return html`<sw-dialog ?open=${!!m} heading=${m?.heading ?? ''} data-nvr-confirm-dialog @close=${(e: Event) => {
@@ -147,12 +181,13 @@ export class NvrConfirm extends LitElement {
       ${m
         ? html`<p data-nvr-confirm-lead>${m.lead}</p>
             <p class="count" data-nvr-confirm-count>${m.count}</p>
-            <details data-nvr-confirm-details>
-              <summary>${tr('פרטים')}</summary>
-              ${m.names
-                ? html`<ul class="names" data-nvr-confirm-names tabindex="0" aria-label=${tr('המצלמות')}>${m.names.map((n) => html`<li>${n}</li>`)}</ul>`
-                : html`<ul>${m.details.map((d) => html`<li data-field=${d.field}><span class="k">${d.label}</span><bdi>${d.from}</bdi><span class="arrow" aria-hidden="true">${changeArrow()}</span><bdi>${d.to}</bdi></li>`)}</ul>`}
-            </details>
+            ${m.warning ? html`<p class="warn" role="note" data-nvr-confirm-warning>${m.warning}</p>` : nothing}
+            ${m.expanded
+              ? this.list(m)
+              : html`<details data-nvr-confirm-details>
+                  <summary>${tr('פרטים')}</summary>
+                  ${this.list(m)}
+                </details>`}
             ${m.extraLabel
               ? html`<div class="extra"><sw-button variant="ghost" size="sm" data-nvr-extra @click=${() => this.dispatchEvent(new CustomEvent('extra', { bubbles: true, composed: true }))}>${m.extraLabel}</sw-button></div>`
               : nothing}

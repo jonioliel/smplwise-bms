@@ -159,7 +159,7 @@ interface StreamWriteRequest {
   changes: EncodingChanges;
 }
 
-type ChangeStatus = 'pending' | 'applied' | 'unchanged' | 'no_effect' | 'refused' | 'failed' | 'diverged' | 'rolled_back' | 'unknown';
+type ChangeStatus = 'pending' | 'applied' | 'unchanged' | 'no_effect' | 'refused' | 'failed' | 'diverged' | 'rolled_back' | 'unknown' | 'closed_partial';
 
 export interface ChangeRef {
   id: string;
@@ -178,6 +178,9 @@ export interface StreamChange extends ChangeRef {
   rollback_of?: string | null;
   reboot_required?: boolean | number | null;
   error?: string | null;
+  /** PROVISION-H265-PROFILES-2640 (re-review R5, R9): the server's derived "partially restored now" (an undo left recorded values behind,
+   * and no newer change or undo of the undo has taken over the stream). Absent on older servers. */
+  partially_restored?: boolean;
 }
 
 export interface StreamWriteResult {
@@ -201,6 +204,22 @@ export interface UndoResult {
   /** PROVISION-H265-PROFILES-2640 (safety review): recorded values the undo could not write back (no value before, B-frames), `{field: [now, before]}`. */
   not_restored?: Record<string, [unknown, unknown]>;
   reboot_required: boolean;
+  /** false: the stream already showed every recorded value, the change was closed without a write (re-review R9). */
+  written?: boolean;
+}
+
+/** Re-review R1: "החזרת הערכים הנותרים" is bound to its confirmation - the etag of the reading it was built from and exactly the values
+ * it showed ({field: value to write}); the server answers 409 `stale` and writes nothing when either differs. */
+export interface RestoreBinding {
+  if_match: string;
+  fields: Partial<Record<EncodingField, unknown>>;
+}
+
+/** Re-review R2: the answer of "השארה כפי שהוא" - the change closed as `closed_partial`, nothing written. */
+interface LeaveResult {
+  change: ChangeRef;
+  left: Record<string, [unknown, unknown]>;
+  written: false;
 }
 
 /** S3. The password exists only in this request; the server never stores or returns it. */
@@ -231,8 +250,13 @@ interface NvrSettingsAdapter {
   /** The newest changes of one camera (the caller filters by stream); rows carry no XML. */
   changes(cameraId: string, limit?: number): Promise<{ changes: StreamChange[] }>;
   /** The change-log rollback of a stream change (needs nvr.configure). The press on the undo toast IS the confirmation: sends `confirm: true`.
-   * `remaining`: the operator's confirmed "החזרת הערכים הנותרים" (`restore_remaining: true`) - also writes back values recorded as unconfirmed. */
-  undo(changeId: string, remaining?: boolean): Promise<UndoResult>;
+   * `remaining`: the operator's confirmed "החזרת הערכים הנותרים" (`restore_remaining: true` with the binding of its confirmation) - also
+   * writes back values recorded as unconfirmed. */
+  undo(changeId: string, remaining?: RestoreBinding): Promise<UndoResult>;
+  /** Re-review R2: "השארה כפי שהוא" - closes a partially restored change without any device write (after its own confirmation). */
+  leave(changeId: string): Promise<LeaveResult>;
+  /** Re-review R5: the camera's partially restored changes, whatever their age (pinned above the last five). */
+  partials(cameraId: string): Promise<{ changes: StreamChange[] }>;
   addChannel(recorderId: string, spec: NewChannel): Promise<AddChannelResult>;
   removeChannel(cameraId: string, confirmName: string): Promise<void>;
 }
@@ -247,7 +271,10 @@ const http: NvrSettingsAdapter = {
   options: async (cameraId, streamRef, codec) => unwrapOptions(await get<unknown>(`nvr/cameras/${enc(cameraId)}/streams/${enc(streamRef)}/options${codec ? `?codec=${enc(codec)}` : ''}`)),
   writeStream: (cameraId, streamRef, req) => put(`nvr/cameras/${enc(cameraId)}/streams/${enc(streamRef)}`, req),
   changes: (cameraId, limit = 30) => get(`nvr/changes?camera_id=${enc(cameraId)}&limit=${limit}`),
-  undo: (changeId, remaining) => post(`nvr/changes/${enc(changeId)}/rollback`, remaining ? { confirm: true, restore_remaining: true } : { confirm: true }),
+  undo: (changeId, remaining) =>
+    post(`nvr/changes/${enc(changeId)}/rollback`, remaining ? { confirm: true, restore_remaining: true, if_match: remaining.if_match, fields: remaining.fields } : { confirm: true }),
+  leave: (changeId) => post(`nvr/changes/${enc(changeId)}/rollback`, { confirm: true, leave_as_is: true }),
+  partials: (cameraId) => get(`nvr/changes?camera_id=${enc(cameraId)}&partially_restored=true`),
   addChannel: (recorderId, spec) => post(`nvr/recorders/${enc(recorderId)}/channels`, spec),
   // DELETE with a body (the shared `del` sends none): the typed name is the server-checked confirmation
   removeChannel: (cameraId, confirmName) => api<void>(`nvr/cameras/${enc(cameraId)}/channel`, { method: 'DELETE', body: JSON.stringify({ confirm_name: confirmName }) }),
@@ -460,8 +487,19 @@ class DemoNvrSettings implements NvrSettingsAdapter {
     return { changes: rows.map((x): StreamChange => ({ id: x.id, status: x.status, kind: 'stream_encoding', created_at: x.created_at, camera_id: x.camera_id, stream_ref: x.stream_ref, fields: x.fields })) };
   }
 
-  async undo(changeId: string): Promise<UndoResult> {
+  /** The demo never leaves a change partially restored: there is nothing to leave and nothing pinned. */
+  async leave(changeId: string): Promise<LeaveResult> {
     const ch = this.changes_.find((x) => x.id === changeId) ?? fail(404, 'not_found', tr('השינוי לא נמצא.'));
+    return fail(409, 'not_partially_restored', tr('השינוי אינו בוטל חלקית, ולכן אין מה להשאיר.'), { status: ch.status });
+  }
+
+  async partials(): Promise<{ changes: StreamChange[] }> {
+    return { changes: [] };
+  }
+
+  async undo(changeId: string, remaining?: RestoreBinding): Promise<UndoResult> {
+    const ch = this.changes_.find((x) => x.id === changeId) ?? fail(404, 'not_found', tr('השינוי לא נמצא.'));
+    if (remaining) fail(409, 'not_rollbackable', tr('אי אפשר לבטל את השינוי הזה.'), { status: ch.status });
     if (ch.status !== 'applied') fail(409, 'not_rollbackable', tr('אין לשינוי הזה מסמך קודם להחזיר.'), { status: ch.status });
     const c = this.find(ch.camera_id);
     const i = c.streams.findIndex((x) => x.stream_ref === ch.stream_ref);

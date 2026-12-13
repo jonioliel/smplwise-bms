@@ -7,12 +7,16 @@
  *  - `stale` carries the server's current stream, which replaces the row.
  */
 import { ApiError } from '../api/client';
-import { nvrSettings, type ChangeRef, type EncodingChanges, type StreamEncoding, type StreamWriteResult, type UndoResult } from '../api/nvr-settings';
-import { errorLine, type ErrorLine, type ErrorShape } from './nvr-cameras-edit';
+import { nvrSettings, type ChangeRef, type EncodingChanges, type RestoreBinding, type StreamEncoding, type StreamWriteResult, type UndoResult } from '../api/nvr-settings';
+import { errorLine, notRestoredNames, type ErrorLine, type ErrorShape } from './nvr-cameras-edit';
 import { tr } from '../i18n/msg/media';
 
 export type ActionResult =
-  | { ok: true; stream: StreamEncoding; change: ChangeRef | null; rebootRequired: boolean; kind: 'write' | 'undo'; unchanged: boolean }
+  | {
+      ok: true; stream: StreamEncoding | null; change: ChangeRef | null; rebootRequired: boolean; kind: 'write' | 'undo' | 'leave'; unchanged: boolean;
+      /** Re-review R4: the names of the recorded values an undo could not put back (201 with `not_restored`) - a partial toast. */
+      notRestored?: string[];
+    }
   | { ok: false; line: ErrorLine; code: string; stream: StreamEncoding | null };
 
 /** An ApiError (or a network failure) as the plain shape the pure helpers read. A network failure on a write is an unknown outcome. */
@@ -39,12 +43,24 @@ export async function runWrite(cameraId: string, stream: StreamEncoding, changes
 }
 
 /** The undo: the press on the toast / the list's "בטל" IS the confirmation, so `confirm: true` goes with it (the adapter sends it).
- * `remaining`: "החזרת הערכים הנותרים", after its own confirmation dialog (PROVISION-H265-PROFILES-2640). */
-export async function runUndo(changeId: string, remaining = false): Promise<ActionResult> {
+ * `remaining`: "החזרת הערכים הנותרים", after its own confirmation dialog, bound to what that dialog showed (PROVISION-H265-PROFILES-2640,
+ * re-review R1). Re-review R4: a 201 with `not_restored` carries the names of the values that stayed (`notRestored`). */
+export async function runUndo(changeId: string, remaining?: RestoreBinding): Promise<ActionResult> {
   try {
     const r: UndoResult = await nvrSettings().undo(changeId, remaining);
-    return { ok: true, stream: r.stream, change: r.change, rebootRequired: r.reboot_required, kind: 'undo', unchanged: false };
+    const notRestored = notRestoredNames(r.not_restored);
+    return { ok: true, stream: r.stream, change: r.change, rebootRequired: r.reboot_required, kind: 'undo', unchanged: r.written === false, ...(notRestored.length ? { notRestored } : {}) };
   } catch (err) {
     return failed(err, true);
+  }
+}
+
+/** Re-review R2: "השארה כפי שהוא" after its own confirmation - closes a partially restored change; nothing is written to the NVR. */
+export async function runLeave(changeId: string): Promise<ActionResult> {
+  try {
+    const r = await nvrSettings().leave(changeId);
+    return { ok: true, stream: null, change: r.change, rebootRequired: false, kind: 'leave', unchanged: true };
+  } catch (err) {
+    return failed(err, false);
   }
 }

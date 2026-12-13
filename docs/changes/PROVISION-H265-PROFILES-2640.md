@@ -131,10 +131,18 @@ baseline 704x576 25 fps CBR 512 GOP 50 (etags in the private capture).
    quality 4, GOP 50, smart codec off, and the raw codec token of step 0. An undo the NVR refuses answers "ה־NVR דחה את
    ההגדרות" with the device code; stop there and report - do not write the value by another path without the owner.
 7. Resume (only if step 6 left a change "בוטל חלקית"): the codec went back but the completing bitrate write was refused or
-   interrupted. A second "undo all" of the same batch resumes each such stream with ONE write of the bitrate alone (the stream must
-   still show exactly what the first undo left; otherwise `stale` - stop and report). For a single change the change log offers
-   "החזרת הערכים הנותרים": its confirmation lists exactly the values it will write - confirm only after comparing them with the
-   step-0 reading.
+   interrupted. Undo-all no longer stops at such a stream: it steps over it, lists it ("בוטל חלקית", "דולג") and goes on with the
+   others. A second "undo all" of the same batch starts with the streams no undo has tried yet, then resumes each partly restored
+   stream with ONE write of the bitrate alone (the stream must still show exactly what the first undo left and no newer change may
+   exist on it; otherwise `stale` - stop and report). For a single change, the editor of that camera pins a line above its change log
+   ("השינוי מ־... בוטל חלקית: ... עדיין לא הוחזרו") with two buttons:
+   - "החזרת הערכים הנותרים": its confirmation shows every value open, one line per field (current value -> value to be written),
+     marks a value recorded as unconfirmed ("לא אושר שזה שלנו") and says plainly that such a value may be another administrator's;
+     the focus starts on "ביטול". Compare each line with the step-0 reading before pressing "החזר". If the NVR or someone else changed
+     the stream after the dialog opened, the server answers `stale` and writes nothing - re-read and look again.
+   - "השארה כפי שהוא": if a remaining value is not ours (or the owner decides to keep the stream as it is), close the change without
+     writing anything to the NVR. Its confirmation lists the values that stay; the change log then reads "בוטל חלקית · הושאר כפי
+     שהוא" and the audit names the values left. Report which of the two was chosen, per stream.
 
 ## 5. Merge points with pilot/H265-FIRST-2640 (the layout presets)
 
@@ -165,7 +173,7 @@ A safety review reproduced three undo-exactness bugs on the NMC fake. Each scena
 | 2 (high) | An unknown outcome settled `diverged` recorded the codec only; the undo answered 201 / `rolled_back` while 4096 was lost (3072 left). | `_settle_one` (also the bulk `_check_unknown`) records the other encoding fields that differ from the pre-write reading as `{"from","to","unconfirmed":true}` (note `nvr.unclear_changed`, audit `unconfirmed_fields`). The undo restores codec / smart codec, never an unconfirmed value, and is never `applied`/`rolled_back` while a recorded value still differs: 409 `nvr_partially_restored` with `remaining` / `unconfirmed`, the change marked `error: partially_restored`. "החזרת הערכים הנותרים" (`restore_remaining: true`, operator-confirmed in the editor's change log) writes exactly the recorded before-values - authorized, audited (`remaining: true`), write switch + batch lock. Texts that promised exactness (`NOTE_HE["out_of_range"]`, `nvr.device_changed`) now say the undo TRIES to write the value back and reports a refusal. |
 | 3 (medium) | A two-write undo whose second write failed (refused / restart / no effect / deadline) answered 409 `stale` forever. | `_undo_row_at`: when the stream's etag equals the `etag_after` of an earlier undo row of the change, the undo resumes - one write of the bitrate / GOP still missing (or the remaining values with `restore_remaining`); audit `resumes`. |
 | 4 (low) | The completing write skipped the batch lock and the pending check. | `_completing_write`: `batch_guard` (single undo), `authorize`, `_clear_pending` before its pending row. |
-| 5 (low) | A foreign change between the pre-write read and the verify read (~1 s) is recorded as the device's own. | Documented (`device_changed`, API §3.4): it cannot be told apart; it is listed in the change log and written back only by the operator's undo of that change. A write with an unknown outcome has no such bound - its other changes are unconfirmed (finding 2). |
+| 5 (low) | A foreign change between the pre-write read and the verify read (the duration of the write; up to the 25 s write timeout) is recorded as the device's own. | Documented (`device_changed`, API §3.4): it cannot be told apart; it is listed in the change log and written back only by the operator's undo of that change. A write with an unknown outcome has no such bound - its other changes are unconfirmed (finding 2). |
 | 6 (low) | The undo of a smart codec change wrote `h265plus` where the stream had `h265smart`. | `_codec_hint` + `provision_isr_xml._encode_type(prefer=)`: the undo writes the token of the stream's `before` reading when it names the same codec and smart state. |
 | 7 (low) | The flip of the first undo row to `applied` after the completing write was not audited. | `_complete_undo_rows`: flipped only when the stream shows all its values, with an audit row `phase: "complete"` (`completed_by`). |
 
@@ -184,3 +192,34 @@ Frontend: `changeFields` returns the `unconfirmed` / `not_restored` mark (shown 
 CONFIRMED write stay `[from, to]` entries that the plain undo writes back (the NMC bitrate case and undo-all keep working in one step);
 only an unclear write's changes need the explicit action. Treating confirmed side changes as unconfirmed too would leave every NMC
 main stream at 3072 after undo-all until the operator restores each one.
+
+## 7. Re-review 2026-12-13 (fixes on this branch, after `b9b7a0613`)
+
+The re-review confirmed findings 1-3 fixed and found no path that writes a value Arx did not record. Its 3 MEDIUM, 6 LOW and 1 INFO
+items are fixed here; the scenarios are regression tests in `test_provision_h265_profiles_2640.py` (the `test_rereview_*` tests) and
+`tests/unit-nvr-h265-profiles-2640.spec.ts` ("the re-review of the partial undo").
+
+| # | Finding | Fix |
+|---|---|---|
+| R1 (medium) | The "restore the remaining values" dialog hid the values under "פרטים", did not say they may be another administrator's, and the request was not bound to what it showed. | `remainingModel`: the list open, one line per field (current -> to be written), unconfirmed values marked, a plain warning line, focus on "ביטול" (`nvr-confirm` `expanded` / `warning` / `focusCancel`). The request carries `if_match` (the etag the dialog was built from) and `fields` (exactly the values listed); the server answers 422 without them and 409 `stale` - nothing written - when its etag or its own set (names or values) differs. `remainingChanges` now mirrors the server's rule (no field the stream lacks, the CBR bitrate excepted). The 409 `nvr_partially_restored` carries `etag` and `actions`. |
+| R2 (medium) | A partially restored change could be closed only by overwriting. | "השארה כפי שהוא": `{"confirm": true, "leave_as_is": true}` closes a change that is partially restored now as `closed_partial` without any device write, note `nvr.left_as_is`, audit `phase: "leave"` with the values left (`left`, `unconfirmed`, `written: false`); 409 `not_partially_restored` otherwise. Offered next to "החזרת הערכים הנותרים" in the editor (its own confirmation) and named in both 409 texts, which now say to check the values first. |
+| R3 (medium) | The audit showed the partial undo as allowed / applied, and its 409 was not audited. | The outcome / settle row of an undo that left values behind is denied with reason `partially_restored`, `outcome: "partially_restored"`, `remaining`, `unconfirmed` (names); the 409 after the write is its own row (`phase: "answer"`). |
+| R4 (low) | A 201 with `not_restored` showed the plain "השינוי בוטל". | `runUndo` returns the names (`notRestored`); the screen's toast for the toast path and the editor path reads "השינוי בוטל חלקית - <fields> לא הוחזרו"; an undo-all item with `not_restored` marks reads the same. |
+| R5 (low) | The restore button dropped out of the 5-row change log. | `GET /nvr/changes?partially_restored=true` (derived, any age) and a `partially_restored` boolean on every stream row; the editor pins one line per partially restored change of the stream above the log, with both actions. |
+| R6 (low) | Batch view: a partially restored item read "נשמר." | Items whose change (or undone change) is partially restored now carry `error_code: "partially_restored"` ("בוטל חלקית."); the status counts them (`partially_restored`); the dialog shows them with their own icon and line, never as saved / put back, and counts them apart. |
+| R7 (low) | Undo-all stopped at the first stream the device would not complete. | Undo-all steps over a stream it could not (fully) put back (refused for that stream, no effect, failed, partly restored), lists it and carries on, whatever the refusal policy; it still stops on refusals of the whole recorder (forbidden, write switch off, unreachable, busy, another batch), the deadline and an unknown outcome. A second undo-all starts with the streams no undo has tried. The confirmation now says so. |
+| R8 (low) | The janitor's settle of a completing write left the first undo row `diverged`. | `_settle_one` calls `_complete_undo_rows` (same flip, `phase: "complete"` audit without an actor). |
+| R9 (low) | The "partially restored" mark could go stale. | Derived on read (`is_partial`): the stored mark counts only while the newest reading row of the stream is the change or one of its own undo rows. An undo of the undo row clears it; a fresh reading that shows every recorded value closes the change as `rolled_back` without a write (`_recheck_partials`, audit `phase: "closed"`; the undo answers 201 `written: false`). |
+| R10 (low) | Resume matched by content only. | `_undo_row_at` refuses (`stale`) when any other change row of the stream exists after the undo row it would resume from. |
+| R11 (info) | The finding-5 window was documented as "about a second". | Docstring, API §3.4 and finding 5 above: the duration of the write, up to the write timeout (25 s on both vendors) plus the verify read. |
+
+Contract changes (deliberate): `test_nvr_stream_batch.py::test_undo_all_stale_item_stops` is now
+`test_undo_all_steps_over_a_stale_item_and_carries_on` (R7); `test_undo_all_failure_at_k_...` keeps its stop (a busy recorder is a
+stop). `restore_remaining` without `if_match` / `fields` is 422. `unit-nvr-verify-report.spec.ts`: the undo-all lead no longer
+depends on the refusal policy (R7).
+
+Languages: the camera-editor texts live in the media catalogue (`frontend/src/i18n/msg/media.ts`); the screen's "change closed" toast
+is in `msg/system-b` and the demo adapter's two answers in `msg/api-video`. None of the three is one of the four-language catalogues
+listed in `docs/i18n/ARRU_COMPLETENESS.json` (`fourLanguage`), so they are Hebrew / English only on purpose. Every new text has its
+English (the English ratchet shows no new gap); no Arabic or Russian is added. The new backend texts have English in
+`error_text_en.json` / `sysnote_text.py` (inventory: 0 without English).

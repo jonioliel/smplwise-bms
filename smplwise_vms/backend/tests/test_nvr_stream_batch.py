@@ -441,7 +441,7 @@ def test_undo_all_failure_at_k_leaves_the_rest_applied_and_skips_not_applied(bw)
     fake.nvr["put_fail_at"] = 4  # the 4th PUT (camera 4) fails: cameras 1-3 applied
     src = run(c, ids, (1, 2, 3, 4))
     assert [i["status"] for i in src["items"]] == ["applied", "applied", "applied", "refused"]
-    fake.nvr["put_fail_at"] = 6  # rollback PUTs: #5 = 301, #6 = 201 (busy)
+    fake.nvr["put_fail_at"] = 6  # rollback PUTs: #5 = 301, #6 = 201 (busy: the whole recorder - PROVISION-H265-PROFILES-2640 R7 still stops)
     r = c.post(f"/api/v1/nvr/stream-batches/{src['batch_id']}/rollback", json={"confirm": True})
     rb = wait_done(c, r.json()["batch_id"])
     assert [i["stream_ref"] for i in rb["items"]] == ["301", "201", "101"], "only applied items, reverse order; camera 4 skipped"
@@ -453,14 +453,17 @@ def test_undo_all_failure_at_k_leaves_the_rest_applied_and_skips_not_applied(bw)
     assert src2["can_rollback"] is True, "a new undo request (new confirm) may try the rest"
 
 
-def test_undo_all_stale_item_stops(bw):
+def test_undo_all_steps_over_a_stale_item_and_carries_on(bw):
+    """PROVISION-H265-PROFILES-2640 (re-review R7): a stream someone changed since (stale) is left as it is, reported, and the undo-all
+    carries on with the others (it used to stop there)."""
     app, c, fake, ids = bw
     src = run(c, ids, (1, 2))
     fake.nvr["encodings_by_channel"].setdefault(2, {})["main"] = {**fake.nvr["encodings_by_channel"][2]["main"], "gop": 33}
     r = c.post(f"/api/v1/nvr/stream-batches/{src['batch_id']}/rollback", json={"confirm": True})
     rb = wait_done(c, r.json()["batch_id"])
-    assert statuses(rb) == [("refused", "stale"), ("not_attempted", "earlier_failure")]
-    assert puts(fake) == ["101", "201"]
+    assert statuses(rb) == [("refused", "stale"), ("applied", None)]
+    assert (rb["state"], rb["skipped"], [i["skipped"] for i in rb["items"]]) == ("completed", 1, [True, False])
+    assert puts(fake) == ["101", "201", "101"], "the stale stream is never written"
 
 
 def test_single_item_undo_of_a_batch_row_works_and_undo_all_skips_it(bw):

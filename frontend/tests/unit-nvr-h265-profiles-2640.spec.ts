@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { changeFields, draftOf, diffDraft, errorLine, invalidFields, partiallyRestored, reconcile, remainingChanges, shownFields, smartOffered } from '../src/screens/nvr-cameras-edit';
+import {
+  STATUS_HE, changeFields, draftOf, diffDraft, errorLine, invalidFields, leaveModel, notRestoredNames, partialUndoToast, partiallyRestored, reconcile, remainingChanges,
+  remainingModel, restoreBinding, shownFields, smartOffered,
+} from '../src/screens/nvr-cameras-edit';
+import { batchView, doneToast, isPartialItem, itemLine, tally, toneOf } from '../src/screens/nvr-batch-logic';
+import type { Batch, BatchItem } from '../src/api/nvr-batch';
 import { CODEC_TARGETS, choicesFor, codecTargets, encodingStreams, warnNotes, type CodecTarget } from '../src/screens/nvr-encoding-logic';
 import type { PlanItem } from '../src/api/nvr-batch';
 import type { CameraDetail, NvrCamera, StreamChange, StreamEncoding, StreamOptions } from '../src/api/nvr-settings';
@@ -138,5 +143,79 @@ test.describe('the change log after a partial undo', () => {
 
   test('a partial undo reloads the camera, like a diverged write', () => {
     expect(errorLine({ status: 409, code: 'nvr_partially_restored', user_message: 'השינוי בוטל חלקית', details: {} })).toEqual({ text: 'השינוי בוטל חלקית', reload: true });
+  });
+});
+
+// Re-review 2026-12-13 (R1, R2, R4, R5, R6, R9): the restore dialog shows the values open and is bound to them, "השארה כפי שהוא" closes the
+// change without a write, an undo that left values behind says so, and a batch shows partially restored items as such.
+test.describe('the re-review of the partial undo', () => {
+  const change = (v: Partial<StreamChange> = {}): StreamChange => ({
+    id: 'c1', status: 'diverged', kind: 'stream_encoding', created_at: '2026-12-13T01:00:00Z', camera_id: 'n1', stream_ref: '101', error: 'partially_restored',
+    fields: { codec: ['H.264', 'H.265'], bitrate_kbps: { from: 4096, to: 3072, unconfirmed: true } }, ...v,
+  });
+  const now = nstream('101', 'main', { codec: 'H.264', bitrate_kbps: 3072, etag: 'e-now' });
+
+  test('R9: the derived flag of the server decides; the stored mark only counts for an older server', () => {
+    expect(partiallyRestored(change({ partially_restored: false }))).toBe(false); // an undo of the undo / a newer change ended it
+    expect(partiallyRestored(change({ partially_restored: true, error: null }))).toBe(true);
+    expect(partiallyRestored(change())).toBe(true);
+    expect(STATUS_HE.closed_partial).toBe('בוטל חלקית · הושאר כפי שהוא');
+  });
+
+  test('R1: the remaining values follow the server rule (no field the stream lacks, except the CBR bitrate)', () => {
+    const lacks = nstream('101', 'main', { codec: 'H.264', gop: 30, fields: { gop: { supported: false, editable: false } } });
+    expect(remainingChanges(change({ fields: { codec: ['H.264', 'H.265'], gop: [50, 30] } }), lacks)).toEqual({});
+    const cbr = nstream('102', 'sub', { bitrate_mode: 'VBR', bitrate_kbps: null, fields: { bitrate_kbps: { supported: false, editable: false } } });
+    expect(remainingChanges(change({ fields: { bitrate_mode: ['CBR', 'VBR'], bitrate_kbps: [512, null] } }), cbr)).toEqual({ bitrate_mode: 'CBR', bitrate_kbps: 512 });
+  });
+
+  test('R1: the dialog lists each value open (current → to be written), marks the unconfirmed one, warns, and starts on Cancel', () => {
+    const m = remainingModel('Gate', now, change());
+    expect(m.heading).toBe('להחזיר את הערכים הנותרים?');
+    expect([m.expanded, m.focusCancel]).toEqual([true, true]);
+    expect(m.details).toEqual([{ field: 'bitrate_kbps', label: 'קצב', from: '3072 kbps', to: '4096 kbps', mark: 'unconfirmed' }]);
+    expect(m.warning).toContain('וייתכן שמנהל אחר הגדיר אותם');
+    expect(m.warning).toContain('השארה כפי שהוא');
+    expect(remainingModel('Gate', nstream('101', 'main', { bitrate_kbps: 3072 }), change({ fields: { bitrate_kbps: [4096, 3072] } })).warning).toBeUndefined();
+    expect(restoreBinding(now, change())).toEqual({ if_match: 'e-now', fields: { bitrate_kbps: 4096 } });
+    expect(restoreBinding({ ...now, etag: null }, change())).toBeNull();
+  });
+
+  test('R2: "השארה כפי שהוא" has its own confirmation that writes nothing', () => {
+    const m = leaveModel('Gate', now, change());
+    expect([m.heading, m.confirmLabel, m.expanded, m.focusCancel, m.warning]).toEqual(['להשאיר את הזרם כפי שהוא?', 'השאר', true, true, undefined]);
+    expect(m.lead).toContain('בלי לכתוב דבר');
+    expect(m.details.map((d) => d.field)).toEqual(['bitrate_kbps']);
+  });
+
+  test('R4: an undo that left values behind gets its own toast', () => {
+    expect(notRestoredNames({ quality: [null, 3], b_frames: [true, false] })).toEqual(['איכות', 'B-frames']);
+    expect(notRestoredNames(undefined)).toEqual([]);
+    expect(partialUndoToast(['איכות'])).toBe('השינוי בוטל חלקית - איכות לא הוחזרו');
+  });
+
+  const item = (v: Partial<BatchItem>): BatchItem => ({ index: 0, camera_id: 'n1', stream_ref: '101', status: 'applied', ...v });
+
+  test('R6: a batch shows a partially restored item as such, never as saved or put back', () => {
+    const part = item({ index: 0, stream_ref: '201', status: 'diverged', error_code: 'partially_restored', skipped: true });
+    const back = item({ index: 1, stream_ref: '101', status: 'applied' });
+    const rb: Batch = { batch_id: 'b2', kind: 'rollback', state: 'completed', items: [part, back], total: 2, skipped: 1, partially_restored: 1, mode: 'encoding' };
+    expect([isPartialItem(part), toneOf(part), itemLine(part, 'rollback')]).toEqual([true, 'part', 'בוטל חלקית']);
+    const t = tally(rb);
+    expect([t.restored, t.partial]).toEqual([1, 1]);
+    expect(batchView(rb, () => 'x').tone).toBe('warn');
+    expect(batchView(rb, () => 'x').sub).toContain('בוטל חלקית בזרם אחד');
+    expect(doneToast(rb).message).toBe('בוטל בזרם אחד · בוטל חלקית בזרם אחד · דולג בזרם אחד');
+    // the source batch: the item whose undo was partial reads "בוטל חלקית", not "נשמר"
+    const src = item({ status: 'applied', error_code: 'partially_restored' });
+    expect([toneOf(src), itemLine(src, 'write')]).toEqual(['part', 'בוטל חלקית']);
+    expect(itemLine(item({ status: 'closed_partial' }), 'write')).toBe('בוטל חלקית · הושאר כפי שהוא');
+    expect(toneOf(item({ status: 'closed_partial' }))).toBe('ok');
+  });
+
+  test('R4: an undo-all item that could not put a value back says so', () => {
+    const it = item({ status: 'applied', fields: { codec: ['H.265', 'H.264'], quality: { from: null, to: 3, not_restored: true } } });
+    expect(itemLine(it, 'rollback')).toBe('השינוי בוטל חלקית - איכות לא הוחזרו');
+    expect(itemLine(item({ status: 'applied', fields: { codec: ['H.265', 'H.264'] } }), 'rollback')).toBe('הוחזר');
   });
 });

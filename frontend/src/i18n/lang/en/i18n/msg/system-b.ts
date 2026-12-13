@@ -243,6 +243,7 @@ export const en = {
   'קצב': 'Bitrate',
   'השינוי בוטל. ה־NVR מבקש הפעלה מחדש.': 'The change was undone. The NVR asks for a restart.',
   'השינוי בוטל': 'The change was undone',
+  'השינוי נסגר. הערכים הנוכחיים נשארו כפי שהם.': 'The change was closed. The current values stay as they are.',
   'ללא שינוי': 'No change',
   'נשמר. ה־NVR מבקש הפעלה מחדש.': 'Saved. The NVR asks for a restart.',
   'החל גם על מצלמות נוספות': 'Apply to more cameras too',
