@@ -21,6 +21,9 @@ export type RegisterFilter = 'all' | DeviceKind | 'soon';
 export type HandoverSettings = Record<string, boolean | number | string>;
 export const HANDOVER_HREF = '#/system/handover';
 export const ROWS_PER_PAGE = 8;
+/** SITE-HANDOVER-TABS-2640: a desktop register page under the readiness row's tab strip - the strip takes one row's height, so the
+ * screen still fits 1440x900 without a page scroll (owner rule: no scrolling in control screens). */
+export const TAB_ROWS = ROWS_PER_PAGE - 1;
 export const PHONE_ROWS = 5;
 const NOTE_MAX = 200;
 const SERIAL_MAX = 64;

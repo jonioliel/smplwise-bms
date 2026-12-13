@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { en } from '../src/i18n/lang/en/i18n/handover';
 import { HO_KEYS, HO_TABLES, hot } from '../src/i18n/handover';
 import {
-  HANDOVER_HREF, PHONE_ROWS, ROWS_PER_PAGE, SETTING_FIELDS, changedSettings, copyIncludes, dayText, draftOf, draftProblem, momentText, pageOf, pdfPath, registerBody,
+  HANDOVER_HREF, PHONE_ROWS, ROWS_PER_PAGE, SETTING_FIELDS, TAB_ROWS, changedSettings, copyIncludes, dayText, draftOf, draftProblem, momentText, pageOf, pdfPath, registerBody,
   serialInUse, visibleDevices, warrantyState, type RegisterDevice, type RegisterDraft,
 } from '../src/api/handover';
 import { demoRegister, demoSaveDevice, demoSaveSettings, demoSummary } from '../src/api/handover-demo';
@@ -68,7 +68,7 @@ test('the register filters and pages (8 rows, 5 on a phone): never a scrolling l
   expect(visibleDevices(rows, 'camera', 30)).toHaveLength(11);
   expect(visibleDevices(rows, 'soon', 30).map((d) => d.device_id)).toEqual(['st-1']);
   expect(visibleDevices(rows, 'soon', 0)).toEqual([]);
-  expect([ROWS_PER_PAGE, PHONE_ROWS]).toEqual([8, 5]);
+  expect([ROWS_PER_PAGE, PHONE_ROWS, TAB_ROWS]).toEqual([8, 5, 7]); // TAB_ROWS: a desktop page under the readiness tab strip
   expect(pageOf(rows, 1, ROWS_PER_PAGE)).toMatchObject({ page: 1, pages: 2 });
   expect(pageOf(rows, 9, ROWS_PER_PAGE).rows).toHaveLength(5);
   expect(pageOf([], 3, PHONE_ROWS)).toEqual({ rows: [], page: 1, pages: 1 });
@@ -210,6 +210,10 @@ test('tabs: the shell routes the row by tab; both screens draw the strip; the re
     expect(src, file).toContain(`readinessTabStrip('${tab}', offered, this.phone`); // the phone flag: PhoneWidth there, the screen's own here
     expect(src, file).toContain('readinessHeading(offered, ');
   }
+  const ho = readFileSync(path.join(SRC, 'screens', 'system-handover.ts'), 'utf8');
+  expect(ho).toContain("const crumbs = tabbed ? '' : tr('הגדרות');"); // one header for both tabs (the readiness page has no crumbs)
+  expect(ho).toContain('this.phone ? PHONE_ROWS : tabbed ? TAB_ROWS : ROWS_PER_PAGE');
+  expect(ho).not.toContain("crumbs=${tr('הגדרות')}");
   const ready = readFileSync(path.join(SRC, 'screens', 'system-readiness.ts'), 'utf8');
   expect(ready).toContain('data-handover-report-link><a href=${HANDOVER_TAB_HREF}>');
   expect(ready).not.toContain('href="#/system/handover"');
