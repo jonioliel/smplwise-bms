@@ -17767,5 +17767,21 @@
     "test_ids": [
       "AT-RELEASE-2632-ALL-1"
     ]
+  },
+  {
+    "id": "R-WHATS-NEW-2640-1",
+    "title": "A \"What's new\" card that really fills: the update screen's notes from the bundled changelog (no network)",
+    "statement": "Settings › Updates shows the running version's own notes (version, day, summary, the lines grouped as new / improved / fixed) taken from the add-on's bundled CHANGELOG.md, read locally from its head (bounded size and length, cached), robust to the changelog's past forms (\"Hebrew - English\" bullets, labelled pairs, \"English / Hebrew\", single-language lines) and to malformed input (never an error of the state route); while an update is offered, the newer versions the bundled file carries up to the store's latest, otherwise one line saying their details come with the update - no network, no infrastructure call; the reader's language with the other one as a fallback, plain text without internal row ids or markdown, long lists folded behind \"עוד\" (no scrolling inside the card), RTL; the release_notes 2 MB cap reads the file's head instead of refusing it (the running version's [platform-restart] marker kept); change note docs/changes/WHATS-NEW-2640.md.",
+    "task_ids": [
+      "WHATS-NEW-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WHATS-NEW-2640-1"
+    ]
   }
 ]

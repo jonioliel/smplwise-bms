@@ -74,7 +74,10 @@ that changes the update path. Later (not urgent): signed releases and an integri
 
 - Release-notes text of the NEWER version on the Updates page: only the infrastructure has it (`/addons/self/changelog` or the
   store), which conflicts with the rule "no upstream text echoed or stored" and is an unverified lab assumption. Needs an owner and
-  security decision (option: render it as plain text, escaped, size-capped, never stored).
+  security decision (option: render it as plain text, escaped, size-capped, never stored). WHATS-NEW-2640 (2.64) fills the "What's
+  new" card from the add-on's OWN bundled `CHANGELOG.md` only (`services/whats_new.py`: the running version's entry, and newer
+  entries only when the bundled file carries them): a local file, read from its head, size- and length-capped, plain text rendered
+  as text; still no infrastructure call and no upstream text.
 - (Built in 2.4.4: the admin switch that turns the in-app update off - section 6.)
 - Release signing and an integrity check: needs a signing key decision.
 - Notification to all administrators on each platform restart (review finding 4 suggestion, owner decision).
