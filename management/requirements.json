@@ -17769,6 +17769,22 @@
     ]
   },
   {
+    "id": "R-WALL-PERF-2640-1",
+    "title": "Camera wall performance: no backdrop blur over live video, decode-shortage watch, the wall makes room",
+    "statement": "Nothing drawn over a live picture by the live player uses backdrop-filter (the pills keep their scrim); a wall tile that plays has no shadow where a mouse is used, and in the grid, focus and full-wall modes its picture is not clipped round - four corner caps repaint the backdrop (--sw-tile-backdrop) over its corners, the selected / focus rings are drawn above them and the tile does not move on hover; band tiles of the floors mode keep the real clip; a playing live stream is watched every 5 s for a decode shortage - WebRTC: frames arrive, under 70 % are decoded, a key frame request every 3 s or more often, no packet loss in this window or the one before; MSE: 30 % or more of the frames dropped, or a playhead slower than real time with data ahead of it in its own buffered range - and says player-decode starved after 3 such samples in a row; the wall steps only for a wall-wide shortage (half of the counted live tiles, 3 at least, within 30 s): first plain (live tiles without rounding or shadow, the chrome's glass solid: <html data-decode-lean>), then two thirds of its live tiles (never fewer than 4), the rest show their refreshing still, 20 s between steps; a step that did not help is given back and no more are taken; a tile that alone keeps saying so is marked on its quality chip and nothing is shed; after 3 quiet minutes the page takes one step up (the wait doubles up to 30 minutes when the shortage returns); another page, layout, mode or camera set starts fresh; the wall's menu says so with the real number of live tiles and a key that clears both steps; a hidden tab and a lossy network are never judged. Change note docs/changes/WALL-PERF-2640.md; target 2.64.0.",
+    "task_ids": [
+      "WALL-PERF-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WALL-PERF-2640-1"
+    ]
+  },
+  {
     "id": "R-WHATS-NEW-2640-1",
     "title": "A \"What's new\" card that really fills: the update screen's notes from the bundled changelog (no network)",
     "statement": "Settings › Updates shows the running version's own notes (version, day, summary, the lines grouped as new / improved / fixed) taken from the add-on's bundled CHANGELOG.md, read locally from its head (bounded size and length, cached), robust to the changelog's past forms (\"Hebrew - English\" bullets, labelled pairs, \"English / Hebrew\", single-language lines) and to malformed input (never an error of the state route); while an update is offered, the newer versions the bundled file carries up to the store's latest, otherwise one line saying their details come with the update - no network, no infrastructure call; the reader's language with the other one as a fallback, plain text without internal row ids or markdown, long lists folded behind \"עוד\" (no scrolling inside the card), RTL; the release_notes 2 MB cap reads the file's head instead of refusing it (the running version's [platform-restart] marker kept); change note docs/changes/WHATS-NEW-2640.md.",

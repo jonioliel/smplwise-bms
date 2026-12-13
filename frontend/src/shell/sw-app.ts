@@ -252,6 +252,8 @@ export class SwApp extends LitElement {
         'rail main';
       block-size: 100dvh;
       background: var(--sw-bg);
+      /* WALL-PERF-2640: what lies behind the screens - a wall tile's corner caps repaint it; a skin that paints another canvas says so */
+      --sw-tile-backdrop: var(--sw-bg);
     }
     :host([data-kiosk]) {
       display: block;

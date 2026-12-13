@@ -1085,6 +1085,7 @@ export const en = {
   'גבוהה (הזרם הראשי)': 'High (main stream)',
   'חסכונית (הזרם המשני)': 'Economy (sub stream)',
   'איך הווידאו מגיע': 'How the video arrives',
+  'הזרם הזה לא מפוענח היטב במכשיר הזה': 'This stream is not decoded well on this device',
   'הווידאו מגיע בקו ישיר ומהיר, ישירות משרת הווידאו למסך הזה.': 'The video arrives over a fast direct line, straight from the video server to this screen.',
   'קו ישיר': 'direct line',
   'פחות משנייה': 'under a second',

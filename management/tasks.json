@@ -39490,6 +39490,44 @@
     "actual_cost_usd": null
   },
   {
+    "id": "WALL-PERF-2640",
+    "title": "Camera wall performance: no backdrop blur over live video, decode-shortage watch, the wall makes room",
+    "epic": "VIDEO",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Nothing drawn over a live picture by the live player uses backdrop-filter (the pills keep their scrim); a wall tile that plays has no shadow where a mouse is used, and in the grid, focus and full-wall modes its picture is not clipped round - four corner caps repaint the backdrop (--sw-tile-backdrop) over its corners, the selected / focus rings are drawn above them and the tile does not move on hover; band tiles of the floors mode keep the real clip; a playing live stream is watched every 5 s for a decode shortage - WebRTC: frames arrive, under 70 % are decoded, a key frame request every 3 s or more often, no packet loss in this window or the one before; MSE: 30 % or more of the frames dropped, or a playhead slower than real time with data ahead of it in its own buffered range - and says player-decode starved after 3 such samples in a row; the wall steps only for a wall-wide shortage (half of the counted live tiles, 3 at least, within 30 s): first plain (live tiles without rounding or shadow, the chrome's glass solid: <html data-decode-lean>), then two thirds of its live tiles (never fewer than 4), the rest show their refreshing still, 20 s between steps; a step that did not help is given back and no more are taken; a tile that alone keeps saying so is marked on its quality chip and nothing is shed; after 3 quiet minutes the page takes one step up (the wait doubles up to 30 minutes when the shortage returns); another page, layout, mode or camera set starts fresh; the wall's menu says so with the real number of live tiles and a key that clears both steps; a hidden tab and a lossy network are never judged. Change note docs/changes/WALL-PERF-2640.md; target 2.64.0."
+    ],
+    "requirement_ids": [
+      "R-WALL-PERF-2640-1"
+    ],
+    "test_ids": [
+      "AT-WALL-PERF-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WALL-PERF-2640 (from release/2632-all), change note docs/changes/WALL-PERF-2640.md, frontend unit and evidence tests"
+    ],
+    "evidence": [
+      "docs/changes/WALL-PERF-2640.md: site measurements (read-only) and the checks run on the PC 2026-12-13 - review round: unit 111 passed + 1 unrelated spec that passed when run alone (3 passed), evidence 98 passed / 4 skipped on the desktop project; the built branch measured on the real wall (read-only); pixel baselines NOT_RUN; MSE-group addition: unit 49 passed, evidence 98 passed / 4 skipped again, the rule itself unit-tested only"
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
     "id": "WHATS-NEW-2640",
     "title": "A \"What's new\" card that really fills: the update screen's notes from the bundled changelog (no network)",
     "epic": "OPS",
