@@ -12,8 +12,13 @@ Rules:
 - A handover is a record: never edited, never deleted by a person; rows older than `keep_days` are deleted when a new one is written.
 - One shift at a time: a handover names the latest handover it followed (`previous_id`); when another one was written meanwhile the write
   is refused (409 `shift_handover_moved`) so open items are never carried from the wrong one.
-- The author never acknowledges their own handover. A handover is `waiting` until someone else read it, then `read`. It is pending (the
-  dot on the tab) for every other holder of the right while it is the latest, nobody read it yet and it is at most 72 hours old.
+- Notes and items are free text about the whole site, so reading or writing a handover needs `reports.shift` at the installation
+  (review M1); a holder bound to floors still gets their own summary tiles and the period windows, never the text.
+- The author never acknowledges their own handover. Pending is per reader (the dot on the tab): the latest handover waits, for at most
+  72 hours, for every site-wide holder who did not write it and has not read it yet; one reader's acknowledgement never clears it for another.
+- The shift's start is the server's: the client names a choice (since the last handover, or 8 / 12 / 24 hours back) and the server
+  computes `from` (review L7). A last handover older than 72 hours gives the 72-hour window (`source: clamped`), never a refusal.
+- One author writes at most one handover a minute (review L12): a second one inside MIN_GAP_S is refused (409 `shift_handover_too_soon`).
 - Instants are UTC ISO text; the screen shows them in the installation's zone (`zone`).
 
 Nothing here talks to a device, Home Assistant or the network; nothing is sent to anyone (a scheduled delivery is a later slice)."""
@@ -26,12 +31,13 @@ import unicodedata
 from typing import Any
 
 from ..db import get_setting, new_id, set_setting
-from ..rbac import Principal
+from ..rbac import INSTALLATION, Principal, authorize
 from . import shift_summary
 from .timeutil import iso_from_epoch, parse_utc, site_zone_name
 
 SETTING_KEY = "shift.handover.settings"
 SWITCH = "reports.shift.enabled"  # the one switch of the shift summary and handover (CR-SHIFT114)
+SWITCH_DEFAULT = "false"  # OFF by default (owner 13.12); the same value as settings_store.DEFAULTS[SWITCH] (a test holds them equal)
 HOURS_CHOICES = (8, 12, 24)
 DEFAULTS: dict[str, int] = {"default_hours": 12, "keep_days": 365}
 KEEP_RANGE = (30, 1095)
@@ -40,7 +46,18 @@ ITEM_MAX = 200
 ITEMS_MAX = 10
 PENDING_HOURS = 72  # the summary's own longest window: an older handover no longer waits for anyone
 PAGE_MAX = 20
-_CONTROL = re.compile(r"[\u0000-\u0008\u000b-\u001f\u007f]")
+PERMISSION = "reports.shift"
+MIN_GAP_S = 60  # one author, one handover a minute (review L12)
+MIN_SHIFT_S = 60  # the summary's shortest window
+START_CHOICES = ("since_last", "8h", "12h", "24h")
+# Review L8: what is not text. Line and paragraph separators read as a line break (VT, FF, the C0 information separators, NEL, U+2028,
+# U+2029); the rest is dropped: the other C0 and C1 controls, DEL, the bidi marks, embeddings, overrides and isolates (LRM, RLM, ALM,
+# U+202A-U+202E, U+2066-U+2069) and the invisible format characters (zero-width space, word joiner, BOM, invisible operators, deprecated
+# format characters, interlinear annotation, the Mongolian vowel separator). ZWNJ (U+200C) and ZWJ (U+200D) stay: text in some scripts
+# needs them.
+_BREAKS = re.compile(r"[\u000b\u000c\u001c-\u001e\u0085\u2028\u2029]")
+_DROP = re.compile(r"[\u0000-\u0008\u000e-\u001b\u001f\u007f-\u0084\u0086-\u009f\u061c\u180e\u200b\u200e\u200f\u202a-\u202e"
+                   r"\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb]")
 
 
 class HandoverError(ValueError):
@@ -55,9 +72,10 @@ class HandoverError(ValueError):
 # ---------------------------------------------------------------- settings
 
 def switch_on(conn: sqlite3.Connection) -> bool:
-    """On only when the row says exactly "true" (the CR-SHIFT114 switch); missing, unreadable or anything else is OFF."""
+    """On only when the row says exactly "true" (the CR-SHIFT114 switch); missing, unreadable or anything else is OFF - the
+    registry's default (settings_store.DEFAULTS["reports.shift.enabled"] = "false"; owner 13.12: off until an administrator turns it on)."""
     try:
-        return (get_setting(conn, SWITCH, "false") or "false") == "true"
+        return (get_setting(conn, SWITCH, SWITCH_DEFAULT) or SWITCH_DEFAULT) == "true"
     except sqlite3.Error:
         return False
 
@@ -95,9 +113,11 @@ def save(conn: sqlite3.Connection, changes: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------- text hygiene
 
 def clean_notes(text: str) -> str:
-    """Free text as typed, minus what is not text: CR LF -> LF, control characters dropped (a tab reads as a space), Unicode NFC, ends trimmed."""
-    s = unicodedata.normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n").replace("\t", " "))
-    return _CONTROL.sub("", s).strip()
+    """Free text as typed, minus what is not text: CR LF, CR and every other line or paragraph separator -> LF, a tab reads as a space,
+    controls, bidi controls and invisible format characters dropped (_DROP), Unicode NFC, ends trimmed."""
+    s = text.replace("\r\n", "\n").replace("\r", "\n").replace("\t", " ")
+    s = _DROP.sub("", _BREAKS.sub("\n", s))
+    return unicodedata.normalize("NFC", s).strip()
 
 
 def clean_items(items: list[str]) -> list[str]:
@@ -151,13 +171,23 @@ def retention_days(conn: sqlite3.Connection) -> int:
         return 7
 
 
+def site_wide(conn: sqlite3.Connection, principal: Principal) -> bool:
+    """`reports.shift` at the installation: the right to read and write the handovers' free text (review M1)."""
+    return authorize(conn, principal, PERMISSION, INSTALLATION).allowed
+
+
+def read_by(conn: sqlite3.Connection, hid: str, user_id: str) -> bool:
+    return conn.execute("SELECT 1 FROM shift_handover_reads WHERE handover_id = ? AND user_id = ?", (hid, user_id)).fetchone() is not None
+
+
 def is_pending(conn: sqlite3.Connection, row: sqlite3.Row | None, principal: Principal, now_ts: float) -> bool:
-    """The latest handover waits for this reader: someone else wrote it, nobody read it yet, and it is at most PENDING_HOURS old."""
+    """The latest handover waits for THIS reader: someone else wrote it, this reader has not acknowledged it (per reader - another
+    reader's acknowledgement never clears it) and it is at most PENDING_HOURS old. The caller checks that the reader is site-wide."""
     if row is None or row["author_user_id"] == principal.user_id:
         return False
     if now_ts - epoch(row["created_at"]) > PENDING_HOURS * 3600:
         return False
-    return not reads_of(conn, row["id"])
+    return not read_by(conn, row["id"], principal.user_id)
 
 
 def view(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, now_ts: float, *, retention: int | None = None) -> dict[str, Any]:
@@ -178,25 +208,42 @@ def view(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, now_t
         "closed": texts(row["closed_json"]),
         "previous_id": row["previous_id"],
         "reads": [{"name": r["user_name"], "at": r["read_at"], "me": r["user_id"] == principal.user_id} for r in reads],
-        "state": "read" if reads else "waiting",
+        # per reader: the author sees "read" once anyone read it; everyone else once they themselves did
+        "state": ("read" if reads else "waiting") if mine else ("read" if read_by_me else "waiting"),
         "read_by_me": read_by_me,
         "can_read": not mine and not read_by_me,
         "summary_available": hi >= now_ts - keep * 86400,
     }
 
 
-def draft(conn: sqlite3.Connection, now_ts: float) -> dict[str, Any]:
-    """Where the end-of-shift form starts: the shift began at the latest handover when that is between one minute and 72 hours ago, else
-    `default_hours` back; the latest handover's open items are carried."""
+def since_last(last: sqlite3.Row | None, now_ts: float, default_hours: int) -> tuple[int, str]:
+    """The start of the current shift: the latest handover (even one written seconds ago - review L4: the new shift is then simply still
+    empty), at most MAX_HOURS back (`clamped` - review L7), else `default_hours` back before the first handover."""
+    now = int(now_ts)
+    longest = shift_summary.MAX_HOURS * 3600
+    if last is None:
+        return now - default_hours * 3600, "default"
+    at = int(epoch(last["created_at"]))
+    return (at, "last_handover") if now - at <= longest else (now - longest, "clamped")
+
+
+def draft(conn: sqlite3.Connection, now_ts: float, *, site: bool = True) -> dict[str, Any]:
+    """Where the current shift and the end-of-shift form start (since_last) and the latest handover's open items, carried. A reader who is
+    not site-wide gets the start only (no item text, no handover id)."""
     cfg = load(conn)
     last = latest(conn)
-    now = int(now_ts)
-    if last is not None and 60 <= now - epoch(last["created_at"]) <= shift_summary.MAX_HOURS * 3600:
-        start, source = last["created_at"], "last_handover"
-    else:
-        start, source = iso_from_epoch(now - cfg["default_hours"] * 3600), "default"
-    return {"from": start, "source": source, "default_hours": cfg["default_hours"], "items": texts(last["items_json"]) if last is not None else [],
-            "previous_id": last["id"] if last is not None else None}
+    start, source = since_last(last, now_ts, cfg["default_hours"])
+    return {"from": iso_from_epoch(start), "source": source, "default_hours": cfg["default_hours"],
+            "items": texts(last["items_json"]) if last is not None and site else [], "previous_id": last["id"] if last is not None and site else None}
+
+
+def window_of(conn: sqlite3.Connection, row: sqlite3.Row | None, now_ts: float) -> dict[str, Any] | None:
+    """The window a handover covered (the "previous shift" period) - times only, no text - and whether its summary can still be read."""
+    if row is None:
+        return None
+    lo, hi = epoch(row["window_from"]), epoch(row["window_to"])
+    return {"from": row["window_from"], "to": row["window_to"], "minutes": int(hi - lo) // 60,
+            "summary_available": hi >= now_ts - retention_days(conn) * 86400}
 
 
 def page(conn: sqlite3.Connection, number: int, size: int) -> tuple[list[sqlite3.Row], int]:
@@ -212,23 +259,37 @@ def _who(principal: Principal) -> str:
     return (principal.display_name or principal.username or principal.user_id)[:120]
 
 
+def start_of(conn: sqlite3.Connection, choice: str, now_ts: float) -> tuple[int, str]:
+    """The shift's start for the client's choice (review L7): since the last handover (clamped to MAX_HOURS), or N hours back."""
+    if choice == "since_last":
+        return since_last(latest(conn), now_ts, load(conn)["default_hours"])
+    return int(now_ts) - shift_summary.PRESETS[choice], "hours"
+
+
 def create(conn: sqlite3.Connection, principal: Principal, *, start: str, notes: str, items: list[str], closed: list[str],
            previous_id: str | None, now_ts: float) -> sqlite3.Row:
-    """Write a handover for the window [start, now). HandoverError: `moved` (another handover is the latest now), `closed` (a closed item
-    that the previous handover did not hand on), `from` (a bad window: shift_summary.parse_window's rules - an instant with a zone, at
-    least one minute, at most 72 hours)."""
+    """Write a handover for the window [start, now) - `start` is a START_CHOICES choice, the server computes the instant. HandoverError:
+    `shift_handover_moved` (another handover is the latest now), `shift_handover_too_soon` (this author wrote one less than MIN_GAP_S ago),
+    `items` (a previous item neither handed on in `items` nor named in `closed` - review L5), `closed` (a closed item that the previous
+    handover did not hand on), `shift_handover_too_short` (the shift began less than a minute ago)."""
     last = latest(conn)
     if (last["id"] if last is not None else None) != (previous_id or None):
         raise HandoverError("shift_handover_moved")
+    mine = conn.execute("SELECT created_at FROM shift_handovers WHERE author_user_id = ? ORDER BY created_at DESC LIMIT 1", (principal.user_id,)).fetchone()
+    if mine is not None and now_ts - epoch(mine["created_at"]) < MIN_GAP_S:
+        raise HandoverError("shift_handover_too_soon")
     carried = texts(last["items_json"]) if last is not None else []
     closed_clean = clean_items(closed)
+    items_clean = clean_items(items)
     if any(c not in carried for c in closed_clean):
         raise HandoverError("validation", "closed")
-    try:
-        lo, hi = shift_summary.parse_window("custom", start, None, now_ts)
-    except shift_summary.WindowError:
-        raise HandoverError("validation", "from") from None
-    open_items = [i for i in clean_items(items) if i not in closed_clean]  # an item named closed is not handed on as well
+    if any(c not in items_clean and c not in closed_clean for c in carried):
+        raise HandoverError("validation", "items")
+    lo, _source = start_of(conn, start, now_ts)
+    hi = int(now_ts)
+    if hi - lo < MIN_SHIFT_S:
+        raise HandoverError("shift_handover_too_short")
+    open_items = [i for i in items_clean if i not in closed_clean]  # an item named closed is not handed on as well
     hid = new_id()
     conn.execute(
         """INSERT INTO shift_handovers (id, created_at, window_from, window_to, author_user_id, author_name, notes, items_json, closed_json, previous_id)
@@ -261,9 +322,22 @@ def zone(conn: sqlite3.Connection) -> str:
     return site_zone_name(conn)
 
 
-def audit_summary(conn: sqlite3.Connection, principal: Principal, row: sqlite3.Row) -> dict[str, int]:
-    """The author's own summary of the handed-over window as the audit row keeps it: section key -> attention count (never a sentence or
-    an entity; the counts are the author's, by the author's rights)."""
-    lo, hi = int(epoch(row["window_from"])), int(epoch(row["window_to"]))
+def audit_summary(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int) -> dict[str, int]:
+    """The author's own summary of the window as the audit row keeps it: section key -> attention count (never a sentence or an entity;
+    the counts are the author's, by the author's rights). Computed on the read connection, before the write gate (review L12)."""
     model = shift_summary.build(conn, principal, lo, hi)
     return {s["key"]: s["attention"] for s in model["sections"]}
+
+
+VIEW_ACTION = "shift.handover.view"
+
+
+def unseen(conn: sqlite3.Connection, principal: Principal, ids: list[str]) -> list[str]:
+    """The handovers whose free text this reader has not been audited reading yet (review M2: once per user and handover)."""
+    out: list[str] = []
+    for hid in ids:
+        hit = conn.execute("SELECT 1 FROM audit_log WHERE resource_type = 'shift_handover' AND resource_id = ? AND action = ? AND actor_user_id = ? LIMIT 1",
+                           (hid, VIEW_ACTION, principal.user_id)).fetchone()
+        if hit is None and hid not in out:
+            out.append(hid)
+    return out

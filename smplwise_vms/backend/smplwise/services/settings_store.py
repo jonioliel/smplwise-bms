@@ -669,6 +669,11 @@ DEFAULTS: dict[str, str] = {
     # /api/v1/maintenance/docread* and .../files/{id}/read|extraction route answers 404 feature_disabled. No OCR, no model.
     # A security review of the reader boundary gates switching it on in a release (CR-OCR119 section 6).
     "docread.enabled": "false",
+    # SHIFT-HANDOVER-2640 / CR-SHIFT114 (owner 13.12): the shift summary and handover - OFF by default; the setting exists and an
+    # administrator turns it on. Switched only through PUT /shift-handovers/settings or CR-SHIFT114's PUT /reports/shift/status (both
+    # system.configure at the installation, audited); PATCH /settings does not know the key. No migration seeds it: no row = the default here. While off,
+    # GET /reports/shift and five handover routes answer 404 and /shift-handovers/pending answers {enabled: false}.
+    "reports.shift.enabled": "false",
     # ONVIF-API-2500 (design onvif-discovery-2412 section 6, owner decisions 2026-11-22 Q55-Q60): finding cameras on the site's network
     # (services/camera_discovery). manual = only when an administrator presses "search" (never periodic, Q60) | off. A scan covers
     # at most a /22 (1,024 addresses, Q56: the range_max setting may only lower it) inside the host's own private networks; the

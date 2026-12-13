@@ -24,6 +24,7 @@ from . import shift_text as tx
 from .notify_visibility import Reach
 from .timeutil import iso_from_epoch, parse_utc, site_zone
 
+ENDS_NOW_SLACK_S = 60  # a window ending within a minute of the request still "ends now"
 MAX_HOURS = 72  # a custom window is at most this long (the notification and event rows are not kept forever)
 PRESETS = {"8h": 8 * 3600, "12h": 12 * 3600, "24h": 24 * 3600}
 ROW_CAP = 5000  # rows read per section; a longer list is cut and `truncated` says so
@@ -328,8 +329,10 @@ def generator(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int, lang: st
 
 # ---------------------------------------------------------------- the whole summary
 
-def build(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int, lang: str = "he") -> dict[str, Any]:
-    """The structured summary of [lo, hi) for this reader plus the rendered text, in `lang` (`he` default; SHIFT-HANDOVER-2640: `en`)."""
+def build(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int, lang: str = "he", now_ts: float | None = None) -> dict[str, Any]:
+    """The structured summary of [lo, hi) for this reader plus the rendered text, in `lang` (`he` default; SHIFT-HANDOVER-2640: `en`).
+    `now_ts`: the request's clock - a window ending more than ENDS_NOW_SLACK_S before it is a past window (`ends_now` false, review L10);
+    None = a window that ends now."""
     lang = tx.lang_of(lang)
     tz = site_zone(conn)
     reach = Reach(conn, principal)
@@ -349,8 +352,15 @@ def build(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int, lang
         sections.append({"key": key, "title": tx.title(key, lang), **got})
     start = dt.datetime.fromtimestamp(lo, dt.timezone.utc).astimezone(tz)
     end = dt.datetime.fromtimestamp(hi, dt.timezone.utc).astimezone(tz)
-    window = {"from": _iso(lo), "to": _iso(hi), "minutes": (hi - lo) // 60, "zone": str(tz), "start_label": tx.local_label(start, lang),
-              "end_label": tx.local_label(end, lang), "duration_text": tx.duration((hi - lo) // 60, lang)}
+    # review L10: a window that ended before the request speaks of "the end of the shift", never "now" (the "still going on" sentences)
+    ends_now = now_ts is None or hi >= int(now_ts) - ENDS_NOW_SLACK_S
+    if not ends_now:
+        for s in sections:
+            for line in s["lines"]:
+                if line["id"] in tx.PAST:
+                    line["text"] = tx.say(line["id"], line["n"], lang, past=True)
+    window = {"from": _iso(lo), "to": _iso(hi), "minutes": (hi - lo) // 60, "ends_now": ends_now, "zone": str(tz),
+              "start_label": tx.local_label(start, lang), "end_label": tx.local_label(end, lang), "duration_text": tx.duration((hi - lo) // 60, lang)}
     quiet = bool(sections) and all(s["attention"] == 0 for s in sections)
     return {"v": 1, "lang": lang, "window": window, "quiet": quiet, "sections": sections, "text": tx.render(window, sections, quiet, lang),
             "truncated": any(s["truncated"] for s in sections)}

@@ -1,13 +1,13 @@
 -- SHIFT-HANDOVER-2640 (docs/changes/SHIFT-HANDOVER-2640.md): the shift handover - what the outgoing operator hands to the next shift, and
 -- who of the next shift read it.
 --
--- Number 0236 is PROVISIONAL: the 2.64 train (release/2640-all) already holds 0234_recording_proof.sql and 0235_equipment_register.sql; a
--- later row that takes 0236 first makes the train renumber this file. Every statement is IF NOT EXISTS, so the content runs harmlessly
--- under any number (add the final number to db.GUARDED_MIGRATIONS if another branch's database may have recorded it for something else).
+-- Number 0236 is confirmed in the 2.64 train (after 0234_recording_proof.sql and 0235_equipment_register.sql). Every statement is
+-- IF NOT EXISTS.
 --
 -- shift_handovers: one row per handover, never edited after it is written (a record of what was handed over).
 --   created_at       UTC ISO instant ('...Z') the handover was written = the end of the shift it covers (window_to)
---   window_from      UTC ISO instant the shift began (the author's choice: by default the previous handover, else N hours back);
+--   window_from      UTC ISO instant the shift began, computed by the server from the author's choice (since the previous handover,
+--                    at most 72 hours back, or 8 / 12 / 24 hours back);
 --                    the summary of [window_from, window_to) is computed per READER from the live data (services/shift_summary.py),
 --                    never stored here, so a count never shows more than the reader may see
 --   author_user_id   the Arx user id of the author; author_name their display name when they wrote it

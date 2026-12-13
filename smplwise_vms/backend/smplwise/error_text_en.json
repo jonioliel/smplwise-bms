@@ -2471,5 +2471,7 @@
 "פתיחה קודמת בעמדה הזו עדיין בטיפול. הפקודה לא נשלחה לעמדה. פתחו את הדלת בדרך אחרת, או המתינו עד שהפתיחה הקודמת תסתיים.": "An earlier opening at this station is still being handled. Nothing was sent to the station. Open the door another way, or wait until the earlier opening has finished.",
 "המסירה לא נמצאה.": "The handover was not found.",
 "בינתיים נכתבה מסירה חדשה. יש לרענן ולנסות שוב.": "A new handover was written meanwhile. Refresh and try again.",
-"אי אפשר לאשר מסירה שכתבת בעצמך.": "You cannot acknowledge a handover you wrote yourself."
+"אי אפשר לאשר מסירה שכתבת בעצמך.": "You cannot acknowledge a handover you wrote yourself.",
+"כתבת מסירה לפני פחות מדקה. אפשר לכתוב מסירה נוספת בעוד רגע.": "You wrote a handover less than a minute ago. You can write another one in a moment.",
+"המשמרת התחילה לפני פחות מדקה. אפשר למסור אותה בעוד רגע.": "The shift began less than a minute ago. You can hand it over in a moment."
 }

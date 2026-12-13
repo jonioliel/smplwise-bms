@@ -29,8 +29,14 @@ export interface ShiftHandoverAuthor {
   me: boolean;
 }
 
-/** SHIFT-HANDOVER-2640: the latest handover (null before the first), whether it waits for this reader, and the draft of the next one. */
+/**
+ * SHIFT-HANDOVER-2640: the periods (the window the latest handover covered, the current shift's start in `draft`), the latest handover
+ * (site-wide readers only; null before the first), whether it waits for this reader, and the draft of the next one. `access`: `site`
+ * (`reports.shift` at the installation: the handovers' free text) or `scoped` (bound to floors: the periods and the own summary only).
+ */
 export interface ShiftHandoverCurrent {
+  access: "scoped" | "site";
+  previous: ShiftHandoverPrevious | null;
   zone: string;
   latest: ShiftHandover | null;
   pending: boolean;
@@ -44,12 +50,13 @@ export interface ShiftHandoverDetail {
 }
 
 /**
- * Where the end-of-shift form starts: the shift's start (`source`: the latest handover or `default_hours` back), the open items
- * carried from the latest handover and its id (sent back as `previous_id`).
+ * Where the current shift and the end-of-shift form start: the shift's start (`source`: the latest handover; `clamped` when that is
+ * older than 72 hours - the start is then 72 hours back; `default` - `default_hours` back before the first handover), the open items
+ * carried from the latest handover and its id (sent back as `previous_id`; both empty for a reader who is not site-wide).
  */
 export interface ShiftHandoverDraft {
   from: string;
-  source: "default" | "last_handover";
+  source: "clamped" | "default" | "last_handover";
   default_hours: number;
   items: string[];
   previous_id: string | null;
@@ -70,6 +77,17 @@ export interface ShiftHandoverPending {
   enabled: boolean;
   pending: boolean;
   latest_id: string | null;
+}
+
+/**
+ * The window the latest handover covered (the "previous shift" period of the screen): times only, never the handover's text, and
+ * whether its summary can still be read (the window's rows are kept for the notifications' retention).
+ */
+export interface ShiftHandoverPrevious {
+  from: string;
+  to: string;
+  minutes: number;
+  summary_available: boolean;
 }
 
 export interface ShiftHandoverRange {

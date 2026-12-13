@@ -131,6 +131,42 @@ T_EN: dict[str, dict[str, str]] = {
 }
 TABLES = {"he": T, "en": T_EN}
 
+# SHIFT-HANDOVER-2640 (review L10): the "still going on" sentences of a PAST window (the previous shift, a handed-over one) - "at the end of
+# the shift", never "now". Only the keys that speak of the window's end; every other sentence reads the same for a past window.
+PAST: dict[str, dict[str, str]] = {
+    "tickets.open": {"zero": "בסוף המשמרת לא היו בקשות שירות פתוחות.", "one": "בסוף המשמרת הייתה פתוחה בקשת שירות אחת.",
+                     "two": "בסוף המשמרת היו פתוחות שתי בקשות שירות.", "many": "בסוף המשמרת היו פתוחות {n} בקשות שירות."},
+    "alarms.active": {"one": "אזעקה אחת עוד הייתה פעילה בסוף המשמרת.", "two": "שתי אזעקות עוד היו פעילות בסוף המשמרת.",
+                      "many": "{n} אזעקות עוד היו פעילות בסוף המשמרת."},
+    "alarms.safety_active": {"one": "אחת מהן עוד הייתה פעילה בסוף המשמרת.", "two": "שתיים מהן עוד היו פעילות בסוף המשמרת.",
+                             "many": "{n} מהן עוד היו פעילות בסוף המשמרת."},
+    "incidents.open": {"one": "אירוע אחד עוד היה פתוח בסוף המשמרת.", "two": "שני אירועים עוד היו פתוחים בסוף המשמרת.",
+                       "many": "{n} אירועים עוד היו פתוחים בסוף המשמרת."},
+    "devices.now": {"zero": "בסוף המשמרת לא היו התקנים שאינם זמינים.", "one": "בסוף המשמרת התקן אחד לא היה זמין.",
+                    "two": "בסוף המשמרת שני התקנים לא היו זמינים.", "many": "בסוף המשמרת {n} התקנים לא היו זמינים."},
+    "temperature.ongoing": {"one": "חריגה אחת עוד נמשכה בסוף המשמרת.", "two": "שתי חריגות עוד נמשכו בסוף המשמרת.",
+                            "many": "{n} חריגות עוד נמשכו בסוף המשמרת."},
+    "elevators.now": {"one": "בסוף המשמרת מעלית אחת הייתה תקולה או מושבתת.", "two": "בסוף המשמרת שתי מעליות היו תקולות או מושבתות.",
+                      "many": "בסוף המשמרת {n} מעליות היו תקולות או מושבתות."},
+    "generator.active": {"one": "מתוכן אחת עוד הייתה פעילה בסוף המשמרת.", "two": "מתוכן שתיים עוד היו פעילות בסוף המשמרת.",
+                         "many": "מתוכן {n} עוד היו פעילות בסוף המשמרת."},
+}
+PAST_EN: dict[str, dict[str, str]] = {
+    "tickets.open": {"zero": "No service requests were open at the end of the shift.", "one": "One service request was open at the end of the shift.",
+                     "many": "{n} service requests were open at the end of the shift."},
+    "alarms.active": {"one": "One alarm was still active at the end of the shift.", "many": "{n} alarms were still active at the end of the shift."},
+    "alarms.safety_active": {"one": "One of them was still active at the end of the shift.", "many": "{n} of them were still active at the end of the shift."},
+    "incidents.open": {"one": "One incident was still open at the end of the shift.", "many": "{n} incidents were still open at the end of the shift."},
+    "devices.now": {"zero": "No devices were unavailable at the end of the shift.", "one": "One device was unavailable at the end of the shift.",
+                    "many": "{n} devices were unavailable at the end of the shift."},
+    "temperature.ongoing": {"one": "One excursion was still going on at the end of the shift.",
+                            "many": "{n} excursions were still going on at the end of the shift."},
+    "elevators.now": {"one": "One elevator was in fault or out of service at the end of the shift.",
+                      "many": "{n} elevators were in fault or out of service at the end of the shift."},
+    "generator.active": {"one": "One of them was still active at the end of the shift.", "many": "{n} of them were still active at the end of the shift."},
+}
+PAST_TABLES = {"he": PAST, "en": PAST_EN}
+
 # the units of a duration, with their own number forms
 _HOURS = {"one": "שעה אחת", "two": "שעתיים", "many": "{n} שעות"}
 _MINUTES = {"one": "דקה אחת", "two": "שתי דקות", "many": "{n} דקות"}
@@ -160,9 +196,12 @@ def form(n: int, forms: dict[str, str]) -> str:
     return forms[key]
 
 
-def say(key: str, n: int, lang: str = "he", **extra: Any) -> str:
-    """One sentence of the summary: the template of `key` in the form of the count `n`, `{n}` and the extras filled in."""
-    return form(n, TABLES[lang_of(lang)][key]).format(n=n, **extra)
+def say(key: str, n: int, lang: str = "he", past: bool = False, **extra: Any) -> str:
+    """One sentence of the summary: the template of `key` in the form of the count `n`, `{n}` and the extras filled in. `past`: the window
+    ended before now - a "still going on" sentence speaks of the end of the shift (PAST)."""
+    lang = lang_of(lang)
+    table = PAST_TABLES[lang] if past and key in PAST_TABLES[lang] else TABLES[lang]
+    return form(n, table[key]).format(n=n, **extra)
 
 
 def duration(total_minutes: int, lang: str = "he") -> str:

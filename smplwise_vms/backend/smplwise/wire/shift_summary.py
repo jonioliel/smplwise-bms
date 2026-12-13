@@ -32,10 +32,12 @@ class ShiftSummarySection(ExactModel):
 
 
 class ShiftSummaryWindow(ExactModel):
-    """The half-open window [from, to) in UTC, its length, the installation's zone and the local labels."""
+    """The half-open window [from, to) in UTC, its length, the installation's zone and the local labels. `ends_now`: the window ends at
+    the request (its "still open" figures are "now"); false for a past window (they are "at the end of that window" - review L10)."""
     from_: str = Field(alias="from")
     to: str
     minutes: int
+    ends_now: bool
     zone: str
     start_label: str
     end_label: str

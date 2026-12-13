@@ -43,11 +43,15 @@ export interface ShiftSummarySwitch {
   enabled: boolean;
 }
 
-/** The half-open window [from, to) in UTC, its length, the installation's zone and the local labels. */
+/**
+ * The half-open window [from, to) in UTC, its length, the installation's zone and the local labels. `ends_now`: the window ends at
+ * the request (its "still open" figures are "now"); false for a past window (they are "at the end of that window" - review L10).
+ */
 export interface ShiftSummaryWindow {
   from: string;
   to: string;
   minutes: number;
+  ends_now: boolean;
   zone: string;
   start_label: string;
   end_label: string;

@@ -52,17 +52,31 @@ class ShiftHandover(ExactModel):
 
 
 class ShiftHandoverDraft(ExactModel):
-    """Where the end-of-shift form starts: the shift's start (`source`: the latest handover or `default_hours` back), the open items
-    carried from the latest handover and its id (sent back as `previous_id`)."""
+    """Where the current shift and the end-of-shift form start: the shift's start (`source`: the latest handover; `clamped` when that is
+    older than 72 hours - the start is then 72 hours back; `default` - `default_hours` back before the first handover), the open items
+    carried from the latest handover and its id (sent back as `previous_id`; both empty for a reader who is not site-wide)."""
     from_: str = Field(alias="from")
-    source: Literal["last_handover", "default"]
+    source: Literal["last_handover", "clamped", "default"]
     default_hours: int
     items: list[str]
     previous_id: str | None
 
 
+class ShiftHandoverPrevious(ExactModel):
+    """The window the latest handover covered (the "previous shift" period of the screen): times only, never the handover's text, and
+    whether its summary can still be read (the window's rows are kept for the notifications' retention)."""
+    from_: str = Field(alias="from")
+    to: str
+    minutes: int
+    summary_available: bool
+
+
 class ShiftHandoverCurrent(ExactModel):
-    """SHIFT-HANDOVER-2640: the latest handover (null before the first), whether it waits for this reader, and the draft of the next one."""
+    """SHIFT-HANDOVER-2640: the periods (the window the latest handover covered, the current shift's start in `draft`), the latest handover
+    (site-wide readers only; null before the first), whether it waits for this reader, and the draft of the next one. `access`: `site`
+    (`reports.shift` at the installation: the handovers' free text) or `scoped` (bound to floors: the periods and the own summary only)."""
+    access: Literal["site", "scoped"]
+    previous: ShiftHandoverPrevious | None
     zone: str
     latest: ShiftHandover | None
     pending: bool
