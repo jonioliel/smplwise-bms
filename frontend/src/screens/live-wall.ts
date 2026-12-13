@@ -46,7 +46,7 @@ import { CAMERA_REFRESH_MS, mergeById } from './wall-refresh';
 import { tr } from '../i18n/msg/live';
 import { camToolbarStyles } from './cam-toolbar-css';
 import { stillTickIds } from '../components/still-retry';
-import { StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, stepPage, swipeStep, viewRetryMs, wallFillScreen, wallTileFit, wallTransport } from './wall-paging';
+import { StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, SHED_SETTLE_MS, SHED_WINDOW_MS, shedLive, stepPage, swipeStep, viewRetryMs, wallFillScreen, wallTileFit, wallTransport } from './wall-paging';
 import { SEARCH_DEBOUNCE_MS, SEARCH_FROM, areaStillListed, debounced, filterActive, filterParams, filterWallCameras, inArea, parseRoomKey, type WallFilter } from './wall-filter';
 import { listViews } from '../api/views';
 import { EVENT_LABEL, listEvents, thumbnailUrl, type VmsEvent } from '../api/events';
@@ -180,6 +180,14 @@ export class LiveWall extends LitElement {
    * really streams (`ceiling`), so the refusal does not repeat every render */
   private refused = new Map<string, number>();
   private ceiling: number | undefined;
+  /** WALL-PERF-2640: this device could not decode the page's live tiles (`player-decode` `starved` from enough of them): the number of
+   * live tiles it is given until the wall is opened again or "נסה שוב" is pressed; the tiles that said so lately; when the last step was */
+  @state() private decodeCeiling: number | undefined;
+  /** WALL-PERF-2640: the first answer to a decode shortage is a plainer tile (`lean` on sw-camera-tile: no rounded clip, no shadow -
+   * both cost a drawing pass per picture); fewer live tiles only when that was not enough */
+  @state() private lean = false;
+  private starved = new Map<string, number>();
+  private shedAt = 0;
   private wanted = new Set<string>();
   private graceTimers = new Map<string, number>();
   private liveOrder: string[] = [];
@@ -695,6 +703,7 @@ export class LiveWall extends LitElement {
       inset: 0;
       z-index: calc(var(--sw-z-modal) - 1);
       background: var(--sw-video-bg);
+      --sw-tile-backdrop: var(--sw-video-bg); /* WALL-PERF-2640: what the tiles' corner caps repaint */
     }
     .full {
       position: relative;
@@ -1492,6 +1501,8 @@ export class LiveWall extends LitElement {
   }
 
   updated() {
+    // WALL-PERF-2640: the plain step also turns the chrome's glass solid while this wall is shown (design/css.ts)
+    document.documentElement.toggleAttribute('data-decode-lean', this.lean);
     this.measure();
     this.measureList();
     this.observeTiles();
@@ -1564,7 +1575,7 @@ export class LiveWall extends LitElement {
     // an id that is no longer on the wall (another selection, a count change) must not keep a slot or a wish
     const onWall = new Set(this.liveOrder);
     for (const id of [...this.wanted]) if (!onWall.has(id)) this.wanted.delete(id);
-    const cap = Math.min(this.liveCap, this.ceiling ?? this.liveCap);
+    const cap = Math.min(this.liveCap, this.ceiling ?? this.liveCap, this.decodeCeiling ?? this.liveCap);
     const wanted = new Set([...this.wanted].filter((id) => !this.refused.has(id)));
     const next = typeof IntersectionObserver === 'undefined'
       ? new Set(this.liveOrder.filter((id) => !this.refused.has(id)).slice(0, cap))
@@ -1586,6 +1597,40 @@ export class LiveWall extends LitElement {
       if (!this.refused.size) this.ceiling = undefined; // try the full budget again
       this.reallocate();
     }, REFUSED_MS));
+    this.reallocate();
+  }
+
+  /** WALL-PERF-2640: a live tile says this device does not keep up with decoding (sw-live-player `player-decode`). Enough of them
+   * within the window: the page keeps fewer live tiles (`shedLive`), the rest show their refreshing still. */
+  private onPlayerDecode(e: Event) {
+    if ((e as CustomEvent<{ state?: string }>).detail?.state !== 'starved') return;
+    const el = e.composedPath().find((n) => n instanceof HTMLElement && n.dataset?.cam) as HTMLElement | undefined;
+    const id = el?.dataset.cam;
+    const now = performance.now();
+    if (!id || !this.liveSet.has(id) || (this.shedAt && now - this.shedAt < SHED_SETTLE_MS)) return;
+    this.starved.set(id, now);
+    for (const [cam, at] of [...this.starved]) if (now - at > SHED_WINDOW_MS || !this.liveSet.has(cam)) this.starved.delete(cam);
+    const next = shedLive(this.liveSet.size, this.starved.size);
+    if (next == null) return;
+    if (!this.lean) {
+      console.warn('live wall: this device does not keep up with', this.liveSet.size, 'live tiles; plain tiles first');
+      this.lean = true;
+      this.shedAt = now;
+      this.starved.clear();
+      return;
+    }
+    console.warn('live wall: this device does not keep up with', this.liveSet.size, 'live tiles; keeping', next);
+    this.decodeCeiling = next;
+    this.shedAt = now;
+    this.starved.clear();
+    this.reallocate();
+  }
+
+  /** WALL-PERF-2640: "נסה שוב" on the note - the whole live budget again (the device may have been busy with something else). */
+  private retryAllLive() {
+    this.decodeCeiling = undefined;
+    this.shedAt = performance.now(); // judged again only after the page settled
+    this.starved.clear();
     this.reallocate();
   }
 
@@ -1668,6 +1713,11 @@ export class LiveWall extends LitElement {
     for (const t of this.refused.values()) window.clearTimeout(t);
     this.refused.clear();
     this.ceiling = undefined;
+    this.decodeCeiling = undefined;
+    this.lean = false;
+    document.documentElement.removeAttribute('data-decode-lean');
+    this.starved.clear();
+    this.shedAt = 0;
     this.inView.clear();
     this.wanted.clear();
     this.ro?.disconnect();
@@ -2027,6 +2077,8 @@ export class LiveWall extends LitElement {
       data-cam=${c.id}
       ?data-ev=${!!o.mark}
       ?live=${isLive}
+      ?lean=${this.lean}
+      caps
       ?snapshotOnly=${streamable(c) && !isLive}
       .stillRefresh=${isStill(c) && streamable(c) ? c.still_refresh_s ?? 10 : 0}
       cameraId=${c.id}
@@ -2041,6 +2093,7 @@ export class LiveWall extends LitElement {
       arrival=${wallArrivalForm(this.settings?.['ui.wall_arrival_badge'])}
       .mark=${this.markText(o.mark)}
       @player-status=${(e: Event) => this.onPlayerStatus(e)}
+      @player-decode=${(e: Event) => this.onPlayerDecode(e)}
       fit=${o.fit}
       style=${o.style ?? ''}
       @click=${o.onPick ?? (() => this.openCamera(c.id))}></sw-camera-tile>`;
@@ -2699,7 +2752,7 @@ export class LiveWall extends LitElement {
   private techNote() {
     const t = this.tech;
     if (!t) return html`<div class="note" data-wall-note>${tr('נתוני הדגמה')}</div>`;
-    return html`<div class="note" data-wall-note>${wallFooterCount(t.shown, t.total)} · ${tr('פרופיל {profile}', { profile: t.profile === 'sub' ? tr('משני') : tr('ראשי') })} · ${tr('תעבורה {transport}', { transport: t.transport })} · ${tr('מכסת זרמים {n}', { n: t.cap })}${t.shown > t.cap ? ` — ${tr('מעבר למכסה מוצג צילום בלבד')}` : ''} · ${tr('צילומים מתרעננים כל דקה')}${this.capNote ? html`<br /><span data-wall-cap-note>${this.capNote.live === 0 ? tr('עמוד של {n} אריחים: צילומים מתרעננים בלבד', { n: t.n }) : tr('מוצגות {live} מצלמות חיות מתוך {of}', { live: this.capNote.live, of: this.capNote.of })} · ${tr('המכסה: הגדרות ‹ {where}', { where: this.capNote.where })}</span>` : nothing}</div>`;
+    return html`<div class="note" data-wall-note>${wallFooterCount(t.shown, t.total)} · ${tr('פרופיל {profile}', { profile: t.profile === 'sub' ? tr('משני') : tr('ראשי') })} · ${tr('תעבורה {transport}', { transport: t.transport })} · ${tr('מכסת זרמים {n}', { n: t.cap })}${t.shown > t.cap ? ` — ${tr('מעבר למכסה מוצג צילום בלבד')}` : ''} · ${tr('צילומים מתרעננים כל דקה')}${this.capNote ? html`<br /><span data-wall-cap-note>${this.capNote.live === 0 ? tr('עמוד של {n} אריחים: צילומים מתרעננים בלבד', { n: t.n }) : tr('מוצגות {live} מצלמות חיות מתוך {of}', { live: this.capNote.live, of: this.capNote.of })} · ${tr('המכסה: הגדרות ‹ {where}', { where: this.capNote.where })}</span>` : nothing}${this.decodeCeiling != null ? html`<br /><span data-wall-shed-note>${tr('המחשב הזה לא עומד בפענוח של כל המצלמות בעמוד: {live} חיות, השאר תמונות מתרעננות', { live: this.decodeCeiling })} · <a href="#" data-wall-shed-retry @click=${(e: Event) => { e.preventDefault(); this.retryAllLive(); }}>${tr('נסה שוב את כולן')}</a></span>` : nothing}</div>`;
   }
 
   /** the demo wall's views (no installation behind it) */

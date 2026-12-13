@@ -548,3 +548,65 @@ export function mainFirst(steps: VideoStep[]): VideoStep[] {
 export function badgeLabel(step: VideoStep): string {
   return `${step.profile}·${step.transport === 'webrtc' ? 'WebRTC' : 'MSE'}`;
 }
+
+/**
+ * WALL-PERF-2640 (measured 12-13.12 on a 31-tile sub wall, 704x576 H.264 25 fps, key frame every 2 s): a browser that cannot keep up
+ * with the pictures it receives does not slow down gracefully over WebRTC. Chrome's hardware-decoder adapter drops its whole queue once
+ * 8 frames wait and then refuses every frame until the next key frame; a camera behind go2rtc does not answer a key frame request, so
+ * the tile shows a burst of a few frames every 2-4 s: every frame RECEIVED (25 a second, no packet lost), 2-5 a second decoded, 3-4 key
+ * frame requests (PLI) a second. One tile alone on the same PC decoded all 25 with no request. That signature - frames arrive, fewer
+ * than DECODE_STARVED_RATIO of them are decoded, the browser keeps asking for key frames, nothing was lost on the way - is the viewing
+ * device out of decoding capacity, not the camera, the network or the video server; `decodeHealth` reads it from two samples of the
+ * inbound video RTP counters. A sample with packet loss is never judged here (a lossy network also asks for key frames).
+ */
+export const DECODE_HEALTH_POLL_MS = 5000;
+/** Starved samples in a row before the player says so (15 s: past any start-up burst, several key frame periods). */
+export const DECODE_STARVED_AFTER = 3;
+// under 70 % decoded with a key frame request every 3 s or more often: the mild case measured too (31 tiles behind a rounded clip:
+// 13-15 of 25 decoded, 0.6-0.9 requests a second); a healthy stream asks for none
+const DECODE_STARVED_RATIO = 0.7;
+const DECODE_MIN_RX_FPS = 5;
+const DECODE_MIN_PLI_PER_S = 0.3;
+const DECODE_MIN_SPAN_MS = 2000;
+
+export interface RtpMark {
+  /** inbound-rtp `framesReceived`, `framesDecoded`, `pliCount`, `packetsLost` (cumulative) and the sample's time (performance.now()) */
+  received: number;
+  decoded: number;
+  pli: number;
+  lost: number;
+  at: number;
+}
+
+type DecodeHealth = 'ok' | 'starved' | 'unknown';
+
+export function decodeHealth(prev: RtpMark | null, cur: RtpMark): DecodeHealth {
+  if (!prev) return 'unknown';
+  const span = cur.at - prev.at;
+  const received = cur.received - prev.received;
+  const decoded = cur.decoded - prev.decoded;
+  const pli = cur.pli - prev.pli;
+  // a restarted counter (another peer connection), a short span, a stream that barely arrives, or loss on the way: not judged
+  if (span < DECODE_MIN_SPAN_MS || received < 0 || decoded < 0 || pli < 0) return 'unknown';
+  const s = span / 1000;
+  if (received / s < DECODE_MIN_RX_FPS || cur.lost - prev.lost > 0) return 'unknown';
+  return decoded < received * DECODE_STARVED_RATIO && pli / s >= DECODE_MIN_PLI_PER_S ? 'starved' : 'ok';
+}
+
+/**
+ * WALL-PERF-2640: the MSE face of the same shortage - the playhead of a live MSE stream stands still while its buffer keeps growing
+ * (data arrives, the decoder does not turn it into pictures; measured: 31 MSE tiles on the loaded PC showed under one frame a second
+ * and fell 8-10 s behind). A freeze with no new data is the stream's or the network's (the frozen-MSE watch reconnects it, as before).
+ */
+const MSE_STARVED_GROWTH_S = 2;
+export function mseStarved(mark: FreezeMark | null, end: number): boolean {
+  return !!mark && end - mark.end >= MSE_STARVED_GROWTH_S;
+}
+
+/** WALL-PERF-2640: a live MSE playhead that has to be thrown forward to the live edge again and again (EDGE_JUMPS within EDGE_JUMP_WINDOW_MS)
+ * is decoding slower than real time - the same shortage. `times` = when the last jumps happened (performance.now()). */
+const EDGE_JUMPS = 3;
+export const EDGE_JUMP_WINDOW_MS = 20000;
+export function edgeJumpsStarved(times: readonly number[], now: number): boolean {
+  return times.filter((t) => now - t <= EDGE_JUMP_WINDOW_MS).length >= EDGE_JUMPS;
+}

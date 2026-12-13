@@ -92,6 +92,10 @@ export function tokensCss(): string {
   css += CHIP_ON_CSS;
   // reduced transparency: the translucent layers of every skin become their solid twins
   css += '@media (prefers-reduced-transparency: reduce){:root,:root[data-skin]{--sw-sheet-alpha:1 !important;--sw-glass-blur:none;--sw-glass-blur-nav:none;--sw-glass-blur-sheet:none;--sw-backdrop-blur:none}}\n';
+  // WALL-PERF-2640: a camera wall on a device short of decoding (live-wall sets <html data-decode-lean> while it is shown): the glass
+  // of the chrome around many playing pictures costs decoding capacity (31 tiles: 13.5 pictures a second with it, 22.8 without) - the
+  // translucent layers become their solid twins, as under reduced transparency
+  css += ':root[data-decode-lean],:root[data-decode-lean][data-skin]{--sw-sheet-alpha:1 !important;--sw-glass-blur:none;--sw-glass-blur-nav:none;--sw-perf-blur:none}\n';
   return css;
 }
 

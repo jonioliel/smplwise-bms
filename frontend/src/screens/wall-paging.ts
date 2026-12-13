@@ -229,3 +229,18 @@ export class StillBusts {
 
 /** A saved view that could not be READ (not "not found") is read again after 2, 4, 8 ... s, at most a minute apart. */
 export const viewRetryMs = (attempt: number): number => Math.min(60_000, 2000 * 2 ** Math.max(0, Math.min(5, attempt)));
+
+/**
+ * WALL-PERF-2640: making room on a viewing device that cannot decode its page (measured 12-13.12: 31 live tiles on a loaded PC decoded
+ * 3 pictures a second each over WebRTC and under one over MSE, 12 tiles decoded 19, one tile all 25). When enough of the live tiles say
+ * `player-decode` `starved` within SHED_WINDOW_MS - a quarter of them, at least 2 - the page keeps two thirds of its live tiles (never
+ * fewer than SHED_MIN_LIVE); the rest show their refreshing still, as tiles beyond the live quota do. After a step the page settles for
+ * SHED_SETTLE_MS before it is judged again. Returns the new number of live tiles, or null when nothing changes.
+ */
+export const SHED_MIN_LIVE = 4;
+export const SHED_WINDOW_MS = 30000;
+export const SHED_SETTLE_MS = 20000;
+export function shedLive(live: number, starved: number): number | null {
+  if (live <= SHED_MIN_LIVE || starved < Math.max(2, Math.ceil(live / 4))) return null;
+  return Math.max(SHED_MIN_LIVE, Math.floor((live * 2) / 3));
+}

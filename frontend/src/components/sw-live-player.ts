@@ -8,7 +8,7 @@ import './sw-video-service-picker';
 import { productSettings } from '../api/prefs';
 import { PollController } from './poll-controller';
 import { LIVE_ICE_SERVERS } from '../api/ice-servers';
-import { badgeLabel, decodeLadder, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, nextMseIndex, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, planMseFirst, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, transportFallbackReason, undecodableMessage, WEBRTC_ANSWER_MS, webrtcAnswerMs, webrtcConnectBound, connectVerdict, webrtcUnreachable, type FreezeMark, type Profile, type StepTransport, type SubFallbackReason, type TransportFallback, type VideoStep } from '../api/video-policy';
+import { badgeLabel, DECODE_HEALTH_POLL_MS, DECODE_STARVED_AFTER, decodeHealth, decodeLadder, EDGE_JUMP_WINDOW_MS, edgeJumpsStarved, mseStarved, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, nextMseIndex, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, planMseFirst, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, transportFallbackReason, undecodableMessage, WEBRTC_ANSWER_MS, webrtcAnswerMs, webrtcConnectBound, connectVerdict, webrtcUnreachable, type FreezeMark, type Profile, type RtpMark, type StepTransport, type SubFallbackReason, type TransportFallback, type VideoStep } from '../api/video-policy';
 import { frameSaysReplaced, replacedCloseCode } from '../api/socket-replaced';
 import { H265_ALTERNATE_HE, H265_REFUSAL_CLOSE, H265_UNSUPPORTED_HE, h265Param, h265Reaction, h265Support, normalizePolicy, orderForH265, parseServed, servedTag, streamCodec, transcodeCapHe, type H265Policy, type H265Refusal, type ServedStream } from '../api/h265-support';
 import type { CameraEncoding } from '../api/types';
@@ -232,6 +232,12 @@ export class SwLivePlayer extends LitElement {
   private freezeTimer: number | undefined;
   private freezeMark: FreezeMark | null = null;
   private freezes = 0;
+  /** WALL-PERF-2640: the decode-health watch of a playing WebRTC stream (its timer, the last counters, the starved samples in a row) and
+   * the times a live MSE playhead was thrown forward to the live edge */
+  private decodeTimer: number | undefined;
+  private decodeMark: RtpMark | null = null;
+  private decodeStreak = 0;
+  private edgeJumps: number[] = [];
   /** VIDEO-SUB-FALLBACK-2402: why the current attempt failed (set where the failure is seen; '' = not a media / connect failure yet) */
   private failKind: SubFallbackReason | '' = '';
   /** why a main socket of an automatic-quality tile replaces its sub stream (its `fallback=` parameter) */
@@ -318,6 +324,10 @@ export class SwLivePlayer extends LitElement {
   private attempts = 0;
   private lastPreferMse = false;
 
+  // WALL-PERF-2640: nothing drawn over the live picture uses backdrop-filter. A blurred pill over a <video> makes the browser draw that
+  // video into an off-screen picture and blur it again for every frame, in the GPU process - the same process that decodes. Measured
+  // 12-13.12 on a 31-tile wall (704x576, 25 fps; docs/changes/WALL-PERF-2640.md). The pills keep their scrim (--sw-video-scrim), which is
+  // readable on its own: the lite look never had the blur.
   static styles = css`
     :host {
       display: block;
@@ -369,7 +379,7 @@ export class SwLivePlayer extends LitElement {
       background: var(--sw-video-scrim);
       border-radius: 999px;
       padding: 2px 8px;
-      backdrop-filter: var(--sw-perf-blur, blur(6px));
+      /* WALL-PERF-2640: no backdrop-filter over the live picture (the note above the styles) */
     }
     .status i {
       inline-size: 6px;
@@ -479,7 +489,7 @@ export class SwLivePlayer extends LitElement {
       background: var(--sw-video-scrim);
       border-radius: 999px;
       padding: 2px 8px;
-      backdrop-filter: var(--sw-perf-blur, blur(6px));
+      /* WALL-PERF-2640: no backdrop-filter over the live picture (the note above the styles) */
     }
     .vbadge.mse {
       background: color-mix(in srgb, var(--sw-warning-text) 85%, transparent);
@@ -535,8 +545,7 @@ export class SwLivePlayer extends LitElement {
          bright (a sunlit yard, a white wall; the tile's picture is never known). Still quiet: weight 500, the smallest size, no icon. */
       color: var(--sw-on-video);
       background: var(--sw-video-scrim);
-      -webkit-backdrop-filter: var(--sw-perf-blur, blur(6px));
-      backdrop-filter: var(--sw-perf-blur, blur(6px));
+      /* WALL-PERF-2640: no backdrop-filter over the live picture (the note above the styles) */
       border-radius: 999px;
       padding: 2px 8px;
       pointer-events: none;
@@ -629,7 +638,7 @@ export class SwLivePlayer extends LitElement {
       background: var(--sw-video-scrim);
       border-radius: 999px;
       padding: 2px 8px;
-      backdrop-filter: var(--sw-perf-blur, blur(6px));
+      /* WALL-PERF-2640: no backdrop-filter over the live picture (the note above the styles) */
     }
     /* under a remote plan its own badge sits there: the tag goes below it */
     .h265tag.below {
@@ -1319,6 +1328,7 @@ export class SwLivePlayer extends LitElement {
     window.clearTimeout(this.openTimer);
     window.clearTimeout(this.capTimer);
     this.stopFreezeWatch();
+    this.stopDecodeWatch();
     this.stopFirstFrameWatch?.();
     this.needsTap = false;
     this.pendingMime = '';
@@ -1983,7 +1993,70 @@ export class SwLivePlayer extends LitElement {
     const v = this.video;
     if (this.transport !== 'mse' || !v.buffered.length || this.recorded) return; // live only: recorded playback may lag on purpose
     const end = v.buffered.end(v.buffered.length - 1);
-    if (end - v.currentTime > 2.5) v.currentTime = end - 0.5;
+    if (end - v.currentTime > 2.5) {
+      v.currentTime = end - 0.5;
+      // WALL-PERF-2640: thrown to the live edge again and again = decoding slower than real time
+      const now = performance.now();
+      this.edgeJumps = [...this.edgeJumps.filter((t) => now - t <= EDGE_JUMP_WINDOW_MS), now];
+      if (!document.hidden && edgeJumpsStarved(this.edgeJumps, now)) {
+        this.edgeJumps = [];
+        this.sayStarved();
+      }
+    }
+  }
+
+  /**
+   * WALL-PERF-2640: every DECODE_HEALTH_POLL_MS the inbound video counters of a playing WebRTC stream; DECODE_STARVED_AFTER starved
+   * samples in a row (`decodeHealth`: frames arrive, most are not decoded, key frames are requested all the time, nothing lost) say
+   * `player-decode` `starved` - and again every further DECODE_STARVED_AFTER while it lasts. The player itself changes nothing: one
+   * player cannot make room; the screen that holds many (the wall, the kiosk) decides. A hidden tab is not judged.
+   */
+  private startDecodeWatch(pc: RTCPeerConnection) {
+    this.stopDecodeWatch();
+    const gen = this.generation;
+    const tick = async () => {
+      if (gen !== this.generation || this.status !== 'playing' || this.pc !== pc) return;
+      let cur: RtpMark | null = null;
+      try {
+        const stats = await pc.getStats();
+        stats.forEach((r: { type?: string; kind?: string; mediaType?: string; framesReceived?: number; framesDecoded?: number; pliCount?: number; packetsLost?: number }) => {
+          if (r.type === 'inbound-rtp' && (r.kind ?? r.mediaType) === 'video' && typeof r.framesReceived === 'number' && typeof r.framesDecoded === 'number' && typeof r.pliCount === 'number') {
+            cur = { received: r.framesReceived, decoded: r.framesDecoded, pli: r.pliCount, lost: r.packetsLost ?? 0, at: performance.now() };
+          }
+        });
+      } catch {
+        /* no statistics in this browser: nothing to judge */
+      }
+      if (gen !== this.generation || this.pc !== pc) return;
+      if (document.hidden || !cur) {
+        this.decodeMark = null;
+        this.decodeStreak = 0;
+      } else {
+        const health = decodeHealth(this.decodeMark, cur);
+        this.decodeMark = cur;
+        if (health === 'starved') this.decodeStreak += 1;
+        else if (health === 'ok') this.decodeStreak = 0;
+        if (this.decodeStreak >= DECODE_STARVED_AFTER) {
+          this.decodeStreak = 0;
+          this.sayStarved();
+        }
+      }
+      this.decodeTimer = window.setTimeout(() => void tick(), DECODE_HEALTH_POLL_MS);
+    };
+    this.decodeTimer = window.setTimeout(() => void tick(), DECODE_HEALTH_POLL_MS);
+  }
+
+  private stopDecodeWatch() {
+    window.clearTimeout(this.decodeTimer);
+    this.decodeTimer = undefined;
+    this.decodeMark = null;
+    this.decodeStreak = 0;
+    this.edgeJumps = [];
+  }
+
+  private sayStarved() {
+    console.warn('sw-live-player: this device does not keep up with decoding', this.transport);
+    this.dispatchEvent(new CustomEvent('player-decode', { detail: { state: 'starved', transport: this.transport }, bubbles: true, composed: true }));
   }
 
   private onPlaying() {
@@ -1997,6 +2070,9 @@ export class SwLivePlayer extends LitElement {
     this.lastGood = this.currentStep ?? this.lanStep ?? null;
     if (this.transport === 'mse' && !this.wsUrl && !this.recorded) this.startFreezeWatch();
     else this.stopFreezeWatch();
+    // WALL-PERF-2640: a playing live WebRTC stream is watched for a device that cannot decode what it receives
+    if (this.transport === 'webrtc' && this.pc && !this.recorded) this.startDecodeWatch(this.pc);
+    else this.stopDecodeWatch();
     if (this.lanChained) {
       // remember the step that plays when it is not the chain's own first (and forget the camera when that one plays);
       // MSE reached because WebRTC could not CONNECT (or was remembered as unreachable) is a fact about the network, not
@@ -2027,6 +2103,7 @@ export class SwLivePlayer extends LitElement {
       const r = freezeStep(this.freezeMark, { t: v?.currentTime ?? 0, end, now: performance.now(), paused: !!v?.paused, hidden: document.hidden });
       this.freezeMark = r.mark;
       if (r.frozen) {
+        if (mseStarved(r.mark, end)) this.sayStarved(); // WALL-PERF-2640: data kept arriving - the device, not the stream
         this.mseFrozen();
         return;
       }

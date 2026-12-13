@@ -48,6 +48,8 @@ export class SwCameraTile extends LitElement {
   /** A live relay path the server named for a source that is not a catalogue camera (sw-live-player `livePath`). */
   @property() livePath = '';
   @property({ type: Boolean }) live = false;
+  /** WALL-PERF-2640: the wall's tile - its live picture is not clipped round; corner caps keep the look (the note in the styles) */
+  @property({ type: Boolean, reflect: true }) caps = false;
   @property() profile: 'sub' | 'main' = 'sub';
   @property() transport: 'auto' | 'webrtc' | 'mse' = 'auto';
   /** Passed through to sw-live-player's `fit` (contain | cover | fill) - see there. */
@@ -225,6 +227,10 @@ export class SwCameraTile extends LitElement {
     }
   }
 
+  // WALL-PERF-2640: nothing drawn over the live picture uses backdrop-filter. A blurred pill over a <video> makes the browser draw that
+  // video into an off-screen picture and blur it again for every frame, in the GPU process - the same process that decodes. Measured
+  // 12-13.12 on a 31-tile wall (704x576, 25 fps; docs/changes/WALL-PERF-2640.md). The pills keep their scrim (--sw-video-scrim), which is
+  // readable on its own: the lite look never had the blur.
   static styles = css`
     :host {
       display: block;
@@ -249,6 +255,70 @@ export class SwCameraTile extends LitElement {
         box-shadow: var(--sw-shadow-2);
         transform: translateY(var(--sw-hover-lift));
       }
+    }
+    /* WALL-PERF-2640: a rounded clip around a playing picture costs a drawing pass per picture (31 tiles: 13-15 of 25 pictures a
+       second against 25, docs/changes/WALL-PERF-2640.md). A wall tile (caps, set by live-wall) keeps the same look without the clip
+       where a mouse is used (the many-tile walls): the host keeps its radius but does not clip and drops its resting shadow, the picture is a plain
+       rectangle, and four corner caps repaint what lies behind the tile (--sw-tile-backdrop, the app's canvas, placed by the window
+       like the canvas itself) over the picture's corners. Touch devices keep the clip: few tiles, and a window-placed background is
+       not dependable there. */
+    .cap {
+      display: none;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      :host([caps][live]) {
+        overflow: visible;
+      }
+      /* the resting shadow around a playing picture is the other cost (measured: 15.9 of 25 with it, 24.2 without); the rings stay */
+      :host([caps][live]:not([selected]):not(:focus-visible)) {
+        box-shadow: none;
+      }
+      :host([caps][live]) .cap {
+        display: block;
+        position: absolute;
+        z-index: 3;
+        inline-size: var(--sw-r-md);
+        block-size: var(--sw-r-md);
+        pointer-events: none;
+        background: var(--sw-tile-backdrop, var(--sw-bg));
+        background-attachment: fixed;
+      }
+      .cap.tl {
+        top: 0;
+        left: 0;
+        -webkit-mask: radial-gradient(circle at 100% 100%, transparent calc(var(--sw-r-md) - 0.5px), black var(--sw-r-md));
+        mask: radial-gradient(circle at 100% 100%, transparent calc(var(--sw-r-md) - 0.5px), black var(--sw-r-md));
+      }
+      .cap.tr {
+        top: 0;
+        right: 0;
+        -webkit-mask: radial-gradient(circle at 0 100%, transparent calc(var(--sw-r-md) - 0.5px), black var(--sw-r-md));
+        mask: radial-gradient(circle at 0 100%, transparent calc(var(--sw-r-md) - 0.5px), black var(--sw-r-md));
+      }
+      .cap.bl {
+        bottom: 0;
+        left: 0;
+        -webkit-mask: radial-gradient(circle at 100% 0, transparent calc(var(--sw-r-md) - 0.5px), black var(--sw-r-md));
+        mask: radial-gradient(circle at 100% 0, transparent calc(var(--sw-r-md) - 0.5px), black var(--sw-r-md));
+      }
+      .cap.br {
+        bottom: 0;
+        right: 0;
+        -webkit-mask: radial-gradient(circle at 0 0, transparent calc(var(--sw-r-md) - 0.5px), black var(--sw-r-md));
+        mask: radial-gradient(circle at 0 0, transparent calc(var(--sw-r-md) - 0.5px), black var(--sw-r-md));
+      }
+    }
+    /* the plain tile of a wall on a device short of decoding (live-wall sets lean): no rounding at all and no shadow - the caps and the
+       shadow are cheap, not free; the selected / focus rings stay */
+    :host([lean][live]:not([selected]):not(:focus-visible)) {
+      border-radius: 0;
+      box-shadow: none;
+    }
+    :host([lean][live]) {
+      border-radius: 0;
+    }
+    :host([lean][live]) .cap {
+      display: none;
     }
     :host {
       -webkit-tap-highlight-color: transparent;
@@ -656,8 +726,7 @@ export class SwCameraTile extends LitElement {
       line-height: 1.2;
       white-space: nowrap;
       cursor: pointer;
-      -webkit-backdrop-filter: var(--sw-perf-blur, blur(var(--sw-s-1h)));
-      backdrop-filter: var(--sw-perf-blur, blur(var(--sw-s-1h)));
+      /* WALL-PERF-2640: no backdrop-filter over the live picture (the note above the styles) */
       touch-action: manipulation;
       transition: background-color 160ms ease, transform 120ms var(--sw-ease-out, ease);
     }
@@ -913,6 +982,7 @@ export class SwCameraTile extends LitElement {
       ${real === 'poster' && !this.noLabel && this.arrival && this.stillRefresh > 0 ? this.renderStillBadge() : real === 'scene' && !this.noDemo ? html`<span class="demo">${tr('דמו')}</span>` : real === 'poster' && !this.noLabel && this.arrival !== 'issue' ? html`<span class="demo" data-snapshot-label data-still=${this.stillRefresh > 0 ? (this.stillStale ? 'stale' : 'refreshing') : nothing}>${this.stillRefresh > 0 && this.stillStale ? he.frigate.live.stillStale : this.stillRefresh > 0 ? (this.compact ? he.frigate.live.stillLabel : `${he.frigate.live.stillLabelEvery} ${Math.round(stillIntervalMs(this.stillRefresh) / 1000)} ${he.frigate.live.seconds}`) : this.snapshotOnly ? tr('תמונה · לחץ לצפייה חיה') : tr('צילום')}</span>` : nothing}
       ${this.state === 'stale' || this.state === 'recorded' || this.state === 'historic' ? html`<sw-badge class="pill" onImage kind=${this.state}></sw-badge>` : nothing}
       ${this.renderMark()}
+      ${this.caps && real === 'live' ? html`<i class="cap tl" data-tile-cap aria-hidden="true"></i><i class="cap tr" aria-hidden="true"></i><i class="cap bl" aria-hidden="true"></i><i class="cap br" aria-hidden="true"></i>` : nothing}
       <div class="foot">
         ${this.name ? html`<span class="label"><span class="dot"></span>${this.name}</span>` : nothing}
         ${this.stamp ? html`<span class="stamp">${this.stamp}</span>` : this.meta && !this.compact ? html`<span class="meta">${this.meta}</span>` : nothing}

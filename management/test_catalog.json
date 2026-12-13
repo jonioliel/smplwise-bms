@@ -27451,5 +27451,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-WALL-PERF-2640-1",
+    "requirement_ids": [
+      "R-WALL-PERF-2640-1"
+    ],
+    "task_ids": [
+      "WALL-PERF-2640"
+    ],
+    "title": "Camera wall performance: no backdrop blur over live video, decode-shortage watch, the wall makes room",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Nothing drawn over a live picture by the live player or the camera tile uses backdrop-filter (the pills keep their scrim); a wall tile's live picture is not clipped round where a mouse is used - four corner caps repaint the backdrop (--sw-tile-backdrop) over its corners, the look is unchanged; a playing WebRTC stream is watched every 5 s for the decode-shortage signature (frames arrive, under 70 % are decoded, a key frame request every 3 s or more often, no packet lost) and says player-decode starved after 3 such samples in a row, a live MSE stream when its playhead freezes while the buffer grows or is thrown to the live edge 3 times in 20 s; when a quarter of a wall page's live tiles (at least 2) say so within 30 s the wall first goes plain (live tiles without rounding or shadow, the chrome's glass solid: <html data-decode-lean>), and when they say so again keeps two thirds of its live tiles (never fewer than 4), the rest show their refreshing still, a 20 s settle follows each step, the technical line of the wall's menu says so and offers to try all again; a hidden tab and a lossy network are never judged. Change note docs/changes/WALL-PERF-2640.md; target 2.64.0.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-13; NOT_RUN as a catalog record. Workstation results in docs/changes/WALL-PERF-2640.md.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

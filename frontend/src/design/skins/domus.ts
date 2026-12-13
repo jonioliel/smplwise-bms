@@ -156,7 +156,7 @@ const tokens: TokenTable = {
 
 const rules = `
 /* domus 1 - the canvas: warm and cool blooms the glass sits on */
-:host(sw-app) { background: var(--sw-canvas); }
+:host(sw-app) { background: var(--sw-canvas); --sw-tile-backdrop: var(--sw-canvas); }
 /* domus 2 - the rail is a floating glass panel 12px off the edges; the brand tile; the floating corner pill; the phone dock */
 :host(sw-app) nav.rail.rail { margin-block: 12px; margin-inline-start: 12px; border: 1px solid var(--sw-border); border-radius: var(--sw-r-xl); background: var(--sw-glass-sheen), var(--sw-surface); -webkit-backdrop-filter: var(--sw-glass-blur-nav); backdrop-filter: var(--sw-glass-blur-nav); box-shadow: var(--sw-shadow-2), inset 0 1px 0 var(--sw-highlight); }
 :host(sw-app) .brand-tile { background: linear-gradient(145deg, var(--sw-accent), var(--sw-accent-hover)); border-radius: var(--sw-r-sm); box-shadow: var(--sw-shadow-primary), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
