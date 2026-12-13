@@ -27478,6 +27478,31 @@
     "executed_at": null
   },
   {
+    "id": "AT-SHIFT-HANDOVER-2640-1",
+    "requirement_ids": [
+      "R-SHIFT-HANDOVER-2640-1"
+    ],
+    "task_ids": [
+      "SHIFT-HANDOVER-2640"
+    ],
+    "title": "Shift summary and handover: one screen for the change of shift (summary tiles, handover notes and open items, acknowledgement, history)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Live > Shift (#/live/shift, reports.shift, behind the reports.shift.enabled switch, default off): the summary of a period (previous shift / current shift / 24 h / a handover from the history) as one tile per offered section (tickets, alarms, live incidents, doors, devices, temperature, elevators, generator), counts only by the reader's own rights, never stored; the latest handover (notes, open items, items closed, who read it) with an acknowledgement (never the author's own, idempotent, audited); End shift sends a start choice (since the last handover - at most 72 h back, clamped and said so - or 8/12/24 h; the server computes the instant) with notes (2000, fixed-height field), open items (10 x 200, 5 rows a page), every carried item handed on or closed (422 otherwise), 409 when a newer handover was written meanwhile, 409 for a second handover by the same author within 60 s, 409 for a shift under a minute; the handovers' free text (history, one handover, end shift, acknowledge) needs reports.shift at the installation - a floor-bound holder gets the periods and own tiles with one quiet line; history newest first, a handover's detail paged (notes, then items), nothing scrolls inside a sheet; the tab's orange dot per reader while the latest handover waits for that reader (72 h); the card lists every reader with the time; the screen polls only /current, the summary is re-read only for a new window; reports.shift.read audited once per user and window, shift.handover.view once per user and handover; a past window says 'at the end of the shift', never 'now' (Hebrew and English); text cleaning drops bidi controls, isolates, C1 and invisible format characters and maps line/paragraph separators to LF; settings under Settings > Security (system.configure: switch, default 8/12/24 h, history kept 30..1095 days); server-side authorization on every route (404 while off, audited 403), audit rows ids/counts only; UTC stored, labels in the installation zone; Hebrew RTL and English; migration 0236 (confirmed in the 2.64 train); change note docs/changes/SHIFT-HANDOVER-2640.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-13; NOT_RUN as a catalog record (the PC runs are in the change note and the task evidence). Not merged.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
     "id": "AT-VIEWING-REPORT-2640-1",
     "requirement_ids": [
       "R-VIEWING-REPORT-2640-1"
