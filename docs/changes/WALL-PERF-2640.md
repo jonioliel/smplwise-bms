@@ -232,7 +232,7 @@ viewing device, an idle PC.
 
 ## Tests
 
-- `frontend/tests/unit-wall-perf-2640.spec.ts` (Node only, 49 tests): the measured WebRTC signatures and what is never judged;
+- `frontend/tests/unit-wall-perf-2640.spec.ts` (Node only, 58 tests; the re-review added or rewrote the tests for N1-N6, N9, N12 and N15 - see that section): the measured WebRTC signatures and what is never judged;
   loss as its own answer (lost up, lost down, NACK); the row of three (a not-judged sample breaks it, the window after a loss is not
   counted); the MSE measure with the real wall's numbers, the crawl with data in hand, edge jumps as unplayed seconds, a stall then
   a burst, a link that stalls and bursts in every window, a buffered gap, hidden / paused / first / short, no frame statistics, the
@@ -307,6 +307,53 @@ worth a look as well: `pixel-audit30g-video`, `pixel-frigate-f2b-2405`, `pixel-h
 - Differences from the lead's wording: the "last step did not help" rule is applied after a shed step only (the plain step is not
   weighed - on the real wall it needs 25 s to show) and progress is judged by the starved part OR the decoded share; a shed step
   that did not help is given back.
+
+## Re-review 13.12 (Fable, 4b46f5824..fa52815fd: no CRITICAL / HIGH, 6 MEDIUM, 9 LOW) and what was done
+
+Where this section differs from the text above (the way back, "did not help", the state's key, the wording), this section is
+what the code does.
+
+| Finding | Lead decision | Done |
+| --- | --- | --- |
+| N1 the way back gave the plain look back and probed it for ever | never within a page visit | `tick` gives back tiles and MSE stills only; the look returns with another page / layout / mode, a reload, or the note's key |
+| N2 "did not help" assumed a slope | two steps in a row; judge by the pictures decoded in all | progress = fewer tiles complain OR the page decodes at least 80 % of what it did before a third of the tiles went (`TOTAL_HOLD`, in tiles' worth; a quiet tile counts as one). Two steps in a row without it (`IDLE_STEPS`) are both given back |
+| N3 hidden time counted as quiet | quietSince = now on return | `DecodeShortage.resume`; the wall calls it when a tick arrives after a gap of more than three poll periods (the poller does not run while hidden), before the tick |
+| N4 group membership from the instant's transport | use `detail.transport` | each complaint keeps the transport it came over and whether the tile could move; a tile that said so over MSE inside the window belongs to the group while it reconnects |
+| N5 `canMoveToWebrtc` looked at the plan's first step | the real chain and the served codec | the chain `reconnect()` would walk (H.265 order, then main first when sub is remembered dead); in a browser without H.265 over WebRTC a move needs proof of H.264: refused for an H.265 stream being played, a stream the server replaced (other profile / transcode), and an unknown codec not proven H.264 by the stream being served on the same profile |
+| N6 any camera-set change reset everything | keep at 80 % in common | `shortageCarries` (same mode, full flag and layout choice, at least 80 % of the larger set in common) -> `reclamp` (forgets the cameras that left; drops a ceiling the page no longer reaches); anything else resets |
+| N7 notch in the focus frame's shadow | drop the shadow | no shadow on the focus frame while its tile plays (`.focus[data-live]`) |
+| N8 an MSE still freed its slot | keep it reserved | the live cap is lowered by the stills held |
+| N9 doubled wait never relaxed | after 30 clean minutes | `RELAX_MS`: with nothing left to give back, `recovered` and the wait return to 3 minutes |
+| N10 the whole group reconnected at once | space the moves | 150 ms apart |
+| N11 per-stream sentence needs a mouse | reachable on touch | the marked cameras are named in the "more" menu ("לא מוצגות חלק במכשיר הזה: ..."), also when nothing else is shown there |
+| N12 a page that never fits cycled | settle | after the give-back the page stays (`stalled`): nothing taken, nothing given, until the note's key or another page. Steps that did help before the two are kept (the best level reached) |
+| N13 `webrtcFirst` left set on the remote path | clear | cleared at the top of `buildChain` |
+| N14 no press feedback on caps tiles | no transform | a 2 px inner hairline while pressed |
+| N15 stale complaint after a transport switch | drop | `DecodeShortage.played` on `player-status` `playing`: a complaint made over the other transport is dropped |
+| wording | plainer | "המכשיר הזה לא מספיק להציג את כל המצלמות בעמוד בזמן אמת: ..." (both notes); the chip: "המצלמה הזו לא מוצגת חלק במכשיר הזה" |
+
+Limit of N2, stated plainly: a device on a pure cliff that needs 8 tiles or fewer - where 31 -> 20 AND 20 -> 13 change nothing
+at all, per tile or in the number complaining - reads as "not capacity" and settles at 31 with the plain look. Any response on
+either step (the total held, or fewer tiles complaining) keeps it going down; a device that needs 13 always gets there.
+
+Real wall after the re-review fixes (read-only, as before; the workstation was at 0.6-1.9 GB free memory and 100 % CPU). Three
+long passes were tried to watch the plain look held past the 3-minute wait. One was cut by this session's own 300 s wrapper
+limit and one ended with the probe process failing; neither left data. The third (run 7) completed, disturbed: no tile came up
+over WebRTC (31 on MSE), plain step at 86 s, 31 -> 20 at 120 s, then every stream of the page stopped for about 70 s while the
+PC's free memory jumped from 0.8 to 4.5 GB - a process of the test browser going away under memory pressure is the likely cause
+(the same shape as run 5; not verified) - then 20 tiles at 14-15 fps, 20 -> 13 at 243 s, and 13 tiles at 19-24 fps. The plain
+look was still on at the end, 214 s after it was taken, but that stretch was not quiet, so N1 on the real wall is NOT confirmed
+by a clean run; it rests on the unit test and the 4.5-minute evidence test. Nothing in that run contradicts the earlier ones:
+the steps were taken in order and ended at a level that plays.
+
+Checks on the final code of the re-review commit (workstation, 13.12, the priority slot, one job at a time): this card's unit
+spec 58 passed; `unit-i18n-en-ratchet-2490` + `unit-token-lint` + `unit-design-tokens` 26 passed; eslint on the five changed
+sources exit 0; `unused-exports --enforce` exit 0; `i18n_missing_keys` exit 0; `design_ratchet` exit 0 (no count above the
+baseline); `vite build` + bundle budget exit 0; the 8 wall evidence specs on the desktop project, 2 workers: 98 passed,
+4 skipped, 0 failed (with two assertions added: the per-stream cameras named in the menu, no shadow on a playing focus frame);
+`tsc --noEmit -p tsconfig.tests.json` exit 0. NOT_RUN as before: pixel baselines, the full suite, tablet / mobile evidence,
+back end, the gate, look screenshots (the focus frame's shadow and the pressed hairline are new pixels: `pixel-wall-*` focus-mode
+baselines may move). No end-to-end test of the MSE-group steps, of `canMoveToWebrtc` (N5) or of the 150 ms spacing (N10).
 
 ## Owner decisions (13.12, morning questions)
 

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { DECODE_HEALTH_POLL_MS, DECODE_STARVED_AFTER, NO_STREAK, aheadInRange, decodeHealth, decodedShare, mseFreezeStarved, mseHealth, mseShare, streakStep, type DecodeHealth, type MseMark, type RtpMark } from '../src/api/video-policy';
-import { DecodeShortage, MSE_GROUP_MIN, mseGroupWide, RECOVER_MAX_MS, RECOVER_MS, SHED_COLLECT_MS, SHED_MIN_LIVE, SHED_SETTLE_MS, STREAM_QUIET_MS, STREAM_REPORTS, shedLive, shortageKey, wallWide, type ShortageStep } from '../src/screens/wall-paging';
+import { DecodeShortage, IDLE_STEPS, MSE_GROUP_MIN, mseGroupWide, PAGE_KEPT_PART, RECOVER_MAX_MS, RECOVER_MS, RELAX_MS, TOTAL_HOLD, shortageCarries, type ShortagePage, SHED_COLLECT_MS, SHED_MIN_LIVE, SHED_SETTLE_MS, STREAM_QUIET_MS, STREAM_REPORTS, shedLive, wallWide, type ShortageStep } from '../src/screens/wall-paging';
 
 // WALL-PERF-2640 (measured 12-13.12, private note wall_perf_rootcause_2026-12-13): a viewing device that cannot decode its wall does
 // not slow down gracefully. Over WebRTC every frame still arrives (25 a second, nothing lost) while the browser decodes a few and asks
@@ -217,14 +217,14 @@ test.describe('DecodeShortage H2: only a wall-wide shortage is the device', () =
   });
 });
 
-test.describe('DecodeShortage H2: a step that did not help is given back', () => {
-  test('a real shortage: every step leaves the tiles decoding a larger part, down to the floor', () => {
+test.describe('DecodeShortage H2 / N2 / N12: steps that did not help are given back, after two in a row', () => {
+  test('a real shortage (the device decodes 2.5 tiles\' worth): each step leaves the page decoding as much in all, down to the floor', () => {
     const s = new DecodeShortage();
     let live = ids(31);
     let now = 1000;
-    expect(round(s, live, live, now, 0.12)).toEqual(['lean']);
+    expect(round(s, live, live, now, 0.08)).toEqual(['lean']);
     const seen: number[] = [];
-    for (const share of [0.3, 0.38, 0.46, 0.54, 0.62]) {
+    for (const share of [0.08, 0.125, 0.19, 0.31, 0.5]) {
       now += SETTLED;
       expect(round(s, live, live, now, share)).toEqual(['shed']);
       seen.push(s.ceiling!);
@@ -232,7 +232,7 @@ test.describe('DecodeShortage H2: a step that did not help is given back', () =>
     }
     expect(seen).toEqual([20, 13, 8, 5, 4]);
     now += SETTLED;
-    expect(round(s, live, live, now, 0.68)).toEqual([]); // at the floor: nothing further
+    expect(round(s, live, live, now, 0.62)).toEqual([]); // at the floor: nothing further
     expect(s.ceiling).toBe(SHED_MIN_LIVE);
     expect(s.stalled).toBe(false);
   });
@@ -243,23 +243,65 @@ test.describe('DecodeShortage H2: a step that did not help is given back', () =>
     expect(round(s, live, live, 1000 + SHED_SETTLE_MS - 1)).toEqual([]);
     expect(round(s, live, live, 1000 + SHED_SETTLE_MS)).toEqual(['shed']);
   });
-  test('fewer tiles, the same starved share, the same decoded part (streams this browser cannot decode): the step is undone, no more are taken', () => {
+  test('N2 the cliff: a device that needs 13 tiles gets there although 31 -> 20 changed nothing at all', () => {
+    const s = new DecodeShortage();
+    let live = ids(31);
+    expect(round(s, live, live, 1000, 0.13)).toEqual(['lean']);
+    expect(round(s, live, live, 1000 + SETTLED, 0.13)).toEqual(['shed']);
+    live = live.slice(0, 20);
+    // every tile still gets its key frames only: no progress - ONE such step is not yet "it is not capacity"
+    expect(round(s, live, live, 1000 + 2 * SETTLED, 0.13)).toEqual(['shed']);
+    expect([s.ceiling, s.stalled]).toEqual([13, false]);
+    // 13 fit: nobody reports, and the page stays there
+    expect(s.tick(1000 + 3 * SETTLED)).toBe(false);
+    expect(s.ceiling).toBe(13);
+  });
+  test('N2 a device that needs 8: a step without progress, then one that holds the total, and on to 8', () => {
+    const s = new DecodeShortage();
+    let live = ids(31);
+    expect(round(s, live, live, 1000, 0.13)).toEqual(['lean']);
+    expect(round(s, live, live, 1000 + SETTLED, 0.13)).toEqual(['shed']); // 4.0 tiles' worth decoded
+    live = live.slice(0, 20);
+    expect(round(s, live, live, 1000 + 2 * SETTLED, 0.14)).toEqual(['shed']); // 2.8: fell with the tiles (no progress, once)
+    live = live.slice(0, 13);
+    expect(round(s, live, live, 1000 + 3 * SETTLED, 0.2)).toEqual(['shed']); // 2.6 of 2.8: held - capacity; the count starts again
+    expect([s.ceiling, s.stalled]).toEqual([8, false]);
+    expect(TOTAL_HOLD).toBe(0.8);
+  });
+  test('N2 two steps in a row with the total falling by the tiles taken (not capacity): both are given back, nothing more is taken', () => {
     const s = new DecodeShortage();
     let live = ids(31);
     expect(round(s, live, live, 1000, 0.04)).toEqual(['lean']);
     expect(round(s, live, live, 1000 + SETTLED, 0.04)).toEqual(['shed']); // the plain look is not weighed: tiles are tried
-    expect(s.ceiling).toBe(20);
     live = live.slice(0, 20);
-    expect(round(s, live, live, 1000 + 2 * SETTLED, 0.04)).toEqual(['stalled']);
-    expect(s.ceiling).toBeUndefined(); // given back
-    expect(s.stalled).toBe(true);
-    live = ids(31);
-    for (let i = 3; i < 9; i++) expect(round(s, live, live, 1000 + i * SETTLED, 0.04)).toEqual([]);
-    expect(s.ceiling).toBeUndefined();
-    // and the tiles that go on saying so do not keep the page plain: a recovery wait after that step the look is back, weighed afresh
-    expect(s.tick(1000 + 2 * SETTLED + RECOVER_MS - 1)).toBe(false);
-    expect(s.tick(1000 + 2 * SETTLED + RECOVER_MS)).toBe(true);
-    expect([s.lean, s.stalled]).toEqual([false, false]);
+    expect(round(s, live, live, 1000 + 2 * SETTLED, 0.04)).toEqual(['shed']);
+    expect(s.ceiling).toBe(13);
+    live = live.slice(0, 13);
+    expect(IDLE_STEPS).toBe(2);
+    expect(round(s, live, live, 1000 + 3 * SETTLED, 0.04)).toEqual(['stalled']);
+    expect([s.ceiling, s.stalled, s.lean]).toEqual([undefined, true, true]); // both given back; the look stays
+  });
+  test('N12 after the give-back the page settles: nothing is taken and nothing is given for as long as it lasts; retry starts over', () => {
+    const s = new DecodeShortage();
+    let live = ids(31);
+    round(s, live, live, 1000, 0.2);
+    round(s, live, live, 1000 + SETTLED, 0.2); // -> 20, 6.2 tiles' worth
+    live = live.slice(0, 20);
+    expect(round(s, live, live, 1000 + 2 * SETTLED, 0.31)).toEqual(['shed']); // 6.2 again: it helped -> 13
+    live = live.slice(0, 13);
+    expect(round(s, live, live, 1000 + 3 * SETTLED, 0.31)).toEqual(['shed']); // 4.0: no progress -> 8
+    live = live.slice(0, 8);
+    expect(round(s, live, live, 1000 + 4 * SETTLED, 0.31)).toEqual(['stalled']); // 2.5: twice
+    expect([s.ceiling, s.stalled]).toEqual([20, true]); // the best level reached: the step that helped is kept
+    live = ids(20);
+    let now = 1000 + 5 * SETTLED;
+    for (let i = 0; i < 240; i++, now += 15000) {
+      expect(round(s, live, live, now, 0.31)).toEqual([]);
+      expect(s.tick(now + 1)).toBe(false);
+    }
+    expect([s.ceiling, s.stalled, s.lean, s.recoverMs]).toEqual([20, true, true, RECOVER_MS]); // an hour later: the same
+    s.retry(now);
+    expect([s.ceiling, s.stalled, s.lean]).toEqual([undefined, false, false]);
   });
   test('progress is also a smaller starved share with nothing known about the decoded part', () => {
     const s = new DecodeShortage();
@@ -274,23 +316,25 @@ test.describe('DecodeShortage H2: a step that did not help is given back', () =>
   });
 });
 
-test.describe('DecodeShortage H1: the way back', () => {
+test.describe('DecodeShortage H1 / N1 / N3 / N9: the way back', () => {
   const shedTo20 = (s: DecodeShortage, t0: number) => {
     const wall = ids(31);
     expect(round(s, wall, wall, t0, 0.1)).toEqual(['lean']);
     expect(round(s, wall, wall, t0 + SETTLED, 0.3)).toEqual(['shed']);
     return t0 + SETTLED;
   };
-  test('3 quiet minutes: one step up (the live tiles first, the look last); a report restarts the wait', () => {
+  test('3 quiet minutes: the tiles come back; N1 the plain look never does on its own; a report restarts the wait', () => {
     const s = new DecodeShortage();
     const at = shedTo20(s, 1000);
     expect(s.tick(at + RECOVER_MS - 1)).toBe(false);
     expect(s.tick(at + RECOVER_MS)).toBe(true);
     expect([s.ceiling, s.lean]).toEqual([undefined, true]);
-    expect(s.tick(at + RECOVER_MS + 1000)).toBe(false); // each step up waits its own turn
-    expect(s.tick(at + 2 * RECOVER_MS)).toBe(true);
-    expect([s.ceiling, s.lean, s.active]).toEqual([undefined, false, false]);
-    expect(s.tick(at + 10 * RECOVER_MS)).toBe(false);
+    // hours of quiet: the look stays (it is what gives this device its frames; giving it back would only test the picture)
+    for (let i = 2; i < 200; i++) expect(s.tick(at + i * RECOVER_MS)).toBe(false);
+    expect([s.ceiling, s.lean, s.active]).toEqual([undefined, true, true]);
+    // only the note's key, or another page, gives it back
+    s.retry(at + 200 * RECOVER_MS);
+    expect(s.lean).toBe(false);
     // a report from a counted tile (not enough for a step) restarts the quiet wait
     const s2 = new DecodeShortage();
     const at2 = shedTo20(s2, 1000);
@@ -298,19 +342,21 @@ test.describe('DecodeShortage H1: the way back', () => {
     expect(s2.tick(at2 + RECOVER_MS)).toBe(false);
     expect(s2.tick(at2 + 2 * RECOVER_MS - 5000)).toBe(true);
   });
-  test('the steps come back in the order they were taken: 13 -> 20 -> all -> the look', () => {
+  test('the steps come back in the order they were taken: 13 -> 20 -> all, and there it ends', () => {
     const s = new DecodeShortage();
     let at = shedTo20(s, 1000);
     const live = ids(20);
     at += SETTLED;
     expect(round(s, live, live, at, 0.5)).toEqual(['shed']);
     expect(s.ceiling).toBe(13);
-    const back: (number | undefined | boolean)[] = [];
-    for (let i = 1; i <= 3; i++) {
+    const back: (number | undefined)[] = [];
+    for (let i = 1; i <= 2; i++) {
       expect(s.tick(at + i * RECOVER_MS)).toBe(true);
-      back.push(s.lean ? s.ceiling : false);
+      back.push(s.ceiling);
     }
-    expect(back).toEqual([20, undefined, false]);
+    expect(back).toEqual([20, undefined]);
+    expect(s.tick(at + 3 * RECOVER_MS)).toBe(false);
+    expect(s.lean).toBe(true);
   });
   test('back-off: a shortage that returns after a step up doubles the wait, up to 30 minutes', () => {
     const s = new DecodeShortage();
@@ -329,6 +375,42 @@ test.describe('DecodeShortage H1: the way back', () => {
     expect(waits.map((w) => w / 60000)).toEqual([6, 12, 24, 30, 30, 30]);
     expect(RECOVER_MAX_MS).toBe(30 * 60000);
   });
+  test('N9: 30 clean minutes with nothing left to give back forget the doubled wait - a shortage hours later is a first one', () => {
+    const s = new DecodeShortage();
+    let at = shedTo20(s, 1000);
+    at += RECOVER_MS;
+    s.tick(at); // 20 -> all
+    at += SETTLED;
+    const wall = ids(31);
+    expect(round(s, wall, wall, at, 0.1)).toEqual(['shed']);
+    expect(s.recoverMs).toBe(2 * RECOVER_MS);
+    at += 2 * RECOVER_MS;
+    expect(s.tick(at)).toBe(true); // all again, after 6 minutes
+    expect(RELAX_MS).toBe(30 * 60000);
+    expect(s.tick(at + RELAX_MS - 1000)).toBe(false);
+    expect(s.recoverMs).toBe(2 * RECOVER_MS); // not yet
+    expect(s.tick(at + RELAX_MS)).toBe(false);
+    expect(s.recoverMs).toBe(RECOVER_MS);
+    // ten hours later the page is short again: a first shortage, the wait is 3 minutes
+    const later = at + 10 * 3600000;
+    expect(round(s, wall, wall, later, 0.1)).toEqual(['shed']);
+    expect(s.recoverMs).toBe(RECOVER_MS);
+  });
+  test('N3: time the tab was hidden is not quiet - coming back does not step up, the wait starts then', () => {
+    const s = new DecodeShortage();
+    const at = shedTo20(s, 1000);
+    const back = at + 10 * 60000; // hidden for ten minutes: nobody reported, nobody looked
+    s.resume(back);
+    expect(s.tick(back + 1)).toBe(false);
+    expect([s.ceiling, s.recoverMs]).toEqual([20, RECOVER_MS]);
+    expect(s.tick(back + RECOVER_MS - 1)).toBe(false);
+    expect(s.tick(back + RECOVER_MS)).toBe(true);
+    expect(s.ceiling).toBeUndefined();
+    // without it the first tick after the return would have stepped up
+    const s2 = new DecodeShortage();
+    const at2 = shedTo20(s2, 1000);
+    expect(s2.tick(at2 + 10 * 60000 + 1)).toBe(true);
+  });
   test('"נסה שוב את כולן" clears the ceiling AND the plain look, and the page is judged again only after it settled', () => {
     const s = new DecodeShortage();
     const at = shedTo20(s, 1000);
@@ -340,7 +422,7 @@ test.describe('DecodeShortage H1: the way back', () => {
   });
 });
 
-test.describe('DecodeShortage H1: the state belongs to one page of one layout in one mode', () => {
+test.describe('DecodeShortage H1 / N6: the state belongs to one page of one layout in one mode', () => {
   test('reset clears everything, the back-off and the marks too', () => {
     const s = new DecodeShortage();
     const wall = ids(31);
@@ -351,21 +433,46 @@ test.describe('DecodeShortage H1: the state belongs to one page of one layout in
     expect(s.recoverMs).toBe(2 * RECOVER_MS);
     for (let i = 0; i < 3; i++) s.report('c1', new Set(ids(6)), 900000 + i * 15000);
     expect(s.own('c1')).toBe(true);
+    expect(s.ownIds).toEqual(['c1']);
     s.reset();
     expect([s.lean, s.ceiling, s.active, s.stalled, s.recoverMs, s.own('c1')]).toEqual([false, undefined, false, false, RECOVER_MS, false]);
     // and it starts fresh: no settle left over
     expect(round(s, wall, wall, 5)).toEqual(['lean']);
   });
-  test('the key changes with the page, the tile count, the mode, the full-wall mode and the camera set - and with nothing else', () => {
-    const page1 = ids(12);
-    const key = shortageKey('grid', false, page1);
-    expect(shortageKey('grid', false, [...page1])).toBe(key); // a redraw, a camera that went offline and back
-    expect(shortageKey('grid', false, ids(12, 13))).not.toBe(key); // the next page
-    expect(shortageKey('grid', false, ids(16))).not.toBe(key); // another layout
-    expect(shortageKey('focus', false, page1)).not.toBe(key); // another mode
-    expect(shortageKey('floors', false, page1)).not.toBe(key);
-    expect(shortageKey('grid', true, page1)).not.toBe(key); // the full wall
-    expect(shortageKey('grid', false, [...page1.slice(0, 11), 'x'])).not.toBe(key); // another selection
+  test('N6 the same page: the same mode, full flag and layout with at least 80 % of the cameras in common', () => {
+    const page = (o: Partial<ShortagePage> = {}): ShortagePage => ({ mode: 'grid', full: false, layout: '30', ids: ids(31), ...o });
+    expect(PAGE_KEPT_PART).toBe(0.8);
+    expect(shortageCarries(null, page())).toBe(false);
+    expect(shortageCarries(page(), page({ ids: [...ids(31)].reverse() }))).toBe(true); // another order
+    expect(shortageCarries(page(), page({ ids: ids(29) }))).toBe(true); // two cameras dropped out (the site, 13.12: 31 -> 29 -> 28 -> 31)
+    expect(shortageCarries(page({ ids: ids(28) }), page())).toBe(true); // and came back
+    expect(shortageCarries(page(), page({ ids: ids(25) }))).toBe(true); // 25 of 31 = 0.806
+    expect(shortageCarries(page(), page({ ids: ids(24) }))).toBe(false); // the search box cut the page down: another page
+    expect(shortageCarries(page(), page({ ids: [...ids(25), ...ids(6, 100)] }))).toBe(true); // six replaced
+    expect(shortageCarries(page(), page({ ids: [...ids(24), ...ids(7, 100)] }))).toBe(false);
+    expect(shortageCarries(page(), page({ ids: ids(31, 32) }))).toBe(false); // the next page of the wall
+    expect(shortageCarries(page(), page({ mode: 'focus' }))).toBe(false);
+    expect(shortageCarries(page(), page({ full: true }))).toBe(false);
+    expect(shortageCarries(page(), page({ layout: '20' }))).toBe(false);
+  });
+  test('N6 reclamp keeps what was learned about the device and forgets the cameras that left', () => {
+    const s = new DecodeShortage();
+    const wall = ids(31);
+    round(s, wall, wall, 1000, 0.1);
+    round(s, wall, wall, 1000 + SETTLED, 0.3); // plain, 20 live
+    s.tick(1000 + SETTLED + RECOVER_MS);
+    round(s, wall, wall, 1000 + 2 * SETTLED + RECOVER_MS, 0.1); // relapse: the wait is doubled, 20 live again
+    expect([s.lean, s.ceiling, s.recoverMs]).toEqual([true, 20, 2 * RECOVER_MS]);
+    s.reclamp(new Set(ids(29)));
+    expect([s.lean, s.ceiling, s.recoverMs]).toEqual([true, 20, 2 * RECOVER_MS]); // 29 cameras: all of it holds
+    s.reclamp(new Set(ids(20)));
+    expect([s.lean, s.ceiling, s.recoverMs]).toEqual([true, undefined, 2 * RECOVER_MS]); // the page is no larger than the ceiling
+    // marks and stills of cameras that left go with them
+    const m = new DecodeShortage();
+    for (let i = 0; i < 6; i++) for (const c of ['c2', 'c5']) m.report(c, new Set(ids(6)), 1000 + i * 16100);
+    expect(m.ownIds.sort()).toEqual(['c2', 'c5']);
+    m.reclamp(new Set(['c1', 'c2', 'c3', 'c4', 'c6']));
+    expect(m.ownIds).toEqual(['c2']);
   });
 });
 
@@ -502,5 +609,39 @@ test.describe('the MSE group (lead 13.12): the page is fine, its MSE tiles are n
     const rest = wall.slice(0, 26);
     expect(say(s, rest, 1000 + SHED_COLLECT_MS + SETTLED, new Map(), new Set(rest))).toEqual(['lean']);
     expect([s.lean, s.still.size]).toEqual([true, 5]);
+  });
+});
+
+test.describe('the MSE group, re-review N4 / N15: who belongs to it', () => {
+  const wall = ids(31);
+  const live = new Set(wall);
+  const four = ids(4, 28); // c28..c31
+  test('N4: a starved MSE tile that is reconnecting when the page is weighed still belongs (its report said MSE)', () => {
+    const s = new DecodeShortage();
+    // each tile is in the wall's MSE list only while it plays - when it reports. At the weighing only the reporter is.
+    four.forEach((c, i) => expect(s.report(c, live, 1000 + i * 10, 0.1, new Map([[c, true]]), 'mse')).toBeNull());
+    const step = s.report('c28', live, 1000 + SHED_COLLECT_MS, 0.1, new Map([['c28', true]]), 'mse');
+    expect(step).toBe('mse-move'); // four of four, not "a group of one"
+    expect([...s.moving].sort()).toEqual([...four].sort());
+    expect(four.some((c) => s.own(c))).toBe(false);
+  });
+  test('N4: a tile that reports over WebRTC is not in the group, whatever the list says a moment later', () => {
+    const s = new DecodeShortage();
+    const steps: ShortageStep[] = [];
+    for (let i = 0; i < 4; i++) for (const c of ['c1', 'c2']) steps.push(s.report(c, live, 1000 + i * 16100, 0.1, new Map(), 'webrtc'));
+    expect(steps.filter((x) => x != null).every((x) => x === 'stream')).toBe(true);
+    expect([s.moving.length, s.still.size]).toEqual([0, 0]);
+  });
+  test('N15: a tile that plays again over another transport is a new connection - its old complaint is dropped', () => {
+    const three = ids(3, 29);
+    const run = (playedVia: 'mse' | 'webrtc') => {
+      const s = new DecodeShortage();
+      three.forEach((c, i) => s.report(c, live, 1000 + i * 10, 0.1, new Map(three.map((x) => [x, true] as const)), 'mse'));
+      s.played('c31', playedVia); // its own freeze fallback reconnected it
+      const now = new Map(playedVia === 'mse' ? three.map((x) => [x, true] as const) : [['c29', true] as const, ['c30', true] as const]);
+      return ['c29', 'c30'].map((c, i) => s.report(c, live, 1000 + SHED_COLLECT_MS + i * 10, 0.1, now, 'mse')).filter((x) => x != null);
+    };
+    expect(run('webrtc')).toEqual([]); // two MSE tiles left: no group, and c31 is not counted against the page
+    expect(run('mse')).toEqual(['mse-move']); // the same transport: the complaint stands (three of three)
   });
 });

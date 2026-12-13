@@ -209,7 +209,7 @@ test.describe('WALL-PERF-2640: the wall makes room on a device that cannot decod
     })).toEqual(['none', 'none', 'none', 'none', 'none', 'true']);
     // the plain step says so in "עוד" too, with the way back (H1)
     let menu = await openWallMenu(page);
-    await expect(menu.locator('[data-wall-shed-note][data-wall-shed="plain"]')).toContainText('במכשיר הזה אין די כוח פענוח לעמוד הזה: האריחים מוצגים במראה פשוט');
+    await expect(menu.locator('[data-wall-shed-note][data-wall-shed="plain"]')).toContainText('המכשיר הזה לא מספיק להציג את כל המצלמות בעמוד בזמן אמת: האריחים מוצגים במראה פשוט');
     await expect(menu.locator('button[data-wall-shed-retry]')).toHaveText('נסה שוב את כולן');
     await page.keyboard.press('Escape');
     // still starved after the 20 s settle: one step, 12 -> 8 (within the device's 9)
@@ -219,7 +219,7 @@ test.describe('WALL-PERF-2640: the wall makes room on a device that cannot decod
     for (const id of ['c1', 'c8']) await expect(page.locator(`live-wall sw-camera-tile[data-cam="${id}"] sw-live-player`)).toHaveCount(1);
     await expect(page.locator('live-wall sw-camera-tile[data-cam="c12"] sw-live-player')).toHaveCount(0);
     menu = await openWallMenu(page);
-    await expect(menu.locator('[data-wall-shed-note][data-wall-shed="fewer"]')).toContainText('במכשיר הזה אין די כוח פענוח לכל המצלמות בעמוד: 8 חיות, השאר תמונות מתרעננות');
+    await expect(menu.locator('[data-wall-shed-note][data-wall-shed="fewer"]')).toContainText('המכשיר הזה לא מספיק להציג את כל המצלמות בעמוד בזמן אמת: 8 חיות, השאר תמונות מתרעננות');
     // healthy now: no further step
     await page.waitForTimeout(25000);
     await expect(players(page)).toHaveCount(8);
@@ -262,6 +262,8 @@ test.describe('WALL-PERF-2640: the wall makes room on a device that cannot decod
     await expect(focus).toHaveAttribute('data-real', 'live');
     const r = await focus.evaluate((el) => ({ host: getComputedStyle(el).borderTopLeftRadius, cap: getComputedStyle(el.shadowRoot!.querySelector('.cap')!).width }));
     expect(parseFloat(r.cap)).toBeCloseTo(parseFloat(r.host), 1);
+    // re-review N7: no shadow on the frame of a playing focus tile (its caps would cut a notch into it at each corner)
+    expect(await page.locator('live-wall .focus').evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
     const small = await page.locator('live-wall .cells > sw-camera-tile').first().evaluate((el) => getComputedStyle(el.shadowRoot!.querySelector('.cap')!).width);
     expect(parseFloat(r.cap)).toBeGreaterThan(parseFloat(small));
   });
@@ -279,9 +281,12 @@ test.describe('WALL-PERF-2640: the wall makes room on a device that cannot decod
     // the chip (where the wall shows one): the warning tone and the words
     const chips = await wallTiles.evaluateAll((els) => els.map((t) => t.shadowRoot!.querySelector('sw-live-player')?.shadowRoot?.querySelector('.vbadge.arr')).filter((b) => b?.hasAttribute('data-decode-issue')).map((b) => [b!.getAttribute('data-tone'), b!.getAttribute('title')]));
     const withChip = await wallTiles.first().evaluate((el) => !!(el as unknown as { arrival: string }).arrival);
-    if (withChip) expect(chips).toEqual([['warn', 'הזרם הזה לא מפוענח היטב במכשיר הזה'], ['warn', 'הזרם הזה לא מפוענח היטב במכשיר הזה']]);
+    if (withChip) expect(chips).toEqual([['warn', 'המצלמה הזו לא מוצגת חלק במכשיר הזה'], ['warn', 'המצלמה הזו לא מוצגת חלק במכשיר הזה']]);
     const menu = await openWallMenu(page);
     await expect(menu.locator('[data-wall-shed-note]')).toHaveCount(0);
+    // re-review N11: the two cameras are named in "עוד" as well (a chip's tooltip does not exist on a touch screen)
+    await expect(menu.locator('[data-wall-own-note]')).toContainText('לא מוצגות חלק במכשיר הזה: ');
+    expect(((await menu.locator('[data-wall-own-note]').textContent()) ?? '').split(':')[1].split(',').length).toBe(2);
   });
 
   test('a device with room is left alone; an unknown camera in the live set keeps its rounded card (M3); band tiles keep the real clip (H4)', async ({ page }) => {
