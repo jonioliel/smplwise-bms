@@ -319,20 +319,21 @@ The lead's decisions, item by item. New tests are in `tests/test_monthly_report_
 
 ### 10.2 Upgrade widening
 
-- A stored delivery document without `attach_pdf` reads as `False`. A delivery first saved by 2.65 or later stores `True`.
+- A stored delivery document without `attach_pdf` (stored before 2.64.0) reads as `False`. A delivery first set up from 2.64.0 on stores
+  its choice (`True` by default).
 - New key `sections_known` in the delivery document:
-  - a document stored by 2.64 lacks it and reads as the pre-2.65 list;
-  - a fresh 2.65 save writes the full list.
+  - a document stored before 2.64.0 lacks it and reads as the sections 2.63 had (`LEGACY_SECTIONS`);
+  - a save from 2.64.0 on writes the full list.
 - `delivery_sections(conn)`:
   - the delivery sends the saved choice minus any section that neither the delivery nor the section choice has seen;
   - those sections are *held* (`held_sections` in `GET /reports/building/delivery`);
   - they join once a manager saves the section choice, and this version's screen sends every section it lists as `known`.
 - The card shows one quiet line above the sections, with no banner: "נוספו חלקים חדשים לדוח - בחרו אם לכלול אותם".
 - Tests:
-  - a 2.64-shaped stored document (no `attach_pdf`, no `email_users`, no `sections_known`, a two-section choice, no known mark) sends
+  - a document stored before 2.64.0 (no `attach_pdf`, no `email_users`, no `sections_known`, a two-section choice, no known mark) sends
     exactly those two sections without a file;
   - after a settings save with `known`, nothing is held;
-  - a never-saved choice keeps the 2.64 default;
+  - a never-saved choice keeps the 2.63 default (the sections 2.63 had);
   - a fresh delivery sends every section with the file.
 
 ### 10.3 Availability: only what was measured
@@ -681,8 +682,11 @@ Backend (final code):
 | `test_monthly_report_review_2650.py` alone | 73 passed |
 | `test_janitor.py` + `test_notify_email.py` | 67 passed |
 | `test_notify_lang_senders_2520.py` after the test change | 15 passed |
+| final rerun (limiter, 13.12 22:02): review, email, notify_lang_senders | 116 passed (73 + 28 + 15), 0 failed, 0 skipped |
 
 `ruff check` on every changed backend file and test: all checks passed.
+
+Train pre-gate rule `unit-uxfix-rtl.spec.ts` (no Hebrew source line with U+203A): checked with a script that applies the same rule to `frontend/src`. This branch adds one U+203A, in an English JSDoc comment (`api/insights.ts`), which the rule allows; the only hits are in the two exempt WisKey mirror files. The spec itself was not run (the lead narrowed the final runs). `tests/test_get_routes_read_conn.py`: NOT_RUN for the same reason; this branch adds no GET route (`GET /reports/building/delivery` exists on `main` and still uses `current_principal_ro` + `get_read_conn`; it only gained its wire model).
 
 Static checks, exit 0: `gen_wire_types.py --check` (after regenerating `wire-insights.ts`), `wire_ratchet.py` (895, equal to the
 baseline), `i18n_missing_keys.mjs`.
@@ -695,24 +699,14 @@ Frontend:
 | `eslint` on the 6 changed source files | exit 0 |
 | unit `tests/unit-insights.spec.ts` | 17 passed (including "re-review M3 / L1") |
 | `vite build` | exit 0 |
-| evidence `tests/evidence-insights.spec.ts`, desktop + mobile, 2 workers (11.4 min under load) | 70 tests: 60 passed, 6 skipped (screenshot tests without `SW_SHOTS_DIR`), 4 failed. The 3 new "re-review M3" tests passed in both projects. The 4 failures are older delivery-card tests, each in one project only (desktop: "the PDF attachment is a choice", "send a test now", "without system.configure the switch stays locked"; mobile: "the monthly delivery stays off until it is set up"). In all four, the delivery card was not on the page within the 5 s wait ("element(s) not found"); each passed in the other project. This looks like load, but it is not confirmed: rerun pending (11.10) |
+| evidence `tests/evidence-insights.spec.ts`, desktop + mobile, 2 workers (11.4 min under load) | 70 tests: 60 passed, 6 skipped (screenshot tests without `SW_SHOTS_DIR`), 4 failed. The 3 new "re-review M3" tests passed in both projects. The 4 failures are older delivery-card tests, each in one project only (desktop: "the PDF attachment is a choice", "send a test now", "without system.configure the switch stays locked"; mobile: "the monthly delivery stays off until it is set up"). In all four, the delivery card was not on the page within the 5 s wait ("element(s) not found"); each passed in the other project. Rerun alone on 13.12 at 22:07 (own port 4729, desktop + mobile, 2 workers): 8 passed in 1.1 min, so the failures were the 5 s wait under load, not the code |
 | screenshots `-g "shots 2650 certificate switch"` | 1 passed; 3 new pictures `ui/delivery-certificate-*.png` |
 
 NOT_RUN: the runner gate; the lab; a real SMTP server; the hook against the real RECORDING-CERT-2650 module (stand-ins are used; see
 section 7).
 
-### 11.10 State at 13.12 17:35 (Israel time; the PC goes offline for a few hours)
+### 11.10 State at 13.12 17:35, closed at 22:10
 
-- **Done:** M1, M2, M3, L1, L2, L3, L4 in code with tests; L5 noted (11.8); wire types regenerated; change note and registry updated.
-  The backend suites and the frontend type checks, unit specs and build are green (11.9).
-- **Left:**
-  - rerun the 4 evidence tests that failed by timeout under load (11.9), in both projects;
-  - if they pass: drop "WIP" (a commit that updates 11.9 and this section) and report the head to the lead for the train;
-  - if one fails again: find the cause before anything else.
-- **Next command** (from `frontend/`, through the limiter):
-
-```bash
-bash C:/Users/jon/AppData/Local/Temp/claude/s/535835447461/scratchpad/run_heavy.sh npx playwright test tests/evidence-insights.spec.ts \
-  -g "the PDF attachment is a choice|send a test now|without system.configure the switch stays locked|stays off until it is set up" \
-  --project=desktop --project=mobile --workers=2 --reporter=line
-```
+- At 17:35 (PC offline): every fix and test was in (WIP head `952499250`); 4 older evidence tests waited for a rerun.
+- 22:10: the rerun passed (8 / 8, 11.9), the final backend rerun passed (116 / 116), and section 10.2 now says "before 2.64.0" like the
+  code. Nothing is left on this row; it goes to the 2.64.0 train with no further review (lead).
