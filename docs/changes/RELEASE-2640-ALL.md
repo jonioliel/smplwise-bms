@@ -24,6 +24,7 @@ section 4). The released 2.63.2 (tag target `5a7727406`) is merged in `22d00b5d7
 | 2 | `SETTINGS-SPLIT-2640` | `090c3974f` | `1c3ab802e` | Frontend only (change note `docs/changes/SETTINGS-SPLIT-2640.md`): every settings tab's rows move into `screens/system-diagnostics-<tab>-view.ts`, imported last by the tab's chunk; `SystemDiagnostics.tabViews` registry; the settings screen's own chunk 592,940 -> 364,125 source bytes (`OWN_BUDGET` 621,000 -> 383,000), the first settings page about 40 % lighter. Markup unchanged by design |
 | 3 | `RECORDING-PROOF-2640` | `9d6545b87` | `1c3ab802e` | The nightly recording proof (change note `docs/changes/RECORDING-PROOF-2640.md`): per camera and night, gaps and days kept against the target (read-only record search / day lists, one camera per pass every 15 s, `PeriodicWorker` `recording-proof`); storage card, settings card (Settings › Health and jobs), orange health item, notification source `recording.proof`, building-report section `recording`, monthly certificate PDF; six routes `/recording-proof*`; migration `0234_recording_proof.sql` (table `recording_proof_days`). **Default ON** (section 4.2) |
 | 4 | `SITE-HANDOVER-2640` | `f656c116e` | `1c3ab802e` | The site handover PDF and the equipment register (change note `docs/changes/SITE-HANDOVER-2640.md`, owner-approved 12.12 with two changes: the logo band on every page; device serials stored as read from the device, a typed serial wins): Settings › Readiness and handover, the Handover tab (section 4.3; first a row of its own), six routes (`/reports/handover*`, `/equipment-register*`), permission `reports.handover`, 11 `handover.*` settings, health check `warranty`, the serial read on the existing discovery paths (`autosync.sync_cameras`, Provision-ISR `<sn>` kept out of the cached info). Migration `0234_equipment_register.sql` on the branch, **`0235_equipment_register.sql` in the train** (section 2.2) |
+| 5 | `WHATS-NEW-2640` | `50e922d71` | `2d186436f` | The "What's new" card of Settings › Updates fills from the bundled changelog (change note `docs/changes/WHATS-NEW-2640.md`): the installed version's notes (or the newer one's when known), the reader's language, plain text, four lines then "more"; `notes[]` of `GET /system/update/state` filled (was always `[]`); `release_notes.read_changelog` reads the first 2 MB instead of refusing a larger file. Merged after the push, lead go 2026-12-13 (reviewed, ready). No route, permission, migration or wire model. |
 
 Routes: twelve new (`scripts/api_inventory.py`: 2014 routes, 2002 at 2.63.2). Migrations: two added (235 files, last
 `0235_equipment_register.sql`), both additive. Bridge: unchanged (0.10.12). Wire: two new families (`RecordingProof`, `SiteHandover`),
@@ -56,7 +57,9 @@ Then on the release branch:
 | `b8119df27` | merge at `91acebd2d`: the row note's section 7 (`docs/changes/SITE-HANDOVER-2640.md`) and the evidence screenshots; no conflict |
 | `ea0651337` | this note's second pass; registry: `RELEASE-2640-ALL`'s blocker cleared with an evidence line, `SITE-HANDOVER-2640` an evidence line; views regenerated, LF |
 | `22d00b5d7` | merge of v2.63.2 (`release/2632-all` `5a7727406`, the tag target: the gate note on top of the gated code `17f7a0e14`; lead go 2026-12-13). Conflicts: CHANGELOG (2.64.0 above 2.63.2's final entry), `system-diagnostics.ts` (the train's version; FIX-2632-REVIEW's media-tab change carried into the split `system-diagnostics-media-view.ts`: `sync(h, force)` with the confirm dialog, the "write all streams again" button `data-sync-force`, `syncFailedText` in the summary and the tab's message after the reload), the registry (three-way by id: FIX-2632-REVIEW and COLORFIX-FRAME-2633 with their R-/AT- rows added, nothing changed on both sides) and the views; section 4.4 |
-| (this commit) | the CHANGELOG's handover line points at the readiness row's tab ("Settings › Readiness and handover, the Handover tab"); this note's third pass; registry: `RELEASE-2640-ALL` an evidence line; views regenerated, LF |
+| `3d2c58044` | the CHANGELOG's handover line points at the readiness row's tab ("Settings › Readiness and handover, the Handover tab"); this note's third pass; registry: `RELEASE-2640-ALL` an evidence line; views regenerated, LF |
+| `b62a45d0b` | merge of `pilot/WHATS-NEW-2640` at `50e922d71` (lead go 2026-12-13). Conflicts only in the registry: `requirements.json` / `test_catalog.json` three-way by id (the row's R-/AT- entries added), the views regenerated; no code conflict (the train touched none of its files) |
+| (this commit) | CHANGELOG 2.64.0: WHATS-NEW's Improved and API lines and a summary sentence; this note's fourth pass (the WHATS-NEW row, section 4.5, the phase B pixel list in section 6 step 3); registry: `WHATS-NEW-2640` and `RELEASE-2640-ALL` evidence lines; views regenerated, LF |
 
 The registry conflicts (every row appended at the end of `management/tasks.json`, `requirements.json` and `test_catalog.json`): resolved
 by a three-way merge by `id` from the stage-1 / 2 / 3 files - every row of both sides kept, no row changed by both sides, nothing dropped
@@ -278,10 +281,35 @@ Results on the PC at `22d00b5d7` (heavy runs through the PC limiter, one slot, s
 NOT_RUN after this merge: the evidence specs of the media tab (no spec drives the new "write all streams again" button; 2.63.2's own
 gate covered it on its layout), the full suites (phase B gate).
 
+### 4.5 After the WHATS-NEW-2640 merge (`b62a45d0b`)
+
+Results on the PC at `b62a45d0b` (heavy runs through the PC limiter, one slot; the first attempt started outside a slot through a race in
+the shared limiter and was stopped by hand, then re-run inside one):
+
+| check | result |
+|---|---|
+| backend pytest: `test_whats_new_2640`, `test_release_notes_marker`, `test_self_update`, `test_self_update_s3`, `test_self_update_s3_fixes`, `test_self_update_s4_downgrade`, `test_self_update_switch`, `test_singletons_registered` (venv, `SW_WIRE_STRICT=1`) | **180 passed** (57 min under load) |
+| ruff (`py -3.12 -m ruff check`; the venv has no ruff) on `whats_new.py`, `release_notes.py`, `self_update.py`, `test_whats_new_2640.py` and the backend files 2.63.2 and the train both touched (`autosync.py`, `health_report.py`, `health_report_text.py`, `recorders/vendor_io.py`, `go2rtc.py`, `routers/media.py`) | all checks passed |
+| `tsc` app / tests | exit 0 / exit 0 |
+| eslint on `system-update.ts`, `system-update-notes.ts`, `api/system-update.ts` | exit 0 |
+| `unused-exports --enforce` | OK |
+| unit: `unit-whats-new-2640`, `unit-settings-split-2640`, `unit-shell-lazy-2436`, `unit-entry-diet-2610` | **26 passed** |
+| vite build / bundle budget | exit 0 / exit 0 |
+| desktop: `evidence-whats-new-2640`, `evidence-system-update`, `evidence-system-update-apply`, `layout-update-screens` (own preview on `127.0.0.1`) | **87 passed, 1 failed**: `layout-update-screens` domus / dark - 8 findings "button 59x28 < 44" in the run-verifying state at 320 px (domus / light, same layout, 0 findings). Alone, `--repeat-each=3`: 2 passed with 0 findings, the third stopped by a browser crash (GPU / network service restarted under the PC's load). A load flake, not a regression; the gate runs it on Linux |
+| mobile: `evidence-whats-new-2640` | **6 passed** |
+
+After the run, the CHANGELOG's 2.64.0 got WHATS-NEW's lines (the card under Improved, `notes[]` under API change, a summary sentence);
+the suites that read the bundled changelog were re-run on it: `test_whats_new_2640`, `test_release_notes_marker`, `test_release_check`, `test_release_bundle_version_2520` - 72 passed, 2
+failed, both the expected UI-bundle rows (`www/arx-sw.js` carries `arx-shell-2.63.2` while `config.yaml` says 2.64.0; the asserts
+before them - one version everywhere, the bridge copies, migrations contiguous, the built UI present - pass); they turn green with the
+phase B rebuild (section 6 step 2). `node scripts/i18n_missing_keys.mjs --ratchet` at
+`b62a45d0b`: exit 0 (keys 34,118, hard-coded 0; `EN_RATCHET.json` unchanged). `npm run lint` last ran in full at `22d00b5d7` (here
+eslint on the row's changed sources).
+
 ## 5. Registry rows added by this train
 
 - `RELEASE-2640-ALL` (IN_PROGRESS): this train.
-- `HA-2701-READY-2640`, `SETTINGS-SPLIT-2640`, `RECORDING-PROOF-2640`, `SITE-HANDOVER-2640` stay REVIEW with `commit` = their head and an
+- `HA-2701-READY-2640`, `SETTINGS-SPLIT-2640`, `RECORDING-PROOF-2640`, `SITE-HANDOVER-2640`, `WHATS-NEW-2640` stay REVIEW with `commit` = their head and an
   evidence line naming their merge; they close after the 2.64.0 gate (and, for HA-2701-READY, the pin re-check at 2027.1.0b0 / 2027.1.0;
   for RECORDING-PROOF and SITE-HANDOVER, a look at NMC or the lab: a real night's proof, a WeasyPrint render of the handover PDF and the
   real device serials).
@@ -310,12 +338,35 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
    pushed head: `npm run build:addon` + `bundle-budget --dir ../smplwise_vms/www --enforce`; the patch copied to the PC (compare sha256),
    `git apply`, one commit `release: 2.64.0 - rebuilt UI at <sha>`, then `release_check.py` (only the tag may fail); push.
 3. **Pixel lane** (`-g pixel-stable`, desktop / tablet / mobile, on the built dist), then refresh only baselines whose diffs the rows clearly
-   cause, each looked at by eye and recorded: SETTINGS-SPLIT lists the settings shots to watch (`pixel-access-s12`,
-   `pixel-settings-intercom-cards-2401`, `pixel-settings-cards-accordion-2402`, `pixel-legacy-import-2550`, `pixel-onboarding-2530`,
-   `pixel-sw-field`, `pixel-sw-segmented`; none expected to move); SITE-HANDOVER adds a settings column row and a system tab (any shot of
-   the settings column's "תחזוקה ואבחון" group or of the system area's tab row may move); RECORDING-PROOF adds a card to Settings › Storage
-   and one to Settings › Health and jobs (any shot of those two tabs may move; `visual-matrix` `settings-diagnostics` is the General tab); HA-2701 adds a finding row to
-   the automations compat card (only with a finding; none in the demo).
+   cause, each looked at by eye and recorded. **Expected refresh list** (lead request 2026-12-13; worked out on the PC from the specs and
+   the committed Linux baselines, not run - the pixel lane needs the runner). The settings column shows only the open group (the page's
+   own), so a column change shows only in shots of a page of that group; the 2.61 column refresh `37b986ac9` (45 desktop shots) is the
+   set of pixel-stable shots that show the column:
+   - **SITE-HANDOVER (with the tabs fix)** - the "תחזוקה ואבחון" group keeps 9 rows; its readiness row is renamed "מוכנות ההתקנה" ->
+     "מוכנות ומסירה", and the readiness page gets the new heading, the tab strip and the handover card's report link. Expected to move,
+     2 desktop shots: `pixel-onboarding-2530` `onboarding-row-1440-desktop-linux.png` (the readiness page itself) and
+     `support-light-1440-desktop-linux.png` (the support tab: the group is open, the row is renamed). Not expected: the other 43 column
+     shots (pages of other groups, the maintenance group closed); `onboarding-{light,dark}-1440-desktop` (the checklist page, every group
+     closed); the phone shots (no column); the system tab row (the handover tab was added last, off-screen in the strip). Watch:
+     `pixel-legacy-import-2550` `legacy-classic-dialog-1440-desktop` (the backup tab under the dialog's scrim; the 2.61 column change did
+     not move it).
+   - **SETTINGS-SPLIT** - none expected (no look change; the tab rows come in a lazily loaded chunk). Watch list from its change note:
+     `pixel-access-s12`, `pixel-settings-intercom-cards-2401`, `pixel-settings-cards-accordion-2402`, `pixel-legacy-import-2550`,
+     `pixel-onboarding-2530`, `pixel-sw-field`, `pixel-sw-segmented`. A diff there is a tab drawn before its chunk landed, a timing defect
+     to fix, not a refresh.
+   - **WHATS-NEW** - none: no pixel spec shoots the update screen (`#/system/update`, the "What's new" card); it is covered by
+     `evidence-whats-new-2640` (screenshots, not compared) and `layout-update-screens`.
+   - RECORDING-PROOF (cards on Settings › Storage and Health and jobs) and HA-2701 (a compat finding row, none in the demo): no
+     pixel-stable spec shoots them; none expected. 2.63.2's media-tab change (the new button): no pixel spec shoots the Video and media tab
+     (RELEASE-2632-ALL section 4).
+   - **Visual matrix** (`visual-matrix.spec.ts`, the gate's visual step on touched screens): `settings-diagnostics` is `?tab=health`, a
+     page of the maintenance group, so the row rename shows there. Its six Linux baselines (`settings-diagnostics-ready-{light,dark}-
+     {desktop,tablet,mobile}-linux.png`) were last refreshed in 2.60 (`506281bf5`) and still show the column from before
+     SETTINGS-NAV-ROOM-2610. If the visual step selects the settings screens for this train, expect the desktop and tablet ones (and
+     `settings-notifications`, same age) to differ by the 2.61 column too: refresh them after looking, and record that the age, not this
+     train, is most of the diff.
+   - SW-TOGGLE-LTR-2640 (once merged): the lead's note says no pixel baseline moves.
+   Total expected: 2 desktop refreshes in `pixel-onboarding-2530`, plus the visual matrix's settings shots if the visual step runs them.
 4. Evidence on Linux, all three projects: covered by the gate (its preview / dev / fixture lanes run every evidence spec), including
    `evidence-recording-proof-2640`, `evidence-site-handover-2640`, `evidence-nmc-video-2632` and `layout-settings-nav-fit-402`.
 5. Quarantine: the runner's `~/gate2/gate2_quarantine.json` replaced by the committed `scripts/gate/gate2_quarantine.json` (back it up
@@ -344,7 +395,7 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
 
 Each row reverts with its merge commit (`git revert -m 1 <merge>`): HA-2701-READY `458a42287`, SETTINGS-SPLIT `a26a0f009` (its revert
 must keep NMC-VIDEO-2632's answer-wait row: put it back into `system-diagnostics.ts`'s media render by hand), RECORDING-PROOF `9a416f7be`,
-SITE-HANDOVER `be021eaea` (with the renumbered 0235 and both guards; the lint fix `2e4ccf5b5` and the tab merges `b8119df27`,
+WHATS-NEW `b62a45d0b` (and its CHANGELOG lines by hand), SITE-HANDOVER `be021eaea` (with the renumbered 0235 and both guards; the lint fix `2e4ccf5b5` and the tab merges `b8119df27`,
 `29e1fda90`, `0c1fa97f5`, `5f36872e9`, `c68c6ca05` go with it - revert those first, in that order). The tabs alone revert with those five
 merges (the row then has its own settings row again and breaks the headroom rule - section 4.3). Reverting RECORDING-PROOF
 alone leaves 0234 guarded with no file (harmless: the guard reads files only) - drop `"0234"` from `GUARDED_MIGRATIONS` too. The version
