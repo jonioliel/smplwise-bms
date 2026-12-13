@@ -186,13 +186,16 @@ test.describe('H265-FIRST-2640: the live player on an H.265 camera (fake media)'
 
   test('said yes over WebRTC, frames arrive, none decodes: this stream remembered, then the H.264 safety net - no loop', async ({ page }) => {
     test.setTimeout(90_000);
-    await livePage(page, { codec: 'H.265', gov_length: 50 }, { rtc: true, mcWebrtc: true, mcMse: false }); // a 2 s GOP: grace 10 s
+    // the single-camera view on the LAN hands the player no key-frame interval (`playerPlan` has a GOP only under a remote plan;
+    // the wall tiles fall back to the registry's): the unknown-interval grace, 20 s
+    await livePage(page, { codec: 'H.265', gov_length: 50 }, { rtc: true, mcWebrtc: true, mcMse: false });
     await expect.poll(() => liveSockets(page), { timeout: 10_000 }).toContain('main:webrtc:h265=1');
     await page.waitForTimeout(6_000);
     expect(await failures(page)).toEqual({}); // inside the grace: frames arrive, no verdict yet
-    await expect.poll(() => liveSockets(page), { timeout: 20_000 }).toContain('main:webrtc:h265=0');
-    // review F1: remembered for this stream only (a known 2 s GOP, so for sure), under its shape and camera
-    expect(await failures(page)).toEqual({ webrtc: { generic: { at: expect.any(Number), ua: expect.any(String), cams: ['c2'], sure: true } } });
+    await expect.poll(() => liveSockets(page), { timeout: 30_000 }).toContain('main:webrtc:h265=0');
+    // review F1: remembered for this stream shape and THIS camera only - the interval was unknown, so the failure is not "sure"
+    // (a key frame further away than the grace is possible) and can never make the device as a whole count as failed
+    expect(await failures(page)).toEqual({ webrtc: { generic: { at: expect.any(Number), ua: expect.any(String), cams: ['c2'], sure: false } } });
     await expect.poll(() => status(page), { timeout: 15_000 }).toBe('playing');
     const all = await liveSockets(page);
     expect(all.filter((s) => s.endsWith('h265=1')), all.join(', ')).toHaveLength(1); // one H.265 attempt, never repeated
