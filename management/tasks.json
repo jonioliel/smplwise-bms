@@ -39524,7 +39524,7 @@
       "2026-12-13: Fable review (2 HIGH, 7 MEDIUM, 14 LOW) fixed on the branch: H1 paged checklist + worst-case layout spec, H2 migration renumbered 0239 + guard + start-up check, M1-M7, and the cheap LOWs (L1-L8, L11); left L9, L10, L12-L14 (change note section 8). Retargeted to 2.64.0 (one combined release, owner decision 13.12, relayed by the lead); not rebased; off by default. Workstation results in the change note."
     ],
     "owner": null,
-    "commit": "89ab5c0d4",
+    "commit": "592d8b3e3",
     "actual_cost_usd": null
   }
 ]
