@@ -8,16 +8,24 @@ lock file, no row adds a migration, no row changes the bridge integration. The U
 gate run on the runner in phase B (section 6), run by the lead. No tag, `main` untouched, no install, no site / device contact, the
 runner not used in phase A. **2.63.2 publishing is NOT approved**: the train stops at a green gate.
 
+**Run 2 (13.12, section 9).** Gate 2632r1 passed, but the 2.63.2 code review held the release (a watched go2rtc stream was re-created
+at every live open and stream sync). Two fix rows were merged for a second gate: `FIX-2632-REVIEW` (the review's findings; it also
+changes the frontend) and `COLORFIX-FRAME-2633` (backend only). The UI was rebuilt on the PC for run 2 (the runner was kept free for
+the gate), with the same recipe; the gate 2632r2 is the lead's.
+
 ## 1. Contents
 
 | # | row | head | base | what |
 |---|---|---|---|---|
 | 1 | `NMC-VIDEO-2632` | `e488bcd0b` (code `4747cea52` + its change note) | `0878d3e2f` (an older point of `release/2631-all`) | Live video at NMC (change note `docs/changes/NMC-VIDEO-2632.md`): the WebRTC connect clock (the ICE bound and the first-frame cap start at go2rtc's answer; the answer wait has its own bound, new installation setting `media.webrtc_answer_s`, 3..30 s, default 10, select in הגדרות › וידאו ומדיה; reason `answer_timeout`, audited on the MSE socket, never an ICE miss, never the tab's "WebRTC unreachable" memory); the go2rtc stream sync goes past a failing recorder (`failed_recorders`, one health warning item per failing recorder and a `stream_sync` report line); no needless go2rtc rewrites (`services/go2rtc_applied.py`: the applied source per `smplwise_` stream as keyed HMAC-SHA256 digests in `<data>/go2rtc/applied_sources.json`, key in `<data>/keys/go2rtc_applied.key`, never in a backup). The optional dark-green first-frame guard is NOT done (proposed for 2.64) |
+| 2 | `FIX-2632-REVIEW` (run 2) | `42821c010` (code `bce8e0a05` + its note's check results) | `2d186436f` (this train) | The 2.63.2 code review's findings (change note `docs/changes/FIX-2632-REVIEW.md`): a WATCHED stream is compared by what go2rtc 1.10.0 lists for a connected producer (`compare_connected`, the ffmpeg command it runs) and the durable record decides, so it is no longer re-created at every live open and every 10-minute sync; a background sync writes its audit row only on a change; a playback generation is never recorded; `POST /media/streams/sync?force=true` and the button "כתיבה מחדש של כל הזרמים" in הגדרות › וידאו ומדיה (confirm dialog); the manual sync, its toast and the media tab line, and the setup wizard name the recorders that were not built (`failed_recorder_details`, `streams_partial`, `streams_not_built`); health says "N of M" |
+| 3 | `COLORFIX-FRAME-2633` (run 2) | `8a36e1359` | `2d186436f` (this train) | The colour fix no longer drops a picture after each keyframe (change note `docs/changes/COLORFIX-FRAME-2633.md`): `filter_units` before `h264_metadata` / `hevc_metadata` in the go2rtc source and the export remux (only slices and parameter sets reach the metadata filter); NMC's dark-green tiles on nvr-2. Backend only. Its note said "Target 2.63.3"; changed to 2.63.2 (the lead) |
 
 Routes: none added or removed (`scripts/api_inventory.py`: 2002 routes, as 2.63.1; only the version line changed). Migrations: none
 added (233 files, last `0233_system_note_keys.sql`). Bridge: unchanged (0.10.12). Wire: no response model changed (`gen_wire_types.py`
 and the wire ratchet unchanged). New runtime files on an installation: `go2rtc/applied_sources.json` and `keys/go2rtc_applied.key`
-(section 8).
+(section 8). Run 2: still 2002 routes (the sync route gained the optional `force` query parameter), no migration, no wire
+model change, no bridge change.
 
 ## 2. Merge log
 
@@ -160,3 +168,162 @@ reverted by hand if the whole train is dropped. No migration was added. The row 
 behind is harmless; a later 2.63.2 start reads it again, and a damaged file or a missing key starts empty). The setting
 `media.webrtc_answer_s` stays in the settings table after a rollback and is unread by 2.63.1. An installation goes back to 2.63.1 by
 restoring the "auto-pre-upgrade" backup "before upgrade 2.63.1 -> 2.63.2".
+
+## 9. Run 2 preparation (13.12; clock UTC, local = UTC+2)
+
+### 9.1 Gate 2632r1 result and the hold
+
+As reported by the lead (not re-read on the runner by the run-2 agent): gate 2632r1 **PASSED** at `4c5caa777` (finished 12.12
+22:18 UTC): backend 48,936 passed / 0 failed (+3 flaky), preview 28,788 / 0, dev 1,189 / 0, fixture 324 / 0, visual 72 / 0, pixel
+526 / 0. The release was **held** by a finding of the 2.63.2 code review: a WATCHED go2rtc stream was re-created at every live open
+and every stream sync (FIX-2632-REVIEW finding 1). Nothing tagged or published. Run 2 adds the review's fixes and the colour-fix fix
+(COLORFIX-FRAME-2633) and goes through a second full gate (2632r2, the lead's). The runner was not used by run 2's preparation.
+
+### 9.2 Merges and commits
+
+`git fetch origin`; `git -c rerere.enabled=false merge --no-ff --no-commit`, one merge commit each. Both branches start at this
+train's `2d186436f`.
+
+| order | merge commit | first parent | second parent | conflicts |
+|---|---|---|---|---|
+| 3 | `954ff4841` | `2d186436f` | `42821c010` (`origin/fix/2632-review`) | none |
+| 4 | `401734d36` | `954ff4841` | `8a36e1359` (`origin/fix/COLORFIX-FRAME-2633`) | registry + generated views only (`management/tasks.json`, `requirements.json`, `test_catalog.json`, `STATUS.md`, `TRACEABILITY.md`, `PROJECT_BOARD.html`); the code, the tests and the CHANGELOG auto-merged (the two rows share no other file) |
+
+The registry conflict (each side appended one row to each of the three JSON files): a three-way merge by `id` from the index stages 1 /
+2 / 3 (each stage first checked to round-trip byte for byte with the files' own JSON format) - every row of both sides kept, no row
+changed by both sides, nothing dropped: 934 tasks, 1048 requirements, 1065 catalog rows. The generated views were regenerated by
+`py -3.12 scripts/project_status.py --write` (PASS), then converted back to LF (the script writes CRLF on this PC, the task cards
+included; after the conversion the untouched cards show no change).
+
+Then on the release branch:
+
+| commit | what |
+|---|---|
+| `e2a2b36ec` | Merge test `smplwise_vms/backend/tests/test_release_2632_fixes_together.py` (section 9.3) |
+| `84d38a59b` | CHANGELOG 2.63.2 (section 9.4) |
+| `0c3c10c08` | Registry: `FIX-2632-REVIEW` stays REVIEW (`commit` `42821c010`, an evidence line naming its merge); `COLORFIX-FRAME-2633` stays REVIEW (`commit` `8a36e1359`, target 2.63.3 -> 2.63.2 in the task, requirement and catalog rows, the go2rtc 1.10.0 verification and its merge as evidence); `RELEASE-2632-ALL`'s title names the three rows; `docs/changes/COLORFIX-FRAME-2633.md`: target 2.63.2, a new section "Verification through a real go2rtc 1.10.0" (from `private/planning/colorfix_go2rtc_verify_2026-12-13.md`), the effect of the merge on a watched stream; `project_status.py --write` PASS, LF |
+| **`55758d660`** | `release: 2.63.2 - rebuilt UI at 0c3c10c08` (section 9.5) |
+| (this note) | `docs/changes/RELEASE-2632-ALL.md` |
+
+No code merge fix was needed.
+
+### 9.3 The two rows together (merge test)
+
+COLORFIX-FRAME-2633 changes the chain of every colour-fixed go2rtc source; FIX-2632-REVIEW compares a watched stream by its
+connection, which matches both the old and the new source, plus the ffmpeg command go2rtc 1.10.0 lists for the running producer. Each
+branch was tested on its own, so the upgrade path existed on neither: a watched Provision stream that still runs the 2.62 bare
+`h264_metadata` / `hevc_metadata` filter, with nothing recorded (the durable record is new in 2.63.2). Read in the merged code: the
+running command lacks the new chain's `#raw=` value, so `_command_carries` is false, `compare_connected` answers DIFFERENT and the stream
+is written once, viewers or not; with the new chain running the answer is SAME_IF_HIDDEN and the record decides. Pinned by
+`tests/test_release_2632_fixes_together.py` (5 tests, H.264 and H.265; the real `vendor_io.go2rtc_source()` and FIX-2632-REVIEW's
+go2rtc 1.10.0 stand-in): the old chain reads as a change and the new one as the same; the upgrade writes the watched stream once
+(`DELETE` + `PUT`) and then leaves it alone across four live opens / syncs and an add-on restart; the limit is recorded too (a go2rtc that
+lists no command defers such a stream until nobody watches it, then writes it). PC: 5 passed; with `_command_carries` replaced by a
+stand-in that always answers true, 4 of the 5 fail (the limit test passes, as it should). `ruff check` clean.
+
+### 9.4 CHANGELOG
+
+The 2.63.2 section (still dated 2026-12-12; the release step may re-date it) in the bilingual format. Fixed, in plain user wording:
+the colour fix no longer drops a picture after each keyframe (dark-green tiles on some recorders; each colour-fixed stream is written
+once after the update, an export with the colour fix keeps every picture); a watched stream is no longer rewritten every 10 minutes or at
+every further open of the camera; the manual sync and the setup wizard name the recorders that were not updated (how many streams of
+how many, the reason; a step with no stream built is failed; a background sync is in the activity log only on a change); the new
+"כתיבה מחדש של כל הזרמים" button (after the video server was restored or replaced; asks first). FIX-2632-REVIEW's own Improved line
+(sync failures + the button) moved into those Fixed lines, as the lead listed them; the health line says "how many of how many"; the
+title line, both summaries and the install note follow (a watched colour-fixed stream is written once on the first start, unlike other
+watched streams without a fingerprint). The API line of FIX-2632-REVIEW (`force=true`, `failed_recorder_details`, audit on change,
+the wizard's `streams_partial` / `streams_not_built`) is kept as merged. No DRAFT mark.
+
+### 9.5 Phase B: the UI rebuild on the PC
+
+The runner was kept free for the gate, so the recipe of RELEASE-2631-ALL section 6.2 step 2 / `r2631b.sh` (and run 1's `r2632b.sh`) ran
+on the PC, step for step, through the PC limiter (script `pcb.sh` in the session scratch folder): a clean detached worktree at the
+commit, `frontend\node_modules` a junction to `C:\cloude\smplwisebms\frontend\node_modules` (removed with `cmd /c rmdir` before the
+worktree), `package-lock.json` identical to that checkout's, untracked files 0; `npm run build:addon` (`tsc --noEmit`, the two Vite
+builds, `sourcemaps-archive.mjs` - the maps go to the worktree's gitignored `frontend/.sourcemaps`, none shipped - and
+`build-stamp.mjs`); `bundle-budget.mjs --dir ../smplwise_vms/www --enforce`; `release_check.py`; `git add -A smplwise_vms/www
+smplwise_vms/www-public`; `git diff --cached --binary` as the patch (sha256), trees; the patch applied to this worktree with `git apply`
+and committed. Node 24.21.0, npm 11.19.0.
+
+**Reproducibility check first.** The same recipe on the PC at `2d186436f`, whose build inputs are those of `2e9a44598` (the commit run
+1's runner build was made from; only docs changed after it): **1 file differs from the committed run-1 bundle, `www/build-stamp.json`,
+only in `source_commit` and `built_at`** (patch 539 B, sha256 `def81bdf4bdc`). Every other file of `www` is byte-identical (entry
+`assets/index-DD6VPovn.js`, gzip 652,668 B, as on the runner), the `www-public` tree is identical (`f2ad708f558a`), the stamp digest is
+identical (`7840f858c08e`, 2253 inputs), 403 maps archived, 0 shipped, `release_check.py` "ready" (only the tag fails). So a PC build from
+this lock file with Node 24.21.0 equals the runner's.
+
+**The run-2 build** at `0c3c10c08` (the merges, the merge test, the CHANGELOG and the registry; worktree `C:\cloude\wt-r2632pc-build`),
+in the lead's release priority slot of the PC limiter (13.12, 00:57-01:20 UTC): `package-lock.json` identical, untracked 0; `npm run
+build:addon` rc 0 (its `tsc --noEmit` included), 403 maps archived, 0 shipped, build stamp 2253 inputs, digest `6738b748d8dc`, version
+2.63.2; entry `assets/index-DRqFTyB8.js` **652,869 B gzip** (+201 B vs run 1: the review's button, its confirm text and the sync
+message), `bundle-budget --dir ../smplwise_vms/www --enforce` OK (limit 670,000); `release_check.py` in the build worktree: "ready for
+the owner's approval" (only the tag fails, the gate WARN NOT_CHECKED). 374 files changed. Patch 12,213,899 B, sha256 **`7e3da7be277f`**
+(the same file applied: `git apply --check`, then `git apply`; one "trailing whitespace" warning inside a minified chunk, as in every
+build), `www` `c344c0e2a91e`, `www-public` `f2ad708f558a` (unchanged since 2.63.1), full tree `d48880d166e3` = the build worktree's:
+**`55758d660`** `release: 2.63.2 - rebuilt UI at 0c3c10c08`.
+
+### 9.6 PC results
+
+Windows PC shared with other agents (heavy jobs through the PC limiter, at most 2 PC-wide), Node 24.21.0, `py -3.12` for the scripts
+that do not import the app (`PYTHONUTF8=1`), venv `C:\cloude\smplwisebms\.venv` for pytest and the scripts that import the app
+(`SW_WIRE_STRICT=1`; pytest from `smplwise_vms/backend` with `-p no:xdist -o addopts=""`). Sources checked at `0c3c10c08` (the rebuild
+commit changes only `www` / `www-public`).
+
+| check | command | result |
+|---|---|---|
+| app types | `tsc --noEmit` (the first step of `npm run build:addon`, section 9.5) | exit 0 |
+| tests types | `npx tsc --noEmit -p tsconfig.tests.json` | exit 0 (11.5 min under load) |
+| scripts types | `npx tsc --noEmit -p tsconfig.scripts.json` | exit 0 |
+| lint | `npm run lint` (`eslint src --pass-on-unpruned-suppressions`) | exit 0 |
+| unused exports | `node scripts/unused-exports.mjs --enforce` | exit 0, OK (unreferenced 46, file-local 52 = baseline; FIX-2632-REVIEW's two result types are file-local) |
+| lazy tags | `node scripts/lazy-tags-check.mjs` | exit 0, OK (2124 files, eager 379, notInEntry 46) |
+| i18n (frontend) | `node scripts/i18n_missing_keys.mjs --ratchet` (repo root) | exit 0: 164 catalogues, 33,931 keys (+8 vs run 1: FIX-2632-REVIEW's sync / button texts); missing 20, identical 3, gap 4, placeholder 1, hard-coded 0 -> 0, kept 873; `EN_RATCHET.json` unchanged |
+| design ratchet | `py -3.12 scripts/design_ratchet.py` | exit 0, no count above the baseline (color 1984, px 25478, undefined-token 0, native-dialog 3 - the new question uses the system's confirm dialog, native-select 262, native-table 58, hand-switch 160, scroll-container 13) |
+| wire types | `scripts/gen_wire_types.py --check` (venv) | exit 0, up to date |
+| wire ratchet | `scripts/wire_ratchet.py` (venv) | exit 0, 897 unmodelled JSON routes in 118 router modules = baseline |
+| error contract | `scripts/error_contract_inventory.py --check` (venv) | exit 0, 0 legacy 422 sites |
+| request strict | `scripts/request_strict_ratchet.py --check` (venv) | exit 0, 144 tolerant web-UI models (holds) |
+| backend i18n | `py -3.12 scripts/i18n_backend_errors.py --check` | exit 0: without English 0 (2373 distinct constant texts, 238 run-time templates), run-time Hebrew f-strings 0 |
+| system notes | `py -3.12 scripts/i18n_system_notes.py` | 4 sites in 4 modules = baseline |
+| ruff F / backend lint | `py -3.12 -m ruff check --select F smplwise`; `py -3.12 scripts/gate/lint_backend.py --root ../.. --strict` | All checks passed; 0 findings (ruff 0.17.5) |
+| API inventory | `scripts/api_inventory.py` (venv) | exit 0, 2002 routes, `contracts/API_INVENTORY.md` unchanged |
+| WisKey slot | `py -3.12 scripts/wiskey_bundle.py check` | `slot: none`, OK |
+| migrations | `py -3.12 scripts/migration_downgrade_check.py --from v2.63.1` | PASS, no migration added |
+| registry | `py -3.12 scripts/project_status.py --write` | PASS, 934 tasks, 1048 requirements |
+| backend pytest (20 files) | `python -m pytest -p no:xdist -o addopts="" -q <20 files>` (venv, `SW_WIRE_STRICT=1`, ffmpeg 9.0.1 on the PATH so the colour-fix clips ran): `test_fix_2632_review`, `test_colorfix_frame_2633`, `test_release_2632_fixes_together`, `test_nmc_video_2632`, `test_go2rtc_big_media`, `test_go2rtc_owned_streams`, `test_go2rtc_stream_sync_2436`, `test_autosync`, `test_health_go2rtc_2430`, `test_color_flag_2620`, `test_color_followup_2621`, `test_provision_wiring`, `test_setup_wizard`, `test_health_report`, `test_health_report_char_2450`, `test_health_summary`, `test_health_warn_2620`, `test_media`, `test_exports`, `test_singletons_registered` | exit 0, **376 passed**, 0 failed, 0 skipped (12.4 min) |
+| frontend unit (36 files) | `npx playwright test -c playwright.unit.config.ts <43 named specs> --workers=2` (the specs that import `api/media.ts`, `system-diagnostics.ts` or the two changed English catalogues, `unit-fix-2632-review`, `unit-nmc-video-2632`, `unit-webrtc-reach-2590`, every `unit-i18n-*`; 7 of the 43 are page specs, left out of the node-only run by the config) | 306 tests: **305 passed, 1 failed** (4.0 min): `unit-i18n-lang-packs-2443:164` "Test timeout of 30000ms exceeded" (it bundles three entries with esbuild; the PC had 133 MB free RAM then). That file alone, at once after: **10 passed**, 0 failed (54.8 s). A load timeout in a file the rows do not touch, not a defect |
+| release check | `scripts/release_check.py` (venv) at `55758d660` | exit 0, **ready for the owner's approval**: FAIL only "git tag for this version" (v2.63.2); WARN green gate NOT_CHECKED (no `~/smplwise-results` on the PC); every other row ok, incl. one version everywhere (2.63.2 x5), the shell cache `arx-shell-2.63.2`, the build stamp = this checkout's inputs (2253 files, `6738b748d8dc`), no source map shipped, downgrade-safe since `v2.63.1` (0 migrations), 11 COPY sources tracked |
+
+### 9.7 Pixel baselines
+
+**No pixel baseline shows the Video and media tab or the sync toast**, so none needs a refresh for run 2. Checked in the 76
+`*-snapshots` folders and every spec with `toHaveScreenshot`: the specs that open the diagnostics screen open other tabs -
+`visual-matrix` `settings-diagnostics` is `?tab=health`, `pixel-sw-field` / `pixel-sw-segmented` draw specimen overlays over the
+General tab, `pixel-access-s12` / `evidence-wiskey-live-validation-2390` / `layout-audit30h2-wiskey` the access tab,
+`pixel-legacy-import-2550` / `pixel-onboarding-2530` backup and support, `pixel-settings-intercom-cards-2401` access-voice, `pixel-skin-qa-followup-2404`
+the WisKey pairing card; no screenshot spec opens `tab=media`, clicks "וידאו ומדיה" or calls `streams/sync`. The new button and the
+media-tab failure line are drawn only with the API and an editor (the demo build shows "נתוני הדגמה." in that card), and the toast follows
+a sync, which no pixel spec runs. The setup-wizard screen (`#/system/setup`, in `pixel-frigate-f2b-2405`, `pixel-physical-confirm-2540`,
+`pixel-wiskey-r8-2520`) has no frontend change in run 2 (FIX-2632-REVIEW changes the wizard's backend answer only). COLORFIX-FRAME-2633
+changes no UI. The gate's pixel lane still compares every baseline.
+
+### 9.8 NOT_RUN (run 2)
+
+- **Before the push, by the lead's timing (the runner was free only until 02:00 UTC):** the evidence specs of the media tab and the setup
+  wizard, `vite build` + `bundle-budget` on `dist` (the `www` budget of the rebuild is section 9.5) and the broader backend groups were
+  left for after the push; their results follow in a later docs-only commit (section 9.10) - the gate runs them all anyway.
+- On the PC: the full backend suite (only section 9.6's files), the full unit lane (only the specs touched by the two rows and the
+  i18n units), the tablet / mobile projects, every layout spec, every pixel comparison (Linux baselines), `docker build`.
+- The release gate (2632r2, the lead's) and anything on the runner.
+- Anything on NMC, the lab, a site, a recorder, go2rtc or a real Home Assistant. FIX-2632-REVIEW's listing shapes come from go2rtc
+  1.10.0's source and the lead's real go2rtc 1.10.0 run; its NMC confirmation (a watched stream's listed source and no rewrite line at
+  the next sync) is open. COLORFIX-FRAME-2633 ran through a real go2rtc 1.10.0 with synthetic clips only: the image NMC runs, the
+  recorder's real unit and a browser / hardware decoder are not proven; nvr-2 stays on `off` until the change note's on-site steps.
+
+### 9.9 Rollback (run 2)
+
+FIX-2632-REVIEW reverts with its merge (`git revert -m 1 954ff4841`), COLORFIX-FRAME-2633 with its merge (`git revert -m 1 401734d36`);
+the merge test `e2a2b36ec` goes with either revert; the CHANGELOG and registry commits are reverted by hand; either revert needs a UI
+rebuild only for FIX-2632-REVIEW (its frontend change). Neither adds a migration or stored data (FIX-2632-REVIEW writes fewer
+applied-source records; the colour-fix chain is a go2rtc source string). After a revert of COLORFIX-FRAME-2633 every colour-fixed stream
+is written once more with the 2.62 source at its next open or sync. An installation goes back to 2.63.1 as in section 8.

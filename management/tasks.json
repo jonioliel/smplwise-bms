@@ -39482,7 +39482,8 @@
       "Branch release/2632-all (worktree C:\\cloude\\smplwise-2632all), train merges, version bump 2.63.2, bilingual CHANGELOG section, train note docs/changes/RELEASE-2632-ALL.md, UI rebuild and the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
     ],
     "evidence": [
-      "2026-12-12: Registered as IN_PROGRESS, target 2.63.2. Cut from release/2631-all at 185d9b2f6; rows merged: NMC-VIDEO-2632 (merge 0b72d9cc9), then the 2.63.1 gate-PASS note (release/2631-all f24f3183e, merge 8f5fec2c6). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-12: Registered as IN_PROGRESS, target 2.63.2. Cut from release/2631-all at 185d9b2f6; rows merged: NMC-VIDEO-2632 (merge 0b72d9cc9), then the 2.63.1 gate-PASS note (release/2631-all f24f3183e, merge 8f5fec2c6). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-13 (run 2): gate 2632r1 PASSED at 4c5caa777 (the lead's report) but the code review held the release. Merged FIX-2632-REVIEW (954ff4841) and COLORFIX-FRAME-2633 (401734d36), merge test e2a2b36ec, CHANGELOG 84d38a59b, registry 0c3c10c08; UI rebuilt on the PC with the runner recipe (the PC reproduced run 1's runner bundle byte for byte except the stamp's commit and time): 55758d660, patch sha256 7e3da7be277f; release_check ready (only the tag fails). PC checks in docs/changes/RELEASE-2632-ALL.md section 9. Gate 2632r2 is the lead's. Nothing tagged or published."
     ],
     "owner": null,
     "commit": null,
