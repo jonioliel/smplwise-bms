@@ -65,9 +65,9 @@ DEFAULT_DAYS = 7
 LIST_LIMIT = 500  # the newest lines the screen receives (the CSV carries every line)
 PB_LOOKBACK_S = 86400  # playback rows are read from this long before the period (a session that started the evening before)
 STOP_SLACK_S = 86400  # stop rows are read until this long after the period's end (a session that started inside it and ended later)
-# the most video audit rows one report reads (the soft cap: a larger period is refused, `period_too_large`). Measured (review M5, SW_PERF
-# volume test on a loaded PC): ~51 us a row, so this cap keeps the slowest report near 25 s - well inside the screen's 60 s read deadline
-# (frontend api.GET_DEADLINE_MS). A site of 1,000 views a day reaches it at about eight months.
+# the most video audit rows one report reads (the soft cap: a larger period is refused, `period_too_large`). Measured (review M5, the
+# SW_PERF volume test on a loaded PC): 51-84 us a row, so a report at this cap takes ~25-42 s there - inside the screen's 60 s read
+# deadline (frontend api.GET_DEADLINE_MS). Slower hardware: lower this one number. A site of 1,000 views a day reaches it in ~8 months.
 MAX_READ_ROWS = 500_000
 FIRST_DAY, LAST_DAY = dt.date(2000, 1, 1), dt.date(2100, 12, 31)  # a day outside these is refused (`range`)
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
