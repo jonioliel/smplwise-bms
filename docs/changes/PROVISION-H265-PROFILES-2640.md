@@ -169,6 +169,11 @@ A safety review reproduced three undo-exactness bugs on the NMC fake. Each scena
 | 6 (low) | The undo of a smart codec change wrote `h265plus` where the stream had `h265smart`. | `_codec_hint` + `provision_isr_xml._encode_type(prefer=)`: the undo writes the token of the stream's `before` reading when it names the same codec and smart state. |
 | 7 (low) | The flip of the first undo row to `applied` after the completing write was not audited. | `_complete_undo_rows`: flipped only when the stream shows all its values, with an audit row `phase: "complete"` (`completed_by`). |
 
+Contract change (deliberate, finding 2): `test_nvr_stream_batch_review_fixes.py` - `test_unknown_check_does_not_take_a_foreign_change_for_ours_and_undo_keeps_it`
+and `test_single_write_settled_by_the_janitor_keeps_a_foreign_change` - expected the undo of such a settled change to answer 201
+while the other administrator's bitrate stayed. The undo still writes only our field and that bitrate still survives (asserted), but
+the answer is now 409 `nvr_partially_restored` naming the bitrate as unconfirmed, and the change is marked `partially_restored`.
+
 Also: the kept smart codec refusal on a codec switch now says to turn smart codec off ("Smart codec אינו קיים בקידוד {codec}. כבו
 את Smart codec ושמרו שוב."), and the new texts say "ה־NVR", like the surrounding services.
 
