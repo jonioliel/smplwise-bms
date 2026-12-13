@@ -17639,5 +17639,21 @@
     "test_ids": [
       "AT-RECORDING-PROOF-2640-1"
     ]
+  },
+  {
+    "id": "R-RECORDING-CERT-2650-1",
+    "title": "Recording proof stage 2: the signed monthly recording certificate per site (history, PDF, verification code and QR, automatic on the 1st)",
+    "statement": "A monthly certificate per site built only from the stage-1 nightly results: per camera the days in service, nights checked, fine days (checked, no gap and the days-kept target met), days the target was met, every gap in local time (IANA zone, DST offset marked), the oldest recording and the share of fine days; per recorder and site the same totals, floored. Not-checked and unknown days are their own counts, never fine; a camera added mid-month is judged from its first day; an excluded one is named. Signed with the installation's Ed25519 evidence key (statement + model SHA-256), a 16-character verification code and a QR code checkable offline with the public key; PDFs stored and checked byte for byte. Issued automatically on the 1st after the night check (once per month), by hand by a manager (interim for a running month), history kept; PDF in Hebrew (RTL) and English with installer branding and a plain 'how it was checked'; reading, download and verification need reports.building and are audited; an e-mail pull hook attachment() for the monthly report e-mail; change note docs/changes/RECORDING-CERT-2650.md.",
+    "task_ids": [
+      "RECORDING-CERT-2650"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RECORDING-CERT-2650-1"
+    ]
   }
 ]

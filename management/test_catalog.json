@@ -27251,5 +27251,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-RECORDING-CERT-2650-1",
+    "requirement_ids": [
+      "R-RECORDING-CERT-2650-1"
+    ],
+    "task_ids": [
+      "RECORDING-CERT-2650"
+    ],
+    "title": "Recording proof stage 2: the signed monthly recording certificate per site (history, PDF, verification code and QR, automatic on the 1st)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A monthly certificate per site built only from the stage-1 nightly results: per camera the days in service, nights checked, fine days (checked, no gap and the days-kept target met), days the target was met, every gap in local time (IANA zone, DST offset marked), the oldest recording and the share of fine days; per recorder and site the same totals, floored. Not-checked and unknown days are their own counts, never fine; a camera added mid-month is judged from its first day; an excluded one is named. Signed with the installation's Ed25519 evidence key (statement + model SHA-256), a 16-character verification code and a QR code checkable offline with the public key; PDFs stored and checked byte for byte. Issued automatically on the 1st after the night check (once per month), by hand by a manager (interim for a running month), history kept; PDF in Hebrew (RTL) and English with installer branding and a plain 'how it was checked'; reading, download and verification need reports.building and are audited; an e-mail pull hook attachment() for the monthly report e-mail; change note docs/changes/RECORDING-CERT-2650.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-13; NOT_RUN as a catalog record (the PC runs are in the change note and the task evidence). Not merged.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

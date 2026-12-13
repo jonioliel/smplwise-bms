@@ -39165,5 +39165,45 @@
     "owner": null,
     "commit": "64313087b",
     "actual_cost_usd": null
+  },
+  {
+    "id": "RECORDING-CERT-2650",
+    "title": "Recording proof stage 2: the signed monthly recording certificate per site (history, PDF, verification code and QR, automatic on the 1st)",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [
+      "RECORDING-PROOF-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "A monthly certificate per site built only from the stage-1 nightly results: per camera the days in service, nights checked, fine days (checked, no gap and the days-kept target met), days the target was met, every gap in local time (IANA zone, DST offset marked), the oldest recording and the share of fine days; per recorder and site the same totals, floored. Not-checked and unknown days are their own counts, never fine; a camera added mid-month is judged from its first day; an excluded one is named. Signed with the installation's Ed25519 evidence key (statement + model SHA-256), a 16-character verification code and a QR code checkable offline with the public key; PDFs stored and checked byte for byte. Issued automatically on the 1st after the night check (once per month), by hand by a manager (interim for a running month), history kept; PDF in Hebrew (RTL) and English with installer branding and a plain 'how it was checked'; reading, download and verification need reports.building and are audited; an e-mail pull hook attachment() for the monthly report e-mail; change note docs/changes/RECORDING-CERT-2650.md."
+    ],
+    "requirement_ids": [
+      "R-RECORDING-CERT-2650-1"
+    ],
+    "test_ids": [
+      "AT-RECORDING-CERT-2650-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/RECORDING-CERT-2650, change note docs/changes/RECORDING-CERT-2650.md, migration 0237 (coordinator plan 13.12), backend tests/test_recording_certificate_2650.py and tests/test_qr_code_2650.py, unit spec tests/unit-recording-cert-2650.spec.ts, evidence spec tests/evidence-recording-cert-2650.spec.ts, shots and PDF pages docs/evidence/RECORDING-CERT-2650/"
+    ],
+    "evidence": [
+      "PC 2026-12-13 on pilot/RECORDING-CERT-2650 (heavy jobs through the shared limiter): tests/test_recording_certificate_2650.py (27, now 28 with the guard-list test; both files re-run alone after the renumbering: 38 passed) and tests/test_qr_code_2650.py 10 inside one 26-file backend run of 502 tests - 498 passed, 4 failed (step-up exception list: fixed in 599af42e7, file re-run 21 passed; migration numbers contiguous: expected until the rebase onto the 2.64 train, 0235 and 0236 are the train's; migration renumbered 0236 -> 0237 per the coordinator's plan, guard list test added, migration tests 9 run 8 passed 1 expected (contiguity); 2 x the building report's real render child without fpdf2 in the PC venv: BLOCKED, environment, as in stage 1); migration downgrade check PASS; wire types check, wire ratchet (897), route coverage, error contract, request strictness (144), backend English errors (0 without) green; unit-recording-cert-2650 10 + unit-recording-proof-2640 7 passed; evidence-recording-cert-2650 + evidence-recording-proof-2640 12 passed (desktop + phone, docs/evidence/RECORDING-CERT-2650/); tsc app exit 0, tsc tests only the pre-existing unit-small-fixes-2631 error; eslint, unused exports, i18n and design ratchets, impeccable detector green; vite build exit 0. Real PDF pages rendered with fpdf2 (synthetic month) in docs/evidence/RECORDING-CERT-2650/. Full suite, runner gate, lab NOT_RUN."
+    ],
+    "owner": null,
+    "commit": "08976be61",
+    "actual_cost_usd": null
   }
 ]

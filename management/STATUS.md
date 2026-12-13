@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-12T11:30:52.614390+00:00
+Generated: 2026-12-13T09:21:29.633213+00:00
 
-Tasks: 924 | Requirements: 1038 | Tests: 1055 | Screens: 32
+Tasks: 925 | Requirements: 1039 | Tests: 1056 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 4
-- REVIEW: 344
+- REVIEW: 345
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 829
+- V1: 830
 - V2: 29
 - V3: 3
 
@@ -979,3 +979,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [REVIEW-FIXES-2631](tasks/REVIEW-FIXES-2631.md) | V1 | REVIEW | Fixes for the 2.63.0 senior review (M1, M2, M4, L1-L6) | — |
 | [WISKEY-BUNDLE-2631](tasks/WISKEY-BUNDLE-2631.md) | V1 | REVIEW | WisKey signed package included in the add-on (2.63.0 row) | WISKEY-ONECLICK-2630 |
 | [RECORDING-PROOF-2640](tasks/RECORDING-PROOF-2640.md) | V1 | REVIEW | Recording proof: a nightly check per camera (gaps, days kept against a target), a morning alert, a monthly certificate | — |
+| [RECORDING-CERT-2650](tasks/RECORDING-CERT-2650.md) | V1 | REVIEW | Recording proof stage 2: the signed monthly recording certificate per site (history, PDF, verification code and QR, automatic on the 1st) | RECORDING-PROOF-2640 |
