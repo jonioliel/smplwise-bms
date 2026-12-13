@@ -84,6 +84,7 @@ function detail(id: string): Obj {
 }
 
 class Mock {
+  en = false; // the user's language preference (the English test)
   issued: string[] = [];
   verifies: Obj[] = [];
   files = 0;
@@ -103,9 +104,13 @@ class Mock {
         permissions_changed: false, bootstrap_state: 'done', mode: 'full',
       });
     }
-    if (p === 'me/prefs') return json({ prefs: {}, stored: [], updated_at: null });
+    if (p === 'me/prefs') return json({ prefs: this.en ? { 'ui.lang': 'en' } : {}, stored: [], updated_at: null });
     if (p === 'settings') return json({ settings: { 'ui.design': 'a', 'ui.start_route': 'devices' }, can_edit: true, search_allowed: true });
     if (p === 'health/summary') return json({ status: 'ok', level: 'ok', items: [], checked_at: '2026-12-13T08:00:00Z', version: 'test', banner_warnings: false });
+    if (p === 'health/report') {
+      return json({ status: 'ok', level: 'ok', version: 'test', uptime_s: 3600, checked_at: '2026-12-13T08:00:00Z', probe_ttl_s: 30, mode: 'full',
+        checks: [{ id: 'recording_proof', label: 'הוכחת הקלטה', status: 'ok', level: 'ok', detail: '9 מצלמות · הכול תקין', meta: {}, checked_at: '2026-12-13T08:00:00Z' }] });
+    }
     if (p === 'storage') {
       return json({
         generated_at: '2026-12-13T08:00:00Z', cached: false, nvr: { configured: true, reachable: true, error: null }, disks: [], nas: [],
@@ -167,8 +172,10 @@ class Mock {
 }
 
 async function open(page: Page, hash: string, lang = 'he') {
+  // the language: this browser's copy of the user's choice (i18n/ui-lang-boot.ts), the same as the server's preference in the mock
+  await page.addInitScript((en) => (en ? localStorage.setItem('sw.ui.lang', 'en') : localStorage.removeItem('sw.ui.lang')), lang === 'en');
   await page.goto('about:blank');
-  await page.goto(`/?design=a${lang === 'en' ? '&lang=en' : ''}#${hash}`);
+  await page.goto(`/?design=a#${hash}`);
   await page.waitForSelector('sw-app');
   await page.waitForTimeout(500);
 }
@@ -180,6 +187,26 @@ async function shot(page: Page, el: ReturnType<Page['locator']>, name: string, p
   await el.evaluate((e) => e.scrollIntoView({ block: e.getBoundingClientRect().height < window.innerHeight / 2 ? 'center' : 'start' }));
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(EVIDENCE, `${name}.png`) });
+}
+
+/** The text a person sees in a component, through every shadow root (innerText stops at the first one), plus the labels the badges draw. */
+async function deepText(el: ReturnType<Page['locator']>): Promise<string> {
+  return el.evaluate((root) => {
+    const out: string[] = [];
+    const walk = (n: Node) => {
+      if (n.nodeType === Node.TEXT_NODE) return void out.push(n.textContent ?? '');
+      if (n instanceof Element) {
+        if (n.localName === 'style' || n.localName === 'script') return;
+        const label = n.getAttribute('label');
+        if (label) out.push(` ${label} `);
+        if (n.shadowRoot) walk(n.shadowRoot);
+      }
+      for (const c of Array.from(n.childNodes)) walk(c); // an element's light children, or a shadow root's content
+    };
+    if (root.shadowRoot) walk(root.shadowRoot);
+    for (const c of Array.from(root.childNodes)) walk(c);
+    return out.join(' ').replace(/\s+/g, ' ');
+  });
 }
 
 async function dialogShot(page: Page, name: string, phone: boolean) {
@@ -211,7 +238,7 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     await expect(card.locator('[data-rc-row="a000000000000003"] [data-rc-notchecked]')).toHaveText('5 ימים לא נבדקו');
     await expect(card.locator('[data-rc-row="a000000000000002"] [data-rc-gaps]')).toHaveText('3 חורים');
     await expect(card.locator('[data-rc-row="a000000000000002"] [data-rc-code]')).toHaveText('7K3M-Q9XP-2D4F-8HJT');
-    const text = await card.innerText();
+    const text = await deepText(card);
     expect(text).toContain('נובמבר 2026');
     expect(text).toContain('אוטומטית');
     expect(text).toContain('ידנית · מנהל');
@@ -223,22 +250,28 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
 
     await card.locator('[data-rc-row="a000000000000002"] [data-rc-details]').click();
     const dlg = card.locator('[data-rc-detail]');
-    await expect(dlg).toBeVisible();
+    await expect(dlg.locator('[role="dialog"]')).toBeVisible(); // the dialog box lives in the top layer: the host itself has no box
     await expect(dlg.locator('[data-rc-sig]')).toHaveAttribute('data-rc-sig', 'valid');
     const cams = dlg.locator('[data-rc-camera]');
-    await expect(cams).toHaveCount(6); // a page of cameras, problems first
+    await expect(cams).toHaveCount(4); // a page of four cameras, problems first (no scroll inside the dialog)
     await expect(cams.nth(0)).toHaveAttribute('data-rc-camera', 'c2'); // five days below the target: the lowest share of fine days
-    await expect(dlg.locator('[data-rc-camera="c4"] [data-rc-strip]')).toHaveAttribute('data-rc-strip', '-'.repeat(16) + 'O'.repeat(14));
-    await expect(dlg.locator('[data-rc-camera="c4"] .sq')).toHaveCount(30);
-    await expect(dlg.locator('[data-rc-camera="c4"]')).toContainText('נוספה ב־17.11.2026');
     await dlg.locator('[data-rc-gaps-toggle="c0"]').click();
     const gl = dlg.locator('[data-rc-camera="c0"] [data-rc-gaplist]');
     await expect(gl).toContainText('03.11 09:00');
     await expect(gl).toContainText('3 שע׳ 15 דק׳');
     await expect(dlg.locator('[data-rc-excluded]')).toHaveText('הוחרגו מהבדיקה: מצלמת בדיקה');
+    await expect(dlg.locator('[data-rc-sig]')).toContainText('1a2b3c4d5e6f7a8b');
     await dialogShot(page, `details-${info.project.name}`, phone);
-    await dlg.locator('[data-rc-cam-pager]').evaluate((el) => el.dispatchEvent(new CustomEvent('page-change', { detail: { page: 2 }, bubbles: true, composed: true })));
-    await expect(cams).toHaveCount(3);
+    const toPage = (n: number) =>
+      dlg.locator('[data-rc-cam-pager]').evaluate((el, pg) => el.dispatchEvent(new CustomEvent('page-change', { detail: { page: pg }, bubbles: true, composed: true })), n);
+    await toPage(2);
+    await expect(cams).toHaveCount(4);
+    // a camera added on the 17th: sixteen days not in service, then judged
+    await expect(dlg.locator('[data-rc-camera="c4"] [data-rc-strip]')).toHaveAttribute('data-rc-strip', '-'.repeat(16) + 'O'.repeat(14));
+    await expect(dlg.locator('[data-rc-camera="c4"] .sq')).toHaveCount(30);
+    await expect(dlg.locator('[data-rc-camera="c4"]')).toContainText('נוספה ב־17.11.2026');
+    await toPage(3);
+    await expect(cams).toHaveCount(1);
   });
 
   test('issue now, then verify: a genuine code, a changed QR text, an unknown file', async ({ page }, info) => {
@@ -246,19 +279,19 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     await open(page, '/system/storage');
     const card = page.locator('recording-certificates-card');
     await expect(card.locator('[data-rc-history]')).toBeVisible({ timeout: 20000 });
-    await expect(card.locator('[data-rc-month] option')).toHaveCount(3);
-    await card.locator('[data-rc-month]').selectOption('2026-11');
+    await expect(card.locator('select[data-rc-month] option')).toHaveCount(3);
+    await card.locator('select[data-rc-month]').selectOption('2026-11'); // rows carry data-rc-month too
     await card.locator('[data-rc-issue-btn]').click();
     await expect(card.locator('[data-rc-msg]')).toHaveText('התעודה הונפקה');
     expect(mock.issued).toEqual(['2026-11']);
-    await expect(card.locator('[data-rc-detail]')).toBeVisible();
+    await expect(card.locator('[data-rc-detail] [role="dialog"]')).toBeVisible();
     await card.locator('[data-rc-detail] [data-rc-close]').click();
     await expect(card.locator('[data-rc-detail]')).toHaveCount(0);
 
     await card.locator('[data-rc-verify]').click();
     const v = card.locator('[data-rc-verify-dialog]');
-    await expect(v).toBeVisible();
-    await expect(v.locator('[data-rc-check]')).toBeDisabled();
+    await expect(v.locator('[role="dialog"]')).toBeVisible();
+    await expect(v.locator('[data-rc-check]')).toHaveAttribute('disabled', ''); // no code typed yet
     await v.locator('[data-rc-code-input]').fill('7k3m q9xp 2d4f 8hjt');
     await v.locator('[data-rc-check]').click();
     await expect(v.locator('[data-rc-answer]')).toHaveAttribute('data-rc-answer', 'vOk');
@@ -283,10 +316,11 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
 
   test('English: the card and the details read in English, the PDF asked in English', async ({ page }, info) => {
     const phone = info.project.name === 'mobile';
+    mock.en = true;
     await open(page, '/system/storage', 'en');
     const card = page.locator('recording-certificates-card');
     await expect(card.locator('[data-rc-history]')).toBeVisible({ timeout: 20000 });
-    const text = await card.innerText();
+    const text = await deepText(card);
     expect(text).toContain('Monthly recording certificates');
     expect(text).toContain('November 2026');
     expect(text).toContain('Interim');

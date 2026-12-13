@@ -96,7 +96,7 @@ export const en = {
   dSub: '{a} to {b} · {zone} · code {code}',
   dSigOk: 'Signature valid',
   dSigBad: 'Signature not verified',
-  dSigKey: 'Key {kid}',
+  dSigKey: 'Key',
   kPct: 'of the camera-days fine',
   kFine: 'Fine days',
   kOf: '{a} of {b}',

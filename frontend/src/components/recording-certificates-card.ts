@@ -34,9 +34,11 @@ import { rpt } from '../i18n/recording-proof';
 import { SkinController } from '../design/skin';
 import { ltrStyles } from '../styles/fragments';
 
-/** History rows per page and cameras per page of the details (pages, never an inner scroll). */
+/** History rows per page, cameras per page of the details and gaps listed per camera (pages and the PDF, never an inner scroll: four
+ * cameras with one gap list open fit the desktop dialog). */
 const HISTORY_ROWS = 6;
-const CAMERA_ROWS = 6;
+const CAMERA_ROWS = 4;
+const GAP_ROWS = 6;
 type VerifyMode = 'code' | 'qr' | 'file';
 
 /**
@@ -588,13 +590,13 @@ export class RecordingCertificatesCard extends LitElement {
   private gapList(gaps: CertGap[], more: number) {
     return html`<div class="gaps" data-rc-gaplist>
         <span class="h">${rpt('gDay')}</span><span class="h">${rpt('gStart')}</span><span class="h">${rpt('gEnd')}</span><span class="h">${rpt('gLen')}</span>
-        ${gaps.map((g) =>
+        ${gaps.slice(0, GAP_ROWS).map((g) =>
           g.whole_day
             ? html`<span class="ltr num">${dayDots(g.day)}</span><span class="whole">${rpt('gWhole')}</span><span class="num">${this.dur(g.s)}</span>`
             : html`<span class="ltr num">${dayDots(g.day)}</span><span class="ltr num">${g.start_local}</span><span class="ltr num">${g.end_local}</span><span class="num">${this.dur(g.s)}</span>`,
         )}
       </div>
-      ${more ? html`<div class="ok">${rpt('dMoreGaps', { n: more })}</div>` : nothing}`;
+      ${more + Math.max(0, gaps.length - GAP_ROWS) ? html`<div class="ok" data-rc-more-gaps>${rpt('dMoreGaps', { n: more + Math.max(0, gaps.length - GAP_ROWS) })}</div>` : nothing}`;
   }
 
   private renderDetail() {
@@ -609,7 +611,7 @@ export class RecordingCertificatesCard extends LitElement {
       @close=${() => (this.detail = null)}>
       <div class="sig" data-rc-sig=${c.signature.valid ? 'valid' : 'invalid'}>
         <sw-badge kind=${c.signature.valid ? 'recorded' : 'error'} label=${c.signature.valid ? rpt('dSigOk') : rpt('dSigBad')}></sw-badge>
-        <span class="ltr num">${rpt('dSigKey', { kid: c.kid })}</span>
+        <span>${rpt('dSigKey')} <span class="ltr num">${c.kid}</span></span>
         <span>${rpt('cIssued', { at: dayTimeText(c.issued_at) })} · ${c.trigger === 'auto' ? rpt('cAuto') : c.issued_by ? rpt('cBy', { name: c.issued_by }) : rpt('cByAnon')}</span>
         ${!c.complete ? html`<sw-badge kind="partial" label=${rpt('cInterim')}></sw-badge>` : nothing}
       </div>

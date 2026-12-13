@@ -102,7 +102,7 @@ const he = {
   dSub: '{a} עד {b} · {zone} · קוד {code}',
   dSigOk: 'החתימה תקינה',
   dSigBad: 'החתימה לא אומתה',
-  dSigKey: 'מפתח {kid}',
+  dSigKey: 'מפתח',
   kPct: 'מימי המצלמה תקינים',
   kFine: 'ימים תקינים',
   kOf: '{a} מתוך {b}',
