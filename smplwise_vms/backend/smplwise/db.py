@@ -57,9 +57,17 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 # without recording_proof_days (the guard creates it), and one that recorded 235 for anything else still gets equipment_register
 # SELF-HEAL-2660: 0238 (lead's migration plan 2026-12-13: 0237 RECORDING-CERT-2650, 0239 ALARM-PROCEDURE-2660); guarded so a renumbering
 # never skips its tables - tests/test_self_heal_2660.py checks this list holds the file's real number
-GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0238")
+# ALARM-PROCEDURE-2660 review H2: 0239 (the incident procedures; 0238 was its pilot number and SELF-HEAL-2660's final one)
+GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0238", "0239")
 # one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
 _ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
+# one `CREATE [UNIQUE] INDEX ...;` statement of a migration file
+_INDEX_STMT = re.compile(r"^CREATE (?:UNIQUE )?INDEX [^;]*;", re.M)
+
+
+class SchemaIncomplete(RuntimeError):
+    """A guarded migration is recorded as applied, yet its tables / columns are still missing after the start-up repair. Raised so the
+    start fails loud with the names, instead of every later read of those tables answering 500 (ALARM-PROCEDURE-2660 review H2)."""
 
 
 def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
@@ -1062,7 +1070,9 @@ class Database:
         `ha_entities.config_entry_id` and `user_prefs` must exist whatever the table of applied versions says. Checks the
         objects themselves and creates what is missing (idempotent: CREATE TABLE IF NOT EXISTS, the column only when
         absent); returns what it created, which the caller logs as a warning. Run after `migrate()`. Review 2630 M4: 0232 / 0233 too
-        (camera_rooms; the three system-note key columns) - and every guarded `ADD COLUMN` the same way 0036's was."""
+        (camera_rooms; the three system-note key columns) - and every guarded `ADD COLUMN` the same way 0036's was. ALARM-PROCEDURE-2660
+        review H2: 0239 too; the indexes are made after the columns they name, and a recorded migration whose objects are still missing
+        afterwards raises SchemaIncomplete (the start fails loud, naming them)."""
         added: list[str] = []
         conn = self._open()
         try:
@@ -1071,26 +1081,61 @@ class Database:
             for prefix in GUARDED_MIGRATIONS:
                 for file in sorted(MIGRATIONS_DIR.glob(f"{prefix}_*.sql")):
                     sql = file.read_text(encoding="utf-8")
-                    missing = [t for t in re.findall(r"^CREATE TABLE (?:IF NOT EXISTS )?(\w+)", sql, flags=re.M) if t not in tables]
-                    if missing:
-                        body = re.sub(r"^ALTER TABLE .*?;", "", sql, flags=re.M | re.S)  # the column is checked below
-                        body = re.sub(r"^CREATE (TABLE|INDEX) (?!IF NOT EXISTS)", r"CREATE \1 IF NOT EXISTS ", body, flags=re.M)
-                        conn.executescript(body)
-                        added.extend(missing)
-                        tables.update(missing)
-                    # only when the migration is recorded as applied: on a database below it the migration itself adds the column
-                    if int(file.name.split("_", 1)[0]) not in recorded:
+                    here = int(file.name.split("_", 1)[0]) in recorded
+                    try:
+                        self._repair_guarded(conn, sql, tables, here, added)
+                    except sqlite3.Error as e:  # reported by the check below when the objects are still missing
+                        cause = f" ({e})"
+                        # re-review RL1: the script may have failed after it made some tables - check what is there now, not before
+                        tables.clear()
+                        tables.update(r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall())
+                    else:
+                        cause = ""
+                    if not here:
+                        if cause:
+                            log.warning("schema guard: repairing %s failed%s", file.name, cause)  # re-review RL2: never without a trace
                         continue
-                    for m in _ADD_COLUMN.finditer(sql):
-                        table, column = m.group(1), m.group(2)
-                        if table in tables and column not in _columns(conn, table):
-                            conn.execute(m.group(0).rstrip(";"))
-                            added.append(f"{table}.{column}")
+                    # fail loud at start-up, never a 500 on every later read: what the recorded migration declares must be there now
+                    absent = [t for t in re.findall(r"^CREATE TABLE (?:IF NOT EXISTS )?(\w+)", sql, flags=re.M) if t not in tables]
+                    absent += [f"{m.group(1)}.{m.group(2)}" for m in _ADD_COLUMN.finditer(sql)
+                               if m.group(1) in tables and m.group(2) not in _columns(conn, m.group(1))]
+                    if absent:
+                        raise SchemaIncomplete(f"migration {file.name} is recorded but its objects are missing: {', '.join(absent)}{cause}")
+                    if cause:
+                        log.warning("schema guard: repairing %s failed%s; its tables and columns are there", file.name, cause)
         finally:
             conn.close()
         if added:
             self.invalidate_pool()  # nothing parsed before the schema change is reused
         return added
+
+    @staticmethod
+    def _repair_guarded(conn: sqlite3.Connection, sql: str, tables: set[str], here: bool, added: list[str]) -> None:
+        """One guarded migration: create its missing tables, then (recorded only) its missing columns, then its indexes."""
+        missing = [t for t in re.findall(r"^CREATE TABLE (?:IF NOT EXISTS )?(\w+)", sql, flags=re.M) if t not in tables]
+        made = bool(missing)
+        if missing:
+            body = re.sub(r"^ALTER TABLE .*?;", "", sql, flags=re.M | re.S)  # the column is checked below
+            # the indexes after the columns (ALARM-PROCEDURE-2660 review H2: an index may name a column added below)
+            body = _INDEX_STMT.sub("", body)
+            body = re.sub(r"^CREATE TABLE (?!IF NOT EXISTS)", "CREATE TABLE IF NOT EXISTS ", body, flags=re.M)
+            conn.executescript(body)
+            added.extend(missing)
+            tables.update(missing)
+        # only when the migration is recorded as applied: on a database below it the migration itself adds the column
+        for m in _ADD_COLUMN.finditer(sql) if here else ():
+            table, column = m.group(1), m.group(2)
+            if table in tables and column not in _columns(conn, table):
+                conn.execute(m.group(0).rstrip(";"))
+                added.append(f"{table}.{column}")
+                made = True
+        for m in _INDEX_STMT.finditer(sql) if made else ():
+            try:
+                conn.execute(re.sub(r"^CREATE (UNIQUE )?INDEX (?!IF NOT EXISTS)", r"CREATE \1INDEX IF NOT EXISTS ", m.group(0).rstrip(";")))
+            except sqlite3.OperationalError:
+                if here:
+                    raise
+                # not recorded: the index names a column the migration itself adds when it runs
 
     @contextmanager
     def connection(self, mode: str = "write", label: str | None = None, durable: bool = True) -> Iterator[sqlite3.Connection]:

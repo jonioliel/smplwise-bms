@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-13T20:39:31.434281+00:00
+Generated: 2026-12-13T21:07:15.250261+00:00
 
-Tasks: 947 | Requirements: 1061 | Tests: 1078 | Screens: 32
+Tasks: 948 | Requirements: 1062 | Tests: 1079 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 9
-- REVIEW: 362
+- REVIEW: 363
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 852
+- V1: 853
 - V2: 29
 - V3: 3
 
@@ -988,6 +988,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [NMC-VIDEO-2632](tasks/NMC-VIDEO-2632.md) | V1 | REVIEW | NMC live video: WebRTC answer bound, per-recorder stream sync, no needless go2rtc rewrites | — |
 | [H265-FIRST-2640](tasks/H265-FIRST-2640.md) | V1 | REVIEW | H.265 first: device-level H.265 detection, decode watchdog with step-down, H.265+ tolerance, neutral encoding layouts, transcode cap 4 | — |
 | [RELEASE-2632-ALL](tasks/RELEASE-2632-ALL.md) | V1 | IN_PROGRESS | RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632, FIX-2632-REVIEW, COLORFIX-FRAME-2633) | — |
+| [ALARM-PROCEDURE-2660](tasks/ALARM-PROCEDURE-2660.md) | V1 | REVIEW | Operator alarm procedure, stage 1: steps per incident type, assignment, classified closing, per-station jump to the incident | — |
 | [SELF-HEAL-2660](tasks/SELF-HEAL-2660.md) | V1 | REVIEW | Self-healing cameras: a dropped camera is restarted by the system within the installer's limits, a ticket only if that did not help | — |
 | [SHIFT-HANDOVER-2640](tasks/SHIFT-HANDOVER-2640.md) | V1 | REVIEW | Shift summary and handover: one screen for the change of shift (summary tiles, handover notes and open items, acknowledgement, history) | — |
 | [VIEWING-REPORT-2640](tasks/VIEWING-REPORT-2640.md) | V1 | REVIEW | Camera viewing report: who watched which camera, when, how long, live or recorded, what was exported (2.64 row) | — |

@@ -8,6 +8,8 @@ import { phoneSkipDesktopShot } from './helpers/phone-skip-shots';
 // The static demo (no backend: fake data in the shape of the API) at 1366x768, 1920x1080, 1280x720, 1024x768, 768x1024 and the phone
 // 390x844, light and dark; every phone part; the settings sheet; the list page. Per case: the shell's <main> is not scrolled and has
 // nothing to scroll, no inner panel overflows, the document does not scroll sideways, and the plan is never mirrored by RTL.
+// ALARM-PROCEDURE-2660: the demo runs with the operator's procedure on - the handling column holds the checklist first and the chain behind
+// its switch; both views are measured (the checklist's own list included) at every size.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/layout-incidents.spec.ts --project=desktop
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/evidence/liveevent-100');
 const DETAIL = '/investigate/incidents/demo-incident';
@@ -27,7 +29,9 @@ async function noScroll(page: Page, label: string) {
     const app = document.querySelector('sw-app')!;
     const main = app.shadowRoot!.querySelector('main')!;
     const scr = app.shadowRoot!.querySelector('investigate-incidents')!.shadowRoot!;
-    const panels = [...scr.querySelectorAll<HTMLElement>('.panel, .chain, .drs, .rows, .tiles')].filter((e) => e.offsetParent !== null)
+    const proc = scr.querySelector('incident-procedure')?.shadowRoot;
+    const inner = proc ? [...proc.querySelectorAll<HTMLElement>('.list, .who')] : [];
+    const panels = [...scr.querySelectorAll<HTMLElement>('.panel, .chain, .drs, .rows, .tiles'), ...inner].filter((e) => e.offsetParent !== null)
       .map((e) => ({ k: `${e.className}:${e.dataset.pane ?? ''}`, over: e.scrollHeight - e.clientHeight, side: e.scrollWidth - e.clientWidth }));
     const de = document.documentElement;
     return { top: main.scrollTop, mh: main.scrollHeight - main.clientHeight, mw: main.scrollWidth - main.clientWidth, dh: de.scrollHeight - de.clientHeight, dw: de.scrollWidth - de.clientWidth, panels };
@@ -52,13 +56,18 @@ test.describe('live event: no scrolling', () => {
         await page.setViewportSize({ width: s.w, height: s.h });
         await open(page, DETAIL, scheme);
         const scr = page.locator('sw-app investigate-incidents');
-        await expect(scr.locator('[data-incident-chain] [data-step]').first()).toBeAttached(); // below 1200 px the chain is its own part
+        await expect(scr.locator('[data-incident-checklist] [data-step]').first()).toBeAttached(); // below 1200 px the handling column is its own part
         await expect(scr.locator('[data-incident-tile]').first()).toBeAttached();
         await page.waitForTimeout(500);
         if (s.w >= 1200) {
           await expect(scr.locator('[data-incident-parts]')).toBeHidden();
           for (const pane of ['map', 'cams', 'doors', 'chain']) await expect(scr.locator(`[data-pane="${pane}"]`).first()).toBeVisible();
           await noScroll(page, `${s.w}x${s.h}`);
+          await scr.locator('[data-incident-view] [data-view="chain"]').click();
+          await expect(scr.locator('[data-incident-chain] [data-step]').first()).toBeVisible();
+          await noScroll(page, `${s.w}x${s.h} chain view`);
+          await scr.locator('[data-incident-view] [data-view="proc"]').click();
+          await expect(scr.locator('[data-incident-checklist]')).toBeVisible();
           // the plan is never mirrored: the map box is left-to-right whatever the page direction
           expect(await scr.locator('[data-incident-map]').evaluate((e) => getComputedStyle(e).direction)).toBe('ltr');
         } else {
@@ -70,6 +79,12 @@ test.describe('live event: no scrolling', () => {
             await expect(scr.locator(`[data-pane="${part}"]`).first()).toBeVisible();
             await page.waitForTimeout(250);
             await noScroll(page, `${s.w}x${s.h} part ${part}`);
+            if (part === 'chain') {
+              await scr.locator('[data-incident-view] [data-view="chain"]').click();
+              await expect(scr.locator('[data-incident-chain] [data-step]').first()).toBeVisible();
+              await noScroll(page, `${s.w}x${s.h} part chain, chain view`);
+              await scr.locator('[data-incident-view] [data-view="proc"]').click();
+            }
           }
           await scr.locator('[data-part-btn="cams"]').click();
         }

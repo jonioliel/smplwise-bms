@@ -13,6 +13,7 @@ import './system-security-public';
 import './system-security-wiskey';
 import '../incidents/settings-form';
 import '../shift/settings-form'; // SHIFT-HANDOVER-2640
+import '../incidents/procedures-editor'; // ALARM-PROCEDURE-2660
 import '../components/standalone-cameras-card'; // CAMERA-STREAM-SOURCES-2410: הגדרות › אבטחה › NVR › מצלמות ללא מקליט // CR-LIVEEVENT100: הגדרות › אבטחה › מצב אירוע חי
 import { alarmPresence, onAlarmPresence, refreshAlarmPresence } from '../api/alarm-presence';
 import { describeError, get } from '../api/client';
@@ -150,7 +151,7 @@ export class SystemSecurity extends LitElement {
             : this.sub === 'wiskey'
               ? html`<system-security-wiskey></system-security-wiskey>`
             : this.sub === 'incidents'
-              ? html`<sw-page crumbs=${tr('הגדרות | אבטחה')} heading=${tr('מצב אירוע חי')} subheading=${tr('עמוד אחד לאירוע בזמן אמת: צפייה בלבד, ללא פעולה פיזית')}><incident-settings-form data-incident-settings-page></incident-settings-form></sw-page>`
+              ? html`<sw-page crumbs=${tr('הגדרות | אבטחה')} heading=${tr('מצב אירוע חי')} subheading=${tr('עמוד אחד לאירוע בזמן אמת: צפייה בלבד, ללא פעולה פיזית')}><incident-settings-form data-incident-settings-page></incident-settings-form><incident-procedures-editor></incident-procedures-editor></sw-page>`
             : this.sub === 'shift'
               ? html`<sw-page crumbs=${tr('הגדרות | אבטחה')} heading=${tr('סיכום ומסירת משמרת')}><shift-settings-form data-shift-settings-page></shift-settings-form></sw-page>`
             : html`<system-security-nvr></system-security-nvr>`}`;

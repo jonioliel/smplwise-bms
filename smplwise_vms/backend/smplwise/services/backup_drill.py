@@ -44,7 +44,7 @@ from typing import Any
 
 from .. import __version__
 from ..config import Settings
-from ..db import MIGRATIONS_DIR, Database, get_setting
+from ..db import MIGRATIONS_DIR, Database, SchemaIncomplete, get_setting
 from . import backup as svc
 
 log = logging.getLogger("smplwise.backup.drill")
@@ -224,8 +224,12 @@ def live_copy_restore(run: "_Run", settings: Settings, archive: Path, base: Path
         finally:
             src.close()
         cdb = Database(copy_settings.db_path)
-        cdb.migrate()
-        cdb.ensure_migration_objects()
+        try:
+            cdb.migrate()
+            cdb.ensure_migration_objects()
+        except (SchemaIncomplete, sqlite3.Error) as exc:  # ALARM-PROCEDURE-2660 re-review RL3: a failed check, never a crashed drill
+            run.check("live_copy_restore", False, f"{type(exc).__name__}: {str(exc)[:200]}")
+            return
         before = db_checks(copy_settings.db_path)
         try:
             with cdb.connection(label="backup_drill.live_copy_restore") as conn:
@@ -391,8 +395,12 @@ def _run_locked(settings: Settings, archive: Path | None, *, trigger: str, keep_
         scratch.mkdir(parents=True)
         scratch_settings = dataclasses.replace(settings, data_dir=scratch)
         sdb = Database(scratch_settings.db_path)
-        sdb.migrate()
-        sdb.ensure_migration_objects()
+        try:
+            sdb.migrate()
+            sdb.ensure_migration_objects()
+        except (SchemaIncomplete, sqlite3.Error) as exc:  # ALARM-PROCEDURE-2660 re-review RL3: a failed check, never a crashed drill
+            run.check("scratch_schema", False, f"{type(exc).__name__}: {str(exc)[:200]}")
+            return result
         run.timed("scratch_schema", t)
         # ---- the restore, through the administrator's code path
         t = time.monotonic()

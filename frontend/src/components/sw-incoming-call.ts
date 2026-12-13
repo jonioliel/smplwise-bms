@@ -16,6 +16,7 @@ import { openMic } from '../wiskey/talk-mic';
 import { TalkSession, type TalkDeps } from '../wiskey/talk-session';
 import { answerPlan, clockText, doorFailure, doorLabel, elapsedNow, frontCall, frontSettled, pollDelay, pollFailure, shouldRing, talkReasonText, visibleCalls } from './incoming-call-logic';
 import { srOnlyStyles } from '../styles/fragments';
+import { setCallScreenUp } from './call-presence';
 import { doorFailure as doorResultFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
@@ -333,6 +334,7 @@ export class SwIncomingCall extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    setCallScreenUp(false);
     this.stops.forEach((s) => s());
     this.stops = [];
     window.clearTimeout(this.pollTimer);
@@ -469,6 +471,7 @@ export class SwIncomingCall extends LitElement {
 
   protected updated(): void {
     this.ringer.set(shouldRing(this.active, this.shown(), this.muted));
+    setCallScreenUp(!!this.renderRoot.querySelector('[data-incoming-call]')); // ALARM-PROCEDURE-2660 RM3: the incident jump waits for it
   }
 
   // ------------------------------------------------------------------ actions
