@@ -8,7 +8,7 @@ merge, no tag. PC only: no runner, no lab, no device, no Home Assistant, NVR, go
 
 | Asked | Where |
 |---|---|
-| One-click site acceptance PDF | Settings > Handover (`הגדרות › מסירה`, `#/system/handover`): the report card and ONE "הורדת PDF" button; `GET /api/v1/reports/handover.pdf?copy=installer\|customer&lang=he\|en`. Also linked from the readiness screen's hand-over card |
+| One-click site acceptance PDF | Settings > Readiness and handover, the second tab (`הגדרות › מוכנות ומסירה`, `#/system/readiness?tab=handover`; the first address `#/system/handover` lands there - section 7): the report card and ONE "הורדת PDF" button; `GET /api/v1/reports/handover.pdf?copy=installer\|customer&lang=he\|en`. Also linked from the readiness screen's hand-over card |
 | Site name and date | the cover line: `handover.site_name`, else the names of the sites of the map; the local date of the installation's time zone; the customer name recorded with the readiness hand-over and the installer company's name (white label) when present |
 | Every recorder and camera: current snapshot, name, area / room, stream settings, retention, firmware and model where known, online state | recorders: name, make, model, firmware, cameras, state (from the recorder's last camera sync), last seen; cameras (enabled only; disabled ones are counted in a note): name, recorder and channel, floor (map anchor) and room (the camera room rule of WALL-ROOMS-2630), state, last seen, main / sub stream (codec, resolution, fps from the stored encoding; bitrate from the storage report), retention (measured days and configured expiry from the storage report already in memory; "not measured" otherwise), model / firmware where the camera described itself (network scan), a current picture |
 | The readiness score with its explanation | score, level, the advice line (met / below, the hand-over is still allowed), how the score is calculated, every check with its status and summary |
@@ -213,3 +213,52 @@ Evidence (`docs/evidence/SITE-HANDOVER-2640/`, invented data only - demo names, 
 Both changes are built: the device serial (section 3, tests `tests/test_equipment_serials_2640.py`) and the PDF look (section 3;
 samples regenerated and looked at page by page). Open: the WeasyPrint look and the real devices' serials (runner / lab, section 5),
 the train merge (not part of this row).
+
+## 7. One settings row with two tabs (SITE-HANDOVER-TABS-2640, lead decision 2026-12-13, per owner rule 402)
+
+The train RELEASE-2640-ALL found that this row's own settings column row made "תחזוקה ואבחון" 10 rows, which broke the 8-row headroom
+of owner decision 402 (SETTINGS-NAV-ROOM-2610): `unit-settings-index.spec.ts:99` and `layout-settings-nav-fit-402.spec.ts:83` at
+1440x900 (-6 px). The lead chose option (a): the handover report is the second tab of the readiness page. Branch
+`fix/SITE-HANDOVER-TABS-2640`, cut from this row's head `f656c116e`. Both specs keep their thresholds (9 rows, 8 more rows of room).
+
+- **One row, two tabs.** The settings column row is "מוכנות ומסירה" / "Readiness and handover" (`#/system/readiness`, `ownTabs`), the
+  readiness row's place; the group is 9 rows again. Its tab strip (`sw-tabs`, underline, like the calendars settings) is drawn by both
+  screens under the page header: "מוכנות ההתקנה" (`#/system/readiness`) and "דוח מסירה ופנקס ציוד" (`#/system/readiness?tab=handover`);
+  on a phone "מוכנות" / "מסירה". With both tabs the page heading is the row's name; with one tab it is that screen's own title.
+  `screens/readiness-tabs.ts` (the strip, words from the handover dictionary), `shell/readiness-route.ts` (which tab, no words, so the
+  shell's entry chunk takes no dictionary).
+- **Who gets which tab.** The two settings tabs of the shell stay (`AREA_TABS.system` `readiness`: system.configure; `handover`:
+  reports.handover or system.configure; both installation-only): they decide the tabs offered, and an installation can still hide either
+  in its tab settings. A site administrator (the report right, not system.configure; `roles.json`) gets the row with the one handover tab
+  and no strip (`SettingsEntry.alsoTabs`: the row is offered while either tab is). The shell routes `#/system/readiness` to
+  `<system-handover>` when the handover tab is asked for (or is the only one offered), else to `<system-readiness>`.
+- **Old address.** `#/system/handover` lands on `#/system/readiness?tab=handover` (`legacyRedirect`; the query travels), so links in
+  notes and documents keep working. The readiness hand-over card links the tab. The breadcrumb names the handover tab on it.
+- **Search.** The handover tab is a search-only sub-entry under the row (like the access-control operations views); "פנקס ציוד" /
+  "equipment register" finds it first, and the row's own words cover both tabs.
+- **No page scroll at 1440x900.** The strip (37 px and the page gap) made the handover tab scroll the shell by 52 px (the row's page
+  fitted before with nothing to spare). With the strip the header is the row's, as the calendars row: no "הגדרות" crumbs line (the
+  readiness page has none) and no description line (the report card lists what the document holds; in demo mode the "נתוני הדגמה"
+  marker moves to the report card's site line), and a desktop register page under the strip holds `TAB_ROWS` = 7 rows (8 without the
+  strip). Measured on `release/2640-all`: header 100 -> 58 px, register card 701 -> 650 px, report card 676 px (the column unchanged:
+  a wider one, tried first, made the register's table scroll sideways); the shell's overflow 52 -> 0 px. A site administrator's
+  single-tab page is unchanged (crumbs, description, 8 rows). The phone keeps the row's approved layout (the register under the report
+  card, 5 rows a page; the page scrolls there as before).
+- **Specs.** `unit-settings-index.spec.ts`: the "maintenance" hrefs list the new sub-entry, and `handover` joins the search-only
+  settings tabs (the 9-row bound and the 8-row headroom unchanged). `unit-site-handover-2640.spec.ts`: four tests for the row, the tabs
+  offered, the redirect and the screens (with `TAB_ROWS` and the row's header). `evidence-site-handover-2640.spec.ts`: three tests
+  (screenshots `tabs-*.png`; the column check counts the rows the session is offered - 8 in the mock, at most 9), and the earlier ones
+  open the tab address.
+
+**Results (PC, 2026-12-13; run on `release/2640-all` after the merges, at `29e1fda90` for the last pass; heavy runs through the PC
+limiter).** On the fix branch: `unit-site-handover-2640` 14 passed, `unit-settings-index` + `unit-readiness-96` with it 30 passed; eslint
+on the changed files 0, `unused-exports --enforce` OK, `lazy-tags-check` OK, `i18n_missing_keys --ratchet` 0 (hard-coded 0). On the
+train: `tsc` app / tests / scripts 0; `npm run lint` 0; 16 neighbouring unit specs (settings index / split / search, nav labels, shell
+lazy, entry diet, no-branding, tab settings, onboarding, recording proof, the English packs, the readiness and this row) 119 passed; vite
+build 0, bundle budget 0; `layout-settings-nav-fit-402` (desktop) passed - "תחזוקה ואבחון" 9 rows, with 8 more rows +25 px at 1440x900,
++51 px at 1366x768, +83 px at 1280x800 (it was -6 px at 1440x900 with the row of its own); `evidence-site-handover-2640` desktop 7 /
+mobile 6 passed (1 skipped: the column search is desktop-only); the desktop run with it and `evidence-readiness-96`: 32 passed. Found
+and fixed on the way: a duplicate `phone` member (the train's tsc), the 52 px page scroll on the handover tab (above), and the evidence
+column count (8 rows offered in the mock). Screenshots: `docs/evidence/SITE-HANDOVER-2640/tabs-{readiness,handover,report-only}-{desktop,
+mobile}.png`, `tabs-search-desktop.png`; the row's earlier screenshots are retaken on the tab address (with the strip). NOT_RUN: the
+tablet project, the pixel comparisons (Linux baselines, the gate), the committed `www` rebuild (phase B on the runner).
