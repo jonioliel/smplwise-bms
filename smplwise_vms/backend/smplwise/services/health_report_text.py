@@ -118,7 +118,6 @@ TEXTS: dict[str, tuple[str, str]] = {
                       "{accepted} accepted · {dropped} dropped (in the last hour: {dropped_1h}) · queue {depth}/{max}"),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
-    "self_heal.off": ("כבוי (ברירת המחדל). אפשר להפעיל בהגדרות › בריאות ועבודות.", "Off (the default). It can be turned on in Settings › Health and jobs."),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} חזרו · {waiting} בהמתנה",
                          "On · {attempts} restarts in the last 24 hours · {recovered} came back · {waiting} waiting"),
     "self_heal.escalated": (" · {n} לא חזרו אחרי אתחול", " · {n} did not come back after a restart"),

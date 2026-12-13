@@ -73,7 +73,7 @@ def _require_edit(conn: sqlite3.Connection, principal: Principal) -> None:
 
 
 def _camera(conn: sqlite3.Connection, camera_id: str) -> sqlite3.Row:
-    row = conn.execute("SELECT id, recorder_id, channel, alias, name_source, enabled FROM cameras WHERE id = ?", (camera_id,)).fetchone()
+    row = sh.camera_row(conn, camera_id)
     if row is None:
         raise ApiError(404, "not_found", "המצלמה לא נמצאה.")
     return row

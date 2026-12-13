@@ -695,8 +695,7 @@ def test_history_paging_and_scope(settings, app, fake, clock):
 def test_health_line(settings, app, fake, clock):
     c = app
     _cams(c, 4)
-    hl = next(x for x in c.get(f"{API}/health/report").json()["checks"] if x["id"] == "self_heal")
-    assert hl["status"] == "off" and hl["meta"]["enabled"] is False
+    assert "self_heal" not in {x["id"] for x in c.get(f"{API}/health/report").json()["checks"]}, "off (the default) has nothing to say"
     enable(c)
     hl = next(x for x in c.get(f"{API}/health/report").json()["checks"] if x["id"] == "self_heal")
     assert hl["status"] == "ok" and hl["meta"]["attempts_24h"] == 0

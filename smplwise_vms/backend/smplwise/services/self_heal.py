@@ -919,6 +919,11 @@ def history(conn: sqlite3.Connection, *, scope: Any, camera_id: str | None, befo
     return {"items": items, "next_before": nxt}
 
 
+def camera_row(conn: sqlite3.Connection, camera_id: str) -> sqlite3.Row | None:
+    """The camera the per-camera routes act on (None: no such camera)."""
+    return conn.execute("SELECT id, recorder_id, channel, alias, name_source, enabled FROM cameras WHERE id = ?", (camera_id,)).fetchone()
+
+
 def camera_view(conn: sqlite3.Connection, settings: Settings, cam: Any, *, can_edit: bool) -> dict[str, Any]:
     """GET /cameras/{id}/self-heal: this camera's switch, limits and live state (nothing is sent)."""
     cfg = read_settings(conn)

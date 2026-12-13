@@ -437,8 +437,9 @@ def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
 
 
 def _self_heal_check(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> dict[str, Any] | None:
-    # SELF-HEAL-2660: the automatic camera restart - off (the default), or on with its counts; a warning when a camera did not come back,
-    # when the tickets module is on without a department for its tickets, or when no supported recorder allows changes. No device I/O.
+    # SELF-HEAL-2660: the automatic camera restart - shown only while it is on (off, the default, has nothing to say), with its counts; a
+    # warning when a camera did not come back, when the tickets module is on without a department for its tickets, or when no supported
+    # recorder allows changes. No device I/O.
     if ha_only:
         return None
     from . import self_heal
@@ -446,7 +447,7 @@ def _self_heal_check(settings: Settings, conn: sqlite3.Connection, ha_only: bool
 
     cfg = self_heal.read_settings(conn)
     if not cfg["enabled"]:
-        return _check("self_heal", t("health.self_heal.label"), "off", t("health.self_heal.off"), enabled=False)
+        return None
     s = self_heal.summary(conn)
     recs = {str(r[0] or "nvr-1") for r in conn.execute("SELECT DISTINCT recorder_id FROM cameras WHERE enabled = 1 AND channel IS NOT NULL "
                                                          "AND COALESCE(recorder_id, '') <> 'standalone'").fetchall()}
