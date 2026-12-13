@@ -295,7 +295,7 @@ the shared limiter and was stopped by hand, then re-run inside one):
 | `unused-exports --enforce` | OK |
 | unit: `unit-whats-new-2640`, `unit-settings-split-2640`, `unit-shell-lazy-2436`, `unit-entry-diet-2610` | **26 passed** |
 | vite build / bundle budget | exit 0 / exit 0 |
-| desktop: `evidence-whats-new-2640`, `evidence-system-update`, `evidence-system-update-apply`, `layout-update-screens` (own preview on `127.0.0.1`) | **87 passed, 1 failed**: `layout-update-screens` domus / dark - 8 findings "button 59x28 < 44" in the run-verifying state at 320 px (domus / light, same layout, 0 findings). Alone, `--repeat-each=3`: 2 passed with 0 findings, the third stopped by a browser crash (GPU / network service restarted under the PC's load). A load flake, not a regression; the gate runs it on Linux |
+| desktop: `evidence-whats-new-2640`, `evidence-system-update`, `evidence-system-update-apply`, `layout-update-screens` (own preview on `127.0.0.1`) | **87 passed, 1 failed**: `layout-update-screens` domus / dark - 8 findings "button 59x28 < 44" in the run-verifying state at 320 px (domus / light, same layout, 0 findings). Alone, `--repeat-each=3`: 2 passed with 0 findings, the third stopped by a browser crash (GPU / network service restarted under the PC's load). A load flake, not a regression; the gate runs it on Linux. Recorded in `docs/changes/GATE-FLAKES-2640.md` row 15 (lead: if it shows in a quiet run, fix the button size) |
 | mobile: `evidence-whats-new-2640` | **6 passed** |
 
 After the run, the CHANGELOG's 2.64.0 got WHATS-NEW's lines (the card under Improved, `notes[]` under API change, a summary sentence);
