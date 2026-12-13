@@ -7,12 +7,32 @@ export const INTERVAL_CHOICES = [0, 1, 3, 6, 12, 24] as const;
 
 export type CheckResult = 'current' | 'update_available' | 'refresh_failed_read_ok' | 'not_permitted' | 'unreachable' | 'error' | string;
 
-/** One release-notes entry (S1 returns an empty list; the notes arrive with a later slice). */
-interface UpdateNote {
+/** A text in both languages; either may be null (WHATS-NEW-2640: the page shows the reader's language, else the other one). */
+export interface NoteText {
+  he: string | null;
+  en: string | null;
+}
+
+/** One line of an entry: `kind` new | improved | fixed | changed | security | other; `label` names an "other" section. */
+interface UpdateNoteItem extends NoteText {
+  kind: string;
+  label: NoteText | null;
+}
+
+/**
+ * WHATS-NEW-2640: one version's entry of the add-on's bundled CHANGELOG (services/whats_new.py) - the running version's own entry
+ * (`installed`), and while an update is offered the newer versions the bundled file happens to carry (normally none: the newer text
+ * is never fetched). Plain text, rendered as text.
+ */
+export interface UpdateNote {
   version: string;
-  he?: string;
-  en?: string;
-  platform_restart?: boolean;
+  date: string | null;
+  installed: boolean;
+  platform_restart: boolean;
+  summary: NoteText;
+  items: UpdateNoteItem[];
+  /** items left out of a very long entry by the server (at most 40 are sent) */
+  more: number;
 }
 
 /** What a caller without `system.update` gets: `{ update_available: false }` and nothing else. */

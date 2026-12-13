@@ -36,7 +36,7 @@ const openRun = (kind: 'update' | 'platform_restart', state: string) => ({ id: R
 
 const SCENARIOS: Scenario[] = [
   { name: 'current', setup: () => undefined },
-  { name: 'available', setup: (m) => void withUpdate(m, { notes: [{ version: '0.1.157', he: 'נוסף מסך עדכונים ואתחולים', en: 'Added the updates and restarts screen' }] }) },
+  { name: 'available', setup: (m) => void withUpdate(m, { notes: [{ version: '0.1.157', date: '2026-10-05', installed: false, platform_restart: false, summary: { he: 'נוסף מסך עדכונים ואתחולים', en: 'Added the updates and restarts screen' }, items: [], more: 0 }] }) },
   { name: 'blocked', setup: (m) => void withUpdate(m, { permitted: 'no', check_result: 'not_permitted' }), act: async (p) => void (await p.locator('system-update [data-update-manual-open]').click()) },
   { name: 'restart-required', setup: (m) => (m.state = { ...m.state, requires_platform_restart: true, platform_restart_reasons: [{ code: 'bridge', version: '1.2.3' }] }) },
   { name: 'apply-dialog', setup: (m) => void withUpdate(m), act: async (p) => { await p.locator('system-update [data-update-apply]').click(); await dialogOpen(p, 'system-update [data-update-dialog] [data-update-confirm]'); } },

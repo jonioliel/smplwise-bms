@@ -6,6 +6,7 @@ import '../components/sw-page';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import '../components/sw-card';
+import '../components/sw-badge';
 import '../components/sw-button';
 import '../components/sw-icon';
 import '../components/sw-state-panel';
@@ -15,22 +16,26 @@ import '../components/restarts-card';
 import { describeError } from '../api/client';
 import { patchSettings } from '../api/media';
 import { invalidateSettings } from '../api/prefs';
-import { t } from '../i18n/he';
+import { t, uiLang } from '../i18n/he';
 import { applyUpdate, classifyRunError, newIdempotencyKey, runFailureRequestText, type RunView } from '../api/system-update-runs';
 import { productSettings } from '../api/prefs';
 import { can, isApi } from '../api/session';
 import {
   INTERVAL_CHOICES, checkForUpdate, classifyCheckError, getUpdateState, intervalLabel, resultLabel, setUpdateInterval,
-  type CheckFailure, type UpdateState,
+  type CheckFailure, type UpdateNote, type UpdateState,
 } from '../api/system-update';
+import { noteView, splitNotes, type NoteLang } from './system-update-notes';
 import { notifyUpdateState } from '../shell/update-marker';
-import { dayTimeText } from '../api/day-format';
+import { dayText, dayTimeText } from '../api/day-format';
 import { tr } from '../i18n/msg/system-b';
 
 /**
  * הגדרות › עדכונים (CR-021 S2, installation scope, `system.update`: system administrators). The installed and the latest
  * version, the last check (time and result), "בדוק אם יש עדכון" (the store reload first, then the read), the automatic
- * check interval (כבוי / 1 / 3 / 6 / 12 / 24 hours) and the release notes while an update exists.
+ * check interval (כבוי / 1 / 3 / 6 / 12 / 24 hours) and the "מה חדש" card.
+ * WHATS-NEW-2640: the card is filled from the add-on's bundled CHANGELOG (services/whats_new.py, no network): the running version's
+ * own entry always, and while an update exists the newer versions the bundle carries (normally none: their details show after the
+ * update) above "עדכן". The reader's language, else the other one; long lists fold behind "עוד" (system-update-notes.ts).
  * CR-021 S3: "עדכן" (a plain confirmation with a backup choice) starts a run; the run's status screen replaces the cards until its
  * outcome is closed, and is resumed after a reload (the open run from the state, or the run id kept in sessionStorage); the
  * "הפעלות מחדש" card restarts Arx or the platform. Only the class of a failure is worded here; the infrastructure's own answer never is.
@@ -82,6 +87,8 @@ export class SystemUpdate extends LitElement {
   /** 2.4.4: the self-update switch (`update.apply_enabled`) is being saved / its last error. */
   @state() private switchSaving = false;
   @state() private switchError = '';
+  /** WHATS-NEW-2640: the versions whose "What's new" list is unfolded. */
+  @state() private openNotes: ReadonlySet<string> = new Set();
   private applyKey = '';
 
   static styles = [settingsLadderStyles, css`
@@ -166,20 +173,83 @@ export class SystemUpdate extends LitElement {
     }
     /* SEG-MODULE-LOOK-2480 (owner Q5 / Q6, 22.11): the update page's keys are sw-segmented in its default, the module look - 28 px on
        a desktop like every settings page, 44 px under a finger on a phone (the page's own 44 px desktop key went) */
+    /* WHATS-NEW-2640: one version's entry of the "What's new" card - version, date, summary, grouped lines, "עוד" */
     .note {
-      padding: 10px 0;
-      border-block-end: 1px solid var(--sw-border);
+      display: grid;
+      gap: 0.5rem;
+      min-inline-size: 0;
     }
-    .note:last-child {
-      border-block-end: 0;
+    .note + .note,
+    .apply + .note,
+    .foot + .note,
+    .msg + .note {
+      margin-block-start: 0.875rem;
+      padding-block-start: 0.875rem;
+      border-block-start: thin solid var(--sw-border);
+    }
+    .note-head {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
     }
     .note h4 {
-      margin: 0 0 4px;
+      margin: 0;
+      font-size: var(--sw-fs-lg);
+      font-weight: var(--sw-fw-bold);
+      color: var(--sw-heading, var(--sw-text));
+    }
+    .note .day {
+      font-size: var(--sw-fs-sm);
+      color: var(--sw-text-3);
+      font-variant-numeric: tabular-nums;
+    }
+    .note .sum {
+      margin: 0;
       font-size: var(--sw-fs-md);
+      line-height: 1.55;
+      color: var(--sw-text);
+      overflow-wrap: anywhere;
+    }
+    .grp h5 {
+      margin: 0 0 0.25rem;
+      font-size: var(--sw-fs-xs);
+      font-weight: var(--sw-fw-semibold);
+      color: var(--sw-text-3);
+    }
+    .grp ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 0.375rem;
+    }
+    .grp li {
+      position: relative;
+      padding-inline-start: 1rem;
+      font-size: var(--sw-fs-sm);
+      line-height: 1.5;
+      color: var(--sw-text-2);
+      overflow-wrap: anywhere;
+    }
+    .grp li::before {
+      content: '';
+      position: absolute;
+      inset-inline-start: 0.25rem;
+      inset-block-start: 0.6em;
+      inline-size: 0.3rem;
+      block-size: 0.3rem;
+      border-radius: var(--sw-r-pill);
+      background: var(--sw-text-3);
+    }
+    .grp li .topic {
+      font-weight: var(--sw-fw-semibold);
+      color: var(--sw-text);
+    }
+    .note-foot {
+      display: flex;
     }
     .note .txt {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
       font-size: var(--sw-fs-sm);
       color: var(--sw-text-2);
     }
@@ -211,10 +281,6 @@ export class SystemUpdate extends LitElement {
       sw-button {
         min-block-size: 44px;
       }
-    }
-    .note .txt[lang='en'] {
-      direction: ltr;
-      text-align: start;
     }
   `];
 
@@ -376,19 +442,83 @@ export class SystemUpdate extends LitElement {
     return html`<span class="status up" data-update-status="current"><sw-icon name="check" size=${16}></sw-icon>${tr('הגרסה מעודכנת')}</span>`;
   }
 
+  /** WHATS-NEW-2640: "מה חדש" - while an update exists, the bundled newer entries (or the line saying their details come with the
+   * update) and "עדכן"; always the running version's own entry. No card when there is neither. */
   private renderNotes(d: UpdateState) {
-    if (!d.update_available) return nothing;
-    const notes = d.notes ?? [];
-    return html`<sw-card heading=${tr('מה חדש')} data-update-notes>
-      ${notes.length
-        ? notes.map(
-            (n) => html`<div class="note" data-update-note><h4 class="ver">${n.version}</h4>
-              ${n.he ? html`<div class="txt" lang="he">${n.he}</div>` : nothing}${n.en ? html`<div class="txt" lang="en">${n.en}</div>` : nothing}
-              ${n.platform_restart ? html`<div class="txt" data-update-note-restart>${tr('דורש הפעלה מחדש של תשתית המערכת')}</div>` : nothing}</div>`,
-          )
-        : html`<p class="msg" data-update-notes-empty>${tr('אין פירוט זמין')}</p>`}
-      ${this.renderApply(d)}
+    const { newer, own } = splitNotes(d.notes);
+    if (!d.update_available && !own) return nothing;
+    const latest = d.latest ?? '';
+    const covered = newer.some((n) => n.version === latest);
+    const mode = d.update_available ? 'update' : 'installed';
+    return html`<sw-card heading=${d.update_available ? tr('מה חדש') : tr('מה חדש בגרסה הזו')} data-update-notes data-update-notes-mode=${mode}>
+      ${d.update_available
+        ? html`${newer.map((n) => this.renderNote(n))}
+            ${covered ? nothing : html`<p class="msg" data-update-notes-empty>${latest ? tr('הפירוט של גרסה {v} יוצג כאן אחרי העדכון.', { v: latest }) : tr('אין פירוט זמין')}</p>`}
+            ${this.renderApply(d)}`
+        : nothing}
+      ${own ? this.renderNote(own) : nothing}
     </sw-card>`;
+  }
+
+  private kindLabel = (kind: string): string => {
+    switch (kind) {
+      case 'new':
+        return tr('חדש');
+      case 'improved':
+        return tr('שופר');
+      case 'fixed':
+        return tr('תוקן');
+      case 'changed':
+        return tr('השתנה');
+      case 'security':
+        return tr('אבטחה');
+      default:
+        return '';
+    }
+  };
+
+  private toggleNote(version: string) {
+    const next = new Set(this.openNotes);
+    if (next.has(version)) next.delete(version);
+    else next.add(version);
+    this.openNotes = next;
+  }
+
+  /** One version: the version and its day, the summary, the lines grouped by kind (folded behind "עוד"), the platform-restart line.
+   * Every text is plain text in its own language and direction, isolated inside a line that keeps the page's direction: an English
+   * line in the Hebrew page reads left to right but keeps its bullet and its edge on the right, like its neighbours. */
+  private renderNote(n: UpdateNote) {
+    const lang: NoteLang = uiLang();
+    const open = this.openNotes.has(n.version);
+    const v = noteView(n, lang, open, this.kindLabel);
+    const day = v.date ? dayText(v.date, { lang }) : '';
+    const dir = (l: NoteLang) => (l === 'he' ? 'rtl' : 'ltr');
+    return html`<section class="note" data-update-note data-version=${v.version} data-installed=${v.installed ? 'true' : 'false'}>
+      <div class="note-head">
+        <h4 class="ver">${v.version}</h4>
+        ${v.installed ? html`<sw-badge kind="neutral" label=${tr('מותקנת')} data-update-note-installed></sw-badge>` : nothing}
+        ${day ? html`<span class="day" data-update-note-date>${day}</span>` : nothing}
+      </div>
+      ${v.summary
+        ? html`<p class="sum" data-update-note-summary data-lang=${v.summary.lang}><span lang=${v.summary.lang} dir=${dir(v.summary.lang)}>${v.summary.text}</span></p>`
+        : nothing}
+      ${v.groups.map(
+        (g) => html`<div class="grp" data-update-note-group=${g.kind}>
+          ${g.label ? html`<h5>${g.label}</h5>` : nothing}
+          <ul>
+            ${g.items.map(
+              (it) =>
+                html`<li data-update-note-item data-lang=${it.lang}><span lang=${it.lang} dir=${dir(it.lang)}>${it.topic ? html`<span class="topic">${it.topic}:</span> ` : nothing}${it.rest}</span></li>`,
+            )}
+          </ul>
+        </div>`,
+      )}
+      ${open && v.more ? html`<p class="msg" data-update-note-more-server>${tr('ועוד {n} שינויים שלא מוצגים כאן.', { n: v.more })}</p>` : nothing}
+      ${v.folds
+        ? html`<div class="note-foot"><sw-button size="sm" variant="ghost" data-update-note-toggle aria-expanded=${open ? 'true' : 'false'} @click=${() => this.toggleNote(v.version)}>${open ? tr('פחות') : tr('עוד ({n})', { n: v.hidden })}</sw-button></div>`
+        : nothing}
+      ${v.restart ? html`<div class="txt" data-update-note-restart>${tr('דורש הפעלה מחדש של תשתית המערכת')}</div>` : nothing}
+    </section>`;
   }
 
   /** "עדכן" - or, while the add-on's role is still the default, the one-time manual step instead of a button that cannot work. */
