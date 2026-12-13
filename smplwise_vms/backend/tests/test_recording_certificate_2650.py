@@ -426,6 +426,27 @@ def test_the_unique_automatic_index_and_the_trigger_check(w):
     assert row["trigger"] == "auto"
 
 
+def test_the_guard_list_holds_this_migrations_real_number(w):
+    """The migration plan of 13.12 moved this file from 0236 (SHIFT-HANDOVER's number in the 2.64 train) to 0237: the start-up guard must name
+    the number the file really has, and a database that recorded that number for another branch's migration still gets both tables."""
+    from smplwise import db as dbmod
+
+    import re
+
+    made_here = re.compile(r"^CREATE TABLE (?:IF NOT EXISTS )?recording_certificates \(", re.M)
+    files = [f for f in dbmod.MIGRATIONS_DIR.glob("*.sql") if made_here.search(f.read_text(encoding="utf-8"))]
+    assert [f.name for f in files] == ["0237_recording_certificates.sql"]
+    assert files[0].name[:4] in dbmod.GUARDED_MIGRATIONS
+    with w.db.connection() as conn:  # another numbering recorded 237 without these tables
+        conn.execute("DROP TABLE recording_certificate_files")
+        conn.execute("DROP TABLE recording_certificates")
+    added = w.db.ensure_migration_objects()
+    assert {"recording_certificates", "recording_certificate_files"} <= set(added)
+    with w.db.connection(mode="read") as conn:
+        names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master").fetchall()}
+    assert {"recording_certificates", "recording_certificate_files", "idx_recording_certificates_auto", "idx_recording_certificate_files_sha"} <= names
+
+
 def test_old_certificates_are_pruned_with_their_files(w):
     november(w)
     row = _issue(w)

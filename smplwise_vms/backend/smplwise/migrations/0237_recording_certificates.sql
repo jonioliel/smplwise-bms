@@ -1,7 +1,8 @@
 -- RECORDING-CERT-2650 (docs/changes/RECORDING-CERT-2650.md): the signed monthly recording certificate (stage 2 of the recording proof).
--- PROVISIONAL number 0236: 0234 (RECORDING-PROOF-2640) and 0235 (the 2.64 train's equipment register) come first; renumber at integration
--- if another branch merged a 0236 first (the number is also in db.GUARDED_MIGRATIONS, so a database that recorded 236 for something else
--- still gets these tables at start-up). The content does not depend on the number.
+-- Number 0237 (the coordinator's migration plan of 13.12): 0234 and 0235 are the 2.64 train's (recording proof, equipment register), 0236
+-- is SHIFT-HANDOVER in the 2.64 train; 0238 / 0239 are reserved for SELF-HEAL-2660 / ALARM-PROCEDURE-2660. The number is also in
+-- db.GUARDED_MIGRATIONS (tests/test_recording_certificate_2650.py checks it against this file's name), so a database that recorded 237 for
+-- something else still gets these tables at start-up. The content does not depend on the number.
 --
 -- recording_certificates: one row per issued certificate (several per month are allowed - a certificate issued again by hand keeps the
 -- earlier ones as history; at most one automatic certificate per month). The row is the evidence of the document:
