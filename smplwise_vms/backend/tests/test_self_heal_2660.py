@@ -47,6 +47,7 @@ class FakeNvr:
         self.requests: list[tuple[str, str]] = []
         self.answers: dict[int, tuple[int, str] | Exception] = {}
         self.gate: threading.Event | None = None
+        self.hook = None  # called with the channel while its restart request is "on the wire" (the world changes meanwhile)
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -56,6 +57,8 @@ class FakeNvr:
             return httpx.Response(404)
         if self.gate is not None:
             assert self.gate.wait(10)
+        if self.hook is not None:
+            self.hook(int(path.split("/")[-2]))
         answer = self.answers.get(int(path.split("/")[-2]), (200, OK))
         if isinstance(answer, Exception):
             raise answer
@@ -70,12 +73,19 @@ class FakeNvr:
 
 
 class Clock:
-    """The engine's clock: starts a minute after the real one (the change-log rows carry the real time) and only moves forward."""
+    """The engine's two clocks: the wall clock starts a minute after the real one (the change-log rows carry the real time); the
+    monotonic one moves with it, except in `jump` (a wall-clock jump)."""
 
     def __init__(self) -> None:
         self.now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0) + dt.timedelta(minutes=1)
+        self.mono = 10_000.0
 
     def advance(self, minutes: float) -> None:
+        self.now += dt.timedelta(minutes=minutes)
+        self.mono += minutes * 60
+
+    def jump(self, minutes: float) -> None:
+        """The wall clock alone moves (NTP, a manual change); the monotonic clock does not."""
         self.now += dt.timedelta(minutes=minutes)
 
     def to_local(self, hour: int, minute: int = 0, zone: str = "Asia/Jerusalem") -> None:
@@ -84,7 +94,7 @@ class Clock:
         target = local.replace(hour=hour, minute=minute, second=0)
         if target <= local:
             target += dt.timedelta(days=1)
-        self.now = target.astimezone(dt.timezone.utc)
+        self.advance((target.astimezone(dt.timezone.utc) - self.now).total_seconds() / 60)
 
 
 @pytest.fixture()
@@ -98,6 +108,7 @@ def fake(monkeypatch) -> FakeNvr:
 def clock(monkeypatch) -> Clock:
     c = Clock()
     monkeypatch.setattr(self_heal, "utcnow", lambda: c.now)
+    monkeypatch.setattr(self_heal, "monotime", lambda: c.mono)
     monkeypatch.setattr(self_heal, "_pause", lambda _s: None)
     return c
 
@@ -114,10 +125,12 @@ def _cams(c: TestClient, n: int) -> list[dict]:
     return out
 
 
-def see(clock: Clock, *, n: int, offline: tuple[int, ...] = (), reachable: bool = True, recorder: str = "nvr-1") -> None:
-    """One read of the recorder health poller at the engine's time: channels 1..n, the `offline` ones not connected."""
+def see(clock: Clock, *, n: int, offline: tuple[int, ...] = (), reachable: bool = True, recorder: str = "nvr-1", unstated: tuple[int, ...] = ()) -> None:
+    """One read of the recorder health poller at the engine's time: channels 1..n, the `offline` ones not connected, the `unstated` ones
+    not connected by the parser's default only (the device said nothing - a missing `<online>`)."""
     st = recorder_health.state_of(recorder)
-    reading = HealthReading(channels=tuple(ChannelReading(ch, ch not in offline, "recording") for ch in range(1, n + 1))) if reachable else None
+    reading = HealthReading(channels=tuple(ChannelReading(ch, ch not in offline and ch not in unstated, "recording", stated=ch not in unstated)
+                                           for ch in range(1, n + 1))) if reachable else None
     recorder_health.record(st, reachable=reachable, error=None if reachable else "source_unavailable", latency_ms=5 if reachable else None,
                            reading=reading, now_ts=clock.now.timestamp())
 
@@ -168,7 +181,7 @@ def audits(settings, action: str) -> list[dict]:
 
 
 def to_first_restart(settings, clock: Clock, *, n: int, offline: tuple[int, ...]) -> None:
-    """Offline seen at 0, 5, 10 minutes: the third pass restarts (offline_min 10, passes no further apart than the gap)."""
+    """Three readings show the camera offline, at 0, 5 and 10 minutes: the third pass restarts (3 readings spanning offline_min 10)."""
     see(clock, n=n, offline=offline)
     run(settings)
     step(settings, clock, 5, n=n, offline=offline)
@@ -264,7 +277,9 @@ def test_threshold_restart_verify_recovered(settings, app, fake, clock):
         ch = db.execute("SELECT kind, status, camera_id, actor_id, permission FROM nvr_changes WHERE kind = 'camera_reboot'").fetchall()
     assert [tuple(x) for x in ch] == [("camera_reboot", "applied", cid, None, "nvr.camera.reboot")], "a change-log row, the system as the actor"
     nw = audits(settings, "nvr.write")
-    assert len(nw) == 1 and nw[0]["details"]["self_heal"] is True and nw[0]["details"]["enabled_by"] == "joni" and nw[0]["actor_username"] is None
+    assert [a["details"]["phase"] for a in nw] == ["sent", "settled"], "one audit row before the request, one with its outcome"
+    assert all(a["details"]["self_heal"] is True and a["details"]["enabled_by"] == "joni" and a["actor_username"] is None for a in nw)
+    assert nw[1]["details"]["result"] == "sent" and nw[0]["details"]["change_id"] == nw[1]["details"]["change_id"]
     assert [a["details"]["phase"] for a in audits(settings, "camera.self_heal")] == ["reboot"]
     # inside verify_min nothing more happens, even though the camera is still down
     step(settings, clock, 5, n=4, offline=(1,))
@@ -313,11 +328,14 @@ def test_attempts_cap_then_one_ticket_and_one_notification(settings, app, fake, 
     with _db(settings) as db:
         body = db.execute("SELECT body FROM ticket_events WHERE ticket_id = ? AND kind = 'note' ORDER BY id DESC LIMIT 1", (r["ticket_id"],)).fetchone()[0]
     assert "חזרה לענות" in body
-    # down again the same day: the daily limit is used -> escalates at once, absorbed into the still open ticket (no restart)
+    # down again the same day: the daily limit is used -> handed over at once, but it was already handed over in the last 24 hours:
+    # a `repeat` line only - no restart, no second notification, no ticket action
     to_first_restart(settings, clock, n=4, offline=(2,))
     assert fake.channels() == [2, 2]
     last = events(settings, cid)[-1]
-    assert last[:3] == ("escalated", None, "daily_cap") and last[4] == "absorbed"
+    assert last[:3] == ("escalated", None, "daily_cap") and last[4] == "repeat"
+    assert row(settings, cid)["state"] == "escalated" and row(settings, cid)["hold_reason"] == "escalated_recently"
+    assert len(notes(settings)) == 1 and notes(settings)[0]["state"] == "resolved"
     with _db(settings) as db:
         assert db.execute("SELECT COUNT(*) FROM tickets WHERE origin = 'rule'").fetchone()[0] == 1
 
@@ -507,7 +525,8 @@ def test_a_hand_restart_holds_the_engine(settings, app, fake, clock):
     see(clock, n=4, offline=(1,))
     run(settings)
     assert c.post(f"{API}/cameras/{cams[0]['id']}/reboot", json={"confirm": True}).status_code == 201
-    step(settings, clock, 5, n=4, offline=(1,))  # due, but inside the 10-minute window of the person's restart
+    step(settings, clock, 2.5, n=4, offline=(1,))
+    step(settings, clock, 2.5, n=4, offline=(1,))  # 3 readings over 5 minutes: due, but inside the 10-minute window of the person's restart
     assert len(fake.requests) == 1, "only the person's restart"
     assert row(settings, cams[0]["id"])["hold_reason"] == "recently_rebooted"
     step(settings, clock, 5, n=4, offline=(1,))  # the window ended (it is counted from the person's command)
@@ -523,12 +542,12 @@ def test_refused_escalates_at_once_and_not_sent_counts_nothing(settings, app, fa
     to_first_restart(settings, clock, n=6, offline=(1, 2))
     r1, r2 = row(settings, cams[0]["id"]), row(settings, cams[1]["id"])
     assert r1["state"] == "escalated" and events(settings, cams[0]["id"])[-1][:3] == ("escalated", None, "refused")
-    assert r2["state"] == "offline" and r2["attempts"] == 0 and r2["hold_reason"] == "recorder_offline"
+    assert r2["state"] == "offline" and r2["attempts"] == 0 and r2["hold_reason"] == "send_backoff"
     assert ("reboot", "not_sent", "recorder_unreachable", 1, None) in events(settings, cams[1]["id"])
     with _db(settings) as db:
         st = dict(db.execute("SELECT camera_id, status FROM nvr_changes WHERE kind = 'camera_reboot'").fetchall())
     assert st == {cams[0]["id"]: "failed", cams[1]["id"]: "failed"}
-    assert self_heal.count_attempts(sqlite3.connect(settings.db_path), clock.now - dt.timedelta(days=1), cams[1]["id"]) == 0
+    assert self_heal.count_attempts(sqlite3.connect(settings.db_path), self_heal.clock_now(), self_heal.DAY_S, cams[1]["id"]) == 0
 
 
 def test_unknown_outcome_counts_and_holds_the_cooldown(settings, app, fake, clock):
@@ -617,12 +636,13 @@ def test_settings_api_confirm_validation_and_audit(settings, app):
     assert r.status_code == 422 and r.json()["code"] == "confirm_required"
     assert audits(settings, "self_heal.settings")[-1]["decision"] == "denied"
     for bad in ({"enabled": "yes", "confirm": True}, {"offline_min": 4}, {"attempts_per_day": 6}, {"site_per_hour": 0}, {"verify_min": 61},
-                {"quiet_start": "25:00"}, {"unknown": 1}, {"excluded": ["no-such-camera"]}, {"ticket_department_id": "no-such"},
+                {"quiet_start": "25:00"}, {"unknown": 1}, {"exclude_add": ["no-such-camera"]}, {"ticket_department_id": "no-such"},
+                {"excluded": [cams[0]["id"]]}, {"exclude_add": [cams[0]["id"]], "exclude_remove": [cams[0]["id"]]},
                 {"quiet_enabled": True, "quiet_start": "08:00", "quiet_end": "08:00"}):
         assert c.put(f"{API}/self-heal", json=bad).status_code == 422, bad
     st = c.get(f"{API}/self-heal").json()
     assert st["values"]["enabled"] is False and st["values"]["offline_min"] == 10, "nothing changed"
-    st = enable(c, offline_min=15, quiet_enabled=True, quiet_start="23:00", quiet_end="05:30", excluded=[cams[1]["id"]])
+    st = enable(c, offline_min=15, quiet_enabled=True, quiet_start="23:00", quiet_end="05:30", exclude_add=[cams[1]["id"]])
     v = st["values"]
     assert (v["enabled"], v["offline_min"], v["quiet_enabled"], v["quiet_start"], v["quiet_end"], v["excluded"]) == (True, 15, True, "23:00", "05:30", [cams[1]["id"]])
     assert st["enabled_by"] == "joni" and st["enabled_at"] and st["can_edit"] is True
@@ -646,8 +666,12 @@ def test_permissions_and_denials(settings, app):
     assert c.put(f"{API}/cameras/{cams[0]['id']}/self-heal", json={"excluded": True}, headers=viewer).status_code == 403
     # a recorder-configuration reader without the restart permission reads, may not change
     reader = _role(c, settings, "rita", ["nvr.config.osd"])
+    enable(c)
+    assert c.get(f"{API}/self-heal").json()["enabled_by"] == "joni"
     st = c.get(f"{API}/self-heal", headers=reader)
     assert st.status_code == 200 and st.json()["can_edit"] is False and st.json()["tickets"]["departments"] == []
+    assert st.json()["enabled_by"] is None, "who turned it on: only for a caller with system.configure"
+    assert c.put(f"{API}/self-heal", json={"enabled": False}).status_code == 200
     assert c.put(f"{API}/self-heal", json={"enabled": True, "confirm": True}, headers=reader).status_code == 403
     assert c.get(f"{API}/cameras/{cams[0]['id']}/self-heal", headers=reader).json()["can_edit"] is False
     assert c.put(f"{API}/cameras/{cams[0]['id']}/self-heal", json={"excluded": True}, headers=reader).status_code == 403
@@ -702,3 +726,386 @@ def test_health_line(settings, app, fake, clock):
     to_first_restart(settings, clock, n=4, offline=(1,))
     hl = next(x for x in c.get(f"{API}/health/report").json()["checks"] if x["id"] == "self_heal")
     assert hl["meta"]["attempts_24h"] == 1 and hl["meta"]["rebooting"] == 1
+
+
+# ------------------------------------------------------------------------------------------------ review 2026-12-13: one regression per finding
+
+
+def _interval(settings, seconds: int) -> None:
+    with Database(settings.db_path).connection() as conn:
+        recorder_health.save_thresholds(conn, {"interval_s": seconds})
+
+
+def _health(c: TestClient) -> dict:
+    return next(x for x in c.get(f"{API}/health/report").json()["checks"] if x["id"] == "self_heal")
+
+
+def test_review_1_one_reading_never_restarts_however_long_the_poller_interval(settings, app, fake, clock):
+    """Finding 1 (proof P1): evidence is counted by the READING's own time - one reading seen by eleven passes is one reading."""
+    cams = _cams(app, 6)
+    _interval(settings, 300)
+    enable(app)
+    see(clock, n=6, offline=(1,))  # ONE reading (a flap, or the recorder had just restarted)
+    run(settings)
+    for _ in range(11):  # the engine passes every minute; the poller has not read again
+        clock.advance(1)
+        run(settings)
+    assert fake.requests == [] and row(settings, cams[0]["id"])["readings"] == 1
+    # the poller reads again after more than two of its intervals: a gap - the offline clock starts again from that reading
+    clock.advance(5)
+    see(clock, n=6, offline=(1,))
+    run(settings)
+    r = row(settings, cams[0]["id"])
+    assert r["readings"] == 1 and r["offline_since"] == self_heal._iso(clock.now) and fake.requests == []
+    for minutes in (5, 5):  # every 5 minutes: the third reading, 10 minutes after the first, restarts it
+        clock.advance(minutes)
+        see(clock, n=6, offline=(1,))
+        run(settings)
+    assert fake.channels() == [1] and row(settings, cams[0]["id"])["readings"] == 3
+
+
+def test_review_1_the_newest_reading_must_be_recent(settings, app, fake, clock):
+    """Decision 1: the newest reading is at most 120 s old when the restart is decided - a fixed bound, not scaled by the interval."""
+    _cams(app, 4)
+    _interval(settings, 300)
+    enable(app)
+    see(clock, n=4, offline=(1,))
+    run(settings)
+    step(settings, clock, 5, n=4, offline=(1,))
+    clock.advance(5)
+    see(clock, n=4, offline=(1,))  # the third reading ...
+    clock.advance(3)
+    run(settings)  # ... judged 3 minutes later: too old to act on
+    assert fake.requests == []
+    clock.advance(2)
+    see(clock, n=4, offline=(1,))
+    run(settings)  # a fresh one
+    assert fake.channels() == [1]
+
+
+def test_review_1_a_slow_poller_waits_for_three_readings_and_says_so(settings, app, fake, clock):
+    """Decision 1: when three readings do not fit inside offline_min, the camera waits for them and the health line says so."""
+    cams = _cams(app, 4)
+    _interval(settings, 600)
+    enable(app)
+    see(clock, n=4, offline=(1,))
+    run(settings)
+    step(settings, clock, 10, n=4, offline=(1,))  # 10 minutes passed, but 2 readings only
+    assert fake.requests == [] and row(settings, cams[0]["id"])["hold_reason"] == "few_readings"
+    hl = _health(app)
+    assert hl["meta"]["slow_readings"] is True and "600" in hl["detail"] and "20" in hl["detail"]
+    step(settings, clock, 10, n=4, offline=(1,))
+    assert fake.channels() == [1]
+    _interval(settings, 60)
+    assert _health(app)["meta"]["slow_readings"] is False
+
+
+def test_review_2_the_claim_looks_at_the_camera_again(settings, app, fake, clock):
+    """Finding 2, scenario A: camera 2 answers while camera 1's restart is on the wire - camera 2 is not restarted."""
+    _cams(app, 8)
+    enable(app)
+    fake.hook = lambda ch: see(clock, n=8, offline=(1,)) if ch == 1 else None
+    to_first_restart(settings, clock, n=8, offline=(1, 2))
+    assert fake.channels() == [1]
+
+
+def test_review_2_the_claim_recomputes_the_mass_outage(settings, app, fake, clock):
+    """Finding 2, scenario B: while camera 1's restart is on the wire, 5 of 8 cameras drop - camera 2 is held as a mass outage."""
+    cams = _cams(app, 8)
+    enable(app)
+    fake.hook = lambda ch: see(clock, n=8, offline=(1, 2, 3, 4, 5)) if ch == 1 else None
+    to_first_restart(settings, clock, n=8, offline=(1, 2))
+    assert fake.channels() == [1] and row(settings, cams[1]["id"])["hold_reason"] == "mass_outage"
+
+
+def test_review_3_a_partial_switch_outage_is_one_event(settings, app, fake, clock):
+    """Finding 3 (proof P5): 6 of 16 cameras dropping in the same minute are not restarted one by one."""
+    cams = _cams(app, 16)
+    enable(app)
+    down = (1, 2, 3, 4, 5, 6)
+    to_first_restart(settings, clock, n=16, offline=down)
+    for _ in range(4):
+        step(settings, clock, 10, n=16, offline=down)
+    assert fake.requests == [] and {row(settings, cams[i - 1]["id"])["hold_reason"] for i in down} == {"mass_outage"}
+
+
+def test_review_3_every_camera_of_a_small_recorder_down_is_a_mass_outage(settings, app, fake, clock):
+    _cams(app, 2)
+    enable(app)
+    to_first_restart(settings, clock, n=2, offline=(1, 2))
+    step(settings, clock, 10, n=2, offline=(1, 2))
+    assert fake.requests == [], "both cameras of a 2-camera recorder: power, not two cameras"
+
+
+def _iso_min(minutes: float) -> str:
+    return self_heal._iso(dt.datetime(2026, 12, 13, 10, 0, tzinfo=dt.timezone.utc) + dt.timedelta(minutes=minutes))
+
+
+def test_review_3_the_mass_rules():
+    """Decision 3: correlation across recorders, every camera of a recorder, and cameras already handed over left out of the counts."""
+    def cams(rec: str, n: int) -> list[dict]:
+        return [{"id": f"{rec}{i}", "recorder_id": rec} for i in range(1, n + 1)]
+
+    def rows(spec: dict[str, tuple[str, float]]) -> dict[str, dict]:
+        return {cid: {"state": state, "dropped_at": _iso_min(m)} for cid, (state, m) in spec.items()}
+
+    site = cams("a", 6) + cams("b", 6) + cams("c", 6)
+    obs = {c["id"]: ("online", 0.0) for c in site}
+    one_each = {"a1": ("offline", 0), "b1": ("offline", 1), "c1": ("offline", 2.5)}
+    for cid in one_each:
+        obs[cid] = ("offline", 0.0)
+    assert self_heal.mass_outage(site, obs, rows(one_each), set()) == {"a1", "b1", "c1"}, "one switch, three recorders: one event"
+    apart = {"a1": ("offline", 0), "b1": ("offline", 10), "c1": ("offline", 20)}
+    assert self_heal.mass_outage(site, obs, rows(apart), set()) == set(), "three separate faults"
+    assert self_heal.mass_outage(site, obs, rows(one_each), {"c1"}) == set(), "an opted-out camera is not counted"
+    # 3 long-dead channels (handed over) on a 6-camera recorder do not make a new single fault a mass outage
+    six = cams("r", 6)
+    obs6 = {c["id"]: ("online", 0.0) for c in six}
+    for cid in ("r1", "r2", "r3", "r4"):
+        obs6[cid] = ("offline", 0.0)
+    dead = {"r1": ("escalated", 0), "r2": ("escalated", 0), "r3": ("escalated", 0), "r4": ("offline", 600)}
+    assert self_heal.mass_outage(six, obs6, rows(dead), set()) == set()
+    alive = {**dead, "r1": ("offline", 0), "r2": ("offline", 0), "r3": ("offline", 0)}
+    assert self_heal.mass_outage(six, obs6, rows(alive), set()) == {"r1", "r2", "r3", "r4"}, "4 of 6: the share rule"
+    two = cams("s", 2)
+    assert self_heal.mass_outage(two, {"s1": ("offline", 0.0), "s2": ("offline", 0.0)},
+                                 rows({"s1": ("offline", 0), "s2": ("offline", 300)}), set()) == {"s1", "s2"}
+
+
+def test_review_4_a_command_that_never_left_backs_the_recorder_off(settings, app, fake, clock):
+    """Finding 4 (proof P2): not every pass - 5 minutes and a newer good reading; after 3 in a row an hour, named in the health line."""
+    cams = _cams(app, 6)
+    enable(app)
+    fake.answers[1] = httpx.ConnectError("no route")
+    to_first_restart(settings, clock, n=6, offline=(1,))
+    for _ in range(10):
+        step(settings, clock, 1, n=6, offline=(1,))
+    assert len(fake.requests) == 3, "at 0, 5 and 10 minutes - not 11"
+    hl = _health(app)
+    assert hl["status"] == "warn" and hl["meta"]["paused_recorders"] == ["nvr-1"]
+    assert row(settings, cams[0]["id"])["hold_reason"] == "send_backoff" and row(settings, cams[0]["id"])["attempts"] == 0
+    for _ in range(59):
+        step(settings, clock, 1, n=6, offline=(1,))
+    assert len(fake.requests) == 3, "paused for an hour after 3 in a row"
+    step(settings, clock, 1, n=6, offline=(1,))
+    assert len(fake.requests) == 4
+
+
+def test_review_4_a_failing_restart_path_leaves_a_handful_of_rows_a_day(settings, app, fake, clock):
+    """Decision 4: change-log and audit rows grow by a handful a day per camera, not by one per minute."""
+    _cams(app, 6)
+    enable(app)
+    fake.answers[1] = httpx.ConnectError("no route")
+    to_first_restart(settings, clock, n=6, offline=(1,))
+    for _ in range(288):  # 24 hours, a pass and a reading every 5 minutes
+        step(settings, clock, 5, n=6, offline=(1,))
+    with _db(settings) as db:
+        n_changes = db.execute("SELECT COUNT(*) FROM nvr_changes WHERE kind = 'camera_reboot'").fetchone()[0]
+    assert n_changes == 7, "0, 5, 10 minutes, then after 1, 2, 4 and 8 hours"
+    assert len(audits(settings, "nvr.write")) == 14 and len(audits(settings, "camera.self_heal")) == 7
+
+
+def test_review_5_the_offline_clock_restarts_when_a_mass_outage_ends(settings, app, fake, clock):
+    """Finding 5 (proof P4): a camera still booting after power returns is not restarted the moment the mass outage shrinks."""
+    cams = _cams(app, 4)
+    enable(app)
+    see(clock, n=4, offline=(1, 2, 3))
+    run(settings)
+    for _ in range(6):
+        step(settings, clock, 5, n=4, offline=(1, 2, 3))  # 30 minutes held as a mass outage
+    assert fake.requests == []
+    step(settings, clock, 1, n=4, offline=(3,))  # power is back: 1 and 2 answer, 3 is still booting
+    r = row(settings, cams[2]["id"])
+    assert fake.requests == [] and r["readings"] == 1 and r["hold_reason"] is None
+    step(settings, clock, 5, n=4, offline=(3,))
+    assert fake.requests == []
+    step(settings, clock, 5, n=4, offline=(3,))
+    assert fake.channels() == [3], "only after offline_min of fresh evidence"
+
+
+def test_review_6_the_off_switch_and_the_opt_out_work_when_the_notification_centre_fails(settings, app, fake, clock, monkeypatch):
+    """Finding 6: resolving the notification may fail - turning the feature off, or opting a camera out, still works."""
+    from smplwise.services import notify
+
+    cams = _cams(app, 4)
+    enable(app, attempts_per_day=1)
+    to_first_restart(settings, clock, n=4, offline=(1, 3))
+    step(settings, clock, 10, n=4, offline=(1, 3))
+    assert row(settings, cams[0]["id"])["state"] == "escalated" and row(settings, cams[2]["id"])["state"] == "escalated"
+
+    def boom(*_a, **_k):
+        raise RuntimeError("the notification centre is down")
+
+    monkeypatch.setattr(notify, "emit_full", boom)
+    r = app.put(f"{API}/cameras/{cams[0]['id']}/self-heal", json={"excluded": True})
+    assert r.status_code == 200 and r.json()["excluded"] is True and row(settings, cams[0]["id"]) is None
+    r = app.put(f"{API}/self-heal", json={"enabled": False})
+    assert r.status_code == 200 and r.json()["values"]["enabled"] is False and row(settings, cams[2]["id"]) is None
+
+
+def test_review_7_a_flapping_camera_is_handed_over_once_a_day(settings, app, fake, clock):
+    """Finding 7 (proof P3): one escalation per camera in any 24 hours; later drops are a quiet history line."""
+    cams = _cams(app, 6)
+    cid = cams[0]["id"]
+    enable(app, attempts_per_day=1)
+    to_first_restart(settings, clock, n=6, offline=(1,))
+    step(settings, clock, 11, n=6, offline=(1,))
+    assert row(settings, cid)["state"] == "escalated"
+    for _ in range(3):
+        step(settings, clock, 1, n=6, offline=())  # one online read
+        for minutes in (1, 5, 5):
+            step(settings, clock, minutes, n=6, offline=(1,))
+    esc = [e for e in events(settings, cid) if e[0] == "escalated"]
+    assert [e[4] for e in esc] == ["tickets_off", "repeat", "repeat", "repeat"] and len(fake.requests) == 1
+    assert len(notes(settings)) == 1, "one notification"
+    assert [a["details"]["phase"] for a in audits(settings, "camera.self_heal")].count("escalated") == 1
+
+
+def test_review_8_the_audit_row_is_written_before_the_request(settings, app, fake, clock, monkeypatch):
+    """Finding 8: the first `nvr.write` row is committed with the claim; a `sending` change-log row left behind becomes unknown."""
+    cams = _cams(app, 4)
+    enable(app)
+    settle = self_heal._settle
+
+    def broken(*_a, **_k):
+        raise RuntimeError("the process stopped here")
+
+    monkeypatch.setattr(self_heal, "_settle", broken)
+    to_first_restart(settings, clock, n=4, offline=(1,))
+    assert fake.channels() == [1]
+    assert [a["details"]["phase"] for a in audits(settings, "nvr.write")] == ["sent"], "the command went out and the audit log says so"
+    with _db(settings) as db:
+        assert db.execute("SELECT status FROM nvr_changes WHERE kind = 'camera_reboot'").fetchone()[0] == "sending"
+    monkeypatch.setattr(self_heal, "_settle", settle)
+    step(settings, clock, 6, n=4, offline=(1,))
+    with _db(settings) as db:
+        assert db.execute("SELECT status FROM nvr_changes WHERE kind = 'camera_reboot'").fetchone()[0] == "unknown"
+    assert {e[1] for e in events(settings, cams[0]["id"]) if e[0] == "reboot"} == {"unknown"}
+    nw = audits(settings, "nvr.write")
+    assert [a["details"]["phase"] for a in nw] == ["sent", "reconciled"] and nw[1]["details"]["result"] == "unknown"
+
+
+def test_review_9_a_wall_clock_jump_never_shortens_a_wait(settings, app, fake, clock):
+    """Finding 9: a forward jump right after a restart - the pass is held, and the verdict and the next restart wait on the monotonic clock."""
+    _cams(app, 4)
+    enable(app)
+    to_first_restart(settings, clock, n=4, offline=(1,))
+    assert len(fake.requests) == 1
+    clock.jump(60)
+    out = step(settings, clock, 1, n=4, offline=(1,))
+    assert out["clock"] == 1 and len(fake.requests) == 1, "the pass that sees the jump is held"
+    for _ in range(8):  # 9 monotonic minutes after the restart (the wall clock says more than an hour)
+        step(settings, clock, 1, n=4, offline=(1,))
+    assert len(fake.requests) == 1
+    step(settings, clock, 1, n=4, offline=(1,))
+    assert len(fake.requests) == 2, "10 monotonic minutes: the verdict, then attempt 2"
+
+
+def test_review_9_a_clock_that_went_back_holds_until_it_passes_the_history(settings, app, fake, clock):
+    _cams(app, 4)
+    enable(app)
+    to_first_restart(settings, clock, n=4, offline=(1,))
+    clock.jump(-60)
+    assert step(settings, clock, 1, n=4, offline=(1,))["clock"] == 1
+    assert step(settings, clock, 1, n=4, offline=(1,))["clock"] == 1, "the history is in the future of this clock"
+    hl = _health(app)
+    assert hl["status"] == "warn" and hl["meta"]["clock_behind"] is True
+    assert len(fake.requests) == 1
+
+
+def test_review_9_a_restart_counts_while_either_clock_says_so(settings, app, fake, clock):
+    cams = _cams(app, 4)
+    enable(app)
+    to_first_restart(settings, clock, n=4, offline=(1,))
+    conn = _db(settings)
+    jumped = self_heal.Clk(clock.now + dt.timedelta(hours=25), clock.mono + 60, self_heal.boot_id())
+    assert self_heal.count_attempts(conn, jumped, self_heal.DAY_S, cams[0]["id"]) == 1, "the wall clock says 25 h, the monotonic one 1 minute"
+    other_boot = self_heal.Clk(clock.now + dt.timedelta(hours=25), clock.mono + 60, "another-boot")
+    assert self_heal.count_attempts(conn, other_boot, self_heal.DAY_S, cams[0]["id"]) == 0
+    assert self_heal.since_restart(conn, cams[0]["id"], jumped) == 60
+    conn.close()
+
+
+def test_review_10_the_opt_out_list_is_changed_never_replaced(settings, app, monkeypatch):
+    """Finding 10: a stale screen adds / removes its own cameras; a camera someone else opted out stays out. Note 14: over the limit = 422,
+    and a stored list is never cut."""
+    cams = _cams(app, 3)
+    enable(app)
+    assert app.put(f"{API}/cameras/{cams[0]['id']}/self-heal", json={"excluded": True}).status_code == 200  # admin B, in the drawer
+    st = app.put(f"{API}/self-heal", json={"exclude_add": [cams[1]["id"]]}).json()  # admin A's screen never knew about camera 1
+    assert st["values"]["excluded"] == sorted([cams[0]["id"], cams[1]["id"]])
+    st = app.put(f"{API}/self-heal", json={"exclude_remove": [cams[1]["id"]]}).json()
+    assert st["values"]["excluded"] == [cams[0]["id"]]
+    assert app.put(f"{API}/self-heal", json={"excluded": []}).status_code == 422, "the whole list is never sent"
+    monkeypatch.setattr(self_heal, "EXCLUDED_MAX", 1)
+    r = app.put(f"{API}/self-heal", json={"exclude_add": [cams[2]["id"]]})
+    assert r.status_code == 422 and r.json()["code"] == "validation"
+    with Database(settings.db_path).connection() as conn:
+        self_heal._store_settings(conn, {**self_heal.read_settings(conn), "excluded": [c["id"] for c in cams]})
+        assert self_heal.read_settings(conn)["excluded"] == sorted(c["id"] for c in cams), "never cut: a camera left out stays out"
+
+
+def test_review_11_newest_drop_first_and_the_count_for_the_dialog(settings, app, fake, clock):
+    """Finding 11: the site budget goes to the newest drop first; GET /self-heal says how many cameras are offline right now."""
+    cams = _cams(app, 6)
+    assert app.get(f"{API}/self-heal").json()["offline_now"] == 0
+    enable(app, site_per_hour=1)
+    for k, cam in (("sh-a", cams[0]), ("sh-b", cams[1])):
+        playback.REGISTRY.sessions[k] = SimpleNamespace(camera_id=cam["id"], state="streaming")
+    try:
+        see(clock, n=6, offline=(1,))
+        run(settings)
+        for _ in range(3):
+            step(settings, clock, 5, n=6, offline=(1,))
+        for _ in range(3):
+            step(settings, clock, 5, n=6, offline=(1, 2))  # camera 2 dropped 20 minutes after camera 1
+        assert fake.requests == [] and app.get(f"{API}/self-heal").json()["offline_now"] == 2
+    finally:
+        playback.REGISTRY.sessions.pop("sh-a", None)
+        playback.REGISTRY.sessions.pop("sh-b", None)
+    step(settings, clock, 1, n=6, offline=(1, 2))
+    assert fake.channels() == [2], "the fresh drop first; the older one waits for the next hour"
+
+
+def test_review_12_the_resolution_says_why(settings, app, fake, clock):
+    """Finding 12: "the camera is back" only when it is; turning off and opting out say so."""
+    cams = _cams(app, 6)
+    enable(app, attempts_per_day=1)
+    to_first_restart(settings, clock, n=6, offline=(1, 2))
+    step(settings, clock, 10, n=6, offline=(1, 2))
+    step(settings, clock, 1, n=6, offline=(2,))  # camera 1 answers
+    assert app.put(f"{API}/cameras/{cams[1]['id']}/self-heal", json={"excluded": True}).status_code == 200
+    to_first_restart(settings, clock, n=6, offline=(3,))
+    step(settings, clock, 10, n=6, offline=(3,))
+    assert row(settings, cams[2]["id"])["state"] == "escalated"
+    assert app.put(f"{API}/self-heal", json={"enabled": False}).status_code == 200
+    with _db(settings) as db:
+        got = {r["subject_id"]: r["resolution"] for r in db.execute("SELECT subject_id, resolution FROM notifications WHERE source = 'camera.self_heal'")}
+    assert got == {cams[0]["id"]: "camera_back", cams[1]["id"]: "camera_excluded", cams[2]["id"]: "self_heal_off"}
+    from smplwise.services.notify_delivery_lang import resolve_text_in
+
+    assert resolve_text_in("camera.self_heal", self_heal.FORGET_WHY["off"][1], "en") == "Automatic camera restart was turned off"
+
+
+def test_review_13_a_channel_the_device_said_nothing_about_is_never_offline(settings, app, fake, clock):
+    """Finding 13: a missing `<online>` is no evidence on the self-heal path; every other caller reads it as before."""
+    from smplwise.services.recorders import hikvision
+
+    cams = _cams(app, 4)
+    enable(app)
+    for minutes in (0, 5, 5, 5, 5):
+        clock.advance(minutes)
+        see(clock, n=4, unstated=(1,))
+        run(settings)
+    assert fake.requests == [] and row(settings, cams[0]["id"]) is None
+    assert recorder_health.channel_connected("nvr-1", 1, clock.now.timestamp(), 60) is False, "the generic reading is unchanged"
+    xml = "<InputProxyChannelStatusList><InputProxyChannelStatus><id>1</id></InputProxyChannelStatus></InputProxyChannelStatusList>"
+    assert hikvision.parse_channel_online(xml) == {1: False} and hikvision.parse_channel_states(xml) == {1: None}
+
+
+def test_review_notes_the_guard_list_holds_the_migration_number():
+    """Note 14: renumbering the migration must change db.GUARDED_MIGRATIONS with it."""
+    from smplwise import db as dbmod
+
+    files = sorted(f.name for f in dbmod.MIGRATIONS_DIR.glob("*_self_heal.sql"))
+    assert len(files) == 1 and files[0][:4] in dbmod.GUARDED_MIGRATIONS, files

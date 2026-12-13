@@ -55,7 +55,10 @@ class SelfHealIn(_Body):
     quiet_enabled: StrictBool = False
     quiet_start: str = Field(default="22:00", pattern=sh.TIME_RE)
     quiet_end: str = Field(default="07:00", pattern=sh.TIME_RE)
-    excluded: list[CameraId] = Field(default_factory=list, max_length=sh.EXCLUDED_MAX)
+    exclude_add: list[CameraId] = Field(default_factory=list, max_length=sh.EXCLUDED_MAX)
+    """Cameras to leave out of the automatic restart (added to the stored list - never a replacement of it)."""
+    exclude_remove: list[CameraId] = Field(default_factory=list, max_length=sh.EXCLUDED_MAX)
+    """Cameras to put back (removed from the stored list)."""
     ticket_department_id: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None = None
 
 
@@ -65,6 +68,10 @@ class SelfHealCameraIn(_Body):
 
 def _can_edit(conn: sqlite3.Connection, principal: Principal) -> bool:
     return all(authorize(conn, principal, p, INSTALLATION).allowed for p in sh.EDIT_PERMISSIONS)
+
+
+def _show_actor(conn: sqlite3.Connection, principal: Principal) -> bool:
+    return authorize(conn, principal, "system.configure", INSTALLATION).allowed
 
 
 def _require_edit(conn: sqlite3.Connection, principal: Principal) -> None:
@@ -83,7 +90,8 @@ def _camera(conn: sqlite3.Connection, camera_id: str) -> sqlite3.Row:
 def get_state(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The policy, what each recorder allows, the cameras the reader sees and the counts. Nothing is sent to a device."""
     _may_read(conn, principal)
-    return sh.state_view(conn, settings_of(request), visible=camera_scope(conn, principal, READ_SCOPE).allows, can_edit=_can_edit(conn, principal))
+    return sh.state_view(conn, settings_of(request), visible=camera_scope(conn, principal, READ_SCOPE).allows, can_edit=_can_edit(conn, principal),
+                         show_actor=_show_actor(conn, principal))
 
 
 @router.put("/self-heal", **wire(W.SelfHealState))
@@ -93,7 +101,7 @@ def put_state(body: SelfHealIn, request: Request, principal: Principal = Depends
     _require_edit(conn, principal)
     changes = {k: getattr(body, k) for k in body.model_fields_set if k != "confirm"}
     sh.save_settings(conn, principal, changes, confirm=body.confirm, request_id=_rid(request))
-    return sh.state_view(conn, settings_of(request), visible=camera_scope(conn, principal, READ_SCOPE).allows, can_edit=True)
+    return sh.state_view(conn, settings_of(request), visible=camera_scope(conn, principal, READ_SCOPE).allows, can_edit=True, show_actor=True)
 
 
 @router.get("/self-heal/history", **wire(W.SelfHealHistory))

@@ -13,8 +13,9 @@ export type SelfHealRange = Wire.SelfHealRange;
 export type HoldReason = NonNullable<Wire.SelfHealCamera['hold_reason']>;
 export type CameraState = Wire.SelfHealCamera['state'];
 
-/** A partial change; turning the feature ON needs `confirm: true` (the dialog was answered), turning it off never asks. */
-export type SelfHealChanges = Partial<SelfHealValues> & { confirm?: boolean };
+/** A partial change; turning the feature ON needs `confirm: true` (the dialog was answered), turning it off never asks. The opted-out
+ * cameras change by `exclude_add` / `exclude_remove` only - never by sending the whole list (a stale screen would undo someone else's). */
+export type SelfHealChanges = Partial<Omit<SelfHealValues, 'excluded'>> & { confirm?: boolean; exclude_add?: string[]; exclude_remove?: string[] };
 
 const enc = encodeURIComponent;
 

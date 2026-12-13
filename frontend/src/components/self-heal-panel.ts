@@ -13,7 +13,7 @@ import {
 } from '../api/self-heal';
 import { confirmDialog } from './confirm-dialog';
 import {
-  confirmLines, eventView, holdText, numError, quietError, recorderNotes, stateTone, statusText, summaryText, type Tone,
+  confirmLines, draftChanges, eventView, holdText, numError, quietError, recorderNotes, stateTone, statusText, summaryText, type Tone,
 } from './self-heal-logic';
 import { toggled } from './toggle-value';
 import { tr } from '../i18n/msg/components';
@@ -155,17 +155,18 @@ export class SelfHealPanel extends LitElement {
     const v = this.values!;
     const ok = await confirmDialog({
       heading: tr('להפעיל אתחול אוטומטי של מצלמות?'),
-      body: html`<ul>${confirmLines(v, st.tickets.module_on).map((l) => html`<li>${l}</li>`)}</ul>`,
+      body: html`<ul>${confirmLines(v, st.tickets.module_on, st.offline_now).map((l) => html`<li>${l}</li>`)}</ul>`,
       confirmLabel: tr('הפעל'),
       focusCancel: true,
     });
     if (!ok || !this.st) return;
-    if (await this.send({ ...this.draft, enabled: true, confirm: true }, tr('האתחול האוטומטי פעיל'))) this.draft = {};
+    if (await this.send({ ...draftChanges(this.draft, this.st.values.excluded), enabled: true, confirm: true }, tr('האתחול האוטומטי פעיל'))) this.draft = {};
   }
 
   private async save() {
     if (!this.dirty || this.invalid || this.busy) return;
-    if (await this.send({ ...this.draft }, tr('נשמר'))) this.draft = {};
+    if (!this.st) return;
+    if (await this.send(draftChanges(this.draft, this.st.values.excluded), tr('נשמר'))) this.draft = {};
   }
 
   private renderNums(v: SelfHealValues, st: SelfHealState, ro: boolean) {

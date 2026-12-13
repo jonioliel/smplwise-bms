@@ -15,7 +15,9 @@ SelfHealCameraState = Literal["none", "offline", "rebooting", "escalated"]
 """none = no fault the engine is following (online, or never seen offline); offline = counting / waiting; rebooting = a restart was
 sent and its verdict is due at `verify_after`; escalated = it gave up (ticket / notification) until the camera comes back."""
 SelfHealHoldReason = Literal["not_supported", "writes_off", "mass_outage", "recorder_busy", "recently_rebooted", "quiet_hours", "in_use", "site_cap",
-                             "recorder_offline", "no_reading"]
+                             "recorder_offline", "no_reading", "few_readings", "send_backoff", "escalated_recently"]
+"""few_readings = the time passed but fewer than 3 health readings showed the camera offline; send_backoff = a command to its recorder
+could not be sent, the recorder is waited for; escalated_recently = it was already handed over in the last 24 hours (no new notice)."""
 SelfHealEventKind = Literal["reboot", "not_recovered", "recovered", "escalated", "held"]
 
 
@@ -95,23 +97,30 @@ class SelfHealEngine(WireModel):
 
 
 class SelfHealLimits(WireModel):
-    """The fixed safety limits (not settings): a mass outage, the history kept, the observation gap that restarts the clock."""
+    """The fixed safety limits (not settings): a mass outage, the history kept, the reading gap that restarts the clock, the readings a
+    restart needs, the correlation rule (that many cameras dropping within that many seconds of each other are one event)."""
     mass_min: int
     mass_share: Num
     keep_days: int
     gap_s: int
+    min_readings: int
+    correlation_min: int
+    correlation_s: int
 
 
 class SelfHealState(WireModel):
     values: SelfHealValues
     ranges: SelfHealRanges
     enabled_by: str | None
+    """Who turned it on - only for a caller with `system.configure` (None otherwise)."""
     enabled_at: str | None
     can_edit: bool
     tickets: SelfHealTickets
     recorders: list[SelfHealRecorder]
     cameras: list[SelfHealCameraRow]
     summary: SelfHealSummary
+    offline_now: int
+    """Watched cameras the recorder health check shows disconnected right now (the confirmation dialog says how many)."""
     engine: SelfHealEngine
     limits: SelfHealLimits
 
@@ -131,7 +140,8 @@ class SelfHealEvent(WireModel):
     attempt: int | None
     ticket_number: int | None
     detail: str | None
-    """escalated: the ticket outcome (created / absorbed / tickets_off / no_department / failed)."""
+    """escalated: the ticket outcome (created / absorbed / tickets_off / no_department / failed), or repeat (already handed over in the last
+    24 hours: no notification, no ticket)."""
 
 
 class SelfHealHistory(WireModel):

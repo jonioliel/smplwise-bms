@@ -10,7 +10,7 @@ export interface SelfHealCamera {
   supported: boolean;
   writes_enabled: boolean;
   state: "escalated" | "none" | "offline" | "rebooting";
-  hold_reason: "in_use" | "mass_outage" | "no_reading" | "not_supported" | "quiet_hours" | "recently_rebooted" | "recorder_busy" | "recorder_offline" | "site_cap" | "writes_off" | null;
+  hold_reason: "escalated_recently" | "few_readings" | "in_use" | "mass_outage" | "no_reading" | "not_supported" | "quiet_hours" | "recently_rebooted" | "recorder_busy" | "recorder_offline" | "send_backoff" | "site_cap" | "writes_off" | null;
   offline_since: string | null;
   attempts: number;
   attempts_24h: number;
@@ -28,7 +28,7 @@ export interface SelfHealCameraRow {
   excluded: boolean;
   supported: boolean;
   state: "escalated" | "none" | "offline" | "rebooting";
-  hold_reason: "in_use" | "mass_outage" | "no_reading" | "not_supported" | "quiet_hours" | "recently_rebooted" | "recorder_busy" | "recorder_offline" | "site_cap" | "writes_off" | null;
+  hold_reason: "escalated_recently" | "few_readings" | "in_use" | "mass_outage" | "no_reading" | "not_supported" | "quiet_hours" | "recently_rebooted" | "recorder_busy" | "recorder_offline" | "send_backoff" | "site_cap" | "writes_off" | null;
 }
 
 export interface SelfHealDepartment {
@@ -61,12 +61,18 @@ export interface SelfHealHistory {
   next_before: string | null;
 }
 
-/** The fixed safety limits (not settings): a mass outage, the history kept, the observation gap that restarts the clock. */
+/**
+ * The fixed safety limits (not settings): a mass outage, the history kept, the reading gap that restarts the clock, the readings a
+ * restart needs, the correlation rule (that many cameras dropping within that many seconds of each other are one event).
+ */
 export interface SelfHealLimits {
   mass_min: number;
   mass_share: number;
   keep_days: number;
   gap_s: number;
+  min_readings: number;
+  correlation_min: number;
+  correlation_s: number;
 }
 
 export interface SelfHealRange {
@@ -100,6 +106,7 @@ export interface SelfHealState {
   recorders: SelfHealRecorder[];
   cameras: SelfHealCameraRow[];
   summary: SelfHealSummary;
+  offline_now: number;
   engine: SelfHealEngine;
   limits: SelfHealLimits;
 }

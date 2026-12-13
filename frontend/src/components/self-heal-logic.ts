@@ -1,7 +1,7 @@
 // SELF-HEAL-2660 (ideas page 12.12, idea 3): the words of "מצלמה שנפלה חוזרת לבד" (self-heal-panel.ts, self-heal-camera.ts), pure so the
 // unit spec reads them without a browser. Honest wording, as in the manual restart: the recorder "accepted" a restart command ("נשלחה"),
 // it never "restarted" the camera; a lost answer is "לא ידוע". What the system did by itself is said as such ("המערכת ...").
-import type { CameraState, HoldReason, SelfHealCamera, SelfHealEvent, SelfHealRange, SelfHealState, SelfHealSummary } from '../api/self-heal';
+import type { CameraState, HoldReason, SelfHealCamera, SelfHealChanges, SelfHealEvent, SelfHealRange, SelfHealState, SelfHealSummary, SelfHealValues } from '../api/self-heal';
 import { reasonText, resultText } from './recorder-reboot-logic';
 import { tr } from '../i18n/msg/components';
 
@@ -18,7 +18,7 @@ export function holdText(reason: HoldReason | string | null | undefined): string
     case 'writes_off':
       return tr('שינויים במקליט כבויים בהגדרות החיבור');
     case 'mass_outage':
-      return tr('כמה מצלמות של אותו מקליט נפלו יחד · כנראה תקלת רשת או חשמל, לא מאתחלים');
+      return tr('כמה מצלמות נפלו יחד · כנראה תקלת רשת או חשמל, לא מאתחלים');
     case 'recorder_busy':
       return tr('המקליט עצמו מופעל מחדש');
     case 'recently_rebooted':
@@ -33,6 +33,12 @@ export function holdText(reason: HoldReason | string | null | undefined): string
       return tr('המקליט לא זמין · לא שופטים מצלמה כשהמקליט עצמו לא עונה');
     case 'no_reading':
       return tr('אין קריאה עדכנית מהמקליט');
+    case 'few_readings':
+      return tr('ממתין לבדיקות נוספות של המקליט');
+    case 'send_backoff':
+      return tr('הפקודה למקליט לא נשלחה · ממתין לפני ניסיון נוסף');
+    case 'escalated_recently':
+      return tr('כבר הועברה לטיפול ב־24 השעות האחרונות');
     default:
       return tr('ממתין לפני אתחול');
   }
@@ -65,6 +71,8 @@ export function ticketText(outcome: string | null | undefined, number: number | 
       return tr('לא נבחרה מחלקה · נשלחה התראה בלבד');
     case 'failed':
       return tr('הקריאה לא נפתחה · נשלחה התראה');
+    case 'repeat':
+      return tr('כבר הועברה לטיפול ב־24 השעות האחרונות · בלי התראה נוספת');
     default:
       return '';
   }
@@ -119,7 +127,9 @@ export function stateLine(state: CameraState, hold: HoldReason | null, attempts:
     case 'rebooting':
       return { text: tr('נשלח אתחול ({n} מתוך {k}) · בודק אם חזרה', { n: attempts, k: perDay }), tone: 'warn' };
     case 'escalated':
-      return { text: tr('לא חזרה אחרי אתחול · הועבר לטיפול'), tone: 'err' };
+      return hold === 'escalated_recently'
+        ? { text: tr('נפלה שוב · כבר הועברה לטיפול ב־24 השעות האחרונות'), tone: 'err' }
+        : { text: tr('לא חזרה אחרי אתחול · הועבר לטיפול'), tone: 'err' };
     default:
       return { text: tr('פעיל · מצלמה שמנותקת יותר מ־{m} דק׳ תאותחל אוטומטית', { m: offlineMin }), tone: 'ok' };
   }
@@ -168,15 +178,37 @@ export function quietError(enabled: boolean, start: string, end: string): string
   return start === end ? tr('שעת ההתחלה והסיום זהות') : '';
 }
 
-/** The lines of the "turn on" confirmation. */
-export function confirmLines(v: Pick<SelfHealState['values'], 'offline_min' | 'verify_min' | 'attempts_per_day' | 'site_per_hour'>, ticketsOn: boolean): string[] {
+/** The lines of the "turn on" confirmation: how many cameras are offline right now (they are the first the system will act on), and
+ * that the restart through the recorder of a disconnected camera is not yet verified on a real recorder. */
+export function confirmLines(v: Pick<SelfHealState['values'], 'offline_min' | 'verify_min' | 'attempts_per_day' | 'site_per_hour'>, ticketsOn: boolean,
+  offlineNow: number): string[] {
   return [
-    tr('מצלמה שמנותקת יותר מ־{m} דק׳ תקבל פקודת אתחול דרך המקליט. לכמה דקות אין ממנה לייב והקלטה.', { m: v.offline_min }),
+    offlineNow === 0
+      ? tr('כרגע אין מצלמות מנותקות.')
+      : offlineNow === 1
+        ? tr('מצלמה אחת מנותקת כרגע. היא הראשונה שהמערכת תטפל בה.')
+        : tr('{n} מצלמות מנותקות כרגע. הן הראשונות שהמערכת תטפל בהן.', { n: offlineNow }),
+    tr('מצלמה שהמקליט מדווח שהיא מנותקת לפחות {m} דק׳, בשלוש בדיקות לפחות, תקבל פקודת אתחול דרך המקליט. לכמה דקות אין ממנה לייב והקלטה.', { m: v.offline_min }),
     tr('עד {k} אתחולים למצלמה ב־24 שעות, ועד {h} באתר בשעה. אחרי כל אתחול ממתינים {w} דק׳ לבדוק אם חזרה.', { k: v.attempts_per_day, h: v.site_per_hour, w: v.verify_min }),
     tr('לא מאתחלים כשהמקליט לא זמין, כשכמה מצלמות נפלו יחד, בשעות שקטות, או בזמן צפייה בהקלטה או ייצוא.'),
     ticketsOn ? tr('אם לא עזר: נשלחת התראה ונפתחת קריאת שירות אחת למצלמה.') : tr('אם לא עזר: נשלחת התראה.'),
     tr('כל פקודה נרשמת ביומן השינויים ובאודיט. אפשר לכבות בכל רגע.'),
+    tr('עדיין לא נבדק על מקליט אמיתי שהמקליט מעביר אתחול למצלמה שהוא מדווח שהיא מנותקת. אם המקליט ידחה את הפקודה, המצלמה תועבר לטיפול מיד.'),
   ];
+}
+
+/** The draft as the server takes it: the opted-out cameras as what was added and what was removed against the list the screen loaded
+ * (a camera someone else left out meanwhile stays out). */
+export function draftChanges(draft: Partial<SelfHealValues>, loaded: readonly string[]): SelfHealChanges {
+  const { excluded, ...rest } = draft;
+  const out: SelfHealChanges = { ...rest };
+  if (excluded) {
+    const add = excluded.filter((id) => !loaded.includes(id));
+    const remove = loaded.filter((id) => !excluded.includes(id));
+    if (add.length) out.exclude_add = add;
+    if (remove.length) out.exclude_remove = remove;
+  }
+  return out;
 }
 
 /** The tone of a camera row's state chip. */

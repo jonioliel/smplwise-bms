@@ -2473,5 +2473,6 @@
 "שעת ההתחלה ושעת הסיום של השעות השקטות זהות.": "The quiet hours start and end at the same time.",
 "המחלקה שנבחרה אינה קיימת או אינה פעילה.": "The chosen department does not exist or is not active.",
 "יותר מדי מצלמות ברשימה.": "Too many cameras in the list.",
-"אחת המצלמות ברשימה אינה קיימת.": "One of the cameras in the list does not exist."
+"אחת המצלמות ברשימה אינה קיימת.": "One of the cameras in the list does not exist.",
+"אותה מצלמה גם נוספה וגם הוסרה מהרשימה.": "The same camera was both added to and removed from the list."
 }

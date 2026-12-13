@@ -305,17 +305,36 @@ def fresh(state: RecState, interval_s: int, now_ts: float) -> bool:
     return state.checked_at is not None and now_ts - state.checked_at <= STALE_PASSES * interval_s + 5
 
 
-def recorder_reachable(recorder_id: str, now_ts: float | None = None, interval_s: int | None = None) -> bool | None:
-    """SELF-HEAL-2660: the poller's FRESH verdict on the recorder itself - True answered, False unreachable, None no fresh check (never
-    polled, or the last check is older than STALE_PASSES intervals). Cache only, no device I/O."""
-    now_ts = now_ts or _now_ts()
+def channel_evidence(recorder_id: str, channel: int, now_ts: float, interval_s: int) -> tuple[str, float | None]:
+    """SELF-HEAL-2660: the poller's last word on one channel, for a decision that may restart the camera - (verdict, the reading's own
+    time). online | offline (the recorder ANSWERED and the device SAID the channel is not connected) | recorder_offline (the last fresh
+    check found the recorder unreachable; the time is that check's) | no_reading (no fresh check, no channel list, the channel is not in
+    it, or the device did not say - a missing `<online>` is never "offline" here). Cache only, no device I/O. The caller judges the
+    reading's age and counts each reading once (by its time)."""
     with _LOCK:
         st = STORE.get(recorder_id)
         if st is None or st.checked_at is None or st.reachable is None:
-            return None
-        if now_ts - st.checked_at > STALE_PASSES * (interval_s or THRESHOLDS["interval_s"][0]) + 5:
-            return None
-        return bool(st.reachable)
+            return "no_reading", None
+        limit = STALE_PASSES * (interval_s or THRESHOLDS["interval_s"][0]) + 5
+        if now_ts - st.checked_at > limit:
+            return "no_reading", None
+        if not st.reachable:
+            return "recorder_offline", st.checked_at
+        if st.reading is None or st.reading.channels is None or st.reading_at is None or now_ts - st.reading_at > limit:
+            return "no_reading", None
+        for ch in st.reading.channels:
+            if ch.channel == channel:
+                if ch.connected is None or not ch.stated:
+                    return "no_reading", st.reading_at
+                return ("online" if ch.connected else "offline"), st.reading_at
+    return "no_reading", None
+
+
+def reading_after(recorder_id: str, after_ts: float) -> bool:
+    """SELF-HEAL-2660: the poller found the recorder answering in a check made after `after_ts` (cache only)."""
+    with _LOCK:
+        st = STORE.get(recorder_id)
+        return bool(st is not None and st.reachable and st.checked_at is not None and st.checked_at > after_ts)
 
 
 def channel_connected(recorder_id: str, channel: int, now_ts: float | None = None, interval_s: int | None = None) -> bool | None:

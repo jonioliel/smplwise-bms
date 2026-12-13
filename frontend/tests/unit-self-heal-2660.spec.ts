@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { HoldReason, SelfHealCamera, SelfHealEvent, SelfHealState, SelfHealSummary } from '../src/api/self-heal';
 import {
-  cameraLine, confirmLines, escalationText, eventView, holdText, numError, quietError, recorderNotes, stateLine, stateTone, statusText, summaryText,
+  cameraLine, confirmLines, draftChanges, escalationText, eventView, holdText, numError, quietError, recorderNotes, stateLine, stateTone, statusText, summaryText,
   ticketText,
 } from '../src/components/self-heal-logic';
 import { en } from '../src/i18n/lang/en/i18n/msg/components';
@@ -17,7 +17,8 @@ import { en } from '../src/i18n/lang/en/i18n/msg/components';
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const read = (f: string) => readFileSync(path.join(SRC, f), 'utf8');
 
-const HOLDS: HoldReason[] = ['not_supported', 'writes_off', 'mass_outage', 'recorder_busy', 'recently_rebooted', 'quiet_hours', 'in_use', 'site_cap', 'recorder_offline', 'no_reading'];
+const HOLDS: HoldReason[] = ['not_supported', 'writes_off', 'mass_outage', 'recorder_busy', 'recently_rebooted', 'quiet_hours', 'in_use', 'site_cap', 'recorder_offline', 'no_reading',
+  'few_readings', 'send_backoff', 'escalated_recently'];
 
 const cam = (over: Partial<SelfHealCamera> = {}): SelfHealCamera => ({
   camera_id: 'c1', enabled: true, excluded: false, supported: true, writes_enabled: true, state: 'none', hold_reason: null, offline_since: null, attempts: 0,
@@ -142,16 +143,36 @@ test.describe('the card', () => {
     expect(quietError(true, '', '07:00')).toBe('שעה בצורה HH:MM');
   });
 
-  test('the turn-on question says what happens, the limits, when it never acts, the ticket and the audit', () => {
+  test('the turn-on question says how many are offline now, what happens, the limits, when it never acts, the ticket, the audit, and what is not verified', () => {
     const v = { offline_min: 10, verify_min: 10, attempts_per_day: 2, site_per_hour: 4 };
-    const on = confirmLines(v, true);
-    expect(on).toHaveLength(5);
-    expect(on[0]).toContain('10 דק׳');
-    expect(on[1]).toContain('עד 2 אתחולים');
-    expect(on[1]).toContain('4 באתר');
-    expect(on[3]).toContain('קריאת שירות');
-    expect(on[4]).toContain('אודיט');
-    expect(confirmLines(v, false)[3]).not.toContain('קריאת');
+    const on = confirmLines(v, true, 3);
+    expect(on).toHaveLength(7);
+    expect(on[0]).toBe('3 מצלמות מנותקות כרגע. הן הראשונות שהמערכת תטפל בהן.');
+    expect(confirmLines(v, true, 1)[0]).toBe('מצלמה אחת מנותקת כרגע. היא הראשונה שהמערכת תטפל בה.');
+    expect(confirmLines(v, true, 0)[0]).toBe('כרגע אין מצלמות מנותקות.');
+    expect(on[1]).toContain('10 דק׳');
+    expect(on[1]).toContain('בשלוש בדיקות לפחות');
+    expect(on[2]).toContain('עד 2 אתחולים');
+    expect(on[2]).toContain('4 באתר');
+    expect(on[4]).toContain('קריאת שירות');
+    expect(on[5]).toContain('אודיט');
+    expect(on[6]).toContain('עדיין לא נבדק על מקליט אמיתי');
+    expect(confirmLines(v, false, 0)[4]).not.toContain('קריאת');
+  });
+
+  test('the draft goes to the server as added / removed cameras, never as the whole list', () => {
+    expect(draftChanges({ offline_min: 15 }, ['a'])).toEqual({ offline_min: 15 });
+    expect(draftChanges({ excluded: ['a', 'c'] }, ['a', 'b'])).toEqual({ exclude_add: ['c'], exclude_remove: ['b'] });
+    expect(draftChanges({ excluded: ['a'] }, ['a'])).toEqual({});
+    expect('excluded' in draftChanges({ excluded: [] }, ['a'])).toBe(false);
+  });
+
+  test('a repeat hand-over and the new waits have their own words', () => {
+    expect(holdText('few_readings')).toBe('ממתין לבדיקות נוספות של המקליט');
+    expect(holdText('send_backoff')).toContain('לא נשלחה');
+    expect(stateLine('escalated', 'escalated_recently', 0, 2, 10).text).toBe('נפלה שוב · כבר הועברה לטיפול ב־24 השעות האחרונות');
+    expect(eventView({ kind: 'escalated', result: null, reason: 'daily_cap', attempt: 0, ticket_number: null, detail: 'repeat' }).detail)
+      .toContain('בלי התראה נוספת');
   });
 });
 

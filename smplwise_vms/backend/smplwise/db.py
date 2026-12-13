@@ -52,7 +52,8 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 # verified by their objects at start-up, whatever schema_migrations says (Database.ensure_migration_objects); a column one of them adds
 # that is already there is not added again (Database.migrate). Review 2630 M4: 0232 / 0233 - the system note keys were 0232 on their
 # pilot branch (0233 at integration, 0232 is the camera rooms), so a database that ran the pilot records 232 without camera_rooms.
-# SELF-HEAL-2660: 0238 is a provisional number (the 2.64 / 2.65 rows take 0234-0237); guarded so a renumbering never skips its tables
+# SELF-HEAL-2660: 0238 (lead's migration plan 2026-12-13: 0237 RECORDING-CERT-2650, 0239 ALARM-PROCEDURE-2660); guarded so a renumbering
+# never skips its tables - tests/test_self_heal_2660.py checks this list holds the file's real number
 GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0238")
 # one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
 _ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
