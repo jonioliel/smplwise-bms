@@ -149,6 +149,15 @@ WRITES_ASIDE_HERE = {
     f"GET {API}/wall/frame/{{photo_id}}",
     f"GET {API}/wall/states",
 }
+# RELEASE-2640-PREGATE-FIX: two more read routes that record one audit row on success (the AUDITS_ON_SUCCESS case above). They
+# render a PDF first; where the PDF engine is missing (a Windows PC) they answer 503 before the audit and a held lock never shows,
+# where it is present (the Linux runner) the audit row waits for the lock like every route above. An audited PDF is never handed
+# out without its row (test_audited_pdf_routes_record_their_row_aside_and_never_hand_out_an_unaudited_pdf, below).
+AUDITED_PDFS = {
+    f"GET {API}/recording-proof/certificate.pdf": "recording_proof.certificate",
+    f"GET {API}/reports/handover.pdf": "reports.handover.pdf",
+}
+AUDITS_ON_SUCCESS |= set(AUDITED_PDFS)
 
 _ALLOW = _allowlist()
 # the behaviour check is about the request's READ connection: a GET route that takes neither request connection (a public
@@ -204,3 +213,78 @@ def test_converted_get_answers_while_the_write_lock_is_held(settings, monkeypatc
     assert own, f"{key}: the request opened no labelled request connection (the recorder missed it)"
     assert "write" not in own, f"{key} opened a WRITE request connection (auth.get_conn): {own}"
     assert r.status_code != 500, f"{key} -> {r.status_code}: {r.text[:300]}"
+
+
+@pytest.mark.parametrize("key", sorted(AUDITED_PDFS))
+def test_audited_pdf_routes_record_their_row_aside_and_never_hand_out_an_unaudited_pdf(settings, monkeypatch, key):
+    """RELEASE-2640-PREGATE-FIX: with a PDF engine on every machine (the renderers' test hook), the route reaches its audit row: it
+    reads on the request's READ connection and writes the row through the short side transaction (db.write_aside), never through a
+    write request connection. While another connection holds the write lock the row cannot be written, and the PDF is not handed
+    out (a retryable database_busy) - the reason these routes are AUDITS_ON_SUCCESS and the audit is not written fire-and-forget."""
+    from fastapi.testclient import TestClient
+
+    from smplwise import db as db_mod
+    from smplwise.db import Database
+    from smplwise.services import building_report_pdf, site_handover_pdf
+
+    building_report_pdf.set_renderer(lambda model: b"%PDF-1.7 test")
+    site_handover_pdf.set_renderer(lambda model, pictures: b"%PDF-1.7 test")
+    try:
+        app = create_app(settings)
+        c = TestClient(app)
+        assert c.get(f"{API}/me").status_code == 200
+        db = app.state.db
+        url = key.split(" ", 1)[1]
+        action = AUDITED_PDFS[key]
+
+        def rows() -> int:
+            with db.connection(mode="read") as conn:
+                return conn.execute("SELECT COUNT(*) FROM audit_log WHERE action = ?", (action,)).fetchone()[0]
+
+        opened: list[tuple[str, str | None]] = []
+        asides: list[str | None] = []
+        original, original_aside = Database.connection, Database.write_aside
+
+        def recording(self, mode="write", label=None, durable=True):
+            opened.append((mode, label))
+            return original(self, mode=mode, label=label, durable=durable)
+
+        def aside(self, label=None, wait_s=None, priority=False):
+            asides.append(label)
+            return original_aside(self, label=label, wait_s=wait_s, priority=priority)
+
+        monkeypatch.setattr(Database, "connection", recording)
+        monkeypatch.setattr(Database, "write_aside", aside)
+        r = c.get(url)
+        monkeypatch.setattr(Database, "connection", original)
+        monkeypatch.setattr(Database, "write_aside", original_aside)
+        assert r.status_code == 200 and r.content.startswith(b"%PDF") and r.headers["content-type"] == "application/pdf", r.text[:300]
+        own = [m for m, label in opened if label == key]
+        assert own and "write" not in own, f"{key}: request connections {own}"
+        assert asides, f"{key}: the audit row was not written through db.write_aside"
+        assert rows() == 1
+
+        # the held lock: the row cannot be written within the (shortened) wait, so the PDF stays inside
+        monkeypatch.setattr(db_mod, "BUSY_TIMEOUT_S", 1.0)
+        held, release = threading.Event(), threading.Event()
+
+        def writer():
+            with db.connection(label="test holder") as conn:
+                conn.execute("INSERT INTO settings(key, value) VALUES ('readconn_hold', '1')")
+                held.set()
+                release.wait(60)
+
+        t = threading.Thread(target=writer, daemon=True)
+        t.start()
+        assert held.wait(30)
+        try:
+            r = c.get(url)
+        finally:
+            release.set()
+            t.join(30)
+        assert r.status_code == 500 and r.json()["code"] == "database_busy" and r.json()["retryable"] is True, r.text[:300]
+        assert not r.content.startswith(b"%PDF")
+        assert rows() == 1, "no second row: the refused download was not recorded as delivered"
+    finally:
+        building_report_pdf.set_renderer(None)
+        site_handover_pdf.set_renderer(None)
