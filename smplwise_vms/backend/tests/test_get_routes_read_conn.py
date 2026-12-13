@@ -154,10 +154,13 @@ WRITES_ASIDE_HERE = {
 # where it is present (the Linux runner) the audit row waits for the lock like every route above. An audited PDF is never handed
 # out without its row (test_audited_pdf_routes_record_their_row_aside_and_never_hand_out_an_unaudited_pdf, below).
 AUDITED_PDFS = {
-    f"GET {API}/recording-proof/certificate.pdf": "recording_proof.certificate",
     f"GET {API}/reports/handover.pdf": "reports.handover.pdf",
 }
-AUDITS_ON_SUCCESS |= set(AUDITED_PDFS)
+# RECORDING-CERT-2650 (2.64.0 train merge): stage 1's certificate.pdf now hands out the month's newest SIGNED certificate - 404
+# `certificate_not_issued` on a database without one (this test's), so it cannot render here. It still records one audit row on
+# success (`recording_certificate.download` through audit()'s write_aside on a read connection), so it stays AUDITS_ON_SUCCESS; the
+# download audit, also through this address, is tested in test_recording_certificate_2650.py.
+AUDITS_ON_SUCCESS |= set(AUDITED_PDFS) | {f"GET {API}/recording-proof/certificate.pdf"}
 
 _ALLOW = _allowlist()
 # the behaviour check is about the request's READ connection: a GET route that takes neither request connection (a public
