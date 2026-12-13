@@ -39520,10 +39520,10 @@
       "Branch pilot/PROVISION-H265-PROFILES-2640 (from release/2632-all), change note docs/changes/PROVISION-H265-PROFILES-2640.md, backend and frontend tests"
     ],
     "evidence": [
-      "2026-12-13 (PROVISION-H265-PROFILES-2640): Built on pilot/PROVISION-H265-PROFILES-2640 from origin/release/2632-all 2d186436f; not merged, no tag. Fakes only, no device write. PC runs: 28 backend test files touching the encoding path 2219 passed (new test_provision_h265_profiles_2640.py: 20); frontend encoding unit specs (5 files, new unit-nvr-h265-profiles-2640.spec.ts: 8) passed; app typecheck and eslint of the changed files clean. NOT_RUN: any real device write (the site test in the change note section 4 needs the owner's go), the full backend suite and the release gate. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-13 (PROVISION-H265-PROFILES-2640): Built on pilot/PROVISION-H265-PROFILES-2640 from origin/release/2632-all 2d186436f; head c9fe60ed1, not merged, no tag. Fakes only, no device write. PC runs: 28 backend test files touching the encoding path 2219 passed (new test_provision_h265_profiles_2640.py: 20); frontend encoding unit specs (5 files, new unit-nvr-h265-profiles-2640.spec.ts: 8) passed; app typecheck and eslint of the changed files clean. NOT_RUN: any real device write (the site test in the change note section 4 needs the owner's go), the full backend suite and the release gate. Acceptance test NOT_RUN as a catalog record."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "c9fe60ed1",
     "actual_cost_usd": null
   }
 ]
