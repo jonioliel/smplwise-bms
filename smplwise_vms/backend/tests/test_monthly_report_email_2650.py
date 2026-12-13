@@ -316,7 +316,7 @@ def test_a_new_section_joins_an_old_saved_choice_once_and_a_section_left_out_lat
     with db.connection() as conn:
         conn.execute("INSERT INTO settings(key, value) VALUES (?, ?)", (ic.SETTINGS_KEY, json.dumps({"report": {"sections": ["summary", "tickets", "doors"]}})))
         got = ic.load(conn)["report"]["sections"]
-        assert got == [s for s in ic.SECTIONS if s in {"summary", "tickets", "doors", *extra.EXTRA_SECTIONS}], got
+        assert got == [s for s in ic.SECTIONS if s in {"summary", "tickets", "doors", *extra.EXTRA_SECTIONS, "recording"}], got
         doc = ic.load(conn)
         doc["report"]["sections"] = [s for s in doc["report"]["sections"] if s != "water"]
         doc["report"]["known"] = list(ic.SECTIONS)  # saved by a screen that listed every section (review 11)

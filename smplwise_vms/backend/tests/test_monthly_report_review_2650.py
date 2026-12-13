@@ -40,7 +40,8 @@ from smplwise.services import insights_delivery as dl
 from smplwise.services import notify_email as ne
 
 w, box, db = base.w, base.box, base.db  # the fixtures of the feature's tests, reused
-NEW = ["costs", "water", "incidents", "uptime"]
+# the sections new in 2.64.0, in report order: this row's four and RECORDING-PROOF-2640's recording (2.64.0 train merge)
+NEW = [s for s in ic.SECTIONS if s not in ic.LEGACY_SECTIONS]
 FRONTEND = Path(__file__).resolve().parents[3] / "frontend" / "src"
 
 
