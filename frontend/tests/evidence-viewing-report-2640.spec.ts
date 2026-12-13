@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settle } from './helpers/settle';
 
 // VIEWING-REPORT-2640 (docs/changes/VIEWING-REPORT-2640.md), a mocked backend (page.route on api/v1), desktop and phone, Hebrew (RTL) and
 // English (LTR):
@@ -216,6 +217,7 @@ test.describe('VIEWING-REPORT-2640 camera viewing report', () => {
     await expect(vr.locator('[data-vr-table="lines"] [data-vr-kind]').first()).toBeVisible();
     await expect(vr.locator('[data-vr-table="lines"] [data-vr-row]')).toHaveCount(phone ? 4 : 8);
     // the kind chips sit on the table's own line; at most two rows of chips, and never a strip that scrolls sideways
+    await settle(page); // the tab switch has settled before the chips are measured
     const chips = await vr.locator('[data-vr-kind-chip]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     expect(new Set(chips).size, 'the four kind chips take one or two rows').toBeLessThanOrEqual(2);
     expect(await vr.locator('[data-vr-kinds]').evaluate((e) => getComputedStyle(e).overflowX), 'the chips never scroll').toBe('visible');
@@ -292,6 +294,7 @@ test.describe('VIEWING-REPORT-2640 camera viewing report', () => {
     // a Hebrew name in an English row is cut at its own reading end: the name's start stays on screen
     await expect(vr.locator('[data-vr-table="lines"] [part="vr-cut"]').first()).toHaveAttribute('dir', 'auto');
     await expect(vr.locator('[data-vr-table="lines"]')).toContainText('Start unknown');
+    await settle(page); // the tab switch has settled before the chips are measured
     const chips = await vr.locator('[data-vr-kind-chip]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     expect(new Set(chips).size, 'the English chips wrap to two rows at most').toBeLessThanOrEqual(2);
     await shot(page, `ready-lines-en-${info.project.name}`);

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
+import { settle } from './helpers/settle';
 import type { ShiftHandover } from '../src/api/shift-handover';
 
 // SHIFT-HANDOVER-2640 evidence: the REAL build of ביטחון › חי › משמרת against the wire contract of routers/shift_handover.py and
@@ -135,7 +136,10 @@ const shot = (page: Page, name: string) => page.screenshot({ path: path.join(OUT
 /** Below 1200 px the summary and the handover are two panes: pick one (a no-op on a wide screen). */
 async function pane(page: Page, p: 'summary' | 'handover') {
   const key = scr(page).locator(`[data-shift-panes] [data-pane="${p}"]`);
-  if (await key.isVisible()) await key.click();
+  if (await key.isVisible()) {
+    await key.click();
+    await settle(page); // the pane switch has settled before a caller measures the layout
+  }
 }
 /** How far each place that must never scroll overflows vertically (px): the document, the shell's main, the screen and the body of an
  * open sheet (nothing may scroll on a control screen, nor inside its sheets - review M3). */
