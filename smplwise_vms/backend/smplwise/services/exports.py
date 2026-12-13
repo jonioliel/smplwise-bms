@@ -915,7 +915,7 @@ class _ColourCheck:
         args = vendor_io.color_fix_ffmpeg_args(facts.codec) if self.fix and not read_only else []
         if args:
             self.fixed += 1
-            name = args[1].split("=", 1)[0]
+            name = vendor_io.color_fix_filter_name(facts.codec) or "?"  # the manifest names the rewriting filter, not the unit guard before it
             if name not in self.filters:
                 self.filters.append(name)
         return args

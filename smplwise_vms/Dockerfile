@@ -55,6 +55,6 @@ ENV SW_WWW_DIR=/app/www \
     PYTHONUNBUFFERED=1 \
     PYTHONFAULTHANDLER=1
 
-LABEL io.hass.version="2.63.1" io.hass.type="addon" io.hass.arch="amd64|aarch64"
+LABEL io.hass.version="2.63.2" io.hass.type="addon" io.hass.arch="amd64|aarch64"
 
 CMD [ "/run.sh" ]

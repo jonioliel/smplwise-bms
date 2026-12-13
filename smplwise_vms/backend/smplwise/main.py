@@ -150,6 +150,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # HEALTH-GO2RTC-FOLLOWUP-2431: the administrator's choice of video service takes precedence over the add-on option go2rtc_url (overlaid
     # before the NVR overlay, so every recorder inherits it); the option's own value is kept for "back to the add-on option"
     settings, app.state.go2rtc_option_url = video_services.apply_at_startup(app.state.db, settings)
+    from .services import go2rtc_applied
+
+    # NMC-VIDEO-2632: the source each of our go2rtc streams was last written with, kept across restarts, so an unchanged stream is never
+    # deleted and re-created (that cuts off its viewers); a file in the data folder, digests only
+    go2rtc_applied.attach(settings.data_dir)
     from .services import wiskey_camera
 
     wiskey_camera.apply_at_startup(app.state.db, settings)  # TKWISECRYPT: seal any plaintext per-station WisKey camera password

@@ -29,7 +29,7 @@ import httpx
 
 from ..config import Settings
 from ..errors import ApiError
-from . import redact
+from . import go2rtc_applied, redact
 from ..test_reset import register_reset
 
 log = logging.getLogger("smplwise.go2rtc")
@@ -190,6 +190,13 @@ class StreamInfo:
     video_codec: str | None = None
     # GO2RTC-STREAM-SYNC-2436: consumers attached now (viewers, a frame grab, a probe)
     consumers: int = 0
+    # FIX-2632-REVIEW: the stream's (single) producer is connected. go2rtc then reports the CONNECTION's `url`, not the configured
+    # source: for an `ffmpeg:` source the ffmpeg input alone (`rtsp://host/path`, no `ffmpeg:` prefix and no `#` parameter), for a
+    # native `rtsp://...#...` source the address without its `#` parameters (go2rtc 1.10.0: internal/exec setRemoteInfo, pkg/rtsp Dial)
+    connected: bool = False
+    # ... and, for an `ffmpeg:` source, the command go2rtc runs for it (the connection's `source`: `exec:ffmpeg ... -i <input> -bsf:v
+    # <chain> -c:v copy ...`); None for a native producer (no such key) and for an idle one. Memory only, never served or logged.
+    command: str | None = None
 
     @property
     def state(self) -> str:
@@ -204,6 +211,12 @@ class StreamInfo:
 _CONNECTED_KEYS = ("medias", "receivers", "bytes_recv", "remote_addr", "format_name", "id")
 
 
+def _producer_command(producers: list[Any]) -> str | None:
+    p = producers[0] if len(producers) == 1 and isinstance(producers[0], dict) else {}
+    src = p.get("source")
+    return src if isinstance(src, str) and src.startswith("exec:") and producer_connected(p) else None
+
+
 def producer_connected(p: Any) -> bool:
     return isinstance(p, dict) and any(p.get(k) for k in _CONNECTED_KEYS)
 
@@ -214,16 +227,16 @@ def producer_connected(p: Any) -> bool:
 # re-created each of our streams (lab 12.11: 32/32 differed in the credentials only). Sources are now compared by their parts:
 # scheme, host, port (the scheme's default port filled in), path (percent-decoded), query and `#` options as multisets (order free).
 # A user / password / query value go2rtc hid (absent, empty or a mask) cannot be compared; such a match is only "unchanged" when
-# this process itself last wrote exactly this source to the stream (`_SOURCE_DIGEST`, a digest - never the source). After a restart the
-# first sync therefore writes each stream once more; a changed password (an add-on option, so always a restart) is still applied.
+# the add-on itself last wrote exactly this source to the stream (a keyed digest - never the source). NMC-VIDEO-2632: that record is kept
+# across restarts (services/go2rtc_applied.py; it was process memory, so every restart rewrote each stream once more and cut off its
+# viewers). A changed password changes the source, so it is still applied.
 _DEFAULT_PORTS = {"rtsp": 554, "rtsps": 322, "rtspx": 322, "http": 80, "https": 443, "ws": 80, "wss": 443, "rtmp": 1935, "rtmps": 443}
 _MASK_RE = re.compile(r"^(?:\*+|x+|X+|•+|\.\.\.|<?redacted>?|<?hidden>?|%2A+)$", re.IGNORECASE)
 _USERINFO_RE = re.compile(r"(://)[^/@\s?#]*@")
-# CR-GO2RTC-OWNED-2436 (review 03 F09 / F26): was `_WRITTEN`, the name the feature modules use for their write timestamps
-_SOURCE_DIGEST: dict[str, str] = {}
-_SOURCE_DIGEST_LOCK = threading.Lock()
 
 SAME, SAME_IF_HIDDEN, DIFFERENT = "same", "same_if_hidden", "different"
+# NMC-VIDEO-2632: what `ensure_stream` does with one stream (stream_decision)
+UNCHANGED, WRITE, DEFER = "unchanged", "write", "defer"
 
 
 def _hidden(value: str | None) -> bool:
@@ -298,6 +311,67 @@ def compare_source(reported: str, wanted: str) -> str:
     return SAME_IF_HIDDEN
 
 
+def _loopback(host: str | None) -> bool:
+    return (host or "").lower() in ("127.0.0.1", "localhost", "::1")
+
+
+def _command_carries(command: str | None, params: str) -> bool:
+    """Whether the ffmpeg command of a running `ffmpeg:` producer carries exactly the `#raw=` parameters of the wanted source: go2rtc
+    passes each `raw` value on as one argument (real go2rtc 1.10.0, 13.12: `#raw=-bsf:v#raw=<chain>` -> `-bsf:v <chain>`, the chain
+    intact). True too when there is no command to read (an older go2rtc without the key): then only the record can tell."""
+    if not isinstance(command, str) or not command.startswith("exec:"):
+        return True
+    args = command.split(" ")
+    raws = list(_multiset(params, "#").get("raw") or [])
+    if any(r not in args for r in raws):
+        return False
+    return ("-bsf:v" in args) == ("-bsf:v" in raws)
+
+
+def compare_connected(reported: str, wanted: str, command: str | None = None) -> str:
+    """FIX-2632-REVIEW: `compare_source` for a stream whose producer is CONNECTED. go2rtc then shows the connection's address instead
+    of the configured source (go2rtc 1.10.0 source; NMC 12.12: every watched Provision stream was listed as a bare `rtsp://`):
+
+    - `ffmpeg:<url>#video=copy#raw=...` runs as an ffmpeg process and is listed with ffmpeg's input alone - `<url>`, credentials
+      hidden, no `ffmpeg:` prefix and none of the `#` parameters (the colour fix's filter among them);
+    - `ffmpeg:<one of our stream names>#video=h264` (the H.264 variant) is listed as go2rtc's own loopback RTSP address of that stream;
+    - a native `rtsp://...#backchannel=0` is listed without its `#` parameters.
+
+    Such a listing cannot show whether the `#` parameters or the credentials are still the wanted ones, so a match of what it does
+    show is SAME_IF_HIDDEN - never SAME: the add-on's durable record of what it wrote decides (services/go2rtc_applied.py). It used
+    to read as DIFFERENT, so every stream sync and every further live open deleted and re-created each WATCHED stream.
+
+    `command` (StreamInfo.command, an `ffmpeg:` producer's own command line) makes it stronger for the colour fix: a running command
+    that lacks a `#raw=` argument of the wanted source, or runs a bitstream filter the wanted source has none of, is DIFFERENT - seen
+    without any record (the first start after an upgrade, a stream someone else changed)."""
+    plain = compare_source(reported, wanted)
+    if plain != DIFFERENT:
+        return plain
+    body, _sep, _params = wanted.partition("#")
+    if body.startswith("ffmpeg:"):
+        inner = body[len("ffmpeg:"):]
+        if "://" not in inner:
+            # another stream of this go2rtc as the input: rtsp://127.0.0.1:<port>/<name>?video&source=...
+            try:
+                r = urlsplit(reported)
+            except ValueError:
+                return DIFFERENT
+            return SAME_IF_HIDDEN if inner and r.scheme.lower() == "rtsp" and _loopback(r.hostname) and unquote(r.path or "") == f"/{inner}" else DIFFERENT
+        body = inner
+    elif not _params:
+        return DIFFERENT  # a native source without `#` parameters is listed as written: the plain comparison already decided
+    try:
+        if not urlsplit(body).netloc or urlsplit(reported).fragment:
+            return DIFFERENT
+    except ValueError:
+        return DIFFERENT
+    if compare_source(reported, body) == DIFFERENT:
+        return DIFFERENT
+    if wanted.startswith("ffmpeg:") and not _command_carries(command, _params):
+        return DIFFERENT
+    return SAME_IF_HIDDEN
+
+
 def _note_codecs(streams: dict[str, StreamInfo]) -> None:
     """COLOR-FOLLOWUP-2621: the producer codecs of a listing (or a probe) the add-on made anyway go to the colour fix's codec guard
     (services/colour_evidence.note_listing; our camera streams only, memory, never raises). No request of its own."""
@@ -320,30 +394,99 @@ def takes_listing(client: Any) -> bool:
         return False
 
 
-def _source_digest(name: str, src: str) -> str:
-    return hashlib.sha256(f"{name}\n{src}".encode()).hexdigest()
+def takes_force(client: Any) -> bool:
+    """FIX-2632-REVIEW: True when `client.ensure_stream` accepts `force=` (the real adapter); a stand-in without it is never forced."""
+    import inspect
+
+    try:
+        return "force" in inspect.signature(client.ensure_stream).parameters
+    except (TypeError, ValueError, AttributeError):
+        return False
+
+
+class Listing(dict):
+    """`GET /api/streams` as `list_streams` read it (a dict of StreamInfo) plus when it was read (`fetched_at`, time.monotonic()), so
+    `ensure_stream` can tell that another call wrote a stream after this copy was read (NMC-VIDEO-2632)."""
+
+    fetched_at: float = 0.0
 
 
 def _note_written(name: str, src: str | None) -> None:
-    with _SOURCE_DIGEST_LOCK:
+    """NMC-VIDEO-2632: the durable record of what `name` holds (services/go2rtc_applied.py) and, for the race guard, when this process
+    wrote it. None: forgotten (deleted, or a write go2rtc refused)."""
+    with _WRITE_LOCK:
+        _DEFERRED.pop(name, None)
         if src is None:
-            _SOURCE_DIGEST.pop(name, None)
+            _WRITTEN_AT.pop(name, None)
         else:
-            _SOURCE_DIGEST[name] = _source_digest(name, src)
+            _WRITTEN_AT[name] = time.monotonic()
+    if src is None:
+        go2rtc_applied.forget(name)
+    else:
+        go2rtc_applied.record(name, src)
 
 
-def stream_up_to_date(name: str, existing: StreamInfo | None, src: str) -> bool:
-    """True when go2rtc already holds `src` for `name` (or holds what it shows of it, and this process wrote exactly `src`)."""
+def stream_decision(name: str, existing: StreamInfo | None, src: str) -> str:
+    """NMC-VIDEO-2632: what `ensure_stream` does with `name` for the source `src` - UNCHANGED (nothing to write), WRITE (delete + put)
+    or DEFER (not written now). Every DELETE + PUT cuts off everyone watching that camera, so:
+
+    - go2rtc shows the whole source and it is `src`: UNCHANGED (and recorded, so a go2rtc upgrade that starts hiding credentials writes
+      nothing);
+    - go2rtc shows it without the hidden parts (credentials, a masked query value) and the visible parts match: UNCHANGED when the
+      add-on recorded writing exactly `src` (kept across restarts), WRITE when it recorded another source (the hidden part changed:
+      a new password - a real change); with nothing recorded the stream cannot be proven right: WRITE once while nobody watches,
+      DEFER while viewers are attached (a later sync or open writes it once it is idle);
+    - the visible parts differ, the stream is missing or it has another number of sources: WRITE - a real change, viewers or not.
+
+    FIX-2632-REVIEW: a stream being watched is listed by its producer's connection (`compare_connected`), which never shows the `#`
+    parameters of the source - so for it the record decides too (an unchanged watched stream is UNCHANGED, a changed colour fix or
+    password is a WRITE)."""
     if existing is None or len(existing.sources) != 1:
-        return False
-    verdict = compare_source(existing.sources[0], src)
+        return WRITE
+    # FIX-2632-REVIEW: a connected producer is listed by its connection's address, not by the configured source (compare_connected)
+    verdict = compare_connected(existing.sources[0], src, existing.command) if existing.connected else compare_source(existing.sources[0], src)
     if verdict == SAME:
-        _note_written(name, src)  # a go2rtc that shows the whole source: remembered too, so an upgrade to 1.9.15 writes nothing
-        return True
-    if verdict == SAME_IF_HIDDEN:
-        with _SOURCE_DIGEST_LOCK:
-            return _SOURCE_DIGEST.get(name) == _source_digest(name, src)
-    return False
+        go2rtc_applied.record(name, src)
+        return UNCHANGED
+    if verdict == DIFFERENT:
+        return WRITE
+    same = go2rtc_applied.matches(name, src)
+    if same is True:
+        return UNCHANGED
+    if same is False:
+        return WRITE
+    return DEFER if existing.consumers > 0 else WRITE
+
+
+# NMC-VIDEO-2632, the race guard: two live opens of one camera (a wall tile's WebRTC attempt and its MSE fallback, two viewers) each read
+# the listing, saw the old source and each deleted + re-created the stream - the second write cut off the first one's viewer. Writes of
+# one name are serialized (striped locks) and a write made after the caller's listing was read is seen (`_WRITTEN_AT`).
+_WRITE_LOCK = threading.Lock()
+_WRITTEN_AT: dict[str, float] = {}  # name -> time.monotonic() of this process's last write
+_DEFERRED: dict[str, int] = {}  # name -> rewrites left out because viewers were attached (DEFER), until it is written
+_NAME_LOCKS = tuple(threading.Lock() for _ in range(32))
+
+
+def _name_lock(name: str) -> threading.Lock:
+    return _NAME_LOCKS[int(hashlib.sha256(name.encode("utf-8")).hexdigest()[:8], 16) % len(_NAME_LOCKS)]
+
+
+def _note_deferred(name: str, consumers: int) -> None:
+    """A rewrite left out because viewers are attached (stream_decision DEFER): said once per stream at info, then at debug."""
+    with _WRITE_LOCK:
+        n = _DEFERRED[name] = _DEFERRED.get(name, 0) + 1
+    (log.info if n == 1 else log.debug)("go2rtc stream %s not rewritten while %d viewer(s) watch it: go2rtc hides its credentials and no "
+                                        "earlier write of this source is recorded; it is written once it is idle", name, consumers)
+
+
+def _written_after(name: str, streams: Any) -> bool:
+    """True when this process wrote `name` after `streams` (a Listing) was read; False for a plain dict (a caller's own copy)."""
+    fetched = getattr(streams, "fetched_at", 0.0) or 0.0
+    if not fetched:
+        return False
+    with _WRITE_LOCK:
+        at = _WRITTEN_AT.get(name)
+    return at is not None and at > fetched
 
 
 _MEDIA_CODEC_RE = re.compile(r"^\s*video\s*,[^,]*,\s*([A-Za-z0-9.+_-]+)")
@@ -424,7 +567,8 @@ class Go2rtc:
                 raise self._wrap(exc, "list") from exc
         if r.status_code != 200:
             raise ApiError(503, "media_error", "go2rtc החזיר שגיאה.", details={"status": r.status_code})
-        out: dict[str, StreamInfo] = {}
+        out = Listing()
+        out.fetched_at = time.monotonic()  # NMC-VIDEO-2632: the race guard of ensure_stream
         try:
             data = r.json() or {}
         except ValueError:
@@ -442,7 +586,9 @@ class Go2rtc:
             sources = [p.get("url", "") for p in producers if isinstance(p, dict)]
             # GO2RTC-STREAM-SYNC-2436: a connected producer (any of its connection keys) or a consumer attached
             online = any(producer_connected(p) for p in producers) or n_consumers > 0
-            out[name] = StreamInfo(name=name, sources=sources, online=online, video_codec=producer_video_codec(producers), consumers=n_consumers)
+            out[name] = StreamInfo(name=name, sources=sources, online=online, video_codec=producer_video_codec(producers), consumers=n_consumers,
+                                   connected=len(producers) == 1 and producer_connected(producers[0]),
+                                   command=_producer_command(producers))
         _note_codecs(out)
         return out
 
@@ -475,33 +621,54 @@ class Go2rtc:
         return True, codec
 
     def ensure_stream(self, name: str, src: str, check: Callable[[dict[str, StreamInfo]], None] | None = None,
-                      streams: dict[str, StreamInfo] | None = None) -> str:
+                      streams: dict[str, StreamInfo] | None = None, force: bool = False) -> str:
         """Create or update one of our streams. Returns 'unchanged' | 'created' | 'updated'. `check` (optional) is called with the
         stream listing this call fetches anyway, before anything is written; it raises to refuse the write.
 
         CR-GO2RTC-ADAPTER-2436 (review 03 F03): `streams` is a listing the caller already holds (the stream sync fetches it once per
         run instead of once per stream); the decision is made from it exactly as from a fresh one, and a write updates that copy so the
-        next call of the same run sees it."""
+        next call of the same run sees it.
+
+        FIX-2632-REVIEW: `force` (the administrator's "write every stream again") writes the stream whatever go2rtc lists and whatever
+        the add-on recorded - the way out when go2rtc holds another hidden part than the record says (its configuration was put back
+        from a copy, or another go2rtc with streams of the same names was chosen). Still only a `smplwise_` name."""
         if not name.startswith(STREAM_PREFIX):
             raise ValueError("refusing to write a stream outside the smplwise_ namespace")
         if streams is None:
             streams = self.list_streams()
         if check is not None:
             check(streams)
-        existing = streams.get(name)
-        if stream_up_to_date(name, existing, src):  # GO2RTC-STREAM-SYNC-2436: go2rtc 1.9.15 shows sources without credentials
-            return "unchanged"
-        with self._client() as c:
-            try:
-                if existing:
-                    c.delete("/api/streams", params={"src": name})
-                r = c.put("/api/streams", params={"name": name, "src": src})
-            except httpx.HTTPError as exc:
-                raise self._wrap(exc, "put") from exc
-        if r.status_code not in (200, 201, 204):
-            _note_written(name, None)
-            raise ApiError(503, "media_error", "go2rtc סירב ליצור את הזרם.", details={"status": r.status_code, "stream": name})
-        _note_written(name, src)
+        # NMC-VIDEO-2632: one write of a name at a time; a write another call made after this listing was read decides with what it wrote
+        with _name_lock(name):
+            existing = streams.get(name)
+            if force:
+                decision = WRITE
+            elif _written_after(name, streams):
+                if go2rtc_applied.matches(name, src):
+                    streams[name] = StreamInfo(name=name, sources=[src], online=existing.online if existing else False,
+                                               consumers=existing.consumers if existing else 0)
+                    return "unchanged"  # the concurrent call already wrote exactly this source
+                decision = WRITE  # it wrote another source: this listing is stale, and ours is a real change
+                existing = existing or StreamInfo(name=name, sources=[], online=False)
+            else:
+                decision = stream_decision(name, existing, src)  # GO2RTC-STREAM-SYNC-2436 + NMC-VIDEO-2632
+            if decision == UNCHANGED:
+                return "unchanged"
+            if decision == DEFER:
+                _note_deferred(name, existing.consumers if existing else 0)
+                return "unchanged"
+            with self._client() as c:
+                try:
+                    if existing:
+                        c.delete("/api/streams", params={"src": name})
+                    r = c.put("/api/streams", params={"name": name, "src": src})
+                except httpx.HTTPError as exc:
+                    _note_written(name, None)  # the delete may have gone through: nothing is vouched for any more
+                    raise self._wrap(exc, "put") from exc
+            if r.status_code not in (200, 201, 204):
+                _note_written(name, None)
+                raise ApiError(503, "media_error", "go2rtc סירב ליצור את הזרם.", details={"status": r.status_code, "stream": name})
+            _note_written(name, src)
         streams[name] = StreamInfo(name=name, sources=[src], online=False)
         log.info("go2rtc stream %s %s (%s)", name, "updated" if existing else "created", redact_source(name, src))
         return "updated" if existing else "created"
@@ -518,9 +685,9 @@ class Go2rtc:
             except httpx.HTTPError as exc:
                 raise self._wrap(exc, "put") from exc
         if r.status_code not in (200, 201, 204):
-            _note_written(name, None)
             raise ApiError(503, "media_error", "go2rtc סירב ליצור את הזרם.", details={"status": r.status_code, "stream": name})
-        _note_written(name, src)
+        # FIX-2632-REVIEW: nothing is recorded for such a name (a playback generation lives for one seek and is never compared again);
+        # it used to write the applied-source state file, with its fsync, at every seek
         log.info("go2rtc stream %s created (%s)", name, redact_source(name, src))
         return "created"
 
@@ -831,7 +998,9 @@ def delete_listed(client: Any, names: list[str], owns: Callable[[str], bool]) ->
 def _reset_for_tests() -> None:
     """Test seam: puts the module-level tables back to what a freshly started process has (smplwise.test_reset; product code never calls it)."""
     _REGISTERED.clear()
-    _SOURCE_DIGEST.clear()
+    with _WRITE_LOCK:
+        _WRITTEN_AT.clear()
+        _DEFERRED.clear()
 
 
-register_reset(__name__, ("_REGISTERED", "_SOURCE_DIGEST"), _reset_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("_REGISTERED", "_WRITTEN_AT", "_DEFERRED"), _reset_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)
