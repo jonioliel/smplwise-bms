@@ -17769,6 +17769,22 @@
     ]
   },
   {
+    "id": "R-WHATS-NEW-2640-1",
+    "title": "A \"What's new\" card that really fills: the update screen's notes from the bundled changelog (no network)",
+    "statement": "Settings › Updates shows the running version's own notes (version, day, summary, the lines grouped as new / improved / fixed) taken from the add-on's bundled CHANGELOG.md, read locally from its head (bounded size and length, cached), robust to the changelog's past forms (\"Hebrew - English\" bullets, labelled pairs, \"English / Hebrew\", single-language lines) and to malformed input (never an error of the state route); while an update is offered, the newer versions the bundled file carries up to the store's latest, otherwise one line saying their details come with the update - no network, no infrastructure call; the reader's language with the other one as a fallback, plain text without internal row ids or markdown, long lists folded behind \"עוד\" (no scrolling inside the card), RTL; the release_notes 2 MB cap reads the file's head instead of refusing it (the running version's [platform-restart] marker kept); change note docs/changes/WHATS-NEW-2640.md.",
+    "task_ids": [
+      "WHATS-NEW-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WHATS-NEW-2640-1"
+    ]
+  },
+  {
     "id": "R-FIX-2632-REVIEW-1",
     "title": "FIX-2632-REVIEW - the 2.63.2 code review findings: watched streams are not re-created, sync audit on change, forced rewrite, failed recorders shown",
     "statement": "A go2rtc stream whose producer is connected (listed by its connection's address: the ffmpeg input, the loopback address of a named base stream, a native address without its # parameters) is compared as far as that shows and the durable applied-source record decides: a watched stream with unchanged settings is never re-created by a live open or by repeated stream syncs (also after a restart), a changed colour fix, password or channel is written, a missing stream is written; the media.streams.sync audit row of a background run is written when a stream was written or the set of failing recorders changed; health says N of M streams; a playback generation is never recorded (no state-file write per seek); the manual sync answers failed_recorder_details and takes force=true (every recorder-channel stream written again, only smplwise_ names, audited), the screen and the setup wizard name the recorders that were not built. Change note docs/changes/FIX-2632-REVIEW.md; target 2.63.2.",

@@ -39490,6 +39490,44 @@
     "actual_cost_usd": null
   },
   {
+    "id": "WHATS-NEW-2640",
+    "title": "A \"What's new\" card that really fills: the update screen's notes from the bundled changelog (no network)",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Settings › Updates shows the running version's own notes (version, day, summary, the lines grouped as new / improved / fixed) taken from the add-on's bundled CHANGELOG.md, read locally from its head (bounded size and length, cached), robust to the changelog's past forms (\"Hebrew - English\" bullets, labelled pairs, \"English / Hebrew\", single-language lines) and to malformed input (never an error of the state route); while an update is offered, the newer versions the bundled file carries up to the store's latest, otherwise one line saying their details come with the update - no network, no infrastructure call; the reader's language with the other one as a fallback, plain text without internal row ids or markdown, long lists folded behind \"עוד\" (no scrolling inside the card), RTL; the release_notes 2 MB cap reads the file's head instead of refusing it (the running version's [platform-restart] marker kept); change note docs/changes/WHATS-NEW-2640.md."
+    ],
+    "requirement_ids": [
+      "R-WHATS-NEW-2640-1"
+    ],
+    "test_ids": [
+      "AT-WHATS-NEW-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WHATS-NEW-2640, change note docs/changes/WHATS-NEW-2640.md, backend services/whats_new.py and tests/test_whats_new_2640.py (fixtures tests/fixtures/whats_new_2640/), unit spec tests/unit-whats-new-2640.spec.ts, evidence spec tests/evidence-whats-new-2640.spec.ts, shots docs/evidence/WHATS-NEW-2640/"
+    ],
+    "evidence": [
+      "2026-12-13: Built on pilot/WHATS-NEW-2640 from release/2632-all (2d186436f); backend bd53875ab, frontend f0f04d3df. PC runs: tests/test_whats_new_2640.py 57 passed; neighbouring self-update / release-notes / singletons suites 123 passed; unit-whats-new-2640 8 passed; build + tests/scripts typecheck exit 0; eslint, unused-exports, i18n and design ratchets clean; evidence-whats-new-2640 + evidence-system-update + evidence-system-update-apply + layout-update-screens 242 passed, 22 skipped (desktop/tablet/phone); shots docs/evidence/WHATS-NEW-2640/. NOT_RUN: full suites, runner gate, pixel baselines, image build, lab. Not merged, no tag. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": "f0f04d3df",
+    "actual_cost_usd": null
+  },
+  {
     "id": "FIX-2632-REVIEW",
     "title": "FIX-2632-REVIEW - the 2.63.2 code review findings: watched streams are not re-created, sync audit on change, forced rewrite, failed recorders shown",
     "epic": "VIDEO",

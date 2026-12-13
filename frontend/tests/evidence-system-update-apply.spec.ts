@@ -266,7 +266,7 @@ test.describe('the status screen of a run', () => {
   });
 
   test('success of an update that needs a platform restart says so (never automatic); a flagged release note says it too', async ({ page }) => {
-    const mock = withUpdate(freshMock(), { notes: [{ version: '0.1.157', he: 'שינוי', en: 'Change', platform_restart: true }] });
+    const mock = withUpdate(freshMock(), { notes: [{ version: '0.1.157', date: '2026-10-05', installed: false, platform_restart: true, summary: { he: 'שינוי', en: 'Change' }, items: [], more: 0 }] });
     mock.runReplies = [runView({ state: 'succeeded', to_version: BUILD, finished_at: new Date().toISOString() })];
     await mockBackend(page, ADMIN_PERMS, mock);
     await open(page, '/system/update');
