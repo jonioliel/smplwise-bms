@@ -12,6 +12,7 @@ import { isApi } from '../api/session';
 import { CAL_COLORS, CAL_ROLES, CAL_TYPES, type ApprovalMode, type ApprovedMove, type CalColor, type CalRole, type CalType, type Calendar, type Member, type OverlapMode } from '../api/calendars';
 import { CAL_EVENTS, emit, type CalCtx } from './ctx';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
 import { APPROVAL_LABEL, APPROVED_MOVE_LABEL, colorVar, OVERLAP_SHORT, pageOf, PROVIDER_LABEL, ROLE_HINT, ROLE_LABEL, rowsThatFit, STRICTNESS, TYPE_LABEL } from './model';
 import { LongListsController, perPageFor } from '../api/long-lists';
@@ -38,6 +39,7 @@ interface Draft { name: string; type: CalType; color: CalColor; capacity: string
  */
 @customElement('cal-view-manage')
 export class CalViewManage extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, css`
     /* PAGING-SETTING-2439: the long lists scroll - the list box scrolls inside itself (the page never does) */
     :host([data-long-lists='scroll']) .list { overflow-y: auto !important; overscroll-behavior: contain; }

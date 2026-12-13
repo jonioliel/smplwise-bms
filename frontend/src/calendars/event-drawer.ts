@@ -12,6 +12,7 @@ import { CAL_EVENTS, attendeeSlot, emit, type CalCtx, type NewEventDetail } from
 import { hintFor, stepOf } from './grid-logic';
 import { DAY_SHORT, STATE_LABEL, addDays, atMinute, colorVar, ddmm, hm, isoDate, minutesOf, sameDay, startOfDay, whenText } from './model';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
 import { BEHALF_LABEL, localInstant, repeatSummary, rruleOf, type Repeat } from './booking-logic';
 import { editableInDrawer } from './event-drawer-logic';
@@ -36,6 +37,7 @@ import { errLineStyles } from '../styles/fragments';
  */
 @customElement('cal-event-drawer')
 export class CalEventDrawer extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, css`
     /* AUDIT30-F3 (#11, owner Q9 option A assumed): the shared modal drawer (sw-drawer modal: scrim, focus trap, Escape, focus return, the
        same header and action row as every drawer). CAL-GRID-EDIT-2343: a tall form scrolls inside the drawer's body, never the page. */

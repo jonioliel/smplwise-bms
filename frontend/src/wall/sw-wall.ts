@@ -15,6 +15,7 @@ import { alertView, chipHome, cursorHidden, frameActive, holdProgress, isAwake, 
 import { timeText } from '../api/day-format';
 import { tr } from '../i18n/msg/misc';
 import { closeLabel, closeWaitMs, dirOf, headingOf, machineMark, pollMs, sizeOf, visibleNow, type ScreenAnnouncement } from '../announce/screen-overlay';
+import { PageLookController } from '../design/page-look';
 
 type Phase = 'loading' | 'ready' | 'removed' | 'remote-refused' | 'no-connection';
 const RETRY_BACKOFF_S = [2, 4, 8, 15];
@@ -31,6 +32,7 @@ const RETRY_BACKOFF_S = [2, 4, 8, 15];
  */
 @customElement('sw-wall')
 export class SwWall extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   @state() private phase: Phase = 'loading';
   @state() private data: WallDisplayConfig | null = null;
   @state() private states: WallState[] = [];
@@ -199,8 +201,9 @@ export class SwWall extends LitElement {
       border-radius: var(--sw-r-lg);
       transition: background-color 3s ease;
     }
-    :host-context(html[data-skin='bubble']) .strip,
-    :host-context(html[data-skin='bubble']) .panel {
+    /* data-page-skin: the page's data-skin, mirrored on the host by PageLookController (SW-TOGGLE-LTR-2640) */
+    :host([data-page-skin='bubble']) .strip,
+    :host([data-page-skin='bubble']) .panel {
       border-radius: var(--sw-r-pill);
     }
     .place {

@@ -14,10 +14,13 @@ import { DIR_RULES } from './helpers/dir-rules-2640';
 //      its rule (the area quick sheet's data-ltr fallback went with it).
 // The direction of the host itself is `:host(...:dir(ltr))`. The fixed rules are pinned below.
 //
-// Follow-up: any `:host-context([dir=...])` is flagged. It is valid but Chromium only - Safari and Firefox drop the whole rule. The app
-// sets `dir` on <html>, so "the nearest dir" (:dir()) and "any ancestor with dir" (:host-context) match the same way for these screens,
-// and `:host(:dir(ltr))` works in every engine. A rule stays only where "any ancestor" is the wanted match and the other engines get a
-// fallback; it is listed in DIR_CONTEXT_KEPT.
+// Follow-ups: any `:host-context()` is flagged - of any kind. It is valid but Chromium only: Safari and Firefox drop the whole rule.
+//   - a direction: the app sets `dir` on <html>, so "the nearest dir" (:dir()) and "any ancestor with dir" (:host-context) match the
+//     same way, and `:host(:dir(ltr))` works in every engine;
+//   - the page's scheme / skin (`html[data-theme]`, `html[data-skin]`): PageLookController (design/page-look.ts) mirrors them on the
+//     host as `data-page-theme` / `data-page-skin`, so the rule is `:host([data-page-theme='dark'])`.
+// A rule stays only where "any ancestor" is the wanted match and the other engines get a fallback; it is listed in HOST_CONTEXT_KEPT.
+// `selector(:host-context(*))` (a CSS.supports feature query, components/dir-context.ts) is not a rule and is not counted.
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
@@ -35,12 +38,12 @@ const code = (p: string) =>
     .replace(/^\s*\/\/.*$/gm, '');
 
 /**
- * The `:host-context([dir=...])` rules kept on purpose (file under src -> the rule's first line, trimmed).
+ * The only `:host-context()` rules kept on purpose (file under src -> the rule's first line, trimmed).
  * sw-icon: a chevron mirrors under ANY rtl ancestor, so an LTR island inside a Hebrew page keeps the mirrored chevron
  * (RTL-CHEVRON-2600, pinned by tests/unit-rtl-chevron-page-2600.spec.ts); Safari / Firefox get the same match from `data-rtl`
  * (components/dir-context.ts).
  */
-const DIR_CONTEXT_KEPT: Record<string, string[]> = {
+const HOST_CONTEXT_KEPT: Record<string, string[]> = {
   'components/sw-icon.ts': [":host-context([dir='rtl']) svg[data-dir] {"],
 };
 
@@ -68,15 +71,15 @@ test('the fixed rules read the host\'s own direction with :dir(ltr)', () => {
   expect(sheet).not.toContain(':host-context(');
 });
 
-test(':host-context() never tests a direction, except the kept rules', () => {
-  const dirContext = /:host-context\(\s*[^)]*?\[\s*dir\b/gi;
-  const kept = new Map(Object.entries(DIR_CONTEXT_KEPT).map(([f, rules]) => [f, [...rules]]));
+test('no :host-context() of any kind, except the kept rules', () => {
+  const hostContext = /(?<!selector\():host-context\(/g;
+  const kept = new Map(Object.entries(HOST_CONTEXT_KEPT).map(([f, rules]) => [f, [...rules]]));
   const bad: string[] = [];
   for (const f of tsFiles(SRC)) {
     const rel = path.relative(SRC, f).split(path.sep).join('/');
     const text = code(f);
     const lines = text.split('\n');
-    for (const m of text.matchAll(dirContext)) {
+    for (const m of text.matchAll(hostContext)) {
       const at = text.slice(0, m.index).split('\n').length;
       const line = lines[at - 1].trim();
       const left = kept.get(rel);
@@ -85,8 +88,8 @@ test(':host-context() never tests a direction, except the kept rules', () => {
       else bad.push(`${rel}:${at}: ${line}`);
     }
   }
-  expect(bad, "use :host(:dir(ltr)) / :host(:dir(rtl)) - Safari and Firefox ignore :host-context(), or keep it in DIR_CONTEXT_KEPT").toEqual([]);
-  expect([...kept].filter(([, left]) => left.length), 'a kept rule is gone: drop it from DIR_CONTEXT_KEPT').toEqual([]);
+  expect(bad, "Safari and Firefox ignore :host-context(): use :host(:dir(ltr)) for a direction, :host([data-page-theme / data-page-skin]) with PageLookController for the page's scheme / skin").toEqual([]);
+  expect([...kept].filter(([, left]) => left.length), 'a kept rule is gone: drop it from HOST_CONTEXT_KEPT').toEqual([]);
 });
 
 test('the converted LTR overrides read the host\'s own direction', () => {
@@ -97,4 +100,35 @@ test('the converted LTR overrides read the host\'s own direction', () => {
     expect(src, r.file).toContain(`${r.base} {`);
     expect(src, r.file).not.toContain(':host-context(');
   }
+});
+
+test('the theme / skin rules key on the mirrored host attributes, and every host that adopts them creates PageLookController', () => {
+  const look = (f: string) => code(path.join(SRC, ...f.split('/')));
+  expect(look('calendars/styles.ts')).toContain(":host([data-page-theme='dark']) {");
+  const plan = look('map/sw-plan-3d.ts');
+  for (const sel of [
+    ":host([data-page-theme='dark']) .bar {",
+    ":host(:not([data-page-theme='dark']):not([data-page-skin='classic']):not([data-page-skin='infra'])) .bar {",
+    ":host([data-page-skin='tesla']) .bar {",
+    ":host([data-page-skin='crystal']) .bar,",
+    ":host([data-page-skin='soft']) .bar {",
+  ])
+    expect(plan).toContain(sel);
+  const wall = look('wall/sw-wall.ts');
+  expect(wall).toContain(":host([data-page-skin='bubble']) .strip,");
+  expect(wall).toContain(":host([data-page-skin='bubble']) .panel {");
+  const ctl = 'new PageLookController(this)';
+  const count = (t: string, s: string) => t.split(s).length - 1;
+  expect(count(plan, ctl), 'sw-plan-3d').toBe(1);
+  expect(count(wall, ctl), 'sw-wall').toBe(1);
+  // every element class that adopts calCss mirrors the scheme (calCss's dark hues key on it)
+  let hosts = 0;
+  for (const f of tsFiles(SRC)) {
+    const t = code(f);
+    const uses = count(t, 'static styles = [calCss');
+    if (!uses) continue;
+    hosts += uses;
+    expect(count(t, ctl), path.relative(SRC, f)).toBe(uses);
+  }
+  expect(hosts).toBe(17);
 });

@@ -9,6 +9,7 @@ import type { Calendar, Equipment, RoomDay } from '../api/calendars';
 import { CAL_EVENTS, emit, visibleCals, type CalCtx } from './ctx';
 import { DAY_LONG, MONTHS, addDays, axisHours, colorVar, hm, isoDate, markOf, missingBands, pad, pageOf, roomsTapStart, sameDay, span, startOfDay, timelineWindow, wallRange } from './model';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { EQUIPMENT_LABEL, drawerDetail, firstFree, parseDateParam, readHashParam, trackLanes, writeHashParams } from './booking-logic';
 import { axisFit } from './rooms-axis';
 import { LongListsController, perPageFor } from '../api/long-lists';
@@ -25,6 +26,7 @@ const CAPACITY_STEPS = [0, 6, 10, 20, 50];
  */
 @customElement('cal-view-rooms')
 export class CalViewRooms extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, css`
     /* PAGING-SETTING-2439: the long lists scroll - the list box scrolls inside itself (the page never does) */
     :host([data-long-lists='scroll']) .rows { overflow-y: auto !important; overscroll-behavior: contain; }

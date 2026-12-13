@@ -15,6 +15,7 @@ import type { RouteState } from '../router';
 import { refreshCalendars } from '../calendars/access';
 import { PROVIDER_LABEL, colorVar, hm, pageOf, whenText } from '../calendars/model';
 import { calCss } from '../calendars/styles';
+import { PageLookController } from '../design/page-look';
 import { leadReserveStyles } from '../styles/lead-reserve';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import { tr } from '../i18n/msg/system-a';
@@ -78,6 +79,7 @@ export function agoText(iso: string | null, now: Date): string {
  */
 @customElement('system-calendar-sync')
 export class SystemCalendarSync extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, leadReserveStyles, liftedReset, css`
     /* PAGING-SETTING-2439: the long lists scroll - the list box scrolls inside itself (the page never does) */
     :host([data-long-lists='scroll']) .flags { max-block-size: 40vh; overflow-y: auto; overscroll-behavior: contain; }
