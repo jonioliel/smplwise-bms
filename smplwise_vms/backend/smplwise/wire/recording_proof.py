@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from . import ExactModel, Num
 
-# routes without a JSON body (the certificate is a PDF)
-NO_JSON: frozenset[str] = frozenset({"GET /recording-proof/certificate.pdf"})
+# routes without a JSON body (none: the certificate's PDF is routers/recording_certificate.py's, RECORDING-CERT-2650)
+NO_JSON: frozenset[str] = frozenset()
 # JSON routes without a model yet (counted by scripts/wire_ratchet.py)
 UNMODELLED: frozenset[str] = frozenset()
 
@@ -88,6 +88,8 @@ class RecordingProofSettingsValues(ExactModel):
     enabled: bool
     excluded: list[str]
     targets: dict[str, int]
+    cert_auto: bool  # RECORDING-CERT-2650: the monthly certificate is issued by itself on the 1st
+    cert_site_name: str  # RECORDING-CERT-2650: the site name on the certificate ('' = the map's site names)
 
 
 class RecordingProofSettingsCamera(ExactModel):

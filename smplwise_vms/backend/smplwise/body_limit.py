@@ -228,6 +228,13 @@ def _rfq_attachment(_s: Settings) -> int:
     return rfq_files.DOCUMENT_MAX_BYTES + MULTIPART_SLACK
 
 
+def _recording_certificate_file(_s: Settings) -> int:
+    """RECORDING-CERT-2650: one recording certificate PDF to verify, the raw body (routers/recording_certificate.VERIFY_FILE_MAX)."""
+    from .routers.recording_certificate import VERIFY_FILE_MAX
+
+    return VERIFY_FILE_MAX + MULTIPART_SLACK
+
+
 def _const(n: int) -> Callable[[Settings], int]:
     return lambda _s: n
 
@@ -264,6 +271,7 @@ LIMITS: list[tuple[frozenset[str], re.Pattern[str], Callable[[Settings], int], s
     (frozenset({"POST"}), re.compile(rf"/api/v1/tickets/{_ID}/costs/files"), _ticket_cost_file, "ticket_cost_file"),
     (frozenset({"POST"}), re.compile(rf"/api/v1/tickets/rfqs/{_ID}/attachments"), _rfq_attachment, "rfq_attachment"),
     (frozenset({"POST"}), re.compile(rf"/api/v1/maintenance/tasks/{_ID}/files"), _maintenance_file, "maintenance_file"),
+    (frozenset({"POST"}), re.compile(r"/api/v1/recording-proof/certificates/verify-file"), _recording_certificate_file, "recording_certificate_file"),
 ]
 
 # the remote channel's paths that need no sign-in (routers/remote.py, the static /.well-known files)

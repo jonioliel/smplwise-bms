@@ -7,17 +7,16 @@ required days.
 - GET  /recording-proof/settings            the switch, required days, gap threshold, check hour, excluded cameras, per-camera targets
 - PUT  /recording-proof/settings            change them (system.configure, audited)
 - GET  /recording-proof/month?month=        the month of the certificate (reports.building, installation)
-- GET  /recording-proof/certificate.pdf     the monthly certificate as one PDF (reports.building, installation; audited)
+  (the signed monthly certificate, also at GET /recording-proof/certificate.pdf: routers/recording_certificate.py, RECORDING-CERT-2650)
 
 Recipients and channels of the alert are the notification policy of `recording.proof` (PUT /notify/policies/recording.proof). Names,
 states and numbers only. Nothing here talks to a device: the night's reads are the poller's (services/recording_proof.py)."""
 from __future__ import annotations
 
 import sqlite3
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Query, Request
-from fastapi.responses import Response
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
@@ -101,25 +100,3 @@ def get_month(month: str | None = Query(None, max_length=7), principal: Principa
               conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """RECORDING-PROOF-2640: the month of the certificate - per camera its recorded hours, gaps and days kept against the target."""
     return _month(conn, principal, month)
-
-
-@router.get("/recording-proof/certificate.pdf")
-def certificate(month: str | None = Query(None, max_length=7), lang: Literal["he", "en"] = "he", principal: Principal = Depends(current_principal_ro),
-                conn: sqlite3.Connection = Depends(get_read_conn)) -> Response:
-    """RECORDING-PROOF-2640: the monthly recording certificate as ONE PDF (Hebrew first), rendered in the building report's isolated child."""
-    from ..services import building_report as rep
-    from ..services import building_report_pdf
-
-    summary = _month(conn, principal, month)
-    model = rep.certificate_model(summary, lang)
-    try:
-        content = building_report_pdf.render(model)
-    except building_report_pdf.PdfError as e:
-        status = 422 if e.code in ("pdf_page_limit", "pdf_too_large") else 503
-        raise ApiError(status, e.code, "לא ניתן להפיק את הדוח כרגע." if status == 503 else "הדוח גדול מדי; יש לצמצם את הסעיפים.",
-                       details={"message_en": "The report cannot be produced now." if status == 503 else "The report is too large; choose fewer sections."}) from None
-    audit(conn, actor=principal, action="recording_proof.certificate", decision="allowed", resource_type="recording_proof", resource_id=summary["month"],
-          details={"cameras": summary["totals"]["cameras"], "digest": model["digest"][:16], "lang": model["lang"]})
-    return Response(content=content, media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="{rep.certificate_filename(model)}"', "Cache-Control": "private, no-store",
-                             "X-Report-Digest": model["digest"]})

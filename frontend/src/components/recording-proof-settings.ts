@@ -19,7 +19,8 @@ const RULES: NotifyPolicy['recipients']['rule'][] = ['managers', 'scope', 'users
 
 /**
  * RECORDING-PROOF-2640: הגדרות › בריאות ועבודות - the recording proof: the switch, the required days kept, the gap threshold, the check
- * hour, the excluded cameras, a target per camera, and the recipients of the `recording.proof` alert (its notification policy - the same
+ * hour, the excluded cameras, a target per camera, the monthly certificate (automatic on the 1st, its site name; RECORDING-CERT-2650) and
+ * the recipients of the `recording.proof` alert (its notification policy - the same
  * one the notifications settings edit; shown only to a user who may manage notifications). Short labels only.
  */
 @customElement('recording-proof-settings')
@@ -105,6 +106,14 @@ export class RecordingProofSettingsCard extends LitElement {
     select {
       inline-size: 100%;
       box-sizing: border-box;
+    }
+    /* RECORDING-CERT-2650: the monthly certificate - automatic on the 1st, and the site name it prints */
+    .cert {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--sw-s-10) * 7)), 1fr));
+      align-items: end;
+      gap: var(--sw-s-2) var(--sw-s-3);
+      margin-block-start: var(--sw-s-3);
     }
     .chk {
       display: inline-flex;
@@ -251,6 +260,11 @@ export class RecordingProofSettingsCard extends LitElement {
           return html`<sw-field label=${rpt(k)}><input class="ltr" data-rps-field=${k} type="number" inputmode="numeric" step="1" min=${rg.min} max=${rg.max} .value=${String(v[k])}
             @input=${(e: Event) => { const n = Number((e.target as HTMLInputElement).value); if (Number.isInteger(n) && n >= rg.min && n <= rg.max) this.set(k, n); }} /></sw-field>`;
         })}
+      </div>
+      <div class="cert" data-rps-cert>
+        <sw-toggle data-rps-cert-auto .checked=${v.cert_auto} label=${rpt('certAuto')} @change=${(e: CustomEvent<{ checked: boolean }>) => this.set('cert_auto', e.detail.checked)}></sw-toggle>
+        <sw-field label=${rpt('certSite')}><input type="text" maxlength="80" data-rps-cert-site placeholder=${rpt('certSiteHint')} .value=${v.cert_site_name ?? ''}
+          @input=${(e: Event) => this.set('cert_site_name', (e.target as HTMLInputElement).value)} /></sw-field>
       </div>
       ${this.th.cameras.length ? html`
         <details data-rps-excluded ?open=${this.excOpen} @toggle=${(e: Event) => (this.excOpen = (e.target as HTMLDetailsElement).open)}>

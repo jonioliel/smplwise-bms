@@ -4,7 +4,7 @@ import type { RecordingProofCamera } from './generated/wire-recording-proof';
 
 export type ProofCamera = RecordingProofCamera;
 
-/** The previous local month as YYYY-MM (the certificate's default month). */
+/** The previous local month as YYYY-MM (the month a certificate is issued for by default, api/recording-certificate-logic). */
 export function previousMonth(now: Date = new Date()): string {
   const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;

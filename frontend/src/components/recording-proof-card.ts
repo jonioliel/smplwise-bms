@@ -3,14 +3,12 @@ import { customElement, state } from 'lit/decorators.js';
 import './sw-badge';
 import './sw-button';
 import './sw-card';
-import './sw-field';
 import './sw-state-panel';
 import { describeError } from '../api/client';
 import { dayText, dayTimeText } from '../api/day-format';
-import { checkRecordingProof, downloadCertificate, recordingProof } from '../api/recording-proof';
-import { daysOf, hoursOf, minutesOf, previousMonth, reasonWord, sortCameras, stateTone, stateWord, type ProofCamera } from '../api/recording-proof-logic';
+import { checkRecordingProof, recordingProof } from '../api/recording-proof';
+import { daysOf, hoursOf, minutesOf, reasonWord, sortCameras, stateTone, stateWord, type ProofCamera } from '../api/recording-proof-logic';
 import type { RecordingProofResults as ProofResults } from '../api/generated/wire-recording-proof';
-import { docLang } from '../i18n/core';
 import { rpt } from '../i18n/recording-proof';
 import { SkinController } from '../design/skin';
 import { ltrStyles } from '../styles/fragments';
@@ -20,8 +18,9 @@ const FIRST_ROWS = 8;
 
 /**
  * RECORDING-PROOF-2640: the recording proof on אחסון ותוכנית הקלטה - the newest night per camera (recorded hours, gaps, days kept
- * against the target), the night's counts, "check yesterday again" for a manager and the monthly certificate (PDF) for whoever may read
- * the building report. The server reads the recorder at night; this card only reads the stored results. Short labels only.
+ * against the target), the night's counts and "check yesterday again" for a manager. The signed monthly certificate is its own card
+ * (components/recording-certificates-card.ts, RECORDING-CERT-2650). The server reads the recorder at night; this card only reads the stored
+ * results. Short labels only.
  */
 @customElement('recording-proof-card')
 export class RecordingProofCard extends LitElement {
@@ -29,9 +28,7 @@ export class RecordingProofCard extends LitElement {
   @state() private data: ProofResults | null = null;
   @state() private error = '';
   @state() private busy = false;
-  @state() private certBusy = false;
   @state() private msg: { tone: 'ok' | 'err'; text: string } | null = null;
-  @state() private month = previousMonth();
   @state() private all = false;
 
   connectedCallback() {
@@ -59,19 +56,6 @@ export class RecordingProofCard extends LitElement {
       this.msg = { tone: 'err', text: describeError(err) };
     } finally {
       this.busy = false;
-    }
-  }
-
-  private async certificate() {
-    if (!/^\d{4}-\d{2}$/.test(this.month)) return;
-    this.certBusy = true;
-    this.msg = null;
-    try {
-      await downloadCertificate(this.month, docLang(['en']));
-    } catch (err) {
-      this.msg = { tone: 'err', text: describeError(err) };
-    } finally {
-      this.certBusy = false;
     }
   }
 
@@ -144,16 +128,6 @@ export class RecordingProofCard extends LitElement {
       gap: var(--sw-s-3) var(--sw-s-3h);
       margin-block-start: var(--sw-s-3);
     }
-    .cert {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-end;
-      gap: var(--sw-s-2);
-    }
-    .cert input {
-      min-block-size: var(--sw-touch);
-      box-sizing: border-box;
-    }
     .note,
     .ok {
       color: var(--sw-text-2);
@@ -193,9 +167,6 @@ export class RecordingProofCard extends LitElement {
       }
     }
     ${ltrStyles}
-    :host([data-skin='bubble']) .cert input {
-      min-block-size: var(--sw-touch-desktop);
-    }
   `;
 
   private row(c: ProofCamera) {
@@ -244,10 +215,6 @@ export class RecordingProofCard extends LitElement {
           <div class="note">${rpt('note')}</div>`}
       <div class="actions">
         ${d.can_manage && d.enabled ? html`<sw-button size="sm" icon="refresh" data-rp-check ?disabled=${this.busy} @click=${() => void this.check()}>${this.busy ? rpt('checking') : rpt('checkAgain')}</sw-button>` : nothing}
-        ${d.can_certificate ? html`<div class="cert" data-rp-cert>
-          <sw-field label=${rpt('certMonth')}><input class="ltr" type="month" data-rp-month .value=${this.month} @input=${(e: Event) => (this.month = (e.target as HTMLInputElement).value)} /></sw-field>
-          <sw-button size="sm" icon="download" data-rp-download ?disabled=${this.certBusy || !/^\d{4}-\d{2}$/.test(this.month)} @click=${() => void this.certificate()}>${this.certBusy ? rpt('certBusy') : rpt('certDownload')}</sw-button>
-        </div>` : nothing}
         ${this.msg ? html`<span class=${this.msg.tone} role="status" data-rp-msg>${this.msg.text}</span>` : nothing}
       </div>
     </sw-card>`;

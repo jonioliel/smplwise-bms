@@ -58,11 +58,27 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 # SELF-HEAL-2660: 0238 (lead's migration plan 2026-12-13: 0237 RECORDING-CERT-2650, 0239 ALARM-PROCEDURE-2660); guarded so a renumbering
 # never skips its tables - tests/test_self_heal_2660.py checks this list holds the file's real number
 # ALARM-PROCEDURE-2660 review H2: 0239 (the incident procedures; 0238 was its pilot number and SELF-HEAL-2660's final one)
-GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0238", "0239")
+# RECORDING-CERT-2650: 0237 (the recording certificates; the lead's plan 2026-12-13, 0236 is SHIFT-HANDOVER-2640)
+GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239")
 # one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
 _ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
 # one `CREATE [UNIQUE] INDEX ...;` statement of a migration file
 _INDEX_STMT = re.compile(r"^CREATE (?:UNIQUE )?INDEX [^;]*;", re.M)
+# one `CREATE [UNIQUE] INDEX [IF NOT EXISTS] <name> ON <table> ...;` statement of a migration file
+_CREATE_INDEX = re.compile(r"^CREATE (?:UNIQUE )?INDEX (?:IF NOT EXISTS )?(\w+) ON (\w+)[^;]*;", re.M)
+# Re-review 13.12 N2: indexes a guarded migration redefined after a pilot database had run its earlier text. CREATE INDEX IF NOT EXISTS
+# never replaces an index of the same name, so the start-up guard compares the stored definition with the file's and builds the index
+# again when they differ. Only names listed here: an index another numbering created is otherwise left alone.
+REDEFINED_INDEXES = frozenset({
+    # 0237: one automatic certificate per month became one final and one interim (month, complete) - review 13.12 M3
+    "idx_recording_certificates_auto",
+})
+
+
+def _index_text(sql: str) -> str:
+    """An index definition compared without case, spacing, the IF NOT EXISTS clause (SQLite drops it from sqlite_master) or the `;`."""
+    text = re.sub(r"\s+", " ", sql.strip().rstrip(";").lower().replace(" if not exists ", " "))
+    return re.sub(r"\s*([(),])\s*", r"\1", text)
 
 
 class SchemaIncomplete(RuntimeError):
@@ -1072,7 +1088,9 @@ class Database:
         absent); returns what it created, which the caller logs as a warning. Run after `migrate()`. Review 2630 M4: 0232 / 0233 too
         (camera_rooms; the three system-note key columns) - and every guarded `ADD COLUMN` the same way 0036's was. ALARM-PROCEDURE-2660
         review H2: 0239 too; the indexes are made after the columns they name, and a recorded migration whose objects are still missing
-        afterwards raises SchemaIncomplete (the start fails loud, naming them)."""
+        afterwards raises SchemaIncomplete (the start fails loud, naming them).
+        RECORDING-CERT-2650 re-review 13.12 N2: an index in REDEFINED_INDEXES whose stored definition differs from the file's is dropped
+        and created again (`index <name>`)."""
         added: list[str] = []
         conn = self._open()
         try:
@@ -1103,6 +1121,22 @@ class Database:
                         raise SchemaIncomplete(f"migration {file.name} is recorded but its objects are missing: {', '.join(absent)}{cause}")
                     if cause:
                         log.warning("schema guard: repairing %s failed%s; its tables and columns are there", file.name, cause)
+                    for m in _CREATE_INDEX.finditer(sql):  # N2: a redefined index is built again (in one transaction)
+                        name, table = m.group(1), m.group(2)
+                        if name not in REDEFINED_INDEXES or table not in tables:
+                            continue
+                        row = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?", (name,)).fetchone()
+                        if row is not None and row[0] and _index_text(row[0]) == _index_text(m.group(0)):
+                            continue
+                        conn.execute("BEGIN IMMEDIATE")
+                        try:
+                            conn.execute(f"DROP INDEX IF EXISTS {name}")
+                            conn.execute(m.group(0).rstrip(";"))
+                            conn.execute("COMMIT")
+                        except sqlite3.Error:
+                            conn.execute("ROLLBACK")
+                            raise
+                        added.append(f"index {name}")
         finally:
             conn.close()
         if added:

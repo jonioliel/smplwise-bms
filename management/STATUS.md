@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-13T21:07:15.250261+00:00
+Generated: 2026-12-13T21:23:46.967973+00:00
 
-Tasks: 948 | Requirements: 1062 | Tests: 1079 | Screens: 32
+Tasks: 949 | Requirements: 1063 | Tests: 1080 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 540
 - IN_PROGRESS: 9
-- REVIEW: 363
+- REVIEW: 364
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 853
+- V1: 854
 - V2: 29
 - V3: 3
 
@@ -1001,5 +1001,6 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [HA-2701-READY-2640](tasks/HA-2701-READY-2640.md) | V1 | REVIEW | Home Assistant 2027.1 readiness: an orange health warning when the installed WisKey requirements cannot be met, and the legacy trigger behavior values in the automation compatibility scan (2.64.0 row) | WISKEY-BUNDLE-2631 |
 | [SETTINGS-SPLIT-2640](tasks/SETTINGS-SPLIT-2640.md) | V1 | REVIEW | Settings screen chunk split: tab rows load with their tab (2.63.x row) | — |
 | [RECORDING-PROOF-2640](tasks/RECORDING-PROOF-2640.md) | V1 | REVIEW | Recording proof: a nightly check per camera (gaps, days kept against a target), a morning alert, a monthly certificate | — |
+| [RECORDING-CERT-2650](tasks/RECORDING-CERT-2650.md) | V1 | REVIEW | Recording proof stage 2: the signed monthly recording certificate per site (history, PDF, verification code and QR, automatic on the 1st) | RECORDING-PROOF-2640 |
 | [SITE-HANDOVER-2640](tasks/SITE-HANDOVER-2640.md) | V1 | REVIEW | Site handover report (one-click PDF) and equipment register (2.64 row) | — |
 | [RELEASE-2640-ALL](tasks/RELEASE-2640-ALL.md) | V1 | IN_PROGRESS | RELEASE-2640-ALL - the 2.64.0 release (2.63.2 plus HA-2701-READY, SETTINGS-SPLIT, RECORDING-PROOF, SITE-HANDOVER) | — |

@@ -67,9 +67,13 @@ NUMBERS: dict[str, tuple[int, int, int]] = {
     "gap_min": (30, 1, 720),         # a hole in yesterday's recording longer than this many minutes is a gap
     "check_hour": (4, 0, 23),        # the local hour from which the night's check runs (the alert goes out the same morning)
 }
-BOOLS: dict[str, bool] = {"enabled": True}
+# cert_auto (RECORDING-CERT-2650): the signed monthly certificate of the previous month is issued by itself on the 1st (the ideas page:
+# "once a month a certificate goes out"; services/recording_certificate.py). It only reads the stored nightly rows.
+BOOLS: dict[str, bool] = {"enabled": True, "cert_auto": True}
 EXCLUDED_KEY = "excluded"   # camera ids never checked (a camera that is switched off on purpose, say)
 TARGETS_KEY = "targets"     # camera id -> required days of that camera (overrides `required_days`)
+SITE_NAME_KEY = "cert_site_name"  # RECORDING-CERT-2650: the site name printed on the certificate (empty = the map's site names)
+SITE_NAME_MAX = 80
 CAMERA_MAX = 2000
 _CAMERA_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
@@ -102,6 +106,7 @@ def defaults() -> dict[str, Any]:
     out.update(BOOLS)
     out[EXCLUDED_KEY] = []
     out[TARGETS_KEY] = {}
+    out[SITE_NAME_KEY] = ""
     return out
 
 
@@ -118,6 +123,10 @@ def _targets_ok(v: Any) -> bool:
     lo, hi = NUMBERS["required_days"][1], NUMBERS["required_days"][2]
     return (isinstance(v, dict) and len(v) <= CAMERA_MAX
             and all(isinstance(k, str) and _CAMERA_ID.fullmatch(k) and isinstance(d, int) and not isinstance(d, bool) and lo <= d <= hi for k, d in v.items()))
+
+
+def _site_name_ok(v: Any) -> bool:
+    return isinstance(v, str) and len(v.strip()) <= SITE_NAME_MAX and not any(ord(ch) < 32 or 0x7f <= ord(ch) < 0xa0 for ch in v)
 
 
 def load(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -139,6 +148,8 @@ def load(conn: sqlite3.Connection) -> dict[str, Any]:
         out[EXCLUDED_KEY] = sorted(set(stored[EXCLUDED_KEY]))
     if _targets_ok(stored.get(TARGETS_KEY)):
         out[TARGETS_KEY] = dict(sorted(stored[TARGETS_KEY].items()))
+    if _site_name_ok(stored.get(SITE_NAME_KEY)):
+        out[SITE_NAME_KEY] = stored[SITE_NAME_KEY].strip()
     return out
 
 
@@ -165,6 +176,10 @@ def validate(body: Any) -> dict[str, Any]:
             if not _targets_ok(v):
                 raise field_error("יעד לא תקין.", [k], legacy={"field": k})
             out[k] = dict(sorted(v.items()))
+        elif k == SITE_NAME_KEY:
+            if not _site_name_ok(v):
+                raise field_error(tpl("עד {limit} תווים.", limit=SITE_NAME_MAX), [k], legacy={"field": k}, extra={"max": SITE_NAME_MAX})
+            out[k] = v.strip()
         else:
             raise field_error("שדה לא מוכר.", [k], legacy={"field": k})
     return out

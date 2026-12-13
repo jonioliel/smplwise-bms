@@ -94,6 +94,7 @@ GOLDEN = [
     ("services.water_billing:janitor", ("db", "settings"), "water billing janitor failed", False),
     ("services.generator_runtime:janitor", ("db",), "generator janitor failed", False),
     ("services.insights_delivery:janitor", ("db", "settings"), "insights delivery janitor failed", False),
+    ("services.recording_certificate:janitor", ("db", "settings"), "recording certificate janitor failed", True),  # RECORDING-CERT-2650
     ("services.elevators_runtime:janitor", ("db",), "elevators janitor failed", False),
     ("services.temperature_runtime:janitor", ("db",), "temperature janitor failed", False),
     ("services.update_runs:janitor", ("db",), "update runs janitor failed", False),

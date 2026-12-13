@@ -5,7 +5,8 @@ Covers the pure judgement (coverage and holes, continuous vs events cameras, par
 Asia/Jerusalem on both DST days, the check hour, the sweep (one camera per pass, read-only, a busy recorder left alone and retried, then
 `unknown`), no data, the per-camera target, Provision record dates and an unanswered Provision search (`unknown`, never "no gaps"), the
 alert through the notification pipeline (a gap per day, below the target until fixed, unknown keeps the row), the orange health item,
-the settings API and permissions, the month summary, the building report section and the certificate PDF."""
+the settings API and permissions, the month summary, the building report section and the certificate address (now the signed
+certificate of RECORDING-CERT-2650)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -436,7 +437,8 @@ def test_settings_api_defaults_ranges_validation_audit_and_permissions(w):
     g = w.c.get(f"{API}/recording-proof/settings")
     assert g.status_code == 200, g.text
     body = g.json()
-    assert body["values"] == {"required_days": 14, "gap_min": 30, "check_hour": 4, "enabled": True, "excluded": [], "targets": {}}
+    assert body["values"] == {"required_days": 14, "gap_min": 30, "check_hour": 4, "enabled": True, "cert_auto": True, "excluded": [], "targets": {},
+                              "cert_site_name": ""}  # cert_*: RECORDING-CERT-2650
     assert body["ranges"]["required_days"] == {"default": 14, "min": 1, "max": 365} and body["source"] == "recording.proof"
     assert {c["id"] for c in body["cameras"]} == {w.cam}
     p = w.c.put(f"{API}/recording-proof/settings", json={"required_days": 30, "gap_min": 15, "check_hour": 6})
@@ -477,9 +479,11 @@ def test_month_summary_counts_nights_gaps_and_days_kept(w, hik, clock):  # noqa:
     assert w.c.get(f"{API}/recording-proof/month", params={"month": "2026-13"}).status_code == 422
 
 
-def test_certificate_pdf_needs_the_reports_right_and_carries_the_month(w, hik, clock, monkeypatch):  # noqa: F811
-    from smplwise.services import building_report as rep
-    from smplwise.services import building_report_pdf
+def test_certificate_pdf_needs_the_reports_right_and_serves_the_signed_certificate(w, hik, clock, monkeypatch):  # noqa: F811
+    """RECORDING-CERT-2650: the certificate address of stage 1 serves the month's newest SIGNED certificate (routers/recording_certificate.py);
+    an unissued month is a 404, never an unsigned stand-in."""
+    from smplwise.services import recording_certificate as rc
+    from smplwise.services import recording_certificate_pdf
 
     full_day(hik)
     rp.poll_once(w.db, w.settings, MORNING)
@@ -487,26 +491,29 @@ def test_certificate_pdf_needs_the_reports_right_and_carries_the_month(w, hik, c
 
     def fake_render(model):
         seen["model"] = model
-        seen["html"] = rep.html_of(model)
-        return b"%PDF-1.7 fake"
+        return b"%PDF-1.7 fake " + model["lang"].encode()
 
-    building_report_pdf.set_renderer(fake_render)
+    recording_certificate_pdf.set_renderer(fake_render)
     try:
+        assert w.c.get(f"{API}/recording-proof/certificate.pdf", params={"month": "2026-12"}).json()["code"] == "certificate_not_issued"
+        rc.reset()
+        issued = w.c.post(f"{API}/recording-proof/certificates", json={"month": "2026-12"})
+        assert issued.status_code == 201, issued.text
         r = w.c.get(f"{API}/recording-proof/certificate.pdf", params={"month": "2026-12"})
         assert r.status_code == 200 and r.content.startswith(b"%PDF") and r.headers["content-type"] == "application/pdf"
-        assert 'filename="recording-certificate-2026-12.pdf"' in r.headers["content-disposition"]
-        assert seen["model"]["sections"] == ["recording"] and "תעודת הקלטה חודשית" in seen["html"] and "לובי" in seen["html"]
-        assert w.c.get(f"{API}/recording-proof/certificate.pdf", params={"month": "2026-12", "lang": "en"}).status_code == 200
-        assert "Monthly recording certificate" in seen["html"]
+        assert 'filename="recording-certificate-2026-12-' in r.headers["content-disposition"]
+        assert seen["model"]["complete"] is False and seen["model"]["last_day"] == "2026-12-11", "a month still running: an interim certificate"
+        assert [c["name"] for c in seen["model"]["cameras"]] == ["לובי"]
+        assert w.c.get(f"{API}/recording-proof/certificate.pdf", params={"month": "2026-12", "lang": "en"}).content.endswith(b"en")
         assert w.c.get(f"{API}/recording-proof/certificate.pdf", headers=as_user("ops2")).status_code == 403
         _reports_reader(w)
         assert w.c.get(f"{API}/recording-proof/certificate.pdf", params={"month": "2026-12"}, headers=as_user("boss")).status_code == 200
         v = w.c.get(f"{API}/recording-proof", headers=as_user("boss"))
         assert v.status_code == 200 and v.json()["can_manage"] is False and v.json()["can_certificate"] is True
     finally:
-        building_report_pdf.set_renderer(None)
+        recording_certificate_pdf.set_renderer(None)
     with w.db.connection(mode="read") as conn:
-        assert conn.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'recording_proof.certificate'").fetchone()[0] == 3
+        assert conn.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'recording_certificate.download'").fetchone()[0] == 3
 
 
 def test_building_report_has_the_recording_section(w, hik, monkeypatch):
