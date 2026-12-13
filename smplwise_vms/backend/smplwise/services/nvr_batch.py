@@ -90,7 +90,8 @@ DEFAULT_REFUSAL = "skip"
 # CAM-H264-VERIFY-2361: the refusals of ONE stream that `on_refusal: skip` steps over (the NVR said no to this camera / ignored the
 # change). Never: forbidden, writes_disabled, nvr_busy, source_unavailable / source_timeout, deadline, outcome unknown, diverged.
 SKIP_CODES = frozenset({"nvr_not_supported", "nvr_rejected", "nvr_no_effect", "no_effect", "capabilities_unreadable", "stale", "not_found", "validation",
-                        "not_rollbackable", "device_refused"})
+                        "not_rollbackable", "device_refused",
+                        "nvr_smart_codec_not_accepted"})  # H265PLUS-HIK-2640: OK answered, smart codec not taken, the stream as it was
 # PROVISION-H265-PROFILES-2640 (re-review R7): undo-all steps over a stream it could not (fully) put back - refused, no effect, partly
 # restored - reports it and carries on, whatever the batch's refusal policy; it still stops on these refusals of the whole recorder
 # (and on an unknown outcome, a deadline, the write switch turned off)
@@ -131,6 +132,8 @@ ERROR_MESSAGES = {
     "write_in_progress": "שינוי אחר של הזרם הזה מתבצע.", "batch_in_progress": "מתבצע שינוי מרובה.", "outcome_unknown": "לא ברור אם בוצע. נבדק מול ה־NVR.",
     "not_rollbackable": "אי אפשר לבטל את השינוי הזה.", "capabilities_unreadable": "ה־NVR אינו מפרסם את יכולות הזרם.", "source_unavailable": "ה־NVR אינו זמין.",
     "source_timeout": "ה־NVR לא ענה בזמן.", "partially_restored": "בוטל חלקית.", "left_as_is": "הושאר כפי שהוא (בוטל חלקית).",
+    # H265PLUS-HIK-2640: the recorder answered OK and the read-back still showed the old smart codec value
+    "nvr_smart_codec_not_accepted": "המקליט לא קיבל את השינוי של Smart codec (H.264+ או H.265+); הזרם נשאר כפי שהיה.",
 }
 
 _live: dict[str, threading.Thread] = {}

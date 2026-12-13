@@ -69,6 +69,10 @@ NOTE_HE = {
     # PROVISION-H265-PROFILES-2640
     "smart_codec_codec": "ל־Smart codec אין גרסה בקידוד החדש; הוא יכובה.",
     "out_of_range": "הערך הנוכחי מחוץ לטווח שהמצלמה מפרסמת. Arx לא משנה אותו, אבל ה־NVR עשוי לשנות אותו; השינוי יירשם, והביטול ינסה להחזיר את הערך הקודם (ה־NVR עשוי לסרב, והביטול יציג זאת).",
+    # H265PLUS-HIK-2640: smart codec offered from the stream's own document (Hikvision, capability document silent)
+    "smart_codec_after_switch": "המקליט מציע אותו רק בקידוד שהזרם משדר עכשיו. אחרי שהמעבר יסתיים, הריצו את אותו שינוי שוב.",
+    "smart_codec_alone": "מופעל בשינוי נפרד, בלי שדות אחרים. אחרי שהשינוי הזה יסתיים, הריצו את אותו שינוי שוב.",
+    "smart_codec_refused": "המקליט לא קיבל אותו בזרם הזה בניסיון קודם; נשאר כמו שהוא.",
 }
 SKIP_HE = {
     "capabilities_unreadable": "ה־NVR אינו מפרסם את יכולות הזרם.",
@@ -270,7 +274,26 @@ def _clamp(v: int, bounds: Any) -> int | None:
     return max(bounds["min"], min(bounds["max"], v))
 
 
+def _note(kind: str, name: str, reason: str, requested: Any = None, value: Any = None) -> dict[str, Any]:
+    return {"kind": kind, "field": name, "reason": reason, "message": NOTE_HE[reason], "requested": requested, "value": value}
+
+
 def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target: dict[str, Any]) -> Plan:
+    """`_plan_stream`, plus H265PLUS-HIK-2640: smart codec ON offered only by the stream's own document (`options.smart_codec_source ==
+    "stream"`) is written alone (nvr_settings._smart_alone) - when the plan would turn it on together with other fields, the stream is
+    planned without it and the note says to run the same change again afterwards."""
+    plan = _plan_stream(current, options, target)
+    if plan.reason == _SMART_ALONE:
+        rest = _plan_stream(current, options, {k: v for k, v in target.items() if k != "smart_codec"})
+        rest.notes.append(_note("kept", "smart_codec", "smart_codec_alone", True))
+        return rest
+    return plan
+
+
+_SMART_ALONE = "smart_codec_alone"  # internal: `_plan_stream` asks `plan_stream` to plan the stream again without smart codec
+
+
+def _plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target: dict[str, Any]) -> Plan:
     """Reconcile the target settings with ONE stream. `current`: the stream as the LIST shows it (`_stream_dict`); `options`:
     its capability discovery (for the codec it will have); `target`: the validated settings (absent = leave as is).
     Notes: `adjusted` (a value other than the one asked, with the reason) and `kept` (a field this stream keeps as it is).
@@ -282,7 +305,7 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
     notes: list[dict[str, Any]] = []
 
     def note(kind: str, name: str, reason: str, requested: Any = None, value: Any = None) -> None:
-        notes.append({"kind": kind, "field": name, "reason": reason, "message": NOTE_HE[reason], "requested": requested, "value": value})
+        notes.append(_note(kind, name, reason, requested, value))
 
     def put(name: str, requested: Any, value: Any, reason: str = "closest") -> None:
         changes[name] = value
@@ -346,11 +369,15 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
 
     # smart codec first: when it is on after the change it locks the fields the device names (GOP, bitrate mode, quality)
     smart_after = current.get("smart_codec")
+    from_stream = options.get("smart_codec_source") == "stream"  # H265PLUS-HIK-2640
     if "smart_codec" in target:
-        if "smart_codec" in unsupported or not options.get("smart_codec") or current.get("smart_codec") is None:
+        if options.get("smart_codec_source") == "device_refused" and target["smart_codec"] is True and current.get("smart_codec") is not True:
+            note("kept", "smart_codec", "smart_codec_refused", True)  # H265PLUS-HIK-2640: the recorder did not take it here before
+        elif "smart_codec" in unsupported or not options.get("smart_codec") or current.get("smart_codec") is None:
             note("kept", "smart_codec", "not_in_stream", target["smart_codec"])
         elif target["smart_codec"] is True and not nvr_settings.smart_offered(options, codec_after):
-            note("kept", "smart_codec", "not_offered", True)  # e.g. H.264+ on a camera whose only "+" is h265plus
+            # e.g. H.264+ on a camera whose only "+" is h265plus; H265PLUS-HIK-2640: offered from the stream's document under its codec now only
+            note("kept", "smart_codec", "smart_codec_after_switch" if from_stream and switching else "not_offered", True)
             if smart_after is True and switching:  # ... and the codec switch cannot keep the current "+" either
                 changes["smart_codec"] = False
                 smart_after = False
@@ -423,6 +450,10 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
         else:
             changes["svc"] = target["svc"]
 
+    # H265PLUS-HIK-2640: smart codec ON from the stream's own document goes alone (nvr_settings._smart_alone): plan_stream plans the rest
+    if from_stream and changes.get("smart_codec") is True and current.get("smart_codec") is not True and any(
+            k != "smart_codec" and not nvr_settings._same(v, nvr_settings.field_value(current, k)) for k, v in changes.items()):
+        return Plan(status="skip", notes=notes, reason=_SMART_ALONE)
     # the S2A gate: the planned change must pass exactly the validation the item's write will run
     try:
         effective, fields, _unchanged = nvr_settings.validate_changes(current, options, changes)
@@ -523,7 +554,8 @@ def plan_targets(conn: sqlite3.Connection, settings: Settings, rid: str, cams: d
         elif opts is None or not opts.writable or opts.options is None or opts.write_via is None:
             plan = _skip("capabilities_unreadable" if opts is None or opts.writable else (opts.reason if opts.reason in (*nvr_settings.NOT_SUPPORTED_REASONS, "capabilities_unreadable", "writes_disabled") else "not_writable"))
         else:
-            plan = plan_stream(cur, opts.options, target_for(target, role_target, stream.role))
+            # H265PLUS-HIK-2640: smart codec from the stream's own document where the capability document is silent about it
+            plan = plan_stream(cur, nvr_settings.effective_options(rid, t.stream_ref, opts.options, cur), target_for(target, role_target, stream.role))
         out.append({**base, **plan.as_dict()})
     return out
 

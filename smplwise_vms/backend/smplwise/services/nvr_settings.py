@@ -24,6 +24,8 @@ import datetime as dt
 import json
 import logging
 import sqlite3
+import threading
+import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -40,6 +42,7 @@ from .nvr_write import _row as change_row
 from .recorders import registry
 from .recorders.base import RecorderAdapter, StreamEncoding, StreamOptions, StreamSnapshot
 from ..error_text import tpl
+from ..test_reset import register_reset
 
 log = logging.getLogger(__name__)
 
@@ -283,7 +286,7 @@ def camera_detail(conn: sqlite3.Connection, settings: Settings, camera_id: str, 
         for s in cam["streams"]:
             got = found.get(s["stream_ref"])
             if isinstance(got, StreamOptions):
-                options[s["stream_ref"]] = got.options
+                options[s["stream_ref"]] = effective_options(row["recorder_id"], s["stream_ref"], got.options, s)  # H265PLUS-HIK-2640
                 s["writable"], s["not_writable_reason"] = _writability(got)
             else:
                 options[s["stream_ref"]] = None
@@ -371,6 +374,97 @@ def smart_offered(options: dict[str, Any], codec: Any) -> bool:
     return True
 
 
+# ------------------------------------------------------------------------------------------------ H265PLUS-HIK-2640: smart codec from the stream
+
+# A stream whose recorder answered OK to smart codec ON and whose read-back still showed it off: the offer that came from the stream's
+# own document (nvr.smart_codec_from_stream) is withdrawn for that codec, so no screen and no batch offers it again and nothing is retried.
+# In memory only, per process, for SMART_REFUSED_TTL_S (a camera firmware update may add it; a restart also clears it). Never consulted
+# for an offer the capability document makes.
+SMART_REFUSED_TTL_S = 24 * 3600.0
+SMART_NOT_ACCEPTED = "nvr_smart_codec_not_accepted"
+_SMART_REFUSED: dict[tuple[str, str, str], float] = {}  # (recorder, stream, codec) -> monotonic expiry
+_SMART_LOCK = threading.Lock()
+_monotonic = time.monotonic  # tests move this clock
+
+
+def clear_smart_refused() -> None:
+    with _SMART_LOCK:
+        _SMART_REFUSED.clear()
+
+
+register_reset(__name__, ("_SMART_REFUSED",), clear_smart_refused)
+
+
+def _smart_key(recorder_id: Any, stream_ref: Any, codec: Any) -> tuple[str, str, str]:
+    return (str(recorder_id), str(stream_ref), str(codec))
+
+
+def smart_refused(recorder_id: Any, stream_ref: Any, codec: Any) -> bool:
+    """Whether this stream's recorder did not accept smart codec ON under `codec` lately (verify-after-write)."""
+    key = _smart_key(recorder_id, stream_ref, codec)
+    with _SMART_LOCK:
+        until = _SMART_REFUSED.get(key)
+        if until is not None and until <= _monotonic():
+            del _SMART_REFUSED[key]
+            until = None
+    return until is not None
+
+
+def _remember_smart_refused(recorder_id: Any, stream_ref: Any, codec: Any) -> None:
+    with _SMART_LOCK:
+        _SMART_REFUSED[_smart_key(recorder_id, stream_ref, codec)] = _monotonic() + SMART_REFUSED_TTL_S
+
+
+def _forget_smart_refused(recorder_id: Any, stream_ref: Any, codec: Any) -> None:
+    with _SMART_LOCK:
+        _SMART_REFUSED.pop(_smart_key(recorder_id, stream_ref, codec), None)
+
+
+def effective_options(recorder_id: Any, stream_ref: Any, options: dict[str, Any] | None, stream: dict[str, Any]) -> dict[str, Any] | None:
+    """The options a screen, the planner and the write check use: the adapter's capability discovery, plus smart codec offered from the
+    stream's own document where the Hikvision capability document is silent about it (nvr.smart_codec_from_stream). Any other options
+    (every other vendor, a document that lists or refuses smart codec) come back as the same object. Pure apart from the
+    refusal memory above; never a device call."""
+    if not isinstance(options, dict) or options.get("smart_codec_cap") != "silent":
+        return options
+    codec = stream.get("codec")
+    withdrawn = smart_refused(recorder_id, stream_ref, codec)
+    if withdrawn and stream.get("smart_codec") is True:  # the stream runs "+" now: the device does take it
+        _forget_smart_refused(recorder_id, stream_ref, codec)
+        withdrawn = False
+    return nvr.smart_codec_from_stream(options, stream, withdrawn=withdrawn)
+
+
+def _plus_name(codec: Any) -> str:
+    return "H.265+" if codec == "H.265" else "H.264+"
+
+
+def _smart_alone(effective: dict[str, Any], current: dict[str, Any], options: dict[str, Any], codec_after: Any) -> None:
+    """H265PLUS-HIK-2640: smart codec ON offered only by the stream's own document is written ALONE - one PUT that changes nothing else,
+    so a recorder that ignores it leaves the stream exactly as it was (never half of a change). Turning it off is not limited."""
+    if options.get("smart_codec_source") == "stream" and effective.get("smart_codec") is True and current.get("smart_codec") is not True \
+            and set(effective) - {"smart_codec"}:
+        raise field_error(tpl("את {plus} מפעילים בשמירה נפרדת, בלי שינוי נוסף. שמרו קודם את שאר השינויים, ואז הפעילו את {plus} לבד.",
+                              plus=_plus_name(codec_after)),
+                          ["smart_codec"], code="smart_codec_alone", legacy={"field": "smart_codec"}, extra={"codec": codec_after})
+
+
+def smart_not_accepted(status: str, fields: dict[str, list[Any]], options: dict[str, Any] | None) -> bool:
+    """H265PLUS-HIK-2640, verify-after-write: the recorder answered OK, the read-back shows nothing of the change (`no_effect`), and the
+    change asked for smart codec - on a Hikvision stream (its options name where smart codec comes from)."""
+    return status == "no_effect" and "smart_codec" in fields and isinstance(options, dict) and options.get("smart_codec_source") in ("stream", "capabilities")
+
+
+def smart_not_accepted_error(cid: str, fields: dict[str, list[Any]], codec: Any) -> ApiError:
+    """409 `nvr_smart_codec_not_accepted`: a known code with one plain Hebrew line. Never retried; the change row is `no_effect`."""
+    on = fields["smart_codec"][1] is True
+    plus = _plus_name(codec)  # one literal per tpl() call: the i18n inventory reads the template from the call
+    message = tpl("המקליט לא קיבל את השינוי: {plus} לא הופעל, וההגדרות נשארו כפי שהיו.", plus=plus) if on else \
+        tpl("המקליט לא קיבל את השינוי: {plus} לא כובה, וההגדרות נשארו כפי שהיו.", plus=plus)
+    return ApiError(409, SMART_NOT_ACCEPTED, message, details={"change_id": cid, "fields": ["smart_codec"], "field": "smart_codec", "codec": codec,
+                                                               "requested": fields["smart_codec"][1]})
+
+
 def _kept_not_allowed(name: str, codec: str, allowed: Any) -> ApiError:
     """A value the stream keeps through a codec change that the new codec does not offer: the person must choose one (smart codec:
     turn it off - the only other value)."""
@@ -397,7 +491,9 @@ def validate_changes(current: dict[str, Any], options: dict[str, Any], requested
         _check_requested(name, value, options, requested, unsupported, codec_after, mode_after)
     _check_smart_locks(current, options, requested, smart_after)
     _check_kept_under_new_codec(current, options, requested, codec_after)
-    return _stream_diff(current, requested)
+    effective, fields, unchanged = _stream_diff(current, requested)
+    _smart_alone(effective, current, options, codec_after)  # H265PLUS-HIK-2640
+    return effective, fields, unchanged
 
 
 def _check_requested(name: str, value: Any, options: dict[str, Any], requested: dict[str, Any], unsupported: set[str], codec_after: Any, mode_after: Any) -> None:
@@ -979,7 +1075,7 @@ def write_stream(conn: sqlite3.Connection, settings: Settings, principal: Any, c
         assert opts is not None
         if not opts.writable or opts.options is None or opts.write_via is None:
             raise not_writable_error(opts, "ה־NVR אינו מפרסם את יכולות הזרם הזה, ולכן השינוי בוטל.")
-        check = opts.options
+        check = effective_options(rid, stream_ref, opts.options, snap.parsed) or {}  # H265PLUS-HIK-2640: smart codec from the stream's own document
         new_codec = req.changes.get("codec")
         if isinstance(new_codec, str) and new_codec != snap.parsed.get("codec") and new_codec in (check.get("codec") or []):
             # a codec change is checked against the lists of the NEW codec (the editor read them with `options?codec=`;
@@ -1012,6 +1108,16 @@ def write_stream(conn: sqlite3.Connection, settings: Settings, principal: Any, c
     outcome, error = _device_write(conn, adapter, stream_ref, snap.etag, document, opts.write_via)
     rec, status, verified = _record_outcome(conn, principal, cid=cid, action="nvr.stream.write", camera_id=camera_id, role=str(base["role"]), base=base,
                                             fields=fields, outcome=outcome, error=error, request_id=request_id, adapter=adapter, before=snap.parsed)
+    if error is None and smart_not_accepted(status, fields, check):
+        # H265PLUS-HIK-2640, verify-after-write: the recorder said OK and the read-back still shows the old value. The row stays `no_effect`
+        # (nothing changed, nothing to undo) with the known code; an offer made from the stream's own document is withdrawn; no retry
+        codec_after = req.changes.get("codec", snap.parsed.get("codec"))
+        conn.execute("UPDATE nvr_changes SET error = ? WHERE id = ? AND status = 'no_effect'", (SMART_NOT_ACCEPTED, cid))
+        if check.get("smart_codec_source") == "stream" and fields["smart_codec"][1] is True:
+            _remember_smart_refused(rid, stream_ref, codec_after)
+        audit(conn, actor=principal, action="nvr.stream.write", decision="denied", resource_type="camera", resource_id=camera_id, reason=SMART_NOT_ACCEPTED,
+              request_id=request_id, details={"phase": "answer", **base, "change_id": cid, "fields": fields, "smart_codec_source": check.get("smart_codec_source")})
+        raise smart_not_accepted_error(cid, fields, codec_after)
     _raise_for(status, error, cid, verified, fields)
     # PROVISION-H265-PROFILES-2640: `device_changed` - fields the device changed on its own (recorded with the change; the undo writes them back)
     return {"change": rec, "stream": stream_from_parsed(verified.parsed, opts), "applied_fields": sorted(fields), "unchanged_fields": unchanged,
@@ -1288,7 +1394,8 @@ def stream_options(conn: sqlite3.Connection, settings: Settings, camera_id: str,
             raise ApiError(404, "not_found", "הזרם אינו שייך למצלמה הזו.", details={"stream_ref": stream_ref})
         opts = adapter.stream_options(stream_ref, codec)
     writable, reason = _writability(opts)
-    return {"camera_id": camera_id, "stream_ref": stream_ref, "codec": codec or snap.parsed.get("codec"), "options": opts.options, "writable": writable, "not_writable_reason": reason}
+    options = effective_options(cam["recorder_id"], stream_ref, opts.options, snap.parsed)  # H265PLUS-HIK-2640
+    return {"camera_id": camera_id, "stream_ref": stream_ref, "codec": codec or snap.parsed.get("codec"), "options": options, "writable": writable, "not_writable_reason": reason}
 
 
 # ------------------------------------------------------------------------------------------------ S2: the pending janitor

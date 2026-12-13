@@ -125,10 +125,18 @@ export interface StreamOptions {
   /** PROVISION-H265-PROFILES-2640: smart codec ("+": H.265+) per codec, when the device names it per codec (Provision-ISR's `h265plus` /
    * `h264plus` tokens). Absent: `smart_codec` holds for every codec (Hikvision's SmartCodec block). */
   smart_codec_by_codec?: Record<string, boolean>;
+  /** H265PLUS-HIK-2640 (Hikvision): what the capability document says about smart codec. `silent` (it names none) lets the stream's own
+   * document offer it. */
+  smart_codec_cap?: 'listed' | 'refused' | 'silent' | 'unclear';
+  /** H265PLUS-HIK-2640: where the smart codec offer comes from - the capability document, the stream's own document (then only under the
+   * codec the stream runs now, in `smart_codec_by_codec`), or withdrawn after the recorder did not take it (`device_refused`). The editors
+   * read `smart_codec` / `smart_codec_by_codec` as before; this member is information only. */
+  smart_codec_source?: 'capabilities' | 'stream' | 'device_refused' | null;
   b_frames: boolean;
   /** field → the fields it locks while on. */
   locks: Partial<Record<EncodingField, EncodingField[]>>;
-  source: 'capabilities' | 'dynamic_cap' | 'stream_caps';
+  /** Where the options were read (Hikvision: the direct or the proxy capability document; Provision-ISR: its stream capabilities). */
+  source: 'capabilities' | 'proxy_capabilities' | 'dynamic_cap' | 'stream_caps';
 }
 
 export interface CameraDetail {

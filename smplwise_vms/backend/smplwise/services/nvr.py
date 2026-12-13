@@ -1228,7 +1228,8 @@ def parse_stream_capabilities(xml: str | bytes, current_codec: str | None = None
     modes = [m.upper() for m in _opt(_find(video, "videoQualityControlType")) if m.upper() in ("CBR", "VBR")]
     rate = _bounds(_find(video, "constantBitRate")) or _bounds(_find(video, "vbrUpperCap"))
     quality = [int(v) for v in _opt(_find(video, "fixedQuality")) if v.isdigit() and len(v) <= 3]
-    smart = _find(video, "SmartCodec") is not None
+    smart_cap = smart_codec_statement(root, video)
+    smart = smart_cap == "listed"
     return {
         "codec": codecs,
         "profile": profiles,
@@ -1242,8 +1243,74 @@ def parse_stream_capabilities(xml: str | bytes, current_codec: str | None = None
         "svc": _find(video, "SVC") is not None,
         "smart_codec": smart,
         "b_frames": False,  # S2 writes no B-frame element (the lab firmware has none)
-        "locks": {"smart_codec": ["gop", "bitrate_mode", "quality"]} if smart else {},
+        "locks": {"smart_codec": list(SMART_CODEC_LOCKS)} if smart else {},
+        # H265PLUS-HIK-2640: what the document said about smart codec, and where an offer comes from ("stream": see
+        # smart_codec_from_stream, applied by the service with the stream's own reading)
+        "smart_codec_cap": smart_cap,
+        "smart_codec_source": "capabilities" if smart else None,
     }
+
+
+# ---------------------------------------------------------------- H265PLUS-HIK-2640: smart codec (H.264+ / H.265+) on Hikvision
+#
+# Hikvision's H.265+ is the codec H.265 with `<SmartCodec><enabled>true</enabled></SmartCodec>` in the stream's <Video>; H.264+ is
+# H.264 with the same block on. The lab recorder (DS-7616NXI-K2(D), V4.84.101, 2026-12-13) carries that block in the stream document of
+# every camera stream, but its proxy capability document names no smart codec at all - so before 2.64 Arx offered none and refused a
+# write of it (`field_not_supported`). The rules:
+# - the capability document decides when it says anything: a <SmartCodec> in <Video> offers it ("listed"; an explicit `opt` list on its
+#   <enabled> without `true` refuses it), any other smart-codec element is "refused" (an isSupport... flag saying false) or "unclear";
+# - only a document that names smart codec NOWHERE ("silent") lets the stream's own document speak: a stream whose current document
+#   carries the block is offered smart codec under the codec it runs NOW, and only that codec. The block is one element beside
+#   videoCodecType, so its presence under H.264 proves nothing about H.265 on that camera; after a verified switch to H.265 the
+#   stream's own reading under H.265 is the evidence for H.265+.
+
+SMART_CODEC_LOCKS = ("gop", "bitrate_mode", "quality")  # the fields the device takes over while smart codec is on
+_SMART_WORD = "smartcodec"
+
+
+def smart_codec_statement(root: ET.Element, video: ET.Element) -> str:
+    """What a stream capability document says about smart codec: "listed" | "refused" | "silent" | "unclear" (see above).
+    A <SmartCodec> in <Video> without an `opt` list on its <enabled> stays "listed": its presence was the offer before 2.64."""
+    block = _find(video, "SmartCodec")
+    if block is not None:
+        enabled = _find(block, "enabled")
+        if enabled is None or enabled.get("opt") is None:
+            return "listed"
+        return "listed" if "true" in (t.lower() for t in _opt(enabled)) else "refused"
+    named = [el for el in root.iter() if _SMART_WORD in _local(el.tag).lower()]
+    if not named:
+        return "silent"
+    for el in named:
+        if _local(el.tag).lower().startswith("issupport") and (el.text or "").strip().lower() == "false":
+            return "refused"
+    return "unclear"
+
+
+def smart_codec_from_stream(options: dict[str, object], stream: dict[str, object], *, withdrawn: bool = False) -> dict[str, object]:
+    """`options` of one stream with smart codec offered from the stream's OWN document when its capability document is silent
+    (`smart_codec_cap == "silent"`, a Hikvision parse only - every other vendor's options are returned as they are, the same object).
+
+    `stream`: its reading (`parse_stream_element` / the §3.2 stream). Offered only when the stream's current document carries the
+    SmartCodec block (`smart_codec` not None and not listed unsupported in `fields`) and runs H.264 or H.265: smart codec ON under that
+    codec only (`smart_codec_by_codec`: that codec true, every other codec of the options false), the device's locks (GOP, bitrate mode,
+    quality), `smart_codec_source: "stream"`. `withdrawn` (the device answered OK to smart codec ON and the read-back still showed it
+    off, nvr_settings.smart_refused): not offered, `smart_codec_source: "device_refused"` - unless the stream shows it ON now."""
+    if not isinstance(options, dict) or options.get("smart_codec_cap") != "silent":
+        return options
+    fields = stream.get("fields") or {}
+    codec = stream.get("codec")
+    if stream.get("smart_codec") is None or (isinstance(fields, dict) and "smart_codec" in fields) or codec not in ("H.264", "H.265"):
+        return options
+    out = dict(options)
+    if withdrawn and stream.get("smart_codec") is not True:
+        out["smart_codec_source"] = "device_refused"
+        return out
+    codecs = [c for c in (options.get("codec") or []) if isinstance(c, str)]  # type: ignore[union-attr]
+    out["smart_codec"] = True
+    out["smart_codec_by_codec"] = {c: c == codec for c in dict.fromkeys([*codecs, str(codec)])}
+    out["locks"] = {**(options.get("locks") or {}), "smart_codec": list(SMART_CODEC_LOCKS)}  # type: ignore[dict-item]
+    out["smart_codec_source"] = "stream"
+    return out
 
 
 def parse_dynamic_resolutions(xml: str | bytes) -> list[str]:

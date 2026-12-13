@@ -121,6 +121,20 @@ member `smart_codec` holds for every codec (Hikvision's one `SmartCodec` block).
 so `profile` carries that list under EVERY H.26x codec the device offers (before 2.64 it was listed for H.265 only when the stream was
 already H.265, and every H.264 -> H.265 switch was skipped as `profile_unavailable`).
 
+H265PLUS-HIK-2640 (Hikvision): two more members say where the smart codec offer comes from.
+`"smart_codec_cap"` is what the capability document says: `listed` (a `<SmartCodec>` block in `<Video>`, with no `opt` on its
+`<enabled>` or one that contains `true`), `refused` (an explicit `opt` without `true`, or an `isSupport...SmartCodec` element that
+says `false`), `silent` (no element named smart codec anywhere) or `unclear` (named in a shape Arx does not read). Only `silent`
+lets the stream's own document speak: when the stream document (`GET /ISAPI/Streaming/channels`) carries a `SmartCodec` block,
+the stream is offered smart codec under the codec it runs NOW only: `"smart_codec": true`,
+`"smart_codec_by_codec": {"H.264": true, "H.265": false}` on an H.264 stream (H.264+), the same locks as a listed block, and
+`"smart_codec_source": "stream"`. The block's presence under H.264 does not prove the encoder takes H.265+; that is offered once the
+stream runs H.265 and its own document shows the block there (two writes, each proven by the device). `"smart_codec_source"` is
+`"capabilities"` for a listed block, `"stream"` for the inferred offer, `"device_refused"` when the recorder answered OK to an
+inferred ON and did not take it (§3.4: the offer is withdrawn for that recorder, stream and codec for 24 h, or until the stream shows
+it on), and `null` otherwise. The lab recorder of 2026-12-13 (DS-7616NXI-K2(D), V4.84.101) is `silent` on all 32 streams and carries
+the block in the 24 camera streams (none in the door-station streams). Provision-ISR options carry neither member and pass unchanged.
+
 `GET /nvr/cameras/{camera_id}/streams/{stream_ref}/options?codec=H.265` answers one stream's options for a codec the
 stream is not on yet (Hikvision `dynamicCap` when the firmware has it, else the static capability document). A stream
 whose capability documents cannot be read has `options: null` and `writable:false, not_writable_reason:"capabilities_unreadable"`.
@@ -172,6 +186,15 @@ Codec change (2026-10-04): the profile and resolution lists are those of the NEW
 stream keeps (not named in `changes`) that the new codec does not offer is 422 `value_not_allowed` with
 `details: {field, codec, allowed}` and a Hebrew `user_message` naming the field and the codec; nothing is written. The same
 holds for smart codec kept ON into a codec without its own "+" variant (`field: "smart_codec"`, `allowed: [false]`).
+H265PLUS-HIK-2640: smart codec turned ON from the stream's own document (`options.smart_codec_source: "stream"`) is written alone:
+the same request with any other field changed is 422 `smart_codec_alone` (`details.field: "smart_codec"`, `codec`; a Hebrew
+`user_message` naming H.264+ / H.265+), nothing is written. So a device that answers OK and ignores the block leaves nothing half
+changed. Turning it OFF is not limited. When the verify read after such a write (or after any smart codec write on a Hikvision
+stream whose options come from a capability document or a stream document) still shows the old value, the answer is 409
+`nvr_smart_codec_not_accepted` (not `nvr_no_effect`), with `details: {change_id, fields: ["smart_codec"], field, codec,
+requested}` and the Hebrew line "המקליט לא קיבל את השינוי: H.265+ לא הופעל, וההגדרות נשארו כפי שהיו." (or "לא כובה"). The
+change row stays `no_effect` with `error: "nvr_smart_codec_not_accepted"`; an audit row (`phase: "answer"`) records it; Arx does not
+retry; an inferred ON that was not taken withdraws the offer (`smart_codec_source: "device_refused"`, §3.3).
 PROVISION-H265-PROFILES-2640: the 2026-12-12 site capture holds main streams at 4096 kbps under a published maximum of 3072 - the
 Provision adapter's own range check (the last line behind this validation) checks only the values a write INTRODUCES, so such a value
 never blocks a codec change, and an undo may put it back (`restore`, §3.5).
@@ -426,6 +449,11 @@ an invalid write is never planned):
 - a field the stream does not have (no SVC element on a sub, no smart codec), a field smart codec locks while on (GOP, bitrate
   mode, quality per the device's `locks`), quality under CBR, smart codec ON asked under a codec without a "+" variant
   (`not_offered`) → `notes[].kind = "kept"`: that field stays as it is and the rest of the change applies;
+- H265PLUS-HIK-2640 (smart codec offered from the stream's own document, §3.3): the "H.265+" target on a stream that runs H.264
+  plans the codec switch and keeps smart codec (`smart_codec_after_switch`: "run the same change again after the switch"); smart
+  codec ON with other changed fields plans the other fields and keeps smart codec (`smart_codec_alone`); an offer the recorder
+  did not take before keeps it (`smart_codec_refused`). An item the recorder answers OK and does not take ends `no_effect` with
+  `error_code: "nvr_smart_codec_not_accepted"` and is skipped under `on_refusal: "skip"`;
 - PROVISION-H265-PROFILES-2640: a stream on smart codec switched to a codec without its own "+" variant gets `smart_codec: false`
   (`notes[].kind = "adjusted"`, `smart_codec_codec`); a target bitrate / GOP equal to what the stream holds is not clamped down into
   the published range; a planned change that leaves a bitrate / GOP outside the published range adds
@@ -547,6 +575,7 @@ channels' streams on 2026-09-14; whether its PUT on path 1 reaches the proxied c
 | 401 / 403 without notSupport | 503 `source_forbidden` | `failed` |
 | timeout / connection error | 503 `source_unavailable` | `failed` (the janitor's re-read settles a write that did land) |
 | verify GET shows the old values | 409 `nvr_no_effect` | `no_effect` |
+| verify GET shows the old smart codec value (H265PLUS-HIK-2640) | 409 `nvr_smart_codec_not_accepted` | `no_effect` (`error` = the code) |
 
 Arx does not add its own "in use" refusal: its live viewers reconnect by themselves (§5.3), and an encoding change does
 not alter recordings already on disk.
@@ -574,6 +603,7 @@ The next discovery run (every 10 min) re-reads everything anyway.
 | 409 | `batch_in_progress` | a multi-camera batch runs on the recorder (§3.7): a second batch, a single write or a single undo there |
 | 422 | `batch_field_not_allowed` / `batch_target_not_allowed` | §3.7: a change other than `{"svc": false}` / a target that is not an H.264 main stream with SVC on |
 | 409 | `nvr_busy` / `nvr_not_supported` / `nvr_rejected` / `nvr_no_effect` | §5.2 |
+| 409 | `nvr_smart_codec_not_accepted` | §3.4: the recorder answered OK to a smart codec change and the verify read still shows the old value (H265PLUS-HIK-2640) |
 | 409 | `not_rollbackable` | removal, or a change without a `before` document |
 | 409 | `nvr_partially_restored` | §3.5: an undo left recorded before-values missing (`details.remaining`, `unconfirmed`, `etag`, `actions`); "החזרת הערכים הנותרים" writes them, "השארה כפי שהוא" closes the change without a write |
 | 409 | `not_partially_restored` | §3.5: `leave_as_is` on a change that is not partially restored now |
@@ -582,6 +612,7 @@ The next discovery run (every 10 min) re-reads everything anyway.
 | 422 | `confirm_required` | `confirm` missing / false, or `confirm_name` mismatch |
 | 422 | `value_not_allowed` | value outside the device's options (details: `field`, `allowed`) |
 | 422 | `field_not_supported` / `field_locked` | §3.4 |
+| 422 | `smart_codec_alone` | §3.4: smart codec ON offered from the stream's own document asked together with another change (H265PLUS-HIK-2640) |
 | 503 | `source_unavailable` / `source_forbidden` / `capabilities_unreadable` | device unreachable / refuses the account / no capability document |
 
 ## 7. Implementation map
