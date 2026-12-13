@@ -124,7 +124,8 @@ def normalize_transcode_hw(value: Any) -> str:
 def transcode_source(base_name: str, *, hardware: bool = False) -> str:
     """go2rtc's own transcoding of one of our streams to H.264 (its ffmpeg source over a stream name). Only ever one of
     our stream names: the source never carries an address or a credential. `hardware` (H265-FIRST-2640,
-    `media.h265_transcode_hw` = auto): go2rtc's `#hardware` - its own probe picks the host's encoder, software otherwise."""
+    `media.h265_transcode_hw` = auto, opt-in): go2rtc's `#hardware` - it probes the host's encoders once when it starts and uses
+    the one it found; there is no software fallback at run time (see the module notes above)."""
     if not base_name.startswith(g2.STREAM_PREFIX) or not g2.NAME_RE.match(base_name) or base_name.endswith(TRANSCODE_SUFFIX):
         raise ValueError("a transcode source must name one of our own (untranscoded) streams")
     return f"ffmpeg:{base_name}#video=h264" + ("#hardware" if hardware else "")

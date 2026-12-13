@@ -81,7 +81,7 @@ const PREV_ROW = 60;
  * Events: `encoding-started` ({batch}), `verify-reports` (CAM-H264-VERIFY-2361: open the list of earlier verification reports).
  *
  * CAM-H264-VERIFY-2361: the preview asks what to do when the NVR refuses one camera ("לדלג ולהמשיך" - the default - or "לעצור את כל
- * ההמרה"), preselected from the installation setting the preview answers; the choice goes with the start (an older server that does not
+ * שינוי הקידוד"), preselected from the installation setting the preview answers; the choice goes with the start (an older server that does not
  * name the setting gets nothing extra and keeps its stop rule).
  *
  * CR-DUP-NVR-BATCH-2440: the checklist's look, the windowed list and the lost-answer rule are screens/nvr-batch-shell.ts (shared with the

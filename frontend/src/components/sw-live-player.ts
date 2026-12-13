@@ -10,7 +10,7 @@ import { PollController } from './poll-controller';
 import { LIVE_ICE_SERVERS } from '../api/ice-servers';
 import { badgeLabel, decodeLadder, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, nextMseIndex, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, planMseFirst, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, transportFallbackReason, undecodableMessage, WEBRTC_ANSWER_MS, webrtcAnswerMs, webrtcConnectBound, connectVerdict, webrtcUnreachable, type FreezeMark, type Profile, type StepTransport, type SubFallbackReason, type TransportFallback, type VideoStep } from '../api/video-policy';
 import { frameSaysReplaced, replacedCloseCode } from '../api/socket-replaced';
-import { H265_ALTERNATE_HE, H265_REFUSAL_CLOSE, H265_UNSUPPORTED_HE, h265Param, h265Probed, h265ProbePending, h265Reaction, h265RememberedFor, h265StepDown, h265GraceMs, h265StreamKey, h265Support, hevcCodecString, hevcMime, isDecodeError, isHevcAnswer, isHevcMime, isMediaFragment, isSmartCodec, mseCodecList, mseDecodeVerdict, mseFirstMediaMs, normalizePolicy, noteH265Failed, noteH265Worked, orderForH265, parseServed, primeH265Support, resetH265Failures, rtcH265Verdict, servedTag, smartCodecWaitHe, streamCodec, transcodeCapHe, withoutH265, type H265Policy, type H265Refusal, type HevcStreamInfo, type ServedStream } from '../api/h265-support';
+import { H265_ALTERNATE_HE, H265_REFUSAL_CLOSE, H265_UNSUPPORTED_HE, h265Decoding, h265DecodingElsewhere, h265EncodingSeen, h265EncodingToken, h265Param, h265Probed, h265ProbePending, h265Reaction, h265RememberedFor, h265StepDown, h265GraceMs, h265StreamKey, h265Support, hevcCodecString, hevcMime, isDecodeError, isHevcAnswer, isHevcMime, isMediaFragment, isSmartCodec, mseCodecList, mseDecodeVerdict, mseFirstMediaMs, normalizePolicy, noteH265Failed, noteH265Worked, orderForH265, parseServed, mseConstructor, primeH265Support, resetH265Failures, rtcH265Verdict, waitH265Probe, servedTag, smartCodecWaitHe, streamCodec, transcodeCapHe, withoutH265, type H265Policy, type H265Refusal, type HevcStreamInfo, type ServedStream } from '../api/h265-support';
 import type { CameraEncoding } from '../api/types';
 import { tr } from '../i18n/msg/components';
 import { DENIAL_CODES, streamErrorHint, streamErrorText, type StreamKind } from '../api/stream-errors';
@@ -69,13 +69,9 @@ export type PlayerStatus = 'idle' | 'connecting' | 'playing' | 'ended' | 'error'
 
 const MSE_CODECS = ['avc1.640029', 'avc1.64002A', 'avc1.640033', 'hvc1.1.6.L153.B0', 'mp4a.40.2', 'mp4a.40.5', 'flac', 'opus'];
 
-/** H265-FIRST-2640: the MSE of this device - MediaSource, else Safari's ManagedMediaSource (an iPhone, iOS 17.1+); null: none. */
-function mseClass(): { ctor: typeof MediaSource; managed: boolean } | null {
-  const w = window as unknown as { MediaSource?: typeof MediaSource; ManagedMediaSource?: typeof MediaSource };
-  if (typeof w.MediaSource === 'function') return { ctor: w.MediaSource, managed: false };
-  if (typeof w.ManagedMediaSource === 'function') return { ctor: w.ManagedMediaSource, managed: true };
-  return null;
-}
+/** H265-FIRST-2640: the MSE class of this attempt (`mseConstructor`: ManagedMediaSource on an iPhone for an H.265 attempt only). */
+const mseClass = (h265Attempt: boolean) =>
+  mseConstructor(window as unknown as { MediaSource?: typeof MediaSource; ManagedMediaSource?: typeof MediaSource }, h265Attempt);
 /** H265-FIRST-2640 review F1: how long the first attempt of an H.265 stream waits for this device's answer for that stream. */
 const H265_PROBE_WAIT_MS = 800;
 const H265_RETRY_HINT = tr('H.265 של המצלמה כבוי בדפדפן הזה אחרי ניסיון שלא פוענח. לחיצה מנסה שוב את הזרם כמו שהוא');
@@ -237,6 +233,12 @@ export class SwLivePlayer extends LitElement {
   /** H265-FIRST-2640 review F1: this attempt's flag came from the device's answer for this very stream (a failure may be
    * remembered only then), and an H.265 media fragment reached the MSE source buffer (frames arrived) */
   private h265ProbedNow = false;
+  /** re-review M2: the stream shape this attempt's flag was computed for (captured with `h265ProbedNow` when the socket opens) */
+  private h265KeyNow = '';
+  /** re-review: the transport this player is decoding H.265 over right now (the page's busy-decoder signal) */
+  private h265DecodingOn: StepTransport | '' = '';
+  /** re-review F4: this MSE attempt opened a ManagedMediaSource (an iPhone, H.265 only) */
+  private mseManaged = false;
   private mseMediaSeen = false;
   /** review F1: the first attempt of an H.265 stream waits (briefly, once) for the device's answer for that stream */
   private probeWaitFor = '';
@@ -685,6 +687,25 @@ export class SwLivePlayer extends LitElement {
     .h265retry.below {
       inset-block-start: 60px;
     }
+    /* re-review L1: on a compact tile a 24 px round key (a finger-sized area around it), not the words */
+    .h265retry.key {
+      display: grid;
+      place-items: center;
+      box-sizing: border-box;
+      inline-size: 24px;
+      block-size: 24px;
+      padding: 0;
+      border-radius: 50%;
+      inset-block-start: 32px;
+    }
+    .h265retry.key::after {
+      content: '';
+      position: absolute;
+      inset: -8px;
+    }
+    .h265retry.key.below {
+      inset-block-start: 58px;
+    }
     /* the transcode cap is full: the snapshot refreshes behind this notice (no black tile, no spinner loop) */
     .stillnote {
       position: absolute;
@@ -1051,6 +1072,7 @@ export class SwLivePlayer extends LitElement {
   /** Public: drop the current connection (if any) and open a fresh one. */
   reconnect() {
     if (!this.walkRestart) this.h265Downs.clear(); // H265-FIRST-2640: a new walk (an H.265 step-down keeps what it stepped down from)
+    this.syncH265Encoding(); // re-review M3: before the chain is ordered by what this browser remembers
     this.disconnect();
     this.step = 0;
     this.wallMseFirst = this.fastFallback && this.mode === 'auto' && webrtcUnreachable();
@@ -1246,8 +1268,10 @@ export class SwLivePlayer extends LitElement {
     this.transportWhy = this.wsUrl ? '' : transportFallbackReason(opens, this.iceMissed, this.mode === 'auto' && webrtcUnreachable(), this.answerMissed);
     if (this.transportWhy === 'ice_timeout') this.iceMissed = false; // counted once; a later MSE socket of this walk is remembered
     this.answerMissed = false; // NMC-VIDEO-2632: one attempt's fact - said by this socket at most, never carried further
+    this.syncH265Encoding();
     this.h265Sent = this.h265Flag(opens);
     const h265Entry = this.entryFor(this.effectiveProfile);
+    this.h265KeyNow = h265StreamKey(h265Entry);
     this.h265ProbedNow = this.h265Sent !== '' && h265Probed(h265Entry);
     this.h265Retry = this.h265Sent !== '' && h265RememberedFor(h265Entry, this.cameraId);
     let ws: WebSocket;
@@ -1378,6 +1402,10 @@ export class SwLivePlayer extends LitElement {
   /** Close socket, peer connection and media source without touching the visible status. */
   private teardown() {
     this.generation += 1;
+    if (this.h265DecodingOn) {
+      h265Decoding(this.h265DecodingOn, this, false); // re-review: this player no longer holds an H.265 decoder
+      this.h265DecodingOn = '';
+    }
     window.clearTimeout(this.timer);
     window.clearTimeout(this.retryTimer);
     window.clearTimeout(this.openTimer);
@@ -1446,8 +1474,10 @@ export class SwLivePlayer extends LitElement {
   /**
    * H265-FIRST-2640 review F1: the first attempt of an H.265 stream waits for this device's answer for that very stream
    * (MediaCapabilities with its real codec string and size - primed when the encoding arrived, usually done in a few ms), at
-   * most H265_PROBE_WAIT_MS and once per camera and profile; the generic answer stands after that, and an attempt opened on
-   * it never writes a failure. True: the attempt continues from the wait.
+   * most H265_PROBE_WAIT_MS, once per camera and profile, and once per stream shape in this page (re-review L3: a shape whose
+   * answer did not come in time is not waited for again; an answer this tab already had is kept in sessionStorage). The
+   * generic answer stands after that, and an attempt opened on it never writes a failure (re-review M2). True: the attempt
+   * continues from the wait.
    */
   private waitForH265Probe(preferMse: boolean): boolean {
     if (!this.cameraId || this.wsUrl || this.h265Policy === 'off') return false;
@@ -1460,10 +1490,16 @@ export class SwLivePlayer extends LitElement {
     this.teardown();
     this.status = 'connecting';
     const token = this.probeToken;
-    void Promise.race([primeH265Support(entry), new Promise((r) => window.setTimeout(r, H265_PROBE_WAIT_MS))]).then(() => {
+    void waitH265Probe(entry, H265_PROBE_WAIT_MS).then(() => {
       if (token === this.probeToken && this.active) this.connect(preferMse);
     });
     return true;
+  }
+
+  /** re-review M3: the registry's encoding of this camera is not what its remembered entries were written under - drop them. */
+  private syncH265Encoding() {
+    if (!this.cameraId || this.wsUrl || !this.encoding) return;
+    if (h265EncodingSeen(this.cameraId, h265EncodingToken(this.encoding))) console.info('sw-live-player: the camera encoding changed - its remembered H.265 failures are forgotten', this.cameraId);
   }
 
   /** review F1: forget this camera's H.265 failures in this browser and try its stream as it is again (every viewer). */
@@ -1477,6 +1513,11 @@ export class SwLivePlayer extends LitElement {
   /** The registry's entry of one profile (codec, profile, resolution, frame rate), null when unknown. */
   private entryFor(profile: Profile): HevcStreamInfo | null {
     return (this.encoding?.[profile] as HevcStreamInfo | null | undefined) ?? null;
+  }
+
+  /** re-review F4: this MSE attempt asks for the camera's H.265 stream as it is (the only case an iPhone's ManagedMediaSource is used). */
+  private get mseH265Attempt(): boolean {
+    return this.h265Sent === '1' && !!this.cameraId && !this.wsUrl && streamCodec(this.encoding, this.effectiveProfile) === 'h265';
   }
 
   /** The server served the camera's H.265 stream as it is on this socket (its `arx/stream` frame). */
@@ -1501,7 +1542,7 @@ export class SwLivePlayer extends LitElement {
     if (this.h265Sent !== '1' || this.status === 'playing' || !this.cameraId || this.wsUrl) return false;
     // review F1: remembered for this stream shape only, and only when it is a fact (frames arrived, the stream's own probe
     // answer was used, H.265 has not decoded over `t` lately); the step-down below happens either way
-    const kept = noteH265Failed(t, { key: h265StreamKey(this.entryFor(this.effectiveProfile)), camera: this.cameraId, framesArrived: ev.framesArrived, probed: this.h265ProbedNow, sure: ev.sure });
+    const kept = noteH265Failed(t, { key: this.h265KeyNow, camera: this.cameraId, framesArrived: ev.framesArrived, probed: this.h265ProbedNow, sure: ev.sure, busy: h265DecodingElsewhere(t, this), token: this.encoding ? h265EncodingToken(this.encoding) : '' });
     if (h265StepDown(t, this.h265Downs) === 'continue') return false;
     this.h265Downs.add(t);
     console.info('sw-live-player: this device did not decode H.265 over', t, `- ${kept === 'stored' ? 'remembered' : `not remembered (${kept})`}, walking again`, this.cameraId);
@@ -1553,8 +1594,13 @@ export class SwLivePlayer extends LitElement {
     const s = this.served;
     if (!s || s.kind === 'native' || this.status === 'error') return nothing;
     const text = s.message || H265_ALTERNATE_HE;
-    // review F1: when only this browser's memory keeps the camera's H.265 off, any viewer can try it again from here
-    const retry = this.h265Retry && !this.compact ? html`<button type="button" class="h265retry ${this.laddered || this.arrival ? 'below' : ''}" data-h265-retry title=${H265_RETRY_HINT} aria-label=${H265_RETRY_HINT} @click=${() => this.retryH265()}>${tr('נסה H.265')}</button>` : nothing;
+    // review F1: when only this browser's memory keeps the camera's H.265 off, any viewer can try it again from here - on a
+    // compact tile (re-review L1) as a small key beside the tag. Never when the server refused or the cap notice shows.
+    const retry = !this.h265Retry || this.stillNotice
+      ? nothing
+      : this.compact
+        ? html`<button type="button" class="h265retry key ${this.laddered || this.arrival ? 'below' : ''}" data-h265-retry title=${H265_RETRY_HINT} aria-label=${H265_RETRY_HINT} @click=${(e: Event) => { e.stopPropagation(); this.retryH265(); }}><sw-icon name="refresh" size=${12} aria-hidden="true"></sw-icon></button>`
+        : html`<button type="button" class="h265retry ${this.laddered || this.arrival ? 'below' : ''}" data-h265-retry title=${H265_RETRY_HINT} aria-label=${H265_RETRY_HINT} @click=${() => this.retryH265()}>${tr('נסה H.265')}</button>`;
     return html`<span class="h265tag ${this.laddered || this.arrival ? 'below' : ''}" data-h265-fallback=${s.kind} title=${text} aria-label=${text}>${servedTag(s)}</span>${retry}
       ${this.showNotices && !this.compact && !this.laddered ? html`<div class="vnotice" data-h265-notice role="status">${text}</div>` : nothing}`;
   }
@@ -1971,8 +2017,9 @@ export class SwLivePlayer extends LitElement {
   // ---------- MSE ----------
 
   private startMse() {
-    // H265-FIRST-2640: an iPhone has no MediaSource, only ManagedMediaSource (iOS 17.1+); everything else keeps MediaSource
-    const MS = mseClass();
+    // H265-FIRST-2640: an iPhone has no MediaSource, only ManagedMediaSource (iOS 17.1+) - used for an H.265 attempt only
+    const MS = mseClass(this.mseH265Attempt);
+    this.mseManaged = !!MS?.managed;
     if (!MS) {
       this.fail(tr('MSE לא נתמך בדפדפן'));
       return;
@@ -2027,7 +2074,7 @@ export class SwLivePlayer extends LitElement {
     }
     this.pendingMime = '';
     // H265-FIRST-2640: go2rtc names every H.265 stream level 5.1; a decoder that stops below it takes the camera's own string
-    const MS = mseClass();
+    const MS = mseClass(this.mseManaged || this.mseH265Attempt);
     const own = this.h265Sent === '1' ? hevcCodecString(this.entryFor(this.served?.profile ?? this.effectiveProfile)) : null;
     const type = MS ? hevcMime(mime, own, (t) => MS.ctor.isTypeSupported(t)) : mime;
     this.hevcMse = this.h265Sent === '1' && isHevcMime(type);
@@ -2249,7 +2296,9 @@ export class SwLivePlayer extends LitElement {
     // H265-FIRST-2640 review F1: H.265 decoded here - this browser does decode it over this transport (its stream's failure is forgotten)
     const decodedOver: StepTransport | '' = this.transport === 'mse' && this.hevcMse ? 'mse' : this.transport === 'webrtc' && this.rtcCarriesH265 ? 'webrtc' : '';
     if (this.cameraId && !this.wsUrl && this.h265Sent === '1' && decodedOver) {
-      noteH265Worked(decodedOver, h265StreamKey(this.entryFor(this.effectiveProfile)));
+      noteH265Worked(decodedOver, this.h265KeyNow, this.cameraId);
+      h265Decoding(decodedOver, this, true);
+      this.h265DecodingOn = decodedOver;
       this.h265Retry = false;
     }
     // VIDEO-TRANSPORT-2400: the step an automatic retry starts from, and the frozen-MSE watch of a live stream

@@ -26,7 +26,7 @@ import { encodingConfirmModel, startRequest } from '../src/screens/nvr-encoding-
 import { batchView, doneToast, undoConfirmModel } from '../src/screens/nvr-batch-logic';
 
 // CAM-H264-VERIFY-2361: the verification report of a bulk encoding change (labels, worklist, summary, re-check words), the refusal policy
-// ("לדלג ולהמשיך" default / "לעצור את כל ההמרה") in the confirmation and the start, and source guards (the report only reads, the re-check
+// ("לדלג ולהמשיך" default / "לעצור את כל שינוי הקידוד") in the confirmation and the start, and source guards (the report only reads, the re-check
 // calls only its route). Node only (no page, no server).
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
@@ -98,7 +98,7 @@ test.describe('the report: rows, tabs, summary', () => {
       batch([], { batch_id: 'new', created_at: '2026-11-02T09:00:00Z', kind: 'rollback' }),
     ]);
     expect(list.map((x) => x.batch_id)).toEqual(['new', 'old']);
-    expect(recentLabel(list[1])).toMatch(/^המרה ל־H\.264 · \d\d\.\d\d \d\d:\d\d$/);
+    expect(recentLabel(list[1])).toMatch(/^שינוי הקידוד ל־H\.264 · \d\d\.\d\d \d\d:\d\d$/);
     expect(recentLabel(list[0])).toMatch(/^החזרה לערכים הקודמים/);
     // H265-FIRST-2640: a "ראשי H.265 · משני H.264" layout batch names both targets
     const mixed = recentReports([batch([], { batch_id: 'mix', created_at: '2026-11-03T10:00:00Z', settings: { codec: 'H.264' }, role_settings: { main: { codec: 'H.265' }, sub: { codec: 'H.264' } } })]);
@@ -116,17 +116,17 @@ test.describe('the refusal policy', () => {
   };
 
   test('the two choices, skip first and the default (owner 2026-11-02)', () => {
-    expect(REFUSAL_ITEMS.map((x) => [x.id, x.label])).toEqual([['skip', 'לדלג ולהמשיך'], ['stop', 'לעצור את כל ההמרה']]);
+    expect(REFUSAL_ITEMS.map((x) => [x.id, x.label])).toEqual([['skip', 'לדלג ולהמשיך'], ['stop', 'לעצור את כל שינוי הקידוד']]);
     expect(normalizeRefusal(undefined)).toBe('skip');
     expect(normalizeRefusal('stop')).toBe('stop');
     expect(normalizeRefusal('nonsense', 'stop')).toBe('stop');
-    expect(REFUSAL_HINT.skip).toContain('ממשיכה');
-    expect(REFUSAL_HINT.stop).toContain('נעצרת');
+    expect(REFUSAL_HINT.skip).toContain('שינוי הקידוד במקליט ממשיך'); // H265-FIRST-2640 re-review L5: never "המרה" for the NVR change
+    expect(REFUSAL_HINT.stop).toContain('שינוי הקידוד במקליט נעצר');
   });
 
   test('the confirmation says what a refused camera does; an older server keeps the S2C words', () => {
     expect(encodingConfirmModel(plan, (i) => i.camera_id, 'skip').lead).toBe(encodingLead('skip'));
-    expect(encodingLead('skip')).toContain('תדולג וההמרה תמשיך');
+    expect(encodingLead('skip')).toContain('תדולג ושינוי הקידוד ימשיך');
     expect(encodingLead('stop')).toContain('ויעצור בשגיאה הראשונה');
     expect(encodingConfirmModel(plan, (i) => i.camera_id).lead).toContain('ויעצור בשגיאה הראשונה');
     expect(undoConfirmModel(['a'], 'encoding', 'skip').lead).toBe(encodingUndoLead('skip'));

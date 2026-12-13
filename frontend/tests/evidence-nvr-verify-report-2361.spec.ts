@@ -75,10 +75,10 @@ test.describe('CAM-H264-VERIFY-2361 refusal choice and verification report (mock
     const row = page.locator(`${DLG} [data-nvr-enc-refusal]`);
     await expect(row).toBeVisible();
     await expect(row.locator('sw-dropdown[data-nvr-enc-dd="on-refusal"] [data-dropdown-chip]')).toContainText('לדלג ולהמשיך');
-    await expect(row.locator('[data-nvr-enc-refusal-hint]')).toContainText('וההמרה ממשיכה לשאר המצלמות');
+    await expect(row.locator('[data-nvr-enc-refusal-hint]')).toContainText('ושינוי הקידוד במקליט ממשיך לשאר המצלמות');
     await shot(page, 'verify-01-preview-skip');
     await pick(page, 'on-refusal', 'stop');
-    await expect(row.locator('[data-nvr-enc-refusal-hint]')).toContainText('ההמרה נעצרת במצלמה הראשונה');
+    await expect(row.locator('[data-nvr-enc-refusal-hint]')).toContainText('שינוי הקידוד במקליט נעצר במצלמה הראשונה');
     await shot(page, 'verify-02-preview-stop');
     expect(st.writes).toEqual([]); // choosing never writes
     await page.locator(`${DLG} [data-nvr-enc-apply]`).click();

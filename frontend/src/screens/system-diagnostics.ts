@@ -24,7 +24,7 @@ import { webrtcAnswerMs } from '../api/video-policy'; // NMC-VIDEO-2632: the ans
 /** LIVE-H265-2341: הגדרות › וידאו ומדיה › "קידוד H.265 בדפדפן" (media.h265_policy). */
 const H265_POLICY_OPTIONS: [H265Policy, string][] = [['auto', tr('אוטומטי — ברירת המחדל')], ['sub', tr('תמיד זרם משני')], ['transcode', tr('תמיד המרה')], ['off', tr('כבוי (הזרם כמו שהוא)')]];
 /** CAM-H264-VERIFY-2361: הגדרות › וידאו ומדיה › "מצלמה שה־NVR מסרב לשנות" (nvr.batch_on_refusal) - owner 2026-11-02: skip is the default. */
-const REFUSAL_OPTIONS: ['skip' | 'stop', string][] = [['skip', tr('לדלג ולהמשיך — ברירת המחדל')], ['stop', tr('לעצור את כל ההמרה')]];
+const REFUSAL_OPTIONS: ['skip' | 'stop', string][] = [['skip', tr('לדלג ולהמשיך — ברירת המחדל')], ['stop', tr('לעצור את כל שינוי הקידוד')]];
 /** H265-FIRST-2640 (owner 12.12): "המרות במקביל" - the default is 4 (was 2), the server's limit 16. */
 const TRANSCODES_DEFAULT = 4;
 const TRANSCODE_CHOICES = [0, 1, 2, 3, 4, 6, 8, 12, 16];
@@ -1328,7 +1328,7 @@ export class SystemDiagnostics extends LitElement {
           <sw-field class="ctl"><select data-set-h265-hw ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('media.h265_transcode_hw', (e.target as HTMLSelectElement).value as 'auto' | 'off')}>
             <option value="off" ?selected=${this.value('media.h265_transcode_hw') !== 'auto'}>${tr('כבוי (במעבד) — ברירת המחדל')}</option><option value="auto" ?selected=${this.value('media.h265_transcode_hw') === 'auto'}>${tr('אוטומטי (מאיץ וידאו)')}</option>
           </select></sw-field></div>
-        <div class="row"><span class="lbl">${tr('מצלמה שה־NVR מסרב לשנות')}<span class="muted">${tr('בהמרת קידוד לכמה מצלמות (למשל הכל ל־H.264). לדלג ולהמשיך (ברירת מחדל): המצלמה נשארת כמו שהיא, נרשמת בדוח הבדיקה, וההמרה ממשיכה · לעצור: ההמרה נעצרת במצלמה הראשונה שנדחתה. אפשר לשנות גם לפני כל המרה')}</span></span>
+        <div class="row"><span class="lbl">${tr('מצלמה שה־NVR מסרב לשנות')}<span class="muted">${tr('בשינוי הקידוד במקליט לכמה מצלמות (למשל הכל ל־H.264). לדלג ולהמשיך (ברירת מחדל): המצלמה נשארת כמו שהיא, נרשמת בדוח הבדיקה, ושינוי הקידוד ממשיך · לעצור: שינוי הקידוד נעצר במצלמה הראשונה שנדחתה. אפשר לשנות גם לפני כל שינוי קידוד')}</span></span>
           <sw-field class="ctl"><select data-set-batch-refusal ?disabled=${!api || !this.canEdit} @change=${(e: Event) => this.set('nvr.batch_on_refusal', (e.target as HTMLSelectElement).value as 'skip' | 'stop')}>
             ${REFUSAL_OPTIONS.map(([v, l]) => html`<option value=${v} ?selected=${(this.value('nvr.batch_on_refusal') === 'stop' ? 'stop' : 'skip') === v}>${l}</option>`)}
           </select></sw-field></div>

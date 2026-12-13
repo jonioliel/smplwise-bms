@@ -4,13 +4,18 @@ import {
   deviceWideH265Failure,
   failureExpiry,
   h265Blocked,
+  h265EncodingSeen,
+  h265EncodingToken,
   h265GraceMs,
   h265MemorySummary,
   h265Param,
+  h265Probed,
+  h265ProbePending,
   h265StepDown,
   h265StreamKey,
   H265_FAIL_KEY,
   H265_FAIL_TTL_MS,
+  H265_MAX_CAMS,
   H265_GRACE_MAX_MS,
   H265_GRACE_UNKNOWN_MS,
   HEVC_GO2RTC,
@@ -23,19 +28,23 @@ import {
   isMediaFragment,
   isSmartCodec,
   mseCodecList,
+  mseConstructor,
   mseDecodeVerdict,
   mseFirstMediaMs,
   noteH265Failed,
   noteH265Worked,
   orderForH265,
   parseResolution,
+  primeH265Support,
   probeGeometry,
   probeH265,
   readH265Memory,
   resetH265Failures,
   rtcH265Verdict,
+  shapeWideH265Failure,
   smartCodecName,
   smartCodecWaitHe,
+  waitH265Probe,
   withoutFailures,
   withoutH265,
   type H265Env,
@@ -196,49 +205,152 @@ function memoryStore() {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m };
 }
 
-test.describe('the 7-day memory of this device (review F1: per stream shape, never one failure for every camera)', () => {
+test.describe('the 7-day memory of this device (re-review: per camera and stream shape; shape and device only on evidence)', () => {
   const T0 = Date.UTC(2026, 11, 12, 20, 0, 0);
   const UA = 'Chrome/143';
-  const BIG = h265StreamKey({ codec: 'H.265', resolution: '4256x1888', fps: 25 }); // an oversize main: past a phone's decoder
+  const BIG = h265StreamKey({ codec: 'H.265', resolution: '3840x2160', fps: 25 }); // a 4K main: past a phone's decoder
   const STD = h265StreamKey({ codec: 'H.265', resolution: '2560x1440', fps: 25 });
   const SUB = h265StreamKey({ codec: 'H.265', resolution: '704x576', fps: 25 });
+  const PLUS = h265StreamKey({ codec: 'H.265+', resolution: '704x576', fps: 25 });
   const both: H265Support = { webrtc: true, mse: true };
   const facts = (key: string, camera: string, more: Partial<H265FailFacts> = {}): H265FailFacts => ({ key, camera, framesArrived: true, probed: true, sure: true, ...more });
+  const EMPTY = { failed: {}, worked: {}, tok: {} };
 
-  test('stored per stream shape, read back, expired after 7 days, reset on demand', () => {
+  test('format 3: kept per camera and shape, read back, expired after 7 days, reset on demand', () => {
     const store = memoryStore();
     const o = { store, now: T0, ua: UA };
-    expect(readH265Memory(o)).toEqual({ failed: {}, worked: {} });
+    expect(readH265Memory(o)).toEqual(EMPTY);
     expect(noteH265Failed('webrtc', facts(BIG, 'c1'), o)).toBe('stored');
     const o1 = { ...o, now: T0 + 1000 };
-    expect(noteH265Failed('webrtc', facts(BIG, 'c1'), o1)).toBe('stored'); // the latest failure, one camera listed once
-    expect(readH265Memory(o1).failed).toEqual({ webrtc: { [BIG]: { at: T0 + 1000, ua: UA, cams: ['c1'], sure: true } } });
-    expect(JSON.parse(store.m.get(H265_FAIL_KEY)!).v).toBe(2);
+    expect(noteH265Failed('webrtc', facts(BIG, 'c1', { sure: false }), o1)).toBe('stored'); // the latest failure; sure stays sure
+    expect(readH265Memory(o1).failed).toEqual({ webrtc: { [BIG]: { cams: { c1: { at: T0 + 1000, sure: true, busy: false } } } } });
+    expect(JSON.parse(store.m.get(H265_FAIL_KEY)!)).toMatchObject({ v: 3, ua: UA });
     expect(failureExpiry({ at: T0 })).toBe(T0 + H265_FAIL_TTL_MS);
     expect(H265_FAIL_TTL_MS).toBe(7 * 24 * 3600 * 1000);
     expect(readH265Memory({ ...o, now: T0 + 1000 + H265_FAIL_TTL_MS - 1 }).failed.webrtc).toBeTruthy();
-    expect(readH265Memory({ ...o, now: T0 + 1000 + H265_FAIL_TTL_MS })).toEqual({ failed: {}, worked: {} });
+    expect(readH265Memory({ ...o, now: T0 + 1000 + H265_FAIL_TTL_MS })).toEqual(EMPTY);
     expect(noteH265Failed('mse', facts(STD, 'c2'), o1)).toBe('stored');
     expect(h265MemorySummary(readH265Memory(o1))).toEqual({ webrtc: { shapes: 1, deviceWide: false, until: T0 + 1000 + H265_FAIL_TTL_MS }, mse: { shapes: 1, deviceWide: false, until: T0 + 1000 + H265_FAIL_TTL_MS } });
     expect(resetH265Failures({ ...o1 })).toBe(2);
-    expect(readH265Memory(o1)).toEqual({ failed: {}, worked: {} });
+    expect(readH265Memory(o1)).toEqual(EMPTY);
     expect(h265MemorySummary(readH265Memory(o1))).toEqual({ webrtc: null, mse: null });
   });
 
-  test('an oversize main (4256x1888) failing on one camera blocks only that shape - every other camera keeps H.265', () => {
+  test('M1: cold memory - one sure failure rules out its camera only, never the shape (WebRTC and MSE)', () => {
+    for (const t of ['webrtc', 'mse'] as const) {
+      const store = memoryStore();
+      const o = { store, now: T0, ua: UA };
+      noteH265Failed(t, facts(STD, 'c1'), o); // MSE failures are always sure
+      const m = readH265Memory(o);
+      expect(h265Blocked(m, t, STD, 'c1')).toBe(true);
+      expect(h265Blocked(m, t, STD, 'c7')).toBe(false); // the same shape on another camera keeps H.265
+      expect(shapeWideH265Failure(m, t, STD)).toBe(false);
+      expect(deviceWideH265Failure(m, t)).toBe(false);
+      expect(withoutFailures(both, m, STD, 'c7')).toEqual(both);
+    }
+  });
+
+  test('M1: sure failures from two cameras rule the shape out for every camera; a newer success on the shape lifts it (WebRTC and MSE)', () => {
+    for (const t of ['webrtc', 'mse'] as const) {
+      const store = memoryStore();
+      const o = { store, now: T0, ua: UA };
+      noteH265Worked(t, STD, 'c9', o); // the shape decoded once, then two cameras failed for sure after it
+      noteH265Failed(t, facts(STD, 'c1'), { ...o, now: T0 + 1000 });
+      noteH265Failed(t, facts(STD, 'c1'), { ...o, now: T0 + 1500 }); // the same camera twice is one camera
+      expect(shapeWideH265Failure(readH265Memory({ ...o, now: T0 + 1500 }), t, STD)).toBe(false);
+      noteH265Failed(t, facts(STD, 'c2'), { ...o, now: T0 + 2000 });
+      let m = readH265Memory({ ...o, now: T0 + 2000 });
+      expect(shapeWideH265Failure(m, t, STD)).toBe(true);
+      expect(h265Blocked(m, t, STD, 'c7')).toBe(true);
+      expect(h265Blocked(m, t, SUB, 'c7')).toBe(true); // two sure cameras since the last success: the device scope too
+      noteH265Worked(t, STD, 'c3', { ...o, now: T0 + 3000 }); // H.265 decoded on the shape again
+      m = readH265Memory({ ...o, now: T0 + 3000 });
+      expect(shapeWideH265Failure(m, t, STD)).toBe(false);
+      expect(deviceWideH265Failure(m, t)).toBe(false);
+      expect(h265Blocked(m, t, STD, 'c7')).toBe(false);
+      expect(h265Blocked(m, t, STD, 'c1')).toBe(true); // the cameras that failed keep their own entries
+      expect(h265Blocked(m, t, STD, 'c2')).toBe(true);
+    }
+  });
+
+  test('H1: a success never stops a failure from being kept for its camera, and clears only the camera that succeeded', () => {
     const store = memoryStore();
     const o = { store, now: T0, ua: UA };
-    expect(new Set([BIG, STD, SUB]).size).toBe(3);
-    noteH265Failed('webrtc', facts(BIG, 'c1'), o);
-    const m = readH265Memory(o);
+    noteH265Worked('webrtc', SUB, 'c1', o); // 15 tiles of a healthy wall decode
+    expect(noteH265Failed('webrtc', facts(SUB, 'c16', { sure: false }), { ...o, now: T0 + 60_000 })).toBe('stored'); // tile 16 does not
+    expect(noteH265Failed('webrtc', facts(SUB, 'c15', { sure: false }), { ...o, now: T0 + 60_000 })).toBe('stored');
+    let m = readH265Memory({ ...o, now: T0 + 60_000 });
+    expect(h265Blocked(m, 'webrtc', SUB, 'c16')).toBe(true); // remembered: the next open falls back at once
+    expect(h265Blocked(m, 'webrtc', SUB, 'c2')).toBe(false); // the other 15 keep H.265
+    noteH265Worked('webrtc', SUB, 'c15', { ...o, now: T0 + 120_000 }); // c15 decodes after all: only its entry goes
+    m = readH265Memory({ ...o, now: T0 + 120_000 });
+    expect(h265Blocked(m, 'webrtc', SUB, 'c15')).toBe(false);
+    expect(h265Blocked(m, 'webrtc', SUB, 'c16')).toBe(true);
+    expect(readH265Memory({ ...o, now: T0 + H265_FAIL_TTL_MS }).worked).toEqual({ webrtc: { [SUB]: T0 + 120_000 } });
+    // one write a minute on a busy wall: a success inside the minute with nothing to forget changes nothing
+    const before = store.m.get(H265_FAIL_KEY);
+    noteH265Worked('webrtc', SUB, 'c4', { ...o, now: T0 + 130_000 });
+    expect(store.m.get(H265_FAIL_KEY)).toBe(before);
+  });
+
+  test('reviewer scenario: a phone decodes the wall subs, its 4K mains fail - the subs keep H.265, the mains fall back', () => {
+    const store = memoryStore();
+    const o = { store, now: T0, ua: UA };
+    for (let i = 1; i <= 16; i++) noteH265Worked('webrtc', SUB, `c${i}`, o); // the wall
+    // the single view on the LAN passes no key-frame interval: unsure failures, one per camera opened
+    const kept = ['c1', 'c2', 'c3'].map((c, i) => noteH265Failed('webrtc', facts(BIG, c, { sure: false }), { ...o, now: T0 + 60_000 * (i + 1) }));
+    expect(kept).toEqual(['stored', 'stored', 'stored']); // before the re-review: 'worked_recently' x3, nothing kept
+    const m = readH265Memory({ ...o, now: T0 + 200_000 });
     expect(h265Blocked(m, 'webrtc', BIG, 'c1')).toBe(true);
-    expect(h265Blocked(m, 'webrtc', BIG, 'c7')).toBe(true); // the same shape on another camera: the decoder, sure
-    expect(h265Blocked(m, 'webrtc', STD, 'c2')).toBe(false);
-    expect(h265Blocked(m, 'webrtc', SUB, 'c1')).toBe(false); // even the same camera's sub stream
-    expect(h265Blocked(m, 'mse', BIG, 'c1')).toBe(false);
-    expect(withoutFailures(both, m, STD, 'c2')).toEqual(both);
-    expect(withoutFailures(both, m, BIG, 'c1')).toEqual({ webrtc: false, mse: true });
+    expect(deviceWideH265Failure(m, 'webrtc')).toBe(true); // three cameras failed since the last success
+    expect(h265Blocked(m, 'webrtc', BIG, 'c9')).toBe(true); // a fourth camera's main falls back at once
+    expect(h265Blocked(m, 'webrtc', SUB, 'c9')).toBe(false); // the subs decoded here: the device scope never takes them
+    expect(h265Blocked(m, 'mse', BIG, 'c9')).toBe(false); // the other transport is untouched
+  });
+
+  test('reviewer scenario: a 16-tile H.265+ wall on a device that decodes nothing reaches the device scope in one load', () => {
+    const store = memoryStore();
+    const o = { store, now: T0, ua: UA };
+    for (let i = 1; i <= 16; i++) expect(noteH265Failed('webrtc', facts(PLUS, `c${i}`, { sure: false }), o)).toBe('stored'); // H.265+: never sure
+    const m = readH265Memory(o);
+    expect(Object.keys(m.failed.webrtc?.[PLUS].cams ?? {}).length).toBe(16); // none evicted
+    expect(deviceWideH265Failure(m, 'webrtc')).toBe(true);
+    expect(Array.from({ length: 17 }, (_, i) => h265Blocked(m, 'webrtc', PLUS, `c${i + 1}`)).every(Boolean)).toBe(true);
+    expect(h265MemorySummary(m).webrtc).toEqual({ shapes: 1, deviceWide: true, until: T0 + H265_FAIL_TTL_MS });
+    // two unsure cameras are not yet the device
+    const two = memoryStore();
+    noteH265Failed('webrtc', facts(PLUS, 'c1', { sure: false }), { ...o, store: two });
+    noteH265Failed('webrtc', facts(PLUS, 'c2', { sure: false }), { ...o, store: two });
+    expect(deviceWideH265Failure(readH265Memory({ ...o, store: two }), 'webrtc')).toBe(false);
+  });
+
+  test('H2: 64 cameras per shape; one more rules the shape out for every camera instead of dropping one', () => {
+    const store = memoryStore();
+    const o = { store, now: T0, ua: UA };
+    expect(H265_MAX_CAMS).toBe(64);
+    for (let i = 1; i <= 65; i++) noteH265Failed('webrtc', facts(STD, `c${i}`, { sure: false }), o);
+    noteH265Worked('webrtc', SUB, 'x1', { ...o, now: T0 + 10 }); // another shape decoded after them: no device scope
+    const m = readH265Memory({ ...o, now: T0 + 10 });
+    expect(Object.keys(m.failed.webrtc?.[STD].cams ?? {})).toEqual(Array.from({ length: 64 }, (_, i) => `c${i + 1}`));
+    expect(m.failed.webrtc?.[STD].many).toBe(T0);
     expect(deviceWideH265Failure(m, 'webrtc')).toBe(false);
+    expect(shapeWideH265Failure(m, 'webrtc', STD)).toBe(true);
+    expect(h265Blocked(m, 'webrtc', STD, 'c99')).toBe(true);
+    noteH265Worked('webrtc', STD, 'c2', { ...o, now: T0 + 20 }); // the shape decodes: the overflow mark is lifted
+    expect(h265Blocked(readH265Memory({ ...o, now: T0 + 20 }), 'webrtc', STD, 'c99')).toBe(false);
+  });
+
+  test('a failure while another player decodes H.265 over the transport (decoders ran out) stays on its camera', () => {
+    const store = memoryStore();
+    const o = { store, now: T0, ua: UA };
+    for (const c of ['c13', 'c14', 'c15', 'c16']) noteH265Failed('webrtc', facts(SUB, c, { busy: true }), o);
+    const m = readH265Memory(o);
+    expect(h265Blocked(m, 'webrtc', SUB, 'c16')).toBe(true);
+    expect(shapeWideH265Failure(m, 'webrtc', SUB)).toBe(false);
+    expect(deviceWideH265Failure(m, 'webrtc')).toBe(false);
+    expect(h265Blocked(m, 'webrtc', SUB, 'c1')).toBe(false);
+    noteH265Failed('webrtc', facts(SUB, 'c16'), { ...o, now: T0 + 1000 }); // the same camera fails again alone: it counts now
+    expect(readH265Memory({ ...o, now: T0 + 1000 }).failed.webrtc?.[SUB].cams.c16).toEqual({ at: T0 + 1000, sure: true, busy: false });
   });
 
   test('nothing is written without frames, or from an attempt that did not use the stream\'s own probe answer', () => {
@@ -250,79 +362,105 @@ test.describe('the 7-day memory of this device (review F1: per stream shape, nev
     expect(store.m.has(H265_FAIL_KEY)).toBe(false);
   });
 
-  test('an unknown key-frame interval or an unflagged H.265+ (unsure): that camera only, and it never escalates', () => {
+  test('M2: the generic key (no resolution, no profile) never counts as probed and is never stored', async () => {
     const store = memoryStore();
     const o = { store, now: T0, ua: UA };
-    noteH265Failed('webrtc', facts(STD, 'c1', { sure: false }), o);
-    noteH265Failed('webrtc', facts(STD, 'c2', { sure: false }), o);
-    noteH265Failed('webrtc', facts(SUB, 'c3', { sure: false }), o);
+    expect(h265StreamKey(null)).toBe('generic');
+    expect(h265StreamKey({ codec: 'H.265' })).toBe('generic');
+    expect(h265StreamKey({ codec: 'H.265+' })).toBe('generic+');
+    await primeH265Support(); // the generic answer is in
+    expect(h265Probed(null)).toBe(false);
+    expect(h265Probed({ codec: 'H.265' })).toBe(false);
+    expect(noteH265Failed('mse', facts('generic', 'c1'), o)).toBe('not_probed');
+    expect(noteH265Failed('webrtc', facts('generic+', 'c1'), o)).toBe('not_probed');
+    expect(store.m.has(H265_FAIL_KEY)).toBe(false);
+    const own = { codec: 'H.265', resolution: '1920x1080', fps: 20 };
+    await primeH265Support(own);
+    expect(h265Probed(own)).toBe(true); // its own answer: a failure may be kept
+  });
+
+  test('M3: H.265+ is its own shape, and a camera whose encoding changed loses its entries', () => {
+    const store = memoryStore();
+    const o = { store, now: T0, ua: UA };
+    expect(PLUS).not.toBe(SUB);
+    expect(PLUS).toBe(`${SUB}+`);
+    expect(h265StreamKey({ codec: 'H.265', smart_codec: true, resolution: '704x576', fps: 25 })).toBe(PLUS);
+    const was = { main: { codec: 'H.265+', resolution: '2560x1440', fps: 25 }, sub: { codec: 'H.265+', resolution: '704x576', fps: 25 } } as unknown as CameraEncoding;
+    const now = { main: { codec: 'H.265', resolution: '2560x1440', fps: 25 }, sub: { codec: 'H.265', resolution: '704x576', fps: 25 } } as unknown as CameraEncoding;
+    expect(h265EncodingToken(was)).not.toBe(h265EncodingToken(now));
+    expect(h265EncodingToken(null)).toBe('');
+    noteH265Failed('webrtc', facts(PLUS, 'c1', { token: h265EncodingToken(was) }), o);
+    noteH265Failed('mse', facts(PLUS, 'c1', { token: h265EncodingToken(was) }), o);
+    noteH265Failed('webrtc', facts(PLUS, 'c2', { sure: false, token: h265EncodingToken(was) }), o);
+    expect(h265Blocked(readH265Memory(o), 'webrtc', SUB, 'c1')).toBe(false); // the plain H.265 shape is another stream
+    expect(h265EncodingSeen('c1', h265EncodingToken(was), o)).toBe(false); // the same encoding: kept
+    expect(h265Blocked(readH265Memory(o), 'webrtc', PLUS, 'c1')).toBe(true);
+    expect(h265EncodingSeen('c1', h265EncodingToken(now), o)).toBe(true); // H.265+ switched off on the NVR
     const m = readH265Memory(o);
-    expect(m.failed.webrtc?.[STD]).toEqual({ at: T0, ua: UA, cams: ['c1', 'c2'], sure: false });
-    expect(h265Blocked(m, 'webrtc', STD, 'c1')).toBe(true);
-    expect(h265Blocked(m, 'webrtc', STD, 'c2')).toBe(true);
-    expect(h265Blocked(m, 'webrtc', STD, 'c4')).toBe(false); // the same shape on a camera that never failed
-    expect(deviceWideH265Failure(m, 'webrtc')).toBe(false); // three cameras, none sure
-    // a later sure failure of the shape makes it sure (and an unsure one never takes that back)
-    noteH265Failed('webrtc', facts(STD, 'c1'), o);
-    noteH265Failed('webrtc', facts(STD, 'c1', { sure: false }), o);
-    expect(readH265Memory(o).failed.webrtc?.[STD].sure).toBe(true);
+    expect(h265Blocked(m, 'webrtc', PLUS, 'c1')).toBe(false);
+    expect(h265Blocked(m, 'mse', PLUS, 'c1')).toBe(false);
+    expect(h265Blocked(m, 'webrtc', PLUS, 'c2')).toBe(true); // another camera keeps its own
+    expect(h265EncodingSeen('c5', 'anything', o)).toBe(false); // nothing written for it: nothing to compare
   });
 
-  test('two different cameras failing for sure: the whole transport - unless H.265 decoded there', () => {
+  test('L2: every write re-reads the stored value (two tabs merge); a full storage never leaves an older value to be read', () => {
     const store = memoryStore();
-    const o = { store, now: T0, ua: UA };
-    noteH265Failed('webrtc', facts(BIG, 'c1'), o);
-    noteH265Failed('webrtc', facts(STD, 'c1'), o); // the same camera twice is still one camera
-    expect(deviceWideH265Failure(readH265Memory(o), 'webrtc')).toBe(false);
-    noteH265Failed('webrtc', facts(STD, 'c2'), o);
-    let m = readH265Memory(o);
-    expect(deviceWideH265Failure(m, 'webrtc')).toBe(true);
-    expect(h265Blocked(m, 'webrtc', SUB, 'c9')).toBe(true); // every stream on that transport
-    expect(h265Blocked(m, 'mse', SUB, 'c9')).toBe(false); // the other transport is untouched
-    expect(h265MemorySummary(m).webrtc?.deviceWide).toBe(true);
-    noteH265Worked('webrtc', SUB, { ...o, now: T0 + 5000 }); // a camera decoded H.265 over WebRTC after all
-    m = readH265Memory({ ...o, now: T0 + 5000 });
-    expect(deviceWideH265Failure(m, 'webrtc')).toBe(false);
-    expect(h265Blocked(m, 'webrtc', SUB, 'c9')).toBe(false);
-    expect(h265Blocked(m, 'webrtc', BIG, 'c1')).toBe(true); // the shapes that failed for sure stay out
+    const tabA = { store, now: T0, ua: UA };
+    const tabB = { store, now: T0 + 5, ua: UA };
+    noteH265Failed('webrtc', facts(STD, 'c1'), tabA);
+    noteH265Failed('webrtc', facts(STD, 'c2', { sure: false }), tabB); // the other tab: merged, not overwritten
+    expect(Object.keys(readH265Memory(tabB).failed.webrtc?.[STD].cams ?? {})).toEqual(['c1', 'c2']);
+    // quota: setItem throws while an older value is stored - the older value goes, this page's copy is read
+    const full = { ...memoryStore(), setItem: () => { throw new Error('QuotaExceededError'); } };
+    full.m.set(H265_FAIL_KEY, store.m.get(H265_FAIL_KEY)!);
+    const o = { store: full, now: T0 + 10, ua: UA };
+    noteH265Failed('webrtc', facts(STD, 'c3'), o);
+    expect(full.m.has(H265_FAIL_KEY)).toBe(false);
+    expect(Object.keys(readH265Memory(o).failed.webrtc?.[STD].cams ?? {})).toEqual(['c1', 'c2', 'c3']);
+    resetH265Failures({ store: full }); // this page's copy goes too
+    expect(readH265Memory(o)).toEqual(EMPTY);
   });
 
-  test('H.265 decoded over a transport lately (a 16-tile wall that ran out of decoders): no failure is written there', () => {
-    const store = memoryStore();
-    const o = { store, now: T0, ua: UA };
-    noteH265Worked('webrtc', SUB, o);
-    expect(noteH265Failed('webrtc', facts(STD, 'c12'), { ...o, now: T0 + 60_000 })).toBe('worked_recently');
-    expect(readH265Memory({ ...o, now: T0 + 60_000 }).failed).toEqual({});
-    expect(noteH265Failed('mse', facts(STD, 'c12'), { ...o, now: T0 + 60_000 })).toBe('stored'); // the other transport never decoded
-    // the stream that decoded is forgotten as failed, and the success lasts as long as a failure would
-    noteH265Worked('mse', STD, { ...o, now: T0 + 120_000 });
-    expect(readH265Memory({ ...o, now: T0 + 120_000 }).failed).toEqual({});
-    expect(readH265Memory({ ...o, now: T0 + H265_FAIL_TTL_MS }).worked).toEqual({ mse: { at: T0 + 120_000, ua: UA } });
-    // one write a minute on a busy wall: a success inside the minute with nothing to forget changes nothing
-    const before = store.m.get(H265_FAIL_KEY);
-    noteH265Worked('mse', SUB, { ...o, now: T0 + 130_000 });
-    expect(store.m.get(H265_FAIL_KEY)).toBe(before);
+  test('L3: an answer that never comes is waited for at most once per stream shape in this page; answers are kept for the tab', async () => {
+    const g = globalThis as Record<string, unknown>;
+    const saved = { navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'), MediaSource: g.MediaSource, sessionStorage: g.sessionStorage };
+    const session = memoryStore();
+    try {
+      Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'x', mediaCapabilities: { decodingInfo: () => new Promise(() => undefined) } }, configurable: true, writable: true });
+      g.MediaSource = { isTypeSupported: () => true };
+      const stuck = { codec: 'H.265', resolution: '1280x720', fps: 12 };
+      expect(h265ProbePending(stuck)).toBe(true);
+      const t0 = Date.now();
+      await waitH265Probe(stuck, 40);
+      expect(Date.now() - t0).toBeGreaterThanOrEqual(30);
+      expect(h265ProbePending(stuck)).toBe(false); // the next player does not wait again
+      expect(h265Probed(stuck)).toBe(false); // and it never writes a failure from the fallback answer
+      // an answer that does come is kept in this tab's sessionStorage
+      g.sessionStorage = session;
+      Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'x' }, configurable: true, writable: true });
+      const quick = { codec: 'H.265', resolution: '1280x720', fps: 15 };
+      await primeH265Support(quick);
+      expect(Object.keys(JSON.parse(session.m.get('sw.live.h265_probe') ?? '{}'))).toContain(h265StreamKey(quick));
+    } finally {
+      if (saved.navigator) Object.defineProperty(globalThis, 'navigator', saved.navigator);
+      g.MediaSource = saved.MediaSource;
+      g.sessionStorage = saved.sessionStorage;
+    }
   });
 
-  test('another browser version, a future date, a damaged value or the pre-review format starts over', () => {
+  test('another browser version, a future date, a damaged value or the earlier formats start over', () => {
     const store = memoryStore();
     noteH265Failed('mse', facts(STD, 'c1'), { store, now: T0, ua: UA });
-    expect(readH265Memory({ store, now: T0, ua: 'Chrome/144' })).toEqual({ failed: {}, worked: {} });
-    expect(readH265Memory({ store, now: T0 - 5000, ua: UA })).toEqual({ failed: {}, worked: {} });
+    expect(readH265Memory({ store, now: T0, ua: 'Chrome/144' })).toEqual(EMPTY);
+    expect(readH265Memory({ store, now: T0 - 5000, ua: UA })).toEqual(EMPTY);
     store.setItem(H265_FAIL_KEY, '{not json');
-    expect(readH265Memory({ store, now: T0, ua: UA })).toEqual({ failed: {}, worked: {} });
-    // the format before review F1 (one flag per transport for every camera) is dropped, not honoured
-    store.setItem(H265_FAIL_KEY, JSON.stringify({ webrtc: { at: T0, ua: UA } }));
-    expect(readH265Memory({ store, now: T0, ua: UA })).toEqual({ failed: {}, worked: {} });
-    store.setItem(H265_FAIL_KEY, JSON.stringify({ v: 2, failed: { webrtc: { [STD]: { at: 'yesterday', ua: UA, cams: ['c1'], sure: true } } } }));
-    expect(readH265Memory({ store, now: T0, ua: UA })).toEqual({ failed: {}, worked: {} });
-  });
-
-  test('at most eight cameras are kept per shape', () => {
-    const store = memoryStore();
-    const o = { store, now: T0, ua: UA };
-    for (let i = 1; i <= 10; i++) noteH265Failed('webrtc', facts(STD, `c${i}`, { sure: false }), o);
-    expect(readH265Memory(o).failed.webrtc?.[STD].cams).toEqual(['c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10']);
+    expect(readH265Memory({ store, now: T0, ua: UA })).toEqual(EMPTY);
+    store.setItem(H265_FAIL_KEY, JSON.stringify({ webrtc: { at: T0, ua: UA } })); // format 1: one flag per transport
+    expect(readH265Memory({ store, now: T0, ua: UA })).toEqual(EMPTY);
+    store.setItem(H265_FAIL_KEY, JSON.stringify({ v: 2, failed: { webrtc: { [STD]: { at: T0, ua: UA, cams: ['c1'], sure: true } } }, worked: {} })); // format 2
+    expect(readH265Memory({ store, now: T0, ua: UA })).toEqual(EMPTY);
+    store.setItem(H265_FAIL_KEY, JSON.stringify({ v: 3, ua: UA, failed: { webrtc: { [STD]: { cams: { c1: { at: 'yesterday', sure: true } } } } } }));
+    expect(readH265Memory({ store, now: T0, ua: UA })).toEqual(EMPTY);
   });
 
   test('"נסה H.265" on a camera forgets its own streams, and a device-wide state it is under', () => {
@@ -335,18 +473,29 @@ test.describe('the 7-day memory of this device (review F1: per stream shape, nev
     noteH265Failed('webrtc', facts(BIG, 'c1'), o);
     noteH265Failed('webrtc', facts(STD, 'c2'), o);
     noteH265Failed('mse', facts(SUB, 'c4', { sure: false }), o);
-    // c3 never failed, but the device-wide WebRTC state rules it out: its retry clears the sure failures behind that state
+    // c3 never failed, but the device-wide WebRTC state rules it out: its retry clears the failures behind that state
     expect(h265Blocked(readH265Memory(o), 'webrtc', SUB, 'c3')).toBe(true);
-    expect(resetH265Failures({ store, now: T0, ua: UA, camera: 'c3', keys: [STD + 'x'] })).toBe(2);
+    expect(resetH265Failures({ store, now: T0, ua: UA, camera: 'c3', keys: [`${STD}x`] })).toBe(2);
     const m = readH265Memory(o);
     expect(h265Blocked(m, 'webrtc', SUB, 'c3')).toBe(false);
-    expect(m.failed.mse?.[SUB].cams).toEqual(['c4']); // another camera's unsure failure stays
+    expect(Object.keys(m.failed.mse?.[SUB].cams ?? {})).toEqual(['c4']); // another camera's unsure failure stays
+  });
+
+  test('F4: ManagedMediaSource (an iPhone) only for an H.265 attempt; H.264 keeps the path it had', () => {
+    class MS {}
+    class MMS {}
+    expect(mseConstructor({ MediaSource: MS }, false)).toEqual({ ctor: MS, managed: false });
+    expect(mseConstructor({ MediaSource: MS, ManagedMediaSource: MMS }, true)).toEqual({ ctor: MS, managed: false }); // a Mac: MediaSource
+    expect(mseConstructor({ ManagedMediaSource: MMS }, true)).toEqual({ ctor: MMS, managed: true }); // an iPhone, H.265
+    expect(mseConstructor({ ManagedMediaSource: MMS }, false)).toBeNull(); // an iPhone, H.264: no MSE, as before this task
+    expect(mseConstructor({}, true)).toBeNull();
   });
 });
 
 test.describe('the step-down ladder (never a loop)', () => {
-  const enc = { main: { codec: 'H.265' }, sub: { codec: 'H.264' } } as unknown as CameraEncoding;
-  const ALL_H265 = { main: { codec: 'H.265' }, sub: { codec: 'H.265' } } as unknown as CameraEncoding;
+  // a size: the generic key (no resolution, no profile) is never remembered (re-review M2)
+  const enc = { main: { codec: 'H.265', resolution: '2560x1440' }, sub: { codec: 'H.264' } } as unknown as CameraEncoding;
+  const ALL_H265 = { main: { codec: 'H.265', resolution: '2560x1440' }, sub: { codec: 'H.265', resolution: '704x576' } } as unknown as CameraEncoding;
 
   /** One viewer's walk on a device the probe says decodes `device`, where each transport in `breaks` receives H.265 and
    * decodes nothing. The player's own reader: the device's answer, minus the memory for this stream, minus the transports
