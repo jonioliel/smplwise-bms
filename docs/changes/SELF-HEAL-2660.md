@@ -224,8 +224,14 @@ All runs on the workstation, under the slot limiter, on 2026-12-13. Nothing ran 
 After the review fixes:
 - light gates, all exit 0: eslint on src; `i18n_missing_keys` (no gap in the components pack; the overall gap of 4 was there before);
   design ratchet (no count above the baseline); `unused-exports --enforce`; `lazy-tags-check`;
-- `npm run build`, `npm run typecheck`, the unit spec and the evidence spec: **NOT_RUN at this commit**. They are queued behind the PC's
-  heavy-job limiter, and their results and the refreshed screenshots follow in the next commit.
+- `npm run build` (tsc on src and the vite build): exit 0. `npm run typecheck` (tests and scripts): exit 0, no TS errors.
+- `tests/unit-self-heal-2660.spec.ts`: **16 passed** (two new tests: the draft is sent as added / removed cameras; a repeat hand-over
+  and the new waits have their own words; the turn-on question now has 7 lines, with the offline-now count and "not yet verified on a
+  real recorder").
+- `tests/evidence-self-heal-2660.spec.ts`: **12 passed** (6 tests × desktop and mobile). The turn-on test checks the offline-now count
+  and the "not verified" line; the draft test checks that the opted-out cameras are sent as `exclude_add` / `exclude_remove`.
+  It refreshed the 20 screenshots. The 7-line confirmation fits without scrolling on desktop and on the phone, with the focus on cancel.
+- `gate:budget`: OK.
 
 Before the review (for the record):
 - `npm run build` (tsc on src and the vite build): exit 0. `npm run typecheck` (tests and scripts): exit 0, no TS errors.
