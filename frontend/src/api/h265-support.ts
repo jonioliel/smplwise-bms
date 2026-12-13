@@ -5,7 +5,7 @@
  * per attempt, whether the transport it is about to use decodes H.265 (`?h265=1|0` on the live socket); with `1` the
  * camera's H.265 stream is served as it is, with `0` the server picks the safety net (routers/media.py `live_ws`,
  * services/live_codec.py): the other profile when it is H.264, else an H.264 variant go2rtc transcodes, else a refusal with
- * a Hebrew reason - and the installation setting `media.h265_policy` (אוטומטי / תמיד זרם משני / תמיד תרגום / כבוי) decides
+ * a Hebrew reason - and the installation setting `media.h265_policy` (אוטומטי / תמיד זרם משני / תמיד המרה / כבוי) decides
  * which of those are allowed.
  *
  * How the device is asked (H265-FIRST-2640):
@@ -14,9 +14,11 @@
  *  - the fallbacks when it does not answer: RTCRtpReceiver.getCapabilities('video') for WebRTC (it is also what the offer is
  *    built from, so WebRTC needs it to list H.265 whatever MediaCapabilities says), and isTypeSupported for MSE - on
  *    MediaSource, or ManagedMediaSource on an iPhone (iOS 17.1+, where MediaSource is absent);
- *  - what the device really did: a transport that received H.265 and decoded nothing (the player's watchdogs) is
- *    remembered for 7 days on this device (`noteH265Failed`, localStorage; a new browser version starts over) and the
- *    flag reads `0` there; Settings › Video and media shows it and offers the reset (`resetH265Failures`).
+ *  - what the device really did: a stream that arrived over a transport and decoded nothing (the player's watchdogs) is
+ *    remembered for 7 days per stream SHAPE (`noteH265Failed`, review F1: only with frames, from the stream's own probe
+ *    answer, and when nothing decoded there lately; the whole transport only after two cameras failed for sure), and the
+ *    flag reads `0` for that stream there; Settings › Video and media shows it and offers the reset, and the player offers
+ *    "נסה H.265" on the camera itself (`resetH265Failures`).
  *
  * Pure functions with the browser objects passed in (the unit spec mocks them); the cached readers at the end use the
  * real ones.
@@ -246,17 +248,41 @@ export async function probeH265(env: H265Env | undefined = globalThis as unknown
 }
 
 // ---------- what the device really did (7 days) ----------
+//
+// H265-FIRST-2640 review F1: a failure is a fact about ONE stream shape (its codec string, resolution and frame rate - a
+// phone's decoder may stop below one camera's 4256x1888 and still decode another's 2560x1440), never about the device as
+// such. It is written only when the attempt asked this device about that very stream (the per-stream probe answered),
+// frames really arrived and none decoded, and H.265 has not decoded over that transport in this browser lately. The whole
+// device counts as "does not decode H.265 over it" only after two different cameras failed for sure (the wait covered two
+// known key-frame intervals) and nothing decoded there since.
 
 export const H265_FAIL_KEY = 'sw.live.h265_failed';
 export const H265_FAIL_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** at most this many cameras per remembered stream shape (the escalation needs two) */
+const MAX_CAMS = 8;
 
 interface H265FailEntry {
-  /** when it failed (ms since the epoch) */
+  /** the latest failure (ms since the epoch) */
   at: number;
   /** the browser it failed in: a new browser version (an update may bring the decoder) starts over */
   ua: string;
+  /** the cameras it failed on */
+  cams: string[];
+  /** the wait covered two known key-frame intervals (MSE: it started at a key frame): the decoder, not a late key frame.
+   * A sure failure holds for every camera of the shape; an unsure one only for the cameras it failed on. */
+  sure: boolean;
 }
-export type H265Failures = Partial<Record<StepTransport, H265FailEntry>>;
+
+interface H265Worked {
+  at: number;
+  ua: string;
+}
+
+/** This browser's memory: per transport, the stream shapes that failed (`h265StreamKey`), and when H.265 last decoded. */
+interface H265Memory {
+  failed: Partial<Record<StepTransport, Record<string, H265FailEntry>>>;
+  worked: Partial<Record<StepTransport, H265Worked>>;
+}
 
 interface KeyValue {
   getItem(key: string): string | null;
@@ -291,8 +317,12 @@ interface FailOptions {
   ua?: string;
 }
 
-/** The transports this device is remembered as not decoding H.265 over (expired / another browser version: dropped). */
-export function readH265Failures(o: FailOptions = {}): H265Failures {
+const TRANSPORTS = ['webrtc', 'mse'] as const;
+const fresh = (at: unknown, ua: unknown, now: number, want: string): at is number => typeof at === 'number' && ua === want && now - at >= 0 && now - at < H265_FAIL_TTL_MS;
+
+/** The memory as it holds now (expired entries, another browser version and the pre-review format - one device-wide
+ * flag per transport, the bug F1 removed - are dropped). */
+export function readH265Memory(o: FailOptions = {}): H265Memory {
   const now = o.now ?? Date.now();
   const ua = o.ua ?? userAgent();
   let raw: unknown = null;
@@ -301,49 +331,157 @@ export function readH265Failures(o: FailOptions = {}): H265Failures {
   } catch {
     raw = null;
   }
-  const out: H265Failures = {};
-  if (!raw || typeof raw !== 'object') return out;
-  for (const t of ['webrtc', 'mse'] as const) {
-    const e = (raw as Record<string, Partial<H265FailEntry> | undefined>)[t];
-    if (!e || typeof e.at !== 'number' || (e.ua ?? '') !== ua) continue;
-    const age = now - e.at;
-    if (age >= 0 && age < H265_FAIL_TTL_MS) out[t] = { at: e.at, ua };
+  const out: H265Memory = { failed: {}, worked: {} };
+  const r = raw as { v?: unknown; failed?: Record<string, Record<string, Partial<H265FailEntry>>>; worked?: Record<string, Partial<H265Worked>> } | null;
+  if (!r || typeof r !== 'object' || r.v !== 2) return out;
+  for (const t of TRANSPORTS) {
+    const w = r.worked?.[t];
+    if (w && fresh(w.at, w.ua, now, ua)) out.worked[t] = { at: w.at, ua };
+    const per = r.failed?.[t];
+    if (!per || typeof per !== 'object') continue;
+    for (const [key, e] of Object.entries(per)) {
+      if (!e || !fresh(e.at, e.ua, now, ua)) continue;
+      const cams = Array.isArray(e.cams) ? e.cams.filter((c): c is string => typeof c === 'string' && !!c).slice(0, MAX_CAMS) : [];
+      (out.failed[t] ??= {})[key] = { at: e.at, ua, cams, sure: e.sure === true };
+    }
   }
   return out;
 }
 
-/** Remember that this device received H.265 over `t` and decoded nothing. True when it is new (not already remembered). */
-export function noteH265Failed(t: StepTransport, o: FailOptions = {}): boolean {
+function writeMemory(m: H265Memory, o: FailOptions): void {
+  const body = JSON.stringify({ v: 2, ...m });
+  try {
+    (o.store ?? storage()).setItem(H265_FAIL_KEY, body);
+  } catch {
+    pageMemory.setItem(H265_FAIL_KEY, body);
+  }
+}
+
+/** What one H.265 attempt that decoded nothing knew (the player fills it in). */
+export interface H265FailFacts {
+  /** the stream shape (`h265StreamKey` of the registry entry the flag was computed for) */
+  key: string;
+  camera: string;
+  /** frames arrived (WebRTC framesReceived > 0; MSE a media fragment was appended) */
+  framesArrived: boolean;
+  /** the attempt's flag came from this device's answer for this very stream (not the generic / quick answer) */
+  probed: boolean;
+  /** the wait covered two known key-frame intervals */
+  sure: boolean;
+}
+
+type H265FailWrite = 'stored' | 'no_frames' | 'not_probed' | 'worked_recently';
+
+/**
+ * Remember (7 days) that this browser received the stream over `t` and decoded nothing - only when that is a fact about the
+ * stream: frames arrived, the attempt used the stream's own probe answer, and H.265 has not decoded over `t` lately (then a
+ * busy decoder, a late key frame or a camera hiccup is likelier than "cannot"). Otherwise nothing is written: the walk
+ * still steps down for this attempt (the player's own per-walk set).
+ */
+export function noteH265Failed(t: StepTransport, f: H265FailFacts, o: FailOptions = {}): H265FailWrite {
+  if (!f.framesArrived) return 'no_frames';
+  if (!f.probed) return 'not_probed';
   const now = o.now ?? Date.now();
   const ua = o.ua ?? userAgent();
-  const cur = readH265Failures({ ...o, now, ua });
-  if (cur[t]) return false;
-  cur[t] = { at: now, ua };
-  try {
-    (o.store ?? storage()).setItem(H265_FAIL_KEY, JSON.stringify(cur));
-  } catch {
-    pageMemory.setItem(H265_FAIL_KEY, JSON.stringify(cur));
-  }
-  return true;
+  const mem = readH265Memory({ ...o, now, ua });
+  if (mem.worked[t]) return 'worked_recently';
+  const per = (mem.failed[t] ??= {});
+  const prev = per[f.key];
+  const cams = prev?.cams.includes(f.camera) || !f.camera ? prev?.cams ?? [] : [...(prev?.cams ?? []), f.camera].slice(-MAX_CAMS);
+  per[f.key] = { at: now, ua, cams, sure: !!prev?.sure || f.sure };
+  writeMemory(mem, { ...o });
+  return 'stored';
 }
 
-/** Forget it (Settings › Video and media › "איפוס"): the next attempt asks the device again. */
-export function resetH265Failures(o: FailOptions = {}): void {
-  try {
-    (o.store ?? storage()).removeItem(H265_FAIL_KEY);
-  } catch {
-    /* nothing stored */
-  }
-  pageMemory.removeItem(H265_FAIL_KEY);
+/** H.265 decoded over `t` (the first frame of an H.265 attempt): this browser does decode it there - the stream's own
+ * failure is forgotten, and for 7 days no new failure is written on `t` and the device-wide state cannot arise. */
+export function noteH265Worked(t: StepTransport, key: string, o: FailOptions = {}): void {
+  const now = o.now ?? Date.now();
+  const ua = o.ua ?? userAgent();
+  const mem = readH265Memory({ ...o, now, ua });
+  const had = mem.failed[t]?.[key];
+  const recent = mem.worked[t] && now - mem.worked[t]!.at < 60_000;
+  if (recent && !had) return; // a wall of H.265 tiles: one write a minute is enough
+  if (had) delete mem.failed[t]![key];
+  mem.worked[t] = { at: now, ua };
+  writeMemory(mem, o);
 }
 
-/** The answer with the remembered failures taken out. */
-export function withoutFailures(base: H265Support, failed: H265Failures): H265Support {
-  return { webrtc: base.webrtc && !failed.webrtc, mse: base.mse && !failed.mse };
+/** The device as a whole does not decode H.265 over `t`: two different cameras failed for sure, and nothing decoded since. */
+export function deviceWideH265Failure(m: H265Memory, t: StepTransport): boolean {
+  if (m.worked[t]) return false;
+  const cams = new Set<string>();
+  for (const e of Object.values(m.failed[t] ?? {})) if (e.sure) for (const c of e.cams) cams.add(c);
+  return cams.size >= 2;
+}
+
+/** `t` is ruled out for this stream: its shape failed (for sure, or on this camera), or the whole device does not decode it. */
+export function h265Blocked(m: H265Memory, t: StepTransport, key: string, camera: string): boolean {
+  const e = m.failed[t]?.[key];
+  if (e && (e.sure || e.cams.includes(camera))) return true;
+  return deviceWideH265Failure(m, t);
+}
+
+/** The answer with the remembered failures of this stream (and the device-wide ones) taken out. */
+export function withoutFailures(base: H265Support, m: H265Memory, key: string, camera: string): H265Support {
+  return { webrtc: base.webrtc && !h265Blocked(m, 'webrtc', key, camera), mse: base.mse && !h265Blocked(m, 'mse', key, camera) };
+}
+
+/**
+ * Forget it. Without `camera`: everything (Settings › Video and media › "איפוס"). With `camera` (the retry beside the
+ * camera's fallback tag, open to every viewer): the shapes it failed on and the given `keys` (its own streams); when the
+ * device-wide state would still rule a transport out for it, that transport's sure failures too - the retry is real.
+ * Returns how many remembered shapes were dropped.
+ */
+export function resetH265Failures(o: FailOptions & { camera?: string; keys?: readonly string[] } = {}): number {
+  if (!o.camera) {
+    const had = readH265Memory(o);
+    const n = TRANSPORTS.reduce((acc, t) => acc + Object.keys(had.failed[t] ?? {}).length, 0);
+    try {
+      (o.store ?? storage()).removeItem(H265_FAIL_KEY);
+    } catch {
+      /* nothing stored */
+    }
+    pageMemory.removeItem(H265_FAIL_KEY);
+    return n;
+  }
+  const mem = readH265Memory(o);
+  let n = 0;
+  for (const t of TRANSPORTS) {
+    const per = mem.failed[t];
+    if (!per) continue;
+    for (const [key, e] of Object.entries(per)) {
+      if (o.keys?.includes(key) || e.cams.includes(o.camera)) {
+        delete per[key];
+        n += 1;
+      }
+    }
+    if (deviceWideH265Failure(mem, t)) {
+      for (const [key, e] of Object.entries(per)) {
+        if (e.sure) {
+          delete per[key];
+          n += 1;
+        }
+      }
+    }
+  }
+  writeMemory(mem, o);
+  return n;
+}
+
+/** Settings › Video and media: per transport, how many stream shapes are remembered, whether the device as a whole is,
+ * and until when (the latest expiry); null when nothing is remembered on that transport. */
+export function h265MemorySummary(m: H265Memory): Record<StepTransport, { shapes: number; deviceWide: boolean; until: number } | null> {
+  const one = (t: StepTransport) => {
+    const list = Object.values(m.failed[t] ?? {});
+    if (!list.length) return null;
+    return { shapes: list.length, deviceWide: deviceWideH265Failure(m, t), until: Math.max(...list.map(failureExpiry)) };
+  };
+  return { webrtc: one('webrtc'), mse: one('mse') };
 }
 
 /** When a remembered failure expires (ms since the epoch). */
-export const failureExpiry = (e: H265FailEntry): number => e.at + H265_FAIL_TTL_MS;
+export const failureExpiry = (e: { at: number }): number => e.at + H265_FAIL_TTL_MS;
 
 // ---------- the cached answers of this page ----------
 
@@ -357,6 +495,19 @@ function probeKey(entry: HevcStreamInfo | null | undefined): string {
   if (!codec) return GENERIC;
   const g = probeGeometry(entry);
   return `${codec}@${g.width}x${g.height}@${g.framerate}`;
+}
+
+/** The stream shape a failure is remembered under (the probe's key: codec string @ resolution @ frame rate). */
+export const h265StreamKey = (entry: HevcStreamInfo | null | undefined): string => probeKey(entry);
+
+/** H265-FIRST-2640 review F1: this device already answered for this very stream (an attempt's failure may be remembered). */
+export function h265Probed(entry: HevcStreamInfo | null | undefined): boolean {
+  return reports.has(probeKey(entry));
+}
+
+/** review F1: an H.265 stream whose own answer has not arrived yet (the player's first attempt waits for it, briefly). */
+export function h265ProbePending(entry: HevcStreamInfo | null | undefined): boolean {
+  return isHevcEntry(entry) && !reports.has(probeKey(entry));
 }
 
 /** Ask the device (once per page per stream shape; the generic answer without `entry`). The player primes it when it
@@ -392,9 +543,19 @@ function deviceH265(entry?: HevcStreamInfo | null): H265Support {
   return quick;
 }
 
-/** What the player acts on: this device's answer for the stream, minus what it was seen failing. */
-export function h265Support(entry?: HevcStreamInfo | null): H265Support {
-  return withoutFailures(deviceH265(entry), readH265Failures());
+/** What the player acts on: this device's answer for the stream, minus what it was seen failing (this stream's shape, on
+ * this camera or for sure, and the device-wide state). */
+export function h265Support(entry?: HevcStreamInfo | null, camera = ''): H265Support {
+  return withoutFailures(deviceH265(entry), readH265Memory(), probeKey(entry), camera);
+}
+
+/** H265-FIRST-2640 review F1: the device would decode this stream over a transport, and only the memory rules it out (the
+ * camera view then offers the retry). */
+export function h265RememberedFor(entry: HevcStreamInfo | null | undefined, camera: string): boolean {
+  const base = deviceH265(entry);
+  const m = readH265Memory();
+  const key = probeKey(entry);
+  return (base.webrtc && h265Blocked(m, 'webrtc', key, camera)) || (base.mse && h265Blocked(m, 'mse', key, camera));
 }
 
 export function canDecodeH265(support: H265Support, transport: StepTransport): boolean {
@@ -639,9 +800,9 @@ export function h265Reaction(refusal: H265Refusal, hasNextStep: boolean): 'next'
 
 export const H265_UNSUPPORTED_HE = tr('הדפדפן לא תומך בקידוד H.265 של המצלמה; אין זרם חלופי');
 export const H265_ALTERNATE_HE = tr('הדפדפן לא תומך בקידוד H.265 של המצלמה; מוצג זרם חלופי');
-export const transcodeCapHe = (max: number) => tr('הדפדפן לא תומך בקידוד H.265 של המצלמה, ומכסת התרגומים במקביל{v} מלאה; מוצגת תמונה מתעדכנת', { v: max > 0 ? ` (${max})` : '' });
+export const transcodeCapHe = (max: number) => tr('הדפדפן לא תומך בקידוד H.265 של המצלמה, ומכסת ההמרות במקביל{v} מלאה; מוצגת תמונה מתעדכנת', { v: max > 0 ? ` (${max})` : '' });
 /** The short tag on a tile that plays a fallback (its tooltip carries the full sentence). */
-export const servedTag = (s: ServedStream): string => (s.kind === 'transcode' ? tr('H.264 · תרגום') : s.profile === 'sub' ? tr('זרם משני') : tr('זרם ראשי'));
+export const servedTag = (s: ServedStream): string => (s.kind === 'transcode' ? tr('H.264 · המרה') : s.profile === 'sub' ? tr('זרם משני') : tr('זרם ראשי'));
 /** H265-FIRST-2640: the camera admin table's line for a smart codec stream (H.265+ / H.264+). */
 export const smartCodecAdminHint = (codec: string): string => tr('{codec} (קודק חכם): מרווח ארוך בין תמונות מפתח, לכן פתיחת השידור עשויה לקחת כמה שניות', { codec });
 /** The settings hint next to an H.265 stream in the camera admin table. */

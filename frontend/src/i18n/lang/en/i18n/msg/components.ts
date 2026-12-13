@@ -1253,4 +1253,6 @@ export const en = {
   'לא נשלחו {n}': 'Not sent {n}',
   'לא ידוע {n}': 'Unknown {n}',
   'פקודת ההפעלה מחדש של Provision לפי מדריך היצרן; טרם נבדקה על מקליט אמיתי.': 'Provision\'s restart command follows the vendor\'s guide; it has not been tested on a real recorder yet.',
+  'נסה H.265': 'Try H.265',
+  'H.265 של המצלמה כבוי בדפדפן הזה אחרי ניסיון שלא פוענח. לחיצה מנסה שוב את הזרם כמו שהוא': 'The camera\'s H.265 is off in this browser after an attempt that did not decode. Click to try the stream as it is again',
 };

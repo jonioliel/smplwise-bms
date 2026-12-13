@@ -240,7 +240,7 @@ export function onBitrateMode(d: EncDraft, mode: EncDraft['bitrate_mode']): EncD
 
 /** One short line under the form / in the preview: H.264 is what the live view plays over WebRTC. Shown only when the codec is changed. */
 /** H265-FIRST-2640: the live view and the codec - no browser-name claim; the device decides (api/h265-support.ts). */
-export const WEBRTC_NOTE = tr('בשידור חי H.265 מוצג כמו שהוא בכל מכשיר שמפענח אותו (מומלץ Chrome, או Safari במכשירי Apple); במכשיר אחר מוצג זרם חלופי או תרגום ל־H.264.');
+export const WEBRTC_NOTE = tr('בשידור חי H.265 מוצג כמו שהוא בכל מכשיר שמפענח אותו (מומלץ Chrome, או Safari במכשירי Apple); במכשיר אחר מוצג זרם חלופי או המרה ל־H.264.');
 
 // ------------------------------------------------------------------------------------------------ the preview
 

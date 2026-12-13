@@ -10,7 +10,7 @@ import { PollController } from './poll-controller';
 import { LIVE_ICE_SERVERS } from '../api/ice-servers';
 import { badgeLabel, decodeLadder, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, nextMseIndex, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, planMseFirst, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, transportFallbackReason, undecodableMessage, WEBRTC_ANSWER_MS, webrtcAnswerMs, webrtcConnectBound, connectVerdict, webrtcUnreachable, type FreezeMark, type Profile, type StepTransport, type SubFallbackReason, type TransportFallback, type VideoStep } from '../api/video-policy';
 import { frameSaysReplaced, replacedCloseCode } from '../api/socket-replaced';
-import { H265_ALTERNATE_HE, H265_REFUSAL_CLOSE, H265_UNSUPPORTED_HE, h265Param, h265Reaction, h265StepDown, h265GraceMs, h265Support, hevcCodecString, hevcMime, isDecodeError, isHevcAnswer, isHevcMime, isMediaFragment, isSmartCodec, mseCodecList, mseDecodeVerdict, mseFirstMediaMs, normalizePolicy, noteH265Failed, orderForH265, parseServed, primeH265Support, rtcH265Verdict, servedTag, smartCodecWaitHe, streamCodec, transcodeCapHe, withoutH265, type H265Policy, type H265Refusal, type HevcStreamInfo, type ServedStream } from '../api/h265-support';
+import { H265_ALTERNATE_HE, H265_REFUSAL_CLOSE, H265_UNSUPPORTED_HE, h265Param, h265Probed, h265ProbePending, h265Reaction, h265RememberedFor, h265StepDown, h265GraceMs, h265StreamKey, h265Support, hevcCodecString, hevcMime, isDecodeError, isHevcAnswer, isHevcMime, isMediaFragment, isSmartCodec, mseCodecList, mseDecodeVerdict, mseFirstMediaMs, normalizePolicy, noteH265Failed, noteH265Worked, orderForH265, parseServed, primeH265Support, resetH265Failures, rtcH265Verdict, servedTag, smartCodecWaitHe, streamCodec, transcodeCapHe, withoutH265, type H265Policy, type H265Refusal, type HevcStreamInfo, type ServedStream } from '../api/h265-support';
 import type { CameraEncoding } from '../api/types';
 import { tr } from '../i18n/msg/components';
 import { DENIAL_CODES, streamErrorHint, streamErrorText, type StreamKind } from '../api/stream-errors';
@@ -76,6 +76,9 @@ function mseClass(): { ctor: typeof MediaSource; managed: boolean } | null {
   if (typeof w.ManagedMediaSource === 'function') return { ctor: w.ManagedMediaSource, managed: true };
   return null;
 }
+/** H265-FIRST-2640 review F1: how long the first attempt of an H.265 stream waits for this device's answer for that stream. */
+const H265_PROBE_WAIT_MS = 800;
+const H265_RETRY_HINT = tr('H.265 של המצלמה כבוי בדפדפן הזה אחרי ניסיון שלא פוענח. לחיצה מנסה שוב את הזרם כמו שהוא');
 /** ICE + first key frame: cameras with a 2–4 s GOP need well over 7 s before the first frame renders. */
 const WEBRTC_TIMEOUT_MS = 12000;
 /** Owner decision 2026-10-05: how long an `auto` player waits for the ICE connection (any inbound byte, or the peer
@@ -231,6 +234,15 @@ export class SwLivePlayer extends LitElement {
   private walkRestart = false;
   /** H265-FIRST-2640: the MSE first-frame watch of an H.265 attempt (WebRTC has `stopFirstFrameWatch`) */
   private stopMseWatch?: () => void;
+  /** H265-FIRST-2640 review F1: this attempt's flag came from the device's answer for this very stream (a failure may be
+   * remembered only then), and an H.265 media fragment reached the MSE source buffer (frames arrived) */
+  private h265ProbedNow = false;
+  private mseMediaSeen = false;
+  /** review F1: the first attempt of an H.265 stream waits (briefly, once) for the device's answer for that stream */
+  private probeWaitFor = '';
+  private probeToken = 0;
+  /** review F1: only this browser's memory keeps H.265 off this camera - the retry beside the fallback tag (every viewer) */
+  @state() private h265Retry = false;
   /** the transcode cap is full: the refreshing snapshot's notice (the live socket is retried meanwhile) */
   @state() stillNotice = '';
   @state() private posterTick = 0;
@@ -655,6 +667,24 @@ export class SwLivePlayer extends LitElement {
     .h265tag.below {
       inset-block-start: 34px;
     }
+    /* H265-FIRST-2640 review F1: "נסה H.265" under the tag - only this browser's memory keeps the camera's H.265 off */
+    .h265retry {
+      position: absolute;
+      inset-inline-end: 8px;
+      inset-block-start: 34px;
+      font: inherit;
+      font-size: var(--sw-fs-2xs);
+      font-weight: 600;
+      color: var(--sw-on-video);
+      background: var(--sw-video-scrim-strong);
+      border: 0;
+      border-radius: 999px;
+      padding: 2px 8px;
+      cursor: pointer;
+    }
+    .h265retry.below {
+      inset-block-start: 60px;
+    }
     /* the transcode cap is full: the snapshot refreshes behind this notice (no black tile, no spinner loop) */
     .stillnote {
       position: absolute;
@@ -1053,7 +1083,7 @@ export class SwLivePlayer extends LitElement {
     this.chainWebrtcDown = this.mode === 'auto' && !remembered && webrtcUnreachable();
     if (this.chainWebrtcDown) this.chain = mseFirst(natural);
     // LIVE-H265-2341: an H.265 stream this device decodes over MSE only starts there (no WebRTC wait that cannot succeed)
-    else if (!remembered) this.chain = orderForH265(natural, this.encoding, () => h265Support(this.entryFor(natural[0]?.profile ?? this.profile)), this.mode, this.h265Policy);
+    else if (!remembered) this.chain = orderForH265(natural, this.encoding, () => this.h265For(natural[0]?.profile ?? this.profile), this.mode, this.h265Policy);
     if (this.subRemembered) this.chain = mainFirst(this.chain); // VIDEO-SUB-FALLBACK-2402: no sub attempt while it is remembered dead
   }
 
@@ -1147,7 +1177,7 @@ export class SwLivePlayer extends LitElement {
     const steps = decodeLadder(this.plan);
     // an explicit choice never plays the other transport, whatever plan a screen handed over (owner bug 2026-10-01: WebRTC only;
     // VIDEO-TRANSPORT-2400: MSE only too)
-    let own = this.mode === 'webrtc' || this.mode === 'mse' ? steps.filter((s) => s.transport === this.mode) : orderForH265(steps, this.encoding, () => h265Support(this.entryFor(steps[0]?.profile ?? this.profile)), this.mode, this.h265Policy);
+    let own = this.mode === 'webrtc' || this.mode === 'mse' ? steps.filter((s) => s.transport === this.mode) : orderForH265(steps, this.encoding, () => this.h265For(steps[0]?.profile ?? this.profile), this.mode, this.h265Policy);
     // CAMWALL-SCALE-2590: a wall / kiosk tile of an automatic plan starts on MSE while this tab knows WebRTC is unreachable;
     // WEBRTC-REACH-2590: any `auto` remote plan does too. `memory` false: the plan as the server built it (neither reorder)
     if (memory && (this.wallMseFirst || this.planWebrtcDown)) own = mseFirst(own);
@@ -1171,6 +1201,7 @@ export class SwLivePlayer extends LitElement {
 
   /** Public: open the stream. `preferMse` is set internally after a WebRTC failure in auto mode. */
   connect(preferMse = false) {
+    this.probeToken += 1; // a pending probe wait (below) belongs to an earlier call
     if ((!this.cameraId && !this.wsUrl && !this.livePath) || !this.active) return;
     // NN1: no socket without a live source and a media server; the screens are hidden then, this is the last line for a stray tile
     if (isApi() && !cap('live_video')) {
@@ -1186,6 +1217,7 @@ export class SwLivePlayer extends LitElement {
       this.planExhausted();
       return;
     }
+    if (this.waitForH265Probe(preferMse)) return;
     this.teardown(); // never leave an earlier socket open: the relay counts every socket as a session
     const gen = (this.generation += 1);
     this.status = 'connecting';
@@ -1202,6 +1234,7 @@ export class SwLivePlayer extends LitElement {
     this.failKind = '';
     this.hevcMse = false;
     this.hevcRtc = false;
+    this.mseMediaSeen = false;
     const step = this.currentStep ?? this.lanStep;
     // a chain-less `auto` live source (a Home Assistant camera on its own relay path) starts on MSE while this tab
     // remembers WebRTC as unreachable (owner 2026-10-05), like a chained camera does
@@ -1214,6 +1247,9 @@ export class SwLivePlayer extends LitElement {
     if (this.transportWhy === 'ice_timeout') this.iceMissed = false; // counted once; a later MSE socket of this walk is remembered
     this.answerMissed = false; // NMC-VIDEO-2632: one attempt's fact - said by this socket at most, never carried further
     this.h265Sent = this.h265Flag(opens);
+    const h265Entry = this.entryFor(this.effectiveProfile);
+    this.h265ProbedNow = this.h265Sent !== '' && h265Probed(h265Entry);
+    this.h265Retry = this.h265Sent !== '' && h265RememberedFor(h265Entry, this.cameraId);
     let ws: WebSocket;
     try {
       ws = new WebSocket(this.wsUrl || (this.livePath && !this.cameraId ? relayWsUrl(this.livePath, this.transportWhy) : liveWsUrl(this.cameraId, this.effectiveProfile, this.h265Sent, this.subFellBack ? this.fallbackWhy || 'sub_error' : '', this.transportWhy)));
@@ -1302,6 +1338,7 @@ export class SwLivePlayer extends LitElement {
   }
 
   disconnect() {
+    this.probeToken += 1; // H265-FIRST-2640 review F1: a pending probe wait opens nothing after this
     this.endStill();
     this.teardown();
     window.clearTimeout(this.retryTimer);
@@ -1396,7 +1433,45 @@ export class SwLivePlayer extends LitElement {
    * H265-FIRST-2640: this device's answer for the profile's own stream, minus the transports it was seen failing on. */
   private h265Flag(transport: StepTransport): '' | '0' | '1' {
     if (!this.cameraId || this.wsUrl || this.h265Policy === 'off') return '';
-    return h265Param(h265Support(this.entryFor(this.effectiveProfile)), transport);
+    return h265Param(this.h265For(this.effectiveProfile), transport);
+  }
+
+  /** H265-FIRST-2640: what this device decodes the profile's stream over - its answer, minus this browser's memory for the
+   * stream (review F1: per stream shape, per camera), minus the transports this walk already stepped down from. */
+  private h265For(profile: Profile) {
+    const s = h265Support(this.entryFor(profile), this.cameraId);
+    return { webrtc: s.webrtc && !this.h265Downs.has('webrtc'), mse: s.mse && !this.h265Downs.has('mse') };
+  }
+
+  /**
+   * H265-FIRST-2640 review F1: the first attempt of an H.265 stream waits for this device's answer for that very stream
+   * (MediaCapabilities with its real codec string and size - primed when the encoding arrived, usually done in a few ms), at
+   * most H265_PROBE_WAIT_MS and once per camera and profile; the generic answer stands after that, and an attempt opened on
+   * it never writes a failure. True: the attempt continues from the wait.
+   */
+  private waitForH265Probe(preferMse: boolean): boolean {
+    if (!this.cameraId || this.wsUrl || this.h265Policy === 'off') return false;
+    const profile = this.effectiveProfile;
+    const entry = this.entryFor(profile);
+    if (!h265ProbePending(entry)) return false;
+    const key = `${this.cameraId}|${profile}`;
+    if (this.probeWaitFor === key) return false;
+    this.probeWaitFor = key;
+    this.teardown();
+    this.status = 'connecting';
+    const token = this.probeToken;
+    void Promise.race([primeH265Support(entry), new Promise((r) => window.setTimeout(r, H265_PROBE_WAIT_MS))]).then(() => {
+      if (token === this.probeToken && this.active) this.connect(preferMse);
+    });
+    return true;
+  }
+
+  /** review F1: forget this camera's H.265 failures in this browser and try its stream as it is again (every viewer). */
+  private retryH265() {
+    const keys = (['main', 'sub'] as const).map((p) => h265StreamKey(this.entryFor(p)));
+    resetH265Failures({ camera: this.cameraId, keys });
+    this.h265Retry = false;
+    this.reconnect();
   }
 
   /** The registry's entry of one profile (codec, profile, resolution, frame rate), null when unknown. */
@@ -1416,17 +1491,20 @@ export class SwLivePlayer extends LitElement {
 
   /**
    * H265-FIRST-2640 - this attempt received the camera's H.265 over `t` (the device was believed to decode it there) and
-   * nothing decoded before the first frame. The device is remembered as not decoding H.265 over `t` (7 days; Settings ›
-   * Video and media shows it and resets it) and the walk starts again: the flag now reads `0` on `t`, so the other transport
+   * nothing decoded before the first frame. Review F1: this stream's shape is remembered as not decoding over `t` (7 days)
+   * only when that is a fact - see `noteH265Failed`; Settings › Video and media shows and resets it, and every viewer has
+   * "נסה H.265" beside the fallback tag. The walk starts again either way: `t` is out for this walk (`h265Downs`), so the other transport
    * goes first when the device decodes H.265 there, else the server serves the H.264 safety net (the other profile, the
    * transcoded variant - `media.h265_policy`). Once per transport per walk (`h265StepDown`); false = the ordinary failure path.
    */
-  private h265DecodeFailed(t: StepTransport): boolean {
+  private h265DecodeFailed(t: StepTransport, ev: { framesArrived: boolean; sure: boolean }): boolean {
     if (this.h265Sent !== '1' || this.status === 'playing' || !this.cameraId || this.wsUrl) return false;
-    noteH265Failed(t);
+    // review F1: remembered for this stream shape only, and only when it is a fact (frames arrived, the stream's own probe
+    // answer was used, H.265 has not decoded over `t` lately); the step-down below happens either way
+    const kept = noteH265Failed(t, { key: h265StreamKey(this.entryFor(this.effectiveProfile)), camera: this.cameraId, framesArrived: ev.framesArrived, probed: this.h265ProbedNow, sure: ev.sure });
     if (h265StepDown(t, this.h265Downs) === 'continue') return false;
     this.h265Downs.add(t);
-    console.info('sw-live-player: this device did not decode H.265 over', t, '- remembered, walking again', this.cameraId);
+    console.info('sw-live-player: this device did not decode H.265 over', t, `- ${kept === 'stored' ? 'remembered' : `not remembered (${kept})`}, walking again`, this.cameraId);
     rememberStep(this.cameraId, this.profile, this.mode, null); // a remembered working step may be this very one
     this.walkRestart = true;
     try {
@@ -1475,7 +1553,9 @@ export class SwLivePlayer extends LitElement {
     const s = this.served;
     if (!s || s.kind === 'native' || this.status === 'error') return nothing;
     const text = s.message || H265_ALTERNATE_HE;
-    return html`<span class="h265tag ${this.laddered || this.arrival ? 'below' : ''}" data-h265-fallback=${s.kind} title=${text} aria-label=${text}>${servedTag(s)}</span>
+    // review F1: when only this browser's memory keeps the camera's H.265 off, any viewer can try it again from here
+    const retry = this.h265Retry && !this.compact ? html`<button type="button" class="h265retry ${this.laddered || this.arrival ? 'below' : ''}" data-h265-retry title=${H265_RETRY_HINT} aria-label=${H265_RETRY_HINT} @click=${() => this.retryH265()}>${tr('נסה H.265')}</button>` : nothing;
+    return html`<span class="h265tag ${this.laddered || this.arrival ? 'below' : ''}" data-h265-fallback=${s.kind} title=${text} aria-label=${text}>${servedTag(s)}</span>${retry}
       ${this.showNotices && !this.compact && !this.laddered ? html`<div class="vnotice" data-h265-notice role="status">${text}</div>` : nothing}`;
   }
 
@@ -1780,7 +1860,12 @@ export class SwLivePlayer extends LitElement {
         stop();
         // frames ARRIVE and none decodes for the whole grace: this device does not decode H.265 over WebRTC - the next transport / the safety net
         const h265 = rtcH265Verdict({ bytes, framesReceived: received, decoded, sinceFirstBytesMs: now - firstBytesAt, graceMs: grace });
-        if (this.rtcCarriesH265 && h265 === 'failed' && this.h265DecodeFailed('webrtc')) return;
+        // review F1: "sure" only when the grace covered two KNOWN key-frame intervals (Chrome counts delta frames in
+        // framesReceived, so an unknown or smart-codec interval may still be a key frame that has not come)
+        const profile = this.served?.profile ?? this.effectiveProfile;
+        const gop = this.gopFor(profile);
+        const sure = gop > 0 && grace >= 2 * gop && !isSmartCodec(this.entryFor(profile));
+        if (this.rtcCarriesH265 && h265 === 'failed' && this.h265DecodeFailed('webrtc', { framesArrived: received > 0, sure })) return;
         this.webrtcFailed(tr('WebRTC התחבר אך הדפדפן לא מפענח את הזרם'), true);
         return;
       }
@@ -1954,7 +2039,7 @@ export class SwLivePlayer extends LitElement {
       void this.video.play().catch(() => undefined);
       this.flush();
     } catch {
-      if (this.hevcMse && this.h265DecodeFailed('mse')) return;
+      if (this.hevcMse && this.h265DecodeFailed('mse', { framesArrived: false, sure: false })) return; // the type was refused: no frame arrived
       this.mseFailed(tr('הדפדפן לא תומך ב־codec של המצלמה'), true);
     }
   }
@@ -1987,7 +2072,8 @@ export class SwLivePlayer extends LitElement {
       if (verdict === 'ok') return stop();
       if (verdict === 'failed') {
         stop();
-        if (!this.h265DecodeFailed('mse')) this.mseFailed(tr('הדפדפן לא תומך ב־codec של המצלמה'), true);
+        // the watch started at a media fragment, and go2rtc's first one starts at a key frame: frames arrived, and decodable
+        if (!this.h265DecodeFailed('mse', { framesArrived: true, sure: true })) this.mseFailed(tr('הדפדפן לא תומך ב־codec של המצלמה'), true);
         return;
       }
       timer = window.setTimeout(tick, STATS_POLL_MS);
@@ -2000,7 +2086,7 @@ export class SwLivePlayer extends LitElement {
   private onVideoError() {
     if (this.transport !== 'mse' || !this.hevcMse || this.status === 'playing' || !isDecodeError(this.video?.error?.code)) return;
     this.stopMseWatch?.();
-    if (!this.h265DecodeFailed('mse')) this.mseFailed(tr('הדפדפן לא תומך ב־codec של המצלמה'), true);
+    if (!this.h265DecodeFailed('mse', { framesArrived: this.mseMediaSeen, sure: this.mseMediaSeen })) this.mseFailed(tr('הדפדפן לא תומך ב־codec של המצלמה'), true);
   }
 
   /** PLAYER-ERROR-TEXT-2530: a camera live, or a recording (a playback session's socket) */
@@ -2096,7 +2182,10 @@ export class SwLivePlayer extends LitElement {
     }
     this.queue.push(buf);
     // H265-FIRST-2640: the H.265 watch starts with the first MEDIA fragment (go2rtc's starts at a key frame), never on the init segment
-    if (this.hevcMse && !this.stopMseWatch && this.status !== 'playing' && isMediaFragment(buf)) this.watchMseDecode();
+    if (this.hevcMse && this.status !== 'playing' && isMediaFragment(buf)) {
+      this.mseMediaSeen = true;
+      if (!this.stopMseWatch) this.watchMseDecode();
+    }
     this.flush();
   }
 
@@ -2138,7 +2227,7 @@ export class SwLivePlayer extends LitElement {
         return;
       }
       console.warn('sw-live-player: appendBuffer failed', name, (err as Error)?.message);
-      if (this.hevcMse && this.status !== 'playing' && this.h265DecodeFailed('mse')) return; // H265-FIRST-2640: the decoder gave up on H.265
+      if (this.hevcMse && this.status !== 'playing' && this.h265DecodeFailed('mse', { framesArrived: this.mseMediaSeen, sure: this.mseMediaSeen })) return; // H265-FIRST-2640: the decoder gave up on H.265
       this.fail(tr('שגיאת buffer ({name})', { name }));
     }
   }
@@ -2157,6 +2246,12 @@ export class SwLivePlayer extends LitElement {
     this.needsTap = false;
     this.attempts = 0;
     this.status = 'playing';
+    // H265-FIRST-2640 review F1: H.265 decoded here - this browser does decode it over this transport (its stream's failure is forgotten)
+    const decodedOver: StepTransport | '' = this.transport === 'mse' && this.hevcMse ? 'mse' : this.transport === 'webrtc' && this.rtcCarriesH265 ? 'webrtc' : '';
+    if (this.cameraId && !this.wsUrl && this.h265Sent === '1' && decodedOver) {
+      noteH265Worked(decodedOver, h265StreamKey(this.entryFor(this.effectiveProfile)));
+      this.h265Retry = false;
+    }
     // VIDEO-TRANSPORT-2400: the step an automatic retry starts from, and the frozen-MSE watch of a live stream
     this.lastGood = this.currentStep ?? this.lanStep ?? null;
     if (this.transport === 'mse' && !this.wsUrl && !this.recorded) this.startFreezeWatch();

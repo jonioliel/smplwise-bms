@@ -66,8 +66,9 @@ DEFAULTS: dict[str, str] = {
     # distinct transcoded streams at once (CPU on the go2rtc host); 0 = never transcode. H265-FIRST-2640 (owner 12.12): 4, was 2 - only a
     # value an administrator saved is stored, so an installation that never chose one moves to 4 and an explicit choice is kept
     "media.h265_max_transcodes": "4",
-    # H265-FIRST-2640: go2rtc's hardware acceleration (`#hardware`) on OUR transcode source - auto (its own probe, software when none works) | off
-    "media.h265_transcode_hw": "auto",
+    # H265-FIRST-2640: go2rtc's hardware acceleration (`#hardware`) on OUR transcode source - off (default, review F2: opt-in per host after
+    # a measurement there; go2rtc caches its probe per process and has no software fallback at run time) | auto (its own probe)
+    "media.h265_transcode_hw": "off",
     # CAM-H264-VERIFY-2361 (owner 02.11 round 14): a bulk ENCODING change whose stream is refused by the NVR (that camera only) - skip = leave
     # that stream as it is, list it and continue with the next one (default); stop = the CR-020 S2C rule, the whole change stops there.
     # Never covers a permission loss, the recorder's write switch turned off, an unreachable / busy NVR or an unknown outcome: those always stop.

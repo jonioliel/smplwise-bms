@@ -23,7 +23,7 @@ export type PresetLayout = 'h265_h264' | 'h265' | 'h264';
 
 export const PRESET_TITLE = tr('פריסת קידוד לכל הזרמים');
 /** Shown while no layout is chosen: the three are equal, the installer decides. */
-export const PRESET_INTRO = tr('שלוש פריסות, כולן נתמכות: בחרו את מה שמתאים לאתר. H.265 מוצג כמו שהוא בכל מכשיר שמפענח אותו (מומלץ Chrome, או Safari במכשירי Apple); במכשיר אחר מוצג זרם חלופי או תרגום ל־H.264.');
+export const PRESET_INTRO = tr('שלוש פריסות, כולן נתמכות: בחרו את מה שמתאים לאתר. H.265 מוצג כמו שהוא בכל מכשיר שמפענח אותו (מומלץ Chrome, או Safari במכשירי Apple); במכשיר אחר מוצג זרם חלופי או המרה ל־H.264.');
 export const PRESET_FLOW = tr('לפני השינוי תוצג תצוגה מקדימה לכל זרם, ואחריו אפשר להחזיר לערכים הקודמים.');
 
 interface PresetDef {
@@ -44,12 +44,12 @@ export const PRESETS: readonly PresetDef[] = [
   },
   {
     id: 'h265', label: tr('הכול H.265'),
-    note: tr('הכי חסכוני בנפח ההקלטה. במכשיר שלא מפענח H.265 מוצג תרגום ל־H.264 בשרת הווידאו, עד מכסת התרגומים, ומעבר לה תמונה מתעדכנת.'),
+    note: tr('הכי חסכוני בנפח ההקלטה. במכשיר שלא מפענח H.265 מוצגת המרה ל־H.264 בשרת הווידאו, עד מכסת ההמרות, ומעבר לה תמונה מתעדכנת.'),
     settings: { codec: 'H.265' },
   },
   {
     id: 'h264', label: tr('הכול H.264'),
-    note: tr('מנגן בכל דפדפן ובלי תרגום; נפח ההקלטה עשוי לגדול.'),
+    note: tr('מנגן בכל דפדפן ובלי המרה; נפח ההקלטה עשוי לגדול.'),
     settings: { codec: 'H.264' },
   },
 ];

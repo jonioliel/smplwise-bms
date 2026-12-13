@@ -11,7 +11,7 @@
  *      still     as ok, but the picture is one unchanging grey (SKIN-QA-FOLLOWUP-2404: pixel baselines of a playing tile)
  *      hevc      H265-FIRST-2640: a socket opened with `h265=1` gets an H.265 answer, and frames arrive (bytes, framesReceived)
  *                that never decode (a device that said it decodes H.265 and does not); with `h265=0` the server's H.264 safety
- *                net, which plays as `ok`
+ *                net, which plays as `ok`; either way the socket carries the server's `arx/stream` frame (native / transcode)
  *  - NMC-VIDEO-2632: `window.__answerDelay` (ms, default 20; negative = go2rtc never answers the offer) and `window.__iceDelay` (ms from
  *    the answer to `connected`, default 60) - go2rtc starting the camera's stream before it answers, then ICE; every socket entry
  *    records the `transport_fallback` it was opened with (`fallback`).
@@ -60,6 +60,12 @@ export const FAKE_MEDIA = () => {
       setTimeout(() => {
         this.readyState = 1;
         this.onopen?.(new Event('open'));
+        // H265-FIRST-2640 review F1: the server's `arx/stream` frame of an H.265 camera - the stream as it is (h265=1), or the
+        // transcoded H.264 safety net (h265=0) the fallback tag and "נסה H.265" sit on
+        if (modeOf(profile) === 'hevc' && (this.entry.h265 === '1' || this.entry.h265 === '0')) {
+          const native = this.entry.h265 === '1';
+          this.reply({ type: 'arx/stream', value: native ? { requested: profile, profile, kind: 'native', variant: '', codec: 'h265' } : { requested: profile, profile, kind: 'transcode', variant: 'h264', codec: 'h264', message: 'הדפדפן לא תומך בקידוד H.265 של המצלמה; מוצג זרם חלופי (המרה ל-H.264)' } }, 5);
+        }
       }, 20);
     }
     private reply(body: unknown, ms = 20) {

@@ -24,10 +24,13 @@ What a live socket does (routers/media.py `live_ws`):
     0 = never, at most 16) distinct transcoded streams run at once (TranscodeBudget; several viewers of one transcoded stream
     share go2rtc's one ffmpeg). Beyond the cap the socket is refused with `transcode_cap` and the tile keeps a refreshing
     snapshot with a notice. The transcoding runs inside the external go2rtc (its ffmpeg), not in this add-on;
-  - `media.h265_transcode_hw` (H265-FIRST-2640, `auto` by default | `off`): `auto` appends go2rtc's `#hardware` to OUR
-    transcode source only - go2rtc probes the host's encoders (VAAPI / QSV, CUDA, V4L2 M2M, VideoToolbox) and, when none
-    works, keeps the software encoder; `off` is the source exactly as before. Upstream marks hardware acceleration as
-    possibly unstable and off by default; an NVIDIA decoder fails on an input codec it does not support.
+  - `media.h265_transcode_hw` (H265-FIRST-2640, `off` by default | `auto`; review F2: opt-in): `auto` appends go2rtc's
+    `#hardware` to OUR transcode source only - go2rtc probes the host's encoders (VAAPI / QSV, CUDA, V4L2 M2M, VideoToolbox)
+    once per process and caches the result; there is no software fallback at run time (V4L2 M2M on a Raspberry Pi stops at
+    1080p, the CUDA path has no software decode, older NVENC allows 3 sessions - below our default cap of 4, VAAPI adds a
+    colour-conversion filter). It is therefore turned on per host after a measurement there; `off` is the source exactly
+    as before. Follow-up (not built): an automatic step-down - a hardware transcode stream with no producer or frames
+    within N seconds is rewritten once without `#hardware`, audited, with a health warning.
 
 The transcoded stream is one of OUR streams (the `smplwise_` namespace, a name derived from the camera's own stream name)
 and its source names only that stream (`ffmpeg:<our stream>#video=h264`) - no address, no credentials. It is written to
@@ -48,15 +51,15 @@ POLICIES = ("auto", "sub", "transcode", "off")
 DEFAULT_POLICY = "auto"
 DEFAULT_MAX_TRANSCODES = 4  # H265-FIRST-2640 (owner 12.12): was 2; an explicitly stored value is kept
 TRANSCODE_HW = ("auto", "off")
-DEFAULT_TRANSCODE_HW = "auto"
+DEFAULT_TRANSCODE_HW = "off"
 MAX_TRANSCODES_LIMIT = 16
 TRANSCODE_SUFFIX = "_h264"
 PROFILES = ("main", "sub")
 
 H265_ALTERNATE_HE = "הדפדפן לא תומך בקידוד H.265 של המצלמה; מוצג זרם חלופי"
-H265_TRANSCODED_HE = "הדפדפן לא תומך בקידוד H.265 של המצלמה; מוצג זרם חלופי (תרגום ל-H.264)"
+H265_TRANSCODED_HE = "הדפדפן לא תומך בקידוד H.265 של המצלמה; מוצג זרם חלופי (המרה ל-H.264)"
 H265_UNSUPPORTED_HE = "הדפדפן לא תומך בקידוד H.265 של המצלמה; אין זרם חלופי"
-TRANSCODE_CAP_HE = "הדפדפן לא תומך בקידוד H.265 של המצלמה, ומכסת התרגומים במקביל ({cap}) מלאה; מוצגת תמונה מתעדכנת"
+TRANSCODE_CAP_HE = "הדפדפן לא תומך בקידוד H.265 של המצלמה, ומכסת ההמרות במקביל ({cap}) מלאה; מוצגת תמונה מתעדכנת"
 
 
 def codec_family(enc: dict[str, Any] | None) -> str | None:

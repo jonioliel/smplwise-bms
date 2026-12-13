@@ -72,8 +72,8 @@ export const en = {
   // api/h265-support.ts
   'הדפדפן לא תומך בקידוד H.265 של המצלמה; אין זרם חלופי': 'The browser does not support the H.265 encoding of the camera; there is no alternative stream',
   'הדפדפן לא תומך בקידוד H.265 של המצלמה; מוצג זרם חלופי': 'The browser does not support the H.265 encoding of the camera; an alternative stream is shown',
-  'הדפדפן לא תומך בקידוד H.265 של המצלמה, ומכסת התרגומים במקביל{v} מלאה; מוצגת תמונה מתעדכנת': 'The browser does not support the H.265 encoding of the camera, and the quota of parallel transcodes{v} is full; a refreshing image is shown',
-  'H.264 · תרגום': 'H.264 · transcode',
+  'הדפדפן לא תומך בקידוד H.265 של המצלמה, ומכסת ההמרות במקביל{v} מלאה; מוצגת תמונה מתעדכנת': 'The browser does not support the H.265 encoding of the camera, and the quota of parallel transcodes{v} is full; a refreshing image is shown',
+  'H.264 · המרה': 'H.264 · transcode',
   'זרם משני': 'Sub stream',
   'זרם ראשי': 'Main stream',
   'H.265 מוצג כמו שהוא בכל מכשיר שמפענח אותו (WebRTC או MSE). במכשיר שלא מפענח, Arx מציג זרם חלופי לפי ההגדרה "קידוד H.265 בדפדפן" (הגדרות ‹ וידאו ומדיה); קידוד ה-NVR לא משתנה': 'H.265 plays as it is on every device that decodes it (WebRTC or MSE). On a device that does not, Arx shows an alternative stream according to the setting "H.265 in the browser" (Settings › Video and media); the NVR encoding does not change',

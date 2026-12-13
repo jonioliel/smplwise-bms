@@ -4,10 +4,12 @@ import { FAKE_MEDIA, type LiveSocketEntry } from './live-fake-media';
 // H265-FIRST-2640 evidence (mocked backend AND mocked device capabilities - no camera, no NVR, no go2rtc): Settings › Video and media
 //   - "H.265 במכשיר הזה": what this device decodes per transport, from the player's own probe (RTCRtpReceiver.getCapabilities,
 //     MediaCapabilities.decodingInfo and MediaSource.isTypeSupported replaced before the page loads), in plain Hebrew;
-//   - a transport remembered as failed (localStorage `sw.live.h265_failed`) shows its date, and "איפוס" forgets it;
-//   - "תרגומים במקביל" reads 4 by default and "האצת חומרה בהמרה" auto.
+//   - review F1: streams remembered as not decoded (localStorage `sw.live.h265_failed`, per stream shape) are counted, the
+//     whole transport reads "לא מפענח" only after two cameras failed for sure, and "איפוס" forgets it;
+//   - "המרות במקביל" reads 4 by default and "האצת חומרה בהמרה" off (review F2: opt-in).
 // and the live player on an H.265 camera (tests/live-fake-media.ts `hevc`: an H.265 answer whose frames arrive and never decode):
-//   - a device that said it decodes H.265 over WebRTC and did not: remembered (7 days), then the server's H.264 safety net (h265=0);
+//   - a device that said it decodes H.265 over WebRTC and did not: this stream remembered (7 days), then the server's H.264
+//     safety net (h265=0), and "נסה H.265" beside the fallback tag forgets it and tries the stream as it is again;
 //   - H.265+ (the registry's smart codec): no verdict inside the long grace, and the plain-Hebrew line while it opens;
 //   - a device that decodes no H.265: h265=0 from the first socket.
 // What a REAL device decodes is NOT_RUN here (docs/changes/H265-FIRST-2640.md). One worker is enough:
@@ -22,8 +24,8 @@ interface Device {
   /** MediaCapabilities' answer for `webrtc` / `media-source` */
   mcWebrtc: boolean;
   mcMse: boolean;
-  /** a remembered WebRTC failure (an hour ago, this browser) */
-  failedWebrtc?: boolean;
+  /** remembered WebRTC failures (an hour ago, this browser): 'one' = one stream shape on one camera, 'wide' = two cameras for sure */
+  failedWebrtc?: 'one' | 'wide';
 }
 
 async function mockDevice(page: Page, dev: Device) {
@@ -36,7 +38,9 @@ async function mockDevice(page: Page, dev: Device) {
     if (mc) mc.decodingInfo = async (c) => ({ supported: c.type === 'webrtc' ? d.mcWebrtc : d.mcMse, smooth: true, powerEfficient: true });
     try {
       if (d.failedWebrtc && !sessionStorage.getItem('h265-seeded')) {
-        localStorage.setItem('sw.live.h265_failed', JSON.stringify({ webrtc: { at: Date.now() - 3_600_000, ua: navigator.userAgent } }));
+        const e = (cams: string[]) => ({ at: Date.now() - 3_600_000, ua: navigator.userAgent, cams, sure: true });
+        const failed = d.failedWebrtc === 'wide' ? { 'hvc1.1.6.L153.B0@2560x1440@25': e(['c1']), 'hvc1.1.6.L153.B0@3840x2160@25': e(['c2']) } : { 'hvc1.1.6.L153.B0@2560x1440@25': e(['c1']) };
+        localStorage.setItem('sw.live.h265_failed', JSON.stringify({ v: 2, failed: { webrtc: failed }, worked: {} }));
         sessionStorage.setItem('h265-seeded', '1');
       }
     } catch {
@@ -77,7 +81,7 @@ async function open(page: Page) {
 test.describe('H265-FIRST-2640: H.265 on this device (mocked capabilities)', () => {
   test.skip(process.env.SW_LIVE === '1', 'mocked-backend spec');
 
-  test('Edge-like device: MSE decodes, WebRTC does not; the browser recommendation in plain Hebrew', async ({ page }) => {
+  test('Edge-like device: MSE decodes, WebRTC does not; no browser name in the line (review F5)', async ({ page }) => {
     await mockDevice(page, { rtc: false, mcWebrtc: true, mcMse: true });
     await install(page);
     await open(page);
@@ -87,20 +91,35 @@ test.describe('H265-FIRST-2640: H.265 on this device (mocked capabilities)', () 
     await expect(row).toHaveAttribute('data-h265-mse', 'yes');
     await expect(row).toHaveAttribute('data-h265-via', 'mediacapabilities,mediacapabilities');
     await expect(row.locator('[data-h265-device-line]')).toContainText('WebRTC: לא מפענח · MSE: מפענח');
-    await expect(row.locator('[data-h265-device-line]')).toContainText('מומלץ Chrome, או Safari במכשירי Apple');
+    // review F5: no browser names here (the per-device status above is the answer)
+    await expect(row.locator('[data-h265-device-line]')).toContainText('מה שהמכשיר לא מפענח מוצג אוטומטית בזרם חלופי');
+    await expect(row.locator('[data-h265-device-line]')).not.toContainText('Chrome');
     await expect(row.locator('[data-h265-reset]')).toHaveCount(0); // nothing remembered: nothing to reset
     // the defaults of the two transcoding settings (nothing stored)
     await expect(page.locator(`${D} select[data-set-h265-transcodes]`)).toHaveValue('4');
-    await expect(page.locator(`${D} select[data-set-h265-hw]`)).toHaveValue('auto');
+    await expect(page.locator(`${D} select[data-set-h265-hw]`)).toHaveValue('off'); // review F2: opt-in
   });
 
-  test('a remembered WebRTC failure shows its date and "איפוס" forgets it', async ({ page }) => {
-    await mockDevice(page, { rtc: true, mcWebrtc: true, mcMse: true, failedWebrtc: true });
+  test('one stream remembered: the transport still decodes, the stream is counted, "איפוס" forgets it', async ({ page }) => {
+    await mockDevice(page, { rtc: true, mcWebrtc: true, mcMse: true, failedWebrtc: 'one' });
+    await install(page);
+    await open(page);
+    const row = page.locator(`${D} [data-h265-device]`);
+    await expect(row.locator('[data-h265-reset]')).toBeVisible({ timeout: 20_000 });
+    await expect(row).toHaveAttribute('data-h265-webrtc', 'yes');
+    await expect(row.locator('[data-h265-device-line]')).toContainText('מפענח; זרמים שלא פוענחו כאן: 1');
+    await row.locator('[data-h265-reset]').click();
+    await expect(row.locator('[data-h265-reset]')).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('sw.live.h265_failed'))).toBeNull();
+  });
+
+  test('two cameras failed for sure: the whole transport reads "לא מפענח" and "איפוס" forgets it', async ({ page }) => {
+    await mockDevice(page, { rtc: true, mcWebrtc: true, mcMse: true, failedWebrtc: 'wide' });
     await install(page);
     await open(page);
     const row = page.locator(`${D} [data-h265-device]`);
     await expect(row).toHaveAttribute('data-h265-webrtc', 'no', { timeout: 20_000 });
-    await expect(row.locator('[data-h265-device-line]')).toContainText('נכשל במכשיר הזה');
+    await expect(row.locator('[data-h265-device-line]')).toContainText('נכשל כאן בכמה מצלמות');
     await row.locator('[data-h265-reset]').click();
     await expect(row).toHaveAttribute('data-h265-webrtc', 'yes');
     await expect(row.locator('[data-h265-reset]')).toHaveCount(0);
@@ -151,7 +170,12 @@ async function livePage(page: Page, main: Record<string, unknown>, dev: Device) 
 }
 
 const liveSockets = (page: Page) => page.evaluate(() => (window as unknown as { __liveSockets: LiveSocketEntry[] }).__liveSockets.map((e) => `${e.profile}:${e.kind}:h265=${e.h265}`));
-const failures = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('sw.live.h265_failed') ?? '{}') as Record<string, unknown>);
+/** review F1: the transports with a remembered stream shape, and the shapes (the stored memory, format 2) */
+const failures = (page: Page) =>
+  page.evaluate(() => {
+    const m = JSON.parse(localStorage.getItem('sw.live.h265_failed') ?? '{}') as { failed?: Record<string, Record<string, { cams: string[]; sure: boolean }>> };
+    return Object.fromEntries(Object.entries(m.failed ?? {}).filter(([, v]) => Object.keys(v).length));
+  });
 const status = (page: Page) => page.locator('live-camera sw-live-player').evaluate((p) => (p as unknown as { status: string }).status);
 
 test.describe('H265-FIRST-2640: the live player on an H.265 camera (fake media)', () => {
@@ -160,19 +184,37 @@ test.describe('H265-FIRST-2640: the live player on an H.265 camera (fake media)'
     testInfo.skip(testInfo.project.name !== 'desktop', 'layout-independent player logic');
   });
 
-  test('said yes over WebRTC, frames arrive, none decodes: remembered, then the H.264 safety net - no loop', async ({ page }) => {
+  test('said yes over WebRTC, frames arrive, none decodes: this stream remembered, then the H.264 safety net - no loop', async ({ page }) => {
     test.setTimeout(90_000);
     await livePage(page, { codec: 'H.265', gov_length: 50 }, { rtc: true, mcWebrtc: true, mcMse: false }); // a 2 s GOP: grace 10 s
     await expect.poll(() => liveSockets(page), { timeout: 10_000 }).toContain('main:webrtc:h265=1');
     await page.waitForTimeout(6_000);
     expect(await failures(page)).toEqual({}); // inside the grace: frames arrive, no verdict yet
     await expect.poll(() => liveSockets(page), { timeout: 20_000 }).toContain('main:webrtc:h265=0');
-    expect(Object.keys(await failures(page))).toEqual(['webrtc']);
+    // review F1: remembered for this stream only (a known 2 s GOP, so for sure), under its shape and camera
+    expect(await failures(page)).toEqual({ webrtc: { generic: { at: expect.any(Number), ua: expect.any(String), cams: ['c2'], sure: true } } });
     await expect.poll(() => status(page), { timeout: 15_000 }).toBe('playing');
     const all = await liveSockets(page);
     expect(all.filter((s) => s.endsWith('h265=1')), all.join(', ')).toHaveLength(1); // one H.265 attempt, never repeated
     await page.waitForTimeout(3_000);
     expect(await liveSockets(page)).toEqual(all); // playing: no further socket
+  });
+
+  test('"נסה H.265" beside the fallback tag forgets the camera\'s stream and tries it as it is again (every viewer)', async ({ page }) => {
+    test.setTimeout(90_000);
+    await livePage(page, { codec: 'H.265', gov_length: 50 }, { rtc: true, mcWebrtc: true, mcMse: false });
+    await expect.poll(() => liveSockets(page), { timeout: 30_000 }).toContain('main:webrtc:h265=0');
+    await expect.poll(() => status(page), { timeout: 15_000 }).toBe('playing');
+    const player = page.locator('live-camera sw-live-player');
+    const retry = player.locator('[data-h265-retry]');
+    await expect(retry).toBeVisible({ timeout: 10_000 }); // a viewer with video.live only
+    await expect(retry).toHaveText('נסה H.265');
+    await expect(player.locator('[data-h265-fallback]')).toBeVisible();
+    const before = (await liveSockets(page)).length;
+    await retry.click();
+    expect(await failures(page)).toEqual({});
+    await expect.poll(async () => (await liveSockets(page)).slice(before), { timeout: 10_000 }).toContain('main:webrtc:h265=1');
+    await expect(retry).toHaveCount(0);
   });
 
   test('H.265+ (smart codec): no verdict inside the long grace, and the plain-Hebrew line while it opens', async ({ page }) => {
