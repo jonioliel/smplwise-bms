@@ -133,6 +133,7 @@ export const LAZY_SCREENS: Readonly<Record<string, Loader>> = {
   'investigate-rule-editor': () => import('../screens/investigate-rules'),
   'system-access': () => import('../screens/system-access'),
   'system-audit': () => import('../screens/system-audit'),
+  'system-viewing-report': () => import('../screens/system-viewing-report'), // VIEWING-REPORT-2640
   'system-setup': () => import('../screens/system-setup'),
   'system-wizard': () => import('../screens/system-wizard'),
   'system-readiness': () => import('../screens/system-readiness'),

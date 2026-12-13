@@ -17785,6 +17785,22 @@
     ]
   },
   {
+    "id": "R-VIEWING-REPORT-2640-1",
+    "title": "Camera viewing report: who watched which camera, when, how long, live or recorded, what was exported (2.64 row)",
+    "statement": "A system administrator (audit.read at the installation; anyone else gets the audited 403) opens Settings > Audit log > Viewing report (#/system/audit/viewing) and sees, for a period of local days in the installation's IANA zone (today / 7 / 30 days / a range up to 366 days; 23- and 25-hour days exact), who watched which camera, when, for how long, live or recorded, and what was exported or refused - built only from the audit rows the media routers already write (live start/stop, playback start/seek/stop, synchronised groups, export create/download/delete/cancel, refusals): sessions paired by id, a running session counted until now, a session with no end row shown without a length (never guessed), an expired playback session ended at its last row (estimated); one person's overlapping windows on one camera count once, live and recorded alike; totals per person and per camera; filters by person, camera, place (site / building / floor) and kind; a person's or camera's row opens its views; CSV of the table on screen (BOM, every cell quoted, formula guard) and a printable PDF through the existing isolated report child (WeasyPrint, fpdf2 fallback). A camera the reader is denied audit.read on is left out of totals, lists and choices - a place deny hides the home-platform cameras anchored there too, and a reader with any deny does not see removed cameras; a filter naming a denied camera or place answers exactly like one naming an unknown one (an empty report and the same audited denied row); rows older than audit.retention_days are never read (the playback lookback included); a period with more than 500,000 video audit rows and a CSV of more than 50,000 rows are refused with a 422 in words; every answer is itself audited (reports.viewing.read/.csv/.pdf, ids and counts only). No migration. Scope: docs/changes/VIEWING-REPORT-2640.md; target 2.64.",
+    "task_ids": [
+      "VIEWING-REPORT-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-VIEWING-REPORT-2640-1"
+    ]
+  },
+  {
     "id": "R-PROVISION-H265-PROFILES-2640-1",
     "title": "Provision-ISR (and Hikvision): H.264, H.265 and H.265+ through Arx's encoding tool, with an exact undo",
     "statement": "An installer switches camera streams between H.264, H.265 and H.265+ (smart codec) through Arx's own encoding tool - preview, confirm, change log, undo - on Provision-ISR and Hikvision recorders, every layout equal (all H.264, all H.265, mixed, H.265+). The Provision adapter lists the stream's profiles under every H.26x codec (no more profile_unavailable on H.264 -> H.265) and smart codec per codec (smart_codec_by_codec); a bitrate / GOP the stream holds outside the published range (the site's 4096 kbps under 3072) never blocks a write and is never clamped by the planner; fields the recorder changes on its own are recorded with the change (device_changed, note, audit) and the undo writes every recorded value it can back EXACTLY (restore past the range check; one completing write when a codec switch moved a value again, resumable; a refusal is reported, never clamped); a value that cannot be written back (None, B-frames, a field the stream no longer carries) is reported not_restored, values changed during a write with an unknown outcome are recorded unconfirmed and go back only through the operator's explicit 'restore the remaining values', and an undo is never reported done while a recorded value is still missing (409 nvr_partially_restored); the explicit restore is bound to the etag and the values its confirmation showed (shown open, unconfirmed values marked, focus on cancel), 'leave as it is' closes a partially restored change without any device write, both audited; undo-all steps over a stream it cannot complete and carries on; the preview warns about a held out-of-range value. Fakes only; the site test (one camera to H.265, one to H.265+, then restore) is NOT_RUN and needs the owner's go. Change note docs/changes/PROVISION-H265-PROFILES-2640.md; target the 2.64 train.",

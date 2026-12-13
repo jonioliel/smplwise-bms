@@ -23,6 +23,8 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 import { settingsLadderStyles } from '../styles/settings';
 import { dateInputLang } from '../api/day-format';
 import { tr } from '../i18n/msg/system-a';
+import { vrt } from '../i18n/viewing-report';
+import { VIEWING_HREF } from '../api/viewing-report';
 
 const columns: TableColumn[] = [
   { key: 'time', label: tr('זמן'), render: (r) => html`14.09.2026 ${String(r.time)}` },
@@ -185,7 +187,10 @@ export class SystemAudit extends LitElement {
     const rows = this.rows;
     return html`
       <sw-page crumbs=${tr('הגדרות')} heading=${tr('יומן אודיט')} subheading=${tr('מי צפה, שינה, ייצא או שלח פעולה · משתמש, פעולה, החלטה, משאב, סיבה ומספר בקשה · אין סיסמאות או טוקנים ביומן')}>
-        <sw-button slot="actions" icon="download" ?disabled=${!rows?.length || this.loading} @click=${() => this.exportCsv()}>${tr('ייצוא CSV')}</sw-button>
+        <span slot="actions">
+          <sw-button icon="eye" data-audit-viewing-report @click=${() => { window.location.hash = VIEWING_HREF; }}>${vrt('openReport')}</sw-button>
+          <sw-button icon="download" ?disabled=${!rows?.length || this.loading} @click=${() => this.exportCsv()}>${tr('ייצוא CSV')}</sw-button>
+        </span>
         <div class="filters" data-audit-filters>
           <sw-field><select aria-label=${tr('פעולה')} .value=${this.family} @change=${(e: Event) => { this.family = (e.target as HTMLSelectElement).value; void this.load(); }}>${PREFIXES.map((p) => html`<option value=${p.id} ?selected=${p.id === this.family}>${p.label}</option>`)}</select></sw-field>
           <sw-field><select aria-label=${tr('ערוץ')} data-audit-channel-filter .value=${this.channel} @change=${(e: Event) => { this.channel = (e.target as HTMLSelectElement).value as typeof this.channel; void this.load(); }}>${CHANNELS.map((c) => html`<option value=${c.id} ?selected=${c.id === this.channel}>${c.label}</option>`)}</select></sw-field>

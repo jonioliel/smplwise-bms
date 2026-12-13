@@ -126,6 +126,10 @@ AUDITS_ON_SUCCESS = {
     f"GET {API}/access-control/diag/stations/{{station_id}}/permission-audit",  # the diagnostics audit row
     f"GET {API}/fleet/report/enrollment",  # fleet.enrollment.read
     f"GET {API}/health/logs/live",  # health.logs.view (LIVE-LOGS-2610: once per opening / filter change; the live polls write nothing)
+    # VIEWING-REPORT-2640: every answer of the camera viewing report is itself recorded (ids and counts only)
+    f"GET {API}/reports/viewing",  # reports.viewing.read
+    f"GET {API}/reports/viewing.csv",  # reports.viewing.csv
+    f"GET {API}/reports/viewing.pdf",  # reports.viewing.pdf
 }
 # Read routes that write one row aside IN THIS FIXTURE (an empty installation, HA not configured, ids that do not exist) - the
 # same short side transaction, so the same treatment: no held lock, still no write connection of their own. Recorded by a sweep

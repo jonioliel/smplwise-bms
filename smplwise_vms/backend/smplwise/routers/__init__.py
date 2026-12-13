@@ -249,6 +249,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("incidents", "events"),  # CR-LIVEEVENT100: אירוע חי - one page per incident (read-mostly; OFF by default)
     Mount("water", "infra"),  # CR-WATER78 slice 1: מים - meters, readings, consumption, settings (module switch, default off)
     Mount("insights", "insights"),  # CR-INSIGHT215: insights and the monthly building report (its own line; every part OFF by default)
+    Mount("viewing_report", "reports"),  # VIEWING-REPORT-2640: the camera viewing report (read-only; audit.read)
     Mount("water_billing", "infra"),  # CR-WATER78 slice 3: water accounts, tariffs, bills (shared billing settings)
     Mount("nvr_batch", "nvr"),  # CR-020 S2C: multi-camera stream batches (background runner)
     Load("remote"),

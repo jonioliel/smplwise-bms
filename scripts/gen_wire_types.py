@@ -149,6 +149,7 @@ FAMILIES_D: dict[str, tuple[str, tuple[str, ...]]] = {
     "Storage": ("wire-storage.ts", ("storage",)),
     "TicketsAdminSettings": ("wire-tickets-admin-settings.ts", ("tickets_admin_settings",)),
     "Transit": ("wire-transit.ts", ("transit",)),
+    "ViewingReport": ("wire-viewing-report.ts", ("viewing_report",)),  # VIEWING-REPORT-2640: the camera viewing report
 }
 FAMILIES.update(FAMILIES_D)
 

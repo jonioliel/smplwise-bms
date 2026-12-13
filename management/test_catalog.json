@@ -27478,6 +27478,31 @@
     "executed_at": null
   },
   {
+    "id": "AT-VIEWING-REPORT-2640-1",
+    "requirement_ids": [
+      "R-VIEWING-REPORT-2640-1"
+    ],
+    "task_ids": [
+      "VIEWING-REPORT-2640"
+    ],
+    "title": "Camera viewing report: who watched which camera, when, how long, live or recorded, what was exported (2.64 row)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run smplwise_vms/backend/tests/test_viewing_report_2640.py, frontend tests/unit-viewing-report-2640.spec.ts (unit config) and tests/evidence-viewing-report-2640.spec.ts (desktop, mobile) against the commit recorded here, plus the checks named in the change note; on the runner / lab: open the report on a real installation's audit log and produce one PDF with WeasyPrint on the add-on."
+    ],
+    "expected": "A system administrator (audit.read at the installation; anyone else gets the audited 403) opens Settings > Audit log > Viewing report (#/system/audit/viewing) and sees, for a period of local days in the installation's IANA zone (today / 7 / 30 days / a range up to 366 days; 23- and 25-hour days exact), who watched which camera, when, for how long, live or recorded, and what was exported or refused - built only from the audit rows the media routers already write (live start/stop, playback start/seek/stop, synchronised groups, export create/download/delete/cancel, refusals): sessions paired by id, a running session counted until now, a session with no end row shown without a length (never guessed), an expired playback session ended at its last row (estimated); one person's overlapping windows on one camera count once, live and recorded alike; totals per person and per camera; filters by person, camera, place (site / building / floor) and kind; a person's or camera's row opens its views; CSV of the table on screen (BOM, every cell quoted, formula guard) and a printable PDF through the existing isolated report child (WeasyPrint, fpdf2 fallback). A camera the reader is denied audit.read on is left out of totals, lists and choices - a place deny hides the home-platform cameras anchored there too, and a reader with any deny does not see removed cameras; a filter naming a denied camera or place answers exactly like one naming an unknown one (an empty report and the same audited denied row); rows older than audit.retention_days are never read (the playback lookback included); a period with more than 500,000 video audit rows and a CSV of more than 50,000 rows are refused with a 422 in words; every answer is itself audited (reports.viewing.read/.csv/.pdf, ids and counts only). No migration. Scope: docs/changes/VIEWING-REPORT-2640.md; target 2.64.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-13; NOT_RUN as a catalog record (the PC runs are in the change note; the runner gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
     "id": "AT-PROVISION-H265-PROFILES-2640-1",
     "requirement_ids": [
       "R-PROVISION-H265-PROFILES-2640-1"
