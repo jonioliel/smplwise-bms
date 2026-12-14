@@ -7,11 +7,11 @@
 | Branch | `pilot/EVIDENCE-LINK-2680`, base `origin/release/2641-all` (`b7f874d92`). For a January version (2.68), **not** 2.64.1. Never push to `release/*` |
 | Migration | 0243 (reserved for this row; 0240-0242 belong to other rows) |
 | Stage 1 - design | **done** (this note) |
-| Stage 2 - server and tests | **in progress**: the server is written, the app starts; results so far in section 15 |
+| Stage 2 - server and tests | **WIP**: the server and its tests are written and pushed; what was run, on which commit, is in section 15 |
 | Stage 3 - sender's card and recipient's page | not started |
 | Owner's decision | recommended, **not confirmed**. Everything is off until an administrator switches it on |
 | Must happen before it boards a version | an independent security review of the public routes |
-| Next step | run the wide set of touched test files on the runner (list in section 15), correct what is red, refresh the inventories, then stage 3 |
+| Next step | 1. run the two test files of the row and the wide set (section 15) on the head of the branch; 2. correct what is red and lower / refresh the inventories named there; 3. only then stage 3 (section 13): the sender's card, the administrator's switch, the recipient's page `#e.<token>` in `frontend/src/public-ticket/evidence/` |
 
 Source: idea 9 of the ideas page of 12.12 and decision 6 of the versions plan of 14.12 (both private planning files).
 
@@ -207,8 +207,12 @@ Details decided while writing it:
 * switching the feature off, a new module key, deleting the case and a deactivated sender **end** the links; switching it on again revives nothing;
 * at most four parts are sent at once for the whole installation, and the parts have a rate window of their own, so a download cannot starve
   the other public pages;
-* **not covered, for the security review**: a sender whose role is reduced (not deactivated) keeps the links they already made until somebody
-  withdraws them; and `cases.share` is not in the list of actions that ask for a second factor again (recommended: add it, if the reviewer agrees).
+* a link never outlives the right to make it: every request asks again whether the sender is an active account (on both sides, the one system
+  rule) and still holds `cases.share`. Found on re-reading: the first version looked at one of the two account tables only;
+* a **new code** opens the package too, so it needs `video.export` on every camera inside (the link remembers which, also after the item left the
+  case). Found on re-reading: without it, somebody denied one camera could reach its footage through a colleague's link;
+* **for the security review**: `cases.share` is not in the list of actions that ask for a second factor again (that option is off by default);
+  recommended: add it. Withdrawing needs only `cases.share`, on purpose.
 
 ## 13. Stage 3: the screens
 
@@ -235,10 +239,19 @@ Details decided while writing it:
 
 Stage 1: nothing was run (design only).
 
-Stage 2, so far (PC, Python 3.12):
+Stage 2 (WIP). `a5b04ea5d` = before the two corrections found on re-reading; `a94c7a798` = with them.
 
-| Check | Result |
-|---|---|
-| `tests/test_evidence_link_2680.py` (27: the sender's side, the package, the housekeeping) | 26 passed, 1 failed on a wrong attribute name in the test itself; corrected, the rerun is open |
-| `tests/test_evidence_link_attacks_2680.py` (the attempts to break it) | running |
-| the other touched test files, inventories and ratchets | NOT_RUN |
+| Check | Commit | Result |
+|---|---|---|
+| `tests/test_evidence_link_2680.py` (27) | `74b77446e`, PC | 26 passed, 1 failed on a wrong attribute name in the test itself, corrected |
+| `tests/test_evidence_link_attacks_2680.py` (33 then) | `74b77446e`, PC | 33 passed |
+| both files again (64 with the 4 new tests) | `a94c7a798`, PC | running when this was written: NOT_RUN until a result stands here |
+| wide set: 212 touched test files (public listener, links, cases, bundle, backup, migrations, janitor, permissions, wire models, texts) | `a5b04ea5d`, runner | running when this was written (about half, no failure so far): NOT_RUN until a result stands here |
+| `scripts/gen_wire_types.py`, `scripts/wire_ratchet.py` | `a5b04ea5d` | written; 892 of 892, unchanged |
+| `scripts/api_inventory.py` | `a5b04ea5d` | 2053 routes (7 new) |
+| `request_strict_ratchet`, `error_contract_inventory`, `i18n_backend_errors` as scripts | | NOT_RUN (the result was not read) |
+| the whole backend suite, frontend type check and build | | NOT_RUN |
+| a real browser, a real external address, a large package (500 MB) | | NOT_RUN |
+
+Runner leftovers of this row, to be removed by whoever continues: the worktree `~/work/EVIDENCE-LINK-2680`, `~/work/evl2680-out`,
+`~/work/evl2680-be.sh` (how the wide set is started), `/tmp/evl2680`.
