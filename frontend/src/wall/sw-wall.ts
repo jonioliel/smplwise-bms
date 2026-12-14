@@ -1245,9 +1245,10 @@ export class SwWall extends LitElement {
     const cfg = this.data.config;
     for (const [id, ok] of this.ok) {
       if (ok) {
-        const s = (this.played.get(id) ?? NaN) + 1; // only of one that failed
-        if (s >= BACK_S) this.back(id);
-        else if (s) this.played.set(id, s);
+        const played = this.played.get(id);
+        if (played === undefined) continue; // it has not failed
+        if (played + 1 >= BACK_S) this.back(id);
+        else this.played.set(id, played + 1);
         continue;
       }
       const due = this.nextTry.get(id) ?? 0;
