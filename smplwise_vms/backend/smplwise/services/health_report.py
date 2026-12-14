@@ -150,6 +150,11 @@ def _probe_go2rtc(settings: Settings) -> dict[str, Any]:
     return {"status": "ok", "detail": t("health.go2rtc.ok", version=info.get("version", "?"), ours=len(ours), online=online, idle=idle, foreign=len(streams) - len(ours)), "configured": True, "version": info.get("version"), "streams": len(ours), "online": online, "idle": idle, "foreign": len(streams) - len(ours)}
 
 
+def _unasked() -> dict[str, Any]:
+    """HANDOVER-FIX-2641: a device this report did not ask is not known - never a warning."""
+    return {"status": "unknown", "detail": t("health.not_checked")}
+
+
 VIDEO_REASON = {"h265": "H.265", "mjpeg": "MJPEG", "b_frames": "B-frames", "svc": "SVC"}
 
 
@@ -214,7 +219,7 @@ def _device_states(settings: Settings, caps: Any, ha_only: bool, probe: bool) ->
         # optional (WisKey station video) and is probed only when it is configured
         nvr = {"status": "off", "detail": t("health.nvr.ha_only"), "configured": False, "mode": "ha_only"}  # its Hebrew starts with mode.NVR_LESS_LABEL
         go = _cached("go2rtc", lambda: _probe_go2rtc(settings)) if (probe and settings.go2rtc_url) else (
-            {"status": "off", "detail": t("health.go2rtc.optional_off"), "configured": False} if not settings.go2rtc_url else {"status": "warn", "detail": t("health.not_checked")})
+            {"status": "off", "detail": t("health.go2rtc.optional_off"), "configured": False} if not settings.go2rtc_url else _unasked())
     elif probe:
         nvr = _cached("nvr", lambda: _probe_nvr(settings))
         go = _cached("go2rtc", lambda: _probe_go2rtc(settings))
@@ -224,8 +229,9 @@ def _device_states(settings: Settings, caps: Any, ha_only: bool, probe: bool) ->
             go = {"status": "error", "detail": t("health.go2rtc.unsupported", message=UNSUPPORTED_MESSAGES[NVR_WITHOUT_GO2RTC], action=UNSUPPORTED_ACTIONS[NVR_WITHOUT_GO2RTC]),
                   "configured": False, "required": True}
     else:
-        nvr = {"status": "warn", "detail": t("health.not_checked")}
-        go = {"status": "warn", "detail": t("health.not_checked")}
+        # HANDOVER-FIX-2641: what is not set up is a finding nobody has to ask a device about; the rest was simply not asked
+        nvr = _unasked() if settings.nvr_host and settings.nvr_user else {"status": "warn", "detail": t("health.nvr.not_configured"), "configured": False}
+        go = _unasked() if settings.go2rtc_url else {"status": "warn", "detail": t("health.go2rtc.no_url"), "configured": False}
     return nvr, go
 
 

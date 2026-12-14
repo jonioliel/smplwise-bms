@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import io
 import os
+import re
 from typing import Any
 
 from .bill_pdf_engine import FONT_DIR, MAX_PDF_BYTES, LockedFetcher, RenderRefused, child_main, run_report_job
@@ -60,7 +61,10 @@ def visual_ltr(text: str) -> str:
     """A line of the English copy in drawing order. The English copy prints Hebrew names (cameras, rooms, the site); fpdf2's shaping
     engine merges a number that ends a Hebrew run (level 2) with the English text after it (level 0), so "Site: <Hebrew> 1 · Date" drew
     the 1 on the wrong side of the name. The line is reordered here with fpdf2's own Unicode bidi levels (rule L2) and drawn without the
-    shaping engine; a bracket inside a right-to-left run is mirrored (rule L4). Lines without Hebrew letters are returned unchanged."""
+    shaping engine; a bracket inside a right-to-left run is mirrored (rule L4). Lines without Hebrew letters are returned unchanged. An
+    isolated name (FSI ... PDI, site_handover_issues.issue_text) is reordered on its own and its marks are dropped."""
+    if "\u2068" in text:
+        return "".join(visual_ltr(part) for part in re.split("[\u2068\u2069]", text))
     if not any("\u0590" <= ch <= "\u05ff" for ch in text):
         return text
     from fpdf.bidi import BidiParagraph
@@ -81,7 +85,9 @@ PIC_W, PIC_H, PAD = 52.0, 29.0, 3.0
 
 def rtl_value(text: str) -> str:
     """A line of the Hebrew copy: a value without Hebrew letters (a date and time, a model, a serial, "40/100") is led by a left-to-right
-    mark, so the right-to-left paragraph keeps it in reading order ("12.12.2026 14:46", not "14:46 12.12.2026"). The mark is invisible."""
+    mark, so the right-to-left paragraph keeps it in reading order ("12.12.2026 14:46", not "14:46 12.12.2026"). The mark is invisible.
+    The shaping engine orders an isolated name itself; only its marks are dropped."""
+    text = re.sub("[\u2068\u2069]", "", text)
     if not text or any("\u0590" <= ch <= "\u05ff" for ch in text) or not any(ch.isalnum() for ch in text):
         return text
     return "\u200e" + text
@@ -108,6 +114,7 @@ def _draw(model: dict[str, Any], pictures: dict[str, bytes], max_pages: int, tot
 
     from .bill_pdf_engine import ASSET_DIR, BRAND_FILE
     from .site_handover import LABELS, camera_facts, day_text, device_text, generated_text, has_picture, local_time, picture_note, state_text
+    from .site_handover_issues import issue_text
 
     lang = model.get("lang") or "he"
     L = LABELS[lang]
@@ -289,6 +296,14 @@ def _draw(model: dict[str, Any], pictures: dict[str, bytes], max_pages: int, tot
         heights = [max(1, len(pdf.multi_cell(value_w, 3.7, shown(v), dry_run=True, output="LINES"))) * 3.7 for _k, v, _s in facts]
         return facts, heights, max(PIC_H, 6.5 + sum(heights)) + 2 * PAD
 
+    def fitted(name: str, room_w: float) -> str:
+        """A name on ONE line of the card: cut with "…" when it would run off the page (in the font set now)."""
+        if pdf.get_string_width(shown(name)) <= room_w - 2:
+            return name
+        while name and pdf.get_string_width(shown(name + "…")) > room_w - 2:
+            name = name[:-1]
+        return name.rstrip() + "…"
+
     cards = [card(c) for c in model["cameras"]]
     heading(L["cameras"], cards[0][2] + 2 if cards else 10)  # the title stays with the first card
     if not model["cameras"]:
@@ -314,7 +329,7 @@ def _draw(model: dict[str, Any], pictures: dict[str, bytes], max_pages: int, tot
         pdf.set_text_color(*NAVY)
         pdf.set_font(font, "B", 10.5)
         pdf.set_xy(text_x, top + PAD)
-        pdf.cell(text_w, 5.5, shown(c["name"]), align=side)
+        pdf.cell(text_w, 5.5, shown(fitted(c["name"], text_w)), align=side)
         y = top + PAD + 6.5
         for (label, value, state), h in zip(facts, heights):
             lx = text_x + text_w - label_w if rtl else text_x
@@ -349,8 +364,11 @@ def _draw(model: dict[str, Any], pictures: dict[str, bytes], max_pages: int, tot
     if model["options"]["issues"]:
         heading(L["issues"])
         table([L["issues"], L["details"], L["since"]],
-              [[(i["title"], None), (i.get("detail") or "", None), (local_time(i["since"], model) if i.get("since") else "", None)] for i in model["issues"]],
+              [[(i["title"], None), (issue_text(i, lang), None), (local_time(i["since"], model) if i.get("since") else "", None)] for i in model["issues"]],
               [36, 46, 18], L["no_issues"])
+        if model["issues_hidden"]:
+            text(L["more_issues"].format(n=model["issues_hidden"]), 8.5, GREY, gap=1)
+        text(L["personal_note"], 8.5, GREY, gap=1)
 
     # ---------------------------------------------------------------- signatures: one block, kept together (the last page)
     box_h, box_gap = 40.0, 8.0

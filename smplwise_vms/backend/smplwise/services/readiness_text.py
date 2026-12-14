@@ -94,6 +94,10 @@ TEXTS: dict[str, tuple[str, str]] = {
     "integrations.none": ("אין חיבורים לבדוק.", "There are no connections to check."),
     "integrations.summary": ("{ok} מתוך {total} חיבורים תקינים.", "{ok} of {total} connections are OK."),
     "integrations.all_ok": ("החיבורים תקינים.", "The connections are OK."),
+    "integrations.not_asked": ("לא נבדק", "not checked"),
+    "integrations.one_unasked": ("חיבור אחד לא נבדק כעת.", "1 was not checked now."),
+    "integrations.unasked": ("{n} חיבורים לא נבדקו כעת.", "{n} were not checked now."),
+    "integrations.with_unasked": ("{summary} {note}", "{summary} {note}"),
     "integrations.with_doors": ("{summary} {doors}.", "{summary} {doors}."),
     # modules
     "modules.none": ("אין מודולים אופציונליים פעילים.", "No optional modules are active."),
