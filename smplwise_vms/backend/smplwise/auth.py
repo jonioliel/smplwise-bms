@@ -374,6 +374,12 @@ def shared_steps(request: Request, conn: sqlite3.Connection, principal: Principa
 
     home_interface.enforce(conn, principal, request.scope.get("path") or "", rid,
                            root_path=request.scope.get("root_path") or "", method=request.scope.get("method") or "GET")
+    # SUPPORT-WINDOW-2670: the user of a support window reaches the window's own routes only, while it is open. Judged already where its
+    # session became a principal (services/local_identity.remote_principal); here once more, for any other way in
+    from .services import support_windows
+
+    support_windows.enforce(conn, principal, request.scope.get("path") or "", root_path=request.scope.get("root_path") or "",
+                            method=request.scope.get("method") or "GET")
 
 
 def _principal(request: Request, conn: sqlite3.Connection) -> Principal:

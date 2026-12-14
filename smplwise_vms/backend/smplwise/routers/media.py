@@ -32,6 +32,7 @@ from ..services import camera_cards as cc
 from ..services import ha_camera_streams as hls
 from ..services import go2rtc as g2
 from ..services import live_codec as lc
+from ..services import support_windows
 from ..services.access import camera_decision, require_camera
 from ..services.leases import CameraLease
 from ..services.relay import close_with_error, relay_ws, sanitize_upstream_frame
@@ -773,7 +774,8 @@ async def live_ws(websocket: WebSocket, camera_id: str, profile: str = Query("su
             make_stream=lambda: ensure_live_stream(settings, cam, choice, hardware=h265_conf.get("hw", lc.DEFAULT_TRANSCODE_HW) == "auto"),
             # T055: the relay keeps the camera only while the viewer still holds video.live on it (re-checked on every access
             # change of the user and every leases.RECHECK_S) - a revoke of an unrelated camera no longer ends this stream
-            lease=CameraLease(db, principal, camera_id, "video.live"), chain=chain, remote_cap=remote_cap, cap=cap, hello=hello,
+            # SUPPORT-WINDOW-2670: an installer's picture also ends with the support window itself, from memory (guard_lease)
+            lease=support_windows.guard_lease(CameraLease(db, principal, camera_id, "video.live")), chain=chain, remote_cap=remote_cap, cap=cap, hello=hello,
             extra=_merge(profile_fallback_details(profile, fallback), transport_fallback_details(websocket, transport_fallback, principal.user_id)),
         )
     finally:

@@ -71,8 +71,9 @@ from ..services import local_identity as li
 from ..services import local_identity_store as store
 from ..services import local_passwords as lp
 from ..services import local_reset as lr
-from ..services import presence, revocation
+from ..services import presence, revocation, support_windows
 from ..services import second_factor as sf
+from ..services.local_identity_end import end_access as _end_access
 from ..services.rbac_admin import keep_an_admin
 from ._common import rid as _rid
 from ..wire import local_identity as W
@@ -396,6 +397,7 @@ def _user_row(conn: sqlite3.Connection, user_id: str, *, include_deleted: bool =
     row = store.local_user(conn, user_id)
     if row is None or (row["deleted_at"] and not include_deleted):
         raise ApiError(404, "user_unknown", NOT_FOUND_HE)
+    support_windows.refuse_support_user(conn, user_id)  # SUPPORT-WINDOW-2670: made, linked and ended only with its window
     return row
 
 
@@ -499,7 +501,8 @@ def _link_answer(request: Request, token: str, expires: float, purpose: str) -> 
 def list_local_users(request: Request, include_deleted: bool = Query(False), principal: Principal = Depends(current_principal_ro),
                      conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     require(conn, principal, "identity.directory.read", INSTALLATION)
-    rows = store.local_users(conn, include_deleted)
+    support = support_windows.support_user_ids(conn)  # SUPPORT-WINDOW-2670: shown on the window's own card, not as users
+    rows = [r for r in store.local_users(conn, include_deleted) if r["id"] not in support]
     live: dict[str, int] = {}
     for c in li.chains(conn, None):
         live[c["user_id"]] = live.get(c["user_id"], 0) + 1
@@ -712,7 +715,8 @@ def set_local_password(user_id: str, body: PasswordSetBody, request: Request, pr
 @router.get("/identity/local-users/export")
 def export_local_users(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> Response:
     _manage(conn, principal)
-    rows = store.live_local_users(conn)
+    support = support_windows.support_user_ids(conn)
+    rows = [r for r in store.live_local_users(conn) if r["id"] not in support]
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["id", "username", "display_name", "role", "scope", "status", "created_at", "last_sign_in_at", "last_sign_in_from", "second_factor"])
@@ -735,20 +739,6 @@ def export_local_users(request: Request, principal: Principal = Depends(current_
 def get_local_user(user_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     require(conn, principal, "identity.directory.read", INSTALLATION)
     return localize_for(conn, principal, _user_dict(conn, _user_row(conn, user_id)))  # I18N-BACKEND-2490 (third pass): role / scope names in the reader's language
-
-
-def _end_access(conn: sqlite3.Connection, user_id: str, reason: str) -> dict[str, int]:
-    ended = li.revoke_user_sessions(conn, user_id, reason)
-    links = li.invalidate_links(conn, user_id)
-    li.drop_pending_of(user_id)
-    lr.kill_codes(conn, user_id)  # a live self-service code ends too (the confirm would refuse it anyway; a trigger deletes it as well)
-    tokens = presence.revoke_tokens(conn, user_id)
-    presence.end_on_sign_out(conn, user_id, reason, everywhere=True)  # XSECFIX-297 (review M2): the push registrations end too
-    revocation.mark([user_id])
-    from ..services.tickets import out_documents  # TEMPLINK-2320 (owner 4A): the report links minted for him die at once
-
-    out_documents.revoke_for_inactive_users_safe(conn)
-    return {"sessions_ended": ended, "links_invalidated": links, "device_tokens_revoked": tokens}
 
 
 @router.patch("/identity/local-users/{user_id}", **wire(W.LocalUserPatched))

@@ -82,6 +82,23 @@ class MeBinding(WireModel):
     permission_revision: int
 
 
+class MeSupportWindow(WireModel):
+    """SUPPORT-WINDOW-2670: the caller is the installer of a support window - what it holds and the seconds left."""
+    name: str
+    ends_at: str
+    remaining_s: int
+    live: bool
+    diagnostics: bool
+
+
+class MeSupportWindowOpen(WireModel):
+    """SUPPORT-WINDOW-2670: a support window is open now (the mark in the header)."""
+    id: str
+    name: str
+    ends_at: str
+    remaining_s: int
+
+
 class Me(WireModel):
     connection_pending_restart: bool = None
     """CR-022 / CR-024: system.configure holders only."""
@@ -91,6 +108,10 @@ class Me(WireModel):
     """CR-027: present once a required-sensors policy was ever written (null when it applies to nobody)."""
     local_identity: MeLocalIdentity = None
     """USR2: an Arx-only identity only."""
+    support_window: MeSupportWindow = None
+    """SUPPORT-WINDOW-2670: the installer of an open support window only."""
+    support_window_open: MeSupportWindowOpen = None
+    """SUPPORT-WINDOW-2670: identity.local.manage holders only, while a window is open."""
     demo: MeDemo
     modules: MeModules
     interface: HomePolicy | None

@@ -103,6 +103,9 @@ def me(request: Request, principal: Principal = Depends(current_principal_ro), c
             "passkeys": len(local_passkeys.usable_rows(conn, principal.user_id)),
             "factor_enrolled": local_passkeys.has_factor(conn, principal.user_id),
         }
+    from ..services import support_windows
+
+    extra.update(support_windows.me_block(conn, principal, installation_permissions))  # SUPPORT-WINDOW-2670
     from ..services import wall as wall_service
     from ..services.tickets import access as tickets_access, naming as tickets_naming
     from ..services.notices import store as notices_store

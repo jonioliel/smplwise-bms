@@ -282,6 +282,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("remote", "remote"),  # CR-008: auth/session, the remote-access flag
     Load("local_identity"),
     Mount("local_privacy", "identity"),  # IDENT146: personal data export (off by default: privacy.personal_export)
+    Mount("support_window", "identity"),  # SUPPORT-WINDOW-2670: the installer's time-limited window (a temporary Arx-only identity)
     Mount("local_identity", "identity"),  # USR2: Arx-only identities (off by default: security.local_identity)
     Mount("service_identity", "identity"),  # USR2 P3: the service identity (local channel only; its off-only kill switch: either channel)
     Mount("local_passkeys", "identity"),  # USR2 phase 4: passkeys of Arx-only identities

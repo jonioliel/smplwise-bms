@@ -312,6 +312,7 @@ class LocalSession:
     loaded_at: float = 0.0
     via: str = "cookie"
     iss_hash: str = ""
+    support: bool = False  # SUPPORT-WINDOW-2670: the user of a support window - judged by support_windows.check on every use
 
     @property
     def sid(self) -> str:
@@ -426,12 +427,15 @@ def _gate_for(conn, user_id: str, must_change: bool) -> str:
 
 
 def _session_from_row(conn, row) -> LocalSession:
+    from . import support_windows
+
     cred = conn.execute("SELECT must_change FROM auth_local_credentials WHERE user_id = ?", (row["user_id"],)).fetchone()
     persistent = epoch(row["expires_at"]) - epoch(row["chain_started_at"]) > 13 * 3600  # browser_session (12 h) has no Max-Age
     return LocalSession(sid_hash=row["sid_hash"], principal=_principal_of_row(row, bool(row["factor_at"])), user_id=row["user_id"],
                         chain_id=row["chain_id"], kind=row["kind"], expires_at=epoch(row["expires_at"]), idle_expires_at=epoch(row["idle_expires_at"]),
                         created_at=epoch(row["created_at"]), chain_started_at=epoch(row["chain_started_at"]), last_used_at=epoch(row["last_used_at"]),
-                        persistent=persistent, gate=_gate_for(conn, row["user_id"], bool(cred and cred["must_change"])), loaded_at=time.time())
+                        persistent=persistent, gate=_gate_for(conn, row["user_id"], bool(cred and cred["must_change"])), loaded_at=time.time(),
+                        support=support_windows.is_support_user(conn, row["user_id"]))
 
 
 def _new_cookie() -> str:
@@ -448,11 +452,17 @@ def _kind_of(user_agent: str) -> str:
 def create_session(conn, settings: Settings, conn_like: Any, user_id: str, *, factor: bool, meta: dict[str, str]) -> tuple[str, LocalSession]:
     """A new chain for `user_id` on the caller's write connection. Returns (cookie value, session)."""
     from ..rbac import permissions_fingerprint
+    from . import support_windows
     from .ha_user_auth import mask_address
 
     now = time.time()
     admin = holds_admin(conn, user_id)
     absolute, idle, persistent = session_policy(conn, admin)
+    left = support_windows.time_left(conn, user_id)
+    if left is not None:  # SUPPORT-WINDOW-2670: the one place every product session is made - none is longer than its support window
+        if left <= 0:
+            raise ApiError(401, "sign_in_failed", SIGN_IN_FAILED_HE)
+        absolute, idle = min(absolute, left), min(idle, left)
     value = _new_cookie()
     sh = sid_hash_of(value)
     chain = secrets.token_hex(16)
@@ -685,6 +695,10 @@ def remote_principal(request: Any, settings: Settings, cookie_value: str, offlin
     s = resolve(db, settings, request, cookie_value, offline=offline)
     if s is None:
         return None
+    if s.support:  # SUPPORT-WINDOW-2670: open, and one of the window's own routes - else refused here, for every route of the product
+        from . import support_windows
+
+        support_windows.check(db, settings, request, s.principal, offline=offline)
     refusal = _gate_refusal(settings, request, s)
     if refusal is not None:
         raise refusal
@@ -705,6 +719,13 @@ async def remote_principal_ws(websocket: Any, settings: Settings, cookie_value: 
     s = await run_in_threadpool(lambda: resolve(websocket.app.state.db, settings, websocket, cookie_value, rotate=False))
     if s is None or s.gate:
         return None
+    if s.support:  # SUPPORT-WINDOW-2670: no socket but the live picture, and that only when the manager ticked it
+        from . import support_windows
+
+        try:
+            await run_in_threadpool(lambda: support_windows.check(websocket.app.state.db, settings, websocket, s.principal, socket=True))
+        except ApiError:
+            return None
     if not CACHE.attach(s.sid_hash, s.chain_id, websocket, s.user_id):
         return None  # review M2 (P1-1): the session ended between the resolve and the attach - nothing would close this socket
     try:
@@ -1133,6 +1154,7 @@ def _context_words(conn, user_row) -> list[str]:
 
 def sign_in(db: Any, settings: Settings, conn_like: Any, username: str, password: str, request_id: str | None) -> SignInResult:
     """Every tier, then the password, in the order that keeps every refusal alike from outside. Blocking (database, hashing)."""
+    from . import support_windows
     from . import local_passwords as lp
     from . import second_factor as sf
     from .ha_user_auth import REFUSAL_AUDITS, _record_sign_in, mask_address, request_meta
@@ -1165,6 +1187,8 @@ def sign_in(db: Any, settings: Settings, conn_like: Any, username: str, password
         from . import local_passkeys as _lpk
 
         passkey_only = user is not None and _lpk.only_effective(conn, user["id"])  # usr2-passkeys-only-mode: the password is refused for this user
+        # SUPPORT-WINDOW-2670: the right password after the window's end is refused like any wrong one (the same answer, the same work)
+        window_over = user is not None and support_windows.time_left(conn, user["id"]) == 0
     pw_ok_len = isinstance(password, str) and len(lp.normalize(password).encode("utf-8")) <= lp.MAX_BYTES
 
     def fail(tier: str, *, user_id: str | None, sleep_s: float = 0.0, count: bool = True) -> SignInResult:
@@ -1196,7 +1220,7 @@ def sign_in(db: Any, settings: Settings, conn_like: Any, username: str, password
             TIERS.unknown_ceiling_fail(uname)
         return fail("password", user_id=None)
     uid = user["id"]
-    usable = bool(user["active"]) and not user["deleted_at"] and bool(user["password_hash"])
+    usable = bool(user["active"]) and not user["deleted_at"] and bool(user["password_hash"]) and not window_over
     if net_delay:
         lp.verify_dummy(password if pw_ok_len else "")
         write, suppressed = REFUSAL_AUDITS.admit(f"local_delayed|{uid}")
@@ -1249,7 +1273,7 @@ def sign_in(db: Any, settings: Settings, conn_like: Any, username: str, password
             _notify(db, "security.local_account_delayed", uid)
         if ok:  # passkeys-only: the same uniform 401 as any failed sign-in; the audit tier stays distinct for the managers
             return fail("passkey_only", user_id=uid)
-        return fail("password" if usable else ("disabled" if not user["active"] else "no_password"), user_id=uid)
+        return fail("password" if usable else ("support_window_closed" if window_over else "disabled" if not user["active"] else "no_password"), user_id=uid)
     # success
     TIERS.acct_clear(uname, ip)
     principal = Principal(user_id=uid, username=user["username"], display_name=user["display_name"] or user["username"], source="local", via="cookie")
@@ -1297,7 +1321,9 @@ def second_factor_step(db: Any, settings: Settings, conn_like: Any, pid: str | N
     method = device_keys.METHOD if device_keys.is_answer(code) else "totp"
     with db.connection(label="local sign-in second factor") as conn:
         user = conn.execute("SELECT id, username, display_name, active, deleted_at FROM users WHERE id = ? AND source = 'local'", (p.user_id,)).fetchone()
-        if user is None or not user["active"] or user["deleted_at"]:
+        from . import support_windows
+
+        if user is None or not user["active"] or user["deleted_at"] or support_windows.time_left(conn, user["id"]) == 0:
             drop_pending(pid)
             raise ApiError(401, "second_factor_expired", PENDING_EXPIRED_HE)
         principal = Principal(user_id=user["id"], username=user["username"], display_name=user["display_name"] or user["username"], source="local", via="cookie")
@@ -1347,6 +1373,11 @@ def issue_link(conn, *, user_id: str, purpose: str, via: str, channel: str, acto
     now = time.time()
     token = secrets.token_urlsafe(32)
     expires = now + link_ttl_s(conn)
+    from . import support_windows
+
+    left = support_windows.time_left(conn, user_id)
+    if left is not None:  # SUPPORT-WINDOW-2670: a link never outlives its window
+        expires = min(expires, now + left)
     conn.execute("UPDATE auth_local_links SET invalidated_at = ? WHERE user_id = ? AND used_at IS NULL AND invalidated_at IS NULL", (iso(now), user_id))
     conn.execute("""INSERT INTO auth_local_links(token_hash, user_id, purpose, issued_by, issued_via, issued_channel, created_at, expires_at, temporary)
                     VALUES (?,?,?,?,?,?,?,?,?)""", (token_hash(token), user_id, purpose, actor.user_id, via, channel, iso(now), iso(expires), 1 if temporary else 0))
@@ -1364,6 +1395,7 @@ def link_path(settings: Settings, token: str) -> str:
 
 
 def use_link(db: Any, settings: Settings, conn_like: Any, token: str, password: str, request_id: str | None) -> dict[str, Any]:
+    from . import support_windows
     from . import local_passwords as lp
     from .ha_user_auth import mask_address, request_meta
 
@@ -1374,7 +1406,7 @@ def use_link(db: Any, settings: Settings, conn_like: Any, token: str, password: 
         link = conn.execute("""SELECT l.*, u.username, u.display_name, u.active, u.deleted_at, u.source FROM auth_local_links l JOIN users u ON u.id = l.user_id
                                WHERE l.token_hash = ?""", (th,)).fetchone()
         valid = (link is not None and not link["used_at"] and not link["invalidated_at"] and epoch(link["expires_at"]) > now and link["active"]
-                 and not link["deleted_at"] and link["source"] == "local")
+                 and not link["deleted_at"] and link["source"] == "local" and support_windows.time_left(conn, link["user_id"]) != 0)
         if not valid:
             why = "unknown" if link is None else "used" if link["used_at"] else "invalidated" if link["invalidated_at"] else "expired" if epoch(link["expires_at"]) <= now else "user_inactive"
             _audit(conn, actor=None, action="auth.local.link.refused", decision="denied", reason=why, resource_id=link["user_id"] if link is not None else "unknown",
