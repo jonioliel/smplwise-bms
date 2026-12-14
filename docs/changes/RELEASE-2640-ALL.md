@@ -811,6 +811,16 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
   MemAvailable 14.7 GB, tests lock free at once; the committed quarantine equals the runner's copy; engine_sync matched `6445dbfa9`.
   Limit 16,575 s (the estimate's high 221 min x 1.25), selection FULL. Log `~/smplwise-results/gate2_2640_run2640r2.log`, memwatch
   `memwatch_2640r2.log`. Expected end about 10:00 local. This docs commit is on top of the gated head and changes no code.
+  **Seen while it ran** (read-only scans until 08:06 local): the backend lane ran whole this time - shards 17,133 / 0, 15,611 / 2,
+  16,896 / 1 (49,640 passed against the 48,921 baseline); no Playwright first-try failure by 08:06 (pool at ~90 min). The three
+  backend reds, all test-side: `test_intake_service_098` :371 (the new record's random hex id held "972", the country code the test
+  greps for), `test_whats_new_2640` :271 (a same-size rewrite inside one coarse Linux mtime tick keeps the cache key), both fixed on
+  `fix/2640r2` (`03a3eecc4`, `b25bf7420`, off `a1afbcac5`, PC green, not merged yet); `test_route_cache` :113 (the OpenAPI of the app
+  built with the test-only route cache, `tests/support/route_cache.py`, differs from a plain app's after the shard's earlier tests;
+  the file passes alone on the PC, and after the eight new-on-train test files that precede it in that shard 1048 / 0 - the
+  poisoning test is not found yet; the product does not use that cache). **The runner became unreachable from the PC between 08:06
+  and 09:28** (its LAN address does not answer; Tailscale shows it online over an internet path; port 22 is closed on the tailnet),
+  so the gate's result and its alone-retry verdicts are NOT_READ; the gate unit itself does not need the PC.
 
 ## 7. NOT_RUN (phase A)
 
