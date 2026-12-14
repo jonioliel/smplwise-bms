@@ -10,10 +10,11 @@ page of 12.12, stage 2; the owner saw the recommendation and did not object, whi
 | Stage | State |
 |---|---|
 | 1. Server: the statistics and the queue, with tests | DONE, pushed |
-| 2. The queue on the incidents page | next |
-| 3. The statistics screen | after it |
+| 2. The queue on the incidents page | WRITTEN and pushed; its specs had NOT run yet at this push |
+| 3. The statistics screen | WRITTEN and pushed; its specs had NOT run yet at this push |
 
-Next step: the queue in `frontend/src/screens/investigate-incidents.ts` (the server already answers it).
+Next step: run `unit-alarm-stats-2670`, `layout-alarm-queue-2670`, `layout-alarm-stats-2670` on the Linux runner, fix what they find, take
+the pictures, refresh the pixel baseline of the incidents list (`pixel-audit30g-video`, the demo list now opens on the queue).
 
 ## 1. What it is for
 

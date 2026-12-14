@@ -529,7 +529,10 @@ def test_review_l2_a_deactivated_handler(w):
     a = w.c.get(f"{API}/incidents/{inc['id']}/assignees").json()
     assert a["current"] == "dev-zed" and "dev-zed" not in [x["user_id"] for x in a["assignees"]]
     listed = w.c.get(f"{API}/incidents", params={"status": "open"}).json()["incidents"]
-    assert next(i for i in listed if i["id"] == inc["id"])["assignee"]["available"] is None, "the list does not check (one query less per row)"
+    # ALARM-STATS-2670: the open incidents are a queue now and say who handles each, so a handler who is gone must not hide one that nobody
+    # handles; checked once per person and floor, not per row (stage 1 answered None here to save the query)
+    row = next(i for i in listed if i["id"] == inc["id"])
+    assert row["assignee"]["available"] is False and row["queue"]["state"] != "handled"
 
 
 def test_review_l4_l8_phone_needs_a_digit_and_the_contact_source_stays_with_editors(w):

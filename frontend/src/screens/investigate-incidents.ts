@@ -14,6 +14,9 @@ import type { TableColumn } from '../components/sw-table';
 import '../map/sw-plan-canvas';
 import '../incidents/settings-form';
 import '../incidents/procedure-panel';
+import '../incidents/incident-queue';
+import '../incidents/incident-stats';
+import '../components/sw-pager';
 import '../components/sw-segmented';
 import '../components/sw-chip-choice';
 import '../components/sw-field';
@@ -36,10 +39,11 @@ import { getAccessEvents } from '../api/access-events';
 import { loadTree } from '../api/catalog';
 import { dayMonthText, timeText } from '../api/day-format';
 import {
-  ackIncident, closeIncident, elapsed, getIncident, incidentCameras, incidentDoors, listIncidents, noteIncident, openIncident, CLASSIFICATIONS, DEFAULT_SETTINGS,
-  INCIDENT_TYPES, type Classification, type Incident, type IncidentCameras, type IncidentDetail, type IncidentDoors, type IncidentStep, type IncidentSettings,
-  type IncidentType,
+  ackIncident, closeIncident, elapsed, getIncident, incidentCameras, incidentDoors, listIncidents, noteIncident, openIncident, queuePerPage, CLASSIFICATIONS, DEFAULT_SETTINGS,
+  INCIDENT_TYPES, type Classification, type Incident, type IncidentCameras, type IncidentDetail, type IncidentDoors, type IncidentList, type IncidentStep,
+  type IncidentSettings, type IncidentType,
 } from '../api/incidents';
+import { pageOf } from '../api/viewing-report';
 import { elt } from '../i18n/elevators';
 import { CLS_KEY, it, itn, PROC_TYPE_KEY } from '../i18n/incidents';
 import { navigate } from '../router';
@@ -50,6 +54,9 @@ import { tr } from '../i18n/msg/investigate';
 import { ToastController } from '../components/toast-controller';
 
 type Part = 'cams' | 'map' | 'doors' | 'chain';
+/** ALARM-STATS-2670: the views of the list page while the alarm procedure is on. */
+const LIST_VIEWS = ['queue', 'closed', 'stats'] as const;
+type ListView = (typeof LIST_VIEWS)[number];
 type Look = 'ok' | 'warn' | 'alarm' | 'off' | 'unk' | 'acc';
 type Panel<T> = { state: 'loading' } | { state: 'ready'; data: T } | { state: 'forbidden' } | { state: 'error'; message: string } | { state: 'hidden' };
 
@@ -100,7 +107,10 @@ export class InvestigateIncidents extends LitElement {
   @state() private now = Date.now();
   @state() private pageError: { kind: 'off' | 'error' | 'forbidden' | 'missing'; message: string } | null = null;
   @state() private detail: IncidentDetail | null = null;
-  @state() private list: { incidents: Incident[]; retention_days: number; can_open: boolean; can_configure: boolean; settings: Partial<IncidentSettings> } | null = null;
+  @state() private list: IncidentList | null = null;
+  /** ALARM-STATS-2670: the list page's view in the address (`?view=queue|closed|stats`; none = the queue while something is open, else the closed). */
+  @property() view = '';
+  @state() private closedPage = 1;
   @state() private bundle: MapBundle | null = null;
   @state() private mapState: 'none' | 'loading' | 'ready' | 'forbidden' | 'missing' = 'none';
   @state() private cams: Panel<IncidentCameras> = { state: 'loading' };
@@ -230,6 +240,9 @@ export class InvestigateIncidents extends LitElement {
     .cards .c .r1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .cards .c .t1 { font-weight: var(--sw-fw-semibold); color: var(--sw-heading); min-inline-size: 0; }
     .listwrap { flex: 1; min-block-size: 0; }
+    /* ALARM-STATS-2670: with the views on, the closed rows are as high as the queue's (as many on a page, nothing scrolls) */
+    .listwrap[data-list-view] sw-table[data-incidents-table] { --sw-table-cell-pad: var(--sw-s-2) var(--sw-s-3); }
+    .listwrap > sw-pager.foot { margin: auto var(--sw-s-3) var(--sw-s-2); align-self: flex-end; }
     .toast { position: fixed; inset-block-end: 20px; inset-inline: 0; margin-inline: auto; inline-size: max-content; max-inline-size: 90vw; background: var(--sw-toast-bg); color: var(--sw-toast-text); border-radius: var(--sw-r-pill); padding: 8px 16px; z-index: var(--sw-z-toast); box-shadow: var(--sw-shadow-2); }
     .form { display: grid; gap: 10px; }
     .form label { display: grid; gap: 4px; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
@@ -677,11 +690,14 @@ export class InvestigateIncidents extends LitElement {
     if (!l) return html`<div class="screen"><sw-state-panel state="loading" data-incidents-loading></sw-state-panel></div>`;
     const open = l.incidents.filter((i) => i.status === 'open');
     const closed = l.incidents.filter((i) => i.status === 'closed');
+    // ALARM-STATS-2670: while the alarm procedure is on the page has views - the queue of the open ones, the closed ones; off, one list
+    const view: ListView | null = l.queue ? LIST_VIEWS.find((v) => v === this.view) ?? (open.length ? 'queue' : 'closed') : null;
     const showClock = l.settings['incident.header_clock'] !== false;
     const dur = (i: Incident) => (i.closed_at ? it('minutes', { n: Math.max(1, Math.round((new Date(i.closed_at).getTime() - new Date(i.opened_at).getTime()) / 60000)) }) : elapsed(i.opened_at, this.now));
     const srcWord = (i: Incident) => ({ alarm: it('srcAlarm'), event: it('srcEvent'), notification: it('srcNotification'), manual: it('srcManual') })[i.source];
-    const rows = [...open, ...closed];
-    return html`<sw-page class="screen" wide data-incidents-list heading=${it('listTitle')} subheading=${open.length ? it('listSubOpen', { n: open.length }) : it('listSub', { n: closed.length })}>
+    const at = pageOf(closed, this.closedPage, queuePerPage(window.innerHeight, this.phone));
+    const rows = view ? at.rows : [...open, ...closed];
+    return html`<sw-page class="screen" wide data-incidents-list heading=${it('listTitle')} subheading=${this.listSub(l, open.length, closed.length)}>
       <div slot="actions" class="acts">
         ${showClock ? this.renderClock() : nothing}
         <div class="meta">
@@ -689,19 +705,36 @@ export class InvestigateIncidents extends LitElement {
           ${l.can_configure || !isApi() ? html`<sw-button iconOnly icon="system" label=${it('settings')} title=${it('settings')} data-incident-settings-open @click=${() => (this.sheet = 'settings')}></sw-button>` : nothing}
         </div>
       </div>
-      ${open.length ? nothing : html`<sw-state-panel icon="shield" state="empty" compact heading=${it('listNone')} hint=${it('listNoneHint')} data-incidents-none style="flex:none"></sw-state-panel>`}
-      <div class="panel listwrap">
-        <div class="hd"><h2>${it('recent')}</h2><span class="sp"></span><span class="mut">${it('retention', { n: l.retention_days })}</span></div>
-        ${rows.length ? html`
+      ${open.length || view ? nothing : html`<sw-state-panel icon="shield" state="empty" compact heading=${it('listNone')} hint=${it('listNoneHint')} data-incidents-none style="flex:none"></sw-state-panel>`}
+      <div class="panel listwrap" data-list-view=${view ?? nothing}>
+        ${view ? this.renderViews(view, l, open.length) : html`<div class="hd"><h2>${it('recent')}</h2><span class="sp"></span><span class="mut">${it('retention', { n: l.retention_days })}</span></div>`}
+        ${view === 'queue' ? html`<incident-queue .rows=${open} .now=${this.now} ?phone=${this.phone}></incident-queue>` : view === 'stats' ? html`<incident-stats ?phone=${this.phone}></incident-stats>` : rows.length ? html`
           <sw-table data-incidents-table bare .columns=${this.incidentColumns(srcWord, dur) as unknown as TableColumn[]} .rows=${rows.slice(0, 8) as unknown as Record<string, unknown>[]}
             .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-incident-row': String(r.id), 'data-status': String(r.status) })}
             @row-select=${(e: CustomEvent<{ id: string }>) => navigate(`/investigate/incidents/${e.detail.id}`)}></sw-table>
-          <div class="cards">${rows.slice(0, 5).map((i) => html`<button type="button" class="c" data-incident-card=${i.id} @click=${() => navigate(`/investigate/incidents/${i.id}`)}>
+          <div class="cards">${(view ? rows : rows.slice(0, 5)).map((i) => html`<button type="button" class="c" data-incident-card=${i.id} @click=${() => navigate(`/investigate/incidents/${i.id}`)}>
             <div class="r1"><span class="t1">${i.title}</span><sw-badge filled kind=${i.status === 'open' ? 'error' : 'offline'} label=${this.statusWord(i)}></sw-badge></div>
-            <div class="mut">${srcWord(i)} · ${this.when(i.opened_at, true)} · ${dur(i)}</div></button>`)}</div>`
+            <div class="mut">${srcWord(i)} · ${this.when(i.opened_at, true)} · ${dur(i)}</div></button>`)}</div>
+          ${view && at.pages > 1 ? html`<sw-pager class="foot" .page=${at.page} .pages=${at.pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.closedPage = e.detail.page)}></sw-pager>` : nothing}`
         : html`<sw-state-panel icon="list" state="empty" compact quiet heading=${it('listNone')}></sw-state-panel>`}
       </div>
     </sw-page>`;
+  }
+
+  /** The line under the title: what is open (and, as a queue, what has no handler and what nobody responded to), else how many closed. */
+  private listSub(l: IncidentList, open: number, closed: number): string {
+    if (!open) return it('listSub', { n: closed });
+    if (!l.queue) return it('listSubOpen', { n: open });
+    const { unhandled, unseen } = l.queue;
+    return [itn('qOpen', open), unhandled ? itn('qUnhandled', unhandled) : '', unseen ? itn('qUnseen', unseen) : ''].filter(Boolean).join(' · ');
+  }
+
+  /** ALARM-STATS-2670: the list panel's head while the alarm procedure is on - the views, and what the one on screen shows. */
+  private renderViews(view: ListView, l: IncidentList, open: number) {
+    const key = (value: ListView, label: string, count?: number) => ({ value, label, count, attrs: { 'data-view': value } });
+    return html`<div class="hd"><sw-segmented data-incidents-view label=${it('viewLabel')} .value=${view} .options=${[key('queue', it('viewQueue'), open), key('closed', it('viewClosed')), key('stats', it('viewStats'))]}
+        @change=${(e: CustomEvent<SegmentedChange<ListView>>) => { this.closedPage = 1; navigate('/investigate/incidents', { view: e.detail.value }); }}></sw-segmented>
+      <span class="sp"></span><span class="mut note">${view === 'queue' ? (open ? it('qHint') : '') : view === 'closed' ? it('retention', { n: l.retention_days }) : ''}</span></div>`;
   }
 
   // ---------------------------------------------------------------- one incident

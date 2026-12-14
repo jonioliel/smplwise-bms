@@ -51,7 +51,7 @@ export interface ChecklistStep {
   done_by: string | null;
 }
 interface IncidentProcedure { id: string; name: string; builtin: boolean; note: string; steps: ChecklistStep[]; done: number; total: number; required_open: number }
-/** `available` (review L2): false when the handler was deactivated or lost events.ack at the floor after the assignment; null on list rows. */
+/** `available` (review L2): false when the handler was deactivated or lost events.ack at the floor after the assignment; null on a closed list row. */
 interface IncidentAssignee { user_id: string; name: string; at: string | null; is_me: boolean; available?: boolean | null }
 /** The answer of every procedure action on one incident. */
 export interface IncidentHandling {
@@ -132,7 +132,13 @@ export interface Incident {
   assignee?: IncidentAssignee | null;
   classification?: Classification | null;
   override_reason?: string | null;
+  /** ALARM-STATS-2670: the incident's place in the queue (the list alone, its open rows, while the procedures are on). */
+  queue?: { state: IncidentQueueState; urgency: IncidentUrgency; since: string; seen_at: string | null };
 }
+
+/** ALARM-STATS-2670: `waiting` = nobody responded yet, `seen` = somebody did but nobody handles it, `handled` = somebody who can handles it. */
+export type IncidentQueueState = 'waiting' | 'seen' | 'handled';
+export type IncidentUrgency = 'high' | 'medium' | 'low';
 
 export interface IncidentDetail extends Incident {
   steps: IncidentStep[];
@@ -157,7 +163,11 @@ interface IncidentDoor {
 export interface IncidentDoors { doors: IncidentDoor[]; state_visible: boolean; window: { from: string; to: string }; window_s: number }
 /** `open_ids` (ALARM-PROCEDURE-2660 review M1): the open incidents this viewer may read, newest first (at most 500). */
 export interface IncidentSummary { enabled: boolean; open: number; latest_id: string | null; latest_title?: string | null; open_ids?: string[]; red_dot: 'active' | 'off' }
-interface IncidentList { incidents: Incident[]; retention_days: number; can_open: boolean; can_configure: boolean; settings: Partial<IncidentSettings> }
+/** `queue` (ALARM-STATS-2670): only while the procedures are on - the open incidents come first, in the queue's order. */
+export interface IncidentList {
+  incidents: Incident[]; retention_days: number; can_open: boolean; can_configure: boolean; settings: Partial<IncidentSettings>;
+  queue?: { open: number; unhandled: number; unseen: number };
+}
 export interface SettingsAnswer { settings: IncidentSettings; bounds: Record<IncidentSettingKey, SettingBound>; can_edit: boolean; notify_source?: string; policy?: string }
 
 export const DEFAULT_SETTINGS: IncidentSettings = {
@@ -268,6 +278,24 @@ const DEMO_CLOSED: Incident[] = [
   // i18n-keep-end
 ];
 let demoOpen = true;
+/** ALARM-STATS-2670: the demo's queue - the demo incident (handled) and four more, in the server's order (urgency, nobody handling, longest wait). */
+function demoQueue(): Incident[] {
+  const own = demoIncident();
+  const row = (id: string, type: IncidentType, urgency: IncidentUrgency, state: IncidentQueueState, name: string, floor: string, s: number, who: string | null): Incident => ({
+    ...own, id, incident_type: type, type_label: it(PROC_TYPE_KEY[type]), title: `${it(PROC_TYPE_KEY[type])} · ${name}`, floor_name: floor, opened_at: ago(s), assignee: who ? { user_id: `demo-${id}`, name: who, at: ago(s - 60), is_me: false, available: true } : null,
+    queue: { state, urgency, since: ago(who ? s - 60 : s), seen_at: state === 'waiting' ? null : ago(s - 45) },
+  });
+  // i18n-keep-start: demo data: invented names, as the api demo stores
+  const rows: Incident[] = [
+    row('d10', 'fire', 'high', 'waiting', 'חדר חשמל', 'קומה -1', 74, null),
+    row('d11', 'intrusion', 'high', 'seen', 'מחסן צפוני', 'קומת קרקע', 1290, null),
+    ...(demoOpen ? [{ ...own, assignee: own.assignee ? { ...own.assignee, available: true } : null, queue: { state: own.assignee ? 'handled' : 'seen', urgency: 'high', since: own.assignee?.at ?? own.opened_at, seen_at: own.acked_at } } as Incident] : []),
+    row('d12', 'door_forced', 'medium', 'handled', 'יציאת חירום 2', 'קומה 1', 2400, 'יוסי לוי'),
+    row('d13', 'device_offline', 'low', 'waiting', 'מצלמת גג', 'גג', 7300, null),
+  ];
+  // i18n-keep-end
+  return rows;
+}
 
 // ---------------------------------------------------------------- calls
 
@@ -278,8 +306,11 @@ export async function incidentSummary(): Promise<IncidentSummary> {
 
 export async function listIncidents(status: 'open' | 'closed' | 'all' = 'all'): Promise<IncidentList> {
   if (!isApi()) {
-    const all = [...(demoOpen ? [demoIncident()] : []), ...DEMO_CLOSED];
-    return { incidents: all.filter((i) => status === 'all' || i.status === status), retention_days: 365, can_open: true, can_configure: true, settings: demoSettings };
+    const on = demoSettings['incident.procedures.enabled'];
+    const open = on ? demoQueue() : demoOpen ? [demoIncident()] : [];
+    const all = [...open, ...DEMO_CLOSED];
+    const queue = { open: open.length, unhandled: open.filter((i) => i.queue?.state !== 'handled').length, unseen: open.filter((i) => i.queue?.state === 'waiting').length };
+    return { incidents: all.filter((i) => status === 'all' || i.status === status), retention_days: 365, can_open: true, can_configure: true, settings: demoSettings, ...(on ? { queue } : {}) };
   }
   return get<IncidentList>(`incidents?status=${status}`);
 }
@@ -453,6 +484,13 @@ export async function saveIncidentSettings(changes: Partial<IncidentSettings>): 
     return { settings: demoSettings, bounds: DEFAULT_BOUNDS, can_edit: true };
   }
   return put<SettingsAnswer>('incidents/settings', { settings: changes });
+}
+
+/** ALARM-STATS-2670: how many rows of the queue (or of the closed list beside it) one page holds in a window that high: the page never
+ * scrolls (owner rule), so a low window shows fewer rows, not a cut one. */
+export function queuePerPage(height: number, phone: boolean): number {
+  if (phone) return height >= 800 ? 6 : height >= 720 ? 5 : 4;
+  return height >= 760 ? 8 : 7;
 }
 
 /** Elapsed time `hh:mm:ss` between two instants (never negative). */
