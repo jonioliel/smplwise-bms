@@ -249,23 +249,27 @@ def temperature(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
 
 
 def cameras(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
+    """The month's camera and recorder faults: how many, how long, and of which device. REPORT-UPTIME-2650: an outage is read as the
+    availability section reads it (extra.disconnections) - the first recorder's told by `nvr.offline` too, and once however many alerts told
+    it; every other alert of a camera or a recorder (a disk, a clock, a picture) is a fault of its own."""
     a, b = ic.iso(lo), ic.iso(hi)
-    rows = conn.execute("""SELECT source, subject_kind, subject_id, first_at, resolved_at FROM notifications
-                           WHERE (source LIKE 'camera.%' OR source LIKE 'recorder.%') AND first_at < ? AND (resolved_at IS NULL OR resolved_at >= ?)""", (b, a)).fetchall()
     names = {r["id"]: (r["alias"] or r["name_source"] or f"#{r['channel']}") for r in conn.execute("SELECT id, alias, name_source, channel FROM cameras").fetchall()}
-    by: dict[str, dict[str, Any]] = {}
-    total_min = 0.0
-    for r in rows:
-        mins = _clip(ic.ts_of(r["first_at"]), ic.ts_of(r["resolved_at"]) if r["resolved_at"] else None, lo, hi) / 60
-        total_min += mins
-        label = names.get(r["subject_id"] or "", None) if r["subject_kind"] == "camera" else None
-        key = label or "recorder"
-        x = by.setdefault(key, {"name": label, "count": 0, "minutes": 0.0})
+    own, silent, _ = extra.disconnections(conn, lo, hi)
+    faults = [(names.get(cid), y - x) for cid, found in own.items() for x, y in ic.merge(found)]
+    faults += [(None, y - x) for found in silent.values() for x, y in ic.merge(found)]
+    for r in conn.execute(f"""SELECT subject_kind, subject_id, first_at, resolved_at FROM notifications
+                              WHERE (source LIKE 'camera.%' OR source LIKE 'recorder.%') AND source NOT IN ({','.join('?' * len(extra.DISCONNECTED))})
+                              AND first_at < ? AND (resolved_at IS NULL OR resolved_at >= ?)""", (*extra.DISCONNECTED, b, a)).fetchall():
+        faults.append((names.get(r["subject_id"] or "") if r["subject_kind"] == "camera" else None,
+                       _clip(ic.ts_of(r["first_at"]), ic.ts_of(r["resolved_at"]) if r["resolved_at"] else None, lo, hi)))
+    by: dict[str | None, dict[str, Any]] = {}
+    for name, seconds in faults:
+        x = by.setdefault(name, {"name": name, "count": 0, "minutes": 0.0})  # None = the recorders
         x["count"] += 1
-        x["minutes"] += mins
+        x["minutes"] += seconds / 60
     top = sorted(by.values(), key=lambda x: (-x["minutes"], -x["count"]))[:TOP]
     watched = conn.execute("SELECT COUNT(*) FROM cameras WHERE enabled = 1").fetchone()[0]  # MONTHLY-REPORT-EMAIL-2650: "no fault" is news only with cameras
-    return {"events": len(rows), "minutes": int(total_min), "top": [{"name": x["name"], "count": x["count"], "minutes": int(x["minutes"])} for x in top],
+    return {"events": len(faults), "minutes": int(sum(seconds for _, seconds in faults) / 60), "top": [{"name": x["name"], "count": x["count"], "minutes": int(x["minutes"])} for x in top],
             "watched": int(watched)}
 
 

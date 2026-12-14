@@ -403,6 +403,34 @@ def _retention_days(conn: sqlite3.Connection) -> int:
         return 30
 
 
+DISCONNECTED = ("camera.offline", "recorder.unreachable", "nvr.offline")  # the alerts that say a camera / a recorder is not available
+Spans = dict[str, list[tuple[float, float]]]
+
+
+def disconnections(conn: sqlite3.Connection, lo: float, hi: float) -> tuple[Spans, Spans, Spans]:
+    """The disconnection alerts of the span, clipped to it, by device: the cameras' own outages, the recorders' outages, and those of the
+    recorders' that took their cameras along (`_video_plays` did not). The one reading of these alerts for the availability section (`uptime`) and
+    the faults section (building_report.cameras). The first recorder may have been told by `nvr.offline`, by `recorder.unreachable`, or by both,
+    one of them closed as `superseded` at the upgrade to 2.64.1: all are its outages here, so `ic.merge` of a device's list is its outages, each once."""
+    a, b = ic.iso(int(lo)), ic.iso(int(hi))
+    own: Spans = {}
+    silent: Spans = {}
+    blind: Spans = {}
+    for n in conn.execute(f"SELECT source, subject_id, severity, params_json, first_at, resolved_at FROM notifications WHERE source IN ({','.join('?' * len(DISCONNECTED))}) "
+                          "AND first_at < ? AND (resolved_at IS NULL OR resolved_at >= ?)", (*DISCONNECTED, b, a)).fetchall():
+        span = _clip(ic.ts_of(n["first_at"]), ic.ts_of(n["resolved_at"]) if n["resolved_at"] else None, lo, hi)
+        if not span:
+            continue
+        if n["source"] == "camera.offline":
+            own.setdefault(n["subject_id"] or "", []).append(span)
+            continue
+        rid = PRIMARY if n["source"] == "nvr.offline" else n["subject_id"] or ""
+        silent.setdefault(rid, []).append(span)
+        if not _video_plays(n):
+            blind.setdefault(rid, []).append(span)
+    return own, silent, blind
+
+
 def uptime(conn: sqlite3.Connection, lo: int, hi: int, now_ts: float | None = None) -> dict[str, Any]:
     """Every enabled camera's and every active recorder's share of the month not covered by its offline / unreachable notifications.
     REPORT-UPTIME-2650: a recorder that is down has one alert and its cameras none, so a camera's lost time is its own outages and its
@@ -419,26 +447,11 @@ def uptime(conn: sqlite3.Connection, lo: int, hi: int, now_ts: float | None = No
     if hi - start < (hi - lo) / 2:
         return {"unmeasured": "short_history"}
     lo_m = int(start)
-    a, b = ic.iso(lo_m), ic.iso(hi)
+    b = ic.iso(hi)
     cams = conn.execute("SELECT id, recorder_id, alias, name_source, channel, created_at FROM cameras WHERE enabled = 1 AND created_at < ?", (b,)).fetchall()
     recs = conn.execute("SELECT id, name, created_at FROM recorders WHERE enabled = 1 AND removed_at IS NULL AND created_at < ?", (b,)).fetchall()
     wait = _wait_min(conn)
-    notes = conn.execute("SELECT source, subject_id, severity, params_json, first_at, resolved_at FROM notifications WHERE source IN ('camera.offline', "
-                         "'recorder.unreachable', 'nvr.offline') AND first_at < ? AND (resolved_at IS NULL OR resolved_at >= ?)", (b, a)).fetchall()
-    own: dict[str, list[tuple[float, float]]] = {}    # camera id -> its own outages
-    silent: dict[str, list[tuple[float, float]]] = {}  # recorder id -> its outages
-    blind: dict[str, list[tuple[float, float]]] = {}   # recorder id -> those that took its cameras along
-    for n in notes:
-        span = _clip(ic.ts_of(n["first_at"]), ic.ts_of(n["resolved_at"]) if n["resolved_at"] else None, lo_m, hi)
-        if not span:
-            continue
-        if n["source"] == "camera.offline":
-            own.setdefault(n["subject_id"] or "", []).append(span)
-            continue
-        rid = PRIMARY if n["source"] == "nvr.offline" else n["subject_id"] or ""
-        silent.setdefault(rid, []).append(span)
-        if not _video_plays(n):
-            blind.setdefault(rid, []).append(span)
+    own, silent, blind = disconnections(conn, lo_m, hi)
 
     def spans(found: list[tuple[float, float]], created: str) -> tuple[float, list[tuple[float, float]]]:
         begin = max(float(lo_m), ic.ts_of(created)) if created else float(lo_m)

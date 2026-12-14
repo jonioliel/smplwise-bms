@@ -149,7 +149,7 @@ def test_an_alert_that_once_said_no_video_counts_though_the_video_came_back(db):
 
 # ---------------------------------------------------------------- 2. the first recorder: nvr.offline, both alerts, the upgrade
 
-@pytest.mark.parametrize("told", [
+TOLD = [
     # (source, subject, first, resolved, severity, resolution)
     pytest.param([("nvr.offline", "nvr", "2026-09-10T08:00:00Z", "2026-09-12T08:00:00Z", "critical", "condition_ended")], id="by nvr.offline alone"),
     pytest.param([("recorder.unreachable", "nvr-1", "2026-09-10T08:00:00Z", "2026-09-12T08:00:00Z", "info", "condition_ended"),
@@ -158,7 +158,10 @@ def test_an_alert_that_once_said_no_video_counts_though_the_video_came_back(db):
                   ("nvr.offline", "nvr", "2026-09-10T08:00:00Z", "2026-09-12T08:00:00Z", "critical", "condition_ended")], id="the named row closed at the upgrade"),
     pytest.param([("nvr.offline", "nvr", "2026-09-10T10:40:00Z", "2026-09-11T09:00:00Z", "critical", "superseded"),
                   ("recorder.unreachable", "nvr-1", "2026-09-10T08:00:00Z", "2026-09-12T08:00:00Z", "critical", "condition_ended")], id="the nameless row closed at the upgrade"),
-])
+]
+
+
+@pytest.mark.parametrize("told", TOLD)
 def test_one_outage_of_the_first_recorder_however_it_was_told(db, told):
     with db.connection() as conn:
         recorder(conn, "nvr-1", "מקליט א", 2)
@@ -195,6 +198,55 @@ def test_two_outages_of_the_first_recorder_are_two(db):
         alert(conn, "recorder.unreachable", "nvr-1", "2026-09-20T08:00:00Z", "2026-09-20T11:00:00Z")
         u = build(conn)["data"]["uptime"]
     assert u["outages"] == 2 and rows(u)["מקליט א 1"]["down_min"] == 300 and rows(u)["מקליט א 1"]["outages"] == 2
+
+
+# ---------------------------------------------------------------- 2b. the faults section reads the same outages
+
+@pytest.mark.parametrize("told", TOLD)
+def test_the_faults_section_counts_that_outage_once_too(db, told):
+    """"Camera and recording health" read `camera.*` and `recorder.*` rows one by one: an outage told by `nvr.offline` was missing, and one
+    whose named row the upgrade closed ended there."""
+    with db.connection() as conn:
+        recorder(conn, "nvr-1", "מקליט א", 2)
+        for source, subject, first, resolved, severity, resolution in told:
+            alert(conn, source, subject, first, resolved, severity=severity, resolution=resolution)
+        m = build(conn, sections=("summary", "cameras", "uptime"))
+    c = m["data"]["cameras"]
+    assert (c["events"], c["minutes"]) == (1, 2 * DAY)
+    assert c["top"] == [{"name": None, "count": 1, "minutes": 2 * DAY}], "a recorder's line has no camera name"
+    assert m["data"]["uptime"]["outages"] == c["events"]
+
+
+def test_the_faults_of_several_devices_stay_apart_and_the_other_alerts_are_counted_as_before(db):
+    with db.connection() as conn:
+        for rid, name in (("nvr-1", "מקליט א"), ("nvr-2", "מקליט ב")):
+            recorder(conn, rid, name, 2)
+        alert(conn, "nvr.offline", "nvr", "2026-09-10T08:00:00Z", "2026-09-10T10:00:00Z")            # 120, at the same time as
+        alert(conn, "recorder.unreachable", "nvr-2", "2026-09-10T09:00:00Z", "2026-09-10T12:00:00Z")  # 180 of another recorder
+        alert(conn, "camera.offline", "nvr-2-c1", "2026-09-11T08:00:00Z", "2026-09-11T08:30:00Z")     # 30
+        alert(conn, "recorder.disk", "nvr-2", "2026-09-12T08:00:00Z", "2026-09-12T09:00:00Z")         # 60, not a disconnection
+        m = build(conn, sections=("summary", "cameras", "uptime"))
+        # a fault that ended before the month and one that began after it are not in it
+        alert(conn, "nvr.offline", "nvr", "2026-08-10T08:00:00Z", "2026-08-10T10:00:00Z")
+        alert(conn, "nvr.offline", "nvr", "2026-10-10T08:00:00Z", None)
+        again = build(conn, sections=("cameras",))["data"]["cameras"]
+    c = m["data"]["cameras"]
+    assert (c["events"], c["minutes"]) == (4, 390)
+    assert c["top"] == [{"name": None, "count": 3, "minutes": 360}, {"name": "מקליט ב 1", "count": 1, "minutes": 30}]
+    assert m["data"]["uptime"]["outages"] == 3, "the disk is a fault, not an outage"
+    assert again == c
+
+
+@pytest.mark.parametrize("lang", ["he", "en"])
+def test_the_faults_section_says_the_same_in_the_pdf_the_mail_and_the_fallback(db, lang):
+    with db.connection() as conn:
+        recorder(conn, "nvr-1", "מקליט א", 2)
+        alert(conn, "nvr.offline", "nvr", "2026-09-10T08:00:00Z", "2026-09-10T10:00:00Z")
+        m = build(conn, lang, sections=("summary", "cameras"))
+    said = br.LABELS[lang]["s_cameras"].format(n=1, m=120)
+    assert br.LABELS[lang]["no_camera_faults"] not in br.html_of(m)
+    for name, text in (("mail", dl.email_message(m).text), ("whatsapp", dl.whatsapp_text(m)), ("fallback", "\n".join(t for t, _ in br.plain_lines(m)))):
+        assert said in text, name
 
 
 # ---------------------------------------------------------------- 3. the note says what is set
@@ -249,11 +301,12 @@ def test_the_pdf_the_mail_the_whatsapp_text_and_the_fallback_say_the_same(db, la
     assert fallback.count(cam) == 5 and fallback.count(down) == 5 and extra.up_note(u, lang) in fallback
 
 
-def test_the_preview_says_the_note_in_the_same_words():
-    """The preview renders the same model (`wait_min`) with its own pack: the two packs may not drift apart."""
+def test_the_preview_says_it_in_the_same_words():
+    """The preview renders the same model (`wait_min`, `measured_from`) with its own pack: the two packs may not drift apart."""
     front = Path(__file__).resolve().parents[3] / "frontend" / "src" / "i18n"
     for lang, path in (("he", front / "insights.ts"), ("en", front / "lang" / "en" / "i18n" / "insights.ts")):
         text = path.read_text(encoding="utf-8")
-        for ts_key, key in (("upNote", "up_note"), ("upNoteCameras", "up_note_cameras")):
+        for ts_key, key in (("upNote", "up_note"), ("upNoteCameras", "up_note_cameras"), ("upAllFull", "up_all_full"), ("upAllFullFrom", "up_all_full_from"),
+                            ("upMeasuredFrom", "up_from")):
             m = re.search(rf"""^  {ts_key}: (['"])(.*)\1,$""", text, re.M)
             assert m and m.group(2) == extra.LABELS_EXTRA[lang][key], (lang, ts_key)

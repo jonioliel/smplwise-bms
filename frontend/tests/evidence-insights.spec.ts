@@ -412,6 +412,30 @@ test('REPORT-UPTIME-2650: a recorder that was down takes its cameras along; the 
   await expect(sec.locator('[data-up-note]')).toContainText(/התראות הניתוק של המקליטים כבויות|The recorder disconnection alerts are off/);
 });
 
+// REPORT-UPTIME-2650 (follow-up): the preview said "the whole month" also when the notifications reach back only to its 12th day
+test('REPORT-UPTIME-2650: "the whole month" only when the whole month was measured, in the words of the PDF', async ({ page }) => {
+  const up = { name: 'מקליט ראשי', pct: 100, outages: 0, down_min: 0 };
+  const uptime: Record<string, unknown> = { cameras: 4, full: 4, avg_pct: 100, outages: 0, down_min: 0, measured_from: null, lowest: [], recorders: [up], wait_min: { camera: 2, recorder: 5 } };
+  await install(page, { uptime });
+  const sec = page.locator('[data-report-doc] [data-sec="uptime"]');
+  const langs = [
+    ['he', 'כל המצלמות והמקליטים היו זמינים לאורך כל החודש.', 'כל המצלמות והמקליטים היו זמינים מאז תחילת המדידה, 12.09.2026.', 'נמדד מ־12.09.2026'],
+    ['en', 'Every camera and recorder was available for the whole month.', 'Every camera and recorder was available since the measurement began, 12.09.2026.', 'Measured from 12.09.2026'],
+  ] as const;
+  for (const [lang, whole, part, from] of langs) {
+    for (const measured of [null, '2026-09-12T05:00:00Z']) {
+      uptime.measured_from = measured;
+      await page.goto('about:blank');
+      await page.goto(url('/tickets/reports/building'));
+      if (lang === 'en') await page.locator('[data-lang="en"]').first().click();
+      await expect(page.locator('[data-report-doc]')).toHaveAttribute('data-lang', lang);
+      await expect(sec.locator('[data-uptime-full]')).toHaveText(measured ? part : whole);
+      if (measured) await expect(sec.locator('[data-measured="partial"]')).toHaveText(from);
+      else await expect(sec.locator('[data-measured]')).toHaveCount(0);
+    }
+  }
+});
+
 test('REPORTS-FLAKES-2641: the recording proof is drawn and can be left out of the preview and the PDF', async ({ page }) => {
   const m = await install(page);
   await page.goto(url('/tickets/reports/building'));
