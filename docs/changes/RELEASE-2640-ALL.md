@@ -783,6 +783,17 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
   wall time; (3) `--full` also runs the whole unit lane (which caught the guards), visual, pixel and the release_check lane at the
   final head - one clean full gate for the version. The two unpushed train commits of the first fix merge (`39a4b5c06`, its PC UI
   rebuild `a2e641a19`) were dropped so the UI is rebuilt once, at the final head, after the row owners' branches are in.
+- **The row owners' tablet fixes** (each on `fix/2640r1-<ROW>` off `ecd7ed556`, only its own files; merged 14.12): RECORDING-CERT
+  `5b2392b6a` (spec-only: the details paging follows the measured page size; the laptop still asserts three cameras) as `e16b369bc`;
+  ALARM-PROCEDURE `5dd5f046f` (test-only: the worst-case note at the 300-character maximum, a tablet floor of 120) as `819943e7c`;
+  SHIFT-HANDOVER `5fd1470f1` (product: the end-of-shift sheet's compact layout is a density step for short windows too,
+  `(max-height: 60em)`, so it fits a 1024x768 tablet and a 1366x768 laptop without scrolling) as `a8ef4798c`. Each owner's checks are
+  in the merge commit; the merges had no conflict.
+- **PC fast set before the rebuild** (train head `e16b369bc`, through the limiter): the whole pure unit lane
+  (`playwright.unit.config.ts`, 2 workers, 22.7 min) 6607 passed / 1 failed / 34 skipped - the one is `unit-palettes:253`, passed
+  alone 18 / 18 (flaky in gate 2640r1 too; a follow-up in 7.1); tsc tests 0; the fix-touched backend files (bill ledger B, router SQL
+  ratchet, tickets monitor, shift handover, shift114, block-D wire, intercom capture lease) 390 passed / 0 failed; EN ratchet
+  hard-coded 0, API inventory 2046, wire ratchet 892 at its baseline, design ratchet at its baseline, spec lint 0 in 30 files.
 
 ## 7. NOT_RUN (phase A)
 
@@ -809,6 +820,12 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
   recording section in the picker; it needs a label and a preview body (MONTHLY's note section 7 asked for it; lead: after 2.64.0).
 - H265PLUS-HIK-2640 joined as the last row (`827190d36`, its fixed head `fab846208`); its real-recorder check (H.264+ on, the
   verify-after-write, then H.265+ after a verified switch) waits for the owner's explicit OK (its note section 7).
+- The "אירוע פעיל" pill overlaps the end of the investigate tab strip at 1024 px (found by ALARM's tablet check after gate 2640r1;
+  it predates 2.64, the same in v2.63.2 - lead 14.12): (a) reserve the pill's width in `--sw-float-reserve` while a pill is shown;
+  (c) the 2.64 jump pill shows the dot alone below 1200 px.
+- `unit-palettes.spec.ts:253` fails in a full unit run (a `document` stub without `style` left by an earlier spec of the same worker:
+  `design/look.ts:364` reads `root.style`) and passes alone (18 / 18) - flaky in gate 2640r1 (x3) and in the PC unit lane; neither
+  file changed on this train. Isolate the spec's document stub.
 
 ## 8. Rollback
 
