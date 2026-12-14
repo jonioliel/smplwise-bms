@@ -13,6 +13,7 @@ const he = {
   crumbArea: 'ניהול שירות',
   crumbSection: 'סקירה ודוחות',
   pageBuilding: NAV_IX.he.pageBuilding,
+  pageCerts: NAV_IX.he.pageCerts, // REPORTS-ACCESS-2660
   subReport: '{month} · קובץ PDF לפי דרישה',
   subDoors: '{range} · {place}',
   subWaste: '{range} · {place}',
@@ -423,6 +424,7 @@ const he = {
 
 const en: Partial<Record<keyof typeof he, string>> = withEntries(packTable<typeof import('./lang/en/i18n/insights').en>('en', 'i18n/insights', 'en'), {
   pageBuilding: NAV_IX.en.pageBuilding,
+  pageCerts: NAV_IX.en.pageCerts,
 });
 
 export type IxKey = keyof typeof he;

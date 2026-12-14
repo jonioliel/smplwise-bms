@@ -1,5 +1,5 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
-import { customElement, state } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import './sw-badge';
 import './sw-button';
 import './sw-card';
@@ -54,11 +54,15 @@ type VerifyMode = 'code' | 'qr' | 'file';
  * certificate (per camera a strip of one square per day and its gaps in local time), "issue now" for a manager and the verification of a
  * code, the text of the QR code or the PDF itself. The server builds, signs and stores; this card reads. A reader without the reports
  * right sees nothing (the card hides itself on 403).
+ * REPORTS-ACCESS-2660: `reader` is the same card on סקירה ודוחות › תעודות הקלטה (screens/reports-recordings.ts), where it is the page: the
+ * list, the details and the PDF only - no issuing and no verification whatever the caller holds - and a refusal says why instead of an
+ * empty page.
  */
 @customElement('recording-certificates-card')
 export class RecordingCertificatesCard extends LitElement {
   readonly skin = new SkinController(this);
   private readonly phone = new PhoneWidth(this);
+  @property({ type: Boolean, reflect: true }) reader = false;
   @state() private data: CertList | null = null;
   @state() private error = '';
   @state() private hidden403 = false;
@@ -78,7 +82,13 @@ export class RecordingCertificatesCard extends LitElement {
    * smaller one only measures again (a phone's URL bar showing and hiding does not reset the pages) */
   private fitAt = 0;
   private fitPhone = false;
+  /** REPORTS-ACCESS-2660: the certificates a page holds on the reader's page (0 = not measured yet: HISTORY_ROWS) and the window it was measured in */
+  @state() private histFit = 0;
+  private histFrame = 0;
+  private histWin = { w: 0, h: 0 };
   private readonly onResize = () => {
+    if (this.reader && (window.innerWidth !== this.histWin.w || window.innerHeight > this.histWin.h + 96)) this.setHistory(0);
+    else this.measureHistory();
     if (!this.detail) return;
     if (window.innerHeight > this.fitAt + 96 || this.phone.matches !== this.fitPhone) {
       const first = (this.camPage - 1) * this.camPer; // the first camera of the page stays on it
@@ -107,7 +117,40 @@ export class RecordingCertificatesCard extends LitElement {
     super.disconnectedCallback();
     window.removeEventListener('resize', this.onResize);
     cancelAnimationFrame(this.fitFrame);
-    this.fitFrame = 0;
+    cancelAnimationFrame(this.histFrame);
+    this.fitFrame = this.histFrame = 0;
+  }
+
+  private get histPer(): number {
+    return this.histFit || HISTORY_ROWS;
+  }
+
+  /** Another page size, with the first certificate of the page kept on it. */
+  private setHistory(rows: number): void {
+    const first = (this.page - 1) * this.histPer;
+    this.histFit = rows;
+    this.page = Math.floor(first / this.histPer) + 1;
+  }
+
+  private measureHistory(): void {
+    if (this.reader && !this.histFrame) this.histFrame = requestAnimationFrame(() => this.fitHistory());
+  }
+
+  /** The reader's page is the history, and it never scrolls: while the shell's scroller runs over, the certificates that overflow leave the
+   * page (down to one). The next render measures again until it fits. */
+  private fitHistory(): void {
+    this.histFrame = 0;
+    const rows = [...this.renderRoot.querySelectorAll<HTMLElement>('[data-rc-row]')];
+    this.histWin = { w: window.innerWidth, h: window.innerHeight };
+    if (rows.length < 2) return;
+    let box: Element | null = this;
+    while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) {
+      const root: Node = box.getRootNode();
+      box = box.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+    }
+    box ??= document.scrollingElement;
+    const over = box ? box.scrollHeight - box.clientHeight : 0;
+    if (over > 1) this.setHistory(Math.max(1, rows.length - Math.ceil(over / Math.max(...rows.map((r) => r.offsetHeight), 1))));
   }
 
   private get camPer(): number {
@@ -121,6 +164,7 @@ export class RecordingCertificatesCard extends LitElement {
   }
 
   updated() {
+    this.measureHistory();
     if (this.detail && !this.fitFrame) this.fitFrame = requestAnimationFrame(() => void this.fitDetail());
   }
 
@@ -694,30 +738,37 @@ export class RecordingCertificatesCard extends LitElement {
     return rpt('cSubAuto', { month: monthName(d.auto.month, this.uiLang), at: dayTimeText(d.auto.at) });
   }
 
+  /** "Issue now" (a manager) and the verification - not on the reader's page. */
+  private renderFoot(d: CertList) {
+    return html`<div class="foot">
+      ${d.can_issue
+        ? html`<div class="issue" data-rc-issue>
+            ${d.months.length
+              ? html`<sw-field label=${rpt('cIssueMonth')}><select data-rc-month @change=${(e: Event) => (this.month = (e.target as HTMLSelectElement).value)}>
+                    ${d.months.map((m) => html`<option value=${m} .selected=${m === this.month}>${monthName(m, this.uiLang)}</option>`)}
+                  </select></sw-field>
+                  <sw-button size="sm" variant="primary" data-rc-issue-btn ?disabled=${this.busy === 'issue' || !this.month} @click=${() => void this.issue()}>${this.busy === 'issue' ? rpt('cIssuing') : rpt('cIssue')}</sw-button>`
+              : html`<span class="note" data-rc-nomonths>${rpt('cNoMonths')}</span>`}
+          </div>`
+        : html`<span></span>`}
+      <sw-button size="sm" variant="ghost" icon="shield" data-rc-verify @click=${() => this.openVerify()}>${rpt('cVerify')}</sw-button>
+    </div>`;
+  }
+
   render() {
-    if (this.hidden403) return nothing;
-    const head = rpt('cTitle');
+    if (this.hidden403)
+      return this.reader ? html`<sw-card data-rc-card><sw-state-panel state="forbidden" heading=${rpt('rForbidden')} hint=${rpt('rForbiddenHint')} data-rc-forbidden></sw-state-panel></sw-card>` : nothing;
+    const head = this.reader ? '' : rpt('cTitle'); // the page's own title names it
     if (this.error && !this.data)
-      return html`<sw-card heading=${head} data-rc-card><sw-state-panel compact state="error" heading=${head} hint=${this.error} actionLabel=${rpt('cRetry')} @action=${() => void this.load()} data-rc-error></sw-state-panel></sw-card>`;
+      return html`<sw-card heading=${head} data-rc-card><sw-state-panel compact state="error" heading=${rpt('cTitle')} hint=${this.error} actionLabel=${rpt('cRetry')} @action=${() => void this.load()} data-rc-error></sw-state-panel></sw-card>`;
     const d = this.data;
     if (!d) return html`<sw-card heading=${head} data-rc-card><sw-state-panel compact state="loading" heading=${rpt('cLoading')}></sw-state-panel></sw-card>`;
-    const hist = pageOf(d.certificates, this.page, HISTORY_ROWS);
+    const hist = pageOf(d.certificates, this.page, this.histPer);
     return html`<sw-card heading=${head} subheading=${this.subheading(d)} data-rc-card>
+        ${this.reader ? html`<div class="note" data-rc-when>${this.subheading(d)}</div>` : nothing}
         ${d.certificates.length ? html`<div class="hist" data-rc-history>${hist.rows.map((c) => this.historyRow(c))}</div>` : html`<div class="note" data-rc-empty>${rpt('cEmpty')}</div>`}
         ${hist.pages > 1 ? html`<div class="pg"><sw-pager .page=${hist.page} .pages=${hist.pages} data-rc-pager @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager></div>` : nothing}
-        <div class="foot">
-          ${d.can_issue
-            ? html`<div class="issue" data-rc-issue>
-                ${d.months.length
-                  ? html`<sw-field label=${rpt('cIssueMonth')}><select data-rc-month @change=${(e: Event) => (this.month = (e.target as HTMLSelectElement).value)}>
-                        ${d.months.map((m) => html`<option value=${m} .selected=${m === this.month}>${monthName(m, this.uiLang)}</option>`)}
-                      </select></sw-field>
-                      <sw-button size="sm" variant="primary" data-rc-issue-btn ?disabled=${this.busy === 'issue' || !this.month} @click=${() => void this.issue()}>${this.busy === 'issue' ? rpt('cIssuing') : rpt('cIssue')}</sw-button>`
-                  : html`<span class="note" data-rc-nomonths>${rpt('cNoMonths')}</span>`}
-              </div>`
-            : html`<span></span>`}
-          <sw-button size="sm" variant="ghost" icon="shield" data-rc-verify @click=${() => this.openVerify()}>${rpt('cVerify')}</sw-button>
-        </div>
+        ${this.reader ? nothing : this.renderFoot(d)}
         ${this.msg ? html`<div class=${this.msg.tone} role="status" data-rc-msg>${this.msg.text}</div>` : nothing}
       </sw-card>
       ${this.renderDetail()} ${this.renderVerify()}`;

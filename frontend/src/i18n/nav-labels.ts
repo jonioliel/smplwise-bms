@@ -333,14 +333,16 @@ export const NAV_MT: Record<Lang2, Record<NavMtKey, string>> = {
 };
 
 /** i18n/insights.ts: the building report page. */
-type NavIxKey = 'pageBuilding';
+type NavIxKey = 'pageBuilding' | 'pageCerts';
 export const NAV_IX: Record<Lang2, Record<NavIxKey, string>> = {
   he: {
     // i18n-keep: the Hebrew side of a table whose English is beside it
     pageBuilding: 'דוחות בניין',
+    pageCerts: 'תעודות הקלטה',
   },
   en: {
     pageBuilding: 'Building reports',
+    pageCerts: 'Recording certificates',
   },
 };
 

@@ -80,6 +80,7 @@ export const LAZY_SCREENS: Readonly<Record<string, Loader>> = {
   'infra-elevators': () => import('../screens/infra-elevators'),
   'infra-temperature': () => import('../screens/infra-temperature'),
   'infra-report': () => import('../screens/infra-report'),
+  'reports-recordings': () => import('../screens/reports-recordings'),
   'insights-doors': () => import('../screens/insights-doors'),
   'insights-waste': () => import('../screens/insights-waste'),
   'infra-electricity': () => import('../screens/infra-electricity'),
