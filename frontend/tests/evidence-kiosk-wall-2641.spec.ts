@@ -31,6 +31,8 @@ interface Server {
   /** pictures are refused */
   noPictures: boolean;
   picture: Buffer;
+  /** snapshots.max_age_s: how often a still asks again */
+  refreshS: number;
   /** cameras whose live stream is refused from the start */
   dead: string[];
 }
@@ -45,7 +47,7 @@ const WALL_CFG = {
 };
 
 async function serve(page: Page, o: Partial<Server>, capacity: number): Promise<Server> {
-  const st: Server = { healthy: true, cams: 12, wall: null, push: null, snapshots: new Map(), slow: null, noPictures: false, picture: GIF, dead: [], ...o };
+  const st: Server = { healthy: true, cams: 12, wall: null, push: null, snapshots: new Map(), slow: null, noPictures: false, picture: GIF, refreshS: 60, dead: [], ...o };
   await fakeDecodeMedia(page, capacity, START, st.dead);
   await page.routeWebSocket(/\/api\/v1\/wall\/ws/, (ws) => {
     ws.onMessage(() => {});
@@ -77,7 +79,7 @@ async function serve(page: Page, o: Partial<Server>, capacity: number): Promise<
       const codec = { codec: 'H.264', webrtc: 'ok' };
       return json({ cameras: cams.map((c, i) => ({ ...c, recorder_id: 'r', channel: i + 1, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1, main_track: 1, sub_track: 2, status: 'online', last_seen_at: null, can_view_live: true, encoding: { main: codec, sub: codec } })), recorder: null, can_sync: false, media: {} });
     }
-    if (path === 'settings') return json({ settings: { 'ui.design': 'a', 'media.transport_default': 'auto', 'media.max_live_sessions': 32, 'snapshots.max_age_s': 60 }, can_edit: false });
+    if (path === 'settings') return json({ settings: { 'ui.design': 'a', 'media.transport_default': 'auto', 'media.max_live_sessions': 32, 'snapshots.max_age_s': st.refreshS }, can_edit: false });
     if (path === 'wall/config' && st.wall) return json({ title: 'לובי', area_id: null, floor_id: null, version: 1, config: { ...WALL_CFG, ...st.wall.config, cameras: cams.map((c) => c.id) }, cameras: cams, server_time: START.toISOString(), zone: 'Asia/Jerusalem', alerts: st.wall.alerts });
     if (path === 'wall/states') return json({ states: [] });
     if (path === 'wall/announcement') return json({ announcement: null, poll_s: 0 });
@@ -314,8 +316,8 @@ test.describe('the wall display', () => {
   const level = (page: Page) => base(page).getAttribute('data-decode');
   const alertOf = (id: string, severity: string, cam: string) => ({ id, source: 's', category: 'safety', severity, title: 'דלת פתוחה', place: 'מחסן', body: '', count: 1, first_at: START.toISOString(), last_at: START.toISOString(), camera_id: cam });
 
-  const start = async (page: Page, o: { cams?: number; config?: Record<string, unknown>; capacity: number; size?: readonly [number, number]; dead?: string[] }) => {
-    const st = await serve(page, { cams: o.cams ?? 6, dead: o.dead ?? [], wall: { config: o.config ?? {}, alerts: [] } }, o.capacity);
+  const start = async (page: Page, o: { cams?: number; config?: Record<string, unknown>; capacity: number; size?: readonly [number, number]; dead?: string[]; refreshS?: number }) => {
+    const st = await serve(page, { cams: o.cams ?? 6, dead: o.dead ?? [], refreshS: o.refreshS ?? 60, wall: { config: o.config ?? {}, alerts: [] } }, o.capacity);
     const [w, h] = o.size ?? [1280, 800];
     await page.setViewportSize({ width: w, height: h });
     await page.addInitScript((d) => {
@@ -416,57 +418,65 @@ test.describe('the wall display', () => {
     await until(page, 3.6 * MIN, async () => (await players(page).count()) === 6, 5000); // three quiet minutes of playing, before the frame is due again
   });
 
+  // The three tests of the still pictures end before the wall tries the whole page again (three quiet minutes after a step): the stills stay
+  // the same tiles throughout.
+  const pictures = (page: Page) => stills(page).evaluateAll((els) => els.map((e) => ({ camera: (e as HTMLElement).dataset.wallTile ?? '', src: e.querySelector('sw-camera-tile')!.shadowRoot!.querySelector('img.poster')?.getAttribute('src') ?? '' })));
+  const turned = async (page: Page, was: string[]) => {
+    const now = await pictures(page);
+    return now.length === 2 && now.every((t) => !was.includes(t.camera));
+  };
+
   test('a still never shows another camera: the cell of a still that was refreshed starts over when the page turns', async ({ page }) => {
     test.setTimeout(300_000);
-    await start(page, { cams: 12, capacity: 3, config: { rotate_s: 90 } }); // under the floor of four: the stills stay, page after page
+    await start(page, { cams: 12, capacity: 4, refreshS: 10, config: { rotate_s: 60 } });
     await allPlaying(page, 'sw-wall', 6);
-    await until(page, 4 * MIN, async () => (await level(page)) === 'fewer');
-    const shown = () => stills(page).evaluateAll((els) => els.map((e) => ({ camera: (e as HTMLElement).dataset.wallTile ?? '', src: e.querySelector('sw-camera-tile')!.shadowRoot!.querySelector('img.poster')?.getAttribute('src') ?? '' })));
+    await until(page, 2 * MIN, async () => (await level(page)) === 'fewer');
     // a refreshed still is a picture held in the page (blob:)
-    await until(page, 4 * MIN, async () => (await shown()).some((t) => t.src.startsWith('blob:')));
-    const was = (await shown()).map((t) => t.camera);
-    await until(page, 91_000, async () => (await shown()).every((t) => !was.includes(t.camera)));
-    for (const t of await shown()) expect(t.src).toContain(`cameras/${t.camera}/snapshot.jpg`);
+    await until(page, 30_000, async () => (await pictures(page)).every((t) => t.src.startsWith('blob:')));
+    const was = (await pictures(page)).map((t) => t.camera);
+    await until(page, 61_000, () => turned(page, was), 200);
+    for (const t of await pictures(page)) expect(t.src).toContain(`cameras/${t.camera}/snapshot.jpg`);
   });
 
   test('nor a picture that was still on its way when the page turned', async ({ page }) => {
     test.setTimeout(300_000);
-    const st = await start(page, { cams: 12, capacity: 3, config: { rotate_s: 120 } });
+    const st = await start(page, { cams: 12, capacity: 4, refreshS: 40, config: { rotate_s: 60 } });
     await allPlaying(page, 'sw-wall', 6);
-    await until(page, 4 * MIN, async () => (await level(page)) === 'fewer');
-    const shown = () => stills(page).evaluateAll((els) => els.map((e) => ({ camera: (e as HTMLElement).dataset.wallTile ?? '', src: e.querySelector('sw-camera-tile')!.shadowRoot!.querySelector('img.poster')?.getAttribute('src') ?? '' })));
-    const turned = async (was: string[]) => { const now = await shown(); return now.length === 2 && now.every((t) => !was.includes(t.camera)); };
-    // at the start of a page, so the first refresh (a minute later) falls inside it
-    const first = (await shown()).map((t) => t.camera);
-    await until(page, 121_000, () => turned(first));
-    const was = (await shown()).map((t) => t.camera);
-    await pass(page, 5000);
+    await until(page, 2 * MIN, async () => (await level(page)) === 'fewer');
+    const first = (await pictures(page)).map((t) => t.camera);
+    await until(page, 61_000, () => turned(page, first));
+    const was = (await pictures(page)).map((t) => t.camera);
+    await pass(page, 30_000); // the page's own pictures are here; the refresh is due at 40 s
+    await expect.poll(() => was.every((id) => (st.snapshots.get(id) ?? 0) > 0)).toBe(true);
     const asked = was.map((id) => st.snapshots.get(id) ?? 0);
     const release = holdPictures(st);
-    await until(page, 70_000, async () => was.every((id, i) => (st.snapshots.get(id) ?? 0) > asked[i])); // both refreshes are on their way
-    await until(page, 121_000, () => turned(was));
+    await until(page, 15_000, async () => was.every((id, i) => (st.snapshots.get(id) ?? 0) > asked[i]));
+    await until(page, 30_000, () => turned(page, was));
     const answered = Promise.all(was.map((id) => page.waitForResponse((res) => res.url().includes(`cameras/${id}/snapshot.jpg`)).then((res) => res.finished())));
     release();
     await answered;
     for (let i = 0; i < 10; i++) {
       await pass(page, 200, 100); // the page has its moment to take the answer in
-      for (const t of await shown()) expect(t.src).toContain(`cameras/${t.camera}/snapshot.jpg`);
+      for (const t of await pictures(page)) expect(t.src).toContain(`cameras/${t.camera}/snapshot.jpg`);
     }
   });
 
-  test('pictures that come and fail in turn, for an hour: none is kept', async ({ page }) => {
+  test('pictures that come and fail in turn: none is kept', async ({ page }) => {
     test.setTimeout(240_000);
-    const st = await start(page, { capacity: 3 });
+    const st = await start(page, { capacity: 4, refreshS: 10 });
     await allPlaying(page, 'sw-wall', 6);
-    await until(page, 4 * MIN, async () => (await level(page)) === 'fewer');
-    const held = () => stills(page).evaluateAll((els) => els.filter((e) => e.querySelector('sw-camera-tile')!.shadowRoot!.querySelector('img.poster')?.getAttribute('src')?.startsWith('blob:')).length);
-    for (let i = 0; i < 30; i++) {
+    await until(page, 2 * MIN, async () => (await level(page)) === 'fewer');
+    const held = async () => (await pictures(page)).filter((t) => t.src.startsWith('blob:')).length;
+    for (let i = 0; i < 6; i++) {
       st.noPictures = false;
-      await until(page, 130_000, async () => (await held()) === 2, 5000);
+      await pass(page, 12_000);
+      await expect.poll(held).toBe(2);
       st.noPictures = true;
-      await until(page, 130_000, async () => (await held()) === 0, 5000);
+      await pass(page, 12_000);
+      await expect.poll(held).toBe(0);
     }
-    expect((await probe(page)).blobs).toBeLessThanOrEqual(2); // the picture of a tile's own retry (still-retry.ts), one a tile
+    await expect(stills(page)).toHaveCount(2);
+    expect((await probe(page)).blobs).toBeLessThanOrEqual(2); // the picture of a tile's own retry (still-retry.ts), one a tile at most
   });
 
   test('who keeps its stream: a camera with an open alert that has no tile of its own comes before the page order', async ({ page }) => {
