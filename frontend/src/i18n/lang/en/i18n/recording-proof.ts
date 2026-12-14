@@ -125,8 +125,6 @@ export const en = {
   dEventsSome: 'On events: only a whole day without recording was checked',
   dNoEmptyDay: 'No whole day without recording',
   dFilling: 'The recorder was still filling on {n} nights',
-  dWeak: 'On {n} camera-days gaps within the day were not checked (recording on events).',
-  dWeakSome: 'On some camera-days gaps within the day were not checked (recording on events).',
   dShowGaps: 'Gaps ({n})',
   dHideGaps: 'Hide gaps',
   dMoreGaps: 'And {n} more gaps in the full document',

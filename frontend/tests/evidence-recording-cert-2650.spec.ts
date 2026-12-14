@@ -287,7 +287,7 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     expect(await dlg.locator('[data-rc-detail-code]').evaluate((e) => e.parentElement!.getClientRects().length)).toBe(1);
     await expect(dlg.locator('[data-rc-sig]')).toContainText('1a2b3c4d5e6f7a8b');
     await expect(dlg.locator('[data-rc-excluded]')).toHaveText('הוחרגו מהבדיקה: מצלמת בדיקה');
-    await expect(dlg.locator('[data-rc-weak-note]')).toHaveText(`ב־${TOT.events_days} ימי מצלמה לא נבדקו חורים בתוך היום (הקלטה לפי אירועים).`);
+    await expect(dlg.locator('[data-rc-weak-note]')).toHaveText(`ב־${TOT.events_days} ימי מצלמה לא נבדקו חורים בתוך היום`);
     const cams = dlg.locator('[data-rc-camera]');
     const toPage = (n: number) =>
       dlg.locator('[data-rc-cam-pager]').evaluate((el, pg) => el.dispatchEvent(new CustomEvent('page-change', { detail: { page: pg }, bubbles: true, composed: true })), n);

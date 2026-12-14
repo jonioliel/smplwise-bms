@@ -403,13 +403,20 @@ export class RecordingCertificatesCard extends LitElement {
       font-size: var(--sw-fs-xs);
       margin-block-end: var(--sw-s-2);
     }
-    .legend {
+    /* the legend, and on the same line the nights that were not checked for gaps within the day (PROOF-FIX-2641): no height of its own */
+    .under {
       display: flex;
       flex-wrap: wrap;
+      justify-content: space-between;
       gap: var(--sw-s-1) var(--sw-s-3);
       color: var(--sw-text-2);
       font-size: var(--sw-fs-xs);
       margin-block-end: var(--sw-s-2);
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--sw-s-1) var(--sw-s-3);
     }
     .legend span {
       display: inline-flex;
@@ -622,7 +629,11 @@ export class RecordingCertificatesCard extends LitElement {
     const said = n > 0 || weak === 0;
     return html`${said ? html`<span class=${n ? 'warn' : ''} data-rc-gaps>${this.gapsWord(n)}</span>` : nothing}${weak === 0
       ? nothing
-      : html`${said ? ' · ' : nothing}<span data-rc-weak>${weak === null ? rpt('cWeakSome') : rpt('cWeak', { n: weak })}</span>`}`;
+      : html`${said ? ' · ' : nothing}<span data-rc-weak>${this.weakWord(weak)}</span>`}`;
+  }
+
+  private weakWord(weak: number | null) {
+    return weak === null ? rpt('cWeakSome') : rpt('cWeak', { n: weak });
   }
 
   private dur(seconds: number) {
@@ -787,8 +798,10 @@ export class RecordingCertificatesCard extends LitElement {
         <div class="kpi" data-tone=${t.not_checked_days ? 'stale' : 'none'}><b class="num">${t.not_checked_days}</b><span>${rpt('kNotChecked')}</span></div>
       </div>
       ${m.left.length ? html`<div class="left-note" data-rc-left>${rpt('dLeft', { names: m.left.join(', ') })}</div>` : nothing}
-      ${weak === 0 ? nothing : html`<div class="left-note" data-rc-weak-note>${weak === null ? rpt('dWeakSome') : rpt('dWeak', { n: weak })}</div>`}
-      <div class="legend" aria-hidden="true">${MARKS.map((mk) => html`<span><i class="sq" data-m=${mk}></i>${rpt(markWord(mk))}</span>`)}</div>
+      <div class="under">
+        <div class="legend" aria-hidden="true">${MARKS.map((mk) => html`<span><i class="sq" data-m=${mk}></i>${rpt(markWord(mk))}</span>`)}</div>
+        ${weak === 0 ? nothing : html`<span data-rc-weak-note>${this.weakWord(weak)}</span>`}
+      </div>
       ${cams.rows.map((cam) => this.camera(cam, m.first_day, m.days, m.first_day))}
       ${m.excluded.length ? html`<div class="ok" data-rc-excluded>${rpt('dExcluded', { names: m.excluded.join(', ') })}</div>` : nothing}
       ${cams.pages > 1 ? html`<sw-pager slot="footer" class="cam-pager" .page=${cams.page} .pages=${cams.pages} data-rc-cam-pager @page-change=${(e: CustomEvent<{ page: number }>) => ((this.camPage = e.detail.page), (this.openGaps = ''), (this.gapPage = 1))}></sw-pager>` : nothing}
