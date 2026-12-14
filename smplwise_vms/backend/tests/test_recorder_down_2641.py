@@ -14,7 +14,6 @@ Pinned here, on the real app with three fake recorders, the real live route and 
 from __future__ import annotations
 
 import dataclasses
-import datetime as dt
 import json
 import re
 import sys
@@ -26,7 +25,7 @@ import pytest
 from notify_src_world import API, World, clock, fake_push  # noqa: F401 - fixtures
 
 from smplwise.i18n import localize
-from smplwise.services import autosync, events_ingest, health_report, notify_channels, video_evidence
+from smplwise.services import autosync, events_ingest, health_report, video_evidence
 from smplwise.services import recorder_health as rh
 from smplwise.services.recorders import provision_isr as pisr
 from smplwise.services.recorders import registry, vendor_io
@@ -44,7 +43,7 @@ FALSE_CLAIMS = ("כרגיל", "אמורים להמשיך", "ממשיכים לפ�
 class Site:
     """The site: one app, three recorders (a FakeProvision each), go2rtc's frame endpoint, and live viewers through the real route."""
 
-    def __init__(self, settings, clock, monkeypatch) -> None:
+    def __init__(self, settings, clock, monkeypatch) -> None:  # noqa: F811 - the fixture
         pisr.clear_auth_cache()
         base = provision_settings(settings, auth="basic", event_mode="push")
         base = dataclasses.replace(base, go2rtc_url="http://go2rtc.fixture.test:1984")
