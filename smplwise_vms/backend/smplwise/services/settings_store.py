@@ -680,6 +680,9 @@ DEFAULTS: dict[str, str] = {
     # system.configure at the installation, audited); PATCH /settings does not know the key. No migration seeds it: no row = the default here. While off,
     # GET /reports/shift and five handover routes answer 404 and /shift-handovers/pending answers {enabled: false}.
     "reports.shift.enabled": "false",
+    # EVIDENCE-LINK-2680: an investigation file by a temporary protected link - OFF until an administrator turns it on, only through PUT
+    # /evidence-links/settings (system.configure at the installation, audited); PATCH /settings does not know the key. Turning it off ends every link.
+    "evidence_links.enabled": "false",
     # ONVIF-API-2500 (design onvif-discovery-2412 section 6, owner decisions 2026-11-22 Q55-Q60): finding cameras on the site's network
     # (services/camera_discovery). manual = only when an administrator presses "search" (never periodic, Q60) | off. A scan covers
     # at most a /22 (1,024 addresses, Q56: the range_max setting may only lower it) inside the host's own private networks; the

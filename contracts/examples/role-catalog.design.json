@@ -124,6 +124,7 @@
         "catalog.manage",
         "site.content.configure",
         "video.export",
+        "cases.share",
         "ha.entity.control",
         "schedule.view",
         "schedule.manage",
@@ -246,6 +247,7 @@
         "audit.read",
         "backup.manage",
         "video.export",
+        "cases.share",
         "ha.entity.control",
         "schedule.view",
         "schedule.manage",
@@ -330,6 +332,7 @@
   ],
   "sensitive_permissions_not_implied": [
     "video.export",
+    "cases.share",
     "audio.talk",
     "camera.ptz",
     "ha.entity.control",

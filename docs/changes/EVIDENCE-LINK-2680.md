@@ -7,11 +7,11 @@
 | Branch | `pilot/EVIDENCE-LINK-2680`, base `origin/release/2641-all` (`b7f874d92`). For a January version (2.68), **not** 2.64.1. Never push to `release/*` |
 | Migration | 0243 (reserved for this row; 0240-0242 belong to other rows) |
 | Stage 1 - design | **done** (this note) |
-| Stage 2 - server and tests | not started |
+| Stage 2 - server and tests | **in progress**: the server is written, the app starts; results so far in section 15 |
 | Stage 3 - sender's card and recipient's page | not started |
 | Owner's decision | recommended, **not confirmed**. Everything is off until an administrator switches it on |
 | Must happen before it boards a version | an independent security review of the public routes |
-| Next step | stage 2, in the order of section 12 |
+| Next step | run the wide set of touched test files on the runner (list in section 15), correct what is red, refresh the inventories, then stage 3 |
 
 Source: idea 9 of the ideas page of 12.12 and decision 6 of the versions plan of 14.12 (both private planning files).
 
@@ -72,11 +72,11 @@ readable with `audit.read`. Nothing in it may carry a token, a code or a file's 
 
 **A link alone is never enough.** Two things are needed, and they travel by different roads:
 
-1. the **link** (256-bit value, cannot be guessed), sent by message or e-mail;
+1. the **link** (192-bit value, cannot be guessed), sent by message or e-mail;
 2. the **access code** - 8 digits made by the server, shown to the sender **once**, kept only as a keyed hash. The sender says it by phone or
    in person. The card says so in one line and never puts the two in one text to copy.
 
-After the code the recipient types their **name** (and, if they like, organisation and case number). The site cannot verify it and does not
+Together with the code the recipient types their **name**. The site cannot verify it and does not
 claim to: the log records it as *stated by the recipient*. What the two steps prove is that the person was handed the code by the sender.
 
 **A second device.** The code works **once**. The browser that enters it gets a session value that only it holds (the server keeps a hash). A
@@ -138,14 +138,14 @@ question 2).
 
 ## 10. How guessing is stopped
 
-* **The link**: 256 random-looking bits derived with a secret key. An unknown, malformed, expired or withdrawn link gets the same 404; the rate
+* **The link**: 192 random-looking bits derived with a secret key. An unknown, malformed, expired or withdrawn link gets the same 404; the rate
   gate closes a network, and then the whole surface, on many unknown links.
 * **The code**: **five wrong codes in total and the code is dead for good** - not a pause that can be waited out. Chance of a hit: 5 in
   100,000,000. The sender sees it and presses "new code". The count is written before the answer leaves, in the same transaction as the
   comparison, so parallel guesses do not get extra tries. Comparison is constant-time. Text that is not eight digits is refused without
   counting (a typing slip must not burn the link).
 * Cost of this rule: somebody who has the link can lock the code on purpose. They gain nothing, the sender is told, and a new code takes one press.
-* **The session**: 256 random bits; a wrong one is treated like an unknown link.
+* **The session**: 256 random bits; a wrong one opens nothing (the page shows the code step again, every other route refuses).
 * **The file number**: any number outside the package is the uniform 404.
 
 ## 11. What a leaked link gives away, and checking that nothing changed
@@ -181,11 +181,12 @@ Public routes (header only, no cookie, no query):
 
 | Route | Answer |
 |---|---|
-| `GET /t/api/evidence` | before the code: name, logo, whether a code is needed. With a live session: the package |
+| `GET /t/api/evidence` | without a live session: the site's name and logo and the state of the code (`code` waits, `used` by another device, `blocked` after five wrong ones). With one: the package |
 | `POST /t/api/evidence/open` | the code and the stated name; gives the session value |
 | `POST /t/api/evidence/start` | opens a transfer for one file or the whole package |
 | `POST /t/api/evidence/part` | one part of an open transfer |
 | `POST /t/api/evidence/receipt` | the page reports "complete and matches" / "does not match" |
+| `POST /t/api/evidence/leave` | "I am done on this device": ends the session; only a new code opens the link again |
 
 Application routes (signed in, `cases.share`): list, create, one link with its log, new code, withdraw; and the administrator's settings
 (`system.configure`): the switch, default duration, default downloads, largest package.
@@ -196,6 +197,18 @@ rotation, backup exclusion -> attack tests.
 Tests that try to break it: expired; withdrawn (also in the middle of a transfer); guessed code (also in parallel), guessed link, guessed session; a
 second device; another link's session, transfer or file number; path tricks in every field; `Range` headers and out-of-range parts; more bytes than
 the budget; switch off; deactivated sender; deleted case; what a response, the log and the audit rows contain.
+
+Details decided while writing it:
+
+* settings: duration 24 / 72 / 168 hours, downloads 1-20, largest package 50-1000 MB (500 by default; a signed bundle above 1 GB would not be
+  accepted by the existing verifier). At most 30 open links, 200 items in a package, one package in preparation at a time;
+* the original file is hashed while it is copied and compared with the value recorded when it was preserved: a copy that changed since then is refused;
+* the byte budget of a transfer is the file's size plus the larger of half of it and (at most) one part, so small files can be retried too;
+* switching the feature off, a new module key, deleting the case and a deactivated sender **end** the links; switching it on again revives nothing;
+* at most four parts are sent at once for the whole installation, and the parts have a rate window of their own, so a download cannot starve
+  the other public pages;
+* **not covered, for the security review**: a sender whose role is reduced (not deactivated) keeps the links they already made until somebody
+  withdraws them; and `cases.share` is not in the list of actions that ask for a second factor again (recommended: add it, if the reviewer agrees).
 
 ## 13. Stage 3: the screens
 
@@ -220,4 +233,12 @@ the budget; switch off; deactivated sender; deleted case; what a response, the l
 
 ## 15. Results
 
-Nothing was run in stage 1 (design only).
+Stage 1: nothing was run (design only).
+
+Stage 2, so far (PC, Python 3.12):
+
+| Check | Result |
+|---|---|
+| `tests/test_evidence_link_2680.py` (27: the sender's side, the package, the housekeeping) | 26 passed, 1 failed on a wrong attribute name in the test itself; corrected, the rerun is open |
+| `tests/test_evidence_link_attacks_2680.py` (the attempts to break it) | running |
+| the other touched test files, inventories and ratchets | NOT_RUN |

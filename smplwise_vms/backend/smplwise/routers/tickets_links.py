@@ -153,6 +153,9 @@ def rotate_key(body: RotateBody, request: Request, principal: Principal = Depend
     from ..services.tickets import out_documents  # CR-VENDORQ-294: a document link derives under the same key
 
     revoked += out_documents.revoke_all_live(conn, "module_key", now)
+    from ..services import evidence_links  # EVIDENCE-LINK-2680: an evidence link's token and code are keyed with it too; the housekeeping drops the files
+
+    revoked += len(evidence_links.end_many(conn, "module_key", now, actor=principal, request_id=_rid(request)))
     rekeyed = 0
     for c in store_links.phone_keyed_contacts(conn):
         store_links.set_phone_key(conn, c["id"], links.phone_key(new_key, c["phone_e164"]), new_id)

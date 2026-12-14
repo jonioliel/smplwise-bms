@@ -312,6 +312,8 @@ def any_keyed_row(conn: sqlite3.Connection) -> bool:
     if (_has_table(conn, "outbound_documents")
             and conn.execute("SELECT 1 FROM outbound_documents WHERE purged_at IS NULL AND revoked_at IS NULL LIMIT 1").fetchone() is not None):
         return True  # CR-VENDORQ-294 (0128): a live document link depends on the key too
+    if _has_table(conn, "evidence_links") and conn.execute("SELECT 1 FROM evidence_links WHERE ended_at IS NULL LIMIT 1").fetchone() is not None:
+        return True  # EVIDENCE-LINK-2680 (0243): an evidence link's token and its access code are keyed too
     return conn.execute("SELECT 1 FROM ticket_contacts WHERE phone_key IS NOT NULL LIMIT 1").fetchone() is not None
 
 
@@ -334,7 +336,9 @@ def key_ids_in_use(conn: sqlite3.Connection) -> set[str]:
                         # WA-CONSENT-LINK (0113): a consent link that can still be answered derives its token under its key
                         ("intercom_consent_requests", "state IN ('sending', 'open')"),
                         # CR-VENDORQ-294 (0128): a document link that can still be downloaded derives its token under its key
-                        ("outbound_documents", "purged_at IS NULL AND revoked_at IS NULL")):
+                        ("outbound_documents", "purged_at IS NULL AND revoked_at IS NULL"),
+                        # EVIDENCE-LINK-2680 (0243): an evidence link that has not ended
+                        ("evidence_links", "ended_at IS NULL")):
         if not _has_table(conn, table):
             continue  # a database before the table's migration
         ids |= {r[0] for r in conn.execute(f"SELECT DISTINCT key_id FROM {table} WHERE {live}").fetchall() if r[0]}  # noqa: S608 - fixed names
