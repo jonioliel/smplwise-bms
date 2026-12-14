@@ -18,6 +18,17 @@ const DOC = JSON.parse(readFileSync(docFile, 'utf8')) as { palettes: Palette[] }
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const custom = (id = 'custom-mine', base = 'calm-blue'): Palette => ({ ...clone(DOC.palettes.find((p) => p.id === base)!), id, name: { he: 'שלי', en: 'Mine' } });
 
+// No page here: look.ts writes to <html> as soon as a `document` exists, so this file puts aside any stub of one that an earlier spec file of
+// the same worker left in the process, and puts it back afterwards (REPORTS-FLAKES-2641: three gates lost "only the installation ..." to one).
+let pageBefore: PropertyDescriptor | undefined;
+test.beforeAll(() => {
+  pageBefore = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  delete (globalThis as { document?: unknown }).document;
+});
+test.afterAll(() => {
+  if (pageBefore) Object.defineProperty(globalThis, 'document', pageBefore);
+});
+
 test('the app copy of the ten palettes is the design asset; the ids are the dial values the backend also lists', () => {
   expect(JSON.parse(readFileSync(resolve(ROOT, 'frontend', 'src', 'design', 'palettes.json'), 'utf8'))).toEqual(JSON.parse(readFileSync(docFile, 'utf8')));
   expect(BUILTIN_IDS).toEqual(DOC.palettes.map((p) => p.id));

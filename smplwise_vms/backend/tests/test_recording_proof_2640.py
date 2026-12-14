@@ -550,10 +550,37 @@ def test_building_report_has_the_recording_section(w, hik, monkeypatch):
     html = rep.html_of(model)
     assert 'data-section="recording"' in html and "הוכחת הקלטה" in html and "לובי" in html
     assert any("לובי" in t for t, _ in rep.plain_lines(model))
-    # the check switched off: the section is omitted with the switch reason, never an empty "all fine"
+    # REPORTS-FLAKES-2641 (owner rule 13.12: an empty section is left out completely): the check switched off has nothing to report - no row
+    # and no box in the report, the section is named once in the closing line like every other empty one, and it is never an empty "all fine"
     w.c.put(f"{API}/recording-proof/settings", json={"enabled": False})
     model = w.c.get(f"{API}/reports/building/preview", params={"month": "2026-12", "sections": "summary,recording"}).json()
-    assert {"section": "recording", "reason": "switch_off"} in model["omitted"]
+    assert {"section": "recording", "reason": "no_data"} in model["omitted"] and "recording" not in model["sections"]
+    assert rep.listed_omitted(model) == [] and "הוכחת הקלטה" in rep.nothing_line(model)
+    assert 'data-section="recording"' not in rep.html_of(model)
+
+
+def test_a_month_without_one_checked_night_leaves_the_recording_section_out(w, hik, monkeypatch):
+    """REPORTS-FLAKES-2641: cameras, the check on, but no night of the month was checked (the month before the check existed, an installation
+    that was off): a table of zeros and 0/30 is not a proof - the section is empty (`no_data`), like every other one."""
+    from insight215_fixtures import switch
+
+    from smplwise.routers import insights as ir
+    from smplwise.services import insights_common as ic
+
+    monkeypatch.setattr(ir, "now_ts", lambda: MORNING.timestamp())
+    switch(w.db, ic.SW_REPORT)
+    full_day(hik, gap=(3.0, 5.0))
+    rp.poll_once(w.db, w.settings, MORNING)
+    ask = {"month": "2026-11", "sections": "summary,recording"}
+    model = w.c.get(f"{API}/reports/building/preview", params=ask).json()
+    assert {"section": "recording", "reason": "no_data"} in model["omitted"] and "recording" not in model["sections"], model["sections"]
+    december = w.c.get(f"{API}/reports/building/preview", params={**ask, "month": "2026-12"}).json()
+    assert december["sections"] == ["summary", "recording"], "one checked night is enough"
+    # a night the recorder did not answer was asked for: it is a finding (an unknown night), never a reason to leave the section out
+    with w.db.connection() as conn:
+        assert conn.execute("UPDATE recording_proof_days SET gap_state = 'unknown', retention_state = 'unknown', recorded_s = NULL, gap_s = NULL").rowcount == 1
+    december = w.c.get(f"{API}/reports/building/preview", params={**ask, "month": "2026-12"}).json()
+    assert december["sections"] == ["summary", "recording"] and december["data"]["recording"]["cameras"][0]["days_unknown"] == 1
 
 
 def test_the_poller_keeps_its_name_switch_and_first_wait_and_reads_the_module_pass(monkeypatch):

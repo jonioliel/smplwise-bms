@@ -459,8 +459,8 @@ def has_data(section: str, d: dict[str, Any]) -> bool:
     if section == "waste":  # something is watched (a device of the checked kinds or a meter): shown, "nothing wasted" is news
         return d["minutes"]["empty_room"] + d["minutes"]["after_hours"] + d["anomalies"] > 0 or bool(d.get("judged")) or bool(d.get("meters_judged"))
     if section == "recording":  # RECORDING-PROOF-2640 (2.64.0 train merge, this row's note 7): no camera or no checked night -> `no_data`
-        # PROOF-FIX-2641 (D7): a checked NIGHT - `totals.days` are the calendar days of the month, also when the check never ran in it
-        return any(c.get("days_checked") for c in d.get("cameras") or [])
+        # a checked NIGHT (PROOF-FIX-2641, REPORTS-FLAKES-2641): `totals.days` counts the month's days, checked or not
+        return any(c["days_checked"] for c in d.get("cameras") or [])
     return True  # a section this module does not know (another branch's) keeps its own empty handling
 
 

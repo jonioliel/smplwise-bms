@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
-  ALL_PLACES, BOUNDS, LOG_REASONS, REASON_ICON, canGoNext, chosen, customRange, defaultMonth, doorCounts, doorLines, fmtChange, fmtHM, fmtMoney, fmtMS, fmtPct, fromForm, inPlace,
+  ALL_PLACES, BOUNDS, LOG_REASONS, REASON_ICON, canGoNext, chosen, customRange, defaultMonth, doorCounts, doorLines, fmtChange, fmtDayText, fmtHM, fmtMoney, fmtMS, fmtPct, fromForm, inPlace,
   logRowView, monthLabel, numErrors, pickable, picksDoc, placeTree, reasonWords, reportEmpty, reportFigures, shiftMonth, splitOmitted, storedPicks, timelineSpan, toForm,
   wasteCounts, wasteLines,
 } from '../src/insights/model';
@@ -68,7 +71,7 @@ test('stored section picks survive junk', () => {
 
 test('MONTHLY-REPORT-EMAIL-2650: a section added later joins an old choice once; one left out later stays out', () => {
   const added = SECTION_IDS.filter((s) => !LEGACY_SECTION_IDS.includes(s));
-  expect(added).toEqual(['costs', 'water', 'incidents', 'uptime']);
+  expect(added).toEqual(['costs', 'water', 'incidents', 'uptime', 'recording']);
   // a choice saved before 2.64.0 (a plain array, made from the old nine): the new sections are picked
   expect([...storedPicks('["tickets","doors"]', SECTION_IDS, LEGACY_SECTION_IDS)].sort()).toEqual(['tickets', 'doors', ...added].sort());
   // saved from every section, water left out: it stays out
@@ -103,6 +106,39 @@ test('MONTHLY-REPORT-EMAIL-2650: availability, money and the new figures', () =>
   expect(f[3].value).toBe('₪1,400');
   expect(f[3].note).toContain('₪450');
   expect(reportEmpty(m)).toBe(false);
+});
+
+// REPORTS-FLAKES-2641: the server built a recording section from 2.64.0 on that no screen asked for - a manager could not leave it out
+test('REPORTS-FLAKES-2641: the screen knows every section the server builds, in the report order', () => {
+  const py = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'smplwise_vms', 'backend', 'smplwise', 'services', 'insights_common.py'), 'utf8');
+  const tuple = (name: string) => [...(new RegExp(`^${name} = \\(([^)]*)\\)`, 'm').exec(py)?.[1] ?? '').matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+  expect(tuple('SECTIONS').length).toBeGreaterThan(10);
+  expect([...SECTION_IDS]).toEqual(tuple('SECTIONS'));
+  expect([...LEGACY_SECTION_IDS]).toEqual(tuple('LEGACY_SECTIONS'));
+  for (const s of SECTION_IDS) for (const lang of ['he', 'en'] as const) expect(IX_TABLES[lang][`sec_${s}`], `${s} ${lang}`).toBeTruthy();
+});
+
+test('REPORTS-FLAKES-2641: the recording proof - a figure when there is room, a report of its own, left out like any empty section', () => {
+  const recording: NonNullable<ReportModel['data']['recording']> = {
+    timezone: 'Asia/Jerusalem', first_day: '2026-09-01', last_day: '2026-09-30', gap_min: 30,
+    cameras: [{ name: 'לובי', days_checked: 30, recorded_s: 2_500_000, gaps: 2, gap_s: 5400, days_kept_min: 13.5, days_kept_last: 15, target_days: 14, below_days: 1 }],
+    totals: { cameras: 1, days: 30, gaps: 2, gap_s: 5400, below: 1, unknown_days: 0, clean: false },
+  };
+  const m = model({ recording }, [], ['recording']);
+  expect(reportEmpty(m)).toBe(false);
+  expect(reportFigures(m, 'he')).toEqual([expect.objectContaining({ id: 'recording', value: '2', tone: 'up' })]);
+  expect(reportFigures(m, 'en')[0].note).toBe('Cameras 1');
+  expect(fmtDayText('2026-09-01')).toBe('01.09.2026');
+  // the proof switched off, or no night checked: the server says `no_data` - no row, named once in the closing line, not pickable
+  const off: ReportModel['omitted'] = [{ section: 'recording', reason: 'no_data' }];
+  expect(splitOmitted(off, 'he')).toEqual({ listed: [], quiet: 'אין מה לדווח החודש: הוכחת הקלטה' });
+  expect(splitOmitted(off, 'en').quiet).toContain('Recording proof');
+  expect(pickable(SECTION_IDS, off)).not.toContain('recording');
+  // a choice saved by 2.64.0 (which did not list the section) picks it up once; a manager who unticks it keeps it out
+  const saved2640 = JSON.stringify({ picked: ['summary', 'tickets'], known: SECTION_IDS.filter((s) => s !== 'recording') });
+  expect([...storedPicks(saved2640, SECTION_IDS, LEGACY_SECTION_IDS)]).toEqual(['summary', 'tickets', 'recording']);
+  const without = picksDoc(new Set(SECTION_IDS.filter((s) => s !== 'recording')), SECTION_IDS);
+  expect(storedPicks(without, SECTION_IDS, LEGACY_SECTION_IDS).has('recording')).toBe(false);
 });
 
 const door = (name: string, floor: string | null, area: string | null, over: Partial<DoorsAnswer['doors'][number]> = {}): DoorsAnswer['doors'][number] => ({

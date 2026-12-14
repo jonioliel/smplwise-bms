@@ -13,6 +13,7 @@ import { renderPreview } from '../insights/report-preview';
 import { insightCss } from '../insights/styles';
 import { kpi, pageHead } from '../insights/chrome';
 import { ix, type IxKey, type IxLang } from '../i18n/insights';
+import { ensureLangPack } from '../i18n/lang-packs';
 import { fmtWhen } from '../insights/model';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
@@ -71,7 +72,8 @@ export class InfraReport extends LitElement {
     this.phase = 'loading';
     this.pdfError = '';
     try {
-      const model = await getReport({ month: this.month, lang: this.rlang, sections: SECTION_IDS });
+      // the report may speak another language than the page, and only the page's words are loaded at start (i18n/lang-packs.ts)
+      const [model] = await Promise.all([getReport({ month: this.month, lang: this.rlang, sections: SECTION_IDS }), this.rlang === 'en' ? ensureLangPack('en') : null]);
       if (n !== this.seq) return;
       this.model = model;
       this.phase = reportEmpty(model) ? 'empty' : 'ready';
