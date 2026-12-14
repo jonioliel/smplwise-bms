@@ -277,7 +277,7 @@ test.describe('tabs configuration, the map default floor and the device catalogu
     expect(await ed.locator('[data-tabs-section]').evaluateAll((els) => els.map((e) => e.getAttribute('data-tabs-section')))).toEqual(['areas', 'devices', 'security', 'security.live', 'security.investigate', 'explore', 'multimedia', 'wiskey', 'infra', 'infra.electricity', 'infra.generator', 'infra.water', 'system', 'system.security']);
     const rows = (sec: string) => ed.locator(`li[data-sec="${sec}"] .name`).allTextContents();
     expect(await rows('explore')).toEqual(['אתרים ומבנים', 'מפת קומה', 'מי במבנה']); // WHOIN034-295: the registry lists every tab of the section
-    expect((await rows('security.live')).map((s) => s.trim())).toEqual(['תמונת מצב', 'כל המצלמות', 'תצוגות שמורות']);
+    expect((await rows('security.live')).map((s) => s.trim())).toEqual(['תמונת מצב', 'כל המצלמות', 'תצוגות שמורות', 'משמרת']); // SHIFT-HANDOVER-2640: + the shift tab (the registry lists every tab of the section)
     expect((await rows('security')).map((s) => s.trim())).toEqual(['לייב', 'חקירה', 'אזעקה']); // the alarm section: listed, last by default
     const save = ed.locator('[data-tabs-save]');
     await expect(save.locator('button')).toBeDisabled();
@@ -309,7 +309,7 @@ test.describe('tabs configuration, the map default floor and the device catalogu
       await page.mouse.move(h!.x + h!.width / 2, first!.y + 4, { steps: 8 });
       await page.mouse.up();
     }
-    expect((await rows('security.live')).map((s) => s.trim())).toEqual(['תצוגות שמורות', 'תמונת מצב', 'כל המצלמות']);
+    expect((await rows('security.live')).map((s) => s.trim())).toEqual(['תצוגות שמורות', 'תמונת מצב', 'כל המצלמות', 'משמרת']);
 
     // hide: the map's tabs - the last visible one cannot be hidden
     const sitesToggle = ed.locator('li[data-sec="explore"][data-tab="sites"] sw-toggle');
@@ -331,7 +331,7 @@ test.describe('tabs configuration, the map default floor and the device catalogu
       'ui.tabs': {
         explore: { order: ['floors', 'sites', 'presence'], hidden: ['sites', 'presence'] },
         security: { order: ['investigate', 'live', 'alarm'], hidden: [] },
-        'security.live': { order: ['views', 'overview', 'wall'], hidden: [] },
+        'security.live': { order: ['views', 'overview', 'wall', 'shift'], hidden: [] },
         'security.investigate': { order: [], hidden: ['cases'] },
       },
     });
@@ -352,7 +352,7 @@ test.describe('tabs configuration, the map default floor and the device catalogu
     await ed2.locator('[data-tabs-reset="explore"]').click();
     await ed2.locator('[data-tabs-save]').click();
     await expect.poll(() => st.patches.length).toBe(2);
-    expect(st.patches[1]).toEqual({ 'ui.tabs': { 'security.live': { order: ['views', 'overview', 'wall'], hidden: [] }, 'security.investigate': { order: [], hidden: ['cases'] } } });
+    expect(st.patches[1]).toEqual({ 'ui.tabs': { 'security.live': { order: ['views', 'overview', 'wall', 'shift'], hidden: [] }, 'security.investigate': { order: [], hidden: ['cases'] } } });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 

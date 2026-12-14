@@ -135,6 +135,11 @@ Settings live in the stored setting `self_heal.settings`. Each change is partial
 - **Ticket.** Created by `tickets.create.create_by_rule` (`origin=rule`, `rule_ref=self_heal:<camera>`), with the dedupe key
   `self_heal:camera:<hash>`. Before creating, the engine looks for an open ticket with its own key or a `camera.offline` rule's key.
   Titles and notes are system notes (`ticket.self_heal_*`, `bell.self_heal_*`) in Hebrew and English.
+  The "camera is back" note reads the ticket as the system (`tickets.store.ticket_row_system`, only to skip a closed ticket), so
+  `services/self_heal.py` is on the system-read allow-list of `test_tickets_monitor` (gate 2640r1, lead 14.12): "system note on the
+  ticket self-heal opened itself; a system actor, never a person's read". The id comes only from `self_heal_cameras.ticket_id`, which
+  only this module writes, from its own `create_by_rule` answer (a ticket it created, or the open ticket of the same camera that
+  absorbed its request); never from a request, a person or another module's input.
 - **Health line** `self_heal`: shown only while the setting is on (off, the default, has nothing to say, like the other optional
   checks), then ok or warn. It warns when cameras were handed over, when a ticket is expected but no department
   is chosen, when no recorder can be acted on, when a recorder is paused after commands that never left, when the clock jumped in the

@@ -173,6 +173,8 @@ function savesAtOnce(tag: string, src: string): boolean {
 // settings (1, `el.checked = !on` in the catch), nvr-writes-switch (1, shows the server's state until it answers), system-security-privacy-
 // masks (1, `switchPress`), system-schedules +2 (mark / disarm, revert - sampled by the review) and wiskey-person-editor +1 (a draft) -
 // each read: none leaves a refused save shown as saved.
+// ALARM-PROCEDURE-2660 (gate 2640r1): incidents/procedures-editor +1 (a draft, like wiskey-person-editor) - the procedure's "active"
+// switch calls this.patch(), which only edits the editor's draft; the separate שמירה button (save(): create / updateProcedure) commits it.
 const KNOWN_UNCONTROLLED: Record<string, number> = {
   'components/frigate-camera-control.ts': 2,
   'components/frigate-control-settings.ts': 1,
@@ -181,6 +183,7 @@ const KNOWN_UNCONTROLLED: Record<string, number> = {
   'components/sw-offbox-backup.ts': 1,
   'door-windows/event-rules.ts': 2,
   'generator/gen-routing.ts': 2,
+  'incidents/procedures-editor.ts': 1,
   'screens/automation-ext-forms.ts': 1,
   'screens/devices-layout.ts': 2,
   'screens/multimedia-remote-editor.ts': 1,

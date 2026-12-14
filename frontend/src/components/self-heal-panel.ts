@@ -18,6 +18,7 @@ import {
 import { toggled } from './toggle-value';
 import { tr } from '../i18n/msg/components';
 import { uiLocale } from '../i18n/locale';
+import { dateInputLang } from '../api/day-format';
 import { hostBlockStyles } from '../styles/fragments';
 import { settingsStyles } from '../styles/settings';
 
@@ -190,9 +191,9 @@ export class SelfHealPanel extends LitElement {
       <div class="lbl">${tr('שעות שקטות')}<span class="muted">${tr('בשעות האלה לא מאתחלים; מצלמה שעדיין מנותקת תאותחל כשיסתיימו')}</span></div>
       <div class="end">
         ${v.quiet_enabled
-          ? html`<sw-field label=${tr('מ־')} inline><input type="time" class="ltr" data-self-heal-quiet-start ?disabled=${ro} .value=${v.quiet_start}
+          ? html`<sw-field label=${tr('מ־')} inline><input type="time" lang=${dateInputLang()} class="ltr" data-self-heal-quiet-start ?disabled=${ro} .value=${v.quiet_start}
                 @change=${(e: Event) => this.set('quiet_start', (e.target as HTMLInputElement).value)} /></sw-field>
-              <sw-field label=${tr('עד')} inline><input type="time" class="ltr" data-self-heal-quiet-end ?disabled=${ro} .value=${v.quiet_end}
+              <sw-field label=${tr('עד')} inline><input type="time" lang=${dateInputLang()} class="ltr" data-self-heal-quiet-end ?disabled=${ro} .value=${v.quiet_end}
                 @change=${(e: Event) => this.set('quiet_end', (e.target as HTMLInputElement).value)} /></sw-field>`
           : nothing}
         <sw-toggle size="sm" label=${tr('שעות שקטות')} .labelHidden=${true} data-self-heal-quiet-toggle .checked=${v.quiet_enabled} ?disabled=${ro}
@@ -261,7 +262,7 @@ export class SelfHealPanel extends LitElement {
         .actionLabel=${tr('נסה שוב')} @action=${() => void this.loadHistory()} data-self-heal-history="error"></sw-state-panel>`;
     }
     if (!this.events.length) {
-      return html`${head}<sw-state-panel compact bare state="empty" heading=${tr('המערכת עוד לא ניסתה דבר לבד')}
+      return html`${head}<sw-state-panel icon="refresh" compact bare state="empty" heading=${tr('המערכת עוד לא ניסתה דבר לבד')}
         hint=${tr('כאן יופיעו האתחולים האוטומטיים, ההמתנות והקריאות שנפתחו')} data-self-heal-history="empty"></sw-state-panel>`;
     }
     return html`${head}<ol class="hist" aria-labelledby="self-heal-history" data-self-heal-history="ready">

@@ -70,6 +70,7 @@ const he = {
   w_temperature: 'מעקב טמפרטורה',
   w_transit: 'זמני תחבורה',
   w_scenarios: 'מנוע תרחישים',
+  w_self_heal: 'אתחול אוטומטי של מצלמות', // SELF-HEAL-2660 (gate 2640r1): the engine's worker id
   // the start
   bootTitle: 'זמני עלייה',
   bootSubtitle: 'מה נטען עכשיו, מה הכי איטי, והשוואה לעליות הקודמות',

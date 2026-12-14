@@ -63,6 +63,7 @@ export const en = {
   w_temperature: 'Temperature monitoring',
   w_transit: 'Transport times',
   w_scenarios: 'Scenario engine',
+  w_self_heal: 'Automatic camera restart',
   bootTitle: 'Start-up times',
   bootSubtitle: 'What is loading now, what was slowest, and how this start compares with the earlier ones',
   readyIn: 'The system answered after {ms}',

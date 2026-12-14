@@ -270,9 +270,9 @@ interface ReportData {
     has_history?: boolean;
   };
 }
-export type WaterAlertKind = 'night_flow' | 'abnormal' | 'burst' | 'offline' | 'health';
+type WaterAlertKind = 'night_flow' | 'abnormal' | 'burst' | 'offline' | 'health';
 export type IncidentSource = 'alarm' | 'event' | 'notification' | 'manual';
-export interface CostTotal {
+interface CostTotal {
   currency: string;
   approved_minor: number;
   pending_minor: number;
@@ -285,7 +285,7 @@ export interface CostTotal {
   /** review 8: the split was scaled to the approved amount (a partial approval) - it never adds up to more than the whole */
   split_scaled?: boolean;
 }
-export interface UptimeRow {
+interface UptimeRow {
   name: string;
   pct: number;
   outages: number;
@@ -336,8 +336,8 @@ export async function downloadReportPdf(q: ReportQuery): Promise<void> {
 
 type DeliveryProblem = 'no_channel' | 'email_not_configured' | 'no_recipients' | 'report_off';
 type RecipientReach = 'ok' | 'no_address' | 'no_consent' | 'no_permission';
-export type MailReach = 'ok' | 'no_address' | 'no_permission';
-export type SendStatus = 'queued' | 'held' | 'retry' | 'sent' | 'failed' | 'skipped';
+type MailReach = 'ok' | 'no_address' | 'no_permission';
+type SendStatus = 'queued' | 'held' | 'retry' | 'sent' | 'failed' | 'skipped';
 interface DeliveryConfig {
   /** On only after setup AND an explicit switch (needs system.configure). */
   enabled: boolean;

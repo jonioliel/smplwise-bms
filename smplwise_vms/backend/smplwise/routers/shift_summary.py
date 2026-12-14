@@ -103,5 +103,4 @@ def _read_audited(conn: sqlite3.Connection, principal: Principal, key: str) -> b
     """SHIFT-HANDOVER-2640 (review M2): this user's read of this window (`range`, or `custom|from|to`) is already in the audit log from the
     last READ_AUDIT_TTL_S - the screen's refreshes then add no row (a screen left open all day wrote one row a minute before)."""
     cutoff = dt.datetime.fromtimestamp(time.time() - READ_AUDIT_TTL_S, dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-    return conn.execute("SELECT 1 FROM audit_log WHERE resource_type = 'shift_summary' AND resource_id = ? AND action = 'reports.shift.read' "
-                        "AND actor_user_id = ? AND at >= ? LIMIT 1", (key, principal.user_id, cutoff)).fetchone() is not None
+    return svc.read_audited_since(conn, principal.user_id, key, cutoff)  # the statement lives in the service (CR-ROUTER-SQL-2450)

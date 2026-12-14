@@ -50,19 +50,19 @@ export interface ChecklistStep {
   done_at: string | null;
   done_by: string | null;
 }
-export interface IncidentProcedure { id: string; name: string; builtin: boolean; note: string; steps: ChecklistStep[]; done: number; total: number; required_open: number }
+interface IncidentProcedure { id: string; name: string; builtin: boolean; note: string; steps: ChecklistStep[]; done: number; total: number; required_open: number }
 /** `available` (review L2): false when the handler was deactivated or lost events.ack at the floor after the assignment; null on list rows. */
-export interface IncidentAssignee { user_id: string; name: string; at: string | null; is_me: boolean; available?: boolean | null }
+interface IncidentAssignee { user_id: string; name: string; at: string | null; is_me: boolean; available?: boolean | null }
 /** The answer of every procedure action on one incident. */
 export interface IncidentHandling {
   id: string; status: IncidentStatus; incident_type: IncidentType | null; type_label: string | null; procedure: IncidentProcedure | null;
   assignee: IncidentAssignee | null; changed: boolean;
 }
 export interface AssigneeOption { user_id: string; name: string; is_me: boolean }
-export interface IncidentAssignees { assignees: AssigneeOption[]; current: string | null; can_assign: boolean }
+interface IncidentAssignees { assignees: AssigneeOption[]; current: string | null; can_assign: boolean }
 
 /** A procedure template (Settings): a built-in per type (edited or not) or a custom one. */
-export interface TemplateStep {
+interface TemplateStep {
   id: string;
   kind: 'check' | 'call';
   required: boolean;
@@ -74,14 +74,14 @@ export interface ProcedureTemplate {
   id: string; name: string; incident_type: IncidentType | null; builtin: boolean; customized: boolean; active: boolean; note: string;
   steps: TemplateStep[]; revision: number; updated_at: string | null; updated_by: string | null;
 }
-export interface ProcedureLimits { max_steps: number; max_custom: number; name_max: number; text_max: number; hint_max: number; note_max: number; contact_name_max: number; phone_max: number }
+interface ProcedureLimits { max_steps: number; max_custom: number; name_max: number; text_max: number; hint_max: number; note_max: number; contact_name_max: number; phone_max: number }
 export interface ProcedureList { procedures: ProcedureTemplate[]; types: { key: IncidentType; label: string }[]; can_edit: boolean; enabled: boolean; limits: ProcedureLimits }
 /** What the editor sends (a step without an id gets one from the server). */
 export interface ProcedureDraft {
   name: string; note: string; active: boolean;
   steps: { id?: string; kind: 'check' | 'call'; required: boolean; text: string; hint: string; contact: { name: string; phone: string; ref: string | null } | null }[];
 }
-export interface CloseBody { note?: string; classification?: Classification; override_reason?: string }
+interface CloseBody { note?: string; classification?: Classification; override_reason?: string }
 
 export interface IncidentSettings {
   'incident.enabled': boolean;
