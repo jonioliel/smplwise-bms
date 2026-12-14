@@ -133,7 +133,8 @@ test('tab rows follow the order and the hidden list; permissions still apply fir
   const limited = visibleTabs(SECTION_TABS.investigate, true, only('video.playback', 'video.live'));
   expect(ids(limited)).toEqual(['playback', 'sync', 'history', 'health']);
   // the demo (no backend) shows the built-in tabs
-  expect(visibleTabs(SECTION_TABS.investigate, false)).toBe(SECTION_TABS.investigate);
+  // SHIFT-HANDOVER-2640: the static demo filters out the shift tabs, so the list is a copy now - the same tabs, not the same array
+  expect(visibleTabs(SECTION_TABS.investigate, false)).toEqual(SECTION_TABS.investigate);
 });
 
 test('the security sections: first visible tab of the configured order is where each section lands; the order of לייב / חקירה is configurable', () => {
