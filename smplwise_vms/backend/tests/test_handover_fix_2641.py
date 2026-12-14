@@ -503,3 +503,14 @@ def test_the_fallback_engine_keeps_a_hebrew_name_apart_from_the_numbers_beside_i
     for lang in ("he", "en"):
         for page in pymupdf.open(stream=eng.render_fpdf2(model_of(w, lang=lang), {}), filetype="pdf"):
             assert all(x[0] >= 8 * MM and x[2] <= page.rect.width - 8 * MM for x in words(page)), lang
+
+
+def test_a_makers_build_number_is_not_a_hardware_address():
+    """Lead review: Provision firmware carries 12 characters that look like an address; the report printed "1.4.12.….N0W"."""
+    from smplwise.services.site_handover_issues import mask_names
+
+    row = {"name": "Relay 00005E005301", "model": "NVR12-32800FAN(1U)", "firmware": "1.4.12.79765B250627.N0W.U2(32A820)"}
+    got = mask_names({"recorders": [row]})["recorders"][0]
+    assert got["firmware"] == row["firmware"] and got["model"] == row["model"]
+    assert got["name"] == "Relay …"
+    assert mask_names({"firmware": "V1 00:00:5E:00:53:01"})["firmware"] == "V1 …"

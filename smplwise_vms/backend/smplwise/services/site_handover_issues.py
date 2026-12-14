@@ -76,12 +76,16 @@ def mask_hardware(text: str, *, numbers: bool = False) -> str:
 # not names: ids and references (never printed), and the two values with a switch of their own
 _AS_IS = frozenset({"id", "device_id", "ref", "sha256", "digest", "serial", "serial_source", "address", "zone", "kind", "state", "lang", "copy"})
 _TYPED = frozenset({"site", "supplier_note", "readiness"})  # texts people type for the report, and the report's own sentences
+# what the maker writes: a build number may be 12 characters that look like an address ("1.4.12.79765B250627.N0W"), so only an address
+# written with its separators is one here
+_MAKER = frozenset({"model", "firmware"})
 
 
 def mask_names(value: Any, *, numbers: bool = True) -> Any:
     """The report model with every text masked except `_AS_IS`: a text added to the model later is masked without anybody remembering to."""
     if isinstance(value, dict):
-        return {k: v if k in _AS_IS else mask_names(v, numbers=numbers and k not in _TYPED) for k, v in value.items()}
+        return {k: v if k in _AS_IS else _OCTETS.sub(HIDDEN, v) if k in _MAKER and isinstance(v, str)
+                else mask_names(v, numbers=numbers and k not in _TYPED) for k, v in value.items()}
     if isinstance(value, list):
         return [mask_names(v, numbers=numbers) for v in value]
     return mask_hardware(value, numbers=numbers) if isinstance(value, str) else value
