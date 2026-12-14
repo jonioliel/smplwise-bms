@@ -22,12 +22,14 @@ const CASES: { name: string; steps: (lang: 'he' | 'en') => Step[]; note: string 
  *  do not fit together; the spec asserts every height from the floor up and logs the lowest height that passed. FLOOR is per project
  *  (the phone's coarse pointer makes every control 44 px), set from the measured sweep - never a guess. */
 const SWEEP = Array.from({ length: 25 }, (_, i) => 60 + i * 15);
-const FLOOR: Record<string, number> = { desktop: 120, mobile: 165 }; // MEASURED-FLOOR (the sweep of 13.12)
+const FLOOR: Record<string, number> = { desktop: 120, mobile: 165, tablet: 120 }; // MEASURED-FLOOR (the sweeps of 13.12; tablet 14.12)
 
 interface Box { top: number; bottom: number; left: number; right: number }
 interface Measure {
   panel: Box; host: Box; list: Box; listInner: number; rows: { id: string; box: Box; t1Clamped: boolean }[]; pager: Box | null; foot: Box | null; close: Box | null;
   panelOver: number; listOver: number; mainTop: number; mainOver: number; viewport: { w: number; h: number }; range: string; density: string;
+  /** the procedure note: px hidden by its clamp (-1: no note line shown), its "עוד" and its "i" button (density 2) */
+  noteOver: number; noteMore: boolean; noteInfo: boolean;
 }
 
 async function measure(page: Page): Promise<Measure> {
@@ -55,6 +57,8 @@ async function measure(page: Page): Promise<Measure> {
       close: box(scr.querySelector('[data-incident-close]')), panelOver: panel.scrollHeight - panel.clientHeight, listOver: list.scrollHeight - list.clientHeight,
       mainTop: main.scrollTop, mainOver: main.scrollHeight - main.clientHeight, viewport: { w: innerWidth, h: innerHeight },
       range: proc.querySelector('[data-checklist-range]')?.getAttribute('data-checklist-range') ?? '',
+      noteOver: (() => { const p = proc.querySelector<HTMLElement>('.pnote p'); return p ? p.scrollHeight - p.clientHeight : -1; })(),
+      noteMore: !!proc.querySelector('[data-procedure-note-toggle]'), noteInfo: !!proc.querySelector('[data-procedure-note-open]'),
     };
   });
 }
@@ -102,7 +106,10 @@ async function walk(page: Page, n: number, label: string, each: (m: Measure, lab
   return out;
 }
 
-function check(m: Measure, label: string, n = 8) {
+function check(m: Measure, label: string, n = 8, note = false) {
+  // 2640r1: never note text hidden without a way to it - clamped means "עוד"; at density 2 the note is behind the pager's "i"
+  if (m.noteOver > 1) expect(m.noteMore, `${label}: the clamped note offers "עוד"`).toBe(true);
+  if (note && m.noteOver < 0) expect(m.noteInfo, `${label}: the note behind the pager's "i"`).toBe(true);
   expect(m.mainTop, `${label}: the page never scrolls`).toBe(0);
   expect(m.mainOver, `${label}: main has nothing to scroll`).toBeLessThanOrEqual(1);
   expect(m.panelOver, `${label}: the panel has nothing hidden`).toBeLessThanOrEqual(1);
@@ -131,7 +138,7 @@ test.describe('alarm procedure: the checklist is paged, never clipped', () => {
           const scr = await open(page, lang, steps, c.note, s.w);
           expect(await remeasures(page), 'the checklist settles: no measure triggers another').toBe(0);
           const label = `${c.name} ${lang} ${s.w}x${s.h}`;
-          const pages = await walk(page, steps.length, label, (m, l) => check(m, l, steps.length));
+          const pages = await walk(page, steps.length, label, (m, l) => check(m, l, steps.length, !!c.note));
           const seen = new Set(pages.flatMap((m) => m.rows.map((r) => r.id)));
           const ranges = pages.map((m) => m.range).filter(Boolean);
           console.log(`[alarm-procedure layout] ${label}: ${pages.map(bottoms).join(' | ')}`);

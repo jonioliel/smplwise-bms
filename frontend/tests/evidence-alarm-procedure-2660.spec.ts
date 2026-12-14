@@ -12,6 +12,15 @@ import { LONG_NOTE, install, remeasures, worstSteps } from './alarm-procedure-mo
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/evidence/alarm-procedure-2660');
 const shot = (page: Page, name: string) => page.screenshot({ path: path.join(OUT, `${name}-${test.info().project.name}.png`) });
 
+/** px of the procedure note hidden by its 2-line clamp (0: the whole note shows; -1: no note line). */
+async function noteHidden(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const proc = document.querySelector('sw-app')?.shadowRoot?.querySelector('investigate-incidents')?.shadowRoot?.querySelector('incident-procedure')?.shadowRoot;
+    const p = proc?.querySelector<HTMLElement>('.pnote p');
+    return p ? p.scrollHeight - p.clientHeight : -1;
+  });
+}
+
 /** Below 1200 px one part of the board is on screen at a time: the handling part (waits for the board first). */
 async function handlingPart(page: Page) {
   const btn = page.locator('sw-app investigate-incidents [data-part-btn="chain"]');
@@ -152,7 +161,10 @@ test.describe('alarm procedure evidence', () => {
     const list = scr.locator('[data-incident-checklist][data-measuring="false"]');
     await expect(list).toBeVisible();
     await expect(scr.locator('[data-incident-procedure-note]')).toBeVisible();
-    await expect(scr.locator('[data-procedure-note-toggle]')).toBeVisible(); // the note is clamped to 2 lines: "עוד" shows the rest
+    // the note is clamped to 2 lines and "עוד" shows the rest. 2640r1: the note of 231 characters fitted 2 lines on the tablet's
+    // one-part board (809 px wide), so no "עוד" was right there; the worst case is now the server's maximum, 300 characters
+    expect(await noteHidden(page), 'the 300-character note is longer than its 2 lines').toBeGreaterThan(1);
+    await expect(scr.locator('[data-procedure-note-toggle]')).toBeVisible();
     expect(await remeasures(page), 'the checklist settles').toBe(0);
     const pager = scr.locator('[data-checklist-pager]');
     // the phone pages them; a 1440x900 desktop has room for all 8 compact rows (the layout spec measures every size)
@@ -190,6 +202,8 @@ test.describe('alarm procedure evidence', () => {
     await handlingPart(page);
     const note = scr.locator('[data-incident-procedure-note]');
     await expect(note).toBeVisible();
+    await expect(scr.locator('[data-incident-checklist][data-measuring="false"]')).toBeVisible();
+    expect(await noteHidden(page), 'the 300-character note is longer than its 2 lines').toBeGreaterThan(1);
     await scr.locator('[data-procedure-note-toggle]').click();
     const sheet = scr.locator('[data-procedure-note-sheet]');
     await expect(sheet.locator('[data-procedure-note-full]')).toContainText('שלוש פעמים');
