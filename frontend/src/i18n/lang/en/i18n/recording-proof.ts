@@ -76,6 +76,7 @@ export const en = {
   cSubCheckOff: 'The nightly check is off, so no new certificate is issued',
   cEmpty: 'No certificate has been issued yet.',
   rSub: 'A signed certificate of each month\'s recordings: the list, the details and the PDF. To view and download only.',
+  rSubOff: 'Automatic issue is off',
   rForbidden: 'The certificates are not open to this user',
   rForbiddenHint: 'A certificate is one signed document about every camera of the installation. It opens for whoever reads the building reports of the whole installation, with no camera blocked for them.',
   cIssued: 'Issued {at}',

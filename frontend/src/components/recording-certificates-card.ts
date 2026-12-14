@@ -734,7 +734,7 @@ export class RecordingCertificatesCard extends LitElement {
 
   private subheading(d: CertList): string {
     if (!d.enabled) return rpt('cSubCheckOff');
-    if (!d.auto.on) return rpt('cSubOff');
+    if (!d.auto.on) return rpt(this.reader ? 'rSubOff' : 'cSubOff'); // a reader cannot issue by hand
     return rpt('cSubAuto', { month: monthName(d.auto.month, this.uiLang), at: dayTimeText(d.auto.at) });
   }
 

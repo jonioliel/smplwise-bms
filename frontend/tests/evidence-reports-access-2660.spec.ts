@@ -48,6 +48,7 @@ class Mock {
   /** held at some site or floor only, never at the installation */
   anyScope: string[] = [];
   refuse = false;
+  auto = true;
   calls: string[] = [];
   lastReport: Obj | null = { at: '2026-12-01T09:30:00Z', copy: 'installer', lang: 'he' };
 
@@ -96,7 +97,7 @@ class Mock {
     }
     if (p.startsWith('recording-proof/certificates') && this.refuse) return json({ code: 'forbidden', user_message: 'אין הרשאה לפעולה זו.', retryable: false, correlation_id: 't', details: { permission: 'reports.building', reason: 'camera_denied' } }, 403);
     if (p === 'recording-proof/certificates') {
-      return json({ certificates: CERT_MONTHS.map(entry), months: CERT_MONTHS, can_issue: this.perms.includes('system.configure'), enabled: true, timezone: 'Asia/Jerusalem', auto: { on: true, month: '2026-12', at: '2027-01-01T02:00:00Z' } });
+      return json({ certificates: CERT_MONTHS.map(entry), months: CERT_MONTHS, can_issue: this.perms.includes('system.configure'), enabled: true, timezone: 'Asia/Jerusalem', auto: { on: this.auto, month: '2026-12', at: '2027-01-01T02:00:00Z' } });
     }
     const m = /^recording-proof\/certificates\/(b[0-9a-f]{15})(\/pdf)?$/.exec(p);
     if (m?.[2]) {
@@ -276,6 +277,13 @@ for (const lang of ['he', 'en'] as const) {
       await expect(card.locator('[data-rc-forbidden]')).toHaveAttribute('heading', he ? 'התעודות לא פתוחות למשתמש הזה' : 'The certificates are not open to this user', { timeout: 20000 });
       await expect(card.locator('[data-rc-row]')).toHaveCount(0);
       await shot(page, `certificates-refused-${lang}-${info.project.name}`);
+    });
+
+    test('automatic issue off: the reader is not told that he can issue by hand', async ({ page }) => {
+      mock.perms = READER;
+      mock.auto = false;
+      await open(page, mock, CERTS);
+      await expect(page.locator('reports-recordings [data-rc-when]')).toHaveText(he ? 'הנפקה אוטומטית כבויה' : 'Automatic issue is off', { timeout: 20000 });
     });
 
     test('not in the menu of an operator, nor of a reader of one site only', async ({ page }, info) => {
