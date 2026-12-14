@@ -2512,5 +2512,10 @@
 "התעודה בהכנה כרגע. נסו שוב בעוד רגע.": "The certificate is being prepared. Try again shortly.",
 "אף לילה בחודש הזה לא נבדק, ולכן אין ממה להפיק תעודה.": "No night of this month was checked, so there is nothing to issue a certificate from.",
 "יותר מדי בדיקות. נסו שוב בעוד דקה.": "Too many tests. Try again in a minute.",
-"השליחה החודשית כבויה.": "The monthly delivery is off."
+"השליחה החודשית כבויה.": "The monthly delivery is off.",
+"סיכום המשמרת כבוי.": "The shift summary is off.",
+"אין הרשאה לסיכום המשמרת.": "No permission for the shift summary.",
+"אין כתובת או מספר לשליחת הבדיקה.": "There is no address or number to send the test to.",
+"אין אישור לקבלת הודעות למספר הזה.": "There is no consent to receive messages at this number.",
+"יותר מדי בדיקות. אפשר לנסות שוב מאוחר יותר.": "Too many tests. You can try again later."
 }

@@ -4,6 +4,99 @@
 /* eslint-disable */
 
 /**
+ * The editable setup and the switch: `when` a shift is handed over or every morning `at` a local hour; `unattended` = also the shifts
+ * nobody closed / the days nobody worked.
+ */
+export interface ShiftDeliveryConfig {
+  enabled: boolean;
+  when: "handover" | "morning";
+  at: string;
+  unattended: boolean;
+  email_users: string[];
+  whatsapp_users: string[];
+}
+
+export interface ShiftDeliveryCounts {
+  sent: number;
+  waiting: number;
+  failed: number;
+  skipped: number;
+}
+
+/**
+ * The last shift the automatic sending dealt with: `planned` = a message for every chosen person; `nobody` worked; `already_sent` = closed
+ * after its message had gone out; `missed` = the server was not running for too long.
+ */
+export interface ShiftDeliveryLast {
+  kind: "handover" | "morning" | "unattended";
+  from: string;
+  to: string;
+  outcome: "already_sent" | "missed" | "nobody" | "planned";
+  at: string;
+  counts: ShiftDeliveryCounts;
+  rows: ShiftDeliveryRow[];
+}
+
+/** Where the caller's own test would go: the masked e-mail, and whether a number is there with consent. */
+export interface ShiftDeliveryMe {
+  email: string | null;
+  whatsapp: "no_address" | "no_consent" | "ok";
+}
+
+/** A person who may read the summary (or one already chosen who no longer may): how he can be reached; the address only masked. */
+export interface ShiftDeliveryRecipient {
+  id: string;
+  name: string;
+  reach: "no_address" | "no_consent" | "no_permission" | "ok";
+  email_reach: "no_address" | "no_permission" | "ok";
+  email_hint: string | null;
+  roles: string[];
+}
+
+/** One person's message of the last shift, by name. */
+export interface ShiftDeliveryRow {
+  recipient: string | null;
+  channel: "email" | "whatsapp";
+  status: "failed" | "held" | "queued" | "retry" | "sent" | "skipped";
+  reason: string | null;
+  at: string | null;
+}
+
+/** The last "send me a test now". */
+export interface ShiftDeliveryTest {
+  status: "failed" | "sent";
+  reason: string | null;
+  channel: "email" | "whatsapp";
+  to: string | null;
+  at: string;
+  by: string | null;
+}
+
+/** POST /shift-handovers/delivery/test: what happened to the test message (`to` = the masked e-mail, null for WhatsApp). */
+export interface ShiftDeliveryTestAnswer {
+  status: "failed" | "sent";
+  reason: string | null;
+  channel: "email" | "whatsapp";
+  to: string | null;
+  at: string;
+}
+
+/** GET / PUT /shift-handovers/delivery. */
+export interface ShiftDeliveryView {
+  config: ShiftDeliveryConfig;
+  problems: ("email_not_configured" | "no_recipients" | "shift_off")[];
+  email_ready: boolean;
+  recipients: ShiftDeliveryRecipient[];
+  ineligible: number;
+  zone: string;
+  next_send: string | null;
+  shift_hours: number;
+  last: ShiftDeliveryLast | null;
+  last_test: ShiftDeliveryTest | null;
+  me: ShiftDeliveryMe;
+}
+
+/**
  * SHIFT-HANDOVER-2640: one handover for this reader - the window, the author, the notes, the open items handed on and the ones closed,
  * who read it; `can_read` = this reader may acknowledge it now; `summary_available` = the window's rows are still kept (the summary of
  * the window is the reader's own: GET /reports/shift).
@@ -134,6 +227,9 @@ export interface ShiftHandoverRoutes {
   "GET /api/v1/shift-handovers": ShiftHandoverPage;
   "GET /api/v1/shift-handovers/settings": ShiftHandoverSettings;
   "PUT /api/v1/shift-handovers/settings": ShiftHandoverSettings;
+  "GET /api/v1/shift-handovers/delivery": ShiftDeliveryView;
+  "PUT /api/v1/shift-handovers/delivery": ShiftDeliveryView;
+  "POST /api/v1/shift-handovers/delivery/test": ShiftDeliveryTestAnswer;
   "GET /api/v1/shift-handovers/{hid}": ShiftHandoverDetail;
   "POST /api/v1/shift-handovers": ShiftHandoverDetail;
   "POST /api/v1/shift-handovers/{hid}/read": ShiftHandoverDetail;
