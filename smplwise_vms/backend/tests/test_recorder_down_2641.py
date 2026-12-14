@@ -849,11 +849,12 @@ def test_a_long_poll_interval_does_not_stretch_the_minutes(site, monkeypatch):
     site.kill("nvr-2")
     polled.clear()
     first = site.clock.now
-    while True:
+    for _ in range(20):
         turn()
         with site.w.db.connection(mode="read") as conn:
-            if rh.counts(conn, "nvr-2"):
-                break
+            out = rh.outage(conn, "nvr-2")
+        if out is not None and out["settled"]:
+            break
     took = (site.clock.now - first).total_seconds()
     assert 300 <= took <= 420, f"the configured five minutes took {took / 60:.0f}"
     assert polled.count("nvr-2") >= 3 and polled.count("nvr-1") == 1, "the others keep their interval"
@@ -902,13 +903,26 @@ def test_the_wall_clock_goes_back_during_an_outage(site):
     assert video_evidence.view("nvr-3")["state"] == "unknown", "a proof from the future"
 
 
-def test_a_pass_that_took_long_keeps_its_own_readings(site):
+def test_a_pass_that_took_long_keeps_its_own_readings(site, monkeypatch):
     """Several recorders that do not answer make one pass longer than three short intervals; its first reading is not stale for that."""
-    st = rh.state_of("nvr-2")
-    rh.record(st, reachable=False, error="source_timeout", latency_ms=None, reading=None, now_ts=1000.0)
-    assert not rh.fresh(st, 30, 1200.0)
-    rh._PASS["took_s"] = 150.0
-    assert rh.fresh(st, 30, 1200.0)
+    with site.w.db.connection() as conn:
+        rh.save_thresholds(conn, {"interval_s": 30})
+    at = [1000.0]
+    monkeypatch.setattr(rh, "time", SimpleNamespace(monotonic=lambda: at[0]))
+    probe = rh.probe
+
+    def slow(rid, *a, **kw):
+        at[0] += 60
+        site.clock.advance(seconds=60)
+        return probe(rid, *a, **kw)
+
+    monkeypatch.setattr(rh, "probe", slow)
+    for rid in NAMES:
+        site.kill(rid)
+    rh.POLLER._tick(site.w.db, site.settings)
+    site.clock.advance(seconds=30)
+    with site.w.db.connection(mode="read") as conn:
+        assert [rid for rid in NAMES if rh.outage(conn, rid) is None] == [], "every recorder of this pass is known to be silent"
 
 
 # ------------------------------------------------------------------------------------------------ the module page

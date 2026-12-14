@@ -116,9 +116,9 @@ notifications and the cameras' status:
 | check | where | result |
 |---|---|---|
 | `tests/test_recorder_down_2641.py`, the first two tests on the code of `v2.64.0` | PC | 2 FAILED, as intended: the site's false sentence; nothing said about a second dead recorder |
-| the same file with the tests of the review round, on the reviewed code `3fa679a37` | runner | 26 FAILED, 23 passed, as intended (list below) |
+| the same file with the tests of the review round, on the reviewed code `3fa679a37` | runner | 27 FAILED, 23 passed, as intended (list below) |
 | the same file (50 tests) on the new code | runner | PASS |
-| 53 backend test files around the change (health, recorder health, notifications, media, Provision, readiness, self-heal, wire, i18n) and 4 more (owned streams, Frigate login, recording proof, camera image health) at `780052f70` | runner | PASS: 1281 tests, 0 failed (only a docstring changed in the code after it) |
+| 53 backend test files around the change (health, recorder health, notifications, media, Provision, readiness, self-heal, wire, i18n) and 4 more (owned streams, Frigate login, recording proof, camera image health) at `780052f70` | runner | PASS: 1281 tests, 0 failed (after it only a docstring of the product code and two tests of the new file changed; that file was run again: 50 passed) |
 | `ruff check smplwise` and the new test file | PC | clean |
 | `scripts/gen_wire_types.py --check` | PC | no difference |
 | frontend at `87a51d262` (no frontend file changed since `c030d1c8d`): tsc, vite build, bundle budget, eslint | runner | clean |
@@ -141,8 +141,7 @@ Failed on `3fa679a37` and pass now, by finding:
   `test_a_pass_that_took_long_keeps_its_own_readings`; 8: `test_an_old_connected_is_not_shown_as_a_state`; 9: `test_the_wall_clock_goes_back_during_an_outage`;
   10: `test_a_second_outage_gets_its_first_picture_check_at_once`
 
-`test_a_pass_that_took_long_keeps_its_own_readings` fails there only because the value it sets did not exist. `test_the_poller_thread_asks_how_long_to_wait_after_each_pass`
-was added after that run and was not run on the old code.
+`test_the_poller_thread_asks_how_long_to_wait_after_each_pass` is a test of a new parameter: it fails there because the parameter does not exist.
 
 Tests changed because the product's words or rules changed on purpose: `test_health_warn_2620` (the old sentence), `test_recorder_health` (an outage counts
 after 5 minutes and 3 checks, it was 120 s), `test_outage_run_t035` and `test_recorder_alert_link_2630` (the item names the recorder). The recording
