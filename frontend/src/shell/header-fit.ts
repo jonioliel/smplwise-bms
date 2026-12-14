@@ -1,5 +1,6 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import { DD_ROOM_EVENT } from '../components/page-actions-fit';
+import { textFontsIn } from '../design/fonts-in';
 import { DD_CHIPS, DD_COLLIDE_MS, DD_FIT_FRAMES, DD_FIT_STABLE, DD_GAP, DD_TITLE_WAIT_MS, DD_UNDER_WAIT_MS, afterTitle, ddHeader, squeezedTitle, textBox, textLines, type DdBox } from './dd-place-fit';
 
 /**
@@ -142,7 +143,7 @@ export class HeaderFit implements ReactiveController {
    * width and language. A squeezed title is a fact of the layout, not a provisional header: it falls back in the frame it was measured
    * (no DD_COLLIDE_MS wait with the wrapped title on screen), and the next visit of that route at that width starts on the own row. */
   private readonly squeezedAt = new Set<string>();
-  /** a squeezed title measured while a web font was still loading: measure again the moment the fonts are in (M3) */
+  /** a squeezed title measured while its web font was still loading: measure again the moment the fonts are in (M3) */
   private fontWait = false;
 
   /** FIX2231C-295: first paint of the hanging chips. Placements 2 and 3 are MEASURED (the floating corner's extent, the title's far edge), so
@@ -457,9 +458,9 @@ export class HeaderFit implements ReactiveController {
     const now = performance.now();
     if (!this.missSince) this.missSince = now;
     // M3: a title the chips squeezed falls back now - waiting DD_COLLIDE_MS showed it wrapped for 900 ms and then moved it (1100-1279 px,
-    // the iPad in landscape, on every visit). Only while a web font is still loading can the measure change: then it waits as before, and
-    // measures again the moment the fonts are in.
-    const fontsIn = typeof document.fonts === 'undefined' || document.fonts.status !== 'loading';
+    // the iPad in landscape, on every visit). Only while the title's own web font is still loading can the measure change: then it waits as
+    // before, and measures again the moment the fonts are in.
+    const fontsIn = !squeezed || textFontsIn([titleEl!]);
     const decided = squeezed && fontsIn;
     if (squeezed && !fontsIn && !this.fontWait) {
       this.fontWait = true;

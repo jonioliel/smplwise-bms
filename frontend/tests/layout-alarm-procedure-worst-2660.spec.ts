@@ -86,6 +86,9 @@ async function open(page: Page, lang: 'he' | 'en', steps: Step[], note: string, 
   await part.waitFor({ state: 'attached' });
   if (w < 1200) await part.click();
   await expect(scr.locator('[data-incident-checklist][data-measuring="false"]')).toBeVisible();
+  // the fonts of the rows: a page shown with the fallback font is measured once more when they are in (the panel's FONT_HOLD_MS)
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await expect(scr.locator('[data-incident-checklist][data-measuring="false"]')).toBeVisible();
   return scr;
 }
 
@@ -156,6 +159,91 @@ test.describe('alarm procedure: the checklist is paged, never clipped', () => {
     }
   }
 });
+
+// TEXTS-FLAKES-2660: the cause of the single failure of "default en 360x740" above (one measure after the checklist had settled). On a phone the
+// procedure is drawn behind its tab first: not laid out, so never measured - and it said `data-measuring="false"` all the same. The tab
+// showed the list with that mark, and the measure came with the next frame: under load the frame came late, after `open` had read "settled".
+test('a checklist shown for the first time is not settled before it was measured', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await install(page, { lang: 'en', steps: STEPS(), note: '' });
+  await page.goto('about:blank');
+  await page.goto(url('/investigate/incidents/i1'));
+  const scr = page.locator('sw-app investigate-incidents');
+  await scr.locator('[data-part-btn="chain"]').waitFor({ state: 'attached' });
+  await scr.locator('[data-incident-checklist]').waitFor({ state: 'attached' });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const shown = await page.evaluate(async () => {
+    const el = document.querySelector('sw-app')!.shadowRoot!.querySelector('investigate-incidents') as HTMLElement & { updateComplete: Promise<unknown> };
+    const list = () => el.shadowRoot!.querySelector('incident-procedure')!.shadowRoot!.querySelector<HTMLElement>('[data-incident-checklist]')!;
+    const before = list().getBoundingClientRect().height;
+    el.shadowRoot!.querySelector<HTMLElement>('[data-part-btn="chain"]')!.click();
+    await el.updateComplete; // the tab is drawn, no frame has passed yet
+    // lint-wait: ok - read before any frame on purpose: what the tab shows first
+    return { before, after: list().getBoundingClientRect().height, measuring: list().dataset.measuring };
+  });
+  expect(shown.before, 'behind the tab the list has no size').toBe(0);
+  expect(shown.after, 'the tab shows the list').toBeGreaterThan(0);
+  expect(shown.measuring, 'shown, not measured yet').toBe('true');
+  await expect(scr.locator('[data-incident-checklist][data-measuring="false"]')).toBeVisible();
+  expect(await remeasures(page), 'settled once it was measured').toBe(0);
+});
+
+/** What every painted frame showed of the checklist (read after the paint, from a message posted in the frame); equal frames once. */
+async function recordFrames(page: Page) {
+  await page.addInitScript(() => {
+    const log: { rows: number; cut: number; measuring: boolean; range: string; fonts: string }[] = [];
+    (window as unknown as { frames: typeof log }).frames = log;
+    let last = '';
+    const ch = new MessageChannel();
+    ch.port1.onmessage = () => {
+      const scr = document.querySelector('sw-app')?.shadowRoot?.querySelector('investigate-incidents')?.shadowRoot;
+      const proc = scr?.querySelector('incident-procedure')?.shadowRoot;
+      const list = proc?.querySelector<HTMLElement>('.list');
+      const box = list?.getBoundingClientRect();
+      if (list && box?.height && getComputedStyle(list).visibility === 'visible') {
+        const rows = [...list.querySelectorAll<HTMLElement>('.it')];
+        const f = { rows: rows.length, cut: Math.max(0, Math.round((rows.at(-1)?.getBoundingClientRect().bottom ?? 0) - box.bottom)), measuring: list.dataset.measuring === 'true',
+          range: proc!.querySelector('[data-checklist-range]')?.getAttribute('data-checklist-range') ?? '', fonts: document.fonts.status };
+        if (JSON.stringify(f) !== last) log.push(f);
+        last = JSON.stringify(f);
+      }
+      requestAnimationFrame(() => ch.port2.postMessage(0));
+    };
+    requestAnimationFrame(() => ch.port2.postMessage(0));
+  });
+}
+
+// TEXTS-FLAKES-2660: while a font of the rows was still on its way, the panel showed all 8 rows with the last ones cut and "1-8/8", and then jumped
+// to the right page. The fonts are held back here until the panel has shown its first page without them: that page must be a measured one.
+for (const s of [{ w: 360, h: 740 }, { w: 412, h: 915 }, { w: 1366, h: 768 }]) {
+  test(`fonts that come late: no cut row is ever shown, and the panel does not stay empty ${s.w}x${s.h}`, async ({ page }) => {
+    await page.setViewportSize({ width: s.w, height: s.h });
+    await install(page, { lang: 'en', steps: worstSteps('en'), note: LONG_NOTE });
+    let release = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route(/\.woff2(\?|$)/, async (r) => { await held; await r.continue(); });
+    await recordFrames(page);
+    await page.goto('about:blank');
+    await page.goto(url('/investigate/incidents/i1'));
+    const scr = page.locator('sw-app investigate-incidents');
+    await scr.locator('[data-part-btn="chain"]').waitFor({ state: 'attached' });
+    if (s.w < 1200) await scr.locator('[data-part-btn="chain"]').click();
+    const settled = scr.locator('[data-incident-checklist][data-measuring="false"]');
+    await expect(settled).toBeVisible(); // a font that never comes does not leave the panel empty
+    expect(await page.evaluate(() => document.fonts.status), 'the first page is shown without the fonts').toBe('loading');
+    checkRows(await measure(page), 'without the fonts');
+    release();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect(settled).toBeVisible();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    checkRows(await measure(page), 'with the fonts');
+    const frames = await page.evaluate(() => (window as unknown as { frames: { rows: number; cut: number; measuring: boolean }[] }).frames);
+    console.log(`[alarm-procedure fonts] ${s.w}x${s.h}: ${JSON.stringify(frames)}`);
+    expect(frames.length, 'frames with the list were recorded').toBeGreaterThan(0);
+    expect(frames.filter((f) => f.cut > 0 || f.measuring), 'painted frames with a cut row or before the measure').toEqual([]);
+    expect(await remeasures(page), 'settled with the fonts in').toBe(0);
+  });
+}
 
 test.describe('alarm procedure: a sweep of the panel height never cuts a row', () => {
   for (const c of CASES) {
