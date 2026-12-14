@@ -188,7 +188,7 @@ def test_a_camera_gone_mid_month_counts_until_its_last_night_and_an_excluded_one
     assert m["excluded"] == ["כניסה"] and "כניסה" not in {c["name"] for c in m["cameras"]}
     assert m["left"] == ["חניון"] and m["totals"]["cameras_left"] == 1 and m["totals"]["camera_days"] == 40
     assert m["totals"]["ok_pct"] == "100.0" and m["totals"]["clean"] is False, "every counted day fine, but a camera left: not clean"
-    he = engine.verdict_sentence(m["totals"], "he")
+    he = " ".join(engine.verdict_lines(m, "he"))
     assert he == engine.LABELS["he"]["clean_left"] and he != engine.LABELS["he"]["clean"]
     assert engine.LABELS["he"]["s_left"].format(names="חניון") in engine.doc_lines({**m, "lang": "he", "code": "C"})
 

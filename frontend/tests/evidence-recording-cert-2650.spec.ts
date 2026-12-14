@@ -21,8 +21,9 @@ const PERMS = ['video.live', 'video.playback', 'map.read', 'entity.state.read', 
 type Obj = Record<string, unknown>;
 const NAMES = ['כניסה ראשית', 'חניון תת-קרקעי', 'לובי', 'מעלית 1', 'חדר אשפה', 'גג', 'חצר אחורית', 'מבואה קומה 2', 'שער צפוני'];
 
-function camera(i: number): Obj {
-  let marks = 'O'.repeat(30);
+/** One camera of the month. PROOF-FIX-2641: `events` = it records on events, so its good days are "partly checked" (W), never "fine" (O). */
+function camera(i: number, events = i === 1): Obj {
+  let marks = (events ? 'W' : 'O').repeat(30);
   const gaps: Obj[] = [];
   const set = (d: number, m: string) => (marks = marks.slice(0, d - 1) + m + marks.slice(d));
   if (i === 0) {
@@ -41,39 +42,50 @@ function camera(i: number): Obj {
   }
   if (i === 2) for (let d = 19; d <= 23; d++) set(d, 'B');
   if (i === 3) (set(6, 'U'), set(7, 'U'));
-  if (i === 4) marks = '-'.repeat(16) + 'O'.repeat(14);
+  if (i === 4) marks = '-'.repeat(16) + (events ? 'W' : 'O').repeat(14);
   if (i === 5) (set(1, 'N'), set(2, 'N'), set(3, 'N'));
   const ins = [...marks].filter((m) => m !== '-').length;
   const ok = [...marks].filter((m) => m === 'O').length;
   const count = (m: string) => [...marks].filter((x) => x === m).length;
+  const good = ok + count('W');
   return {
     id: `c${i}`, name: NAMES[i], recorder_id: i < 6 ? 'nvr-1' : 'nvr-2', recorder: i < 6 ? 'מקליט ראשי' : 'מקליט חניון', status: 'active', excluded_now: false, left: false,
-    in_service_from: i === 4 ? '2026-11-17' : '2026-11-01', in_service_to: '2026-11-30', expect: i === 1 ? 'events' : 'continuous', days_in_service: ins,
-    days_checked: [...marks].filter((m) => 'OGBXU'.includes(m)).length, days_ok: ok, days_no_gap: ok, days_gap: count('G'), days_target_met: ins - count('B') - count('N') - count('U'),
-    days_below: count('B'), days_unknown: count('U'), days_not_checked: count('N'), recorded_s: ok * 86400, gap_s: gaps.reduce((a, g) => a + (g.s as number), 0),
+    in_service_from: i === 4 ? '2026-11-17' : '2026-11-01', in_service_to: '2026-11-30', expect: events ? 'events' : 'continuous', days_in_service: ins,
+    days_checked: [...marks].filter((m) => 'OWGBXU'.includes(m)).length, days_ok: ok, days_weaker: count('W'), days_no_gap: good, days_gap: count('G'), days_target_met: ins - count('B') - count('N') - count('U'),
+    days_below: count('B'), days_unknown: count('U'), days_not_checked: count('N'), recorded_s: good * 86400, gap_s: gaps.reduce((a, g) => a + (g.s as number), 0),
     gaps_count: gaps.length, gaps_capped: false, longest_gap_s: Math.max(0, ...gaps.map((g) => g.s as number)), gaps, gaps_more: 0, target_days: 14,
     days_kept_last: i === 2 ? 12.1 : 21.3, days_kept_min: i === 2 ? 11.6 : 20.1, oldest_at: '2026-11-09T22:00:00Z', oldest_local: '2026-11-10', oldest_checked_day: '2026-11-30',
-    ok_pct: (Math.floor((ok * 1000) / ins) / 10).toFixed(1), marks,
+    ok_pct: (Math.floor((ok * 1000) / ins) / 10).toFixed(1), marks, days_events: count('W'), days_filling: 0,
   };
 }
 
 const CAMS = NAMES.map((_, i) => camera(i));
+const totalsOf = (cams: Obj[]) => {
+  const n = (k: string) => cams.reduce((a, c) => a + (c[k] as number), 0);
+  return { cameras: cams.length, camera_days: n('days_in_service'), ok_days: n('days_ok'), gaps: n('gaps_count'), gap_s: n('gap_s'), below_days: n('days_below'), unknown_days: n('days_unknown'), not_checked_days: n('days_not_checked'), events_days: n('days_events'), weaker_days: n('days_weaker') };
+};
 const sum = (k: string) => CAMS.reduce((a, c) => a + (c[k] as number), 0);
-const TOT = { cameras: CAMS.length, camera_days: sum('days_in_service'), ok_days: sum('days_ok'), gaps: sum('gaps_count'), gap_s: sum('gap_s'), below_days: sum('days_below'), unknown_days: sum('days_unknown'), not_checked_days: sum('days_not_checked') };
+const TOT = totalsOf(CAMS);
 const PCT = (Math.floor((TOT.ok_days * 1000) / TOT.camera_days) / 10).toFixed(1);
-const LIST_TOTALS = { ...TOT, ok_pct: PCT, clean: false };
+const LIST_TOTALS = { ...TOT, ok_pct: PCT, clean: false, result: 'problem' };
+// PROOF-FIX-2641: a building that records on motion, a month in which nothing was wrong - and gaps within the day were never checked
+const PARTLY_ID = 'a000000000000006';
+const PARTLY = [6, 7, 8].map((i) => camera(i, i !== 8));
+const PARTLY_TOT = totalsOf(PARTLY);
+const PARTLY_PCT = (Math.floor((PARTLY_TOT.ok_days * 1000) / PARTLY_TOT.camera_days) / 10).toFixed(1);
 
 const entry = (id: string, month: string, over: Obj = {}): Obj => ({
   id, month, first_day: `${month}-01`, last_day: month === '2026-11' ? '2026-11-30' : `${month}-31`, complete: true, trigger: 'auto', issued_at: '2026-12-01T05:00:00Z',
   issued_by: null, code: '7K3M-Q9XP-2D4F-8HJT', kid: '1a2b3c4d5e6f7a8b', newest: true, valid: true, problem: null, totals: LIST_TOTALS, ...over,
 });
 const HISTORY: Obj[] = [
-  entry('a000000000000001', '2026-12', { first_day: '2026-12-01', last_day: '2026-12-12', complete: false, trigger: 'manual', issued_by: 'מנהל', issued_at: '2026-12-13T08:10:00Z', code: 'Q2W8-JN4R-6TZB-1MXA', totals: { ...LIST_TOTALS, camera_days: 108, ok_days: 108, gaps: 0, gap_s: 0, below_days: 0, unknown_days: 0, not_checked_days: 0, ok_pct: '100.0', clean: true } }),
+  entry('a000000000000001', '2026-12', { first_day: '2026-12-01', last_day: '2026-12-12', complete: false, trigger: 'manual', issued_by: 'מנהל', issued_at: '2026-12-13T08:10:00Z', code: 'Q2W8-JN4R-6TZB-1MXA', totals: { ...LIST_TOTALS, camera_days: 108, ok_days: 108, gaps: 0, gap_s: 0, below_days: 0, unknown_days: 0, not_checked_days: 0, events_days: 0, weaker_days: 0, ok_pct: '100.0', clean: true, result: 'clean' } }),
   entry('a000000000000002', '2026-11'),
-  entry('a000000000000003', '2026-11', { newest: false, trigger: 'manual', issued_by: 'מנהל', issued_at: '2026-12-01T03:00:00Z', code: 'H6C3-0PVE-K8S2-RD5N', totals: { ...LIST_TOTALS, not_checked_days: 5 } }),
-  entry('a000000000000004', '2026-10', { last_day: '2026-10-31', code: 'M1N9-7XQK-3VBT-J2PF', totals: { ...LIST_TOTALS, ok_pct: '99.6', gaps: 1, not_checked_days: 0 } }),
+  entry('a000000000000003', '2026-11', { newest: false, trigger: 'manual', issued_by: 'מנהל', issued_at: '2026-12-01T03:00:00Z', code: 'H6C3-0PVE-K8S2-RD5N', totals: { ...LIST_TOTALS, gaps: 0, gap_s: 0, not_checked_days: 5 } }),
+  entry('a000000000000004', '2026-10', { last_day: '2026-10-31', code: 'M1N9-7XQK-3VBT-J2PF', totals: { ...LIST_TOTALS, ok_pct: '99.6', gaps: 1, not_checked_days: 0, events_days: null, weaker_days: 0 } }), // issued by 2.64.0: not counted
   // a stored row changed after it was issued: the server's integrity check fails it, so no numbers and no PDF (review 13.12 H2)
   entry('a000000000000005', '2026-09', { last_day: '2026-09-30', code: 'T4KD-8W2N-PQ6R-0ZB3', valid: false, problem: 'model_changed', totals: null }),
+  entry(PARTLY_ID, '2026-08', { last_day: '2026-08-30', code: 'R5VN-2HXC-9K7D-E1WM', totals: { ...PARTLY_TOT, ok_pct: PARTLY_PCT, clean: false, result: 'partial' } }),
 ];
 /** the October certificate: the gate camera was excluded from the check on 20.11 (review 13.12 M1) */
 const LEFT_ID = 'a000000000000004';
@@ -83,7 +95,8 @@ function detail(id: string): Obj {
   const e = HISTORY.find((h) => h.id === id) ?? HISTORY[1];
   if (!e.valid) return { ...e, qr: null, public_key: null, signature: { valid: false, known: true, retired: false }, files: [], model: null };
   const left = id === LEFT_ID;
-  const cams = left ? CAMS.map((c) => (c.id === 'c8' ? { ...c, status: 'excluded', left: true, in_service_to: '2026-11-20', marks: 'O'.repeat(20) + '-'.repeat(10) } : c)) : CAMS;
+  const partly = id === PARTLY_ID;
+  const cams = partly ? PARTLY : left ? CAMS.map((c) => (c.id === 'c8' ? { ...c, status: 'excluded', left: true, in_service_to: '2026-11-20', marks: 'O'.repeat(20) + '-'.repeat(10) } : c)) : CAMS;
   return {
     ...e, qr: QR, public_key: 'mJ0q1A7Zr1QWb3m9Yxj3n1QeUe7mK3mS2b3G1a9xY0E=', signature: { valid: true, known: true, retired: false },
     files: [{ lang: 'he', sha256: 'f'.repeat(64), bytes: 98437, created_at: '2026-12-01T05:01:00Z' }],
@@ -91,7 +104,7 @@ function detail(id: string): Obj {
       schema: 'smplwise-recording-certificate/1', id, trigger: e.trigger, month: '2026-11', zone: 'Asia/Jerusalem', first_day: '2026-11-01', last_day: '2026-11-30', days: 30,
       complete: true, issued_at: e.issued_at, site: 'מגדל הדוגמה', installer: { name: 'מתקין לדוגמה', contact: '03-0000000' },
       rules: { required_days: 14, gap_min: 30, check_hour: 4, slack_days: 0.25, enabled: true },
-      totals: { ...TOT, recorders: 2, checked_days: sum('days_checked'), ok_pct: PCT, gap_days: sum('days_gap'), target_met_days: sum('days_target_met'), cameras_all_ok: 4, cameras_with_gaps: 2, cameras_below: 1, cameras_left: left ? 1 : 0, clean: false, target_min: 14, target_max: 14 },
+      totals: { ...TOT, ...(e.totals as Obj), recorders: 2, checked_days: sum('days_checked'), gap_days: sum('days_gap'), target_met_days: sum('days_target_met'), cameras_all_ok: 4, cameras_with_gaps: 2, cameras_below: 1, cameras_left: left ? 1 : 0, target_min: 14, target_max: 14 },
       recorders: [], cameras: cams, excluded: ['מצלמת בדיקה'], left: left ? ['שער צפוני'] : [],
     },
   };
@@ -243,7 +256,7 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     const card = page.locator('recording-certificates-card');
     await expect(card.locator('[data-rc-history]')).toBeVisible({ timeout: 20000 });
     const rows = card.locator('[data-rc-row]');
-    await expect(rows).toHaveCount(5);
+    await expect(rows).toHaveCount(6);
     await expect(card.locator('[data-rc-row="a000000000000002"] [data-rc-pct]')).toHaveText(`${PCT}%`);
     await expect(card.locator('[data-rc-row="a000000000000002"]')).toHaveAttribute('data-rc-tone', 'stale');
     await expect(card.locator('[data-rc-row="a000000000000001"]')).toHaveAttribute('data-rc-tone', 'recorded');
@@ -251,6 +264,21 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     await expect(card.locator('[data-rc-row="a000000000000003"] [data-rc-replaced]')).toHaveAttribute('label', 'יש תעודה חדשה יותר');
     await expect(card.locator('[data-rc-row="a000000000000003"] [data-rc-notchecked]')).toHaveText('5 ימים לא נבדקו');
     await expect(card.locator('[data-rc-row="a000000000000002"] [data-rc-gaps]')).toHaveText(`${TOT.gaps} חורים`);
+    // PROOF-FIX-2641: "no gaps" is said only when every night was checked for gaps within the day
+    const weak = (id: string) => card.locator(`[data-rc-row="${id}"] [data-rc-weak]`);
+    await expect(card.locator('[data-rc-row="a000000000000001"] [data-rc-gaps]')).toHaveText('בלי חורים');
+    await expect(weak('a000000000000001')).toHaveCount(0);
+    await expect(weak('a000000000000002')).toHaveText(`ב־${TOT.events_days} ימי מצלמה לא נבדקו חורים בתוך היום`);
+    await expect(card.locator('[data-rc-row="a000000000000003"] [data-rc-gaps]')).toHaveCount(0);
+    await expect(weak('a000000000000003')).toHaveText(`ב־${TOT.events_days} ימי מצלמה לא נבדקו חורים בתוך היום`);
+    await expect(weak('a000000000000004')).toHaveText('בחלק מהימים לא נבדקו חורים בתוך היום');
+    // a month that was only partly checked is neither green nor an alarm, and its share says "fully checked" (review of PROOF-FIX-2641, 1)
+    const part = card.locator(`[data-rc-row="${PARTLY_ID}"]`);
+    await expect(part).toHaveAttribute('data-rc-tone', 'neutral');
+    await expect(part.locator('[data-rc-pct]')).toHaveText(`${PARTLY_PCT}%`);
+    await expect(part).toContainText(`${PARTLY_TOT.ok_days} מתוך ${PARTLY_TOT.camera_days} ימי מצלמה נבדקו במלואם והיו תקינים`);
+    await expect(part.locator('[data-rc-gaps]')).toHaveCount(0);
+    await expect(weak(PARTLY_ID)).toHaveText(`ב־${PARTLY_TOT.weaker_days} ימי מצלמה לא נבדקו חורים בתוך היום`);
     // the label and the code never part at a line end (one box), the code an LTR isolate
     expect(await card.locator('[data-rc-row="a000000000000002"] [data-rc-code]').evaluate((e) => e.parentElement!.getClientRects().length)).toBe(1);
     await expect(card.locator('[data-rc-row="a000000000000002"] [data-rc-code]')).toHaveText('7K3M-Q9XP-2D4F-8HJT');
@@ -279,6 +307,7 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     expect(await dlg.locator('[data-rc-detail-code]').evaluate((e) => e.parentElement!.getClientRects().length)).toBe(1);
     await expect(dlg.locator('[data-rc-sig]')).toContainText('1a2b3c4d5e6f7a8b');
     await expect(dlg.locator('[data-rc-excluded]')).toHaveText('הוחרגו מהבדיקה: מצלמת בדיקה');
+    await expect(dlg.locator('[data-rc-weak-note]')).toHaveText(`ב־${TOT.events_days} ימי מצלמה לא נבדקו חורים בתוך היום`);
     const cams = dlg.locator('[data-rc-camera]');
     const toPage = (n: number) =>
       dlg.locator('[data-rc-cam-pager]').evaluate((el, pg) => el.dispatchEvent(new CustomEvent('page-change', { detail: { page: pg }, bubbles: true, composed: true })), n);
@@ -375,6 +404,32 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     const last = phone ? 9 : 3;
     await dlg.locator('[data-rc-cam-pager]').evaluate((el, pg) => el.dispatchEvent(new CustomEvent('page-change', { detail: { page: pg }, bubbles: true, composed: true })), last);
     await expect(dlg.locator('[data-rc-camera="c8"]')).toContainText('הוחרגה מהבדיקה · עד 20.11.2026');
+  });
+
+  test('PROOF-FIX-2641: the details of a partly checked month - a mark of its own, a neutral share, no "no gaps"', async ({ page }, info) => {
+    const phone = info.project.name === 'mobile';
+    await open(page, '/system/storage');
+    const card = page.locator('recording-certificates-card');
+    await expect(card.locator('[data-rc-history]')).toBeVisible({ timeout: 20000 });
+    await card.locator(`[data-rc-row="${PARTLY_ID}"] [data-rc-details]`).click();
+    const dlg = card.locator('[data-rc-detail]');
+    await expect(dlg.locator('[role="dialog"]')).toBeVisible();
+    await settle(page);
+    const kpis = dlg.locator('[data-rc-kpis]');
+    await expect(kpis.locator('.kpi').first()).toHaveAttribute('data-tone', 'neutral');
+    await expect(kpis).toContainText('נבדקו במלואם ותקינים');
+    await expect(kpis).toContainText('חורים שנמצאו');
+    await expect(dlg.locator('.legend')).toContainText('נבדק חלקית');
+    // the cameras that were partly checked come first; their strip has the mark, and "no gaps" is not said about them
+    const first = dlg.locator('[data-rc-camera]').first();
+    await expect(first.locator('[data-rc-strip]')).toHaveAttribute('data-rc-strip', 'W'.repeat(30));
+    await expect(first.locator('[data-rc-nogaps]')).toHaveText('לא היה יום שלם בלי הקלטה');
+    // the mark is told from "fine" and from "unknown" by its colour, not only by its tip
+    const colour = (m: string) => dlg.locator(`.legend .sq[data-m="${m}"]`).evaluate((e) => getComputedStyle(e).backgroundColor);
+    const seen = [await colour('W'), await colour('O'), await colour('U'), await colour('G')];
+    expect(new Set(seen).size).toBe(4);
+    expect(await dlg.evaluate((d) => { const b = d.shadowRoot!.querySelector('.body') as HTMLElement; return b.scrollHeight - b.clientHeight; })).toBeLessThanOrEqual(1);
+    await dialogShot(page, `details-partly-${info.project.name}`, phone);
   });
 
   test('the details never scroll: a low desktop window takes fewer cameras per page; a phone URL bar does not reset the page', async ({ page }, info) => {

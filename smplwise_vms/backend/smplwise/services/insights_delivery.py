@@ -710,7 +710,10 @@ def whatsapp_text(model: dict[str, Any]) -> str:
     foot = "הדוח המלא (PDF) זמין ב-Arx." if lang == "he" else "The full PDF report is available in Arx."
     lines = [f'{L["title"]} · ⁦{model["month"]}⁩']
     signs = _signs_ltr(lang)  # after `clean`, which strips every bidi mark
-    lines += [f'{clean(x["title"], 30)}: {signs(clean(x["text"], 120))}' for x in model["data"].get("summary") or []]
+    lines += [f'{clean(x["title"], 30)}: {signs(clean(x["text"], 160))}' for x in model["data"].get("summary") or []]
+    unmeasured = rep.unmeasured_parts(model)  # PROOF-FIX-2641: no night of the month was checked - said, never "nothing to report"
+    if unmeasured:
+        lines.append(f"{clean(unmeasured[0], 30)}: {clean(unmeasured[1], 120)}")
     quiet = rep.nothing_line(model)  # owner 13.12: the empty sections in one short line, never one line each
     if quiet:
         lines.append(clean(quiet, 200))
@@ -733,6 +736,9 @@ def email_message(model: dict[str, Any], link_base: str = "", pdf: bytes | None 
     summary = model["data"].get("summary") or rep.summary(model["data"], lang)
     signs = _signs_ltr(lang)
     rows = [(x["title"], signs(x["text"])) for x in summary]
+    unmeasured = rep.unmeasured_parts(model)  # PROOF-FIX-2641: no night of the month was checked - said, never "nothing to report"
+    if unmeasured:
+        rows.append(unmeasured)
     quiet = rep.nothing_parts(model)  # owner 13.12: the sections with nothing to report, named once in one short line at the end
     if quiet:
         rows.append(quiet)

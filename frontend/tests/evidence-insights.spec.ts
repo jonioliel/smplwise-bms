@@ -13,7 +13,7 @@ const NOW = Date.parse('2026-10-23T10:00:00Z');
 const at = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString();
 
 const SECS = ['summary', 'tickets', 'costs', 'energy', 'water', 'elevators', 'generator', 'temperature', 'doors', 'incidents', 'cameras', 'uptime', 'recording', 'waste'];
-const model = (o: { lang?: string; month?: string; omitted?: { section: string; reason: string }[]; empty?: boolean } = {}) => {
+const model = (o: { lang?: string; month?: string; omitted?: { section: string; reason: string }[]; empty?: boolean; recording?: Record<string, unknown> } = {}) => {
   const omitted = o.omitted ?? [{ section: 'elevators', reason: 'module_off' }, { section: 'cameras', reason: 'not_permitted' }];
   const off = new Set(omitted.map((x) => x.section));
   const data: Record<string, unknown> = {
@@ -37,12 +37,18 @@ const model = (o: { lang?: string; month?: string; omitted?: { section: string; 
     // REPORTS-FLAKES-2641: the recording proof (recording_proof.month_summary)
     recording: { month: '2026-09', timezone: 'Asia/Jerusalem', first_day: '2026-09-01', last_day: '2026-09-30', required_days: 14, gap_min: 30,
       cameras: [
-        { id: 'c1', name: 'חניון מזרח', days_checked: 30, days_ok: 28, days_gap: 2, days_unknown: 0, recorded_s: 2_541_600, gap_s: 27_000, gaps: 3, longest_gap_s: 14_400, days_kept_min: 16.2, days_kept_last: 17, target_days: 14, below_days: 0 },
-        { id: 'c2', name: 'יציאה לגג', days_checked: 29, days_ok: 29, days_gap: 0, days_unknown: 0, recorded_s: 2_505_600, gap_s: 0, gaps: 0, longest_gap_s: 0, days_kept_min: 11.5, days_kept_last: 12.8, target_days: 14, below_days: 6 },
-        { id: 'c3', name: 'לובי', days_checked: 30, days_ok: 30, days_gap: 0, days_unknown: 0, recorded_s: 2_592_000, gap_s: 0, gaps: 0, longest_gap_s: 0, days_kept_min: 18, days_kept_last: 18.4, target_days: 14, below_days: 0 }],
-      totals: { cameras: 3, days: 30, gaps: 3, gap_s: 27_000, below: 1, unknown_days: 1, clean: false } },
+        { id: 'c1', name: 'חניון מזרח', days_checked: 30, days_ok: 28, days_gap: 2, days_unknown: 0, recorded_s: 2_541_600, gap_s: 27_000, gaps: 3, longest_gap_s: 14_400, days_kept_min: 16.2, days_kept_last: 17, target_days: 14, below_days: 0, events_days: 0 },
+        { id: 'c2', name: 'יציאה לגג', days_checked: 29, days_ok: 29, days_gap: 0, days_unknown: 0, recorded_s: 2_505_600, gap_s: 0, gaps: 0, longest_gap_s: 0, days_kept_min: 11.5, days_kept_last: 12.8, target_days: 14, below_days: 6, events_days: 0 },
+        { id: 'c3', name: 'לובי', days_checked: 30, days_ok: 30, days_gap: 0, days_unknown: 0, recorded_s: 2_592_000, gap_s: 0, gaps: 0, longest_gap_s: 0, days_kept_min: 18, days_kept_last: 18.4, target_days: 14, below_days: 0, events_days: 0 }],
+      totals: { cameras: 3, days: 30, gaps: 3, gap_s: 27_000, below: 1, unknown_days: 1, clean: false, events_days: 0, filling: 0 } },
     waste: { minutes: { empty_room: 1110, after_hours: 850 }, top: [{ key: 'a', kind: 'empty_room', name: 'מזגן', area: 'חדר ישיבות', floor: 'קומה 2', domain: 'climate', minutes: 165, segments: 1, longest_min: 165, first_at: at(900), last_at: at(735) }], anomalies: 1, anomaly_top: [{ key: 'n', kind: 'energy', name: 'מונה ראשי', night: '2026-10-20', from: at(3000), to: at(2600), kwh: 14.2, baseline_kwh: 8.1, ratio: 1.75, baseline_nights: 4 }] },
   };
+  if (o.recording) {
+    const rec = data.recording as { totals: object; cameras: { gaps: number; events_days: number }[] };
+    Object.assign(rec.totals, o.recording);
+    rec.cameras[0].gaps = 0;
+    rec.cameras[0].events_days = Number(o.recording.events_days ?? 0);
+  }
   const shown = SECS.filter((s) => !off.has(s));
   for (const s of off) delete data[s];
   if (o.empty) return { v: 1, lang: o.lang ?? 'he', month: o.month ?? '2026-09', zone: 'Asia/Jerusalem', from: 0, to: 1, generated: Math.floor(NOW / 1000), sections: [], omitted: [], data: {}, digest: 'e', filename: 'f.pdf' };
@@ -80,6 +86,8 @@ const ENTITIES = [ent('binary_sensor.back', 'דלת אחורית', 'binary_senso
 interface Mock { calls: { method: string; path: string; body: unknown }[]; }
 interface MockOpts { canEnable?: boolean; emailReady?: boolean; status?: Record<string, boolean>; report?: 'ok' | 'empty' | 'error' | 'off' | 'slow'; doors?: 'ok' | 'empty' | 'off'; saveError?: boolean; pdf?: number; perms?: string[];
   enabled?: boolean; log?: boolean | 'more'; testAnswer?: 'sent' | 'text' | 'failed' | 'rate'; held?: boolean; unknown?: number; omitted?: { section: string; reason: string }[];
+  /** PROOF-FIX-2641: other totals of the recording section */
+  recording?: Record<string, unknown>;
   /** re-review M3: the build has the recording certificate; the caller may turn its switch on (reports.building) */
   cert?: boolean; canCert?: boolean }
 
@@ -186,7 +194,7 @@ async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
       if (o.report === 'error') return err(route, 500, 'internal', 'שגיאה');
       if (o.report === 'slow') await new Promise((r) => setTimeout(r, 1500));
       const lang = u.searchParams.get('lang') ?? 'he';
-      return json(route, model({ lang, month: u.searchParams.get('month') ?? '2026-09', empty: o.report === 'empty', omitted: o.omitted }));
+      return json(route, model({ lang, month: u.searchParams.get('month') ?? '2026-09', empty: o.report === 'empty', omitted: o.omitted, recording: o.recording }));
     }
     if (p === 'reports/building.pdf') {
       if (o.pdf) return err(route, o.pdf, 'pdf_render_failed', 'לא ניתן להפיק את הדוח כרגע.');
@@ -400,6 +408,31 @@ test('REPORTS-FLAKES-2641: the recording proof is drawn and can be left out of t
   const pdf = decodeURIComponent(m.calls.find((c) => c.path.startsWith('reports/building.pdf'))?.path ?? '');
   expect(pdf).toContain('uptime');
   expect(pdf).not.toContain('recording');
+});
+
+// PROOF-FIX-2641: the preview's words are the PDF's (the two packs are compared by tests/test_recording_proof_review_2641.py)
+test('PROOF-FIX-2641: partly checked nights, unknown nights and a recorder still filling are said in the preview too', async ({ page }, info) => {
+  await install(page, { recording: { cameras: 3, days: 30, gaps: 0, gap_s: 0, below: 1, unknown_days: 3, clean: false, events_days: 11, filling: 1 } });
+  await page.goto(url('/tickets/reports/building'));
+  const sec = page.locator('[data-report-doc] [data-sec="recording"]');
+  await expect(sec.locator('[data-rec-note="weaker"]')).toHaveText('11 לילות נבדקו חלקית, כהקלטה לפי אירועים: נבדק רק שלא היה יום שלם בלי הקלטה, ולא חורים בתוך היום.');
+  await expect(sec.locator('[data-rec-note="filling"]')).toHaveText('מתחת ליעד כי המקליט עדיין מתמלא (הוא חדש, ויש מקום בדיסק): 1 מצלמות.');
+  await expect(sec.locator('[data-rec-clean]')).toHaveCount(0);
+  // the camera whose nights were partly checked has no "0" in the gaps column, the others keep it
+  await expect(sec.locator('[data-preview-table="recording"]')).toContainText('נבדק חלקית');
+  await expect(sec).toContainText('לילות לא ידועים');
+  await sec.scrollIntoViewIfNeeded();
+  expect(await sec.evaluate((s) => s.scrollWidth - s.clientWidth)).toBeLessThanOrEqual(1);
+  await sec.screenshot({ path: info.outputPath('recording-notes.png') });
+});
+
+test('PROOF-FIX-2641: the proof is on and no night was checked - one sentence, never "nothing to report"', async ({ page }) => {
+  await install(page, { omitted: [{ section: 'recording', reason: 'no_night' }] });
+  await page.goto(url('/tickets/reports/building'));
+  await expect(page.locator('[data-report-doc] [data-sec="uptime"]')).toBeVisible();
+  await expect(page.locator('[data-sec="recording"]')).toHaveCount(0);
+  await expect(page.locator('[data-omitted-row="recording"]')).toContainText('לא נבדק אף לילה בחודש הזה');
+  await expect(page.locator('[data-nothing]')).toHaveCount(0);
 });
 
 test('REPORTS-FLAKES-2641: the proof switched off - an empty section like the others: no row, no box, one name in the closing line', async ({ page }) => {
