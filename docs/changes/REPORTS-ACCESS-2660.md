@@ -97,9 +97,10 @@ On the branch, merged with `7affcd666`:
 | wire types, design ratchet, wire ratchet, strict-request ratchet, ruff | runner | no count above its baseline; clean |
 | tsc (app and tests), eslint, unused exports, lazy tags, build, bundle budget | runner | all exit 0 |
 | unit lane, all files (6690 tests), before the header fix | PC | 6654 passed, 34 skipped, 2 failed, both from this row: the new page did not keep the start of its header free for the section chips (`unit-lead-reserve`, a real fault, fixed); `unit-tickets-naming` expected that nobody without a ticket permission sees the area (changed on purpose, see below) |
-| after it: the files of those two tests, this row's unit file and the catalogue ratchet | PC | 25 passed |
+| after it: the files of those two tests, this row's unit file and the catalogue ratchet | runner and PC | 25 passed on each |
+| after it: this row's evidence file, `layout-dd-place`, `layout-header-logo-295`, three sizes | runner | 275 passed, 16 skipped |
 | after it: this row's evidence file on a new build, three sizes, two languages | PC | 38 passed, 4 skipped (menu rows and section chips do not exist on the phone) |
-| after it: tsc (app and tests), eslint, build | PC | exit 0 |
+| after it: tsc (app and tests), eslint, build; on the runner also unused exports, lazy tags and the bundle budget | runner and PC | exit 0 |
 | evidence and page-fit specs: this row's, handover, certificates, insights, the two no-scroll suites, overview pages, tickets overview; desktop 1440x900, tablet 1024x768, phone 390x844 | runner | 285 passed, 195 skipped (specs that run on one size only) |
 | the same evidence after the wording fix, with the recording proof and the pixel specs of the service module and the glass bridge | runner | 107 passed, 16 skipped; no baseline changed |
 
@@ -117,8 +118,7 @@ One ratchet was raised, and it needs the lead's eye: `docs/i18n/EN_RATCHET.json`
 Pictures: `docs/evidence/REPORTS-ACCESS-2660/` - the card, its dialog, the list, one certificate and the refusal, each in Hebrew and English on the
 three sizes (30 files), all looked at. On the phone a page holds three certificates, on the tablet and the desktop six.
 
-NOT_RUN: the files of the header fix on the runner (queued behind the release gate; they ran on the PC); the whole unit lane a second time after
-the fix; a release gate on this branch; a real add-on, a real recorder, a real phone; the light and dark variants beyond the default one; the
+NOT_RUN: the whole unit lane a second time after the header fix (its two red files and this row's ran again); a release gate on this branch; a real add-on, a real recorder, a real phone; the light and dark variants beyond the default one; the
 Arabic and Russian texts (they fall back to the Hebrew, as the rest of these screens).
 
 ## 5. Open questions (the recommendation first; it is what was built)
