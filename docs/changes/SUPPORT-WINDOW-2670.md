@@ -10,7 +10,7 @@ A site's manager gives an installer access for two hours, a day or a week, and i
 | --- | --- |
 | 1 Design (this page) | written |
 | 2 Server with tests | written, pushed; its own test file is green (39 of 39); the neighbouring tests have not finished |
-| 3 Screen | written, pushed; never compiled, linted, built or opened in a browser |
+| 3 Screen | written, pushed; the type check of the application and eslint on the touched folders are clean; never built or opened in a browser |
 
 Branch `pilot/SUPPORT-WINDOW-2670`, base `release/2641-all` (b7f874d92). Row for a January version, not for 2.64.1. Migration 0241.
 
@@ -23,12 +23,14 @@ What was run, with its result:
   ended at once, because the helper class makes `asyncio.sleep` return immediately; (e) a window that a *request* had already seen as over
   was not picked up by the closer - a real fault, corrected (`worker_due`, the `written` mark). After the corrections the
   whole file ran again on the PC: **39 of 39 passed** (23:34).
+- Front end on the PC (23:39): `tsc --noEmit -p tsconfig.json` no errors; eslint on the touched sources no findings. The specs' own type check
+  did not run.
 - Migration 0241 against an in-memory database: runs twice; a second open window, an extension, a widening and a reopening are refused.
 
 Queued on the runner at 23:35 and left to run by themselves (read `~/work/SUPPORT-WINDOW-2670-out/log.txt` first; no line there = not run):
 55 backend test files (job `be:n1`), and the type check, build, static checks, unit specs and the evidence spec on three sizes.
 
-NOT_RUN when this was written: the neighbouring backend tests, the type check, eslint, the build, the bundle budget, both new front-end specs, pictures on any
+NOT_RUN when this was written: the neighbouring backend tests, the type check of the specs, the build, the bundle budget, both new front-end specs, pictures on any
 size, pixel baselines.
 
 Exact next commands, if the queued jobs left no result (the runner script is in place: `~/work/sw2670_job.sh`; it makes the worktree `~/work/SUPPORT-WINDOW-2670`, results in
