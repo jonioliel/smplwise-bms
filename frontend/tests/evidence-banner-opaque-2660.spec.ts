@@ -80,6 +80,27 @@ async function picture(page: Page): Promise<Buffer> {
   return page.screenshot({ clip: { x: Math.ceil(x), y: Math.ceil(b.y), width: Math.floor(right - x) - 1, height: Math.floor(b.height) - 1 }, animations: 'disabled' });
 }
 
+/** Two pictures of the banner alike? The browser may round a blended pixel by one step when it paints again; what shows through a translucent
+ * fill is over a hundred. */
+async function alike(page: Page, a: Buffer, b: Buffer): Promise<boolean> {
+  if (a.equals(b)) return true;
+  const most = await page.evaluate(async (pngs) => {
+    const [p, q] = await Promise.all(
+      pngs.map(async (b64) => {
+        const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' }));
+        const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+        ctx.drawImage(bitmap, 0, 0);
+        return ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      }),
+    );
+    if (p.length !== q.length) return 255;
+    let max = 0;
+    for (let i = 0; i < p.length; i++) max = Math.max(max, Math.abs(p[i] - q[i]));
+    return max;
+  }, [a.toString('base64'), b.toString('base64')]);
+  return most <= 4;
+}
+
 async function shot(page: Page, name: string) {
   fs.mkdirSync(EVIDENCE, { recursive: true });
   await page.screenshot({ path: path.join(EVIDENCE, `${name}.png`) });
@@ -102,7 +123,7 @@ for (const skin of SELECTABLE_SKIN_IDS) {
         for (let i = 0; i < 4 && !same; i++) {
           const plain = await picture(page);
           await comb(page, true);
-          same = plain.equals(await picture(page));
+          same = await alike(page, plain, await picture(page));
           await comb(page, false);
         }
         if (!same) through.push(`${scheme} ${l}`);
@@ -116,12 +137,12 @@ test('a long page scrolled under the red banner leaves the banner as it was', as
   await serve(page, () => 'error');
   await open(page, 'domus', 'light', '/system/diagnostics?tab=media');
   await expect(page.locator('system-diagnostics [data-set-kiosk-rotate]')).toBeAttached({ timeout: 20_000 });
-  await expect(async () => expect((await picture(page)).equals(await picture(page))).toBe(true)).toPass({ timeout: 10_000 });
+  await expect(async () => expect(await alike(page, await picture(page), await picture(page))).toBe(true)).toPass({ timeout: 10_000 });
   const before = await picture(page);
   await page.locator('system-diagnostics [data-set-kiosk-rotate]').scrollIntoViewIfNeeded();
   await page.mouse.move(5, 5);
-  await expect(async () => expect((await picture(page)).equals(await picture(page))).toBe(true)).toPass({ timeout: 10_000 });
+  await expect(async () => expect(await alike(page, await picture(page), await picture(page))).toBe(true)).toPass({ timeout: 10_000 });
   const after = await picture(page);
   await shot(page, `banner-scrolled-${info.project.name}`);
-  expect(before.equals(after)).toBe(true);
+  expect(await alike(page, before, after)).toBe(true);
 });

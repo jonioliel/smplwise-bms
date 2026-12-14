@@ -206,7 +206,7 @@ test.describe('a kiosk that turns its pages', () => {
       const hour = (await asked(page, 'c2')) - before;
       console.log(`a kiosk of two pages, 15 s each, a silent camera (${how}): live sockets in an hour:`, hour);
       expect(hour).toBeGreaterThan(0);
-      expect(hour).toBeLessThanOrEqual(13 * 4);
+      expect(hour).toBeLessThanOrEqual(13 * 5); // the turn may cut a try that has only begun: it is made again at the next visit
       // the tile says why it waits, at every visit, and has its key
       await until(page, MIN, async () => (await pill(page).innerText()).includes('1/2') && (await key(page, 'kiosk-wall', 'c2').count()) === 1, 1000);
       await expect(tile(page, 'kiosk-wall', 'c2').locator('[data-player-error]')).not.toHaveText('');
