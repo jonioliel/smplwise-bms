@@ -19,6 +19,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any, Callable
 
+from ...count_form import fmt
 from ...db import get_setting
 from . import model
 
@@ -168,7 +169,7 @@ def parking(conn: sqlite3.Connection, lang: str, connected: bool) -> dict[str, s
         return _chip("parking", "off", t["na"], lang)
     if free <= 0:
         return _chip("parking", "warn", t["full"], lang)
-    return _chip("parking", "ok", t["free_1"] if free == 1 else t["free_n"].format(n=free), lang)
+    return _chip("parking", "ok", t["free_1"] if free == 1 else fmt(t["free_n"], n=free), lang)
 
 
 def gym(conn: sqlite3.Connection, lang: str, connected: bool) -> dict[str, str] | None:

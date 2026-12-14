@@ -459,7 +459,7 @@ test.describe('insights - settings', () => {
     await expect(people.locator('[data-recipient]')).toHaveCount(2);
     await expect(page.locator('[data-recipient="u3"]')).toContainText('מנהל אחזקה · צופה');
     await expect(page.locator('[data-delivery-user="u2"]')).toHaveCount(0);
-    await expect(page.locator('[data-delivery-ineligible]')).toContainText('עוד 1 משתמשים בלי הרשאה לדוח');
+    await expect(page.locator('[data-delivery-ineligible]')).toContainText('עוד משתמש אחד בלי הרשאה לדוח');
     // own e-mail: offered only with an address; the masked address is shown, never the full one
     await expect(page.locator('[data-delivery-mail-user="u3"]')).toHaveAttribute('disabled', '');
     await expect(page.locator('[data-recipient="u1"]')).toContainText('d***@example.com');

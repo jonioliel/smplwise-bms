@@ -11,6 +11,7 @@
  */
 
 import { FALLBACK_LANG, isLazyLang, langPack, type LazyLang } from './lang-packs';
+import { countOne } from '../format/count-one';
 
 export type Lang = 'he' | 'en' | 'ar' | 'ru';
 export const LANGS: readonly Lang[] = ['he', 'en', 'ar', 'ru'];
@@ -383,7 +384,7 @@ export function renderName(template: string, n: Labels | null): string {
 export function text(lang: Lang, key: Key, vars: Record<string, string | number> = {}, labels: Labels | null = null): string {
   const raw = catalogueOf(lang)[key] ?? he[key] ?? '';
   const named = renderName(raw, labels);
-  return named.replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+  return countOne(named, vars).replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
 export function isLang(value: unknown): value is Lang {

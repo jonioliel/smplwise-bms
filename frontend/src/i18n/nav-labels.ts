@@ -12,9 +12,13 @@
  * import a dictionary (a cycle would read a table before it exists). The two labels whose dictionaries this branch may not edit
  * (`i18n/he.ts`, `tickets/rfq-text.ts`) are read through `i18n/nav-label-bridges.ts`.
  */
-import { DEFAULT_TICKET_NAMES, ticketNames, tn, type TicketLang } from '../tickets/naming';
+import { DEFAULT_TICKET_NAMES, onTicketNames, ticketNames, tn, type TicketLang } from '../tickets/naming';
 // merge of main into the i18n branches (CR-I18N-CAL-ELEC-2441): the detector and the filler are core's (CR-I18N-CORE; core.ts imports nothing, so this module stays cycle-free)
-import { docLangRaw as docLang, fill, type Vars } from './core';
+import { docLangRaw as docLang, fill, setCountNames, type Vars } from './core';
+
+// TEXTS-FLAKES-2660: a count of one ("{n} {tickets}") is written with the singular of the module's name in use. naming.ts imports nothing, and
+// every text of the tickets module is read through this file, so the two meet here.
+onTicketNames(() => setCountNames([ticketNames('he'), ticketNames('en')].map((n) => ({ many: n.many, one: n.one, g: n.gender === 'm' ? 'm' : 'f' }))));
 
 type Lang2 = 'he' | 'en';
 type Lang4 = 'he' | 'en' | 'ar' | 'ru';

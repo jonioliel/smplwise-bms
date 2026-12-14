@@ -65,7 +65,7 @@ export class ElecSettingsCalendar extends ElecBase {
       const r = await fn();
       this.data = r.year === this.year ? r : await elec().getCalendar(this.year);
       const k = r.drafts_to_recalculate ?? 0;
-      this.note = k ? (k === 1 ? tr('טיוטה אחת מושפעת מהשינוי. השינוי יופיע בהן אחרי "חישוב מחדש".') : tr('{n} טיוטות מושפעות מהשינוי. השינוי יופיע בהן אחרי "חישוב מחדש".', { n: k })) : '';
+      this.note = k ? (k === 1 ? tr('טיוטה אחת מושפעת מהשינוי. השינוי יופיע אחרי "חישוב מחדש".') : tr('{n} טיוטות מושפעות מהשינוי. השינוי יופיע אחרי "חישוב מחדש".', { n: k })) : '';
     } catch (e) {
       this.error = elecErrorText(e);
     } finally {

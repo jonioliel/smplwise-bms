@@ -162,7 +162,7 @@ test.describe('the summary lines', () => {
     expect(announceSummary('תחנה, מקום או כל התחנות', 'Piper', 3)).toBe('תחנה, מקום או כל התחנות · מנוע: Piper · 3 משפטים');
     expect(callsSummary('off', 0, 0, true)).toBe('כבוי');
     expect(callsSummary('everyone', 0, 0, true)).toBe('לכל מי שרשאי לענות · כל העמדות · עם צלצול');
-    expect(callsSummary('roles', 2, 1, false)).toBe('לתפקידים נבחרים (2) · 1 עמדות · בלי צלצול');
+    expect(callsSummary('roles', 2, 1, false)).toBe('לתפקידים נבחרים (2) · עמדה אחת · בלי צלצול');
     expect(checklistSummary(3, 10)).toBe('3 מתוך 10 נבדקו');
     expect(withUnsaved('כבוי', false)).toBe('כבוי');
     expect(withUnsaved('כבוי', true)).toBe('יש שינויים שלא נשמרו · כבוי');

@@ -47,6 +47,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import ConfigDict, Field, StrictInt, StrictStr
 
+from ..count_form import counted
 from ..audit import audit
 from ..auth import current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
 from ..errors import ApiError, forbidden
@@ -395,7 +396,7 @@ def diag_permission_audit(request: Request, auth: ia.Authority = Depends(_people
     limited = diag.AUDIT_GATE.admit(station_id)
     if limited is not None:
         code, retry = limited
-        message = "בדיקת ההרשאות של העמדה עדיין רצה." if code == "diag_audit_busy" else f"העמדה נבדקה לפני רגע. אפשר לבדוק שוב בעוד {int(retry + 0.999)} שניות."
+        message = "בדיקת ההרשאות של העמדה עדיין רצה." if code == "diag_audit_busy" else f"העמדה נבדקה לפני רגע. אפשר לבדוק שוב בעוד {counted(int(retry + 0.999), 'שניות')}."
         raise ApiError(429, code, message, retryable=True, details={"retry_after_s": retry})
     emp = _employee_no(auth)
     try:

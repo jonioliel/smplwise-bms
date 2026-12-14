@@ -4,7 +4,7 @@
  * review (dev-marked). `{n}`, `{name}`, `{t}` placeholders are filled by `dwwt(key, { ... })`. Operator words only: the home platform and the
  * intercom platform are never named, and no sentence explains anything (a clean operator card).
  */
-import { docLang, registerCatalogue } from './core';
+import { docLang, fill, registerCatalogue } from './core';
 import { packTable } from './lang-packs';
 const he = {
   title: 'דלתות',
@@ -48,7 +48,7 @@ export const DWWT_DEV_MARKED: readonly DwwtLang[] = ['ar', 'ru'];
 
 export function dwwt(key: Key, vars: Record<string, string | number> = {}, lang: DwwtLang = dwwtLang()): string {
   const text = TABLES[lang][key] ?? he[key];
-  return text.replace(/\{(\w+)\}/g, (_m, k: string) => String(vars[k] ?? ''));
+  return fill(text, vars);
 }
 
 export const DWWT_KEYS = Object.keys(he) as Key[];

@@ -1027,7 +1027,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     await expect(progress).toHaveAttribute('data-done', 'false'); // the stuck light is still inside its window
     await expect(screen.locator('devices-bulk-dialog [data-bulk-result="running"]')).toContainText('5 מתוך 6 אושרו');
     const partial = screen.locator('devices-bulk-dialog [data-bulk-result="partial"]');
-    await expect(partial).toContainText('בוצע חלקית: 1 לא אושרו', { timeout: 45000 });
+    await expect(partial).toContainText('בוצע חלקית: 1 לא אושר', { timeout: 45000 });
     const missing = screen.locator('devices-bulk-dialog [data-bulk-not-confirmed] li');
     await expect(missing).toHaveCount(1);
     await expect(missing.first()).toHaveAttribute('data-entity', 'light.cr007_den_stuck');

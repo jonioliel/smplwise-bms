@@ -170,7 +170,7 @@ export class MbEnableCheck extends LitElement {
     const cut = (lines: string[]) => (f.count > lines.length && lines.length >= 4 ? [...lines.slice(0, 4), tr('ועוד {n}', { n: ltrNum(f.count - 4) })] : lines.slice(0, 4));
     switch (f.code) {
       case 'entity_cross_building':
-        return { title: tr('{n} התקנים מוצבים במפה של בניין אחד, אבל האזור שלהם ממופה לבניין אחר', { n }),
+        return { title: tr('{n} התקנים מוצבים במפה של בניין אחד, אבל האזור ממופה לבניין אחר', { n }),
           lines: cut(items.map((r) => tr('{name}: במפה של {placed}, ממופה ל{building} (אזור {area})', { name: str(r, 'name'), placed: str(r, 'placed_in'), building: str(r, 'building'), area: str(r, 'area') }))) };
       case 'reach_gain':
         return { title: tr('{n} התקנים יתווספו למי שיש לו הרשאה לבניין', { n }),
@@ -185,7 +185,7 @@ export class MbEnableCheck extends LitElement {
         return { title: tr('{n} גרסאות מיפוי הוחלו מאז ההפעלה האחרונה', { n }),
           lines: cut(items.map((r) => tr('גרסה {number} · {when} · {by}', { number: ltrNum(num(r, 'number')), when: this.when(str(r, 'created_at')), by: str(r, 'by') }))) };
       case 'stale_rows':
-        return { title: tr('{n} שורות מיפוי מצביעות על קומה או בניין שנמחקו. הן לא נחשבות.', { n }), lines: [] };
+        return { title: tr('{n} שורות מיפוי מצביעות על קומה או בניין שנמחקו. שורה כזו לא נחשבת.', { n }), lines: [] };
       default:
         return { title: f.code, lines: [] };
     }

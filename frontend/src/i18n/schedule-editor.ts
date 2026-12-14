@@ -100,7 +100,7 @@ const he = {
   impactStation: 'עמדה: {name}',
   impactDoors: 'דלתות: {doors}',
   impactNoDoors: 'לעמדה אין דלתות מנוהלות',
-  impactPeople: '{explicit} אנשים עם לוח זמנים משלהם · {implicit} לפי ברירת המחדל של העמדה · {read} נקראו',
+  impactPeople: '{explicit} אנשים עם לוח זמנים אישי · {implicit} לפי ברירת המחדל של העמדה · {read} נקראו',
   impactPeopleUnknown: 'לא ידוע כמה אנשים בעמדה (הקריאה נכשלה)',
   conflictsTitle: 'התנגשויות',
   resourceRow: '{kind} {id}: {state}',

@@ -118,7 +118,7 @@ export const en = {
   resultReadbackOk: 'Read back: version {n} is the confirmed version.',
   resultReadbackOther: 'Read back: the current version is {n}, which is not the confirmed version - someone may have changed it in the meantime.',
   resultReadbackFail: 'The settings could not be read back to verify them.',
-  resultSync: 'A sync request was sent to {n} stations. The update on the stations themselves was not verified.',
+  resultSync: 'A sync request was sent to {n} stations. The update at the station side was not verified.',
   resultNoSync: 'No station sync is needed.',
   resultChanged: 'Access updated for {n} people.',
   resultRepeated: 'The change was already saved - it was not sent again.',

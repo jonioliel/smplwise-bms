@@ -168,7 +168,7 @@ export class DevicesProtectedSwitches extends DevicesOverrideListAdmin<Protected
     return html`<sw-card heading=${head} subheading=${tr("מתגים מוגנים לא נכללים ב'כבה הכל' ובפעולות קבוצתיות. אפשר עדיין להפעיל אותם לבד, בתזמון ובאוטומציה.")} data-protected-switches>
       ${waiting
         ? html`<div class="strip" role="status" data-protected-strip>
-            <span class="grow">${tr("{n} מתגים מוצעים להגנה לפי השם או הסוג שלהם. הם נכללים ב'כבה הכל' עד שתאשרו", { n: ltrNum(waiting) })}</span>
+            <span class="grow">${tr("{n} מתגים מוצעים להגנה לפי שם או סוג. עד שתאשרו, 'כבה הכל' כולל גם מתג מוצע", { n: ltrNum(waiting) })}</span>
             <sw-button size="sm" data-protected-show @click=${() => this.setFilter({ status: 'suggested' })}>${tr('הצג')}</sw-button>
             <sw-button size="sm" variant="primary" data-protected-approve-all ?disabled=${this.busy} @click=${() => this.ask('approve', suggestedIds(rows))}>${tr('הגן על כולם')}</sw-button>
           </div>`

@@ -572,7 +572,7 @@ test.describe('notifications client: the source and channel matrix, validation',
     expect(channelStatus('webpush', s, 3)).toEqual({ state: 'on', text: '3 מכשירים רשומים' });
     expect(channelStatus('webpush', s, 0).state).toBe('off');
     expect(channelStatus('email', s, 0)).toEqual({ state: 'unconfigured', text: 'לא מוגדר' });
-    expect(channelStatus('email', { email: { ...s.email, configured: true, recipients: ['a@b.co'] } }, 0).text).toBe('1 נמענים');
+    expect(channelStatus('email', { email: { ...s.email, configured: true, recipients: ['a@b.co'] } }, 0).text).toBe('נמען אחד');
     expect(channelStatus('whatsapp', s, 0)).toEqual({ state: 'off', text: 'כבוי' });
     expect(channelStatus('whatsapp', s, 0, { enabled: true, mapped: false })).toEqual({ state: 'unconfigured', text: 'לא נבחר חשבון' });
     expect(channelStatus('whatsapp', s, 0, { enabled: true, mapped: true }).state).toBe('on');

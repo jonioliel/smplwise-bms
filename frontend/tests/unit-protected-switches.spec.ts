@@ -72,8 +72,8 @@ test.describe('protected switches: filters and sorting', () => {
 
 test.describe('protected switches: counts, range select and what an action sends', () => {
   test('the counts line carries the suggestions part only while something is suggested', () => {
-    expect(countsLine(4, ROWS, { switches: 7, protected: 1, suggested: 2, unprotected: 6 })).toBe('4 מתוך 7 מתגים · 1 מוגנים · 2 מוצעים להגנה');
-    expect(countsLine(1, [row('a')], { switches: 1, protected: 0, suggested: 0, unprotected: 1 })).toBe('1 מתוך 1 מתגים · 0 מוגנים');
+    expect(countsLine(4, ROWS, { switches: 7, protected: 1, suggested: 2, unprotected: 6 })).toBe('4 מתוך 7 מתגים · 1 מוגן · 2 מוצעים להגנה');
+    expect(countsLine(1, [row('a')], { switches: 1, protected: 0, suggested: 0, unprotected: 1 })).toBe('1 מתוך מתג אחד · 0 מוגנים');
   });
   test('the Shift range covers the rows between two clicks in the current order and skips read-only rows', () => {
     const list = [row('a'), row('b'), row('c', { alarm_managed: true }), row('d'), row('e')];
@@ -113,7 +113,7 @@ test.describe('protected switches: wording', () => {
   test('result sentences', () => {
     expect(resultLine('protect', 2, 0)).toBe('הוגנו 2 מתגים');
     expect(resultLine('approve', 5, 0)).toBe('הוגנו 5 מתגים');
-    expect(resultLine('unprotect', 1, 1)).toContain('הוסרה ההגנה מ־1 מתגים · 1 לא שונו');
+    expect(resultLine('unprotect', 1, 1)).toContain('הוסרה ההגנה ממתג אחד · 1 לא שונה');
     expect(resultLine('dismiss', 3, 0)).toBe('נדחתה ההצעה ל־3 מתגים');
   });
   test('no product names on the screen: the user-facing labels never say Home Assistant', () => {

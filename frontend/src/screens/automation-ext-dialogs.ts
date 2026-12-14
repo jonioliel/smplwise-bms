@@ -170,7 +170,7 @@ export class KavDeviceTest extends LitElement {
       if (sensitive) {
         const ok = await confirmDialog({
           heading: tr('החזרה למצב הקודם'),
-          body: tr('ההחזרה כוללת {n} פעולות רגישות (מנעול, אזעקה או צופר). הן יופעלו עכשיו באמת, בזהות שלך, ויירשמו באודיט.', { n: sensitive }),
+          body: tr('ההחזרה כוללת {n} פעולות רגישות (מנעול, אזעקה או צופר). ההפעלה אמיתית, עכשיו ובזהות שלך, ותירשם באודיט.', { n: sensitive }),
           confirmLabel: tr('החזרה למצב הקודם'),
           danger: true,
           focusCancel: true,

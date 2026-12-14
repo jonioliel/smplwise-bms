@@ -303,7 +303,7 @@ test('behaviour: demo reports and closed error sentences in Hebrew as written, i
   withLang('he', () => {
     const steps = demoSetupState(false).steps;
     expect(steps[0].title).toBe('התקנת ה־Add-on');
-    expect(steps[4].warnings[0].message).toBe('ל־1 קומות אין עדיין תוכנית מפורסמת (למשל "מרתף").');
+    expect(steps[4].warnings[0].message).toBe('לקומה אחת אין עדיין תוכנית מפורסמת (למשל "מרתף").');
     expect(steps[4].facts[2].value).toBe('מבנה א / קומת קרקע · מבנה א / קומה 1');
     expect(demoReadiness().checks[0].summary).toBe('8 מתוך 8 מצלמות מחוברות.');
     expect(closedErrorText('media_not_configured')).toBe('שירות הווידאו לא הוגדר. פנו למנהל המערכת.');

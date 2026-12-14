@@ -10,7 +10,7 @@ export const en = { title: 'Who is in the building', subtitle: 'Map · {n} insid
   unplaced: '{n} on the floor, no area', srcBeacon: 'Beacon', srcWifi: 'Wi-Fi', srcGeofence: 'Geofence', agoNow: 'now', agoMin: '{n} min ago', agoHour: '{n} h ago',
   offTitle: 'App data sharing is off', offBody: 'The screen fills once sharing is switched on in Settings, after the employee notice was sent.',
   offLink: 'Phone app settings', noPlacesTitle: 'No places yet', noPlacesBody: 'Define a geofence for the site; add beacons or Wi-Fi networks to know the floor and area.',
-  noPlacesLink: 'Define places', hiddenNote: '{n} asked not to appear and are only counted in the total', optOut: 'Do not show me on "who is in"',
+  noPlacesLink: 'Define places', hiddenNote: '{n} asked not to appear on the screen, only in the total', optOut: 'Do not show me on "who is in"',
   optOutHint: 'Counted in the total only, without a name or a floor', optOutSaved: 'Preference saved', segGeneral: 'Sharing and policy', segPlaces: 'Places',
   segScreen: 'Who-is-in screen', sitesTitle: 'Geofences', sitesSub: 'A circle around a point; the phone reports enter and exit', beaconsTitle: 'Beacons',
   beaconsSub: 'A beacon on a floor or in an area; the phone reports proximity', wifiTitle: 'Wi-Fi networks', wifiSub: 'The network name is kept as a hash only',

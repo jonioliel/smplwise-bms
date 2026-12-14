@@ -2,6 +2,7 @@ import { deepActive, holdsTab, pushLayer, removeLayer, takesEscape, trapTab } fr
 import { deepFocusables } from '../components/sw-drawer';
 import { LitElement, html, nothing, css, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { countHtml } from '../i18n/count-html';
 import { toggled } from '../components/sw-toggle';
 import '../components/sw-icon';
 import '../components/sw-segmented';
@@ -260,7 +261,7 @@ export class CalQuickCreate extends LitElement {
     if (d.repeat === 'none') return nothing;
     const start = instantAt(d.day, d.s);
     return html`<div class="rs" data-cal-qc-series><sw-icon name="refresh" size="14"></sw-icon><span class="num">${repeatSummary(d.repeat, d.count, start)}</span>
-      ${this.seriesClash === null ? nothing : this.seriesClash ? html`· <b class="bad"><span class="num">${this.seriesClash}</span> ${tr('מועדים לא פנויים')}</b>` : html`· <span>${tr('פנוי בכל המועדים')}</span>`}</div>`;
+      ${this.seriesClash === null ? nothing : this.seriesClash ? html`· <b class="bad">${countHtml(this.seriesClash, tr('מועדים לא פנויים'))}</b>` : html`· <span>${tr('פנוי בכל המועדים')}</span>`}</div>`;
   }
 
   private attendees(d: QuickDraft) {
@@ -288,7 +289,7 @@ export class CalQuickCreate extends LitElement {
       <div class="qr"><sw-icon name="user" size="16"></sw-icon><div class="qv">${this.organizer(d, ctx)}</div></div>
       <div class="qr"><sw-icon name="users" size="16"></sw-icon><div class="qv"><span class="step"><button type="button" aria-label=${tr('פחות משתתפים')} data-cal-qc-step="-1" @click=${() => this.set({ headcount: Math.max(0, d.headcount - 1) })}>−</button>
         <b class="num">${d.headcount || '—'}</b><button type="button" aria-label=${tr('יותר משתתפים')} data-cal-qc-step="1" @click=${() => this.set({ headcount: d.headcount + 1 })}>+</button></span>
-        ${cal?.capacity ? html`<span class="muted">${tr('משתתפים')} · <span class="num">${cal.capacity}</span> ${tr('מקומות')}</span>` : html`<span class="muted">${tr('משתתפים')}</span>`}</div></div>
+        ${cal?.capacity ? html`<span class="muted">${tr('משתתפים')} · ${countHtml(cal.capacity, tr('מקומות'))}</span>` : html`<span class="muted">${tr('משתתפים')}</span>`}</div></div>
       ${this.attendees(d)}
       ${this.hint ? statusLine(this.hint, cal) : nothing}
       ${this.repeatLine(d)}

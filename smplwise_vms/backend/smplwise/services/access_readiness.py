@@ -14,6 +14,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
+from ..count_form import fmt as counted_fmt
 from ..db import get_setting
 from . import access_grants as ag
 
@@ -66,7 +67,7 @@ REQUIRED = ("write_path", "revoke_proof", "whatsapp", "entrances", "approvers") 
 
 
 def _line(key: str, state: str, reason: str, **fmt: Any) -> dict[str, Any]:
-    return {"key": key, "label": LABEL[key], "state": state, "reason": reason, "text": TEXT[reason].format(**fmt) if fmt else TEXT[reason],
+    return {"key": key, "label": LABEL[key], "state": state, "reason": reason, "text": counted_fmt(TEXT[reason], **fmt) if fmt else TEXT[reason],
             "required": key in REQUIRED}
 
 

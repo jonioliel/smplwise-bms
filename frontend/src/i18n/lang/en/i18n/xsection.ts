@@ -53,7 +53,7 @@ export const en = {
   optWall: 'Wall screen at its own address (#/kiosk/synoptic)', on: 'On', off: 'Off', cantEdit: 'Changing the options needs the settings permission',
   matchLink: 'set by hand', matchMap: 'by the map', matchLevel: 'by level', matchName: 'by name', matchManual: 'areas chosen by hand', matchOf: '{floor} · {how}',
   matchNone: 'Not linked to a home-system floor', matchAmbiguous: 'Several home-system floors share this level', matchFix: 'Link',
-  matchHintOne: 'Floor {name} is not linked to a home-system floor, so it has no data.', matchHintMany: '{n} floors are not linked to a home-system floor, so they have no data.',
+  matchHintOne: 'Floor {name} is not linked to a home-system floor, so it has no data.', matchHintMany: '{n} floors are not linked to a home-system floor, so there is no data.',
   matchHintAction: 'Link the floors', noDataQuiet: 'No data', homeLinkBtn: 'Home-system link', homeLinkTitle: 'Home-system link', homeLinkSub: 'Which home-system floor and areas belong to {name}',
   homeLinkFloor: 'Home-system floor', homeLinkAuto: 'Automatic ({how})', homeLinkAutoNone: 'Automatic (no match found)',
   homeLinkAutoHint: 'Without a choice by hand: the same level (only when one such floor exists and the site has one building) or exactly the same name. Otherwise a suggestion to confirm. A map placement wins over all.', homeLinkAreas: 'Areas on the floor ({n})',

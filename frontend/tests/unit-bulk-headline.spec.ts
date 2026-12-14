@@ -25,7 +25,7 @@ test('confirmed plus sent covers the set', () => {
 test('sent entities are not counted as missing', () => {
   const h = bulkHeadline(record({ confirmed: 1, sent: 1, not_confirmed: 1, total: 3 }));
   expect(h.tone).toBe('partial');
-  expect(h.text).toBe('בוצע חלקית: 1 לא אושרו');
+  expect(h.text).toBe('בוצע חלקית: 1 לא אושר');
 });
 
 test('all confirmed still reads "בוצע"; nothing confirmed or sent reads "לא בוצע"', () => {

@@ -2908,7 +2908,7 @@ export class ExploreFloorMap extends LitElement {
           <sw-field label=${tr('שורות (קיוסק)')}><select data-save-view-rows @change=${(ev: Event) => set({ rows: Number((ev.target as HTMLSelectElement).value) })}>${[1, 2, 3, 4].map((n) => html`<option value=${n} ?selected=${n === s.rows}>${n}</option>`)}</select></sw-field>
         </div>
         <sw-toggle ?checked=${s.shared} ?disabled=${!s.canShare} label=${s.canShare ? tr('משותפת לכל המשתמשים') : tr('משותפת (דורש הרשאת ניהול משתמשים)')} data-save-view-shared @change=${(ev: CustomEvent<{ checked: boolean }>) => set({ shared: ev.detail.checked })}></sw-toggle>
-        ${denied ? html`<div class="note">${tr('{denied} מצלמות ללא הרשאת צפייה חיה לא ייכללו בתצוגה.', { denied })}</div>` : nothing}
+        ${denied ? html`<div class="note">${tr('{denied} מצלמות לא ייכללו בתצוגה: אין הרשאת צפייה חיה.', { denied })}</div>` : nothing}
         ${over ? html`<div class="note">${tr('תצוגה מכילה עד 16 מצלמות; {over} האחרונות שנבחרו לא ייכללו.', { over })}</div>` : nothing}
         <div class="note">${tr('הקיר פותח את המצלמות בפריסה אוטומטית; הקיוסק מציג {cols}×{rows} מצלמות בעמוד.', { cols: s.cols, rows: s.rows })}</div>
         ${s.error ? html`<div class="err" role="alert" data-save-view-error>${s.error}</div>` : nothing}

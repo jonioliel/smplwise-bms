@@ -147,7 +147,7 @@ test.describe('setup wizard in demo mode (fixture data, no backend)', () => {
     await expect(cam.locator('[data-step-link]')).toHaveAttribute('href', '#/explore/floors/f0/edit');
     await expect(cam.locator('[data-step-optional]')).toContainText('אופציונלי');
     await expect(page.locator('system-wizard [data-wizard-progress]')).toHaveCount(0); // every required step is done
-    await expect(page.locator('system-wizard [data-wizard-ready]')).toContainText('1 אופציונליים נותרו');
+    await expect(page.locator('system-wizard [data-wizard-ready]')).toContainText('1 אופציונלי נותר');
     await noHorizontalOverflow(page);
     await page.screenshot({ path: path.join(OUT, `wizard-demo-${testInfo.project.name}.png`), fullPage: true });
     await cam.locator('[data-check="camera"]').click();

@@ -253,7 +253,7 @@ export class TempReport extends LitElement {
 
   /** TEMPREP-295: the sample list's preview - the first rows (times in the installation's zone) and the true count; when the server will cap the
    * PDF, one line says how many are listed. Never the whole list (a month is ~43,000 minutes: the server sends only the first rows). */
-  private samplesBlock(m: ReportModel, u: ReportModel['units'][number], T: (k: TtKey) => string, _lang: 'he' | 'en') {
+  private samplesBlock(m: ReportModel, u: ReportModel['units'][number], T: (k: TtKey, vars?: Record<string, number>) => string, _lang: 'he' | 'en') {
     const sm = u.samples;
     if (!m.samples || !sm) return nothing;
     const flags = (f: number) => ([[1, 'sfDefrost'], [2, 'sfDoor'], [4, 'sfOff'], [8, 'sfOut'], [16, 'sfAlert'], [32, 'sfAvg']] as [number, TtKey][]).filter(([b]) => f & b).map(([, k]) => T(k)).join(' · ');
@@ -264,7 +264,7 @@ export class TempReport extends LitElement {
         ${sm.rows.map(([ts, v, f]) => html`<tr ?data-out=${(f & 8) > 0}><td dir="ltr">${when(ts)}</td><td dir="ltr">${deg(v)}</td><td>${flags(f)}</td></tr>`)}
         ${sm.total > sm.rows.length ? html`<tr><td colspan="3" class="hint" dir="ltr">+${sm.total - sm.rows.length}</td></tr>` : nothing}
       </tbody></table>` : html`<p class="hint">${T('repSamplesNone')}</p>`}
-      ${sm.capped ? html`<p class="capnote" role="status" data-rep-samples-cap>${T('repSamplesCap').replace('{n}', String(sm.shown)).replace('{m}', String(sm.total))}</p>` : nothing}
+      ${sm.capped ? html`<p class="capnote" role="status" data-rep-samples-cap>${T('repSamplesCap', { n: sm.shown, m: sm.total })}</p>` : nothing}
     </div>`;
   }
 
@@ -274,7 +274,7 @@ export class TempReport extends LitElement {
     const u = m.units[0];
     const s = u.stats;
     const lang = m.lang;
-    const T = (k: TtKey) => tt(k, undefined, lang);
+    const T = (k: TtKey, vars?: Record<string, number>) => tt(k, vars, lang);
     const stats: [TtKey, string][] = [['statMin', deg(s.min)], ['statMax', deg(s.max)], ['statAvg', deg(s.avg)], ['statOut', durationText(s.out_min)],
       ['tlDoor', u.door ? `${s.door_opens} · ${durationText(s.door_total_min)}` : '—'], ['alertsTitle', String(s.alarms + s.warnings)]];
     const empty = u.has_data === false || (u.has_data === undefined && s.min === null && !(u.points ?? []).length);

@@ -123,7 +123,7 @@ test('MH2-02: devices that were only sent are never "done"; the running count is
   expect(siteOffHeadline([record('a', { sent: 2, total: 2 }), record('b', { sent: 1, total: 1 })], true).text).toBe('נשלח');
   expect(siteOffHeadline([record('a', { confirmed: 2, total: 2 }), record('b', { sent: 1, total: 1 })], true).text).toBe('בוצע (חלק נשלחו ללא אישור)');
   expect(siteOffHeadline([record('a', { confirmed: 2, total: 2 }), record('b', { confirmed: 1, total: 1 })], true).text).toBe('בוצע');
-  expect(siteOffHeadline([record('a', { confirmed: 1, sent: 1, not_confirmed: 1, total: 3 })], true)).toEqual({ tone: 'partial', text: 'בוצע חלקית: 1 לא אושרו' });
+  expect(siteOffHeadline([record('a', { confirmed: 1, sent: 1, not_confirmed: 1, total: 3 })], true)).toEqual({ tone: 'partial', text: 'בוצע חלקית: 1 לא אושר' });
   expect(siteOffHeadline([record('a', { confirmed: 1, accepted: 2, total: 3 }, false), record('b', { sent: 2, total: 2 }, false)], false).text).toBe('1 מתוך 5 אושרו');
 });
 

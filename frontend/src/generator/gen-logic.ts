@@ -5,6 +5,7 @@
  */
 import type { Availability, GenAlert, GenDevice, GenRange, GenValues, HistoryPoint, HistoryResponse, PolicyItem, Severity, SeverityDefaults, ViewMode } from '../api/generator';
 import { timeText, dayMonthText } from '../api/day-format';
+import { fill as fillText } from '../i18n/core';
 
 const GEN_V = ['gen_v_l1', 'gen_v_l2', 'gen_v_l3'] as const;
 const GEN_A = ['gen_a_l1', 'gen_a_l2', 'gen_a_l3'] as const;
@@ -514,7 +515,7 @@ export function ageOf(iso: string | null | undefined, now = Date.now()): ['s' | 
 }
 
 /** Fills `{name}` placeholders of a Hebrew string. */
-export const fill = (tpl: string, vars: Record<string, string | number>): string => tpl.replace(/\{(\w+)\}/g, (_m, k: string) => String(vars[k] ?? ''));
+export const fill = (tpl: string, vars: Record<string, string | number>): string => fillText(tpl, vars);
 export function agoText(a: ReturnType<typeof ageOf>, ago: { s: string; m: string; h: string; d: string }): string {
   return a ? fill(ago[a[0]], { n: a[1] }) : '';
 }

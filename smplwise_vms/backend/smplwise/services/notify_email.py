@@ -57,6 +57,7 @@ from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 from typing import Any, Callable
 
+from ..count_form import fmt
 from . import brand_assets, notify
 from .delayed_worker import DelayedWorker
 from . import notify_settings as nsettings
@@ -667,13 +668,13 @@ def compose_digest(items: list[HeldItem], *, tz_name: str, link_base: str = "", 
         if rank.get(it.severity, 0) > rank[worst]:
             worst = it.severity
     total = sum(counts.values())
-    headline = w("{total} התראות נוספות").format(total=total)
+    headline = fmt(w("{total} התראות נוספות"), total=total)
     subject = oneline(f"Arx · {headline}", MAX_SUBJECT)
     entries = [(f"{t} · {p}" if p else t, f"×{c}") for (t, p), c in counts.items()]
     shown, rest = entries[:MAX_DIGEST_LINES], max(0, len(entries) - MAX_DIGEST_LINES)
     rows = [(a, b) for a, b in shown]
     if rest:
-        rows.append((w("ועוד {rest} סוגי התראות").format(rest=rest), ""))
+        rows.append((fmt(w("ועוד {rest} סוגי התראות"), rest=rest), ""))
     when = _when(now or notify.now_utc(), tz_name)
     intro = w("בדקה האחרונה נוצרו התראות רבות; הן מקובצות כאן להודעה אחת.")
     link = f"{link_base}/#/notifications" if link_base else ""

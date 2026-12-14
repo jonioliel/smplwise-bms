@@ -447,7 +447,7 @@ export class ExplorePlanEditor extends LitElement {
     this.busy = true;
     try {
       const r = await realignAnchors(this.bundle.floorId, mode);
-      this.error = r.moved || !r.skipped ? '' : tr('{skipped} פריטים לא ניתנים ליישור אוטומטי (שרטוט אחר) — בדוק אותם ולחץ "אשר מיקומים".', { skipped: r.skipped });
+      this.error = r.moved || !r.skipped ? '' : tr('{skipped} פריטים לא ניתנים ליישור אוטומטי (שרטוט אחר) — בדוק ידנית ולחץ "אשר מיקומים".', { skipped: r.skipped });
       await this.load();
     } catch (err) {
       this.error = describeError(err);

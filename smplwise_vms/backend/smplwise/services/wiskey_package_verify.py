@@ -352,11 +352,11 @@ def check_manifest_schema(m: Any, r: Result) -> None:
             if not (isinstance(v["report_sha256"], str) and _HEX64.match(v["report_sha256"])):
                 bad("acceptance.report_sha256", "must be 64 lowercase hex characters")
             if _is_int(v["failed"]) and v["failed"] > 0:
-                r.error("acceptance_failed", f"{v['failed']} failed tests")
+                r.error("acceptance_failed", f"{v['failed']} failed test{'' if v['failed'] == 1 else 's'}")
             if _is_int(v["passed"]) and v["passed"] == 0:
                 r.error("acceptance_empty", "no passed tests reported")
             if _is_int(v["not_run"]) and v["not_run"] > 0:
-                r.info("acceptance_not_run", f"{v['not_run']} tests reported as not run")
+                r.info("acceptance_not_run", f"{v['not_run']} test{'' if v['not_run'] == 1 else 's'} reported as not run")
     if "key_id" in m and not (isinstance(m["key_id"], str) and _KEY_ID.match(m["key_id"])):
         bad("key_id", "must match [A-Za-z0-9._-], at most 64 characters")
     if "files" in m:

@@ -20,6 +20,7 @@ import sqlite3
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
+from ..count_form import fmt
 from . import building_report_extra as extra
 from . import insights_common as ic
 from .building_report_extra import LABELS_EXTRA
@@ -388,7 +389,7 @@ def history_note(d: dict[str, Any], lang: str) -> str:
 
     L = LABELS[lang]
     if d.get("has_history") is False:
-        return L["no_history"].format(n=RETENTION_DAYS)
+        return fmt(L["no_history"], n=RETENTION_DAYS)
     if d.get("history_from"):
         return L["partial_history"].format(d=_day(d["history_from"]))
     return ""
@@ -407,30 +408,30 @@ def summary(data: dict[str, Any], lang: str) -> list[dict[str, str]]:
         if d is None or s == "summary":
             continue
         if s == "tickets":
-            t = L["s_tickets"].format(o=d["opened"], c=d["closed"], e=d["open_end"])
+            t = fmt(L["s_tickets"], o=d["opened"], c=d["closed"], e=d["open_end"])
         elif s == "energy":
             ch = d.get("change_pct")
             t = L["s_energy"].format(k=_num(d.get("total_kwh")), d="—" if ch is None else f"{ch:+.1f}%") if d.get("available") else L["no_data"]
         elif s == "elevators":
-            t = L["s_elevators"].format(m=d["down_min"])
+            t = fmt(L["s_elevators"], m=d["down_min"])
         elif s == "generator":
-            t = L["s_generator"].format(n=d["total"], c=d["critical"]) if d.get("alerts", True) else ""
+            t = fmt(L["s_generator"], n=d["total"], c=d["critical"]) if d.get("alerts", True) else ""
             if d.get("runs") is not None:
-                t = (t + " · " if t else "") + L["s_generator_runs"].format(r=d["runs"]["runs"], h=_num(d["runs"]["hours"]))
+                t = (t + " · " if t else "") + fmt(L["s_generator_runs"], r=d["runs"]["runs"], h=_num(d["runs"]["hours"]))
         elif s == "temperature":
-            t = L["s_temperature"].format(a=d["alarms"], o=dur_text(d["out_min"], lang))
+            t = fmt(L["s_temperature"], a=d["alarms"], o=dur_text(d["out_min"], lang))
         elif s == "doors":
-            t = L["s_doors"].format(u=d["total"]["unexplained"], n=d["total"]["openings"]) if d["configured"] else L["not_configured"]
+            t = fmt(L["s_doors"], u=d["total"]["unexplained"], n=d["total"]["openings"]) if d["configured"] else L["not_configured"]
             if d["configured"] and history_note(d, lang):  # CU3-06: a month the history does not cover is never "0 of 0"
                 t = history_note(d, lang) if d.get("has_history") is False else f"{t} · {history_note(d, lang)}"
         elif s == "cameras":
-            t = L["s_cameras"].format(n=d["events"], m=d["minutes"])
+            t = fmt(L["s_cameras"], n=d["events"], m=d["minutes"])
         elif s == "recording":
-            t = L["s_recording"].format(n=d["totals"]["cameras"], g=d["totals"]["gaps"], b=d["totals"]["below"])
+            t = fmt(L["s_recording"], n=d["totals"]["cameras"], g=d["totals"]["gaps"], b=d["totals"]["below"])
         elif s in extra.EXTRA_SECTIONS:  # MONTHLY-REPORT-EMAIL-2650
             t = extra.summary_text(s, d, lang, dur_text)
         elif s == "waste":
-            t = L["s_waste"].format(e=d["minutes"]["empty_room"], n=d["minutes"]["after_hours"], a=d["anomalies"])
+            t = fmt(L["s_waste"], e=d["minutes"]["empty_room"], n=d["minutes"]["after_hours"], a=d["anomalies"])
             if history_note(d, lang):
                 t = f"{t} · {history_note(d, lang)}"
         else:
@@ -565,7 +566,7 @@ def recording_html(d: dict[str, Any], lang: str) -> str:
              _n(c["gaps"]), E(dur_text(c["gap_s"] / 60, lang)) if c["gaps"] else "—", f'<span class="n">{E(_kept_text(c))}</span>', _n(c["target_days"])]
             for c in d["cameras"]]
     body += _table([L["camera"], L["rec_nights"], L["rec_hours"], L["rec_gaps"], L["rec_gap_time"], L["rec_kept"], L["rec_target"]], rows, L)
-    return body + f'<p class="sub">{E(L["rec_note"].format(m=d.get("gap_min", 30)))}</p>'
+    return body + f'<p class="sub">{E(fmt(L["rec_note"], m=d.get("gap_min", 30)))}</p>'
 
 
 def html_of(model: dict[str, Any]) -> str:
@@ -645,7 +646,7 @@ def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
             out += [(f'{x["name"]}: {x["minutes"]} {L["min_u"]} · {L[x["kind"]]}', 8.5) for x in d["top"]]
         elif s == "recording":
             t = d["totals"]
-            out.append((L["s_recording"].format(n=t["cameras"], g=t["gaps"], b=t["below"]), 9))
+            out.append((fmt(L["s_recording"], n=t["cameras"], g=t["gaps"], b=t["below"]), 9))
             if t["clean"]:
                 out.append((L["rec_clean"], 9))
             out += [(f'{c["name"]}: {L["rec_nights"]} {c["days_checked"]}/{t["days"]} · {L["rec_hours"]} {_hours_of(c["recorded_s"])} · '

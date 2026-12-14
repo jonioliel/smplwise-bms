@@ -70,7 +70,7 @@ test('count and status summary texts', () => {
   expect(countText(0)).toBe('אין מוזמנים');
   expect(countText(1)).toBe('מוזמן אחד');
   expect(countText(7)).toBe('7 מוזמנים');
-  expect(statusSummary([{ status: 'accepted' }, { status: 'accepted' }, { status: 'declined' }, { status: 'invited' }])).toBe('2 מגיעים · 1 לא מגיעים · 1 טרם ענו');
+  expect(statusSummary([{ status: 'accepted' }, { status: 'accepted' }, { status: 'declined' }, { status: 'invited' }])).toBe('2 מגיעים · 1 לא מגיע · 1 טרם ענה');
 });
 
 test('picker markup: combobox + listbox, labelled controls, a live region, 44 px phone targets, no HA branding', () => {

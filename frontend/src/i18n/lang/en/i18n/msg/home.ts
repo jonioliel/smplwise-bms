@@ -805,7 +805,7 @@ export const en = {
   'המועדפים שלך נשמרו כמועדפי ההתחלה של כולם.': 'Your favourites were saved as everyone\'s starting favourites.',
   'נשמר. משתמשים קיימים לא הושפעו.': 'Saved. Existing users were not affected.',
   'סומנו {changed} כ"{v1}".{v2}': '{changed} marked as "{v1}".{v2}',
-  ' {refused} לא שונו (נשלטים ממסך אחר).': ' {refused} were not changed (controlled from another screen).',
+  ' {refused} לא שונו (שליטה ממסך אחר).': ' {refused} were not changed (controlled from another screen).',
   'ממשק למשתמשים חדשים': 'Interface for new users',
   'חל רק על מי שעוד לא הוגדר. משתמשים קיימים נשארים עם מה שיש להם.': 'Applies only to people not set up yet. Existing users keep what they have.',
   'ממשק מלא לכולם': 'Full interface for everyone',

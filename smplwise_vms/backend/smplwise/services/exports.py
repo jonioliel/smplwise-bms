@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
+from ..count_form import fmt
 from ..config import Settings
 from ..db import Database, get_setting, now_iso, retry_locked, unlocked
 from ..errors import ApiError
@@ -945,7 +946,7 @@ class _ColourCheck:
         vui = (self.first or {}).get("vui") or "?"
         out = [COLOUR_FIXED_NOTE.format(vui=vui, filter=" / ".join(self.filters))] if self.fixed else []
         if self.failed:
-            out.append(COLOUR_KEPT_NOTE.format(vui=vui, why=COLOUR_KEPT_WHY["filter_failed"].format(n=self.failed)))
+            out.append(fmt(COLOUR_KEPT_NOTE, vui=vui, why=fmt(COLOUR_KEPT_WHY["filter_failed"], n=self.failed)))
         if out:
             return out
         return [COLOUR_KEPT_NOTE.format(vui=vui, why=COLOUR_KEPT_WHY["no_ffmpeg" if self.fix else "off"])] if self.bad else []

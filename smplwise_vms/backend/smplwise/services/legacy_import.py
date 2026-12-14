@@ -25,6 +25,7 @@ import json
 import sqlite3
 from typing import Any
 
+from ..count_form import fmt
 from .legacy_source import LegacySource, describe, host_digest
 
 SCHEMA = "smplwise-legacy-import/1"
@@ -125,7 +126,7 @@ def _text(table: dict[str, tuple[str, str]], code: str, lang: str, **params: Any
     he, en = table.get(code, (code, code))
     out = en if lang == "en" else he
     try:
-        return out.format(**params) if params else out
+        return fmt(out, **params) if params else out
     except (KeyError, IndexError, ValueError):
         return out
 

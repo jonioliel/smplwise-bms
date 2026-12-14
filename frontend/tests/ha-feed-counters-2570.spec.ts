@@ -70,9 +70,9 @@ test.describe('HA sync card: state feed and rule notification counters (FIX-CORE
       const card = page.locator(CARD);
       await expect(card).toBeVisible({ timeout: 20_000 });
       await shot(page, `he-${scheme}`);
-      await expect(card.locator('[data-ha-feed-state]')).toHaveText('עדכוני מצב: 7 לא נכנסו לתור · 1 קריאות מחדש מלאות · 3 לא הגיעו למסכים פתוחים');
+      await expect(card.locator('[data-ha-feed-state]')).toHaveText('עדכוני מצב: 7 לא נכנסו לתור · קריאה אחת מחדש מלאה · 3 לא הגיעו למסכים פתוחים');
       await expect(card.locator('[data-ha-feed-reconcile="done"]')).toContainText('3 תוקנו · 1 חדשים יותר נשמרו · 3 עודכנו בזמן אמת · 0 לא נכתבו');
-      await expect(card.locator('[data-ha-feed-delivery]')).toHaveText('התראות של כללים: 37 נשלחו לתור · 5 ממתינות · 1 נזרקו כשהתור היה מלא · 2 דולגו כי התיישנו');
+      await expect(card.locator('[data-ha-feed-delivery]')).toHaveText('התראות של כללים: 37 נשלחו לתור · 5 ממתינות · 1 נזרק כשהתור היה מלא · 2 דולגו כי התיישנו');
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, 'no sideways page scroll').toBeLessThanOrEqual(0);
     });
@@ -83,7 +83,7 @@ test.describe('HA sync card: state feed and rule notification counters (FIX-CORE
     const card = page.locator(CARD);
     await expect(card).toBeVisible({ timeout: 20_000 });
     await shot(page, 'en-light');
-    await expect(card.locator('[data-ha-feed-state]')).toHaveText('State updates: 7 did not fit the queue · 1 full re-reads · 3 did not reach open screens');
+    await expect(card.locator('[data-ha-feed-state]')).toHaveText('State updates: 7 did not fit the queue · 1 full re-read · 3 did not reach open screens');
     await expect(card.locator('[data-ha-feed-reconcile="done"]')).toContainText('412 read · 3 repaired · 1 newer kept · 3 updated live · 0 not written');
     await expect(card.locator('[data-ha-feed-delivery]')).toHaveText('Rule notifications: 37 queued · 5 waiting · 1 dropped (queue full) · 2 skipped (too old)');
   });

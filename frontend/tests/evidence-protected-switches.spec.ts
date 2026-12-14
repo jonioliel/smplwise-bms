@@ -240,7 +240,7 @@ test.describe('מתגים מוגנים (CR-019 S3)', () => {
     await expect(el(page).locator('[data-protected-selected]')).toHaveText(/נבחרו\D*1\D*מתוך\D*13/);
     await el(page).locator('sw-button[data-protected-do-unprotect]').click();
     const dlg = el(page).locator('sw-dialog[data-protected-dialog="unprotect"]');
-    await expect(dlg.locator('[data-protected-question]')).toHaveText("1 מתגים ייכללו ב'כבה הכל' ובפעולות קבוצתיות. להמשיך?");
+    await expect(dlg.locator('[data-protected-question]')).toHaveText("מתג אחד ייכלל ב'כבה הכל' ובפעולות קבוצתיות. להמשיך?");
     await expect(dlg.locator('sw-button[data-protected-confirm]')).toHaveAttribute('variant', 'danger');
     await expect(dlg.locator('sw-button[data-protected-cancel]')).toHaveAttribute('autofocus', '');
     await shots(page, 'ps-06-unprotect-dialog-light', [1440, 820, 390]);
@@ -249,7 +249,7 @@ test.describe('מתגים מוגנים (CR-019 S3)', () => {
     expect(fake.posts).toHaveLength(0);
     await el(page).locator('sw-button[data-protected-do-unprotect]').click();
     await el(page).locator('sw-button[data-protected-confirm]').click();
-    await expect(el(page).locator('[data-protected-result]')).toHaveText('הוסרה ההגנה מ־1 מתגים');
+    await expect(el(page).locator('[data-protected-result]')).toHaveText('הוסרה ההגנה ממתג אחד');
     expect(fake.posts).toEqual([{ entity_ids: ['switch.fridge'], action: 'unprotect' }]);
     await expect(rowOf(page, 'fridge').locator('[data-status]')).toHaveAttribute('data-status', 'unprotected');
     await expect(el(page).locator('[data-protected-selected]')).toHaveText(/נבחרו\D*0\D/);
@@ -265,7 +265,7 @@ test.describe('מתגים מוגנים (CR-019 S3)', () => {
     await expect(dlg.locator('[data-protected-question]')).toContainText('ימשיכו להיכלל');
     await shots(page, 'ps-06b-dismiss-dialog-light', [1440]);
     await dlg.locator('sw-button[data-protected-confirm]').click();
-    await expect(el(page).locator('[data-protected-result]')).toHaveText('נדחתה ההצעה ל־1 מתגים');
+    await expect(el(page).locator('[data-protected-result]')).toHaveText('נדחתה ההצעה למתג אחד');
     expect(fake.posts).toEqual([{ entity_ids: ['switch.pool_pump'], action: 'unprotect' }]);
     await expect(rowOf(page, 'pool_pump').locator('[data-status]')).toHaveAttribute('data-status', 'unprotected');
   });

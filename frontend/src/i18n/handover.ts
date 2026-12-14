@@ -85,7 +85,7 @@ const he = {
   warrantyToday: 'היום',
   warrantyEnded: 'הסתיימה',
   edit: 'עריכה',
-  soonNote: '{n} פריטים שהאחריות שלהם מסתיימת ב-{days} הימים הקרובים.',
+  soonNote: '{n} פריטים עם אחריות שמסתיימת ב-{days} הימים הקרובים.',
   readOnlyNote: 'עריכת הפנקס פתוחה למי שמגדיר את המערכת.',
 
   // the register dialog

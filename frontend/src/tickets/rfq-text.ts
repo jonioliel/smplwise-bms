@@ -693,7 +693,7 @@ const he = {
   linkWhy_contact_changed: 'פרטי הקשר שונו',
   linkWhy_manual: 'בוטל ידנית',
   linkWhy_module_key: 'מפתח המערכת הוחלף',
-  remindNoLink: '{n} ספקים בלי קישור פעיל · אפשר לשלוח להם קישור חדש',
+  remindNoLink: '{n} ספקים בלי קישור פעיל · אפשר לשלוח קישור חדש',
   ev_link_new: 'נשלח קישור חדש ל{vendor} · {actor}',
   err_link_live: 'לספק כבר יש קישור פעיל',
   err_vendor_manual: 'הספק הוזמן ידנית, בלי קישור',

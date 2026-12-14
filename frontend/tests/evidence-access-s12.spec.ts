@@ -151,7 +151,7 @@ test.describe('S12: the parity report and the side-by-side checklist', () => {
     await expect(people.locator('a[data-parity-open="classic"]')).toHaveAttribute('href', '#/wiskey/people?classic=1');
     const stations = page.locator(`${PARITY} sw-table[data-parity-table] tbody tr`).nth(0);
     await expect(stations.locator('a[data-parity-open="native"]')).toHaveCount(0);
-    await expect(page.locator(`${PARITY} [data-parity-foot]`)).toContainText('3 תואמים · 0 מסוננים · 1 לא תואמים');
+    await expect(page.locator(`${PARITY} [data-parity-foot]`)).toContainText('3 תואמים · 0 מסוננים · 1 לא תואם');
     const text = await page.locator(PARITY).evaluate((el) => (el as HTMLElement).innerText);
     expect(text).not.toMatch(/Home Assistant|Ingress/);
     await shot(page, info, 'parity-admin', `${PARITY} sw-card[data-access-card="parity"]`);

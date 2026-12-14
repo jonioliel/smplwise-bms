@@ -134,7 +134,7 @@ test('FE5-06: an hour with no reading is not a zero - it adds nothing, a day wit
   expect(part.value).toBeCloseTo(2.5);
   expect(part.night).toBeCloseTo(0.5);
   expect(part.miss).toBe(1);
-  expect(partialNote(part)).toContain('1');
+  expect(partialNote(part)).toContain('שעה אחת');
   expect(partialNote(emptyDay())).toBe('');
   const full = emptyDay();
   addHour(full, 0, false); // a measured zero is a zero

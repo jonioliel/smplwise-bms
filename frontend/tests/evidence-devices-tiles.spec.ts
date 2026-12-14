@@ -544,7 +544,7 @@ test.describe('overview tiles against the devices fixture backend', () => {
     await pumpBox.click();
     await expect(pumpBox).toBeChecked();
     await admin.locator('sw-button[data-bulk-safe-remove]').click();
-    await expect(admin.locator('[data-bulk-safe-question]')).toHaveText(/להסיר את האישור מ־\u200e?1 מתגים\?/);
+    await expect(admin.locator('[data-bulk-safe-question]')).toHaveText(/להסיר את האישור ממתג אחד\?/);
     await admin.locator('sw-button[data-bulk-safe-confirm]').click();
     await expect.poll(() => posts.length).toBe(2);
     await expect.poll(async () => ((await (await request.get('/api/v1/devices/bulk-safe')).json()).switches as { entity_id: string; marked: boolean }[]).filter((m) => ids.includes(m.entity_id) && m.marked).map((m) => m.entity_id).sort()).toEqual(['switch.cr007t_boiler', 'switch.cr007t_sign']);

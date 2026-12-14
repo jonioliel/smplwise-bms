@@ -144,10 +144,10 @@ test.describe('bulk camera reboot and recorder restart', () => {
     await run.click();
     const dlg = page.locator('sw-confirm-dialog');
     const text = dlg.locator('[data-confirm-text]');
-    await expect(text).toContainText('8 מצלמות של המקליט יקבלו פקודת אתחול.');
+    await expect(text).toContainText('פקודת אתחול תישלח ל־8 מצלמות של המקליט.');
     await expect(text).toContainText('לא תשדר ולא תקליט כ־2 דקות');
     await expect(text).toContainText('עד 4 בו־זמנית, 3 שנ׳');
-    await expect(text).toContainText('1 מצלמות קיבלו פקודת אתחול לפני פחות מ־5 דקות');
+    await expect(text).toContainText('מצלמה אחת קיבלה פקודת אתחול לפני פחות מ־5 דקות');
     await expect(dlg.locator('[data-confirm-ok]')).toContainText('אתחל 8 מצלמות');
     await shot(page, info, 'bulk-reboot-confirm');
     await dlg.locator('[data-confirm-cancel]').click();

@@ -411,7 +411,7 @@ export const en = {
   'סימנייה בלבד': 'Bookmark only',
   'חסרים': 'Missing',
   'עדיין אין פריטים בתיק. הוסף מאירוע, מהנגן או מהמפה ההיסטורית (הוסף לתיק).': 'The case has no items yet. Add from an event, the player or the history map (Add to case).',
-  '{n} פריטים ממצלמות שאינן בהרשאתך אינם מוצגים.': '{n} items from cameras you have no permission for are not shown.',
+  'לא מוצגים {n} פריטים ממצלמות שאינן בהרשאתך.': 'Not shown: {n} items from cameras you have no permission for.',
   'סימנייה מצביעה על ההקלטה במקליט ואינה שימור: קטע נחשב שמור רק אחרי שעבודת ייצוא העתיקה אותו (sha256 ב־manifest). קטע שהמקליט כבר מחק מוצג כחסר ולעולם לא כשמור.':
     'A bookmark points at the recording on the recorder and is not preservation: a clip counts as preserved only after an export job copied it (sha256 in the manifest). A clip the recorder already deleted shows as missing, never as preserved.',
   'הוספה לתיק': 'Add to the case',

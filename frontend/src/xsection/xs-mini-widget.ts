@@ -1,4 +1,5 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
+import { countHtml } from '../i18n/count-html';
 import type { WidgetItem } from '../api/home-config';
 import { xi } from './xs-icons';
 import { tr } from '../i18n/msg/misc';
@@ -129,7 +130,7 @@ export function renderXsMini(h: XsMiniArgs, it: WidgetItem): TemplateResult {
   // FIX-MH5-2573 (MH5-06): the small size has no totals line, but an alarm is never left out of it
   const sum = it.size === 's'
     ? t.alarms ? html`<div class="xm-sum" data-xs-mini-sum><span class="al">${xi('bell')} ${t.alarms === 1 ? tr('קומה באזעקה') : tr('{n} קומות באזעקה', { n: t.alarms })}</span></div>` : nothing
-    : html`<div class="xm-sum" data-xs-mini-sum>${m.show.light && t.litKnown ? html`<span>${xi('light')} <b>${t.lit}/${t.lights}</b> ${tr('דולקות')}</span>` : nothing}${t.alarms ? html`<span class="al">${xi('bell')} ${t.alarms === 1 ? tr('קומה באזעקה') : tr('{n} קומות באזעקה', { n: t.alarms })}</span>` : nothing}${m.show.doors && t.doorsOpen ? html`<span>${xi('door')} <b>${t.doorsOpen}</b> ${tr('פתוחות')}</span>` : nothing}</div>`;
+    : html`<div class="xm-sum" data-xs-mini-sum>${m.show.light && t.litKnown ? html`<span>${xi('light')} <b>${t.lit}/${t.lights}</b> ${tr('דולקות')}</span>` : nothing}${t.alarms ? html`<span class="al">${xi('bell')} ${t.alarms === 1 ? tr('קומה באזעקה') : tr('{n} קומות באזעקה', { n: t.alarms })}</span>` : nothing}${m.show.doors && t.doorsOpen ? html`<span>${xi('door')} ${countHtml(t.doorsOpen, tr('פתוחות'), (v) => html`<b>${v}</b>`)}</span>` : nothing}</div>`;
   const rows: TemplateResult[] = [];
   let ground = false;
   for (const f of m.floors) {

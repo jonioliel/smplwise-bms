@@ -61,7 +61,10 @@ test('nav.ts imports no dictionary module (its labels come from i18n/nav-labels.
 
 test('nav-labels.ts is a leaf (only tickets/naming.ts, which imports nothing); the bridges read exactly the two dictionaries this branch leaves alone', () => {
   expect(runtimeImports('i18n/nav-labels.ts')).toEqual(['tickets/naming.ts', 'i18n/core.ts']); // core.ts: the shared detector and filler
-  expect(runtimeImports('i18n/core.ts')).toEqual([]);
+  // TEXTS-FLAKES-2660: the filler writes a counted word for one ("1 event"); its rules and its word lists are leaves too
+  expect(runtimeImports('i18n/core.ts')).toEqual(['i18n/count-form.ts']);
+  expect(runtimeImports('i18n/count-form.ts')).toEqual(['i18n/count-words.ts']);
+  expect(runtimeImports('i18n/count-words.ts')).toEqual([]);
   expect(runtimeImports('tickets/naming.ts')).toEqual([]);
   expect(runtimeImports('i18n/nav-label-bridges.ts').sort()).toEqual(['i18n/he.ts', 'tickets/nav-text.ts']); // CR-SHELL-LAZY-2436: the RFQ word moved to nav-text
 });

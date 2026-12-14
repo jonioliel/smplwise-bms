@@ -18,6 +18,7 @@ from typing import Any, Callable
 from fastapi import APIRouter, Depends, Query, Request, WebSocket
 from starlette.concurrency import run_in_threadpool
 
+from ..count_form import fmt
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, maybe_bootstrap, resolve_principal, settings_of, touch_user
 from ..config import Settings
@@ -121,7 +122,7 @@ def remote_cap_refusal(chain: str | None, cap: int) -> ApiError | None:
     active = remote_live_by_chain().get(chain, 0)
     if active < cap:
         return None
-    return ApiError(429, "remote_live_cap", REMOTE_CAP_HE.format(cap=cap), retryable=True, details={"max": cap, "active": active})
+    return ApiError(429, "remote_live_cap", fmt(REMOTE_CAP_HE, cap=cap), retryable=True, details={"max": cap, "active": active})
 
 
 def _stream_for(conn: sqlite3.Connection, camera_id: str) -> sqlite3.Row:
@@ -763,7 +764,7 @@ async def live_ws(websocket: WebSocket, camera_id: str, profile: str = Query("su
         max_tc = h265_conf.get("max", lc.DEFAULT_MAX_TRANSCODES)
         if not lc.BUDGET.acquire(token, tname, max_tc):
             log.info("live stream for camera %s (%s): transcode cap %s reached", camera_id, profile, max_tc)
-            await _refuse_choice(websocket, "transcode_cap", lc.TRANSCODE_CAP_HE.format(cap=max_tc), 4430, max=max_tc)
+            await _refuse_choice(websocket, "transcode_cap", fmt(lc.TRANSCODE_CAP_HE, cap=max_tc), 4430, max=max_tc)
             return
     hello = {"requested": profile, "profile": choice.profile, "variant": choice.variant, "kind": choice.kind, "codec": choice.codec,
              **({"message": choice.message} if choice.fallback else {})} if can_h265 is not None else None

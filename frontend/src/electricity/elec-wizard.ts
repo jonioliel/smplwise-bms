@@ -11,6 +11,8 @@ import '../components/sw-field';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { customElement, property, state } from 'lit/decorators.js';
+import { countHtml } from '../i18n/count-html';
+import { fill } from '../i18n/core';
 import {
   AUTO_LABEL, elec, elecCustomerNumberError, elecErrorText, elecFieldErrors, elecMeters, elecToday, type Account, type AutoMode, type Customer, type ElecMeter, type PriceMode, type Tariff, type VatRates,
   type BillingSettings,
@@ -381,7 +383,7 @@ export class ElecAccountWizard extends ElecBase {
         .options=${[{ value: 'new', label: tr('לקוח חדש'), attrs: { 'data-cust-mode': 'new' } }, { value: 'existing', label: tr('לקוח קיים'), attrs: { 'data-cust-mode': 'existing' } }]}></sw-segmented>`}
       ${this.edit ? nothing : this.custMode === 'existing'
         ? html`<input type="search" data-cust-search style="max-inline-size:none" aria-label=${tr('חיפוש לקוח')} placeholder=${tr('חיפוש לקוח')} .value=${this.custQ} @input=${(e: Event) => (this.custQ = (e.target as HTMLInputElement).value)} />
-            <div class="list" role="radiogroup" aria-label=${tr('לקוח קיים')} data-cust-list>${list.map((c) => html`<label class="li ${c.id === this.existingId ? 'sel' : ''}" data-cust-row=${c.id}><input type="radio" name="cust" .checked=${c.id === this.existingId} @change=${() => (this.existingId = c.id)} /><span class="ind"></span><div class="grow"><div class="t1">${c.name}</div><div class="t2">${tr('מספר לקוח')} ${n(c.customer_number)} · ${c.account_count} ${tr('חשבונות')}</div></div></label>`)}
+            <div class="list" role="radiogroup" aria-label=${tr('לקוח קיים')} data-cust-list>${list.map((c) => html`<label class="li ${c.id === this.existingId ? 'sel' : ''}" data-cust-row=${c.id}><input type="radio" name="cust" .checked=${c.id === this.existingId} @change=${() => (this.existingId = c.id)} /><span class="ind"></span><div class="grow"><div class="t1">${c.name}</div><div class="t2">${tr('מספר לקוח')} ${n(c.customer_number)} · ${fill(`{n} ${tr('חשבונות')}`, { n: c.account_count })}</div></div></label>`)}
               ${!list.length ? html`<div class="mut">${tr('לא נמצא לקוח')}</div>` : nothing}</div>
             ${ex && ex.account_count > 0 ? alertBox('warn', html`${ex.account_count === 1 ? tr('ללקוח יש כבר 1 חשבון.') : tr('ללקוח יש כבר {n} חשבונות.', { n: ex.account_count })} ${tr('חיובים של אותו לקוח שמסתיימים באותו חודש יקבלו סיומת רצה, למשל')} <b class="num">${billNumber(periodContaining(elecToday(), 1, 1, 1).to, ex.customer_number, '')}/2</b>.`, 'i') : nothing}`
         : html`<div class="form">${nf('name', tr('שם הלקוח'), { wide: true })}${nf('customer_number', tr('מספר לקוח'), { ltr: true })}${nf('tax_id', tr('ח.פ. / ע.מ. (לא חובה)'), { ltr: true, ph: tr('לא חובה') })}${nf('address', tr('כתובת למשלוח החיוב'), { wide: true })}${nf('phone', tr('טלפון'), { ltr: true })}${nf('email', tr('דוא״ל'), { ltr: true })}${nf('notes', tr('הערות'), { wide: true, ph: tr('לא חובה'), area: true })}</div>`}
@@ -403,7 +405,7 @@ export class ElecAccountWizard extends ElecBase {
         <dt>${tr('מחיר')}</dt><dd>${t ? html`${t.name}, ${t.kind === 'tou' ? tr('לפי שעות') : n(f4(t.current?.price ?? 0) + ' ₪')} ${t.current?.price_mode === 'inc_vat' ? tr('כולל מע״מ') : tr('לפני מע״מ')}, ${tr('מע״מ')} ${n(this.vat?.current?.rate_percent ?? '')}%` : ''}</dd>
         <dt>${tr('תקופה')}</dt><dd>${tr('{period}, מה-{day} בחודש, החל מ-', { period: this.months === 1 ? tr('חודשית') : tr('דו-חודשית'), day: this.anchorDay })}${n(fmtDate(this.firstStart))}</dd>
         <dt>${tr('לקוח')}</dt><dd>${c.name}, ${tr('מספר')} ${n(c.number)}</dd><dt>${tr('שם החשבון')}</dt><dd>${this.accName}</dd>
-        <dt>${tr('תנאי תשלום')}</dt><dd data-payment>${pt ? (pt.mode === 'net_days' ? html`${n(pt.days)} ${tr('ימים מיום ההפקה')}` : html`${tr('ב-')}${n(pt.day_of_month)} ${tr('בחודש')}`) : '-'} <a class="lnk" href=${href.settings('business')}>${tr('שינוי בהגדרות')}</a></dd></dl>
+        <dt>${tr('תנאי תשלום')}</dt><dd data-payment>${pt ? (pt.mode === 'net_days' ? html`${countHtml(pt.days, tr('ימים מיום ההפקה'), n)}` : html`${tr('ב-')}${n(pt.day_of_month)} ${tr('בחודש')}`) : '-'} <a class="lnk" href=${href.settings('business')}>${tr('שינוי בהגדרות')}</a></dd></dl>
       ${kwh ? html`<div class="card soft"><div class="hd"><b class="h3">${tr('לפי הנתונים של התקופה האחרונה')}</b></div><div class="row"><span style="font-size:var(--sw-fs-2xl);font-weight:700">${n(f2(kwh))}</span><span class="mut">${tr('קוט״ש')}</span><span class="sp"></span>${t?.kind === 'tou' ? html`<span class="mut">${tr('הסכום לפי שעות הצריכה')}</span>` : html`<span style="font-size:var(--sw-fs-2xl);font-weight:700">${n(f2(total) + ' ₪')}</span>`}</div></div>` : nothing}
       <div class="fld"><span class="lbl">${tr('יצירה אוטומטית בסוף כל תקופה')}</span><div class="list" role="radiogroup" aria-label=${tr('יצירה אוטומטית')}>
         ${(['draft', 'issue', 'off'] as AutoMode[]).map((a) => opt('auto', a, AUTO_LABEL[a], this.auto === a, () => (this.auto = a)))}</div>

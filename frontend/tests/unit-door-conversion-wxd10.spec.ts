@@ -29,7 +29,7 @@ test('nothing found is said plainly and offers nothing', () => {
 
 test('the summary counts what may be done and says when the actions are off', () => {
   const list: DoorConversionList = { ...EMPTY, state: 'items', counts: { ...COUNTS, items: 3, disable: 2, convert_event_job: 1, handled: 1 }, items: [ITEM] };
-  expect(conversionSummary(list)).toBe('3 פריטים · 2 ניתנים להשבתה · 1 ניתנים להסבה · 1 טופלו · הפעולות כבויות בהגדרות');
+  expect(conversionSummary(list)).toBe('3 פריטים · 2 ניתנים להשבתה · 1 ניתן להסבה · 1 טופל · הפעולות כבויות בהגדרות');
   expect(conversionSummary({ ...list, switch: 'on' })).not.toContain('כבויות');
 });
 

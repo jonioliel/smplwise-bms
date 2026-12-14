@@ -75,6 +75,6 @@ export function doorPermissionNote(shown: readonly string[], canConfigure: boole
 export function unmappedDoorsNotice(unmapped: { count: number; with_suggestion: number } | null | undefined, canConfigure: boolean): { text: string; link: { href: string; label: string } | null } | null {
   if (!unmapped || unmapped.count <= 0) return null;
   const n = unmapped.count;
-  const text = n === 1 ? tr('דלת אינטרקום אחת עדיין לא משויכת לתחנה - אף אחד לא יוכל לפתוח אותה, גם עם הרשאה.') : tr('{n} דלתות אינטרקום עדיין לא משויכות לתחנה - אף אחד לא יוכל לפתוח אותן, גם עם הרשאה.', { n });
+  const text = n === 1 ? tr('דלת אינטרקום אחת עדיין לא משויכת לתחנה - אף אחד לא יוכל לפתוח אותה, גם עם הרשאה.') : tr('{n} דלתות אינטרקום עדיין לא משויכות לתחנה - אי אפשר לפתוח, גם עם הרשאה.', { n });
   return { text, link: canConfigure ? { href: DOOR_MAP_HREF, label: DOOR_MAP_LINK_LABEL } : null };
 }

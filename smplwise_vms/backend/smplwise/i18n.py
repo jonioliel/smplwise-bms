@@ -19,6 +19,8 @@ from __future__ import annotations
 import re
 from typing import Any, Mapping
 
+from . import count_form
+
 LANGS: tuple[str, ...] = ("he", "en")
 DEFAULT_LANG = "he"
 
@@ -40,7 +42,10 @@ def register(namespace: str, table: Mapping[str, tuple[str, str]]) -> None:
 
 def fill(template: str, params: Mapping[str, Any]) -> str:
     """`{name}` slots filled in ONE pass (a value that itself holds braces is never read as a slot); an unknown slot stays.
-    A value is rendered as an f-string renders it (`str(value)`), so the Hebrew of a `Msg` equals the f-string it replaced."""
+    A value is rendered as an f-string renders it (`str(value)`), so the Hebrew of a `Msg` equals the f-string it replaced - except the
+    words after a count of one (and of two, where Hebrew has a dual), which take the form of that count (TEXTS-FLAKES-2660, count_form.py)."""
+    if count_form.has_small(params):
+        return count_form.fill(template, params)
     return _SLOT.sub(lambda m: str(params[m.group(1)]) if m.group(1) in params else m.group(0), template)
 
 

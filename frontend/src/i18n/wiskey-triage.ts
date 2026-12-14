@@ -4,7 +4,7 @@
  * the "מצב WisKey" card and the stations screen's link. One file so the components and the unit spec read the same words. Operator copy:
  * the station panel is "חלון האינטרקום" here too, and no platform name appears.
  */
-import { docLang, registerCatalogue } from './core';
+import { docLang, fill as fillText, registerCatalogue } from './core';
 import { packTable } from './lang-packs';
 
 const he = {
@@ -34,7 +34,7 @@ const he = {
     reading: 'קורא את הרשומה מהעמדה…',
     intro: 'הבדיקה קוראת את הרשומה מהעמדה ומשווה אותה לרשומה המנוהלת. דבר לא משתנה עד שמאשרים.',
     reviewed: 'נבדק',
-    expires: (s: number) => (s > 0 ? `הבדיקה בתוקף עוד ${Math.ceil(s / 60)} דקות` : 'הבדיקה פגה - יש לבדוק שוב'),
+    expires: (s: number) => (s > 0 ? fillText('הבדיקה בתוקף עוד {n} דקות', { n: Math.ceil(s / 60) }) : 'הבדיקה פגה - יש לבדוק שוב'),
     managed: 'הרשומה המנוהלת',
     device: 'בעמדה',
     missing: 'לא קיים',
@@ -109,7 +109,7 @@ const he = {
     heading: 'התראות עמדות',
     empty: 'אין התראות פעילות.',
     showSnoozed: 'להציג גם מושתקות',
-    count: (active: number, snoozed: number) => `${active} פעילות · ${snoozed} מושתקות`,
+    count: (active: number, snoozed: number) => fillText('{active} פעילות · {snoozed} מושתקות', { active, snoozed }),
     kind: {
       offline: 'העמדה לא מחוברת',
       sync_stalled: 'הסנכרון תקוע',
@@ -153,7 +153,7 @@ const en: TriageText = packTable<typeof import('./lang/en/i18n/wiskey-triage').e
 export const tt: TriageText = docLang(['en']) === 'en' ? en : he;
 
 export function fill(s: string, values: Record<string, string | number>): string {
-  return s.replace(/\{(\w+)\}/g, (_, k) => String(values[k] ?? ''));
+  return fillText(s, values);
 }
 
 registerCatalogue('i18n/wiskey-triage', { he, en });

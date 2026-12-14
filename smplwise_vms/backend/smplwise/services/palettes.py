@@ -20,6 +20,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+from ..count_form import counted
 from ..error_text import tpl
 
 def _builtin_ids() -> tuple[str, ...]:
@@ -310,7 +311,7 @@ def describe_failures(rows: list[dict[str, Any]], limit: int = 3) -> str:
     worst = sorted(rows, key=lambda r: r["ratio"])[:limit]
     parts = [f"{'בהיר' if r['scheme'] == 'light' else 'כהה'}: {_fg_he(r['fg'])} על {_bg_he(r['bg'])} - {r['ratio']:.2f}:1 (נדרש {r['min']:g}:1)" for r in worst]
     more = f" ועוד {len(rows) - limit}" if len(rows) > limit else ""
-    return f"אזהרה: ניגודיות נמוכה מדי ב־{len(rows)} זוגות. " + "; ".join(parts) + more + "."
+    return f"אזהרה: ניגודיות נמוכה מדי {counted(len(rows), 'זוגות', 'ב־')}. " + "; ".join(parts) + more + "."
 
 
 def validate_custom(pal: Any) -> dict[str, Any]:

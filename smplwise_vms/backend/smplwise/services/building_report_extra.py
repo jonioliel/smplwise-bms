@@ -31,6 +31,7 @@ import sqlite3
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from ..count_form import fmt
 from . import insights_common as ic
 
 TOP = 8
@@ -458,15 +459,15 @@ def summary_text(section: str, d: dict[str, Any], lang: str, dur: Any) -> str:
     L = LABELS_EXTRA[lang]
     if section == "water":
         ch = d.get("change_pct")
-        return L["s_water"].format(v=_num(d.get("total_m3")), d="—" if ch is None else f"{ch:+.1f}%", a=d.get("alerts", 0))
+        return fmt(L["s_water"], v=_num(d.get("total_m3")), d="—" if ch is None else f"{ch:+.1f}%", a=d.get("alerts", 0))
     if section == "incidents":
-        return L["s_incidents"].format(o=d["opened"], c=d["closed"], a="—" if d["median_ack_min"] is None else dur(d["median_ack_min"], lang))
+        return fmt(L["s_incidents"], o=d["opened"], c=d["closed"], a="—" if d["median_ack_min"] is None else dur(d["median_ack_min"], lang))
     if section == "costs":
         app = " + ".join(money(t["approved_minor"], t["currency"]) for t in d["totals"]) or "—"
         pend = " + ".join(money(t["pending_minor"], t["currency"]) for t in d["totals"]) or "—"
         return L["s_costs"].format(a=app, p=pend)
     if section == "uptime":
-        t = L["s_uptime"].format(p=pct_text(d["avg_pct"]), n=d["outages"])
+        t = fmt(L["s_uptime"], p=pct_text(d["avg_pct"]), n=d["outages"])
         return f"{t} · {measured_note(d, lang)}" if d.get("measured_from") else t
     return ""
 
