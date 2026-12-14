@@ -353,9 +353,10 @@ def test_the_availability_section_counts_the_offline_alerts_clipped_to_the_month
         _offline(conn, "recorder.unreachable", "r1", "2026-09-20T10:00:00Z", "2026-09-20T10:30:00Z")
         m = br.build(conn, None, ["uptime"], "2026-09", "he", NOW, allowed=lambda s: None)
     u = m["data"]["uptime"]
-    assert u["cameras"] == 2 and u["full"] == 1 and u["outages"] == 3
+    assert u["cameras"] == 2 and u["full"] == 0 and u["outages"] == 3  # REPORT-UPTIME-2650: the recorder's half hour is its cameras' too, one outage
     lobby = u["lowest"][0]
-    assert lobby["name"] == "לובי" and lobby["outages"] == 2 and lobby["down_min"] == 240  # 1 h inside the month + 3 h
+    assert lobby["name"] == "לובי" and lobby["outages"] == 3 and lobby["down_min"] == 270  # 1 h inside the month + 3 h + the recorder's half hour
+    assert (u["lowest"][1]["name"], u["lowest"][1]["outages"], u["lowest"][1]["down_min"]) == ("חניון", 1, 30)
     assert u["recorders"][0]["down_min"] == 30 and u["recorders"][0]["pct"] < 100 and u["measured_from"] is None
 
 

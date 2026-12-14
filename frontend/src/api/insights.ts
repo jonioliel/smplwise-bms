@@ -240,6 +240,8 @@ interface ReportData {
     recorders: UptimeRow[];
     /** review 3: set = measured from then only (the notification history keeps no older outages) */
     measured_from?: string | null;
+    /** REPORT-UPTIME-2650: the minutes a break lasts before it is told, as set now (recorder null = the recorders' alerts are off) */
+    wait_min?: { camera: number; recorder: number | null };
   };
   /** RECORDING-PROOF-2640: the month's nightly recording proof (recording_proof.month_summary): finished nights only */
   recording?: {
