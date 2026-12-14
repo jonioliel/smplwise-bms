@@ -18,8 +18,9 @@ import { timeText } from '../api/day-format';
 import '../components/sw-brand';
 import { tr } from '../i18n/msg/media';
 import { PollController } from '../components/poll-controller';
-import { CAMERA_REFRESH_MS, mergeById, systemTile } from './wall-refresh';
-import { StillBusts, clampPage, keyPageStep, kioskRotateS, pageCount, pageLiveCap, pageSlice, rotationArmed, stepPage, swipeStep, viewRetryMs, wallTileFit, wallTransport } from './wall-paging';
+import { CAMERA_REFRESH_MS, backOnline, mergeById, systemTile } from './wall-refresh';
+import { liveWaits } from '../api/live-waits';
+import { KIOSK_START_GAP_MS, StillBusts, clampPage, keyPageStep, kioskRotateS, pageCount, pageLiveCap, pageSlice, rotationArmed, stepPage, swipeStep, viewRetryMs, wallTileFit, wallTransport } from './wall-paging';
 import { filterActive, filterFromParams, filterParams, filterWallCameras, resolveArea, type WallFilter } from './wall-filter';
 import type { CameraRoomRef } from '../api/generated/wire-cameras';
 import { listViews } from '../api/views';
@@ -688,6 +689,7 @@ export class KioskWall extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    liveWaits.clear(); // WALL-FOLLOWUPS-2660: a wall that is opened asks for every camera
     this.page = this.restorePage();
     this.tick();
     this.timer = window.setInterval(() => this.tick(), 1000);
@@ -722,6 +724,7 @@ export class KioskWall extends LitElement {
   private turnPage(dir: 1 | -1 | 'first' | 'last') {
     const next = dir === 'first' ? 0 : dir === 'last' ? this.pages - 1 : stepPage(clampPage(this.page, this.pages), this.pages, dir);
     this.setPage(next);
+    liveWaits.clear(); // WALL-FOLLOWUPS-2660: a person asked for this page
     this.startRotation();
   }
 
@@ -795,7 +798,10 @@ export class KioskWall extends LitElement {
     if (!isApi()) return;
     try {
       this.health = await healthSummary();
-      if (this.disconnected || this.failures >= 3) void this.load();
+      if (this.disconnected || this.failures >= 3) {
+        liveWaits.clear(); // WALL-FOLLOWUPS-2660: the server is back
+        void this.load();
+      }
       this.failures = 0;
       this.disconnected = false;
     } catch {
@@ -814,7 +820,7 @@ export class KioskWall extends LitElement {
     return this.view.cols * this.view.rows;
   }
 
-  /** Streams start one after another (~400 ms apart) so the relay is not hit by a page of requests at once. */
+  /** Streams start one after another (KIOSK_START_GAP_MS apart) so the relay is not hit by a page of requests at once. */
   @state() private started = 0;
   private staggerTimer = 0;
 
@@ -824,7 +830,7 @@ export class KioskWall extends LitElement {
     const step = () => {
       if (this.started < this.pageSize) {
         this.started += 1;
-        this.staggerTimer = window.setTimeout(step, 400);
+        this.staggerTimer = window.setTimeout(step, KIOSK_START_GAP_MS);
       }
     };
     step();
@@ -884,6 +890,7 @@ export class KioskWall extends LitElement {
     try {
       const list = await listCameras();
       if (!this.isConnected) return;
+      liveWaits.clear(backOnline(this.cams, list.cameras));
       this.cams = mergeById(this.cams, list.cameras.filter((c) => c.enabled && c.recorder_enabled !== false));
       // CAMWALL-FOLLOWUP-2631: the list as it is now (a room that was removed is gone: the kiosk then says so)
       this.floors = mergeById(this.floors, list.floors ?? []);
@@ -950,7 +957,7 @@ export class KioskWall extends LitElement {
       ${areaGone ? html`<div class="gone" role="status" data-kiosk-area-missing><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('האזור לא נמצא')}</b><span>${tr('ייתכן שהחדר או הקומה הוסרו, או שאינם משותפים איתך.')}</span></div>` : nothing}
       <div class="grid" style=${`--cols:${api ? this.view.cols : 3}`} ?hidden=${areaGone} ?data-paged=${api && this.pages > 1} data-decode=${decode || nothing} @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${() => (this.swipeFrom = null)}>
         ${api
-          ? real.map((c, i) => html`<div class="cell"><sw-camera-tile dark data-kiosk-tile data-cam=${c.id} name=${c.name} state=${this.disconnected ? 'unknown' : c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'} ?live=${live.has(c.id) && i < this.started} ?data-kiosk-still=${still(c)} flat caps ?lean=${this.shed.state.lean} @player-status=${this.shed.onPlayerStatus} @player-decode=${this.shed.onPlayerDecode} .stillRefresh=${c.live_kind === 'still' && c.status !== 'offline' ? c.still_refresh_s ?? 10 : 0} cameraId=${c.id} profile="sub" autoProfile fastFallback transport=${transport} fit=${fit} poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, still(c) ? this.stills.bust(c.id, this.snapBust) : undefined)} noDemo></sw-camera-tile></div>`)
+          ? real.map((c, i) => html`<div class="cell"><sw-camera-tile dark data-kiosk-tile data-cam=${c.id} name=${c.name} state=${this.disconnected ? 'unknown' : c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'} ?live=${live.has(c.id) && i < this.started} ?data-kiosk-still=${still(c)} flat caps ?lean=${this.shed.state.lean} @player-status=${this.shed.onPlayerStatus} @player-decode=${this.shed.onPlayerDecode} .stillRefresh=${c.live_kind === 'still' && c.status !== 'offline' ? c.still_refresh_s ?? 10 : 0} cameraId=${c.id} profile="sub" autoProfile fastFallback patient transport=${transport} fit=${fit} poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, still(c) ? this.stills.bust(c.id, this.snapBust) : undefined)} noDemo></sw-camera-tile></div>`)
           : demo.map((c) => html`<div class="cell"><sw-camera-tile dark name=${c.name} state=${c.state} scene=${demoScene[c.id] ?? 'lobby'} noDemo></sw-camera-tile></div>`)}
       </div>
       <div class="stats">

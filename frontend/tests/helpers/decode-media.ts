@@ -21,6 +21,7 @@ const FAKE_MEDIA = ([capacity, dead]: [number, string[]]) => {
   w.__capacity = capacity;
   w.__dead = dead;
   w.__flaky = [] as string[];
+  w.__silent = {} as Record<string, 'refused' | 'mute'>;
   const asked: Record<string, number> = {};
   w.__asked = asked;
   const RealWS = window.WebSocket;
@@ -31,6 +32,7 @@ const FAKE_MEDIA = ([capacity, dead]: [number, string[]]) => {
     onmessage: ((e: MessageEvent) => void) | null = null;
     onclose: ((e: CloseEvent) => void) | null = null;
     onerror: ((e: Event) => void) | null = null;
+    private silent: 'refused' | 'mute' | undefined;
     constructor(url: string) {
       const cam = /\/media\/live\/([^/]+)\//.exec(url)?.[1] ?? '';
       asked[cam] = (asked[cam] ?? 0) + 1;
@@ -44,6 +46,13 @@ const FAKE_MEDIA = ([capacity, dead]: [number, string[]]) => {
         }
         this.readyState = 1;
         this.onopen?.(new Event('open'));
+        this.silent = (w.__silent as Record<string, 'refused' | 'mute'>)[cam];
+        if (this.silent === 'refused') {
+          setTimeout(() => {
+            if (this.readyState !== 1) return;
+            this.onmessage?.(new MessageEvent('message', { data: JSON.stringify({ type: 'error', value: 'upstream_error' }) }));
+          }, 300);
+        }
         if ((w.__flaky as string[]).includes(cam)) {
           setTimeout(() => {
             if (this.readyState !== 1) return;
@@ -55,7 +64,7 @@ const FAKE_MEDIA = ([capacity, dead]: [number, string[]]) => {
     }
     send(data: string) {
       const msg = JSON.parse(data) as { type: string };
-      if (msg.type === 'webrtc/offer') setTimeout(() => this.readyState === 1 && this.onmessage?.(new MessageEvent('message', { data: JSON.stringify({ type: 'webrtc/answer', value: 'v=0 fake-answer' }) })), 20);
+      if (msg.type === 'webrtc/offer' && !this.silent) setTimeout(() => this.readyState === 1 && this.onmessage?.(new MessageEvent('message', { data: JSON.stringify({ type: 'webrtc/answer', value: 'v=0 fake-answer' }) })), 20);
     }
     close() {
       this.readyState = 3;
@@ -214,6 +223,11 @@ export const setDead = (page: Page, ids: string[]): Promise<void> => page.evalua
 
 /** The cameras whose stream plays for about five seconds from now on and then drops, every time. */
 export const setFlaky = (page: Page, ids: string[]): Promise<void> => page.evaluate((v) => void ((window as unknown as { __flaky: string[] }).__flaky = v), ids);
+
+/** WALL-FOLLOWUPS-2660: the cameras that are listed online and send nothing from now on: the live socket is accepted (a live session on the
+ * server) and then says that the camera's stream failed (`refused`), or says nothing at all (`mute`). */
+export const setSilent = (page: Page, ids: string[], how: 'refused' | 'mute' = 'refused'): Promise<void> =>
+  page.evaluate(([v, h]) => void ((window as unknown as { __silent: Record<string, string> }).__silent = Object.fromEntries((v as string[]).map((id) => [id, h as string]))), [ids, how] as [string[], string]);
 
 /** How many live sockets were opened for a camera so far (each one that reaches the server is a live session there). */
 export const asked = (page: Page, id: string): Promise<number> => page.evaluate((v) => (window as unknown as { __asked: Record<string, number> }).__asked[v] ?? 0, id);

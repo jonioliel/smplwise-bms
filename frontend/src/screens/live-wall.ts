@@ -42,7 +42,8 @@ import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { KEY_HINT_MOVE_PX, KEY_HINT_PRESS_MS, KEY_HINT_SHOW_MS, countBadge, keyHint, wallPhoneBarMode, type WallPhoneBarMode } from './wall-phone-bar';
 import { PollController } from '../components/poll-controller';
-import { CAMERA_REFRESH_MS, mergeById } from './wall-refresh';
+import { CAMERA_REFRESH_MS, backOnline, mergeById } from './wall-refresh';
+import { liveWaits } from '../api/live-waits';
 import { tr } from '../i18n/msg/live';
 import { camToolbarStyles } from './cam-toolbar-css';
 import { stillTickIds } from '../components/still-retry';
@@ -1678,6 +1679,7 @@ export class LiveWall extends LitElement {
     document.addEventListener('fullscreenchange', this.onFullscreenChange);
     // CAMWALL-REDESIGN-2630: `?mode=focus|floors|grid` opens that mode (this visit); a camera screen's back button returns to the same page
     this.urlMode = hashParam('mode');
+    liveWaits.clear(); // WALL-FOLLOWUPS-2660: a wall that is opened asks for every camera
     this.page = returnPage(window.location.hash);
     this.offScreenEdit = registerScreenEdit({ id: 'wall-arrange', label: tr('סידור הקיר'), icon: 'grid', can: () => isApi() && this.canManage && !!this.cams?.length && !phoneRestricted('wall_arrange'), run: () => this.openSettings() }); // hidden on a phone with the option "הסתרת סידור קיר המצלמות בנייד" (UX guard, not security)
     void this.load();
@@ -1858,6 +1860,7 @@ export class LiveWall extends LitElement {
     try {
       const list = await listCameras();
       if (!this.isConnected || this.editingRows) return;
+      liveWaits.clear(backOnline(this.allCams, list.cameras)); // WALL-FOLLOWUPS-2660
       this.allCams = list.cameras;
       this.cams = mergeById(this.cams, list.cameras.filter((c) => c.enabled && c.recorder_enabled !== false));
       this.recorders = mergeById(this.recorders, list.recorders ?? []);
@@ -2095,6 +2098,7 @@ export class LiveWall extends LitElement {
       profile=${o.profile}
       ?autoProfile=${this.stream === 'auto'}
       fastFallback
+      patient
       transport=${o.transport}
       .encoding=${c.encoding ?? null}
       poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, isStill(c) ? undefined : streamable(c) && !isLive ? this.stills.bust(c.id, this.snapBust) : this.posterBust)}
@@ -2539,6 +2543,7 @@ export class LiveWall extends LitElement {
     const next = Math.max(0, Math.floor(n) || 0);
     if (next === this.page) return;
     this.page = next;
+    liveWaits.clear(); // WALL-FOLLOWUPS-2660: the pages of this wall are turned by a person, who is shown every camera afresh
     this.io?.disconnect();
     this.io = undefined;
     this.ioMargin = -1;

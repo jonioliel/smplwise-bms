@@ -10,6 +10,7 @@ import { productSettings } from '../api/prefs';
 import { PollController } from './poll-controller';
 import { LIVE_ICE_SERVERS } from '../api/ice-servers';
 import { badgeLabel, aheadInRange, DECODE_HEALTH_POLL_MS, MSE_DRY_S, decodedShare, decodeHealth, decodeLadder, mseFreezeStarved, mseHealth, mseShare, NO_STREAK, NOT_SEEN, seenStep, streakStep, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, nextMseIndex, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, planMseFirst, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, transportFallbackReason, undecodableMessage, WEBRTC_ANSWER_MS, webrtcAnswerMs, webrtcConnectBound, connectVerdict, webrtcUnreachable, type DecodeHealth, type DecodeSeen, type DecodeStreak, type FreezeMark, type MseMark, type Profile, type RtpMark, type StepTransport, type SubFallbackReason, type TransportFallback, type TurnSeen, type VideoStep } from '../api/video-policy';
+import { RETRY_MAX_MS, liveWaits, retryDelayMs } from '../api/live-waits';
 import { frameSaysReplaced, replacedCloseCode } from '../api/socket-replaced';
 import { H265_ALTERNATE_HE, H265_REFUSAL_CLOSE, H265_UNSUPPORTED_HE, h265Decoding, h265DecodingElsewhere, h265EncodingSeen, h265EncodingToken, h265Param, h265Probed, h265ProbePending, h265Reaction, h265RememberedFor, h265StepDown, h265GraceMs, h265StreamKey, h265Support, hevcCodecString, hevcMime, isDecodeError, isHevcAnswer, isHevcMime, isMediaFragment, isSmartCodec, mseCodecList, mseDecodeVerdict, mseFirstMediaMs, normalizePolicy, noteH265Failed, noteH265Worked, orderForH265, parseServed, mseConstructor, primeH265Support, resetH265Failures, rtcH265Verdict, waitH265Probe, servedTag, smartCodecWaitHe, streamCodec, transcodeCapHe, withoutH265, type H265Policy, type H265Refusal, type HevcStreamInfo, type ServedStream } from '../api/h265-support';
 import type { CameraEncoding } from '../api/types';
@@ -108,9 +109,11 @@ export const CONNECTING_CAP_MS = 60000;
 export const CONNECT_TIMEOUT_HE = tr('שרת הווידאו אינו עונה');
 /** go2rtc starts the fMP4 stream at the next key frame; the lab NVR's GOP is ~8 s. */
 const MSE_TIMEOUT_MS = 20000;
-/** Automatic reconnect after a transient failure (not after 4401/4403/4429): 3 s, 6 s, 12 s … max 30 s. */
-const RETRY_BASE_MS = 3000;
-const RETRY_MAX_MS = 30000;
+/** WALL-FOLLOWUPS-2660: a wall tile's try that a page turn cut off counts as a silent one when it had this long (the lab recorders send a key
+ * frame every 8 s or so); without it a camera on a page that stays 15 s was never found silent - no bound of a try is that short. */
+const SILENT_TRY_MS = 8000;
+/** Failures of an accepted try that say nothing about the camera: the stream quotas, the conversion quota, the video service's own socket. */
+const NOT_THE_CAMERA: ReadonlySet<number | string> = new Set([4429, 'remote_live_cap', 4430, 'transcode_cap', 'upstream_unavailable']);
 
 /** The remote live cap (`remote_live_cap`, WebSocket close 4429): what the tile says, and who may raise it. Never a retry. */
 export const liveCapTitle = (max: number) => tr('הגעת למכסת הזרמים החיים בחיבור הזה{v}', { v: max > 0 ? ` (${max})` : '' });
@@ -196,6 +199,9 @@ export class SwLivePlayer extends LitElement {
    * remembered for the tab (`webrtcUnreachable`) and the next tiles start on MSE. Off for every other player (the remote plan keeps its
    * own first-frame cap there). */
   @property({ type: Boolean }) fastFallback = false;
+  /** WALL-FOLLOWUPS-2660: a tile of a wall that runs for days - the wait before an automatic retry grows to minutes while the camera stays
+   * silent, and is shared by every tile of the camera in this tab (api/live-waits.ts) */
+  @property({ type: Boolean }) patient = false;
   /** CAMWALL-SCALE-2590: decided once per walk of the plan (reconnect), so a miss noted half-way does not reorder the steps under `step` */
   private wallMseFirst = false;
   /** LIVE-H265-2341: the camera's stream encodings (the registry). An H.265 stream plays as it is over every transport this
@@ -359,6 +365,13 @@ export class SwLivePlayer extends LitElement {
   private capTimer: number | undefined;
   /** WARMUP-POLISH-2421: the error is one a viewer can retry by hand (the server did not answer): the tile shows "נסה שוב" */
   @state() private offerRetry = false;
+  /** WALL-FOLLOWUPS-2660: this tile waits longer than any player used to: it shows its own retry key */
+  @state() private longWait = false;
+  /** the camera of the try in progress, since when, and whether the server accepted its last socket (a live session there) */
+  private tryCam = '';
+  private tryFrom = 0;
+  private accepted = false;
+  private unsubWait?: () => void;
   /** HEALTH-GO2RTC-2430: the video service itself is down - one message, no own retry timer; the shared watch (api/video-service)
    * re-checks on a backoff to 60 s and this tile reconnects when it reports the recovery */
   @state() private serviceDown = false;
@@ -716,7 +729,8 @@ export class SwLivePlayer extends LitElement {
       inset-block-start: 60px;
     }
     /* re-review L1: on a compact tile a 24 px round key (a finger-sized area around it), not the words */
-    .h265retry.key {
+    .h265retry.key,
+    .center .again.key {
       display: grid;
       place-items: center;
       box-sizing: border-box;
@@ -724,9 +738,18 @@ export class SwLivePlayer extends LitElement {
       block-size: 24px;
       padding: 0;
       border-radius: 50%;
+    }
+    .h265retry.key {
       inset-block-start: 32px;
     }
-    .h265retry.key::after {
+    /* WALL-FOLLOWUPS-2660: in the place of the message's icon, so a small tile needs no more room */
+    .center .again.key {
+      position: relative;
+      margin: 0;
+      min-block-size: 0;
+    }
+    .h265retry.key::after,
+    .center .again.key::after {
       content: '';
       position: absolute;
       inset: -8px;
@@ -1102,6 +1125,8 @@ export class SwLivePlayer extends LitElement {
     if (!this.walkRestart) this.h265Downs.clear(); // H265-FIRST-2640: a new walk (an H.265 step-down keeps what it stepped down from)
     this.syncH265Encoding(); // re-review M3: before the chain is ordered by what this browser remembers
     this.disconnect();
+    this.tryCam = this.cameraId;
+    if (!this.walkRestart) this.tryFrom = performance.now();
     this.step = 0;
     this.wallMseFirst = this.fastFallback && this.mode === 'auto' && webrtcUnreachable();
     this.decodeFailed = false;
@@ -1124,7 +1149,7 @@ export class SwLivePlayer extends LitElement {
 
   /** KIOSK-WALL-2641: the stream failed and has not played since, also while it is being tried again */
   get failing(): boolean {
-    return this.status === 'error' || (this.attempts > 0 && this.status !== 'playing');
+    return this.status === 'error' || ((this.attempts > 0 || (this.patient && !!liveWaits.get(this.cameraId))) && this.status !== 'playing');
   }
 
   /** WALL-PERF-2640 (MSE group): this player plays over MSE and a fresh connection of its would start on WebRTC - the choice allows
@@ -1312,12 +1337,15 @@ export class SwLivePlayer extends LitElement {
       this.planExhausted();
       return;
     }
+    if (this.holdTry()) return;
     if (this.waitForH265Probe(preferMse)) return;
     this.teardown(); // never leave an earlier socket open: the relay counts every socket as a session
     const gen = (this.generation += 1);
     this.status = 'connecting';
     this.error = '';
     this.offerRetry = false;
+    this.longWait = false;
+    this.accepted = false;
     this.serviceDown = false;
     this.errorHint = '';
     this.streamErr = null;
@@ -1374,6 +1402,7 @@ export class SwLivePlayer extends LitElement {
     ws.onopen = () => {
       if (gen !== this.generation) return;
       window.clearTimeout(this.openTimer);
+      this.accepted = true;
       if (step) {
         if (step.transport === 'mse') this.startMse();
         else webrtc();
@@ -1436,6 +1465,8 @@ export class SwLivePlayer extends LitElement {
 
   disconnect() {
     this.probeToken += 1; // H265-FIRST-2640 review F1: a pending probe wait opens nothing after this
+    // WALL-FOLLOWUPS-2660: the page turned (or the tile left) while the camera had its time and sent nothing
+    if (this.patient && this.status === 'connecting' && this.accepted && !this.walkRestart && this.tryCam && performance.now() - this.tryFrom >= SILENT_TRY_MS) liveWaits.silent(this.tryCam, NO_MEDIA_HE(this.effectiveProfile));
     this.endStill();
     this.teardown();
     window.clearTimeout(this.retryTimer);
@@ -1475,6 +1506,8 @@ export class SwLivePlayer extends LitElement {
   /** Close socket, peer connection and media source without touching the visible status. */
   private teardown() {
     this.generation += 1;
+    this.unsubWait?.();
+    this.unsubWait = undefined;
     if (this.h265DecodingOn) {
       h265Decoding(this.h265DecodingOn, this, false); // re-review: this player no longer holds an H.265 decoder
       this.h265DecodingOn = '';
@@ -1690,6 +1723,7 @@ export class SwLivePlayer extends LitElement {
   /** WARMUP-POLISH-2421: the viewer's own "נסה שוב" - a fresh attempt now (the automatic retry's backoff starts over). */
   private retryNow = () => {
     this.attempts = 0;
+    if (this.cameraId) liveWaits.clear([this.cameraId]);
     if (this.serviceDown && videoService.down) {
       // HEALTH-GO2RTC-2430: ask the server first - a reconnect while it is down would only show the same message again
       void videoService.check().then((s) => {
@@ -1709,29 +1743,62 @@ export class SwLivePlayer extends LitElement {
     this.errorHint = this.streamErr && message === this.streamErr.text ? streamErrorHint(this.streamErr.code, this.streamKind, willRetry) : '';
     this.dispatchEvent(new CustomEvent('player-status', { detail: { status: 'error', error: message, ...(code !== undefined ? { code } : {}) }, bubbles: true, composed: true }));
     if (willRetry) {
-      const delay = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.min(this.attempts, 6));
+      // WALL-FOLLOWUPS-2660: only a try the server accepted, and that failed for the camera's sake, makes a wall wait for minutes
+      const silent = this.patient && !!this.cameraId && this.accepted && !NOT_THE_CAMERA.has(code ?? '');
+      this.retryIn(silent ? liveWaits.silent(this.cameraId, message) : retryDelayMs(this.attempts));
       this.attempts += 1;
-      this.retryTimer = window.setTimeout(() => {
-        this.noteSubRemembered(); // VIDEO-SUB-FALLBACK-2402: a sub stream found dead meanwhile is not tried again on the reconnect
-        if (this.laddered) {
-          // VIDEO-TRANSPORT-2400: a plan restarts from the step that played last (lab audit: it restarted on WebRTC every time)
-          this.step = retryIndex(this.steps(), this.lastGood);
-          this.decodeFailed = false;
-        }
-        if (this.lanChained) {
-          this.buildChain(); // a LAN chain starts over too (a remembered step first again) ...
-          if (this.lastGood) {
-            const ordered = orderLadder(this.chain, this.lastGood); // ... and the step that played last in this player before it
-            if (ordered !== this.chain) {
-              this.chain = ordered;
-              this.chainRemembered = false;
-            }
-          }
-          this.decodeFailed = false;
-        }
-        this.connect(this.lastPreferMse);
-      }, delay);
     }
+  }
+
+  /** The automatic retry: after `delay`, or - a wall tile - as soon as the camera's wait ends early (api/live-waits.ts). */
+  private retryIn(delay: number) {
+    this.longWait = delay > RETRY_MAX_MS;
+    const arm = (ms: number) => {
+      window.clearTimeout(this.retryTimer);
+      this.retryTimer = window.setTimeout(() => this.retryWalk(), ms);
+    };
+    arm(delay);
+    // a turn of the event loop later: a page turned by hand ends the waits and gives this very tile another camera
+    if (this.patient && this.cameraId) this.unsubWait = liveWaits.onWake(this.cameraId, () => arm(0));
+  }
+
+  /** WALL-FOLLOWUPS-2660: a wall tile that is given a camera whose wait is not over (the kiosk turned its page back to it) shows the same
+   * message and waits for the rest of it - no socket. */
+  private holdTry(): boolean {
+    const wait = this.patient && this.cameraId && this.retry ? liveWaits.get(this.cameraId) : undefined;
+    const left = wait ? liveWaits.left(this.cameraId) : 0;
+    if (!wait || !left) return false;
+    this.teardown();
+    this.status = 'error';
+    this.error = wait.message;
+    this.errorHint = '';
+    this.offerRetry = false;
+    this.dispatchEvent(new CustomEvent('player-status', { detail: { status: 'error', error: this.error, code: 'waiting' }, bubbles: true, composed: true }));
+    this.retryIn(left);
+    this.longWait = wait.delay > RETRY_MAX_MS;
+    return true;
+  }
+
+  private retryWalk() {
+    this.tryFrom = performance.now();
+    this.noteSubRemembered(); // VIDEO-SUB-FALLBACK-2402: a sub stream found dead meanwhile is not tried again on the reconnect
+    if (this.laddered) {
+      // VIDEO-TRANSPORT-2400: a plan restarts from the step that played last (lab audit: it restarted on WebRTC every time)
+      this.step = retryIndex(this.steps(), this.lastGood);
+      this.decodeFailed = false;
+    }
+    if (this.lanChained) {
+      this.buildChain(); // a LAN chain starts over too (a remembered step first again) ...
+      if (this.lastGood) {
+        const ordered = orderLadder(this.chain, this.lastGood); // ... and the step that played last in this player before it
+        if (ordered !== this.chain) {
+          this.chain = ordered;
+          this.chainRemembered = false;
+        }
+      }
+      this.decodeFailed = false;
+    }
+    this.connect(this.lastPreferMse);
   }
 
   /** CR-008 D7: the current step failed before its first frame - the next step, or the end of the plan. */
@@ -2490,6 +2557,7 @@ export class SwLivePlayer extends LitElement {
     this.stopFirstFrameWatch?.();
     this.needsTap = false;
     this.attempts = 0;
+    if (this.cameraId) liveWaits.played(this.cameraId);
     this.status = 'playing';
     // H265-FIRST-2640 review F1: H.265 decoded here - this browser does decode it over this transport (its stream's failure is forgotten)
     const decodedOver: StepTransport | '' = this.transport === 'mse' && this.hevcMse ? 'mse' : this.transport === 'webrtc' && this.rtcCarriesH265 ? 'webrtc' : '';
@@ -2789,7 +2857,7 @@ export class SwLivePlayer extends LitElement {
       ${this.stillNotice ? nothing : this.status === 'error' && this.capped
         ? html`<div class="center" data-live-cap><div><sw-icon name="lock" size=${this.compact ? 16 : 22}></sw-icon><span data-player-error>${this.error}</span><span class="hint" data-live-cap-hint>${can('system.configure') ? LIVE_CAP_HINT_ADMIN : LIVE_CAP_HINT_OTHER}</span></div></div>`
         : this.status === 'error'
-          ? html`<div class="center"><div><sw-icon name="offline" size=${22}></sw-icon><span data-player-error>${this.error}</span>${this.errorHint && !this.serviceDown && !this.compact ? html`<span class="hint" data-stream-error-hint>${this.errorHint}</span>` : nothing}${this.serviceDown && !this.compact ? html`<span class="hint" data-video-service-hint>${can('system.configure') ? VIDEO_SERVICE_HINT_ADMIN : VIDEO_SERVICE_HINT_OTHER}</span>` : nothing}${this.serviceDown && !this.compact && can('system.configure') && !onRemote() ? html`<sw-video-service-picker compact data-video-service-picker></sw-video-service-picker>` : nothing}${this.offerRetry && !this.compact ? html`<button class="again" data-player-retry @click=${this.retryNow}>${tr('נסה שוב')}</button>` : nothing}</div></div>`
+          ? html`<div class="center"><div>${this.compact && this.longWait ? html`<button type="button" class="again key" data-player-retry title=${tr('נסה שוב')} aria-label=${tr('נסה שוב')} @click=${(e: Event) => { e.stopPropagation(); this.retryNow(); }}><sw-icon name="refresh" size=${16} aria-hidden="true"></sw-icon></button>` : html`<sw-icon name="offline" size=${22}></sw-icon>`}<span data-player-error>${this.error}</span>${this.errorHint && !this.serviceDown && !this.compact ? html`<span class="hint" data-stream-error-hint>${this.errorHint}</span>` : nothing}${this.serviceDown && !this.compact ? html`<span class="hint" data-video-service-hint>${can('system.configure') ? VIDEO_SERVICE_HINT_ADMIN : VIDEO_SERVICE_HINT_OTHER}</span>` : nothing}${this.serviceDown && !this.compact && can('system.configure') && !onRemote() ? html`<sw-video-service-picker compact data-video-service-picker></sw-video-service-picker>` : nothing}${this.offerRetry && !this.compact ? html`<button class="again" data-player-retry @click=${this.retryNow}>${tr('נסה שוב')}</button>` : nothing}</div></div>`
           : nothing}
       ${this.status === 'ended' ? html`<div class="center"><div><sw-icon name="history" size=${22}></sw-icon><span>${tr('הקטע הסתיים')}</span></div></div>` : nothing}
       ${this.status === 'idle' && !this.poster ? html`<div class="center"><div><sw-icon name="camera" size=${22}></sw-icon><span>${tr('לא מחובר')}</span></div></div>` : nothing}
