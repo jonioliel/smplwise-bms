@@ -111,6 +111,7 @@ GOLDEN = [
     ("services.alarm_codes:janitor", ("db",), "alarm code counter janitor failed", False),
     ("services.tickets.retention:janitor", ("db",), "tickets janitor failed", False),
     ("services.tickets.public_runtime:RUNTIME.janitor", ("db",), "tickets public janitor failed", False),
+    ("services.evidence_links:janitor", ("db", "settings"), "evidence links janitor failed", False),  # EVIDENCE-LINK-2680
     ("_tickets_costs", (), "tickets cost janitor failed", False),
     ("services.maintenance.reminders:janitor", ("db",), "maintenance janitor failed", False),
     ("services.docread.service:janitor", ("db",), "docread janitor failed", False),
