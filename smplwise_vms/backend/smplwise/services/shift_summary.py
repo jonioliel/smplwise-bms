@@ -366,6 +366,13 @@ def build(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int, lang
             "truncated": any(s["truncated"] for s in sections)}
 
 
+def read_audited_since(conn: sqlite3.Connection, user_id: str, key: str, cutoff: str) -> bool:
+    """SHIFT-HANDOVER-2640 (review M2): `user_id`'s read of the window `key` is in the audit log at or after `cutoff` (ISO UTC, `Z`).
+    The router's `_read_audited` picks the cutoff; the statement lives here (CR-ROUTER-SQL-2450: no SQL in an HTTP router)."""
+    return conn.execute("SELECT 1 FROM audit_log WHERE resource_type = 'shift_summary' AND resource_id = ? AND action = 'reports.shift.read' "
+                        "AND actor_user_id = ? AND at >= ? LIMIT 1", (key, user_id, cutoff)).fetchone() is not None
+
+
 def audit_details(model: dict[str, Any]) -> dict[str, Any]:
     """What the audit row keeps: the window length and the section keys with their attention counts - never a sentence, never an entity."""
     return {"minutes": model["window"]["minutes"], "sections": {s["key"]: s["attention"] for s in model["sections"]}}
