@@ -4,17 +4,48 @@ A site's manager gives an installer access for two hours, a day or a week, and i
 
 ## State and next step (kept current)
 
+**WIP, stopped on 14.12.2026 about 23:40 because the account's weekly quota ran out. Not ready for a version.**
+
 | Stage | State |
 | --- | --- |
-| 1 Design (this page) | written 14.12.2026 |
-| 2 Server with tests | not started |
-| 3 Screen | not started |
+| 1 Design (this page) | written |
+| 2 Server with tests | written, pushed; its own test file was not seen green as a whole yet |
+| 3 Screen | written, pushed; never compiled, linted, built or opened in a browser |
 
-Branch `pilot/SUPPORT-WINDOW-2670`, base `release/2641-all` (b7f874d92). Row for a January version, not for 2.64.1. Migration number
-0241 is reserved for this row. Next step: failing server tests (`tests/test_support_window_2670.py`), then migration 0241, the service,
-the gate, the routes.
+Branch `pilot/SUPPORT-WINDOW-2670`, base `release/2641-all` (b7f874d92). Row for a January version, not for 2.64.1. Migration 0241.
 
-An independent security review has to pass before this row boards a version.
+What was run, with its result:
+
+- `tests/test_support_window_2670.py` before the code: red at import (the module did not exist) - the expected red.
+- The same file against the first server version: 33 of 39 passed, 6 failed. Causes found: (a) routes that use another credential (a notice
+  screen's address, a phone's token) were counted as leaks by the test - the test now compares them with an anonymous caller; (b) the test
+  listed no sockets - it now takes them from the routers; (c) a wrong address in the test; (d) two running-picture tests: the fake relay
+  ended at once, because the helper class makes `asyncio.sleep` return immediately; (e) a window that a *request* had already seen as over
+  was not picked up by the closer - a real fault, corrected (`worker_due`, the `written` mark). After the corrections the whole file was
+  started again and had not finished when this was written.
+- Migration 0241 against an in-memory database: runs twice; a second open window, an extension, a widening and a reopening are refused.
+
+NOT_RUN: the neighbouring backend tests, the type check, eslint, the build, the bundle budget, both new front-end specs, pictures on any
+size, pixel baselines.
+
+Exact next commands (the runner script is in place: `~/work/sw2670_job.sh`; it makes the worktree `~/work/SUPPORT-WINDOW-2670`, results in
+`~/work/SUPPORT-WINDOW-2670-out/log.txt`):
+
+1. `~/work/slotb.sh ~/work/sw2670_job.sh sync be:n2:test_support_window_2670,test_local_identity,test_local_auth_inventory,test_remote_access,test_backup,test_rbac,test_home_interface,test_migrations,test_singletons_registered,test_wire_route_coverage_2460,test_wire_ratchet_2480,test_error_contract_inventory_2490,test_i18n_backend_2490,test_plan_routes_unique,test_router_sql_ratchet_2620`
+2. `~/work/slotb.sh ~/work/sw2670_job.sh tsc build static budget unit:tests/unit-support-window-2670.spec.ts,tests/unit-arx-local-login.spec.ts`
+3. `~/work/slotb.sh ~/work/sw2670_job.sh pw:sw:evidence-support-window-2670:desktop,tablet,mobile:` and look at the pictures
+4. The pixel baselines of Settings > users > Arx users (the card is new there), then remove the runner worktree.
+
+What the independent security review must look at first:
+
+- `services/support_windows.py`: `check` (the gate), `ALLOWED`, the clock (`_left`, `_counter`), `close`, `worker_loop`.
+- `services/local_identity.py`: the two call sites (`remote_principal`, `remote_principal_ws`), `create_session`, `issue_link`, `use_link`,
+  `sign_in`, `second_factor_step`. Any way to become a principal that does not pass there (`auth.shared_steps` calls `enforce` once more).
+- `rbac.py`: `INTERNAL_ROLES` and `only_own_bindings` - no other user may gain from the role, the installer may gain from no other role.
+- `routers/media.py` with `guard_lease`: a running picture after the end, also without the database.
+- `services/support_technical.py`: what leaves the system (people, addresses, serial numbers); `services/backup.py`: nothing of a window in an
+  archive, and none open after a restore.
+- Known limit: a restore of the whole add-on from a platform backup taken while a window was open opens it again until its own end.
 
 ## 1. How it works today (what was read)
 
@@ -92,4 +123,5 @@ An independent security review has to pass before this row boards a version.
 
 ## 7. Tests
 
-NOT_RUN - nothing is built yet.
+See "State and next step": 33 of 39 of the new server tests passed in the only complete run, before the corrections. Everything else is
+NOT_RUN.
