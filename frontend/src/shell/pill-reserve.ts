@@ -10,8 +10,9 @@ import type { ReactiveController, ReactiveControllerHost } from 'lit';
  * carries `data-evpill` and --sw-pill-end, the distance from the shell's end edge to the pill's far edge and a gap (--sw-s-2); the rows
  * read it (sw-app styles, next to each corner reserve). With no pill there is neither, and nothing of the layout changes.
  *
- * Measured when a render drew, replaced or re-worded the pill - before the browser paints, so the row never shows under it first - and
- * when the pill or the corner's row changes size (a logo that loaded, the 1200 px boundary where the jump pill keeps only its dot).
+ * Measured by a ResizeObserver on the pill and on the corner's row alone: it answers for a pill that was drawn, replaced or re-worded, for
+ * a logo that loaded and for the 1200 px boundary where the jump pill keeps only its dot - after the frame's layout and before its paint,
+ * so the row is never shown under the pill first, and a render of the shell never has to lay the page out to ask.
  */
 export class PillReserve implements ReactiveController {
   private ro: ResizeObserver | null = null;
@@ -27,31 +28,32 @@ export class PillReserve implements ReactiveController {
     this.pill = null;
   }
 
-  /** After a render of the shell, before the header fit (which measures the row this moves). */
+  /** After a render of the shell: follow the pill that is drawn now. */
   sync(): void {
     const pill = this.host.renderRoot.querySelector<HTMLElement>('.evpill');
     if (pill !== this.pill) {
       this.ro?.disconnect();
       this.ro = null;
       this.pill = pill;
-      if (pill && typeof ResizeObserver !== 'undefined') {
+      if (!pill) this.clear();
+      else {
         this.ro = new ResizeObserver(() => this.measure());
         this.ro.observe(pill);
         if (pill.parentElement) this.ro.observe(pill.parentElement); // the corner's row: the pill hangs at its far edge
       }
     }
-    this.measure();
+  }
+
+  private clear(): void {
+    this.host.removeAttribute('data-evpill');
+    this.host.style.removeProperty('--sw-pill-end');
   }
 
   private measure(): void {
     const { host, pill } = this;
     const p = pill?.getBoundingClientRect();
-    const on = !!p && p.width > 0;
-    host.toggleAttribute('data-evpill', on);
-    if (!on) {
-      host.style.removeProperty('--sw-pill-end');
-      return;
-    }
+    if (!p?.width) return this.clear(); // the corner is not drawn here
+    host.toggleAttribute('data-evpill', true);
     const h = host.getBoundingClientRect();
     const far = getComputedStyle(host).direction === 'rtl' ? p.right - h.left : h.right - p.left;
     const value = `calc(${Math.ceil(far)}px + var(--sw-s-2))`;

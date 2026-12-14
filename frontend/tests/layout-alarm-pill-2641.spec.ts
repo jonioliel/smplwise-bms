@@ -221,6 +221,44 @@ for (const place of ['1', '2', '3', '4'] as const) {
   });
 }
 
+test('the room is there in the first frame that shows the pill, and gone with it', async ({ page }) => {
+  let ids: string[] = [];
+  await install(page);
+  await page.route('**/api/v1/incidents/summary', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    body: JSON.stringify({ enabled: true, open: ids.length, latest_id: ids[0] ?? null, latest_title: 'פריצה', open_ids: ids, red_dot: 'active' }) }));
+  await page.addInitScript(() => { // the 15 s poll twice a second; after every painted frame: is a pill drawn, and is its room kept
+    const st = window.setTimeout.bind(window);
+    window.setTimeout = ((f: () => void, ms?: number) => st(f, ms === 15_000 ? 500 : ms)) as typeof window.setTimeout;
+    const w = window as unknown as { __frames: { pill: boolean; room: boolean }[] };
+    w.__frames = [];
+    const frame = () => requestAnimationFrame(() => {
+      const c = new MessageChannel();
+      c.port1.onmessage = () => {
+        const app = document.querySelector('sw-app');
+        const now = { pill: !!app?.shadowRoot?.querySelector('[data-incident-pill]'), room: !!app?.hasAttribute('data-evpill') && !!(app as HTMLElement).style.getPropertyValue('--sw-pill-end') };
+        const last = w.__frames.at(-1);
+        if (!last || last.pill !== now.pill || last.room !== now.room) w.__frames.push(now);
+      };
+      c.port2.postMessage(0);
+      frame();
+    });
+    frame();
+  });
+  await page.goto(url('/investigate/incidents'));
+  await expect(page.locator('sw-app[data-shell-ready]')).toBeAttached();
+  const pill = page.locator('sw-app [data-incident-pill]');
+  for (let i = 0; i < 3; i++) {
+    ids = ['i1'];
+    await expect(pill).toBeVisible();
+    ids = [];
+    await expect(pill).toHaveCount(0);
+  }
+  await page.waitForTimeout(300);
+  const frames = await page.evaluate(() => (window as unknown as { __frames: { pill: boolean; room: boolean }[] }).__frames);
+  expect(frames.filter((f) => f.pill).length).toBe(3);
+  expect(frames.filter((f) => f.pill !== f.room), 'frames with a pill and no room, or room and no pill').toEqual([]);
+});
+
 test('with no incident open nothing of the row changes: no pill, no reserve', async ({ page }) => {
   await install(page);
   await page.route('**/api/v1/incidents/summary', (route) => route.fulfill({ status: 200, contentType: 'application/json',
