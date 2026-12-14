@@ -80,7 +80,10 @@ notifications and the cameras' status:
 | 53 backend test files around the change (health, recorder health, notifications, media, Provision, readiness, self-heal, wire, i18n) at `b0ae50cbe` | runner | PASS: 1170 tests, 0 failed |
 | `ruff check smplwise` and the new test file | PC | clean |
 | `scripts/gen_wire_types.py --check` | PC | no difference |
-| frontend: tsc, build, eslint, unit and browser specs | runner | NOT_RUN yet (waiting for a runner slot) |
+| frontend at `c030d1c8d`: tsc, vite build, bundle budget, eslint | runner | clean |
+| unit specs: i18n (with the English ratchet and the ar / ru lists), module health, recorder, diagnostics tabs | runner | PASS: 149 |
+| browser specs: `evidence-recorder-down-2641` (new: 1440x900, 1024x768, 390x844), `evidence-health-warn-2620`, `evidence-health`, `evidence-status-pill`, `layout-recorder-health` (quick widths), `evidence-recorder-push-help-2600`, `evidence-recorder-alert-link-2630` | runner | PASS: 43, 14 skipped (specs that run in one project only) |
+| pixel baselines | - | NOT_RUN: no pixel spec shows the recorder cards or the module page; none was changed |
 | the whole backend suite, the release gate | - | NOT_RUN (the train's gate) |
 | a real recorder, the site, the lab | - | NOT_RUN (no site access in this row) |
 
@@ -88,6 +91,9 @@ Tests changed because the product's words or rules changed on purpose: `test_hea
 after 5 minutes and 3 checks, it was 120 s), `test_outage_run_t035` and `test_recorder_alert_link_2630` (the item names the recorder). The recording
 `fixtures/health_report_char_2450.json` was made again for the new rule: the only differences are the added meta keys `unchecked`, `recorder_id`,
 `recorder_name` and `video`.
+
+Screens (mocked data): `docs/evidence/RECORDER-DOWN-2641/`. Seen there and not changed (the shell is not this row's): the top banner is translucent, so
+the text of a scrolled page shows through it.
 
 ## 5. Open questions (the recommendation is built)
 
