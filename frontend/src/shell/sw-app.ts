@@ -60,7 +60,6 @@ import { setXsOptions, xsOptions } from '../xsection/xs-options'; // CR-SHELL-LA
 import { classifyDevice, classifyOptionsFor, readDeviceEnv, wallModeFor, watchDeviceClass } from '../wall/device-class';
 import { incidentState, jumpNow, onIncidentState, pendingJump, startIncidents } from '../incidents/store';
 import { startShift } from '../shift/store';
-import { it as incText } from '../i18n/incidents';
 import { tr } from '../i18n/msg/shell';
 import { setReadinessChip } from '../api/readiness';
 import '../components/sw-demo-banner';
@@ -83,6 +82,7 @@ import { hintVisible, SETUP_HINT_TEXT, summarizeSetup, type SetupDismissal, type
 import { AREA_TABS, NAV_A, areaOf, activeAreaTab, visibleTabs, visibleAreas, demoRedirect, legacyRedirect, isTicketsEntryAddress, liveOverviewTarget, applySnapshotHidden, applySchedulesHidden, applyAutomationsHidden, applyMultimediaHidden, applyTicketsHidden, applyNoticesHidden, applyAnnounceHidden, applySynopticHidden, areaDot, incidentsOpen, isHomeEditRoute, isHomeRoute, isMultimediaEditRoute, applyAlarmPresent, HIDDEN_HREFS, START_ROUTES, MAP_HREFS, WISKEY_TABS, applyWiskeyUi, applyWiskeyHidden, applyExternalPlacement, applyDoorWindowsTab, WISKEY_HIDDEN, wiskeyRoute, onWiskeyEmbedNav, applyCapabilities, SECTION_TABS, pageTargets, rememberSection, sectionOf, securityTarget, visibleSections, settingsEntry, landingTarget, applyTabsConfig, onTabsConfig, areaBadge, areaRowSection, infraEntryHref, isSectionConfigured, tabStyleOf, tabGroupOf, type LegacyAccess, tabAllowed, kavarnitSegments, type NavTabId, ticketsPageOf, ticketsPageTabs, ticketsSectionOf, ticketsSectionRowShown } from './nav';
 import { blockKind, routeMissing, sensorEventsOnly, type BlockKind } from './nav-capabilities';
 import { ddPlaceDeclined } from './dd-place-fit';
+import { PillReserve } from './pill-reserve'; // ALARM-FOLLOWUPS-2641: the incident pill's room on the first row
 import { HeaderFit } from './header-fit'; // CR-SHELL-TIMERS-2439: the header-fit measurement (was fitDd here)
 import { PollController } from '../components/poll-controller';
 import { ALL_CAPABILITIES, UNSUPPORTED_NVR_WITHOUT_GO2RTC } from '../api/capabilities';
@@ -590,6 +590,7 @@ export class SwApp extends LitElement {
       pointer-events: auto;
     }
     .float .cornerrow {
+      position: relative; /* ALARM-FOLLOWUPS-2641: the incident pill hangs at this row's far edge, not at the open search panel's */
       display: flex;
       align-items: center;
       gap: 14px;
@@ -839,7 +840,7 @@ export class SwApp extends LitElement {
     .float .evpill {
       position: absolute;
       inset-block-start: 0;
-      inset-inline-end: calc(100% + 8px);
+      inset-inline-end: calc(100% + var(--sw-s-2));
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -872,6 +873,12 @@ export class SwApp extends LitElement {
     @media (max-width: 767px) {
       .float .evpill span { display: none; }
       .float .evpill { padding: 0 10px; }
+    }
+    /* ALARM-FOLLOWUPS-2641: "אירוע חדש · מעבר" is the longer of the two; below 1200 px it would take the tabs' room, so it keeps its dot
+       there (its name is the label and the tooltip). The room either pill takes is kept free on the row: pill-reserve.ts */
+    @media (max-width: 1199px) {
+      .float button.evpill span { display: none; }
+      .float button.evpill { padding-inline: calc(var(--sw-s-1) * 2.5); }
     }
     @media (prefers-reduced-motion: reduce) { .float .evpill i { animation: none; } }
     /* CR-LIVEEVENT100: the red dot on the security area icon (rail and bottom bar) */
@@ -1056,6 +1063,19 @@ export class SwApp extends LitElement {
     :host([data-brandstrip]) {
       --sw-corner-extra: var(--sw-corner-brand-w, 160px);
     }
+    /* ALARM-FOLLOWUPS-2641: while an incident pill hangs beside the corner, each reserve of that row reaches to the pill's far edge instead
+       (--sw-pill-end, measured with the logos in it: pill-reserve.ts) - here and beside the rows' own paddings below. The page's content
+       starts at least --sw-s-2 in from the edge, the notice lines' own padding is 86 px */
+    :host([data-design='a'][data-evpill][data-top='page']) {
+      --sw-float-reserve: calc(var(--sw-pill-end) - var(--sw-s-2));
+    }
+    :host([data-evpill]) {
+      --sw-pill-end: calc(var(--sw-s-10) * 3); /* the measured value is the host's own style and wins */
+      --sw-corner-extra: calc(var(--sw-pill-end) - var(--sw-s-10) * 2);
+    }
+    :host([data-evpill]) .homebrand {
+      padding-inline-end: var(--sw-pill-end);
+    }
     /* LOGOSIDE-295 (side = start): the page's first row keeps the logos' measured width free at its start. With a tab row above the page the
        row itself keeps it; in the dropdown placements 2-4 (>= 1100 px) the chips hang on the page's first row, so the header keeps it
        (placement 4 adds it to the chips' own reserve, below). */
@@ -1086,6 +1106,10 @@ export class SwApp extends LitElement {
       :host([data-design='a'][data-top='tabs'][data-brandstrip]) .subnav {
         padding-inline-end: calc(84px + var(--sw-corner-brand-w, 160px));
       }
+      :host([data-design='a'][data-evpill]) .tabpair,
+      :host([data-design='a'][data-top='tabs'][data-evpill]) .subnav {
+        padding-inline-end: var(--sw-pill-end);
+      }
     }
     @media (min-width: 1100px) {
       :host([data-design='a'][data-brandstrip][data-dd-head][data-dd-place='3']) .subnav[data-tabstyle='dropdown'],
@@ -1097,6 +1121,16 @@ export class SwApp extends LitElement {
       :host([data-design='a'][data-brandstrip][data-dd-head][data-dd-place='3']),
       :host([data-design='a'][data-brandstrip][data-dd-head][data-dd-place='4']) {
         --sw-float-reserve: calc(76px + var(--sw-corner-brand-w, 160px));
+      }
+      :host([data-design='a'][data-evpill][data-dd-head][data-dd-place='3']) .subnav[data-tabstyle='dropdown'],
+      :host([data-design='a'][data-evpill][data-dd-head][data-dd-place='3']) .tabpair:not(.single),
+      :host([data-design='a'][data-evpill][data-dd-head][data-dd-place='4']) .subnav[data-tabstyle='dropdown'],
+      :host([data-design='a'][data-evpill][data-dd-head][data-dd-place='4']) .tabpair:not(.single) {
+        padding-inline-end: var(--sw-pill-end);
+      }
+      :host([data-design='a'][data-evpill][data-dd-head][data-dd-place='3']),
+      :host([data-design='a'][data-evpill][data-dd-head][data-dd-place='4']) {
+        --sw-float-reserve: calc(var(--sw-pill-end) - var(--sw-s-2));
       }
     }
     .perm-toast {
@@ -1902,6 +1936,16 @@ export class SwApp extends LitElement {
         background: var(--sw-bg);
         border-block-end: 1px solid var(--sw-border);
       }
+      /* ALARM-FOLLOWUPS-2641: and clear of the incident pill's dot beside the corner (the corner with both keys ends where the dot starts) */
+      :host([data-design='a'][data-evpill]) nav.sectabs.phone,
+      :host([data-design='a'][data-evpill]) nav.secrow,
+      :host([data-design='a'][data-evpill]) .tabpair,
+      :host([data-design='a'][data-evpill][data-top='tabs']) .subnav {
+        padding-inline-end: var(--sw-pill-end);
+      }
+      :host([data-design='a'][data-evpill]) nav.secrow::before {
+        inset-inline-end: var(--sw-pill-end);
+      }
       /* the track is drawn slim (34px); each segment keeps a 44px tap target */
       :host([data-design='a']) nav.secrow::before {
         content: '';
@@ -2259,6 +2303,7 @@ export class SwApp extends LitElement {
   /** CR-SHELL-TIMERS-2439 (07:F14, 07:F24): the header dropdown's measured placement (shell/header-fit.ts): after every render, on a
    * size change of the measured pieces, and on a 1.2 s tick only until the row is settled (then a slow re-check); nothing while hidden. */
   private headerFit = new HeaderFit(this);
+  private pillReserve = new PillReserve(this);
   private observedBanner: HTMLElement | null = null;
 
   /** The navigation's sizes onto the host as CSS variables (the one design), the rail's real width into --sw-rail-w (the
@@ -2367,6 +2412,7 @@ export class SwApp extends LitElement {
     this.syncSysPopOutside();
     this.applyNavSize();
     this.syncBrandStrip();
+    this.pillReserve.sync();
     // what the floating corner (search, status) sits above: the phone's sticky section row, a tab / section row, or
     // the page's own header (sw-page reads --sw-float-reserve to keep its actions clear)
     // HDRFIX-295: a row counts only when it holds something. The security area draws its `.tabpair` even when the section and page chips are
@@ -2851,11 +2897,15 @@ export class SwApp extends LitElement {
     const incidents = incidentsOpen();
     const latest = incidentState().latest_id;
     const jumpTo = pendingJump(); // ALARM-PROCEDURE-2660 RM3: a held-back jump of this station - one tap goes
+    // ALARM-FOLLOWUPS-2641: the pill's words are the shell's own (i18n/msg/shell.ts): it never waits for the incident dictionary's chunk.
+    // One pill at a time: the jump pill stands in for the active one
+    const jumpText = tr('אירוע חדש · מעבר');
+    const activeText = incidents === 1 ? tr('אירוע פעיל') : tr('{n} אירועים פעילים', { n: incidents });
     const pill = incidents && !this.gated && jumpTo
-      ? html`<button type="button" class="evpill" data-incident-pill data-incident-jump=${jumpTo} aria-label=${incText('jumpPill')} @click=${() => jumpNow()}><i aria-hidden="true"></i><span>${incText('jumpPill')}</span></button>`
+      ? html`<button type="button" class="evpill" data-incident-pill data-incident-jump=${jumpTo} aria-label=${jumpText} title=${jumpText} @click=${() => jumpNow()}><i aria-hidden="true"></i><span>${jumpText}</span></button>`
       : incidents && !this.gated
       ? html`<a class="evpill" data-incident-pill href=${incidents === 1 && latest ? `#/investigate/incidents/${encodeURIComponent(latest)}` : '#/investigate/incidents'}
-          aria-label=${incidents === 1 ? incText('activeAria', { title: incidentState().latest_title ?? '' }) : incText('activePillN', { n: incidents })}><i aria-hidden="true"></i><span>${incidents === 1 ? incText('activePill') : incText('activePillN', { n: incidents })}</span></a>`
+          aria-label=${incidents === 1 ? tr('אירוע פעיל - {title}', { title: incidentState().latest_title ?? '' }) : activeText}><i aria-hidden="true"></i><span>${activeText}</span></a>`
       : nothing;
     // LOGOSIDE-295: where the developer logo goes - the start of the page's top row (default) or the corner row beside the SmplWise logo.
     // LOGO-INSTALLER-2590: the installer logo has its own placement - beside the developer logo (on its side; the behaviour before 2.59)
@@ -2873,8 +2923,8 @@ export class SwApp extends LitElement {
     // the hairline between the pill and the SmplWise logo: only beside a company / installer logo drawn in the corner row
     const bsep = (!lead && companyDrawn) || (slot === 'product' && wlDrawn);
     return html`${lead ? html`<div class="leadbrand" data-lead-brand>${companyLogos}</div>` : nothing}<div class="float" data-float>
-        ${pill}
         <div class="cornerrow" ?data-brand-strip=${brand}>
+          ${pill}
           ${brand && !startSide ? companyLogos : nothing}
           ${dot === nothing && !canSearch
             ? nothing
@@ -3446,7 +3496,7 @@ export class SwApp extends LitElement {
   /** RFQQUESTIONS: the small count on an area icon (vendor questions waiting in the tickets area for a manager). */
   private areaCount(id: string) {
     const n = areaBadge(id);
-    if (!n && areaDot(id)) return html`<span class="ndot" role="status" aria-label=${incText('railDot')} data-nav-dot=${id}></span>`; // CR-LIVEEVENT100
+    if (!n && areaDot(id)) return html`<span class="ndot" role="status" aria-label=${tr('אירוע פעיל')} data-nav-dot=${id}></span>`; // CR-LIVEEVENT100
     return n ? html`<span class="nb" role="status" aria-label=${nt('navQuestionsAria', { n })} data-nav-badge=${id}>${n > 99 ? '99+' : n}</span>` : nothing;
   }
 

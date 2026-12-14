@@ -43,6 +43,7 @@ import {
 import { elt } from '../i18n/elevators';
 import { CLS_KEY, it, itn, PROC_TYPE_KEY } from '../i18n/incidents';
 import { navigate } from '../router';
+import { PHONE_MQ } from '../design/mobile-polish-css';
 import { refreshIncidents } from '../incidents/store';
 import { SkinController } from '../design/skin';
 import { tr } from '../i18n/msg/investigate';
@@ -53,9 +54,6 @@ type Look = 'ok' | 'warn' | 'alarm' | 'off' | 'unk' | 'acc';
 type Panel<T> = { state: 'loading' } | { state: 'ready'; data: T } | { state: 'forbidden' } | { state: 'error'; message: string } | { state: 'hidden' };
 
 const NARROW = '(max-width: 1199px)';
-/** ALARM-PROCEDURE-2660 re-review RH1: on a phone the handling panel's note / change-procedure buttons ride in its head (icons), so the
- *  checklist keeps the footer's row (375x667 and 390x664 had no room for one full step). */
-const PHONE = '(max-width: 767px)';
 const ELEVATOR_STATE_KEY: Record<string, Parameters<typeof elt>[0]> = {
   fire_service: 'stateFireService', fault: 'stateFault', out_of_service: 'stateOutOfService', active: 'stateActive', moving_up: 'stateMovingUp',
   moving_down: 'stateMovingDown', door_open: 'stateDoorOpen', waiting: 'stateWaiting', travelling: 'stateTravelling', unknown: 'stateUnknown',
@@ -94,7 +92,9 @@ export class InvestigateIncidents extends LitElement {
 
   @state() private pane: Part = 'cams';
   @state() private narrow = typeof window !== 'undefined' && window.matchMedia(NARROW).matches;
-  @state() private phone = typeof window !== 'undefined' && window.matchMedia(PHONE).matches;
+  /** ALARM-PROCEDURE-2660 re-review RH1: on a phone the handling panel's note / change-procedure buttons ride in its head (icons), so the
+   *  checklist keeps the footer's row (375x667 and 390x664 had no room for one full step). */
+  @state() private phone = typeof window !== 'undefined' && window.matchMedia(PHONE_MQ).matches;
   private phoneMq?: MediaQueryList;
   private onPhoneMq = (e: MediaQueryListEvent) => (this.phone = e.matches);
   @state() private now = Date.now();
@@ -214,7 +214,7 @@ export class InvestigateIncidents extends LitElement {
     /* ALARM-PROCEDURE-2660: the procedure panel fills the rail like the chain; the close sheet's "required steps open" box */
     .panel > incident-procedure { flex: 1; min-block-size: 0; }
     .panel .hd sw-segmented { flex: none; }
-    .panel .hd .hdacts { flex: none; display: inline-flex; gap: 4px; }
+    .panel .hd .hdacts { flex: none; display: inline-flex; gap: var(--sw-s-1); }
     .override { display: grid; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-sm); background: var(--sw-warning-soft); color: var(--sw-warning-text); }
     .override b { display: inline-flex; align-items: center; gap: var(--sw-s-1h); font-size: var(--sw-fs-sm); }
     .override label { color: var(--sw-warning-text); }
@@ -288,7 +288,7 @@ export class InvestigateIncidents extends LitElement {
     super.connectedCallback();
     this.mq = window.matchMedia(NARROW);
     this.mq.addEventListener('change', this.onMq);
-    this.phoneMq = window.matchMedia(PHONE);
+    this.phoneMq = window.matchMedia(PHONE_MQ);
     this.phoneMq.addEventListener('change', this.onPhoneMq);
     document.addEventListener('visibilitychange', this.onVisibility);
     this.clockTimer = window.setInterval(() => (this.now = Date.now()), 1000);

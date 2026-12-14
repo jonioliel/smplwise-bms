@@ -120,6 +120,14 @@ export class FitScheduler {
 
 type FitHost = ReactiveControllerHost & HTMLElement & { renderRoot: HTMLElement | DocumentFragment };
 
+/** The floating corner with the incident pill that hangs beside it (ALARM-FOLLOWUPS-2641: outside the corner's own box). */
+function cornerBox(corner: HTMLElement): DdBox {
+  const c = corner.getBoundingClientRect();
+  const p = corner.querySelector('.evpill')?.getBoundingClientRect();
+  if (!p?.width) return { left: c.left, right: c.right, top: c.top, bottom: c.bottom };
+  return { left: Math.min(c.left, p.left), right: Math.max(c.right, p.right), top: Math.min(c.top, p.top), bottom: Math.max(c.bottom, p.bottom) };
+}
+
 /** The shell's header fit: `sync()` from the shell's updated(), everything else runs by itself while the shell is connected. */
 export class HeaderFit implements ReactiveController {
   /** The route (hash) on which the measured header layout still collided with the chips: that route falls back to the own-row placement. */
@@ -260,6 +268,7 @@ export class HeaderFit implements ReactiveController {
       root.querySelector('.screen'),
       root.querySelector('.tabpair:not(.single), .subnav[data-tabstyle="dropdown"]'),
       root.querySelector('.float'),
+      root.querySelector('.float .evpill'), // ALARM-FOLLOWUPS-2641: it hangs outside the corner's box
     ].filter((e): e is Element => !!e);
     if (els.length === this.observed.length && els.every((e, i) => e === this.observed[i])) return;
     this.ro?.disconnect();
@@ -333,7 +342,7 @@ export class HeaderFit implements ReactiveController {
       if (host.style.getPropertyValue(k) !== px) host.style.setProperty(k, px);
     };
     const corner = host.renderRoot.querySelector<HTMLElement>('.float');
-    const cr = corner && corner.offsetWidth > 0 ? corner.getBoundingClientRect() : null;
+    const cr = corner && corner.offsetWidth > 0 ? cornerBox(corner) : null;
     if (place === '2') {
       if (cr) set('--sw-dd-float-end', fromEnd(rtl ? cr.right : cr.left) + DD_GAP);
       chips = measure();
@@ -373,7 +382,7 @@ export class HeaderFit implements ReactiveController {
         rowStart: rtl ? rr.right : rr.left,
         title,
         obstacles,
-        corner: cr ? { left: cr.left, right: cr.right, top: cr.top, bottom: cr.bottom } : null,
+        corner: cr,
         span,
         chipH,
         naturalTop,
