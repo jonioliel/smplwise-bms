@@ -111,7 +111,7 @@ export const en = {
   previewing: 'Loading…',
   previewAlt: 'Preview of {name}',
   previewFailed: 'No picture',
-  h265Note: 'H.265 does not play in every browser - live view uses the sub stream.',
+  h265Note: 'H.265 plays as it is on every device that decodes it (Chrome, or Safari on Apple devices, is recommended); other devices get an alternative stream.',
   addFoot: '{n} cameras without a recorder will be added. The password is stored encrypted.',
   addN: 'Add {n} cameras',
   adding: 'Adding…',

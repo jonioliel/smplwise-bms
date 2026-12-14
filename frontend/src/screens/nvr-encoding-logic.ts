@@ -13,7 +13,7 @@ import type { EncodingPreview, EncodingSettings, EncodingStartRequest, PlanItem,
 import { encodingLead } from './nvr-verify-logic';
 import type { CameraDetail, EncodingField, NvrCamera, StreamEncoding, StreamOptions, StreamRole, Verdict } from '../api/nvr-settings';
 import { DASH, ROLE_HE } from './nvr-cameras-logic';
-import { FIELD_HE, REASON_HE, countLabel, reasonHe, valueLabel, type ConfirmModel } from './nvr-cameras-edit';
+import { FIELD_HE, REASON_HE, countLabel, reasonHe, smartOffered, valueLabel, type ConfirmModel } from './nvr-cameras-edit';
 import { tr } from '../i18n/msg/media';
 
 // ------------------------------------------------------------------------------------------------ the streams that can be chosen
@@ -188,7 +188,8 @@ export function choicesFor(rows: EncStream[], details: Map<string, CameraDetail 
     for (const q of o.quality) add(out.quality, q);
     if (o.gop) out.gop = out.gop ? { min: Math.min(out.gop.min, o.gop.min), max: Math.max(out.gop.max, o.gop.max) } : { ...o.gop };
     out.svc ||= o.svc;
-    out.smart ||= o.smart_codec;
+    // PROVISION-H265-PROFILES-2640: smart codec under the codec the stream will have (a camera with H.265+ only offers no H.264+)
+    out.smart ||= smartOffered(o, codec || r.codec || '');
   }
   out.codec.sort();
   out.resolution.sort((a, b) => px(b) - px(a));
@@ -226,6 +227,32 @@ export function settingsOf(d: EncDraft, ch: EncChoices): { settings: EncodingSet
 
 export const hasSettings = (s: EncodingSettings): boolean => Object.keys(s).length > 0;
 
+/** PROVISION-H265-PROFILES-2640: the three codec targets as settings, every one equal - H.264, H.265 and H.265+ (H.265 with smart codec on).
+ * The plain ones turn smart codec off where the stream has it, so the result is exactly the named codec. The server plans each stream
+ * against its own device: the profile the new codec needs (adjusted), smart codec off where the new codec has no "+" variant (adjusted),
+ * a stream without smart codec keeps that field as it is (kept). For the layout presets (main / sub) of the encoding tool. */
+export type CodecTarget = 'H.264' | 'H.265' | 'H.265+';
+export const CODEC_TARGETS: Record<CodecTarget, EncodingSettings> = {
+  'H.264': { codec: 'H.264', smart_codec: false },
+  'H.265': { codec: 'H.265', smart_codec: false },
+  'H.265+': { codec: 'H.265', smart_codec: true },
+};
+
+/** The codec targets the chosen streams can take: H.264 / H.265 when some stream's device offers the codec, H.265+ when some stream offers
+ * smart codec under H.265. */
+export function codecTargets(rows: EncStream[], details: Map<string, CameraDetail | 'error'>): CodecTarget[] {
+  const out = new Set<CodecTarget>();
+  for (const r of rows) {
+    const d = details.get(r.cameraId);
+    const o: StreamOptions | null | undefined = d && d !== 'error' ? d.options?.[r.streamRef] : null;
+    if (!o) continue;
+    if (o.codec.includes('H.264')) out.add('H.264');
+    if (o.codec.includes('H.265')) out.add('H.265');
+    if (o.codec.includes('H.265') && smartOffered(o, 'H.265')) out.add('H.265+');
+  }
+  return (['H.264', 'H.265', 'H.265+'] as CodecTarget[]).filter((c) => out.has(c));
+}
+
 /** A different codec makes the old resolution choice meaningless when the new codec's list lacks it: it goes back to "ללא שינוי". */
 export function onCodec(d: EncDraft, codec: EncDraft['codec'], ch: EncChoices): EncDraft {
   const next = { ...d, codec };
@@ -239,7 +266,8 @@ export function onBitrateMode(d: EncDraft, mode: EncDraft['bitrate_mode']): EncD
 }
 
 /** One short line under the form / in the preview: H.264 is what the live view plays over WebRTC. Shown only when the codec is changed. */
-export const WEBRTC_NOTE = tr('הצפייה החיה מנגנת ב־WebRTC רק H.264.');
+/** H265-FIRST-2640: the live view and the codec - no browser-name claim; the device decides (api/h265-support.ts). */
+export const WEBRTC_NOTE = tr('בשידור חי H.265 מוצג כמו שהוא בכל מכשיר שמפענח אותו (מומלץ Chrome, או Safari במכשירי Apple); במכשיר אחר מוצג זרם חלופי או המרה ל־H.264.');
 
 // ------------------------------------------------------------------------------------------------ the preview
 
@@ -266,6 +294,11 @@ export function deltas(it: PlanItem): Delta[] {
 export const keptNotes = (it: PlanItem): { label: string; why: string }[] =>
   it.notes.filter((n) => n.kind === 'kept').map((n) => ({ label: FIELD_HE[n.field as EncodingField] ?? n.field, why: n.message }));
 
+/** PROVISION-H265-PROFILES-2640: the values this change leaves as they are although they sit outside the range the device publishes (the
+ * recorder may move them while the codec changes; the change log records it and the undo puts them back), with the server's line. */
+export const warnNotes = (it: PlanItem): { label: string; value: string; why: string }[] =>
+  it.notes.filter((n) => n.kind === 'warn').map((n) => ({ label: FIELD_HE[n.field as EncodingField] ?? n.field, value: valueLabel(n.field, n.requested), why: n.message }));
+
 export type PreviewTab = 'change' | 'skip' | 'unchanged';
 
 /** The preview's numbers in one line: "ישתנו 12 זרמים · לא ניתן: 3 זרמים · כבר מוגדרים: 2 זרמים". */
@@ -281,6 +314,7 @@ export function previewSummary(p: EncodingPreview): string {
 export function startRequest(p: EncodingPreview, onRefusal?: RefusalPolicy): EncodingStartRequest {
   return {
     confirm: true, settings: p.settings, recorder_id: p.recorder_id,
+    ...(p.role_settings ? { role_settings: p.role_settings } : {}), // H265-FIRST-2640: the layout's per-role target, exactly as previewed
     targets: p.items.filter((i) => i.status === 'change' && i.if_match).map((i) => ({ camera_id: i.camera_id, stream_ref: i.stream_ref, if_match: i.if_match as string, changes: i.changes })),
     // CAM-H264-VERIFY-2361: the person's choice for a refused stream (absent: the installation setting)
     ...(onRefusal ? { on_refusal: onRefusal } : {}),

@@ -115,6 +115,26 @@ The one camera as in §3.2, plus per stream `options` (read now, cached per proc
 }
 ```
 
+PROVISION-H265-PROFILES-2640: a device that names smart codec per codec (Provision-ISR's `h265plus` / `h264plus` tokens) adds
+`"smart_codec_by_codec": {"H.264": false, "H.265": true}` - smart codec ("+") exists only under a codec marked true; without the
+member `smart_codec` holds for every codec (Hikvision's one `SmartCodec` block). Provision-ISR lists `encodeLevel` once per stream,
+so `profile` carries that list under EVERY H.26x codec the device offers (before 2.64 it was listed for H.265 only when the stream was
+already H.265, and every H.264 -> H.265 switch was skipped as `profile_unavailable`).
+
+H265PLUS-HIK-2640 (Hikvision): two more members say where the smart codec offer comes from.
+`"smart_codec_cap"` is what the capability document says: `listed` (a `<SmartCodec>` block in `<Video>`, with no `opt` (or an empty one) on its
+OWN `<enabled>`, or one that contains `true`), `refused` (an explicit `opt` without `true`, or an `isSupport...SmartCodec` element that
+says `false`), `silent` (no element named smart codec anywhere) or `unclear` (named in a shape Arx does not read). Only `silent`
+lets the stream's own document speak: when the stream document (`GET /ISAPI/Streaming/channels`) carries a `SmartCodec` block,
+the stream is offered smart codec under the codec it runs NOW only: `"smart_codec": true`,
+`"smart_codec_by_codec": {"H.264": true, "H.265": false}` on an H.264 stream (H.264+), the same locks as a listed block, and
+`"smart_codec_source": "stream"`. The block's presence under H.264 does not prove the encoder takes H.265+; that is offered once the
+stream runs H.265 and its own document shows the block there (two writes, each proven by the device). `"smart_codec_source"` is
+`"capabilities"` for a listed block, `"stream"` for the inferred offer, `"device_refused"` when the recorder answered OK to an
+inferred ON and did not take it (§3.4: the offer is withdrawn for that recorder, stream and codec for 24 h, or until the stream shows
+it on), and `null` otherwise. The lab recorder of 2026-12-13 (DS-7616NXI-K2(D), V4.84.101) is `silent` on all 32 streams and carries
+the block in the 24 camera streams (none in the door-station streams). Provision-ISR options carry neither member and pass unchanged.
+
 `GET /nvr/cameras/{camera_id}/streams/{stream_ref}/options?codec=H.265` answers one stream's options for a codec the
 stream is not on yet (Hikvision `dynamicCap` when the firmware has it, else the static capability document). A stream
 whose capability documents cannot be read has `options: null` and `writable:false, not_writable_reason:"capabilities_unreadable"`.
@@ -131,9 +151,19 @@ Only the fields being changed; at least one. Answer 200:
 {
   "change": {"id": "ch_01J...", "status": "applied", "kind": "stream_encoding", "created_at": "2026-10-01T09:14:20Z"},
   "stream": { "...": "the stream re-read from the device, §3.2 shape, new etag" },
-  "applied_fields": ["svc"], "unchanged_fields": [], "reboot_required": false
+  "applied_fields": ["svc"], "unchanged_fields": [], "device_changed": {}, "reboot_required": false
 }
 ```
+
+`device_changed` (PROVISION-H265-PROFILES-2640): the encoding fields the DEVICE changed although the request did not name them,
+`{field: [before, after]}` from the etag-checked reading before the write and the verified one after it (e.g. a recorder that pulls
+the bitrate into the new codec's range on a codec switch). They join the change's `fields` (so the change log shows them and the undo
+writes them back), the row's note says so (`nvr.device_changed`), and the outcome audit row names them (`device_fields`).
+Window (safety review 2026-12-13, finding 5; re-review R11): a foreign change made between the pre-write read and the verify read
+cannot be told apart and is recorded the same way. That window is the duration of the write itself: usually a few seconds, at most
+the write timeout (25 s for the Provision-ISR `SetVideoStreamConfig` and for the Hikvision PUT) plus the verify read. It is never
+reverted silently - the change-log row lists it and only the operator's undo of that change writes it back. A write whose outcome is
+unknown has no such bound: see the unconfirmed entries (§3.5).
 
 Validation, in this order, all **before** any device write:
 
@@ -144,17 +174,32 @@ Validation, in this order, all **before** any device write:
 | `resolution` | `"WxH"` | in `options.resolution[codec]` (the codec after this change) | `videoResolutionWidth` + `videoResolutionHeight` |
 | `fps` | number or `"full"` | in `options.fps`; `"full"` only when `options.fps_full` | `maxFrameRate` (x100; `"full"` = 0) |
 | `bitrate_mode` | `CBR` / `VBR` | in `options.bitrate_mode` | `videoQualityControlType` |
-| `bitrate_kbps` | integer | `min..max`; applies to the mode after this change | `constantBitRate` (CBR) / `vbrUpperCap` (VBR) |
+| `bitrate_kbps` | integer | `min..max`; applies to the mode after this change; the value the stream holds now (mode unchanged) is accepted as it is, even outside `min..max` | `constantBitRate` (CBR) / `vbrUpperCap` (VBR) |
 | `quality` | integer | in `options.quality`; VBR only | `fixedQuality` |
-| `gop` | integer | `min..max` | `GovLength` |
+| `gop` | integer | `min..max`; the value the stream holds now is accepted as it is | `GovLength` |
 | `svc` | boolean | `options.svc` true | `SVC/enabled` (`SVCMode` kept as is) |
-| `smart_codec` | boolean | `options.smart_codec` true | `SmartCodec/enabled` |
+| `smart_codec` | boolean | `options.smart_codec` true; `true` only under a codec `smart_codec_by_codec` does not mark false | `SmartCodec/enabled` (Provision-ISR: the `h265plus` / `h264plus` token) |
 | `b_frames` | boolean | `options.b_frames` true (false on the lab firmware: 422 `field_not_supported`) | the device's own B-frame element |
 
 Codec change (2026-10-04): the profile and resolution lists are those of the NEW codec (the options of
 `?codec=<new>`, so `dynamicCap` applies; the static capability lists when that read fails). A profile or a resolution the
 stream keeps (not named in `changes`) that the new codec does not offer is 422 `value_not_allowed` with
-`details: {field, codec, allowed}` and a Hebrew `user_message` naming the field and the codec; nothing is written.
+`details: {field, codec, allowed}` and a Hebrew `user_message` naming the field and the codec; nothing is written. The same
+holds for smart codec kept ON into a codec without its own "+" variant (`field: "smart_codec"`, `allowed: [false]`).
+H265PLUS-HIK-2640: smart codec turned ON from the stream's own document (`options.smart_codec_source: "stream"`) is written alone:
+the same request with any other field changed is 422 `smart_codec_alone` (`details.field: "smart_codec"`, `codec`; a Hebrew
+`user_message` naming H.264+ / H.265+), nothing is written. So a device that answers OK and ignores the block leaves nothing half
+changed. Turning it OFF is not limited, and is allowed on every stream whose document carries the block, whatever the capability
+document says (review M2b: a camera put on "+" in its own web page can always be switched back). When the verify read after a
+write whose ONLY field is smart codec (on a Hikvision stream whose options come from a capability document or a stream document)
+still shows the old value, the answer is 409
+`nvr_smart_codec_not_accepted` (not `nvr_no_effect`), with `details: {change_id, fields: ["smart_codec"], field, codec,
+requested}` and the Hebrew line "המקליט לא קיבל את השינוי: H.265+ לא הופעל, וההגדרות נשארו כפי שהיו." (or "לא כובה"). The
+change row stays `no_effect` with `error: "nvr_smart_codec_not_accepted"`; an audit row (`phase: "answer"`) records it; Arx does not
+retry; an inferred ON that was not taken withdraws the offer (`smart_codec_source: "device_refused"`, §3.3).
+PROVISION-H265-PROFILES-2640: the 2026-12-12 site capture holds main streams at 4096 kbps under a published maximum of 3072 - the
+Provision adapter's own range check (the last line behind this validation) checks only the values a write INTRODUCES, so such a value
+never blocks a codec change, and an undo may put it back (`restore`, §3.5).
 The screen reads `GET .../options?codec=` as the envelope of §3.3 and uses its `options` member.
 
 Cross-field: a field locked by another field's value after this change (`options.locks`) is 422 `field_locked`. Only
@@ -175,6 +220,67 @@ modified put back (`stream_document`), never the stored whole `before` document 
 kept. A change settled after an unknown outcome (§4, janitor) is `applied` only when its fields have the new values AND
 every other encoding field still has its value from before the change; otherwise it is `diverged` (audit `phase:"settle"`
 with `foreign_change: true`). Response shapes unchanged.
+PROVISION-H265-PROFILES-2640 - the undo restores the EXACT old values, never clamped into today's published range: the values come
+from the change's `fields` (the device's own side effects included, see `device_changed` in §3.4) and pass the adapter's range check
+as `restore` (the device held them before; the device itself still decides). A device that refuses one answers the refusal
+(e.g. 409 `nvr_rejected`, `details.device_code`) and the change stays `applied` (the undo can be tried again). An undo that switched
+the codec back but finds a bitrate / GOP moved again by the codec switch completes with ONE more write of exactly those values
+(no codec change; its own pending row, audit `phase:"attempt"` with `completes: <first row>`, note `nvr.rollback_rest`); applied,
+the first row is `applied` too and the change `rolled_back`. A `diverged` answer names the fields the device did not take
+(`details.not_applied`).
+
+PROVISION-H265-PROFILES-2640, safety review 2026-12-13 - what the undo writes, and when it is done:
+- A change's `fields` hold `[from, to]` entries (the fields asked for, and the device's own changes during a CONFIRMED write) and,
+  from the janitor's settle of a write whose outcome was unknown (`diverged`), `{"from", "to", "unconfirmed": true}` entries: the
+  other encoding fields that read differently than right before the write - "changed during an unclear write, not confirmed as ours"
+  (note `nvr.unclear_changed`, settle audit `unconfirmed_fields`). The same holds for the bulk path (`unknown_diverged`, §3.7/3.8);
+  undo-all never touches such an item (it undoes `applied` items only).
+- Never written back: a value that was None before, `b_frames`, a field the stream's document no longer carries (the CBR bitrate
+  excepted, inserted with the switch back to CBR). The undo writes the rest (codec and smart codec still go back) and is classified
+  on what it wrote; the values it could not put back and that still differ are `not_restored` - in the answer
+  (`{field: [now, before]}`), in the undo row's `fields` as `{"from", "to", "not_restored": true}`, its note (`nvr.not_restored`)
+  and its outcome audit row.
+- Unconfirmed values are not written back by the undo itself. While one of them (or a `[from, to]` value a completing write did not
+  get back) still differs, the change is NOT `rolled_back`: it keeps its status, gets `error: "partially_restored"`, and the answer
+  is 409 `nvr_partially_restored` with `details: {rollback_of, remaining: {field: [now, before]}, unconfirmed: [names],
+  not_restored?, change_id?}`.
+- "החזרת הערכים הנותרים": `POST .../rollback` with `{"confirm": true, "restore_remaining": true, "if_match": "<etag>", "fields":
+  {field: value to write}}` - the operator's explicit, confirmed action - writes exactly the recorded before-values still missing
+  (unconfirmed ones included) with `restore`; authorized, audited (`remaining: true`), behind the write switch and the batch lock like
+  any write; note `nvr.rollback_remaining`. Re-review R1: the request is bound to its confirmation - `if_match` is the etag of the
+  stream reading the dialog was built from, `fields` exactly the values it listed. A missing / malformed binding is 422 `validation`;
+  another etag, or a set (names or values) other than the server's own from its fresh reading, is 409 `stale` (`details.remaining` is
+  the server's set) and nothing is written. The 409 `nvr_partially_restored` carries `details.etag` (the reading its `remaining` was
+  judged on) and `details.actions: ["restore_remaining", "leave_as_is"]`.
+- "השארה כפי שהוא" (re-review R2): `POST .../rollback` with `{"confirm": true, "leave_as_is": true}` closes a change that is partially
+  restored NOW: status `closed_partial`, `error` cleared, note `nvr.left_as_is`; NO device write (neither the NVR connection, the write
+  switch nor the batch lock is involved); one audit row `phase: "leave"` with `left: {field: [shown, before]}` (judged on the newest
+  reading Arx holds of the stream), `unconfirmed: [names]`, `written: false`. 201 `{change, left, written: false}`. Anything that is
+  not partially restored now is 409 `not_partially_restored` (audited); both flags together are 422 `validation`. A `closed_partial`
+  change is no longer undoable (409 `not_rollbackable`) and undo-all reports its item `unchanged` / `left_as_is`.
+- Partially restored is derived on read (re-review R9): a change is partially restored NOW only while it carries the stored mark,
+  is `applied` / `diverged`, and the newest row that left a reading of its stream (`applied`, `diverged`, `no_effect`, `rolled_back`)
+  is the change itself or one of its own undo rows. An undo of that undo row clears the mark (its change is fully applied again); a
+  newer change of the stream ends it (resume is refused then, R10). A fresh reading Arx takes of the stream (the undo's own pre-read,
+  any write's verify, the janitor's settle) that shows every recorded before-value that can be written back closes it as
+  `rolled_back` without a write (audit `phase: "closed"`, `reason: "values_shown"`); the undo then answers 201 with `written: false`.
+  Every stream row of `GET /nvr/changes` and `GET /nvr/changes/{id}` carries `partially_restored` (boolean);
+  `GET /nvr/changes?camera_id=&partially_restored=true` lists only those, whatever their age (re-review R5: the editor pins them
+  above its last five rows).
+- Resume (finding 3; re-review R10): when the stream's etag equals the `etag_after` of an earlier undo row of the same change (a
+  completing write refused, a restart between the two writes, a deadline), the undo continues from there instead of answering
+  `stale`: one write of the bitrate / GOP still missing (or, with `restore_remaining`, every remaining value); audit `resumes: <that
+  row>`. Equal content is not enough: no other change row of the same stream (any row that is not one of this change's own undo
+  rows, whatever its status) may exist after that undo row - a stream brought back to the same values by later changes (3072 -> 2048
+  -> 3072) is someone else's now, and the answer is `stale`. Anything else missing is still `stale`.
+- The completing write passes the batch lock, the permission and the pending check again (finding 4). When it applies, the earlier
+  `diverged` undo row whose values the stream now shows becomes `applied`, with its own audit row (`phase: "complete"`, finding 7).
+  Re-review R8: the janitor does the same when it settles a completing write `applied` (the `complete` row has no actor).
+- Audit of a partial undo (re-review R3): the outcome (or settle) row of an undo that left values behind is `decision: "denied"`,
+  `reason: "partially_restored"`, with `outcome: "partially_restored"`, `remaining: [names]`, `unconfirmed: [names]` (its `status`
+  stays the row's own, e.g. `applied`); the 409 `nvr_partially_restored` that follows a write is audited too (`phase: "answer"`,
+  `reason: "nvr_partially_restored"`, the same names, `change_id`).
+- An undo that puts smart codec back writes the token the stream had (Provision-ISR `h265smart` stays `h265smart`, finding 6).
 
 ### 3.7 The same change on many cameras (S2 phase C, backend 2026-10-03)
 
@@ -229,11 +335,20 @@ The list form answers `{batches: [summary…]}` (running ones with `active=1`, e
 camera. ONE confirmation for all (the toast press is that confirmation). Items not applied are skipped. 409
 `not_rollbackable` when the source is a rollback batch, has nothing applied, or still has a `running` / `unknown` item;
 409 `batch_in_progress` while a batch runs on the recorder.
+PROVISION-H265-PROFILES-2640 (re-review R7) - undo-all carries on: an item the undo could not (fully) put back - refused for that
+stream (`stale`, `nvr_rejected`, `not_rollbackable`, ...), `no_effect`, `failed`, or `diverged` (partly restored) - is stepped
+over whatever the batch's refusal policy: it keeps its row, is listed (`skipped: true`, the status's `skipped` count, one audit row
+`phase: "skip"`) and the run goes on. It still stops on a refusal of the whole recorder (`forbidden`, the write switch off,
+`source_unavailable` / `source_timeout`, `nvr_busy`, `batch_in_progress`), on the item deadline and on an unknown outcome. A
+second undo-all orders the streams no undo has tried yet first (reverse index order), then those an earlier undo stepped over or
+left partly restored (reverse index order); queued, not attempted and refused-for-a-stop-code undo rows are not tries. Re-review
+R6: a status item (of the source batch or of the undo-all) whose change is partially restored now says `error_code:
+"partially_restored"` (`user_message` "בוטל חלקית."), whatever its status; the status carries `partially_restored` (their number).
 
 Runner rules: per item, again `nvr.configure` + the camera (a deny added mid-batch stops it, item `refused/forbidden`);
 then the unchanged §4 path through `write_stream(..., batch, adopt)` / `rollback_stream(...)` - the placeholder is claimed
 `queued → pending` atomically (a stop that won the race leaves it `not_attempted`; no PUT). The first non-success stops
-the batch; the rest `not_attempted` (`earlier_failure`). No retry, no re-order, no skip. An item already set as asked
+the batch; the rest `not_attempted` (`earlier_failure`). No retry, no re-order, no skip (undo-all: see R7 above). An item already set as asked
 counts `unchanged` and the batch goes on. **Unknown outcome** (§5.2 timeout after the PUT): the batch stops, waits
 `UNKNOWN_SETTLE_MIN_S` (45 s, the device may still be applying the PUT), makes ONE read-only check of that camera
 (`_settle_one`) and continues by itself only when the reading PROVES the new value (`applied`); not applied, partial or
@@ -334,8 +449,18 @@ an invalid write is never planned):
   profile the new codec needs when the current one is not valid there (same name, else `Main`, else the first offered;
   `profile_codec`) - shown in the preview, never silent;
 - a field the stream does not have (no SVC element on a sub, no smart codec), a field smart codec locks while on (GOP, bitrate
-  mode, quality per the device's `locks`), quality under CBR → `notes[].kind = "kept"`: that field stays as it is and the rest
-  of the change applies;
+  mode, quality per the device's `locks`), quality under CBR, smart codec ON asked under a codec without a "+" variant
+  (`not_offered`) → `notes[].kind = "kept"`: that field stays as it is and the rest of the change applies;
+- H265PLUS-HIK-2640 (smart codec offered from the stream's own document, §3.3): the "H.265+" target on a stream that runs H.264
+  plans the codec switch and keeps smart codec (`smart_codec_after_switch`: "run the same change again after the switch"); smart
+  codec ON with other changed fields plans the other fields and keeps smart codec (`smart_codec_alone`); an offer the recorder
+  did not take before keeps it (`smart_codec_refused`). An item the recorder answers OK and does not take ends `no_effect` with
+  `error_code: "nvr_smart_codec_not_accepted"` and is skipped under `on_refusal: "skip"`;
+- PROVISION-H265-PROFILES-2640: a stream on smart codec switched to a codec without its own "+" variant gets `smart_codec: false`
+  (`notes[].kind = "adjusted"`, `smart_codec_codec`); a target bitrate / GOP equal to what the stream holds is not clamped down into
+  the published range; a planned change that leaves a bitrate / GOP outside the published range adds
+  `notes[].kind = "warn"`, `reason: "out_of_range"`, `requested: <the held value>`, `value: {min, max}` - the recorder may move it
+  while the codec changes (recorded as `device_changed`, put back by the undo);
 - every value already the device's → `unchanged` (no item).
 
 `POST /nvr/encoding-batches` → **202** (the §3.7 status body, `mode: "encoding"`, `settings`):
@@ -416,7 +541,7 @@ Never retried automatically (AGENTS: no blind retry of device commands). One wri
 | action | resource | when | details (never secrets, addresses, user names, serials) |
 |---|---|---|---|
 | `nvr.stream.write` | `camera` / `camera_id` | attempt + outcome | `phase`, `recorder_id`, `stream_ref`, `role`, `fields` `{svc:[true,false]}`, `change_id`, outcome: `status`, `device_status`, `reboot_required` |
-| `nvr.rollback` | `camera` / `camera_id` | attempt + outcome | `phase`, `rollback_of`, `change_id` |
+| `nvr.rollback` | `camera` / `camera_id` | attempt + outcome; `answer` (409 after a partial undo), `complete`, `closed`, `leave` (§3.5) | `phase`, `rollback_of`, `change_id`; a partial undo: `outcome`, `remaining`, `unconfirmed`; `leave`: `left`, `unconfirmed`, `written: false` |
 | `nvr.channel.add` | `recorder` / `recorder_id` | attempt + outcome | `phase`, `protocol`, `src_input_port`, `name`, `change_id`, outcome `source_ref` |
 | `nvr.channel.remove` | `camera` / `camera_id` | attempt + outcome | `phase`, `source_ref`, `change_id` |
 | `cameras.replaced` | `camera` / `camera_id` | discovery sees a new fingerprint | `recorder_id`, `source_ref` |
@@ -452,6 +577,7 @@ channels' streams on 2026-09-14; whether its PUT on path 1 reaches the proxied c
 | 401 / 403 without notSupport | 503 `source_forbidden` | `failed` |
 | timeout / connection error | 503 `source_unavailable` | `failed` (the janitor's re-read settles a write that did land) |
 | verify GET shows the old values | 409 `nvr_no_effect` | `no_effect` |
+| verify GET shows the old smart codec value (H265PLUS-HIK-2640) | 409 `nvr_smart_codec_not_accepted` | `no_effect` (`error` = the code) |
 
 Arx does not add its own "in use" refusal: its live viewers reconnect by themselves (§5.3), and an encoding change does
 not alter recordings already on disk.
@@ -479,12 +605,16 @@ The next discovery run (every 10 min) re-reads everything anyway.
 | 409 | `batch_in_progress` | a multi-camera batch runs on the recorder (§3.7): a second batch, a single write or a single undo there |
 | 422 | `batch_field_not_allowed` / `batch_target_not_allowed` | §3.7: a change other than `{"svc": false}` / a target that is not an H.264 main stream with SVC on |
 | 409 | `nvr_busy` / `nvr_not_supported` / `nvr_rejected` / `nvr_no_effect` | §5.2 |
+| 409 | `nvr_smart_codec_not_accepted` | §3.4: the recorder answered OK to a smart codec change and the verify read still shows the old value (H265PLUS-HIK-2640) |
 | 409 | `not_rollbackable` | removal, or a change without a `before` document |
+| 409 | `nvr_partially_restored` | §3.5: an undo left recorded before-values missing (`details.remaining`, `unconfirmed`, `etag`, `actions`); "החזרת הערכים הנותרים" writes them, "השארה כפי שהוא" closes the change without a write |
+| 409 | `not_partially_restored` | §3.5: `leave_as_is` on a change that is not partially restored now |
 | 409 | `channel_slots_full` | add: no free InputProxy slot |
 | 422 | `validation` | body shape |
 | 422 | `confirm_required` | `confirm` missing / false, or `confirm_name` mismatch |
 | 422 | `value_not_allowed` | value outside the device's options (details: `field`, `allowed`) |
 | 422 | `field_not_supported` / `field_locked` | §3.4 |
+| 422 | `smart_codec_alone` | §3.4: smart codec ON offered from the stream's own document asked together with another change (H265PLUS-HIK-2640) |
 | 503 | `source_unavailable` / `source_forbidden` / `capabilities_unreadable` | device unreachable / refuses the account / no capability document |
 
 ## 7. Implementation map

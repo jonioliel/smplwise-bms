@@ -81,6 +81,10 @@ export const en = {
   'מעבר למכסה מוצג צילום בלבד': 'beyond the limit only a snapshot is shown',
   'צילומים מתרעננים כל דקה': 'snapshots refresh every minute',
   'מוצגות {live} מצלמות חיות מתוך {of}': 'Showing {live} live cameras of {of}',
+  'המכשיר הזה לא מספיק להציג את כל המצלמות בעמוד בזמן אמת: {live} חיות, השאר תמונות מתרעננות': 'This device cannot show every camera on the page in real time: {live} live, the rest are refreshing pictures',
+  'המכשיר הזה לא מספיק להציג את כל המצלמות בעמוד בזמן אמת: האריחים מוצגים במראה פשוט': 'This device cannot show every camera on the page in real time: the tiles are shown in a plain look',
+  'לא מוצגות חלק במכשיר הזה: {names}': 'Not shown smoothly on this device: {names}',
+  'נסה שוב את כולן': 'Try all of them again',
   'המכסה: הגדרות ‹ {where}': 'Limit: Settings \u203a {where}',
   'נתוני הדגמה: קיר של {n} אריחים אינו פותח {n} זרמים ראשיים במקביל; במצב אוטומטי מוצג הזרם המשני במטריצה והראשי במיקוד.':
     'Demo data: a wall of {n} tiles does not open {n} main streams at once; in automatic mode the grid shows the sub stream and the focused tile the main stream.',

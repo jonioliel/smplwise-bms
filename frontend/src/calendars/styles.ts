@@ -17,7 +17,9 @@ export const calCss = css`
     color: var(--sw-text);
     font-family: var(--sw-font);
   }
-  :host-context(html[data-theme='dark']) {
+  /* the dark scheme: data-page-theme is the page's data-theme, mirrored on the host by PageLookController (design/page-look.ts) - every element
+     that adopts calCss creates one (SW-TOGGLE-LTR-2640: :host-context() is Chromium only) */
+  :host([data-page-theme='dark']) {
     --cal-blue: #5b8def; --cal-rose: #f0506e; --cal-cyan: #1a9bb5; --cal-orange: #e06a2c; --cal-violet: #9b6cf0; --cal-brown: #b07a22; --cal-magenta: #d24fe0;
     --cal-slate: #93a1b6;
     --ev-fill: 26%; --ev-ink: 30%;

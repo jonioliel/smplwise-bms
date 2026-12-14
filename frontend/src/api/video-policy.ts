@@ -11,8 +11,9 @@
  * transport choice (הגדרות › וידאו ומדיה; automatic = WebRTC first since the owner decision of 2026-10-05); it walks a
  * short ladder instead:
  *
- *   1. the preferred profile over WebRTC - skipped when the NVR says that stream cannot play there (H.265, MJPEG,
- *      H.264 with B-frames or SVC: the camera registry's `encoding.<profile>.webrtc === 'no'`);
+ *   1. the preferred profile over WebRTC - skipped when the NVR says that stream cannot play there (MJPEG, H.264 with
+ *      B-frames: the camera registry's `encoding.<profile>.webrtc === 'no'`). H.265 and SVC are `unknown`, never skipped
+ *      here: whether THIS device decodes H.265 is the device's answer per transport (api/h265-support.ts, H265-FIRST-2640);
  *   2. `remote.mse_fallback` true  → the same profile over MSE (the video itself through the tunnel: the last resort,
  *                                    announced on the player) - unless the transport choice is WebRTC only, which
  *                                    never falls back to MSE (owner bug 2026-10-01): then as with false;
@@ -547,4 +548,162 @@ export function mainFirst(steps: VideoStep[]): VideoStep[] {
 /** The player badge: `main·WebRTC`, `sub·WebRTC`, `main·MSE`. */
 export function badgeLabel(step: VideoStep): string {
   return `${step.profile}·${step.transport === 'webrtc' ? 'WebRTC' : 'MSE'}`;
+}
+
+/**
+ * WALL-PERF-2640 (measured 12-13.12 on a 31-tile sub wall, 704x576 H.264 25 fps, key frame every 2 s): a browser that cannot keep up
+ * with the pictures it receives does not slow down gracefully over WebRTC. Chrome's hardware-decoder adapter drops its whole queue once
+ * 8 frames wait and then refuses every frame until the next key frame; a camera behind go2rtc does not answer a key frame request, so
+ * the tile shows a burst of a few frames every 2-4 s: every frame RECEIVED (25 a second, no packet lost), 2-5 a second decoded, 3-4 key
+ * frame requests (PLI) a second. One tile alone on the same PC decoded all 25 with no request. That signature - frames arrive, fewer
+ * than DECODE_STARVED_RATIO of them are decoded, the browser keeps asking for key frames, nothing was lost on the way - is the viewing
+ * device out of decoding capacity, not the camera, the network or the video server; `decodeHealth` reads it from two samples of the
+ * inbound video RTP counters. A sample with packet loss is never judged here (a lossy network also asks for key frames).
+ */
+export const DECODE_HEALTH_POLL_MS = 5000;
+/** Starved samples in a row before the player says so (15 s: past any start-up burst, several key frame periods). */
+export const DECODE_STARVED_AFTER = 3;
+// under 70 % decoded with a key frame request every 3 s or more often: the mild case measured too (31 tiles behind a rounded clip:
+// 13-15 of 25 decoded, 0.6-0.9 requests a second); a healthy stream asks for none
+const DECODE_STARVED_RATIO = 0.7;
+const DECODE_MIN_RX_FPS = 5;
+const DECODE_MIN_PLI_PER_S = 0.3;
+const DECODE_MIN_SPAN_MS = 2000;
+
+export interface RtpMark {
+  /** inbound-rtp `framesReceived`, `framesDecoded`, `pliCount`, `packetsLost`, `nackCount` (cumulative) and the sample's time (performance.now()) */
+  received: number;
+  decoded: number;
+  pli: number;
+  lost: number;
+  nack?: number;
+  at: number;
+}
+
+/** `loss` = packets were lost (or asked for again) in the window: a network matter, and the window after it is not judged either. */
+export type DecodeHealth = 'ok' | 'starved' | 'unknown' | 'loss';
+
+export function decodeHealth(prev: RtpMark | null, cur: RtpMark): DecodeHealth {
+  if (!prev) return 'unknown';
+  const span = cur.at - prev.at;
+  const received = cur.received - prev.received;
+  const decoded = cur.decoded - prev.decoded;
+  const pli = cur.pli - prev.pli;
+  // a restarted counter (another peer connection), a short span: not judged
+  if (span < DECODE_MIN_SPAN_MS || received < 0 || decoded < 0 || pli < 0) return 'unknown';
+  // loss on the way also asks for key frames. `packetsLost` may go DOWN when late packets arrive after all: any change is loss, and so
+  // is a retransmission request (NACK)
+  if (cur.lost !== prev.lost || (cur.nack ?? 0) !== (prev.nack ?? 0)) return 'loss';
+  const s = span / 1000;
+  if (received / s < DECODE_MIN_RX_FPS) return 'unknown'; // a stream that barely arrives
+  return decoded < received * DECODE_STARVED_RATIO && pli / s >= DECODE_MIN_PLI_PER_S ? 'starved' : 'ok';
+}
+
+/** The share of the received frames that were decoded between two samples (0-1), for the screen that weighs a shortage; null = unknown. */
+export function decodedShare(prev: RtpMark | null, cur: RtpMark): number | null {
+  if (!prev) return null;
+  const received = cur.received - prev.received;
+  const decoded = cur.decoded - prev.decoded;
+  return received > 0 && decoded >= 0 ? Math.min(1, decoded / received) : null;
+}
+
+/**
+ * WALL-PERF-2640 review (M4): the player speaks after DECODE_STARVED_AFTER starved samples IN A ROW. Any other sample - healthy, not
+ * judged, lossy - starts the count again, and the sample right after a lossy one is not counted whatever it says (the decoder is still
+ * waiting for the key frame the loss cost it). `say` = this sample completed the row; the count starts again.
+ */
+export interface DecodeStreak {
+  n: number;
+  /** the previous sample had loss */
+  hold: boolean;
+}
+export const NO_STREAK: DecodeStreak = { n: 0, hold: false };
+export function streakStep(prev: DecodeStreak, health: DecodeHealth, after = DECODE_STARVED_AFTER): { streak: DecodeStreak; say: boolean } {
+  if (health === 'loss') return { streak: { n: 0, hold: true }, say: false };
+  if (prev.hold || health !== 'starved') return { streak: NO_STREAK, say: false };
+  const n = prev.n + 1;
+  return n >= after ? { streak: NO_STREAK, say: true } : { streak: { n, hold: false }, say: false };
+}
+
+/**
+ * WALL-PERF-2640 review (H3, M5): the MSE face of the same shortage, read from the picture itself every DECODE_HEALTH_POLL_MS -
+ * `video.getVideoPlaybackQuality()` and the playhead against its buffer. The measure is the part of real time's pictures that
+ * reached the screen: (frames not dropped / frames) x (media seconds PLAYED / seconds passed; our own jumps to the live edge are not
+ * playing). Under DECODE_STARVED_RATIO - the same line as WebRTC - is `starved`. Measured on the real 31-tile wall, forced MSE, the
+ * built app (13.12): 48 % dropped and the playhead at 0.44 of real time = 2 pictures a second; in the plain step 30 % dropped at
+ * 0.73 = 11 a second.
+ * A slow playhead counts only with data in hand: at least MSE_MIN_AHEAD_S ahead of it IN THE SAME BUFFERED RANGE when the window
+ * began, and it never ran dry in the window (`dry`: the player saw less than MSE_DRY_S ahead, at a `waiting` event or on a poll).
+ * So a network stall is not judged, a stall then a burst is not (dry, then a jump: that window is not judged at all - a seek
+ * discards frames on its own - and afterwards the playhead runs at real time), and a hole in the buffered ranges (a camera
+ * timestamp jump) is not (nothing ahead in the same range, M5). Dropped frames need no such proof: a frame can only be dropped
+ * when it was there. Edge jumps are only this: seconds that were not played. A hidden tab and a paused picture are never judged.
+ */
+export interface MseMark {
+  /** getVideoPlaybackQuality(): totalVideoFrames, droppedVideoFrames (cumulative; absent in a browser without it) */
+  total?: number;
+  dropped?: number;
+  /** the playhead (s) and the data ahead of it inside the buffered range that holds it (s; 0 when it is in no range) */
+  t: number;
+  ahead: number;
+  /** our own jumps to the live edge so far: how many, and the seconds they skipped (cumulative) */
+  jumps: number;
+  jumped: number;
+  /** the times the playhead was seen out of data so far (cumulative) */
+  dry?: number;
+  at: number;
+  hidden?: boolean;
+  paused?: boolean;
+}
+const MSE_MIN_FRAMES = 10;
+const MSE_MIN_AHEAD_S = 0.3;
+export const MSE_DRY_S = 0.25;
+const MSE_SLOW_RATE = 0.75;
+const MSE_FREEZE_AHEAD_S = 1;
+
+/** the two factors of a window: the part of the frames that was shown (1 when the browser does not say) and the playing rate (0-1) */
+function mseParts(prev: MseMark, cur: MseMark): { shown: number; rate: number } | null {
+  const span = (cur.at - prev.at) / 1000;
+  if (span * 1000 < DECODE_MIN_SPAN_MS || cur.jumps < prev.jumps || cur.t < prev.t) return null; // a short span, another stream, a seek backwards
+  const played = cur.t - prev.t - (cur.jumped - prev.jumped);
+  const total = cur.total != null && prev.total != null ? cur.total - prev.total : -1;
+  const dropped = cur.dropped != null && prev.dropped != null ? cur.dropped - prev.dropped : -1;
+  const shown = total >= MSE_MIN_FRAMES && dropped >= 0 ? Math.max(0, 1 - dropped / total) : 1;
+  return { shown, rate: Math.max(0, Math.min(1, played / span)) };
+}
+
+export function mseHealth(prev: MseMark | null, cur: MseMark): DecodeHealth {
+  if (!prev || cur.hidden || prev.hidden || cur.paused) return 'unknown';
+  const parts = mseParts(prev, cur);
+  if (!parts) return 'unknown';
+  const dry = (cur.dry ?? 0) !== (prev.dry ?? 0);
+  const healthy = parts.rate >= MSE_SLOW_RATE && parts.shown >= DECODE_STARVED_RATIO;
+  // out of data and then thrown forward: the network's burst, and the seek's own discarded frames - not judged
+  if (dry && cur.jumps > prev.jumps) return healthy ? 'ok' : 'unknown';
+  const inHand = !dry && prev.ahead >= MSE_MIN_AHEAD_S;
+  if (parts.shown * (inHand ? parts.rate : 1) < DECODE_STARVED_RATIO) return 'starved';
+  return !inHand && parts.rate < MSE_SLOW_RATE ? 'unknown' : 'ok'; // slow while waiting for data: the stream's matter
+}
+
+/** The part of real time's pictures that reached the screen between two samples (0-1), for the screen that weighs a shortage. */
+export function mseShare(prev: MseMark | null, cur: MseMark): number | null {
+  const parts = prev ? mseParts(prev, cur) : null;
+  return parts ? parts.shown * parts.rate : null;
+}
+
+/** The data ahead of the playhead inside the buffered range that holds it (s); 0 when the playhead is in no range (M5: a gap). */
+export function aheadInRange(ranges: readonly (readonly [number, number])[], t: number): number {
+  for (const [start, end] of ranges) if (start <= t + 0.05 && t <= end) return Math.max(0, end - t);
+  return 0;
+}
+
+/**
+ * The frozen-MSE watch's part (VIDEO-TRANSPORT-2400 reconnects a frozen stream after FREEZE_AFTER_MS, before a row of quality samples
+ * can fill): a freeze is the device's only when the data ahead of the still playhead, in its own buffered range, grew on at least
+ * MSE_FREEZE_GROWS polls in a row of the freeze and is at least MSE_FREEZE_AHEAD_S. A freeze with no new data, or with the new data
+ * behind a gap, is the stream's (it reconnects, as before).
+ */
+const MSE_FREEZE_GROWS = 3;
+export function mseFreezeStarved(grows: number, ahead: number): boolean {
+  return grows >= MSE_FREEZE_GROWS && ahead >= MSE_FREEZE_AHEAD_S;
 }

@@ -13,18 +13,20 @@ import type { DropdownItem } from '../components/sw-dropdown';
 import type { ConfirmModel } from './nvr-cameras-edit';
 import { FIELD_HE, REASON_HE, valueLabel } from './nvr-cameras-edit';
 import {
+  LAYOUT_ITEMS,
   PRESET_FLOW,
-  PRESET_SETTINGS,
-  PRESET_STORAGE,
+  PRESET_INTRO,
   PRESET_TITLE,
-  PRESET_WHY,
   ROLE_ITEMS,
   SCOPE_ITEMS,
   presetBlocked,
   presetButtonLabel,
   presetEmptyLine,
   presetKeys,
+  presetOf,
+  presetRequest,
   presetStreams,
+  type PresetLayout,
   type PresetRole,
   type PresetScope,
 } from './nvr-h264-preset';
@@ -53,6 +55,7 @@ import {
   startRequest,
   streamName,
   toggleStream,
+  warnNotes,
   type EncDraft,
   type EncFilters,
   type EncStream,
@@ -79,7 +82,7 @@ const PREV_ROW = 60;
  * Events: `encoding-started` ({batch}), `verify-reports` (CAM-H264-VERIFY-2361: open the list of earlier verification reports).
  *
  * CAM-H264-VERIFY-2361: the preview asks what to do when the NVR refuses one camera ("לדלג ולהמשיך" - the default - or "לעצור את כל
- * ההמרה"), preselected from the installation setting the preview answers; the choice goes with the start (an older server that does not
+ * שינוי הקידוד"), preselected from the installation setting the preview answers; the choice goes with the start (an older server that does not
  * name the setting gets nothing extra and keeps its stop rule).
  *
  * CR-DUP-NVR-BATCH-2440: the checklist's look, the windowed list and the lost-answer rule are screens/nvr-batch-shell.ts (shared with the
@@ -101,7 +104,9 @@ export class NvrEncodingBatch extends NvrBatchShell {
   @state() private busy = false;
   @state() private line = '';
   @state() private confirmModel: ConfirmModel | null = null;
-  /** NVR-H264-BULK-2341: the one-click "המר את כל הזרמים ל־H.264" - its scope and stream role, and whether the open preview came from it. */
+  /** NVR-H264-BULK-2341 / H265-FIRST-2640: the one-click encoding layout - which of the three (none until the installer picks one: no
+   * layout is pushed), its scope and stream role, and whether the open preview came from it. */
+  @state() private presetLayout: PresetLayout | '' = '';
   @state() private presetScope: PresetScope = 'all';
   @state() private presetRole: PresetRole = 'both';
   @state() private presetMode = false;
@@ -279,6 +284,7 @@ export class NvrEncodingBatch extends NvrBatchShell {
     this.line = '';
     this.listTop = 0;
     this.presetMode = false;
+    this.presetLayout = ''; // H265-FIRST-2640: every opening starts with no layout chosen (none is pushed)
     this.phase = 'select';
   }
 
@@ -355,24 +361,27 @@ export class NvrEncodingBatch extends NvrBatchShell {
     this.phase = 'settings';
   }
 
-  // ---------------------------------------------------------------------------------------------- NVR-H264-BULK-2341: the H.264 preset
+  // ---------------------------------------------------------------------------------------------- NVR-H264-BULK-2341 / H265-FIRST-2640: layouts
 
-  /** The one-click "המר את כל הזרמים ל־H.264": scope (all cameras / the ticked ones) and role (main / sub / both), the reason for H.264,
-   * and one button that ticks those streams and opens the server's preview of `{codec: 'H.264'}` - the same preview, confirmation, start
-   * and undo-all as any bulk change (no other write path). */
+  /** The one-click encoding layout ("ראשי H.265 · משני H.264" / "הכול H.265" / "הכול H.264", none chosen at first): scope (all cameras / the
+   * ticked ones) and role (main / sub / both), the chosen layout's note, and one button that ticks those streams and opens the server's
+   * preview of its target - the same preview, confirmation, start and undo-all as any bulk change (no other write path). The `data-nvr-h264-*`
+   * names are kept from the H.264-only preset (the specs address them). */
   private renderPreset() {
     const streams = presetStreams(this.rows, this.selected, this.presetScope, this.presetRole);
     const blocked = presetBlocked(this.rows, this.selected, this.presetScope, this.presetRole, REASON_HE.writes_disabled);
     const empty = streams.length === 0;
-    return html`<section class="preset" data-nvr-h264-preset aria-label=${PRESET_TITLE}>
+    const layout = presetOf(this.presetLayout);
+    return html`<section class="preset" data-nvr-h264-preset data-layout=${this.presetLayout} aria-label=${PRESET_TITLE}>
       <div class="preset-head">
         <span class="preset-title">${PRESET_TITLE}</span>
-        <p class="note" data-nvr-h264-why>${PRESET_WHY} ${PRESET_STORAGE}</p>
+        <p class="note" data-nvr-h264-why>${layout ? layout.note : PRESET_INTRO}</p>
       </div>
       <div class="tools">
+        ${this.dd(tr('פריסה'), 'layout', this.presetLayout, LAYOUT_ITEMS, (id) => ((this.presetLayout = id as PresetLayout), (this.line = '')))}
         ${this.dd(tr('מצלמות'), 'h264-scope', this.presetScope, SCOPE_ITEMS, (id) => ((this.presetScope = id as PresetScope), (this.line = '')))}
         ${this.dd(tr('זרמים'), 'h264-role', this.presetRole, ROLE_ITEMS, (id) => ((this.presetRole = id as PresetRole), (this.line = '')))}
-        <sw-button size="sm" variant="primary" data-nvr-h264-run ?disabled=${empty || this.busy} @click=${() => this.runPreset()}>${this.busy && this.presetMode ? tr('בודק…') : presetButtonLabel(streams.length)}</sw-button>
+        <sw-button size="sm" variant="primary" data-nvr-h264-run ?disabled=${empty || !layout || this.busy} @click=${() => this.runPreset()}>${this.busy && this.presetMode ? tr('בודק…') : presetButtonLabel(layout ? streams.length : 0)}</sw-button>
         <sw-button size="sm" variant="ghost" data-nvr-verify-reports @click=${() => this.emit('verify-reports')}>${tr('דוחות בדיקה קודמים')}</sw-button>
       </div>
       ${empty || blocked.writesOff ? html`<p class="msg" data-nvr-h264-empty role="status">${empty ? presetEmptyLine(this.presetScope, blocked, this.selected.size) : tr('{writesOff} זרמים לא ישתנו: שינויי הגדרות ב־NVR כבויים (הגדרות החיבור).', { writesOff: blocked.writesOff })}</p>` : nothing}
@@ -381,9 +390,10 @@ export class NvrEncodingBatch extends NvrBatchShell {
 
   private runPreset() {
     const streams = presetStreams(this.rows, this.selected, this.presetScope, this.presetRole);
-    if (!streams.length) return;
+    const layout = presetOf(this.presetLayout);
+    if (!streams.length || !layout) return;
     this.selected = presetKeys(streams);
-    this.draft = { ...EMPTY_DRAFT, codec: 'H.264' };
+    this.draft = { ...EMPTY_DRAFT, codec: (layout.settings.codec ?? '') as EncDraft['codec'] };
     this.presetMode = true;
     void this.runPreview();
   }
@@ -424,14 +434,15 @@ export class NvrEncodingBatch extends NvrBatchShell {
   /** A read: the server plans every chosen stream against its device. Never writes. */
   private async runPreview(keepLine = false) {
     const picked = chosenStreams(this.rows, this.selected);
-    // the H.264 preset sends exactly `{codec: 'H.264'}` (every other field "leave as is"); the form's lists play no part in it
-    const { settings, invalid } = this.presetMode ? { settings: { ...PRESET_SETTINGS }, invalid: [] } : settingsOf(this.draft, choicesFor(picked, this.details, this.draft.codec));
+    // a layout sends exactly its codec (per role for "ראשי H.265 · משני H.264"; every other field "leave as is"); the form's lists play no part
+    const layout = this.presetMode && this.presetLayout ? presetRequest(this.presetLayout) : null;
+    const { settings, invalid } = layout ? { settings: layout.settings, invalid: [] } : settingsOf(this.draft, choicesFor(picked, this.details, this.draft.codec));
     if (!picked.length || !hasSettings(settings) || invalid.length) return;
     this.busy = true;
     if (!keepLine) this.line = '';
     const recorders = new Set(picked.map((r) => r.recorderId));
     try {
-      const p = await nvrBatch().previewEncoding({ settings, targets: picked.map((r) => ({ camera_id: r.cameraId, stream_ref: r.streamRef })), ...(recorders.size === 1 ? { recorder_id: picked[0].recorderId } : {}) });
+      const p = await nvrBatch().previewEncoding({ settings, ...(layout?.role_settings ? { role_settings: layout.role_settings } : {}), targets: picked.map((r) => ({ camera_id: r.cameraId, stream_ref: r.streamRef })), ...(recorders.size === 1 ? { recorder_id: picked[0].recorderId } : {}) });
       this.plan = p;
       this.refusalKnown = p.on_refusal === 'skip' || p.on_refusal === 'stop';
       this.onRefusal = normalizeRefusal(p.on_refusal);
@@ -457,10 +468,13 @@ export class NvrEncodingBatch extends NvrBatchShell {
     else {
       const ds = deltas(it);
       const kept = keptNotes(it);
-      const title = [...ds.filter((x) => x.adjusted).map((x) => `${x.label}: ${x.why}`), ...kept.map((k) => `${k.label}: ${k.why}`)].join('\n');
+      const warn = warnNotes(it); // PROVISION-H265-PROFILES-2640: a held value outside the published range the recorder may move
+      const title = [...ds.filter((x) => x.adjusted).map((x) => `${x.label}: ${x.why}`), ...kept.map((k) => `${k.label}: ${k.why}`), ...warn.map((w) => `${w.label} ${w.value}: ${w.why}`)].join('\n');
       line = html`<span class="ln" data-nvr-enc-delta title=${title}>${ds.map(
         (x, i) => html`${i ? ' · ' : ''}${x.label} <bdi class="ltr">${x.from}</bdi> <span class="arrow" aria-hidden="true">${changeArrow()}</span> <bdi class="ltr ${x.adjusted ? 'adj' : ''}" data-adjusted=${x.adjusted ? 'true' : 'false'}>${x.to}${x.adjusted ? '*' : ''}</bdi>`,
-      )}${kept.length ? html` · <span class="muted" data-nvr-enc-kept>${kept.map((k) => k.label).join(', ')} ${tr('ללא שינוי')}</span>` : nothing}</span>`;
+      )}${kept.length ? html` · <span class="muted" data-nvr-enc-kept>${kept.map((k) => k.label).join(', ')} ${tr('ללא שינוי')}</span>` : nothing}${
+        warn.length ? html` · <span class="adj" data-nvr-enc-warn>${warn.map((w, i) => html`${i ? ', ' : ''}${w.label} <bdi class="ltr">${w.value}</bdi>`)} ${tr('מחוץ לטווח של המצלמה')}</span>` : nothing
+      }</span>`;
     }
     return html`<div class="row" role="listitem" data-nvr-enc-item=${it.index} data-status=${it.status}><span class="nm">${this.nameOf(it)}</span>${line}</div>`;
   }
@@ -476,8 +490,8 @@ export class NvrEncodingBatch extends NvrBatchShell {
     ].filter((t) => t.count > 0 || t.id === 'change');
     const adjusted = p.adjusted > 0;
     return html`<p class="sum" data-nvr-enc-summary role="status">${previewSummary(p)}</p>
-      ${this.presetMode
-        ? html`<p class="note" data-nvr-h264-preview-note>${tr('{PRESET_WHY} {PRESET_STORAGE} רזולוציה, קצב פריימים וקצב סיביות נשארים כמו שהם, אלא אם המצלמה דורשת התאמה. {PRESET_FLOW}', { PRESET_WHY, PRESET_STORAGE, PRESET_FLOW })}</p>`
+      ${this.presetMode && presetOf(this.presetLayout)
+        ? html`<p class="note" data-nvr-h264-preview-note>${tr('{layout}: {note} רזולוציה, קצב פריימים וקצב סיביות נשארים כמו שהם, אלא אם המצלמה דורשת התאמה. {flow}', { layout: presetOf(this.presetLayout)?.label ?? '', note: presetOf(this.presetLayout)?.note ?? '', flow: PRESET_FLOW })}</p>`
         : p.settings.codec
           ? html`<p class="note" data-nvr-enc-webrtc>${WEBRTC_NOTE}</p>`
           : nothing}

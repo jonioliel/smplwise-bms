@@ -2,14 +2,14 @@
   "_comment": "CR-FE-GATES-ENFORCE-2442: the baselines of the blocking frontend checks (docs/changes/CR-FE-GATES-ENFORCE-2442.md). bundle: the entry chunk of `vite build` (dist) measured by scripts/bundle-budget.mjs; budget = measured x (1 + marginPct/100), rounded up to 1000 B. unusedExports: the exports scripts/unused-exports.mjs may still report (module#name); a new one fails, the lists only shrink (--update-baseline prunes).",
   "bundle": {
     "measured": {
-      "gzip": 638012,
-      "raw": 2204929,
-      "on": "2026-11-22, vite build of pilot/PERF-2490 on release/2470-train 092bbc9a1 (2.47.0), Windows workstation. Lowered from measured 807703 (2.45.0; the 2.47.0 entry was 811918 gzip / 2824884 raw): the home media drawer, the device popup, the closing prompt, two user-menu sections, the cast screen, the push settings, the schedule dialogs and the automations model left the entry (docs/changes/PERF-2490.md), -21 % gzip"
+      "gzip": 672413,
+      "raw": 2301674,
+      "on": "2026-12-14, vite build (dist) of release/2640-all b1eae2971 (the combined 2.64.0 tree), Linux runner. Raised from measured 638012 (PERF-2490, 2.47.0) with the margin cut 5 -> 1 % (RELEASE-2640-ALL, lead 14.12): each 2.64.0 row was inside the 670000 budget alone, the combined entry was 2413 B over (+6.8 KB gzip since 5ab41534e, mostly ALARM-PROCEDURE-2660's incident texts, API and store in the entry through sw-app's incidents store). Follow-up after 2.64.0: move those parts to a lazy chunk, re-measure, restore the 5 % margin."
     },
-    "marginPct": 5,
+    "marginPct": 1,
     "budget": {
-      "gzip": 670000,
-      "raw": 2316000
+      "gzip": 680000,
+      "raw": 2325000
     },
     "mocksInEntry": 0
   },

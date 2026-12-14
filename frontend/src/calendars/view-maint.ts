@@ -8,6 +8,7 @@ import { describeError } from '../api/client';
 import type { Occurrence, OverlapMode } from '../api/calendars';
 import { CAL_EVENTS, emit, type CalCtx } from './ctx';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
 import { addDays, colorVar, OVERLAP_SHORT, pageOf, rowsThatFit, startOfDay, whenText } from './model';
 import { LongListsController, perPageFor } from '../api/long-lists';
@@ -26,6 +27,7 @@ const WIN_STATE: Record<string, [string, string]> = {
  */
 @customElement('cal-view-maint')
 export class CalViewMaint extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, css`
     /* PAGING-SETTING-2439: the long lists scroll - the list box scrolls inside itself (the page never does) */
     :host([data-long-lists='scroll']) .list { overflow-y: auto !important; overscroll-behavior: contain; }

@@ -15,7 +15,7 @@ from smplwise.services import building_report as rep
 from smplwise.services import building_report_pdf as bpdf
 from smplwise.services import insights_common as ic
 
-REASONS = {"not_permitted", "module_off", "switch_off"}
+REASONS = {"not_permitted", "module_off", "switch_off", "no_data"}  # no_data: MONTHLY-REPORT-EMAIL-2650 (never an empty table)
 
 
 @pytest.fixture()
@@ -66,8 +66,16 @@ def test_every_requested_section_is_shown_or_omitted_with_a_reason(w):
 
 
 def test_a_switched_on_insight_section_appears(w):
+    from insight215_fixtures import entity, save_settings
+
     switch(w["db"], ic.SW_REPORT)
     switch(w["db"], ic.SW_DOORS)
+    # MONTHLY-REPORT-EMAIL-2650: switched on but no door pair set - nothing to report: left out as `no_data`, never an empty table
+    body = w["c"].get(f"{API}/reports/building/preview?month=2026-09&sections=doors").json()
+    assert body["sections"] == [] and body["omitted"] == [{"section": "doors", "reason": "no_data"}]
+    with w["db"].connection() as conn:
+        entity(conn, "binary_sensor.front_door", "דלת ראשית", device_class="door")
+    save_settings(w["db"], {"doors": {"pairs": [{"sensor_entity_id": "binary_sensor.front_door"}]}})
     body = w["c"].get(f"{API}/reports/building/preview?month=2026-09&sections=doors").json()
     assert body["sections"] == ["doors"] and "doors" in body["data"] and not body["omitted"]
 

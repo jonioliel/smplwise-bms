@@ -741,12 +741,24 @@ def _change_visible(conn: sqlite3.Connection, principal: Principal) -> Callable[
 
 @router.get("/nvr/changes")
 def list_changes(request: Request, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn), limit: int = Query(50, ge=1, le=500),
-                 camera_id: str | None = Query(None, max_length=64), recorder_id: str | None = Query(None, max_length=40)) -> dict[str, Any]:
+                 camera_id: str | None = Query(None, max_length=64), recorder_id: str | None = Query(None, max_length=40),
+                 partially_restored: bool = Query(False)) -> dict[str, Any]:
     """The change log, newest first; stream_encoding rows only for nvr.configure + camera scope (CR-020 S2 M1); fields is an object.
-    CR-NVR-GUARD-2438: each row says whether its recorder's settings switch is on now (`writes_enabled`: the undo needs it)."""
+    CR-NVR-GUARD-2438: each row says whether its recorder's settings switch is on now (`writes_enabled`: the undo needs it).
+    PROVISION-H265-PROFILES-2640 (re-review R5, R9): every stream row carries `partially_restored` (derived on read);
+    `?partially_restored=true` lists only those changes, whatever their age (the editor pins them above its last five)."""
     _require_read(conn, principal)
-    rows = nvr_write.list_changes(conn, limit, camera_id=camera_id, stream_visible=_stream_visible(conn, principal), recorder_id=recorder_id,
-                                  row_visible=_change_visible(conn, principal))
+    if partially_restored:
+        visible = _stream_visible(conn, principal)
+        rows = [nvr_write._row(r) for r in nvr_settings.partial_changes(conn, camera_id=camera_id, recorder_id=recorder_id, limit=limit)
+                if visible is not None and visible(r["camera_id"])]
+    else:
+        rows = nvr_write.list_changes(conn, limit, camera_id=camera_id, stream_visible=_stream_visible(conn, principal), recorder_id=recorder_id,
+                                      row_visible=_change_visible(conn, principal))
+    partial = nvr_settings.partial_ids(conn, [r["id"] for r in rows if r.get("kind") == nvr_settings.KIND and r.get("error") == nvr_settings.PARTIAL])
+    for row in rows:
+        if row.get("kind") == nvr_settings.KIND:
+            row["partially_restored"] = row["id"] in partial
     on: dict[str, bool] = {}
     for row in rows:
         rid = row.get("recorder_id") or PRIMARY
@@ -767,8 +779,8 @@ def get_change(change_id: str, principal: Principal = Depends(current_principal_
         raise ApiError(404, "not_found", "השינוי לא נמצא.")
     if r["kind"] == nvr_settings.KIND:
         _require_stream_change(conn, principal, r)
-    else:
-        _require_change_cameras(conn, principal, r, (r["permission"], *(p for p in READ_PERMISSIONS if p != r["permission"])))
+        return localize_for(conn, principal, nvr_write.change_detail(r) | {"partially_restored": nvr_settings.is_partial(conn, r)})
+    _require_change_cameras(conn, principal, r, (r["permission"], *(p for p in READ_PERMISSIONS if p != r["permission"])))
     return localize_for(conn, principal, nvr_write.change_detail(r))  # I18N-SYSNOTES-2630: the note in the reader's language
 
 
@@ -805,11 +817,24 @@ def _rollback_gate(change_id: str, principal: Principal = Depends(current_princi
 
 @router.post("/nvr/changes/{change_id}/rollback", status_code=201, openapi_extra={"requestBody": {"required": False, "content": {"application/json": {"schema": {
     "type": "object", "properties": {"confirm": {"type": "boolean", "enum": [True], "description": "required for a stream_encoding change (CR-020 S2)"},
+                                     "restore_remaining": {"type": "boolean", "description": "stream_encoding: the operator's explicit 'restore the remaining "
+                                                           "values' - writes exactly the recorded before-values still missing, unconfirmed ones included "
+                                                           "(PROVISION-H265-PROFILES-2640); needs `if_match` and `fields`"},
+                                     "if_match": {"type": "string", "description": "with restore_remaining: the etag of the stream reading the confirmation was built "
+                                                  "from; another etag answers 409 stale and writes nothing"},
+                                     "fields": {"type": "object", "description": "with restore_remaining: {field: value to write} exactly as the confirmation showed "
+                                                "it; another set answers 409 stale and writes nothing"},
+                                     "leave_as_is": {"type": "boolean", "description": "stream_encoding: 'leave as it is' - closes a partially restored change "
+                                                     "(status closed_partial) without any device write, audited"},
                                      "force": {"type": "boolean", "description": "any other change: undo although the device no longer holds what the change left "
                                                "(409 changed_since) or the change was undone already (409 already_rolled_back) (CAST-RELAY-HARDEN-2540)"}}}}}}})
 def rollback_change(change_id: str, request: Request, principal: Principal = Depends(_rollback_gate), raw: bytes = Depends(_raw_body),
                     conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Undo. stream_encoding: nvr.configure + camera, body {"confirm": true}, 201 {change, stream, rollback_of, reboot_required}."""
+    """Undo. stream_encoding: nvr.configure + camera, body {"confirm": true} (+ `"restore_remaining": true` with `if_match` and `fields`,
+    the explicit action that also writes back values recorded as unconfirmed, bound to what its confirmation showed; or
+    `"leave_as_is": true`, which closes a partially restored change without writing), 201 {change, stream, rollback_of, device_changed,
+    not_restored, reboot_required} (`written: false` when the stream already showed every recorded value); 409 `nvr_partially_restored`
+    {remaining, unconfirmed} while recorded before-values are still missing. Leave: 201 {change, left, written: false}."""
     r = nvr_write.get_change(conn, change_id)
     if not r:
         raise ApiError(404, "not_found", "השינוי לא נמצא.")
@@ -822,8 +847,22 @@ def rollback_change(change_id: str, request: Request, principal: Principal = Dep
             raise nvr_settings.refuse_attempt(conn, principal, r["camera_id"] or "*", r["stream_ref"] or "", ApiError(422, "confirm_required", "יש לאשר את הביטול."),
                                               _rid(request), action="nvr.rollback")
         settings = settings_of(request)
+        if body.get("leave_as_is") is True:  # re-review R2: no device write, so neither the NVR connection nor the write switch is needed
+            if body.get("restore_remaining") is True:
+                raise nvr_settings.refuse_attempt(conn, principal, r["camera_id"] or "*", r["stream_ref"] or "",
+                                                  ApiError(422, "validation", "בקשה לא תקינה."), _rid(request), action="nvr.rollback")
+            return nvr_settings.leave_partial(conn, settings, principal, r, request_id=_rid(request))
         ensure_nvr(settings)
-        return nvr_settings.rollback_stream(conn, settings, principal, r, request_id=_rid(request))
+        remaining = body.get("restore_remaining") is True
+        expect = None
+        if remaining:  # re-review R1: bound to the confirmation - the etag it was built from and the exact values it showed
+            expect = {"if_match": body.get("if_match"), "fields": body.get("fields")}
+            fields = expect["fields"]
+            if (not isinstance(expect["if_match"], str) or not expect["if_match"] or len(expect["if_match"]) > 64 or not isinstance(fields, dict) or not fields
+                    or len(fields) > len(nvr_settings.WRITE_FIELDS) or any(k not in nvr_settings.WRITE_FIELDS or isinstance(v, (dict, list)) for k, v in fields.items())):
+                raise nvr_settings.refuse_attempt(conn, principal, r["camera_id"] or "*", r["stream_ref"] or "",
+                                                  ApiError(422, "validation", "בקשה לא תקינה."), _rid(request), action="nvr.rollback")
+        return nvr_settings.rollback_stream(conn, settings, principal, r, request_id=_rid(request), remaining=remaining, expect=expect)
     body = json_body(raw)
     force = isinstance(body, dict) and body.get("force") is True  # CAST-RELAY-HARDEN-2540: only the literal true; any other body as before
     with unlocked(conn):

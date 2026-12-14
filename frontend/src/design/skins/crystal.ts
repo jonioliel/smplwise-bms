@@ -142,7 +142,7 @@ const tokens: TokenTable = {
    performance switches (TOKEN_CONTRACT §7). */
 const rules = `
 /* crystal 1 - the canvas: the chosen background artwork under a soft veil, over the prism blooms (none = the blooms alone) */
-:host(sw-app) { background: linear-gradient(var(--sw-bg-veil), var(--sw-bg-veil)), var(--sw-bg-image) center / cover no-repeat, var(--sw-canvas); }
+:host(sw-app) { background: linear-gradient(var(--sw-bg-veil), var(--sw-bg-veil)), var(--sw-bg-image) center / cover no-repeat, var(--sw-canvas); --sw-tile-backdrop: linear-gradient(var(--sw-bg-veil), var(--sw-bg-veil)), var(--sw-bg-image) center / cover no-repeat, var(--sw-canvas); }
 /* crystal 2 - the rail is a floating crystal panel with a luminous rim */
 :host(sw-app) nav.rail.rail { margin-block: 12px; margin-inline-start: 12px; border: 1px solid var(--sw-border); border-radius: var(--sw-r-xl); background: var(--sw-glass-sheen), var(--sw-nav-glass); -webkit-backdrop-filter: var(--sw-glass-blur-nav); backdrop-filter: var(--sw-glass-blur-nav); box-shadow: var(--sw-shadow-2), inset 0 1px 0 var(--sw-highlight); }
 /* crystal 3 - brand tile, rail items, the floating corner (the search panel is a menu, rule 3b), the phone bar */

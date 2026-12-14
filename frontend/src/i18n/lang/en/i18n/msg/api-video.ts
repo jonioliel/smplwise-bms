@@ -72,11 +72,13 @@ export const en = {
   // api/h265-support.ts
   'הדפדפן לא תומך בקידוד H.265 של המצלמה; אין זרם חלופי': 'The browser does not support the H.265 encoding of the camera; there is no alternative stream',
   'הדפדפן לא תומך בקידוד H.265 של המצלמה; מוצג זרם חלופי': 'The browser does not support the H.265 encoding of the camera; an alternative stream is shown',
-  'הדפדפן לא תומך בקידוד H.265 של המצלמה, ומכסת התרגומים במקביל{v} מלאה; מוצגת תמונה מתעדכנת': 'The browser does not support the H.265 encoding of the camera, and the quota of parallel transcodes{v} is full; a refreshing image is shown',
-  'H.264 · תרגום': 'H.264 · transcode',
+  'הדפדפן לא תומך בקידוד H.265 של המצלמה, ומכסת ההמרות במקביל{v} מלאה; מוצגת תמונה מתעדכנת': 'The browser does not support the H.265 encoding of the camera, and the quota of parallel transcodes{v} is full; a refreshing image is shown',
+  'H.264 · המרה': 'H.264 · transcode',
   'זרם משני': 'Sub stream',
   'זרם ראשי': 'Main stream',
-  'Chrome ו-Edge לא מנגנים H.265 ב-WebRTC. Arx יציג זרם חלופי לפי ההגדרה "קידוד H.265 בדפדפן" (הגדרות ‹ וידאו ומדיה); קידוד ה-NVR לא משתנה': 'Chrome and Edge do not play H.265 over WebRTC. Arx will show an alternative stream according to the setting "H.265 encoding in the browser" (Settings ‹ Video and media); the NVR encoding does not change',
+  'H.265 מוצג כמו שהוא בכל מכשיר שמפענח אותו (WebRTC או MSE). במכשיר שלא מפענח, Arx מציג זרם חלופי לפי ההגדרה "קידוד H.265 בדפדפן" (הגדרות ‹ וידאו ומדיה); קידוד ה-NVR לא משתנה': 'H.265 plays as it is on every device that decodes it (WebRTC or MSE). On a device that does not, Arx shows an alternative stream according to the setting "H.265 in the browser" (Settings > Video and media); the NVR encoding does not change',
+  'המצלמה משדרת {codec} - פתיחה עשויה לקחת כמה שניות': 'The camera sends {codec} - opening may take a few seconds',
+  '{codec} (קודק חכם): מרווח ארוך בין תמונות מפתח, לכן פתיחת השידור עשויה לקחת כמה שניות': '{codec} (smart codec): a long gap between key frames, so opening the live view may take a few seconds',
   // api/nvr-settings.ts
   'קידוד': 'Codec',
   'פרופיל': 'Profile',
@@ -196,6 +198,9 @@ export const en = {
   '{field} אינו נתמך בזרם הזה.': '{field} is not supported on this stream.',
   '{field} נעול כש־Smart codec פעיל.': '{field} is locked while Smart codec is on.',
   'השינוי לא נמצא.': 'The change was not found.',
+  // PROVISION-H265-PROFILES-2640 re-review: the demo's answers to 'leave as it is' and an unbound restore
+  'השינוי אינו בוטל חלקית, ולכן אין מה להשאיר.': 'The change is not partly undone, so there is nothing to leave.',
+  'אי אפשר לבטל את השינוי הזה.': 'This change cannot be undone.',
   'אין לשינוי הזה מסמך קודם להחזיר.': 'This change has no earlier document to restore.',
   'ה־NVR לא נמצא.': 'The NVR was not found.',
   'חסרים פרטים.': 'Details are missing.',

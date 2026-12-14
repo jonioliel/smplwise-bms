@@ -22,6 +22,7 @@ import { refreshCalendars } from '../calendars/access';
 import { StepSaves } from '../calendars/step-saves';
 import { APPROVAL_LABEL, OVERLAP_LABEL, OVERLAP_SHORT, ROLE_HINT, ROLE_LABEL, STRICTNESS, TYPE_LABEL, colorVar, pageOf, rowsThatFit } from '../calendars/model';
 import { calCss } from '../calendars/styles';
+import { PageLookController } from '../design/page-look';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import { tr } from '../i18n/msg/system-a';
 import { confirmWord, confirmWordMatches } from '../i18n/confirm-words';
@@ -123,6 +124,7 @@ function permCols(): TableColumn[] {
 
 @customElement('system-calendars')
 export class SystemCalendars extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, liftedReset, css`
     /* PAGING-SETTING-2439: the long lists scroll - the list box scrolls inside itself (the page never does) */
     :host([data-long-lists='scroll']) .fitbox { overflow-y: auto !important; overscroll-behavior: contain; }

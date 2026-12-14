@@ -25,7 +25,7 @@ import { ApiError, describeError } from '../api/client';
 import { nvrSettings, type CameraDetail, type CameraList, type EncodingChanges, type NvrCamera, type Recorder, type StreamEncoding } from '../api/nvr-settings';
 import type { SwToggle } from '../components/sw-toggle';
 import { runUndo, runWrite, type ActionResult } from './nvr-cameras-actions';
-import { confirmModel, control, type Control, type ConfirmModel } from './nvr-cameras-edit';
+import { confirmModel, control, partialUndoToast, type Control, type ConfirmModel } from './nvr-cameras-edit';
 import {
   DASH,
   DEFAULT_SORT,
@@ -55,7 +55,7 @@ import {
   type VerdictFilter,
   isH265,
 } from './nvr-cameras-logic';
-import { H265_ADMIN_HINT } from '../api/h265-support';
+import { H265_ADMIN_HINT, smartCodecAdminHint } from '../api/h265-support';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { tr } from '../i18n/msg/system-b';
@@ -903,10 +903,13 @@ export class SystemSecurityCameras extends LitElement {
   private applyResult(cameraId: string, ref: string, r: ActionResult, from: 'row' | 'editor') {
     const rowKey = `${this.cameraById(cameraId)?.recorder_id ?? 'nvr-1'}:${this.cameraById(cameraId)?.source_ref ?? ''}:${ref}`;
     if (r.ok) {
-      this.replaceStream(cameraId, r.stream);
+      if (r.stream) this.replaceStream(cameraId, r.stream);
       if (from === 'editor') this.editing = null;
       this.setLine(rowKey, null);
-      if (r.kind === 'undo') this.showToast(r.rebootRequired ? tr('השינוי בוטל. ה־NVR מבקש הפעלה מחדש.') : tr('השינוי בוטל'), r.rebootRequired ? { reboot: true } : {});
+      // re-review R4: an undo that left recorded values behind (201 with `not_restored`) says so, in every path that runs an undo
+      if (r.kind === 'undo' && r.notRestored?.length) this.showToast(partialUndoToast(r.notRestored), r.rebootRequired ? { reboot: true } : {});
+      else if (r.kind === 'undo') this.showToast(r.rebootRequired ? tr('השינוי בוטל. ה־NVR מבקש הפעלה מחדש.') : tr('השינוי בוטל'), r.rebootRequired ? { reboot: true } : {});
+      else if (r.kind === 'leave') this.showToast(tr('השינוי נסגר. הערכים הנוכחיים נשארו כפי שהם.'));
       else if (r.unchanged || !r.change) this.showToast(tr('ללא שינוי'));
       else this.showToast(r.rebootRequired ? tr('נשמר. ה־NVR מבקש הפעלה מחדש.') : tr('נשמר'), { undo: { changeId: r.change.id, cameraId, ref }, ...(r.rebootRequired ? { reboot: true } : {}) });
       return;
@@ -1109,11 +1112,16 @@ export class SystemSecurityCameras extends LitElement {
     </tr>${line ? html`<tr class="msg" data-row-line-row><td colspan=${COLUMNS.length + 1} data-nvr-line role="status">${line}</td></tr>` : nothing}`;
   }
 
-  /** LIVE-H265-2341: an H.265 stream is a small badge; its hint says what a browser that cannot decode H.265 gets. */
+  /** LIVE-H265-2341: an H.265 stream is a small badge; its hint says what a device that cannot decode H.265 gets. H265-FIRST-2640: a smart
+   * codec stream (H.265+ / H.264+) adds why its live view may take a few seconds to open. */
   private codecCell(s: StreamRow['stream']) {
+    const smart = s?.codec_plus || s?.smart_codec ? smartCodecAdminHint(codecLabel(s)) : '';
+    const hint = [isH265(s) ? H265_ADMIN_HINT : '', smart].filter(Boolean).join(' · ');
     return isH265(s)
-      ? html`<bdi class="h265" data-h265-badge title=${H265_ADMIN_HINT} aria-label=${`${codecLabel(s)} · ${H265_ADMIN_HINT}`}>${codecLabel(s)}</bdi>`
-      : html`<bdi>${codecLabel(s)}</bdi>`;
+      ? html`<bdi class="h265" data-h265-badge ?data-smart-codec=${!!smart} title=${hint} aria-label=${`${codecLabel(s)} · ${hint}`}>${codecLabel(s)}</bdi>`
+      : smart
+        ? html`<bdi data-smart-codec title=${hint} aria-label=${`${codecLabel(s)} · ${hint}`}>${codecLabel(s)}</bdi>`
+        : html`<bdi>${codecLabel(s)}</bdi>`;
   }
 
   private renderCard(r: StreamRow) {

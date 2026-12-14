@@ -124,7 +124,9 @@ test('a tab is drawn only after its chunk landed; a failed fetch offers a retry'
   const screen = code(SCREEN);
   const body = screen.slice(screen.indexOf('private renderTab()'), screen.indexOf('render() {', screen.indexOf('private renderTab()')));
   expect(body).toContain("const chunk = TAB_CHUNKS[this.tab] ? this.tabChunks.get(this.tab) : 'ready';");
-  expect(body.indexOf("chunk !== 'ready'")).toBeLessThan(body.indexOf('this.renderMedia()'));
+  // SETTINGS-SPLIT-2640: a tab with a chunk is drawn by the view its chunk registered (tests/unit-settings-split-2640.spec.ts)
+  expect(body).toContain('const view = SystemDiagnostics.tabViews[this.tab];');
+  expect(body.indexOf("chunk !== 'ready'")).toBeLessThan(body.indexOf('view(this)'));
   expect(body).toContain('data-tab-chunk-failed');
   expect(body).toContain('this.retryTabChunk(this.tab)');
   expect(screen).toMatch(/protected willUpdate\(\): void \{\s*this\.syncAccessTab\(\);\s*this\.ensureTabChunk\(this\.tab\);/);
@@ -152,7 +154,11 @@ test('a tab is drawn only after its chunk landed; a failed fetch offers a retry'
 // wall-layout.ts, which brings wall-layout.ts (+15.8 kB) and wall-filter.ts (+5.7 kB) into the chunk; screens/system-diagnostics.ts
 // +6.7 kB (the new wall rows); components/recorder-push-help-lazy.ts (-1.3 kB) moved to the entry chunk (notify-center imports it,
 // RECORDER-ALERT-LINK-2630). New budget: the measured size plus about five percent (docs/changes/RELEASE-2630-ALL.md section 6.3).
-const OWN_BUDGET = 621_000;
+// SETTINGS-SPLIT-2640 (12.12): 30 modules, 364,125 B (release/2631-all: 41 modules, 592,940 B). The rows of every tab with a chunk moved
+// into a view module that comes with that chunk (screens/system-diagnostics-<tab>-view.ts), and with them the modules only those rows
+// used (wall-layout / wall-filter, quality-ladder, backup-offbox and the backup texts, android-download ...). The screen keeps the first
+// page ("מראה ותצוגה"), "גשר Arx", the state, the loaders and the save. Budget back down: the measured size plus about five percent.
+const OWN_BUDGET = 383_000;
 
 test('source-size budget of the settings screen\'s own chunk', () => {
   const eager = closure(['main.ts']);

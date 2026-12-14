@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
 import {
-  ALL_PLACES, BOUNDS, canGoNext, chosen, customRange, defaultMonth, doorCounts, doorLines, fmtChange, fmtHM, fmtMS, fromForm, inPlace, monthLabel, numErrors, pickable,
-  placeTree, reportEmpty, reportFigures, shiftMonth, storedPicks, timelineSpan, toForm, wasteCounts, wasteLines,
+  ALL_PLACES, BOUNDS, LOG_REASONS, REASON_ICON, canGoNext, chosen, customRange, defaultMonth, doorCounts, doorLines, fmtChange, fmtHM, fmtMoney, fmtMS, fmtPct, fromForm, inPlace,
+  logRowView, monthLabel, numErrors, pickable, picksDoc, placeTree, reasonWords, reportEmpty, reportFigures, shiftMonth, splitOmitted, storedPicks, timelineSpan, toForm,
+  wasteCounts, wasteLines,
 } from '../src/insights/model';
 import { IX_KEYS, IX_TABLES, ix } from '../src/i18n/insights';
-import { SECTION_IDS, fieldErrors, isOff, type DoorsAnswer, type InsightSettings, type ReportModel, type WasteAnswer } from '../src/api/insights';
+import { LEGACY_SECTION_IDS, SECTION_IDS, fieldErrors, isOff, type DoorsAnswer, type InsightSettings, type ReportModel, type WasteAnswer } from '../src/api/insights';
 import { ApiError } from '../src/api/client';
 import { TICKETS_REPORTS_HREF, TICKETS_REPORTS_PAGES, TICKETS_TABS, applyInfraInsights, applyTicketsHidden, ticketsSectionOf, ticketsPageOf, visibleTabs } from '../src/shell/nav';
 import { parseRoute } from '../src/router';
@@ -63,6 +64,45 @@ test('stored section picks survive junk', () => {
   expect([...storedPicks('["tickets","nope"]', SECTION_IDS)]).toEqual(['tickets']);
   expect(storedPicks('garbage', SECTION_IDS).size).toBe(SECTION_IDS.length);
   expect(storedPicks(null, SECTION_IDS).size).toBe(SECTION_IDS.length);
+});
+
+test('MONTHLY-REPORT-EMAIL-2650: a section added later joins an old choice once; one left out later stays out', () => {
+  const added = SECTION_IDS.filter((s) => !LEGACY_SECTION_IDS.includes(s));
+  expect(added).toEqual(['costs', 'water', 'incidents', 'uptime']);
+  // a choice saved before 2.64.0 (a plain array, made from the old nine): the new sections are picked
+  expect([...storedPicks('["tickets","doors"]', SECTION_IDS, LEGACY_SECTION_IDS)].sort()).toEqual(['tickets', 'doors', ...added].sort());
+  // saved from every section, water left out: it stays out
+  const doc = picksDoc(new Set(SECTION_IDS.filter((s) => s !== 'water')), SECTION_IDS);
+  expect(JSON.parse(doc).known).toEqual([...SECTION_IDS]);
+  const back = storedPicks(doc, SECTION_IDS, LEGACY_SECTION_IDS);
+  expect(back.has('water')).toBe(false);
+  expect(back.size).toBe(SECTION_IDS.length - 1);
+  expect(storedPicks('{"picked":"x"}', SECTION_IDS, LEGACY_SECTION_IDS).size).toBe(SECTION_IDS.length);
+});
+
+test('MONTHLY-REPORT-EMAIL-2650: availability, money and the new figures', () => {
+  expect(fmtPct(99.5)).toBe('99.5%');
+  expect(fmtPct(99.999)).toBe('100%');
+  expect(fmtPct(100)).toBe('100%');
+  expect(fmtPct(null)).toBe('-');
+  expect(fmtMoney(120000, 'ILS')).toBe('₪1,200');
+  expect(fmtMoney(12345, 'ILS')).toBe('₪123.45');
+  expect(fmtMoney(-500, 'USD')).toBe('-$5');
+  expect(fmtMoney(100, 'SEK')).toBe('SEK 1');
+  expect(fmtMoney(null, 'ILS')).toBe('-');
+  const m = model({
+    water: { available: true, meters: [], total_m3: 60, prev_total_m3: 31, change_pct: 93.5, daily: [], alerts: 1, alarms: 0, alert_kinds: [] },
+    incidents: { opened: 3, closed: 2, open_end: 1, median_ack_min: 7, median_close_min: 60, by_source: [], by_floor: [] },
+    uptime: { cameras: 2, full: 1, avg_pct: 98.6, outages: 3, down_min: 240, lowest: [], recorders: [] },
+    costs: { totals: [{ currency: 'ILS', approved_minor: 140000, pending_minor: 45000, claims: 3, tickets: 3, labor_minor: 0, parts_minor: 0, travel_minor: 0, other_minor: 0 }], departments: [], claims: 3 },
+  }, [], ['water', 'incidents', 'uptime', 'costs']);
+  const f = reportFigures(m, 'he');
+  expect(f.map((x) => x.id)).toEqual(['water', 'incidents', 'uptime', 'costs']);
+  expect(f[0].tone).toBe('up');
+  expect(f[2]).toMatchObject({ value: '98.6%', tone: 'up' });
+  expect(f[3].value).toBe('₪1,400');
+  expect(f[3].note).toContain('₪450');
+  expect(reportEmpty(m)).toBe(false);
 });
 
 const door = (name: string, floor: string | null, area: string | null, over: Partial<DoorsAnswer['doors'][number]> = {}): DoorsAnswer['doors'][number] => ({
@@ -178,4 +218,72 @@ test('no user-visible insights string says "waste" (owner review 24.10: the word
   }
   expect(ix('tabWaste', undefined, 'he')).toBe('צריכת אנרגיה');
   expect(ix('wasteTitle', undefined, 'en')).toBe('Energy consumption');
+});
+
+test('MONTHLY-REPORT-EMAIL-2650 review: every ledger reason has words in both languages; a row being sent is "sending"; a late month says so', () => {
+  for (const r of LOG_REASONS) {
+    expect(IX_TABLES.he[`why_${r}` as keyof typeof IX_TABLES.he], `why_${r} (he)`).toBeTruthy();
+    expect(IX_TABLES.en[`why_${r}` as keyof typeof IX_TABLES.en], `why_${r} (en)`).toBeTruthy();
+  }
+  for (const r of ['no_user', 'restart_before_send', 'not_sent', 'claimed', 'missed']) expect(reasonWords(r, 'he')).not.toBe(ix('why_other', undefined, 'he'));
+  expect(reasonWords('something_new', 'he')).toBe(ix('why_other', undefined, 'he'));
+  expect(reasonWords(null)).toBe('');
+
+  const sending = logRowView({ status: 'failed', reason: 'claimed', attempts: 0, late: false }, 'he');
+  expect(sending.status).toBe('sending');
+  expect(sending.label).toBe('בשליחה');
+  expect(sending.tone).toBe('warn');
+  expect(sending.detail).toBe('');
+  expect(logRowView({ status: 'failed', reason: 'claimed', attempts: 0, late: false }, 'en').label).toBe('Sending');
+
+  const late = logRowView({ status: 'sent', reason: null, attempts: 1, late: true }, 'he');
+  expect(late.label).toBe('נשלח');
+  expect(late.detail).toBe('נשלח באיחור');
+  expect(late.tone).toBe('warn');
+  expect(logRowView({ status: 'sent', reason: 'pdf_too_large', attempts: 2, late: true }, 'he').detail).toBe('נשלח באיחור · בלי קובץ PDF: הקובץ גדול מדי · 2 ניסיונות');
+  expect(logRowView({ status: 'sent', reason: null, attempts: 3, late: false }, 'he').detail).toBe('');  // the attempts only beside something else
+  expect(logRowView({ status: 'retry', reason: 'restart_before_send', attempts: 1, late: false }, 'he').detail).toBe('המערכת הופעלה מחדש לפני השליחה');
+  expect(logRowView({ status: 'failed', reason: 'unknown_outcome', attempts: 1, late: false }, 'he').tone).toBe('bad');
+  expect(logRowView({ status: 'skipped', reason: 'missed', attempts: 0, late: false }, 'en').detail).toBe('The system was not running at the send time');
+});
+
+test('MONTHLY-REPORT-EMAIL-2650 review: the confirmation, the quiet line and the availability reasons have words', () => {
+  expect(ix('sectionsNew', undefined, 'he')).toBe('נוספו חלקים חדשים לדוח - בחרו אם לכלול אותם');
+  expect(ix('sectionsNew', undefined, 'en')).toContain('New sections');
+  expect(ix('logRetryUnknownConfirm', { n: 3 }, 'he')).toContain('3 נמענים');
+  expect(ix('logRetryUnknownConfirm', { n: 3 }, 'en')).toContain('3 recipients');
+  expect(ix('upMeasuredFrom', { d: '12.09.2026' }, 'he')).toBe('נמדד מ־12.09.2026');
+  for (const r of ['source_off', 'short_history'] as const) {
+    expect(REASON_ICON[r]).toBeTruthy();
+    expect(ix(`reason_${r}`, undefined, 'he')).not.toBe(`reason_${r}`);
+    expect(ix(`reason_${r}`, undefined, 'en')).not.toBe(`reason_${r}`);
+  }
+});
+
+test('re-review M3 / L1: the recording-certificate switch and its waiting reasons have words in both languages', () => {
+  expect(ix('deliveryCertificate', undefined, 'he')).toBe('צרף תעודת הקלטה חודשית');
+  expect(ix('deliveryCertificate', undefined, 'en')).toBe('Attach the monthly recording certificate');
+  expect(ix('deliveryCertificateNote', undefined, 'he')).toContain('כל המצלמות');
+  expect(ix('deliveryCertificateNote', undefined, 'en')).toContain('every camera');
+  for (const k of ['deliveryCertificateNeedsPdf', 'deliveryCertificateNeedsReport'] as const) {
+    expect(ix(k, undefined, 'he')).toBeTruthy();
+    expect(ix(k, undefined, 'en')).toBeTruthy();
+  }
+  for (const r of ['certificate_wait', 'certificate_unavailable']) {
+    expect(reasonWords(r, 'he')).not.toBe(ix('why_other', undefined, 'he'));
+    expect(reasonWords(r, 'en')).not.toBe(ix('why_other', undefined, 'en'));
+  }
+  expect(reasonWords('certificate_wait', 'he')).toBe('ממתין לתעודת ההקלטה של החודש');
+});
+
+test('owner 13.12: an empty section gets no row - the empty ones are named once in one short line', () => {
+  const om: ReportModel['omitted'] = [
+    { section: 'summary', reason: 'no_data' }, { section: 'water', reason: 'no_data' }, { section: 'costs', reason: 'not_permitted' }, { section: 'incidents', reason: 'no_data' },
+  ];
+  const he = splitOmitted(om, 'he');
+  expect(he.listed).toEqual([{ section: 'costs', reason: 'not_permitted' }]);
+  expect(he.quiet).toBe('אין מה לדווח החודש: מים, אירועים');  // the summary is not a module: never named
+  expect(splitOmitted(om, 'en').quiet).toBe('Nothing to report this month: Water, Incidents');
+  expect(splitOmitted([{ section: 'costs', reason: 'module_off' }], 'he')).toEqual({ listed: [{ section: 'costs', reason: 'module_off' }], quiet: '' });
+  expect(splitOmitted(null)).toEqual({ listed: [], quiet: '' });
 });

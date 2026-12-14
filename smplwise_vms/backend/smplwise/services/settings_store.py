@@ -58,11 +58,17 @@ DEFAULTS: dict[str, str] = {
     # HEALTH-WARN-2620 (owner 10.12): the top banner shows blocking problems only; "true" adds the non-blocking warnings (orange) to it.
     # "false" by default: warnings show in Health, in the bell and as the orange status dot. system.configure, audited like every setting
     "health.banner_warnings": "false",
-    # LIVE-H265-2341: a camera stream in H.265 that this browser cannot decode (Chrome / Edge over WebRTC). auto = the other profile
-    # when it is H.264, else an H.264 variant go2rtc transcodes (smplwise_ namespace), else the message; sub = only the other profile;
-    # transcode = only the transcoded variant; off = the stream as it is. The recorder's own encoding is never changed (services/live_codec.py).
+    # LIVE-H265-2341: a camera stream in H.265 that THIS device cannot decode (the player asks the device per transport, H265-FIRST-2640;
+    # H.265 plays as it is wherever it decodes). auto = the other profile when it is H.264, else an H.264 variant go2rtc transcodes
+    # (smplwise_ namespace), else the message; sub = only the other profile; transcode = only the transcoded variant; off = the stream as
+    # it is. The recorder's own encoding is never changed (services/live_codec.py).
     "media.h265_policy": "auto",
-    "media.h265_max_transcodes": "2",  # distinct transcoded streams at once (CPU on the go2rtc host); 0 = never transcode
+    # distinct transcoded streams at once (CPU on the go2rtc host); 0 = never transcode. H265-FIRST-2640 (owner 12.12): 4, was 2 - only a
+    # value an administrator saved is stored, so an installation that never chose one moves to 4 and an explicit choice is kept
+    "media.h265_max_transcodes": "4",
+    # H265-FIRST-2640: go2rtc's hardware acceleration (`#hardware`) on OUR transcode source - off (default, review F2: opt-in per host after
+    # a measurement there; go2rtc caches its probe per process and has no software fallback at run time) | auto (its own probe)
+    "media.h265_transcode_hw": "off",
     # CAM-H264-VERIFY-2361 (owner 02.11 round 14): a bulk ENCODING change whose stream is refused by the NVR (that camera only) - skip = leave
     # that stream as it is, list it and continue with the next one (default); stop = the CR-020 S2C rule, the whole change stops there.
     # Never covers a permission loss, the recorder's write switch turned off, an unreachable / busy NVR or an unknown outcome: those always stop.
@@ -669,6 +675,11 @@ DEFAULTS: dict[str, str] = {
     # /api/v1/maintenance/docread* and .../files/{id}/read|extraction route answers 404 feature_disabled. No OCR, no model.
     # A security review of the reader boundary gates switching it on in a release (CR-OCR119 section 6).
     "docread.enabled": "false",
+    # SHIFT-HANDOVER-2640 / CR-SHIFT114 (owner 13.12): the shift summary and handover - OFF by default; the setting exists and an
+    # administrator turns it on. Switched only through PUT /shift-handovers/settings or CR-SHIFT114's PUT /reports/shift/status (both
+    # system.configure at the installation, audited); PATCH /settings does not know the key. No migration seeds it: no row = the default here. While off,
+    # GET /reports/shift and five handover routes answer 404 and /shift-handovers/pending answers {enabled: false}.
+    "reports.shift.enabled": "false",
     # ONVIF-API-2500 (design onvif-discovery-2412 section 6, owner decisions 2026-11-22 Q55-Q60): finding cameras on the site's network
     # (services/camera_discovery). manual = only when an administrator presses "search" (never periodic, Q60) | off. A scan covers
     # at most a /22 (1,024 addresses, Q56: the range_max setting may only lower it) inside the host's own private networks; the

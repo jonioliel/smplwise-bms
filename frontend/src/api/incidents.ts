@@ -3,14 +3,17 @@
  * own (open, acknowledge, note, close) and its settings (system.configure). Nothing here operates a door, an alarm or a camera.
  * Without a backend (the static demo) every call answers fake data in the shape of the API, so the screen can be reviewed.
  */
-import { get, post, put } from './client';
+import { api, get, post, put } from './client';
 import { canAnywhere, isApi } from './session';
 import { isoZ } from './day-format';
 import { tr } from '../i18n/msg/api-video';
+import { it, PROC_CONTACT_KEY, PROC_TYPE_KEY, procStepKey } from '../i18n/incidents';
 
 type IncidentStatus = 'open' | 'closed';
 type IncidentSource = 'alarm' | 'event' | 'notification' | 'manual';
-type StepKind = 'opened' | 'notified' | 'acked' | 'door_open' | 'door_state' | 'note' | 'event_added' | 'closed';
+type StepKind = 'opened' | 'notified' | 'acked' | 'door_open' | 'door_state' | 'note' | 'event_added' | 'closed'
+  // ALARM-PROCEDURE-2660: the procedure handling (incident_log)
+  | 'assigned' | 'unassigned' | 'step_done' | 'step_undone' | 'procedure_set' | 'type_raised';
 
 export interface IncidentStep {
   at: string;
@@ -22,7 +25,63 @@ export interface IncidentStep {
   text: string | null;
   recipients?: string[];
   unconfirmed?: boolean;
+  /** ALARM-PROCEDURE-2660: the class of the closing, on the `closed` step. */
+  classification?: Classification;
+  /** ALARM-PROCEDURE-2660 review M3: why the procedure was changed while required steps were open (`procedure_set`). */
+  reason?: string;
 }
+
+// ---------------------------------------------------------------- ALARM-PROCEDURE-2660: the operator's procedure (stage 1)
+
+export const INCIDENT_TYPES = ['intrusion', 'fire', 'door_forced', 'door_held', 'panic', 'device_offline', 'general'] as const;
+export type IncidentType = (typeof INCIDENT_TYPES)[number];
+export const CLASSIFICATIONS = ['real', 'false_alarm', 'test', 'technical_fault'] as const;
+export type Classification = (typeof CLASSIFICATIONS)[number];
+
+/** One step of the incident's checklist, as the page draws it (who and when in UTC; shown in the site's zone). */
+export interface ChecklistStep {
+  id: string;
+  kind: 'check' | 'call';
+  required: boolean;
+  text: string;
+  hint: string;
+  contact: { name: string; phone: string } | null;
+  done: boolean;
+  done_at: string | null;
+  done_by: string | null;
+}
+interface IncidentProcedure { id: string; name: string; builtin: boolean; note: string; steps: ChecklistStep[]; done: number; total: number; required_open: number }
+/** `available` (review L2): false when the handler was deactivated or lost events.ack at the floor after the assignment; null on list rows. */
+interface IncidentAssignee { user_id: string; name: string; at: string | null; is_me: boolean; available?: boolean | null }
+/** The answer of every procedure action on one incident. */
+export interface IncidentHandling {
+  id: string; status: IncidentStatus; incident_type: IncidentType | null; type_label: string | null; procedure: IncidentProcedure | null;
+  assignee: IncidentAssignee | null; changed: boolean;
+}
+export interface AssigneeOption { user_id: string; name: string; is_me: boolean }
+interface IncidentAssignees { assignees: AssigneeOption[]; current: string | null; can_assign: boolean }
+
+/** A procedure template (Settings): a built-in per type (edited or not) or a custom one. */
+interface TemplateStep {
+  id: string;
+  kind: 'check' | 'call';
+  required: boolean;
+  text: string;
+  hint: string;
+  contact: { name: string; phone: string; ref: string | null } | null;
+}
+export interface ProcedureTemplate {
+  id: string; name: string; incident_type: IncidentType | null; builtin: boolean; customized: boolean; active: boolean; note: string;
+  steps: TemplateStep[]; revision: number; updated_at: string | null; updated_by: string | null;
+}
+interface ProcedureLimits { max_steps: number; max_custom: number; name_max: number; text_max: number; hint_max: number; note_max: number; contact_name_max: number; phone_max: number }
+export interface ProcedureList { procedures: ProcedureTemplate[]; types: { key: IncidentType; label: string }[]; can_edit: boolean; enabled: boolean; limits: ProcedureLimits }
+/** What the editor sends (a step without an id gets one from the server). */
+export interface ProcedureDraft {
+  name: string; note: string; active: boolean;
+  steps: { id?: string; kind: 'check' | 'call'; required: boolean; text: string; hint: string; contact: { name: string; phone: string; ref: string | null } | null }[];
+}
+interface CloseBody { note?: string; classification?: Classification; override_reason?: string }
 
 export interface IncidentSettings {
   'incident.enabled': boolean;
@@ -38,6 +97,7 @@ export interface IncidentSettings {
   'incident.red_dot': 'active' | 'off';
   'incident.header_clock': boolean;
   'incidents.retention_days': number;
+  'incident.procedures.enabled': boolean;
 }
 export type IncidentSettingKey = keyof IncidentSettings;
 export type SettingBound = { kind: 'int'; min: number; max: number; default: number } | { kind: 'enum'; choices: string[]; default: string } | { kind: 'bool'; default: boolean };
@@ -66,6 +126,12 @@ export interface Incident {
   closed_by: string | null;
   close_note: string | null;
   event_label: string | null;
+  /** ALARM-PROCEDURE-2660 (absent on a server before it). */
+  incident_type?: IncidentType | null;
+  type_label?: string | null;
+  assignee?: IncidentAssignee | null;
+  classification?: Classification | null;
+  override_reason?: string | null;
 }
 
 export interface IncidentDetail extends Incident {
@@ -77,6 +143,9 @@ export interface IncidentDetail extends Incident {
   can_configure: boolean;
   settings: IncidentSettings;
   policy: string;
+  /** ALARM-PROCEDURE-2660: the procedures switch and the incident's checklist (null = none). */
+  procedures_on?: boolean;
+  procedure?: IncidentProcedure | null;
 }
 
 interface IncidentCamera { camera_id: string; name: string; relation: string; relation_label: string; distance: number }
@@ -86,14 +155,15 @@ interface IncidentDoor {
   available: boolean | null; station_id?: string; door?: number;
 }
 export interface IncidentDoors { doors: IncidentDoor[]; state_visible: boolean; window: { from: string; to: string }; window_s: number }
-export interface IncidentSummary { enabled: boolean; open: number; latest_id: string | null; latest_title?: string | null; red_dot: 'active' | 'off' }
+/** `open_ids` (ALARM-PROCEDURE-2660 review M1): the open incidents this viewer may read, newest first (at most 500). */
+export interface IncidentSummary { enabled: boolean; open: number; latest_id: string | null; latest_title?: string | null; open_ids?: string[]; red_dot: 'active' | 'off' }
 interface IncidentList { incidents: Incident[]; retention_days: number; can_open: boolean; can_configure: boolean; settings: Partial<IncidentSettings> }
 export interface SettingsAnswer { settings: IncidentSettings; bounds: Record<IncidentSettingKey, SettingBound>; can_edit: boolean; notify_source?: string; policy?: string }
 
 export const DEFAULT_SETTINGS: IncidentSettings = {
   'incident.enabled': false, 'incident.auto_open.alarm': false, 'incident.merge_window_s': 300, 'incident.max_live': 4, 'incident.max_live_phone': 1,
   'incident.snapshot_refresh_s': 10, 'incident.refresh_s': 10, 'incident.hidden_stop_s': 30, 'incident.door_window_s': 600, 'incident.near_radius_pct': 20,
-  'incident.red_dot': 'active', 'incident.header_clock': true, 'incidents.retention_days': 365,
+  'incident.red_dot': 'active', 'incident.header_clock': true, 'incidents.retention_days': 365, 'incident.procedures.enabled': false,
 };
 export const DEFAULT_BOUNDS: Record<IncidentSettingKey, SettingBound> = {
   'incident.enabled': { kind: 'bool', default: false },
@@ -109,6 +179,7 @@ export const DEFAULT_BOUNDS: Record<IncidentSettingKey, SettingBound> = {
   'incident.red_dot': { kind: 'enum', choices: ['active', 'off'], default: 'active' },
   'incident.header_clock': { kind: 'bool', default: true },
   'incidents.retention_days': { kind: 'int', min: 30, max: 3650, default: 365 },
+  'incident.procedures.enabled': { kind: 'bool', default: false },
 };
 
 // ---------------------------------------------------------------- the static demo (no backend): fake data, never a real name or place
@@ -116,8 +187,8 @@ export const DEFAULT_BOUNDS: Record<IncidentSettingKey, SettingBound> = {
 const DEMO_NOW = Date.now();
 const ago = (s: number) => isoZ(DEMO_NOW - s * 1000);
 const DEMO_ID = 'demo-incident';
-let demoSettings: IncidentSettings = { ...DEFAULT_SETTINGS, 'incident.enabled': true };
-const demoIncident = (): IncidentDetail => ({
+let demoSettings: IncidentSettings = { ...DEFAULT_SETTINGS, 'incident.enabled': true, 'incident.procedures.enabled': true };
+const demoBase = (): IncidentDetail => ({
   // i18n-keep-start: demo data: invented names, as the api demo stores
   id: DEMO_ID, status: 'open', source: 'alarm', source_ref: 'alarm_control_panel.demo', source_label: tr('אזעקת פריצה'), title: tr('פריצה · {name}', { name: 'דלת חניון -1' }),
   building_id: 'b0', building_name: 'בניין א', floor_id: 'f0', floor_name: 'קומה -1', anchor_id: null, x: 0.3, y: 0.55, zone: 'אזור 3 · חניון',
@@ -133,7 +204,47 @@ const demoIncident = (): IncidentDetail => ({
   ],
   pending: ['מיכל בר', 'יוסי לוי'], can_ack: true, can_case: true, can_audit: true, can_configure: true, settings: demoSettings,
   policy: tr('מצב אירוע חי מציג מידע בלבד.'),
+  // i18n-keep-end
 });
+const demoIncident = (): IncidentDetail => {
+  const d = demoBase();
+  return { ...d, ...demoHandling(d.acked_by ?? '') };
+};
+// ALARM-PROCEDURE-2660: the demo's procedure (the built-in intrusion steps, in the catalogue's words) - two steps ticked by the operator who
+// acknowledged, the incident assigned to her
+const DEMO_TICKS: Record<string, number> = { look: 190, send: 150 };
+let demoTicks: Record<string, number | null> = { ...DEMO_TICKS };
+let demoProcedureType: IncidentType = 'intrusion';
+let demoAssignee: string | null = 'first';
+const DEMO_STEPS: Record<IncidentType, [string, boolean, ('police' | 'fire' | 'ambulance' | 'supervisor')?][]> = {
+  intrusion: [['look', true], ['send', true], ['police', false, 'police'], ['manager', false], ['note', true]],
+  fire: [['look', true], ['call', true, 'fire'], ['evacuate', true], ['meet', false], ['note', true]],
+  door_forced: [['look', true], ['log', false], ['send', true], ['police', false, 'police'], ['note', true]],
+  door_held: [['look', true], ['close', true], ['verify', false], ['note', true]],
+  panic: [['look', true], ['callback', true, 'supervisor'], ['send', true], ['police', false, 'police'], ['ambulance', false, 'ambulance'], ['note', true]],
+  device_offline: [['health', true], ['around', false], ['tech', true], ['note', false]],
+  general: [['look', true], ['tell', false], ['note', true]],
+};
+const DEMO_PHONE: Record<string, string> = { police: '100', fire: '102', ambulance: '101', supervisor: '' };
+function demoProcedure(operator: string): IncidentProcedure {
+  const steps: ChecklistStep[] = DEMO_STEPS[demoProcedureType].map(([id, required, contact]) => {
+    const at = demoTicks[id];
+    const done = typeof at === 'number';
+    return { id, kind: contact ? 'call' : 'check', required, text: it(procStepKey(demoProcedureType, id)), hint: '',
+      contact: contact ? { name: it(PROC_CONTACT_KEY[contact]), phone: DEMO_PHONE[contact] } : null,
+      done, done_at: done ? ago(at) : null, done_by: done ? operator : null };
+  });
+  const done = steps.filter((s) => s.done).length;
+  return { id: `builtin:${demoProcedureType}`, name: it(PROC_TYPE_KEY[demoProcedureType]), builtin: true, note: '', steps, done, total: steps.length,
+    required_open: steps.filter((s) => s.required && !s.done).length };
+}
+function demoHandling(operator: string): Pick<IncidentDetail, 'incident_type' | 'type_label' | 'procedure' | 'procedures_on' | 'assignee' | 'classification' | 'override_reason'> {
+  const on = demoSettings['incident.procedures.enabled'];
+  return { incident_type: demoProcedureType, type_label: it(PROC_TYPE_KEY[demoProcedureType]), procedures_on: on, procedure: on ? demoProcedure(operator) : null,
+    assignee: on && demoAssignee ? { user_id: demoAssignee === 'me' ? 'demo-me' : 'demo-operator', name: demoAssignee === 'me' ? it('demoMe') : operator, at: ago(195), is_me: demoAssignee === 'me' } : null,
+    classification: null, override_reason: null };
+}
+// i18n-keep-start: demo data: invented names, as the api demo stores
 const DEMO_CAMERAS: IncidentCameras = {
   cameras: [
     { camera_id: 'c1', name: 'חניון -1 מזרח', relation: 'same_zone', relation_label: tr('אותו חדר'), distance: 0.05 },
@@ -152,8 +263,8 @@ const DEMO_DOORS: IncidentDoors = {
   state_visible: true, window: { from: ago(852), to: ago(0) }, window_s: 600,
 };
 const DEMO_CLOSED: Incident[] = [
-  { ...demoIncident(), id: 'd2', status: 'closed', source: 'manual', source_label: tr('פתיחה ידנית'), title: tr('תרגיל · {name}', { name: 'חניון -1' }), opened_at: ago(4 * 86400), closed_at: ago(4 * 86400 - 1320), x: null, y: null },
-  { ...demoIncident(), id: 'd3', status: 'closed', source: 'event', source_label: tr('מרכז האירועים'), title: tr('חדירה לאזור · {name}', { name: 'יציאת חירום 2' }), opened_at: ago(6 * 86400), closed_at: ago(6 * 86400 - 1020), x: null, y: null },
+  { ...demoIncident(), id: 'd2', status: 'closed', classification: 'test', assignee: null, source: 'manual', source_label: tr('פתיחה ידנית'), title: tr('תרגיל · {name}', { name: 'חניון -1' }), opened_at: ago(4 * 86400), closed_at: ago(4 * 86400 - 1320), x: null, y: null },
+  { ...demoIncident(), id: 'd3', status: 'closed', classification: 'false_alarm', assignee: null, source: 'event', source_label: tr('מרכז האירועים'), title: tr('חדירה לאזור · {name}', { name: 'יציאת חירום 2' }), opened_at: ago(6 * 86400), closed_at: ago(6 * 86400 - 1020), x: null, y: null },
   // i18n-keep-end
 ];
 let demoOpen = true;
@@ -161,7 +272,7 @@ let demoOpen = true;
 // ---------------------------------------------------------------- calls
 
 export async function incidentSummary(): Promise<IncidentSummary> {
-  if (!isApi()) return { enabled: true, open: demoOpen ? 1 : 0, latest_id: demoOpen ? DEMO_ID : null, latest_title: demoIncident().title, red_dot: demoSettings['incident.red_dot'] };
+  if (!isApi()) return { enabled: true, open: demoOpen ? 1 : 0, latest_id: demoOpen ? DEMO_ID : null, latest_title: demoIncident().title, open_ids: demoOpen ? [DEMO_ID] : [], red_dot: demoSettings['incident.red_dot'] };
   return get<IncidentSummary>('incidents/summary');
 }
 
@@ -194,7 +305,7 @@ export function mayOpenHere(moduleOn: boolean): boolean {
   return moduleOn && (!isApi() || canAnywhere('events.ack'));
 }
 
-export async function openIncident(body: { event_id?: string; anchor_id?: string; floor_id?: string; x?: number; y?: number; title?: string; alarm_panel?: string }): Promise<{ incident: IncidentDetail; merged: boolean }> {
+export async function openIncident(body: { event_id?: string; anchor_id?: string; floor_id?: string; x?: number; y?: number; title?: string; alarm_panel?: string; incident_type?: IncidentType }): Promise<{ incident: IncidentDetail; merged: boolean }> {
   if (!isApi()) {
     demoOpen = true;
     return { incident: demoIncident(), merged: false };
@@ -212,12 +323,123 @@ export async function noteIncident(id: string, text: string): Promise<IncidentDe
   return post<IncidentDetail>(`incidents/${encodeURIComponent(id)}/note`, { text });
 }
 
-export async function closeIncident(id: string, note?: string): Promise<IncidentDetail> {
+/** Close the incident. ALARM-PROCEDURE-2660: while the procedures are on the server requires `classification` and `note` (the reason), and
+ * `override_reason` when required steps are still open (409 `procedure_incomplete` otherwise). */
+export async function closeIncident(id: string, body: CloseBody = {}): Promise<IncidentDetail> {
+  const clean: CloseBody = {};
+  if (body.note?.trim()) clean.note = body.note.trim();
+  if (body.classification) clean.classification = body.classification;
+  if (body.override_reason?.trim()) clean.override_reason = body.override_reason.trim();
   if (!isApi()) {
     demoOpen = false;
-    return { ...demoIncident(), status: 'closed', closed_at: new Date().toISOString() };
+    return { ...demoIncident(), status: 'closed', closed_at: new Date().toISOString(), close_note: clean.note ?? null, classification: clean.classification ?? null,
+      override_reason: clean.override_reason ?? null };
   }
-  return post<IncidentDetail>(`incidents/${encodeURIComponent(id)}/close`, note ? { note } : {});
+  return post<IncidentDetail>(`incidents/${encodeURIComponent(id)}/close`, clean);
+}
+
+// ---------------------------------------------------------------- ALARM-PROCEDURE-2660: the procedure of one incident, the templates
+
+const demoHandlingAnswer = (changed: boolean): IncidentHandling => {
+  const d = demoIncident();
+  return { id: d.id, status: d.status, incident_type: d.incident_type ?? null, type_label: d.type_label ?? null, procedure: d.procedure ?? null, assignee: d.assignee ?? null, changed };
+};
+
+/** Tick (or untick) one step of the incident's checklist (events.ack at its floor; who and when are recorded). */
+export async function tickStep(id: string, stepId: string, done: boolean): Promise<IncidentHandling> {
+  if (!isApi()) {
+    const was = typeof demoTicks[stepId] === 'number';
+    demoTicks = { ...demoTicks, [stepId]: done ? 0 : null };
+    return demoHandlingAnswer(was !== done);
+  }
+  return post<IncidentHandling>(`incidents/${encodeURIComponent(id)}/procedure/steps/${encodeURIComponent(stepId)}`, { done });
+}
+
+/** Assign the incident to a user (null = nobody); the server accepts only an active user with events.ack at the incident's floor. */
+export async function assignIncident(id: string, userId: string | null): Promise<IncidentHandling> {
+  if (!isApi()) {
+    demoAssignee = userId === null ? null : userId === 'demo-me' ? 'me' : 'first';
+    return demoHandlingAnswer(true);
+  }
+  return post<IncidentHandling>(`incidents/${encodeURIComponent(id)}/assign`, { user_id: userId });
+}
+
+export async function incidentAssignees(id: string): Promise<IncidentAssignees> {
+  if (!isApi()) {
+    const d = demoBase();
+    return { assignees: [{ user_id: 'demo-me', name: it('demoMe'), is_me: true }, { user_id: 'demo-operator', name: d.acked_by ?? '', is_me: false }],
+      current: demoAssignee === 'me' ? 'demo-me' : demoAssignee ? 'demo-operator' : null, can_assign: true };
+  }
+  return get<IncidentAssignees>(`incidents/${encodeURIComponent(id)}/assignees`);
+}
+
+/** Replace the incident's checklist with another procedure (the steps ticked so far stay in the chain). `reason` (review M3): required by the
+ *  server while required steps are open (409 procedure_incomplete without it). */
+export async function setIncidentProcedure(id: string, procedureId: string, reason?: string): Promise<IncidentHandling> {
+  if (!isApi()) {
+    const t = procedureId.replace('builtin:', '') as IncidentType;
+    const changed = t !== demoProcedureType && (INCIDENT_TYPES as readonly string[]).includes(t);
+    if (changed) {
+      demoProcedureType = t;
+      demoTicks = {};
+    }
+    return demoHandlingAnswer(changed);
+  }
+  return post<IncidentHandling>(`incidents/${encodeURIComponent(id)}/procedure`, { procedure_id: procedureId, ...(reason?.trim() ? { reason: reason.trim() } : {}) });
+}
+
+const DEMO_LIMITS: ProcedureLimits = { max_steps: 8, max_custom: 30, name_max: 60, text_max: 120, hint_max: 200, note_max: 300, contact_name_max: 60, phone_max: 24 };
+let demoTemplates: ProcedureTemplate[] | null = null;
+function demoTemplateList(): ProcedureTemplate[] {
+  demoTemplates ??= INCIDENT_TYPES.map((t) => ({
+    id: `builtin:${t}`, name: it(PROC_TYPE_KEY[t]), incident_type: t, builtin: true, customized: false, active: true, note: '', revision: 0, updated_at: null, updated_by: null,
+    steps: DEMO_STEPS[t].map(([id, required, contact]) => ({ id, kind: contact ? 'call' : 'check', required, text: it(procStepKey(t, id)), hint: '',
+      contact: contact ? { name: it(PROC_CONTACT_KEY[contact]), phone: DEMO_PHONE[contact], ref: null } : null })),
+  }));
+  return demoTemplates;
+}
+
+export async function listProcedures(): Promise<ProcedureList> {
+  if (!isApi()) {
+    return { procedures: demoTemplateList(), types: INCIDENT_TYPES.map((k) => ({ key: k, label: it(PROC_TYPE_KEY[k]) })), can_edit: true,
+      enabled: demoSettings['incident.procedures.enabled'], limits: DEMO_LIMITS };
+  }
+  return get<ProcedureList>('incident-procedures');
+}
+
+function demoSave(id: string | null, draft: ProcedureDraft): ProcedureTemplate {
+  const list = demoTemplateList();
+  const cur = id ? list.find((p) => p.id === id) : undefined;
+  const steps = draft.steps.map((s, i) => ({ ...s, id: s.id || `s${i + 1}` }));
+  const next: ProcedureTemplate = { ...(cur ?? { id: `custom-${Date.now()}`, incident_type: null, builtin: false, revision: 0, updated_by: null }), ...draft, steps,
+    customized: true, revision: (cur?.revision ?? 0) + 1, updated_at: new Date().toISOString() } as ProcedureTemplate;
+  demoTemplates = cur ? list.map((p) => (p.id === id ? next : p)) : [...list, next];
+  return next;
+}
+
+export async function createProcedure(draft: ProcedureDraft): Promise<{ procedure: ProcedureTemplate }> {
+  if (!isApi()) return { procedure: demoSave(null, draft) };
+  return post<{ procedure: ProcedureTemplate }>('incident-procedures', draft);
+}
+
+export async function updateProcedure(id: string, draft: ProcedureDraft, revision: number): Promise<{ procedure: ProcedureTemplate }> {
+  if (!isApi()) return { procedure: demoSave(id, draft) };
+  return put<{ procedure: ProcedureTemplate }>(`incident-procedures/${encodeURIComponent(id)}`, { ...draft, revision });
+}
+
+/** Delete a custom procedure, or put an edited built-in back to its default. */
+export async function removeProcedure(id: string, revision: number): Promise<{ procedure: ProcedureTemplate | null; deleted: boolean; reset: boolean }> {
+  if (!isApi()) {
+    const cur = demoTemplateList().find((p) => p.id === id);
+    if (cur?.builtin) {
+      demoTemplates = null;
+      const fresh = demoTemplateList().find((p) => p.id === id) ?? null;
+      return { procedure: fresh, deleted: false, reset: true };
+    }
+    demoTemplates = demoTemplateList().filter((p) => p.id !== id);
+    return { procedure: null, deleted: true, reset: false };
+  }
+  return api<{ procedure: ProcedureTemplate | null; deleted: boolean; reset: boolean }>(`incident-procedures/${encodeURIComponent(id)}?revision=${revision}`, { method: 'DELETE' });
 }
 
 export async function incidentSettings(): Promise<SettingsAnswer> {

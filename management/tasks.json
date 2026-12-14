@@ -39451,6 +39451,47 @@
     "actual_cost_usd": null
   },
   {
+    "id": "H265-FIRST-2640",
+    "title": "H.265 first: device-level H.265 detection, decode watchdog with step-down, H.265+ tolerance, neutral encoding layouts, transcode cap 4",
+    "epic": "VIDEO",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The live player asks the device itself per transport whether it decodes H.265 (MediaCapabilities.decodingInfo type webrtc / video/H265 and type media-source with the camera's real fMP4 codec string; getCapabilities and isTypeSupported as fallbacks, ManagedMediaSource on an iPhone) and sends h265=1 only for a transport that decodes it; an H.265 attempt that receives frames and decodes none (WebRTC statistics or the MSE watch, never while waiting for a key frame) remembers it on this device for 7 days for that camera and stream shape (codec string, resolution, frame rate, H.265+ flag) only when it is a fact - frames arrived and the attempt used the stream's own probe answer, never the generic one; the shape for every camera only after sure failures of two different cameras newer than the shape's last success, the whole transport only after two sure or three failed cameras since its last success (a shape that decoded there is exempt), a full 64-camera list makes room from busy or pre-success entries and marks the shape out only when all 64 are newer non-busy failures, a camera whose encoding changed loses its entries (Settings › Video and media shows it with a reset, and every viewer has a per-camera retry beside the fallback tag, a small key on compact tiles) and restarts the walk at most once per transport: the next transport that decodes H.265, then the server's H.264 safety net (other profile, transcode within the cap, refreshing snapshot); H.265+ / smart-codec streams (Hikvision SmartCodec, Provision h265plus) get the long first-frame grace with the snapshot kept and a plain-Hebrew line; the stale 'Chrome cannot show H.265' wording is gone; the bulk encoding dialog offers three neutral layouts (main H.265 + sub H.264 via role_settings, all H.265, all H.264) through the existing preview / confirm / undo flow only; media.h265_max_transcodes defaults to 4 (limit 16) and media.h265_transcode_hw (off/auto, default off - opt-in per host after a measurement there) appends go2rtc's #hardware to Arx's own transcode source only. Change note docs/changes/H265-FIRST-2640.md."
+    ],
+    "requirement_ids": [
+      "R-H265-FIRST-2640-1"
+    ],
+    "test_ids": [
+      "AT-H265-FIRST-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/H265-FIRST-2640 (from release/2632-all), change note docs/changes/H265-FIRST-2640.md, backend and frontend tests"
+    ],
+    "evidence": [
+      "2026-12-12 (H265-FIRST-2640): owner answers 12.12 ~22:10 / ~22:20 (all three encoding layouts equal, H.265+ support a must-have, transcode cap 4, hardware acceleration auto/off). Branch pilot/H265-FIRST-2640 pushed, not merged into any release branch. PC only: mocks and fakes, no device / NMC / lab / go2rtc / runner. Real-camera results come from the separate owner-approved NMC test. Workstation results in the change note; acceptance test NOT_RUN as a catalog record (runner gate, real browsers and the NMC check open).",
+      "2026-12-13 (H265-FIRST-2640 review fixes): F1 the H.265 failure memory is per stream shape with guarded writes, device-wide only after two cameras failed for sure, a per-camera retry on the player; F2 media.h265_transcode_hw default off (opt-in); F5 wording (no browser names in the device line, one term for transcoding); F4 / F6 / F3 notes in the change note. PC only; results in the change note.",
+      "2026-12-13 (H265-FIRST-2640 re-review fixes): memory format 3 per camera and stream shape (success stamped per shape and never stopping a camera entry, shape scope after two cameras sure, device scope after two sure or three failed cameras since the last success, 64-camera cap with an overflow mark, H.265+ in the key, encoding change clears a camera, generic answer never stored, writes re-read storage); MSE on an iPhone (ManagedMediaSource) for H.265 attempts only; retry key on compact tiles; probe wait once per shape; recorder encoding change no longer called a transcode. PC only; results in the change note.",
+      "2026-12-13 (RELEASE-2640-ALL): final head a849382d3 merged at 1259d2344 (lead go) - sw-live-player.ts keeps WALL-PERF's @waiting and adds @error; the settings rows ported into system-diagnostics-media-view.ts / -remote-view.ts (RELEASE-2640-ALL note section 2.3). On pilot/RELEASE-2640-ALL-PENDING until its PC checks (the whole player regression set, every encoding / NVR evidence spec, backend 99 files) are green; stays REVIEW until the 2.64.0 gate. CHANGELOG 2.64.0: Improved + API lines."
+    ],
+    "owner": null,
+    "commit": "888f91ace",
+    "actual_cost_usd": null
+  },
+  {
     "id": "RELEASE-2632-ALL",
     "title": "RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632, FIX-2632-REVIEW, COLORFIX-FRAME-2633)",
     "epic": "RELEASE",
@@ -39487,6 +39528,324 @@
     ],
     "owner": null,
     "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "MONTHLY-REPORT-EMAIL-2650",
+    "title": "Full monthly building-manager report by e-mail (2.64.0 row)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Ideas page 12.12 idea 5 (unanswered = recommendation): the monthly building report gains the sections costs, water, incidents and camera/recorder availability from data Arx already keeps, each behind its module and permission; a section with nothing measured is omitted with reason no_data, never an empty table; a section added later joins an old saved choice, a removed one stays removed; the PDF has a cover (site, month, period, zone, headline figures), contents with page numbers, an omitted list, a running band and page X of Y, Hebrew RTL first with numbers isolated, embedded fonts, no Home Assistant branding; the monthly delivery e-mails the PDF (setting: on for a delivery first set up from 2.64.0, off for one stored by 2.63; the month's signed recording certificate goes along only behind its own switch, off by default and turned on only by a reports.building holder, when RECORDING-CERT-2650 is in the build (the month waits up to 6 h for the final certificate, then decides once for all recipients); text alone with the reason when it cannot be attached) through the existing outgoing-mail channel (password only in its secret file, never in logs or audit) to chosen people who may read the report (their own e-mail) and the notification addresses, deduplicated; day and time in the site zone, UTC inside, DST-safe; retry 5/20/60 minutes then failed; a delivery log with a manual retry (unknown outcome only on request); a send-test-now button (rate-limited, never in the ledger); audited without addresses; module and delivery off by default. Scope: docs/changes/MONTHLY-REPORT-EMAIL-2650.md; empty sections are left out and named in one line at the end (owner 13.12); target 2.64.0 (combined release)."
+    ],
+    "requirement_ids": [
+      "R-MONTHLY-REPORT-EMAIL-2650-1"
+    ],
+    "test_ids": [
+      "AT-MONTHLY-REPORT-EMAIL-2650-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/MONTHLY-REPORT-EMAIL-2650, change note docs/changes/MONTHLY-REPORT-EMAIL-2650.md, evidence docs/evidence/MONTHLY-REPORT-EMAIL-2650/, tests"
+    ],
+    "evidence": [
+      "2026-12-13 (MONTHLY-REPORT-EMAIL-2650): Built on pilot/MONTHLY-REPORT-EMAIL-2650 from origin/release/2632-all 2d186436f; not merged. PC only (no runner, no device, no lab, no real e-mail). No migration. Test counts in the change note; acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-13 (MONTHLY-REPORT-EMAIL-2650 review fixes): Fable review of 761677cc1 (1 HIGH, 5 MEDIUM, 5 LOW) fixed per the lead's decisions, change note section 10: a message the SMTP server may have taken is failed/unknown_outcome and never resent automatically (size-aware DATA timeout); an upgraded 2.64 delivery keeps its sections and no attachment until the section choice is saved; availability measured only over the kept alert history (omitted when the source is off or under half a month is kept); fallback PDF keeps signs in logical order; non-permitted people only counted, HMAC picker keys; a missed month goes out late within 7 days, then recorded missed; cost split clamped to approved; one-line subject; log texts; test send needs reports.building. New tests tests/test_monthly_report_review_2650.py. Real WeasyPrint render run on the runner inside the built add-on image (WeasyPrint 70.0), he + en, 5 pages each, fonts embedded, signs in logical order; PDFs and page PNGs in docs/evidence/MONTHLY-REPORT-EMAIL-2650/pdf/weasyprint-*.",
+      "2026-12-13 (MONTHLY-REPORT-EMAIL-2650 owner rule + 2.64.0): retargeted to the combined 2.64.0 release (lead 13.12; no rebase, the train merges). Owner decision 13.12: empty sections are left out completely (no box, no no-data row) in the WeasyPrint and fallback PDFs, the e-mail text and HTML, WhatsApp and the screen, and named once in one short line at the end. The month's signed recording certificate goes along through recording_certificate.attachment(...) when RECORDING-CERT-2650 is in the build, and the report goes alone otherwise. The report child has its own render budget (60 s, SW_REPORT_PDF_TIMEOUT_S 10-120), and the fallback's counting pass writes no file. Hebrew mail and WhatsApp lines keep the sign before the number. Change note 10.12-10.16. PC results: final 5 files 127/127 passed; 10 files 182/182 passed; frontend tsc/build 0, evidence 58 passed + 4 skipped, unit 16 passed, eslint 0 errors; static checks exit 0. NOT_RUN: runner gate, lab, real SMTP, WeasyPrint re-render after the owner rule.",
+      "2026-12-13 (MONTHLY-REPORT-EMAIL-2650 re-review fixes): Fable re-review of 0770f711d (0 CRITICAL, 0 HIGH, 3 MEDIUM, 5 LOW) fixed per the lead's decisions, change note section 11: one attachment file-name rule (a bad certificate name drops the certificate, never a failed month); a janitor pass makes at most one new render or certificate pull and takes no row after 90 s (the rest go next pass, untouched); the recording certificate is its own delivery switch attach_certificate, off by default, turned on only by a reports.building holder, offered only when the certificate is in the build, its text says it lists every camera; with it on the month waits up to 6 h for the final certificate and decides once for every recipient; a missed month is caught up only if the delivery was ready before its send time; shared sign helper; nan/inf/garbage render-time settings fall back to the default. PC results: backend 9-file limiter run 248 passed / 28 skipped, the one failure fixed (two-pass language test, rerun 15/15) and one Windows-only test-id error in an unchanged bill test; review file 73 passed; janitor + notify_email 67 passed; frontend tsc 0/0, eslint 0, unit 17 passed, build 0, evidence 60 passed / 6 skipped / 4 failed by a 5 s card wait under load, the 4 rerun alone 8/8 passed, shots 1 passed; final backend rerun review + email + notify_lang_senders 116/116 passed. NOT_RUN: runner gate, lab, real SMTP, the real RECORDING-CERT-2650 module."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ALARM-PROCEDURE-2660",
+    "title": "Operator alarm procedure, stage 1: steps per incident type, assignment, classified closing, per-station jump to the incident",
+    "epic": "EVENTS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The operator's alarm procedure, stage 1 (idea 4 of the ideas page 12.12), behind the new setting incident.procedures.enabled (OFF by default; while off the live incident page and its closing work exactly as before): a short procedure per incident type (intrusion, fire, door forced, door held open, panic, device offline, general) - built-ins in Hebrew and English that a system.configure holder may edit and reset, plus up to 30 custom procedures, at most 8 ordered steps each (required / optional, call steps with a contact name and number, one of the emergency contacts may be copied in), revision-guarded and audited without phone numbers; on opening, the incident takes its type from the trigger (line / field / tamper and their person / vehicle refinements = intrusion, door = door forced, video lost / storage = device offline, everything else general; or as chosen) and COPIES that procedure (template edits never change it; a merged trigger of a more severe type - fire > panic > intrusion > door forced > door held > device offline > general - raises the type and appends that type's missing required steps, and a fire or panic chosen by hand never merges silently into another type); events.ack holders at the incident's floor tick steps (who and when, UTC, shown in the site zone), assign / reassign / unassign to an active user holding events.ack there, and change the procedure (with a reason while required steps are open, kept in the chain and in the close audit); closing needs a class (real / false alarm / test / technical fault) and a reason, and an override reason while required steps are open; everything is in the chain and the audit; the checklist is never clipped (compact rows, the full text on a tap, paged 'steps 1-n of N' when the panel holds fewer rows, measured after every element inside the panel has drawn and checked against the final layout; when not one full row fits, one-line rows that open the step's sheet, never a cut row or an empty page; the default procedure and the worst case with its note measured at 1366x768, 1440x900, 1024x768, 390x844, 390x664, 375x667, 360x740 and 412x915 plus a sweep of the panel height, Hebrew and English); a per-station switch (off by default) jumps the control-room station to the newest open incident it has not seen (deferred while the operator is on an incident page, typing, in a sheet or dialog, or on an intercom call - tracked by events; meanwhile the pill reads 'new incident - go' and jumps on one tap, and the jump goes within a second of the blocker ending), whose page brings up the nearest cameras within the existing live budget and permissions. Migration 0239 (the lead's plan of 13.12: 0237 RECORDING-CERT-2650, 0238 SELF-HEAL-2660), in db.GUARDED_MIGRATIONS with a start-up check that fails loud when its objects are missing. Change note docs/changes/ALARM-PROCEDURE-2660.md; target 2.64.0 (one combined release, owner decision 13.12)."
+    ],
+    "requirement_ids": [
+      "R-ALARM-PROCEDURE-2660-1"
+    ],
+    "test_ids": [
+      "AT-ALARM-PROCEDURE-2660-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/ALARM-PROCEDURE-2660 (from release/2632-all), migration 0239_incident_procedures.sql, services/incident_procedures.py, routers/incident_procedures.py, the incident page's procedure panel, the settings editor, change note docs/changes/ALARM-PROCEDURE-2660.md, backend and frontend tests, evidence docs/evidence/alarm-procedure-2660/"
+    ],
+    "evidence": [
+      "2026-12-13: Registered as REVIEW, target 2.66 (stage 1 of idea 4; stage 2 = statistics and the priority queue, 2.67). The owner left the ideas page unanswered, so its recommendations apply (camera jump: per station, off by default). Branch pilot/ALARM-PROCEDURE-2660 pushed, not merged into any release branch. PC only: fakes, no device, no runner. Workstation results in the change note; acceptance test NOT_RUN as a catalog record.",
+      "2026-12-13: Fable review (2 HIGH, 7 MEDIUM, 14 LOW) fixed on the branch: H1 paged checklist + worst-case layout spec, H2 migration renumbered 0239 + guard + start-up check, M1-M7, and the cheap LOWs (L1-L8, L11); left L9, L10, L12-L14 (change note section 8). Retargeted to 2.64.0 (one combined release, owner decision 13.12, relayed by the lead); not rebased; off by default. Workstation results in the change note.",
+      "2026-12-13: Fable re-review of f2190349a (H2, M1-M7 confirmed; 1 HIGH, 3 MEDIUM, 13 LOW) fixed at 47d239989: RH1 the checklist measures after every child element has drawn, re-measures on list / row resize, verifies the last row and steps down to one-line rows instead of max(1); layout spec 8 sizes x default + worst-with-note x he/en + a panel-height sweep (floor measured: 120 px desktop project, 165 px phone project; on a phone the footer buttons sit in the panel head as icon buttons); RM1 pilot DB not supported (note only); RM2 procedures off = no type_raised row / audit / type keys; RM3 event-driven busy tracking, 'new incident - go' pill button, jump within 1 s; RL1-RL3, RL5, RL7-RL11 fixed, the rest listed in the change note section 9. Results in the change note section 6."
+    ],
+    "owner": null,
+    "commit": "47d239989",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SELF-HEAL-2660",
+    "title": "Self-healing cameras: a dropped camera is restarted by the system within the installer's limits, a ticket only if that did not help",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Self-healing cameras (ideas page 12.12, idea 3; target 2.64.0, the combined release - owner decision 13.12; was 2.66): an installation setting, OFF by default and turned on only with an explicit confirmation (system.configure + nvr.camera.reboot, audited), restarts a camera that the recorder health poller reports disconnected (the recorder reachable, the channel stated not connected) in at least 3 distinct readings by reading time spanning N minutes (default 10), the newest at most 120 s old through the vendor adapter (Hikvision per-channel restart; Provision-ISR reported unsupported), waits and checks, at most K restarts per camera in a rolling 24 h (default 2) and a site cap per hour (default 4); never while the recorder is unreachable or rebooting, the camera's NVR writes switch is off, a mass outage (3+ drops within 3 minutes on the site or one recorder - cameras first seen at turn-on or at a process start not counted in this rule, every camera of a recorder with 2+ down, or 3+ and half of one recorder; handed-over and opted-out cameras not counted; after 30 minutes held: handed over once with ONE camera.self_heal_mass notification per recorder, no restart, no ticket; back to the normal path when the shared fault is over), in quiet hours, during a playback or export of that camera, or within a manual restart's window; the claim re-observes the camera and recomputes the mass outage; a command that never left backs the recorder off (5 min and a newer reading, then 1 h after 3 in a row); waits and caps hold across a wall-clock jump (monotonic clock and boot id stored); per-camera opt-out changed by add/remove ids only; the offline clock restarts after a reading gap for every camera, on a between-pass online reading, and the first pass after a process start holds every stored camera (3 fresh readings needed); a reading in the future of the wall clock is no evidence; the clock check runs first (a held pass prunes nothing; audited) and again in the claim; after failure, at most once per camera in 24 h (a repeat inside the window reopens the one notification quietly; after the 24 h a camera still offline goes back to the normal path), one notification (camera.self_heal) and one service ticket only while the tickets module is on and a department is chosen, absorbed into an open ticket of the same camera; a persistent per-camera state across restarts (migration 0238, provisional number), one pass at a time, a history (GET /self-heal/history) and a health line; Settings › health card and a camera-drawer line in Hebrew and English. Change note docs/changes/SELF-HEAL-2660.md; target 2.64.0 (one combined release, owner decision 13.12)."
+    ],
+    "requirement_ids": [
+      "R-SELF-HEAL-2660-1"
+    ],
+    "test_ids": [
+      "AT-SELF-HEAL-2660-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SELF-HEAL-2660 (from release/2632-all), change note docs/changes/SELF-HEAL-2660.md, migration 0238 (provisional), backend and frontend tests"
+    ],
+    "evidence": [
+      "2026-12-13 (SELF-HEAL-2660): ideas page 12.12 idea 3 (unanswered = the recommendations). Branch pilot/SELF-HEAL-2660 pushed, not merged into any release branch. Fakes only, no device contacted, no device restarted. Migration number 0238 is provisional (after the 2.64 train's 0234-0236 and the 2.65 RECORDING-CERT branch); the train builder renumbers if needed. Workstation results: backend new suite 38 tests; related suites run 1 832 passed / 7 failed, fixed in 7f70c21d3, rerun of the 10 affected files 300 passed / 2 failed (only the migration contiguity checks, expected on this branch alone because 0234-0237 are on the 2.64/2.65 branches); frontend build and typecheck exit 0, unit spec 14 passed, evidence spec 12 passed (6 x desktop/mobile, 20 screenshots), light gates OK. Acceptance test NOT_RUN as a catalog record (the runner gate and a lab check are open).",
+      "2026-12-13 (SELF-HEAL-2660 review round): the Fable correctness and safety review (2 HIGH, 6 MEDIUM, 5 LOW, notes) is fixed in full in 276729f83, each finding with a regression test (test_review_<n>_..., the proof tests P1-P5 among them). Migration stays 0238 per the lead's plan (0237 RECORDING-CERT-2650, 0239 ALARM-PROCEDURE-2660); a test checks db.GUARDED_MIGRATIONS holds the file's number. Workstation results: test_self_heal_2660.py 60 passed; related suites (40 files) 972 passed / 4 failed - two missing English refusal texts fixed (the two i18n files then 17 passed), two migration contiguity checks expected on this branch alone; api inventory 2007 unchanged, request strictness 144, error contract 0, wire ratchet 897, gen_wire_types --check OK; frontend light gates OK. Frontend after the review: build and typecheck exit 0, unit spec 16 passed, evidence spec 12 passed (20 screenshots refreshed; the 7-line confirmation fits without scrolling on desktop and phone), gate:budget OK. The owner approved one lab test on a camera that is already offline or that he disconnects himself (plan in the change note); NOT RUN. Fakes only, no device contacted.",
+      "2026-12-13 (SELF-HEAL-2660 re-review round 2): the Fable re-review of 53f75358d confirmed both HIGH fixed, no new CRITICAL or HIGH; its 3 MEDIUM and 6 LOW are fixed per the lead's decisions (M3 gap rule for every camera and a start hold; M1 seeded rows out of the correlation rule and a 30-minute mass hand-over with one camera.self_heal_mass notification per recorder; M2 the 24 h return and a quiet reopen; L1 between-pass readings; L2 future readings; L3 clock check first and in the claim; L6 sending / repeat / clock_held audits; L4 and L5 documented). Probes RR1-RR5 are regression tests. Workstation, final round-2 head: tests/test_self_heal_2660.py 74 passed, 0 failed; the 9 test files of the directly touched modules (recorder health x2, notify core / sources / language x2, sysnotes i18n, get_routes_read_conn, migrations) 936 passed, 0 failed; backend lint 0; static checks OK; frontend light gates OK; unit specs (self-heal + uxfix-rtl, incl. the U+203A rule) 30 passed; typecheck and build exit 0; evidence spec 12 passed (desktop + mobile; the 7-line turn-on dialog does not scroll). NOT_RUN for this row, left to the overnight release gate (lead decision): gate:budget and the broad backend groups. Fakes only, no device contacted."
+    ],
+    "owner": null,
+    "commit": "276729f83",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SHIFT-HANDOVER-2640",
+    "title": "Shift summary and handover: one screen for the change of shift (summary tiles, handover notes and open items, acknowledgement, history)",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Live > Shift (#/live/shift, reports.shift, behind the reports.shift.enabled switch, default off): the summary of a period (previous shift / current shift / 24 h / a handover from the history) as one tile per offered section (tickets, alarms, live incidents, doors, devices, temperature, elevators, generator), counts only by the reader's own rights, never stored; the latest handover (notes, open items, items closed, who read it) with an acknowledgement (never the author's own, idempotent, audited); End shift sends a start choice (since the last handover - at most 72 h back, clamped and said so - or 8/12/24 h; the server computes the instant) with notes (2000, fixed-height field), open items (10 x 200, 5 rows a page), every carried item handed on or closed (422 otherwise), 409 when a newer handover was written meanwhile, 409 for a second handover by the same author within 60 s, 409 for a shift under a minute; the handovers' free text (history, one handover, end shift, acknowledge) needs reports.shift at the installation - a floor-bound holder gets the periods and own tiles with one quiet line; history newest first, a handover's detail paged (notes, then items), nothing scrolls inside a sheet; the tab's orange dot per reader while the latest handover waits for that reader (72 h); the card lists every reader with the time; the screen polls only /current, the summary is re-read only for a new window; reports.shift.read audited once per user and window, shift.handover.view once per user and handover; a past window says 'at the end of the shift', never 'now' (Hebrew and English); text cleaning drops bidi controls, isolates, C1 and invisible format characters and maps line/paragraph separators to LF; settings under Settings > Security (system.configure: switch, default 8/12/24 h, history kept 30..1095 days); server-side authorization on every route (404 while off, audited 403), audit rows ids/counts only; UTC stored, labels in the installation zone; Hebrew RTL and English; migration 0236 (confirmed in the 2.64 train); change note docs/changes/SHIFT-HANDOVER-2640.md."
+    ],
+    "requirement_ids": [
+      "R-SHIFT-HANDOVER-2640-1"
+    ],
+    "test_ids": [
+      "AT-SHIFT-HANDOVER-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SHIFT-HANDOVER-2640, change note docs/changes/SHIFT-HANDOVER-2640.md, migration 0236_shift_handovers.sql (number confirmed in the 2.64 train), backend tests/test_shift_handover_2640.py, unit spec tests/unit-shift-handover-2640.spec.ts, evidence spec tests/evidence-shift-handover-2640.spec.ts, shots docs/evidence/SHIFT-HANDOVER-2640/"
+    ],
+    "evidence": [
+      "PC 2026-12-13, after the Fable review round (0 critical, 0 high, 3 medium, 9 low - all fixed) and the owner's default-off decision: tests/test_shift_handover_2640.py 53 passed alone; with 18 neighbouring files 1606 tests: 1604 passed, 1 skipped, 1 failed (test_migrations_263_upgrade contiguity - expected on the branch alone, 0236 without the train's 0234/0235); default-off test with the settings-store neighbours and CR-SHIFT114 103 passed; unit-shift-handover-2640 14 passed; evidence-shift-handover-2640 35 passed 1 skipped (desktop + phone, 35 shots in docs/evidence/SHIFT-HANDOVER-2640/, worst case 2,000-character notes and 10 items in both sheets, no scroll in the sheet bodies); tsc app 0, vite build OK, eslint 0 errors, unused exports, design / i18n / lazy-tags ratchets, impeccable detector 0, ruff, wire types, wire / request-strict / error-contract ratchets, backend English errors all green. NOT_RUN: full suite, runner gate, lab."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "VIEWING-REPORT-2640",
+    "title": "Camera viewing report: who watched which camera, when, how long, live or recorded, what was exported (2.64 row)",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "A system administrator (audit.read at the installation; anyone else gets the audited 403) opens Settings > Audit log > Viewing report (#/system/audit/viewing) and sees, for a period of local days in the installation's IANA zone (today / 7 / 30 days / a range up to 366 days; 23- and 25-hour days exact), who watched which camera, when, for how long, live or recorded, and what was exported or refused - built only from the audit rows the media routers already write (live start/stop, playback start/seek/stop, synchronised groups, export create/download/delete/cancel, refusals): sessions paired by id, a running session counted until now, a session with no end row shown without a length (never guessed), an expired playback session ended at its last row (estimated); one person's overlapping windows on one camera count once, live and recorded alike; totals per person and per camera; filters by person, camera, place (site / building / floor) and kind; a person's or camera's row opens its views; CSV of the table on screen (BOM, every cell quoted, formula guard) and a printable PDF through the existing isolated report child (WeasyPrint, fpdf2 fallback). A camera the reader is denied audit.read on is left out of totals, lists and choices - a place deny hides the home-platform cameras anchored there too, and a reader with any deny does not see removed cameras; a filter naming a denied camera or place answers exactly like one naming an unknown one (an empty report and the same audited denied row); rows older than audit.retention_days are never read (the playback lookback included); a period with more than 500,000 video audit rows and a CSV of more than 50,000 rows are refused with a 422 in words; every answer is itself audited (reports.viewing.read/.csv/.pdf, ids and counts only). No migration. Scope: docs/changes/VIEWING-REPORT-2640.md; target 2.64."
+    ],
+    "requirement_ids": [
+      "R-VIEWING-REPORT-2640-1"
+    ],
+    "test_ids": [
+      "AT-VIEWING-REPORT-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/VIEWING-REPORT-2640, change note docs/changes/VIEWING-REPORT-2640.md, services/viewing_report*.py, routers/viewing_report.py, wire/viewing_report.py, screens/system-viewing-report.ts, tests; no migration"
+    ],
+    "evidence": [
+      "2026-12-13 (VIEWING-REPORT-2640): Built on pilot/VIEWING-REPORT-2640 from origin/release/2632-all 2d186436f; not merged (owner's choice). PC only (no runner, no device, no lab). Test counts in the change note; acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-13 (VIEWING-REPORT-2640 review fixes): the Fable review (0 critical, 0 high, 6 medium, 15 low) fixed on the branch per the lead's decisions - removed cameras fail closed for a restricted reader, a place deny covers home-platform cameras, the playback lookback stops at the retention edge, CSV cap 50,000 rows and a soft cap on the rows a report reads, bounded stop scans, the first stop wins, no invented start, one union across kinds, one counting rule, the system and removed people named, denied and unknown filters answer alike, isolated PDF names, the fallback's Cyrillic and Arabic fonts, the shared CSV formula guard, registry snapshots, a live 'today', the phone chips wrap (the strip-x entry removed). The row joins the combined 2.64.0 train (owner decision); the train resolves the merge (change note section 8). Counts in the change note."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PROVISION-H265-PROFILES-2640",
+    "title": "Provision-ISR (and Hikvision): H.264, H.265 and H.265+ through Arx's encoding tool, with an exact undo",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "An installer switches camera streams between H.264, H.265 and H.265+ (smart codec) through Arx's own encoding tool - preview, confirm, change log, undo - on Provision-ISR and Hikvision recorders, every layout equal (all H.264, all H.265, mixed, H.265+). The Provision adapter lists the stream's profiles under every H.26x codec (no more profile_unavailable on H.264 -> H.265) and smart codec per codec (smart_codec_by_codec); a bitrate / GOP the stream holds outside the published range (the site's 4096 kbps under 3072) never blocks a write and is never clamped by the planner; fields the recorder changes on its own are recorded with the change (device_changed, note, audit) and the undo writes every recorded value it can back EXACTLY (restore past the range check; one completing write when a codec switch moved a value again, resumable; a refusal is reported, never clamped); a value that cannot be written back (None, B-frames, a field the stream no longer carries) is reported not_restored, values changed during a write with an unknown outcome are recorded unconfirmed and go back only through the operator's explicit 'restore the remaining values', and an undo is never reported done while a recorded value is still missing (409 nvr_partially_restored); the explicit restore is bound to the etag and the values its confirmation showed (shown open, unconfirmed values marked, focus on cancel), 'leave as it is' closes a partially restored change without any device write, both audited; undo-all steps over a stream it cannot complete and carries on; the preview warns about a held out-of-range value. Fakes only; the site test (one camera to H.265, one to H.265+, then restore) is NOT_RUN and needs the owner's go. Change note docs/changes/PROVISION-H265-PROFILES-2640.md; target the 2.64 train."
+    ],
+    "requirement_ids": [
+      "R-PROVISION-H265-PROFILES-2640-1"
+    ],
+    "test_ids": [
+      "AT-PROVISION-H265-PROFILES-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PROVISION-H265-PROFILES-2640 (from release/2632-all), change note docs/changes/PROVISION-H265-PROFILES-2640.md, backend and frontend tests"
+    ],
+    "evidence": [
+      "2026-12-13 (PROVISION-H265-PROFILES-2640): Built on pilot/PROVISION-H265-PROFILES-2640 from origin/release/2632-all 2d186436f; head c9fe60ed1, not merged, no tag. Fakes only, no device write. PC runs: 28 backend test files touching the encoding path 2219 passed (new test_provision_h265_profiles_2640.py: 20); frontend encoding unit specs (5 files, new unit-nvr-h265-profiles-2640.spec.ts: 8) passed; app typecheck and eslint of the changed files clean. NOT_RUN: any real device write (the site test in the change note section 4 needs the owner's go), the full backend suite and the release gate. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-13 (PROVISION-H265-PROFILES-2640, safety review of 8e4d830c7): fixes on pilot/PROVISION-H265-PROFILES-2640 at ad0e18435 (98242c9f8 code, ff4368e92 two CR-020 S2C tests moved to the partial-restore contract, ad0e18435 export gate), not merged, no tag. Fakes only, no device write. Findings 1-4 fixed, 5 documented, 6-7 done; each probe scenario is a regression test (7 new in test_provision_h265_profiles_2640.py, all 7 fail on 8e4d830c7). PC runs: test_provision_h265_profiles_2640.py 27 passed; 36 backend files touching the encoding / undo / janitor / batch paths 2302 passed + 2 failed (the two tests pinning the old 201 after a settled foreign change; updated, test_nvr_stream_batch_review_fixes.py then 17 passed); i18n catalogue tests 33 passed; frontend unit specs unit-nvr-h265-profiles-2640 + unit-nvr-cameras-edit 35 passed, unit-i18n-en-ratchet-2490 6 passed; app typecheck, focused tests typecheck, eslint of the changed files and the unused-exports gate clean. NOT_RUN: any real device write (the site test in the change note section 4 needs the owner's go), the full backend suite and the release gate. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-13 re-review R1-R11 at 1a3c7a9af: backend test_provision_h265_profiles_2640.py -k 'rereview or finding' 17 passed, 21 deselected; the same file against b9b7a0613 -k rereview 11 failed (all 11 new regression tests), 27 deselected; 36 backend files (NVR settings/stream write/batch/rollback/janitor/Provision/Hikvision/i18n/safety neighbours) 2315 passed; backend English inventory 0 missing; frontend tsc app exit 0, eslint on changed files exit 0, unused-exports OK against the baseline, English ratchet 6 passed, 5 nvr unit specs 79 passed. NOT_RUN: device writes / NMC site test (procedure section 4 step 7 updated), full backend suite, Playwright preview and pixel lanes, release gate.",
+      "2026-12-13 (RELEASE-2640-ALL): final head c41785e74 merged into release/2640-all at 2c9c3727a (lead go, ahead of the order: no migration); stays REVIEW until the 2.64.0 gate and the site test of its note section 4 (owner's go). Train checks: section 4.7 of docs/changes/RELEASE-2640-ALL.md (backend 2427 passed incl. its own and 2.63.2's colour-fix suites; NVR/Provision evidence green but for a pre-existing 8 px table scroll on the PC). CHANGELOG 2.64.0: Improved + API lines."
+    ],
+    "owner": null,
+    "commit": "1a3c7a9af",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WALL-PERF-2640",
+    "title": "Camera wall performance: no backdrop blur over live video, decode-shortage watch, the wall makes room",
+    "epic": "VIDEO",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Nothing drawn over a live picture by the live player uses backdrop-filter (the pills keep their scrim); a wall tile that plays has no shadow where a mouse is used, and in the grid, focus and full-wall modes its picture is not clipped round - four corner caps repaint the backdrop (--sw-tile-backdrop) over its corners, the selected / focus rings are drawn above them and the tile does not move on hover; band tiles of the floors mode keep the real clip; a playing live stream is watched every 5 s for a decode shortage - WebRTC: frames arrive, under 70 % are decoded, a key frame request every 3 s or more often, no packet loss in this window or the one before; MSE: 30 % or more of the frames dropped, or a playhead slower than real time with data ahead of it in its own buffered range - and says player-decode starved after 3 such samples in a row; the wall steps only for a wall-wide shortage (half of the counted live tiles, 3 at least, within 30 s): first plain (live tiles without rounding or shadow, the chrome's glass solid: <html data-decode-lean>), then two thirds of its live tiles (never fewer than 4), the rest show their refreshing still, 20 s between steps; a step that did not help is given back and no more are taken; a tile that alone keeps saying so is marked on its quality chip and nothing is shed; after 3 quiet minutes the page gets tiles back, one step at a time (the wait doubles up to 30 minutes when the shortage returns and relaxes after 30 clean minutes; hidden time is not quiet), but never the plain look, which returns only with another page, layout or mode, a reload or the menu's key; two tile steps in a row that did not help are given back and the page then stays as it is; a page that kept at least 80 % of its cameras keeps what was learned, anything else starts fresh; MSE tiles starved as a group (3 at least, two thirds of them) while the page is fine are moved to WebRTC where the stream allows it and otherwise shown as stills; the wall's menu says so with the real number of live tiles and a key that clears both steps; a hidden tab and a lossy network are never judged. Change note docs/changes/WALL-PERF-2640.md; target 2.64.0."
+    ],
+    "requirement_ids": [
+      "R-WALL-PERF-2640-1"
+    ],
+    "test_ids": [
+      "AT-WALL-PERF-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WALL-PERF-2640 (from release/2632-all), change note docs/changes/WALL-PERF-2640.md, frontend unit and evidence tests"
+    ],
+    "evidence": [
+      "docs/changes/WALL-PERF-2640.md: site measurements (read-only) and the checks run on the PC 2026-12-13 - review round: unit 111 passed + 1 unrelated spec that passed when run alone (3 passed), evidence 98 passed / 4 skipped on the desktop project; the built branch measured on the real wall (read-only); pixel baselines NOT_RUN; MSE-group addition: unit 49 passed, evidence 98 passed / 4 skipped again, the rule itself unit-tested only; re-review fixes N1-N15: unit 58 passed, evidence 98 passed / 4 skipped, tsc and lints exit 0",
+      "2026-12-13 (RELEASE-2640-ALL): fa52815fd merged into release/2640-all at e672f5f94 (lead go); stays REVIEW until the 2.64.0 gate; the re-review fixes a71d49aaf follow as a second merge. CHANGELOG 2.64.0 Fixed line. PC at 72398d145 (with SW-TOGGLE): tsc app/tests 0, eslint 0, unused exports OK, design + i18n ratchets 0, 17 unit specs 164 passed, build 0, bundle budget 0, desktop wall evidence 104 passed / 4 skipped; mobile all skipped by the specs' rules.",
+      "2026-12-13 (RELEASE-2640-ALL): re-review fix round a71d49aaf merged at 1b8efde45 (lead go); the eight wall evidence specs and the wall unit specs green at 77c6b30f1 (RELEASE-2640-ALL section 4.7). Lead: no compared focus-mode baseline; evidence is enough."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WHATS-NEW-2640",
+    "title": "A \"What's new\" card that really fills: the update screen's notes from the bundled changelog (no network)",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Settings › Updates shows the running version's own notes (version, day, summary, the lines grouped as new / improved / fixed) taken from the add-on's bundled CHANGELOG.md, read locally from its head (bounded size and length, cached), robust to the changelog's past forms (\"Hebrew - English\" bullets, labelled pairs, \"English / Hebrew\", single-language lines) and to malformed input (never an error of the state route); while an update is offered, the newer versions the bundled file carries up to the store's latest, otherwise one line saying their details come with the update - no network, no infrastructure call; the reader's language with the other one as a fallback, plain text without internal row ids or markdown, long lists folded behind \"עוד\" (no scrolling inside the card), RTL; the release_notes 2 MB cap reads the file's head instead of refusing it (the running version's [platform-restart] marker kept); change note docs/changes/WHATS-NEW-2640.md."
+    ],
+    "requirement_ids": [
+      "R-WHATS-NEW-2640-1"
+    ],
+    "test_ids": [
+      "AT-WHATS-NEW-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WHATS-NEW-2640, change note docs/changes/WHATS-NEW-2640.md, backend services/whats_new.py and tests/test_whats_new_2640.py (fixtures tests/fixtures/whats_new_2640/), unit spec tests/unit-whats-new-2640.spec.ts, evidence spec tests/evidence-whats-new-2640.spec.ts, shots docs/evidence/WHATS-NEW-2640/"
+    ],
+    "evidence": [
+      "2026-12-13: Built on pilot/WHATS-NEW-2640 from release/2632-all (2d186436f); backend bd53875ab, frontend f0f04d3df. PC runs: tests/test_whats_new_2640.py 57 passed; neighbouring self-update / release-notes / singletons suites 123 passed; unit-whats-new-2640 8 passed; build + tests/scripts typecheck exit 0; eslint, unused-exports, i18n and design ratchets clean; evidence-whats-new-2640 + evidence-system-update + evidence-system-update-apply + layout-update-screens 242 passed, 22 skipped (desktop/tablet/phone); shots docs/evidence/WHATS-NEW-2640/. NOT_RUN: full suites, runner gate, pixel baselines, image build, lab. Not merged, no tag. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-13 (RELEASE-2640-ALL): merged into release/2640-all at b62a45d0b (second parent 50e922d71, the branch head; lead go); stays REVIEW until the 2.64.0 gate. CHANGELOG 2.64.0 got the card's Improved line, the notes[] API line and a summary sentence. PC at b62a45d0b: backend 8 files 180 passed, tsc app/tests 0, eslint 0, unused exports OK, 4 unit specs 26 passed, build 0, bundle budget 0, evidence desktop 87 passed / 1 load flake (layout-update-screens domus/dark target finding; alone 2 passed, 1 browser crash), mobile 6 passed."
+    ],
+    "owner": null,
+    "commit": "f0f04d3df",
     "actual_cost_usd": null
   },
   {
@@ -39568,6 +39927,296 @@
     ],
     "owner": null,
     "commit": "8a36e1359",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SW-TOGGLE-LTR-2640",
+    "title": "Shared switch: the ON knob stays inside the track in the English (LTR) interface",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "In the English interface (html dir=ltr) an ON sw-toggle draws its knob inside the track at the right end, in the regular size (18 px travel), the compact size (size=\"sm\", 14 px) and the Arx Soft skin's 51 x 31 switch (20 px); the LTR rules read the host's own direction (:dir(ltr)) instead of :host-context([dir='ltr'][checked]), which never matched because [checked] is on the host; a switch follows its nearest dir (an English block in a Hebrew page, a Hebrew block in an English page); every Hebrew (RTL) rule and transform is unchanged (-18 / -14 / -20 px), so Hebrew stays pixel-identical. The area quick sheet's English drawer rule reads :host([mode='drawer']:dir(ltr)) instead of the dead :host-context([dir='ltr']) :host(...), so Safari and Firefox keep the rule and its data-ltr fallback; no :host-context() in frontend/src puts a direction beside a host attribute or a :host after it. The twelve LTR overrides written with the valid but Chromium-only :host-context([dir='ltr']) (the two hand-built switches, the status chevrons, the tree arrows, the automation select arrow and the accent bars) read :host(:dir(ltr)), so Safari and Firefox draw them too; no :host-context([dir=...]) remains in frontend/src outside an allow-list (sw-icon's any-ancestor chevron rule, which has its own fallback). The page's scheme and skin reach the calendars (dark hues), sw-plan-3d (chip fields) and sw-wall (bubble corners) through data-page-theme / data-page-skin on the host, mirrored from <html> by PageLookController, instead of :host-context(html[...]); no :host-context() remains in frontend/src except sw-icon's chevron rule. Chrome draws the same in every scheme and skin. Change note docs/changes/SW-TOGGLE-LTR-2640.md."
+    ],
+    "requirement_ids": [
+      "R-SW-TOGGLE-LTR-2640-1"
+    ],
+    "test_ids": [
+      "AT-SW-TOGGLE-LTR-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SW-TOGGLE-LTR-2640 (from release/2632-all), change note docs/changes/SW-TOGGLE-LTR-2640.md, tests frontend/tests/unit-sw-toggle-ltr-2640.spec.ts and frontend/tests/evidence-sw-toggle-ltr-2640.spec.ts (helper tests/helpers/toggle-knob.ts), shots docs/evidence/SW-TOGGLE-LTR-2640/; follow-up tests frontend/tests/unit-host-context-guard-2640.spec.ts (node) and frontend/tests/unit-host-dir-rules-2640.spec.ts (page; helper tests/helpers/dir-rules-2640.ts); follow-up 2: frontend/src/design/page-look.ts (PageLookController), tests frontend/tests/unit-page-look-2640.spec.ts (node) and frontend/tests/unit-page-look-css-2640.spec.ts (page)"
+    ],
+    "evidence": [
+      "2026-12-13 (SW-TOGGLE-LTR-2640): fix ca4de15b1 on pilot/SW-TOGGLE-LTR-2640 (from release/2632-all 49aea7d6f), CSS only (sw-toggle.ts LTR rules and the Arx Soft skin rule now use :dir(ltr) instead of selectors that never matched). PC, Chromium 153, worktree Vite dev server without backend, PC limiter: tests/unit-sw-toggle-ltr-2640.spec.ts 5 failed / 2 passed before the fix (the two Hebrew tests pass), 7 passed after; tests/evidence-sw-toggle-ltr-2640.spec.ts (desktop) 3 failed (English) / 3 passed before, 6 passed after; Hebrew evidence shots byte-identical before and after (docs/evidence/SW-TOGGLE-LTR-2640/); tsc app 0 errors; eslint on the changed files 0; unit-skincomp-297 6 passed. Pixel baselines: none affected (no pixel spec draws a sw-toggle in an LTR context; Hebrew rules unchanged). NOT_RUN: full unit / evidence / layout suites, vite build, Firefox / WebKit, the runner gate. Not merged into any release branch.",
+      "2026-12-13 (SW-TOGGLE-LTR-2640 addition, the lead): fix 12cf0289f - the area quick sheet's English drawer rule now reads :host([mode='drawer']:dir(ltr)) instead of the dead :host-context([dir='ltr']) :host(...), which Safari and Firefox dropped together with its data-ltr fallback; sweep of frontend/src found no other invalid :host-context() shape (the valid Chromium-only :host-context([dir='ltr']) rules are listed in the change note, not changed). PC limiter: eslint on the 3 changed source files 0 (after one parsing error from backticks in the new comment, fixed); tsc app 0; tsc new tests 0; unit-host-context-guard-2640 + unit-skincomp-297 8 passed; unit-sw-toggle-ltr-2640 page spec 8 passed (incl. the drawer rule test). Pixel baselines: none affected. NOT_RUN: full suites, vite build, Safari / Firefox, the runner gate.",
+      "2026-12-13 (RELEASE-2640-ALL): final head 8d4df8867 merged into release/2640-all at 72398d145 (lead go); stays REVIEW until the 2.64.0 gate. CHANGELOG 2.64.0 Fixed line. PC at 72398d145: unit-sw-toggle-ltr-2640 and unit-host-context-guard-2640 in the 164 passed, evidence-sw-toggle-ltr-2640 desktop in the 104 passed.",
+      "2026-12-13 (SW-TOGGLE-LTR-2640 follow-up, the lead): fix 2d2ccdcbb - twelve LTR overrides written with the valid but Chromium-only :host-context([dir='ltr']) (policy-switch and system-security-public hand-built switches, status-css and wiskey-events chevrons, board-tree and places-tree arrows, automation-editor-css select arrow, nvr-batch-shell / nvr-confirm / privacy-masks x3 accent bars) now read :host(:dir(ltr)); none of the hosts sits under a block with its own dir, so none keeps the old matching; sw-icon's :host-context([dir='rtl']) stays (allow-list, RTL-CHEVRON-2600). PC limiter, Chromium, worktree Vite dev server without backend: eslint on the 10 source files exit 0; tsc app 0 errors; tsc on the new / changed test files 0 errors; unit-host-context-guard-2640 + unit-skincomp-297 (node) 10 passed; unit-host-dir-rules-2640 + unit-sw-toggle-ltr-2640 (page) first run 9 passed / 2 failed (a test fault: an unrendered sw-dialog fixture gave an empty computed value), 11 passed after the fix. Pixel baselines: none affected (13 snapshot specs shoot these screens, all in Hebrew; no LTR or dir-less snapshot of them). NOT_RUN: full suites, vite build, Firefox / WebKit, the runner gate. Not merged into any release branch.",
+      "2026-12-13 (RELEASE-2640-ALL): follow-up e7a97b509 merged at 77c6b30f1 (lead go); evidence-sw-toggle-ltr-2640 green in the run of RELEASE-2640-ALL section 4.7.",
+      "2026-12-13 (SW-TOGGLE-LTR-2640 follow-up 2, the lead, for 2.64): fix fe429fe6a - the theme / skin :host-context(html[data-theme|data-skin]) rules (calendars/styles.ts calCss dark hues, sw-plan-3d chip fields, sw-wall bubble corners) key on data-page-theme / data-page-skin, mirrored from <html> by the new PageLookController (design/page-look.ts, one shared MutationObserver), created by the 17 calCss classes, sw-plan-3d and sw-wall; the guard now fails on any :host-context() except sw-icon's rule. PC limiter, worktree Vite dev server without backend: eslint on the 20 source files exit 0; tsc app 0 errors; tsc on the 7 test files 0 errors; node (guard 5, page-look 3, skincomp 6) 14 passed; page specs (page-look-css 3, host-dir-rules 3, sw-toggle-ltr 8) Chromium 14 passed (old rule = new rule in all 14 scheme x skin states) and WebKit 14 passed; Firefox BLOCKED (browserType.launch: spawn UNKNOWN on this PC). Pixel baselines: none expected to move (identical Chromium values in every state; mirror set before first render); pixel suites NOT_RUN on the PC. NOT_RUN: full suites, vite build, the runner gate. Not merged into any release branch.",
+      "2026-12-13 (RELEASE-2640-ALL): follow-up 2 5d38f1006 merged at 9ed7b63b2 (lead go); on pilot/RELEASE-2640-ALL-PENDING until its PC checks run; phase B watch list: audit30-f-calendars, pixel-plan3d-r28-ui, pixel-walk-touch, pixel-wall-plan, pixel-wall-followups-2390, visual-matrix live-wall / map-floor (not expected to move)."
+    ],
+    "owner": null,
+    "commit": "ca4de15b1",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HA-2701-READY-2640",
+    "title": "Home Assistant 2027.1 readiness: an orange health warning when the installed WisKey requirements cannot be met, and the legacy trigger behavior values in the automation compatibility scan (2.64.0 row)",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [
+      "WISKEY-BUNDLE-2631"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Home Assistant 2027.1 readiness (scan of 2026-12-11, rows 1 and 10): the health report carries an orange (warning-level, never a banner, not in the top-bar summary, not a bell notice) item wiskey_requirements when the installed WisKey manifest declares a requirement ceiling that the known core pin of the running Home Assistant version breaks (cryptography <51 against 51.0.1 from 2027.1), read only from the installed manifest and the synced HA version, texts in Hebrew and English; the automation compatibility scan flags entity triggers whose options.behavior is the legacy any or last and names the value; scope docs/changes/HA-2701-READY-2640.md; target 2.64.0."
+    ],
+    "requirement_ids": [
+      "R-HA-2701-READY-2640-1"
+    ],
+    "test_ids": [
+      "AT-HA-2701-READY-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/HA-2701-READY-2640, change note docs/changes/HA-2701-READY-2640.md, tests"
+    ],
+    "evidence": [
+      "2026-12-12 (HA-2701-READY-2640): Built on pilot/HA-2701-READY-2640 from origin/release/2631-all 1c3ab802e; not merged, no tag. PC only (no runner, no device, no Home Assistant). Test counts in the change note; acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-12 (RELEASE-2640-ALL): merged into release/2640-all at 458a42287 (second parent d7065e00a, the branch head); stays REVIEW until the 2.64.0 gate."
+    ],
+    "owner": null,
+    "commit": "d7065e00a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SETTINGS-SPLIT-2640",
+    "title": "Settings screen chunk split: tab rows load with their tab (2.63.x row)",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The settings screen's own chunk (static closure of screens/system-diagnostics.ts less the entry chunk, tests/unit-diag-tabs-2440.spec.ts) is well under the original 575,000 source bytes and its budget is lowered back; the rows of every settings tab that has a chunk of its own come with that chunk (screens/system-diagnostics-<tab>-view.ts) and are drawn only after it landed, behind the existing loading panel; deep links to a tab, the settings search and RTL/LTR/phone layouts are unchanged. Scope and sizes: docs/changes/SETTINGS-SPLIT-2640.md; target the 2.63.x train."
+    ],
+    "requirement_ids": [
+      "R-SETTINGS-SPLIT-2640-1"
+    ],
+    "test_ids": [
+      "AT-SETTINGS-SPLIT-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SETTINGS-SPLIT-2640, change note docs/changes/SETTINGS-SPLIT-2640.md, the eight tab view modules, tests"
+    ],
+    "evidence": [
+      "2026-12-12 (SETTINGS-SPLIT-2640): branch pilot/SETTINGS-SPLIT-2640 from origin/release/2631-all (1c3ab802e), pushed; not merged into any release branch. PC only (no runner, no device). Settings chunk sources 41 modules 592,940 B -> 30 modules 364,125 B (budget 621,000 -> 383,000); built settings chunk 318,487 -> 180,402 B raw (77,764 -> 43,733 B gzip). Workstation runs are recorded in the change note; the runner gate is the proof. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-12 (RELEASE-2640-ALL): merged into release/2640-all at a26a0f009 (second parent 090c3974f, the branch head); stays REVIEW until the 2.64.0 gate. The train moved NMC-VIDEO-2632's answer-wait row (media.webrtc_answer_s) into system-diagnostics-media-view.ts in the merge (this. -> h.)."
+    ],
+    "owner": null,
+    "commit": "090c3974f",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RECORDING-PROOF-2640",
+    "title": "Recording proof: a nightly check per camera (gaps, days kept against a target), a morning alert, a monthly certificate",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every night after the check hour (default 04:00, Asia/Jerusalem day) each camera's yesterday is read once, read-only, one camera per 15 s pass: gaps above the threshold (30 min) on a continuous camera or a day without any recording on an event camera, and the days kept against the target (14, per site or camera); a busy, silent, partial or unsupported recorder gives unknown (never no gaps); an alert through the recording.proof notification source (managers by default, editable), an orange health warning (no banner), a card on the storage screen, settings in Health and jobs, the recording section of the building report and the monthly certificate PDF (reports.building); change note docs/changes/RECORDING-PROOF-2640.md."
+    ],
+    "requirement_ids": [
+      "R-RECORDING-PROOF-2640-1"
+    ],
+    "test_ids": [
+      "AT-RECORDING-PROOF-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/RECORDING-PROOF-2640, change note docs/changes/RECORDING-PROOF-2640.md, backend tests/test_recording_proof_2640.py, unit spec tests/unit-recording-proof-2640.spec.ts, evidence spec tests/evidence-recording-proof-2640.spec.ts, shots docs/evidence/RECORDING-PROOF-2640/"
+    ],
+    "evidence": [
+      "PC 2026-12-12 at 64313087b: tests/test_recording_proof_2640.py 32 passed; neighbouring suites 414 passed, 2 failed (real PDF render, fpdf/WeasyPrint not installed on the PC - BLOCKED); test_migrations 7 passed; unit-recording-proof-2640 7 passed; evidence-recording-proof-2640 4 passed (desktop+mobile, docs/evidence/RECORDING-PROOF-2640/); build, eslint, unused exports, i18n, design, wire, request strict, error contract ratchets green. Full suite, runner gate, lab NOT_RUN.",
+      "2026-12-12 (RELEASE-2640-ALL): merged into release/2640-all at 9a416f7be (second parent 9d6545b87, the branch head); stays REVIEW until the 2.64.0 gate. Migration 0234_recording_proof.sql keeps its number and is guarded (db.GUARDED_MIGRATIONS). Default checked: recording_proof.settings enabled = true (the owner's open question took the recommendation, ON; services/recording_proof.BOOLS, pinned by test_recording_proof_2640). Its settings card line moved into system-diagnostics-health-view.ts in the merge (SETTINGS-SPLIT-2640)."
+    ],
+    "owner": null,
+    "commit": "9d6545b87",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RECORDING-CERT-2650",
+    "title": "Recording proof stage 2: the signed monthly recording certificate per site (history, PDF, verification code and QR, automatic on the 1st)",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [
+      "RECORDING-PROOF-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "A monthly certificate per site built only from the stage-1 nightly results: per camera the days in service, nights checked, fine days (checked, no gap and the days-kept target met), days the target was met, every gap in local time (IANA zone, DST offset marked), the oldest recording and the share of fine days; per recorder and site the same totals, floored. Not-checked and unknown days are their own counts, never fine; a camera added mid-month is judged from its first day; one taken out of the check during the month counts until its last checked night and is named (never a clean certificate); an excluded one is named; the period ends at the last fully checked night. Signed with the installation's Ed25519 evidence key (statement + model SHA-256), a 16-character verification code and a QR code checkable offline with the site's public key obtained from the installer through a separate channel (never a key printed in the PDF); one integrity check on every path (a changed row reads not valid everywhere, no numbers, no PDF); PDFs stored with signed file records and checked byte for byte. Issued automatically on the 1st after that night's sweep finished (interim after 6 h, one final per month), by hand by a manager (interim for a running month; a month with pruned nightly rows is refused), history kept; PDF in Hebrew (RTL) and English, the installer's logo beside the SmplWise logo, gap listing compressed to stay within the page limit, and a plain 'how it was checked'; reading, download and verification need reports.building in the API and are audited (in 2.64 the card is only on Settings > Storage, system.configure); the nightly rows and certificates travel in every project backup but a restore never writes or empties them; an e-mail pull hook attachment() for the monthly report e-mail; change note docs/changes/RECORDING-CERT-2650.md."
+    ],
+    "requirement_ids": [
+      "R-RECORDING-CERT-2650-1"
+    ],
+    "test_ids": [
+      "AT-RECORDING-CERT-2650-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/RECORDING-CERT-2650, change note docs/changes/RECORDING-CERT-2650.md, migration 0237 (coordinator plan 13.12), backend tests/test_recording_certificate_2650.py and tests/test_qr_code_2650.py, unit spec tests/unit-recording-cert-2650.spec.ts, evidence spec tests/evidence-recording-cert-2650.spec.ts, shots and PDF pages docs/evidence/RECORDING-CERT-2650/"
+    ],
+    "evidence": [
+      "PC 2026-12-13 on pilot/RECORDING-CERT-2650. Round C (after the Fable review of 5a9910bab; fixes 732320233 + 8fe03a970): certificate + QR tests 59 passed, a 31-file backend run 417 of 419 (1 expected contiguity failure until the train merges the branch, 1 skipped), eslint, tsc app, unit 17, vite build, evidence-recording-cert-2650 12 passed. Round D (re-review MERGE-WITH-NOTES, fix cc9c40cc4; checks trimmed by the lead, heavy jobs through the shared limiter): N1 evidence export only in project backups (a restore never writes or empties the nightly rows, certificates, file records or PDFs) and N2 the old automatic-certificate index rebuilt at start-up; tests/test_recording_certificate_2650.py 50 + tests/test_qr_code_2650.py 10 + tests/test_get_routes_read_conn.py 764 (all four certificate GET routes answer while the write lock is held) + tests/test_migrations.py 7 = 831 passed, 0 failed, 0 skipped (SW_WIRE_STRICT=1, fpdf2 on PYTHONPATH); the forgery, keep-live and old-index tests fail on the previous code; ruff clean; gen_wire_types --check exit 0; eslint exit 0; tsc app exit 0, tsc tests only the pre-existing unit-small-fixes-2631 error; unit-uxfix-rtl + unit-recording-cert-2650 24 passed (no Hebrew line with U+203A); vite build exit 0; evidence-recording-cert-2650 12 passed (desktop + phone). NOT_RUN in round D: the broad backup/restore and migration-upgrade files (cancelled by the lead; the overnight gate covers them), the full backend and frontend suites, pixel baselines, runner gate, lab."
+    ],
+    "owner": null,
+    "commit": "cc9c40cc4",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SITE-HANDOVER-2640",
+    "title": "Site handover report (one-click PDF) and equipment register (2.64 row)",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "An authorised user (new permission reports.handover: site_admin, system_admin) downloads ONE site handover PDF (installer's or customer's copy, Hebrew or English): site and date, every recorder and enabled camera with a current picture (only cameras the caller may watch live; stale pictures refreshed through the snapshot route's path within a time budget, offline cameras not asked), name, floor / room, stream settings, retention measured or configured, model / firmware where known, online state, the readiness score with its checks, open issues, the equipment register and installer / customer signature lines; serial numbers only when the copy's setting allows (installer on, customer off by default), recorder network addresses only with a setting (default off), no MAC stored or printed; the PDF is audited without private values. The equipment register (migration 0234, guarded for both upgrade orders) records install date, warranty end, supplier / invoice note and the serial per recorder, camera and intercom station - the serial Arx reads from the device on its read-only discovery path, kept with its read time (owner decision 2026-12-12, CR-024 section 7.4: Hikvision recorder and channel cameras, Provision-ISR recorder), or a typed one that overrides it, the screen saying which is in use; the serial is never logged or audited; editing needs system.configure and is audited without the serial's value; a warranty ending within a configurable number of days raises an orange health warning. Every page of the PDF carries a band with the SmplWise logo, the site name and the date, and \"page X of Y\"; a camera block and the signature block are never split across pages. Every behaviour is a handover.* setting. Scope: docs/changes/SITE-HANDOVER-2640.md; target 2.64."
+    ],
+    "requirement_ids": [
+      "R-SITE-HANDOVER-2640-1"
+    ],
+    "test_ids": [
+      "AT-SITE-HANDOVER-2640-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SITE-HANDOVER-2640, change note docs/changes/SITE-HANDOVER-2640.md, services/site_handover*.py, services/equipment_register.py, routers/site_handover.py, migration 0234, screens/system-handover.ts, tests"
+    ],
+    "evidence": [
+      "2026-12-12 (SITE-HANDOVER-2640): Built on pilot/SITE-HANDOVER-2640 from origin/release/2631-all 1c3ab802e; not merged (owner's choice). PC only (no runner, no device, no lab). Test counts in the change note; acceptance test NOT_RUN as a catalog record (the runner gate is the proof).",
+      "2026-12-12 (SITE-HANDOVER-2640, owner approval with two changes): device serials stored in the register (CR-024 section 7.4; e75d3cd9b) and the PDF look (logo band, page X of Y, whole camera cards and signatures; 4a5a1bf74). Results in the change note section 4; sample PDFs in docs/evidence/SITE-HANDOVER-2640/.",
+      "2026-12-12 (RELEASE-2640-ALL): merged into release/2640-all at be021eaea (second parent f656c116e, the branch head); stays REVIEW until the 2.64.0 gate. Its migration 0234_equipment_register.sql was renumbered to 0235_equipment_register.sql in the merge (RECORDING-PROOF-2640 keeps 0234); db.GUARDED_MIGRATIONS guards 0234 and 0235; its migration tests rewritten for the real numbers.",
+      "2026-12-13 (RELEASE-2640-ALL PC checks): ruff F401 (unused fastapi.Query in routers/site_handover.py) fixed on the train in 2e4ccf5b5. Open: the new settings column row makes the 'maintenance' group 10 rows - unit-settings-index.spec.ts:99 and layout-settings-nav-fit-402.spec.ts:83 (1440x900, -6 px with 8 more rows) fail, on this branch as in the train; needs a placement decision (docs/changes/RELEASE-2640-ALL.md section 4.3).",
+      "2026-12-13 (SITE-HANDOVER-TABS-2640, lead decision per owner rule 402): the own settings row became the second tab of the readiness row \"מוכנות ומסירה\" (#/system/readiness?tab=handover; #/system/handover redirects there); under the tab strip the handover tab takes the row header and a 7-row desktop register page, so 1440x900 does not scroll; fix/SITE-HANDOVER-TABS-2640 head 91acebd2d (from f656c116e), merged into release/2640-all; unit-site-handover-2640 14 passed, evidence desktop 7 / mobile 6 passed; note section 7, screenshots tabs-*.png."
+    ],
+    "owner": null,
+    "commit": "f656c116e",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2640-ALL",
+    "title": "RELEASE-2640-ALL - the 2.64.0 release (2.63.2 plus HA-2701-READY, SETTINGS-SPLIT, RECORDING-PROOF, SITE-HANDOVER)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2.64.0 train (cut from release/2632-all, the 2.63.2 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.64.0 publishing is not approved)."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2640-ALL-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2640-ALL-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch release/2640-all (worktree C:\\cloude\\smplwise-2640all), train merges, migration renumbering (SITE-HANDOVER 0234 -> 0235), version bump 2.64.0, bilingual CHANGELOG section, train note docs/changes/RELEASE-2640-ALL.md, UI rebuild and the release gate on the runner; the tag and the publish are the lead's after the owner's approval"
+    ],
+    "evidence": [
+      "2026-12-12: Registered as IN_PROGRESS, target 2.64.0. Cut from release/2632-all at 2d186436f (2.63.2 gating at 4c5caa777); rows merged: HA-2701-READY-2640 (458a42287), SETTINGS-SPLIT-2640 (a26a0f009), RECORDING-PROOF-2640 (9a416f7be), SITE-HANDOVER-2640 (be021eaea; its migration renumbered 0234 -> 0235). GATE-FLAKES-2640 already in 2.63.1 (ancestor, skipped). pilot/H265-FIRST-2640 not merged (the lead merges it later). Nothing tagged or published. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-13 (PC checks, docs/changes/RELEASE-2640-ALL.md section 4): tsc x3, lint, unused exports, lazy tags, i18n / design / wire / error / request ratchets, backend i18n, WisKey slot, migration downgrade (v2.63.1 PASS), API inventory (2014 routes) all exit 0; backend lint found one F401 in SITE-HANDOVER-2640's router, fixed in 2e4ccf5b5 (0 findings after); release_check fails only the two UI-bundle rows (phase B rebuild) and the tag. Backend pytest 81 files: 2622 passed, 4 failed (2 = no fpdf in the PC venv, 1 = the UI-bundle rows, 1 = a listener timing race that passed alone: 12 passed), 3 skipped. Unit 48 specs: 476 passed, 1 failed. Evidence / layout desktop 13 specs: 59 passed, 6 skipped, 2 failed (1 load flake, passed 12/12 alone). OPEN: SITE-HANDOVER-2640's new settings column row makes 'maintenance' 10 rows and breaks the headroom rule of owner decision 402 (unit-settings-index:99; layout-settings-nav-fit-402 1440x900 -6 px) - section 4.3; not pushed.",
+      "2026-12-13 (SITE-HANDOVER-TABS-2640 fix, lead decision per owner rule 402; docs/changes/RELEASE-2640-ALL.md section 4.3): the handover report is the second tab of the readiness row (\"מוכנות ומסירה\"); fix/SITE-HANDOVER-TABS-2640 head 91acebd2d merged with --no-ff (c68c6ca05, 5f36872e9, 0c1fa97f5, 29e1fda90, b8119df27). PC after the merges: tsc app/tests/scripts 0, lint 0, unused exports OK, lazy tags OK, i18n ratchet 0, 16 unit specs 119 passed, vite build 0, bundle budget 0; layout-settings-nav-fit-402 passes with its thresholds unchanged (maintenance 9 rows, +8 rows: +25/+51/+83 px at 1440x900/1366x768/1280x800); unit-settings-index passes; evidence-site-handover-2640 desktop 7 + mobile 6 passed (1 skipped). Blocker cleared; branch pushed. The final 2.63.2 head is merged at its tag (lead names the sha).",
+      "2026-12-13 (v2.63.2 merged, docs/changes/RELEASE-2640-ALL.md section 4.4): release/2632-all 5a7727406 (tag v2.63.2) merged with --no-ff in 22d00b5d7; FIX-2632-REVIEW's media-tab change carried into the split system-diagnostics-media-view.ts; CHANGELOG 2.64.0 above 2.63.2's final entry; registry merged by id. PC at 22d00b5d7: backend pytest 20 files 466 passed / 3 skipped, tsc app/tests 0, npm run lint 0, 8 unit specs 55 passed, vite build 0, bundle budget 0, i18n ratchet 0; migrations 0233-0235 contiguous; API inventory unchanged (2014 routes).",
+      "2026-12-13 (WHATS-NEW-2640 merged, docs/changes/RELEASE-2640-ALL.md section 4.5): pilot/WHATS-NEW-2640 50e922d71 merged with --no-ff in b62a45d0b (registry merged by id); CHANGELOG 2.64.0 lines added; PC checks green but one load flake (section 4.5). Phase B pixel refresh list written (section 6 step 3): expected 2 desktop shots in pixel-onboarding-2530 (onboarding-row, support-light), plus the visual matrix's settings shots if the visual step runs them; nothing on the runner yet.",
+      "2026-12-13 (WALL-PERF-2640 + SW-TOGGLE-LTR-2640 merged, docs/changes/RELEASE-2640-ALL.md section 4.6): e672f5f94 and 72398d145; PC green (section 4.6). Owner decision 13.12: one combined 2.64.0 with one gate (VIEWING-REPORT, MONTHLY-REPORT-EMAIL, RECORDING-CERT 0237, SELF-HEAL 0238, ALARM-PROCEDURE 0239 join; 0236 SHIFT-HANDOVER); the runner once, after every row is in.",
+      "2026-12-13 (RELEASE-2640-ALL): merged WALL-PERF-2640's re-review fixes a71d49aaf (1b8efde45), PROVISION-H265-PROFILES-2640 c41785e74 (2c9c3727a, released ahead of the order: no migration) and SW-TOGGLE-LTR-2640's follow-up e7a97b509 (77c6b30f1); one PC run at 77c6b30f1: backend 39 files 2427 passed, ruff smplwise/ clean, tsc app/tests 0, eslint 0, unused exports OK, unit 11 files 175 passed, build/budget 0, desktop evidence 17 specs 192 passed / 9 skipped / 3 failed (2 load flakes passed alone; evidence-nvr-cameras 8 px table scroll at 820 is the same on the 2.63.2 build - predates the train); API inventory regenerated (one docstring line); CHANGELOG 2.64.0 gets PROVISION's lines. docs/changes/RELEASE-2640-ALL.md section 4.7.",
+      "2026-12-13 17:35 (RELEASE-2640-ALL): release/2640-all stays at 7a243d260 (PC-checked). Merged after it: SW-TOGGLE-LTR-2640 follow-up 2 5d38f1006 (9ed7b63b2) and H265-FIRST-2640 a849382d3 (1259d2344; settings rows ported into the split media / remote views, note section 2.3), pushed as pilot/RELEASE-2640-ALL-PENDING; their PC checks NOT_RUN (limiter slots held, PC offline ~17:45), scripts ready. Pre-run gate 2640p1 on the runner at 7a243d260 (lead, not the final gate). Next: the checks, fast-forward, VIEWING-REPORT 899ba39a0. Note sections 4.8 and 'State at 13.12 17:35'."
+    ],
+    "owner": null,
+    "commit": null,
     "actual_cost_usd": null
   }
 ]

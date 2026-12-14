@@ -78,10 +78,11 @@ test.describe('where it opens', () => {
 
   test('the health tab honours push_help=<id> once, and the card passes its recorder', () => {
     const diag = read('src/screens/system-diagnostics.ts');
+    const health = read('src/screens/system-diagnostics-health-view.ts'); // SETTINGS-SPLIT-2640: the health tab's rows
     expect(diag).toContain('pushHelpParam(params)');
     expect(diag).toContain("replaceRoute('/system/diagnostics', new URLSearchParams({ tab: 'health' }))");
-    expect(diag).toContain('this.openPushHelp(pushHelpOfCheck(c.meta))');
-    expect(diag).toMatch(/<recorder-push-help open recorder-id=\$\{t\?\.id \?\? nothing\}/);
+    expect(health).toContain('h.openPushHelp(pushHelpOfCheck(c.meta))');
+    expect(health).toMatch(/<recorder-push-help open recorder-id=\$\{t\?\.id \?\? nothing\}/);
     expect(read('src/screens/live-overview.ts')).toContain('link: summaryItemHref(it)');
   });
 

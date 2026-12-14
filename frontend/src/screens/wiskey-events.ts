@@ -992,7 +992,7 @@ export class WiskeyEvents extends LitElement {
       flex: none;
       color: var(--sw-text-3);
     }
-    :host-context([dir='ltr']) .chev {
+    :host(:dir(ltr)) .chev {
       transform: scaleX(-1);
     }
     .more {

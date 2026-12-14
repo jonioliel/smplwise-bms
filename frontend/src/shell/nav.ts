@@ -10,7 +10,7 @@ import { onTicketNames } from '../tickets/naming';
 // CR-NAV-LABELS-2436 (review 07:F3): every tab label below comes from i18n/nav-labels.ts (the labels only, in all their languages) - not
 // from the fifteen dictionaries that own the rest of each screen's words; tests/unit-nav-labels-2436.spec.ts keeps it so.
 import {
-  navAnnounce, navBt, navCt, navDwt, navIt, navIx, navMt, navOt, navPt, navTr, navTst as tst, navTt as tt, navXs, navXt, ticketsSectionLabel as sectionLabel,
+  navAnnounce, navBt, navCt, navDwt, navHo, navIt, navIx, navMt, navOt, navPt, navTr, navTst as tst, navTt as tt, navXs, navXt, ticketsSectionLabel as sectionLabel,
 } from '../i18n/nav-labels';
 import { navGeneratorPage, navRfqTitle } from '../i18n/nav-label-bridges'; // the two labels whose dictionaries (i18n/he.ts, tickets/rfq-text.ts) stay as they are
 import { tr } from '../i18n/msg/shell'; // I18N-EN-SWITCH-2438: the shell's own words (areas, sections, tabs written here)
@@ -336,6 +336,9 @@ const SECURITY_PRIVACY_MASKS_HREF = '#/system/security/privacy-masks';
 /** הגדרות › קטלוג התקנים (2026-09-30): the Home Assistant entity catalogue, formerly the map's "התקנים" tab
  * (#/explore/entities, which redirects here for holders of system.configure - see legacyRedirect). */
 export const ENTITIES_SETTINGS_HREF = '#/system/entities';
+/** SHIFT-HANDOVER-2640: the shift screen (the live section's last tab) and its settings page. */
+export const SHIFT_HREF = '#/live/shift';
+export const SHIFT_SETTINGS_HREF = '#/system/security/shift';
 export const SECURITY_SETTINGS_TABS: TabItem[] = [
   { id: 'alarm', label: tr('אזעקה'), href: '#/system/security/alarm' },
   { id: 'manage', label: tr('ניהול אזעקה'), href: '#/system/security/manage' },
@@ -351,6 +354,9 @@ export const SECURITY_SETTINGS_TABS: TabItem[] = [
   /** CR-LIVEEVENT100: the live event mode switch and every threshold of its page (system.configure). Always offered to an administrator
    * (it is where the module is switched on); `#/system/security/incidents`. */
   { id: 'incidents', label: tr('מצב אירוע חי'), href: '#/system/security/incidents' },
+  /** SHIFT-HANDOVER-2640: the switch of the shift summary and handover, the default shift length, the history kept (system.configure,
+   * installation). Always offered to an administrator (it is where the part is switched on); `#/system/security/shift`. */
+  { id: 'shift', label: tr('סיכום ומסירת משמרת'), href: SHIFT_SETTINGS_HREF },
 ];
 
 /** Is there an alarm panel on this platform? null = not known yet (api/alarm-presence.ts fills it once per session and
@@ -620,6 +626,10 @@ export const ACCESS_CONTROL_SETTINGS_HREF = '#/system/access-control';
 export const INTERCOM_OPS_HREF = '#/system/intercom-operations';
 export const LIVE_LOGS_HREF = '#/system/logs'; // LIVE-LOGS-2610: הגדרות › יומן חי
 export const UNMAPPED_SETTINGS_HREF = '#/system/unmapped'; // UNMAPPED-2610: הגדרות › נמצא ולא ממופה
+export const HANDOVER_SETTINGS_HREF = '#/system/handover'; // SITE-HANDOVER-2640: הגדרות › מסירה (the handover PDF and the equipment register)
+/** SITE-HANDOVER-TABS-2640 (lead decision 13.12, owner rule 402): the handover is the second tab of the readiness row; `#/system/handover`
+ * (above: the settings tab that decides who is offered it) lands here (`legacyRedirect`). shell/readiness-route.ts picks the tab. */
+export const HANDOVER_TAB_HREF = '#/system/readiness?tab=handover';
 /** CR-017: the automations screen (the third tab of the home area: automations, scenes, scripts) and its settings page. */
 export const AUTOMATIONS_HREF = '#/devices/automations';
 export const AUTOMATIONS_SETTINGS_HREF = '#/system/automations';
@@ -1132,6 +1142,23 @@ export function incidentsModuleOn(): boolean {
 export function incidentsOpen(): number {
   return INCIDENTS_OFF ? 0 : INCIDENTS_OPEN;
 }
+/** SHIFT-HANDOVER-2640: "משמרת" - the shift summary and the handover to the next shift; offered only while the part is on (`/me`
+ * modules.shift, applyShift) and never in the static demo, with a dot while the latest handover waits for this reader (shift/store.ts). */
+export const SHIFT_TAB: TabItem = { id: 'shift', label: tr('משמרת'), href: SHIFT_HREF };
+let SHIFT_OFF = true;
+export function applyShift(on: boolean, pending = false): void {
+  const off = !on;
+  const dot = !off && pending ? 'warn' : undefined; // attention, not an alarm: the orange dot
+  if (off === SHIFT_OFF && dot === SHIFT_TAB.dot) return;
+  SHIFT_OFF = off;
+  SHIFT_TAB.dot = dot;
+  SHIFT_TAB.alert = dot;
+  SHIFT_TAB.dotLabel = dot ? tr('מסירה ממתינה לקריאה') : undefined;
+  for (const l of tabsListeners) l();
+}
+export function shiftModuleOn(): boolean {
+  return !SHIFT_OFF;
+}
 /** The red dot of an area icon (the rail and the bottom bar): the security area while an incident is open and the dots are on. */
 export function areaDot(id: string): boolean {
   return id === 'security' && !INCIDENTS_OFF && INCIDENTS_OPEN > 0 && INCIDENTS_DOT !== 'off';
@@ -1193,6 +1220,7 @@ export const SECTION_TABS: Record<SecuritySection, TabItem[]> = {
     { id: 'overview', label: tr('תמונת מצב'), href: '#/live' },
     { id: 'wall', label: tr('כל המצלמות'), href: '#/live/wall' },
     { id: 'views', label: tr('תצוגות שמורות'), href: '#/live/views' },
+    SHIFT_TAB,
   ],
   investigate: [
     { id: 'events', label: tr('מרכז אירועים'), href: '#/investigate/events' },
@@ -1289,6 +1317,9 @@ export const AREA_TABS: Record<AreaId, TabItem[]> = {
     { id: 'logs', label: tr('יומן חי'), href: LIVE_LOGS_HREF },
     // UNMAPPED-2610: what the modules found that none uses yet, with "add as..." and "ignore" (system.configure at the installation)
     { id: 'unmapped', label: tr('נמצא ולא ממופה'), href: UNMAPPED_SETTINGS_HREF },
+    // SITE-HANDOVER-2640: the one-click handover PDF and the equipment register (reports.handover or system.configure at the installation).
+    // SITE-HANDOVER-TABS-2640: drawn as the second tab of the readiness row (HANDOVER_TAB_HREF); this entry decides who is offered it
+    { id: 'handover', get label() { return navHo('tab'); }, href: HANDOVER_SETTINGS_HREF },
   ],
 };
 
@@ -1324,6 +1355,7 @@ export function activeAreaTab(r: RouteState | null): string {
     case 'explore':
       return s[1] === 'buildings' || s[1] === 'floors' ? 'floors' : s[1] === 'presence' ? 'presence' : 'sites';
     case 'system':
+      if (s[1] === 'readiness' && r.params.get('tab') === 'handover') return 'handover'; // SITE-HANDOVER-TABS-2640: the readiness row's second tab
       return !s[1] || s[1] === 'diagnostics' ? 'general' : s[1];
     case 'wiskey':
       return wiskeyActiveTab(r);
@@ -1576,6 +1608,8 @@ export const TAB_PERMISSIONS: Record<string, string[]> = {
   '#/investigate/events': ['events.read'],
   [INCIDENTS_HREF]: ['events.read'], // CR-LIVEEVENT100 (and the module switch: applyIncidents)
   [INCIDENTS_SETTINGS_HREF]: ['system.configure'], // CR-LIVEEVENT100: PUT /incidents/settings (installation scope)
+  [SHIFT_HREF]: ['reports.shift'], // SHIFT-HANDOVER-2640 (and the part's switch: applyShift)
+  [SHIFT_SETTINGS_HREF]: ['system.configure'], // SHIFT-HANDOVER-2640: PUT /shift-handovers/settings (installation scope)
   '#/investigate/playback': ['video.playback'],
   '#/investigate/playback/sync': ['video.playback'],
   '#/investigate/floors/f0/history': ['video.playback'],
@@ -1592,6 +1626,7 @@ export const TAB_PERMISSIONS: Record<string, string[]> = {
   // T071: the wizard reads GET /setup/state, which needs system.configure at installation scope
   '#/system/wizard': ['system.configure'],
   '#/system/readiness': ['system.configure'], // CR-READY96: GET /readiness needs system.configure at installation scope
+  [HANDOVER_SETTINGS_HREF]: ['reports.handover', 'system.configure'], // SITE-HANDOVER-2640: the report right reads and downloads; system.configure edits
   '#/system/onboarding': ['system.configure'], // DOCS-ONBOARDING-2530: the getting-started checklist reads /setup/state and /readiness (installation scope)
   // CR-013: the screen catalogue (a design / support tool), for system administrators only
   '#/screens': ['system.configure'],
@@ -1612,7 +1647,7 @@ export const NATIVE_WISKEY_TABS: Record<string, { screen: WiskeyScreen; need: st
 /** Tabs whose permission counts only when held at installation scope, because the screen and its API check it there
  * and nowhere else: WisKey stations are not mapped to sites or floors, so access.read is installation-wide by design
  * (CR-005). A floor-scoped viewer or a site-scoped site_admin would otherwise see the tab and land on "no permission". */
-export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF,
+export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, HANDOVER_SETTINGS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF, SHIFT_SETTINGS_HREF,
   // FIX-FE4-2572 (FE4-05): every route of these screens asks installation scope (routers/announcements.py `svc.PERM`, routers/generator.py
   // `_view_ro`, routers/transit.py `_read`) - a site / building / floor holder was offered a tab whose every call is refused
   ANNOUNCE_HREF, INFRA_GENERATOR_HREF, TRANSIT_SETTINGS_HREF]); // the alarm management: routers/alarm.py `_configurer` checks system.configure at installation scope
@@ -1661,7 +1696,8 @@ export function visibleTabs(items: TabItem[], api: boolean, can?: Can): TabItem[
     const calTab = CALENDARS_ON && CALENDARS_PLACEMENT !== 'rail';
     return offered.filter((t) => !(ANNOUNCE_OFF && t.href === ANNOUNCE_HREF) && (calTab || t.href !== CALENDARS_HOME_HREF));
   }
-  if (!api) return offered;
+  // SHIFT-HANDOVER-2640: the shift screen and its settings read the backend only - never in the static demo
+  if (!api) return offered.filter((t) => t.href !== SHIFT_HREF && t.href !== SHIFT_SETTINGS_HREF);
   const permitted = permittedTabs(offered, api, can);
   const shown = configureTabs(sectionIdOf(items), permitted);
   // 0.1.154: a stored `ui.tabs` entry that hides the old "אוטומציות" tab must not take the schedules segment away with it
@@ -1710,7 +1746,7 @@ function permittedTabs(source: TabItem[], api: boolean, can?: Can): TabItem[] {
     const seg = kavarnitSegments(api, can);
     return seg.schedules || seg.automations ? [{ ...t, href: seg.schedules ? SCHEDULES_HREF : AUTOMATIONS_HREF }] : [];
   }) : source;
-  const shown = api ? items.filter((t) => !DEMO_ONLY_HREFS.has(t.href ?? '') && !HIDDEN_HREFS.has(t.href ?? '') && !(WISKEY_HIDDEN && isWiskeyHref(t.href ?? '')) && !capHiddenHref(t.href ?? '') && !(ALARM_PRESENT === false && ALARM_HREFS.has(t.href ?? '')) && !(INFRA_NO_METERS && t.href === INFRA_METERS_HREF) && !(INFRA_NO_GENERATOR && t.href === INFRA_GENERATOR_HREF) && !(INFRA_NO_ELEVATORS && t.href === INFRA_ELEVATORS_HREF) && !(INFRA_NO_TEMPERATURE && t.href === INFRA_TEMPERATURE_HREF) && !(INFRA_NO_WATER && t.href === INFRA_WATER_HREF) && !insightHiddenHref(t.href) && !(TICKETS_OFF && isTicketsAreaHref(t.href ?? '') && !isMaintenanceHref(t.href)) && !(!MAINTENANCE_ON && isMaintenanceHref(t.href)) && !(INCIDENTS_OFF && isIncidentsHref(t.href ?? '')) && (t.href !== SECURITY_SETTINGS_HREF || visibleTabs(SECURITY_SETTINGS_TABS, api, can).length > 0) && tabAllowed(t.href ?? '', can)).map((t) => (API_LABELS[t.href ?? ''] ? { ...t, label: API_LABELS[t.href ?? ''] } : t)) : items;
+  const shown = api ? items.filter((t) => !DEMO_ONLY_HREFS.has(t.href ?? '') && !HIDDEN_HREFS.has(t.href ?? '') && !(WISKEY_HIDDEN && isWiskeyHref(t.href ?? '')) && !capHiddenHref(t.href ?? '') && !(ALARM_PRESENT === false && ALARM_HREFS.has(t.href ?? '')) && !(INFRA_NO_METERS && t.href === INFRA_METERS_HREF) && !(INFRA_NO_GENERATOR && t.href === INFRA_GENERATOR_HREF) && !(INFRA_NO_ELEVATORS && t.href === INFRA_ELEVATORS_HREF) && !(INFRA_NO_TEMPERATURE && t.href === INFRA_TEMPERATURE_HREF) && !(INFRA_NO_WATER && t.href === INFRA_WATER_HREF) && !insightHiddenHref(t.href) && !(TICKETS_OFF && isTicketsAreaHref(t.href ?? '') && !isMaintenanceHref(t.href)) && !(!MAINTENANCE_ON && isMaintenanceHref(t.href)) && !(INCIDENTS_OFF && isIncidentsHref(t.href ?? '')) && !(SHIFT_OFF && t.href === SHIFT_HREF) && (t.href !== SECURITY_SETTINGS_HREF || visibleTabs(SECURITY_SETTINGS_TABS, api, can).length > 0) && tabAllowed(t.href ?? '', can)).map((t) => (API_LABELS[t.href ?? ''] ? { ...t, label: API_LABELS[t.href ?? ''] } : t)) : items.filter((t) => t.href !== SHIFT_HREF && t.href !== SHIFT_SETTINGS_HREF); // SHIFT-HANDOVER-2640: no static demo of the shift pages
   // TABSET-293: an infrastructure tab opens on the first page of its configured page row (the owner's order is the default page);
   // decided after the gates above, which key on the built-in href
   if (!api || source !== INFRA_TABS) return shown;
@@ -1930,6 +1966,12 @@ export function legacyRedirect(r: RouteState | null, access?: LegacyAccess): str
   // (the intrusion alarm is #/security/alarm again since 0.1.147: a tab of the security area, and a page of הגדרות › אבטחה)
   // camera health left the live pages for the investigation
   if (r.mode === 'system' && s[1] === 'devices') return `/investigate/health${q}`;
+  // SITE-HANDOVER-TABS-2640: הגדרות › מסירה became the second tab of the readiness row; the old address (notes, documents) lands on it
+  if (r.mode === 'system' && s[1] === 'handover' && !s[2]) {
+    const rest = new URLSearchParams(r.params);
+    rest.set('tab', 'handover');
+    return `/system/readiness?${rest.toString()}`;
+  }
   // the alarm management was הגדרות › כללי › אזעקה (?tab=alarm)
   if (r.mode === 'system' && (!s[1] || s[1] === 'diagnostics') && r.params.get('tab') === 'alarm') {
     const rest = new URLSearchParams(r.params);

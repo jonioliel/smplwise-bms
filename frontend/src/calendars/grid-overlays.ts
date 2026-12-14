@@ -11,6 +11,7 @@ import type { Calendar, OnBehalfKind, Occurrence } from '../api/calendars';
 import { attendeeSlot, type CalCtx } from './ctx';
 import { DAY_LONG, colorVar, ddmm, hm, pad } from './model';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
 import { BEHALF_LABEL, repeatSummary, type Repeat } from './booking-logic';
 import { deleteLabel, durText, instantAt, openOn, placePopover, type Hint } from './grid-logic';
@@ -113,6 +114,7 @@ function statusLine(h: Hint, cal: Calendar | undefined) {
  */
 @customElement('cal-quick-create')
 export class CalQuickCreate extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, overlayCss, css`
     .pop { inline-size: min(372px, calc(100vw - 16px)); padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
     .qtop { display: flex; gap: 8px; align-items: center; }
@@ -336,6 +338,7 @@ export class CalQuickCreate extends LitElement {
  */
 @customElement('cal-peek')
 export class CalPeek extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, overlayCss, css`
     .pop { inline-size: min(320px, calc(100vw - 16px)); padding: 14px; display: flex; flex-direction: column; gap: 9px; }
     .pkh { display: flex; gap: 8px; align-items: flex-start; }

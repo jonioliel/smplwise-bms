@@ -17753,6 +17753,22 @@
     ]
   },
   {
+    "id": "R-H265-FIRST-2640-1",
+    "title": "H.265 first: device-level H.265 detection, decode watchdog with step-down, H.265+ tolerance, neutral encoding layouts, transcode cap 4",
+    "statement": "The live player asks the device itself per transport whether it decodes H.265 (MediaCapabilities.decodingInfo type webrtc / video/H265 and type media-source with the camera's real fMP4 codec string; getCapabilities and isTypeSupported as fallbacks, ManagedMediaSource on an iPhone) and sends h265=1 only for a transport that decodes it; an H.265 attempt that receives frames and decodes none (WebRTC statistics or the MSE watch, never while waiting for a key frame) remembers it on this device for 7 days for that camera and stream shape (codec string, resolution, frame rate, H.265+ flag) only when it is a fact - frames arrived and the attempt used the stream's own probe answer, never the generic one; the shape for every camera only after sure failures of two different cameras newer than the shape's last success, the whole transport only after two sure or three failed cameras since its last success (a shape that decoded there is exempt), a full 64-camera list makes room from busy or pre-success entries and marks the shape out only when all 64 are newer non-busy failures, a camera whose encoding changed loses its entries (Settings › Video and media shows it with a reset, and every viewer has a per-camera retry beside the fallback tag, a small key on compact tiles) and restarts the walk at most once per transport: the next transport that decodes H.265, then the server's H.264 safety net (other profile, transcode within the cap, refreshing snapshot); H.265+ / smart-codec streams (Hikvision SmartCodec, Provision h265plus) get the long first-frame grace with the snapshot kept and a plain-Hebrew line; the stale 'Chrome cannot show H.265' wording is gone; the bulk encoding dialog offers three neutral layouts (main H.265 + sub H.264 via role_settings, all H.265, all H.264) through the existing preview / confirm / undo flow only; media.h265_max_transcodes defaults to 4 (limit 16) and media.h265_transcode_hw (off/auto, default off - opt-in per host after a measurement there) appends go2rtc's #hardware to Arx's own transcode source only. Change note docs/changes/H265-FIRST-2640.md.",
+    "task_ids": [
+      "H265-FIRST-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-H265-FIRST-2640-1"
+    ]
+  },
+  {
     "id": "R-RELEASE-2632-ALL-1",
     "title": "RELEASE-2632-ALL - the 2.63.2 release (2.63.1 plus NMC-VIDEO-2632)",
     "statement": "The 2.63.2 train (cut from release/2631-all, the 2.63.1 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.63.2 publishing is not approved).",
@@ -17766,6 +17782,134 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-RELEASE-2632-ALL-1"
+    ]
+  },
+  {
+    "id": "R-MONTHLY-REPORT-EMAIL-2650-1",
+    "title": "Full monthly building-manager report by e-mail (2.64.0 row)",
+    "statement": "The monthly building report carries every section Arx has data for (costs, water, incidents and camera/recorder availability added; a section with nothing measured omitted, never empty), prints as a Hebrew RTL first PDF with a cover, contents with page numbers and page X of Y, and is e-mailed with the PDF through the existing outgoing-mail channel to the chosen people who may read it, on a DST-safe schedule in the site zone, with retry, a delivery log, a manual retry, a test send and audit, the secrets never in logs; off by default; as scoped in docs/changes/MONTHLY-REPORT-EMAIL-2650.md; target 2.65.",
+    "task_ids": [
+      "MONTHLY-REPORT-EMAIL-2650"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-MONTHLY-REPORT-EMAIL-2650-1"
+    ]
+  },
+  {
+    "id": "R-ALARM-PROCEDURE-2660-1",
+    "title": "Operator alarm procedure, stage 1: steps per incident type, assignment, classified closing, per-station jump to the incident",
+    "statement": "The operator's alarm procedure, stage 1 (idea 4 of the ideas page 12.12), behind the new setting incident.procedures.enabled (OFF by default; while off the live incident page and its closing work exactly as before): a short procedure per incident type (intrusion, fire, door forced, door held open, panic, device offline, general) - built-ins in Hebrew and English that a system.configure holder may edit and reset, plus up to 30 custom procedures, at most 8 ordered steps each (required / optional, call steps with a contact name and number, one of the emergency contacts may be copied in), revision-guarded and audited without phone numbers; on opening, the incident takes its type from the trigger (line / field / tamper and their person / vehicle refinements = intrusion, door = door forced, video lost / storage = device offline, everything else general; or as chosen) and COPIES that procedure (template edits never change it; a merged trigger of a more severe type - fire > panic > intrusion > door forced > door held > device offline > general - raises the type and appends that type's missing required steps, and a fire or panic chosen by hand never merges silently into another type); events.ack holders at the incident's floor tick steps (who and when, UTC, shown in the site zone), assign / reassign / unassign to an active user holding events.ack there, and change the procedure (with a reason while required steps are open, kept in the chain and in the close audit); closing needs a class (real / false alarm / test / technical fault) and a reason, and an override reason while required steps are open; everything is in the chain and the audit; the checklist is never clipped (compact rows, the full text on a tap, paged 'steps 1-n of N' when the panel holds fewer rows, measured after every element inside the panel has drawn and checked against the final layout; when not one full row fits, one-line rows that open the step's sheet, never a cut row or an empty page; the default procedure and the worst case with its note measured at 1366x768, 1440x900, 1024x768, 390x844, 390x664, 375x667, 360x740 and 412x915 plus a sweep of the panel height, Hebrew and English); a per-station switch (off by default) jumps the control-room station to the newest open incident it has not seen (deferred while the operator is on an incident page, typing, in a sheet or dialog, or on an intercom call - tracked by events; meanwhile the pill reads 'new incident - go' and jumps on one tap, and the jump goes within a second of the blocker ending), whose page brings up the nearest cameras within the existing live budget and permissions. Migration 0239 (the lead's plan of 13.12: 0237 RECORDING-CERT-2650, 0238 SELF-HEAL-2660), in db.GUARDED_MIGRATIONS with a start-up check that fails loud when its objects are missing. Change note docs/changes/ALARM-PROCEDURE-2660.md; target 2.64.0 (one combined release, owner decision 13.12).",
+    "task_ids": [
+      "ALARM-PROCEDURE-2660"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ALARM-PROCEDURE-2660-1"
+    ]
+  },
+  {
+    "id": "R-SELF-HEAL-2660-1",
+    "title": "Self-healing cameras: a dropped camera is restarted by the system within the installer's limits, a ticket only if that did not help",
+    "statement": "Self-healing cameras (ideas page 12.12, idea 3; target 2.66): an installation setting, OFF by default and turned on only with an explicit confirmation (system.configure + nvr.camera.reboot, audited), restarts a camera that the recorder health poller reports disconnected (the recorder reachable, the channel not connected, a fresh reading) for N minutes (default 10) through the vendor adapter (Hikvision per-channel restart; Provision-ISR reported unsupported), waits and checks, at most K restarts per camera in a rolling 24 h (default 2) and a site cap per hour (default 4); never while the recorder is unreachable or rebooting, the camera's NVR writes switch is off, several cameras of one recorder dropped at once, in quiet hours, during a playback or export of that camera, or within a manual restart's window; per-camera opt-out; after failure one notification (camera.self_heal) and one service ticket only while the tickets module is on and a department is chosen, absorbed into an open ticket of the same camera; a persistent per-camera state across restarts (migration 0238, provisional number), one pass at a time, a history (GET /self-heal/history) and a health line; Settings › health card and a camera-drawer line in Hebrew and English. Change note docs/changes/SELF-HEAL-2660.md; target 2.66.",
+    "task_ids": [
+      "SELF-HEAL-2660"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SELF-HEAL-2660-1"
+    ]
+  },
+  {
+    "id": "R-SHIFT-HANDOVER-2640-1",
+    "title": "Shift summary and handover: one screen for the change of shift (summary tiles, handover notes and open items, acknowledgement, history)",
+    "statement": "Live > Shift (#/live/shift, reports.shift, behind the reports.shift.enabled switch, default off): the summary of a period (previous shift / current shift / 24 h / a handover from the history) as one tile per offered section (tickets, alarms, live incidents, doors, devices, temperature, elevators, generator), counts only by the reader's own rights, never stored; the latest handover (notes, open items, items closed, who read it) with an acknowledgement (never the author's own, idempotent, audited); End shift writes [from, now) 1 min..72 h with notes (2000), open items (10 x 200), carried items marked done, 409 when a newer handover was written meanwhile; history newest first; the tab's orange dot while a handover waits for the reader (72 h); settings under Settings > Security (system.configure: switch, default 8/12/24 h, history kept 30..1095 days); server-side authorization on every route (404 while off, audited 403), audit rows ids/counts only; UTC stored, labels in the installation zone; Hebrew RTL and English; migration 0236 provisional; change note docs/changes/SHIFT-HANDOVER-2640.md.",
+    "task_ids": [
+      "SHIFT-HANDOVER-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHIFT-HANDOVER-2640-1"
+    ]
+  },
+  {
+    "id": "R-VIEWING-REPORT-2640-1",
+    "title": "Camera viewing report: who watched which camera, when, how long, live or recorded, what was exported (2.64 row)",
+    "statement": "A system administrator (audit.read at the installation; anyone else gets the audited 403) opens Settings > Audit log > Viewing report (#/system/audit/viewing) and sees, for a period of local days in the installation's IANA zone (today / 7 / 30 days / a range up to 366 days; 23- and 25-hour days exact), who watched which camera, when, for how long, live or recorded, and what was exported or refused - built only from the audit rows the media routers already write (live start/stop, playback start/seek/stop, synchronised groups, export create/download/delete/cancel, refusals): sessions paired by id, a running session counted until now, a session with no end row shown without a length (never guessed), an expired playback session ended at its last row (estimated); one person's overlapping windows on one camera count once, live and recorded alike; totals per person and per camera; filters by person, camera, place (site / building / floor) and kind; a person's or camera's row opens its views; CSV of the table on screen (BOM, every cell quoted, formula guard) and a printable PDF through the existing isolated report child (WeasyPrint, fpdf2 fallback). A camera the reader is denied audit.read on is left out of totals, lists and choices - a place deny hides the home-platform cameras anchored there too, and a reader with any deny does not see removed cameras; a filter naming a denied camera or place answers exactly like one naming an unknown one (an empty report and the same audited denied row); rows older than audit.retention_days are never read (the playback lookback included); a period with more than 500,000 video audit rows and a CSV of more than 50,000 rows are refused with a 422 in words; every answer is itself audited (reports.viewing.read/.csv/.pdf, ids and counts only). No migration. Scope: docs/changes/VIEWING-REPORT-2640.md; target 2.64.",
+    "task_ids": [
+      "VIEWING-REPORT-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-VIEWING-REPORT-2640-1"
+    ]
+  },
+  {
+    "id": "R-PROVISION-H265-PROFILES-2640-1",
+    "title": "Provision-ISR (and Hikvision): H.264, H.265 and H.265+ through Arx's encoding tool, with an exact undo",
+    "statement": "An installer switches camera streams between H.264, H.265 and H.265+ (smart codec) through Arx's own encoding tool - preview, confirm, change log, undo - on Provision-ISR and Hikvision recorders, every layout equal (all H.264, all H.265, mixed, H.265+). The Provision adapter lists the stream's profiles under every H.26x codec (no more profile_unavailable on H.264 -> H.265) and smart codec per codec (smart_codec_by_codec); a bitrate / GOP the stream holds outside the published range (the site's 4096 kbps under 3072) never blocks a write and is never clamped by the planner; fields the recorder changes on its own are recorded with the change (device_changed, note, audit) and the undo writes every recorded value it can back EXACTLY (restore past the range check; one completing write when a codec switch moved a value again, resumable; a refusal is reported, never clamped); a value that cannot be written back (None, B-frames, a field the stream no longer carries) is reported not_restored, values changed during a write with an unknown outcome are recorded unconfirmed and go back only through the operator's explicit 'restore the remaining values', and an undo is never reported done while a recorded value is still missing (409 nvr_partially_restored); the explicit restore is bound to the etag and the values its confirmation showed (shown open, unconfirmed values marked, focus on cancel), 'leave as it is' closes a partially restored change without any device write, both audited; undo-all steps over a stream it cannot complete and carries on; the preview warns about a held out-of-range value. Fakes only; the site test (one camera to H.265, one to H.265+, then restore) is NOT_RUN and needs the owner's go. Change note docs/changes/PROVISION-H265-PROFILES-2640.md; target the 2.64 train.",
+    "task_ids": [
+      "PROVISION-H265-PROFILES-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PROVISION-H265-PROFILES-2640-1"
+    ]
+  },
+  {
+    "id": "R-WALL-PERF-2640-1",
+    "title": "Camera wall performance: no backdrop blur over live video, decode-shortage watch, the wall makes room",
+    "statement": "Nothing drawn over a live picture by the live player uses backdrop-filter (the pills keep their scrim); a wall tile that plays has no shadow where a mouse is used, and in the grid, focus and full-wall modes its picture is not clipped round - four corner caps repaint the backdrop (--sw-tile-backdrop) over its corners, the selected / focus rings are drawn above them and the tile does not move on hover; band tiles of the floors mode keep the real clip; a playing live stream is watched every 5 s for a decode shortage - WebRTC: frames arrive, under 70 % are decoded, a key frame request every 3 s or more often, no packet loss in this window or the one before; MSE: 30 % or more of the frames dropped, or a playhead slower than real time with data ahead of it in its own buffered range - and says player-decode starved after 3 such samples in a row; the wall steps only for a wall-wide shortage (half of the counted live tiles, 3 at least, within 30 s): first plain (live tiles without rounding or shadow, the chrome's glass solid: <html data-decode-lean>), then two thirds of its live tiles (never fewer than 4), the rest show their refreshing still, 20 s between steps; a step that did not help is given back and no more are taken; a tile that alone keeps saying so is marked on its quality chip and nothing is shed; after 3 quiet minutes the page gets tiles back, one step at a time (the wait doubles up to 30 minutes when the shortage returns and relaxes after 30 clean minutes; hidden time is not quiet), but never the plain look, which returns only with another page, layout or mode, a reload or the menu's key; two tile steps in a row that did not help are given back and the page then stays as it is; a page that kept at least 80 % of its cameras keeps what was learned, anything else starts fresh; MSE tiles starved as a group (3 at least, two thirds of them) while the page is fine are moved to WebRTC where the stream allows it and otherwise shown as stills; the wall's menu says so with the real number of live tiles and a key that clears both steps; a hidden tab and a lossy network are never judged. Change note docs/changes/WALL-PERF-2640.md; target 2.64.0.",
+    "task_ids": [
+      "WALL-PERF-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WALL-PERF-2640-1"
+    ]
+  },
+  {
+    "id": "R-WHATS-NEW-2640-1",
+    "title": "A \"What's new\" card that really fills: the update screen's notes from the bundled changelog (no network)",
+    "statement": "Settings › Updates shows the running version's own notes (version, day, summary, the lines grouped as new / improved / fixed) taken from the add-on's bundled CHANGELOG.md, read locally from its head (bounded size and length, cached), robust to the changelog's past forms (\"Hebrew - English\" bullets, labelled pairs, \"English / Hebrew\", single-language lines) and to malformed input (never an error of the state route); while an update is offered, the newer versions the bundled file carries up to the store's latest, otherwise one line saying their details come with the update - no network, no infrastructure call; the reader's language with the other one as a fallback, plain text without internal row ids or markdown, long lists folded behind \"עוד\" (no scrolling inside the card), RTL; the release_notes 2 MB cap reads the file's head instead of refusing it (the running version's [platform-restart] marker kept); change note docs/changes/WHATS-NEW-2640.md.",
+    "task_ids": [
+      "WHATS-NEW-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WHATS-NEW-2640-1"
     ]
   },
   {
@@ -17798,6 +17942,118 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-COLORFIX-FRAME-2633-1"
+    ]
+  },
+  {
+    "id": "R-SW-TOGGLE-LTR-2640-1",
+    "title": "Shared switch: the ON knob stays inside the track in the English (LTR) interface",
+    "statement": "In the English interface (html dir=ltr) an ON sw-toggle draws its knob inside the track at the right end, in the regular size (18 px travel), the compact size (size=\"sm\", 14 px) and the Arx Soft skin's 51 x 31 switch (20 px); the LTR rules read the host's own direction (:dir(ltr)) instead of :host-context([dir='ltr'][checked]), which never matched because [checked] is on the host; a switch follows its nearest dir (an English block in a Hebrew page, a Hebrew block in an English page); every Hebrew (RTL) rule and transform is unchanged (-18 / -14 / -20 px), so Hebrew stays pixel-identical. The area quick sheet's English drawer rule reads :host([mode='drawer']:dir(ltr)) instead of the dead :host-context([dir='ltr']) :host(...), so Safari and Firefox keep the rule and its data-ltr fallback; no :host-context() in frontend/src puts a direction beside a host attribute or a :host after it. The twelve LTR overrides written with the valid but Chromium-only :host-context([dir='ltr']) (the two hand-built switches, the status chevrons, the tree arrows, the automation select arrow and the accent bars) read :host(:dir(ltr)), so Safari and Firefox draw them too; no :host-context([dir=...]) remains in frontend/src outside an allow-list (sw-icon's any-ancestor chevron rule, which has its own fallback). The page's scheme and skin reach the calendars (dark hues), sw-plan-3d (chip fields) and sw-wall (bubble corners) through data-page-theme / data-page-skin on the host, mirrored from <html> by PageLookController, instead of :host-context(html[...]); no :host-context() remains in frontend/src except sw-icon's chevron rule. Chrome draws the same in every scheme and skin. Change note docs/changes/SW-TOGGLE-LTR-2640.md.",
+    "task_ids": [
+      "SW-TOGGLE-LTR-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SW-TOGGLE-LTR-2640-1"
+    ]
+  },
+  {
+    "id": "R-HA-2701-READY-2640-1",
+    "title": "Home Assistant 2027.1 readiness: an orange health warning when the installed WisKey requirements cannot be met, and the legacy trigger behavior values in the automation compatibility scan (2.64.0 row)",
+    "statement": "The health report warns (orange) when the installed WisKey integration's declared requirement ceilings are broken by the known core pins of the running Home Assistant version, and the automation compatibility scan flags the legacy entity-trigger behavior values any / last; as scoped in docs/changes/HA-2701-READY-2640.md; target 2.64.0.",
+    "task_ids": [
+      "HA-2701-READY-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-HA-2701-READY-2640-1"
+    ]
+  },
+  {
+    "id": "R-SETTINGS-SPLIT-2640-1",
+    "title": "Settings screen chunk split: tab rows load with their tab (2.63.x row)",
+    "statement": "The settings screen's own chunk (static closure of screens/system-diagnostics.ts less the entry chunk, tests/unit-diag-tabs-2440.spec.ts) is well under the original 575,000 source bytes and its budget is lowered back; the rows of every settings tab that has a chunk of its own come with that chunk (screens/system-diagnostics-<tab>-view.ts) and are drawn only after it landed, behind the existing loading panel; deep links to a tab, the settings search and RTL/LTR/phone layouts are unchanged. Scope and sizes: docs/changes/SETTINGS-SPLIT-2640.md; target the 2.63.x train.",
+    "task_ids": [
+      "SETTINGS-SPLIT-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SETTINGS-SPLIT-2640-1"
+    ]
+  },
+  {
+    "id": "R-RECORDING-PROOF-2640-1",
+    "title": "Recording proof: a nightly check per camera (gaps, days kept against a target), a morning alert, a monthly certificate",
+    "statement": "Every night after the check hour (default 04:00, Asia/Jerusalem day) each camera's yesterday is read once, read-only, one camera per 15 s pass: gaps above the threshold (30 min) on a continuous camera or a day without any recording on an event camera, and the days kept against the target (14, per site or camera); a busy, silent, partial or unsupported recorder gives unknown (never no gaps); an alert through the recording.proof notification source (managers by default, editable), an orange health warning (no banner), a card on the storage screen, settings in Health and jobs, the recording section of the building report and the monthly certificate PDF (reports.building); change note docs/changes/RECORDING-PROOF-2640.md.",
+    "task_ids": [
+      "RECORDING-PROOF-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RECORDING-PROOF-2640-1"
+    ]
+  },
+  {
+    "id": "R-RECORDING-CERT-2650-1",
+    "title": "Recording proof stage 2: the signed monthly recording certificate per site (history, PDF, verification code and QR, automatic on the 1st)",
+    "statement": "A monthly certificate per site built only from the stage-1 nightly results: per camera the days in service, nights checked, fine days (checked, no gap and the days-kept target met), days the target was met, every gap in local time (IANA zone, DST offset marked), the oldest recording and the share of fine days; per recorder and site the same totals, floored. Not-checked and unknown days are their own counts, never fine; a camera added mid-month is judged from its first day; one taken out of the check during the month counts until its last checked night and is named (never a clean certificate); an excluded one is named; the period ends at the last fully checked night. Signed with the installation's Ed25519 evidence key (statement + model SHA-256), a 16-character verification code and a QR code checkable offline with the site's public key obtained from the installer through a separate channel (never a key printed in the PDF); one integrity check on every path (a changed row reads not valid everywhere, no numbers, no PDF); PDFs stored with signed file records and checked byte for byte. Issued automatically on the 1st after that night's sweep finished (interim after 6 h, one final per month), by hand by a manager (interim for a running month; a month with pruned nightly rows is refused), history kept; PDF in Hebrew (RTL) and English, the installer's logo beside the SmplWise logo, gap listing compressed to stay within the page limit, and a plain 'how it was checked'; reading, download and verification need reports.building in the API and are audited (in 2.64 the card is only on Settings > Storage, system.configure); the nightly rows and certificates travel in every project backup but a restore never writes or empties them; an e-mail pull hook attachment() for the monthly report e-mail; change note docs/changes/RECORDING-CERT-2650.md.",
+    "task_ids": [
+      "RECORDING-CERT-2650"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RECORDING-CERT-2650-1"
+    ]
+  },
+  {
+    "id": "R-SITE-HANDOVER-2640-1",
+    "title": "Site handover report (one-click PDF) and equipment register (2.64 row)",
+    "statement": "An authorised user (new permission reports.handover: site_admin, system_admin) downloads ONE site handover PDF (installer's or customer's copy, Hebrew or English): site and date, every recorder and enabled camera with a current picture (only cameras the caller may watch live; stale pictures refreshed through the snapshot route's path within a time budget, offline cameras not asked), name, floor / room, stream settings, retention measured or configured, model / firmware where known, online state, the readiness score with its checks, open issues, the equipment register and installer / customer signature lines; serial numbers only when the copy's setting allows (installer on, customer off by default), recorder network addresses only with a setting (default off), no MAC stored or printed; the PDF is audited without private values. The equipment register (migration 0234, guarded for both upgrade orders) records install date, warranty end, supplier / invoice note and the serial per recorder, camera and intercom station - the serial Arx reads from the device on its read-only discovery path, kept with its read time (owner decision 2026-12-12, CR-024 section 7.4: Hikvision recorder and channel cameras, Provision-ISR recorder), or a typed one that overrides it, the screen saying which is in use; the serial is never logged or audited; editing needs system.configure and is audited without the serial's value; a warranty ending within a configurable number of days raises an orange health warning. Every page of the PDF carries a band with the SmplWise logo, the site name and the date, and \"page X of Y\"; a camera block and the signature block are never split across pages. Every behaviour is a handover.* setting. Scope: docs/changes/SITE-HANDOVER-2640.md; target 2.64.",
+    "task_ids": [
+      "SITE-HANDOVER-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SITE-HANDOVER-2640-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2640-ALL-1",
+    "title": "RELEASE-2640-ALL - the 2.64.0 release (2.63.2 plus HA-2701-READY, SETTINGS-SPLIT, RECORDING-PROOF, SITE-HANDOVER)",
+    "statement": "The 2.64.0 train (cut from release/2632-all, the 2.63.2 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.64.0 publishing is not approved).",
+    "task_ids": [
+      "RELEASE-2640-ALL"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2640-ALL-1"
     ]
   }
 ]

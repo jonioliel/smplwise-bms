@@ -5,7 +5,8 @@ import { newMock, type Mock } from './nvr-cameras-write-mock';
 import { batchCameras, installBatch, newBatchMock, type BatchDriver, type BatchMock } from './nvr-batch-mock';
 import { installMulti } from './multi-nvr-mock';
 
-// NVR-H264-BULK-2341 evidence (mocked backend, runner only - NOT run on the workstation): the one-click "המר את כל הזרמים ל־H.264" in
+// NVR-H264-BULK-2341 / H265-FIRST-2640 evidence (mocked backend, runner only - NOT run on the workstation): the one-click encoding layouts
+// ("ראשי H.265 · משני H.264" / "הכול H.265" / "הכול H.264", none chosen at first) in
 // "שינוי קידוד לכמה מצלמות" (scope + role, the reason line, the SAME preview / confirmation / progress / undo-all as any bulk change, the undo
 // reading "החזר לערכים הקודמים") and the switch "אפשר שינויי הגדרות ב־NVR" in Settings › connections (off by default for Provision-ISR, the
 // Hebrew confirmation before turning it on, off at once without a question). The server's rules are the backend tests
@@ -51,19 +52,22 @@ test.describe('NVR-H264-BULK-2341: convert every stream to H.264 (mocked backend
     await expect(page.locator(`${DLG} [data-nvr-enc-stream="cam-1:101"]`)).toHaveAttribute('aria-disabled', 'false');
   });
 
-  test('the preset: the reason, all cameras + main streams, the same preview, ONE confirmation, progress and "החזר לערכים הקודמים"', async ({ page }) => {
+  test('the "הכול H.264" layout: all cameras + main streams, the same preview, ONE confirmation, progress and "החזר לערכים הקודמים"', async ({ page }) => {
     const preset = page.locator(`${DLG} [data-nvr-h264-preset]`);
-    await expect(preset).toContainText('המר את כל הזרמים ל־H.264');
-    await expect(preset.locator('[data-nvr-h264-why]')).toContainText('H.264 מנגן בשידור חי בכל דפדפן; H.265 חוסך נפח הקלטה אך לא מנגן ב-Chrome/Edge.');
-    await expect(preset.locator('[data-nvr-h264-why]')).toContainText('נפח ההקלטה');
+    await expect(preset).toContainText('פריסת קידוד לכל הזרמים');
+    await expect(preset.locator('[data-nvr-h264-why]')).toContainText('שלוש פריסות, כולן נתמכות');
+    await expect(preset.locator('[data-nvr-h264-run]')).toHaveAttribute('disabled', ''); // no layout chosen: none is pushed
     await shot(page, 'h264-01-preset');
+    await pick(page, 'layout', 'h264');
+    await expect(preset.locator('[data-nvr-h264-why]')).toContainText('נפח ההקלטה עשוי לגדול');
     await pick(page, 'h264-role', 'main');
-    await expect(preset.locator('[data-nvr-h264-run]')).toHaveText('המר 4 זרמים ל־H.264'); // camera 5 is offline: not sent
+    await expect(preset.locator('[data-nvr-h264-run]')).toHaveText('החל על 4 זרמים'); // camera 5 is offline: not sent
     expect(bm.calls).toEqual([]); // choosing writes nothing and reads nothing
     await preset.locator('[data-nvr-h264-run]').click();
     await expect(page.locator(DLG)).toHaveAttribute('data-phase', 'preview');
     const body = bm.calls.find((c) => c.path === 'nvr/encoding-batches/preview')?.body;
     expect(body.settings).toEqual({ codec: 'H.264' }); // only the codec: every other field "ללא שינוי"
+    expect(body.role_settings).toBeUndefined();
     expect(body.targets.map((t: { stream_ref: string }) => t.stream_ref)).toEqual(['101', '201', '301', '401']);
     await expect(page.locator(`${DLG} [data-nvr-h264-preview-note]`)).toContainText('אפשר להחזיר לערכים הקודמים');
     await expect(page.locator(`${DLG} [data-nvr-enc-summary]`)).toContainText('ישתנו 2 זרמים');
@@ -85,7 +89,27 @@ test.describe('NVR-H264-BULK-2341: convert every stream to H.264 (mocked backend
     expect(st.cameras[1].streams[0].codec).toBe('H.265');
   });
 
+  test('H265-FIRST-2640: "ראשי H.265 · משני H.264" sends each role its own codec in ONE preview and ONE start', async ({ page }) => {
+    await pick(page, 'layout', 'h265_h264');
+    const preset = page.locator(`${DLG} [data-nvr-h264-preset]`);
+    await expect(preset.locator('[data-nvr-h264-why]')).toContainText('הזרם המשני (קיר המצלמות) מנגן בכל דפדפן');
+    await expect(preset.locator('[data-nvr-h264-run]')).toHaveText('החל על 8 זרמים');
+    await preset.locator('[data-nvr-h264-run]').click();
+    await expect(page.locator(DLG)).toHaveAttribute('data-phase', 'preview');
+    const body = bm.calls.find((c) => c.path === 'nvr/encoding-batches/preview')?.body;
+    expect(body.role_settings).toEqual({ main: { codec: 'H.265' }, sub: { codec: 'H.264' } });
+    await expect(page.locator(`${DLG} [data-nvr-enc-summary]`)).toContainText('ישתנו 2 זרמים'); // mains 1 and 3; mains 2, 4 and every sub already fit
+    await expect(page.locator(`${DLG} [data-nvr-h264-preview-note]`)).toContainText('ראשי H.265 · משני H.264');
+    await shot(page, 'h265-mixed-preview');
+    await page.locator(`${DLG} [data-nvr-enc-apply]`).click();
+    await page.locator(`${CONFIRM} [data-nvr-confirm]`).click();
+    expect(bm.encodingStarts).toHaveLength(1);
+    expect(bm.encodingStarts[0].role_settings).toEqual({ main: { codec: 'H.265' }, sub: { codec: 'H.264' } });
+    expect(st.writes).toEqual([]); // the mock's driver writes only when run
+  });
+
   test('selected cameras: the ticked camera with both its streams; nothing ticked = a line, no request', async ({ page }) => {
+    await pick(page, 'layout', 'h264');
     await pick(page, 'h264-scope', 'selected');
     await expect(page.locator(`${DLG} [data-nvr-h264-run]`)).toHaveAttribute('disabled', '');
     await expect(page.locator(`${DLG} [data-nvr-h264-empty]`)).toContainText('יש לסמן');

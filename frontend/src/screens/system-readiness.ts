@@ -20,6 +20,10 @@ import {
 } from '../api/readiness';
 import { SkinController } from '../design/skin';
 import '../components/sw-field';
+import { hot } from '../i18n/handover'; // SITE-HANDOVER-2640: the link to the handover PDF and the equipment register
+import { HANDOVER_TAB_HREF } from '../shell/readiness-route';
+import { PhoneWidth } from '../shell/phone';
+import { readinessHeading, readinessTabStrip, readinessTabsOffered } from './readiness-tabs'; // SITE-HANDOVER-TABS-2640: the row's two tabs
 
 const STATUS_ICON: Record<ReadinessStatus, string> = { ok: 'check', attention: 'info', blocked: 'warning', pending: 'clock', not_applicable: 'minus' };
 const RING_R = 54;
@@ -43,6 +47,7 @@ function when(iso: string | null | undefined): string {
 @customElement('system-readiness')
 export class SystemReadiness extends LitElement {
   readonly bubbleSkin = new SkinController(this);
+  private readonly phone = new PhoneWidth(this); // SITE-HANDOVER-TABS-2640: the tab strip's short labels
   @state() private report: ReadinessReport | null = null;
   @state() private error = '';
   @state() private forbidden = false;
@@ -261,6 +266,7 @@ export class SystemReadiness extends LitElement {
         : html`<div class="form"><label>${tr('שם הלקוח')}<input class="inp" type="text" maxlength="120" .value=${this.customer} @input=${(e: Event) => (this.customer = (e.target as HTMLInputElement).value)} data-customer></label>
             <label class="inline"><sw-toggle size="sm" labelHidden in-label label=${tr('המדריך המודפס נמסר')} data-readiness-printed .checked=${this.printed} @change=${(e: Event) => (this.printed = toggled(e))}></sw-toggle>${tr('המדריך המודפס נמסר')}</label></div>`}
       ${!done && !h.advice_met ? html`<p class="warn" data-below-advice><sw-icon name="info" size=${13}></sw-icon>${h.blockers.length ? tr('המסירה תירשם כמוקדמת: ציון {score} ו־{n} חסמים.', { score: r.score, n: h.blockers.length }) : tr('המסירה תירשם כמוקדמת: ציון {score}.', { score: r.score })}</p>` : nothing}
+      <p class="mut" data-handover-report-link><a href=${HANDOVER_TAB_HREF}>${hot('readinessCardLink')}</a></p>
       <div class="btns"><sw-button size="sm" variant=${done ? 'secondary' : 'primary'} ?disabled=${this.busy} data-handover-btn data-handover-armed=${this.unrecordArmed ? 'true' : nothing} @click=${() => void this.recordHandover(!done)}>${done ? (this.unrecordArmed ? tr('לחצו שוב לביטול רישום המסירה') : tr('ביטול רישום המסירה')) : h.advice_met ? tr('רישום מסירה') : tr('רישום מסירה מוקדמת')}</sw-button></div>
     </div>`;
   }
@@ -304,12 +310,14 @@ export class SystemReadiness extends LitElement {
   render() {
     const r = this.report;
     const sub = r ? `${tr('מערכת')} · ${tr('{n} בדיקות', { n: r.checks.length })} · ${tr('הבדיקות קוראות בלבד מהמכשירים')} · ${tr('נבדק {time}', { time: when(r.checked_at) })}${isApi() ? '' : ` · ${tr('נתוני הדגמה')}`}` : `${tr('מערכת')} · ${tr('הבדיקות קוראות בלבד מהמכשירים')}`;
-    return html`<sw-page heading=${tr('מוכנות ההתקנה')} subheading=${sub}>
+    const offered = readinessTabsOffered(); // SITE-HANDOVER-TABS-2640: הגדרות › מוכנות ומסירה, this is its first tab
+    return html`<sw-page heading=${readinessHeading(offered, tr('מוכנות ההתקנה'))} subheading=${sub}>
       <span slot="actions" class="acts">
         ${isApi() && !can('demo.run') ? nothing : html`<sw-button icon="play" ?disabled=${!r} data-open-demo @click=${() => void this.openDemo()}>${tr('מצב הדגמה')}</sw-button>`}
         <sw-button icon="wrench" ?disabled=${!r} data-open-settings @click=${() => this.openSettings()}>${tr('הגדרות סף')}</sw-button>
         <sw-button variant="primary" icon="refresh" ?disabled=${!r || this.busy} data-check-all @click=${() => void this.checkAll()}>${this.busy ? tr('בודק…') : tr('בדוק הכול')}</sw-button>
       </span>
+      ${readinessTabStrip('readiness', offered, this.phone.matches)}
       ${this.forbidden
         ? html`<sw-state-panel state="forbidden" heading=${tr('אין הרשאה למסך הזה')} hint=${tr('מוכנות ההתקנה פתוחה למי שמגדיר את המערכת.')}></sw-state-panel>`
         : this.error
@@ -345,6 +353,9 @@ export class SystemReadiness extends LitElement {
     }
     .acts {
       display: contents;
+    }
+    .rtabs {
+      flex: none;
     }
     .fit {
       flex: 1;

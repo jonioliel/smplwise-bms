@@ -18,6 +18,7 @@ import {
 } from './model';
 import { occurrenceKey } from './booking-logic';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
 import './view-calendar';
 import { LongListsController, perPageFor } from '../api/long-lists';
@@ -43,6 +44,7 @@ interface Alt { calendar_id: string; start: Date; end: Date; note: string }
  */
 @customElement('cal-resident')
 export class CalResident extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, css`
     /* PAGING-SETTING-2439: the long lists scroll - the list box scrolls inside itself (the page never does) */
     :host([data-long-lists='scroll']) .list { overflow-y: auto !important; overscroll-behavior: contain; }

@@ -9,6 +9,7 @@ import { dateInputLang } from '../api/day-format';
 import type { MaintPreview, OverlapMode } from '../api/calendars';
 import { CAL_EVENTS, emit, type CalCtx, type NewMaintDetail } from './ctx';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
 import { addDays, colorVar, ddmm, hm, isoDate, OVERLAP_LABEL, sameDay, STATE_LABEL } from './model';
 import { errLineStyles } from '../styles/fragments';
@@ -29,6 +30,7 @@ const MODE_TEXT: Record<OverlapMode, string> = {
  */
 @customElement('cal-maint-drawer')
 export class CalMaintDrawer extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, css`
     /* AUDIT30-F3 (#11, owner Q9 option A assumed): the shared modal drawer (scrim, focus trap, Escape, focus return, one header and action row) */
     :host { display: contents; }

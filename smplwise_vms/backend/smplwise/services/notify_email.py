@@ -75,6 +75,10 @@ log = logging.getLogger("smplwise.notify.email")
 # ---------------------------------------------------------------- limits and tuning (tests patch these)
 
 TIMEOUT_S = 10.0                                   # connect and every SMTP step
+# MONTHLY-REPORT-EMAIL-2650 (review 1): the DATA step (the upload and the wait for the server's final answer, which may scan an attached file
+# first) gets TIMEOUT_S plus one second per DATA_BYTES_PER_S of message, at most DATA_TIMEOUT_MAX_S (a 64 KB notification: about 10.6 s)
+DATA_BYTES_PER_S = 100 * 1024
+DATA_TIMEOUT_MAX_S = 120.0
 CONNECT_FLOOR_S = 2.5                              # FIX-CD5-2573 (CD5-02): the least TCP connect time one address of a host gets
 MAX_PINNED_ADDRESSES = 4                           # FIX-CD5-2573 (CD5-02): the addresses of one host tried per session (both families kept)
 RETRY_DELAYS_S: tuple[float, ...] = (120.0, 600.0, 1080.0)   # three retries over 30 minutes (2 + 10 + 18 min)
@@ -88,7 +92,13 @@ MAX_RECIPIENTS = 10
 MAX_ADDRESS = 254
 MAX_SUBJECT = 150
 MAX_MESSAGE_BYTES = 64 * 1024
+# MONTHLY-REPORT-EMAIL-2650: a message with a file attached (the monthly building report's PDF) has its own caps: the file itself at most
+# MAX_ATTACHMENT_BYTES (a bigger PDF is not attached - the mail says where to download it), the whole wire message at most
+# MAX_MESSAGE_WITH_ATTACHMENT_BYTES (base64 grows a file by a third). Every other message keeps the 64 KB cap.
+MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
+MAX_MESSAGE_WITH_ATTACHMENT_BYTES = MAX_MESSAGE_BYTES + (MAX_ATTACHMENT_BYTES * 4) // 3 + 256 * 1024
 MAX_NOTIFICATION_S = 45.0                          # all recipients of one notification together: past this the rest wait for a retry
+MAX_ATTACHMENT_NAME = 120                          # re-review M1: the longest file name an attachment may carry
 WORKER_QUEUE_MAX = 200                             # dispatches waiting for the e-mail worker thread
 ALLOW_LOOPBACK_HOST = False                        # tests only: the validator refuses loopback / link-local hosts
 CHANNEL_DOWN_AFTER_S = 15 * 60
@@ -111,12 +121,16 @@ def tls_context() -> ssl.SSLContext:
 # ---------------------------------------------------------------- errors
 
 class MailError(Exception):
-    """A send failed. `kind` is one of FAILURE_CLASSES - never a server text (it could quote an address or a credential)."""
+    """A send failed. `kind` is one of FAILURE_CLASSES - never a server text (it could quote an address or a credential).
+    MONTHLY-REPORT-EMAIL-2650 (review 1): `may_have_left` = the whole message, closing dot included, had been written to the server when the
+    session broke (a timeout or a reset while waiting for the final answer): the server may have taken it. A caller that must never send
+    twice treats it as "unknown", not as a retry; a server ANSWER (4xx / 5xx to the final dot) is definite and never sets it."""
 
-    def __init__(self, kind: str, transient: bool = False):
+    def __init__(self, kind: str, transient: bool = False, may_have_left: bool = False):
         super().__init__(kind)
         self.kind = kind
         self.transient = transient
+        self.may_have_left = may_have_left
 
     @property
     def retryable(self) -> bool:
@@ -518,11 +532,29 @@ def update_email(conn: Any, data_dir: Path, body: dict[str, Any], actor_user_id:
 
 # ---------------------------------------------------------------- the message
 
+def attachment_name_ok(name: Any) -> bool:
+    """Re-review M1: the one file-name rule of an attachment, checked by `build_message` and by every caller that takes a name from
+    another module before the send (a refused name inside the send would fail the whole message as `invalid`): a non-empty ASCII
+    string of at most MAX_ATTACHMENT_NAME characters with no path separator, quote, line break or NUL."""
+    return (isinstance(name, str) and 0 < len(name) <= MAX_ATTACHMENT_NAME and name.isascii()
+            and not any(c in name for c in '/\\"\r\n\0'))
+
+
+@dataclass(frozen=True)
+class Attachment:
+    """MONTHLY-REPORT-EMAIL-2650: one file sent with a message. The name is ASCII only (it is built by the caller, never from user text)."""
+    filename: str
+    data: bytes
+    maintype: str = "application"
+    subtype: str = "pdf"
+
+
 @dataclass(frozen=True)
 class Rendered:
     subject: str
     text: str
     html: str
+    attachments: tuple[Attachment, ...] = ()
 
 
 def _rtl(line: str, lang: str = "he") -> str:
@@ -663,7 +695,7 @@ def compose_test(tz_name: str, lang: str = "he") -> Rendered:
 
 def build_message(cfg: MailConfig, to: str, r: Rendered) -> EmailMessage:
     """The wire message for one recipient. Raises MailError(invalid) for any address or header with a CR/LF/NUL (or an address that is not
-    a plain one) and MailError(too_large) over MAX_MESSAGE_BYTES."""
+    a plain one) and MailError(too_large) over MAX_MESSAGE_BYTES (MAX_MESSAGE_WITH_ATTACHMENT_BYTES with a file attached)."""
     if not valid_address(to) or not valid_address(cfg.sender):
         raise MailError("invalid")
     msg = EmailMessage()
@@ -677,27 +709,67 @@ def build_message(cfg: MailConfig, to: str, r: Rendered) -> EmailMessage:
         msg["X-Auto-Response-Suppress"] = "All"
         msg.set_content(r.text, charset="utf-8", cte="base64")
         msg.add_alternative(r.html, subtype="html", charset="utf-8", cte="base64")
+        for a in r.attachments:  # MONTHLY-REPORT-EMAIL-2650: the report's PDF
+            if len(a.data) > MAX_ATTACHMENT_BYTES or not attachment_name_ok(a.filename):
+                raise MailError("too_large" if len(a.data) > MAX_ATTACHMENT_BYTES else "invalid")
+            msg.add_attachment(a.data, maintype=a.maintype, subtype=a.subtype, filename=a.filename)
         size = len(msg.as_bytes())
     except MailError:
         raise
     except (ValueError, UnicodeError):  # the stdlib's own refusal of a header with a line break
         raise MailError("invalid") from None
-    if size > MAX_MESSAGE_BYTES:
+    if size > (MAX_MESSAGE_WITH_ATTACHMENT_BYTES if r.attachments else MAX_MESSAGE_BYTES):
         raise MailError("too_large")
     return msg
 
 
 # ---------------------------------------------------------------- the SMTP session
 
-def _arm(client: Any, deadline: float | None) -> None:
+def _arm(client: Any, deadline: float | None, step: float | None = None) -> None:
     """Before an SMTP step: the socket's timeout is the smaller of the per-step timeout and what is left of the budget; none left = a timeout.
-    FIX-CD5-2573 (CD5-02): without a deadline (a retry, a digest) the step still gets TIMEOUT_S - never what the connect left on the socket."""
-    left = TIMEOUT_S if deadline is None else deadline - time.monotonic()
+    FIX-CD5-2573 (CD5-02): without a deadline (a retry, a digest) the step still gets TIMEOUT_S - never what the connect left on the socket.
+    `step` = this step's own timeout (the DATA step's, `data_timeout`); TIMEOUT_S otherwise."""
+    step = TIMEOUT_S if step is None else step
+    left = step if deadline is None else deadline - time.monotonic()
     if left <= 0:
         raise MailError("timeout", True)
     sock = getattr(client, "sock", None)
     if sock is not None:
-        sock.settimeout(min(TIMEOUT_S, left))
+        sock.settimeout(min(step, left))
+
+
+def data_timeout(size: int) -> float:
+    """MONTHLY-REPORT-EMAIL-2650 (review 1): the DATA step's timeout for a wire message of `size` bytes: TIMEOUT_S + 1 s per 100 KB, capped."""
+    return min(DATA_TIMEOUT_MAX_S, TIMEOUT_S + max(0, int(size)) / DATA_BYTES_PER_S)
+
+
+class _Progress:
+    """MONTHLY-REPORT-EMAIL-2650 (review 1): how far one SMTP session got. smtplib sends the whole message and reads the final answer inside
+    one call (`SMTP.data`), so the client's own `data` and `send` are wrapped: the DATA step gets its size-aware timeout, and `handed` turns
+    True once the message with its closing dot was written to the socket. From then on a timeout or a reset means "may have left"; before
+    it (the upload broke) the server cannot have taken the message - it never saw the closing dot."""
+
+    def __init__(self, client: Any, deadline: float | None) -> None:
+        self.handed = False
+        self._in_data = False
+        real_data, real_send = client.data, client.send
+
+        def data(msg: Any) -> Any:
+            _arm(client, deadline, data_timeout(len(msg)))
+            self._in_data = True
+            try:
+                return real_data(msg)
+            finally:
+                self._in_data = False
+
+        def send(s: Any) -> Any:
+            out = real_send(s)
+            if self._in_data and isinstance(s, (bytes, bytearray)) and bytes(s[-5:]) == b"\r\n.\r\n":
+                self.handed = True  # the message and its closing dot are with the server; only its answer is still to come
+            return out
+
+        client.data = data
+        client.send = send
 
 
 def smtp_send(cfg: MailConfig, to: str, r: Rendered, deadline: float | None = None) -> None:
@@ -713,6 +785,7 @@ def smtp_send(cfg: MailConfig, to: str, r: Rendered, deadline: float | None = No
     client: smtplib.SMTP | None = None
     stage = "connect"
     ok = False
+    progress: _Progress | None = None
     try:
         pins: tuple[str, ...] = ()
         if not ALLOW_LOOPBACK_HOST:
@@ -744,6 +817,7 @@ def smtp_send(cfg: MailConfig, to: str, r: Rendered, deadline: float | None = No
             client.login(cfg.user, cfg.password or "")
         stage = "send"
         _arm(client, deadline)
+        progress = _Progress(client, deadline)
         client.send_message(msg, from_addr=cfg.sender, to_addrs=[to])
         ok = True
     except MailError:
@@ -752,7 +826,9 @@ def smtp_send(cfg: MailConfig, to: str, r: Rendered, deadline: float | None = No
         if isinstance(exc, (KeyboardInterrupt, SystemExit)):
             raise
         kind, transient = classify(exc, stage)
-        raise MailError(kind, transient) from None
+        # review 1: no answer after the whole message was written (a timeout, a reset) = it may have left; an answer is definite
+        left = progress is not None and progress.handed and not isinstance(exc, smtplib.SMTPResponseException)
+        raise MailError(kind, transient, may_have_left=left) from None
     finally:
         if client is not None:
             try:

@@ -436,6 +436,45 @@ def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return None
 
 
+def _self_heal_check(settings: Settings, conn: sqlite3.Connection, ha_only: bool) -> dict[str, Any] | None:
+    # SELF-HEAL-2660: the automatic camera restart - shown only while it is on (off, the default, has nothing to say), with its counts; a
+    # warning when a camera did not come back, when the tickets module is on without a department for its tickets, or when no supported
+    # recorder allows changes. No device I/O.
+    if ha_only:
+        return None
+    from . import self_heal
+    from .tickets import access as taccess, store as tstore
+    from .timeutil import parse_utc, site_zone
+
+    cfg = self_heal.read_settings(conn)
+    if not cfg["enabled"]:
+        return None
+    clk = self_heal.clock_now()
+    s = self_heal.summary(conn, clk)
+    recs = sorted({str(r[0] or "nvr-1") for r in conn.execute("SELECT DISTINCT recorder_id FROM cameras WHERE enabled = 1 AND channel IS NOT NULL "
+                                                                "AND COALESCE(recorder_id, '') <> 'standalone'").fetchall()})
+    able = any(sup and writes for sup, writes, _v in (self_heal.recorder_caps(settings, rid) for rid in recs))
+    dept = cfg["ticket_department_id"]
+    no_dept = taccess.module_on(conn) and (not dept or not (tstore.department(conn, dept) or {}).get("active"))
+    paused = self_heal.paused_recorders(conn, recs, clk)
+    names = {str(r[0]): str(r[1] or r[0]) for r in conn.execute("SELECT id, name FROM recorders").fetchall()} if paused else {}
+    zone = site_zone(conn)
+    local = lambda iso: (parse_utc(iso).astimezone(zone).strftime("%H:%M") if iso else "")  # noqa: E731
+    clock = self_heal.clock_state(clk.now)
+    slow, interval, minutes = self_heal.readings_slow(conn, cfg)
+    detail = cat(t("health.self_heal.detail", attempts=s["attempts_24h"], recovered=s["recovered_24h"], waiting=s["watching"] + s["rebooting"]),
+                 t("health.self_heal.escalated", n=s["escalated"]) if s["escalated"] else "", t("health.self_heal.no_department") if no_dept else "",
+                 "" if able else t("health.self_heal.no_writes"),
+                 *(t("health.self_heal.paused", name=names.get(p["id"], p["id"]), until=local(p["until"]), n=p["streak"]) for p in paused),
+                 t("health.self_heal.clock_behind", until=local(clock["behind_until"])) if clock["behind_until"] else
+                 (t("health.self_heal.clock_jump") if clock["jump_at"] else ""),
+                 t("health.self_heal.slow_readings", interval=interval, minutes=minutes) if slow else "")
+    status = "warn" if (s["escalated"] or no_dept or not able or paused or clock["behind_until"] or clock["jump_at"]) else "ok"
+    return _check("self_heal", t("health.self_heal.label"), status, detail, enabled=True, **s, no_department=bool(no_dept), can_restart=able,
+                  paused_recorders=[p["id"] for p in paused], clock_jump=bool(clock["jump_at"]), clock_behind=bool(clock["behind_until"]),
+                  slow_readings=slow)
+
+
 def _secret_options_check() -> dict[str, Any] | None:
     # 2.6.3 transitional (delta review S-1): a former secret option still holds a value in the add-on configuration (names only)
     from . import secrets_store
@@ -484,6 +523,76 @@ def _colour_check(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any
     return _check("video_colour", t("health.colour.label"), "warn", detail, streams=streams, reasons=reasons)
 
 
+def _wiskey_requirements_check(settings: Settings) -> dict[str, Any] | None:
+    """HA-2701-READY-2640: the installed WisKey integration declares requirements (its manifest.json) that the running platform's own
+    packages break - Home Assistant 2027.1 pins `cryptography` 51.0.1 while WisKey 2.0.1-rc.10 asks for `<51` (services/ha_requirements.py).
+    A WARNING (orange, HEALTH-WARN-2620, owner: never a permanent top banner for a non-blocking issue): the rest of the system works,
+    only WisKey does not load. Shown only when both facts are readable (the config folder is mapped and WisKey is installed; the
+    platform's version is known) and a known pin is broken; never a device call, never a platform call. Advance warning: when the running
+    version is fine but the next known release's pin breaks the installed requirements, the same check says "do not upgrade" (`when: next`);
+    the running-version problem (`when: now`) wins when both apply."""
+    from . import ha_requirements, wiskey_package
+
+    try:
+        cfg = wiskey_package.ha_config_dir()
+        ha = ha_sync.STATE.ha_version
+        if cfg is None or ha_requirements.ha_key(ha) is None:
+            return None
+        target = wiskey_package.target_dir(cfg)
+        reqs = wiskey_package.read_installed_requirements(target)
+        found = ha_requirements.conflicts(reqs, ha)
+        ahead = None if found else ha_requirements.advance_conflicts(reqs, ha)  # the running version's problem wins over the advance one
+        version = wiskey_package.read_installed_version(target) or "?"
+    except Exception:  # noqa: BLE001 - the report never fails because of this reading
+        return None
+    if not found and not ahead:
+        return None
+    if ahead:
+        found = ahead["conflicts"]
+    items = [t("health.wiskey_req.item", package=f["package"], requirement=f["requirement"], pin=f["pin"]) for f in found]
+    if ahead:
+        # HA-2701-READY-2640 (advance warning): the running version still loads WisKey; the NEXT known release will not - do not upgrade
+        detail = join(" · ", [t("health.wiskey_req.next_meaning", next=ahead["version"]), join(", ", items)])
+        return _check("wiskey_requirements", t("health.wiskey_req.label"), "warn", detail, when="next", next_version=ahead["version"], conflicts=found,
+                      ha_version=ha, wiskey_version=version)
+    actions = [t("health.wiskey_req.action", package=f["package"], pin=f["pin"]) for f in found]
+    detail = join(" · ", [t("health.wiskey_req.meaning", version=version, ha=ha), join(", ", items), *actions])
+    return _check("wiskey_requirements", t("health.wiskey_req.label"), "warn", detail, when="now", conflicts=found, ha_version=ha, wiskey_version=version)
+
+
+def _recording_proof_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """RECORDING-PROOF-2640: the newest night's recording proof (stored results, no device call) - a WARNING (orange) while a camera has a gap
+    or keeps fewer days than its target; shown only while the check is on and has cameras."""
+    from . import recording_proof
+
+    try:
+        c = recording_proof.summary_counts(conn)
+    except Exception:  # noqa: BLE001 - the report never fails because of the recording proof
+        return None
+    if not c or not c["cameras"]:
+        return None
+    return _check("recording_proof", t("health.recproof.label"), "warn" if c["warn"] else "ok",
+                  t("health.recproof.detail", cameras=c["cameras"], gap=c["gap"], below=c["below"], unknown=c["unknown"]), **c)
+
+
+def _warranty_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """SITE-HANDOVER-2640: a WARNING (orange, never the banner) while a device in the equipment register has a warranty that ends within
+    `handover.warranty_notice_days` local days (0 = off). Shown only when there is something to say; never a device call."""
+    from . import equipment_register, site_handover
+
+    try:
+        days = site_handover.number(conn, "handover.warranty_notice_days")
+        soon = equipment_register.warranty_soon(conn, days)
+    except Exception:  # noqa: BLE001 - the health report never fails because of the register
+        return None
+    if not soon:
+        return None
+    first = soon[0]
+    when = f'{first["warranty_until"][8:10]}.{first["warranty_until"][5:7]}.{first["warranty_until"][:4]}'
+    return _check("warranty", t("handover.health.label"), "warn", t("handover.health.detail", n=len(soon), days=days, first=first["name"], date=when),
+                  items=len(soon), days=days)
+
+
 def _worst(checks: list[dict[str, Any]]) -> str:
     worst = "ok"  # "off" (not part of this installation) never lowers the overall status
     for c in checks:
@@ -506,7 +615,8 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _event_checks(settings, conn, ha_only)
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
-    for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn)):
+    for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
+                  _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only)):
         if extra:
             checks.append(extra)
     health_levels.add_levels(checks)  # HEALTH-WARN-2620: `level` (ok | warning | error) beside every status
@@ -629,6 +739,14 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
         n = len({f["camera_id"] for f in colour})
         off = any(f["reason"] == "off" for f in colour)
         items.append({"id": "video_colour", "status": "warn", "label": t("health.sum.video_colour_off" if off else "health.sum.video_colour", n=n)})
+    from . import recording_proof
+
+    try:  # RECORDING-PROOF-2640: a warning (orange), never the banner; its own notification source, not system.health
+        rproof = recording_proof.summary_counts(conn)
+    except Exception:  # noqa: BLE001 - the summary never fails because of the recording proof
+        rproof = None
+    if rproof and rproof["warn"]:
+        items.append({"id": "recording_proof", "status": "warn", "label": t("health.sum.recording_proof", n=rproof["warn"])})
     worst = "ok"
     for it in items:
         if it["status"] == "error":

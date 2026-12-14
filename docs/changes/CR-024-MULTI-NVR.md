@@ -236,6 +236,24 @@ screens, `tsc --noEmit`.
   are new rows while the old ones stay `nvr-1`, disabled, and the wizard step is `done`; no serial or an untested save = a new id;
   an edit of an active `nvr-1` is unchanged).
 
+### 7.4 Amendment (owner decision 2026-12-12, SITE-HANDOVER-2640): device serials are stored in the equipment register
+
+Owner, 2026-12-12, approving SITE-HANDOVER-2640: "תאשר שמירה של המספרים הסידוריים במערכת, זה מאושר" (approve storing the serial
+numbers in the system - approved). This amends section 2.1 ("keyed hash, never the serial") and 7.3 ("never stored, logged or
+returned") **for the equipment register only**:
+
+- The serial Arx already reads from a device on its existing read-only paths is stored in `equipment_register.device_serial`, with
+  the read time in `device_serial_at` (migration 0234): the Hikvision recorder's `/ISAPI/System/deviceInfo` `serialNumber`, the
+  camera behind a Hikvision channel (`InputProxy/channels` `sourceInputPortDescriptor/serialNumber`), and the Provision-ISR
+  recorder's `GetDeviceInfo` `<sn>`. No new device request and no device write: discovery stores what it already reads.
+- A serial typed by the installer stays possible and wins over the device's (`serial_source` = `typed` | `device`); the screen shows
+  which one is in use and when the device value was read.
+- Unchanged: `device_fingerprint` stays the keyed hash used for identity; the serial is never logged and never written to the audit
+  log (an audit row says only that a typed serial was set / changed / cleared); it is answered only to a caller with
+  `system.configure`; the handover PDF prints it under the per-copy switches (`handover.serial_installer` on,
+  `handover.serial_customer` off); test fixtures use obviously fake serials only (`FAKESERIAL0001`, `DEMO-...`).
+- Every other surface (connection test answers, `GET /recorders`, discovery answers, logs) still never carries a serial.
+
 ---
 
 ## סיכום בעברית
@@ -257,3 +275,8 @@ screens, `tsc --noEmit`.
 ניגון מצלמה בודדת מכל מקליט עובד); מתאם Provision-ISR (ה־API שלו עוד לא זמין); הרשאה בהיקף "מקליט" (ההרשאות
 הרלוונטיות שמורות למנהל המערכת בלבד); החלה ללא הפעלה מחדש (החלטת בעלים); תקציב צפייה חיה לכל מקליט; אזור זמן נפרד
 למקליט בחיפוש הקלטות ובניגון (נשמר ומשמש לזרם האירועים בלבד, עד בדיקה על מקליט אמיתי באזור אחר).
+
+**תיקון לפי החלטת הבעלים (12.12.2026, SITE-HANDOVER-2640):** הבעלים אישר לשמור במערכת את המספרים הסידוריים שהמערכת כבר קוראת
+מהמכשירים (מקליט ומצלמות Hikvision, מקליט Provision-ISR), בפנקס הציוד בלבד, עם זמן הקריאה. מספר שהמתקין מקליד גובר על מספר
+מהמכשיר, והמסך מציין איזה מהם בשימוש. המספר לא נכתב ליומן ולא ליומן הביקורת, מוצג רק למי שמורשה להגדיר את המערכת, ובדוח
+המסירה מודפס לפי ההגדרה של כל עותק (עותק המתקין: כן, עותק הלקוח: לא). החתימה המוצפנת לזיהוי המכשיר נשארת כפי שהייתה.

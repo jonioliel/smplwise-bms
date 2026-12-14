@@ -4,6 +4,7 @@ import '../components/sw-icon';
 import { describeError } from '../api/client';
 import { attendeesApi, type AttendeesApi, type AttendeesView, type InviteStatus } from '../api/calendar-attendees';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { calHooks } from './ctx';
 import { tr } from '../i18n/msg/calendars';
 import './attendee-picker';
@@ -21,6 +22,7 @@ import { errLineStyles, hostBlockStyles } from '../styles/fragments';
  */
 @customElement('cal-attendees-section')
 export class CalAttendeesSection extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, css`
     ${hostBlockStyles}
     .sec { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 14px; align-items: start; }
@@ -163,6 +165,7 @@ export class CalAttendeesSection extends LitElement {
  */
 @customElement('cal-quick-attendees')
 export class CalQuickAttendees extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, css`
     ${hostBlockStyles}
     .tg { display: flex; align-items: center; gap: 8px; inline-size: 100%; min-block-size: 32px; padding: 0; border: 0; background: transparent; font: inherit;

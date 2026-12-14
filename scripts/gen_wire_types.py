@@ -67,6 +67,8 @@ FAMILIES: dict[str, tuple[str, tuple[str, ...]]] = {
     "CameraDiscovery": ("wire-camera-discovery.ts", ("camera_discovery",)),  # ONVIF-API-2500
     # RFQ-FIX6-2580 (R6RA-01): only `GET /tickets/rfqs/counts` is modelled so far; the other routes stay on the ratchet
     "TicketsRfq": ("wire-tickets-rfq.ts", ("tickets_rfq",)),
+    # MONTHLY-REPORT-EMAIL-2650: the building report's delivery card (GET/PUT delivery, the test send, the month retry); the other routes stay on the ratchet
+    "Insights": ("wire-insights.ts", ("insights",)),
 }
 
 IDENT = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*$")
@@ -104,6 +106,7 @@ FAMILIES_D: dict[str, tuple[str, tuple[str, ...]]] = {
     "CalendarAttendees": ("wire-calendar-attendees.ts", ("calendar_attendees",)),
     "CameraImageHealth": ("wire-camera-image-health.ts", ("camera_image_health",)),
     "CameraSuggest": ("wire-camera-suggest.ts", ("camera_suggest",)),
+    "RecordingProof": ("wire-recording-proof.ts", ("recording_proof", "recording_certificate")),  # RECORDING-PROOF-2640, RECORDING-CERT-2650
     "DeviceKeys": ("wire-device-keys.ts", ("device_keys",)),  # MFA-DEVICEKEY-2490
     "DeviceLayouts": ("wire-device-layouts.ts", ("device_layouts",)),
     "PushApproval": ("wire-push-approval.ts", ("push_approval",)),  # MFA-T095-REST-2530
@@ -116,6 +119,7 @@ FAMILIES_D: dict[str, tuple[str, tuple[str, ...]]] = {
     "Health": ("wire-health.ts", ("health",)),
     "HomeGaps": ("wire-home-gaps.ts", ("home_gaps",)),
     "Unmapped": ("wire-unmapped.ts", ("setup",)),  # UNMAPPED-2610: the found-but-not-mapped routes of routers/setup.py
+    "SiteHandover": ("wire-site-handover.ts", ("site_handover",)),  # SITE-HANDOVER-2640: the handover report and the equipment register
     "HomeInterface": ("wire-home-interface.ts", ("home_interface",)),
     "HomeV3": ("wire-home-v3.ts", ("home_v3",)),
     "HomeWallEvents": ("wire-home-wall-events.ts", ("home_wall_events",)),
@@ -127,6 +131,7 @@ FAMILIES_D: dict[str, tuple[str, tuple[str, ...]]] = {
     "NvrPrivacy": ("wire-nvr-privacy.ts", ("nvr_privacy",)),
     "NvrWrite": ("wire-nvr-write.ts", ("nvr_write",)),
     "RecorderReboot": ("wire-recorder-reboot.ts", ("recorder_reboot",)),  # BULK-REBOOT-2631: bulk camera reboot / recorder reboot
+    "SelfHeal": ("wire-self-heal.ts", ("self_heal",)),  # SELF-HEAL-2660: self-healing cameras (policy, history, one camera)
     "Occupancy": ("wire-occupancy.ts", ("occupancy",)),
     "OfflineField": ("wire-offline-field.ts", ("offline_field",)),
     "Partner": ("wire-partner.ts", ("partner",)),
@@ -147,6 +152,7 @@ FAMILIES_D: dict[str, tuple[str, tuple[str, ...]]] = {
     "Storage": ("wire-storage.ts", ("storage",)),
     "TicketsAdminSettings": ("wire-tickets-admin-settings.ts", ("tickets_admin_settings",)),
     "Transit": ("wire-transit.ts", ("transit",)),
+    "ViewingReport": ("wire-viewing-report.ts", ("viewing_report",)),  # VIEWING-REPORT-2640: the camera viewing report
 }
 FAMILIES.update(FAMILIES_D)
 
@@ -178,6 +184,8 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "IntercomMedia": ("wire-intercom-media.ts", ("intercom_media",)),
     "Quiet": ("wire-quiet.ts", ("quiet",)),
     "Settings": ("wire-settings.ts", ("settings",)),
+    "ShiftHandover": ("wire-shift-handover.ts", ("shift_handover",)),  # SHIFT-HANDOVER-2640: write, acknowledge, history, settings
+    "ShiftSummary": ("wire-shift-summary.ts", ("shift_summary",)),  # SHIFT-HANDOVER-2640: the CR-SHIFT114 summary, now read by a screen
     "VideoServices": ("wire-video-services.ts", ("video_services",)),  # RELEASE-2590-ALL: the WEBRTC-REACH-2590 route
     "WiskeyInstallerClock": ("wire-wiskey-installer-clock.ts", ("wiskey_installer_clock",)),
     "WiskeyInstallerLifecycle": ("wire-wiskey-installer-lifecycle.ts", ("wiskey_installer_lifecycle",)),

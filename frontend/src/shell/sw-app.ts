@@ -58,7 +58,8 @@ import '../xsection/sw-fire-bar'; // 2.29.0: the alarm bar (off unless the optio
 import '../components/sw-incoming-call'; // WISKEY-INBOUND-CALLS-2382: the incoming door-station call banner (off unless its setting is on)
 import { setXsOptions, xsOptions } from '../xsection/xs-options'; // CR-SHELL-LAZY-2436: the options only, not the cross-section model
 import { classifyDevice, classifyOptionsFor, readDeviceEnv, wallModeFor, watchDeviceClass } from '../wall/device-class';
-import { incidentState, onIncidentState, startIncidents } from '../incidents/store';
+import { incidentState, jumpNow, onIncidentState, pendingJump, startIncidents } from '../incidents/store';
+import { startShift } from '../shift/store';
 import { it as incText } from '../i18n/incidents';
 import { tr } from '../i18n/msg/shell';
 import { setReadinessChip } from '../api/readiness';
@@ -94,6 +95,7 @@ import { refreshWaterVisibility } from '../water/access'; // CR-WATER78: the wat
 import { refreshGeneratorVisibility } from '../generator/access'; // CR-031: the generator tab under תשתיות
 import { onTicketNames, setTicketNames } from '../tickets/naming'; // CR-038 D33: the tickets module's configurable name
 import { isTicketId } from '../tickets/ticket-id'; // ENTRY-DIET-2610: not tickets/model (its dictionaries stay out of the entry chunk)
+import { offeredReadinessTabs, readinessTabOf } from './readiness-route'; // SITE-HANDOVER-TABS-2640
 import { can, canNav, isApi, loadSession, onRemote, onSession, watchPermissions, type Session } from '../api/session';
 import { nvrLessHint } from '../api/camera-visibility'; // EVIDENCE-CAMERAS-2412: the no-NVR panel with cameras without a recorder
 import { SENSOR_LABEL } from '../api/presence'; // CR-027: the names of the sensors a required-sensors gate names
@@ -251,6 +253,8 @@ export class SwApp extends LitElement {
         'rail main';
       block-size: 100dvh;
       background: var(--sw-bg);
+      /* WALL-PERF-2640: what lies behind the screens - a wall tile's corner caps repaint it; a skin that paints another canvas says so */
+      --sw-tile-backdrop: var(--sw-bg);
     }
     :host([data-kiosk]) {
       display: block;
@@ -858,6 +862,13 @@ export class SwApp extends LitElement {
       animation: sw-evpulse 1.6s ease-in-out infinite;
     }
     @keyframes sw-evpulse { 50% { opacity: .35; } }
+    /* ALARM-PROCEDURE-2660 RM3: while a jump of this station waits, the pill is a button "אירוע חדש · מעבר". The corner's own keys
+       (.float button: 28 / 44 px wide, grey wash on hover and press) must not shape it: it keeps the pill's width and red. On the phone
+       there is no room beside the corner (the page's switch starts there), so it keeps the dot like the other pill; its name is the label. */
+    .float button.evpill { inline-size: auto; border: 0; font-family: inherit; cursor: pointer; }
+    .float button.evpill:hover,
+    .float button.evpill:active { background: var(--sw-danger); color: var(--sw-text-inverse); filter: brightness(0.92); }
+    .float button.evpill:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     @media (max-width: 767px) {
       .float .evpill span { display: none; }
       .float .evpill { padding: 0 10px; }
@@ -2071,6 +2082,7 @@ export class SwApp extends LitElement {
       wireCalendars(); // CALENDARS-UI-2310: the module asks GET /calendar/module on every session (OFF in the navigation until it answers)
       setTicketNames(s.me?.modules?.tickets_name);
       startIncidents(s.mode === 'api' && !!s.me?.modules?.incidents); // CR-LIVEEVENT100: the open-incident pill / dots (OFF by default, the static demo too)
+      startShift(s.mode === 'api' && !!s.me?.modules?.shift, canNav('reports.shift')); // SHIFT-HANDOVER-2640: the tab and its dot (OFF by default, never in the demo)
       setReadinessChip(s.mode === 'api' ? s.me?.readiness : null); // CR-READY96: the score chip on the settings entry (configure holders only)
       // TKFIX260 (review A F13): the setup-hint dismissal is one user's - a sign-out or another user on this tab starts clean
       if (resetOnboardingFor(s.mode === 'api' ? s.me?.user.id ?? null : null) && this.sysStarted) void loadOnboardingDismissal(); // DOCS-ONBOARDING-2530: the same per-user rule
@@ -2838,7 +2850,10 @@ export class SwApp extends LitElement {
     const open = this.searchOpen && !!this.searchQ.trim();
     const incidents = incidentsOpen();
     const latest = incidentState().latest_id;
-    const pill = incidents && !this.gated
+    const jumpTo = pendingJump(); // ALARM-PROCEDURE-2660 RM3: a held-back jump of this station - one tap goes
+    const pill = incidents && !this.gated && jumpTo
+      ? html`<button type="button" class="evpill" data-incident-pill data-incident-jump=${jumpTo} aria-label=${incText('jumpPill')} @click=${() => jumpNow()}><i aria-hidden="true"></i><span>${incText('jumpPill')}</span></button>`
+      : incidents && !this.gated
       ? html`<a class="evpill" data-incident-pill href=${incidents === 1 && latest ? `#/investigate/incidents/${encodeURIComponent(latest)}` : '#/investigate/incidents'}
           aria-label=${incidents === 1 ? incText('activeAria', { title: incidentState().latest_title ?? '' }) : incText('activePillN', { n: incidents })}><i aria-hidden="true"></i><span>${incidents === 1 ? incText('activePill') : incText('activePillN', { n: incidents })}</span></a>`
       : nothing;
@@ -2949,6 +2964,7 @@ export class SwApp extends LitElement {
       case 'live':
         if (s[1] === 'wall') return html`<live-wall .cameras=${r.params.get('cameras') ?? ''} .fromMap=${r.params.get('from') === 'map'} .savedView=${r.params.get('view') ?? ''}></live-wall>`;
         if (s[1] === 'views') return html`<live-views></live-views>`;
+        if (s[1] === 'shift') return html`<live-shift></live-shift>`; // SHIFT-HANDOVER-2640
         if (s[1] === 'cameras') return html`<live-camera .cameraId=${s[2] ?? 'cam-1'}></live-camera>`;
         return this.snapshotHidden() ?? html`<live-overview></live-overview>`;
       case 'investigate':
@@ -2970,10 +2986,15 @@ export class SwApp extends LitElement {
         if (s[1] === 'rules') return html`<investigate-rules .initialTab=${r.params.get('tab') ?? ''}></investigate-rules>`;
         return html`<investigate-playback></investigate-playback>`;
       case 'system':
+        if (s[1] === 'audit' && s[2] === 'viewing') return html`<system-viewing-report></system-viewing-report>`; // VIEWING-REPORT-2640: דוח צפייה במצלמות
         if (s[1] === 'audit') return html`<system-audit></system-audit>`;
         if (s[1] === 'setup') return html`<system-setup></system-setup>`;
         if (s[1] === 'wizard') return html`<system-wizard></system-wizard>`;
-        if (s[1] === 'readiness') return html`<system-readiness></system-readiness>`; // הגדרות › מוכנות (CR-READY96)
+        // הגדרות › מוכנות ומסירה: the readiness (CR-READY96) and the handover (SITE-HANDOVER-2640) are the two tabs of one row (SITE-HANDOVER-TABS-2640)
+        if (s[1] === 'readiness') {
+          return readinessTabOf(r.params.get('tab'), offeredReadinessTabs(this.session.mode === 'api', canNav)) === 'handover'
+            ? html`<system-handover></system-handover>` : html`<system-readiness></system-readiness>`;
+        }
         if (s[1] === 'onboarding') return html`<system-onboarding></system-onboarding>`; // DOCS-ONBOARDING-2530: תחילת עבודה (T071)
         if (s[1] === 'wiskey-validation') return html`<system-wiskey-validation></system-wiskey-validation>`; // WISKEY-LIVE-VALIDATION-2390: הגדרות › בדיקת קבלה לעמדות
         if (s[1] === 'security') return html`<system-security .sub=${s[2] ?? ''} .panelId=${r.params.get('panel') ?? ''}></system-security>`;

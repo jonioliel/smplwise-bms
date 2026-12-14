@@ -58,7 +58,12 @@ _NUM: dict[str, dict[str, tuple[float, float, float]]] = {
 _INTS = {"before_s", "after_s", "min_open_s", "empty_after_min", "min_waste_min", "night_min_min", "baseline_weeks", "min_run_s"}
 RUNS_MODES = ("report_readers", "generator_viewers", "off")  # who sees the generator run counts in the report (owner answer 262: report readers, editable)
 WASTE_DOMAINS = ("light", "climate", "fan", "switch")
-SECTIONS = ("summary", "tickets", "energy", "elevators", "generator", "temperature", "doors", "cameras", "waste")
+SECTIONS = ("summary", "tickets", "costs", "energy", "water", "elevators", "generator", "temperature", "doors", "incidents", "cameras", "uptime",
+            "recording", "waste")  # recording: RECORDING-PROOF-2640 (a new section of 2.64.0, not in LEGACY_SECTIONS - MONTHLY-REPORT-EMAIL-2650 note 7)
+# MONTHLY-REPORT-EMAIL-2650: the sections of the report before 2.64.0. A document saved before then lists only these, so a section added
+# later is not in its list although nobody ever left it out: `load` adds it (see KNOWN_KEY). Never edit this tuple.
+LEGACY_SECTIONS = ("summary", "tickets", "energy", "elevators", "generator", "temperature", "doors", "cameras", "waste")
+KNOWN_KEY = "insights.report.known_sections"  # the sections the installation's saved list was chosen from (written with every save)
 
 
 class Invalid(ServiceInvalid):
@@ -156,9 +161,14 @@ def validate(doc: Any, conn: sqlite3.Connection | None = None) -> dict[str, Any]
     if out["waste"]["night_from"] == out["waste"]["night_to"]:
         fields.append("waste.night_to")
     r = doc.get("report", {})
-    if not isinstance(r, dict) or set(r) - {"sections", "generator_runs"}:
+    if not isinstance(r, dict) or set(r) - {"sections", "generator_runs", "known"}:
         fields.append("report")
     else:
+        if "known" in r:  # review 11: the sections the saving client listed (`save` keeps the state of a section it did not know)
+            if not isinstance(r["known"], list) or len(r["known"]) > 64 or any(not isinstance(s, str) for s in r["known"]):
+                fields.append("report.known")
+            else:
+                out["report"]["known"] = [s for s in SECTIONS if s in r["known"]]
         if "generator_runs" in r:
             if r["generator_runs"] not in RUNS_MODES:
                 fields.append("report.generator_runs")
@@ -180,13 +190,48 @@ def load(conn: sqlite3.Connection) -> dict[str, Any]:
     if not raw:
         return code_defaults()
     try:
-        return validate(json.loads(raw))
+        doc = validate(json.loads(raw))
     except (ValueError, TypeError):
         return code_defaults()
+    added = new_sections(conn)
+    if added:  # MONTHLY-REPORT-EMAIL-2650: a section the saved list was not chosen from is in the report until someone leaves it out
+        doc["report"]["sections"] = [s for s in SECTIONS if s in doc["report"]["sections"] or s in added]
+    return doc
+
+
+def known_sections(conn: sqlite3.Connection) -> list[str]:
+    """The sections the installation's saved report list was chosen from. Never saved, or an unreadable mark: the pre-2.64.0 set, so a new
+    section is never silently dropped (and never silently mailed: insights_delivery.delivery_sections)."""
+    try:
+        raw = get_setting(conn, KNOWN_KEY, None)
+        known = json.loads(raw) if raw else list(LEGACY_SECTIONS)
+    except (ValueError, TypeError, sqlite3.Error):
+        known = list(LEGACY_SECTIONS)
+    if not isinstance(known, list):
+        known = list(LEGACY_SECTIONS)
+    return [s for s in SECTIONS if s in known]
+
+
+def new_sections(conn: sqlite3.Connection) -> list[str]:
+    """The sections added to the code after the installation's report list was last saved (none before anything was saved: the code
+    default already holds every section). An unreadable mark reads as the pre-2.64.0 set, so a new section is never silently dropped."""
+    known = known_sections(conn)
+    return [s for s in SECTIONS if s not in known]
 
 
 def save(conn: sqlite3.Connection, doc: dict[str, Any]) -> None:
+    """Store the validated document. Review 11: `report.known` = the sections the saving client listed; a client that does not send it is
+    older than the field and knew the pre-2.64.0 sections. A section the client did not know keeps the state it has now (it was not on that
+    screen, so nobody chose it out) and stays "new" - only a client that listed it makes it known."""
+    doc = {**doc, "report": dict(doc["report"])}
+    client_known = doc["report"].pop("known", None)
+    knew = set(LEGACY_SECTIONS if client_known is None else client_known)
+    if knew != set(SECTIONS):
+        now = set(load(conn)["report"]["sections"])
+        doc["report"]["sections"] = [s for s in SECTIONS if (s in doc["report"]["sections"] if s in knew else s in now)]
+    known = set(known_sections(conn)) | knew
     set_setting(conn, SETTINGS_KEY, json.dumps(doc, ensure_ascii=False, sort_keys=True))
+    set_setting(conn, KNOWN_KEY, json.dumps([s for s in SECTIONS if s in known]))
 
 
 def switch_on(conn: sqlite3.Connection, key: str) -> bool:

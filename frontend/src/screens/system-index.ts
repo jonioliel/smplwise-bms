@@ -3,6 +3,8 @@ import { tt } from '../tickets/text';
 import { tr } from '../i18n/msg/system-b';
 import type { IconName } from '../components/sw-icon';
 import type { RouteState } from '../router';
+import { hot } from '../i18n/handover'; // SITE-HANDOVER-2640: the handover row's label
+import { vrt } from '../i18n/viewing-report'; // VIEWING-REPORT-2640: the viewing report row's label
 
 /**
  * SET-polish (2026-10-10): the index of the settings - every destination an administrator can reach under הגדרות, grouped the
@@ -30,6 +32,9 @@ export interface SettingsEntry {
   /** SMALL-UI-BUGS-2343: the screen draws its own tab strip, so its sub-entries are search results only - the column never unfolds them
    * under it (a second, parallel tab strip); while the user is on one of them the column marks this entry. */
   ownTabs?: boolean;
+  /** SITE-HANDOVER-TABS-2640: more top-level tabs that also offer this entry (a screen whose tabs are separate settings tabs of the shell:
+   * the entry is offered while any of them is). */
+  alsoTabs?: string[];
 }
 
 export interface SettingsGroup {
@@ -85,6 +90,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { tab: 'security', label: tr('מסכות פרטיות'), href: '#/system/security/privacy-masks', sub: true, keywords: 'מסכה פרטיות privacy mask כיסוי אזור', keywordsEn: 'privacy masks mask cover area' },
       { tab: 'security', label: tr('מצב אירוע חי'), href: '#/system/security/incidents', sub: true, keywords: 'אירוע חי אירוע פעיל איחוד מצלמות חיות נקודה אדומה שעון שמירה incident', keywordsEn: 'live incident mode active incident one tap cameras doors red dot clock retention' },
       { tab: 'audit', label: tr('אודיט'), href: '#/system/audit', keywords: 'יומן מי עשה מה request_id', keywordsEn: 'audit log who did what request_id trail' },
+      { tab: 'audit', get label() { return vrt('title'); }, href: '#/system/audit/viewing', sub: true, keywords: 'צפייה מי צפה מצלמה לייב הקלטה ייצוא זמן צפייה דוח csv pdf', keywordsEn: 'viewing report who watched camera live recording playback export watching time csv pdf' }, // VIEWING-REPORT-2640
     ],
   },
   {
@@ -182,13 +188,17 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     // "system updates" / "infrastructure backup") still find them, as the rows still in that group are found by its label
     alias: tr('מערכת ותשתית'),
     entries: [
-      { tab: 'general', label: tr('בריאות ועבודות'), href: `${GEN}?tab=health`, keywords: 'דיאגנוסטיקה מצב רכיבים תור', keywordsEn: 'health and jobs diagnostics component status queue' },
+      { tab: 'general', label: tr('בריאות ועבודות'), href: `${GEN}?tab=health`, keywords: 'דיאגנוסטיקה מצב רכיבים תור אתחול אוטומטי מצלמה מנותקת', keywordsEn: 'health and jobs diagnostics component status queue self-healing automatic camera restart' },
       { tab: 'logs', label: tr('יומן חי'), href: '#/system/logs', keywords: 'יומן לוג לוגים שגיאות אזהרות חיפוש רכיב חי מנהל מערכת', keywordsEn: 'live log logs errors warnings search component system administrator' }, // LIVE-LOGS-2610 (the words inline, like the other rows: the screen's dictionary stays out of the entry chunk, RELEASE-2600-ALL)
       { tab: 'fleet-report', label: tr('דיווח בריאות'), href: '#/system/fleet-report', keywords: 'דוח יומי smplwise fleet צי קוד רישום חתימה שקט לא מדווחת מה נשלח', keywordsEn: 'health reporting daily report smplwise fleet code registration signature quiet not reporting what was sent' }, // CR-FLEET215 (readiness and demo mode: the readiness tab, READYFLEET-295)
       { tab: 'general', label: tr('גיבוי ושחזור'), href: `${GEN}?tab=backup`, keywords: 'backup restore שחזור קובץ zip ייבוא מערכת ישנה legacy', keywordsEn: 'backup restore file zip legacy import migration' },
       { tab: 'update', label: tr('עדכונים'), href: '#/system/update', keywords: 'גרסה update שדרוג', keywordsEn: 'updates version update upgrade' },
       { tab: 'wizard', label: tr('אשף התקנה'), href: '#/system/wizard', keywords: 'התקנה שלבים', keywordsEn: 'setup wizard installation steps' },
-      { tab: 'readiness', label: tr('מוכנות ההתקנה'), href: '#/system/readiness', keywords: 'ציון מסירה הדגמה demo בדיקות גיבוי מוכן', keywordsEn: 'installation readiness score handover demo checks backup ready' },
+      // SITE-HANDOVER-TABS-2640 (lead decision 13.12, per owner rule 402): the readiness and the handover report are the two tabs of ONE row,
+      // so this group stays 9 rows (room for 8 more). The row is offered with either tab (`alsoTabs`: a site administrator holds the report
+      // right, not system.configure, and the row opens on the handover tab for them); the handover tab is a search result under it.
+      { ownTabs: true, tab: 'readiness', alsoTabs: ['handover'], get label() { return hot('navRow'); }, href: '#/system/readiness', keywords: 'מוכנות ההתקנה ציון מסירה הדגמה demo בדיקות גיבוי מוכן דוח מסירה פנקס ציוד', keywordsEn: 'installation readiness score handover demo checks backup ready handover report equipment register' },
+      { tab: 'handover', get label() { return hot('title'); }, href: '#/system/readiness?tab=handover', sub: true, keywords: 'מסירה דוח מסירה קבלת אתר pdf חתימה לקוח מתקין פנקס ציוד אחריות מספר סידורי ספק חשבונית תאריך התקנה', keywordsEn: 'handover site acceptance report pdf signature customer installer equipment register warranty serial number supplier invoice install date' }, // SITE-HANDOVER-2640
       { tab: 'general', label: tr('תמיכה'), href: `${GEN}?tab=support`, keywords: 'לוגים חבילה', keywordsEn: 'support logs bundle diagnostics' },
       { tab: 'screens', label: tr('כל המסכים'), href: '#/screens', keywords: 'קטלוג מסכים', keywordsEn: 'all screens catalogue' },
     ],
@@ -202,7 +212,7 @@ export function visibleGroups(api: boolean, can?: (permission: string, installat
   const security = tabs.has('security') ? new Set(visibleTabs(SECURITY_SETTINGS_TABS, api, can).map((t) => t.id)) : new Set<string>();
   return SETTINGS_GROUPS.map((g) => ({
     ...g,
-    entries: g.entries.filter((e) => tabs.has(e.tab) && (e.tab !== 'security' || !e.sub || security.has(e.href.split('/').pop() ?? ''))),
+    entries: g.entries.filter((e) => (tabs.has(e.tab) || (e.alsoTabs ?? []).some((t) => tabs.has(t))) && (e.tab !== 'security' || !e.sub || security.has(e.href.split('/').pop() ?? ''))),
   })).filter((g) => g.entries.length);
 }
 
@@ -259,6 +269,7 @@ export function routeHref(r: RouteState | null): string {
     return tab && tab !== 'overlap' ? `#/system/calendars?tab=${tab}` : '#/system/calendars';
   }
   if (s[1] === 'security') return s[2] ? `#/system/security/${s[2]}` : '#/system/security';
+  if (s[1] === 'readiness') return p.get('tab') === 'handover' ? '#/system/readiness?tab=handover' : '#/system/readiness'; // SITE-HANDOVER-TABS-2640
   if (s[1] === 'access-control') return s[2] ? `#/system/access-control/${s[2]}` : '#/system/access-control'; // CR-036 S10 segments
   return `#/system/${s[1]}`;
 }

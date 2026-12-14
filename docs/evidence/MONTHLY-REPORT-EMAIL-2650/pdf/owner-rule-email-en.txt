@@ -1,0 +1,17 @@
+Monthly building report
+Month: 2026-09 · Example Tower
+
+Service requests: 42 opened · 38 closed · 6 open
+Service costs: ₪18,400 approved · ₪2,450 waiting for approval
+Electricity: 25,730 kWh · -6.8% vs previous month
+Elevators: 125 minutes down
+Generator: 3 alerts (0 critical) · 4 runs · 6.5 run hours
+Temperatures: 3 alarms · 2 h 40 min out of range
+Unexplained door openings: 4 unexplained of 412 openings
+Camera and recording health: 1284 conditions · 90 minutes
+Camera and recorder availability: 99.86% camera availability · 5 outages · Measured from 04.09.2026
+Nothing to report this month: Water, Incidents
+
+The full report is attached as a PDF.
+
+Sent automatically by Arx. Please do not reply to this message.

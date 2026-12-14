@@ -16,6 +16,7 @@ import {
 } from './connect-model';
 import { PROVIDER_LABEL } from './model';
 import { calCss } from './styles';
+import { PageLookController } from '../design/page-look';
 import { tr } from '../i18n/msg/calendars';
 
 /** What the dialog is for: connecting / re-authorising one provider, binding calendars of a connection, or the outgoing iCal feeds. */
@@ -38,6 +39,7 @@ const DETAIL_HE: Record<string, string> = { busy: tr('"תפוס" בלבד'), tit
  */
 @customElement('cal-connect-dialog')
 export class CalConnectDialog extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   static styles = [calCss, css`
     :host { display: contents; }
     .dlg { display: flex; flex-direction: column; gap: 12px; min-inline-size: 0; }

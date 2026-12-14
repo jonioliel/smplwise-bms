@@ -102,11 +102,22 @@ def note_in(n: dict[str, Any], lang: str) -> dict[str, Any]:
     return {**n, "title": title, "body": body, "place": place}
 
 
+# SELF-HEAL-2660: the resolve texts services/self_heal.FORGET_WHY gives besides the source's own ("המצלמה חזרה")
+RESOLVE_TEXT_EN: dict[str, str] = {
+    "האתחול האוטומטי של מצלמות כובה": "Automatic camera restart was turned off",
+    "המצלמה הוצאה מהאתחול האוטומטי": "The camera was left out of the automatic restart",
+    "המצלמה הוסרה או הושבתה": "The camera was removed or disabled",
+    "התקלה המשותפת הסתיימה": "The shared fault is over",  # camera.self_heal_mass (re-review M1)
+}
+
+
 def resolve_text_in(source: str | None, text: str | None, lang: str) -> str | None:
     """The resolve notice's text in `lang`: the source's English resolve text when the notice carries the source's own Hebrew resolve text
-    (or none); a text of its own stays as given."""
+    (or none); a known text of its own in English (RESOLVE_TEXT_EN); any other text stays as given."""
     if lang == DEFAULT_LANG or not source:
         return text
+    if text in RESOLVE_TEXT_EN:
+        return RESOLVE_TEXT_EN[text]
     s = policies.BY_KEY.get(source)
     if s is None or (text is not None and text != s.resolve_text):
         return text

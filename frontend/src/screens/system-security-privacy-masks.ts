@@ -630,7 +630,7 @@ export class SystemSecurityPrivacyMasks extends LitElement {
       box-shadow: inset -4px 0 0 var(--sw-accent); /* the start edge in RTL (offsets are physical) */
       font-weight: var(--sw-fw-bold);
     }
-    :host-context([dir='ltr']) .cam[aria-current='true'] {
+    :host(:dir(ltr)) .cam[aria-current='true'] {
       box-shadow: inset 4px 0 0 var(--sw-accent);
     }
     .cam[disabled] {
@@ -729,7 +729,7 @@ export class SystemSecurityPrivacyMasks extends LitElement {
       box-shadow: inset -4px 0 0 var(--sw-accent);
       font-weight: var(--sw-fw-bold);
     }
-    :host-context([dir='ltr']) .regions .pick[aria-pressed='true'] {
+    :host(:dir(ltr)) .regions .pick[aria-pressed='true'] {
       box-shadow: inset 4px 0 0 var(--sw-accent);
     }
     h3 {
@@ -879,7 +879,7 @@ export class SystemSecurityPrivacyMasks extends LitElement {
       font-weight: 800;
       letter-spacing: -0.01em;
     }
-    :host-context([dir='ltr']) sw-dialog .count {
+    :host(:dir(ltr)) sw-dialog .count {
       box-shadow: inset 4px 0 0 var(--sw-accent);
     }
     sw-dialog ul li {

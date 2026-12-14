@@ -3,7 +3,7 @@
  * "not included" rows, the places tree of the door / waste lists, and the settings form with the server's bounds. Unit-tested.
  */
 import { localeFor } from '../i18n/locale';
-import type { DoorItem, DoorsAnswer, InsightSettings, OmitReason, RangeId, ReportModel, SectionId, WasteAnswer, WasteItem } from '../api/insights';
+import type { DeliveryLogRow, DoorItem, DoorsAnswer, InsightSettings, OmitReason, RangeId, ReportModel, SectionId, WasteAnswer, WasteItem } from '../api/insights';
 import { ix, type IxKey, type IxLang } from '../i18n/insights';
 
 // ---------------------------------------------------------------- months
@@ -85,7 +85,9 @@ export function fmtChange(pct: number | null | undefined, lang: IxLang): string 
 
 // ---------------------------------------------------------------- the report
 
-export const REASON_ICON: Record<OmitReason, 'lock' | 'power' | 'layers'> = { not_permitted: 'lock', switch_off: 'power', module_off: 'layers' };
+export const REASON_ICON: Record<OmitReason, 'lock' | 'power' | 'layers' | 'minus'> = {
+  not_permitted: 'lock', switch_off: 'power', module_off: 'layers', no_data: 'minus', source_off: 'power', short_history: 'minus',
+};
 
 interface Figure {
   id: string;
@@ -111,7 +113,27 @@ export function reportFigures(model: ReportModel, lang: IxLang = model.lang): Fi
   if (out.length < 4 && d.generator?.runs) out.push({ id: 'genRuns', label: 'fGenRuns', value: fmtNum(d.generator.runs.runs), note: `${fmtNum(d.generator.runs.hours, 1)} ${ix('hoursShort', undefined, lang)}`, tone: 'muted' });
   else if (out.length < 4 && d.generator) out.push({ id: 'generator', label: 'fGenerator', value: fmtNum(d.generator.total), tone: d.generator.critical ? 'up' : 'muted' });
   if (out.length < 4 && d.cameras) out.push({ id: 'cameras', label: 'fCameras', value: fmtNum(d.cameras.events), tone: 'muted' });
+  // MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections fill what is left
+  if (out.length < 4 && d.water?.available && d.water.total_m3 !== undefined) {
+    const ch = d.water.change_pct;
+    out.push({ id: 'water', label: 'fWater', value: fmtNum(d.water.total_m3, 1), unit: 'm3', note: ch === null || ch === undefined ? undefined : fmtChange(ch, lang), tone: ch === null || ch === undefined ? undefined : ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted' });
+  }
+  if (out.length < 4 && d.incidents) out.push({ id: 'incidents', label: 'fIncidents', value: fmtNum(d.incidents.opened), note: ix('closedOf', { n: d.incidents.closed }, lang), tone: 'muted' });
+  if (out.length < 4 && d.uptime && d.uptime.avg_pct !== null) out.push({ id: 'uptime', label: 'fUptime', value: fmtPct(d.uptime.avg_pct), tone: d.uptime.avg_pct < 99 ? 'up' : 'muted' });
+  if (out.length < 4 && d.costs?.totals.length) {
+    const t = d.costs.totals[0];
+    out.push({ id: 'costs', label: 'fCosts', value: fmtMoney(t.approved_minor, t.currency), note: ix('pendingAmount', { v: fmtMoney(t.pending_minor, t.currency) }, lang), tone: 'muted' });
+  }
   return out.slice(0, 4);
+}
+
+/** Owner decision 13.12 (MONTHLY-REPORT-EMAIL-2650): a section with nothing to report is left out completely - no "no data" row or box.
+ * `listed` = the sections left out for another reason (shown with it); `quiet` = the empty ones, named once in one short line at the end
+ * ('' when none). The summary is not a module and is never named. */
+export function splitOmitted(omitted: ReportModel['omitted'] | null, lang?: IxLang): { listed: ReportModel['omitted']; quiet: string } {
+  const all = omitted ?? [];
+  const names = all.filter((o) => o.reason === 'no_data' && o.section !== 'summary').map((o) => ix(`sec_${o.section}` as IxKey, undefined, lang));
+  return { listed: all.filter((o) => o.reason !== 'no_data'), quiet: names.length ? ix('nothingLine', { list: names.join(', ') }, lang) : '' };
 }
 
 /** Sections the user may pick: the ones the server did not leave out (those are listed, greyed, with their reason). */
@@ -137,22 +159,52 @@ export function reportEmpty(model: ReportModel): boolean {
     (d.temperature && d.temperature.units.length > 0) ||
     (d.doors?.configured && d.doors.total.openings > 0) ||
     (d.cameras && d.cameras.events > 0) ||
-    (d.waste && (d.waste.minutes.empty_room + d.waste.minutes.after_hours + d.waste.anomalies > 0));
+    (d.waste && (d.waste.minutes.empty_room + d.waste.minutes.after_hours + d.waste.anomalies > 0)) ||
+    // MONTHLY-REPORT-EMAIL-2650: the server leaves a section without data out (`no_data`); one that is in holds something
+    Boolean(d.water || d.incidents || d.costs || d.uptime);
   return !any;
 }
 
-export const storedPicks = (raw: string | null, all: readonly SectionId[]): Set<SectionId> => {
+/** 99.5 -> '99.5%', 100 -> '100%' (two decimals at most, trailing zeros dropped). */
+export function fmtPct(v: number | null | undefined): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return '-';
+  return v >= 100 ? '100%' : `${Number(v.toFixed(2))}%`;
+}
+
+const CURRENCY_SIGN: Record<string, string> = { ILS: '₪', USD: '$', EUR: '€', GBP: '£' };
+
+/** Minor units as money: 120000 ILS -> '₪1,200', 12345 -> '₪123.45' (the PDF's own form). */
+export function fmtMoney(minor: number | null | undefined, currency: string): string {
+  if (minor === null || minor === undefined || Number.isNaN(minor)) return '-';
+  const whole = Math.trunc(Math.abs(minor) / 100);
+  const part = Math.abs(minor) % 100;
+  const text = whole.toLocaleString('en-US') + (part ? `.${String(part).padStart(2, '0')}` : '');
+  return `${minor < 0 ? '-' : ''}${CURRENCY_SIGN[currency] ?? `${currency} `}${text}`;
+}
+
+/**
+ * The picked sections kept in the browser. MONTHLY-REPORT-EMAIL-2650: kept as `{ picked, known }` - `known` = the sections the choice was
+ * made from, so a section added later is picked until the user leaves it out. A plain array (saved before 2.64.0) was made from
+ * `legacy`. Junk or an empty choice reads as every section.
+ */
+export const storedPicks = (raw: string | null, all: readonly SectionId[], legacy: readonly SectionId[] = all): Set<SectionId> => {
   try {
-    const list = JSON.parse(raw ?? 'null') as unknown;
-    if (Array.isArray(list)) {
-      const set = new Set(list.filter((s): s is SectionId => all.includes(s as SectionId)));
-      if (set.size) return set;
+    const doc = JSON.parse(raw ?? 'null') as unknown;
+    const list = Array.isArray(doc) ? doc : doc && typeof doc === 'object' && Array.isArray((doc as { picked?: unknown }).picked) ? (doc as { picked: unknown[] }).picked : null;
+    const knownRaw = Array.isArray(doc) ? legacy : doc && typeof doc === 'object' && Array.isArray((doc as { known?: unknown }).known) ? (doc as { known: unknown[] }).known : legacy;
+    if (list) {
+      const known = new Set(knownRaw.filter((s): s is SectionId => all.includes(s as SectionId)));
+      const set = new Set(all.filter((s) => list.includes(s) || !known.has(s)));
+      if (list.some((s) => all.includes(s as SectionId))) return set;
     }
   } catch {
     /* unreadable: every section */
   }
   return new Set(all);
 };
+
+/** What `storedPicks` reads back. */
+export const picksDoc = (picked: ReadonlySet<SectionId>, all: readonly SectionId[]): string => JSON.stringify({ picked: all.filter((s) => picked.has(s)), known: [...all] });
 
 // ---------------------------------------------------------------- doors
 
@@ -327,3 +379,31 @@ export function numErrors(fields: readonly string[]): Set<NumKey> {
 export const fieldHint = (k: NumKey): string => ix('fieldRange', { lo: BOUNDS[k].lo, hi: BOUNDS[k].hi });
 export const hasField = (fields: readonly string[], prefix: string): boolean => fields.some((f) => f === prefix || f.startsWith(`${prefix}.`) || f.startsWith(`${prefix}[`));
 
+// ---------------------------------------------------------------- the delivery log (MONTHLY-REPORT-EMAIL-2650)
+
+/** The ledger reasons the delivery card words; any other reads "another reason". Review 10 added `no_user`, `restart_before_send`,
+ * `not_sent`, `claimed` (review 7: `missed`). */
+export const LOG_REASONS = [
+  'connect', 'dns', 'tls', 'auth', 'refused', 'timeout', 'invalid', 'too_large', 'pdf_unavailable', 'pdf_timeout', 'pdf_too_large', 'pdf_page_limit',
+  'no_address', 'no_consent', 'not_permitted', 'email_not_configured', 'unknown_outcome', 'send_hours', 'rate_limited', 'channel_down', 'delivery_off',
+  'channel_off', 'not_chosen', 'report_off', 'manual_retry', 'provider_refused', 'channel_unavailable', 'internal', 'no_user', 'restart_before_send', 'not_sent', 'claimed', 'missed',
+  'certificate_wait', 'certificate_unavailable',
+] as const;
+
+/** The words of a ledger reason ('' for none). */
+export function reasonWords(reason: string | null, lang?: IxLang): string {
+  if (!reason) return '';
+  return (LOG_REASONS as readonly string[]).includes(reason) ? ix(`why_${reason}` as IxKey, undefined, lang) : ix('why_other', undefined, lang);
+}
+
+/** How the card shows one log row. Review 10: a row the worker took this very moment (`failed` / `claimed`, nothing has left yet) is
+ * "being sent", never "failed". Review 7: a sent row planned two or more months after its month says "sent late". `detail` = the second
+ * line (late, the reason, the attempts - the attempts only beside something else). */
+export function logRowView(r: Pick<DeliveryLogRow, 'status' | 'reason' | 'attempts' | 'late'>, lang?: IxLang): { status: string; label: string; tone: string; detail: string } {
+  const sending = r.status === 'failed' && r.reason === 'claimed';
+  const status = sending ? 'sending' : r.status;
+  const tone = sending ? 'warn' : r.status === 'sent' ? (r.reason || r.late ? 'warn' : 'ok') : r.status === 'failed' ? 'bad' : r.status === 'skipped' ? '' : 'warn';
+  const parts = [r.status === 'sent' && r.late ? ix('logLate', undefined, lang) : '', sending ? '' : reasonWords(r.reason, lang)].filter(Boolean);
+  if (parts.length && r.attempts > 1) parts.push(ix('logAttempts', { n: r.attempts }, lang));
+  return { status, label: ix(`st_${status}` as IxKey, undefined, lang), tone, detail: parts.join(' · ') };
+}

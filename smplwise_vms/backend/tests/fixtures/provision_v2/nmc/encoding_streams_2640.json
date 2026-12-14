@@ -1,0 +1,322 @@
+{
+ "_about": "PROVISION-H265-PROFILES-2640. Redacted from a read-only Arx capture of 2026-12-12 (GET /nvr/cameras/{id} and POST /nvr/encoding-batches/preview on a site with Provision-ISR NVRs, firmware 1.4.12 class). Kept: the encoding values and options of one camera (all four captured cameras held identical values). Removed: camera, recorder and stream ids, names, version tags. No address, serial, MAC or credential was ever in the capture.",
+ "streams": {
+  "main": {
+   "role": "main",
+   "enabled": true,
+   "codec": "H.264",
+   "codec_raw": "h264",
+   "codec_plus": false,
+   "profile": "baseline",
+   "resolution": "2560x1440",
+   "fps": 25.0,
+   "fps_full": false,
+   "bitrate_mode": "VBR",
+   "bitrate_kbps": 4096,
+   "quality": 4,
+   "gop": 50,
+   "svc": null,
+   "smart_codec": false,
+   "b_frames": null,
+   "fields": {
+    "svc": {
+     "supported": false,
+     "editable": false
+    },
+    "b_frames": {
+     "supported": false,
+     "editable": false
+    }
+   },
+   "writable": true,
+   "not_writable_reason": null
+  },
+  "sub": {
+   "role": "sub",
+   "enabled": true,
+   "codec": "H.264",
+   "codec_raw": "h264",
+   "codec_plus": false,
+   "profile": "baseline",
+   "resolution": "704x576",
+   "fps": 25.0,
+   "fps_full": false,
+   "bitrate_mode": "CBR",
+   "bitrate_kbps": 512,
+   "quality": null,
+   "gop": 50,
+   "svc": null,
+   "smart_codec": false,
+   "b_frames": null,
+   "fields": {
+    "quality": {
+     "supported": false,
+     "editable": false
+    },
+    "svc": {
+     "supported": false,
+     "editable": false
+    },
+    "b_frames": {
+     "supported": false,
+     "editable": false
+    }
+   },
+   "writable": true,
+   "not_writable_reason": null
+  }
+ },
+ "options": {
+  "main": {
+   "codec": [
+    "H.264",
+    "H.265"
+   ],
+   "profile": {
+    "H.264": [
+     "baseline",
+     "main",
+     "high"
+    ]
+   },
+   "resolution": {
+    "H.264": [
+     "2560x1440",
+     "2304x1296",
+     "1920x1080",
+     "1280x720"
+    ],
+    "H.265": [
+     "2560x1440",
+     "2304x1296",
+     "1920x1080",
+     "1280x720"
+    ]
+   },
+   "fps": [
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    6.0,
+    7.0,
+    8.0,
+    9.0,
+    10.0,
+    11.0,
+    12.0,
+    13.0,
+    14.0,
+    15.0,
+    16.0,
+    17.0,
+    18.0,
+    19.0,
+    20.0,
+    21.0,
+    22.0,
+    23.0,
+    24.0,
+    25.0
+   ],
+   "fps_full": false,
+   "bitrate_mode": [
+    "CBR",
+    "VBR"
+   ],
+   "bitrate_kbps": {
+    "min": 32,
+    "max": 3072
+   },
+   "bitrate_list": [],
+   "quality": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "gop": {
+    "min": 1,
+    "max": 400
+   },
+   "svc": false,
+   "smart_codec": true,
+   "b_frames": false,
+   "locks": {},
+   "max_fps": {
+    "2560x1440": 25,
+    "2304x1296": 25,
+    "1920x1080": 25,
+    "1280x720": 25
+   },
+   "source": "stream_caps"
+  },
+  "sub": {
+   "codec": [
+    "H.264",
+    "H.265"
+   ],
+   "profile": {
+    "H.264": [
+     "baseline",
+     "main",
+     "high"
+    ]
+   },
+   "resolution": {
+    "H.264": [
+     "704x576",
+     "640x480",
+     "480x240",
+     "352x288"
+    ],
+    "H.265": [
+     "704x576",
+     "640x480",
+     "480x240",
+     "352x288"
+    ]
+   },
+   "fps": [
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    6.0,
+    7.0,
+    8.0,
+    9.0,
+    10.0,
+    11.0,
+    12.0,
+    13.0,
+    14.0,
+    15.0,
+    16.0,
+    17.0,
+    18.0,
+    19.0,
+    20.0,
+    21.0,
+    22.0,
+    23.0,
+    24.0,
+    25.0
+   ],
+   "fps_full": false,
+   "bitrate_mode": [
+    "CBR",
+    "VBR"
+   ],
+   "bitrate_kbps": {
+    "min": 32,
+    "max": 512
+   },
+   "bitrate_list": [],
+   "quality": [],
+   "gop": {
+    "min": 1,
+    "max": 400
+   },
+   "svc": false,
+   "smart_codec": true,
+   "b_frames": false,
+   "locks": {},
+   "max_fps": {
+    "704x576": 25,
+    "640x480": 25,
+    "480x240": 25,
+    "352x288": 25
+   },
+   "source": "stream_caps"
+  }
+ },
+ "preview_before_fix": [
+  {
+   "settings": {
+    "codec": "H.265"
+   },
+   "items": [
+    {
+     "role": "main",
+     "status": "skip",
+     "reason": "profile_unavailable",
+     "before": {
+      "codec": "H.264",
+      "resolution": "2560x1440",
+      "fps": 25.0,
+      "bitrate_mode": "VBR",
+      "bitrate_kbps": 4096,
+      "quality": 4,
+      "gop": 50,
+      "svc": null,
+      "smart_codec": false,
+      "profile": "baseline"
+     }
+    },
+    {
+     "role": "sub",
+     "status": "skip",
+     "reason": "profile_unavailable",
+     "before": {
+      "codec": "H.264",
+      "resolution": "704x576",
+      "fps": 25.0,
+      "bitrate_mode": "CBR",
+      "bitrate_kbps": 512,
+      "quality": null,
+      "gop": 50,
+      "svc": null,
+      "smart_codec": false,
+      "profile": "baseline"
+     }
+    }
+   ]
+  },
+  {
+   "settings": {
+    "codec": "H.265",
+    "smart_codec": true
+   },
+   "items": [
+    {
+     "role": "main",
+     "status": "skip",
+     "reason": "profile_unavailable",
+     "before": {
+      "codec": "H.264",
+      "resolution": "2560x1440",
+      "fps": 25.0,
+      "bitrate_mode": "VBR",
+      "bitrate_kbps": 4096,
+      "quality": 4,
+      "gop": 50,
+      "svc": null,
+      "smart_codec": false,
+      "profile": "baseline"
+     }
+    },
+    {
+     "role": "sub",
+     "status": "skip",
+     "reason": "profile_unavailable",
+     "before": {
+      "codec": "H.264",
+      "resolution": "704x576",
+      "fps": 25.0,
+      "bitrate_mode": "CBR",
+      "bitrate_kbps": 512,
+      "quality": null,
+      "gop": 50,
+      "svc": null,
+      "smart_codec": false,
+      "profile": "baseline"
+     }
+    }
+   ]
+  }
+ ]
+}

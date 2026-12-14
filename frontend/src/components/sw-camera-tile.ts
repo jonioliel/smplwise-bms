@@ -48,6 +48,12 @@ export class SwCameraTile extends LitElement {
   /** A live relay path the server named for a source that is not a catalogue camera (sw-live-player `livePath`). */
   @property() livePath = '';
   @property({ type: Boolean }) live = false;
+  /** WALL-PERF-2640: the wall's tile - its live picture is not clipped round; corner caps keep the look (the note in the styles) */
+  @property({ type: Boolean, reflect: true }) caps = false;
+  /** WALL-PERF-2640: a wall tile - no resting / hover shadow around its playing picture (with or without `caps`) */
+  @property({ type: Boolean, reflect: true }) flat = false;
+  /** WALL-PERF-2640 review (H2): this stream alone is not decoded well on this device - the player's quality chip says so */
+  @property({ type: Boolean }) decodeIssue = false;
   @property() profile: 'sub' | 'main' = 'sub';
   @property() transport: 'auto' | 'webrtc' | 'mse' = 'auto';
   /** Passed through to sw-live-player's `fit` (contain | cover | fill) - see there. */
@@ -225,6 +231,10 @@ export class SwCameraTile extends LitElement {
     }
   }
 
+  // WALL-PERF-2640: nothing drawn over the live picture uses backdrop-filter. A blurred pill over a <video> makes the browser draw that
+  // video into an off-screen picture and blur it again for every frame, in the GPU process - the same process that decodes. Measured
+  // 12-13.12 on a 31-tile wall (704x576, 25 fps; docs/changes/WALL-PERF-2640.md). The pills keep their scrim (--sw-video-scrim), which is
+  // readable on its own: the lite look never had the blur.
   static styles = css`
     :host {
       display: block;
@@ -249,6 +259,99 @@ export class SwCameraTile extends LitElement {
         box-shadow: var(--sw-shadow-2);
         transform: translateY(var(--sw-hover-lift));
       }
+    }
+    /* WALL-PERF-2640: a rounded clip around a playing picture costs a drawing pass per picture (31 tiles: 13-15 of 25 pictures a
+       second against 25, docs/changes/WALL-PERF-2640.md), and so does a soft shadow around it (15.9 against 24.2). A wall tile that
+       plays (flat, set by live-wall; data-real='live' = it draws a player, not a still or the offline card) has no resting or hover
+       shadow where a mouse is used (the many-tile walls). With caps it also keeps the rounded look without the clip: the host keeps
+       its radius but does not clip, the picture is a plain rectangle, and four corner caps repaint what lies behind the tile
+       (--sw-tile-backdrop, the app's canvas, placed by the window like the canvas itself) over the picture's corners; the radius is
+       --ct-r where the container gives one (the wall's focus tile). Touch devices keep the clip: few tiles, and a window-placed
+       background is not dependable there.
+       Review 13.12: the selected / focus rings are drawn ABOVE the caps (::after, complete arcs - M1); such a tile does not move on
+       hover or press, because any transform - translateY(0) too - makes a window-placed background a local one (M2); the hover cue is
+       a hairline inside the tile instead of the lift and its shadow (L1). */
+    .cap {
+      display: none;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      :host([flat][data-real='live']:not([selected]):not(:focus-visible)) {
+        box-shadow: none;
+      }
+      :host([caps][data-real='live']) {
+        overflow: visible;
+        box-shadow: none;
+      }
+      :host([caps][data-real='live']:hover),
+      :host([caps][data-real='live']:active) {
+        transform: none;
+      }
+      :host([caps][data-real='live'])::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 4;
+        border-radius: inherit;
+        pointer-events: none;
+      }
+      :host([caps][data-real='live']:hover)::after {
+        box-shadow: inset 0 0 0 1px var(--sw-border-strong);
+      }
+      /* re-review N14: the press answers without a transform - a heavier hairline while the button is down */
+      :host([caps][data-real='live']:active)::after {
+        box-shadow: inset 0 0 0 2px var(--sw-border-strong);
+      }
+      :host([caps][data-real='live']:focus-visible)::after {
+        box-shadow: 0 0 0 var(--sw-focus-w) var(--sw-focus);
+      }
+      :host([caps][data-real='live'][selected])::after {
+        box-shadow: 0 0 0 2px var(--sw-accent);
+      }
+      :host([caps][data-real='live']) .cap {
+        display: block;
+        position: absolute;
+        z-index: 3;
+        inline-size: var(--ct-r, var(--sw-r-md));
+        block-size: var(--ct-r, var(--sw-r-md));
+        pointer-events: none;
+        background: var(--sw-tile-backdrop, var(--sw-bg));
+        background-attachment: fixed;
+      }
+      .cap.tl {
+        top: 0;
+        left: 0;
+        -webkit-mask: radial-gradient(circle at 100% 100%, transparent calc(var(--ct-r, var(--sw-r-md)) - 0.5px), black var(--ct-r, var(--sw-r-md)));
+        mask: radial-gradient(circle at 100% 100%, transparent calc(var(--ct-r, var(--sw-r-md)) - 0.5px), black var(--ct-r, var(--sw-r-md)));
+      }
+      .cap.tr {
+        top: 0;
+        right: 0;
+        -webkit-mask: radial-gradient(circle at 0 100%, transparent calc(var(--ct-r, var(--sw-r-md)) - 0.5px), black var(--ct-r, var(--sw-r-md)));
+        mask: radial-gradient(circle at 0 100%, transparent calc(var(--ct-r, var(--sw-r-md)) - 0.5px), black var(--ct-r, var(--sw-r-md)));
+      }
+      .cap.bl {
+        bottom: 0;
+        left: 0;
+        -webkit-mask: radial-gradient(circle at 100% 0, transparent calc(var(--ct-r, var(--sw-r-md)) - 0.5px), black var(--ct-r, var(--sw-r-md)));
+        mask: radial-gradient(circle at 100% 0, transparent calc(var(--ct-r, var(--sw-r-md)) - 0.5px), black var(--ct-r, var(--sw-r-md)));
+      }
+      .cap.br {
+        bottom: 0;
+        right: 0;
+        -webkit-mask: radial-gradient(circle at 0 0, transparent calc(var(--ct-r, var(--sw-r-md)) - 0.5px), black var(--ct-r, var(--sw-r-md)));
+        mask: radial-gradient(circle at 0 0, transparent calc(var(--ct-r, var(--sw-r-md)) - 0.5px), black var(--ct-r, var(--sw-r-md)));
+      }
+    }
+    /* the plain tile of a wall on a device short of decoding (live-wall sets lean): no rounding at all and no shadow - the caps and
+       the clip are cheap, not free; the selected / focus rings stay (square) */
+    :host([lean][data-real='live']) {
+      border-radius: 0;
+    }
+    :host([lean][data-real='live']:not([selected]):not(:focus-visible)) {
+      box-shadow: none;
+    }
+    :host([lean][data-real='live']) .cap {
+      display: none;
     }
     :host {
       -webkit-tap-highlight-color: transparent;
@@ -656,6 +759,7 @@ export class SwCameraTile extends LitElement {
       line-height: 1.2;
       white-space: nowrap;
       cursor: pointer;
+      /* over a still, never over the playing picture (WALL-PERF-2640 review L7: the blur stays) */
       -webkit-backdrop-filter: var(--sw-perf-blur, blur(var(--sw-s-1h)));
       backdrop-filter: var(--sw-perf-blur, blur(var(--sw-s-1h)));
       touch-action: manipulation;
@@ -806,6 +910,11 @@ export class SwCameraTile extends LitElement {
 
   protected updated(changed: Map<string, unknown>) {
     if (changed.has('name')) this.setAttribute('aria-label', this.name || tr('מצלמה'));
+    // WALL-PERF-2640 review (M3): the styles of a tile that PLAYS (caps, flat, lean) follow what is drawn, not what was asked for -
+    // an offline / unknown camera in the live set draws its card, a tile without a source its still
+    const plays = this.live && !!(this.cameraId || this.livePath) && this.state !== 'offline' && this.state !== 'forbidden' && this.state !== 'unknown';
+    if (plays) this.setAttribute('data-real', 'live');
+    else this.removeAttribute('data-real');
     // the on-demand parts (player-lazy.ts): the zoom of a zoomable still, the explanation once the still's badge is drawn
     if (this.zoomable) void loadZoomSurface();
     arrivalPopFor(this.renderRoot);
@@ -891,6 +1000,22 @@ export class SwCameraTile extends LitElement {
     return this.mark ? html`<span class="evring" aria-hidden="true"></span><span class="mark" data-tile-mark>${this.mark}</span>` : nothing;
   }
 
+  /** WALL-PERF-2640 (MSE group): the transport this tile's player plays over right now ('' while it does not play), whether an MSE
+   * tile could play over WebRTC instead, and the request to do so (sw-live-player `canMoveToWebrtc` / `moveToWebrtc`). */
+  private get player(): (HTMLElement & { transport: string; status: string; canMoveToWebrtc: boolean; moveToWebrtc(): boolean }) | null {
+    return this.renderRoot?.querySelector?.('sw-live-player') ?? null;
+  }
+  get playingTransport(): string {
+    const p = this.player;
+    return p && p.status === 'playing' ? p.transport : '';
+  }
+  get canMoveToWebrtc(): boolean {
+    return this.player?.canMoveToWebrtc ?? false;
+  }
+  moveToWebrtc(): boolean {
+    return this.player?.moveToWebrtc() ?? false;
+  }
+
   render() {
     const off = this.state === 'offline' || this.state === 'forbidden' || this.state === 'unknown';
     if (off) {
@@ -905,7 +1030,7 @@ export class SwCameraTile extends LitElement {
     const plan = real === 'live' ? playerPlan(this.profile, this.encoding, this.transport, undefined, this.autoProfile) : { plan: '', preferred: '' as const, gop: '' };
     return html`
       ${real === 'live'
-        ? html`<sw-live-player .cameraId=${this.cameraId} .livePath=${this.livePath} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop || encodeGop(this.encoding)} .encoding=${this.encoding} .autoProfile=${this.autoProfile} .fastFallback=${this.fastFallback} .poster=${this.poster} .fit=${this.fit} arrival=${this.arrival} compact></sw-live-player>`
+        ? html`<sw-live-player .cameraId=${this.cameraId} .livePath=${this.livePath} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop || encodeGop(this.encoding)} .encoding=${this.encoding} .autoProfile=${this.autoProfile} .fastFallback=${this.fastFallback} .poster=${this.poster} .fit=${this.fit} .decodeIssue=${this.decodeIssue} arrival=${this.arrival} compact></sw-live-player>`
         : real === 'poster'
           ? this.renderPoster()
           : html`<sw-scene kind=${this.scene}></sw-scene>`}
@@ -913,6 +1038,7 @@ export class SwCameraTile extends LitElement {
       ${real === 'poster' && !this.noLabel && this.arrival && this.stillRefresh > 0 ? this.renderStillBadge() : real === 'scene' && !this.noDemo ? html`<span class="demo">${tr('דמו')}</span>` : real === 'poster' && !this.noLabel && this.arrival !== 'issue' ? html`<span class="demo" data-snapshot-label data-still=${this.stillRefresh > 0 ? (this.stillStale ? 'stale' : 'refreshing') : nothing}>${this.stillRefresh > 0 && this.stillStale ? he.frigate.live.stillStale : this.stillRefresh > 0 ? (this.compact ? he.frigate.live.stillLabel : `${he.frigate.live.stillLabelEvery} ${Math.round(stillIntervalMs(this.stillRefresh) / 1000)} ${he.frigate.live.seconds}`) : this.snapshotOnly ? tr('תמונה · לחץ לצפייה חיה') : tr('צילום')}</span>` : nothing}
       ${this.state === 'stale' || this.state === 'recorded' || this.state === 'historic' ? html`<sw-badge class="pill" onImage kind=${this.state}></sw-badge>` : nothing}
       ${this.renderMark()}
+      ${this.caps && real === 'live' ? html`<i class="cap tl" data-tile-cap aria-hidden="true"></i><i class="cap tr" aria-hidden="true"></i><i class="cap bl" aria-hidden="true"></i><i class="cap br" aria-hidden="true"></i>` : nothing}
       <div class="foot">
         ${this.name ? html`<span class="label"><span class="dot"></span>${this.name}</span>` : nothing}
         ${this.stamp ? html`<span class="stamp">${this.stamp}</span>` : this.meta && !this.compact ? html`<span class="meta">${this.meta}</span>` : nothing}

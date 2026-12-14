@@ -122,6 +122,13 @@ ERROR_CODES: dict[int, str] = {
 
 # ------------------------------------------------------------------------------------------------ system
 
+def parse_device_serial(xml: str | bytes) -> str | None:
+    """`GetDeviceInfo` `<sn>`, apart from `parse_device_info` on purpose: for the equipment register only (owner decision 2026-12-12,
+    CR-024 section 7.4), never part of the device info that health, kind and capabilities answer from."""
+    info = child(parse(xml), "deviceInfo")
+    return text(info, "sn") if info is not None else None
+
+
 def parse_device_info(xml: str | bytes) -> dict[str, Any]:
     """`GetDeviceInfo`. Keys: model, brand, firmware, build_date, hardware, api_version, device_description, chl_max_count,
     kind ("nvr" | "ipc"), alarm_in_count, alarm_out_count, support_long_polling, support_https, support_http_post,
@@ -412,9 +419,10 @@ def parse_element(element: str, channel: int = 0) -> dict[str, Any]:
     return got
 
 
-def _encode_type(codec: str | None, smart: bool | None, allowed: list[str]) -> str:
+def _encode_type(codec: str | None, smart: bool | None, allowed: list[str], prefer: Any = None) -> str:
     """(codec family, smart codec on) -> the device token, from the tokens this stream lists (any known token when the
-    stream lists none, e.g. v2 firmware that moved the list to GetStreamCaps)."""
+    stream lists none, e.g. v2 firmware that moved the list to GetStreamCaps). `prefer` (PROVISION-H265-PROFILES-2640, an undo): the
+    token the stream had before the change - `h265smart` stays `h265smart` - taken only when it names the same codec and smart state."""
     if codec == "MJPEG":
         options = ["mjpeg"]
     elif codec in ("H.264", "H.265"):
@@ -422,6 +430,8 @@ def _encode_type(codec: str | None, smart: bool | None, allowed: list[str]) -> s
         options = [base + "plus", base + "smart"] if smart else [base]
     else:
         raise ValueError("codec")
+    if isinstance(prefer, str) and prefer.lower() in options:
+        options = [prefer.lower()] + [o for o in options if o != prefer.lower()]
     pool = [a.lower() for a in allowed] if allowed else list(_CODECS)
     for token in options:
         if token in pool:
@@ -450,7 +460,7 @@ def edited_item(element: str, changes: dict[str, Any]) -> str:
         smart = changes.get("smart_codec", cur["smart_codec"])
         if codec == "MJPEG":
             smart = None
-        values["encodeType"] = _encode_type(codec, bool(smart), cur["limits"]["codecs"])
+        values["encodeType"] = _encode_type(codec, bool(smart), cur["limits"]["codecs"], changes.get("codec_raw"))
         if codec == "MJPEG":
             values.pop("encodeLevel", None)
     if "profile" in changes:

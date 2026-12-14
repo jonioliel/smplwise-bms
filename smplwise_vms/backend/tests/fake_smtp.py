@@ -8,6 +8,9 @@ Behaviour switches (set on the instance before or between sends): `auth` (a (use
 `rcpt_reply` / `data_reply` / `mail_reply` (a reply line to send instead of 250 / 250 / 250; may be a callable of the address), `hang` (accept and
 never answer: a client timeout), `greeting_delay` (a slow server), `drop` (close right after the TCP accept), `banner` (the greeting text), `max_size`, `extra_reply_text`
 (appended to every error reply, to prove a client never echoes server text).
+MONTHLY-REPORT-EMAIL-2650 (review 1): what happens AFTER the closing dot of a message - the message is always kept first (the server has it):
+`after_dot` = "hang" (never answer: the client's wait for the final reply times out), "drop" (close the connection: a reset), or a reply line
+to send instead of "250 queued" (e.g. a 4xx); `after_dot_delay` = seconds before the answer (a server scanning an attached file).
 """
 from __future__ import annotations
 
@@ -61,6 +64,8 @@ class FakeSMTP:
         self.mail_reply: str | Callable[[str], str] | None = None
         self.rcpt_reply: str | Callable[[str], str] | None = None
         self.data_reply: str | Callable[[], str] | None = None
+        self.after_dot: str | None = None
+        self.after_dot_delay = 0.0
         self.messages: list[dict] = []          # {"from", "to": [..], "data": bytes, "tls": bool, "user": str | None}
         self.connections = 0
         self.auth_failures = 0
@@ -240,7 +245,14 @@ class FakeSMTP:
                         chunks.append(part[1:] if part.startswith(b"..") else part)
                     with self._lock:
                         self.messages.append({"from": sender, "to": list(rcpts), "data": b"".join(chunks), "tls": tls, "user": user})
-                    send("250 2.0.0 queued")
+                    if self.after_dot_delay:
+                        self._stop.wait(self.after_dot_delay)
+                    if self.after_dot == "hang":
+                        self._stop.wait(8.0)
+                        return
+                    if self.after_dot == "drop":
+                        return
+                    send(self.after_dot or "250 2.0.0 queued")
                 elif cmd == "RSET" or cmd == "NOOP":
                     send("250 2.0.0 OK")
                 elif cmd == "QUIT":

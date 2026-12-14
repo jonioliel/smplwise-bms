@@ -5,23 +5,26 @@ import { fileURLToPath } from 'node:url';
 import { encodingStreams } from '../src/screens/nvr-encoding-logic';
 import { REASON_HE } from '../src/screens/nvr-cameras-edit';
 import {
-  PRESET_SETTINGS,
-  PRESET_STORAGE,
-  PRESET_WHY,
+  LAYOUT_ITEMS,
+  PRESET_INTRO,
+  PRESETS,
   WRITES_CONFIRM_POINTS,
   WRITES_LABEL,
   presetBlocked,
   presetButtonLabel,
   presetEmptyLine,
   presetKeys,
+  presetOf,
+  presetRequest,
   presetStreams,
   undoLabel,
   writesStatusLine,
 } from '../src/screens/nvr-h264-preset';
 import type { CameraDetail, NvrCamera, StreamEncoding, StreamOptions } from '../src/api/nvr-settings';
 
-// NVR-H264-BULK-2341: the one-click "המר את כל הזרמים ל־H.264" (which streams it sends, the settings it sends, its hints) and the words of the
-// per-recorder switch "אפשר שינויי הגדרות ב־NVR" and its confirmation dialog. Node only (no page, no server).
+// NVR-H264-BULK-2341 / H265-FIRST-2640: the one-click encoding layouts ("ראשי H.265 · משני H.264" / "הכול H.265" / "הכול H.264": which
+// streams they send, the settings they send, their notes) and the words of the per-recorder switch "אפשר שינויי הגדרות ב־NVR" and its
+// confirmation dialog. Node only (no page, no server).
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const read = (rel: string) => fs.readFileSync(path.join(SRC, rel), 'utf8');
@@ -78,13 +81,26 @@ test.describe('nvr-h264-preset', () => {
     expect(presetEmptyLine('all', { total: 1, writesOff: 0 }, 0)).toBe('אין זרמים שאפשר לשנות.');
   });
 
-  test('it sends ONLY the codec (every other field "ללא שינוי") and explains why, with the storage warning', () => {
-    expect(PRESET_SETTINGS).toEqual({ codec: 'H.264' });
-    expect(PRESET_WHY).toBe('H.264 מנגן בשידור חי בכל דפדפן; H.265 חוסך נפח הקלטה אך לא מנגן ב-Chrome/Edge.');
-    expect(PRESET_STORAGE).toContain('נפח ההקלטה');
-    expect(presetButtonLabel(0)).toBe('המר את כל הזרמים ל־H.264');
-    expect(presetButtonLabel(1)).toBe('המר זרם אחד ל־H.264');
-    expect(presetButtonLabel(12)).toBe('המר 12 זרמים ל־H.264');
+  test('H265-FIRST-2640: three layouts side by side, none pushed, each sends ONLY the codec (per role for the mixed one)', () => {
+    expect(LAYOUT_ITEMS.map((i) => [i.id, i.label])).toEqual([['h265_h264', 'ראשי H.265 · משני H.264'], ['h265', 'הכול H.265'], ['h264', 'הכול H.264']]);
+    expect(presetRequest('h265_h264')).toEqual({ settings: { codec: 'H.264' }, role_settings: { main: { codec: 'H.265' }, sub: { codec: 'H.264' } } });
+    expect(presetRequest('h265')).toEqual({ settings: { codec: 'H.265' } });
+    expect(presetRequest('h264')).toEqual({ settings: { codec: 'H.264' } });
+    const a = presetRequest('h265_h264');
+    a.role_settings!.main.codec = 'H.264';
+    expect(presetRequest('h265_h264').role_settings!.main.codec).toBe('H.265'); // a copy: the table is never changed by a caller
+    expect(presetOf('')).toBeNull();
+    expect(presetOf('h264')?.label).toBe('הכול H.264');
+    // neutral words: no layout is called recommended, and no browser-name claim that Chrome cannot show H.265
+    for (const p of PRESETS) {
+      expect(p.note.length).toBeGreaterThan(10);
+      expect(`${p.label} ${p.note}`).not.toMatch(/מומלץ|ברירת המחדל|Chrome\/Edge/);
+    }
+    expect(PRESET_INTRO).toContain('כולן נתמכות');
+    expect(PRESET_INTRO).toContain('מומלץ Chrome'); // the browser recommendation, not a layout recommendation
+    expect(presetButtonLabel(0)).toBe('החל פריסה');
+    expect(presetButtonLabel(1)).toBe('החל על זרם אחד');
+    expect(presetButtonLabel(12)).toBe('החל על 12 זרמים');
   });
 
   test('the undo of an encoding change says "החזר לערכים הקודמים"; the SVC batch keeps its words', () => {
@@ -97,8 +113,10 @@ test.describe('nvr-h264-preset', () => {
     const screen = read('screens/nvr-encoding-batch.ts');
     expect(screen.match(/startEncoding\(/g)?.length).toBe(1);
     expect(screen.match(/previewEncoding\(/g)?.length).toBe(1);
-    expect(screen).toContain('PRESET_SETTINGS');
+    expect(screen).toContain('presetRequest(this.presetLayout)');
     expect(screen).toMatch(/runPreset\(\)[\s\S]*void this\.runPreview\(\)/);
+    expect(screen).toMatch(/@state\(\) private presetLayout: PresetLayout \| '' = '';/); // nothing chosen at first
+    expect(screen).toMatch(/data-nvr-h264-run \?disabled=\$\{empty \|\| !layout/); // no layout: no run
     const sw = read('components/nvr-writes-switch.ts');
     expect(sw).not.toMatch(/nvrBatch|startEncoding|streams\//);
     expect(sw).toContain('setRecorderWrites');

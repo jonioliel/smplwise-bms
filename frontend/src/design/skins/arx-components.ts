@@ -53,11 +53,11 @@ export const INFRA_RAIL_FILL_RULES = `
 export const SOFT_COMPONENT_RULES = `
 /* soft 6 - pill buttons, every size (the [size] form outranks the component's own size rules) */
 :host(sw-button) button, :host(sw-button[size]) button, :host(sw-button[round]) button { border-radius: var(--sw-r-pill); }
-/* soft 7 - the switch is 51 x 31 with a 27 px knob on the thumb shadow (iOS proportions); the knob travels 20 px */
+/* soft 7 - the switch is 51 x 31 with a 27 px knob on the thumb shadow (iOS proportions); the knob travels 20 px (LTR: the host's :dir, SW-TOGGLE-LTR-2640) */
 :host(sw-toggle) button { inline-size: 51px; block-size: 31px; }
 :host(sw-toggle) button::after { inset-block-start: 2px; inset-inline-start: 2px; inline-size: 27px; block-size: 27px; box-shadow: var(--sw-shadow-thumb); }
 :host(sw-toggle[checked]) button::after { transform: translateX(-20px); }
-:host(sw-toggle[checked][dir='ltr']) button::after { transform: translateX(20px); }
+:host(sw-toggle[checked]:dir(ltr)) button::after { transform: translateX(20px); }
 /* soft 8 - a lit light glows warm: the tile is tinted by the lamp colour and carries a 24 px warm glow (the glass device style keeps its own) */
 :host(devices-area:not([data-devices-style='glass'])) sw-card[data-card='lighting'] .tile.on { background: color-mix(in srgb, var(--sw-lit) 16%, var(--sw-surface-solid)); border-color: color-mix(in srgb, var(--sw-lit) 40%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--sw-lit) 40%, transparent), 0 8px 24px color-mix(in srgb, var(--sw-lit) 28%, transparent); }
 /* soft 8b - the glow fades in with the fill (emil: properties of one state change move together; the base fades only fill and border) */

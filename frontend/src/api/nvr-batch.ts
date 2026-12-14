@@ -26,7 +26,9 @@ export type BatchItemStatus =
   | 'diverged'
   | 'unknown'
   | 'not_attempted'
-  | 'rolled_back';
+  | 'rolled_back'
+  /** PROVISION-H265-PROFILES-2640 (re-review R2): a source item whose partial undo was closed with "השארה כפי שהוא". */
+  | 'closed_partial';
 
 export interface BatchItem {
   index: number;
@@ -37,8 +39,9 @@ export interface BatchItem {
   error_code?: string | null;
   /** The server's one line; shown as text only. */
   user_message?: string | null;
-  /** CR-020 phase D: the item's `{field: [from, to]}` (field names and values only). */
-  fields?: Record<string, [unknown, unknown]> | null;
+  /** CR-020 phase D: the item's `{field: [from, to]}` (field names and values only). PROVISION-H265-PROFILES-2640: an item settled after an
+   * unknown outcome may carry `{from, to, unconfirmed: true}` entries (other fields that changed meanwhile, not confirmed as ours). */
+  fields?: Record<string, [unknown, unknown] | { from: unknown; to: unknown; unconfirmed?: boolean; not_restored?: boolean }> | null;
   /** CAM-H264-VERIFY-2361: the NVR refused this stream and the batch stepped over it (`on_refusal: skip`). */
   skipped?: boolean;
   /** CAM-H264-VERIFY-2361: what the verification found for this stream (encoding batches; null until checked). */
@@ -124,10 +127,14 @@ export interface Batch {
   mode?: BatchMode;
   /** CR-020 phase D: the target settings of an encoding batch. */
   settings?: EncodingSettings | null;
+  /** H265-FIRST-2640: the per-role targets of a layout batch ("ראשי H.265 · משני H.264") */
+  role_settings?: RoleSettings | null;
   /** CAM-H264-VERIFY-2361: this batch's answer to a refused stream (older servers: absent = stop). */
   on_refusal?: RefusalPolicy;
   /** CAM-H264-VERIFY-2361: how many streams the batch stepped over. */
   skipped?: number;
+  /** PROVISION-H265-PROFILES-2640 (re-review R6): how many items are partially restored now (their item says `error_code: partially_restored`). */
+  partially_restored?: number;
   /** CAM-H264-VERIFY-2361: the verification report (encoding batches only; null for an SVC batch). */
   verify?: BatchVerify | null;
   /** Listings only. */
@@ -155,8 +162,10 @@ interface StreamRef {
 }
 
 interface PlanNote {
-  /** adjusted: another value than the one asked (the closest valid one); kept: this stream keeps the field as it is. */
-  kind: 'adjusted' | 'kept';
+  /** adjusted: another value than the one asked (the closest valid one); kept: this stream keeps the field as it is; warn
+   * (PROVISION-H265-PROFILES-2640): a value left as it is that sits outside the range the device publishes - the recorder may move it
+   * while the codec changes (the change log records it and the undo puts it back). */
+  kind: 'adjusted' | 'kept' | 'warn';
   field: string;
   reason: string;
   /** The server's short Hebrew line (text only). */
@@ -183,9 +192,17 @@ export interface PlanItem {
   before?: Record<string, unknown> | null;
 }
 
+/** H265-FIRST-2640: a role's own target ("ראשי H.265 · משני H.264"); a stream of a role not named takes `settings`. */
+interface RoleSettings {
+  main?: EncodingSettings;
+  sub?: EncodingSettings;
+}
+
 export interface EncodingPreview {
   recorder_id: string;
   settings: EncodingSettings;
+  /** H265-FIRST-2640: echoed when the preview was asked with it */
+  role_settings?: RoleSettings;
   items: PlanItem[];
   counts: { change: number; unchanged: number; skip: number };
   changes_total: number;
@@ -197,6 +214,7 @@ export interface EncodingPreview {
 
 interface EncodingPreviewRequest {
   settings: EncodingSettings;
+  role_settings?: RoleSettings;
   targets: StreamRef[];
   recorder_id?: string;
 }
@@ -204,6 +222,7 @@ interface EncodingPreviewRequest {
 export interface EncodingStartRequest {
   confirm: true;
   settings: EncodingSettings;
+  role_settings?: RoleSettings;
   targets: (StreamRef & { if_match: string; changes: Record<string, unknown> })[];
   recorder_id?: string;
   /** CAM-H264-VERIFY-2361: absent = the installation setting. */

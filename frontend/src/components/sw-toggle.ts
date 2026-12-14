@@ -71,7 +71,9 @@ export class SwToggle extends LitElement {
     :host([checked]) button::after {
       transform: translateX(-18px);
     }
-    :host-context([dir='ltr'][checked]) button::after {
+    /* SW-TOGGLE-LTR-2640: in LTR the knob moves right. :dir() reads the host's own direction; the old :host-context([dir='ltr'][checked])
+       never matched ([checked] is on the host, dir on an ancestor), so English kept -18px and drew the knob outside the track */
+    :host([checked]:dir(ltr)) button::after {
       transform: translateX(18px);
     }
     :host([disabled]) button {
@@ -98,7 +100,7 @@ export class SwToggle extends LitElement {
     :host([size='sm'][checked]) button::after {
       transform: translateX(-14px);
     }
-    :host-context([dir='ltr'][size='sm'][checked]) button::after {
+    :host([size='sm'][checked]:dir(ltr)) button::after {
       transform: translateX(14px);
     }
     /* UIPOLISH-2320 (owner 1B, 31.10): on a phone the 24 px track gets a 44 px tall touch target - a transparent ::before (free: the thumb is

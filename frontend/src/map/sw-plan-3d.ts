@@ -28,6 +28,7 @@ import { DEFAULT_FLOOR_FINISH } from './floor-finish';
 import { RUNG_HE, asMode, autoStart, drawnRung, levelRung, probes, rungLevel, RUNGS, nextDown, type GpuClass, type QualityMode, type Rung } from './quality-ladder';
 import { styleFor } from './look-style';
 import { ZOOM_CSS, renderZoom, watchZoomRoom } from './zoom-buttons'; // PLAN3D-FURNMERGE-2434
+import { PageLookController } from '../design/page-look';
 import { pillInk } from './pill-ink';
 import { RoomPillLayer, roomPillStyles } from './room-pill-view';
 import { DEFAULT_PILL_PREFS, type RoomPill, type RoomPillPrefs } from './room-pills';
@@ -215,6 +216,7 @@ const storedMode = (m: QualityMode): string => (m === 'schematic' ? '1' : m === 
  */
 @customElement('sw-plan-3d')
 export class SwPlan3d extends LitElement {
+  protected readonly pageLook = new PageLookController(this); // the page's scheme / skin on the host (SW-TOGGLE-LTR-2640)
   @property({ attribute: false }) description: SceneDescription | null = null;
   @property() selectedId: string | null = null;
   @property({ attribute: false }) preset: ScenePreset = 'iso';
@@ -575,21 +577,22 @@ export class SwPlan3d extends LitElement {
     }
     /* the selected chip's soft field (classic skin rule 1, AUDIT30-B-SHARED) is a translucent accent in the dark schemes: over the canvas it
        is the same tint laid on the opaque menu surface (an opaque mix), so the scene never shows through it (evidence-menu-opaque) */
-    :host-context(html[data-theme='dark']) .bar {
+    /* data-page-theme / data-page-skin: the page's data-theme / data-skin, mirrored on the host by PageLookController (SW-TOGGLE-LTR-2640) */
+    :host([data-page-theme='dark']) .bar {
       --sw-accent-soft: color-mix(in srgb, var(--sw-accent) 20%, var(--sw-menu-surface));
     }
     /* RELEASE-2438-TRAIN: the light soft field is translucent too in every skin but classic (domus .14, tesla .10, crystal .12, bubble .14,
        soft .12 - the accent itself at that alpha), and since DOMUS-DEFAULT-2439 it is the default selected chip: the accent at the skin's
        own alpha laid on the opaque menu surface - the very colour the chip had over the menu, now opaque over the scene too. The light
        fields of classic and infra are already solid colours and stay as they are. */
-    :host-context(html:not([data-theme='dark']):not([data-skin='classic']):not([data-skin='infra'])) .bar {
+    :host(:not([data-page-theme='dark']):not([data-page-skin='classic']):not([data-page-skin='infra'])) .bar {
       --sw-accent-soft: color-mix(in srgb, var(--sw-accent) var(--p3d-soft-alpha, 14%), var(--sw-menu-surface));
     }
-    :host-context(html[data-skin='tesla']) .bar {
+    :host([data-page-skin='tesla']) .bar {
       --p3d-soft-alpha: 10%;
     }
-    :host-context(html[data-skin='crystal']) .bar,
-    :host-context(html[data-skin='soft']) .bar {
+    :host([data-page-skin='crystal']) .bar,
+    :host([data-page-skin='soft']) .bar {
       --p3d-soft-alpha: 12%;
     }
     .bar select {

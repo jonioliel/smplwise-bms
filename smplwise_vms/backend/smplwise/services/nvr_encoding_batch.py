@@ -23,6 +23,10 @@ start-up recovery, undo-all as a new reversed batch, and batch runtime state out
 (`nvr.configure`, a system permission), audit rows `nvr.stream.batch` with `mode: "encoding"`. The routes are refused on
 the remote channel (remote_channel.BLOCKED_ON_REMOTE, and the undo of an encoding batch in routers/nvr_batch.py). No
 response, audit row or log line carries a device address, a device user name, a password, a serial number or a MAC.
+
+H265-FIRST-2640: the optional `role_settings` (`{"main": {...}, "sub": {...}}`, each validated like `settings`) gives a stream
+of that role its own target - one preview, one confirmation and one batch for a layout such as "main H.265 · sub H.264"; a
+stream of another role (or a role absent from it) takes `settings`. Absent = exactly the behaviour before.
 """
 from __future__ import annotations
 
@@ -62,6 +66,13 @@ NOTE_HE = {
     "not_offered": "המצלמה אינה מאפשרת לשנות; נשאר כמו שהוא.",
     "locked_smart": "נעול כש־Smart codec פעיל; נשאר כמו שהוא.",
     "quality_cbr": "איכות קיימת רק בקצב משתנה; נשארה כמו שהיא.",
+    # PROVISION-H265-PROFILES-2640
+    "smart_codec_codec": "ל־Smart codec אין גרסה בקידוד החדש; הוא יכובה.",
+    "out_of_range": "הערך הנוכחי מחוץ לטווח שהמצלמה מפרסמת. Arx לא משנה אותו, אבל ה־NVR עשוי לשנות אותו; השינוי יירשם, והביטול ינסה להחזיר את הערך הקודם (ה־NVR עשוי לסרב, והביטול יציג זאת).",
+    # H265PLUS-HIK-2640: smart codec offered from the stream's own document (Hikvision, capability document silent)
+    "smart_codec_after_switch": "המקליט מציע אותו רק בקידוד שהזרם משדר עכשיו. אחרי שהמעבר יסתיים, הריצו את אותו שינוי שוב.",
+    "smart_codec_alone": "מופעל בשינוי נפרד, בלי שדות אחרים. אחרי שהשינוי הזה יסתיים, הריצו את אותו שינוי שוב.",
+    "smart_codec_refused": "המקליט לא קיבל אותו בזרם הזה בניסיון קודם; נשאר כמו שהוא.",
 }
 SKIP_HE = {
     "capabilities_unreadable": "ה־NVR אינו מפרסם את יכולות הזרם.",
@@ -171,12 +182,32 @@ def parse_recorder(raw: Any) -> str | None:
     return raw
 
 
+ROLES = ("main", "sub")
+
+
+def parse_role_settings(raw: Any) -> dict[str, dict[str, Any]] | None:
+    """H265-FIRST-2640: `role_settings` - absent / null = none; otherwise an object keyed by `main` / `sub` (at least one), each
+    value validated exactly like `settings`."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or not raw or any(k not in ROLES for k in raw):
+        raise _invalid("בקשה לא תקינה.", field="role_settings")
+    return {role: parse_settings(raw[role]) for role in ROLES if role in raw}
+
+
+def target_for(target: dict[str, Any], role_target: dict[str, dict[str, Any]] | None, role: Any) -> dict[str, Any]:
+    """The settings one stream is planned against: its role's own (`role_settings`), else the common `settings`."""
+    return (role_target or {}).get(role) or target if isinstance(role, str) else target
+
+
 def parse_preview_body(body: Any) -> tuple[dict[str, Any], list[Target], str | None]:
+    """`role_settings` (H265-FIRST-2640) is validated here and read by `parse_role_settings`."""
     if not isinstance(body, dict):
         raise _invalid("בקשה לא תקינה.")
-    extra = set(body) - {"settings", "targets", "recorder_id"}
+    extra = set(body) - {"settings", "targets", "recorder_id", "role_settings"}
     if extra:
         raise _invalid("בקשה לא תקינה.", extra=sorted(str(k)[:32] for k in extra)[:5])
+    parse_role_settings(body.get("role_settings"))
     return parse_settings(body.get("settings")), parse_targets(body.get("targets"), planned=False), parse_recorder(body.get("recorder_id"))
 
 
@@ -185,10 +216,11 @@ def parse_start_body(body: Any) -> tuple[dict[str, Any], list[Target], str | Non
     `on_refusal` (CAM-H264-VERIFY-2361) is read by `parse_on_refusal`."""
     if not isinstance(body, dict) or body.get("confirm") is not True:
         raise ApiError(422, "confirm_required", "יש לאשר את השינוי.")
-    extra = set(body) - {"confirm", "settings", "targets", "recorder_id", "on_refusal"}
+    extra = set(body) - {"confirm", "settings", "targets", "recorder_id", "on_refusal", "role_settings"}
     if extra:
         raise _invalid("בקשה לא תקינה.", extra=sorted(str(k)[:32] for k in extra)[:5])
     parse_on_refusal(body)
+    parse_role_settings(body.get("role_settings"))
     return parse_settings(body.get("settings")), parse_targets(body.get("targets"), planned=True), parse_recorder(body.get("recorder_id"))
 
 
@@ -242,7 +274,26 @@ def _clamp(v: int, bounds: Any) -> int | None:
     return max(bounds["min"], min(bounds["max"], v))
 
 
+def _note(kind: str, name: str, reason: str, requested: Any = None, value: Any = None) -> dict[str, Any]:
+    return {"kind": kind, "field": name, "reason": reason, "message": NOTE_HE[reason], "requested": requested, "value": value}
+
+
 def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target: dict[str, Any]) -> Plan:
+    """`_plan_stream`, plus H265PLUS-HIK-2640: smart codec ON offered only by the stream's own document (`options.smart_codec_source ==
+    "stream"`) is written alone (nvr_settings._smart_alone) - when the plan would turn it on together with other fields, the stream is
+    planned without it and the note says to run the same change again afterwards."""
+    plan = _plan_stream(current, options, target)
+    if plan.reason == _SMART_ALONE:
+        rest = _plan_stream(current, options, {k: v for k, v in target.items() if k != "smart_codec"})
+        rest.notes.append(_note("kept", "smart_codec", "smart_codec_alone", True))
+        return rest
+    return plan
+
+
+_SMART_ALONE = "smart_codec_alone"  # internal: `_plan_stream` asks `plan_stream` to plan the stream again without smart codec
+
+
+def _plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target: dict[str, Any]) -> Plan:
     """Reconcile the target settings with ONE stream. `current`: the stream as the LIST shows it (`_stream_dict`); `options`:
     its capability discovery (for the codec it will have); `target`: the validated settings (absent = leave as is).
     Notes: `adjusted` (a value other than the one asked, with the reason) and `kept` (a field this stream keeps as it is).
@@ -254,7 +305,7 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
     notes: list[dict[str, Any]] = []
 
     def note(kind: str, name: str, reason: str, requested: Any = None, value: Any = None) -> None:
-        notes.append({"kind": kind, "field": name, "reason": reason, "message": NOTE_HE[reason], "requested": requested, "value": value})
+        notes.append(_note(kind, name, reason, requested, value))
 
     def put(name: str, requested: Any, value: Any, reason: str = "closest") -> None:
         changes[name] = value
@@ -278,7 +329,8 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
         if profile_now not in allowed:
             if not allowed:
                 return _skip("profile_unavailable")
-            pick = profile_now if profile_now in allowed else ("Main" if "Main" in allowed else allowed[0])
+            # "Main" in the device's own spelling (Hikvision "Main", Provision-ISR "main"), else the first offered
+            pick = next((p for p in allowed if str(p).lower() == "main"), allowed[0])
             changes["profile"] = pick
             note("adjusted", "profile", "profile_codec", profile_now, pick)
 
@@ -317,12 +369,30 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
 
     # smart codec first: when it is on after the change it locks the fields the device names (GOP, bitrate mode, quality)
     smart_after = current.get("smart_codec")
+    from_stream = options.get("smart_codec_source") == "stream"  # H265PLUS-HIK-2640
     if "smart_codec" in target:
-        if "smart_codec" in unsupported or not options.get("smart_codec") or current.get("smart_codec") is None:
+        if options.get("smart_codec_source") == "device_refused" and target["smart_codec"] is True and current.get("smart_codec") is not True:
+            note("kept", "smart_codec", "smart_codec_refused", True)  # H265PLUS-HIK-2640: the recorder did not take it here before
+        elif target["smart_codec"] is False and current.get("smart_codec") is True and "smart_codec" not in unsupported:
+            changes["smart_codec"] = False  # review M2b: turning it OFF never depends on the device's offer (that concerns ON)
+            smart_after = False
+        elif "smart_codec" in unsupported or not options.get("smart_codec") or current.get("smart_codec") is None:
             note("kept", "smart_codec", "not_in_stream", target["smart_codec"])
+        elif target["smart_codec"] is True and not nvr_settings.smart_offered(options, codec_after):
+            # e.g. H.264+ on a camera whose only "+" is h265plus; H265PLUS-HIK-2640: offered from the stream's document under its codec now only
+            note("kept", "smart_codec", "smart_codec_after_switch" if from_stream and switching else "not_offered", True)
+            if smart_after is True and switching:  # ... and the codec switch cannot keep the current "+" either
+                changes["smart_codec"] = False
+                smart_after = False
+                note("adjusted", "smart_codec", "smart_codec_codec", True, False)
         else:
             changes["smart_codec"] = target["smart_codec"]
             smart_after = target["smart_codec"]
+    elif switching and smart_after is True and not nvr_settings.smart_offered(options, codec_after):
+        # PROVISION-H265-PROFILES-2640: the stream is on "+" now and the new codec has no "+" of its own: the switch turns it off (shown)
+        changes["smart_codec"] = False
+        smart_after = False
+        note("adjusted", "smart_codec", "smart_codec_codec", True, False)
     locked = set((options.get("locks") or {}).get("smart_codec") or []) if smart_after is True else set()
 
     mode_after = current.get("bitrate_mode")
@@ -342,6 +412,8 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
         v = _clamp(want, options.get("bitrate_kbps"))
         if "bitrate_kbps" in unsupported and not (mode_after == "CBR" and "bitrate_mode" in changes):
             note("kept", "bitrate_kbps", "not_in_stream", want)
+        elif "bitrate_mode" not in changes and nvr_settings._same(want, current.get("bitrate_kbps")):
+            pass  # PROVISION-H265-PROFILES-2640: the value the stream already holds - never clamped down to the published range
         elif v is None:
             note("kept", "bitrate_kbps", "not_offered", want)
         else:
@@ -368,6 +440,8 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
             note("kept", "gop", "locked_smart", want)
         elif "gop" in unsupported:
             note("kept", "gop", "not_in_stream", want)
+        elif nvr_settings._same(want, current.get("gop")):
+            pass  # the value the stream already holds (see bitrate above)
         elif v is None:
             note("kept", "gop", "not_offered", want)
         else:
@@ -379,6 +453,10 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
         else:
             changes["svc"] = target["svc"]
 
+    # H265PLUS-HIK-2640: smart codec ON from the stream's own document goes alone (nvr_settings._smart_alone): plan_stream plans the rest
+    if from_stream and changes.get("smart_codec") is True and current.get("smart_codec") is not True and any(
+            k != "smart_codec" and not nvr_settings._same(v, nvr_settings.field_value(current, k)) for k, v in changes.items()):
+        return Plan(status="skip", notes=notes, reason=_SMART_ALONE)
     # the S2A gate: the planned change must pass exactly the validation the item's write will run
     try:
         effective, fields, _unchanged = nvr_settings.validate_changes(current, options, changes)
@@ -386,7 +464,24 @@ def plan_stream(current: dict[str, Any], options: dict[str, Any] | None, target:
         return Plan(status="skip", notes=notes, reason="invalid_for_device")
     if not effective:
         return Plan(status="unchanged", notes=notes)
+    notes.extend(_held_out_of_range(current, options, effective))
     return Plan(status="change", changes=effective, fields=fields, notes=notes)
+
+
+def _held_out_of_range(current: dict[str, Any], options: dict[str, Any], changes: dict[str, Any]) -> list[dict[str, Any]]:
+    """PROVISION-H265-PROFILES-2640: the values this change leaves as they are although they sit outside the range the device publishes
+    (the NMC main streams: 4096 kbps under a published maximum of 3072). Arx re-sends them unchanged; the NVR may adjust one when
+    the codec changes - the preview says so (`notes[].kind = "warn"`), the write records whatever the device did and the undo writes
+    the old value back (exactly, never clamped); the NVR may still refuse it, and the undo then says so (it never reports success)."""
+    out: list[dict[str, Any]] = []
+    for name in nvr_settings._HELD_RANGE_FIELDS:
+        bounds, now = options.get(name), current.get(name)
+        if name in changes or not isinstance(bounds, dict) or not isinstance(now, int) or isinstance(now, bool):
+            continue
+        if isinstance(bounds.get("min"), int) and isinstance(bounds.get("max"), int) and not bounds["min"] <= now <= bounds["max"]:
+            out.append({"kind": "warn", "field": name, "reason": "out_of_range", "message": NOTE_HE["out_of_range"], "requested": now,
+                        "value": {"min": bounds["min"], "max": bounds["max"]}})
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ device reads + plan
@@ -417,10 +512,11 @@ def _options_codec(target: dict[str, Any], current_codec: Any) -> str | None:
 
 
 def plan_targets(conn: sqlite3.Connection, settings: Settings, rid: str, cams: dict[str, sqlite3.Row], targets: list[Target],
-                 target: dict[str, Any]) -> list[dict[str, Any]]:
+                 target: dict[str, Any], role_target: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Read-only: ONE LIST read (and one channel list for online state) for the recorder, then per stream its capability
     discovery for the codec it will have (cached per process), then `plan_stream`. A LIST that cannot be read refuses
-    the whole request (503); a stream whose options cannot be read is a skip with the reason. Never a write."""
+    the whole request (503); a stream whose options cannot be read is a skip with the reason. Never a write.
+    `role_target` (H265-FIRST-2640): a stream of a role named there is planned against that role's settings."""
     adapter = registry.adapter_for(conn, settings, rid)
     pending = {str(r["stream_ref"]) for r in conn.execute("SELECT stream_ref FROM nvr_changes WHERE recorder_id = ? AND status = 'pending' AND stream_ref IS NOT NULL",
                                                           (rid,)).fetchall()}
@@ -438,7 +534,7 @@ def plan_targets(conn: sqlite3.Connection, settings: Settings, rid: str, cams: d
                 found[i] = (stream, None)
                 continue
             try:
-                found[i] = (stream, adapter.stream_options(t.stream_ref, _options_codec(target, stream.encoding.get("codec"))))
+                found[i] = (stream, adapter.stream_options(t.stream_ref, _options_codec(target_for(target, role_target, stream.role), stream.encoding.get("codec"))))
             except ApiError as exc:
                 found[i] = (stream, exc.code)
     out: list[dict[str, Any]] = []
@@ -461,7 +557,8 @@ def plan_targets(conn: sqlite3.Connection, settings: Settings, rid: str, cams: d
         elif opts is None or not opts.writable or opts.options is None or opts.write_via is None:
             plan = _skip("capabilities_unreadable" if opts is None or opts.writable else (opts.reason if opts.reason in (*nvr_settings.NOT_SUPPORTED_REASONS, "capabilities_unreadable", "writes_disabled") else "not_writable"))
         else:
-            plan = plan_stream(cur, opts.options, target)
+            # H265PLUS-HIK-2640: smart codec from the stream's own document where the capability document is silent about it
+            plan = plan_stream(cur, nvr_settings.effective_options(rid, t.stream_ref, opts.options, cur), target_for(target, role_target, stream.role))
         out.append({**base, **plan.as_dict()})
     return out
 
@@ -475,26 +572,28 @@ def _summary(items: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def preview(conn: sqlite3.Connection, settings: Settings, principal: Any, target: dict[str, Any], targets: list[Target], recorder_id: str | None,
-            *, request_id: str | None = None) -> dict[str, Any]:
+            *, request_id: str | None = None, role_target: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     """`POST /nvr/encoding-batches/preview`: the plan, read-only (one audit row with counts only)."""
     try:
         rid, cams = _recorder_of(conn, targets, recorder_id)
     except ApiError as exc:
         raise nvr_batch.refuse(conn, principal, exc, request_id, kind="preview", targets=len(targets), mode=MODE) from None
     try:
-        items = plan_targets(conn, settings, rid, cams, targets, target)
+        items = plan_targets(conn, settings, rid, cams, targets, target, role_target)
     except ApiError as exc:  # the recorder's LIST could not be read: nothing to plan from
         raise nvr_batch.refuse(conn, principal, exc, request_id, kind="preview", recorder_id=rid, targets=len(targets), mode=MODE) from None
     summary = _summary(items)
-    nvr_batch._audit_batch(conn, principal, "preview", "allowed", rid, {"phase": "preview", "mode": MODE, "settings": target, "targets": len(targets), **summary},
+    roles_part = {"role_settings": role_target} if role_target else {}
+    nvr_batch._audit_batch(conn, principal, "preview", "allowed", rid, {"phase": "preview", "mode": MODE, "settings": target, **roles_part, "targets": len(targets), **summary},
                            request_id=request_id)
     running = conn.execute("SELECT 1 FROM settings WHERE key = ?", (nvr_batch.lock_key(conn, settings, rid),)).fetchone() is not None
-    return {"recorder_id": rid, "settings": target, "items": items, **summary, "batch_in_progress": running,
+    return {"recorder_id": rid, "settings": target, **roles_part, "items": items, **summary, "batch_in_progress": running,
             "on_refusal": nvr_batch.refusal_policy(conn)}  # CAM-H264-VERIFY-2361: the default the confirmation shows
 
 
 def create_encoding_batch(conn: sqlite3.Connection, db: Any, settings: Settings, principal: Any, target: dict[str, Any], targets: list[Target],
-                          recorder_id: str | None, *, request_id: str | None = None, on_refusal: str | None = None) -> dict[str, Any]:
+                          recorder_id: str | None, *, request_id: str | None = None, on_refusal: str | None = None,
+                          role_target: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     """`POST /nvr/encoding-batches`. The caller has checked `nvr.configure` at installation, parsed the body (confirm first)
     and authorized every target camera. Re-plans from a fresh read: every target must still be a planned change, with the
     etag and the exact change the person confirmed; then the phase C placeholders, ONE `nvr.stream.batch` attempt row
@@ -507,7 +606,7 @@ def create_encoding_batch(conn: sqlite3.Connection, db: Any, settings: Settings,
     try:
         nvr_batch.recover_dead(conn, settings, rid)
         nvr_settings.batch_guard(conn, key)  # cheap refusal before any device read
-        plans = plan_targets(conn, settings, rid, cams, targets, target)
+        plans = plan_targets(conn, settings, rid, cams, targets, target, role_target)
         for i, (t, p) in enumerate(zip(targets, plans)):
             if p["status"] == "skip" and p["reason"] in ("not_found",):
                 raise ApiError(404, "not_found", "הזרם אינו שייך למצלמה הזו.", details={"index": i})
@@ -524,10 +623,11 @@ def create_encoding_batch(conn: sqlite3.Connection, db: Any, settings: Settings,
     # CAM-H264-VERIFY-2361: the refusal policy is fixed for the batch's life; the role of each stream names its go2rtc stream for the media check
     policy = nvr_batch.refusal_policy(conn, on_refusal)
     roles = {t.stream_ref: p["role"] for t, p in zip(targets, plans) if p.get("role") in ("main", "sub")}
+    roles_part = {"role_settings": role_target} if role_target else {}
     bid = nvr_batch._new_batch(conn, principal, kind="write", rid=rid, key=key, items=items, request_id=request_id,
-                               extra_meta={"mode": MODE, "settings": target, "on_refusal": policy, "roles": roles})
+                               extra_meta={"mode": MODE, "settings": target, **roles_part, "on_refusal": policy, "roles": roles})
     nvr_batch._audit_batch(conn, principal, "write", "allowed", rid, {
-        "phase": "attempt", "mode": MODE, "batch_id": bid, "total": len(items), "settings": target, "on_refusal": policy,
+        "phase": "attempt", "mode": MODE, "batch_id": bid, "total": len(items), "settings": target, **roles_part, "on_refusal": policy,
         "fields": sorted({k for p in plans for k in p["fields"]}), "targets": [{"camera_id": t.camera_id, "stream_ref": t.stream_ref} for t in targets],
     }, request_id=request_id)
     commit_now(conn)  # the rows exist before the runner looks for them

@@ -351,7 +351,7 @@ class FrigateAdapter:
     def read_stream(self, stream_ref: str) -> StreamSnapshot:
         raise ApiError(409, "nvr_not_supported", "Frigate אינו מאפשר שינוי הצפנה מ־Arx.", details={"op": "read_stream"})
 
-    def write_stream_encoding(self, stream_ref: str, expect_etag: str, element: str, write_via: str) -> WriteOutcome:
+    def write_stream_encoding(self, stream_ref: str, expect_etag: str, element: str, write_via: str, *, restore: Any = None) -> WriteOutcome:
         raise ApiError(409, "nvr_not_supported", "Frigate אינו מאפשר שינוי הצפנה מ־Arx.", details={"op": "write_stream_encoding"})
 
     # ------------------------------------------------------------------------------------------ health detail (CR-026)

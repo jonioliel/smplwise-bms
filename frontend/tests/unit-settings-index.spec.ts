@@ -13,7 +13,9 @@ test('every top-level settings tab has an entry, every entry names an existing t
   for (const e of all) expect(tabs.has(e.tab), `${e.label} -> ${e.tab}`).toBe(true);
   // owner decision 402 (the column never scrolls): the operations views (WISKEY-OPS-VIEWS-2400) are search-only sub-entries under the
   // access-control screen; the tab row and the deep links lead to them. The installer tools are a row of the "בקרת כניסה" group (owner 04.11, Q2 = ג).
-  const SEARCH_ONLY = ['intercom-operations'];
+  // SITE-HANDOVER-TABS-2640 (lead decision 13.12, owner rule 402): the handover report is the readiness row's second tab - a search-only
+  // sub-entry under "מוכנות ומסירה", offered with that row (`alsoTabs`)
+  const SEARCH_ONLY = ['intercom-operations', 'handover'];
   for (const t of AREA_TABS.system) {
     if (SEARCH_ONLY.includes(t.id)) expect(all.some((e) => e.tab === t.id) && all.filter((e) => e.tab === t.id).every((e) => e.sub), `tab ${t.id}: search-only entries`).toBe(true);
     else expect(all.some((e) => e.tab === t.id && !e.sub), `tab ${t.id} has a top-level entry`).toBe(true);
@@ -107,8 +109,9 @@ test('the split keeps every address and every group short enough for 8 more rows
   }
   const maint = SETTINGS_GROUPS.find((g) => g.id === 'maintenance')!;
   expect(maint.label).toBe('תחזוקה ואבחון');
+  // SITE-HANDOVER-TABS-2640: the handover report is the readiness row's second tab (a search result under it, never a row of the column)
   expect(maint.entries.map((e) => e.href)).toEqual(['#/system/diagnostics?tab=health', '#/system/logs', '#/system/fleet-report', '#/system/diagnostics?tab=backup',
-    '#/system/update', '#/system/wizard', '#/system/readiness', '#/system/diagnostics?tab=support', '#/screens']);
+    '#/system/update', '#/system/wizard', '#/system/readiness', '#/system/readiness?tab=handover', '#/system/diagnostics?tab=support', '#/screens']);
   expect(SETTINGS_GROUPS.find((g) => g.id === 'alerts')!.entries.some((e) => e.href === '#/system/messaging-accounts')).toBe(true);
   // the longest tree the column can draw for any group, whichever page is current (sub-rows unfolded included): at most 9 rows
   for (const g of groups) {

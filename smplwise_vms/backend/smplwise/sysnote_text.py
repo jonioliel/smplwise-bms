@@ -49,6 +49,18 @@ NOTES: dict[str, tuple[str, str]] = {
     "nvr.restart_done": ("הפעלה מחדש של ה־NVR", "NVR restart"),
     # services/nvr_write.py, nvr_settings.py, nvr_batch.py, nvr_privacy.py (the undo of a change)
     "nvr.rollback": ("החזר של {id}", "Undo of {id}"),
+    # services/nvr_settings.py (PROVISION-H265-PROFILES-2640): the NVR changed fields nobody asked for (e.g. the bitrate on a codec switch)
+    "nvr.device_changed": ("ה־NVR שינה גם ערכים שלא התבקשו; הביטול ינסה להחזיר גם אותם", "The NVR also changed values that were not asked for; the undo tries to put them back too"),
+    "nvr.device_changed_after": ("{note} · ה־NVR שינה גם ערכים שלא התבקשו", "{note} · the NVR also changed values that were not asked for"),
+    "nvr.rollback_rest": ("החזר של {id}: השלמת הערכים שה־NVR שינה", "Undo of {id}: completing the values the NVR changed"),
+    "nvr.rollback_remaining": ("החזר של {id}: הערכים הנותרים, באישור המפעיל", "Undo of {id}: the remaining values, confirmed by the operator"),
+    "nvr.not_restored": ("ערכים שאי אפשר להחזיר נשארו כפי שהם", "Values that cannot be put back were left as they are"),
+    "nvr.not_restored_after": ("{note} · ערכים שאי אפשר להחזיר נשארו כפי שהם", "{note} · values that cannot be put back were left as they are"),
+    "nvr.unclear_changed": ("בזמן כתיבה שתוצאתה לא ברורה השתנו גם ערכים שלא התבקשו - לא אושר שהשינוי שלנו; הביטול לא מחזיר אותם בלי אישור",
+                            "Values that were not asked for changed during a write with an unclear outcome - not confirmed as ours; the undo does not put them back without confirmation"),
+    "nvr.unclear_changed_after": ("{note} · השתנו גם ערכים שלא התבקשו (לא אושר שזה שלנו)", "{note} · values that were not asked for changed too (not confirmed as ours)"),
+    "nvr.left_as_is": ("בוטל חלקית והושאר כפי שהוא, באישור המפעיל", "Partly undone and left as it is, confirmed by the operator"),
+    "nvr.left_as_is_after": ("{note} · בוטל חלקית והושאר כפי שהוא, באישור המפעיל", "{note} · partly undone and left as it is, confirmed by the operator"),
     # services/nvr_privacy.py
     "nvr.privacy": ("מסכת פרטיות: {state} · {count} אזורים", "Privacy mask: {state} · {count} areas"),
     "nvr.privacy.on": ("פעילה", "on"),
@@ -66,6 +78,16 @@ NOTES: dict[str, tuple[str, str]] = {
     "ticket.scenario_source": ("נפתח על ידי התרחיש \"{name}\" (זהות שירות {identity}).\n{text}",
                                "Opened by the scenario \"{name}\" (service identity {identity}).\n{text}"),
     "ticket.scenario_again": ("התרחיש הופעל שוב בזמן שהבקשה פתוחה.", "The scenario ran again while the request is open."),
+    # services/self_heal.py (SELF-HEAL-2660; `name` is the camera's name - data, `since` a local date and time)
+    "ticket.self_heal_title": ("מצלמה לא חזרה אחרי אתחול אוטומטי: {name}", "Camera did not come back after an automatic restart: {name}"),
+    "ticket.self_heal_source": ("נפתח אוטומטית: אתחול אוטומטי של מצלמה לא עזר.", "Opened automatically: an automatic camera restart did not help."),
+    "ticket.self_heal_attempts": ("המערכת הפעילה מחדש את המצלמה \"{name}\" {n} פעמים והיא עדיין לא עונה למקליט. לא זמינה מאז {since}.",
+                                  "The system restarted the camera \"{name}\" {n} times and it still does not answer the recorder. Unavailable since {since}."),
+    "ticket.self_heal_daily_cap": ("המצלמה \"{name}\" נפלה שוב. המערכת כבר הפעילה אותה מחדש {n} פעמים ב־24 השעות האחרונות ולכן לא ניסתה שוב. לא זמינה מאז {since}.",
+                                   "The camera \"{name}\" went down again. The system already restarted it {n} times in the last 24 hours, so it did not try again. Unavailable since {since}."),
+    "ticket.self_heal_refused": ("המקליט דחה את פקודת ההפעלה מחדש של המצלמה \"{name}\" ({n} ב־24 השעות האחרונות). לא זמינה מאז {since}.",
+                                 "The recorder refused the restart command for the camera \"{name}\" ({n} in the last 24 hours). Unavailable since {since}."),
+    "ticket.self_heal_back": ("המצלמה \"{name}\" חזרה לענות למקליט.", "The camera \"{name}\" answers the recorder again."),
 
     # ---------------------------------------------------------------- plans and maps
     # routers/plans.py (plan_versions.notes of a restored version)
@@ -152,6 +174,12 @@ NOTES: dict[str, tuple[str, str]] = {
     "recorder.cert_days": ("פגה בעוד {days} ימים", "Expires in {days} days"),
     # services/notify_sensors.py (device.battery_low detail of a binary battery sensor)
     "sensor.battery_low": ("נמוכה", "low"),
+    # services/recording_proof.py (recording.proof notifications: the detail) - RECORDING-PROOF-2640
+    "recproof.gap": ("חור בהקלטה ב־{day}: הארוך {longest} ({n} חורים)", "Recording gap on {day}: the longest {longest} ({n} gaps)"),
+    "recproof.nothing": ("לא הוקלט דבר ב־{day}", "Nothing was recorded on {day}"),
+    "recproof.below": ("נשמרים {days} ימים מתוך {target} הנדרשים", "{days} days kept of the {target} required"),
+    "recproof.hm": ("{h} שע׳ ו־{m} דק׳", "{h} h {m} min"),
+    "recproof.m": ("{m} דק׳", "{m} min"),
 
     # ---------------------------------------------------------------- I18N-FOLLOWUP-2632: the other words inside a bell notification's params
     # services/notify_sources.py: the values the bell's own templates take (name / place / detail / channel). A name a person gave (a
@@ -164,6 +192,10 @@ NOTES: dict[str, tuple[str, str]] = {
     "bell.schedule": ("תזמון", "Schedule"),
     "bell.run_not_confirmed": ("הריצה לא אושרה במלואה", "The run was not fully confirmed"),
     "bell.run_skipped": ("הריצה דולגה: התקן לא זמין", "The run was skipped: the device is unavailable"),
+    # a camera the automatic restart did not bring back (camera.self_heal, services/self_heal.py)
+    "bell.self_heal_attempts": ("{n} הפעלות מחדש אוטומטיות לא החזירו אותה", "{n} automatic restarts did not bring it back"),
+    "bell.self_heal_daily_cap": ("נפלה שוב אחרי {n} הפעלות מחדש אוטומטיות ב־24 שעות", "went down again after {n} automatic restarts in 24 hours"),
+    "bell.self_heal_refused": ("המקליט דחה את פקודת ההפעלה מחדש", "the recorder refused the restart command"),
     # an automation's run (automation.failed / automation.notify; the details come from services/automation_runs._announce, `step` is
     # the step's own sentence - data)
     "bell.automation": ("אוטומציה", "Automation"),

@@ -90,7 +90,12 @@ DEFAULT_REFUSAL = "skip"
 # CAM-H264-VERIFY-2361: the refusals of ONE stream that `on_refusal: skip` steps over (the NVR said no to this camera / ignored the
 # change). Never: forbidden, writes_disabled, nvr_busy, source_unavailable / source_timeout, deadline, outcome unknown, diverged.
 SKIP_CODES = frozenset({"nvr_not_supported", "nvr_rejected", "nvr_no_effect", "no_effect", "capabilities_unreadable", "stale", "not_found", "validation",
-                        "not_rollbackable", "device_refused"})
+                        "not_rollbackable", "device_refused",
+                        "nvr_smart_codec_not_accepted"})  # H265PLUS-HIK-2640: OK answered, smart codec not taken, the stream as it was
+# PROVISION-H265-PROFILES-2640 (re-review R7): undo-all steps over a stream it could not (fully) put back - refused, no effect, partly
+# restored - reports it and carries on, whatever the batch's refusal policy; it still stops on these refusals of the whole recorder
+# (and on an unknown outcome, a deadline, the write switch turned off)
+ROLLBACK_STOP_CODES = frozenset({"forbidden", "writes_disabled", "source_unavailable", "source_timeout", "batch_in_progress", "nvr_busy"})
 MAX_TARGETS = 1024  # an input-size guard against an abusive body, not a product cap (a recorder has at most 256 channels here)
 BEAT_STALE_S = 180  # a running batch whose heartbeat is older than this and whose runner is not in this process is interrupted
 BEAT_EVERY_S = 20.0
@@ -119,13 +124,16 @@ STOP_STATES = {"user_stop": "stopped", "item_failed": "failed", "item_refused": 
 MESSAGES = {
     "queued": "ממתין.", "running": "מתבצע.", "applied": "נשמר.", "unchanged": "כבר מוגדר כך.", "rolled_back": "הוחזר.",
     "unknown": "לא ברור אם בוצע. נבדק מול ה־NVR.", "no_effect": "ה־NVR לא שינה את ההגדרה.", "diverged": "ה־NVR שינה רק חלק מההגדרה.",
+    "closed_partial": "בוטל חלקית והושאר כפי שהוא.",
 }
 ERROR_MESSAGES = {
     "stopped": "לא בוצע (נעצר).", "earlier_failure": "לא בוצע (נעצר בשגיאה קודמת).", "earlier_unknown": "לא בוצע (נעצר אחרי תוצאה לא ברורה).",
     "interrupted": "לא בוצע (השינוי נקטע).", "stale": "ההגדרות השתנו ב־NVR.", "nvr_busy": "ה־NVR עסוק.", "forbidden": "אין הרשאה למצלמה הזו.",
     "write_in_progress": "שינוי אחר של הזרם הזה מתבצע.", "batch_in_progress": "מתבצע שינוי מרובה.", "outcome_unknown": "לא ברור אם בוצע. נבדק מול ה־NVR.",
     "not_rollbackable": "אי אפשר לבטל את השינוי הזה.", "capabilities_unreadable": "ה־NVR אינו מפרסם את יכולות הזרם.", "source_unavailable": "ה־NVR אינו זמין.",
-    "source_timeout": "ה־NVR לא ענה בזמן.",
+    "source_timeout": "ה־NVR לא ענה בזמן.", "partially_restored": "בוטל חלקית.", "left_as_is": "הושאר כפי שהוא (בוטל חלקית).",
+    # H265PLUS-HIK-2640: the recorder answered OK and the read-back still showed the old smart codec value
+    "nvr_smart_codec_not_accepted": "המקליט לא קיבל את השינוי של Smart codec (H.264+ או H.265+); הזרם נשאר כפי שהיה.",
 }
 
 _live: dict[str, threading.Thread] = {}
@@ -303,9 +311,15 @@ def refusal_policy(conn: sqlite3.Connection, override: Any = None) -> str:
     return v if v in REFUSAL_POLICIES else DEFAULT_REFUSAL
 
 
-def _item(r: sqlite3.Row, skipped: set[str] | None = None, verify: dict[str, Any] | None = None) -> dict[str, Any]:
+def _item(r: sqlite3.Row, skipped: set[str] | None = None, verify: dict[str, Any] | None = None, partial: set[str] | None = None) -> dict[str, Any]:
     status = _item_status(r)
     code = r["error"] if r["error"] and r["error"] != status else None
+    # re-review R6: an item whose change (a write item) or whose undone change (an undo-all item) is partially restored NOW says so; the
+    # stored mark alone (an undo of the undo since, a newer change) does not
+    if code == nvr_settings.PARTIAL:
+        code = None
+    if partial and (str(r["id"]) in partial or (r["rollback_of"] and str(r["rollback_of"]) in partial)):
+        code = nvr_settings.PARTIAL
     message = ERROR_MESSAGES.get(code or "", None) if code else None
     if message is None:
         message = MESSAGES.get(status) or ("השינוי נדחה." if status == "refused" else "השינוי נכשל.")
@@ -461,8 +475,10 @@ def create_write_batch(conn: sqlite3.Connection, db: Any, settings: Settings, pr
 
 def create_rollback_batch(conn: sqlite3.Connection, db: Any, settings: Settings, principal: Any, source_id: str, *, request_id: str | None = None) -> dict[str, Any]:
     """`POST /nvr/stream-batches/{id}/rollback` (confirm checked by the caller): a NEW batch of single undos of the source
-    batch's applied items, in reverse order, run by the same runner with the same stop-at-first-failure and unknown rules.
-    Items not applied (failed, refused, not attempted, unchanged, already undone) are skipped. Every camera is authorized."""
+    batch's applied items, in reverse order, run by the same runner with the same unknown rule. Items not applied (failed, refused,
+    not attempted, unchanged, already undone, left as they are) are skipped. Every camera is authorized. PROVISION-H265-PROFILES-2640
+    (re-review R7): a stream the undo could not (fully) put back is stepped over and reported, and the run carries on (it stops on
+    ROLLBACK_STOP_CODES and on an unknown outcome); a second undo-all starts with the streams no undo has tried yet."""
     meta = _meta(conn, source_id)
     if meta is None:
         raise ApiError(404, "not_found", "השינוי המרובה לא נמצא.")
@@ -476,8 +492,14 @@ def create_rollback_batch(conn: sqlite3.Connection, db: Any, settings: Settings,
             raise ApiError(409, "batch_in_progress", "מתבצע שינוי מרובה.", retryable=True)
         if conn.execute("SELECT 1 FROM nvr_changes WHERE batch_id = ? AND status IN ('pending', 'queued') LIMIT 1", (source_id,)).fetchone() is not None:
             raise ApiError(409, "not_rollbackable", "יש מצלמה שעדיין לא ברור אם השתנתה.", details={"reason": "pending"})
-        applied = conn.execute("SELECT id, camera_id, stream_ref, fields_json, etag_after FROM nvr_changes WHERE batch_id = ? AND status = 'applied' ORDER BY batch_index DESC",
-                               (source_id,)).fetchall()
+        # re-review R7: the streams no undo has tried yet come first (reverse order), then those an earlier undo stepped over or left
+        # partly restored (reverse order) - one stubborn stream never holds the others back. "Tried": an undo row that got past the
+        # checks that stop a whole run (queued, not attempted and refused-for-ROLLBACK_STOP_CODES rows are not tries)
+        stops = sorted(ROLLBACK_STOP_CODES)
+        applied = conn.execute("SELECT id, camera_id, stream_ref, fields_json, etag_after,"
+                               " EXISTS(SELECT 1 FROM nvr_changes u WHERE u.rollback_of = c.id AND u.status NOT IN ('queued', 'not_attempted')"
+                               f" AND NOT (u.status = 'refused' AND u.error IN ({', '.join('?' * len(stops))}))) AS tried"
+                               " FROM nvr_changes c WHERE batch_id = ? AND status = 'applied' ORDER BY tried, batch_index DESC", (*stops, source_id)).fetchall()
         if not applied:
             raise ApiError(409, "not_rollbackable", "אין מה לבטל.", details={"reason": "nothing_applied"})
     except ApiError as exc:
@@ -499,7 +521,8 @@ def create_rollback_batch(conn: sqlite3.Connection, db: Any, settings: Settings,
     mode = meta.get("mode") or "svc"
     extra = {"on_refusal": refusal_policy(conn), "roles": meta.get("roles") or {}} if mode == "encoding" else {}  # CAM-H264-VERIFY-2361
     bid = _new_batch(conn, principal, kind="rollback", rid=rid, key=key, items=items, request_id=request_id, source_batch_id=source_id,
-                     extra_meta={"mode": mode, **({"settings": meta["settings"]} if meta.get("settings") else {}), **extra})
+                     extra_meta={"mode": mode, **({"settings": meta["settings"]} if meta.get("settings") else {}),
+                                 **({"role_settings": meta["role_settings"]} if meta.get("role_settings") else {}), **extra})
     _audit_batch(conn, principal, "rollback", "allowed", rid, {"phase": "attempt", "batch_id": bid, "source_batch_id": source_id, "total": len(items),
                                                                 "targets": [{"camera_id": r["camera_id"], "stream_ref": r["stream_ref"], "rollback_of": r["id"]} for r in applied]},
                  request_id=request_id)
@@ -527,7 +550,8 @@ def batch_status(conn: sqlite3.Connection, principal: Any, batch_id: str, *, off
 
     skipped = {str(x) for x in (meta.get("skipped") or [])}
     vrec = nvr_verify.load(conn, batch_id) if meta.get("mode") == "encoding" else None
-    items = [_item(r, skipped, vrec) for r in page if scope.allows(r["camera_id"])]
+    partial = _partial_of(conn, batch_id)
+    items = [_item(r, skipped, vrec, partial) for r in page if scope.allows(r["camera_id"])]
     counts = _counts(conn, batch_id)
     total = int(meta.get("total") or sum(counts.values()))
     cur = conn.execute("SELECT batch_index FROM nvr_changes WHERE batch_id = ? AND status = 'pending' ORDER BY batch_index LIMIT 1", (batch_id,)).fetchone()
@@ -542,12 +566,23 @@ def batch_status(conn: sqlite3.Connection, principal: Any, batch_id: str, *, off
         "created_at": meta.get("created_at"), "started_by": meta.get("actor_username"), "stopped_at": meta.get("stopped_at"),
         "stopped_reason": meta.get("stopped_reason"), "source_batch_id": meta.get("source_batch_id"),
         "mode": meta.get("mode") or "svc", "settings": meta.get("settings"),
+        **({"role_settings": meta["role_settings"]} if meta.get("role_settings") else {}),  # H265-FIRST-2640: a per-role layout
         # CAM-H264-VERIFY-2361: the refusal policy of this batch, the streams it stepped over, the verification report (encoding only)
         "on_refusal": meta.get("on_refusal") or "stop", "skipped": len(skipped),
+        # re-review R6: the items partially restored now (a write item whose change, or an undo-all item whose undone change, is)
+        "partially_restored": len(partial),
         "verify": nvr_verify.report(conn, batch_id, meta, lambda cid: scope.allows(cid)),
         "can_rollback": meta.get("kind") == "write" and state != "running" and counts.get("applied", 0) > 0
                         and not counts.get("running") and not counts.get("unknown") and not counts.get("queued"),
     }
+
+
+def _partial_of(conn: sqlite3.Connection, batch_id: str) -> set[str]:
+    """The change ids of this batch's partially restored items (derived on read, nvr_settings.is_partial): the item's own id for a write
+    batch, the undone change's id for an undo-all."""
+    rows = conn.execute("SELECT id, rollback_of FROM nvr_changes WHERE batch_id = ? AND status IN ('applied', 'diverged')", (batch_id,)).fetchall()
+    ids = nvr_settings.partial_ids(conn, [str(r["rollback_of"] or r["id"]) for r in rows])
+    return {str(r["rollback_of"] or r["id"]) for r in rows if str(r["rollback_of"] or r["id"]) in ids}
 
 
 def _summary(conn: sqlite3.Connection, batch_id: str, meta: dict[str, Any]) -> dict[str, Any]:
@@ -705,6 +740,9 @@ def _loop(db: Any, settings: Settings, principal: Any, batch_id: str) -> str | N
                             if orig is not None and orig["status"] == "rolled_back":  # undone meanwhile (a single undo): nothing to do
                                 conn.execute("UPDATE nvr_changes SET status = 'unchanged', error = 'already_rolled_back' WHERE id = ? AND status = 'queued'", (row["id"],))
                                 continue
+                            if orig is not None and orig["status"] == nvr_settings.CLOSED:  # left as it is meanwhile ("השארה כפי שהוא")
+                                conn.execute("UPDATE nvr_changes SET status = 'unchanged', error = 'left_as_is' WHERE id = ? AND status = 'queued'", (row["id"],))
+                                continue
                             if orig is None:
                                 raise ApiError(409, "not_rollbackable", "אי אפשר לבטל את השינוי הזה.")
                             nvr_settings.rollback_stream(conn, settings, principal, orig, request_id=meta.get("request_id"), batch=(batch_id, idx), adopt=row["id"],
@@ -743,7 +781,8 @@ def _loop(db: Any, settings: Settings, principal: Any, batch_id: str) -> str | N
                     unknown_id = str(row["id"])
                 else:
                     code = str((error.code if error is not None else None) or cur["error"] or status)[:64]
-                    if not timed_out and status in ("refused", "failed", "no_effect") and _may_skip(conn, settings, meta, code, error):
+                    stepped = status in ("refused", "failed", "no_effect") or (status == "diverged" and kind == "rollback")  # R7: a partly undone stream
+                    if not timed_out and stepped and _may_skip(conn, settings, meta, code, error):
                         _skip_item(conn, principal, batch_id, row, code)
                         continue
                     return "deadline" if timed_out else "item_failed"
@@ -758,7 +797,10 @@ def _loop(db: Any, settings: Settings, principal: Any, batch_id: str) -> str | N
 def _may_skip(conn: sqlite3.Connection, settings: Settings, meta: dict[str, Any], code: str, error: ApiError | None) -> bool:
     """CAM-H264-VERIFY-2361: whether this refusal of ONE stream is stepped over (`on_refusal: skip` of an encoding batch, a SKIP_CODES
     refusal, the recorder's write switch still on - read now, so a switch turned off mid-batch still stops it)."""
-    if meta.get("mode") != "encoding" or meta.get("on_refusal") != "skip" or code not in SKIP_CODES:
+    if meta.get("kind") == "rollback":  # re-review R7: undo-all carries on past a stream it could not (fully) put back
+        if code in ROLLBACK_STOP_CODES:
+            return False
+    elif meta.get("mode") != "encoding" or meta.get("on_refusal") != "skip" or code not in SKIP_CODES:
         return False
     if error is not None and (error.details or {}).get("reason") == "writes_disabled":
         return False

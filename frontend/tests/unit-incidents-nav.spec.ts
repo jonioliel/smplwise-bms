@@ -49,7 +49,8 @@ test('module ON: offered to events.read only; the red dot follows the open count
 });
 
 test('the static demo shows the built-in tabs (no backend, nothing hidden)', () => {
-  expect(visibleTabs(SECTION_TABS.investigate, false)).toBe(SECTION_TABS.investigate);
+  // SHIFT-HANDOVER-2640: the static demo filters out the shift tabs, so the list is a copy now - the same tabs, not the same array
+  expect(visibleTabs(SECTION_TABS.investigate, false)).toEqual(SECTION_TABS.investigate);
 });
 
 test('words: every Hebrew key has an English column; placeholders are filled', () => {

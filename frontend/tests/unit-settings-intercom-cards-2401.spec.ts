@@ -181,7 +181,7 @@ test.describe('the summary lines', () => {
 });
 
 test.describe('wiring (source)', () => {
-  const diag = read('screens/system-diagnostics.ts');
+  const diag = read('screens/system-diagnostics-access-view.ts'); // SETTINGS-SPLIT-2640: the access tab's rows
 
   test('every existing control and data attribute of the tab is still drawn, in every layout', () => {
     for (const hook of ['data-set-hide-wiskey', 'data-set-access-ui=', 'data-set-phone-embed', 'data-access-ui-fixed', 'data-access-ui-embed-api', 'data-access-ui-warning', "'data-save-access-ui'"]) {

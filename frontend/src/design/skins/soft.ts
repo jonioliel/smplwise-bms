@@ -126,7 +126,7 @@ const tokens: TokenTable = {
    (--sw-perf-blur / --sw-perf-glass-bg, TOKEN_CONTRACT §7). Menus and sheets are not touched: they keep the opaque menu surface. */
 const rules = `
 /* soft 1 - the canvas: the warm and cool blooms under the glass */
-:host(sw-app) { background: var(--sw-canvas); }
+:host(sw-app) { background: var(--sw-canvas); --sw-tile-backdrop: var(--sw-canvas); }
 /* soft 2 - the rail and the phone bar: nav glass with the lit edge */
 :host(sw-app) nav.rail.rail, :host(sw-app) nav.bottom.bottom { background: var(--sw-glass-sheen), var(--sw-rail-bg); -webkit-backdrop-filter: var(--sw-glass-blur-nav); backdrop-filter: var(--sw-glass-blur-nav); border-color: var(--sw-rail-border); }
 /* soft 3 - panels: cards and KPI tiles are glass (blur and fill behind the performance switches) */

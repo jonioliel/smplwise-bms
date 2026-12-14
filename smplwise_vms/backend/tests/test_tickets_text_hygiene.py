@@ -139,10 +139,17 @@ def test_csv_cells_that_start_like_a_formula_get_an_apostrophe(cell):
     assert th.csv_cell(cell) == "'" + cell
 
 
+@pytest.mark.parametrize("cell", [" =1", "  +1", "\n=1", "\r\n-1", "\u00a0@x", "\u200b=1", "\ufeff=1", "\u202e=1", "\u200f \u200b=HYPERLINK(1)",
+                                  " ＝1"])
+def test_csv_cells_with_blank_or_invisible_characters_before_a_formula_get_an_apostrophe(cell):
+    """VIEWING-REPORT-2640 review L11: some importers trim leading whitespace and invisible characters before they evaluate a cell."""
+    assert th.csv_cell(cell) == "'" + cell
+
+
 def test_csv_cells_keep_numbers_and_plain_text():
     assert th.csv_cell(-5) == -5 and th.csv_cell(1.5) == 1.5 and th.csv_cell(None) == "" and th.csv_cell(True) == "true"
     assert th.csv_cell("מזגן חדר 102") == "מזגן חדר 102"
-    assert th.csv_cell(" =1") == " =1"  # not at the start: a spreadsheet reads it as text
+    assert th.csv_cell("a =1") == "a =1" and th.csv_cell(" a-b") == " a-b"  # a starter after text is text
     buf = io.StringIO()
     csv.writer(buf).writerow(th.csv_row(["=HYPERLINK(\"http://x\")", 3, "a,b"]))
     assert buf.getvalue().startswith("\"'=HYPERLINK(\"\"http://x\"\")\",3,\"a,b\"")

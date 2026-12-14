@@ -170,7 +170,7 @@ test.describe('settings page (CR-021 S2)', () => {
     await shot(page, 'page-never');
   });
 
-  test('available: the new version, the empty release-notes list says there are no details, and the apply button (S3)', async ({ page }) => {
+  test('available: the new version, the newer details are said to come with the update (WHATS-NEW-2640), and the apply button (S3)', async ({ page }) => {
     const mock = freshMock();
     mock.state = { ...mock.state, latest: '0.1.154', update_available: true, check_result: 'available' };
     await mockBackend(page, ADMIN_PERMS, mock);
@@ -179,22 +179,23 @@ test.describe('settings page (CR-021 S2)', () => {
     await expect(root.locator('[data-update-latest]')).toHaveText('0.1.154');
     await expect(root.locator('[data-update-status="available"]')).toContainText('יש גרסה חדשה');
     await expect(root.locator('[data-update-last]')).toContainText('יש עדכון');
-    await expect(root.locator('[data-update-notes-empty]')).toHaveText('אין פירוט זמין');
+    await expect(root.locator('[data-update-notes-empty]')).toHaveText('הפירוט של גרסה 0.1.154 יוצג כאן אחרי העדכון.');
     await expect(root.locator('[data-update-apply]')).toBeVisible();
     await noOverflow(page);
     await shot(page, 'page-available');
   });
 
-  test('available with notes: each version with its Hebrew and English text', async ({ page }) => {
+  test('available with a bundled newer entry: the version in the reader\'s language, no "details after the update" line', async ({ page }) => {
     const mock = freshMock();
-    mock.state = { ...mock.state, latest: '0.1.154', update_available: true, check_result: 'available', notes: [{ version: '0.1.154', he: 'נוסף מסך עדכונים', en: 'Added the updates screen' }] };
+    mock.state = { ...mock.state, latest: '0.1.154', update_available: true, check_result: 'available', notes: [{ version: '0.1.154', date: '2026-10-05', installed: false, platform_restart: false, summary: { he: 'נוסף מסך עדכונים', en: 'Added the updates screen' }, items: [], more: 0 }] };
     await mockBackend(page, ADMIN_PERMS, mock);
     await open(page, '/system/update');
     const note = pageRoot(page).locator('[data-update-note]');
     await expect(note).toHaveCount(1);
     await expect(note).toContainText('0.1.154');
     await expect(note).toContainText('נוסף מסך עדכונים');
-    await expect(note).toContainText('Added the updates screen');
+    await expect(note).not.toContainText('Added the updates screen');
+    await expect(pageRoot(page).locator('[data-update-notes-empty]')).toHaveCount(0);
     await noOverflow(page);
   });
 

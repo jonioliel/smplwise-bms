@@ -29,6 +29,7 @@ run, passed on its retry alone. Counted per report:
 | 12 | `layout-skin-qa-2403.spec.ts:253` [desktop] | preview | 4 nightlies | `Target crashed` (renderer OOM) | environment, not a spec defect |
 | 13 | `evidence-header-order-2620:428/432` | dev | 2630r1, r2 | frame-exact check on the Vite dev server | already quarantined (HEADER-ORDER-WARMUP-2631) and moved to the production lane; green in 2630r3 |
 | 14 | `evidence-wiskey-people-native`, `screens.spec.ts`, `unit-local-user-create-2438`, `layout-page-background:92`, `layout-playback-stall:49`, `layout-dd-click:66`, `evidence-secrets-card:115` [tablet], `evidence-fix-video-2570:173`, `pixel-physical-confirm-2540:57` [mobile] | preview / pixel | 2-4 runs each | mostly timeouts | not investigated (below the cut) |
+| 15 | `layout-update-screens.spec.ts:68` domus / dark [desktop] (added by RELEASE-2640-ALL, 2026-12-13) | preview | the train's PC run at `b62a45d0b` under load: failed once in the full desktop run (87 passed, 1 failed); alone with `--repeat-each=3`: **2 of 3 passed** with 0 findings, the third stopped by a browser crash (GPU / network service restarted) | layout finding `[target] button 59x28 < 44` (x8) in the run-verifying state at 320 px; domus / light, same layout, 0 findings | **watch** (lead 2026-12-13): a load flake while it stays one; if it shows in a quiet run, fix the button size (a 44 px target on touch layouts) |
 
 ## 2. Causes and fixes (one commit per cause)
 

@@ -9,13 +9,16 @@
  *                before the browser's own ICE timeout) - the player's connect bound must decide
  *      nodecode  connects, bytes arrive, no frame ever decodes
  *      still     as ok, but the picture is one unchanging grey (SKIN-QA-FOLLOWUP-2404: pixel baselines of a playing tile)
+ *      hevc      H265-FIRST-2640: a socket opened with `h265=1` gets an H.265 answer, and frames arrive (bytes, framesReceived)
+ *                that never decode (a device that said it decodes H.265 and does not); with `h265=0` the server's H.264 safety
+ *                net, which plays as `ok`; either way the socket carries the server's `arx/stream` frame (native / transcode)
  *  - NMC-VIDEO-2632: `window.__answerDelay` (ms, default 20; negative = go2rtc never answers the offer) and `window.__iceDelay` (ms from
  *    the answer to `connected`, default 60) - go2rtc starting the camera's stream before it answers, then ICE; every socket entry
  *    records the `transport_fallback` it was opened with (`fallback`).
  * Shared by evidence-webrtc-only.spec.ts (owner bug 2026-10-01) and evidence-webrtc-first.spec.ts (owner decision 2026-10-05).
  * What it does not prove: real go2rtc media.
  */
-export type RtcMode = 'ok' | 'fail' | 'hang' | 'nodecode' | 'still';
+export type RtcMode = 'ok' | 'fail' | 'hang' | 'nodecode' | 'still' | 'hevc';
 
 export interface LiveSocketEntry {
   profile: string;
@@ -27,11 +30,13 @@ export interface LiveSocketEntry {
   negotiatedAt: number;
   /** NMC-VIDEO-2632: the socket's `transport_fallback` query ('' when none) */
   fallback: string;
+  /** H265-FIRST-2640: the socket's `h265` query ('' when none) */
+  h265: string;
 }
 
 export const FAKE_MEDIA = () => {
   const w = window as unknown as Record<string, unknown>;
-  w.__liveSockets = [] as { profile: string; camera: string; kind: string; at: number; negotiatedAt: number; fallback: string }[];
+  w.__liveSockets = [] as { profile: string; camera: string; kind: string; at: number; negotiatedAt: number; fallback: string; h265: string }[];
   const delayOf = (key: string, fallback: number) => (typeof w[key] === 'number' ? (w[key] as number) : fallback);
   const modeOf = (profile: string) => ((w.__rtc as Record<string, string>) ?? {})[profile] ?? 'ok';
   const RealWS = window.WebSocket;
@@ -39,7 +44,7 @@ export const FAKE_MEDIA = () => {
     url: string;
     readyState = 0;
     binaryType = 'blob';
-    entry: { profile: string; camera: string; kind: string; at: number; negotiatedAt: number; fallback: string };
+    entry: { profile: string; camera: string; kind: string; at: number; negotiatedAt: number; fallback: string; h265: string };
     onopen: ((e: Event) => void) | null = null;
     onmessage: ((e: MessageEvent) => void) | null = null;
     onclose: ((e: CloseEvent) => void) | null = null;
@@ -48,12 +53,19 @@ export const FAKE_MEDIA = () => {
       this.url = url;
       const u = new URL(url);
       const profile = u.searchParams.get('profile') || 'sub';
-      this.entry = { profile, camera: (/\/media\/live\/([^/]+)\/ws/.exec(u.pathname) ?? [])[1] ?? '', kind: '', at: performance.now(), negotiatedAt: 0, fallback: u.searchParams.get('transport_fallback') ?? '' };
+      this.entry = { profile, camera: (/\/media\/live\/([^/]+)\/ws/.exec(u.pathname) ?? [])[1] ?? '', kind: '', at: performance.now(), negotiatedAt: 0, fallback: u.searchParams.get('transport_fallback') ?? '', h265: u.searchParams.get('h265') ?? '' };
       (w.__liveSockets as unknown[]).push(this.entry);
       w.__lastProfile = profile;
+      w.__lastH265 = this.entry.h265;
       setTimeout(() => {
         this.readyState = 1;
         this.onopen?.(new Event('open'));
+        // H265-FIRST-2640 review F1: the server's `arx/stream` frame of an H.265 camera - the stream as it is (h265=1), or the
+        // transcoded H.264 safety net (h265=0) the fallback tag and "נסה H.265" sit on
+        if (modeOf(profile) === 'hevc' && (this.entry.h265 === '1' || this.entry.h265 === '0')) {
+          const native = this.entry.h265 === '1';
+          this.reply({ type: 'arx/stream', value: native ? { requested: profile, profile, kind: 'native', variant: '', codec: 'h265' } : { requested: profile, profile, kind: 'transcode', variant: 'h264', codec: 'h264', message: 'הדפדפן לא תומך בקידוד H.265 של המצלמה; מוצג זרם חלופי (המרה ל-H.264)' } }, 5);
+        }
       }, 20);
     }
     private reply(body: unknown, ms = 20) {
@@ -65,7 +77,9 @@ export const FAKE_MEDIA = () => {
         this.entry.kind = 'webrtc';
         this.entry.negotiatedAt = performance.now();
         const delay = delayOf('__answerDelay', 20);
-        if (delay >= 0) this.reply({ type: 'webrtc/answer', value: 'v=0 fake-answer' }, delay);
+        const hevc = modeOf(this.entry.profile) === 'hevc' && this.entry.h265 === '1';
+        const answer = hevc ? 'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96 97\r\na=rtpmap:96 H265/90000\r\na=rtpmap:97 rtx/90000\r\n' : 'v=0 fake-answer';
+        if (delay >= 0) this.reply({ type: 'webrtc/answer', value: answer }, delay);
       } else if (msg.type === 'mse') {
         this.entry.kind = 'mse';
         this.entry.negotiatedAt = performance.now();
@@ -92,7 +106,8 @@ export const FAKE_MEDIA = () => {
     private timers: number[] = [];
     private bytes = 0;
     private frames = 0;
-    private mode = modeOf(String(w.__lastProfile));
+    private received = -1; // framesReceived: reported only by the `hevc` mode
+    private mode = ((m: string) => (m === 'hevc' ? (w.__lastH265 === '1' ? 'hevc' : 'ok') : m))(modeOf(String(w.__lastProfile)));
     addTransceiver() {}
     async createOffer() {
       return { type: 'offer', sdp: 'v=0 fake-offer' };
@@ -100,7 +115,7 @@ export const FAKE_MEDIA = () => {
     async setLocalDescription() {}
     async addIceCandidate() {}
     async getStats() {
-      return new Map([['v', { type: 'inbound-rtp', kind: 'video', bytesReceived: this.bytes, framesDecoded: this.frames }]]);
+      return new Map([['v', { type: 'inbound-rtp', kind: 'video', bytesReceived: this.bytes, framesDecoded: this.frames, ...(this.received >= 0 ? { framesReceived: this.received } : {}) }]]);
     }
     private later(ms: number, fn: () => void) {
       this.timers.push(window.setTimeout(() => this.connectionState !== 'closed' && fn(), ms));
@@ -131,6 +146,10 @@ export const FAKE_MEDIA = () => {
       this.later(ice, () => this.state('connected'));
       if (this.mode === 'ok' || this.mode === 'still') return this.later(ice + 20, () => this.play());
       if (this.mode === 'nodecode') return this.timers.push(window.setInterval(() => (this.bytes += 4000), 100));
+      if (this.mode === 'hevc') {
+        this.received = 0;
+        return this.timers.push(window.setInterval(() => ((this.bytes += 4000), (this.received += 1)), 100));
+      }
     }
     close() {
       this.timers.forEach((t) => {

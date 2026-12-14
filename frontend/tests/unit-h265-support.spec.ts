@@ -106,7 +106,7 @@ test.describe('fallback choice in the player', () => {
     expect(servedTag(sub!)).toBe('זרם משני');
     const tc = parseServed({ requested: 'main', profile: 'main', variant: 'h264', kind: 'transcode' });
     expect(tc?.variant).toBe('h264');
-    expect(servedTag(tc!)).toBe('H.264 · תרגום');
+    expect(servedTag(tc!)).toBe('H.264 · המרה'); // H265-FIRST-2640 review F5: one term for transcoding
     expect(parseServed({ requested: 'main', profile: 'main', kind: 'native' })?.kind).toBe('native');
     expect(parseServed({ requested: 'x', profile: 'main' })).toBeNull();
     expect(parseServed('text')).toBeNull();
