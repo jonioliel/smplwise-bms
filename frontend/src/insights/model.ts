@@ -124,6 +124,11 @@ export function reportFigures(model: ReportModel, lang: IxLang = model.lang): Fi
     const t = d.costs.totals[0];
     out.push({ id: 'costs', label: 'fCosts', value: fmtMoney(t.approved_minor, t.currency), note: ix('pendingAmount', { v: fmtMoney(t.pending_minor, t.currency) }, lang), tone: 'muted' });
   }
+  // REPORTS-FLAKES-2641: the recording proof takes a free place, after every other figure
+  if (out.length < 4 && d.recording) {
+    const t = d.recording.totals;
+    out.push({ id: 'recording', label: 'fRecording', value: fmtNum(t.gaps), note: `${ix('recCameras', undefined, lang)} ${fmtNum(t.cameras)}`, tone: t.gaps ? 'up' : 'muted' });
+  }
   return out.slice(0, 4);
 }
 
@@ -161,7 +166,7 @@ export function reportEmpty(model: ReportModel): boolean {
     (d.cameras && d.cameras.events > 0) ||
     (d.waste && (d.waste.minutes.empty_room + d.waste.minutes.after_hours + d.waste.anomalies > 0)) ||
     // MONTHLY-REPORT-EMAIL-2650: the server leaves a section without data out (`no_data`); one that is in holds something
-    Boolean(d.water || d.incidents || d.costs || d.uptime);
+    Boolean(d.water || d.incidents || d.costs || d.uptime || d.recording);
   return !any;
 }
 
@@ -170,6 +175,9 @@ export function fmtPct(v: number | null | undefined): string {
   if (v === null || v === undefined || Number.isNaN(v)) return '-';
   return v >= 100 ? '100%' : `${Number(v.toFixed(2))}%`;
 }
+
+/** '2026-09-01' -> '01.09.2026' (a local day as the server names it: no zone arithmetic; the PDF's own form). */
+export const fmtDayText = (day: string): string => day.split('-').reverse().join('.');
 
 const CURRENCY_SIGN: Record<string, string> = { ILS: '₪', USD: '$', EUR: '€', GBP: '£' };
 
