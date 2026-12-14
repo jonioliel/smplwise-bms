@@ -232,7 +232,7 @@ def _css(lang: str) -> str:
     side = "left" if lang == "he" else "right"
     return fonts + f"""
 @page {{ size: A4; margin: 14mm 12mm 18mm;
-  @bottom-center {{ content: counter(page) " / " counter(pages); font: 8pt HeeboLa; color: #5b6a85; }}
+  @bottom-center {{ content: counter(page) " / " counter(pages); font: 8pt HeeboLa; color: #5b6a85; white-space: nowrap; padding: 0 4mm; direction: ltr; }}
   @bottom-{side} {{ content: element(foot); }} }}
 body {{ font-family: HeeboHe, HeeboLa, NotoCy, NotoAr; font-size: 9pt; color: #1d2433; }}
 .hd {{ border-bottom: 1.5pt solid #1d2433; padding-bottom: 4pt; margin-bottom: 8pt; display: flex; justify-content: space-between; align-items: flex-end; }}
@@ -247,7 +247,7 @@ th, td {{ border-bottom: 0.5pt solid #e3e8f0; padding: 2.5pt 3pt; text-align: st
 th {{ color: #5b6a85; font-weight: 700; background: #f4f6fa; }}
 .n {{ direction: ltr; unicode-bidi: isolate; white-space: nowrap; }}
 .note {{ color: #5b6a85; font-size: 8pt; margin: 3pt 0; }}
-.foot {{ position: running(foot); font-size: 6.5pt; color: #8a94a8; }}
+.foot {{ position: running(foot); font-size: 6.5pt; color: #8a94a8; text-align: {side}; }}
 """
 
 

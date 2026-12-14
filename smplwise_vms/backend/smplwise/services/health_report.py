@@ -28,6 +28,7 @@ from ..test_reset import register_reset
 
 PROBE_TTL_S = 20
 HA_GRACE_S = 60  # NVR-less mode: a Home Assistant disconnection longer than this is an error
+KNOWN_MAX_S = 300  # HANDOVER-FIX-2641: a report that asks no device uses an answer at most this old
 STORAGE_ERROR_FREE = 512 * 1024**2  # less free space than this on /data is an error (the report's storage check and the top-bar summary)
 STARTED = time.time()
 # CR-HEALTH-POLLERS (03:F21, F14): the shared TTL cache; one probe per key at a time, so two report builds probe once
@@ -85,13 +86,13 @@ def cached_status(key: str) -> str | None:
     return hit[1].get("status") if hit else None
 
 
-def _recent_reading(recorder_id: str) -> dict[str, Any] | None:
+def _recent_reading(recorder_id: str, max_age_s: float = PROBE_TTL_S) -> dict[str, Any] | None:
     """CR-HEALTH-POLLERS (03:F14): the recorder-health poller's reading of this recorder when it is online and younger than the
     probe TTL - the same device call the probe would repeat. Anything else (no reading, old, unreachable) returns None and the
     probe runs as before."""
     from . import recorder_health
 
-    hit = recorder_health.recent_online(recorder_id, PROBE_TTL_S)
+    hit = recorder_health.recent_online(recorder_id, max_age_s)
     if hit is None:
         return None
     return {"status": "ok", "detail": _connected(hit["model"], hit["firmware"]), "configured": True, "model": hit["model"],
@@ -148,6 +149,42 @@ def _probe_go2rtc(settings: Settings) -> dict[str, Any]:
     online = sum(1 for s in ours if streams[s].online)
     idle = sum(1 for s in ours if streams[s].state == "idle")  # GO2RTC-STREAM-SYNC-2436: ready, connected when someone watches
     return {"status": "ok", "detail": t("health.go2rtc.ok", version=info.get("version", "?"), ours=len(ours), online=online, idle=idle, foreign=len(streams) - len(ours)), "configured": True, "version": info.get("version"), "streams": len(ours), "online": online, "idle": idle, "foreign": len(streams) - len(ours)}
+
+
+def _unasked() -> dict[str, Any]:
+    return {"status": "unknown", "detail": t("health.not_checked")}
+
+
+def _known_nvr(settings: Settings) -> dict[str, Any]:
+    """HANDOVER-FIX-2641: the recorder in a report that asks no device (`probe=False`): a missing connection, the background poller's last
+    word, the last probe somebody else made - and with none of them `unknown`, never a warning: not asked is not a fault."""
+    from . import recorder_health
+
+    if not (settings.nvr_host and settings.nvr_user):
+        return {"status": "warn", "detail": t("health.nvr.not_configured"), "configured": False}
+    rid = getattr(settings, "nvr_recorder_id", None) or "nvr-1"
+    recent = _recent_reading(rid, KNOWN_MAX_S)
+    if recent is not None:
+        return recent
+    if recorder_health.channel_evidence(rid, 0, time.time(), 0)[0] == "recorder_offline":
+        error = getattr(recorder_health.STORE.get(rid), "error", None) or "?"
+        return {"status": "error", "detail": t("health.nvr.no_answer", error=error), "configured": True, "error": error}
+    hit = _probe_cache.entry("nvr", KNOWN_MAX_S)
+    return hit[1] if hit else _unasked()
+
+
+def _known_go2rtc(settings: Settings) -> dict[str, Any]:
+    """The video service in a report that asks no device: not set up, or what its last contacts said (services/media_reach.py)."""
+    if not settings.go2rtc_url:
+        return {"status": "warn", "detail": t("health.go2rtc.no_url"), "configured": False}
+    reach = media_reach.REACH.view(settings)
+    if reach["state"] == media_reach.UNREACHABLE:
+        error = reach["last_error"] or "?"
+        return {"status": "error", "detail": t("health.go2rtc.unavailable", error=error), "configured": True, "error": error}
+    hit = _probe_cache.entry("go2rtc", KNOWN_MAX_S)
+    if hit:
+        return hit[1]
+    return {"status": "ok", "detail": t("health.connected"), "configured": True} if reach["state"] == media_reach.REACHABLE else _unasked()
 
 
 VIDEO_REASON = {"h265": "H.265", "mjpeg": "MJPEG", "b_frames": "B-frames", "svc": "SVC"}
@@ -214,7 +251,7 @@ def _device_states(settings: Settings, caps: Any, ha_only: bool, probe: bool) ->
         # optional (WisKey station video) and is probed only when it is configured
         nvr = {"status": "off", "detail": t("health.nvr.ha_only"), "configured": False, "mode": "ha_only"}  # its Hebrew starts with mode.NVR_LESS_LABEL
         go = _cached("go2rtc", lambda: _probe_go2rtc(settings)) if (probe and settings.go2rtc_url) else (
-            {"status": "off", "detail": t("health.go2rtc.optional_off"), "configured": False} if not settings.go2rtc_url else {"status": "warn", "detail": t("health.not_checked")})
+            {"status": "off", "detail": t("health.go2rtc.optional_off"), "configured": False} if not settings.go2rtc_url else _known_go2rtc(settings))
     elif probe:
         nvr = _cached("nvr", lambda: _probe_nvr(settings))
         go = _cached("go2rtc", lambda: _probe_go2rtc(settings))
@@ -224,8 +261,7 @@ def _device_states(settings: Settings, caps: Any, ha_only: bool, probe: bool) ->
             go = {"status": "error", "detail": t("health.go2rtc.unsupported", message=UNSUPPORTED_MESSAGES[NVR_WITHOUT_GO2RTC], action=UNSUPPORTED_ACTIONS[NVR_WITHOUT_GO2RTC]),
                   "configured": False, "required": True}
     else:
-        nvr = {"status": "warn", "detail": t("health.not_checked")}
-        go = {"status": "warn", "detail": t("health.not_checked")}
+        nvr, go = _known_nvr(settings), _known_go2rtc(settings)
     return nvr, go
 
 
