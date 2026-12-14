@@ -251,12 +251,10 @@ test.describe('VIEWING-REPORT-2640 camera viewing report', () => {
     const vr = page.locator('system-viewing-report');
     await period(page, phone, 'custom', 'טווח');
     const before = mock.calls.length;
-    await vr.locator('[data-vr-from]').fill('2026-12-09');
-    await vr.locator('[data-vr-from]').dispatchEvent('change');
+    await vr.locator('[data-vr-from]').fill('2026-12-09'); // on a date field fill() sends change itself: a second one would ask twice
     await expect.poll(() => mock.calls.length).toBe(before + 1);
     expect(mock.calls.at(-1)!.get('from')).toBe('2026-12-09');
     await vr.locator('[data-vr-to]').fill('2026-12-01');
-    await vr.locator('[data-vr-to]').dispatchEvent('change');
     await expect(vr.locator('[data-vr-range-error]')).toHaveText('תאריך ההתחלה מאוחר מתאריך הסיום.');
     expect(mock.calls.length).toBe(before + 1);
     // the date fields are one more line of filters on a phone: a page holds one row fewer there, and the report still fits

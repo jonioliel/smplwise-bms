@@ -822,6 +822,21 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
   and 09:28** (its LAN address does not answer; Tailscale shows it online over an internet path; port 22 is closed on the tailnet),
   so the gate's result and its alone-retry verdicts are NOT_READ; the gate unit itself does not need the PC.
 
+- **Gate 2640r2 result** (read 14.12 13:30 local, after the PC was back on the runner's LAN): **FAIL**, 167 min on `6445dbfa9`, 0 hard
+  failures, every lane at 100 % of its baseline or more (preview 29,894 passed, dev 1,192, fixture 324, pixel 526 / 0, visual 72 / 0,
+  backend 49,686; tsc, build, release_check and add-on build green). Two failures, both test-side:
+  - `test_whats_new_2640` :271 (failed twice) - the coarse Linux mtime; fixed by `03a3eecc4` (`fix/2640r2`, merged now).
+  - `evidence-viewing-report-2640` :247 [mobile] (failed again alone): the spec filled a date field and then dispatched `change` by
+    hand, but Playwright's `fill()` on a date field already sends `change`, so the report was asked twice whenever the first read
+    had left before the second event. Reproduced on the PC before the fix: mobile 1 of 12 and 2 of 40, desktop 4 of 10. With the extra
+    event removed: mobile 40 / 40, desktop 30 / 30. No product change (a person's one edit sends one `change`).
+  - Flaky, passed alone: `unit-palettes` :253 (x3, follow-up below), `test_intake_service_098` (fixed by `b25bf7420`, merged now),
+    `test_route_cache` :113 (a test-only cache; follow-up).
+- **Runner disk:** 11.6 GB free blocked new checks (the watcher refuses under 20 GB). `~/gate_clean.sh` removed 20 pushed, clean
+  worktrees and two merged gate worktrees: 56.8 GB free.
+- **Next:** a targeted re-run, `release_gate2.sh release/2640-all --after gate_release-2640-all_6445dbfa9.json`, on the head with both
+  fixes. Test and docs files only changed since `6445dbfa9`, so the UI bundle is not rebuilt.
+
 ## 7. NOT_RUN (phase A)
 
 - On the PC: the full backend suite (only section 4's files), the full unit lane (only section 4's specs), the tablet / mobile projects of
