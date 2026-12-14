@@ -1047,7 +1047,7 @@ interface GroupActions {
 export function renderGroupInspector(g: GeomGroup, item: CatalogItem | undefined, a: GroupActions): TemplateResult {
   const p = g.params as { rows?: number; cols?: number; spacing_x_m?: number; spacing_y_m?: number };
   return html`<sw-card heading=${g.kind === 'array' ? tr('מערך של {member_idsCount}', { member_idsCount: g.member_ids.length }) : tr('קבוצה של {member_idsCount}', { member_idsCount: g.member_ids.length })} subheading=${item ? item.names.he : ''} data-selected-group=${g.id}>
-    ${g.kind === 'array' && p.rows ? html`<div class="note">${tr('{rows} שורות ×', { rows: p.rows })} ${fill(`{n} ${tr('עמודות · רווח')}`, { n: p.cols })} ${p.spacing_x_m} × ${p.spacing_y_m} ${tr('מ׳')}</div>` : nothing}
+    ${g.kind === 'array' && p.rows && p.cols ? html`<div class="note">${tr('{rows} שורות ×', { rows: p.rows })} ${fill(`{n} ${tr('עמודות · רווח')}`, { n: p.cols })} ${p.spacing_x_m} × ${p.spacing_y_m} ${tr('מ׳')}</div>` : nothing}
     <div class="note">${tr('גרירת אחד העצמים מזיזה את כל המערך · Delete מוחק (ושואל אם למחוק גם את העצמים)')}</div>
     <div class="btns">
       ${g.member_ids[0] ? html`<sw-button size="sm" variant="ghost" data-group-first @click=${() => a.select(g.member_ids[0])}>${tr('בחר עצם אחד')}</sw-button>` : nothing}
