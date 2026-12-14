@@ -1,6 +1,7 @@
 """ASYNCIO-DEFAULT-2342 (owner 02.11, round 13, answer 5A; docs/changes/ASYNCIO-DEFAULT-2342.md): the server runs on the standard asyncio
-event loop and the h11 HTTP parser by default; uvloop + httptools are an opt-in ("שרת: רכיב תקשורת מהיר", the `server.fast_network`
-setting, or SW_FAST_NETWORK), read at start-up. The crash guard's safe mode forces asyncio + h11 over the opt-in and still records crashes."""
+event loop and the h11 HTTP parser by default. HARDEN-2660: the HTTP parser is now ALWAYS h11 - the server never uses the native parser,
+whatever the setting or environment asks; the `server.fast_network` opt-in ("שרת: רכיב תקשורת מהיר", the `server.fast_network` setting, or
+SW_FAST_NETWORK) now only chooses the uvloop event loop. The crash guard's safe mode still forces asyncio + h11 and still records crashes."""
 from __future__ import annotations
 
 import logging
@@ -11,7 +12,7 @@ import pytest
 
 from smplwise import __main__ as entry
 from smplwise import crashguard as cg
-from smplwise.__main__ import describe_impl, fast_network_wanted, server_impl
+from smplwise.__main__ import describe_impl, fast_network_wanted, http_override_ignored, server_impl
 
 YES = lambda _m: True  # noqa: E731 - uvloop and httptools installed (the add-on image)
 NO = lambda _m: False  # noqa: E731 - not installed (Windows has no uvloop)
@@ -24,11 +25,24 @@ def test_default_is_asyncio_and_h11_even_when_the_native_modules_are_installed()
     assert fast_network_wanted({}, None) == (False, "default")
 
 
-def test_fast_network_opt_in_picks_uvloop_and_httptools_when_installed():
-    assert server_impl({}, fast=True, installed=YES) == ("uvloop", "httptools")
-    # a module that is not installed falls back on its own half (Windows: no uvloop, httptools present)
-    assert server_impl({}, fast=True, installed=lambda m: m == "httptools") == ("asyncio", "httptools")
+def test_the_parser_is_always_h11_even_with_the_fast_opt_in():
+    # HARDEN-2660: the fast opt-in may choose the uvloop event loop, but the HTTP parser is always h11.
+    assert server_impl({}, fast=True, installed=YES) == ("uvloop", "h11")
+    # uvloop not installed (Windows): the loop half falls back to asyncio; the parser is h11 regardless.
+    assert server_impl({}, fast=True, installed=lambda m: m == "httptools") == ("asyncio", "h11")
     assert server_impl({}, fast=True, installed=NO) == ("asyncio", "h11")
+
+
+def test_an_explicit_parser_override_is_ignored_and_reported():
+    # HARDEN-2660: an explicit SW_UVICORN_HTTP is ignored (the server always uses the pure Python HTTP parser);
+    # http_override_ignored returns the requested value so the start-up logs one line.
+    assert server_impl({"SW_UVICORN_HTTP": "httptools"}, installed=YES) == ("asyncio", "h11")
+    assert server_impl({"SW_UVICORN_LOOP": "uvloop", "SW_UVICORN_HTTP": "httptools"}, installed=YES) == ("uvloop", "h11")
+    assert http_override_ignored({"SW_UVICORN_HTTP": "httptools"}) == "httptools"
+    assert http_override_ignored({"SW_UVICORN_HTTP": "auto"}) == "auto"
+    assert http_override_ignored({"SW_UVICORN_HTTP": "h11"}) is None
+    assert http_override_ignored({"SW_UVICORN_HTTP": "garbage"}) is None
+    assert http_override_ignored({}) is None
 
 
 @pytest.mark.parametrize(("env", "stored", "want"), [
@@ -53,10 +67,11 @@ def test_safe_mode_forces_asyncio_and_h11_over_an_opt_in_and_an_explicit_overrid
     assert server_impl({"SW_SAFE_MODE": "1", "SW_UVICORN_LOOP": "uvloop", "SW_UVICORN_HTTP": "httptools"}, fast=True, installed=YES) == ("asyncio", "h11")
 
 
-def test_an_explicit_valid_override_is_used_as_given_and_an_invalid_one_ignored():
-    assert server_impl({"SW_UVICORN_LOOP": "uvloop", "SW_UVICORN_HTTP": "httptools"}, installed=YES) == ("uvloop", "httptools")
+def test_an_explicit_loop_override_is_used_as_given_and_the_parser_stays_h11():
+    # HARDEN-2660: an explicit SW_UVICORN_LOOP is still honoured; the parser is pinned to h11 regardless of SW_UVICORN_HTTP.
+    assert server_impl({"SW_UVICORN_LOOP": "uvloop", "SW_UVICORN_HTTP": "httptools"}, installed=YES) == ("uvloop", "h11")
     assert server_impl({"SW_UVICORN_LOOP": "auto"}, installed=YES) == ("auto", "h11")
-    assert server_impl({"SW_UVICORN_LOOP": "bogus", "SW_UVICORN_HTTP": "nope"}, fast=True, installed=YES) == ("uvloop", "httptools")
+    assert server_impl({"SW_UVICORN_LOOP": "bogus", "SW_UVICORN_HTTP": "nope"}, fast=True, installed=YES) == ("uvloop", "h11")
 
 
 def test_the_start_up_line_names_the_loop_the_parser_and_why():
@@ -67,8 +82,8 @@ def test_the_start_up_line_names_the_loop_the_parser_and_why():
 
 
 def test_supervisor_still_records_crashes_and_enters_safe_mode_with_the_opt_in(tmp_path):
-    """The crash guard does not know the setting (it imports no application code); with SW_FAST_NETWORK=1 the first runs pick uvloop +
-    httptools, two SIGSEGV are recorded and restarted, and the third run (safe mode) is asyncio + h11."""
+    """The crash guard does not know the setting (it imports no application code); with SW_FAST_NETWORK=1 the first runs pick the uvloop
+    event loop (the parser is always h11), two SIGSEGV are recorded and restarted, and the third run (safe mode) is asyncio + h11."""
     envs: list[dict[str, str]] = []
     codes = [SEGV, SEGV, 0]
     t = [1_800_000_000.0]
@@ -101,7 +116,7 @@ def test_supervisor_still_records_crashes_and_enters_safe_mode_with_the_opt_in(t
                         base_env={"PATH": "x", "SW_FAST_NETWORK": "1"})
     assert sup.run() == 0
     picked = [server_impl(e, fast=fast_network_wanted(e, None)[0], installed=YES) for e in envs]
-    assert picked == [("uvloop", "httptools"), ("uvloop", "httptools"), ("asyncio", "h11")]
+    assert picked == [("uvloop", "h11"), ("uvloop", "h11"), ("asyncio", "h11")]
     st = cg.read_state(tmp_path)
     assert st["count_total"] == 2 and st["safe_mode"] is True and [r["safe_mode"] for r in st["recent"]] == [False, False]
 
@@ -128,7 +143,8 @@ def test_setting_default_and_patch_validation(client):
 
 
 def test_main_reads_the_stored_setting_at_start_up_and_logs_the_choice(client, monkeypatch, caplog):
-    """main(): the stored setting decides when no env is set; uvicorn.run receives the chosen loop / parser; one log line says which."""
+    """main(): the stored setting decides the event loop when no env is set; uvicorn.run always receives the h11 parser; one log line
+    says which loop / parser run. HARDEN-2660: an explicit SW_UVICORN_HTTP is ignored and that is logged."""
     assert client.patch("/api/v1/settings", json={"server.fast_network": "true"}).status_code == 200
     app = client.app
     calls: dict[str, object] = {}
@@ -144,8 +160,8 @@ def test_main_reads_the_stored_setting_at_start_up_and_logs_the_choice(client, m
     monkeypatch.setattr(entry, "server_impl", lambda env, fast=False: server_impl(env, fast=fast, installed=YES))
     with caplog.at_level(logging.INFO, logger="smplwise.crashguard"):
         entry.main()
-    assert (calls["loop"], calls["http"]) == ("uvloop", "httptools")
-    assert any("event loop uvloop, HTTP parser httptools - fast network component on (setting)" in r.getMessage() for r in caplog.records)
+    assert (calls["loop"], calls["http"]) == ("uvloop", "h11")
+    assert any("event loop uvloop, HTTP parser h11 - fast network component on (setting)" in r.getMessage() for r in caplog.records)
 
     calls.clear()
     caplog.clear()
@@ -163,6 +179,17 @@ def test_main_reads_the_stored_setting_at_start_up_and_logs_the_choice(client, m
         entry.main()
     assert (calls["loop"], calls["http"]) == ("asyncio", "h11")
     assert any(r.levelno == logging.WARNING and "safe mode" in r.getMessage() for r in caplog.records)
+
+    # HARDEN-2660: an explicit SW_UVICORN_HTTP is ignored and that is logged; uvicorn.run still gets h11.
+    calls.clear()
+    caplog.clear()
+    monkeypatch.delenv("SW_SAFE_MODE", raising=False)
+    monkeypatch.setenv("SW_FAST_NETWORK", "0")
+    monkeypatch.setenv("SW_UVICORN_HTTP", "httptools")
+    with caplog.at_level(logging.INFO, logger="smplwise.crashguard"):
+        entry.main()
+    assert (calls["loop"], calls["http"]) == ("asyncio", "h11")
+    assert any("always uses the pure Python HTTP parser" in r.getMessage() for r in caplog.records)
 
 
 def test_an_unreadable_database_means_the_default():

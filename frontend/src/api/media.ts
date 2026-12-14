@@ -143,7 +143,7 @@ export interface ProductSettings {
   'playback.auto_resume_attempts'?: number;
   /** CR-024: EXPERIMENTAL synchronized playback of cameras of different recorders ('true' | 'false', default 'false'). */
   'playback.cross_recorder_sync'?: string;
-  /** ASYNCIO-DEFAULT-2342: "שרת: רכיב תקשורת מהיר" - uvloop + httptools instead of asyncio + h11 ('true' | 'false', default 'false'; applies after a restart). */
+  /** ASYNCIO-DEFAULT-2342 / HARDEN-2660: "שרת: רכיב תקשורת מהיר" - the uvloop event loop instead of asyncio ('true' | 'false', default 'false'; applies after a restart). The HTTP parser is always the standard h11. */
   'server.fast_network'?: string;
   'server.startup_warmup'?: string; // WARMUP-POLISH-2421: the start-up warm-up (server caches + idle screen chunks), "true" by default
   'exports.max_mb'?: number;
