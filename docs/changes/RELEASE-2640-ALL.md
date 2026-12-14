@@ -37,12 +37,14 @@ section 4). The released 2.63.2 (tag target `5a7727406`) is merged in `22d00b5d7
 | 15 | `RELEASE-2640-PREGATE-FIX` | `f1780f0d6` | `5ab41534e` | 2640p1's other reds: the U+203A lines, the two audited PDF routes in `AUDITS_ON_SUCCESS`, the handover tab on a 1024x768 tablet. |
 | 16 | `RECORDING-CERT-2650` | `fda8b8ef6` | `9d6545b87` | The signed monthly recording certificate (change note `docs/changes/RECORDING-CERT-2650.md`); migration 0237 (guarded); the recording evidence is export only in a project backup. |
 | 17 | `MONTHLY-REPORT-EMAIL-2650` | `805c2e035` | `2d186436f` | The full monthly building report by e-mail (change note `docs/changes/MONTHLY-REPORT-EMAIL-2650.md`), off by default; no migration. |
+| 18 | `H265PLUS-HIK-2640` | `fab846208` | `5ab41534e` | H.264+ / H.265+ (Hikvision smart codec) on a recorder whose capability document is silent about it (change note `docs/changes/H265PLUS-HIK-2640.md`; review MERGE-WITH-NOTES, fixes M1 / M2a / M2b in `fab846208`); no route, no migration; not tried on a real recorder (its note section 7). The last row. |
 
 Routes: forty-four new (`scripts/api_inventory.py`: 2046 routes, 2002 at 2.63.2). Migrations: six added (239 files, last
 `0239_incident_procedures.sql`, contiguous 0234-0239), all additive; `db.GUARDED_MIGRATIONS` ends `"0234", "0235", "0237", "0238",
 "0239"`. Bridge: unchanged (0.10.12). Wire: new families of the rows (`RecordingProof`, `SiteHandover`, `ViewingReport`, `ShiftHandover`,
 `ShiftSummary`, then SELF-HEAL's, ALARM-PROCEDURE's, RECORDING-CERT's and MONTHLY's `Insights`); the wire ratchet ends at 892
-unmodelled routes (MONTHLY: insights 9 -> 7). Design ratchet: px-literal raised 25509 -> 25542 for the combined tree (section 4.10).
+unmodelled routes (MONTHLY: insights 9 -> 7). Design ratchet: px-literal raised 25509 -> 25542 for the combined tree (section 4.10). Entry bundle budget re-measured on the
+combined tree, margin 5 -> 1 % (680,000 / 2,325,000; section 4.10).
 
 ## 2. Merge log
 
@@ -103,7 +105,13 @@ Then on the release branch:
 | `6fb25c1b8` | chore(gates): design ratchet px-literal 25509 -> 25542 (`--update --allow-raise`, lead option a, the 2.52 precedent; hand-switch lowered 160 -> 158); the handover's `.rcol[data-scrolls]` on the scroll allow-list (kind settings). Section 4.10. |
 | `0e411251e` | CHANGELOG 2.64.0: RECORDING-CERT's, MONTHLY's and ALARM-PROCEDURE's lines, 44 new routes (2046), six migrations, the heading and both summaries. |
 | `3a7e63e3b` | test: the audited PDF render test keeps `reports/handover.pdf`; `certificate.pdf` (now the signed certificate, 404 before one is issued) stays `AUDITS_ON_SUCCESS`, its download audit tested by RECORDING-CERT. |
-| (this commit) | this note's ninth pass: rows 12-17, the totals, the merge log, sections 4.9 (2640p2) and 4.10, the phase B list, follow-ups, rollback. |
+| `b1eae2971` | this note's ninth pass: rows 12-17, the totals, the merge log, sections 4.9 (2640p2) and 4.10, the phase B list, follow-ups, rollback. |
+| `4f624f791` | chore(gates): `frontend/scripts/gates-baseline.json` - the entry re-measured on the combined tree (672,413 / 2,301,674 at `b1eae2971`, Linux), `marginPct` 5 -> 1, budget 680,000 / 2,325,000 (lead decision 14.12; section 4.10). |
+| `cbcf4a7ed` | test(pixel): the 17 reviewed Linux baselines of phase B (section 6, phase B results). |
+| `827190d36` | merge of `pilot/H265PLUS-HIK-2640` at `fab846208` - the last row; no conflict (base `5ab41534e`). |
+| `004d9615a` | CHANGELOG 2.64.0: H265PLUS's Improved and API lines, the heading and both summaries. |
+| `99ce57a1d` | `release: 2.64.0 - rebuilt UI at 004d9615a` (section 6, phase B results). |
+| (this commit) | this note's tenth pass: row 18, the totals, the merge log, section 4.10 (the budget and H265PLUS's fast checks), phase B results, follow-ups, rollback. |
 
 The registry conflicts (every row appended at the end of `management/tasks.json`, `requirements.json` and `test_catalog.json`): resolved
 by a three-way merge by `id` from the stage-1 / 2 / 3 files - every row of both sides kept, no row changed by both sides, nothing dropped
@@ -543,6 +551,20 @@ through `sw-app`'s incidents store) and a little SHIFT-HANDOVER (`startShift`, t
 `bundle.measured` = this build (672,413 / 2,301,674), `marginPct` 5 -> 1, budget 680,000 / 2,325,000 (about 7.6 KB of headroom instead
 of 707 KB with the 5 % margin). Follow-up in section 7.1.
 
+**H265PLUS-HIK-2640 (`827190d36`, lead 14.12 ~01:05: merge the fixed head as the last row).** Fast checks on the merged tree, PC,
+14.12 01:10-02:15 local:
+
+| Check | Result |
+| --- | --- |
+| Backend, 18 files: the row's 13 (`test_h265plus_hik_2640`, `test_nvr_stream_write`, `test_nvr_stream_write_locks`, `test_nvr_validate_changes_char_2480`, `test_nvr_stream_document`, `test_nvr_encoding_plan`, `test_nvr_encoding_batch`, `test_nvr_stream_batch`, `test_nvr_stream_batch_review_fixes`, `test_nvr_stream_batch_recovery`, `test_nvr_stream_rollback`, `test_provision_h265_profiles_2640`, `test_i18n_runtime_errors_2520`) + `test_h265_first_2640`, `test_nvr_parse`, `test_nvr_cameras_settings`, `test_get_routes_read_conn`, `test_migrations` (limiter) | running beside the gate when this note was written (the row's own 13 passed 1878 / 0 at `fab846208`; result in the next pass) |
+| tsc app; tsc tests (limiter) | 0; 0 |
+| Unit: `unit-h265plus-hik-2640`, `unit-nvr-h265-profiles-2640`, `unit-uxfix-rtl`, `unit-i18n-en-ratchet-2490` | 43 passed |
+| EN split + ratchet (the row's three error templates in `error_text_tpl_en.json`); API inventory | hard-coded 0, kept 876; 2046 routes (unchanged) |
+| Wire ratchet; `gen_wire_types --check`; design ratchet; spec lint | 892 = baseline; 0; at baseline; 0 findings in 29 files |
+| Changelog tests after `004d9615a` (`test_whats_new_2640`, `test_release_notes_marker`, `test_release_check`, `test_release_bundle_version_2520`, `test_release_build_stamp_2540`, `test_targeted_plan`) | 104 passed, 1 skipped, 2 failed: the two expected UI-bundle rows (`www/arx-sw.js` still 2.63.2), cleared by `99ce57a1d` |
+
+The fixture `tests/fixtures/hikvision_lab_h265plus_2640.json` was scanned before the merge: no address, MAC or serial.
+
 NOT_RUN on the PC for these merges: the evidence / layout specs of SELF-HEAL, ALARM-PROCEDURE, RECORDING-CERT and MONTHLY (the gate's
 preview / dev / fixture lanes run them), the tablet project, every pixel comparison, the real fpdf2 / WeasyPrint renders (the runner).
 
@@ -698,6 +720,37 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
 7. On FAIL: test-only / stale-spec fixes on `fix/2640r1` merged into the train, then a re-run; a real product regression goes to the lead
    with a repro. On green: no tag, no publish - report.
 
+### 6.1 Phase B results (lead's go; 14.12, local times)
+
+- **Pixel lane review** (`~/work/r2640p.sh` through `runner_queue.py`, kind build, at `b1eae2971`, 00:45-00:56; the dist build, preview
+  port 4765, `-g pixel-stable` on desktop / tablet / mobile with 4 workers, the four screenshot specs outside the lane, the visual
+  matrix; no `-u`): pixel lane 607 passed / 15 failed / 366 skipped; outside specs 44 / 8; visual matrix 74 / 1. Its dist entry was
+  over the budget (section 4.10, fixed by `4f624f791`). Every red was looked at (expected / actual / diff), all intended:
+  - NEW, `pixel-audit30g-video:51` live event list, 8 shots (classic / domus, light / dark, desktop + mobile): ALARM-PROCEDURE - the
+    closed incident's badge carries its class ("נסגר · בדיקה", "נסגר · אזעקת שווא"; its note section 1), the columns shift for the
+    wider badge and on the phone one long title wraps. Not on the expected list above (the badge was not traced to this spec).
+  - `pixel-nvr-encoding-batch:51`, 6 shots (settings and preview, classic / domus, desktop + mobile): H265-FIRST's note and wording.
+  - `pixel-onboarding-2530:142` / `:149` [desktop]: SITE-HANDOVER-TABS (the readiness / handover heading, the tab strip).
+  - visual matrix `settings-diagnostics` ready dark desktop: only the settings column (the maintenance group, the renamed row); the
+    health cards are identical (SELF-HEAL's panel is below the fold).
+  No watch-list spec moved (WALL-PERF, SW-TOGGLE, `pixel-sw-table`, the security / storage visual screens).
+- **Baselines** (`~/work/r2640u.sh`, 00:58-01:00): `--update-snapshots=changed` on exactly those tests (the same as
+  `visual.mjs accept`), 17 files; verify of the four spec files on 3 projects without `-u`: 114 passed, 21 skipped, 0 failed; the
+  patch (sha256 `ed7d327a...`, compared on both ends) committed as `cbcf4a7ed`.
+- **UI rebuild** (`~/work/r2640b.sh 004d9615a`, 01:34-01:35): `npm run build:addon` rc 0, 418 source maps archived (none shipped), build
+  stamp 2309 inputs, version 2.64.0; `bundle-budget --enforce` on `www` OK (672,373 / 2,301,631); `release_check.py` there: ready for
+  the owner's approval (only the tag fails). Patch sha256 `0de7309161b2` on both ends, tree `3ab881fc70ff` = the build worktree's;
+  committed as `99ce57a1d`; `release_check.py` on the PC: ready (only the tag fails; TR-03 not checkable on the PC).
+- **Quarantine and engine** (runner, 01:38): the committed `scripts/gate/gate2_quarantine.json` equals the runner's copy (0 active, 0
+  expired, 0 invalid); `engine_sync.py check --ref origin/release/2640-all`: the installed gate tooling matches `99ce57a1d`.
+- **Gate 2640r1** (lead 14.12 ~02:10: start it now, the PC NVR run finishes beside it; a red there is fixed on a branch and re-run
+  targeted after the gate, the gate is not stopped): unit `gate-2640r1.service` (`~/work/r2640g.sh`, its own r.sh call), started
+  02:13:42 local (00:13:42 UTC) on `99ce57a1d`: `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2640-all
+  --full`. Preflight: queue free, 0 `wkha-*` units, 0 gate / Playwright processes, MemAvailable 14.8 GB, tests lock free at once;
+  engine_sync matched, backend lint 0. Log `~/smplwise-results/gate2_2640_run2640r1.log`, memwatch `memwatch_2640r1.log`. Expected
+  end about 05:00 local (2640p2 took 167 min; the gate's own estimate is up to 221 min, its cap 276 min). This docs commit is on top
+  of the gated head and changes no code.
+
 ## 7. NOT_RUN (phase A)
 
 - On the PC: the full backend suite (only section 4's files), the full unit lane (only section 4's specs), the tablet / mobile projects of
@@ -721,7 +774,8 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
   settings page in `6fb25c1b8`) - an owner idea.
 - The report picker: the frontend `SECTION_IDS` has no `recording` (never had on this train), so a manager cannot untick the
   recording section in the picker; it needs a label and a preview body (MONTHLY's note section 7 asked for it; lead: after 2.64.0).
-- H265PLUS-HIK-2640 (`6eaad0225`) joins only if its review is MERGE before the UI rebuild; otherwise a quick follow-up release.
+- H265PLUS-HIK-2640 joined as the last row (`827190d36`, its fixed head `fab846208`); its real-recorder check (H.264+ on, the
+  verify-after-write, then H.265+ after a verified switch) waits for the owner's explicit OK (its note section 7).
 
 ## 8. Rollback
 
@@ -743,7 +797,9 @@ carries its rollback note): 2.63.x never reads `recording_proof_days` or `equipm
 `f1b179cb4`; `recording` then leaves nothing behind in `SECTIONS` but RECORDING-PROOF's own place), RECORDING-CERT `ac2d6b95e` (with
 `5597238ae`; drop `"0237"` and `REDEFINED_INDEXES` from `db.py` by hand if ALARM's guard stays), RELEASE-2640-PREGATE-FIX
 `0edb19982`, ALARM-PROCEDURE `3fbec2e48` (drop `"0239"` and keep SELF-HEAL's entry), WALL-PERF-2640-PREGATE-FIX `bbc8cc3f8`,
-SELF-HEAL `92320504b` (with `5c63b80e6`); each with its CHANGELOG lines by hand. Migrations 0237-0239 are additive: 2.63.x never
+SELF-HEAL `92320504b` (with `5c63b80e6`); each with its CHANGELOG lines by hand. H265PLUS-HIK-2640 `827190d36` reverts alone
+(no migration; its CHANGELOG lines `004d9615a` by hand); the reviewed baselines `cbcf4a7ed` and the budget chore `4f624f791` go
+back only with the rows that caused them; the UI rebuild `99ce57a1d` is redone after any revert (section 6 step 2). Migrations 0237-0239 are additive: 2.63.x never
 reads `recording_certificates`, the self-heal tables, the procedure tables or the nine new `incidents` columns (all nullable).
 An installation goes back to 2.63.2 by restoring the "auto-pre-upgrade" backup
 "before upgrade 2.63.2 -> 2.64.0" (or to 2.63.1 the same way if 2.63.2 is never installed).
