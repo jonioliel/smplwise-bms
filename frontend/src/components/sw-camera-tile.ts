@@ -1015,7 +1015,7 @@ export class SwCameraTile extends LitElement {
 
   /** WALL-PERF-2640 (MSE group): the transport this tile's player plays over right now ('' while it does not play), whether an MSE
    * tile could play over WebRTC instead, and the request to do so (sw-live-player `canMoveToWebrtc` / `moveToWebrtc`). */
-  private get player(): (HTMLElement & { transport: string; status: string; decodeSeen: TurnSeen | null; canMoveToWebrtc: boolean; moveToWebrtc(): boolean }) | null {
+  private get player(): (HTMLElement & { transport: string; status: string; decodeSeen: TurnSeen | null; failing: boolean; canMoveToWebrtc: boolean; moveToWebrtc(): boolean }) | null {
     return this.renderRoot?.querySelector?.('sw-live-player') ?? null;
   }
   get playingTransport(): string {
@@ -1031,6 +1031,10 @@ export class SwCameraTile extends LitElement {
   /** KIOSK-WALL-2641: what this tile's player has seen so far of its connection (sw-live-player `decodeSeen`); null = nothing plays */
   get decodeSeen(): TurnSeen | null {
     return this.player?.decodeSeen ?? null;
+  }
+  /** KIOSK-WALL-2641: this tile's stream failed and does not play (sw-live-player `failing`) */
+  get failing(): boolean {
+    return this.player?.failing ?? false;
   }
 
   render() {

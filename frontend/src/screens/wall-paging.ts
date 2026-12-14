@@ -499,13 +499,14 @@ export class DecodeShortage {
   }
 
   /** KIOSK-WALL-2641: the display leaves this page for another of its rotation. `seen` = what the page's playing tiles have seen (a tile
-   * still connecting is not in it), `live` = the page's live set.
+   * still connecting is not in it), `live` = the page's live set, `failing` = its tiles whose stream failed (a camera that is online and
+   * sends nothing): the page does not wait for them to be up, but they go on counting as a part of it.
    * The proof is the player's own - DECODE_STARVED_AFTER starved samples in a row - held by the same part of the page as in `report`, and
    * it may add up over pages left one after the other, because a page that stays 15 s gives each tile one sample. Only samples that began
    * when most of the page played already count: a device busy starting twelve streams is slow, not short. A page that was fine starts the
    * count again; a small page (`small`) says nothing. What was learned stays: it is the device's. The complaints go: the next page is new
    * connections. */
-  turn(seen: ReadonlyMap<string, TurnSeen>, live: ReadonlySet<string>, now: number): ShortageStep {
+  turn(seen: ReadonlyMap<string, TurnSeen>, live: ReadonlySet<string>, now: number, failing: ReadonlySet<string> = new Set()): ShortageStep {
     const tiles = new Map([...seen].filter(([cam]) => live.has(cam) && !this.marked.has(cam)));
     // a tile that said so on this page and is reconnecting now (a frozen MSE tile does both at once); not one that said so before the
     // picture frame or the night
@@ -519,7 +520,8 @@ export class DecodeShortage {
     this.turned = true;
     if (this.stalled || settling || this.small) return null;
     const counted = [...live].filter((cam) => !this.marked.has(cam)).length;
-    const up = [...tiles.values()].map((t) => t.from).sort((a, b) => a - b)[Math.ceil(counted * MOST_PART) - 1]; // most of the page played from here on
+    const expected = [...live].filter((cam) => !this.marked.has(cam) && (tiles.has(cam) || !failing.has(cam))).length;
+    const up = [...tiles.values()].map((t) => t.from).sort((a, b) => a - b)[Math.ceil(expected * MOST_PART) - 1]; // most of the page played from here on
     if (up == null) return null;
     // the starved samples that began after that; a tile whose samples all began before it is not judged (a good one is good either way)
     const bad: { run: number; share: number | null }[] = [];

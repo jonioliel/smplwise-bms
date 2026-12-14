@@ -246,11 +246,15 @@ export class DisplayShortage extends ShortageController {
 
   private turn(): void {
     const seen = new Map<string, TurnSeen>();
+    const failing = new Set<string>();
     for (const t of this.tiles()) {
+      const id = t.dataset.cam;
+      if (!id) continue;
       const s = t.decodeSeen;
-      if (s && t.dataset.cam) seen.set(t.dataset.cam, s);
+      if (s) seen.set(id, s);
+      else if (t.failing) failing.add(id);
     }
-    this.log(this.state.turn(seen, this.shown, performance.now()));
+    this.log(this.state.turn(seen, this.shown, performance.now(), failing));
   }
 
   /** '' = the display is as it always is, `plain` = the plain look, `fewer` = fewer live tiles on this page of `tiles`. */

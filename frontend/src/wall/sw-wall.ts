@@ -9,6 +9,8 @@ import { healthSummary } from '../api/health';
 import { effectiveTransport, productSettings } from '../api/prefs';
 import { loadSession, session } from '../api/session';
 import { snapshotUrl, type ProductSettings } from '../api/media';
+import { listCameras } from '../api/maps';
+import { videoService } from '../api/video-service';
 import { snapshotRefreshMs } from '../api/live-budget';
 import { DisplayShortage } from '../screens/wall-shortage';
 import { ackWallAlert, frameUrl, getFrameList, getWallAnnouncement, getWallConfig, getWallStates, wallSocketUrl, type WallAlert, type WallDisplayConfig, type WallState } from '../api/wall';
@@ -20,7 +22,13 @@ import { closeLabel, closeWaitMs, dirOf, headingOf, machineMark, pollMs, sizeOf,
 import { PageLookController } from '../design/page-look';
 
 type Phase = 'loading' | 'ready' | 'removed' | 'remote-refused' | 'no-connection';
-const RETRY_BACKOFF_S = [2, 4, 8, 15];
+/** Seconds between two attempts at a camera without video. While its tile still shows the last frame the wait stays at 15 s; once it is lost
+ * (KIOSK-WALL-2641) it grows to five minutes, because every attempt that reaches the server is a live session there, with two audit rows
+ * and a log line (routers/media.py `_live_relay`), and a camera may stay away for weeks. `again` starts over. */
+const RETRY_BACKOFF_S = [2, 4, 8, 15, 30, 60, 120, 300];
+const RETRY_STALE_STEP = 3;
+/** KIOSK-WALL-2641: a camera that failed is back when it has not failed for this long since it plays again */
+const BACK_MS = 30_000;
 
 /**
  * CR-030 section 4: the wall display. Mounted by the shell INSTEAD of the application when an enabled wall user signs in
@@ -84,6 +92,13 @@ export class SwWall extends LitElement {
   private epoch = new Map<string, number>();
   private tries = new Map<string, number>();
   private nextTry = new Map<string, number>();
+  /** KIOSK-WALL-2641: cameras asked for right now (a lost tile has a player only then: the player has retries of its own), since when one
+   * that failed plays again, the ones that were lost and are not back yet, and the lost ones the server lists as not online */
+  private asking = new Set<string>();
+  private playsSince = new Map<string, number>();
+  private recent = new Set<string>();
+  private offline = new Set<string>();
+  private stopVideoWatch?: () => void;
   private planLoaded = false;
   /** KIOSK-WALL-2641: a device that cannot decode its page - the camera wall's answer (screens/wall-shortage.ts): the plain look, then
    * fewer live tiles with refreshing stills in the others, and the way back; an alert's camera always plays. Nothing on the wall says
@@ -945,6 +960,9 @@ export class SwWall extends LitElement {
     window.addEventListener('pointermove', this.onMove);
     this.stopDevice = watchDeviceClass((env) => (this.env = env));
     this.timer = window.setInterval(() => this.onTick(), 1000);
+    this.stopVideoWatch = videoService.subscribe((down) => {
+      if (!down) this.again(this.lostIds());
+    });
     void productSettings().then((s) => (this.settings = s)).catch(() => undefined);
     void this.load();
     void this.pollAnnouncement();
@@ -957,6 +975,7 @@ export class SwWall extends LitElement {
     this.removeEventListener('pointerdown', this.onTouch);
     window.removeEventListener('pointermove', this.onMove);
     this.stopDevice?.();
+    this.stopVideoWatch?.();
     window.clearInterval(this.timer);
     window.clearTimeout(this.retry);
     window.clearTimeout(this.longPress);
@@ -1010,7 +1029,7 @@ export class SwWall extends LitElement {
       this.setAlerts(cfg.alerts ?? []);
       void this.loadFrame();
       this.phase = 'ready';
-      this.downSince = null;
+      this.serverBack();
       if (!first) this.flashUpdated();
       this.openSocket();
       void this.refreshStates(true);
@@ -1028,6 +1047,11 @@ export class SwWall extends LitElement {
       if (!this.data) this.phase = 'no-connection';
       this.scheduleRetry();
     }
+  }
+
+  private serverBack(): void {
+    if (this.downSince) this.again(this.lostIds());
+    this.downSince = null;
   }
 
   private scheduleRetry(): void {
@@ -1048,7 +1072,7 @@ export class SwWall extends LitElement {
           else if (msg.type === 'alerts') this.setAlerts((msg.payload as { alerts?: WallAlert[] } | undefined)?.alerts ?? []);
           else if (msg.type === 'disabled') void loadSession();
           else if (msg.type === 'revoked') this.phase = 'removed';
-          else if (msg.type === 'hello') this.downSince = null;
+          else if (msg.type === 'hello') this.serverBack();
         } catch {
           /* a frame we do not know */
         }
@@ -1171,7 +1195,44 @@ export class SwWall extends LitElement {
       } catch {
         this.healthOk = null;
       }
+      await this.lookForLost();
     }
+  }
+
+  // ---- cameras without video
+  private lostIds(): string[] {
+    const showS = this.data?.config.offline.show_last_frame_s ?? 60;
+    return [...this.ok.keys()].filter((id) => this.healthOf(id, showS) === 'lost');
+  }
+
+  /** KIOSK-WALL-2641: what kept these lost cameras away may be over (the server or the video service is back, the camera is online again):
+   * they are asked for at once, and the waits start over */
+  private again(ids: string[]): void {
+    for (const id of ids) {
+      this.tries.delete(id);
+      this.nextTry.delete(id);
+    }
+  }
+
+  /** The display is not told a camera's status, so while one is lost it reads the list (once a minute, with the health). It is asked for
+   * again when the status turns to online, not while it is: a camera may be listed as online and send nothing for weeks. */
+  private async lookForLost(): Promise<void> {
+    const lost = this.lostIds();
+    if (!lost.length) return;
+    try {
+      const status = new Map((await listCameras()).cameras.map((c) => [c.id, c.status]));
+      for (const id of lost) {
+        if (status.get(id) !== 'online') this.offline.add(id);
+        else if (this.offline.delete(id)) this.again([id]);
+      }
+    } catch {
+      /* the waits go on */
+    }
+  }
+
+  /** it plays and has not failed for a while: nothing is remembered of the time without video */
+  private back(id: string): void {
+    for (const m of [this.drop, this.tries, this.nextTry, this.playsSince, this.recent, this.offline]) m.delete(id);
   }
 
   // ---- time
@@ -1182,13 +1243,17 @@ export class SwWall extends LitElement {
     if (this.phase !== 'ready' || !this.data) return;
     const cfg = this.data.config;
     for (const [id, ok] of this.ok) {
-      if (ok) continue;
+      if (ok) {
+        if (this.now - (this.playsSince.get(id) ?? Infinity) >= BACK_MS) this.back(id);
+        continue;
+      }
       const due = this.nextTry.get(id) ?? 0;
       if (this.now >= due) {
-        const n = this.tries.get(id) ?? 0;
+        const n = Math.min(this.tries.get(id) ?? 0, this.healthOf(id, cfg.offline.show_last_frame_s) === 'lost' ? RETRY_BACKOFF_S.length - 1 : RETRY_STALE_STEP);
         this.epoch.set(id, (this.epoch.get(id) ?? 0) + 1);
+        this.asking.add(id);
         this.tries.set(id, n + 1);
-        this.nextTry.set(id, this.now + RETRY_BACKOFF_S[Math.min(n, RETRY_BACKOFF_S.length - 1)] * 1000);
+        this.nextTry.set(id, this.now + RETRY_BACKOFF_S[n] * 1000);
       }
     }
     void this.refreshStates();
@@ -1228,12 +1293,15 @@ export class SwWall extends LitElement {
   private onPlayer(id: string, e: CustomEvent<{ status?: string }>): void {
     const status = e.detail?.status;
     if (status === 'playing') {
+      this.asking.delete(id);
+      // KIOSK-WALL-2641: the time without video is over only when it has played for a while (`back`, onTick): a camera that plays for five
+      // seconds and drops again is lost again at once, and its waits go on growing
+      if (this.lostIds().includes(id)) this.recent.add(id);
+      if (this.ok.get(id) !== true) this.playsSince.set(id, Date.now());
       this.ok.set(id, true);
-      this.drop.delete(id);
-      this.tries.set(id, 0);
-      this.nextTry.delete(id);
     } else if (status === 'error' || status === 'ended') {
-      if (this.ok.get(id) !== false) this.drop.set(id, Date.now());
+      this.asking.delete(id);
+      if (!this.drop.has(id)) this.drop.set(id, Date.now());
       this.ok.set(id, false);
     }
     this.requestUpdate();
@@ -1311,7 +1379,7 @@ export class SwWall extends LitElement {
     const keep = [...(view.takeover.length ? [this.alertCam(view.takeover[0], 'takeover')] : []), ...(view.tile ? [this.alertCam(view.tile, 'alert')] : [])].filter((id) => id !== '');
     const lost = (id: string) => this.healthOf(id, cfg.offline.show_last_frame_s) === 'lost';
     const alertsShown = new Set([view.takeover[0], view.tile].map((a) => a?.camera_id).filter((id): id is string => !!id));
-    const order = liveOrder(pageCams.map((c) => c.id), this.alertsOn(), alertsShown, lost);
+    const order = liveOrder(pageCams.map((c) => c.id), this.alertsOn(), alertsShown, lost, (id) => this.recent.has(id));
     const largest = Math.max(...Array.from({ length: layout.pages }, (_, p) => pageCameras(data.cameras, p, layout.perPage, shuffle).filter((c) => !lost(c.id)).length));
     const live = this.shed.show({ layout: `${layout.preset}:${layout.cols}x${layout.rows}`, page: `${page}:${shuffle}`, all: [...data.cameras.map((c) => c.id), ...keep], keep, order, largest });
     const decode = this.shed.level(keep.length + order.length);
@@ -1428,7 +1496,7 @@ export class SwWall extends LitElement {
 
   /** KIOSK-WALL-2641: a tile taken off for the device shows a refreshing still: nothing of it is lost, and no retry runs for it */
   private renderStill(c: { id: string; name: string }) {
-    for (const m of [this.ok, this.drop, this.tries, this.nextTry]) m.delete(c.id);
+    for (const m of [this.ok, this.drop, this.tries, this.nextTry, this.playsSince, this.asking]) m.delete(c.id);
     return html`<div class="tile" data-wall-tile=${c.id} data-health="live" data-wall-still>
       <sw-camera-tile dark noDemo data-cam=${c.id} name=${c.name} state="live" cameraId=${c.id} poster=${snapshotUrl(c.id)} .stillRefresh=${snapshotRefreshMs(Number(this.settings?.['snapshots.max_age_s'] ?? 60)) / 1000}></sw-camera-tile>
     </div>`;
@@ -1442,7 +1510,7 @@ export class SwWall extends LitElement {
     const drop = this.drop.get(c.id) ?? null;
     const health = this.healthOf(c.id, showLastFrameS);
     return html`<div class="tile" data-wall-tile=${c.id} data-health=${health} @player-status=${(e: CustomEvent<{ status?: string }>) => this.onPlayer(c.id, e)}>
-      ${keyed(`${c.id}:${this.epoch.get(c.id) ?? 0}`, html`<sw-camera-tile dark noDemo data-cam=${c.id} ?lean=${this.shed.state.lean} @player-status=${this.shed.onPlayerStatus} @player-decode=${this.shed.onPlayerDecode} name=${c.name} state=${health === 'live' ? 'live' : 'stale'} live cameraId=${c.id} profile="sub" autoProfile transport=${transport}></sw-camera-tile>`)}
+      ${keyed(`${c.id}:${this.epoch.get(c.id) ?? 0}`, html`<sw-camera-tile dark noDemo data-cam=${c.id} ?lean=${this.shed.state.lean} @player-status=${this.shed.onPlayerStatus} @player-decode=${this.shed.onPlayerDecode} name=${c.name} state=${health === 'live' ? 'live' : 'stale'} ?live=${health !== 'lost' || this.asking.has(c.id)} cameraId=${c.id} profile="sub" autoProfile transport=${transport}></sw-camera-tile>`)}
       ${health === 'stale' ? html`<span class="badge" data-wall-badge>${tr('אין וידאו')}${drop ? ` · ${this.hhmmss(drop)}` : ''}</span>` : nothing}
       ${health === 'lost' ? html`<div class="lost" data-wall-lost><b>${c.name}</b><span>${tr('אין וידאו')}</span></div>` : nothing}
     </div>`;

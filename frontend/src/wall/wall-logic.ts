@@ -194,11 +194,12 @@ export function frameActive(i: { enabled: boolean; photos: number; idleMin: numb
 
 /** KIOSK-WALL-2641: who keeps its stream when the device cannot play the whole page. First the cameras with an open item (>= alert) that no
  * alert tile shows now - waiting behind its "+N", or folded into the chip; then the page's own order. A camera without video is not in the
- * list: nothing of it plays, so it holds no other camera's place. */
-export function liveOrder(page: readonly string[], alerts: readonly (AlertLike & { camera_id: string | null })[], shown: ReadonlySet<string>, lost: (id: string) => boolean): string[] {
+ * list: nothing of it plays, so it holds no other camera's place. One that was lost a moment ago (`recent`) comes last: it may play for
+ * five seconds and drop again, and a healthy camera's place is not given for that. */
+export function liveOrder(page: readonly string[], alerts: readonly (AlertLike & { camera_id: string | null })[], shown: ReadonlySet<string>, lost: (id: string) => boolean, recent: (id: string) => boolean = () => false): string[] {
   const waiting = new Set(alerts.filter((a) => RANK[a.severity] >= RANK.alert && a.camera_id && !shown.has(a.camera_id)).map((a) => a.camera_id));
-  const plays = page.filter((id) => !lost(id));
-  return [...plays.filter((id) => waiting.has(id)), ...plays.filter((id) => !waiting.has(id))];
+  const rank = (id: string) => (recent(id) ? 2 : waiting.has(id) ? 0 : 1);
+  return page.filter((id) => !lost(id)).sort((a, b) => rank(a) - rank(b));
 }
 
 /** A random permutation of 0..n-1 (one per cycle); `rnd` is injectable for tests. Never starts with `avoidFirst` when n > 1. */

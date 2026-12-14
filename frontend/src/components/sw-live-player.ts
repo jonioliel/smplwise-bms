@@ -1122,6 +1122,11 @@ export class SwLivePlayer extends LitElement {
     return this.status === 'playing' && this.decodeWatchGen === this.generation ? { run: this.seen.run, share: this.seen.share, from: this.seenFrom, at: this.seenAt } : null;
   }
 
+  /** KIOSK-WALL-2641: the stream failed and has not played since, also while it is being tried again */
+  get failing(): boolean {
+    return this.status === 'error' || (this.attempts > 0 && this.status !== 'playing');
+  }
+
   /** WALL-PERF-2640 (MSE group): this player plays over MSE and a fresh connection of its would start on WebRTC - the choice allows
    * it and this tab does not remember WebRTC as unreachable. Re-review N5: judged on the chain `reconnect()` would really walk (a sub
    * stream remembered dead puts main first), and in a browser that plays H.265 over MSE only the move needs proof that the stream
