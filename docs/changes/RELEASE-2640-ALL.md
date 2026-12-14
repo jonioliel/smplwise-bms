@@ -743,6 +743,11 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
   committed as `99ce57a1d`; `release_check.py` on the PC: ready (only the tag fails; TR-03 not checkable on the PC).
 - **Quarantine and engine** (runner, 01:38): the committed `scripts/gate/gate2_quarantine.json` equals the runner's copy (0 active, 0
   expired, 0 invalid); `engine_sync.py check --ref origin/release/2640-all`: the installed gate tooling matches `99ce57a1d`.
+- **Gate 2640r1 reds fixed on `fix/2640r1`** (merged after the gate, then a targeted re-run; lead 14.12): the bill ledger SQL golden
+  gains SELF-HEAL's two notify policy rows (`3ee4b4b0a`); the shift summary's read-audit SELECT moves from the router into the service
+  (`f4a1a0306`, CR-ROUTER-SQL); `services/self_heal.py` joins the system-read allow-list of `test_tickets_monitor` - "system note on
+  the ticket self-heal opened itself; a system actor, never a person's read" (lead-approved option a, after checking that the ticket
+  id comes only from `self_heal_cameras.ticket_id`, written only by self-heal from its own `create_by_rule` answer).
 - **Gate 2640r1** (lead 14.12 ~02:10: start it now, the PC NVR run finishes beside it; a red there is fixed on a branch and re-run
   targeted after the gate, the gate is not stopped): unit `gate-2640r1.service` (`~/work/r2640g.sh`, its own r.sh call), started
   02:13:42 local (00:13:42 UTC) on `99ce57a1d`: `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2640-all
