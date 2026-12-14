@@ -42,6 +42,21 @@ repository's `calc()` pattern is used (2px = half of `--sw-s-1`, 10px = half of 
 separators share the two existing border rules. The whole tree: 25,542 -> 25,521. The ratchet baseline was not edited; it can be lowered with
 `--update` by its owner.
 
+**No visible change, measured.** A build of v2.64.0 and a build of this branch, the same mocked data, element by element (position, size, padding,
+margin, gap, border, colours) in the delivery card and the water, incidents, costs and availability sections at 1440, 1920, 1024 and 390 px:
+2,752 elements, 22 differ, all of them cells hidden on a phone (size zero), and only in the meaningless position of a hidden box. Of 52 screenshots
+43 are identical to the pixel. Five show the new "recording proof" item in the section picker and what moved because of it. Two differ in 4 and
+7 pixels by one colour level. The last two (`delivery-card-1440`, `waste-390`) are the renderer's own variation: taken twice, one build differs from
+itself by as much, and the other pair is identical. Not in that comparison, because the mocked page did not show them: `.nothing-line` and
+`.sections-new`; their tokens have the old values (4, 12 and 20/2 px, the same in every theme).
+
+### A.4 An English report on a Hebrew page was written in Hebrew (found on the way, fixed)
+
+The report has a language button of its own. Since CR-I18N-LAZY-LANG-2443 only the page's language is loaded at start, so on a Hebrew page the
+English preview turned left to right and kept every Hebrew label, in all sections. `infra-report.ts` now fetches the English words together
+with the English report (`ensureLangPack`). The PDF and the e-mail are written by the server and were not affected. The old spec checked only the
+direction; the new one reads every title and column head, and that the section stays inside its frame.
+
 ## Part B - tests that failed in a gate and passed alone
 
 ### B.1 `unit-palettes.spec.ts:253`
@@ -81,7 +96,8 @@ test provokes both orders on a small application, and checks that a missing valu
 
 ## Results
 
-On the Linux runner at `dc6f1d6b4` (the code of this branch; the commits after it change this note only), unless a line says otherwise.
+On the Linux runner. The frontend lines marked (*) at `4abdf7799`, the last commit that changes code; the others at `dc6f1d6b4`, before A.4, which
+touches only `infra-report.ts` and its spec.
 
 | check | result |
 |---|---|
@@ -92,11 +108,12 @@ On the Linux runner at `dc6f1d6b4` (the code of this branch; the commits after i
 | the same pair before the fix, `unit-palettes.spec.ts:253` (PC) | 30 of 30 failed |
 | `test_route_cache`, slice 3 of the gate's order (runner, earlier commit of this branch) | before: the gate's failure; after: 513 passed, 4 skipped |
 | backend: recording_proof, monthly_report_email, monthly_report_review, insight215_report, recording_certificate, route_cache | 203 passed |
-| `evidence-insights` + `evidence-insights-polish-2331` on the production build, desktop + tablet + mobile | 117 passed |
-| the whole node unit lane (`playwright.unit.config.ts`) | 6612 passed, 34 skipped |
-| tsc (app, tests, scripts), eslint, unused exports | exit 0 |
-| vite build, bundle budget | exit 0 |
-| wire types, wire ratchet, design ratchet, spec waits, backend lint | exit 0 |
+| the new English test on the build from before A.4, three projects | **3 failed** (expected "Camera", received the Hebrew word) |
+| (*) `evidence-insights` + `evidence-insights-polish-2331` on the production build, desktop + tablet + mobile | 120 passed |
+| (*) the whole node unit lane (`playwright.unit.config.ts`) | 6612 passed, 34 skipped |
+| (*) tsc (app, tests), eslint, unused exports; tsc (scripts) at `dc6f1d6b4` | exit 0 |
+| (*) vite build, bundle budget | exit 0 |
+| (*) design ratchet, spec waits; wire types, wire ratchet, backend lint at `dc6f1d6b4` | exit 0 |
 
 The route cache failure depends on the order of the modules, not on chance, so it was repeated by order (the slice above) and not by count.
 
