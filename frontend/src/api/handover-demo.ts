@@ -29,6 +29,7 @@ export const demoSummary = (): HandoverSummary => ({
   counts: { recorders: 1, cameras: 3, online: 2, offline: 1, unknown: 0, disabled: 0, stations: 1 },
   readiness: { score: 82, level: 'almost', level_text: 'כמעט מוכן', advice_score: 85, advice_met: false, handover_done: false },
   issues: 2, equipment: { devices: DEVICES.length, recorded: 2, warranty_soon: 1 }, settings: { ...SETTINGS }, can_generate: true, can_configure: true,
+  last_report: { at: '2026-12-01T09:30:00Z', copy: 'installer', lang: 'he' },
 });
 
 export const demoRegister = (): RegisterList => ({ devices: DEVICES.map((d) => ({ ...d })), today: '2026-12-12', warranty_notice_days: Number(SETTINGS['handover.warranty_notice_days']), can_edit: true });

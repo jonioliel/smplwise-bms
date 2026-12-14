@@ -46,6 +46,7 @@ UTC = dt.timezone.utc
 
 PERMISSION = "reports.handover"      # produce the PDF and read the summary (site_admin, system_admin)
 CONFIGURE = "system.configure"       # change the settings and edit the equipment register
+PDF_ACTION = "reports.handover.pdf"  # the audit action of a PDF that was handed out (`last_report` reads it back)
 COPIES = ("installer", "customer")
 SNAP_SCHEME = "handover-snap:"       # the only picture references the HTML carries; the render child resolves them from the job
 SNAP_MAX = (640, 360)                # a snapshot is re-encoded to at most this size (JPEG) before it reaches the render child
@@ -417,6 +418,16 @@ def camera_counts(conn: sqlite3.Connection) -> dict[str, int]:
     return {"cameras": len(live), "online": sum(1 for c in live if c["status"] == "online"),
             "offline": sum(1 for c in live if c["status"] == "offline"),
             "unknown": sum(1 for c in live if c["status"] not in ("online", "offline")), "disabled": len(cams) - len(live)}
+
+
+def last_report(conn: sqlite3.Connection) -> dict[str, str] | None:
+    """REPORTS-ACCESS-2660: the last PDF that was handed out - when, which copy, which language - from its audit row (nothing new is
+    stored; `audit.retention_days` bounds it, so None means "none on record", not "never"). Never who made it."""
+    r = conn.execute("SELECT at, resource_id, details_json FROM audit_log WHERE action = ? AND decision = 'allowed' ORDER BY at DESC, id DESC LIMIT 1",
+                     (PDF_ACTION,)).fetchone()
+    if r is None or r["resource_id"] not in COPIES:
+        return None
+    return {"at": str(r["at"]), "copy": str(r["resource_id"]), "lang": "en" if _json(r["details_json"]).get("lang") == "en" else "he"}
 
 
 def picture_cameras(conn: sqlite3.Connection) -> list[sqlite3.Row]:
