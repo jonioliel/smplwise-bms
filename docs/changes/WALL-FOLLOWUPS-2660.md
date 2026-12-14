@@ -7,7 +7,8 @@
 **Run:** see "Tests". The new specs and the older wall, kiosk, player, banner and pixel specs pass on the runner on three projects.
 
 **NOT_RUN:** the full unit lane and the spec lint on the final head (last full unit lane: 6659 passed at `ac0a78702`; `sw-live-player.ts`, `live-wall.ts` and
-`kiosk-wall.ts` changed after it); `evidence-settings-cards-2380` on a dev server (not touched by this row); entry check and release gate.
+`kiosk-wall.ts` changed after it); entry check and release gate. The unit lane and the lint are queued on the runner; their result will be in
+`~/work/WALL-FOLLOWUPS-2660-result.txt` there.
 
 **Next command,** on the runner, in a checkout of this branch under `frontend/`:
 `~/work/slotb.sh npx playwright test -c playwright.unit.config.ts --workers=3 --retries=0 --reporter=line`. When it is green, rebase is not needed: merge
@@ -160,7 +161,7 @@ desktop project only.
 | 27 older specs of the two walls, the wall display and the kiosk | runner, `cf56d5bc7` | 395 passed, 598 skipped |
 | 24 older specs of the player and the video | runner, `cf56d5bc7` | 286 passed, 296 skipped |
 | 7 pixel specs (wall display, kiosk counters, phone wall, settings cards) | runner, `b5cdb0175` | 44 passed, 52 skipped |
-| 11 older specs of the banner, the shell, the health and the settings | runner, `b5cdb0175` | 161 passed, 296 skipped, 20 failed: all 20 in `evidence-settings-cards-2380`, which loads `/src/*.ts` and needs the dev server, not a build (its header says so); its cards are not touched here. A run on a dev server: NOT_RUN |
+| 11 older specs of the banner, the shell, the health and the settings | runner, `b5cdb0175` | 161 passed, 296 skipped, 20 failed: all 20 in `evidence-settings-cards-2380`, which loads `/src/*.ts` and needs the dev server, not a build (its header says so); its cards are not touched here. On a dev server on the PC: 20 passed, 4 skipped |
 | TypeScript (app, tests), ESLint, design ratchet, unused exports, lazy tags, language split | PC, `cf56d5bc7` | clean, no count above the baseline |
 | Build and bundle budget | runner, build at `cf56d5bc7`; budget at `ac0a78702` | built; budget OK |
 | Full unit lane | runner, `ac0a78702` | 6659 passed, 34 skipped |
