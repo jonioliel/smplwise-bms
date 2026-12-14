@@ -47,7 +47,7 @@ export function setStationAutoOpen(on: boolean): void {
 }
 
 /** What incidents/jump.ts offers once its chunk ran. */
-export interface StationJump {
+interface StationJump {
   note(answers: readonly IncidentSummary[]): void;
   pending(): string | null;
   go(): void;
