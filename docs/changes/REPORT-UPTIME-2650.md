@@ -43,7 +43,7 @@ Two more faults in the same numbers:
 | `test_report_uptime_2650.py` before the change (17 tests) | PC | 17 failed. The case of the fault was also run by itself: 12 of 12 cameras at 100 % |
 | the same file after it | PC, then runner | first 2 failed, then 1: three mistakes in the tests themselves (a column name, the escaped apostrophe in the PDF's HTML, an UPDATE of a policy row that did not exist yet); the product code was not touched for them. Final run: in the next row |
 | backend, 20 files (this row, the monthly report, the building report, the recording proof, `recorder_down_2641`, the delivery, the PDF child), `SW_WIRE_STRICT=1` | runner | 1407 passed |
-| `test_monthly_report_email_2650.py`, `test_monthly_report_review_2650.py` | PC | 27 passed, 1 skipped; 70 passed, 3 skipped (no fpdf2 / poppler on the PC) |
+| `test_monthly_report_email_2650.py`, `test_monthly_report_review_2650.py` | PC | 27 passed, 1 skipped; 70 passed, 3 skipped (no fpdf2 / PyMuPDF on the PC) |
 | wire types, design and response-model ratchets, ruff | runner | no difference; no count above the baseline; all checks passed |
 | tsc (app, tests), eslint, build, bundle budget | runner | exit 0 |
 | English catalogue ratchet (`scripts/i18n_missing_keys.mjs --ratchet`) | PC | exit 0, hard-coded 0, nothing to commit |
