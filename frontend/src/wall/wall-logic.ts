@@ -192,6 +192,15 @@ export function frameActive(i: { enabled: boolean; photos: number; idleMin: numb
   return (i.nowMs - i.lastActivityMs) / 60_000 >= i.idleMin;
 }
 
+/** KIOSK-WALL-2641: who keeps its stream when the device cannot play the whole page. First the cameras with an open item (>= alert) that no
+ * alert tile shows now - waiting behind its "+N", or folded into the chip; then the page's own order. A camera without video is not in the
+ * list: nothing of it plays, so it holds no other camera's place. */
+export function liveOrder(page: readonly string[], alerts: readonly (AlertLike & { camera_id: string | null })[], shown: ReadonlySet<string>, lost: (id: string) => boolean): string[] {
+  const waiting = new Set(alerts.filter((a) => RANK[a.severity] >= RANK.alert && a.camera_id && !shown.has(a.camera_id)).map((a) => a.camera_id));
+  const plays = page.filter((id) => !lost(id));
+  return [...plays.filter((id) => waiting.has(id)), ...plays.filter((id) => !waiting.has(id))];
+}
+
 /** A random permutation of 0..n-1 (one per cycle); `rnd` is injectable for tests. Never starts with `avoidFirst` when n > 1. */
 export function shuffleOrder(n: number, rnd: () => number = Math.random, avoidFirst = -1): number[] {
   const a = Array.from({ length: n }, (_, k) => k);

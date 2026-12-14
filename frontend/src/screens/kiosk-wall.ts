@@ -19,7 +19,7 @@ import '../components/sw-brand';
 import { tr } from '../i18n/msg/media';
 import { PollController } from '../components/poll-controller';
 import { CAMERA_REFRESH_MS, mergeById, systemTile } from './wall-refresh';
-import { StillBusts, clampPage, keyPageStep, kioskRotateS, pageCount, pageLiveCap, rotationArmed, stepPage, swipeStep, viewRetryMs, wallTileFit, wallTransport } from './wall-paging';
+import { StillBusts, clampPage, keyPageStep, kioskRotateS, pageCount, pageLiveCap, pageSlice, rotationArmed, stepPage, swipeStep, viewRetryMs, wallTileFit, wallTransport } from './wall-paging';
 import { filterActive, filterFromParams, filterParams, filterWallCameras, resolveArea, type WallFilter } from './wall-filter';
 import type { CameraRoomRef } from '../api/generated/wire-cameras';
 import { listViews } from '../api/views';
@@ -916,8 +916,10 @@ export class KioskWall extends LitElement {
     const transport = wallTransport(effectiveTransport(this.settings), this.settings?.['media.wall_mse_fallback']);
     const fit = wallTileFit(this.settings?.['media.wall_fit'], 1);
     // KIOSK-WALL-2641: of the page's live budget, the tiles this device can decode
-    const order = real.filter((c, i) => streams(c) && i < cap).map((c) => c.id);
-    const live = this.shed.show({ layout: this.pageKey, page: String(pageIndex), all: api ? this.selected.map((c) => c.id) : [], order });
+    const order = real.filter(streams).slice(0, cap).map((c) => c.id); // an offline camera holds no place
+    const all = api ? this.selected : [];
+    const largest = Math.min(cap, Math.max(0, ...Array.from({ length: pageCount(all.length, this.pageSize) }, (_, p) => pageSlice(all, this.pageSize, p).items.filter(streams).length)));
+    const live = this.shed.show({ layout: this.pageKey, page: String(pageIndex), all: all.map((c) => c.id), order, largest });
     const still = (c: Camera) => streams(c) && !live.has(c.id);
     const decode = this.shed.level(order.length);
     const running = decode === 'fewer' ? live.size : null; // the numbers on the screen that say "live" stay true

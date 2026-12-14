@@ -636,6 +636,14 @@ export interface DecodeSeen {
   share: number | null;
   hold: boolean;
 }
+/** KIOSK-WALL-2641: what a player that plays has seen so far of its connection: the starved samples in a row up to now, and the last share;
+ * `from` = when it began to play, `at` = its last judged sample (null: none yet). */
+export interface TurnSeen {
+  run: number;
+  share: number | null;
+  from: number;
+  at: number | null;
+}
 export const NOT_SEEN: DecodeSeen = { judged: false, run: 0, share: null, hold: false };
 export function seenStep(prev: DecodeSeen, health: DecodeHealth, share: number | null): DecodeSeen {
   const judged = prev.judged || health !== 'unknown' || share != null;

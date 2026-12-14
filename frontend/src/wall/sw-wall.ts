@@ -13,7 +13,7 @@ import { snapshotRefreshMs } from '../api/live-budget';
 import { DisplayShortage } from '../screens/wall-shortage';
 import { ackWallAlert, frameUrl, getFrameList, getWallAnnouncement, getWallConfig, getWallStates, wallSocketUrl, type WallAlert, type WallDisplayConfig, type WallState } from '../api/wall';
 import { classifyDevice, readDeviceEnv, watchDeviceClass } from './device-class';
-import { alertView, chipHome, cursorHidden, frameActive, holdProgress, isAwake, needsAttention, newBuildAvailable, pageCameras, pixelShift, reconnectDelayMs, resolveLayout, serverHealth, shuffleOrder, tileHealth, wakesDisplay, wallScaleFor } from './wall-logic';
+import { alertView, chipHome, cursorHidden, frameActive, holdProgress, isAwake, liveOrder, needsAttention, newBuildAvailable, pageCameras, pixelShift, reconnectDelayMs, resolveLayout, serverHealth, shuffleOrder, tileHealth, wakesDisplay, wallScaleFor } from './wall-logic';
 import { timeText } from '../api/day-format';
 import { tr } from '../i18n/msg/misc';
 import { closeLabel, closeWaitMs, dirOf, headingOf, machineMark, pollMs, sizeOf, visibleNow, type ScreenAnnouncement } from '../announce/screen-overlay';
@@ -1309,8 +1309,12 @@ export class SwWall extends LitElement {
     // KIOSK-WALL-2641: which of the page's tiles this device can play; the cameras of the alerts shown come first and always play
     const pageCams = cams.slice(view.tile ? 1 : 0);
     const keep = [...(view.takeover.length ? [this.alertCam(view.takeover[0], 'takeover')] : []), ...(view.tile ? [this.alertCam(view.tile, 'alert')] : [])].filter((id) => id !== '');
-    const live = this.shed.show({ layout: `${layout.preset}:${layout.cols}x${layout.rows}`, page: `${page}:${shuffle}`, all: [...data.cameras.map((c) => c.id), ...keep], keep, order: pageCams.map((c) => c.id) });
-    const decode = this.shed.level(keep.length + pageCams.length);
+    const lost = (id: string) => this.healthOf(id, cfg.offline.show_last_frame_s) === 'lost';
+    const alertsShown = new Set([view.takeover[0], view.tile].map((a) => a?.camera_id).filter((id): id is string => !!id));
+    const order = liveOrder(pageCams.map((c) => c.id), this.alertsOn(), alertsShown, lost);
+    const largest = Math.max(...Array.from({ length: layout.pages }, (_, p) => pageCameras(data.cameras, p, layout.perPage, shuffle).filter((c) => !lost(c.id)).length));
+    const live = this.shed.show({ layout: `${layout.preset}:${layout.cols}x${layout.rows}`, page: `${page}:${shuffle}`, all: [...data.cameras.map((c) => c.id), ...keep], keep, order, largest });
+    const decode = this.shed.level(keep.length + order.length);
     // WALL-ANSWERS-2400: one home for the chips - the strip, or the portrait preset's state band - never both (chipHome)
     const home = chipHome(layout.preset);
     const chipsEl = down === 'banner' ? html`<span class="banner" data-wall-banner>${tr('אין חיבור למערכת · מנסה שוב')}</span>` : chips;
@@ -1324,13 +1328,13 @@ export class SwWall extends LitElement {
     return html`<div class=${`wall ${dim ? 'dim' : ''}`} data-wall-state="base" data-preset=${layout.preset} ?data-map=${layout.map} ?data-lean=${this.shed.state.lean} data-decode=${decode || nothing} data-wall-class=${classifyDevice(this.env)} style=${`${s};--cols:${layout.cols};--rows:${layout.rows};transform:translate(${dx}px,${dy}px);opacity:${dim ? cfg.burn_in.dim_to : 1}`}>
       ${stripEl}
       ${cams.length || view.tile
-        ? html`<div class="grid" data-wall-grid>${view.tile ? this.renderAlertTile(view.tile, view.more, cfg, transport) : nothing}${pageCams.map((c) => this.renderTile(c, transport, cfg.offline.show_last_frame_s, live.has(c.id)))}${layout.pages > 1 ? html`<div class="dots" data-wall-dots>${Array.from({ length: layout.pages }, (_, i) => html`<i ?data-on=${i === page}></i>`)}</div>` : nothing}</div>`
+        ? html`<div class="grid" data-wall-grid>${view.tile ? this.renderAlertTile(view.tile, view.more, cfg, transport) : nothing}${pageCams.map((c) => (live.has(c.id) || lost(c.id) ? this.renderTile(c, transport, cfg.offline.show_last_frame_s) : this.renderStill(c)))}${layout.pages > 1 ? html`<div class="dots" data-wall-dots>${Array.from({ length: layout.pages }, (_, i) => html`<i ?data-on=${i === page}></i>`)}</div>` : nothing}</div>`
         : html`<div class="empty" data-wall-state="no-cameras">${tr('לא הוגדרו מצלמות למסך הזה')}</div>`}
       ${layout.map ? this.renderMapPane() : nothing}
       ${home === 'band' ? html`<div class="band" data-wall-band>${chipsEl}</div>` : nothing}
       ${view.takeover.length ? this.renderTakeover(view.takeover, data, clock, transport) : nothing}
       ${this.renderAnnouncement()}
-      ${this.panel ? this.renderPanel(data, decode, live.size, keep.length + pageCams.length) : nothing}
+      ${this.panel ? this.renderPanel(data, decode, live.size, keep.length + order.length) : nothing}
       ${this.chipUpdated ? html`<span class="chip updated" data-wall-updated>${tr('ההגדרות עודכנו')}</span>` : this.newBuild ? html`<button type="button" class="chip updated newbuild" data-wall-new-build @click=${() => location.reload()}>${tr('גרסה חדשה של Arx זמינה')} · ${tr('רענון')}</button>` : nothing}
     </div>`;
   }
@@ -1430,13 +1434,15 @@ export class SwWall extends LitElement {
     </div>`;
   }
 
-  private renderTile(c: { id: string; name: string }, transport: ReturnType<typeof effectiveTransport>, showLastFrameS: number, live: boolean) {
-    if (!live) return this.renderStill(c);
-    const ok = this.ok.get(c.id);
+  private healthOf(id: string, showLastFrameS: number) {
+    return this.ok.get(id) === false ? tileHealth(this.drop.get(id) ?? null, this.now, 0, showLastFrameS) : 'live';
+  }
+
+  private renderTile(c: { id: string; name: string }, transport: ReturnType<typeof effectiveTransport>, showLastFrameS: number) {
     const drop = this.drop.get(c.id) ?? null;
-    const health = ok === false ? tileHealth(drop, this.now, 0, showLastFrameS) : 'live';
+    const health = this.healthOf(c.id, showLastFrameS);
     return html`<div class="tile" data-wall-tile=${c.id} data-health=${health} @player-status=${(e: CustomEvent<{ status?: string }>) => this.onPlayer(c.id, e)}>
-      ${keyed(`${c.id}:${this.epoch.get(c.id) ?? 0}`, html`<sw-camera-tile dark noDemo data-cam=${c.id} ?lean=${this.shed.state.lean} @player-status=${this.shed.onPlayerStatus} @player-decode=${this.shed.onPlayerDecode} name=${c.name} state=${health === 'live' ? 'live' : 'stale'} ?live=${health !== 'lost'} cameraId=${c.id} profile="sub" autoProfile transport=${transport}></sw-camera-tile>`)}
+      ${keyed(`${c.id}:${this.epoch.get(c.id) ?? 0}`, html`<sw-camera-tile dark noDemo data-cam=${c.id} ?lean=${this.shed.state.lean} @player-status=${this.shed.onPlayerStatus} @player-decode=${this.shed.onPlayerDecode} name=${c.name} state=${health === 'live' ? 'live' : 'stale'} live cameraId=${c.id} profile="sub" autoProfile transport=${transport}></sw-camera-tile>`)}
       ${health === 'stale' ? html`<span class="badge" data-wall-badge>${tr('אין וידאו')}${drop ? ` · ${this.hhmmss(drop)}` : ''}</span>` : nothing}
       ${health === 'lost' ? html`<div class="lost" data-wall-lost><b>${c.name}</b><span>${tr('אין וידאו')}</span></div>` : nothing}
     </div>`;

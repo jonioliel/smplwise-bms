@@ -9,7 +9,7 @@
  *     whole frame with bands); a tile that spans several columns keeps `fill` (owner decision 2026-09-27).
  */
 import type { Transport } from '../api/media';
-import { DECODE_STARVED_AFTER } from '../api/video-policy';
+import { DECODE_HEALTH_POLL_MS, DECODE_STARVED_AFTER, type TurnSeen } from '../api/video-policy';
 import { COUNT_STEPS, budgetPageMax } from './wall-count';
 
 /** How many pages `total` items make at `size` per page (always at least one page; size <= 0 = everything on one page). */
@@ -313,11 +313,8 @@ export type ShortageStep = 'lean' | 'shed' | 'stream' | 'stalled' | 'mse-move' |
 /** How a starved tile reported: the transport it played over ('' unknown). */
 export type ShortageVia = 'mse' | 'webrtc' | '';
 
-/** KIOSK-WALL-2641: what a live tile has seen so far of its connection: the starved samples in a row up to now, and the last share. */
-export interface TurnSeen {
-  run: number;
-  share: number | null;
-}
+/** "most of": the part of a page that must play for the page to be up, and of the largest page for a page not to be a small one */
+const MOST_PART = 0.8;
 
 export class DecodeShortage {
   /** the plain look is on. Re-review N1: never given back by the way back - only by `retry` or `reset` (the look buys the device
@@ -349,8 +346,11 @@ export class DecodeShortage {
   /** shed steps in a row that did not help */
   private idle = 0;
   private history: (number | undefined)[] = [];
-  /** KIOSK-WALL-2641: pages left one after the other while short: their starved samples in a row, and the largest such page */
-  private short = { run: 0, tiles: 0 };
+  /** KIOSK-WALL-2641: the starved samples in a row of pages left one after the other while short, and when the last of them was left */
+  private short = { run: 0, at: -Infinity };
+  /** the tiles that can play on this page and on the largest page of the rotation (`sized`); 0 = the main wall, which never says */
+  private tiles = 0;
+  private largest = 0;
   private pageAt = -Infinity;
   /** the page was turned since `before` was taken */
   private turned = false;
@@ -376,6 +376,19 @@ export class DecodeShortage {
   /** a page of `tiles` cameras that can stream shows fewer of them live than it would */
   fewer(tiles: number): boolean {
     return (this.ceiling != null && tiles > this.ceiling) || this.still.size > 0;
+  }
+
+  /** KIOSK-WALL-2641: the display says how many tiles can play on the page it shows, and on the largest page of its rotation. */
+  sized(tiles: number, largest: number): void {
+    this.tiles = tiles;
+    this.largest = largest;
+  }
+
+  /** A page clearly smaller than what the device is given anyway (the last page of a rotation) says nothing about the device, good or bad:
+   * one that plays the large pages plays this one too, so trouble here is these cameras' own. Were it heard, three bad streams on a page
+   * of five would leave the pages of twelve with four live tiles. */
+  private get small(): boolean {
+    return this.tiles < Math.min(this.ceiling ?? this.largest, this.largest) * MOST_PART;
   }
 
   /** this tile is marked for its own stream */
@@ -404,7 +417,8 @@ export class DecodeShortage {
       return null;
     }
     if (now - this.stepAt < SHED_SETTLE_MS) return null;
-    if (!this.stalled) this.quietSince = now;
+    const small = this.small;
+    if (!this.stalled && !small) this.quietSince = now;
     const onMse = via === 'mse' || (via === '' && mse.has(id));
     this.starved.set(id, { at: now, share, via: onMse ? 'mse' : via, can: mse.get(id) });
     for (const [cam, s] of [...this.starved]) if (now - s.at > SHED_WINDOW_MS || !live.has(cam)) this.starved.delete(cam);
@@ -415,12 +429,13 @@ export class DecodeShortage {
     // every starved tile has its turn to speak before the page is weighed
     if (this.starved.size < counted && now - this.collectFrom < SHED_COLLECT_MS) return null;
     this.collectFrom = null; // weighed now; the next report opens the next round
-    if (this.starved.size < wallWide(counted)) {
+    const wide = this.starved.size >= wallWide(counted);
+    if (!wide || small) {
       // not the page. Its MSE tiles as a group? (a tile moved off MSE that is starved again still belongs to them)
       const inGroup = (cam: string) => mse.has(cam) || this.starved.get(cam)?.via === 'mse' || (this.moved.has(cam) && this.starved.has(cam));
       const group = [...live].filter((cam) => !this.marked.has(cam) && inGroup(cam));
       const hit = group.filter((cam) => this.starved.has(cam));
-      const need = mseGroupWide(group.length);
+      const need = wide ? null : mseGroupWide(group.length); // a small page short as a whole: its own streams, whatever they play over
       if (need != null && hit.length >= need) {
         this.relapse(now);
         const can = (cam: string) => (mse.has(cam) ? mse.get(cam) === true : this.starved.get(cam)?.can === true);
@@ -483,16 +498,18 @@ export class DecodeShortage {
     return 'shed';
   }
 
-  /** KIOSK-WALL-2641: the display leaves this page for another of its rotation. `seen` = what the live tiles that had time for at least one
-   * judged sample have seen (a tile still connecting is not in it), `live` = the page's live set.
-   * The proof is the player's own - DECODE_STARVED_AFTER starved samples in a row - held by a wall-wide part of the judged tiles, and
-   * it may add up over pages left one after the other, because a page that stays 15 s gives each tile one sample. A page that was
-   * fine starts the count again, unless it is smaller than the pages that were short (a last page of three tiles says nothing about
-   * a page of twelve). What was learned stays: it is the device's. The complaints go: the next page is new connections. */
+  /** KIOSK-WALL-2641: the display leaves this page for another of its rotation. `seen` = what the page's playing tiles have seen (a tile
+   * still connecting is not in it), `live` = the page's live set.
+   * The proof is the player's own - DECODE_STARVED_AFTER starved samples in a row - held by the same part of the page as in `report`, and
+   * it may add up over pages left one after the other, because a page that stays 15 s gives each tile one sample. Only samples that began
+   * when most of the page played already count: a device busy starting twelve streams is slow, not short. A page that was fine starts the
+   * count again; a small page (`small`) says nothing. What was learned stays: it is the device's. The complaints go: the next page is new
+   * connections. */
   turn(seen: ReadonlyMap<string, TurnSeen>, live: ReadonlySet<string>, now: number): ShortageStep {
-    const runs = new Map([...seen].filter(([cam]) => live.has(cam) && !this.marked.has(cam)));
-    // a tile that said so on this page and is reconnecting now (a frozen MSE tile does both at once)
-    for (const [cam, s] of this.starved) if (live.has(cam) && !runs.has(cam)) runs.set(cam, { run: DECODE_STARVED_AFTER, share: s.share });
+    const tiles = new Map([...seen].filter(([cam]) => live.has(cam) && !this.marked.has(cam)));
+    // a tile that said so on this page and is reconnecting now (a frozen MSE tile does both at once); not one that said so before the
+    // picture frame or the night
+    for (const [cam, s] of this.starved) if (now - s.at <= SHED_WINDOW_MS && live.has(cam) && !tiles.has(cam)) tiles.set(cam, { run: DECODE_STARVED_AFTER, share: s.share, from: -Infinity, at: Infinity });
     // samples from before a step taken on this very page say nothing about what it did
     const settling = this.stepAt > this.pageAt && now - this.stepAt < SHED_SETTLE_MS;
     this.starved.clear();
@@ -500,22 +517,31 @@ export class DecodeShortage {
     this.collectFrom = null;
     this.pageAt = now;
     this.turned = true;
-    if (this.stalled || settling || runs.size < WALL_WIDE_MIN) return null;
-    const need = wallWide(runs.size);
-    const run = [...runs.values()].map((t) => t.run).sort((a, b) => b - a)[need - 1];
-    if (run < 1) {
-      if (runs.size >= this.short.tiles) this.short = { run: 0, tiles: 0 };
-      return null;
-    }
-    this.quietSince = now;
-    this.short = { run: this.short.run + run, tiles: Math.max(this.short.tiles, runs.size) };
-    if (this.short.run < DECODE_STARVED_AFTER) return null;
+    if (this.stalled || settling || this.small) return null;
     const counted = [...live].filter((cam) => !this.marked.has(cam)).length;
-    const bad = [...runs.values()].filter((t) => t.run > 0);
+    const up = [...tiles.values()].map((t) => t.from).sort((a, b) => a - b)[Math.ceil(counted * MOST_PART) - 1]; // most of the page played from here on
+    if (up == null) return null;
+    // the starved samples that began after that; a tile whose samples all began before it is not judged (a good one is good either way)
+    const bad: { run: number; share: number | null }[] = [];
+    let good = 0;
+    for (const t of tiles.values()) {
+      if (t.at == null) continue;
+      const run = Math.min(t.run, Math.floor((t.at - up) / DECODE_HEALTH_POLL_MS));
+      if (run > 0) bad.push({ run, share: t.share });
+      else if (t.run === 0) good += 1;
+    }
+    const need = wallWide(counted);
+    if (good > counted - need) this.short = { run: 0, at: now }; // the page was fine
+    if (bad.length < need) return null;
+    this.quietSince = now;
+    const before = now - this.short.at > RECOVER_MS ? 0 : this.short.run; // proof does not last over a break
+    const run = before + bad.map((t) => t.run).sort((a, b) => b - a)[need - 1];
+    this.short = { run, at: now };
+    if (run < DECODE_STARVED_AFTER) return null;
     // the judged tiles stand for the page
-    const decoded = runs.size - bad.length + bad.reduce((sum, t) => sum + (t.share ?? SHARE_UNKNOWN), 0);
-    this.short = { run: 0, tiles: 0 };
-    return this.stepDown(bad.length / runs.size, (decoded / runs.size) * counted, counted, now);
+    const judged = bad.length + good;
+    const decoded = good + bad.reduce((sum, t) => sum + (t.share ?? SHARE_UNKNOWN), 0);
+    return this.stepDown(bad.length / judged, (decoded / judged) * counted, counted, now);
   }
 
   /** Called now and then: one step up after `recoverMs` of quiet (tiles first, then the MSE stills - never the plain look, N1), a
@@ -563,6 +589,7 @@ export class DecodeShortage {
     this.starved.clear();
     this.rounds.clear();
     this.collectFrom = null;
+    this.short = { run: 0, at: now };
   }
 
   /** Re-review N15: this tile plays (again). Over another transport than the one it complained over, it is a new connection and its
@@ -620,7 +647,7 @@ export class DecodeShortage {
     this.before = null;
     this.idle = 0;
     this.history = [];
-    this.short = { run: 0, tiles: 0 };
+    this.short = { run: 0, at: -Infinity };
     this.turned = false;
     this.afreshWait = this.afreshMs;
     this.afreshAt = null;
@@ -643,7 +670,7 @@ export class DecodeShortage {
     this.starved.clear();
     this.rounds.clear();
     this.collectFrom = null;
-    this.short = { run: 0, tiles: 0 };
+    this.short = { run: 0, at: now };
   }
 }
 

@@ -14,6 +14,7 @@ import type { LitElement, ReactiveController } from 'lit';
 import { PollController } from '../components/poll-controller';
 import type { SwCameraTile } from '../components/sw-camera-tile';
 import type { Transport } from '../api/media';
+import type { TurnSeen } from '../api/video-policy';
 import { AFRESH_MS, DecodeShortage, type ShortageStep, type ShortageVia } from './wall-paging';
 
 // WALL-PERF-2640: how often the wall asks whether a decode shortage has been quiet long enough for a step back up
@@ -187,6 +188,8 @@ interface DisplayPage {
   keep?: readonly string[];
   /** the page's other tiles that can stream, in the order they keep their stream */
   order: readonly string[];
+  /** how many tiles can stream on the rotation's largest page: a much smaller one says nothing about the device */
+  largest: number;
 }
 
 /**
@@ -229,6 +232,7 @@ export class DisplayShortage extends ShortageController {
       this.layout = p.layout;
     } else if (this.page !== p.page) this.turn();
     this.page = p.page;
+    this.state.sized((p.keep?.length ?? 0) + p.order.length, p.largest);
     const all = p.all.join(',');
     if (all !== this.all) {
       if (this.all) this.state.reclamp(new Set(p.all));
@@ -241,7 +245,7 @@ export class DisplayShortage extends ShortageController {
   }
 
   private turn(): void {
-    const seen = new Map<string, { run: number; share: number | null }>();
+    const seen = new Map<string, TurnSeen>();
     for (const t of this.tiles()) {
       const s = t.decodeSeen;
       if (s && t.dataset.cam) seen.set(t.dataset.cam, s);

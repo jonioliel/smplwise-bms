@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { DECODE_HEALTH_POLL_MS, DECODE_STARVED_AFTER, NOT_SEEN, decodeHealth, decodedShare, seenStep, type DecodeHealth, type DecodeSeen, type RtpMark } from '../src/api/video-policy';
-import { AFRESH_MAX_MS, AFRESH_MS, DecodeShortage, RECOVER_MAX_MS, RECOVER_MS, SHED_MIN_LIVE, SHED_SETTLE_MS, type ShortageStep, type TurnSeen } from '../src/screens/wall-paging';
+import { DECODE_HEALTH_POLL_MS, DECODE_STARVED_AFTER, NOT_SEEN, decodeHealth, decodedShare, seenStep, type DecodeHealth, type DecodeSeen, type RtpMark, type TurnSeen } from '../src/api/video-policy';
+import { liveOrder } from '../src/wall/wall-logic';
+import { AFRESH_MAX_MS, AFRESH_MS, DecodeShortage, RECOVER_MAX_MS, RECOVER_MS, SHED_MIN_LIVE, SHED_SETTLE_MS, type ShortageStep } from '../src/screens/wall-paging';
 
 // KIOSK-WALL-2641: the camera wall's answer to a device that cannot decode its page (WALL-PERF-2640, `DecodeShortage`) on the displays
 // nobody operates - the kiosk wall and the wall display. Two things are different there: the page turns by itself, often before a tile
@@ -376,5 +377,19 @@ test.describe('room / fewer: what a page may hold', () => {
     expect([s.room(order, 12), s.room(order, 6), s.fewer(12), s.fewer(8)]).toEqual([8, 6, true, false]);
     s.still = new Set(['c2', 'zz']);
     expect(s.room(order, 12)).toBe(7);
+  });
+});
+
+test.describe('liveOrder: who keeps its stream on the wall display', () => {
+  const alert = (id: string, severity: 'info' | 'alert' | 'critical', camera_id: string | null) => ({ id, severity, last_at: '', count: 1, camera_id });
+  const none = () => false;
+  test('cameras of open alerts that no alert tile shows come first, in the page order; information and shown ones change nothing', () => {
+    const page = ids(6);
+    expect(liveOrder(page, [], new Set(), none)).toEqual(page);
+    expect(liveOrder(page, [alert('1', 'alert', 'c6'), alert('2', 'critical', 'c4'), alert('3', 'info', 'c5'), alert('4', 'alert', null), alert('5', 'alert', 'c99')], new Set(), none)).toEqual(['c4', 'c6', 'c1', 'c2', 'c3', 'c5']);
+    expect(liveOrder(page, [alert('1', 'alert', 'c6'), alert('2', 'alert', 'c5')], new Set(['c6']), none)).toEqual(['c5', 'c1', 'c2', 'c3', 'c4', 'c6']);
+  });
+  test('a camera without video is not in it, an alert of its own or not', () => {
+    expect(liveOrder(ids(6), [alert('1', 'alert', 'c2')], new Set(), (id) => id === 'c2' || id === 'c3')).toEqual(['c1', 'c4', 'c5', 'c6']);
   });
 });
