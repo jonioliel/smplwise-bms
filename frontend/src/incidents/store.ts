@@ -45,7 +45,7 @@ export function onIncidentState(fn: (s: IncidentSummary) => void): () => void {
 // the page every second; while a jump waits, the pill reads "אירוע חדש · מעבר" and is a button - one tap goes; when the blocker ends,
 // the station goes within a second.
 
-export const STATION_AUTO_OPEN_KEY = 'sw.incidents.station.autoOpen';
+const STATION_AUTO_OPEN_KEY = 'sw.incidents.station.autoOpen';
 
 export function stationAutoOpen(): boolean {
   return storedText(STATION_AUTO_OPEN_KEY) === '1';
