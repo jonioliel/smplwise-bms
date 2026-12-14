@@ -298,8 +298,8 @@ def test_the_real_pdf_prints_the_weaker_nights_on_page_one_and_at_the_camera(w, 
         L = engine.LABELS["en"]
         assert L["weaker"].format(n=11) in first and L["clean"] not in flat and L["d_no_gaps"] not in flat
         assert L["d_no_gaps_events"].format(n=11) in flat and L["n_events"] in flat
-    else:  # the words of a right-to-left line come back in visual order: look for one that only the weaker sentence has
-        assert "אירועים" in first, first
+    else:  # a right-to-left line comes back word by word: "within" is said only by the sentences about the weaker nights
+        assert "בתוך" in first and flat.count("בתוך") == 2, flat
 
 
 def test_the_building_report_says_it_too(w):
