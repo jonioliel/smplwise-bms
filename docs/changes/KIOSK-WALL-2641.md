@@ -28,7 +28,9 @@ Connecting them by copying the main wall's wiring would not have worked, because
    now, since when it plays and when it was last judged. The proof is the main wall's - three starved samples in a row on half of the
    page's live tiles, three tiles at least - but it may add up over pages left one after the other, because a 15 s page gives a tile
    one sample. A page that was fine starts the count again. Three limits on it:
-   - only a sample that began when four fifths of the page's tiles already played counts (review, "slow or short" below);
+   - only a sample that began when four fifths of the page's tiles already played counts (review, "slow or short" below). A tile whose
+     stream failed is not waited for (a camera that is online and sends nothing), or a page with more than a fifth of such cameras
+     would never be weighed. The proof stays the same: half of the whole page, the failing tiles included, has to be starved;
    - a page clearly smaller than what the device is given anyway (under four fifths of the ceiling, or of the rotation's largest page while
      there is none) says nothing about the device, good or bad: not the ceiling, not the plain look, not the quiet wait. A device that
      plays a page of twelve plays a page of five, so trouble there is those cameras' own, and they are marked so as on the main wall;
@@ -63,6 +65,24 @@ Connecting them by copying the main wall's wiring would not have worked, because
 10. **A camera that was away for more than a minute comes back** (`sw-wall.ts`; found while doing item 7, in v2.64.0 too). After 60 s a tile
     without video shows the camera's name. Its retries every 15 s went on but with the stream switched off, so it stayed away until the
     page was reloaded. It now goes on trying behind the name.
+11. **A camera that stays away is asked for less and less** (`sw-wall.ts`; delta review). A dead camera was asked for 720 times an hour,
+    not 240: the display replaced its player every 15 s, and the player tried twice more by itself in between. Now a lost tile has a player
+    only during an attempt, and the wait grows from 15 s to 30, 60, 120 and 300 s: 12 times an hour. The waits start over at once when
+    - the server lists the camera as online again. The display is not told a camera's status, so while a tile is lost it reads the camera
+      list once a minute. Only a change to online counts: a camera may be listed as online and send nothing for weeks. The server itself
+      renews a recorder camera's status every 10 minutes (`services/autosync.py`), so the five-minute wait is often the faster of the two;
+    - the server or the video service is back after an outage, which makes every camera lost at once.
+12. **A camera is back when it has played for 30 s** (delta review). Until then it comes last in the order of item 7, also with an open alert,
+    and if it drops again it is lost again at once instead of holding a place for a minute as "no video". The 30 s may come in pieces: on a
+    short device the camera that comes last shows a still and plays only while the wall tries the whole page, less than 30 s at a time.
+
+### What one attempt writes on the server
+
+Read in `routers/media.py`, not measured. Every attempt that is let in and whose stream can be made writes **two audit rows**
+(`video.live.start`, `video.live.stop`), holds an entry of the live-session table while it lasts, and writes a log line, with a warning on
+top when go2rtc answers with an error. Audit rows are kept for 365 days. An attempt whose stream cannot be made writes a log warning only,
+and while the video service is known to be down nothing is asked. At 720 an hour one dead camera could write 34,560 audit rows a day per
+display; at 12 an hour it is 576. That is why the longer limit (five minutes) was chosen.
 
 ## Slow or short (a question of the review)
 
@@ -81,16 +101,16 @@ and half of the page itself has to be starved, not half of the tiles judged so f
 
 All streams are synthetic: `tests/helpers/decode-media.ts` plays a drawn picture and a device that decodes a set number of tiles at once.
 The page's clock is driven by the spec, so "an hour" is an hour of the page's time. Run on the test runner, without retries, on the
-build of `4a28ac429`; the commits after it change only specs and this note.
+build of `fd1bddb15` (the last source commit) unless a row says otherwise; what comes after it is this note.
 
 New specs:
 
 | spec | result |
 |---|---|
-| `unit-kiosk-wall-2641` (32 tests), with `unit-wall-perf-2640` and `unit-wall-logic` | 104 passed |
-| `evidence-kiosk-wall-2641`, three projects | 23 passed (desktop 15, tablet 4, phone 4), 22 skipped: the wall display and the long run are desktop only |
+| `unit-kiosk-wall-2641` (34 tests), with `unit-wall-perf-2640` and `unit-wall-logic` | 106 passed |
+| `evidence-kiosk-wall-2641`, three projects | 29 passed (desktop 19, tablet 5, phone 5), 28 skipped: the wall display and the long run are desktop only |
 
-Each review fix has a test that fails without it. "Before" is the reviewed source (`f329ee76a`), except where the table says otherwise:
+Each fix of the first review has a test that fails without it. "Before" is the reviewed source (`f329ee76a`), except where the table says otherwise:
 
 | fix | test | before |
 |---|---|---|
@@ -104,10 +124,29 @@ Each review fix has a test that fails without it. "Before" is the reviewed sourc
 | a camera away for ten minutes | it comes back by itself | failed |
 | the still of another camera (`f329ee76a`) | a refreshed still starts over when the page turns | failed on the tile of `a08410a44` |
 
-The unit tests of "before" ran with an empty `sized()` added to the old source, because the old one has no such method.
+The delta review, "before" = `739b36e4d`:
+
+| fix | test | before | now |
+|---|---|---|---|
+| a camera that stays away (N2) | live sockets in an hour for one dead camera, 20 minutes after it went | failed: 720 | 12 |
+| | asked for at once when the server lists it as online | not reached (the line above fails first) | within 70 s |
+| | after an outage of the video service, then of the server | passed (it asked every few seconds anyway); kept against the long wait | within 70 s and 30 s |
+| a camera that plays 5 s and drops (N1) | ten minutes on a short device: the healthy cameras taken off the wall | failed | none |
+| | `liveOrder`: the camera lost a moment ago comes last | failed | passed |
+| | a camera whose video is back has its place on a short device | passed | 135 s after its picture |
+| online cameras without video on a kiosk page (N3) | two pages of 12 with 3 dead streams each, 15 s a page | failed: never weighed | plain look, then fewer tiles |
+| | `turn` with 3, 6 and 7 of 12 failing, and with slow ones | failed | passed |
+
+The first form of the N1 fix asked for 30 s in a row; the short-device test showed that such a camera never got its place back, so the
+seconds add up now.
+
+The unit tests of "before" in the first table ran with an empty `sized()` added to the old source, because the old one has no such method.
 The slow-device tests for a page of 12 pass on the old source too; they are there to answer the question, not to prove a fix.
 
-Existing specs, unchanged:
+Existing specs, unchanged. On `fd1bddb15`, three projects, one run: wall, camera wall and kiosk evidence as in the first row below, with
+`pixel-medium-rest-2540`, `pixel-skin-qa-2403`, `pixel-wall-followups-2390`, `pixel-wall-plan`, `layout-skin-qa-2403` and `layout-wall-plan`:
+**472 passed, 764 skipped, 0 failed** (`evidence-wall-perf-2640`: 6 passed, desktop only); the 99 unit specs that name a changed file or the
+texts: **1083 passed, 6 skipped, 0 failed**. The first review's round, on `4a28ac429`:
 
 | specs | result |
 |---|---|
@@ -121,7 +160,7 @@ Nothing piles up (15 s pages on a short device; open connections, connections ma
 | screen | page time | open | made | timers | listeners | pictures |
 |---|---|---|---|---|---|---|
 | kiosk wall, 12 tiles | 60 min | 8 to 8 | 88 to 2080 | 25 to 25 | 95 to 95 | 0 to 0 |
-| wall display, 6 tiles | 60 min | 4 to 4 | 44 to 1036 | 16 to 16 | 74 to 74 | 0 to 0 |
+| wall display, 6 tiles | 60 min | 4 to 4 | 44 to 1032 | 16 to 16 | 74 to 74 | 0 to 0 |
 
 Static: tsc (tests and scripts) 0 errors, eslint 0, bundle budget OK, unused exports OK, design ratchet OK, spec wait lint 0 findings.
 
@@ -140,7 +179,14 @@ NOT_RUN: the full unit and evidence suites, the backend suite (no backend file c
   for it, the setting starts at 15 s), and a page of more than 16 tiles at 15 s (the kiosk starts a stream every 400 ms). At 30 s
   a page of 48 is weighed.
 - A small last page with heavier streams than the others gets no relief of its own; its tiles are marked, not taken off.
-- The kiosk wall knows a camera without video by its status only (offline); one that is online but sends nothing keeps its place.
+- The heaviest case is not covered: a page of 48 tiles at 15 s leaves before all its streams have started.
+- A page on which more than half of the live tiles fail is never weighed: the tiles that play are less than half of the page. On a 15 s
+  page a stream that hangs instead of failing is still waited for.
+- The kiosk wall knows a camera without video by its status only (offline); one that is online but sends nothing keeps its place, and its
+  player tries again at its own pace, at most every 30 s, as on the main wall. Not changed here.
+- A lost camera whose video is back while its status never changed may stay "no video" for up to five minutes.
+- On a short device a camera that was lost shows a refreshing still until the wall has tried the whole page (after three quiet minutes, more
+  after a relapse).
 - The MSE-group rule (move to WebRTC, then stills) needs the page to stay about 37 s; on shorter pages only the wall-wide rule works.
 - The home interface's wall panel (one to a few pictures) is not connected.
 - The whole-wall dim of the wall display (opacity over playing pictures) may cost a drawing pass of its own; not measured.
