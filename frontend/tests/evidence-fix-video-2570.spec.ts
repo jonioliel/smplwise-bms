@@ -189,7 +189,8 @@ test.describe('FIX-VIDEO-2570 schedules bulk (SCR-54)', () => {
     await s.locator('[data-bulk-disable]').click();
     await expect(s.locator('[data-sched-note]')).toContainText('הושבתו 1');
 
-    expect(await enabledOf(page, secondId)).toBe('false');
+    // the note comes with the answer and the list is read again after it, so the card may still say "on" for a moment
+    await expect.poll(() => enabledOf(page, secondId)).toBe('false');
     expect(await enabledOf(page, firstId)).toBe('true'); // the schedule picked on page 1 was not touched
   });
 });
