@@ -72,10 +72,22 @@ function host() {
   return h;
 }
 
+// The fakes are this file's only: a worker runs the next spec file in the same Node process, and a `document` without a `style` left behind
+// broke unit-palettes.spec.ts:253 there (design/look.ts writes <html>'s style as soon as a `document` exists). REPORTS-FLAKES-2641.
+const FAKED = ['document', 'MutationObserver'] as const;
+const before = new Map<string, PropertyDescriptor | undefined>();
 test.beforeAll(() => {
-  const g = globalThis as unknown as { document: unknown; MutationObserver: unknown };
+  const g = globalThis as unknown as Record<string, unknown>;
+  for (const k of FAKED) before.set(k, Object.getOwnPropertyDescriptor(globalThis, k));
   g.document = { documentElement: html };
   g.MutationObserver = FakeObserver;
+});
+test.afterAll(() => {
+  for (const k of FAKED) {
+    const was = before.get(k);
+    if (was) Object.defineProperty(globalThis, k, was);
+    else delete (globalThis as unknown as Record<string, unknown>)[k];
+  }
 });
 
 test.describe.configure({ mode: 'serial' });

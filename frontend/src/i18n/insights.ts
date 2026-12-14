@@ -53,6 +53,7 @@ const he = {
   sec_water: 'מים',
   sec_incidents: 'אירועים',
   sec_uptime: 'זמינות מצלמות ומקליטים',
+  sec_recording: 'הוכחת הקלטה',
   // MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections in the preview
   reason_no_data: 'אין נתונים בחודש',
   fWater: 'צריכת מים',
@@ -89,6 +90,20 @@ const he = {
   downCol: 'זמן השבתה',
   upAllFull: 'כל המצלמות והמקליטים היו זמינים לאורך כל החודש',
   upNote: 'נמדד לפי התראות הניתוק: הפסקה קצרה מזמן ההמתנה של ההתראה (שתי דקות כברירת מחדל) לא נספרת, והפסקה שהתחילה והסתיימה בזמן שהמערכת לא פעלה לא נראית.',
+  // REPORTS-FLAKES-2641: the recording proof in the preview (the PDF's own words, services/building_report.py `rec_*`)
+  fRecording: 'חורים בהקלטה',
+  recCameras: 'מצלמות',
+  recNights: 'לילות שנבדקו',
+  recHours: 'שעות מוקלטות',
+  recGaps: 'חורים',
+  recGapTime: 'זמן חורים',
+  recKept: 'ימי שמירה',
+  recTarget: 'יעד',
+  recBelow: 'מתחת ליעד',
+  recUnknown: 'לילות לא ידועים',
+  recPeriod: 'הלילות {a} עד {b}',
+  recClean: 'כל המצלמות הוקלטו בלי חורים ונשמרו לפי היעד בכל לילות החודש.',
+  recNote: 'ימי שמירה: עד כמה אחורה המקליט שומר הקלטות, נמדד בכל לילה - הנמוך בחודש / בלילה האחרון. חור: הפסקה בהקלטה ארוכה מ־{m} דקות במצלמה שמקליטה ברציפות, או יום שלם בלי הקלטה. לילה לא ידוע: המקליט לא ענה או ענה חלקית - הוא לא נחשב תקין.',
   // preview cells
   fEnergy: 'צריכת חשמל',
   fTickets: 'בקשות שירות',

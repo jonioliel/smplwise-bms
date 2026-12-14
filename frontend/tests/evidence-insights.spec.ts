@@ -12,7 +12,7 @@ const ALL = ['reports.building', 'insights.read', 'insights.manage', 'system.con
 const NOW = Date.parse('2026-10-23T10:00:00Z');
 const at = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString();
 
-const SECS = ['summary', 'tickets', 'costs', 'energy', 'water', 'elevators', 'generator', 'temperature', 'doors', 'incidents', 'cameras', 'uptime', 'waste'];
+const SECS = ['summary', 'tickets', 'costs', 'energy', 'water', 'elevators', 'generator', 'temperature', 'doors', 'incidents', 'cameras', 'uptime', 'recording', 'waste'];
 const model = (o: { lang?: string; month?: string; omitted?: { section: string; reason: string }[]; empty?: boolean } = {}) => {
   const omitted = o.omitted ?? [{ section: 'elevators', reason: 'module_off' }, { section: 'cameras', reason: 'not_permitted' }];
   const off = new Set(omitted.map((x) => x.section));
@@ -34,6 +34,13 @@ const model = (o: { lang?: string; month?: string; omitted?: { section: string; 
     incidents: { opened: 7, closed: 6, open_end: 1, median_ack_min: 4, median_close_min: 52, by_source: [{ source: 'alarm', count: 4 }, { source: 'event', count: 3 }], by_floor: [{ name: 'קומת קרקע', count: 4 }, { name: null, count: 3 }] },
     uptime: { cameras: 24, full: 21, avg_pct: 99.86, outages: 5, down_min: 610, lowest: [{ name: 'חניון מזרח', pct: 98.7, outages: 3, down_min: 560 }, { name: 'יציאה לגג', pct: 99.88, outages: 1, down_min: 50 }],
       recorders: [{ name: 'מקליט ראשי', pct: 100, outages: 0, down_min: 0 }] },
+    // REPORTS-FLAKES-2641: the recording proof (recording_proof.month_summary)
+    recording: { month: '2026-09', timezone: 'Asia/Jerusalem', first_day: '2026-09-01', last_day: '2026-09-30', required_days: 14, gap_min: 30,
+      cameras: [
+        { id: 'c1', name: 'חניון מזרח', days_checked: 30, days_ok: 28, days_gap: 2, days_unknown: 0, recorded_s: 2_541_600, gap_s: 27_000, gaps: 3, longest_gap_s: 14_400, days_kept_min: 16.2, days_kept_last: 17, target_days: 14, below_days: 0 },
+        { id: 'c2', name: 'יציאה לגג', days_checked: 29, days_ok: 29, days_gap: 0, days_unknown: 0, recorded_s: 2_505_600, gap_s: 0, gaps: 0, longest_gap_s: 0, days_kept_min: 11.5, days_kept_last: 12.8, target_days: 14, below_days: 6 },
+        { id: 'c3', name: 'לובי', days_checked: 30, days_ok: 30, days_gap: 0, days_unknown: 0, recorded_s: 2_592_000, gap_s: 0, gaps: 0, longest_gap_s: 0, days_kept_min: 18, days_kept_last: 18.4, target_days: 14, below_days: 0 }],
+      totals: { cameras: 3, days: 30, gaps: 3, gap_s: 27_000, below: 1, unknown_days: 1, clean: false } },
     waste: { minutes: { empty_room: 1110, after_hours: 850 }, top: [{ key: 'a', kind: 'empty_room', name: 'מזגן', area: 'חדר ישיבות', floor: 'קומה 2', domain: 'climate', minutes: 165, segments: 1, longest_min: 165, first_at: at(900), last_at: at(735) }], anomalies: 1, anomaly_top: [{ key: 'n', kind: 'energy', name: 'מונה ראשי', night: '2026-10-20', from: at(3000), to: at(2600), kwh: 14.2, baseline_kwh: 8.1, ratio: 1.75, baseline_nights: 4 }] },
   };
   const shown = SECS.filter((s) => !off.has(s));
@@ -201,6 +208,52 @@ test.describe('insights - the building report', () => {
     await expect(page.locator('[data-sec="generator"] [data-gen-alerts]')).toBeVisible();
   });
 
+  test('REPORTS-FLAKES-2641: an English report on a Hebrew page speaks English, and Hebrew again after switching back', async ({ page }) => {
+    await install(page);
+    await page.goto(url('/tickets/reports/building'));
+    const doc = page.locator('[data-report-doc]');
+    const heads = page.locator('[data-sec="recording"] th');
+    await expect(doc).toHaveAttribute('data-lang', 'he');
+    await expect(heads.first()).toHaveText('מצלמה');
+    await page.locator('[data-lang="en"]').click();
+    await expect(doc).toHaveAttribute('data-lang', 'en');
+    await expect(heads.first()).toHaveText('Camera');
+    await expect(page.locator('[data-sec="recording"]')).toContainText('Days kept');
+    // every section's title and column heads, not only the new one's (the rows carry the building's own names)
+    const words = await doc.evaluate((d) => {
+      const out: string[] = [];
+      const walk = (n: Element | ShadowRoot) => {
+        for (const c of Array.from(n.children)) {
+          if (c.matches('th, h2, h3, h4')) out.push((c.textContent ?? '').trim());
+          if (c.shadowRoot) walk(c.shadowRoot);
+          walk(c);
+        }
+      };
+      walk(d);
+      return out;
+    });
+    expect(words.length).toBeGreaterThan(20);
+    expect(words.filter((w) => /[\u0590-\u05ff]/.test(w))).toEqual([]);
+    // the longer English words stay inside the section too
+    const cut = await page.locator('[data-sec="recording"]').evaluate((s) => {
+      const o = s.getBoundingClientRect();
+      let worst = 0;
+      const walk = (n: Element | ShadowRoot) => {
+        for (const c of Array.from(n.children)) {
+          const r = c.getBoundingClientRect();
+          if (r.width) worst = Math.max(worst, r.right - o.right, o.left - r.left);
+          if (c.shadowRoot) walk(c.shadowRoot);
+          walk(c);
+        }
+      };
+      walk(s);
+      return worst;
+    });
+    expect(cut).toBeLessThanOrEqual(1);
+    await page.locator('[data-lang="he"]').click();
+    await expect(heads.first()).toHaveText('מצלמה');
+  });
+
   test('preview, picker, omitted list, language and PDF', async ({ page }) => {
     const m = await install(page);
     await page.goto(url('/tickets/reports/building'));
@@ -321,7 +374,58 @@ test('MONTHLY-REPORT-EMAIL-2650: the preview draws water, incidents, costs and a
   await expect(doc.locator('[data-sec="uptime"]')).toContainText('שתי דקות כברירת מחדל');
 });
 
+test('REPORTS-FLAKES-2641: the recording proof is drawn and can be left out of the preview and the PDF', async ({ page }) => {
+  const m = await install(page);
+  await page.goto(url('/tickets/reports/building'));
+  const sec = page.locator('[data-report-doc] [data-sec="recording"]');
+  await expect(sec.locator('h2')).toHaveText('הוכחת הקלטה');
+  await expect(sec).toContainText('הלילות 01.09.2026 עד 30.09.2026');
+  const rows = sec.locator('[data-preview-table="recording"]');
+  await expect(rows).toContainText('11.5 / 12.8');
+  if ((page.viewportSize()?.width ?? 0) > 600) await expect(rows).toContainText('29/30');
+  // the columns that carry the problem marks are in view at every width: nothing in the table is cut off or scrolls sideways
+  expect(await rows.evaluate((el) => [...(el.shadowRoot ?? el).querySelectorAll<HTMLElement>('*')].filter((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflowX !== 'visible').map((x) => x.className || x.tagName))).toEqual([]);
+  await expect(sec).toContainText('ארוכה מ־30 דקות');
+  // the screen asked the server for the section, and the manager's untick keeps it out of the page and the file, also after a reload
+  expect(m.calls.some((c) => c.path.startsWith('reports/building/preview') && decodeURIComponent(c.path).includes('recording'))).toBe(true);
+  await page.locator('[data-pick="recording"]').click();
+  await expect(page.locator('[data-pick="recording"]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(sec).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('[data-report-doc] [data-sec="uptime"]')).toBeVisible();
+  await expect(sec).toHaveCount(0);
+  const dl = page.waitForEvent('download');
+  await page.locator('[data-download]').click();
+  await dl;
+  const pdf = decodeURIComponent(m.calls.find((c) => c.path.startsWith('reports/building.pdf'))?.path ?? '');
+  expect(pdf).toContain('uptime');
+  expect(pdf).not.toContain('recording');
+});
+
+test('REPORTS-FLAKES-2641: the proof switched off - an empty section like the others: no row, no box, one name in the closing line', async ({ page }) => {
+  await install(page, { omitted: [{ section: 'recording', reason: 'no_data' }] });
+  await page.goto(url('/tickets/reports/building'));
+  await expect(page.locator('[data-report-doc] [data-sec="uptime"]')).toBeVisible();
+  await expect(page.locator('[data-sec="recording"], [data-omitted-row="recording"], [data-omitted]')).toHaveCount(0);
+  await expect(page.locator('[data-nothing]')).toHaveText('אין מה לדווח החודש: הוכחת הקלטה');
+  await expect(page.locator('[data-pick-off="recording"]')).toBeVisible();
+});
+
 test.describe('insights - settings', () => {
+  test('REPORTS-FLAKES-2641: the recording section can be left out of the monthly report by default', async ({ page }) => {
+    const m = await install(page);
+    await page.goto(url('/system/infra/insights'));
+    const box = page.locator('[data-default-sections] [data-section="recording"]');
+    await expect(box).toBeChecked();
+    await expect(page.locator('[data-default-sections]')).toContainText('הוכחת הקלטה');
+    await box.uncheck();
+    await page.locator('[data-save]').click();
+    await expect.poll(() => m.calls.some((c) => {
+      const r = c.method === 'PUT' && c.path === 'insights/settings' ? (c.body as { settings: { report: { sections: string[]; known: string[] } } }).settings.report : null;
+      return !!r && !r.sections.includes('recording') && r.sections.includes('uptime') && r.known.includes('recording');
+    })).toBe(true);
+  });
+
   test('the monthly delivery stays off until it is set up and then switched on', async ({ page }) => {
     const m = await install(page);
     await page.goto(url('/system/infra/insights'));
@@ -614,7 +718,7 @@ test('shots 2650', async ({ page }) => {
     await page.goto(url('/tickets/reports/building', scheme));
     await page.waitForSelector('[data-report-doc]');
     await page.waitForTimeout(800);
-    for (const sec of ['water', 'incidents', 'costs', 'uptime']) {
+    for (const sec of ['water', 'incidents', 'costs', 'uptime', 'recording']) {
       const el = page.locator(`[data-report-doc] [data-sec="${sec}"]`);
       if (await el.count()) await el.first().screenshot({ path: `${dir}/report-${sec}-${w}-${scheme}.png` });
     }
