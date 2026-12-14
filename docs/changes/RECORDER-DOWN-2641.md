@@ -52,24 +52,64 @@ notifications and the cameras' status:
 - No text claims that recordings work.
 - **Evidence** (`video_evidence`): a session proves video only while frames arrive. A proof counts for 15 minutes and only if it is newer than
   the start of the outage. When a recorder is silent for two checks, the poller asks the video service for one picture of up to three of that recorder's
-  streams (other cameras each time, every 5 minutes, only while the recorder is silent). It reads by stream name; it creates and changes no stream.
-  Limit: the picture is made by the same converter as every snapshot of the product. Where that is broken, a recorder with a silent API and nobody
-  watching would be called disconnected although its video plays; a live session that receives frames overrides it within seconds.
+  streams (other cameras each time, every 5 minutes, not while a viewer proved the video less than a minute ago). It reads by stream name; it creates and
+  changes no stream. One picture proves the video. **"No live video"** is said only when
+  - the video service itself answered with an error. Our own limit (20 s, the same constant as the stills of the product) running out is "not known";
+  - two checks in a row failed, on different streams, or every stream of the recorder was tried;
+  - the failure is the recorder's: a picture of a recorder that does answer comes through. Where no recorder answers (or there is only one), only the
+    service's own statement that it could not open the source counts (its picture converter is not involved then), any other error is "not known";
+  - no viewer received video since the check began. Proofs newer than the start of the check are kept.
 - "No live video from it" is said only when the poller itself found the recorder silent. With only the alarm channel down, one dead camera's failed session
   is not enough for that sentence.
 - **Grace period**: `offline_after_min` (default 5, range 2-60, Settings > Health and jobs > recorder thresholds) **and** three failed checks in a row.
-  The same value drives the notification, the health level and the cameras.
+  The same value drives the notification, the health level and the cameras. A recorder that failed a check is read again within a minute, alone, until it is
+  judged, so the minutes hold with a poll interval of 15 minutes too.
+- **An open alert ends only after a check that found the recorder answering.** A restart of Arx is no such check. A recorder that was not read yet since the
+  start is not judged (none of its alerts is closed or repeated), and the first failed check goes on from the start of the open alert: no new grace period,
+  red stays red, and "since" is the outage's start. Before there is new evidence the alert's own words stand: a quiet notice stays quiet, too. The alert
+  of a recorder that was removed or switched off is closed without "it is back".
+- **One outage, one alert, also after the update**: 2.63.2 could leave two rows open for the first recorder. The more severe one stays (then the one
+  somebody acknowledged, then the one with the name), with the recorder's name and the earlier start; the other is closed silently.
 - **Every recorder by name**: items `nvr_down_<id>` (error) and `nvr_api_<id>` (warning) for the further recorders; `nvr` / `nvr_api` of the first one
   now carry its id and name.
-- **Cameras** of a silent recorder without proven video become `unknown`, not `offline`. They come back from the first channel reading after the recovery, and a
-  discovery is asked for at once. Cameras with a stream address of their own, and cameras a discovery still sees, are left alone. Open camera alerts stay open.
+- **Cameras** of a silent recorder become `unknown`, not `offline`, when its video was checked and is gone, when nothing can prove it (a Hikvision
+  recorder) after the grace period, or when nothing is known for an hour: a viewer cannot open an `unknown` camera, so "not known" alone takes nothing off the
+  wall. Which cameras were changed is kept in the database (setting `recorder_health.cameras_unknown`), and they are put back when the video is proven while
+  the API is still silent, also after a restart, or from the first channel reading when the recorder answers; a discovery is asked for then. Cameras
+  with a stream address of their own, and cameras a discovery still sees, are left alone. Open camera alerts stay open. No camera change has a push of its
+  own in the product: the open screens read the camera list periodically, and see it there.
 - **Notifications**: `recorder.unreachable` is the one announcement: it names the recorder, rises (and is sent again) when the verdict gets worse, and
   closes with the existing recovery notice. `nvr.offline` is held back while it is open, and carries the recorder's name when it does fire (the
   per-recorder source switched off). The two nameless `system.health` notices about the same silence ("does not answer queries", "no events arrive") are
   held back too while that source is on.
-- **Module health**: a check that was not made in this request shows the last known state of the pollers, or "not known", and is not judged.
+- **Module health**: a check that was not made in this request shows the last known state of the pollers, or "not known", and is not judged. A state
+  nothing confirmed for 30 minutes is "not known".
 - Frontend: the recorder card says "disconnected" / "not answering" with the whole verdict and the time it began; the new threshold field; the neutral
   "not known" label; the manual stream sync no longer says that the existing streams keep working. Hebrew and English.
+
+### Known limits
+
+- With several recorders that do not answer, one pass of the poller is long: up to 30 s for each of them, and up to about 90 s of video requests when the
+  video service hangs (30 s in which requests may start, the last one, and two reference pictures). The readings of a long pass are not called old
+  because of its length. The "check now" button no longer waits for the video checks; the poller makes them.
+- A dead recorder whose streams are all being watched: the video service may keep a new request waiting instead of answering with an error. Then the
+  verdict stays "not known" (orange, a normal alert; the cameras become `unknown` after an hour). Not checked with a real video service.
+- A recorder that comes back for one check and fails again within the two minutes in which its alert is still open: the same outage goes on, with no
+  new grace period.
+
+## 3a. The independent review (FIX-FIRST on `3fa679a37`)
+
+| # | finding | change |
+|---|---|---|
+| 1, 5 | a restart closed the open alert ("it is back"), started the grace period again, turned red to orange, showed the restart as "since" | `open_alerts`, `awaited`, `one_alert`, `record`; `health_tick` keeps `nvr.offline` while the recorder is silent or unread |
+| 2 | cameras set to `unknown` did not come back while the API stayed silent | remembered in the database, put back on proof |
+| 3 | "no live video" on weak proof; a broken converter | the rules under Evidence |
+| 4 | recorders not reached yet after a restart lost their open alerts | not judged until the first check (camera alerts too) |
+| 6 | with a long interval three checks took 30-45 minutes | read again within a minute until judged (`PeriodicWorker.wait_after`) |
+| 7 | long passes, the manual check a minute longer | the manual check fixed; the pass length is a known limit (above) |
+| 8 | an old "connected" shown as a state | 30 minutes at most |
+| 9 | a backward clock step | readings and proofs from the future are no evidence; the outage keeps its length |
+| 10 | a second outage waited for its first picture check | the recovery resets it |
 
 ## 4. Checks
 

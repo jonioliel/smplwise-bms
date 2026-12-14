@@ -687,9 +687,10 @@ def _cameras_by_recorder(conn: sqlite3.Connection) -> dict[str, dict[int, Any]]:
 
 def tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings | None = None) -> dict[str, dict[str, int]]:
     """Every recorder's conditions -> `reconcile` per source. A recorder no longer monitored has no conditions, so its open rows are closed
-    (without "it is back": nobody saw that); one that was not read since the start keeps them. A recorder that does not answer is announced once it counts (`outage`), by the verdict the health screen shows
-    (health_levels.recorder_problem; `settings` needed): its video plays -> a normal notice (severity info), not known -> alert, no video
-    -> the policy's critical one. A verdict that gets worse while the row is open raises that row (RECORDER-DOWN-2641)."""
+    (without "it is back": nobody saw that); one that was not read since the start keeps them. A recorder that does not answer is
+    announced once it counts (`outage`), by the verdict the health screen shows (health_levels.recorder_problem; `settings` needed): its
+    video plays -> a normal notice (severity info), not known -> alert, no video -> the policy's critical one. A verdict that gets worse
+    while the row is open raises that row (RECORDER-DOWN-2641)."""
     from . import notify
     from .notify_policy import get_policy
     from .notify_sources import held, reconcile
@@ -713,8 +714,8 @@ def tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings | None =
             continue
         c, unjudged = evaluate(st, th, ts, cams.get(st.recorder_id, {}))
         out = outage(conn, st.recorder_id, ts)
-        counts = bool(out is not None and out["settled"])
-        if counts:
+        judged = bool(out is not None and out["settled"])
+        if judged:
             settled.update(x.key for x in c if x.source == "recorder.unreachable")
         prob = _problem(settings, conn, st.recorder_id) if settings is not None and st.reachable is False else None
         if prob is not None:
@@ -724,7 +725,7 @@ def tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings | None =
             proven.update(x.key for x in c if x.source == "recorder.unreachable")
         if prob is not None and prob["video"] in ("ok", "failed"):
             st.was_blocking = None  # evidence of this process: what the alert said before the restart is history
-        _follow_cameras(conn, st, marked, gone=counts and out is not None and _video_gone(prob, ts - out["seen_from"], th),
+        _follow_cameras(conn, st, marked, gone=judged and out is not None and _video_gone(prob, ts - out["seen_from"], th),
                         plays=prob is not None and prob["video"] == "ok", th=th, now=now)
         conds.extend(c)
         keep.extend((s, f"{s}:{st.recorder_id}:") for s in unjudged)

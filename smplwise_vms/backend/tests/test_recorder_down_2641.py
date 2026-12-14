@@ -31,6 +31,7 @@ from notify_src_world import API, World, clock, fake_push  # noqa: F401 - fixtur
 from smplwise.i18n import localize
 from smplwise.services import autosync, events_ingest, health_report, media_reach, notify_sources, video_evidence
 from smplwise.services import recorder_health as rh
+from smplwise.services.poller import PeriodicWorker
 from smplwise.services.recorders import provision_isr as pisr
 from smplwise.services.recorders import registry, vendor_io
 from smplwise.sysnote import note as sysnote
@@ -858,6 +859,18 @@ def test_a_long_poll_interval_does_not_stretch_the_minutes(site, monkeypatch):
     assert polled.count("nvr-2") >= 3 and polled.count("nvr-1") == 1, "the others keep their interval"
     waits = [turn() for _ in range(3)]
     assert max(waits) > 400, "judged: back to the interval"
+
+
+def test_the_poller_thread_asks_how_long_to_wait_after_each_pass():
+    ticks: list[float] = []
+    worker = PeriodicWorker(name="t-2641", env_flag="SW_TEST_2641", first_delay=0.0, tick=lambda _db, _s: ticks.append(time.monotonic()), interval=lambda _db, _s: 60.0,
+                            wait_after=lambda interval: interval / 6000, default_interval=60.0, log=rh.log, what="test")
+    worker.start(None, None)
+    deadline = time.monotonic() + 10
+    while len(ticks) < 3 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    worker.shutdown()
+    assert len(ticks) >= 3
 
 
 def test_the_manual_check_does_not_wait_for_pictures(site):
