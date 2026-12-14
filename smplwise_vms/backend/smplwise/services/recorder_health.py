@@ -876,7 +876,7 @@ def _follow_cameras(conn: sqlite3.Connection, st: RecState, marked: dict[str, li
     (asked for now) settles the rest. A camera with a stream address of its own does not depend on the recorder, and one that a discovery
     saw online DURING the silence (the recorder answers some queries only) keeps that word until the next discovery is overdue.
 
-    The open screens read the camera list every few seconds to a minute (no camera change has a frame of its own), so this is seen there."""
+    No camera change has a push of its own: the walls and the kiosk read the camera list once a minute, and see it there."""
     from . import autosync
 
     rid, stamp = st.recorder_id, iso_utc(now)

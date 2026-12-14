@@ -77,7 +77,7 @@ notifications and the cameras' status:
   wall. Which cameras were changed is kept in the database (setting `recorder_health.cameras_unknown`), and they are put back when the video is proven while
   the API is still silent, also after a restart, or from the first channel reading when the recorder answers; a discovery is asked for then. Cameras
   with a stream address of their own, and cameras a discovery still sees, are left alone. Open camera alerts stay open. No camera change has a push of its
-  own in the product: the open screens read the camera list periodically, and see it there.
+  own in the product: the open walls and the kiosk read the camera list once a minute, and see it there.
 - **Notifications**: `recorder.unreachable` is the one announcement: it names the recorder, rises (and is sent again) when the verdict gets worse, and
   closes with the existing recovery notice. `nvr.offline` is held back while it is open, and carries the recorder's name when it does fire (the
   per-recorder source switched off). The two nameless `system.health` notices about the same silence ("does not answer queries", "no events arrive") are
@@ -116,16 +116,33 @@ notifications and the cameras' status:
 | check | where | result |
 |---|---|---|
 | `tests/test_recorder_down_2641.py`, the first two tests on the code of `v2.64.0` | PC | 2 FAILED, as intended: the site's false sentence; nothing said about a second dead recorder |
-| `tests/test_recorder_down_2641.py` (24 tests) | PC and runner | PASS |
-| 53 backend test files around the change (health, recorder health, notifications, media, Provision, readiness, self-heal, wire, i18n) at `b0ae50cbe` | runner | PASS: 1170 tests, 0 failed |
+| the same file with the tests of the review round, on the reviewed code `3fa679a37` | runner | 26 FAILED, 23 passed, as intended (list below) |
+| the same file (50 tests) on the new code | runner | PASS |
+| 53 backend test files around the change (health, recorder health, notifications, media, Provision, readiness, self-heal, wire, i18n) and 4 more (owned streams, Frigate login, recording proof, camera image health) at `780052f70` | runner | PASS: 1281 tests, 0 failed (only a docstring changed in the code after it) |
 | `ruff check smplwise` and the new test file | PC | clean |
 | `scripts/gen_wire_types.py --check` | PC | no difference |
-| frontend at `c030d1c8d`: tsc, vite build, bundle budget, eslint | runner | clean |
+| frontend at `87a51d262` (no frontend file changed since `c030d1c8d`): tsc, vite build, bundle budget, eslint | runner | clean |
 | unit specs: i18n (with the English ratchet and the ar / ru lists), module health, recorder, diagnostics tabs | runner | PASS: 149 |
 | browser specs: `evidence-recorder-down-2641` (new: 1440x900, 1024x768, 390x844), `evidence-health-warn-2620`, `evidence-health`, `evidence-status-pill`, `layout-recorder-health` (quick widths), `evidence-recorder-push-help-2600`, `evidence-recorder-alert-link-2630` | runner | PASS: 43, 14 skipped (specs that run in one project only) |
 | pixel baselines | - | NOT_RUN: no pixel spec shows the recorder cards or the module page; none was changed |
 | the whole backend suite, the release gate | - | NOT_RUN (the train's gate) |
-| a real recorder, the site, the lab | - | NOT_RUN (no site access in this row) |
+| a real recorder, a real video service, the site, the lab | - | NOT_RUN (no site access in this row) |
+
+Failed on `3fa679a37` and pass now, by finding:
+
+- 1, 5: `test_an_update_during_the_outage_of_the_site` (both severities), `test_the_alert_somebody_acknowledged_stays`, `test_a_restart_neither_ends_an_outage_nor_begins_a_new_one`
+  (first and third recorder), `test_a_restart_keeps_the_quiet_notice_quiet`, `test_the_alert_channel_dies_first_and_the_recorder_after_it`,
+  `test_the_alert_of_a_recorder_that_was_switched_off_closes_without_a_recovery`
+- 2: `test_the_cameras_come_back_when_the_video_is_proven_while_the_api_is_silent` (with and without a restart), `test_only_the_cameras_we_changed_come_back`
+- 3: `test_our_own_limit_is_no_word_on_the_recorder`, `test_three_streams_do_not_speak_for_sixteen`, `test_a_proof_in_between_starts_the_count_again`,
+  `test_a_check_takes_back_no_proof_that_is_newer_than_its_start`, `test_no_check_while_a_viewer_proves_the_video`, `test_the_converters_failure_is_no_recorders_failure`,
+  `test_a_broken_converter_calls_no_recorder_disconnected`, `test_the_check_takes_other_cameras_every_time` (changed for the second check)
+- 4: `test_a_restart_ends_no_other_alert_of_a_recorder_either`; 6: `test_a_long_poll_interval_does_not_stretch_the_minutes`; 7: `test_the_manual_check_does_not_wait_for_pictures`,
+  `test_a_pass_that_took_long_keeps_its_own_readings`; 8: `test_an_old_connected_is_not_shown_as_a_state`; 9: `test_the_wall_clock_goes_back_during_an_outage`;
+  10: `test_a_second_outage_gets_its_first_picture_check_at_once`
+
+`test_a_pass_that_took_long_keeps_its_own_readings` fails there only because the value it sets did not exist. `test_the_poller_thread_asks_how_long_to_wait_after_each_pass`
+was added after that run and was not run on the old code.
 
 Tests changed because the product's words or rules changed on purpose: `test_health_warn_2620` (the old sentence), `test_recorder_health` (an outage counts
 after 5 minutes and 3 checks, it was 120 s), `test_outage_run_t035` and `test_recorder_alert_link_2630` (the item names the recorder). The recording
@@ -141,6 +158,9 @@ the text of a scrolled page shows through it.
 2. Grace period: **5 minutes**, or 3. The silences seen at the site lasted 2-4 minutes.
 3. Cameras of a disconnected recorder: **`unknown`**, or `offline`. `offline` would open one alert per camera for one dead recorder.
 4. API silent and the video not verified after the grace period: **orange and a normal alert**, or a quiet notice only.
+5. All recorders silent at once, and the video service says about each that it could not open it: **disconnected** (a power or network fault of the site; also the only
+   possible verdict on a site with one recorder), or "not known". Any other error of the video service is "not known" in that case.
+6. Cameras of a silent recorder whose video is not known: **they keep their state for an hour**, then `unknown`.
 
 ## 6. DRAFT changelog line (bilingual)
 
