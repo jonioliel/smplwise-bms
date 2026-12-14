@@ -248,6 +248,8 @@ test.describe('a device that is slow to start is not a short one', () => {
   });
   test('a device that never catches up is short: three pages of 15 s, also when its streams take two and a half seconds to start', () => {
     for (const connect of [200, 1000, 2500]) expect([connect, after(3, 12, 15000, connect, 15000)]).toEqual([connect, true]);
+    for (const connect of [200, 1000]) expect([connect, after(3, 16, 15000, connect, 15000)]).toEqual([connect, true]);
+    expect(after(3, 48, 30000, 1000, 30000)).toBe(true);
   });
 });
 

@@ -25,9 +25,14 @@ Connecting them by copying the main wall's wiring would not have worked, because
    display needs. `live-wall.ts` lost about 90 lines and behaves as before (its specs are unchanged and green, below).
 2. **A page is weighed when it is left** (`DecodeShortage.turn`, `wall-paging.ts`; the main wall never calls it). Each player keeps
    what its connection has seen so far (`video-policy.ts` `seenStep`, read through `decodeSeen`): the starved samples in a row up to
-   now. The proof stays the same - three starved samples in a row on half of the judged tiles, three tiles at least - but it may add
-   up over pages left one after the other, because a 15 s page gives a tile one sample. A page that was fine starts the count again,
-   unless it is smaller than the pages that were short: three tiles on the last page say nothing about a page of twelve.
+   now, since when it plays and when it was last judged. The proof is the main wall's - three starved samples in a row on half of the
+   page's live tiles, three tiles at least - but it may add up over pages left one after the other, because a 15 s page gives a tile
+   one sample. A page that was fine starts the count again. Three limits on it:
+   - only a sample that began when four fifths of the page's tiles already played counts (review, "slow or short" below);
+   - a page clearly smaller than what the device is given anyway (under four fifths of the ceiling, or of the rotation's largest page while
+     there is none) says nothing about the device, good or bad: not the ceiling, not the plain look, not the quiet wait. A device that
+     plays a page of twelve plays a page of five, so trouble there is those cameras' own, and they are marked so as on the main wall;
+   - proof does not last over a break (the picture frame, the night, a lost server).
 3. **What was learned is the device's**: the plain look, the number of live tiles, the MSE stills and the waits stay from page to page.
    Another layout or source starts fresh; a changed camera list keeps what was learned and forgets the cameras that left.
 4. **Nobody presses "try all again"**: after 6 quiet hours in the plain look (or on a page where fewer tiles did not help) the display
@@ -37,15 +42,40 @@ Connecting them by copying the main wall's wiring would not have worked, because
    play again.
 6. **The kiosk wall**: the owner's look of a live tile (four painted corners where a mouse is used, no soft shadow), then the plain look
    (square), then two thirds of the tiles live and the rest refreshing stills, as tiles beyond the live budget already were. The
-   counter "זרמים חיים במקביל" shows the real number while tiles are off. The kiosk's own `border-radius` on its tiles (the same value as
+   counter "זרמים חיים במקביל" and the badge in the header show the real number while tiles are off. A kiosk's still says "צילום"; the
+   main wall's "תמונה · לחץ לצפייה חיה" promised a press that does nothing on a kiosk. An offline camera holds no place in the live
+   budget. The kiosk's own `border-radius` on its tiles (the same value as
    the tile's) is gone: it won over the plain look.
 7. **The wall display**: the cells become square in the plain look; a tile taken off shows a refreshing still, is not "no video" and
-   gets no retries. The camera of an alert tile and of a takeover always plays, first in the count; the page gives the room. At rest
+   gets no retries. The camera of an alert tile and of a takeover always plays, first in the count; the page gives the room. Of the page's own
+   tiles the cameras with an open alert that no alert tile shows now (behind "+N", or folded into the chip) keep their stream first. A
+   camera without video for more than a minute holds no place. At rest
    the rounded cells stay as they are (at most six tiles, the picture is letterboxed inside the cell).
 8. **Where it is visible** (open question 1): nothing on the display says so. The wall display's installer panel (long press on the clock)
    has a line "פענוח וידאו": תקין / מראה פשוט / N מתוך M חיות. Both screens write one log line per step and carry `data-decode="plain|fewer"`.
-9. **A leak closed** (`sw-camera-tile.ts` `refreshStill`): a still that arrived after its tile had left the page was turned into a blob
-   address nobody freed. A display that turns pages with stills would keep one now and then, for weeks.
+9. **The tile's refreshing still** (`sw-camera-tile.ts`), three faults that a wall turning its pages meets and the main wall mostly does not
+   (its tiles are keyed by camera):
+   - a picture still on its way when the page turned was shown under the next camera's name for up to a minute. A request now belongs to
+     a run of refreshes, and one that is answered after its run ended changes nothing;
+   - a picture that arrived after its tile had left, and a picture replaced by a failed refresh, were never freed;
+   - an `<img>` goes on painting its old picture until the new one is here. Another camera now gets another `<img>` (the player's poster
+     too), so on a slow recorder the tile is empty under its new name, not wrong.
+10. **A camera that was away for more than a minute comes back** (`sw-wall.ts`; found while doing item 7, in v2.64.0 too). After 60 s a tile
+    without video shows the camera's name. Its retries every 15 s went on but with the stream switched off, so it stayed away until the
+    page was reloaded. It now goes on trying behind the name.
+
+## Slow or short (a question of the review)
+
+Can a healthy but slow device be taken for a short one when a page stays 15 s and each tile is judged once? On a large page, yes, as first
+written: ten judged tiles stood for a page of 48 whose other tiles were still starting. Now only samples from after the page is up count,
+and half of the page itself has to be starved, not half of the tiles judged so far. On a page of twelve the first judged sample covers the
+5 to 10 s after a tile began to play, which already leaves the start out. The unit spec plays it with the kiosk's own pace (a stream every
+400 ms), streams that take 0.2 to 2.5 s to start and a device that decodes a fifth of the pictures until it has settled, over 200 pages:
+
+- pages of 15 s: a device that has settled within 9 s of every turn is never taken for a short one; pages of 30 s: within 20 s;
+- 48 tiles on a 15 s page are never up before the page leaves: such a page says nothing at all;
+- a device that needs longer than that shows a starved picture for most of the time the page is on the wall. It is treated as short: fewer
+  tiles is what helps it, and three quiet minutes give them back.
 
 ## Tests
 
@@ -57,13 +87,14 @@ Connecting them by copying the main wall's wiring would not have worked, because
    built). b) a small permanent mark on the display. c) a line in Settings, in the list of wall displays: this needs a new field the
    display reports to the server, so it is a separate row.
 2. Should a display try the usual look by itself after six quiet hours? a) yes (recommended, built). b) no, only after a reload.
-3. A kiosk still says "תמונה · לחץ לצפייה חיה", the main wall's text; a press does nothing on a kiosk. That was so before for tiles beyond
-   the live budget. a) leave it in this row (built). b) say "תמונה" only (recommended as a small follow-up).
 
 ## Limits
 
-- A page that stays less than about 10 s gives no judged sample: such a rotation (only an address can ask for it, the setting starts at
-  15 s) is never weighed.
+- A page that leaves before most of its tiles have played for about 10 s is never weighed: a rotation under 10 s (only an address can ask
+  for it, the setting starts at 15 s), and a page of more than 16 tiles at 15 s (the kiosk starts a stream every 400 ms). At 30 s
+  a page of 48 is weighed.
+- A small last page with heavier streams than the others gets no relief of its own; its tiles are marked, not taken off.
+- The kiosk wall knows a camera without video by its status only (offline); one that is online but sends nothing keeps its place.
 - The MSE-group rule (move to WebRTC, then stills) needs the page to stay about 37 s; on shorter pages only the wall-wide rule works.
 - The home interface's wall panel (one to a few pictures) is not connected.
 - The whole-wall dim of the wall display (opacity over playing pictures) may cost a drawing pass of its own; not measured.

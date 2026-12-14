@@ -225,17 +225,19 @@ test.describe('the kiosk wall', () => {
     await until(page, 4 * MIN, () => fewer(page));
     await stills(page).last().scrollIntoViewIfNeeded();
     const cams = () => stills(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.cam!));
-    /** what is painted in the middle of the last still (an <img> whose address changed says "no picture" while it goes on painting the old one) */
+    /** is the picture painted in the last still? (an <img> whose address changed says "no picture" while it goes on painting the old one) */
     const painted = async () => {
-      const box = (await stills(page).last().boundingBox())!;
-      const png = await page.screenshot({ clip: { x: box.x + box.width / 2, y: box.y + box.height / 2, width: 4, height: 4 } });
-      const [red, green, blue] = await page.evaluate(async (b64) => {
+      const png = await page.screenshot({ clip: (await stills(page).last().boundingBox())! });
+      const part = await page.evaluate(async (b64) => {
         const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' }));
         const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
         ctx.drawImage(bitmap, 0, 0);
-        return [...ctx.getImageData(1, 1, 1, 1).data];
+        const px = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+        let hits = 0;
+        for (let i = 0; i < px.length; i += 4) if (px[i] > 90 && px[i + 2] > 90 && px[i + 1] < px[i] / 3) hits += 1;
+        return hits / (px.length / 4);
       }, png.toString('base64'));
-      return red > 120 && blue > 120 && green < 60 ? 'a picture' : 'empty';
+      return part > 0.2 ? 'a picture' : 'empty';
     };
     await expect.poll(painted).toBe('a picture');
     const was = await cams();
@@ -276,7 +278,8 @@ test.describe('the kiosk wall', () => {
     await allPlaying(page, 'kiosk-wall', 12);
     await until(page, 4 * MIN, () => fewer(page));
     const look = async () => {
-      // in the middle of a page, when its streams have started
+      // in the middle of a page with fewer tiles, when its streams have started (now and then the wall tries all twelve)
+      await until(page, 4 * MIN, () => fewer(page));
       const was = await pill(page).textContent();
       await until(page, 20_000, async () => (await pill(page).textContent()) !== was);
       await pass(page, 8000);
@@ -415,7 +418,7 @@ test.describe('the wall display', () => {
 
   test('a still never shows another camera: the cell of a still that was refreshed starts over when the page turns', async ({ page }) => {
     test.setTimeout(300_000);
-    await start(page, { cams: 12, capacity: 4, config: { rotate_s: 90 } });
+    await start(page, { cams: 12, capacity: 3, config: { rotate_s: 90 } }); // under the floor of four: the stills stay, page after page
     await allPlaying(page, 'sw-wall', 6);
     await until(page, 4 * MIN, async () => (await level(page)) === 'fewer');
     const shown = () => stills(page).evaluateAll((els) => els.map((e) => ({ camera: (e as HTMLElement).dataset.wallTile ?? '', src: e.querySelector('sw-camera-tile')!.shadowRoot!.querySelector('img.poster')?.getAttribute('src') ?? '' })));
@@ -428,7 +431,7 @@ test.describe('the wall display', () => {
 
   test('nor a picture that was still on its way when the page turned', async ({ page }) => {
     test.setTimeout(300_000);
-    const st = await start(page, { cams: 12, capacity: 4, config: { rotate_s: 120 } });
+    const st = await start(page, { cams: 12, capacity: 3, config: { rotate_s: 120 } });
     await allPlaying(page, 'sw-wall', 6);
     await until(page, 4 * MIN, async () => (await level(page)) === 'fewer');
     const shown = () => stills(page).evaluateAll((els) => els.map((e) => ({ camera: (e as HTMLElement).dataset.wallTile ?? '', src: e.querySelector('sw-camera-tile')!.shadowRoot!.querySelector('img.poster')?.getAttribute('src') ?? '' })));
@@ -453,7 +456,7 @@ test.describe('the wall display', () => {
 
   test('pictures that come and fail in turn, for an hour: none is kept', async ({ page }) => {
     test.setTimeout(240_000);
-    const st = await start(page, { capacity: 4 });
+    const st = await start(page, { capacity: 3 });
     await allPlaying(page, 'sw-wall', 6);
     await until(page, 4 * MIN, async () => (await level(page)) === 'fewer');
     const held = () => stills(page).evaluateAll((els) => els.filter((e) => e.querySelector('sw-camera-tile')!.shadowRoot!.querySelector('img.poster')?.getAttribute('src')?.startsWith('blob:')).length);
@@ -463,7 +466,7 @@ test.describe('the wall display', () => {
       st.noPictures = true;
       await until(page, 130_000, async () => (await held()) === 0, 5000);
     }
-    expect((await probe(page)).blobs).toBe(0);
+    expect((await probe(page)).blobs).toBeLessThanOrEqual(2); // the picture of a tile's own retry (still-retry.ts), one a tile
   });
 
   test('who keeps its stream: a camera with an open alert that has no tile of its own comes before the page order', async ({ page }) => {
@@ -537,6 +540,7 @@ test.describe('the wall display', () => {
     });
     expect(seen.size).toBe(3);
     const look = async () => {
+      await until(page, 4 * MIN, async () => (await level(page)) === 'fewer');
       const was = await dot();
       await until(page, 20_000, async () => (await dot()) !== was);
       await pass(page, 4000, 500);
