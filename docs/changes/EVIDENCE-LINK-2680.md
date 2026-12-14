@@ -1,0 +1,223 @@
+# EVIDENCE-LINK-2680 - hand an investigation file over by a temporary, protected link
+
+## State and next step
+
+| | |
+|---|---|
+| Branch | `pilot/EVIDENCE-LINK-2680`, base `origin/release/2641-all` (`b7f874d92`). For a January version (2.68), **not** 2.64.1. Never push to `release/*` |
+| Migration | 0243 (reserved for this row; 0240-0242 belong to other rows) |
+| Stage 1 - design | **done** (this note) |
+| Stage 2 - server and tests | not started |
+| Stage 3 - sender's card and recipient's page | not started |
+| Owner's decision | recommended, **not confirmed**. Everything is off until an administrator switches it on |
+| Must happen before it boards a version | an independent security review of the public routes |
+| Next step | stage 2, in the order of section 12 |
+
+Source: idea 9 of the ideas page of 12.12 and decision 6 of the versions plan of 14.12 (both private planning files).
+
+## 1. The idea
+
+An investigation file (clips, pictures, notes) goes to the police or an insurer by a temporary, protected link instead of a USB stick.
+The sender picks what goes out, gets a **link** and a separate **access code**, sends the link and says the code by another channel. The
+recipient opens the link, enters the code, sees that one package, downloads it, and can check that nothing was changed. The sender sees
+every step and can stop it at once.
+
+No cloud service and no third party: the site itself serves the page through the external access that already exists.
+
+## 2. How things work today
+
+**Investigation files** (`routers/cases.py`, `services/cases_store.py`). A case holds items: a recording range, a picture, an event, a note,
+a bookmark. An item can be *preserved*: an export job writes the clip or picture and its SHA-256 is kept. Editing needs `cases.manage` on
+the item's camera; acting on a whole case needs read and manage on **every** item (`_require_whole_case`). Deleting a case removes its
+items and pictures.
+
+**Exports** (`services/exports.py`). A worker writes the clip under the exports folder, one folder per job. The files are deleted after
+`exports.retention_days` (7 by default). A file that should live as long as a link therefore cannot simply point at the export: it has to
+be copied.
+
+**The signed evidence bundle** (`services/bundle.py`, `signing.py`, `bundle_import.py`). One ZIP: files, `manifest.json` with a SHA-256 per
+file, `MANIFEST.sha256`, a Hebrew report, and an Ed25519 signature (`manifest.sig.json`) by the site's own key. Schema
+`smplwise-evidence-bundle/1`. Any Arx installation verifies it without the site. It is built in memory, and its manifest carries internal
+data (camera ids, event ids, user names, job ids) - fine for a colleague, not for an outsider.
+
+**Guests and external access.** There are two doors from outside:
+
+1. the remote channel (`remote_channel.py`): the whole application behind a full sign-in. Not for an outsider;
+2. the **public listener** (`services/tickets/public_*.py`): a separate small server in the same process with its own port, thread pool and a
+   closed table of routes. It serves the pages a supplier, a guest or a document recipient opens. It has no access to the application's API,
+   no cookies on these routes, strict security headers, size and time limits, rate limits per network, per link and for the whole
+   installation, and one uniform 404 for everything it will not answer. It must be switched on by the installer and needs a public address.
+
+**Temporary document links** (`services/tickets/out_documents.py`, used by the temperature report). A PDF of at most 2 MiB behind a link; the
+token sits in the address fragment (never sent to a server, never in a proxy's log), only its SHA-256 is stored, the number of downloads and
+the lifetime are limited. No second proof: whoever has the link has the file.
+
+**The audit log** (`audit.py`). One append-only table with the actor, action, decision, resource and details, kept for a year by default and
+readable with `audit.read`. Nothing in it may carry a token, a code or a file's content.
+
+## 3. What is reused and what is new
+
+| Need | Reused | New |
+|---|---|---|
+| The way in from outside | the public listener, its address, prefix, edge, headers, uniform 404 | five routes in its closed table |
+| The link | `links.derive_token` with its own domain, only the hash stored, token in the fragment, header `X-Ticket-Token` | domain `evi`, mark `#e.` |
+| Rate limits | the listener's rate gate | one kind for parts of a file |
+| What the recipient proves | - | a single-use access code |
+| Package and signature | bundle schema, the site's signing key, the existing Verify and Import screens | a builder that writes to disk, without internal data |
+| Who may send | `cases.manage` on the whole case and `video.export` on every camera in the package | permission `cases.share` |
+| Log | `audit()` | a per-link event list for the sender |
+| Page | the public bundle's frame, language and theme code | one lazy page |
+
+## 4. How the recipient proves who they are
+
+**A link alone is never enough.** Two things are needed, and they travel by different roads:
+
+1. the **link** (256-bit value, cannot be guessed), sent by message or e-mail;
+2. the **access code** - 8 digits made by the server, shown to the sender **once**, kept only as a keyed hash. The sender says it by phone or
+   in person. The card says so in one line and never puts the two in one text to copy.
+
+After the code the recipient types their **name** (and, if they like, organisation and case number). The site cannot verify it and does not
+claim to: the log records it as *stated by the recipient*. What the two steps prove is that the person was handed the code by the sender.
+
+**A second device.** The code works **once**. The browser that enters it gets a session value that only it holds (the server keeps a hash). A
+second browser that has the link and even the code gets "this code was already used; ask the sender for a new one", and the sender sees the
+attempt. A new code replaces the old session, so there is always exactly one open device.
+
+## 5. What they see
+
+**Before the code:** the site's public name and logo and the sentence "a file was shared with you; enter the access code". No title, no
+names, no cameras, no number of files, no sender.
+
+**After the code:** this package only - the title the sender wrote, the sender's note to the recipient, the list of files (kind, camera name,
+time, size, SHA-256), downloads left, and when it closes. Files are addressed by their **place in this package** (0, 1, 2 ...), never by a
+path, a case id or an item id, and the lookup starts from the link, so there is no identifier that could name something else. No part of the
+product is reachable: the listener has no other route for this link.
+
+**What goes into a package.** The sender ticks items. Preserved clips and pictures are ticked at the start; **notes are not** (they are often
+internal). Items that were not preserved cannot be included - the card says so and offers to preserve them. Internal identifiers, user names
+and job numbers never go into the package.
+
+## 6. For how long
+
+72 hours by default, chosen per link from 24 h / 72 h / 7 days; the administrator sets the default. 7 days is a hard ceiling. At the end the
+link answers the uniform 404 and the package file is deleted by the housekeeping pass (checked every pass; the link itself is dead to the
+second, because every request compares the clock). The log stays.
+
+## 7. How it is withdrawn at once
+
+One press on the card. The next request gets 404, **including the next part of a download or of a video that is already running**: files are
+sent in parts of 4 MiB, and each part checks the link, the session and the clock in the database before a byte leaves. At most one part (4 MiB)
+can still arrive. The package file is deleted right after.
+
+The same happens by itself when: the case is deleted, the sender's account is deactivated or deleted, an administrator switches the feature
+off, or the module's key is replaced. Nothing revives a withdrawn link - not a backup either: links are never written into an archive.
+
+## 8. Downloads: limited and logged
+
+Each file (and the whole package) can be downloaded a limited number of times: 5 by default, 1-20. Pressing download opens a **transfer** for
+one file: the count goes up by compare-and-set (two parallel presses on the last one: one wins), and the transfer may send at most one and a
+half times the file's size and only for 6 hours. Inside a transfer an interrupted part can be asked for again without using up a download;
+the byte budget stops anybody from turning that into unlimited copies.
+
+Why parts and not one long response: the listener ends every connection after about 7 minutes and drops `Range` headers - both are protections
+worth keeping. Parts work inside them, resume after a break, and make the withdrawal immediate.
+
+**The log of a link** (shown to the sender, newest first): created, code issued, page opened (once per device family and hour), wrong code, code
+blocked, opened with the stated name, attempt from a second device, transfer started, transfer completed, "received and matches" reported by
+the page, withdrawn (and why), expired. Each also goes to the audit log. Never recorded: token, code, session value, network address, the
+full browser string. The device is recorded as a family ("Android phone", "Windows computer").
+
+## 9. A site that cannot be reached from outside
+
+Then there is no link, and the card says exactly what is missing (the public page is off, there is no public address, the listener is not
+running ...) instead of making a link that opens nowhere. It offers the signed package as a file for hand delivery, as today. If the site goes
+offline while a link is live, the page does not open until it is back; nothing is stored elsewhere and the lifetime is not extended.
+
+The listener today belongs to the service-request module and answers only while that module is on. The first version keeps this (section 14,
+question 2).
+
+## 10. How guessing is stopped
+
+* **The link**: 256 random-looking bits derived with a secret key. An unknown, malformed, expired or withdrawn link gets the same 404; the rate
+  gate closes a network, and then the whole surface, on many unknown links.
+* **The code**: **five wrong codes in total and the code is dead for good** - not a pause that can be waited out. Chance of a hit: 5 in
+  100,000,000. The sender sees it and presses "new code". The count is written before the answer leaves, in the same transaction as the
+  comparison, so parallel guesses do not get extra tries. Comparison is constant-time. Text that is not eight digits is refused without
+  counting (a typing slip must not burn the link).
+* Cost of this rule: somebody who has the link can lock the code on purpose. They gain nothing, the sender is told, and a new code takes one press.
+* **The session**: 256 random bits; a wrong one is treated like an unknown link.
+* **The file number**: any number outside the package is the uniform 404.
+
+## 11. What a leaked link gives away, and checking that nothing changed
+
+**A leaked link** (a forwarded message, a shared computer) shows that this organisation shared a file, and nothing else. A leaked link **and**
+code give nothing once the recipient used the code. A leaked link and code **before** that give the package to whoever is first - the
+recipient's own attempt then fails and tells them to call the sender, whose log shows the stranger's entry. That is why the two travel apart.
+Files the recipient already downloaded cannot be called back; the card says so when withdrawing.
+
+**Checking.** Three levels, all without a third party:
+
+1. *While downloading* the page computes the SHA-256 of what arrived and compares it with the registered value; it then shows "the file you
+   received is exactly the file that was sealed" or a clear failure. The result is reported to the sender's log.
+2. *Later, or after passing it on*: "check a file" on the page computes the value of a file from the recipient's disk, in the browser; nothing
+   is uploaded. The package also has the list of values as text (`MANIFEST.sha256`) that any standard tool checks.
+3. *Against the site's signature*: the manifest is signed with the site's key. The card shows the sender the fingerprint of the key and the value of
+   the package, to be read out or put in the covering letter; the existing "verify a bundle" screen of any Arx installation accepts the
+   package.
+
+The wording is honest: this proves that the files did not change **since the package was made** and that this site made it. It does not prove
+what happened in front of the camera.
+
+## 12. Stage 2: the server
+
+Tables (migration 0243): `evidence_links` (one row per link with its token hash, state, limits, package digest), `evidence_link_files` (place,
+name, kind, offset and length inside the ZIP, SHA-256, download count), `evidence_link_transfers` (one row per opened transfer: file, session,
+bytes left, end), `evidence_link_events` (the log). No foreign key to `cases`: the log outlives the case.
+
+The package is **one ZIP on disk**, media stored uncompressed, so a single file is a slice (offset, length) of it: one copy on disk, and no
+file name from anywhere is ever joined to a path at download time.
+
+Public routes (header only, no cookie, no query):
+
+| Route | Answer |
+|---|---|
+| `GET /t/api/evidence` | before the code: name, logo, whether a code is needed. With a live session: the package |
+| `POST /t/api/evidence/open` | the code and the stated name; gives the session value |
+| `POST /t/api/evidence/start` | opens a transfer for one file or the whole package |
+| `POST /t/api/evidence/part` | one part of an open transfer |
+| `POST /t/api/evidence/receipt` | the page reports "complete and matches" / "does not match" |
+
+Application routes (signed in, `cases.share`): list, create, one link with its log, new code, withdraw; and the administrator's settings
+(`system.configure`): the switch, default duration, default downloads, largest package.
+
+Order of work: migration and service -> package builder -> application routes -> public routes and edge -> housekeeping, case deletion, key
+rotation, backup exclusion -> attack tests.
+
+Tests that try to break it: expired; withdrawn (also in the middle of a transfer); guessed code (also in parallel), guessed link, guessed session; a
+second device; another link's session, transfer or file number; path tricks in every field; `Range` headers and out-of-range parts; more bytes than
+the budget; switch off; deactivated sender; deleted case; what a response, the log and the audit rows contain.
+
+## 13. Stage 3: the screens
+
+* **Sender**: a card in the investigation file. Off or not reachable: one quiet line with the reason and the hand-delivery button. On: the
+  list of links with their state, "new link", and per link: the log, new code, withdraw. No scrolling inside the card.
+* **Recipient**: a page in the public bundle (`#e.<token>`), Hebrew and English, light and dark, phone, tablet, desktop. A lazy chunk like the
+  document page.
+* **Administrator**: the switch and the three values in the settings screen of the investigation area.
+
+## 14. Open questions (the recommended option is what gets built)
+
+1. **Is the access code told by phone (recommended), or sent by the site in a second message?** Recommended: by phone. It needs no third party
+   and really is a second road. Sending it through the site's own messaging can be added later as an option.
+2. **May the link work on a site where the service-request module is off?** Recommended: not in the first version; the card says what is missing.
+   Separating the public page from that module is a change of its own and needs its own review.
+3. **How many devices?** Recommended: one at a time; a new code moves the access to another device.
+4. **Default duration and downloads?** Recommended: 72 hours, 5 downloads of each file, at most 7 days.
+5. **A mark burned into the picture (site name and time)?** Recommended: not now. It means re-encoding the video: heavy on a small server, and the
+   result is no longer the original file. If wanted later: a second copy next to the original, off by default.
+6. **May the sender include notes?** Recommended: yes, but never ticked at the start.
+7. **Who may send?** Recommended: a permission of its own (`cases.share`), given at first to administrators only.
+
+## 15. Results
+
+Nothing was run in stage 1 (design only).
