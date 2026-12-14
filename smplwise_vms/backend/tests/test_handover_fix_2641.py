@@ -176,12 +176,12 @@ def test_a_real_render_keeps_every_camera_card_readable_and_whole(w, monkeypatch
 @pytest.mark.parametrize(("lang", "ago"), [("he", "מלפני"), ("en", "ago")])
 def test_a_camera_card_never_leaves_its_last_line_on_the_next_page(w, monkeypatch, lang, ago):
     """The real report had a card whose "picture from ..." line alone stood on the next page. One card a page here, each starting 2 mm lower
-    than the one before, so some card meets the page edge at every one of its lines."""
+    than the one before, so the page edge runs through the lower half of the card line by line."""
     seed_cameras(w, monkeypatch, 2)
     html = svc.html_of(model_of(w, lang=lang))
     first, second = (m.start() for m in re.finditer('<div class="cam"', html))
     card = html[first:second]
-    steps = range(150, 250, 2)
+    steps = range(172, 212, 2)  # the page has 247 mm, a card about 60: from "it still fits" to "half of it would not" (under the page limit of a report)
     doc = weasy(html[:first] + "".join(f'<div style="break-before: page; height: {mm}mm"></div>{card}' for mm in steps) + html[second:], w["got"]["pictures"])
     split, cards, moved = [], 0, 0
     for no, page in enumerate(doc):
