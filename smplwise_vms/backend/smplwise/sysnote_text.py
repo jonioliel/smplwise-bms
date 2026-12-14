@@ -142,6 +142,12 @@ NOTES: dict[str, tuple[str, str]] = {
     "health.storage_fault": ("תקלת אחסון במקליט", "A storage fault in the recorder"),
     "health.mail_out": ("דואר יוצא", "Outgoing mail"),
     # services/recorder_health.py (recorder.* notifications: the detail)
+    # RECORDER-DOWN-2641: the one verdict on a recorder that does not answer (services/recorder_health.silence_word)
+    "recorder.err.api_ok": ("לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל; לא ידוע אם הוא מקליט",
+                            "Does not answer queries, but its live video was checked and plays; it is not known whether it is recording"),
+    "recorder.err.api_unknown": ("אין תקשורת, ולא ידוע אם הווידאו שלו פועל", "No communication, and it is not known whether its video works"),
+    "recorder.err.down": ("אין תקשורת ואין ממנו וידאו חי; ייתכן שהוא לא מקליט. יש לבדוק באתר את החשמל ואת הרשת",
+                          "No communication and no live video; it may not be recording. Check its power and network on site"),
     "recorder.err.source_unavailable": ("אין תקשורת", "No communication"),
     "recorder.err.timeout": ("אין תשובה בזמן", "No answer in time"),
     "recorder.err.source_forbidden": ("פרטי הגישה נדחו", "The credentials were refused"),

@@ -392,7 +392,14 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
         res[source] = reconcile(conn, source, due, active, now)
 
     nvr = items.get("nvr")
-    run("nvr.offline", [(notify.Signal("nvr.offline", "system", "nvr", params={"name": sysnote("health.the_recorder")}), bool(nvr and nvr["status"] == "error"))])
+    # RECORDER-DOWN-2641: one announcement per root cause, in both directions. The first recorder that does not answer is announced by
+    # name by `recorder.unreachable` (services/recorder_health.tick, which in turn waits while an `nvr.offline` is open); this one speaks
+    # when that did not - the recorder answers its queries but its alert stream is down, or that source is switched off
+    if conn.execute("SELECT 1 FROM notifications WHERE source = 'recorder.unreachable' AND subject_id = ? AND state != 'resolved' AND severity != 'info' LIMIT 1",
+                    (_PRIMARY,)).fetchone() is not None:
+        expected_down = expected_down | {"nvr"}
+    run("nvr.offline", [(notify.Signal("nvr.offline", "system", "nvr", params={"name": (nvr or {}).get("recorder_name") or sysnote("health.the_recorder")}),
+                         bool(nvr and nvr["status"] == "error"))])
     # HEALTH-GO2RTC-FOLLOWUP-2431 (owner 11.11): the video service item waits the ADMINISTRATOR's delay (media.video_notice_after_min, 15 min by
     # default) instead of the policy's after_s, and its text lists the video services last found (services/video_services, cache only)
     from . import video_services
@@ -471,8 +478,8 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[s
             offline = not live
         sig = notify.Signal("camera.offline", "camera", r["id"], params={"name": _camera_name(r), "place": _camera_name(r)}, origin={"camera_id": r["id"], "event_id": r["loss_event"]})
         key = notify.dedupe_key_of(sig)
-        if offline:
-            active.add(key)
+        if offline or recorder_health.silent(str(r["recorder_id"])):
+            active.add(key)  # RECORDER-DOWN-2641: a silent recorder says nothing about its cameras, so it ends no camera's alert either
         # BULK-REBOOT-2631: inside the bounded window the condition stays active (an open row is kept, the timer runs) but is not due
         if held(key, offline, hold, ts) and rebooting.camera(r["id"]) is None:
             due[key] = sig

@@ -229,22 +229,80 @@ def _device_states(settings: Settings, caps: Any, ha_only: bool, probe: bool) ->
     return nvr, go
 
 
+def _last_known(settings: Settings, conn: sqlite3.Connection) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """RECORDER-DOWN-2641: the first recorder's and the video service's state as last known, for a report that must not probe (the
+    module page reads it at every look): the probe cache at any age, or what the health pollers saw since - the recorder poller's fresh
+    check, the video service's last contact. None: nothing is known yet. Never a network call."""
+    from . import recorder_health
+
+    rid = _primary(settings)
+    nvr, go = (hit[1] if (hit := _probe_cache.peek(key)) else None for key in ("nvr", "go2rtc"))
+    if settings.nvr_host and settings.nvr_user:
+        seen = recorder_health.last_check(conn, rid)
+        if seen is not None and seen["reachable"]:
+            nvr = {"status": "ok", "detail": _connected(seen["model"], seen["firmware"]), "configured": True, "model": seen["model"], "firmware": seen["firmware"]}
+        elif seen is not None:
+            nvr = {"status": "error", "detail": t("health.nvr.no_answer", error=seen["error"] or "?"), "configured": True, "error": seen["error"]}
+    if go2rtc_url(settings):
+        state = media_reach.REACH.view(settings)["state"]
+        if state == media_reach.REACHABLE:
+            go = go if go is not None and go.get("status") != "error" else {"status": "ok", "detail": t("health.go2rtc.reachable"), "configured": True}
+        elif state == media_reach.UNREACHABLE:
+            go = {"status": "error", "detail": t("health.go2rtc.unavailable", error=media_reach.REACH.last_error or "?"), "configured": True}
+    return nvr, go
+
+
 def _device_checks(settings: Settings, conn: sqlite3.Connection, caps: Any, ha_only: bool, probe: bool) -> list[dict[str, Any]]:
     nvr, go = _device_states(settings, caps, ha_only, probe)
     from .recorders import vendor_io
 
+    if not probe and not ha_only:
+        known_nvr, known_go = _last_known(settings, conn)
+        # nothing known: the check says so (`unchecked`) and nobody judges a module by it (services/module_health.modules_view)
+        nvr = known_nvr or {**nvr, "unchecked": True}
+        go = known_go or {**go, "unchecked": True}
+    rid = _primary(settings)
+    name = health_levels.recorder_name(conn, rid) or rid
     if nvr.get("status") == "error" and nvr.get("configured") and not ha_only:
-        # HEALTH-WARN-2620: the recorder's API does not answer; with its video known or expected to play that is a warning
-        prob = health_levels.recorder_problem(settings, conn, _primary(settings))
+        # HEALTH-WARN-2620 / RECORDER-DOWN-2641: the recorder's API does not answer - by the one verdict, a warning or an error
+        from .recorder_health import silence_text
+
+        prob = health_levels.recorder_problem(settings, conn, rid)
+        nvr = {**nvr, "detail": silence_text("health.nvr", prob, name=name, error=nvr.get("reason") or nvr.get("error") or "?"), "video": prob["video"],
+               "recorder_id": rid, "recorder_name": name}
         if not prob["blocking"]:
-            nvr = {**nvr, "status": "warn", "detail": t(f"health.nvr.api_degraded_{prob['video']}", error=nvr.get("reason") or nvr.get("error") or "?"),
-                   "degraded": True, "video": prob["video"]}
+            nvr = {**nvr, "status": "warn", "degraded": True}
 
     nvr_label = "NVR (Provision-ISR)" if vendor_io.handles(settings) else "NVR (Hikvision ISAPI)"
+    from ..recorder_scope import ready_ids
+
+    if len(ready_ids(settings)) > 1:  # RECORDER-DOWN-2641: several recorders - this check is the first one's, by its name
+        nvr_label = f"{nvr_label} · {name}"
     checks = [_check("nvr", nvr_label, nvr["status"], nvr["detail"], **{k: v for k, v in nvr.items() if k not in ("status", "detail")})]
+    if not ha_only:
+        checks.extend(_check(f"recorder_api_{r['id']}", t("health.recorder_api.label", name=r["name"]), "error" if r["problem"]["blocking"] else "warn",
+                             r["detail"], recorder_id=r["id"], recorder_name=r["name"], error=r["problem"]["error"], video=r["problem"]["video"])
+                      for r in _silent_recorders(settings, conn, "health.nvr"))
     checks.extend(_recorder_time_checks(settings, conn))
     checks.append(_check("go2rtc", t("health.go2rtc.label"), go["status"], go["detail"], **{k: v for k, v in go.items() if k not in ("status", "detail")}))
     return checks
+
+
+def _silent_recorders(settings: Settings, conn: sqlite3.Connection, prefix: str) -> list[dict[str, Any]]:
+    """RECORDER-DOWN-2641: the recorders BESIDE the first one whose silence counts (recorder_health.outage), each with the one verdict
+    and its text of the family `prefix` (the first recorder has its own items). Cached state only."""
+    from ..recorder_scope import ready_ids
+    from . import recorder_health
+
+    out = []
+    for rid in ready_ids(settings):
+        if rid == _primary(settings) or not recorder_health.silent(rid):
+            continue
+        prob = health_levels.recorder_problem(settings, conn, rid)
+        if prob["settled"]:
+            name = health_levels.recorder_name(conn, rid) or rid
+            out.append({"id": rid, "name": name, "problem": prob, "detail": recorder_health.silence_text(prefix, prob, name=name, error=prob["error"] or "?")})
+    return out
 
 
 def _conn_word(connected: Any) -> Any:
@@ -596,6 +654,8 @@ def _warranty_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
 def _worst(checks: list[dict[str, Any]]) -> str:
     worst = "ok"  # "off" (not part of this installation) never lowers the overall status
     for c in checks:
+        if (c.get("meta") or {}).get("unchecked"):
+            continue  # RECORDER-DOWN-2641: a device nobody asked yet is no fault
         if c["status"] == "error":
             worst = "error"
             break
@@ -661,6 +721,8 @@ def summary(settings: Settings, conn: sqlite3.Connection) -> dict[str, Any]:
         pass  # NVR-less mode: no NVR is expected, so its absence is not something to check (mode.py)
     elif nvr:
         items += _recorder_items(settings, conn, ing)
+        items += [{"id": f"nvr_down_{r['id']}" if r["problem"]["blocking"] else f"nvr_api_{r['id']}", "status": "error" if r["problem"]["blocking"] else "warn",
+                   "label": r["detail"], "recorder_id": r["id"], "recorder_name": r["name"]} for r in _silent_recorders(settings, conn, "health.sum")]
         ds = autosync.STATE
         if ds.get("cameras_last_error") and not ds.get("cameras_last_ok"):
             pass  # HEALTH-WARN-2620: judged with the recorder's other problems (_recorder_items)
@@ -766,10 +828,13 @@ def _stream_failures(conn: sqlite3.Connection) -> list[tuple[str, str, dict[str,
 
 def _stream_sync_items(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """NMC-VIDEO-2632: one warning per such recorder (never the top banner by default: HEALTH-WARN-2620) - its existing streams keep
-    playing, only their refresh failed. Each item names its recorder."""
+    playing, only their refresh failed. Each item names its recorder. A recorder that does not answer at all is told once, by its own
+    item (RECORDER-DOWN-2641)."""
+    from . import recorder_health
+
     return [{"id": f"stream_sync_{rid}", "status": "warn", "recorder_id": rid, "recorder_name": name,
              "label": t("health.sum.streams_recorder", name=name, n=int(f.get("streams") or 0), m=int(f.get("of") or f.get("streams") or 0))}
-            for rid, name, f in _stream_failures(conn)]
+            for rid, name, f in _stream_failures(conn) if not (recorder_health.silent(rid) and (recorder_health.outage(conn, rid) or {}).get("settled"))]
 
 
 def _stream_sync_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
@@ -787,9 +852,17 @@ def _recorder_items(settings: Settings, conn: sqlite3.Connection, ing: Any) -> l
     API, alarm channel or discovery fails while its video plays (health_levels.recorder_problem) is a WARNING that says what still
     works (`nvr_api`, `discovery` warn) - never the red top banner; a recorder that takes its alarms by push and receives none is a
     warning too (`nvr_push`). Blocking (no video, no camera known, a Hikvision recorder without a recent live session) stays the error
-    it was (`nvr`, `discovery` error)."""
+    it was (`nvr`, `discovery` error). RECORDER-DOWN-2641: the items name the recorder, and a recorder the health poller finds silent
+    long enough is told by that one item - not also by "no events arrive" and "discovery failed", which follow from it."""
+    from . import recorder_health
+
     out: list[dict[str, Any]] = []
     rid = _primary(settings)
+    who = {"recorder_id": rid, "recorder_name": health_levels.recorder_name(conn, rid)}
+
+    def api_item(prob: dict[str, Any]) -> dict[str, Any]:
+        return {"id": "nvr" if prob["blocking"] else "nvr_api", "status": "error" if prob["blocking"] else "warn",
+                "label": recorder_health.silence_text("health.sum", prob, name=who["recorder_name"] or rid), **who}
     # PILOT-ROLLBACK-2550: the monotonic length (a wall clock moved back made a down stream read as negative: silent top bar)
     measured = events_ingest.outage_of(ing)
     down_for = (measured if measured is not None else time.time() - ing.disconnected_since) if (not ing.connected and ing.disconnected_since) else 0
@@ -802,12 +875,14 @@ def _recorder_items(settings: Settings, conn: sqlite3.Connection, ing: Any) -> l
             prob = health_levels.recorder_problem(settings, conn, rid)
         return prob
 
+    if recorder_health.silent(rid) and problem()["settled"]:
+        return [api_item(problem())]
     push = health_levels.push_recorder(settings, rid)
     api_down = False
 
     def push_item() -> dict[str, Any]:
         # RECORDER-ALERT-LINK-2630: the item names its recorder, so the alert's "איך מגדירים?" opens the push-setup steps of THAT one
-        return {"id": "nvr_push", "status": "warn", "label": t("health.sum.push_silent"), "recorder_id": rid, "recorder_name": health_levels.recorder_name(conn, rid)}
+        return {"id": "nvr_push", "status": "warn", "label": t("health.sum.push_silent"), **who}
 
     if not ing.connected and ing.last_error == "push_silent":
         # SEC-2590-FIXES finding 1: the recorder answers (video works) but its push path is silent - say that, not "NVR disconnected";
@@ -819,7 +894,7 @@ def _recorder_items(settings: Settings, conn: sqlite3.Connection, ing: Any) -> l
         api_down = bool(ing.last_error)
     elif down:
         if problem()["blocking"]:
-            out.append({"id": "nvr", "status": "error", "label": t("health.sum.nvr_down")})
+            out.append(api_item(problem()))
         else:
             api_down = True
     ds = autosync.STATE
@@ -829,10 +904,8 @@ def _recorder_items(settings: Settings, conn: sqlite3.Connection, ing: Any) -> l
         else:
             out.append({"id": "discovery", "status": "warn", "label": t("health.sum.discovery_kept")})
             api_down = True
-    if api_down and not problem()["blocking"]:
-        out.insert(0, {"id": "nvr_api", "status": "warn", "label": t(f"health.sum.nvr_api_{problem()['video']}")})
-    elif api_down and push:
-        out.insert(0, {"id": "nvr", "status": "error", "label": t("health.sum.nvr_down")})
+    if api_down and (push or not problem()["blocking"]):
+        out.insert(0, api_item(problem()))
     return out
 
 
