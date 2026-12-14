@@ -556,7 +556,7 @@ of 707 KB with the 5 % margin). Follow-up in section 7.1.
 
 | Check | Result |
 | --- | --- |
-| Backend, 18 files: the row's 13 (`test_h265plus_hik_2640`, `test_nvr_stream_write`, `test_nvr_stream_write_locks`, `test_nvr_validate_changes_char_2480`, `test_nvr_stream_document`, `test_nvr_encoding_plan`, `test_nvr_encoding_batch`, `test_nvr_stream_batch`, `test_nvr_stream_batch_review_fixes`, `test_nvr_stream_batch_recovery`, `test_nvr_stream_rollback`, `test_provision_h265_profiles_2640`, `test_i18n_runtime_errors_2520`) + `test_h265_first_2640`, `test_nvr_parse`, `test_nvr_cameras_settings`, `test_get_routes_read_conn`, `test_migrations` (limiter) | running beside the gate when this note was written (the row's own 13 passed 1878 / 0 at `fab846208`; result in the next pass) |
+| Backend, 18 files: the row's 13 (`test_h265plus_hik_2640`, `test_nvr_stream_write`, `test_nvr_stream_write_locks`, `test_nvr_validate_changes_char_2480`, `test_nvr_stream_document`, `test_nvr_encoding_plan`, `test_nvr_encoding_batch`, `test_nvr_stream_batch`, `test_nvr_stream_batch_review_fixes`, `test_nvr_stream_batch_recovery`, `test_nvr_stream_rollback`, `test_provision_h265_profiles_2640`, `test_i18n_runtime_errors_2520`) + `test_h265_first_2640`, `test_nvr_parse`, `test_nvr_cameras_settings`, `test_get_routes_read_conn`, `test_migrations` (limiter) | **2695 passed, 0 failed** (55 min on the PC through the limiter, beside gate 2640r1; the row's own 13 had passed 1878 / 0 at `fab846208`) |
 | tsc app; tsc tests (limiter) | 0; 0 |
 | Unit: `unit-h265plus-hik-2640`, `unit-nvr-h265-profiles-2640`, `unit-uxfix-rtl`, `unit-i18n-en-ratchet-2490` | 43 passed |
 | EN split + ratchet (the row's three error templates in `error_text_tpl_en.json`); API inventory | hard-coded 0, kept 876; 2046 routes (unchanged) |
@@ -743,11 +743,20 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
   committed as `99ce57a1d`; `release_check.py` on the PC: ready (only the tag fails; TR-03 not checkable on the PC).
 - **Quarantine and engine** (runner, 01:38): the committed `scripts/gate/gate2_quarantine.json` equals the runner's copy (0 active, 0
   expired, 0 invalid); `engine_sync.py check --ref origin/release/2640-all`: the installed gate tooling matches `99ce57a1d`.
-- **Gate 2640r1 reds fixed on `fix/2640r1`** (merged after the gate, then a targeted re-run; lead 14.12): the bill ledger SQL golden
+- **Gate 2640r1 reds fixed on `fix/2640r1`** (merged into the train after the gate, then the re-run below; lead 14.12): the bill ledger SQL golden
   gains SELF-HEAL's two notify policy rows (`3ee4b4b0a`); the shift summary's read-audit SELECT moves from the router into the service
   (`f4a1a0306`, CR-ROUTER-SQL); `services/self_heal.py` joins the system-read allow-list of `test_tickets_monitor` - "system note on
   the ticket self-heal opened itself; a system actor, never a person's read" (lead-approved option a, after checking that the ticket
-  id comes only from `self_heal_cameras.ticket_id`, written only by self-heal from its own `create_by_rule` answer).
+  id comes only from `self_heal_cameras.ticket_id`, written only by self-heal from its own `create_by_rule` answer); stale specs after
+  SHIFT-HANDOVER's tabs (`3778ba0b6`: security-r1, nvr-cameras, tabs-ui); module-health's `self_heal` worker words (`1d209945f`);
+  block D's wire test reads every router of a family - RECORDING-CERT put `recording_certificate` into RecordingProof's family and
+  the test's one-router unpack stopped backend shard 1 at collection (`831001c65`); twelve file-local exports of ALARM and MONTHLY lose
+  `export` (`41c701d43`, unused-exports gate); the unit guards' findings fixed in the product code - self-heal's quiet-hours time inputs
+  get `lang=${dateInputLang()}`, five empty states name a topical icon first, recording-certificate's month name reads `localeFor()`
+  (`4b6a03310`); unit specs after the shift tabs (incidents-nav, tabs-config, nvr-cameras-logic) and ALARM's procedure "active" switch
+  as a documented draft exception in `unit-controlled-toggles-2540` (a draft like wiskey-person-editor's; the lead's call, not
+  `controlled`) (`4cc4191a0`). Merged into the train as `8c242a422`; PC checks per commit (wire test 214 / 0, the 7 guard specs +
+  unit-recording-cert 67 / 0, tsc app 0, eslint 0, unused-exports OK).
 - **Gate 2640r1** (lead 14.12 ~02:10: start it now, the PC NVR run finishes beside it; a red there is fixed on a branch and re-run
   targeted after the gate, the gate is not stopped): unit `gate-2640r1.service` (`~/work/r2640g.sh`, its own r.sh call), started
   02:13:42 local (00:13:42 UTC) on `99ce57a1d`: `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10 ~/gate2/release_gate2.sh release/2640-all
@@ -755,6 +764,25 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
   engine_sync matched, backend lint 0. Log `~/smplwise-results/gate2_2640_run2640r1.log`, memwatch `memwatch_2640r1.log`. Expected
   end about 05:00 local (2640p2 took 167 min; the gate's own estimate is up to 221 min, its cap 276 min). This docs commit is on top
   of the gated head and changes no code.
+  **Result: FAIL**, ended 04:49 local after 155 min (`~/smplwise-results/gate_release-2640-all_99ce57a1d.{gate2.md,json}`). Green:
+  requirements, tsc, build, release_check, addon build, dev 1191 / 0 (1 flaky), fixture 324 / 0, visual 72 / 0 (the refreshed
+  baselines hold), pixel 526 / 0. Red: fe_static unused-exports (12 new file-local exports); backend 33,731 passed / 7 failed and the
+  backend baseline row (69 % of 48,921) - **shard 1 never ran** (collection error in `test_wire_routers_d_2470.py`, 436 files);
+  preview 29,853 passed / 39 failed / 6 flaky. Sort: none in H265PLUS; every red comes from rows merged after `5ab41534e` that
+  skipped the full unit lane. Fixed on `fix/2640r1` (above): the backend five (golden, router SQL, tickets guard; `intercom_capture_lease`
+  p1 is the known timing flake, passes alone on the PC), the shard 1 collection error, unused-exports, module-health, security-r1,
+  tabs-ui, nvr-cameras :316 and the seven unit guards. Tablet-only (1024x768), each failed again alone, sent by the lead to the row
+  owners on their own branches `fix/2640r1-<ROW>` off `99ce57a1d`: evidence-alarm-procedure-2660 :146 / :185 (ALARM),
+  evidence-recording-cert-2650 :240 (RECORDING-CERT), evidence-shift-handover-2640 :309 / :355 (SHIFT-HANDOVER). Flaky (passed
+  alone): layout-overlay-no-shift :125, unit-mfa-reset-channel-ui-2520 :104, evidence-fix-video-2570 :173, evidence-header-order-2620
+  :432, unit-palettes :253 (x3).
+- **Re-run 2640r2 - `--full`, not `--after`** (lead 14.12 ~05:05: the whole backend lane must run because shard 1 never did; my
+  decision, the lead agreed): (1) the engine has no switch that forces the full backend in an `--after` run - only a change to a kept
+  trigger file does - so `--after` would re-select shard 1's 436 files, the failures and the touched closure, never shards 2-3's files
+  at the final head; (2) the backend lane is the critical path either way (3 shards), so a targeted Playwright side saves almost no
+  wall time; (3) `--full` also runs the whole unit lane (which caught the guards), visual, pixel and the release_check lane at the
+  final head - one clean full gate for the version. The two unpushed train commits of the first fix merge (`39a4b5c06`, its PC UI
+  rebuild `a2e641a19`) were dropped so the UI is rebuilt once, at the final head, after the row owners' branches are in.
 
 ## 7. NOT_RUN (phase A)
 
