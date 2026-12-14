@@ -14,6 +14,12 @@ export const en = {
   demo: 'Demo data',
 
   reportTitle: 'Handover report',
+  kState: 'Site readiness',
+  kLast: 'Last report',
+  lastNone: 'None on record',
+  kCopy: 'Copy to download',
+  details: 'Copy and details',
+  close: 'Close',
   siteUnnamed: 'The site has no name yet. You can name it in the report settings.',
   kRecorders: 'Recorders',
   kCameras: 'Cameras',

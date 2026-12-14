@@ -973,13 +973,6 @@
    "screen": "fleet report JSON"
   },
   {
-   "file": "screens/system-handover.ts",
-   "selector": ".rcol[data-scrolls]",
-   "kind": "settings",
-   "screen": "settings - site handover (report column)",
-   "reason": "a settings page that scrolls only on short screens: the 1024x768 tablet fit (RELEASE-2640-PREGATE-FIX); follow-up: a compact report card for short screens (owner idea)"
-  },
-  {
    "file": "screens/system-nav.ts",
    "selector": ":host",
    "kind": "shell",
