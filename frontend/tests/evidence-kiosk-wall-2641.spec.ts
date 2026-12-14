@@ -363,6 +363,19 @@ test.describe('the wall display', () => {
     await until(page, 3.6 * MIN, async () => (await players(page).count()) === 6, 5000); // three quiet minutes of playing, before the frame is due again
   });
 
+  test('a still never shows another camera: the cell of a still that was refreshed starts over when the page turns', async ({ page }) => {
+    test.setTimeout(300_000);
+    await start(page, { cams: 12, capacity: 4, config: { rotate_s: 90 } });
+    await allPlaying(page, 'sw-wall', 6);
+    await until(page, 4 * MIN, async () => (await level(page)) === 'fewer');
+    const shown = () => stills(page).evaluateAll((els) => els.map((e) => ({ camera: (e as HTMLElement).dataset.wallTile ?? '', src: e.querySelector('sw-camera-tile')!.shadowRoot!.querySelector('img.poster')?.getAttribute('src') ?? '' })));
+    // a refreshed still is a picture held in the page (blob:)
+    await until(page, 4 * MIN, async () => (await shown()).some((t) => t.src.startsWith('blob:')));
+    const was = (await shown()).map((t) => t.camera);
+    await until(page, 91_000, async () => (await shown()).every((t) => !was.includes(t.camera)));
+    for (const t of await shown()) expect(t.src).toContain(`cameras/${t.camera}/snapshot.jpg`);
+  });
+
   test('pages of 15 s and the night after them: learned over the turns, kept, and nothing piles up', async ({ page }) => {
     test.setTimeout(300_000 + SOAK / 2);
     const errors = errorsOf(page);
