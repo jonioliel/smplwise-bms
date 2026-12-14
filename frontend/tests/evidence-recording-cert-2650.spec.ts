@@ -294,15 +294,28 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
       await expect(gl).toContainText('3 שע׳ 15 דק׳');
       await expect(gl).toContainText('25.11 01:10'); // four gaps: one page of the list (six per page on a laptop)
       await expect(dlg.locator('[data-rc-gap-pager]')).toHaveCount(0);
-      expect(await fits()).toBeLessThanOrEqual(1);
+      await expect.poll(fits).toBeLessThanOrEqual(1);
+      // gate 2640r1: the page size is measured, not fixed. A 1440x900 laptop keeps three cameras with c0's list of four gaps open; a lower
+      // window (the 1024x768 tablet) has no room for that, so the camera at the end of the page leaves it in one step - c0, whose list is
+      // open, stays - and the later pages keep the measured size (they grow back when the dialog opens again or the window grows)
+      const per = await cams.count();
+      if (info.project.name === 'desktop') expect(per, 'three cameras and an open list of four gaps fit 900 pixels').toBe(3);
+      expect(per).toBeGreaterThanOrEqual(1);
+      expect(per).toBeLessThanOrEqual(3);
+      await expect(dlg.locator('[data-rc-camera="c0"] [data-rc-gaplist]')).toBeVisible();
       await dialogShot(page, `details-${info.project.name}`, phone);
-      await toPage(2);
-      await expect(cams).toHaveCount(3);
+      const total = NAMES.length;
+      const c4Page = Math.floor(5 / per) + 1; // c4 is the sixth: c2, c0, c5, c3, c1 have problems, then the fine ones by name
+      await toPage(c4Page);
+      await expect(cams).toHaveCount(Math.min(per, total - (c4Page - 1) * per));
       await expect(dlg.locator('[data-rc-camera="c4"] [data-rc-strip]')).toHaveAttribute('data-rc-strip', '-'.repeat(16) + 'O'.repeat(14));
       await expect(dlg.locator('[data-rc-camera="c4"] .sq')).toHaveCount(30);
       await expect(dlg.locator('[data-rc-camera="c4"]')).toContainText('נוספה ב־17.11.2026');
-      await toPage(3);
-      await expect(cams).toHaveCount(3);
+      expect(await fits()).toBeLessThanOrEqual(1);
+      const last = Math.ceil(total / per);
+      await toPage(last); // every camera is on a page: the last one holds the rest
+      await expect(cams).toHaveCount(total - (last - 1) * per);
+      expect(await fits()).toBeLessThanOrEqual(1);
       return;
     }
     // the phone: one camera per page, three gaps per page of its list, the sheet never scrolls
