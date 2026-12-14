@@ -3,6 +3,7 @@
  * directly (tests/unit-recording-cert-2650.spec.ts). */
 import type { RecordingCertificateCamera, RecordingCertificateVerify } from './generated/wire-recording-proof';
 import { previousMonth } from './recording-proof-logic';
+import { localeFor } from '../i18n/locale'; // gate 2640r1 (unit-i18n-locale): no hard-coded he-IL
 
 /** One day of a camera's strip: O fine, G gap, B below the target, X both, U unknown, N not checked, - not in service. */
 type DayMark = 'O' | 'G' | 'B' | 'X' | 'U' | 'N' | '-';
@@ -76,7 +77,7 @@ export function normalCode(text: string): string | null {
 export function monthName(month: string, lang: 'he' | 'en'): string {
   const [y, m] = month.split('-').map(Number);
   if (!y || !m) return month;
-  return new Intl.DateTimeFormat(lang === 'he' ? 'he-IL' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
+  return new Intl.DateTimeFormat(localeFor(lang), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
 }
 
 /** "01.11.2026" for YYYY-MM-DD (the document's own day format, the same in both languages). */

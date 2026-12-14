@@ -107,7 +107,7 @@ export class ShiftHistorySheet extends LitElement {
         ${handoverPage(h, this.zone(), pages[at - 1], at === pages.length)}
       </div>`;
     }
-    if (!this.data.handovers.length) return html`<sw-state-panel compact state="empty" heading=${sh('emptyHandover')}></sw-state-panel>`;
+    if (!this.data.handovers.length) return html`<sw-state-panel icon="history" compact state="empty" heading=${sh('emptyHandover')}></sw-state-panel>`;
     return html`<ul class="list" data-history-list>${this.data.handovers.map((h) => html`<li>
       <button class="row" type="button" data-history-row=${h.id} @click=${() => this.openDetail(h)}>
         <span class="top"><span class="span"><bdi>${shiftSpan(h, this.zone())}</bdi></span>

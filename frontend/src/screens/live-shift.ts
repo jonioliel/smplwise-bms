@@ -318,10 +318,10 @@ export class LiveShift extends LitElement {
   }
 
   private summaryPane() {
-    if (this.young && !this.summary) return html`<sw-state-panel compact state="empty" icon="clock" heading=${sh('justBegan')} data-state="young"></sw-state-panel>`;
+    if (this.young && !this.summary) return html`<sw-state-panel icon="clock" compact state="empty" heading=${sh('justBegan')} data-state="young"></sw-state-panel>`;
     if (this.sumError && !this.summary) return html`<sw-state-panel compact state="error" heading=${sh('loadError')} hint=${this.sumError} actionLabel=${sh('retry')} @action=${() => void this.loadSummary()} data-state="error"></sw-state-panel>`;
     if (!this.summary) return html`<div class="tiles" data-state="loading" role="status" aria-busy="true" aria-label=${sh('title')}>${[0, 1, 2, 3, 4, 5].map(() => html`<div class="sk" aria-hidden="true"></div>`)}</div>`;
-    if (!this.summary.sections.length) return html`<sw-state-panel compact state="empty" heading=${sh('nothing')} data-state="empty"></sw-state-panel>`;
+    if (!this.summary.sections.length) return html`<sw-state-panel icon="activity" compact state="empty" heading=${sh('nothing')} data-state="empty"></sw-state-panel>`;
     const past = !this.summary.window.ends_now;
     return html`<div class="tiles" data-state="ready" ?data-quiet=${this.summary.quiet} ?data-past=${past}>${this.summary.sections.map((s) => this.tile(s, past))}</div>`;
   }
@@ -332,7 +332,7 @@ export class LiveShift extends LitElement {
     if (!cur) return html`<div class="sk sk-hand" aria-hidden="true"></div>`;
     return html`<section class="hand" ?data-for-me=${!!h?.can_read && cur.pending} data-state=${h ? h.state : 'empty'} aria-labelledby="hand-h">
       <h2 id="hand-h">${sh('handoverTitle')}</h2>
-      ${h ? handoverView(h, cur.zone) : html`<sw-state-panel bare compact state="empty" icon="history" heading=${sh('emptyHandover')} data-state="empty"></sw-state-panel>`}
+      ${h ? handoverView(h, cur.zone) : html`<sw-state-panel icon="history" bare compact state="empty" heading=${sh('emptyHandover')} data-state="empty"></sw-state-panel>`}
       ${h?.can_read ? html`<sw-button variant="primary" icon="check" ?disabled=${this.acking} data-shift-ack @click=${() => void this.acknowledge()}>${sh('ack')}</sw-button>` : nothing}
     </section>`;
   }
