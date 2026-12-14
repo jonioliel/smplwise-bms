@@ -261,9 +261,14 @@ def collect(conn: sqlite3.Connection, ready: dict[str, Any], lang: str) -> list[
         recorder = recorder_of.get(row["subject_id"]) if row["subject_kind"] == "camera" else None
         key = (row["source"], _packed(row, _wording(row)).get("k"), recorder) if together else (row["id"],)
         groups.setdefault(key, []).append(row)
-    for key, rows in groups.items():
+
+    def recorder_text(key: tuple[Any, ...]) -> str:
+        return str(recorder_name.get(key[-1]) or "") if len(key) > 1 else ""
+
+    # the most severe first, then the oldest; of those that began in the same second (one disk, many cameras) the widest, never by a random id
+    for key, rows in sorted(groups.items(), key=lambda g: (SEVERITY_ORDER.get(g[1][0]["severity"], 3), g[1][0]["first_at"], -len(g[1]), g[1][0]["source"], recorder_text(g[0]))):
         try:
-            out.append(_group(rows, lang, entities, str(recorder_name.get(key[-1]) or "") if len(key) > 1 else ""))
+            out.append(_group(rows, lang, entities, recorder_text(key)))
         except Exception:  # noqa: BLE001 - these faults read as stored rather than not at all
             log.warning("handover: the issue %s could not be put together", rows[0]["source"], exc_info=True)
             out += [_issue("device", str(r["title"] or ""), str(r["body"] or ""), r["first_at"]) for r in rows]

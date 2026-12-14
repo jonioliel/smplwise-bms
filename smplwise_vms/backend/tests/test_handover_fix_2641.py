@@ -1,13 +1,13 @@
 """HANDOVER-FIX-2641: the faults of the site handover report found on the released 2.64.0 (a read-only check in a real add-on).
 
 1. REAL WeasyPrint renders (the engine of the add-on image), both languages and both copies, read back with pymupdf: no word of a camera
-   card lies on a picture, label and value stand in reading order, a card never splits across pages (the first and the last line of a
-   card and its picture are on one page), "page X of Y" is one line - the same for the viewing report. Skipped only where WeasyPrint is
-   not installed (a Windows PC); the runner and the gate have it.
+   card lies on a picture, label and value stand in reading order, a card never splits across pages (at whatever height it starts),
+   "page X of Y" is one line - the same for the viewing report. Skipped only where WeasyPrint is not installed (a Windows PC); the
+   runner and the gate have it.
 2. Privacy, both copies: a hardware address inside a free-text name is never printed; a person's own device (phone, watch, vehicle) is
    never listed; a device that stands nowhere on the site is counted, never named.
-3. Readiness: a site that never saved its time zone has a valid one; a connection nobody asked about now is not a failed one, and what
-   the background checks already know (answers / does not answer) is used.
+3. Readiness: a site that never saved its time zone has a valid one; a connection nobody asked about now is not a failed one, and an
+   answer that is at hand is judged as before.
 4. Open issues: the English copy is English; the same fault on many devices is one issue; what does not fit is counted.
 
 Fakes only: invented names, documentation hardware addresses (RFC 7042, 00:00:5E:00:53:xx)."""
@@ -16,7 +16,6 @@ from __future__ import annotations
 import io
 import json
 import re
-import time
 
 import pytest
 from conftest import png_bytes, seed_tree
@@ -174,6 +173,28 @@ def test_a_real_render_keeps_every_camera_card_readable_and_whole(w, monkeypatch
             assert any(same_word(y[4], first) and abs(y[1] - x[1]) < 1.5 for y in words(page)), "the label wrapped"
 
 
+@pytest.mark.parametrize(("lang", "ago"), [("he", "מלפני"), ("en", "ago")])
+def test_a_camera_card_never_leaves_its_last_line_on_the_next_page(w, monkeypatch, lang, ago):
+    """The real report had a card whose "picture from ..." line alone stood on the next page. One card a page here, each starting 2 mm lower
+    than the one before, so some card meets the page edge at every one of its lines."""
+    seed_cameras(w, monkeypatch, 2)
+    html = svc.html_of(model_of(w, lang=lang))
+    first, second = (m.start() for m in re.finditer('<div class="cam"', html))
+    card = html[first:second]
+    steps = range(150, 250, 2)
+    doc = weasy(html[:first] + "".join(f'<div style="break-before: page; height: {mm}mm"></div>{card}' for mm in steps) + html[second:], w["got"]["pictures"])
+    split, cards, moved = [], 0, 0
+    for no, page in enumerate(doc):
+        text = [x[4] for x in words(page)]
+        parts = (len(camera_pictures(page)), *(sum(bool(re.search(rf"\b{tag}\d\d\b", t)) for t in text) for tag in ("CAM", "MODEL")), sum(same_word(t, ago) for t in text))
+        cards += parts[0]
+        moved += parts[0] == 1 and min(p[1] for p in camera_pictures(page)) < 60 * MM
+        if len(set(parts)) > 1:
+            split.append((no + 1, parts))
+    assert cards == len(steps) + 1 and moved > 5, "the sweep reaches the page edge"
+    assert split == [], "a card (picture, name, model, age of the picture) is split across pages"
+
+
 @pytest.mark.parametrize("lang", ["he", "en"])
 def test_the_page_number_is_one_line_in_the_handover_report(w, monkeypatch, lang):
     seed_cameras(w, monkeypatch)
@@ -322,12 +343,6 @@ def linked(settings, monkeypatch):
         recorder_health.STORE.clear()
 
 
-def _poller(reachable: bool) -> None:
-    with recorder_health._LOCK:
-        st = recorder_health.STORE["nvr-1"] = recorder_health.RecState("nvr-1")
-        st.reachable, st.checked_at, st.model, st.firmware, st.latency_ms = reachable, time.time(), "DS-FAKE", "V4", 9
-
-
 def test_a_connection_nobody_asked_about_is_not_a_failed_one(w, linked):
     with w["db"].connection() as conn:
         got = _connections(conn, linked)
@@ -337,18 +352,15 @@ def test_a_connection_nobody_asked_about_is_not_a_failed_one(w, linked):
         assert [f["ok"] for f in got["facts"]].count(None) == 2 and [f["ok"] for f in got["facts"]].count(True) == 2
 
 
-def test_what_the_background_checks_know_is_used(w, linked):
-    _poller(True)
-    media_reach.REACH.record_ok()
+@pytest.mark.parametrize(("state", "status", "fraction", "summary"), [("ok", "ok", 1.0, "4 מתוך 4 חיבורים תקינים."), ("error", "attention", 0.5, "2 מתוך 4 חיבורים תקינים.")])
+def test_an_answer_that_is_at_hand_still_counts(w, linked, monkeypatch, state, status, fraction, summary):
+    """What the health report knows without asking (services/health_report.py, RECORDER-DOWN-2641) is judged as before."""
+    from smplwise.services import health_report as hr
+
+    monkeypatch.setattr(hr, "_device_checks", lambda *_a, **_k: [hr._check(i, i, state, "") for i in ("nvr", "go2rtc")])
     with w["db"].connection() as conn:
         got = _connections(conn, linked)
-        assert got["status"] == "ok" and got["summary"] == "4 מתוך 4 חיבורים תקינים.", got["summary"]
-    _poller(False)
-    media_reach.REACH.record_failure("ConnectError")
-    with w["db"].connection() as conn:
-        got = _connections(conn, linked)
-        assert got["status"] == "attention" and got["fraction"] == 0.5, "a connection that IS down still lowers the score"
-        assert got["summary"] == "2 מתוך 4 חיבורים תקינים.", got["summary"]
+        assert (got["status"], got["fraction"], got["summary"]) == (status, fraction, summary), got
 
 
 def test_a_missing_media_server_is_a_finding_without_asking_anybody(w, linked):
@@ -380,6 +392,7 @@ def test_one_full_disk_is_one_issue_with_its_cameras(w):
         for i in range(1, 17):
             proof(conn, i, days=("6.8", "7", "8")[i % 3])
         proof(conn, 1, recorder="nvr-2", days="3")
+        conn.execute("UPDATE notifications SET first_at = '2026-12-14T10:00:00Z'")
     for lang, sentence, plural in (("he", "נשמרים 6.8-8 ימים מתוך 14 הנדרשים", "16 מצלמות"), ("en", "6.8-8 days kept of the 14 required", "16 cameras")):
         m = model_of(w, lang=lang)
         rows = device_issues(m)
@@ -388,6 +401,18 @@ def test_one_full_disk_is_one_issue_with_its_cameras(w):
         assert [n["name"] for n in rows[0]["names"]] == [f"מצלמה nvr-1 {i}" for i in range(1, 17)] and rows[0]["more"] == 0 and rows[0]["since"]
         html = svc.html_of(m)
         assert all(f"מצלמה nvr-1 {i}\u2069<" in html for i in range(1, 17)), "every camera is still named"
+
+
+def test_faults_of_the_same_second_are_not_ordered_by_a_random_id(w):
+    with w["db"].connection() as conn:
+        for i in range(1, 5):
+            proof(conn, i)
+        proof(conn, 9, recorder="nvr-2")
+        conn.execute("DELETE FROM notifications WHERE subject_id IN (SELECT id FROM cameras WHERE recorder_id = 'nvr-2')")
+        conn.execute("UPDATE notifications SET first_at = '2026-12-14T10:00:00Z'")
+        # the lowest id is the fault of a camera on its own recorder
+        conn.execute("UPDATE cameras SET recorder_id = 'nvr-2' WHERE id = (SELECT subject_id FROM notifications WHERE subject_kind = 'camera' ORDER BY id LIMIT 1)")
+    assert [r["count"] for r in device_issues(model_of(w))] == [3, 1], "the widest first"
 
 
 def test_different_faults_of_one_kind_keep_their_own_words(w):
@@ -472,6 +497,7 @@ def test_the_fallback_engine_keeps_a_hebrew_name_apart_from_the_numbers_beside_i
     assert eng.rtl_value("\u2068לובי\u2069 · 2") == "לובי · 2"
     cid = new_id()
     with w["db"].connection() as conn:
+        conn.execute("INSERT INTO recorders(id, name, created_at, vendor, enabled, sort_order) VALUES ('nvr-1', 'מקליט 1', ?, 'hikvision', 1, 1)", (now_iso(),))
         conn.execute("INSERT INTO cameras(id, recorder_id, channel, alias, enabled, sort_order, capabilities_json, created_at, updated_at) VALUES (?, 'nvr-1', 1, ?, 1, 1, '{}', ?, ?)",
                      (cid, "Camera " + "very long name " * 12, now_iso(), now_iso()))
     for lang in ("he", "en"):
