@@ -208,7 +208,7 @@ def test_tampered_and_incomplete_bundles_are_reported_and_never_imported(setting
     rep = b.post("/api/v1/cases/bundles/verify", content=tampered, headers=ZIP).json()
     st = {f["path"]: f["status"] for f in rep["files"]}
     assert rep["ok"] is False and st[clip_name] == "mismatch" and st["report.html"] == "ok" and rep["counts"]["mismatch"] == 1 and rep["importable"] is False
-    assert "האימות נכשל" in rep["summary"] and "1 קבצים שונו" in rep["summary"]
+    assert "האימות נכשל" in rep["summary"] and "קובץ אחד שונה" in rep["summary"]
     r = b.post("/api/v1/cases/bundles/import", content=tampered, headers=ZIP)
     assert r.status_code == 409 and r.json()["code"] == "bundle_not_verified" and r.json()["details"]["counts"]["mismatch"] == 1
 

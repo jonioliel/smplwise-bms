@@ -328,7 +328,7 @@ def test_attempts_cap_then_one_ticket_and_one_notification(settings, app, fake, 
     with _db(settings) as db:
         t = dict(db.execute("SELECT * FROM tickets WHERE id = ?", (r["ticket_id"],)).fetchone())
     assert t["origin"] == "rule" and t["dedupe_key"] == self_heal.own_key(cid) and t["department_id"] == MAINT and "מצלמה 2" in t["title"]
-    assert "2 פעמים" in t["description"]
+    assert "פעמיים" in t["description"]
     n = notes(settings)
     assert len(n) == 1 and n[0]["subject_id"] == cid and n[0]["state"] != "resolved"
     assert "2 הפעלות מחדש" in json.loads(n[0]["params_json"])["detail"]
