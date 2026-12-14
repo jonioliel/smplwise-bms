@@ -1766,6 +1766,8 @@ export const en = {
   'מעל {n}': 'Above {n}',
   'החלפת עמוד אוטומטית בקיוסק': 'Automatic kiosk page change',
   'כמה שניות כל עמוד מוצג לפני הבא, כשקישור הקיוסק לא קובע זאת. מומלץ: 20 למסך שאיש אינו מפעיל, בלי החלפה לעמדה מאוישת': 'Seconds each page shows before the next when the kiosk link does not set it. Recommended: 20 for an unattended screen, no change for a staffed station',
+  '{s} שניות הן מעט מדי לעמוד של {tiles} זרמים חיים: הם עולים בזה אחר זה, והעמוד עלול להתחלף לפני שכל התמונות הופיעו ולפני שנבדק אם המכשיר עומד בהן. הזמן הקצר ביותר שמתאים: {fit} שניות':
+    '{s} seconds are too few for a page of {tiles} live streams: they start one after another, and the page may change before every picture has appeared and before it is checked that the device keeps up. The shortest time that fits: {fit} seconds',
   'בלי החלפה': 'No change',
   '{n} שניות (מומלץ למסך לא מאויש)': '{n} seconds (recommended for an unattended screen)',
   '{n} שניות': '{n} seconds',
