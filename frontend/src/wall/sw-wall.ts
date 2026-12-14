@@ -27,8 +27,9 @@ type Phase = 'loading' | 'ready' | 'removed' | 'remote-refused' | 'no-connection
  * and a log line (routers/media.py `_live_relay`), and a camera may stay away for weeks. `again` starts over. */
 const RETRY_BACKOFF_S = [2, 4, 8, 15, 30, 60, 120, 300];
 const RETRY_STALE_STEP = 3;
-/** KIOSK-WALL-2641: a camera that failed is back when it has not failed for this long since it plays again */
-const BACK_MS = 30_000;
+/** KIOSK-WALL-2641: a camera that failed is back when it has played this many seconds without failing again. In pieces too: on a short
+ * device a camera that comes last plays only while the wall tries the whole page, less than this at a time. */
+const BACK_S = 30;
 
 /**
  * CR-030 section 4: the wall display. Mounted by the shell INSTEAD of the application when an enabled wall user signs in
@@ -92,10 +93,10 @@ export class SwWall extends LitElement {
   private epoch = new Map<string, number>();
   private tries = new Map<string, number>();
   private nextTry = new Map<string, number>();
-  /** KIOSK-WALL-2641: cameras asked for right now (a lost tile has a player only then: the player has retries of its own), since when one
-   * that failed plays again, the ones that were lost and are not back yet, and the lost ones the server lists as not online */
+  /** KIOSK-WALL-2641: cameras asked for right now (a lost tile has a player only then: the player has retries of its own), how many seconds
+   * one that failed has played since, the ones that were lost and are not back yet, and the lost ones the server lists as not online */
   private asking = new Set<string>();
-  private playsSince = new Map<string, number>();
+  private played = new Map<string, number>();
   private recent = new Set<string>();
   private offline = new Set<string>();
   private stopVideoWatch?: () => void;
@@ -1232,7 +1233,7 @@ export class SwWall extends LitElement {
 
   /** it plays and has not failed for a while: nothing is remembered of the time without video */
   private back(id: string): void {
-    for (const m of [this.drop, this.tries, this.nextTry, this.playsSince, this.recent, this.offline]) m.delete(id);
+    for (const m of [this.drop, this.tries, this.nextTry, this.played, this.recent, this.offline]) m.delete(id);
   }
 
   // ---- time
@@ -1244,7 +1245,9 @@ export class SwWall extends LitElement {
     const cfg = this.data.config;
     for (const [id, ok] of this.ok) {
       if (ok) {
-        if (this.now - (this.playsSince.get(id) ?? Infinity) >= BACK_MS) this.back(id);
+        const s = (this.played.get(id) ?? NaN) + 1; // only of one that failed
+        if (s >= BACK_S) this.back(id);
+        else if (s) this.played.set(id, s);
         continue;
       }
       const due = this.nextTry.get(id) ?? 0;
@@ -1297,11 +1300,11 @@ export class SwWall extends LitElement {
       // KIOSK-WALL-2641: the time without video is over only when it has played for a while (`back`, onTick): a camera that plays for five
       // seconds and drops again is lost again at once, and its waits go on growing
       if (this.lostIds().includes(id)) this.recent.add(id);
-      if (this.ok.get(id) !== true) this.playsSince.set(id, Date.now());
       this.ok.set(id, true);
     } else if (status === 'error' || status === 'ended') {
       this.asking.delete(id);
       if (!this.drop.has(id)) this.drop.set(id, Date.now());
+      this.played.set(id, 0);
       this.ok.set(id, false);
     }
     this.requestUpdate();
@@ -1496,7 +1499,7 @@ export class SwWall extends LitElement {
 
   /** KIOSK-WALL-2641: a tile taken off for the device shows a refreshing still: nothing of it is lost, and no retry runs for it */
   private renderStill(c: { id: string; name: string }) {
-    for (const m of [this.ok, this.drop, this.tries, this.nextTry, this.playsSince, this.asking]) m.delete(c.id);
+    for (const m of [this.ok, this.drop, this.tries, this.nextTry, this.asking]) m.delete(c.id);
     return html`<div class="tile" data-wall-tile=${c.id} data-health="live" data-wall-still>
       <sw-camera-tile dark noDemo data-cam=${c.id} name=${c.name} state="live" cameraId=${c.id} poster=${snapshotUrl(c.id)} .stillRefresh=${snapshotRefreshMs(Number(this.settings?.['snapshots.max_age_s'] ?? 60)) / 1000}></sw-camera-tile>
     </div>`;

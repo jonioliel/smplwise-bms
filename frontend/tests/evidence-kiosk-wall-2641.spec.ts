@@ -542,10 +542,11 @@ test.describe('the wall display', () => {
     await pass(page, MIN, 5000);
     await expect(lostOf(page, 'c2')).toHaveCount(1); // it goes on saying so, not a still of long ago
     await setDead(page, []);
-    // its video is back: a picture at once, and its own place on the page as soon as it has played for half a minute (the wall tries all six
-    // again after three quiet minutes)
+    // its video is back: a picture at once, and its own place on the page when it has played for half a minute in all - it plays while the
+    // wall tries all six again (after 3 quiet minutes, then after 6), less than half a minute at a time on this device
     await until(page, 5 * MIN, async () => !(await isLost(page, 'c2')));
-    await until(page, 10 * MIN, async () => (await level(page)) === 'fewer' && (await tile('c5').getAttribute('data-wall-still')) === '', 5000);
+    const took = await until(page, 20 * MIN, async () => (await level(page)) === 'fewer' && (await tile('c5').getAttribute('data-wall-still')) === '', 5000);
+    console.log('wall display, a short device: a camera that is back has its place after', took / 1000, 's');
     await expect(tile('c2')).not.toHaveAttribute('data-wall-still', /.*/);
     await expect(tile('c2')).toHaveAttribute('data-health', 'live');
     await allPlaying(page, 'sw-wall', 4);
