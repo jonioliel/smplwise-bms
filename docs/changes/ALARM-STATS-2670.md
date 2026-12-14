@@ -7,14 +7,31 @@ page of 12.12, stage 2; the owner saw the recommendation and did not object, whi
 
 ## State and next step
 
+Stopped on 14.12 at about 23:35 because the account's quota ran out, not because the work is finished. **Not ready to merge**: the screen
+part has not had a green run.
+
 | Stage | State |
 |---|---|
-| 1. Server: the statistics and the queue, with tests | DONE, pushed |
-| 2. The queue on the incidents page | WRITTEN and pushed; its specs had NOT run yet at this push |
-| 3. The statistics screen | WRITTEN and pushed; its specs had NOT run yet at this push |
+| 1. Server: the statistics and the queue, with tests | DONE, tests green |
+| 2. The queue on the incidents page | written; works in the first browser run, the fitting fixes after it have NOT run |
+| 3. The statistics screen | written; works in the first browser run, the fitting fixes after it have NOT run |
 
-Next step: run `unit-alarm-stats-2670`, `layout-alarm-queue-2670`, `layout-alarm-stats-2670` on the Linux runner, fix what they find, take
-the pictures, refresh the pixel baseline of the incidents list (`pixel-audit30g-video`, the demo list now opens on the queue).
+**Next command** (on the Linux runner; worktree `~/work/ALARM-STATS-2670`, output `~/work/ALARM-STATS-2670-out/`, job script `~/work/als_job.sh`):
+
+    cd ~/work/ALARM-STATS-2670 && git fetch -q origin pilot/ALARM-STATS-2670 && git checkout -qf --detach FETCH_HEAD
+    bash ~/work/slotb.sh bash ~/work/als_job.sh tsc build static budget unit:tests/unit-alarm-stats-2670.spec.ts \
+      pw:q:layout-alarm-queue-2670,layout-alarm-stats-2670:desktop,tablet,mobile
+
+The same job without `budget` and on desktop alone was queued at 23:32 for the code of `6f6aedb29`; if it ran, its result is in `log.txt` there.
+
+Then, in this order:
+1. Fix what that run finds. Look at 375x667 and at the longest names first: those failed in the first run.
+2. Run the older specs of the page: `layout-incidents`, `layout-alarm-procedure-worst-2660`, `evidence-alarm-procedure-2660`,
+   `evidence-incidents`, `evidence-incidents-entry`, `evidence-audit30g-video`, `unit-alarm-procedure-2660`, `unit-incidents-nav`.
+3. Refresh the pixel baselines `incidents-*` of `pixel-audit30g-video` on the runner: the demo's list page opens on the queue now.
+4. Commit the pictures the two layout specs write to `docs/evidence/alarm-stats-2670/`.
+5. Merge `origin/main` (2.64.1), regenerate `contracts/API_INVENTORY.md`, run the server suites of section 5 again.
+6. Remove the runner worktree: first `rm ~/work/ALARM-STATS-2670/frontend/node_modules` (a link), then `git worktree remove`.
 
 ## 1. What it is for
 
@@ -95,4 +112,28 @@ Server: `services/incident_stats.py`, `services/incident_queue.py`, `routers/inc
 
 ## 5. Checks
 
-(results below are of real runs; NOT_RUN where a check did not run)
+| Check | Result |
+|---|---|
+| `tests/test_alarm_stats_2670.py` (new), PC | 40 passed |
+| `test_alarm_procedure_2660`, `test_liveevent_100`, `test_default_names_i18n_2490`, `test_mb_safety_2500`, `test_routers_table_2440`, `test_wire_route_coverage_2460`, `test_wire_routers_e_2480`, `test_wire_ratchet_2480`, `test_error_envelope_step0_2500`, PC | 211 passed, 1 failed: `test_review_l2_a_deactivated_handler`. Its last assertion is replaced (below) and that test passes; the whole set was not run again |
+| `test_shift_handover_2640`, PC | passed |
+| `test_monthly_report_email_2650` | NOT_RUN |
+| wire types, wire ratchet, error contract, backend texts in English, API inventory | pass |
+| request strictness ratchet | it printed its table; the pass line was not seen - run it again |
+| design ratchet, PC, final code | no count above the baseline |
+| `tsc`, `vite build`, runner, first version of the screens (`512bd7f35`) | pass |
+| unit specs, runner, `512bd7f35` | 31 passed, 1 failed: the English words of the statistics were missing from the language pack index (fixed in `6f6aedb29`, not run again) |
+| `layout-alarm-queue-2670` + `layout-alarm-stats-2670`, runner, desktop project, `512bd7f35` | 21 passed, 17 failed: 1 a wrong assertion (a zero inside a date), 16 the fitting of long names and of 375x667 (changed in `6f6aedb29`, not run again) |
+| the same two specs on the tablet and phone projects | NOT_RUN |
+| eslint, lazy tags, unused exports, entry budget | NOT_RUN |
+| the page's older specs, the pixel baselines | NOT_RUN |
+| the full unit run, a device, Home Assistant | NOT_RUN |
+
+**A stage 1 assertion was changed on purpose.** `test_review_l2_a_deactivated_handler` held that the list does not check whether a handler
+can still handle the incident (one query less per row). The queue has to: otherwise an alarm whose handler was deactivated looks handled.
+It is now checked once per person and floor, not once per row.
+
+## 6. Registry lines for the lead (`management/*.json` is not edited here)
+
+- tasks: ALARM-STATS-2670, the operator's alarm procedure stage 2, in progress (server done, screens written, browser rerun open).
+- test catalogue: `tests/test_alarm_stats_2670.py`; `unit-alarm-stats-2670`, `layout-alarm-queue-2670`, `layout-alarm-stats-2670`.
