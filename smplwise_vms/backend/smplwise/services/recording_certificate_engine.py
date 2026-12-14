@@ -22,7 +22,9 @@ import io
 import os
 from typing import Any
 
+from ..count_form import fmt
 from .bill_pdf_engine import ASSET_DIR, FONT_DIR, MAX_PAGES, MAX_PDF_BYTES, RenderRefused, child_main
+from .pdf_shaping import HEBREW
 
 BRAND_FILE = "smplwise-word.png"
 MONTHS = {
@@ -437,7 +439,7 @@ def _draw(model: dict[str, Any], max_pages: int, cap: int = GAP_CAPS[0]) -> Any:
     pdf.set_margins(MARGIN, TOP, MARGIN)
     pdf.set_auto_page_break(True, margin=BOTTOM)
     if rtl:
-        pdf.set_text_shaping(use_shaping_engine=True, direction="rtl", script="hebr", language="heb")
+        pdf.set_text_shaping(**HEBREW)
     width = pdf.w - 2 * MARGIN
     pdf.add_page()
 
@@ -636,7 +638,7 @@ def _draw(model: dict[str, Any], max_pages: int, cap: int = GAP_CAPS[0]) -> Any:
 
     legend()
     if cap < GAP_CAPS[0] and any(len(c["gaps"]) > cap for c in model["cameras"]):
-        text(L["n_gap_cap"].format(n=cap) if cap else L["n_gap_cap0"], 8, GREY, gap=1.5)
+        text(fmt(L["n_gap_cap"], n=cap) if cap else L["n_gap_cap0"], 8, GREY, gap=1.5)
     for c in model["cameras"]:
         notes = camera_notes(c, model, lang)
         gaps = c["gaps"][:cap]
@@ -650,11 +652,11 @@ def _draw(model: dict[str, Any], max_pages: int, cap: int = GAP_CAPS[0]) -> Any:
         title = name_mark(c["name"], lang) + (f' · {c["recorder"]}' if c["recorder"] else "")
         text(title, 10, NAVY, bold=True, h=5)
         strip(c["marks"])
-        text(L["d_numbers"].format(s=c["days_in_service"], c=c["days_checked"], o=c["days_ok"], t=c["days_target_met"], target=c["target_days"]), 8, NAVY)
+        text(fmt(L["d_numbers"], s=c["days_in_service"], c=c["days_checked"], o=c["days_ok"], t=c["days_target_met"], target=c["target_days"]), 8, NAVY)
         oldest = day_text(c["oldest_local"]) if c.get("oldest_local") else L["none"]
-        text(L["d_kept"].format(last=days_num(c["days_kept_last"]), low=days_num(c["days_kept_min"]), oldest=oldest), 8, NAVY)
+        text(fmt(L["d_kept"], last=days_num(c["days_kept_last"]), low=days_num(c["days_kept_min"]), oldest=oldest), 8, NAVY)
         if c["gaps_count"]:
-            text(L["d_gaps"].format(gaps=count_words(c["gaps_count"], "gaps", lang), t=duration(c["gap_s"], lang), l=duration(c["longest_gap_s"], lang)),
+            text(fmt(L["d_gaps"], gaps=count_words(c["gaps_count"], "gaps", lang), t=duration(c["gap_s"], lang), l=duration(c["longest_gap_s"], lang)),
                  8, AMBER)
         else:
             text(L["d_no_gaps"], 8, GREEN if c["days_checked"] else GREY)
@@ -670,13 +672,13 @@ def _draw(model: dict[str, Any], max_pages: int, cap: int = GAP_CAPS[0]) -> Any:
                     grows.append([(day_text(g["day"]), None), (g["start_local"], None), (g["end_local"], None), (duration(g["s"], lang), AMBER)])
             table([L["g_day"], L["g_start"], L["g_end"], L["g_len"]], grows, [1.4, 2.2, 2.2, 1.6])
         if more:
-            text(L["n_more_gaps"].format(n=more), 7.5, GREY)
+            text(fmt(L["n_more_gaps"], n=more), 7.5, GREY)
         pdf.ln(2)
 
     # ---------------------------------------------------------------- how it was checked
     rules = model.get("rules") or {}
     heading(L["s_method"], need=50)
-    for line in L["method"].format(h=f'{int(rules.get("check_hour", 4)):02d}', m=rules.get("gap_min", 30)).split("\n"):
+    for line in fmt(L["method"], h=f'{int(rules.get("check_hour", 4)):02d}', m=rules.get("gap_min", 30)).split("\n"):
         text(f"• {line}", 8.5, NAVY, gap=1.2)
 
     # ---------------------------------------------------------------- the verification block
