@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import crypto from 'node:crypto';
+import { sendTo } from './helpers/one-step-route';
 
 // K11 (the optional TOTP second factor), end to end against tests/fixtures/arx_fake_ha.py (the real backend with the remote
 // channel ON at /arx/, a fake Home Assistant core). Run like evidence-arx-remote.spec.ts: SW_LIVE=1 SW_ARX_FIXTURE=1
@@ -44,11 +45,7 @@ async function device(browser: import('@playwright/test').Browser) {
   const context = await browser.newContext({ serviceWorkers: 'block', locale: 'he-IL', timezoneId: 'Asia/Jerusalem', viewport: { width: 1440, height: 900 },
     extraHTTPHeaders: { 'CF-Connecting-IP': `198.19.${run}.${1 + Math.floor(Math.random() * 250)}` } });
   const page = await context.newPage();
-  await page.route(`${ORIGIN}/auth/**`, async (route) => {
-    const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `${FAKE}${url.pathname}${url.search}` });
-    await route.fulfill({ response });
-  });
+  await sendTo(page, `${ORIGIN}/auth/**`, (asked) => `${FAKE}${asked.pathname}${asked.search}`);
   return { context, page };
 }
 

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ACTION_STATUS_LABEL } from '../src/api/ha';
+import { answerChanged } from './helpers/one-step-route';
 
 // Plan Studio phase 4 (T087) against the running developer backend in real Chrome: the 3D toggle on the live map, the
 // history map and the event page, selection sync, layers, levels, live states through the dev state route, the lamp
@@ -56,13 +57,10 @@ type Bundle = { anchors: { entity: { fresh: boolean } | null }[]; circuit_states
 export async function connectedHa(page: Page, floorId: string, mutate: (b: Bundle) => void = () => undefined) {
   let client: WebSocketRoute | null = null;
   let connected = true;
-  await page.route(`**/api/v1/floors/${floorId}/map*`, async (r) => {
-    const res = await r.fetch();
-    const body = (await res.json()) as Bundle;
+  await answerChanged<Bundle>(page, `**/api/v1/floors/${floorId}/map*`, api, (body) => {
     for (const a of body.anchors) if (a.entity) a.entity.fresh = true;
     for (const c of Object.values(body.circuit_states)) c.fresh = true;
     mutate(body);
-    await r.fulfill({ response: res, json: body });
   });
   await page.routeWebSocket('**/api/v1/ha/ws', (ws) => {
     client = ws;
@@ -379,11 +377,8 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     const cam = `sw-plan-canvas g.marker[data-id="${ids.camAnchor}"]`;
     // offline, as the recorder would report it (the bundle is answered here)
     const mapRoute = `**/api/v1/floors/${ids.floor}/map*`;
-    await page.route(mapRoute, async (r) => {
-      const res = await r.fetch();
-      const body = (await res.json()) as { anchors: { camera: { status: string } | null }[] };
+    await answerChanged<{ anchors: { camera: { status: string } | null }[] }>(page, mapRoute, api, (body) => {
       for (const a of body.anchors) if (a.camera) a.camera.status = 'offline';
-      await r.fulfill({ response: res, json: body });
     });
     await page.goto(`/?design=a#/explore/floors/${ids.floor}`);
     await expect(host.locator(`${cam} polygon.fov.off[data-cov-clipped]`)).toHaveCount(1, { timeout: 30000 });

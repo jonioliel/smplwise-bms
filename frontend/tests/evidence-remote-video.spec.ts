@@ -186,24 +186,18 @@ const FAKE_MEDIA = () => {
 /** The notes about how the stream plays (banner, hint) are off by default (media.video_notices, owner 2026-10-01): these specs assert
  * them, so the installation setting is switched on for the page; `evidence-webrtc-only.spec.ts` covers the default. */
 async function noticesOn(page: Page) {
-  await page.route(/\/api\/v1\/settings(\?.*)?$/, async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    const response = await route.fetch();
-    const body = await response.json();
-    body.settings = { ...(body.settings ?? {}), 'media.video_notices': 'true' };
-    await route.fulfill({ response, json: body });
-  });
+  // the fixture's answers, read once before the page asks (one step: helpers/one-step-route.ts)
+  const body = await (await page.request.get('/api/v1/settings')).json();
+  body.settings = { ...(body.settings ?? {}), 'media.video_notices': 'true' };
+  await page.route(/\/api\/v1\/settings(\?.*)?$/, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: body }) : route.fallback()));
 }
 
 async function remoteMe(page: Page, remote: { profile: 'main' | 'sub'; mse: boolean }) {
   await noticesOn(page);
-  await page.route(/\/api\/v1\/me(\?.*)?$/, async (route) => {
-    const response = await route.fetch();
-    const me = await response.json();
-    me.channel = 'remote';
-    me.remote = { 'remote.policy': 'flag', 'remote.session': 'rolling_90d', 'remote.idle_lock_minutes': 720, 'remote.default_profile': remote.profile, 'remote.mse_fallback': remote.mse ? 'true' : 'false' };
-    await route.fulfill({ response, json: me });
-  });
+  const me = await (await page.request.get('/api/v1/me')).json();
+  me.channel = 'remote';
+  me.remote = { 'remote.policy': 'flag', 'remote.session': 'rolling_90d', 'remote.idle_lock_minutes': 720, 'remote.default_profile': remote.profile, 'remote.mse_fallback': remote.mse ? 'true' : 'false' };
+  await page.route(/\/api\/v1\/me(\?.*)?$/, (route) => route.fulfill({ json: me }));
 }
 
 async function openCamera(page: Page, cameraId: string, rtc: Record<string, RtcMode>) {

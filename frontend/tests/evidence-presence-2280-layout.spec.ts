@@ -50,15 +50,15 @@ test.describe('PRESENCE-2280 layout vs mockup', () => {
       if (p === 'presence/building/history') return json({ rows: 120, oldest: '2026-09-29T08:00:00Z', retention_days: 30, enabled: true });
       return json({ settings });
     });
-    await page.route(new RegExp(`/api/v1/floors/${floor.id}/map`), async (route: Route) => {
-      const res = await route.fetch();
-      const body = await res.json();
-      body.zones = ROOMS.map((r) => ({
-        id: `z_${r.area_id}`, floor_id: floor.id, plan_version_id: body.floor.published_version_id, name: r.name, kind: 'room', polygon: r.poly.map(([x, y]) => ({ x, y })), color: '#4f7cff', source: 'manual',
-        searchable: true, label_pos: 'auto', area_id: r.area_id, revision: 1, created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z',
-      }));
-      await route.fulfill({ response: res, body: JSON.stringify(body), headers: { ...res.headers(), 'content-length': '' } });
-    });
+    // the plan's own answer, read once before the page asks, with the rooms of this spec (one step: helpers/one-step-route.ts)
+    const asked = await request.get(`/api/v1/floors/${floor.id}/map`);
+    expect(asked.ok()).toBe(true);
+    const map = await asked.json();
+    map.zones = ROOMS.map((r) => ({
+      id: `z_${r.area_id}`, floor_id: floor.id, plan_version_id: map.floor.published_version_id, name: r.name, kind: 'room', polygon: r.poly.map(([x, y]) => ({ x, y })), color: '#4f7cff', source: 'manual',
+      searchable: true, label_pos: 'auto', area_id: r.area_id, revision: 1, created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z',
+    }));
+    await page.route(new RegExp(`/api/v1/floors/${floor.id}/map`), (route: Route) => route.fulfill({ json: map }));
     return { floorId: floor.id as string, puts, sensors };
   }
 
