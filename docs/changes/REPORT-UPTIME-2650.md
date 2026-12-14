@@ -3,6 +3,31 @@
 Branch `pilot/REPORT-UPTIME-2650` from `release/2641-all` (`b7f874d92`). Not merged. No migration, no new setting, no new screen.
 It should be installed before 1 January, when the December reports go out.
 
+## State and next step (14.12, stopped for the weekly quota)
+
+**Stands, pushed, code complete:** sections 1-2 (a recorder's outage counts for its cameras) and section 2.1 (the faults section reads the same
+outages through one function; the preview says "the whole month" only when it was measured).
+
+| What was run | Result |
+|---|---|
+| sections 1-2, commit `eb8588788`: backend 20 files, unit, browser on three sizes, static checks, PDF | green on the runner, table in section 3 |
+| section 2.1, red first: the 8 new or changed backend tests on the code before it | PC: 6 failed, 2 passed (those two cases were right already) |
+| section 2.1, commit `95f749789`: `test_report_uptime_2650.py` | PC: 24 passed |
+| `test_monthly_report_email_2650.py` | PC: 27 passed, 1 skipped |
+| `test_insight215_report.py` | PC: 12 passed, 2 failed: the PDF child has no fpdf2 on this PC (known, passed on the runner at `eb8588788`) |
+
+**NOT_RUN for section 2.1:** everything on the runner (backend 20 files, tsc, eslint, build, unit, browser) and the new browser test in any form, red or
+green. So the frontend part of 2.1 is not compiled or tested yet; do not merge it before that.
+
+**Next step.** One job for all of it waits in the runner's slot queue and runs by itself: first the new browser test on the released UI (must fail,
+`red.txt`), then the rest (must pass). Read it:
+
+    bash C:/cloude/smplwisebms/private/handoff-package/scripts-2026-12-14/r.sh 'cd ~/work/REPORT-UPTIME-2650-out; ls jb.done; tail -n 4 red.txt be.txt unit.txt evid.txt; grep -E "^==|^exit" static-be.txt static-fe.txt'
+
+No `jb.done` and nothing queued: start it again in `~/work` with `setsid nohup ./slotb.sh bash REPORT-UPTIME-2650-out/ja.sh > /dev/null 2>&1 &`. Green: put the numbers
+into section 3, remove this section, then remove the runner's worktree `~/work/REPORT-UPTIME-2650` (first the link `frontend/node_modules`, with `rm`) and
+`~/work/REPORT-UPTIME-2650-out`.
+
 ## 1. The fault
 
 "Camera and recorder availability" in the monthly building report read two alerts: `camera.offline` and `recorder.unreachable`. A recorder
@@ -35,6 +60,17 @@ Two more faults in the same numbers:
   its words with the PDF's in both languages.
 - The PDF's figure "Down time" is the sum over all cameras. It now says so ("Down time, all cameras together"): eight hours of one recorder
   with 16 cameras are 128 camera hours.
+
+### 2.1 Added after the first review (the lead's request: they affect the December report too)
+
+- **"Camera and recording health", the faults section** (`building_report.cameras`), read `camera.*` and `recorder.*` rows one by one. An outage
+  of the first recorder told by `nvr.offline` was missing: with nothing else in the month the report said "There were no camera or recorder
+  faults this month". One whose named row the upgrade closed ended at that minute. Both sections now read the disconnection alerts through
+  one function (`building_report_extra.disconnections`), so an outage is counted once in each, with the same minutes. Every other alert of
+  a camera or a recorder (a disk, a clock, a picture) is counted as before. Two recorders that are down at the same time are two faults.
+- **The preview said "the whole month"** also when the notifications reach back only to a part of it. It now has the PDF's two sentences,
+  and writes the day the measurement began as the PDF does (12.09.2026; it was day, month and hour). The test that compares the two packs covers
+  these sentences too.
 
 ## 3. Checks
 
@@ -77,17 +113,24 @@ NOT_RUN: a release gate on this branch, a real site's data, the add-on, a real m
 
 ## 6. Found on the way, not changed
 
-- "Camera faults", the section beside this one (`building_report.cameras`), reads `camera.*` and `recorder.*` only. An outage of the first
-  recorder told by `nvr.offline` is missing there. With 2.64.1 the recorder is announced by `recorder.unreachable`, so this concerns December.
-  Adding the source alone would list the fault twice for a month with the double rows; it needs the same merging.
-- The preview's sentence for a month without a fault says "the whole month" also when the measurement began later; the PDF tells the two
-  apart (`up_all_full_from`). The line above it does give the date.
+- `nvr.storage` (a disk fault from the first recorder's own events) is not in the faults section, which reads `camera.*` and `recorder.*`.
+  `recorder.disk`, from the health monitor, can describe the same fault, so adding it needs a rule that counts the two once.
+- The faults section has no "measured from" line. It reads the same notifications, which are deleted `retention_days` (30 by default) after they
+  ended, so faults of the first day of a 31-day month can be missing from a report made on the 1st.
+
+### Decided, a row of its own later
+
+A reader of the building report from whom a camera is denied still gets the **recording section** of the report (screen, PDF, monthly e-mail) and
+`GET /recording-proof`, `/recording-proof/month` with that camera's name, gaps and days. REPORTS-ACCESS-2660 closed this for the recording
+certificates only (one signed document about every camera: refused, 403 `camera_denied`). The recommendation, accepted by the lead on 14.12: the
+same rule for the rest; the building report leaves the section out with the reason "no permission", which it already knows how to say. Not built
+here: other rows own those files.
 
 ## 7. For the lead
 
 Registry, `management/tasks.json`: `REPORT-UPTIME-2650` - "Monthly report: a recorder's outage counts for its cameras; nvr.offline and
 superseded rows are one outage; the note names the waiting times that are set". `management/test_catalog.json`:
-`smplwise_vms/backend/tests/test_report_uptime_2650.py` (17 tests) and `frontend/tests/evidence-insights.spec.ts` (one test added).
+`smplwise_vms/backend/tests/test_report_uptime_2650.py` (24 tests) and `frontend/tests/evidence-insights.spec.ts` (two tests added).
 
 Changelog, Hebrew: "בדוח המבנה החודשי: כשמקליט לא היה זמין, גם המצלמות שלו נספרות כלא זמינות (עד עכשיו הן הופיעו עם 100%). ההפסקה עצמה נספרת פעם אחת, וההערה מתחת לטבלה מציינת
 את זמני ההמתנה שמוגדרים באתר." English: "Monthly building report: while a recorder was unavailable its cameras count as unavailable too (until now they were shown at
