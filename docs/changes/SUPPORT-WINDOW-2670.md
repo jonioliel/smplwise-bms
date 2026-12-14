@@ -9,7 +9,7 @@ A site's manager gives an installer access for two hours, a day or a week, and i
 | Stage | State |
 | --- | --- |
 | 1 Design (this page) | written |
-| 2 Server with tests | written, pushed; its own test file was not seen green as a whole yet |
+| 2 Server with tests | written, pushed; its own test file is green (39 of 39); the neighbouring tests have not finished |
 | 3 Screen | written, pushed; never compiled, linted, built or opened in a browser |
 
 Branch `pilot/SUPPORT-WINDOW-2670`, base `release/2641-all` (b7f874d92). Row for a January version, not for 2.64.1. Migration 0241.
@@ -21,14 +21,17 @@ What was run, with its result:
   screen's address, a phone's token) were counted as leaks by the test - the test now compares them with an anonymous caller; (b) the test
   listed no sockets - it now takes them from the routers; (c) a wrong address in the test; (d) two running-picture tests: the fake relay
   ended at once, because the helper class makes `asyncio.sleep` return immediately; (e) a window that a *request* had already seen as over
-  was not picked up by the closer - a real fault, corrected (`worker_due`, the `written` mark). After the corrections the whole file was
-  started again and had not finished when this was written.
+  was not picked up by the closer - a real fault, corrected (`worker_due`, the `written` mark). After the corrections the
+  whole file ran again on the PC: **39 of 39 passed** (23:34).
 - Migration 0241 against an in-memory database: runs twice; a second open window, an extension, a widening and a reopening are refused.
 
-NOT_RUN: the neighbouring backend tests, the type check, eslint, the build, the bundle budget, both new front-end specs, pictures on any
+Queued on the runner at 23:35 and left to run by themselves (read `~/work/SUPPORT-WINDOW-2670-out/log.txt` first; no line there = not run):
+55 backend test files (job `be:n1`), and the type check, build, static checks, unit specs and the evidence spec on three sizes.
+
+NOT_RUN when this was written: the neighbouring backend tests, the type check, eslint, the build, the bundle budget, both new front-end specs, pictures on any
 size, pixel baselines.
 
-Exact next commands (the runner script is in place: `~/work/sw2670_job.sh`; it makes the worktree `~/work/SUPPORT-WINDOW-2670`, results in
+Exact next commands, if the queued jobs left no result (the runner script is in place: `~/work/sw2670_job.sh`; it makes the worktree `~/work/SUPPORT-WINDOW-2670`, results in
 `~/work/SUPPORT-WINDOW-2670-out/log.txt`):
 
 1. `~/work/slotb.sh ~/work/sw2670_job.sh sync be:n2:test_support_window_2670,test_local_identity,test_local_auth_inventory,test_remote_access,test_backup,test_rbac,test_home_interface,test_migrations,test_singletons_registered,test_wire_route_coverage_2460,test_wire_ratchet_2480,test_error_contract_inventory_2490,test_i18n_backend_2490,test_plan_routes_unique,test_router_sql_ratchet_2620`
@@ -123,5 +126,4 @@ What the independent security review must look at first:
 
 ## 7. Tests
 
-See "State and next step": 33 of 39 of the new server tests passed in the only complete run, before the corrections. Everything else is
-NOT_RUN.
+See "State and next step": `tests/test_support_window_2670.py` 39 of 39 passed on the PC. Everything else is NOT_RUN.
