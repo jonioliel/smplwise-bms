@@ -79,7 +79,53 @@ and half of the page itself has to be starved, not half of the tiles judged so f
 
 ## Tests
 
-(filled below with the real results)
+All streams are synthetic: `tests/helpers/decode-media.ts` plays a drawn picture and a device that decodes a set number of tiles at once.
+The page's clock is driven by the spec, so "an hour" is an hour of the page's time. Run on the test runner, without retries, on the
+build of `4a28ac429`; the commits after it change only specs and this note.
+
+New specs:
+
+| spec | result |
+|---|---|
+| `unit-kiosk-wall-2641` (32 tests), with `unit-wall-perf-2640` and `unit-wall-logic` | 104 passed |
+| `evidence-kiosk-wall-2641`, three projects | 23 passed (desktop 15, tablet 4, phone 4), 22 skipped: the wall display and the long run are desktop only |
+
+Each review fix has a test that fails without it. "Before" is the reviewed source (`f329ee76a`), except where the table says otherwise:
+
+| fix | test | before |
+|---|---|---|
+| 1 a late answer | a picture still on its way when the page turned | failed: the old camera's picture under camera 5 |
+| 2 a failed refresh | pictures that come and fail in turn | failed: 14 pictures held, 2 allowed |
+| 3 a small page | four unit tests (pages of 12, 12 and 5) | failed |
+| 4 who keeps its stream | an open alert behind "+1"; a camera without video | both failed |
+| 5 old complaints | two unit tests (the picture frame, the night) | both failed |
+| reused `<img>` | a page turned while the pictures are slow, by the painted pixels | failed: the old picture still painted |
+| slow or short | ten tiles judged of a page of 48 | failed |
+| a camera away for ten minutes | it comes back by itself | failed |
+| the still of another camera (`f329ee76a`) | a refreshed still starts over when the page turns | failed on the tile of `a08410a44` |
+
+The unit tests of "before" ran with an empty `sized()` added to the old source, because the old one has no such method.
+The slow-device tests for a page of 12 pass on the old source too; they are there to answer the question, not to prove a fix.
+
+Existing specs, unchanged:
+
+| specs | result |
+|---|---|
+| wall, camera wall and kiosk evidence (`evidence-camwall-*`, `evidence-wall-*`, `evidence-wall`, `evidence-kiosk*`, `evidence-mobile-wall-kiosk`, `evidence-medium-rest-2540`, `evidence-multi-nvr`, `evidence-video-*`), three projects | 346 passed, 518 skipped, 0 failed |
+| of these `evidence-wall-perf-2640` (the main wall) | 6 passed on desktop; the spec skips itself on tablet and phone, and its screenshot test |
+| pixel and layout (`pixel-home-fb-2431`, `pixel-home-next-2500`, `pixel-medium-rest-2540`, `pixel-skin-qa-2403`, `pixel-wall-followups-2390`, `pixel-wall-plan`, `layout-dropdown-fit`, `layout-skin-qa-2403`, `layout-wall-plan`), three projects | 146 passed, 259 skipped, 0 failed; no baseline changed |
+| 99 unit specs that name a changed file or the texts | 1069 passed, 6 skipped, 3 failed and 9 not run: those three specs read `docs/`, which was missing in the runner's trimmed checkout. With `docs/` back: 17 passed |
+
+Nothing piles up (15 s pages on a short device; open connections, connections made, timers, listeners, pictures held), start to end:
+
+| screen | page time | open | made | timers | listeners | pictures |
+|---|---|---|---|---|---|---|
+| kiosk wall, 12 tiles | 60 min | 8 to 8 | 88 to 2080 | 25 to 25 | 95 to 95 | 0 to 0 |
+| wall display, 6 tiles | 60 min | 4 to 4 | 44 to 1036 | 16 to 16 | 74 to 74 | 0 to 0 |
+
+Static: tsc (tests and scripts) 0 errors, eslint 0, bundle budget OK, unused exports OK, design ratchet OK, spec wait lint 0 findings.
+
+NOT_RUN: the full unit and evidence suites, the backend suite (no backend file changed), a release gate.
 
 ## Open questions (the recommended option is built)
 
