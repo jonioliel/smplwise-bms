@@ -208,6 +208,52 @@ test.describe('insights - the building report', () => {
     await expect(page.locator('[data-sec="generator"] [data-gen-alerts]')).toBeVisible();
   });
 
+  test('REPORTS-FLAKES-2641: an English report on a Hebrew page speaks English, and Hebrew again after switching back', async ({ page }) => {
+    await install(page);
+    await page.goto(url('/tickets/reports/building'));
+    const doc = page.locator('[data-report-doc]');
+    const heads = page.locator('[data-sec="recording"] th');
+    await expect(doc).toHaveAttribute('data-lang', 'he');
+    await expect(heads.first()).toHaveText('מצלמה');
+    await page.locator('[data-lang="en"]').click();
+    await expect(doc).toHaveAttribute('data-lang', 'en');
+    await expect(heads.first()).toHaveText('Camera');
+    await expect(page.locator('[data-sec="recording"]')).toContainText('Days kept');
+    // every section's title and column heads, not only the new one's (the rows carry the building's own names)
+    const words = await doc.evaluate((d) => {
+      const out: string[] = [];
+      const walk = (n: Element | ShadowRoot) => {
+        for (const c of Array.from(n.children)) {
+          if (c.matches('th, h2, h3, h4')) out.push((c.textContent ?? '').trim());
+          if (c.shadowRoot) walk(c.shadowRoot);
+          walk(c);
+        }
+      };
+      walk(d);
+      return out;
+    });
+    expect(words.length).toBeGreaterThan(20);
+    expect(words.filter((w) => /[\u0590-\u05ff]/.test(w))).toEqual([]);
+    // the longer English words stay inside the section too
+    const cut = await page.locator('[data-sec="recording"]').evaluate((s) => {
+      const o = s.getBoundingClientRect();
+      let worst = 0;
+      const walk = (n: Element | ShadowRoot) => {
+        for (const c of Array.from(n.children)) {
+          const r = c.getBoundingClientRect();
+          if (r.width) worst = Math.max(worst, r.right - o.right, o.left - r.left);
+          if (c.shadowRoot) walk(c.shadowRoot);
+          walk(c);
+        }
+      };
+      walk(s);
+      return worst;
+    });
+    expect(cut).toBeLessThanOrEqual(1);
+    await page.locator('[data-lang="he"]').click();
+    await expect(heads.first()).toHaveText('מצלמה');
+  });
+
   test('preview, picker, omitted list, language and PDF', async ({ page }) => {
     const m = await install(page);
     await page.goto(url('/tickets/reports/building'));
