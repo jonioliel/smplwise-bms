@@ -837,6 +837,14 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
 - **Next:** a targeted re-run, `release_gate2.sh release/2640-all --after gate_release-2640-all_6445dbfa9.json`, on the head with both
   fixes. Test and docs files only changed since `6445dbfa9`, so the UI bundle is not rebuilt.
 
+- **Gate 2640r3 - PASS** (14.12, 13:49-14:00 local, 10 min 34 s) at `8f7e3a2d3`, unit `gate-2640r3.service` (`~/work/r2640g3.sh`), the
+  targeted re-run `--after gate_release-2640-all_6445dbfa9.json`: 0 hard failures, 0 test failures, 0 flaky. Coverage anchor OK (0
+  product source files changed since `6445dbfa9`). It ran 166 of 1,312 backend files (4,460 passed), 47 preview, 3 dev and 1 fixture
+  spec files (949 + 18 + 1 passed), tsc, build, release_check, the static checks and the add-on build; both failures of 2640r2 are
+  among them and passed.
+- **Release decision:** the full gate 2640r2 (81,700 passed, two test-side failures) plus this re-run. Published under the owner's
+  standing approval of 2026-12-12 as `v2.64.0`. The nightly full tier on main covers the files the re-run did not select.
+
 ## 7. NOT_RUN (phase A)
 
 - On the PC: the full backend suite (only section 4's files), the full unit lane (only section 4's specs), the tablet / mobile projects of
