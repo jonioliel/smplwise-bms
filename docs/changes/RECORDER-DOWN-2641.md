@@ -55,9 +55,11 @@ notifications and the cameras' status:
   streams (other cameras each time, every 5 minutes, not while a viewer proved the video less than a minute ago). It reads by stream name; it creates and
   changes no stream. One picture proves the video. **"No live video"** is said only when
   - the video service itself answered with an error. Our own limit (20 s, the same constant as the stills of the product) running out is "not known";
-  - two checks in a row failed, on different streams, or every stream of the recorder was tried;
+  - two checks failed, on different streams and with no proof between them, or every stream of the recorder was tried. The second check is made at the
+    next pass; if that one says nothing about the recorder, the five minutes are back;
   - the failure is the recorder's: a picture of a recorder that does answer comes through. Where no recorder answers (or there is only one), only the
-    service's own statement that it could not open the source counts (its picture converter is not involved then), any other error is "not known";
+    service's own words for a failed connection count (`dial ... i/o timeout`, `connection refused`, `no route to host`, `unreachable`, and not to the
+    service's own address). Any other error is "not known": a stream that runs through ffmpeg (the colour fix) also fails when the converter is slow to start;
   - no viewer received video since the check began. Proofs newer than the start of the check are kept.
 - "No live video from it" is said only when the poller itself found the recorder silent. With only the alarm channel down, one dead camera's failed session
   is not enough for that sentence.
@@ -65,9 +67,12 @@ notifications and the cameras' status:
   The same value drives the notification, the health level and the cameras. A recorder that failed a check is read again within a minute, alone, until it is
   judged, so the minutes hold with a poll interval of 15 minutes too.
 - **An open alert ends only after a check that found the recorder answering.** A restart of Arx is no such check. A recorder that was not read yet since the
-  start is not judged (none of its alerts is closed or repeated), and the first failed check goes on from the start of the open alert: no new grace period,
-  red stays red, and "since" is the outage's start. Before there is new evidence the alert's own words stand: a quiet notice stays quiet, too. The alert
-  of a recorder that was removed or switched off is closed without "it is back".
+  start is not judged (none of its alerts is closed or repeated), and when its first check after the start fails, the outage goes on from the start of the
+  open alert: no new grace period, red stays red, and "since" is the outage's start. Before there is new evidence the alert's own words stand: a quiet
+  notice stays quiet, too. In a running process every silence has its grace period, also while an alert is open because only the alert stream is down.
+- **A recorder nobody reads has no alert.** Switched off or removed: its alerts are closed at once, without "it is back", its readings are forgotten, the
+  summary says nothing about it, and the monitor opens nothing new (before: a new critical alert every 30 s until the next full poll). A recorder whose
+  connection cannot be built (an unreadable password): the same for its alerts, and its card says "not known". "Not read yet" and the poller use one list.
 - **One outage, one alert, also after the update**: 2.63.2 could leave two rows open for the first recorder. The more severe one stays (then the one
   somebody acknowledged, then the one with the name), with the recorder's name and the earlier start; the other is closed silently.
 - **Every recorder by name**: items `nvr_down_<id>` (error) and `nvr_api_<id>` (warning) for the further recorders; `nvr` / `nvr_api` of the first one
@@ -78,10 +83,13 @@ notifications and the cameras' status:
   the API is still silent, also after a restart, or from the first channel reading when the recorder answers; a discovery is asked for then. Cameras
   with a stream address of their own, and cameras a discovery still sees, are left alone. Open camera alerts stay open. No camera change has a push of its
   own in the product: the open walls and the kiosk read the camera list once a minute, and see it there.
-- **Notifications**: `recorder.unreachable` is the one announcement: it names the recorder, rises (and is sent again) when the verdict gets worse, and
-  closes with the existing recovery notice. `nvr.offline` is held back while it is open, and carries the recorder's name when it does fire (the
+- **Notifications**: `recorder.unreachable` is the one announcement: it names the recorder, rises (and is sent again) when the verdict gets worse - at once
+  when a check found it, after the policy's own hold (2 minutes) when the video is only not known any more or the video service is down - and closes with
+  the existing recovery notice. A better verdict changes the text silently, and only on evidence. `nvr.offline` is held back while it is open, and carries the recorder's name when it does fire (the
   per-recorder source switched off). The two nameless `system.health` notices about the same silence ("does not answer queries", "no events arrive") are
   held back too while that source is on.
+- **Partners**: a row that is closed silently (the merge of the two rows, a recorder that was switched off) is silent for people only. The partner webhook
+  gets its `resolved` for that row as for any other.
 - **Module health**: a check that was not made in this request shows the last known state of the pollers, or "not known", and is not judged. A state
   nothing confirmed for 30 minutes is "not known".
 - Frontend: the recorder card says "disconnected" / "not answering" with the whole verdict and the time it began; the new threshold field; the neutral
@@ -94,8 +102,33 @@ notifications and the cameras' status:
   because of its length. The "check now" button no longer waits for the video checks; the poller makes them.
 - A dead recorder whose streams are all being watched: the video service may keep a new request waiting instead of answering with an error. Then the
   verdict stays "not known" (orange, a normal alert; the cameras become `unknown` after an hour). Not checked with a real video service.
-- A recorder that comes back for one check and fails again within the two minutes in which its alert is still open: the same outage goes on, with no
-  new grace period.
+- A recorder that comes back for one check and fails again within the two minutes in which its alert is still open: the alert stays open, with no recovery
+  and no second announcement, and health shows the new silence orange for its grace period.
+- The same for a first recorder that is red because its alert stream is down: when its API falls silent too, health is orange during the grace period and
+  red again after it. The alert stays open all the time.
+- A site with one recorder whose streams run through ffmpeg (the colour fix): if the video service reports a dead recorder only in the converter's words,
+  the verdict stays "not known" (orange, a normal alert), never "disconnected".
+
+### To check in the lab (NOT_RUN: nothing here was tried against a real go2rtc)
+
+The error words and times the rules expect come from what the product already knew about the video service (`services/live_diag.py`), from the review and
+from a fake; nobody saw them on a running one in this row. Read only; `<g>` is the video service, `<id>` the recorder.
+Taking a recorder off the network needs the owner's approval; a recorder that is down anyway serves as well.
+
+1. Which kind of stream it is (prints one word, the full answer holds addresses: `rtsp` is a plain stream, `ffmpeg` or `exec` runs through the converter):
+   `curl -s "http://<g>:1984/api/streams?src=smplwise_<id>_ch1_sub" | jq -r '.producers[] | .source // .url' | cut -d: -f1`
+2. The picture request of the check:
+   `curl -s -m 40 -o f.bin -w '%{http_code} %{time_total}\n' "http://<g>:1984/api/frame.jpeg?src=smplwise_<id>_ch1_sub"`, and when it is not 200:
+   `head -c 300 f.bin | sed -E 's/[0-9]+(\.[0-9]+){3}/<ip>/g'`
+
+| case | expected |
+|---|---|
+| a recorder that answers | `200`, a JPEG |
+| a recorder off the network, a plain `rtsp` stream | `500` in less than 20 s, `streams: dial tcp <ip>:554: i/o timeout` or `... no route to host` |
+| the same recorder, a stream with the colour fix (`ffmpeg`) | `500` with the converter's words (`exec ...`); write them down |
+| the same recorder, while a live tile of the same stream is open | as the second row; if the request waits until our 20 s instead, the verdict is "not known" |
+
+A different text or more than 20 s in the second row is safe (a site with one recorder stays orange), and `_NO_CONNECTION` in `services/video_evidence.py` gets the missing words.
 
 ## 3a. The independent review (FIX-FIRST on `3fa679a37`)
 
@@ -111,13 +144,27 @@ notifications and the cameras' status:
 | 9 | a backward clock step | readings and proofs from the future are no evidence; the outage keeps its length |
 | 10 | a second outage waited for its first picture check | the recovery resets it |
 
+### The second look (delta at `deadde3f6`)
+
+| # | finding | change |
+|---|---|---|
+| N1 | switching off a dead recorder closed its alert and opened a new one every 30 s until the next full poll | `switched_off`, `close_gone` forgets the readings, `outage`, `health_tick`, the summary |
+| N2 | one failed check followed by "not known" ones: asked for pictures every minute for the whole outage | `pending` is the last check only |
+| N3 | no grace period whenever an alert was open | `_recall` only before the first check of the process |
+| N4 | "not read yet" and the poller used different lists: a recorder without a usable connection kept its alerts for ever | `_connections`, `_unread`, `unwatched`; its card is "not known" |
+| N5 | a quiet notice did not get louder on "not known" / "nothing can tell" | `_raise_open` |
+| - | the converter's start-up timeout counted as the recorder's when no recorder answers | `_NO_CONNECTION` |
+
 ## 4. Checks
 
 | check | where | result |
 |---|---|---|
 | `tests/test_recorder_down_2641.py`, the first two tests on the code of `v2.64.0` | PC | 2 FAILED, as intended: the site's false sentence; nothing said about a second dead recorder |
 | the same file with the tests of the review round, on the reviewed code `3fa679a37` | runner | 27 FAILED, 23 passed, as intended (list below) |
-| the same file (50 tests) on the new code | runner | PASS |
+| the same file (50 tests) at `deadde3f6` | runner | PASS |
+| the same file with the tests of the second look, on `deadde3f6` | runner | 15 FAILED, 55 passed, as intended (list below) |
+| the same file (70 tests) on the new code | runner | PASS |
+| the 57 backend files below and `test_multi_nvr`, `test_multi_nvr_live` at `3eadd57ab` | runner | PASS: 1331 tests, 0 failed (no code changed after it) |
 | 53 backend test files around the change (health, recorder health, notifications, media, Provision, readiness, self-heal, wire, i18n) and 4 more (owned streams, Frigate login, recording proof, camera image health) at `780052f70` | runner | PASS: 1281 tests, 0 failed (after it only a docstring of the product code and two tests of the new file changed; that file was run again: 50 passed) |
 | `ruff check smplwise` and the new test file | PC | clean |
 | `scripts/gen_wire_types.py --check` | PC | no difference |
@@ -140,6 +187,18 @@ Failed on `3fa679a37` and pass now, by finding:
 - 4: `test_a_restart_ends_no_other_alert_of_a_recorder_either`; 6: `test_a_long_poll_interval_does_not_stretch_the_minutes`; 7: `test_the_manual_check_does_not_wait_for_pictures`,
   `test_a_pass_that_took_long_keeps_its_own_readings`; 8: `test_an_old_connected_is_not_shown_as_a_state`; 9: `test_the_wall_clock_goes_back_during_an_outage`;
   10: `test_a_second_outage_gets_its_first_picture_check_at_once`
+
+Failed on `deadde3f6` and pass now:
+
+- N1: `test_switching_off_a_dead_recorder_ends_its_alert_and_opens_no_new_one` (first and third recorder, disabled and removed): in five minutes of the
+  monitor without a poll there were 15 more announcements for the first recorder and 5 for the third one
+- N2: `test_one_failed_check_does_not_hurry_the_poller_for_the_whole_outage`
+- N3: `test_a_short_silence_while_only_the_alert_stream_is_down_has_its_grace_period`
+- N4: `test_a_recorder_whose_connection_cannot_be_built_is_not_known` (first and third recorder, no adapter and no password)
+- N5: `test_a_quiet_notice_gets_louder_when_its_video_is_not_known_any_more` (not known, nothing can tell)
+- the converter: `test_when_no_recorder_answers_only_a_failed_connection_is_the_recorders` (3 of its 8 texts; the others are right in both)
+
+`test_the_alert_channel_dies_first_and_the_recorder_after_it` was changed with N3: it opens the alert through the product now, and the grace period applies.
 
 `test_the_poller_thread_asks_how_long_to_wait_after_each_pass` is a test of a new parameter: it fails there because the parameter does not exist.
 
