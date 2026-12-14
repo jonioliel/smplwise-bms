@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import '../components/sw-button';
@@ -17,6 +17,7 @@ import {
   createProcedure, listProcedures, removeProcedure, updateProcedure,
   type ProcedureDraft, type ProcedureList, type ProcedureTemplate,
 } from '../api/incidents';
+import { PHONE_MQ } from '../design/mobile-polish-css';
 import { it, itn } from '../i18n/incidents';
 import { draftProblem, toDraft } from './procedure-logic';
 
@@ -79,7 +80,7 @@ export class IncidentProceduresEditor extends LitElement {
     .acts .sp { flex: 1; }
     .toast { position: fixed; inset-block-end: var(--sw-s-5); inset-inline: 0; margin-inline: auto; inline-size: max-content; max-inline-size: 90vw; background: var(--sw-toast-bg); color: var(--sw-toast-text);
       border-radius: var(--sw-r-pill); padding: var(--sw-s-2) var(--sw-s-4); z-index: var(--sw-z-toast); box-shadow: var(--sw-shadow-2); }
-    @media (max-width: 767px) { .contact { grid-template-columns: minmax(0, 1fr); } .card { padding-inline: var(--sw-s-3); } }
+    @media ${unsafeCSS(PHONE_MQ)} { .contact { grid-template-columns: minmax(0, 1fr); } .card { padding-inline: var(--sw-s-3); } }
   `;
 
   connectedCallback() {
