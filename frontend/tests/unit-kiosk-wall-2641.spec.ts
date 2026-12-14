@@ -87,6 +87,20 @@ test.describe('turn: a page that leaves before its tiles could say anything', ()
     for (let i = 1; i <= 40; i++) expect(big.turn(seenAll(wall.slice(0, 10), 1), new Set(wall), i * 15000)).toBeNull();
     expect(big.active).toBe(false);
   });
+  test('streams that fail (online, no video) are not waited for: the page is up when four fifths of the others play; half of the whole page has to be starved still', () => {
+    const live = ids(12);
+    const leave = (s: DecodeShortage, dead: number, i: number, failing = new Set(live.slice(0, dead))) => s.turn(seenAll(live.slice(dead), 1), new Set(live), i * 15000, failing);
+    for (const dead of [3, 6]) {
+      const s = new DecodeShortage(AFRESH_MS);
+      expect([dead, ...[1, 2, 3].map((i) => leave(s, dead, i))]).toEqual([dead, null, null, 'lean']);
+    }
+    // seven of twelve fail: the five that play are less than half of the page
+    const s = new DecodeShortage(AFRESH_MS);
+    for (let i = 1; i <= 40; i++) expect(leave(s, 7, i)).toBeNull();
+    // a stream that is only slow is still waited for
+    const slow = new DecodeShortage(AFRESH_MS);
+    for (let i = 1; i <= 40; i++) expect(leave(slow, 3, i, new Set())).toBeNull();
+  });
   test('a tile that said so and is reconnecting at the turn (a frozen MSE tile) counts as having said so', () => {
     const s = new DecodeShortage(AFRESH_MS);
     const live = ids(6);
@@ -393,5 +407,10 @@ test.describe('liveOrder: who keeps its stream on the wall display', () => {
   });
   test('a camera without video is not in it, an alert of its own or not', () => {
     expect(liveOrder(ids(6), [alert('1', 'alert', 'c2')], new Set(), (id) => id === 'c2' || id === 'c3')).toEqual(['c1', 'c4', 'c5', 'c6']);
+  });
+  test('a camera that was lost a moment ago comes last, also with an open alert, until it has proved itself', () => {
+    const recent = (id: string) => id === 'c2';
+    expect(liveOrder(ids(6), [], new Set(), none, recent)).toEqual(['c1', 'c3', 'c4', 'c5', 'c6', 'c2']);
+    expect(liveOrder(ids(6), [alert('1', 'alert', 'c2'), alert('2', 'alert', 'c5')], new Set(), none, recent)).toEqual(['c5', 'c1', 'c3', 'c4', 'c6', 'c2']);
   });
 });

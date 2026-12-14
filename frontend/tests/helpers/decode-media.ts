@@ -20,6 +20,9 @@ const FAKE_MEDIA = ([capacity, dead]: [number, string[]]) => {
   const w = window as unknown as Record<string, unknown>;
   w.__capacity = capacity;
   w.__dead = dead;
+  w.__flaky = [] as string[];
+  const asked: Record<string, number> = {};
+  w.__asked = asked;
   const RealWS = window.WebSocket;
   class FakeLive {
     readyState = 0;
@@ -29,6 +32,8 @@ const FAKE_MEDIA = ([capacity, dead]: [number, string[]]) => {
     onclose: ((e: CloseEvent) => void) | null = null;
     onerror: ((e: Event) => void) | null = null;
     constructor(url: string) {
+      const cam = /\/media\/live\/([^/]+)\//.exec(url)?.[1] ?? '';
+      asked[cam] = (asked[cam] ?? 0) + 1;
       setTimeout(() => {
         if (this.readyState === 3) return;
         if ((w.__dead as string[]).some((id) => url.includes(`/media/live/${id}/`))) {
@@ -39,6 +44,13 @@ const FAKE_MEDIA = ([capacity, dead]: [number, string[]]) => {
         }
         this.readyState = 1;
         this.onopen?.(new Event('open'));
+        if ((w.__flaky as string[]).includes(cam)) {
+          setTimeout(() => {
+            if (this.readyState !== 1) return;
+            this.readyState = 3;
+            this.onclose?.(new CloseEvent('close', { code: 1006 }));
+          }, 5000);
+        }
       }, 20);
     }
     send(data: string) {
@@ -199,6 +211,12 @@ export const setCapacity = (page: Page, n: number): Promise<void> => page.evalua
 
 /** The cameras whose live socket is refused from now on (one that plays already goes on). */
 export const setDead = (page: Page, ids: string[]): Promise<void> => page.evaluate((v) => void ((window as unknown as { __dead: string[] }).__dead = v), ids);
+
+/** The cameras whose stream plays for about five seconds from now on and then drops, every time. */
+export const setFlaky = (page: Page, ids: string[]): Promise<void> => page.evaluate((v) => void ((window as unknown as { __flaky: string[] }).__flaky = v), ids);
+
+/** How many live sockets were opened for a camera so far (each one that reaches the server is a live session there). */
+export const asked = (page: Page, id: string): Promise<number> => page.evaluate((v) => (window as unknown as { __asked: Record<string, number> }).__asked[v] ?? 0, id);
 
 /** The page's time passes, `step` of it at a time; between two steps the browser gets a moment of its own (a video element starts in
  * real time, a mocked answer arrives). */
