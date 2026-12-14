@@ -362,7 +362,9 @@ def test_rule_alerts_are_notifications_folded_and_acknowledged_both_ways(w, fake
     assert got["state"] == "resolved" and got["acked_by_display"], "a rule alert cannot tell when it ends: the acknowledge closes it"
     # and the other way round
     f3 = _fire(w.app, _event(w.app, "e3", w.cam))
-    nid = w.inbox("ops2")[0]["id"]
+    # the open one: the inbox orders by whole seconds and then by a random id, so in a fast run the acknowledged one can stand first
+    nid, = [x["id"] for x in w.inbox("ops2") if x["state"] != "resolved"]
+    assert nid != row["id"]
     assert w.c.post(f"{API}/notifications/{nid}/ack", headers=as_user("ops2")).status_code == 200
     with w.db.connection(mode="read") as conn:
         acked = conn.execute("SELECT acked_at FROM rule_alerts WHERE notification_id = ?", (nid,)).fetchall()
