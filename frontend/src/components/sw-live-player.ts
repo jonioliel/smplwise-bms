@@ -371,6 +371,9 @@ export class SwLivePlayer extends LitElement {
   private tryCam = '';
   private tryFrom = 0;
   private accepted = false;
+  /** the steps this walk opened: the way back to the main twin (trySubFallback) is taken once a walk - a camera that sends nothing at all
+   * otherwise went round from main to sub and back to main for ever, without any wait between two walks */
+  private walked = new Set<string>();
   private unsubWait?: () => void;
   /** HEALTH-GO2RTC-2430: the video service itself is down - one message, no own retry timer; the shared watch (api/video-service)
    * re-checks on a backoff to 60 s and this tile reconnects when it reports the recovery */
@@ -1127,6 +1130,7 @@ export class SwLivePlayer extends LitElement {
     this.disconnect();
     this.tryCam = this.cameraId;
     if (!this.walkRestart) this.tryFrom = performance.now();
+    this.walked.clear();
     this.step = 0;
     this.wallMseFirst = this.fastFallback && this.mode === 'auto' && webrtcUnreachable();
     this.decodeFailed = false;
@@ -1225,7 +1229,7 @@ export class SwLivePlayer extends LitElement {
     const ladder = this.laddered ? this.steps() : this.chain;
     const current = this.currentStep ?? this.lanStep;
     const alt = subFallbackStep(ladder, current);
-    if (!alt) return false;
+    if (!alt || this.walked.has(badgeLabel(alt))) return false;
     const why: SubFallbackReason = this.failKind || 'sub_connect';
     noteSubDown(this.cameraId);
     this.fallbackWhy = why;
@@ -1361,6 +1365,7 @@ export class SwLivePlayer extends LitElement {
     this.hevcRtc = false;
     this.mseMediaSeen = false;
     const step = this.currentStep ?? this.lanStep;
+    if (step) this.walked.add(badgeLabel(step));
     // a chain-less `auto` live source (a Home Assistant camera on its own relay path) starts on MSE while this tab
     // remembers WebRTC as unreachable (owner 2026-10-05), like a chained camera does
     const mseNow = preferMse || (!step && !this.wsUrl && this.mode === 'auto' && webrtcUnreachable());
@@ -1783,6 +1788,7 @@ export class SwLivePlayer extends LitElement {
 
   private retryWalk() {
     this.tryFrom = performance.now();
+    this.walked.clear();
     this.noteSubRemembered(); // VIDEO-SUB-FALLBACK-2402: a sub stream found dead meanwhile is not tried again on the reconnect
     if (this.laddered) {
       // VIDEO-TRANSPORT-2400: a plan restarts from the step that played last (lab audit: it restarted on WebRTC every time)
@@ -2559,6 +2565,7 @@ export class SwLivePlayer extends LitElement {
     this.stopFirstFrameWatch?.();
     this.needsTap = false;
     this.attempts = 0;
+    this.walked.clear();
     if (this.cameraId) liveWaits.played(this.cameraId);
     this.status = 'playing';
     // H265-FIRST-2640 review F1: H.265 decoded here - this browser does decode it over this transport (its stream's failure is forgotten)
