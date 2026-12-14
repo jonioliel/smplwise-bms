@@ -44,21 +44,18 @@ export class ShiftEndSheet extends LitElement {
     .lbl { font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); color: var(--sw-heading); }
     .when { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-variant-numeric: tabular-nums; }
     label.notes { display: grid; gap: var(--sw-s-2); }
+    /* the counter sits on the label's row (it appears only near the limit), never a line of its own */
+    .nh { display: flex; align-items: baseline; gap: var(--sw-s-2); min-inline-size: 0; }
+    .nh .lbl { flex: 1; min-inline-size: 0; }
     textarea, input.new {
       font: inherit; font-size: var(--sw-fs-base); color: var(--sw-text); background: var(--sw-surface); border: thin solid var(--sw-border-strong);
       border-radius: var(--sw-r-md); padding: var(--sw-s-2) var(--sw-s-3); box-sizing: border-box; inline-size: 100%;
     }
     /* a fixed height (review M3): the sheet never grows with the notes */
     textarea { block-size: 7.5rem; resize: none; line-height: 1.5; }
-    /* a phone (390 x 844): the worst case (2,000 characters, a full page of two-line rows) fits the bottom sheet without scrolling */
-    @media (max-width: 47.9375em) {
-      form { gap: var(--sw-s-2); }
-      textarea { block-size: 5rem; }
-      .start > .lbl { display: none; }
-    }
     textarea:focus-visible, input.new:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     textarea[aria-invalid='true'] { border-color: var(--sw-danger); }
-    .count { justify-self: end; font-size: var(--sw-fs-xs); color: var(--sw-text-3); font-variant-numeric: tabular-nums; }
+    .count { flex: none; font-size: var(--sw-fs-xs); color: var(--sw-text-3); font-variant-numeric: tabular-nums; }
     .count[data-over] { color: var(--sw-danger-text); }
     .items { display: grid; gap: var(--sw-s-2); min-inline-size: 0; }
     .ih { display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-ctl-h-md); }
@@ -75,6 +72,16 @@ export class ShiftEndSheet extends LitElement {
     .add input { flex: 1; min-inline-size: 0; min-block-size: var(--sw-s-10); }
     .foot { display: flex; align-items: center; gap: var(--sw-s-2); inline-size: 100%; }
     .foot .msg { flex: 1; min-inline-size: 0; font-size: var(--sw-fs-sm); color: var(--sw-danger-text); }
+    /* density step (gate 2640r1): a short window takes the compact layout - a phone's bottom sheet (88 %) and the centred sheet of a
+       1024 x 768 tablet or a 1366 x 768 laptop (86vh = 660 px) hold the worst case (2,000 characters, a page of five two-line rows,
+       the start choice) without scrolling; a tall window keeps the roomy one */
+    @media (max-width: 47.9375em), (max-height: 60em) {
+      form { gap: var(--sw-s-2); }
+      .start > .lbl { display: none; }
+      textarea { block-size: 5rem; }
+      label.notes, .items { gap: var(--sw-s-1); }
+      li { padding-block: calc(var(--sw-s-1) / 2); }
+    }
   `;
 
   protected willUpdate(changed: PropertyValues<this>) {
@@ -184,10 +191,9 @@ export class ShiftEndSheet extends LitElement {
             : sh('esUntilNow', { start: dayMonthTimeText(from, { timeZone: cur.zone, lang }), dur: shortDuration(minutesBetween(from, now)) })}</p>
         </div>
         <label class="notes">
-          <span class="lbl">${sh('esNotes')}</span>
+          <span class="nh"><span class="lbl">${sh('esNotes')}</span>${this.notes.length > NOTES_MAX * 0.9 ? html`<span class="count" ?data-over=${over}>${this.notes.length}/${NOTES_MAX}</span>` : nothing}</span>
           <textarea dir="auto" .value=${live(this.notes)} placeholder=${sh('esNotesPh')} aria-invalid=${over ? 'true' : 'false'} data-shift-notes
             @input=${(e: Event) => { this.notes = (e.target as HTMLTextAreaElement).value; }}></textarea>
-          ${this.notes.length > NOTES_MAX * 0.9 ? html`<span class="count" ?data-over=${over}>${this.notes.length}/${NOTES_MAX}</span>` : nothing}
         </label>
         <div class="items" role="group" aria-labelledby="es-items-h" data-shift-items data-rows=${rows.length} data-row-page=${at}>
           <div class="ih">

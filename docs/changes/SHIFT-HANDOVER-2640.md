@@ -194,6 +194,19 @@ Lead decisions applied as given (migration 0236 unchanged):
   the lead's merge into the 2.64 train, where `contracts/API_INVENTORY.md` is regenerated and migration contiguity holds.
 - **Next command:** none for this row; at the train, `python scripts/api_inventory.py` after the merge, then the train's gate.
 
+## 6c. Release gate 2640r1: the end-of-shift sheet on a 1024 x 768 tablet (branch fix/2640r1-SHIFT)
+
+The gate (`gate-2640r1` at 99ce57a1d) failed two tablet-only tests, each again when run alone: the end-of-shift sheet's body overflowed
+11 px (the ordinary case, evidence spec line 309) and 109 px (the worst case, line 355). Cause: at a window height of 768 px the centred
+sheet is capped at 86vh = 660 px - less than a phone's bottom sheet - while the tablet took the roomy desktop layout (a 1440 x 900 desktop
+fitted with 0 px to spare; a 1366 x 768 laptop would have failed the same way).
+
+Fix, a density step by window height (the product already steps by `max-height` elsewhere): below 60em (960 px) of height, as on a phone -
+no "start of the shift" label (the "since ... until now" line stays), a tighter form, a 5rem notes field, tighter rows (still five
+two-line rows a page); the notes counter moved onto the label's row everywhere. Measured worst case after the fix: the sheet's body needs
+511 px of 538 (tablet and 1440 x 900), 521 px on the phone. Evidence spec on tablet + desktop + phone (one build, 2 workers):
+**52 passed, 2 skipped** (the 1366 x 768 check is desktop only); tablet shots added. Assertions unchanged.
+
 ## 7. Not built (later slices)
 
 - **Automatic delivery** of the summary at the end of every shift or every morning to chosen recipients (the idea card's third part;
