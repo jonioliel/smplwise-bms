@@ -194,7 +194,7 @@ test.describe('setup hint and optional steps (mocked backend)', () => {
       for (const id of ['floor', 'camera']) await expect(step(page, id).locator('[data-step-optional]')).toContainText('אופציונלי');
       for (const id of ['install', 'nvr', 'ha', 'go2rtc']) await expect(step(page, id).locator('[data-step-optional]')).toHaveCount(0);
       // the progress counts the required steps only: 2 of 4, one failed
-      await expect(page.locator('system-wizard [data-wizard-progress]')).toContainText('2 מתוך 4 שלבים הושלמו · 1 נכשלו');
+      await expect(page.locator('system-wizard [data-wizard-progress]')).toContainText('2 מתוך 4 שלבים הושלמו · 1 נכשל');
       await noHorizontalOverflow(page);
     });
   }

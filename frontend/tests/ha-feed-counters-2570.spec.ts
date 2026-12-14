@@ -71,7 +71,7 @@ test.describe('HA sync card: state feed and rule notification counters (FIX-CORE
       await expect(card).toBeVisible({ timeout: 20_000 });
       await shot(page, `he-${scheme}`);
       await expect(card.locator('[data-ha-feed-state]')).toHaveText('עדכוני מצב: 7 לא נכנסו לתור · קריאה אחת מחדש מלאה · 3 לא הגיעו למסכים פתוחים');
-      await expect(card.locator('[data-ha-feed-reconcile="done"]')).toContainText('3 תוקנו · 1 חדשים יותר נשמרו · 3 עודכנו בזמן אמת · 0 לא נכתבו');
+      await expect(card.locator('[data-ha-feed-reconcile="done"]')).toContainText('3 תוקנו · 1 חדש יותר נשמר · 3 עודכנו בזמן אמת · 0 לא נכתבו');
       await expect(card.locator('[data-ha-feed-delivery]')).toHaveText('התראות של כללים: 37 נשלחו לתור · 5 ממתינות · 1 נזרק כשהתור היה מלא · 2 דולגו כי התיישנו');
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, 'no sideways page scroll').toBeLessThanOrEqual(0);

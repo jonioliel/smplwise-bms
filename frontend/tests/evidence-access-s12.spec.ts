@@ -84,7 +84,7 @@ test.describe('S12: the stations-screen display settings', () => {
 
     await sel('access.call_hint').selectOption('call');
     await box.fill('נא לפנות לקבלה\nהחניון סגור\n' + 'א'.repeat(170));
-    await expect(page.locator(`${DISPLAY} sw-field[hint]`).last()).toHaveAttribute('hint', '2 משפטים יוצגו · 1 שורות ארוכות או עודפות לא יוצגו');
+    await expect(page.locator(`${DISPLAY} sw-field[hint]`).last()).toHaveAttribute('hint', '2 משפטים יוצגו · שורה אחת ארוכה או עודפת לא תוצג');
     await save.click();
     await expect(page.locator(`${DISPLAY} .msg.ok`)).toHaveText(/נשמר/);
     expect(mock.patches).toEqual([{ 'access.call_hint': 'call', 'access.announce_phrases': 'נא לפנות לקבלה\nהחניון סגור\n' + 'א'.repeat(170) }]);
