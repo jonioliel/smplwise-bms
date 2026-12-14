@@ -9,6 +9,7 @@
  *     whole frame with bands); a tile that spans several columns keeps `fill` (owner decision 2026-09-27).
  */
 import type { Transport } from '../api/media';
+import { DECODE_STARVED_AFTER } from '../api/video-policy';
 import { COUNT_STEPS, budgetPageMax } from './wall-count';
 
 /** How many pages `total` items make at `size` per page (always at least one page; size <= 0 = everything on one page). */
@@ -257,6 +258,12 @@ export const viewRetryMs = (attempt: number): number => Math.min(60_000, 2000 * 
  *    give back forgets the doubling (N9). Time the tab was hidden is not quiet (`resume`, N3).
  *  - H1 `retry` (the note's key) clears the ceiling and the plain look; `reset` (another page, layout or mode) everything. A page
  *    that kept most of its cameras is the same page (`shortageCarries`, `reclamp`, N6).
+ *
+ * KIOSK-WALL-2641: a display that nobody operates (the kiosk wall, the wall display) uses the same class with two additions:
+ *  - it turns pages by itself, often before a tile has said anything (a report takes 20 s of playing, a page may stay 15): `turn`
+ *    weighs what the tiles of the page being left have seen so far, and what was learned stays - it is the device's, not the page's;
+ *  - it has no "try all again" key: after `afreshMs` of quiet in the plain look (or of a page that stalled) it presses it itself.
+ * The main wall uses neither (`afreshMs` 0, `turn` never called).
  */
 export const SHED_MIN_LIVE = 4;
 const SHED_WINDOW_MS = 30000;
@@ -278,6 +285,9 @@ export const TOTAL_HOLD = 0.8;
 export const IDLE_STEPS = 2;
 /** quiet with nothing to give back for this long: the doubled wait is forgotten */
 export const RELAX_MS = 30 * 60_000;
+/** KIOSK-WALL-2641: a display tries the usual look again after this much quiet; twice as long each time the shortage was back, up to a day */
+export const AFRESH_MS = 6 * 3_600_000;
+export const AFRESH_MAX_MS = 24 * 3_600_000;
 // two missed rounds (a report comes every 15 s) and a tile's row of reports starts again
 const ROUND_GAP_MS = 40_000;
 
@@ -302,6 +312,12 @@ export type ShortageStep = 'lean' | 'shed' | 'stream' | 'stalled' | 'mse-move' |
 
 /** How a starved tile reported: the transport it played over ('' unknown). */
 export type ShortageVia = 'mse' | 'webrtc' | '';
+
+/** KIOSK-WALL-2641: what a live tile has seen so far of its connection: the starved samples in a row up to now, and the last share. */
+export interface TurnSeen {
+  run: number;
+  share: number | null;
+}
 
 export class DecodeShortage {
   /** the plain look is on. Re-review N1: never given back by the way back - only by `retry` or `reset` (the look buys the device
@@ -333,9 +349,33 @@ export class DecodeShortage {
   /** shed steps in a row that did not help */
   private idle = 0;
   private history: (number | undefined)[] = [];
+  /** KIOSK-WALL-2641: pages left one after the other while short: their starved samples in a row, and the largest such page */
+  private short = { run: 0, tiles: 0 };
+  private pageAt = -Infinity;
+  /** the page was turned since `before` was taken */
+  private turned = false;
+  private afreshWait: number;
+  private afreshAt: number | null = null;
+
+  /** `afreshMs` (a display nobody operates): the quiet after which it tries the usual look again by itself; 0 = never (the main wall). */
+  constructor(private readonly afreshMs = 0) {
+    this.afreshWait = afreshMs;
+  }
 
   get active(): boolean {
     return this.lean || this.ceiling != null || this.still.size > 0;
+  }
+
+  /** The live tiles this page may hold out of `cap`: the steps taken, less the slots its MSE stills keep (re-review N8: no other tile
+   * opens a stream in their place; the page was short with them). */
+  room(order: readonly string[], cap: number): number {
+    const held = order.filter((id) => this.still.has(id)).length;
+    return Math.max(0, Math.min(cap, this.ceiling ?? cap) - held);
+  }
+
+  /** a page of `tiles` cameras that can stream shows fewer of them live than it would */
+  fewer(tiles: number): boolean {
+    return (this.ceiling != null && tiles > this.ceiling) || this.still.size > 0;
   }
 
   /** this tile is marked for its own stream */
@@ -382,7 +422,7 @@ export class DecodeShortage {
       const hit = group.filter((cam) => this.starved.has(cam));
       const need = mseGroupWide(group.length);
       if (need != null && hit.length >= need) {
-        this.relapse();
+        this.relapse(now);
         const can = (cam: string) => (mse.has(cam) ? mse.get(cam) === true : this.starved.get(cam)?.can === true);
         const move = hit.filter((cam) => can(cam) && !this.moved.has(cam));
         const stills = hit.filter((cam) => !move.includes(cam));
@@ -405,7 +445,15 @@ export class DecodeShortage {
     const part = this.starved.size / counted;
     // the pictures decoded on the page, in tiles' worth of real time: a tile that does not complain counts as one
     const total = counted - this.starved.size + [...this.starved.values()].reduce((sum, t) => sum + (t.share ?? SHARE_UNKNOWN), 0);
-    if (this.before) {
+    return this.stepDown(part, total, counted, now);
+  }
+
+  /** The page is short as a whole: was the last step any use, and which one is next. `part` = the starved part of the page, `total` =
+   * the pictures it decodes in all, in tiles' worth, `counted` = its live tiles. */
+  private stepDown(part: number, total: number, counted: number, now: number): ShortageStep {
+    // KIOSK-WALL-2641: a page turned to since the last step is compared with the page before it only when it fills the ceiling (the short
+    // last page of a rotation decodes fewer pictures because it has fewer tiles)
+    if (this.before && !(this.turned && counted < (this.ceiling ?? 0))) {
       // Re-review N2. A device short of capacity decodes about as much in all with fewer tiles (each tile gets more), or fewer
       // tiles complain; trouble that is not capacity decodes less in all, by the tiles taken. One step may sit on a cliff (the
       // decoder gives each tile its key frames only until the page fits): only two steps in a row without progress are given back.
@@ -422,16 +470,52 @@ export class DecodeShortage {
     }
     const next = this.lean ? shedLive(Math.min(counted, this.ceiling ?? counted)) : null;
     if (this.lean && next == null) return null; // at the floor
-    this.relapse();
+    this.relapse(now);
     this.settle(now);
     if (!this.lean) {
       this.lean = true;
       return 'lean';
     }
     this.before = { part, total };
+    this.turned = false;
     this.history.push(this.ceiling);
     this.ceiling = next!;
     return 'shed';
+  }
+
+  /** KIOSK-WALL-2641: the display leaves this page for another of its rotation. `seen` = what the live tiles that had time for at least one
+   * judged sample have seen (a tile still connecting is not in it), `live` = the page's live set.
+   * The proof is the player's own - DECODE_STARVED_AFTER starved samples in a row - held by a wall-wide part of the judged tiles, and
+   * it may add up over pages left one after the other, because a page that stays 15 s gives each tile one sample. A page that was
+   * fine starts the count again, unless it is smaller than the pages that were short (a last page of three tiles says nothing about
+   * a page of twelve). What was learned stays: it is the device's. The complaints go: the next page is new connections. */
+  turn(seen: ReadonlyMap<string, TurnSeen>, live: ReadonlySet<string>, now: number): ShortageStep {
+    const runs = new Map([...seen].filter(([cam]) => live.has(cam) && !this.marked.has(cam)));
+    // a tile that said so on this page and is reconnecting now (a frozen MSE tile does both at once)
+    for (const [cam, s] of this.starved) if (live.has(cam) && !runs.has(cam)) runs.set(cam, { run: DECODE_STARVED_AFTER, share: s.share });
+    // samples from before a step taken on this very page say nothing about what it did
+    const settling = this.stepAt > this.pageAt && now - this.stepAt < SHED_SETTLE_MS;
+    this.starved.clear();
+    this.rounds.clear();
+    this.collectFrom = null;
+    this.pageAt = now;
+    this.turned = true;
+    if (this.stalled || settling || runs.size < WALL_WIDE_MIN) return null;
+    const need = wallWide(runs.size);
+    const run = [...runs.values()].map((t) => t.run).sort((a, b) => b - a)[need - 1];
+    if (run < 1) {
+      if (runs.size >= this.short.tiles) this.short = { run: 0, tiles: 0 };
+      return null;
+    }
+    this.quietSince = now;
+    this.short = { run: this.short.run + run, tiles: Math.max(this.short.tiles, runs.size) };
+    if (this.short.run < DECODE_STARVED_AFTER) return null;
+    const counted = [...live].filter((cam) => !this.marked.has(cam)).length;
+    const bad = [...runs.values()].filter((t) => t.run > 0);
+    // the judged tiles stand for the page
+    const decoded = runs.size - bad.length + bad.reduce((sum, t) => sum + (t.share ?? SHARE_UNKNOWN), 0);
+    this.short = { run: 0, tiles: 0 };
+    return this.stepDown(bad.length / runs.size, (decoded / runs.size) * counted, counted, now);
   }
 
   /** Called now and then: one step up after `recoverMs` of quiet (tiles first, then the MSE stills - never the plain look, N1), a
@@ -445,6 +529,11 @@ export class DecodeShortage {
       }
     }
     const quiet = now - Math.max(this.quietSince, this.stepAt);
+    if (this.afreshMs > 0 && quiet >= this.afreshWait && (this.stalled || (this.lean && this.ceiling == null && !this.still.size))) {
+      this.retry(now);
+      this.afreshAt = now;
+      return true;
+    }
     if (this.stalled || quiet < this.recoverMs) return changed;
     if (this.ceiling == null && !this.still.size) {
       this.moved.clear(); // a long quiet after a move: the next MSE-group shortage starts with a move again
@@ -504,8 +593,10 @@ export class DecodeShortage {
   /** "נסה שוב את כולן": the whole budget and the usual look again; judged again once the page settled. */
   retry(now: number): void {
     const wait = this.recoverMs;
+    const afresh = this.afreshWait;
     this.reset();
     this.recoverMs = wait;
+    this.afreshWait = afresh;
     this.stepAt = now;
     this.quietSince = now;
   }
@@ -529,10 +620,19 @@ export class DecodeShortage {
     this.before = null;
     this.idle = 0;
     this.history = [];
+    this.short = { run: 0, tiles: 0 };
+    this.turned = false;
+    this.afreshWait = this.afreshMs;
+    this.afreshAt = null;
   }
 
-  /** the shortage is back after a step up: the next wait is twice as long */
-  private relapse(): void {
+  /** the shortage is back after a step up: the next wait is twice as long (and so is the wait for the usual look, when it was tried
+   * and did not last as long as it had been waited for) */
+  private relapse(now: number): void {
+    if (this.afreshAt != null) {
+      this.afreshWait = now - this.afreshAt < this.afreshWait ? Math.min(AFRESH_MAX_MS, this.afreshWait * 2) : this.afreshMs;
+      this.afreshAt = null;
+    }
     if (!this.recovered) return;
     this.recoverMs = Math.min(RECOVER_MAX_MS, this.recoverMs * 2);
     this.recovered = false;
@@ -543,6 +643,7 @@ export class DecodeShortage {
     this.starved.clear();
     this.rounds.clear();
     this.collectFrom = null;
+    this.short = { run: 0, tiles: 0 };
   }
 }
 

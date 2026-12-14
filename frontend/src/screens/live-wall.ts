@@ -3,7 +3,6 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { toggled } from '../components/sw-toggle';
 import '../components/sw-page';
 import '../components/sw-camera-tile';
-import type { SwCameraTile } from '../components/sw-camera-tile';
 import '../components/sw-button';
 import '../components/sw-field';
 import '../components/sw-icon';
@@ -47,7 +46,8 @@ import { CAMERA_REFRESH_MS, mergeById } from './wall-refresh';
 import { tr } from '../i18n/msg/live';
 import { camToolbarStyles } from './cam-toolbar-css';
 import { stillTickIds } from '../components/still-retry';
-import { DecodeShortage, StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, shortageCarries, type ShortagePage, type ShortageVia, stepPage, swipeStep, viewRetryMs, wallFillScreen, wallTileFit, wallTransport } from './wall-paging';
+import { StillBusts, fullscreenStep, keyPageStep, pageLiveCap, pageProfile, pageSlice, reserveBelow, shortageCarries, type ShortagePage, stepPage, swipeStep, viewRetryMs, wallFillScreen, wallTileFit, wallTransport } from './wall-paging';
+import { WallShortage, tileIdOf } from './wall-shortage';
 import { SEARCH_DEBOUNCE_MS, SEARCH_FROM, areaStillListed, debounced, filterActive, filterParams, filterWallCameras, inArea, parseRoomKey, type WallFilter } from './wall-filter';
 import { listViews } from '../api/views';
 import { EVENT_LABEL, listEvents, thumbnailUrl, type VmsEvent } from '../api/events';
@@ -82,10 +82,6 @@ const wallGap = () => (window.innerWidth < 768 ? WALL_GAP_PHONE : WALL_GAP);
 const FULL_PAD = 8;
 /** CAMWALL-FILL-2620: a compact tile under this height (px) is `short` (sw-camera-tile: a tighter down field that still fits). */
 const SHORT_TILE_PX = 100;
-// WALL-PERF-2640: how often the wall asks whether a decode shortage has been quiet long enough for a step back up
-const DECODE_RECOVER_POLL_MS = 15_000;
-// WALL-PERF-2640 re-review (N10): the gap between two tiles of an MSE group that are asked to reconnect over WebRTC
-const MSE_MOVE_GAP_MS = 150;
 const COUNT_KEY = 'sw.wall.count';
 /** CAMWALL-REDESIGN-2630: this device's own choices on the wall - the mode, tiles or list, the side tree folded or open, the focus page,
  * the floors a page, the events panel of the focus mode and the tile fill ("עוד"). Unset = the installation's setting / the screen's default. */
@@ -187,12 +183,10 @@ export class LiveWall extends LitElement {
   private ceiling: number | undefined;
   /** WALL-PERF-2640: what this page does about a device that cannot decode its live tiles (`player-decode` `starved` from its
    * players) - the plain look, fewer live tiles, the way back, a tile marked for its own stream. The decisions are `DecodeShortage`'s
-   * (wall-paging.ts); `shortageRev` redraws the wall after one, `shortageFor` is the page / layout / mode / camera set it belongs to. */
-  private shortage = new DecodeShortage();
-  @state() private shortageRev = 0;
+   * (wall-paging.ts), the wiring is every wall's (wall-shortage.ts, KIOSK-WALL-2641); `shortageFor` is the page / layout / mode /
+   * camera set the state belongs to. */
+  private readonly shed = new WallShortage(this, { name: 'live wall', transport: () => this.tech?.transport ?? 'auto', live: () => this.liveSet, changed: () => this.reallocate() });
   private shortageFor: ShortagePage | null = null;
-  private decodeTickAt = 0;
-  private moveTimers: number[] = [];
   private wanted = new Set<string>();
   private graceTimers = new Map<string, number>();
   private liveOrder: string[] = [];
@@ -1531,8 +1525,6 @@ export class LiveWall extends LitElement {
   }
 
   updated() {
-    // WALL-PERF-2640: the plain step also turns the chrome's glass solid while this wall is shown (design/css.ts)
-    document.documentElement.toggleAttribute('data-decode-lean', this.shortage.lean);
     this.measure();
     this.measureList();
     this.observeTiles();
@@ -1607,9 +1599,9 @@ export class LiveWall extends LitElement {
     for (const id of [...this.wanted]) if (!onWall.has(id)) this.wanted.delete(id);
     // WALL-PERF-2640 (MSE group): the starved MSE tiles that became stills are not live - and keep their slot (re-review N8: no
     // other tile opens a stream in their place; the page was short with them)
-    const held = this.liveOrder.filter((id) => this.shortage.still.has(id)).length;
-    const cap = Math.max(0, Math.min(this.liveCap, this.ceiling ?? this.liveCap, this.shortage.ceiling ?? this.liveCap) - held);
-    const off = (id: string) => this.refused.has(id) || this.shortage.still.has(id);
+    const { state: shortage } = this.shed;
+    const cap = shortage.room(this.liveOrder, Math.min(this.liveCap, this.ceiling ?? this.liveCap));
+    const off = (id: string) => this.refused.has(id) || shortage.still.has(id);
     const wanted = new Set([...this.wanted].filter((id) => !off(id)));
     const next = typeof IntersectionObserver === 'undefined'
       ? new Set(this.liveOrder.filter((id) => !off(id)).slice(0, cap))
@@ -1619,11 +1611,9 @@ export class LiveWall extends LitElement {
 
   /** N1: the relay refused this tile's stream for the remote cap (player-status code `remote_live_cap`). */
   private onPlayerStatus(e: Event) {
-    const d = (e as CustomEvent<{ code?: string; status?: string; transport?: string }>).detail;
-    const el = e.composedPath().find((n) => n instanceof HTMLElement && n.dataset?.cam) as HTMLElement | undefined;
-    const id = el?.dataset.cam;
-    // WALL-PERF-2640 re-review (N15): a tile that plays again over another transport is a new connection for the shortage state
-    if (id && d?.status === 'playing' && (d.transport === 'mse' || d.transport === 'webrtc')) this.shortage.played(id, d.transport);
+    const d = (e as CustomEvent<{ code?: string }>).detail;
+    const id = tileIdOf(e);
+    this.shed.onPlayerStatus(e);
     if (d?.code !== 'remote_live_cap') return;
     if (!id || this.refused.has(id)) return;
     // what really streams now: the live set without this tile (a tile refused earlier already left the set)
@@ -1636,56 +1626,10 @@ export class LiveWall extends LitElement {
     this.reallocate();
   }
 
-  /** WALL-PERF-2640: a live tile says this device does not keep up with decoding (sw-live-player `player-decode`); `DecodeShortage`
-   * weighs it. One log line per step. */
-  private onPlayerDecode(e: Event) {
-    const d = (e as CustomEvent<{ state?: string; share?: number | null; transport?: string }>).detail;
-    if (d?.state !== 'starved') return;
-    const el = e.composedPath().find((n) => n instanceof HTMLElement && n.dataset?.cam) as HTMLElement | undefined;
-    const id = el?.dataset.cam;
-    if (!id) return;
-    // re-review N4: the transport the tile says so over comes with the event (the tile may be reconnecting when the page is weighed)
-    const via: ShortageVia = d.transport === 'mse' || d.transport === 'webrtc' ? d.transport : '';
-    const step = this.shortage.report(id, this.liveSet, performance.now(), typeof d.share === 'number' ? d.share : null, this.mseTiles(), via);
-    if (!step) return;
-    if (step === 'mse-move') {
-      // re-review N10: one after the other, not every socket of the group closed and opened in the same task
-      this.shortage.moving.forEach((cam, i) => this.moveTimers.push(window.setTimeout(() => this.tileOf(cam)?.moveToWebrtc(), i * MSE_MOVE_GAP_MS)));
-      console.warn('live wall: the MSE tiles of this page are not decoded well on this device;', this.shortage.moving.length, 'asked to play over WebRTC');
-    } else if (step === 'mse-still') console.warn('live wall: the MSE tiles of this page are not decoded well on this device;', this.shortage.still.size, 'show stills, the WebRTC tiles stay live');
-    else if (step === 'lean') console.warn('live wall: this device does not keep up with', this.liveSet.size, 'live tiles; plain tiles first');
-    else if (step === 'shed') console.warn('live wall: this device does not keep up with', this.liveSet.size, 'live tiles; keeping', this.shortage.ceiling);
-    else if (step === 'stream') console.warn('live wall: one stream is not decoded well on this device while the page is fine; nothing is taken off');
-    else console.warn('live wall: fewer live tiles did not help twice; those steps are given back and the page stays as it is');
-    this.shortageChanged();
-  }
-
-  private tileOf(id: string): SwCameraTile | null {
-    return [...(this.renderRoot?.querySelectorAll<SwCameraTile>('sw-camera-tile[data-cam]') ?? [])].find((t) => t.dataset.cam === id) ?? null;
-  }
-
-  /** WALL-PERF-2640 (MSE group): the live tiles that play over MSE right now -> can this one play over WebRTC instead. The wall's own
-   * transport choice decides first (an explicit MSE wall moves nothing). */
-  private mseTiles(): Map<string, boolean> {
-    const out = new Map<string, boolean>();
-    const wall = this.tech?.transport ?? 'auto';
-    for (const t of this.renderRoot?.querySelectorAll<SwCameraTile>('sw-camera-tile[data-cam]') ?? []) {
-      const id = t.dataset.cam;
-      if (id && this.liveSet.has(id) && t.playingTransport === 'mse') out.set(id, wall !== 'mse' && t.canMoveToWebrtc);
-    }
-    return out;
-  }
-
-  private shortageChanged() {
-    this.shortageRev += 1;
-    this.reallocate();
-  }
-
   /** WALL-PERF-2640: "נסה שוב את כולן" on the note - the whole live budget and the usual look again (the device may have been busy
    * with something else). The note leaves with it, so the menu closes and the focus returns to its key. */
   private retryAllLive() {
-    this.shortage.retry(performance.now());
-    this.shortageChanged();
+    this.shed.retry();
     this.menuOpen = false;
     this.menuAnchor?.focus();
   }
@@ -1745,16 +1689,6 @@ export class LiveWall extends LitElement {
     this.poller.every('cameras', CAMERA_REFRESH_MS, () => this.refreshCameras(), { when: () => this.cams !== null && !this.editingRows });
     // CAMWALL-REDESIGN-2630 (owner decision 8): the recent events - the marks on the tiles and the focus mode's panel
     this.poller.every('events', EVENTS_POLL_MS, () => this.loadEvents(), { when: () => this.wantEvents, fresh: false });
-    // WALL-PERF-2640 review (H1): the way back from a decode shortage - one step up after a quiet wait (DecodeShortage.tick)
-    // Re-review N3: nothing is observed while the tab is hidden (the poller does not run then), so a tick after a gap restarts the
-    // quiet wait instead of counting the hidden time
-    this.poller.every('decode', DECODE_RECOVER_POLL_MS, () => {
-      const now = performance.now();
-      if (document.hidden) return;
-      if (this.decodeTickAt && now - this.decodeTickAt > DECODE_RECOVER_POLL_MS * 3) this.shortage.resume(now);
-      this.decodeTickAt = now;
-      if (this.shortage.tick(now)) this.shortageChanged();
-    }, { fresh: false });
     this.restartSnapTimer();
   }
 
@@ -1766,7 +1700,6 @@ export class LiveWall extends LitElement {
     this.poller.cancel('snap');
     this.poller.cancel('cameras');
     this.poller.cancel('events');
-    this.poller.cancel('decode');
     this.menuOpen = false;
     this.typedQuery.cancel();
     this.stills.cancel();
@@ -1780,12 +1713,7 @@ export class LiveWall extends LitElement {
     for (const t of this.refused.values()) window.clearTimeout(t);
     this.refused.clear();
     this.ceiling = undefined;
-    this.shortage.reset();
     this.shortageFor = null;
-    this.decodeTickAt = 0;
-    for (const t of this.moveTimers) window.clearTimeout(t);
-    this.moveTimers = [];
-    document.documentElement.removeAttribute('data-decode-lean');
     this.inView.clear();
     this.wanted.clear();
     this.ro?.disconnect();
@@ -2128,8 +2056,8 @@ export class LiveWall extends LitElement {
     const was = this.shortageFor;
     if (!was || was.ids.length !== shortageFor.ids.length || was.ids.some((id, i) => id !== shortageFor.ids[i]) || was.mode !== shortageFor.mode || was.full !== shortageFor.full || was.layout !== shortageFor.layout) {
       if (was) {
-        if (shortageCarries(was, shortageFor)) this.shortage.reclamp(new Set(shortageFor.ids));
-        else this.shortage.reset();
+        if (shortageCarries(was, shortageFor)) this.shed.state.reclamp(new Set(shortageFor.ids));
+        else this.shed.state.reset();
       }
       this.shortageFor = shortageFor;
     }
@@ -2157,10 +2085,10 @@ export class LiveWall extends LitElement {
       data-cam=${c.id}
       ?data-ev=${!!o.mark}
       ?live=${isLive}
-      ?lean=${this.shortage.lean}
+      ?lean=${this.shed.state.lean}
       flat
       ?caps=${!o.band}
-      .decodeIssue=${this.shortage.own(c.id)}
+      .decodeIssue=${this.shed.state.own(c.id)}
       ?snapshotOnly=${streamable(c) && !isLive}
       .stillRefresh=${isStill(c) && streamable(c) ? c.still_refresh_s ?? 10 : 0}
       cameraId=${c.id}
@@ -2175,7 +2103,7 @@ export class LiveWall extends LitElement {
       arrival=${wallArrivalForm(this.settings?.['ui.wall_arrival_badge'])}
       .mark=${this.markText(o.mark)}
       @player-status=${(e: Event) => this.onPlayerStatus(e)}
-      @player-decode=${(e: Event) => this.onPlayerDecode(e)}
+      @player-decode=${this.shed.onPlayerDecode}
       fit=${o.fit}
       style=${o.style ?? ''}
       @click=${o.onPick ?? (() => this.openCamera(c.id))}></sw-camera-tile>`;
@@ -2288,7 +2216,7 @@ export class LiveWall extends LitElement {
         ?data-paged=${paged.pages > 1} data-wall-page-index=${paged.page}
         @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${this.onSwipeCancel} @click=${this.onSwipeClick}>
       ${focus
-        ? html`<div class="focus" ?data-lean=${this.shortage.lean} ?data-live=${streamable(focus) && !isStill(focus) && this.liveSet.has(focus.id)} style=${`grid-column: 1 / span ${shape.fc}; grid-row: 1 / span ${shape.fr}`} data-wall-focus=${focus.id}>
+        ? html`<div class="focus" ?data-lean=${this.shed.state.lean} ?data-live=${streamable(focus) && !isStill(focus) && this.liveSet.has(focus.id)} style=${`grid-column: 1 / span ${shape.fc}; grid-row: 1 / span ${shape.fr}`} data-wall-focus=${focus.id}>
             ${this.renderTile(focus, { profile: this.stream === 'sub' ? 'sub' : 'main', transport, n: 1, rowPx: 0, fit, mark: marks.get(focus.id), bare: true })}
             <span class="vtop">${focus.name}${place ? html`<small>· ${place}</small>` : nothing}</span>
             <div class="vbar" role="toolbar" aria-label=${tr('המצלמה במוקד')}>
@@ -2840,13 +2768,12 @@ export class LiveWall extends LitElement {
   /** WALL-PERF-2640: the line of "עוד" while the page answers a decode shortage - the plain look alone, or fewer live tiles (the REAL
    * number playing on this page, review M7) - and the key that asks for everything again (a button: review L4). */
   private shedNote() {
-    void this.shortageRev;
+    const { state: shortage } = this.shed;
     // re-review N11: the cameras marked for their own stream are named here too (a chip's tooltip does not exist on touch)
-    const own = this.shortage.ownIds.map((id) => this.cams?.find((c) => c.id === id)?.name ?? '').filter(Boolean);
+    const own = shortage.ownIds.map((id) => this.cams?.find((c) => c.id === id)?.name ?? '').filter(Boolean);
     const ownNote = own.length ? html`<br /><span data-wall-own-note>${tr('לא מוצגות חלק במכשיר הזה: {names}', { names: own.join(', ') })}</span>` : nothing;
-    if (!this.shortage.active) return ownNote;
-    const ceiling = this.shortage.ceiling;
-    const fewer = (ceiling != null && this.liveOrder.length > ceiling) || this.shortage.still.size > 0;
+    if (!shortage.active) return ownNote;
+    const fewer = shortage.fewer(this.liveOrder.length);
     return html`<br /><span data-wall-shed-note data-wall-shed=${fewer ? 'fewer' : 'plain'}>${fewer
       ? tr('המכשיר הזה לא מספיק להציג את כל המצלמות בעמוד בזמן אמת: {live} חיות, השאר תמונות מתרעננות', { live: this.liveSet.size })
       : tr('המכשיר הזה לא מספיק להציג את כל המצלמות בעמוד בזמן אמת: האריחים מוצגים במראה פשוט')} · <button type="button" class="nlink" data-wall-shed-retry @click=${() => this.retryAllLive()}>${tr('נסה שוב את כולן')}</button></span>${ownNote}`;

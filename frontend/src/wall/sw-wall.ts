@@ -8,7 +8,9 @@ import { ApiError } from '../api/client';
 import { healthSummary } from '../api/health';
 import { effectiveTransport, productSettings } from '../api/prefs';
 import { loadSession, session } from '../api/session';
-import type { ProductSettings } from '../api/media';
+import { snapshotUrl, type ProductSettings } from '../api/media';
+import { snapshotRefreshMs } from '../api/live-budget';
+import { DisplayShortage } from '../screens/wall-shortage';
 import { ackWallAlert, frameUrl, getFrameList, getWallAnnouncement, getWallConfig, getWallStates, wallSocketUrl, type WallAlert, type WallDisplayConfig, type WallState } from '../api/wall';
 import { classifyDevice, readDeviceEnv, watchDeviceClass } from './device-class';
 import { alertView, chipHome, cursorHidden, frameActive, holdProgress, isAwake, needsAttention, newBuildAvailable, pageCameras, pixelShift, reconnectDelayMs, resolveLayout, serverHealth, shuffleOrder, tileHealth, wakesDisplay, wallScaleFor } from './wall-logic';
@@ -83,6 +85,10 @@ export class SwWall extends LitElement {
   private tries = new Map<string, number>();
   private nextTry = new Map<string, number>();
   private planLoaded = false;
+  /** KIOSK-WALL-2641: a device that cannot decode its page - the camera wall's answer (screens/wall-shortage.ts): the plain look, then
+   * fewer live tiles with refreshing stills in the others, and the way back; an alert's camera always plays. Nothing on the wall says
+   * so (owner question 1): the installer panel has the line. */
+  private readonly shed = new DisplayShortage(this, { name: 'wall display', transport: () => effectiveTransport(this.settings) });
   /** The physical device (device-class.ts). WALL-FOLLOWUPS-2390: re-read when the screen changes (a foldable unfolded further, a monitor
    * swapped), so the scale, the installer panel and the class follow; the shell itself unmounts this element when the class leaves the wall. */
   @state() private env = readDeviceEnv();
@@ -322,6 +328,10 @@ export class SwWall extends LitElement {
       max-block-size: 100%;
       border-radius: 0;
       box-shadow: none;
+    }
+    /* KIOSK-WALL-2641: the plain look of a device short of decoding - a rounded clip around a playing picture is a drawing pass of its own */
+    .wall[data-lean] :is(.tile, .atile, .takeover .media) {
+      border-radius: 0;
     }
     .tile[data-health='stale'] sw-camera-tile {
       filter: brightness(0.55) saturate(0.7);
@@ -1296,6 +1306,11 @@ export class SwWall extends LitElement {
     ];
     if (this.frameOn() && this.photos.length) return this.renderFrame(data, clock, scale, alertChips);
     const chips = alertChips.concat(cfg.strip.includes('health') ? [this.healthChip()] : []).concat(this.states.map((s) => html`<span class="chip" data-chip=${s.id}>${s.name} <b>${s.state ?? ''}${s.unit ? ` ${s.unit}` : ''}</b></span>`));
+    // KIOSK-WALL-2641: which of the page's tiles this device can play; the cameras of the alerts shown come first and always play
+    const pageCams = cams.slice(view.tile ? 1 : 0);
+    const keep = [...(view.takeover.length ? [this.alertCam(view.takeover[0], 'takeover')] : []), ...(view.tile ? [this.alertCam(view.tile, 'alert')] : [])].filter((id) => id !== '');
+    const live = this.shed.show({ layout: `${layout.preset}:${layout.cols}x${layout.rows}`, page: `${page}:${shuffle}`, all: [...data.cameras.map((c) => c.id), ...keep], keep, order: pageCams.map((c) => c.id) });
+    const decode = this.shed.level(keep.length + pageCams.length);
     // WALL-ANSWERS-2400: one home for the chips - the strip, or the portrait preset's state band - never both (chipHome)
     const home = chipHome(layout.preset);
     const chipsEl = down === 'banner' ? html`<span class="banner" data-wall-banner>${tr('אין חיבור למערכת · מנסה שוב')}</span>` : chips;
@@ -1306,16 +1321,16 @@ export class SwWall extends LitElement {
         : html`<span style="margin-inline:auto"></span>`}
       ${home === 'strip' ? html`<span class="chips">${chipsEl}</span>` : nothing}
     </div>`;
-    return html`<div class=${`wall ${dim ? 'dim' : ''}`} data-wall-state="base" data-preset=${layout.preset} ?data-map=${layout.map} data-wall-class=${classifyDevice(this.env)} style=${`${s};--cols:${layout.cols};--rows:${layout.rows};transform:translate(${dx}px,${dy}px);opacity:${dim ? cfg.burn_in.dim_to : 1}`}>
+    return html`<div class=${`wall ${dim ? 'dim' : ''}`} data-wall-state="base" data-preset=${layout.preset} ?data-map=${layout.map} ?data-lean=${this.shed.state.lean} data-decode=${decode || nothing} data-wall-class=${classifyDevice(this.env)} style=${`${s};--cols:${layout.cols};--rows:${layout.rows};transform:translate(${dx}px,${dy}px);opacity:${dim ? cfg.burn_in.dim_to : 1}`}>
       ${stripEl}
       ${cams.length || view.tile
-        ? html`<div class="grid" data-wall-grid>${view.tile ? this.renderAlertTile(view.tile, view.more, cfg, transport) : nothing}${cams.slice(view.tile ? 1 : 0).map((c) => this.renderTile(c, transport, cfg.offline.show_last_frame_s))}${layout.pages > 1 ? html`<div class="dots" data-wall-dots>${Array.from({ length: layout.pages }, (_, i) => html`<i ?data-on=${i === page}></i>`)}</div>` : nothing}</div>`
+        ? html`<div class="grid" data-wall-grid>${view.tile ? this.renderAlertTile(view.tile, view.more, cfg, transport) : nothing}${pageCams.map((c) => this.renderTile(c, transport, cfg.offline.show_last_frame_s, live.has(c.id)))}${layout.pages > 1 ? html`<div class="dots" data-wall-dots>${Array.from({ length: layout.pages }, (_, i) => html`<i ?data-on=${i === page}></i>`)}</div>` : nothing}</div>`
         : html`<div class="empty" data-wall-state="no-cameras">${tr('לא הוגדרו מצלמות למסך הזה')}</div>`}
       ${layout.map ? this.renderMapPane() : nothing}
       ${home === 'band' ? html`<div class="band" data-wall-band>${chipsEl}</div>` : nothing}
       ${view.takeover.length ? this.renderTakeover(view.takeover, data, clock, transport) : nothing}
       ${this.renderAnnouncement()}
-      ${this.panel ? this.renderPanel(data) : nothing}
+      ${this.panel ? this.renderPanel(data, decode, live.size, keep.length + pageCams.length) : nothing}
       ${this.chipUpdated ? html`<span class="chip updated" data-wall-updated>${tr('ההגדרות עודכנו')}</span>` : this.newBuild ? html`<button type="button" class="chip updated newbuild" data-wall-new-build @click=${() => location.reload()}>${tr('גרסה חדשה של Arx זמינה')} · ${tr('רענון')}</button>` : nothing}
     </div>`;
   }
@@ -1332,9 +1347,14 @@ export class SwWall extends LitElement {
     return `${mins < 1 ? tr('עכשיו') : tr('{n} דקות', { n: mins })} · ${hhmm}`;
   }
 
-  private alertCamera(a: WallAlert, transport: ReturnType<typeof effectiveTransport>, name?: string) {
+  /** KIOSK-WALL-2641: the tile of an alert's camera has a name of its own - the same camera may play on the page as well; '' = no camera */
+  private alertCam(a: WallAlert, slot: 'alert' | 'takeover'): string {
+    return a.camera_id && this.data?.cameras.some((c) => c.id === a.camera_id) ? `${slot}:${a.camera_id}` : '';
+  }
+
+  private alertCamera(a: WallAlert, transport: ReturnType<typeof effectiveTransport>, slot: 'alert' | 'takeover') {
     const cam = a.camera_id ? this.data?.cameras.find((c) => c.id === a.camera_id) : undefined;
-    return cam ? html`<sw-camera-tile dark noDemo name=${name ?? cam.name} state="live" live cameraId=${cam.id} profile="sub" autoProfile transport=${transport}></sw-camera-tile>` : nothing;
+    return cam ? html`<sw-camera-tile dark noDemo data-cam=${this.alertCam(a, slot)} ?lean=${this.shed.state.lean} @player-status=${this.shed.onPlayerStatus} @player-decode=${this.shed.onPlayerDecode} name=${cam.name} state="live" live cameraId=${cam.id} profile="sub" autoProfile transport=${transport}></sw-camera-tile>` : nothing;
   }
 
   /** Section 5.4: "ראיתי" (local) and, only when the profile allows it, "אישור" with a 1.5 s press-and-hold. */
@@ -1350,7 +1370,7 @@ export class SwWall extends LitElement {
     return html`<div class="atile" data-wall-alert-tile=${a.id} data-severity=${a.severity}>
       <div class="head"><span class="icon"><sw-icon name="warning"></sw-icon></span><div><b data-wall-alert-title>${a.title}${a.place ? ` · ${a.place}` : ''}</b><span class="sub">${this.ago(a)}${a.count > 1 ? ` · ×${a.count}` : ''}</span></div>
         ${more > 0 ? html`<span class="more" data-wall-alert-more @click=${() => this.tap++}>+${more}</span>` : nothing}</div>
-      <div class="media">${this.alertCamera(a, transport)}</div>
+      <div class="media">${this.alertCamera(a, transport, 'alert')}</div>
       <div class="foot">${this.alertButtons(a, cfg.alerts.ack_allowed)}</div>
     </div>`;
   }
@@ -1359,7 +1379,7 @@ export class SwWall extends LitElement {
     const a = list[0];
     return html`<div class="takeover" data-wall-state="takeover" data-wall-takeover=${a.id}>
       <div class="strip"><span class="place"><sw-icon name="warning"></sw-icon> ${tr('התראה קריטית')} · ${data.title}</span><span class="clock">${clock.time}</span>${list.length > 1 ? html`<span class="chips"><span class="chip" data-tone="danger" data-wall-takeover-count>${tr('{n} התראות', { n: list.length })}</span></span>` : nothing}</div>
-      <div class="media">${this.alertCamera(a, transport)}
+      <div class="media">${this.alertCamera(a, transport, 'takeover')}
         <div class="titles"><span class="icon"><sw-icon name="warning"></sw-icon></span><div><b data-wall-alert-title>${a.title}</b><span class="sub">${a.place ? `${a.place} · ` : ''}${this.ago(a)}</span></div></div>
       </div>
       ${list.length > 1 ? html`<div class="foot" data-wall-takeover-stack>${list.slice(1, 4).map((x) => html`<span class="chip" data-tone="danger">${x.title}${x.place ? ` · ${x.place}` : ''}</span>`)}</div>` : nothing}
@@ -1402,18 +1422,27 @@ export class SwWall extends LitElement {
     return this.healthOk ? html`<span class="chip" data-tone="live" data-wall-health><i></i>${tr('המערכת תקינה')}</span>` : html`<span class="chip" data-tone="stale" data-wall-health><i></i>${tr('יש תקלות')}</span>`;
   }
 
-  private renderTile(c: { id: string; name: string }, transport: ReturnType<typeof effectiveTransport>, showLastFrameS: number) {
+  /** KIOSK-WALL-2641: a tile taken off for the device shows a refreshing still: nothing of it is lost, and no retry runs for it */
+  private renderStill(c: { id: string; name: string }) {
+    for (const m of [this.ok, this.drop, this.tries, this.nextTry]) m.delete(c.id);
+    return html`<div class="tile" data-wall-tile=${c.id} data-health="live" data-wall-still>
+      <sw-camera-tile dark noDemo data-cam=${c.id} name=${c.name} state="live" cameraId=${c.id} poster=${snapshotUrl(c.id)} .stillRefresh=${snapshotRefreshMs(Number(this.settings?.['snapshots.max_age_s'] ?? 60)) / 1000}></sw-camera-tile>
+    </div>`;
+  }
+
+  private renderTile(c: { id: string; name: string }, transport: ReturnType<typeof effectiveTransport>, showLastFrameS: number, live: boolean) {
+    if (!live) return this.renderStill(c);
     const ok = this.ok.get(c.id);
     const drop = this.drop.get(c.id) ?? null;
     const health = ok === false ? tileHealth(drop, this.now, 0, showLastFrameS) : 'live';
     return html`<div class="tile" data-wall-tile=${c.id} data-health=${health} @player-status=${(e: CustomEvent<{ status?: string }>) => this.onPlayer(c.id, e)}>
-      ${keyed(`${c.id}:${this.epoch.get(c.id) ?? 0}`, html`<sw-camera-tile dark noDemo name=${c.name} state=${health === 'live' ? 'live' : 'stale'} ?live=${health !== 'lost'} cameraId=${c.id} profile="sub" autoProfile transport=${transport}></sw-camera-tile>`)}
+      ${keyed(`${c.id}:${this.epoch.get(c.id) ?? 0}`, html`<sw-camera-tile dark noDemo data-cam=${c.id} ?lean=${this.shed.state.lean} @player-status=${this.shed.onPlayerStatus} @player-decode=${this.shed.onPlayerDecode} name=${c.name} state=${health === 'live' ? 'live' : 'stale'} ?live=${health !== 'lost'} cameraId=${c.id} profile="sub" autoProfile transport=${transport}></sw-camera-tile>`)}
       ${health === 'stale' ? html`<span class="badge" data-wall-badge>${tr('אין וידאו')}${drop ? ` · ${this.hhmmss(drop)}` : ''}</span>` : nothing}
       ${health === 'lost' ? html`<div class="lost" data-wall-lost><b>${c.name}</b><span>${tr('אין וידאו')}</span></div>` : nothing}
     </div>`;
   }
 
-  private renderPanel(data: WallDisplayConfig) {
+  private renderPanel(data: WallDisplayConfig, decode: '' | 'plain' | 'fewer', live: number, tiles: number) {
     const me = session.me;
     const cls = classifyDevice(this.env);
     return html`<div class="panel" data-wall-panel role="status"><dl>
@@ -1423,6 +1452,7 @@ export class SwWall extends LitElement {
       <dt>${tr('ערוץ')}</dt><dd>${me?.channel ?? 'local'}</dd>
       <dt>${tr('חיבור')}</dt><dd>${this.downSince ? tr('מנותק') : tr('מחובר')}</dd>
       <dt>${tr('גרסת הגדרות')}</dt><dd>${data.version}</dd>
+      <dt>${tr('פענוח וידאו')}</dt><dd data-wall-decode=${decode || 'ok'}><bdi>${decode === 'fewer' ? tr('{live} מתוך {n} חיות · השאר תמונות', { live, n: tiles }) : decode === 'plain' ? tr('מראה פשוט') : tr('תקין')}</bdi></dd>
     </dl></div>`;
   }
 }

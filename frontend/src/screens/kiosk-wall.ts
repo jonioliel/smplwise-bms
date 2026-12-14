@@ -24,6 +24,7 @@ import { filterActive, filterFromParams, filterParams, filterWallCameras, resolv
 import type { CameraRoomRef } from '../api/generated/wire-cameras';
 import { listViews } from '../api/views';
 import { effectiveLiveCap, snapshotRefreshMs } from '../api/live-budget';
+import { DisplayShortage } from './wall-shortage';
 import { remoteVideo } from '../api/video-policy';
 
 /** Saved view = the URL: #/kiosk/all?cameras=a,b,c&cols=3&rows=2&rotate=30 (seconds per page; 0 = no rotation).
@@ -104,6 +105,10 @@ export class KioskWall extends LitElement {
   private unsubscribe: (() => void) | undefined;
   /** MEDIUM-REST-2540 (SCR-26): the kiosk runs for days - the camera list is re-read through the shared poll (visible page only) */
   private poller = new PollController(this);
+  /** KIOSK-WALL-2641: a device that cannot decode its page - the main wall's answer (the plain look, then fewer live tiles and stills, and
+   * the way back), kept over the pages of the rotation. Nothing on the screen says so (owner question 1): the counter of live streams is
+   * the real one, `data-decode` on the grid and one log line per step are for whoever looks for the reason. */
+  private readonly shed = new DisplayShortage(this, { name: 'kiosk wall', transport: () => wallTransport(effectiveTransport(this.settings), this.settings?.['media.wall_mse_fallback']) });
   /** CAMWALL-SCALE-2590: the saved view named by the address (`view=<id>`), read from the server; null while none / not loaded. */
   @state() private saved: { id: string; name: string; cameras: string[]; cols: number; rows: number } | null = null;
   @state() private savedMissing = false;
@@ -210,6 +215,7 @@ export class KioskWall extends LitElement {
       gap: 12px;
       --k-wash: var(--sw-video-hover);
       --k-line: var(--sw-video-line);
+      --sw-tile-backdrop: var(--sw-video-bg); /* KIOSK-WALL-2641: what the painted corners of a live tile repaint */
     }
     header,
     .stats {
@@ -444,8 +450,7 @@ export class KioskWall extends LitElement {
     }
     .grid sw-camera-tile {
       inline-size: 100%;
-      inline-size: min(100%, calc(100cqh * 16 / 9));
-      border-radius: var(--sw-r-md);
+      inline-size: min(100%, calc(100cqh * 16 / 9)); /* the radius is the tile's own: a rule here would win over its plain look (KIOSK-WALL-2641) */
       animation: k-in 0.6s var(--sw-ease) both;
     }
     /* a portrait tablet cannot fill its height with 16:9 pictures: the rows pack from the top and the counters follow them */
@@ -903,12 +908,18 @@ export class KioskWall extends LitElement {
     this.pageIds = real.map((c) => c.id);
     const demo = demoWall.filter((c) => c.state !== 'forbidden').slice(0, 9);
     const online = api ? real.filter((c) => c.status === 'online').length : 7;
+    const streams = (c: Camera) => !this.disconnected && c.status !== 'offline' && c.live_kind !== 'still';
     // CAMWALL-SCALE-2590: the same budget as the wall - on the remote channel also the sign-in's remote.max_live_streams
     const remoteCap = remoteVideo() ? Number(this.settings?.['remote.max_live_streams'] ?? 16) : null;
     // and the per-page budget (media.wall_live_per_page); a page of more tiles than media.wall_stills_above shows refreshing stills only
     const cap = pageLiveCap(effectiveLiveCap(Number(this.settings?.['media.max_live_sessions'] ?? 16), remoteCap), this.settings?.['media.wall_live_per_page'], this.pageSize, this.settings?.['media.wall_stills_above']);
     const transport = wallTransport(effectiveTransport(this.settings), this.settings?.['media.wall_mse_fallback']);
     const fit = wallTileFit(this.settings?.['media.wall_fit'], 1);
+    // KIOSK-WALL-2641: of the page's live budget, the tiles this device can decode
+    const order = real.filter((c, i) => streams(c) && i < cap).map((c) => c.id);
+    const live = this.shed.show({ layout: this.pageKey, page: String(pageIndex), all: api ? this.selected.map((c) => c.id) : [], order });
+    const still = (c: Camera) => streams(c) && !live.has(c.id);
+    const decode = this.shed.level(order.length);
     // CAMWALL-FOLLOWUP-2631: an `area=` address names its floor / room in the title; one that names nothing of the list says so
     const area = api && this.cams !== null ? this.area : null;
     const areaGone = !!area?.missing;
@@ -934,15 +945,15 @@ export class KioskWall extends LitElement {
       ${api && this.savedMissing ? html`<div class="overlay" data-kiosk-view-missing><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('התצוגה השמורה לא נמצאה')}</b><span>${tr('ייתכן שנמחקה, או שאינה משותפת איתך.')}</span></div>` : nothing}
       ${this.disconnected ? html`<div class="overlay" data-kiosk-disconnected><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('אין קשר לשרת Arx')}</b><span>${tr('הזרמים אינם חיים · מנסה להתחבר מחדש')}</span></div>` : nothing}
       ${areaGone ? html`<div class="gone" role="status" data-kiosk-area-missing><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('האזור לא נמצא')}</b><span>${tr('ייתכן שהחדר או הקומה הוסרו, או שאינם משותפים איתך.')}</span></div>` : nothing}
-      <div class="grid" style=${`--cols:${api ? this.view.cols : 3}`} ?hidden=${areaGone} ?data-paged=${api && this.pages > 1} @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${() => (this.swipeFrom = null)}>
+      <div class="grid" style=${`--cols:${api ? this.view.cols : 3}`} ?hidden=${areaGone} ?data-paged=${api && this.pages > 1} data-decode=${decode || nothing} @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${() => (this.swipeFrom = null)}>
         ${api
-          ? real.map((c, i) => html`<div class="cell"><sw-camera-tile dark data-kiosk-tile data-cam=${c.id} name=${c.name} state=${this.disconnected ? 'unknown' : c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'} ?live=${!this.disconnected && c.status !== 'offline' && c.live_kind !== 'still' && i < cap && i < this.started} ?snapshotOnly=${!this.disconnected && c.status !== 'offline' && c.live_kind !== 'still' && i >= cap} .stillRefresh=${c.live_kind === 'still' && c.status !== 'offline' ? c.still_refresh_s ?? 10 : 0} cameraId=${c.id} profile="sub" autoProfile fastFallback transport=${transport} fit=${fit} poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, c.live_kind === 'still' ? undefined : i >= cap ? this.stills.bust(c.id, this.snapBust) : undefined)} noDemo></sw-camera-tile></div>`)
+          ? real.map((c, i) => html`<div class="cell"><sw-camera-tile dark data-kiosk-tile data-cam=${c.id} name=${c.name} state=${this.disconnected ? 'unknown' : c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'} ?live=${live.has(c.id) && i < this.started} ?snapshotOnly=${still(c)} flat caps ?lean=${this.shed.state.lean} @player-status=${this.shed.onPlayerStatus} @player-decode=${this.shed.onPlayerDecode} .stillRefresh=${c.live_kind === 'still' && c.status !== 'offline' ? c.still_refresh_s ?? 10 : 0} cameraId=${c.id} profile="sub" autoProfile fastFallback transport=${transport} fit=${fit} poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, still(c) ? this.stills.bust(c.id, this.snapBust) : undefined)} noDemo></sw-camera-tile></div>`)
           : demo.map((c) => html`<div class="cell"><sw-camera-tile dark name=${c.name} state=${c.state} scene=${demoScene[c.id] ?? 'lobby'} noDemo></sw-camera-tile></div>`)}
       </div>
       <div class="stats">
         <div class="stat"><div class="ic"><sw-icon name="camera" size=${16}></sw-icon></div><div><b>${api ? `${online}/${real.length}` : '7/9'}</b><span>${tr('מצלמות מחוברות')}</span></div></div>
         <div class="stat"><div class="ic red"><sw-icon name="warning" size=${16}></sw-icon></div><div><b>${api ? real.filter((c) => c.status === 'offline').length : 3}</b><span>${api ? tr('מצלמות מנותקות') : tr('התראות פתוחות')}</span></div></div>
-        <div class="stat"><div class="ic"><sw-icon name="building" size=${16}></sw-icon></div><div><b>${api ? Math.min(real.length, cap) : 2}</b><span>${api ? tr('זרמים חיים במקביל') : tr('מבנים')}</span></div></div>
+        <div class="stat"><div class="ic"><sw-icon name="building" size=${16}></sw-icon></div><div><b data-kiosk-live-count>${api ? (decode === 'fewer' ? live.size : Math.min(real.length, cap)) : 2}</b><span>${api ? tr('זרמים חיים במקביל') : tr('מבנים')}</span></div></div>
         ${api ? this.renderSystemTile() : html`<div class="stat"><div class="ic green"><sw-icon name="check" size=${16}></sw-icon></div><div><b data-word>${tr('חלקי')}</b><span>${tr('מצב מערכת · גשר לא רענן')}</span></div></div>`}
       </div>
     `;

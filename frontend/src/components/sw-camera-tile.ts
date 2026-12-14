@@ -7,7 +7,7 @@ import './sw-live-player';
 import type { StateKind } from './sw-badge';
 import type { SceneKind } from './sw-scene';
 import type { CameraEncoding } from '../api/types';
-import { encodeGop, playerPlan } from '../api/video-policy';
+import { encodeGop, playerPlan, type DecodeSeen } from '../api/video-policy';
 import { stillDue, stillIntervalMs, withBust } from '../api/frigate';
 import { he } from '../i18n/he';
 import { tr } from '../i18n/msg/components';
@@ -217,7 +217,7 @@ export class SwCameraTile extends LitElement {
       const r = await fetch(url, { credentials: 'same-origin' });
       if (!r.ok) throw new Error(String(r.status));
       const blob = await r.blob();
-      if (this.stillRefresh <= 0) return;
+      if (this.stillRefresh <= 0 || !this.isConnected) return; // KIOSK-WALL-2641: a tile that left meanwhile would keep the blob for ever
       const old = this.stillBlob;
       this.stillBlob = URL.createObjectURL(blob);
       this.stillStale = r.headers.get('X-Snapshot-Stale') === 'true';
@@ -1002,7 +1002,7 @@ export class SwCameraTile extends LitElement {
 
   /** WALL-PERF-2640 (MSE group): the transport this tile's player plays over right now ('' while it does not play), whether an MSE
    * tile could play over WebRTC instead, and the request to do so (sw-live-player `canMoveToWebrtc` / `moveToWebrtc`). */
-  private get player(): (HTMLElement & { transport: string; status: string; canMoveToWebrtc: boolean; moveToWebrtc(): boolean }) | null {
+  private get player(): (HTMLElement & { transport: string; status: string; decodeSeen: DecodeSeen | null; canMoveToWebrtc: boolean; moveToWebrtc(): boolean }) | null {
     return this.renderRoot?.querySelector?.('sw-live-player') ?? null;
   }
   get playingTransport(): string {
@@ -1014,6 +1014,10 @@ export class SwCameraTile extends LitElement {
   }
   moveToWebrtc(): boolean {
     return this.player?.moveToWebrtc() ?? false;
+  }
+  /** KIOSK-WALL-2641: what this tile's player has seen so far of its connection (sw-live-player `decodeSeen`); null = nothing yet */
+  get decodeSeen(): DecodeSeen | null {
+    return this.player?.decodeSeen ?? null;
   }
 
   render() {

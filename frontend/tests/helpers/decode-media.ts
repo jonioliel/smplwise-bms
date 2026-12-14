@@ -1,0 +1,211 @@
+import type { Page } from '@playwright/test';
+
+// KIOSK-WALL-2641: a fake media stack for a wall's decode shortage, driven by the page's clock (page.clock): hours of rotation pass in
+// seconds and the counters follow. The decoding CAPACITY is a number (`setCapacity`): while more peer connections play than that, every
+// one of them reports the starved counters of the measured wall (3 of 25 pictures a second decoded, key frame requests, nothing lost).
+// It also counts what a page that runs for weeks must not pile up. It does not prove a real decoder, relay or display.
+
+export interface Probe {
+  /** peer connections open now / made so far / the most open at once since the last reset */
+  open: number;
+  made: number;
+  peak: number;
+  /** timers armed, listeners on window + document, picture addresses held */
+  timers: number;
+  listeners: number;
+  blobs: number;
+}
+
+const FAKE_MEDIA = (capacity: number) => {
+  const w = window as unknown as Record<string, unknown>;
+  w.__capacity = capacity;
+  const RealWS = window.WebSocket;
+  class FakeLive {
+    readyState = 0;
+    binaryType = 'blob';
+    onopen: ((e: Event) => void) | null = null;
+    onmessage: ((e: MessageEvent) => void) | null = null;
+    onclose: ((e: CloseEvent) => void) | null = null;
+    onerror: ((e: Event) => void) | null = null;
+    constructor() {
+      setTimeout(() => {
+        if (this.readyState === 3) return;
+        this.readyState = 1;
+        this.onopen?.(new Event('open'));
+      }, 20);
+    }
+    send(data: string) {
+      const msg = JSON.parse(data) as { type: string };
+      if (msg.type === 'webrtc/offer') setTimeout(() => this.readyState === 1 && this.onmessage?.(new MessageEvent('message', { data: JSON.stringify({ type: 'webrtc/answer', value: 'v=0 fake-answer' }) })), 20);
+    }
+    close() {
+      this.readyState = 3;
+    }
+  }
+  const Patched = function (this: unknown, url: string | URL, protocols?: string | string[]) {
+    return String(url).includes('/media/live/') ? new FakeLive() : new RealWS(String(url), protocols);
+  } as unknown as typeof WebSocket;
+  Object.assign(Patched, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3, prototype: RealWS.prototype });
+  window.WebSocket = Patched;
+
+  const timers = new Set<unknown>();
+  for (const kind of ['Timeout', 'Interval'] as const) {
+    const set = (w[`set${kind}`] as (fn: () => void, ms?: number) => number).bind(window);
+    const clear = (w[`clear${kind}`] as (id?: number) => void).bind(window);
+    w[`set${kind}`] = (fn: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => {
+      const id: number = set(() => {
+        if (kind === 'Timeout') timers.delete(id);
+        fn(...a);
+      }, ms);
+      timers.add(id);
+      return id;
+    };
+    w[`clear${kind}`] = (id?: number) => {
+      timers.delete(id);
+      clear(id);
+    };
+  }
+  let listeners = 0;
+  for (const t of [window, document] as EventTarget[]) {
+    const kept = new Map<string, Set<unknown>>();
+    const add = t.addEventListener.bind(t);
+    const remove = t.removeEventListener.bind(t);
+    const of = (type: string, o: unknown) => {
+      const key = `${type}|${typeof o === 'object' && o ? !!(o as AddEventListenerOptions).capture : !!o}`;
+      if (!kept.has(key)) kept.set(key, new Set());
+      return kept.get(key)!;
+    };
+    t.addEventListener = ((type: string, fn: EventListener, o?: AddEventListenerOptions | boolean) => {
+      const s = of(type, o);
+      if (!(typeof o === 'object' && o?.once) && !s.has(fn)) {
+        s.add(fn);
+        listeners += 1;
+      }
+      add(type, fn, o);
+    }) as typeof t.addEventListener;
+    t.removeEventListener = ((type: string, fn: EventListener, o?: EventListenerOptions | boolean) => {
+      if (of(type, o).delete(fn)) listeners -= 1;
+      remove(type, fn, o);
+    }) as typeof t.removeEventListener;
+  }
+  let blobs = 0;
+  const make = URL.createObjectURL.bind(URL);
+  const free = URL.revokeObjectURL.bind(URL);
+  URL.createObjectURL = (b: Blob) => {
+    blobs += 1;
+    return make(b);
+  };
+  URL.revokeObjectURL = (u: string) => {
+    blobs -= 1;
+    free(u);
+  };
+
+  const playing = new Set<unknown>();
+  const open = new Set<unknown>();
+  let made = 0;
+  let peak = 0;
+  const picture = () => {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 18;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(0, 0, 32, 18);
+    return c.captureStream(5);
+  };
+  class FakePC {
+    connectionState = 'new';
+    ontrack: ((e: { streams: MediaStream[]; track: MediaStreamTrack }) => void) | null = null;
+    onicecandidate: ((e: { candidate: null }) => void) | null = null;
+    onconnectionstatechange: (() => void) | null = null;
+    private timers: number[] = [];
+    private at = 0;
+    private received = 0;
+    private frames = 0;
+    private pli = 0;
+    private track: MediaStreamTrack | null = null;
+    constructor() {
+      made += 1;
+      open.add(this);
+      peak = Math.max(peak, open.size);
+    }
+    addTransceiver() {}
+    async createOffer() {
+      return { type: 'offer', sdp: 'v=0 fake-offer' };
+    }
+    async setLocalDescription() {}
+    async addIceCandidate() {}
+    /** the time since the last look, at the rate of this moment */
+    private count() {
+      const now = performance.now();
+      const s = this.at ? (now - this.at) / 1000 : 0;
+      this.at = now;
+      const over = playing.size > (w.__capacity as number);
+      this.received += 25 * s;
+      this.frames += (over ? 3 : 25) * s;
+      this.pli += over ? 3.5 * s : 0;
+    }
+    async getStats() {
+      if (playing.has(this)) this.count();
+      return new Map([['v', { type: 'inbound-rtp', kind: 'video', bytesReceived: Math.floor(this.received * 1600), framesReceived: Math.floor(this.received), framesDecoded: Math.floor(this.frames), pliCount: Math.floor(this.pli), packetsLost: 0 }]]);
+    }
+    private later(ms: number, fn: () => void) {
+      this.timers.push(window.setTimeout(() => this.connectionState !== 'closed' && fn(), ms));
+    }
+    async setRemoteDescription() {
+      this.later(60, () => {
+        this.connectionState = 'connected';
+        this.onconnectionstatechange?.();
+      });
+      this.later(80, () => {
+        playing.add(this);
+        this.count();
+        const stream = picture();
+        this.track = stream.getVideoTracks()[0];
+        this.ontrack?.({ streams: [stream], track: this.track });
+      });
+    }
+    close() {
+      playing.delete(this);
+      open.delete(this);
+      this.track?.stop();
+      this.timers.forEach((t) => window.clearTimeout(t));
+      this.connectionState = 'closed';
+    }
+  }
+  w.RTCPeerConnection = FakePC;
+  w.__probe = (reset: boolean) => {
+    const out = { open: open.size, made, peak, timers: timers.size, listeners, blobs };
+    if (reset) peak = open.size;
+    return out;
+  };
+};
+
+/** Install the page's clock and, above it, the fake media (so the fake's own timers are the clock's). */
+export async function fakeDecodeMedia(page: Page, capacity: number, time: Date): Promise<void> {
+  await page.clock.install({ time });
+  await page.addInitScript(FAKE_MEDIA, capacity);
+}
+
+export const probe = (page: Page, reset = false): Promise<Probe> => page.evaluate((r) => (window as unknown as { __probe: (r: boolean) => Probe }).__probe(r), reset);
+export const setCapacity = (page: Page, n: number): Promise<void> => page.evaluate((v) => void ((window as unknown as { __capacity: number }).__capacity = v), n);
+
+/** The page's time passes, `step` of it at a time; between two steps the browser gets a moment of its own (a video element starts in
+ * real time, a mocked answer arrives). */
+export async function pass(page: Page, ms: number, step = 1000): Promise<void> {
+  for (let left = ms; left > 0; left -= step) await page.clock.runFor(Math.min(step, left));
+}
+
+/** Time passes until `done`, at most `max` of it; the answer is how long it took. */
+export async function until(page: Page, max: number, done: () => Promise<boolean>, step = 1000): Promise<number> {
+  for (let t = 0; t <= max; t += step) {
+    if (await done()) return t;
+    await pass(page, step);
+  }
+  throw new Error(`not reached in ${max / 1000} s of the page's time`);
+}
+
+/** Until exactly `n` tiles of `host` really play. */
+export async function allPlaying(page: Page, host: string, n: number, max = 30_000): Promise<void> {
+  await until(page, max, async () => (await page.locator(`${host} sw-camera-tile`).evaluateAll((els) => els.filter((e) => (e as unknown as { playingTransport: string }).playingTransport === 'webrtc').length)) === n, 400);
+}

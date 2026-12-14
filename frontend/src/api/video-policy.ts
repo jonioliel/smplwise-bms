@@ -626,6 +626,23 @@ export function streakStep(prev: DecodeStreak, health: DecodeHealth, after = DEC
 }
 
 /**
+ * KIOSK-WALL-2641: what one connection has seen so far, for a display that turns its page before the player has said anything (the row
+ * above takes 20 s of playing). `run` = the starved samples in a row up to now, counted on past the third, by the same rules (a
+ * lossy sample starts again and spoils the one after it); `judged` = at least one sample had an earlier one to be compared with.
+ */
+export interface DecodeSeen {
+  judged: boolean;
+  run: number;
+  share: number | null;
+  hold: boolean;
+}
+export const NOT_SEEN: DecodeSeen = { judged: false, run: 0, share: null, hold: false };
+export function seenStep(prev: DecodeSeen, health: DecodeHealth, share: number | null): DecodeSeen {
+  const judged = prev.judged || health !== 'unknown' || share != null;
+  return { judged, run: health === 'starved' && !prev.hold ? prev.run + 1 : 0, share: share ?? prev.share, hold: health === 'loss' };
+}
+
+/**
  * WALL-PERF-2640 review (H3, M5): the MSE face of the same shortage, read from the picture itself every DECODE_HEALTH_POLL_MS -
  * `video.getVideoPlaybackQuality()` and the playhead against its buffer. The measure is the part of real time's pictures that
  * reached the screen: (frames not dropped / frames) x (media seconds PLAYED / seconds passed; our own jumps to the live edge are not

@@ -8,7 +8,7 @@ import './sw-video-service-picker';
 import { productSettings } from '../api/prefs';
 import { PollController } from './poll-controller';
 import { LIVE_ICE_SERVERS } from '../api/ice-servers';
-import { badgeLabel, aheadInRange, DECODE_HEALTH_POLL_MS, MSE_DRY_S, decodedShare, decodeHealth, decodeLadder, mseFreezeStarved, mseHealth, mseShare, NO_STREAK, streakStep, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, nextMseIndex, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, planMseFirst, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, transportFallbackReason, undecodableMessage, WEBRTC_ANSWER_MS, webrtcAnswerMs, webrtcConnectBound, connectVerdict, webrtcUnreachable, type DecodeHealth, type DecodeStreak, type FreezeMark, type MseMark, type Profile, type RtpMark, type StepTransport, type SubFallbackReason, type TransportFallback, type VideoStep } from '../api/video-policy';
+import { badgeLabel, aheadInRange, DECODE_HEALTH_POLL_MS, MSE_DRY_S, decodedShare, decodeHealth, decodeLadder, mseFreezeStarved, mseHealth, mseShare, NO_STREAK, NOT_SEEN, seenStep, streakStep, FREEZE_FALLBACK_AFTER, FREEZE_POLL_MS, freezeFallback, freezeStep, lanLadder, mainFirst, mseFirst, noteSubDown, nextMseIndex, noteWebrtcUnreachable, noteWebrtcWorked, orderLadder, planMseFirst, rememberStep, rememberedStep, retryIndex, sameStep, subDown, subFallbackStep, transportFallbackReason, undecodableMessage, WEBRTC_ANSWER_MS, webrtcAnswerMs, webrtcConnectBound, connectVerdict, webrtcUnreachable, type DecodeHealth, type DecodeSeen, type DecodeStreak, type FreezeMark, type MseMark, type Profile, type RtpMark, type StepTransport, type SubFallbackReason, type TransportFallback, type VideoStep } from '../api/video-policy';
 import { frameSaysReplaced, replacedCloseCode } from '../api/socket-replaced';
 import { H265_ALTERNATE_HE, H265_REFUSAL_CLOSE, H265_UNSUPPORTED_HE, h265Decoding, h265DecodingElsewhere, h265EncodingSeen, h265EncodingToken, h265Param, h265Probed, h265ProbePending, h265Reaction, h265RememberedFor, h265StepDown, h265GraceMs, h265StreamKey, h265Support, hevcCodecString, hevcMime, isDecodeError, isHevcAnswer, isHevcMime, isMediaFragment, isSmartCodec, mseCodecList, mseDecodeVerdict, mseFirstMediaMs, normalizePolicy, noteH265Failed, noteH265Worked, orderForH265, parseServed, mseConstructor, primeH265Support, resetH265Failures, rtcH265Verdict, waitH265Probe, servedTag, smartCodecWaitHe, streamCodec, transcodeCapHe, withoutH265, type H265Policy, type H265Refusal, type HevcStreamInfo, type ServedStream } from '../api/h265-support';
 import type { CameraEncoding } from '../api/types';
@@ -275,6 +275,8 @@ export class SwLivePlayer extends LitElement {
   private decodeMark: RtpMark | null = null;
   private mseMark: MseMark | null = null;
   private decodeStreak: DecodeStreak = NO_STREAK;
+  /** KIOSK-WALL-2641: what this connection has seen so far (`decodeSeen`) */
+  private seen: DecodeSeen = NOT_SEEN;
   private edgeJumps = 0;
   private edgeJumped = 0;
   private mseDry = 0;
@@ -1109,6 +1111,12 @@ export class SwLivePlayer extends LitElement {
     this.noteSubRemembered();
     this.buildChain();
     this.connect();
+  }
+
+  /** KIOSK-WALL-2641: what the decode watch of this connection has seen so far - asked by a display that turns its page; null before the
+   * first judged sample (about 10 s of playing), and whenever nothing plays. */
+  get decodeSeen(): DecodeSeen | null {
+    return this.status === 'playing' && this.seen.judged ? this.seen : null;
   }
 
   /** WALL-PERF-2640 (MSE group): this player plays over MSE and a fresh connection of its would start on WebRTC - the choice allows
@@ -2431,6 +2439,7 @@ export class SwLivePlayer extends LitElement {
           this.mseMark = cur;
         }
       }
+      this.seen = seenStep(this.seen, health, share);
       const r = streakStep(this.decodeStreak, health);
       this.decodeStreak = r.streak;
       if (r.say) this.sayStarved(share);
@@ -2447,6 +2456,7 @@ export class SwLivePlayer extends LitElement {
     this.decodeMark = null;
     this.mseMark = null;
     this.decodeStreak = NO_STREAK;
+    this.seen = NOT_SEEN;
     this.edgeJumps = 0;
     this.edgeJumped = 0;
     this.mseDry = 0;
