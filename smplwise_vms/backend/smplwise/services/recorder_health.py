@@ -697,12 +697,17 @@ def _follow_cameras(conn: sqlite3.Connection, st: RecState, *, gone: bool, th: d
     `online` from the last good one. `gone` (the silence counts and no video of the recorder is proven): its `online` cameras become
     `unknown` - not `offline`: nothing says the cameras themselves failed, a viewer may still try them, and one dead recorder is not
     sixteen camera alerts. When it answers again the fresh channel reading gives the status back at once, and the next discovery (asked
-    for now) settles the rest. A camera with a stream address of its own does not depend on the recorder."""
+    for now) settles the rest. A camera with a stream address of its own does not depend on the recorder, and one that a discovery saw
+    online DURING the silence (the recorder answers some queries only) keeps that word until the next discovery is overdue."""
+    from . import autosync
     from .notify import iso_utc
 
     if gone:
+        began = dt.datetime.fromtimestamp(st.down_since or now.timestamp(), dt.timezone.utc)
+        overdue = now - dt.timedelta(seconds=autosync.INTERVAL_S + 120)
         conn.execute("UPDATE cameras SET status = 'unknown', updated_at = ? WHERE recorder_id = ? AND status = 'online' "
-                     "AND id NOT IN (SELECT camera_id FROM camera_stream_sources)", (iso_utc(now), st.recorder_id))
+                     "AND (last_seen_at IS NULL OR last_seen_at < ?) AND id NOT IN (SELECT camera_id FROM camera_stream_sources)",
+                     (iso_utc(now), st.recorder_id, max(iso_utc(began), iso_utc(overdue))))
         st.cameras_unknown = True
         return
     if not st.cameras_unknown or not st.reachable:
@@ -712,8 +717,6 @@ def _follow_cameras(conn: sqlite3.Connection, st: RecState, *, gone: bool, th: d
         connected = channel_connected(st.recorder_id, int(row["channel"]), now.timestamp(), th["interval_s"])
         if connected is not None:
             conn.execute("UPDATE cameras SET status = ?, updated_at = ? WHERE id = ?", ("online" if connected else "offline", iso_utc(now), row["id"]))
-    from . import autosync
-
     autosync.PERIODIC.last = 0.0  # the janitor's next pass runs the discovery (and the stream sync with it)
 
 

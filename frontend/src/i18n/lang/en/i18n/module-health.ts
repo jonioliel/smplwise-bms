@@ -33,6 +33,7 @@ export const en = {
   seenSince: 'Seen active since {when}',
   offLine: 'Off',
   switchedOff: 'The module is switched off in Settings',
+  notKnown: 'Not known',
   noChecks: 'This module has no checks of its own',
   checksN: '{n} checks',
   workersN: '{running} of {n} background tasks running',

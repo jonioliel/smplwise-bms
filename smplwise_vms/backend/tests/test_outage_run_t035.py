@@ -435,7 +435,7 @@ def ingest_state_saved():
 
 
 def test_s05_nvr_down_alert_stream(settings, monkeypatch, ingest_state_saved):
-    """The NVR stops answering: the alert stream fails, the summary says "NVR מנותק" (error), the listener keeps retrying on its
+    """The NVR stops answering: the alert stream fails, the summary says the recorder is disconnected (error), the listener keeps retrying on its
     own, and when the NVR is back the outage is recorded as a coverage gap (NVR continuity) and the error clears. Only reads
     ever go to the NVR."""
     s = replace(settings, nvr_host="nvr.test", nvr_user="u", nvr_password="p", go2rtc_url="http://go2rtc.test:1984")
@@ -468,7 +468,7 @@ def test_s05_nvr_down_alert_stream(settings, monkeypatch, ingest_state_saved):
         wait_for(lambda: len(dev["requests"]) >= 3 and not st.connected, what="NVR down")
         t_down = time.monotonic() - t0
         item = summary_items(c)["nvr"]
-        assert item["status"] == "error" and "NVR מנותק" in item["label"]
+        assert item["status"] == "error" and item["label"].startswith("NVR: המקליט מנותק")  # RECORDER-DOWN-2641: by name
         dev["down"] = False
         wait_for(lambda: st.connected and st.last_heartbeat_at is not None, what="NVR back")
         t_back = time.monotonic() - t0

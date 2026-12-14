@@ -458,6 +458,19 @@ def test_a_camera_with_its_own_stream_address_keeps_its_status(site):
     assert site.statuses("nvr-2") == {"online": 1, "unknown": 3}
 
 
+def test_a_camera_the_discovery_saw_during_the_silence_keeps_its_word_until_that_is_old(site):
+    """A recorder that answers the channel list and not the health query: the discovery goes on writing `online`, and the two must not
+    overwrite each other every minute. Once the discovery stopped seeing the camera too, its word expires."""
+    site.kill("nvr-2")
+    site.minutes(4)
+    with site.w.db.connection() as conn:
+        conn.execute("UPDATE cameras SET last_seen_at = ? WHERE id = 'nvr-2-1'", (site.clock.now.isoformat().replace("+00:00", "Z"),))
+    site.minutes(4)
+    assert site.statuses("nvr-2") == {"online": 1, "unknown": 3}
+    site.minutes(autosync.INTERVAL_S // 60 + 2)
+    assert site.statuses("nvr-2") == {"unknown": 4}
+
+
 # ------------------------------------------------------------------------------------------------ one announcement, by name
 
 

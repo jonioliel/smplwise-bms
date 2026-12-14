@@ -6,6 +6,7 @@ import './sw-card';
 import './sw-field';
 import './sw-state-panel';
 import { describeError } from '../api/client';
+import { dayTimeText } from '../api/day-format';
 import { checkRecorderHealth, healthThresholds, recorderHealth, saveHealthThresholds, type CameraRecordingMode, type HealthState, type HealthThresholds, type RecorderHealthCard, type ThresholdsAnswer } from '../api/recorder-health';
 import type { StateKind } from './sw-badge';
 import { SkinController } from '../design/skin';
@@ -22,6 +23,7 @@ const STATUS_TEXT: Record<HealthState, string> = { ok: tr('תקין'), warn: tr(
 
 /** The thresholds the settings card edits, in screen order: key, label, unit. */
 const FIELDS: { key: Exclude<keyof HealthThresholds, 'continuous_recorders' | 'camera_recording'>; label: string; unit: string }[] = [
+  { key: 'offline_after_min', label: tr('מקליט נחשב מנותק אחרי'), unit: tr('דקות') },
   { key: 'recording_gap_min', label: tr('מצלמה לא מקליטה'), unit: tr('דקות') },
   { key: 'clock_drift_s', label: tr('סטיית שעון'), unit: tr('שניות') },
   { key: 'latency_ms', label: tr('תגובה איטית'), unit: tr('מ״ש') },
@@ -443,7 +445,10 @@ export class RecorderHealthPanel extends LitElement {
 
   private card(c: RecorderHealthCard) {
     const a = c.api;
-    const api = a.state === 'unknown' ? tr('טרם נבדק') : a.state === 'error' ? String(a.text ?? tr('אין תשובה')) : tr('{n} מ״ש', { n: a.latency_ms ?? '—' });
+    // RECORDER-DOWN-2641: the row says it in two words, the line under it says what is known and what to do (a degraded recorder used to
+    // show "— ms" and nothing else)
+    const verdict = a.degraded || a.down ? String(a.text ?? '') : '';
+    const api = a.state === 'unknown' ? tr('טרם נבדק') : a.down ? tr('מנותק') : a.degraded ? tr('לא עונה') : a.state === 'error' ? String(a.text ?? tr('אין תשובה')) : tr('{n} מ״ש', { n: a.latency_ms ?? '—' });
     const d = c.disks;
     const bad = d?.items?.find((i) => !['ok', 'formatting', 'unknown'].includes(i.state));
     const disk = !d || d.state === 'unknown' ? tr('לא ידוע') : bad ? (bad.state === 'missing' ? tr('אין דיסק') : tr('דיסק {ref}: {text}', { ref: bad.ref, text: bad.text })) : d.alarms?.length ? tr('תקלת דיסק') : d.fill_days != null && d.state === 'warn' ? tr('יתמלא בעוד {n} ימים', { n: d.fill_days }) : d.full ? tr('מלא') : d.free_pct != null ? tr('{n}% פנוי', { n: d.free_pct }) : tr('תקין');
@@ -460,6 +465,7 @@ export class RecorderHealthPanel extends LitElement {
     return html`<div class="card" data-rh-card=${c.id} data-status=${c.status}>
       <div class="hh"><span class="nm">${c.name}</span><sw-badge kind=${KIND[c.status]} label=${STATUS_TEXT[c.status]}></sw-badge></div>
       ${this.row('api', tr('חיבור'), a, api)}
+      ${verdict ? html`<div class="fix" data-rh-verdict role="note">${verdict}${a.since ? html` · ${tr('מאז {time}', { time: dayTimeText(new Date(a.since)) })}` : nothing}</div>` : nothing}
       ${a.state === 'error' && a.action ? html`<div class="fix" data-rh-fix role="note">${a.action}</div>` : nothing}
       ${this.row('disks', tr('דיסקים'), d, disk)}
       ${this.row('recording', tr('הקלטה'), r, rec)}
@@ -520,7 +526,7 @@ export class RecorderHealthPanel extends LitElement {
       </div>` : nothing}
       ${this.perCamera(detailed, v, set)}
       <div class="ths">
-        ${FIELDS.map((f) => {
+        ${FIELDS.filter((f) => v[f.key] !== undefined).map((f) => {
           const rg = this.th!.ranges[f.key];
           return html`<sw-field label=${`${f.label} (${f.unit})`}><input class="ltr" data-rh-field=${f.key} type="number" inputmode="numeric" min=${rg?.min ?? 0} max=${rg?.max ?? 99999} .value=${String(v[f.key])}
             @input=${(e: Event) => { const n = Number((e.target as HTMLInputElement).value); if (Number.isInteger(n)) set(f.key, n); }} /></sw-field>`;

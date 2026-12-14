@@ -19,7 +19,7 @@ const PERMS = ['video.live', 'video.playback', 'map.read', 'entity.state.read', 
 
 type Item = { id: string; status: string; level: string; label: string };
 const OWNER_CASE: Item[] = [
-  { id: 'nvr_api', status: 'warn', level: 'warning', label: 'המקליט לא עונה לשאילתות – וידאו חי והקלטות עובדים כרגיל' },
+  { id: 'nvr_api', status: 'warn', level: 'warning', label: 'מקליט ראשי: המקליט לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל; לא ידוע אם הוא מקליט' },
   { id: 'discovery', status: 'warn', level: 'warning', label: 'גילוי המצלמות מה־NVR נכשל; משתמשים ברשימת המצלמות הקיימת' },
 ];
 const BLOCKING: Item[] = [{ id: 'storage', status: 'error', level: 'error', label: 'האחסון לא זמין' }];
@@ -41,7 +41,7 @@ class Mock {
       status: 'warn', level: 'warning', version: 'test', uptime_s: 3600, checked_at: '2026-12-10T10:00:00Z', probe_ttl_s: 30, mode: 'full',
       checks: [
         check('database', 'מסד נתונים', 'ok', 'תקין'),
-        check('nvr', 'NVR (Provision-ISR)', 'warn', 'המקליט לא עונה לשאילתות (source_unavailable: GetDeviceInfo, ConnectTimeout) – וידאו חי והקלטות עובדים כרגיל', { degraded: true, video: 'ok' }),
+        check('nvr', 'NVR (Provision-ISR)', 'warn', 'מקליט ראשי: המקליט לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל. אם הוא מקליט יהיה אפשר לדעת רק כשיחזור לענות (source_unavailable: GetDeviceInfo, ConnectTimeout).', { degraded: true, video: 'ok' }),
         check('events_ingest', 'NVR (alertStream)', 'warn', 'לא בשימוש – אירועים בדחיפה · לא הגיעו התראות בדחיפה', { events: 'push', push_help: true }),
         check('discovery', 'גילוי מצלמות', 'warn', 'גילוי המצלמות מה־NVR נכשל; משתמשים ברשימת המצלמות הקיימת', { degraded: true }),
       ],
@@ -110,7 +110,7 @@ test.describe('HEALTH-WARN-2620 non-blocking recorder problems', () => {
     await expect(nvr).toBeVisible({ timeout: 20000 });
     await expect(nvr).toHaveClass(/warn/);
     await expect(nvr.locator('sw-badge')).toHaveAttribute('label', 'אזהרה');
-    await expect(nvr).toContainText('וידאו חי והקלטות עובדים כרגיל');
+    await expect(nvr).toContainText('הווידאו החי שלו נבדק ופועל'); // RECORDER-DOWN-2641: what was checked, no promise about recordings
     const ingest = page.locator('system-diagnostics [data-health-card="events_ingest"]');
     await expect(ingest).toHaveClass(/warn/);
     await expect(ingest).toContainText('לא בשימוש – אירועים בדחיפה');

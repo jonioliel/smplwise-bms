@@ -57,14 +57,18 @@
     "detail": "לא נבדק בבקשה זו.",
     "id": "nvr",
     "label": "NVR (Hikvision ISAPI)",
-    "meta": [],
+    "meta": [
+     "unchecked"
+    ],
     "status": "warn"
    },
    {
     "detail": "לא נבדק בבקשה זו.",
     "id": "go2rtc",
     "label": "go2rtc (מדיה)",
-    "meta": [],
+    "meta": [
+     "unchecked"
+    ],
     "status": "warn"
    },
    {
@@ -267,7 +271,10 @@
     "id": "nvr",
     "label": "NVR (Hikvision ISAPI)",
     "meta": [
-     "configured"
+     "configured",
+     "recorder_id",
+     "recorder_name",
+     "video"
     ],
     "status": "error"
    },

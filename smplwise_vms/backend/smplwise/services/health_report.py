@@ -262,13 +262,14 @@ def _device_checks(settings: Settings, conn: sqlite3.Connection, caps: Any, ha_o
         nvr = known_nvr or {**nvr, "unchecked": True}
         go = known_go or {**go, "unchecked": True}
     rid = _primary(settings)
-    name = health_levels.recorder_name(conn, rid) or rid
+    name = health_levels.recorder_name(conn, rid) or "NVR"  # never discovered: no name is saved yet
     if nvr.get("status") == "error" and nvr.get("configured") and not ha_only:
         # HEALTH-WARN-2620 / RECORDER-DOWN-2641: the recorder's API does not answer - by the one verdict, a warning or an error
         from .recorder_health import silence_text
 
         prob = health_levels.recorder_problem(settings, conn, rid)
-        nvr = {**nvr, "detail": silence_text("health.nvr", prob, name=name, error=nvr.get("reason") or nvr.get("error") or "?"), "video": prob["video"],
+        why = nvr.get("reason") or nvr.get("error")  # without a code the probe's own words are all there is
+        nvr = {**nvr, "detail": silence_text("health.nvr", prob, name=name, error=why) if why else nvr["detail"], "video": prob["video"],
                "recorder_id": rid, "recorder_name": name}
         if not prob["blocking"]:
             nvr = {**nvr, "status": "warn", "degraded": True}
@@ -862,7 +863,7 @@ def _recorder_items(settings: Settings, conn: sqlite3.Connection, ing: Any) -> l
 
     def api_item(prob: dict[str, Any]) -> dict[str, Any]:
         return {"id": "nvr" if prob["blocking"] else "nvr_api", "status": "error" if prob["blocking"] else "warn",
-                "label": recorder_health.silence_text("health.sum", prob, name=who["recorder_name"] or rid), **who}
+                "label": recorder_health.silence_text("health.sum", prob, name=who["recorder_name"] or "NVR"), **who}
     # PILOT-ROLLBACK-2550: the monotonic length (a wall clock moved back made a down stream read as negative: silent top bar)
     measured = events_ingest.outage_of(ing)
     down_for = (measured if measured is not None else time.time() - ing.disconnected_since) if (not ing.connected and ing.disconnected_since) else 0
