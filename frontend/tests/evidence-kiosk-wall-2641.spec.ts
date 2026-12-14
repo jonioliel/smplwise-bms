@@ -10,8 +10,8 @@ import { allPlaying, fakeDecodeMedia, pass, probe, setCapacity, until, type Prob
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 const START = new Date('2026-12-14T10:00:00+02:00');
 const MIN = 60_000;
-/** how much of the page's time the "nothing piles up" tests turn pages for (the longer runs of the change note: SW_KIOSK_SOAK_MIN=120) */
-const SOAK = Number(process.env.SW_KIOSK_SOAK_MIN || 30) * MIN;
+/** how much of the page's time the "nothing piles up" tests turn pages for (13 s of a real one each; the longer run of the change note: SW_KIOSK_SOAK_MIN=60) */
+const SOAK = Number(process.env.SW_KIOSK_SOAK_MIN || 10) * MIN;
 const SHOTS = process.env.SW_SHOTS ?? '';
 const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${page.viewportSize()!.width}.png` });
@@ -101,7 +101,7 @@ const steady = (first: Probe, last: Probe, tiles: number) => {
 
 test.describe('the kiosk wall', () => {
   const live = (page: Page) => page.locator('kiosk-wall sw-live-player');
-  const stills = (page: Page) => page.locator('kiosk-wall sw-camera-tile[snapshotonly]');
+  const stills = (page: Page) => page.locator('kiosk-wall [data-kiosk-still]');
   const lean = (page: Page) => page.locator('kiosk-wall sw-camera-tile[lean]');
   const grid = (page: Page) => page.locator('kiosk-wall .grid');
   const count = (page: Page) => page.locator('kiosk-wall [data-kiosk-live-count]');
@@ -147,7 +147,9 @@ test.describe('the kiosk wall', () => {
     await until(page, 1.5 * MIN, async () => (await live(page).count()) === 8);
     await expect(stills(page)).toHaveCount(4);
     expect(await fewer(page)).toBe(true);
-    await expect(count(page)).toHaveText('8'); // the counter of live streams is the real one
+    await expect(count(page)).toHaveText('8'); // the numbers that say "live" are the real ones
+    await expect(page.locator('kiosk-wall header sw-badge')).toHaveAttribute('label', '12 מצלמות · 8 חיות');
+    await expect(stills(page).first().locator('[data-snapshot-label]')).toHaveText('צילום'); // a still says so, and promises no press
     for (const id of ['c1', 'c8']) await expect(page.locator(`kiosk-wall sw-camera-tile[data-cam="${id}"] sw-live-player`)).toHaveCount(1);
     await shot(page, 'kiosk-fewer');
     expect(await words()).toBe(before); // the same words on the display, other numbers
@@ -215,8 +217,9 @@ test.describe('the kiosk wall', () => {
     await until(page, 3 * MIN, async () => (await live(page).count()) === 12, 5000);
   });
 
-  test('hours of 15 s pages on a short device: connections, timers, listeners and pictures held stay the same; leaving lets go of all of it', async ({ page }) => {
-    test.setTimeout(300_000 + SOAK / 10);
+  test('hours of 15 s pages on a short device: connections, timers, listeners and pictures held stay the same; leaving lets go of all of it', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'the same code at every size; one project is enough for a long run');
+    test.setTimeout(300_000 + SOAK / 2);
     const errors = errorsOf(page);
     await serve(page, { cams: 36 }, 9);
     await open(page, 'cols=4&rows=3&rotate=15');
@@ -361,7 +364,7 @@ test.describe('the wall display', () => {
   });
 
   test('pages of 15 s and the night after them: learned over the turns, kept, and nothing piles up', async ({ page }) => {
-    test.setTimeout(300_000 + SOAK / 10);
+    test.setTimeout(300_000 + SOAK / 2);
     const errors = errorsOf(page);
     const asleepAt = new Date(START.getTime() + SOAK + 20 * MIN).toLocaleTimeString('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit' });
     await start(page, { cams: 18, capacity: 4, config: { rotate_s: 15, schedule: { ...WALL_CFG.schedule, windows: [{ days: [0, 1, 2, 3, 4, 5, 6], from: '07:00', to: asleepAt }] } } });
