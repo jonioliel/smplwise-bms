@@ -16,9 +16,10 @@ export interface Probe {
   blobs: number;
 }
 
-const FAKE_MEDIA = (capacity: number) => {
+const FAKE_MEDIA = ([capacity, dead]: [number, string[]]) => {
   const w = window as unknown as Record<string, unknown>;
   w.__capacity = capacity;
+  w.__dead = dead;
   const RealWS = window.WebSocket;
   class FakeLive {
     readyState = 0;
@@ -27,9 +28,15 @@ const FAKE_MEDIA = (capacity: number) => {
     onmessage: ((e: MessageEvent) => void) | null = null;
     onclose: ((e: CloseEvent) => void) | null = null;
     onerror: ((e: Event) => void) | null = null;
-    constructor() {
+    constructor(url: string) {
       setTimeout(() => {
         if (this.readyState === 3) return;
+        if ((w.__dead as string[]).some((id) => url.includes(`/media/live/${id}/`))) {
+          this.readyState = 3;
+          this.onerror?.(new Event('error'));
+          this.onclose?.(new CloseEvent('close', { code: 1011 }));
+          return;
+        }
         this.readyState = 1;
         this.onopen?.(new Event('open'));
       }, 20);
@@ -43,7 +50,7 @@ const FAKE_MEDIA = (capacity: number) => {
     }
   }
   const Patched = function (this: unknown, url: string | URL, protocols?: string | string[]) {
-    return String(url).includes('/media/live/') ? new FakeLive() : new RealWS(String(url), protocols);
+    return String(url).includes('/media/live/') ? new FakeLive(String(url)) : new RealWS(String(url), protocols);
   } as unknown as typeof WebSocket;
   Object.assign(Patched, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3, prototype: RealWS.prototype });
   window.WebSocket = Patched;
@@ -182,13 +189,16 @@ const FAKE_MEDIA = (capacity: number) => {
 };
 
 /** Install the page's clock and, above it, the fake media (so the fake's own timers are the clock's). */
-export async function fakeDecodeMedia(page: Page, capacity: number, time: Date): Promise<void> {
+export async function fakeDecodeMedia(page: Page, capacity: number, time: Date, dead: string[] = []): Promise<void> {
   await page.clock.install({ time });
-  await page.addInitScript(FAKE_MEDIA, capacity);
+  await page.addInitScript(FAKE_MEDIA, [capacity, dead] as [number, string[]]);
 }
 
 export const probe = (page: Page, reset = false): Promise<Probe> => page.evaluate((r) => (window as unknown as { __probe: (r: boolean) => Probe }).__probe(r), reset);
 export const setCapacity = (page: Page, n: number): Promise<void> => page.evaluate((v) => void ((window as unknown as { __capacity: number }).__capacity = v), n);
+
+/** The cameras whose live socket is refused from now on (one that plays already goes on). */
+export const setDead = (page: Page, ids: string[]): Promise<void> => page.evaluate((v) => void ((window as unknown as { __dead: string[] }).__dead = v), ids);
 
 /** The page's time passes, `step` of it at a time; between two steps the browser gets a moment of its own (a video element starts in
  * real time, a mocked answer arrives). */

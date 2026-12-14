@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { DECODE_STARVED_AFTER, NOT_SEEN, seenStep, type DecodeHealth, type DecodeSeen } from '../src/api/video-policy';
+import { DECODE_HEALTH_POLL_MS, DECODE_STARVED_AFTER, NOT_SEEN, decodeHealth, decodedShare, seenStep, type DecodeHealth, type DecodeSeen, type RtpMark } from '../src/api/video-policy';
 import { AFRESH_MAX_MS, AFRESH_MS, DecodeShortage, RECOVER_MAX_MS, RECOVER_MS, SHED_MIN_LIVE, SHED_SETTLE_MS, type ShortageStep, type TurnSeen } from '../src/screens/wall-paging';
 
 // KIOSK-WALL-2641: the camera wall's answer to a device that cannot decode its page (WALL-PERF-2640, `DecodeShortage`) on the displays
@@ -8,7 +8,8 @@ import { AFRESH_MAX_MS, AFRESH_MS, DecodeShortage, RECOVER_MAX_MS, RECOVER_MS, S
 // Node only: the pure decisions with the time passed in. The screens themselves: tests/evidence-kiosk-wall-2641.spec.ts.
 
 const ids = (n: number, from = 1) => Array.from({ length: n }, (_, i) => `c${from + i}`);
-const seenAll = (cams: string[], run: number, share: number | null = run ? 0.2 : 1) => new Map<string, TurnSeen>(cams.map((id) => [id, { run, share }]));
+/** what the tiles of a page have seen when it leaves; their samples are from well after the page was up (`from` / `at`) */
+const seenAll = (cams: string[], run: number, share: number | null = run ? 0.2 : 1) => new Map<string, TurnSeen>(cams.map((id) => [id, { run, share, from: -Infinity, at: Infinity }]));
 const round = (s: DecodeShortage, who: string[], live: string[], now: number, share: number | null = null): ShortageStep[] =>
   who.map((id) => s.report(id, new Set(live), now, share)).filter((r) => r != null);
 
@@ -63,11 +64,12 @@ test.describe('turn: a page that leaves before its tiles could say anything', ()
     const s = new DecodeShortage(AFRESH_MS);
     const big = ids(12);
     const small = ids(3, 13);
-    expect(s.turn(seenAll(big, 1), new Set(big), 15000)).toBeNull();
-    expect(s.turn(seenAll(small, 0), new Set(small), 30000)).toBeNull(); // three tiles decode: no news about twelve
-    expect(s.turn(seenAll(big, 1), new Set(big), 45000)).toBeNull();
-    expect(s.turn(seenAll(small, 0), new Set(small), 60000)).toBeNull();
-    expect(s.turn(seenAll(big, 1), new Set(big), 75000)).toBe('lean');
+    const leave = (page: string[], run: number, now: number) => { s.sized(page.length, 12); return s.turn(seenAll(page, run), new Set(page), now); };
+    expect(leave(big, 1, 15000)).toBeNull();
+    expect(leave(small, 0, 30000)).toBeNull(); // three tiles decode: no news about twelve
+    expect(leave(big, 1, 45000)).toBeNull();
+    expect(leave(small, 0, 60000)).toBeNull();
+    expect(leave(big, 1, 75000)).toBe('lean');
     const t = new DecodeShortage(AFRESH_MS);
     for (let i = 0; i < 20; i++) expect(t.turn(seenAll(big, i % 2), new Set(big), (i + 1) * 15000)).toBeNull(); // every other page of twelve is fine
   });
@@ -78,13 +80,11 @@ test.describe('turn: a page that leaves before its tiles could say anything', ()
     expect(s.turn(seenAll(live.slice(0, 2), 0), new Set(live), 33000)).toBeNull(); // turned by hand after 3 s
     expect(s.turn(new Map(), new Set(live), 34000)).toBeNull();
     expect(s.turn(seenAll(live, 1), new Set(live), 49000)).toBe('lean');
-    // a large page still starting its streams: the ten tiles that were judged stand for it, the step is taken from the whole page
+    // a large page still starting its streams when it leaves: the ten tiles that were judged do not stand for the other 38
     const big = new DecodeShortage(AFRESH_MS);
     const wall = ids(48);
-    for (let i = 1; i <= 3; i++) big.turn(seenAll(wall.slice(0, 10), 1), new Set(wall), i * 15000);
-    expect(big.lean).toBe(true);
-    for (let i = 4; i <= 6; i++) big.turn(seenAll(wall.slice(0, 10), 1), new Set(wall), i * 15000);
-    expect(big.ceiling).toBe(32);
+    for (let i = 1; i <= 40; i++) expect(big.turn(seenAll(wall.slice(0, 10), 1), new Set(wall), i * 15000)).toBeNull();
+    expect(big.active).toBe(false);
   });
   test('a tile that said so and is reconnecting at the turn (a frozen MSE tile) counts as having said so', () => {
     const s = new DecodeShortage(AFRESH_MS);
@@ -112,7 +112,8 @@ test.describe('turn: a page that leaves before its tiles could say anything', ()
     const page = (n: number) => ids(n);
     expect(s.turn(seenAll(page(12), 4, 0.1), new Set(page(12)), 30000)).toBe('lean');
     expect(s.turn(seenAll(page(12), 4, 0.1), new Set(page(12)), 60000)).toBe('shed'); // 12 -> 8
-    expect(s.turn(seenAll(page(5), 4, 0.1), new Set(page(5)), 90000)).toBe('shed'); // five tiles, short too: one step, not weighed against twelve
+    s.sized(7, 12);
+    expect(s.turn(seenAll(page(7), 4, 0.1), new Set(page(7)), 90000)).toBe('shed'); // seven tiles, short too: one step, not weighed against twelve
     expect([s.ceiling, s.stalled]).toEqual([4, false]);
     const t = new DecodeShortage(AFRESH_MS);
     t.turn(seenAll(page(31), 4, 0.04), new Set(page(31)), 30000);
@@ -120,6 +121,132 @@ test.describe('turn: a page that leaves before its tiles could say anything', ()
     expect(t.turn(seenAll(page(20), 4, 0.04), new Set(page(20)), 90000)).toBe('shed'); // the total fell with the tiles: once
     expect(t.turn(seenAll(page(13), 4, 0.04), new Set(page(13)), 120000)).toBe('stalled');
     expect([t.ceiling, t.stalled, t.lean]).toEqual([undefined, true, true]);
+  });
+});
+
+// review of f329ee76a, 14.12
+test.describe('a small page says nothing about the device', () => {
+  // pages of 12, 12 and 5; three cameras of the last page have trouble of their own (a bad stream), the device plays everything
+  const sizes = [12, 12, 5];
+  const pageOf = (n: number) => ids(sizes[n], n * 12 + 1);
+  const bad = new Set(pageOf(2).slice(0, 3));
+  test('its tiles say so on every round: the pages of twelve keep all their tiles', () => {
+    for (const stay of [15000, 60000]) {
+      const s = new DecodeShortage(AFRESH_MS);
+      for (let t = stay, i = 0; t < 12 * 3_600_000; t += stay, i++) {
+        const all = pageOf(i % 3);
+        s.sized(all.length, 12);
+        const live = all.slice(0, s.ceiling ?? all.length);
+        if (stay > 20000) for (let at = t - stay + 20000; at < t; at += 15000) round(s, live.filter((c) => bad.has(c)), live, at, 0.1);
+        s.turn(new Map([...seenAll(live, 0), ...seenAll(live.filter((c) => bad.has(c)), stay > 20000 ? 8 : 1)]), new Set(live), t);
+        s.tick(t);
+        expect([stay, t, s.ceiling]).toEqual([stay, t, undefined]);
+      }
+    }
+  });
+  test('nor does it keep the tiles of the large pages away: the three quiet minutes are the large pages\'', () => {
+    const s = new DecodeShortage(AFRESH_MS);
+    const big = ids(12);
+    s.sized(12, 12);
+    s.turn(seenAll(big, 4), new Set(big), 30000);
+    s.turn(seenAll(big, 4), new Set(big), 60000);
+    expect(s.ceiling).toBe(8);
+    let now = 60000;
+    for (let i = 0; i < 8 && s.ceiling != null; i++) {
+      now += 30000;
+      const small = i % 2 === 0;
+      const live = small ? pageOf(2) : big.slice(0, 8);
+      s.sized(small ? 5 : 12, 12);
+      if (small) round(s, live.slice(0, 3), live, now - 5000, 0.1);
+      s.turn(new Map([...seenAll(live, 0), ...(small ? seenAll(live.slice(0, 3), 4) : new Map())]), new Set(live), now);
+      s.tick(now);
+    }
+    expect([s.ceiling, now]).toEqual([undefined, 60000 + RECOVER_MS]);
+  });
+  test('a page that fills what the device is given may lower it, also when it is not the largest', () => {
+    const s = new DecodeShortage(AFRESH_MS);
+    const turn = (n: number, now: number) => { s.sized(n, 12); const live = ids(n).slice(0, s.ceiling ?? n); return s.turn(seenAll(live, 4), new Set(live), now); };
+    expect([turn(12, 30000), turn(12, 60000), s.ceiling]).toEqual(['lean', 'shed', 8]);
+    expect([turn(6, 90000), s.ceiling]).toEqual([null, 8]);
+    expect([turn(9, 120000), s.ceiling]).toEqual(['shed', 5]);
+  });
+  test('a camera that keeps saying so on a small page is marked for its own stream, as on the main wall', () => {
+    const s = new DecodeShortage(AFRESH_MS);
+    const live = pageOf(2);
+    s.sized(5, 12);
+    const steps = [20000, 37000, 54000, 71000].flatMap((now) => round(s, live.slice(0, 3), live, now, 0.1));
+    expect(steps).toContain('stream');
+    expect([s.lean, s.ceiling]).toEqual([false, undefined]);
+  });
+  test('the main wall never says a size: every page of it is weighed as before', () => {
+    const s = new DecodeShortage();
+    expect(round(s, ids(5).slice(0, 3), ids(5), 1000)).toEqual([]);
+    expect(round(s, ids(5).slice(0, 3), ids(5), 1000 + 16000)).toEqual(['lean']);
+  });
+});
+
+test.describe('proof does not last over a break', () => {
+  test('complaints from before the picture frame or the night are not heard at the first turn after it', () => {
+    const s = new DecodeShortage(AFRESH_MS);
+    const live = ids(6);
+    expect(round(s, live.slice(0, 4), live, 1000)).toEqual([]);
+    expect(s.turn(new Map(), new Set(live), 1000 + 8 * 3_600_000)).toBeNull(); // the frame was over the page: no tile has seen anything
+    expect(s.active).toBe(false);
+  });
+  test('nor do the short pages from before it add up with the ones after it', () => {
+    const live = ids(12);
+    for (const resumed of [true, false]) {
+      const s = new DecodeShortage(AFRESH_MS);
+      s.turn(seenAll(live, 1), new Set(live), 15000);
+      s.turn(seenAll(live, 1), new Set(live), 30000);
+      const later = 8 * 3_600_000;
+      if (resumed) s.resume(later); // the display's own clock may look before or after the first turn
+      expect([resumed, s.turn(seenAll(live, 1), new Set(live), later + 15000)]).toEqual([resumed, null]);
+      s.turn(seenAll(live, 1), new Set(live), later + 30000);
+      expect(s.turn(seenAll(live, 1), new Set(live), later + 45000)).toBe('lean');
+    }
+  });
+});
+
+test.describe('a device that is slow to start is not a short one', () => {
+  /** One page of `n` tiles that stays `stay` ms: a tile starts every 400 ms (the kiosk's own pace) and plays `connect` ms later. The
+   * device decodes a fifth of the pictures until `settled` ms after the turn and everything from then on; the samples are the player's. */
+  const page = (n: number, stay: number, connect: number, settled: number, turnAt: number): Map<string, TurnSeen> => {
+    const decodedBy = (t: number) => 25 * (Math.min(t, settled) * 0.2 + Math.max(0, t - settled)) / 1000;
+    const out = new Map<string, TurnSeen>();
+    for (let k = 0; k < n; k++) {
+      const from = k * 400 + connect;
+      if (from >= stay) continue;
+      let mark: RtpMark | null = null;
+      let seen: DecodeSeen = NOT_SEEN;
+      let at: number | null = null;
+      for (let t = from + DECODE_HEALTH_POLL_MS; t < stay; t += DECODE_HEALTH_POLL_MS) {
+        const cur: RtpMark = { received: 25 * t / 1000, decoded: decodedBy(t), pli: 3.5 * Math.min(t, settled) / 1000, lost: 0, nack: 0, at: t };
+        seen = seenStep(seen, decodeHealth(mark, cur), decodedShare(mark, cur));
+        if (seen.judged) at = turnAt - stay + t;
+        mark = cur;
+      }
+      out.set(`c${k + 1}`, { run: seen.run, share: seen.share, from: turnAt - stay + from, at });
+    }
+    return out;
+  };
+  const after = (pages: number, n: number, stay: number, connect: number, settled: number) => {
+    const s = new DecodeShortage(AFRESH_MS);
+    s.sized(n, n);
+    for (let i = 1; i <= pages; i++) s.turn(page(s.ceiling ?? n, stay, connect, settled, i * stay), new Set(ids(s.ceiling ?? n)), i * stay);
+    return s.active;
+  };
+  test('pages of 15 s: up within nine seconds of every turn is healthy, whatever the number of pages', () => {
+    for (const connect of [200, 1000, 2500]) for (const settled of [0, 3000, 6000, 8000, 9000]) expect([connect, settled, after(200, 12, 15000, connect, settled)]).toEqual([connect, settled, false]);
+  });
+  test('pages of 30 s: up within twenty', () => {
+    for (const connect of [200, 1000, 2500]) for (const settled of [9000, 15000, 20000]) expect([connect, settled, after(200, 12, 30000, connect, settled)]).toEqual([connect, settled, false]);
+  });
+  test('samples taken while most of the page was still starting say nothing: 48 tiles in 15 s', () => {
+    expect(after(200, 48, 15000, 200, 15000)).toBe(false);
+  });
+  test('a device that never catches up is short: three pages of 15 s, also when its streams take two and a half seconds to start', () => {
+    for (const connect of [200, 1000, 2500]) expect([connect, after(3, 12, 15000, connect, 15000)]).toEqual([connect, true]);
   });
 });
 
@@ -159,8 +286,10 @@ test.describe('a rotation and the way back', () => {
     let now = 60000;
     for (let i = 0; i < 20; i++) {
       now += 30000;
+      s.sized(12, 12);
       s.turn(seenAll(eight, 1, 0.65), new Set(eight), now); // still short, a single sample each time (before it adds up, a small page passes)
       now += 30000;
+      s.sized(3, 12);
       s.turn(seenAll(ids(3, 13), 0), new Set(ids(3, 13)), now);
       expect(s.tick(now)).toBe(false);
     }

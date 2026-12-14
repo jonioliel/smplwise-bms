@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { allPlaying, fakeDecodeMedia, pass, probe, setCapacity, until, type Probe } from './helpers/decode-media';
+import { allPlaying, fakeDecodeMedia, pass, probe, setCapacity, setDead, until, type Probe } from './helpers/decode-media';
 
 // KIOSK-WALL-2641: the screens nobody operates - the kiosk wall (#/kiosk/all) and the wall display (sw-wall, a wall user's tablet or
 // monitor) - answer a device that cannot decode its page with the camera wall's own mechanism (WALL-PERF-2640; screens/wall-shortage.ts).
@@ -24,6 +24,12 @@ interface Server {
   wall: { config: Record<string, unknown>; alerts: Record<string, unknown>[] } | null;
   push: ((m: unknown) => void) | null;
   snapshots: Map<string, number>;
+  /** pictures wait for this before they are answered; null = at once */
+  slow: Promise<void> | null;
+  /** pictures are refused */
+  noPictures: boolean;
+  /** cameras whose live stream is refused from the start */
+  dead: string[];
 }
 
 const WALL_CFG = {
@@ -36,8 +42,8 @@ const WALL_CFG = {
 };
 
 async function serve(page: Page, o: Partial<Server>, capacity: number): Promise<Server> {
-  const st: Server = { healthy: true, cams: 12, wall: null, push: null, snapshots: new Map(), ...o };
-  await fakeDecodeMedia(page, capacity, START);
+  const st: Server = { healthy: true, cams: 12, wall: null, push: null, snapshots: new Map(), slow: null, noPictures: false, dead: [], ...o };
+  await fakeDecodeMedia(page, capacity, START, st.dead);
   await page.routeWebSocket(/\/api\/v1\/wall\/ws/, (ws) => {
     ws.onMessage(() => {});
     ws.send(JSON.stringify({ version: 1, type: 'hello', payload: { version: 1, state: 'ok' } }));
@@ -51,7 +57,9 @@ async function serve(page: Page, o: Partial<Server>, capacity: number): Promise<
     const still = /^cameras\/([^/]+)\/snapshot\.jpg$/.exec(path);
     if (still) {
       st.snapshots.set(still[1], (st.snapshots.get(still[1]) ?? 0) + 1);
-      return route.fulfill({ status: 200, contentType: 'image/gif', body: GIF });
+      if (st.noPictures) return json({ code: 'snapshot_failed', user_message: 'x' }, 502);
+      if (st.slow) await st.slow;
+      return route.fulfill({ status: 200, contentType: 'image/gif', body: GIF }).catch(() => undefined); // the page may have gone on
     }
     if (path === 'me') {
       return json({
@@ -76,6 +84,16 @@ async function serve(page: Page, o: Partial<Server>, capacity: number): Promise<
   });
   return st;
 }
+
+/** the pictures of the next requests wait until the answer is called */
+const holdPictures = (st: Server): (() => void) => {
+  let go!: () => void;
+  st.slow = new Promise<void>((r) => (go = r));
+  return () => {
+    st.slow = null;
+    go();
+  };
+};
 
 const errorsOf = (page: Page) => {
   const errors: string[] = [];
@@ -196,6 +214,24 @@ test.describe('the kiosk wall', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a page turned while the pictures are slow: a still is empty under its new name, never the camera that was there before', async ({ page }) => {
+    test.setTimeout(240_000);
+    const st = await serve(page, { cams: 24 }, 9);
+    await open(page, 'cols=4&rows=3&rotate=60');
+    await allPlaying(page, 'kiosk-wall', 12);
+    await until(page, 4 * MIN, () => fewer(page));
+    /** the stills of the page: their camera, and how wide the picture is that is drawn now (0 = none) */
+    const drawn = () => stills(page).evaluateAll((els) => els.map((e) => ({ cam: (e as HTMLElement).dataset.cam!, wide: (e.shadowRoot!.querySelector('img.poster') as HTMLImageElement | null)?.naturalWidth ?? 0 })));
+    await stills(page).last().scrollIntoViewIfNeeded();
+    await until(page, 20_000, async () => { const d = await drawn(); return d.length === 4 && d.every((t) => t.wide > 0); });
+    const was = (await drawn()).map((t) => t.cam);
+    const release = holdPictures(st);
+    await until(page, 61_000, async () => { const d = await drawn(); return d.length === 4 && d.every((t) => !was.includes(t.cam)); });
+    expect((await drawn()).map((t) => t.wide)).toEqual([0, 0, 0, 0]);
+    release();
+    await until(page, 10_000, async () => (await drawn()).every((t) => t.wide > 0));
+  });
+
   test('a lost server is not quiet time: when it is back the wall is as it was, and only then the three minutes run', async ({ page }) => {
     test.setTimeout(240_000);
     const st = await serve(page, { cams: 12 }, 9);
@@ -261,8 +297,8 @@ test.describe('the wall display', () => {
   const level = (page: Page) => base(page).getAttribute('data-decode');
   const alertOf = (id: string, severity: string, cam: string) => ({ id, source: 's', category: 'safety', severity, title: 'דלת פתוחה', place: 'מחסן', body: '', count: 1, first_at: START.toISOString(), last_at: START.toISOString(), camera_id: cam });
 
-  const start = async (page: Page, o: { cams?: number; config?: Record<string, unknown>; capacity: number; size?: readonly [number, number] }) => {
-    const st = await serve(page, { cams: o.cams ?? 6, wall: { config: o.config ?? {}, alerts: [] } }, o.capacity);
+  const start = async (page: Page, o: { cams?: number; config?: Record<string, unknown>; capacity: number; size?: readonly [number, number]; dead?: string[] }) => {
+    const st = await serve(page, { cams: o.cams ?? 6, dead: o.dead ?? [], wall: { config: o.config ?? {}, alerts: [] } }, o.capacity);
     const [w, h] = o.size ?? [1280, 800];
     await page.setViewportSize({ width: w, height: h });
     await page.addInitScript((d) => {
@@ -374,6 +410,99 @@ test.describe('the wall display', () => {
     const was = (await shown()).map((t) => t.camera);
     await until(page, 91_000, async () => (await shown()).every((t) => !was.includes(t.camera)));
     for (const t of await shown()) expect(t.src).toContain(`cameras/${t.camera}/snapshot.jpg`);
+  });
+
+  test('nor a picture that was still on its way when the page turned', async ({ page }) => {
+    test.setTimeout(300_000);
+    const st = await start(page, { cams: 12, capacity: 4, config: { rotate_s: 120 } });
+    await allPlaying(page, 'sw-wall', 6);
+    await until(page, 4 * MIN, async () => (await level(page)) === 'fewer');
+    const shown = () => stills(page).evaluateAll((els) => els.map((e) => ({ camera: (e as HTMLElement).dataset.wallTile ?? '', src: e.querySelector('sw-camera-tile')!.shadowRoot!.querySelector('img.poster')?.getAttribute('src') ?? '' })));
+    const turned = async (was: string[]) => { const now = await shown(); return now.length === 2 && now.every((t) => !was.includes(t.camera)); };
+    // at the start of a page, so the first refresh (a minute later) falls inside it
+    const first = (await shown()).map((t) => t.camera);
+    await until(page, 121_000, () => turned(first));
+    const was = (await shown()).map((t) => t.camera);
+    await pass(page, 5000);
+    const asked = was.map((id) => st.snapshots.get(id) ?? 0);
+    const release = holdPictures(st);
+    await until(page, 70_000, async () => was.every((id, i) => (st.snapshots.get(id) ?? 0) > asked[i])); // both refreshes are on their way
+    await until(page, 121_000, () => turned(was));
+    release();
+    await pass(page, 5000, 500);
+    for (const t of await shown()) expect(t.src).toContain(`cameras/${t.camera}/snapshot.jpg`);
+  });
+
+  test('pictures that come and fail in turn, for an hour: none is kept', async ({ page }) => {
+    test.setTimeout(240_000);
+    const st = await start(page, { capacity: 4 });
+    await allPlaying(page, 'sw-wall', 6);
+    await until(page, 4 * MIN, async () => (await level(page)) === 'fewer');
+    const held = () => stills(page).evaluateAll((els) => els.filter((e) => e.querySelector('sw-camera-tile')!.shadowRoot!.querySelector('img.poster')?.getAttribute('src')?.startsWith('blob:')).length);
+    for (let i = 0; i < 30; i++) {
+      st.noPictures = false;
+      await until(page, 70_000, async () => (await held()) === 2, 5000);
+      st.noPictures = true;
+      await until(page, 70_000, async () => (await held()) === 0, 5000);
+    }
+    expect((await probe(page)).blobs).toBeLessThanOrEqual(2);
+  });
+
+  test('who keeps its stream: a camera with an open alert that has no tile of its own comes before the page order', async ({ page }) => {
+    test.setTimeout(240_000);
+    const st = await start(page, { capacity: 4, config: { alerts: { ...WALL_CFG.alerts, takeover_timeout_s: 30 } } });
+    await allPlaying(page, 'sw-wall', 6);
+    await until(page, 3 * MIN, async () => (await level(page)) === 'fewer');
+    for (const id of ['c5', 'c6']) await expect(wall(page).locator(`[data-wall-tile="${id}"][data-wall-still]`)).toHaveCount(1);
+    const at = (s: number) => new Date(START.getTime() + s * 1000).toISOString();
+    st.push!({ version: 1, type: 'alerts', payload: { alerts: [{ ...alertOf('a1', 'alert', 'c6'), last_at: at(2) }, { ...alertOf('a2', 'alert', 'c5'), last_at: at(1) }] } });
+    const tile = wall(page).locator('[data-wall-alert-tile="a1"]');
+    await until(page, 10_000, async () => (await tile.count()) === 1, 400);
+    await expect(tile.locator('[data-wall-alert-more]')).toHaveText('+1');
+    const plays = (id: string) => wall(page).locator(`[data-wall-tile="${id}"] sw-live-player`);
+    await expect(plays('c5')).toHaveCount(1); // the one behind "+1"
+    await expect(players(page)).toHaveCount(4);
+    // both folded into the chip: still first
+    await until(page, 40_000, async () => (await tile.count()) === 0);
+    for (const id of ['c5', 'c6']) await expect(plays(id)).toHaveCount(1);
+    await expect(players(page)).toHaveCount(4);
+    st.push!({ version: 1, type: 'alerts', payload: { alerts: [] } });
+    await until(page, 10_000, async () => (await plays('c6').count()) === 0, 400);
+    for (const id of ['c1', 'c4']) await expect(plays(id)).toHaveCount(1);
+  });
+
+  test('a camera without video holds no place: another plays instead of it, it says so, and it is back when its video is', async ({ page }) => {
+    test.setTimeout(240_000);
+    await start(page, { capacity: 4, dead: ['c2'] });
+    await allPlaying(page, 'sw-wall', 5);
+    await until(page, 4 * MIN, async () => (await level(page)) === 'fewer');
+    const tile = (id: string) => wall(page).locator(`[data-wall-tile="${id}"]`);
+    await until(page, 2 * MIN, async () => (await tile('c2').locator('[data-wall-lost]').count()) === 1, 5000);
+    await allPlaying(page, 'sw-wall', 4);
+    for (const id of ['c1', 'c3', 'c4', 'c5']) await expect(tile(id)).not.toHaveAttribute('data-wall-still', /.*/);
+    await expect(tile('c6')).toHaveAttribute('data-wall-still', '');
+    await pass(page, MIN, 5000);
+    await expect(tile('c2').locator('[data-wall-lost]')).toHaveCount(1); // it goes on saying so, not a still of long ago
+    await setDead(page, []);
+    await until(page, MIN, async () => (await tile('c2').locator('[data-wall-lost]').count()) === 0);
+    await allPlaying(page, 'sw-wall', 4);
+    await expect(tile('c5')).toHaveAttribute('data-wall-still', '');
+    await expect(tile('c2')).toHaveAttribute('data-health', 'live');
+  });
+
+  test('a camera that was away for ten minutes comes back by itself (no shortage)', async ({ page }) => {
+    test.setTimeout(240_000);
+    await start(page, { capacity: 32, dead: ['c2'] });
+    await allPlaying(page, 'sw-wall', 5);
+    const lost = wall(page).locator('[data-wall-tile="c2"] [data-wall-lost]');
+    await until(page, 2 * MIN, async () => (await lost.count()) === 1, 5000);
+    await pass(page, 10 * MIN, 5000);
+    await expect(lost).toHaveCount(1);
+    const before = await probe(page);
+    await setDead(page, []);
+    await until(page, MIN, async () => (await lost.count()) === 0);
+    await allPlaying(page, 'sw-wall', 6);
+    expect(before.open).toBeLessThanOrEqual(6);
   });
 
   test('pages of 15 s and the night after them: learned over the turns, kept, and nothing piles up', async ({ page }) => {
