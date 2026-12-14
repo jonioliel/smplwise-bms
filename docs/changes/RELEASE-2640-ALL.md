@@ -794,6 +794,23 @@ The runner was busy during phase A (the 2.63.2 gate 2632r1) and was not used by 
   alone 18 / 18 (flaky in gate 2640r1 too; a follow-up in 7.1); tsc tests 0; the fix-touched backend files (bill ledger B, router SQL
   ratchet, tickets monitor, shift handover, shift114, block-D wire, intercom capture lease) 390 passed / 0 failed; EN ratchet
   hard-coded 0, API inventory 2046, wire ratchet 892 at its baseline, design ratchet at its baseline, spec lint 0 in 30 files.
+- **UI rebuild at the final head** (`~/work/r2640b.sh 8cb762700` through `runner_queue.py run --kind build`, 04:00:56-04:01:42 UTC):
+  `npm run build:addon` rc 0 (tsc included), 418 source maps archived (none shipped), build stamp 2309 inputs (`f7cc7d1d06f9`),
+  version 2.64.0; `bundle-budget --enforce` OK (672,371 / 2,301,631 against 680,000); `release_check.py` there: ready (only the tag
+  fails). Patch sha256 `7530c7227b05` on both ends, tree `b49a79cfbe71` = the build worktree's; committed as `6445dbfa9`;
+  `release_check.py` on the PC: ready (only the tag fails).
+- **PC checks at the release head** (`6445dbfa9`, through the limiter): release tests (`test_release_bundle_version_2520`,
+  `test_release_check`, `test_release_check_green_2560`) 23 passed; the fixed and the owners' evidence specs on 3 projects against the
+  rebuilt UI (shift handover, alarm procedure, alarm-procedure worst, recording cert, security-r1, tabs-ui, module-health,
+  nvr-cameras) 325 passed / 9 failed / 5 skipped: eight are evidence-nvr-cameras on the PC only (Windows fonts - :342 the table 8 px
+  wider at 820, :209, :250, :333, :360; green on Linux in gate 2640r1, no NVR-cameras source changed after `99ce57a1d`), one is
+  evidence-shift-handover-2640 :337 [desktop] (line 352 reads the call list right after a click without polling), passed alone 3 / 3.
+- **Gate 2640r2** (`--full`; lead 14.12 ~06:00: start on a green PC fast set): unit `gate-2640r2.service` (`~/work/r2640g2.sh`, its
+  own r.sh call), started 06:35:57 local (04:35:57 UTC) on `6445dbfa9`: `GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10
+  ~/gate2/release_gate2.sh release/2640-all --full`. Preflight: queue free, 0 `wkha-*` units, 0 gate / Playwright processes,
+  MemAvailable 14.7 GB, tests lock free at once; the committed quarantine equals the runner's copy; engine_sync matched `6445dbfa9`.
+  Limit 16,575 s (the estimate's high 221 min x 1.25), selection FULL. Log `~/smplwise-results/gate2_2640_run2640r2.log`, memwatch
+  `memwatch_2640r2.log`. Expected end about 10:00 local. This docs commit is on top of the gated head and changes no code.
 
 ## 7. NOT_RUN (phase A)
 
