@@ -60,6 +60,7 @@ async function open(page: Page, kind: Kind, lang: Lang, hash: string, more: More
     await page.clock.runFor(16_000);
   }
   await expect(page.locator(kind === 'jump' ? 'sw-app [data-incident-jump]' : 'sw-app [data-incident-pill]')).toBeVisible();
+  await expect(page.locator('sw-app[data-shell-ready]')).toBeAttached(); // the screen's own chunk landed: its first row is drawn
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   if (kind === 'jump') await page.clock.runFor(800);
   else await page.waitForTimeout(300);

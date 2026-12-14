@@ -7,6 +7,8 @@ import { install } from './alarm-procedure-mocks';
 // The REAL build against fake data; needs `vite preview` (the chunk's file name is read from the requests).
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-alarm-jump-chunk-2641.spec.ts
 const CHUNK = /\/assets\/jump-[\w-]+\.js/;
+// the app's service worker answers the chunks itself, past page.route: these tests hold, fail and count the request
+test.use({ serviceWorkers: 'block' });
 
 interface Station { open: (ids: string[]) => void; reads: () => number }
 
