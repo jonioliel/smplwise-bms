@@ -1070,6 +1070,7 @@ export class SwApp extends LitElement {
       --sw-float-reserve: calc(var(--sw-pill-end) - var(--sw-s-2));
     }
     :host([data-evpill]) {
+      --sw-pill-end: calc(var(--sw-s-10) * 3); /* the measured value is the host's own style and wins */
       --sw-corner-extra: calc(var(--sw-pill-end) - var(--sw-s-10) * 2);
     }
     :host([data-evpill]) .homebrand {
