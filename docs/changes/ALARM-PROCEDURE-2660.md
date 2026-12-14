@@ -325,3 +325,20 @@ Left, as the lead allowed:
 - RL13 a phone on its side (844x390): the page's own limit (the handling panel's body is a few pixels high); below the sweep's floor the
   panel shows one one-line row, but the handler's row and the pager no longer fit. A "turn the phone" notice is a page-wide decision.
 - From the first review: L9, L10, L12 (partly: the type is still stored while off, by design), L13, L14 (section 8).
+
+## 10. Release gate 2640r1 (14.12): two tablet failures, and what was done
+
+The 2.64.0 gate (`gate-2640r1` at `99ce57a1d`) ran this branch's evidence spec in the tablet project (1024x768) for the first time; two
+tests failed, and failed again alone: `worst case: 8 long steps ...` (`[data-procedure-note-toggle]` not found) and `note: ... opens in
+full on "עוד"` (timed out waiting for it). Branch `fix/2640r1-ALARM` from `origin/release/2640-all` (`ecd7ed556`, a docs commit on top
+of `99ce57a1d`).
+
+- Cause: a test fixture, not a layout defect. Below 1200 px the board shows one part at a time, so on the tablet the note is 809 px wide
+  (desktop 260 px, phone 267 px; measured). The fixture's "long" note had 231 characters, which fits that width in exactly 2 lines
+  (`scrollHeight` 36 / `clientHeight` 35), so the panel rightly showed the whole note and no "עוד". The step list itself was fine on
+  the tablet: 5 rows and the pager (`1-5 of 8`), nothing cut, the footer kept.
+- Fix (tests only, no product change): `LONG_NOTE` in `tests/alarm-procedure-mocks.ts` is now the server's maximum, exactly 300
+  characters (`NOTE_MAX`), which needs more than 2 lines on every project. The two tests first assert the note is longer than its 2
+  lines, then use "עוד". The layout spec gained the rule behind it at every size and page: a clamped note always offers "עוד", and at
+  density 2 a note is behind the pager's "i".
+- Results: on the workstation, the release tip plus this fix, one limiter slot (05:12-05:48), preview on a private port, the tablet, desktop and phone projects: `tsc -p tsconfig.tests.json` 0 errors; `vite build` OK; `evidence-alarm-procedure-2660` 48 passed (16 tests x 3 projects; screenshots regenerated, the `-tablet` set added); `layout-alarm-procedure-worst-2660` 108 passed (36 x 3). The tablet's sweep (1024 px wide) measured its lowest passing height at 120 px for all four cases - `FLOOR.tablet = 120` (before, the tablet fell back to the phone's 165) - and the tablet sweep asserted with it: 4 passed. The desktop and phone floors measured the same as on 13.12 (120 / 165), and every row / list bottom of section 6 is unchanged (the note is clamped to the same 2 lines). The tablet project at its own 1024x768: default 1 page (588.8 <= 703), worst case 2 pages (647.3 <= 667). Then `tsc -p tsconfig.tests.json` with the tablet floor: 0 errors. NOT_RUN: the unit specs, the backend (no product file changed), the rest of the gate.

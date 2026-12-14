@@ -99,9 +99,11 @@ export function worstSteps(lang: 'he' | 'en'): Step[] {
     done: i === 0, done_at: i === 0 ? AT(180) : null, done_by: i === 0 ? (lang === 'en' ? 'Dana' : 'דנה') : null }));
 }
 
-/** A procedure note near its 300 characters (review M6: shown above the steps, 2 lines, the rest on "עוד"). */
+/** A procedure note AT its 300 characters (the server's NOTE_MAX; review M6: shown above the steps, 2 lines, the rest on "עוד").
+ *  2640r1: it was 231 characters, which a tablet's one-part board (an 809 px wide note) shows whole in 2 lines - no "עוד" there. */
 export const LONG_NOTE = 'בשעות הלילה יש לפעול לפי נוהל לילה: לא לשלוח שומר לבד לחניון התת־קרקעי, לוודא שיש קשר רציף בטלפון עם השומר בכל רגע, '
-  + 'ולעדכן את מנהל האבטחה גם כשמתברר שזו אזעקת שווא. אם האזעקה חוזרת שלוש פעמים באותו לילה יש לפתוח קריאת שירות לטכנאי.';
+  + 'ולעדכן את מנהל האבטחה גם כשמתברר שזו אזעקת שווא. אם האזעקה חוזרת שלוש פעמים באותו לילה יש לפתוח קריאת שירות לטכנאי.'
+  + ' בסוף המשמרת לרשום ביומן מה נבדק, מי עודכן ומה נשאר פתוח למשמרת הבאה.';
 
 export interface Opts {
   lang?: 'he' | 'en'; procedureNone?: boolean; detailMode?: 'ok' | 'slow' | 'error'; steps?: Step[]; note?: string; manyProcedures?: boolean; assigneeGone?: boolean;
