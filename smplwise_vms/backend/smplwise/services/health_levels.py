@@ -16,16 +16,20 @@ Levels. Every status the health report, the summary and the module page already 
 sessions fail), the database or the add-on storage failing, no media server with a recorder, the platform refusing the add-on, or no
 recorder that can play at all (no camera known). A degraded but working state is a `warning`.
 
-The recorder rule (`recorder_problem`). A recorder whose API, alarm channel or discovery fails is DEGRADED (a warning), not blocking,
-when its video path is known or expected to work:
+The recorder rule (`recorder_problem`) is the ONE verdict about a recorder whose API, alarm channel or discovery fails; the summary, the
+report, the recorder card, the notification and its cameras' status all read it (RECORDER-DOWN-2641: at the site of 14.12 the alert said
+"not answering" while the health screen said "works as usual"). It is DEGRADED (a warning), not blocking, when:
 - the video service answers (media_reach) and a media server is configured, AND
 - the recorder has cameras registered (the previous camera list is used; live and playback streams are built from it), AND
-- the live sessions of its cameras did not fail lately (services/video_evidence.py: no failure newer than the last success), AND
-- either the recorder is a Provision-ISR (its HTTP API and its RTSP are separate services: an API that does not answer says nothing
-  about the video - the owner's case) or a live session of its cameras played within video_evidence.RECENT_OK_S (a Hikvision
-  recorder's alert stream and recording search share ISAPI with nothing else, so without that proof its outage stays an error, as
-  before this change).
-Otherwise the problem stays an error. Never a device call: cached states and the live sessions' own outcomes only."""
+- one of
+  - ITS OWN video was seen to play (services/video_evidence.py: a live session received frames, or the check the poller makes while the
+    API is silent got a picture - recent, and from after the outage began), or
+  - the silence does not count yet (recorder_health.outage: `offline_after_min` minutes and three failed checks), or
+  - it is a Provision-ISR (its HTTP API and its RTSP are separate services) and nothing is known about its video either way: "not known",
+    never "works". A Hikvision recorder's alert stream and recording search are the same service as its API, so for it no proof is an error.
+After a restart of Arx there is no evidence yet: what the open alert of the recorder said stands until there is (recorder_health.open_alerts),
+so a recorder that was red does not turn orange because Arx was updated.
+Otherwise the problem is an error. Never a device call: cached states and evidence only."""
 from __future__ import annotations
 
 import sqlite3
@@ -68,32 +72,41 @@ def _camera_count(conn: sqlite3.Connection, recorder_id: str) -> int:
 
 
 def recorder_problem(settings: Any, conn: sqlite3.Connection, recorder_id: str) -> dict[str, Any]:
-    """How bad a failing API / alarm channel / discovery of `recorder_id` is: `{"blocking": bool, "video": word}`. `video` is
-    `ok` (a live session played lately), `unknown` (no evidence either way - a Provision recorder only), `failed` (its live sessions
-    fail), `no_cameras`, `service_down` (the video service does not answer or is not configured) or `unproven` (a Hikvision recorder
-    without a recent live session). Degraded (not blocking) only for `ok` and `unknown`."""
+    """How bad a failing API / alarm channel / discovery of `recorder_id` is: `{"blocking", "video", "settled", "since", "error"}`. `video`
+    is `ok` (its own video was seen to play), `unknown` (not known either way, or the silence does not count yet), `failed` (no video),
+    `no_cameras`, `service_down` (the video service does not answer or is not configured) or `unproven` (a Hikvision recorder without
+    proof, or a recorder whose open alert from before a restart says so and nothing proved otherwise yet). Degraded (not blocking) only for `ok` and `unknown`. `settled` / `since` / `error`: the recorder health poller's outage
+    (recorder_health.outage), False / None / None while the recorder answers it or it has not checked."""
     from ..capabilities import go2rtc_url
-    from . import media_reach, video_evidence
+    from . import media_reach, recorder_health, video_evidence
     from .recorders import vendor_io
 
+    out = recorder_health.outage(conn, recorder_id, settings=settings)
+    facts = {"settled": bool(out and out["settled"]), "since": out["since"] if out else None, "error": out["error"] if out else None}
+
+    def verdict(blocking: bool, video: str) -> dict[str, Any]:
+        return {"blocking": blocking, "video": video, **facts}
+
     if not go2rtc_url(settings) or media_reach.REACH.unreachable(settings):
-        return {"blocking": True, "video": "service_down"}
+        return verdict(True, "service_down")
     if _camera_count(conn, recorder_id) == 0:
-        return {"blocking": True, "video": "no_cameras"}
-    ev = video_evidence.view(recorder_id)
+        return verdict(True, "no_cameras")
+    ev = video_evidence.view(recorder_id, since=out["seen_from"] if out else None)
+    if ev["state"] == "ok":
+        return verdict(False, "ok")
+    if out is not None and not out["settled"]:
+        return verdict(False, "unknown")
     if ev["state"] == "failed":
-        return {"blocking": True, "video": "failed"}
+        return verdict(True, "failed")
+    if out is not None and out["was_blocking"] is not None:
+        return verdict(True, "unproven") if out["was_blocking"] else verdict(False, "unknown")
     try:
         from ..recorder_scope import settings_for
 
         provision = vendor_io.handles(settings_for(settings, recorder_id))
     except Exception:  # noqa: BLE001 - an unknown recorder is judged like a Hikvision one (the stricter rule)
         provision = False
-    if ev["state"] == "ok" and (provision or (ev["ok_age_s"] is not None and ev["ok_age_s"] < video_evidence.RECENT_OK_S)):
-        return {"blocking": False, "video": "ok"}
-    if provision:
-        return {"blocking": False, "video": "unknown"}
-    return {"blocking": True, "video": "unproven"}
+    return verdict(False, "unknown") if provision else verdict(True, "unproven")
 
 
 # RECORDER-ALERT-LINK-2630 (owner): the "no events from the recorder" alert - the summary item `nvr_push` and the bell's `system.health`

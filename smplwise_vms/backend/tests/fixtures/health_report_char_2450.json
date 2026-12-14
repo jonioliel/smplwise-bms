@@ -54,17 +54,23 @@
     "status": "ok"
    },
    {
-    "detail": "לא נבדק בבקשה זו.",
+    "detail": "ה־NVR לא מוגדר בהגדרות התוסף.",
     "id": "nvr",
     "label": "NVR (Hikvision ISAPI)",
-    "meta": [],
+    "meta": [
+     "configured",
+     "unchecked"
+    ],
     "status": "warn"
    },
    {
-    "detail": "לא נבדק בבקשה זו.",
+    "detail": "כתובת go#rtc לא הוגדרה.",
     "id": "go2rtc",
     "label": "go2rtc (מדיה)",
-    "meta": [],
+    "meta": [
+     "configured",
+     "unchecked"
+    ],
     "status": "warn"
    },
    {
@@ -267,7 +273,10 @@
     "id": "nvr",
     "label": "NVR (Hikvision ISAPI)",
     "meta": [
-     "configured"
+     "configured",
+     "recorder_id",
+     "recorder_name",
+     "video"
     ],
     "status": "error"
    },
@@ -943,7 +952,7 @@
     "id": "go2rtc",
     "label": "go2rtc (מדיה)",
     "meta": [],
-    "status": "warn"
+    "status": "unknown"
    },
    {
     "detail": "אין חיבור ל־Home Assistant בהגדרות (בתוסף: אוטומטי דרך ה־Supervisor).",

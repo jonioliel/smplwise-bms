@@ -44,6 +44,9 @@ export interface RecordingCertificateCamera {
   oldest_checked_day: string | null;
   ok_pct: string;
   marks: string;
+  days_events?: number | null;
+  days_filling?: number | null;
+  days_weaker?: number | null;
 }
 
 /**
@@ -126,6 +129,9 @@ export interface RecordingCertificateListTotals {
   unknown_days: number;
   not_checked_days: number;
   clean: boolean;
+  result: string;
+  weaker_days: number;
+  events_days: number | null;
 }
 
 export interface RecordingCertificateModel {
@@ -167,6 +173,7 @@ export interface RecordingCertificateRecorder {
   not_checked_days: number;
   unknown_days: number;
   ok_pct: string;
+  weaker_days?: number | null;
 }
 
 export interface RecordingCertificateRules {
@@ -204,6 +211,9 @@ export interface RecordingCertificateTotals {
   clean: boolean;
   target_min: number;
   target_max: number;
+  events_days?: number | null;
+  filling_days?: number | null;
+  weaker_days?: number | null;
 }
 
 /** RECORDING-CERT-2650: a verification - by code, by the QR text or by the PDF file - and its answer in plain states. */
@@ -263,6 +273,7 @@ export interface RecordingProofCamera {
   oldest_at: string | null;
   error: string | null;
   checked_at: string | null;
+  weaker: boolean;
 }
 
 /** RECORDING-PROOF-2640: yesterday is checked again from the next pass on (system.configure; at most every 10 minutes). */
@@ -291,6 +302,8 @@ export interface RecordingProofCounts {
   off: number;
   gap: number;
   below: number;
+  filling: number;
+  weaker: number;
 }
 
 /** RECORDING-PROOF-2640: the month of the certificate - per camera its recorded hours, gaps and days kept against the target. */
@@ -320,6 +333,8 @@ export interface RecordingProofMonthCamera {
   days_kept_last: number | null;
   target_days: number;
   below_days: number;
+  events_days: number;
+  filling_days: number;
 }
 
 export interface RecordingProofMonthTotals {
@@ -330,6 +345,8 @@ export interface RecordingProofMonthTotals {
   below: number;
   unknown_days: number;
   clean: boolean;
+  events_days: number;
+  filling: number;
 }
 
 export interface RecordingProofProgress {

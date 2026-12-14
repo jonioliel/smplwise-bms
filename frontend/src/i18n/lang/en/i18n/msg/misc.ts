@@ -179,6 +179,11 @@ export const en = {
   'מנותק': 'Disconnected',
   'מחובר': 'Connected',
   'גרסת הגדרות': 'Settings version',
+  // KIOSK-WALL-2641: the installer panel's line about a device short of decoding
+  'פענוח וידאו': 'Video decoding',
+  'תקין': 'OK',
+  'מראה פשוט': 'plain look',
+  '{live} מתוך {n} חיות · השאר תמונות': '{live} of {n} live · the others are stills',
 
   // fleet/fleet-model.ts: Settings \u203a Health reporting (time wording, the answer card, the 52 listed fields)
   'היום {time}': 'Today {time}',

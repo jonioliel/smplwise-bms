@@ -376,7 +376,7 @@ async function sync(h: SystemDiagnostics, force = false) {
     const failed = syncFailedText(r); // the run is a success since NMC-VIDEO-2632 even when a recorder's streams were not built: say so
     h.toaster.show(failed ? tr('{summary} · לא עודכנו: {failed}', { summary, failed }) : summary, { ms: 0 });
     await h.loadMedia();
-    if (failed) h.setError('media', tr('הסנכרון לא עדכן את כל הזרמים — {failed}. בדקו את חיבור המקליט; הזרמים הקיימים ממשיכים לפעול.', { failed })); // after the reload (it clears the tab's message)
+    if (failed) h.setError('media', tr('הסנכרון לא עדכן את כל הזרמים — {failed}. בדקו את חיבור המקליט. הכתובות הקיימות נשארו כפי שהן.', { failed })); // after the reload (it clears the tab's message)
   } catch (err) {
     h.setError('media', describeError(err));
   } finally {

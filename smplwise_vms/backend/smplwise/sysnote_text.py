@@ -142,6 +142,12 @@ NOTES: dict[str, tuple[str, str]] = {
     "health.storage_fault": ("תקלת אחסון במקליט", "A storage fault in the recorder"),
     "health.mail_out": ("דואר יוצא", "Outgoing mail"),
     # services/recorder_health.py (recorder.* notifications: the detail)
+    # RECORDER-DOWN-2641: the one verdict on a recorder that does not answer (services/recorder_health.silence_word)
+    "recorder.err.api_ok": ("לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל; לא ידוע אם הוא מקליט",
+                            "Does not answer queries, but its live video was checked and plays; it is not known whether it is recording"),
+    "recorder.err.api_unknown": ("אין תקשורת, ולא ידוע אם הווידאו שלו פועל", "No communication, and it is not known whether its video works"),
+    "recorder.err.down": ("אין תקשורת ואין ממנו וידאו חי; ייתכן שהוא לא מקליט. יש לבדוק באתר את החשמל ואת הרשת",
+                          "No communication and no live video; it may not be recording. Check its power and network on site"),
     "recorder.err.source_unavailable": ("אין תקשורת", "No communication"),
     "recorder.err.timeout": ("אין תשובה בזמן", "No answer in time"),
     "recorder.err.source_forbidden": ("פרטי הגישה נדחו", "The credentials were refused"),
@@ -177,7 +183,15 @@ NOTES: dict[str, tuple[str, str]] = {
     # services/recording_proof.py (recording.proof notifications: the detail) - RECORDING-PROOF-2640
     "recproof.gap": ("חור בהקלטה ב־{day}: הארוך {longest} ({n} חורים)", "Recording gap on {day}: the longest {longest} ({n} gaps)"),
     "recproof.nothing": ("לא הוקלט דבר ב־{day}", "Nothing was recorded on {day}"),
-    "recproof.below": ("נשמרים {days} ימים מתוך {target} הנדרשים", "{days} days kept of the {target} required"),
+    "recproof.below": ("נשמרים {days} ימים מתוך {target} הנדרשים", "{days} days kept of the {target} required"),  # rows of 2.64.0
+    # PROOF-FIX-2641: one alert of the recorder
+    "recproof.recorder": ("המקליט", "The recorder"),
+    "recproof.rec_below": ("{n} מצלמות מתחת ליעד ימי השמירה: הנמוכה ביותר {camera}, {days} ימים מתוך {target}",
+                           "{n} cameras keep fewer days than required: the lowest is {camera}, {days} days of {target}"),
+    "recproof.rec_below_one": ("{camera}: נשמרים {days} ימים מתוך {target} הנדרשים", "{camera}: {days} days kept of the {target} required"),
+    "recproof.rec_gap": ("אותו חור בהקלטה ב־{n} מצלמות ב־{day}: {longest}", "The same recording gap on {n} cameras on {day}: {longest}"),
+    "recproof.rec_gaps": ("חורים בהקלטה ב־{n} מצלמות ב־{day}: הארוך {longest}", "Recording gaps on {n} cameras on {day}: the longest {longest}"),
+    "recproof.rec_nothing": ("לא הוקלט דבר ב־{n} מצלמות ב־{day}", "Nothing was recorded on {n} cameras on {day}"),
     "recproof.hm": ("{h} שע׳ ו־{m} דק׳", "{h} h {m} min"),
     "recproof.m": ("{m} דק׳", "{m} min"),
 

@@ -314,7 +314,7 @@ def _events(db: Any, where: str = "1=1") -> list[dict[str, Any]]:
 
 def test_d2_nvr_alert_stream_flaps_three_times(settings, monkeypatch, ingest_state_saved):
     """The NVR's alert stream: up (one real alert per phase) -> the stream ends and the NVR stops answering -> back, three
-    times. The listener never dies, the summary says "NVR מנותק" while it is down, each outage is one coverage gap, every alert
+    times. The listener never dies, the summary says "המקליט מנותק" by name while it is down, each outage is one coverage gap, every alert
     stored before an outage is still there afterwards, the queue's accounting invariant holds, and no thread is left over."""
     s = replace(settings, nvr_host="nvr.test", nvr_user="u", nvr_password="p", go2rtc_url="http://go2rtc.test:1984")
     app = create_app(s)
@@ -360,7 +360,7 @@ def test_d2_nvr_alert_stream_flaps_three_times(settings, monkeypatch, ingest_sta
             dev["hold"].set()
             wait_for(lambda: not st.connected and dev["requests"] >= 2 * phase + 3, timeout=10, what=f"phase {phase} down")
             item = summary_later(c, monkeypatch, 120).get("nvr")  # the summary waits a minute before calling the NVR disconnected
-            assert item is not None and item["status"] == "error" and "NVR מנותק" in item["label"], item
+            assert item is not None and item["status"] == "error" and "המקליט מנותק" in item["label"], item
             assert listener.thread is not None and listener.thread.is_alive() and listener.writer is not None and listener.writer.is_alive()
             # cleared
             dev["phase"], dev["hold"], dev["down"] = phase + 1, threading.Event(), False

@@ -21,7 +21,7 @@ TEMPLATES_EN: dict[str, tuple[str, str, str]] = {
     'alarm.arm_failed': ('Arming the alarm failed', '{name} did not confirm arming.', 'Ended'),
     'alarm.state': ('Alarm state changed', '{name}: {state}.', 'Ended'),
     'camera.offline': ('Camera unavailable', '{name} is not answering the recorder.', 'Camera is back'),
-    'nvr.offline': ('Recorder unavailable', 'No communication with the recorder.', 'Recorder is back'),
+    'nvr.offline': ('Recorder unavailable', '{name}: No communication.', 'Recorder is back'),
     'nvr.storage': ('Recorder storage fault', '{name}.', 'Storage is healthy'),
     'recorder.unreachable': ('Recorder not answering', '{name}: {detail}.', 'Recorder is answering again'),
     'recorder.slow': ('Slow recorder', '{name}: {detail}.', 'Response time is normal'),

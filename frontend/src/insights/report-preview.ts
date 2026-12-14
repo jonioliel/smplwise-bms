@@ -3,7 +3,7 @@ import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import type { ReportModel, SectionId } from '../api/insights';
 import { ix, type IxKey, type IxLang } from '../i18n/insights';
-import { deviceLabel, fmtChange, fmtHM, fmtMoney, fmtNum, fmtPct, fmtWhen, monthLabel, reportFigures, shiftMonth } from './model';
+import { deviceLabel, fmtChange, fmtDayText, fmtHM, fmtMoney, fmtNum, fmtPct, fmtWhen, monthLabel, reportFigures, shiftMonth } from './model';
 
 /**
  * CR-INSIGHT215: the in-page preview of the monthly building report - the SAME model the PDF is made from, one section after the other in
@@ -188,7 +188,7 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
       return {
         head,
         right: x.median_ack_min !== null ? T('medianAck', { t: fmtHM(x.median_ack_min) }) : '',
-        body: html`<div class="figs" style="margin-block-end:12px">
+        body: html`<div class="figs" style="margin-block-end:var(--sw-s-3)">
             <div class="fig"><div class="l">${T('opened')}</div><div class="v">${fmtNum(x.opened)}</div></div>
             <div class="fig"><div class="l">${T('closed')}</div><div class="v">${fmtNum(x.closed)}</div></div>
             <div class="fig"><div class="l">${T('openAtEndInc')}</div><div class="v">${fmtNum(x.open_end)}</div></div>
@@ -241,6 +241,38 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
           ${x.lowest.length ? grid(upCols('cameraCol'), x.lowest, 'uptime-cameras') : nothing}
           ${recsDown.length ? grid(upCols('recorder'), recsDown, 'uptime-recorders') : nothing}
           <div class="muted up-note">${T('upNote')}</div>`,
+      };
+    }
+    // REPORTS-FLAKES-2641: the recording proof, the PDF's columns (building_report.recording_html); in the model only when a night was checked.
+    // PROOF-FIX-2641: and the PDF's remarks, in its own words (tests/test_recording_proof_review_2641.py compares the two packs)
+    case 'recording': {
+      const x = d.recording;
+      if (!x) return { head, body: nothing };
+      const t = x.totals;
+      type Rec = (typeof x.cameras)[number];
+      const bad = (v: string) => html`<span class="chip" data-tone="bad" data-nodot>${v}</span>`;
+      const kept = (r: Rec) => (r.days_kept_min === null && r.days_kept_last === null ? '-' : `${fmtNum(r.days_kept_min, 1)} / ${fmtNum(r.days_kept_last, 1)}`);
+      return {
+        head,
+        right: T('recPeriod', { a: fmtDayText(x.first_day), b: fmtDayText(x.last_day) }),
+        body: html`<div class="figs" style="margin-block-end:var(--sw-s-3)">
+            <div class="fig"><div class="l">${T('recCameras')}</div><div class="v">${fmtNum(t.cameras)}</div></div>
+            <div class="fig"><div class="l">${T('recGaps')}</div><div class="v">${fmtNum(t.gaps)}</div></div>
+            <div class="fig"><div class="l">${T('recBelow')}</div><div class="v">${fmtNum(t.below)}</div></div>
+            <div class="fig"><div class="l">${T('recUnknown')}</div><div class="v">${fmtNum(t.unknown_days)}</div></div></div>
+          ${t.clean ? html`<div class="muted" data-rec-clean>${T('recClean')}</div>` : nothing}
+          ${t.events_days ? html`<div class="muted" data-rec-note="weaker">${T('recEvents', { n: t.events_days })}</div>` : nothing}
+          ${t.filling ? html`<div class="muted" data-rec-note="filling">${T('recFilling', { n: t.filling })}</div>` : nothing}
+          ${grid<Rec>([
+            { key: 'name', label: T('cameraCol'), render: (r) => r.name },
+            numCol('nights', T('recNights'), (r) => `${r.days_checked}/${t.days}`, 'phone'),
+            numCol('hours', T('recHours'), (r) => fmtNum(r.recorded_s / 3600, 1), 'phone'),
+            { key: 'gaps', label: T('recGaps'), kind: 'num', render: (r) => (r.gaps ? bad(String(r.gaps)) : r.events_days ? T('recPartly') : '0') },
+            numCol('gap_time', T('recGapTime'), (r) => fmtHM(r.gap_s / 60), 'phone'),
+            { key: 'kept', label: T('recKept'), kind: 'num', render: (r) => (r.below_days ? bad(kept(r)) : kept(r)) },
+            numCol('target', T('recTarget'), (r) => String(r.target_days), 'phone'),
+          ], x.cameras, 'recording')}
+          <div class="muted up-note">${T('recNote', { m: x.gap_min })}</div>`,
       };
     }
     case 'waste': {

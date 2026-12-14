@@ -29,7 +29,7 @@ from ..i18n import t
 from . import readiness_text  # noqa: F401 - registers the report's texts (I18N-BACKEND-2490)
 from . import values
 from ..rbac import Principal
-from .timeutil import iso_utc
+from .timeutil import iso_utc, site_zone_name
 
 log = logging.getLogger("smplwise.readiness")
 UTC = dt.timezone.utc
@@ -264,7 +264,7 @@ def check_remote(c: Ctx) -> dict[str, Any]:
 
 
 def check_time(c: Ctx) -> dict[str, Any]:
-    tz = get_setting(c.conn, "time.zone", "") or ""
+    tz = site_zone_name(c.conn)  # the zone the installation RUNS on: one nobody saved is the default, not "not valid" (HANDOVER-FIX-2641)
     try:
         zoneinfo.ZoneInfo(tz)
         valid = bool(tz)
@@ -302,21 +302,29 @@ def check_integrations(c: Ctx) -> dict[str, Any]:
     except Exception:  # noqa: BLE001 - the health report must never take the readiness page down
         log.warning("readiness: health report unavailable", exc_info=True)
         return _res(0.0, t("readiness.integrations.no_report"), [], {"label": t("readiness.next.health"), "href": "#/system/diagnostics?tab=health"}, status=ATTENTION)
-    wanted = [x for x in report.get("checks", []) if x["id"] in ("nvr", "go2rtc", "ha_sync", "bridge") and x["status"] != "off"]
+    # `nvr` is the first recorder; another one has a check of its own (`recorder_api_<id>`) only while it is known not to answer
+    wanted = [x for x in report.get("checks", []) if (x["id"] in ("nvr", "go2rtc", "ha_sync", "bridge") or x["id"].startswith("recorder_api_")) and x["status"] != "off"]
     doors = _doors_waiting(c)  # an intercom door nobody can open is an unfinished connection: one more item, half credit while it waits
     if not wanted and doors is None:
         return _res(None, t("readiness.integrations.none"), [], None)
-    health_score = sum(1.0 if x["status"] == "ok" else 0.5 if x["status"] == "warn" else 0.0 for x in wanted)
-    total = len(wanted) + (1 if doors else 0)
-    f = (health_score + (0.5 if doors else 0.0)) / total
-    facts = [_fact(x["label"], x["status"], x["status"] == "ok") for x in wanted]
+    # HANDOVER-FIX-2641: this report asks no device. A connection with no answer at hand is "not checked": it is named, and it neither
+    # raises nor lowers the score
+    known = [x for x in wanted if x["status"] != "unknown"]
+    unasked = len(wanted) - len(known)
+    health_score = sum(1.0 if x["status"] == "ok" else 0.5 if x["status"] == "warn" else 0.0 for x in known)
+    total = len(known) + (1 if doors else 0)
+    f = (health_score + (0.5 if doors else 0.0)) / total if total else None
+    facts = [_fact(x["label"], x["status"], x["status"] == "ok") if x["status"] != "unknown" else _fact(x["label"], t("readiness.integrations.not_asked")) for x in wanted]
     if doors:
         facts.append(_fact(t("readiness.next.door_map"), doors["text"], False))
-    summary = t("readiness.integrations.summary", ok=sum(1 for x in wanted if x['status'] == 'ok'), total=len(wanted)) if wanted else t("readiness.integrations.all_ok")
+    summary = t("readiness.integrations.summary", ok=sum(1 for x in known if x['status'] == 'ok'), total=len(known)) if known else t("readiness.integrations.all_ok")
+    if unasked:
+        note = t("readiness.integrations.one_unasked") if unasked == 1 else t("readiness.integrations.unasked", n=unasked)
+        summary = t("readiness.integrations.with_unasked", summary=summary, note=note) if known else note
     if doors:
         summary = t("readiness.integrations.with_doors", summary=summary, doors=doors['text'])
-    health_ok = all(x["status"] == "ok" for x in wanted)
-    nxt = None if f >= 1 else DOOR_MAP_NEXT if (health_ok and doors) else {"label": t("readiness.next.health"), "href": "#/system/diagnostics?tab=health"}
+    health_ok = all(x["status"] == "ok" for x in known)
+    nxt = None if f is None or f >= 1 else DOOR_MAP_NEXT if (health_ok and doors) else {"label": t("readiness.next.health"), "href": "#/system/diagnostics?tab=health"}
     return _res(f, summary, facts, nxt)
 
 

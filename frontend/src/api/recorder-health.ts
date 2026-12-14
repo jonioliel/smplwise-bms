@@ -17,7 +17,9 @@ export interface RecorderHealthCard {
   detail_supported: boolean;
   model?: string | null;
   /** `action`: the exact fix step when the error is one a person fixes (FRIGATE-FORBIDDEN-2341: refused credentials). */
-  api: Section & { latency_ms?: number | null; text?: string; action?: string };
+  /** RECORDER-DOWN-2641: a recorder that does not answer has `text` (the server's verdict, in the reader's language) and `since`; `degraded`:
+   * its video plays or is not known yet (a warning), `down`: no contact and no video. */
+  api: Section & { latency_ms?: number | null; text?: string; action?: string; since?: string | null; degraded?: boolean; down?: boolean };
   disks: (Section & { items?: { ref: string; state: string; text: string; total_mb: number | null; free_mb: number | null }[]; free_pct?: number | null; full?: boolean; fill_days?: number | null; alarms?: string[] }) | null;
   recording: (Section & { recording?: number; watched?: number; continuous?: boolean; expected?: number; stopped?: { channel: number; name: string }[]; exception?: { channel: number; name: string }[] }) | null;
   channels: (Section & { total?: number; connected?: number; disconnected?: { channel: number; name: string }[] }) | null;
@@ -44,6 +46,8 @@ export interface HealthThresholds {
   disk_fill_days: number;
   cert_days: number;
   recover_s: number;
+  /** RECORDER-DOWN-2641: minutes without an answer before a recorder counts as disconnected. */
+  offline_after_min: number;
   continuous_recorders: string[];
   /** NN6B: a camera's own choice over its recorder's ("continuous" | "events"); a camera without an entry follows its recorder. */
   camera_recording: Record<string, CameraRecordingMode>;

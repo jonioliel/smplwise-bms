@@ -9,18 +9,20 @@ import { dispositionName, saveBlob } from './download';
 import type { InsightsRoutes } from './generated/wire-insights';
 import type { WireFit, WireFits } from './wire-fit';
 
-/** MONTHLY-REPORT-EMAIL-2650: + costs, water, incidents, uptime (the order is the server's `insights_common.SECTIONS`). */
+/** MONTHLY-REPORT-EMAIL-2650: + costs, water, incidents, uptime; REPORTS-FLAKES-2641: + recording (the order is the server's
+ * `insights_common.SECTIONS`). */
 export type SectionId =
-  | 'summary' | 'tickets' | 'costs' | 'energy' | 'water' | 'elevators' | 'generator' | 'temperature' | 'doors' | 'incidents' | 'cameras' | 'uptime' | 'waste';
+  | 'summary' | 'tickets' | 'costs' | 'energy' | 'water' | 'elevators' | 'generator' | 'temperature' | 'doors' | 'incidents' | 'cameras' | 'uptime' | 'recording' | 'waste';
 export const SECTION_IDS: readonly SectionId[] = [
-  'summary', 'tickets', 'costs', 'energy', 'water', 'elevators', 'generator', 'temperature', 'doors', 'incidents', 'cameras', 'uptime', 'waste',
+  'summary', 'tickets', 'costs', 'energy', 'water', 'elevators', 'generator', 'temperature', 'doors', 'incidents', 'cameras', 'uptime', 'recording', 'waste',
 ];
 /** The sections of the report before 2.64.0 (a picker choice saved then never saw the new ones: they are picked by default). */
 export const LEGACY_SECTION_IDS: readonly SectionId[] = ['summary', 'tickets', 'energy', 'elevators', 'generator', 'temperature', 'doors', 'cameras', 'waste'];
 /** `no_data` (MONTHLY-REPORT-EMAIL-2650): nothing was measured in the month - left out instead of an empty table. `source_off` /
  * `short_history` (review 3): the availability section was not measured (the camera alerts are off; the alert history covers under half
- * of the month). */
-export type OmitReason = 'not_permitted' | 'module_off' | 'switch_off' | 'no_data' | 'source_off' | 'short_history';
+ * of the month). `no_night` (PROOF-FIX-2641): the recording proof is on and checked no night of the month - said with its sentence, never
+ * "nothing to report". */
+export type OmitReason = 'not_permitted' | 'module_off' | 'switch_off' | 'no_data' | 'no_night' | 'source_off' | 'short_history';
 export type SwitchKey = 'insights.doors.enabled' | 'insights.waste.enabled' | 'reports.building.enabled';
 export const SWITCH_KEYS: readonly SwitchKey[] = ['insights.doors.enabled', 'insights.waste.enabled', 'reports.building.enabled'];
 export type RangeId = '24h' | '7d' | '30d' | 'custom';
@@ -239,6 +241,19 @@ interface ReportData {
     /** review 3: set = measured from then only (the notification history keeps no older outages) */
     measured_from?: string | null;
   };
+  /** RECORDING-PROOF-2640: the month's nightly recording proof (recording_proof.month_summary): finished nights only */
+  recording?: {
+    timezone: string;
+    first_day: string;
+    last_day: string;
+    /** a hole in a continuous camera's recording longer than this many minutes is a gap */
+    gap_min: number;
+    cameras: RecordingRow[];
+    totals: { cameras: number; days: number; gaps: number; gap_s: number; below: number; unknown_days: number; clean: boolean;
+      /** PROOF-FIX-2641: nights that were only partly checked (no look for gaps within the day), and cameras whose recorder is still filling
+       * (they count in `below`) */
+      events_days: number; filling: number };
+  };
   elevators?: { items: { name: string; fault_min: number; out_min: number; fire_min: number; history_from: string | null; has_data: boolean }[]; down_min: number };
   generator?: {
     /** false = the viewer may see the run counts only (no generator.view): `devices` is empty. */
@@ -290,6 +305,21 @@ interface UptimeRow {
   pct: number;
   outages: number;
   down_min: number;
+}
+interface RecordingRow {
+  name: string;
+  days_checked: number;
+  recorded_s: number;
+  gaps: number;
+  gap_s: number;
+  /** how far back the recorder kept the camera's recordings: the month's lowest and the last night's (null = never measured) */
+  days_kept_min: number | null;
+  days_kept_last: number | null;
+  target_days: number;
+  /** nights on which the days kept were under the target */
+  below_days: number;
+  /** PROOF-FIX-2641: nights that were only partly checked: then no "0" gaps for this camera */
+  events_days: number;
 }
 interface GeneratorRuns {
   devices: { name: string; runs: number; hours: number; longest_min: number; meter_hours: number | null }[];

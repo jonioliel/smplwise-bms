@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
+import { keyed } from 'lit/directives/keyed.js';
 import './sw-icon';
 import './sw-badge';
 import './sw-scene';
@@ -7,7 +8,7 @@ import './sw-live-player';
 import type { StateKind } from './sw-badge';
 import type { SceneKind } from './sw-scene';
 import type { CameraEncoding } from '../api/types';
-import { encodeGop, playerPlan } from '../api/video-policy';
+import { encodeGop, playerPlan, type TurnSeen } from '../api/video-policy';
 import { stillDue, stillIntervalMs, withBust } from '../api/frigate';
 import { he } from '../i18n/he';
 import { tr } from '../i18n/msg/components';
@@ -97,6 +98,9 @@ export class SwCameraTile extends LitElement {
   private stillInView = true;
   private stillTimer = 0;
   private stillObs: IntersectionObserver | null = null;
+  /** KIOSK-WALL-2641: the run of refreshes a request belongs to: one that is answered after its run ended (another camera in the tile,
+   * the tile gone) changes nothing and keeps nothing */
+  private stillRun = 0;
 
   // CAMWALL-REDESIGN-2630 step 4: a picture the server could not fetch because the recorder was busy (503 + Retry-After) is asked
   // again by the tile itself, with a growing wait, only while the tile is on screen (components/still-retry.ts)
@@ -169,7 +173,9 @@ export class SwCameraTile extends LitElement {
 
   protected willUpdate(changed: Map<string, unknown>) {
     if (changed.has('poster')) this.stopRetry();
-    if (changed.has('stillRefresh')) {
+    // KIOSK-WALL-2641: another camera in the same tile (a wall that turns its pages) starts over - it kept showing the refreshed picture
+    // of the camera before it, under the new name, until its own refresh was due
+    if (changed.has('stillRefresh') || (changed.has('cameraId') && this.stillRefresh > 0)) {
       this.stopStill();
       if (this.stillRefresh > 0) this.startStill();
     }
@@ -190,13 +196,18 @@ export class SwCameraTile extends LitElement {
   }
 
   private stopStill() {
-    if (this.stillBlob) URL.revokeObjectURL(this.stillBlob);
-    this.stillBlob = '';
+    this.stillRun += 1;
+    this.dropStill();
     this.stillStale = false;
     window.clearInterval(this.stillTimer);
     this.stillTimer = 0;
     this.stillObs?.disconnect();
     this.stillObs = null;
+  }
+
+  private dropStill() {
+    if (this.stillBlob) URL.revokeObjectURL(this.stillBlob);
+    this.stillBlob = '';
   }
 
   private stillTick = () => {
@@ -213,19 +224,20 @@ export class SwCameraTile extends LitElement {
    * blob URL; when the read fails the image falls back to loading the URL itself, as before. The first picture is the plain image. */
   private async refreshStill(bust: number) {
     const url = withBust(this.poster, bust);
+    const run = this.stillRun;
     try {
       const r = await fetch(url, { credentials: 'same-origin' });
       if (!r.ok) throw new Error(String(r.status));
       const blob = await r.blob();
-      if (this.stillRefresh <= 0) return;
-      const old = this.stillBlob;
+      if (run !== this.stillRun) return;
+      this.dropStill();
       this.stillBlob = URL.createObjectURL(blob);
       this.stillStale = r.headers.get('X-Snapshot-Stale') === 'true';
-      if (old) URL.revokeObjectURL(old);
       this.stillBlink += 1;
       if (this.arrival) this.stillLeft = Math.round(stillIntervalMs(this.stillRefresh) / 1000);
     } catch {
-      this.stillBlob = '';
+      if (run !== this.stillRun) return;
+      this.dropStill();
       this.stillStale = false;
       this.stillBust = bust;
     }
@@ -981,7 +993,8 @@ export class SwCameraTile extends LitElement {
     const asked = this.stillRefresh > 0 ? this.stillBlob || withBust(this.poster, this.stillBust) : this.poster;
     // a picture a retry fetched stands in for the address that failed (until the next address)
     const src = this.retryBlob && this.retryFor === asked ? this.retryBlob : asked;
-    const img = html`<img class="poster ${this.arrival && this.stillRefresh > 0 && this.stillBlink ? (this.stillBlink % 2 ? 'blink' : 'blink2') : ''}" src=${src} alt="" loading="lazy" @error=${this.onPosterError} @load=${this.onPosterLoad} />`;
+    // KIOSK-WALL-2641: an <img> goes on drawing the picture it has until the next one is here: another camera gets another <img>
+    const img = html`${keyed(this.cameraId, html`<img class="poster ${this.arrival && this.stillRefresh > 0 && this.stillBlink ? (this.stillBlink % 2 ? 'blink' : 'blink2') : ''}" src=${src} alt="" loading="lazy" @error=${this.onPosterError} @load=${this.onPosterLoad} />`)}`;
     if (!this.zoomable) return img;
     return html`<sw-zoom-surface label=${this.name}>${img}<img slot="map" src=${src} alt="" /></sw-zoom-surface>`;
   }
@@ -1002,7 +1015,7 @@ export class SwCameraTile extends LitElement {
 
   /** WALL-PERF-2640 (MSE group): the transport this tile's player plays over right now ('' while it does not play), whether an MSE
    * tile could play over WebRTC instead, and the request to do so (sw-live-player `canMoveToWebrtc` / `moveToWebrtc`). */
-  private get player(): (HTMLElement & { transport: string; status: string; canMoveToWebrtc: boolean; moveToWebrtc(): boolean }) | null {
+  private get player(): (HTMLElement & { transport: string; status: string; decodeSeen: TurnSeen | null; failing: boolean; canMoveToWebrtc: boolean; moveToWebrtc(): boolean }) | null {
     return this.renderRoot?.querySelector?.('sw-live-player') ?? null;
   }
   get playingTransport(): string {
@@ -1014,6 +1027,14 @@ export class SwCameraTile extends LitElement {
   }
   moveToWebrtc(): boolean {
     return this.player?.moveToWebrtc() ?? false;
+  }
+  /** KIOSK-WALL-2641: what this tile's player has seen so far of its connection (sw-live-player `decodeSeen`); null = nothing plays */
+  get decodeSeen(): TurnSeen | null {
+    return this.player?.decodeSeen ?? null;
+  }
+  /** KIOSK-WALL-2641: this tile's stream failed and does not play (sw-live-player `failing`) */
+  get failing(): boolean {
+    return this.player?.failing ?? false;
   }
 
   render() {

@@ -157,7 +157,7 @@ async function virtualAuthenticator(page: Page): Promise<CDPSession> {
 // RELEASE-2510-TRAIN (gate run 1 at df3ee6d12): the release gate serves the build at the runner's own address (http://<host address>:<port>/),
 // which is not a secure context - `navigator.credentials` does not exist there and an IP address is never a WebAuthn RP id, so the
 // virtual authenticator could not answer and no passkey was added. When the base URL is not `localhost`, the page is opened at
-// http://localhost:<same port>/ and every non-API request of that origin is fetched from the real base URL and answered from it
+// http://localhost:<same port>/ and every non-API request of that origin is continued to the real base URL by the browser
 // (the API is this spec's mock, as before), so the app runs in a secure `localhost` origin whatever address serves it. Test-only.
 test.use({ serviceWorkers: 'block' }); // every page request must pass through the routes below
 
@@ -165,11 +165,10 @@ async function appOrigin(page: Page, baseURL: string | undefined): Promise<strin
   const base = new URL(baseURL || 'http://localhost:4173/');
   if (base.hostname === 'localhost') return base.origin;
   const local = `http://localhost:${base.port || '80'}`;
-  await page.route(`${local}/**`, async (route) => {
+  await page.route(`${local}/**`, (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.includes('/api/')) return route.fallback(); // the mocked wire contract (setup)
-    const response = await route.fetch({ url: `${base.origin}${url.pathname}${url.search}` });
-    return route.fulfill({ response });
+    return route.continue({ url: `${base.origin}${url.pathname}${url.search}` }); // in one step, never fetch + fulfill: see helpers/localhost-origin.ts
   });
   return local;
 }

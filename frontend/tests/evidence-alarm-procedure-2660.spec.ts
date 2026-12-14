@@ -291,7 +291,8 @@ test.describe('alarm procedure evidence', () => {
     await expect(pill).toBeVisible();
     await expect(pill).toContainText('אירוע חדש · מעבר');
     await expect(pill).toHaveAccessibleName('אירוע חדש · מעבר');
-    // the corner's own keys (.float button, 28 / 44 px wide) must not shape the pill: its text sits inside it; the phone keeps the dot only
+    // the corner's own keys (.float button, 28 / 44 px wide) must not shape the pill: its text sits inside it; below 1200 px it keeps
+    // the dot only (ALARM-FOLLOWUPS-2641: the text covered the end of the tab strip at 1024 px)
     const fit = await pill.evaluate((b) => {
       const r = b.getBoundingClientRect();
       const s = b.querySelector('span')!.getBoundingClientRect();
@@ -299,7 +300,7 @@ test.describe('alarm procedure evidence', () => {
       return { shown: s.width > 0, inside: s.width === 0 || (s.left >= r.left - 0.5 && s.right <= r.right + 0.5) };
     });
     expect(fit.inside, 'the pill text ends inside the pill').toBe(true);
-    expect(fit.shown, 'the text shows beside the corner on a wide screen, the dot alone on the phone').toBe((page.viewportSize()?.width ?? 1440) >= 768);
+    expect(fit.shown, 'the text shows beside the corner from 1200 px, the dot alone below').toBe((page.viewportSize()?.width ?? 1440) >= 1200);
     await expect(page).not.toHaveURL(/incidents\/i1/);
     await shot(page, 'jump-pill');
     await page.evaluate(() => (document.getElementById('rr-busy') as HTMLInputElement).blur());

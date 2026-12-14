@@ -23,13 +23,20 @@ TEXTS: dict[str, tuple[str, str]] = {
     "nvr.connected": ("מחובר · {model} · קושחה {firmware}", "Connected · {model} · firmware {firmware}"),
     "nvr.not_configured": ("ה־NVR לא מוגדר בהגדרות התוסף.", "The NVR is not set in the add-on settings."),
     "nvr.no_answer": ("אין תשובה מה־NVR ({error}).", "No answer from the NVR ({error})."),
-    # HEALTH-WARN-2620 (owner 10.12): the recorder's API does not answer, its video is known (ok) or expected (unknown) to play - a warning
-    "nvr.api_degraded_ok": ("המקליט לא עונה לשאילתות – וידאו חי והקלטות עובדים כרגיל ({error}).",
-                            "The recorder does not answer queries – live video and recordings work as usual ({error})."),
-    "nvr.api_degraded_unknown": ("המקליט לא עונה לשאילתות – וידאו חי והקלטות אמורים להמשיך לעבוד ({error}).",
-                                 "The recorder does not answer queries – live video and recordings should keep working ({error})."),
-    "video_note.ok": ("וידאו חי והקלטות עובדים כרגיל", "live video and recordings work as usual"),
-    "video_note.unknown": ("וידאו חי והקלטות אמורים להמשיך לעבוד", "live video and recordings should keep working"),
+    # RECORDER-DOWN-2641: a recorder whose API does not answer, by its name and by the one verdict (recorder_health.silence_word). What
+    # nobody checked is said to be unknown - no text here says that recordings work
+    "nvr.api_ok": ("{name}: המקליט לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל. אם הוא מקליט יהיה אפשר לדעת רק כשיחזור לענות ({error}).",
+                   "{name}: the recorder does not answer queries, but its live video was checked and plays. Whether it is recording can be known only when it "
+                   "answers again ({error})."),
+    "nvr.api_unknown": ("{name}: המקליט לא עונה לשאילתות. עדיין לא ידוע אם הווידאו שלו פועל ({error}).",
+                        "{name}: the recorder does not answer queries. It is not known yet whether its video works ({error})."),
+    "nvr.down": ("{name}: המקליט מנותק. אין ממנו וידאו חי, וייתכן שהוא לא מקליט. יש לבדוק באתר את החשמל ואת הרשת ({error}).",
+                 "{name}: the recorder is disconnected. No live video from it, and it may not be recording. Check its power and network on site ({error})."),
+    "nvr.no_access": ("{name}: אין גישה למקליט ואין ממנו וידאו חי ({error}).", "{name}: no access to the recorder and no live video from it ({error})."),
+    "nvr.silent": ("{name}: אין תשובה מהמקליט ({error}).", "{name}: no answer from the recorder ({error})."),
+    "recorder_api.label": ("מקליט: {name}", "Recorder: {name}"),
+    "video_note.ok": ("הווידאו החי נבדק ופועל; לא ידוע אם המקליט מקליט", "live video was checked and plays; it is not known whether the recorder is recording"),
+    "video_note.unknown": ("לא ידוע אם הווידאו פועל", "it is not known whether the video works"),
     "discovery.kept": ("משתמשים ברשימת המצלמות הקיימת", "the existing camera list is used"),
     # the alarm channel of a recorder whose alarms come by push (Provision-ISR): the alert stream is not in use
     "ingest.push_ok": ("לא בשימוש – אירועים בדחיפה · {stored} התראות נקלטו", "Not in use – events arrive by push · {stored} alerts received"),
@@ -43,6 +50,7 @@ TEXTS: dict[str, tuple[str, str]] = {
                     "exports do not run; to add an NVR: nvr_host in the add-on's Configuration and a restart."),
     "go2rtc.no_url": ("כתובת go2rtc לא הוגדרה.", "The go2rtc address is not set."),
     "go2rtc.unavailable": ("go2rtc אינו זמין ({error}).", "go2rtc is unavailable ({error})."),
+    "go2rtc.reachable": ("עונה", "Answers"),
     "go2rtc.ok": ("גרסה {version} · {ours} זרמים שלנו ({online} פעילים כעת, {idle} מוכנים) · {foreign} זרמים זרים לא נגעו",
                   "Version {version} · {ours} streams of ours ({online} active now, {idle} ready) · {foreign} foreign streams left untouched"),
     "go2rtc.optional_off": ("לא מוגדר (רשות במצב ללא NVR: וידאו של עמדות WisKey).", "Not set (optional without an NVR: video of the WisKey stations)."),
@@ -96,8 +104,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "discovery.detail": ("{cameras} מצלמות רשומות · {age} · כל {every} דק׳{error}", "{cameras} cameras registered · {age} · every {every} min{error}"),
     # NMC-VIDEO-2632: a recorder whose live streams the periodic sync could not build (the other recorders were synced) - a warning
     "stream_sync.label": ("סנכרון זרמי הווידאו לפי מקליט", "Video stream sync per recorder"),
-    "stream_sync.detail": ("לא עודכנו: {list} · שאר המקליטים סונכרנו; הזרמים הקיימים ממשיכים לפעול",
-                           "Not updated: {list} · the other recorders were synced; the existing streams keep working"),
+    "stream_sync.detail": ("לא עודכנו: {list} · שאר המקליטים סונכרנו; הכתובות הקיימות של הזרמים נשארו כפי שהן",
+                           "Not updated: {list} · the other recorders were synced; the existing stream addresses were left as they are"),
     "stream_sync.item": ("{name} ({n} מתוך {m} זרמים, {code})", "{name} ({n} of {m} streams, {code})"),
     "thumbs.label": ("תמונות אירועים (ffmpeg)", "Event pictures (ffmpeg)"),
     "thumbs.last": (" · אחרונה: {error}", " · last: {error}"),
@@ -195,22 +203,27 @@ TEXTS: dict[str, tuple[str, str]] = {
                       "By {basis} · the device clock differs from Israel time {when}; search and playback times are converted by {basis}"),
     "clock.matches": ("לפי {basis} · שעון המכשיר תואם לשעון ישראל", "By {basis} · the device clock matches Israel time"),
     # the top-bar summary (operator wording)
-    "sum.nvr_down": ("NVR מנותק — אין התראות חיות; וידאו חי והקלטות עשויים להיכשל", "NVR disconnected — no live alerts; live video and recordings may fail"),
-    # SEC-2590-FIXES finding 1: a push-only recorder whose push path is silent (the recorder itself answers)
+    "sum.silent": ("{name}: המקליט מנותק — אין התראות חיות; וידאו חי והקלטות עלולים להיכשל",
+                   "{name}: the recorder is disconnected — no live alerts; live video and recordings may fail"),
+    "sum.down": ("{name}: המקליט מנותק — אין ממנו וידאו חי, וייתכן שהוא לא מקליט. יש לבדוק באתר את החשמל ואת הרשת",
+                 "{name}: the recorder is disconnected — no live video from it, and it may not be recording. Check its power and network on site"),
+    "sum.no_access": ("{name}: אין גישה למקליט ואין ממנו וידאו חי — הפרטים בבריאות המערכת",
+                      "{name}: no access to the recorder and no live video from it — details in system health"),
     "sum.push_silent": ("לא מתקבלים אירועים מהמקליט; בדקו את הגדרת שרת ההתראות במקליט ואת מיפוי הפורט",
                         "No events are arriving from the recorder; check the alarm server setting on the recorder and the port mapping"),
     # HEALTH-WARN-2620 (owner 10.12): a recorder whose API does not answer while its video plays is a warning that says what still works
-    "sum.nvr_api_ok": ("המקליט לא עונה לשאילתות – וידאו חי והקלטות עובדים כרגיל", "The recorder does not answer queries – live video and recordings work as usual"),
-    "sum.nvr_api_unknown": ("המקליט לא עונה לשאילתות – וידאו חי והקלטות אמורים להמשיך לעבוד",
-                            "The recorder does not answer queries – live video and recordings should keep working"),
+    "sum.api_ok": ("{name}: המקליט לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל; לא ידוע אם הוא מקליט",
+                   "{name}: the recorder does not answer queries, but its live video was checked and plays; it is not known whether it is recording"),
+    "sum.api_unknown": ("{name}: המקליט לא עונה לשאילתות, ועדיין לא ידוע אם הווידאו שלו פועל",
+                        "{name}: the recorder does not answer queries, and it is not known yet whether its video works"),
     "sum.discovery_kept": ("גילוי המצלמות מה־NVR נכשל; משתמשים ברשימת המצלמות הקיימת", "Camera discovery from the NVR failed; the existing camera list is used"),
     "sum.discovery_failed": ("גילוי המצלמות מה־NVR נכשל", "Camera discovery from the NVR failed"),
     "sum.discovery_last_failed": ("גילוי המצלמות האחרון נכשל; משתמשים ברשימה הקודמת", "The last camera discovery failed; the previous list is used"),
     "sum.go2rtc_missing": ("שרת המדיה (go2rtc) לא הוגדר — אין וידאו חי ואין ניגון הקלטות; התקנה עם NVR אינה נתמכת בלעדיו",
                            "The media server (go2rtc) is not set — no live video and no playback; an installation with an NVR is not supported without it"),
     "sum.go2rtc_sync": ("סנכרון הזרמים ל־go2rtc נכשל", "Syncing the streams to go2rtc failed"),
-    "sum.streams_recorder": ("{n} מתוך {m} זרמי הווידאו של המקליט {name} לא עודכנו בסנכרון האחרון; הזרמים הקיימים ממשיכים לפעול",
-                             "{n} of {m} video streams of recorder {name} were not updated by the last sync; the existing streams keep working"),
+    "sum.streams_recorder": ("{n} מתוך {m} זרמי הווידאו של המקליט {name} לא עודכנו בסנכרון האחרון; הכתובות הקיימות נשארו כפי שהן",
+                             "{n} of {m} video streams of recorder {name} were not updated by the last sync; the existing addresses were left as they are"),
     "sum.nvr_not_set": ("ה־NVR לא הוגדר", "The NVR is not set"),
     "sum.video_service": ("שירות הווידאו לא זמין — אין וידאו חי ואין ניגון הקלטות", "The video service is unavailable — no live video and no playback"),
     "sum.ha_forbidden": ("תשתית המערכת דחתה את הרשאת הגישה של התוסף — מצבי התקנים אינם מתעדכנים ופקודות לא יישלחו עד לחידוש ההרשאה",
@@ -236,6 +249,9 @@ TEXTS: dict[str, tuple[str, str]] = {
                             "Recording proof: {n} cameras with a recording gap or below the days-kept target — details on the storage screen"),
     "recproof.label": ("הוכחת הקלטה", "Recording proof"),
     "recproof.detail": ("{cameras} מצלמות · {gap} עם חור · {below} מתחת ליעד · {unknown} לא ידועות", "{cameras} cameras · {gap} with a gap · {below} below the target · {unknown} unknown"),
+    # PROOF-FIX-2641: no warning, but never silent either
+    "recproof.filling": ("{n} עוד לא הגיעו ליעד: המקליט חדש ועדיין מתמלא", "{n} not at the target yet: the recorder is new and still filling"),
+    "recproof.weaker": ("{n} נבדקו חלקית: לא נבדקו חורים בתוך היום", "{n} partly checked: gaps within the day were not checked"),
 }
 
 register("health", TEXTS)

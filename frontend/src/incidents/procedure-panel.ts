@@ -1,4 +1,4 @@
-import { LitElement, ReactiveElement, html, css, nothing, type PropertyValues } from 'lit';
+import { LitElement, ReactiveElement, html, css, nothing, unsafeCSS, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-button';
 import '../components/sw-checkbox';
@@ -13,6 +13,7 @@ import {
   assignIncident, incidentAssignees, listProcedures, setIncidentProcedure, tickStep,
   type AssigneeOption, type ChecklistStep, type IncidentDetail, type IncidentHandling, type ProcedureTemplate,
 } from '../api/incidents';
+import { PHONE_MQ } from '../design/mobile-polish-css';
 import { CLS_KEY, it, itn } from '../i18n/incidents';
 import { PROC_PAGE, procedurePage, telHref } from './procedure-logic';
 
@@ -92,22 +93,22 @@ export class IncidentProcedurePanel extends LitElement {
     /* review M6: the procedure's note for the operator, above the steps - 2 lines, the rest on "עוד" */
     .pnote { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: var(--sw-s-2); margin: 0 var(--sw-s-3) var(--sw-s-2);
       padding: var(--sw-s-1h) var(--sw-s-2); border-radius: var(--sw-r-sm); background: var(--sw-accent-soft); color: var(--sw-text); font-size: var(--sw-fs-sm); line-height: 1.35; }
-    .pnote sw-icon { color: var(--sw-accent-text); margin-block-start: 2px; }
+    .pnote sw-icon { color: var(--sw-accent-text); margin-block-start: calc(var(--sw-s-1) / 2); }
     .pnote p { margin: 0; overflow-wrap: anywhere; }
     .pnote p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .pnote[data-density='1'] p { -webkit-line-clamp: 1; }
-    .pnote .more { border: 0; background: none; padding: 0 var(--sw-s-1); min-block-size: 24px; color: var(--sw-accent-text); font: inherit; font-weight: var(--sw-fw-semibold); cursor: pointer; }
+    .pnote .more { border: 0; background: none; padding: 0 var(--sw-s-1); min-block-size: var(--sw-s-6); color: var(--sw-accent-text); font: inherit; font-weight: var(--sw-fw-semibold); cursor: pointer; }
     /* the list takes the space left in the panel (it shrinks below its rows, never pushes the panel) and is measured into pages */
     .list { list-style: none; margin: 0; padding: 0 var(--sw-s-3) var(--sw-s-2); display: flex; flex-direction: column; gap: var(--sw-s-1); flex: 1 1 auto; min-block-size: 0; overflow: hidden; }
     .it { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--sw-s-2); min-block-size: var(--sw-check-touch);
       padding: var(--sw-s-1) var(--sw-s-2); border-radius: var(--sw-r-sm); background: var(--sw-surface-2); transition: background-color var(--sw-t-fast, 150ms) var(--sw-ease-out); }
     .it[data-done] { background: var(--sw-success-soft); }
     .it[data-done] .t1 { color: var(--sw-text-2); }
-    .txt { display: grid; gap: 1px; min-inline-size: 0; padding: var(--sw-s-1) 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: var(--sw-r-xs, 4px); }
+    .txt { display: grid; gap: calc(var(--sw-s-1) / 4); min-inline-size: 0; padding: var(--sw-s-1) 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: var(--sw-r-xs); }
     .t1 { font-size: var(--sw-fs-md); font-weight: var(--sw-fw-medium); color: var(--sw-heading); line-height: 1.3; overflow-wrap: anywhere;
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .req { display: inline-block; margin-inline-end: var(--sw-s-1h); padding: 0 var(--sw-s-1h); border-radius: var(--sw-r-pill); background: var(--sw-danger-soft);
-      color: var(--sw-danger-text); font-size: var(--sw-fs-2xs); font-weight: var(--sw-fw-semibold); vertical-align: 1px; white-space: nowrap; }
+      color: var(--sw-danger-text); font-size: var(--sw-fs-2xs); font-weight: var(--sw-fw-semibold); vertical-align: calc(var(--sw-s-1) / 4); white-space: nowrap; }
     .t2 { display: block; font-size: var(--sw-fs-xs); color: var(--sw-text-3); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* re-review RH1: one-line rows when not even one full row fits (the rest of the step is in its sheet) */
     .list:not([data-density='0']) .t1 { -webkit-line-clamp: 1; }
@@ -120,7 +121,7 @@ export class IncidentProcedurePanel extends LitElement {
     @media (hover: hover) and (pointer: fine) { a.call:hover { text-decoration: underline; } .opt:hover { background: var(--sw-hover-wash); } .txt:hover .t1 { text-decoration: underline; } }
     /* re-review RH1: the pager keeps its buttons' height before they have drawn (a measure never sees it shorter than it ends) */
     .pager { flex: none; display: flex; align-items: center; gap: var(--sw-s-2); padding: 0 var(--sw-s-3) var(--sw-s-2); min-inline-size: 0;
-      min-block-size: var(--sw-ctl-h-sm, 28px); }
+      min-block-size: var(--sw-ctl-h-sm); }
     .pager .pg { font-size: var(--sw-fs-sm); color: var(--sw-text-2); white-space: nowrap; }
     .pager .else { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--sw-s-1h); border-radius: var(--sw-r-pill);
       background: var(--sw-warning-soft); color: var(--sw-warning-text); font-size: var(--sw-fs-xs); font-weight: var(--sw-fw-semibold); }
@@ -140,23 +141,23 @@ export class IncidentProcedurePanel extends LitElement {
     .why { display: grid; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-sm); background: var(--sw-warning-soft); color: var(--sw-warning-text); }
     .why b { display: inline-flex; align-items: center; gap: var(--sw-s-1h); font-size: var(--sw-fs-sm); }
     .why label { display: grid; gap: var(--sw-s-1); font-size: var(--sw-fs-sm); }
-    .why textarea { font: inherit; font-size: var(--sw-fs-md); background: var(--sw-surface); color: var(--sw-text); border: 1px solid var(--sw-border-strong); border-radius: var(--sw-r-sm);
-      padding: var(--sw-s-1h) var(--sw-s-2); min-block-size: 64px; resize: none; }
+    .why textarea { font: inherit; font-size: var(--sw-fs-md); background: var(--sw-surface); color: var(--sw-text); border: thin solid var(--sw-border-strong); border-radius: var(--sw-r-sm);
+      padding: var(--sw-s-1h) var(--sw-s-2); min-block-size: calc(var(--sw-s-8) * 2); resize: none; }
     .acts { display: flex; gap: var(--sw-s-2); justify-content: flex-end; }
     .mut { color: var(--sw-text-3); font-size: var(--sw-fs-sm); margin: 0; }
     .full { margin: 0; font-size: var(--sw-fs-lg); font-weight: var(--sw-fw-semibold); color: var(--sw-heading); line-height: 1.4; overflow-wrap: anywhere; }
     .facts { display: grid; gap: var(--sw-s-1); font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .facts .req { justify-self: start; }
     input { font: inherit; font-size: var(--sw-fs-md); }
-    @media (max-width: 767px) {
+    @media ${unsafeCSS(PHONE_MQ)} {
       .who { padding-inline: var(--sw-s-3); }
       .list { padding-inline: var(--sw-s-2); }
       .cls { padding-inline: var(--sw-s-3); }
       .pager { padding-inline: var(--sw-s-2); }
       a.call { max-inline-size: 11em; padding-inline: var(--sw-s-2); }
     }
-    @media (max-width: 767px) and (pointer: coarse) {
-      .pager { min-block-size: max(44px, var(--sw-ctl-h-sm, 28px)); } /* the phone's touch size of sw-button size="sm" */
+    @media ${unsafeCSS(PHONE_MQ)} and (pointer: coarse) {
+      .pager { min-block-size: max(var(--sw-check-touch), var(--sw-ctl-h-sm)); } /* the phone's touch size of sw-button size="sm" */
     }
     /* re-review RH1: the one-line densities also take the rows' bottom spacing down a step (a lower floor for one full row) */
     :host([data-density='1']) .who, :host([data-density='1']) .list, :host([data-density='1']) .pager,

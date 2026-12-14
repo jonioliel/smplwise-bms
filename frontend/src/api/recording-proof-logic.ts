@@ -29,8 +29,10 @@ export function minutesOf(seconds: number | null | undefined): number {
   return Math.max(0, Math.round((seconds ?? 0) / 60));
 }
 
-/** The words of a camera's state (a key of i18n/recording-proof): a gap, a day without any recording, below the target, both, unknown. */
-type StateWord = 'stateOk' | 'stateGap' | 'stateNothing' | 'stateBelow' | 'stateGapBelow' | 'stateUnknown' | 'stateExcluded' | 'stateOff' | 'stateNotYet';
+/** The words of a camera's state (a key of i18n/recording-proof): a gap, a day without any recording, below the target, both, a recorder
+ * that is still filling (PROOF-FIX-2641: new, with room on its disk - no alert, and not "fine"), a night that was only partly checked
+ * (gaps within the day were not looked for - never "fine" either), unknown. */
+type StateWord = 'stateOk' | 'stateFilling' | 'stateWeaker' | 'stateGap' | 'stateNothing' | 'stateBelow' | 'stateGapBelow' | 'stateUnknown' | 'stateExcluded' | 'stateOff' | 'stateNotYet';
 export function stateWord(c: ProofCamera): StateWord {
   if (c.state === 'off') return 'stateOff';
   if (c.state === 'excluded') return 'stateExcluded';
@@ -40,6 +42,8 @@ export function stateWord(c: ProofCamera): StateWord {
   if (gap && below) return 'stateGapBelow';
   if (gap) return (c.recorded_s ?? 0) === 0 ? 'stateNothing' : 'stateGap';
   if (below) return 'stateBelow';
+  if (c.state === 'filling') return 'stateFilling';
+  if (c.state === 'weaker') return 'stateWeaker';
   return c.state === 'ok' ? 'stateOk' : 'stateUnknown';
 }
 
@@ -56,7 +60,8 @@ export function reasonWord(c: ProofCamera): ReasonWord | null {
   return e ? 'rOther' : c.coverage === 'partial' ? 'partial' : null;
 }
 
-/** The badge tone of a state (components/sw-badge kinds): fine green, a problem orange (a warning, never red), unknown dashed. */
+/** The badge tone of a state (components/sw-badge kinds): fine green, a problem orange (a warning, never red), unknown dashed, a recorder
+ * still filling and a partly checked night neutral. */
 export function stateTone(c: ProofCamera): 'recorded' | 'stale' | 'unknown' | 'neutral' {
   if (c.state === 'ok') return 'recorded';
   if (c.state === 'warn') return 'stale';
@@ -64,8 +69,9 @@ export function stateTone(c: ProofCamera): 'recorded' | 'stale' | 'unknown' | 'n
   return 'neutral';
 }
 
-/** The order a camera list is shown in: a problem first, then unknown, then fine, excluded and off last; by name within each. */
-const ORDER: Record<string, number> = { warn: 0, unknown: 1, ok: 2, excluded: 3, off: 4 };
+/** The order a camera list is shown in: a problem first, then unknown, still filling, partly checked, fine, excluded and off last; by name
+ * within each. */
+const ORDER: Record<string, number> = { warn: 0, unknown: 1, filling: 2, weaker: 3, ok: 4, excluded: 5, off: 6 };
 export function sortCameras(cams: readonly ProofCamera[]): ProofCamera[] {
   return [...cams].sort((a, b) => (ORDER[a.state] ?? 9) - (ORDER[b.state] ?? 9) || a.name.localeCompare(b.name, 'he'));
 }

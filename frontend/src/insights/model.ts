@@ -86,7 +86,7 @@ export function fmtChange(pct: number | null | undefined, lang: IxLang): string 
 // ---------------------------------------------------------------- the report
 
 export const REASON_ICON: Record<OmitReason, 'lock' | 'power' | 'layers' | 'minus'> = {
-  not_permitted: 'lock', switch_off: 'power', module_off: 'layers', no_data: 'minus', source_off: 'power', short_history: 'minus',
+  not_permitted: 'lock', switch_off: 'power', module_off: 'layers', no_data: 'minus', no_night: 'minus', source_off: 'power', short_history: 'minus',
 };
 
 interface Figure {
@@ -123,6 +123,14 @@ export function reportFigures(model: ReportModel, lang: IxLang = model.lang): Fi
   if (out.length < 4 && d.costs?.totals.length) {
     const t = d.costs.totals[0];
     out.push({ id: 'costs', label: 'fCosts', value: fmtMoney(t.approved_minor, t.currency), note: ix('pendingAmount', { v: fmtMoney(t.pending_minor, t.currency) }, lang), tone: 'muted' });
+  }
+  // REPORTS-FLAKES-2641: the recording proof takes a free place, after every other figure. PROOF-FIX-2641: "0 gaps" never stands without the
+  // nights that were only partly checked or not known
+  if (out.length < 4 && d.recording) {
+    const t = d.recording.totals;
+    const note = [`${ix('recCameras', undefined, lang)} ${fmtNum(t.cameras)}`, t.events_days ? ix('recWeakerN', { n: t.events_days }, lang) : '',
+      t.unknown_days ? ix('recUnknownN', { n: t.unknown_days }, lang) : ''].filter(Boolean).join(' · ');
+    out.push({ id: 'recording', label: 'fRecording', value: fmtNum(t.gaps), note, tone: t.gaps ? 'up' : 'muted' });
   }
   return out.slice(0, 4);
 }
@@ -161,7 +169,7 @@ export function reportEmpty(model: ReportModel): boolean {
     (d.cameras && d.cameras.events > 0) ||
     (d.waste && (d.waste.minutes.empty_room + d.waste.minutes.after_hours + d.waste.anomalies > 0)) ||
     // MONTHLY-REPORT-EMAIL-2650: the server leaves a section without data out (`no_data`); one that is in holds something
-    Boolean(d.water || d.incidents || d.costs || d.uptime);
+    Boolean(d.water || d.incidents || d.costs || d.uptime || d.recording);
   return !any;
 }
 
@@ -170,6 +178,9 @@ export function fmtPct(v: number | null | undefined): string {
   if (v === null || v === undefined || Number.isNaN(v)) return '-';
   return v >= 100 ? '100%' : `${Number(v.toFixed(2))}%`;
 }
+
+/** '2026-09-01' -> '01.09.2026' (a local day as the server names it: no zone arithmetic; the PDF's own form). */
+export const fmtDayText = (day: string): string => day.split('-').reverse().join('.');
 
 const CURRENCY_SIGN: Record<string, string> = { ILS: '₪', USD: '$', EUR: '€', GBP: '£' };
 

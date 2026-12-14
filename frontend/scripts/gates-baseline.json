@@ -2,14 +2,14 @@
   "_comment": "CR-FE-GATES-ENFORCE-2442: the baselines of the blocking frontend checks (docs/changes/CR-FE-GATES-ENFORCE-2442.md). bundle: the entry chunk of `vite build` (dist) measured by scripts/bundle-budget.mjs; budget = measured x (1 + marginPct/100), rounded up to 1000 B. unusedExports: the exports scripts/unused-exports.mjs may still report (module#name); a new one fails, the lists only shrink (--update-baseline prunes).",
   "bundle": {
     "measured": {
-      "gzip": 672413,
-      "raw": 2301674,
-      "on": "2026-12-14, vite build (dist) of release/2640-all b1eae2971 (the combined 2.64.0 tree), Linux runner. Raised from measured 638012 (PERF-2490, 2.47.0) with the margin cut 5 -> 1 % (RELEASE-2640-ALL, lead 14.12): each 2.64.0 row was inside the 670000 budget alone, the combined entry was 2413 B over (+6.8 KB gzip since 5ab41534e, mostly ALARM-PROCEDURE-2660's incident texts, API and store in the entry through sw-app's incidents store). Follow-up after 2.64.0: move those parts to a lazy chunk, re-measure, restore the 5 % margin."
+      "gzip": 664904,
+      "raw": 2281031,
+      "on": "2026-12-14, vite build (dist) of release/2641-all 7affcd666 (2.64.1 with all six rows), Linux runner. ALARM-FOLLOWUPS-2641 took the live event mode out of the entry (672413 in 2.64.0 -> 663829 alone) and put the 5 % margin back; the other rows add 1075 B."
     },
-    "marginPct": 1,
+    "marginPct": 5,
     "budget": {
-      "gzip": 680000,
-      "raw": 2325000
+      "gzip": 699000,
+      "raw": 2396000
     },
     "mocksInEntry": 0
   },

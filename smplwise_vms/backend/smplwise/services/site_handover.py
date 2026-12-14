@@ -11,7 +11,9 @@ service visit), built on the readiness score (services/readiness.py) and the rep
 
 What may leave the installation in this PDF (docs/security: a deliberate export by an authorised user, never by default):
 * a serial number only when the copy's setting allows it (`handover.serial_installer` default ON, `handover.serial_customer` default OFF);
-* a recorder's network address only when `handover.show_network` is ON (default OFF). Arx stores no MAC address, so none is printed;
+* a recorder's network address only when `handover.show_network` is ON (default OFF);
+* never a hardware address: Arx stores none, and one inside a device's NAME is masked in both copies (services/site_handover_issues.py);
+* never a person's own device (a phone, a watch, a vehicle); a device nobody tied to the site is counted without its name (same module);
 * a camera's picture only when `handover.include_snapshots` is ON and the caller holds `video.live` on that camera - the same rule as
   GET /cameras/{id}/snapshot.jpg;
 * never a credential, a stream address, a token or a person's name other than the customer / installer names typed for this purpose.
@@ -49,7 +51,7 @@ SNAP_SCHEME = "handover-snap:"       # the only picture references the HTML carr
 SNAP_MAX = (640, 360)                # a snapshot is re-encoded to at most this size (JPEG) before it reaches the render child
 SNAP_QUALITY = 72
 MAX_CAMERAS = 256                    # a model never lists more cameras (the page cap of the engine stops a larger PDF anyway)
-MAX_ISSUES = 40
+MAX_ISSUES = 40                      # issues one PDF prints (services/site_handover_issues groups them first); what is left out is counted
 
 register("handover", {
     "invalid_setting": ("ערך לא תקין בהגדרות דוח המסירה.", "A handover report setting has an invalid value."),
@@ -169,6 +171,10 @@ LABELS: dict[str, dict[str, str]] = {
            "picture_denied": "אין הרשאת צפייה במצלמה", "picture_age": "תמונה מלפני {m} דק׳", "stations": "עמדות אינטרקום",
            "register": "פנקס ציוד", "device": "פריט", "installed": "תאריך התקנה", "warranty": "סוף אחריות", "supplier": "ספק / חשבונית", "serial": "מספר סידורי",
            "register_empty": "לא נרשמו פרטי ציוד.", "issues": "נושאים פתוחים", "no_issues": "אין נושאים פתוחים.", "since": "מאז",
+           "more_issues": "נושאים פתוחים נוספים שלא מוצגים כאן: {n}. הרשימה המלאה נמצאת במרכז ההתראות.", "and_more": "ועוד {n}",
+           "personal_note": "מכשירים אישיים (טלפונים, שעונים וכלי רכב) אינם חלק מהדוח.", "one_camera": "מצלמה אחת", "n_cameras": "{n} מצלמות",
+           "one_device": "התקן אחד", "n_devices": "{n} התקנים", "unplaced": "התקנים ללא מיקום",
+           "unplaced_detail": "{count} עם תקלה, ללא חדר וללא מקום בתוכנית. השמות לא מודפסים.",
            "signatures": "חתימות", "signature": "חתימה", "sign_name": "שם", "none": "—", "no_cameras": "לא הוגדרו מצלמות.",
            "kind_camera": "מצלמה", "kind_recorder": "מקליט", "kind_station": "עמדת אינטרקום",
            "mode_CMR": "רציף", "mode_MOTION": "תנועה", "mode_ALARM": "התראה", "mode_EDR": "אירוע", "mode_MANUAL": "ידני", "mode_TIMING": "מתוזמן",
@@ -190,6 +196,10 @@ LABELS: dict[str, dict[str, str]] = {
            "picture_denied": "No permission to view this camera", "picture_age": "Picture from {m} min ago", "stations": "Intercom stations",
            "register": "Equipment register", "device": "Item", "installed": "Installed", "warranty": "Warranty ends", "supplier": "Supplier / invoice", "serial": "Serial number",
            "register_empty": "No equipment details were recorded.", "issues": "Open issues", "no_issues": "No open issues.", "since": "Since",
+           "more_issues": "More open issues that are not shown here: {n}. The full list is in the notification centre.", "and_more": "and {n} more",
+           "personal_note": "Personal devices (phones, watches and vehicles) are not part of this report.", "one_camera": "1 camera", "n_cameras": "{n} cameras",
+           "one_device": "1 device", "n_devices": "{n} devices", "unplaced": "Devices without a location",
+           "unplaced_detail": "{count} with a fault, with no room and no place on a plan. The names are not printed.",
            "signatures": "Signatures", "signature": "Signature", "sign_name": "Name", "none": "—", "no_cameras": "No cameras are set up.",
            "kind_camera": "Camera", "kind_recorder": "Recorder", "kind_station": "Intercom station",
            "mode_CMR": "Continuous", "mode_MOTION": "Motion", "mode_ALARM": "Alarm", "mode_EDR": "Event", "mode_MANUAL": "Manual", "mode_TIMING": "Scheduled",
@@ -425,20 +435,10 @@ def readiness_block(conn: sqlite3.Connection, settings: Settings, lang: str) -> 
 
 
 def issues(conn: sqlite3.Connection, ready: dict[str, Any], lang: str) -> list[dict[str, Any]]:
-    """The open issues: the readiness checks that are not done, then the open device / system notifications (installation-wide rows;
-    the report itself needs an installation-level permission) in the reader's language."""
-    from .notify_delivery_lang import note_in
+    """Every open issue in the document's language (grouped, never cut: the screen counts them; `build` prints the first MAX_ISSUES)."""
+    from . import site_handover_issues
 
-    out: list[dict[str, Any]] = [{"kind": "readiness", "title": x["title"], "detail": x["summary"], "since": None}
-                                 for x in ready["checks"] if x["status"] in ("attention", "blocked", "pending")]
-    for r in _rows(conn, "SELECT * FROM notifications WHERE state != 'resolved' AND category IN ('device_faults', 'system') ORDER BY first_at LIMIT ?", (MAX_ISSUES,)):
-        row = dict(r)
-        try:
-            shown = note_in(row, lang) if lang != "he" else row
-        except Exception:  # noqa: BLE001 - the row reads as stored rather than not at all
-            shown = row
-        out.append({"kind": "device", "title": str(shown.get("title") or "")[:200], "detail": str(shown.get("body") or "")[:300], "since": row["first_at"]})
-    return out[:MAX_ISSUES]
+    return site_handover_issues.collect(conn, ready, lang)
 
 
 def build(conn: sqlite3.Connection, settings: Settings, *, lang: str, copy: str, now_ts: float, snapshots: dict[str, dict[str, Any]] | None = None,
@@ -469,7 +469,7 @@ def build(conn: sqlite3.Connection, settings: Settings, *, lang: str, copy: str,
                    "disabled": len(all_cams) - len([c for c in all_cams if c["enabled"]]),
                    "snapshots": sum(1 for c in cam_rows if c["snapshot"].get("state") in ("fresh", "stored"))},
         "readiness": ready, "recorders": recs, "cameras": cam_rows, "stations": stations(),
-        "register": [], "issues": [],
+        "register": [], "issues": [], "issues_hidden": 0,
     }
     if model["options"]["register"]:
         from .equipment_register import SERIAL_KEYS
@@ -477,8 +477,14 @@ def build(conn: sqlite3.Connection, settings: Settings, *, lang: str, copy: str,
         shown = [{k: v for k, v in r.items() if k not in SERIAL_KEYS or (serials and k in ("serial", "serial_source"))} for r in (register_rows or [])]
         model["register"] = [r for r in shown if _has_entry(r)]  # a row whose only entry is a serial this copy hides is not printed
     if model["options"]["issues"]:
-        model["issues"] = issues(conn, ready, lang)
-    model["counts"]["issues"] = len(model["issues"])
+        found = issues(conn, ready, lang)
+        model["issues"], model["issues_hidden"] = found[:MAX_ISSUES], max(0, len(found) - MAX_ISSUES)
+    model["counts"]["issues"] = len(model["issues"]) + model["issues_hidden"]
+    from .site_handover_issues import mask_names
+
+    for r in model["register"]:
+        r["name"] = r.get("name") or r.get("device_id")  # a device without a name is printed by its id: masked like a name
+    model = mask_names(model)
     model["digest"] = digest(model)
     return model
 
@@ -618,7 +624,7 @@ def _css(lang: str) -> str:
     return fonts + f"""
 @page {{ size: A4; margin: 30mm 14mm 20mm;
   @top-center {{ content: element(band); width: 100%; vertical-align: middle; }}
-  @bottom-center {{ content: {page_counter(lang)}; font: 8pt HeeboHe, HeeboLa; color: #5b6a85; }}
+  @bottom-center {{ content: {page_counter(lang)}; font: 8pt HeeboHe, HeeboLa; color: #5b6a85; white-space: nowrap; padding: 0 4mm; }}
   @bottom-{side} {{ content: element(foot); }} }}
 body {{ font-family: HeeboHe, HeeboLa, NotoCy, NotoAr; font-size: 9.5pt; color: #1d2433; }}
 .band {{ position: running(band); display: flex; justify-content: space-between; align-items: center; gap: 8mm; background: #f3f6fb;
@@ -636,16 +642,20 @@ th, td {{ border-bottom: 0.5pt solid #d5dbe6; padding: 4pt 4.5pt; text-align: st
 th {{ color: #5b6a85; font-weight: 700; background: #f3f6fb; }}
 .n {{ direction: ltr; unicode-bidi: isolate; white-space: nowrap; }}
 .st-ok, .st-online {{ color: #1f7a45; }} .st-blocked, .st-offline {{ color: #b3261e; }} .st-attention, .st-pending, .st-unknown {{ color: #9a5b00; }}
-.cam {{ display: flex; gap: 8pt; border: 0.6pt solid #d5dbe6; border-radius: 4pt; padding: 3mm; margin-bottom: 2.5mm; break-inside: avoid; }}
-.cam .pic {{ width: 52mm; height: 29mm; flex: none; border: 0.5pt solid #d5dbe6; border-radius: 3pt; overflow: hidden; display: flex; align-items: center; justify-content: center;
+.cam {{ border: 0.6pt solid #d5dbe6; border-radius: 4pt; padding: 3mm; margin-bottom: 2.5mm; break-inside: avoid; }}
+.cam table {{ table-layout: fixed; }} .cam th, .cam td {{ border: 0; padding: 0; background: none; }}
+.cam .side {{ width: 55mm; }}
+.cam .pic {{ width: 52mm; height: 29mm; border: 0.5pt solid #d5dbe6; border-radius: 3pt; overflow: hidden; display: flex; align-items: center; justify-content: center;
   color: #8a94a8; font-size: 7.5pt; text-align: center; }}
 .cam .pic img {{ width: 52mm; height: 29mm; object-fit: cover; display: block; }}
-.cam h3 {{ margin: 0 0 2pt; font-size: 10pt; }} .cam dl {{ margin: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 6pt; row-gap: 1pt; font-size: 8pt; }}
-.cam dt {{ color: #5b6a85; }} .cam dd {{ margin: 0; }}
+.cam h3 {{ margin: 0 0 2pt; font-size: 10pt; }} .cam .facts {{ font-size: 8pt; }} .cam .facts th {{ width: 24mm; font-weight: 400; white-space: nowrap; }}
+.cam .facts td, .cam h3 {{ overflow-wrap: anywhere; }} .cam .facts tr + tr th, .cam .facts tr + tr td {{ padding-top: 1pt; }}
+section[data-section="issues"] th:first-child {{ width: 38mm; }} section[data-section="issues"] th:last-child {{ width: 27mm; }}
+.names {{ color: #5b6a85; font-size: 7.5pt; margin-top: 1.5pt; }} .names div {{ margin-top: 1pt; }}
 section[data-section="signatures"] {{ break-inside: avoid; }}
 .sig {{ display: flex; gap: 8mm; margin-top: 4pt; break-inside: avoid; }} .sig div {{ flex: 1; border: 0.6pt solid #d5dbe6; border-radius: 4pt; padding: 6pt 8pt; min-height: 26mm; }}
 .sig b {{ display: block; margin-bottom: 8pt; }} .sig p {{ margin: 6pt 0 0; border-bottom: 0.5pt solid #8a94a8; padding-bottom: 7pt; color: #5b6a85; font-size: 8pt; }}
-.foot {{ position: running(foot); font-size: 6.5pt; color: #8a94a8; }}
+.foot {{ position: running(foot); font-size: 6.5pt; color: #8a94a8; text-align: {side}; }}
 """
 
 
@@ -659,6 +669,12 @@ def _table(head: list[str], rows: list[list[str]], empty: str) -> str:
 
 def _n(v: Any) -> str:
     return f'<span class="n">{E(str(v))}</span>'
+
+
+def _name(v: Any) -> str:
+    """A name inside the document's text, isolated (<bdi> and FSI ... PDI): a Latin name in the Hebrew copy, or a Hebrew one in the English
+    copy, keeps its own order and never pulls the numbers beside it."""
+    return f"<bdi>\u2068{E(str(v))}\u2069</bdi>" if v else ""
 
 
 def _st(state: str, lang: str) -> str:
@@ -676,6 +692,8 @@ def has_picture(c: dict[str, Any]) -> bool:
 
 
 def _camera_html(c: dict[str, Any], model: dict[str, Any]) -> str:
+    """One camera's card: a block (so `break-inside` keeps it on one page) with a TABLE inside. The layout engine mirrors table columns in
+    a right-to-left document; it does not mirror a grid, and it does not keep a flex container whole (docs/changes/HANDOVER-FIX-2641.md)."""
     lang = model["lang"]
     L = LABELS[lang]
     snap = c.get("snapshot") or {}
@@ -688,8 +706,25 @@ def _camera_html(c: dict[str, Any], model: dict[str, Any]) -> str:
         facts.append((L["model"], E(" · ".join(x for x in (c.get("model"), c.get("firmware")) if x))))
     if has_picture(c):
         facts.append(("", f'<span class="sub">{E(picture_note(c, lang))}</span>'))
-    dl = "".join(f"<dt>{E(k)}</dt><dd>{v}</dd>" for k, v in facts)
-    return f'<div class="cam" data-camera="{E(c["id"])}"><div class="pic">{pic}</div><div><h3>{E(c["name"])}</h3><dl>{dl}</dl></div></div>'
+    rows = "".join(f"<tr><th>{E(k)}</th><td>{v}</td></tr>" for k, v in facts)
+    return (f'<div class="cam" data-camera="{E(c["id"])}"><table><tr><td class="side"><div class="pic">{pic}</div></td>'
+            f'<td><h3>{_name(c["name"])}</h3><table class="facts">{rows}</table></td></tr></table></div>')
+
+
+def _issue_html(i: dict[str, Any], lang: str) -> str:
+    """An issue's details: the sentence with the name in it isolated, then its cameras / devices (one line each when they say different things)."""
+    from .site_handover_issues import label_of
+
+    detail, subject = E(i["detail"]), E(i.get("subject") or "")
+    if subject and subject in detail:
+        detail = detail.replace(subject, _name(i["subject"]), 1)
+    if not i["names"]:
+        return detail
+    more = E(LABELS[lang]["and_more"].format(n=i["more"])) if i["more"] else ""
+    if any(n["note"] for n in i["names"]):
+        lines = [f'{_name(label_of(n))}: {E(n["note"])}' for n in i["names"]] + ([more] if more else [])
+        return detail + '<div class="names">' + "".join(f"<div>{x}</div>" for x in lines) + "</div>"
+    return detail + f'<div class="names">{", ".join(_name(label_of(n)) for n in i["names"])}{" " + more if more else ""}</div>'
 
 
 def html_of(model: dict[str, Any]) -> str:
@@ -719,7 +754,7 @@ def html_of(model: dict[str, Any]) -> str:
                           [[E(x["title"]), _status(x["status"], lang), E(x["summary"])] for x in ready["checks"]], L["none"])
                  + "</section>")
     head = [L["name"], L["vendor"], L["model"], L["firmware"], L["camera_count"], L["state"], L["last_seen"]] + ([L["address"]] if model["options"]["network"] else [])
-    rows = [[E(r["name"]), E(r.get("vendor") or L["none"]), _n(r.get("model") or L["none"]), _n(r.get("firmware") or L["none"]), _n(r["cameras"]),
+    rows = [[_name(r["name"]), E(r.get("vendor") or L["none"]), _n(r.get("model") or L["none"]), _n(r.get("firmware") or L["none"]), _n(r["cameras"]),
              _st(r["state"], lang), _n(local_time(r.get("last_seen_at"), model))] + ([_n(r.get("address") or L["none"])] if model["options"]["network"] else [])
             for r in model["recorders"]]
     parts.append(f'<section data-section="recorders"><h2>{E(L["recorders"])}</h2>{_table(head, rows, L["none"])}</section>')
@@ -729,7 +764,7 @@ def html_of(model: dict[str, Any]) -> str:
     if model["stations"]:
         parts.append(f'<section data-section="stations"><h2>{E(L["stations"])}</h2>'
                      + _table([L["name"], L["model"], L["firmware"], L["state"]],
-                              [[E(s["name"]), _n(s.get("model") or L["none"]), _n(s.get("firmware") or L["none"]), _st(s["state"], lang)] for s in model["stations"]], L["none"])
+                              [[_name(s["name"]), _n(s.get("model") or L["none"]), _n(s.get("firmware") or L["none"]), _st(s["state"], lang)] for s in model["stations"]], L["none"])
                      + "</section>")
     if model["options"]["register"]:
         head = [L["device"], L["installed"], L["warranty"], L["supplier"]] + ([L["serial"]] if model["options"]["serials"] else [])
@@ -737,8 +772,10 @@ def html_of(model: dict[str, Any]) -> str:
                 + ([_n(r.get("serial") or L["none"])] if model["options"]["serials"] else []) for r in model["register"]]
         parts.append(f'<section data-section="register"><h2>{E(L["register"])}</h2>{_table(head, rows, L["register_empty"])}</section>')
     if model["options"]["issues"]:
-        rows = [[E(i["title"]), E(i.get("detail") or ""), _n(local_time(i["since"], model)) if i.get("since") else ""] for i in model["issues"]]
-        parts.append(f'<section data-section="issues"><h2>{E(L["issues"])}</h2>{_table([L["issues"], L["details"], L["since"]], rows, L["no_issues"])}</section>')
+        rows = [[E(i["title"]), _issue_html(i, lang), _n(local_time(i["since"], model)) if i.get("since") else ""] for i in model["issues"]]
+        left_out = [L["more_issues"].format(n=model["issues_hidden"])] if model["issues_hidden"] else []
+        parts.append(f'<section data-section="issues"><h2>{E(L["issues"])}</h2>{_table([L["issues"], L["details"], L["since"]], rows, L["no_issues"])}'
+                     + "".join(f'<p class="sub">{E(x)}</p>' for x in (*left_out, L["personal_note"])) + "</section>")
     sig = "".join(f'<div><b>{E(L[who_])}</b><p>{E(L["sign_name"])}: {E(site.get(who_) or "")}</p><p>{E(L["signature"])}</p><p>{E(L["date"])}</p></div>'
                   for who_ in ("installer", "customer"))
     parts.append(f'<section data-section="signatures"><h2>{E(L["signatures"])}</h2><div class="sig">{sig}</div></section>')

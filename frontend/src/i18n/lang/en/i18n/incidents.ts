@@ -2,8 +2,7 @@
 // Moved by scripts/i18n-split-langs.mjs; edit the texts here.
 /* eslint-disable */
 
-export const en = { pageTitle: 'Live incident', activePill: 'Active incident', activePillN: '{n} active incidents', activeAria: 'Active incident - {title}', jumpPill: 'New incident · Go',
-  railDot: 'Active incident', statusOpen: 'Active', statusClosed: 'Closed', openedBy: 'Opened {t} by {who}', clock: 'Current time', ack: 'Acknowledge',
+export const en = { pageTitle: 'Live incident', statusOpen: 'Active', statusClosed: 'Closed', openedBy: 'Opened {t} by {who}', clock: 'Current time', ack: 'Acknowledge',
   acked: 'Acknowledged', addCase: 'Add to case', addCaseShort: 'Case', close: 'Close incident', closeShort: 'Close',
   closeConfirm: 'Close the incident? Closing is audited; it does not silence the alarm and does not touch any door.', closeNote: 'Closing note (optional)',
   closeDo: 'Close', cancel: 'Cancel', settings: 'Live incident settings', toEvents: 'Event centre', toEvent: 'Event page', partCams: 'Cameras', partMap: 'Map',
