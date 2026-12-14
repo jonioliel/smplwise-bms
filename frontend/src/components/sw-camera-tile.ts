@@ -169,7 +169,9 @@ export class SwCameraTile extends LitElement {
 
   protected willUpdate(changed: Map<string, unknown>) {
     if (changed.has('poster')) this.stopRetry();
-    if (changed.has('stillRefresh')) {
+    // KIOSK-WALL-2641: another camera in the same tile (a wall that turns its pages) starts over - it kept showing the refreshed picture
+    // of the camera before it, under the new name, until its own refresh was due
+    if (changed.has('stillRefresh') || (changed.has('cameraId') && this.stillRefresh > 0)) {
       this.stopStill();
       if (this.stillRefresh > 0) this.startStill();
     }
