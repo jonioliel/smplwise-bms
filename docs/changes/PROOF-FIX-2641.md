@@ -15,10 +15,24 @@ day without any recording is a gap. A ten-hour hole read "no gaps", in the signe
   is `unknown` ("we do not know why this was recorded"), never an event, and its name is logged once per process. The same rule for
   Provision-ISR (`provision_playback.kind_of`), which had the same hole.
 - The expectation no longer depends on the map alone. A camera gets the weaker check only when **nothing** speaks for continuous recording.
-  In order: the choice in Settings › Health; the recorder's "continuous" list; a continuous type in the answer; the day recorded at least
-  97 %; most of the camera's nights of the last week recorded at least 97 % (so the one night with a ten-hour hole stays strict whatever its
-  type is); else events. An unknown type is no evidence either way (review, finding 9): alone it gives the weaker check, which is counted
-  and worded as weaker - never silence, and never an alert every morning for a camera that records on motion.
+  In order: the choice in Settings › Health; the recorder's own evidence (the "continuous" list of recorder health, which is what a Provision
+  recorder has, and the recording plan of a Hikvision recorder, next point); a continuous type in the answer; the day recorded at least 97 %;
+  most of the camera's nights of the last week recorded at least 97 % (so the one night with a ten-hour hole stays strict whatever its type
+  is); else events. An unknown type is no evidence either way (review, finding 9): alone it gives the weaker check, which is counted and
+  worded as weaker - never silence, and never an alert every morning for a camera that records on motion.
+- **The recorder's recording plan** (delta review, N1). `GET /ISAPI/ContentMgmt/record/tracks`, the read the storage page already makes, tells
+  what each camera is planned to record. When the plan of the checked weekday is continuous for the whole day the check is strict, whatever the
+  type and the earlier nights say, also on a camera's first night. Only the blocks that record count: the track's "default mode" says CMR for all
+  16 channels at the lab, while the blocks of channels 1-10 record on motion. A plan on motion is no evidence for the strict check and no
+  evidence against the others.
+  - No source speaks against another, so the plan is read only when the others did not decide: one answer holds all the cameras of the recorder
+    and is kept for the night, outside any database connection. Other vendors are not asked.
+  - A recorder that is busy puts the camera off like a busy search does. After three failed reads in a night, or one refusal, the night goes on
+    without the plan: an unreadable plan is never an error of the night.
+- **Holes do not end the strict check** (delta review, N1). Without a plan to read and with an unknown type, the "most nights of the week" evidence
+  is gone after about four nights with a hole. A camera that was judged strictly on its last night that was not full stays strict
+  (`strict_so_far`) until a whole week has passed with neither a full day nor a gap. A plan on motion, or recordings that are all of a known
+  event type, release it at once.
 
 **The other uses of the map.**
 
@@ -59,7 +73,7 @@ its bytes (it is verified byte for byte); issue the month again for the new word
   days (a gap row: the next morning, as before). An unanswered night keeps the rows: a recorder's row remembers its cameras
   (`origin.cameras`) and stays while one of them does not answer.
 - **Both ways.** "Check again now" may show that a shared gap belongs to two cameras only. The recorder's row then goes on as the first
-  camera's row and the second gets a quiet copy of it (`notify.split_off`: same start, recipients, read and acknowledged state). No push and no
+  camera's row and the second gets a quiet copy of it (`notify.split_off`: same start, recipients, read and acknowledged state, no escalation of its own). No push and no
   "all clear". A camera with a gap nobody was told about is a new alert.
 - **Once per night.** While a recorder's night is still being checked nothing is announced, changed or closed, so the alert carries the final
   numbers. The night is over when every camera has its result, or when nothing was checked for 20 minutes.
@@ -122,6 +136,14 @@ Tests: `tests/test_recording_proof_review_2641.py`, one block per finding.
 | 9 | one unknown type makes a motion camera strict every night | fixed: more names in both maps, and an unknown type alone gives the weaker check plus the log line. The names could not be confirmed as record types in a public document, and no recorder of ours has answered with them. Every one of them names an event, so the entries can only be right |
 | 10, 11 | - | limits, section 9 |
 
+The delta review (at `aab4561e1`, MERGE-WITH-NOTES):
+
+| # | finding | answer |
+|---|---|---|
+| N1 | a round-the-clock camera of an unknown type that loses hours every night falls back to the weaker check after about four nights; a new one is weaker at once | fixed: the recorder's recording plan, and holes do not end the strict check (section 1) |
+| N4 | the copy `notify.split_off` makes also copies the escalation | fixed: only the row that goes on keeps it |
+| N2, N3, N5 | - | limits, section 9 |
+
 **Merged:** `pilot/REPORTS-FLAKES-2641` (`a1e328fd2`), merge commit `9cf361c4e`.
 
 ## 8. Checks
@@ -151,6 +173,15 @@ After the review, on the merged tree:
 | `evidence-recording-proof-2640`, `evidence-recording-cert-2650`, `evidence-insights` on desktop, tablet (1024x768) and phone, runner | `9ebac9ba4` | **147 passed**, 9 skipped (the picture-only tests of `evidence-insights`, which need a folder to be named) |
 | `ruff`, and the generated types against the backend models | `9ebac9ba4` | clean |
 
+After the delta review (the recording plan, the holes, the escalation). The proof, certificate, storage and recorder-health files, the
+notification and recorder-schedule files; no wider run and no new pictures, because no screen or text changed:
+
+| check | commit | result |
+|---|---|---|
+| `test_recording_proof_review_2641.py` (103 tests, 38 of them new) on the product code of `aab4561e1`, runner | - | **34 failed, 69 passed**. 23 of the 34 test the two new functions directly; the other 11 test the behaviour |
+| 24 backend files: the three proof files, certificate, storage, recorder health, recorder schedule, notifications, module state; runner | `27784b215` | **691 passed**, none skipped |
+| `ruff` on `smplwise` and the three proof test files | `27784b215` | clean |
+
 The upgrade from 2.64.0 is tested on a built database with the rows that version writes (16 open alerts), not on a copy of the lab's.
 
 **NOT_RUN:** the whole backend suite, the full pixel suite and the release gate; any check on the lab or on a real recorder (the lab still has
@@ -161,8 +192,21 @@ folder are from the certificate's own row and were not made again.
 ## 9. Limits
 
 - The raw type name of the lab's channels 11-16 was not seen; `TIMING` comes from the recorder's own mode name in this repository. The fix does
-  not depend on it: a camera that records around the clock under an unknown name is judged strictly because its day, or most of its week, is
-  recorded almost fully, and the log names the type.
+  not depend on it: a camera that records around the clock under an unknown name is judged strictly because the recorder plans it so, or
+  because its day, or most of its week, is recorded almost fully, and the log names the type.
+- **The plan:** only a whole day of continuous recording counts. A camera that is planned continuously for some hours of the day gets no proof
+  for those hours from the plan. The plan is the one the recorder has when the check runs: a camera that was moved from motion to continuous
+  recording after midnight can get one false gap alert for the day before. The recorder's holiday plan is not read.
+- Without a plan and with an unknown type, a camera that was moved from continuous to motion recording is released only after a week without a
+  gap; the camera's own choice in Settings › Health releases it at once.
+- A night without a fresh reading of the disks (older than 6 hours) reads `below` for a recorder that is still filling, and sends one alert; the
+  next night with a reading closes it quietly, and a later missing reading sends it again. It is the only way in which a days-kept alert can
+  change from night to night (delta review, N2; `disk_has_room`, `still_filling`).
+- A certificate of 2.64.0 that is printed again keeps "100 % of the camera-days were fine" as its large caption, because it has no count of the
+  partly checked days (`weaker_days`). The tone is neutral, and the headline and the sentence below say that gaps were checked on some days
+  only. The number is the signed one and is not changed (delta review, N3; `pct_word`).
+- A camera that was moved to another channel under the same id, or a recorder that was replaced under the same id, reads `below` until the target
+  is met. That is true, because the history is gone, but the alert can stay open for as long as the target (delta review, N5).
 - A busy camera that records on motion and is recorded at least 97 % of the day on most nights of a week counts as a continuous one (the
   "habit"), so its first quiet night is a gap and an alert. The camera's own choice in Settings › Health overrides it (review, 10).
 - A recording whose type is still unknown after the wider map is not written to the event log (2.64.0 wrote a general "event" for every such
@@ -172,8 +216,9 @@ folder are from the certificate's own row and were not made again.
   the sentence beside it: it is the share that was proven, not a share of faults.
 - If the add-on was down at the check hour and comes back as a **new** version, that one night stays unchecked (it reads "not checked", never
   fine).
-- An events camera with a hole is told from a continuous one only by its types and its recent nights. On the very first night a camera that the
-  recorder types as motion (or by an unknown name) and that has a hole is still judged as an events camera - and counted and worded as such.
+- Where no plan can be read (Provision without the "continuous" list, or a recorder that refuses it), an events camera with a hole is told from a
+  continuous one only by its types and its recent nights: on its very first night such a camera with a hole is judged as an events camera, and
+  counted and worded as such.
 - A camera added in the middle of a month has unknown nights before that day in the building report, so the month is not "all fine" there; the
   certificate counts it from the day it was added (as before).
 - A camera added to a recorder whose disk is already full reads "below the target".
