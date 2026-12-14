@@ -398,6 +398,11 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
     if conn.execute("SELECT 1 FROM notifications WHERE source = 'recorder.unreachable' AND subject_id = ? AND state != 'resolved' AND severity != 'info' LIMIT 1",
                     (_PRIMARY,)).fetchone() is not None:
         expected_down = expected_down | {"nvr"}
+    from . import recorder_health
+
+    if recorder_health.silent(_PRIMARY) and (get_policy(conn, "recorder.unreachable") or {}).get("enabled"):
+        # ... and the two nameless notices of `system.health` about the same silence, whatever its severity
+        expected_down = expected_down | {"nvr_api", "nvr_push"}
     run("nvr.offline", [(notify.Signal("nvr.offline", "system", "nvr", params={"name": (nvr or {}).get("recorder_name") or sysnote("health.the_recorder")}),
                          bool(nvr and nvr["status"] == "error"))])
     # HEALTH-GO2RTC-FOLLOWUP-2431 (owner 11.11): the video service item waits the ADMINISTRATOR's delay (media.video_notice_after_min, 15 min by

@@ -483,6 +483,14 @@ def test_a_camera_the_discovery_saw_during_the_silence_keeps_its_word_until_that
 # ------------------------------------------------------------------------------------------------ one announcement, by name
 
 
+def test_a_silent_api_is_one_notice_in_the_bell_by_name(site):
+    """The general "the recorder does not answer queries" (no name) says nothing that the recorder's own notice does not."""
+    site.kill("nvr-1", video=False)
+    site.minutes(20)
+    assert [(n["severity"], n["subject_id"]) for n in site.w.rows("recorder.unreachable", "open")] == [("info", "nvr-1")]
+    assert [n["subject_id"] for n in site.w.rows("system.health") if n["subject_id"] in ("nvr_api", "nvr_push")] == []
+
+
 def test_with_the_per_recorder_source_off_the_first_recorder_is_still_announced_by_name(site):
     with site.w.db.connection() as conn:
         conn.execute("UPDATE notify_policies SET enabled = 0 WHERE source = 'recorder.unreachable'")
