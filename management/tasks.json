@@ -40463,11 +40463,11 @@
       "Branch pilot/PROOF-FIX-2641, change note docs/changes/PROOF-FIX-2641.md, tests/test_recording_proof_fix_2641.py, evidence-recording-proof-2640 and evidence-recording-cert-2650 updated"
     ],
     "evidence": [
-      "Runner 2026-12-14 (change note section 7): 48 of the 69 new tests fail on v2.64.0; 43 backend files 1880 passed at 73e7fd699; proof files 101 passed, unit 134 passed, evidence 27 passed on three projects at 9f6062860. A real recorder, the whole backend suite, the pixel suite and the release gate NOT_RUN.",
-      "2026-12-14 (RELEASE-2641-ALL): registered from the change note at 9cf361c4e; NOT merged yet (the lead merges it; step 2 of the train note)."
+      "Runner 2026-12-14 (change note section 8): 48 of the 69 tests of the first round fail on v2.64.0, 50 of the 64 review tests on the code before the review; 50 backend files 2083 passed, unit specs 161 passed and the evidence specs 147 passed on three projects at 9ebac9ba4; 24 backend files 691 passed at 27784b215. A real recorder, the whole backend suite, the pixel suite and the release gate NOT_RUN.",
+      "2026-12-14 (RELEASE-2641-ALL): merged into the 2.64.1 train as 7affcd666 (head b7e3de2ab, reviewed twice; the recorder's recording plan is evidence for the strict check)."
     ],
     "owner": null,
-    "commit": "9cf361c4e",
+    "commit": "b7e3de2ab",
     "actual_cost_usd": null
   },
   {
@@ -40502,7 +40502,7 @@
       "Branch release/2641-all (worktree C:\\cloude\\wt-2640next, local branch train/2641-all), train merges, version bump 2.64.1, bilingual CHANGELOG section, train note docs/changes/RELEASE-2641-ALL.md, UI rebuild and the release gate on the runner; the gate, the tag and the publish are the lead's"
     ],
     "evidence": [
-      "2026-12-14: Registered as IN_PROGRESS, target 2.64.1. Cut from v2.64.0 (c03cca630); rows merged: ALARM-FOLLOWUPS-2641 (5db1c22ba), REPORTS-FLAKES-2641 (159978fe2), HANDOVER-FIX-2641 (e8b43f162), KIOSK-WALL-2641 (85c941e1c), RECORDER-DOWN-2641 (a117a9182). PROOF-FIX-2641 is not merged yet. No migration, no bridge change. Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-14: Registered as IN_PROGRESS, target 2.64.1. Cut from v2.64.0 (c03cca630); rows merged: ALARM-FOLLOWUPS-2641 (5db1c22ba), REPORTS-FLAKES-2641 (159978fe2), HANDOVER-FIX-2641 (e8b43f162), KIOSK-WALL-2641 (85c941e1c), RECORDER-DOWN-2641 (a117a9182), PROOF-FIX-2641 (7affcd666); all six rows. Readiness counts any recorder known to be down (b39e5284f). No migration, no bridge change. Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
     ],
     "owner": null,
     "commit": null,
