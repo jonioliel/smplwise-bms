@@ -28,7 +28,7 @@ const LONG_WAITS_MS = [60_000, 120_000, 300_000];
 /** The same for a tile of a wall: from the sixth silent try on 1, 2 and 5 minutes. */
 export const patientDelayMs = (fails: number): number => (fails < FAST_TRIES ? retryDelayMs(fails) : LONG_WAITS_MS[Math.min(fails - FAST_TRIES, LONG_WAITS_MS.length - 1)]);
 
-export interface LiveWait {
+interface LiveWait {
   /** the silent tries in a row */
   fails: number;
   /** when the next one is due, and how long the whole wait is */
