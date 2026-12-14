@@ -18,7 +18,7 @@ const KINDS: readonly Kind[] = ['active', 'many', 'jump'];
 const LANGS = ['he', 'en'] as const;
 type Lang = (typeof LANGS)[number];
 
-/** Desktop project: every width the shell's layout changes at; the tablet and the phone project run their own viewport. */
+/** Desktop project: every width the shell's layout changes at; the tablet and the mobile project run their own viewport. */
 const DESKTOP_SIZES = [
   { width: 1024, height: 768 }, { width: 1100, height: 768 }, { width: 1199, height: 800 }, { width: 1200, height: 800 }, { width: 1280, height: 720 },
   { width: 1366, height: 768 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 },

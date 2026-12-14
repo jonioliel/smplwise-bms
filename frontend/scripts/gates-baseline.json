@@ -2,14 +2,14 @@
   "_comment": "CR-FE-GATES-ENFORCE-2442: the baselines of the blocking frontend checks (docs/changes/CR-FE-GATES-ENFORCE-2442.md). bundle: the entry chunk of `vite build` (dist) measured by scripts/bundle-budget.mjs; budget = measured x (1 + marginPct/100), rounded up to 1000 B. unusedExports: the exports scripts/unused-exports.mjs may still report (module#name); a new one fails, the lists only shrink (--update-baseline prunes).",
   "bundle": {
     "measured": {
-      "gzip": 663829,
-      "raw": 2277925,
-      "on": "2026-12-14, vite build (dist) of pilot/ALARM-FOLLOWUPS-2641 b3d6bf8e3 on v2.64.0, Linux runner. The live event mode left the entry (ALARM-FOLLOWUPS-2641): the pages' calls and demo data, the words and the station's jump are on-demand chunks, the entry is 8584 B gzip smaller than the 672413 of 2.64.0, and the 5 % margin that 2.64.0 had cut to 1 % is back."
+      "gzip": 664890,
+      "raw": 2281031,
+      "on": "2026-12-14, vite build (dist) of release/2641-all ee1998db3 (2.64.1 with ALARM-FOLLOWUPS, REPORTS-FLAKES, HANDOVER-FIX and KIOSK-WALL), Linux runner. ALARM-FOLLOWUPS-2641 took the live event mode out of the entry (672413 in 2.64.0 -> 663829 alone) and put the 5 % margin back; the other three rows add 1061 B."
     },
     "marginPct": 5,
     "budget": {
-      "gzip": 698000,
-      "raw": 2392000
+      "gzip": 699000,
+      "raw": 2396000
     },
     "mocksInEntry": 0
   },
