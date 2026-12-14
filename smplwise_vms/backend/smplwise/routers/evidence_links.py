@@ -81,11 +81,6 @@ def _view(r: dict[str, Any], downloads: int, now: Any) -> dict[str, Any]:
             "code": {"state": r["code_state"], "issued_at": r["code_issued_at"], "wrong": r["code_failures"], "wrong_max": svc.WRONG_MAX}, "device": device}
 
 
-def _downloads(conn: sqlite3.Connection, case_id: str) -> dict[str, int]:
-    return {x[0]: int(x[1]) for x in conn.execute("SELECT f.link_id, SUM(f.downloads) FROM evidence_link_files f JOIN evidence_links l ON l.id = f.link_id "
-                                                 "WHERE l.case_id = ? GROUP BY f.link_id", (case_id,)).fetchall()}
-
-
 def _link(conn: sqlite3.Connection, case_id: str, link_id: str) -> dict[str, Any]:
     r = svc.row(conn, link_id)
     if r is None or r["case_id"] != case_id:
@@ -151,7 +146,7 @@ def list_links(case_id: str, principal: Principal = Depends(current_principal_ro
     can = authorize(conn, principal, svc.PERMISSION, INSTALLATION).allowed
     now = svc.now_utc()
     rows = svc.of_case(conn, case_id)[:LIST_MAX] if can else []
-    counts = _downloads(conn, case_id) if rows else {}
+    counts = svc.downloads_of_case(conn, case_id) if rows else {}
     return {"enabled": cfg["enabled"], "can_share": can, "missing": svc.missing(conn) if can and cfg["enabled"] else [],
             "defaults": {"hours": cfg["hours"], "downloads": cfg["downloads"], "max_mb": cfg["max_mb"]}, "ranges": svc.ranges(),
             "links": [_view(r, counts.get(r["id"], 0), now) for r in rows]}
@@ -312,7 +307,7 @@ def new_code(case_id: str, link_id: LINK_ID, request: Request, principal: Princi
         raise _refuse(e.code) from None
     except links.PublicUrlError:
         raise _refuse("evidence_links_unreachable", missing=["address"]) from None
-    return {"link": _view(r, _downloads(conn, case_id).get(link_id, 0), svc.now_utc()), "url": address, "code": code}
+    return {"link": _view(r, svc.downloads_of_case(conn, case_id).get(link_id, 0), svc.now_utc()), "url": address, "code": code}
 
 
 @router.post("/cases/{case_id}/links/{link_id}/withdraw", **wire(W.EvidenceLinkWithdrawn))
@@ -326,4 +321,4 @@ def withdraw(case_id: str, link_id: LINK_ID, request: Request, principal: Princi
     changed = svc.end(conn, link_id, "manual", now, actor=principal, request_id=_rid(request))
     if changed:
         svc.drop_files(conn, settings_of(request).data_dir, [link_id], now)
-    return {"changed": changed, "link": _view(_link(conn, case_id, link_id), _downloads(conn, case_id).get(link_id, 0), now)}
+    return {"changed": changed, "link": _view(_link(conn, case_id, link_id), svc.downloads_of_case(conn, case_id).get(link_id, 0), now)}

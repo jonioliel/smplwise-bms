@@ -163,6 +163,12 @@ def files(conn: sqlite3.Connection, link_id: str) -> list[dict[str, Any]]:
     return [dict(r) for r in conn.execute("SELECT * FROM evidence_link_files WHERE link_id = ? ORDER BY position", (link_id,)).fetchall()]
 
 
+def downloads_of_case(conn: sqlite3.Connection, case_id: str) -> dict[str, int]:
+    """How many downloads each link of a case has used, over all its files."""
+    return {x[0]: int(x[1]) for x in conn.execute("SELECT f.link_id, SUM(f.downloads) FROM evidence_link_files f JOIN evidence_links l ON l.id = f.link_id "
+                                                 "WHERE l.case_id = ? GROUP BY f.link_id", (case_id,)).fetchall()}
+
+
 def events(conn: sqlite3.Connection, link_id: str, limit: int = 200) -> list[dict[str, Any]]:
     return [dict(r) for r in conn.execute("SELECT * FROM evidence_link_events WHERE link_id = ? ORDER BY id DESC LIMIT ?", (link_id, limit)).fetchall()]
 
