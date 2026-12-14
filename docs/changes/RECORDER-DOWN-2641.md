@@ -1,0 +1,105 @@
+# RECORDER-DOWN-2641 - a recorder that is down is said to be down, by name
+
+Branch `pilot/RECORDER-DOWN-2641` from `v2.64.0` (`c03cca630`). Target: 2.64.1. Not merged.
+
+## 1. The case
+
+A site with three Provision-ISR recorders (2.63.2). The first (primary) one stopped answering completely: no API, live sockets
+`upstream_error`, stale snapshots. Health said "the recorder does not answer queries - live video and recordings work as usual", named no
+recorder, stayed orange; 15 of its 16 cameras were still `online` three hours later; the stream sync line said "the existing streams
+keep working". `recorder.unreachable` opened about 3 minutes after the last event, `nvr.offline` (critical, no recorder name) 2 h 40 min
+after that. The two working recorders were announced as unreachable five times, for silences of 2-4 minutes.
+
+## 2. Root cause
+
+The verdict asked `video_evidence` whether live video of the recorder had been seen. The evidence always belonged to the right
+recorder (the stream name says which one; "evidence of any recorder" was checked and is not the cause). It was wrong in other ways:
+
+1. A live session was recorded as proof of video when it **ended**. A tile that played before the outage and was closed during it became a
+   fresh proof, dated after the recorder had died.
+2. An answer of the video service (the negotiation, the init segment) counted as video.
+3. For a Provision recorder the proof never expired and was not compared with the start of the outage.
+4. Nothing ever looked at the video when nobody was watching.
+5. Only the primary recorder was judged in the summary, and the text did not name it.
+
+The regression test reproduces the site's sentence on the old code through items 1-3. Which of them produced it at the site cannot be
+confirmed from here (no site access).
+
+- `nvr.offline` 2 h 40 min late: it fires when the summary item `nvr` is an error for 120 s. The wrong verdict kept the item at the
+  warning `nvr_api` until a later failure of a live session turned it over. This is read from the code and fits the times; it was not
+  measured at the site. The two escalations are the normal ones of an unacknowledged critical notice.
+- It was also a duplicate of `recorder.unreachable`: each had a rule against repeating the other only in one direction and only before the row was open.
+- `recorder.unreachable` never followed a verdict that got worse: a row opened as a quiet notice stayed one.
+- Cameras: `cameras.status` is written by a successful discovery only, so nothing ever took `online` away.
+- Two working recorders announced: the threshold was 120 s of wall time, which is as little as two failed checks.
+- Module health always orange: the module page builds the report without probing, and "not checked in this request" was counted as a
+  warning of the video module.
+
+## 3. What changed
+
+**One verdict** (`health_levels.recorder_problem`, `recorder_health.outage`), read by the summary, the report, the recorder card, the
+notifications and the cameras' status:
+
+| the recorder | its own video | said | level |
+|---|---|---|---|
+| does not answer, less than the grace period | any | not answering, not known yet | card only: orange |
+| does not answer | checked and plays | API silent, its live video was checked and plays; whether it records is not known | warning |
+| does not answer | not known | API silent, not known yet whether its video works | warning |
+| does not answer | checked and gone | disconnected: no live video, it may not be recording, check power and network on site | error |
+| refuses the login | checked and gone | no access to the recorder and no live video | error |
+| does not answer | nothing can tell (no video service, no camera, a Hikvision recorder without proof) | no answer from the recorder; live video and recordings may fail | error, as before |
+
+- No text claims that recordings work.
+- **Evidence** (`video_evidence`): a session proves video only while frames arrive. A proof counts for 15 minutes and only if it is newer than
+  the start of the outage. When a recorder is silent for two checks, the poller asks the video service for one picture of up to three of that recorder's
+  streams (other cameras each time, every 5 minutes, only while the recorder is silent). It reads by stream name; it creates and changes no stream.
+  Limit: the picture is made by the same converter as every snapshot of the product. Where that is broken, a recorder with a silent API and nobody
+  watching would be called disconnected although its video plays; a live session that receives frames overrides it within seconds.
+- "No live video from it" is said only when the poller itself found the recorder silent. With only the alarm channel down, one dead camera's failed session
+  is not enough for that sentence.
+- **Grace period**: `offline_after_min` (default 5, range 2-60, Settings > Health and jobs > recorder thresholds) **and** three failed checks in a row.
+  The same value drives the notification, the health level and the cameras.
+- **Every recorder by name**: items `nvr_down_<id>` (error) and `nvr_api_<id>` (warning) for the further recorders; `nvr` / `nvr_api` of the first one
+  now carry its id and name.
+- **Cameras** of a silent recorder without proven video become `unknown`, not `offline`. They come back from the first channel reading after the recovery, and a
+  discovery is asked for at once. Cameras with a stream address of their own, and cameras a discovery still sees, are left alone. Open camera alerts stay open.
+- **Notifications**: `recorder.unreachable` is the one announcement: it names the recorder, rises (and is sent again) when the verdict gets worse, and
+  closes with the existing recovery notice. `nvr.offline` is held back while it is open, and carries the recorder's name when it does fire (the
+  per-recorder source switched off). The two nameless `system.health` notices about the same silence ("does not answer queries", "no events arrive") are
+  held back too while that source is on.
+- **Module health**: a check that was not made in this request shows the last known state of the pollers, or "not known", and is not judged.
+- Frontend: the recorder card says "disconnected" / "not answering" with the whole verdict and the time it began; the new threshold field; the neutral
+  "not known" label; the manual stream sync no longer says that the existing streams keep working. Hebrew and English.
+
+## 4. Checks
+
+| check | where | result |
+|---|---|---|
+| `tests/test_recorder_down_2641.py`, the first two tests on the code of `v2.64.0` | PC | 2 FAILED, as intended: the site's false sentence; nothing said about a second dead recorder |
+| `tests/test_recorder_down_2641.py` (24 tests) | PC and runner | PASS |
+| 53 backend test files around the change (health, recorder health, notifications, media, Provision, readiness, self-heal, wire, i18n) at `b0ae50cbe` | runner | PASS: 1170 tests, 0 failed |
+| `ruff check smplwise` and the new test file | PC | clean |
+| `scripts/gen_wire_types.py --check` | PC | no difference |
+| frontend: tsc, build, eslint, unit and browser specs | runner | NOT_RUN yet (waiting for a runner slot) |
+| the whole backend suite, the release gate | - | NOT_RUN (the train's gate) |
+| a real recorder, the site, the lab | - | NOT_RUN (no site access in this row) |
+
+Tests changed because the product's words or rules changed on purpose: `test_health_warn_2620` (the old sentence), `test_recorder_health` (an outage counts
+after 5 minutes and 3 checks, it was 120 s), `test_outage_run_t035` and `test_recorder_alert_link_2630` (the item names the recorder). The recording
+`fixtures/health_report_char_2450.json` was made again for the new rule: the only differences are the added meta keys `unchecked`, `recorder_id`,
+`recorder_name` and `video`.
+
+## 5. Open questions (the recommendation is built)
+
+1. A fully disconnected recorder: **error (red banner that can be hidden, critical notice)**, or orange. It is blocking: no video, perhaps no recording.
+2. Grace period: **5 minutes**, or 3. The silences seen at the site lasted 2-4 minutes.
+3. Cameras of a disconnected recorder: **`unknown`**, or `offline`. `offline` would open one alert per camera for one dead recorder.
+4. API silent and the video not verified after the grace period: **orange and a normal alert**, or a quiet notice only.
+
+## 6. DRAFT changelog line (bilingual)
+
+- מקליט שהתנתק מוצג עכשיו כמנותק, בשמו, גם כשיש כמה מקליטים באתר: הבריאות אומרת מה באמת נבדק ולא מבטיחה שההקלטות עובדות, המצלמות שלו כבר לא נשארות "מחובר", ונשלחת
+  התראה אחת עם שם המקליט. שתיקה קצרה של מקליט (עד 5 דקות, ניתן לשינוי) כבר לא יוצרת התראה.
+- A recorder that went down is now shown as disconnected, by name, also on a site with several recorders: health says what was really checked and does
+  not promise that recordings work, its cameras no longer stay "online", and one notice with the recorder's name is sent. A short silence of a
+  recorder (up to 5 minutes, can be changed) no longer raises an alert.
