@@ -1631,6 +1631,7 @@ export class LiveWall extends LitElement {
    * with something else). The note leaves with it, so the menu closes and the focus returns to its key. */
   private retryAllLive() {
     this.shed.retry();
+    liveWaits.clear();
     this.menuOpen = false;
     this.menuAnchor?.focus();
   }
@@ -1655,6 +1656,7 @@ export class LiveWall extends LitElement {
 
   /** 'auto' (ברירת מחדל) forgets this device's choice and follows the installation setting again. */
   private setQuality(value: string) {
+    liveWaits.clear(); // WALL-FOLLOWUPS-2660: a person's choice is a fresh try of every camera (setMode and pick the same)
     this.stream = value === 'main' ? 'main' : value === 'sub' ? 'sub' : 'auto';
     try {
       if (this.stream === 'auto') localStorage.removeItem(WALL_STREAM_KEY);
@@ -1757,9 +1759,16 @@ export class LiveWall extends LitElement {
   private setMode(m: WallMode) {
     this.urlMode = '';
     this.modeChoice = m;
+    liveWaits.clear();
     writeKey(MODE_KEY, m);
     this.setPage(0);
     if (m === 'focus') void this.loadEvents();
+  }
+
+  /** the camera a person puts in the focus tile */
+  private pick(id: string) {
+    liveWaits.clear([id]);
+    this.focusId = id;
   }
 
   private setListView(on: boolean) {
@@ -2229,7 +2238,7 @@ export class LiveWall extends LitElement {
             </div>
           </div>`
         : nothing}
-      ${repeat(paged.items, (c) => c.id, (c) => this.renderTile(c, { profile, transport, n: shown.length, rowPx, fit, mark: marks.get(c.id), onPick: () => (this.focusId = c.id) }))}
+      ${repeat(paged.items, (c) => c.id, (c) => this.renderTile(c, { profile, transport, n: shown.length, rowPx, fit, mark: marks.get(c.id), onPick: () => this.pick(c.id) }))}
     </div>`;
   }
 
@@ -2253,7 +2262,7 @@ export class LiveWall extends LitElement {
           ? html`<div class="evlist">${list.map((e) => {
               const c = byId.get(e.camera_id ?? '');
               if (!c) return nothing;
-              return html`<button type="button" class="evrow" data-wall-event=${e.id} aria-current=${String(this.focusId === c.id)} @click=${() => (this.focusId = c.id)}>
+              return html`<button type="button" class="evrow" data-wall-event=${e.id} aria-current=${String(this.focusId === c.id)} @click=${() => this.pick(c.id)}>
                 ${e.thumbnail ? html`<img alt="" loading="lazy" src=${thumbnailUrl(e.id)} />` : c.status === 'offline' ? html`<span class="noimg"></span>` : html`<img alt="" loading="lazy" src=${snapshotUrl(c.id, this.posterBust)} />`}
                 <span><span class="n">${c.name}</span><span class="k" data-kind=${e.type}>${EVENT_LABEL[e.type] ?? EVENT_LABEL.other} · ${clock(e.occurred_at)}</span></span>
               </button>`;

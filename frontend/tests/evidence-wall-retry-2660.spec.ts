@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { allPlaying, asked, fakeDecodeMedia, pass, setDead, setSilent, until } from './helpers/decode-media';
+import { closeWallMenu, openWallMenu } from './helpers/wall-menu';
 
 // WALL-FOLLOWUPS-2660 (docs/changes/WALL-FOLLOWUPS-2660.md): a camera that is listed as online and sends nothing, on the camera wall
 // (#/live/wall) and the kiosk wall (#/kiosk/all). Its player asked again at least every 30 s for ever, and every socket the server accepts
@@ -79,20 +80,22 @@ for (const { name, host, hash } of WALLS) {
       return st;
     };
 
-    test('a silent camera is asked for a dozen times an hour, not 120; the others play on', async ({ page }) => {
-      test.setTimeout(300_000);
-      await silent(page);
-      const before = await asked(page, 'c2');
-      const others = await asked(page, 'c1');
-      await pass(page, 60 * MIN, 5000);
-      const hour = (await asked(page, 'c2')) - before;
-      console.log(`${name}, a silent camera: live sockets in an hour:`, hour, '- in its first 20 minutes:', before);
-      expect(hour).toBeGreaterThan(0);
-      expect(hour).toBeLessThanOrEqual(13 * 4); // a try walks at most four streams (sub and main, WebRTC and MSE)
-      expect(await asked(page, 'c1')).toBe(others);
-      await allPlaying(page, host, 3);
-      await shot(page, `retry-${host}-waiting`);
-    });
+    for (const how of ['refused', 'mute'] as const) {
+      test(`a silent camera is asked for a dozen times an hour, not 120, and never forgotten (${how === 'refused' ? 'its stream fails' : 'it says nothing at all'}); the others play on`, async ({ page }) => {
+        test.setTimeout(300_000);
+        await silent(page, ['c2'], how);
+        const before = await asked(page, 'c2');
+        const others = await asked(page, 'c1');
+        await pass(page, 60 * MIN, 5000);
+        const hour = (await asked(page, 'c2')) - before;
+        console.log(`${name}, a silent camera (${how}): live sockets in an hour:`, hour, '- in its first 20 minutes:', before);
+        expect(hour).toBeGreaterThan(0);
+        expect(hour).toBeLessThanOrEqual(13 * 4); // a try walks at most four streams (sub and main, WebRTC and MSE)
+        expect(await asked(page, 'c1')).toBe(others);
+        await allPlaying(page, host, 3);
+        await shot(page, `retry-${host}-${how}`);
+      });
+    }
 
     test('its tile offers a key: one press asks at once, opens nothing, and the camera plays when it is back', async ({ page }) => {
       test.setTimeout(240_000);
@@ -227,7 +230,7 @@ test.describe('a kiosk that turns its pages', () => {
   });
 });
 
-test('the camera wall: a page turned by hand, and the wall opened again, ask at once', async ({ page }) => {
+test('the camera wall: the wall opened again and another picture quality chosen ask at once', async ({ page }) => {
   test.setTimeout(240_000);
   await serve(page);
   await page.addInitScript(() => {
@@ -245,4 +248,10 @@ test('the camera wall: a page turned by hand, and the wall opened again, ask at 
   await page.evaluate(() => (window.location.hash = '#/live/wall'));
   await page.waitForSelector('live-wall');
   await until(page, 5000, async () => (await asked(page, 'c2')) > before, 500);
+  await pass(page, 20 * MIN, 5000);
+  const held = await asked(page, 'c2');
+  const menu = await openWallMenu(page);
+  await menu.locator('[data-wall-quality-key="main"]').click();
+  await until(page, 3000, async () => (await asked(page, 'c2')) > held, 250);
+  await closeWallMenu(page);
 });

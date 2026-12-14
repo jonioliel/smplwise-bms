@@ -1276,7 +1276,9 @@ export class SwLivePlayer extends LitElement {
     // VIDEO-SUB-FALLBACK-2402: no sub step left (a connect failure walked the policy's own order first): the main twin
     if (!this.decodeFailed && this.trySubFallback()) return;
     const message = this.decodeFailed && this.mode === 'webrtc' ? tr('WebRTC התחבר אך הדפדפן לא מפענח את הזרם הזה — בחר MSE או אוטומטי') : reason;
-    this.fail(message, !this.decodeFailed); // undecodable everywhere: retrying the same chain cannot help
+    // undecodable everywhere: retrying the same chain cannot help. WALL-FOLLOWUPS-2660: a chain that ended on the server's own error (the
+    // camera's stream failed) is not that, and nobody is there to reload a wall: its tile goes on asking, ever more rarely
+    this.fail(message, !this.decodeFailed || (this.patient && !!this.streamErr));
   }
 
   /** An MSE step failed before its first frame: the next LAN step, else the error (plans and playback: unchanged). */
