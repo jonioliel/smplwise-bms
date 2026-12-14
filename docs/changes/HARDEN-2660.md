@@ -1,7 +1,7 @@
 # HARDEN-2660 — the server always uses the pure Python HTTP parser; base-image and client-name hardening
 
-Branch `pilot/HARDEN-2660`, cut from `origin/release/2641-all`. A small hardening round. The reasoning behind
-the parser change is recorded outside this public repository.
+Branch `pilot/HARDEN-2660`, cut from `origin/release/2641-all`. A small maintenance round: one parser
+in every configuration, a base image with current packages, and a generic client name.
 
 ## What changed
 

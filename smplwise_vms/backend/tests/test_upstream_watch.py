@@ -617,7 +617,8 @@ def test_fetcher_sends_polite_user_agent_and_token_only_to_the_github_api(monkey
     f.get("https://api.github.com/repos/home-assistant/core/releases")
     f.get("https://pypi.org/pypi/x/json")
     atom, api, pypi = seen
-    assert "smplwise-upstream-watch" in atom[1]["User-agent"] and atom[2] == 7
+    agent = atom[1]["User-agent"]
+    assert agent == uc.USER_AGENT and "@" not in agent and "smplwise" not in agent.lower() and atom[2] == 7  # HARDEN-2660: a generic name
     assert "Authorization" not in atom[1] and "Authorization" not in pypi[1]
     assert api[1]["Authorization"] == "Bearer tok123"
 
