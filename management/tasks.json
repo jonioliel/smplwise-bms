@@ -40193,7 +40193,7 @@
     "test_ids": [
       "AT-RELEASE-2640-ALL-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -40213,10 +40213,11 @@
       "2026-12-13 (WHATS-NEW-2640 merged, docs/changes/RELEASE-2640-ALL.md section 4.5): pilot/WHATS-NEW-2640 50e922d71 merged with --no-ff in b62a45d0b (registry merged by id); CHANGELOG 2.64.0 lines added; PC checks green but one load flake (section 4.5). Phase B pixel refresh list written (section 6 step 3): expected 2 desktop shots in pixel-onboarding-2530 (onboarding-row, support-light), plus the visual matrix's settings shots if the visual step runs them; nothing on the runner yet.",
       "2026-12-13 (WALL-PERF-2640 + SW-TOGGLE-LTR-2640 merged, docs/changes/RELEASE-2640-ALL.md section 4.6): e672f5f94 and 72398d145; PC green (section 4.6). Owner decision 13.12: one combined 2.64.0 with one gate (VIEWING-REPORT, MONTHLY-REPORT-EMAIL, RECORDING-CERT 0237, SELF-HEAL 0238, ALARM-PROCEDURE 0239 join; 0236 SHIFT-HANDOVER); the runner once, after every row is in.",
       "2026-12-13 (RELEASE-2640-ALL): merged WALL-PERF-2640's re-review fixes a71d49aaf (1b8efde45), PROVISION-H265-PROFILES-2640 c41785e74 (2c9c3727a, released ahead of the order: no migration) and SW-TOGGLE-LTR-2640's follow-up e7a97b509 (77c6b30f1); one PC run at 77c6b30f1: backend 39 files 2427 passed, ruff smplwise/ clean, tsc app/tests 0, eslint 0, unused exports OK, unit 11 files 175 passed, build/budget 0, desktop evidence 17 specs 192 passed / 9 skipped / 3 failed (2 load flakes passed alone; evidence-nvr-cameras 8 px table scroll at 820 is the same on the 2.63.2 build - predates the train); API inventory regenerated (one docstring line); CHANGELOG 2.64.0 gets PROVISION's lines. docs/changes/RELEASE-2640-ALL.md section 4.7.",
-      "2026-12-13 17:35 (RELEASE-2640-ALL): release/2640-all stays at 7a243d260 (PC-checked). Merged after it: SW-TOGGLE-LTR-2640 follow-up 2 5d38f1006 (9ed7b63b2) and H265-FIRST-2640 a849382d3 (1259d2344; settings rows ported into the split media / remote views, note section 2.3), pushed as pilot/RELEASE-2640-ALL-PENDING; their PC checks NOT_RUN (limiter slots held, PC offline ~17:45), scripts ready. Pre-run gate 2640p1 on the runner at 7a243d260 (lead, not the final gate). Next: the checks, fast-forward, VIEWING-REPORT 899ba39a0. Note sections 4.8 and 'State at 13.12 17:35'."
+      "2026-12-13 17:35 (RELEASE-2640-ALL): release/2640-all stays at 7a243d260 (PC-checked). Merged after it: SW-TOGGLE-LTR-2640 follow-up 2 5d38f1006 (9ed7b63b2) and H265-FIRST-2640 a849382d3 (1259d2344; settings rows ported into the split media / remote views, note section 2.3), pushed as pilot/RELEASE-2640-ALL-PENDING; their PC checks NOT_RUN (limiter slots held, PC offline ~17:45), scripts ready. Pre-run gate 2640p1 on the runner at 7a243d260 (lead, not the final gate). Next: the checks, fast-forward, VIEWING-REPORT 899ba39a0. Note sections 4.8 and 'State at 13.12 17:35'.",
+      "2026-12-14 (RELEASE-2641-ALL): IN_PROGRESS -> DONE: released 2026-12-14, tag v2.64.0 = c03cca630; full gate 2640r2 (two test-side failures) and targeted gate 2640r3 PASS at 8f7e3a2d3: 0 hard, 0 test failures, 0 flaky (docs/changes/RELEASE-2640-ALL.md)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "c03cca630",
     "actual_cost_usd": null
   },
   {
@@ -40489,7 +40490,7 @@
     "test_ids": [
       "AT-RELEASE-2641-ALL-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -40502,10 +40503,11 @@
       "Branch release/2641-all (worktree C:\\cloude\\wt-2640next, local branch train/2641-all), train merges, version bump 2.64.1, bilingual CHANGELOG section, train note docs/changes/RELEASE-2641-ALL.md, UI rebuild and the release gate on the runner; the gate, the tag and the publish are the lead's"
     ],
     "evidence": [
-      "2026-12-14: Registered as IN_PROGRESS, target 2.64.1. Cut from v2.64.0 (c03cca630); rows merged: ALARM-FOLLOWUPS-2641 (5db1c22ba), REPORTS-FLAKES-2641 (159978fe2), HANDOVER-FIX-2641 (e8b43f162), KIOSK-WALL-2641 (85c941e1c), RECORDER-DOWN-2641 (a117a9182), PROOF-FIX-2641 (7affcd666); all six rows. Readiness counts any recorder known to be down (b39e5284f). No migration, no bridge change. Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
+      "2026-12-14: Registered as IN_PROGRESS, target 2.64.1. Cut from v2.64.0 (c03cca630); rows merged: ALARM-FOLLOWUPS-2641 (5db1c22ba), REPORTS-FLAKES-2641 (159978fe2), HANDOVER-FIX-2641 (e8b43f162), KIOSK-WALL-2641 (85c941e1c), RECORDER-DOWN-2641 (a117a9182), PROOF-FIX-2641 (7affcd666); all six rows. Readiness counts any recorder known to be down (b39e5284f). No migration, no bridge change. Nothing tagged or published. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-14: IN_PROGRESS -> DONE: released as v2.64.1; full release gate 2641r1 PASS at b7f874d92 (194 min): 0 hard failures, 0 test failures, 5 flaky that passed alone (docs/changes/RELEASE-2641-ALL.md section 10). Published under the owner's standing approval; no installation."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "b7f874d92",
     "actual_cost_usd": null
   }
 ]

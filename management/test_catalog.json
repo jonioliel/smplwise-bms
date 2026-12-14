@@ -27895,12 +27895,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The 2.64.0 train (cut from release/2632-all, the 2.63.2 train) passes ONE full release gate with targeted re-runs; it is tagged, pushed and installed only after the owner's approval (2.64.0 publishing is not approved).",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-12; NOT_RUN as a catalog record. | 2026-12-14: PASS recorded from the full gate 2640r2 (two test-side failures) and targeted gate 2640r3 PASS at 8f7e3a2d3: 0 hard, 0 test failures, 0 flaky (docs/changes/RELEASE-2640-ALL.md).",
+    "commit": "c03cca630",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2640-ALL.md, gate 2640r3; tag v2.64.0",
+    "executed_at": "2026-12-14"
   },
   {
     "id": "AT-ALARM-FOLLOWUPS-2641-1",
@@ -28120,11 +28120,11 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The 2.64.1 train (cut from the tag v2.64.0) passes ONE full release gate with targeted re-runs; the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-14; NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-14; NOT_RUN as a catalog record. | 2026-12-14: PASS recorded from the full release gate 2641r1 PASS at b7f874d92 (194 min): 0 hard failures, 0 test failures, 5 flaky that passed alone (docs/changes/RELEASE-2641-ALL.md section 10).",
+    "commit": "b7f874d92",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2641-ALL.md section 10; tag v2.64.1",
+    "executed_at": "2026-12-14"
   }
 ]
