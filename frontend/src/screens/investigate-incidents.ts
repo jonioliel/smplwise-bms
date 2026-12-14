@@ -242,6 +242,8 @@ export class InvestigateIncidents extends LitElement {
     .listwrap { flex: 1; min-block-size: 0; }
     /* ALARM-STATS-2670: with the views on, the closed rows are as high as the queue's (as many on a page, nothing scrolls) */
     .listwrap[data-list-view] sw-table[data-incidents-table] { --sw-table-cell-pad: var(--sw-s-2) var(--sw-s-3); }
+    .listwrap[data-list-view] .cards .c .t1, .listwrap[data-list-view] .cards .c .mut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .acts[hidden] { display: none; }
     .listwrap > sw-pager.foot { margin: auto var(--sw-s-3) var(--sw-s-2); align-self: flex-end; }
     .toast { position: fixed; inset-block-end: 20px; inset-inline: 0; margin-inline: auto; inline-size: max-content; max-inline-size: 90vw; background: var(--sw-toast-bg); color: var(--sw-toast-text); border-radius: var(--sw-r-pill); padding: 8px 16px; z-index: var(--sw-z-toast); box-shadow: var(--sw-shadow-2); }
     .form { display: grid; gap: 10px; }
@@ -292,6 +294,7 @@ export class InvestigateIncidents extends LitElement {
       .chain, .rows { padding-inline: 12px; }
       sw-table[data-incidents-table] { display: none; }
       .cards { display: grid; }
+      .hd .note { display: none; }
       .ptabs button { min-block-size: 44px; }
     }
     @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -698,7 +701,7 @@ export class InvestigateIncidents extends LitElement {
     const at = pageOf(closed, this.closedPage, queuePerPage(window.innerHeight, this.phone));
     const rows = view ? at.rows : [...open, ...closed];
     return html`<sw-page class="screen" wide data-incidents-list heading=${it('listTitle')} subheading=${this.listSub(l, open.length, closed.length)}>
-      <div slot="actions" class="acts">
+      <div slot="actions" class="acts" ?hidden=${view === 'stats' && this.phone}>
         ${showClock ? this.renderClock() : nothing}
         <div class="meta">
           ${l.can_open ? html`<sw-button variant="primary" icon="plus" data-incident-open-manual @click=${() => void this.openManualSheet()}>${it('openManual')}</sw-button>` : nothing}

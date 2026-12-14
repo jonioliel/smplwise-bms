@@ -19,6 +19,7 @@ import { docLang } from '../i18n/core';
 import { ist, type StatsKey } from '../i18n/incident-stats';
 
 type Row = Record<string, unknown>;
+const WIDE = 1200;
 const PRESET_KEY: Record<StatsPreset, StatsKey> = { '7': 'p7', '30': 'p30', '90': 'p90', custom: 'pCustom' };
 
 /**
@@ -43,8 +44,10 @@ export class IncidentStatsView extends LitElement {
   @state() private page = 1;
   @state() private reading = false;
   @state() private height = typeof window === 'undefined' ? 900 : window.innerHeight;
+  /** Room for the two last columns of the detectors' table (tests, the last alarm). */
+  @state() private wide = typeof window === 'undefined' || window.innerWidth >= WIDE;
   private readonly reads = new Latest();
-  private readonly onResize = () => { this.height = window.innerHeight; };
+  private readonly onResize = () => { this.height = window.innerHeight; this.wide = window.innerWidth >= WIDE; };
 
   static styles = css`
     :host { flex: 1; min-block-size: 0; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--sw-s-2); padding: 0 var(--sw-s-4) var(--sw-s-2); }
@@ -57,7 +60,7 @@ export class IncidentStatsView extends LitElement {
     .advice[data-state='fine'] { background: var(--sw-success-soft); color: var(--sw-success-text); }
     .advice sw-icon { flex: none; }
     .advice p { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
-    .advice b { font-weight: var(--sw-fw-bold); }
+    .advice b { display: inline-block; max-inline-size: 20vw; overflow: hidden; font-weight: var(--sw-fw-bold); text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
     .figs { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sw-s-2); }
     .fig { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'label label' 'value detail'; align-items: baseline; column-gap: var(--sw-s-2); min-inline-size: 0; padding: var(--sw-s-1) var(--sw-s-3); border: thin solid var(--sw-border); border-radius: var(--sw-r-md); }
     .fig span { grid-area: label; color: var(--sw-text-3); font-size: var(--sw-fs-xs); }
@@ -66,12 +69,16 @@ export class IncidentStatsView extends LitElement {
     .fig small { grid-area: detail; min-inline-size: 0; overflow: hidden; color: var(--sw-text-3); font-size: var(--sw-fs-xs); white-space: nowrap; text-overflow: ellipsis; }
     .body { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--sw-s-2); transition: opacity 160ms ease-out; }
     .body[aria-busy='true'] { opacity: 0.6; }
-    sw-table { --sw-table-min: 0; --sw-table-head-bg: var(--sw-surface-2); --sw-table-trunc: 24vw; }
+    sw-table { --sw-table-min: 0; --sw-table-head-bg: var(--sw-surface-2); --sw-table-cell-pad: var(--sw-s-1h) var(--sw-s-2); --_cut: 34vw; }
+    sw-table[data-stats-table='detectors'] { --_cut: 16vw; }
+    /* a name is cut at its own reading end (dir auto); the cell's tooltip has it whole */
+    sw-table::part(st-cut) { display: inline-block; max-inline-size: var(--_cut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
     .tail { justify-content: space-between; margin-block-start: auto; }
     .small { flex: 1; min-inline-size: 0; margin: 0; color: var(--sw-text-3); font-size: var(--sw-fs-xs); line-height: 1.4; }
     .small .warn { color: var(--sw-warning-text); }
     @media (max-width: 63.9375em) {
       .figs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      sw-table[data-stats-table='detectors'] { --_cut: 30vw; }
     }
     /* the phone: the two choices share a row, the figures are one wrapping line, a table of a few short columns */
     @media (max-width: 47.9375em) {
@@ -83,7 +90,9 @@ export class IncidentStatsView extends LitElement {
       .fig { display: flex; flex-direction: row-reverse; justify-content: flex-end; gap: var(--sw-s-1); padding: 0; border: 0; }
       .fig b { font-size: var(--sw-fs-sm); }
       .fig small, .small .base { display: none; }
-      sw-table { --sw-table-cell-pad: var(--sw-s-1h) var(--sw-s-1); --sw-table-trunc: 38vw; }
+      .advice b { max-inline-size: 52vw; }
+      sw-table { --sw-table-cell-pad: var(--sw-s-1h) var(--sw-s-1); }
+      sw-table, sw-table[data-stats-table='detectors'] { --_cut: 34vw; }
     }
     @media (prefers-reduced-motion: reduce) { .body { transition: none; } }
   `;
@@ -217,15 +226,15 @@ export class IncidentStatsView extends LitElement {
     const share = (c: StatsCounts) => (c.false_share === null ? null : `${c.false_share}%`);
     if (this.tab === 'detectors') {
       return [...first, n('incidents', 'cIncidents', (c) => c.incidents), n('false', 'cFalse', (c) => c.false_alarm), n('fault', 'cFault', (c) => c.technical_fault, 'phone'),
-        n('real', 'cReal', (c) => c.real, 'phone'), n('test', 'cTest', (c) => c.test, 'tablet'), n('share', 'cShare', share),
-        n('last', 'cLast', (c) => (c.last_at ? dayText(c.last_at, { timeZone: this.report?.period.zone, lang: docLang(['en']) }) : null), 'tablet')];
+        n('real', 'cReal', (c) => c.real, 'phone'), ...(this.wide ? [n('test', 'cTest', (c) => c.test)] : []), n('share', 'cShare', share),
+        ...(this.wide ? [n('last', 'cLast', (c) => (c.last_at ? dayText(c.last_at, { timeZone: this.report?.period.zone, lang: docLang(['en']) }) : null))] : [])];
     }
     return [...first, n('incidents', 'cIncidents', (c) => c.incidents), n('false', 'cFalse', (c) => c.false_alarm), n('share', 'cShare', share, 'phone'),
       n('seen', 'cSeen', (c) => (c.seen_s === null ? null : durText(c.seen_s))), n('close', 'cClose', (c) => (c.close_s === null ? null : durText(c.close_s)), 'phone')];
   }
 
   private table(r: IncidentStats): { key: string; columns: TableColumn[]; rows: Row[]; empty: StatsKey } {
-    const cut = (text: string) => html`<span dir="auto">${text}</span>`;
+    const cut = (text: string) => html`<span part="st-cut" dir="auto">${text}</span>`;
     const out = (key: string, columns: unknown, rows: unknown, empty: StatsKey = 'empty') => ({ key, columns: columns as TableColumn[], rows: rows as Row[], empty });
     if (this.tab === 'people') {
       const n = (key: string, label: StatsKey, hideBelow?: 'phone'): TableColumn<StatsHandler> => ({ key, label: ist(label), kind: 'num', hideBelow, render: (h) => {
@@ -233,19 +242,20 @@ export class IncidentStatsView extends LitElement {
         return html`<span class="num">${key.endsWith('_s') ? (v === null ? '–' : durText(v)) : v}</span>`;
       } });
       const name = (h: StatsHandler) => `${h.name || ist('unknownPerson')}${h.active ? '' : ` ${ist('inactive')}`}`;
-      return out('user_id', [{ key: 'name', label: ist('cPerson'), kind: 'truncate', cellTitle: name, render: (h: StatsHandler) => cut(name(h)) }, n('first', 'cFirst'), n('first_s', 'cSeen', 'phone'),
+      return out('user_id', [{ key: 'name', label: ist('cPerson'), cellTitle: name, render: (h: StatsHandler) => cut(name(h)) }, n('first', 'cFirst'), n('first_s', 'cSeen', 'phone'),
         n('assigned', 'cAssigned'), n('closed', 'cClosed'), n('close_s', 'cClose', 'phone')], r.handlers ?? []);
     }
     if (this.tab === 'areas') {
       const name = (a: StatsArea) => a.name ?? ist('noPlace');
-      return out('floor_id', this.countColumns<StatsArea>([{ key: 'name', label: ist('cPlace'), kind: 'truncate', cellTitle: name, render: (a) => cut(name(a)) }]), r.areas);
+      return out('floor_id', this.countColumns<StatsArea>([{ key: 'name', label: ist('cPlace'), cellTitle: name, render: (a) => cut(name(a)) }]), r.areas);
     }
     if (this.tab === 'time') return out('from', this.countColumns<StatsSpan>([{ key: 'from', label: ist('cPeriod'), render: (s) => html`<span class="num">${this.spanText(s)}</span>` }]), r.spans);
     const name = (d: StatsDetector) => `${d.name}${d.removed ? ` ${ist('removed')}` : ''}`;
     const where = (d: StatsDetector) => (d.kind === 'panel' ? ist('kindPanel') : d.place ?? ist('noPlace'));
     return out('key', this.countColumns<StatsDetector>([
-      { key: 'name', label: ist('cDetector'), kind: 'truncate', cellTitle: (d) => `${name(d)} · ${where(d)}`, render: (d) => cut(name(d)) },
-      { key: 'place', label: ist('cPlace'), kind: 'truncate', hideBelow: 'tablet', cellTitle: where, render: (d) => cut(where(d)) },
+      { key: 'name', label: ist('cDetector'), cellTitle: (d) => `${name(d)} · ${where(d)}${d.look ? ` · ${ist('lookChip')}` : ''}`,
+        render: (d) => html`${this.phone && d.look ? html`<span class="chip" data-tone="warn" role="img" aria-label=${ist('lookChip')} data-stats-look></span> ` : nothing}${cut(name(d))}` },
+      { key: 'place', label: ist('cPlace'), hideBelow: 'tablet', cellTitle: where, render: (d) => cut(where(d)) },
       { key: 'look', label: ist('cState'), kind: 'status', hideBelow: 'phone', render: (d) => (d.look ? html`<span class="chip" data-tone="warn" data-stats-look>${ist('lookChip')}</span>` : '') },
     ]), r.detectors, 'emptyDetectors');
   }
@@ -272,7 +282,7 @@ export class IncidentStatsView extends LitElement {
     return html`<div class="body" aria-busy=${this.reading ? 'true' : 'false'}>
       <div class="head"><sw-segmented size="sm" label=${ist('tabs')} .value=${this.tab} .options=${tabs}
         @change=${(e: CustomEvent<{ value: StatsTab }>) => { this.tab = e.detail.value; this.page = 1; }}></sw-segmented></div>
-      ${t.rows.length ? html`<sw-table ?dense=${!this.phone} bare keep-columns static-rows .columns=${t.columns} .rows=${p.rows} rowKey=${t.key} data-stats-table=${this.tab}
+      ${t.rows.length ? html`<sw-table bare keep-columns static-rows .columns=${t.columns} .rows=${p.rows} rowKey=${t.key} data-stats-table=${this.tab}
           .rowAttrs=${(row: Row) => ({ 'data-stats-row': String(row[t.key] ?? ''), ...(row.measured ? { 'data-measured': String(row.measured) } : {}) })}></sw-table>`
         : html`<sw-state-panel icon="list" state="empty" compact quiet heading=${ist(t.empty)} data-stats-empty></sw-state-panel>`}
       <div class="tail">${this.renderFoot(r)}

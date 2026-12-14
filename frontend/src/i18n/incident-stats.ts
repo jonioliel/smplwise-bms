@@ -41,12 +41,12 @@ const he = {
   // the figures
   kIncidents: 'אירועים',
   kFalse: 'אזעקות שווא',
-  kSeen: 'עד שמישהו הגיב',
-  kClose: 'עד שנסגר',
+  kSeen: 'עד שמישהו הגיב, בדרך כלל',
+  kClose: 'עד שנסגר, בדרך כלל',
   kUnclassified: 'נסגרו בלי סיווג',
   dOpen: '{n} פתוחים',
   dShare: '{share}% מהמסווגים',
-  dMeasured: 'בדרך כלל · נמדד ב־{n}',
+  dMeasured: 'נמדד ב־{n}',
   dUnseen: '{n} בלי תגובה',
   none: 'אין נתונים',
 

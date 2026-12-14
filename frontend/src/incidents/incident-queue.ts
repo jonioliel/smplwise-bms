@@ -96,7 +96,7 @@ export class IncidentQueue extends LitElement {
       { key: 'title', label: it('colIncident'), kind: 'truncate', cellTitle: (i) => [i.title, this.place(i)].filter(Boolean).join(' · '),
         render: (i) => html`<span class="t1" dir="auto">${i.title}</span><span class="t2" dir="auto">${this.place(i) || it('qNoPlace')}</span>` },
       { key: 'state', label: it('colState'), kind: 'status', render: (i) => html`<span class="chip" data-tone=${STATE_TONE[this.stateOf(i)]}>${it(STATE_KEY[this.stateOf(i)])}</span>` },
-      { key: 'time', label: it('colWait'), render: (i) => html`<span class="num">${this.time(i)}</span>` },
+      { key: 'time', label: it('colWait'), cellTitle: (i) => it(this.stateOf(i) === 'handled' ? 'qSinceTaken' : 'qSinceOpen'), render: (i) => html`<span class="num">${this.time(i)}</span>` },
       { key: 'handler', label: it('assignee'), kind: 'truncate', cellTitle: (i) => this.handler(i).text, render: (i) => {
         const h = this.handler(i);
         return html`<span dir="auto" style=${h.none ? 'color: var(--sw-warning-text)' : nothing}>${h.text}</span>`;

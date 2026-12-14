@@ -14,6 +14,7 @@ const view = (page: Page) => page.locator('sw-app investigate-incidents incident
 
 async function open(page: Page, w: number, h: number, o: Parameters<typeof installStats>[1] = {}, scheme = 'light') {
   await page.setViewportSize({ width: w, height: h });
+  await page.clock.setFixedTime(new Date('2027-01-18T10:00:00Z')); // the fake answer's day: the 30 days it holds end today
   const asked = await installStats(page, o);
   await page.goto(`/?design=a&skin=classic&scheme=${scheme}#/investigate/incidents?view=stats`);
   await expect(view(page).locator('[data-stats-advice]')).toBeVisible();
@@ -58,8 +59,7 @@ test('days nobody measured say so, and the foot says what makes the numbers part
   await v.locator('[data-stats-tab="time"]').click();
   const rows = v.locator('[data-stats-row]');
   await expect(rows.nth(0)).toHaveAttribute('data-measured', 'none');
-  await expect(rows.nth(0)).toContainText('לא נמדד');
-  await expect(rows.nth(0)).not.toContainText('0');
+  await expect(rows.nth(0).locator('td:not(:first-child)')).toHaveText(['לא נמדד', '–', '–', '–', '–']);
   await expect(rows.nth(2)).toContainText('(חלקי)');
   await expect(v.locator('[data-stats-warn]')).toHaveText(['המודול היה כבוי בחלק מהתקופה', 'אזעקה לא פותחת אירוע לבד, לכן נספרים רק אירועים שאנשים פתחו']);
 });
@@ -86,7 +86,6 @@ test('operators only when the server sent them', async ({ page }) => {
 });
 
 test('the question: a preset, a place, a range with its two days, a refusal keeps the answer', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2027-01-18T10:00:00Z'));
   const asked = await open(page, 1366, 768, { refuse: (q) => (q.get('from') === '2026-10-21' ? 'בתקופה הזו יש יותר מדי אירועים לדוח אחד.' : null) });
   const v = view(page);
   expect(asked).toEqual(['']);

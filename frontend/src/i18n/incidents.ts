@@ -116,6 +116,8 @@ const he = {
   qHandled: 'בטיפול',
   qNobody: 'אין מטפל',
   qNoPlace: 'ללא מיקום על המפה',
+  qSinceOpen: 'מאז שהאירוע נפתח',
+  qSinceTaken: 'מאז שמישהו לקח אותו לטיפול',
   urgHigh: 'דחיפות גבוהה',
   urgMedium: 'דחיפות בינונית',
   urgLow: 'דחיפות נמוכה',
