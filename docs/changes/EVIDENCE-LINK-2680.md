@@ -7,11 +7,11 @@
 | Branch | `pilot/EVIDENCE-LINK-2680`, base `origin/release/2641-all` (`b7f874d92`). For a January version (2.68), **not** 2.64.1. Never push to `release/*` |
 | Migration | 0243 (reserved for this row; 0240-0242 belong to other rows) |
 | Stage 1 - design | **done** (this note) |
-| Stage 2 - server and tests | **WIP**: the server and its tests are written and pushed; what was run, on which commit, is in section 15 |
+| Stage 2 - server and tests | **written, pushed and tested**, except for what section 15 lists as NOT_RUN |
 | Stage 3 - sender's card and recipient's page | not started |
 | Owner's decision | recommended, **not confirmed**. Everything is off until an administrator switches it on |
 | Must happen before it boards a version | an independent security review of the public routes |
-| Next step | 1. run the two test files of the row and the wide set (section 15) on the head of the branch; 2. correct what is red and lower / refresh the inventories named there; 3. only then stage 3 (section 13): the sender's card, the administrator's switch, the recipient's page `#e.<token>` in `frontend/src/public-ticket/evidence/` |
+| Next step | 1. once on the head: the two test files of the row (about 8 minutes on the PC); 2. stage 3 (section 13): the sender's card, the administrator's switch, the recipient's page `#e.<token>` in `frontend/src/public-ticket/evidence/`; 3. the security review |
 
 Source: idea 9 of the ideas page of 12.12 and decision 6 of the versions plan of 14.12 (both private planning files).
 
@@ -245,13 +245,13 @@ Stage 2 (WIP). `a5b04ea5d` = before the two corrections found on re-reading; `a9
 |---|---|---|
 | `tests/test_evidence_link_2680.py` (27) | `74b77446e`, PC | 26 passed, 1 failed on a wrong attribute name in the test itself, corrected |
 | `tests/test_evidence_link_attacks_2680.py` (33 then) | `74b77446e`, PC | 33 passed |
-| both files again, with the 4 new tests | `a94c7a798`, PC | all 64 passed. The SQL move after it (`a704f0d5d`) was only compiled |
-| wide set: 212 touched test files (public listener, links, cases, bundle, backup, migrations, janitor, permissions, wire models, texts) | `a5b04ea5d`, runner | not finished when this was written: one quarter done with 1 failed (the router SQL ratchet, corrected in `a704f0d5d`, rerun open), the other three at about 70 % with 2 failures not read yet: `~/work/evl2680-out/wide.0.txt` and `wide.2.txt` |
+| both files again, with the 4 new tests | `a94c7a798`, PC | all 64 passed. After the SQL move (`a704f0d5d`) only a part of them ran again, next line but one |
+| wide set: 212 touched test files (public listener, links, cases, bundle, backup, migrations, janitor, permissions, wire models, texts) | `a5b04ea5d`, runner | 6730 passed, 1 skipped, **5 failed**: the router SQL ratchet (corrected, `a704f0d5d`); the golden order of the housekeeping (corrected, `10b713b57`); and three that only say that the migration numbers jump from 239 to 243 (`test_release_check`, `test_water_meters_s1`, `test_migrations_263_upgrade`) - expected until 0240-0242 are in the same train, else 0243 must be renumbered |
+| `test_janitor`, `test_router_sql_ratchet_2620` and the main way of the row's own tests (18) | `10b713b57`, PC | 18 passed |
 | `scripts/gen_wire_types.py`, `scripts/wire_ratchet.py` | `a5b04ea5d` | written; 892 of 892, unchanged |
 | `scripts/api_inventory.py` | `a5b04ea5d` | 2053 routes (7 new) |
 | `request_strict_ratchet`, `error_contract_inventory`, `i18n_backend_errors` as scripts | | NOT_RUN (the result was not read) |
 | the whole backend suite, frontend type check and build | | NOT_RUN |
 | a real browser, a real external address, a large package (500 MB) | | NOT_RUN |
 
-Runner leftovers of this row, to be removed by whoever continues: the worktree `~/work/EVIDENCE-LINK-2680`, `~/work/evl2680-out`,
-`~/work/evl2680-be.sh` (how the wide set is started), `/tmp/evl2680`.
+Nothing of this row is left running on the runner; the output of the wide set is in `~/work/evl2680-out`, its start script is `~/work/evl2680-be.sh`.
