@@ -9,6 +9,8 @@ import json
 import logging
 import threading
 
+import pytest
+from conftest import as_user
 from evidence_link_world import API, CAMERA, MP4, PART, PUBLIC, T0, Device, gone, w  # noqa: F401 - w is the fixture
 
 from smplwise.services import evidence_links as E, evidence_package as pkg
@@ -342,6 +344,47 @@ def test_a_deactivated_sender_ends_the_link_at_once(w):
     assert w.detail(by_sam.id)["link"]["ended_reason"] == "user_inactive" and w.folders() == [kept.id]
     w.sql("UPDATE users SET active = 1 WHERE username = 'sam'")
     assert gone(d.look()), "an account that comes back does not bring the link back"
+
+
+@pytest.mark.parametrize("how", ["directory", "role", "deleted"])
+def test_a_sender_who_may_no_longer_share_ends_the_link_at_once(w, how):
+    """Disabled in the user directory only, the role taken away, the account deleted: each is enough, before any housekeeping."""
+    w.turn_on()
+    link = w.made(user="sam")
+    d = Device(w, link)
+    d.enter(link.code)
+    uid = w.rows("SELECT id FROM users WHERE username = 'sam'")[0]["id"]
+    if how == "directory":
+        w.sql("INSERT INTO ha_users(id, username, name, is_active, synced_at) VALUES (?, 'sam', 'sam', 0, '2026-01-01T00:00:00Z') "
+              "ON CONFLICT(id) DO UPDATE SET is_active = 0", uid)
+    elif how == "role":
+        w.sql("DELETE FROM bindings WHERE subject_id = ?", uid)
+    else:
+        w.sql("UPDATE users SET deleted_at = '2026-01-01T00:00:00Z' WHERE id = ?", uid)
+    assert gone(d.look()) and gone(d.start(0))
+    w.janitor()
+    assert w.rows("SELECT ended_reason FROM evidence_links") == [{"ended_reason": "user_inactive"}] and w.folders() == []
+
+
+def test_a_new_code_needs_the_cameras_of_the_package(w):
+    """A holder of cases.share who is denied one camera must not open its footage by asking for a new code to somebody else's link."""
+    w.turn_on()
+    link = w.made(w.clip)
+    uid = w.rows("SELECT id FROM users WHERE username = 'sam'")[0]["id"]
+    w.sql("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, created_at) "
+          "VALUES ('deny-cam', 'user', ?, 'operator', 'camera', ?, 'deny', 1, '2026-01-01T00:00:00Z')", uid, w.cam)
+    sam = as_user("sam")
+    r = w.c.post(f"{API}/cases/{w.case}/links/{link.id}/code", headers=sam)
+    assert r.status_code == 403, r.text
+    assert w.rows("SELECT code_state, code_failures FROM evidence_links") == [{"code_state": "active", "code_failures": 0}], "the old code still works"
+    # removing the item from the case afterwards does not open the way
+    assert w.c.delete(f"{API}/cases/{w.case}/items/{w.clip}").status_code in (200, 204)
+    assert w.c.post(f"{API}/cases/{w.case}/links/{link.id}/code", headers=sam).status_code == 403
+    # the log stays readable, without the name of a camera this reader may not see; and the link can be stopped
+    seen = w.c.get(f"{API}/cases/{w.case}/links/{link.id}", headers=sam)
+    assert seen.status_code == 200 and CAMERA not in seen.text and CAMERA in w.c.get(f"{API}/cases/{w.case}/links/{link.id}").text
+    assert w.c.post(f"{API}/cases/{w.case}/links/{link.id}/withdraw", headers=sam).status_code == 200
+    assert gone(Device(w, link).look())
 
 
 def test_deleting_the_investigation_file_ends_its_links(w):

@@ -28,6 +28,7 @@ CREATE TABLE evidence_links (
   size_bytes       INTEGER NOT NULL CHECK (size_bytes > 0),
   sha256           TEXT NOT NULL CHECK (length(sha256) = 64),
   sign_kid         TEXT NOT NULL DEFAULT '',
+  camera_ids       TEXT NOT NULL DEFAULT '[]',  -- whose footage is inside (JSON ids; "*" = imported, no camera here). Never sent outside
   code_id          TEXT NOT NULL,
   code_hash        TEXT NOT NULL,
   code_issued_at   TEXT NOT NULL,

@@ -11,7 +11,7 @@ model, services/evidence_package.py writes the package, services/tickets/public_
 * `POST /cases/{id}/links/{link}/withdraw`     end it for good
 
 Who: `cases.share` at the installation; to create, also the whole file (events.read and cases.manage on every item - the rule of every write
-to a case as a whole) and `video.export` on every camera in the package. While the switch is off the writes answer 409 `evidence_links_off`.
+to a case as a whole); to create or to issue a new code, `video.export` on every camera in the package. While the switch is off the writes answer 409 `evidence_links_off`.
 Read-only towards the building: nothing here reads a recorder, sends a message or calls a service."""
 from __future__ import annotations
 
@@ -178,18 +178,26 @@ def _text(value: str, field: str, limit: int, *, required: bool, lines: bool = F
     return s
 
 
-def _sources(settings: Settings, conn: sqlite3.Connection, principal: Principal, case_id: str, wanted: list[str]) -> list[pkg.Source]:
-    """The chosen items as files on this installation's disk, in the order of the case. Every camera needs `video.export` (an imported item, which
-    belongs to no camera here, needs it at the installation); an item without a preserved copy is refused, never left out silently."""
+def _require_footage(conn: sqlite3.Connection, principal: Principal, cameras: list[str]) -> None:
+    """Who opens a package to somebody - with a new link or with a new code to an old one - may export the footage of every camera in it (an
+    imported file belongs to no camera here: the installation)."""
+    for cam in sorted(set(cameras)):
+        if cam == svc.ALL_CAMERAS:
+            require(conn, principal, "video.export", INSTALLATION)
+        else:
+            require_camera(conn, principal, cam, "video.export")
+
+
+def _sources(settings: Settings, conn: sqlite3.Connection, principal: Principal, case_id: str, wanted: list[str]) -> tuple[list[pkg.Source], list[str]]:
+    """The chosen items as files on this installation's disk, in the order of the case, and the cameras they come from (`_require_footage`);
+    an item without a preserved copy is refused, never left out silently."""
     items, _hidden = _items(settings, conn, case_id, None, False)
     by_id = {i["id"]: i for i in items}
     if len(set(wanted)) != len(wanted) or any(i not in by_id for i in wanted):
         raise field_error("אחד הפריטים שנבחרו כבר לא בתיק. רענן ונסה שוב.", ["items"])
     chosen = [i for i in items if i["id"] in set(wanted)]
-    for cam in sorted({i["camera_id"] for i in chosen if i["camera_id"] and not i["imported"]}):
-        require_camera(conn, principal, cam, "video.export")
-    if any(i["imported"] or (i["kind"] != "note" and not i["camera_id"]) for i in chosen):
-        require(conn, principal, "video.export", INSTALLATION)
+    cameras = sorted({svc.ALL_CAMERAS if i["imported"] or not i["camera_id"] else i["camera_id"] for i in chosen if i["imported"] or i["kind"] != "note"})
+    _require_footage(conn, principal, cameras)
     out: list[pkg.Source] = []
     for i in chosen:
         if i["kind"] == "note":
@@ -206,7 +214,7 @@ def _sources(settings: Settings, conn: sqlite3.Connection, principal: Principal,
         event = i["event"] or {}
         out.append(pkg.Source("snapshot" if i["kind"] == "snapshot" else "clip", i["camera_name"], start, None if i["kind"] == "snapshot" else end, path, digest,
                               event.get("type"), event.get("occurred_at")))
-    return out
+    return out, cameras
 
 
 def _room(settings: Settings, conn: sqlite3.Connection, need: int) -> None:
@@ -234,7 +242,7 @@ def create_link(case_id: str, body: LinkIn, request: Request, principal: Princip
     if svc.open_count(conn, svc.now_utc()) >= svc.LIVE_MAX:
         raise _refuse("evidence_links_full")
     settings, cfg = settings_of(request), svc.load(conn)
-    sources = _sources(settings, conn, principal, case_id, body.items)
+    sources, cameras = _sources(settings, conn, principal, case_id, body.items)
     sizes = sum(s.path.stat().st_size for s in sources if s.path is not None and s.path.is_file())
     if sizes > cfg["max_mb"] * MB:
         raise _too_large(cfg["max_mb"])
@@ -258,8 +266,8 @@ def create_link(case_id: str, body: LinkIn, request: Request, principal: Princip
     try:
         _get(conn, case_id)  # the file may have been deleted, and the rights or the switch changed, while the package was written
         require(conn, principal, svc.PERMISSION, INSTALLATION)
-        r, code = svc.create(conn, link_id=link_id, case_id=case_id, package=package, recipient=recipient, title=title, message=message, hours=body.hours,
-                             downloads=body.downloads, actor=principal, now=svc.now_utc(), request_id=_rid(request))
+        r, code = svc.create(conn, link_id=link_id, case_id=case_id, package=package, camera_ids=cameras, recipient=recipient, title=title,
+                             message=message, hours=body.hours, downloads=body.downloads, actor=principal, now=svc.now_utc(), request_id=_rid(request))
         address = svc.url(conn, r)
     except svc.LinkRefused as e:
         pkg.remove(settings.data_dir, link_id)
@@ -276,13 +284,15 @@ def create_link(case_id: str, body: LinkIn, request: Request, principal: Princip
 @router.get("/cases/{case_id}/links/{link_id}", **wire(W.EvidenceLinkDetail))
 def one_link(case_id: str, link_id: LINK_ID, principal: Principal = Depends(current_principal_ro),
              conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """EVIDENCE-LINK-2680: one link - its files with their values and downloads, and its log, newest first (cases.share)."""
+    """EVIDENCE-LINK-2680: one link - its files with their values and downloads, and its log, newest first (cases.share). The camera names only
+    for a reader who may see the events of every camera in the package."""
     _may_share(conn, principal, case_id)
     r = _link(conn, case_id, link_id)
     rows = svc.files(conn, link_id)
     names = {f["position"]: f["name"] for f in rows}
+    seen = all(authorize(conn, principal, "events.read", INSTALLATION if c == svc.ALL_CAMERAS else ("camera", c)).allowed for c in svc.cameras(r))
     return {"link": _view(r, sum(int(f["downloads"]) for f in rows), svc.now_utc()),
-            "files": [{"file": f["position"], "kind": f["kind"], "name": f["name"], "camera": f["camera_name"], "from_at": f["from_at"], "to_at": f["to_at"],
+            "files": [{"file": f["position"], "kind": f["kind"], "name": f["name"], "camera": f["camera_name"] if seen else None, "from_at": f["from_at"], "to_at": f["to_at"],
                        "bytes": f["size_bytes"], "sha256": f["sha256"], "downloads": f["downloads"]} for f in rows],
             "events": [{"id": e["id"], "at": e["at"], "kind": e["kind"], "file": names.get(e["position"]), "device": e["device"], "name": e["name"], "detail": e["detail"]}
                        for e in svc.events(conn, link_id)]}
@@ -291,9 +301,10 @@ def one_link(case_id: str, link_id: LINK_ID, principal: Principal = Depends(curr
 @router.post("/cases/{case_id}/links/{link_id}/code", **wire(W.EvidenceLinkCreated))
 def new_code(case_id: str, link_id: LINK_ID, request: Request, principal: Principal = Depends(current_principal),
              conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """EVIDENCE-LINK-2680: a new access code, shown once; the old code and the device that used it end (cases.share; audited `case.link.code`)."""
+    """EVIDENCE-LINK-2680: a new access code, shown once; the old code and the device that used it end (cases.share, and video.export on
+    every camera in the package: a new code opens it; audited `case.link.code`)."""
     _may_share(conn, principal, case_id)
-    _link(conn, case_id, link_id)
+    _require_footage(conn, principal, svc.cameras(_link(conn, case_id, link_id)))
     try:
         r, code = svc.reissue_code(conn, link_id, actor=principal, now=svc.now_utc(), request_id=_rid(request))
         address = svc.url(conn, r)

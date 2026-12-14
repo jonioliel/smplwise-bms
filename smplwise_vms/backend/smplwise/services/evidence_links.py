@@ -6,11 +6,11 @@
     code       8 digits, shown to the sender once, stored as an HMAC under the module key. WRONG_MAX wrong codes in total and the code is dead
                (no timer). It works ONCE: the device that enters it gets a session value (256 random bits, only its sha256 is stored) in
                X-Ticket-Session; a new code ends that session
-    live       the switch is on, the link has not ended and not expired, its key is known, its case exists and its creator is an active user -
-               read from the database by EVERY request, so a withdrawal holds from the next request on
+    live       the switch is on, the link has not ended and not expired, its key is known, its case exists and its creator is an active user who
+               still holds `cases.share` - read from the database by EVERY request, so a withdrawal holds from the next request on
     download   `start_transfer` counts one download of a file (compare-and-set) and gives a transfer; every part of at most PART_BYTES spends the
                transfer's byte budget and checks the link again before a byte leaves
-    end        withdrawn by a person / expired / the case deleted / the creator deactivated / the module key replaced / the switch turned off.
+    end        withdrawn by a person / expired / the case deleted / the creator may no longer share / the module key replaced / the switch turned off.
                Never undone. The package file goes right away, the log stays until `audit.retention_days`
 
 Off by default (`evidence_links.enabled`). Nothing here logs, audits or returns a token, a code or a session value, except the one answer that
@@ -33,7 +33,9 @@ from typing import Any, Mapping
 from ..audit import audit
 from ..config import Settings
 from ..db import Database, get_setting, set_setting, unlocked
+from ..rbac import INSTALLATION, authorize
 from . import evidence_package as pkg
+from .notify_visibility import principal_of
 from .shift_handover import _BREAKS, _DROP  # what is not text (controls, bidi controls, invisible format characters)
 from .tickets import handler_links, links
 from .timeutil import iso_utc, parse_utc
@@ -43,6 +45,7 @@ UTC = dt.timezone.utc
 SWITCH = "evidence_links.enabled"
 SETTING_KEY = "evidence_links.settings"
 PERMISSION = "cases.share"
+ALL_CAMERAS = "*"
 TOKEN_DOMAIN = "evi"
 URL_MARK = "e."  # `#e.<token>`; '.' is not a base64url character, so it is never a service-request token
 HOURS_CHOICES = (24, 72, 168)
@@ -177,8 +180,22 @@ def _key(key_id: str) -> bytes | None:
         return None
 
 
-def _creator_active(conn: sqlite3.Connection, user_id: str) -> bool:
-    return conn.execute("SELECT 1 FROM users WHERE id = ? AND active = 1 AND deleted_at IS NULL", (user_id,)).fetchone() is not None
+def _creator_may(conn: sqlite3.Connection, user_id: str) -> bool:
+    """The sender is still an active account (on both sides: the one rule of services/active_users, which authorize() asks) and still holds
+    `cases.share`: a link never outlives the right to make it."""
+    if conn.execute("SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL", (user_id,)).fetchone() is None:
+        return False
+    who = principal_of(conn, user_id)
+    return who is not None and authorize(conn, who, PERMISSION, INSTALLATION).allowed
+
+
+def cameras(r: Mapping[str, Any]) -> list[str]:
+    """Whose footage is in the package (ALL_CAMERAS = an imported file, which belongs to no camera here)."""
+    try:
+        got = json.loads(r["camera_ids"])
+    except (ValueError, TypeError, KeyError):
+        got = None
+    return [x for x in got if isinstance(x, str)] if isinstance(got, list) else [ALL_CAMERAS]
 
 
 def expired(r: Mapping[str, Any], now: dt.datetime) -> bool:
@@ -191,7 +208,7 @@ def expired(r: Mapping[str, Any], now: dt.datetime) -> bool:
 def _live(conn: sqlite3.Connection, r: Mapping[str, Any] | None, now: dt.datetime) -> bool:
     if r is None or r["ended_at"] or r["purged_at"] or expired(r, now):
         return False
-    return (switch_on(conn) and _creator_active(conn, r["created_by"])
+    return (switch_on(conn) and _creator_may(conn, r["created_by"])
             and conn.execute("SELECT 1 FROM cases WHERE id = ?", (r["case_id"],)).fetchone() is not None and _key(r["key_id"]) is not None)
 
 
@@ -249,8 +266,8 @@ class LinkRefused(ValueError):
         self.code = code
 
 
-def create(conn: sqlite3.Connection, *, link_id: str, case_id: str, package: pkg.Package, recipient: str, title: str, message: str, hours: int,
-           downloads: int, actor: Any, now: dt.datetime, request_id: str | None = None) -> tuple[dict[str, Any], str]:
+def create(conn: sqlite3.Connection, *, link_id: str, case_id: str, package: pkg.Package, camera_ids: list[str], recipient: str, title: str, message: str,
+           hours: int, downloads: int, actor: Any, now: dt.datetime, request_id: str | None = None) -> tuple[dict[str, Any], str]:
     """Register a built package as a live link; returns (row, access code). The caller holds the write transaction."""
     from .tickets.keyring import KEYS
     from .tickets.module_key import ModuleKeyError
@@ -270,6 +287,7 @@ def create(conn: sqlite3.Connection, *, link_id: str, case_id: str, package: pkg
          "created_by": actor.user_id, "created_by_name": getattr(actor, "display_name", None) or actor.username, "created_at": at,
          "expires_at": iso_utc(now + dt.timedelta(hours=max(1, min(int(hours), HOURS_CEILING)))), "max_downloads": max(1, min(int(downloads), DOWNLOADS_RANGE[1])),
          "file_count": len(package.files) - 1, "size_bytes": package.size, "sha256": package.sha256, "sign_kid": package.kid,
+         "camera_ids": json.dumps(sorted(set(camera_ids))),
          "code_id": code_id, "code_hash": code_hash(key, link_id, code_id, code), "code_issued_at": at}
     conn.execute(f"INSERT INTO evidence_links({', '.join(r)}) VALUES ({', '.join('?' * len(r))})", tuple(r.values()))
     conn.executemany("INSERT INTO evidence_link_files(link_id, position, kind, name, media_type, camera_name, from_at, to_at, offset_bytes, size_bytes, sha256) "
@@ -456,7 +474,7 @@ def _reset_for_tests() -> None:
 
 
 def janitor(db: Database, settings: Settings, *, now: dt.datetime | None = None, force: bool = False) -> int:
-    """Every minute: links past their time, of a deactivated creator or of a case that is gone end; packages of ended links are deleted; rows
+    """Every minute: links past their time, of a creator who may no longer share or of a case that is gone end; packages of ended links are deleted; rows
     past `audit.retention_days` go; a folder no link names (a build the process did not survive) is removed. Reads first: no write lock when
     there is nothing to do."""
     t = time.monotonic()
@@ -477,7 +495,7 @@ def janitor(db: Database, settings: Settings, *, now: dt.datetime | None = None,
                 reasons[r["id"]] = "expired"
             elif conn.execute("SELECT 1 FROM cases WHERE id = ?", (r["case_id"],)).fetchone() is None:
                 reasons[r["id"]] = "case_deleted"
-            elif not _creator_active(conn, r["created_by"]):
+            elif not _creator_may(conn, r["created_by"]):
                 reasons[r["id"]] = "user_inactive"
         keep = int(setting_value(conn, "audit.retention_days") or 365)
         old = iso_utc(now - dt.timedelta(days=keep))
