@@ -326,13 +326,15 @@ def _merge_target(conn: sqlite3.Connection, floor_id: str | None, window_s: int,
 def open_incident(conn: sqlite3.Connection, *, source: str, title: str, floor_id: str | None = None, x: float | None = None, y: float | None = None,
                   anchor_id: str | None = None, source_ref: str | None = None, source_camera: str | None = None, actor: Principal | None = None,
                   request_id: str | None = None, event_label: str | None = None, incident_type: str | None = None,
-                  event_type: str | None = None, event_raw_type: str | None = None) -> tuple[sqlite3.Row, bool]:
+                  event_type: str | None = None, event_raw_type: str | None = None, detector: dict[str, str] | None = None) -> tuple[sqlite3.Row, bool]:
     """Open an incident - or, within the merge window, attach this trigger to the open incident of the same floor as a chain step.
     Returns (row, merged). Raises Disabled while the module is off. The caller has checked the permission (events.ack at the floor).
     ALARM-PROCEDURE-2660: a new incident gets its type (`incident_type` as chosen, else decided from the trigger) and, while procedures
     are on, the procedure of that type. A merged trigger keeps the steps ticked so far; when its type is MORE severe it raises the
     incident's type and appends that type's missing required steps (incident_procedures.raise_type, review M5). A fire or a panic
-    chosen by hand never disappears into an incident of another, more severe type: it opens its own incident."""
+    chosen by hand never disappears into an incident of another, more severe type: it opens its own incident.
+    ALARM-STATS-2670: `detector` (the alarm's zone, the event's sensor) is kept in the snapshot, so the statistics can name it later - the
+    title alone named it before, and a zone that is on no plan was lost. A merged trigger leaves the first detector."""
     from . import incident_procedures as procs
 
     if source not in SOURCES:
@@ -372,6 +374,10 @@ def open_incident(conn: sqlite3.Connection, *, source: str, title: str, floor_id
         "cameras": [{"camera_id": c["camera_id"], "name": names.get(c["camera_id"], c["camera_id"]), "relation": c["relation"]} for c in near["cameras"][:MAX_CAMERAS]],
         "doors": [{"entity_id": d["entity_id"], "name": d["name"] or d["entity_id"]} for d in doors],
     }
+    if detector is None and source == "event" and source_camera:
+        detector = {"kind": "camera", "id": source_camera, "name": names.get(source_camera, source_camera)}
+    if detector:
+        facts["detector"] = detector
     iid = new_id()
     conn.execute(
         """INSERT INTO incidents(id, status, source, source_ref, title, building_id, floor_id, anchor_id, x, y, zone, opened_at, opened_by, opened_by_user_id,
@@ -748,19 +754,27 @@ def on_ha_state(conn: sqlite3.Connection, old: dict[str, Any] | None, new: dict[
 
 
 def _open_from_alarm(conn: sqlite3.Connection, panel_id: str, new: dict[str, Any]) -> sqlite3.Row | None:
-    anchor, title = alarm_location(conn, panel_id, new)
+    anchor, title, detector = alarm_source(conn, panel_id, new)
     row, _merged = open_incident(conn, source="alarm", title=title, floor_id=anchor["floor_id"] if anchor else None, x=anchor["x"] if anchor else None,
                                  y=anchor["y"] if anchor else None, anchor_id=anchor["id"] if anchor else None, source_ref=panel_id, actor=None,
-                                 event_label="אזעקת פריצה")
+                                 event_label="אזעקת פריצה", detector=detector)
     return row
 
 
 def alarm_location(conn: sqlite3.Connection, panel_id: str, new: dict[str, Any] | None = None, *, lang: str = "he") -> tuple[sqlite3.Row | None, str]:
-    """(anchor, title) of an alarm panel's incident: the first open zone of the panel placed on a floor plan, else the panel's own anchor,
-    else none; the title names the zone (or the panel). Used by the automatic hook and by the alarm screen's manual button."""
+    """(anchor, title) of an alarm panel's incident (alarm_source without the detector)."""
+    anchor, title, _detector = alarm_source(conn, panel_id, new, lang=lang)
+    return anchor, title
+
+
+def alarm_source(conn: sqlite3.Connection, panel_id: str, new: dict[str, Any] | None = None, *, lang: str = "he") -> tuple[sqlite3.Row | None, str, dict[str, str]]:
+    """(anchor, title, detector) of an alarm panel's incident: the first open zone of the panel placed on a floor plan, else the panel's own
+    anchor, else none; the title names the zone (or the panel). The detector (ALARM-STATS-2670) is the zone the title names - also when it
+    is on no plan - or the panel itself when no zone was open. Used by the automatic hook and by the alarm screen's manual button."""
     from . import alarm as alarm_svc
 
     zone_name = None
+    zone_id = None
     anchor = None
     try:
         disc = alarm_svc.discover(conn)
@@ -770,9 +784,10 @@ def alarm_location(conn: sqlite3.Connection, panel_id: str, new: dict[str, Any] 
     for z in (panel or {}).get("zones") or []:
         if z.get("open"):
             a = anchor_of(conn, "ha_entity", z["entity_id"])
-            zone_name = zone_name or z.get("name")
+            if zone_id is None:
+                zone_id, zone_name = z["entity_id"], z.get("name")
             if a is not None:
-                anchor, zone_name = a, z.get("name")
+                anchor, zone_id, zone_name = a, z["entity_id"], z.get("name")
                 break
     if anchor is None:
         anchor = anchor_of(conn, "ha_entity", panel_id)
@@ -781,7 +796,8 @@ def alarm_location(conn: sqlite3.Connection, panel_id: str, new: dict[str, Any] 
     from . import default_names as dn  # I18N-EN-2490 (owner N53): the button's caller language; the automatic hook stays Hebrew
 
     title = dn.name("incident.burglary_at", lang, name=zone_name or pname)
-    return anchor, title
+    detector = {"kind": "sensor", "id": zone_id, "name": zone_name or zone_id} if zone_id else {"kind": "panel", "id": panel_id, "name": pname}
+    return anchor, title, detector
 
 
 def anchor_row(conn: sqlite3.Connection, anchor_id: str) -> sqlite3.Row | None:

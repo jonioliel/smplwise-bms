@@ -124,6 +124,7 @@ FAMILIES_D: dict[str, tuple[str, tuple[str, ...]]] = {
     "HomeV3": ("wire-home-v3.ts", ("home_v3",)),
     "HomeWallEvents": ("wire-home-wall-events.ts", ("home_wall_events",)),
     "Incidents": ("wire-incidents.ts", ("incidents",)),
+    "IncidentStats": ("wire-incident-stats.ts", ("incident_stats",)),  # ALARM-STATS-2670: the statistics of the live incidents
     "LocalPasskeys": ("wire-local-passkeys.ts", ("local_passkeys",)),
     "Me": ("wire-me.ts", ("me",)),
     "Media": ("wire-media.ts", ("media",)),

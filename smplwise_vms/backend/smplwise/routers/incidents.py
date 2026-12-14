@@ -7,7 +7,9 @@ settings card, where the switch itself is turned on).
 * `GET  /incidents/settings`              every setting + its bounds; `can_edit` = system.configure
 * `PUT  /incidents/settings`              system.configure; partial; every bound checked (422); audited `incident.settings` / `incident.module.*`
 * `GET  /incidents/summary`               open incidents this viewer may read (count, newest) - navigation only, no audit
-* `GET  /incidents?status=open|closed|all` the list (events.read at each incident's floor)
+* `GET  /incidents?status=open|closed|all` the list (events.read at each incident's floor). ALARM-STATS-2670: while
+                                          `incident.procedures.enabled` is on the open ones come as a queue - by urgency, then who waits
+                                          longest - with `queue` on each row and the counts beside the list (services/incident_queue.py)
 * `POST /incidents`                       open manually ({floor_id, x, y, title}) or from an event ({event_id}); events.ack at the floor / camera
 * `GET  /incidents/{id}`                  head + chain of handling (events.read at the floor)
 * `GET  /incidents/{id}/cameras`          the nearest cameras the caller may watch live (video.live per camera)
@@ -31,6 +33,7 @@ from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, require
 from ..services import default_names as dn
 from ..services import incident_procedures as procs
+from ..services import incident_queue as queue
 from ..services import incidents as svc
 from ..services import incidents_store as store
 from ..services.access import require_camera
@@ -109,12 +112,20 @@ def list_incidents(status: Literal["open", "closed", "all"] = "all", limit: int 
     _gate(conn)
     if not authorize(conn, principal, READ, INSTALLATION).allowed and not _reads_anywhere(conn, principal):
         require(conn, principal, READ, INSTALLATION)  # the audited 403: no events.read anywhere
-    rows = svc.visible(conn, principal, status=status, limit=limit)
     cfg = svc.read_settings(conn)
     lang = dn.lang_of(conn, principal)  # once for the list (ALARM-PROCEDURE-2660 review L7)
-    return {"incidents": [svc.serialize(conn, r, principal, with_chain=False, lang=lang) for r in rows], "retention_days": cfg["incidents.retention_days"],
+    items: list[dict[str, Any]]
+    extra: dict[str, Any] = {}
+    if cfg["incident.procedures.enabled"]:  # ALARM-STATS-2670: the open incidents as a queue; `limit` cuts the closed ones alone
+        opened = svc.visible(conn, principal, status="open", limit=svc.SUMMARY_MAX) if status != "closed" else []
+        items, extra["queue"] = queue.build(conn, principal, opened, lang)
+        rows = svc.visible(conn, principal, status="closed", limit=limit) if status != "open" else []
+    else:
+        items, rows = [], svc.visible(conn, principal, status=status, limit=limit)
+    items += [svc.serialize(conn, r, principal, with_chain=False, lang=lang) for r in rows]
+    return {"incidents": items, "retention_days": cfg["incidents.retention_days"],
             "can_open": _acks_anywhere(conn, principal), "can_configure": authorize(conn, principal, CONFIGURE, INSTALLATION).allowed,
-            "settings": {k: cfg[k] for k in ("incident.header_clock", "incident.red_dot", "incident.refresh_s", "incident.procedures.enabled")}}
+            "settings": {k: cfg[k] for k in ("incident.header_clock", "incident.red_dot", "incident.refresh_s", "incident.procedures.enabled")}, **extra}
 
 
 def _reads_anywhere(conn: sqlite3.Connection, principal: Principal) -> bool:
@@ -155,11 +166,15 @@ def open_incident(body: OpenIn, request: Request, principal: Principal = Depends
         else:
             require(conn, principal, ACK, INSTALLATION)
         anchor = svc.anchor_of(conn, "camera", ev["camera_id"]) if ev["camera_id"] else None
+        detector = None  # ALARM-STATS-2670: a sensor's event names the sensor; a camera's event its camera (svc.open_incident)
         if anchor is None and ev["source"] == "ha":
             import json
 
             eid = (json.loads(ev["details_json"] or "{}") or {}).get("entity_id")
             anchor = svc.anchor_of(conn, "ha_entity", eid) if eid else None
+            if eid and not ev["camera_id"]:
+                known = store.entity_name_row(conn, eid)
+                detector = {"kind": "sensor", "id": eid, "name": (known["name"] if known else None) or eid}
         label = dn.event_type(ev["type"], svc.EVENT_TYPE_HE.get(ev["type"], ev["type"]), lang)
         cam_name = svc._camera_names(conn).get(ev["camera_id"]) if ev["camera_id"] else None
         title = (body.title or "").strip() or (dn.name("incident.event_at", lang, label=label, camera=cam_name) if cam_name else label)
@@ -168,7 +183,7 @@ def open_incident(body: OpenIn, request: Request, principal: Principal = Depends
                                             y=anchor["y"] if anchor else None, anchor_id=anchor["id"] if anchor else None, source_ref=ev["id"],
                                             source_camera=ev["camera_id"], actor=principal, request_id=_rid(request), event_label=label,
                                             incident_type=body.incident_type, event_type=ev["type"],
-                                            event_raw_type=ev["raw_type"])
+                                            event_raw_type=ev["raw_type"], detector=detector)
         except svc.Disabled:
             raise _off() from None
     elif body.anchor_id:
@@ -190,13 +205,13 @@ def open_incident(body: OpenIn, request: Request, principal: Principal = Depends
     elif body.alarm_panel:
         if store.live_entity_row(conn, body.alarm_panel) is None:
             raise ApiError(404, "not_found", "לוח האזעקה לא נמצא.")
-        anchor, title = svc.alarm_location(conn, body.alarm_panel, lang=lang)
+        anchor, title, detector = svc.alarm_source(conn, body.alarm_panel, lang=lang)
         require(conn, principal, ACK, ("floor", anchor["floor_id"]) if anchor else INSTALLATION)
         try:
             row, merged = svc.open_incident(conn, source="alarm", title=(body.title or "").strip() or title, floor_id=anchor["floor_id"] if anchor else None,
                                             x=anchor["x"] if anchor else None, y=anchor["y"] if anchor else None, anchor_id=anchor["id"] if anchor else None,
                                             source_ref=body.alarm_panel, actor=principal, request_id=_rid(request), event_label=dn.name("incident.burglary", lang),
-                                            incident_type=body.incident_type)
+                                            incident_type=body.incident_type, detector=detector)
         except svc.Disabled:
             raise _off() from None
     else:
