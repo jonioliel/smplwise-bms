@@ -161,6 +161,10 @@ const NOT_IN_ENTRY = [
   'components/sw-bridge-key-banner.ts',
   'tickets/model.ts', // the shell reads isTicketId from tickets/ticket-id.ts
   'tickets/text.ts',
+  // ALARM-FOLLOWUPS-2641 (docs/changes/ALARM-FOLLOWUPS-2641.md): the live event mode - the shell keeps incidents/store.ts alone
+  'api/incidents.ts', // the pages' calls and the demo data
+  'i18n/incidents.ts', // its words (the pill's are in i18n/msg/shell.ts)
+  'incidents/jump.ts', // the station's automatic jump (incidents/store.ts fetches it as soon as the module is on)
 ];
 for (const m of NOT_IN_ENTRY) {
   const f = path.join(ROOT, ...m.split('/'));

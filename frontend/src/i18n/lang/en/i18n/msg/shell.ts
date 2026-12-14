@@ -164,6 +164,11 @@ export const en = {
   'הצג שוב את ההתראה': 'Show the notice again',
   'אופציונלי': 'Optional',
 
+  // sw-app.ts: the incident pill beside the corner and the red dot on the security icon (ALARM-FOLLOWUPS-2641)
+  'אירוע פעיל': 'Active incident',
+  '{n} אירועים פעילים': '{n} active incidents',
+  'אירוע פעיל - {title}': 'Active incident - {title}',
+  'אירוע חדש · מעבר': 'New incident · Go',
   // sw-app.ts: the system status, search, gates, banners and the navigation frame
   'מערכת תקינה': 'System OK',
   'יש מה לבדוק': 'Something to check',

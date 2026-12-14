@@ -1,5 +1,7 @@
 /**
- * CR-LIVEEVENT100: the words of the live event mode (the page "אירוע חי", its settings card, the shell's pill and the entry buttons).
+ * CR-LIVEEVENT100: the words of the live event mode (the page "אירוע חי", its settings card and the entry buttons).
+ * ALARM-FOLLOWUPS-2641: read by on-demand screens only, so it stays out of the entry chunk (scripts/lazy-tags-check.mjs); what the shell
+ * itself says about an incident - the pill, the red dot - is in i18n/msg/shell.ts.
  * Hebrew first; English follows the document language (a missing key falls back to the Hebrew). `{n}` placeholders are filled by
  * `it(key, { n })`. Operator screens never name the home platform.
  */
@@ -10,11 +12,6 @@ import { packTable, withEntries } from './lang-packs';
 const he = {
   tab: NAV_IT.he.tab,
   pageTitle: 'אירוע חי',
-  activePill: 'אירוע פעיל',
-  activePillN: '{n} אירועים פעילים',
-  activeAria: 'אירוע פעיל - {title}',
-  jumpPill: 'אירוע חדש · מעבר',
-  railDot: 'אירוע פעיל',
   statusOpen: 'פעיל',
   statusClosed: 'נסגר',
   openedBy: 'נפתח {t} על ידי {who}',

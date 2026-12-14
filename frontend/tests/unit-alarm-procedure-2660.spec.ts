@@ -5,7 +5,7 @@ import {
 } from '../src/api/incidents';
 import { CLS_KEY, IT_KEYS, IT_TABLES, PROC_CONTACT_KEY, PROC_TYPE_KEY, it as itText, itn, procStepKey } from '../src/i18n/incidents';
 import { PROC_PAGE, draftProblem, procedurePage, telHref, toDraft } from '../src/incidents/procedure-logic';
-import { JUMP_RETRY_MS, JUMP_SETTLE_MS, JUMP_START, decideJump, isFormControl, noteSummary, type JumpState } from '../src/incidents/store';
+import { JUMP_RETRY_MS, JUMP_SETTLE_MS, JUMP_START, decideJump, isFormControl, noteSummary, type JumpState } from '../src/incidents/jump';
 import { callScreenUp, onCallScreenChange, setCallScreenUp } from '../src/components/call-presence';
 
 // ALARM-PROCEDURE-2660 (node-only): the operator's procedure on the page side - the words, the editor's rules, the station's automatic
@@ -105,7 +105,6 @@ test('the call screen signal tells its watchers once per change (re-review RM3)'
   setCallScreenUp(false);
   expect(n).toBe(2);
   expect(JUMP_SETTLE_MS).toBeLessThan(JUMP_RETRY_MS); // a blocker that ends is followed by a jump within a second
-  expect(itText('jumpPill')).toBe('אירוע חדש · מעבר');
 });
 
 test('the station is busy while focus is in any form control (review M2)', () => {
