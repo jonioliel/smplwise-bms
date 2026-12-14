@@ -58,7 +58,8 @@
     "id": "nvr",
     "label": "NVR (Hikvision ISAPI)",
     "meta": [
-     "configured"
+     "configured",
+     "unchecked"
     ],
     "status": "warn"
    },
@@ -67,7 +68,8 @@
     "id": "go2rtc",
     "label": "go2rtc (מדיה)",
     "meta": [
-     "configured"
+     "configured",
+     "unchecked"
     ],
     "status": "warn"
    },
@@ -271,7 +273,10 @@
     "id": "nvr",
     "label": "NVR (Hikvision ISAPI)",
     "meta": [
-     "configured"
+     "configured",
+     "recorder_id",
+     "recorder_name",
+     "video"
     ],
     "status": "error"
    },

@@ -6,7 +6,7 @@ Three parts, one answer (`GET /health/modules`, system.configure; routers/health
 * **Modules.** The health report (services/health_report.py, T033) already has one check per subsystem; here those checks are grouped by
   the product module they belong to (`MODULES`), and every module adds the state of its own background workers (alive / stopped / not
   started) and "active since": when this process started the module's work (`BOOT.started(module)` in main.py), or - for a module
-  switched on later - when a worker of it was first seen running here. The report is built with `probe=False` (cached device probes,
+  switched on later - when a worker of it was first seen running here. The report is built with `probe=False` (the last known device states,
   never a new NVR / go2rtc call) unless the reader asks for a fresh check.
 * **Start-up times.** `BOOT` times the phases of this start (migrations, repairs, connection overlay, routes, the start-up handler,
   the start-up discovery and the warm-up steps). The ones still running are "what is loading now"; the finished ones, slowest first, are
@@ -45,7 +45,7 @@ FRESH_MIN_S = 30.0  # review fix (Fable 09.12): `fresh=1` (new device probes + a
 SLOWEST_MAX = 8
 
 # module id -> the health-report check ids it owns. A check id not listed (a future check) goes to "core"; a recorder's clock check
-# (`recorder_time_<id>`) goes to "video".
+# (`recorder_time_<id>`) and a recorder that does not answer (`recorder_api_<id>`) go to "video".
 MODULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("core", ("db", "storage", "backups", "process_restarts", "secret_options")),
     ("video", ("nvr", "go2rtc", "video_webrtc", "video_colour", "discovery", "thumbnails", "exports", "sessions", "self_heal")),
@@ -271,7 +271,7 @@ _ORDER = {"error": 3, "warn": 2, "ok": 1, "off": 0}
 
 
 def module_of(check_id: str) -> str:
-    if check_id.startswith("recorder_time_"):
+    if check_id.startswith(("recorder_time_", "recorder_api_")):
         return "video"
     for mid, ids in MODULES:
         if check_id in ids:
@@ -289,8 +289,11 @@ def modules_view(checks: list[dict[str, Any]], conn: sqlite3.Connection | None, 
     now = _now() if now is None else now
     by_module: dict[str, list[dict[str, Any]]] = {m: [] for m in MODULE_IDS}
     for c in checks:
-        by_module[module_of(str(c.get("id") or ""))].append({"id": c.get("id"), "label": c.get("label"), "status": c.get("status"),
-                                                             "level": level_of(c.get("status")), "detail": c.get("detail")})
+        # RECORDER-DOWN-2641: this page never probes, so a device nothing has asked yet (`unchecked`) is shown as not known and judges
+        # no module - "not checked in this request" counted as a warning and kept the video module orange for good
+        status = "unknown" if (c.get("meta") or {}).get("unchecked") else c.get("status")
+        by_module[module_of(str(c.get("id") or ""))].append({"id": c.get("id"), "label": c.get("label"), "status": status,
+                                                             "level": level_of(status), "detail": c.get("detail")})
     out: list[dict[str, Any]] = []
     with BOOT._lock:
         marks = dict(BOOT.marks)

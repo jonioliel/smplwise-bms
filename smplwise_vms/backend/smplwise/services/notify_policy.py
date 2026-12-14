@@ -68,7 +68,7 @@ SOURCES: tuple[Source, ...] = (
     _s("alarm.state", "דריכה וניטרול של האזעקה", "doors", "info", "מצב האזעקה השתנה", "{name}: {state}.", window_s=60, push=False, enabled=False, subject="alarm_panel", resolves=False),
     # ---- faults
     _s("camera.offline", "מצלמה לא זמינה", "device_faults", "alert", "מצלמה לא זמינה", "{name} לא עונה למקליט.", after_s=120, subject="camera", resolve_text="המצלמה חזרה"),
-    _s("nvr.offline", "מקליט לא זמין", "device_faults", "critical", "המקליט לא זמין", "אין תקשורת עם המקליט.", after_s=120, who="managers", email=True, subject="system", resolve_notice=True, resolve_text="המקליט חזר"),
+    _s("nvr.offline", "מקליט לא זמין", "device_faults", "critical", "המקליט לא זמין", "{name}: אין תקשורת.", after_s=120, who="managers", email=True, subject="system", resolve_notice=True, resolve_text="המקליט חזר"),
     _s("nvr.storage", "אחסון המקליט", "device_faults", "critical", "תקלת אחסון במקליט", "{name}.", who="managers", email=True, subject="system", resolve_notice=True, resolve_text="האחסון תקין"),
     # CR-026 recorder health (services/recorder_health.py): per recorder; camera connectivity stays `camera.offline`
     _s("recorder.unreachable", "מקליט לא עונה", "device_faults", "critical", "מקליט לא עונה", "{name}: {detail}.", after_s=120, who="managers", email=True, subject="system", resolve_notice=True, resolve_text="המקליט חזר לענות"),

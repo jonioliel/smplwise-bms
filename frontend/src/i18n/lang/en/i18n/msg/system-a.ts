@@ -1742,7 +1742,7 @@ export const en = {
   '{n} שניות (מומלץ)': '{n} seconds (recommended)',
   // FIX-2632-REVIEW: the manual stream sync names the recorders it left unbuilt; "write every stream again"
   '{summary} · לא עודכנו: {failed}': '{summary} · not updated: {failed}',
-  'הסנכרון לא עדכן את כל הזרמים — {failed}. בדקו את חיבור המקליט; הזרמים הקיימים ממשיכים לפעול.': 'The sync did not update every stream — {failed}. Check the recorder connection; the existing streams keep working.',
+  'הסנכרון לא עדכן את כל הזרמים — {failed}. בדקו את חיבור המקליט. הכתובות הקיימות נשארו כפי שהן.': 'The sync did not update every stream — {failed}. Check the recorder connection. The existing addresses were left as they are.',
   'כתיבה מחדש של כל הזרמים': 'Write every stream again',
   'כתיבה מחדש': 'Write again',
   'כל זרמי הווידאו של המצלמות ייכתבו מחדש בשרת הווידאו, גם אם נראה שלא השתנו. כל מי שצופה כעת יתנתק לרגע ויתחבר מחדש. להמשיך?': 'Every camera video stream will be written again on the video server, even if it looks unchanged. Everyone watching now is disconnected for a moment and reconnects. Continue?',

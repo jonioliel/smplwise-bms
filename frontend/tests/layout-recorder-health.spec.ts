@@ -29,8 +29,13 @@ const CARDS = [
     recording: { state: 'warn', recording: 3, watched: 6, stopped: [{ channel: 2, name: 'כניסה ראשית לחניון התחתון' }, { channel: 3, name: 'רמפה' }, { channel: 4, name: 'מעלית' }], exception: [] },
     channels: { state: 'warn', total: 8, connected: 6, disconnected: [{ channel: 7, name: 'גג' }, { channel: 8, name: 'מחסן' }] },
     clock: { state: 'warn', drift_s: -340 }, certificate: { state: 'warn', days_left: 9 } },
-  { id: 'nvr-3', name: 'מקליט משרדים', status: 'error', checked_at: '2026-10-04T08:00:00Z', detail_supported: true, api: { state: 'error', latency_ms: null, text: 'אין תקשורת' },
+  { id: 'nvr-3', name: 'מקליט משרדים', status: 'error', checked_at: '2026-10-04T08:00:00Z', detail_supported: true, api: { state: 'error', latency_ms: null, error: 'source_unavailable', down: true, since: '2026-10-04T05:00:00Z',
+    text: 'המקליט מנותק: אין ממנו וידאו חי, וייתכן שהוא לא מקליט. יש לבדוק באתר את החשמל ואת הרשת' },
     disks: ok('unknown'), recording: ok('unknown'), channels: ok('unknown'), clock: ok('unknown'), certificate: null },
+  // RECORDER-DOWN-2641: its API is silent, its own video was checked and plays
+  { id: 'nvr-6', name: 'מקליט לובי', status: 'warn', checked_at: '2026-10-04T08:00:00Z', detail_supported: false, api: { state: 'warn', latency_ms: null, error: 'source_timeout', degraded: true, since: '2026-10-04T07:40:00Z',
+    text: 'המקליט לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל. אם הוא מקליט יהיה אפשר לדעת רק כשיחזור לענות' },
+    disks: ok('off'), recording: ok('off'), channels: ok('off'), clock: ok('off'), certificate: ok('off') },
   { id: 'nvr-4', name: 'Hikvision', vendor: 'hikvision', status: 'warn', checked_at: '2026-10-04T08:00:00Z', detail_supported: true, api: { state: 'ok', latency_ms: 90 },
     disks: { state: 'ok', items: [{ ref: '2', state: 'ok', text: 'תקין', total_mb: 1907729, free_mb: 0 }], free_pct: 0, full: true, fill_days: null, alarms: [] },
     recording: { state: 'ok', recording: 5, watched: 9, stopped: [], exception: [], continuous: false, expected: 1 },
@@ -46,7 +51,7 @@ const CAMERAS = [
   { id: 'cam-e', name: 'חצר אחורית', recorder_id: 'nvr-4', channel: 6 },
   { id: 'cam-x', name: 'ללא פירוט', recorder_id: 'nvr-5', channel: 1 },
 ];
-const RANGES = { interval_s: [60, 30, 900], latency_ms: [1500, 200, 10000], recording_gap_min: [30, 5, 1440], clock_drift_s: [60, 5, 3600], disk_fill_days: [0, 0, 60], cert_days: [30, 1, 365], recover_s: [120, 0, 3600] };
+const RANGES = { interval_s: [60, 30, 900], latency_ms: [1500, 200, 10000], recording_gap_min: [30, 5, 1440], clock_drift_s: [60, 5, 3600], disk_fill_days: [0, 0, 60], cert_days: [30, 1, 365], recover_s: [120, 0, 3600], offline_after_min: [5, 2, 60] };
 const VALUES = { ...Object.fromEntries(Object.entries(RANGES).map(([k, v]) => [k, v[0]])), continuous_recorders: ['nvr-2'], camera_recording: { 'cam-d': 'continuous' } };
 const RANGE_ANSWER = Object.fromEntries(Object.entries(RANGES).map(([k, v]) => [k, { default: v[0], min: v[1], max: v[2] }]));
 let saved: Record<string, unknown>[] = [];
@@ -99,7 +104,8 @@ test.describe('recorder health layout guard', () => {
         await page.waitForSelector('sw-app system-diagnostics recorder-health-panel [data-rh-settings]', { timeout: 20_000 });
         await page.evaluate(() => document.fonts.ready);
         const panel = page.locator('recorder-health-panel');
-        await expect(panel.locator('[data-rh-card]')).toHaveCount(5);
+        await expect(panel.locator('[data-rh-card]')).toHaveCount(6);
+        await expect(panel.locator('[data-rh-verdict]')).toHaveCount(2); // RECORDER-DOWN-2641: the disconnected and the silent recorder
         await expect(panel.locator('[data-rh-card="nvr-5"] [data-rh-row]')).toHaveCount(1); // reachability only
         await expect(panel.locator('[data-rh-card="nvr-4"] [data-rh-row]')).toHaveCount(5); // NN6H: Hikvision detail, no certificate
         await expect(panel.locator('[data-rh-card="nvr-1"] [data-rh-row]')).toHaveCount(6);

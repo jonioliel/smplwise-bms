@@ -252,6 +252,9 @@ def test_api_down_is_announced_and_keeps_the_detail_alerts_open(w, settings, fak
     fake.down = True
     step(w, settings, fake, seconds=30)
     step(w, settings, fake, seconds=130)
+    step(w, settings, fake, seconds=130)
+    assert w.rows("recorder.unreachable") == [], "RECORDER-DOWN-2641: under five minutes is a hiccup, not an outage"
+    step(w, settings, fake, seconds=60)
     n = w.one("recorder.unreachable")
     assert (n["severity"], n["subject_id"]) == ("critical", "nvr-1") and "אין תקשורת" in n["body"]
     step(w, settings, fake, seconds=300)
@@ -299,12 +302,13 @@ def test_certificate_expiry_is_announced(w, settings, fake, monkeypatch):
 def test_the_primary_unreachable_is_not_told_twice_when_nvr_offline_is_open(w, settings, fake):
     w.emit("nvr.offline", "system", "nvr", params={"name": "המקליט"})
     fake.down = True
-    for advance in (0, 130):  # the recorder pass alone (the full tick would judge nvr.offline from this test's healthy summary)
+    for advance in (0, 130, 130, 130):  # past the grace period; the recorder pass alone (the full tick would judge nvr.offline from this test's healthy summary)
         w.clock.advance(seconds=advance)
         poll(w, settings, fake)
         with w.db.connection() as conn:
             rh.tick(conn, w.clock.now)
-    assert w.rows("recorder.unreachable") == []
+            settled = rh.outage(conn, "nvr-1")["settled"]
+    assert settled and w.rows("recorder.unreachable") == []
     assert w.one("nvr.offline")["state"] != "resolved"
 
 

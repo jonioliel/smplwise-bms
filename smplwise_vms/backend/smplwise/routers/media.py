@@ -618,10 +618,16 @@ async def _live_relay(
     from ..services.live_diag import LiveDiag
 
     diag = LiveDiag()
+    # HEALTH-WARN-2620 / RECORDER-DOWN-2641: does this recorder's video play? Proven by the frames this session receives, when it
+    # receives them - not by go2rtc's answer, and not by the moment the viewer leaves (services/video_evidence.py)
+    from ..services.video_evidence import SessionWatch
+
+    video_watch = SessionWatch(name)
 
     def on_down(n: int) -> None:
         session.bytes_down += n
         diag.down_bytes()
+        video_watch.media()
 
     started = [False]
 
@@ -680,15 +686,8 @@ async def _live_relay(
         if diag_details.get("upstream_error"):
             log.warning("live session %s (%s %s): go2rtc error %s: %s", session.id, resource_type, _tail(resource_id), diag_details["upstream_error"],
                         diag_details.get("upstream_error_text", ""))
-        # HEALTH-WARN-2620: did this recorder's video play? (services/video_evidence.py; a recorder problem is blocking only when it
-        # does not). A session closed before go2rtc answered says nothing either way.
         with contextlib.suppress(Exception):
-            from ..services import video_evidence
-
-            if diag_details.get("upstream_error") or reason == "upstream_failure":
-                video_evidence.record(name, ok=False)
-            elif diag.transport:
-                video_evidence.record(name, ok=True)
+            video_watch.ended(failed=bool(diag_details.get("upstream_error")) or reason == "upstream_failure")
         # COLOR-FOLLOWUP-2621 (M1): a recorder camera stream built WITH the colour filter that never started for this socket is the
         # codec guard's cold-start evidence (services/colour_evidence.note_session: the next build leaves the filter out)
         with contextlib.suppress(Exception):

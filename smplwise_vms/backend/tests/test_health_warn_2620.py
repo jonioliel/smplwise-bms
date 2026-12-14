@@ -97,9 +97,9 @@ def test_a_push_recorder_whose_api_does_not_answer_is_a_warning_not_a_banner(set
     assert body["status"] == "warn" and body["level"] == "warning" and body["banner_warnings"] is False
     assert items["nvr_api"]["status"] == "warn" and items["nvr_api"]["level"] == "warning"
     assert items["nvr_push"]["status"] == "warn" and items["discovery"]["status"] == "warn"
-    # the wording says plainly what still works
-    assert localize(items["nvr_api"]["label"], "he") == "המקליט לא עונה לשאילתות – וידאו חי והקלטות אמורים להמשיך לעבוד"
-    assert localize(items["nvr_api"]["label"], "en").startswith("The recorder does not answer queries")
+    # RECORDER-DOWN-2641: the wording names the recorder and says what is known; nothing here proved that video or recordings work
+    assert localize(items["nvr_api"]["label"], "he") == "NVR: המקליט לא עונה לשאילתות, ועדיין לא ידוע אם הווידאו שלו פועל"
+    assert localize(items["nvr_api"]["label"], "en").startswith("NVR: the recorder does not answer queries")
     assert "משתמשים ברשימת המצלמות הקיימת" in localize(items["discovery"]["label"], "he")
     assert all(i["level"] == health_levels.level_of(i["status"]) for i in body["items"])
 
@@ -113,7 +113,7 @@ def test_the_report_cards_are_orange_and_the_alert_stream_is_not_in_use(settings
     nvr = checks["nvr"]
     assert nvr["label"] == "NVR (Provision-ISR)" and nvr["status"] == "warn" and nvr["level"] == "warning"
     assert nvr["meta"]["degraded"] is True and nvr["meta"]["video"] == "unknown" and nvr["meta"]["reason"] == REASON
-    assert localize(nvr["detail"], "he").startswith("המקליט לא עונה לשאילתות") and REASON in localize(nvr["detail"], "he")
+    assert localize(nvr["detail"], "he").startswith("NVR: המקליט לא עונה לשאילתות") and REASON in localize(nvr["detail"], "he")
     ing = checks["events_ingest"]
     assert ing["status"] == "warn" and ing["meta"]["events"] == "push" and ing["meta"]["push_help"] is True
     assert localize(ing["detail"], "he").startswith("לא בשימוש – אירועים בדחיפה")
@@ -146,13 +146,13 @@ def test_a_push_only_recorder_not_set_to_push_is_a_warning_with_the_help(setting
     assert ing["status"] == "warn" and ing["meta"]["push_help"] is True and "לא הופעלה" in localize(ing["detail"], "he")
 
 
-def test_live_video_seen_lately_says_it_works_as_usual(settings, api_down):
+def test_live_video_seen_lately_says_its_video_works_and_nothing_about_recordings(settings, api_down):
     s = _provision(settings)
     db = _db(settings)
     _cameras(db, 2)
     video_evidence.record("smplwise_nvr-1_ch2_sub", ok=True)
     items = {i["id"]: i for i in _summary(s, db)["items"]}
-    assert localize(items["nvr_api"]["label"], "he") == "המקליט לא עונה לשאילתות – וידאו חי והקלטות עובדים כרגיל"
+    assert localize(items["nvr_api"]["label"], "he") == "NVR: המקליט לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל; לא ידוע אם הוא מקליט"
 
 
 # ------------------------------------------------------------------------------------------------ what stays blocking
@@ -197,7 +197,7 @@ def test_a_hikvision_recorder_needs_a_recent_live_session_to_be_a_warning(settin
     video_evidence.record("smplwise_nvr-1_ch1_sub", ok=True)
     items = {i["id"]: i for i in _summary(s, db)["items"]}
     assert "nvr" not in items and items["nvr_api"]["status"] == "warn"
-    assert localize(items["nvr_api"]["label"], "he").endswith("וידאו חי והקלטות עובדים כרגיל")
+    assert localize(items["nvr_api"]["label"], "he").endswith("הווידאו החי שלו נבדק ופועל; לא ידוע אם הוא מקליט")
 
 
 def test_a_silent_push_path_alone_is_a_warning(settings, api_down):
@@ -323,6 +323,6 @@ def test_the_recorder_card_api_row_is_a_warning_while_the_video_plays(settings):
     th = {k: (v[0] if isinstance(v, tuple) else v) for k, v in th.items()}
     view = recorder_health._recorder_view(st, th, time.time(), {}, "NVR", judge=lambda _rid: {"blocking": False, "video": "ok"})
     assert view["api"]["state"] == "warn" and view["api"]["degraded"] is True and view["status"] == "warn"
-    assert localize(view["api"]["text"], "he") == "המקליט לא עונה לשאילתות – וידאו חי והקלטות עובדים כרגיל"
+    assert "הווידאו החי שלו נבדק ופועל" in localize(view["api"]["text"], "he") and "כרגיל" not in localize(view["api"]["text"], "he")
     blocked = recorder_health._recorder_view(st, th, time.time(), {}, "NVR", judge=lambda _rid: {"blocking": True, "video": "failed"})
     assert blocked["api"]["state"] == "error" and blocked["status"] == "error"

@@ -69,7 +69,8 @@ export async function exportLogs(minutes: LogExportMinutes, minLevel: LogExportL
 export interface HealthSummary {
   status: CheckStatus;
   level?: HealthLevel;
-  /** RECORDER-ALERT-LINK-2630: `recorder_id` / `recorder_name` on the `nvr_push` item only - the recorder whose push-setup steps the alert opens. */
+  /** `recorder_id` / `recorder_name`: the recorder an item is about (`nvr_push`, whose push-setup steps the alert opens: RECORDER-ALERT-LINK-2630;
+   * `nvr`, `nvr_api`, `nvr_down_<id>`, `nvr_api_<id>`, `stream_sync_<id>`: RECORDER-DOWN-2641). */
   items: { id: string; status: CheckStatus; level?: HealthLevel; label: string; recorder_id?: string; recorder_name?: string }[];
   checked_at: string;
   version: string;

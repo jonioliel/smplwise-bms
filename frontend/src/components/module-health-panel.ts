@@ -305,7 +305,7 @@ export class ModuleHealthPanel extends LitElement {
         ${m.on === false ? html`<span class="muted">${mht('switchedOff')}</span>` : nothing}
       </div>
       <h4>${mht('checksTitle')}</h4>
-      ${m.checks.length ? html`<ul class="rows">${m.checks.map((c) => html`<li class="row" data-module-check=${c.id}><span class="name">${c.label}</span><sw-badge kind=${STATUS_KIND[asStatus(c.status)]} label=${STATUS_LABEL[asStatus(c.status)]}></sw-badge>${c.detail ? html`<span class="detail">${c.detail}</span>` : nothing}</li>`)}</ul>`
+      ${m.checks.length ? html`<ul class="rows">${m.checks.map((c) => html`<li class="row" data-module-check=${c.id}><span class="name">${c.label}</span><sw-badge kind=${STATUS_KIND[asStatus(c.status)]} label=${c.status === 'unknown' ? mht('notKnown') : STATUS_LABEL[asStatus(c.status)]}></sw-badge>${c.detail ? html`<span class="detail">${c.detail}</span>` : nothing}</li>`)}</ul>`
         : html`<div class="muted">${mht('noChecks')}</div>`}
       ${m.workers.length ? html`<h4>${mht('workersTitle')}</h4>
         <ul class="rows">${m.workers.map((w) => html`<li class="row" data-module-worker=${w.id} data-state=${w.state}><span class="name">${mhtId('w_', w.id)}</span><sw-badge kind=${W_KIND[w.state] ?? 'neutral'} label=${W_LABEL(w.state)}></sw-badge>${w.since ? html`<span class="meta">${mht('wSince', { when: when(w.since) })}</span>` : nothing}</li>`)}</ul>` : nothing}

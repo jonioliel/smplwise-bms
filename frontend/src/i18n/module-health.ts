@@ -39,6 +39,7 @@ const he = {
   seenSince: 'נראה פעיל מאז {when}',
   offLine: 'כבוי',
   switchedOff: 'המודול כבוי בהגדרות',
+  notKnown: 'לא ידוע',
   noChecks: 'אין בדיקות נפרדות למודול הזה',
   checksN: '{n} בדיקות',
   workersN: '{running} מתוך {n} תהליכים פועלים',
