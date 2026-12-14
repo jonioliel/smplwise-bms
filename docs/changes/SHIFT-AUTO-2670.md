@@ -7,15 +7,35 @@ Branch `pilot/SHIFT-AUTO-2670` from `origin/release/2641-all` (`b7f874d92`). For
 
 | stage | what | state |
 |---|---|---|
-| 1 | the shift summary by itself: model, migration, routes, janitor pass, tests | done, pushed |
-| 2 | its part in the card "סיכום ומסירת משמרת" (he + en, desktop / tablet / phone) | next |
-| 3 | the monthly camera viewing report through the monthly building report's mechanism | open |
-| 4 | its part in the existing "monthly delivery" card | open |
+| 1 | the shift summary by itself: model, migration, routes, janitor pass, tests | done (`750ac5b95`) |
+| 2 | its part in the card "סיכום ומסירת משמרת" (he + en, desktop / tablet / phone) | written, **WIP**: never built or opened in a browser |
+| 3 | the monthly camera viewing report through the monthly building report's mechanism | written, **WIP**: its tests have not run |
+| 4 | its part in the existing "monthly delivery" card | written, **WIP**: never built or opened in a browser |
 | 5 | pictures, ratchets, final numbers | open |
 
-**Next step: stage 2** - `frontend/src/shift/` (a delivery card below `shift-settings-form` on `#/system/security/shift`, reading
-`GET /shift-handovers/delivery`; types are in `frontend/src/api/generated/wire-shift-handover.ts`).
-Design of stage 3 (not started): section 4.
+**What ran, with its result** (PC, 14.12):
+
+- `test_shift_auto_2670.py`: before the code a collection error (red, as expected); with the code 52 passed, 1 failed (the test named a
+  floor the seed does not have; fixed). After the fixes only 7 selected tests were run again: 7 passed. The whole file has **not** been
+  run since.
+- `unit-shift-auto-2670.spec.ts` + `unit-shift-handover-2640.spec.ts`: 22 passed (before two icons were removed from the card).
+
+**NOT_RUN**: `test_viewing_auto_2670.py` (also not seen red), `unit-viewing-auto-2670.spec.ts`, the neighbouring backend suites (a PC run
+was stopped without a result), type-check, eslint, vite build, every evidence spec and picture, design ratchet, missing i18n keys, unused
+exports, pixel baselines, `contracts/API_INVENTORY.md` after stage 3 (regenerate it: the delivery routes' text changed).
+
+**Expected red on this branch alone**: `test_migrations_263_upgrade::test_the_release_numbers_are_contiguous_and_final` - 0240 and 0241 are
+other rows' migrations.
+
+**Next command** (runner; scripts `~/work/shift2670-be.sh` and `~/work/shift2670-fe.sh`, worktree `~/work/shift2670`):
+
+    cd ~/work/shift2670 && git fetch origin && git checkout --detach origin/pilot/SHIFT-AUTO-2670
+    bash ~/work/slotb.sh bash ~/work/shift2670-be.sh tests/test_viewing_auto_2670.py tests/test_shift_auto_2670.py tests/test_monthly_report_email_2650.py tests/test_monthly_report_review_2650.py tests/test_insight215_slice3.py
+    bash ~/work/slotb.sh bash ~/work/shift2670-fe.sh   # type-check, unit specs, vite build to /tmp/shift2670-dist
+
+A run of both was started there on `2248a5cf9` at 21:34 UTC; results in `~/work/shift2670-be.out` and `~/work/shift2670-fe.out`. Then serve
+the build and run `tests/evidence-shift-auto-2670.spec.ts` and `tests/evidence-viewing-auto-2670.spec.ts` on the three projects (pictures go
+to `docs/evidence/SHIFT-AUTO-2670`), look at them, and finish stage 5. Remove the runner worktree at the end.
 
 ## 1. What the user gets
 
