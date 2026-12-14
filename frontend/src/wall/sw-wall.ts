@@ -205,7 +205,9 @@ export class SwWall extends LitElement {
     .wall[data-preset='single'] {
       grid-template-rows: minmax(0, 1fr);
     }
-    .wall[data-preset='single'] .strip {
+    /* the wall's own strip only: a critical alert over a one-camera wall has a strip of its own, and out of its grid the alert's picture was
+       laid in the strip's 64 px row (WALL-FOLLOWUPS-2660) */
+    .wall[data-preset='single'] > .strip {
       position: absolute;
       inset: var(--pad) var(--pad) auto;
       z-index: 2;
@@ -337,7 +339,8 @@ export class SwWall extends LitElement {
     }
     /* the picture keeps its 16:9 and sits centred in the cell (a portrait cell is taller than wide: no dead band under the
        video, the letterbox is split above and below); where container units are missing the tile fills the width as before */
-    .tile sw-camera-tile {
+    .tile sw-camera-tile,
+    :is(.atile, .takeover) .media sw-camera-tile {
       display: block;
       inline-size: 100%;
       inline-size: min(100%, calc(100cqh * 16 / 9));
@@ -627,10 +630,16 @@ export class SwWall extends LitElement {
       min-block-size: 0;
       direction: ltr;
     }
-    .atile .media sw-camera-tile {
+    /* WALL-FOLLOWUPS-2660: the alert's picture is sized as a tile's (above), from the width AND the height of its place. With both insets and
+       nothing else its 16:9 followed the width alone: in a place wider than 16:9 it was taller than the place and lay over the foot -
+       "ראיתי" and the note beside it - or, in the critical alert, which clips, lost its lower end. */
+    :is(.atile, .takeover) .media {
+      container-type: size;
+    }
+    :is(.atile, .takeover) .media sw-camera-tile {
       position: absolute;
       inset: 0;
-      display: block;
+      margin: auto;
     }
     .atile .foot,
     .takeover .foot {
@@ -825,11 +834,6 @@ export class SwWall extends LitElement {
       overflow: hidden;
       background: #14100f;
       direction: ltr;
-    }
-    .takeover .media sw-camera-tile {
-      position: absolute;
-      inset: 0;
-      display: block;
     }
     .takeover .titles {
       position: absolute;
