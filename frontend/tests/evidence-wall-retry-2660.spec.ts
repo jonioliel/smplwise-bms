@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { allPlaying, asked, fakeDecodeMedia, pass, setDead, setSilent, until } from './helpers/decode-media';
+import { allPlaying, asked, fakeDecodeMedia, pass, setDead, setSilent, until, waitForAnswers } from './helpers/decode-media';
 import { closeWallMenu, openWallMenu } from './helpers/wall-menu';
 
 // WALL-FOLLOWUPS-2660 (docs/changes/WALL-FOLLOWUPS-2660.md): a camera that is listed as online and sends nothing, on the camera wall
@@ -29,6 +29,7 @@ interface Server {
 async function serve(page: Page, o: Partial<Server> = {}): Promise<Server> {
   const st: Server = { cams: 4, kiosk: true, offline: [], video: true, healthy: true, ...o };
   await fakeDecodeMedia(page, 99, START);
+  waitForAnswers(page);
   await page.routeWebSocket(/\/api\/v1\/(me|ha)\/ws/, () => {});
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
