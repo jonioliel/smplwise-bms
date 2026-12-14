@@ -1595,8 +1595,9 @@ export class LiveWall extends LitElement {
    * IntersectionObserver (very old webviews) the first tiles within the budget stream, as before. */
   private reallocate() {
     if (!this.cams) return;
-    // an id that is no longer on the wall (another selection, a count change) must not keep a slot or a wish
-    const onWall = new Set(this.liveOrder);
+    // an id that is no longer on the wall (another selection, a count change) must not keep a slot or a wish. WALL-FOLLOWUPS-2660: a camera
+    // that is offline for now keeps its wish - its tile never left the view, so nothing would ask for it again when the camera is back
+    const onWall = new Set(this.listView ? [] : this.pageIds);
     for (const id of [...this.wanted]) if (!onWall.has(id)) this.wanted.delete(id);
     // WALL-PERF-2640 (MSE group): the starved MSE tiles that became stills are not live - and keep their slot (re-review N8: no
     // other tile opens a stream in their place; the page was short with them)

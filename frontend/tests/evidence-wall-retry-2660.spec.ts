@@ -19,13 +19,15 @@ const shot = async (page: Page, name: string) => {
 
 interface Server {
   cams: number;
+  /** who is signed in: a kiosk user (the app opens the kiosk wall for it), or an operator */
+  kiosk: boolean;
   offline: string[];
   video: boolean;
   healthy: boolean;
 }
 
 async function serve(page: Page, o: Partial<Server> = {}): Promise<Server> {
-  const st: Server = { cams: 4, offline: [], video: true, healthy: true, ...o };
+  const st: Server = { cams: 4, kiosk: true, offline: [], video: true, healthy: true, ...o };
   await fakeDecodeMedia(page, 99, START);
   await page.routeWebSocket(/\/api\/v1\/(me|ha)\/ws/, () => {});
   await page.route('**/api/v1/**', async (route) => {
@@ -35,8 +37,8 @@ async function serve(page: Page, o: Partial<Server> = {}): Promise<Server> {
     if (path === 'me') {
       return json({
         user: { id: 'u', username: 'lobby', display_name: 'לובי', source: 'ingress' }, channel: 'local', remote: null, active: true, mode: 'full',
-        bindings: [{ id: 'b', role_id: 'kiosk', role_name: 'x', scope_type: 'installation', scope_id: '*', scope_name: 'x', effect: 'allow' }],
-        permissions_installation: ['video.live'], permissions_any: ['video.live', 'map.read'], has_access: true, permission_revision: 1, permissions_fingerprint: 'f', permissions_changed: false, bootstrap_state: 'done',
+        bindings: !st.kiosk ? [] : [{ id: 'b', role_id: 'kiosk', role_name: 'x', scope_type: 'installation', scope_id: '*', scope_name: 'x', effect: 'allow' }],
+        permissions_installation: ['video.live'], permissions_any: ['video.live'], has_access: true, permission_revision: 1, permissions_fingerprint: 'f', permissions_changed: false, bootstrap_state: 'done',
       });
     }
     if (path === 'me/prefs') return json({ prefs: {}, stored: [], updated_at: null });
@@ -47,7 +49,7 @@ async function serve(page: Page, o: Partial<Server> = {}): Promise<Server> {
       const cams = Array.from({ length: st.cams }, (_, i) => `c${i + 1}`);
       return json({ cameras: cams.map((id, i) => ({ id, name: `מצלמה ${i + 1}`, recorder_id: 'r', channel: i + 1, name_source: 'nvr', alias: null, enabled: true, sort_order: i, grid_col_span: 1, main_track: 1, sub_track: 2, status: st.offline.includes(id) ? 'offline' : 'online', last_seen_at: null, can_view_live: true, encoding: { main: codec, sub: codec } })), recorder: null, can_sync: false, media: {} });
     }
-    if (path === 'settings') return json({ settings: { 'ui.design': 'a', 'media.transport_default': 'auto', 'media.max_live_sessions': 32, 'ui.wall_count': 4 }, can_edit: false });
+    if (path === 'settings') return json({ settings: { 'ui.design': 'a', 'media.transport_default': 'auto', 'media.max_live_sessions': 32 }, can_edit: false });
     return json({ code: 'not_found', user_message: 'לא נמצא', retryable: false, correlation_id: '', details: {} }, 404);
   });
   return st;
@@ -67,7 +69,7 @@ for (const { name, host, hash } of WALLS) {
   test.describe(name, () => {
     /** the wall with c2 silent for twenty minutes: the waits are the longest ones */
     const silent = async (page: Page, ids = ['c2'], how: 'refused' | 'mute' = 'refused'): Promise<Server> => {
-      const st = await serve(page);
+      const st = await serve(page, { kiosk: host === 'kiosk-wall' });
       await page.goto('about:blank');
       await page.addInitScript(([v, h]) => {
         const w = window as unknown as Record<string, unknown>;
@@ -133,6 +135,11 @@ for (const { name, host, hash } of WALLS) {
       await setSilent(page, []);
       st.offline = [];
       await until(page, 70_000, () => plays(page, host, 'c2'));
+      // the recorder was away: every camera of the wall at once
+      st.offline = ['c1', 'c2', 'c3', 'c4'];
+      await until(page, 2 * MIN, async () => (await page.locator(`${host} sw-camera-tile[state="offline"]`).count()) === 4, 2000);
+      st.offline = [];
+      await allPlaying(page, host, 4, 70_000);
     });
 
     test('back without anybody knowing: five minutes at the latest, and the other silent ones are asked with it', async ({ page }) => {
@@ -232,7 +239,7 @@ test.describe('a kiosk that turns its pages', () => {
 
 test('the camera wall: the wall opened again and another picture quality chosen ask at once', async ({ page }) => {
   test.setTimeout(240_000);
-  await serve(page);
+  await serve(page, { kiosk: false });
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>;
     if (w.__silent) w.__silent = { c2: 'refused' };
