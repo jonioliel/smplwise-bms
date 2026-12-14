@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { dayDots, defaultIssueMonth, eventsDays, eventsNights, hm, markWord, MARKS, monthName, normalCode, pageOf, problemsFirst, resultTone, stripDays, verifyWord } from '../src/api/recording-certificate-logic';
+import { dayDots, defaultIssueMonth, eventsNights, hm, markWord, MARKS, monthName, normalCode, pageOf, problemsFirst, resultTone, stripDays, verifyWord } from '../src/api/recording-certificate-logic';
 import type { RecordingCertificateCamera, RecordingCertificateVerify } from '../src/api/generated/wire-recording-proof';
 import { rpt } from '../src/i18n/recording-proof';
 
@@ -8,7 +8,8 @@ import { rpt } from '../src/i18n/recording-proof';
 // verification in plain words, the code a person types, month names, the issue month, durations and paging.
 //   npx playwright test -c playwright.unit.config.ts tests/unit-recording-cert-2650.spec.ts --workers=1
 
-const cam = (id: string, name: string, ok: number, ins: number): RecordingCertificateCamera => ({ id, name, days_ok: ok, days_in_service: ins }) as unknown as RecordingCertificateCamera;
+const cam = (id: string, name: string, ok: number, ins: number, weaker?: number): RecordingCertificateCamera =>
+  ({ id, name, days_ok: ok, days_in_service: ins, days_weaker: weaker }) as unknown as RecordingCertificateCamera;
 const verify = (over: Partial<RecordingCertificateVerify>): RecordingCertificateVerify =>
   ({ how: 'code', found: false, valid: false, reason: null, key: null, certificate: null, site: '', newer: null, file: null, statement: null, ...over }) as RecordingCertificateVerify;
 
@@ -25,16 +26,18 @@ test('every mark has its own word, and only O is "fine"', () => {
   const words = MARKS.map(markWord);
   expect(new Set(words).size).toBe(MARKS.length);
   expect(MARKS.filter((m) => markWord(m) === 'mFine')).toEqual(['O']);
+  expect(markWord('W')).toBe('mWeaker'); // PROOF-FIX-2641: a partly checked day has a mark and a word of its own
+  expect(stripDays('OW', '2026-11-01').map((d) => d.mark)).toEqual(['O', 'W']);
   expect(markWord('N')).toBe('mNotChecked');
   for (const w of words) expect(rpt(w)).not.toBe(w); // every word is in the catalogue
 });
 
-test('tones: every camera-day fine is green, anything less orange, nothing in service neutral', () => {
-  expect(resultTone({ ok_days: 270, camera_days: 270 })).toBe('recorded');
-  expect(resultTone({ ok_days: 269, camera_days: 270 })).toBe('stale');
-  expect(resultTone({ ok_days: 0, camera_days: 0 })).toBe('neutral');
-  expect(resultTone({ ok_days: 270, camera_days: 270, clean: true })).toBe('recorded');
-  expect(resultTone({ ok_days: 270, camera_days: 270, clean: false })).toBe('stale'); // a camera left the check during the month
+test('tones follow the one result the server gives (the PDF uses the same): clean green, partly checked neutral, a problem orange, nothing in service neutral', () => {
+  expect(resultTone({ result: 'clean', camera_days: 270 })).toBe('recorded');
+  expect(resultTone({ result: 'problem', camera_days: 270 })).toBe('stale'); // also every day fine but a camera taken out during the month
+  expect(resultTone({ result: 'partial', camera_days: 270 })).toBe('neutral'); // PROOF-FIX-2641: never green, and not an alarm
+  expect(resultTone({ result: 'clean', camera_days: 0 })).toBe('neutral');
+  expect(resultTone({ result: 'something new', camera_days: 270 })).toBe('stale');
 });
 
 test('PROOF-FIX-2641: nights with only the events check are counted; an older certificate without the count says "some" for an events camera', () => {
@@ -44,16 +47,17 @@ test('PROOF-FIX-2641: nights with only the events check are counted; an older ce
   expect(eventsNights({ expect: 'continuous' })).toBe(0);
   expect(eventsNights({ expect: 'events' })).toBeNull();
   expect(eventsNights({ expect: 'mixed', days_events: null })).toBeNull();
-  expect(eventsDays([{ expect: 'continuous', days_events: 0 }, { expect: 'events', days_events: 28 }, { expect: 'mixed', days_events: 2 }])).toBe(30);
-  expect(eventsDays([{ expect: 'continuous' }, { expect: 'events' }])).toBeNull();
-  expect(eventsDays([{ expect: 'continuous' }])).toBe(0);
-  expect(eventsDays([])).toBe(0);
 });
 
 test('the cameras of a certificate: the lowest share of fine days first, then by name; the input is not changed', () => {
   const list = [cam('a', 'ב', 30, 30), cam('b', 'א', 30, 30), cam('c', 'ג', 25, 30), cam('d', 'ד', 10, 14), cam('e', 'ה', 0, 0)];
   expect(problemsFirst(list).map((c) => c.id)).toEqual(['d', 'c', 'b', 'a', 'e']);
   expect(list[0].id).toBe('a');
+});
+
+test('PROOF-FIX-2641: a camera whose days were only partly checked comes after the ones with a problem and before the fine ones', () => {
+  const list = [cam('fine', 'א', 30, 30, 0), cam('events', 'ב', 0, 30, 30), cam('gap', 'ג', 29, 30, 0), cam('some', 'ד', 20, 30, 10), cam('eventsgap', 'ה', 0, 30, 28)];
+  expect(problemsFirst(list).map((c) => c.id)).toEqual(['eventsgap', 'gap', 'events', 'some', 'fine']);
 });
 
 test('verification answers in words: genuine, genuine with a newer one, genuine but not in this history, unknown, changed', () => {

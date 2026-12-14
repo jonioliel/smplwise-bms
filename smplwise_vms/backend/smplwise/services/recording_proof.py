@@ -7,15 +7,18 @@ WHAT IT CHECKS (one row per camera and local day, `recording_proof_days`)
   minutes is a gap. A camera expected to record all the time (`continuous`) is judged on every hole; a camera that records on events
   (`events`) only on a day with no recording at all. The expectation is the per-camera / per-recorder choice of recorder health
   (Settings > Health, services/recorder_health.camera_continuous) when one was made, else automatic (PROOF-FIX-2641, `_expectation`): a
-  camera is judged by the weaker events check only when nothing speaks for continuous recording - no continuous recording in the answer, no
-  record type we do not know, the day not covered almost fully, and most of its recent nights not covered almost fully either.
-- A night that had only the weaker check is counted as such (`weaker_check`) and said so in the certificate and the building report: "no
-  gaps" is never claimed for it. A night stored as `events` whose whole unrecorded time is shorter than the gap threshold is proven.
+  camera is judged by the weaker events check only when nothing speaks for continuous recording - no continuous recording in the answer,
+  the day not covered almost fully, and most of its recent nights not covered almost fully either. A record type we do not know is no
+  evidence either way: alone it gives the weaker check, never an alert every morning for a camera that records on motion.
+- A night that had only the weaker check is counted and said as such everywhere (`weaker_check`): a state of its own on the screen
+  (`weaker`), a mark of its own outside the fine days in the certificate, a remark in the building report and in health. "No gaps" and
+  "fine" are never claimed for it. A night stored as `events` whose whole unrecorded time is shorter than the gap threshold is proven.
 - Days kept: how far back the recorder still holds recordings (Hikvision: the oldest recording of one search page of one result, the
   query the storage screen makes; Provision: the oldest date of `SearchRecordDate`) against the required target (`required_days`, per
   camera in `targets`). Below the target by more than RETENTION_SLACK_DAYS = below. A recorder that keeps few days because it is new is
-  `filling` (PROOF-FIX-2641, `still_filling`): its disk has room (a fresh reading of recorder health) and it has deleted nothing yet
-  (the camera's oldest recording stays where it was the night before). Not a warning and not an alert, but never "kept" either.
+  `filling` (PROOF-FIX-2641, `still_filling`): its disk has room (a fresh reading of recorder health) and the camera never had an older
+  recording on this recorder (a replaced or formatted disk is `below` until the target is met). Not a warning and not an alert, but
+  never "kept" either: the certificate and the building report count such a night as below the target and say why.
 - Honesty rule (AGENTS: partial coverage is not empty coverage): an answer the recorder marked partial (page cap, a guessed repeated
   autumn hour), a refused or failed read, a vendor without a record search or a recorder that is not connected is `unknown` - never
   "no gaps" and never "kept".
@@ -36,9 +39,11 @@ ALERT AND HEALTH
   numbers change, resolved when every camera keeps enough days again. A gap is a row of its camera and checked day (the next morning's gap
   is a new alert and yesterday's resolves), except when at least SHARED_GAP_MIN cameras of the recorder share it or more than
   OWN_GAPS_MAX cameras of the recorder have gaps that day: then one row of the recorder and day. Nothing is announced or changed while a
-  recorder's night is still being checked. The per-camera rows 2.64.0 opened are taken over (one goes on as the recorder's row, the others
-  close as `superseded`), without a push. Recipients and channels are the source's notification policy (default: the administrators).
-  An `unknown` result keeps the open rows as they are.
+  recorder's night is still being checked. A recorder's row remembers its cameras (`origin.cameras`): it stays while one of them does not
+  answer, and a camera of it whose gap turns out to be its own after a second check gets its own row without another message. The
+  per-camera rows 2.64.0 opened are taken over (one goes on as the recorder's row, the others close as `superseded`), without a push; an
+  alert whose cameras are now `filling` closes the same way: it did not end, so no "all clear". Recipients and channels are the source's
+  notification policy (default: the administrators). An `unknown` result keeps the open rows as they are.
 - Health: the summary has an orange `recording_proof` item (a warning, never the red banner) while a camera has a gap or is below
   its target; the administrator's report has a `recording_proof` check.
 
@@ -110,9 +115,10 @@ HABIT_NIGHTS = 7              # ... and so is the next day of a camera most of w
 FILLING = "filling"           # the retention state of a recorder that is still filling; stored as `below` + error FILLING_MARK (no table
 FILLING_MARK = "still_filling"  # change; a version before 2.64.1 reads the stricter `below`), read back by `_row`
 NOT_KEPT = ("below", FILLING)  # the target was not kept that night
+WEAKER = "weaker"             # the state of a camera whose newest night had only the weaker events check (`weaker_check`)
 DISK_FULL_PCT = 1.0           # less free space than this = full (recorder health's own rule)
 DISK_FRESH_S = 6 * 3600       # a disk reading older than this says nothing
-OLDEST_MOVED_S = 3600         # the oldest recording moved on by more than this since the last night = the recorder deletes
+OLDEST_MOVED_S = 3600         # the oldest recording is newer by more than this than on an earlier night = the recorder deleted some
 SWEEP_QUIET_S = 1200          # a recorder's night with cameras missing is over when no camera of it was checked for this long
 SHARED_GAP_MIN = 3            # this many cameras of one recorder with the same gap = one alert of the recorder
 SHARED_GAP_TOL_S = 600        # "the same gap": it starts and ends within this many seconds
@@ -313,13 +319,16 @@ def judge_retention(res: DayResult, days_kept: float | None, target: int) -> Day
 
 
 def state_of(row: dict[str, Any] | None) -> str:
-    """One word for a camera's newest result: warn (a gap or below the target), ok, filling (no gap, the recorder is still filling), unknown."""
+    """One word for a camera's newest result: warn (a gap or below the target), ok, filling (no gap, the recorder is still filling), weaker
+    (the target is kept, but gaps within the day were not checked), unknown."""
     if row is None:
         return "unknown"
     if row["gap_state"] == "gap" or row["retention_state"] == "below":
         return "warn"
-    if row["gap_state"] == "ok" and row["retention_state"] in ("ok", FILLING):
-        return str(row["retention_state"])
+    if row["gap_state"] == "ok" and row["retention_state"] == FILLING:
+        return FILLING
+    if row["gap_state"] == "ok" and row["retention_state"] == "ok":
+        return WEAKER if weaker_check(row) else "ok"
     return "unknown"
 
 
@@ -346,9 +355,10 @@ class Retry(Exception):
 
 
 def _expectation(rh: dict[str, Any], cam: Any, segments: list[Any], full_day: bool = False, habit: bool = False) -> str:
-    """PROOF-FIX-2641 (D2): the choice of recorder health, else the strict check unless everything says the camera records on events. A
-    record type we do not know (`unknown`) is no reason for the weaker check, and neither is a known event type on a day recorded almost
-    fully (`full_day`) or on a camera whose recent nights were (`habit`: a ten-hour hole must not turn it into an events camera)."""
+    """PROOF-FIX-2641 (D2): the choice of recorder health, else the strict check whenever something says that the camera records all the
+    time: a continuous recording, a day recorded almost fully (`full_day`), or recent nights that were (`habit`: a ten-hour hole must not
+    turn it into an events camera). A record type we do not know (`unknown`) says nothing: without other evidence the night gets the weaker
+    check and is counted and worded as such (`weaker_check`); recordings._kind logs the type."""
     from . import recorder_health
 
     mode = (rh.get(recorder_health.CAMERA_KEY) or {}).get(str(cam["id"]))
@@ -356,7 +366,7 @@ def _expectation(rh: dict[str, Any], cam: Any, segments: list[Any], full_day: bo
         return "continuous" if mode == "continuous" else "events"
     if recorder_health.continuous(rh, str(cam["recorder_id"])):
         return "continuous"
-    if full_day or habit or any(getattr(s, "kind", "unknown") in ("continuous", "unknown") for s in segments):
+    if full_day or habit or any(getattr(s, "kind", "unknown") == "continuous" for s in segments):
         return "continuous"
     return "events"
 
@@ -381,15 +391,15 @@ def disk_has_room(recorder_id: str, now: dt.datetime) -> bool:
     return total > 0 and sum(d.free_mb or 0 for d in disks) * 100 / total >= DISK_FULL_PCT
 
 
-def _oldest_moved(conn: sqlite3.Connection, res: DayResult) -> bool:
-    """The camera's oldest recording is newer than on its last night: the recorder deletes already (a full disk, or a setting that keeps
-    fewer days than the target), so its days will not grow."""
-    r = conn.execute("SELECT oldest_at FROM recording_proof_days WHERE camera_id = ? AND recorder_id = ? AND day < ? AND oldest_at IS NOT NULL "
-                     "ORDER BY day DESC LIMIT 1", (res.camera_id, res.recorder_id, res.day)).fetchone()
-    if r is None or not res.oldest_at:
+def _had_older(conn: sqlite3.Connection, res: DayResult) -> bool:
+    """The camera had an older recording on this recorder on any night we know (also the same night's result before "check again now"): the
+    recorder deletes already (a full disk, a setting that keeps fewer days than the target), or its disk was replaced or formatted."""
+    first = conn.execute("SELECT MIN(oldest_at) FROM recording_proof_days WHERE camera_id = ? AND recorder_id = ? AND day <= ?",
+                         (res.camera_id, res.recorder_id, res.day)).fetchone()[0]
+    if not first or not res.oldest_at:
         return False
     try:
-        return _instant(res.oldest_at) - _instant(str(r["oldest_at"])) > OLDEST_MOVED_S
+        return _instant(res.oldest_at) - _instant(str(first)) > OLDEST_MOVED_S
     except ValueError:
         return False
 
@@ -401,7 +411,7 @@ def _instant(text: str) -> float:
 
 def still_filling(conn: sqlite3.Connection, res: DayResult, now: dt.datetime) -> bool:
     """PROOF-FIX-2641 (D11): the camera keeps fewer days than the target only because the recorder has not been recording for longer."""
-    return res.retention_state == "below" and bool(res.oldest_at) and disk_has_room(res.recorder_id, now) and not _oldest_moved(conn, res)
+    return res.retention_state == "below" and bool(res.oldest_at) and disk_has_room(res.recorder_id, now) and not _had_older(conn, res)
 
 
 def _days_kept(settings: Settings, cam: Any, tz_name: str, now: dt.datetime, target: int, had_recordings: bool) -> tuple[float | None, str, str | None]:
@@ -759,9 +769,11 @@ def current_rows(conn: sqlite3.Connection, now: dt.datetime, tz_name: str) -> di
 
 @dataclass
 class _Cause:
-    """Something to say now: the signal (its dedupe key is set) and the open per-camera rows of 2.64.0 it takes the place of."""
+    """Something to say now: the signal (its dedupe key is set), the open per-camera rows of 2.64.0 it takes the place of, and the open row
+    of the recorder that already told about this camera's gap (`part_of`)."""
     signal: Any
     replaces: list[str] = field(default_factory=list)
+    part_of: str | None = None
 
 
 def _cam_key(cid: str, part: str) -> str:
@@ -835,9 +847,19 @@ def _recorder_below_note(below: list[tuple[str, dict[str, Any]]]) -> Any:
     return sysnote("recproof.rec_below", n=len(below), **words) if len(below) > 1 else sysnote("recproof.rec_below_one", **words)
 
 
-def _causes(conn: sqlite3.Connection, rid: str, cams: list[dict[str, Any]], rows: dict[str, dict[str, Any]], open_keys: set[str], active: set[str],
-            now: dt.datetime) -> list[_Cause]:
-    """What one recorder has to say. Open keys that cannot be judged now go into `active` (they stay as they are)."""
+def _members(row: Any) -> set[str]:
+    """The cameras an open row of a recorder is about (`origin.cameras`)."""
+    try:
+        cams = json.loads(row["origin_json"] or "{}").get("cameras")
+    except (ValueError, AttributeError):
+        return set()
+    return {str(c) for c in cams} if isinstance(cams, list) else set()
+
+
+def _causes(conn: sqlite3.Connection, rid: str, cams: list[dict[str, Any]], rows: dict[str, dict[str, Any]], open_rows: dict[str, Any], active: set[str],
+            ended: set[str], now: dt.datetime) -> list[_Cause]:
+    """What one recorder has to say. Open keys that cannot be judged now go into `active` (they stay as they are); open keys whose condition is
+    not a fault any more but did not end either go into `ended` (closed as `superseded`, without an "all clear")."""
     from . import notify
     from .health_levels import recorder_name
 
@@ -846,25 +868,23 @@ def _causes(conn: sqlite3.Connection, rid: str, cams: list[dict[str, Any]], rows
     have = {cid: rows[cid] for cid in ids if cid in rows}
     if not _sweep_over(ids, have, now):
         heads = (_rec_key(rid, ""), *(_cam_key(cid, "") for cid in ids))
-        active.update(k for k in open_keys if k.startswith(heads))
+        active.update(k for k in open_rows if k.startswith(heads))
         return []
     title = recorder_name(conn, rid) or sysnote("recproof.recorder")
     out: list[_Cause] = []
 
-    def say(key: str, detail: Any, day: str, *, cid: str | None = None, replaces: list[str] | None = None) -> None:
-        if cid is not None:
-            sig = notify.Signal(SOURCE, "camera", cid, dedupe_key=key, params={"name": names[cid], "detail": detail},
-                                origin={"camera_id": cid, "day": day}, link=LINK)
-        else:
-            sig = notify.Signal(SOURCE, "system", rid, dedupe_key=key, params={"name": title, "detail": detail},
-                                origin={"recorder_id": rid, "day": day}, link=LINK, place=title)
-        out.append(_Cause(sig, [k for k in replaces or [] if k in open_keys]))
+    def say(key: str, detail: Any, day: str, who: set[str], replaces: list[str] | None = None) -> None:
+        """One row of the recorder about the cameras `who`."""
+        out.append(_Cause(notify.Signal(SOURCE, "system", rid, dedupe_key=key, params={"name": title, "detail": detail},
+                                        origin={"recorder_id": rid, "day": day, "cameras": sorted(who)}, link=LINK, place=title),
+                          [k for k in replaces or [] if k in open_rows]))
 
-    # gaps: per checked day
-    silent = [cid for cid in ids if cid not in have or have[cid]["gap_state"] == "unknown"]
-    heads = tuple(_cam_key(cid, "gap:") for cid in silent) + ((_rec_key(rid, "gap:"),) if len(silent) * 2 >= len(ids) else ())
-    if heads:
-        active.update(k for k in open_keys if k.startswith(heads))
+    # gaps: per checked day. A camera that does not answer keeps its own row and the recorder's row it is part of
+    silent = {cid for cid in ids if cid not in have or have[cid]["gap_state"] == "unknown"}
+    heads = tuple(_cam_key(cid, "gap:") for cid in silent)
+    active.update(k for k in open_rows if k.startswith(heads))
+    told = {k: _members(r) for k, r in open_rows.items() if k.startswith(_rec_key(rid, "gap:"))}
+    active.update(k for k, who in told.items() if who & silent)
     by_day: dict[str, dict[str, list[tuple[float, float]]]] = {}
     for cid, r in have.items():
         if r["gap_state"] == "gap":
@@ -874,52 +894,79 @@ def _causes(conn: sqlite3.Connection, rid: str, cams: list[dict[str, Any]], rows
         mixed = len(own) > OWN_GAPS_MAX
         if mixed:
             many, own = set(by_cam), {}
+        rec = _rec_key(rid, f"gap:{day}")
         if many:
-            say(_rec_key(rid, f"gap:{day}"), _recorder_gap_note(day, [have[c] for c in sorted(many)], shared, mixed), day,
-                replaces=[_cam_key(c, f"gap:{day}") for c in ids if c in many and c not in own])
+            say(rec, _recorder_gap_note(day, [have[c] for c in sorted(many)], shared, mixed), day, many,
+                [_cam_key(c, f"gap:{day}") for c in ids if c in many and c not in own])
         for cid, gaps in own.items():
-            say(_cam_key(cid, f"gap:{day}"), gap_note(have[cid], gaps), day, cid=cid)
+            key = _cam_key(cid, f"gap:{day}")
+            part_of = rec if key not in open_rows and cid in told.get(rec, ()) else None
+            if part_of and not many and rec in active:
+                continue  # the recorder's row stays (one of its cameras does not answer) and speaks for this camera too
+            out.append(_Cause(notify.Signal(SOURCE, "camera", cid, dedupe_key=key, params={"name": names[cid], "detail": gap_note(have[cid], gaps)},
+                                            origin={"camera_id": cid, "day": day}, link=LINK, place=names[cid]), part_of=part_of))
 
     # days kept: one row of the recorder until every camera keeps its target
     key = _rec_key(rid, "retention")
-    silent = [cid for cid in ids if cid not in have or have[cid]["retention_state"] == "unknown"]
-    below = [(names[cid], r) for cid, r in have.items() if r["retention_state"] == "below"]
-    if below:
-        low = {cid for cid, r in have.items() if r["retention_state"] == "below"}
-        say(key, _recorder_below_note(below), max(r["day"] for _n, r in below), replaces=[_cam_key(c, "retention") for c in ids if c in low or c in silent])
+    quiet = [cid for cid in ids if cid not in have or have[cid]["retention_state"] == "unknown"]
+    low = {cid for cid, r in have.items() if r["retention_state"] == "below"}
+    if low:
+        below = [(names[cid], have[cid]) for cid in ids if cid in low]
+        say(key, _recorder_below_note(below), max(r["day"] for _n, r in below), low, [_cam_key(c, "retention") for c in ids if c in low or c in quiet])
     else:
-        kept = [k for k in (key, *(_cam_key(c, "retention") for c in silent)) if k in open_keys]
-        if kept and _was_below(conn, silent):
+        kept = [k for k in (key, *(_cam_key(c, "retention") for c in quiet)) if k in open_rows]
+        if kept and _was_below(conn, quiet):
             active.update(kept)
+    # a recorder that turns out to be still filling did not recover: its row closes without an "all clear"
+    filling = {cid for cid, r in have.items() if r["retention_state"] == FILLING}
+    ended.update(k for k in (_cam_key(c, "retention") for c in filling) if k in open_rows)
+    if not low and key in open_rows and key not in active and _members(open_rows[key]) & filling:
+        ended.add(key)
     return out
 
 
 def _says_other(row: sqlite3.Row, signal: Any) -> bool:
-    """The open row's words are not the signal's any more (a name or a number changed)."""
+    """The open row's words (a name, a number) or its cameras are not the signal's any more."""
     try:
         old = json.loads(row["params_json"] or "{}")
     except ValueError:
         old = {}
-    return any(str(old.get(k) or "") != str(v) for k, v in signal.params.items())
+    return any(str(old.get(k) or "") != str(v) for k, v in signal.params.items()) or _members(row) != set(signal.origin.get("cameras") or ())
 
 
-def _bring_up_to_date(conn: sqlite3.Connection, cause: _Cause, open_rows: dict[str, sqlite3.Row]) -> None:
+def _bring_up_to_date(conn: sqlite3.Connection, cause: _Cause, open_rows: dict[str, sqlite3.Row], goes_on: bool, handed: set[str]) -> None:
     """The open rows of one cause become one row with today's words, without a push: the row of its key is updated in place; without one, the
-    oldest per-camera row it replaces (an unanswered one first) goes on as the recorder's; the others close as `superseded`."""
+    oldest per-camera row it replaces (an unanswered one first) goes on as the recorder's; the others close as `superseded`. A camera's own
+    gap that was told as part of a recorder's row (`part_of`): that row goes on as the camera's, and a second camera (or any, while the
+    recorder's row itself `goes_on`) gets a quiet copy of it."""
     from . import notify
 
     key = cause.signal.dedupe_key
     old = [open_rows[k] for k in cause.replaces if k != key]
     if key in open_rows:
         if _says_other(open_rows[key], cause.signal):
-            notify.emit_full(conn, cause.signal)
+            notify.hand_over(conn, open_rows[key]["id"], cause.signal)
     elif old:
         first = min(old, key=lambda r: (r["state"] != "open", r["first_at"], r["id"]))
         notify.hand_over(conn, first["id"], cause.signal)
         old.remove(first)
+    elif cause.part_of:
+        nid = open_rows[cause.part_of]["id"]
+        if goes_on or cause.part_of in handed:
+            notify.split_off(conn, nid, cause.signal)
+        else:
+            notify.hand_over(conn, nid, cause.signal)
+            handed.add(cause.part_of)
     for r in old:
-        notify.emit_full(conn, notify.Signal(SOURCE, r["subject_kind"], r["subject_id"], dedupe_key=r["dedupe_key"], resolve=True,
-                                             params={"resolution": "superseded"}))
+        _supersede(conn, r)
+
+
+def _supersede(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
+    """Close an open row that another one replaces, or whose condition is no fault any more: without a message."""
+    from . import notify
+
+    notify.emit_full(conn, notify.Signal(SOURCE, row["subject_kind"], row["subject_id"], dedupe_key=row["dedupe_key"], resolve=True,
+                                         params={"resolution": "superseded"}))
 
 
 def tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, int]:
@@ -944,26 +991,31 @@ def tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, int]:
             if str(cam["id"]) not in excluded:
                 by_rec.setdefault(str(cam["recorder_id"]), []).append(cam)
         for rid, cams in by_rec.items():
-            causes = _causes(conn, rid, cams, rows, set(open_rows), active, now)
+            ended: set[str] = set()
+            causes = _causes(conn, rid, cams, rows, open_rows, active, ended, now)
             said = {c.signal.dedupe_key for c in causes}
             if _rec_key(rid, "retention") not in said | active:
                 held(_rec_key(rid, "retention"), False, hold, ts)  # forget its start
+            handed: set[str] = set()
             for c in causes:
                 key = c.signal.dedupe_key
                 active.add(key)
                 if not held(key, True, hold, ts) or not pol.get("enabled", True):
                     active.update(c.replaces)  # not announced (yet): the rows it will replace stay
+                    active.update(k for k in (c.part_of,) if k)
                     continue
                 due[key] = c.signal
-                _bring_up_to_date(conn, c, open_rows)
+                _bring_up_to_date(conn, c, open_rows, c.part_of in said, handed)
+            for k in ended:
+                _supersede(conn, open_rows[k])
     return reconcile(conn, SOURCE, due, active, now)
 
 
 # ---------------------------------------------------------------- the screen and health
 
 def summary_counts(conn: sqlite3.Connection, now: dt.datetime | None = None) -> dict[str, int] | None:
-    """Cheap counts for the health summary and report (None while switched off): cameras with a gap, below the target, still filling (not a
-    warning), unknown, ok."""
+    """Cheap counts for the health summary and report (None while switched off): cameras with a gap, below the target, still filling and
+    weaker (the weaker check only) - neither is a warning -, unknown, ok."""
     try:
         th = load(conn)
     except sqlite3.Error:
@@ -976,7 +1028,7 @@ def summary_counts(conn: sqlite3.Connection, now: dt.datetime | None = None) -> 
     except sqlite3.Error:
         return None
     excluded = set(th[EXCLUDED_KEY])
-    out = {"gap": 0, "below": 0, "warn": 0, "ok": 0, FILLING: 0, "unknown": 0, "cameras": 0}
+    out = {"gap": 0, "below": 0, "warn": 0, "ok": 0, FILLING: 0, WEAKER: 0, "unknown": 0, "cameras": 0}
     for cam in _cameras(conn):
         cid = str(cam["id"])
         if cid in excluded:
@@ -1012,7 +1064,7 @@ def view(conn: sqlite3.Connection, now: dt.datetime | None = None) -> dict[str, 
     wait, _mark = first_check(conn, now, tz_name, th["check_hour"])
     day = (None if wait else check_day(now, tz_name, th["check_hour"])) or (now.astimezone(zone(tz_name)).date() - dt.timedelta(days=2))
     cams: list[dict[str, Any]] = []
-    counts = {"ok": 0, "warn": 0, "unknown": 0, "excluded": 0, "off": 0, "gap": 0, "below": 0, FILLING: 0}
+    counts = {"ok": 0, "warn": 0, "unknown": 0, "excluded": 0, "off": 0, "gap": 0, "below": 0, FILLING: 0, WEAKER: 0}
     checked_today = 0
     for cam in _cameras(conn):
         cid = str(cam["id"])
@@ -1034,8 +1086,9 @@ def view(conn: sqlite3.Connection, now: dt.datetime | None = None) -> dict[str, 
         entry.update({k: (row[k] if row is not None and state not in ("off", "excluded") else None) for k in keys})
         if entry["gaps"] is None:
             entry["gaps"] = []
+        entry["weaker"] = entry["day"] is not None and weaker_check(row)  # also beside "below" or "filling": never "no gaps" for this night
         cams.append(entry)
-    total = counts["ok"] + counts["warn"] + counts["unknown"] + counts[FILLING]
+    total = counts["ok"] + counts["warn"] + counts["unknown"] + counts[FILLING] + counts[WEAKER]
     return {"enabled": th["enabled"], "required_days": th["required_days"], "gap_min": th["gap_min"], "check_hour": th["check_hour"],
             "timezone": tz_name, "day": day.isoformat(), "next_check_at": _next_check(now, tz_name, th["check_hour"]),
             "progress": {"checked": checked_today, "total": total}, "last_pass_at": _PASS["at"], "counts": counts, "cameras": cams}
@@ -1069,7 +1122,8 @@ def month_summary(conn: sqlite3.Connection, month: str | None, now: dt.datetime 
     """The month's evidence per camera from the stored nightly rows: days checked, days without a gap, gaps and their length, recorded
     hours, and the days kept against the target (the lowest of the month and the last night's). Finished days only (up to yesterday).
     A camera checked on fewer days than the month has is not "clean": the certificate says how many nights were checked. Nor is a month with
-    nights that had only the weaker events check (`events_days`) or while a recorder was still filling (`filling_days`): PROOF-FIX-2641."""
+    nights that had only the weaker events check (`events_days`). A night of a recorder that was still filling is below the target
+    (`below_days`), and `filling_days` says how many of them - the certificate's own rule (PROOF-FIX-2641)."""
     now = now or _now()
     tz_name = _site_zone(conn)
     month = month or previous_month(now, tz_name)
@@ -1099,7 +1153,7 @@ def month_summary(conn: sqlite3.Connection, month: str | None, now: dt.datetime 
             "longest_gap_s": int(max((r["longest_gap_s"] or 0 for r in rows), default=0)),
             "days_kept_min": min(kept) if kept else None, "days_kept_last": rows[-1]["days_kept"] if rows else None,
             "target_days": int(rows[-1]["target_days"]) if rows else target_of(th, cid),
-            "below_days": sum(r["retention_state"] == "below" for r in rows), "events_days": sum(weaker_check(r) for r in rows),
+            "below_days": sum(r["retention_state"] in NOT_KEPT for r in rows), "events_days": sum(weaker_check(r) for r in rows),
             "filling_days": sum(r["retention_state"] == FILLING for r in rows),
         })
     cams.sort(key=lambda c: (c["name"], c["id"]))
@@ -1109,7 +1163,7 @@ def month_summary(conn: sqlite3.Connection, month: str | None, now: dt.datetime 
     events_days = sum(c["events_days"] for c in cams)
     filling = sum(1 for c in cams if c["filling_days"])
     totals = {"cameras": len(cams), "days": days, "gaps": gaps, "gap_s": sum(c["gap_s"] for c in cams), "below": below, "unknown_days": unknown_days,
-              "clean": bool(cams) and days > 0 and gaps == 0 and below == 0 and unknown_days == 0 and events_days == 0 and filling == 0,
+              "clean": bool(cams) and days > 0 and gaps == 0 and below == 0 and unknown_days == 0 and events_days == 0,
               "events_days": events_days, "filling": filling}
     return {"month": month, "timezone": tz_name, "first_day": first.isoformat(), "last_day": last.isoformat(), "required_days": th["required_days"],
             "gap_min": th["gap_min"], "cameras": cams, "totals": totals}

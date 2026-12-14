@@ -400,11 +400,15 @@ def uptime(conn: sqlite3.Connection, lo: int, hi: int, now_ts: float | None = No
 
 def omit_reason(section: str, d: dict[str, Any]) -> str | None:
     """Why a built section is left out (None = it is shown): the builder's own `unmeasured` reason (review 3: the availability section's
-    `source_off` / `short_history`), else `no_data` when nothing was measured in the month."""
+    `source_off` / `short_history`), else `no_data` when nothing was measured in the month. PROOF-FIX-2641: the recording proof is on (off is
+    `no_data` already in insights_access.section_gate), has cameras and checked no night of the month: `no_night`, which is said
+    everywhere in one sentence and never reads "nothing to report"."""
     why = d.get("unmeasured")
     if isinstance(why, str) and why:
         return why
-    return None if has_data(section, d) else "no_data"
+    if has_data(section, d):
+        return None
+    return "no_night" if section == "recording" and d.get("cameras") else "no_data"
 
 
 def measured_note(d: dict[str, Any], lang: str) -> str:
@@ -458,7 +462,7 @@ def has_data(section: str, d: dict[str, Any]) -> bool:
         return d["cameras"] > 0 or bool(d["recorders"])
     if section == "waste":  # something is watched (a device of the checked kinds or a meter): shown, "nothing wasted" is news
         return d["minutes"]["empty_room"] + d["minutes"]["after_hours"] + d["anomalies"] > 0 or bool(d.get("judged")) or bool(d.get("meters_judged"))
-    if section == "recording":  # RECORDING-PROOF-2640 (2.64.0 train merge, this row's note 7): no camera or no checked night -> `no_data`
+    if section == "recording":  # RECORDING-PROOF-2640 (2.64.0 train merge, this row's note 7): no camera or no checked night -> left out
         # a checked NIGHT (PROOF-FIX-2641, REPORTS-FLAKES-2641): `totals.days` counts the month's days, checked or not
         return any(c["days_checked"] for c in d.get("cameras") or [])
     return True  # a section this module does not know (another branch's) keeps its own empty handling

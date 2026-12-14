@@ -23,6 +23,7 @@ class RecordingProofCounts(ExactModel):
     gap: int
     below: int
     filling: int  # PROOF-FIX-2641: no gap, fewer days than the target because the recorder is new
+    weaker: int  # PROOF-FIX-2641: the target is kept, but gaps within the day were not checked
 
 
 class RecordingProofCamera(ExactModel):
@@ -46,6 +47,7 @@ class RecordingProofCamera(ExactModel):
     oldest_at: str | None
     error: str | None
     checked_at: str | None
+    weaker: bool  # PROOF-FIX-2641: gaps within the day were not checked that night
 
 
 class RecordingProofResults(ExactModel):

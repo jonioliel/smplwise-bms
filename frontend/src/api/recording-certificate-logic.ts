@@ -5,13 +5,14 @@ import type { RecordingCertificateCamera, RecordingCertificateVerify } from './g
 import { previousMonth } from './recording-proof-logic';
 import { localeFor } from '../i18n/locale'; // gate 2640r1 (unit-i18n-locale): no hard-coded he-IL
 
-/** One day of a camera's strip: O fine, G gap, B below the target, X both, U unknown, N not checked, - not in service. */
-type DayMark = 'O' | 'G' | 'B' | 'X' | 'U' | 'N' | '-';
-export const MARKS: readonly DayMark[] = ['O', 'G', 'B', 'X', 'U', 'N', '-'];
+/** One day of a camera's strip: O fine, W partly checked (PROOF-FIX-2641: the target was kept, gaps within the day were not checked), G gap,
+ * B below the target, X both, U unknown, N not checked, - not in service. */
+type DayMark = 'O' | 'W' | 'G' | 'B' | 'X' | 'U' | 'N' | '-';
+export const MARKS: readonly DayMark[] = ['O', 'W', 'G', 'B', 'X', 'U', 'N', '-'];
 
 /** The word of a day mark (a key of i18n/recording-proof). */
-type MarkWord = 'mFine' | 'mGap' | 'mBelow' | 'mGapBelow' | 'mUnknown' | 'mNotChecked' | 'mOut';
-const MARK_WORD: Record<DayMark, MarkWord> = { O: 'mFine', G: 'mGap', B: 'mBelow', X: 'mGapBelow', U: 'mUnknown', N: 'mNotChecked', '-': 'mOut' };
+type MarkWord = 'mFine' | 'mWeaker' | 'mGap' | 'mBelow' | 'mGapBelow' | 'mUnknown' | 'mNotChecked' | 'mOut';
+const MARK_WORD: Record<DayMark, MarkWord> = { O: 'mFine', W: 'mWeaker', G: 'mGap', B: 'mBelow', X: 'mGapBelow', U: 'mUnknown', N: 'mNotChecked', '-': 'mOut' };
 export const markWord = (m: DayMark): MarkWord => MARK_WORD[m];
 
 interface StripDay {
@@ -30,12 +31,12 @@ export function stripDays(marks: string, firstDay: string): StripDay[] {
   });
 }
 
-/** The badge tone of a result: every camera-day fine green, a period without a day in service neutral, anything else orange (a warning,
- * never red: the certificate reports, it does not alarm). Green only for a clean certificate: every counted day fine but a camera taken
- * out of the check during the month is orange (review 13.12 M1 - `clean` is false then). */
-export function resultTone(t: { ok_days: number; camera_days: number; clean?: boolean }): 'recorded' | 'stale' | 'neutral' {
-  if (!t.camera_days) return 'neutral';
-  return t.ok_days === t.camera_days && t.clean !== false ? 'recorded' : 'stale';
+/** The badge tone of a certificate's result (the server's one word, the PDF's rule): `clean` green, `partial` neutral (PROOF-FIX-2641:
+ * nothing wrong was found, but some days were only partly checked - neither green nor an alarm), anything else orange (a warning, never
+ * red: the certificate reports, it does not alarm). A camera taken out of the check during the month is never green (review 13.12 M1). */
+export function resultTone(t: { result: string; camera_days: number }): 'recorded' | 'stale' | 'neutral' {
+  if (!t.camera_days || t.result === 'partial') return 'neutral';
+  return t.result === 'clean' ? 'recorded' : 'stale';
 }
 
 /** PROOF-FIX-2641: how many of a camera's nights had only the check of a camera that records on events ("was anything recorded at all") and
@@ -44,16 +45,11 @@ export function eventsNights(c: { days_events?: number | null; expect: string })
   return c.days_events ?? (c.expect === 'events' || c.expect === 'mixed' ? null : 0);
 }
 
-/** The same for a whole certificate (its details). */
-export function eventsDays(cams: readonly { days_events?: number | null; expect: string }[]): number | null {
-  const each = cams.map(eventsNights);
-  return each.includes(null) ? null : each.reduce<number>((a, n) => a + (n ?? 0), 0);
-}
-
-/** Cameras with a problem first (the lowest share of fine days), then by name. */
+/** Cameras with a problem first (the lowest share of days without one), then the ones with the most partly checked days, then by name. */
 export function problemsFirst(cams: readonly RecordingCertificateCamera[]): RecordingCertificateCamera[] {
-  const share = (c: RecordingCertificateCamera) => (c.days_in_service ? c.days_ok / c.days_in_service : 1);
-  return [...cams].sort((a, b) => share(a) - share(b) || a.name.localeCompare(b.name, 'he'));
+  const share = (n: number, c: RecordingCertificateCamera) => (c.days_in_service ? n / c.days_in_service : 1);
+  const good = (c: RecordingCertificateCamera) => share(c.days_ok + (c.days_weaker ?? 0), c);
+  return [...cams].sort((a, b) => good(a) - good(b) || share(a.days_ok, a) - share(b.days_ok, b) || a.name.localeCompare(b.name, 'he'));
 }
 
 /** What a verification means, as one key of i18n/recording-proof and a tone. A valid signature of this installation that is no longer in

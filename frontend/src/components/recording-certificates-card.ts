@@ -21,7 +21,7 @@ import {
   verifyCertificateFile,
   verifyCertificateQr,
 } from '../api/recording-certificate';
-import { dayDots, defaultIssueMonth, eventsDays, eventsNights, hm, markWord, MARKS, monthName, normalCode, pageOf, problemsFirst, resultTone, stripDays, verifyWord } from '../api/recording-certificate-logic';
+import { dayDots, defaultIssueMonth, eventsNights, hm, markWord, MARKS, monthName, normalCode, pageOf, problemsFirst, resultTone, stripDays, verifyWord } from '../api/recording-certificate-logic';
 import type {
   RecordingCertificateCamera as CertCamera,
   RecordingCertificateDetail as CertDetail,
@@ -433,6 +433,9 @@ export class RecordingCertificatesCard extends LitElement {
     .sq[data-m='O'] {
       background: var(--sw-success);
     }
+    .sq[data-m='W'] {
+      background: color-mix(in srgb, var(--sw-accent) 55%, var(--sw-surface));
+    }
     .sq[data-m='G'] {
       background: var(--sw-warning);
     }
@@ -632,6 +635,11 @@ export class RecordingCertificatesCard extends LitElement {
       : html`${said ? ' · ' : nothing}<span data-rc-weak>${this.weakWord(weak)}</span>`}`;
   }
 
+  /** "12 of 480 camera-days fine"; with partly checked days: "fully checked and fine", so they do not read as faults. */
+  private fineWord(t: { ok_days: number; camera_days: number; weaker_days: number }) {
+    return rpt(t.weaker_days ? 'cFineFull' : 'cFine', { a: t.ok_days, b: t.camera_days });
+  }
+
   private weakWord(weak: number | null) {
     return weak === null ? rpt('cWeakSome') : rpt('cWeak', { n: weak });
   }
@@ -662,7 +670,7 @@ export class RecordingCertificatesCard extends LitElement {
       <div class="res">
         ${t
           ? html`<span class="pct num" data-tone=${tone} data-rc-pct>${t.ok_pct}%</span>
-              <small class="num">${rpt('cFine', { a: t.ok_days, b: t.camera_days })}</small>`
+              <small class="num">${this.fineWord(t)}</small>`
           : html`<span class="pct" data-tone="invalid" data-rc-pct>—</span>`}
       </div>
       <div class="meta">
@@ -774,10 +782,10 @@ export class RecordingCertificatesCard extends LitElement {
     const c = this.detail;
     if (!c) return nothing;
     const m = c.valid ? c.model : null;
-    if (!m) return this.renderInvalid(c);
-    const t = m.totals;
+    const t = c.totals; // the signed totals and the result's one word (a valid certificate always has them)
+    if (!m || !t) return this.renderInvalid(c);
     const tone = resultTone(t);
-    const weak = eventsDays(m.cameras);
+    const weak = t.events_days;
     const cams = pageOf(problemsFirst(m.cameras), this.camPage, this.camPer);
     return html`<sw-dialog open xl heading=${rpt('dHeading', { month: monthName(c.month, this.uiLang) })}
       subheading=${rpt('dSub', { a: dayDots(m.first_day), b: dayDots(m.last_day), zone: m.zone })} data-rc-detail=${c.id}
@@ -790,9 +798,9 @@ export class RecordingCertificatesCard extends LitElement {
         ${!c.complete ? html`<sw-badge kind="partial" label=${rpt('cInterim')}></sw-badge>` : nothing}
       </div>
       <div class="kpis" data-rc-kpis>
-        <div class="kpi" data-tone=${tone}><b class="num">${t.ok_pct}%</b><span>${rpt('kPct')}</span></div>
+        <div class="kpi" data-tone=${tone}><b class="num">${t.ok_pct}%</b><span>${rpt(t.weaker_days ? 'kPctFull' : 'kPct')}</span></div>
         <div class="kpi"><b class="num">${rpt('kOf', { a: t.ok_days, b: t.camera_days })}</b><span>${rpt('kFine')}</span></div>
-        <div class="kpi" data-tone=${t.gaps ? 'stale' : 'none'}><b class="num">${t.gaps}</b><span>${rpt('kGaps')}</span></div>
+        <div class="kpi" data-tone=${t.gaps ? 'stale' : 'none'}><b class="num">${t.gaps}</b><span>${rpt(weak === 0 ? 'kGaps' : 'kGapsFound')}</span></div>
         <div class="kpi" data-tone=${t.below_days ? 'stale' : 'none'}><b class="num">${t.below_days}</b><span>${rpt('kBelow')}</span></div>
         <div class="kpi"><b class="num">${t.unknown_days}</b><span>${rpt('kUnknownD')}</span></div>
         <div class="kpi" data-tone=${t.not_checked_days ? 'stale' : 'none'}><b class="num">${t.not_checked_days}</b><span>${rpt('kNotChecked')}</span></div>
@@ -835,7 +843,7 @@ export class RecordingCertificatesCard extends LitElement {
     return html`<div class="answer" data-tone=${tone} role="status" data-rc-answer=${word}>
       ${rpt(word, { code: r.newer?.code ?? '' })}
       ${about ? html`<small>${about}${cert ? html` · <span class="ltr num">${cert.code}</span>` : nothing}</small>` : nothing}
-      ${cert?.totals ? html`<small>${rpt('cFine', { a: cert.totals.ok_days, b: cert.totals.camera_days })} · ${cert.totals.ok_pct}% · ${this.gapsWord(cert.totals.gaps)}</small>` : nothing}
+      ${cert?.totals ? html`<small>${this.fineWord(cert.totals)} · ${cert.totals.ok_pct}% · ${this.gapsCell(cert.totals.gaps, cert.totals.events_days)}</small>` : nothing}
     </div>`;
   }
 

@@ -143,7 +143,7 @@ export class RecordingProofCard extends LitElement {
     }
     /* the phone: two lines per camera - the name and the state, then recorded / gaps / days kept in three small columns */
     @media (max-width: 47.9375em) {
-      /* five counts (a recorder is still filling): the last one takes the whole row instead of leaving half of it empty */
+      /* five counts (cameras still filling, or partly checked): the last one takes the whole row instead of leaving half of it empty */
       .kpi:last-child:nth-child(odd) {
         grid-column: 1 / -1;
       }
@@ -163,6 +163,7 @@ export class RecordingProofCard extends LitElement {
       .r .cell {
         display: flex;
         flex-direction: column;
+        align-self: start; /* a value of two lines keeps the three captions in one line */
       }
       .lab {
         display: block;
@@ -179,7 +180,7 @@ export class RecordingProofCard extends LitElement {
     const judged = c.state !== 'off' && c.state !== 'excluded' && !!c.day;
     const longest = minutesOf(c.longest_gap_s);
     const some = longest >= 120 ? rpt('gapsSomeH', { n: c.gaps.length, h: hoursOf(c.longest_gap_s) }) : rpt('gapsSome', { n: c.gaps.length, m: longest });
-    const gaps = !judged || c.gap_state === 'unknown' ? '—' : c.gaps.length ? some : rpt('gapsNone');
+    const gaps = !judged || c.gap_state === 'unknown' ? '—' : c.gaps.length ? some : rpt(c.weaker ? 'gapsWeaker' : 'gapsNone');
     const kept = judged && c.days_kept !== null ? rpt('keptOf', { d: daysOf(c.days_kept), t: c.target_days }) : '—';
     return html`<div class="r" data-rp-camera=${c.id} data-rp-state=${c.state}>
       <span class="nm">${c.name}${c.expect === 'events' && judged ? html`<small>${rpt('byEvents')}</small>` : nothing}${reason ? html`<small data-rp-reason=${reason}>${rpt(reason)}</small>` : nothing}</span>
@@ -207,6 +208,7 @@ export class RecordingProofCard extends LitElement {
             <div class="kpi" data-rp-kpi="ok"><b class="num">${d.counts.ok}</b><span>${rpt('kOk')}</span></div>
             <div class="kpi" data-rp-kpi="warn" data-tone=${d.counts.warn ? 'warn' : 'none'}><b class="num">${d.counts.warn}</b><span>${rpt('kWarn')}</span></div>
             ${d.counts.filling ? html`<div class="kpi" data-rp-kpi="filling"><b class="num">${d.counts.filling}</b><span>${rpt('kFilling')}</span></div>` : nothing}
+            ${d.counts.weaker ? html`<div class="kpi" data-rp-kpi="weaker"><b class="num">${d.counts.weaker}</b><span>${rpt('kWeaker')}</span></div>` : nothing}
             <div class="kpi" data-rp-kpi="unknown"><b class="num">${d.counts.unknown}</b><span>${rpt('kUnknown')}</span></div>
             <div class="kpi" data-rp-kpi="target"><b class="num">${d.required_days}</b><span>${rpt('kTarget')}</span></div>
           </div>
@@ -217,7 +219,7 @@ export class RecordingProofCard extends LitElement {
               </div>
               ${cams.length > FIRST_ROWS ? html`<div class="more"><sw-button size="sm" variant="ghost" data-rp-more @click=${() => (this.all = !this.all)}>${this.all ? rpt('less') : rpt('more', { n: cams.length - FIRST_ROWS })}</sw-button></div>` : nothing}`
             : html`<div class="note" data-rp-empty>${rpt('empty')}</div>`}
-          <div class="note">${rpt('note')}${d.counts.filling ? html` <span data-rp-filling>${rpt('noteFilling')}</span>` : nothing}</div>`}
+          <div class="note">${rpt('note')}${d.counts.filling ? html` <span data-rp-filling>${rpt('noteFilling')}</span>` : nothing}${d.counts.weaker ? html` <span data-rp-weaker>${rpt('noteWeaker')}</span>` : nothing}</div>`}
       <div class="actions">
         ${d.can_manage && d.enabled ? html`<sw-button size="sm" icon="refresh" data-rp-check ?disabled=${this.busy} @click=${() => void this.check()}>${this.busy ? rpt('checking') : rpt('checkAgain')}</sw-button>` : nothing}
         ${this.msg ? html`<span class=${this.msg.tone} role="status" data-rp-msg>${this.msg.text}</span>` : nothing}

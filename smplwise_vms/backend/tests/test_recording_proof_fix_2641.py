@@ -1,9 +1,9 @@
 """PROOF-FIX-2641: what a read-only check of the released 2.64.0 found in the nightly recording proof (docs/changes/PROOF-FIX-2641.md).
 
 1. D2 - a camera that records around the clock was judged as an "events" camera (flagged only when a whole day is empty), because the
-   recorder's record type was not in the map and an unknown type fell back to the weaker check. Here: the map, the principle (unknown ->
-   the strict check), the decision from what was recorded (a day covered almost fully, the camera's recent nights), the Provision-ISR
-   path, the nights already stored, and the certificate and the building report, which say when a night had only the weaker check.
+   recorder's record type was not in the map and an unknown type fell back to the weaker check. Here: the map, the decision from what was
+   recorded (a day covered almost fully, the camera's recent nights), the nights already stored, and the certificate and the building
+   report, which say when a night had only the weaker check. The unknown type itself: tests/test_recording_proof_review_2641.py.
 2. D11 - one cause on one recorder is one alert, updated in place and resolved when fixed; 16 open alerts of 2.64.0 collapse into one
    without a push; the first check after an install or an upgrade waits for the next check hour; a recorder that is still filling.
 3. D7 / D13 - the building report with no checked night, and "the whole month" beside "measured from"."""
@@ -154,7 +154,7 @@ def test_provision_record_types_have_the_same_rule(raw, kind):
     assert pp.kind_of(raw) == kind
 
 
-@pytest.mark.parametrize("raw", ["TIMING", "SOMETHINGNEW"])
+@pytest.mark.parametrize("raw", ["TIMING", "CMR"])
 def test_a_ten_hour_hole_of_a_round_the_clock_camera_is_a_gap_whatever_the_recorder_calls_the_type(w, hik, raw):  # noqa: F811
     lo, hi = lo_hi()
     hik.add(lo - dt.timedelta(days=20), lo + 6 * H, raw)
@@ -298,8 +298,8 @@ def test_the_real_pdf_prints_the_weaker_nights_on_page_one_and_at_the_camera(w, 
         L = engine.LABELS["en"]
         assert L["weaker"].format(n=11) in first and L["clean"] not in flat and L["d_no_gaps"] not in flat
         assert L["d_no_gaps_events"].format(n=11) in flat and L["n_events"] in flat
-    else:  # a right-to-left line comes back word by word: "within" is said only by the sentences about the weaker nights
-        assert "בתוך" in first and flat.count("בתוך") == 2, flat
+    else:  # a right-to-left line comes back word by word: "within" is said by the headline, the sentence, the camera and the method's line
+        assert first.count("בתוך") >= 2 and flat.count("בתוך") == 4, flat
 
 
 def test_the_building_report_says_it_too(w):
@@ -635,7 +635,7 @@ def test_a_new_recorder_with_room_on_its_disk_is_still_filling_not_below(w, hik)
     assert check["status"] == "ok"
     with w.db.connection(mode="read") as conn:
         m = rp.month_summary(conn, "2026-12", MORNING)
-    assert m["totals"]["filling"] == 1 and m["totals"]["below"] == 0 and m["totals"]["clean"] is False
+    assert m["totals"]["filling"] == 1 and m["totals"]["below"] == 1 and m["totals"]["clean"] is False, "the certificate's rule: below, and why"
 
 
 @pytest.mark.parametrize("why", ["full", "unknown", "old reading"])
@@ -696,7 +696,7 @@ def build(w, month: str, sections=("summary", "recording"), lang: str = "he") ->
 def test_a_month_without_a_checked_night_never_reads_zero_gaps(w, lang):
     put(w, w.cam)  # December has a night, November none
     m = build(w, "2026-11", lang=lang)
-    assert "recording" not in m["data"] and {"section": "recording", "reason": "no_data"} in m["omitted"]
+    assert "recording" not in m["data"] and {"section": "recording", "reason": "no_night"} in m["omitted"]
     html, lines = br.html_of(m), " ".join(t for t, _ in br.plain_lines(m))
     why = br.LABELS[lang]["why_no_night"]
     assert why in html and why in lines, "said as not measured"
@@ -724,24 +724,6 @@ def test_available_since_the_measurement_began_not_for_the_whole_month(lang):
     part, whole = layout.body_of("uptime", d, lang), layout.body_of("uptime", {**d, "measured_from": None}, lang)
     assert br.E(L["up_all_full"]) not in part and "14.11.2026" in part.split('data-measured="partial"')[1].split("lede")[1]
     assert br.E(L["up_all_full"]) in whole
-
-
-def test_provision_unknown_record_type_is_judged_strictly(settings, prov, clock):  # noqa: F811
-    from test_recording_proof_2640 import _prov_app
-
-    prov.record_types.append("somethingnew")  # the unit lists a type we do not know, so it is asked for
-    prov.recordings = {1: [("2026-12-01 10:00:00", 3600, "schedule"), ("2026-12-11 00:00:00", 6 * 3600, "somethingnew"),
-                           ("2026-12-11 16:00:00", 8 * 3600, "somethingnew")]}
-    app, s, client, cam = _prov_app(settings, prov)
-    try:
-        installed_before(app.state.db)
-        clock.now = MORNING
-        assert rp.poll_once(app.state.db, s, MORNING) == 1
-        with app.state.db.connection(mode="read") as conn:
-            r = rp.day_rows(conn, DAY.isoformat())[cam]
-        assert (r["expect"], r["gap_state"], r["longest_gap_s"]) == ("continuous", "gap", 10 * 3600)
-    finally:
-        client.__exit__(None, None, None)
 
 
 def test_pure_grouping_of_shared_gaps():

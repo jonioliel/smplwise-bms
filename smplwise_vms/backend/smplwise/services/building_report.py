@@ -56,9 +56,10 @@ LABELS: dict[str, dict[str, str]] = {
            "rec_clean": "כל המצלמות הוקלטו בלי חורים ונשמרו לפי היעד בכל לילות החודש.",
            "rec_note": "ימי שמירה: עד כמה אחורה המקליט שומר הקלטות, נמדד בכל לילה. חור: הפסקה בהקלטה ארוכה מ־{m} דקות במצלמה שמקליטה ברציפות, "
                        "או יום שלם בלי הקלטה. לילה לא ידוע: המקליט לא ענה או ענה חלקית - הוא לא נחשב תקין.",
-           "rec_events": "ב־{n} לילות של מצלמות שמקליטות לפי אירועים נבדק רק שלא היה יום שלם בלי הקלטה, ולא חורים בתוך היום.",
-           "rec_filling": "{n} מצלמות במקליט שעדיין מתמלא: הוא חדש ויש מקום בדיסק, ולכן הוא שומר פחות ימים מהיעד.",
-           "s_recording": "{n} מצלמות · {g} חורים · {b} מתחת ליעד", "s_rec_unknown": "{n} לילות לא ידועים"},
+           "rec_events": "{n} לילות נבדקו חלקית, כהקלטה לפי אירועים: נבדק רק שלא היה יום שלם בלי הקלטה, ולא חורים בתוך היום.",
+           "rec_filling": "מתחת ליעד כי המקליט עדיין מתמלא (הוא חדש, ויש מקום בדיסק): {n} מצלמות.",
+           "s_recording": "{n} מצלמות · {g} חורים · {b} מתחת ליעד", "s_rec_unknown": "{n} לילות לא ידועים",
+           "rec_partly": "נבדק חלקית", "s_rec_events": "{n} לילות נבדקו חלקית", "s_rec_filling": "{n} כי המקליט עדיין מתמלא"},
     "en": {"title": "Monthly building report", "month": "Month", "generated": "Generated", "digest": "Content digest", "zone": "Time zone", "site": "SmplWise Arx",
            "summary": "Summary", "tickets": "Service requests", "energy": "Electricity", "elevators": "Elevators", "generator": "Generator", "temperature": "Temperatures",
            "doors": "Unexplained door openings", "cameras": "Camera and recording health", "waste": "Energy consumption",
@@ -84,9 +85,10 @@ LABELS: dict[str, dict[str, str]] = {
            "rec_note": "Days kept: how far back the recorder keeps recordings, measured every night. Gap: a break in recording longer than {m} minutes "
                        "on a camera that records continuously, or a whole day without recording. Unknown night: the recorder did not answer or answered "
                        "in part - it does not count as fine.",
-           "rec_events": "On {n} nights of cameras that record on events only a whole day without recording was checked, not gaps within the day.",
-           "rec_filling": "{n} cameras on a recorder that is still filling: it is new and has room on its disk, so it keeps fewer days than the target.",
-           "s_recording": "{n} cameras · {g} gaps · {b} below the target", "s_rec_unknown": "{n} unknown nights"},
+           "rec_events": "{n} nights were partly checked, as recording on events: only that no whole day was without recording, not gaps within the day.",
+           "rec_filling": "Below the target because the recorder is still filling (it is new, and its disk has room): {n} cameras.",
+           "s_recording": "{n} cameras · {g} gaps · {b} below the target", "s_rec_unknown": "{n} unknown nights",
+           "rec_partly": "Partly checked", "s_rec_events": "{n} nights partly checked", "s_rec_filling": "{n} because the recorder is still filling"},
 }
 for _lang, _words in LABELS_EXTRA.items():  # MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections, the cover and the reasons (services/building_report_extra.py)
     LABELS[_lang].update(_words)
@@ -281,8 +283,8 @@ def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: 
           water_store: Any = None) -> dict[str, Any]:
     """The report model. `allowed(section)` returns None when the caller may have the section, else the reason it is omitted
     (`not_permitted`, `module_off`, `switch_off`) - decided by the route (permissions) so this module only reads data.
-    MONTHLY-REPORT-EMAIL-2650: a section with nothing measured in the month is omitted too (`no_data`, building_report_extra.has_data),
-    never printed as an empty table; `site` carries the cover's building name and the installer's name (white label on)."""
+    MONTHLY-REPORT-EMAIL-2650: a section with nothing measured in the month is omitted too (`no_data`, building_report_extra.has_data; the
+    recording proof without one checked night: `no_night`), never printed as an empty table; `site` carries the cover's building name and the installer's name (white label on)."""
     lang = lang if lang in LABELS else "he"
     tz = ic.site_zone(conn)
     mo, lo, hi = month_bounds(month, tz, now_ts)
@@ -556,16 +558,25 @@ def _kept_text(c: dict[str, Any]) -> str:
 
 
 def recording_text(d: dict[str, Any], lang: str) -> str:
-    """The recording section in one line. PROOF-FIX-2641: "0 gaps" of a month that was checked in part never stands without the unknown nights."""
+    """The recording section in one line: the summary of the PDF, the plain text, the preview, the mail and WhatsApp. PROOF-FIX-2641: "0 gaps" of
+    a month that was checked in part never stands without the partly checked and the unknown nights, nor "below" without the cameras whose
+    recorder is still filling."""
     L, t = LABELS[lang], d["totals"]
     out = L["s_recording"].format(n=t["cameras"], g=t["gaps"], b=t["below"])
-    return f'{out} · {L["s_rec_unknown"].format(n=t["unknown_days"])}' if t["unknown_days"] else out
+    if t.get("filling"):
+        out += f' ({L["s_rec_filling"].format(n=t["filling"])})'
+    return " · ".join([out, *[L[k].format(n=t[v]) for k, v in (("s_rec_events", "events_days"), ("s_rec_unknown", "unknown_days")) if t.get(v)]])
 
 
 def recording_notes(d: dict[str, Any], lang: str) -> list[str]:
     """PROOF-FIX-2641: what the numbers do not say by themselves - nights without a check for gaps within the day, a recorder still filling."""
     L, t = LABELS[lang], d["totals"]
     return [L[k].format(n=t[v]) for k, v in (("rec_events", "events_days"), ("rec_filling", "filling")) if t.get(v)]
+
+
+def recording_gaps(c: dict[str, Any], lang: str) -> str:
+    """PROOF-FIX-2641: a camera's gaps in the table: "0" only when every checked night was checked for gaps within the day."""
+    return LABELS[lang]["rec_partly"] if not c["gaps"] and c.get("events_days") else _num(c["gaps"])
 
 
 def recording_html(d: dict[str, Any], lang: str) -> str:
@@ -580,7 +591,7 @@ def recording_html(d: dict[str, Any], lang: str) -> str:
         body += f'<p class="ok" data-clean="1"><b>{E(L["rec_clean"])}</b></p>'
     body += "".join(f'<p class="sub" data-rec-note>{E(n)}</p>' for n in recording_notes(d, lang))
     rows = [[E(c["name"]), f'<span class="n">{c["days_checked"]}/{t["days"]}</span>', f'<span class="n">{_hours_of(c["recorded_s"])}</span>',
-             _n(c["gaps"]), E(dur_text(c["gap_s"] / 60, lang)) if c["gaps"] else "—", f'<span class="n">{E(_kept_text(c))}</span>', _n(c["target_days"])]
+             f'<span class="n">{E(recording_gaps(c, lang))}</span>', E(dur_text(c["gap_s"] / 60, lang)) if c["gaps"] else "—", f'<span class="n">{E(_kept_text(c))}</span>', _n(c["target_days"])]
             for c in d["cameras"]]
     body += _table([L["camera"], L["rec_nights"], L["rec_hours"], L["rec_gaps"], L["rec_gap_time"], L["rec_kept"], L["rec_target"]], rows, L)
     return body + f'<p class="sub">{E(L["rec_note"].format(m=d.get("gap_min", 30)))}</p>'
@@ -598,13 +609,16 @@ def listed_omitted(model: dict[str, Any]) -> list[dict[str, str]]:
     """Owner decision 13.12 (MONTHLY-REPORT-EMAIL-2650): a section with nothing to report is left out COMPLETELY - no "no data" box, no row
     with a reason. The cover's "not included" list keeps only the sections left out for another reason (permission, module or switch off,
     not measurable); the empty ones are named once, in `nothing_line` at the end. The model itself still records `no_data` (the screen's
-    section picker reads it). PROOF-FIX-2641 (D7): a month in which the recording proof checked no night was not measured - that is said here,
-    with its reason, not as "nothing to report"."""
-    return [{**o, "reason": "no_night"} if _no_night(o) else o for o in model.get("omitted") or [] if o.get("reason") != "no_data" or _no_night(o)]
+    section picker reads it)."""
+    return [o for o in model.get("omitted") or [] if o.get("reason") != "no_data"]
 
 
-def _no_night(o: dict[str, str]) -> bool:
-    return o.get("section") == "recording" and o.get("reason") == "no_data"
+def unmeasured_parts(model: dict[str, Any]) -> tuple[str, str] | None:
+    """PROOF-FIX-2641 (D7): (the section's name, the sentence) when the recording proof is on and checked no night of the month. That was not
+    measured, so it is never "nothing to report": the PDF, the plain text and the screen list it with this sentence (`listed_omitted`,
+    reason `no_night`), and the mail and WhatsApp - which list no other left-out section - say it in a line of its own."""
+    L = LABELS[model["lang"]]
+    return next(((L[o["section"]], L["why_no_night"]) for o in model.get("omitted") or [] if o.get("reason") == "no_night"), None)
 
 
 def nothing_parts(model: dict[str, Any]) -> tuple[str, str] | None:
@@ -612,7 +626,7 @@ def nothing_parts(model: dict[str, Any]) -> tuple[str, str] | None:
     summary is not a module, so it is never named."""
     L = LABELS[model["lang"]]
     names = [L.get(o["section"], o["section"]) for o in model.get("omitted") or []
-             if o.get("reason") == "no_data" and o.get("section") != "summary" and not _no_night(o)]
+             if o.get("reason") == "no_data" and o.get("section") != "summary"]
     return (L["nothing_title"], ", ".join(names)) if names else None
 
 
@@ -674,7 +688,7 @@ def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
                 out.append((L["rec_clean"], 9))
             out += [(n, 8.5) for n in recording_notes(d, lang)]
             out += [(f'{c["name"]}: {L["rec_nights"]} {c["days_checked"]}/{t["days"]} · {L["rec_hours"]} {_hours_of(c["recorded_s"])} · '
-                     f'{L["rec_gaps"]} {c["gaps"]} · {L["rec_kept"]} {_kept_text(c)} · {L["rec_target"]} {c["target_days"]}', 8.5) for c in d["cameras"]]
+                     f'{L["rec_gaps"]} {recording_gaps(c, lang)} · {L["rec_kept"]} {_kept_text(c)} · {L["rec_target"]} {c["target_days"]}', 8.5) for c in d["cameras"]]
     quiet = nothing_line(model)
     if quiet:  # owner 13.12: the empty sections, named once at the very end
         out.append((quiet, 9))

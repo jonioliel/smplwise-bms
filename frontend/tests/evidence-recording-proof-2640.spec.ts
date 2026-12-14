@@ -19,7 +19,7 @@ type Cam = Record<string, unknown>;
 const cam = (id: string, name: string, over: Cam = {}): Cam => ({
   id, name, recorder_id: 'nvr-1', state: 'ok', target_days: 14, day: DAY, expect: 'continuous', gap_state: 'ok', retention_state: 'ok', coverage: 'complete',
   day_s: 86400, recorded_s: 86400, gap_s: 0, longest_gap_s: 0, gaps: [], days_kept: 20.2, days_source: 'oldest_recording', oldest_at: '2026-11-21T18:00:00Z',
-  error: null, checked_at: '2026-12-12T02:01:00Z', ...over,
+  error: null, checked_at: '2026-12-12T02:01:00Z', weaker: false, ...over,
 });
 const CAMERAS: Cam[] = [
   cam('c1', 'כניסה ראשית', { state: 'warn', gap_state: 'gap', recorded_s: 75600, gap_s: 10800, longest_gap_s: 10800, gaps: [['2026-12-11T09:00:00Z', '2026-12-11T12:00:00Z']] }),
@@ -37,6 +37,14 @@ const CAMERAS: Cam[] = [
 // PROOF-FIX-2641: a recorder installed five days ago - few days kept because it is new, not because it fails
 const YOUNG: Cam[] = CAMERAS.map((c, i) => (i === 0 || c.state === 'excluded' ? c : cam(String(c.id), String(c.name), { state: 'filling', retention_state: 'filling', days_kept: 5 })));
 
+// PROOF-FIX-2641: a building that records on motion - nothing was wrong, but gaps within the day were not checked; one camera below its
+// target, one whose whole day is missing (that one was checked), one recorder still filling
+const MOTION: Cam[] = CAMERAS.map((c, i) => {
+  if (c.state === 'excluded') return c;
+  const over: Cam = i === 2 ? { state: 'warn', retention_state: 'below', days_kept: 9.1 } : i === 3 ? { state: 'filling', retention_state: 'filling', days_kept: 5 } : { state: 'weaker' };
+  return i === 1 ? c : cam(String(c.id), String(c.name), { expect: 'events', recorded_s: 5400, weaker: true, ...over });
+});
+
 class Mock {
   cameras = CAMERAS;
   checks = 0;
@@ -49,7 +57,7 @@ class Mock {
     return {
       enabled: true, required_days: 14, gap_min: 30, check_hour: 4, timezone: 'Asia/Jerusalem', day: DAY, next_check_at: '2026-12-13T02:00:00Z',
       progress: { checked: 9, total: 9 }, last_pass_at: '2026-12-12T02:03:00Z',
-      counts: { ok: count('ok'), warn: count('warn'), unknown: count('unknown'), excluded: count('excluded'), off: 0, gap: 2, below: 1, filling: count('filling') },
+      counts: { ok: count('ok'), warn: count('warn'), unknown: count('unknown'), excluded: count('excluded'), off: 0, gap: 2, below: 1, filling: count('filling'), weaker: count('weaker') },
       cameras: this.cameras, can_manage: true, can_certificate: true,
     };
   }
@@ -154,7 +162,7 @@ test.describe('RECORDING-PROOF-2640 the nightly recording proof', () => {
     await expect(card.locator('[data-rp-kpi="warn"] b')).toHaveText('3');
     await expect(card.locator('[data-rp-kpi="unknown"] b')).toHaveText('1');
     await expect(card.locator('[data-rp-kpi="target"] b')).toHaveText('14');
-    await expect(card.locator('[data-rp-kpi="filling"], [data-rp-filling]')).toHaveCount(0); // only while a recorder is still filling
+    await expect(card.locator('[data-rp-kpi="filling"], [data-rp-filling], [data-rp-kpi="weaker"], [data-rp-weaker]')).toHaveCount(0); // only when there are any
     // problems first: the gap, the day without any recording, below the target; then the unknown one with its reason in words
     const rows = card.locator('[data-rp-camera]');
     await expect(rows).toHaveCount(8);
@@ -195,6 +203,23 @@ test.describe('RECORDING-PROOF-2640 the nightly recording proof', () => {
     await expect(row.locator('[data-rp-kept]')).toHaveText('5 מתוך 14');
     await expect(card.locator('[data-rp-filling]')).toContainText('המקליט חדש ויש מקום בדיסק');
     await shot(page, card, `storage-card-filling-${info.project.name}`, info.project.name === 'mobile');
+  });
+
+  test('PROOF-FIX-2641: a partly checked night is never "fine", and its gaps are never "none"', async ({ page }, info) => {
+    mock.cameras = MOTION;
+    await open(page, '/system/storage');
+    const card = page.locator('recording-proof-card');
+    await expect(card.locator('[data-rp-table]')).toBeVisible({ timeout: 20000 });
+    await expect(card.locator('[data-rp-kpi="ok"] b')).toHaveText('0');
+    await expect(card.locator('[data-rp-kpi="weaker"] b')).toHaveText('6');
+    await expect(card.locator('[data-rp-weaker]')).toContainText('נבדק רק שלא היה יום שלם בלי הקלטה');
+    const row = (id: string) => card.locator(`[data-rp-camera="${id}"]`);
+    await expect(row('c1').locator('[data-rp-word]')).toHaveAttribute('label', 'נבדק חלקית');
+    await expect(row('c1').locator('[data-rp-word]')).toHaveAttribute('kind', 'neutral');
+    for (const id of ['c1', 'c3', 'c4']) await expect(row(id).locator('[data-rp-gaps]')).toHaveText('לא נבדקו בתוך היום'); // also beside "below" and "filling"
+    await expect(row('c2').locator('[data-rp-gaps]')).toContainText('1 · '); // a day without any recording was found, and is said
+    expect(await card.evaluate((c) => c.scrollWidth - c.clientWidth)).toBeLessThanOrEqual(1);
+    await shot(page, card, `storage-card-partly-${info.project.name}`, info.project.name === 'mobile');
   });
 
   test('the settings card: switch, numbers, a per-camera target and the recipients in one save', async ({ page }, info) => {

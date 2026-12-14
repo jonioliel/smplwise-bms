@@ -561,7 +561,8 @@ def test_building_report_has_the_recording_section(w, hik, monkeypatch):
 
 def test_a_month_without_one_checked_night_leaves_the_recording_section_out(w, hik, monkeypatch):
     """REPORTS-FLAKES-2641: cameras, the check on, but no night of the month was checked (the month before the check existed, an installation
-    that was off): a table of zeros and 0/30 is not a proof - the section is empty (`no_data`), like every other one."""
+    that was off): a table of zeros and 0/30 is not a proof - the section is left out. PROOF-FIX-2641: with its own reason (`no_night`), since
+    nothing was measured: every output says so in one sentence, and none says "nothing to report"."""
     from insight215_fixtures import switch
 
     from smplwise.routers import insights as ir
@@ -573,7 +574,7 @@ def test_a_month_without_one_checked_night_leaves_the_recording_section_out(w, h
     rp.poll_once(w.db, w.settings, MORNING)
     ask = {"month": "2026-11", "sections": "summary,recording"}
     model = w.c.get(f"{API}/reports/building/preview", params=ask).json()
-    assert {"section": "recording", "reason": "no_data"} in model["omitted"] and "recording" not in model["sections"], model["sections"]
+    assert {"section": "recording", "reason": "no_night"} in model["omitted"] and "recording" not in model["sections"], model["sections"]
     december = w.c.get(f"{API}/reports/building/preview", params={**ask, "month": "2026-12"}).json()
     assert december["sections"] == ["summary", "recording"], "one checked night is enough"
     # a night the recorder did not answer was asked for: it is a finding (an unknown night), never a reason to leave the section out
