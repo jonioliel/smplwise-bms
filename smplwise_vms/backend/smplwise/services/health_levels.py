@@ -81,7 +81,7 @@ def recorder_problem(settings: Any, conn: sqlite3.Connection, recorder_id: str) 
     from . import media_reach, recorder_health, video_evidence
     from .recorders import vendor_io
 
-    out = recorder_health.outage(conn, recorder_id)
+    out = recorder_health.outage(conn, recorder_id, settings=settings)
     facts = {"settled": bool(out and out["settled"]), "since": out["since"] if out else None, "error": out["error"] if out else None}
 
     def verdict(blocking: bool, video: str) -> dict[str, Any]:

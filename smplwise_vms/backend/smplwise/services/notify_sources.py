@@ -397,8 +397,14 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
     # when that did not - the recorder answers its queries but its alert stream is down, or that source is switched off
     from . import recorder_health
 
-    recorder_health.close_gone(conn)
+    gone = recorder_health.close_gone(conn, settings)
     recorder_health.one_alert(conn)  # an older version could open both
+    # a first recorder that was switched off is no fault (the summary of this pass may be from a moment before); without a connection
+    # that can be built its alert stream is still a fault, but nobody can see it answer: then the row ends without "it is back"
+    nvr_down = bool(nvr and nvr["status"] == "error") and _PRIMARY not in recorder_health.switched_off(conn)
+    if _PRIMARY in gone and not nvr_down:
+        for row in conn.execute("SELECT source, subject_kind, subject_id, dedupe_key FROM notifications WHERE source = 'nvr.offline' AND state != 'resolved'").fetchall():
+            recorder_health.close_quietly(conn, row)
     if conn.execute("SELECT 1 FROM notifications WHERE source = 'recorder.unreachable' AND subject_id = ? AND state != 'resolved' AND severity != 'info' LIMIT 1",
                     (_PRIMARY,)).fetchone() is not None:
         expected_down = expected_down | {"nvr"}
@@ -407,7 +413,7 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
         # ... and the two nameless notices of `system.health` about the same silence, whatever its severity
         expected_down = expected_down | {"nvr_api", "nvr_push"}
     run("nvr.offline", [(notify.Signal("nvr.offline", "system", "nvr", params={"name": (nvr or {}).get("recorder_name") or sysnote("health.the_recorder")}),
-                         bool(nvr and nvr["status"] == "error"))],
+                         nvr_down)],
         # "it is back" needs a check that found it answering: the item also goes away while its silence is judged anew, when its video
         # plays after all, and at a restart of Arx before the first check
         keep=recorder_health.silent(_PRIMARY) or _PRIMARY in recorder_health.awaited(conn, settings))

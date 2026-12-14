@@ -305,7 +305,7 @@ def _silent_recorders(settings: Settings, conn: sqlite3.Connection, prefix: str)
 
     out = []
     for rid in ready_ids(settings):
-        if rid != _primary(settings) and recorder_health.counts(conn, rid):
+        if rid != _primary(settings) and recorder_health.counts(conn, rid, settings):
             prob = health_levels.recorder_problem(settings, conn, rid)
             name = health_levels.recorder_name(conn, rid) or rid
             out.append({"id": rid, "name": name, "problem": prob, "detail": recorder_health.silence_text(prefix, prob, name=name, error=prob["error"] or "?")})
@@ -836,12 +836,13 @@ def _stream_failures(conn: sqlite3.Connection) -> list[tuple[str, str, dict[str,
 def _stream_sync_items(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """NMC-VIDEO-2632: one warning per such recorder (never the top banner by default: HEALTH-WARN-2620) - its existing streams keep
     playing, only their refresh failed. Each item names its recorder. A recorder that does not answer at all is told once, by its own
-    item (RECORDER-DOWN-2641)."""
+    item, and one that was switched off since is no fault (RECORDER-DOWN-2641)."""
     from . import recorder_health
 
+    off = recorder_health.switched_off(conn)
     return [{"id": f"stream_sync_{rid}", "status": "warn", "recorder_id": rid, "recorder_name": name,
              "label": t("health.sum.streams_recorder", name=name, n=int(f.get("streams") or 0), m=int(f.get("of") or f.get("streams") or 0))}
-            for rid, name, f in _stream_failures(conn) if not recorder_health.counts(conn, rid)]
+            for rid, name, f in _stream_failures(conn) if rid not in off and not recorder_health.counts(conn, rid)]
 
 
 def _stream_sync_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
@@ -882,7 +883,9 @@ def _recorder_items(settings: Settings, conn: sqlite3.Connection, ing: Any) -> l
             prob = health_levels.recorder_problem(settings, conn, rid)
         return prob
 
-    if recorder_health.counts(conn, rid):
+    if rid in recorder_health.switched_off(conn):
+        return []  # the administrator's choice, no fault: its alert stream and its discovery do not run
+    if recorder_health.counts(conn, rid, settings):
         return [api_item(problem())]
     push = health_levels.push_recorder(settings, rid)
     api_down = False

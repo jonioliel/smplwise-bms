@@ -17,9 +17,9 @@ So the evidence is now:
   recorder's streams, by name - read only, no source sent, nothing written. One picture is proof. "No live video" needs more than a
   picture that did not come, because it is said about the whole recorder, to the people in charge (independent review of this row):
   - go2rtc itself answered with an error (5xx); our own limit running out is no word on the recorder;
-  - two such checks in a row on different streams, or every stream of the recorder;
+  - two such checks on different streams with no proof between them, or every stream of the recorder;
   - the failure is the recorder's and not the video service's: a picture of a recorder that DOES answer comes through, or - when none
-    answers - go2rtc says that it could not open the source (its converter is not asked then);
+    answers - go2rtc says that it could not connect to the source (_NO_CONNECTION; its converter is not asked then);
   - no viewer proved the video since the check began.
 - `view(recorder_id, since=...)`: `ok` needs a proof that is recent (RECENT_OK_S), newer than the last failed check, and - with `since`
   - from after the outage began. With `since` the failure of one viewer's session is no verdict on the recorder, only a reason to check.
@@ -57,7 +57,8 @@ _NAME = re.compile(r"^smplwise_(?!ha_)(?P<rid>[A-Za-z0-9-]+?)_ch(?P<ch>\d+)_(?:m
 
 _LOCK = threading.Lock()
 # recorder id -> {"ok": {channel: epoch s}, "failed": {channel: epoch s}, "checked": epoch s | None, "check_failed": epoch s | None, "turn": n,
-#                 "rounds": failed checks in a row, "tried": the streams that failed in them}
+#                 "rounds": failed checks without a proof between them, "tried": the streams that failed in them, "once": the last check
+#                 was the first of them, so the next pass makes the one that decides}
 # A channel is in "ok" or in "failed", by its last word; `check_failed` (the checks found no video) withdraws every proof before it, a
 # proof ends it and the failed checks that led to it
 _SEEN: dict[str, dict[str, Any]] = {}
@@ -85,7 +86,7 @@ def _seen(rid: str) -> dict[str, Any] | None:
     """The recorder's entry (the caller holds _LOCK); None when the table is full."""
     if rid not in _SEEN and len(_SEEN) >= MAX_RECORDERS:
         return None
-    return _SEEN.setdefault(rid, {"ok": {}, "failed": {}, "checked": None, "check_failed": None, "turn": 0, "rounds": 0, "tried": set()})
+    return _SEEN.setdefault(rid, {"ok": {}, "failed": {}, "checked": None, "check_failed": None, "turn": 0, "rounds": 0, "tried": set(), "once": False})
 
 
 def record(stream: str | None, *, ok: bool, now: float | None = None) -> None:
@@ -106,7 +107,7 @@ def record(stream: str | None, *, ok: bool, now: float | None = None) -> None:
 
 def _forget_failures(seen: dict[str, Any]) -> None:
     """The caller holds _LOCK."""
-    seen["check_failed"], seen["rounds"], seen["tried"] = None, 0, set()
+    seen["check_failed"], seen["rounds"], seen["tried"], seen["once"] = None, 0, set(), False
 
 
 def recovered(recorder_id: str) -> None:
@@ -164,10 +165,10 @@ def view(recorder_id: str, now: float | None = None, since: float | None = None)
 
 
 def pending(recorder_id: str) -> bool:
-    """A check failed and the one that decides has not been made yet."""
+    """The last check failed and the one that decides has not been made yet. One that then ends without a word on the recorder ends the
+    hurry: the next one is due after CHECK_EVERY_S, not at every pass of the outage."""
     with _LOCK:
-        seen = _SEEN.get(recorder_id) or {}
-        return 0 < (seen.get("rounds") or 0) < FAILED_ROUNDS and seen.get("check_failed") is None
+        return bool((_SEEN.get(recorder_id) or {}).get("once"))
 
 
 def last_checked(recorder_id: str) -> float:
@@ -193,17 +194,19 @@ def check_due(recorder_id: str, now: float | None = None) -> bool:
     return newest is not None and newest > checked and newest > proof
 
 
-# go2rtc could not open the source (its own words, by class: services/live_diag.classify): the recorder's side, whatever the converter does
-_SOURCE_FAILED = frozenset({"auth", "timeout", "refused"})
+# go2rtc could not connect to the source, in its own words (Go's network errors): the recorder's side, whatever the converter does. Only
+# these: a stream that runs through ffmpeg (the colour fix) fails with the converter's own start-up timeout too (`exec: timeout`), and a
+# connection to this machine itself is go2rtc's own
+_NO_CONNECTION = re.compile(r"\bdial (?:tcp|udp)\b.*\bi/o timeout|\bconnection refused|\bno route to host|\b(?:network|host) is unreachable", re.IGNORECASE)
+_OWN_ADDRESS = re.compile(r"\b127\.\d+\.\d+\.\d+\b|\blocalhost\b|\[::1\]", re.IGNORECASE)
 
 
 def _picture(client: Any, name: str) -> str:
-    """One picture of `name`: `ok`, `source` (go2rtc answered that it could not open the recorder's stream), `failed` (go2rtc answered with
-    another error: the stream, or its converter), `slow` (nothing within our own limit), `unknown` (a stream go2rtc does not know, an
+    """One picture of `name`: `ok`, `source` (go2rtc answered that it could not connect to the recorder's stream), `failed` (go2rtc answered
+    with another error: the stream, or its converter), `slow` (nothing within our own limit), `unknown` (a stream go2rtc does not know, an
     answer that is no picture) or `service` (go2rtc itself does not answer)."""
     from ..errors import ApiError
     from .go2rtc import FRAME_TIMEOUT_S
-    from .live_diag import classify
 
     try:
         status, head, err = client.picture_probe(name, FRAME_TIMEOUT_S)
@@ -213,7 +216,7 @@ def _picture(client: Any, name: str) -> str:
         return "ok"
     if status < 500:
         return "slow" if status == 0 else "unknown"
-    return "source" if err.lstrip().startswith("streams:") and classify(err) in _SOURCE_FAILED else "failed"
+    return "source" if err.lstrip().startswith("streams:") and _NO_CONNECTION.search(err) and not _OWN_ADDRESS.search(err) else "failed"
 
 
 def _reference(client: Any, names: Sequence[str]) -> bool | None:
@@ -242,7 +245,7 @@ def check(settings: Any, recorder_id: str, streams: Sequence[str], *, reference:
         seen = _seen(recorder_id)
         if seen is None:
             return "unknown"
-        seen["checked"] = began
+        seen["checked"], seen["once"] = began, False
         turn, seen["turn"] = seen["turn"], seen["turn"] + CHECK_STREAMS
     client = Go2rtc(settings)
     bad: dict[str, str] = {}
@@ -273,6 +276,7 @@ def check(settings: Any, recorder_id: str, streams: Sequence[str], *, reference:
         seen["rounds"] += 1
         seen["tried"] |= set(bad)
         if seen["rounds"] < FAILED_ROUNDS and not seen["tried"] >= set(names):
+            seen["once"] = True
             return "once"
         seen["ok"] = {}  # every proof here is older than this check (above)
         seen["check_failed"] = began
