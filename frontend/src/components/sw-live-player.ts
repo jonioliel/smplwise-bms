@@ -1741,11 +1741,6 @@ export class SwLivePlayer extends LitElement {
     this.reconnect();
   };
 
-  /** a key on a compact tile: Enter and Space press the key, not the tile around it (which opens the camera) */
-  private keepKeys = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
-  };
-
   private fail(message: string, retryable = true, code?: number | string) {
     this.teardown(); // release the relay session and the upstream stream right away
     this.status = 'error';
@@ -2765,7 +2760,7 @@ export class SwLivePlayer extends LitElement {
     this.arrivalOpen = !this.arrivalOpen;
   };
 
-  /** Enter / Space on the badge or inside its panel belong to them, not to a tile around the player. */
+  /** Enter / Space on the badge, inside its panel or on a compact tile's key belong to them, not to a tile around the player. */
   private keepKeys = (e: KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
   };
