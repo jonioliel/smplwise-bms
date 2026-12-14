@@ -143,6 +143,10 @@ export class RecordingProofCard extends LitElement {
     }
     /* the phone: two lines per camera - the name and the state, then recorded / gaps / days kept in three small columns */
     @media (max-width: 47.9375em) {
+      /* five counts (a recorder is still filling): the last one takes the whole row instead of leaving half of it empty */
+      .kpi:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+      }
       .r.h {
         display: none;
       }
