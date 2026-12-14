@@ -8,6 +8,8 @@ import { allPlaying, fakeDecodeMedia, pass, probe, setCapacity, setDead, until, 
 //   npx playwright test tests/evidence-kiosk-wall-2641.spec.ts --workers=2
 
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+/** one opaque magenta pixel: a picture nothing on these screens looks like */
+const MAGENTA = Buffer.from([...Buffer.from('GIF89a'), 1, 0, 1, 0, 0x80, 0, 0, 255, 0, 255, 255, 255, 255, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3b]);
 const START = new Date('2026-12-14T10:00:00+02:00');
 const MIN = 60_000;
 /** how much of the page's time the "nothing piles up" tests turn pages for (13 s of a real one each; the longer run of the change note: SW_KIOSK_SOAK_MIN=60) */
@@ -28,6 +30,7 @@ interface Server {
   slow: Promise<void> | null;
   /** pictures are refused */
   noPictures: boolean;
+  picture: Buffer;
   /** cameras whose live stream is refused from the start */
   dead: string[];
 }
@@ -42,7 +45,7 @@ const WALL_CFG = {
 };
 
 async function serve(page: Page, o: Partial<Server>, capacity: number): Promise<Server> {
-  const st: Server = { healthy: true, cams: 12, wall: null, push: null, snapshots: new Map(), slow: null, noPictures: false, dead: [], ...o };
+  const st: Server = { healthy: true, cams: 12, wall: null, push: null, snapshots: new Map(), slow: null, noPictures: false, picture: GIF, dead: [], ...o };
   await fakeDecodeMedia(page, capacity, START, st.dead);
   await page.routeWebSocket(/\/api\/v1\/wall\/ws/, (ws) => {
     ws.onMessage(() => {});
@@ -59,7 +62,7 @@ async function serve(page: Page, o: Partial<Server>, capacity: number): Promise<
       st.snapshots.set(still[1], (st.snapshots.get(still[1]) ?? 0) + 1);
       if (st.noPictures) return json({ code: 'snapshot_failed', user_message: 'x' }, 502);
       if (st.slow) await st.slow;
-      return route.fulfill({ status: 200, contentType: 'image/gif', body: GIF }).catch(() => undefined); // the page may have gone on
+      return route.fulfill({ status: 200, contentType: 'image/gif', body: st.picture }).catch(() => undefined); // the page may have gone on
     }
     if (path === 'me') {
       return json({
@@ -216,20 +219,31 @@ test.describe('the kiosk wall', () => {
 
   test('a page turned while the pictures are slow: a still is empty under its new name, never the camera that was there before', async ({ page }) => {
     test.setTimeout(240_000);
-    const st = await serve(page, { cams: 24 }, 9);
+    const st = await serve(page, { cams: 24, picture: MAGENTA }, 9);
     await open(page, 'cols=4&rows=3&rotate=60');
     await allPlaying(page, 'kiosk-wall', 12);
     await until(page, 4 * MIN, () => fewer(page));
-    /** the stills of the page: their camera, and how wide the picture is that is drawn now (0 = none) */
-    const drawn = () => stills(page).evaluateAll((els) => els.map((e) => ({ cam: (e as HTMLElement).dataset.cam!, wide: (e.shadowRoot!.querySelector('img.poster') as HTMLImageElement | null)?.naturalWidth ?? 0 })));
     await stills(page).last().scrollIntoViewIfNeeded();
-    await until(page, 20_000, async () => { const d = await drawn(); return d.length === 4 && d.every((t) => t.wide > 0); });
-    const was = (await drawn()).map((t) => t.cam);
+    const cams = () => stills(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.cam!));
+    /** what is painted in the middle of the last still (an <img> whose address changed says "no picture" while it goes on painting the old one) */
+    const painted = async () => {
+      const box = (await stills(page).last().boundingBox())!;
+      const png = await page.screenshot({ clip: { x: box.x + box.width / 2, y: box.y + box.height / 2, width: 4, height: 4 } });
+      const [red, green, blue] = await page.evaluate(async (b64) => {
+        const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' }));
+        const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+        ctx.drawImage(bitmap, 0, 0);
+        return [...ctx.getImageData(1, 1, 1, 1).data];
+      }, png.toString('base64'));
+      return red > 120 && blue > 120 && green < 60 ? 'a picture' : 'empty';
+    };
+    await expect.poll(painted).toBe('a picture');
+    const was = await cams();
     const release = holdPictures(st);
-    await until(page, 61_000, async () => { const d = await drawn(); return d.length === 4 && d.every((t) => !was.includes(t.cam)); });
-    expect((await drawn()).map((t) => t.wide)).toEqual([0, 0, 0, 0]);
+    await until(page, 61_000, async () => { const now = await cams(); return now.length === 4 && now.every((id) => !was.includes(id)); });
+    for (let i = 0; i < 5; i++) expect(await painted()).toBe('empty');
     release();
-    await until(page, 10_000, async () => (await drawn()).every((t) => t.wide > 0));
+    await expect.poll(painted).toBe('a picture');
   });
 
   test('a lost server is not quiet time: when it is back the wall is as it was, and only then the three minutes run', async ({ page }) => {
@@ -428,9 +442,13 @@ test.describe('the wall display', () => {
     const release = holdPictures(st);
     await until(page, 70_000, async () => was.every((id, i) => (st.snapshots.get(id) ?? 0) > asked[i])); // both refreshes are on their way
     await until(page, 121_000, () => turned(was));
+    const answered = Promise.all(was.map((id) => page.waitForResponse((res) => res.url().includes(`cameras/${id}/snapshot.jpg`)).then((res) => res.finished())));
     release();
-    await pass(page, 5000, 500);
-    for (const t of await shown()) expect(t.src).toContain(`cameras/${t.camera}/snapshot.jpg`);
+    await answered;
+    for (let i = 0; i < 10; i++) {
+      await pass(page, 200, 100); // the page has its moment to take the answer in
+      for (const t of await shown()) expect(t.src).toContain(`cameras/${t.camera}/snapshot.jpg`);
+    }
   });
 
   test('pictures that come and fail in turn, for an hour: none is kept', async ({ page }) => {
@@ -441,11 +459,11 @@ test.describe('the wall display', () => {
     const held = () => stills(page).evaluateAll((els) => els.filter((e) => e.querySelector('sw-camera-tile')!.shadowRoot!.querySelector('img.poster')?.getAttribute('src')?.startsWith('blob:')).length);
     for (let i = 0; i < 30; i++) {
       st.noPictures = false;
-      await until(page, 70_000, async () => (await held()) === 2, 5000);
+      await until(page, 130_000, async () => (await held()) === 2, 5000);
       st.noPictures = true;
-      await until(page, 70_000, async () => (await held()) === 0, 5000);
+      await until(page, 130_000, async () => (await held()) === 0, 5000);
     }
-    expect((await probe(page)).blobs).toBeLessThanOrEqual(2);
+    expect((await probe(page)).blobs).toBe(0);
   });
 
   test('who keeps its stream: a camera with an open alert that has no tile of its own comes before the page order', async ({ page }) => {
