@@ -46,9 +46,10 @@ class DeliveryLast(WireModel):
 
 
 class DeliveryLogRow(WireModel):
-    """One row of the ledger as the card lists it."""
+    """One row of the ledger as the card lists it (`document`: SHIFT-AUTO-2670, the viewing report's rows only for its readers)."""
     id: str
     month: str
+    document: Literal["building", "viewing"]
     channel: Literal["email", "whatsapp"]
     recipient: str | None
     recipient_kind: Literal["user", "address"]
@@ -77,6 +78,18 @@ class DeliveryAddress(WireModel):
     hint: str
 
 
+class DeliveryViewing(WireModel):
+    """SHIFT-AUTO-2670: the camera viewing report's part of the card - only for a caller who may open that report (audit.read)."""
+    enabled: bool
+    users: list[str]
+    problems: list[str]
+    recipients: list[DeliveryRecipient]
+    ineligible: int
+    last: DeliveryLast | None
+    last_test: DeliveryTest | None
+    next_send: str | None
+
+
 class DeliveryView(WireModel):
     """GET / PUT /reports/building/delivery."""
     config: DeliveryConfig
@@ -91,6 +104,7 @@ class DeliveryView(WireModel):
     last_test: DeliveryTest | None
     addresses: list[DeliveryAddress]
     next_send: str | None
+    viewing: DeliveryViewing | None
     can_enable: bool
     me_email: str | None
     certificate_available: bool  # this build has the recording certificate (the switch is offered only then)

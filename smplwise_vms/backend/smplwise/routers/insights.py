@@ -228,6 +228,9 @@ def building_pdf(request: Request, month: str | None = Query(None, max_length=7)
 
 # ---------------------------------------------------------------- the scheduled monthly delivery (slice 3)
 
+VIEWING_READ = "audit.read"  # = services/viewing_report.PERMISSION (tests/test_viewing_auto_2670.py holds them equal)
+
+
 class DeliveryIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     config: dict[str, Any] | None = None
@@ -240,7 +243,8 @@ def _delivery_out(conn: sqlite3.Connection, principal: Principal) -> dict[str, A
     from ..services.notify_email import mask_address
 
     own = dl.own_address(conn, principal.user_id)  # MONTHLY-REPORT-EMAIL-2650: the test picker's "to me" (masked)
-    return {**dl.view(conn, now_ts()), "can_enable": authorize(conn, principal, ic.CONFIGURE, INSTALLATION).allowed, "me_email": mask_address(own) if own else None,
+    # SHIFT-AUTO-2670: the camera viewing report's part only for whoever may open that report (audit.read)
+    return {**dl.view(conn, now_ts(), viewing=authorize(conn, principal, VIEWING_READ, INSTALLATION).allowed), "can_enable": authorize(conn, principal, ic.CONFIGURE, INSTALLATION).allowed, "me_email": mask_address(own) if own else None,
             # re-review M3: the certificate switch is offered only in a build that has it, and only a reports.building holder may turn it on
             "certificate_available": dl.certificate_available(), "can_certificate": authorize(conn, principal, ic.REPORT, INSTALLATION).allowed}
 
@@ -256,13 +260,19 @@ def get_delivery(principal: Principal = Depends(current_principal_ro), conn: sql
 @router.put("/reports/building/delivery", **wire(W.DeliveryView))
 def put_delivery(body: DeliveryIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Save the setup (insights.manage) and / or turn the delivery on or off. Turning it ON also needs system.configure and a complete setup (422
-    `setup_incomplete` naming what is missing); turning it off needs only insights.manage. Audited; no address or number is in the audit row."""
+    `setup_incomplete` naming what is missing); turning it off needs only insights.manage. Audited; no address or number is in the audit row.
+    SHIFT-AUTO-2670: the camera viewing report's switch and list (`config.viewing`, `config.viewing_users`) need audit.read - who may open that
+    report decides who is sent it - and turning it on also system.configure."""
     from ..services import insights_delivery as dl
 
     _off(conn, ic.SW_REPORT)
     require(conn, principal, ic.MANAGE, INSTALLATION)
     if body.enabled is True:
         require(conn, principal, ic.CONFIGURE, INSTALLATION)
+    if set(body.config or {}) & set(dl.VIEWING_EDITABLE):
+        require(conn, principal, VIEWING_READ, INSTALLATION)
+        if (body.config or {}).get("viewing") is True and not dl.load(conn)["viewing"]:
+            require(conn, principal, ic.CONFIGURE, INSTALLATION)
     try:
         edit = dl.validate(body.config or {}, conn)
         before = dl.load(conn)
@@ -275,18 +285,22 @@ def put_delivery(body: DeliveryIn, principal: Principal = Depends(current_princi
         raise field_error(ic.MESSAGES["validation"]["he"], e.fields[:40], extra={"message_en": ic.MESSAGES["validation"]["en"]}) from None
     audit(conn, actor=principal, action="reports.building.delivery.update", decision="allowed", resource_type="building_report_delivery", resource_id="delivery",
           details={"enabled": cfg["enabled"], "was_enabled": before["enabled"], "email": cfg["email"], "whatsapp": cfg["whatsapp"], "users": len(cfg["users"]),
-                   "email_users": len(cfg["email_users"]), "attach_pdf": cfg["attach_pdf"], "attach_certificate": cfg["attach_certificate"], "dom": cfg["dom"], "at": cfg["at"]})
+                   "email_users": len(cfg["email_users"]), "attach_pdf": cfg["attach_pdf"], "attach_certificate": cfg["attach_certificate"], "dom": cfg["dom"], "at": cfg["at"],
+                   "viewing": cfg["viewing"], "viewing_users": len(cfg["viewing_users"])})
     return _delivery_out(conn, principal)
 
 
 class DeliveryTestIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     to: str = Field("me", min_length=1, max_length=20)  # "me" or the key of one notification address (GET .addresses[].key)
+    document: Literal["building", "viewing"] = "building"  # SHIFT-AUTO-2670: the camera viewing report goes to "me" only
 
 
 TEST_REFUSED = {"email_not_configured": (409, "הדואר היוצא עדיין לא הוגדר.", "Outgoing mail is not configured yet."),
                 "no_address": (422, "אין כתובת דוא״ל לשליחת הבדיקה.", "There is no e-mail address to send the test to."),
-                "not_permitted": (403, "אין הרשאה לדוח המבנה.", "No permission for the building report.")}
+                "not_permitted": (403, "אין הרשאה לדוח המבנה.", "No permission for the building report."),
+                "viewing_not_permitted": (403, "אין הרשאה לדוח הצפייה במצלמות.", "No permission for the camera viewing report."),
+                "viewing_too_large": (422, "החודש גדול מדי לדוח צפייה אחד.", "The month is too large for one viewing report.")}
 
 
 @router.post("/reports/building/delivery/test", **wire(W.DeliveryTestAnswer))
@@ -294,28 +308,36 @@ def test_delivery(request: Request, body: DeliveryTestIn, principal: Principal =
                   conn: sqlite3.Connection = Depends(get_read_conn)) -> Any:
     """MONTHLY-REPORT-EMAIL-2650: the previous month's report by e-mail NOW, built with the caller's permissions, the PDF attached when the
     delivery attaches it - to the caller's own e-mail (`to` = "me") or to one notification address (its key). insights.manage AND
-    reports.building (review 11), 3 a minute per user (429 + Retry-After). Never written to the monthly ledger; kept as the last test. Audited without the address."""
+    reports.building (review 11), 3 a minute per user (429 + Retry-After). Never written to the monthly ledger; kept as the last test. Audited without the address.
+    SHIFT-AUTO-2670: `document` = "viewing" sends the camera viewing report instead - audit.read, and only ever to the caller himself."""
     from ..services import insights_delivery as dl
     from ..services import notify_email as ne
 
     _off(conn, ic.SW_REPORT)
     require(conn, principal, ic.MANAGE, INSTALLATION)
-    require(conn, principal, ic.REPORT, INSTALLATION)  # review 11: the test is the report itself - only someone who may read it sends it
+    viewing = body.document == "viewing"
+    require(conn, principal, VIEWING_READ if viewing else ic.REPORT, INSTALLATION)  # review 11: the test is the report itself - only someone who may read it sends it
+    about = {"to": "me" if body.to == "me" else "address", "document": body.document}
     allowed, wait = ne.take_test_token(principal.user_id)
     if not allowed:
         secs = int(wait) + 1
         err = ApiError(429, "rate_limited", "יותר מדי בדיקות. נסו שוב בעוד דקה.", retryable=True, details={"retry_after_s": secs, "message_en": "Too many tests. Try again in a minute."})
         return JSONResponse(status_code=429, content=err.payload(rid(request) or ""), headers={"Retry-After": str(secs)})
     try:
-        out = dl.send_test(request.app.state.db, principal, principal.user_id, body.to, now_ts(), _store(request), _water_store(request),
-                           settings=settings_of(request))
+        if viewing:
+            if body.to != "me":
+                raise dl.Refused("no_address")  # never to a shared notification address
+            out = dl.send_viewing_test(request.app.state.db, principal, principal.user_id, now_ts())
+        else:
+            out = dl.send_test(request.app.state.db, principal, principal.user_id, body.to, now_ts(), _store(request), _water_store(request),
+                               settings=settings_of(request))
     except dl.Refused as e:
         status, he, en = TEST_REFUSED[e.code]
         audit(conn, actor=principal, action="reports.building.delivery.test", decision="denied" if status == 403 else "allowed",
-              resource_type="building_report_delivery", resource_id="delivery", reason=e.code, details={"to": "me" if body.to == "me" else "address"})
+              resource_type="building_report_delivery", resource_id="delivery", reason=e.code, details=about)
         raise ApiError(status, e.code, he, details={"message_en": en}) from None
     audit(conn, actor=principal, action="reports.building.delivery.test", decision="allowed", resource_type="building_report_delivery", resource_id="delivery",
-          details={"to": "me" if body.to == "me" else "address", "status": out["status"], "reason": out["reason"], "attached": out["attached"], "month": out["month"]})
+          details={**about, "status": out["status"], "reason": out["reason"], "attached": out["attached"], "month": out["month"]})
     return {k: out[k] for k in ("status", "reason", "attached", "month", "to", "at")}
 
 
@@ -334,9 +356,11 @@ def retry_delivery(body: DeliveryRetryIn, principal: Principal = Depends(current
 
     _off(conn, ic.SW_REPORT)
     require(conn, principal, ic.MANAGE, INSTALLATION)
-    if not dl.load(conn)["enabled"]:
+    cfg = dl.load(conn)
+    docs = tuple(d for d, on in ((dl.BUILDING, cfg["enabled"]), (dl.VIEWING, cfg["viewing"] and authorize(conn, principal, VIEWING_READ, INSTALLATION).allowed)) if on)
+    if not docs:
         raise ApiError(409, "delivery_off", "השליחה החודשית כבויה.", details={"message_en": "The monthly delivery is off."})
-    n = dl.retry_failed(conn, body.month, body.include_unknown, now_ts())
+    n = dl.retry_failed(conn, body.month, body.include_unknown, now_ts(), docs)
     audit(conn, actor=principal, action="reports.building.delivery.retry", decision="allowed", resource_type="building_report_delivery", resource_id=body.month,
           details={"month": body.month, "queued": n, "include_unknown": body.include_unknown})
     return {**_delivery_out(conn, principal), "queued": n}

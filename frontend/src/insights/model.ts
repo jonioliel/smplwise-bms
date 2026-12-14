@@ -398,7 +398,7 @@ export const LOG_REASONS = [
   'connect', 'dns', 'tls', 'auth', 'refused', 'timeout', 'invalid', 'too_large', 'pdf_unavailable', 'pdf_timeout', 'pdf_too_large', 'pdf_page_limit',
   'no_address', 'no_consent', 'not_permitted', 'email_not_configured', 'unknown_outcome', 'send_hours', 'rate_limited', 'channel_down', 'delivery_off',
   'channel_off', 'not_chosen', 'report_off', 'manual_retry', 'provider_refused', 'channel_unavailable', 'internal', 'no_user', 'restart_before_send', 'not_sent', 'claimed', 'missed',
-  'certificate_wait', 'certificate_unavailable',
+  'certificate_wait', 'certificate_unavailable', 'viewing_not_permitted', 'viewing_too_large',
 ] as const;
 
 /** The words of a ledger reason ('' for none). */

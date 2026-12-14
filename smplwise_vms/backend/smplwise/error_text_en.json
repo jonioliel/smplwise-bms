@@ -2517,5 +2517,7 @@
 "אין הרשאה לסיכום המשמרת.": "No permission for the shift summary.",
 "אין כתובת או מספר לשליחת הבדיקה.": "There is no address or number to send the test to.",
 "אין אישור לקבלת הודעות למספר הזה.": "There is no consent to receive messages at this number.",
-"יותר מדי בדיקות. אפשר לנסות שוב מאוחר יותר.": "Too many tests. You can try again later."
+"יותר מדי בדיקות. אפשר לנסות שוב מאוחר יותר.": "Too many tests. You can try again later.",
+"אין הרשאה לדוח הצפייה במצלמות.": "No permission for the camera viewing report.",
+"החודש גדול מדי לדוח צפייה אחד.": "The month is too large for one viewing report."
 }

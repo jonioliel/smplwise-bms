@@ -68,6 +68,7 @@ from . import insights_access as access
 from . import insights_common as ic
 from . import messaging_accounts as ma
 from . import messaging_runtime as mr
+from . import viewing_delivery as vd
 from .janitors import Every
 from .tickets.channel import keyed_hash
 from .timeutil import epoch_or_none, iso_utc
@@ -105,15 +106,24 @@ CERT_WAIT_S = 6 * 3600.0
 CERT_LOOK_S = 15 * 60.0
 CERT_KEY = "insights.delivery.certificate"  # {month: {"attach": bool, "why": str | None, "at": iso}} - the month's decision (newest 6 kept)
 READY_KEY = "insights.delivery.ready_since"  # re-review L2: since when the delivery has been on with a complete setup (iso), "" = not now
+VIEWING_READY_KEY = "insights.delivery.viewing.ready_since"  # SHIFT-AUTO-2670: the same for the viewing report
 LATE_DAYS = 7  # review 7: a month missed while the server was down is still sent in the first 7 days of the next month, then recorded `missed`
 THROTTLE_S = 55.0
+# SHIFT-AUTO-2670: the second document this mechanism sends, the camera viewing report (services/viewing_delivery.py) - on the same day and
+# hour, with its own switch and its own readers. Its ledger rows are `viewing:<user id>` with no user_id: an older version that meets one
+# finds no person and no notification address for it, and sends nothing (fail closed).
+BUILDING, VIEWING = "building", "viewing"
+VIEWING_KEY = "viewing:"
+VIEWING_TEST_KEY = "insights.delivery.viewing.last_test"
+OF_DOC = {BUILDING: "recipient_key NOT GLOB 'viewing:*'", VIEWING: "recipient_key GLOB 'viewing:*'"}
 _HHMM = (0, 23, 0, 59)
 _PASS = Every(THROTTLE_S, clock=time.time)  # CR-JANITOR-REGISTRY-2438: the shared throttle on the wall clock (callers pass now_ts)
 
 DEFAULTS: dict[str, Any] = {"enabled": False, "dom": 1, "at": "08:00", "lang": "he", "email": False, "whatsapp": False, "users": [],
                             "email_users": [], "attach_pdf": True, "enabled_at": None, "enabled_by": None, "sections_known": None,
-                            "attach_certificate": False}
+                            "attach_certificate": False, "viewing": False, "viewing_users": [], "viewing_enabled_at": None, "viewing_enabled_by": None}
 EDITABLE = ("dom", "at", "lang", "email", "whatsapp", "users", "email_users", "attach_pdf", "attach_certificate")
+VIEWING_EDITABLE = ("viewing", "viewing_users")  # SHIFT-AUTO-2670: only for a holder of audit.read (the route checks it)
 # NOTIFY-LANG-SENDERS-2520: `recipient` = each recipient's own language, decided when the month is planned: a WhatsApp recipient's `ui.lang`,
 # an e-mail address's the language of the Arx users whose own e-mail it is (services/notify_delivery_lang); unknown = Hebrew.
 LANGS = ("he", "en", "recipient")
@@ -158,6 +168,8 @@ def load(conn: sqlite3.Connection) -> dict[str, Any]:
     out.update({k: doc[k] for k in DEFAULTS if k in doc})
     out["enabled"] = out["enabled"] is True
     out["attach_certificate"] = out["attach_certificate"] is True  # re-review M3: its own switch, off unless a manager turned it on
+    out["viewing"] = out["viewing"] is True
+    out["viewing_users"] = [u for u in out["viewing_users"] if isinstance(u, str)][:MAX_USERS] if isinstance(out["viewing_users"], list) else []
     if not isinstance(doc.get("attach_pdf"), bool):
         out["attach_pdf"] = False  # review 2: stored before 2.64.0 - nobody chose the file yet; a delivery set up from 2.64.0 on stores its choice
     known = doc.get("sections_known")
@@ -176,10 +188,10 @@ def _state(conn: sqlite3.Connection) -> dict[str, Any]:
 
 def validate(body: Any, conn: sqlite3.Connection) -> dict[str, Any]:
     """The editable part of the configuration checked whole; `Invalid(fields)` names every bad field. Missing keys keep their saved value."""
-    if not isinstance(body, dict) or set(body) - set(EDITABLE):
+    if not isinstance(body, dict) or set(body) - set(EDITABLE) - set(VIEWING_EDITABLE):
         raise Invalid("validation", ["config"])
     cur = load(conn)
-    out = {k: cur[k] for k in EDITABLE}
+    out = {k: cur[k] for k in (*EDITABLE, *VIEWING_EDITABLE)}
     fields: list[str] = []
     if "dom" in body:
         v = body["dom"]
@@ -198,7 +210,7 @@ def validate(body: Any, conn: sqlite3.Connection) -> dict[str, Any]:
             fields.append("lang")
         else:
             out["lang"] = body["lang"]
-    for k in ("email", "whatsapp", "attach_pdf", "attach_certificate"):
+    for k in ("email", "whatsapp", "attach_pdf", "attach_certificate", "viewing"):
         if k in body:
             if not isinstance(body[k], bool):
                 fields.append(k)
@@ -222,6 +234,13 @@ def validate(body: Any, conn: sqlite3.Connection) -> dict[str, Any]:
             fields.append("email_users")
         else:
             out["email_users"] = list(dict.fromkeys(users))
+    if "viewing_users" in body:  # SHIFT-AUTO-2670: only people who may open the viewing report; one already on the list who lost the right may stay (he is sent nothing)
+        users = body["viewing_users"]
+        if not isinstance(users, list) or len(users) > MAX_USERS or any(not isinstance(u, str) for u in users) \
+                or not all(u in cur["viewing_users"] or _may_view(conn, u) for u in users):
+            fields.append("viewing_users")
+        else:
+            out["viewing_users"] = list(dict.fromkeys(users))
     if fields:
         raise Invalid("validation", fields)
     return out
@@ -233,6 +252,14 @@ def _may_read(conn: sqlite3.Connection, user_id: str) -> bool:
 
     p = principal_of(conn, user_id)
     return p is not None and authorize(conn, p, ic.REPORT, INSTALLATION).allowed
+
+
+def _may_view(conn: sqlite3.Connection, user_id: str) -> bool:
+    """SHIFT-AUTO-2670: an active user who may open the camera viewing report (`audit.read` at the installation)."""
+    from .notify_visibility import principal_of
+
+    p = principal_of(conn, user_id)
+    return p is not None and vd.may_read(conn, p)
 
 
 def own_address(conn: sqlite3.Connection, user_id: str | None) -> str | None:
@@ -298,6 +325,32 @@ def setup_problems(conn: sqlite3.Connection, cfg: dict[str, Any]) -> list[str]:
     return out
 
 
+def viewing_problems(conn: sqlite3.Connection, cfg: dict[str, Any]) -> list[str]:
+    """SHIFT-AUTO-2670: why the viewing report cannot go out yet ([] = complete)."""
+    out = []
+    if not cfg["viewing_users"]:
+        out.append("viewing_no_recipients")
+    elif not mail_ready(conn):
+        out.append("email_not_configured")
+    if not ic.switch_on(conn, ic.SW_REPORT):
+        out.append("report_off")
+    return out
+
+
+@dataclass(frozen=True)
+class _Doc:
+    """One document's part of the shared schedule: its switch, since when it is on, what it lacks, its planned month and "ready since" keys."""
+    on: str
+    since: str
+    planned: str
+    ready: str
+    problems: Callable[[sqlite3.Connection, dict[str, Any]], list[str]]
+
+
+DOCS = {BUILDING: _Doc("enabled", "enabled_at", "planned", READY_KEY, lambda conn, cfg: setup_problems(conn, cfg)),
+        VIEWING: _Doc("viewing", "viewing_enabled_at", "viewing", VIEWING_READY_KEY, lambda conn, cfg: viewing_problems(conn, cfg))}
+
+
 def _reads_report(conn: sqlite3.Connection, p: Any) -> bool:
     return authorize(conn, p, ic.REPORT, INSTALLATION).allowed
 
@@ -338,9 +391,10 @@ def recipients(conn: sqlite3.Connection, chosen: Any = (), may: Callable[[sqlite
     return out, others
 
 
-def delivery_log(conn: sqlite3.Connection, limit: int = LOG_ROWS) -> list[dict[str, Any]]:
+def delivery_log(conn: sqlite3.Connection, limit: int = LOG_ROWS, viewing: bool = False) -> list[dict[str, Any]]:
     """MONTHLY-REPORT-EMAIL-2650: the latest rows of the ledger for the delivery card. A person is named, an address only masked (and only
-    while it is still a configured notification address); nothing else of the recipient is shown."""
+    while it is still a configured notification address); nothing else of the recipient is shown. SHIFT-AUTO-2670: the viewing report's rows
+    only with `viewing` (the reader holds audit.read)."""
     from . import notify_email as ne
 
     try:
@@ -352,17 +406,24 @@ def delivery_log(conn: sqlite3.Connection, limit: int = LOG_ROWS) -> list[dict[s
     tz = ic.site_zone(conn)
     out = []
     for r in conn.execute("SELECT id, month, channel, recipient_key, user_id, status, reason, attempts, not_before, finished_at, created_at "
-                          "FROM insights_report_sends ORDER BY COALESCE(finished_at, not_before, created_at) DESC, id LIMIT ?", (limit,)).fetchall():
-        if r["user_id"]:
-            label, kind = names.get(r["user_id"], "—"), "user"
+                          f"FROM insights_report_sends WHERE {'1' if viewing else OF_DOC[BUILDING]} ORDER BY COALESCE(finished_at, not_before, created_at) DESC, id LIMIT ?",
+                          (limit,)).fetchall():
+        uid = r["user_id"] or _viewer(r["recipient_key"])
+        if uid:
+            label, kind = names.get(uid, "—"), "user"
         else:
             label, kind = masked.get(r["recipient_key"]), "address"
-        out.append({"id": r["id"], "month": r["month"], "channel": r["channel"], "recipient": label, "recipient_kind": kind, "status": r["status"],
+        out.append({"id": r["id"], "month": r["month"], "document": VIEWING if _viewer(r["recipient_key"]) else BUILDING, "channel": r["channel"], "recipient": label, "recipient_kind": kind, "status": r["status"],
                     "reason": r["reason"], "attempts": int(r["attempts"] or 0), "at": r["finished_at"] or r["not_before"],
                     "retryable": (r["status"] == "failed" and r["reason"] not in ("claimed", "unknown_outcome"))
                     or (r["status"] == "skipped" and r["reason"] in RETRYABLE_SKIPS),  # what retry_failed queues again
                     "late": _late(r["month"], r["created_at"], tz)})
     return out
+
+
+def _viewer(recipient_key: Any) -> str | None:
+    """The user a viewing-report row is for (`viewing:<user id>`); None for every other row."""
+    return recipient_key[len(VIEWING_KEY):] if isinstance(recipient_key, str) and recipient_key.startswith(VIEWING_KEY) else None
 
 
 def _late(month: str, created_at: str | None, tz: Any) -> bool:
@@ -378,10 +439,10 @@ def _late(month: str, created_at: str | None, tz: Any) -> bool:
         return False
 
 
-def _last_test_view(conn: sqlite3.Connection) -> dict[str, Any] | None:
+def _last_test_view(conn: sqlite3.Connection, key: str = TEST_KEY) -> dict[str, Any] | None:
     """The last "send a test now": when, by whom (a name), to a masked address, the outcome and whether the PDF went with it."""
     try:
-        v = json.loads(get_setting(conn, TEST_KEY, "null") or "null")
+        v = json.loads(get_setting(conn, key, "null") or "null")
     except ValueError:
         return None
     if not isinstance(v, dict):
@@ -391,18 +452,31 @@ def _last_test_view(conn: sqlite3.Connection) -> dict[str, Any] | None:
             "status": v.get("status"), "reason": v.get("reason"), "attached": bool(v.get("attached"))}
 
 
-def view(conn: sqlite3.Connection, now_ts: float | None = None) -> dict[str, Any]:
+def _last_month(conn: sqlite3.Connection, doc: str) -> dict[str, Any] | None:
+    """The latest planned month of one document: rows per status, and how many may not have arrived (FIX-UTIL3-2571, CU3-09: never resent
+    automatically - for a manual check and send)."""
+    of = OF_DOC[doc]
+    last = conn.execute(f"SELECT month, status, COUNT(*) AS n FROM insights_report_sends WHERE {of} AND month = (SELECT MAX(month) FROM insights_report_sends WHERE {of}) "
+                        "GROUP BY month, status").fetchall()
+    if not last:
+        return None
+    unknown = conn.execute(f"SELECT COUNT(*) FROM insights_report_sends WHERE {of} AND month = ? AND status = 'failed' AND reason = 'unknown_outcome'",
+                           (last[0]["month"],)).fetchone()[0]
+    return {"month": last[0]["month"], "counts": {r["status"]: r["n"] for r in last}, "unknown": int(unknown)}
+
+
+def view(conn: sqlite3.Connection, now_ts: float | None = None, *, viewing: bool = False) -> dict[str, Any]:
+    """The card. `viewing` = the reader may open the camera viewing report: only then are its part and its log rows in the answer."""
     cfg = load(conn)
-    st = _state(conn)
-    last = conn.execute("SELECT month, status, COUNT(*) AS n FROM insights_report_sends WHERE month = (SELECT MAX(month) FROM insights_report_sends) GROUP BY month, status").fetchall()
     people, others = recipients(conn, [*cfg["users"], *cfg["email_users"]])
     out = {"config": {k: cfg[k] for k in (*EDITABLE, "enabled", "enabled_at")}, "problems": setup_problems(conn, cfg), "email_ready": mail_ready(conn),
-           "recipients": people, "ineligible": others, "held_sections": delivery_sections(conn)[1], "planned_month": st.get("planned"),
-           "last": {"month": last[0]["month"], "counts": {r["status"]: r["n"] for r in last}} if last else None,
-           "log": delivery_log(conn), "last_test": _last_test_view(conn), "addresses": _address_choices(conn), "next_send": _next_send(conn, cfg, now_ts)}
-    if last:  # FIX-UTIL3-2571 (CU3-09): the rows that may not have arrived (never resent automatically) - for a manual check and send
-        out["last"]["unknown"] = int(conn.execute("SELECT COUNT(*) FROM insights_report_sends WHERE month = ? AND status = 'failed' AND reason = 'unknown_outcome'",
-                                                  (last[0]["month"],)).fetchone()[0])
+           "recipients": people, "ineligible": others, "held_sections": delivery_sections(conn)[1], "planned_month": _state(conn).get("planned"),
+           "last": _last_month(conn, BUILDING), "log": delivery_log(conn, viewing=viewing), "last_test": _last_test_view(conn), "addresses": _address_choices(conn),
+           "next_send": _next_send(conn, cfg, now_ts), "viewing": None}
+    if viewing:
+        readers, not_readers = recipients(conn, cfg["viewing_users"], vd.may_read)
+        out["viewing"] = {"enabled": cfg["viewing"], "users": cfg["viewing_users"], "problems": viewing_problems(conn, cfg), "recipients": readers, "ineligible": not_readers,
+                          "last": _last_month(conn, VIEWING), "last_test": _last_test_view(conn, VIEWING_TEST_KEY), "next_send": _next_send(conn, cfg, now_ts, VIEWING)}
     return out
 
 
@@ -420,10 +494,10 @@ def _address_choices(conn: sqlite3.Connection) -> list[dict[str, str]]:
     return [{"key": picker_key(key, a), "hint": ne.mask_address(a)} for a in cfg.recipients]
 
 
-def _next_send(conn: sqlite3.Connection, cfg: dict[str, Any], now_ts: float | None = None) -> str | None:
+def _next_send(conn: sqlite3.Connection, cfg: dict[str, Any], now_ts: float | None = None, doc: str = BUILDING) -> str | None:
     """The next send instant (UTC ISO) while the delivery is on: this month's when still ahead, else next month's (DST-safe: the local wall
     time in the site's zone, services/temperature.local_instant)."""
-    if not cfg["enabled"]:
+    if not cfg[DOCS[doc].on]:
         return None
     t = float(now_ts if now_ts is not None else time.time())
     tz = ic.site_zone(conn)
@@ -436,8 +510,16 @@ def _next_send(conn: sqlite3.Connection, cfg: dict[str, Any], now_ts: float | No
 
 
 def save(conn: sqlite3.Connection, edit: dict[str, Any], enable: bool | None, user_id: str | None, now_ts: float) -> dict[str, Any]:
-    """Store the validated edit and, when asked, the enable switch. Turning ON re-checks the whole setup (`Invalid('setup_incomplete')`)."""
-    cfg = {**load(conn), **edit}
+    """Store the validated edit and, when asked, the enable switch. Turning ON re-checks the whole setup (`Invalid('setup_incomplete')`).
+    SHIFT-AUTO-2670: the viewing report's switch is part of the edit (`viewing`); it has its own setup check and its own "on since"."""
+    before = load(conn)
+    cfg = {**before, **edit}
+    if cfg["viewing"] and (not before["viewing"] or cfg["viewing_users"] != before["viewing_users"]):
+        lacking = [p for p in viewing_problems(conn, cfg) if p != "report_off"]
+        if lacking:
+            raise Invalid("setup_incomplete", lacking)
+    if cfg["viewing"] and not before["viewing"]:
+        cfg.update(viewing_enabled_at=iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc)), viewing_enabled_by=user_id)
     if cfg.get("sections_known") is None:
         cfg["sections_known"] = list(ic.SECTIONS)  # review 2: first stored by this version - set up with every section it has
     if enable is True and not cfg["enabled"]:
@@ -471,63 +553,64 @@ def send_instant(now_ts: float, cfg: dict[str, Any], tz: Any) -> float:
     return local_instant(dt.date(now.year, now.month, int(cfg["dom"])), int(cfg["at"][:2]) * 60 + int(cfg["at"][3:]), tz)
 
 
-def due(conn: sqlite3.Connection, now_ts: float) -> str | None:
-    """The month to plan now, or None: delivery on, setup complete, the send time of this month has come, it is not before the moment the
+def due(conn: sqlite3.Connection, now_ts: float, doc: str = BUILDING) -> str | None:
+    """The month of this document to plan now, or None: delivery on, setup complete, the send time of this month has come, it is not before the moment the
     delivery was enabled, and the month has not been planned yet."""
-    cfg = load(conn)
-    if not cfg["enabled"] or setup_problems(conn, cfg):
+    cfg, d = load(conn), DOCS[doc]
+    if not cfg[d.on] or d.problems(conn, cfg):
         return None
     tz = ic.site_zone(conn)
     at = send_instant(now_ts, cfg, tz)
-    if now_ts < at or not cfg["enabled_at"] or at < ic.ts_of(cfg["enabled_at"]):
+    if now_ts < at or not cfg[d.since] or at < ic.ts_of(cfg[d.since]):
         return None
     month = previous_month(now_ts, tz)
-    return None if _state(conn).get("planned") == month else month
+    return None if _state(conn).get(d.planned) == month else month
 
 
-def _note_ready(conn: sqlite3.Connection, now_ts: float) -> None:
+def _note_ready(conn: sqlite3.Connection, now_ts: float, doc: str = BUILDING) -> None:
     """Re-review L2: keep since when the delivery has been on with a complete setup (report switch on, channel and mail ready, recipients) -
     written only when that changes. `missed` catches a month up only when this began before the month's send time."""
+    d = DOCS[doc]
     try:
         cfg = load(conn)
-        ready = bool(cfg["enabled"] and cfg["enabled_at"]) and not setup_problems(conn, cfg)
-        since = get_setting(conn, READY_KEY, "") or ""
+        ready = bool(cfg[d.on] and cfg[d.since]) and not d.problems(conn, cfg)
+        since = get_setting(conn, d.ready, "") or ""
     except Exception:  # noqa: BLE001 - an unreadable state is "not ready" (nothing is caught up)
         return
     if ready and not since:
-        set_setting(conn, READY_KEY, iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc)))
+        set_setting(conn, d.ready, iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc)))
     elif not ready and since:
-        set_setting(conn, READY_KEY, "")
+        set_setting(conn, d.ready, "")
 
 
-def missed(conn: sqlite3.Connection, now_ts: float) -> tuple[str, bool] | None:
+def missed(conn: sqlite3.Connection, now_ts: float, doc: str = BUILDING) -> tuple[str, bool] | None:
     """Review 7: the report whose send time fell in the PREVIOUS local month but that was never planned (the server was down from the send
     time to that month's end, so `due` never saw it). (month, True) = send it now, late (the first LATE_DAYS days of this month); (month,
     False) = too late, record it `skipped / missed`; None = nothing was missed. One month back only; never a month before `enabled_at`.
     Re-review L2: only when the delivery was on with a complete setup since before that month's send time (READY_KEY): a month the site
     could not send then (report switch off, mail not set up) is never sent late because the setup was finished afterwards."""
-    cfg = load(conn)
-    if not cfg["enabled"] or not cfg["enabled_at"] or setup_problems(conn, cfg):
+    cfg, d = load(conn), DOCS[doc]
+    if not cfg[d.on] or not cfg[d.since] or d.problems(conn, cfg):
         return None
     tz = ic.site_zone(conn)
     local = dt.datetime.fromtimestamp(now_ts, dt.timezone.utc).astimezone(tz)
     before = local.replace(day=1) - dt.timedelta(days=1)  # a day of the previous local month
     at = send_instant(before.timestamp(), cfg, tz)  # that month's send time
-    if at > now_ts or at < ic.ts_of(cfg["enabled_at"]):
+    if at > now_ts or at < ic.ts_of(cfg[d.since]):
         return None
-    since = epoch_or_none(get_setting(conn, READY_KEY, "") or None)
+    since = epoch_or_none(get_setting(conn, d.ready, "") or None)
     if since is None or since > at:  # re-review L2: the setup was not complete at that send time - never sent late for a setup finished later
         return None
     month = previous_month(before.timestamp(), tz)
-    planned = _state(conn).get("planned")
+    planned = _state(conn).get(d.planned)
     if isinstance(planned, str) and planned >= month:
         return None
-    if conn.execute("SELECT 1 FROM insights_report_sends WHERE month = ? LIMIT 1", (month,)).fetchone() is not None:
+    if conn.execute(f"SELECT 1 FROM insights_report_sends WHERE month = ? AND {OF_DOC[doc]} LIMIT 1", (month,)).fetchone() is not None:
         return None
     return month, local.day <= LATE_DAYS
 
 
-def plan(conn: sqlite3.Connection, month: str, now_ts: float, skip: str | None = None) -> int:
+def plan(conn: sqlite3.Connection, month: str, now_ts: float, skip: str | None = None, doc: str = BUILDING) -> int:
     """One row per recipient for `month`. Returns the rows made (0 is fine: the month is still marked planned). `skip` = the rows are recorded
     `skipped` with that reason instead of queued (review 7: `missed`)."""
     cfg = load(conn)
@@ -540,8 +623,18 @@ def plan(conn: sqlite3.Connection, month: str, now_ts: float, skip: str | None =
     def add(channel: str, key: str, user_id: str | None, lang: str) -> None:
         nonlocal n
         cur = conn.execute("""INSERT OR IGNORE INTO insights_report_sends(id, month, channel, recipient_key, user_id, lang, status, reason, not_before, finished_at, created_by, created_at)
-                              VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""", (new_id(), month, channel, key, user_id, lang, status, skip, stamp, finished, cfg["enabled_by"], stamp))
+                              VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""", (new_id(), month, channel, key, user_id, lang, status, skip, stamp, finished,
+                                                                  cfg["enabled_by" if doc == BUILDING else "viewing_enabled_by"], stamp))
         n += cur.rowcount
+
+    if doc == VIEWING:  # SHIFT-AUTO-2670: each chosen reader, his own address; no user_id in the row (VIEWING_KEY says why)
+        from .notify_delivery_lang import user_langs
+
+        by_user = user_langs(conn, cfg["viewing_users"]) if each else {}
+        for uid in cfg["viewing_users"]:
+            add("email", VIEWING_KEY + uid, None, by_user.get(uid, "he") if each else fixed)
+        set_setting(conn, STATE_KEY, json.dumps({**_state(conn), DOCS[VIEWING].planned: month}))
+        return n
 
     # MONTHLY-REPORT-EMAIL-2650: a chosen person at his own address. Review 11: when that address is also a notification address he gets his
     # OWN view (his permissions), once - the group row for that address is not planned. Only while he may read the report: a person who lost
@@ -569,7 +662,7 @@ def plan(conn: sqlite3.Connection, month: str, now_ts: float, skip: str | None =
         by_user = user_langs(conn, list(cfg["users"])) if each else {}
         for uid in cfg["users"]:
             add("whatsapp", uid, uid, by_user.get(uid, "he") if each else fixed)
-    set_setting(conn, STATE_KEY, json.dumps({"planned": month}))
+    set_setting(conn, STATE_KEY, json.dumps({**_state(conn), "planned": month}))
     return n
 
 
@@ -1023,6 +1116,48 @@ def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetim
     _hand_over_mail(db, row, cfg, target, mail, why, ts, now, out)  # `why` = sent without the file, and the reason
 
 
+def _deliver_viewing(db: Database, row: dict[str, Any], reader: str, ts: float, now: dt.datetime, out: dict[str, int], budget: _Budget | None) -> None:
+    """SHIFT-AUTO-2670: one reader's camera viewing report. His right to open it is asked here, for this mail, whatever the list says; the report
+    is built with his own reach. One per pass (its PDF is the pass's heavy step)."""
+    from . import building_report as rep
+    from . import notify_email as ne
+    from .notify_visibility import principal_of
+
+    if budget is not None and budget.heavy:
+        _release(db, row)
+        out["deferred"] = out.get("deferred", 0) + 1
+        return
+    model: dict[str, Any] | None = None
+    site = ""
+    with db.connection(mode="read", label="insights.delivery.viewing") as conn:
+        who = principal_of(conn, reader)
+        allowed = who is not None and vd.may_read(conn, who)
+        cfg, target = ne.load_config(conn), own_address(conn, reader)
+        lacking = "viewing_not_permitted" if not allowed else "email_not_configured" if cfg is None else "no_address" if target is None else None
+        if lacking is None:
+            try:
+                model = vd.build_model(conn, who, row["month"], row["lang"], ts)
+                site = (rep.site_of(conn).get("name") or "").strip()
+            except vd.TooLarge:
+                lacking = "viewing_too_large"
+    if lacking is not None or model is None or cfg is None or target is None:
+        status = "failed" if lacking == "viewing_too_large" else "skipped"
+        _finish(db, row["id"], status, lacking or "viewing_not_permitted", ts)
+        out[status] += 1
+        return
+    if budget is not None:
+        budget.heavy = True
+    pdf, why = vd.pdf_of(model)
+    if why in PDF_TRANSIENT and int(row["attempts"] or 0) + 1 < MAX_ATTEMPTS:
+        _retry_or_fail(db, row, why, ts, now, out)
+        return
+    sent = out["sent"]
+    _hand_over_mail(db, row, cfg, target, vd.message(model, row["month"], site, cfg.link_base, pdf), why, ts, now, out)
+    if out["sent"] > sent:
+        with db.connection(label="insights.delivery.viewing.trail") as conn:
+            vd.record(conn, reader, model, attached=pdf is not None)
+
+
 def _hand_over_mail(db: Database, row: dict[str, Any], cfg: Any, target: str, mail: Any, why: str | None, ts: float, now: dt.datetime, out: dict[str, int],
                     table: str = TABLE) -> None:
     """The mail's last steps, the same for every ledger: "may have left" committed first, the hand-over, then the result. `why` is recorded on
@@ -1094,8 +1229,11 @@ def _still_wanted(db: Database, rows: list[dict[str, Any]], cfg: dict[str, Any] 
     users = {str(u) for u in (cfg.get("users") or [])}
     for r in rows:
         why = None
+        reader = _viewer(r["recipient_key"])
         if report_off:
             why = "report_off"  # FIX-CORE3-2571 (CD3-15): the report switch is off - settled, not kept for a later month
+        elif reader is not None:  # SHIFT-AUTO-2670: the viewing report has its own switch and list
+            why = "delivery_off" if not cfg["viewing"] else None if reader in cfg["viewing_users"] else "not_chosen"
         elif not cfg["enabled"]:
             why = "delivery_off"
         elif r["channel"] == "email" and not r.get("user_id") and not cfg.get("email"):
@@ -1128,13 +1266,14 @@ def process(db: Database, now_ts: float | None = None, store: Any = None, water_
     with db.connection(label="insights.delivery.plan") as conn:
         try:
             out["recovered"] = _recover(conn, ts)  # CU3-09: a restart between the claim and the send is retried, never lost
-            _note_ready(conn, ts)  # re-review L2: before `missed`, which reads it
-            gone = missed(conn, ts)  # review 7: first, so the month it plans never hides behind the regular one
-            if gone is not None:
-                out["planned"] += plan(conn, gone[0], ts, None if gone[1] else "missed")
-            month = due(conn, ts)
-            if month is not None:
-                out["planned"] += plan(conn, month, ts)
+            for doc in DOCS:  # SHIFT-AUTO-2670: the building report, then the viewing report - the same schedule, each with its own switch
+                _note_ready(conn, ts, doc)  # re-review L2: before `missed`, which reads it
+                gone = missed(conn, ts, doc)  # review 7: first, so the month it plans never hides behind the regular one
+                if gone is not None:
+                    out["planned"] += plan(conn, gone[0], ts, None if gone[1] else "missed", doc)
+                month = due(conn, ts, doc)
+                if month is not None:
+                    out["planned"] += plan(conn, month, ts, doc=doc)
             rows = [dict(r) for r in conn.execute("SELECT * FROM insights_report_sends WHERE status IN ('queued','held','retry') AND not_before <= ? ORDER BY not_before LIMIT ?",
                                                   (stamp, PER_PASS)).fetchall()]
             window, tz = tmsg.send_window(conn, None), tmsg.time_zone(conn)
@@ -1156,7 +1295,10 @@ def process(db: Database, now_ts: float | None = None, store: Any = None, water_
         if not _claim(db, r["id"], ts):
             continue  # another pass took it, or it left the due states meanwhile
         try:
-            if r["channel"] == "email":
+            reader = _viewer(r["recipient_key"])
+            if reader is not None:
+                _deliver_viewing(db, r, reader, ts, now, out, budget)
+            elif r["channel"] == "email":
                 _deliver_email(db, r, ts, now, out, store, pdfs, water_store, settings, certs, budget)
             else:
                 _deliver_whatsapp(db, r, ts, now, out, store, water_store)
@@ -1215,7 +1357,7 @@ ClaimLost = _ClaimLost
 
 # ---------------------------------------------------------------- MONTHLY-REPORT-EMAIL-2650: a test now, a retry of a month
 
-RETRYABLE_SKIPS = ("no_address", "no_consent", "not_permitted", "email_not_configured", "no_user", "missed")  # fixable since; never a deliberate skip
+RETRYABLE_SKIPS = ("no_address", "no_consent", "not_permitted", "viewing_not_permitted", "email_not_configured", "no_user", "missed")  # fixable since; never a deliberate skip
 
 
 class Refused(Exception):
@@ -1271,15 +1413,56 @@ def send_test(db: Database, principal: Any, user_id: str, to: str, now_ts: float
     return result
 
 
-def retry_failed(conn: sqlite3.Connection, month: str, include_unknown: bool, now_ts: float) -> int:
+def send_viewing_test(db: Database, principal: Any, user_id: str, now_ts: float) -> dict[str, Any]:
+    """SHIFT-AUTO-2670: the previous month's camera viewing report to the CALLER's own address, now, with his own reach. Refused(code):
+    `viewing_not_permitted`, `email_not_configured`, `no_address`, `viewing_too_large`. Never in the ledger; kept as its own last test."""
+    from . import building_report as rep
+    from . import notify_email as ne
+    from .notify_delivery_lang import user_langs
+
+    with db.connection(mode="read", label="insights.delivery.viewing.test") as conn:
+        mail_cfg, target = ne.load_config(conn), own_address(conn, user_id)
+        if mail_cfg is None or target is None:
+            raise Refused("email_not_configured" if mail_cfg is None else "no_address")
+        lang = load(conn)["lang"]
+        lang = user_langs(conn, [user_id]).get(user_id, "he") if lang == "recipient" else lang
+        month = previous_month(now_ts, ic.site_zone(conn))
+        try:
+            model = vd.build_model(conn, principal, month, "en" if lang == "en" else "he", now_ts)
+        except vd.TooLarge:
+            raise Refused("viewing_too_large") from None
+        site = (rep.site_of(conn).get("name") or "").strip()
+    if model is None:
+        raise Refused("viewing_not_permitted")
+    pdf, reason = vd.pdf_of(model)
+    status = "sent"
+    try:
+        ne.smtp_send(mail_cfg, target, vd.message(model, month, site, mail_cfg.link_base, pdf, test=True), deadline=time.monotonic() + ne.TEST_DEADLINE_S)
+    except ne.MailError as e:
+        status, reason = "failed", "unknown_outcome" if e.may_have_left else e.kind
+    except Exception:  # noqa: BLE001 - the test answers what happened, never a traceback
+        log.warning("viewing report test send failed")
+        status, reason = "failed", "internal"
+    result = {"status": status, "reason": reason, "attached": pdf is not None and status == "sent", "month": month, "to": ne.mask_address(target),
+              "at": iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc)), "by": user_id}
+    with db.connection(label="insights.delivery.viewing.test.record") as conn:
+        set_setting(conn, VIEWING_TEST_KEY, json.dumps(result))
+        if status == "sent":
+            vd.record(conn, user_id, model, attached=pdf is not None)
+    return result
+
+
+def retry_failed(conn: sqlite3.Connection, month: str, include_unknown: bool, now_ts: float, docs: tuple[str, ...] = (BUILDING,)) -> int:
     """Queue the month's rows that did not arrive again, from the first attempt: `failed` rows (an `unknown_outcome` one only with
     `include_unknown` - the manager says it did not arrive) and rows skipped for a reason that may be fixed since (no address, no consent,
-    no permission, mail not configured). A deliberate skip (delivery or channel off, taken off the list, report off) stays. Returns the count."""
+    no permission, mail not configured). A deliberate skip (delivery or channel off, taken off the list, report off) stays. Returns the count.
+    SHIFT-AUTO-2670: only the rows of `docs` (the documents that are on and that the manager may see)."""
     stamp = iso_utc(dt.datetime.fromtimestamp(now_ts, dt.timezone.utc))
     unknown = "" if include_unknown else " AND reason <> 'unknown_outcome'"
     marks = ",".join("?" * len(RETRYABLE_SKIPS))
+    of = " OR ".join(OF_DOC[d] for d in docs) or "0"
     return conn.execute(f"""UPDATE insights_report_sends SET status = 'retry', reason = 'manual_retry', attempts = 0, not_before = ?, created_at = ?, finished_at = NULL
-                            WHERE month = ? AND ((status = 'failed' AND COALESCE(reason, '') <> 'claimed'{unknown}) OR (status = 'skipped' AND reason IN ({marks})))""",
+                            WHERE month = ? AND ({of}) AND ((status = 'failed' AND COALESCE(reason, '') <> 'claimed'{unknown}) OR (status = 'skipped' AND reason IN ({marks})))""",
                         (stamp, stamp, month, *RETRYABLE_SKIPS)).rowcount
 
 
@@ -1290,7 +1473,8 @@ def janitor(db: Database, settings: Any = None, now_ts: float | None = None) -> 
         return None
     with db.connection(mode="read", label="insights.delivery.peek") as conn:
         try:
-            busy = load(conn)["enabled"] or conn.execute("SELECT 1 FROM insights_report_sends WHERE status IN ('queued','held','retry') "
+            cfg = load(conn)
+            busy = cfg["enabled"] or cfg["viewing"] or conn.execute("SELECT 1 FROM insights_report_sends WHERE status IN ('queued','held','retry') "
                                                          "OR (status = 'failed' AND reason = 'claimed') LIMIT 1").fetchone() is not None
         except sqlite3.Error:
             return None

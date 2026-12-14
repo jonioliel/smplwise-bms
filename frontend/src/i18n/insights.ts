@@ -418,6 +418,20 @@ const he = {
   runs_off: 'לא להציג',
   protectedTitle: 'מתגים מוגנים',
   protectedOpen: 'ניהול',
+  // SHIFT-AUTO-2670: the camera viewing report's part of the monthly delivery card
+  viewingTitle: 'דוח צפייה במצלמות',
+  viewingWhat: 'מי צפה באילו מצלמות בחודש הקודם, בהודעה נפרדת באותו מועד. ההרשאה לדוח נבדקת לפני כל שליחה.',
+  viewingOn: 'פעילה',
+  viewingEnable: 'שליחה חודשית של דוח הצפייה',
+  viewingMailOf: 'דוח צפייה בדוא״ל אל {name}',
+  viewingTestSend: 'שליחת בדיקה אליי עכשיו',
+  viewingTurnedOn: 'שליחת דוח הצפייה הופעלה',
+  viewingTurnedOff: 'שליחת דוח הצפייה כובתה',
+  testErr_viewing_not_permitted: 'אין הרשאה לדוח הצפייה',
+  testErr_viewing_too_large: 'החודש גדול מדי לדוח אחד',
+  problem_viewing_no_recipients: 'לבחור נמען אחד לפחות',
+  why_viewing_not_permitted: 'אין הרשאה לדוח הצפייה',
+  why_viewing_too_large: 'החודש גדול מדי לדוח אחד',
   switchNeedsAdmin: 'שינוי מתג דורש מנהל מערכת',
 };
 
