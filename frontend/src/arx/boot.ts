@@ -10,7 +10,7 @@ import './arx-reconnect'; // in the start-up chunk itself: it is shown exactly w
 import { notifyNativeSignedOut } from './native-app';
 import { mountShell } from './pre-gate';
 import { inAndroidApp } from './android-app';
-import { localMe, welcomeToken } from './local-auth';
+import { localMe, welcomeToken, welcomeUser } from './local-auth';
 import { lit } from '../i18n/local-identity';
 import { syncUiLang } from '../i18n/ui-lang';
 import './arx-login';
@@ -25,9 +25,24 @@ function registerWorker(): void {
 
 let started = false;
 
-async function startApp(): Promise<void> {
+/** SUPPORT-WINDOW-2670: the installer of a support window gets the support page, never the application shell (the server refuses everything
+ * else to that user anyway). The sign-in is not renewed there: when the window closes the page says so. */
+async function startSupport(me: Awaited<ReturnType<typeof localMe>>): Promise<boolean> {
+  if (!me?.support_window) return false;
+  document.documentElement.setAttribute('data-channel', 'remote');
+  setUnauthorizedHandler(async () => false);
+  await import('./arx-support');
+  const page = document.createElement('arx-support');
+  page.remoteVideo = me.remote ?? null;
+  document.body.appendChild(page);
+  return true;
+}
+
+async function startApp(me?: Awaited<ReturnType<typeof localMe>>): Promise<void> {
   if (started) return;
   started = true;
+  // `me` undefined: a sign-in that just finished on the sign-in page (it may be a local user's); null: the platform's own sign-in
+  if (remoteConfig().local_identity && (await startSupport(me === undefined ? await localMe() : me))) return;
   document.documentElement.setAttribute('data-channel', 'remote');
   // a 401 mid-session: refresh + re-exchange once; if that fails the sign-in has ended
   // CLIENT-RESILIENCE-2540 (review FC-03): only when it ENDED - with the sign-in service unreachable (no connection, a 5xx while the
@@ -48,12 +63,13 @@ async function startApp(): Promise<void> {
   void syncUiLang();
 }
 
-function showLogin(notice: string, kind: 'info' | 'error', mode: '' | 'local' = ''): void {
+function showLogin(notice: string, kind: 'info' | 'error', mode: '' | 'local' = '', username = ''): void {
   const login = document.createElement('arx-login');
   login.notice = notice;
   login.noticeKind = kind;
   login.localEnabled = !!remoteConfig().local_identity; // USR2: the "משתמש Arx" mode, only while the server offers it
   login.initialMode = mode;
+  login.presetUser = username;
   login.passkeyFirst = !!remoteConfig().local_passkey_first; // USR2 phase 4: "כניסה עם מפתח גישה", only while the server allows it
   login.recoveryReenrol = remoteConfig().recovery_reenrol === true; // MFA-SCREENS-2510: the Q14 hook, off unless a server says on
   login.addEventListener('arx-signed-in', () => {
@@ -70,9 +86,11 @@ function showWelcome(token: string): void {
   page.token = token;
   page.enabled = !!cfg.local_identity;
   page.minLength = cfg.local_password_min ?? 12;
+  const username = welcomeUser(); // read before the page clears the fragment
+  page.username = username;
   page.addEventListener('arx-password-set', (e) => {
     page.remove();
-    showLogin(lit((e as CustomEvent<{ mustEnrol: boolean }>).detail.mustEnrol ? 'welcomeEnrol' : 'welcomeDone'), 'info', 'local');
+    showLogin(lit((e as CustomEvent<{ mustEnrol: boolean }>).detail.mustEnrol ? 'welcomeEnrol' : 'welcomeDone'), 'info', 'local', username);
   });
   document.body.appendChild(page);
 }
@@ -130,7 +148,7 @@ async function startFromStored(): Promise<void> {
     const r: RefreshOutcome = await resume();
     if (r === 'ok') {
       stopReconnect();
-      await startApp();
+      await startApp(null);
       return;
     }
     if (r === 'retry') {
@@ -142,7 +160,7 @@ async function startFromStored(): Promise<void> {
       const me = await localMe();
       if (me && !me.local_identity?.gate) {
         stopReconnect();
-        await startApp();
+        await startApp(me);
         return;
       }
     }

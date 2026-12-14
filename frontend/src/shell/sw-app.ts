@@ -15,6 +15,7 @@ import '../components/sw-avatar';
 import './sw-user-menu';
 import './sw-nav-order';
 import '../components/nvr-restart-banner';
+import '../components/support-window-mark'; // SUPPORT-WINDOW-2670: the corner mark while a support window is open
 // WXH-LEFTOVERS-2405: the bridge-key notice line on every Settings screen while no owner contact is set - ENTRY-DIET-2610: with the
 // settings navigation column, an on-demand chunk (shell/settings-chrome-lazy.ts)
 import {
@@ -2925,6 +2926,7 @@ export class SwApp extends LitElement {
     return html`${lead ? html`<div class="leadbrand" data-lead-brand>${companyLogos}</div>` : nothing}<div class="float" data-float>
         <div class="cornerrow" ?data-brand-strip=${brand}>
           ${pill}
+          ${this.session.mode === 'api' && !this.gated && this.session.me?.support_window_open ? html`<support-window-mark></support-window-mark>` : nothing}
           ${brand && !startSide ? companyLogos : nothing}
           ${dot === nothing && !canSearch
             ? nothing
