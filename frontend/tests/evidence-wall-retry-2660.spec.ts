@@ -122,9 +122,10 @@ for (const { name, host, hash } of WALLS) {
       await pass(page, 10 * MIN, 5000);
       await until(page, 6 * MIN, async () => (await key(page, host, 'c2').count()) === 1, 2000);
       await setSilent(page, []);
-      await key(page, host, 'c2').click();
+      await key(page, host, 'c2').press('Enter'); // the keyboard presses the key too, not the tile around it
       await until(page, 3000, () => plays(page, host, 'c2'), 250);
       await expect(key(page, host, 'c2')).toHaveCount(0);
+      expect(page.url()).toBe(at);
     });
 
     test('listed offline and then online again: it plays with the next read of the list', async ({ page }) => {

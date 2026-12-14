@@ -1713,7 +1713,7 @@ export class SwLivePlayer extends LitElement {
     const retry = !this.h265Retry || this.stillNotice
       ? nothing
       : this.compact
-        ? html`<button type="button" class="h265retry key ${this.laddered || this.arrival ? 'below' : ''}" data-h265-retry title=${H265_RETRY_HINT} aria-label=${H265_RETRY_HINT} @click=${(e: Event) => { e.stopPropagation(); this.retryH265(); }}><sw-icon name="refresh" size=${12} aria-hidden="true"></sw-icon></button>`
+        ? html`<button type="button" class="h265retry key ${this.laddered || this.arrival ? 'below' : ''}" data-h265-retry title=${H265_RETRY_HINT} aria-label=${H265_RETRY_HINT} @keydown=${this.keepKeys} @click=${(e: Event) => { e.stopPropagation(); this.retryH265(); }}><sw-icon name="refresh" size=${12} aria-hidden="true"></sw-icon></button>`
         : html`<button type="button" class="h265retry ${this.laddered || this.arrival ? 'below' : ''}" data-h265-retry title=${H265_RETRY_HINT} aria-label=${H265_RETRY_HINT} @click=${() => this.retryH265()}>${tr('נסה H.265')}</button>`;
     return html`<span class="h265tag ${this.laddered || this.arrival ? 'below' : ''}" data-h265-fallback=${s.kind} title=${text} aria-label=${text}>${servedTag(s)}</span>${retry}
       ${this.showNotices && !this.compact && !this.laddered ? html`<div class="vnotice" data-h265-notice role="status">${text}</div>` : nothing}`;
@@ -1739,6 +1739,11 @@ export class SwLivePlayer extends LitElement {
       return;
     }
     this.reconnect();
+  };
+
+  /** a key on a compact tile: Enter and Space press the key, not the tile around it (which opens the camera) */
+  private keepKeys = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
   };
 
   private fail(message: string, retryable = true, code?: number | string) {
@@ -2866,7 +2871,7 @@ export class SwLivePlayer extends LitElement {
       ${this.stillNotice ? nothing : this.status === 'error' && this.capped
         ? html`<div class="center" data-live-cap><div><sw-icon name="lock" size=${this.compact ? 16 : 22}></sw-icon><span data-player-error>${this.error}</span><span class="hint" data-live-cap-hint>${can('system.configure') ? LIVE_CAP_HINT_ADMIN : LIVE_CAP_HINT_OTHER}</span></div></div>`
         : this.status === 'error'
-          ? html`<div class="center"><div>${this.compact && this.longWait ? html`<button type="button" class="again key" data-player-retry title=${tr('נסה שוב')} aria-label=${tr('נסה שוב')} @click=${(e: Event) => { e.stopPropagation(); this.retryNow(); }}><sw-icon name="refresh" size=${16} aria-hidden="true"></sw-icon></button>` : html`<sw-icon name="offline" size=${22}></sw-icon>`}<span data-player-error>${this.error}</span>${this.errorHint && !this.serviceDown && !this.compact ? html`<span class="hint" data-stream-error-hint>${this.errorHint}</span>` : nothing}${this.serviceDown && !this.compact ? html`<span class="hint" data-video-service-hint>${can('system.configure') ? VIDEO_SERVICE_HINT_ADMIN : VIDEO_SERVICE_HINT_OTHER}</span>` : nothing}${this.serviceDown && !this.compact && can('system.configure') && !onRemote() ? html`<sw-video-service-picker compact data-video-service-picker></sw-video-service-picker>` : nothing}${this.offerRetry && !this.compact ? html`<button class="again" data-player-retry @click=${this.retryNow}>${tr('נסה שוב')}</button>` : nothing}</div></div>`
+          ? html`<div class="center"><div>${this.compact && this.longWait ? html`<button type="button" class="again key" data-player-retry title=${tr('נסה שוב')} aria-label=${tr('נסה שוב')} @keydown=${this.keepKeys} @click=${(e: Event) => { e.stopPropagation(); this.retryNow(); }}><sw-icon name="refresh" size=${16} aria-hidden="true"></sw-icon></button>` : html`<sw-icon name="offline" size=${22}></sw-icon>`}<span data-player-error>${this.error}</span>${this.errorHint && !this.serviceDown && !this.compact ? html`<span class="hint" data-stream-error-hint>${this.errorHint}</span>` : nothing}${this.serviceDown && !this.compact ? html`<span class="hint" data-video-service-hint>${can('system.configure') ? VIDEO_SERVICE_HINT_ADMIN : VIDEO_SERVICE_HINT_OTHER}</span>` : nothing}${this.serviceDown && !this.compact && can('system.configure') && !onRemote() ? html`<sw-video-service-picker compact data-video-service-picker></sw-video-service-picker>` : nothing}${this.offerRetry && !this.compact ? html`<button class="again" data-player-retry @click=${this.retryNow}>${tr('נסה שוב')}</button>` : nothing}</div></div>`
           : nothing}
       ${this.status === 'ended' ? html`<div class="center"><div><sw-icon name="history" size=${22}></sw-icon><span>${tr('הקטע הסתיים')}</span></div></div>` : nothing}
       ${this.status === 'idle' && !this.poster ? html`<div class="center"><div><sw-icon name="camera" size=${22}></sw-icon><span>${tr('לא מחובר')}</span></div></div>` : nothing}
