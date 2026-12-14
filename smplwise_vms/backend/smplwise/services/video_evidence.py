@@ -14,9 +14,15 @@ So the evidence is now:
   time they arrive. WebRTC media does not pass through the add-on, so a WebRTC session proves nothing. A session that go2rtc answered
   with an error and that never got media is a failure, at its end.
 - `check()` (the recorder health poller, only while a recorder's API is silent): go2rtc is asked for one picture of a few of THIS
-  recorder's streams, by name - read only, no source sent, nothing written. One picture is proof; none is a failure.
+  recorder's streams, by name - read only, no source sent, nothing written. One picture is proof. "No live video" needs more than a
+  picture that did not come, because it is said about the whole recorder, to the people in charge (independent review of this row):
+  - go2rtc itself answered with an error (5xx); our own limit running out is no word on the recorder;
+  - two such checks in a row on different streams, or every stream of the recorder;
+  - the failure is the recorder's and not the video service's: a picture of a recorder that DOES answer comes through, or - when none
+    answers - go2rtc says that it could not open the source (its converter is not asked then);
+  - no viewer proved the video since the check began.
 - `view(recorder_id, since=...)`: `ok` needs a proof that is recent (RECENT_OK_S), newer than the last failed check, and - with `since`
-  - from after the outage began.
+  - from after the outage began. With `since` the failure of one viewer's session is no verdict on the recorder, only a reason to check.
 
 The stream name carries the recorder (`smplwise_<recorder>_ch<n>_<main|sub>`), so one recorder's video never speaks for another. Process
 memory only (a restart starts with no evidence); never an address or a stream source."""
@@ -34,12 +40,15 @@ from ..test_reset import register_reset
 FAILED_HOLD_S = 3600.0
 # a proof younger than this says the video plays now
 RECENT_OK_S = 900.0
-# the check of a recorder whose API is silent: every CHECK_EVERY_S (at the next pass when a failure is newer than the last proof), up to
-# CHECK_STREAMS streams one after the other until one gives a picture
+# the check of a recorder whose API is silent: every CHECK_EVERY_S (at the next pass after a first failed check, or when a session failed
+# since the last proof; not while a proof is younger than PROOF_FRESH_S), up to CHECK_STREAMS streams one after the other until one
+# gives a picture. Each waits as long as a still of the product does (services/go2rtc.FRAME_TIMEOUT_S)
 CHECK_EVERY_S = 300.0
+PROOF_FRESH_S = 60.0
 CHECK_STREAMS = 3
-CHECK_TIMEOUT_S = 10.0
-CHECK_CAP_BYTES = 8 * 1024 * 1024
+FAILED_ROUNDS = 2
+REFERENCE_STREAMS = 2  # the streams of answering recorders asked when a check failed, until one gives a picture
+FUTURE_SLACK_S = 5.0  # a stamp more than this in the future of the clock is no evidence (the wall clock went back since)
 MEDIA_EVERY_S = 10.0  # a playing session notes its proof at most this often
 
 # our own recorder stream names (services/go2rtc.stream_name), with an optional suffix (a transcode or fallback variant); never the
@@ -47,8 +56,10 @@ MEDIA_EVERY_S = 10.0  # a playing session notes its proof at most this often
 _NAME = re.compile(r"^smplwise_(?!ha_)(?P<rid>[A-Za-z0-9-]+?)_ch(?P<ch>\d+)_(?:main|sub)(?:_[A-Za-z0-9_-]*)?$")
 
 _LOCK = threading.Lock()
-# recorder id -> {"ok": {channel: epoch s}, "failed": {channel: epoch s}, "checked": epoch s | None, "check_failed": epoch s | None, "turn": n}
-# A channel is in "ok" or in "failed", by its last word; a failed check withdraws every proof before it, a proof ends a failed check
+# recorder id -> {"ok": {channel: epoch s}, "failed": {channel: epoch s}, "checked": epoch s | None, "check_failed": epoch s | None, "turn": n,
+#                 "rounds": failed checks in a row, "tried": the streams that failed in them}
+# A channel is in "ok" or in "failed", by its last word; `check_failed` (the checks found no video) withdraws every proof before it, a
+# proof ends it and the failed checks that led to it
 _SEEN: dict[str, dict[str, Any]] = {}
 MAX_RECORDERS = 64
 
@@ -74,7 +85,7 @@ def _seen(rid: str) -> dict[str, Any] | None:
     """The recorder's entry (the caller holds _LOCK); None when the table is full."""
     if rid not in _SEEN and len(_SEEN) >= MAX_RECORDERS:
         return None
-    return _SEEN.setdefault(rid, {"ok": {}, "failed": {}, "checked": None, "check_failed": None, "turn": 0})
+    return _SEEN.setdefault(rid, {"ok": {}, "failed": {}, "checked": None, "check_failed": None, "turn": 0, "rounds": 0, "tried": set()})
 
 
 def record(stream: str | None, *, ok: bool, now: float | None = None) -> None:
@@ -90,7 +101,22 @@ def record(stream: str | None, *, ok: bool, now: float | None = None) -> None:
         seen["failed" if ok else "ok"].pop(parts[1], None)
         seen["ok" if ok else "failed"][parts[1]] = ts
         if ok:
-            seen["check_failed"] = None
+            _forget_failures(seen)
+
+
+def _forget_failures(seen: dict[str, Any]) -> None:
+    """The caller holds _LOCK."""
+    seen["check_failed"], seen["rounds"], seen["tried"] = None, 0, set()
+
+
+def recovered(recorder_id: str) -> None:
+    """The recorder answers again: what failed during its silence says nothing from now on, and the next silence gets its own first check
+    at once, not CHECK_EVERY_S after the last one of this outage."""
+    with _LOCK:
+        seen = _SEEN.get(recorder_id)
+        if seen is not None:
+            seen["failed"], seen["checked"] = {}, None
+            _forget_failures(seen)
 
 
 class SessionWatch:
@@ -118,71 +144,138 @@ class SessionWatch:
 
 
 def view(recorder_id: str, now: float | None = None, since: float | None = None) -> dict[str, Any]:
-    """`state`: `ok` (a camera of this recorder gave video less than RECENT_OK_S ago, and no check failed since), `failed` (no such proof, and
-    a session or a check failed less than FAILED_HOLD_S ago) or `unknown`. `ok_age_s`: how long ago the last proof was. One camera that
-    fails does not outweigh another one that plays. With `since` nothing from before that instant counts, in either direction."""
+    """`state`: `ok` (a camera of this recorder gave video less than RECENT_OK_S ago, and the checks did not fail since), `failed` (no such
+    proof, and the checks - or, without `since`, a session - failed less than FAILED_HOLD_S ago) or `unknown`. `ok_age_s`: how long ago the
+    last proof was. One camera that fails does not outweigh another one that plays. With `since` (the recorder is silent since then)
+    nothing from before that instant counts, in either direction."""
     ts = _now() if now is None else now
     with _LOCK:
         seen = _SEEN.get(recorder_id) or {}
-        last_ok = max((seen.get("ok") or {}).values(), default=None)
-        failures = [at for at in (*(seen.get("failed") or {}).values(), seen.get("check_failed")) if at is not None]
+        oks = list((seen.get("ok") or {}).values())
+        failures = [seen.get("check_failed"), *((seen.get("failed") or {}).values() if since is None else ())]
+    last_ok = max((at for at in oks if at - ts <= FUTURE_SLACK_S), default=None)
     ok_age = None if last_ok is None else max(0.0, ts - last_ok)
     start = since if since is not None else float("-inf")
     if last_ok is not None and last_ok >= start and ts - last_ok < RECENT_OK_S:
         return {"state": "ok", "ok_age_s": ok_age}
-    if any(at >= start and ts - at < FAILED_HOLD_S for at in failures):
+    if any(at is not None and at >= start and -FUTURE_SLACK_S <= ts - at < FAILED_HOLD_S for at in failures):
         return {"state": "failed", "ok_age_s": ok_age}
     return {"state": "unknown", "ok_age_s": ok_age}
 
 
+def pending(recorder_id: str) -> bool:
+    """A check failed and the one that decides has not been made yet."""
+    with _LOCK:
+        seen = _SEEN.get(recorder_id) or {}
+        return 0 < (seen.get("rounds") or 0) < FAILED_ROUNDS and seen.get("check_failed") is None
+
+
+def last_checked(recorder_id: str) -> float:
+    """When the recorder was last checked (0.0: not in this outage): the one that waited longest goes first."""
+    with _LOCK:
+        return float((_SEEN.get(recorder_id) or {}).get("checked") or 0.0)
+
+
 def check_due(recorder_id: str, now: float | None = None) -> bool:
-    """Whether a recorder whose API is silent should be checked in this pass: never checked, checked long ago, or a session failed after
-    the last proof (a recorder that lost its API first and its video later is noticed at the next pass)."""
+    """Whether a recorder whose API is silent should be checked in this pass: never checked, checked long ago, a first check failed (the
+    second one decides), or a session failed after the last proof (a recorder that lost its API first and its video later is noticed at
+    the next pass). Not when its video was proven just now: a viewer watches it."""
     ts = _now() if now is None else now
     with _LOCK:
         seen = _SEEN.get(recorder_id) or {}
         checked, oks, failed = seen.get("checked"), dict(seen.get("ok") or {}), dict(seen.get("failed") or {})
-    if checked is None or not 0 <= ts - checked < CHECK_EVERY_S:
+    proof = max((at for at in oks.values() if at - ts <= FUTURE_SLACK_S), default=float("-inf"))
+    if ts - proof < PROOF_FRESH_S:
+        return False
+    if checked is None or not 0 <= ts - checked < CHECK_EVERY_S or pending(recorder_id):
         return True
     newest = max(failed.values(), default=None)
-    return newest is not None and newest > checked and newest > max(oks.values(), default=float("-inf"))
+    return newest is not None and newest > checked and newest > proof
 
 
-def check(settings: Any, recorder_id: str, streams: Sequence[str], now: float | None = None) -> str:
-    """Ask go2rtc for one picture of this recorder's `streams`, one after the other (the next ones at every check), until one answers:
-    `ok`, `failed` (go2rtc tried and got none) or `unknown` (nothing to ask, go2rtc does not know the streams or does not answer - no word
-    on the recorder). By name only, so nothing is created or changed in go2rtc."""
+# go2rtc could not open the source (its own words, by class: services/live_diag.classify): the recorder's side, whatever the converter does
+_SOURCE_FAILED = frozenset({"auth", "timeout", "refused"})
+
+
+def _picture(client: Any, name: str) -> str:
+    """One picture of `name`: `ok`, `source` (go2rtc answered that it could not open the recorder's stream), `failed` (go2rtc answered with
+    another error: the stream, or its converter), `slow` (nothing within our own limit), `unknown` (a stream go2rtc does not know, an
+    answer that is no picture) or `service` (go2rtc itself does not answer)."""
     from ..errors import ApiError
+    from .go2rtc import FRAME_TIMEOUT_S
+    from .live_diag import classify
+
+    try:
+        status, head, err = client.picture_probe(name, FRAME_TIMEOUT_S)
+    except ApiError:
+        return "service"
+    if status == 200 and head[:2] == b"\xff\xd8":
+        return "ok"
+    if status < 500:
+        return "slow" if status == 0 else "unknown"
+    return "source" if err.lstrip().startswith("streams:") and classify(err) in _SOURCE_FAILED else "failed"
+
+
+def _reference(client: Any, names: Sequence[str]) -> bool | None:
+    """Does the video service give a picture of a recorder that answers? None: there is none to ask (or go2rtc knows none of its streams)."""
+    asked = False
+    for name in names[:REFERENCE_STREAMS]:
+        word = _picture(client, name)
+        if word == "ok":
+            record(name, ok=True)
+            return True
+        asked = asked or word != "unknown"
+    return False if asked else None
+
+
+def check(settings: Any, recorder_id: str, streams: Sequence[str], *, reference: Sequence[str] = (), until: float | None = None,
+          now: float | None = None) -> str:
+    """Ask go2rtc for one picture of this recorder's `streams`, one after the other (the next ones at every check), until one answers: `ok`,
+    `failed` (no live video from this recorder; the rules are in the module's text), `once` (this check failed, the next one decides) or
+    `unknown` (no word on the recorder). `reference`: streams of recorders that answer their API. `until` (monotonic): no further stream
+    is asked after it. By name only, so nothing is created or changed in go2rtc."""
     from .go2rtc import Go2rtc
 
-    ts = _now() if now is None else now
-    names = [s for s in streams if recorder_of(s) == recorder_id]
+    began = _now() if now is None else now
+    names = list(dict.fromkeys(s for s in streams if recorder_of(s) == recorder_id))
     with _LOCK:
         seen = _seen(recorder_id)
         if seen is None:
             return "unknown"
-        seen["checked"] = ts
+        seen["checked"] = began
         turn, seen["turn"] = seen["turn"], seen["turn"] + CHECK_STREAMS
-    tried = 0
     client = Go2rtc(settings)
+    bad: dict[str, str] = {}
     for i in range(min(CHECK_STREAMS, len(names))):
+        if i and until is not None and time.monotonic() >= until:
+            break
         name = names[(turn + i) % len(names)]
-        try:
-            status, body = client.fetch_capped("/api/frame.jpeg", {"src": name}, CHECK_CAP_BYTES, CHECK_TIMEOUT_S)
-        except ApiError as exc:
-            if (exc.details or {}).get("error") != "ReadTimeout":
-                break  # the video service itself: services/media_reach says so
-            status, body = 504, b""  # go2rtc waited for the recorder and got nothing
-        if status == 200 and body[:2] == b"\xff\xd8":
-            record(name, ok=True, now=ts)
+        word = _picture(client, name)
+        if word == "ok":
+            record(name, ok=True, now=now)
             return "ok"
-        if status >= 500:
-            tried += 1
-    if not tried:
+        if word == "service":
+            return "unknown"  # the video service itself: services/media_reach says so
+        if word in ("source", "failed"):
+            bad[name] = word
+    if bad:
+        works = _reference(client, [s for s in reference if recorder_of(s) not in (None, recorder_id)])
+        if works is None:  # no recorder answers (or there is only this one): only what go2rtc says about the source itself counts
+            bad = {name: word for name, word in bad.items() if word == "source"}
+        elif not works:
+            bad = {}  # the video service fails for a recorder that answers too
+    if not bad:
         return "unknown"
     with _LOCK:
-        seen["ok"].clear()
-        seen["check_failed"] = ts
+        if any(at >= began for at in seen["ok"].values()):
+            _forget_failures(seen)  # a viewer received video while this check waited
+            return "ok"
+        seen["rounds"] += 1
+        seen["tried"] |= set(bad)
+        if seen["rounds"] < FAILED_ROUNDS and not seen["tried"] >= set(names):
+            return "once"
+        seen["ok"] = {}  # every proof here is older than this check (above)
+        seen["check_failed"] = began
     return "failed"
 
 

@@ -229,14 +229,22 @@ def _device_states(settings: Settings, caps: Any, ha_only: bool, probe: bool) ->
     return nvr, go
 
 
+LAST_KNOWN_MAX_S = 1800.0  # three stream syncs (autosync.INTERVAL_S): every one of them contacts the recorder and the video service
+
+
+def _recent(at: float | None) -> bool:
+    return at is not None and -5.0 <= time.time() - at <= LAST_KNOWN_MAX_S
+
+
 def _last_known(settings: Settings, conn: sqlite3.Connection) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """RECORDER-DOWN-2641: the first recorder's and the video service's state as last known, for a report that must not probe (the
-    module page reads it at every look): the probe cache at any age, or what the health pollers saw since - the recorder poller's fresh
-    check, the video service's last contact. None: nothing is known yet. Never a network call."""
+    module page reads it at every look): the last probe, or what the health pollers saw since - the recorder poller's fresh check, the
+    video service's last contact. None: nothing is known, or only from longer than LAST_KNOWN_MAX_S ago - "connected" without a check
+    behind it is no state. Never a network call."""
     from . import recorder_health
 
     rid = _primary(settings)
-    nvr, go = (hit[1] if (hit := _probe_cache.peek(key)) else None for key in ("nvr", "go2rtc"))
+    nvr, go = (hit[1] if (hit := _probe_cache.peek(key)) and _recent(hit[0]) else None for key in ("nvr", "go2rtc"))
     if settings.nvr_host and settings.nvr_user:
         seen = recorder_health.last_check(conn, rid)
         if seen is not None and seen["reachable"]:
@@ -245,7 +253,7 @@ def _last_known(settings: Settings, conn: sqlite3.Connection) -> tuple[dict[str,
             nvr = {"status": "error", "detail": t("health.nvr.no_answer", error=seen["error"] or "?"), "configured": True, "error": seen["error"]}
     if go2rtc_url(settings):
         state = media_reach.REACH.view(settings)["state"]
-        if state == media_reach.REACHABLE:
+        if state == media_reach.REACHABLE and _recent(media_reach.REACH.last_ok_at):
             go = go if go is not None and go.get("status") != "error" else {"status": "ok", "detail": t("health.go2rtc.reachable"), "configured": True}
         elif state == media_reach.UNREACHABLE:
             go = {"status": "error", "detail": t("health.go2rtc.unavailable", error=media_reach.REACH.last_error or "?"), "configured": True}
@@ -297,10 +305,8 @@ def _silent_recorders(settings: Settings, conn: sqlite3.Connection, prefix: str)
 
     out = []
     for rid in ready_ids(settings):
-        if rid == _primary(settings) or not recorder_health.silent(rid):
-            continue
-        prob = health_levels.recorder_problem(settings, conn, rid)
-        if prob["settled"]:
+        if rid != _primary(settings) and recorder_health.counts(conn, rid):
+            prob = health_levels.recorder_problem(settings, conn, rid)
             name = health_levels.recorder_name(conn, rid) or rid
             out.append({"id": rid, "name": name, "problem": prob, "detail": recorder_health.silence_text(prefix, prob, name=name, error=prob["error"] or "?")})
     return out
@@ -835,7 +841,7 @@ def _stream_sync_items(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 
     return [{"id": f"stream_sync_{rid}", "status": "warn", "recorder_id": rid, "recorder_name": name,
              "label": t("health.sum.streams_recorder", name=name, n=int(f.get("streams") or 0), m=int(f.get("of") or f.get("streams") or 0))}
-            for rid, name, f in _stream_failures(conn) if not (recorder_health.silent(rid) and (recorder_health.outage(conn, rid) or {}).get("settled"))]
+            for rid, name, f in _stream_failures(conn) if not recorder_health.counts(conn, rid)]
 
 
 def _stream_sync_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
@@ -876,7 +882,7 @@ def _recorder_items(settings: Settings, conn: sqlite3.Connection, ing: Any) -> l
             prob = health_levels.recorder_problem(settings, conn, rid)
         return prob
 
-    if recorder_health.silent(rid) and problem()["settled"]:
+    if recorder_health.counts(conn, rid):
         return [api_item(problem())]
     push = health_levels.push_recorder(settings, rid)
     api_down = False

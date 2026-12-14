@@ -284,11 +284,11 @@ def tick(db: Database, settings: Settings, now: dt.datetime | None = None) -> di
         with db.connection(mode="read", label="notify.health.read") as conn:
             summary = health_report.summary(settings, conn)
         with db.connection(label="notify.health") as conn:
-            return health_tick(conn, summary, backups, now)
+            return health_tick(conn, summary, backups, now, settings)
 
     def cameras() -> Any:
         with db.connection(label="notify.faults") as conn:
-            return {**cameras_tick(conn, now), **storage_tick(conn, now)}
+            return {**cameras_tick(conn, now, settings), **storage_tick(conn, now)}
 
     def sensors() -> Any:
         with db.connection(label="notify.sensors") as conn:
@@ -366,7 +366,7 @@ def _backup_facts(settings: Settings) -> dict[str, Any]:
     return {"known": True, "none": True, "age_s": None, "uptime_s": time.time() - health_report.STARTED}
 
 
-def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict[str, Any], now: dt.datetime) -> dict[str, dict[str, int]]:
+def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict[str, Any], now: dt.datetime, settings: Settings | None = None) -> dict[str, dict[str, int]]:
     """`nvr.offline` for the NVR item in `error`, `system.health` for the items of HEALTH_ITEMS that are unwell (warn or error: Home Assistant
     and go2rtc are `warn` while disconnected), `backup.stale` for a backup older than two days (or none after two days of running)."""
     ts = now.timestamp()
@@ -379,13 +379,13 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
     primary_rebooting = reboot_window.expected(conn, now).recorder(_PRIMARY) is not None
     expected_down = {"nvr", "nvr_api", "nvr_push"} if primary_rebooting else set()
 
-    def run(source: str, conds: list[tuple[notify.Signal, bool]], holds: dict[str, int] | None = None) -> None:
+    def run(source: str, conds: list[tuple[notify.Signal, bool]], holds: dict[str, int] | None = None, keep: bool = False) -> None:
         hold = int((get_policy(conn, source) or {}).get("after_s") or 0)
         due: dict[str, notify.Signal] = {}
         active: set[str] = set()
         for sig, on in conds:
             key = notify.dedupe_key_of(sig)
-            if on:
+            if on or keep:
                 active.add(key)
             if held(key, on, (holds or {}).get(sig.subject_id, hold), ts) and sig.subject_id not in expected_down:
                 due[key] = sig
@@ -395,16 +395,22 @@ def health_tick(conn: sqlite3.Connection, summary: dict[str, Any], backups: dict
     # RECORDER-DOWN-2641: one announcement per root cause, in both directions. The first recorder that does not answer is announced by
     # name by `recorder.unreachable` (services/recorder_health.tick, which in turn waits while an `nvr.offline` is open); this one speaks
     # when that did not - the recorder answers its queries but its alert stream is down, or that source is switched off
+    from . import recorder_health
+
+    recorder_health.close_gone(conn)
+    recorder_health.one_alert(conn)  # an older version could open both
     if conn.execute("SELECT 1 FROM notifications WHERE source = 'recorder.unreachable' AND subject_id = ? AND state != 'resolved' AND severity != 'info' LIMIT 1",
                     (_PRIMARY,)).fetchone() is not None:
         expected_down = expected_down | {"nvr"}
-    from . import recorder_health
-
-    if recorder_health.silent(_PRIMARY) and (get_policy(conn, "recorder.unreachable") or {}).get("enabled"):
+    told = (get_policy(conn, "recorder.unreachable") or {}).get("enabled") or conn.execute("SELECT 1 FROM notifications WHERE source = 'nvr.offline' AND state != 'resolved' LIMIT 1").fetchone()
+    if recorder_health.silent(_PRIMARY) and told:
         # ... and the two nameless notices of `system.health` about the same silence, whatever its severity
         expected_down = expected_down | {"nvr_api", "nvr_push"}
     run("nvr.offline", [(notify.Signal("nvr.offline", "system", "nvr", params={"name": (nvr or {}).get("recorder_name") or sysnote("health.the_recorder")}),
-                         bool(nvr and nvr["status"] == "error"))])
+                         bool(nvr and nvr["status"] == "error"))],
+        # "it is back" needs a check that found it answering: the item also goes away while its silence is judged anew, when its video
+        # plays after all, and at a restart of Arx before the first check
+        keep=recorder_health.silent(_PRIMARY) or _PRIMARY in recorder_health.awaited(conn, settings))
     # HEALTH-GO2RTC-FOLLOWUP-2431 (owner 11.11): the video service item waits the ADMINISTRATOR's delay (media.video_notice_after_min, 15 min by
     # default) instead of the policy's after_s, and its text lists the video services last found (services/video_services, cache only)
     from . import video_services
@@ -437,7 +443,7 @@ def _camera_name(row: sqlite3.Row) -> str:
     return str(row["alias"] or row["name_source"] or f"ערוץ {row['channel']}")
 
 
-def cameras_tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[str, int]]:
+def cameras_tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings | None = None) -> dict[str, dict[str, int]]:
     """`camera.offline`. A camera is offline when the last discovery says so, or when the NVR reported a video loss for it after the
     last discovery (the loss event is never closed by the device - a discovery that finds the channel online is what ends it). The
     policy's `after_s` is held by a timer, so a flapping channel makes no row. CR-026: when the recorder health monitor has a fresh
@@ -471,6 +477,7 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[s
     from . import reboot_window  # BULK-REBOOT-2631: a camera Arx just rebooted (or whose recorder it rebooted) is "rebooting", not offline
 
     rebooting = reboot_window.expected(conn, now)
+    unread = recorder_health.awaited(conn, settings)
     for r in rows:
         offline = r["status"] == "offline"
         if not offline and r["loss_at"]:
@@ -485,6 +492,8 @@ def cameras_tick(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, dict[s
         key = notify.dedupe_key_of(sig)
         if offline or recorder_health.silent(str(r["recorder_id"])):
             active.add(key)  # RECORDER-DOWN-2641: a silent recorder says nothing about its cameras, so it ends no camera's alert either
+        elif r["status"] != "online" and r["recorder_id"] in unread:
+            active.add(key)  # ... and neither does a restart, before the recorder was read
         # BULK-REBOOT-2631: inside the bounded window the condition stays active (an open row is kept, the timer runs) but is not due
         if held(key, offline, hold, ts) and rebooting.camera(r["id"]) is None:
             due[key] = sig

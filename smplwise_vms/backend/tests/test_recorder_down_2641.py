@@ -10,7 +10,10 @@ Pinned here, on the real app with three fake recorders, the real live route and 
   critical, and told again when it is back; the two other recorders are untouched;
 - a recorder whose API is silent while ITS OWN video was checked and plays is orange and says so - and never speaks for the recordings;
 - what a live session proves: video that arrived, at the time it arrived - not "go2rtc answered", not the moment the viewer left;
-- the grace period: a short outage changes nothing, and it is a setting."""
+- the grace period: a short outage changes nothing, and it is a setting;
+- a restart of Arx (an update) during an outage: nobody is told that the recorder is back, or a second time that it is gone, and what was
+  red stays red (independent review, finding 1);
+- "no live video" is said on strong proof only (finding 3), and the cameras come back when the video is proven (finding 2)."""
 from __future__ import annotations
 
 import dataclasses
@@ -19,16 +22,18 @@ import re
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from notify_src_world import API, World, clock, fake_push  # noqa: F401 - fixtures
 
 from smplwise.i18n import localize
-from smplwise.services import autosync, events_ingest, health_report, video_evidence
+from smplwise.services import autosync, events_ingest, health_report, media_reach, notify_sources, video_evidence
 from smplwise.services import recorder_health as rh
 from smplwise.services.recorders import provision_isr as pisr
 from smplwise.services.recorders import registry, vendor_io
+from smplwise.sysnote import note as sysnote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures"))
 from fake_provision import JPEG, FakeProvision  # noqa: E402
@@ -56,6 +61,8 @@ class Site:
         self.fakes["nvr-1"].channels[16] = "offline"  # the one camera of the sixteen that was already off
         self.frames: list[str] = []  # every stream go2rtc was asked one picture of
         self.video_up = {rid: True for rid in NAMES}
+        self.converter: str | None = None  # what go2rtc's picture converter says to everybody when it is broken
+        self.monkeypatch = monkeypatch
 
         def device(rid: str):
             return pisr.ProvisionIsrAdapter(rid, self.settings if rid == "nvr-1" else kids[rid], transport=self.fakes[rid].transport())
@@ -92,6 +99,8 @@ class Site:
         name = request.url.params["src"]
         self.frames.append(name)
         rid = re.match(r"smplwise_(nvr-\d+)_ch", name).group(1)
+        if self.video_up[rid] and self.converter:
+            return httpx.Response(500, text=self.converter)
         return httpx.Response(200, content=JPEG) if self.video_up[rid] else httpx.Response(500, text="streams: dial tcp: i/o timeout")
 
     def kill(self, rid: str, *, video: bool = True) -> None:
@@ -110,6 +119,27 @@ class Site:
             self.ingest.connected, self.ingest.last_error, self.ingest.disconnected_since = True, None, None
             autosync.STATE["cameras_last_error"] = None
         autosync.STREAM_FAILURES.pop(rid, None)
+
+    def restart(self) -> None:
+        """Arx starts again (an update): everything the process knew is gone, the database stays."""
+        self.monkeypatch.setenv("SW_RECORDER_HEALTH", "1")  # as in the product: the poller runs, so a first check is on its way
+        for module in (rh, video_evidence, notify_sources):
+            module.reset()
+        media_reach.REACH.reset()
+        self.ingest = events_ingest.IngestState()
+        self.monkeypatch.setattr(events_ingest, "STATE", self.ingest)
+        autosync.STATE["cameras_last_ok"] = autosync.STATE["cameras_last_error"] = None
+        health_report.invalidate()
+
+    def dispatched(self) -> list[tuple[str, str]]:
+        """What was sent about a silent recorder, in order: (source, new | renotify | resolved)."""
+        with self.w.db.connection(mode="read") as conn:
+            rows = conn.execute("SELECT n.source, o.payload_json FROM notify_outbox o JOIN notifications n ON n.id = o.notification_id WHERE o.kind = 'dispatch' "
+                                "AND n.source IN ('recorder.unreachable', 'nvr.offline') ORDER BY o.id").fetchall()
+        return [(r[0], json.loads(r[1])["mode"]) for r in rows]
+
+    def open_alerts(self) -> list[str]:
+        return [n["source"] for src in ("recorder.unreachable", "nvr.offline") for n in self.w.rows(src, "open")]
 
     def minutes(self, n: int) -> None:
         """`n` minutes of the running product: the health poller once a minute, the monitors every 30 s."""
@@ -158,6 +188,7 @@ class Site:
 def site(settings, clock, monkeypatch) -> Site:  # noqa: F811
     rh.reset()
     video_evidence.reset()
+    media_reach.REACH.reset()
     yield Site(settings, clock, monkeypatch)
     rh.reset()
     pisr.clear_auth_cache()
@@ -296,7 +327,8 @@ def test_a_failing_session_brings_the_next_check_forward(site):
     assert "nvr_api" in site.summary()
     site.video_up["nvr-1"] = False
     video_evidence.record("smplwise_nvr-1_ch7_sub", ok=False)  # a viewer opened a tile and go2rtc answered with an error
-    site.minutes(1)
+    assert "nvr_api" in site.summary(), "one session is a reason to check, not a verdict on sixteen cameras"
+    site.minutes(2)
     assert "nvr" in site.summary()
 
 
@@ -320,19 +352,122 @@ def test_the_video_service_itself_down_says_nothing_about_the_recorder(site, mon
     monkeypatch.setattr(Go2rtc, "_client_for", lambda _self, _t: httpx.Client(base_url="http://go2rtc.fixture.test:1984", transport=httpx.MockTransport(lambda _r: httpx.Response(404))))
     assert video_evidence.check(site.settings, "nvr-1", ["smplwise_nvr-1_ch1_sub"]) == "unknown", "a stream go2rtc does not know"
 
-    def slow(_request):
+
+def go2rtc_says(monkeypatch, answer) -> list[tuple[str, float]]:
+    """go2rtc's picture endpoint: `answer(stream)` -> httpx.Response (or raises). Returns the (stream, our limit) of every request."""
+    from smplwise.services.go2rtc import Go2rtc
+
+    asked: list[tuple[str, float]] = []
+
+    def client(_self, timeout):
+        def handler(request):
+            asked.append((request.url.params["src"], timeout))
+            return answer(request.url.params["src"])
+
+        return httpx.Client(base_url="http://go2rtc.fixture.test:1984", transport=httpx.MockTransport(handler))
+
+    monkeypatch.setattr(Go2rtc, "_client_for", client)
+    return asked
+
+
+NO_SOURCE = httpx.Response(500, text="streams: dial tcp 192.0.2.10:554: i/o timeout")
+NO_CONVERTER = httpx.Response(500, text='exec: "ffmpeg": executable file not found in $PATH')
+PICTURE = httpx.Response(200, content=JPEG)
+
+
+def subs(rid: str, n: int) -> list[str]:
+    return [f"smplwise_{rid}_ch{ch}_sub" for ch in range(1, n + 1)]
+
+
+def test_our_own_limit_is_no_word_on_the_recorder(site, monkeypatch):
+    """A picture that takes 15 s is a slow one: the stills of the product wait 20 s for it. And a picture that does not come within our
+    limit says that we did not wait longer."""
+    def slow(_name):
         raise httpx.ReadTimeout("no picture")
 
-    monkeypatch.setattr(Go2rtc, "_client_for", lambda _self, _t: httpx.Client(base_url="http://go2rtc.fixture.test:1984", transport=httpx.MockTransport(slow)))
-    assert video_evidence.check(site.settings, "nvr-1", ["smplwise_nvr-1_ch1_sub", "smplwise_nvr-2_ch1_sub"]) == "failed"
-    assert video_evidence.view("nvr-1")["state"] == "failed" and video_evidence.view("nvr-2")["state"] == "unknown"
+    asked = go2rtc_says(monkeypatch, slow)
+    for _ in range(3):
+        assert video_evidence.check(site.settings, "nvr-1", subs("nvr-1", 2)) == "unknown"
+    assert video_evidence.view("nvr-1", since=0.0)["state"] == "unknown"
+    assert {limit for _name, limit in asked} == {20.0}
+
+
+def test_three_streams_do_not_speak_for_sixteen(site, monkeypatch):
+    """`No live video` takes two failed checks in a row on different streams, or every stream of the recorder."""
+    asked = go2rtc_says(monkeypatch, lambda _name: NO_SOURCE)
+    assert video_evidence.check(site.settings, "nvr-1", subs("nvr-1", 16)) == "once"
+    assert video_evidence.view("nvr-1", since=0.0)["state"] == "unknown" and video_evidence.check_due("nvr-1"), "the second check is due at the next pass"
+    assert video_evidence.check(site.settings, "nvr-1", subs("nvr-1", 16)) == "failed"
+    assert video_evidence.view("nvr-1", since=0.0)["state"] == "failed" and len({name for name, _t in asked}) == 6
+    assert video_evidence.check(site.settings, "nvr-3", subs("nvr-3", 3)) == "failed", "all its streams were tried"
+
+
+def test_a_proof_in_between_starts_the_count_again(site, monkeypatch):
+    go2rtc_says(monkeypatch, lambda _name: NO_SOURCE)
+    assert video_evidence.check(site.settings, "nvr-1", subs("nvr-1", 16)) == "once"
+    site.clock.advance(minutes=1)
+    video_evidence.record("smplwise_nvr-1_ch9_sub", ok=True)
+    site.clock.advance(minutes=2)
+    assert video_evidence.check(site.settings, "nvr-1", subs("nvr-1", 16)) == "once"
+
+
+def test_a_check_takes_back_no_proof_that_is_newer_than_its_start(site, monkeypatch):
+    """The check waits up to a minute for pictures; a viewer who receives video meanwhile is right."""
+    def answer(_name):
+        site.clock.advance(seconds=5)
+        video_evidence.record("smplwise_nvr-3_ch2_main", ok=True)
+        return NO_SOURCE
+
+    go2rtc_says(monkeypatch, answer)
+    assert video_evidence.check(site.settings, "nvr-3", subs("nvr-3", 3)) == "ok"
+    assert video_evidence.view("nvr-3", since=0.0)["state"] == "ok"
+
+
+def test_no_check_while_a_viewer_proves_the_video(site):
+    site.kill("nvr-1", video=False)
+    site.minutes(1)
+    for _ in range(6):
+        video_evidence.record("smplwise_nvr-1_ch4_sub", ok=True)
+        site.minutes(1)
+    assert site.frames == [] and video_evidence.view("nvr-1")["state"] == "ok"
+    site.minutes(2)
+    assert site.frames, "the viewer left: the poller asks again"
+
+
+def test_the_converters_failure_is_no_recorders_failure(site, monkeypatch):
+    """One recorder that does not answer, or one of several: pictures need go2rtc's converter, live video does not."""
+    for _ in range(3):
+        go2rtc_says(monkeypatch, lambda _name: NO_CONVERTER)
+        assert video_evidence.check(site.settings, "nvr-3", subs("nvr-3", 3)) == "unknown", "no recorder answers: only what go2rtc says about the source counts"
+        go2rtc_says(monkeypatch, lambda _name: NO_SOURCE)
+        assert video_evidence.check(site.settings, "nvr-3", subs("nvr-3", 3), reference=subs("nvr-2", 2)) == "unknown", "it fails for a recorder that answers too"
+    asked = go2rtc_says(monkeypatch, lambda name: PICTURE if "nvr-2" in name else NO_CONVERTER)
+    assert video_evidence.check(site.settings, "nvr-3", subs("nvr-3", 3), reference=subs("nvr-2", 2)) == "failed", "the converter works for the other one"
+    assert sorted(name for name, _t in asked) == sorted([*subs("nvr-3", 3), "smplwise_nvr-2_ch1_sub"])
+    go2rtc_says(monkeypatch, lambda _name: NO_SOURCE)
+    video_evidence.recovered("nvr-3")
+    assert video_evidence.check(site.settings, "nvr-3", subs("nvr-3", 3)) == "failed", "a site with one recorder: go2rtc could not open it either"
+
+
+def test_a_broken_converter_calls_no_recorder_disconnected(site):
+    """Its API is silent, its video plays, and go2rtc can make a picture of nobody: not known - orange, and the wall keeps its cameras."""
+    site.converter = 'exec: "ffmpeg": executable file not found in $PATH'
+    site.kill("nvr-2", video=False)
+    site.minutes(20)
+    assert [(i["id"], i["level"]) for i in site.about("nvr-2")] == [("nvr_api_nvr-2", "warning")], site.about("nvr-2")
+    assert "מנותק" not in site.card("nvr-2")["api"]["text"] and [n["severity"] for n in site.told("nvr-2")] == ["alert"]
+    assert site.statuses("nvr-2") == {"online": 4}, "a viewer cannot open a camera that is `unknown`: `not known` takes nothing away"
+    site.minutes(50)
+    assert site.statuses("nvr-2") == {"unknown": 4}, "but not for ever"
+    site.converter = None
+    site.minutes(6)
+    assert site.statuses("nvr-2") == {"online": 4}
 
 
 def test_the_check_takes_other_cameras_every_time(site):
     site.video_up["nvr-1"] = False
-    names = [f"smplwise_nvr-1_ch{n}_sub" for n in range(1, 8)]
-    for _ in range(3):
-        assert video_evidence.check(site.settings, "nvr-1", names) == "failed"
+    names = subs("nvr-1", 7)
+    assert [video_evidence.check(site.settings, "nvr-1", names) for _ in range(3)] == ["once", "failed", "failed"]
     assert site.frames == [names[i % 7] for i in range(9)]
 
 
@@ -507,6 +642,262 @@ def test_with_the_per_recorder_source_off_the_first_recorder_is_still_announced_
     assert [n["source"] for n in told] == ["nvr.offline"] and told[0]["body"].startswith("מקליט ראשי:"), told
 
 
+# ------------------------------------------------------------------------------------------------ a restart during an outage
+
+
+def open_as_2632(site: Site, severity: str) -> None:
+    """The site of 14.12 in the evening: 2.63.2 had opened a notice by name in the morning and, hours later, the nameless critical one."""
+    with site.w.db.connection() as conn:
+        from smplwise.services import notify
+
+        notify.emit_full(conn, notify.Signal("recorder.unreachable", "system", "nvr-1", severity=severity, dedupe_key="recorder.unreachable:nvr-1:api", link=rh.LINK,
+                                             params={"name": NAMES["nvr-1"], "detail": sysnote("recorder.err.source_unavailable")}, origin={"recorder_id": "nvr-1"}))
+    site.clock.advance(minutes=160)
+    with site.w.db.connection() as conn:
+        notify.emit_full(conn, notify.Signal("nvr.offline", "system", "nvr", params={"name": sysnote("health.the_recorder")}))
+    site.clock.advance(minutes=180)
+
+
+@pytest.mark.parametrize("severity, stays", [("info", "nvr.offline"), ("critical", "recorder.unreachable")])
+def test_an_update_during_the_outage_of_the_site(site, severity, stays):
+    """A 2.63.2 database with both rows open for the one recorder, the update, and the recorder is still down: nobody is told that it is
+    back, nobody is told a second time, and one open alert is left. Then it answers: one recovery."""
+    began = site.clock.now
+    site.kill("nvr-1")
+    open_as_2632(site, severity)
+    told = site.dispatched()
+    site.restart()
+    site.w.tick()  # the monitor's first pass comes before the poller's first check
+    assert site.open_alerts() and site.summary()["nvr"]["status"] == "error", "nothing was checked yet: what the alert says stands"
+    for _ in range(12):
+        site.minutes(1)
+        assert site.summary()["nvr"]["status"] == "error", "red before the update, red after it"
+        assert site.card("nvr-1")["api"]["since"] == began.isoformat().replace("+00:00", "Z"), "since the outage, not since the update"
+    assert site.dispatched() == told and site.open_alerts() == [stays]
+    row = site.w.one(stays, "open")
+    assert row["severity"] == "critical" and "מקליט ראשי" in row["body"] and row["first_at"] == began.isoformat().replace("+00:00", "Z")
+    assert site.statuses("nvr-1") == {"unknown": 15, "offline": 1}
+    site.revive("nvr-1")
+    site.minutes(5)
+    assert site.open_alerts() == [] and site.dispatched() == [*told, (stays, "resolved")] and site.about("nvr-1") == []
+
+
+def test_the_alert_somebody_acknowledged_stays(site):
+    site.kill("nvr-1")
+    open_as_2632(site, "critical")
+    old = site.w.one("nvr.offline", "open")
+    assert site.w.c.post(f"{API}/notifications/{old['id']}/ack").status_code == 200
+    site.restart()
+    site.minutes(3)
+    assert [(n["source"], n["state"]) for n in site.told("nvr-1") if n["state"] != "resolved"] == [("nvr.offline", "acknowledged")], "nobody is asked to acknowledge it again"
+
+
+@pytest.mark.parametrize("rid", ["nvr-1", "nvr-3"])
+def test_a_restart_neither_ends_an_outage_nor_begins_a_new_one(site, rid):
+    site.minutes(1)
+    site.kill(rid)
+    site.minutes(9)
+    since, told, item = site.card(rid)["api"]["since"], site.dispatched(), {"nvr-1": "nvr", "nvr-3": "nvr_down_nvr-3"}[rid]
+    assert told == [("recorder.unreachable", "new")] and site.summary()[item]["status"] == "error"
+    site.restart()
+    site.w.tick()
+    for _ in range(8):
+        assert site.summary()[item]["status"] == "error"
+        site.minutes(1)
+        assert site.card(rid)["api"]["since"] == since and site.card(rid)["status"] == "error"
+    assert site.dispatched() == told and site.statuses(rid).get("online") is None
+    # and one that comes back during a restart: one recovery, after it stayed up
+    site.restart()
+    site.w.tick()
+    site.revive(rid)
+    site.minutes(5)
+    assert site.dispatched() == [*told, ("recorder.unreachable", "resolved")] and site.open_alerts() == []
+
+
+def test_a_restart_keeps_the_quiet_notice_quiet(site):
+    """The API is silent and the video plays: no evidence in the first minute after the restart is not the end of the video."""
+    site.kill("nvr-1", video=False)
+    site.minutes(8)
+    assert site.dispatched() == [("recorder.unreachable", "new")] and site.w.one("recorder.unreachable")["severity"] == "info"
+    body = site.w.one("recorder.unreachable")["body"]
+    site.restart()
+    for _ in range(6):
+        site.w.tick()
+        site.minutes(1)
+        assert "nvr" not in site.summary() and site.statuses("nvr-1") == {"online": 15, "offline": 1}
+    assert site.dispatched() == [("recorder.unreachable", "new")] and site.w.one("recorder.unreachable")["body"] == body
+
+
+def test_the_alert_channel_dies_first_and_the_recorder_after_it(site):
+    """Without any restart: the alert about the recorder is open, and its first failed check is no "it is back"."""
+    site.minutes(1)
+    site.kill("nvr-1")
+    with site.w.db.connection() as conn:
+        from smplwise.services import notify
+
+        notify.emit_full(conn, notify.Signal("nvr.offline", "system", "nvr", params={"name": NAMES["nvr-1"]}))
+    for _ in range(10):
+        site.minutes(1)
+        assert site.summary()["nvr"]["status"] == "error", "red while its alert channel was down, red when it is down itself"
+    assert site.dispatched() == [("nvr.offline", "new")]
+    site.revive("nvr-1")
+    site.minutes(3)
+    assert site.dispatched() == [("nvr.offline", "new"), ("nvr.offline", "resolved")]
+
+
+def test_a_restart_ends_no_other_alert_of_a_recorder_either(site):
+    """Finding 4: a recorder the poller did not reach yet is not judged - a camera that is off, a disk that is full."""
+    site.minutes(1)
+    site.fakes["nvr-2"].channels[3] = "offline"
+    site.minutes(8)
+    with site.w.db.connection() as conn:
+        from smplwise.services import notify
+
+        conn.execute("UPDATE cameras SET status = 'unknown' WHERE id = 'nvr-2-3'")
+        notify.emit_full(conn, notify.Signal("recorder.disk", "system", "nvr-2", dedupe_key="recorder.disk:nvr-2:9", params={"name": NAMES["nvr-2"], "detail": "x"}))
+    site.restart()
+    for _ in range(3):
+        site.w.tick()
+        site.clock.advance(seconds=30)
+    assert "nvr-2-3" in [n["subject_id"] for n in site.w.rows("camera.offline", "open")] and len(site.w.rows("recorder.disk", "open")) == 1
+    site.minutes(4)
+    assert "nvr-2-3" in [n["subject_id"] for n in site.w.rows("camera.offline", "open")] and site.w.rows("recorder.disk", "open") == [], "read, and the disk is fine"
+
+
+def test_the_alert_of_a_recorder_that_was_switched_off_closes_without_a_recovery(site):
+    site.minutes(1)
+    site.kill("nvr-3")
+    site.minutes(8)
+    with site.w.db.connection() as conn:
+        from smplwise.services import notify
+
+        notify.emit_full(conn, notify.Signal("nvr.offline", "system", "nvr", params={"name": NAMES["nvr-1"]}))
+        conn.execute("UPDATE recorders SET enabled = 0 WHERE id IN ('nvr-1', 'nvr-3')")
+    site.minutes(2)
+    assert site.open_alerts() == [] and site.dispatched() == [("recorder.unreachable", "new"), ("nvr.offline", "new")], "nobody saw them answer"
+
+
+# ------------------------------------------------------------------------------------------------ the cameras come back with the video
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_the_cameras_come_back_when_the_video_is_proven_while_the_api_is_silent(site, restart):
+    """The wall does not open a camera that is `unknown`, so nobody could have proven it by watching."""
+    site.minutes(1)
+    site.kill("nvr-1")
+    site.minutes(8)
+    assert site.statuses("nvr-1") == {"unknown": 15, "offline": 1}
+    if restart:
+        site.restart()
+    site.video_up["nvr-1"] = True
+    site.minutes(7)
+    assert site.summary()["nvr_api"]["level"] == "warning" and site.statuses("nvr-1") == {"online": 15, "offline": 1}
+    site.fakes["nvr-1"].channels[2] = "offline"
+    site.revive("nvr-1")
+    site.minutes(1)
+    assert site.statuses("nvr-1")["online"] >= 14
+
+
+def test_only_the_cameras_we_changed_come_back(site):
+    """A camera that was `unknown` before the outage stays so until a discovery says more."""
+    with site.w.db.connection() as conn:
+        conn.execute("UPDATE cameras SET status = 'unknown' WHERE id = 'nvr-2-4'")
+    site.kill("nvr-2")
+    site.minutes(8)
+    site.video_up["nvr-2"] = True
+    site.minutes(7)
+    assert site.statuses("nvr-2") == {"online": 3, "unknown": 1}
+
+
+# ------------------------------------------------------------------------------------------------ the small ones
+
+
+def test_a_second_outage_gets_its_first_picture_check_at_once(site):
+    site.minutes(1)
+    site.kill("nvr-2")
+    site.minutes(3)
+    site.revive("nvr-2")
+    site.minutes(1)
+    site.frames.clear()
+    site.kill("nvr-2")
+    site.minutes(2)
+    assert [f for f in site.frames if "nvr-2" in f], "not five minutes after the check of the outage before it"
+
+
+def test_a_long_poll_interval_does_not_stretch_the_minutes(site, monkeypatch):
+    """`interval_s` 900: a recorder that failed once is read again within a minute, alone, until it is judged."""
+    with site.w.db.connection() as conn:
+        rh.save_thresholds(conn, {"interval_s": 900})
+    at = [1000.0]
+    monkeypatch.setattr(rh, "time", SimpleNamespace(monotonic=lambda: at[0]))
+    polled: list[str] = []
+    probe = rh.probe
+    monkeypatch.setattr(rh, "probe", lambda rid, *a, **kw: (polled.append(rid), probe(rid, *a, **kw))[1])
+
+    def turn() -> float:
+        """One turn of the poller's loop (services/poller.PeriodicWorker), and the wait after it."""
+        interval = rh.POLLER._interval(site.w.db, site.settings)
+        rh.POLLER._tick(site.w.db, site.settings)
+        after = getattr(rh.POLLER, "_wait_after", None)
+        wait = after(interval) if after is not None else interval
+        at[0] += wait
+        site.clock.advance(seconds=wait)
+        return wait
+
+    assert [turn(), turn()] == [900, 900] and sorted(polled) == sorted([*NAMES, *NAMES]), "all is well: every recorder, every interval"
+    site.kill("nvr-2")
+    polled.clear()
+    first = site.clock.now
+    while True:
+        turn()
+        with site.w.db.connection(mode="read") as conn:
+            if rh.counts(conn, "nvr-2"):
+                break
+    took = (site.clock.now - first).total_seconds()
+    assert 300 <= took <= 420, f"the configured five minutes took {took / 60:.0f}"
+    assert polled.count("nvr-2") >= 3 and polled.count("nvr-1") == 1, "the others keep their interval"
+    waits = [turn() for _ in range(3)]
+    assert max(waits) > 400, "judged: back to the interval"
+
+
+def test_the_manual_check_does_not_wait_for_pictures(site):
+    site.minutes(1)
+    site.kill("nvr-2")
+    site.minutes(1)
+    site.frames.clear()
+    for _ in range(3):
+        rh._CHECKED["at"] = 0.0
+        assert rh.check_now(site.w.db, site.settings)
+    assert site.frames == [] and site.card("nvr-2")["api"]["state"] == "warn"
+
+
+def test_the_wall_clock_goes_back_during_an_outage(site):
+    """An hour back (a time server corrected it): the readings "from the future" are no evidence, and the outage keeps its length."""
+    site.minutes(1)
+    site.kill("nvr-2")
+    site.minutes(9)
+    with site.w.db.connection(mode="read") as conn:
+        long = site.clock.now.timestamp() - rh.outage(conn, "nvr-2")["since"]
+    site.clock.advance(hours=-1)
+    with site.w.db.connection(mode="read") as conn:
+        assert rh.outage(conn, "nvr-2") is None and site.card("nvr-2")["api"]["state"] == "unknown"
+    site.minutes(1)
+    with site.w.db.connection(mode="read") as conn:
+        out = rh.outage(conn, "nvr-2")
+    assert out["settled"] and 0 <= site.clock.now.timestamp() - out["since"] - long <= 120, out
+    video_evidence.record("smplwise_nvr-3_ch1_sub", ok=True, now=site.clock.now.timestamp() + 3600)
+    assert video_evidence.view("nvr-3")["state"] == "unknown", "a proof from the future"
+
+
+def test_a_pass_that_took_long_keeps_its_own_readings(site):
+    """Several recorders that do not answer make one pass longer than three short intervals; its first reading is not stale for that."""
+    st = rh.state_of("nvr-2")
+    rh.record(st, reachable=False, error="source_timeout", latency_ms=None, reading=None, now_ts=1000.0)
+    assert not rh.fresh(st, 30, 1200.0)
+    rh._PASS["took_s"] = 150.0
+    assert rh.fresh(st, 30, 1200.0)
+
+
 # ------------------------------------------------------------------------------------------------ the module page
 
 
@@ -541,3 +932,24 @@ def test_the_video_module_shows_a_dead_recorder(site):
     site.minutes(7)
     mod = video_module(site)
     assert mod["status"] == "error" and [c["id"] for c in mod["checks"] if c["status"] == "error"] == ["recorder_api_nvr-3"]
+
+
+def test_an_old_connected_is_not_shown_as_a_state(site, monkeypatch):
+    """The page shows the last known state; "connected" from hours ago, with nothing behind it since, is `unchecked`."""
+    ok = {"status": "ok", "detail": "x", "configured": True}
+    monkeypatch.setattr(health_report, "_probe_nvr", lambda _s: ok)
+    monkeypatch.setattr(health_report, "_probe_go2rtc", lambda _s: ok)
+
+    def states() -> dict[str, str]:
+        doc = site.w.c.get(f"{API}/health/modules").json()
+        return {c["id"]: c["status"] for m in doc["modules"] if m["id"] == "video" for c in m["checks"] if c["id"] in ("nvr", "go2rtc")}
+
+    health_report.invalidate()
+    for age, word in ((60, "ok"), (6 * 3600, "unknown")):
+        for key in ("nvr", "go2rtc"):
+            health_report._probe_cache.put(key, ok, at=time.time() - age)
+        assert states() == {"nvr": word, "go2rtc": word}, age
+    media_reach.REACH.record_ok(now=time.time() - 6 * 3600)
+    assert states()["go2rtc"] == "unknown"
+    media_reach.REACH.record_ok()
+    assert states()["go2rtc"] == "ok"

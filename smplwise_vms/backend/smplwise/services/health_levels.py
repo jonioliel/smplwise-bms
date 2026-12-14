@@ -27,6 +27,8 @@ report, the recorder card, the notification and its cameras' status all read it 
   - the silence does not count yet (recorder_health.outage: `offline_after_min` minutes and three failed checks), or
   - it is a Provision-ISR (its HTTP API and its RTSP are separate services) and nothing is known about its video either way: "not known",
     never "works". A Hikvision recorder's alert stream and recording search are the same service as its API, so for it no proof is an error.
+After a restart of Arx there is no evidence yet: what the open alert of the recorder said stands until there is (recorder_health.open_alerts),
+so a recorder that was red does not turn orange because Arx was updated.
 Otherwise the problem is an error. Never a device call: cached states and evidence only."""
 from __future__ import annotations
 
@@ -73,7 +75,7 @@ def recorder_problem(settings: Any, conn: sqlite3.Connection, recorder_id: str) 
     """How bad a failing API / alarm channel / discovery of `recorder_id` is: `{"blocking", "video", "settled", "since", "error"}`. `video`
     is `ok` (its own video was seen to play), `unknown` (not known either way, or the silence does not count yet), `failed` (no video),
     `no_cameras`, `service_down` (the video service does not answer or is not configured) or `unproven` (a Hikvision recorder without
-    proof). Degraded (not blocking) only for `ok` and `unknown`. `settled` / `since` / `error`: the recorder health poller's outage
+    proof, or a recorder whose open alert from before a restart says so and nothing proved otherwise yet). Degraded (not blocking) only for `ok` and `unknown`. `settled` / `since` / `error`: the recorder health poller's outage
     (recorder_health.outage), False / None / None while the recorder answers it or it has not checked."""
     from ..capabilities import go2rtc_url
     from . import media_reach, recorder_health, video_evidence
@@ -89,13 +91,15 @@ def recorder_problem(settings: Any, conn: sqlite3.Connection, recorder_id: str) 
         return verdict(True, "service_down")
     if _camera_count(conn, recorder_id) == 0:
         return verdict(True, "no_cameras")
-    ev = video_evidence.view(recorder_id, since=facts["since"])
+    ev = video_evidence.view(recorder_id, since=out["seen_from"] if out else None)
     if ev["state"] == "ok":
         return verdict(False, "ok")
     if out is not None and not out["settled"]:
         return verdict(False, "unknown")
     if ev["state"] == "failed":
         return verdict(True, "failed")
+    if out is not None and out["was_blocking"] is not None:
+        return verdict(True, "unproven") if out["was_blocking"] else verdict(False, "unknown")
     try:
         from ..recorder_scope import settings_for
 
