@@ -383,3 +383,18 @@ persistent database ran the pilot migration. A very large site renders slowly on
   shots were kept). **NOT_RUN in round D:** the broad backup / restore files and `test_migrations_263_upgrade.py` (the contiguity test,
   expected to fail until the train merges the branch) - a queued run was cancelled on the lead's instruction; the full backend and
   frontend suites; pixel baselines; the runner gate; lab / NMC; the migration downgrade check (no migration changed since its PASS).
+
+## 9. Release gate 2640r1 (14.12 night): the tablet failure of the history test
+
+- **What failed:** `evidence-recording-cert-2650.spec.ts:240` on the tablet project only (1024x768), also when run alone: after c0's gap
+  list was opened, page 2 of the details showed 2 cameras where the spec expected 3.
+- **Cause: the spec, not the product.** The details dialog measures its page size (section 1, `fitDetail`): a 1440x900 laptop holds three
+  cameras with an open list of four gaps; at 768 pixels that does not fit, so the camera at the end of the page leaves it in one step (c0,
+  whose list is open, stays). The dialog does not scroll, and every camera is still reachable, now on 5 pages instead of 3
+  (`docs/evidence/RECORDING-CERT-2650/details-tablet.png`: two cameras, the open list of four gaps, "1 / 5" in the footer). The later pages
+  keep the measured size until the dialog opens again or the window grows (section 5). The spec had the desktop's counts written in.
+  Without an open list the tablet holds three cameras (the low-window test already checked that and passed in the gate).
+- **Fix** (branch `fix/2640r1-CERT` from `release/2640-all`, spec only): after the list opens, the spec waits until the dialog fits,
+  reads the page size, requires 3 on the desktop project and 1-3 elsewhere, and then works out c4's page and the last page's count from it.
+- **Checks** (PC, through the limiter, a fresh preview on a private port): eslint 0; tsc tests 0; vite build 0;
+  `evidence-recording-cert-2650` on desktop + tablet + mobile **18 passed**. NOT_RUN: the other gate suites (the train reruns the gate).
