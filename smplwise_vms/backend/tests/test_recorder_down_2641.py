@@ -1131,3 +1131,42 @@ def test_an_old_connected_is_not_shown_as_a_state(site, monkeypatch):
     assert states()["go2rtc"] == "unknown"
     media_reach.REACH.record_ok()
     assert states()["go2rtc"] == "ok"
+
+
+@pytest.mark.parametrize("rid", ["nvr-1", "nvr-3"])
+def test_readiness_goes_down_for_a_dead_recorder_and_never_because_nobody_asked(site, monkeypatch, rid):
+    """RELEASE-2641-ALL: two rows meet here. HANDOVER-FIX-2641 leaves a connection nobody asked out of the readiness score, and this row
+    answers "not known" for a state that is too old: neither may lower the score, and a recorder known to be down must - any of them."""
+    from smplwise.services import readiness
+
+    monkeypatch.setattr(health_report, "_ha_sync_check", lambda _s: health_report._check("ha_sync", "ha", "ok", ""))
+    monkeypatch.setattr(health_report, "_bridge_check", lambda _c: health_report._check("bridge", "bridge", "ok", ""))
+    monkeypatch.setattr(readiness, "_doors_waiting", lambda _c: None)
+    for name in ("_probe_nvr", "_probe_go2rtc"):
+        monkeypatch.setattr(health_report, name, lambda _s: pytest.fail("the readiness report never asks a device"))
+
+    def connections() -> dict:
+        health_report.invalidate()
+        with site.w.db.connection() as conn:
+            return next(x for x in readiness.evaluate(conn, site.settings)["checks"] if x["id"] == "integrations")
+
+    def full(got: dict) -> bool:
+        return got["status"] == "ok" and got["fraction"] == 1.0 and got["gain"] == 0
+
+    assert full(connections()), "nobody asked yet"
+    media_reach.REACH.record_ok()
+    site.minutes(1)
+    got = connections()
+    assert full(got) and got["summary"].render("en") == "4 of 4 connections are OK.", got["summary"]
+    site.kill(rid)
+    site.minutes(7)
+    got = connections()
+    assert got["status"] == "attention" and got["fraction"] < 1.0 and got["gain"] > 0, got
+    assert any(NAMES[rid] in localize(f["label"], "he") and f["ok"] is False for f in got["facts"]), "the recorder is named"
+    site.revive(rid)
+    site.minutes(3)
+    assert full(connections()), "it is back"
+    site.restart()
+    site.clock.advance(hours=7)
+    got = connections()
+    assert full(got) and [f["ok"] for f in got["facts"]].count(None) == 2, "the last word is old: not checked, and no lower score"

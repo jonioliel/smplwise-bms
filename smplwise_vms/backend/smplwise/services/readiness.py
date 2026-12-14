@@ -302,7 +302,8 @@ def check_integrations(c: Ctx) -> dict[str, Any]:
     except Exception:  # noqa: BLE001 - the health report must never take the readiness page down
         log.warning("readiness: health report unavailable", exc_info=True)
         return _res(0.0, t("readiness.integrations.no_report"), [], {"label": t("readiness.next.health"), "href": "#/system/diagnostics?tab=health"}, status=ATTENTION)
-    wanted = [x for x in report.get("checks", []) if x["id"] in ("nvr", "go2rtc", "ha_sync", "bridge") and x["status"] != "off"]
+    # `nvr` is the first recorder; another one has a check of its own (`recorder_api_<id>`) only while it is known not to answer
+    wanted = [x for x in report.get("checks", []) if (x["id"] in ("nvr", "go2rtc", "ha_sync", "bridge") or x["id"].startswith("recorder_api_")) and x["status"] != "off"]
     doors = _doors_waiting(c)  # an intercom door nobody can open is an unfinished connection: one more item, half credit while it waits
     if not wanted and doors is None:
         return _res(None, t("readiness.integrations.none"), [], None)
