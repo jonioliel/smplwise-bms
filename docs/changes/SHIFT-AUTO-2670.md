@@ -71,3 +71,34 @@ name, no title, no camera, and **not** the handover's free text (notes, open ite
   (`shift.delivery.update`, `shift.delivery.test`). Wire models, API inventory, English texts of the refusals.
 - `services/janitors.py`: step "shift delivery", at most once a minute; a read first, so an installation that does not use it takes no lock.
 - Rows older than the handover history setting (365 days) leave with it.
+
+## 4. The camera viewing report by e-mail
+
+One mechanism: the monthly building report's (`services/insights_delivery.py`, ledger `insights_report_sends`). The viewing report is its
+second document, on the same day, hour and language, with **its own switch (off) and its own readers**; it works with the building delivery
+off, and the report switch (`reports.building.enabled`) stops both.
+
+- **Who**: people who may open the report in the product, `audit.read` at the installation, each at his own e-mail. Never a shared
+  notification address, never WhatsApp. Checked when the list is saved **and again for every mail**, right before it is built; a person who
+  lost the right is skipped (`viewing_not_permitted`) whatever the list says.
+- **What**: the previous calendar month, built with the reader's own reach (a camera he is denied is not in it) and language. A mail of its
+  own, never attached to the building report. The text holds totals only, no name and no camera; the PDF is the one the screen downloads.
+- **Same rules as the building report**: once a month, not retroactive, a missed hour goes out in the first week, retries, "may have
+  arrived" is never sent again by itself. A file that cannot be made: the text goes alone and the log says why. More audit rows than one
+  report reads: `viewing_too_large`, nothing is sent.
+- **The card**: the part exists only for a caller with `audit.read`; for others `viewing` is null and its log rows are left out. Changing
+  it needs `audit.read`, turning it on also `system.configure`. The test goes to the caller alone.
+- **Trail**: `reports.viewing.mail` for every mail sent (user id, period, counts, digest); no name, no address.
+- **Rollback**: its rows are `viewing:<user id>` with no user id column, so the 2.64 code finds no recipient for one and sends nothing.
+- New module `services/viewing_delivery.py` (the right, the model, the PDF, the mail). No migration.
+
+## 5. Open questions (recommended option first; it is the one built)
+
+1. Should the shift message carry the handover's notes and open items? **No: counts only, with a link**; the notes may name people.
+   Other option: yes, by a switch.
+2. What is "nobody worked"? **No action in Arx by a person who may read the shift summary** (background noise excluded). Other option: no
+   sign-in at all.
+3. A shift nobody closed, when the manager asked for it: **one hour after its usual end**. Other option: at the usual end.
+4. The viewing report: **a separate mail, only to people who may open it, at their own address**. Other option: attach it to the building
+   report (then its readers would get it without the right).
+5. A shift message that failed: **automatic retries only, no "send again" button**. Other option: a button as on the monthly card.
