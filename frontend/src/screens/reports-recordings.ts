@@ -6,6 +6,7 @@ import { ix } from '../i18n/insights';
 import { rpt } from '../i18n/recording-proof';
 import { insightCss } from '../insights/styles';
 import { bubbleChrome } from '../styles/bubble-chrome';
+import { leadReserveStyles } from '../styles/lead-reserve';
 
 /**
  * REPORTS-ACCESS-2660: סקירה ודוחות › תעודות הקלטה (`#/tickets/recordings`) - the signed monthly recording certificates for whoever reads the
@@ -17,10 +18,10 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 export class ReportsRecordings extends LitElement {
   readonly bubbleSkin = new SkinController(this);
 
-  static styles = [insightCss, bubbleChrome];
+  static styles = [insightCss, bubbleChrome, leadReserveStyles];
 
   render() {
-    return html`<div class="head"><div><div class="crumbs"><a href="#/tickets/reports">${ix('crumbArea')}</a> › <a href="#/tickets/reports">${ix('crumbSection')}</a></div>
+    return html`<div class="head lead-head"><div><div class="crumbs"><a href="#/tickets/reports">${ix('crumbArea')}</a> › <a href="#/tickets/reports">${ix('crumbSection')}</a></div>
         <h1 data-reports-recordings>${ix('pageCerts')}</h1><p class="sub">${rpt('rSub')}</p></div></div>
       <recording-certificates-card reader></recording-certificates-card>`;
   }

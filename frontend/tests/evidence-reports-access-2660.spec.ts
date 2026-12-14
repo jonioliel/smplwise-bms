@@ -49,6 +49,8 @@ class Mock {
   anyScope: string[] = [];
   refuse = false;
   auto = true;
+  /** product settings beside the fixed ones */
+  settings: Record<string, string> = {};
   calls: string[] = [];
   lastReport: Obj | null = { at: '2026-12-01T09:30:00Z', copy: 'installer', lang: 'he' };
 
@@ -66,7 +68,7 @@ class Mock {
       });
     }
     if (p === 'me/prefs') return json({ prefs: this.en ? { 'ui.lang': 'en' } : {}, stored: [], updated_at: null });
-    if (p === 'settings') return json({ settings: { 'ui.design': 'a', 'ui.start_route': 'devices', 'tickets.enabled': 'true' }, can_edit: false, search_allowed: true });
+    if (p === 'settings') return json({ settings: { 'ui.design': 'a', 'ui.start_route': 'devices', 'tickets.enabled': 'true', ...this.settings }, can_edit: false, search_allowed: true });
     if (p === 'health/summary') return json({ status: 'ok', level: 'ok', items: [], checked_at: '2026-12-14T10:00:00Z', version: 'test', banner_warnings: false });
     if (p === 'sites') return json({ sites: [], can_create_site: false });
     if (p === 'cameras') return json({ cameras: [], recorder: null, can_sync: false });
@@ -284,6 +286,25 @@ for (const lang of ['he', 'en'] as const) {
       mock.auto = false;
       await open(page, mock, CERTS);
       await expect(page.locator('reports-recordings [data-rc-when]')).toHaveText(he ? 'הנפקה אוטומטית כבויה' : 'Automatic issue is off', { timeout: 20000 });
+    });
+
+    test('the section chips stand at the start of the header row: the title keeps clear of them', async ({ page }, info) => {
+      test.skip(info.project.name === 'mobile', 'the phone has no chips in the header row');
+      mock.perms = ['tickets.view', 'tickets.manage', ...READER]; // more than one section, so the shell draws the chips
+      mock.settings = { 'ui.tabs_mode': 'dropdown', 'ui.dd_place': '4' };
+      await open(page, mock, CERTS);
+      await expect(page.locator('reports-recordings [data-rc-row]').first()).toBeVisible({ timeout: 20000 });
+      await settle(page);
+      const m = await page.locator('sw-app').evaluate((app) => {
+        const root = app.shadowRoot!;
+        const chips = [...root.querySelectorAll('.subnav[data-tabstyle="dropdown"] > sw-tabs, .tabpair:not(.single) > sw-tabs, .tabpair:not(.single) > sw-dropdown')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
+        const range = document.createRange();
+        range.selectNodeContents(root.querySelector('reports-recordings')!.shadowRoot!.querySelector('h1')!);
+        const t = range.getBoundingClientRect();
+        return { chips: chips.length, over: chips.filter((b) => b.left < t.right - 1 && b.right > t.left + 1 && b.top < t.bottom - 1 && b.bottom > t.top + 1).length };
+      });
+      expect(m.chips, 'the case is a real one: the chips are drawn').toBeGreaterThan(0);
+      expect(m.over, 'chips drawn over the title').toBe(0);
     });
 
     test('not in the menu of an operator, nor of a reader of one site only', async ({ page }, info) => {
