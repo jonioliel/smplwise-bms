@@ -136,10 +136,11 @@ def silence_text(prefix: str, prob: dict[str, Any], **params: Any) -> Any:
 
 def silence_word(prob: dict[str, Any]) -> str:
     """`api_ok` (its own video was checked and plays), `api_unknown` (not known whether it plays), `down` (no contact and no video),
-    `no_access` (it answers but refuses us, and no video) or `silent` (nothing can tell: no video service, no camera, no proof)."""
+    `no_access` (it answers but refuses us, and no video) or `silent` (nothing can tell: no video service, no camera, no proof, or no
+    check of ours found it silent - one failed session may be one dead camera)."""
     if not prob["blocking"]:
         return "api_ok" if prob["video"] == "ok" else "api_unknown"
-    if prob["video"] != "failed":
+    if prob["video"] != "failed" or prob.get("since") is None:
         return "silent"
     return "down" if (prob.get("error") or "source_unavailable") in NETWORK_ERRORS else "no_access"
 

@@ -351,6 +351,15 @@ def test_a_refused_login_is_not_a_disconnected_recorder(site):
 # ------------------------------------------------------------------------------------------------ what one live session proves
 
 
+def test_a_recorder_that_answers_is_never_called_disconnected_for_one_dead_camera(site):
+    """Only its alert channel is down and the session of one dead camera failed: an error as before, but not "no live video from it"."""
+    site.minutes(2)
+    site.ingest.connected, site.ingest.last_error, site.ingest.disconnected_since = False, "source_unavailable", time.time() - 600
+    video_evidence.record("smplwise_nvr-1_ch16_sub", ok=False)
+    texts = [localize(i["label"], lang) for i in site.about("nvr-1") for lang in ("he", "en")]
+    assert texts and not [x for x in texts if "אין ממנו וידאו חי" in x or "no live video" in x], texts
+
+
 def test_a_session_proves_video_while_it_receives_it():
     video_evidence.reset()
     name = "smplwise_nvr-1_ch1_sub"
