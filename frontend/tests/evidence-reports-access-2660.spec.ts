@@ -23,18 +23,18 @@ const READER = ['video.live', 'map.read', 'devices.read', 'reports.building'];
 const OPERATOR = ['video.live', 'video.playback', 'map.read', 'devices.read', 'events.read'];
 type Obj = Record<string, unknown>;
 
-const TOTALS = { cameras: 3, camera_days: 90, ok_days: 86, gaps: 4, gap_s: 14400, below_days: 0, unknown_days: 0, not_checked_days: 0, ok_pct: '95.5', clean: false };
+const TOTALS = { cameras: 3, camera_days: 90, ok_days: 86, gaps: 4, gap_s: 14400, below_days: 0, unknown_days: 0, not_checked_days: 0, weaker_days: 0, events_days: 0, filling_days: 0, ok_pct: '95.5', clean: false, result: 'problem' };
 const CERT_MONTHS = ['2026-11', '2026-10', '2026-09', '2026-08', '2026-07', '2026-06', '2026-05', '2026-04'];
 const entry = (month: string, i: number): Obj => ({
   id: `b00000000000000${i}`, month, first_day: `${month}-01`, last_day: `${month}-30`, complete: true, trigger: i === 1 ? 'manual' : 'auto', issued_at: '2026-12-01T05:00:00Z',
   issued_by: null, code: `7K3M-Q9XP-2D4F-8HJ${i}`, kid: '1a2b3c4d5e6f7a8b', newest: true, valid: true, problem: null,
-  totals: i % 3 === 2 ? { ...TOTALS, ok_days: 90, gaps: 0, gap_s: 0, ok_pct: '100.0', clean: true } : TOTALS,
+  totals: i % 3 === 2 ? { ...TOTALS, ok_days: 90, gaps: 0, gap_s: 0, ok_pct: '100.0', clean: true, result: 'clean' } : TOTALS,
 });
 const camera = (id: string, name: string, marks: string, gap = false): Obj => {
   const ok = [...marks].filter((m) => m === 'O').length;
   return {
     id, name, recorder_id: 'nvr-1', recorder: 'מקליט ראשי', status: 'active', excluded_now: false, left: false, in_service_from: '2026-11-01', in_service_to: '2026-11-30',
-    expect: 'continuous', days_in_service: 30, days_checked: 30, days_ok: ok, days_no_gap: ok, days_gap: 30 - ok, days_target_met: 30, days_below: 0, days_unknown: 0, days_not_checked: 0,
+    expect: 'continuous', days_in_service: 30, days_checked: 30, days_ok: ok, days_no_gap: ok, days_gap: 30 - ok, days_target_met: 30, days_below: 0, days_unknown: 0, days_not_checked: 0, days_events: 0, days_filling: 0, days_weaker: 0,
     recorded_s: ok * 86400, gap_s: gap ? 7200 : 0, gaps_count: gap ? 1 : 0, gaps_capped: false, longest_gap_s: gap ? 7200 : 0,
     gaps: gap ? [{ day: '2026-11-03', start: '2026-11-03T07:00:00Z', end: '2026-11-03T09:00:00Z', s: 7200, whole_day: false, start_local: '03.11 09:00', end_local: '03.11 11:00' }] : [],
     gaps_more: 0, target_days: 14, days_kept_last: 21.3, days_kept_min: 20.1, oldest_at: '2026-11-09T22:00:00Z', oldest_local: '2026-11-10', oldest_checked_day: '2026-11-30',
