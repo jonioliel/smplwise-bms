@@ -245,8 +245,8 @@ Stage 2 (WIP). `a5b04ea5d` = before the two corrections found on re-reading; `a9
 |---|---|---|
 | `tests/test_evidence_link_2680.py` (27) | `74b77446e`, PC | 26 passed, 1 failed on a wrong attribute name in the test itself, corrected |
 | `tests/test_evidence_link_attacks_2680.py` (33 then) | `74b77446e`, PC | 33 passed |
-| both files again (64 with the 4 new tests) | `a94c7a798`, PC | running when this was written: NOT_RUN until a result stands here |
-| wide set: 212 touched test files (public listener, links, cases, bundle, backup, migrations, janitor, permissions, wire models, texts) | `a5b04ea5d`, runner | running when this was written (about half, no failure so far): NOT_RUN until a result stands here |
+| both files again, with the 4 new tests | `a94c7a798`, PC | all 64 passed. The SQL move after it (`a704f0d5d`) was only compiled |
+| wide set: 212 touched test files (public listener, links, cases, bundle, backup, migrations, janitor, permissions, wire models, texts) | `a5b04ea5d`, runner | not finished when this was written: one quarter done with 1 failed (the router SQL ratchet, corrected in `a704f0d5d`, rerun open), the other three at about 70 % with 2 failures not read yet: `~/work/evl2680-out/wide.0.txt` and `wide.2.txt` |
 | `scripts/gen_wire_types.py`, `scripts/wire_ratchet.py` | `a5b04ea5d` | written; 892 of 892, unchanged |
 | `scripts/api_inventory.py` | `a5b04ea5d` | 2053 routes (7 new) |
 | `request_strict_ratchet`, `error_contract_inventory`, `i18n_backend_errors` as scripts | | NOT_RUN (the result was not read) |
