@@ -4,6 +4,7 @@ malformed input never raises. No network, no infrastructure call: the fake Super
 from __future__ import annotations
 
 import logging
+import os
 import re
 from pathlib import Path
 
@@ -268,6 +269,11 @@ def test_the_parsed_file_is_cached_until_it_changes(use):
     first = whats_new.sections()
     assert whats_new.sections() is first, "the same file: no second parse"
     p.write_text(p.read_text(encoding="utf-8").replace("## 1.0.0", "## 1.0.1"), encoding="utf-8")
+    # gate 2640r2: the edit keeps the size, and Linux stamps a file's mtime from a coarse clock (one tick is milliseconds), so a fast
+    # rewrite can keep the mtime too - the cache key (path, mtime_ns, size) is then unchanged. A real update writes a new file much
+    # later; the test moves the stamp one second on, as that update would.
+    st = p.stat()
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
     assert [s.version for s in whats_new.sections()][-1] == "1.0.1"
 
 
