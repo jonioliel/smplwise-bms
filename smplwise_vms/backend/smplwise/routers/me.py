@@ -121,7 +121,9 @@ def me(request: Request, principal: Principal = Depends(current_principal_ro), c
                     "tickets": tickets_access.module_on(conn), "tickets_name": {k: tickets_name[k] for k in tickets_naming.LANGS}, "tickets_long_press": tickets_settings.read(conn)["device_long_press"],  # D17 (slice 3)
                     "incidents": incidents_svc.module_on(conn),  # CR-LIVEEVENT100: the live event mode switch (OFF by default)
                     # FIX2200 (owner 2026-10-25): the voice announcements switch - the הכרזות tab hides while it is off (OFF by default)
-                    "announce": get_setting(conn, "announce.enabled") == "true"},
+                    "announce": get_setting(conn, "announce.enabled") == "true",
+                    # SHIFT-HANDOVER-2640: the shift summary and handover switch (CR-SHIFT114 `reports.shift.enabled`; OFF by default)
+                    "shift": get_setting(conn, "reports.shift.enabled") == "true"},
         # HOME-SIMPLE-2420: which interface opens (home / full), whether the personal menu offers the switch, the home-only and
         # wall-panel locks (the server enforces home-only itself: services/home_interface.enforce)
         "interface": _interface_block(conn, principal),

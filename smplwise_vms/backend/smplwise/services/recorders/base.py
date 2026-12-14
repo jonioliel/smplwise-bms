@@ -119,6 +119,7 @@ class ChannelReading:
     channel: int
     connected: bool | None  # None = the device does not say
     record_state: str | None  # "recording" | "idle" | "exception" | None (not reported)
+    stated: bool = True  # SELF-HEAL-2660: False = `connected` is the parser's default, not the device's word (Hikvision: no / empty `<online>`)
 
 
 @dataclass(frozen=True)
@@ -171,9 +172,11 @@ class RecorderAdapter(Protocol):
         """One stream from a fresh LIST read (404 `not_found` when the device has no such stream)."""
         ...
 
-    def write_stream_encoding(self, stream_ref: str, expect_etag: str, element: str, write_via: str) -> WriteOutcome:
+    def write_stream_encoding(self, stream_ref: str, expect_etag: str, element: str, write_via: str, *, restore: object = None) -> WriteOutcome:
         """Read the LIST again and refuse 409 `stale` when the stream's etag moved; PUT `element`; read the LIST again.
         Never retried. Refusals are ApiErrors (`nvr_busy`, `nvr_not_supported`, `nvr_rejected`, `source_forbidden`); an
         answer that leaves the device state unknown (timeout after the PUT was sent, verify read failed) is a 503
-        `source_unavailable` whose `details["outcome"]` is `"unknown"`."""
+        `source_unavailable` whose `details["outcome"]` is `"unknown"`. `restore` (PROVISION-H265-PROFILES-2640): an undo's {field: value}
+        taken from Arx's own change log (values the device held before the change) - an adapter with a local range check lets exactly
+        those values through; the device still decides."""
         ...

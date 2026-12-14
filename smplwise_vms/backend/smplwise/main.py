@@ -504,6 +504,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             from .services import camera_image_health
 
             camera_image_health.POLLER.start(app.state.db, settings)  # CAMHEALTH091: idle until switched on in Settings; samples the cache or existing sub streams only
+            from .services import recording_proof
+
+            recording_proof.POLLER.start(app.state.db, settings)  # RECORDING-PROOF-2640: from the check hour, one camera per pass, read-only searches
+            from .services import self_heal
+
+            # SELF-HEAL-2660: idle until the installer turns it on (one settings read a minute); reads the live settings at every pass
+            self_heal.ENGINE.start(app.state.db, lambda: app.state.settings)
         from .services import camera_sources
 
         camera_sources.POLLER.start(app.state.db, settings)  # CAMERA-STREAM-SOURCES-2410: one frame per manual source every 5 min (none without one)
@@ -687,6 +694,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .services import camera_image_health
 
         await _in_thread_step("camera image health poller", camera_image_health.POLLER.shutdown)
+        from .services import recording_proof
+
+        await _in_thread_step("recording proof poller", recording_proof.POLLER.shutdown)
+        from .services import self_heal
+
+        await _in_thread_step("self-heal engine", self_heal.ENGINE.shutdown)
         from .services import camera_sources
 
         await _in_thread_step("camera sources poller", camera_sources.POLLER.shutdown)

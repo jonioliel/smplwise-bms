@@ -17,7 +17,7 @@ from update_fake_supervisor import TOKEN, FakeSupervisor  # noqa: E402
 from smplwise import __version__, db as dbmod  # noqa: E402
 from smplwise.main import create_app  # noqa: E402
 from smplwise.routers.access import PERMISSION_LABELS, SYSTEM_PERMISSIONS  # noqa: E402
-from smplwise.services import notify_sources, self_update  # noqa: E402
+from smplwise.services import notify_sources, self_update, whats_new  # noqa: E402
 
 API = "/api/v1/system/update"
 NEWER = "99.0.0"  # above any real release: the downgrade guard (S4) offers only a strictly higher version
@@ -138,8 +138,9 @@ def test_state_leaks_nothing_to_anyone_without_the_permission(world, sup):
         assert j(c, "get", "/state", user).json() == {"update_available": False}, user
 
 
-def test_state_before_any_check(world):
+def test_state_before_any_check(world, monkeypatch, tmp_path):
     _, c = world
+    monkeypatch.setattr(whats_new, "PATH", tmp_path / "no-changelog.md")  # WHATS-NEW-2640: the notes (tests/test_whats_new_2640.py) aside
     s = j(c, "get", "/state").json()
     assert s == {"installed": __version__, "latest": None, "update_available": False, "checked_at": None, "check_result": None, "interval_hours": 6,
                  "permitted": "unknown", "apply_enabled": True, "notes": [], "requires_platform_restart": False, "platform_restart_reasons": [], "run": None}

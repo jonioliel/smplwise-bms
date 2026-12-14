@@ -170,9 +170,18 @@ def csv_cell(value: Any) -> Any:
     if isinstance(value, (int, float, Decimal)):
         return value
     text = str(value)
-    if text.startswith(FORMULA_STARTERS):
+    if text.startswith(FORMULA_STARTERS) or _lead_stripped(text).startswith(FORMULA_STARTERS):
         return "'" + text
     return text
+
+
+def _lead_stripped(text: str) -> str:
+    """The text without what may stand before a formula starter and still let an importer that trims first evaluate it: leading
+    whitespace (space, line breaks, NBSP ...) and format characters (zero-width space, BOM, bidi marks) - VIEWING-REPORT-2640 review L11."""
+    i = 0
+    while i < len(text) and (text[i].isspace() or unicodedata.category(text[i]) == "Cf"):
+        i += 1
+    return text[i:]
 
 
 # test-only: no product caller; used by tests/test_tickets_text_hygiene.py. Kept (owner decision O10 a, CR-BE-DEAD-CODE-2442).

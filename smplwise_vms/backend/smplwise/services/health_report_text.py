@@ -116,6 +116,21 @@ TEXTS: dict[str, tuple[str, str]] = {
     "portal.label": ("קליטת בקשות כניסה לפורטל ספקים", "Vendor portal sign-in request intake"),
     "portal.detail": ("{accepted} התקבלו · {dropped} נפלו (בשעה האחרונה: {dropped_1h}) · תור {depth}/{max}",
                       "{accepted} accepted · {dropped} dropped (in the last hour: {dropped_1h}) · queue {depth}/{max}"),
+    # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
+    "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
+    "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} חזרו · {waiting} בהמתנה",
+                         "On · {attempts} restarts in the last 24 hours · {recovered} came back · {waiting} waiting"),
+    "self_heal.escalated": (" · {n} לא חזרו אחרי אתחול", " · {n} did not come back after a restart"),
+    "self_heal.no_department": (" · מודול הקריאות פעיל אבל לא נבחרה מחלקה לקריאות שירות", " · the tickets module is on but no department is chosen for service tickets"),
+    "self_heal.no_writes": (" · אף מקליט נתמך לא מאפשר שינויים, ולכן המערכת לא תוכל לאתחל מצלמות",
+                            " · no supported recorder allows changes, so the system cannot restart cameras"),
+    "self_heal.paused": (" · עצר במקליט {name} עד {until}: פקודת האתחול לא נשלחה {n} פעמים ברצף",
+                         " · paused on recorder {name} until {until}: the restart command could not be sent {n} times in a row"),
+    "self_heal.clock_jump": (" · שעון המערכת קפץ, ולכן סבב אחד הושהה", " · the system clock jumped, so one pass was held"),
+    "self_heal.clock_behind": (" · שעון המערכת מאחורי ההיסטוריה (עד {until}); האתחול האוטומטי ממתין עד שהשעון יעבור את הזמן הזה",
+                               " · the system clock is behind the history (until {until}); the automatic restart waits until the clock passes it"),
+    "self_heal.slow_readings": (" · בדיקת המקליט רצה כל {interval} שניות, ולכן אתחול ממתין לשלוש קריאות: לפחות {minutes} דק׳",
+                                " · the recorder check runs every {interval} seconds, so a restart waits for three readings: at least {minutes} min"),
     "transit.label": ("זמני תחבורה ציבורית", "Public transport times"),
     "transit.no_data": ("אין נתונים עדיין", "No data yet"),
     "transit.age": ("הנתונים בני {n} דק׳", "The data is {n} min old"),
@@ -155,6 +170,14 @@ TEXTS: dict[str, tuple[str, str]] = {
                          "The video colours of {n} cameras may look wrong (green and purple) — details in system health"),
     "sum.video_colour_off": ("צבעי הווידאו של {n} מצלמות עלולים להיראות שגויים (ירוק וסגול) — הפעילו את תיקון הצבעים בהגדרות › חיבורים",
                              "The video colours of {n} cameras may look wrong (green and purple) — turn on the colour fix in Settings › Connections"),
+    # HA-2701-READY-2640: the installed WisKey component declares requirements the running platform does not satisfy (services/ha_requirements.py)
+    "wiskey_req.label": ("דרישות רכיב WisKey", "WisKey component requirements"),
+    "wiskey_req.meaning": ("רכיב WisKey המותקן (גרסה {version}) מצהיר על דרישות שתשתית המערכת (גרסה {ha}) לא מספקת, ולכן הוא לא ייטען: דלתות, עמדות וקריאות WisKey לא יפעלו דרך המערכת. שאר המערכת ממשיכה לעבוד.",
+                           "The installed WisKey component (version {version}) declares requirements that the platform (version {ha}) does not meet, so it will not load: WisKey doors, stations and calls will not work through the system. The rest of the system keeps working."),
+    "wiskey_req.item": ("{package}: נדרש {requirement}, בתשתית {pin}", "{package}: requires {requirement}, the platform has {pin}"),
+    "wiskey_req.action": ("התקינו חבילת WisKey חדשה שמתירה {package} {pin}", "Install a newer WisKey package that allows {package} {pin}"),
+    "wiskey_req.next_meaning": ("גרסת הפלטפורמה הבאה ({next}) לא תטען את רכיב WisKey המותקן. לא לשדרג עד שתותקן גרסת WisKey מעודכנת.",
+                                "The next platform version ({next}) will not load the installed WisKey component. Do not upgrade until an updated WisKey version is installed."),
     "restarts.label": ("הפעלות מחדש אחרי קריסה", "Restarts after a crash"),
     "restarts.day": ("{n} קריסות ביממה האחרונה", "{n} crashes in the last day"),
     "restarts.total": ("{n} בסך הכול", "{n} in total"),
@@ -208,6 +231,11 @@ TEXTS: dict[str, tuple[str, str]] = {
     "sum.transit_provider": ("מקור נתוני התחבורה הציבורית אינו זמין זמן רב (תקלה אצל הספק)", "The public transport data source has been unavailable for a long time (a provider fault)"),
     "sum.transit_stale": ("נתוני התחבורה הציבורית אינם מתעדכנים", "The public transport data is not updating"),
     "sum.crashed": ("שרת התוסף קרס והופעל מחדש אוטומטית ({n} ביממה האחרונה)", "The add-on server crashed and was restarted automatically ({n} in the last day)"),
+    # RECORDING-PROOF-2640: the nightly recording proof (a warning: the cameras record, the proof says what is missing)
+    "sum.recording_proof": ("הוכחת הקלטה: {n} מצלמות עם חור בהקלטה או מתחת ליעד ימי השמירה — הפרטים במסך האחסון",
+                            "Recording proof: {n} cameras with a recording gap or below the days-kept target — details on the storage screen"),
+    "recproof.label": ("הוכחת הקלטה", "Recording proof"),
+    "recproof.detail": ("{cameras} מצלמות · {gap} עם חור · {below} מתחת ליעד · {unknown} לא ידועות", "{cameras} cameras · {gap} with a gap · {below} below the target · {unknown} unknown"),
 }
 
 register("health", TEXTS)

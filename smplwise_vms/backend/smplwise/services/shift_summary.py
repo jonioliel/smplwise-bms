@@ -8,7 +8,11 @@ visibility rule: tickets through `services/tickets/access` (the module's one rul
 so the summary never counts what the reader's inbox would hide. Counts only: no ticket title or number, no person, no entity id.
 
 The window is half open, [lo, hi): a thing is "in the window" when it began at or after lo and before hi; "still open at the end" when it
-began before hi and was not resolved before hi. Read-only; writes nothing."""
+began before hi and was not resolved before hi. Read-only; writes nothing.
+
+SHIFT-HANDOVER-2640: the live incidents section (module `incident.enabled`; `events.read`; every incident judged at its own floor, the
+rule of the incidents list) and the reader's interface language (`build(..., lang)`: the sentences, titles and labels in Hebrew or
+English; the counts are the same either way)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -20,6 +24,7 @@ from . import shift_text as tx
 from .notify_visibility import Reach
 from .timeutil import iso_from_epoch, parse_utc, site_zone
 
+ENDS_NOW_SLACK_S = 60  # a window ending within a minute of the request still "ends now"
 MAX_HOURS = 72  # a custom window is at most this long (the notification and event rows are not kept forever)
 PRESETS = {"8h": 8 * 3600, "12h": 12 * 3600, "24h": 24 * 3600}
 ROW_CAP = 5000  # rows read per section; a longer list is cut and `truncated` says so
@@ -30,6 +35,7 @@ ELEVATOR_STATES = ("fault", "out_of_service", "fire_service")
 SECTION_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "tickets": ("tickets.view",),
     "alarms": ("alarm.view", "devices.read"),
+    "incidents": ("events.read",),  # SHIFT-HANDOVER-2640: the right of the incidents list itself
     "doors": ("access.read", "devices.read"),
     "devices": ("events.read", "devices.read"),
     "temperature": ("devices.read",),
@@ -92,11 +98,13 @@ def _table_has_rows(conn: sqlite3.Connection, sql: str) -> bool:
 def modules_on(conn: sqlite3.Connection) -> dict[str, bool]:
     """Which sections have a module that is on / configured. Tickets: the module switch. Elevators, temperature, generator: at least one enabled
     definition (an installation without them has nothing to say, and says nothing). Alarms, doors, devices: always (the Home Assistant mirror)."""
+    from . import incidents as inc
     from .tickets import access as ta
 
     return {
         "tickets": ta.module_on(conn),
         "alarms": True,
+        "incidents": inc.module_on(conn),  # SHIFT-HANDOVER-2640: the live event mode switch (OFF by default)
         "doors": True,
         "devices": True,
         "temperature": _table_has_rows(conn, "SELECT 1 FROM infra_temp_units WHERE enabled = 1 LIMIT 1"),
@@ -112,13 +120,13 @@ def offered(conn: sqlite3.Connection, principal: Principal) -> list[str]:
     return [s for s in tx.ORDER if on[s] and held & set(SECTION_PERMISSIONS[s])]
 
 
-def _line(key: str, n: int, **extra: Any) -> dict[str, Any]:
-    return {"id": key, "n": n, "text": tx.say(key, n, **extra)}
+def _line(key: str, n: int, lang: str = "he", **extra: Any) -> dict[str, Any]:
+    return {"id": key, "n": n, "text": tx.say(key, n, lang, **extra)}
 
 
 # ---------------------------------------------------------------- the sections
 
-def tickets(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int) -> dict[str, Any]:
+def tickets(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int, lang: str = "he") -> dict[str, Any]:
     from .tickets import access as ta
 
     a, b = _iso(lo), _iso(hi)
@@ -134,9 +142,9 @@ def tickets(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int) ->
     # unless its status says closed; one closed at or after the end was open when the window ended)
     open_end = [r for r in rows if r["created_at"] < b and ((r["closed_at"] and r["closed_at"] >= b) or (not r["closed_at"] and r["status"] not in OPEN_TICKET))]
     overdue = sum(1 for r in open_end if r["resolve_due_at"] and r["resolve_due_at"] < b)
-    lines = [_line("tickets.opened", opened), _line("tickets.closed", closed), _line("tickets.open", len(open_end))]
+    lines = [_line("tickets.opened", opened, lang), _line("tickets.closed", closed, lang), _line("tickets.open", len(open_end), lang)]
     if overdue:
-        lines.append(_line("tickets.overdue", overdue))
+        lines.append(_line("tickets.overdue", overdue, lang))
     return {"lines": lines, "attention": opened + closed + len(open_end), "truncated": len(ids) >= ROW_CAP,
             "counts": {"opened": opened, "closed": closed, "open": len(open_end), "overdue": overdue}}
 
@@ -161,7 +169,7 @@ def _open_at_end(n: dict[str, Any], hi: int) -> bool:
     return not n["resolved_at"] or _ts(n["resolved_at"]) >= hi
 
 
-def alarms(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int) -> dict[str, Any]:
+def alarms(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int, lang: str = "he") -> dict[str, Any]:
     rows, cut = _notes(conn, reach, (*ALARM_SOURCES, *SAFETY_SOURCES), lo, hi)
     alarm = [n for n in rows if n["source"] in ALARM_SOURCES]
     safety = [n for n in rows if n["source"] in SAFETY_SOURCES]
@@ -169,18 +177,48 @@ def alarms(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int) -> dict[str
     active = sum(1 for n in alarm if _open_at_end(n, hi))
     s_raised = sum(1 for n in safety if _began(n, lo))
     s_active = sum(1 for n in safety if _open_at_end(n, hi))
-    lines = [_line("alarms.raised", raised)]
+    lines = [_line("alarms.raised", raised, lang)]
     if active:
-        lines.append(_line("alarms.active", active))
+        lines.append(_line("alarms.active", active, lang))
     if s_raised:
-        lines.append(_line("alarms.safety", s_raised))
+        lines.append(_line("alarms.safety", s_raised, lang))
     if s_active:
-        lines.append(_line("alarms.safety_active", s_active))
+        lines.append(_line("alarms.safety_active", s_active, lang))
     return {"lines": lines, "attention": raised + active + s_raised + s_active, "truncated": cut,
             "counts": {"raised": raised, "active": active, "safety": s_raised, "safety_active": s_active}}
 
 
-def doors(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int) -> dict[str, Any]:
+def incidents(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int, lang: str = "he") -> dict[str, Any]:
+    """SHIFT-HANDOVER-2640: the live incidents that overlap the window - opened in it, closed in it, still open at its end - each one counted
+    only when the reader may read it (`events.read` at the incident's floor, else the installation: services/incidents.target_of, the rule
+    of the incidents list). Counts only: no title, place or person."""
+    from ..rbac import authorize
+    from .incidents import target_of
+
+    a, b = _iso(lo), _iso(hi)
+    rows = conn.execute("SELECT floor_id, opened_at, closed_at FROM incidents WHERE opened_at < ? AND (closed_at IS NULL OR closed_at >= ?) LIMIT ?",
+                        (b, a, ROW_CAP)).fetchall()
+    allowed: dict[tuple[str, str], bool] = {}
+    mine = []
+    for r in rows:
+        t = target_of(r)
+        if t not in allowed:
+            allowed[t] = authorize(conn, principal, "events.read", t).allowed
+        if allowed[t]:
+            mine.append(r)
+    opened = sum(1 for r in mine if r["opened_at"] >= a)
+    closed = sum(1 for r in mine if r["closed_at"] and r["closed_at"] < b)
+    open_end = sum(1 for r in mine if not r["closed_at"] or r["closed_at"] >= b)
+    lines = [_line("incidents.opened", opened, lang)]
+    if closed:
+        lines.append(_line("incidents.closed", closed, lang))
+    if open_end:
+        lines.append(_line("incidents.open", open_end, lang))
+    return {"lines": lines, "attention": opened + closed + open_end, "truncated": len(rows) >= ROW_CAP,
+            "counts": {"opened": opened, "closed": closed, "open": open_end}}
+
+
+def doors(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int, lang: str = "he") -> dict[str, Any]:
     rows, cut = _notes(conn, reach, DOOR_SOURCES, lo, hi)
     began = [n for n in rows if _began(n, lo)]
 
@@ -193,23 +231,23 @@ def doors(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int) -> dict[str,
     left_open = total(("opening.left_open",))
     rings = total(("door.ring",), weight=True)
     pairs = (("doors.emergency", emergency), ("doors.relock", relock), ("doors.window", window), ("doors.left_open", left_open), ("doors.rings", rings))
-    lines = [_line(k, n) for k, n in pairs if n]
+    lines = [_line(k, n, lang) for k, n in pairs if n]
     notable = emergency + relock + window + left_open
     if not notable:
-        lines.insert(0, _line("doors.none", 0))
+        lines.insert(0, _line("doors.none", 0, lang))
     return {"lines": lines, "attention": notable, "truncated": cut,
             "counts": {"emergency": emergency, "relock_unconfirmed": relock, "window_not_started": window, "left_open": left_open, "rings": rings}}
 
 
-def devices(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int) -> dict[str, Any]:
+def devices(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int, lang: str = "he") -> dict[str, Any]:
     rows, cut = _notes(conn, reach, DEVICE_SOURCES, lo, hi)
     dropped = sum(1 for n in rows if _began(n, lo))
     now = sum(1 for n in rows if _open_at_end(n, hi))
-    return {"lines": [_line("devices.dropped", dropped), _line("devices.now", now)], "attention": dropped + now, "truncated": cut,
+    return {"lines": [_line("devices.dropped", dropped, lang), _line("devices.now", now, lang)], "attention": dropped + now, "truncated": cut,
             "counts": {"dropped": dropped, "unavailable_now": now}}
 
 
-def temperature(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int) -> dict[str, Any]:
+def temperature(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int, lang: str = "he") -> dict[str, Any]:
     a, b = _iso(lo), _iso(hi)
     rows = conn.execute(
         """SELECT e.unit_id, e.severity, e.started_at, e.ended_at FROM infra_temp_events e JOIN infra_temp_units u ON u.id = e.unit_id
@@ -225,16 +263,16 @@ def temperature(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int) -> dic
     began = [r for r in mine if r["started_at"] >= a]
     alarm = sum(1 for r in began if r["severity"] == "alarm")
     ongoing = sum(1 for r in mine if not r["ended_at"] or r["ended_at"] >= b)
-    lines = [_line("temperature.excursions", len(began))]
+    lines = [_line("temperature.excursions", len(began), lang)]
     if alarm:
-        lines.append(_line("temperature.alarm", alarm))
+        lines.append(_line("temperature.alarm", alarm, lang))
     if ongoing:
-        lines.append(_line("temperature.ongoing", ongoing))
+        lines.append(_line("temperature.ongoing", ongoing, lang))
     return {"lines": lines, "attention": len(began) + ongoing, "truncated": len(rows) >= ROW_CAP,
             "counts": {"excursions": len(began), "alarm": alarm, "ongoing": ongoing}}
 
 
-def elevators(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int) -> dict[str, Any]:
+def elevators(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int, lang: str = "he") -> dict[str, Any]:
     a, b = _iso(lo), _iso(hi)
     affected = fire = down_now = 0
     minutes = 0.0
@@ -258,18 +296,18 @@ def elevators(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int) -> dict[
         fire += was_fire
         if segs and segs[-1][1] in ELEVATOR_STATES and visible[segs[-1][1]]:
             down_now += 1
-    lines = [_line("elevators.down", affected)]
+    lines = [_line("elevators.down", affected, lang)]
     if affected:
-        lines.append(_line("elevators.minutes", 0, dur=tx.duration(round(minutes))))
+        lines.append(_line("elevators.minutes", 0, lang, dur=tx.duration(round(minutes), lang)))
     if fire:
-        lines.append(_line("elevators.fire", fire))
+        lines.append(_line("elevators.fire", fire, lang))
     if down_now:
-        lines.append(_line("elevators.now", down_now))
+        lines.append(_line("elevators.now", down_now, lang))
     return {"lines": lines, "attention": affected + down_now, "truncated": False,
             "counts": {"affected": affected, "down_minutes": int(minutes), "fire_service": fire, "down_now": down_now}}
 
 
-def generator(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int) -> dict[str, Any]:
+def generator(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int, lang: str = "he") -> dict[str, Any]:
     a, b = _iso(lo), _iso(hi)
     if not reach.can_see({"subject_kind": "generator", "source": "generator.alert"}):
         rows: list[sqlite3.Row] = []
@@ -280,41 +318,59 @@ def generator(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int) -> dict[
     began = [r for r in rows if r["raised_at"] >= a]
     critical = sum(1 for r in began if r["severity"] == "critical")
     active = sum(1 for r in rows if not r["cleared_at"] or r["cleared_at"] >= b)
-    lines = [_line("generator.alerts", len(began))]
+    lines = [_line("generator.alerts", len(began), lang)]
     if critical:
-        lines.append(_line("generator.critical", critical))
+        lines.append(_line("generator.critical", critical, lang))
     if active:
-        lines.append(_line("generator.active", active))
+        lines.append(_line("generator.active", active, lang))
     return {"lines": lines, "attention": len(began) + active, "truncated": len(rows) >= ROW_CAP,
             "counts": {"alerts": len(began), "critical": critical, "active": active}}
 
 
 # ---------------------------------------------------------------- the whole summary
 
-def build(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int) -> dict[str, Any]:
-    """The structured summary of [lo, hi) for this reader plus the rendered Hebrew text."""
+def build(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int, lang: str = "he", now_ts: float | None = None) -> dict[str, Any]:
+    """The structured summary of [lo, hi) for this reader plus the rendered text, in `lang` (`he` default; SHIFT-HANDOVER-2640: `en`).
+    `now_ts`: the request's clock - a window ending more than ENDS_NOW_SLACK_S before it is a past window (`ends_now` false, review L10);
+    None = a window that ends now."""
+    lang = tx.lang_of(lang)
     tz = site_zone(conn)
     reach = Reach(conn, principal)
     runners = {
-        "tickets": lambda: tickets(conn, principal, lo, hi),
-        "alarms": lambda: alarms(conn, reach, lo, hi),
-        "doors": lambda: doors(conn, reach, lo, hi),
-        "devices": lambda: devices(conn, reach, lo, hi),
-        "temperature": lambda: temperature(conn, reach, lo, hi),
-        "elevators": lambda: elevators(conn, reach, lo, hi),
-        "generator": lambda: generator(conn, reach, lo, hi),
+        "tickets": lambda: tickets(conn, principal, lo, hi, lang),
+        "alarms": lambda: alarms(conn, reach, lo, hi, lang),
+        "incidents": lambda: incidents(conn, principal, lo, hi, lang),
+        "doors": lambda: doors(conn, reach, lo, hi, lang),
+        "devices": lambda: devices(conn, reach, lo, hi, lang),
+        "temperature": lambda: temperature(conn, reach, lo, hi, lang),
+        "elevators": lambda: elevators(conn, reach, lo, hi, lang),
+        "generator": lambda: generator(conn, reach, lo, hi, lang),
     }
     sections = []
     for key in offered(conn, principal):
         got = runners[key]()
-        sections.append({"key": key, "title": tx.TITLES[key], **got})
+        sections.append({"key": key, "title": tx.title(key, lang), **got})
     start = dt.datetime.fromtimestamp(lo, dt.timezone.utc).astimezone(tz)
     end = dt.datetime.fromtimestamp(hi, dt.timezone.utc).astimezone(tz)
-    window = {"from": _iso(lo), "to": _iso(hi), "minutes": (hi - lo) // 60, "zone": str(tz), "start_label": tx.local_label(start),
-              "end_label": tx.local_label(end), "duration_text": tx.duration((hi - lo) // 60)}
+    # review L10: a window that ended before the request speaks of "the end of the shift", never "now" (the "still going on" sentences)
+    ends_now = now_ts is None or hi >= int(now_ts) - ENDS_NOW_SLACK_S
+    if not ends_now:
+        for s in sections:
+            for line in s["lines"]:
+                if line["id"] in tx.PAST:
+                    line["text"] = tx.say(line["id"], line["n"], lang, past=True)
+    window = {"from": _iso(lo), "to": _iso(hi), "minutes": (hi - lo) // 60, "ends_now": ends_now, "zone": str(tz),
+              "start_label": tx.local_label(start, lang), "end_label": tx.local_label(end, lang), "duration_text": tx.duration((hi - lo) // 60, lang)}
     quiet = bool(sections) and all(s["attention"] == 0 for s in sections)
-    return {"v": 1, "lang": "he", "window": window, "quiet": quiet, "sections": sections, "text": tx.render(window, sections, quiet),
+    return {"v": 1, "lang": lang, "window": window, "quiet": quiet, "sections": sections, "text": tx.render(window, sections, quiet, lang),
             "truncated": any(s["truncated"] for s in sections)}
+
+
+def read_audited_since(conn: sqlite3.Connection, user_id: str, key: str, cutoff: str) -> bool:
+    """SHIFT-HANDOVER-2640 (review M2): `user_id`'s read of the window `key` is in the audit log at or after `cutoff` (ISO UTC, `Z`).
+    The router's `_read_audited` picks the cutoff; the statement lives here (CR-ROUTER-SQL-2450: no SQL in an HTTP router)."""
+    return conn.execute("SELECT 1 FROM audit_log WHERE resource_type = 'shift_summary' AND resource_id = ? AND action = 'reports.shift.read' "
+                        "AND actor_user_id = ? AND at >= ? LIMIT 1", (key, user_id, cutoff)).fetchone() is not None
 
 
 def audit_details(model: dict[str, Any]) -> dict[str, Any]:

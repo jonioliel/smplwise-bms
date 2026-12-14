@@ -37,9 +37,9 @@ def _block() -> dict[str, str]:
     """router module -> generated file, for the routers of the block that have a wire module."""
     out = {}
     for fname, mods in _gen().FAMILIES_D.values():
-        (name,) = mods
-        if (WIRE / f"{name}.py").exists():
-            out[name] = fname
+        for name in mods:  # RECORDING-CERT-2650 (gate 2640r1): RecordingProof's family holds recording_proof and recording_certificate
+            if (WIRE / f"{name}.py").exists():
+                out[name] = fname
     return out
 
 
@@ -60,9 +60,10 @@ def test_the_block_progress():
     gen = _gen()
     assert ROUTERS, "no router of the block has a wire module yet"
     for _fname, mods in gen.FAMILIES_D.values():
-        importlib.import_module(f"smplwise.routers.{mods[0]}")
+        for name in mods:
+            importlib.import_module(f"smplwise.routers.{name}")
     others = {m for fam, (_f, mods) in gen.FAMILIES.items() if fam not in gen.FAMILIES_D for m in mods}
-    assert not others & {mods[0] for _f, mods in gen.FAMILIES_D.values()}
+    assert not others & {m for _f, mods in gen.FAMILIES_D.values() for m in mods}
 
 
 @pytest.mark.parametrize("name", sorted(ROUTERS))

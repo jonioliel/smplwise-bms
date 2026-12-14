@@ -91,6 +91,11 @@ class FakeDevices:
                          "modes": ["CBR", "VBR"], "kbps": (32, 16384), "quality": [10, 30, 45, 60, 75, 90], "gop": (1, 400),
                          "h264_profiles": ["Baseline", "Main", "High"], "h265_profiles": ["Main"], "svc": True, "smart": True},
                 "caps_status": {"direct": 200, "proxy": 404}, "caps_status_by_stream": {}, "dynamic_cap": None,
+                # H265PLUS-HIK-2640: caps_xml replaces the whole capability document, one text or {stream id: text} (the lab
+                # recorder's proxy shape, no SmartCodec);
+                # an `encodings` entry with "smart_block": False has no <SmartCodec> block (a door station); put {"ignore": ["smart"]}
+                # answers OK and applies the PUT without that key (a recorder that ignores the block)
+                "caps_xml": None,
                 # CR-020 S2C: put_unknown_at: n makes the nth PUT a timeout (applied or not per `timeout_applies`) - an unknown outcome
                 "put_unknown_at": None,
                 # CR-020 S2C review fixes: list_inject (text put right after the LIST root's start tag, e.g. a forged
@@ -198,7 +203,12 @@ class FakeDevices:
         by = self.nvr["caps_status_by_stream"].get(str(sid)) or {}
         return int(by.get(which, self.nvr["caps_status"].get(which, 404)))
 
-    def _caps_xml(self) -> str:
+    def _caps_xml(self, sid: int | None = None) -> str:
+        own = self.nvr.get("caps_xml")
+        if isinstance(own, dict):  # {stream id: document}
+            own = own.get(str(sid))
+        if own:
+            return str(own)
         c = self.nvr["caps"]
         lo, hi = c["kbps"]
         glo, ghi = c["gop"]
@@ -225,7 +235,7 @@ class FakeDevices:
             status = self._caps_status(sid, which)
             if status != 200:
                 return httpx.Response(status, text=_xml(f"<ResponseStatus {NS}><statusCode>4</statusCode><subStatusCode>notSupport</subStatusCode></ResponseStatus>"), request=request)
-            return self._ok(request, self._caps_xml())
+            return self._ok(request, self._caps_xml(sid))
         if sub == "dynamicCap":
             dyn = self.nvr["dynamic_cap"]
             codec = request.url.params.get("videoCodecType") or "H.264"
@@ -312,6 +322,8 @@ class FakeDevices:
             "profile": text("H264Profile") or text("H265Profile") or e.get("profile"), "svc": flag("SVC") if flag("SVC") is not None else e.get("svc"),
             "smart": flag("SmartCodec"),
         }
+        for ignored in (self.nvr.get("put") or {}).get("ignore") or ():
+            new.pop(ignored, None)
         kbps = text("constantBitRate") if mode == "CBR" else text("vbrUpperCap")
         if kbps:
             new["bitrate_kbps"] = int(kbps)
@@ -328,6 +340,7 @@ class FakeDevices:
         svc = f"<SVC><enabled>{'true' if e['svc'] else 'false'}</enabled><SVCMode>manual</SVCMode></SVC>" if e.get("svc") is not None else ""
         bframes = f"<BFrame><enabled>{'true' if e['bframes'] else 'false'}</enabled></BFrame>" if e.get("bframes") is not None else ""
         sid = f"{channel}0{1 if kind == 'main' else 2}"
+        smart = "" if e.get("smart_block") is False else f"<SmartCodec><enabled>{'true' if e.get('smart') else 'false'}</enabled></SmartCodec>"
         mode = e.get("bitrate_mode", "VBR")
         kbps = e.get("bitrate_kbps")
         rate = ""
@@ -342,7 +355,7 @@ class FakeDevices:
                 f"<Video><enabled>true</enabled><dynVideoInputChannelID>{channel}</dynVideoInputChannelID><videoCodecType>{codec}</videoCodecType>"
                 f"<videoResolutionWidth>{e.get('width', 1920)}</videoResolutionWidth><videoResolutionHeight>{e.get('height', 1080)}</videoResolutionHeight>"
                 f"<videoQualityControlType>{mode}</videoQualityControlType>{rate}<maxFrameRate>{int(float(e.get('fps', 25)) * 100)}</maxFrameRate><GovLength>{e.get('gop', 50)}</GovLength>{profile}{svc}{bframes}"
-                f"<snapShotImageType>JPEG</snapShotImageType><SmartCodec><enabled>{'true' if e.get('smart') else 'false'}</enabled></SmartCodec></Video></StreamingChannel>")
+                f"<snapShotImageType>JPEG</snapShotImageType>{smart}</Video></StreamingChannel>")
 
     @staticmethod
     def _ok(request: httpx.Request, body: str) -> httpx.Response:

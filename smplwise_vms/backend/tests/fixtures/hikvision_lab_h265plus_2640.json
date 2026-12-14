@@ -1,0 +1,297 @@
+{
+ "_about": "H265PLUS-HIK-2640 lab fixture, redacted. Recorder: Hikvision DS-7616NXI-K2(D), firmware V4.84.101, read through Arx 2.63.2 (GET only) on 2026-12-13 19:01-19:13 UTC. `readings` and `options` are Arx's own JSON answers for one camera's main + sub stream (lab channel 13) and one door station's main stream (lab channel 11), copied as they were except: etag, camera ids and names removed. `capabilities_xml` and `streaming_xml` are RECONSTRUCTED: the recorder could not be reached from the PC, so its raw documents were never seen; they are the smallest ISAPI documents that parse to exactly those answers (tests/test_h265plus_hik_2640.py proves it). Channel names are neutral. No address, serial number, MAC or credential.",
+ "recorder": {
+  "vendor": "hikvision",
+  "model": "DS-7616NXI-K2(D)",
+  "firmware": "V4.84.101",
+  "write_path": "proxy",
+  "options_source": "proxy_capabilities"
+ },
+ "lab_summary": {
+  "streams": 32,
+  "with_smart_block": 24,
+  "options_smart_codec_true": 0,
+  "options_source": [
+   "proxy_capabilities"
+  ]
+ },
+ "readings": {
+  "camera_main": {
+   "stream_ref": "1301",
+   "role": "main",
+   "enabled": true,
+   "codec": "H.264",
+   "codec_raw": "H.264",
+   "codec_plus": false,
+   "profile": null,
+   "resolution": "2560x1440",
+   "fps": null,
+   "fps_full": true,
+   "bitrate_mode": "VBR",
+   "bitrate_kbps": 3072,
+   "quality": 60,
+   "gop": 50,
+   "svc": false,
+   "smart_codec": false,
+   "b_frames": null,
+   "webrtc": "ok",
+   "webrtc_reason": "h264",
+   "fields": {
+    "profile": {
+     "supported": false,
+     "editable": false
+    },
+    "b_frames": {
+     "supported": false,
+     "editable": false
+    }
+   }
+  },
+  "camera_sub": {
+   "stream_ref": "1302",
+   "role": "sub",
+   "enabled": true,
+   "codec": "H.264",
+   "codec_raw": "H.264",
+   "codec_plus": false,
+   "profile": null,
+   "resolution": "640x360",
+   "fps": 20.0,
+   "fps_full": false,
+   "bitrate_mode": "VBR",
+   "bitrate_kbps": 1024,
+   "quality": 60,
+   "gop": 50,
+   "svc": null,
+   "smart_codec": false,
+   "b_frames": null,
+   "webrtc": "ok",
+   "webrtc_reason": "h264",
+   "fields": {
+    "profile": {
+     "supported": false,
+     "editable": false
+    },
+    "svc": {
+     "supported": false,
+     "editable": false
+    },
+    "b_frames": {
+     "supported": false,
+     "editable": false
+    }
+   }
+  },
+  "door_station_main": {
+   "stream_ref": "1101",
+   "role": "main",
+   "enabled": true,
+   "codec": "H.264",
+   "codec_raw": "H.264",
+   "codec_plus": false,
+   "profile": null,
+   "resolution": "2688x1520",
+   "fps": 25.0,
+   "fps_full": false,
+   "bitrate_mode": "VBR",
+   "bitrate_kbps": 4096,
+   "quality": 60,
+   "gop": 50,
+   "svc": null,
+   "smart_codec": null,
+   "b_frames": null,
+   "webrtc": "ok",
+   "webrtc_reason": "h264",
+   "fields": {
+    "profile": {
+     "supported": false,
+     "editable": false
+    },
+    "svc": {
+     "supported": false,
+     "editable": false
+    },
+    "smart_codec": {
+     "supported": false,
+     "editable": false
+    },
+    "b_frames": {
+     "supported": false,
+     "editable": false
+    }
+   }
+  }
+ },
+ "options": {
+  "camera_main": {
+   "codec": [
+    "H.264",
+    "H.265"
+   ],
+   "profile": {},
+   "resolution": {
+    "H.264": [
+     "1280x720",
+     "1920x1080",
+     "2560x1440"
+    ],
+    "H.265": [
+     "1280x720",
+     "1920x1080",
+     "2560x1440"
+    ]
+   },
+   "fps": [
+    20.0,
+    18.0,
+    16.0,
+    15.0,
+    12.0,
+    10.0,
+    8.0,
+    6.0,
+    4.0,
+    2.0,
+    1.0,
+    0.5,
+    0.25,
+    0.12,
+    0.06
+   ],
+   "fps_full": true,
+   "bitrate_mode": [
+    "CBR",
+    "VBR"
+   ],
+   "bitrate_kbps": {
+    "min": 32,
+    "max": 8192
+   },
+   "quality": [
+    20,
+    30,
+    45,
+    60,
+    75,
+    90
+   ],
+   "gop": null,
+   "svc": true,
+   "smart_codec": false,
+   "b_frames": false,
+   "locks": {},
+   "source": "proxy_capabilities"
+  },
+  "camera_sub": {
+   "codec": [
+    "H.264",
+    "H.265"
+   ],
+   "profile": {},
+   "resolution": {
+    "H.264": [
+     "640x360",
+     "640x480",
+     "1280x720"
+    ],
+    "H.265": [
+     "640x360",
+     "640x480",
+     "1280x720"
+    ]
+   },
+   "fps": [
+    25.0,
+    22.0,
+    20.0,
+    18.0,
+    16.0,
+    15.0,
+    12.0,
+    10.0,
+    8.0,
+    6.0,
+    4.0,
+    2.0,
+    1.0,
+    0.5,
+    0.25,
+    0.12,
+    0.06
+   ],
+   "fps_full": true,
+   "bitrate_mode": [
+    "CBR",
+    "VBR"
+   ],
+   "bitrate_kbps": {
+    "min": 32,
+    "max": 2048
+   },
+   "quality": [
+    20,
+    30,
+    45,
+    60,
+    75,
+    90
+   ],
+   "gop": null,
+   "svc": false,
+   "smart_codec": false,
+   "b_frames": false,
+   "locks": {},
+   "source": "proxy_capabilities"
+  },
+  "door_station_main": {
+   "codec": [
+    "H.264",
+    "H.265"
+   ],
+   "profile": {},
+   "resolution": {
+    "H.264": [
+     "2688x1520",
+     "1280x720"
+    ],
+    "H.265": [
+     "2688x1520",
+     "1280x720"
+    ]
+   },
+   "fps": [
+    25.0,
+    12.0
+   ],
+   "fps_full": false,
+   "bitrate_mode": [
+    "CBR",
+    "VBR"
+   ],
+   "bitrate_kbps": {
+    "min": 2048,
+    "max": 8192
+   },
+   "quality": [
+    20,
+    30,
+    45,
+    60,
+    75,
+    90
+   ],
+   "gop": null,
+   "svc": false,
+   "smart_codec": false,
+   "b_frames": false,
+   "locks": {},
+   "source": "proxy_capabilities"
+  }
+ },
+ "capabilities_xml": {
+  "1301": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><StreamingChannel version=\"2.0\" xmlns=\"http://www.hikvision.com/ver20/XMLSchema\"><id>1301</id><Video><videoCodecType opt=\"H.264,H.265\">H.264</videoCodecType><videoResolutionWidth opt=\"1280,1920,2560\">2560</videoResolutionWidth><videoResolutionHeight opt=\"720,1080,1440\">1440</videoResolutionHeight><videoQualityControlType opt=\"CBR,VBR\">VBR</videoQualityControlType><constantBitRate min=\"32\" max=\"8192\">3072</constantBitRate><fixedQuality opt=\"20,30,45,60,75,90\">60</fixedQuality><vbrUpperCap min=\"32\" max=\"8192\">3072</vbrUpperCap><maxFrameRate opt=\"0,2000,1800,1600,1500,1200,1000,800,600,400,200,100,50,25,12,6\">0</maxFrameRate><GovLength>50</GovLength><SVC><enabled opt=\"true,false\">false</enabled></SVC></Video></StreamingChannel>",
+  "1302": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><StreamingChannel version=\"2.0\" xmlns=\"http://www.hikvision.com/ver20/XMLSchema\"><id>1302</id><Video><videoCodecType opt=\"H.264,H.265\">H.264</videoCodecType><videoResolutionWidth opt=\"640,640,1280\">640</videoResolutionWidth><videoResolutionHeight opt=\"360,480,720\">360</videoResolutionHeight><videoQualityControlType opt=\"CBR,VBR\">VBR</videoQualityControlType><constantBitRate min=\"32\" max=\"2048\">1024</constantBitRate><fixedQuality opt=\"20,30,45,60,75,90\">60</fixedQuality><vbrUpperCap min=\"32\" max=\"2048\">1024</vbrUpperCap><maxFrameRate opt=\"0,2500,2200,2000,1800,1600,1500,1200,1000,800,600,400,200,100,50,25,12,6\">2000</maxFrameRate><GovLength>50</GovLength></Video></StreamingChannel>",
+  "1101": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><StreamingChannel version=\"2.0\" xmlns=\"http://www.hikvision.com/ver20/XMLSchema\"><id>1101</id><Video><videoCodecType opt=\"H.264,H.265\">H.264</videoCodecType><videoResolutionWidth opt=\"2688,1280\">2688</videoResolutionWidth><videoResolutionHeight opt=\"1520,720\">1520</videoResolutionHeight><videoQualityControlType opt=\"CBR,VBR\">VBR</videoQualityControlType><constantBitRate min=\"2048\" max=\"8192\">4096</constantBitRate><fixedQuality opt=\"20,30,45,60,75,90\">60</fixedQuality><vbrUpperCap min=\"2048\" max=\"8192\">4096</vbrUpperCap><maxFrameRate opt=\"2500,1200\">2500</maxFrameRate><GovLength>50</GovLength></Video></StreamingChannel>"
+ },
+ "streaming_xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<StreamingChannelList version=\"2.0\" xmlns=\"http://www.hikvision.com/ver20/XMLSchema\">\n<StreamingChannel version=\"2.0\" xmlns=\"http://www.hikvision.com/ver20/XMLSchema\"><id>1101</id><channelName>channel-11</channelName><enabled>true</enabled><Transport><ControlProtocolList><ControlProtocol><streamingTransport>RTSP</streamingTransport></ControlProtocol></ControlProtocolList></Transport><Video><enabled>true</enabled><videoInputChannelID>11</videoInputChannelID><videoCodecType>H.264</videoCodecType><videoScanType>progressive</videoScanType><videoResolutionWidth>2688</videoResolutionWidth><videoResolutionHeight>1520</videoResolutionHeight><videoQualityControlType>VBR</videoQualityControlType><constantBitRate>4096</constantBitRate><fixedQuality>60</fixedQuality><vbrUpperCap>4096</vbrUpperCap><vbrLowerCap>32</vbrLowerCap><maxFrameRate>2500</maxFrameRate><keyFrameInterval>2000</keyFrameInterval><snapShotImageType>JPEG</snapShotImageType><GovLength>50</GovLength><smoothing>50</smoothing></Video></StreamingChannel>\n<StreamingChannel version=\"2.0\" xmlns=\"http://www.hikvision.com/ver20/XMLSchema\"><id>1301</id><channelName>channel-13</channelName><enabled>true</enabled><Transport><ControlProtocolList><ControlProtocol><streamingTransport>RTSP</streamingTransport></ControlProtocol></ControlProtocolList></Transport><Video><enabled>true</enabled><videoInputChannelID>13</videoInputChannelID><videoCodecType>H.264</videoCodecType><videoScanType>progressive</videoScanType><videoResolutionWidth>2560</videoResolutionWidth><videoResolutionHeight>1440</videoResolutionHeight><videoQualityControlType>VBR</videoQualityControlType><constantBitRate>3072</constantBitRate><fixedQuality>60</fixedQuality><vbrUpperCap>3072</vbrUpperCap><vbrLowerCap>32</vbrLowerCap><maxFrameRate>0</maxFrameRate><keyFrameInterval>2000</keyFrameInterval><snapShotImageType>JPEG</snapShotImageType><GovLength>50</GovLength><SVC><enabled>false</enabled></SVC><smoothing>50</smoothing><SmartCodec><enabled>false</enabled></SmartCodec></Video></StreamingChannel>\n<StreamingChannel version=\"2.0\" xmlns=\"http://www.hikvision.com/ver20/XMLSchema\"><id>1302</id><channelName>channel-13</channelName><enabled>true</enabled><Transport><ControlProtocolList><ControlProtocol><streamingTransport>RTSP</streamingTransport></ControlProtocol></ControlProtocolList></Transport><Video><enabled>true</enabled><videoInputChannelID>13</videoInputChannelID><videoCodecType>H.264</videoCodecType><videoScanType>progressive</videoScanType><videoResolutionWidth>640</videoResolutionWidth><videoResolutionHeight>360</videoResolutionHeight><videoQualityControlType>VBR</videoQualityControlType><constantBitRate>1024</constantBitRate><fixedQuality>60</fixedQuality><vbrUpperCap>1024</vbrUpperCap><vbrLowerCap>32</vbrLowerCap><maxFrameRate>2000</maxFrameRate><keyFrameInterval>2000</keyFrameInterval><snapShotImageType>JPEG</snapShotImageType><GovLength>50</GovLength><smoothing>50</smoothing><SmartCodec><enabled>false</enabled></SmartCodec></Video></StreamingChannel>\n</StreamingChannelList>"
+}

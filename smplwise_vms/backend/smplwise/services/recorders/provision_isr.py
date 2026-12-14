@@ -32,7 +32,7 @@ import ssl
 import threading
 import time
 import xml.etree.ElementTree as ET
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any, ClassVar
 from urllib.parse import quote
 
@@ -136,6 +136,11 @@ def _time_doc(xml: str | bytes) -> dict[str, Any]:
     from .provision_playback import parse_time_doc
 
     return parse_time_doc(xml)
+
+
+def _info_and_serial(xml: str | bytes) -> tuple[dict[str, Any], str | None]:
+    """GetDeviceInfo: the device info (never with the serial) and, apart from it, the serial for the equipment register."""
+    return px.parse_device_info(xml), px.parse_device_serial(xml)
 
 
 def clock_drift(facts: dict[str, Any], host_ts: float) -> float | None:
@@ -288,6 +293,7 @@ class ProvisionIsrAdapter:
         self._settings = settings
         self._transport = transport  # tests: httpx.MockTransport(fake.handle)
         self._info: dict[str, Any] | None = None
+        self._serial: str | None = None  # GetDeviceInfo <sn>: kept OUT of `_info` (which health / kind / capabilities answer from)
         self._caps: dict[int, dict[str, Any]] = {}
 
     # ------------------------------------------------------------------------------------------ connection
@@ -551,7 +557,7 @@ class ProvisionIsrAdapter:
         )
     def device_info(self, *, refresh: bool = False) -> dict[str, Any]:
         if self._info is None or refresh:
-            self._info = self._xml("GetDeviceInfo", None, px.parse_device_info, timeout=HEALTH_TIMEOUT_S)
+            self._info, self._serial = self._xml("GetDeviceInfo", None, _info_and_serial, timeout=HEALTH_TIMEOUT_S)
             firmware = self._info.get("firmware")
             changed = False
             with _AUTH_LOCK:
@@ -564,6 +570,11 @@ class ProvisionIsrAdapter:
             if changed:
                 self.invalidate_support()  # PROVISION-V2-2590: another firmware may speak another API generation
         return self._info
+
+    def device_serial(self) -> str | None:
+        """The serial the last `device_info` read reported, for the equipment register only (owner decision 2026-12-12, CR-024 section
+        7.4: services/autosync stores it there). Never in an answer, a log line or the audit."""
+        return self._serial
 
     def kind(self) -> str:
         forced = str(self._extra.get("device_kind") or "").lower()
@@ -694,10 +705,17 @@ class ProvisionIsrAdapter:
         top = max([r["max_fps"] or 0 for r in caps.get("resolutions", [])] + [int(s["fps"] or 0)])
         profiles = [p for p in (caps.get("profiles") or []) if p in ("baseline", "main", "high")]
         smart = any(t.endswith(("plus", "smart")) for t in tokens)
+        # PROVISION-H265-PROFILES-2640: `encodeLevel` is ONE setting of the stream - the device lists it per stream (`encodeLevelCaps`),
+        # never per codec, and every captured unit keeps it on H.265 streams too (`baseLine` on H.265, provision_isr_xml.registry_profile_fields).
+        # So every H.26x family the device offers gets that same list, whatever codec the stream is on now. Before, H.265 got a profile
+        # only when the stream was ALREADY H.265, so H.264 -> H.265 was refused (`profile_unavailable`, NMC 2026-12-12).
+        levels = profiles or ([s["profile"]] if s["profile"] else [])
         options: dict[str, Any] = {
             "codec": families,
-            "profile": {f: (profiles or ([s["profile"]] if s["profile"] else [])) for f in families if f == "H.264"}
-            | ({"H.265": [s["profile"]]} if "H.265" in families and s["profile"] and s["codec"] == "H.265" else {}),
+            "profile": {f: list(levels) for f in families if f in ("H.264", "H.265") and levels},
+            # the "+" / smart variant per family (`h265plus` = H.265+): a family without its own token cannot keep smart codec on
+            "smart_codec_by_codec": {f: any(t in tokens for t in (base + "plus", base + "smart"))
+                                     for f, base in (("H.264", "h264"), ("H.265", "h265")) if f in families},
             "resolution": {f: list(resolutions) for f in families},
             "fps": [float(v) for v in range(1, top + 1)],
             "fps_full": False,
@@ -911,37 +929,50 @@ class ProvisionIsrAdapter:
         with _AUTH_LOCK:
             _WRITE_REFUSED.setdefault(self.device_key, {})[ch] = _monotonic() + WRITE_REFUSED_TTL_S
 
-    def _check_limits(self, ch: int, item: str, before: dict[str, Any] | None = None) -> None:
+    def _check_limits(self, ch: int, item: str, before: dict[str, Any] | None = None, restore: Mapping[str, Any] | None = None) -> None:
         """The value check against the device's own documents (GetStreamCaps + the stream's bounds), the last line of defence
         behind `nvr_settings.validate_changes`: resolution listed for the stream, fps within the resolution's maximum, bitrate and
-        GOP inside the stream's bounds (and in its list when it publishes one), codec token in the stream's list."""
+        GOP inside the stream's bounds (and in its list when it publishes one), codec token in the stream's list.
+
+        PROVISION-H265-PROFILES-2640: only a value this write INTRODUCES is checked. A value the stream holds now (`before`) is the
+        device's own - the NMC main streams hold 4096 kbps under a published maximum of 3072, and re-sending it unchanged (v1 sends the
+        whole item) must not refuse a codec change. A value an undo puts back (`restore`, from Arx's own change log: the device held it
+        before the change) is not refused either; the device itself still decides, and a refusal is reported, never clamped."""
         p = px.parse_element(item, ch)
         caps = next((c for c in self.stream_caps(ch).get("streams", {}).values() if c.get("device_id") == p["stream_id"]), {})
         res = {r["resolution"]: r["max_fps"] for r in caps.get("resolutions", [])}
+        held = before or {}
+        back = restore or {}
+
+        def new(field: str) -> bool:
+            v = p.get(field)
+            return v is not None and v != held.get(field) and not (field in back and v == back[field])
 
         def bad(field: str, allowed: Any = None) -> ApiError:
             return field_error("הערך אינו בין הערכים שהמכשיר מקבל.", [field], code="value_not_allowed", legacy={"field": field},
                                extra={"allowed": allowed} if allowed else None)
 
-        if res and p["resolution"] and p["resolution"] not in res:
+        if res and p["resolution"] and new("resolution") and p["resolution"] not in res:
             raise bad("resolution")
         top = res.get(p["resolution"])
-        if top and p["fps"] and p["fps"] > top:
+        if top and p["fps"] and p["fps"] > top and (new("fps") or new("resolution")):
             raise field_error("קצב הפריימים גבוה מהמותר ברזולוציה הזו.", ["fps"], code="value_not_allowed", legacy={"field": "fps"}, extra={"allowed": {"max": top}})
-        lim = (before or {}).get("limits") or {}
+        lim = held.get("limits") or {}
         for field, key in (("bitrate_kbps", "bitrate"), ("gop", "gop")):
             bounds, v = lim.get(key), p.get(field)
-            if bounds and v is not None and not bounds["min"] <= v <= bounds["max"]:
+            if bounds and v is not None and new(field) and not bounds["min"] <= v <= bounds["max"]:
                 raise bad(field, bounds)
         tokens = [t.lower() for t in (lim.get("codecs") or caps.get("codecs") or [])]
-        if tokens and p["codec_raw"] and p["codec_raw"].lower() not in tokens:
+        if tokens and p["codec_raw"] and p["codec_raw"] != held.get("codec_raw") and p["codec_raw"].lower() not in tokens:
             raise bad("codec")
 
-    def write_stream_encoding(self, stream_ref: str, expect_etag: str, element: str, write_via: str) -> WriteOutcome:
+    def write_stream_encoding(self, stream_ref: str, expect_etag: str, element: str, write_via: str, *,
+                              restore: Mapping[str, Any] | None = None) -> WriteOutcome:
         """CR-020 contract: read the channel again, refuse 409 `stale` when the stream's etag moved, send
         SetVideoStreamConfig/{ch} with every stream of the channel (v1 guide 3.3.4: the whole `streams` element, no
         attributes; `element` replaces the target), read again. Never retried; a failure after the request was sent is
-        `outcome: unknown`. Refused locally unless writes are enabled for this recorder."""
+        `outcome: unknown`. Refused locally unless writes are enabled for this recorder. `restore` (an undo: {field: value}
+        put back from the change log) lets those exact values past the published-range check (`_check_limits`)."""
         if not self.writes_enabled:
             raise ApiError(409, "nvr_not_supported", "כתיבה ל־NVR הזה כבויה עד לאישור.", details={"op": "put", "reason": "writes_disabled"})
         if write_via != "direct":
@@ -968,7 +999,7 @@ class ProvisionIsrAdapter:
         why = self.write_gate(ch, caps)
         if why is not None:  # the support gate: a clean refusal before anything is built or sent
             raise ApiError(409, "nvr_not_supported", "ה־NVR אינו מאפשר לשנות את הזרם הזה.", details={"op": "put", "reason": why})
-        self._check_limits(ch, element, before)
+        self._check_limits(ch, element, before, restore)
         mode = self.write_mode()
         if mode == "partial":
             body, changed = px.streams_partial_document(get_xml, element)

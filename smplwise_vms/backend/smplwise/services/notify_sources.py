@@ -325,9 +325,16 @@ def tick(db: Database, settings: Settings, now: dt.datetime | None = None) -> di
         with db.connection(label="notify.camera_sources") as conn:
             return csrc.tick(conn, now)
 
+    def recording_proof() -> Any:
+        from . import recording_proof as rproof  # RECORDING-PROOF-2640: the night's stored results -> recording.proof (no device I/O here)
+
+        with db.connection(label="notify.recording_proof") as conn:
+            return rproof.tick(conn, now)
+
     group("recorders", recorders)
     group("camera_images", camera_images)
     group("camera_sources", camera_sources)
+    group("recording_proof", recording_proof)
     group("update", lambda: update_tick(db, settings, now.timestamp()))
     return out
 

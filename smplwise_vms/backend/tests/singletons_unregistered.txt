@@ -60,6 +60,7 @@ smplwise.services.notify_sources.MONITOR
 smplwise.services.playback.REGISTRY
 smplwise.services.push.NOTIFIER
 smplwise.services.recorder_health.POLLER
+smplwise.services.recording_proof.POLLER  # RECORDING-PROOF-2640: the thread is off in tests (SW_RECORDING_PROOF=0); its state lives in _TRIES / _FORCE, which are reset
 smplwise.services.scenarios.RUNNER
 smplwise.services.schedules.MIRROR
 smplwise.services.schedules._TRANSPORT

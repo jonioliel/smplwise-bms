@@ -227,12 +227,15 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Load("frigate"),
     Mount("recorder_health", "nvr"),  # CR-026: recorder health cards and thresholds
     Mount("camera_image_health", "nvr"),  # CAMHEALTH091: camera image health (dark / blurred / frozen / shifted)
+    Mount("recording_proof", "nvr"),  # RECORDING-PROOF-2640: the nightly recording proof (gaps, days kept against the target)
+    Mount("recording_certificate", "nvr"),  # RECORDING-CERT-2650: the signed monthly recording certificate (history, PDF, verification)
     Mount("frigate", "frigate"),  # NN5 F1: the Frigate provider API (read-only toward Frigate)
     Mount("frigate_control", "frigate"),  # NN5 F2: the only routes that write to Frigate (every write class is off until switched on)
     Mount("frigate_f2b", "frigate"),  # NN5 F2b: auto profile on alarm change, native exports / cases, manual events (classes off by default)
     Mount("frigate_config", "frigate"),  # FRGS: config schema, zones and camera settings (class `config`, off by default)
     Mount("nvr_write", "nvr"),
     Mount("recorder_reboot", "nvr"),  # BULK-REBOOT-2631: reboot every camera of a recorder / the recorder (Hikvision, Provision-ISR)
+    Mount("self_heal", "nvr"),  # SELF-HEAL-2660: self-healing cameras - the policy (off by default), the history, one camera's opt-out
     Mount("nvr_settings", "nvr"),  # CR-020 S1: read-only camera video settings
     Mount("nvr_privacy", "nvr"),  # NVRMASK-295: privacy-mask read / preview / guarded apply (off by default)
     Mount("mask_copy", "nvr"),  # MASKCOPY62-295: privacy-mask copy PLAN only, no device write (off by default)
@@ -243,10 +246,14 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("elevators", "infra"),  # CR-INFRA-ELEVATORS: מעליות - definitions, sensor mapping, derived live state (view only)
     Mount("generator", "generator"),  # CR-031: גנרטור - devices, live values, history, alerts, routing (view and alerts only)
     Mount("energy_meters", "energy"),  # CR-023 P1: מוני חשמל - meters, readings, consumption, settings
+    Mount("shift_handover", "reports"),  # SHIFT-HANDOVER-2640: the shift handover (write, acknowledge, history; on the summary's switch)
     Mount("shift_summary", "reports"),  # CR-SHIFT114: the shift / 24-hour summary (read-only; OFF by default)
+    Mount("site_handover", "reports"),  # SITE-HANDOVER-2640: the site handover report PDF and the equipment register
     Mount("incidents", "events"),  # CR-LIVEEVENT100: אירוע חי - one page per incident (read-mostly; OFF by default)
+    Mount("incident_procedures", "events"),  # ALARM-PROCEDURE-2660: the operator's procedure, assignee, classified closing (OFF by default)
     Mount("water", "infra"),  # CR-WATER78 slice 1: מים - meters, readings, consumption, settings (module switch, default off)
     Mount("insights", "insights"),  # CR-INSIGHT215: insights and the monthly building report (its own line; every part OFF by default)
+    Mount("viewing_report", "reports"),  # VIEWING-REPORT-2640: the camera viewing report (read-only; audit.read)
     Mount("water_billing", "infra"),  # CR-WATER78 slice 3: water accounts, tariffs, bills (shared billing settings)
     Mount("nvr_batch", "nvr"),  # CR-020 S2C: multi-camera stream batches (background runner)
     Load("remote"),

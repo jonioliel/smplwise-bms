@@ -9,6 +9,10 @@ says nothing):
   per device / meter). Audited.
 * `GET /reports/building/preview`, `GET /reports/building.pdf` - the monthly building report (`reports.building`, installation); each section
   also needs its own module's read permission (section 6 of the CR) and is otherwise omitted. The PDF is audited.
+* `GET / PUT /reports/building/delivery` - the scheduled monthly delivery (slice 3; MONTHLY-REPORT-EMAIL-2650: the PDF attached, chosen
+  people at their own e-mail, the delivery log), `POST /reports/building/delivery/test` - the previous month's report to the caller's own
+  e-mail or one notification address now (3 a minute), `POST /reports/building/delivery/retry` - queue a month's undelivered rows again.
+  insights.manage; audited without any address.
 
 Nothing here sends anything to a device or to Home Assistant; answers carry friendly names and opaque keys, never entity ids (the settings
 route, for its managers, is the one exception: the door pairs are entity ids by nature)."""
@@ -20,7 +24,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..audit import audit
@@ -28,6 +32,9 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere, require
 from ..services import insights_common as ic
+from ..wire import insights as W
+from ._common import rid
+from ..wire import wire
 
 router = APIRouter()
 
@@ -45,6 +52,16 @@ def _store(request: Request) -> Any:
     if not (Path(settings.data_dir) / st.FILE_NAME).exists():
         return None
     return st.store_for(settings)
+
+
+def _water_store(request: Request) -> Any:
+    """MONTHLY-REPORT-EMAIL-2650: the water store when this installation has one (the report's water section); never created here."""
+    from ..services import water_meters as wm
+
+    settings = settings_of(request)
+    if not (Path(settings.data_dir) / wm.FILE_NAME).exists():
+        return None
+    return wm.store_for(settings)
 
 
 def _off(conn: sqlite3.Connection, key: str) -> None:
@@ -173,7 +190,8 @@ def _model(request: Request, conn: sqlite3.Connection, principal: Principal, mon
     _off(conn, ic.SW_REPORT)
     require(conn, principal, ic.REPORT, INSTALLATION)
     try:
-        return rep.build(conn, principal, _sections(sections, conn), month, lang, now_ts(), store=_store(request), **build_args(conn, principal))
+        return rep.build(conn, principal, _sections(sections, conn), month, lang, now_ts(), store=_store(request), water_store=_water_store(request),
+                         **build_args(conn, principal))
     except rep.MonthError:
         raise ApiError(422, "validation", ic.MESSAGES["validation"]["he"], details={"fields": ["month"], "message_en": ic.MESSAGES["validation"]["en"]}) from None
 
@@ -219,10 +237,15 @@ class DeliveryIn(BaseModel):
 def _delivery_out(conn: sqlite3.Connection, principal: Principal) -> dict[str, Any]:
     from ..services import insights_delivery as dl
 
-    return {**dl.view(conn), "can_enable": authorize(conn, principal, ic.CONFIGURE, INSTALLATION).allowed}
+    from ..services.notify_email import mask_address
+
+    own = dl.own_address(conn, principal.user_id)  # MONTHLY-REPORT-EMAIL-2650: the test picker's "to me" (masked)
+    return {**dl.view(conn, now_ts()), "can_enable": authorize(conn, principal, ic.CONFIGURE, INSTALLATION).allowed, "me_email": mask_address(own) if own else None,
+            # re-review M3: the certificate switch is offered only in a build that has it, and only a reports.building holder may turn it on
+            "certificate_available": dl.certificate_available(), "can_certificate": authorize(conn, principal, ic.REPORT, INSTALLATION).allowed}
 
 
-@router.get("/reports/building/delivery")
+@router.get("/reports/building/delivery", **wire(W.DeliveryView))
 def get_delivery(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """The scheduled monthly delivery: its setup, whether it is enabled, what is missing and the last month's outcome (insights.manage)."""
     _off(conn, ic.SW_REPORT)
@@ -230,7 +253,7 @@ def get_delivery(principal: Principal = Depends(current_principal_ro), conn: sql
     return _delivery_out(conn, principal)
 
 
-@router.put("/reports/building/delivery")
+@router.put("/reports/building/delivery", **wire(W.DeliveryView))
 def put_delivery(body: DeliveryIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """Save the setup (insights.manage) and / or turn the delivery on or off. Turning it ON also needs system.configure and a complete setup (422
     `setup_incomplete` naming what is missing); turning it off needs only insights.manage. Audited; no address or number is in the audit row."""
@@ -243,6 +266,8 @@ def put_delivery(body: DeliveryIn, principal: Principal = Depends(current_princi
     try:
         edit = dl.validate(body.config or {}, conn)
         before = dl.load(conn)
+        if edit["attach_certificate"] and not before["attach_certificate"]:
+            require(conn, principal, ic.REPORT, INSTALLATION)  # re-review M3: the certificate lists every camera - a report reader decides
         cfg = dl.save(conn, edit, body.enabled, principal.user_id, now_ts())
     except dl.Invalid as e:
         if e.code == "setup_incomplete":
@@ -250,5 +275,68 @@ def put_delivery(body: DeliveryIn, principal: Principal = Depends(current_princi
         raise field_error(ic.MESSAGES["validation"]["he"], e.fields[:40], extra={"message_en": ic.MESSAGES["validation"]["en"]}) from None
     audit(conn, actor=principal, action="reports.building.delivery.update", decision="allowed", resource_type="building_report_delivery", resource_id="delivery",
           details={"enabled": cfg["enabled"], "was_enabled": before["enabled"], "email": cfg["email"], "whatsapp": cfg["whatsapp"], "users": len(cfg["users"]),
-                   "dom": cfg["dom"], "at": cfg["at"]})
+                   "email_users": len(cfg["email_users"]), "attach_pdf": cfg["attach_pdf"], "attach_certificate": cfg["attach_certificate"], "dom": cfg["dom"], "at": cfg["at"]})
     return _delivery_out(conn, principal)
+
+
+class DeliveryTestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    to: str = Field("me", min_length=1, max_length=20)  # "me" or the key of one notification address (GET .addresses[].key)
+
+
+TEST_REFUSED = {"email_not_configured": (409, "הדואר היוצא עדיין לא הוגדר.", "Outgoing mail is not configured yet."),
+                "no_address": (422, "אין כתובת דוא״ל לשליחת הבדיקה.", "There is no e-mail address to send the test to."),
+                "not_permitted": (403, "אין הרשאה לדוח המבנה.", "No permission for the building report.")}
+
+
+@router.post("/reports/building/delivery/test", **wire(W.DeliveryTestAnswer))
+def test_delivery(request: Request, body: DeliveryTestIn, principal: Principal = Depends(current_principal_ro),
+                  conn: sqlite3.Connection = Depends(get_read_conn)) -> Any:
+    """MONTHLY-REPORT-EMAIL-2650: the previous month's report by e-mail NOW, built with the caller's permissions, the PDF attached when the
+    delivery attaches it - to the caller's own e-mail (`to` = "me") or to one notification address (its key). insights.manage AND
+    reports.building (review 11), 3 a minute per user (429 + Retry-After). Never written to the monthly ledger; kept as the last test. Audited without the address."""
+    from ..services import insights_delivery as dl
+    from ..services import notify_email as ne
+
+    _off(conn, ic.SW_REPORT)
+    require(conn, principal, ic.MANAGE, INSTALLATION)
+    require(conn, principal, ic.REPORT, INSTALLATION)  # review 11: the test is the report itself - only someone who may read it sends it
+    allowed, wait = ne.take_test_token(principal.user_id)
+    if not allowed:
+        secs = int(wait) + 1
+        err = ApiError(429, "rate_limited", "יותר מדי בדיקות. נסו שוב בעוד דקה.", retryable=True, details={"retry_after_s": secs, "message_en": "Too many tests. Try again in a minute."})
+        return JSONResponse(status_code=429, content=err.payload(rid(request) or ""), headers={"Retry-After": str(secs)})
+    try:
+        out = dl.send_test(request.app.state.db, principal, principal.user_id, body.to, now_ts(), _store(request), _water_store(request),
+                           settings=settings_of(request))
+    except dl.Refused as e:
+        status, he, en = TEST_REFUSED[e.code]
+        audit(conn, actor=principal, action="reports.building.delivery.test", decision="denied" if status == 403 else "allowed",
+              resource_type="building_report_delivery", resource_id="delivery", reason=e.code, details={"to": "me" if body.to == "me" else "address"})
+        raise ApiError(status, e.code, he, details={"message_en": en}) from None
+    audit(conn, actor=principal, action="reports.building.delivery.test", decision="allowed", resource_type="building_report_delivery", resource_id="delivery",
+          details={"to": "me" if body.to == "me" else "address", "status": out["status"], "reason": out["reason"], "attached": out["attached"], "month": out["month"]})
+    return {k: out[k] for k in ("status", "reason", "attached", "month", "to", "at")}
+
+
+class DeliveryRetryIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    month: str = Field(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    include_unknown: bool = False
+
+
+@router.post("/reports/building/delivery/retry", **wire(W.DeliveryRetryAnswer))
+def retry_delivery(body: DeliveryRetryIn, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """MONTHLY-REPORT-EMAIL-2650: queue the month's rows that did not arrive again, from the first attempt (failed rows; an `unknown_outcome`
+    row only with `include_unknown`; rows skipped for a reason that may be fixed since). The delivery must be on (409 `delivery_off`).
+    insights.manage. Audited (month and count only)."""
+    from ..services import insights_delivery as dl
+
+    _off(conn, ic.SW_REPORT)
+    require(conn, principal, ic.MANAGE, INSTALLATION)
+    if not dl.load(conn)["enabled"]:
+        raise ApiError(409, "delivery_off", "השליחה החודשית כבויה.", details={"message_en": "The monthly delivery is off."})
+    n = dl.retry_failed(conn, body.month, body.include_unknown, now_ts())
+    audit(conn, actor=principal, action="reports.building.delivery.retry", decision="allowed", resource_type="building_report_delivery", resource_id=body.month,
+          details={"month": body.month, "queued": n, "include_unknown": body.include_unknown})
+    return {**_delivery_out(conn, principal), "queued": n}

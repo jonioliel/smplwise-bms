@@ -1,8 +1,8 @@
-"""HA 2026.10 compatibility scan (docs/operations/HA_2026_10_COMPATIBILITY_HE.md, plan row 4): a READ-ONLY pass over the automations
+"""HA compatibility scan (docs/operations/HA_2026_10_COMPATIBILITY_HE.md, plan row 4): a READ-ONLY pass over the automations
 and scripts the add-on already mirrors (`ha_config_items`, filled by the automations sync). Nothing here talks to Home Assistant and
 nothing is written anywhere.
 
-Two kinds of finding:
+Three kinds of finding:
 - `state_for_attribute` / `state_for_list` / `state_for_input_helper`: a state condition (anywhere: the conditions, a condition
   step, inside and / or / not, choose, if, repeat) that sets `for` together with an attribute, a list of states other than a
   one-item list, or a state that names an input helper. HA 2026.10 (core#174083) fails the item's configuration check, so the
@@ -11,6 +11,9 @@ Two kinds of finding:
   `synology_dsm.shutdown` (core#182050). A manual run by a user who is not an HA administrator (a dashboard button, "run now",
   a device action that starts a script) fails with Unauthorized; runs started by a trigger are not affected. A templated
   service name cannot be judged and is not reported.
+- `trigger_behavior_legacy` (HA-2701-READY-2640, core#197530): an entity trigger (`trigger:` / `platform:` with `options.behavior`) that
+  still uses the legacy value `any` or `last` (now `each` / `all`; Home Assistant converts them with a repair issue that breaks in
+  2027.1, and the open PR removes the conversion, so the automation fails validation). The finding names the value.
 
 The answer carries names, kinds and paths only, never a configuration value (the mirror may hold masked secrets)."""
 from __future__ import annotations
@@ -26,7 +29,8 @@ from typing import Any
 INPUT_HELPER_STATE = re.compile(r"^input_(?:select|text|number|boolean|datetime)\.(?!.+__)(?!_)[\da-z_]+(?<!_)$")
 ADMIN_ONLY_SERVICES = frozenset({"mqtt.publish", "mqtt.dump", "synology_dsm.reboot", "synology_dsm.shutdown"})
 STATE_FOR_CODES = ("state_for_attribute", "state_for_list", "state_for_input_helper")
-CODES = (*STATE_FOR_CODES, "admin_only_service")
+LEGACY_BEHAVIOR = frozenset({"any", "last"})  # renamed `each` / `all`
+CODES = (*STATE_FOR_CODES, "admin_only_service", "trigger_behavior_legacy")
 MAX_ITEMS = 500  # a bound on the answer; the counts are always complete
 _MAX_DEPTH = 40
 
@@ -69,8 +73,18 @@ def _service_of(d: dict[str, Any]) -> str | None:
     return None
 
 
+def legacy_behavior(d: dict[str, Any]) -> str | None:
+    """The legacy `options.behavior` value of one raw trigger dict, or None. Only a trigger counts: `data: {options: {behavior: any}}`
+    of an action is somebody else's field."""
+    if "trigger" not in d and "platform" not in d:
+        return None
+    options = d.get("options")
+    value = options.get("behavior") if isinstance(options, dict) else None
+    return value if isinstance(value, str) and value in LEGACY_BEHAVIOR else None
+
+
 def scan_config(kind: str, cfg: dict[str, Any]) -> list[dict[str, Any]]:
-    """The findings of one automation / script configuration: [{code, path, service?}], in document order. Triggers are not
+    """The findings of one automation / script configuration: [{code, path, service? | behavior?}], in document order. Triggers are not
     conditions: a dict with `trigger:` / `platform:` is never a state condition, so walking the whole item is safe."""
     out: list[dict[str, Any]] = []
     for path, d in _walk(cfg, ""):
@@ -80,6 +94,9 @@ def scan_config(kind: str, cfg: dict[str, Any]) -> list[dict[str, Any]]:
         svc = _service_of(d)
         if svc in ADMIN_ONLY_SERVICES and "trigger" not in d and "platform" not in d:
             out.append({"code": "admin_only_service", "path": path, "service": svc})
+        behavior = legacy_behavior(d)
+        if behavior:
+            out.append({"code": "trigger_behavior_legacy", "path": path, "behavior": behavior})
     return out
 
 

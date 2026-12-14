@@ -14,8 +14,26 @@ from ..rbac import INSTALLATION, Principal, authorize, permissions_anywhere
 from . import insights_common as ic
 
 SECTION_PERMISSION = {"energy": "energy.view", "elevators": "devices.read", "temperature": "devices.read", "generator": "generator.view",
-                      "cameras": "events.read", "doors": ic.READ, "waste": ic.READ}
+                      "cameras": "events.read", "doors": ic.READ, "waste": ic.READ,
+                      "recording": ic.REPORT,  # RECORDING-PROOF-2640: whoever may read the building report may read the recording proof
+                      # MONTHLY-REPORT-EMAIL-2650: each new section is its own module's read permission, installation-wide (the report has no
+                      # place filter): the water meters, the live incidents and the camera / recorder availability. The costs section is
+                      # gated per claim below (tickets.costs.view on the ticket's place, services/tickets/costs_report.visible_rows).
+                      "water": "water.view", "incidents": "events.read", "uptime": "events.read"}
 SECTION_SWITCH = {"doors": ic.SW_DOORS, "waste": ic.SW_WASTE}
+
+
+def _module_off(conn: sqlite3.Connection, section: str) -> bool:
+    """MONTHLY-REPORT-EMAIL-2650: a section whose module is switched off says so (`module_off`), before any permission is looked at."""
+    if section == "water":
+        from . import water_settings
+
+        return not water_settings.enabled(conn)
+    if section == "incidents":
+        from . import incidents
+
+        return not incidents.module_on(conn)
+    return False
 
 
 def generator_parts(conn: sqlite3.Connection, principal: Principal) -> tuple[bool, bool]:
@@ -30,16 +48,27 @@ def section_gate(conn: sqlite3.Connection, principal: Principal) -> Callable[[st
     anywhere = set(permissions_anywhere(conn, principal))
 
     def allowed(section: str) -> str | None:
-        if section == "tickets":
+        if section in ("tickets", "costs"):
             from .tickets import access as ta
 
             if not ta.module_on(conn):
                 return "module_off"
+            if section == "costs":  # MONTHLY-REPORT-EMAIL-2650: amounts are for tickets.costs.view holders only (and each claim is gated again)
+                from .tickets.costs import COSTS_VIEW
+
+                return None if ta.VIEW in anywhere and COSTS_VIEW in anywhere else "not_permitted"
             return None if ta.VIEW in anywhere else "not_permitted"
         if section in SECTION_SWITCH and not ic.switch_on(conn, SECTION_SWITCH[section]):
             return "switch_off"
+        if _module_off(conn, section):
+            return "module_off"
         if section == "generator":
             return None if any(generator_parts(conn, principal)) else "not_permitted"
+        if section == "recording":
+            from . import recording_proof
+
+            if not recording_proof.load(conn)["enabled"]:
+                return "switch_off"
         perm = SECTION_PERMISSION.get(section)
         if perm is None or not authorize(conn, principal, perm, INSTALLATION).allowed:
             return "not_permitted"

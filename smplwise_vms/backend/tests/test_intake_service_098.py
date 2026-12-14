@@ -368,7 +368,10 @@ def test_the_list_validates_masks_and_refuses_duplicates(w):
     turn_on(w)
     assert add_known(w, phone="12").status_code == 422
     r = add_known(w)
-    assert r.status_code == 201 and r.json()["phone_masked"] == "•••• 2233" and "972" not in json.dumps(r.json())
+    # gate 2640r2: the record's random hex id once held "972" ("6dad972a..."): the number check reads every field but the id
+    shown = {k: v for k, v in r.json().items() if k != "id"}
+    assert r.status_code == 201 and r.json()["phone_masked"] == "•••• 2233" and "972" not in json.dumps(shown)
+    assert "0501112233" not in json.dumps(r.json()) and "501112233" not in json.dumps(r.json()), "the number itself is never sent"
     assert add_known(w, phone="+972 50-111-2233", name="אחר").status_code == 409
     kid, rev = r.json()["id"], r.json()["revision"]
     assert w.c.delete(f"{API}/tickets/intake/known/{kid}?revision={rev + 1}", headers=w.h("joni")).status_code == 409

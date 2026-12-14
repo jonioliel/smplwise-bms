@@ -225,14 +225,15 @@ def live_choice(settings: Settings, cam: sqlite3.Row, profile: str, can_h265: bo
     return lc.choose(policy, profile, codecs, can_h265, max_transcodes=max_transcodes)
 
 
-def ensure_live_stream(settings: Settings, cam: sqlite3.Row, choice: lc.Choice) -> str:
+def ensure_live_stream(settings: Settings, cam: sqlite3.Row, choice: lc.Choice, *, hardware: bool = False) -> str:
     """The go2rtc stream for a choice: the camera's own stream of the chosen profile, or (transcode) that stream plus its
-    H.264 variant in our namespace (`smplwise_<recorder>_ch<n>_<profile>_h264`, source `ffmpeg:<our stream>#video=h264`)."""
+    H.264 variant in our namespace (`smplwise_<recorder>_ch<n>_<profile>_h264`, source `ffmpeg:<our stream>#video=h264`,
+    `#hardware` appended when `media.h265_transcode_hw` is auto - H265-FIRST-2640)."""
     base = ensure_camera_stream(settings, cam, choice.profile)
     if choice.kind != "transcode":
         return base
     name = transcode_name(cam, choice.profile)
-    g2.Go2rtc(settings).ensure_stream(name, lc.transcode_source(base))
+    g2.Go2rtc(settings).ensure_stream(name, lc.transcode_source(base, hardware=hardware))
     return name
 
 
@@ -392,7 +393,8 @@ def live_info(camera_id: str, request: Request, principal: Principal = Depends(c
         "media_configured": bool(settings_of(request).go2rtc_url),
         # LIVE-H265-2341: the codec of each profile as the registry knows it, and how an H.265 stream is handled
         "codecs": lc.registry_codecs(cam),
-        "h265": {"policy": lc.normalize_policy(s["media.h265_policy"]), "max_transcodes": s["media.h265_max_transcodes"], "active_transcodes": len(lc.BUDGET.active())},
+        "h265": {"policy": lc.normalize_policy(s["media.h265_policy"]), "max_transcodes": s["media.h265_max_transcodes"], "active_transcodes": len(lc.BUDGET.active()),
+                 "transcode_hw": lc.normalize_transcode_hw(s.get("media.h265_transcode_hw"))},
         **({"remote_live": {"max": s["remote.max_live_streams"], "active": remote_live_by_chain().get(chain, 0)}} if chain else {}),
     }
 
@@ -732,7 +734,7 @@ async def live_ws(websocket: WebSocket, camera_id: str, profile: str = Query("su
             if not decision.allowed:
                 audit(conn, actor=principal, action="video.live", decision="denied", resource_type="camera", resource_id=camera_id, reason=decision.reason, under=decision)
             s = read_settings(conn)
-            h265_conf.update(policy=s["media.h265_policy"], max=int(s["media.h265_max_transcodes"]))
+            h265_conf.update(policy=s["media.h265_policy"], max=int(s["media.h265_max_transcodes"]), hw=lc.normalize_transcode_hw(s.get("media.h265_transcode_hw")))
             return decision, cam, s["media.max_live_sessions"], s["remote.max_live_streams"]
 
     decision, cam, cap, remote_cap = await run_in_threadpool(_authorize)
@@ -769,7 +771,7 @@ async def live_ws(websocket: WebSocket, camera_id: str, profile: str = Query("su
     try:
         await _live_relay(
             websocket, settings=settings, db=db, principal=principal, decision=decision, resource_type="camera", resource_id=camera_id,
-            make_stream=lambda: ensure_live_stream(settings, cam, choice),
+            make_stream=lambda: ensure_live_stream(settings, cam, choice, hardware=h265_conf.get("hw", lc.DEFAULT_TRANSCODE_HW) == "auto"),
             # T055: the relay keeps the camera only while the viewer still holds video.live on it (re-checked on every access
             # change of the user and every leases.RECHECK_S) - a revoke of an unrelated camera no longer ends this stream
             lease=CameraLease(db, principal, camera_id, "video.live"), chain=chain, remote_cap=remote_cap, cap=cap, hello=hello,

@@ -80,6 +80,20 @@ PROJECT_TABLES = PROJECT_TABLES + ["home_notify_quiet"]
 # WALL-ROOMS-2630 (migration 0232): the rooms of cameras chosen by hand (the automatic room is never stored). Travels with `cameras`;
 # an archive written before the table keeps the current choices (KEEP_WHEN_ABSENT below) - a row of a camera the archive lacks is ignored.
 PROJECT_TABLES = PROJECT_TABLES + ["camera_rooms"]
+# SITE-HANDOVER-2640 (migration 0235): the equipment register (install date, warranty, supplier note, the serial a person typed - private data,
+# like every other row of a project archive). An archive written before the table keeps the current register (KEEP_WHEN_ABSENT below).
+PROJECT_TABLES = PROJECT_TABLES + ["equipment_register"]
+# RECORDING-CERT-2650 (lead 13.12): the recording proof's nightly rows (migration 0234) and the signed monthly certificates with their file
+# records (migration 0237) are evidence of the site and travel in every project archive - an off-box copy: the stored PDFs
+# (recording_certificates/<id>-<lang>.pdf) travel as files (_file_refs), and each certificate and PDF can be checked offline with the site's
+# public key. Re-review 13.12 N1: they are EXPORT ONLY - a restore never writes them and a `replace` restore never empties them (the live
+# rows and PDFs stay). The nightly rows are not signed, so an archive whose rows were edited (every night fine) would otherwise let the next
+# certificate - signed by the live key - vouch for a month that never happened; and a restore of an older archive would delete certificates a
+# customer already holds. The smaller safe fix of the two the lead offered (the other: sign every nightly row and check it when a certificate
+# is built - a stage-1 format change, a migration and a check per row): one exclusion here, nothing else changes.
+RECORDING_EVIDENCE_TABLES = ["recording_proof_days", "recording_certificates", "recording_certificate_files"]
+EXPORT_ONLY_TABLES = frozenset(RECORDING_EVIDENCE_TABLES)
+PROJECT_TABLES = PROJECT_TABLES + RECORDING_EVIDENCE_TABLES
 # USR2 (owner answer Q8): the Arx-only identities' password hashes travel with the access part of a project backup (a restore to a
 # new host keeps the users) - the rows hold PHC hashes only, and since BACKUP-HASH-ENC (owner 2026-10-17) the hash column travels
 # ONLY inside the encrypted sensitive section (backup_sensitive.py; an export without a backup password leaves it out); sessions, links, the failure counters and the TOTP secrets
@@ -152,6 +166,7 @@ NEVER_EXPORTED_TABLES = frozenset({"auth_local_sessions", "auth_local_links", "a
 # policy is NOT kept (an older archive without it leaves every class OFF - the default - never a class that happened to be on).
 KEEP_WHEN_ABSENT = frozenset({"door_automations", "device_bulk_protected", "device_switch_classified", "frigate_changes", "frigate_review_state", *DEVICE_TYPE_TABLES, "plan_view_prefs", *MAINTENANCE_TABLES}) | _energy_backup.KEEP_WHEN_ABSENT | _water_backup.KEEP_WHEN_ABSENT
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"camera_rooms"}  # WALL-ROOMS-2630: an older archive does not forget the rooms chosen by hand
+KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"equipment_register"}  # SITE-HANDOVER-2640: an older archive does not forget the register
 OPTIONAL_TABLES = {"audit": ["audit_log"], "events": ["events"]}
 if NEVER_EXPORTED_TABLES & set(PROJECT_TABLES + ACCESS_TABLES + OPTIONAL_TABLES["audit"] + OPTIONAL_TABLES["events"]):
     raise RuntimeError("a never-exported table is listed for backup")
@@ -259,6 +274,7 @@ RESTORABLE_ROOTS = ("plans/", "ui_backgrounds/") + _energy_backup.RESTORABLE_ROO
 # its own, disjoint from every other module's. The ticket tables are operational data and are not in PROJECT_TABLES, so a project
 # archive references no ticket file today: the root is what the spec asks, and it lets a later archive kind carry the photos.
 RESTORABLE_ROOTS = RESTORABLE_ROOTS + ("tickets/",)
+# RECORDING-CERT-2650: recording_certificates/ is NOT a restorable root - the stored certificate PDFs are export only (N1, above)
 _NEVER_RESTORED_NAME = re.compile(r"(^options\.json$|\.db$|\.db-|\.sqlite|-wal$|-shm$|-journal$|\.key$)", re.IGNORECASE)
 # CR-020 S2C security review finding 4: runtime state of the multi-camera batches (the batch record with who started it and
 # the request id, its heartbeat, the device lock). Never exported, never restored, never deleted by a `replace` restore -
@@ -528,6 +544,10 @@ def _file_refs(data: dict[str, list[dict[str, Any]]]) -> list[str]:
             for slot, stamp in stored_stamps(row.get("value")).items():
                 if stamp and rel_path(slot) not in refs:
                     refs.append(rel_path(slot))
+    # RECORDING-CERT-2650: the stored PDF of every certificate and language with a file record (well-formed names only)
+    from .recording_certificate import backup_refs
+
+    refs.extend(r for r in backup_refs(data.get("recording_certificate_files", [])) if r not in refs)
     return refs
 
 
@@ -954,7 +974,9 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     if int(manifest.get("schema_version") or 0) > current_schema:
         raise ValueError(f"backup schema {manifest.get('schema_version')} is newer than this installation ({current_schema}); update the add-on first")
     existing = _tables(conn)
-    tables = [t for t in PROJECT_TABLES + (ACCESS_TABLES if scope == "project+access" else []) if t in existing and t not in NEVER_EXPORTED_TABLES]
+    # EXPORT_ONLY_TABLES (the recording evidence, N1): in the archive, never read from it, never emptied - the live rows stay
+    tables = [t for t in PROJECT_TABLES + (ACCESS_TABLES if scope == "project+access" else [])
+              if t in existing and t not in NEVER_EXPORTED_TABLES and t not in EXPORT_ONLY_TABLES]
     data: dict[str, list[dict[str, Any]]] = {}
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
