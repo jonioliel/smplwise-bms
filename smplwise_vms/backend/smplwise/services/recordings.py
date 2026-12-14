@@ -10,10 +10,12 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import sqlite3
 import threading
 import time
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from typing import Any
 
 from ..config import Settings
@@ -30,7 +32,22 @@ PAGE_SIZE = 40
 MAX_PAGES = 25  # 1000 matches per window; beyond that the result is marked partial
 MERGE_GAP_S = 2  # NVR files abut with a second of slack
 
-KIND_BY_TYPE = {"CMR": "continuous", "MOTION": "motion", "ALARM": "alarm", "ALARMANDMOTION": "alarm", "EDR": "event", "MANUAL": "manual", "COMMAND": "manual", "ALLEVENT": "event"}
+log = logging.getLogger("smplwise.recordings")
+
+# The recorder's record type (the last part of a match's metadataDescriptor, upper case) -> the segment kind. The names: KNOWN_QUIRKS S5,
+# the recording plan's modes (nvr_schedule.RECORD_MODES, storage.MODE_LABEL) and the smart-event names of events_ingest.TYPE_MAP and of
+# provision_isr.ALARM_TYPES. The last two lines are event names that no recorder of ours has answered with as a record type yet (the
+# review of PROOF-FIX-2641 asked for them): all of them are events whatever the device means exactly, so the entry can only be right.
+KIND_BY_TYPE = {
+    "CMR": "continuous", "TIMING": "continuous",
+    "MOTION": "motion", "VMD": "motion", "MOTIONDETECTION": "motion",
+    "ALARM": "alarm", "ALARMANDMOTION": "alarm", "MOTIONANDALARM": "alarm",
+    "EDR": "event", "ALLEVENT": "event", "ALARMORMOTION": "event", "MOTIONORALARM": "event", "MOTIONALARM": "event",
+    "LINEDETECTION": "event", "FIELDDETECTION": "event", "REGIONENTRANCE": "event", "REGIONEXITING": "event", "FACEDETECTION": "event",
+    "EVENT": "event", "SMART": "event", "INTELLIGENT": "event", "PIR": "event", "LOITERING": "event", "VEHICLEDETECTION": "event",
+    "AUDIODETECTION": "event", "AUDIOEXCEPTION": "event", "SCENECHANGEDETECTION": "event",
+    "MANUAL": "manual", "COMMAND": "manual",
+}
 
 
 @dataclass
@@ -60,8 +77,15 @@ _cache: TtlCache[tuple[str, str, str, str], SearchResult] = TtlCache(600, maxsiz
 _search_lock = threading.Lock()
 
 
+@lru_cache(maxsize=64)  # also: a new name is logged once per process, not once per file
 def _kind(record_type: str) -> str:
-    return KIND_BY_TYPE.get(record_type.upper(), "unknown" if not record_type else "event")
+    """The segment kind of a raw record type. PROOF-FIX-2641: a type that is not in the map is `unknown` - "we do not know why this was
+    recorded" - never an event and never continuous: the recording proof decides by what was recorded (recording_proof._expectation), the
+    event log gets no false event (events_derive) and the time bar draws plain recording."""
+    kind = KIND_BY_TYPE.get(record_type.upper())
+    if kind is None and record_type:
+        log.info("recording search: unknown record type %r", record_type[:40])
+    return kind or "unknown"
 
 
 def merge(segments: list[Segment]) -> list[Segment]:

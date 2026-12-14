@@ -68,7 +68,7 @@ def section_gate(conn: sqlite3.Connection, principal: Principal) -> Callable[[st
             from . import recording_proof
 
             if not recording_proof.load(conn)["enabled"]:
-                return "switch_off"
+                return "no_data"  # REPORTS-FLAKES-2641: the proof has no insight switch of its own; off = nothing measured, an empty section
         perm = SECTION_PERMISSION.get(section)
         if perm is None or not authorize(conn, principal, perm, INSTALLATION).allowed:
             return "not_permitted"

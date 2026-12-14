@@ -92,6 +92,7 @@ WISKEY_RTSP_PORT = 554
 WISKEY_RTSP_PATH = "/Streaming/Channels/101"
 _HOSTNAME_RE = re.compile(r"(?=.{1,253}\Z)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*")
 FRAME_MAX = 4 * 1024 * 1024  # WisKey's own cap for a station picture
+FRAME_TIMEOUT_S = 20.0  # one still of a camera: the snapshot path and the check of a silent recorder (services/video_evidence) wait this long
 # Frame streams this process has registered with go2rtc: name -> sha256 of the source (security review S1). go2rtc up
 # to 1.9.11 logs the whole source URL - credentials included - every time GetOrPatch creates or re-points a stream, so
 # the source is sent once per (name, source); every other grab names the stream only.
@@ -711,7 +712,7 @@ class Go2rtc:
         body = bytearray()
         too_large = False
         try:
-            with self._client_for(20.0) as c:
+            with self._client_for(FRAME_TIMEOUT_S) as c:
                 with c.stream("GET", "/api/frame.jpeg", params=params) as r:
                     status = r.status_code
                     if status == 200:
@@ -748,6 +749,28 @@ class Go2rtc:
         except httpx.HTTPError as exc:
             raise self._wrap(exc, "probe") from exc
         return status, bytes(body), err
+
+    def picture_probe(self, name: str, timeout_s: float = FRAME_TIMEOUT_S) -> tuple[int, bytes, str]:
+        """RECORDER-DOWN-2641: one frame of a stream go2rtc ALREADY knows, by name only (no source in the query, nothing registered, created
+        or changed), for a check that needs to know WHY there is none. Answers like `grab_probe`: (status, the first bytes of the picture,
+        go2rtc's error text), no answer in time is `(0, b"", "timeout")`, any other transport failure `media_unavailable`. The error text may name
+        an address: classify it (services/live_diag.classify), never log or return it."""
+        if not name.startswith(STREAM_PREFIX) or not NAME_RE.match(name):
+            raise ValueError("refusing to name a stream outside the smplwise_ namespace")
+        head = b""
+        try:
+            with self._client_for(timeout_s) as c:
+                with c.stream("GET", "/api/frame.jpeg", params={"src": name}) as r:
+                    for chunk in r.iter_bytes():
+                        head += chunk
+                        if len(head) >= 300:
+                            break
+                    status = r.status_code
+        except httpx.ReadTimeout:
+            return 0, b"", "timeout"
+        except httpx.HTTPError as exc:
+            raise self._wrap(exc, "picture") from exc
+        return status, head, "" if status == 200 else head[:300].decode("utf-8", "replace")
 
     def fetch_capped(self, path: str, params: dict[str, str], cap: int, timeout_s: float) -> tuple[int, bytes]:
         """CR-GO2RTC-ADAPTER-2436 (review 03 F04): one GET read up to `cap` bytes (+ the chunk that crossed it) through this adapter's

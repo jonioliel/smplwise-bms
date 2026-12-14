@@ -6,8 +6,9 @@ notification core (services/notify.py) with the same reconcile step as the other
 THREE PARTS
 - The poller (`POLLER`, one daemon thread): every `interval_s` it reads each ready recorder through its adapter, holding no
   database connection during device I/O (a short read connection only builds the adapters). Read-only: an adapter's
-  `health()` and `read_health()` send reads only. The result is kept in memory (`STORE`); a restart starts empty, which is
-  safe because the open notification rows are the durable state.
+  `health()` and `read_health()` send reads only. The result is kept in memory (`STORE`); a restart starts empty, and
+  the open notification rows are the durable state: a recorder that was not read yet since the start is NOT judged (its open rows stay
+  as they are), and the first failed read goes on where the open alert began (`open_alerts`).
 - `evaluate()` (pure apart from the band latches): one recorder's state + thresholds -> conditions.
 - `tick()` (called by notify_sources.tick every 30 s inside its write transaction): conditions -> due / active sets ->
   `reconcile`. No flapping: a condition must hold for its policy's `after_s` before it is announced (notify_sources.held),
@@ -15,6 +16,17 @@ THREE PARTS
   only after it stayed clear for `recover_s`. A part that could not be read is NOT judged: its open rows stay open and no new
   row is made (an unreachable recorder does not resolve its disk alert). Camera connectivity is NOT a source here: the fresh
   channel states feed `camera.offline` (notify_sources.cameras_tick) so a disconnected camera is announced once.
+
+ONE VERDICT (RECORDER-DOWN-2641). A recorder that stops answering is judged in one place (`outage()` + health_levels.recorder_problem) and
+the health screen, the top bar, the recorder card, the notification and the cameras' status all say what that verdict says:
+- it counts only after `offline_after_min` minutes AND OFFLINE_MIN_CHECKS failed checks in a row (a short silence changes nothing); a
+  recorder that failed a check is read again within RECHECK_S, so the configured minutes hold with a long `interval_s` too;
+- while a recorder is silent the poller asks for a picture of ITS OWN streams (services/video_evidence.check, through the video service,
+  read only): its video plays -> a warning that says so; no video -> disconnected, an error and the critical notification;
+- an open alert says that the recorder is silent until a check of ours finds it answering. A restart of Arx is no such check: the alert
+  stays open, the outage goes on from the alert's start, and what was red stays red until a check says otherwise;
+- a recorder that counts as silent and gives no video leaves its cameras `unknown`, not `online`; they are put back when its video is
+  proven or when it answers (`_follow_cameras`).
 
 Payloads carry the recorder's and the camera's NAMES only - never an address, a credential, a serial number or a MAC."""
 from __future__ import annotations
@@ -27,12 +39,13 @@ import sqlite3
 import threading
 import time
 from collections import deque
+from collections.abc import Collection
 from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..config import Settings
 from ..db import Database, get_setting, set_setting
-from .timeutil import iso_from_epoch_or_none, site_zone_name
+from .timeutil import iso_from_epoch_or_none, iso_utc, parse_utc, site_zone_name
 from ..errors import ApiError, field_error
 from .poller import PeriodicWorker
 from .recorders.base import HealthReading
@@ -54,7 +67,17 @@ THRESHOLDS: dict[str, tuple[int, int, int]] = {
     "disk_fill_days": (0, 0, 60),          # the disks will be full within this many days at the current rate (0 = off)
     "cert_days": (30, 1, 365),             # the pinned certificate expires within this many days
     "recover_s": (120, 0, 3600),           # a condition must stay clear this long before its notification is resolved
+    # RECORDER-DOWN-2641: a recorder that has not answered for this long counts as not answering (alert, health level, its cameras'
+    # status). 5: at the site of 14.12 two working recorders fell silent for 2-4 minutes five times in one morning
+    "offline_after_min": (5, 2, 60),
 }
+OFFLINE_MIN_CHECKS = 3      # ... and this many failed checks in a row (a long `interval_s` never judges by one lost answer)
+RECHECK_S = 60.0            # a recorder that failed a check and does not count as silent yet is read again this soon, whatever `interval_s`
+VIDEO_CHECK_AFTER = 2       # failed checks in a row before the recorder's video is asked for
+VIDEO_BUDGET_S = 30.0       # the video requests of one pass start within this long, so a pass with several dead recorders stays short
+CAMERAS_UNPROVEN_S = 3600   # silent this long and nothing says whether its video plays: its cameras do not stay `online` for ever
+CAMERAS_KEY = "recorder_health.cameras_unknown"  # {recorder id: [camera ids]} whose status WE set to `unknown` (kept across a restart)
+NETWORK_ERRORS = frozenset({"source_unavailable", "source_timeout", "deadline_exceeded"})  # no contact at all (a refused login is contact)
 # owner 2026-10-05: by default only the recording faults the recorder itself reports ("exception") are alerts; the expectation that
 # every connected camera records all the time is a per-recorder choice, off by default (many units record on motion only)
 CONTINUOUS_KEY = "continuous_recorders"
@@ -112,6 +135,31 @@ def _error_note(code: str | None) -> Any:
     if code == "source_forbidden":
         return sysnote("recorder.err.forbidden_fix")
     return sysnote(f"recorder.err.{_ERROR_NOTE.get(code or '', 'no_answer')}")
+
+
+def silence_text(prefix: str, prob: dict[str, Any], **params: Any) -> Any:
+    """RECORDER-DOWN-2641: what is said about a recorder that does not answer, from the one verdict (health_levels.recorder_problem).
+    `prefix`: the catalogue family (`health.sum`, `health.nvr`, `recorder_health`), each with the four texts below."""
+    return t(f"{prefix}.{silence_word(prob)}", **params)
+
+
+def silence_word(prob: dict[str, Any]) -> str:
+    """`api_ok` (its own video was checked and plays), `api_unknown` (not known whether it plays), `down` (no contact and no video),
+    `no_access` (it answers but refuses us, and no video) or `silent` (nothing can tell: no video service, no camera, no proof, or no
+    check of ours found it silent - one failed session may be one dead camera)."""
+    if not prob["blocking"]:
+        return "api_ok" if prob["video"] == "ok" else "api_unknown"
+    if prob["video"] != "failed" or prob.get("since") is None:
+        return "silent"
+    return "down" if (prob.get("error") or "source_unavailable") in NETWORK_ERRORS else "no_access"
+
+
+def _silence_note(prob: dict[str, Any], error: str | None) -> Any:
+    """The notification's `detail` for the same verdict."""
+    word = silence_word(prob)
+    if word in ("api_ok", "api_unknown", "down"):
+        return sysnote(f"recorder.err.{word}")
+    return _error_note(error)
 
 
 def _disk_note(ref: Any, state: str) -> Any:
@@ -240,6 +288,11 @@ class RecState:
     rec_seen: dict[int, float] = field(default_factory=dict)    # channel -> last time seen recording
     idle_since: dict[int, float] = field(default_factory=dict)  # channel -> first time seen not recording (since the last recording)
     online_at: dict[int, float] = field(default_factory=dict)   # SELF-HEAL-2660: channel -> the last reading that SAID it is connected
+    down_since: float | None = None  # RECORDER-DOWN-2641: since when it does not answer (an open alert's start, else the first failed check)
+    quiet_from: float | None = None  # ... and the first failed check THIS process saw: evidence and holds count from here
+    fails: int = 0                   # ... and how many failed in a row
+    alert: dict[str, Any] | None = None  # the open alert of before the restart this outage belongs to (`open_alerts`): it counted already
+    was_blocking: bool | None = None  # what that alert said, until this process has evidence of its own: True no video, False a warning
 
 
 STORE: dict[str, RecState] = {}
@@ -247,6 +300,8 @@ _LOCK = threading.Lock()
 _LATCH: dict[str, bool] = {}        # band conditions: key -> currently on
 _LAST_ACTIVE: dict[str, float] = {}  # key -> last time the condition was active (the recover hold)
 _CHECKED = {"at": 0.0}
+# the poller's own pass: when the next full one is due (monotonic, 0: now), how long the last one took, and the grace period it read
+_PASS = {"full_at": 0.0, "took_s": 0.0, "grace_s": THRESHOLDS["offline_after_min"][0] * 60.0}
 
 
 def reset() -> None:
@@ -256,14 +311,31 @@ def reset() -> None:
         _LATCH.clear()
         _LAST_ACTIVE.clear()
     _CHECKED["at"] = 0.0
+    _PASS.update(full_at=0.0, took_s=0.0, grace_s=THRESHOLDS["offline_after_min"][0] * 60.0)
 
 
 def record(state: RecState, *, reachable: bool, error: str | None, latency_ms: int | None, reading: HealthReading | None, now_ts: float,
            model: str | None = None, firmware: str | None = None) -> None:
     """Store one probe result (the poller; tests call it directly with a reading)."""
+    if reachable and state.down_since is not None:
+        from . import video_evidence
+
+        video_evidence.recovered(state.recorder_id)
     with _LOCK:
+        back = (state.checked_at or 0.0) - now_ts
+        if back > FUTURE_SLACK_S and state.down_since is not None:  # the wall clock went back: the outage keeps its length
+            state.down_since -= back
+            state.quiet_from = min(state.quiet_from or now_ts, now_ts)
         state.checked_at, state.reachable, state.error, state.latency_ms = now_ts, reachable, error, latency_ms
         state.model, state.firmware = model or state.model, firmware or state.firmware
+        if reachable:
+            state.down_since, state.quiet_from, state.fails, state.alert, state.was_blocking = None, None, 0, None, None
+        elif state.down_since is None:
+            state.down_since, state.quiet_from, state.fails = now_ts, now_ts, 1
+            if state.alert is not None:  # the first check since the start, and its alert is open: the same outage (Arx was restarted)
+                state.down_since, state.fails, state.was_blocking = min(state.alert["since"], now_ts), OFFLINE_MIN_CHECKS, state.alert["blocking"]
+        else:
+            state.fails += 1
         if reading is None:
             return
         state.reading, state.reading_at = reading, now_ts
@@ -306,7 +378,128 @@ def recent_online(recorder_id: str, max_age_s: float, now_ts: float | None = Non
 
 
 def fresh(state: RecState, interval_s: int, now_ts: float) -> bool:
-    return state.checked_at is not None and now_ts - state.checked_at <= STALE_PASSES * interval_s + 5
+    """The last check is recent enough to judge by. A long pass (several recorders that do not answer) is no reason to forget its own
+    readings; a check "in the future" (the wall clock went back since) is no evidence."""
+    return state.checked_at is not None and -FUTURE_SLACK_S <= now_ts - state.checked_at <= STALE_PASSES * interval_s + 5 + _PASS["took_s"]
+
+
+_WARNING_WORDS = frozenset({"recorder.err.api_ok", "recorder.err.api_unknown"})
+
+
+def open_alerts(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """recorder id -> the open alert that says it does not answer: {"since": epoch, "blocking": it said more than "its video plays" / "not
+    known"}. The durable state of an outage: `recorder.unreachable`, and `nvr.offline` for the first recorder (2.63.2 could open both)."""
+    from ..recorder_scope import PRIMARY
+
+    out: dict[str, dict[str, Any]] = {}
+    for r in conn.execute("SELECT source, subject_id, severity, first_at, origin_json, params_json FROM notifications "
+                          "WHERE source IN ('recorder.unreachable', 'nvr.offline') AND state != 'resolved'").fetchall():
+        unnamed = r["source"] == "nvr.offline"
+        try:
+            since = parse_utc(str((json.loads(r["origin_json"] or "{}") or {}).get("since") or r["first_at"])).timestamp()
+            detail = ((json.loads(r["params_json"] or "{}").get("_i18n") or {}).get("keys") or {}).get("detail")
+        except (ValueError, TypeError, AttributeError):
+            continue
+        word = detail.get("k") if isinstance(detail, dict) else None
+        blocking = unnamed or (r["severity"] != "info" and word not in _WARNING_WORDS)
+        rid = PRIMARY if unnamed else str(r["subject_id"])
+        was = out.get(rid)
+        out[rid] = {"since": min(since, was["since"]) if was else since, "blocking": blocking or bool(was and was["blocking"])}
+    return out
+
+
+def switched_off(conn: sqlite3.Connection) -> set[str]:
+    """The recorders an administrator disabled or removed: nobody reads them, so nothing is said about them."""
+    try:
+        return {str(r[0]) for r in conn.execute("SELECT id FROM recorders WHERE enabled = 0 OR removed_at IS NOT NULL").fetchall()}
+    except sqlite3.OperationalError:
+        return set()
+
+
+def _unread(conn: sqlite3.Connection, settings: Settings | None) -> tuple[set[str], set[str]]:
+    """The recorders nobody read since this process started: (those the poller is going to read, those it cannot: no connection can be
+    built for them). By the poller's own list (`_connections`)."""
+    from .recorders import registry
+
+    if settings is None or not POLLER.enabled:
+        return set(), set()
+    try:
+        ids = {str(r[0]) for r in conn.execute("SELECT id FROM recorders WHERE enabled = 1 AND removed_at IS NULL AND id <> ?", (registry.STANDALONE,)).fetchall()}
+    except sqlite3.OperationalError:
+        return set(), set()
+    with _LOCK:
+        ids = {rid for rid in ids if (st := STORE.get(rid)) is None or st.checked_at is None}
+    can = {rid for rid, _name, _adapter in _connections(conn, settings, ids)} if ids else set()
+    return can, ids - can
+
+
+def awaited(conn: sqlite3.Connection, settings: Settings | None) -> set[str]:
+    """The recorders that were not read yet since this process started: nothing is known about them, so their open rows are neither
+    resolved nor announced again."""
+    return _unread(conn, settings)[0]
+
+
+def unwatched(conn: sqlite3.Connection, settings: Settings | None) -> set[str]:
+    """The recorders nobody is going to read: switched off, or without a connection that can be built (an unreadable password). No alert
+    about them can ever end by a check, so `close_gone` closes theirs, and their state is "not known"."""
+    return switched_off(conn) | _unread(conn, settings)[1]
+
+
+def outage(conn: sqlite3.Connection, recorder_id: str, now_ts: float | None = None, settings: Settings | None = None) -> dict[str, Any] | None:
+    """RECORDER-DOWN-2641: the recorder does not answer now (the poller's fresh checks): {"since": epoch it began, "error": code, "settled":
+    it counts - `offline_after_min` passed and OFFLINE_MIN_CHECKS failed in a row, or it counted before a restart - and it is not being
+    rebooted by Arx, "seen_from": the first failed check of this process (evidence counts from here), "was_blocking": what its open alert
+    said before this process had evidence of its own (None: nothing)}. A recorder that was not read yet since the start is what its open alert says. None when it answers, no
+    fresh check says or nobody watches it (`unwatched`). Cache and the open alerts only, no device I/O."""
+    now_ts = _now_ts() if now_ts is None else now_ts
+    if recorder_id in unwatched(conn, settings):
+        return None
+    with _LOCK:
+        st = STORE.get(recorder_id)
+        st = replace(st) if st is not None else None
+    if st is None or st.checked_at is None:
+        alert = open_alerts(conn).get(recorder_id) if POLLER.enabled else None
+        if alert is None:
+            return None
+        out = {"since": alert["since"], "error": None, "settled": True, "seen_from": 0.0, "was_blocking": alert["blocking"]}
+    else:
+        if st.reachable is not False or st.down_since is None:
+            return None
+        th = thresholds(conn)
+        if not fresh(st, th["interval_s"], now_ts):
+            return None
+        out = {"since": float(st.down_since), "error": st.error, "seen_from": float(st.quiet_from or st.down_since), "was_blocking": st.was_blocking,
+               "settled": st.alert is not None or (st.fails >= OFFLINE_MIN_CHECKS and now_ts - st.down_since >= th["offline_after_min"] * 60)}
+    if out["settled"]:
+        from . import reboot_window  # BULK-REBOOT-2631: a recorder Arx is rebooting is expected to be silent
+
+        out["settled"] = reboot_window.expected(conn, dt.datetime.fromtimestamp(now_ts, dt.timezone.utc)).recorder(recorder_id) is None
+    return out
+
+
+def counts(conn: sqlite3.Connection, recorder_id: str, settings: Settings | None = None) -> bool:
+    """The recorder does not answer and that counts (`outage`)."""
+    out = outage(conn, recorder_id, settings=settings)
+    return bool(out and out["settled"])
+
+
+def last_check(conn: sqlite3.Connection, recorder_id: str, now_ts: float | None = None) -> dict[str, Any] | None:
+    """The poller's last check of this recorder while it is fresh: {"reachable", "error", "model", "firmware"}; None without one. Cache only."""
+    now_ts = _now_ts() if now_ts is None else now_ts
+    interval = thresholds(conn)["interval_s"]
+    with _LOCK:
+        st = STORE.get(recorder_id)
+        if st is None or st.reachable is None or not fresh(st, interval, now_ts):
+            return None
+        return {"reachable": st.reachable, "error": st.error, "model": st.model, "firmware": st.firmware}
+
+
+def silent(recorder_id: str) -> bool:
+    """The poller's last check found the recorder not answering (cache only): its cameras' states cannot be read now, and no alert about
+    it may end."""
+    with _LOCK:
+        st = STORE.get(recorder_id)
+        return st is not None and st.reachable is False
 
 
 def channel_evidence(recorder_id: str, channel: int, now_ts: float, interval_s: int) -> tuple[str, float | None]:
@@ -428,8 +621,9 @@ def evaluate(state: RecState, th: dict[str, Any], now_ts: float, cameras: dict[i
     sys = dict(subject_kind="system", subject_id=rid, link=LINK, origin={"recorder_id": rid})
     if not fresh(state, th["interval_s"], now_ts):
         return conds, set(SOURCES)
+    silent_since = {"since": _iso(state.down_since)} if state.down_since is not None else {}  # the outage goes on from here after a restart
     conds.append(Cond("recorder.unreachable", f"recorder.unreachable:{rid}:api", params={"name": name, "detail": _error_note(state.error)},
-                      active=state.reachable is False, **sys))
+                      active=state.reachable is False, **{**sys, "origin": {"recorder_id": rid, **silent_since}}))
     if state.reachable is False:
         return conds, set(DETAIL_SOURCES) | {"recorder.slow"}
     lim = th["latency_ms"]
@@ -515,9 +709,11 @@ def _cameras_by_recorder(conn: sqlite3.Connection) -> dict[str, dict[int, Any]]:
 
 
 def tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings | None = None) -> dict[str, dict[str, int]]:
-    """Every recorder's conditions -> `reconcile` per source. A recorder no longer monitored has no conditions, so its open
-    rows are resolved. HEALTH-WARN-2620: with `settings`, a recorder that does not answer while its video plays
-    (health_levels.recorder_problem) is a normal notice (severity info), not the policy's critical one."""
+    """Every recorder's conditions -> `reconcile` per source. A recorder no longer monitored has no conditions, so its open rows are closed
+    (without "it is back": nobody saw that); one that was not read since the start keeps them. A recorder that does not answer is
+    announced once it counts (`outage`), by the verdict the health screen shows (health_levels.recorder_problem; `settings` needed): its
+    video plays -> a normal notice (severity info), not known -> alert, no video -> the policy's critical one. A verdict that gets worse
+    while the row is open raises that row (RECORDER-DOWN-2641)."""
     from . import notify
     from .notify_policy import get_policy
     from .notify_sources import held, reconcile
@@ -525,16 +721,42 @@ def tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings | None =
     ts = now.timestamp()
     th = thresholds(conn)
     cams = _cameras_by_recorder(conn)
+    gone = close_gone(conn, settings)  # (before the states are read: it forgets them)
     with _LOCK:
         states = list(STORE.values())
     conds: list[Cond] = []
     keep: list[tuple[str, str]] = []  # (source, key prefix) whose open rows stay open (not judged this pass)
+    settled: set[str] = set()  # the `recorder.unreachable` keys of recorders whose silence counts
+    proven: set[str] = set()   # ... and whose verdict rests on evidence (_raise_open)
+    unasked: set[str] = set()  # ... and whose verdict is still what their alert said before the restart
+    unread = awaited(conn, settings)
+    keep.extend((s, f"{s}:{rid}:") for rid in unread for s in SOURCES)
+    marked = _marked_cameras(conn)
+    before = json.dumps(marked, sort_keys=True)
     for st in states:
+        if st.recorder_id in unread or st.recorder_id in gone:
+            continue
         c, unjudged = evaluate(st, th, ts, cams.get(st.recorder_id, {}))
-        if settings is not None and st.reachable is False and not _problem(settings, conn, st.recorder_id)["blocking"]:
-            c = [replace(x, severity="info") if x.source == "recorder.unreachable" else x for x in c]
+        out = outage(conn, st.recorder_id, ts, settings)
+        judged = bool(out is not None and out["settled"])
+        if judged:
+            settled.update(x.key for x in c if x.source == "recorder.unreachable")
+        prob = _problem(settings, conn, st.recorder_id) if settings is not None and st.reachable is False else None
+        if prob is not None:
+            c = [replace(x, severity=_SILENCE_SEVERITY.get(silence_word(prob)), params={**x.params, "detail": _silence_note(prob, st.error)})
+                 if x.source == "recorder.unreachable" else x for x in c]
+        if prob is None or prob["video"] in ("ok", "failed"):
+            proven.update(x.key for x in c if x.source == "recorder.unreachable")
+        if prob is not None and prob["video"] in ("ok", "failed"):
+            st.was_blocking = None  # evidence of this process: what the alert said before the restart is history
+        if st.was_blocking is not None:
+            unasked.update(x.key for x in c if x.source == "recorder.unreachable")
+        _follow_cameras(conn, st, marked, gone=judged and out is not None and _video_gone(prob, ts - out["seen_from"], th),
+                        plays=prob is not None and prob["video"] == "ok", th=th, now=now)
         conds.extend(c)
         keep.extend((s, f"{s}:{st.recorder_id}:") for s in unjudged)
+    if json.dumps(marked, sort_keys=True) != before:
+        set_setting(conn, CAMERAS_KEY, json.dumps(marked, sort_keys=True))
     # the primary NVR's "not answering" is already told by nvr.offline (its alert stream): one announcement per root cause
     primary_offline = conn.execute("SELECT 1 FROM notifications WHERE source = 'nvr.offline' AND state != 'resolved' LIMIT 1").fetchone() is not None
     recover = th["recover_s"]
@@ -561,48 +783,200 @@ def tick(conn: sqlite3.Connection, now: dt.datetime, settings: Settings | None =
             elif ts - _LAST_ACTIVE.get(c.key, -1e12) < recover:
                 active.add(c.key)  # cleared, but not for long enough to resolve (no flapping)
             sig = notify.Signal(source, c.subject_kind, c.subject_id, severity=c.severity, dedupe_key=c.key, params=c.params, origin=c.origin, link=c.link)
-            if held(c.key, c.active, hold, ts) and not (source == "recorder.unreachable" and c.subject_id == "nvr-1" and primary_offline) and not expected_down(c):
-                due[c.key] = sig
+            if not held(c.key, c.active, hold, ts) or expected_down(c):
+                continue
+            if source == "recorder.unreachable" and (c.key not in settled or (c.subject_id == "nvr-1" and primary_offline)):
+                continue
+            due[c.key] = sig
         prefixes = [p for s, p in keep if s == source]
         if prefixes:
             for (k,) in conn.execute("SELECT dedupe_key FROM notifications WHERE source = ? AND state != 'resolved'", (source,)).fetchall():
                 if any(k.startswith(p) for p in prefixes):
                     active.add(k)
+                if k.split(":")[1] in unread:
+                    _LAST_ACTIVE[k] = ts  # the first good read starts the recover hold, it does not end the alert at once
+        if source == "recorder.unreachable":
+            _raise_open(conn, {c.key: None if c.key in unasked else due.get(c.key) for c in conds if c.source == source}, proven, hold, ts)
         res[source] = reconcile(conn, source, due, active, now)
     return res
 
 
+_SILENCE_SEVERITY: dict[str, str | None] = {"api_ok": "info", "api_unknown": "alert"}  # every other word: the policy's severity
+
+
+def _raise_open(conn: sqlite3.Connection, due: dict[str, Any], proven: set[str], hold_s: int, ts: float) -> None:
+    """RECORDER-DOWN-2641: `reconcile` announces a condition once and leaves its open row as it was, so a recorder first seen with its
+    video playing (a quiet notice) stayed a quiet notice when the video went too. An open row follows the verdict (`due`: key -> the signal
+    that is due now, or None):
+    - worse: the row takes the higher severity and its recipients are told again. At once when a check found it (`proven`); a verdict
+      without evidence - the video is not known any more, the video service is down - after the policy's own hold, because a restart of
+      the video service is over within a minute;
+    - other words only (the video came back): the row's text, silently, and only on evidence - "not known" takes nothing back."""
+    from . import notify
+    from .notify_policy import get_policy, render
+    from .notify_sources import held
+
+    usual = str((get_policy(conn, "recorder.unreachable") or {}).get("severity") or "critical")
+    for key, sig in due.items():
+        row = conn.execute("SELECT severity, body FROM notifications WHERE dedupe_key = ? AND state != 'resolved'", (key,)).fetchone() if sig is not None else None
+        worse = row is not None and notify.SEVERITY_RANK[sig.severity or usual] > notify.SEVERITY_RANK[row["severity"]]
+        lasts = held(f"{key}:worse", worse, hold_s, ts)
+        if row is None:
+            continue
+        if (worse and lasts) or (key in proven and (worse or str(render(sig.source, sig.params)[1]) != row["body"])):
+            notify.emit_full(conn, sig)
+
+
+def close_quietly(conn: sqlite3.Connection, row: Any) -> None:
+    """Close an open row without "it is back" (a partner's webhook does get its `resolved`)."""
+    from . import notify
+
+    notify.emit_full(conn, notify.Signal(row["source"], row["subject_kind"], row["subject_id"], dedupe_key=row["dedupe_key"], resolve=True, params={"resolution": "superseded"}))
+
+
+def close_gone(conn: sqlite3.Connection, settings: Settings | None = None) -> set[str]:
+    """The recorders nobody watches (`unwatched`; returned): their open rows are closed without a notice, because nobody saw them answer,
+    and their last readings are forgotten now - not at the poller's next full pass, until which the same "does not answer" would open a
+    new alert at every pass of the monitor."""
+    gone = unwatched(conn, settings)
+    if gone:
+        with _LOCK:
+            for rid in gone:
+                STORE.pop(rid, None)
+        marks = ",".join("?" * len(SOURCES))
+        for r in conn.execute(f"SELECT source, subject_kind, subject_id, dedupe_key FROM notifications WHERE source IN ({marks}) AND state != 'resolved'", SOURCES).fetchall():
+            if str(r["dedupe_key"]).split(":")[1] in gone:
+                close_quietly(conn, r)
+    return gone
+
+
+def one_alert(conn: sqlite3.Connection) -> None:
+    """One outage of the first recorder, one open alert. Until 2.63.2 its silence could open both `recorder.unreachable` (by name, a quiet
+    notice while its video was taken to play) and `nvr.offline` (no name): the same people were told twice, and would be told twice that
+    it is back. The one that says more stays - the more severe, then the one somebody acknowledged, then the one with the name - and
+    the other is closed without a notice. Nobody is told again: they were."""
+    from ..recorder_scope import PRIMARY
+    from . import health_levels, notify
+    from .notify_policy import get_policy, render
+
+    rows = {r["source"]: r for r in conn.execute("SELECT * FROM notifications WHERE state != 'resolved' AND ((source = 'recorder.unreachable' AND subject_id = ?) "
+                                                 "OR source = 'nvr.offline')", (PRIMARY,)).fetchall()}
+    if len(rows) < 2:
+        return
+    live = (get_policy(conn, "recorder.unreachable") or {}).get("enabled")
+
+    def weight(r: Any) -> tuple[Any, ...]:
+        named = r["source"] == "recorder.unreachable"
+        return (bool(live) if named else True, notify.SEVERITY_RANK[r["severity"]], r["state"] == "acknowledged", named)
+
+    other, stays = sorted(rows.values(), key=weight)
+    close_quietly(conn, other)
+    if other["first_at"] < stays["first_at"]:
+        conn.execute("UPDATE notifications SET first_at = ? WHERE id = ?", (other["first_at"], stays["id"]))
+    params, name = json.loads(stays["params_json"] or "{}"), health_levels.recorder_name(conn, PRIMARY)
+    if stays["source"] == "nvr.offline" and name and params.get("name") != name:  # the same row, now by the recorder's name
+        params["name"] = name
+        ((params.get("_i18n") or {}).get("keys") or {}).pop("name", None)
+        title, body = render("nvr.offline", params)
+        conn.execute("UPDATE notifications SET params_json = ?, title = ?, body = ? WHERE id = ?", (json.dumps(params, ensure_ascii=False), title, body, stays["id"]))
+
+
+def _video_gone(prob: dict[str, Any] | None, silent_for_s: float, th: dict[str, Any]) -> bool:
+    """Whether the cameras of a recorder that counts as silent lose their `online`: its video was checked and there is none; nothing can
+    prove it (a recorder whose streams are the same service as its API) and WE saw it silent for the whole grace period; or nothing is
+    known for CAMERAS_UNPROVEN_S. A viewer cannot open an `unknown` camera, so "not known" alone takes nothing from the wall at once."""
+    if prob is None or prob["video"] == "failed":
+        return True
+    if prob["video"] == "ok":
+        return False
+    return silent_for_s >= (th["offline_after_min"] * 60 if prob["video"] == "unproven" else CAMERAS_UNPROVEN_S)
+
+
+def _marked_cameras(conn: sqlite3.Connection) -> dict[str, list[str]]:
+    """recorder id -> the cameras whose status we set to `unknown` (CAMERAS_KEY)."""
+    try:
+        stored = json.loads(get_setting(conn, CAMERAS_KEY) or "{}")
+    except (ValueError, sqlite3.Error):
+        stored = {}
+    return {str(k): [str(x) for x in v] for k, v in stored.items() if isinstance(v, list)} if isinstance(stored, dict) else {}
+
+
+def _follow_cameras(conn: sqlite3.Connection, st: RecState, marked: dict[str, list[str]], *, gone: bool, plays: bool, th: dict[str, Any], now: dt.datetime) -> None:
+    """RECORDER-DOWN-2641: `cameras.status` is written by a successful discovery only, so the cameras of a recorder that died stayed
+    `online` from the last good one. `gone` (the silence counts and its video is gone, _video_gone): its `online` cameras become `unknown`
+    - not `offline`: nothing says the cameras themselves failed, and one dead recorder is not sixteen camera alerts. Which ones is kept
+    in the database (`marked`), so they are put back as they were when its video is proven (`plays`) while its API is still silent, in
+    this process or the next. When it answers again the fresh channel reading gives the status back at once, and the next discovery
+    (asked for now) settles the rest. A camera with a stream address of its own does not depend on the recorder, and one that a discovery
+    saw online DURING the silence (the recorder answers some queries only) keeps that word until the next discovery is overdue.
+
+    No camera change has a push of its own: the walls and the kiosk read the camera list once a minute, and see it there."""
+    from . import autosync
+
+    rid, stamp = st.recorder_id, iso_utc(now)
+    if gone:
+        began = dt.datetime.fromtimestamp(st.quiet_from or now.timestamp(), dt.timezone.utc)
+        overdue = now - dt.timedelta(seconds=autosync.INTERVAL_S + 120)
+        ids = [str(r[0]) for r in conn.execute("SELECT id FROM cameras WHERE recorder_id = ? AND status = 'online' AND (last_seen_at IS NULL OR last_seen_at < ?) "
+                                               "AND id NOT IN (SELECT camera_id FROM camera_stream_sources)", (rid, max(iso_utc(began), iso_utc(overdue)))).fetchall()]
+        conn.executemany("UPDATE cameras SET status = 'unknown', updated_at = ? WHERE id = ?", [(stamp, i) for i in ids])
+        if ids or rid not in marked:
+            marked[rid] = sorted({*marked.get(rid, []), *ids})
+        return
+    if rid not in marked:
+        return
+    if st.reachable:
+        for row in conn.execute("SELECT id, channel FROM cameras WHERE recorder_id = ? AND status = 'unknown'", (rid,)).fetchall():
+            connected = channel_connected(rid, int(row["channel"]), now.timestamp(), th["interval_s"])
+            if connected is not None:
+                conn.execute("UPDATE cameras SET status = ?, updated_at = ? WHERE id = ?", ("online" if connected else "offline", stamp, row["id"]))
+        autosync.PERIODIC.last = 0.0  # the janitor's next pass runs the discovery (and the stream sync with it)
+    elif plays:
+        conn.executemany("UPDATE cameras SET status = 'online', updated_at = ? WHERE id = ? AND recorder_id = ? AND status = 'unknown'", [(stamp, i, rid) for i in marked[rid]])
+    else:
+        return
+    marked.pop(rid, None)
+
+
 # ---------------------------------------------------------------- the poller
 
-def _targets(db: Database, settings: Settings, only: str | None = None) -> list[tuple[str, str, str, Any]]:
-    """(recorder id, name, vendor, adapter) for every ready recorder, built under a short read connection (no device I/O)."""
+def _connections(conn: sqlite3.Connection, settings: Settings, only: str | Collection[str] | None = None) -> list[tuple[str, str | None, Any]]:
+    """(recorder id, its saved name, adapter) of every recorder that can be read now (or of `only` these): ready, not removed or disabled,
+    and its connection can be built. The one list of what the poller reads and of what is "not read yet" (`_unread`). No device I/O."""
     from ..recorder_scope import ready_ids
     from .recorders import registry
 
+    out: list[tuple[str, str | None, Any]] = []
+    names = {}
+    try:
+        names = {r["id"]: (r["name"], r["enabled"], r["removed_at"]) for r in conn.execute("SELECT id, name, enabled, removed_at FROM recorders").fetchall()}
+    except sqlite3.OperationalError:
+        pass
+    for rid in ready_ids(settings):
+        if only and rid not in ((only,) if isinstance(only, str) else only):
+            continue
+        meta = names.get(rid)
+        if meta and (meta[2] or meta[1] == 0):
+            continue  # removed or disabled
+        try:
+            out.append((rid, meta[0] if meta else None, registry.adapter_for(conn, settings, rid)))
+        except Exception:  # noqa: BLE001 - one connection that cannot be built never stops the others (its card says "not known")
+            log.debug("recorder %s: its connection cannot be built", rid, exc_info=True)
+    return out
+
+
+def _targets(db: Database, settings: Settings, only: str | Collection[str] | None = None) -> list[tuple[str, str, str, Any]]:
+    """(recorder id, name, vendor, adapter) for every recorder of `_connections`, built under a short read connection (no device I/O)."""
     out = []
     with db.connection(mode="read", label="recorder_health.targets") as conn:
-        names = {}
-        try:
-            names = {r["id"]: (r["name"], r["vendor"], r["enabled"], r["removed_at"]) for r in conn.execute("SELECT id, name, vendor, enabled, removed_at FROM recorders").fetchall()}
-        except sqlite3.OperationalError:
-            pass
-        for rid in ready_ids(settings):
-            if only and rid != only:
-                continue
-            meta = names.get(rid)
-            if meta and (meta[3] or meta[2] == 0):
-                continue  # removed or disabled
-            try:
-                adapter = registry.adapter_for(conn, settings, rid)
-            except ApiError:
-                continue
+        for rid, name, adapter in _connections(conn, settings, only):
             if hasattr(adapter, "health_zone"):
                 adapter.health_zone = _zone_of(conn, rid)
             if hasattr(adapter, "channel_map"):  # NN5: Frigate's synthetic channel numbers are the cameras table's
                 from .recorders import frigate_io
 
                 adapter.channel_map = frigate_io.channel_map(conn, rid)
-            out.append((rid, (meta[0] if meta else None) or rid, getattr(adapter, "vendor", ""), adapter))
+            out.append((rid, name or rid, getattr(adapter, "vendor", ""), adapter))
     return out
 
 
@@ -647,38 +1021,129 @@ def probe(rid: str, name: str, vendor: str, adapter: Any, now_ts: float | None =
     return st
 
 
-def poll_once(db: Database, settings: Settings, only: str | None = None) -> int:
+def poll_once(db: Database, settings: Settings, only: str | Collection[str] | None = None, *, video: bool = True) -> int:
     targets = _targets(db, settings, only)
+    try:
+        _recall(db, [t[0] for t in targets])
+    except sqlite3.Error:  # the readings stand; a silence then counts from its first failed check
+        log.exception("recorder health: the open alerts could not be read")
     if only is None:
         ids = {t[0] for t in targets}
         with _LOCK:
             for rid in [r for r in STORE if r not in ids]:
-                STORE.pop(rid, None)  # removed / disabled: its rows resolve at the next tick
+                STORE.pop(rid, None)  # removed, disabled, no connection: `close_gone` closes its rows
     for rid, name, vendor, adapter in targets:
         try:
             probe(rid, name, vendor, adapter)
         except Exception:  # noqa: BLE001 - one recorder never stops the others
             log.exception("recorder health probe %s failed", rid)
+    if video:
+        try:
+            _check_video(db, settings, [t[0] for t in targets])
+        except Exception:  # noqa: BLE001 - the evidence is missing, the readings stand
+            log.exception("recorder video check failed")
     return len(targets)
 
 
+def _recall(db: Database, ids: list[str]) -> None:
+    """What the open alerts say about the recorders that were not read yet since the start: when one of them fails its first check, that is
+    the outage the alert is about (`record`). Only those: an alert can also be open while the recorder answers (its alert stream alone is
+    down), and then a silence of two minutes is a new one, with its grace period."""
+    with db.connection(mode="read", label="recorder_health.alerts") as conn:
+        alerts = open_alerts(conn)
+    for rid in ids:
+        st = state_of(rid)
+        if st.checked_at is None:
+            st.alert = alerts.get(rid)
+
+
+def _check_video(db: Database, settings: Settings, ids: list[str]) -> None:
+    """RECORDER-DOWN-2641: does the video of the recorders whose API is silent play? After the probes, so a dead recorder never delays the
+    reading of the others; no database connection during the requests (services/video_evidence.check)."""
+    from ..capabilities import go2rtc_url
+    from . import go2rtc, media_reach, video_evidence
+
+    with _LOCK:
+        quiet = [rid for rid in ids if (st := STORE.get(rid)) is not None and st.reachable is False and st.fails >= VIDEO_CHECK_AFTER]
+        answering = [rid for rid, st in STORE.items() if st.reachable]
+    quiet = sorted((rid for rid in quiet if video_evidence.check_due(rid)), key=video_evidence.last_checked)
+    if not quiet or not go2rtc_url(settings) or media_reach.REACH.unreachable(settings):
+        return
+    streams: dict[str, list[str]] = {}
+    with db.connection(mode="read", label="recorder_health.video") as conn:
+        for rid in quiet:
+            # a camera already known to be off proves nothing; one with a stream address of its own is not the recorder's video
+            rows = conn.execute("SELECT channel FROM cameras WHERE recorder_id = ? AND enabled = 1 AND status <> 'offline' "
+                                "AND id NOT IN (SELECT camera_id FROM camera_stream_sources) ORDER BY channel", (rid,)).fetchall()
+            streams[rid] = [go2rtc.stream_name(rid, int(r["channel"]), "sub") for r in rows]
+        # a camera of every recorder that answers, then a second one of each: is it the video service that gives no picture?
+        rows = conn.execute("SELECT recorder_id, channel, ROW_NUMBER() OVER (PARTITION BY recorder_id ORDER BY last_seen_at DESC, channel) AS n FROM cameras WHERE enabled = 1 "
+                            "AND status = 'online' AND id NOT IN (SELECT camera_id FROM camera_stream_sources) ORDER BY n, recorder_id LIMIT 2000").fetchall()
+        reference = [go2rtc.stream_name(str(r["recorder_id"]), int(r["channel"]), "sub") for r in rows if r["n"] <= 2 and str(r["recorder_id"]) in answering]
+    until = time.monotonic() + VIDEO_BUDGET_S
+    for rid in quiet:
+        if time.monotonic() >= until:
+            break  # the next pass takes the rest (the one that waited longest goes first)
+        word = video_evidence.check(settings, rid, streams[rid], reference=reference, until=until)
+        st = state_of(rid)
+        if st.was_blocking is False and word == "unknown":
+            st.was_blocking = None  # it was asked and nothing confirms the old "its video plays": the usual rule judges again
+        log.info("recorder %s does not answer; a picture from its streams: %s", rid, word)
+
+
 def check_now(db: Database, settings: Settings) -> bool:
-    """The health screen's "check now": one pass, at most every CHECK_NOW_MIN_S. False when skipped."""
+    """The health screen's "check now": one pass over the recorders, at most every CHECK_NOW_MIN_S. False when skipped. Without the video
+    checks: a person waits for this request, and they can take a minute (the poller makes them)."""
     if time.monotonic() - _CHECKED["at"] < CHECK_NOW_MIN_S and _CHECKED["at"]:
         return False
     _CHECKED["at"] = time.monotonic()
-    poll_once(db, settings)
+    poll_once(db, settings, video=False)
     return True
 
 
 def _pass_interval(db: Database, settings: Settings) -> float:
     with db.connection(mode="read", label="recorder_health.interval") as conn:
-        return thresholds(conn)["interval_s"]
+        th = thresholds(conn)
+    _PASS["grace_s"] = th["offline_after_min"] * 60.0
+    return th["interval_s"]
+
+
+def _undecided() -> list[str]:
+    """The recorders that failed a check and whose silence is not judged yet: it does not count so far, or its video check waits for the
+    second one. A long `interval_s` must not stretch the configured minutes to three intervals."""
+    from . import video_evidence
+
+    now_ts = _now_ts()
+    with _LOCK:
+        down = [(rid, st.alert is None and (st.fails < OFFLINE_MIN_CHECKS or now_ts - (st.down_since or now_ts) < _PASS["grace_s"]))
+                for rid, st in STORE.items() if st.reachable is False]
+    return [rid for rid, early in down if early or video_evidence.pending(rid)]
+
+
+def _pass(db: Database, settings: Settings) -> None:
+    """One turn of the poller: every recorder when the interval is over, else only the undecided ones."""
+    if _PASS["full_at"] and time.monotonic() < _PASS["full_at"] - 0.5:
+        early = _undecided()
+        if early:
+            poll_once(db, settings, only=early)
+        return
+    t0 = time.monotonic()
+    poll_once(db, settings)
+    _PASS.update(full_at=0.0, took_s=time.monotonic() - t0)
+
+
+def _wait_after(interval: float) -> float:
+    """The wait after a turn: to the next full pass, or RECHECK_S while a recorder is undecided."""
+    now = time.monotonic()
+    if not _PASS["full_at"]:
+        _PASS["full_at"] = now + interval
+    left = max(1.0, _PASS["full_at"] - now)
+    return min(left, RECHECK_S) if _undecided() else left
 
 
 # CR-HEALTH-POLLERS: the shared thread shape (services/poller.py); name, switch, first wait and pass are as they were
 POLLER = PeriodicWorker(name="recorder-health", env_flag="SW_RECORDER_HEALTH", first_delay=15.0,
-                        tick=lambda db, settings: poll_once(db, settings), interval=_pass_interval,
+                        tick=lambda db, settings: _pass(db, settings), interval=_pass_interval, wait_after=_wait_after,
                         default_interval=THRESHOLDS["interval_s"][0], log=log, what="recorder health")
 
 
@@ -690,7 +1155,9 @@ def _section(state: str, **kw: Any) -> dict[str, Any]:
 
 def view(conn: sqlite3.Connection, settings: Settings, now_ts: float | None = None) -> list[dict[str, Any]]:
     """One entry per monitored recorder for GET /recorder-health. Section states: ok | warn | error | unknown | off (the vendor
-    does not report it). Names only, never an address."""
+    does not report it). Names only, never an address. A recorder with cameras that nobody can read (no connection can be built for it)
+    is listed too, as not known."""
+    from ..mode import is_ha_only
     from ..recorder_scope import ready_ids
 
     now_ts = now_ts or _now_ts()
@@ -702,7 +1169,10 @@ def view(conn: sqlite3.Connection, settings: Settings, now_ts: float | None = No
         names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM recorders WHERE removed_at IS NULL").fetchall()}
     except sqlite3.OperationalError:
         names = {}
-    ids = [rid for rid in ready_ids(settings)] + [rid for rid in states if rid not in ready_ids(settings)]
+    off = switched_off(conn)
+    ids = [rid for rid in ready_ids(settings)] + [rid for rid in states if rid not in ready_ids(settings) and rid not in off]
+    if not is_ha_only(settings):
+        ids += [rid for rid in sorted(_unread(conn, settings)[1]) if rid not in ids and rid in cams]
     out = []
     for rid in ids:
         st = states.get(rid)
@@ -746,7 +1216,7 @@ def _problem(settings: Settings, conn: sqlite3.Connection, recorder_id: str) -> 
     try:
         return health_levels.recorder_problem(settings, conn, recorder_id)
     except Exception:  # noqa: BLE001 - the screen never fails because of it; unknown = as before (an error)
-        return {"blocking": True, "video": "unknown"}
+        return {"blocking": True, "video": "unknown", "settled": False, "since": None, "error": None}
 
 
 _iso = iso_from_epoch_or_none  # CR-TIMEUTIL-2436 (04:F14): the shared helper under this module's name, same text
@@ -758,11 +1228,13 @@ def _recorder_view(st: RecState, th: dict[str, Any], now_ts: float, cams: dict[i
     if not is_fresh:
         api = _section("unknown", latency_ms=None, error=None)
     elif st.reachable is False and prob is not None and not prob["blocking"]:
-        # HEALTH-WARN-2620 (owner 10.12): the API does not answer, the video plays (or is expected to) - a warning that says so
-        api = _section("warn", latency_ms=None, error=st.error, text=t(f"recorder_health.api_degraded_{prob['video']}"), degraded=True,
+        # HEALTH-WARN-2620 (owner 10.12): the API does not answer, its video plays or is not judged yet - a warning that says which
+        api = _section("warn", latency_ms=None, error=st.error, text=silence_text("recorder_health", prob), degraded=True, since=_iso(st.down_since),
                        **({"action": act} if (act := error_action(st.error, st.vendor)) else {}))
     elif st.reachable is False:
-        api = _section("error", latency_ms=None, error=st.error, text=error_text(st.error),
+        down = prob is not None and silence_word(prob) == "down"
+        api = _section("error", latency_ms=None, error=st.error, text=silence_text("recorder_health", prob) if down else error_text(st.error),
+                       since=_iso(st.down_since), **({"down": True} if down else {}),
                        **({"action": act} if (act := error_action(st.error, st.vendor)) else {}))
     else:
         slow = (st.latency_ms or 0) > th["latency_ms"]
@@ -839,10 +1311,12 @@ EVENT_TEXTS = {
     # SEC-2590-FIXES finding 2: the push listener refused connections for load (too many at once, or too fast) in the last minutes
     "push_limited": ("שרת ההתראות דחה חיבורים בגלל עומס בדקות האחרונות; ייתכן שהתראות מהמקליט לא התקבלו",
                      "The alarm server refused connections because of load in the last few minutes; alarms from the recorder may not have arrived"),
-    # HEALTH-WARN-2620: the recorder's API does not answer while its video plays (ok) or is expected to (unknown)
-    "api_degraded_ok": ("המקליט לא עונה לשאילתות – וידאו חי והקלטות עובדים כרגיל", "The recorder does not answer queries – live video and recordings work as usual"),
-    "api_degraded_unknown": ("המקליט לא עונה לשאילתות – וידאו חי והקלטות אמורים להמשיך לעבוד",
-                             "The recorder does not answer queries – live video and recordings should keep working"),
+    # RECORDER-DOWN-2641: a recorder whose API does not answer (silence_word) - never a word about recordings nobody can check
+    "api_ok": ("המקליט לא עונה לשאילתות, אבל הווידאו החי שלו נבדק ופועל. אם הוא מקליט יהיה אפשר לדעת רק כשיחזור לענות",
+               "The recorder does not answer queries, but its live video was checked and plays. Whether it is recording can be known only when it answers again"),
+    "api_unknown": ("המקליט לא עונה לשאילתות. עדיין לא ידוע אם הווידאו שלו פועל", "The recorder does not answer queries. It is not known yet whether its video works"),
+    "down": ("המקליט מנותק: אין ממנו וידאו חי, וייתכן שהוא לא מקליט. יש לבדוק באתר את החשמל ואת הרשת",
+             "The recorder is disconnected: no live video from it, and it may not be recording. Check its power and network on site"),
 }
 register_texts("recorder_health", EVENT_TEXTS)
 PUSH_SILENT = "push_silent"  # = services/recorders/provision_events.PUSH_SILENT
@@ -871,4 +1345,4 @@ def events_section(recorder_id: str) -> dict[str, Any] | None:
     return _section("ok", mode="push", error=None, last_message_age_s=age, limited=limited)
 
 
-register_reset(__name__, ("STORE", "_LATCH", "_LAST_ACTIVE", "_CHECKED"), reset)  # CR-BE-COMPLEXITY-B-2450: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("STORE", "_LATCH", "_LAST_ACTIVE", "_CHECKED", "_PASS"), reset)  # CR-BE-COMPLEXITY-B-2450: module-level tables (tests/test_singletons_registered.py)

@@ -77,7 +77,8 @@ def test_a_push_recorder_that_is_down_names_its_recorder_too(settings, api_down)
     _cameras(db, 2)
     items = {i["id"]: i for i in _summary(s, db)["items"]}
     assert items["nvr_push"]["recorder_id"] == "nvr-1" and items["nvr_push"]["recorder_name"] == "NVR"  # the name the fixture saved
-    assert "recorder_id" not in items["nvr_api"] and "recorder_id" not in items["discovery"]
+    assert items["nvr_api"]["recorder_id"] == "nvr-1" and items["nvr_api"]["recorder_name"] == "NVR"  # RECORDER-DOWN-2641: named too
+    assert "recorder_id" not in items["discovery"]
 
 
 def test_the_alarm_channel_card_names_its_recorder_when_it_shows_the_help(settings, api_down):
