@@ -28,9 +28,10 @@ interface Server {
 
 async function serve(page: Page, o: Partial<Server> = {}): Promise<Server> {
   const st: Server = { cams: 4, kiosk: true, offline: [], video: true, healthy: true, ...o };
-  await fakeDecodeMedia(page, 99, START);
-  waitForAnswers(page);
+  // before the fake media: its live sockets are then the page's own, not ones that go through the test and back (late on a busy machine)
   await page.routeWebSocket(/\/api\/v1\/(me|ha)\/ws/, () => {});
+  await fakeDecodeMedia(page, 99, START);
+  await waitForAnswers(page);
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1\//, '');
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });

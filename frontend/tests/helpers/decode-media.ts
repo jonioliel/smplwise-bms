@@ -1,4 +1,4 @@
-import type { Page, Request } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 // KIOSK-WALL-2641: a fake media stack for a wall's decode shortage, driven by the page's clock (page.clock): hours of rotation pass in
 // seconds and the counters follow. The decoding CAPACITY is a number (`setCapacity`): while more peer connections play than that, every
@@ -232,25 +232,37 @@ export const setSilent = (page: Page, ids: string[], how: 'refused' | 'mute' = '
 /** How many live sockets were opened for a camera so far (each one that reaches the server is a live session there). */
 export const asked = (page: Page, id: string): Promise<number> => page.evaluate((v) => (window as unknown as { __asked: Record<string, number> }).__asked[v] ?? 0, id);
 
-const unanswered = new WeakMap<Page, Set<Request>>();
+const answered = new WeakSet<Page>();
 
-/** WALL-FOLLOWUPS-2660: from now on the page's time waits for the mocked answers (`pass`). Without it a busy machine answers a read only after
- * the client gave it up in the page's own time, and a wall that reads its list once a minute never gets it. */
-export function waitForAnswers(page: Page): void {
-  const open = new Set<Request>();
-  unanswered.set(page, open);
-  page.on('request', (r) => r.resourceType() === 'fetch' && open.add(r));
-  page.on('requestfinished', (r) => open.delete(r));
-  page.on('requestfailed', (r) => open.delete(r));
+/** WALL-FOLLOWUPS-2660: from now on the page's time waits for the mocked answers (`pass`). On a busy machine minutes of the page's time pass
+ * before an answer arrives: the client gives the read up, the kiosk takes the server for lost and starts everything again. Counted in the
+ * page itself: the requests a test hears of may be late too. Before the first `goto`. */
+export async function waitForAnswers(page: Page): Promise<void> {
+  answered.add(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { __reads: number };
+    const real = window.fetch;
+    w.__reads = 0;
+    window.fetch = async (...a) => {
+      w.__reads += 1;
+      try {
+        const res = await real(...a);
+        await res.clone().arrayBuffer();
+        return res;
+      } finally {
+        w.__reads -= 1;
+      }
+    };
+  });
 }
 
 /** The page's time passes, `step` of it at a time; between two steps the browser gets a moment of its own (a video element starts in
  * real time, a mocked answer arrives). */
 export async function pass(page: Page, ms: number, step = 1000): Promise<void> {
-  const open = unanswered.get(page);
   for (let left = ms; left > 0; left -= step) {
     await page.clock.runFor(Math.min(step, left));
-    for (let i = 0; open?.size && i < 200; i++) await new Promise((go) => setTimeout(go, 10));
+    if (!answered.has(page)) continue;
+    for (let i = 0; i < 1000 && (await page.evaluate(() => (window as unknown as { __reads?: number }).__reads)); i++) await new Promise((go) => setTimeout(go, 10));
   }
 }
 
