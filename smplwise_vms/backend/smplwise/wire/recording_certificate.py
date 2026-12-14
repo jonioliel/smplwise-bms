@@ -23,6 +23,7 @@ class RecordingCertificateListTotals(ExactModel):
     unknown_days: int
     not_checked_days: int
     clean: bool
+    events_days: int | None  # PROOF-FIX-2641: camera-days with only the events check (null: some, not counted by the version that issued it)
 
 
 class RecordingCertificateEntry(ExactModel):
@@ -94,6 +95,8 @@ class RecordingCertificateTotals(ExactModel):
     clean: bool
     target_min: int
     target_max: int
+    events_days: int | None = None  # PROOF-FIX-2641; absent in a certificate issued before 2.64.1
+    filling_days: int | None = None
 
 
 class RecordingCertificateRecorder(ExactModel):
@@ -155,6 +158,8 @@ class RecordingCertificateCamera(ExactModel):
     oldest_checked_day: str | None
     ok_pct: str
     marks: str
+    days_events: int | None = None  # PROOF-FIX-2641: nights with only the events check; absent in a certificate issued before 2.64.1
+    days_filling: int | None = None
 
 
 class RecordingCertificateModel(ExactModel):

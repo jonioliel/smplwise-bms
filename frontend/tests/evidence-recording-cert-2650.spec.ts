@@ -53,13 +53,13 @@ function camera(i: number): Obj {
     days_below: count('B'), days_unknown: count('U'), days_not_checked: count('N'), recorded_s: ok * 86400, gap_s: gaps.reduce((a, g) => a + (g.s as number), 0),
     gaps_count: gaps.length, gaps_capped: false, longest_gap_s: Math.max(0, ...gaps.map((g) => g.s as number)), gaps, gaps_more: 0, target_days: 14,
     days_kept_last: i === 2 ? 12.1 : 21.3, days_kept_min: i === 2 ? 11.6 : 20.1, oldest_at: '2026-11-09T22:00:00Z', oldest_local: '2026-11-10', oldest_checked_day: '2026-11-30',
-    ok_pct: (Math.floor((ok * 1000) / ins) / 10).toFixed(1), marks,
+    ok_pct: (Math.floor((ok * 1000) / ins) / 10).toFixed(1), marks, days_events: i === 1 ? ok : 0, days_filling: 0, // PROOF-FIX-2641: c1 records on events
   };
 }
 
 const CAMS = NAMES.map((_, i) => camera(i));
 const sum = (k: string) => CAMS.reduce((a, c) => a + (c[k] as number), 0);
-const TOT = { cameras: CAMS.length, camera_days: sum('days_in_service'), ok_days: sum('days_ok'), gaps: sum('gaps_count'), gap_s: sum('gap_s'), below_days: sum('days_below'), unknown_days: sum('days_unknown'), not_checked_days: sum('days_not_checked') };
+const TOT = { cameras: CAMS.length, camera_days: sum('days_in_service'), ok_days: sum('days_ok'), gaps: sum('gaps_count'), gap_s: sum('gap_s'), below_days: sum('days_below'), unknown_days: sum('days_unknown'), not_checked_days: sum('days_not_checked'), events_days: sum('days_events') };
 const PCT = (Math.floor((TOT.ok_days * 1000) / TOT.camera_days) / 10).toFixed(1);
 const LIST_TOTALS = { ...TOT, ok_pct: PCT, clean: false };
 
@@ -68,10 +68,10 @@ const entry = (id: string, month: string, over: Obj = {}): Obj => ({
   issued_by: null, code: '7K3M-Q9XP-2D4F-8HJT', kid: '1a2b3c4d5e6f7a8b', newest: true, valid: true, problem: null, totals: LIST_TOTALS, ...over,
 });
 const HISTORY: Obj[] = [
-  entry('a000000000000001', '2026-12', { first_day: '2026-12-01', last_day: '2026-12-12', complete: false, trigger: 'manual', issued_by: 'מנהל', issued_at: '2026-12-13T08:10:00Z', code: 'Q2W8-JN4R-6TZB-1MXA', totals: { ...LIST_TOTALS, camera_days: 108, ok_days: 108, gaps: 0, gap_s: 0, below_days: 0, unknown_days: 0, not_checked_days: 0, ok_pct: '100.0', clean: true } }),
+  entry('a000000000000001', '2026-12', { first_day: '2026-12-01', last_day: '2026-12-12', complete: false, trigger: 'manual', issued_by: 'מנהל', issued_at: '2026-12-13T08:10:00Z', code: 'Q2W8-JN4R-6TZB-1MXA', totals: { ...LIST_TOTALS, camera_days: 108, ok_days: 108, gaps: 0, gap_s: 0, below_days: 0, unknown_days: 0, not_checked_days: 0, events_days: 0, ok_pct: '100.0', clean: true } }),
   entry('a000000000000002', '2026-11'),
-  entry('a000000000000003', '2026-11', { newest: false, trigger: 'manual', issued_by: 'מנהל', issued_at: '2026-12-01T03:00:00Z', code: 'H6C3-0PVE-K8S2-RD5N', totals: { ...LIST_TOTALS, not_checked_days: 5 } }),
-  entry('a000000000000004', '2026-10', { last_day: '2026-10-31', code: 'M1N9-7XQK-3VBT-J2PF', totals: { ...LIST_TOTALS, ok_pct: '99.6', gaps: 1, not_checked_days: 0 } }),
+  entry('a000000000000003', '2026-11', { newest: false, trigger: 'manual', issued_by: 'מנהל', issued_at: '2026-12-01T03:00:00Z', code: 'H6C3-0PVE-K8S2-RD5N', totals: { ...LIST_TOTALS, gaps: 0, gap_s: 0, not_checked_days: 5 } }),
+  entry('a000000000000004', '2026-10', { last_day: '2026-10-31', code: 'M1N9-7XQK-3VBT-J2PF', totals: { ...LIST_TOTALS, ok_pct: '99.6', gaps: 1, not_checked_days: 0, events_days: null } }), // issued by 2.64.0: not counted
   // a stored row changed after it was issued: the server's integrity check fails it, so no numbers and no PDF (review 13.12 H2)
   entry('a000000000000005', '2026-09', { last_day: '2026-09-30', code: 'T4KD-8W2N-PQ6R-0ZB3', valid: false, problem: 'model_changed', totals: null }),
 ];
@@ -251,6 +251,14 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     await expect(card.locator('[data-rc-row="a000000000000003"] [data-rc-replaced]')).toHaveAttribute('label', 'יש תעודה חדשה יותר');
     await expect(card.locator('[data-rc-row="a000000000000003"] [data-rc-notchecked]')).toHaveText('5 ימים לא נבדקו');
     await expect(card.locator('[data-rc-row="a000000000000002"] [data-rc-gaps]')).toHaveText(`${TOT.gaps} חורים`);
+    // PROOF-FIX-2641: "no gaps" is said only when every night was checked for gaps within the day
+    const weak = (id: string) => card.locator(`[data-rc-row="${id}"] [data-rc-weak]`);
+    await expect(card.locator('[data-rc-row="a000000000000001"] [data-rc-gaps]')).toHaveText('בלי חורים');
+    await expect(weak('a000000000000001')).toHaveCount(0);
+    await expect(weak('a000000000000002')).toHaveText(`ב־${TOT.events_days} ימי מצלמה לא נבדקו חורים בתוך היום`);
+    await expect(card.locator('[data-rc-row="a000000000000003"] [data-rc-gaps]')).toHaveCount(0);
+    await expect(weak('a000000000000003')).toHaveText(`ב־${TOT.events_days} ימי מצלמה לא נבדקו חורים בתוך היום`);
+    await expect(weak('a000000000000004')).toHaveText('בחלק מהימים לא נבדקו חורים בתוך היום');
     // the label and the code never part at a line end (one box), the code an LTR isolate
     expect(await card.locator('[data-rc-row="a000000000000002"] [data-rc-code]').evaluate((e) => e.parentElement!.getClientRects().length)).toBe(1);
     await expect(card.locator('[data-rc-row="a000000000000002"] [data-rc-code]')).toHaveText('7K3M-Q9XP-2D4F-8HJT');
@@ -279,6 +287,7 @@ test.describe('RECORDING-CERT-2650 the signed monthly recording certificates', (
     expect(await dlg.locator('[data-rc-detail-code]').evaluate((e) => e.parentElement!.getClientRects().length)).toBe(1);
     await expect(dlg.locator('[data-rc-sig]')).toContainText('1a2b3c4d5e6f7a8b');
     await expect(dlg.locator('[data-rc-excluded]')).toHaveText('הוחרגו מהבדיקה: מצלמת בדיקה');
+    await expect(dlg.locator('[data-rc-weak-note]')).toHaveText(`ב־${TOT.events_days} ימי מצלמה לא נבדקו חורים בתוך היום (הקלטה לפי אירועים).`);
     const cams = dlg.locator('[data-rc-camera]');
     const toPage = (n: number) =>
       dlg.locator('[data-rc-cam-pager]').evaluate((el, pg) => el.dispatchEvent(new CustomEvent('page-change', { detail: { page: pg }, bubbles: true, composed: true })), n);

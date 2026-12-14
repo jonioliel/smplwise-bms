@@ -78,6 +78,7 @@ LABELS_EXTRA: dict[str, dict[str, str]] = {
         "availability": "זמינות", "up_cameras": "מצלמות", "up_recorders": "מקליטים", "up_full": "בזמינות מלאה", "up_avg": "זמינות ממוצעת",
         "up_outages": "הפסקות", "up_down": "זמן השבתה", "up_lowest": "הזמינות הנמוכה ביותר", "recorder_name": "מקליט",
         "up_all_full": "כל המצלמות והמקליטים היו זמינים לאורך כל החודש.",
+        "up_all_full_from": "כל המצלמות והמקליטים היו זמינים מאז תחילת המדידה, {d}.",
         "up_note": "נמדד לפי התראות הניתוק של המערכת: הפסקה קצרה מזמן ההמתנה של ההתראה (שתי דקות כברירת מחדל) לא נספרת, והפסקה שהתחילה והסתיימה בזמן שהמערכת לא פעלה לא נראית.",
         "s_uptime": "{p} זמינות מצלמות · {n} הפסקות",
         "up_from": "נמדד מ־{d}",
@@ -87,6 +88,7 @@ LABELS_EXTRA: dict[str, dict[str, str]] = {
         # the cover, the contents and the reasons a section was left out
         "cover_period": "תקופת הדוח", "cover_prepared": "הופק", "contents": "בדוח הזה", "omitted_title": "לא נכללו בדוח", "nothing_title": "אין מה לדווח החודש",
         "why_not_permitted": "אין הרשאה לפרק הזה", "why_module_off": "המודול כבוי באתר", "why_switch_off": "הפרק כבוי בהגדרות",
+        "why_no_night": "לא נבדק אף לילה בחודש הזה",
         "why_no_data": "לא היו נתונים בחודש הזה", "page_of": "עמוד {n} מתוך {total}", "highlights": "עיקרי החודש",
         "daily_kwh": "צריכה יומית (קוט״ש)", "avg_line": "הקו המקווקו: הממוצע היומי", "no_camera_faults": "לא היו תקלות מצלמה או מקליט בחודש הזה.",
         "temp_all_fine": "כל היחידות נשארו בטווח לאורך החודש.",
@@ -109,6 +111,7 @@ LABELS_EXTRA: dict[str, dict[str, str]] = {
         "availability": "Availability", "up_cameras": "Cameras", "up_recorders": "Recorders", "up_full": "Fully available", "up_avg": "Average availability",
         "up_outages": "Outages", "up_down": "Down time", "up_lowest": "Lowest availability", "recorder_name": "Recorder",
         "up_all_full": "Every camera and recorder was available for the whole month.",
+        "up_all_full_from": "Every camera and recorder was available since the measurement began, {d}.",
         "up_note": "Measured from the system's disconnection alerts: a break shorter than the alert's waiting time (two minutes by default) is "
                    "not counted, and a break that began and ended while Arx was not running is not seen.",
         "s_uptime": "{p} camera availability · {n} outages",
@@ -118,6 +121,7 @@ LABELS_EXTRA: dict[str, dict[str, str]] = {
         "cost_split_scaled": "Split by kind (in proportion to the approved amount)",
         "cover_period": "Report period", "cover_prepared": "Generated", "contents": "In this report", "omitted_title": "Not included in this report", "nothing_title": "Nothing to report this month",
         "why_not_permitted": "No permission for this section", "why_module_off": "The module is off at this site", "why_switch_off": "The section is off in the settings",
+        "why_no_night": "No night was checked this month",
         "why_no_data": "There was no data this month", "page_of": "Page {n} of {total}", "highlights": "The month at a glance",
         "daily_kwh": "Daily consumption (kWh)", "avg_line": "Dashed line: the daily average", "no_camera_faults": "There were no camera or recorder faults this month.",
         "temp_all_fine": "Every unit stayed within its range for the whole month.",
@@ -410,6 +414,14 @@ def measured_note(d: dict[str, Any], lang: str) -> str:
     return LABELS_EXTRA[lang]["up_from"].format(d=_day(d["measured_from"])) if d.get("measured_from") else ""
 
 
+def all_up_text(d: dict[str, Any], lang: str) -> str:
+    """The line of a month without an outage. PROOF-FIX-2641 (D13): "the whole month" only when the whole month was measured."""
+    from .building_report import _day
+
+    L = LABELS_EXTRA[lang]
+    return L["up_all_full_from"].format(d=_day(d["measured_from"])) if d.get("measured_from") else L["up_all_full"]
+
+
 def pct_text(v: float | None) -> str:
     """99.5 -> '99.5%', 100.0 -> '100%', None -> '—'."""
     if v is None:
@@ -447,7 +459,8 @@ def has_data(section: str, d: dict[str, Any]) -> bool:
     if section == "waste":  # something is watched (a device of the checked kinds or a meter): shown, "nothing wasted" is news
         return d["minutes"]["empty_room"] + d["minutes"]["after_hours"] + d["anomalies"] > 0 or bool(d.get("judged")) or bool(d.get("meters_judged"))
     if section == "recording":  # RECORDING-PROOF-2640 (2.64.0 train merge, this row's note 7): no camera or no checked night -> `no_data`
-        return bool(d.get("cameras")) and bool((d.get("totals") or {}).get("days"))
+        # PROOF-FIX-2641 (D7): a checked NIGHT - `totals.days` are the calendar days of the month, also when the check never ran in it
+        return any(c.get("days_checked") for c in d.get("cameras") or [])
     return True  # a section this module does not know (another branch's) keeps its own empty handling
 
 

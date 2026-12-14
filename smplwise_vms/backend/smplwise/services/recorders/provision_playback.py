@@ -193,7 +193,8 @@ def snapshot_document(at: dt.datetime, length_s: int = 10) -> str:
 
 
 def kind_of(rec_type: str) -> str:
-    return KIND_BY_RECTYPE.get((rec_type or "").strip().lower(), "unknown" if not rec_type else "event")
+    """PROOF-FIX-2641: a type that is not in the map is `unknown`, never an event (the rule of services/recordings._kind)."""
+    return KIND_BY_RECTYPE.get((rec_type or "").strip().lower(), "unknown")
 
 
 # ------------------------------------------------------------------------------------------------ results

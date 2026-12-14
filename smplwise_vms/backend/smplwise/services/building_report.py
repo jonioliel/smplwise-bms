@@ -56,7 +56,9 @@ LABELS: dict[str, dict[str, str]] = {
            "rec_clean": "כל המצלמות הוקלטו בלי חורים ונשמרו לפי היעד בכל לילות החודש.",
            "rec_note": "ימי שמירה: עד כמה אחורה המקליט שומר הקלטות, נמדד בכל לילה. חור: הפסקה בהקלטה ארוכה מ־{m} דקות במצלמה שמקליטה ברציפות, "
                        "או יום שלם בלי הקלטה. לילה לא ידוע: המקליט לא ענה או ענה חלקית - הוא לא נחשב תקין.",
-           "s_recording": "{n} מצלמות · {g} חורים · {b} מתחת ליעד"},
+           "rec_events": "ב־{n} לילות של מצלמות שמקליטות לפי אירועים נבדק רק שלא היה יום שלם בלי הקלטה, ולא חורים בתוך היום.",
+           "rec_filling": "{n} מצלמות במקליט שעדיין מתמלא: הוא חדש ויש מקום בדיסק, ולכן הוא שומר פחות ימים מהיעד.",
+           "s_recording": "{n} מצלמות · {g} חורים · {b} מתחת ליעד", "s_rec_unknown": "{n} לילות לא ידועים"},
     "en": {"title": "Monthly building report", "month": "Month", "generated": "Generated", "digest": "Content digest", "zone": "Time zone", "site": "SmplWise Arx",
            "summary": "Summary", "tickets": "Service requests", "energy": "Electricity", "elevators": "Elevators", "generator": "Generator", "temperature": "Temperatures",
            "doors": "Unexplained door openings", "cameras": "Camera and recording health", "waste": "Energy consumption",
@@ -82,7 +84,9 @@ LABELS: dict[str, dict[str, str]] = {
            "rec_note": "Days kept: how far back the recorder keeps recordings, measured every night. Gap: a break in recording longer than {m} minutes "
                        "on a camera that records continuously, or a whole day without recording. Unknown night: the recorder did not answer or answered "
                        "in part - it does not count as fine.",
-           "s_recording": "{n} cameras · {g} gaps · {b} below the target"},
+           "rec_events": "On {n} nights of cameras that record on events only a whole day without recording was checked, not gaps within the day.",
+           "rec_filling": "{n} cameras on a recorder that is still filling: it is new and has room on its disk, so it keeps fewer days than the target.",
+           "s_recording": "{n} cameras · {g} gaps · {b} below the target", "s_rec_unknown": "{n} unknown nights"},
 }
 for _lang, _words in LABELS_EXTRA.items():  # MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections, the cover and the reasons (services/building_report_extra.py)
     LABELS[_lang].update(_words)
@@ -426,7 +430,7 @@ def summary(data: dict[str, Any], lang: str) -> list[dict[str, str]]:
         elif s == "cameras":
             t = L["s_cameras"].format(n=d["events"], m=d["minutes"])
         elif s == "recording":
-            t = L["s_recording"].format(n=d["totals"]["cameras"], g=d["totals"]["gaps"], b=d["totals"]["below"])
+            t = recording_text(d, lang)
         elif s in extra.EXTRA_SECTIONS:  # MONTHLY-REPORT-EMAIL-2650
             t = extra.summary_text(s, d, lang, dur_text)
         elif s == "waste":
@@ -551,6 +555,19 @@ def _kept_text(c: dict[str, Any]) -> str:
     return f'{_num(lo)} / {_num(last)}'
 
 
+def recording_text(d: dict[str, Any], lang: str) -> str:
+    """The recording section in one line. PROOF-FIX-2641: "0 gaps" of a month that was checked in part never stands without the unknown nights."""
+    L, t = LABELS[lang], d["totals"]
+    out = L["s_recording"].format(n=t["cameras"], g=t["gaps"], b=t["below"])
+    return f'{out} · {L["s_rec_unknown"].format(n=t["unknown_days"])}' if t["unknown_days"] else out
+
+
+def recording_notes(d: dict[str, Any], lang: str) -> list[str]:
+    """PROOF-FIX-2641: what the numbers do not say by themselves - nights without a check for gaps within the day, a recorder still filling."""
+    L, t = LABELS[lang], d["totals"]
+    return [L[k].format(n=t[v]) for k, v in (("rec_events", "events_days"), ("rec_filling", "filling")) if t.get(v)]
+
+
 def recording_html(d: dict[str, Any], lang: str) -> str:
     """RECORDING-PROOF-2640: the recording section of the building report."""
     L = LABELS[lang]
@@ -561,6 +578,7 @@ def recording_html(d: dict[str, Any], lang: str) -> str:
     body += _kpis([("rec_cameras", t["cameras"]), ("rec_gaps", t["gaps"]), ("rec_below", t["below"]), ("rec_unknown", t["unknown_days"])], L)
     if t["clean"]:
         body += f'<p class="ok" data-clean="1"><b>{E(L["rec_clean"])}</b></p>'
+    body += "".join(f'<p class="sub" data-rec-note>{E(n)}</p>' for n in recording_notes(d, lang))
     rows = [[E(c["name"]), f'<span class="n">{c["days_checked"]}/{t["days"]}</span>', f'<span class="n">{_hours_of(c["recorded_s"])}</span>',
              _n(c["gaps"]), E(dur_text(c["gap_s"] / 60, lang)) if c["gaps"] else "—", f'<span class="n">{E(_kept_text(c))}</span>', _n(c["target_days"])]
             for c in d["cameras"]]
@@ -580,15 +598,21 @@ def listed_omitted(model: dict[str, Any]) -> list[dict[str, str]]:
     """Owner decision 13.12 (MONTHLY-REPORT-EMAIL-2650): a section with nothing to report is left out COMPLETELY - no "no data" box, no row
     with a reason. The cover's "not included" list keeps only the sections left out for another reason (permission, module or switch off,
     not measurable); the empty ones are named once, in `nothing_line` at the end. The model itself still records `no_data` (the screen's
-    section picker reads it)."""
-    return [o for o in model.get("omitted") or [] if o.get("reason") != "no_data"]
+    section picker reads it). PROOF-FIX-2641 (D7): a month in which the recording proof checked no night was not measured - that is said here,
+    with its reason, not as "nothing to report"."""
+    return [{**o, "reason": "no_night"} if _no_night(o) else o for o in model.get("omitted") or [] if o.get("reason") != "no_data" or _no_night(o)]
+
+
+def _no_night(o: dict[str, str]) -> bool:
+    return o.get("section") == "recording" and o.get("reason") == "no_data"
 
 
 def nothing_parts(model: dict[str, Any]) -> tuple[str, str] | None:
     """(title, the empty sections' names) for the one short line at the end of the report, None when every section had something. The
     summary is not a module, so it is never named."""
     L = LABELS[model["lang"]]
-    names = [L.get(o["section"], o["section"]) for o in model.get("omitted") or [] if o.get("reason") == "no_data" and o.get("section") != "summary"]
+    names = [L.get(o["section"], o["section"]) for o in model.get("omitted") or []
+             if o.get("reason") == "no_data" and o.get("section") != "summary" and not _no_night(o)]
     return (L["nothing_title"], ", ".join(names)) if names else None
 
 
@@ -645,9 +669,10 @@ def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
             out += [(f'{x["name"]}: {x["minutes"]} {L["min_u"]} · {L[x["kind"]]}', 8.5) for x in d["top"]]
         elif s == "recording":
             t = d["totals"]
-            out.append((L["s_recording"].format(n=t["cameras"], g=t["gaps"], b=t["below"]), 9))
+            out.append((recording_text(d, lang), 9))
             if t["clean"]:
                 out.append((L["rec_clean"], 9))
+            out += [(n, 8.5) for n in recording_notes(d, lang)]
             out += [(f'{c["name"]}: {L["rec_nights"]} {c["days_checked"]}/{t["days"]} · {L["rec_hours"]} {_hours_of(c["recorded_s"])} · '
                      f'{L["rec_gaps"]} {c["gaps"]} · {L["rec_kept"]} {_kept_text(c)} · {L["rec_target"]} {c["target_days"]}', 8.5) for c in d["cameras"]]
     quiet = nothing_line(model)

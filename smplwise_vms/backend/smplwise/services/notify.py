@@ -434,6 +434,21 @@ def reopen_quietly(conn: sqlite3.Connection, signal: Signal, *, resolutions: tup
     return nid
 
 
+def hand_over(conn: sqlite3.Connection, nid: str, signal: Signal) -> EmitResult:
+    """PROOF-FIX-2641: the open row `nid` goes on as the row of `signal`, a wider condition that covers its own (one camera's row becomes its
+    recorder's): the signal's key, subject, link, origin and words. The same notification - its recipients, read and acknowledged state and
+    its start stay - so nobody is told again: no new row and no push. The caller makes sure that no open row has the signal's key."""
+    policy = policies.get_policy(conn, signal.source)
+    row = conn.execute("SELECT * FROM notifications WHERE id = ? AND state != 'resolved'", (nid,)).fetchone()
+    if policy is None or row is None:
+        return EmitResult(None, "unknown_source" if policy is None else "nothing_to_resolve")
+    conn.execute("UPDATE notifications SET dedupe_key = ?, subject_kind = ?, subject_id = ?, area_id = ?, place = ?, link = ?, origin_json = ? WHERE id = ?",
+                 (dedupe_key_of(signal), signal.subject_kind, signal.subject_id, signal.area_id, str(signal.place) if signal.place else None,
+                  _default_link(signal), json.dumps(signal.origin, ensure_ascii=False), nid))
+    row = conn.execute("SELECT * FROM notifications WHERE id = ?", (nid,)).fetchone()
+    return _fold(conn, row, signal, row["severity"], policy, now_utc())
+
+
 def _resolve(conn: sqlite3.Connection, row: sqlite3.Row, policy: dict[str, Any], now: dt.datetime, resolution: str, text: str | None, *, notice: bool = True) -> None:
     stamp = iso_utc(now)
     nid = row["id"]

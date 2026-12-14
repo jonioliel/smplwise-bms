@@ -12,6 +12,9 @@ HONEST COUNTING (AGENTS: partial coverage is not empty coverage)
 - A day is FINE only when that night was checked, found no gap and the recorder kept the target. A night that was not checked (the check did
   not run, the camera was not on the list) is "not checked"; a night the recorder answered in part or not at all is "unknown". Neither is
   ever counted as fine: the percentage is fine days / days in service, and the document prints both other counts.
+- A night that had only the weaker check of an events camera ("was anything recorded at all") and may hide a gap within the day is counted
+  per camera (`days_events`) and in the totals (`events_days`), and every sentence that would say "no gaps" says so (PROOF-FIX-2641). A
+  night while the recorder was still filling did not keep the target: it counts as below (`days_filling` / `filling_days` say how many).
 - Days in service: from the first day of the month, or the day the camera was added (its `created_at`, or its first checked night if that
   is earlier) - a camera added on the 17th is judged on 17..31, the days before are "not in service" and in no total. A camera that left
   the check during the month (removed, switched off, on a removed recorder, or excluded from the check) counts until its last checked
@@ -212,7 +215,7 @@ def _pct(part: int, whole: int) -> str:
 def _day_mark(row: dict[str, Any] | None) -> str:
     if row is None:
         return "N"
-    gap, below = row["gap_state"] == "gap", row["retention_state"] == "below"
+    gap, below = row["gap_state"] == "gap", row["retention_state"] in rp.NOT_KEPT
     if gap and below:
         return "X"
     if gap:
@@ -351,7 +354,8 @@ def build_model(conn: sqlite3.Connection, month: str, now: dt.datetime | None = 
             "expect": "mixed" if len(expects) > 1 else (expects.pop() if expects else "unknown"),
             "days_in_service": in_service, "days_checked": sum(m in "OGBXU" for m in strip), "days_ok": ok,
             "days_no_gap": sum(1 for r in rws if r["gap_state"] == "ok"), "days_gap": sum(1 for r in rws if r["gap_state"] == "gap"),
-            "days_target_met": sum(1 for r in rws if r["retention_state"] == "ok"), "days_below": sum(1 for r in rws if r["retention_state"] == "below"),
+            "days_target_met": sum(1 for r in rws if r["retention_state"] == "ok"), "days_below": sum(1 for r in rws if r["retention_state"] in rp.NOT_KEPT),
+            "days_events": sum(1 for r in rws if rp.weaker_check(r)), "days_filling": sum(1 for r in rws if r["retention_state"] == rp.FILLING),
             "days_unknown": strip.count("U"), "days_not_checked": strip.count("N"),
             "recorded_s": int(sum(r["recorded_s"] or 0 for r in rws)), "gap_s": int(sum(g["s"] for g in gaps)), "gaps_count": len(gaps),
             "gaps_capped": any(len(r["gaps"]) >= rp.GAPS_KEEP for r in rws), "longest_gap_s": max((g["s"] for g in gaps), default=0),
@@ -387,6 +391,7 @@ def build_model(conn: sqlite3.Connection, month: str, now: dt.datetime | None = 
         "ok_days": ok_days, "ok_pct": _pct(ok_days, camera_days), "gaps": sum(c["gaps_count"] for c in cams), "gap_s": sum(c["gap_s"] for c in cams),
         "gap_days": sum(c["days_gap"] for c in cams), "below_days": sum(c["days_below"] for c in cams),
         "target_met_days": sum(c["days_target_met"] for c in cams), "unknown_days": sum(c["days_unknown"] for c in cams),
+        "events_days": sum(c["days_events"] for c in cams), "filling_days": sum(c["days_filling"] for c in cams),
         "not_checked_days": sum(c["days_not_checked"] for c in cams), "cameras_all_ok": sum(1 for c in cams if c["days_ok"] == c["days_in_service"]),
         "cameras_with_gaps": sum(1 for c in cams if c["gaps_count"]), "cameras_below": sum(1 for c in cams if c["days_below"]),
         "cameras_left": len(left), "target_min": targets[0], "target_max": targets[-1],
@@ -584,21 +589,25 @@ def _signature(row: dict[str, Any]) -> dict[str, Any]:
     return sig if isinstance(sig, dict) else {}
 
 
-def _totals_of(fields: dict[str, str]) -> dict[str, Any]:
-    """The list totals from the signed statement (`integrity` checked it)."""
+def _totals_of(fields: dict[str, str], model: dict[str, Any] | None) -> dict[str, Any]:
+    """The list totals from the signed statement (`integrity` checked it) and, for the count the statement does not hold, from the model its
+    hash covers."""
+    from .recording_certificate_engine import events_days
+
     n = {k: int(fields[k]) for k in STATEMENT_INTS}
     return {"cameras": n["cameras"], "camera_days": n["camera_days"], "ok_days": n["ok_days"], "ok_pct": fields["ok_pct"], "gaps": n["gaps"],
             "gap_s": n["gap_s"], "below_days": n["below_days"], "unknown_days": n["unknown_days"], "not_checked_days": n["not_checked_days"],
-            "clean": n["cameras"] > 0 and n["camera_days"] > 0 and n["ok_days"] == n["camera_days"] and n["cameras_left"] == 0}
+            "clean": n["cameras"] > 0 and n["camera_days"] > 0 and n["ok_days"] == n["camera_days"] and n["cameras_left"] == 0,
+            "events_days": events_days(model or {})}
 
 
 def _entry(row: sqlite3.Row | dict[str, Any], newest: dict[str, str] | None, integ: dict[str, Any]) -> dict[str, Any]:
-    """A list entry (no model): month, period, who / when, the code, whether it passed `integrity` and, only then, the signed totals."""
+    """A list entry (without its model): month, period, who / when, the code, whether it passed `integrity` and, only then, the signed totals."""
     r = dict(row)
     return {"id": r["id"], "month": r["month"], "first_day": r["first_day"], "last_day": r["last_day"], "complete": bool(r["complete"]),
             "trigger": r["trigger"], "issued_at": r["issued_at"], "issued_by": r.get("issued_by_name") or None, "code": code_text(str(r["code"])),
             "kid": str(r["kid"]), "newest": newest is None or newest.get(r["month"]) == r["id"], "valid": bool(integ["ok"]),
-            "problem": integ["reason"], "totals": _totals_of(integ["fields"]) if integ["ok"] else None}
+            "problem": integ["reason"], "totals": _totals_of(integ["fields"], _parsed_model(r)) if integ["ok"] else None}
 
 
 # the totals column (a convenience copy written at issue; never read back as evidence - `_totals_of` reads the signed statement)
@@ -620,7 +629,7 @@ _SELECT = ("SELECT c.id, c.month, c.first_day, c.last_day, c.complete, c.trigger
 
 
 def list_entries(conn: sqlite3.Connection, ring: dict[str, Any] | None, limit: int = LIST_MAX) -> list[dict[str, Any]]:
-    """The history, newest month first; every entry through `integrity` (no model is parsed: its hash is compared as stored)."""
+    """The history, newest month first; every entry through `integrity` (the model's hash is compared as stored; parsed only for the totals)."""
     newest = _newest_by_month(conn)
     try:
         rows = conn.execute(f"{_SELECT} ORDER BY c.month DESC, c.issued_at DESC, c.id DESC LIMIT ?", (limit,)).fetchall()

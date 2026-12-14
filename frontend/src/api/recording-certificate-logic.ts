@@ -38,6 +38,18 @@ export function resultTone(t: { ok_days: number; camera_days: number; clean?: bo
   return t.ok_days === t.camera_days && t.clean !== false ? 'recorded' : 'stale';
 }
 
+/** PROOF-FIX-2641: how many of a camera's nights had only the check of a camera that records on events ("was anything recorded at all") and
+ * may hide a gap within the day. A certificate issued before 2.64.1 did not count them: null = some. */
+export function eventsNights(c: { days_events?: number | null; expect: string }): number | null {
+  return c.days_events ?? (c.expect === 'events' || c.expect === 'mixed' ? null : 0);
+}
+
+/** The same for a whole certificate (its details). */
+export function eventsDays(cams: readonly { days_events?: number | null; expect: string }[]): number | null {
+  const each = cams.map(eventsNights);
+  return each.includes(null) ? null : each.reduce<number>((a, n) => a + (n ?? 0), 0);
+}
+
 /** Cameras with a problem first (the lowest share of fine days), then by name. */
 export function problemsFirst(cams: readonly RecordingCertificateCamera[]): RecordingCertificateCamera[] {
   const share = (c: RecordingCertificateCamera) => (c.days_in_service ? c.days_ok / c.days_in_service : 1);

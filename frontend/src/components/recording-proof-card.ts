@@ -202,6 +202,7 @@ export class RecordingProofCard extends LitElement {
         : html`<div class="kpis" data-rp-kpis>
             <div class="kpi" data-rp-kpi="ok"><b class="num">${d.counts.ok}</b><span>${rpt('kOk')}</span></div>
             <div class="kpi" data-rp-kpi="warn" data-tone=${d.counts.warn ? 'warn' : 'none'}><b class="num">${d.counts.warn}</b><span>${rpt('kWarn')}</span></div>
+            ${d.counts.filling ? html`<div class="kpi" data-rp-kpi="filling"><b class="num">${d.counts.filling}</b><span>${rpt('kFilling')}</span></div>` : nothing}
             <div class="kpi" data-rp-kpi="unknown"><b class="num">${d.counts.unknown}</b><span>${rpt('kUnknown')}</span></div>
             <div class="kpi" data-rp-kpi="target"><b class="num">${d.required_days}</b><span>${rpt('kTarget')}</span></div>
           </div>
@@ -212,7 +213,7 @@ export class RecordingProofCard extends LitElement {
               </div>
               ${cams.length > FIRST_ROWS ? html`<div class="more"><sw-button size="sm" variant="ghost" data-rp-more @click=${() => (this.all = !this.all)}>${this.all ? rpt('less') : rpt('more', { n: cams.length - FIRST_ROWS })}</sw-button></div>` : nothing}`
             : html`<div class="note" data-rp-empty>${rpt('empty')}</div>`}
-          <div class="note">${rpt('note')}</div>`}
+          <div class="note">${rpt('note')}${d.counts.filling ? html` <span data-rp-filling>${rpt('noteFilling')}</span>` : nothing}</div>`}
       <div class="actions">
         ${d.can_manage && d.enabled ? html`<sw-button size="sm" icon="refresh" data-rp-check ?disabled=${this.busy} @click=${() => void this.check()}>${this.busy ? rpt('checking') : rpt('checkAgain')}</sw-button>` : nothing}
         ${this.msg ? html`<span class=${this.msg.tone} role="status" data-rp-msg>${this.msg.text}</span>` : nothing}

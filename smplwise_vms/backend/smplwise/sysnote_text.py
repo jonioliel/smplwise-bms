@@ -177,7 +177,15 @@ NOTES: dict[str, tuple[str, str]] = {
     # services/recording_proof.py (recording.proof notifications: the detail) - RECORDING-PROOF-2640
     "recproof.gap": ("חור בהקלטה ב־{day}: הארוך {longest} ({n} חורים)", "Recording gap on {day}: the longest {longest} ({n} gaps)"),
     "recproof.nothing": ("לא הוקלט דבר ב־{day}", "Nothing was recorded on {day}"),
-    "recproof.below": ("נשמרים {days} ימים מתוך {target} הנדרשים", "{days} days kept of the {target} required"),
+    "recproof.below": ("נשמרים {days} ימים מתוך {target} הנדרשים", "{days} days kept of the {target} required"),  # rows of 2.64.0
+    # PROOF-FIX-2641: one alert of the recorder
+    "recproof.recorder": ("המקליט", "The recorder"),
+    "recproof.rec_below": ("{n} מצלמות מתחת ליעד ימי השמירה: הנמוכה ביותר {camera}, {days} ימים מתוך {target}",
+                           "{n} cameras keep fewer days than required: the lowest is {camera}, {days} days of {target}"),
+    "recproof.rec_below_one": ("{camera}: נשמרים {days} ימים מתוך {target} הנדרשים", "{camera}: {days} days kept of the {target} required"),
+    "recproof.rec_gap": ("אותו חור בהקלטה ב־{n} מצלמות ב־{day}: {longest}", "The same recording gap on {n} cameras on {day}: {longest}"),
+    "recproof.rec_gaps": ("חורים בהקלטה ב־{n} מצלמות ב־{day}: הארוך {longest}", "Recording gaps on {n} cameras on {day}: the longest {longest}"),
+    "recproof.rec_nothing": ("לא הוקלט דבר ב־{n} מצלמות ב־{day}", "Nothing was recorded on {n} cameras on {day}"),
     "recproof.hm": ("{h} שע׳ ו־{m} דק׳", "{h} h {m} min"),
     "recproof.m": ("{m} דק׳", "{m} min"),
 

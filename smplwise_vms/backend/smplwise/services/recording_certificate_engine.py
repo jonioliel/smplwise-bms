@@ -39,6 +39,9 @@ LABELS: dict[str, dict[str, str]] = {
         "cams_one": "מצלמה אחת", "cams_n": "{n} מצלמות", "gaps_one": "חור אחד", "gaps_n": "{n} חורים",
         "clean": "כל המצלמות הוקלטו בלי חורים ושמרו את יעד ימי השמירה בכל ימי התקופה.",
         "not_clean": "לא כל הימים היו תקינים. הפירוט בטבלאות ובפירוט היומי.",
+        "clean_fine": "כל ימי המצלמה היו תקינים, ויעד ימי השמירה נשמר.",
+        "weaker": "ב־{n} ימי מצלמה לא נבדקו חורים בתוך היום (הקלטה לפי אירועים).",
+        "weaker_some": "בחלק מימי המצלמה לא נבדקו חורים בתוך היום (הקלטה לפי אירועים).",
         "clean_left": "כל ימי המצלמה שנספרו היו תקינים, אבל מצלמות הוצאו מהבדיקה במהלך החודש ונספרות רק עד אז.",
         "k_cameras": "מצלמות", "k_ok": "ימים תקינים", "k_of": "{a} מתוך {b}", "k_gaps": "חורים", "k_below": "ימים מתחת ליעד",
         "k_unknown": "ימים לא ידועים", "k_not_checked": "ימים שלא נבדקו",
@@ -52,8 +55,13 @@ LABELS: dict[str, dict[str, str]] = {
         "d_numbers": "ימים בשירות {s} · נבדקו {c} · תקינים {o} · יעד נשמר {t} מתוך {s} (יעד {target} ימים)",
         "d_kept": "ימי שמירה בבדיקה האחרונה: {last} · הנמוך בתקופה: {low} · ההקלטה הישנה ביותר: {oldest}",
         "d_gaps": "{gaps} · יחד {t} · הארוך {l}", "d_no_gaps": "לא נמצא חור באף לילה שנבדק.",
+        "d_no_gaps_events": "לא היה יום שלם בלי הקלטה. ב־{n} לילות לא נבדקו חורים בתוך היום.",
+        "d_no_gaps_events_some": "לא היה יום שלם בלי הקלטה. חורים בתוך היום לא נבדקו בכל הלילות.",
         "n_added": "נוספה למערכת ב־{d}: הימים שלפני כן אינם נספרים.", "n_removed": "כבר לא במערכת: נספרת עד הלילה האחרון שנבדק, {d}.",
         "n_excluded_now": "מוחרגת כעת מהבדיקה.", "n_events": "מקליטה לפי אירועים: נבדק רק יום שלם בלי הקלטה.",
+        "n_events_part": "ב־{n} לילות נבדקה כמצלמה שמקליטה לפי אירועים: רק יום שלם בלי הקלטה.",
+        "n_events_some": "בחלק מהלילות נבדקה כמצלמה שמקליטה לפי אירועים: רק יום שלם בלי הקלטה.",
+        "n_filling": "ב־{n} לילות המקליט עוד התמלא: הוא חדש, ויש עדיין מקום בדיסק.",
         "n_left_excluded": "הוחרגה מהבדיקה במהלך החודש: נספרת עד הלילה האחרון שנבדק, {d}.",
         "n_capped": "בלילה אחד נמצאו יותר מ־48 חורים: נשמרו 48.", "n_more_gaps": "ועוד {n} חורים שאינם מפורטים כאן.",
         "n_gap_cap": "כדי שהמסמך יישאר באורך סביר, בכל מצלמה מפורטים {n} החורים הראשונים בלבד. כל החורים נספרים במספרים ובטבלאות.",
@@ -87,6 +95,9 @@ LABELS: dict[str, dict[str, str]] = {
         "cams_one": "1 camera", "cams_n": "{n} cameras", "gaps_one": "1 gap", "gaps_n": "{n} gaps",
         "clean": "Every camera recorded without gaps and kept the days-kept target on every day of the period.",
         "not_clean": "Not every day was fine. The tables and the daily detail show where.",
+        "clean_fine": "Every camera-day was fine, and the days-kept target was kept.",
+        "weaker": "On {n} camera-days gaps within the day were not checked (recording on events).",
+        "weaker_some": "On some camera-days gaps within the day were not checked (recording on events).",
         "clean_left": "Every camera-day counted was fine, but cameras were taken out of the check during the month and are counted only until then.",
         "k_cameras": "Cameras", "k_ok": "Fine days", "k_of": "{a} of {b}", "k_gaps": "Gaps", "k_below": "Days below the target",
         "k_unknown": "Unknown days", "k_not_checked": "Days not checked",
@@ -100,8 +111,13 @@ LABELS: dict[str, dict[str, str]] = {
         "d_numbers": "Days in service {s} · checked {c} · fine {o} · target kept {t} of {s} (target {target} days)",
         "d_kept": "Days kept at the last check: {last} · lowest in the period: {low} · oldest recording: {oldest}",
         "d_gaps": "{gaps} · together {t} · the longest {l}", "d_no_gaps": "No gap was found on any night checked.",
+        "d_no_gaps_events": "No whole day without recording. On {n} nights gaps within the day were not checked.",
+        "d_no_gaps_events_some": "No whole day without recording. Gaps within the day were not checked on every night.",
         "n_added": "Added on {d}: the days before are not counted.", "n_removed": "No longer in the system: counted until its last checked night, {d}.",
         "n_excluded_now": "Excluded from the check now.", "n_events": "Records on events: only a whole day without any recording is a gap.",
+        "n_events_part": "On {n} nights checked as a camera that records on events: only a whole day without any recording is a gap.",
+        "n_events_some": "On some nights checked as a camera that records on events: only a whole day without any recording is a gap.",
+        "n_filling": "On {n} nights the recorder was still filling: it is new, and its disk has room.",
         "n_left_excluded": "Excluded from the check during the month: counted until its last checked night, {d}.",
         "n_capped": "More than 48 gaps on one night: 48 were kept.", "n_more_gaps": "And {n} more gaps not listed here.",
         "n_gap_cap": "To keep the document to a sensible length, only the first {n} gaps of each camera are listed. Every gap is counted in the "
@@ -243,6 +259,24 @@ def target_text(t: dict[str, Any]) -> str:
     return str(t["target_min"]) if t["target_min"] == t["target_max"] else f"{t['target_min']}–{t['target_max']}"
 
 
+def events_nights(c: dict[str, Any]) -> int | None:
+    """PROOF-FIX-2641: how many of the camera's nights had only the weaker events check and may hide a gap within the day. A certificate
+    issued before 2.64.1 did not count them: None = some, 0 for a camera that was judged as continuous throughout."""
+    n = c.get("days_events")
+    if isinstance(n, int):
+        return n
+    return None if c.get("expect") in ("events", "mixed") else 0
+
+
+def no_gaps_text(c: dict[str, Any], lang: str) -> str:
+    """The line of a camera without a gap: "no gap was found" only when every checked night was checked for gaps within the day."""
+    L = LABELS[lang]
+    n = events_nights(c)
+    if n is None:
+        return L["d_no_gaps_events_some"]
+    return L["d_no_gaps_events"].format(n=n) if n else L["d_no_gaps"]
+
+
 def camera_notes(c: dict[str, Any], model: dict[str, Any], lang: str) -> list[str]:
     L = LABELS[lang]
     out = []
@@ -254,22 +288,42 @@ def camera_notes(c: dict[str, Any], model: dict[str, Any], lang: str) -> list[st
         out.append(L["n_left_excluded"].format(d=day_text(c["in_service_to"])))
     elif c.get("excluded_now"):
         out.append(L["n_excluded_now"])
-    if c["expect"] == "events":
+    n = events_nights(c)
+    if c["expect"] == "events" and n != 0:
         out.append(L["n_events"])
+    elif n != 0:
+        out.append(L["n_events_some"] if n is None else L["n_events_part"].format(n=n))
+    if c.get("days_filling"):
+        out.append(L["n_filling"].format(n=c["days_filling"]))
     if c.get("gaps_capped"):
         out.append(L["n_capped"])
     return out
 
 
-def verdict_sentence(t: dict[str, Any], lang: str) -> str:
-    """The sentence under the verdict: "every camera, every day" only for a clean certificate - never while a camera left the check during
-    the month (review 13.12 M1: then the qualified sentence)."""
-    L = LABELS[lang]
+def events_days(model: dict[str, Any]) -> int | None:
+    """PROOF-FIX-2641: the camera-days of a certificate that had only the weaker events check. None = some did, but the model (issued before
+    2.64.1) did not count them."""
+    total = (model.get("totals") or {}).get("events_days")
+    if isinstance(total, int):
+        return total
+    each = [events_nights(c) for c in model.get("cameras") or []]
+    return None if None in each else sum(n or 0 for n in each)
+
+
+def verdict_lines(model: dict[str, Any], lang: str) -> list[str]:
+    """The sentences under the verdict: "every camera, every day" only for a clean certificate - never while a camera left the check during
+    the month (review 13.12 M1: then the qualified sentence), and never "without gaps" while some of its nights had only the weaker events
+    check: how many is the next sentence (PROOF-FIX-2641). One line each: fpdf2 garbles the last word of a wrapped Hebrew line."""
+    L, t, weak = LABELS[lang], model["totals"], events_days(model)
     if t["clean"]:
-        return L["clean"]
-    if t.get("cameras_left") and t["camera_days"] and t["ok_days"] == t["camera_days"]:
-        return L["clean_left"]
-    return L["not_clean"]
+        said = L["clean"] if weak == 0 else L["clean_fine"]
+    elif t.get("cameras_left") and t["camera_days"] and t["ok_days"] == t["camera_days"]:
+        said = L["clean_left"]
+    else:
+        said = L["not_clean"]
+    if weak == 0:
+        return [said]
+    return [said, L["weaker_some"] if weak is None else L["weaker"].format(n=weak)]
 
 
 def gap_cap(model: dict[str, Any], max_pages: int) -> int:
@@ -294,7 +348,7 @@ def doc_lines(model: dict[str, Any]) -> list[str]:
     L = LABELS[lang]
     t = model["totals"]
     lines = [L["title"], month_title(model["month"], lang), model.get("site") or L["no_site"],
-             verdict_text(t, lang), f'{t["ok_pct"]}%', verdict_sentence(t, lang), model["code"]]
+             verdict_text(t, lang), f'{t["ok_pct"]}%', *verdict_lines(model, lang), model["code"]]
     if model.get("left"):
         lines.append(L["s_left"].format(names=", ".join(model["left"])))
     for c in model["cameras"]:
@@ -537,8 +591,12 @@ def _draw(model: dict[str, Any], max_pages: int, cap: int = GAP_CAPS[0]) -> Any:
     pdf.multi_cell(body_w, 6, shown(verdict_text(t, lang)), align=side)
     pdf.set_font(font, "", 9)
     pdf.set_text_color(*(GREEN if t["clean"] else NAVY))
-    pdf.set_xy(xr(body_x, body_w), pdf.get_y() + 1.5)
-    pdf.multi_cell(body_w, 4.6, shown(verdict_sentence(t, lang)), align=side)
+    pdf.ln(1.5)
+    for i, line in enumerate(verdict_lines(model, lang)):
+        if i:
+            pdf.set_text_color(*NAVY)
+        pdf.set_xy(xr(body_x, body_w), pdf.get_y())
+        pdf.multi_cell(body_w, 4.6, shown(line), align=side, new_x="LMARGIN", new_y="NEXT")
     pdf.set_y(y0 + box_h + 4)
 
     # ---------------------------------------------------------------- the count tiles
@@ -657,7 +715,7 @@ def _draw(model: dict[str, Any], max_pages: int, cap: int = GAP_CAPS[0]) -> Any:
             text(L["d_gaps"].format(gaps=count_words(c["gaps_count"], "gaps", lang), t=duration(c["gap_s"], lang), l=duration(c["longest_gap_s"], lang)),
                  8, AMBER)
         else:
-            text(L["d_no_gaps"], 8, GREEN if c["days_checked"] else GREY)
+            text(no_gaps_text(c, lang), 8, GREEN if c["days_checked"] and events_nights(c) == 0 else GREY)
         for n in notes:
             text(n, 7.5, GREY)
         if gaps:

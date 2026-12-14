@@ -10,6 +10,7 @@ certificate of RECORDING-CERT-2650)."""
 from __future__ import annotations
 
 import datetime as dt
+import json
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -18,6 +19,8 @@ import pytest
 from conftest import as_user, bind
 from notify_src_world import API, World, clock, fake_push  # noqa: F401 - fixtures
 
+from smplwise import __version__
+from smplwise.db import set_setting
 from smplwise.errors import ApiError
 from smplwise.services import nvr, recordings
 from smplwise.services import recording_proof as rp
@@ -42,6 +45,13 @@ def u(*a: int) -> dt.datetime:
 def seg(start: dt.datetime, end: dt.datetime, kind: str = "continuous") -> Segment:
     iso = lambda t: t.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
     return Segment(start_at=iso(start), end_at=iso(end), kind=kind, track_id=101, start_raw="", end_raw="")
+
+
+def installed_before(db) -> None:
+    """The running version has had its first check hour (PROOF-FIX-2641: the first check after an install waits for it; the tests of that are
+    in test_recording_proof_fix_2641.py)."""
+    with db.connection() as conn:
+        set_setting(conn, rp.FIRST_KEY, json.dumps({"version": __version__, "at": None}))
 
 
 @pytest.fixture(autouse=True)
@@ -149,6 +159,7 @@ def w(settings, clock, hik):  # noqa: F811 - clock is a fixture
     world = World(s, clock)
     with world.db.connection() as conn:
         conn.execute("UPDATE cameras SET main_track = 101 WHERE id = ?", (world.cam,))
+    installed_before(world.db)
     clock.now = MORNING
     return world
 
@@ -201,10 +212,13 @@ def test_gap_and_below_target_raise_the_alert_the_health_warning_and_the_view(w,
     assert r["gap_state"] == "gap" and r["longest_gap_s"] == 3 * 3600 and r["retention_state"] == "below"
     w.tick()
     open_rows = {x["dedupe_key"]: x for x in w.rows("recording.proof", "open")}
-    assert set(open_rows) == {f"recording.proof:{w.cam}:gap:2026-12-11", f"recording.proof:{w.cam}:retention"}
+    with w.db.connection(mode="read") as conn:
+        rid = str(conn.execute("SELECT recorder_id FROM cameras WHERE id = ?", (w.cam,)).fetchone()[0])
+    below = f"recording.proof:rec:{rid}:retention"  # PROOF-FIX-2641: the days kept are one row of the recorder, a camera's gap its own
+    assert set(open_rows) == {f"recording.proof:{w.cam}:gap:2026-12-11", below}
     gap_row = open_rows[f"recording.proof:{w.cam}:gap:2026-12-11"]
     assert "לובי" in gap_row["body"] and "3 שע׳" in gap_row["body"] and gap_row["subject_kind"] == "camera"
-    assert "9.2" in open_rows[f"recording.proof:{w.cam}:retention"]["body"] or "9.1" in open_rows[f"recording.proof:{w.cam}:retention"]["body"]
+    assert "לובי" in open_rows[below]["body"] and ("9.2" in open_rows[below]["body"] or "9.1" in open_rows[below]["body"])
     # health: an orange item in the summary, never an error; a warning check in the report
     s = w.c.get(f"{API}/health/summary").json()
     item = next(i for i in s["items"] if i["id"] == "recording_proof")
@@ -281,7 +295,7 @@ def test_no_recording_at_all_is_a_whole_day_gap_and_a_continuous_choice_says_so_
     w.tick()
     bodies = {x["dedupe_key"]: x["body"] for x in w.rows("recording.proof", "open")}
     assert "לא הוקלט דבר ב־11.12" in bodies[f"recording.proof:{w.cam}:gap:2026-12-11"]
-    assert "נשמרים 0 ימים מתוך 14" in bodies[f"recording.proof:{w.cam}:retention"]
+    assert "נשמרים 0 ימים מתוך 14" in next(b for k, b in bodies.items() if k.startswith("recording.proof:rec:") and k.endswith(":retention"))
     # the recorder-health choice "continuous" for this camera is honoured
     from smplwise.services import recorder_health
 
@@ -345,6 +359,7 @@ def test_check_now_redoes_yesterday_before_the_check_hour_once_per_ten_minutes(w
 
 def test_recorder_not_connected_is_unknown_without_a_device_call(settings, clock, hik):  # noqa: F811
     world = World(settings, clock)  # the placeholder host without credentials: not a recorder the server may contact
+    installed_before(world.db)
     clock.now = MORNING
     assert rp.poll_once(world.db, world.settings, MORNING) == 1
     with world.db.connection(mode="read") as conn:
@@ -389,6 +404,7 @@ def _prov_app(settings, prov):
         with app.state.db.connection(mode="read") as conn:
             row = conn.execute("SELECT id FROM cameras WHERE recorder_id = 'nvr-1' AND channel = 1").fetchone()
         if row is not None:
+            installed_before(app.state.db)
             return app, s, client, str(row["id"])
         time.sleep(0.05)
     raise AssertionError("discovery did not create the camera")

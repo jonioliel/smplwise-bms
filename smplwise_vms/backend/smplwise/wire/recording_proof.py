@@ -22,6 +22,7 @@ class RecordingProofCounts(ExactModel):
     off: int
     gap: int
     below: int
+    filling: int  # PROOF-FIX-2641: no gap, fewer days than the target because the recorder is new
 
 
 class RecordingProofCamera(ExactModel):
@@ -121,6 +122,8 @@ class RecordingProofMonthCamera(ExactModel):
     days_kept_last: Num | None
     target_days: int
     below_days: int
+    events_days: int  # PROOF-FIX-2641: nights with only the events check (gaps within the day were not checked)
+    filling_days: int
 
 
 class RecordingProofMonthTotals(ExactModel):
@@ -131,6 +134,8 @@ class RecordingProofMonthTotals(ExactModel):
     below: int
     unknown_days: int
     clean: bool
+    events_days: int
+    filling: int
 
 
 class RecordingProofMonth(ExactModel):

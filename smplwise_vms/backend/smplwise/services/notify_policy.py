@@ -83,8 +83,9 @@ SOURCES: tuple[Source, ...] = (
     _s("camera.image", "תמונת מצלמה לא תקינה", "device_faults", "alert", "בעיה בתמונת המצלמה", "{name}: {detail}.", who="managers", push=False,
        subject="camera", resolve_text="התמונה תקינה"),
     # RECORDING-PROOF-2640 (services/recording_proof.py): the nightly recording proof - a camera whose yesterday has a gap longer than the
-    # threshold (one row per checked day) or whose recorder keeps fewer days than the required target (one row until it keeps enough). ON by
-    # default with the check (Settings > Health); recipients and channels here (default: the administrators).
+    # threshold (one row per checked day), or a recorder whose cameras keep fewer days than the required target (one row until they keep
+    # enough). PROOF-FIX-2641: a gap many cameras of a recorder share is one row of the recorder (subject `system`). ON by default with the
+    # check (Settings > Health); recipients and channels here (default: the administrators).
     _s("recording.proof", "הוכחת הקלטה: חור או מתחת ליעד", "device_faults", "alert", "הוכחת הקלטה", "{name}: {detail}.", who="managers",
        subject="camera", resolve_text="ההקלטה תקינה"),
     # SELF-HEAL-2660 (services/self_heal.py): the automatic restart of an offline camera did not bring it back (once per offline period;

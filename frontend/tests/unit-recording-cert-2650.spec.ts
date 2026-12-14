@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { dayDots, defaultIssueMonth, hm, markWord, MARKS, monthName, normalCode, pageOf, problemsFirst, resultTone, stripDays, verifyWord } from '../src/api/recording-certificate-logic';
+import { dayDots, defaultIssueMonth, eventsDays, eventsNights, hm, markWord, MARKS, monthName, normalCode, pageOf, problemsFirst, resultTone, stripDays, verifyWord } from '../src/api/recording-certificate-logic';
 import type { RecordingCertificateCamera, RecordingCertificateVerify } from '../src/api/generated/wire-recording-proof';
 import { rpt } from '../src/i18n/recording-proof';
 
@@ -35,6 +35,19 @@ test('tones: every camera-day fine is green, anything less orange, nothing in se
   expect(resultTone({ ok_days: 0, camera_days: 0 })).toBe('neutral');
   expect(resultTone({ ok_days: 270, camera_days: 270, clean: true })).toBe('recorded');
   expect(resultTone({ ok_days: 270, camera_days: 270, clean: false })).toBe('stale'); // a camera left the check during the month
+});
+
+test('PROOF-FIX-2641: nights with only the events check are counted; an older certificate without the count says "some" for an events camera', () => {
+  expect(eventsNights({ expect: 'continuous', days_events: 0 })).toBe(0);
+  expect(eventsNights({ expect: 'mixed', days_events: 4 })).toBe(4);
+  expect(eventsNights({ expect: 'events', days_events: 0 })).toBe(0); // every one of its nights was recorded in full: proven
+  expect(eventsNights({ expect: 'continuous' })).toBe(0);
+  expect(eventsNights({ expect: 'events' })).toBeNull();
+  expect(eventsNights({ expect: 'mixed', days_events: null })).toBeNull();
+  expect(eventsDays([{ expect: 'continuous', days_events: 0 }, { expect: 'events', days_events: 28 }, { expect: 'mixed', days_events: 2 }])).toBe(30);
+  expect(eventsDays([{ expect: 'continuous' }, { expect: 'events' }])).toBeNull();
+  expect(eventsDays([{ expect: 'continuous' }])).toBe(0);
+  expect(eventsDays([])).toBe(0);
 });
 
 test('the cameras of a certificate: the lowest share of fine days first, then by name; the input is not changed', () => {
