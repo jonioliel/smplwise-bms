@@ -4,7 +4,7 @@
  * lookup), so the summary builders run in node (tests/unit-plan-ifc.spec.ts).
  */
 import type { IfcImportReport } from '../api/geometry';
-import { docLang, registerCatalogue } from './core';
+import { counted, docLang, registerCatalogue } from './core';
 import { packTable } from './lang-packs';
 
 const he = {
@@ -72,11 +72,11 @@ export function ifcReason(reason: string, lang: 'he' | 'en' = ifcLang()): string
 /** One line: what was read, what was skipped, the storey chosen, the alignment note. */
 export function ifcSummary(r: IfcImportReport, lang: 'he' | 'en' = ifcLang()): string {
   const c = r.counts;
-  const parts = (['walls', 'openings', 'rooms', 'objects'] as const).filter((k) => c[k] > 0).map((k) => `${c[k]} ${ifcT(k, lang)}`);
+  const parts = (['walls', 'openings', 'rooms', 'objects'] as const).filter((k) => c[k] > 0).map((k) => counted(c[k], ifcT(k, lang)));
   const out = [`${ifcT('read', lang)} ${parts.length ? parts.join(', ') : '0'}`];
   if (r.skipped_total) out.push(`${ifcT('skipped', lang)} ${r.skipped_total}`);
   const chosen = r.storeys.find((s) => s.chosen);
-  if (r.storeys.length > 1 && chosen) out.push(`${chosen.name} (${r.storeys.length} ${ifcT('storeys', lang)})`);
+  if (r.storeys.length > 1 && chosen) out.push(`${chosen.name} (${counted(r.storeys.length, ifcT('storeys', lang))})`);
   if (!r.alignment.fits) out.push(`${ifcT('tooBig', lang)} (${r.alignment.needed_m?.[0] ?? '?'} × ${r.alignment.needed_m?.[1] ?? '?'} מ׳)`);
   else if (r.alignment.dx_m || r.alignment.dy_m) out.push(ifcT('moved', lang));
   return out.join(' · ');

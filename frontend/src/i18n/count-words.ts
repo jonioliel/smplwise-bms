@@ -10,10 +10,10 @@
 export const COUNT_WORDS = {
   /** Hebrew nouns, masculine, plural + ים */
   heM: 'אזור אירוע אריח אתחול אתר ביקור בניין ברז גיבוי גנרטור דבר דיסק התקן זרם חבר חג חדר חור חיבור חיישן חיפוש חלק חסם טווח טריגר ייצוא יומן כינוי כרטיס כשל מבחן מועד מכשיר מנהל מנעול מסך מסמך מספר מפסק '
-    + 'מקטע מקליט מחבר כלל משדר משפט משתמש משתתף מתג נגן נמען סוג סימון סעיף ספק עדכון עותק עמוד ענף עצם ערוץ ערך פיקסל פריט פתח צבע צלצול צעד קישור קשר רכיב שיוך שינוי שיר שלב שרת תא תאריך תג תהליך תזמון תיק '
+    + 'מקטע מקליט מחבר כלל משדר משפט משתמש משתתף מתג נגן נמען עוגן סוג סימון סעיף ספק עדכון עותק עמוד ענף עצם ערוץ ערך פיקסל פריט פתח צבע צלצול צעד קישור קשר רכיב שיוך שינוי שיר שלב שרת תא תאריך תג תהליך תזמון תיק '
     + 'תפקיד תריס תשלום ארגומנט',
   /** Hebrew nouns, feminine in ה, plural ות */
-  heF: 'אזהרה אזעקה בדיקה דגימה בעיה בקשה גישה דקה דרישה הגעה הודעה הורדה הזמנה החלטה הפעלה הפסקה הצעה הקלטה הרצה הרשאה הרשמה התאמה התראה חזרה חריגה טיוטה טריבונה יחידה כניסה מדרגה מחלקה מנורה מצלמה נקודה ספרה '
+  heF: 'אזהרה אזעקה הגדרה בדיקה דגימה בעיה בקשה גישה דקה דרישה הגעה הודעה הורדה הזמנה החלטה הפעלה הפסקה הצעה הקלטה הרצה הרשאה הרשמה התאמה התראה חזרה חריגה טיוטה טריבונה יחידה כניסה מדרגה מחלקה מנורה מצלמה נקודה ספרה '
     + 'סצנה עבודה עונה עמדה עמודה ערכה פינה פעולה פתיחה קבוצה קומה קטגוריה קריאה קריסה ריצה רמה רשומה שאלה שגיאה שורה שיחה שכבה שליחה תוצאה תחנה תמונה תקלה',
   /** Hebrew nouns, feminine in ית, plural יות */
   heIt: 'מעלית שקופית תבנית תגית תוכנית',
@@ -25,11 +25,12 @@ export const COUNT_WORDS = {
    * the space, where the plural alone does not tell ("שעות" / "שעות צפייה") */
   hePair: 'איש:m:אנשי יום:m:ימי התקן:m:התקני כינוי:m:כינויי כרטיס:m:כרטיסי מנהל:m:מנהלי מתג:m:מתגי סוג:m:סוגי פריט:m:פריטי צעד:m:צעדי קובץ:m:קבצי שינוי:m:שינויי שלב:m:שלבי שרת:m:שרתי '
     + 'שעת_צפייה:f:שעות_צפייה שעת_עבודה:f:שעות_עבודה דקת_השבתה:f:דקות_השבתה דלת_אינטרקום:f:דלתות_אינטרקום בקשת_שירות:f:בקשות_שירות בקשת_קוד:f:בקשות_קוד הפסקת_רשת:f:הפסקות_רשת הצעת_פריסה:f:הצעות_פריסה '
-    + 'התראת_בטיחות:f:התראות_בטיחות חריגת_טמפרטורה:f:חריגות_טמפרטורה לוח_זמנים:m:לוחות_זמנים לוח_תצוגה:m:לוחות_תצוגה רשומת_אירוע:f:רשומות_אירוע שורת_חברות:f:שורות_חברות שורת_מיפוי:f:שורות_מיפוי גרסת_מיפוי:f:גרסאות_מיפוי',
+    + 'התראת_בטיחות:f:התראות_בטיחות חריגת_טמפרטורה:f:חריגות_טמפרטורה לוח_זמנים:m:לוחות_זמנים לוח_תצוגה:m:לוחות_תצוגה רשומת_אירוע:f:רשומות_אירוע שורת_חברות:f:שורות_חברות שורת_מיפוי:f:שורות_מיפוי גרסת_מיפוי:f:גרסאות_מיפוי גרסת_תוכנית:f:גרסאות_תוכנית גוף_תאורה:m:גופי_תאורה '
+    + 'לוח_אזעקה:m:לוחות_אזעקה',
   /** Hebrew adjectives and participles: + ה / ים / ות */
-  heAdjA: 'אחרון ארוך גלוי זמין זר חדש חי חם חסום חסר ידוע יכול ישיר ישן כבוי כפול מגיע מוכן מלא ממתין מפעיל מצביע מקליד מתאים מתחיל נעול סגור סמוך עלול עקוף פגום פנוי פעיל פתוח צריך קר קרוב ראשון רגיש ריק רשום שגוי שמור תקול תקוע תקין',
+  heAdjA: 'אחרון ארוך גלוי דרוך זמין זר חדש חי חם חסום חסר ידוע יכול ישיר ישן כבוי כפול מגיע מוכן מלא ממתין מפעיל מצביע מקליד מתאים מתחיל נעול סגור סמוך עלול עקוף פגום פנוי פעיל פתוח צריך קר קרוב ראשון רגיש ריק רשום שגוי שמור תקול תקוע תקין',
   /** + ת / ים / ות */
-  heAdjB: 'אחר נוצר דולק דורש חוסם חופף מאושר מאשר מבקש מדווח מוגדר מוגן מוזמן מונע מוסבר מוסתר מופעל מוצב מוצג מוצע מוצפן מושבת מושפע מותאם מחובר מיובא מיוחד מכויל ממוקם מנגן מנותב מנותק מסומן מסונכרן מסונן מפורט מפורש מוסר מצויר '
+  heAdjB: 'אחר מנוטרל נוצר דולק דורש חוסם חופף מאושר מאשר מבקש מדווח מוגדר מוגן מוזמן מונע מוסבר מוסתר מופעל מוצב מוצג מוצע מוצפן מושבת מושפע מותאם מחובר מיובא מיוחד מכויל ממוקם מנגן מנותב מנותק מסומן מסונכרן מסונן מפורט מפורש מוסר מצויר '
     + 'מקוון מקושר נדרש נספר משוחרר משויך משותף מתוזמן מתנגן מתקדם נבחר נוסף ניתן נמצא נמשך נשמר עובר עודף פועל קודם קיים שייך תואם תומך',
   /** in ה for both: ים / ות */
   heAdjH: 'דומה מורשה מושהה מזוהה מחכה ממופה משתנה שונה',
@@ -55,7 +56,7 @@ export const COUNT_WORDS = {
   heNamed: 'אזור בניין דירה דלת חדר יחידה כרטיס מסך מעלית מצלמה מקליט משבצת עמדה עמוד ערוץ קומה תא',
   enNamed: 'apartment area building camera card channel door elevator floor page recorder room screen slot station unit',
   /** English nouns, the singular only (the plural by the usual rules) */
-  en: 'account action address administrator aisle alarm alert alias anomaly approver area argument assignment attempt attendee backup blind blocker booking bookmark branch building byte calendar call camera card case battery beacon board digit nvr song status '
+  en: 'account action address administrator aisle alarm alert alias anchor anomaly approver area argument assignment attempt attendee backup blind blocker booking bookmark branch building byte calendar call camera card case battery beacon board digit nvr song status '
     + 'category cell change channel character check checkpoint claim code colour column component condition conditioner connection connector contact copy corner crash date day decision degree department device '
     + 'disconnection disk document door download draft duplicate elevator entry error event excursion export failure fault field file fire fix floor gap generator grant group holiday hour id image incident instalment item '
     + 'iteration job key kind layer level light line link list litre lock manager mark match member message meter minute month name network night notification object opening outage package page pair panel part password '

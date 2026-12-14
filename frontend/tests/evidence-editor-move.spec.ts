@@ -660,12 +660,12 @@ test.describe.serial('editor: select and move walls, objects and zones (0.1.87)'
     const hint = page.locator(`${ED} .placing-hint`);
     const p0 = await at(page, [0.3, 0.6]);
     await page.mouse.click(p0.x, p0.y);
-    await expect(hint).toContainText('1 נקודות');
+    await expect(hint).toContainText('נקודה אחת');
 
     await page.locator(`${ED} [data-tool-pan]`).click();
     const p1 = await at(page, [0.5, 0.6]);
     await page.mouse.click(p1.x, p1.y);
-    await expect(hint).toContainText('1 נקודות'); // unchanged: the click only panned, it added no corner
+    await expect(hint).toContainText('נקודה אחת'); // unchanged: the click only panned, it added no corner
 
     await page.locator(`${ED} [data-tool-pan]`).click();
     await page.mouse.click(p1.x, p1.y);

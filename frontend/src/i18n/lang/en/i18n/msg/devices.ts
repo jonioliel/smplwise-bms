@@ -225,6 +225,7 @@ export const en = {
   'התקני חימום': 'Heating devices',
   'תרמוסטטים, משאבות חום וחימום תת־רצפתי יופיעו כאן.': 'Thermostats, heat pumps and underfloor heating will appear here.',
   'מסכים ונגנים': 'Screens and players',
+  'מסך או נגן אחד': '1 screen or player',
   'הדלק את כל המסכים': 'Turn on all the screens',
   'כבה את כל המסכים': 'Turn off all the screens',
   'טלוויזיות, מקרנים ורמקולים יופיעו כאן.': 'TVs, projectors and speakers will appear here.',

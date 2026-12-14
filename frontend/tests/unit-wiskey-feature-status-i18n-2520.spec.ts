@@ -127,7 +127,7 @@ test.describe('WISKEY-STATUS-I18N-2520: the words of "מצב WisKey" per languag
     expect(wfsReasonText(listen, 'en')).toBe(en.r_listen_offer_rejected);
     expect(wfsReasonFix(listen, 'en')).toBe(en.f_listen_offer_rejected);
     expect(wfsReasonText({ code: 'doors_unmapped', text: 'x', fix: 'y', params: { count: 3 } }, 'en')).toBe(
-      '3 WisKey doors are not mapped to a relay on a station, and opening them is refused.',
+      '3 WisKey doors are not mapped to a relay on a station, and opening is refused.',
     );
     expect(wfsReasonText({ code: 'direct_no_media', text: 'x', fix: 'y', params: { missing: 'media/talk_open, media/talk_close' } }, 'en')).toContain(
       ': media/talk_open, media/talk_close.',

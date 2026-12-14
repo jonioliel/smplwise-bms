@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { fill } from '../src/i18n/core';
 import { setCountNames } from '../src/i18n/count-form';
 import { countOne } from '../src/format/count-one';
+import { ltrNum } from '../src/i18n/bidi';
 import { en as incidentsEn } from '../src/i18n/lang/en/i18n/incidents';
 
 // TEXTS-FLAKES-2660: a counted text reads right for one, and for two where Hebrew has a word for it ("1 אירועים פעילים" / "1 active incidents"
@@ -30,6 +31,16 @@ test('a name set while the page runs is counted too (the tickets module names)',
   expect(fill('{n} קריאות פתוחות', { n: 1 })).toBe('קריאה אחת פתוחה');
   expect(fill('{n} Work orders are open', { n: 1 })).toBe('1 Work order is open');
   setCountNames([]);
+});
+
+test('a number written with a direction mark is counted too (ltrNum, the device and building screens)', () => {
+  expect(fill('{n} התקנים', { n: ltrNum(1) })).toBe('התקן אחד');
+  expect(fill('ל־{n} התקנים', { n: ltrNum(1) })).toBe('להתקן אחד');
+  expect(fill('{n} פעילים', { n: ltrNum(1) }), 'the digit that stays keeps its mark').toBe('\u200e1 פעיל');
+  expect(fill('{n} devices', { n: ltrNum(1) })).toBe('\u200e1 device');
+  expect(fill('{n} ימים', { n: ltrNum(2) })).toBe('יומיים');
+  expect(fill('{n} התקנים', { n: ltrNum(-1) })).toBe('\u200e-1 התקנים');
+  expect(fill('{n} התקנים', { n: ltrNum(3) })).toBe('\u200e3 התקנים');
 });
 
 test('the board screen and the public pages (no catalogue there)', () => {

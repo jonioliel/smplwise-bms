@@ -4,7 +4,7 @@
  * state and passes callbacks; its shadow root provides the shared classes (.row, .two, .note, .btns, .err).
  */
 import { css, html, nothing, type TemplateResult } from 'lit';
-import { fill } from '../i18n/core';
+import { counted, fill } from '../i18n/core';
 import { countHtml } from '../i18n/count-html';
 import { toggled } from '../components/toggle-value'; // not sw-toggle: Node unit specs import this module (RELEASE-2480-TRAIN)
 import type { CalibrationHint, CopyCandidate, GeometryIssue, IfcImportReport } from '../api/geometry';
@@ -355,7 +355,7 @@ function renderWall(w: GeomWall, v: StudioView, a: StudioActions, scale: number,
 function renderCurvePoints(w: GeomWall, count: number, v: StudioView, a: StudioActions) {
   const k = v.sel?.id === w.id && v.sel.vertex !== undefined ? curvePointAt(w, v.sel.vertex) : -1;
   return html`<div class="curvepts" data-curve-points=${count}>
-    <div class="note">${curveT('pointsWall')} · ${count} ${curveT('points')}${k >= 0 ? html` · <span data-curve-point-selected=${k}>${curveT('pointHandle')} ${k + 1}</span>` : nothing}</div>
+    <div class="note">${curveT('pointsWall')} · ${counted(count, curveT('points'))}${k >= 0 ? html` · <span data-curve-point-selected=${k}>${curveT('pointHandle')} ${k + 1}</span>` : nothing}</div>
     ${v.phone
       ? nothing
       : html`<div class="btns"><sw-button size="sm" variant="ghost" data-curve-add @click=${() => a.addCurvePoint?.(w.id)}>${curveT('addPoint')}</sw-button>${k >= 0

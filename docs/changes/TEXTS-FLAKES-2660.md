@@ -1,0 +1,104 @@
+# TEXTS-FLAKES-2660 - counted texts, Latin ligatures in the PDFs, and tests that failed once
+
+Branch `pilot/TEXTS-FLAKES-2660` from `origin/release/2641-all` at `7f07ba70e`, for the version after the WisKey package (not for 2.64.1). Not
+merged. Four independent parts, one commit each. No device, no site, no installation was touched; every test uses fakes or a mocked contract.
+
+## 1. A counted text reads right for one, and for two in Hebrew
+
+**What was wrong.** The catalogues write one text per count (`{n} אירועים פעילים`, `{n} active incidents`) and `fill` put the number in, so one
+read "1 אירועים פעילים" / "1 active incidents", "(1 gaps)". The same in the server's texts (notifications, errors, PDF and CSV labels).
+
+**The rule.** The shared fillers write the words right after a count of one in the form of one, and a count of two where Hebrew has a dual:
+
+| text | 1 | 2 |
+|---|---|---|
+| `{n} אירועים פעילים` | אירוע אחד פעיל | 2 אירועים פעילים |
+| `ב־{n} קומות` | בקומה אחת | ב־2 קומות |
+| `כל {n} ימים` | כל יום | כל יומיים |
+| `{n} devices are off` | 1 device is off | 2 devices are off |
+
+Only words of the lists change, and only right after a placeholder whose value is 1 (or 2). Every other text is filled as before. A number after
+a name ("עמדה 1", "floor 1") is not a count.
+
+- `frontend/src/i18n/count-words.ts`: the one home of the words. `count-form.ts`: the rules. `core.ts` `fill` calls them; `counted(n, words)` is
+  for words that come from a table, `count-html.ts` for a count whose number has a markup of its own.
+- A number with a direction mark (`ltrNum`, about 140 call sites on the device and building screens) is counted too.
+- `smplwise_vms/backend/smplwise/count_form.py`: the server's twin, called by `i18n.fill`. `fmt(...)` for label tables that used `str.format`,
+  `counted(n, words)` for f-strings. Its words are `count_words.json`, written from the frontend list by `node scripts/count_forms_check.mjs --sync`.
+- `contracts/count_forms_cases.json`: the cases both sides must answer alike.
+- `frontend/src/format/count-one.ts`: a few words only, for the board screen and the public pages. Their bundles may not import the app.
+- The name of the tickets module is configurable, so its singular is taken from the name in use (`nav-labels.ts`).
+- About 50 sentences were reworded (both languages and their call sites) because a later half kept a plural verb or pronoun: "{n} מצלמות של
+  המקליט יקבלו פקודת אתחול" is now "פקודת אתחול תישלח ל־{n} מצלמות של המקליט".
+
+**The check that stops new ones.** `scripts/count_forms_check.mjs` fills every catalogue text in both languages with 1 in each placeholder; a
+plural that still stands after the 1 is a finding. It also reads the sources for a count written beside a translated plural or beside a word from a
+table (`${list.length} ${t('devices')}`). Two tests run it:
+`unit-count-forms-2660.spec.ts` (frontend) and `test_count_forms_2660.py` (catalogue, error texts, the label tables and f-strings of every module).
+An exception needs a reason in the allow list.
+
+**The i18n ratchet.** `keptTotal` goes from 876 to 949 (`--ratchet --allow-raise`): the Hebrew word lists, endings and prefixes are data the rules
+compare with, marked `i18n-keep` with their reason. No other count rose.
+
+**Left as it is.** "1 מתוך 5 אושרו" / "1 of 5 were approved": the verb follows the five.
+
+## 2. "Lfit" for "Lift" inside Hebrew PDF lines
+
+**Cause (proven).** The fallback engine (fpdf2 with HarfBuzz) was told `script="hebr"` for every run. HarfBuzz then turns a left-to-right Latin
+run into the script's own direction, joins the ligature there, and turns the glyphs back: L, fi, t. The same for fl, ff, ffi, ffl.
+
+**Fix.** `services/pdf_shaping.py` holds the one setting all six engines use (monthly report, bill, recording proof, site handover, temperature,
+viewing report): shaping on, right to left, Hebrew as the language, and no forced script, so each run is shaped in its own. Arabic names on a Hebrew
+page are now joined too; the forced script kept their letters apart.
+
+## 3. Tests that failed once and passed alone
+
+### 3.1 `layout-alarm-procedure-worst-2660.spec.ts:134`
+
+**Cause (proven).** Below 1200 px the checklist stands behind its tab. The panel measured it there, found no size, and marked it settled
+(`data-measuring="false"`). After the tab opened the test read that mark before the real measure, which came with the next frame; under load the
+frame came late and was counted as "a measure that triggers another". The new test "a checklist shown for the first time is not settled before it was
+measured" reads the mark before any frame and fails on the old build every time.
+
+**What an operator saw.** Every painted frame was recorded on the released code. The closed tab itself is never seen, and with the fonts in, the
+first painted frame was right. With a font still on its way it was not: 8 rows, the last ones cut, the pager at "1-8/8", and then a jump to the
+right page (16-120 ms with the fonts at hand, about 830 ms when the fonts were delayed by 700 ms). The lead asked for both to be fixed here.
+
+**Fix (`incidents/procedure-panel.ts`).**
+
+- A list that is not laid out stays "measuring" until it is shown and measured.
+- Until the first page is measured, the list and the pager keep their place but are not shown. They wait for the fonts of their own texts, at most
+  250 ms. After that the page is measured and shown with the fallback font, and measured again when the fonts are in. A font that never comes
+  does not leave the panel empty.
+- A list squeezed to no height steps the density down like any other list without room for one row. It used to count as "everything fits".
+
+### 3.2 `evidence-header-order-2620.spec.ts:432`
+
+**Cause (proven).** The header waits for web fonts before it decides that the title does not fit beside the chips. It asked `document.fonts.status`,
+which is "loading" also while a font that only other texts need is fetched. The wrapped title then stayed for 2-4 frames and moved.
+
+**Fix.** `design/fonts-in.ts` `textFontsIn(elements)` asks only for the fonts these texts need. The header and the checklist use it.
+
+No retry, no skip and no longer timeout was added.
+
+## 4. One-step answers in the evidence specs
+
+`route.fetch()` followed by `route.fulfill()` can outlive its page: the test ends between the two, and the next one fails. The nine specs listed in
+`REPORTS-FLAKES-2641.md` and a tenth with the same form (`evidence-plan-studio-4`) use the one-step form: `route.continue({ url })` where only the
+target changes, or the answer read once beforehand where the body changes (`tests/helpers/one-step-route.ts`). `unit-one-step-route-2660.spec.ts`
+keeps the two-step form out of the tests.
+
+## Checks
+
+RESULTS-PENDING
+
+## Not run
+
+- The release gate, the branch entry check (it takes the tests lock) and the pixel baselines.
+
+## Registry lines (for the lead; `management/*.json` was not edited)
+
+- `TEXTS-FLAKES-2660` - counted texts for one and two in both languages with a guard; Latin ligatures in the fallback PDFs; the alarm checklist and the
+  header measured only when they can be; ten evidence specs in the one-step form.
+- New tests: `unit-count-forms-2660`, `unit-one-step-route-2660`, `test_count_forms_2660`, `test_pdf_ligatures_2660`; new cases in
+  `evidence-header-order-2620` and `layout-alarm-procedure-worst-2660`.

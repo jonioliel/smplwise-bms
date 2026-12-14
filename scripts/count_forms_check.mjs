@@ -2,7 +2,8 @@
 // TEXTS-FLAKES-2660: counted texts that read wrong for one ("1 אירועים פעילים", "1 active incidents"). Every text of the registered catalogues
 // (Hebrew and English) is filled through i18n/core.ts `fill` with 1 in each of its placeholders in turn; a plural that still stands right
 // after the 1 is a finding: a counted word that frontend/src/i18n/count-words.ts does not know yet. Then the sources are read for a count
-// written beside a translated plural (`${n} ${tr('מועדים')}`), which no filling ever sees: use fill() or countHtml() there.
+// written beside a translated plural (`${n} ${tr('מועדים')}`) or beside a word looked up in a table (`${list.length} ${t('devices')}`), which no
+// filling ever sees: use fill(), counted() or countHtml() there.
 //
 //   node scripts/count_forms_check.mjs          the findings, one a line; exit 1 when there are any
 //   node scripts/count_forms_check.mjs --json   the same as JSON (frontend/tests/unit-count-forms-2660.spec.ts reads it)
@@ -34,6 +35,7 @@ const ALLOW_WORDS = {
 /** "<file>: <word>" of a count beside a plural in the source: why it is right there. */
 const ALLOW_SOURCE = {
   'calendars/event-drawer.ts: המועדים': 'drawn only for a series (n > 1)',
+  "tickets/intake-queue.ts: itx('more')": 'drawn only for more than one message',
   'i18n/building-presence.ts: חדרים': 'the line has its own text for one',
   'transit/model.ts: שעות': 'only from 180 minutes up', 'transit/model.ts: דקות': 'the windows start at 15 minutes',
   'xsection/xs-mini-widget.ts: דולקות': 'a ratio ("3/8 דולקות")',
@@ -130,6 +132,8 @@ for (const { where, lang, text } of texts) {
 
 // a count beside a translated plural: `${x} ${tr('מועדים')}`, `<b>${x}</b> ${tr('מועדים')}`, `${x} ימים` inside a template literal
 const BESIDE = /\$\{([^{}]{1,80})\}(?:<\/\w+>)?[ \u00a0]+(?:\$\{\w+\('|(?=[א-ת]))([א-ת]+(?:ים|ות))(?![א-ת])/g;
+// the same beside a word of a table or a catalogue: `${list.length} ${t('devices')}`, `${c.total} ${m.noun}` -> counted(list.length, t('devices'))
+const LOOKED_UP = /\$\{((?:ltrNum\()?[\w.!?]*(?:[cC]ount|length|total|active|unavailable|selected\.size)\)?)\}(?:<\/\w+>)?[ \u00a0]\$\{((?!tr\()[\w.!?[\]']+|(?!tr\()[\w.]+\([^(){}]*\))\}/g;
 const NOT_A_COUNT = /^(?:ic|hi|hi3|icon|aIcon|nIcon|mIcon|xi|tr|t|c|it|T)\(|=== 1 \?|^n\(s\./;
 for (const p of files) {
   if (/mock|fixtures/.test(rel(p))) continue;
@@ -139,6 +143,9 @@ for (const p of files) {
     for (const m of line.matchAll(BESIDE)) {
       if (NOT_A_COUNT.test(m[1]) || ALLOW_WORDS[m[2]] || ALLOW_SOURCE[`${rel(p)}: ${m[2]}`] || /=== 1 \?[^`]*`[^`]*$/.test(line.slice(0, m.index))) continue;
       findings.push({ kind: 'source', lang: 'he', where: `${rel(p)}:${i + 1}`, word: m[2], text: m[0] });
+    }
+    for (const m of line.matchAll(LOOKED_UP)) {
+      if (!ALLOW_SOURCE[`${rel(p)}: ${m[2]}`]) findings.push({ kind: 'source', lang: 'he', where: `${rel(p)}:${i + 1}`, word: m[2], text: m[0] });
     }
   });
 }

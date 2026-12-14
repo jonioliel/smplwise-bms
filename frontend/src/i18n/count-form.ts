@@ -264,7 +264,13 @@ function enForm(L: Lexicon, before: string, rest: string): Form | null {
 }
 
 const PLACEHOLDER = /\{(\w+)\}/g;
-const small = (v: unknown): 0 | 1 | 2 => (v === 1 || v === '1' ? 1 : v === 2 || v === '2' ? 2 : 0);
+/** The mark `ltrNum` (i18n/bidi.ts) writes before a number in Hebrew text. */
+const LRM = '\u200E';
+const marked = (v: unknown): v is string => typeof v === 'string' && v[0] === LRM;
+const small = (v: unknown): 0 | 1 | 2 => {
+  const n = marked(v) ? v.slice(1) : v;
+  return n === 1 || n === '1' ? 1 : n === 2 || n === '2' ? 2 : 0;
+};
 
 /** Whether any value is a count the forms know (the cheap test `fill` makes first). */
 export function hasSmallCount(vars: Readonly<Record<string, unknown>>): boolean {
@@ -290,7 +296,7 @@ export function fillCounted(text: string, vars: Readonly<Record<string, unknown>
     const rest = n ? text.slice(at) : '';
     const form = n ? (heForm(L, out, rest, n) ?? (n === 1 ? enForm(L, out, rest) : null)) : null;
     if (form) {
-      out = form.before + form.text;
+      out = form.before + (marked(vars[k]) && form.text[0] === '1' ? LRM : '') + form.text;
       at += form.taken;
     } else out += String(vars[k]);
   }

@@ -105,8 +105,8 @@ test.describe('protected switches: counts, range select and what an action sends
 test.describe('protected switches: wording', () => {
   test('removing protection names the consequence and is the danger variant; dismissing says the switch stays included', () => {
     expect(confirmQuestion('unprotect', 3)).toBe("3 מתגים ייכללו ב'כבה הכל' ובפעולות קבוצתיות. להמשיך?");
-    expect(confirmQuestion('dismiss', 2)).toContain('ימשיכו להיכלל');
-    expect(confirmQuestion('protect', 2)).toBe("להגן על 2 מתגים? הם לא ייכללו ב'כבה הכל' ובפעולות קבוצתיות.");
+    expect(confirmQuestion('dismiss', 2)).toContain("'כבה הכל' ופעולות קבוצתיות ימשיכו לחול כרגיל");
+    expect(confirmQuestion('protect', 2)).toBe("להגן על 2 מתגים? 'כבה הכל' ופעולות קבוצתיות לא יחולו על מתג מוגן.");
     expect(CONFIRM.unprotect.danger).toBe(true);
     expect([CONFIRM.protect.danger, CONFIRM.approve.danger, CONFIRM.dismiss.danger]).toEqual([false, false, false]);
   });

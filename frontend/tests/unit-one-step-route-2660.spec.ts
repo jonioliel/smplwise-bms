@@ -40,7 +40,7 @@ test('no spec fetches an answer and fulfils the request with it', () => {
   const found: string[] = [];
   for (const file of walk(HERE)) {
     fs.readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
-      if (/=\s*await\s+(?:r|rt|route)\.fetch\(/.test(line)) found.push(`${path.relative(HERE, file)}:${i + 1}`);
+      if (!/^\s*(?:\/\/|\/?\*)/.test(line) && /=\s*await\s+(?:r|rt|route)\.fetch\(/.test(line)) found.push(`${path.relative(HERE, file)}:${i + 1}`);
     });
   }
   expect(found, 'use a form of tests/helpers/one-step-route.ts').toEqual([]);

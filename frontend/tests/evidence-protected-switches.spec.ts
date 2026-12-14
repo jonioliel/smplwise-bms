@@ -177,8 +177,8 @@ test.describe('מתגים מוגנים (CR-019 S3)', () => {
   test('the suggestions strip, the counts line and the rows of every kind', async ({ page }) => {
     const fake: Fake = { rows: house(), posts: [], mode: 'ok' };
     await open(page, fake);
-    await expect(el(page).locator('[data-protected-strip]')).toContainText('4 מתגים מוצעים להגנה לפי השם או הסוג שלהם. הם נכללים ב\'כבה הכל\' עד שתאשרו');
-    await expect(el(page).locator('[data-protected-counts]')).toHaveText('13 מתוך 13 מתגים · 1 מוגנים · 4 מוצעים להגנה');
+    await expect(el(page).locator('[data-protected-strip]')).toContainText("4 מתגים מוצעים להגנה לפי שם או סוג. עד שתאשרו, 'כבה הכל' כולל גם מתג מוצע");
+    await expect(el(page).locator('[data-protected-counts]')).toHaveText('13 מתוך 13 מתגים · 1 מוגן · 4 מוצעים להגנה');
     await expect(rowOf(page, 'pool_pump').locator('[data-status]')).toHaveAttribute('data-status', 'suggested');
     await expect(rowOf(page, 'fridge').locator('[data-status]')).toHaveAttribute('data-status', 'protected');
     await expect(rowOf(page, 'lobby_sign').locator('[data-status]')).toHaveAttribute('data-status', 'unprotected');
@@ -220,7 +220,7 @@ test.describe('מתגים מוגנים (CR-019 S3)', () => {
     await open(page, fake);
     await el(page).locator('[data-protected-approve-all]').click();
     const dlg = el(page).locator('sw-dialog[data-protected-dialog="approve"]');
-    await expect(dlg.locator('[data-protected-question]')).toHaveText("להגן על 4 מתגים? הם לא ייכללו ב'כבה הכל' ובפעולות קבוצתיות.");
+    await expect(dlg.locator('[data-protected-question]')).toHaveText("להגן על 4 מתגים? 'כבה הכל' ופעולות קבוצתיות לא יחולו על מתג מוגן.");
     await shots(page, 'ps-04-approve-all-dialog-light', [1440, 390]);
     await dlg.locator('sw-button[data-protected-confirm]').click();
     await expect(el(page).locator('[data-protected-result]')).toHaveText('הוגנו 4 מתגים');
@@ -262,7 +262,7 @@ test.describe('מתגים מוגנים (CR-019 S3)', () => {
     await expect(el(page).locator('sw-button[data-protected-do-unprotect]')).toHaveAttribute('disabled', ''); // nothing protected in the selection
     await el(page).locator('sw-button[data-protected-do-dismiss]').click();
     const dlg = el(page).locator('sw-dialog[data-protected-dialog="dismiss"]');
-    await expect(dlg.locator('[data-protected-question]')).toContainText('ימשיכו להיכלל');
+    await expect(dlg.locator('[data-protected-question]')).toContainText('ימשיכו לחול כרגיל');
     await shots(page, 'ps-06b-dismiss-dialog-light', [1440]);
     await dlg.locator('sw-button[data-protected-confirm]').click();
     await expect(el(page).locator('[data-protected-result]')).toHaveText('נדחתה ההצעה למתג אחד');
