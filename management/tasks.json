@@ -40218,5 +40218,294 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "ALARM-FOLLOWUPS-2641",
+    "title": "The incident pill covers nothing of the first row, the live event mode is out of the entry chunk, tokens for the procedure's px literals",
+    "epic": "EVENTS",
+    "phase": "V1",
+    "dependencies": [
+      "ALARM-PROCEDURE-2660"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The incident pill covers nothing of the page's first row (Hebrew and English; 1024-1920 px, tablet and phone; tabs and dropdown placements); with no incident open the layout is what it was. Change note docs/changes/ALARM-FOLLOWUPS-2641.md.",
+      "The live event mode's words, calls and station jump are not in the entry chunk (scripts/lazy-tags-check.mjs, NOT_IN_ENTRY) and the jump behaves as before; the entry is inside the budget with a 5 % margin.",
+      "The design ratchet's px-literal count is at or below 25527 (procedure-panel.ts, procedures-editor.ts and investigate-incidents.ts read tokens) with no visible change."
+    ],
+    "requirement_ids": [
+      "R-ALARM-FOLLOWUPS-2641-1",
+      "R-ALARM-FOLLOWUPS-2641-2",
+      "R-ALARM-FOLLOWUPS-2641-3"
+    ],
+    "test_ids": [
+      "AT-ALARM-FOLLOWUPS-2641-1",
+      "AT-ALARM-FOLLOWUPS-2641-2",
+      "AT-ALARM-FOLLOWUPS-2641-3"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/ALARM-FOLLOWUPS-2641, change note docs/changes/ALARM-FOLLOWUPS-2641.md, layout-alarm-pill-2641.spec.ts, evidence-alarm-jump-chunk-2641.spec.ts, unit-alarm-followups-2641.spec.ts, pictures docs/evidence/alarm-followups-2641/"
+    ],
+    "evidence": [
+      "Runner 2026-12-14 (change note section 4): the two new specs with the alarm procedure and incidents evidence 151 passed, 8 skipped at b3d6bf8e3; node unit lane 6607 passed, 1 failed (unit-palettes:253, a leak of another spec, fixed by REPORTS-FLAKES-2641); entry 663,829 B gzip. Two failures of the wider run are explained or of unknown cause (change note A, B). Release gate NOT_RUN.",
+      "2026-12-14 (RELEASE-2641-ALL): head 8893b42e5 merged at 5db1c22ba; stays REVIEW until the 2.64.1 gate."
+    ],
+    "owner": null,
+    "commit": "8893b42e5",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "REPORTS-FLAKES-2641",
+    "title": "The recording proof can be chosen in the monthly report, an English report on a Hebrew page is English, three tests that failed only in full gates",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [
+      "MONTHLY-REPORT-EMAIL-2650"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The monthly report's recording proof can be chosen and left out, and is left out like any empty section without a proof; unit-palettes, test_route_cache and unit-mfa-reset-channel-ui-2520 give the same result in any order. An English report on a Hebrew page is written in English. Change note docs/changes/REPORTS-FLAKES-2641.md."
+    ],
+    "requirement_ids": [
+      "R-REPORTS-FLAKES-2641-1"
+    ],
+    "test_ids": [
+      "AT-REPORTS-FLAKES-2641-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/REPORTS-FLAKES-2641, change note docs/changes/REPORTS-FLAKES-2641.md, unit-insights.spec.ts, evidence-insights.spec.ts, unit-localhost-origin-2641.spec.ts, tests/test_route_cache.py"
+    ],
+    "evidence": [
+      "Runner 2026-12-14 (change note, Results): evidence-insights and evidence-insights-polish-2331 120 passed on three projects, the whole node unit lane 6612 passed, 34 skipped at 4abdf7799; six backend files 203 passed at dc6f1d6b4. Release gate, whole backend suite, a real e-mail NOT_RUN.",
+      "2026-12-14 (RELEASE-2641-ALL): head a1e328fd2 merged at 159978fe2; stays REVIEW until the 2.64.1 gate."
+    ],
+    "owner": null,
+    "commit": "a1e328fd2",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "HANDOVER-FIX-2641",
+    "title": "Site handover report: readable Hebrew camera cards, no private names or hardware addresses, no false readiness findings, grouped open issues",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [
+      "SITE-HANDOVER-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "In the Hebrew and English handover PDF no picture covers a camera card's values, no card is split between two pages and 'page X of Y' is on one line (also in the viewing report); a hardware address in a name is masked and a person's own device is never printed; a site on the default time zone has no time zone finding and a connection nobody asked is 'not checked'; the English copy is in English; the same fault on several cameras is one issue, and what is not printed is counted in words. Change note docs/changes/HANDOVER-FIX-2641.md."
+    ],
+    "requirement_ids": [
+      "R-HANDOVER-FIX-2641-1"
+    ],
+    "test_ids": [
+      "AT-HANDOVER-FIX-2641-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/HANDOVER-FIX-2641, change note docs/changes/HANDOVER-FIX-2641.md, services/site_handover_issues.py, tests/test_handover_fix_2641.py"
+    ],
+    "evidence": [
+      "Runner 2026-12-14 (change note section 5, WeasyPrint 70.0): 24 of the 46 new tests fail on v2.64.0; the branch 618 passed, 1 skipped at 940d2c1d7 (about 30 touched and neighbouring files). A report from a real site, the whole backend suite and the release gate NOT_RUN.",
+      "2026-12-14 (RELEASE-2641-ALL): head 9eb6c4b04 merged at e8b43f162; stays REVIEW until the 2.64.1 gate."
+    ],
+    "owner": null,
+    "commit": "9eb6c4b04",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "KIOSK-WALL-2641",
+    "title": "The kiosk wall and the wall display make room on a device short of decoding, and a camera that was away comes back",
+    "epic": "VIDEO",
+    "phase": "V1",
+    "dependencies": [
+      "WALL-PERF-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The kiosk wall and the wall display use the camera wall's mechanism while they turn pages by themselves: on a device short of decoding the plain look first, then fewer live tiles with refreshing stills, and the way back without a press; a tile never shows another camera's picture under its name; a camera away for more than a minute comes back by itself and is asked for at most 12 times an hour; the main wall behaves as before. Change note docs/changes/KIOSK-WALL-2641.md."
+    ],
+    "requirement_ids": [
+      "R-KIOSK-WALL-2641-1"
+    ],
+    "test_ids": [
+      "AT-KIOSK-WALL-2641-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/KIOSK-WALL-2641, change note docs/changes/KIOSK-WALL-2641.md, screens/wall-shortage.ts, unit-kiosk-wall-2641.spec.ts, evidence-kiosk-wall-2641.spec.ts"
+    ],
+    "evidence": [
+      "Runner 2026-12-14 at fd1bddb15 (change note, Tests): unit-kiosk-wall-2641 with the two wall unit specs 106 passed, evidence-kiosk-wall-2641 29 passed, 28 skipped, the wall / kiosk evidence with six pixel and layout specs 472 passed, 764 skipped, 99 unit specs 1083 passed, 6 skipped. A real wall tablet, the full suites and the release gate NOT_RUN.",
+      "2026-12-14 (RELEASE-2641-ALL): head ce2e163af merged at 85c941e1c; stays REVIEW until the 2.64.1 gate."
+    ],
+    "owner": null,
+    "commit": "ce2e163af",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RECORDER-DOWN-2641",
+    "title": "A recorder that is down is said to be down, by name: one verdict, checked live video, one alert, cameras not left online",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A recorder that does not answer for the grace period (default 5 minutes and three failed checks) is named, in the health summary, the report, the recorder card and one notification; 'no live video' is said only on proof and no text claims that recordings work; its cameras become unknown and come back; a restart of Arx ends no open alert; a check that was not made is 'not known', not a warning. Change note docs/changes/RECORDER-DOWN-2641.md."
+    ],
+    "requirement_ids": [
+      "R-RECORDER-DOWN-2641-1"
+    ],
+    "test_ids": [
+      "AT-RECORDER-DOWN-2641-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/RECORDER-DOWN-2641, change note docs/changes/RECORDER-DOWN-2641.md, tests/test_recorder_down_2641.py, evidence-recorder-down-2641.spec.ts, pictures docs/evidence/RECORDER-DOWN-2641/"
+    ],
+    "evidence": [
+      "Runner 2026-12-14 (change note section 4): 57 backend files 1281 tests, 0 failed at 780052f70; i18n and health unit specs 149 passed, health browser specs 43 passed, 14 skipped at 87a51d262. A real recorder, a real video service, the whole backend suite and the release gate NOT_RUN.",
+      "2026-12-14 (RELEASE-2641-ALL): registered from the change note at deadde3f6; NOT merged yet (the lead merges it; step 2 of the train note)."
+    ],
+    "owner": null,
+    "commit": "deadde3f6",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PROOF-FIX-2641",
+    "title": "Recording proof: the strict check for cameras that record around the clock, one alert per cause, the first night, still filling",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [
+      "RECORDING-PROOF-2640",
+      "RECORDING-CERT-2650"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A camera gets the weaker events check only when nothing speaks for continuous recording, and the nights that had only that check are counted in the screen, the certificate and the building report; one cause on a recorder is one alert, an update from 2.64.0 joins the open ones without a push; a new version's first check waits for the check hour; a recorder that is still filling is neither an alert nor fine; a month without a checked night says so. No migration. Change note docs/changes/PROOF-FIX-2641.md."
+    ],
+    "requirement_ids": [
+      "R-PROOF-FIX-2641-1"
+    ],
+    "test_ids": [
+      "AT-PROOF-FIX-2641-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PROOF-FIX-2641, change note docs/changes/PROOF-FIX-2641.md, tests/test_recording_proof_fix_2641.py, evidence-recording-proof-2640 and evidence-recording-cert-2650 updated"
+    ],
+    "evidence": [
+      "Runner 2026-12-14 (change note section 7): 48 of the 69 new tests fail on v2.64.0; 43 backend files 1880 passed at 73e7fd699; proof files 101 passed, unit 134 passed, evidence 27 passed on three projects at 9f6062860. A real recorder, the whole backend suite, the pixel suite and the release gate NOT_RUN.",
+      "2026-12-14 (RELEASE-2641-ALL): registered from the change note at 9cf361c4e; NOT merged yet (the lead merges it; step 2 of the train note)."
+    ],
+    "owner": null,
+    "commit": "9cf361c4e",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2641-ALL",
+    "title": "RELEASE-2641-ALL - the 2.64.1 release (2.64.0 plus ALARM-FOLLOWUPS, REPORTS-FLAKES, HANDOVER-FIX, KIOSK-WALL, RECORDER-DOWN, PROOF-FIX)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The 2.64.1 train (cut from the tag v2.64.0) passes ONE full release gate with targeted re-runs; the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2641-ALL-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2641-ALL-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch release/2641-all (worktree C:\\cloude\\wt-2640next, local branch train/2641-all), train merges, version bump 2.64.1, bilingual CHANGELOG section, train note docs/changes/RELEASE-2641-ALL.md, UI rebuild and the release gate on the runner; the gate, the tag and the publish are the lead's"
+    ],
+    "evidence": [
+      "2026-12-14: Registered as IN_PROGRESS, target 2.64.1. Cut from v2.64.0 (c03cca630); rows merged: ALARM-FOLLOWUPS-2641 (5db1c22ba), REPORTS-FLAKES-2641 (159978fe2), HANDOVER-FIX-2641 (e8b43f162), KIOSK-WALL-2641 (85c941e1c). RECORDER-DOWN-2641 and PROOF-FIX-2641 are not merged yet. No migration, no bridge change. Nothing tagged or published. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]
