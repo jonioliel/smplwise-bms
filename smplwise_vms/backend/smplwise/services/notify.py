@@ -454,14 +454,14 @@ def hand_over(conn: sqlite3.Connection, nid: str, signal: Signal) -> EmitResult:
 def split_off(conn: sqlite3.Connection, nid: str, signal: Signal) -> EmitResult:
     """PROOF-FIX-2641: a part of the open row `nid` goes on as a row of its own (a recorder's gap turns out to be two cameras' own gaps): a
     copy with the row's start, state and recipients (read stays read) and the signal's key, subject, origin and words. Everybody was told
-    already, so there is no push. The caller makes sure that no open row has the signal's key."""
+    already, so there is no push, and no second escalation: the row that goes on has the one that was started. The caller makes sure that no open row has the signal's key."""
     policy = policies.get_policy(conn, signal.source)
     row = conn.execute("SELECT * FROM notifications WHERE id = ? AND state != 'resolved'", (nid,)).fetchone()
     if policy is None or row is None:
         return EmitResult(None, "unknown_source" if policy is None else "nothing_to_resolve")
     now = now_utc()
     new, stamp = new_id(), iso_utc(now)
-    d = {**dict(row), "id": new, "dedupe_key": f"{dedupe_key_of(signal)}#{new}", "created_at": stamp}  # its own key comes with hand_over
+    d = {**dict(row), "id": new, "dedupe_key": f"{dedupe_key_of(signal)}#{new}", "created_at": stamp, "escalate_at": None, "escalation_step": 0}  # its own key comes with hand_over
     conn.execute(f"INSERT INTO notifications({', '.join(d)}) VALUES ({', '.join('?' * len(d))})", tuple(d.values()))
     conn.execute("INSERT INTO notification_recipients(notification_id, user_id, read_at, snoozed_until, decision, added_at) "
                  "SELECT ?, user_id, read_at, snoozed_until, decision, ? FROM notification_recipients WHERE notification_id = ?", (new, stamp, nid))

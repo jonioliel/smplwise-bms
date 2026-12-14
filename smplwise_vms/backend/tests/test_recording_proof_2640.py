@@ -132,6 +132,15 @@ class FakeIsapi:
         self.items: list[tuple[str, str, str]] = []  # (start wall, end wall, record type)
         self.calls: list[tuple[str, str, int, int]] = []
         self.fail: ApiError | None = None
+        self.plan: list[nvr.TrackSchedule] = []  # PROOF-FIX-2641: the recorder's recording plan (`nvr.record_schedules`); [] = no track known
+        self.plan_fail: ApiError | None = None
+        self.plan_reads = 0
+
+    def schedules(self, settings) -> list[nvr.TrackSchedule]:
+        self.plan_reads += 1
+        if self.plan_fail is not None:
+            raise self.plan_fail
+        return self.plan
 
     def add(self, start: dt.datetime, end: dt.datetime, kind: str = "CMR") -> None:
         self.items.append((utc_to_nvr_wall(start, TZ), utc_to_nvr_wall(end, TZ), kind))
@@ -150,6 +159,7 @@ class FakeIsapi:
 def hik(monkeypatch):
     f = FakeIsapi()
     monkeypatch.setattr(nvr, "search_recordings", f)
+    monkeypatch.setattr(nvr, "record_schedules", f.schedules)
     return f
 
 

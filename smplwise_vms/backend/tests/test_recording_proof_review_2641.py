@@ -33,9 +33,11 @@ from test_recording_proof_fix_2641 import (  # noqa: F401 - the same world (fixt
     tick,
     w,
 )
+from test_storage import _track
 
+from smplwise.errors import ApiError
 from smplwise.services import building_report as br
-from smplwise.services import health_report, insights_delivery, recordings
+from smplwise.services import health_report, insights_delivery, nvr, recorder_health, recordings
 from smplwise.services import recording_certificate as rc
 from smplwise.services import recording_certificate_engine as engine
 from smplwise.services import recording_proof as rp
@@ -536,6 +538,227 @@ def test_the_same_rule_on_a_provision_recorder(settings, prov, clock, habit):  #
         assert rp.weaker_check(r) is not habit
     finally:
         client.__exit__(None, None, None)
+
+
+# ================================================================ the delta review, N1: the recorder's own plan, and holes that go on
+
+WEEK = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")  # DAY is a Friday
+
+
+def plan(**modes: str) -> list[nvr.TrackSchedule]:
+    """The recorder's answer, shaped like the lab's: whole days of one mode, DefaultRecordingMode CMR on every track. plan(t101="CMR")."""
+    body = "".join(_track(int(t[1:]), m) for t, m in modes.items())
+    got = nvr.parse_tracks_schedule(f"<TrackList>{body}</TrackList>")
+    assert {t.default_mode for t in got} == {"CMR"} and [t.modes for t in got] == [[m] for m in modes.values()]
+    return got
+
+
+def holed_day(hik, raw: str = "SOMETHINGNEW", day: dt.date = DAY) -> None:  # noqa: F811
+    """Recorded from midnight but for the ten hours from 06:00."""
+    lo, hi = lo_hi(day)
+    hik.add(lo, lo + 6 * H, raw)
+    hik.add(lo + 16 * H, hi, raw)
+
+
+def checked(w, day: dt.date = DAY) -> tuple:  # noqa: F811
+    r = night(w, day)[w.cam]
+    return r["expect"], r["gap_state"], r["longest_gap_s"]
+
+
+def gap_alerts(w) -> int:  # noqa: F811
+    """Open gap alerts (these young recorders also have a days-kept alert)."""
+    return sum(":gap:" in key for key in open_rows(w))
+
+
+STRICT = ("continuous", "gap", 10 * 3600)
+
+
+@pytest.mark.parametrize("raw", ["SOMETHINGNEW", "", "MOTION"])
+def test_a_camera_the_recorder_plans_continuously_is_judged_strictly_on_its_first_night(w, hik, raw):  # noqa: F811
+    """No earlier night, no full day, and a type that is unknown (or wrong): the recorder's plan is the evidence."""
+    hik.plan = plan(t101="CMR")
+    holed_day(hik, raw)
+    assert rp.poll_once(w.db, w.settings, MORNING) == 1
+    assert checked(w) == STRICT
+    tick(w)
+    assert gap_alerts(w) == 1
+
+
+def test_the_lab_s_recorder_ten_cameras_on_motion_and_six_around_the_clock(site, hik):  # noqa: F811
+    w = site  # noqa: F811
+    with w.db.connection() as conn:
+        conn.execute("UPDATE cameras SET main_track = channel * 100 + 1")
+    hik.plan = plan(**{f"t{ch}01": "MOTION" if ch <= 10 else "CMR" for ch in range(1, 17)})
+    holed_day(hik)
+    for _ in range(16):
+        assert rp.poll_once(w.db, w.settings, MORNING) == 1
+    got = night(w)
+    assert [got[c]["expect"] for c in w.cams] == ["events"] * 10 + ["continuous"] * 6
+    assert [got[c]["gap_state"] for c in w.cams] == ["ok"] * 10 + ["gap"] * 6 and rp.weaker_check(got[w.cams[0]])
+    assert hik.plan_reads == 1, "one answer holds every camera of the recorder"
+
+
+def test_the_plan_is_read_once_a_night_and_only_when_nothing_else_decides(w, hik):  # noqa: F811
+    hik.plan = plan(t101="CMR")
+    holed_day(hik, "CMR")
+    rp.poll_once(w.db, w.settings, MORNING)
+    assert checked(w) == STRICT and hik.plan_reads == 0
+    for d in (1, 2):
+        day = DAY + dt.timedelta(days=d)
+        with w.db.connection() as conn:
+            conn.execute("DELETE FROM recording_proof_days")  # no habit
+        holed_day(hik, day=day)
+        rp.poll_once(w.db, w.settings, MORNING + dt.timedelta(days=d))
+        assert checked(w, day) == STRICT and hik.plan_reads == d
+
+
+@pytest.mark.parametrize(("choice", "mode", "expect"), [("events", "CMR", "events"), ("continuous", "MOTION", "continuous")])
+def test_the_choice_in_settings_comes_before_the_recorder_s_plan(w, hik, choice, mode, expect):  # noqa: F811
+    with w.db.connection() as conn:
+        recorder_health.save_thresholds(conn, {recorder_health.CAMERA_KEY: {w.cam: choice}})
+    hik.plan = plan(t101=mode)
+    holed_day(hik)
+    rp.poll_once(w.db, w.settings, MORNING)
+    assert checked(w)[0] == expect and hik.plan_reads == 0
+
+
+def block(day: str, start: str, end_day: str, end: str, mode: str = "CMR", record: bool = True) -> dict:
+    return {"day": day, "start": start, "end_day": end_day, "end": end, "record": record, "mode": mode}
+
+
+@pytest.mark.parametrize(("blocks", "strict"), [
+    ([block("Friday", "00:00:00", "Friday", "00:00:00")], True),  # how the lab's recorder writes a whole day
+    ([block("Friday", "00:00:00", "Saturday", "00:00:00")], True),
+    ([block("Friday", "00:00:00", "Friday", "24:00:00")], True),
+    ([block("Friday", "00:00:00", "Friday", "23:59:59")], True),
+    ([block("Thursday", "18:00:00", "Friday", "12:00:00"), block("Friday", "12:00:00", "Saturday", "06:00:00")], True),
+    ([block("Friday", "00:00:00", "Friday", "00:00:00"), block("Thursday", "00:00:00", "Friday", "00:00:00", "MOTION")], True),  # Thursday's
+    ([block("Friday", "08:00:00", "Friday", "18:00:00")], False),  # some hours only: no proof for the day
+    ([block("Friday", "00:00:00", "Friday", "12:00:00"), block("Friday", "12:00:00", "Friday", "24:00:00", "MOTION")], False),
+    ([block("Friday", "00:00:00", "Friday", "00:00:00", record=False)], False),
+    ([block(d, "00:00:00", d, "00:00:00") for d in WEEK if d != "Friday"], False),
+    ([block("Friday", "00:00:00", "Friday", "00:00:00", "MOTION")], False),
+    ([block("Friday", "00:00:00", "Friday", "00:00:00", "")], False),
+    ([block("Friday", "noon", "Friday", "24:00:00")], False),
+    ([], False),
+])
+def test_only_a_whole_day_of_continuous_recording_in_the_plan_counts(blocks, strict):
+    track = nvr.parse_tracks_schedule(_track(101, "MOTION"))[0]
+    track.blocks = blocks
+    assert rp.plan_continuous(track, DAY.weekday()) is strict
+
+
+def test_a_plan_that_could_not_be_read_puts_the_camera_off_and_never_fails_the_night(w, hik):  # noqa: F811
+    hik.plan, hik.plan_fail = plan(t101="CMR"), ApiError(503, "nvr_busy", "busy", retryable=True)
+    holed_day(hik)
+    assert rp.poll_once(w.db, w.settings, MORNING) == 0 and night(w) == {}, "later, like any busy answer"
+    hik.plan_fail = None
+    rp.poll_once(w.db, w.settings, MORNING + dt.timedelta(minutes=10))
+    assert checked(w) == STRICT
+
+
+@pytest.mark.parametrize(("code", "reads"), [("source_timeout", rp.MAX_ATTEMPTS), ("source_forbidden", 1)])
+def test_a_recorder_that_never_tells_its_plan_is_checked_without_it(site, hik, code, reads):  # noqa: F811
+    w = site  # noqa: F811
+    with w.db.connection() as conn:
+        conn.execute("UPDATE cameras SET main_track = channel * 100 + 1")
+    hik.plan_fail = ApiError(503, code, "no", retryable=True)
+    holed_day(hik)
+    for i in range(40):
+        rp.poll_once(w.db, w.settings, MORNING + dt.timedelta(minutes=10 * i))
+    got = night(w)
+    assert {(r["expect"], r["gap_state"], r["error"]) for r in got.values()} == {("events", "ok", None)} and len(got) == 16
+    assert hik.plan_reads == reads, "and it is not asked for every camera"
+
+
+def nights_of_holes(w, hik, n: int) -> list[tuple]:  # noqa: F811
+    """Six full nights before DAY, then `n` nights that lose ten hours each."""
+    for d in range(5, 11):
+        put(w, w.cam, dt.date(2026, 12, d), recorded=86400)
+    out = []
+    for i in range(n):
+        day = DAY + dt.timedelta(days=i)
+        holed_day(hik, day=day)
+        w.clock.now = MORNING + dt.timedelta(days=i)
+        rp.poll_once(w.db, w.settings, w.clock.now)
+        tick(w)
+        out.append((checked(w, day), gap_alerts(w)))
+    return out
+
+
+def test_a_camera_that_loses_hours_every_night_keeps_its_alert(w, hik):  # noqa: F811
+    """No plan to read and an unknown type: the habit is gone after a few nights with a hole, the strict check is not."""
+    assert nights_of_holes(w, hik, 12) == [(STRICT, 1)] * 12
+
+
+def test_a_plan_on_motion_releases_a_camera_that_was_judged_strictly(w, hik):  # noqa: F811
+    nights_of_holes(w, hik, 6)
+    hik.plan = plan(t101="MOTION")
+    day = DAY + dt.timedelta(days=6)
+    holed_day(hik, day=day)
+    rp.poll_once(w.db, w.settings, MORNING + dt.timedelta(days=6))
+    assert checked(w, day)[:2] == ("events", "ok")
+
+
+def test_motion_recordings_release_a_camera_whose_plan_is_not_known(w, hik):  # noqa: F811
+    nights_of_holes(w, hik, 6)
+    day = DAY + dt.timedelta(days=6)
+    holed_day(hik, "MOTION", day)
+    rp.poll_once(w.db, w.settings, MORNING + dt.timedelta(days=6))
+    assert checked(w, day)[:2] == ("events", "ok")
+
+
+@pytest.mark.parametrize(("nights", "strict"), [
+    ({1: ("continuous", "gap", 50000), 7: ("continuous", "gap", 50000)}, True),
+    ({7: ("continuous", "gap", 50000)}, True),  # its alert is a week old: the last night that holds it
+    ({8: ("continuous", "gap", 50000), 1: ("continuous", "ok", 80000)}, False),  # a week without a full day and without a gap
+    ({d: ("continuous", "ok", 80000) for d in range(1, 8)}, False),
+    ({1: ("events", "ok", 50000), 3: ("continuous", "gap", 50000)}, False),  # released since
+    ({1: ("continuous", "ok", 86400), 2: ("events", "ok", 50000)}, False),  # one full day of an events camera
+    ({1: ("continuous", "ok", 86400), 2: ("continuous", "gap", 50000)}, True),
+    ({1: ("continuous", "unknown", None), 2: ("continuous", "gap", 50000)}, True),  # a night without an answer says nothing
+    ({}, False),
+])
+def test_the_strict_check_ends_after_a_week_with_neither_a_full_day_nor_a_gap(w, nights, strict):  # noqa: F811
+    with w.db.connection() as conn:
+        for back, (expect, state, recorded) in nights.items():
+            rp.store_result(conn, rp.DayResult(camera_id=w.cam, day=(DAY - dt.timedelta(days=back)).isoformat(), recorder_id=w.rid, expect=expect, gap_state=state,
+                                               retention_state="ok", day_s=86400, recorded_s=recorded))
+        assert rp.strict_so_far(conn, w.cam, DAY) is strict
+
+
+def test_a_provision_recorder_is_not_asked_for_a_plan_and_keeps_the_strict_check_too(settings, prov, hik, clock):  # noqa: F811
+    from test_recording_proof_2640 import _prov_app
+
+    prov.record_types.append("somethingnew")
+    prov.recordings = {1: [("2026-12-11 00:00:00", 6 * 3600, "somethingnew"), ("2026-12-11 16:00:00", 8 * 3600, "somethingnew")]}
+    app, s, client, cam = _prov_app(settings, prov)
+    try:
+        installed_before(app.state.db)
+        clock.now = MORNING
+        with app.state.db.connection() as conn:
+            for d in range(4, 11):  # a week of holes: no habit any more
+                rp.store_result(conn, rp.DayResult(camera_id=cam, day=f"2026-12-{d:02d}", expect="continuous", gap_state="gap", retention_state="ok", day_s=86400,
+                                                   recorded_s=50400, gap_s=36000, longest_gap_s=36000))
+        assert rp.poll_once(app.state.db, s, MORNING) == 1
+        with app.state.db.connection(mode="read") as conn:
+            r = rp.day_rows(conn, DAY.isoformat())[cam]
+        assert (r["expect"], r["gap_state"]) == ("continuous", "gap") and hik.plan_reads == 0
+    finally:
+        client.__exit__(None, None, None)
+
+
+# ================================================================ the delta review, N4: the copy of an alert has no escalation of its own
+
+def test_the_second_camera_s_copy_of_an_alert_does_not_escalate_again(site):  # noqa: F811
+    w = site  # noqa: F811
+    shared_gap(w, 3)
+    first, at = open_rows(w)[rec_key(w, GAP)]["id"], iso_utc(MORNING + dt.timedelta(hours=1))
+    with w.db.connection() as conn:
+        conn.execute("UPDATE notifications SET escalate_at = ?, escalation_step = 1 WHERE id = ?", (at, first))
+    check_again(w, {0: [(2, 5)], 2: [(2, 5)]})
+    got = {r["id"]: (r["escalate_at"], r["escalation_step"]) for r in open_rows(w).values()}
+    assert len(got) == 2 and got.pop(first) == (at, 1) and list(got.values()) == [(None, 0)]
 
 
 # ================================================================ the monthly report: preview, PDF, plain text and e-mail say the same
