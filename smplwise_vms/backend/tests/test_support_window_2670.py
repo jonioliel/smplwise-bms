@@ -857,3 +857,131 @@ def test_at_start_up_a_window_seen_a_short_while_ago_stays_open_and_the_closer_a
 
     asyncio.run(run())
     assert calls[:2] == ["start", "tick"], calls
+
+
+# ---------------------------------------------------------------- 10. after the delta review (15.12)
+
+def test_one_diagnostics_file_at_a_time_and_the_minute_counts_from_its_end(sx, monkeypatch):
+    from smplwise.services import log_export
+
+    _opened, c = sx.installer(diagnostics=True)
+    inside, go = threading.Event(), threading.Event()
+    real_build = log_export.build
+    calls: list[int] = []
+
+    def slow(*a, **k):  # the first build "takes" 90 s
+        calls.append(1)
+        if len(calls) == 1:
+            sx.clock.passes(90)
+            inside.set()
+            assert go.wait(30)
+        return real_build(*a, **k)
+
+    monkeypatch.setattr(log_export, "build", slow)
+    first: list[int] = []
+    t = threading.Thread(target=lambda: first.append(c.post(f"{API}/support-window/diagnostics").status_code))
+    t.start()
+    assert inside.wait(30)
+    beside = c.post(f"{API}/support-window/diagnostics")
+    go.set()
+    t.join(30)
+    assert first == [200] and beside.status_code == 429 and beside.json()["code"] == "rate_limited", (first, beside.status_code)
+    assert len(calls) == 1, "nothing was built beside the running one"
+    assert c.post(f"{API}/support-window/diagnostics").status_code == 429, "the minute counts from the end of the build"
+    sx.clock.passes(61)
+    assert c.post(f"{API}/support-window/diagnostics").status_code == 200
+
+
+def _many_people(sx, n: int) -> list[str]:
+    names = [f"Person{i:04d} Family{i:04d}" for i in range(n)]
+    with sx.db.connection() as conn:
+        conn.executemany("INSERT INTO users (id, username, display_name, source, first_seen_at, last_seen_at) VALUES (?, ?, ?, 'ingress', ?, ?)",
+                         [(f"bulk-{i}", f"user{i:04d}", name, now_iso(), now_iso()) for i, name in enumerate(names)])
+    return names
+
+
+def test_the_name_redaction_stays_fast_with_many_names(sx):
+    import logging
+
+    from smplwise.services import log_export, support_technical
+
+    log = logging.getLogger("smplwise.test.support_window")
+    filler = "the recorder answered late on channel 7 after the third try; the stream restarted and the picture came back " * 2
+    for i in range(log_export.MAX_RECORDS):
+        log.warning("%s line %d %s", filler, i, "Person0042 Family0042 opened the door" if i % 100 == 0 else "")
+    report = {"status": "ok", "checks": []}
+    with sx.db.connection(mode="read") as conn:
+        t0 = time.perf_counter()
+        support_technical.diagnostics(conn, report, None)
+        without = time.perf_counter() - t0
+    names = _many_people(sx, 1500)
+    with sx.db.connection(mode="read") as conn:
+        t0 = time.perf_counter()
+        doc = support_technical.diagnostics(conn, report, None)
+        with_names = time.perf_counter() - t0
+    text = json.dumps(doc["records"], ensure_ascii=False)
+    assert names[42] not in text and "<name>" in text
+    assert with_names - without < 2.0 and with_names < 10.0, (round(without, 2), round(with_names, 2))
+
+
+def test_the_name_redaction_leaves_code_in_a_traceback_alone(sx):
+    import logging
+
+    from smplwise.services import support_technical
+
+    with sx.db.connection() as conn:
+        conn.executemany("INSERT INTO users (id, username, display_name, source, first_seen_at, last_seen_at) VALUES (?, ?, ?, 'ingress', ?, ?)",
+                         [("u-info", "info", "Info Desk", now_iso(), now_iso()), ("u-ops", "opsadmin", "Ops Admin", now_iso(), now_iso())])
+    log = logging.getLogger("smplwise.test.support_window")
+    log.warning('Traceback: File "x.py", line 3, in handler\n    log.info(request.app.title)\n    self.app.state.db\nopsadmin signed in; info asked')
+    with sx.db.connection(mode="read") as conn:
+        doc = support_technical.diagnostics(conn, {"status": "ok", "checks": []}, None)
+    text = "\n".join(r["message"] for r in doc["records"])
+    assert "log.info(request.app.title)" in text and "self.app.state.db" in text, text
+    assert "opsadmin" not in text and "<name> signed in; <name> asked" in text, text
+
+
+def test_every_name_source_of_the_diagnostics_file_exists_and_is_used(sx):
+    from smplwise.services import support_technical
+
+    tables = {t for t, _cols in support_technical._NAME_SOURCES}
+    assert {"users", "ticket_contacts", "emergency_contacts", "ha_managed_users", "ticket_intake_known", "ticket_portal_tech_requests",
+            "incident_checklist"} <= tables, tables
+    with sx.db.connection(mode="read") as conn:
+        for table, cols in support_technical._NAME_SOURCES:
+            have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            assert have and set(cols) <= have, (table, cols, sorted(have))
+    with sx.db.connection() as conn:
+        conn.execute("INSERT INTO ha_managed_users (id, ha_user_id, username, display_name, role_id, state, created_by, created_at, updated_at) "
+                     "VALUES ('m1', 'h1', 'yaelk', 'Yael Katz', 'viewer', 'active', 'joni', ?, ?)", (now_iso(), now_iso()))
+    with sx.db.connection(mode="read") as conn:
+        pattern = support_technical._known_names(conn)
+        assert pattern.subn("<name>", "the door opened for Yael Katz")[0] == "the door opened for <name>"
+
+
+def _earlier_0241(sx) -> None:
+    """The table as a pilot build before the review fix made it: no `startup` among the end reasons."""
+    from pathlib import Path
+
+    import smplwise
+
+    sql = (Path(smplwise.__file__).parent / "migrations" / "0241_support_windows.sql").read_text(encoding="utf-8")
+    assert ", 'startup'))" in sql
+    with sqlite3.connect(sx.settings.db_path) as raw:
+        raw.execute("DROP TABLE support_windows")
+        raw.executescript(sql.replace(", 'startup'))", "))"))
+
+
+def test_a_database_with_the_earlier_end_reasons_still_closes_at_start_up(sx):
+    _earlier_0241(sx)
+    _opened, c = sx.installer()
+    uid = sx.uid()
+    sw.reset_for_tests()
+    sx.clock.wall += sw.STALE_AT_START_S + 60
+    assert sw.close_stale_at_start(sx.db) == 1
+    row = sx.rows("SELECT * FROM support_windows")[0]
+    assert row["ended_reason"] == "restored" and row["ended_at"], dict(row)
+    assert sx.rows("SELECT deleted_at FROM users WHERE id = ?", (uid,))[0]["deleted_at"], "the user is closed with it"
+    assert [r["reason"] for r in sx.rows("SELECT reason FROM audit_log WHERE action = 'support.window.ended'")] == ["restored"]
+    assert _refused(c.get(f"{API}/support-window/session"))
+    assert sw.tick(sx.db, sx.settings) == 0 and not sw.worker_due(), "nothing left for the closer to try again"

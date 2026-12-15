@@ -5,16 +5,17 @@ A site's manager gives an installer access for two hours, a day or a week, and i
 ## State and next step (kept current)
 
 **Server, screen, specs, security model and all pixel baselines are done. The independent security review (no blocker, no high) is
-answered: every finding is fixed with a test that failed first (section "15.12.2026, afternoon"); the runner job at bb3b84b75 is green
-(results below). Ready for the lead's merge.**
+answered: every finding is fixed with a test that failed first (section "15.12.2026, afternoon"); the runner job at bb3b84b75 is green.
+The delta review closed all findings; its follow-ups D1-D5 are done (section "15.12.2026, evening", results below). Ready for the lead's
+merge.**
 
 | Stage | State |
 | --- | --- |
 | 1 Design (this page) | written |
-| 2 Server with tests | done; own file 49 tests; neighbouring files on the runner (results below) |
+| 2 Server with tests | done; own file 54 tests; neighbouring files on the runner (results below) |
 | 3 Screen | done; built and walked in a real browser against a local backend (section "Real-backend walk"); browser specs and pixel baselines (results below) |
 | 4 Security model for the review | written below ("Security model, for the independent review"), corrected after the review |
-| 5 Independent security review | done; findings M1, L1-L4, N1-N3 fixed in bb3b84b75 (N4-N6 not asked for: not changed) |
+| 5 Independent security review | done; findings M1, L1-L4, N1-N3 fixed in bb3b84b75 (N4-N6 not asked for: not changed); delta review follow-ups D1-D5 done |
 
 Branch `pilot/SUPPORT-WINDOW-2670`, base `release/2641-all` (b7f874d92) + origin/main v2.64.1 merged (e291d1443). Row for 2.67, not for a
 release before it. Migration 0241 (reserved for this row; 0240 ALARM-STATS, 0242 SHIFT-AUTO, 0243 EVIDENCE-LINK): on this branch the
@@ -109,6 +110,18 @@ internal role), section B (the area cap), section 5 (what the redaction does not
 Found, not changed (another row's file): the shared log export's URL-credentials rule ends at the first `@`, so in a general export a
 password that itself contains `@` keeps the part after it. The support window's file removes that part with its own host rule on top
 (covered by the L2 test); the shared rule is left for its own row.
+
+### 15.12.2026, evening: the delta review of the fixes (all findings closed) - follow-ups
+
+Behaviour changes have a test that failed against bb3b84b75/b8f332277 first (result in "Results"), then passed.
+
+| Item | What changed | Test |
+| --- | --- | --- |
+| D1: the file's cost | One diagnostics file at a time per window (a second try while one is being made gets the same 429), and the minute is counted from the END of the last build (`support_windows.diagnostics_start` / `diagnostics_end`), so a long build never lets the next one start beside it. Known names are looked up word by word in a dict of first words (`support_technical._Names`): one pass over the text, whatever the number of names, instead of one pattern of every name. | `test_one_diagnostics_file_at_a_time_and_the_minute_counts_from_its_end`, `test_the_name_redaction_stays_fast_with_many_names` (1500 names, a full ring: at most 2 s more than with no names) |
+| D4: a table made by an earlier pilot build | On a database whose 0241 predates the reason `startup` (its CHECK refuses it), the start-up close and the closer write the end with the reason `restored` instead (logged once), so the end is written and the closer does not try again every few seconds. | `test_a_database_with_the_earlier_end_reasons_still_closes_at_start_up` |
+| D3: code in a traceback | Nothing directly after a '.' or directly before a '(' is replaced: a known name is matched as a whole word (`log.info` is one word), and the host-suffix rule skips a dotted name followed by '.' or '(' (`request.app.state`, `log.info(`). | `test_the_name_redaction_leaves_code_in_a_traceback_alone` |
+| D2: sources of names | Four more tables that hold people's names are sources: `ha_managed_users` (user name, display name), `ticket_intake_known`, `ticket_portal_tech_requests` (display name), `incident_checklist` (contact name). A missing table is skipped, a wrong column is an error, and a test checks that every source table and column exists. Host names with a suffix not on the list and bare host names stay a stated limit (card and note). | `test_every_name_source_of_the_diagnostics_file_exists_and_is_used` |
+| D5: `refusals_total` | Stays in memory; stated under the known limits (E). | - |
 
 ### Results (real runs only)
 
@@ -285,6 +298,8 @@ missing by the real-backend walk, `test_the_live_picture_may_ask_whether_the_vid
   `startup`); a backup taken within the last 15 minutes before it was restored brings the window back until its own end at the latest
   (the end itself is never later than the one set when it opened). No row can know it was restored. The manager sees it on the card and
   in the corner mark and can end it with one button.
+- `refusals_total` in the end row is counted in memory: a restart during the window starts it again from zero, so it can undercount.
+  The refusal rows themselves are written as described in B.
 - Going back to an older version: older code does not know the table, so the window's user would stay without its end. The release note
   says to end any open window first (section "Release notes"; the migration's header says the same).
 
@@ -310,7 +325,9 @@ missing by the real-backend walk, `test_the_live_picture_may_ask_whether_the_vid
 - Not audited on purpose: a request refused as `support_window_closed` (the window's end has its own row; after the end the user no
   longer has a session), and the gate's repeated refusals of the same area within 5 minutes (counted in `refusals_total`).
 - What the file's redaction does not cover: a name the product does not hold, written as free text without a key (`user=`, `name=` ...),
-  and a host name written with no scheme, no key and no known suffix. The card says so in short.
+  the second word of an unquoted value (`tenant: A B` keeps `B` unless `A B` is a known name), a name inside an identifier
+  (`person.a_b`), and a host name written with no scheme, no key and no listed suffix. The card says so in short. Over-redaction is
+  kept small for code (D3) but not zero: a dotted name with a listed suffix at the end of a line of code still reads as a host.
 - Not changed in this row (later questions, no finding above): the live picture is every camera (open question 10).
 
 ## 1. How it works today (what was read)
@@ -408,7 +425,7 @@ missing by the real-backend walk, `test_the_live_picture_may_ask_whether_the_vid
 
 ## 7. Tests
 
-- Server: `smplwise_vms/backend/tests/test_support_window_2670.py` (49 tests; every refusal of the security model has its test, see the
+- Server: `smplwise_vms/backend/tests/test_support_window_2670.py` (54 tests; every refusal of the security model has its test, see the
   table above). Neighbouring files run with it on the runner (results in "State and next step").
 - Front end: `frontend/tests/unit-support-window-2670.spec.ts` (unit), `frontend/tests/evidence-support-window-2670.spec.ts` (mocked backend,
   desktop / tablet / phone, pictures), `frontend/tests/pixel-support-window-2670.spec.ts` (`pixel-stable`, Linux baselines from the runner),

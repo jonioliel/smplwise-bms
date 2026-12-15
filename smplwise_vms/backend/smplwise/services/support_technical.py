@@ -69,11 +69,16 @@ def build(settings: Any, conn: sqlite3.Connection, report: dict[str, Any], lang:
 # What the log export keeps and a support window must not hand out: host names, user names and the names of the people the product knows.
 # Applied after the export's own rules (services/log_export.RULES: credentials, tokens, addresses, serials, e-mail, phone), in this order.
 # Limits (said on the card and in docs/changes/SUPPORT-WINDOW-2670.md): a name the product does not hold, written in free text without a
-# key (`user=`, `name=` ...), and a host name without a scheme, a key or a known suffix, stay as they are.
+# key (`user=`, `name=` ...), and a host name without a scheme, a key or a known suffix, stay as they are. Code in a traceback is left
+# alone where it can be told apart: nothing directly after a '.' or directly before a '(' is replaced.
 NAME_MIN = 3  # shorter names are not looked for (they would cut ordinary words)
 NAMES_MAX = 5000  # per source column
-_NAME_SOURCES: tuple[tuple[str, tuple[str, ...]], ...] = (("users", ("username", "display_name")), ("ticket_contacts", ("display_name",)),
-                                                         ("emergency_contacts", ("display_name",)))
+# every table and column of the product that holds a person's name (tests/test_support_window_2670.py checks that each one exists)
+_NAME_SOURCES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("users", ("username", "display_name")), ("ha_managed_users", ("username", "display_name")), ("ticket_contacts", ("display_name",)),
+    ("emergency_contacts", ("display_name",)), ("ticket_intake_known", ("display_name",)), ("ticket_portal_tech_requests", ("display_name",)),
+    ("incident_checklist", ("contact_name",)),
+)
 _HOST_SUFFIXES = ("lan", "local", "localdomain", "home", "internal", "intranet", "corp", "arpa", "casa", "com", "net", "org", "io", "il", "co",
                   "app", "dev", "cloud", "me", "info", "biz", "eu", "uk", "de", "online", "site", "tech")
 _VALUE = r"(?:\"[^\"]*\"|'[^']*'|[^\s,;&'\"}\]<>()]+)"
@@ -83,31 +88,71 @@ EXTRA_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
     # host=, hostname=, server=, peer=, domain= : the value goes
     ("host_value", re.compile(r"(?i)([\"']?\b(?:host(?:[_ -]?name)?|server|peer|fqdn|domain)\b[\"']?\s*[:=]\s*)(?!<)" + _VALUE), r"\1<host>"),
     # a dotted name that ends like a host name (nvr-main.lan, myhome.example.org)
-    ("host_name", re.compile(r"(?i)(?<![\w.<-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:" + "|".join(_HOST_SUFFIXES) + r")(?![\w-])"), "<host>"),
+    # (not code: nothing right after a '.', nothing followed by '.' or '(' - `log.info(`, `request.app.state`)
+    ("host_name", re.compile(r"(?i)(?<![\w.<-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:" + "|".join(_HOST_SUFFIXES) + r")(?![\w(.-])"), "<host>"),
     # user=, username=, login=, display 'x', name=, owner=, actor=, person= ... : the value goes, quoted or not
     ("user_value", re.compile(r"(?i)([\"']?\b(?:user(?:[_ -]?name)?|login|account|display(?:[_ -]?name)?|full[_ -]?name|name|owner|actor|person|resident|"
                               r"tenant|contact)\b[\"']?(?:\s*[:=]\s*|\s+(?=[\"'])))(?!<)" + _VALUE), r"\1<name>"),
 )
-_NEVER = re.compile(r"(?!x)x")
 _KEEP = frozenset({"at", "level", "correlation_id", "id", "status", "first_at", "last_at"})
+_WORD = re.compile(r"\w+(?:[.'\-]\w+)*")  # a word; `dana.levi`, `o'brien`, `log.info` are one word each
 
 
-def _known_names(conn: sqlite3.Connection) -> re.Pattern[str]:
-    """The user names and names of the people the product holds (its users, ticket contacts, emergency contacts), as one pattern."""
+class _Names:
+    """The known names, looked up word by word (a dict of first words): one pass over the text, whatever the number of names. A name of
+    several words matches those words with only spaces between them. `subn` has the shape of re.Pattern.subn."""
+
+    def __init__(self, names: set[str]) -> None:
+        self.first: dict[str, list[tuple[str, ...]]] = {}
+        for name in names:
+            words = tuple(w.lower() for w in _WORD.findall(name))
+            if words:
+                self.first.setdefault(words[0], []).append(words)
+        for options in self.first.values():
+            options.sort(key=len, reverse=True)
+
+    def subn(self, repl: str, text: str) -> tuple[str, int]:
+        if not self.first:
+            return text, 0
+        words = list(_WORD.finditer(text))
+        out: list[str] = []
+        pos = n = i = 0
+        while i < len(words):
+            size = self._match(text, words, i)
+            start, end = words[i].start(), words[i + size - 1].end() if size else 0
+            if size and not (start and text[start - 1] in ".<") and text[end:end + 1] not in ("(", ">"):
+                out += [text[pos:start], repl]
+                pos, n, i = end, n + 1, i + size
+            else:
+                i += 1
+        return "".join(out) + text[pos:], n
+
+    def _match(self, text: str, words: list[re.Match[str]], i: int) -> int:
+        for option in self.first.get(words[i].group().lower(), ()):
+            k = len(option)
+            if i + k <= len(words) and all(words[i + j].group().lower() == option[j] and text[words[i + j - 1].end():words[i + j].start()].isspace()
+                                           for j in range(1, k)):
+                return k
+        return 0
+
+
+def _known_names(conn: sqlite3.Connection) -> _Names:
+    """The user names and names of the people the product holds (_NAME_SOURCES). A source table missing from this database is skipped;
+    a wrong column is an error (the test of the sources catches a rename)."""
     names: set[str] = set()
     for table, cols in _NAME_SOURCES:
         for col in cols:
             try:
                 rows = conn.execute(f"SELECT DISTINCT {col} FROM {table} WHERE length({col}) >= ? LIMIT ?", (NAME_MIN, NAMES_MAX)).fetchall()
-            except sqlite3.OperationalError:
-                continue  # a table this database does not have
+            except sqlite3.OperationalError as exc:
+                if "no such table" not in str(exc):
+                    raise
+                continue
             names.update(n for n in (str(r[0] or "").strip() for r in rows) if len(n) >= NAME_MIN)
-    if not names:
-        return _NEVER
-    return re.compile(r"(?<!\w)(?:" + "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + r")(?!\w)", re.I)
+    return _Names(names)
 
 
-def _scrub(value: Any, rules: tuple[tuple[str, re.Pattern[str], str], ...], counts: dict[str, int], key: str | None = None) -> Any:
+def _scrub(value: Any, rules: tuple[tuple[str, Any, str], ...], counts: dict[str, int], key: str | None = None) -> Any:
     if isinstance(value, str):
         if key in _KEEP:
             return value

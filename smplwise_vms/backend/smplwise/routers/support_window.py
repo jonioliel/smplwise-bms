@@ -142,15 +142,18 @@ def support_diagnostics(request: Request, principal: Principal = Depends(current
         raise audited_refusal(conn, principal, ApiError(403, "support_window_scope", t("support.scope")), action="support.window.refused",
                               resource_type="support_window", resource_id=row["id"], reason="scope", request_id=_rid(request),
                               details={"area": "support-window", "method": "POST"})
-    if not sw.due(principal.user_id, "diagnostics", sw.DIAGNOSTICS_EVERY_S):  # like "check again": the file asks the devices and reads the log
+    if not sw.diagnostics_start(principal.user_id):  # one at a time, a minute after the last one ended (it asks the devices, reads the log)
         too_soon = ApiError(429, "rate_limited", t("support.diagnostics_wait"), retryable=True, details={"retry_after_s": int(sw.DIAGNOSTICS_EVERY_S)})
         if sw.due(principal.user_id, "diagnostics_refused", sw.DIAGNOSTICS_EVERY_S):  # one refusal row a minute, so the refusal cannot flood the log
             raise audited_refusal(conn, principal, too_soon, action="support.diagnostics.downloaded", resource_type="support_window",
                                   resource_id=row["id"], reason="rate_limited", request_id=_rid(request))
         raise too_soon
-    with unlocked(conn):  # the probes are network calls, and the file is made from the log in memory: nobody waits for the write lock meanwhile
-        report = health_report.build(settings_of(request), conn, probe=True)
-        doc = support_technical.diagnostics(conn, report, _rid(request))
+    try:
+        with unlocked(conn):  # the probes are network calls, and the file is made from the log in memory: nobody waits for the write lock
+            report = health_report.build(settings_of(request), conn, probe=True)
+            doc = support_technical.diagnostics(conn, report, _rid(request))
+    finally:
+        sw.diagnostics_end(principal.user_id)
     audit(conn, actor=principal, action="support.diagnostics.downloaded", decision="allowed", resource_type="support_window", resource_id=row["id"],
           request_id=_rid(request), details={"records": len(doc["records"]), "redactions": doc["redaction"]["total"]})
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")

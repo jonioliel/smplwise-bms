@@ -532,6 +532,24 @@ def close_due(conn: sqlite3.Connection, request_id: str | None = None) -> int:
     return n
 
 
+_OLD_REASONS_LOGGED = False
+
+
+def _close_or_restored(conn: sqlite3.Connection, row: Any, reason: str, actor: Any = None) -> bool:
+    """`close`, and for the reason `startup` on a database whose table was made by a pilot build before that reason existed (the CHECK
+    of 0241 refuses it) the end is written with the reason `restored` instead - never a closer that fails on it every few seconds."""
+    global _OLD_REASONS_LOGGED
+    try:
+        return close(conn, row, reason, actor=actor)
+    except sqlite3.IntegrityError:
+        if reason != "startup":
+            raise
+        if not _OLD_REASONS_LOGGED:
+            _OLD_REASONS_LOGGED = True
+            log.warning("the support window table predates the end reason 'startup'; the end is written as 'restored'")
+        return close(conn, row, "restored", actor=actor)
+
+
 def close_open(conn: sqlite3.Connection, reason: str, *, actor: Principal | None = None, request_id: str | None = None) -> int:
     """Close whatever is open (the product's own sign-in was switched off; a restore)."""
     try:
@@ -564,7 +582,7 @@ def tick(db: Any, settings: Any) -> int:
         if left <= 0:
             c = _counter(row)  # a close that started and failed before its commit is written as what it was (its reason, its actor)
             with db.connection(label="support window close") as conn:
-                closed += close(conn, row, c.reason or "time", actor=c.actor)
+                closed += _close_or_restored(conn, row, c.reason or "time", c.actor)
             c.written = True
             continue
         seen = epoch(row["ends_at"]) - left  # the time as the counter knows it: never earlier than the wall clock's
@@ -604,7 +622,7 @@ def close_stale_at_start(db: Any) -> int:
             if _no_table(exc):
                 return 0
             raise
-        n = sum(close(conn, row, "startup") for row in rows if now - epoch(row["seen_at"]) > STALE_AT_START_S)
+        n = sum(_close_or_restored(conn, row, "startup") for row in rows if now - epoch(row["seen_at"]) > STALE_AT_START_S)
     return n  # no socket can be open before the first request: nothing else to close
 
 
@@ -735,12 +753,36 @@ def due(user_id: str, what: str, every_s: float) -> bool:
         return True
 
 
+_BUILDING: set[str] = set()  # users whose diagnostics file is being made now
+
+
+def diagnostics_start(user_id: str) -> bool:
+    """One diagnostics file at a time per window, and none within DIAGNOSTICS_EVERY_S of the END of the last one: the mark is set when a
+    build ends (`diagnostics_end`), so a long build never lets the next one start beside it. False = refuse (429)."""
+    now = _mono()
+    with _LOCK:
+        if user_id in _BUILDING or now - _NOTED.get((user_id, "diagnostics"), float("-inf")) < DIAGNOSTICS_EVERY_S:
+            return False
+        _BUILDING.add(user_id)
+        return True
+
+
+def diagnostics_end(user_id: str) -> None:
+    """After a build, made or failed: the next one is due a minute from now."""
+    with _LOCK:
+        _BUILDING.discard(user_id)
+        _NOTED[(user_id, "diagnostics")] = _mono()
+
+
 def reset_for_tests() -> None:
     """Puts the module-level state back to what a freshly started process has (smplwise.test_reset)."""
+    global _OLD_REASONS_LOGGED
     with _LOCK:
         _COUNTERS.clear()
         _REFUSED.clear()
         _NOTED.clear()
+        _BUILDING.clear()
+        _OLD_REASONS_LOGGED = False
 
 
-register_reset(__name__, ("_COUNTERS", "_REFUSED", "_NOTED"), reset_for_tests)
+register_reset(__name__, ("_COUNTERS", "_REFUSED", "_NOTED", "_BUILDING", "_OLD_REASONS_LOGGED"), reset_for_tests)
