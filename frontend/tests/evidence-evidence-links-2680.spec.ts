@@ -33,7 +33,7 @@ const ITEMS = [
   item('i1', 'clip', 'preserved'), item('i2', 'snapshot', 'preserved'), item('i3', 'clip', 'nvr_only'), item('i4', 'note', 'none'),
   item('i5', 'clip', 'preserved', { camera_name: 'חניון תת-קרקעי, כניסה מזרחית' }), item('i6', 'snapshot', 'preserved'), item('i7', 'clip', 'preserving'),
 ];
-const CASE = { id: 'c1', title: 'פריצה לחניון 14/12', description: 'רכב נפרץ בקומה ‎-2‎.', status: 'open', tags: [], revision: 3, created_at: T(40), updated_at: T(2),
+const CASE = { id: 'c1', title: 'פריצה לחניון 14/12', description: 'רכב נפרץ בקומה ‎-2‎.', status: 'open', owner_username: 'dana', tags: [], revision: 3, created_at: T(40), updated_at: T(2),
   created_by_username: 'dana', counts: { items: ITEMS.length, preserved: 4 }, items: ITEMS, hidden_items: 0, can_manage: true, checked: true };
 
 const link = (id: string, state: string, over: Record<string, unknown> = {}) => ({

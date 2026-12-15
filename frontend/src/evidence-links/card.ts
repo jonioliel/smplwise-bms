@@ -88,7 +88,11 @@ export class EvidenceLinksCard extends LitElement {
     .form input, .form textarea { inline-size: 100%; box-sizing: border-box; }
     .row { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; }
     .row .lbl { font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
-    input[type='number'] { inline-size: 5.5rem; font-variant-numeric: tabular-nums; }
+    input[type='number'] {
+      font: inherit; font-size: var(--sw-fs-sm); background: var(--sw-surface); color: var(--sw-text); border: thin solid var(--sw-border-strong);
+      border-radius: var(--sw-r-sm); padding: var(--sw-s-1) var(--sw-s-2); min-block-size: var(--sw-s-8); inline-size: 5.5rem; font-variant-numeric: tabular-nums;
+    }
+    input[type='number']:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     input[aria-invalid='true'] { border-color: var(--sw-danger); }
     .picks { display: flex; flex-direction: column; gap: var(--sw-s-1); }
     .pick { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sw-s-2); align-items: center; min-block-size: var(--sw-touch); padding: var(--sw-s-1) var(--sw-s-1h); border-radius: var(--sw-r-sm); background: var(--sw-surface-2); font-size: var(--sw-fs-sm); }

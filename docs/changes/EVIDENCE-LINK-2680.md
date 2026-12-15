@@ -239,6 +239,16 @@ Details decided while writing it:
   CSP `media-src blob:`). "Check a file": a saved file is hashed in the browser and compared with the package; nothing is sent. "Finish on this
   device" ends the session. The token and the session stay in memory only (a reload ends access on that device: the code is single use). Four
   languages (ar / ru written by the developer, dev-marked), light and dark from the site's setting.
+* **Shared files touched** (each a one-line addition; expect simple conflicts at the train merge): `shell/nav.ts` (the tab, its permission,
+  installation only), `screens/system-security.ts` (the sub-page), `screens/system-index.ts` (the search entry), `screens/investigate-cases.ts`
+  (the card above the bundle card), `i18n/lang/en/i18n/msg/shell.ts` and `msg/system-b.ts` (two English texts), `i18n/lang/en.ts`
+  (generated: run `node scripts/i18n-split-langs.mjs` after the merge rather than resolving it by hand), `public-ticket/state.ts` and
+  `public-ticket/main.ts` (the `#e.` mode). Tests: the security tab list pinned in `tests/unit-nvr-cameras-logic.spec.ts` gains
+  `evidence-links`.
+* **Kept Hebrew count** (`docs/i18n/EN_RATCHET.json`, `keptTotal` 876 -> 877, raised with `--ratchet --allow-raise`): the one new settings
+  search entry carries Hebrew search keywords, which are matched against the query and are kept Hebrew by the rule of that block
+  (`i18n-keep-start` in `system-index.ts`); its English keywords are beside it. No other Hebrew literal was added outside the catalogues.
+* **Design ratchet**: no count above the baseline (the item picks use the shared `sw-checkbox`; sizes are tokens, borders `thin`).
 
 ## 14. Open questions (the recommended option is what gets built)
 
@@ -272,7 +282,23 @@ Stage 2 (WIP). `a5b04ea5d` = before the two corrections found on re-reading; `a9
 | the whole backend suite, frontend type check and build | | NOT_RUN |
 | a real browser, a real external address, a large package (500 MB) | | NOT_RUN |
 
-Nothing of this row is left running on the runner; the output of the wide set is in `~/work/evl2680-out`, its start script is `~/work/evl2680-be.sh`.
+Stage 3 and the repeat on the head (15.12). `5f8cd0034` = the head after merging `origin/main` (v2.64.1); stage 3 is frontend only
+(`a94f6ac82` and the two fixes after it), so the backend results on `5f8cd0034` hold for it.
+
+| Check | Commit, where | Result |
+|---|---|---|
+| the row's backend files: `test_evidence_link_2680`, `test_evidence_link_attacks_2680`, `test_janitor`, `test_router_sql_ratchet_2620`, plus the three sequence tests (3 processes) | `5f8cd0034`, runner | **101 passed, 3 failed** - only `test_release_check::test_repository_is_release_consistent`, `test_water_meters_s1::test_migration_numbers_contiguous`, `test_migrations_263_upgrade::test_the_release_numbers_are_contiguous_and_final` (the gap before 0243) |
+| the wide set: backup, bundle, bundle import, cases, the public listener (app, links, server, prefix), migrations, wire ratchet and route coverage, error inventory, backend texts, route uniqueness, singletons, custom roles, strict requests, sensitive backup (3 processes) | `5f8cd0034`, runner | exit 0 in all three; about 449 passed, 1 skipped (counted from the progress lines: that run printed no summary line) |
+| the three sequence tests on a scratch merge of this row + SUPPORT-WINDOW-2670 + SHIFT-AUTO-2670 + ALARM-STATS-2670 (throwaway worktree, removed) | `224cd6baa`, runner | **3 failed, 21 passed**: the files are 0239, 0241, 0242, 0243 - 0240 is missing. Merge conflicts met on the way, all simple unions for the train: `services/backup.py` (the never-exported tables), `error_text_en.json`, `contracts/API_INVENTORY.md`, `frontend/src/i18n/lang/en.ts` (regenerate) |
+| `tsc --noEmit -p tsconfig.json` | `a94f6ac82`, PC | 0 errors |
+| eslint on the row's source files | `a071d2aed`, PC | 0 errors, 0 warnings |
+| unit: `unit-evidence-links-2680` (14) + `unit-public-doc`, `unit-public-consent`, `unit-shift-handover-2640`, `unit-settings-index`, `unit-settings-search-en-2490`, `unit-i18n-lang-packs-2443` | `a94f6ac82`, PC | 61 passed |
+| `vite build`, `vite build -c vite.public.config.ts` (to a scratch folder; `www-public` is the lead's at release) | `a94f6ac82`, PC | both built; the evidence page is its own lazy chunk (`evidence-page-*.js` 32 kB, `.css` 1.8 kB) |
+| browser spec `evidence-evidence-links-2680` (desktop, tablet, phone; workers=2), first run | `a94f6ac82`, PC | 21 passed, 9 failed - all in the spec itself: an `sw-dialog` host has no box of its own (its content is fixed), and a second public page opened on the same path with only another fragment, which is no navigation. Both corrected in `a071d2aed`. The screenshots of that run showed two real faults on the recipient's page, also corrected there: on a phone the file description wrapped word by word beside the buttons, and the sealed line was forced left-to-right over Hebrew words |
+@@PENDING@@
+
+Pixel baselines: the row adds no pixel spec; its screenshots are evidence (`docs/evidence/EVIDENCE-LINK-2680/`), so there is no baseline to refresh.
+
 
 ## 16. Map for the independent security review
 
