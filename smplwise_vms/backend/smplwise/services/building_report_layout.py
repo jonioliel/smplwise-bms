@@ -273,9 +273,8 @@ def body_of(s: str, d: dict[str, Any], lang: str) -> str:
     if s == "uptime":
         out = (f'<p class="sub" data-measured="partial">{_t(extra.measured_note(d, lang))}</p>' if d.get("measured_from") else "")  # review 3
         out += _kpis([(L["up_avg"], extra.pct_text(d["avg_pct"])), (L["up_full"], f'{d["full"]} / {d["cameras"]}'),
-                      (L["up_outages"], extra._num(d["outages"])), (L["up_down"], br.dur_text(d["down_min"], lang))])
-        recs_down = [r for r in d["recorders"] if r["pct"] < 100]
-        if not d["lowest"] and not recs_down:
+                      (L["up_outages"], extra._num(d["outages"])), (L["up_down_all"], br.dur_text(d["down_min"], lang))])
+        if extra.all_up(d):  # review F4: no outage in the month, not a percentage rounded to 100
             out += f'<p class="lede ok">{E(extra.all_up_text(d, lang))}</p>'
         if d["lowest"]:
             out += f'<h3>{E(L["up_lowest"])}</h3>' + _table(
@@ -287,7 +286,8 @@ def body_of(s: str, d: dict[str, Any], lang: str) -> str:
                 [L["recorder_name"], L["availability"], L["up_outages"], L["up_down"]],
                 [[E(r["name"]), charts.availability_strip(r["pct"]) + f'<span class="n">{E(extra.pct_text(r["pct"]))}</span>', _n(r["outages"]),
                   E(br.dur_text(r["down_min"], lang))] for r in d["recorders"]])
-        return out + f'<p class="note">{E(L["up_note"])}</p>'
+        old = extra.old_note(d, lang)  # review R1-1: rows of before 2.64.1 left out for the cameras this month
+        return out + f'<p class="note">{E(extra.up_note(d, lang))}</p>' + (f'<p class="note" data-up-old>{E(old)}</p>' if old else "")
     if s == "cameras" and not d["events"]:
         return f'<p class="lede ok">{E(L["no_camera_faults"])}</p>'
     if s == "temperature" and not d["alarms"] and not d["out_min"]:

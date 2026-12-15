@@ -2,9 +2,9 @@
   "_comment": "CR-FE-GATES-ENFORCE-2442: the baselines of the blocking frontend checks (docs/changes/CR-FE-GATES-ENFORCE-2442.md). bundle: the entry chunk of `vite build` (dist) measured by scripts/bundle-budget.mjs; budget = measured x (1 + marginPct/100), rounded up to 1000 B. unusedExports: the exports scripts/unused-exports.mjs may still report (module#name); a new one fails, the lists only shrink (--update-baseline prunes).",
   "bundle": {
     "measured": {
-      "gzip": 664890,
+      "gzip": 664904,
       "raw": 2281031,
-      "on": "2026-12-14, vite build (dist) of release/2641-all ee1998db3 (2.64.1 with ALARM-FOLLOWUPS, REPORTS-FLAKES, HANDOVER-FIX and KIOSK-WALL), Linux runner. ALARM-FOLLOWUPS-2641 took the live event mode out of the entry (672413 in 2.64.0 -> 663829 alone) and put the 5 % margin back; the other three rows add 1061 B."
+      "on": "2026-12-14, vite build (dist) of release/2641-all 7affcd666 (2.64.1 with all six rows), Linux runner. ALARM-FOLLOWUPS-2641 took the live event mode out of the entry (672413 in 2.64.0 -> 663829 alone) and put the 5 % margin back; the other rows add 1075 B."
     },
     "marginPct": 5,
     "budget": {

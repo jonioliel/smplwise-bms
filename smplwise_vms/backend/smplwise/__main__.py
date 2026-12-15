@@ -13,13 +13,13 @@ import uvicorn
 from .main import create_app, warm_route_tables
 
 LOOPS = ("auto", "asyncio", "uvloop")
-HTTPS = ("auto", "h11", "httptools")
 
-# ASYNCIO-DEFAULT-2342 (owner 02.11, round 13, answer 5A): the server runs on the standard-library asyncio event loop and the pure-Python
-# h11 HTTP parser BY DEFAULT. uvloop / httptools (the native code that drove the playback relay sockets at the 2.33.0 SIGSEGV,
-# docs/changes/SEGFAULT-PLAYBACK-2332.md) are an opt-in: the setting `server.fast_network` ("שרת: רכיב תקשורת מהיר", "false" by
-# default) or the environment variable SW_FAST_NETWORK (1/true/on or 0/false/off; it wins over the setting). Read once at start-up;
-# a change applies after the add-on restarts. The crash guard's safe mode still forces asyncio + h11 over an opt-in.
+# ASYNCIO-DEFAULT-2342 (owner 02.11, round 13, answer 5A): the server runs on the standard-library asyncio event loop by default.
+# HARDEN-2660: the server ALWAYS uses the pure-Python h11 HTTP parser - the native parser is never used, whatever the setting or the
+# environment asks (an explicit SW_UVICORN_HTTP is ignored, with one start-up log line; see http_override_ignored). The
+# `server.fast_network` opt-in ("שרת: רכיב תקשורת מהיר", "false" by default) - the setting or the environment variable SW_FAST_NETWORK
+# (1/true/on or 0/false/off; it wins over the setting) - now only chooses the uvloop event loop. Read once at start-up; a change applies
+# after the add-on restarts. The crash guard's safe mode still forces asyncio + h11 over the opt-in.
 FAST_SETTING = "server.fast_network"
 FAST_ENV = "SW_FAST_NETWORK"
 _TRUE = ("1", "true", "on", "yes")
@@ -53,20 +53,28 @@ def _installed(module: str) -> bool:
 
 def server_impl(env: dict[str, str] | None = None, *, fast: bool = False, installed: Callable[[str], bool] = _installed) -> tuple[str, str]:
     """The uvicorn event loop and HTTP parser.
+    HARDEN-2660: the HTTP parser is ALWAYS h11 - the server never uses the native parser. An explicit SW_UVICORN_HTTP is ignored
+    (http_override_ignored reports it so the start-up logs one line).
     - safe mode (SW_SAFE_MODE=1, set by the crash guard after repeated native crashes): asyncio + h11, whatever else is asked;
-    - an explicit, valid SW_UVICORN_LOOP / SW_UVICORN_HTTP (an operator's / a test's override) is used as given;
-    - otherwise asyncio + h11, or uvloop + httptools when `fast` is on AND the module is installed (uvloop does not exist on Windows:
-      that half falls back to asyncio / h11 on its own)."""
+    - an explicit, valid SW_UVICORN_LOOP (an operator's / a test's override) is used as given;
+    - otherwise asyncio, or uvloop when `fast` is on AND uvloop is installed (uvloop does not exist on Windows: it falls back to
+      asyncio on its own)."""
     env = os.environ if env is None else env
     if env.get("SW_SAFE_MODE") == "1":
         return "asyncio", "h11"
     loop = (env.get("SW_UVICORN_LOOP") or "").strip().lower()
-    http = (env.get("SW_UVICORN_HTTP") or "").strip().lower()
     if loop not in LOOPS:
         loop = "uvloop" if fast and installed("uvloop") else "asyncio"
-    if http not in HTTPS:
-        http = "httptools" if fast and installed("httptools") else "h11"
-    return loop, http
+    return loop, "h11"
+
+
+def http_override_ignored(env: dict[str, str] | None = None) -> str | None:
+    """HARDEN-2660: the HTTP parser is pinned - the server always uses the pure Python HTTP parser. When SW_UVICORN_HTTP asks for a
+    different parser (a value that would have selected the native one), return that value so the start-up logs one line that it was
+    ignored; None when nothing other than the pure-Python parser was asked (the crash guard's safe-mode `h11` is not an override)."""
+    env = os.environ if env is None else env
+    want = (env.get("SW_UVICORN_HTTP") or "").strip().lower()
+    return want if want in ("auto", "httptools") else None
 
 
 def _stored_fast_setting(app: object) -> str | None:
@@ -117,6 +125,9 @@ def main() -> None:
     loop, http = server_impl(os.environ, fast=fast)
     log = logging.getLogger("smplwise.crashguard")
     (log.warning if safe else log.info)("%s", describe_impl(loop, http, fast, source, safe))
+    ignored = http_override_ignored(os.environ)
+    if ignored:  # HARDEN-2660: the server always uses the pure Python HTTP parser; say so when something asked otherwise
+        log.warning("server: SW_UVICORN_HTTP=%s ignored; the server always uses the pure Python HTTP parser (h11)", ignored)
     warm_route_tables(app)  # the first operator request after a restart does not pay the framework's lazy route-table build
     uvicorn.run(app, host=host, port=port, log_level=os.environ.get("SW_LOG_LEVEL", "info").lower(), proxy_headers=False, loop=loop, http=http)
 
