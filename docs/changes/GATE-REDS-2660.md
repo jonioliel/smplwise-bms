@@ -1,20 +1,25 @@
 # GATE-REDS-2660 - specs red on v2.64.1, the flaky tests of gate 2641r1, the one-project header rule
 
-## State and next step (15.12)
+## State and next step (15.12, evening)
 
-**Stands:** every item has a cause and a fix on the branch. Proven on the runner so far: the devices, devices-tiles, remote-video and
-presence specs (3 projects, green); the door-window test (red-first probe). Running now on the runner: the plan editor specs (editor-move,
-plan studio 3 and 4) at the branch head, the red-first / green proof of the header product fix, the repeats of the gate flakes, the gate
-self-test and the one-project check.
+**Stands:** every item has a cause and a fix on the branch, and all but two are proven on the runner (counts below, each a real run;
+the runner was off 18:09-20:35, the PC filled in meanwhile). Still open:
+- `evidence-plan-studio-4`: three more failures that had been hidden behind the first test's failure (the file is serial) are fixed in
+  `ac2942440`; the proof run is queued on the runner (`gr2660-fix7`) - PENDING.
+- `evidence-devices` on the tablet and the phone: 9 failures found here (the row's base run was the desktop 6a test only, which is fixed);
+  a base run at `a7d31bcfc` on those two projects is queued (`gr2660-base2`) to tell drift on v2.64.1 from anything of this branch -
+  PENDING. Not fixed in this row.
 
-**Next step:** fill the counts marked PENDING from the runner jobs `gr2660-fix3` and `gr2660-fix4`; then merge (see "Merge notes").
+**Next step:** read `gr2660-fix7` and `gr2660-base2`; then merge (see "Merge notes").
 
 ---
 
 Branch `pilot/GATE-REDS-2660` from `origin/main` (v2.64.1, `a7d31bcfc`). Test changes, one product fix (the header dropdown's first paint,
-section 2.2), one gate-engine rule (section 3). No device, no site, no installation touched. Every browser run below is on the runner, in an
-own worktree, against the built UI (`vite build` + `vite preview`, as the gate serves it; the Vite dev server only for the specs whose header
-asks for it) and the backend each spec names (plain developer backend, or the fixture backend of its group), with `--retries=0`.
+section 2.2), one gate-engine rule (section 3). No device, no site, no installation touched. The browser runs marked "runner" are on the
+runner, in an own worktree, against the built UI (`vite build` + `vite preview`; the Vite dev server for the specs whose header asks for it)
+and the backend each spec names (plain developer backend, or the fixture backend of its group), with `--retries=0`. Runs marked "PC" are
+on the workstation (run_heavy slot) against the Vite dev server, while the runner was off. The final runner job `gr2660-fix6` ran at
+`856ed40e7`.
 
 **Where these specs stand in the release gate.** The eight specs found red on v2.64.1 do not make the gate red: the gate runs them in its
 "rest" lane against no backend, without `SW_LIVE`, and every one of them skips itself there (`evidence-devices` is in the fixture group
@@ -42,7 +47,8 @@ Since AUDIT30-A-GLASS-BRIDGE (`f57dcd44a`, 12.11) the screen's surface is the pr
 (`color-mix(in srgb, <product solid> 64%, transparent)`), and its own dark backdrop is only set when the devices scheme is set to dark
 (BGFIX-293, `setScheme`). The test still expected the old fixed tint. It now reads the product's `--sw-surface-solid` and expects the bridge;
 the own dark backdrop is checked by setting the scheme to dark, and the return by setting it back.
-Proof: `-g "6a"` desktop 1 passed; the whole file on 3 projects - PENDING (`gr2660-fix5`).
+Proof: runner, `-g "6a"` desktop 1 passed; the whole file at `856ed40e7`: desktop all passed; tablet 5 and phone 4 failed - see
+"State" (found here, base run pending; none of them is the 6a glass test on the desktop).
 
 ### 1.2 evidence-devices-tiles 512 - the protected switches (the old "group action" address)
 CR-019 S3 (`20e4f1bf8`, 02.10) replaced the bulk-safe screen the test drove by Settings > Electricity > Protected switches
@@ -74,7 +80,7 @@ pressed layers button opens its panel and the editor's page scrolls to it (476 p
 ### 1.7 the plan editor on a phone (editor-move, plan studio 3)
 The editor is not offered on a phone (owner 30.09, `evidence-mobile-structure`); both files already skip their phone blocks, but their
 desktop tests ran on the phone project and failed at "עריכת מבנה וקומות זמינה במחשב בלבד". Both files are added to
-`tests/phone-skip-list.json` (the existing mechanism; `check-phone-skip-list.mjs` validates it).
+`tests/phone-skip-list.json` (the existing mechanism; `check-phone-skip-list.mjs` validates it: "28 files, 21 also skipped on tablet", PC).
 ### 1.8 evidence-plan-studio-3, door-width calibration (tablet, found here)
 The measure ran across the whole plan (0.075 -> 0.925); on the 1024 px tablet the plan's far corner lies under the floating tool rail (a HUD
 panel over the plan, owner 13.10) and the click landed on the rail (probe: `elementsFromPoint` at the point = the rail). The measure now runs
@@ -92,10 +98,28 @@ has 421 px of height, the small meeting room is 124 x 56 px and its name needs 1
 (the room's chip exactly when its name is drawn); the desktop must show it, the phone must not.
 Proof: the whole file, 3 projects: 30 passed, 0 failed.
 
+### 1.11 evidence-plan-studio-3, the bad scan (found here, PC desktop and tablet)
+The file is serial, so on v2.64.1 this test never ran behind the first one. It read `elementFromPoint` at a candidate wall's plan point
+that the scrolled editor page could hold outside the viewport (nothing is found there), and needed an end of the second wall in view
+already, though the reject click before it may scroll the page. Both points are now brought into view first (`planPointInView`), the
+end's handle must be the topmost thing at its centre (not under the floating tool rail), and the failure messages say what was hit
+(`856ed40e7`).
+### 1.12 evidence-plan-studio-4, behind the first test (found here, runner)
+(a) Tablet: the empty-spot click of 1.9 (b) waited 150 s behind the selected pin's card, a popover at the pin standing over the spot; the
+first spot down the map's edge whose topmost element is the map itself is clicked, and the selection and the card must be gone after it.
+(b) "a card never floats over the 3D" on the phone: a pin's card on a phone is always the drawer (`explore-floor-map`: narrow, since 14.09,
+before the spec), never the popover the test starts from; scoped off the phone like the first test. (c) The history map is a playback
+screen since NN1 (03.10) and shows the media-server panel when no go2rtc is configured; the header now says to start the backend with
+`GO2RTC_URL` (a configuration fact - any address), and the test checks the capability first with a message saying so. Fixed in
+`ac2942440`; on the dev server the 3D chunk count of the first test cannot hold (the dev server serves modules, not chunks), so this file
+is proven against the built UI only.
+
 ### Proof of the plan editor specs at the branch head
-PENDING (runner job `gr2660-fix3`: the three files without `serial` so every test runs, then `gr2660-fix4`/later the files as they are).
-Before the last two drifts were found: editor-move on 3 projects 19 passed, 1 failed (565 tablet, fixed in `617d30d1e`); plan studio 3 on
-3 projects 6 passed, 1 failed (the door-width test on the tablet, fixed in `617d30d1e`).
+- `evidence-editor-move`, 3 projects: runner 28 passed, 4 skipped, 0 failed; PC 28 passed, 4 skipped, 0 failed.
+- `evidence-plan-studio-3`, 3 projects: runner 10 passed, 2 skipped, 0 failed (`856ed40e7`; the phone is in the skip list).
+- `evidence-plan-studio-4`, 3 projects: runner at `856ed40e7` 3 passed, 3 failed (1.12), 35 not run; at `ac2942440` (serial, and a
+  copy without `serial` so every test runs) - PENDING (`gr2660-fix7`).
+- Presence, devices-tiles and remote-video: see 1.3, 1.4, 1.10 (runner, earlier jobs).
 
 ## 2. The five flaky tests of gate run 2641r1
 
@@ -105,8 +129,7 @@ Cause (timing in the test): `call_with_deadline` (services/door_emergency.py) st
 sent). The fake engine now reports each call, the test advances the fake clock from inside the call and waits until the engine has seen all
 eight; the assertion is unchanged ("all eight doors were sent").
 Proof: probe on the runner with the old test and a late engine call: 0 of 3 passed (the gate's failure); the new test with the same late
-call: 3 of 3 passed. PC: 8 runs passed (a 9th stopped by a full disk on the PC, not by the test). Runner: the file once + 20 runs of the
-test - PENDING (`gr2660-fix4`).
+call: 3 of 3 passed. Runner: the file once passed, then 20 of 20 runs of the test passed. PC: the file once passed, 20 of 20 runs passed.
 ### 2.2 layout-dd-first-paint 108 (tickets, placement 3) - a real product bug
 Cause: placement 3 waits up to `DD_TITLE_WAIT_MS` (4 s) for the screen's heading, but the first-paint burst (`DD_FIT_FRAMES`, about 1.5 s)
 ended first when the screen's code or data came late - a busy server or a slow link - and showed the chips at the CSS default place; the
@@ -114,18 +137,22 @@ next measurement moved them under the heading: a visible jump. CPU throttling al
 9 of 9 passed at 4x, 6x, 10x); a late screen does. Fix (`src/shell/header-fit.ts`): while the heading is awaited, the burst keeps at least
 half its frames, so they run from the heading on. New case in the spec: the tickets list's module is held until 2.5 s after the route
 changed; every painted frame must show the chips at their settled place.
-Proof: red on the code before the fix - PENDING; green with the fix (20 repeats) - PENDING; the original test 30 repeats on 6 workers -
-PENDING; the whole file - PENDING (`gr2660-fix4`).
+Proof: red first - with `header-fit.ts` as before the fix, the new case failed 3 of 3 (runner and PC: "no painted frame shows the chip
+away from its settled box", 69-202 moved frames). With the fix: the new case 20 of 20 passed (runner, PC); the original test of the gate
+flake 30 of 30 on 6 workers (runner), 30 of 30 on 4 workers (PC); the whole file, desktop: 17 passed (PC). `tsc` (src and tests) 0 errors,
+eslint on the file clean.
 ### 2.3 evidence-media-screens 490 (the editor from the user menu)
 Cause (timing): the first wait after a fresh page load (the first cards: the screen's chunk and its data) had the 5 s default of a step;
 measured on the runner 0.76 s at rest, 1.2 s and 1.9 s with the CPU slowed 4 and 8 times; the gate (load average 49) did not have them
 after 5 s. The wait gets a first-load budget (20 s); the assertions are unchanged.
-Proof: 30 repeats on 6 workers and the whole file on 3 projects - PENDING (`gr2660-fix4`).
+Proof: runner - the test 30 of 30 on 6 workers, the whole file on 3 projects 75 passed. PC - the test 20 of 20 on 4 workers; the whole file
+73 passed, 2 failed (the settings test, line 668, desktop and tablet: the screens card empty after 5 s, on a PC loaded by other jobs; it
+passed on the runner and is not touched by this row; a PC rerun is queued).
 ### 2.4 evidence-local-user-create-2438 (sign-in of the new user ends)
 Cause (test): the last check read `/api/v1/me` with `page.evaluate(fetch)`; when the sign-in ends the app reloads the page (probe: about
 0.4 s after), so the evaluate failed with "Execution context was destroyed" when the reload won the race. The check now uses the page's
 own request context (same cookies, no page script), before (200) and after (401).
-Proof: probe 3 x 3 passed; 10 runs on fresh fixture backends and the arx fixture group - PENDING (`gr2660-fix4`).
+Proof: probe 3 x 3 passed; runner, 10 runs on fresh fixture backends: 10 of 10 passed (3 tests each).
 ### 2.5 fix-video-2570 173
 Fixed by TEXTS-FLAKES-2660, not in this row.
 
@@ -135,8 +162,10 @@ project**) pinned a spec to one project. It now matches the whole words `one pro
 project and now run on the projects their headers name; checked on the PC by running the old and the new pattern over every spec header:
 exactly these ten differ, all through "phone project(s)"; the 28 specs that really say "one project" keep it): a11y-sweep-2490, evidence-automations-list, evidence-ha-events,
 evidence-kavarnit, evidence-media-players, evidence-pwa-push, evidence-system-multimedia, evidence-tickets-delete, layout-settings-nav-295
-(skips itself off the phone), pixel-sw-segmented. `selftest_gate.py` has three new cases. Proof: the self-test and those specs on their
-projects against a dead backend (as the rest lane runs them) - PENDING (`gr2660-fix4`). The runner's gate copy (`~/gate2`) needs the new
+(skips itself off the phone), pixel-sw-segmented. `selftest_gate.py` has three new cases. Proof: on the PC, the old and the new pattern run
+over every spec header: exactly these ten differ. Runner: `selftest_gate.py` SELFTEST PASSED (with the three new cases); the ten specs on
+the projects their headers name, against a dead backend (as the rest lane runs them): 231 passed, 57 skipped and 73 passed, 15 skipped -
+0 failed. The runner's gate copy (`~/gate2`) needs the new
 engine file once this merges (the lead's step).
 
 ## 4. Open product questions (the recommended option was taken in the tests; nothing changed in the product)
