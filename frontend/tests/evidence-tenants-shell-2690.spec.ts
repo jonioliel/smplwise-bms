@@ -59,6 +59,13 @@ const settings = (enabled: boolean, kind: Kind, revision = 3): TenantsSettings =
   places: [{ id: 'b1', name: 'בניין הדקל', site_name: 'אתר לדוגמה' }],
 });
 
+// TENANTS-RESIDENTS-2690: the residents picture of b1 (GET /tenants/buildings/b1/residents)
+const RESIDENTS = {
+  building_id: 'b1', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: false, can_manage: true, committee: false,
+  counts: { units: 7, cards: 5, app: 1, wa: 2, none: 2, link_sent: 0, former: 0 },
+  units: STRUCTURE.floors.flatMap((f) => f.units).map((u) => ({ id: u.id, reach: u.cards ? (u.id === 'u1' ? 'app' : 'wa') : 'empty', cards: u.cards, phones: u.cards, former: 0 })),
+};
+
 type Call = { method: string; path: string; body: unknown };
 
 async function install(page: Page, o: { on: boolean; kind?: Kind; perms?: string[] }): Promise<Call[]> {
@@ -92,6 +99,10 @@ async function install(page: Page, o: { on: boolean; kind?: Kind; perms?: string
     if (p === 'tenants/summary') return json(route, summary(kind));
     if (p === 'tenants/buildings/b1/structure') return json(route, STRUCTURE);
     if (p === 'tenants/units/u1/cards') return json(route, CARDS);
+    // TENANTS-RESIDENTS-2690: the residents' screen reads the residents picture and the chosen card
+    if (p === 'tenants/buildings/b1/residents') return json(route, RESIDENTS);
+    if (p === 'tenants/cards/c1') return json(route, { card: { ...CARDS.cards[0], building_id: 'b1', floor_id: 'f0', phone_confirmed: false, wa_consent_via: null,
+      marketing_consent: 'unknown', link_sent_count: 0, created_at: NOW, updated_at: NOW } });
     return json(route, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 404);
   });
   return calls;
@@ -127,16 +138,15 @@ test.describe('Tenant Relations category shell', () => {
     await expect(nav).toHaveAttribute('href', '#/tenants/residents');
     await page.goto(url('/tenants'));
     await expect(page).toHaveURL(/#\/tenants\/residents$/);
-    const screen = page.locator('sw-app tenants-index tenants-overview');
-    await expect(screen.locator('[data-building-picture]')).toBeVisible();
-    await expect(screen.locator('[data-building-counts]')).toContainText('7 דירות');
-    await expect(screen.locator('button.u')).toHaveCount(7);
-    await expect(screen.locator('button.u[data-state="vacant"]')).toHaveCount(1);
-    await screen.locator('button.u[data-unit="u1"]').click();
-    await expect(screen.locator('[data-card]')).toHaveCount(2);
-    await expect(screen.locator('[data-card="c1"]')).toContainText('050-•••-••12');
-    await expect(screen.locator('[data-card="c2"]')).toContainText('טלפון מוסתר');
-    await expect(screen.locator('button.u[data-unit="u1"]')).toHaveAttribute('aria-pressed', 'true');
+    // TENANTS-RESIDENTS-2690: the residents' screen stands in the interim picture's place (tests/evidence-tenants-residents-2690.spec.ts has the rest)
+    const screen = page.locator('sw-app tenants-index tenants-residents');
+    const picture = screen.locator('tenants-residents-picture');
+    await expect(picture.locator('button.u')).toHaveCount(7);
+    await expect(picture.locator('button.u[data-kind="vacant"]')).toHaveCount(1);
+    await picture.locator('button.u[data-unit="u1"]').click();
+    await expect(screen.locator('[data-person]')).toHaveCount(2);
+    await expect(screen.locator('tenants-resident-card [data-phone-hidden]')).toBeVisible(); // sees_phones false: no number at all
+    await expect(picture.locator('button.u[data-unit="u1"]')).toHaveAttribute('aria-current', 'true');
     await noSidewaysScroll(page);
     await page.screenshot({ path: path.join(OUT, `residents-${test.info().project.name}.png`) });
     if (test.info().project.name === 'mobile') await page.goto(url('/devices/notices')); // the phone's row may be a list chip
@@ -154,7 +164,7 @@ test.describe('Tenant Relations category shell', () => {
     await install(page, { on: true, kind: 'commercial' });
     await page.goto(url('/tenants/residents'));
     await expect(entry(page, 'tenants')).toHaveAttribute('aria-label', 'פרסום');
-    await expect(page.locator('sw-app tenants-overview [data-building-counts]')).toContainText('7 יחידות');
+    await expect(page.locator('sw-app tenants-residents [data-tenants-unit] h2 .t')).toHaveText('יחידה 6'); // TENANTS-RESIDENTS-2690: the unit word
     if (test.info().project.name !== 'mobile') await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['עסקים', 'לוח הודעות']);
   });
 
