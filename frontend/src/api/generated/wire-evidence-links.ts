@@ -17,7 +17,7 @@ export interface EvidenceLink {
   created_by: string;
   expires_at: string;
   ended_at: string | null;
-  ended_reason: "case_deleted" | "expired" | "manual" | "module_key" | "switched_off" | "user_inactive" | null;
+  ended_reason: "case_deleted" | "expired" | "manual" | "module_key" | "rights_changed" | "switched_off" | "user_inactive" | null;
   ended_by: string | null;
   files: number;
   bytes: number;

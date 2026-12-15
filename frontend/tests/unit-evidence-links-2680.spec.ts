@@ -195,6 +195,10 @@ test('links: open ones first, newest first; the badge kind and the words of each
   expect(STATE_KIND.blocked).toBe('error');
   expect(endedText('manual')).toBe(EL_TABLES.he.whyManual);
   expect(endedText(null)).toBe('');
+  // an active sender who lost a right is told apart from an account that is no longer active
+  expect(endedText('rights_changed')).toBe(EL_TABLES.he.whyRights);
+  expect(endedText('user_inactive')).toBe(EL_TABLES.he.whyUser);
+  expect(EL_TABLES.he.whyRights).not.toBe(EL_TABLES.he.whyUser);
   expect(missingText([])).toBe('');
   expect(missingText(['listener', 'address'])).toBe(EL_TABLES.he.mListener);
   expect(missingWords(['module', 'key'])).toEqual([EL_TABLES.he.mModule, EL_TABLES.he.mKey]);

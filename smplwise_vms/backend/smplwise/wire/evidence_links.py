@@ -11,7 +11,7 @@ NO_JSON: frozenset[str] = frozenset()
 UNMODELLED: frozenset[str] = frozenset()
 
 State = Literal["waiting", "opened", "blocked", "expired", "ended"]
-EndedReason = Literal["manual", "expired", "case_deleted", "user_inactive", "module_key", "switched_off"]
+EndedReason = Literal["manual", "expired", "case_deleted", "user_inactive", "rights_changed", "module_key", "switched_off"]
 Missing = Literal["module", "option", "listener", "address", "key"]
 
 

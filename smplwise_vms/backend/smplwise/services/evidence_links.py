@@ -33,7 +33,7 @@ from typing import Any, Mapping
 from ..audit import audit
 from ..config import Settings
 from ..db import Database, get_setting, set_setting, unlocked
-from ..rbac import INSTALLATION, authorize
+from ..rbac import INSTALLATION, Evaluator
 from . import evidence_package as pkg
 from .notify_visibility import principal_of
 from .shift_handover import _BREAKS, _DROP  # what is not text (controls, bidi controls, invisible format characters)
@@ -66,7 +66,7 @@ KNOCKS = ("opened", "refused")
 KNOCKS_MAX = 100
 KNOCKS_SHOWN = 40  # the sender's view: every other row, and the newest of these
 DEDUPE = dt.timedelta(hours=1)  # the same device opening the page / knocking again: one row an hour
-ENDED_REASONS = ("manual", "expired", "case_deleted", "user_inactive", "module_key", "switched_off")
+ENDED_REASONS = ("manual", "expired", "case_deleted", "user_inactive", "rights_changed", "module_key", "switched_off")
 _SWEEP_EVERY_S = 60.0
 _ORPHAN_AGE_S = 6 * 3600.0
 MB = 1024 * 1024
@@ -194,17 +194,26 @@ def _key(key_id: str) -> bytes | None:
         return None
 
 
-def _creator_may(conn: sqlite3.Connection, r: Mapping[str, Any]) -> bool:
-    """The sender is still an active account (on both sides: the one rule of services/active_users, which authorize() asks), still holds
-    `cases.share`, and may still export the footage of every camera in the package (routers/evidence_links._require_footage, the rule of a
-    new link and of a new code): a link never outlives the right to make it. Asked on every request."""
+def _creator_lost(conn: sqlite3.Connection, r: Mapping[str, Any]) -> str | None:
+    """None while the sender may still make this link: an active account (on both sides: the one rule of services/active_users, which the
+    evaluator asks) that still holds `cases.share` and may still export the footage of every camera in the package
+    (routers/evidence_links._require_footage, the rule of a new link and of a new code) - a link never outlives the right to make it.
+    Asked on every request, inside the write lock: one evaluator reads the bindings once for all of it.
+    Otherwise why not: `user_inactive` (deleted or disabled) or `rights_changed` (still active, but a right is gone - a binding taken away,
+    a camera denied, or a camera that left the floor or site the export right came from)."""
     user_id = r["created_by"]
     if conn.execute("SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL", (user_id,)).fetchone() is None:
-        return False
+        return "user_inactive"
     who = principal_of(conn, user_id)
-    if who is None or not authorize(conn, who, PERMISSION, INSTALLATION).allowed:
-        return False
-    return all(authorize(conn, who, "video.export", INSTALLATION if cam == ALL_CAMERAS else ("camera", cam)).allowed for cam in sorted(set(cameras(r))))
+    if who is None:
+        return "user_inactive"
+    ev = Evaluator(conn, who)
+    asks = [(PERMISSION, INSTALLATION)] + [("video.export", INSTALLATION if cam == ALL_CAMERAS else ("camera", cam)) for cam in sorted(set(cameras(r)))]
+    for permission, target in asks:
+        decision = ev.authorize(permission, target)
+        if not decision.allowed:
+            return "user_inactive" if decision.reason == "user_inactive" else "rights_changed"
+    return None
 
 
 def cameras(r: Mapping[str, Any]) -> list[str]:
@@ -226,7 +235,7 @@ def expired(r: Mapping[str, Any], now: dt.datetime) -> bool:
 def _live(conn: sqlite3.Connection, r: Mapping[str, Any] | None, now: dt.datetime) -> bool:
     if r is None or r["ended_at"] or r["purged_at"] or expired(r, now):
         return False
-    return (switch_on(conn) and _creator_may(conn, r)
+    return (switch_on(conn) and _creator_lost(conn, r) is None
             and conn.execute("SELECT 1 FROM cases WHERE id = ?", (r["case_id"],)).fetchone() is not None and _key(r["key_id"]) is not None)
 
 
@@ -257,12 +266,17 @@ def state_of(r: Mapping[str, Any], now: dt.datetime) -> str:
 
 def event(conn: sqlite3.Connection, link_id: str, kind: str, now: dt.datetime, *, position: int | None = None, device: str | None = None,
           device_key: str | None = None, name: str | None = None, detail: str | None = None, once: bool = False) -> bool:
-    """One row of the link's own log. `once`: the same device doing the same within an hour is one row. False = nothing written."""
+    """One row of the link's own log. `once`: the same device doing the same within an hour is one row. False = nothing written.
+    A page opened or a refusal at its budget (KNOCKS_MAX per link and kind) makes room by dropping the OLDEST row of that kind, so the
+    newest - a later stranger, a second device - is always there; no other kind is ever dropped."""
     if once and conn.execute("SELECT 1 FROM evidence_link_events WHERE link_id = ? AND kind = ? AND device_key IS ? AND at > ? LIMIT 1",
                              (link_id, kind, device_key, iso_utc(now - DEDUPE))).fetchone():
         return False
-    if kind in KNOCKS and conn.execute("SELECT COUNT(*) FROM evidence_link_events WHERE link_id = ? AND kind = ?", (link_id, kind)).fetchone()[0] >= KNOCKS_MAX:
-        return False
+    if kind in KNOCKS:
+        over = conn.execute("SELECT COUNT(*) FROM evidence_link_events WHERE link_id = ? AND kind = ?", (link_id, kind)).fetchone()[0] - KNOCKS_MAX + 1
+        if over > 0:
+            conn.execute("DELETE FROM evidence_link_events WHERE id IN (SELECT id FROM evidence_link_events WHERE link_id = ? AND kind = ? ORDER BY id LIMIT ?)",
+                         (link_id, kind, over))
     conn.execute("INSERT INTO evidence_link_events(link_id, at, kind, position, device, device_key, name, detail) VALUES (?,?,?,?,?,?,?,?)",
                  (link_id, iso_utc(now), kind, position, (device or None), device_key, name, detail))
     return True
@@ -520,8 +534,8 @@ def janitor(db: Database, settings: Settings, *, now: dt.datetime | None = None,
                 reasons[r["id"]] = "expired"
             elif conn.execute("SELECT 1 FROM cases WHERE id = ?", (r["case_id"],)).fetchone() is None:
                 reasons[r["id"]] = "case_deleted"
-            elif not _creator_may(conn, r):
-                reasons[r["id"]] = "user_inactive"
+            elif why := _creator_lost(conn, r):
+                reasons[r["id"]] = why
         keep = int(setting_value(conn, "audit.retention_days") or 365)
         old = iso_utc(now - dt.timedelta(days=keep))
         prune = conn.execute("SELECT 1 FROM evidence_links WHERE purged_at IS NOT NULL AND ended_at < ? LIMIT 1", (old,)).fetchone() is not None

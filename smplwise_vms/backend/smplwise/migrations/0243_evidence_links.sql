@@ -6,7 +6,8 @@
 -- evidence_link_files       the files of the package by position; 0 is the whole package. `offset_bytes` + `size_bytes` is the file's place inside
 --                           the one ZIP on disk: no stored path and no file name is ever used to open a file.
 -- evidence_link_transfers   one started download: which file, for which device session, how many bytes it may still send and until when.
--- evidence_link_events      the link's own log, for the sender. Append only.
+-- evidence_link_events      the link's own log, for the sender. Append only, except that page opens and refusals (each kind
+--                           with a budget per link) drop their oldest row to make room for the newest.
 --
 -- None of the four is ever written to a backup archive or read from one (services/backup.NEVER_EXPORTED_TABLES): a restore can never bring a
 -- withdrawn link back. Times are UTC ISO-8601 `...Z` text.
@@ -39,7 +40,7 @@ CREATE TABLE evidence_links (
   session_name     TEXT,
   session_device   TEXT,
   ended_at         TEXT,
-  ended_reason     TEXT CHECK (ended_reason IN ('manual', 'expired', 'case_deleted', 'user_inactive', 'module_key', 'switched_off')),
+  ended_reason     TEXT CHECK (ended_reason IN ('manual', 'expired', 'case_deleted', 'user_inactive', 'rights_changed', 'module_key', 'switched_off')),
   ended_by_name    TEXT,
   purged_at        TEXT,
   CHECK ((ended_at IS NULL) = (ended_reason IS NULL))

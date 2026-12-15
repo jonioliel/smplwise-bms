@@ -41,7 +41,7 @@ export function ordered<T extends Pick<EvidenceLink, 'state' | 'created_at'>>(li
 }
 
 const WHY: Record<NonNullable<EvidenceLink['ended_reason']>, ElKey> = {
-  manual: 'whyManual', expired: 'whyExpired', case_deleted: 'whyCase', user_inactive: 'whyUser', module_key: 'whyKey', switched_off: 'whyOff',
+  manual: 'whyManual', expired: 'whyExpired', case_deleted: 'whyCase', user_inactive: 'whyUser', rights_changed: 'whyRights', module_key: 'whyKey', switched_off: 'whyOff',
 };
 export const endedText = (r: EvidenceLink['ended_reason']): string => (r ? el(WHY[r]) : '');
 

@@ -363,7 +363,8 @@ def test_a_sender_who_may_no_longer_share_ends_the_link_at_once(w, how):
         w.sql("UPDATE users SET deleted_at = '2026-01-01T00:00:00Z' WHERE id = ?", uid)
     assert gone(d.look()) and gone(d.start(0))
     w.janitor()
-    assert w.rows("SELECT ended_reason FROM evidence_links") == [{"ended_reason": "user_inactive"}] and w.folders() == []
+    why = "rights_changed" if how == "role" else "user_inactive"  # an active account that lost the right is not called deactivated
+    assert w.rows("SELECT ended_reason FROM evidence_links") == [{"ended_reason": why}] and w.folders() == []
 
 
 def test_a_new_code_needs_the_cameras_of_the_package(w):
@@ -639,7 +640,7 @@ def test_a_link_ends_when_its_sender_may_no_longer_export_a_camera_in_it(w):
     assert k.start(0).status_code == 200, "a link to another camera's footage lives on"
     w.janitor()
     ended = {r["id"]: r["ended_reason"] for r in w.rows("SELECT id, ended_reason FROM evidence_links")}
-    assert ended == {link.id: "user_inactive", kept.id: None} and w.folders() == [kept.id]
+    assert ended == {link.id: "rights_changed", kept.id: None} and w.folders() == [kept.id]
 
 
 def _step_up(w, on: bool, monkeypatch):
@@ -675,3 +676,74 @@ def test_with_step_up_on_making_a_link_and_a_new_code_need_the_proof_and_withdra
     assert {json.loads(x["details_json"]).get("permission") for x in w.audit("auth.step_up.required")} == {"cases.share"}
     assert Device(w, link).enter(link.code).status_code == 200, "the old code still opens the link"
     assert w.c.post(f"{API}/cases/{w.case}/links/{link.id}/withdraw").status_code == 200, "stopping never needs a second factor"
+
+
+def test_at_the_budget_the_oldest_knock_makes_room_so_a_later_one_is_logged_and_audited(w, monkeypatch):
+    """A page opened or a second device turned away after the budget is full is still in the log (and a refusal in the audit log):
+    the oldest row of that kind goes."""
+    monkeypatch.setattr(E, "KNOCKS_MAX", 2)
+    w.turn_on()
+    link = w.made()
+    with w.db.connection() as conn:
+        now = E.now_utc()
+        wrote = [E.event(conn, link.id, "opened", now, device="other", device_key=f"o{i}", once=True) for i in range(5)]
+    assert wrote == [True] * 5
+    keys = [r["device_key"] for r in w.rows("SELECT device_key FROM evidence_link_events WHERE link_id = ? AND kind = 'opened' ORDER BY id", link.id)]
+    assert keys == ["o3", "o4"], keys
+    Device(w, link).enter(link.code)
+    agents = ("Mozilla/5.0 (Windows NT 10.0) Chrome/120.0", "Mozilla/5.0 (X11; Linux x86_64) Firefox/121.0",
+              "Mozilla/5.0 (iPhone) Version/17.0 Safari/604.1", "Mozilla/5.0 (Windows NT 10.0) Chrome/120.0 Edg/120.0")
+    for agent in agents:  # four other devices are turned away; the budget holds two
+        assert Device(w, link, peer="198.51.100.20", agent=agent).enter(link.code).status_code == 409
+    refused = w.rows("SELECT device_key FROM evidence_link_events WHERE link_id = ? AND kind = 'refused' ORDER BY id", link.id)
+    assert len(refused) == 2 and len({r["device_key"] for r in refused}) == 2
+    denied = [a for a in w.audit("case.link.unlock") if a["decision"] == "denied"]
+    assert len(denied) == 4, "every device turned away is in the audit log"
+
+
+def test_a_camera_that_leaves_the_floor_the_right_came_from_ends_the_link_as_rights_changed(w):
+    """The sender may share at the installation and export only on one floor: the link lives while the camera is on that floor and ends,
+    with a reason of its own (not "deactivated"), when the camera leaves it."""
+    from conftest import png_bytes, seed_tree
+    from smplwise.db import bump_permission_revision
+
+    w.turn_on()
+    ids = seed_tree(w.c)
+    asset = w.c.post(f"/api/v1/floors/{ids['floor2']}/plan-assets", files={"file": ("plan.png", png_bytes(), "image/png")}).json()
+    version = w.c.post(f"/api/v1/floors/{ids['floor2']}/plan-versions", json={"asset_id": asset["id"]}).json()
+    assert w.c.post(f"/api/v1/plan-versions/{version['id']}/publish").status_code == 200
+    assert w.c.post(f"/api/v1/floors/{ids['floor2']}/anchors", json={"resource_type": "camera", "resource_id": w.cam, "x": 0.4, "y": 0.4}).status_code == 201
+    link = w.made(w.clip, user="sam")
+    d = Device(w, link)
+    d.enter(link.code)
+    uid = w.rows("SELECT id FROM users WHERE username = 'sam'")[0]["id"]
+    with w.db.connection() as conn:
+        conn.execute("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES ('share-only', 'שיתוף', ?, "
+                     "'2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')", (json.dumps(["cases.share"]),))
+        conn.execute("DELETE FROM bindings WHERE subject_id = ?", (uid,))
+        for bid, role, scope_type, scope_id in (("b-share", "share-only", "installation", "*"), ("b-floor", "operator", "floor", ids["floor2"])):
+            conn.execute("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, created_at) "
+                         "VALUES (?, 'user', ?, ?, ?, ?, 'allow', 1, '2026-01-01T00:00:00Z')", (bid, uid, role, scope_type, scope_id))
+        bump_permission_revision(conn)
+    assert d.start(0).status_code == 200, "the camera is on the floor the export right comes from"
+    w.sql("UPDATE map_anchors SET effective_to = '2027-01-15T08:00:00Z' WHERE resource_type = 'camera' AND resource_id = ?", w.cam)
+    assert gone(d.look()), "the camera left the floor: no export right on it any more"
+    w.janitor()
+    assert w.detail(link.id)["link"]["ended_reason"] == "rights_changed"
+
+
+def test_the_senders_rights_are_read_once_per_request_whatever_the_number_of_cameras(w, monkeypatch):
+    """Every public request asks the sender's rights again, inside the write lock: one read of the bindings for `cases.share` and every
+    camera of the package, not one per camera."""
+    from evidence_link_world import add
+    from smplwise import rbac
+
+    w.turn_on()
+    link = w.made(w.clip, add(w, w.case, kind="snapshot", camera_id=w.cam2), user="sam")
+    d = Device(w, link)
+    d.enter(link.code)
+    reads = []
+    real = rbac._active_bindings
+    monkeypatch.setattr(rbac, "_active_bindings", lambda conn, who: reads.append(who.user_id) or real(conn, who))
+    assert d.look().status_code == 200
+    assert len(reads) == 1, reads

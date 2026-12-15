@@ -41,7 +41,8 @@ const he = {
   whyManual: 'בוטל ידנית',
   whyExpired: 'פג תוקף',
   whyCase: 'התיק נמחק',
-  whyUser: 'לשולח אין עוד הרשאה',
+  whyUser: 'חשבון השולח אינו פעיל עוד',
+  whyRights: 'לשולח אין עוד הרשאה לשתף את החומר הזה',
   whyKey: 'מפתח המודול הוחלף',
   whyOff: 'המסירה בקישור כובתה',
   // what is missing outside
