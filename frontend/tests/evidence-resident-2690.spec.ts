@@ -350,6 +350,7 @@ test('the update card (the app offers a newer version) and the blocking screen f
   await page.locator('[data-card="update"] [data-action="update"]').click();
   expect(await page.evaluate(() => (window as unknown as { __installed?: boolean }).__installed)).toBe(true);
   expect(gate.calls).not.toContain('POST /session'); // inside the app the session comes from the app, never from a cookie exchange
+  await page.goto('about:blank'); // a full load (a fragment change alone is not a navigation)
   await page.goto(`${ORIGIN}/home/#required`);
   await expect(page.locator('[data-screen="update-required"]')).toBeVisible();
   await expect(page.locator('nav')).toHaveCount(0);
@@ -364,6 +365,7 @@ test('the other ways in: a dead link, waiting for the management\'s approval, no
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   const waiting = newGate({ pending: true });
   await serve(page, waiting);
+  await page.goto('about:blank');
   await page.goto(`${ORIGIN}/home/d#${LINK}`);
   await pair(page);
   await page.locator('input[autocomplete="one-time-code"]').pressSequentially(CODE);
@@ -373,6 +375,7 @@ test('the other ways in: a dead link, waiting for the management\'s approval, no
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await page.evaluate(() => localStorage.clear());
   await serve(page, newGate());
+  await page.goto('about:blank');
   await page.goto(`${ORIGIN}/home/`);
   await expect(page.locator('[data-screen="need-link"]')).toBeVisible();
 });

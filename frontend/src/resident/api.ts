@@ -1,20 +1,263 @@
-// TENANTS-PAGE-2690 (red-first stub)
-import type { AppBridge } from './bridge';
-import type { Lang } from './text';
-export interface Failure { status: number; code: string; retryAfter: number; attemptsLeft: number | null; limit: number | null; offline: boolean }
+/**
+ * TENANTS-PAGE-2690: the page's only door to the network - the residents' gate routes under `/<prefix>/api/` and nothing else
+ * (docs/changes/CR-TENANTS-2690.md 8.2, services/tenants/gate_app.py). No operator route is reachable from here: every address is built
+ * from the gate base and a checked relative path, there is no query string (the gate answers any query with its uniform 404), and a
+ * redirect is an error.
+ *  - the building link goes in `x-gate-building` (first screen, code request);
+ *  - a session goes in `x-gate-session` (never a cookie, never the address); a 401 `session_required` renews it once;
+ *  - in a browser the device lives in the gate's HttpOnly cookie, so a session is asked for with an empty body; inside the residents'
+ *    app (bridge.ts) the app answers the code and the session itself and the page never sees what the app holds;
+ *  - every write carries a `client_request_id` (the gate stores the answer and replays it for the same id).
+ * Answers are `{"code": ...}`; the page words them (text.ts).
+ */
+import { apiBase } from './base';
+import { bridgeAnswer, type AppBridge } from './bridge';
+
+export interface Failure {
+  status: number;
+  code: string;
+  retryAfter: number;
+  attemptsLeft: number | null;
+  limit: number | null;
+  offline: boolean;
+}
 export type Result<T> = { ok: true; value: T } | { ok: false; failure: Failure };
+
 export interface BuildingFace { building: string; organization: string; kind: string; lang: string }
-export interface MeCard { id: string; name: string; role: string; building: string; unit: string; lang: Lang | string }
-export interface Me { device: { id: string; kind: string; label: string; paired_at: string }; cards: MeCard[]; consent: { asked: boolean; answer: 'yes' | 'no' | null }; new_devices: number; features: string[] }
-export function failureOf(_s: number, _b: unknown): Failure { throw new Error('not built'); }
+interface PairStart { attempt: string; expires_in: number; resend_in: number }
+interface PairVerify { device_id: string; state: string; kind: string }
+interface SessionAnswer { session: string; expires_in: number }
+interface MeCard { id: string; name: string; role: string; building: string; unit: string; lang: string }
+export interface Me {
+  device: { id: string; kind: string; label: string; paired_at: string };
+  cards: MeCard[];
+  consent: { asked: boolean; answer: 'yes' | 'no' | null };
+  new_devices: number;
+  features: string[];
+}
+export interface Device { id: string; kind: string; label: string; state: string; paired_at: string; last_seen_at: string | null; this: boolean }
+
+/** A section's own path under the gate api: lower-case segments, no dots, no query, no leading slash. */
+const SECTION_PATH = /^[a-z0-9][a-z0-9_-]*(\/[A-Za-z0-9_-]+)*$/;
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function failureOf(status: number, body: unknown): Failure {
+  const b = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return {
+    status,
+    code: typeof b.code === 'string' ? b.code : status >= 500 ? 'server_error' : 'error',
+    retryAfter: num(b.retry_after_s) ?? 0,
+    attemptsLeft: num(b.attempts_left),
+    limit: num(b.limit),
+    offline: false,
+  };
+}
+
+const OFFLINE: Failure = { status: 0, code: 'offline', retryAfter: 0, attemptsLeft: null, limit: null, offline: true };
+const fail = <T>(failure: Failure): Result<T> => ({ ok: false, failure });
+
+/** The phone in words for "my phones" (the gate keeps at most 40 characters and drops anything unusual). */
+function deviceLabel(ua: string): string {
+  const os = /iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : '';
+  const browser = /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox'
+    : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  return [os, browser].filter(Boolean).join(' · ') || 'Browser';
+}
+
+function randomId(): string {
+  const c = globalThis.crypto;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  const b = new Uint8Array(16);
+  c.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+interface ClientOptions {
+  prefix: string;
+  fetch: typeof fetch;
+  link: () => string | null;
+  bridge?: AppBridge | null;
+  newId?: () => string;
+  now?: () => number;
+  userAgent?: string;
+}
+
 export class GateClient {
-  constructor(_o: { prefix: string; fetch: typeof fetch; link: () => string | null; bridge?: AppBridge | null; newId?: () => string }) {}
-  building(): Promise<Result<BuildingFace>> { throw new Error('not built'); }
-  pairStart(_p: string): Promise<Result<{ attempt: string; expires_in: number; resend_in: number }>> { throw new Error('not built'); }
-  pairVerify(_a: string, _c: string): Promise<Result<{ device_id: string; state: string; kind: string }>> { throw new Error('not built'); }
-  openSession(): Promise<Result<{ session: string; expires_in: number }>> { throw new Error('not built'); }
-  me(): Promise<Result<Me>> { throw new Error('not built'); }
-  consent(_a: 'yes' | 'no'): Promise<Result<unknown>> { throw new Error('not built'); }
-  endDevice(_id: string): Promise<Result<unknown>> { throw new Error('not built'); }
-  get(_p: string): Promise<Result<unknown>> { throw new Error('not built'); }
+  private readonly base: string;
+  private readonly opts: ClientOptions;
+  private session: { value: string; until: number } | null = null;
+
+  constructor(opts: ClientOptions) {
+    this.opts = opts;
+    this.base = apiBase(opts.prefix);
+  }
+
+  get inApp(): boolean {
+    return !!this.opts.bridge;
+  }
+
+  private now(): number {
+    return this.opts.now ? this.opts.now() : Date.now();
+  }
+
+  private async call<T>(method: string, path: string, init: { body?: unknown; session?: string; link?: string } = {}): Promise<Result<T>> {
+    const headers: Record<string, string> = { accept: 'application/json' };
+    if (init.body !== undefined) headers['content-type'] = 'application/json';
+    if (init.link) headers['x-gate-building'] = init.link;
+    if (init.session) headers['x-gate-session'] = init.session;
+    let res: Response;
+    try {
+      res = await this.opts.fetch(this.base + path, {
+        method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+        ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+      });
+    } catch {
+      return fail(OFFLINE);
+    }
+    let body: unknown = null;
+    try {
+      const raw = await res.text();
+      body = raw ? JSON.parse(raw) : {};
+    } catch {
+      body = null;
+    }
+    if (res.status >= 200 && res.status < 300 && body && typeof body === 'object') return { ok: true, value: body as T };
+    return fail(failureOf(res.status, body));
+  }
+
+  // ---------------------------------------------------------------- before a session: the building and the pairing
+
+  building(): Promise<Result<BuildingFace>> {
+    const link = this.opts.link();
+    if (!link) return Promise.resolve(fail(failureOf(0, { code: 'no_link' })));
+    return this.call<BuildingFace>('GET', 'building', { link });
+  }
+
+  pairStart(phone: string): Promise<Result<PairStart>> {
+    const link = this.opts.link();
+    if (!link) return Promise.resolve(fail(failureOf(0, { code: 'no_link' })));
+    return this.call<PairStart>('POST', 'pair/start', { link, body: { phone, client: this.inApp ? 'android' : 'browser' } });
+  }
+
+  async pairVerify(attempt: string, code: string): Promise<Result<PairVerify>> {
+    const bridge = this.opts.bridge;
+    if (bridge) {
+      let raw = '';
+      try {
+        raw = bridge.verify(attempt, code);
+      } catch {
+        return fail(OFFLINE);
+      }
+      const a = bridgeAnswer(raw);
+      if (a.status === 200) return { ok: true, value: a.body as unknown as PairVerify };
+      return fail(a.status === 0 ? OFFLINE : failureOf(a.status, a.body));
+    }
+    const label = deviceLabel(this.opts.userAgent ?? globalThis.navigator?.userAgent ?? '');
+    return this.call<PairVerify>('POST', 'pair/verify', { body: { attempt, code, device: { kind: 'browser', label } } });
+  }
+
+  // ---------------------------------------------------------------- the session
+
+  async openSession(): Promise<Result<SessionAnswer>> {
+    this.session = null;
+    let r: Result<SessionAnswer>;
+    const bridge = this.opts.bridge;
+    if (bridge) {
+      let raw = '';
+      try {
+        raw = bridge.session();
+      } catch {
+        return fail(OFFLINE);
+      }
+      const a = bridgeAnswer(raw);
+      r = a.status === 200 ? { ok: true, value: a.body as unknown as SessionAnswer } : fail(a.status === 0 ? OFFLINE : failureOf(a.status, a.body));
+    } else {
+      r = await this.call<SessionAnswer>('POST', 'session', { body: {} });
+    }
+    if (r.ok) {
+      if (typeof r.value.session !== 'string' || !r.value.session) return fail(failureOf(401, { code: 'session_required' }));
+      const ttl = typeof r.value.expires_in === 'number' ? r.value.expires_in : 900;
+      this.session = { value: r.value.session, until: this.now() + Math.max(30, ttl - 30) * 1000 };
+    }
+    return r;
+  }
+
+  get hasSession(): boolean {
+    return this.session !== null;
+  }
+
+  /** Sign-out or an ended device: nothing of the session stays in memory, and the app drops what it holds. */
+  forget(): void {
+    this.session = null;
+    try {
+      this.opts.bridge?.forget();
+    } catch {
+      // the app may already have dropped it
+    }
+  }
+
+  private async authed<T>(method: string, path: string, body?: unknown): Promise<Result<T>> {
+    for (let round = 0; round < 2; round += 1) {
+      if (!this.session || this.session.until <= this.now()) {
+        const s = await this.openSession();
+        if (!s.ok) return fail(s.failure);
+      }
+      const r = await this.call<T>(method, path, { body, session: this.session!.value });
+      if (!r.ok && r.failure.status === 401 && round === 0) {
+        this.session = null;
+        continue;
+      }
+      return r;
+    }
+    return fail(failureOf(401, { code: 'session_required' }));
+  }
+
+  private write<T>(method: string, path: string, body: Record<string, unknown> = {}): Promise<Result<T>> {
+    const id = this.opts.newId ? this.opts.newId() : randomId();
+    return this.authed<T>(method, path, { ...body, client_request_id: id });
+  }
+
+  // ---------------------------------------------------------------- the resident's own routes (session)
+
+  me(): Promise<Result<Me>> {
+    return this.authed<Me>('GET', 'me');
+  }
+
+  devices(): Promise<Result<{ devices: Device[] }>> {
+    return this.authed('GET', 'devices');
+  }
+
+  consent(answer: 'yes' | 'no'): Promise<Result<{ consent: { asked: boolean; answer: 'yes' | 'no' | null } }>> {
+    return this.write('POST', 'consent', { answer });
+  }
+
+  devicesSeen(): Promise<Result<{ ok: boolean }>> {
+    return this.write('POST', 'devices/seen');
+  }
+
+  endDevice(id: string): Promise<Result<{ ok: boolean; id: string }>> {
+    if (!ID_RE.test(id)) return Promise.resolve(fail(failureOf(404, { code: 'not_found' })));
+    return this.write('DELETE', `devices/${id}`);
+  }
+
+  async signout(): Promise<Result<{ ok: boolean }>> {
+    const r = await this.write<{ ok: boolean }>('POST', 'signout');
+    if (r.ok || r.failure.status === 401) this.forget();
+    return r;
+  }
+
+  // ---------------------------------------------------------------- for the sections of later rows (registry.ts)
+
+  /** A read of a section's own gate route, e.g. `messages` (row MSG). Throws on a path that is not a plain relative gate path. */
+  async get<T>(path: string): Promise<Result<T>> {
+    if (!SECTION_PATH.test(path)) throw new Error('not a gate path');
+    return this.authed<T>('GET', path);
+  }
+
+  /** A write of a section's own gate route; the request id is added here. */
+  async send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body: Record<string, unknown> = {}): Promise<Result<T>> {
+    if (!SECTION_PATH.test(path)) throw new Error('not a gate path');
+    return this.write<T>(method, path, body);
+  }
 }

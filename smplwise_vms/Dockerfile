@@ -25,6 +25,8 @@ COPY backend/smplwise /app/smplwise
 COPY www /app/www
 # CR-038 S4: the handler page's own small bundle, served ONLY by the public listener (never inside www/, never by the main app).
 COPY www-public /app/www-public
+# TENANTS-PAGE-2690: the residents' page, its own bundle, served ONLY by the residents' gate on the public listener (sibling of www-public).
+COPY www-resident /app/www-resident
 # CR-021 S4: the running version's `[platform-restart]` marker is read from the add-on's own notes (services/release_notes.py).
 COPY CHANGELOG.md /app/CHANGELOG.md
 # LICENSE-2310 (2.40.6): the third-party notices (WisKey MIT among them) ship with the add-on, a copy of the repository root file.

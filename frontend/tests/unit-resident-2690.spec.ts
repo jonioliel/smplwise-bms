@@ -9,7 +9,7 @@ import { LINK_RE, apiBase, linkOf, placeOf } from '../src/resident/base';
 import { bootPlan, chooseLang, codeReady, digitsOf, exchangeOutcome, pairRefusal, phoneLooksValid } from '../src/resident/flow';
 import { GateClient, failureOf, type Failure, type Me } from '../src/resident/api';
 import { SavedState, STORE_KEY, emptySaved } from '../src/resident/store';
-import { MAX_TABS, partsFor, tabsFor, type HomePart, type Section } from '../src/resident/registry';
+import { MAX_TABS, partsFor, tabsFor, type EntryCtx, type EntryPage, type HomePart, type Section, type SectionApi } from '../src/resident/registry';
 import { appBridge, bridgeAnswer, updateOfferOf, type AppBridge } from '../src/resident/bridge';
 
 // TENANTS-PAGE-2690: the residents' page - its own bundle (frontend/resident.html -> src/resident/), served only by the residents' gate
@@ -367,8 +367,24 @@ test('the page registers its own two sections, home and settings, through the re
   expect(ids).toContain('settings');
   expect(new Set(ids).size).toBe(ids.length);
   const list = readFileSync(path.join(RES, 'sections.ts'), 'utf8');
-  expect(code(path.join(RES, 'sections.ts')).trim().split('\n').every((l) => /^import '\.\/section-[a-z-]+';$/.test(l.trim()))).toBe(true);
+  expect(code(path.join(RES, 'sections.ts')).trim().split('\n').every((l) => /^import '\.\/[a-z-]+';$/.test(l.trim()))).toBe(true);
   expect(list).toContain("import './section-home';");
+  // the page's own home cards are home parts too, before any content part (a feed of a later row starts at order 10)
+  expect(reg.homeParts().map((p) => [p.id, p.order])).toEqual([['update', 1], ['new-device', 2], ['consent', 3]]);
+});
+
+test('an entry page answers /<prefix>/d (row LINK: the download page); a later registration of the same route replaces it', async () => {
+  const reg = await import('../src/resident/registry');
+  const seen: EntryCtx[] = [];
+  const page = (tag: string): EntryPage => ({ route: 'd', render: (ctx) => { seen.push(ctx); return tag as unknown as Node; } });
+  reg.registerEntryPage(page('first'));
+  reg.registerEntryPage(page('second'));
+  const ctx: EntryCtx = { lang: 'he', link: LINK, face: null, continueToApp: () => undefined };
+  expect(reg.entryPage('d')?.render(ctx)).toBe('second');
+  expect(seen).toEqual([ctx]);
+  // the sections reach the network through the gate client only: it is the sections' API as it stands
+  const api: SectionApi = new GateClient({ prefix: 'home', fetch: (() => Promise.reject(new Error('unused'))) as typeof fetch, link: () => LINK });
+  await expect(api.get('../v1/x')).rejects.toThrow();
 });
 
 // ---------------------------------------------------------------- repository guards: two bundles, no shared module (T9, security design section 8)
@@ -424,11 +440,13 @@ test('the page speaks only to the gate: no operator path, one fetch door, no coo
     if (rel !== 'api.ts') expect(src, rel).not.toMatch(/\bfetch\(/);
     if (rel !== 'store.ts' && rel !== 'main.ts') expect(src, rel).not.toMatch(/localStorage|sessionStorage/);
     expect(src, rel).not.toMatch(/createElement\(['"]a['"]\)|h\(['"]a['"]|\.href\s*=/); // no link is built from anything a person wrote
-    expect(src, rel).not.toMatch(/credential/i); // the credential is a cookie (browser) or stays in the app (Android) - never here
+    // the device credential is the gate's HttpOnly cookie (browser) or stays in the app (Android) - never here; the only use of the word is
+    // fetch's own `credentials: 'same-origin'` option
+    expect(src.replace(/credentials: 'same-origin'/g, ''), rel).not.toMatch(/credential/i);
   }
 });
 
-test('resident.html: phone-sized (safe areas), no inline script or style, no manifest, no referrer; styles have safe areas and declared tokens', () => {
+test('resident.html: phone-sized (safe areas), no inline script or style, no manifest, no referrer; styles have safe areas and declared tokens (tokens.css)', () => {
   const html = readFileSync(path.join(FRONTEND, 'resident.html'), 'utf8');
   expect(html).toMatch(/<meta name="viewport" content="[^"]*viewport-fit=cover/);
   expect(html).toContain('<meta name="referrer" content="no-referrer" />');
@@ -436,10 +454,14 @@ test('resident.html: phone-sized (safe areas), no inline script or style, no man
   expect(html).toMatch(/<script type="module" src="\.\/src\/resident\/main\.ts"><\/script>/);
   expect(html).toContain('id="arx-resident-root"');
   const css = readFileSync(path.join(RES, 'styles.css'), 'utf8');
+  const tokens = readFileSync(path.join(RES, 'tokens.css'), 'utf8');
   for (const edge of ['top', 'bottom', 'left', 'right']) expect(css, edge).toContain(`env(safe-area-inset-${edge}`);
   expect(css).toMatch(/100dvh/);
-  expect(css).not.toMatch(/@import|@font-face|url\(\s*['"]?(https?:|\/\/|data:)/i);
-  const declared = new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+  for (const sheet of [css, tokens]) expect(sheet).not.toMatch(/@import|@font-face|url\(\s*['"]?(https?:|\/\/|data:)/i);
+  // the token file only defines (one :root and its dark twin); the stylesheet reads every colour through a token
+  expect(tokens.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media \(prefers-color-scheme: dark\)/g, '').match(/[^{}]+\{/g)?.map((x) => x.trim())).toEqual([':root {', '{', ':root {']);
+  expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
+  const declared = new Set([...`${tokens}\n${css}`.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
   const used = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]);
   expect(used.filter((v) => !declared.has(v))).toEqual([]);
   for (const f of walk(RES)) for (const m of code(f).matchAll(/var\((--[a-z0-9-]+)/g)) expect(declared.has(m[1]), `${path.relative(RES, f)}: ${m[1]}`).toBe(true);
