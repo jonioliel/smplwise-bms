@@ -125,7 +125,8 @@ def routes(w) -> list[tuple[str, str, dict | None]]:
             ("patch", "/tenants/units/u1", {"revision": 1, "label": "x"}),
             ("delete", "/tenants/units/u1?revision=1", None),
             ("post", "/tenants/units/u1/merge", {"revision": 1, "into": "u2", "into_revision": 1}),
-            ("post", "/tenants/units/copy-floor", {"from_floor_id": w["ids"]["floor2"], "to_floor_ids": [w["ids"]["floor3"]], "apply": False})]
+            ("post", "/tenants/units/copy-floor", {"from_floor_id": w["ids"]["floor2"], "to_floor_ids": [w["ids"]["floor3"]], "apply": False}),
+            ("delete", f"/tenants/floors/{w['ids']['floor2']}", None)]
 
 
 # ---------------------------------------------------------------- negative first: module off, permissions, scope
@@ -419,7 +420,7 @@ def test_a_failed_move_leaves_every_card_where_it_was(w):
     card(w, a["id"])  # the second card's number already sits in the target
     card(w, b["id"], name="דנה אחרת")
     r = call(w, "delete", f"/tenants/units/{a['id']}?revision={a['revision']}&move_to={b['id']}")
-    assert r.status_code == 409 and r.json()["code"] == "tenants_phone_taken", r.text
+    assert r.status_code == 409 and r.json()["code"] == "tenants_move_phone_taken", r.text
     assert [x["unit_id"] for x in rows(w, "SELECT unit_id FROM tenant_cards ORDER BY created_at")] == [a["id"], a["id"], b["id"]]
     assert rows(w, "SELECT deleted_at FROM tenant_units WHERE id = ?", a["id"])[0]["deleted_at"] is None
     assert rows(w, "SELECT id FROM tenant_activity WHERE action IN ('card.moved', 'unit.removed')") == []
@@ -448,7 +449,7 @@ def test_a_merge_that_fails_on_its_second_card_moves_nothing(w):
     card(w, a["id"])
     card(w, b["id"], name="דנה אחרת")
     r = call(w, "post", f"/tenants/units/{a['id']}/merge", {"revision": a["revision"], "into": b["id"], "into_revision": b["revision"], "label": "5-6"})
-    assert r.status_code == 409 and r.json()["code"] == "tenants_phone_taken", r.text
+    assert r.status_code == 409 and r.json()["code"] == "tenants_move_phone_taken", r.text
     assert [x["unit_id"] for x in rows(w, "SELECT unit_id FROM tenant_cards ORDER BY created_at")] == [a["id"], a["id"], b["id"]]
     assert [x["label"] for x in rows(w, "SELECT label FROM tenant_units WHERE deleted_at IS NULL ORDER BY label")] == ["5", "6"]
     for bad in ({"revision": a["revision"], "into": a["id"], "into_revision": a["revision"]},
@@ -489,3 +490,122 @@ def test_the_editor_view_counts_and_orders_units_naturally(w):
     assert labels(view)[2] == ["10", "9", "11"], "the order of creation (sort order), never a text sort"
     assert view["units"] == 3 and view["cards"] == 0 and view["site_kind"] == "residential"
     assert view["limits"]["per_floor"] == 60
+
+
+# ---------------------------------------------------------------- review fixes (REVIEW 2026-12-15): tests first
+
+def chair_mode(w) -> None:
+    doc = ok(call(w, "get", "/tenants/settings"))
+    ok(call(w, "put", "/tenants/settings", {"revision": doc["revision"], "values": {"structure.editors": "management_and_chair"}}))
+
+
+def test_moving_cards_needs_the_manage_right_even_for_a_structure_editor(w):
+    """F-17.1: the chairperson edits the structure (setting) but holds no tenants.manage - moving cards is the audited 403."""
+    turn_on(w)
+    chair_mode(w)
+    a = add_unit(w, w["ids"]["floor2"], "5")["unit"]
+    b = add_unit(w, w["ids"]["floor2"], "6")["unit"]
+    e = add_unit(w, w["ids"]["floor2"], "7")["unit"]
+    c = card(w, a["id"])
+    r = call(w, "delete", f"/tenants/units/{a['id']}?revision={a['revision']}&move_to={b['id']}", None, "tali")
+    assert r.status_code == 403, r.text
+    r = call(w, "post", f"/tenants/units/{a['id']}/merge", {"revision": a["revision"], "into": b["id"], "into_revision": b["revision"]}, "tali")
+    assert r.status_code == 403, r.text
+    assert rows(w, "SELECT unit_id FROM tenant_cards WHERE id = ?", c["id"])[0]["unit_id"] == a["id"]
+    denied = [x for x in audit_rows(w, "tenants.manage") if x["decision"] == "denied"]
+    assert len(denied) == 2
+    # an empty unit is the chairperson's to remove (no card moves)
+    ok(call(w, "delete", f"/tenants/units/{e['id']}?revision={e['revision']}", None, "tali"))
+
+
+def test_the_units_per_floor_cap_holds_for_a_hand_added_unit_and_a_move_to_another_floor(w, monkeypatch):
+    """F-07: the wizard's per-floor bound is the bound everywhere."""
+    from smplwise.services.tenants import structure
+
+    turn_on(w)
+    monkeypatch.setattr(structure, "PER_FLOOR_MAX", 2)
+    add_unit(w, w["ids"]["floor2"], "1")
+    add_unit(w, w["ids"]["floor2"], "2")
+    r = add_unit(w, w["ids"]["floor2"], "3", expect=409)
+    assert r["code"] == "tenants_floor_full" and r["details"]["limit"] == 2
+    u = add_unit(w, w["ids"]["floor3"], "31")["unit"]
+    r = call(w, "patch", f"/tenants/units/{u['id']}", {"revision": u["revision"], "floor_id": w["ids"]["floor2"]})
+    assert r.status_code == 409 and r.json()["code"] == "tenants_floor_full", r.text
+    assert len(rows(w, "SELECT id FROM tenant_units WHERE floor_id = ? AND deleted_at IS NULL", w["ids"]["floor2"])) == 2
+
+
+def test_a_unit_with_cards_never_turns_vacant_on_any_path(w):
+    """F-08: the kind change, a move and a merge into a vacant unit; the view answers occupied while cards exist."""
+    turn_on(w)
+    a = add_unit(w, w["ids"]["floor2"], "5")["unit"]
+    v = add_unit(w, w["ids"]["floor2"], "6", kind="vacant")["unit"]
+    card(w, a["id"])
+    r = call(w, "patch", f"/tenants/units/{a['id']}", {"revision": a["revision"], "kind": "vacant"})
+    assert r.status_code == 409 and r.json()["code"] == "tenants_unit_not_empty", r.text
+    r = call(w, "delete", f"/tenants/units/{a['id']}?revision={a['revision']}&move_to={v['id']}")
+    assert r.status_code == 409 and r.json()["code"] == "tenants_unit_vacant", r.text
+    r = call(w, "post", f"/tenants/units/{a['id']}/merge", {"revision": a["revision"], "into": v["id"], "into_revision": v["revision"]})
+    assert r.status_code == 409 and r.json()["code"] == "tenants_unit_vacant", r.text
+    assert unit_by_label(editor(w), "5")["kind"] == "apartment" and unit_by_label(editor(w), "5")["state"] == "occupied"
+    assert unit_by_label(editor(w), "6")["cards"] == 0
+
+
+def test_a_merge_refused_for_a_shared_number_says_which_card_and_unit(w):
+    """F-13: two apartments of one owner - the refusal names the card and the unit, and nothing moves; the limit has its own code."""
+    turn_on(w)
+    a = add_unit(w, w["ids"]["floor2"], "11")["unit"]
+    b = add_unit(w, w["ids"]["floor2"], "12")["unit"]
+    card(w, a["id"], name="דנה כהן")
+    card(w, b["id"], name="דנה כהן")
+    r = call(w, "post", f"/tenants/units/{a['id']}/merge", {"revision": a["revision"], "into": b["id"], "into_revision": b["revision"]})
+    body = r.json()
+    assert r.status_code == 409 and body["code"] == "tenants_move_phone_taken", r.text
+    assert body["details"]["name"] == "דנה כהן" and body["details"]["unit"] == "12" and body["details"]["card"]
+    assert "דנה כהן" in body["user_message"] and "12" in body["user_message"]
+    assert "050" not in json.dumps(body)  # never the number
+    doc = ok(call(w, "get", "/tenants/settings"))
+    ok(call(w, "put", "/tenants/settings", {"revision": doc["revision"], "values": {"pairing.phones_per_unit": 1}}))
+    c = add_unit(w, w["ids"]["floor2"], "13")["unit"]
+    card(w, c["id"], name="רון לוי", phone="052-7654321")
+    r = call(w, "post", f"/tenants/units/{c['id']}/merge", {"revision": c["revision"], "into": b["id"], "into_revision": b["revision"]})
+    assert r.status_code == 409 and r.json()["code"] == "tenants_move_phone_limit" and r.json()["details"]["limit"] == 1, r.text
+    assert len(rows(w, "SELECT id FROM tenant_units WHERE deleted_at IS NULL")) == 3
+
+
+def test_an_empty_floor_the_module_added_can_be_removed_and_no_other_floor(w):
+    """F-03 (interim, owner may change): a floor this module added to the tree, still empty and used by nothing, is removed from the
+    same screen; a floor of the tree, a floor with a unit and a floor something else uses are refused."""
+    turn_on(w)
+    b = w["ids"]["building"]
+    mine = ok(call(w, "post", f"/tenants/buildings/{b}/floors", {"name": "קומה 7", "level": 7}, "mara"), 201)["floor"]
+    used = ok(call(w, "post", f"/tenants/buildings/{b}/floors", {"name": "קומה 8", "level": 8}), 201)["floor"]
+    full = ok(call(w, "post", f"/tenants/buildings/{b}/floors", {"name": "קומה 9", "level": 9}), 201)["floor"]
+    add_unit(w, full["id"], "91")
+    floors = {f["level"]: f for f in editor(w)["floors"]}
+    assert floors[7]["removable"] is True and floors[2]["removable"] is False and floors[9]["removable"] is False
+    with w["db"].connection() as conn:
+        conn.execute("INSERT INTO settings(key, value) VALUES ('map.default_floor', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (used["id"],))
+    assert call(w, "delete", f"/tenants/floors/{mine['id']}", None, "kobi").status_code == 403
+    assert call(w, "delete", f"/tenants/floors/{mine['id']}", None, "bmgr").status_code == 404
+    for fid, code in ((w["ids"]["floor2"], "tenants_floor_not_ours"), (full["id"], "tenants_floor_not_empty"), (used["id"], "tenants_floor_in_use")):
+        r = call(w, "delete", f"/tenants/floors/{fid}")
+        assert r.status_code == 409 and r.json()["code"] == code, (fid, r.text)
+    done = ok(call(w, "delete", f"/tenants/floors/{mine['id']}", None, "mara"))
+    assert done["ok"] is True and 7 not in labels(done["structure"])
+    assert rows(w, "SELECT deleted_at FROM floors WHERE id = ?", mine["id"])[0]["deleted_at"] is not None
+    gone = audit_rows(w, "floor.delete")[-1]
+    assert gone["resource_id"] == mine["id"] and gone["details"]["via"] == "tenants.structure"
+    assert call(w, "delete", f"/tenants/floors/{mine['id']}").status_code == 404
+
+
+def test_one_floor_cap_for_the_wizard_the_floor_route_and_the_import():
+    from smplwise.services.tenants import structure
+
+    assert structure.FLOORS_MAX == 200
+
+
+def test_sort_order_is_bounded(w):
+    turn_on(w)
+    u = add_unit(w, w["ids"]["floor2"], "5")["unit"]
+    r = call(w, "patch", f"/tenants/units/{u['id']}", {"revision": u["revision"], "sort_order": 2 ** 70})
+    assert r.status_code == 422, r.text

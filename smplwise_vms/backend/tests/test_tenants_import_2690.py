@@ -46,6 +46,7 @@ def w(settings):
     bind(c, settings, "kobi", "tenants_committee", "building", ids["building"])
     bind(c, settings, "bmgr", "tenants_manager", "building", other["id"])
     bind(c, settings, "olga", "operator", "installation", "*")
+    bind(c, settings, "tali", "tenants_treasurer", "building", ids["building"])  # the chairperson of the alternative setting
     return world
 
 
@@ -372,3 +373,163 @@ def test_no_full_phone_number_leaves_in_a_preview(w):
     assert r.status_code == 200
     for digits in ("0501234567", "972501234567", "050-1234567", "1234567"):
         assert digits not in r.text, digits
+
+
+# ---------------------------------------------------------------- review fixes (REVIEW 2026-12-15): tests first
+
+def put_settings(w, values: dict) -> None:
+    doc = w["c"].get(f"{API}/tenants/settings").json()
+    r = w["c"].put(f"{API}/tenants/settings", json={"revision": doc["revision"], "values": values})
+    assert r.status_code == 200, r.text
+
+
+def raw_preview(w, data: bytes, user: str | None = None):
+    return w["c"].post(f"{API}/tenants/import/preview", params={"building_id": w["ids"]["building"]}, content=data,
+                       headers={**h(user), "Content-Type": "application/octet-stream"})
+
+
+def sheet_package(sheet_xml: str, shared: list[str] | None = None) -> bytes:
+    """An Excel package around a hand-written sheet (the hostile cases)."""
+    base = xlsx([["קומה", "דירה"], [2, 5]])
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(base)) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for info in src.infolist():
+            if info.filename == "xl/worksheets/sheet1.xml":
+                z.writestr(info.filename, sheet_xml)
+            elif info.filename == "xl/sharedStrings.xml" and shared is not None:
+                z.writestr(info.filename, '<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                           + "".join(f"<si><t>{escape(x)}</t></si>" for x in shared) + "</sst>")
+            else:
+                z.writestr(info.filename, src.read(info.filename))
+    return out.getvalue()
+
+
+SHEET = '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{}</sheetData></worksheet>'
+HEAD_ROW = '<row r="1"><c r="A1" t="inlineStr"><is><t>קומה</t></is></c><c r="B1" t="inlineStr"><is><t>דירה</t></is></c></row>'
+
+
+def test_a_preview_never_tells_a_number_to_a_caller_without_card_rights(w):
+    """F-01: the chairperson edits the structure (setting) but holds no card rights and, with committee.phones off, sees no numbers.
+    A real and a wrong number for the same apartment answer the same, nothing is looked up, and every preview is audited."""
+    turn_on(w)
+    apply(w, preview(w, csv_bytes([HEADER, *GOOD]))["plan_id"])  # apartment 5 holds a card with 050-1234567
+    put_settings(w, {"structure.editors": "management_and_chair", "committee.phones": False})
+    p = preview(w, csv_bytes([HEADER, "מבנה א,2,5,דנה כהן,050-1234567,בעלים", "מבנה א,2,5,אחר,050-7777777,בעלים", "מבנה א,2,8,,,"]), user="tali")
+    real, wrong, unit_only = by_row(p)[2], by_row(p)[3], by_row(p)[4]
+    for r in (real, wrong):
+        assert r["errors"] == ["cards_not_allowed"] and r["action"] == "error" and r["phone_masked"] is None, r
+    assert {k: v for k, v in real.items() if k not in ("row", "name")} == {k: v for k, v in wrong.items() if k not in ("row", "name")}
+    assert p["totals"]["cards_updated"] == 0 and p["totals"]["cards_new"] == 0 and p["totals"]["unchanged"] == 0
+    assert unit_only["action"] == "create" and p["can_apply"] is True  # a structure-only row is the chairperson's to import
+    done = apply(w, p["plan_id"], user="tali")
+    assert done["totals"]["units_new"] == 1
+    logged = rows(w, "SELECT actor_user_id, details_json FROM audit_log WHERE action = 'tenants.import.preview' ORDER BY rowid")
+    assert len(logged) == 2 and logged[-1]["actor_user_id"] == "tali"
+    details = json.loads(logged[-1]["details_json"])
+    assert details["rows"] == 3 and details["errors"] == 2 and details["cards"] == "none"
+    assert "050" not in logged[-1]["details_json"] and "דנה" not in logged[-1]["details_json"]
+
+
+def test_a_card_holder_without_numbers_cannot_match_by_number(w):
+    """F-01 (b): a caller with card rights who does not see numbers (committee.phones off for a committee holder) gets one refusal for
+    every row with a number; rows without a number still work."""
+    turn_on(w)
+    apply(w, preview(w, csv_bytes([HEADER, *GOOD]))["plan_id"])
+    put_settings(w, {"committee.phones": False})  # the system administrator also holds the committee right in the shipped roles
+    p = preview(w, csv_bytes([HEADER, "מבנה א,2,5,דנה כהן,050-1234567,בעלים", "מבנה א,2,5,אחר,050-7777777,בעלים", "מבנה א,2,5,שם בלבד,,"]))
+    assert by_row(p)[2]["errors"] == by_row(p)[3]["errors"] == ["phones_not_allowed"]
+    assert by_row(p)[4]["action"] == "create" and p["totals"]["cards_new"] == 1
+
+
+def test_hostile_excel_files_are_refused_at_once(w):
+    """F-05: a small package that inflates to a huge sheet, a row of endless cells and a sheet of endless empty rows are each refused
+    within seconds (the probe's 75 KiB file took 25 s before)."""
+    import time
+
+    turn_on(w)
+    cases = [
+        sheet_package(SHEET.format(HEAD_ROW + '<row r="2">' + '<c t="n"><v>1</v></c>' * 1_400_000 + "</row>")),
+        sheet_package(SHEET.format(HEAD_ROW + '<row r="2">' + "<c/>" * 200_000 + "</row>")),
+        sheet_package(SHEET.format(HEAD_ROW + "<row/>" * 450_000)),
+    ]
+    for data in cases:
+        assert len(data) < 120 * 1024
+        t0 = time.monotonic()
+        r = raw_preview(w, data)
+        took = time.monotonic() - t0
+        assert r.status_code in (413, 422) and r.json()["code"] in ("tenants_import_too_large", "tenants_import_invalid"), r.text[:300]
+        assert took < 6, took
+
+
+def test_three_damaged_files_answer_the_imports_refusal_not_a_server_error(w):
+    """F-06: a 5000-digit row number, a superscript row number and a damaged deflate stream."""
+    turn_on(w)
+    good = sheet_package(SHEET.format(HEAD_ROW + '<row r="2"><c r="A2"><v>2</v></c><c r="B2"><v>5</v></c></row>'))
+    damaged = bytearray(good)
+    at = damaged.find(b"xl/worksheets/sheet1.xml") + len("xl/worksheets/sheet1.xml") + 4  # inside the sheet's compressed bytes
+    for i in range(at, at + 40):
+        damaged[i] ^= 0x5A
+    cases = [
+        sheet_package(SHEET.format(HEAD_ROW + '<row r="' + "9" * 5000 + '"><c><v>2</v></c><c><v>5</v></c></row>')),
+        sheet_package(SHEET.format(HEAD_ROW + '<row r="²"><c><v>2</v></c><c><v>5</v></c></row>')),
+        bytes(damaged),
+    ]
+    for data in cases:
+        r = raw_preview(w, data)
+        assert r.status_code == 422 and r.json()["code"] == "tenants_import_invalid", r.text[:300]
+
+
+def test_empty_excel_rows_are_ignored_like_empty_csv_rows_and_a_negative_shared_index_reads_nothing(w):
+    """F-10, N-01."""
+    turn_on(w)
+    p = preview(w, sheet_package(SHEET.format(HEAD_ROW + '<row r="2"><c r="A2"><v>2</v></c><c r="B2"><v>5</v></c></row>' + "<row/>" * 5002)))
+    assert p["totals"]["rows"] == 1 and p["totals"]["units_new"] == 1
+    p = preview(w, sheet_package(SHEET.format('<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
+                                              '<row r="2"><c r="A2"><v>2</v></c><c r="B2" t="s"><v>-1</v></c></row>'), shared=["קומה", "דירה"]))
+    assert by_row(p)[2]["errors"] == ["unit_missing"]
+
+
+def test_only_one_preview_reads_a_file_at_a_time(w):
+    """F-05: a second preview while one runs is told to wait (429), not queued behind it."""
+    from smplwise.services.tenants import importer
+
+    turn_on(w)
+    assert importer._BUSY.acquire(blocking=False)
+    try:
+        r = raw_preview(w, csv_bytes([HEADER, *GOOD]))
+        assert r.status_code == 429 and r.json()["code"] == "tenants_import_busy", r.text
+    finally:
+        importer._BUSY.release()
+    preview(w, csv_bytes([HEADER, *GOOD]))
+
+
+def test_the_import_holds_the_floor_cap_and_the_units_per_floor_cap(w, monkeypatch):
+    """F-03 and F-07: a new floor past the building's cap and a new unit past the floor's cap are row errors."""
+    from smplwise.services.tenants import structure
+
+    turn_on(w)
+    monkeypatch.setattr(structure, "FLOORS_MAX", 4)  # building A holds levels 2 and 3
+    monkeypatch.setattr(structure, "PER_FLOOR_MAX", 2)
+    p = preview(w, csv_bytes(["קומה,דירה", "4,41", "5,51", "6,61", "2,21", "2,22", "2,23", "2,21"]))
+    rs = by_row(p)
+    assert [rs[n]["errors"] for n in (2, 3, 4)] == [[], [], ["floor_limit"]]
+    assert rs[5]["errors"] == [] and rs[6]["errors"] == [] and rs[7]["errors"] == ["floor_full"]
+    assert p["totals"]["floors_new"] == 2 and p["totals"]["units_new"] == 4
+
+
+def test_a_vacant_unit_never_takes_a_card_through_the_import(w):
+    """F-08: a row that makes a unit vacant and names a resident, and a resident for an existing vacant unit, are row errors."""
+    turn_on(w)
+    apply(w, preview(w, csv_bytes(["קומה,דירה,סוג", "2,7,ריקה"]))["plan_id"])
+    p = preview(w, csv_bytes(["קומה,דירה,סוג,שם", "2,8,ריקה,דנה כהן", "2,7,,רון לוי", "2,9,ריקה,"]))
+    assert by_row(p)[2]["errors"] == ["vacant_with_card"] and by_row(p)[3]["errors"] == ["vacant_with_card"]
+    assert by_row(p)[4]["action"] == "create"
+
+
+def test_the_entrance_column_is_used_for_new_units_and_flagged_for_existing_ones(w):
+    """F-09: a recognised column is never dropped silently."""
+    turn_on(w)
+    apply(w, preview(w, csv_bytes(["קומה,דירה,כניסה", "2,5,א"]))["plan_id"])
+    assert rows(w, "SELECT entrance FROM tenant_units WHERE label = '5'")[0]["entrance"] == "א"
+    p = preview(w, csv_bytes(["קומה,דירה,כניסה", "2,5,ב", "2,6,ב"]))
+    assert by_row(p)[2]["warnings"] == ["entrance_ignored"] and by_row(p)[3]["action"] == "create"
