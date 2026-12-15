@@ -594,6 +594,8 @@ def test_gate_modules_import_allow_list():
         "smplwise.db", "smplwise.audit", "smplwise.test_reset",
         "smplwise.services.secret_files", "smplwise.services.messaging_runtime",
         "smplwise.services.tickets.public_http", "smplwise.services.tickets.public_prefix", "smplwise.services.tickets.ratelimit",
+        # TENANTS-INBOX-2690: the public listener's hostile-upload pair for the residents' photo (T20) - never ticket creation
+        "smplwise.services.tickets.image_intake", "smplwise.services.tickets.public_multipart",
     }
     tenants = "smplwise.services.tenants."
     allowed_tenants = {"activity", "model", "settings_doc", "store", "registry", "wa", "text", "backup_lists"}
