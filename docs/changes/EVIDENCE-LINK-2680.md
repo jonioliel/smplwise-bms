@@ -7,12 +7,12 @@
 | Branch | `pilot/EVIDENCE-LINK-2680`; `origin/main` (v2.64.1) merged in at `5f8cd0034`. For a January version (2.68), never `release/*` |
 | Migration | 0243. **Train dependency (checked 15.12)**: the three migration-sequence tests stay red until the numbers are contiguous. Only two other rows bring a migration (SUPPORT-WINDOW 0241, SHIFT-AUTO 0242); ALARM-STATS-2670 has none ("0240 stays free" in its note). A scratch merge of all three rows still fails the same three tests on the gap at **0240**. So: either a row of the same train takes 0240, or this row's 0243 becomes 0240 at train time (the lead decides; not renumbered here) |
 | Stage 1 - design | **done** |
-| Stage 2 - server and tests | **done**; the row's backend files pass on the head except the three sequence tests above (section 15) |
+| Stage 2 - server and tests | **done**; the row's backend files pass on the head except the three sequence tests above (section 15); the five review findings are fixed in `030fbc30f` |
 | Stage 3 - screens | **built and checked** (sections 13 and 15): the sender's card, the settings page, the recipient's page `#e.<token>`; browser spec 30/30 on the PC and on the runner; the live check against the real server (fixture data, loopback only) passed |
-| Lanes | runner at `bcad00dc6`: tsc, typecheck, static checks, row unit spec, builds, budget, browser spec all green; whole unit lane 6665 passed / 1 failed (the public bundle cap: corrected in `6c5016eb3`, that spec then 31 passed on the PC; see section 15) |
-| Security review | the map for the independent reviewer is section 16. The review itself is still to be done by someone else |
+| Lanes | runner at `030fbc30f` (after the review fixes): the row's backend files with the step-up tests 163 passed / 0 failed; tsc, static checks, budget, builds all green; unit 14 + 50 passed; browser spec 30 passed. Before that, at `bcad00dc6`: whole unit lane 6665 passed / 1 failed (the public bundle cap: corrected in `6c5016eb3`); see section 15 |
+| Security review | **done** by an independent reviewer at `e758a4d54`: merge after fixes, nothing blocking, nothing high. Five findings (one medium, four low), all fixed in `030fbc30f`, each with a test that failed first on the code before the fix (section 15); section 16 is updated |
 | Owner's decision | recommended, **not confirmed**. Everything is off until an administrator switches it on |
-| Next step | 1. the lead decides 0240 at train time; 2. the independent security review (section 16); 3. the owner's answers to section 14; 4. at the train merge regenerate `frontend/src/i18n/lang/en.ts` and `contracts/API_INVENTORY.md`, take both sides in `services/backup.py` and `error_text_en.json`, and re-take `keptTotal` in `docs/i18n/EN_RATCHET.json` |
+| Next step | 1. the lead decides 0240 at train time; 2. the owner's answers to section 14; 3. at the train merge regenerate `frontend/src/i18n/lang/en.ts` and `contracts/API_INVENTORY.md`, take both sides in `services/backup.py` and `error_text_en.json`, and re-take `keptTotal` in `docs/i18n/EN_RATCHET.json` |
 
 Source: idea 9 of the ideas page of 12.12 and decision 6 of the versions plan of 14.12 (both private planning files).
 
@@ -124,9 +124,12 @@ Why parts and not one long response: the listener ends every connection after ab
 worth keeping. Parts work inside them, resume after a break, and make the withdrawal immediate.
 
 **The log of a link** (shown to the sender, newest first): created, code issued, page opened (once per device family and hour), wrong code, code
-blocked, opened with the stated name, attempt from a second device, transfer started, transfer completed, "received and matches" reported by
-the page, withdrawn (and why), expired. Each also goes to the audit log. Never recorded: token, code, session value, network address, the
-full browser string. The device is recorded as a family ("Android phone", "Windows computer").
+blocked, opened with the stated name, attempt from a second device, transfer started, transfer completed (every part handed out at least
+once), the recipient's page reporting a match or a mismatch (its statement, not a check by the site), withdrawn (and why), expired. Never
+recorded: token, code, session value, network address, the full browser string. The device is a known browser and system in words ("Chrome ·
+Android"); anything else a client sends is the one word "other". The rows that need no code (page opened, a refusal after the code was used
+or blocked) have a budget of 100 per link and per kind; every other row is always written, and the sender's view shows all of them with the
+newest 40 of those two kinds.
 
 ## 9. A site that cannot be reached from outside
 
@@ -209,11 +212,12 @@ Details decided while writing it:
 * at most four parts are sent at once for the whole installation, and the parts have a rate window of their own, so a download cannot starve
   the other public pages;
 * a link never outlives the right to make it: every request asks again whether the sender is an active account (on both sides, the one system
-  rule) and still holds `cases.share`. Found on re-reading: the first version looked at one of the two account tables only;
+  rule), still holds `cases.share` and may still export the footage of every camera in the package. Found on re-reading: the first version
+  looked at one of the two account tables only;
 * a **new code** opens the package too, so it needs `video.export` on every camera inside (the link remembers which, also after the item left the
   case). Found on re-reading: without it, somebody denied one camera could reach its footage through a colleague's link;
-* **for the security review**: `cases.share` is not in the list of actions that ask for a second factor again (that option is off by default);
-  recommended: add it. Withdrawing needs only `cases.share`, on purpose.
+* the **second factor** (after the review): creating a link and issuing a new code ask for it when step-up is switched on (an explicit call in
+  those two handlers; step-up stays off by default, and then nothing changes). Withdrawing needs only `cases.share`, on purpose, and never asks.
 
 ## 13. Stage 3: the screens
 
@@ -312,6 +316,33 @@ only); pixel baselines (none exist for this row).
 
 Nothing of this row is left on the runner: its worktrees (`~/work/EVIDENCE-LINK-2680`, the scratch merge) and output folders are removed.
 
+After the independent review (15.12). `e758a4d54` = the reviewed head; `030fbc30f` = the five fixes. Each fix has a test written first; the
+new and changed tests were run against the reviewed code before any fix.
+
+| Finding (neutral words) | Fix | Test (A = `tests/test_evidence_link_attacks_2680.py`) | Red first |
+|---|---|---|---|
+| the link log keeps every row after the code | only a page opened and a refusal (both need no code) have a budget: 100 per link and per kind (`KNOCKS_MAX`); the shared cap is gone; the sender's view shows every other row plus the newest 40 of those two kinds (`KNOCKS_SHOWN`) | A `test_page_opens_and_refusals_have_a_budget_of_their_own_and_never_crowd_out_the_rest`, `test_a_flood_after_the_download_leaves_the_real_rows_in_the_senders_view`; `test_a_flood_of_knocks_does_not_fill_the_log` now sets the new budget | PC on the reviewed code: after 120 knocks all six later rows (wrong code, download, completed, both reports, left) were dropped; the view showed only knocks, none of created / unlocked / download / completed |
+| a transfer is complete when every part went out | one bit per part number (`parts_done`, migration 0243); a part asked for again spends budget and never completes the file; the receipt rows are `match_reported` / `mismatch_reported`, worded as the recipient's page reporting it; "transfer completed" reads "every part of the file was sent" | A `test_a_transfer_is_complete_only_when_every_part_went_out`; M `test_the_whole_way` and A `test_a_receipt_needs_every_byte_and_tells_the_sender_about_a_mismatch` take the new names | the first part asked for five times (as many bytes as the file) completed the transfer and the receipt was recorded |
+| the device word is known words or one fixed word | `public_evidence.device_word`: a known browser and system, else `other` - in the log, the device key and the audit details; the card shows `other` as "Other browser" / "דפדפן אחר" | A `test_the_device_is_a_known_browser_and_system_or_one_fixed_word`; U `links: open ones first...` | a User-Agent with free text reached the log as written |
+| a link never outlives the right to make it, camera by camera | every request and the housekeeping ask `video.export` on every camera kept on the link, next to the active-account and `cases.share` checks; the housekeeping ends it as `user_inactive` | A `test_a_link_ends_when_its_sender_may_no_longer_export_a_camera_in_it` | after the sender was denied the camera, the link still answered with its package |
+| the second factor on create and new code | an explicit `step_up.guard(... "cases.share")` in the create and new-code handlers only; `cases.share` is not a gated permission, withdrawal never asks; step-up stays off by default | A `test_with_step_up_on_making_a_link_and_a_new_code_need_the_proof_and_withdrawing_never`, `test_with_step_up_off_making_a_link_and_a_new_code_ask_nothing_more` | with step-up on, a link was made (201); the "off" test passed before and after, on purpose: off changes nothing |
+
+| Check | Commit, where | Result |
+|---|---|---|
+| the new and changed tests on the reviewed code (PC, before any fix) | `e758a4d54` + the tests | 6 failed, 1 passed (the "step-up off" test, which must pass in both) |
+| A on the reviewed code with the committed tests (own worktree, `~/work/slotb.sh`) | `e758a4d54` + A of `030fbc30f`, runner | **8 failed, 36 passed**: the six new tests and the two changed ones (`mismatch` instead of `mismatch_reported`; no knock budget) |
+| the same tests after the fixes | `030fbc30f`, PC | 9 passed |
+| `test_evidence_link_2680`, `test_evidence_link_attacks_2680`, `test_janitor`, `test_router_sql_ratchet_2620`, `test_mfa_stepup_2490`, `test_mfa_stepup_gates_2490`, `test_secfix_stepup_lockout_2520`, `test_wire_drift_2550`, `test_migrations`, `test_backup` (2 processes) | `030fbc30f`, runner | **163 passed, 0 failed** (71 + 92) |
+| tsc; row unit spec; build; public build; browser spec (desktop, tablet, phone; workers=2) | `030fbc30f`, runner | tsc 0; unit 14 passed; both builds (evidence page 32.1 kB); spec **30 passed** |
+| lazy tags, eslint `src`, unused exports, design ratchet, speclint, bundle budget; unit `unit-i18n-lang-packs-2443`, `unit-settings-search-en-2490`, `unit-public-ticket` | `030fbc30f`, runner | all OK, nothing above a baseline; 50 passed |
+| `scripts/gen_wire_types.py` | `030fbc30f` | one line changed in `wire-evidence-links.ts` (the two receipt names) |
+
+NOT_RUN after the fixes: the three sequence tests (unchanged cause: the 0240 gap); the whole unit lane; the live check. The runner worktrees
+and output of this round are removed.
+
+Left as it is, on purpose: `services/ha_user_auth.agent_family` keeps its free-text fallback for the other features that call it (the
+session list, the client keys of the ticket page); this row now filters its result to known words before anything is written.
+
 
 ## 16. Map for the independent security review
 
@@ -325,13 +356,14 @@ Written by the row's author as the reviewer's starting map; it is **not** the re
 | `GET /evidence-links/settings` | `system.configure` at the installation | M `test_only_an_administrator_turns_it_on_and_it_is_audited` |
 | `PUT /evidence-links/settings` | `system.configure` at the installation; audited `case.link.settings` | turning off ends every open link (A `test_switching_off_ends_every_link`); only an exact `true` is on (A `test_a_switch_that_is_not_exactly_on_is_off`); a restore never turns it on (M `test_a_backup_never_carries_a_link_and_a_restore_never_turns_the_feature_on`) |
 | `GET /cases/{id}/links` | the case must be readable; the links only for `cases.share` at the installation (`can_share` says so; the card is hidden otherwise) | M `test_who_may_send` |
-| `POST /cases/{id}/links` | `cases.share` + read and manage on **every** item of the file + `video.export` on every camera in the package; audited `case.link.create` | M `test_who_may_send`, `test_the_whole_file_and_every_camera_decide`, `test_items_without_a_preserved_copy_or_of_another_case_are_refused`, `test_a_copy_that_changed_since_it_was_preserved_is_never_sent`, `test_size_room_and_one_build_at_a_time`, `test_a_site_that_cannot_be_reached_says_what_is_missing_and_makes_no_link`, `test_the_texts_are_checked` |
+| `POST /cases/{id}/links` | `cases.share` + read and manage on **every** item of the file + `video.export` on every camera in the package + the second factor when step-up is switched on (off by default); audited `case.link.create` | M `test_who_may_send`, `test_the_whole_file_and_every_camera_decide`, `test_items_without_a_preserved_copy_or_of_another_case_are_refused`, `test_a_copy_that_changed_since_it_was_preserved_is_never_sent`, `test_size_room_and_one_build_at_a_time`, `test_a_site_that_cannot_be_reached_says_what_is_missing_and_makes_no_link`, `test_the_texts_are_checked` |
 | `GET /cases/{id}/links/{link}` | `cases.share` | the log never carries the code, the token or the session (A `test_no_secret_is_stored_logged_or_audited`) |
-| `POST /cases/{id}/links/{link}/code` | `cases.share` + `video.export` on every camera the link was made with (kept on the link, also after an item left the file); audited `case.link.code` | the old code and the device that used it end (A `test_a_new_code_needs_the_cameras_of_the_package`; M `test_the_code_is_in_one_answer_only`) |
+| `POST /cases/{id}/links/{link}/code` | `cases.share` + `video.export` on every camera the link was made with (kept on the link, also after an item left the file) + the second factor when step-up is on; audited `case.link.code` | the old code and the device that used it end (A `test_a_new_code_needs_the_cameras_of_the_package`; M `test_the_code_is_in_one_answer_only`); step-up off: nothing more is asked (A `test_with_step_up_off_making_a_link_and_a_new_code_ask_nothing_more`); on: create and new code need the proof, nothing is made before it, withdrawal never asks (A `test_with_step_up_on_making_a_link_and_a_new_code_need_the_proof_and_withdrawing_never`) |
 | `POST /cases/{id}/links/{link}/withdraw` | `cases.share` (on purpose: stopping is never harder than sending); audited `case.link.withdraw` | ends from the next request on, also mid-download (A `test_a_withdrawal_stops_a_running_video_at_its_next_part`, `test_a_withdrawal_holds_even_while_the_file_is_still_on_the_disk`) |
 
-A link never outlives the right to make it: each public request checks that the sender is still an active account and still holds
-`cases.share` (A `test_a_deactivated_sender_ends_the_link_at_once`, `test_a_sender_who_may_no_longer_share_ends_the_link_at_once`); deleting the
+A link never outlives the right to make it: each public request checks that the sender is still an active account, still holds
+`cases.share` and may still export every camera in the package (A `test_a_deactivated_sender_ends_the_link_at_once`,
+`test_a_sender_who_may_no_longer_share_ends_the_link_at_once`, `test_a_link_ends_when_its_sender_may_no_longer_export_a_camera_in_it`); deleting the
 file and a new module key end its links (A `test_deleting_the_investigation_file_ends_its_links`, `test_a_new_module_key_ends_every_link`).
 
 **Public routes** (the public listener only; token in `X-Ticket-Token`, session in `X-Ticket-Session`; no cookie, no query, closed route table;
@@ -343,7 +375,7 @@ file and a new module key end its links (A `test_deleting_the_investigation_file
 | `POST /t/api/evidence/open` | token + 8-digit code + stated name | 403 `evidence_code_wrong` with `attempts_left`; 5 wrong in all -> 409 `evidence_code_blocked` for good (A `test_guessing_the_code_kills_it_for_good_after_five`, `test_parallel_guesses_get_no_extra_tries`); a malformed code or name costs no attempt (A `test_what_is_not_a_code_costs_no_attempt`, `test_a_refused_body_is_not_a_free_guess`); one device: 409 `evidence_code_used` (A `test_a_second_device_is_turned_away_and_the_sender_sees_it`, `test_the_code_is_taken_once_when_devices_race`) |
 | `POST /t/api/evidence/start` | token + session | 403 `evidence_session` (A `test_a_guessed_or_old_session_opens_nothing`); 409 `evidence_downloads_used` (A `test_downloads_are_counted_and_the_bytes_of_one_download_are_bounded`, `test_the_last_download_is_won_once`) |
 | `POST /t/api/evidence/part` | token + session + a transfer of this session | 409 `evidence_transfer_spent` past the byte budget or the transfer's life (A `test_a_transfer_ends_by_itself`); another link's transfer, session or file number is worth nothing (A `test_another_links_transfer_session_and_file_numbers_are_worth_nothing`); `Range` / conditional headers change nothing (A `test_ranges_and_conditions_change_nothing`); a package changed on disk is not served (A `test_a_package_changed_on_the_disk_is_not_served`); 429 `busy` when four parts are in flight on the whole listener (A `test_at_most_four_parts_at_once_and_a_lost_place_comes_back`) |
-| `POST /t/api/evidence/receipt` | token + session + transfer | needs every byte first; a mismatch is shown to the sender (A `test_a_receipt_needs_every_byte_and_tells_the_sender_about_a_mismatch`) |
+| `POST /t/api/evidence/receipt` | token + session + transfer | accepted only after every part number was handed out at least once (a part asked for again never completes the file, A `test_a_transfer_is_complete_only_when_every_part_went_out`); logged as the page's report, a mismatch shown to the sender (A `test_a_receipt_needs_every_byte_and_tells_the_sender_about_a_mismatch`) |
 | `POST /t/api/evidence/leave` | token + session | the link stays closed on every device until a new code (A `test_finishing_on_a_device_closes_the_link_until_a_new_code`) |
 
 **What an outside holder of the link alone gets**: the site's public name and logo and whether a code can still be entered. Not the title, the
@@ -353,12 +385,16 @@ No path from the outside is joined to a file name (A `test_path_tricks_have_noth
 **With the code** (one device): the package for the link's life, each file at most the set number of times.
 
 **Expiry and revocation**: 24 h / 3 days / 7 days, ended to the second; the package is deleted at the end. Withdraw, switch off, new module
-key, deleted file, deactivated sender or lost `cases.share` end the link at the next request; switching on again revives nothing.
+key, deleted file, deactivated sender, lost `cases.share` or lost `video.export` on a camera of the package end the link at the next request;
+switching on again revives nothing.
 
 **Audit rows** (append-only, never the code, token or session): `case.link.settings`, `case.link.create`, `case.link.code`,
 `case.link.withdraw` / `case.link.end` (with the reason), `case.link.unlock` (allowed with the stated name and device; denied with
-`code_wrong` / `code_blocked` / `code_used`), `case.link.download`, `case.link.receipt` (M `test_every_step_is_in_the_audit_log`). A flood
-of knocks does not fill the log (A `test_a_flood_of_knocks_does_not_fill_the_log`).
+`code_wrong` / `code_blocked` / `code_used`), `case.link.download`, `case.link.receipt` (M `test_every_step_is_in_the_audit_log`). The device
+in the log and in the audit details is a known browser and system or the word "other" (A `test_the_device_is_a_known_browser_and_system_or_one_fixed_word`).
+Page opens and refusals have a budget of their own and never crowd out the other rows (A `test_a_flood_of_knocks_does_not_fill_the_log`,
+`test_page_opens_and_refusals_have_a_budget_of_their_own_and_never_crowd_out_the_rest`); the sender's view keeps every other row whatever
+came after it (A `test_a_flood_after_the_download_leaves_the_real_rows_in_the_senders_view`).
 
 **Rate limits** (`services/tickets/ratelimit.py`): per proved token 60 requests a minute (the reads and posts); parts have their own window, 240
 a minute per link (A `test_the_parts_have_a_window_of_their_own`); failed lookups of well-formed tokens 20 a minute per client network and 300
@@ -369,6 +405,6 @@ a minute for the whole installation; at most four parts in flight on the whole l
 address is the page's own `blob:` URL of an `application/octet-stream` blob, under the server's name only when it is a plain
 `[A-Za-z0-9._-]` name with a known extension; a file that does not match is never saved; a video or picture shows a `blob:` URL only.
 
-**Open for the reviewer**: (1) `cases.share` is not in the list of actions that ask for a second factor again (that option is off by
-default); recommended: add it. (2) The stated name is the recipient's own words, recorded as typed (shown to the sender as such, never as an
+**Open for the reviewer**: (1) settled after the review: creating a link and issuing a new code ask for the second factor when step-up
+is switched on (an explicit call in those two handlers; `cases.share` is not a gated permission, so a withdrawal never asks). (2) The stated name is the recipient's own words, recorded as typed (shown to the sender as such, never as an
 identity). (3) The code is told by another channel (section 14, question 1): the site never sends it.
