@@ -253,8 +253,9 @@ def put_settings(request: Request, body: SettingsIn, principal: Principal = Depe
         require(conn, principal, CONFIGURE, ("building", bid))
     try:
         doc, changes, sw_changes = sd.plan(conn, values=body.values, buildings=body.buildings, switch_values=body.switches)
-    except sd.SettingsInvalid as e:
-        raise field_error(msg("invalid"), [e.key], problems=[{"field": e.key, "code": e.code}]) from e
+    except sd.SettingsInvalid as e:  # the residents' page path names its reason (a reserved name, the tickets prefix)
+        text = msg(f"gate_prefix_{e.code}") if e.key == "switch.gate_prefix" and e.code in ("reserved", "tickets") else msg("invalid")
+        raise field_error(text, [e.key], problems=[{"field": e.key, "code": e.code}]) from e
     if changes:
         sd.write(conn, doc, sw_changes)
         audit(conn, actor=principal, action="tenants.settings", decision="allowed", resource_type="tenants_settings", resource_id="*",
