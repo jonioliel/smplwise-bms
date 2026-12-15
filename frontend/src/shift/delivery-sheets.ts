@@ -64,7 +64,7 @@ export class ShiftDeliveryPeople extends LitElement {
     if (!this.open || !data || !config) return nothing;
     const at = pageOf(data.recipients, this.page);
     const cols: TableColumn<ShiftDeliveryRecipient>[] = [
-      { key: 'name', label: sh('dColName'), render: (u) => html`<span class="t1" dir="auto">${u.name}</span>${u.roles.length ? html`<span class="t2">${u.roles.join(' · ')}</span>` : nothing}` },
+      { key: 'name', label: sh('dColName'), render: (u) => html`<span class="t1"><bdi>${u.name}</bdi></span>${u.roles.length ? html`<span class="t2">${u.roles.join(' · ')}</span>` : nothing}` },
       {
         key: 'mail', label: sh('dTestMail'),
         render: (u) => {
@@ -120,7 +120,7 @@ export class ShiftDeliveryResult extends LitElement {
     if (!this.open || !this.data || !last) return nothing;
     const at = pageOf(last.rows, this.page);
     const cols: TableColumn<ShiftDeliveryRow>[] = [
-      { key: 'name', label: sh('dColName'), render: (r) => html`<span class="t1" dir="auto">${r.recipient ?? deliveryWhy('no_user')}</span><span class="t2">${r.channel === 'email' ? sh('dTestMail') : sh('dTestWa')}</span>` },
+      { key: 'name', label: sh('dColName'), render: (r) => html`<span class="t1"><bdi>${r.recipient ?? deliveryWhy('no_user')}</bdi></span><span class="t2">${r.channel === 'email' ? sh('dTestMail') : sh('dTestWa')}</span>` },
       {
         key: 'state', label: sh('dColState'),
         render: (r) => {
