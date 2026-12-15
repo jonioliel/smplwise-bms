@@ -1350,6 +1350,27 @@
    "kind": "picker",
    "screen": "devices - camera picker, multi mode (the area layout editor's \"add cameras\")",
    "reason": "AREA-CAMS-PAGING-2600: in multi mode one wrapper holds every recorder group and the list scrolls there instead of in each group's listbox ([role='listbox'] is overflow: visible in multi mode); a capped choice list (min(56vh, 520px)) inside the editor's dialog, never the screen"
+  },
+  {
+   "file": "incidents/incident-queue.ts",
+   "selector": ":host([data-long-lists='scroll']) sw-table, :host([data-long-lists='scroll']) .cards",
+   "kind": "long-lists-scroll",
+   "screen": "incidents - the queue of open incidents",
+   "reason": "ALARM-STATS-2670 (review question 7): the installation's long lists set to scroll - every row, the list scrolls inside its panel; the default stays pages (RowFit), the page itself never scrolls"
+  },
+  {
+   "file": "incidents/incident-stats.ts",
+   "selector": ":host([data-long-lists='scroll']) .body sw-table",
+   "kind": "long-lists-scroll",
+   "screen": "incidents - the statistics' table",
+   "reason": "ALARM-STATS-2670 (review question 7): the installation's long lists set to scroll - every row, the list scrolls inside its panel; the default stays pages (RowFit), the page itself never scrolls"
+  },
+  {
+   "file": "screens/investigate-incidents.ts",
+   "selector": ":host([data-long-lists='scroll']) .listwrap[data-list-view='closed'] sw-table[data-incidents-table], :host([data-long-lists='scroll']) .listwrap[data-list-view='closed'] .cards",
+   "kind": "long-lists-scroll",
+   "screen": "incidents - the closed incidents",
+   "reason": "ALARM-STATS-2670 (review question 7): the installation's long lists set to scroll - every row, the list scrolls inside its panel; the default stays pages (RowFit), the page itself never scrolls"
   }
  ]
 }
