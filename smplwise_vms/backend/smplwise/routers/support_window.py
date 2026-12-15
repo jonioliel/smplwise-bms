@@ -19,7 +19,7 @@ from ..auth import current_principal, current_principal_ro, get_conn, get_read_c
 from ..db import unlocked
 from ..errors import ApiError
 from ..i18n import t
-from ..rbac import INSTALLATION, Principal, require
+from ..rbac import INSTALLATION, Principal, audited_refusal, require
 from ..remote_channel import is_remote
 from ..services import health_report, log_export, support_technical
 from ..services import local_identity as li
@@ -137,8 +137,10 @@ def support_diagnostics(request: Request, principal: Principal = Depends(current
     """The diagnostics file: the redacted log export administrators send to support (services/log_export.py), the last 24 hours. Only when
     the manager ticked it (the gate refuses otherwise; asked here once more)."""
     row = sw.own_row(conn, principal)
-    if not row["diagnostics"]:
-        raise ApiError(403, "support_window_scope", t("support.scope"))
+    if not row["diagnostics"]:  # unreachable through the gate (it refuses this route first); audited like the gate's own refusal
+        raise audited_refusal(conn, principal, ApiError(403, "support_window_scope", t("support.scope")), action="support.window.refused",
+                              resource_type="support_window", resource_id=row["id"], reason="scope", request_id=_rid(request),
+                              details={"area": "support-window", "method": "POST"})
     with unlocked(conn):
         report = health_report.build(settings_of(request), conn, probe=True)
     doc = log_export.build(report, minutes=log_export.MAX_MINUTES, export_correlation_id=_rid(request))

@@ -598,10 +598,16 @@ def test_the_cameras_that_were_watched_are_in_the_summary(live):
     assert [x["name"] for x in s["cameras"]] == ["Gate"]
 
 
-def test_the_diagnostics_file_only_when_the_manager_allowed_it(sx):
+def test_the_diagnostics_file_only_when_the_manager_allowed_it(sx, monkeypatch):
     _opened, c = sx.installer()
     r = c.post(f"{API}/support-window/diagnostics")
     assert r.status_code == 403 and r.json()["code"] == "support_window_scope"
+    # the handler asks once more by itself: with the gate's list widened by mistake it still refuses, and writes the refusal down
+    monkeypatch.setitem(sw.ALLOWED, ("POST", "/support-window/diagnostics"), None)
+    before = len(sx.rows("SELECT * FROM audit_log WHERE action = 'support.window.refused' AND decision = 'denied'"))
+    r = c.post(f"{API}/support-window/diagnostics")
+    assert r.status_code == 403 and r.json()["code"] == "support_window_scope"
+    assert len(sx.rows("SELECT * FROM audit_log WHERE action = 'support.window.refused' AND decision = 'denied'")) == before + 1
 
 
 def test_check_again_cannot_flood_the_devices(sx):
