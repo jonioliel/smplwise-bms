@@ -145,8 +145,11 @@ the atomic reservation, so a failed read no longer widens the residents' claim. 
 as intended. L7 is a recommendation for CORE (merge notes).
 
 The existing test `test_a_pairing_code_needs_no_stored_consent_and_its_text_has_no_link_or_name` of `tests/test_tenants_wa_2690.py`
-sends a code to a card with `wa_consent = "no"` and expects `sent`; after M3 it gets `not_sent / no_consent`. That file was not
-changed here (existing WhatsApp test files stay as they are in this fix); the one-line change it needs is in the merge notes.
+sent a code to a card with `wa_consent = "no"` and expected `sent`; after M3 it gets `not_sent / no_consent`. With the owner's
+approval (15.12) its second card is now created with `consent="unknown"` (one line; the rest of the test is unchanged). The owner
+also accepted the consequence: a number that said no gets no pairing code, so it cannot pair a new phone until the management resets
+the card's WhatsApp consent - written in the admin guide page `docs/user-guide/he/87-whatsapp-pacing_HE.md` (new section on the
+residents' WhatsApp: ceiling, share, code allowances, the opt-out rule).
 
 ## Tests
 
@@ -157,7 +160,7 @@ Review fixes (15.12):
 - Green, PC through run_heavy.sh, at 6dee9d528: the new file and `tests/test_tenants_wa_2690.py` together, 43 tests, 41 passed,
   2 failed. The new file: 13 of 13 passed. The two failures are both in the existing file:
   - `test_a_pairing_code_needs_no_stored_consent_and_its_text_has_no_link_or_name`: by design after M3 (a code to a card with
-    `wa_consent = no`); needs the one-line change in the merge notes.
+    `wa_consent = no`); the owner-approved one-line change of the test followed (see "Review fixes").
   - `test_every_send_has_a_ledger_row_and_a_content_free_audit_and_activity_row`: the ledger order was code, then message - with jobs
     pushed straight into the heaps, a code queued while a message was being checked turned that message back. Fixed in 398b41abb
     (a message yields only to codes queued when it was taken, as before the fix).
@@ -220,8 +223,11 @@ All on the PC, through run_heavy.sh, one file group at a time:
     (בכל המערכת)" / "Pairing codes a day (whole system)", "תקרת כל הוואטסאפ של הדיירים" / "Ceiling of all residents' WhatsApp". A
     share above the ceiling acts as the ceiling; the page may say so beside the two.
   - `tests/test_tenants_wa_2690.py`: after M3 (no code to an opt-out) the test
-    `test_a_pairing_code_needs_no_stored_consent_and_its_text_has_no_link_or_name` needs its second card created with
-    `consent="unknown"` instead of `consent="no"` (one line); it was not changed in this fix. Without that line it fails by design.
+    `test_a_pairing_code_needs_no_stored_consent_and_its_text_has_no_link_or_name` creates its second card with
+    `consent="unknown"` instead of `consent="no"` (one line, owner-approved 15.12).
+  - `docs/user-guide/he/87-whatsapp-pacing_HE.md`: one new section (the residents' WhatsApp). `GUIDE_ALL_HE.html` was not rebuilt:
+    `scripts/build_guide.py --check` already reported it stale on this branch before the change (other pages); rebuild it once at
+    the release.
   - Row GATE: no change is needed for correctness - a real attempt for an opted-out number gets the WhatsApp outcome
     `not_sent / no_consent`, and the gate's outcome handler already marks it undelivered (the asker's answer stays uniform). Suggested
     for GATE: one attack-suite test with the real interface (not `tests/tenants_wa_fake.py`, which does not model the rule): a number

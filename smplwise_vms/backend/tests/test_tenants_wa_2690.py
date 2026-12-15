@@ -371,7 +371,7 @@ def test_publishing_on_a_commercial_site_needs_the_marketing_consent_and_carries
 
 
 def test_a_pairing_code_needs_no_stored_consent_and_its_text_has_no_link_or_name(w):
-    he, en = w.card(consent="unknown", name="רונית לוי"), w.card(consent="no", lang="en", name="Ron Levi")
+    he, en = w.card(consent="unknown", name="רונית לוי"), w.card(consent="unknown", lang="en", name="Ron Levi")
     h1, h2 = w.code(he, code="482913"), w.code(en, code="771205", minutes=7)
     w.settle()
     assert state(h1) == (wa.SENT, None) and state(h2) == (wa.SENT, None)
