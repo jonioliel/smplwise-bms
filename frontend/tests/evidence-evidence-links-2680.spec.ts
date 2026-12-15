@@ -17,7 +17,7 @@ import { settle } from './helpers/settle';
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-evidence-links-2680.spec.ts --workers=2
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../../docs/evidence/EVIDENCE-LINK-2680');
-const BUNDLE = path.resolve(HERE, '../../smplwise_vms/www-public');
+const BUNDLE = process.env.SW_PUBLIC_BUNDLE || path.resolve(HERE, '../../smplwise_vms/www-public'); // a scratch build may be pointed at
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const err = (route: Route, status: number, code: string, msg = code) => json(route, { code, user_message: msg, retryable: false, correlation_id: 'mock', details: {} }, status);
 const T = (hAgo: number) => new Date(Date.now() - hAgo * 3600_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -200,7 +200,7 @@ test.describe('the sender\'s card', () => {
     await openCase(page);
     await card(page).locator('[data-evidence-new]').click();
     const dlg = card(page).locator('[data-evidence-new-dialog]');
-    await expect(dlg).toBeVisible();
+    await expect(dlg.locator('[data-evidence-picks]')).toBeVisible(); // the dialog host has no box of its own (fixed content)
     await expect(dlg.locator('[data-evidence-pick]')).toHaveCount(6); // six per page
     await expect(dlg.locator('[data-evidence-pager]')).toBeVisible();
     await expect(dlg.locator('[data-evidence-pick="i3"] input')).toBeDisabled();
@@ -213,7 +213,7 @@ test.describe('the sender\'s card', () => {
     await shot(page, 'card-new-he', info.project.name);
     await dlg.locator('[data-evidence-create]').click();
     const ans = card(page).locator('[data-evidence-answer="link"]');
-    await expect(ans).toBeVisible();
+    await expect(ans.locator('[data-evidence-url-block]')).toBeVisible();
     await expect(ans.locator('[data-evidence-url]')).toHaveText(/#e\./);
     await expect(ans.locator('[data-evidence-code-value]')).toHaveText('4815 9263');
     await expect(ans.locator('[data-evidence-url]')).not.toContainText('4815');
@@ -231,14 +231,13 @@ test.describe('the sender\'s card', () => {
     await openCase(page);
     await card(page).locator('[data-evidence-link="l1"] [data-evidence-log]').click();
     const log = card(page).locator('[data-evidence-log-dialog]');
-    await expect(log).toBeVisible();
+    await expect(log.locator('[data-evidence-files]')).toBeVisible();
     await expect(log.locator('[data-evidence-file]')).toHaveCount(3);
     await expect(log.locator('[data-evidence-event]')).toHaveCount(6);
     await expect(log.locator('[data-evidence-device]')).toContainText('Chrome');
     await shot(page, 'card-log-he', info.project.name);
     await log.locator('[data-evidence-log-withdraw]').click();
-    const confirm = page.locator('sw-confirm-dialog, confirm-dialog, [data-confirm-dialog]').first();
-    await expect(confirm).toBeVisible();
+    await expect(page.locator('sw-confirm-dialog')).toHaveCount(1);
     await page.keyboard.press('Escape');
     expect(calls.some((c) => c.path.endsWith('/withdraw'))).toBe(false);
   });
@@ -363,6 +362,7 @@ async function servePublic(page: Page, s: Pub) {
 async function openPublic(page: Page, s: Pub, lang: 'he' | 'en' = 'he') {
   test.skip(!fs.existsSync(path.join(BUNDLE, 'index.html')), 'build the public bundle first (npm run build:public:addon)');
   await servePublic(page, s);
+  await page.goto('about:blank'); // the same path with another fragment is not a navigation: start from a blank page
   await page.addInitScript((l) => { try { sessionStorage.setItem('arx.t.lang', l); } catch { /* ignore */ } }, lang);
   await page.goto(`${ORIGIN}/t/#e.${TOKEN}`);
 }

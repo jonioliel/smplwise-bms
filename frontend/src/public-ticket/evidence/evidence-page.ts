@@ -393,7 +393,9 @@ class Evidence {
   private renderCode(): HTMLElement {
     if (this.closed !== 'code') {
       return h('section', { class: 'card msg', attrs: { 'data-evidence-closed': this.closed } },
-        h('div', { class: 'msg-icon' }, icon('lock')), h('p', { class: 'evi-lead', attrs: { role: 'alert' } }, this.t(this.closed)));
+        h('div', { class: 'msg-icon' }, icon('lock')), h('p', { class: 'evi-lead', attrs: { role: 'alert' } }, this.t(this.closed)),
+        // after the sender issued a new code the same link takes it: read the link again
+        h('button', { class: 'btn ghost', attrs: { type: 'button', 'data-evidence-again': true }, on: { click: () => { this.message = null; void this.load(); } } }, this.t('retry')));
     }
     const codeIn = h('input', { class: 'input code', attrs: { id: 'evi-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 11, dir: 'ltr',
       'data-evidence-code': true, 'aria-invalid': this.message === 'badCode' || this.message === 'wrong' ? 'true' : 'false' },
@@ -437,7 +439,7 @@ class Evidence {
         this.checked ? h('p', { class: this.checked.state === 'match' ? 'evi-ok' : this.checked.state === 'none' ? 'evi-bad' : 'evi-small', attrs: { role: 'status', 'data-evidence-checked': this.checked.state } },
           this.checked.state === 'checking' ? this.t('checking') : this.checked.state === 'match' ? this.t('checkMatch', { name: this.checked.name }) : this.t('checkNone')) : null),
       h('p', { class: 'evi-small' }, this.t('proves')),
-      h('p', { class: 'evi-small evi-hash', attrs: { title: v.sha256 } }, this.t('sealed', { sha: `${v.sha256.slice(0, 16)}…`, kid: v.key_id })),
+      h('p', { class: 'evi-small', attrs: { title: v.sha256, 'data-evidence-sealed': true } }, this.t('sealed', { sha: `${v.sha256.slice(0, 16)}…`, kid: v.key_id })),
       this.message ? h('p', { class: 'evi-bad', attrs: { role: 'alert' } }, this.t(this.message)) : null,
       h('p', { class: 'evi-small' }, this.t('keepTab')),
       h('div', { class: 'evi-actions' },

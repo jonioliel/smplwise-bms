@@ -8,6 +8,10 @@
   max-inline-size: 640px;
 }
 
+.evi p {
+  margin: 0;
+}
+
 .evi-lead {
   font-size: var(--sw-fs-md);
   font-weight: 600;
@@ -80,6 +84,10 @@
 .evi-file .act {
   grid-row: 1 / span 2;
   grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
 }
 
 .evi-file .state {
@@ -137,9 +145,21 @@
   gap: 10px;
 }
 
+/* a phone: the buttons go under the description, which keeps the whole width (no word-per-line column) */
+@media (max-width: 639px) {
+  .evi-file {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .evi-file .act {
+    grid-row: auto;
+    grid-column: 1;
+    justify-content: flex-start;
+  }
+}
+
 @media (min-width: 640px) {
   .evi-actions {
-    grid-template-columns: 1fr;
     justify-items: start;
   }
 }
