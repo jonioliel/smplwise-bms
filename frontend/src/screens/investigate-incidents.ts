@@ -243,6 +243,8 @@ export class InvestigateIncidents extends LitElement {
     /* ALARM-STATS-2670: with the views on, the closed rows are as high as the queue's (as many on a page, nothing scrolls) */
     .listwrap[data-list-view] sw-table[data-incidents-table] { --sw-table-cell-pad: var(--sw-s-2) var(--sw-s-3); }
     .listwrap[data-list-view] .cards .c .t1, .listwrap[data-list-view] .cards .c .mut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* a one-line card text is cut inside the card: the grid's column never grows to the line's full width */
+    .listwrap[data-list-view] .cards { grid-template-columns: minmax(0, 1fr); }
     .acts[hidden] { display: none; }
     .listwrap > sw-pager.foot { margin: auto var(--sw-s-3) var(--sw-s-2); align-self: flex-end; }
     .toast { position: fixed; inset-block-end: 20px; inset-inline: 0; margin-inline: auto; inline-size: max-content; max-inline-size: 90vw; background: var(--sw-toast-bg); color: var(--sw-toast-text); border-radius: var(--sw-r-pill); padding: 8px 16px; z-index: var(--sw-z-toast); box-shadow: var(--sw-shadow-2); }

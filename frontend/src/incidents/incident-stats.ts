@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
+import { LitElement, html, css, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-field';
 import '../components/sw-icon';
@@ -9,7 +9,7 @@ import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import { ApiError, describeError } from '../api/client';
 import { Latest } from '../api/latest';
-import { dateInputLang, dayText } from '../api/day-format';
+import { dateInputLang, dayMonthText, dayText } from '../api/day-format';
 import { MAX_DAYS, durText, pageOf, rangeProblem, zoneDay } from '../api/viewing-report';
 import {
   STATS_PRESETS, loadStats, statsPerPage, statsPresetOf, statsRange, toLookAt,
@@ -46,6 +46,12 @@ export class IncidentStatsView extends LitElement {
   @state() private height = typeof window === 'undefined' ? 900 : window.innerHeight;
   /** Room for the two last columns of the detectors' table (tests, the last alarm). */
   @state() private wide = typeof window === 'undefined' || window.innerWidth >= WIDE;
+  /** Rows the measured page could not hold: statsPerPage guesses from the window's height, but the advice, the figures and the foot
+   * wrap to as many lines as their words need (a long name, the warnings of a partial period) - measured after the layout (fit()). */
+  @state() private fitCut = 0;
+  /** The rows the page drawn last holds. */
+  private per = 1;
+  private fitRaf = 0;
   private readonly reads = new Latest();
   private readonly onResize = () => { this.height = window.innerHeight; this.wide = window.innerWidth >= WIDE; };
 
@@ -78,7 +84,8 @@ export class IncidentStatsView extends LitElement {
     .small .warn { color: var(--sw-warning-text); }
     @media (max-width: 63.9375em) {
       .figs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      sw-table[data-stats-table='detectors'] { --_cut: 30vw; }
+      /* the tablet: the place steps out, the name keeps room for six English headers beside it (768 px) */
+      sw-table[data-stats-table='detectors'] { --_cut: 26vw; }
     }
     /* the phone: the two choices share a row, the figures are one wrapping line, a table of a few short columns */
     @media (max-width: 47.9375em) {
@@ -106,7 +113,39 @@ export class IncidentStatsView extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener('resize', this.onResize);
+    cancelAnimationFrame(this.fitRaf);
     this.reads.cancel();
+  }
+
+  // ---------------------------------------------------------------- the page holds what fits
+
+  protected willUpdate(changed: PropertyValues): void {
+    // whatever changes the height of the lines around the table measures again from the guess
+    if (['height', 'wide', 'phone', 'tab', 'preset', 'report', 'note', 'loadState'].some((k) => changed.has(k))) this.fitCut = 0;
+  }
+
+  protected updated(): void {
+    cancelAnimationFrame(this.fitRaf);
+    this.fitRaf = requestAnimationFrame(() => void this.fit());
+  }
+
+  /** Fewer rows while the table and the foot run past the bottom of their box (never a scroll, never a cut row); the first row of the page
+   * stays on the page, so no row is skipped between two pages. */
+  private async fit(): Promise<void> {
+    const body = this.renderRoot.querySelector<HTMLElement>('.body');
+    const table = body?.querySelector<HTMLElement & { updateComplete?: Promise<unknown> }>('sw-table');
+    if (!body || !table) return;
+    const per = this.per;
+    await table.updateComplete;
+    if (this.isUpdatePending || per !== this.per) return; // a render is on its way: it measures again
+    const over = body.scrollHeight - body.clientHeight;
+    if (over <= 1 || per <= 1) return;
+    const rows = [...(table.shadowRoot?.querySelectorAll<HTMLElement>('tbody tr') ?? [])];
+    const rowH = Math.max(1, ...rows.map((r) => r.offsetHeight));
+    const next = Math.max(1, Math.min(rows.length || per, per) - Math.ceil(over / rowH));
+    if (next >= per) return;
+    this.page = Math.floor(((this.page - 1) * per) / next) + 1;
+    this.fitCut += per - next;
   }
 
   // ---------------------------------------------------------------- the question
@@ -210,12 +249,14 @@ export class IncidentStatsView extends LitElement {
 
   // ---------------------------------------------------------------- the tables
 
-  private day(d: string): string {
-    return dayText(`${d}T12:00:00Z`, { timeZone: 'UTC', lang: docLang(['en']) });
+  /** A local day; `short` without its year (the phone's table over time: the period above says the year, the cell's title has it). */
+  private day(d: string, short = false): string {
+    const o = { timeZone: 'UTC', lang: docLang(['en']) };
+    return short ? dayMonthText(`${d}T12:00:00Z`, o) : dayText(`${d}T12:00:00Z`, o);
   }
 
-  private spanText(s: StatsSpan): string {
-    const days = s.from === s.to ? this.day(s.from) : `${this.day(s.from)} – ${this.day(s.to)}`;
+  private spanText(s: StatsSpan, short = false): string {
+    const days = s.from === s.to ? this.day(s.from, short) : `${this.day(s.from, short)} – ${this.day(s.to, short)}`;
     return s.measured === 'part' ? `${days} ${ist('partly')}` : days;
   }
 
@@ -249,7 +290,10 @@ export class IncidentStatsView extends LitElement {
       const name = (a: StatsArea) => a.name ?? ist('noPlace');
       return out('floor_id', this.countColumns<StatsArea>([{ key: 'name', label: ist('cPlace'), cellTitle: name, render: (a) => cut(name(a)) }]), r.areas);
     }
-    if (this.tab === 'time') return out('from', this.countColumns<StatsSpan>([{ key: 'from', label: ist('cPeriod'), render: (s) => html`<span class="num">${this.spanText(s)}</span>` }]), r.spans);
+    if (this.tab === 'time') {
+      return out('from', this.countColumns<StatsSpan>([{ key: 'from', label: ist('cPeriod'), cellTitle: (s) => this.spanText(s),
+        render: (s) => html`<span class="num">${this.spanText(s, this.phone)}</span>` }]), r.spans);
+    }
     const name = (d: StatsDetector) => `${d.name}${d.removed ? ` ${ist('removed')}` : ''}`;
     const where = (d: StatsDetector) => (d.kind === 'panel' ? ist('kindPanel') : d.place ?? ist('noPlace'));
     return out('key', this.countColumns<StatsDetector>([
@@ -276,7 +320,8 @@ export class IncidentStatsView extends LitElement {
 
   private renderBody(r: IncidentStats): TemplateResult {
     const t = this.table(r);
-    const p = pageOf(t.rows, this.page, statsPerPage(this.height, this.phone, this.preset === 'custom'));
+    this.per = Math.max(1, statsPerPage(this.height, this.phone, this.preset === 'custom') - this.fitCut);
+    const p = pageOf(t.rows, this.page, this.per);
     const tabs = [{ value: 'detectors', label: ist('tDetectors') }, { value: 'areas', label: ist('tAreas') }, { value: 'time', label: ist('tTime') }, ...(r.handlers ? [{ value: 'people', label: ist('tPeople') }] : [])]
       .map((o) => ({ ...o, attrs: { 'data-stats-tab': o.value } }));
     return html`<div class="body" aria-busy=${this.reading ? 'true' : 'false'}>

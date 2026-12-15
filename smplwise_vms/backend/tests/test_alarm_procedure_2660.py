@@ -533,6 +533,10 @@ def test_review_l2_a_deactivated_handler(w):
     # handles; checked once per person and floor, not per row (stage 1 answered None here to save the query)
     row = next(i for i in listed if i["id"] == inc["id"])
     assert row["assignee"]["available"] is False and row["queue"]["state"] != "handled"
+    # the rest of stage 1's list contract stands: with the procedure off the list is as it was - no queue, the handler not checked
+    w.enable(**{"incident.procedures.enabled": False})
+    off = next(i for i in w.c.get(f"{API}/incidents", params={"status": "open"}).json()["incidents"] if i["id"] == inc["id"])
+    assert off["assignee"]["user_id"] == "dev-zed" and off["assignee"]["available"] is None and "queue" not in off
 
 
 def test_review_l4_l8_phone_needs_a_digit_and_the_contact_source_stays_with_editors(w):
