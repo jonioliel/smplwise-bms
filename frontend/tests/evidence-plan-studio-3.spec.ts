@@ -196,10 +196,14 @@ test.describe.serial('plan studio phase 3 (SW A)', () => {
     await page.locator(`${ED} [data-tool="structure"]`).click();
     await expect(page.locator(`${ED} [data-studio-scale]`)).toContainText('(הערכה, לא מדוד)');
     await page.locator(`${ED} [data-tool="measure"]`).click();
+    // GATE-REDS-2660: from the top-left corner to the partition's foot on the top wall (x 120 -> 800 of the 1600 px plan). The plan's far
+    // corner (0.925) lies under the floating tool rail on the 1024 px tablet, where the click lands on the rail, not on the plan
     await clickPlan(page, ED, 0.075, 0.1);
-    await clickPlan(page, ED, 0.925, 0.1);
-    await expect(page.locator(`${ED} [data-measure-distance]`)).toContainText('≈'); // estimated, not measured
-    await expect(page.locator(`${ED} [data-measure-distance]`)).toContainText('13.'); // 0.85 x 1600 px x ~0.0099 m/px
+    await clickPlan(page, ED, 0.5, 0.1);
+    const shown = page.locator(`${ED} [data-measure-distance]`);
+    await expect(shown).toContainText('≈'); // estimated, not measured
+    const metres = Number(/(\d+(?:\.\d+)?)/.exec((await shown.textContent()) ?? '')?.[1]);
+    expect(Math.abs(metres - 680 * v.scale_m_per_px), `${metres} m shown for 680 px at the estimated ${v.scale_m_per_px} m/px`).toBeLessThan(0.15);
   });
 
   test('refusals: a timed-out run offers a lighter retry, the replace step names what goes, a stale or refused accept is explained', async ({ page }) => {

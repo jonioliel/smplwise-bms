@@ -595,6 +595,10 @@ test.describe.serial('editor: select and move walls, objects and zones (0.1.87)'
     const s3 = await at(page, ref);
     expect(s3.x - s2.x).toBeCloseTo(-30, -1);
     expect(s3.y - s2.y).toBeCloseTo(25, -1);
+    // GATE-REDS-2660: "nothing pans" is read inside the canvas (the plan's own offset): on the tablet the pressed layers button opens its
+    // panel and the editor's page scrolls to it, which moves the whole canvas on the page but is no pan
+    const local = () => page.locator(`${ED} sw-plan-canvas`).evaluate((el, q) => (el as unknown as { toScreen: (a: number, b: number) => { x: number; y: number } }).toScreen(q[0], q[1]), ref);
+    const l3 = await local();
     // R3: a focused button keeps its own Space - it is pressed, and nothing pans
     const layers = page.locator(`${ED} [data-tool="layers"]`);
     await layers.focus();
@@ -602,7 +606,7 @@ test.describe.serial('editor: select and move walls, objects and zones (0.1.87)'
     await expect(page.locator(`${ED} sw-plan-canvas .viewport[data-space-pan="on"]`)).toHaveCount(0);
     await page.keyboard.up('Space');
     await expect(layers).toHaveAttribute('aria-pressed', 'true');
-    expect(await at(page, ref)).toEqual(s3);
+    expect(await local()).toEqual(l3);
   });
 
   // T085 pan/help (owner request 2026-09-27): a persistent hand-tool toggle in the rail, beside the tool buttons - unlike

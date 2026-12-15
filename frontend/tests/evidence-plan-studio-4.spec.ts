@@ -162,7 +162,10 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     }
   });
 
-  test('live map: the 3D loads on demand, mirrors the layers, the level, the live states and the selection, and toggles a lamp through the existing route', async ({ page }) => {
+  test('live map: the 3D loads on demand, mirrors the layers, the level, the live states and the selection, and toggles a lamp through the existing route', async ({ page }, info) => {
+    // GATE-REDS-2660: the phone's floor map has no layer group and no side list (one scrolling tool row, explore-floor-map.ts phone rules
+    // since 0.1.75 - before this spec); the phone's 3D has its own test below ('phone: the toggle sits in the tool row ...')
+    test.skip(info.project.name === 'mobile', 'the phone map offers no layer group or side list; the phone test below covers its 3D');
     test.setTimeout(150_000);
     const chunkRequests: string[] = [];
     page.on('request', (r) => {
@@ -237,7 +240,11 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     await expect(host.locator('sw-drawer[open] sw-camera-tile')).toBeAttached(); // the existing live tile
     await page.keyboard.press('3'); // back to 2D: the same pin is selected there
     await expect(host.locator('sw-plan-canvas g.marker.selected')).toHaveAttribute('data-id', ids.camAnchor, { timeout: 10000 });
-    await host.locator('sw-plan-canvas').click({ position: { x: 5, y: 5 } }); // an empty corner clears the 2D selection
+    // an empty spot clears the 2D selection. GATE-REDS-2660: the spot is a plan point right of the room, away from every pin, object and
+    // wall of both levels - the canvas' own corner (5, 5) is not on the visible map any more (the hit lands on the page around it)
+    const canvas2d = host.locator('sw-plan-canvas');
+    const empty = await canvas2d.evaluate((n) => (n as unknown as { toScreen: (a: number, b: number) => { x: number; y: number } }).toScreen(0.95, 0.75));
+    await canvas2d.click({ position: empty });
     await host.locator('[data-sidelist-toggle]').click();
     await host.locator(`[data-side-entity="${ENTITIES.lock}"]`).click(); // the 2D list selects the lock
     await expect(host.locator('sw-plan-canvas g.marker.selected')).toHaveAttribute('data-id', ids.lockAnchor);
