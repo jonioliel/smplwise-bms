@@ -1,6 +1,7 @@
 import { HandModal } from '../components/hand-modal';
 import { LitElement, html, nothing, css, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { countHtml } from '../i18n/count-html';
 import '../components/sw-icon';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
@@ -394,7 +395,7 @@ export class CalResident extends LitElement {
     return html`<button type="button" class="rcard" data-res-room=${r.calendar_id} aria-disabled=${String(!bookable)}
       @click=${() => { if (bookable) { this.roomId = r.calendar_id; this.start = null; } }}>
       <span class="sq" style=${`--h:${colorVar(cal.color)}`}></span>
-      <div class="grow"><div class="name ell" title=${r.name}>${r.name}</div><div class="sub ell">${r.capacity ? html`<span class="num">${r.capacity}</span> ${tr('מקומות')}` : tr('ללא הגבלת מקום')}${eq ? ` · ${eq}` : ''}</div>
+      <div class="grow"><div class="name ell" title=${r.name}>${r.name}</div><div class="sub ell">${r.capacity ? html`${countHtml(r.capacity, tr('מקומות'))}` : tr('ללא הגבלת מקום')}${eq ? ` · ${eq}` : ''}</div>
         <div class="mini" aria-hidden="true">${r.entries.map((o) => { const s = span(o, this.day, 7, 23); return s ? html`<i class=${o.state === 'pending' ? 'p' : ''} style=${`left:${s.start}%;width:${s.width}%`}></i>` : nothing; })}</div></div>
       <div class="rnext">${bookable ? (nf ? html`<small>${tr('פנוי מ־')}</small><b>${hm(nf)}</b>` : html`<b class="none">${this.dayIdx ? tr('תפוס ביום הזה') : tr('תפוס היום')}</b>`) : html`<b class="none">${tr('תפוס')}</b><small>${tr('צפייה בלבד')}</small>`}
         ${approval && bookable ? html`<span class="chip acc">${tr('באישור')}</span>` : nothing}</div></button>`;

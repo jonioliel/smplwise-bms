@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from ..count_form import fmt as counted_fmt
 from ..db import get_setting
 from . import wiskey_media_contract as w10
 
@@ -59,7 +60,7 @@ R: dict[str, tuple[str, str, str]] = {  # code -> (kind, text, how to turn it on
     "not_built": ("POL", "הזרימה לא בנויה עדיין ב־Arx (קבוע בנייה כבוי).", "פריט פיתוח פתוח; אין מה להפעיל כרגע."),
     "peer_receipt_off": ("SET", "מתג אישור הקבלה של WisKey (wiskey.peer_receipt) כבוי, וקריאת רישום העמיתים לא בנויה.", "פריט פיתוח פתוח; אין מה להפעיל כרגע."),
     "acr5_off": ("SET", "מתגי הקריאה החוזרת של WisKey כבויים ({on} מתוך 4 פעילים).", "הגדרות › אבטחה › WisKey."),
-    "doors_unmapped": ("OWN", "{count} דלתות של WisKey לא משויכות לממסר בעמדה, ופתיחה שלהן נדחית.", "הגדרות › הקמה › שיוך דלתות: אשרו את ההצעות או שייכו ידנית."),
+    "doors_unmapped": ("OWN", "{count} דלתות לא משויכות לממסר בעמדת WisKey, ובקשת פתיחה נדחית.", "הגדרות › הקמה › שיוך דלתות: אשרו את ההצעות או שייכו ידנית."),
     "windows_off": ("SET", "חלונות הדלת כבויים (doors.windows.enabled).", "חלונות דלת › הגדרות."),
     "emergency_off": ("SET", "פתיחת חירום כבויה (doors.emergency.enabled / open_enabled).", "חלונות דלת › חירום (מנהל מערכת, עם אישור)."),
     "automation_off": ("SET", "פתיחת דלת מאוטומציה כבויה (doors.automation_open).", "הגדרות › הקמה › פתיחת דלתות מאוטומציה."),
@@ -75,7 +76,7 @@ def _reason(code: str, **fmt: Any) -> dict[str, Any]:
     the sentence was filled with, so a page in another language says the same thing from the stable `code` (frontend
     i18n/wiskey-feature-status.ts); {} when the sentence has none."""
     kind, text, fix = R[code]
-    return {"code": code, "kind": kind, "text": text.format(**fmt) if fmt else text, "fix": fix,
+    return {"code": code, "kind": kind, "text": counted_fmt(text, **fmt) if fmt else text, "fix": fix,
             "params": {k: v if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v) for k, v in fmt.items()}}
 
 

@@ -1,5 +1,6 @@
 import { LitElement, html, nothing, css, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { countHtml } from '../i18n/count-html';
 import '../components/sw-icon';
 import '../components/sw-drawer';
 import '../components/sw-button';
@@ -538,7 +539,7 @@ export class CalEventDrawer extends LitElement {
           : html`<div class="lockline" data-cal-behalf-locked><sw-icon name="lock" size="16"></sw-icon><span>${tr('הזמנה בשם צוות, חוג או לקוח - למי שקיבל את ההרשאה')}</span></div>`}
         <div class="fld"><label for="hc">${tr('משתתפים')}</label><div class="ctls">
           <input id="hc" type="number" min="1" class="inp short num" inputmode="numeric" data-cal-field="headcount" .value=${this.headcount} @input=${(e: Event) => (this.headcount = (e.target as HTMLInputElement).value)}>
-          ${cal?.capacity ? html`<span class=${`hint${over ? ' bad' : ''}`} data-cal-capacity-hint><span>${tr('מתוך')} <span class="num">${cal.capacity}</span> ${tr('מקומות')}${over ? ` · ${tr('יותר מהקיבולת')}` : ''}</span></span>` : nothing}</div></div>
+          ${cal?.capacity ? html`<span class=${`hint${over ? ' bad' : ''}`} data-cal-capacity-hint><span>${tr('מתוך')} ${countHtml(cal.capacity, tr('מקומות'))}${over ? ` · ${tr('יותר מהקיבולת')}` : ''}</span></span>` : nothing}</div></div>
         <div class="slot" data-cal-slot="attendees">${attendeeSlot({ surface: 'drawer', calendarId: this.calId, eventId: ev?.id, value: this.attendees, onChange: (v) => (this.attendees = v) })}</div>
         ${ev ? html`<div class="fld top"><label for="nt">${tr('הערות')}</label><textarea id="nt" class="inp" rows="2" maxlength="2000" style="padding-block:8px;resize:none" data-cal-field="notes" .value=${this.notes}
           @input=${(e: Event) => (this.notes = (e.target as HTMLTextAreaElement).value)}></textarea></div>` : nothing}
@@ -585,7 +586,7 @@ export class CalEventDrawer extends LitElement {
       </div>
       <div class="scale num"><span>07:00</span><span>12:00</span><span>17:00</span><span>22:00</span></div>
       ${!this.preview || this.editMode ? nothing : clash
-        ? html`<span class="hint bad" data-cal-avail="clash"><sw-icon name="warning" size="14"></sw-icon><span class="ell"><b>${n > 1 ? html`<span class="num">${conflicts.length}</span> ${tr('מועדים מתנגשים')}` : tr('המועד תפוס')}</b>${conflicts[0] ? html` · <span class="num ltr">${ddmm(new Date(conflicts[0].start))} ${hm(conflicts[0].start)}–${hm(conflicts[0].end)}</span>${conflicts[0].title !== undefined ? ` (${conflicts[0].title ?? tr('הזמנה אחרת')})` : ''}` : nothing}</span></span>
+        ? html`<span class="hint bad" data-cal-avail="clash"><sw-icon name="warning" size="14"></sw-icon><span class="ell"><b>${n > 1 ? html`${countHtml(conflicts.length, tr('מועדים מתנגשים'))}` : tr('המועד תפוס')}</b>${conflicts[0] ? html` · <span class="num ltr">${ddmm(new Date(conflicts[0].start))} ${hm(conflicts[0].start)}–${hm(conflicts[0].end)}</span>${conflicts[0].title !== undefined ? ` (${conflicts[0].title ?? tr('הזמנה אחרת')})` : ''}` : nothing}</span></span>
           ${nextFree ? html`<div class="sugg"><button type="button" class="num ltr" data-cal-suggest @click=${() => this.take(nextFree)}>${hm(nextFree.start)}–${hm(nextFree.end)}</button></div>` : nothing}`
         : html`<span class="hint ok" data-cal-avail="free"><sw-icon name="check" size="14"></sw-icon><span class="ell"><b>${n > 1 ? html`${tr('פנוי בכל')} <span class="num">${n}</span> ${tr('המועדים')}` : tr('פנוי')}</b>${gap ? html` · ${tr('כולל')} <span class="num">${gap}</span> ${tr('דק׳ הפסקה אחרי')}` : nothing}</span></span>`}`;
   }

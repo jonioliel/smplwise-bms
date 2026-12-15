@@ -94,7 +94,7 @@ test.describe('review: the restyled screen', () => {
     await expect.poll(() => m.marks.length).toBe(1);
     await expect(cards(page).first().locator('[data-review-state]')).toHaveAttribute('data-review-state', 'reviewed');
     await cards(page).nth(1).locator('[data-review-select]').check();
-    await expect(page.locator(`${SCREEN} [data-review-bulk]`)).toContainText('1 נבחרו');
+    await expect(page.locator(`${SCREEN} [data-review-bulk]`)).toContainText('1 נבחר');
     await expect(cards(page).nth(1).locator('[data-review-select]')).toBeFocused(); // FRG-polish: a click keeps its focus (the ring follows, the focus is not taken)
     await expect(cards(page).nth(1)).toHaveAttribute('focused', '');
     // the row's open control points forward in the reading direction (Hebrew: left), the selection bar sits at the reading start

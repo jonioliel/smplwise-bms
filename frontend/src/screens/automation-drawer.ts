@@ -638,7 +638,7 @@ export class AutomationDrawer extends LitElement {
       this.restoreSkipped = r.skipped.map((x) => ({ name: x.name, message: x.message ?? '' }));
       this.enableOffer = null;
       if (r.done) this.fire('changed', { id: '' });
-      this.say(r.skipped.length ? tr('שוחזרו {n}, {k} לא שוחזרו', { n: r.done, k: r.skipped.length }) : tr('{n} פריטים שוחזרו. הם כבויים עד שתפעילו אותם.', { n: r.done }), r.skipped.length ? 'warn' : 'ok');
+      this.say(r.skipped.length ? tr('שוחזרו {n}, {k} לא שוחזרו', { n: r.done, k: r.skipped.length }) : tr('{n} פריטים שוחזרו. פריט משוחזר כבוי עד שמפעילים אותו.', { n: r.done }), r.skipped.length ? 'warn' : 'ok');
     } finally {
       this.busy = false;
     }

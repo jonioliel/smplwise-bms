@@ -385,12 +385,11 @@ test.describe.serial('plan studio phase 3 (SW A)', () => {
     await expect(page.locator(`${ED} [data-detect-openings]`)).toHaveAttribute('checked', '');
     await expect(page.locator(`${ED} [data-detect-strength]`)).toBeAttached();
     await expect(page.locator(`${ED} [data-detect-run]`)).toContainText('זהה אוטומטית');
-    // item 45: the response is held back 2.5 s in the browser, so the running state can be seen: the button is locked
-    // and counts seconds. The detection itself is the real one on the backend.
+    // item 45: the request is held back 2.5 s in the browser, so the running state can be seen: the button is locked
+    // and counts seconds. The detection itself is the real one on the backend. (One step: helpers/one-step-route.ts.)
     await page.route(isDetect, async (route) => {
-      const res = await route.fetch({ timeout: 65000 });
       await new Promise((r) => setTimeout(r, 2500));
-      await route.fulfill({ response: res });
+      await route.continue();
     });
     const started = Date.now();
     const detected = page.waitForResponse((r) => isDetect(new URL(r.url())) && r.request().method() === 'POST', { timeout: 70000 });

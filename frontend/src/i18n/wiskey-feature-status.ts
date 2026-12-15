@@ -64,7 +64,7 @@ const he = {
   f_peer_receipt_off: 'פריט פיתוח פתוח; אין מה להפעיל כרגע.',
   r_acr5_off: 'מתגי הקריאה החוזרת של WisKey כבויים ({on} מתוך 4 פעילים).',
   f_acr5_off: 'הגדרות › אבטחה › WisKey.',
-  r_doors_unmapped: '{count} דלתות של WisKey לא משויכות לממסר בעמדה, ופתיחה שלהן נדחית.',
+  r_doors_unmapped: '{count} דלתות לא משויכות לממסר בעמדת WisKey, ובקשת פתיחה נדחית.',
   f_doors_unmapped: 'הגדרות › הקמה › שיוך דלתות: אשרו את ההצעות או שייכו ידנית.',
   r_windows_off: 'חלונות הדלת כבויים (doors.windows.enabled).',
   f_windows_off: 'חלונות דלת › הגדרות.',

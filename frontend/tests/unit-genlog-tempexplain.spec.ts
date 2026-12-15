@@ -42,7 +42,7 @@ test('explanation words: every factor key has words and an icon, in Hebrew and E
 });
 
 test('explanation words carry the evidence', () => {
-  expect(factorText(f('door', { count: 2, total_min: 6.5, lead_min: 8, open_at_start: false }), 'high', 'he')).toBe('הדלת נפתחה 2 פעמים, 6.5 דק׳ בסך הכול, החל מ-8 דק׳ לפני');
+  expect(factorText(f('door', { count: 2, total_min: 6.5, lead_min: 8, open_at_start: false }), 'high', 'he')).toBe('הדלת נפתחה פעמיים, 6.5 דק׳ בסך הכול, החל מ-8 דק׳ לפני');
   expect(factorText(f('door', { count: 1, total_min: 4, lead_min: 2, open_at_start: true }), 'high', 'en')).toBe('The door was open when the excursion started (4 min in total)');
   expect(factorText(f('outage', { device_name: '', lead_min: 30, minutes: 45 }), 'high', 'en')).toBe('Mains power outage (per the generator), 30 min before, lasting 45 min');
   expect(factorText(f('shared', { n_moved: 2, n_total: 3, names: ['A', 'B'] }), 'low', 'en')).toContain('cooled too (A, B)');

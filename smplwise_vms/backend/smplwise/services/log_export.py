@@ -26,6 +26,7 @@ import time
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from ..count_form import fmt
 from .. import __version__, correlation_id
 from ..test_reset import register_reset
 from .redact import url_userinfo_re
@@ -248,7 +249,7 @@ def recommendations(checks: Iterable[dict[str, Any]], error_groups: list[dict[st
     if error_count and top_logger is not None:
         cid = error_groups[0]["correlation_id"] if error_groups else "-"
         out.append({"source": "log", "check": None, "status": "error", "label": redact(top_logger[0], counts),
-                    "text_he": LOG_ERRORS_HE.format(count=error_count, logger=redact(top_logger[0], counts), top=top_logger[1], cid=cid or "-")})
+                    "text_he": fmt(LOG_ERRORS_HE, count=error_count, logger=redact(top_logger[0], counts), top=top_logger[1], cid=cid or "-")})
     return out
 
 

@@ -160,7 +160,8 @@ def test_the_generator_section_carries_the_runs(w):
     m = _report(w)
     g = m["data"]["generator"]
     assert g["alerts"] is True and g["runs"]["runs"] == 1 and g["runs"]["hours"] == 2.5 and g["runs"]["devices"][0]["meter_hours"] == 2.4
-    assert any("1" in x["text"] and "2.5" in x["text"] for x in m["data"]["summary"] if x["section"] == "generator")
+    # TEXTS-FLAKES-2660: one run is written in the form of one ("הפעלה אחת", not "1 הפעלות")
+    assert any("הפעלה אחת" in x["text"] and "2.5" in x["text"] for x in m["data"]["summary"] if x["section"] == "generator")
 
 
 @pytest.mark.parametrize("mode,runs_shown", [("report_readers", True), ("generator_viewers", True), ("off", False)])

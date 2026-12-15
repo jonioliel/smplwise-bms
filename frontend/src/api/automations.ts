@@ -30,6 +30,7 @@ import type { DayToken, ScheduleDraft } from './schedules';
 import { timeText } from './day-format';
 import type { Weekday } from './types';
 import { tr } from '../i18n/msg/api-automation';
+import { fill as fillText } from '../i18n/core';
 import { tr as trTime } from '../i18n/msg/time'; // CR-I18N-DATES-2442: the relative-time and weekday words; CR-I18N-UNITS-2442: the durations
 
 // ------------------------------------------------------------------------------------------------ vocabulary and blocks (§2.1)
@@ -439,7 +440,7 @@ const KIND_OF: Record<string, FailureKind> = {
   config_timeout: 'timeout',
 };
 const fill = (tpl: string, d: Record<string, unknown>): string =>
-  tpl.replace(/\{(\w+)\}/g, (_m, k: string) => (typeof d[k] === 'string' || typeof d[k] === 'number' ? String(d[k]) : '…'));
+  fillText(tpl, Object.fromEntries([...tpl.matchAll(/\{(\w+)\}/g)].map(([, k]) => [k, typeof d[k] === 'string' || typeof d[k] === 'number' ? d[k] : '…'])));
 
 /** The Hebrew line of an error of this API: the §3.3 table by code (placeholders from `details`), else the server's own message. */
 export function automationErrorText(err: unknown): string {

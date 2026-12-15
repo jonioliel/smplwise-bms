@@ -749,7 +749,7 @@ export class SystemCalendars extends LitElement {
   private dialogs() {
     const word = (this.s as CalSettings).purge_confirm !== 'one_click';
     if (this.confirm === 'retention') {
-      return html`<sw-dialog open heading=${tr('להקטין את זמן השמירה?')} data-retention-confirm @close=${() => (this.confirm = null)}><div class="dlg"><p>${tr('פרטי אורחים יימחקו מוקדם יותר: רשומות שהמועד שלהן הסתיים לפני יותר מ־')}<b class="num">${this.draftRetention}</b> ${tr('ימים יימחקו בהרצה הבאה.')}</p></div>
+      return html`<sw-dialog open heading=${tr('להקטין את זמן השמירה?')} data-retention-confirm @close=${() => (this.confirm = null)}><div class="dlg"><p>${tr('פרטי אורחים יימחקו מוקדם יותר: רשומות שהמועד שלהן הסתיים לפני יותר מ־')}${this.draftRetention === 1 ? tr('יום אחד יימחקו בהרצה הבאה.') : html`<b class="num">${this.draftRetention}</b> ${tr('ימים יימחקו בהרצה הבאה.')}`}</p></div>
         <button slot="footer" type="button" class="btn" @click=${() => (this.confirm = null)}>${tr('ביטול')}</button>
         <button slot="footer" type="button" class="btn pri" data-confirm-ok @click=${() => void this.commitRetention()}>${tr('שמירה')}</button></sw-dialog>`;
     }

@@ -62,14 +62,14 @@ export function cameraConfirmLines(st: RecorderRebootState, recorderName: string
   const c = st.cameras;
   const lines = [
     recorderName
-      ? tr('{n} מצלמות של {name} יקבלו פקודת אתחול.', { n: c.count, name: recorderName })
-      : tr('{n} מצלמות של המקליט יקבלו פקודת אתחול.', { n: c.count }),
+      ? tr('פקודת אתחול תישלח ל־{n} מצלמות של {name}.', { n: c.count, name: recorderName })
+      : tr('פקודת אתחול תישלח ל־{n} מצלמות של המקליט.', { n: c.count }),
     tr('כל מצלמה לא תשדר ולא תקליט כ־{n} דקות עד שתחזור.', { n: Math.max(1, Math.round(c.down_s / 60)) }),
     tr('הפקודות נשלחות בהדרגה: עד {n} בו־זמנית, {s} שנ׳ בין שליחה לשליחה (כ־{m} דק׳ בסך הכול).', {
       n: st.defaults.concurrency, s: st.defaults.stagger_s, m: sendMinutes(c.count, st.defaults.stagger_s),
     }),
   ];
-  if (c.cooling > 0) lines.push(tr('{n} מצלמות קיבלו פקודת אתחול לפני פחות מ־5 דקות ולא יקבלו פקודה הפעם.', { n: c.cooling }));
+  if (c.cooling > 0) lines.push(tr('{n} מצלמות קיבלו פקודת אתחול לפני פחות מ־5 דקות, והפעם לא תישלח פקודה נוספת.', { n: c.cooling }));
   lines.push(tr('ההתראות על מצלמות לא זמינות מושהות לזמן האתחול. הפעולה נרשמת באודיט עם שם המשתמש.'));
   return lines;
 }

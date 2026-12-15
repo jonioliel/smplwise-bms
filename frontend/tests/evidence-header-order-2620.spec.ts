@@ -450,3 +450,35 @@ for (const dir of DIRS) {
     }
   }
 }
+
+// TEXTS-FLAKES-2660: the cause of the "no jump" test's single failures (wall, 1100 px, English: 2-4 painted frames of the wrapped title).
+// The wall draws a Hebrew camera name in a weight the screen before it did not use; while that face loads, `document.fonts.status` is
+// "loading", and the squeezed title waited for a font that does not draw it. Here another face loads all through the entry.
+test('wall 1100 ltr: a font only other texts of the screen need does not hold the title back', async ({ page }) => {
+  test.setTimeout(120_000);
+  const s = SCREENS.find((x) => x.id === 'wall')!;
+  await installFrameRecorder(page);
+  await (s.install ?? installGeneric)(page);
+  await stageSettings(page, 'ltr');
+  let release = () => {};
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route('**/other-face.woff2', async (route) => {
+    await held;
+    await route.abort();
+  });
+  await page.setViewportSize({ width: 1100, height: 1000 });
+  await page.goto(`/?design=a#${LOBBY}`);
+  await page.waitForSelector('sw-app[data-shell-ready]', { timeout: 60_000 });
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(1500);
+  const status = await page.evaluate(() => {
+    const f = new FontFace('Other face', 'url(/other-face.woff2)');
+    document.fonts.add(f);
+    f.load().catch(() => {});
+    return document.fonts.status;
+  });
+  expect(status, 'a face is loading').toBe('loading');
+  await enterAndRecord(page, s.hash, 'first entry', 1);
+  expect(await page.evaluate(() => document.fonts.status), 'and was all through the entry').toBe('loading');
+  release();
+});

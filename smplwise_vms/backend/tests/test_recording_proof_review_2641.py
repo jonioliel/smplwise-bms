@@ -35,6 +35,7 @@ from test_recording_proof_fix_2641 import (  # noqa: F401 - the same world (fixt
 )
 from test_storage import _track
 
+from smplwise.count_form import fmt
 from smplwise.errors import ApiError
 from smplwise.services import building_report as br
 from smplwise.services import health_report, insights_delivery, nvr, recorder_health, recordings
@@ -97,7 +98,7 @@ def test_the_headline_says_that_not_everything_was_checked(w, lang):  # noqa: F8
     head = engine.verdict_text(m, lang)
     assert engine.count_words(0, "gaps", lang) not in head, head
     said = engine.verdict_lines(m, lang)
-    assert said == [L["fine_weaker"], L["weaker"].format(n=11)]
+    assert said == [L["fine_weaker"], fmt(L["weaker"], n=11)]
     assert engine.pct_word(m, lang) == L["pct_word_weaker"] != L["pct_word"], "0 % is not '0 % were fine'"
 
 
@@ -450,7 +451,7 @@ def test_health_says_how_many_cameras_are_still_filling_and_partly_checked(site)
         put(w, cid, kept=4.0 if i < 12 else 20.0, retention="filling" if i < 12 else None, **({"recorded": 50400, "expect": "events"} if i == 15 else {}))
     check = next(c for c in w.c.get(f"{API}/health/report").json()["checks"] if c["id"] == "recording_proof")
     assert check["status"] == "ok"
-    assert "12 עוד לא הגיעו ליעד" in check["detail"] and "1 נבדקו חלקית" in check["detail"], check["detail"]
+    assert "12 מצלמות עוד לא הגיעו ליעד" in check["detail"] and "מצלמה אחת נבדקה חלקית" in check["detail"], check["detail"]
 
 
 def test_health_says_nothing_more_than_before_when_there_is_nothing_to_add(site):  # noqa: F811
@@ -799,12 +800,12 @@ def test_every_output_says_the_same_about_weaker_and_unknown_nights_and_a_fillin
     L, t = br.LABELS[lang], m["data"]["recording"]["totals"]
     assert (t["gaps"], t["clean"], t["events_days"], t["filling"], t["below"], t["unknown_days"]) == (0, False, 11, 1, 1, 3)
     line = br.recording_text(m["data"]["recording"], lang)
-    for words in (L["s_rec_unknown"].format(n=3), L["s_rec_events"].format(n=11), L["s_rec_filling"].format(n=1)):
+    for words in (fmt(L["s_rec_unknown"], n=3), fmt(L["s_rec_events"], n=11), fmt(L["s_rec_filling"], n=1)):
         assert words in line, (words, line)
     for name, text in outputs(m).items():
         assert line in text, f"{name}: the summary line carries all three remarks, beside the 0 gaps"
         assert L["rec_clean"] not in text, name
-    full = [L["rec_events"].format(n=11), L["rec_filling"].format(n=1)]
+    full = [fmt(L["rec_events"], n=11), fmt(L["rec_filling"], n=1)]  # TEXTS-FLAKES-2660: counted like the product
     assert br.recording_notes(m["data"]["recording"], lang) == full
     for name in ("pdf", "plain"):
         assert all(n in outputs(m)[name] for n in full), name

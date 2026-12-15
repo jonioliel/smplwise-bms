@@ -29,7 +29,7 @@ export function skippedText(count: number): string {
   if (count <= 0) return '';
   return count === 1
     ? `${LOCK_ALL_SKIPPED_WORD}: ${tr('דלת אינטרקום אחת אינה תומכת בנעילה, ולא נשלחה אליה פקודה.')}`
-    : `${LOCK_ALL_SKIPPED_WORD}: ${tr('{n} דלתות אינטרקום אינן תומכות בנעילה, ולא נשלחה אליהן פקודה.', { n: count })}`;
+    : `${LOCK_ALL_SKIPPED_WORD}: ${tr('{n} דלתות אינטרקום אינן תומכות בנעילה, ולא נשלחה פקודה.', { n: count })}`;
 }
 
 /** The dialog's question: only what is really sent is counted. */

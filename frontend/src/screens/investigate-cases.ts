@@ -1057,7 +1057,7 @@ export class InvestigateCaseDetail extends LitElement {
                 ${missing ? html`<span class="r5-well" data-tone="bad"><span class="r5-num">${missing}</span><span class="r5-sub">${tr('חסרים')}</span></span>` : nothing}
               </div>
               ${d.items.length ? html`<div class="items" data-case-items>${d.items.map((it) => this.renderItem(it, d))}</div>` : html`<div class="hint">${tr('עדיין אין פריטים בתיק. הוסף מאירוע, מהנגן או מהמפה ההיסטורית (הוסף לתיק).')}</div>`}
-              ${d.hidden_items ? html`<div class="hint">${tr('{n} פריטים ממצלמות שאינן בהרשאתך אינם מוצגים.', { n: d.hidden_items })}</div>` : nothing}
+              ${d.hidden_items ? html`<div class="hint">${tr('לא מוצגים {n} פריטים ממצלמות שאינן בהרשאתך.', { n: d.hidden_items })}</div>` : nothing}
               <div class="hint" style="margin-block-start:10px">${tr('סימנייה מצביעה על ההקלטה במקליט ואינה שימור: קטע נחשב שמור רק אחרי שעבודת ייצוא העתיקה אותו (sha256 ב־manifest). קטע שהמקליט כבר מחק מוצג כחסר ולעולם לא כשמור.')}</div>
             </sw-card>
           </div>

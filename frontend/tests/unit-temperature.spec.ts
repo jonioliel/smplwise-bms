@@ -34,7 +34,7 @@ test('numbers use one decimal and a real minus sign; durations read naturally', 
   expect(durationText(14)).toBe('14 דק׳');
   expect(durationText(130)).toBe('2 שע׳ 10 דק׳');
   expect(durationText(120)).toBe('2 שע׳');
-  expect(durationText(3000)).toBe('2 ימים');
+  expect(durationText(3000)).toBe('יומיים');
   expect(windowText({ start_min: 23 * 60 + 50, minutes: 30 })).toBe('23:50–00:20');
 });
 

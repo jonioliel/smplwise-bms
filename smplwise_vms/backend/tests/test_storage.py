@@ -60,7 +60,7 @@ def test_parse_storage_and_tracks():
     assert t.pre_s == 5 and t.post_s == 60 and t.save_audio is True and t.description["bitrate_kbps"] == 3072 and t.description["resolution"] == "2560x1440"
     assert len(t.blocks) == 7 and t.blocks[0] == {"day": "Monday", "start": "00:00:00", "end_day": "Monday", "end": "00:00:00", "record": True, "mode": "MOTION"} and t.modes == ["MOTION"]
     assert storage.schedule_summary(t) == "תנועה · כל השבוע, 24 שעות"
-    assert storage.schedule_summary(tracks[1]) == "רציף · 2 ימים בשבוע" and tracks[1].post_s == 30
+    assert storage.schedule_summary(tracks[1]) == "רציף · יומיים בשבוע" and tracks[1].post_s == 30
     assert storage.schedule_summary(None) == "אין track הקלטה ידוע"
     single = nvr.parse_tracks_schedule(_track(301, "CMR"))
     assert len(single) == 1 and single[0].track_id == 301

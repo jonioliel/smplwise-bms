@@ -11,6 +11,7 @@ import html
 import json
 from typing import Any, Iterable, Iterator
 
+from ..count_form import fmt
 from .timeutil import UTC
 from .timeutil import zone as tz_zone
 
@@ -282,7 +283,7 @@ def html_of(model: dict[str, Any]) -> str:
             f'<div class="brand"><img src="{BRAND_URL}" alt="SmplWise"></div></div>')
     parts = [head]
     if p["clamped"]:
-        parts.append(f'<p class="note" data-clamped>{E(L["clamped"].format(days=p["retention_days"], day=_day(p["earliest"])))}</p>')
+        parts.append(f'<p class="note" data-clamped>{E(fmt(L["clamped"], days=p["retention_days"], day=_day(p["earliest"])))}</p>')
     parts.append('<div class="kpis">' + "".join(f'<div><span>{E(k)}</span><b>{E(v)}</b></div>' for k, v in kpis(model, lang)) + "</div>")
     parts.append(f'<section data-section="users"><h2>{E(L["by_user"])}</h2>' + _table(
         [L["c_name"], L["c_sessions"], L["c_live"], L["c_playback"], L["c_watch"], L["c_cameras"], L["c_exports"], L["c_downloads"], L["c_refused"], L["c_last"]],
@@ -293,7 +294,7 @@ def html_of(model: dict[str, Any]) -> str:
         [[_name(camera_label(c, L)), _name(c["place"]), _n(c["sessions"]), _n(dur(c["live_seconds"])), _n(dur(c["playback_seconds"])), _n(dur(c["watch_seconds"])),
           _n(c["users"]), _n(c["exports"]), _n(c["downloads"]), _n(c["refused"])] for c in model["by_camera"]], L["none"]) + "</section>")
     lines = model["lines"][:PDF_LINES]
-    note = (f'<p class="note">{E(L["lines_note"].format(shown=len(lines), total=model["lines_total"]))}</p>' if model["lines_total"] > len(lines) else "")
+    note = (f'<p class="note">{E(fmt(L["lines_note"], shown=len(lines), total=model["lines_total"]))}</p>' if model["lines_total"] > len(lines) else "")
     parts.append(f'<section data-section="lines"><h2>{E(L["lines"])}</h2>{note}' + _table(
         [L["c_start"], L["c_end"], L["c_kind"], L["person"], L["camera"], L["c_length"], L["c_state"], L["c_detail"]],
         [[_n(local(r["start"], z)) if r.get("start") else E(L["no_start"]), _n(local(r["end"], z)), E(L[r["kind"]]), _name(who(r, L)),
@@ -315,7 +316,7 @@ def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
     out: list[tuple[str, float]] = [(L["title"], 16), (f'{L["period"]}: {_day(p["from"])} - {_day(p["to"])} · {L["zone"]}: {z}', 9.5),
                                     (f'{L["filters"]}: {_filter_text(model, L)}', 9)]
     if p["clamped"]:
-        out.append((L["clamped"].format(days=p["retention_days"], day=_day(p["earliest"])), 8.5))
+        out.append((fmt(L["clamped"], days=p["retention_days"], day=_day(p["earliest"])), 8.5))
     out.append((" · ".join(f"{k}: {v}" for k, v in kpis(model, lang)), 9.5))
     out.append((L["by_user"], 12))
     out += [(f'{_i(person(u, L))}: {L["c_sessions"]} {u["sessions"]} · {L["c_live"]} {dur(u["live_seconds"])} · {L["c_playback"]} {dur(u["playback_seconds"])} · '
@@ -328,7 +329,7 @@ def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
     lines = model["lines"][:PDF_LINES]
     out.append((L["lines"], 12))
     if model["lines_total"] > len(lines):
-        out.append((L["lines_note"].format(shown=len(lines), total=model["lines_total"]), 8))
+        out.append((fmt(L["lines_note"], shown=len(lines), total=model["lines_total"]), 8))
     for r in lines:
         extra = " · ".join(x for x in (L.get(r["state"], ""), detail(r, L, z)) if x)
         when = start_text(r, L, z) if r["kind"] in ("export", "refused") else f'{start_text(r, L, z)} - {local(r["end"], z) or "…"}'

@@ -13,6 +13,7 @@ import json
 import sqlite3
 from typing import Any
 
+from ..count_form import counted
 from ..db import get_setting
 from ..i18n import CATALOGUE
 from ..i18n import t as _t
@@ -749,7 +750,7 @@ def display_name(core: dict[str, Any], ctx: Ctx) -> str:
     eids = item_entities(core)
     if not eids:
         return "תזמון ללא שם"
-    return f"{ctx.name_of(eids[0])} · {len(core['slots'])} משבצות"
+    return f"{ctx.name_of(eids[0])} · {counted(len(core['slots']), 'משבצות')}"
 
 
 def build_schedule(ctx: Ctx, row: sqlite3.Row, meta: sqlite3.Row | None, last_run: dict[str, Any] | None, *, detail: bool = False, tz_now: dt.datetime | None = None) -> dict[str, Any]:

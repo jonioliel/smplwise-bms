@@ -32,6 +32,7 @@ import { bubbleChrome } from '../styles/bubble-chrome';
 import { INVESTIGATE_R5 } from './investigate-r5-css';
 import { dayMonthTimeText } from '../api/day-format';
 import { ToastController } from '../components/toast-controller';
+import { counted } from '../i18n/core';
 
 /** The motion layer reads at most the last 24 h whatever the period says: the screen says so. */
 const f_motionCap = (f: { layer: string; period: string }) => f.layer === 'motion' && (f.period === '7d' || f.period === '30d');
@@ -920,7 +921,7 @@ export class InvestigateReviews extends LitElement {
     const view = viewOf({ loading: this.busy, forbidden: this.forbidden, error: this.error, list, statusUnreviewed: this.filters.status === 'unreviewed' });
     const bulk = this.selected.size
       ? html`<div class="bulk" data-review-bulk role="status">
-          <span>${this.selected.size} ${r.selected}</span>
+          <span>${counted(this.selected.size, r.selected)}</span>
           <sw-button size="sm" variant="primary" icon="check" data-review-bulk-mark @click=${() => void this.mark([...this.selected], nextReviewedValue(list.items, [...this.selected]))}>${r.markReviewed}</sw-button>
           <sw-button size="sm" variant="ghost" data-review-clear @click=${() => (this.selected = new Set())}>${r.clearSelection}</sw-button>
         </div>`

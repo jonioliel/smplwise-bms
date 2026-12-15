@@ -208,7 +208,7 @@ test('advanced: ordered rules with counters, a mixed rule changes the counts, dr
   await expect(r.locator('[data-ma-rule-count]')).toHaveText('0 קומות, 0 אזורים'); // the table rule is first and decides every parking name
   await r.locator('[data-ma-rule-grip]').focus();
   await page.keyboard.press('ArrowUp');
-  await expect(A(page).locator('[data-ma-rule]').first().locator('[data-ma-rule-count]')).toHaveText('2 קומות, 1 אזורים');
+  await expect(A(page).locator('[data-ma-rule]').first().locator('[data-ma-rule-count]')).toHaveText('2 קומות, אזור אחד');
   await fits(page);
   await shot(page, 'advanced', info.project.name);
 });

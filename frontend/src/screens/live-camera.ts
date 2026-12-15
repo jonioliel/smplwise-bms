@@ -29,6 +29,7 @@ import { rebootErrorText, rebootView } from './camera-reboot-logic';
 import '../components/camera-source-dialog';
 import { getCameraSource, type CameraSource } from '../api/camera-sources';
 import { cst } from '../i18n/camera-sources';
+import { fill } from '../i18n/core';
 import { healthLine, recorderActions, sourceSummary } from './camera-source-logic';
 import { cameraRebootState, cameraSchedules, cameraSmart, osdStatus, rebootCamera, recordStart, recordStatus, recordStop, setArming, setMotion, setOsd, setRecordSchedule, setSmart, writeChannelName, type ArmingKind, type CameraRebootState, type CameraSchedules, type CameraSmart, type OsdStatus, type RecordStatus, type WeekRange } from '../api/nvr';
 import '../components/sw-week-grid';
@@ -1415,7 +1416,7 @@ export class LiveCamera extends LitElement {
             ${remote && notices
               ? html`<p class="note" data-remote-video-policy>${tr('גישה מרחוק:')} ${this.transport === 'mse' ? tr('MSE בלבד') : this.transport === 'webrtc' ? tr('WebRTC בלבד · בלי MSE') : `${tr('WebRTC תחילה')} · ${remote.mseFallback ? tr('MSE רק כמוצא אחרון') : tr('בלי MSE')}`}</p>`
               : nothing}
-            ${canView && cam.live_kind === 'still' ? html`<p class="note" data-live-still-note>${fx().live.stillExplain.replace('{n}', String(cam.still_refresh_s ?? 10))}</p>` : nothing}
+            ${canView && cam.live_kind === 'still' ? html`<p class="note" data-live-still-note>${fill(fx().live.stillExplain, { n: cam.still_refresh_s ?? 10 })}</p>` : nothing}
           </div>`
         : nothing}
     </sw-player-pop>`;

@@ -9,6 +9,7 @@
  * ARABIC AND RUSSIAN: written by the developer, NOT yet checked by a native speaker (like the rest of the public page).
  */
 import type { Lang } from '../strings';
+import { countOne } from '../../format/count-one';
 
 const he = {
   title: 'אזור ספקים',
@@ -229,7 +230,7 @@ export const PORTAL_TEXT: Readonly<Record<Lang, Record<PortalKey, string>>> = { 
 /** One string of the portal: the language's text (Hebrew when missing), then the `{name}` variables (a value is never read as a token). */
 export function pt(lang: Lang, key: PortalKey, vars: Record<string, string | number> = {}): string {
   const raw = PORTAL_TEXT[lang]?.[key] ?? he[key] ?? key;
-  return raw.replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+  return countOne(raw, vars).replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
 export function isPortalKey(key: string): key is PortalKey {

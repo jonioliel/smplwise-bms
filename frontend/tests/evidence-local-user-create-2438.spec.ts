@@ -1,4 +1,5 @@
 import { test, expect as baseExpect, type Browser, type Page } from '@playwright/test';
+import { sendTo } from './helpers/one-step-route';
 
 // a real backend hashes passwords (two hashing threads) and the workstation may be busy: every wait gets 20 s, not the default 5
 const expect = baseExpect.configure({ timeout: 20_000 });
@@ -37,11 +38,7 @@ test.beforeEach(async ({ context }) => {
 });
 
 async function routeHa(page: Page) {
-  await page.route(`${ORIGIN}/auth/**`, async (route) => {
-    const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `${FAKE}${url.pathname}${url.search}` });
-    await route.fulfill({ response });
-  });
+  await sendTo(page, `${ORIGIN}/auth/**`, (asked) => `${FAKE}${asked.pathname}${asked.search}`);
 }
 
 /** The owner's way in: the remote channel, signed in as the system administrator (an HA identity). */

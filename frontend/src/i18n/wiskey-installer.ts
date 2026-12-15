@@ -303,7 +303,7 @@ const hePlatform = {
   importPreview: 'בדיקת הקובץ',
   importApply: 'ייבוא',
   importHeading: 'ייבוא התצורה',
-  importBody: 'פרטי {n} עמדות יוחלפו, וכל תבניות ההודעות של WisKey יוחלפו בתבניות שבקובץ ({t}).',
+  importBody: 'הייבוא יחליף את הפרטים של {n} עמדות, ואת כל תבניות ההודעות של WisKey בתבניות שבקובץ ({t}).',
   imported: 'התצורה יובאה ({n} עמדות).',
   saved: 'נשמר.',
 };

@@ -26,6 +26,7 @@ import { lockAllQuestion, skippedText, splitLockAll } from './door-path-logic';
 import { runCommand, type CommandPhase } from '../api/device-commands';
 import { timeText, dayMonthText, dayTimeText } from '../api/day-format';
 import { tr } from '../i18n/msg/devices';
+import { counted } from '../i18n/core';
 
 /** Which rows a segment shows: `active` = the tile's counted state (lit, on, open, running, playing, locked, armed). */
 export type ItemsFilter = 'all' | 'active' | 'inactive' | 'unavailable';
@@ -33,6 +34,8 @@ export const ITEMS_FILTERS: ItemsFilter[] = ['all', 'active', 'inactive', 'unava
 
 interface KindMeta {
   noun: string;
+  /** one of it, where the noun names two kinds */
+  one?: string;
   icon: IconName;
   /** "X פעילים" in the header, and the segment of the counted state. */
   active: string;
@@ -53,7 +56,7 @@ const KIND_META: Record<TileKind, KindMeta> = {
   covers: { noun: tr('תריסים'), icon: 'layers', active: tr('פתוחים'), inactive: tr('סגורים'), unavailable: tr('לא זמינים'), order: ['all', 'active', 'inactive', 'unavailable'], master: { open: 'covers_open', close: 'covers_close', openLabel: tr('פתח את כל התריסים'), closeLabel: tr('סגור את כל התריסים') }, emptyHint: tr('תריסים, וילונות ושערים המשויכים לאזורים יופיעו כאן.') },
   climate: { noun: tr('התקני מיזוג'), icon: 'activity', active: tr('פעילים'), inactive: tr('כבויים'), unavailable: tr('לא זמינים'), order: ['all', 'active', 'inactive', 'unavailable'], emptyHint: tr('מזגנים, תרמוסטטים, מאווררים ומייבשים יופיעו כאן.') },
   heating: { noun: tr('התקני חימום'), icon: 'activity', active: tr('פעילים'), inactive: tr('כבויים'), unavailable: tr('לא זמינים'), order: ['all', 'active', 'inactive', 'unavailable'], emptyHint: tr('תרמוסטטים, משאבות חום וחימום תת־רצפתי יופיעו כאן.') },
-  media: { noun: tr('מסכים ונגנים'), icon: 'play', active: tr('דולקים'), inactive: tr('כבויים'), unavailable: tr('לא זמינים'), order: ['all', 'active', 'inactive', 'unavailable'], master: { on: 'screens_on', off: 'screens_off', onLabel: tr('הדלק את כל המסכים'), offLabel: tr('כבה את כל המסכים') }, emptyHint: tr('טלוויזיות, מקרנים ורמקולים יופיעו כאן.') },
+  media: { noun: tr('מסכים ונגנים'), one: tr('מסך או נגן אחד'), icon: 'play', active: tr('דולקים'), inactive: tr('כבויים'), unavailable: tr('לא זמינים'), order: ['all', 'active', 'inactive', 'unavailable'], master: { on: 'screens_on', off: 'screens_off', onLabel: tr('הדלק את כל המסכים'), offLabel: tr('כבה את כל המסכים') }, emptyHint: tr('טלוויזיות, מקרנים ורמקולים יופיעו כאן.') },
   locks: { noun: tr('מנעולים'), icon: 'lock', active: tr('נעולים'), inactive: tr('לא נעולים'), unavailable: tr('לא זמינים'), order: ['all', 'inactive', 'active', 'unavailable'], emptyHint: tr('מנעולים המשויכים לאזורים יופיעו כאן.') },
   alarm: { noun: tr('לוחות אזעקה'), icon: 'shield', active: tr('דרוכים'), inactive: tr('מנוטרלים'), unavailable: tr('לא זמינים'), order: ['all', 'active', 'inactive', 'unavailable'], emptyHint: tr('לוח אזעקה המשויך לאזור יופיע כאן.') },
 };
@@ -706,7 +709,7 @@ export class DevicesTilesPanel extends LitElement {
     if (!d) return '';
     const m = KIND_META[this.kind];
     const c = d.counts;
-    return `${ltrNum(c.total)} ${m.noun} · ${ltrNum(c.active)} ${m.active}${c.unavailable ? ` · ${ltrNum(c.unavailable)} ${m.unavailable}` : ''}`;
+    return `${c.total === 1 && m.one ? m.one : counted(ltrNum(c.total), m.noun)} · ${counted(ltrNum(c.active), m.active)}${c.unavailable ? ` · ${counted(ltrNum(c.unavailable), m.unavailable)}` : ''}`;
   }
 
   render() {

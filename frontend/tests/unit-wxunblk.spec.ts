@@ -121,7 +121,7 @@ test.describe('WXUNBLK: the words of a row', () => {
     const data = (over: Partial<DoorBlocks>): Pick<DoorBlocks, 'wiskey_present' | 'counts'> => ({
       wiskey_present: true, counts: { entities: 5, blocked: 4, unblocked: 1, items: 2, items_blocked: 1 }, ...over,
     });
-    expect(summaryLine(data({}))).toBe('4 חסומים · 1 משוחררים');
+    expect(summaryLine(data({}))).toBe('4 חסומים · 1 משוחרר');
     expect(summaryLine(data({ wiskey_present: false, counts: { entities: 0, blocked: 0, unblocked: 0, items: 0, items_blocked: 0 } }))).toBe('אין דלת אינטרקום בהתקנה, ולכן שום התקן אינו חסום');
   });
 });

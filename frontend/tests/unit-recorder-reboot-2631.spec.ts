@@ -64,12 +64,12 @@ test.describe('why a button is disabled', () => {
 test.describe('the confirmation', () => {
   test('count, downtime, recordings, the pace and the audit; the recorder named with two or more', () => {
     const lines = cameraConfirmLines(state(), 'NVR ראשי');
-    expect(lines[0]).toBe('16 מצלמות של NVR ראשי יקבלו פקודת אתחול.');
+    expect(lines[0]).toBe('פקודת אתחול תישלח ל־16 מצלמות של NVR ראשי.');
     expect(lines[1]).toContain('לא תשדר ולא תקליט כ־2 דקות');
     expect(lines[2]).toContain('עד 4 בו־זמנית, 3 שנ׳');
     expect(lines[2]).toContain('כ־1 דק׳');
     expect(lines.at(-1)).toContain('נרשמת באודיט');
-    expect(cameraConfirmLines(state(), '')[0]).toBe('16 מצלמות של המקליט יקבלו פקודת אתחול.');
+    expect(cameraConfirmLines(state(), '')[0]).toBe('פקודת אתחול תישלח ל־16 מצלמות של המקליט.');
   });
 
   test('cameras in their cooldown are announced; the send time grows with the count', () => {

@@ -175,7 +175,7 @@ test.describe('settings › מולטימדיה: the players sections (mocked bac
     await w.locator('[data-mm-wizard-ignore="s2"]').click();
     await expect.poll(() => callsTo(st, /admin\/links/).map((c) => c.body)).toContainEqual({ op: 'ignore', endpoint_id: 'ha:media_player.cast_kids', device_key: 'mp-kids' });
     await expect(w.locator('[data-mm-wizard-row]')).toHaveCount(1);
-    await expect(w.locator('[data-mm-wizard-count]')).toHaveText('1 הצעות');
+    await expect(w.locator('[data-mm-wizard-count]')).toHaveText('הצעה אחת');
     await w.locator('[data-mm-wizard-accept="s3"]').click();
     await expect(w.locator('[data-mm-wizard-count]')).toHaveText('אין הצעות פתוחות');
   });

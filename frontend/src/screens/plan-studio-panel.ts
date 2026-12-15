@@ -4,6 +4,8 @@
  * state and passes callbacks; its shadow root provides the shared classes (.row, .two, .note, .btns, .err).
  */
 import { css, html, nothing, type TemplateResult } from 'lit';
+import { counted, fill } from '../i18n/core';
+import { countHtml } from '../i18n/count-html';
 import { toggled } from '../components/toggle-value'; // not sw-toggle: Node unit specs import this module (RELEASE-2480-TRAIN)
 import type { CalibrationHint, CopyCandidate, GeometryIssue, IfcImportReport } from '../api/geometry';
 import { OUTSIDE_MAIN_HE, isOutsideMain, outsideMainSummary, type CandidateSet, type CandKind, type CandSource, type CandState, objectsSummary } from '../map/candidates';
@@ -353,7 +355,7 @@ function renderWall(w: GeomWall, v: StudioView, a: StudioActions, scale: number,
 function renderCurvePoints(w: GeomWall, count: number, v: StudioView, a: StudioActions) {
   const k = v.sel?.id === w.id && v.sel.vertex !== undefined ? curvePointAt(w, v.sel.vertex) : -1;
   return html`<div class="curvepts" data-curve-points=${count}>
-    <div class="note">${curveT('pointsWall')} · ${count} ${curveT('points')}${k >= 0 ? html` · <span data-curve-point-selected=${k}>${curveT('pointHandle')} ${k + 1}</span>` : nothing}</div>
+    <div class="note">${curveT('pointsWall')} · ${counted(count, curveT('points'))}${k >= 0 ? html` · <span data-curve-point-selected=${k}>${curveT('pointHandle')} ${k + 1}</span>` : nothing}</div>
     ${v.phone
       ? nothing
       : html`<div class="btns"><sw-button size="sm" variant="ghost" data-curve-add @click=${() => a.addCurvePoint?.(w.id)}>${curveT('addPoint')}</sw-button>${k >= 0
@@ -824,7 +826,7 @@ function renderCandidates(v: DetectView, c: DetectCandidatesView, a: DetectActio
   const existing = c.existingAuto.walls + c.existingAuto.openings + (c.existingAuto.objects ?? 0);
   const earlier = c.source !== 'detect' ? tr('מיובאים') : tr('אוטומטיים');
   const origin = c.source === 'dxf' ? tr(' · מיובאים מ־DXF') : c.source === 'ifc' ? ` · ${ifcT('origin')}` : c.elapsedMs !== null ? tr(' · זוהו ב־{v} שנ׳', { v: (c.elapsedMs / 1000).toFixed(1) }) : '';
-  return html`<div class="note" data-detect-summary>${countLabel(set.walls.length, tr('קיר אחד'), tr('קירות'))} · ${countLabel(set.openings.length, tr('פתח אחד'), tr('פתחים'))}${set.objects.length ? ` · ${countLabel(set.objects.length, tr('עצם אחד'), tr('עצמים'))}` : ''} · <span data-detect-accepted>${v.acceptedCount}</span> ${tr('מסומנים לאישור{origin}', { origin })}</div>
+  return html`<div class="note" data-detect-summary>${countLabel(set.walls.length, tr('קיר אחד'), tr('קירות'))} · ${countLabel(set.openings.length, tr('פתח אחד'), tr('פתחים'))}${set.objects.length ? ` · ${countLabel(set.objects.length, tr('עצם אחד'), tr('עצמים'))}` : ''} · ${countHtml(v.acceptedCount, tr('מסומנים לאישור{origin}', { origin }), (x) => html`<span data-detect-accepted>${x}</span>`)}</div>
     ${outsideMainSummary(set) ? html`<div class="note warn" data-detect-outside-main>${outsideMainSummary(set)}</div>` : nothing}
     ${c.ifc ? html`<div class="note" data-ifc-summary>${ifcSummary(c.ifc)}</div>
       ${c.ifc.skipped_total ? html`<ul class="note ifc-skipped" data-ifc-skipped>${ifcSkippedLines(c.ifc).map((line) => html`<li>${line}</li>`)}</ul>` : nothing}` : nothing}
@@ -1045,7 +1047,7 @@ interface GroupActions {
 export function renderGroupInspector(g: GeomGroup, item: CatalogItem | undefined, a: GroupActions): TemplateResult {
   const p = g.params as { rows?: number; cols?: number; spacing_x_m?: number; spacing_y_m?: number };
   return html`<sw-card heading=${g.kind === 'array' ? tr('מערך של {member_idsCount}', { member_idsCount: g.member_ids.length }) : tr('קבוצה של {member_idsCount}', { member_idsCount: g.member_ids.length })} subheading=${item ? item.names.he : ''} data-selected-group=${g.id}>
-    ${g.kind === 'array' && p.rows ? html`<div class="note">${tr('{rows} שורות ×', { rows: p.rows })} ${p.cols} ${tr('עמודות · רווח')} ${p.spacing_x_m} × ${p.spacing_y_m} ${tr('מ׳')}</div>` : nothing}
+    ${g.kind === 'array' && p.rows && p.cols ? html`<div class="note">${tr('{rows} שורות ×', { rows: p.rows })} ${fill(`{n} ${tr('עמודות · רווח')}`, { n: p.cols })} ${p.spacing_x_m} × ${p.spacing_y_m} ${tr('מ׳')}</div>` : nothing}
     <div class="note">${tr('גרירת אחד העצמים מזיזה את כל המערך · Delete מוחק (ושואל אם למחוק גם את העצמים)')}</div>
     <div class="btns">
       ${g.member_ids[0] ? html`<sw-button size="sm" variant="ghost" data-group-first @click=${() => a.select(g.member_ids[0])}>${tr('בחר עצם אחד')}</sw-button>` : nothing}

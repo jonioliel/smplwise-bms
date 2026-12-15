@@ -5,14 +5,15 @@ the PDF on stdout, no network.
 Primary engine: WeasyPrint over the report HTML (services/viewing_report_doc.html_of, built in the parent; bundled fonts only).
 Fallback engine: fpdf2 - the same figures as plain text lines (services/viewing_report_doc.plain_lines), used when WeasyPrint / Pango cannot load.
 Its fonts are the bundled subsets the HTML uses too (Heebo Hebrew and Latin, Noto Sans Cyrillic and Arabic): a Russian or Arabic name has
-its glyphs. Its limit: fpdf2 shapes the Hebrew document's lines only for Hebrew, and the English document's lines are reordered without
-shaping, so an Arabic name prints its letters in the right order but unjoined (WeasyPrint, the primary engine, joins them)."""
+its glyphs. Its limit: the English document's lines are reordered without shaping, so there an Arabic name
+prints its letters in the right order but unjoined (the Hebrew document and WeasyPrint, the primary engine, join them)."""
 from __future__ import annotations
 
 import os
 from typing import Any
 
 from .bill_pdf_engine import FONT_DIR, MAX_PAGES, MAX_PDF_BYTES, RenderRefused, child_main, render_html_weasyprint, run_report_job
+from .pdf_shaping import HEBREW
 from .viewing_report_doc import ISOLATE, POP
 
 
@@ -66,7 +67,7 @@ def render_fpdf2(model: dict[str, Any], max_pages: int = MAX_PAGES) -> bytes:
     pdf.set_margins(14, 14, 14)
     pdf.set_auto_page_break(True, margin=18)
     if rtl:
-        pdf.set_text_shaping(use_shaping_engine=True, direction="rtl", script="hebr", language="heb")
+        pdf.set_text_shaping(**HEBREW)
     pdf.add_page()
     for text, size in plain_lines(model):
         pdf.set_font("HeeboHe" if rtl else "HeeboLa", size=size)

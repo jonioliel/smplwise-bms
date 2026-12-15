@@ -84,7 +84,7 @@ test.describe('S12: the stations-screen display settings', () => {
 
     await sel('access.call_hint').selectOption('call');
     await box.fill('נא לפנות לקבלה\nהחניון סגור\n' + 'א'.repeat(170));
-    await expect(page.locator(`${DISPLAY} sw-field[hint]`).last()).toHaveAttribute('hint', '2 משפטים יוצגו · 1 שורות ארוכות או עודפות לא יוצגו');
+    await expect(page.locator(`${DISPLAY} sw-field[hint]`).last()).toHaveAttribute('hint', '2 משפטים יוצגו · שורה אחת ארוכה או עודפת לא תוצג');
     await save.click();
     await expect(page.locator(`${DISPLAY} .msg.ok`)).toHaveText(/נשמר/);
     expect(mock.patches).toEqual([{ 'access.call_hint': 'call', 'access.announce_phrases': 'נא לפנות לקבלה\nהחניון סגור\n' + 'א'.repeat(170) }]);
@@ -151,7 +151,7 @@ test.describe('S12: the parity report and the side-by-side checklist', () => {
     await expect(people.locator('a[data-parity-open="classic"]')).toHaveAttribute('href', '#/wiskey/people?classic=1');
     const stations = page.locator(`${PARITY} sw-table[data-parity-table] tbody tr`).nth(0);
     await expect(stations.locator('a[data-parity-open="native"]')).toHaveCount(0);
-    await expect(page.locator(`${PARITY} [data-parity-foot]`)).toContainText('3 תואמים · 0 מסוננים · 1 לא תואמים');
+    await expect(page.locator(`${PARITY} [data-parity-foot]`)).toContainText('3 תואמים · 0 מסוננים · 1 לא תואם');
     const text = await page.locator(PARITY).evaluate((el) => (el as HTMLElement).innerText);
     expect(text).not.toMatch(/Home Assistant|Ingress/);
     await shot(page, info, 'parity-admin', `${PARITY} sw-card[data-access-card="parity"]`);

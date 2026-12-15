@@ -20,6 +20,7 @@ import {
 import { cardOptions, filterSensors, pageSlice, settingsProblem, toggledTags, type SensorFilter } from '../api/building-presence-logic';
 import { BP } from '../i18n/building-presence';
 import { LongListsController, perPageFor } from '../api/long-lists';
+import { counted } from '../i18n/core';
 
 const DEFAULT_CFG: BuildingPresenceSettings = { enabled: false, hold_seconds: 60, empty_minutes: 10, retention_days: 30, home_display: 'chip', map_tint: true, area_line: false };
 
@@ -398,7 +399,7 @@ export class SystemBuildingPresence extends LitElement {
     const filtered = filterSensors(list, this.filter);
     const size = perPageFor(this.lists.paged, this.narrow ? 5 : 6, filtered.length);
     const pg = pageSlice(filtered, this.page, size);
-    return html`<sw-card heading=${BP.heading} subheading=${tagged ? `${tagged} ${BP.tagged} · ${list.length} ${BP.found}` : BP.subheading} data-building-presence-card>
+    return html`<sw-card heading=${BP.heading} subheading=${tagged ? `${counted(tagged, BP.tagged)} · ${counted(list.length, BP.found)}` : BP.subheading} data-building-presence-card>
       <div class="bar"><sw-segmented label=${BP.filterLabel} value=${this.filter} @change=${(e: CustomEvent<SegmentedChange>) => { this.filter = e.detail.value as SensorFilter; this.page = 1; }}
         .options=${([['all', BP.filterAll], ['tagged', BP.filterTagged], ['untagged', BP.filterUntagged]] as [SensorFilter, string][]).map(([v, l]) => ({ value: v, label: l, attrs: { 'data-building-filter': v } }))}></sw-segmented></div>
       ${list.length ? nothing : html`<div class="muted">${BP.noSensors}</div>`}

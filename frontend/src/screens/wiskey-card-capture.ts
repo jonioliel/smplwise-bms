@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { countHtml } from '../i18n/count-html';
 import { live } from 'lit/directives/live.js';
 import '../components/sw-dropdown';
 import type { DropdownChange } from '../components/sw-dropdown';
@@ -363,7 +364,7 @@ export class WiskeyCardCapture extends LitElement {
       <p role="status" class="status ${collecting ? 'live' : ''}" data-wiskey-capture-status>
         ${collecting ? html`<span class="pulse" aria-hidden="true"></span>` : nothing}${this.stateText(c)}
       </p>
-      ${collecting ? html`<p data-wiskey-capture-countdown=${collectLeft}>${tr('זמן שנותר לקריאה:')} <b>${collectLeft}</b> ${tr('שניות')}</p>` : nothing}
+      ${collecting ? html`<p data-wiskey-capture-countdown=${collectLeft}>${tr('זמן שנותר לקריאה:')} ${countHtml(collectLeft, tr('שניות'), (v) => html`<b>${v}</b>`)}</p>` : nothing}
       ${c.state === 'error' && c.error ? html`<p class="note err" data-wiskey-capture-wiskey-error=${c.error}>${t(c.error)}</p>` : nothing}
       ${c.card && (c.state === 'captured' || c.state === 'applying')
         ? html`<div class="card" data-wiskey-capture-card>

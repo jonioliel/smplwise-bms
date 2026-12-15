@@ -74,6 +74,7 @@ import { explorePlanEditorStyles } from './explore-plan-editor-css';
 import { ToastController } from '../components/toast-controller';
 import { tr } from '../i18n/msg/plan-editor';
 import { PinSaveFlight, savedBefore, savePinsOnce } from './pin-save';
+import { counted } from '../i18n/core';
 
 type Strength = 'light' | 'medium' | 'strong';
 /** A zone save or delete that has not answered by then counts as failed (review of T085, R4): the bulk actions it holds
@@ -447,7 +448,7 @@ export class ExplorePlanEditor extends LitElement {
     this.busy = true;
     try {
       const r = await realignAnchors(this.bundle.floorId, mode);
-      this.error = r.moved || !r.skipped ? '' : tr('{skipped} פריטים לא ניתנים ליישור אוטומטי (שרטוט אחר) — בדוק אותם ולחץ "אשר מיקומים".', { skipped: r.skipped });
+      this.error = r.moved || !r.skipped ? '' : tr('{skipped} פריטים לא ניתנים ליישור אוטומטי (שרטוט אחר) — בדוק ידנית ולחץ "אשר מיקומים".', { skipped: r.skipped });
       await this.load();
     } catch (err) {
       this.error = describeError(err);
@@ -2745,7 +2746,7 @@ export class ExplorePlanEditor extends LitElement {
     const { estimated } = effectiveScale(doc);
     const radius = Number.isFinite(live.minRadiusM) ? fmtMetres(live.minRadiusM, estimated, this.showEstimates) : curveT('straightLine');
     const title = this.studioMode === 'glass' ? glassT('tool') : curveT('draft');
-    return html`<div class="placing-hint bindbar float" data-curve-hint=${live.count}><span>${title}: ${live.count} ${curveT('points')} · ${curveT('length')} <b data-curve-length>${fmtMetres(live.lengthM, estimated, this.showEstimates)}</b> · ${curveT('minRadius')} <b data-curve-radius>${radius}</b>${live.count >= 3 ? html` · ${curveT('closeHint')}` : nothing}
+    return html`<div class="placing-hint bindbar float" data-curve-hint=${live.count}><span>${title}: ${counted(live.count, curveT('points'))} · ${curveT('length')} <b data-curve-length>${fmtMetres(live.lengthM, estimated, this.showEstimates)}</b> · ${curveT('minRadius')} <b data-curve-radius>${radius}</b>${live.count >= 3 ? html` · ${curveT('closeHint')}` : nothing}
       <button data-curve-finish ?disabled=${live.count < 2} @click=${() => this.finishCurve(false)}>${curveT('finish')} (Enter)</button><button data-curve-undo @click=${() => this.curveUndoPoint()}>${curveT('undoPoint')}</button><button data-curve-cancel @click=${() => { this.curveDraft = null; this.curveRedo = []; this.hover = null; }}>Esc</button></span></div>`;
   }
 

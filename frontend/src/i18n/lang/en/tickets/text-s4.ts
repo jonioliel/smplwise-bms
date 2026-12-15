@@ -75,7 +75,7 @@ export const S4_EN = {
   pubPrefixNote: 'One segment (lower-case letters, digits, hyphen and underscore). In the cloud define one route only: ^/{p}(/.*)?$ with no Rewrite rule',
   pubPrefixBad: 'Invalid or reserved path',
   pubPrefixStep: 'To move to /support: first add the cloud route ^/support(/.*)?$, then change the page path here',
-  pubPrefixLive: '{n} live links were already sent. After the change they keep working only in the /t/ form (and only while accepting old links is on); links under the previous path stop working. Saving confirms this',
+  pubPrefixLive: '{n} live links were already sent. After the change a link already sent keeps working only in the /t/ form (and only while accepting old links is on); links under the previous path stop working. Saving confirms this',
   pubPrefixAddress: 'The address is saved with its own path and that path wins. To change it, save the address without a path',
   pubLegacyOn: 'On',
   pubLegacyOff: 'Off',

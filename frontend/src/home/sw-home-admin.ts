@@ -15,6 +15,7 @@
 import { P3_MODULE_LABEL } from './home-p3-logic'; // HOME-V3-P3-2432
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { fill } from '../i18n/core';
 import { live } from 'lit/directives/live.js';
 import { api, apiUrl, describeError, get, post, put } from '../api/client';
 import type * as V3Wire from '../api/generated/wire-home-v3';
@@ -267,7 +268,7 @@ export class SwHomeAdmin extends LitElement {
     this.message = '';
     try {
       const r = await post<HiWire.SwitchClassesSaved>('home/switches', { entity_ids: ids, mark });
-      this.message = tr('סומנו {changed} כ"{v1}".{v2}', { changed: r.changed, v1: CLASS_LABEL[mark], v2: r.refused ? tr(' {refused} לא שונו (נשלטים ממסך אחר).', { refused: r.refused }) : '' });
+      this.message = tr('סומנו {changed} כ"{v1}".{v2}', { changed: r.changed, v1: CLASS_LABEL[mark], v2: r.refused ? tr(' {refused} לא שונו (שליטה ממסך אחר).', { refused: r.refused }) : '' });
       this.swSel = new Set();
       await this.loadSwitches();
     } catch (err) {
@@ -436,7 +437,7 @@ export class SwHomeAdmin extends LitElement {
         <select aria-label="${tr('חדר')}" data-sw-area @change=${(e: Event) => { this.swArea = (e.target as HTMLSelectElement).value; this.swPage = 0; }}><option value="">${tr('כל החדרים')}</option>${areas.map(([id, name]) => html`<option value=${id} ?selected=${this.swArea === id}>${name}</option>`)}</select>
       </div>
       <div class="bulk" ?hidden=${!sel.size} role="toolbar" aria-label="${tr('פעולה על המסומנים')}" data-sw-bulk>
-        <span class="count">${sel.size} ${tr('מסומנים')}</span>
+        <span class="count">${fill(`{n} ${tr('מסומנים')}`, { n: sel.size })}</span>
         ${selSuggested ? html`<sw-button size="sm" variant="primary" ?disabled=${this.busy} data-sw-approve @click=${() => this.approveSelected()}>${tr('אישור ההצעות (')}${selSuggested})</sw-button>` : nothing}
         <sw-button size="sm" ?disabled=${this.busy} data-sw-mark="light" @click=${() => this.mark('light', [...sel])}>${tr('תאורה')}</sw-button>
         <sw-button size="sm" ?disabled=${this.busy} data-sw-mark="not_light" @click=${() => this.mark('not_light', [...sel])}>${tr('לא תאורה')}</sw-button>

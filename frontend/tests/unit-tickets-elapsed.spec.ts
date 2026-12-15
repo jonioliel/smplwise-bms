@@ -20,8 +20,8 @@ test('the format: boundaries 59 s, 1 h, 24 h, 2 d 3 h; zero parts are left out',
   expect(formatElapsed(3 * H + 12 * M)).toBe('3 ש׳ 12 ד׳');
   expect(formatElapsed(D - S)).toBe('23 ש׳ 59 ד׳');
   expect(formatElapsed(D)).toBe('1 יום');
-  expect(formatElapsed(2 * D + 3 * H + 40 * M)).toBe('2 ימים 3 ש׳');
-  expect(formatElapsed(2 * D)).toBe('2 ימים');
+  expect(formatElapsed(2 * D + 3 * H + 40 * M)).toBe('יומיים 3 ש׳');
+  expect(formatElapsed(2 * D)).toBe('יומיים');
   expect(formatElapsed(-5 * H)).toBe('פחות מדקה'); // clock skew: negative clamps to 0
 });
 
@@ -56,6 +56,6 @@ test('colour: only the existing SLA state (near / crossed) tints the clock; noth
 });
 
 test('the oldest open request of a set (the board strip tooltip); closed ones are ignored; empty = nothing', () => {
-  expect(oldestOpenText([open(H), open(2 * D + 3 * H), open(50 * D, { status: 'closed', closed_at: at(0) })], NOW)).toBe('הוותיקה פתוחה 2 ימים 3 ש׳');
+  expect(oldestOpenText([open(H), open(2 * D + 3 * H), open(50 * D, { status: 'closed', closed_at: at(0) })], NOW)).toBe('הוותיקה פתוחה יומיים 3 ש׳');
   expect(oldestOpenText([], NOW)).toBe('');
 });

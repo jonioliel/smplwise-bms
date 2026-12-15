@@ -126,7 +126,7 @@ export const en = {
   'לא נמצא דבר ב"{q}"': 'Nothing found for "{q}"',
   // system-presence-places.ts
   'בעיה אחת מונעת שמירה - היא מסומנת ברשימה': 'One problem prevents saving - it is marked in the list',
-  '{n} בעיות מונעות שמירה - הן מסומנות ברשימה': '{n} problems prevent saving - they are marked in the list',
+  '{n} בעיות מונעות שמירה - הסימון ברשימה': '{n} problems prevent saving - marked in the list',
   'יש שינויים שלא נשמרו': 'There are unsaved changes',
   // system-timeline-colors.ts
   'הצבעים נשמרו': 'Colours saved',
@@ -1540,9 +1540,9 @@ export const en = {
   '{n} אזורים עם התקנים לא שייכים לאף בניין': '{n} areas with devices belong to no building',
   '{n} גרסאות מיפוי הוחלו מאז ההפעלה האחרונה': '{n} mapping versions were applied since it was last turned on',
   '{n} התקנים יתווספו למי שיש לו הרשאה לבניין': '{n} devices will be added for people with a building permission',
-  '{n} התקנים מוצבים במפה של בניין אחד, אבל האזור שלהם ממופה לבניין אחר': '{n} devices are placed on the map of one building, but their area is mapped to another building',
+  '{n} התקנים מוצבים במפה של בניין אחד, אבל האזור ממופה לבניין אחר': '{n} devices are placed on the map of one building, but the area is mapped to another building',
   '{n} רגישים ({names})': '{n} sensitive ({names})',
-  '{n} שורות מיפוי מצביעות על קומה או בניין שנמחקו. הן לא נחשבות.': '{n} mapping rows point at a deleted floor or building. They do not count.',
+  '{n} שורות מיפוי מצביעות על קומה או בניין שנמחקו. שורה כזו לא נחשבת.': '{n} mapping rows point at a deleted floor or building. Such a row does not count.',
   'אחרי ההפעלה, מי שיש לו הרשאה לבניין יגיע גם להתקנים שהאזור שלהם ממופה לבניין. עברו על הממצאים לפני שמפעילים.': 'Once it is on, people with a building permission also reach the devices whose area is mapped to the building. Go over the findings before turning it on.',
   'אין בעלי הרשאה לבניין': 'Nobody holds a permission for the building',
   'באתר יש בניין אחד. המסך הראשי לא ישתנה, אבל המיפוי ייכנס להרשאות לפי בניין.': 'The site has one building. The home screen will not change, but the mapping will count for building permissions.',

@@ -29,7 +29,7 @@ test('the dialog says explicitly what was skipped and never claims success for i
   expect(skippedText(0)).toBe('');
   expect(skippedText(1)).toContain(LOCK_ALL_SKIPPED_WORD);
   expect(skippedText(2)).toContain('2 דלתות אינטרקום');
-  expect(skippedText(2)).toContain('לא נשלחה אליהן פקודה');
+  expect(skippedText(2)).toContain('לא נשלחה פקודה');
   expect(skippedText(2)).not.toContain('ננעל');
   expect(lockAllQuestion(1, 0)).toBe('לנעול מנעול אחד?');
   expect(lockAllQuestion(3, 2)).toBe('לנעול 3 מנעולים?');

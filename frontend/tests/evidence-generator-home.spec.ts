@@ -105,7 +105,7 @@ test.describe('generator home widget evidence', () => {
       await open(page, scheme);
       const w = widget(page);
       await expect(w.locator('[data-home-generators-line]')).toHaveText('על גנרטור');
-      await expect(w.locator('[data-home-generators-summary]')).toHaveText('2 גנרטורים · 1 פועלים');
+      await expect(w.locator('[data-home-generators-summary]')).toHaveText('2 גנרטורים · 1 פועל');
       const rows = w.locator('[data-home-generator]');
       await expect(rows).toHaveCount(2);
       await expect(rows.nth(0)).toHaveAttribute('data-home-generator', 'g2'); // running outranks standby

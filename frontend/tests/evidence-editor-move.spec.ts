@@ -660,12 +660,12 @@ test.describe.serial('editor: select and move walls, objects and zones (0.1.87)'
     const hint = page.locator(`${ED} .placing-hint`);
     const p0 = await at(page, [0.3, 0.6]);
     await page.mouse.click(p0.x, p0.y);
-    await expect(hint).toContainText('1 נקודות');
+    await expect(hint).toContainText('נקודה אחת');
 
     await page.locator(`${ED} [data-tool-pan]`).click();
     const p1 = await at(page, [0.5, 0.6]);
     await page.mouse.click(p1.x, p1.y);
-    await expect(hint).toContainText('1 נקודות'); // unchanged: the click only panned, it added no corner
+    await expect(hint).toContainText('נקודה אחת'); // unchanged: the click only panned, it added no corner
 
     await page.locator(`${ED} [data-tool-pan]`).click();
     await page.mouse.click(p1.x, p1.y);
@@ -838,7 +838,7 @@ test.describe.serial('editor: select and move walls, objects and zones (0.1.87)'
       await expect(panel).toHaveAttribute('data-multi-count', '2');
       await expect(page.locator(`${ED} sw-plan-canvas g.zone.selected[data-zone="${zone}"]`)).toHaveCount(0);
       await expect(page.locator(`${ED} [data-level-chip="L1"]`)).toHaveAttribute('selected', ''); // the filter followed the chairs
-      await expect(panel.locator('[data-multi-note]')).toContainText('1 מתוך 1 אזורים לא עודכנו');
+      await expect(panel.locator('[data-multi-note]')).toContainText('1 מתוך אזור אחד לא עודכן');
       await expect(panel.locator('[data-multi-note]')).toContainText('האזור שלא הועבר הוצא מהבחירה');
       for (const id of ['tg1', 'tg2']) await expect.poll(() => levelOf(id), { timeout: 10000 }).toBe('L1');
       expect(((await (await api.get(`api/v1/floors/${ids.floor}/zones`)).json()) as { zones: { id: string; level_id?: string | null }[] }).zones.find((z) => z.id === zone)!.level_id ?? null).toBeNull();

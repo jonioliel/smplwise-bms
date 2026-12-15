@@ -755,8 +755,8 @@ export class DevicesBulkDialog extends LitElement {
   }
 
   private renderSkipped(p: BulkPreview) {
-    return html`${p.skipped.already ? html`<div class="muted" data-bulk-skipped="already">${tr('{n} כבר במצב המבוקש - לא יישלח אליהם.', { n: ltrNum(p.skipped.already) })}</div>` : nothing}
-      ${p.skipped.unavailable ? html`<div class="muted" data-bulk-skipped="unavailable">${tr('{n} לא זמינים - לא יישלח אליהם.', { n: ltrNum(p.skipped.unavailable) })}</div>` : nothing}
+    return html`${p.skipped.already ? html`<div class="muted" data-bulk-skipped="already">${tr('{n} כבר במצב המבוקש - לא תישלח פקודה.', { n: ltrNum(p.skipped.already) })}</div>` : nothing}
+      ${p.skipped.unavailable ? html`<div class="muted" data-bulk-skipped="unavailable">${tr('{n} לא זמינים - לא תישלח פקודה.', { n: ltrNum(p.skipped.unavailable) })}</div>` : nothing}
       ${p.skipped.sensitive_type ? html`<div class="muted" data-bulk-skipped="sensitive_type">${tr('{n} ברזים או דודי מים - לא נכללים בהדלקה קבוצתית.', { n: ltrNum(p.skipped.sensitive_type) })}</div>` : nothing}
       ${p.excluded.length
         ? html`<div class="muted" data-bulk-excluded>${tr('לא נכלל ({n}):', { n: ltrNum(p.excluded.length) })}

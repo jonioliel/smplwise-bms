@@ -9,6 +9,7 @@
  * Placeholders: {name} - plain values (numbers, dates, amounts) filled by `ct(..., vars)`.
  */
 
+import { countOne } from '../../format/count-one';
 import { FALLBACK_LANG, isLazyLang, langPack, type LazyLang } from '../lang-packs';
 
 export type ClaimLang = 'he' | 'en' | 'ar' | 'ru';
@@ -326,7 +327,7 @@ export function ct(lang: ClaimLang, key: ClaimTextKey, vars?: Record<string, str
   const raw = (CLAIM_TEXT[lang] ?? (isLazyLang(lang) ? CLAIM_TEXT[FALLBACK_LANG[lang]] : undefined))?.[key] ?? he[key] ?? key;
   const withItem = renderItem(raw, labels ?? FALLBACK_LABELS[lang]);
   if (!vars) return withItem;
-  return withItem.replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+  return countOne(withItem, vars).replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
 /** The text of an error code (server or local); unknown codes read as the generic message. */

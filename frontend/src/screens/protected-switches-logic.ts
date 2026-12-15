@@ -116,7 +116,7 @@ export function chunks<T>(ids: readonly T[], size = CHUNK): T[][] {
 
 export function resultLine(action: ProtectAction, changed: number, refused: number): string {
   const done = action === 'protect' || action === 'approve' ? tr('הוגנו {changed} מתגים', { changed }) : action === 'unprotect' ? tr('הוסרה ההגנה מ־{changed} מתגים', { changed }) : tr('נדחתה ההצעה ל־{changed} מתגים', { changed });
-  return `${done}${refused ? tr(' · {refused} לא שונו (נשלטים ממסך אחר, בשכבת הדלתות או שאינם מתגים)', { refused }) : ''}`;
+  return `${done}${refused ? tr(' · {refused} לא שונו (שליטה ממסך אחר או בשכבת הדלתות, או לא מתג)', { refused }) : ''}`;
 }
 
 export const CONFIRM: Record<ProtectAction, { heading: string; button: string; danger: boolean }> = {
@@ -128,6 +128,6 @@ export const CONFIRM: Record<ProtectAction, { heading: string; button: string; d
 
 export function confirmQuestion(action: ProtectAction, n: number): string {
   if (action === 'unprotect') return tr("{n} מתגים ייכללו ב'כבה הכל' ובפעולות קבוצתיות. להמשיך?", { n });
-  if (action === 'dismiss') return tr("לדחות את ההצעה להגן על {n} מתגים? הם ימשיכו להיכלל ב'כבה הכל' ובפעולות קבוצתיות.", { n });
-  return tr("להגן על {n} מתגים? הם לא ייכללו ב'כבה הכל' ובפעולות קבוצתיות.", { n });
+  if (action === 'dismiss') return tr("לדחות את ההצעה להגן על {n} מתגים? 'כבה הכל' ופעולות קבוצתיות ימשיכו לחול כרגיל.", { n });
+  return tr("להגן על {n} מתגים? 'כבה הכל' ופעולות קבוצתיות לא יחולו על מתג מוגן.", { n });
 }

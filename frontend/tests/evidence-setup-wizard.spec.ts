@@ -147,7 +147,7 @@ test.describe('setup wizard in demo mode (fixture data, no backend)', () => {
     await expect(cam.locator('[data-step-link]')).toHaveAttribute('href', '#/explore/floors/f0/edit');
     await expect(cam.locator('[data-step-optional]')).toContainText('אופציונלי');
     await expect(page.locator('system-wizard [data-wizard-progress]')).toHaveCount(0); // every required step is done
-    await expect(page.locator('system-wizard [data-wizard-ready]')).toContainText('1 אופציונליים נותרו');
+    await expect(page.locator('system-wizard [data-wizard-ready]')).toContainText('1 אופציונלי נותר');
     await noHorizontalOverflow(page);
     await page.screenshot({ path: path.join(OUT, `wizard-demo-${testInfo.project.name}.png`), fullPage: true });
     await cam.locator('[data-check="camera"]').click();
@@ -194,7 +194,7 @@ test.describe('setup hint and optional steps (mocked backend)', () => {
       for (const id of ['floor', 'camera']) await expect(step(page, id).locator('[data-step-optional]')).toContainText('אופציונלי');
       for (const id of ['install', 'nvr', 'ha', 'go2rtc']) await expect(step(page, id).locator('[data-step-optional]')).toHaveCount(0);
       // the progress counts the required steps only: 2 of 4, one failed
-      await expect(page.locator('system-wizard [data-wizard-progress]')).toContainText('2 מתוך 4 שלבים הושלמו · 1 נכשלו');
+      await expect(page.locator('system-wizard [data-wizard-progress]')).toContainText('2 מתוך 4 שלבים הושלמו · 1 נכשל');
       await noHorizontalOverflow(page);
     });
   }

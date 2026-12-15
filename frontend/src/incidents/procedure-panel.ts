@@ -14,6 +14,7 @@ import {
   type AssigneeOption, type ChecklistStep, type IncidentDetail, type IncidentHandling, type ProcedureTemplate,
 } from '../api/incidents';
 import { PHONE_MQ } from '../design/mobile-polish-css';
+import { textFontsIn } from '../design/fonts-in';
 import { CLS_KEY, it, itn } from '../i18n/incidents';
 import { PROC_PAGE, procedurePage, telHref } from './procedure-logic';
 
@@ -22,6 +23,11 @@ export interface HandledDetail { handling?: IncidentHandling; message?: string }
 
 const SHOW_ASSIGNEES = 8;
 const REASON_MAX = 300;
+/** TEXTS-FLAKES-2660: the longest the first page is held back for the fonts of its rows. Then it is measured and shown with the fallback
+ *  font, and measured once more when the fonts are in - a missing font never leaves the panel empty. */
+const FONT_HOLD_MS = 250;
+/** The texts whose width sets the height of the rows, the note and the pager. */
+const MEASURED_TEXTS = '.pnote p, .t1, .t2, .req, a.call .cn, a.call .num, .pager .pg, .pager .else';
 
 /**
  * ALARM-PROCEDURE-2660 (idea 4, stage 1): the body of the incident page's handling column while the operator's procedure is on - who
@@ -35,7 +41,8 @@ const REASON_MAX = 300;
  * child element has rendered (the pager's buttons included), and checked again against the final layout: the last row shown must end
  * inside the list, or the page takes one row less. When not even one full row fits, the panel steps down - one-line rows that open the
  * step's sheet (density 1, the note in one line), then the note moves behind an icon on the pager (density 2) - so a page never shows a
- * cut row and never an empty one, down to the floor the layout spec measures. A merged trigger of a more severe type can make the list
+ * cut row and never an empty one, down to the floor the layout spec measures. Until the first page is measured the list and the pager are
+ * not shown (TEXTS-FLAKES-2660: a font that came late showed every row, the last ones cut, with a wrong range). A merged trigger of a more severe type can make the list
  * longer than 8 (review M5): the pages carry it. Acting needs `can_ack` (events.ack at the incident's floor, checked
  * again by the server); everyone else reads. The sheets (a step, hand over, change the procedure) are pop-ups of their own. Events:
  * `incident-handled` ({ handling?, message? }) - the page merges the answer and refreshes.
@@ -62,7 +69,7 @@ export class IncidentProcedurePanel extends LitElement {
   /** The paged checklist: the first step shown, how many from there fit (measured), the starts of the pages before (for "back"). */
   @state() private start = 0;
   @state() private fit = 8;
-  /** 0 = settled; 1 = measuring (every row left from `start` is drawn, with the pager). */
+  /** 0 = settled; 1 = measuring, or not laid out yet (every row left from `start` is drawn, with the pager). */
   @state() private phase: 0 | 1 = 1;
   /** 0 = full rows; 1 = one-line rows and the note in one line; 2 = one-line rows and the note behind the pager's icon. */
   @state() private density: 0 | 1 | 2 = 0;
@@ -77,6 +84,11 @@ export class IncidentProcedurePanel extends LitElement {
   private listH = -1;
   private token = 0;
   private focusAfter: 'prev' | 'next' | null = null;
+  /** A page was measured: from now on a new measure is drawn over it, the list is not held back again. */
+  private seen = false;
+  /** When the hold for the fonts ends (0: none began), and whether a measure already waits for fonts that came too late. */
+  private holdUntil = 0;
+  private lateFonts = false;
 
   static styles = css`
     :host { display: flex; flex-direction: column; flex: 1; min-block-size: 0; color: var(--sw-text); font-family: var(--sw-font); }
@@ -100,6 +112,7 @@ export class IncidentProcedurePanel extends LitElement {
     .pnote .more { border: 0; background: none; padding: 0 var(--sw-s-1); min-block-size: var(--sw-s-6); color: var(--sw-accent-text); font: inherit; font-weight: var(--sw-fw-semibold); cursor: pointer; }
     /* the list takes the space left in the panel (it shrinks below its rows, never pushes the panel) and is measured into pages */
     .list { list-style: none; margin: 0; padding: 0 var(--sw-s-3) var(--sw-s-2); display: flex; flex-direction: column; gap: var(--sw-s-1); flex: 1 1 auto; min-block-size: 0; overflow: hidden; }
+    .list[data-held], .pager[data-held] { visibility: hidden; } /* measured, not shown: its place is kept */
     .it { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--sw-s-2); min-block-size: var(--sw-check-touch);
       padding: var(--sw-s-1) var(--sw-s-2); border-radius: var(--sw-r-sm); background: var(--sw-surface-2); transition: background-color var(--sw-t-fast, 150ms) var(--sw-ease-out); }
     .it[data-done] { background: var(--sw-success-soft); }
@@ -238,7 +251,6 @@ export class IncidentProcedurePanel extends LitElement {
   /** Re-review RH1 (cause 1): wait until this panel and every element inside it (the pager's buttons, the check boxes, their icons) have
    *  rendered - a child renders after the parent's `updated()`, so a measure taken there sees the pager as its text line only. */
   private async settle(): Promise<void> {
-    if (typeof document !== 'undefined' && document.fonts?.status === 'loading') await document.fonts.ready; // a late font changes the rows
     for (let i = 0; i < 4; i += 1) {
       await this.updateComplete;
       const pending: ReactiveElement[] = [];
@@ -252,6 +264,28 @@ export class IncidentProcedurePanel extends LitElement {
       if (!pending.length && !this.isUpdatePending) return;
       await Promise.all(pending.map((el) => el.updateComplete));
     }
+  }
+
+  /** The fonts of the rows, once the rows are laid out (that is what asks for them). The first page waits for them up to FONT_HOLD_MS; what
+   *  is still missing then is measured with the fallback font now, and again when the fonts are in. False: a newer measure took over. */
+  private async fontsFor(t: number): Promise<boolean> {
+    const missing = () => !textFontsIn(this.renderRoot.querySelectorAll(MEASURED_TEXTS));
+    if (!missing()) return true;
+    const ready = document.fonts.ready;
+    if (!this.seen) {
+      this.holdUntil ||= performance.now() + FONT_HOLD_MS;
+      const left = this.holdUntil - performance.now();
+      if (left > 0) await Promise.race([ready, new Promise((r) => setTimeout(r, left))]);
+      if (t !== this.token) return false;
+    }
+    if (missing() && !this.lateFonts) {
+      this.lateFonts = true;
+      void ready.then(() => {
+        this.lateFonts = false;
+        if (this.isConnected) this.queueMeasure();
+      });
+    }
+    return true;
   }
 
   /** The paging: draw every row left with the pager, count the rows that end inside the list (and inside it plus the pager's height, for
@@ -271,13 +305,15 @@ export class IncidentProcedurePanel extends LitElement {
         done = true;
         break;
       }
+      // not laid out (a hidden part): nothing was measured, so it stays "measuring" until it shows and the host's size changes. Saying
+      // "settled" here left `data-measuring="false"` on a list that was shown and measured a frame later (TEXTS-FLAKES-2660)
+      if (!list.getClientRects().length) {
+        this.fit = rest;
+        return;
+      }
+      if (!(await this.fontsFor(t))) return;
       const pager = this.renderRoot.querySelector<HTMLElement>('.pager');
       const m = IncidentProcedurePanel.fitting(list, pager ? pager.getBoundingClientRect().height : 0);
-      if (!m) {
-        this.fit = rest; // not laid out (a hidden part): measured again when it shows (the host's size changes)
-        done = true;
-        break;
-      }
       // with the note behind the pager's "i" (density 2) the pager stays, so "all rows without the pager" does not apply
       const pagerStays = density === 2 && !!this.detail?.procedure?.note;
       if (this.start === 0 && !pagerStays && m.without >= rest) {
@@ -293,6 +329,7 @@ export class IncidentProcedurePanel extends LitElement {
     }
     if (!done) this.fit = 1; // below the floor the layout spec measures (a phone on its side): one one-line row
     this.phase = 0;
+    this.seen = true;
     for (let i = 0; i < 16; i += 1) {
       await this.settle();
       if (t !== this.token) return;
@@ -307,9 +344,8 @@ export class IncidentProcedurePanel extends LitElement {
   }
 
   /** How many rows, from the first, end inside the list's box - as drawn, and with `extra` more height (the pager's, when it goes). */
-  private static fitting(list: HTMLElement, extra: number): { with: number; without: number } | null {
+  private static fitting(list: HTMLElement, extra: number): { with: number; without: number } {
     const box = list.getBoundingClientRect();
-    if (!box.height) return null;
     const bottom = box.bottom - (parseFloat(getComputedStyle(list).paddingBottom) || 0) + 0.5;
     let withPager = 0;
     let without = 0;
@@ -488,10 +524,11 @@ export class IncidentProcedurePanel extends LitElement {
     const shown = this.phase ? steps.slice(this.start) : steps.slice(this.start, to);
     const note = this.detail?.procedure?.note ?? '';
     const paged = this.phase ? true : this.start > 0 || to < n || (this.density === 2 && !!note);
+    const held = this.phase === 1 && !this.seen && !!this.ro; // (without a ResizeObserver nothing would measure a part that shows later)
     const elsewhere = steps.filter((s, i) => s.required && !s.done && (i < this.start || i >= to)).length;
     return html`<ol class="list" start=${this.start + 1} data-incident-checklist=${this.detail?.procedure?.id ?? ''} data-density=${this.density}
-        data-measuring=${this.phase ? 'true' : 'false'}>${shown.map((s) => this.renderStep(s))}</ol>
-      ${paged ? html`<div class="pager" data-checklist-pager>
+        data-measuring=${this.phase ? 'true' : 'false'} ?data-held=${held}>${shown.map((s) => this.renderStep(s))}</ol>
+      ${paged ? html`<div class="pager" data-checklist-pager ?data-held=${held}>
           <sw-button size="sm" variant="ghost" iconOnly icon="chevronBack" label=${it('procPrev')} data-checklist-prev ?disabled=${this.start === 0} @click=${() => this.page(-1)}></sw-button>
           <span class="pg" aria-live="polite" data-checklist-range=${`${this.start + 1}-${to}/${n}`}>${it('procPage', { from: this.start + 1, to, n })}</span>
           ${elsewhere ? html`<span class="else" data-required-elsewhere=${elsewhere}>${itn('procReqElsewhere', elsewhere)}</span>` : nothing}

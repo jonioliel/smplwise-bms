@@ -556,7 +556,7 @@ def test_building_report_has_the_recording_section(w, hik, monkeypatch):
     model = w.c.get(f"{API}/reports/building/preview", params={"month": "2026-12", "sections": "summary,recording"}).json()
     assert model["sections"] == ["summary", "recording"], model
     assert model["data"]["recording"]["totals"]["gaps"] == 1
-    assert any(x["section"] == "recording" and "1 חורים" in x["text"] for x in model["data"]["summary"])
+    assert any(x["section"] == "recording" and "חור אחד" in x["text"] for x in model["data"]["summary"])
     html = rep.html_of(model)
     assert 'data-section="recording"' in html and "הוכחת הקלטה" in html and "לובי" in html
     assert any("לובי" in t for t, _ in rep.plain_lines(model))

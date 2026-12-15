@@ -60,5 +60,5 @@ test('Shift range, chunks of 500 and the wording', () => {
   expect(confirmQuestion('valve', 3)).toContain('ברז / השקיה');
   expect(confirmQuestion('auto', 2)).toContain('אוטומטי');
   expect(resultLine('water_heater', 4, 0)).toBe('נקבע הסוג "דוד מים" ל־4 התקנים.');
-  expect(resultLine('auto', 2, 1)).toBe('2 התקנים חזרו לסוג אוטומטי. 1 לא שונו.');
+  expect(resultLine('auto', 2, 1)).toBe('2 התקנים חזרו לסוג אוטומטי. 1 לא שונה.');
 });

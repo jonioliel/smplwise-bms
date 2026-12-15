@@ -14,11 +14,10 @@ async function open(page: Page, prefix: string): Promise<void> {
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   await installTicketsMock(page, {});
   if (prefix) {
-    await page.route(`**${prefix}**`, async (route) => {
+    await page.route(`**${prefix}**`, (route) => {
       const u = new URL(route.request().url());
       if (u.pathname.includes('/api/v1/')) return route.fallback();
-      const r = await route.fetch({ url: u.origin + u.pathname.slice(prefix.length - 1) + u.search });
-      await route.fulfill({ response: r });
+      return route.continue({ url: u.origin + u.pathname.slice(prefix.length - 1) + u.search }); // one step: helpers/one-step-route.ts
     });
     await page.route(`**${prefix}api/v1/auth/session`, (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ user: { id: 'u-ronit', username: 'ronit', display_name: 'Ronit L.' }, session_expires_in: 3600 }) }));

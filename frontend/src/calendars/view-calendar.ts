@@ -1,5 +1,6 @@
 import { LitElement, html, nothing, css, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { countHtml } from '../i18n/count-html';
 import '../components/sw-icon';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
@@ -443,7 +444,7 @@ export class CalViewCalendar extends LitElement {
       <button type="button" class="btn sm" data-cal-today @click=${() => this.today()}>${tr('היום')}</button>
       <span class="sp"></span>
       ${collapse && !this.resident ? html`<button type="button" class="btn sm" data-cal-switcher-open aria-expanded=${String(this.switcherOpen)} @click=${() => (this.switcherOpen = true)}>
-        <sw-icon name="calendar" size="16"></sw-icon><span class="num">${shown}</span> ${tr('יומנים')}</button>` : nothing}
+        <sw-icon name="calendar" size="16"></sw-icon>${countHtml(shown, tr('יומנים'))}</button>` : nothing}
       ${modes.length > 1 ? html`<sw-segmented label=${tr('תצוגה')} value=${this.mode} @change=${(e: CustomEvent<SegmentedChange>) => this.setMode(e.detail.value as typeof this.mode)}
         .options=${modes.map((m) => ({ value: m, label: { month: tr('חודש'), week: tr('שבוע'), day: tr('יום') }[m], attrs: { 'data-cal-mode': m } }))}></sw-segmented>` : nothing}
     </div>`;
