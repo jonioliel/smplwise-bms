@@ -139,7 +139,7 @@ def test_preview_counts_channels_and_who_will_not_get_it(g):
     assert p["on_board"] == 0
     reasons = {r["reason"]: r for r in p["not_reached"]}
     assert set(reasons) == {"no_phone"} and reasons["no_phone"]["n"] == 1
-    assert [x["name"] for x in reasons["no_phone"]["people"]] == ["נועם לוי"]
+    assert set(reasons["no_phone"]) == {"reason", "n"}  # counts only, no names (owner decision on review L2)
     assert p["whatsapp"]["count"] == 2 and p["whatsapp"]["mapped"] is True and isinstance(p["whatsapp"]["minutes"], int)
     assert p["confirm_needed"] is True and p["token"]
 
@@ -313,7 +313,8 @@ def test_whatsapp_only_where_setting_and_consent_allow(g):
     assert all(x.urgent is False for x in g.wa.messages)
     rows = recipients(g, m["id"])
     assert rows[cid(g, "אלי מזרחי")]["wa_state"] == "sent"  # the outcome reached the recipient row
-    assert {x.handle.ref for x in g.wa.messages} == {rows[cid(g, "אלי מזרחי")]["id"], rows[cid(g, "רות אבן")]["id"]}
+    # the reference is the recipient row and the request's number on it (the first request of a row is 1)
+    assert {x.handle.ref for x in g.wa.messages} == {f'{rows[cid(g, "אלי מזרחי")]["id"]}:1', f'{rows[cid(g, "רות אבן")]["id"]}:1'}
 
 
 def test_whatsapp_setting_never_always_and_the_message_switch(g):
@@ -468,3 +469,229 @@ def test_the_resident_file_part_is_registered(g):
         assert len(rows) == 1 and nxt is None and rows[0]["title"] == "הפסקת מים מחר"
         other = access.Viewer(conn, Principal("dev-moshe", "moshe", "moshe", "dev"))
         assert part.count(conn, other, cid(g, "דנה לוי")) == 0  # a card of another building: nothing
+
+
+# ---------------------------------------------------------------- review 2026-12-15: requests, repeats, receipts, reminders
+
+def held(g) -> list:
+    """The fake's WhatsApp requests still live (neither settled nor withdrawn)."""
+    return [x for x in g.wa.messages if not x.handle.done() and not x.handle.cancelled]
+
+
+def live_per_card(g) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for x in held(g):
+        out[x.card_id] = out.get(x.card_id, 0) + 1
+    return out
+
+
+def remind(g, message_id: str, headers: dict | None = None, expect: int = 200) -> dict:
+    """The reminder's own preview, then the reminder with its token and the message's current revision; returns the preview."""
+    rp = g.c.post(f"{MSG}/{message_id}/remind/preview", json={}, headers=headers or {})
+    assert rp.status_code == 200, rp.text
+    rev = g.c.get(f"{MSG}/{message_id}", headers=headers or {}).json()["message"]["revision"]
+    r = g.c.post(f"{MSG}/{message_id}/remind", json={"revision": rev, "token": rp.json()["token"]}, headers=headers or {})
+    assert r.status_code == expect, r.text
+    return rp.json()
+
+
+def test_a_reminder_never_queues_over_a_whatsapp_on_its_way_and_withdraw_cancels_every_request(g):
+    g.wa.hold = True
+    m = send(g)["message"]  # Eli and Ruth by WhatsApp, both still in the queue
+    eli, ruth = cid(g, "אלי מזרחי"), cid(g, "רות אבן")
+    assert live_per_card(g) == {eli: 1, ruth: 1}
+    rp = remind(g, m["id"])
+    assert rp["by_whatsapp"] == 0  # the message itself has not reached them yet: no reminder by WhatsApp
+    assert {r["reason"]: r["n"] for r in rp["not_reached"]}.get("whatsapp_pending") == 2
+    assert len(g.wa.messages) == 2
+    g.wa.settle(next(x for x in g.wa.messages if x.card_id == eli).handle, "sent")  # Eli got it; Ruth's still waits
+    remind(g, m["id"])
+    assert live_per_card(g) == {eli: 1, ruth: 1}  # Eli's reminder and Ruth's first message - never two for one person
+    assert len(g.wa.messages) == 3 and g.wa.messages[-1].card_id == eli and g.wa.messages[-1].text.startswith("תזכורת")
+    detail = g.c.get(f"{MSG}/{m['id']}").json()["message"]
+    assert detail["whatsapp"]["queued"] == 2 and detail["whatsapp"]["interrupted"] == 0
+    r = g.c.post(f"{MSG}/{m['id']}/withdraw", json={"revision": detail["revision"]})
+    assert r.status_code == 200, r.text
+    assert held(g) == []  # every request not yet sent is withdrawn: the first messages and the reminders
+
+
+def test_an_outcome_of_an_earlier_request_never_overwrites_the_latest(g):
+    from smplwise.services.tenants import messages as ms
+
+    g.wa.hold = True
+    m = send(g)["message"]
+    first = {x.card_id: x for x in g.wa.messages}
+    ms._reset()  # the server restarted: the queued requests are not held here any more (they read as interrupted)
+    assert g.c.get(f"{MSG}/{m['id']}").json()["message"]["whatsapp"]["interrupted"] == 2
+    remind(g, m["id"])  # an interrupted request is not on its way: the reminder goes by WhatsApp
+    second = {x.card_id: x for x in g.wa.messages[2:]}
+    assert set(second) == set(first)
+    eli = cid(g, "אלי מזרחי")
+    g.wa.settle(first[eli].handle, "undelivered", "deadline")  # the earlier request ends late
+    assert recipients(g, m["id"])[eli]["wa_state"] == "queued"  # the row follows its latest request only
+    g.wa.settle(second[eli].handle, "sent")
+    assert recipients(g, m["id"])[eli]["wa_state"] == "sent"
+
+
+def test_the_same_send_request_twice_sends_once(g):
+    p = preview(g)
+    payload = {**body(g), "token": p["token"], "confirm": True}
+    r1 = g.c.post(MSG, json=payload)
+    r2 = g.c.post(MSG, json=payload)  # a retry after a lost answer, a second press, a replay
+    assert r1.status_code == 201 and r2.status_code == 201, r2.text
+    assert r2.json()["message"]["id"] == r1.json()["message"]["id"]
+    assert len(g.rows("SELECT id FROM tenant_messages")) == 1 and len(g.wa.messages) == 2  # Eli and Ruth, once
+    assert len(g.rows("SELECT id FROM audit_log WHERE action = 'tenants.message.sent'")) == 1
+    again = preview(g)  # a new preview of the same draft is a new send
+    assert again["token"] != p["token"]
+    r3 = g.c.post(MSG, json={**body(g), "token": again["token"], "confirm": True})
+    assert r3.status_code == 201 and r3.json()["message"]["id"] != r1.json()["message"]["id"]
+
+
+def test_previews_name_nobody_and_the_reminder_names_only_for_a_names_reader(g):
+    p = preview(g)
+    assert "נועם" not in json.dumps(p, ensure_ascii=False) and all(set(x) == {"reason", "n"} for x in p["not_reached"])
+    m = send(g)["message"]
+    h = g.bind("rina", "tenants_committee", "building", g.ids["building"])  # counts only (default `names_management`)
+    rp = g.c.post(f"{MSG}/{m['id']}/remind/preview", json={}, headers=h)
+    assert rp.status_code == 200, rp.text
+    text = json.dumps(rp.json(), ensure_ascii=False)
+    assert not [n for n in ("נועם", "דנה", "אלי", "רות") if n in text]
+    assert not ({"card_id", "name", "unit"} & keys_of(rp.json()))
+    full = g.c.post(f"{MSG}/{m['id']}/remind/preview", json={}).json()  # joni holds `tenants.receipts`: names
+    assert any(x["people"] for x in full["not_reached"])
+
+
+def test_the_file_part_shows_read_times_only_to_a_names_reader(g):
+    from smplwise.services.tenants import access, registry
+
+    dana = g.pair(PHONE_A)
+    g.session(dana)
+    m = send(g)["message"]
+    g.post(dana, f"/api/messages/{m['id']}/read", {"client_request_id": crid()})
+    g.bind("rina", "tenants_committee", "building", g.ids["building"])
+    part = next(p for p in registry.file_parts() if p.id == "messages")
+
+    def row(user: str) -> dict:
+        with g.db.connection(mode="read") as conn:
+            rows, _ = part.page(conn, access.Viewer(conn, Principal(f"dev-{user}", user, user, "dev")), cid(g, "דנה לוי"), None, 10)
+        return rows[0]
+
+    assert row("joni")["read_at"] and row("joni")["delivered_at"]
+    assert row("rina")["read_at"] is None and row("rina")["delivered_at"] is None  # counts only: no time per person
+    g.put_settings(values={"messages.receipts": "none"})
+    assert row("joni")["read_at"] is None and row("joni")["delivered_at"] is None
+
+
+def test_a_reminder_of_an_urgent_message_is_urgent_only_for_a_holder_of_urgent(g):
+    g.pair(PHONE_D)  # Ruth has the app
+    eli, ruth = cid(g, "אלי מזרחי"), cid(g, "רות אבן")
+    m = send(g, urgent=True)["message"]  # urgent: WhatsApp to everybody with consent, Ruth included
+    assert {x.card_id for x in g.wa.messages} == {eli, ruth} and all(x.urgent for x in g.wa.messages)
+    h = g.bind("rina", "tenants_committee", "building", g.ids["building"])  # may send, may not send urgent
+    remind(g, m["id"], headers=h)
+    new = g.wa.messages[2:]
+    assert [x.card_id for x in new] == [eli]  # the normal rule: WhatsApp only to whoever has no app
+    assert all(x.urgent is False for x in new)  # inside the share
+    remind(g, m["id"])  # joni holds the urgent permission (Eli already had his two WhatsApp messages)
+    last = g.wa.messages[3:]
+    assert [x.card_id for x in last] == [ruth] and all(x.urgent for x in last)
+
+
+def test_whatsapp_only_residents_get_at_most_two_whatsapp_messages_and_a_fourth_reminder_is_refused(g):
+    m = send(g)["message"]  # Eli and Ruth: WhatsApp only (no app)
+    remind(g, m["id"])
+    assert len(g.wa.messages) == 4  # the message and one reminder each
+    rp = remind(g, m["id"])
+    assert rp["by_whatsapp"] == 0 and {r["reason"]: r["n"] for r in rp["not_reached"]}.get("whatsapp_limit") == 2
+    remind(g, m["id"])
+    per_card: dict[str, int] = {}
+    for x in g.wa.messages:
+        per_card[x.card_id] = per_card.get(x.card_id, 0) + 1
+    assert per_card == {cid(g, "אלי מזרחי"): 2, cid(g, "רות אבן"): 2}
+    r = g.c.post(f"{MSG}/{m['id']}/remind/preview", json={})
+    assert r.status_code == 409 and r.json()["code"] == "tenants_remind_limit"
+
+
+def test_read_counts_are_hidden_below_three_people_for_a_counts_reader(g):
+    m = send(g, audience={"rule": "all", "units": [g.ids["a5"]]})["message"]  # Dana and Noam
+    h = g.bind("rina", "tenants_committee", "building", g.ids["building"])
+    d = g.c.get(f"{MSG}/{m['id']}", headers=h).json()
+    assert d["receipts"] == "small" and d["message"]["read"] is None and d["message"]["delivered"] is None and d["may_remind"] is False
+    assert [x["read"] for x in g.c.get(MSG, headers=h).json()["messages"]] == [None]
+    r = g.c.post(f"{MSG}/{m['id']}/remind/preview", json={}, headers=h)
+    assert r.status_code == 409 and r.json()["code"] == "tenants_receipts_small"
+    assert g.c.get(f"{MSG}/{m['id']}").json()["receipts"] == "names"  # the management reads names
+
+
+def test_a_committee_holder_without_sending_reads_only_with_the_receipts_permission(g):
+    m = send(g)["message"]
+    h = g.bind("rina", "tenants_committee", "building", g.ids["building"])
+    g.put_settings(buildings={g.ids["building"]: {"committee.messages": False}})
+    assert g.c.get(f"{MSG}/{m['id']}", headers=h).status_code == 404
+    assert g.c.get(MSG, headers=h).json()["messages"] == []
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES ('receipts_reader', 'אישורי קריאה', ?, ?, ?)",
+                     (json.dumps(["tenants.receipts"]), "2026-12-15T00:00:00Z", "2026-12-15T00:00:00Z"))
+    g.bind("rina", "receipts_reader", "building", g.ids["building"])
+    assert g.c.get(f"{MSG}/{m['id']}", headers=h).status_code == 200
+
+
+def test_compose_carries_no_templates_for_a_caller_who_may_send_nowhere(g):
+    assert g.c.post(f"{MSG}/templates", json={"label": "מים", "title": "מים", "body": "", "urgent": False}).status_code == 201
+    h = g.bind("dov", "viewer", "building", g.ids["building"])
+    r = g.c.get(f"{MSG}/compose", headers=h)
+    assert r.status_code == 200 and r.json()["buildings"] == [] and r.json()["templates"] == []
+
+
+def test_a_withdrawn_message_is_not_a_paging_cursor(g):
+    dana = g.pair(PHONE_A)
+    g.session(dana)
+    m = send(g)["message"]
+    assert g.get(dana, f"/api/messages/before/{m['id']}").status_code == 200
+    assert g.c.post(f"{MSG}/{m['id']}/withdraw", json={"revision": m["revision"]}).status_code == 200
+    assert g.get(dana, f"/api/messages/before/{m['id']}").status_code == 404
+
+
+def test_a_failing_hand_over_still_answers_sent(g, monkeypatch):
+    real = g.wa.send_message
+    calls: list[str] = []
+
+    def flaky(db, handle, **kw):
+        calls.append(kw["card_id"])
+        if len(calls) == 1:
+            raise RuntimeError("the queue broke")
+        return real(db, handle, **kw)
+
+    monkeypatch.setattr(g.wa, "send_message", flaky)
+    out = send(g)  # 201: the message is in the app whatever happens to one WhatsApp request
+    rows = recipients(g, out["message"]["id"])
+    assert len(calls) == 2
+    assert rows[calls[0]]["wa_state"] == "not_sent" and rows[calls[0]]["wa_reason"] == "interrupted"
+    assert rows[calls[1]]["wa_state"] == "sent"
+
+
+def test_a_withdraw_during_the_hand_over_cancels_the_rest(g, monkeypatch):
+    from smplwise.services.tenants import messages as ms
+
+    g.wa.hold = True
+    real = g.wa.send_message
+
+    def withdraw_midway(db, handle, **kw):
+        out = real(db, handle, **kw)
+        if len(g.wa.messages) == 1:  # a second operator withdraws while the hand-over is under way
+            with db.connection() as conn:
+                row = conn.execute("SELECT id, revision FROM tenant_messages").fetchone()
+                ms.withdraw(conn, row["id"], row["revision"], actor_id="dev-other")
+            ms.cancel_pending(row["id"])
+        return out
+
+    monkeypatch.setattr(g.wa, "send_message", withdraw_midway)
+    send(g)
+    assert g.wa.messages and held(g) == []
+
+
+def test_the_send_audit_row_carries_the_publishing_flag(g):
+    send(g, publishing=True)
+    row = g.rows("SELECT details_json FROM audit_log WHERE action = 'tenants.message.sent'")[0]
+    assert json.loads(row["details_json"])["publishing"] is True
