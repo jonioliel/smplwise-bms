@@ -237,6 +237,23 @@ def test_path_tricks_do_not_widen_the_scope(sx):
             assert r.status_code in (307, 403, 404, 405), (method, path, r.status_code, r.text[:80])
 
 
+def test_the_installers_own_routes_answer_nobody_else(sx):
+    """An administrator (local channel) and an ordinary product user (remote channel) are refused there, each refusal is written down,
+    and none of them ends or reads the window from that side; without a session the answer is the remote channel's 401."""
+    opened = sx.open(diagnostics=True)
+    _created, maria = sx.ready("maria", "operator")
+    own = (("GET", "/support-window/session"), ("GET", "/support-window/technical"), ("POST", "/support-window/technical/check"),
+           ("POST", "/support-window/diagnostics"), ("POST", "/support-window/finish"))
+    for client, base in ((sx.admin, "/api/v1"), (maria, API)):
+        for method, path in own:
+            r = client.request(method, base + path)
+            assert r.status_code == 403 and r.json()["code"] == "support_window_only", (base, method, path, r.status_code, r.text[:120])
+    for method, path in own:
+        assert sx.remote().request(method, API + path).status_code == 401, (method, path)
+    rows = sx.rows("SELECT actor_user_id, reason, request_id FROM audit_log WHERE action = 'support.window.refused' AND decision = 'denied'")
+    assert len(rows) == 2 * len(own) and {r["reason"] for r in rows} == {"not_installer"} and all(r["request_id"] for r in rows)
+    assert sx.view()["open"]["id"] == opened["window"]["id"], "still open"
+
 def test_the_installer_cannot_extend_widen_or_make_anything_that_outlives_the_window(sx):
     opened, c = sx.installer()
     wid, uid = opened["window"]["id"], sx.uid()

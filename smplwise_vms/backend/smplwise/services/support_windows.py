@@ -633,7 +633,12 @@ def session_view(row: Any) -> dict[str, Any]:
 def own_row(conn: sqlite3.Connection, principal: Principal) -> sqlite3.Row:
     """The open window of the calling installer; anybody else (an administrator too) is refused - these routes are the window's own."""
     row = _row_of_user(conn, principal.user_id) if is_support_user(conn, principal.user_id) else None
-    if row is None:
+    if row is None:  # somebody else (an administrator too) tried the installer's own routes: refused, and written down
+        from ..audit import audit
+        from ..correlation_id import current
+
+        audit(conn, actor=principal, action="support.window.refused", decision="denied", resource_type="support_window", resource_id="*",
+              reason="not_installer", request_id=current())
         raise SupportWindowError(403, "support_window_only", t("support.scope"))
     if remaining(row) <= 0:
         raise SupportWindowError(403, "support_window_closed", t("support.closed"))
