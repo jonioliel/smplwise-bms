@@ -1,0 +1,92 @@
+/**
+ * TENANTS-PAGE-2690: the page's decisions, without the DOM (tests/unit-resident-2690.spec.ts runs them in Node): what a pasted code is,
+ * whether a typed number is worth sending, how a refusal is worded, which screen opens first, which language speaks.
+ */
+import type { BuildingFace, Failure, Me } from './api';
+import type { Key, Lang } from './text';
+
+/** Digits only, Arabic-Indic and Persian digits read as 0-9, at most `max` (a pasted WhatsApp message gives its code). */
+export function digitsOf(raw: string, max = 6): string {
+  let out = '';
+  for (const ch of raw) {
+    const c = ch.charCodeAt(0);
+    if (c >= 0x30 && c <= 0x39) out += ch;
+    else if (c >= 0x660 && c <= 0x669) out += String(c - 0x660);
+    else if (c >= 0x6f0 && c <= 0x6f9) out += String(c - 0x6f0);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+export function codeReady(value: string): boolean {
+  return /^\d{6}$/.test(value);
+}
+
+/** The shape people type (spaces, dashes, dots, brackets, + or 00, a local leading 0). The gate normalises and decides. */
+export function phoneLooksValid(raw: string): boolean {
+  const s = raw.trim();
+  if (!s || /[^0-9+\s().-]/.test(s)) return false;
+  let d = s.replace(/[\s().-]/g, '');
+  if (d.startsWith('+')) d = d.slice(1);
+  else if (d.startsWith('00')) d = d.slice(2);
+  else if (d.startsWith('0')) d = `972${d.slice(1)}`;
+  return /^[1-9]\d{7,14}$/.test(d);
+}
+
+export interface Worded { key: Key; vars?: Record<string, number> }
+
+/**
+ * A refusal of the pairing in words. A decoy (a number on no card) is answered by the gate exactly like a wrong code, so the page words
+ * both the same way - it cannot tell them apart and never tries (security design T1).
+ */
+export function pairRefusal(f: Failure): Worded {
+  if (f.offline) return { key: 'noConnection' };
+  if (f.status === 429) return { key: 'slowDown', vars: { min: Math.max(1, Math.ceil(f.retryAfter / 60)) } };
+  if (f.code === 'code_invalid') return f.attemptsLeft && f.attemptsLeft > 0 ? { key: 'codeWrong', vars: { n: f.attemptsLeft } } : { key: 'codeEnded' };
+  if (f.code === 'attempt_ended') return { key: 'codeEnded' };
+  if (f.code === 'device_limit') return { key: 'deviceLimit', vars: { n: f.limit ?? 2 } };
+  if (f.code === 'browser_off') return { key: 'browserOff' };
+  if (f.status === 404 || f.code === 'no_link') return { key: 'linkDead' };
+  if (f.status === 422) return { key: 'phoneInvalid' };
+  return { key: 'tryLater' };
+}
+
+type Exchange = 'ok' | 'signedOut' | 'pending' | 'offline' | 'down' | 'gone';
+
+/** What the session exchange said about this device. */
+export function exchangeOutcome(f: Failure | null): Exchange {
+  if (!f) return 'ok';
+  if (f.offline) return 'offline';
+  if (f.status === 401 || f.status === 422) return 'signedOut';
+  if (f.status === 403 && f.code === 'pending_approval') return 'pending';
+  if (f.status === 404) return 'gone';
+  return 'down';
+}
+
+type Boot = 'home' | 'first' | 'needLink' | 'approval' | 'savedOffline' | 'offline' | 'savedUpdating' | 'unavailable';
+
+/** The first screen: the device decides (a paired phone needs no link); the link only opens the first screen of a new pairing. */
+export function bootPlan(input: { exchange: Exchange; link: string | null; saved: boolean }): Boot {
+  switch (input.exchange) {
+    case 'ok':
+      return 'home';
+    case 'signedOut':
+      return input.link ? 'first' : 'needLink';
+    case 'pending':
+      return 'approval';
+    case 'offline':
+      return input.saved ? 'savedOffline' : 'offline';
+    case 'down':
+      return input.saved ? 'savedUpdating' : 'unavailable';
+    default:
+      return 'unavailable';
+  }
+}
+
+const asLang = (v: unknown): Lang | null => (v === 'he' || v === 'en' ? v : null);
+
+/** The resident's own choice, else the language of their card, else the building's, else the phone's first he / en, else Hebrew. */
+export function chooseLang(saved: Lang | null, me: Me | null, face: BuildingFace | null, nav: readonly string[]): Lang {
+  const fromNav = nav.map((l) => asLang(l.slice(0, 2).toLowerCase())).find((l) => l !== null) ?? null;
+  return asLang(saved) ?? asLang(me?.cards[0]?.lang) ?? asLang(face?.lang) ?? fromNav ?? 'he';
+}
