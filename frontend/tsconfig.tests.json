@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src", "tests", "vite.config.ts", "vite.public.config.ts", "playwright.config.ts", "playwright.*.config.ts"],
+  "include": ["src", "tests", "vite.config.ts", "vite.public.config.ts", "vite.resident.config.ts", "playwright.config.ts", "playwright.*.config.ts"],
   "exclude": ["tests/archive"]
 }
