@@ -162,7 +162,7 @@ export class ShiftDeliveryCard extends LitElement {
         <div class="tx"><b>${sh('dWho')}</b><span data-chosen>${chosenNames(d.recipients, cfg)}</span></div>
         <sw-button data-delivery-choose @click=${() => { this.sheet = 'people'; }}>${sh('dChoose')}</sw-button>
       </div>
-      <div class="srow wide">
+      <div class="srow">
         <div class="tx" aria-live="polite"><b>${sh('dTest')}</b>${this.testLine(d)}</div>
         <div class="ctl">
           <sw-button data-test-send="email" ?disabled=${!!this.testing || !d.email_ready || !d.me.email} @click=${() => void this.test('email')}>${sh('dTestMail')}</sw-button>

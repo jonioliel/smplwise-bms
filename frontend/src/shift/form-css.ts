@@ -15,4 +15,8 @@ export const shiftFormCss = css`
   .foot { display: flex; gap: var(--sw-s-2); justify-content: flex-end; align-items: center; padding-block-start: var(--sw-s-2); border-block-start: thin solid var(--sw-border); }
   .foot .msg { flex: 1; font-size: var(--sw-fs-sm); color: var(--sw-text-3); }
   .foot .err { color: var(--sw-danger-text); }
+  /* a short window (a tablet, a phone, a 1366x768 laptop): the rows sit closer, so a card ends above the fold (no scrolling) */
+  @media (max-height: 54em) {
+    .srow { padding-block: var(--sw-s-1); }
+  }
 `;
