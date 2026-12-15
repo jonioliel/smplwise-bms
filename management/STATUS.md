@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-14T17:17:26.063879+00:00
+Generated: 2026-12-14T21:20:40.664951+00:00
 
 Tasks: 957 | Requirements: 1073 | Tests: 1090 | Screens: 32
 
@@ -11,8 +11,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 9
 - BLOCKED: 27
-- DONE: 540
-- IN_PROGRESS: 10
+- DONE: 542
+- IN_PROGRESS: 8
 - REVIEW: 371
 
 ## Release scope counts
@@ -1004,11 +1004,11 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RECORDING-PROOF-2640](tasks/RECORDING-PROOF-2640.md) | V1 | REVIEW | Recording proof: a nightly check per camera (gaps, days kept against a target), a morning alert, a monthly certificate | — |
 | [RECORDING-CERT-2650](tasks/RECORDING-CERT-2650.md) | V1 | REVIEW | Recording proof stage 2: the signed monthly recording certificate per site (history, PDF, verification code and QR, automatic on the 1st) | RECORDING-PROOF-2640 |
 | [SITE-HANDOVER-2640](tasks/SITE-HANDOVER-2640.md) | V1 | REVIEW | Site handover report (one-click PDF) and equipment register (2.64 row) | — |
-| [RELEASE-2640-ALL](tasks/RELEASE-2640-ALL.md) | V1 | IN_PROGRESS | RELEASE-2640-ALL - the 2.64.0 release (2.63.2 plus HA-2701-READY, SETTINGS-SPLIT, RECORDING-PROOF, SITE-HANDOVER) | — |
+| [RELEASE-2640-ALL](tasks/RELEASE-2640-ALL.md) | V1 | DONE | RELEASE-2640-ALL - the 2.64.0 release (2.63.2 plus HA-2701-READY, SETTINGS-SPLIT, RECORDING-PROOF, SITE-HANDOVER) | — |
 | [ALARM-FOLLOWUPS-2641](tasks/ALARM-FOLLOWUPS-2641.md) | V1 | REVIEW | The incident pill covers nothing of the first row, the live event mode is out of the entry chunk, tokens for the procedure's px literals | ALARM-PROCEDURE-2660 |
 | [REPORTS-FLAKES-2641](tasks/REPORTS-FLAKES-2641.md) | V1 | REVIEW | The recording proof can be chosen in the monthly report, an English report on a Hebrew page is English, three tests that failed only in full gates | MONTHLY-REPORT-EMAIL-2650 |
 | [HANDOVER-FIX-2641](tasks/HANDOVER-FIX-2641.md) | V1 | REVIEW | Site handover report: readable Hebrew camera cards, no private names or hardware addresses, no false readiness findings, grouped open issues | SITE-HANDOVER-2640 |
 | [KIOSK-WALL-2641](tasks/KIOSK-WALL-2641.md) | V1 | REVIEW | The kiosk wall and the wall display make room on a device short of decoding, and a camera that was away comes back | WALL-PERF-2640 |
 | [RECORDER-DOWN-2641](tasks/RECORDER-DOWN-2641.md) | V1 | REVIEW | A recorder that is down is said to be down, by name: one verdict, checked live video, one alert, cameras not left online | — |
 | [PROOF-FIX-2641](tasks/PROOF-FIX-2641.md) | V1 | REVIEW | Recording proof: the strict check for cameras that record around the clock, one alert per cause, the first night, still filling | RECORDING-PROOF-2640, RECORDING-CERT-2650 |
-| [RELEASE-2641-ALL](tasks/RELEASE-2641-ALL.md) | V1 | IN_PROGRESS | RELEASE-2641-ALL - the 2.64.1 release (2.64.0 plus ALARM-FOLLOWUPS, REPORTS-FLAKES, HANDOVER-FIX, KIOSK-WALL, RECORDER-DOWN, PROOF-FIX) | — |
+| [RELEASE-2641-ALL](tasks/RELEASE-2641-ALL.md) | V1 | DONE | RELEASE-2641-ALL - the 2.64.1 release (2.64.0 plus ALARM-FOLLOWUPS, REPORTS-FLAKES, HANDOVER-FIX, KIOSK-WALL, RECORDER-DOWN, PROOF-FIX) | — |
