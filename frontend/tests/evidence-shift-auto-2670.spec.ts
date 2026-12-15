@@ -22,7 +22,10 @@ async function open(page: Page) {
   await settle(page);
 }
 const shot = (page: Page, name: string) => page.screenshot({ path: path.join(OUT, `${name}-${test.info().project.name}.png`) });
-/** How far each place that must not scroll overflows (px): the document, the shell's main, the card, the body of an open sheet - down and sideways. */
+/** How far each place that must not scroll overflows (px): the document, the card, the body of an open sheet - down and sideways - and how
+ * far the card reaches below the shell's main (`below`: content that only a scroll would show). The shell's main itself is not measured by
+ * its scroll height: on the security tabs the page frame (sw-page, min-height 100%) sits under the sub-tab strip, so main always has the
+ * strip's height (46 px) of EMPTY room to scroll - the same on this tab before the row and on the other security tabs; it holds no content. */
 async function expectNoScroll(page: Page, what: string) {
   const o = await page.evaluate(() => {
     const main = document.querySelector('sw-app')?.shadowRoot?.querySelector('main');
@@ -30,9 +33,11 @@ async function expectNoScroll(page: Page, what: string) {
     const down = (el: Element | null | undefined) => (el ? el.scrollHeight - el.clientHeight : 0);
     const side = (el: Element | null | undefined) => (el ? el.scrollWidth - el.clientWidth : 0);
     const sheet = (t: string) => c?.querySelector(t)?.shadowRoot?.querySelector('sw-sheet')?.shadowRoot?.querySelector('.body');
+    const cardEl = c?.querySelector('.card');
+    const below = cardEl && main ? Math.max(0, Math.ceil(cardEl.getBoundingClientRect().bottom - main.getBoundingClientRect().bottom)) : 0;
     return {
-      page: down(document.scrollingElement), main: down(main), card: down(c?.querySelector('.card')), people: down(sheet('shift-delivery-people')), result: down(sheet('shift-delivery-result')),
-      pageX: side(document.scrollingElement), cardX: side(c?.querySelector('.card')), peopleX: side(sheet('shift-delivery-people')), resultX: side(sheet('shift-delivery-result')), found: c ? 0 : 999,
+      page: down(document.scrollingElement), below, card: down(cardEl), people: down(sheet('shift-delivery-people')), result: down(sheet('shift-delivery-result')),
+      pageX: side(document.scrollingElement), mainX: side(main), cardX: side(cardEl), peopleX: side(sheet('shift-delivery-people')), resultX: side(sheet('shift-delivery-result')), found: c ? 0 : 999,
     };
   });
   expect(Math.max(...Object.values(o)), `${what} ${JSON.stringify(o)}`).toBeLessThanOrEqual(1);
