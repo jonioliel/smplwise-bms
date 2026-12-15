@@ -1359,7 +1359,7 @@ export const en = {
   'אזור זמן של האתר וה־NVR': 'Time zone of the site and the NVR',
   'IANA · חיפוש והקלטות מתורגמים לשעון הקיר של ה־NVR לפי הכלל הזה (כולל שעון קיץ)': 'IANA · search and recordings are converted to the NVR\'s wall clock by this rule (including daylight saving)',
   'שרת: רכיב תקשורת מהיר': 'Server: fast networking component',
-  'רכיבי התקשורת המהירים (uvloop ו־httptools) במקום הרגילים. כבוי (ברירת המחדל) יציב יותר. השינוי חל אחרי הפעלה מחדש של התוסף': 'The fast networking components (uvloop and httptools) instead of the standard ones. Off (the default) is more stable. The change applies after the add-on restarts',
+  'לולאת האירועים המהירה (uvloop) במקום הרגילה. מנתח ה־HTTP נשאר תמיד הרגיל. כבוי (ברירת המחדל) יציב יותר. השינוי חל אחרי הפעלה מחדש של התוסף': 'The fast event loop (uvloop) instead of the standard one. The HTTP parser is always the standard one. Off (the default) is more stable. The change applies after the add-on restarts',
   'התראה על שירות וידאו לא זמין': 'Alert when the video service is unavailable',
   'כמה זמן שירות הווידאו לא עונה לפני שמנהלי המערכת מקבלים התראה. הפסקה קצרה (הפעלה מחדש של השירות) לא שולחת התראה': 'How long the video service may not answer before system admins get an alert. A short break (a service restart) sends no alert',
   'אחרי {noticeAfterLabel}': 'After {noticeAfterLabel}',

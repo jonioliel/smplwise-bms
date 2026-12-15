@@ -45,7 +45,9 @@ from typing import Any, Callable
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY_PATH = ROOT / "management" / "upstream_watch.json"
 FIXTURES_DIR = ROOT / "smplwise_vms" / "backend" / "tests" / "fixtures" / "upstream_watch"
-USER_AGENT = "smplwise-upstream-watch/1.0 (read-only release check; contact: joni.oliel@gmail.com)"
+# HARDEN-2660: a generic client name, with no contact details and no product name (this script contacts public sites). A real
+# contact, if a site ever needs one, is for the owner to set, not for this code to carry.
+USER_AGENT = "release-feed-check/1.0 (automated)"
 
 GENERIC_KEYWORDS = ("breaking", "removed", "deprecat", "migration", "renamed", "no longer", "incompatible")
 KINDS = ("platform", "addon", "integration", "library", "vendor-api", "tool", "design-reference")
