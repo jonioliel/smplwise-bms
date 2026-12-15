@@ -609,20 +609,51 @@ def serialize(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, 
     return d
 
 
+LIST_MAX = 500  # rows one list read returns at most (the list's cap since stage 1; applied after the permission filter)
+
+
+def _readable(conn: sqlite3.Connection, principal: Principal, status: str) -> tuple[str, list[Any]] | None:
+    """INCIDENTS-SCOPE-LIMIT-2670: the list's permission filter as a clause of its statement. One authorize(events.read) per distinct
+    floor the incidents of `status` name, at target_of (the floor, else the installation) - the decisions of before, taken per target
+    instead of per row of a capped page. ("", []) = every one is readable (no clause: the statement of before); None = none is."""
+    one = "" if status == "all" else " WHERE status = ?"
+    floors: list[str] = []
+    null_ok = refused = False
+    for r in conn.execute(f"SELECT DISTINCT floor_id FROM incidents{one}", [] if status == "all" else [status]).fetchall():
+        if not authorize(conn, principal, "events.read", target_of(r)).allowed:
+            refused = True
+        elif r["floor_id"] is None:
+            null_ok = True
+        else:
+            floors.append(r["floor_id"])
+    if not refused:
+        return "", []
+    parts, args = [], []
+    if floors:
+        parts.append("floor_id IN (SELECT value FROM json_each(?))")  # one parameter, any number of floors
+        args.append(json.dumps(floors))
+    if null_ok:
+        parts.append("floor_id IS NULL")
+    return ("(" + " OR ".join(parts) + ")", args) if parts else None
+
+
 def visible(conn: sqlite3.Connection, principal: Principal, *, status: str = "all", limit: int = 50) -> list[sqlite3.Row]:
-    where, args = ("", []) if status == "all" else ("WHERE status = ?", [status])
-    rows = conn.execute(f"SELECT * FROM incidents {where} ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, opened_at DESC, rowid DESC LIMIT 500", args).fetchall()
-    out = []
-    cache: dict[tuple[str, str], bool] = {}
-    for r in rows:
-        t = target_of(r)
-        if t not in cache:
-            cache[t] = authorize(conn, principal, "events.read", t).allowed
-        if cache[t]:
-            out.append(r)
-            if len(out) >= limit:
-                break
-    return out
+    """The incidents this viewer may read (events.read at the incident's floor, else the installation), open first, newest first, at
+    most `limit` (at least one, at most LIST_MAX). INCIDENTS-SCOPE-LIMIT-2670: the permission filter is part of the statement, before
+    the cap. Before, the 500 newest rows were read first and filtered after, so a reader of one building behind 500 newer incidents of
+    another building got fewer of their own, or none (the summary, the closed list). A reader who may read every incident gets the
+    answer of before (no clause is added). One status orders by (opened_at, rowid) alone - the CASE term is constant there - which is
+    the order idx_incidents_status keeps, so the page stops at the limit instead of sorting every row of that status."""
+    scope = _readable(conn, principal, status)
+    if scope is None:
+        return []
+    where, args = ([], []) if status == "all" else (["status = ?"], [status])
+    if scope[0]:
+        where.append(scope[0])
+        args += scope[1]
+    order = "CASE status WHEN 'open' THEN 0 ELSE 1 END, opened_at DESC, rowid DESC" if status == "all" else "opened_at DESC, rowid DESC"
+    sql = f"SELECT * FROM incidents{' WHERE ' + ' AND '.join(where) if where else ''} ORDER BY {order} LIMIT ?"
+    return conn.execute(sql, [*args, max(1, min(int(limit), LIST_MAX))]).fetchall()
 
 
 SUMMARY_MAX = 500
