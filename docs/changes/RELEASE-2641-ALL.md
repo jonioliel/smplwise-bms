@@ -3,9 +3,10 @@
 Prepared on 2026-12-14. Branch `release/2641-all` (local `train/2641-all`, worktree `C:\cloude\wt-2640next`; `frontend\node_modules` is a
 junction, removed only with `cmd /c rmdir`), cut from the tag `v2.64.0` (`c03cca630`). Six rows, all merged. No row adds a
 migration (the last one stays `0239`), changes the bridge integration (0.10.12), `frontend/package.json` or the lock file. One full gate,
-started by the lead after step 2. No tag, `main` and `addon` untouched, no install, no site or device contact.
+passed (section 10). No install, no site or device contact.
 
-**State: ready for the full gate.** The UI is rebuilt from `95599c178` (release commit `30b93cec8`); `release_check.py` fails on the tag alone.
+**State: released on 2026-12-14** as `v2.64.1`. The gate passed at `b7f874d92`; after it only documents, the registry and the CHANGELOG changed. The UI is built
+from `95599c178` (release commit `30b93cec8`).
 
 ## 1. Contents
 
@@ -58,7 +59,7 @@ PROOF-FIX contains REPORTS-FLAKES (`a1e328fd2`), so that part is already here.
 
 ## 3. Version and CHANGELOG
 
-- 2.64.1 in the four places of the 2.64.0 bump (`1933bf491`). The section is written from the six final change notes, Hebrew and English. Dated 2026-12-17 (the lead's date). Row names are left out of the text.
+- 2.64.1 in the four places of the 2.64.0 bump (`1933bf491`). The section is written from the six final change notes, Hebrew and English. Dated 2026-12-14, the day it was published. Row names are left out of the text.
 - 2.64.0 is dated 2026-12-14, the day it was published; the file said 2026-12-12.
 - The "What's new" card reads the section: 16 items (6 improved, 10 fixed), each in both languages, nothing cut.
 
@@ -76,7 +77,8 @@ PROOF-FIX contains REPORTS-FLAKES (`a1e328fd2`), so that part is already here.
 ## 5. Registry
 
 New rows `ALARM-FOLLOWUPS-2641` (three requirements and tests), `REPORTS-FLAKES-2641`, `HANDOVER-FIX-2641`, `KIOSK-WALL-2641`,
-`RECORDER-DOWN-2641`, `PROOF-FIX-2641`: REVIEW with their merged head. `RELEASE-2641-ALL`: IN_PROGRESS. Every catalog record is NOT_RUN.
+`RECORDER-DOWN-2641`, `PROOF-FIX-2641`: REVIEW with their merged head. `RELEASE-2641-ALL` and
+`RELEASE-2640-ALL`: DONE, their catalog records PASS from the gate results. The catalog records of the six rows are NOT_RUN.
 `project_status.py --write` PASS (957 tasks, 1073 requirements). The rows of 2.64.0 keep their status.
 
 ## 6. Pre-check results
@@ -112,12 +114,12 @@ Every red has a known cause except E:
 - **E** `layout-alarm-procedure-worst-2660:134` (desktop he 412x915, mobile en 360x740): the checklist measured itself once more within 1.5 s after
   it had settled. The spec and the panel's logic are v2.64.0's (only size tokens changed). **The cause is not proven.** ALARM-FOLLOWUPS saw it once as well, under load,
   and 40 repeats on v2.64.0 passed. It is being examined in `pilot/TEXTS-FLAKES-2660`, whose first traces show the panel at 0x0 for a moment and measured again
-  when it has its size; that row has not concluded. It can appear in the gate.
+  when it has its size; that row has not concluded. It did not appear in the gate.
 - **F** `test_notify_channels` (rule alerts), in the last re-run: a fault of the test, as old as v2.64.0. It took the first inbox row, and two
   notifications of the same second stand there in random order. Forced, it fails on the v2.64.0 code at the same line. Fixed in `de9d5d537`; the file passes on the runner, also at `740586c0f`.
 
-NOT_RUN: the release gate, the whole backend suite, the whole evidence lane; `evidence-camera-card` and `evidence-nvrless-cameras-2412` (they need
-the fixture backend); the one-worker browser group on the tablet and phone projects; a real recorder, wall tablet or installation.
+Not in this pre-check, covered by the gate (section 10): the whole backend suite, the whole evidence lane, the specs that need the fixture backend.
+NOT_RUN: a real recorder, wall tablet or installation.
 
 ## 7. Decisions
 
@@ -139,3 +141,28 @@ the fixture backend); the one-worker browser group on the tablet and phone proje
 Each row reverts with its merge commit (`git revert -m 1 <merge>`) and its CHANGELOG lines by hand; after reverting ALARM-FOLLOWUPS or
 REPORTS-FLAKES the px baseline and, for the first, the entry budget are measured again. An installation goes back to 2.64.0 with the backup whose
 note reads "before upgrade 2.64.0 -> 2.64.1"; there is no migration to undo.
+
+## 10. Release gate
+
+**Gate 2641r1 - PASS** (2026-12-14, 20:03-23:18 local, 194 min), full tier at `b7f874d92` on the Linux runner, one attempt: 0 hard failures,
+0 test failures, nothing quarantined, backend lint 0 findings, the add-on image built.
+
+| lane | passed | skipped |
+|---|---|---|
+| backend | 49,981 | 34 |
+| browser, built UI | 30,178 | 10,905 |
+| browser, dev server | 1,191 | 186 |
+| browser, fixture backend | 323 | 173 |
+| visual matrix | 72 | 0 |
+| pixel | 526 | 89 |
+
+Five tests failed once and passed alone. Their cause was not examined before the release:
+
+- `evidence-fix-video-2570.spec.ts:173` (desktop, the schedules bulk bar); also flaky in the gates of 2.64.0
+- `evidence-media-screens.spec.ts:490` (desktop, the multimedia editor)
+- `layout-dd-first-paint.spec.ts:108` (desktop, tickets, placement 3)
+- `evidence-local-user-create-2438.spec.ts:204` (desktop, the page navigated during an evaluate)
+- `test_f3a_doorwin_dw03_295.py::test_four_hung_doors_do_not_hold_back_the_other_four`
+
+After the gate: three CHANGELOG lines were made exact (the report's `no_night` answer, the old proof alerts of a recorder that is down, its cameras
+in readiness and the emergency camera check), the date, this note and the registry. No file of the product or of the UI build.
