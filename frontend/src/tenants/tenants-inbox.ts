@@ -19,7 +19,7 @@ import { tenantsKind } from './shell';
 /** Rows of the inbox on one page, and messages of the conversation shown at once (control screens never scroll: both page). */
 const PAGE = 7;
 const MESSAGES = 5;
-const FILTERS: InquiryStateFilter[] = ['active', 'new', 'closed'];
+const FILTERS = ['active', 'new', 'closed'] as const;
 
 /**
  * TENANTS-INBOX-2690: the inquiries tab of Tenant Relations - the inbox of the committee and the management. The list holds only the

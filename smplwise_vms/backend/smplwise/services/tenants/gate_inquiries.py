@@ -39,6 +39,10 @@ LIST_MAX = 50
 PHOTO_BODY_MAX = image_intake.MAX_BYTES + 16 * 1024
 PHOTO_FIELDS = {"file": FieldRule(file=True, max_bytes=image_intake.MAX_BYTES), "client_request_id": FieldRule(file=False, max_bytes=64)}
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+# The feature name this router stands for in `/api/me` `features` (the residents' page shows its tab by it). gate_app.build_inner names a
+# router by zipping GATE_ROUTER_MODULES with gate_routers(), which skips modules not merged yet - so while gate_messages is absent this
+# router is named "messages". Reported to the gate row with the one-line fix: prefer this attribute when it is set.
+router.gate_feature = "inquiries"  # type: ignore[attr-defined]
 router.gate_rules = {  # type: ignore[attr-defined]
     ("POST", "/api/inquiries/photo"): {"kind": "photo", "body": "multipart", "max_body": PHOTO_BODY_MAX},
 }

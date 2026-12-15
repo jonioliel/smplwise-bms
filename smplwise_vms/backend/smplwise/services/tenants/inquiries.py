@@ -295,7 +295,7 @@ def to_ticket(v: Viewer, row: dict[str, Any], body: dict[str, Any], actor: activ
     if row["state"] == "new":
         conn.execute("UPDATE tenant_inquiries SET state = 'open' WHERE id = ? AND state = 'new'", (row["id"],))
     activity.record(conn, action="inquiry.to_ticket", actor=actor, card_id=row["card_id"], unit_id=row["unit_id"], building_id=row["building_id"],
-                    detail={"inquiry": row["id"], "ticket": result.ticket_id, "number": int(result.number)})
+                    detail={"inquiry": row["id"], "ticket": result.ticket_id})  # the ticket id only: the activity log takes no numbers
     return int(result.number)
 
 
