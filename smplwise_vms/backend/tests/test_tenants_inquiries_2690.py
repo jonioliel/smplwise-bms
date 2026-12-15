@@ -16,7 +16,7 @@ import json
 import pytest
 from PIL import Image
 
-from tenants_gate_world import API, PHONE_A, PHONE_B, PHONE_C, PREFIX, build_gate, crid, net, set_switch
+from tenants_gate_world import API, PHONE_A, PHONE_B, PREFIX, build_gate, crid, net, set_switch
 
 IN = f"{API}/tenants/inquiries"
 CANNED = f"{API}/tenants/inquiry-replies"
