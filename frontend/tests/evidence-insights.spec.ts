@@ -427,7 +427,9 @@ test('PROOF-FIX-2641: partly checked nights, unknown nights and a recorder still
 });
 
 // REPORTS-SCOPE-2660: the recording proof's figure takes a free place only, after every other figure (insights/model.ts reportFigures, at most
-// four): a building whose other sections measured nothing this month, so the summary has room for it
+// four): a building whose other sections measured nothing this month, so the summary has room for it. On this screen the summary's figures
+// are the KPI row above the report (screens/infra-report.ts kpiRow: [data-kpis] [data-kpi=<id>]), not a section of [data-report-doc]
+const recordingFigure = (page: Page) => page.locator('[data-kpis] [data-kpi="recording"]');
 const ROOM_FOR_RECORDING = ['energy', 'tickets', 'doors', 'temperature', 'elevators', 'generator', 'cameras', 'water', 'incidents', 'uptime', 'costs']
   .map((section) => ({ section, reason: 'no_data' }));
 
@@ -438,7 +440,7 @@ test('REPORTS-SCOPE-2660: cameras not shown are said in one sentence and on the 
   await page.goto(url('/tickets/reports/building'));
   const doc = page.locator('[data-report-doc]');
   const sec = doc.locator('[data-sec="recording"]');
-  const fig = doc.locator('[data-fig="recording"]');
+  const fig = recordingFigure(page);
   await expect(sec.locator('[data-rec-note="hidden"]')).toHaveText('מצלמות שלא מוצגות כאן (אין הרשאה): 2. כל המספרים בסעיף הם של המצלמות המוצגות בלבד.');
   await expect(sec.locator('[data-rec-clean]')).toHaveText('כל המצלמות המוצגות הוקלטו בלי חורים ונשמרו לפי היעד בכל לילות החודש.');
   await expect(fig).toBeVisible();
@@ -460,7 +462,7 @@ test('REPORTS-SCOPE-2660: a reader without a deny reads the section as before', 
   const sec = doc.locator('[data-sec="recording"]');
   await expect(sec.locator('[data-rec-clean]')).toHaveText('כל המצלמות הוקלטו בלי חורים ונשמרו לפי היעד בכל לילות החודש.');
   await expect(sec.locator('[data-rec-note="hidden"]')).toHaveCount(0);
-  const fig = doc.locator('[data-fig="recording"]');
+  const fig = recordingFigure(page);
   await expect(fig).toBeVisible();
   await expect(fig).toContainText('מצלמות 3');
   await expect(fig).not.toContainText('מצלמות שלא מוצגות');
