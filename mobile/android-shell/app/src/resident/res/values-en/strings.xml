@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The residents' app, English. -->
+<resources>
+    <string name="resident_app_name">My Building</string>
+    <string name="retry">Try again</string>
+    <string name="cancel">Cancel</string>
+    <string name="need_link_title">The building\'s link is missing</string>
+    <string name="need_link">Open the link the management sent on WhatsApp, or scan the code in the lobby, and choose \"Open the app\".</string>
+    <string name="switch_site_title">Move to another site?</string>
+    <string name="switch_site_message">This link belongs to the site %1$s. Moving disconnects this phone from the current site; afterwards you sign in again with your phone number and a WhatsApp code.</string>
+    <string name="switch_site">Move</string>
+    <string name="webview_outdated">This phone\'s display component (Android System WebView) is too old for the app. Update it from Google Play and try again.</string>
+    <string name="no_app_for_link">No app on this phone can open the link.</string>
+    <string name="error_offline_title">No internet connection</string>
+    <string name="error_offline">The phone is not connected. Check Wi-Fi or mobile data and try again.</string>
+    <string name="error_not_found_title">The building\'s page was not found</string>
+    <string name="error_not_found">The service may be switched off on the site, or the link is old. Try again later, or ask the management for a new link.</string>
+    <string name="error_timeout_title">The site does not answer</string>
+    <string name="error_timeout">No answer from the site. The connection may be slow. Try again in a moment.</string>
+    <string name="error_tls_title">The connection is not secure</string>
+    <string name="error_tls">The site\'s security certificate is not valid, so the connection was blocked. Contact the building\'s management.</string>
+    <string name="error_server_title">The site is not available right now</string>
+    <string name="error_server">The site answers with an error. Try again in a few minutes.</string>
+    <string name="error_other_title">The page cannot be opened</string>
+    <string name="error_other">Something went wrong while loading. Try again.</string>
+    <string name="update_downloading">Downloading the new version…</string>
+    <string name="update_refused">The update was not installed: the file received did not pass the app\'s check.</string>
+    <string name="update_failed">The update could not be downloaded. Try again later.</string>
+    <string name="update_allow">To update, allow the app to install updates (once) and tap the update again.</string>
+</resources>

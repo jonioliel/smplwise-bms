@@ -2,7 +2,7 @@
 
 Run from the repository root with the project venv:  <venv-python> mobile/android-shell/tools/make_icons.py
 Deterministic (Pillow only); re-run after the PWA icons change and commit the PNGs under
-mobile/android-shell/app/src/main/res/. Adapted from the Trusted Web Activity branch's android/tools/make_icons.py; the
+mobile/android-shell/app/src/operator/res/ (the operator flavor; TENANTS-ANDROID-2690). Adapted from the Trusted Web Activity branch's android/tools/make_icons.py; the
 shell needs no splash PNG (the Android 12 splash API draws the adaptive foreground) and no notification icon.
 
 - mipmap-*/ic_launcher.png         legacy square icon (API < 26), from arx-512.png (the rounded tile)
@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[3]
 ICONS = ROOT / "frontend" / "public" / "icons"
-RES = ROOT / "mobile" / "android-shell" / "app" / "src" / "main" / "res"
+RES = ROOT / "mobile" / "android-shell" / "app" / "src" / "operator" / "res"
 DENSITIES = {"mdpi": 1.0, "hdpi": 1.5, "xhdpi": 2.0, "xxhdpi": 3.0, "xxxhdpi": 4.0}
 
 

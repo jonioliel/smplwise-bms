@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The residents' app, Hebrew (the default). The page itself words everything else; these are only the app's own screens. -->
+<resources>
+    <!-- the neutral name (decision Q13); a branded build passes -PresidentAppName=... instead -->
+    <string name="resident_app_name">הבניין שלי</string>
+    <string name="retry">נסו שוב</string>
+    <string name="cancel">ביטול</string>
+    <string name="need_link_title">חסר הקישור של הבניין</string>
+    <string name="need_link">פתחו את הקישור שההנהלה שלחה בוואטסאפ, או סרקו את הקוד שבלובי, ובחרו \"פתיחת האפליקציה\".</string>
+    <string name="switch_site_title">לעבור לאתר אחר?</string>
+    <string name="switch_site_message">הקישור שייך לאתר %1$s. המעבר מנתק את הטלפון מהאתר הנוכחי, ואחריו מתחברים שוב עם מספר הטלפון וקוד בוואטסאפ.</string>
+    <string name="switch_site">מעבר</string>
+    <string name="webview_outdated">רכיב התצוגה של הטלפון (Android System WebView) ישן מדי לאפליקציה. עדכנו אותו מחנות Google Play ונסו שוב.</string>
+    <string name="no_app_for_link">אין בטלפון אפליקציה שיכולה לפתוח את הקישור.</string>
+    <string name="error_offline_title">אין חיבור לאינטרנט</string>
+    <string name="error_offline">הטלפון לא מחובר לרשת. בדקו Wi-Fi או נתונים סלולריים ונסו שוב.</string>
+    <string name="error_not_found_title">הדף של הבניין לא נמצא</string>
+    <string name="error_not_found">ייתכן שהשירות כבוי באתר או שהקישור ישן. נסו שוב מאוחר יותר, או בקשו מההנהלה קישור חדש.</string>
+    <string name="error_timeout_title">האתר לא עונה</string>
+    <string name="error_timeout">לא התקבלה תשובה מהאתר. ייתכן שהחיבור איטי. נסו שוב בעוד רגע.</string>
+    <string name="error_tls_title">החיבור אינו מאובטח</string>
+    <string name="error_tls">אישור האבטחה של האתר אינו תקין, ולכן החיבור נחסם. פנו להנהלת הבניין.</string>
+    <string name="error_server_title">האתר אינו זמין כרגע</string>
+    <string name="error_server">האתר מחזיר שגיאה. נסו שוב בעוד כמה דקות.</string>
+    <string name="error_other_title">לא ניתן לפתוח את הדף</string>
+    <string name="error_other">משהו השתבש בטעינה. נסו שוב.</string>
+    <string name="update_downloading">מורידים את הגרסה החדשה…</string>
+    <string name="update_refused">העדכון לא הותקן: הקובץ שהתקבל לא עבר את הבדיקה של האפליקציה.</string>
+    <string name="update_failed">העדכון לא הורד. נסו שוב מאוחר יותר.</string>
+    <string name="update_allow">כדי לעדכן, אשרו לאפליקציה להתקין עדכונים (פעם אחת) ולחצו שוב על העדכון.</string>
+</resources>
