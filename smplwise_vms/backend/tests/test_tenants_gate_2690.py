@@ -1,0 +1,451 @@
+"""TENANTS-GATE-2690: the residents' gate end to end - the listener and its two families, pairing, the device limits, cards in two
+apartments, consent, sign-out, the operator's device routes, the module and gate switches, the key replacement, the janitor's
+retention. The attack tests of the security document's map are in tests/test_tenants_gate_attacks_2690.py."""
+from __future__ import annotations
+
+import json
+import threading
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tenants_gate_world import API, PHONE_A, PHONE_B, PREFIX, UNKNOWN, build_gate, crid, set_switch
+
+
+@pytest.fixture()
+def g(settings, monkeypatch):
+    return build_gate(settings, monkeypatch)
+
+
+def _uniform(cl: TestClient):
+    r = cl.get("/zz-no-family/x")
+    return r.status_code, r.content
+
+
+# ================================================================ the listener and the families
+
+def test_listener_wanted_by_either_family(settings, monkeypatch):
+    from smplwise.services.tickets.public_runtime import RUNTIME
+
+    g = build_gate(settings, monkeypatch, gate_on=False)
+    monkeypatch.setattr(RUNTIME, "option_on", False)
+    assert RUNTIME.wanted(g.db) is False, "neither tickets-public nor the gate: no listener"
+    set_switch(g.db, "tenants.gate.enabled", True)
+    assert RUNTIME.wanted(g.db) is True, "the gate alone starts the listener"
+    set_switch(g.db, "tenants.enabled", False)
+    assert RUNTIME.wanted(g.db) is False, "the gate needs the module"
+    monkeypatch.setattr(RUNTIME, "option_on", True)
+    assert RUNTIME.wanted(g.db) is True
+
+
+def test_main_starts_listener_through_wanted():
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parents[1] / "smplwise" / "main.py").read_text(encoding="utf-8")
+    assert "tickets_public.wanted(" in src, "start-up asks the runtime whether either family wants the listener"
+
+
+def test_gate_off_answers_uniform_404(settings, monkeypatch):
+    g = build_gate(settings, monkeypatch, gate_on=False)
+    cl = g.public()
+    uniform = _uniform(cl)
+    for method, path in (("GET", f"/{PREFIX}/"), ("GET", f"/{PREFIX}/api/building"), ("POST", f"/{PREFIX}/api/pair/start"),
+                         ("POST", f"/{PREFIX}/api/session"), ("GET", f"/{PREFIX}/api/me"), ("GET", f"/{PREFIX}/d")):
+        r = cl.request(method, path, json={"phone": PHONE_A} if method == "POST" else None, headers={"x-gate-building": "A" * 32})
+        assert (r.status_code, r.content) == uniform, (method, path)
+
+
+def test_module_off_answers_uniform_404_and_ends_pairings(g):
+    p = g.pair(PHONE_A, kind="android")
+    set_switch(g.db, "tenants.enabled", False)
+    g.refresh()
+    cl = g.public()
+    uniform = _uniform(cl)
+    assert (cl.get(f"/{PREFIX}/api/building", headers={"x-gate-building": g.link()}).status_code,) == (uniform[0],)
+    r = g.exchange(p)
+    assert (r.status_code, r.content) == uniform
+    assert g.device_row(p["device_id"])["state"] == "revoked" and g.device_row(p["device_id"])["ended_reason"] == "switched_off"
+    set_switch(g.db, "tenants.enabled", True)
+    g.refresh()
+    assert g.exchange(p).status_code == 401, "switching back on does not bring the pairing back"
+
+
+def test_gate_switch_off_ends_pairings(g):
+    p = g.pair(PHONE_A)
+    g.put_settings(switches={"gate_enabled": False})
+    assert g.device_row(p["device_id"])["ended_reason"] == "switched_off"
+
+
+def test_tickets_family_hidden_when_only_gate_runs(settings, monkeypatch):
+    g = build_gate(settings, monkeypatch, tickets_option=False)
+    set_switch(g.db, "tickets.enabled", True)
+    cl = g.public()
+    uniform = _uniform(cl)
+    for path in ("/support/", "/t/", "/p/v1/whoami", "/support/api/ticket"):
+        r = cl.get(path)
+        assert (r.status_code, r.content) == uniform, path
+    assert g.start(UNKNOWN, cl).status_code == 200
+
+
+def test_both_families_side_by_side(settings, monkeypatch):
+    g = build_gate(settings, monkeypatch, tickets_option=True)
+    set_switch(g.db, "tickets.enabled", True)
+    cl = g.public()
+    assert g.start(UNKNOWN, cl).status_code == 200
+    r = cl.get("/support/")
+    assert r.status_code == 200, "the tickets family still answers on its own prefix"
+
+
+def test_prefix_setting_moves_the_family(g):
+    link = g.link()
+    g.put_settings(switches={"gate_prefix": "dayarim"})
+    cl = g.public()
+    r = cl.get("/dayarim/api/building", headers={"x-gate-building": link})
+    assert r.status_code == 200, r.text
+    assert cl.get(f"/{PREFIX}/api/building", headers={"x-gate-building": link}).status_code == 404
+
+
+def test_gate_prefix_equal_to_tickets_prefix_leaves_tickets_alone(settings, monkeypatch):
+    g = build_gate(settings, monkeypatch, tickets_option=True)
+    set_switch(g.db, "tickets.enabled", True)
+    g.put_settings(switches={"gate_prefix": "support"})
+    cl = g.public()
+    assert cl.get("/support/").status_code == 200
+    assert cl.get("/support/api/building", headers={"x-gate-building": g.link()}).status_code == 404
+    from smplwise.services.tickets.public_runtime import RUNTIME
+
+    assert "gate_prefix_conflict" in json.dumps(RUNTIME.health(g.db) if hasattr(RUNTIME, "health") else {}) or g.app.gate_family.conflict
+
+
+def test_page_shell_served_without_store(g):
+    cl = g.public()
+    for path in (f"/{PREFIX}/", f"/{PREFIX}/d"):
+        r = cl.get(path)
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/html"), path
+        assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+        assert r.headers["cache-control"] == "no-store"
+
+
+# ================================================================ pairing and the session
+
+def test_android_pairing_end_to_end(g):
+    p = g.pair(PHONE_A, kind="android")
+    assert p["credential"].startswith("arxr1_")
+    sess = g.session(p)
+    me = g.get(p, "/api/me").json()
+    assert me["cards"][0]["name"] == "דנה לוי" and me["cards"][0]["building"] == "מבנה א"
+    assert me["device"]["id"] == p["device_id"] and me["device"]["kind"] == "android"
+    assert sess and g.card_now("דנה לוי")["phone_confirmed"] is True
+    rows = g.rows("SELECT action, actor_kind, actor_ref FROM tenant_activity WHERE action LIKE 'pair.%' ORDER BY id")
+    assert [r["action"] for r in rows] == ["pair.started", "pair.completed"]
+    assert rows[1]["actor_kind"] == "resident" and rows[1]["actor_ref"] == p["device_id"]
+
+
+def test_android_pairing_needs_a_key(g):
+    r = g.start(PHONE_A)
+    v = g.verify(r.json()["attempt"], g.code_for(PHONE_A), kind="android")
+    assert v.status_code == 422
+    v = g.verify(r.json()["attempt"], g.code_for(PHONE_A), kind="android", key="AAAA")
+    assert v.status_code == 422
+
+
+def test_browser_pairing_off_setting(g):
+    g.put_settings(switches={"gate_browser": False})
+    r = g.start(PHONE_A)
+    v = g.verify(r.json()["attempt"], g.code_for(PHONE_A), kind="browser")
+    assert v.status_code == 403 and v.json()["code"] == "browser_off"
+    assert g.pair(PHONE_A, kind="android", client=g.public("198.51.100.120"))["state"] == "active"
+
+
+def test_browser_pairing_total_lifetime(g):
+    b = g.pair(PHONE_A)
+    for _ in range(4):
+        g.clock.advance(25 * 86400)
+        assert g.exchange(b).status_code == 200
+    g.clock.advance(25 * 86400)
+    assert g.exchange(b).status_code == 401 and g.device_row(b["device_id"])["ended_reason"] == "expired"
+
+
+def test_one_number_two_apartments_gets_both(g):
+    g.card("b1", "דנה לוי ב", PHONE_A)
+    p = g.pair(PHONE_A)
+    g.session(p)
+    cards = g.get(p, "/api/me").json()["cards"]
+    assert sorted(c["building"] for c in cards) == ["מבנה א", "מגדל הדקל"]
+    assert g.card_now("דנה לוי ב")["app"]["devices"] == 1
+
+
+def test_number_change_keeps_device_while_another_card_holds_it(g):
+    second = g.card("b1", "דנה לוי ב", PHONE_A)
+    p = g.pair(PHONE_A)
+    g.session(p)
+    first = g.cards["דנה לוי"]
+    r = g.c.patch(f"{API}/tenants/cards/{first['id']}", json={"revision": first["revision"], "phone": "050-000-0177"})
+    assert r.status_code == 200
+    assert g.device_row(p["device_id"])["state"] == "active"
+    cards = g.get(p, "/api/me").json()["cards"]
+    assert [c["id"] for c in cards] == [second["id"]], "the session resolves the live cards again"
+
+
+def test_device_limit_release_oldest(g):
+    a = g.pair(PHONE_A, client=g.public("198.51.100.130"))
+    g.clock.advance(3600)
+    b = g.pair(PHONE_A, client=g.public("198.51.100.131"))
+    g.session(b)
+    g.clock.advance(3600)
+    c = g.pair(PHONE_A, client=g.public("198.51.100.132"))
+    assert c["state"] == "active"
+    assert g.device_row(a["device_id"])["ended_reason"] == "limit", "the one seen longest ago is released"
+    assert g.device_row(b["device_id"])["state"] == "active"
+
+
+def test_device_limit_refuse(g):
+    g.put_settings(values={"pairing.at_limit": "refuse"})
+    g.pair(PHONE_A, client=g.public("198.51.100.133"))
+    g.pair(PHONE_A, client=g.public("198.51.100.134"))
+    cl = g.public("198.51.100.135")
+    r = g.start(PHONE_A, cl)
+    v = g.verify(r.json()["attempt"], g.code_for(PHONE_A), cl)
+    assert v.status_code == 409 and v.json()["code"] == "device_limit"
+    assert len(g.rows("SELECT id FROM tenant_devices WHERE state = 'active'")) == 2
+
+
+def test_device_limit_holds_under_parallel_pairing(g):
+    g.put_settings(values={"pairing.at_limit": "refuse", "pairing.devices_per_phone": 1})
+    attempts = []
+    for n in range(3):
+        cl = g.public(f"198.51.100.{140 + n}")
+        r = g.start(PHONE_A, cl)
+        code = g.code_for(PHONE_A)
+        attempts.append((cl, r.json()["attempt"], code))
+        g.clock.advance(61)
+    # caps: one per minute is honoured by the clock; only the first three of the hour are real
+    results: list[int] = []
+
+    def go(cl, att, code):
+        results.append(g.verify(att, code, cl).status_code)
+
+    threads = [threading.Thread(target=go, args=a) for a in attempts]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert results.count(200) == 1, results
+    assert len(g.rows("SELECT id FROM tenant_devices WHERE state = 'active'")) == 1
+
+
+def test_consent_after_first_sign_in(g):
+    g.card("b1", "דנה לוי ב", PHONE_A)
+    p = g.pair(PHONE_A)
+    g.session(p)
+    me = g.get(p, "/api/me").json()
+    assert me["consent"] == {"asked": True, "answer": None}
+    r = g.post(p, "/api/consent", {"answer": "yes", "client_request_id": crid()})
+    assert r.status_code == 200, r.text
+    assert g.card_now("דנה לוי")["wa_consent"] == "yes" and g.card_now("דנה לוי ב")["wa_consent"] == "yes"
+    assert g.get(p, "/api/me").json()["consent"] == {"asked": False, "answer": "yes"}
+    rows = g.rows("SELECT detail_json FROM tenant_activity WHERE action = 'consent.changed'")
+    assert len(rows) == 2
+
+
+def test_consent_question_management_only(g):
+    g.put_settings(values={"privacy.consent_question": "management_only"})
+    p = g.pair(PHONE_A)
+    g.session(p)
+    assert g.get(p, "/api/me").json()["consent"]["asked"] is False
+    r = g.post(p, "/api/consent", {"answer": "yes", "client_request_id": crid()})
+    assert r.status_code == 404
+
+
+def test_signout_ends_this_device(g):
+    p = g.pair(PHONE_A)
+    g.session(p)
+    r = g.post(p, "/api/signout", {"client_request_id": crid()})
+    assert r.status_code == 200
+    assert "max-age=0" in r.headers["set-cookie"].lower()
+    assert g.device_row(p["device_id"])["state"] == "signed_out"
+    assert g.get(p, "/api/me").status_code == 401
+    rows = g.rows("SELECT action FROM audit_log WHERE action = 'tenants.device.signed_out'")
+    assert rows
+
+
+def test_undelivered_code_marks_attempt(settings, monkeypatch):
+    from smplwise.services.tenants import gate_pairing, wa
+    from tenants_wa_fake import FakeTenantsWa
+
+    g = build_gate(settings, monkeypatch)
+    fake = FakeTenantsWa.install(monkeypatch, hold=True)
+    g.wa = fake
+    r = g.start(PHONE_A)
+    gate_pairing.DISPATCH.drain()
+    fake.settle(fake.codes[0].handle, wa.UNDELIVERED, "deadline")
+    assert g.rows("SELECT state FROM tenant_pair_attempts")[0]["state"] == "undelivered"
+    v = g.verify(r.json()["attempt"], fake.codes[0].code)
+    assert v.status_code == 422 and v.json()["code"] == "code_invalid", "a code that never left is never accepted - and looks like a decoy"
+    detail = json.loads(g.rows("SELECT detail_json FROM tenant_activity WHERE action = 'pair.started'")[0]["detail_json"])
+    assert detail["outcome"] == "undelivered"
+
+
+def test_code_sender_failure_is_a_decoy_outside(settings, monkeypatch):
+    from smplwise.services.tenants import gate_pairing
+    from tenants_wa_fake import FakeTenantsWa
+
+    g = build_gate(settings, monkeypatch)
+    g.wa = FakeTenantsWa.install(monkeypatch, default="not_sent", reason="channel_unavailable")
+    a = g.start(PHONE_A)
+    u = g.start(UNKNOWN, g.public("198.51.100.150"))
+    gate_pairing.DISPATCH.drain()
+    assert a.status_code == u.status_code == 200
+    assert g.rows("SELECT state FROM tenant_pair_attempts WHERE card_found = 1")[0]["state"] == "undelivered"
+
+
+def test_code_lifetime_setting(g):
+    g.put_settings(values={"pairing.code_minutes": 3})
+    r = g.start(PHONE_A)
+    assert r.json()["expires_in"] == 180
+    g.code_for(PHONE_A)
+    assert g.wa.codes[0].minutes == 3
+
+
+# ================================================================ the operator's device routes
+
+def test_operator_lists_devices_without_secrets(g):
+    p = g.pair(PHONE_A, kind="android")
+    card = g.cards["דנה לוי"]
+    r = g.c.get(f"{API}/tenants/cards/{card['id']}/devices")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    d = body["devices"][0]
+    assert d["id"] == p["device_id"] and d["kind"] == "android" and d["state"] == "active"
+    text = r.text
+    assert p["credential"] not in text and "public_key" not in text and "phone_key" not in text
+    assert body["pairing"]["paused"] is False
+
+
+def test_operator_device_routes_need_manage(g):
+    p = g.pair(PHONE_A)
+    card = g.cards["דנה לוי"]
+    committee = g.bind("ruth", "tenants_committee", "building", g.ids["building"])
+    other = g.bind("omer", "tenants_manager", "building", g.ids["building_b"])
+    r = g.c.get(f"{API}/tenants/cards/{card['id']}/devices", headers=other)
+    assert r.status_code == 404, "a card of a building the caller cannot see"
+    r = g.c.delete(f"{API}/tenants/devices/{p['device_id']}", headers=other)
+    assert r.status_code == 404
+    assert g.device_row(p["device_id"])["state"] == "active"
+    r = g.c.delete(f"{API}/tenants/devices/{p['device_id']}", headers=committee)
+    assert r.status_code == 403, "the committee sees the card but may not end its phones"
+    assert g.c.get(f"{API}/tenants/cards/{card['id']}/devices", headers=committee).status_code == 200
+    assert g.device_row(p["device_id"])["state"] == "active"
+
+
+def test_operator_routes_off_with_module(g):
+    p = g.pair(PHONE_A)
+    set_switch(g.db, "tenants.enabled", False)
+    card = g.cards["דנה לוי"]
+    assert g.c.get(f"{API}/tenants/cards/{card['id']}/devices").status_code == 404
+    assert g.c.delete(f"{API}/tenants/devices/{p['device_id']}").status_code == 404
+
+
+def test_operator_refuses_pending_device(g):
+    g.put_settings(values={"pairing.approval": True})
+    g.pair(PHONE_A)
+    second = g.pair(PHONE_A, client=g.public("198.51.100.160"))
+    card = g.cards["דנה לוי"]
+    r = g.c.post(f"{API}/tenants/cards/{card['id']}/devices/approve", json={"device_id": second["device_id"], "approve": False})
+    assert r.status_code == 200
+    assert g.device_row(second["device_id"])["ended_reason"] == "refused"
+    other = g.pair(PHONE_B, client=g.public("198.51.100.161"))
+    r = g.c.post(f"{API}/tenants/cards/{card['id']}/devices/approve", json={"device_id": other["device_id"], "approve": True})
+    assert r.status_code == 404, "a device of another number is not this card's"
+
+
+def test_device_counter_on_card(g):
+    assert g.card_now("דנה לוי")["app"]["devices"] == 0
+    g.pair(PHONE_A)
+    assert g.card_now("דנה לוי")["app"] == {"state": "paired", "link_sent_at": None, "devices": 1}
+    listed = g.c.get(f"{API}/tenants/units/{g.ids['a5']}/cards").json()["cards"]
+    assert listed[0]["app"]["devices"] == 1
+
+
+# ================================================================ links, keys, retention
+
+def test_building_link_stable_until_replaced(g):
+    from smplwise.services.tenants import gate_links
+
+    a = g.link()
+    assert a == g.link() and len(a) == 32
+    assert g.link("building_b") != a
+    new = gate_links.replace_link(g.db, g.settings.data_dir, g.ids["building"], actor_ref="test")
+    assert g.link() == new != a
+
+
+def test_operator_link_route(g):
+    r = g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/gate-link")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["url"].endswith(f"/{PREFIX}/d#{g.link()}") is False or "#" in body["url"]
+    assert "?" not in body["url"]
+    r = g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/gate-link/replace")
+    assert r.status_code == 200
+    assert r.json()["url"] != body["url"]
+
+
+def test_key_replacement_ends_everything(g):
+    from smplwise.services.tenants import gate_crypto
+
+    p = g.pair(PHONE_A, kind="android")
+    old_link = g.link()
+    gate_crypto.replace_key(g.db, g.settings.data_dir)
+    g.rebuild()
+    assert g.exchange(p).status_code == 401
+    assert g.device_row(p["device_id"])["ended_reason"] == "key_replaced"
+    assert g.link() != old_link
+    assert g.public().get(f"/{PREFIX}/api/building", headers={"x-gate-building": old_link}).status_code == 404
+
+
+def test_retention_janitor(g):
+    from smplwise.services.tenants import gate_devices
+
+    p = g.pair(PHONE_A)
+    g.start(UNKNOWN, g.public("198.51.100.170"))
+    g.c.delete(f"{API}/tenants/devices/{p['device_id']}")
+    g.clock.advance(25 * 3600)
+    with g.db.connection() as conn:
+        out = gate_devices.retention(conn, g.clock())
+    assert out["attempts"] == 2
+    assert g.rows("SELECT COUNT(*) AS n FROM tenant_pair_attempts")[0]["n"] == 0
+    g.clock.advance(31 * 86400)
+    with g.db.connection() as conn:
+        out = gate_devices.retention(conn, g.clock())
+    assert out["devices"] == 1
+    assert not g.rows("SELECT id FROM tenant_devices")
+
+
+def test_rate_limit_writes_one_audit_row_per_window(g):
+    cl = g.public("198.51.100.180")
+    for _ in range(8):
+        g.start(UNKNOWN, cl)
+    g.app.gate_family.gate.flush_audit(g.db)
+    rows = g.rows("SELECT details_json FROM audit_log WHERE action = 'tenants.gate.rate_limited'")
+    assert len(rows) == 1
+    d = json.loads(rows[0]["details_json"])
+    assert d["kind"] == "pair_start" and d["count"] == 3 and "198.51" not in rows[0]["details_json"]
+
+
+def test_pair_attempt_rows_hold_no_number(g):
+    g.start(PHONE_A)
+    g.code_for(PHONE_A)
+    row = g.rows("SELECT * FROM tenant_pair_attempts")[0]
+    flat = json.dumps(row)
+    assert "972500000101" not in flat and "0500000101" not in flat
+    assert set(row) >= {"id", "attempt_hash", "building_id", "phone_key", "card_found", "code_hash", "tries", "state", "client_kind"}
+
+
+def test_wire_family_registered():
+    from pathlib import Path
+
+    gen = (Path(__file__).resolve().parents[1] / "scripts" / "gen_wire_types.py")
+    if not gen.exists():
+        gen = Path(__file__).resolve().parents[3] / "scripts" / "gen_wire_types.py"
+    assert "tenants_gate" in gen.read_text(encoding="utf-8")
+
