@@ -3,7 +3,8 @@
  *
  *  - the core's card routes (routers/tenants.py, TENANTS-CORE-2690): one card, create / edit / move / remove, the logged reveal of one
  *    number (the summary, the building picture and a unit's cards are the core's own calls, api/tenants.ts);
- *  - this row's two reads (routers/tenants_residents.py): the residents picture of a building and the paged, filtered card list;
+ *  - this row's two reads (routers/tenants_residents.py): the residents picture of a building and the paged, filtered card list (a POST
+ *    with the filters in its body: the search text - a name or a phone number - is never part of an address, which logs keep);
  *  - the PAIRED PHONES of a card - the plug point for TENANTS-GATE-2690. The gate row owns GET /tenants/cards/{id}/devices and
  *    DELETE /tenants/devices/{id} (revoke). The screen asks for the list only when the card's `app.devices` (the core's device-counter
  *    registry, 0 for every card until the gate registers its counter) is above 0, so before the gate merges nothing is fetched and the
@@ -13,12 +14,12 @@
 import { del, get, patch, path, post, query } from '../api/client';
 import type { TenantCardAnswer, TenantPhoneReveal } from '../api/generated/wire-tenants';
 import type { TenantsResidentsOverview, TenantsResidentsPage } from '../api/generated/wire-tenants-residents';
-import type { TenantDevice } from './residents-logic';
+import type { CardSearchBody, TenantDevice } from './residents-logic';
 
 export const residentsOf = (buildingId: string) => get<TenantsResidentsOverview>(path`tenants/buildings/${buildingId}/residents`);
 
-export const cardsPage = (buildingId: string, params: Record<string, string>) =>
-  get<TenantsResidentsPage>(path`tenants/buildings/${buildingId}/cards` + query(params));
+export const cardsPage = (buildingId: string, body: CardSearchBody) =>
+  post<TenantsResidentsPage>(path`tenants/buildings/${buildingId}/cards/search`, body);
 
 export const cardOf = (cardId: string) => get<TenantCardAnswer>(path`tenants/cards/${cardId}`);
 export const createCard = (body: Record<string, unknown>) => post<TenantCardAnswer>('tenants/cards', body);

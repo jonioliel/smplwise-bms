@@ -106,7 +106,7 @@ export class TenantsOverview extends LitElement {
     return html`<li data-card=${c.id}><b title=${c.name}>${c.name}</b><div class="meta">
       <span>${tsAny(`role.${c.role}`)}</span>
       <span class="phone">${c.phone_masked ?? ts('phoneHidden')}</span>
-      <span>${app}</span><span>${ts(`wa.${c.wa_consent}`)}</span></div></li>`;
+      <span>${app}</span>${c.wa_consent ? html`<span>${ts(`wa.${c.wa_consent}`)}</span>` : nothing}</div></li>`;
   }
 
   render() {

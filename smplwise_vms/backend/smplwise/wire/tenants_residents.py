@@ -55,7 +55,8 @@ class TenantsResidentsOverview(ExactModel):
 
 class TenantResidentRow(TenantCard):
     """One row of the residents list: the core's card view plus its unit and floor, its status (`former` = removed, purged or moved
-    out; a purged card has an empty name), how it is reached, and whether it was removed (a tombstone: no number, no app state)."""
+    out; a purged card has an empty name), how it is reached, and whether it was removed (a tombstone: no number, no app state). For a
+    caller without `tenants.manage` on the building: no former rows, `incoming` / `leaving` read `current`, `wa` reads `none`."""
     unit_label: str
     floor_id: str
     floor_name: str
@@ -67,7 +68,7 @@ class TenantResidentRow(TenantCard):
 
 
 class TenantsResidentsPage(ExactModel):
-    """GET /tenants/buildings/{id}/cards: one page of the building's cards that match the filters, and how many match in all."""
+    """POST /tenants/buildings/{id}/cards/search: one page of the building's cards that match the filters, and how many match in all."""
     total: int
     offset: int
     limit: int

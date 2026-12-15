@@ -14,7 +14,12 @@ Rules held here:
   settings) and a former card without any number;
 * a search finds a number only as a WHOLE number (normalised, compared by its keyed hash) and only for a caller who sees numbers on the
   building; partial digits never match, so a search cannot uncover a masked number digit by digit;
-* reads only: nothing is written (a list is not a reveal);
+* a search by a whole number confirms a number, so the router logs it (`search.phone`: a sensitive activity row and its audit row,
+  the building and hit / no hit, never the number) and limits it per user (`NumberSearches`, the system setting
+  `privacy.phone_search_per_minute`); every other read writes nothing (a list is not a reveal);
+* a caller without `tenants.manage` on the building gets what CR 7.1 gives `tenants.view` (owner decision 15.12): no former residents
+  (`former` answers an empty page, `all` the current ones), no consent (`wa` reach counts as `none`, the consent filter is ignored), no
+  dates (`incoming` / `leaving` read `current`);
 * the paired-phone count comes from the core's device-counter registry (0 until the gate row registers its counter).
 "Today" is the installation's local date (CR section 5.1: "lives from / until" are local calendar dates)."""
 from __future__ import annotations
@@ -22,12 +27,16 @@ from __future__ import annotations
 import datetime as dt
 import re
 import sqlite3
+import threading
+import time
+from collections import deque
 from typing import Any
 
+from ...i18n import Msg, register, t
 from ..timeutil import site_zone
 from . import store
 from .access import Viewer
-from .model import CARD_ROLES, COMMITTEE, COMMITTEE_ROLES, MANAGE, FieldInvalid, clean_text, normalise_phone
+from .model import CARD_ROLES, COMMITTEE_ROLES, MANAGE, FieldInvalid, clean_text, normalise_phone
 from .registry import device_counts
 
 STATUS_FILTERS: tuple[str, ...] = ("current", "former", "all")
@@ -39,6 +48,17 @@ LIMIT_MAX = 100
 _PHONE_LIKE = re.compile(r"^\+?\d{9,15}$")
 _PHONE_SEP = re.compile(r"[\s\-.()‎‏]")
 _NATURAL = re.compile(r"\d+|\D+")
+WINDOW_S = 60.0
+
+TEXTS: dict[str, tuple[str, str]] = {
+    "number_search_limit": ("יותר מדי חיפושים לפי מספר טלפון בזמן קצר. אפשר לנסות שוב בעוד {wait} שניות.",
+                            "Too many searches by phone number in a short time. Try again in {wait} seconds."),
+}
+register("tenants_residents", TEXTS)
+
+
+def msg(name: str, **params: Any) -> Msg:
+    return t(f"tenants_residents.{name}", **params)
 
 _CARDS_SQL = (
     "SELECT c.*, u.label AS unit_label, u.sort_order AS unit_sort, u.floor_id AS floor_id, u.kind AS unit_kind, f.name AS floor_name, "
@@ -105,10 +125,50 @@ def phone_query(q: str) -> str | None:
         return None
 
 
+def number_of(q: str) -> str | None:
+    """The search text as a whole number (what the list compares by its keyed hash), or None for a name search."""
+    text = clean_text(q or "", "q", max_len=Q_MAX)
+    return phone_query(text) if text else None
+
+
+class NumberSearches:
+    """The searches by a whole number of each user in the last minute (one per app, `number_searches`)."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._by: dict[str, deque[float]] = {}
+
+    def take(self, user: str, per_minute: int, now: float | None = None) -> int:
+        """0 when allowed (and counted), else the seconds to wait."""
+        at = time.monotonic() if now is None else now
+        with self._lock:
+            mine = self._by.setdefault(user, deque())
+            while mine and at - mine[0] >= WINDOW_S:
+                mine.popleft()
+            if len(mine) >= max(1, per_minute):
+                return max(1, int(WINDOW_S - (at - mine[0])) + 1)
+            mine.append(at)
+            return 0
+
+
+_CREATE_LOCK = threading.Lock()
+
+
+def number_searches(app: Any) -> NumberSearches:
+    s = getattr(app.state, "tenants_number_searches", None)
+    if s is None:
+        with _CREATE_LOCK:
+            s = getattr(app.state, "tenants_number_searches", None)
+            if s is None:
+                s = app.state.tenants_number_searches = NumberSearches()
+    return s
+
+
 # ---------------------------------------------------------------- the residents picture
 
 def overview(conn: sqlite3.Connection, v: Viewer, building_id: str) -> dict[str, Any]:
     on = today(conn)
+    mgmt = v.holds(MANAGE, building_id)
     s = store.structure(conn, building_id)
     units = [u for f in s["floors"] for u in f["units"]]
     all_cards = _building_cards(conn, building_id, removed=True)
@@ -123,10 +183,11 @@ def overview(conn: sqlite3.Connection, v: Viewer, building_id: str) -> dict[str,
         if not c["removed_at"] and c["phone_key"]:
             slot["keys"].add(c["phone_key"])  # the core's per-apartment limit counts every live card's number
         if status_of(c, on) == "former":
-            slot["former"] += 1
-            counts["former"] += 1
+            if mgmt:  # former residents are the management's (CR 7.1)
+                slot["former"] += 1
+                counts["former"] += 1
             continue
-        channel = channel_of(c, devices.get(c["id"], 0))
+        channel = _seen_channel(channel_of(c, devices.get(c["id"], 0)), mgmt)
         slot["current"].append(channel)
         counts["cards"] += 1
         counts[channel] += 1
@@ -141,8 +202,18 @@ def overview(conn: sqlite3.Connection, v: Viewer, building_id: str) -> dict[str,
     return {"building_id": building_id,
             "limits": {"phones_per_unit": int(v.setting("pairing.phones_per_unit", building_id)),
                        "devices_per_phone": int(v.setting("pairing.devices_per_phone", building_id))},
-            "sees_phones": v.sees_phones(building_id), "can_manage": v.holds(MANAGE, building_id), "committee": v.holds(COMMITTEE, building_id),
+            "sees_phones": v.sees_phones(building_id), "can_manage": mgmt, "committee": v.committee_bound(building_id),
             "counts": counts, "units": out_units}
+
+
+def _seen_channel(channel: str, mgmt: bool) -> str:
+    """`wa` (a number with WhatsApp consent) tells the consent: for a caller who does not manage the building it reads `none`."""
+    return "none" if channel == "wa" and not mgmt else channel
+
+
+def _seen_status(status: str, mgmt: bool) -> str:
+    """`incoming` / `leaving` tell the dates: for a caller who does not manage the building a live card reads `current`."""
+    return "current" if status in ("incoming", "leaving") and not mgmt else status
 
 
 # ---------------------------------------------------------------- the list
@@ -152,6 +223,11 @@ def search(conn: sqlite3.Connection, v: Viewer, building_id: str, *, q: str = ""
            limit: int = LIMIT_DEFAULT) -> dict[str, Any]:
     """{total, offset, limit, rows: [(card row, devices, status, channel)]} - the router draws each row."""
     on = today(conn)
+    mgmt = v.holds(MANAGE, building_id)
+    if not mgmt:  # former residents, the consent and the dates are the management's (CR 7.1, owner decision 15.12)
+        if status == "former":
+            return {"total": 0, "offset": offset, "limit": limit, "rows": []}
+        status, consent = "current", None
     rows = _building_cards(conn, building_id, removed=status != "current")
     devices = device_counts(conn, [c["id"] for c in rows if not c["removed_at"]])
     text = clean_text(q or "", "q", max_len=Q_MAX)
@@ -165,8 +241,9 @@ def search(conn: sqlite3.Connection, v: Viewer, building_id: str, *, q: str = ""
         st = status_of(c, on)
         if (status == "current" and st == "former") or (status == "former" and st != "former"):
             continue
+        st = _seen_status(st, mgmt)
         n = devices.get(c["id"], 0)
-        ch = channel_of(c, n)
+        ch = _seen_channel(channel_of(c, n), mgmt)
         if floor_id and c["floor_id"] != floor_id:
             continue
         if unit_id and c["unit_id"] != unit_id:
