@@ -132,6 +132,9 @@ def test_a_wrong_request_opens_nothing(sx):
                  {"role_id": "operator"}):
         r = sx.admin.post("/api/v1/support-windows", json={"name": WHO, "duration": "2h", **body})
         assert r.status_code == 422, (body, r.status_code)
+        if "name" in body:  # the name the service refuses itself: the one field-error envelope (ADR-019), no legacy `details.field`
+            d = r.json()["details"]
+            assert d.get("fields") == ["name"] and "field" not in d, (body, d)
     assert sx.rows("SELECT * FROM support_windows") == []
 
 

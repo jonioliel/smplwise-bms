@@ -31,7 +31,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from ..errors import ApiError
+from ..errors import ApiError, field_error
 from ..i18n import register, t
 from ..rbac import INTERNAL_ROLES, LOCAL_ID_PREFIX, Principal
 from ..test_reset import register_reset
@@ -351,7 +351,7 @@ def enforce(conn: sqlite3.Connection, principal: Principal, path: str, *, root_p
 def clean_name(value: Any) -> str:
     name = value.strip() if isinstance(value, str) else ""
     if not name or len(name) > NAME_MAX or any(ord(c) < 32 or ord(c) == 127 for c in name):
-        raise SupportWindowError(422, "validation", t("support.name"), details={"field": "name"})
+        raise field_error(t("support.name"), ["name"], cls=SupportWindowError)
     return name
 
 
