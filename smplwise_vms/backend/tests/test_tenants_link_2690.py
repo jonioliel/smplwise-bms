@@ -45,10 +45,17 @@ def certificate(cn: str = "SmplWise Resident") -> bytes:
     return cert.public_bytes(serialization.Encoding.DER)
 
 
-def manifest(package: str, version_code: int) -> bytes:
-    """A compiled AndroidManifest.xml (binary XML) with <manifest package=... android:versionCode=...>."""
+def _element(name: int, attrs: list[bytes]) -> bytes:
     no = 0xFFFFFFFF
-    strings = ["manifest", "package", "versionCode", package]
+    body = struct.pack("<II", 1, no) + struct.pack("<IIHHHHHH", no, name, 20, 20, len(attrs), 0, 0, 0) + b"".join(attrs)
+    return struct.pack("<HHI", 0x0102, 16, 8 + len(body)) + body
+
+
+def manifest(package: str, version_code: int, min_sdk: int | None = 26) -> bytes:
+    """A compiled AndroidManifest.xml (binary XML) with <manifest package=... android:versionCode=...> and, unless `min_sdk` is None,
+    <uses-sdk android:minSdkVersion=...>."""
+    no = 0xFFFFFFFF
+    strings = ["manifest", "package", "versionCode", package, "uses-sdk", "minSdkVersion"]
     data, offsets = b"", []
     for s in strings:
         offsets.append(len(data))
@@ -58,26 +65,48 @@ def manifest(package: str, version_code: int) -> bytes:
     hsize = 28
     start = hsize + 4 * len(strings)
     pool = struct.pack("<HHIIIIII", 0x0001, hsize, start + len(data), len(strings), 0, 0, start, 0) + struct.pack(f"<{len(strings)}I", *offsets) + data
-    attrs = struct.pack("<IIIHBBI", no, 1, 3, 8, 0, 0x03, 3) + struct.pack("<IIIHBBI", no, 2, no, 8, 0, 0x10, version_code)
-    body = struct.pack("<II", 1, no) + struct.pack("<IIHHHHHH", no, 0, 20, 20, 2, 0, 0, 0) + attrs
-    elem = struct.pack("<HHI", 0x0102, 16, 8 + len(body)) + body
-    return struct.pack("<HHI", 0x0003, 8, 8 + len(pool) + len(elem)) + pool + elem
+    elems = _element(0, [struct.pack("<IIIHBBI", no, 1, 3, 8, 0, 0x03, 3), struct.pack("<IIIHBBI", no, 2, no, 8, 0, 0x10, version_code)])
+    if min_sdk is not None:
+        elems += _element(4, [struct.pack("<IIIHBBI", no, 5, no, 8, 0, 0x10, min_sdk)])
+    return struct.pack("<HHI", 0x0003, 8, 8 + len(pool) + len(elems)) + pool + elems
 
 
-def make_apk(path: Path, *, package: str = RESIDENT_ID, version_code: int = 3, cert: bytes | None = None, signed: bool = True) -> bytes:
-    """Write the package; returns its signer certificate (DER) - b"" when unsigned."""
+V2, V3, V31 = 0x7109871A, 0xF05368C0, 0x1B93AD61
+ROTATION_ATTR = 0x3BA06F8C  # the v3 signer's proof-of-rotation attribute
+
+
+def v2_signer(cert: bytes) -> bytes:
+    signed_data = _lp(b"") + _lp(_lp(cert)) + _lp(b"")
+    return _lp(signed_data) + _lp(b"") + _lp(b"public-key")
+
+
+def v3_signer(cert: bytes, *, rotation: bool = False) -> bytes:
+    attrs = _lp(struct.pack("<I", ROTATION_ATTR) + b"lineage") if rotation else b""
+    signed_data = _lp(b"") + _lp(_lp(cert)) + struct.pack("<II", 24, 0x7FFFFFFF) + _lp(attrs)
+    return _lp(signed_data) + struct.pack("<II", 24, 0x7FFFFFFF) + _lp(b"") + _lp(b"public-key")
+
+
+def scheme(pid: int, *signers: bytes) -> tuple[int, bytes]:
+    """One scheme block of the APK signing block: its id and its value (the length-prefixed sequence of signers)."""
+    return pid, _lp(b"".join(_lp(s) for s in signers))
+
+
+def make_apk(path: Path, *, package: str = RESIDENT_ID, version_code: int = 3, cert: bytes | None = None, signed: bool = True,
+             min_sdk: int | None = 26, blocks: list[tuple[int, bytes]] | None = None) -> bytes:
+    """Write the package; returns its signer certificate (DER) - b"" when unsigned. `blocks` replaces the default signing block (one v2
+    signer with `cert`)."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
-        z.writestr("AndroidManifest.xml", manifest(package, version_code))
+        z.writestr("AndroidManifest.xml", manifest(package, version_code, min_sdk))
         z.writestr("classes.dex", b"dex\n035\x00" + os.urandom(4096))
     raw = buf.getvalue()
     if not signed:
         path.write_bytes(raw)
         return b""
-    cert = cert or certificate()
-    signed_data = _lp(b"") + _lp(_lp(cert)) + _lp(b"")
-    value = _lp(_lp(_lp(signed_data) + _lp(b"") + _lp(b"public-key")))
-    pairs = struct.pack("<Q", 4 + len(value)) + struct.pack("<I", 0x7109871A) + value
+    cert = cert or TEST_CERT
+    pairs = b""
+    for pid, value in blocks or [scheme(V2, v2_signer(cert))]:
+        pairs += struct.pack("<Q", 4 + len(value)) + struct.pack("<I", pid) + value
     size = len(pairs) + 8 + 16
     block = struct.pack("<Q", size) + pairs + struct.pack("<Q", size) + b"APK Sig Block 42"
     eocd = raw.rfind(b"PK\x05\x06")
@@ -88,11 +117,11 @@ def make_apk(path: Path, *, package: str = RESIDENT_ID, version_code: int = 3, c
 
 
 def stage(folder: Path, *, cert: bytes | None = None, version_code: int = 3, version_name: str = "1.0.2", package: str = RESIDENT_ID,
-          signed: bool = True, **sidecar: Any) -> dict[str, Any]:
+          signed: bool = True, min_sdk: int | None = 26, blocks: list[tuple[int, bytes]] | None = None, **sidecar: Any) -> dict[str, Any]:
     """The package and its sidecar in `folder`, as the release process places them. Keyword arguments override sidecar fields."""
     folder.mkdir(parents=True, exist_ok=True)
     apk = folder / "SmplWiseResident.apk"
-    der = make_apk(apk, package=package, version_code=version_code, cert=cert, signed=signed)
+    der = make_apk(apk, package=package, version_code=version_code, cert=cert, signed=signed, min_sdk=min_sdk, blocks=blocks)
     meta = {"applicationId": RESIDENT_ID, "versionCode": version_code, "versionName": version_name,
             "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "signing": "release",
             "certSha256": hashlib.sha256(der).hexdigest() if der else "0" * 64}
@@ -106,11 +135,18 @@ def touch(path: Path) -> None:
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
 
 
+# the residents' release certificate of these tests (the owner's real fingerprint is recorded by the Android row's first release; until
+# then the code holds none and nothing is offered - test_without_the_owner_pin_nothing_is_offered)
+TEST_CERT = certificate()
+TEST_PIN = hashlib.sha256(TEST_CERT).hexdigest()
+
+
 @pytest.fixture()
-def ar():
+def ar(monkeypatch):
     from smplwise.services.tenants import app_release
 
     app_release.reset_cache_for_tests()
+    monkeypatch.setattr(app_release, "RESIDENT_CERT_SHA256", TEST_PIN)
     yield app_release
     app_release.reset_cache_for_tests()
 
@@ -226,6 +262,11 @@ def g(settings, monkeypatch, tmp_path, ar):
     stage(folder)
     monkeypatch.setattr(ar, "DOWNLOADS_DIR", folder)
     world.downloads = folder
+    page = tmp_path / "www-resident"  # the residents' page bundle (row PAGE) - the link is never sent to a page that is not there
+    page.mkdir()
+    (page / "index.html").write_text("<!doctype html><title>Arx</title>", encoding="utf-8")
+    monkeypatch.setattr(link_send, "PAGE_DIR", page)
+    world.page = page
     set_base_url(world, BASE)
     link_send.reset_for_tests()
     # Dana (A-5) consented; Eli (A-9) did not answer; Bina (B-1, the other building) consented; Dafna (A-5) consented; Noam (A-9) no phone
@@ -528,3 +569,367 @@ def test_no_link_or_number_in_logs_of_a_send(g, caplog):
     text = caplog.text + json.dumps(g.rows("SELECT * FROM audit_log")) + json.dumps(g.rows("SELECT * FROM tenant_link_sends"))
     for secret in (g.link(), "0500000101", "500000101", offer["file"].rsplit("/", 1)[1]):
         assert secret not in text
+
+
+# ================================================================ security review 2026-12-15 (docs/changes/TENANTS-LINK-2690.md "Review fixes")
+
+def manage_only(g, user: str = "mira") -> dict[str, str]:
+    """A user who may manage the building's residents but not configure the module (a custom role: tenants.view + tenants.manage)."""
+    r = g.c.post(f"{API}/access/roles", json={"name": f"residents desk {user}", "description": "LINK review test",
+                                              "permissions": ["tenants.view", "tenants.manage"], "sensitive": []})
+    assert r.status_code == 201, r.text
+    return g.bind(user, r.json()["id"], "building", g.ids["building"])
+
+
+def test_h1_only_the_configure_permission_replaces_the_link(g):
+    """H1: one replace route only, behind `tenants.configure`; a holder of `tenants.manage` alone replaces nothing."""
+    who = manage_only(g)
+    before = g.link()
+    assert g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/link", headers=who).status_code == 200
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/link/replace", headers=who).status_code == 403
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/gate-link/replace", headers=who).status_code in (403, 404, 405)
+    assert g.link() == before, "the link still works"
+    assert g.rows("SELECT COUNT(*) AS n FROM tenant_activity WHERE action = 'link.replaced'")[0]["n"] == 0
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/gate-link/replace").status_code in (404, 405), "the gate's copy is gone"
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/link/replace").status_code == 200
+
+
+def test_l10_the_view_says_whether_the_caller_may_replace(g):
+    assert link_of(g)["can_replace"] is True
+    who = manage_only(g)
+    assert g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/link", headers=who).json()["can_replace"] is False
+
+
+def test_h2_without_the_owner_pin_nothing_is_offered(tmp_path, ar, monkeypatch):
+    """H2: no fingerprint of the owner's residents' key in the code -> no package is offered (fail closed), whatever the sidecar says."""
+    stage(tmp_path)
+    assert ar.status(tmp_path).problem is None
+    monkeypatch.setattr(ar, "RESIDENT_CERT_SHA256", None)
+    st = ar.status(tmp_path)
+    assert st.problem == "no_pin" and st.release is None and ar.load(tmp_path) is None
+
+
+def test_h2_gate_and_screen_without_the_pin(g, ar, monkeypatch):
+    monkeypatch.setattr(ar, "RESIDENT_CERT_SHA256", None)
+    r = g.public(net(56)).get(f"/{PREFIX}/api/app/release", headers={"x-gate-building": g.link()})
+    assert r.status_code == 200 and r.json() == {"available": False}
+    assert link_of(g)["release"] == {"available": False, "problem": "no_pin"}
+
+
+def test_m1_step_up_on_replace_and_on_a_send_to_many(g, monkeypatch):
+    """M1: with step-up applying and no fresh proof, replacing the link and a send to more than one person are refused (nothing written,
+    nothing sent); a send to one card is not asked; with step-up off (the default) nothing is asked."""
+    from smplwise.services import step_up
+
+    monkeypatch.setattr(step_up, "not_applicable", lambda *args, **kwargs: None)
+    monkeypatch.setattr(step_up, "session_key", lambda request, principal: "tenants-link-test-session")
+    before = g.link()
+    r = g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/link/replace")
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required", r.text
+    assert g.link() == before
+    p = preview(g, {"building_id": g.ids["building"]})
+    assert p["recipients"] == 2
+    r = g.c.post(f"{API}/tenants/link/send", json={"building_id": g.ids["building"], "plan": p["plan"]})
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required", r.text
+    assert g.wa.messages == [] and g.rows("SELECT COUNT(*) AS n FROM tenant_link_sends")[0]["n"] == 0
+    one = preview(g, {"card_id": g.cards["דפנה רון"]["id"]})
+    assert send(g, {"card_id": g.cards["דפנה רון"]["id"], "plan": one["plan"]})["queued"] == 1, "one card is not a send to many"
+    monkeypatch.setattr(step_up, "not_applicable", lambda *args, **kwargs: "off")
+    p = preview(g, {"building_id": g.ids["building"]})
+    assert send(g, {"building_id": g.ids["building"], "plan": p["plan"]})["queued"] == 1
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/link/replace").status_code == 200
+
+
+def test_m2_replacing_the_link_cancels_the_messages_still_waiting(g, monkeypatch):
+    """M2 (a): messages of the old link still in the queue do not leave after a replacement; their outcome no longer marks a card."""
+    from tenants_wa_fake import FakeTenantsWa
+
+    fake = FakeTenantsWa.install(monkeypatch, hold=True)
+    p = preview(g, {"building_id": g.ids["building"]})
+    send(g, {"building_id": g.ids["building"], "plan": p["plan"]})
+    assert {r["state"] for r in g.rows("SELECT state FROM tenant_link_sends")} == {"queued"}
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/link/replace").status_code == 200
+    assert all(m.handle.cancelled for m in fake.messages) and len(fake.messages) == 2
+    rows = g.rows("SELECT state, reason FROM tenant_link_sends")
+    assert rows == [{"state": "cancelled", "reason": "link_replaced"}] * 2
+    fake.settle_all("sent")
+    assert {r["state"] for r in g.rows("SELECT state FROM tenant_link_sends")} == {"cancelled"}
+    assert g.card_now("דנה לוי")["link_sent_count"] == 0 and g.card_now("דנה לוי")["app"]["state"] == "none"
+
+
+def test_m2_after_a_replacement_the_new_link_can_be_sent_the_same_day(g):
+    """M2 (b) and (c): who was sent the old link is not "sent recently" for the new one, and the card no longer says "link sent"."""
+    p = preview(g, {"building_id": g.ids["building"]})
+    send(g, {"building_id": g.ids["building"], "plan": p["plan"]})
+    assert g.card_now("דנה לוי")["app"]["state"] == "link_sent"
+    old_url = link_of(g)["url"]
+    g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/link/replace")
+    assert g.card_now("דנה לוי")["app"]["state"] == "none", "the link the card was sent opens nothing now"
+    assert link_of(g)["counts"]["sent_not_paired"] == 0
+    again = preview(g, {"building_id": g.ids["building"]})
+    assert names(again["gets"]) == {"דנה לוי", "דפנה רון"} and "sent_recently" not in {c["reason"] for c in again["cannot"]}
+    out = send(g, {"building_id": g.ids["building"], "plan": again["plan"]})
+    assert out["queued"] == 2
+    new_url = link_of(g)["url"]
+    assert new_url != old_url and all(new_url in m.text for m in g.wa.messages[-2:])
+    assert g.card_now("דנה לוי")["app"]["state"] == "link_sent"
+
+
+def test_m5_no_send_before_the_download_page_is_installed(g, monkeypatch, tmp_path):
+    """M5: while the residents' page bundle is absent the link would open the fallback page - nothing is sent (blocker `no_page`)."""
+    from smplwise.services.tenants import link_send
+
+    empty = tmp_path / "no-page"
+    empty.mkdir()
+    monkeypatch.setattr(link_send, "PAGE_DIR", empty)
+    p = preview(g, {"building_id": g.ids["building"]})
+    assert p["blockers"] == ["no_page"]
+    r = g.c.post(f"{API}/tenants/link/send", json={"building_id": g.ids["building"], "plan": p["plan"]})
+    assert r.status_code == 409 and r.json()["code"] == "blocked" and g.wa.messages == []
+    assert link_of(g)["page_ready"] is False
+    monkeypatch.setattr(link_send, "PAGE_DIR", g.page)
+    assert link_of(g)["page_ready"] is True and preview(g, {"building_id": g.ids["building"]})["blockers"] == []
+
+
+def test_m7_a_send_to_many_writes_one_audit_row_with_who_started_it(g):
+    p = preview(g, {"building_id": g.ids["building"], "floor_ids": [g.ids["floor2"]]})
+    out = send(g, {"building_id": g.ids["building"], "floor_ids": [g.ids["floor2"]], "plan": p["plan"]})
+    rows = g.rows("SELECT actor_user_id, action, decision, resource_type, resource_id, details_json FROM audit_log WHERE action = 'tenants.link.batch'")
+    assert len(rows) == 1, rows
+    row = rows[0]
+    assert row["actor_user_id"] and row["decision"] == "allowed" and row["resource_type"] == "tenant_building" and row["resource_id"] == g.ids["building"]
+    detail = json.loads(row["details_json"])
+    assert detail["batch"] == out["batch_id"] and detail["recipients"] == 2 and detail["scope"] == "floors" and detail["again"] is True
+    text = json.dumps(rows, ensure_ascii=False)
+    for secret in ("דנה", "דפנה", g.link(), "http"):
+        assert secret not in text
+
+
+# ---------------------------------------------------------------- M3: every signature block, one signer, no rotation, Android 7+
+
+@pytest.mark.parametrize("case", ["v2_v3_disagree", "two_signers", "v31_block", "v3_rotation", "v3_only"])
+def test_m3_signature_blocks_must_agree_on_one_signer(tmp_path, ar, case):
+    other = certificate("Someone Else")
+    blocks = {
+        "v2_v3_disagree": [scheme(V2, v2_signer(TEST_CERT)), scheme(V3, v3_signer(other))],
+        "two_signers": [scheme(V2, v2_signer(TEST_CERT), v2_signer(other))],
+        "v31_block": [scheme(V2, v2_signer(TEST_CERT)), scheme(V3, v3_signer(TEST_CERT)), scheme(V31, v3_signer(TEST_CERT))],
+        "v3_rotation": [scheme(V2, v2_signer(TEST_CERT)), scheme(V3, v3_signer(TEST_CERT, rotation=True))],
+        "v3_only": [scheme(V3, v3_signer(TEST_CERT))],
+    }[case]
+    stage(tmp_path, blocks=blocks, certSha256=TEST_PIN)
+    assert ar.status(tmp_path).problem == "signer_mismatch"
+
+
+def test_m3_v2_and_v3_by_the_same_signer_is_offered(tmp_path, ar):
+    stage(tmp_path, blocks=[scheme(V2, v2_signer(TEST_CERT)), scheme(V3, v3_signer(TEST_CERT))], certSha256=TEST_PIN)
+    assert ar.status(tmp_path).problem is None
+
+
+@pytest.mark.parametrize("min_sdk", [23, None])
+def test_m3_android_7_or_later_only(tmp_path, ar, min_sdk):
+    """Below Android 7 a phone ignores the v2 block and installs on the old signature: such a package is never offered."""
+    stage(tmp_path, min_sdk=min_sdk)
+    assert ar.status(tmp_path).problem == "min_sdk"
+
+
+def test_l3_a_damaged_archive_offers_nothing_and_does_not_fail(tmp_path, ar):
+    meta = stage(tmp_path)
+    apk = tmp_path / "SmplWiseResident.apk"
+    data = bytearray(apk.read_bytes())
+    for sig in (b"PK\x03\x04", b"PK\x01\x02"):  # mark the manifest entry encrypted in the local and the central header
+        i = data.find(sig)
+        flag_at = i + (6 if sig == b"PK\x03\x04" else 8)
+        data[flag_at] |= 0x01
+    apk.write_bytes(bytes(data))
+    meta["sha256"] = hashlib.sha256(bytes(data)).hexdigest()
+    (tmp_path / "SmplWiseResident.apk.json").write_text(json.dumps(meta), encoding="utf-8")
+    assert ar.status(tmp_path).problem == "unreadable"
+
+
+# ---------------------------------------------------------------- M4: the download budget fits a building; the file is streamed
+
+def _offer(cl, g) -> dict[str, Any]:
+    r = cl.get(f"/{PREFIX}/api/app/release", headers={"x-gate-building": g.link()})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_m4_a_file_address_serves_a_few_fetches_only(g):
+    from smplwise.services.tenants import gate_download
+
+    cl = g.public(net(57))
+    offer = _offer(cl, g)
+    codes = [cl.get(offer["file"]).status_code for _ in range(gate_download.FETCHES_PER_TICKET + 1)]
+    assert codes == [200] * gate_download.FETCHES_PER_TICKET + [404]
+    assert cl.get(_offer(cl, g)["file"]).status_code == 200, "a new offer gives a new address"
+
+
+def test_m4_one_network_downloads_for_a_building(g):
+    """A building on one Wi-Fi (one address): many residents download within the hour; the network's budget ends far later than 6."""
+    from smplwise.services.tenants import gate_download
+    from smplwise.services.tenants.gate_limits import GateLimits
+
+    limit = GateLimits().download_net[0][1]
+    assert limit >= 30
+    cl = g.public(net(58))
+    codes: list[int] = []
+    while len(codes) <= limit:
+        offer = _offer(cl, g)
+        codes += [cl.get(offer["file"]).status_code for _ in range(min(gate_download.FETCHES_PER_TICKET, limit + 1 - len(codes)))]
+    assert codes[:limit] == [200] * limit and codes[limit] == 429
+
+
+def test_m4_downloads_at_once_are_capped(g, monkeypatch):
+    from smplwise.services.tenants import gate_download
+
+    cl = g.public(net(59))
+    offer = _offer(cl, g)
+    monkeypatch.setattr(gate_download, "DOWNLOADS_AT_ONCE", 0)
+    r = cl.get(offer["file"])
+    assert r.status_code == 429 and r.headers.get("retry-after")
+
+
+def test_m4_the_package_is_streamed_in_parts(g, monkeypatch):
+    """The listener passes the package on in parts (never the whole file in memory per download); the bytes are still the checked
+    ones."""
+    import asyncio
+
+    from smplwise.services.tenants import gate_download
+
+    monkeypatch.setattr(gate_download, "CHUNK", 1024)
+    offer = _offer(g.public(net(60)), g)
+    messages: list[dict[str, Any]] = []
+
+    async def run() -> None:
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET", "scheme": "https",
+                 "path": offer["file"], "raw_path": offer["file"].encode("ascii"), "query_string": b"", "root_path": "",
+                 "headers": [(b"host", b"arx.example.test")], "client": (net(60), 50000), "server": ("arx.example.test", 443)}
+
+        done = asyncio.Event()
+        asked = 0
+
+        async def receive() -> dict[str, Any]:
+            nonlocal asked
+            asked += 1
+            if asked == 1:
+                return {"type": "http.request", "body": b"", "more_body": False}
+            await done.wait()  # the client stays until the whole body arrived
+            return {"type": "http.disconnect"}
+
+        async def out(message: dict[str, Any]) -> None:
+            messages.append(message)
+            if message["type"] == "http.response.body" and not message.get("more_body"):
+                done.set()
+
+        await g.app(scope, receive, out)
+
+    asyncio.run(run())
+    start = [m for m in messages if m["type"] == "http.response.start"]
+    bodies = [m for m in messages if m["type"] == "http.response.body"]
+    apk = (g.downloads / "SmplWiseResident.apk").read_bytes()
+    assert start and start[0]["status"] == 200
+    headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in start[0]["headers"]}
+    assert headers["content-length"] == str(len(apk)) and headers["cache-control"] == "no-store"
+    assert headers["content-type"].startswith("application/vnd.android.package-archive")
+    assert len(bodies) > 2 and b"".join(m.get("body", b"") for m in bodies) == apk
+
+
+def test_l4_file_addresses_are_capped_per_link(g):
+    from smplwise.services.tenants import gate_download
+
+    book = gate_download.TicketBook(lambda: 0.0)
+
+    def ticket(link_hash: str) -> Any:
+        return gate_download._Ticket("link", "b", link_hash, "", "s" * 64, 100.0)  # noqa: SLF001
+
+    other = book.issue(ticket("B"))
+    mine = [book.issue(ticket("A")) for _ in range(gate_download.TICKETS_PER_HOLDER + 5)]
+    assert book.get(other) is not None, "one link's offers never push out another link's"
+    assert book.get(mine[0]) is None and book.get(mine[-1]) is not None
+
+
+# ---------------------------------------------------------------- the low ones
+
+def test_l1_messages_left_waiting_by_a_restart_are_settled(g):
+    from smplwise.services.tenants import link_send
+
+    old = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=30)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO tenant_link_sends(id, batch_id, card_id, building_id, channel, state, actor_ref, created_at) "
+                     "VALUES ('row-lost', 'batch-lost', ?, ?, 'whatsapp', 'queued', 'u', ?)", (g.cards["דנה לוי"]["id"], g.ids["building"], old))
+        conn.execute("INSERT INTO tenant_link_sends(id, batch_id, card_id, building_id, channel, state, actor_ref, created_at) "
+                     "VALUES ('row-new', 'batch-new', ?, ?, 'whatsapp', 'queued', 'u', ?)",
+                     (g.cards["דנה לוי"]["id"], g.ids["building"], link_send._iso(link_send._now())))  # noqa: SLF001
+        link_send.retention(conn)
+    rows = {r["id"]: (r["state"], r["reason"]) for r in g.rows("SELECT id, state, reason FROM tenant_link_sends")}
+    assert rows == {"row-lost": ("unknown", "lost"), "row-new": ("queued", None)}
+
+
+def test_l2_the_link_screen_reads_without_the_write_lock(g, monkeypatch):
+    link_of(g)  # the first view makes the link (a write)
+    db = g.c.app.state.db
+    seen: list[tuple[str, str]] = []
+    real = db.connection
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        seen.append((str(kwargs.get("label", "")), str(kwargs.get("mode", "write"))))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(db, "connection", spy)
+    link_of(g)
+    views = [mode for label, mode in seen if label == "tenants.link.view"]
+    assert views == ["read"], seen
+
+
+def test_l6_after_three_sends_a_card_leaves_the_send_to_many(g, monkeypatch):
+    from smplwise.services.tenants import link_send
+
+    dana = g.cards["דנה לוי"]["id"]
+    base = dt.datetime.now(dt.timezone.utc)
+    for day in range(link_send.SEND_CEILING):
+        monkeypatch.setattr(link_send, "_now", lambda d=day: base + dt.timedelta(days=2 * d))
+        p = preview(g, {"card_id": dana})
+        send(g, {"card_id": dana, "plan": p["plan"]})
+    monkeypatch.setattr(link_send, "_now", lambda: base + dt.timedelta(days=30))
+    bulk = preview(g, {"building_id": g.ids["building"]})
+    reasons = {c["reason"]: names(c["people"]) for c in bulk["cannot"]}
+    assert reasons.get("sent_enough") == {"דנה לוי"} and "דנה לוי" not in names(bulk["again"])
+    one = preview(g, {"card_id": dana})
+    assert names(one["again"]) == {"דנה לוי"}, "from the card itself it can still be sent"
+
+
+def test_l8_a_building_name_is_put_in_once():
+    from smplwise.services.tenants import link_send
+
+    text = link_send.message_text("he", "בית {url} {building}", "https://example.test/r/d#abc")
+    assert "בית {url} {building}" in text and text.count("https://example.test/r/d#abc") == 1
+
+
+def test_gate_feature_names_follow_each_router_not_its_place(g, monkeypatch):
+    """The gate's `/api/me` names each feature by its own router: with only the payments row's router before this one, the features are
+    "payments" and "download" - never "messages" or "inquiries" (the names of rows that are not there)."""
+    import sys
+    import types
+
+    from fastapi import APIRouter, Request
+    from smplwise.services.tenants import registry
+
+    pkg = registry.__name__.rsplit(".", 1)[0]
+    pay = types.ModuleType(f"{pkg}.gate_payments")
+    pay.router = APIRouter()
+
+    @pay.router.get("/api/payments")
+    def _payments(request: Request) -> dict[str, Any]:
+        return {}
+
+    monkeypatch.setattr(registry, "GATE_ROUTER_MODULES", ("gate_messages", "gate_inquiries", "gate_payments", "gate_download"))
+    monkeypatch.setitem(sys.modules, f"{pkg}.gate_messages", None)
+    monkeypatch.setitem(sys.modules, f"{pkg}.gate_inquiries", None)
+    monkeypatch.setitem(sys.modules, f"{pkg}.gate_payments", pay)
+    g.rebuild()
+    p = g.pair(PHONE_A)
+    g.session(p)
+    features = g.get(p, "/api/me").json()["features"]
+    assert "payments" in features and "download" in features
+    assert "messages" not in features and "inquiries" not in features
