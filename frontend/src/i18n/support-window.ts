@@ -73,6 +73,7 @@ const he = {
   t_0: 'פחות מדקה',
   // the installer's own page
   pTitle: 'חלון תמיכה',
+  langSelf: 'עברית', // this language's own name: the switch shows the other language's entry, in that language
   pSystem: 'מצב המערכת',
   pRecorders: 'מקליטים',
   pCameras: 'מצלמות',

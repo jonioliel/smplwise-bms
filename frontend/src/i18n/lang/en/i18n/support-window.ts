@@ -68,6 +68,7 @@ export const en = {
   t_1m: '1 minute',
   t_0: 'less than a minute',
   pTitle: 'Support window',
+  langSelf: 'English',
   pSystem: 'System status',
   pRecorders: 'Recorders',
   pCameras: 'Cameras',
