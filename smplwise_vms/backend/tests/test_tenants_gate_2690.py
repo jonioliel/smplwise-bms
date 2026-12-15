@@ -418,9 +418,11 @@ def test_operator_link_route(g):
     body = r.json()
     assert body["url"].endswith(f"/{PREFIX}/d#{g.link()}") is False or "#" in body["url"]
     assert "?" not in body["url"]
-    r = g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/gate-link/replace")
+    # row LINK's security review H1: the only route that replaces a building link is the link row's, behind `tenants.configure`
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/gate-link/replace").status_code in (404, 405)
+    r = g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/link/replace")
     assert r.status_code == 200
-    assert r.json()["url"] != body["url"]
+    assert g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/gate-link").json()["url"] != body["url"]
 
 
 def test_key_replacement_ends_everything(g):
@@ -527,7 +529,10 @@ def test_later_row_router_plugs_in(settings, monkeypatch):
     anon = g.public(net(200))
     r = anon.get(f"/{PREFIX}/api/messages")
     assert r.status_code == 401 and r.json()["code"] == "session_required"
-    assert [anon.get(f"/{PREFIX}/download/file").status_code for _ in range(7)] == [200] * 6 + [429]
+    from smplwise.services.tenants.gate_limits import GateLimits
+
+    n = GateLimits().download_net[0][1]  # row LINK sized the per-network download budget (its review M4)
+    assert [anon.get(f"/{PREFIX}/download/file").status_code for _ in range(n + 1)] == [200] * n + [429]
     bad = APIRouter()
 
     @bad.post("/api/pair/again")

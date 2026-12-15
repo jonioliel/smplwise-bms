@@ -49,5 +49,4 @@ export interface TenantsGateRoutes {
   "POST /api/v1/tenants/cards/{card_id}/devices/approve": TenantCardDevices;
   "POST /api/v1/tenants/cards/{card_id}/pairing/resume": TenantCardDevices;
   "GET /api/v1/tenants/buildings/{building_id}/gate-link": TenantGateLink;
-  "POST /api/v1/tenants/buildings/{building_id}/gate-link/replace": TenantGateLink;
 }

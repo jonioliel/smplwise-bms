@@ -819,32 +819,48 @@ class GateFamily:
             await self._send(send, 404, UNIFORM_404)
             return
         ctx.link, ctx.cookie = link, cookie
-        await self._forward(scope, send, rule, path, ctx)
+        await self._forward(scope, send, rule, path, ctx, outer_receive=receive)
         if ctx.failure == "unknown_link":
             self.gate.fail("unknown_link_net", net)
 
-    async def _forward(self, scope: dict[str, Any], send: Callable, rule: Rule, path: str, ctx: GateCtx) -> None:
+    async def _forward(self, scope: dict[str, Any], send: Callable, rule: Rule, path: str, ctx: GateCtx,
+                       outer_receive: Callable | None = None) -> None:
         inner = {k: v for k, v in scope.items() if k not in ("headers", "path", "raw_path", "root_path", "query_string", "state")}
         keep = (b"content-type", b"content-length", b"user-agent", b"accept", b"accept-language", b"host")
         inner.update(path=path, raw_path=path.encode("ascii"), root_path="", query_string=b"", gate=ctx,
                      headers=[(k, v) for k, v in scope.get("headers") or [] if k.lower() in keep])
         delivered = False
+        # row LINK (security review M4): a `download` route's 200 is passed on in parts as the route streams it (a package is never held
+        # whole in memory); its start line carries the same canonical headers as every other answer. Any other status is buffered and
+        # judged as below (the uniform 404, the generic 500).
+        stream = rule.kind == "download"
+        streaming = False
 
         async def receive() -> dict[str, Any]:
             nonlocal delivered
             if not delivered:
                 delivered = True
                 return {"type": "http.request", "body": ctx.body, "more_body": False}
+            if stream and outer_receive is not None:
+                return await outer_receive()  # a streamed body ends when the client goes away
             return {"type": "http.disconnect"}
 
         got: dict[str, Any] = {"status": 500, "headers": [], "body": []}
 
         async def capture(message: dict[str, Any]) -> None:
+            nonlocal streaming
             if message["type"] == "http.response.start":
                 got["status"] = int(message["status"])
                 got["headers"] = list(message.get("headers") or [])
+                if stream and got["status"] == 200:
+                    streaming = True
+                    kept = [(k.lower(), v) for k, v in got["headers"] if k.lower() in (b"content-type", b"content-length", b"cache-control")]
+                    await send({"type": "http.response.start", "status": 200, "headers": final_headers(kept, close=False)})
             elif message["type"] == "http.response.body":
-                got["body"].append(message.get("body") or b"")
+                if streaming:
+                    await send({"type": "http.response.body", "body": message.get("body") or b"", "more_body": bool(message.get("more_body"))})
+                else:
+                    got["body"].append(message.get("body") or b"")
 
         try:
             await self.api(inner, receive, capture)
@@ -852,7 +868,10 @@ class GateFamily:
             tb = traceback.extract_tb(exc.__traceback__)
             where = f"{Path(tb[-1].filename).name}:{tb[-1].lineno}" if tb else "?"
             log.warning("tenants gate route failed: %s (%s at %s)", rule.template, type(exc).__name__, where)
-            await self._send(send, 500, payload("server_error"))
+            if not streaming:
+                await self._send(send, 500, payload("server_error"))
+            return
+        if streaming:
             return
         status, body = got["status"], b"".join(got["body"])
         if status in (404, 405):

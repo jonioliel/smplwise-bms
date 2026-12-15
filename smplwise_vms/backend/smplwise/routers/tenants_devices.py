@@ -6,7 +6,10 @@ docs/changes/CR-TENANTS-2690.md section 8.1; docs/security/TENANTS_RESIDENT_GATE
 * POST /tenants/cards/{id}/devices/approve   - approve or refuse a phone that waits for approval (`tenants.manage`)
 * POST /tenants/cards/{id}/pairing/resume    - lift the number's pause and caps (`tenants.manage`)
 * GET  /tenants/buildings/{id}/gate-link     - the residents' link of a building (`tenants.manage`)
-* POST /tenants/buildings/{id}/gate-link/replace - a new link; the old one is dead at once (`tenants.manage`, audited)
+
+Replacing a building link is NOT here: the only route that replaces it is row LINK's `POST /tenants/buildings/{id}/link/replace`
+(`tenants.configure`, the step-up hook, the waiting messages cancelled) - LINK's security review 2026-12-15, H1: this file's
+`gate-link/replace` under `tenants.manage` let a holder of the weaker permission do what the CR gives to `tenants.configure` only.
 
 All answer the module's uniform 404 while Tenant Relations is off (CORE's router dependency), and a card or building the caller cannot see
 answers 404 before any permission check. The device is bound to the number's keyed hash; nothing here returns a credential or a key."""
@@ -117,7 +120,7 @@ def resume_pairing(request: Request, card_id: str, principal: Principal = Depend
     return _view(conn, card)
 
 
-def _building_link(request: Request, building_id: str, principal: Principal, conn: sqlite3.Connection, replace: bool) -> dict[str, Any]:
+def _building_link(request: Request, building_id: str, principal: Principal, conn: sqlite3.Connection) -> dict[str, Any]:
     from ..services.tenants import gate_app
     from ..services.tickets import settings_doc as tickets_settings
 
@@ -127,8 +130,7 @@ def _building_link(request: Request, building_id: str, principal: Principal, con
     require(conn, principal, MANAGE, ("building", building_id))
     base_url = tickets_settings.read(conn)["public"]["base_url"]
     try:
-        return gate_app.operator_link(conn, request.app.state.settings.data_dir, building_id, base_url, replace=replace,
-                                      actor=activity.user(principal, _rid(request)))
+        return gate_app.operator_link(conn, request.app.state.settings.data_dir, building_id, base_url)
     except LookupError as e:
         raise _nf() from e
 
@@ -137,11 +139,4 @@ def _building_link(request: Request, building_id: str, principal: Principal, con
 def gate_link(request: Request, building_id: str, principal: Principal = Depends(current_principal),
               conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
     """The residents' link of a building, for the management to share (made on first use - a write)."""
-    return _building_link(request, building_id, principal, conn, replace=False)
-
-
-@router.post("/tenants/buildings/{building_id}/gate-link/replace", **wire(W.TenantGateLink))
-def replace_gate_link(request: Request, building_id: str, principal: Principal = Depends(current_principal),
-                      conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """A new residents' link: the old one answers "not found" at once; paired phones are not affected. Audited (`link.replaced`)."""
-    return _building_link(request, building_id, principal, conn, replace=True)
+    return _building_link(request, building_id, principal, conn)

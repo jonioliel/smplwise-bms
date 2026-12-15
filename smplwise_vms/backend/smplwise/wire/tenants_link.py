@@ -13,9 +13,9 @@ NO_JSON: frozenset[str] = frozenset()
 UNMODELLED: frozenset[str] = frozenset()
 
 LinkProblem = Literal["no_folder", "absent", "too_large", "sidecar_invalid", "wrong_app_id", "hash_mismatch", "manifest_mismatch",
-                      "unsigned", "debug_signed", "cert_mismatch", "not_release"]
-LinkBlocker = Literal["gate_off", "no_address", "no_channel"]
-LinkReason = Literal["no_phone", "no_consent", "marketing_consent", "sent_recently"]
+                      "unsigned", "debug_signed", "cert_mismatch", "not_release", "no_pin", "signer_mismatch", "min_sdk", "unreadable"]
+LinkBlocker = Literal["gate_off", "no_address", "no_channel", "no_page"]
+LinkReason = Literal["no_phone", "no_consent", "marketing_consent", "sent_recently", "sent_enough"]
 
 
 class TenantLinkBuilding(ExactModel):
@@ -45,12 +45,16 @@ class TenantAppRelease(ExactModel):
 
 class TenantLinkView(ExactModel):
     """The building's app link: `url` is the download page with the link in its fragment (null while the site has no public https
-    address: `address_ready` false); `gate_on` false while the residents' gate is off (the link opens nothing then)."""
+    address: `address_ready` false); `gate_on` false while the residents' gate is off (the link opens nothing then); `page_ready` false
+    while this build has no residents' page (the link would open nothing - it is not sent); `can_replace` whether this caller may replace
+    the link (`tenants.configure` on the building)."""
     building_id: str
     building: TenantLinkBuilding
     url: str | None
     address_ready: bool
     gate_on: bool
+    page_ready: bool
+    can_replace: bool
     counts: TenantLinkCounts
     release: TenantAppRelease
 

@@ -524,13 +524,6 @@ def test_package_file_download(g):
     assert cl.get(offer["file"]).status_code == 404, "a file address from a replaced link is dead too"
 
 
-def test_package_download_limit_per_network(g):
-    cl = g.public(net(53))
-    offer = cl.get(f"/{PREFIX}/api/app/release", headers={"x-gate-building": g.link()}).json()
-    codes = [cl.get(offer["file"]).status_code for _ in range(7)]
-    assert codes[:6] == [200] * 6 and codes[6] == 429
-
-
 def test_gate_download_routes_off_with_the_gate(g):
     link = g.link()
     set_switch(g.db, "tenants.gate.enabled", False)
@@ -835,7 +828,7 @@ def test_m4_the_package_is_streamed_in_parts(g, monkeypatch):
     assert len(bodies) > 2 and b"".join(m.get("body", b"") for m in bodies) == apk
 
 
-def test_l4_file_addresses_are_capped_per_link(g):
+def test_l4_file_addresses_are_capped_per_link():
     from smplwise.services.tenants import gate_download
 
     book = gate_download.TicketBook(lambda: 0.0)
@@ -933,3 +926,30 @@ def test_gate_feature_names_follow_each_router_not_its_place(g, monkeypatch):
     features = g.get(p, "/api/me").json()["features"]
     assert "payments" in features and "download" in features
     assert "messages" not in features and "inquiries" not in features
+
+
+def test_file_address_ends_with_time_and_with_a_new_package(g, ar):
+    """Review, tests asked for: a file address ends after 30 minutes and when the package changes after the offer; the offer, the file
+    and the page are never cached."""
+    from smplwise.services.tenants import gate_download
+
+    cl = g.public(net(61))
+    r = cl.get(f"/{PREFIX}/api/app/release", headers={"x-gate-building": g.link()})
+    assert r.headers["cache-control"] == "no-store"
+    offer = r.json()
+    assert cl.get(f"/{PREFIX}/d").headers["cache-control"] == "no-store"
+    g.clock.advance(gate_download.TICKET_TTL_S + 1)
+    assert cl.get(offer["file"]).status_code == 404, "30 minutes later the address is dead"
+    offer = _offer(cl, g)
+    stage(g.downloads, version_code=4, version_name="1.0.3")
+    ar.reset_cache_for_tests()
+    assert cl.get(offer["file"]).status_code == 404, "a package changed after the offer is not served on the old address"
+    fresh = _offer(cl, g)
+    assert fresh["version_name"] == "1.0.3" and cl.get(fresh["file"]).status_code == 200
+
+
+def test_the_same_plan_sent_twice_goes_out_once(g):
+    p = preview(g, {"building_id": g.ids["building"]})
+    assert send(g, {"building_id": g.ids["building"], "plan": p["plan"]})["queued"] == 2
+    r = g.c.post(f"{API}/tenants/link/send", json={"building_id": g.ids["building"], "plan": p["plan"]})
+    assert r.status_code == 409 and r.json()["code"] == "plan_changed" and len(g.wa.messages) == 2

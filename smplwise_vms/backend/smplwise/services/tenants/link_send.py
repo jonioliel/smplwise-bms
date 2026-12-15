@@ -1,15 +1,24 @@
 """TENANTS-LINK-2690: sending the residents' app link - to one card, or to everybody without a paired phone in a building, on some of
 its floors or in some of its units (docs/changes/CR-TENANTS-2690.md 5.6, 8.1, 9, 13 "App link").
 
-* `plan()` is the preview: from the audience it lists who GETS the link (never sent before), who got it AGAIN-able (sent before and
-  still no paired phone - "got it and did not install"), who CANNOT get it and why (`no_phone`, `no_consent`, `marketing_consent`,
-  `sent_recently` - one message a day at most), how many already have a paired phone (they are not in the audience), what stops the
-  whole send (`gate_off`, `no_address`, `no_channel`) and a `plan` value: the hash of the exact recipient list. A send must carry the
-  plan of its preview; a list that changed meanwhile is refused (`plan_changed`), so what is sent is what was shown.
+* `plan()` is the preview: from the audience it lists who GETS the link (never sent the live link), who got it AGAIN-able (sent the
+  live link and still no paired phone - "got it and did not install"), who CANNOT get it and why (`no_phone`, `no_consent`,
+  `marketing_consent`, `sent_recently` - one message of the live link a day at most, `sent_enough` - a send to many skips a card that
+  was sent the live link `SEND_CEILING` times; its own card can still send it), how many already have a paired phone (they are not in
+  the audience), what stops the whole send (`gate_off`, `no_address`, `no_channel`, `no_page` - the residents' page bundle is not in
+  this build, so the link would open nothing) and a `plan` value: the hash of the exact recipient list. A send must carry the plan of
+  its preview; a list that changed meanwhile is refused (`plan_changed`), so what is sent is what was shown.
 * `send()` writes one `tenant_link_sends` row per recipient (`queued`) in its own transaction, commits, and only then hands each message
   to the WhatsApp interface (`wa.send_message`: the card's consent and number are read again before the send, the residents' share of
   the shared number holds, nothing waits). The final outcome settles the row; `sent` / `unknown` also stamp the card ("link sent")
-  and write the activity row `link.sent`. A send never touches a card that has a paired phone.
+  and write the activity row `link.sent`. A send never touches a card that has a paired phone. Each send request writes ONE audit row
+  (`tenants.link.batch`: who, the building, the scope kind, the count, the batch id - no names); a send to more than one person asks
+  the step-up hook first (it asks nothing while step-up is off, the owner's default).
+* Every row remembers WHICH link it carried (`link_ref`, a short hash of the stored link hash - never the link). Replacing the link
+  (`on_replaced`, same transaction) cancels the building's messages still waiting (the rows and the handles in this process) and clears
+  the cards' "link sent" (the link they hold opens nothing); a send of an older link never counts for `sent_recently` or the ceiling,
+  so the new link can go out the same day. Rows still `queued` after the interface's longest hold (a restart lost them) are settled
+  `unknown` / `lost` by `settle_stale` (from the send, the replacement and the retention pass).
 * The message carries the building's page address with the link in its FRAGMENT (`https://<site>/<gate prefix>/d#<link>` - gate_links)
   and the building's public name; never a resident's name, an apartment or a number. Hebrew or English by the card's language.
 
@@ -20,11 +29,12 @@ import datetime as dt
 import hashlib
 import json
 import logging
+import re
 import sqlite3
 import threading
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from ...db import new_id
 from ...test_reset import register_reset
@@ -38,8 +48,10 @@ UTC = dt.timezone.utc
 CHANNEL = "whatsapp"
 RECENT_HOURS = 24
 RETENTION_DAYS = 365
-REASONS = ("no_phone", "no_consent", "marketing_consent", "sent_recently")
-BLOCKERS = ("gate_off", "no_address", "no_channel")
+SEND_CEILING = 3  # sends of the live link after which a card leaves a send to many (L6)
+STALE_HOURS = wa.MESSAGE_MAX_HOLD_S / 3600.0 + 1.0  # a row still queued after this was lost (a restart; L1)
+REASONS = ("no_phone", "no_consent", "marketing_consent", "sent_recently", "sent_enough")
+BLOCKERS = ("gate_off", "no_address", "no_channel", "no_page")
 SETTLED_MARKS_CARD = frozenset({wa.SENT, wa.UNKNOWN})
 LIST_MAX = 1000  # the people of one group in a preview (a building larger than this shows the first ones and the count)
 
@@ -77,11 +89,24 @@ def base_url(conn: sqlite3.Connection) -> str:
     return value if value.startswith("https://") else ""
 
 
-def page_url(conn: sqlite3.Connection, data_dir: Path | str, building_id: str) -> str | None:
+class NeedsWrite(Exception):
+    """`page_url(write=False)`: the building has no link yet (or it was made under another key) - read again on a write connection."""
+
+
+def page_url(conn: sqlite3.Connection, data_dir: Path | str, building_id: str, *, write: bool = True) -> str | None:
     """The building's live page address with the link in its fragment, or None without a public address. Makes the link on first use
-    (a write: call it on a write connection)."""
+    (a write: call it on a write connection); with `write=False` it only reads and raises NeedsWrite when the link must be made."""
     base = base_url(conn)
-    value = gate_links.ensure(conn, gate_crypto.module_key(data_dir), building_id)
+    key = gate_crypto.module_key(data_dir)
+    if write:
+        value = gate_links.ensure(conn, key, building_id)
+    else:
+        row = conn.execute("SELECT generation, key_id, link_hash FROM tenant_building_links WHERE building_id = ?", (building_id,)).fetchone()
+        if row is None or row["key_id"] != gate_crypto.key_id(key):
+            raise NeedsWrite(building_id)
+        value = gate_crypto.link_value(key, building_id, int(row["generation"]))
+        if gate_crypto.sha(value) != row["link_hash"]:
+            raise NeedsWrite(building_id)
     if value is None:
         raise LookupError("building")
     if not base:
@@ -89,7 +114,22 @@ def page_url(conn: sqlite3.Connection, data_dir: Path | str, building_id: str) -
     return gate_links.page_url(conn, base, sd.switches(conn)["gate_prefix"], value)
 
 
-def blockers(conn: sqlite3.Connection, *, count: int = 0) -> list[str]:
+PAGE_DIR: Path | None = None  # tests point at a folder; None = the add-on's residents' page bundle (beside the public pages)
+
+
+def page_dir(settings: Any = None) -> Path | None:
+    """The residents' page bundle the gate serves on `/d` (`www-resident` beside the public pages, the same rule as the listener's
+    services/tickets/public_runtime.resident_shell), or None while this build has none - then the gate answers its "not installed"
+    page and the link must not be sent (security review M5)."""
+    if PAGE_DIR is not None:
+        shell: Path | None = PAGE_DIR
+    else:
+        www = getattr(settings, "www_public_dir", None)
+        shell = Path(www).parent / "www-resident" if www else None
+    return shell if shell is not None and (shell / "index.html").is_file() else None
+
+
+def blockers(conn: sqlite3.Connection, *, count: int = 0, settings: Any = None) -> list[str]:
     sw = sd.switches(conn)
     out: list[str] = []
     if not (sw["enabled"] and sw["gate_enabled"]):
@@ -98,7 +138,18 @@ def blockers(conn: sqlite3.Connection, *, count: int = 0) -> list[str]:
         out.append("no_address")
     if not wa.estimate(conn, count)["mapped"]:
         out.append("no_channel")
+    if page_dir(settings) is None:
+        out.append("no_page")
     return out
+
+
+def link_ref(conn: sqlite3.Connection, building_id: str) -> str:
+    """Which link of the building is live now: a short hash of its stored hash and key id (never the link itself), "" before the
+    building has a link."""
+    row = conn.execute("SELECT link_hash, key_id FROM tenant_building_links WHERE building_id = ?", (building_id,)).fetchone()
+    if row is None:
+        return ""
+    return hashlib.sha256(f"link-ref|{row[1]}|{row[0]}".encode("utf-8")).hexdigest()[:16]
 
 
 # ---------------------------------------------------------------- the audience and the preview
@@ -140,21 +191,29 @@ def _person(c: dict[str, Any]) -> dict[str, Any]:
     return {"card_id": c["id"], "name": c["name"], "unit": c["unit_label"]}
 
 
-def _recent(conn: sqlite3.Connection, card_ids: list[str]) -> set[str]:
-    if not card_ids:
-        return set()
+def _live_sends(conn: sqlite3.Connection, card_ids: list[str], ref: str) -> tuple[set[str], dict[str, int]]:
+    """(cards sent the LIVE link within RECENT_HOURS - waiting, sent or unknown; per card, how many sends of the live link ended sent or
+    unknown). A send of an older link counts for neither (security review M2)."""
+    if not card_ids or not ref:
+        return set(), {}
     since = _iso(_now() - dt.timedelta(hours=RECENT_HOURS))
     marks = ",".join("?" * len(card_ids))
-    rows = conn.execute(f"SELECT DISTINCT card_id FROM tenant_link_sends WHERE card_id IN ({marks}) AND created_at >= ? "
-                        "AND state IN ('queued', 'sent', 'unknown')", (*card_ids, since)).fetchall()
-    return {r[0] for r in rows}
+    rows = conn.execute(f"SELECT card_id, state, created_at FROM tenant_link_sends WHERE card_id IN ({marks}) AND link_ref = ? "
+                        "AND state IN ('queued', 'sent', 'unknown')", (*card_ids, ref)).fetchall()
+    recent = {r[0] for r in rows if r[2] >= since}
+    done: dict[str, int] = {}
+    for r in rows:
+        if r[1] in SETTLED_MARKS_CARD:
+            done[r[0]] = done.get(r[0], 0) + 1
+    return recent, done
 
 
-def plan(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]], *, again: bool = True) -> dict[str, Any]:
+def plan(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]], *, again: bool = True, one_card: bool = False,
+         settings: Any = None) -> dict[str, Any]:
     """The preview of a send to `cards` (see the module docstring). `again`: those who got the link before and still have no paired
-    phone are sent it again (default) - else they are only listed."""
+    phone are sent it again (default) - else they are only listed. `one_card`: a send from the card itself (no ceiling)."""
     counts = registry.device_counts(conn, [c["id"] for c in cards])
-    recent = _recent(conn, [c["id"] for c in cards])
+    recent, done = _live_sends(conn, [c["id"] for c in cards], link_ref(conn, building_id))
     gets: list[dict[str, Any]] = []
     again_list: list[dict[str, Any]] = []
     cannot: dict[str, list[dict[str, Any]]] = {}
@@ -166,6 +225,8 @@ def plan(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]]
         reason = wa.may_receive(conn, c)
         if reason is None and c["id"] in recent:
             reason = "sent_recently"
+        if reason is None and not one_card and done.get(c["id"], 0) >= SEND_CEILING:
+            reason = "sent_enough"
         if reason is not None:
             cannot.setdefault(reason if reason in REASONS else "no_consent", []).append(c)
             continue
@@ -180,7 +241,7 @@ def plan(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]]
         "paired": paired,
         "recipients": len(recipients),
         "whatsapp": wa.estimate(conn, len(recipients)),
-        "blockers": blockers(conn, count=len(recipients)),
+        "blockers": blockers(conn, count=len(recipients), settings=settings),
         "plan": digest,
         "_ids": recipients,
     }
@@ -193,36 +254,79 @@ def public_plan(p: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------- the send
 
 def message_text(lang: str, building: str, url: str) -> str:
-    return TEXTS[lang if lang in TEXTS else "he"].replace("{building}", building).replace("{url}", url)
+    """The message in one formatting step: a building name with `{url}` or `{building}` in it stays as it is (L8)."""
+    values = {"building": building, "url": url}
+    return re.sub(r"\{(building|url)\}", lambda m: values[m.group(1)], TEXTS[lang if lang in TEXTS else "he"])
 
 
 _PENDING_LOCK = threading.Lock()
 _PENDING: dict[str, wa.Handle] = {}  # row id -> handle while queued in this process (a test, or the screen's "cancel" later)
 
 
+SCOPES = ("card", "building", "floors", "units")
+
+
 def send(db: Any, data_dir: Path | str, building_id: str, cards: list[dict[str, Any]], *, expected_plan: str, again: bool, actor: Actor,
-         conn: sqlite3.Connection) -> dict[str, Any]:
+         conn: sqlite3.Connection, scope: str = "building", settings: Any = None,
+         before_write: Callable[[int], None] | None = None) -> dict[str, Any]:
     """Write the rows on `conn` (the caller's write transaction) and return the work to dispatch AFTER it commits: call
-    `dispatch(db, out)` with the answer. Raises Refused for blockers (409 `blocked`) and a changed list (409 `plan_changed`)."""
-    p = plan(conn, building_id, cards, again=again)
+    `dispatch(db, out)` with the answer. Raises Refused for blockers (409 `blocked`) and a changed list (409 `plan_changed`).
+    `before_write(recipients)` runs after those checks and before anything is written (the route's step-up hook for a send to many)."""
+    settle_stale(conn)
+    url = page_url(conn, data_dir, building_id)  # makes the link on first use, so the rows below carry its reference
+    p = plan(conn, building_id, cards, again=again, one_card=scope == "card", settings=settings)
     if p["blockers"]:
         raise Refused(409, "blocked", blockers=p["blockers"])
     if p["plan"] != expected_plan:
         raise Refused(409, "plan_changed")
-    url = page_url(conn, data_dir, building_id)
     if url is None:
         raise Refused(409, "blocked", blockers=["no_address"])
+    if before_write is not None:
+        before_write(len(p["_ids"]))
     name = conn.execute("SELECT name FROM buildings WHERE id = ?", (building_id,)).fetchone()[0]
+    ref = link_ref(conn, building_id)
     by_id = {c["id"]: c for c in cards}
     batch = new_id()
     stamp = _iso(_now())
     jobs: list[tuple[str, str, str]] = []
     for cid in p["_ids"]:
         row_id = new_id()
-        conn.execute("INSERT INTO tenant_link_sends(id, batch_id, card_id, building_id, channel, state, actor_ref, created_at) "
-                     "VALUES (?, ?, ?, ?, ?, 'queued', ?, ?)", (row_id, batch, cid, building_id, CHANNEL, (actor.ref or actor.kind)[:64], stamp))
+        conn.execute("INSERT INTO tenant_link_sends(id, batch_id, card_id, building_id, channel, state, actor_ref, link_ref, created_at) "
+                     "VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?)",
+                     (row_id, batch, cid, building_id, CHANNEL, (actor.ref or actor.kind)[:64], ref, stamp))
         jobs.append((row_id, cid, message_text(by_id[cid]["lang"], name, url)))
+    from ...audit import audit  # one audited row per request, whoever started it (security review M7; no names, no link)
+
+    audit(conn, actor=actor.principal, action="tenants.link.batch", decision="allowed", resource_type="tenant_building",
+          resource_id=building_id, request_id=actor.request_id,
+          details={"batch": batch, "scope": scope if scope in SCOPES else "building", "recipients": len(jobs), "again": bool(again),
+                   "actor_kind": actor.kind})
     return {"batch_id": batch, "queued": len(jobs), "_jobs": jobs, "_actor": actor.kind}
+
+
+def on_replaced(conn: sqlite3.Connection, building_id: str) -> int:
+    """The building's link was just replaced (inside the replacement's transaction): its messages still waiting are cancelled - the
+    rows here, the handles queued in this process at once - and its cards no longer say "link sent" (the link they hold opens nothing).
+    Returns the messages cancelled."""
+    stamp = _iso(_now())
+    ids = [r[0] for r in conn.execute("SELECT id FROM tenant_link_sends WHERE building_id = ? AND state = 'queued'", (building_id,))]
+    conn.execute("UPDATE tenant_link_sends SET state = 'cancelled', reason = 'link_replaced', settled_at = ? "
+                 "WHERE building_id = ? AND state = 'queued'", (stamp, building_id))
+    conn.execute("UPDATE tenant_cards SET link_sent_at = NULL WHERE link_sent_at IS NOT NULL AND unit_id IN "
+                 "(SELECT u.id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ?)", (building_id,))
+    with _PENDING_LOCK:
+        handles = [_PENDING.pop(i) for i in ids if i in _PENDING]
+    for h in handles:
+        h.cancel()
+    return len(ids)
+
+
+def settle_stale(conn: sqlite3.Connection) -> int:
+    """Rows still `queued` after the interface's longest hold: the process that queued them is gone (a restart, a crash between the
+    commit and the hand-off). They are settled `unknown` / `lost` without marking the card (L1). Returns the rows settled."""
+    cutoff = _iso(_now() - dt.timedelta(hours=STALE_HOURS))
+    return int(conn.execute("UPDATE tenant_link_sends SET state = 'unknown', reason = 'lost', settled_at = ? WHERE state = 'queued' "
+                            "AND created_at < ?", (_iso(_now()), cutoff)).rowcount or 0)
 
 
 def dispatch(db: Any, out: dict[str, Any]) -> dict[str, Any]:
@@ -276,7 +380,8 @@ def link_counts(conn: sqlite3.Connection, building_id: str) -> dict[str, int]:
 # ---------------------------------------------------------------- retention (row PRIVACY calls it from its retention pass)
 
 def retention(conn: sqlite3.Connection) -> int:
-    """Delete link-send rows older than 12 months (CR 5.8). Returns the rows deleted."""
+    """Delete link-send rows older than 12 months (CR 5.8) and settle the rows a restart left waiting. Returns the rows deleted."""
+    settle_stale(conn)
     cutoff = _iso(_now() - dt.timedelta(days=RETENTION_DAYS))
     return int(conn.execute("DELETE FROM tenant_link_sends WHERE created_at < ?", (cutoff,)).rowcount or 0)
 
