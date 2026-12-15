@@ -197,9 +197,13 @@ for (const { name, host, hash } of WALLS) {
       const keys = async () => (await Promise.all(ids.map((id) => key(page, host, id).count()))).every((n) => n === 1);
       for (const event of ['visibilitychange', 'online'] as const) {
         await until(page, 8 * MIN, keys, 2000);
-        // just after a try of theirs (they fail together): none of their own timers is due for minutes
-        const tried = await asked(page, 'c2');
-        await until(page, 6 * MIN, async () => (await asked(page, 'c2')) > tried, 1000);
+        // just after a try of each of them, which ended in the long wait (its key is back): none of their own timers is due for minutes.
+        // They do not fail together on the kiosk wall: it starts its tiles 0.4 s apart, so c4 tries 0.8 s after c2, and two seconds after
+        // c2's try c4 was still on the last step of its own. A camera that is being asked is not waiting: it is not asked a second time,
+        // and when that try ends it is asked again after 3 s, from the first wait (its record was cleared; unit-live-waits-2660, case 3).
+        const tried = await Promise.all(ids.map((id) => asked(page, id)));
+        const again = async () => (await Promise.all(ids.map(async (id, i) => (await asked(page, id)) > tried[i]))).every(Boolean);
+        await until(page, 6 * MIN, async () => (await again()) && (await keys()), 500);
         await pass(page, 2000, 500);
         const from = await Promise.all(ids.map(async (id) => (await askedAt(page, id)).length));
         await page.evaluate((e) => (e === 'online' ? window : document).dispatchEvent(new Event(e)), event);
