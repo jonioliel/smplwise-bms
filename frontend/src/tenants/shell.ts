@@ -49,6 +49,7 @@ interface TenantsScreen {
 /** The screens of the sections that have one. The notice board is drawn by the shell (its own route, not listed here). */
 export const TENANTS_SCREENS: Partial<Record<Exclude<TenantsSectionId, 'board'>, TenantsScreen>> = {
   residents: { tag: 'tenants-residents', load: () => import('./tenants-residents') }, // TENANTS-RESIDENTS-2690: the residents' screen (replaces CORE's interim picture)
+  payments: { tag: 'tenants-payments', load: () => import('./tenants-payments') }, // TENANTS-PAY-2690: payment demands, the building picture by payment state, the treasurer's marks
 };
 
 let ON = false;

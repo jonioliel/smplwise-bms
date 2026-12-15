@@ -160,6 +160,15 @@ def test_a_reference_that_looks_like_a_card_number_is_refused(g):
     assert ok["state"] == "paid" and ok["reference"] == "אסמכתה 88231"
 
 
+def test_the_payment_link_is_one_https_address(g):
+    """The link is shown to residents as a link: only an https address is kept (added with the screen, after the first red run)."""
+    for bad in ("javascript:alert(1)", "http://pay.example.test/x", "https://pay.example.test/a b", "www.example.test"):
+        r = g.c.post(f"{API}/tenants/charges", json=charge_body(g, pay_link=bad))
+        assert r.status_code == 422 and "pay_link" in r.text, (bad, r.text)
+    c = create(g, pay_link="https://pay.example.test/building-7")["charge"]
+    assert c["pay_link"] == "https://pay.example.test/building-7"
+
+
 # ================================================================ money is an integer of minor units
 
 def test_the_amount_is_an_integer_of_minor_units(g):

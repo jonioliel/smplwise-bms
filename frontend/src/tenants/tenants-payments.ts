@@ -1,0 +1,569 @@
+import { LitElement, html, css, nothing } from 'lit';
+import { customElement, state } from 'lit/decorators.js';
+import '../components/sw-pager';
+import '../components/sw-field';
+import '../components/sw-dropdown';
+import '../components/sw-segmented';
+import '../components/sw-state-panel';
+import '../components/sw-dialog';
+import '../components/sw-icon';
+import './payments-picture';
+import type { DropdownItem } from '../components/sw-dropdown';
+import { confirmDialog } from '../components/confirm-dialog';
+import { ApiError, describeError } from '../api/client';
+import { LongListsController, perPageFor } from '../api/long-lists';
+import { tenantsStructure } from '../api/tenants';
+import type { TenantsStructure } from '../api/generated/wire-tenants';
+import type { TenantCharge, TenantChargeDetail, TenantChargeList, TenantChargeUnit } from '../api/generated/wire-tenants-payments';
+import * as api from './payments-api';
+import {
+  chargeBody, CURRENCIES, dayOf, emptyForm, instantOf, isoDay, KINDS, kpisOf, markBody, marksFor, MEANS, moneyText, pagesOf, periodText, refusalOf, STATES,
+  validateCharge, type ChargeField, type ChargeForm, type FormError, type MarkAction, type Means, type Refusal, type Shown,
+} from './payments-logic';
+import { kindText, meansText, recurrenceText, STATE_SWATCH, stateTag, stateText } from './payments-words';
+import { residentsCss } from './residents-styles';
+import { tr } from '../i18n/msg/tenants-payments';
+import { docLang } from '../i18n/core';
+
+type Step = 'building' | 'unit';
+
+const LIST_PER_PAGE = 6;
+const ATTENTION_PER_PAGE = 5;
+
+/**
+ * TENANTS-PAY-2690 `<tenants-payments>`: the "תשלומים" tab of Tenant Relations (design docs/changes/CR-TENANTS-2690.md sections 8.1
+ * and 13 "Payments"; the look of the residents screen it sits beside). Three columns that never scroll:
+ *
+ *  - the demands of the building (one-off or monthly), paged, with each one's newest period and how much of it is paid;
+ *  - the building picture by payment state for the chosen demand and period - paid / reported / unpaid / late / exempt, a unit outside
+ *    the demand faint - with the counts and the period chooser of a monthly demand;
+ *  - the unit: its row (state, due date, the last report, the treasurer's means and reference) and, for a holder of
+ *    `tenants.payments.manage`, approve (a means and a reference), exempt, back to unpaid; with no unit picked, the rows that wait for
+ *    approval and the late ones.
+ *
+ * What a caller may see and do comes from the server (the building's `can_manage`, the detail's `can_manage` and `mode`). There is no
+ * card, bank or standing-order field: the payment itself happens outside the system. The export downloads the period's rows in the
+ * screen's order and words. Below 1100 px the demands list becomes a picker in the bar; below 900 px one column at a time.
+ */
+@customElement('tenants-payments')
+export class TenantsPayments extends LitElement {
+  @state() private list: TenantChargeList | null = null;
+  @state() private off = false;
+  @state() private loadError = '';
+  @state() private buildingId = '';
+  @state() private filter: 'open' | 'closed' | 'all' = 'open';
+  @state() private listPage = 1;
+  @state() private chargeId = '';
+  @state() private detail: TenantChargeDetail | null = null;
+  @state() private detailError = '';
+  @state() private unitId = '';
+  @state() private attentionPage = 1;
+  @state() private step: Step = 'building';
+  @state() private means: Means | '' = '';
+  @state() private reference = '';
+  @state() private markError = '';
+  @state() private markFields: string[] = [];
+  @state() private busy = false;
+  @state() private notice = '';
+  @state() private newOpen = false;
+  @state() private form: ChargeForm = emptyForm(isoDay());
+  @state() private formErrors: Partial<Record<ChargeField, FormError>> = {};
+  @state() private formRefusal: Refusal | null = null;
+  @state() private formMessage = '';
+  @state() private structure: TenantsStructure | null = null;
+  private lists = new LongListsController(this, () => {
+    this.listPage = 1;
+    this.attentionPage = 1;
+    void this.loadList();
+  });
+  private noticeTimer = 0;
+  private seq = { list: 0, detail: 0 };
+
+  static styles = [residentsCss, css`
+    :host { flex: 1 1 0; contain: size; }
+    .cols { grid-template-columns: calc(var(--sw-tree-w) * 1.15) minmax(0, 1.25fr) minmax(0, 1fr); }
+    .charge-picker { display: none; }
+    .well .amt { font-weight: var(--sw-fw-semibold); color: var(--sw-heading); font-size: var(--sw-fs-sm); }
+    .bar-meter { block-size: var(--sw-s-1); border-radius: var(--sw-r-pill); background: var(--sw-surface-3); overflow: hidden; margin-block-start: var(--sw-s-1); }
+    .bar-meter i { display: block; block-size: 100%; background: var(--sw-success); inline-size: var(--p, 0%); }
+    .legend i.ex { background: transparent; outline: var(--sw-focus-w) dashed var(--sw-text-3); outline-offset: calc(var(--sw-focus-w) * -1); }
+    .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sw-s-1h) var(--sw-s-3); font-size: var(--sw-fs-sm); margin: 0; flex: none; }
+    .facts dt { color: var(--sw-text-2); }
+    .facts dd { margin: 0; color: var(--sw-heading); min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .act { display: flex; flex-direction: column; gap: var(--sw-s-2); flex: none; padding: var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); }
+    .act .row { flex-wrap: wrap; }
+    .act input { min-inline-size: 0; }
+    .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
+    .hint { color: var(--sw-text-2); font-size: var(--sw-fs-sm); flex: none; }
+    .notice { flex: none; padding: var(--sw-s-1h) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-success-soft); color: var(--sw-success-text); font-size: var(--sw-fs-sm); }
+    .chips { display: flex; flex-wrap: wrap; gap: var(--sw-s-1h); max-block-size: calc(var(--sw-ctl-h-sm) * 4 + var(--sw-s-1h) * 3); overflow-y: auto; }
+    .fgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sw-s-3); }
+    .fgrid .full { grid-column: 1 / -1; }
+    .rows { display: flex; flex-direction: column; gap: var(--sw-s-1h); flex: 1; min-block-size: 0; }
+    sw-state-panel { flex: 1; min-block-size: 0; }
+    @media (max-width: 1099px) {
+      .cols { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+      .cols > .charges { display: none; }
+      .charge-picker { display: block; flex: 1 1 calc(var(--sw-tree-w) * 1.2); min-inline-size: 0; max-inline-size: calc(var(--sw-tree-w) * 1.6); }
+    }
+    @media (max-width: 899px) {
+      .cols { grid-template-columns: minmax(0, 1fr); }
+      .fgrid { grid-template-columns: minmax(0, 1fr); }
+      .charge-picker { flex-basis: 100%; max-inline-size: none; order: 5; }
+    }
+  `];
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    void this.loadList();
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    window.clearTimeout(this.noticeTimer);
+  }
+
+  private lang(): 'he' | 'en' {
+    return docLang(['en']);
+  }
+
+  private money(c: Pick<TenantCharge, 'currency'>, minor: number): string {
+    return moneyText(minor, c.currency, this.lang());
+  }
+
+  private say(text: string) {
+    this.notice = text;
+    window.clearTimeout(this.noticeTimer);
+    this.noticeTimer = window.setTimeout(() => (this.notice = ''), 6000);
+  }
+
+  // ---------------------------------------------------------------------------------------------- loading
+
+  private async loadList() {
+    const n = ++this.seq.list;
+    this.loadError = '';
+    const per = perPageFor(this.lists.paged, LIST_PER_PAGE, 100);
+    try {
+      let l = await api.chargesOf({ building_id: this.buildingId || undefined, state: this.filter, offset: this.lists.paged ? (this.listPage - 1) * per : 0, limit: Math.min(per, 100) });
+      if (n !== this.seq.list) return;
+      if (!this.buildingId && l.buildings.length) {
+        this.buildingId = l.buildings[0].id;
+        if (l.buildings.length > 1) l = await api.chargesOf({ building_id: this.buildingId, state: this.filter, offset: 0, limit: Math.min(per, 100) });
+        if (n !== this.seq.list) return;
+      }
+      this.off = false;
+      this.list = l;
+      const keep = l.charges.some((c) => c.id === this.chargeId);
+      if (!keep) await this.pickCharge(l.charges[0]?.id ?? '');
+    } catch (e) {
+      if (n !== this.seq.list) return;
+      if (e instanceof ApiError && e.status === 404) {
+        if (this.buildingId) {
+          this.buildingId = '';
+          void this.loadList();
+          return;
+        }
+        this.off = true;
+      } else this.loadError = describeError(e);
+    }
+  }
+
+  private async pickCharge(id: string, period?: string) {
+    const n = ++this.seq.detail;
+    if (id !== this.chargeId) {
+      this.unitId = '';
+      this.attentionPage = 1;
+      this.resetMark();
+    }
+    this.chargeId = id;
+    this.detailError = '';
+    if (!id) {
+      this.detail = null;
+      return;
+    }
+    if (!period) this.detail = null;
+    try {
+      const d = await api.chargeOf(id, period);
+      if (n !== this.seq.detail) return;
+      this.detail = d;
+      if (this.unitId && !d.rows.some((r) => r.unit_id === this.unitId)) this.unitId = '';
+    } catch (e) {
+      if (n === this.seq.detail) this.detailError = describeError(e);
+    }
+  }
+
+  private async refresh() {
+    await Promise.all([this.loadList(), this.chargeId ? this.pickCharge(this.chargeId, this.detail?.period) : Promise.resolve()]);
+  }
+
+  private pickBuilding(id: string) {
+    this.buildingId = id;
+    this.listPage = 1;
+    this.chargeId = '';
+    this.detail = null;
+    void this.loadList();
+  }
+
+  private pickUnit(unitId: string) {
+    if (unitId !== this.unitId) this.resetMark();
+    this.unitId = unitId;
+    this.step = 'unit';
+  }
+
+  private resetMark() {
+    this.means = '';
+    this.reference = '';
+    this.markError = '';
+    this.markFields = [];
+  }
+
+  // ---------------------------------------------------------------------------------------------- writes
+
+  private async mark(row: TenantChargeUnit, action: MarkAction) {
+    const d = this.detail;
+    if (!d || this.busy) return;
+    this.markError = '';
+    this.markFields = [];
+    if (action === 'paid') {
+      const missing = [...(this.means ? [] : ['means']), ...(this.reference.trim() ? [] : ['reference'])];
+      if (missing.length) {
+        this.markFields = missing;
+        this.markError = tr('אישור תשלום צריך אמצעי תשלום ואסמכתה.');
+        return;
+      }
+    }
+    this.busy = true;
+    try {
+      await api.markUnit(d.charge.id, row.unit_id, markBody(row, action, this.means, this.reference));
+      const unit = tr('{unit} {label}', { unit: tr('יחידה'), label: row.unit_label });
+      this.say(action === 'paid' ? tr('{unit} סומנה כשולמה.', { unit }) : action === 'exempt' ? tr('{unit} סומנה כפטורה.', { unit }) : tr('{unit} חזרה ל"לא שולם".', { unit }));
+      this.resetMark();
+      await this.refresh();
+    } catch (e) {
+      const r = e instanceof ApiError ? refusalOf(e.status, e.body.code, e.body.details as Record<string, unknown> | undefined) : null;
+      this.markFields = r?.fields ?? [];
+      this.markError = r?.key === 'charge_moved' ? tr('השורה השתנתה בינתיים. הנתונים נטענו מחדש - נסו שוב.')
+        : r?.key === 'means_reference' ? tr('אישור תשלום צריך אמצעי תשלום ואסמכתה.')
+        : r?.key === 'card_like' ? tr('האסמכתה נראית כמו מספר כרטיס או חשבון. כתבו מספר קבלה או אסמכתה קצרה.')
+        : r?.key === 'forbidden' ? tr('אין לכם הרשאה לסמן תשלומים בבניין הזה.')
+        : describeError(e);
+      if (r?.key === 'charge_moved') void this.refresh();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async closeDemand() {
+    const c = this.detail?.charge;
+    if (!c) return;
+    const ok = await confirmDialog({
+      heading: tr('סגירת דרישת התשלום'),
+      body: tr('"{title}" תיסגר: היא תרד מהעמוד של הדיירים ולא ייפתחו לה תקופות חדשות. השורות נשמרות לרישום.', { title: c.title }),
+      confirmLabel: tr('סגירה'),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.closeCharge(c.id, c.revision);
+      this.say(tr('הדרישה "{title}" נסגרה.', { title: c.title }));
+      await this.refresh();
+    } catch (e) {
+      const r = e instanceof ApiError ? refusalOf(e.status, e.body.code, e.body.details as Record<string, unknown> | undefined) : null;
+      this.detailError = r?.key === 'charge_moved' || r?.key === 'charge_closed' ? tr('הדרישה השתנתה בינתיים. הנתונים נטענו מחדש.') : describeError(e);
+      void this.refresh();
+    }
+  }
+
+  private async exportPeriod() {
+    const d = this.detail;
+    if (!d) return;
+    try {
+      await api.exportCharge(d.charge.id, d.period, this.lang());
+    } catch (e) {
+      this.detailError = describeError(e);
+    }
+  }
+
+  private async openNew() {
+    this.form = emptyForm(isoDay());
+    this.formErrors = {};
+    this.formRefusal = null;
+    this.formMessage = '';
+    this.newOpen = true;
+    if (this.structure?.building_id !== this.buildingId) {
+      this.structure = null;
+      try {
+        this.structure = await tenantsStructure(this.buildingId);
+      } catch (e) {
+        this.formMessage = describeError(e);
+      }
+    }
+  }
+
+  private setForm(patch: Partial<ChargeForm>) {
+    this.form = { ...this.form, ...patch };
+    const touched = Object.keys(patch).map((k) => (k === 'amount' ? 'amount_minor' : k === 'scope' || k === 'floors' || k === 'units' || k === 'kinds' ? 'audience' : k));
+    if (touched.some((k) => k in this.formErrors)) {
+      const next = { ...this.formErrors };
+      for (const k of touched) delete next[k as ChargeField];
+      this.formErrors = next;
+    }
+  }
+
+  private async saveNew() {
+    const errors = validateCharge(this.form);
+    this.formErrors = errors;
+    this.formRefusal = null;
+    this.formMessage = '';
+    if (Object.keys(errors).length || this.busy) return;
+    this.busy = true;
+    try {
+      const r = await api.createCharge(chargeBody(this.buildingId, this.form));
+      this.newOpen = false;
+      this.say(tr('הדרישה "{title}" נפתחה ל-{n} יחידות.', { title: r.charge.title, n: r.charge.counts.total }));
+      this.filter = this.filter === 'closed' ? 'open' : this.filter;
+      this.listPage = 1;
+      this.chargeId = r.charge.id;
+      await this.loadList();
+      await this.pickCharge(r.charge.id);
+    } catch (e) {
+      const r = e instanceof ApiError ? refusalOf(e.status, e.body.code, e.body.details as Record<string, unknown> | undefined) : null;
+      this.formRefusal = r;
+      this.formMessage = r?.key === 'card_like' ? tr('הטקסט נראה כמו מספר כרטיס או חשבון. אין לרשום כאן פרטי תשלום.') : describeError(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------- render: the parts
+
+  private kpis() {
+    const d = this.detail;
+    if (!d) return nothing;
+    const k = kpisOf(d.counts);
+    const color: Record<Shown, string> = { late: 'var(--sw-danger)', unpaid: 'var(--sw-text-3)', reported: 'var(--sw-accent)', paid: 'var(--sw-success)', exempt: 'var(--sw-unknown)' };
+    return html`<div class="kpis" role="group" aria-label=${tr('מצב הגבייה')}>
+      ${STATES.map((s) => html`<div class="kpi" data-kpi=${s} style="--c:${color[s]}"><span class="dot"></span><div><b class="num">${k.counts[s]}</b><span class="l">${stateText(s)}</span></div></div>`)}
+      <div class="kpi" data-kpi="collected" style="--c:var(--sw-success)"><span class="dot"></span><div><b class="num">${k.collectedPct}%</b>
+        <span class="l" title=${tr('{c} מתוך {e}', { c: this.money(d.charge, k.collected), e: this.money(d.charge, k.expected) })}>${tr('{c} מתוך {e}', { c: this.money(d.charge, k.collected), e: this.money(d.charge, k.expected) })}</span></div></div>
+    </div>`;
+  }
+
+  private buildingPicker() {
+    const bs = this.list?.buildings ?? [];
+    if (bs.length < 2) return nothing;
+    const items: DropdownItem[] = bs.map((b) => ({ id: b.id, label: b.name }));
+    return html`<sw-dropdown dd-size="sm" label=${tr('בניין')} icon="building" .items=${items} .value=${this.buildingId} data-building-picker
+      @change=${(e: CustomEvent<{ id: string }>) => this.pickBuilding(e.detail.id)}></sw-dropdown>`;
+  }
+
+  private chargePicker() {
+    const cs = this.list?.charges ?? [];
+    if (!cs.length) return nothing;
+    const items: DropdownItem[] = cs.map((c) => ({ id: c.id, label: `${c.title} · ${this.money(c, c.amount_minor)}` }));
+    return html`<sw-dropdown class="charge-picker" block label=${tr('דרישת תשלום')} .items=${items} .value=${this.chargeId} data-charge-picker
+      @change=${(e: CustomEvent<{ id: string }>) => void this.pickCharge(e.detail.id)}></sw-dropdown>`;
+  }
+
+  private chargesPanel() {
+    const l = this.list;
+    const per = this.lists.paged ? LIST_PER_PAGE : Math.max(1, l?.limit ?? 1);
+    const pages = this.lists.paged ? pagesOf(l?.total ?? 0, per) : 1;
+    const manage = this.canManageBuilding();
+    return html`<section class="panel charges" data-charges>
+      <h2><span class="t">${tr('דרישות תשלום')}</span><small class="num">${l ? String(l.total) : ''}</small></h2>
+      <div class="list scrollable grow" role="list" aria-label=${tr('דרישות תשלום')}>
+        ${(l?.charges ?? []).map((c) => {
+          const k = kpisOf(c.counts);
+          const done = k.counts.paid + k.counts.exempt;
+          return html`<div role="listitem"><button type="button" class="well" data-charge=${c.id} aria-current=${c.id === this.chargeId ? 'true' : 'false'} @click=${() => void this.pickCharge(c.id)}>
+            <div class="tx"><b title=${c.title}>${c.title}</b>
+              <small>${recurrenceText(c.recurrence)} · ${c.recurrence === 'monthly' ? periodText(c.period, this.lang()) : tr('עד {d}', { d: dayOf(c.due_date) })} · ${tr('{n}/{t} הסתיימו', { n: done, t: k.total })}</small>
+              <div class="bar-meter" aria-hidden="true"><i style="--p:${k.total ? Math.round((done / k.total) * 100) : 0}%"></i></div></div>
+            <span class="tags">${c.state === 'closed' ? html`<span class="tag">${tr('סגורה')}</span>` : k.counts.reported ? html`<span class="tag acc num">${tr('{n} לאישור', { n: k.counts.reported })}</span>` : k.counts.late ? html`<span class="tag bad num">${tr('{n} באיחור', { n: k.counts.late })}</span>` : nothing}
+              <span class="amt num">${this.money(c, c.amount_minor)}</span></span>
+          </button></div>`;
+        })}
+        ${l && !l.charges.length ? html`<sw-state-panel state="empty" compact quiet icon="list" heading=${this.filter === 'closed' ? tr('אין דרישות סגורות') : tr('אין דרישות תשלום')}
+          hint=${manage ? tr('פתחו דרישה חדשה - חד-פעמית או חודשית.') : tr('כשהוועד יפתח דרישה, היא תופיע כאן.')} data-no-charges></sw-state-panel>` : nothing}
+      </div>
+      ${pages > 1 ? html`<div class="foot"><span></span><sw-pager .page=${this.listPage} .pages=${pages}
+        @page-change=${(e: CustomEvent<{ page: number }>) => { this.listPage = e.detail.page; void this.loadList(); }}></sw-pager></div>` : nothing}
+    </section>`;
+  }
+
+  private picturePanel() {
+    const d = this.detail;
+    if (this.detailError && !d) {
+      return html`<section class="panel" data-step="building" ?data-on=${this.step === 'building'}><sw-state-panel state="error" compact heading=${tr('הדרישה לא נטענה')} hint=${this.detailError}
+        actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickCharge(this.chargeId)}></sw-state-panel></section>`;
+    }
+    if (!d) {
+      return html`<section class="panel" data-step="building" ?data-on=${this.step === 'building'} data-payments-picture="">
+        ${this.chargeId ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
+          : html`<sw-state-panel state="empty" quiet icon="building" heading=${tr('בחרו דרישת תשלום')} hint=${tr('תמונת הבניין תראה את מצב התשלום של כל יחידה.')}></sw-state-panel>`}</section>`;
+    }
+    const c = d.charge;
+    const periods: DropdownItem[] = d.periods.map((p) => ({ id: p, label: periodText(p, this.lang()) }));
+    const k = kpisOf(d.counts);
+    return html`<section class="panel" data-step="building" ?data-on=${this.step === 'building'} data-payments-picture=${c.id}>
+      <h2><span class="t" title=${c.title}>${c.title}</span><small>${this.money(c, c.amount_minor)} · ${recurrenceText(c.recurrence)}${c.state === 'closed' ? ` · ${tr('סגורה')}` : ''}</small><span class="sp"></span>
+        ${c.recurrence === 'monthly' && periods.length > 1 ? html`<sw-dropdown dd-size="sm" label=${tr('תקופה')} .items=${periods} .value=${d.period} data-period
+          @change=${(e: CustomEvent<{ id: string }>) => void this.pickCharge(c.id, e.detail.id)}></sw-dropdown>` : html`<span class="tag" data-period=${d.period}>${periodText(d.period, this.lang())}</span>`}</h2>
+      ${this.detailError ? html`<div class="err" role="alert">${this.detailError}</div>` : nothing}
+      <tenants-payments-picture .floors=${d.floors} name=${c.building_name} selected=${this.unitId}
+        caption=${tr('{n}/{t} שולמו · עד {d}', { n: k.counts.paid, t: k.total, d: dayOf(d.rows[0]?.due_date ?? c.due_date) })}
+        @unit-pick=${(e: CustomEvent<{ id: string }>) => this.pickUnit(e.detail.id)}></tenants-payments-picture>
+      <div class="legend" aria-hidden="true">
+        ${STATES.map((s) => html`<span><i class=${s === 'exempt' ? 'ex' : ''} style="--c:${STATE_SWATCH[s]}"></i>${stateText(s)}</span>`)}
+      </div>
+    </section>`;
+  }
+
+  private attention(d: TenantChargeDetail) {
+    const rows = d.rows.filter((r) => r.state === 'reported' || r.state === 'late').sort((a, b) => (a.state === b.state ? 0 : a.state === 'reported' ? -1 : 1));
+    const per = perPageFor(this.lists.paged, ATTENTION_PER_PAGE, rows.length);
+    const pages = pagesOf(rows.length, per);
+    const page = Math.min(this.attentionPage, pages);
+    return html`<section class="panel" data-step="unit" ?data-on=${this.step === 'unit'} data-payments-unit="">
+      <h2><span class="t">${tr('דורש טיפול')}</span><small class="num">${rows.length}</small></h2>
+      ${rows.length ? html`<div class="rows scrollable" role="list" aria-label=${tr('דורש טיפול')}>
+          ${rows.slice((page - 1) * per, page * per).map((r) => html`<div role="listitem"><button type="button" class="well" data-attention=${r.unit_id} @click=${() => this.pickUnit(r.unit_id)}>
+            <span class="no" title=${r.unit_label}>${r.unit_label}</span>
+            <div class="tx"><b>${tr('{unit} {label}', { unit: tr('יחידה'), label: r.unit_label })}</b><small>${r.floor_name}${r.reported_at ? ` · ${tr('דווח ב-{d}', { d: instantOf(r.reported_at) })}` : ''}</small></div>
+            <span class="tag ${stateTag(r.state)}">${stateText(r.state)}</span></button></div>`)}
+        </div>
+        ${pages > 1 ? html`<div class="foot"><span></span><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.attentionPage = e.detail.page)}></sw-pager></div>` : nothing}`
+        : html`<sw-state-panel state="empty" quiet icon="check" heading=${tr('אין מה לאשר')} hint=${tr('אין דיווחים שממתינים לאישור ואין יחידות באיחור. בחרו יחידה בתמונה כדי לראות אותה.')}></sw-state-panel>`}
+      <p class="hint" data-mode=${d.mode}>${this.modeText(d.mode)}</p>
+    </section>`;
+  }
+
+  private modeText(mode: TenantChargeDetail['mode']): string {
+    return mode === 'treasurer_only' ? tr('רק הגזבר מסמן תשלום. לדיירים אין כפתור "שילמתי".')
+      : mode === 'report_enough' ? tr('דיווח "שילמתי" של דייר מסמן מיד "שולם".')
+      : tr('דיווח "שילמתי" של דייר ממתין לאישור עם אמצעי תשלום ואסמכתה.');
+  }
+
+  private unitPanel() {
+    const d = this.detail;
+    if (!d) return html`<section class="panel" data-step="unit" ?data-on=${this.step === 'unit'} data-payments-unit=""></section>`;
+    const row = this.unitId ? d.rows.find((r) => r.unit_id === this.unitId) : undefined;
+    if (!row) return this.attention(d);
+    const c = d.charge;
+    const manage = d.can_manage;
+    const marks = manage ? marksFor(row.state) : [];
+    const bad = (f: string) => this.markFields.includes(f);
+    return html`<section class="panel" data-step="unit" ?data-on=${this.step === 'unit'} data-payments-unit=${row.unit_id}>
+      <h2><button type="button" class="pill mini" data-back aria-label=${tr('חזרה לרשימה')} @click=${() => { this.unitId = ''; this.resetMark(); }}><sw-icon name="list" size="15"></sw-icon></button>
+        <span class="t">${tr('{unit} {label}', { unit: tr('יחידה'), label: row.unit_label })}</span><small>${row.floor_name}</small><span class="sp"></span>
+        <span class="tag ${stateTag(row.state)}" data-row-state=${row.state}>${stateText(row.state)}</span></h2>
+      <dl class="facts">
+        <dt>${tr('סכום')}</dt><dd class="num">${this.money(c, c.amount_minor)}</dd>
+        <dt>${tr('תאריך יעד')}</dt><dd>${dayOf(row.due_date)}</dd>
+        ${row.reported_at ? html`<dt>${tr('דיווח "שילמתי"')}</dt><dd>${instantOf(row.reported_at)}${row.reporters?.length ? ` · ${row.reporters.map((p) => p.name || tr('כרטיס שנמחק')).join(', ')}` : ''}</dd>` : nothing}
+        ${row.state === 'paid' ? html`<dt>${tr('אמצעי')}</dt><dd>${row.paid_via === 'report' ? tr('לפי דיווח הדייר') : meansText(row.means)}</dd>
+          ${row.reference ? html`<dt>${tr('אסמכתה')}</dt><dd title=${row.reference}>${row.reference}</dd>` : nothing}` : nothing}
+        ${row.decided_at ? html`<dt>${tr('עודכן')}</dt><dd>${instantOf(row.decided_at)}</dd>` : nothing}
+      </dl>
+      ${marks.includes('paid') ? html`<div class="act" data-approve>
+          <sw-segmented block label=${tr('אמצעי תשלום')} .options=${MEANS.map((m) => ({ value: m, label: meansText(m) }))} .value=${this.means} data-means
+            ?data-invalid=${bad('means')} @change=${(e: CustomEvent<{ value: string }>) => { this.means = e.detail.value as Means; this.markFields = this.markFields.filter((f) => f !== 'means'); }}></sw-segmented>
+          <sw-field label=${tr('אסמכתה')} hint=${tr('מספר קבלה או אסמכתה קצרה. לא מספר כרטיס או חשבון.')}>
+            <input data-reference maxlength="40" autocomplete="off" .value=${this.reference} aria-invalid=${bad('reference') ? 'true' : 'false'}
+              @input=${(e: Event) => { this.reference = (e.target as HTMLInputElement).value; this.markFields = this.markFields.filter((f) => f !== 'reference'); }} />
+          </sw-field>
+          <div class="row"><button type="button" class="pill primary" data-mark="paid" ?disabled=${this.busy} @click=${() => void this.mark(row, 'paid')}>
+            <sw-icon name="check" size="16"></sw-icon>${row.state === 'reported' ? tr('אישור התשלום') : tr('סימון כשולם')}</button></div>
+        </div>` : nothing}
+      ${this.markError ? html`<div class="err" role="alert" data-mark-error>${this.markError}</div>` : nothing}
+      ${marks.length ? html`<div class="row wrap">
+          ${marks.includes('exempt') ? html`<button type="button" class="pill" data-mark="exempt" ?disabled=${this.busy} @click=${() => void this.mark(row, 'exempt')}>${tr('פטור')}</button>` : nothing}
+          ${marks.includes('unpaid') ? html`<button type="button" class="pill" data-mark="unpaid" ?disabled=${this.busy} @click=${() => void this.mark(row, 'unpaid')}>${row.state === 'reported' ? tr('דחיית הדיווח') : tr('חזרה ל"לא שולם"')}</button>` : nothing}
+        </div>` : html`<p class="hint">${tr('צפייה בלבד: סימון תשלומים שמור לגזבר ולמי שקיבל הרשאה לנהל תשלומים.')}</p>`}
+      <span class="sp"></span>
+      <p class="hint">${this.modeText(d.mode)}</p>
+    </section>`;
+  }
+
+  private newDialog() {
+    if (!this.newOpen) return nothing;
+    const f = this.form;
+    const err = (field: ChargeField) => {
+      const e = this.formErrors[field];
+      const text = e === 'required' ? tr('שדה חובה.') : e === 'too_long' ? tr('הטקסט ארוך מדי.') : e === 'amount' ? tr('כתבו סכום חיובי, עד שתי ספרות אחרי הנקודה.')
+        : e === 'date' ? tr('בחרו תאריך.') : e === 'audience' ? tr('בחרו למי הדרישה.') : e === 'card_like' ? tr('הטקסט נראה כמו מספר כרטיס או חשבון. אין לרשום כאן פרטי תשלום.')
+        : e === 'link' ? tr('קישור לתשלום צריך להתחיל ב-https://') : this.formRefusal?.fields?.includes(field) ? this.formMessage : '';
+      return text ? html`<span slot="message" class="err" role="alert" data-field-error=${field}>${text}</span>` : nothing;
+    };
+    const floors = [...(this.structure?.floors ?? [])].sort((a, b) => b.level - a.level);
+    const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+    const currencies: DropdownItem[] = CURRENCIES.map((c) => ({ id: c, label: c === 'ILS' ? tr('שקל (₪)') : c === 'USD' ? tr('דולר ($)') : tr('אירו (€)') }));
+    return html`<sw-dialog open wide heading=${tr('דרישת תשלום חדשה')} subheading=${this.list?.buildings.find((b) => b.id === this.buildingId)?.name ?? ''} @close=${() => (this.newOpen = false)}>
+      <div class="fgrid" data-new-charge>
+        <sw-field class="full" label=${tr('כותרת')}><input data-f="title" maxlength="100" .value=${f.title} placeholder=${tr('למשל: ועד בית ינואר')} @input=${(e: Event) => this.setForm({ title: (e.target as HTMLInputElement).value })} />${err('title')}</sw-field>
+        <sw-field label=${tr('סכום ליחידה')}><input data-f="amount" inputmode="decimal" dir="ltr" .value=${f.amount} @input=${(e: Event) => this.setForm({ amount: (e.target as HTMLInputElement).value })} />${err('amount_minor')}</sw-field>
+        <sw-dropdown block label=${tr('מטבע')} .items=${currencies} .value=${f.currency} data-f="currency" @change=${(e: CustomEvent<{ id: string }>) => this.setForm({ currency: e.detail.id as ChargeForm['currency'] })}></sw-dropdown>
+        <sw-field label=${f.recurrence === 'monthly' ? tr('תאריך יעד ראשון') : tr('תאריך יעד')}><input data-f="due" type="date" .value=${f.due_date} @input=${(e: Event) => this.setForm({ due_date: (e.target as HTMLInputElement).value })} />${err('due_date')}</sw-field>
+        <sw-segmented block label=${tr('חזרה')} .options=${[{ value: 'once', label: recurrenceText('once') }, { value: 'monthly', label: recurrenceText('monthly') }]} .value=${f.recurrence} data-f="recurrence"
+          @change=${(e: CustomEvent<{ value: string }>) => this.setForm({ recurrence: e.detail.value as ChargeForm['recurrence'] })}></sw-segmented>
+        <sw-segmented class="full" block label=${tr('למי')} .options=${[{ value: 'all', label: tr('כל הבניין') }, { value: 'floors', label: tr('קומות') }, { value: 'units', label: tr('יחידות') }]} .value=${f.scope} data-f="scope"
+          @change=${(e: CustomEvent<{ value: string }>) => this.setForm({ scope: e.detail.value as ChargeForm['scope'] })}></sw-segmented>
+        ${f.scope === 'floors' ? html`<div class="full chips" role="group" aria-label=${tr('קומות')} data-floors>
+          ${floors.map((x) => html`<button type="button" class="pill mini" aria-pressed=${f.floors.includes(x.id) ? 'true' : 'false'} @click=${() => this.setForm({ floors: toggle(f.floors, x.id) })}>${x.name}</button>`)}</div>` : nothing}
+        ${f.scope === 'units' ? html`<div class="full chips" role="group" aria-label=${tr('יחידות')} data-units>
+          ${floors.flatMap((x) => x.units).map((u) => html`<button type="button" class="pill mini" aria-pressed=${f.units.includes(u.id) ? 'true' : 'false'} @click=${() => this.setForm({ units: toggle(f.units, u.id) })}>${u.label}</button>`)}</div>` : nothing}
+        ${f.scope !== 'units' ? html`<div class="full chips" role="group" aria-label=${tr('סוגי יחידות')} data-kinds>
+          ${KINDS.map((k) => html`<button type="button" class="pill mini" aria-pressed=${f.kinds.includes(k) ? 'true' : 'false'} @click=${() => this.setForm({ kinds: toggle(f.kinds, k) })}>${kindText(k)}</button>`)}</div>` : nothing}
+        ${this.formErrors.audience ? html`<div class="full">${err('audience')}</div>` : nothing}
+        <sw-field label=${tr('למי משלמים')} hint=${tr('למשל: גזבר הוועד, דירה 9')}><input data-f="payee" maxlength="140" .value=${f.payee} @input=${(e: Event) => this.setForm({ payee: (e.target as HTMLInputElement).value })} />${err('payee')}</sw-field>
+        <sw-field label=${tr('קישור לתשלום (רשות)')}><input data-f="link" dir="ltr" inputmode="url" maxlength="220" .value=${f.pay_link} placeholder="https://" @input=${(e: Event) => this.setForm({ pay_link: (e.target as HTMLInputElement).value })} />${err('pay_link')}</sw-field>
+        <p class="full hint">${tr('אין כאן שדה לכרטיס אשראי, לחשבון בנק או להוראת קבע: התשלום עצמו נעשה מחוץ למערכת, והמערכת עוקבת רק אחרי המצב.')}</p>
+        ${this.formMessage && !this.formRefusal?.fields?.length ? html`<div class="full err" role="alert" data-form-error>${this.formMessage}</div>` : nothing}
+      </div>
+      <div class="foot" slot="footer">
+        <button type="button" class="pill" @click=${() => (this.newOpen = false)}>${tr('ביטול')}</button>
+        <button type="button" class="pill primary" data-save-charge ?disabled=${this.busy} @click=${() => void this.saveNew()}>${tr('פתיחת הדרישה')}</button>
+      </div>
+    </sw-dialog>`;
+  }
+
+  private canManageBuilding(): boolean {
+    return !!this.list?.buildings.find((b) => b.id === this.buildingId)?.can_manage;
+  }
+
+  render() {
+    if (this.off) return html`<sw-state-panel state="empty" icon="list" heading=${tr('מעקב התשלומים לא פעיל')} hint=${tr('המודול כבוי, הלשונית כבויה בבניינים, או שאין לכם הרשאה לראות תשלומים.')} data-payments-off></sw-state-panel>`;
+    if (this.loadError) return html`<sw-state-panel state="error" heading=${tr('התשלומים לא נטענו')} hint=${this.loadError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.loadList()}></sw-state-panel>`;
+    const l = this.list;
+    if (!l) return html`<sw-state-panel state="loading"></sw-state-panel>`;
+    if (!l.buildings.length) {
+      return html`<sw-state-panel state="empty" icon="building" heading=${tr('אין בניינים להצגה')} hint=${tr('אין בניין שמעקב התשלומים פעיל בו ומותר לכם לראות אותו.')} data-no-buildings></sw-state-panel>`;
+    }
+    const d = this.detail;
+    const manage = this.canManageBuilding();
+    return html`
+      <div class="bar">
+        <sw-segmented label=${tr('הצגה')} .options=${[{ value: 'open', label: tr('פתוחות') }, { value: 'closed', label: tr('סגורות') }, { value: 'all', label: tr('הכול') }]} .value=${this.filter} data-filter
+          @change=${(e: CustomEvent<{ value: string }>) => { this.filter = e.detail.value as typeof this.filter; this.listPage = 1; this.chargeId = ''; void this.loadList(); }}></sw-segmented>
+        ${this.buildingPicker()}
+        ${this.chargePicker()}
+        <span class="sp"></span>
+        ${d ? html`<button type="button" class="pill" data-export @click=${() => void this.exportPeriod()}><sw-icon name="download" size="16"></sw-icon><span class="lb">${tr('ייצוא')}</span></button>` : nothing}
+        ${d && d.can_manage && d.charge.state === 'open' ? html`<button type="button" class="pill" data-close-charge @click=${() => void this.closeDemand()}><sw-icon name="lock" size="16"></sw-icon><span class="lb">${tr('סגירת הדרישה')}</span></button>` : nothing}
+        ${manage ? html`<button type="button" class="pill primary" data-new-charge-open @click=${() => void this.openNew()}><sw-icon name="plus" size="16"></sw-icon><span class="lb">${tr('דרישה חדשה')}</span></button>` : nothing}
+      </div>
+      ${this.notice ? html`<div class="notice" role="status" data-notice>${this.notice}</div>` : nothing}
+      ${this.kpis()}
+      <sw-segmented class="steps" block label=${tr('תצוגה')} .options=${[{ value: 'building', label: tr('הבניין') }, { value: 'unit', label: tr('היחידה') }]} .value=${this.step}
+        @change=${(e: CustomEvent<{ value: string }>) => (this.step = e.detail.value as Step)}></sw-segmented>
+      <div class="cols">${this.chargesPanel()}${this.picturePanel()}${this.unitPanel()}</div>
+      ${this.newDialog()}`;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'tenants-payments': TenantsPayments;
+  }
+}

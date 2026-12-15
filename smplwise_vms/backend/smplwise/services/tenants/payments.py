@@ -89,6 +89,14 @@ def _free_text(value: Any, field: str, max_len: int, *, required: bool = False) 
     return out
 
 
+def _link_field(value: Any) -> str:
+    """The payment link: empty, or one https address without spaces (it is shown to residents as a link; no other scheme)."""
+    out = _free_text(value, "pay_link", LINK_MAX)
+    if out and not re.fullmatch(r"https://[^\s<>\"']+", out):
+        raise FieldInvalid("pay_link", "https_link")
+    return out
+
+
 def _date_field(value: Any, field: str) -> str:
     if not isinstance(value, str) or not _DATE.match(value):
         raise FieldInvalid(field, "date")
@@ -111,7 +119,7 @@ def clean_charge(conn: sqlite3.Connection, building_id: str, fields: dict[str, A
         raise FieldInvalid("recurrence", "choice")
     return {"title": _free_text(fields.get("title"), "title", TITLE_MAX, required=True), "amount_minor": amount, "currency": currency,
             "due_date": _date_field(fields.get("due_date"), "due_date"), "recurrence": recurrence,
-            "payee": _free_text(fields.get("payee"), "payee", PAYEE_MAX), "pay_link": _free_text(fields.get("pay_link"), "pay_link", LINK_MAX),
+            "payee": _free_text(fields.get("payee"), "payee", PAYEE_MAX), "pay_link": _link_field(fields.get("pay_link")),
             "audience": gp.clean_audience(conn, building_id, fields.get("audience"))}
 
 
