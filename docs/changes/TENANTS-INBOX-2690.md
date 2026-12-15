@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Branch | `pilot/TENANTS-INBOX-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550 (its security review fixes 843427bf1 merged in later); `pilot/TENANTS-CORE-2690` (6cabcee3a, then its review fixes 7b4c301a3) and `pilot/TENANTS-PAGE-2690` (ceb64fce1 with the section registry of the residents' page, then d9aa345f0) are merged in |
+| Branch | `pilot/TENANTS-INBOX-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550 (its security review fixes 843427bf1 merged in later); `pilot/TENANTS-CORE-2690` (6cabcee3a, then 7b4c301a3 and ea672d19b) and `pilot/TENANTS-PAGE-2690` (ceb64fce1 with the section registry of the residents' page, then d9aa345f0) are merged in |
 | Design | `docs/changes/CR-TENANTS-2690.md` (sections 5.4, 7, 8.1, 8.2, 13 "Inquiries") and `docs/security/TENANTS_RESIDENT_GATE.md` (T8, T10, T17, T18, T20) |
 | Status | **Built: server, the operator inbox tab and the residents' tab.** See "Tests" for what ran on the PC and what is NOT_RUN |
 | Next step | 1. the gate row fixes the feature naming of plug-in routers (merge note 1) - until then the residents' tab is hidden on a real gate; 2. the page row lets a section keep its own request id (merge note 2) - until then an offline item that lost its answer can be sent twice; 3. the gate row allow-lists or converts its `gate-link` GET (merge note 9); 4. read the test server's lane (see "Tests"); 5. the migration renumbers with the train |
@@ -117,6 +117,12 @@
 11. **Page row's import test (found, not edited here):** `unit-resident-2690.spec.ts` "imports nothing outside src/resident" matches
     any path segment `resident`, so the existing `calendars/cal-page.ts` -> `./resident` (the room-booking flow, older than this wave)
     fails it; the page row narrows the pattern to `src/resident/`.
+12. **Gate wire family without its module (found, not edited here):** the gate row's line in `scripts/gen_wire_types.py`
+    (`TenantsGate` -> `tenants_devices`) has no `smplwise/wire/tenants_devices.py`, so `test_wire_routers_e_2480.py` fails
+    `test_the_block` and the three `[tenants_devices]` cases. This row's family (`TenantsInquiries`) passes all of them.
+13. **English ratchet, kept Hebrew 877 > 876:** not from this row (its files carry no `i18n-keep` mark and add no kept line against any
+    of the three merged rows); it comes with the merged rows. The train raises `keptTotal` with the reason, or the row that added it
+    lowers it.
 
 ## Tests
 
@@ -150,7 +156,27 @@ All runs on the PC, one file at a time (`.venv` Python 3.12, `-p no:cacheprovide
 **Earlier, before the merges** (green run on 45b55a58c): the 28-test file 24 passed, 4 failed (the feature naming, and three where the
 activity log refused a ticket number - fixed: the activity row keeps the ticket id only); the three re-run: 3 passed.
 
-**Test server** (`~/work/inbox2690_job.sh` in `~/work/slotc.sh`, on the pushed head): RUNNER_RESULTS
+**Test server, run 1** (`~/work/inbox2690_job.sh` in `~/work/slotc.sh`, head be68074ac):
+
+| Step | Result |
+|---|---|
+| pytest, 23 files (the row's file, CORE, GATE, attacks, WA, image intake, multipart, backup, wire, request strictness, routers table, singletons, migrations, read connections, local auth, error envelope, i18n) | 1378 passed, 15 failed, 3 skipped - all 15 are the reds named in merge notes 1, 5, 9, 10 and 12; none in this row's own code |
+| `gen_wire_types --check`, `wire_ratchet`, `request_strict_ratchet --check`, `wire_route_coverage` | rc 0 each |
+| `tsc` app and tests | rc 0 / rc 0 |
+| eslint of the row's files | rc 0 |
+| unused exports | rc 1 - seven exports of this row without a caller -> fixed in adf8c3f8e (the export dropped; `updateCannedReply` removed) |
+| design ratchet | rc 1 - two colour and three px literals in `tenants-inbox.ts` -> fixed in adf8c3f8e (tokens) |
+| lazy tags, spec lint | rc 0 / 0 findings |
+| unit specs (11 files) | 96 passed, 3 failed, 1 skipped - CORE's "the tabs" pin (note 5), the page row's import test (note 11), the English ratchet's kept-Hebrew count 877 > 876 (note 13) |
+| operator build, bundle budget | rc 0 / rc 0 (entry 650.4 KB gzip) |
+| operator inquiries evidence (`evidence-tenants-inbox-2690.spec.ts`, three sizes) | **15 passed** |
+| category shell evidence (CORE's spec, with the inquiries tab present) | 15 passed |
+| residents' bundle | rc 0 - 17.21 KB gzip (cap 40 KB) |
+| residents' inquiries evidence (three sizes) | 8 passed, 1 failed - phone, offline: the browser's offline switch let the routed request through, so the item was stored before the "waiting" check -> the spec now drops the gate's calls itself while "down" (adf8c3f8e) |
+| residents' page evidence (row PAGE's spec, with the inquiries tab registered) | 21 passed |
+| built residents' bundle unit check | 1 passed |
+
+**Test server, run 2** (`~/work/inbox2690_job2.sh`, on the pushed head with the fixes above and CORE ea672d19b merged; the residents' evidence three times over): RUN2_RESULTS
 
 **NOT_RUN** (with the exact command):
 
