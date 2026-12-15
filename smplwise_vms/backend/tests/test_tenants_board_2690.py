@@ -207,6 +207,16 @@ def test_site_kind_is_one_reader_for_me_and_the_summary(w, monkeypatch):
     assert None in seen and bid in seen and bid_b in seen
 
 
+def test_no_other_server_module_reads_the_site_kind():
+    """THE one source: outside the setting's own definition only `services/tenants/vocabulary.py` names `site.kind`; every other row
+    calls `vocabulary.site_kind(conn, building_id)` (docs/changes/TENANTS-BOARD-2690.md, merge notes, lists the lines of the rows
+    that were built beside this one)."""
+    allowed = {PKG / "services" / "tenants" / "settings_doc.py", PKG / "services" / "tenants" / "vocabulary.py"}
+    readers = sorted(str(p.relative_to(PKG)).replace("\\", "/") for p in PKG.rglob("*.py")
+                     if p not in allowed and re.search(r"[\"']site\.kind[\"']", p.read_text(encoding="utf-8")))
+    assert readers == []
+
+
 def test_site_kind_is_a_system_setting_with_a_per_building_override(w):
     bind(w["c"], w["settings"], "mgmt", "tenants_manager", "installation", "*")
     schema = {s["key"]: s for s in w["c"].get(f"{API}/tenants/settings").json()["schema"]}
