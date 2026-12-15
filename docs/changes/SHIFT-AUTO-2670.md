@@ -60,10 +60,18 @@ lists come from the server in Hebrew also in the English UI - the same on the mo
   handover, viewing report, janitors, messaging, WhatsApp policy, language, i18n errors, router table, onboarding, wire, error contract,
   request strict, migrations): **1156 passed, 1 skipped, 1 failed** - the expected migration test below.
 - Frontend, at `5558588ef`: type-check app 0, tests 0; eslint `src` 0; vite build 0; the whole unit lane **6665 passed, 34 skipped**; pixel
-  baselines of this row written (8: two cards x light / dark x desktop / phone; tablet skipped by the spec); then
+  baselines of this row written (8: two cards x light / dark x desktop / phone; tablet skipped by the spec; Playwright counts each
+  written baseline as a failure); then
   `evidence-shift-auto-2670`, `evidence-viewing-auto-2670`, `evidence-shift-handover-2640` and `pixel-shift-auto-2670` on desktop, tablet
   and phone, workers=2: **99 passed, 6 skipped**.
-- GREEN_PLACEHOLDER
+- After the last fixes, at `c3c5b85a4`: first the head specs' two new checks against the build made at `5558588ef` (before those fixes),
+  tablet + phone: **8 failed**, as expected (names off their column edge by up to 244 px; the viewing part inset 30 px with 46 px of page
+  padding). Then type-check app 0, tests 0; eslint `src` 0; vite build 0; the row's unit specs + `unit-shift-handover-2640` +
+  `unit-insights` **46 passed**; the viewing part's baselines taken again; the four specs on the three projects **99 passed, 6 skipped**.
+- At `c2de52603` (the viewing part's pixel test grows the window to hold the part whole; its first phone baseline had the phone's fixed top
+  controls over its first rows): type-check tests 0; the viewing part's four baselines taken again; `pixel-shift-auto-2670` +
+  `evidence-viewing-auto-2670` on the three projects **29 passed, 4 skipped** (tablet pixel skipped by the spec). The runner worktree was
+  removed afterwards.
 
 *PC*: `test_viewing_auto_2670.py` 19 passed (one failure reproduced before the fix); `test_shift_auto_2670.py` 54 passed; unit specs of the
 row + `unit-insights` 24 passed (the new text seen red first: 1 failed, 4 passed); `gen_wire_types --check` 0; API inventory regenerated,
