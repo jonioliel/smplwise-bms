@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Branch | `pilot/EVIDENCE-LINK-2680`; `origin/main` (v2.64.1) merged in at `5f8cd0034`. For a January version (2.68), never `release/*` |
-| Migration | 0243. **Train dependency (checked 15.12)**: the three migration-sequence tests stay red until the numbers are contiguous. Only two other rows bring a migration (SUPPORT-WINDOW 0241, SHIFT-AUTO 0242); ALARM-STATS-2670 has none ("0240 stays free" in its note). A scratch merge of all three rows still fails the same three tests on the gap at **0240**. So: either a row of the same train takes 0240, or this row's 0243 becomes 0240 at train time (the lead decides; not renumbered here) |
+| Migration | 0243. **Train dependency (checked 15.12)**: the three migration-sequence tests stay red until the numbers are contiguous. Only two other rows bring a migration (SUPPORT-WINDOW 0241, SHIFT-AUTO 0242); ALARM-STATS-2670 has none ("0240 stays free" in its note). A scratch merge of all three rows still fails the same three tests on the gap at **0240**. So: either a row of the same train takes 0240, or this row's 0243 becomes 0240 at train time (the lead decides; not renumbered here). **0243 was edited in place before release** (after the review: a column of the transfers and the allowed values of two checks): any database that already ran an earlier 0243 - the runner's kept databases, a developer's copy, a lab that had this branch - must be recreated |
 | Stage 1 - design | **done** |
 | Stage 2 - server and tests | **done**; the row's backend files pass on the head except the three sequence tests above (section 15); the five review findings are fixed in `030fbc30f` |
 | Stage 3 - screens | **built and checked** (sections 13 and 15): the sender's card, the settings page, the recipient's page `#e.<token>`; browser spec 30/30 on the PC and on the runner; the live check against the real server (fixture data, loopback only) passed |
@@ -128,8 +128,9 @@ blocked, opened with the stated name, attempt from a second device, transfer sta
 once), the recipient's page reporting a match or a mismatch (its statement, not a check by the site), withdrawn (and why), expired. Never
 recorded: token, code, session value, network address, the full browser string. The device is a known browser and system in words ("Chrome ·
 Android"); anything else a client sends is the one word "other". The rows that need no code (page opened, a refusal after the code was used
-or blocked) have a budget of 100 per link and per kind; every other row is always written, and the sender's view shows all of them with the
-newest 40 of those two kinds.
+or blocked) have a budget of 100 per link and per kind: at the budget the oldest row of that kind makes room, so the newest is always
+there (and a refusal always reaches the audit log, once per device and hour); every other row is always written, and the sender's view shows
+all of them with the newest 40 of those two kinds.
 
 ## 9. A site that cannot be reached from outside
 
@@ -208,7 +209,9 @@ Details decided while writing it:
   accepted by the existing verifier). At most 30 open links, 200 items in a package, one package in preparation at a time;
 * the original file is hashed while it is copied and compared with the value recorded when it was preserved: a copy that changed since then is refused;
 * the byte budget of a transfer is the file's size plus the larger of half of it and (at most) one part, so small files can be retried too;
-* switching the feature off, a new module key, deleting the case and a deactivated sender **end** the links; switching it on again revives nothing;
+* switching the feature off, a new module key, deleting the case, a deactivated sender and a sender who lost a right **end** the links, each
+  with its own reason (`user_inactive` for an account no longer active, `rights_changed` for an active sender who lost `cases.share` or the
+  export right on a camera of the package - also when the camera left the floor or site that right came from); switching it on again revives nothing;
 * at most four parts are sent at once for the whole installation, and the parts have a rate window of their own, so a download cannot starve
   the other public pages;
 * a link never outlives the right to make it: every request asks again whether the sender is an active account (on both sides, the one system
@@ -344,6 +347,26 @@ Left as it is, on purpose: `services/ha_user_auth.agent_family` keeps its free-t
 session list, the client keys of the ticket page); this row now filters its result to known words before anything is written.
 
 
+Delta review of the five fixes (15.12): merge; four small follow-ups done in `8203fd612`, each with a test written first and run red on
+the PC against `8bba7c071` before the fix:
+
+| Follow-up | Fix | Test (A) |
+|---|---|---|
+| the newest knock is kept | at the budget the oldest row of that kind makes room; the refusal audit row stays once per device per hour | A `test_at_the_budget_the_oldest_knock_makes_room_so_a_later_one_is_logged_and_audited` |
+| the sender's rights are read once per request | one rights evaluator for `cases.share` and every camera on the link | A `test_the_senders_rights_are_read_once_per_request_whatever_the_number_of_cameras` |
+| an end reason of its own | an active sender who lost `cases.share` or the export right on a camera (binding removed, camera denied, camera left the floor or site the right came from) ends the link as `rights_changed`; a deleted or disabled account stays `user_inactive`; card texts for both | A `test_a_camera_that_leaves_the_floor_the_right_came_from_ends_the_link_as_rights_changed`; the "may no longer share" and "may no longer export" tests now expect `rights_changed` |
+| migration edited in place | one line in the state table | - |
+
+| Check | Commit, where | Result |
+|---|---|---|
+| A of `8203fd612` on `8bba7c071` (own worktree, `~/work/slotb.sh`) | runner | **5 failed, 42 passed**: the five tests above |
+| `test_evidence_link_2680`, `test_evidence_link_attacks_2680`, `test_janitor`, `test_migrations`, `test_router_sql_ratchet_2620`, `test_wire_drift_2550` (2 processes) | `8203fd612`, runner | **112 passed, 0 failed** (43 + 69) |
+| tsc; row unit spec; lazy tags, eslint, unused exports, design ratchet, speclint | `8203fd612`, runner | tsc 0; unit 14 passed; all OK, nothing above a baseline |
+
+NOT_RUN after the follow-ups: the browser spec (only card texts changed), the whole unit lane, the three sequence tests (the 0240 gap),
+the live check. Not done: paging the detail view (not asked for).
+
+
 ## 16. Map for the independent security review
 
 Written by the row's author as the reviewer's starting map; it is **not** the review. Every claim names the test that proves it
@@ -385,7 +408,9 @@ No path from the outside is joined to a file name (A `test_path_tricks_have_noth
 **With the code** (one device): the package for the link's life, each file at most the set number of times.
 
 **Expiry and revocation**: 24 h / 3 days / 7 days, ended to the second; the package is deleted at the end. Withdraw, switch off, new module
-key, deleted file, deactivated sender, lost `cases.share` or lost `video.export` on a camera of the package end the link at the next request;
+key, deleted file, deactivated sender (`user_inactive`), lost `cases.share` or lost `video.export` on a camera of the package
+(`rights_changed`, A `test_a_camera_that_leaves_the_floor_the_right_came_from_ends_the_link_as_rights_changed`) end the link at the next
+request; the sender's rights are read once per request for all the cameras (A `test_the_senders_rights_are_read_once_per_request_whatever_the_number_of_cameras`);
 switching on again revives nothing.
 
 **Audit rows** (append-only, never the code, token or session): `case.link.settings`, `case.link.create`, `case.link.code`,
@@ -393,7 +418,8 @@ switching on again revives nothing.
 `code_wrong` / `code_blocked` / `code_used`), `case.link.download`, `case.link.receipt` (M `test_every_step_is_in_the_audit_log`). The device
 in the log and in the audit details is a known browser and system or the word "other" (A `test_the_device_is_a_known_browser_and_system_or_one_fixed_word`).
 Page opens and refusals have a budget of their own and never crowd out the other rows (A `test_a_flood_of_knocks_does_not_fill_the_log`,
-`test_page_opens_and_refusals_have_a_budget_of_their_own_and_never_crowd_out_the_rest`); the sender's view keeps every other row whatever
+`test_page_opens_and_refusals_have_a_budget_of_their_own_and_never_crowd_out_the_rest`); at the budget the oldest makes room, so a later page
+opened or device turned away is logged and audited (A `test_at_the_budget_the_oldest_knock_makes_room_so_a_later_one_is_logged_and_audited`); the sender's view keeps every other row whatever
 came after it (A `test_a_flood_after_the_download_leaves_the_real_rows_in_the_senders_view`).
 
 **Rate limits** (`services/tickets/ratelimit.py`): per proved token 60 requests a minute (the reads and posts); parts have their own window, 240
