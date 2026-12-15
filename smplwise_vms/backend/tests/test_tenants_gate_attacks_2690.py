@@ -14,6 +14,7 @@ import threading
 from pathlib import Path
 
 import pytest
+from fastapi import APIRouter, Request
 from fastapi.testclient import TestClient
 
 from smplwise.db import Database
@@ -601,6 +602,11 @@ def test_gate_modules_import_allow_list():
     }
     tenants = "smplwise.services.tenants."
     allowed_tenants = {"activity", "model", "settings_doc", "store", "registry", "wa", "text", "backup_lists"}
+    # a later row's module that needs more than the common list names it here, for that file alone (inquiries review L6); a name of
+    # this table is never in the common list, so a merge that widened the common list fails here instead of passing quietly
+    upload_pair = {"smplwise.services.tickets.image_intake", "smplwise.services.tickets.public_multipart"}
+    per_file: dict[str, set[str]] = {"gate_inquiries.py": upload_pair, "gate_inquiry_store.py": upload_pair}
+    assert not allowed & set().union(*per_file.values()), "a per-file allowance is never in the common list"
     found: dict[str, set[str]] = {}
     for path in sorted((PKG / "services" / "tenants").glob("gate_*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -625,7 +631,7 @@ def test_gate_modules_import_allow_list():
                 short = m[len(tenants):]
                 assert short in allowed_tenants or short.startswith("gate_"), (name, m)
                 continue
-            assert m in allowed, (name, m)
+            assert m in allowed or m in per_file.get(name, set()), (name, m)
 
 
 # ================================================================ T10 another resident's data
@@ -1291,3 +1297,87 @@ def test_no_code_to_a_number_that_opted_out_through_the_real_sender(g, monkeypat
         assert [(x["state"], x["sent_at"]) for x in rows] == [("undelivered", None)], rows
     finally:
         wa._reset()
+
+
+# ================================================================ a later row's upload (inquiries review M2 and L6, for row INBOX)
+
+def test_upload_cap_is_the_route_own_and_only_after_the_session(settings, monkeypatch):
+    """Inquiries review M2: a gate route may declare its own body cap, but only the explicit upload kind (`photo`) may go above the
+    16 KiB of every other route, never above UPLOAD_MAX, and the gate reads such a body only once the session is known (no session: 401
+    before the first byte). Large bodies have their own small reading pool, so uploads never take the JSON writes' slots. A router names
+    its feature itself (`gate_feature`), so a row that merges before another is not shown under the other's name."""
+    from smplwise.services.tenants import gate_app, registry
+
+    router = APIRouter()  # the endpoints' `Request` is imported at module level: annotations are strings here
+
+    @router.post("/api/upload")
+    async def upload(request: Request) -> dict:
+        return {"size": len(await request.body())}
+
+    @router.post("/api/note")
+    async def note(request: Request) -> dict:
+        return {"size": len(await request.body())}
+
+    router.gate_rules = {("POST", "/api/upload"): {"kind": "photo", "body": "multipart", "max_body": 1024 * 1024}}
+    router.gate_feature = "inquiries"
+    monkeypatch.setattr(registry, "GATE_ROUTER_MODULES", ("gate_messages",))  # the first name of the list, while that row is absent
+    monkeypatch.setattr(registry, "gate_routers", lambda: [router])
+    g = build_gate(settings, monkeypatch)
+    fam = g.app.gate_family
+    p = g.pair(PHONE_A)
+    g.session(p)
+    form = {"content-type": "multipart/form-data; boundary=x", "x-gate-session": p["session"]}
+    big = b"x" * (900 * 1024)
+    r = p["client"].post(f"/{PREFIX}/api/upload", content=big, headers=form)
+    assert r.status_code == 200 and r.json() == {"size": len(big)}, ("the upload route's own cap, after the session", r.text[:200])
+    assert p["client"].post(f"/{PREFIX}/api/upload", content=b"x" * (1024 * 1024 + 1), headers=form).status_code == 413
+    note_body = b"{" + b" " * (20 * 1024) + b"}"
+    r = p["client"].post(f"/{PREFIX}/api/note", content=note_body,
+                         headers={"content-type": "application/json", "x-gate-session": p["session"]})
+    assert r.status_code == 413, "every other route keeps 16 KiB"
+
+    reads: list[int] = []
+
+    async def receive():
+        reads.append(1)
+        return {"type": "http.request", "body": b"x" * 1024, "more_body": True}
+
+    for session in (None, "A" * 43):
+        scope = _body_scope(230, "/api/upload", 900 * 1024)
+        scope["headers"] = [(b"content-type", b"multipart/form-data; boundary=x"), (b"content-length", str(900 * 1024).encode()),
+                            *([(b"x-gate-session", session.encode())] if session else [])]
+        status, headers = asyncio.run(_call(fam, scope, receive))
+        assert (status, headers.get("connection")) == (401, "close") and reads == [], "no session: refused before the first byte"
+
+    assert fam._reading_enter("n1", large=True) and fam._reading_enter("n2", large=True)
+    assert not fam._reading_enter("n3", large=True), "large bodies: a small pool of their own"
+    assert fam._reading_enter("n3"), "a JSON body still gets its slot"
+    for n, large in (("n1", True), ("n2", True), ("n3", False)):
+        fam._reading_leave(n, large=large)
+    assert fam._reading_enter("n4", large=True)
+    fam._reading_leave("n4", large=True)
+
+    def builds(spec: dict) -> bool:
+        other = APIRouter()
+
+        @other.post("/api/x")
+        def x() -> dict:
+            return {}
+
+        other.gate_rules = {("POST", "/api/x"): spec}
+        monkeypatch.setattr(registry, "gate_routers", lambda: [other])
+        try:
+            gate_app.build_inner(fam)
+        except ValueError:
+            return False
+        return True
+
+    assert builds({"kind": "photo", "body": "multipart", "max_body": 8 * 1024 * 1024 + 16 * 1024}), "row INBOX's photo route"
+    assert builds({"kind": "write", "max_body": 2048})
+    for spec in ({"kind": "write", "max_body": 16 * 1024 + 1}, {"kind": "write", "body": "multipart", "max_body": 1024},
+                 {"kind": "download", "max_body": 1024 * 1024}, {"kind": "page", "body": "multipart", "max_body": 1024},
+                 {"kind": "photo", "body": "multipart", "max_body": 9 * 1024 * 1024}, {"kind": "photo", "body": "xml", "max_body": 10}):
+        assert not builds(spec), spec
+    monkeypatch.setattr(registry, "gate_routers", lambda: [router])
+    features = g.get(p, "/api/me").json()["features"]
+    assert "inquiries" in features and "messages" not in features, features
