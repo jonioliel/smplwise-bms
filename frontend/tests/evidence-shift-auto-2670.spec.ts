@@ -43,6 +43,27 @@ async function expectNoScroll(page: Page, what: string) {
   expect(Math.max(...Object.values(o)), `${what} ${JSON.stringify(o)}`).toBeLessThanOrEqual(1);
 }
 
+/** In a sheet's table every name starts at the column's start edge, whatever its script: a Latin name in the Hebrew table (or a Hebrew one
+ * in the English table) is not pushed to the far side of its cell. Returns how far each name's text sits from its cell's start edge. */
+async function expectNamesAligned(page: Page, sheet: 'shift-delivery-people' | 'shift-delivery-result') {
+  const off = await page.evaluate((tag) => {
+    const c = document.querySelector('sw-app')?.shadowRoot?.querySelector('main')?.querySelector('system-security')?.shadowRoot
+      ?.querySelector('shift-settings-page')?.shadowRoot?.querySelector('shift-delivery-card')?.shadowRoot;
+    const table = c?.querySelector(tag)?.shadowRoot?.querySelector('sw-table');
+    const names = [...(table?.shadowRoot?.querySelectorAll('.t1') ?? [])];
+    const rtl = table ? getComputedStyle(table).direction === 'rtl' : false;
+    return names.map((el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      const t = r.getBoundingClientRect();
+      const b = el.getBoundingClientRect();
+      return { name: el.textContent?.trim() ?? '', off: Math.round(rtl ? b.right - t.right : t.left - b.left) };
+    });
+  }, sheet);
+  expect(off.length, sheet).toBeGreaterThan(0);
+  expect(off.filter((n) => n.off > 1), `${sheet} ${JSON.stringify(off)}`).toEqual([]);
+}
+
 test.describe('shift delivery evidence', () => {
   test.beforeAll(() => fs.mkdirSync(OUT, { recursive: true }));
 
@@ -67,6 +88,7 @@ test.describe('shift delivery evidence', () => {
     await c.locator('[data-pick-wa="u0"]').click();
     await c.locator('[data-pick-mail="u1"]').click();
     await expectNoScroll(page, 'people');
+    await expectNamesAligned(page, 'shift-delivery-people');
     await shot(page, 'people');
     await c.locator('[data-people-done]').click();
     await expect(c.locator('[data-chosen]')).toHaveText('דנה כהן, יוסי לוי');
@@ -94,6 +116,7 @@ test.describe('shift delivery evidence', () => {
     await settle(page);
     await expect(c.locator('[data-delivery-result] [data-status]')).toHaveCount(6);
     await expectNoScroll(page, 'result');
+    await expectNamesAligned(page, 'shift-delivery-result');
     await shot(page, 'result');
     await c.locator('[data-result-close]').click();
     await c.locator('[data-delivery-choose]').click();
@@ -152,6 +175,7 @@ test.describe('shift delivery evidence', () => {
     await expect(c.locator('[data-person="u0"]')).toBeVisible();
     await settle(page);
     await expectNoScroll(page, 'people en');
+    await expectNamesAligned(page, 'shift-delivery-people');
     await shot(page, 'people-en');
   });
 });
