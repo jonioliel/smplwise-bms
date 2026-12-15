@@ -16,7 +16,7 @@ export type EvidenceSettingsChange = Partial<{ enabled: boolean; hours: 24 | 72 
 export const saveEvidenceLinkSettings = (change: EvidenceSettingsChange) => put<EvidenceLinkSettings>('evidence-links/settings', change);
 
 export const listEvidenceLinks = (caseId: string) => get<EvidenceLinkList>(path`cases/${caseId}/links`);
-export interface NewEvidenceLink {
+interface NewEvidenceLink {
   recipient: string;
   title: string;
   message: string;

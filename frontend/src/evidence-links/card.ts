@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-card';
 import '../components/sw-badge';
@@ -6,6 +6,9 @@ import '../components/sw-button';
 import '../components/sw-dialog';
 import '../components/sw-field';
 import '../components/sw-segmented';
+import '../components/sw-checkbox';
+import { checkedOf } from '../components/sw-checkbox-logic';
+import { PHONE_MQ } from '../design/mobile-polish-css';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { confirmDialog } from '../components/confirm-dialog';
 import { copyText } from '../components/architect-request';
@@ -63,50 +66,49 @@ export class EvidenceLinksCard extends LitElement {
   static styles = css`
     :host { display: block; }
     :host([hidden]) { display: none; }
-    .quiet { display: flex; flex-direction: column; gap: 8px; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
+    .quiet { display: flex; flex-direction: column; gap: var(--sw-s-2); font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
     .quiet .hint, .hint { font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
     .quiet sw-button { align-self: flex-start; }
-    .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-block-end: 8px; }
+    .bar { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; margin-block-end: var(--sw-s-2); }
     .bar .count { flex: 1; font-size: var(--sw-fs-xs); color: var(--sw-text-3); font-variant-numeric: tabular-nums; }
-    .links { display: flex; flex-direction: column; gap: 8px; }
-    .lk { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--sw-border); border-radius: var(--sw-r-md); background: var(--sw-surface); min-inline-size: 0; }
+    .links { display: flex; flex-direction: column; gap: var(--sw-s-2); }
+    .lk { display: flex; flex-direction: column; gap: var(--sw-s-1h); padding: var(--sw-s-2) var(--sw-s-2); border: thin solid var(--sw-border); border-radius: var(--sw-r-md); background: var(--sw-surface); min-inline-size: 0; }
     .lk[data-state='blocked'] { border-color: var(--sw-danger); }
-    .lk .head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-inline-size: 0; }
+    .lk .head { display: flex; align-items: center; gap: var(--sw-s-1h); flex-wrap: wrap; min-inline-size: 0; }
     .lk .head strong { font-size: var(--sw-fs-sm); color: var(--sw-heading); overflow-wrap: anywhere; min-inline-size: 0; }
     .meta { font-size: var(--sw-fs-xs); color: var(--sw-text-3); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-    .acts { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
-    .more { margin-block-start: 6px; }
+    .acts { display: flex; gap: var(--sw-s-1); flex-wrap: wrap; justify-content: flex-end; }
+    .more { margin-block-start: var(--sw-s-1h); }
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
     .ok { color: var(--sw-success-text); font-size: var(--sw-fs-sm); }
     .ltr { direction: ltr; unicode-bidi: isolate; }
     /* the dialogs */
-    .form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+    .form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-2) var(--sw-s-3); }
     .form .wide { grid-column: 1 / -1; }
     .form input, .form textarea { inline-size: 100%; box-sizing: border-box; }
-    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .row { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; }
     .row .lbl { font-size: var(--sw-fs-xs); color: var(--sw-text-2); }
     input[type='number'] { inline-size: 5.5rem; font-variant-numeric: tabular-nums; }
     input[aria-invalid='true'] { border-color: var(--sw-danger); }
-    .picks { display: flex; flex-direction: column; gap: 4px; }
-    .pick { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; min-block-size: 36px; padding: 2px 6px; border-radius: var(--sw-r-sm); background: var(--sw-surface-2); font-size: var(--sw-fs-sm); }
+    .picks { display: flex; flex-direction: column; gap: var(--sw-s-1); }
+    .pick { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sw-s-2); align-items: center; min-block-size: var(--sw-touch); padding: var(--sw-s-1) var(--sw-s-1h); border-radius: var(--sw-r-sm); background: var(--sw-surface-2); font-size: var(--sw-fs-sm); }
     .pick[data-pickable='false'] { color: var(--sw-text-3); }
     .pick .what { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pick input { inline-size: 18px; block-size: 18px; margin: 0; }
-    .pager { display: flex; align-items: center; gap: 8px; justify-content: space-between; font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
+    .pager { display: flex; align-items: center; gap: var(--sw-s-2); justify-content: space-between; font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
     .pager .num { font-variant-numeric: tabular-nums; }
-    .block { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--sw-r-md); background: var(--sw-surface-2); }
+    .block { display: flex; flex-direction: column; gap: var(--sw-s-1h); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); }
     .block b { font-size: var(--sw-fs-sm); color: var(--sw-heading); }
     .url { font-family: var(--sw-font-mono); font-size: var(--sw-fs-xs); overflow-wrap: anywhere; user-select: all; }
     .code { font-family: var(--sw-font-mono); font-size: var(--sw-fs-2xl); letter-spacing: 0.12em; color: var(--sw-heading); user-select: all; }
     .warn { font-size: var(--sw-fs-sm); color: var(--sw-warning-text); font-weight: var(--sw-fw-semibold); }
-    .stack { display: flex; flex-direction: column; gap: 10px; }
-    .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .lines { display: flex; flex-direction: column; gap: 2px; }
-    .line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; font-size: var(--sw-fs-xs); padding: 4px 0; border-block-end: 1px solid var(--sw-border); }
+    .stack { display: flex; flex-direction: column; gap: var(--sw-s-2); }
+    .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-2); }
+    .lines { display: flex; flex-direction: column; gap: var(--sw-s-1); }
+    .line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sw-s-2); font-size: var(--sw-fs-xs); padding: var(--sw-s-1) 0; border-block-end: thin solid var(--sw-border); }
     .line:last-child { border-block-end: 0; }
     .line .t { color: var(--sw-text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
     h4 { margin: 0; font-size: var(--sw-fs-xs); color: var(--sw-text-2); font-weight: var(--sw-fw-semibold); }
-    @media (max-width: 767px) {
+    @media ${unsafeCSS(PHONE_MQ)} {
       .form, .grid2 { grid-template-columns: 1fr; }
     }
   `;
@@ -328,7 +330,7 @@ export class EvidenceLinksCard extends LitElement {
           ${pg.rows.map((it) => {
             const can = pickable(it);
             return html`<label class="pick" data-evidence-pick=${it.id} data-pickable=${String(can)} data-kind=${it.kind}>
-              <input type="checkbox" .checked=${chosen.has(it.id)} ?disabled=${!can || this.busy} @change=${(e: Event) => this.toggleItem(it.id, (e.target as HTMLInputElement).checked)} />
+              <sw-checkbox in-label labelHidden label=${this.itemWhat(it)} .checked=${chosen.has(it.id)} ?disabled=${!can || this.busy} @change=${(e: Event) => this.toggleItem(it.id, checkedOf(e))}></sw-checkbox>
               <span class="what" dir="auto" title=${this.itemWhat(it)}>${this.itemWhat(it)}</span>
               ${can ? nothing : it.preservation === 'preserving' ? html`<span class="hint">${el('preserving')}</span>`
                 : this.canManage && canPreserve(it) ? html`<sw-button size="sm" variant="ghost" icon="download" data-evidence-preserve ?disabled=${this.busy} @click=${(e: Event) => { e.preventDefault(); void this.preserve(it); }}>${el('preserve')}</sw-button>`

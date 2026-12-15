@@ -203,10 +203,10 @@ test.describe('the sender\'s card', () => {
     await expect(dlg.locator('[data-evidence-picks]')).toBeVisible(); // the dialog host has no box of its own (fixed content)
     await expect(dlg.locator('[data-evidence-pick]')).toHaveCount(6); // six per page
     await expect(dlg.locator('[data-evidence-pager]')).toBeVisible();
-    await expect(dlg.locator('[data-evidence-pick="i3"] input')).toBeDisabled();
+    await expect(dlg.locator('[data-evidence-pick="i3"] [role="checkbox"]')).toBeDisabled(); // the shared check box
     await expect(dlg.locator('[data-evidence-pick="i3"] [data-evidence-preserve]')).toBeVisible();
-    await expect(dlg.locator('[data-evidence-pick="i4"] input')).not.toBeChecked(); // a note is never ticked at the start
-    await expect(dlg.locator('[data-evidence-pick="i1"] input')).toBeChecked();
+    await expect(dlg.locator('[data-evidence-pick="i4"] [role="checkbox"]')).not.toBeChecked(); // a note is never ticked at the start
+    await expect(dlg.locator('[data-evidence-pick="i1"] [role="checkbox"]')).toBeChecked();
     await expect(dlg.locator('[data-evidence-create] button')).toBeDisabled(); // no recipient yet (the inner native button carries it)
     await dlg.locator('[data-evidence-recipient]').fill('חוקר, תחנת הצפון');
     await dlg.locator('[data-evidence-hours] [data-hours="24"]').click();
