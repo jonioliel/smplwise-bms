@@ -54,7 +54,7 @@ ERRORS: dict[str, tuple[int, Any]] = {
     "tenants_floor_full": (409, lambda d: structure.msg("floor_full", limit=d.get("limit", structure.PER_FLOOR_MAX))),
     "tenants_unit_not_empty": (409, lambda d: structure.msg("unit_not_empty")),
     "tenants_unit_vacant": (409, lambda d: structure.msg("unit_vacant", unit=d.get("unit", ""))),
-    "tenants_move_phone_taken": (409, lambda d: structure.msg("move_phone_taken", name=d.get("name", ""), unit=d.get("unit", ""))),
+    "tenants_move_phone_taken": (409, lambda d: structure.msg("move_phone_taken", who=d.get("name", ""), unit=d.get("unit", ""))),
     "tenants_move_phone_limit": (409, lambda d: structure.msg("move_phone_limit", unit=d.get("unit", ""), limit=d.get("limit", ""))),
     "tenants_floor_not_ours": (409, lambda d: structure.msg("floor_not_ours")),
     "tenants_floor_not_empty": (409, lambda d: structure.msg("floor_not_empty")),
