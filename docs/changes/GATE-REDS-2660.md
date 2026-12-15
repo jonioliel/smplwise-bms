@@ -130,9 +130,10 @@ Proof: probe 3 x 3 passed; 10 runs on fresh fixture backends and the arx fixture
 Fixed by TEXTS-FLAKES-2660, not in this row.
 
 ## 3. The gate's "one project" header rule
-`scripts/gate/release_gate.py` `classify()` read "one project" anywhere in the header comments, so "the phone project" or "one per
-project" pinned a spec to one project. It now matches the whole words `one project` only. Ten specs change plan (they were run on one
-project and now run on the projects their headers name): a11y-sweep-2490, evidence-automations-list, evidence-ha-events,
+`scripts/gate/release_gate.py` `classify()` read "one project" anywhere in the header comments, so "the phone project" (p-h-**one
+project**) pinned a spec to one project. It now matches the whole words `one project` only. Ten specs change plan (they were run on one
+project and now run on the projects their headers name; checked on the PC by running the old and the new pattern over every spec header:
+exactly these ten differ, all through "phone project(s)"; the 28 specs that really say "one project" keep it): a11y-sweep-2490, evidence-automations-list, evidence-ha-events,
 evidence-kavarnit, evidence-media-players, evidence-pwa-push, evidence-system-multimedia, evidence-tickets-delete, layout-settings-nav-295
 (skips itself off the phone), pixel-sw-segmented. `selftest_gate.py` has three new cases. Proof: the self-test and those specs on their
 projects against a dead backend (as the rest lane runs them) - PENDING (`gr2660-fix4`). The runner's gate copy (`~/gate2`) needs the new

@@ -432,21 +432,26 @@ test.describe.serial('plan studio phase 3 (SW A)', () => {
     const [a, b] = w0.polyline;
     const onIt = set.openings.filter((o) => o.wall_id === w0.id).map((o) => (o as unknown as { t: number }).t);
     const gap = (t: number) => Math.min(1, ...onIt.map((x) => Math.abs(x - t)));
-    // a point of w0 whose topmost hit target is w0 itself (a T junction or a crossing wall may lie on top elsewhere)
-    const ownHit = async (t: number) => page.locator(`${ED} sw-plan-canvas`).evaluate((el, q) => {
-      const c = el as unknown as HTMLElement & { toScreen: (x: number, y: number) => { x: number; y: number } };
-      const r = c.getBoundingClientRect();
-      const s = c.toScreen(q[0], q[1]);
-      return c.shadowRoot!.elementFromPoint(r.left + s.x, r.top + s.y)?.getAttribute('data-cand-hit') ?? null;
-    }, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] as [number, number]);
+    // a point of w0 whose topmost hit target is w0 itself (a T junction or a crossing wall may lie on top elsewhere). GATE-REDS-2660: the
+    // point is brought into view first - "זיהוי" and the candidate rows scroll the editor's page, and elementFromPoint finds nothing outside
+    // the viewport (helpers/plan-point.ts); a point under the floating tool rail is not w0's own hit and is passed over.
+    const canvas = page.locator(`${ED} sw-plan-canvas`);
+    const ownHit = async (t: number) => {
+      const p = await planPointInView(page, canvas, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      return canvas.evaluate((el, q) => el.shadowRoot!.elementFromPoint(q[0], q[1])?.getAttribute('data-cand-hit') ?? null, [p.x, p.y] as [number, number]);
+    };
     let tt = -1;
+    const seen: string[] = [];
     for (const t of [0.3, 0.4, 0.6, 0.7, 0.2, 0.8, 0.35, 0.65]) {
-      if (gap(t) > 0.05 && (await ownHit(t)) === w0.id) {
+      if (gap(t) <= 0.05) continue;
+      const hit = await ownHit(t);
+      seen.push(`${t}:${hit}`);
+      if (hit === w0.id) {
         tt = t;
         break;
       }
     }
-    expect(tt, 'a free point on the first candidate wall').toBeGreaterThan(0);
+    expect(tt, `a free point on the first candidate wall ${w0.id} (hits: ${seen.join(' ')})`).toBeGreaterThan(0);
     await clickPlan(page, ED, a[0] + (b[0] - a[0]) * tt, a[1] + (b[1] - a[1]) * tt);
     await expect(page.locator(`${ED} [data-cand-row="${w0.id}"]`)).toHaveAttribute('data-cand-state', 'rejected');
     const onW0 = set.openings.filter((o) => o.wall_id === w0.id).length;
@@ -456,11 +461,30 @@ test.describe.serial('plan studio phase 3 (SW A)', () => {
     const w1 = set.walls[1];
     await page.locator(`${ED} [data-cand-row="${w1.id}"] .linkbtn`).click();
     await expect(page.locator(`${ED} sw-plan-canvas [data-cand-vertex]`)).toHaveCount(2);
+    // an end of the wall brought into view (the tall plan runs below the viewport; GATE-REDS-2660: the reject click above may have scrolled
+    // the page to w0), and its handle is the topmost thing there (not under the floating tool rail)
     const vh = page.viewportSize()!.height;
-    const boxes = [(await page.locator(`${ED} sw-plan-canvas [data-cand-vertex="0"]`).boundingBox())!, (await page.locator(`${ED} sw-plan-canvas [data-cand-vertex="1"]`).boundingBox())!];
-    const vi = boxes.findIndex((bx) => bx.y > 10 && bx.y + bx.height < vh - 40); // an end the viewport shows (the tall plan runs below it)
-    expect(vi, 'an end of the wall on screen').toBeGreaterThanOrEqual(0);
-    const end = boxes[vi];
+    const endOnScreen = async (i: 0 | 1) => {
+      await planPointInView(page, canvas, w1.polyline[i]);
+      const bx = await page.locator(`${ED} sw-plan-canvas [data-cand-vertex="${i}"]`).boundingBox();
+      if (!bx || bx.y <= 10 || bx.y + bx.height >= vh - 40) return { bx: null, why: `${i}: box ${JSON.stringify(bx)}` };
+      const top = await canvas.evaluate((el, q) => el.shadowRoot!.elementFromPoint(q[0], q[1])?.closest('[data-cand-vertex]')?.getAttribute('data-cand-vertex') ?? null, [bx.x + bx.width / 2, bx.y + bx.height / 2] as [number, number]);
+      return top === String(i) ? { bx, why: '' } : { bx: null, why: `${i}: covered (${top})` };
+    };
+    let vi = -1;
+    let end: { x: number; y: number; width: number; height: number } | null = null;
+    const whyNot: string[] = [];
+    for (const i of [0, 1] as const) {
+      const r = await endOnScreen(i);
+      if (r.bx) {
+        vi = i;
+        end = r.bx;
+        break;
+      }
+      whyNot.push(r.why);
+    }
+    expect(vi, `an end of the wall on screen (viewport ${vh}; ${whyNot.join('; ')})`).toBeGreaterThanOrEqual(0);
+    end = end!;
     const horizontal = Math.abs(w1.polyline[1][1] - w1.polyline[0][1]) < Math.abs(w1.polyline[1][0] - w1.polyline[0][0]);
     const [dx, dy] = horizontal ? [0, 25] : [25, 0]; // off the wall's own line
     await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
