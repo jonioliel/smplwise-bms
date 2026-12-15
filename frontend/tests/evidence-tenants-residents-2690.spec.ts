@@ -1,8 +1,9 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { installAccessMock } from './access-control-mocks';
+import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
 
-// TENANTS-RESIDENTS-2690: the residents tab of Tenant Relations (#/tenants/residents, `<tenants-residents>`), every project
+// TENANTS-RESIDENTS-2690: the residents tab of Tenant Relations (#/tenants/residents: the category page of TENANTS-CORE-2690 draws
+// `<tenants-residents>` from its screen registry), every project
 // (desktop 1440x900, tablet 1024x768, phone 390x844), against a mocked API: the building, its tree and picture, a unit's cards,
 // the masked number and its logged reveal, the committee without numbers, search / filters / server paging, the editor (the
 // per-apartment limit, the number-change warning, a refusal at its field), the paired phones with "end pairing", the empty
@@ -13,7 +14,10 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const LONG = 'אלכסנדרה-מרגריטה בן־שושן־וייסנברג-רוזנטל';
 
 interface Opts {
+  /** the server answers 404 although the session says the module is on (switched off meanwhile) */
   off?: boolean;
+  /** the session's switch (`/me` modules.tenants); default on */
+  sessionOff?: boolean;
   seesPhones?: boolean;
   canManage?: boolean;
   limit?: number;
@@ -82,7 +86,8 @@ const DEVICES = (n: number) => Array.from({ length: n }, (_, i) => ({
 }));
 
 async function install(page: Page, o: Opts = {}): Promise<Calls> {
-  await installAccessMock(page, { persona: 'admin' });
+  await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view'], count: 0,
+    modules: { tickets: false, notices: true, tenants: !o.sessionOff, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
   const calls: Calls = { reveals: [], patches: [], posts: [], deletes: [], lists: [], deviceReads: [] };
   const b = building(o);
   await page.route('**/api/v1/tenants/**', async (route) => {
@@ -209,7 +214,7 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
   test('the building, the tree and the picture by channel, the first unit with residents and its card; nothing scrolls', async ({ page }) => {
     await open(page);
     const s = scr(page);
-    await expect(s.locator('h1')).toHaveText('דיירים');
+    await expect(page.locator('sw-app tenants-index sw-page[data-tenants-section="residents"]')).toBeVisible();
     await expect(s.locator('[data-kpi="cards"] b')).toHaveText('31');
     await expect(s.locator('[data-kpi="app"] b')).toHaveText('39%');
     if (!isNarrow(page)) await expect(s.locator('[data-tenants-tree] sw-place-tree')).toBeVisible();
@@ -384,11 +389,16 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await noScroll(page);
   });
 
-  test('no building to show, and the module off', async ({ page }) => {
+  test('no building to show; the module switched off on the server; the module off in the session', async ({ page }) => {
     await open(page, { noBuildings: true });
     await expect(scr(page).locator('[data-no-buildings]')).toBeVisible();
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await open(page, { off: true });
     await expect(scr(page).locator('[data-tenants-off]')).toBeVisible();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await install(page, { sessionOff: true });
+    await gotoApp(page, screenUrl());
+    await expect(page.locator('sw-app tenants-index [data-tenants-state="off"]')).toBeVisible();
+    await expect(scr(page)).toHaveCount(0);
   });
 });

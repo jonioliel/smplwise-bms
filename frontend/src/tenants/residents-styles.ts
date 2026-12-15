@@ -3,8 +3,8 @@ import { css } from 'lit';
 /**
  * TENANTS-RESIDENTS-2690: the sheet of the residents screen and its parts - the look of the approved mockup (branch mockup/TENANTS-2690,
  * the infrastructure screens' look: the big title with its quiet line, counters as surface-3 wells, panels on the card surface with a
- * hairline, pill controls, status as a filled field, tokens only). A control screen never scrolls: the host takes the height the shell
- * gives it and its columns clip; long lists page (sw-pager) or, with the installation's long lists set to `scroll`, scroll inside their
+ * hairline, pill controls, status as a filled field, tokens only). A control screen never scrolls: the screen takes the room the
+ * category page (`<sw-page>` of tenants-index) leaves under its heading and its columns clip; long lists page (sw-pager) or, with the installation's long lists set to `scroll`, scroll inside their
  * own panel only (`:host([data-long-lists='scroll']) .scrollable`). Breakpoints: below 1100 the tree folds away; below 900 one column
  * at a time, switched by the step keys (never a scrolling stack).
  */
@@ -13,19 +13,12 @@ export const residentsCss = css`
     display: flex;
     flex-direction: column;
     gap: var(--sw-s-3);
-    padding: var(--sw-s-3h) var(--sw-page-pad) var(--sw-s-4);
-    max-inline-size: var(--sw-content-max);
     inline-size: 100%;
-    block-size: 100%;
     box-sizing: border-box;
     min-block-size: 0;
     overflow: hidden;
     color: var(--sw-text);
   }
-  .top { display: flex; align-items: center; gap: var(--sw-s-3); flex-wrap: wrap; flex: none; min-inline-size: 0; }
-  .top h1 { margin: 0; font-size: var(--sw-fs-3xl); line-height: 1.2; color: var(--sw-heading); }
-  .top .sub { margin: var(--sw-s-1) 0 0; color: var(--sw-text-2); font-size: var(--sw-fs-base); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .top .ttl { min-inline-size: 0; flex: 0 1 auto; }
   .sp { flex: 1; }
   .bar { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; flex: none; min-inline-size: 0; }
   .bar sw-field[type='search'] { flex: 1 1 calc(var(--sw-tree-w) * 0.8); min-inline-size: 0; max-inline-size: calc(var(--sw-tree-w) * 1.4); }
@@ -112,14 +105,13 @@ export const residentsCss = css`
     .kpis { gap: var(--sw-s-2); }
   }
   @media (max-width: 899px) {
-    :host { padding: var(--sw-s-2) var(--sw-page-pad-phone, var(--sw-s-3h)) var(--sw-s-2); gap: var(--sw-s-2); }
+    :host { gap: var(--sw-s-2); }
     .steps { display: block; }
     .cols { grid-template-columns: minmax(0, 1fr); }
     .cols > [data-step] { display: none; }
     .cols > [data-step][data-on] { display: flex; }
     .kpis { display: none; }
-    .top h1 { font-size: var(--sw-h1-phone, var(--sw-fs-2xl)); }
-    .top .sub, .top .lb { display: none; }
+    .bar .lb { display: none; }
     .bar .wide-only { display: none; }
     .pill { min-block-size: var(--sw-touch-desktop); }
     .pill.mini { min-block-size: var(--sw-ctl-h-lg); }
