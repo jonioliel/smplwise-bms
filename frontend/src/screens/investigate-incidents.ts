@@ -766,7 +766,7 @@ export class InvestigateIncidents extends LitElement {
   /** ALARM-STATS-2670: the list panel's head while the alarm procedure is on - the views, and what the one on screen shows. */
   private renderViews(view: ListView, l: IncidentList, open: number, closed: number) {
     const key = (value: ListView, label: string, count?: number) => ({ value, label, count, attrs: { 'data-view': value } });
-    return html`<div class="hd"><sw-segmented data-incidents-view label=${it('viewLabel')} .value=${view} .options=${[key('queue', it('viewQueue'), open), key('closed', it('viewClosed')), key('stats', it('viewStats'))]}
+    return html`<div class="hd"><sw-segmented data-incidents-view label=${it('viewLabel')} .value=${view} .options=${[key('queue', it('viewQueue'), l.queue?.open ?? open), key('closed', it('viewClosed')), key('stats', it('viewStats'))]}
         @change=${(e: CustomEvent<SegmentedChange<ListView>>) => { this.closedPage = 1; navigate('/investigate/incidents', { view: e.detail.value }); }}></sw-segmented>
       <span class="sp"></span><span class="mut note" data-incidents-note>${view === 'queue' ? (!open ? '' : (l.queue?.open ?? open) > open ? it('qListed', { n: open }) : it('qHint'))
         : view === 'closed' ? (closedCapped(closed) ? it('closedLatest', { n: closed, days: l.retention_days }) : it('retention', { n: l.retention_days })) : ''}</span></div>`;
