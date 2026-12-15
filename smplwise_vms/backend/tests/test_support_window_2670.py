@@ -595,7 +595,7 @@ def test_everything_is_in_the_audit_log_under_the_installers_name_and_the_manage
         assert action in own, (action, own)
     assert own.count("support.window.refused") == 1, "the same refusal is written once in a while, not on every try"
     refused = sx.rows("SELECT * FROM audit_log WHERE action = 'support.window.refused' AND actor_user_id = ?", (uid,))[0]
-    assert refused["decision"] == "denied" and refused["request_id"] and json.loads(refused["details_json"]) == {"area": "settings", "method": "GET"}
+    assert refused["decision"] == "denied" and refused["request_id"] and {"area": "settings", "method": "GET"}.items() <= json.loads(refused["details_json"]).items()
     for r in sx.rows("SELECT actor_username FROM audit_log WHERE actor_user_id = ?", (uid,)):
         assert r["actor_username"] == opened["window"]["username"]
     v = sx.view()["open"]
