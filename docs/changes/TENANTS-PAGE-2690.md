@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANTS-PAGE-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550 with `pilot/TENANTS-CORE-2690` (6cabcee3a) merged in |
 | Design | `docs/changes/CR-TENANTS-2690.md` 10.1 / 10.3 / 11, `docs/security/TENANTS_RESIDENT_GATE.md` (T1, T9, T15, T17, section 8), the gate's routes in `docs/changes/TENANTS-GATE-2690.md`; look ideas from branch `mockup/TENANTS-2690` (rebuilt, not copied) |
-| Status | **Built.** Tests: see "Tests" (only what really ran is reported there) |
+| Status | **Built; red first shown, then green on the PC** (see "Test results"); one English-ratchet count is over its baseline on the base branch already |
 | Next step | 1. rows MSG / INBOX / PAY / LINK / ANDROID plug in through the interfaces below; 2. the add-on build commits `smplwise_vms/www-resident` at release (see "Merge notes") |
 
 ## What changed
@@ -73,6 +73,27 @@
   phone 390x844): the built bundle served by route interception on an invented https origin with the public listener's headers, and an
   in-memory gate that follows `gate_app.py`. Pictures: `docs/design/evidence/resident-2690/`.
 
+### Test results (only what ran; PC, through run_heavy.sh, 16.12 night)
+
+| Check | Where / commit | Result |
+|---|---|---|
+| Red: `unit-resident-2690` against the empty stubs | snapshot of 18bb74767 | 21 failed, 2 passed (guards the stubs did not break), 1 skipped |
+| Red: `evidence-resident-2690`, desktop, a blank page as the bundle | snapshot of 18bb74767 | 7 of 7 failed |
+| `tsc --noEmit -p tsconfig.json` / `-p tsconfig.tests.json` | d9aa345f0 | both exit 0 |
+| `eslint src/resident` | d9aa345f0 | exit 0 |
+| `node scripts/unused-exports.mjs --enforce` | d9aa345f0 | exit 0 |
+| `npm run build:resident` | d9aa345f0 | exit 0; `index.html`, one JS, one CSS (3.0 KB gzip), the icon - every name passes the gate's rule |
+| Unit: the row's spec + 15 src-wide guards + the English ratchet (153 tests) | d9aa345f0 | 151 passed, 2 failed: (a) the row's import guard caught `calendars/cal-page.ts` importing its own `./resident` module - a false positive, fixed in 0260d13ea; (b) `unit-i18n-en-ratchet-2490` "Hebrew kept on purpose": 877 > 876 - **the same 877 on the base 57d2ea671 before any change of this row** (measured with `scripts/i18n_missing_keys.mjs --json` on both), so it does not come from this row |
+| Evidence `evidence-resident-2690`, desktop + tablet + phone | d9aa345f0 | 21 of 21 passed (7 tests x 3 sizes) |
+| `python scripts/design_ratchet.py` | worktree | every count exactly at its baseline |
+| `scripts/gate/lint_spec_waits.py` on both specs | worktree | 0 findings |
+| Rerun after 0260d13ea (tests type check, the row's unit spec, the English ratchet, build, evidence x 3) | 0260d13ea | tests type check exit 0; build exit 0; unit 30 passed (all 25 of the row), 1 failed (the same pre-existing kept count, 877 > 876); evidence 21 of 21 passed |
+
+NOT_RUN: the operator build and `bundle-budget` (the operator bundle is untouched; the source-graph test covers the separation, and the
+committed `smplwise_vms/www` build was checked for the page's root id); the full unit lane and the gate (not this row's to start).
+The same job also waits in the test server's second queue (`~/work/page2690_job.sh`, resubmitted by the lead); its results land in
+`~/work/TENANTS-PAGE-2690-result.txt` and it removes its own worktree at the end.
+
 ## Interfaces later rows use
 
 * **A tab (rows INBOX, PAY):** a module `src/resident/section-<name>.ts` that calls `registerSection({ id, order, feature, label: { he,
@@ -102,8 +123,12 @@
 * No migration, no backend change, no new route. The gate's routes are used as they are on `pilot/TENANTS-GATE-2690` (46b7e8550).
 * The tests after the red commit 18bb74767: the credential guard was narrowed to allow fetch's own `credentials: 'same-origin'` option
   (it refused the word itself), the `sections.ts` line rule accepts any `./<name>` module (row LINK's page is not a `section-`), the
-  stylesheet test reads `tokens.css` too, the evidence spec opens `about:blank` before a fragment-only address change (a full load), and
-  two tests were added (the page's home parts; the entry page and the sections' API).
+  stylesheet test reads `tokens.css` too, the evidence spec opens `about:blank` before a fragment-only address change (a full load), the
+  "nothing outside imports the page" guard resolves import paths (it matched a calendars module named `resident`), and two tests were
+  added (the page's home parts; the entry page and the sections' API).
+* `scripts/i18n_missing_keys.mjs`: `src/resident/` is listed with the public pages (its own Hebrew and English), like `src/public-ticket/`.
+* The English ratchet's "kept" count is 877 against 876 in `docs/i18n/EN_RATCHET.json` on the base of this branch (57d2ea671) already;
+  whoever merges the tenants branches settles it (not changed here).
 
 ## Decisions and open points (recommendation first)
 
@@ -116,5 +141,5 @@
    for residents. Alternative: another name.
 4. The building link stays in the address fragment (never sent to a server log) and in localStorage for the next sign-in.
    Recommendation: keep. Alternative: forget it after pairing (a resident who signs out then needs the link again).
-5. Evidence pictures are written to `docs/design/evidence/resident-2690/`. Recommendation: commit the phone set for review and keep the
-   rest local. Alternative: commit all three sizes.
+5. Evidence pictures are written to `docs/design/evidence/resident-2690/`. The phone set (12 pictures, invented data only) is committed;
+   desktop and tablet are produced by the same spec. Recommendation: keep it so. Alternative: commit all three sizes.
