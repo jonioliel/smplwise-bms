@@ -72,6 +72,7 @@ CREATE TABLE evidence_link_transfers (
   expires_at    TEXT NOT NULL,
   bytes_sent    INTEGER NOT NULL DEFAULT 0 CHECK (bytes_sent >= 0),
   bytes_max     INTEGER NOT NULL,
+  parts_done    BLOB NOT NULL DEFAULT x'',  -- one bit per part handed out at least once; complete (sent_at) when every bit is set
   sent_at       TEXT,
   result        TEXT CHECK (result IN ('match', 'mismatch')),
   CHECK (bytes_sent <= bytes_max)
@@ -83,7 +84,7 @@ CREATE TABLE evidence_link_events (
   link_id   TEXT NOT NULL REFERENCES evidence_links(id) ON DELETE CASCADE,
   at        TEXT NOT NULL,
   kind      TEXT NOT NULL CHECK (kind IN ('created', 'code_issued', 'opened', 'code_wrong', 'code_blocked', 'unlocked', 'refused', 'left',
-                                          'download', 'sent', 'verified', 'mismatch', 'ended')),
+                                          'download', 'sent', 'match_reported', 'mismatch_reported', 'ended')),
   position  INTEGER,
   device    TEXT,
   device_key TEXT,

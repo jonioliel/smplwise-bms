@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EVIDENCE_LINKS_SETTINGS_HREF, INSTALLATION_ONLY_HREFS, SECURITY_SETTINGS_TABS, TAB_PERMISSIONS, visibleTabs } from '../src/shell/nav';
 import { EL_KEYS, EL_TABLES } from '../src/i18n/evidence-links';
-import { canPreserve, endedText, eventText, formReady, groupCode, isLive, missingText, missingWords, ordered, pageOf, pickable, preselected, shortSha, STATE_KIND } from '../src/evidence-links/logic';
+import { canPreserve, deviceText, endedText, eventText, formReady, groupCode, isLive, missingText, missingWords, ordered, pageOf, pickable, preselected, shortSha, STATE_KIND } from '../src/evidence-links/logic';
 import { cleanCode, cleanName, hexOrNull, outcomeOf, safeName, Sha256, sha256Hex, sizeText } from '../src/public-ticket/evidence/evidence-logic';
 import { DEV_MARKED, EVIDENCE_TEXT, et } from '../src/public-ticket/evidence/evidence-text';
 import { pickMode } from '../src/public-ticket/state';
@@ -199,6 +199,12 @@ test('links: open ones first, newest first; the badge kind and the words of each
   expect(missingText(['listener', 'address'])).toBe(EL_TABLES.he.mListener);
   expect(missingWords(['module', 'key'])).toEqual([EL_TABLES.he.mModule, EL_TABLES.he.mKey]);
   expect(eventText({ kind: 'code_wrong', detail: '2' })).toContain('2');
+  // the receipt is what the recipient's page reported, never a check by the site; an unknown browser is one fixed word
+  expect(eventText({ kind: 'match_reported', detail: null })).toBe(EL_TABLES.he.eMatchReported);
+  expect(eventText({ kind: 'mismatch_reported', detail: null })).toBe(EL_TABLES.he.eMismatchReported);
+  expect(deviceText('other')).toBe(EL_TABLES.he.deviceOther);
+  expect(deviceText('Chrome · Android')).toBe('Chrome · Android');
+  expect(deviceText(null)).toBe('');
   expect(groupCode('12345678')).toBe('1234 5678');
   expect(shortSha('f'.repeat(64))).toBe(`${'f'.repeat(12)}…`);
   expect(shortSha(null)).toBe('—');

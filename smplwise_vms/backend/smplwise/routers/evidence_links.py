@@ -11,7 +11,8 @@ model, services/evidence_package.py writes the package, services/tickets/public_
 * `POST /cases/{id}/links/{link}/withdraw`     end it for good
 
 Who: `cases.share` at the installation; to create, also the whole file (events.read and cases.manage on every item - the rule of every write
-to a case as a whole); to create or to issue a new code, `video.export` on every camera in the package. While the switch is off the writes answer 409 `evidence_links_off`.
+to a case as a whole); to create or to issue a new code, `video.export` on every camera in the package, and the second factor when step-up is
+switched on (services/step_up.guard; off by default; withdrawing never asks). While the switch is off the writes answer 409 `evidence_links_off`.
 Read-only towards the building: nothing here reads a recorder, sends a message or calls a service."""
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ from ..services import bundle as bundle_svc
 from ..services import evidence_links as svc
 from ..services import evidence_package as pkg
 from ..services import exports as ex
+from ..services import step_up
 from ..services.access import require_camera
 from ..services.safe_paths import case_file
 from ..services.settings_store import setting_value
@@ -228,6 +230,7 @@ def create_link(case_id: str, body: LinkIn, request: Request, principal: Princip
     if not svc.switch_on(conn):
         raise _refuse("evidence_links_off")
     _require_whole_case(conn, principal, request, case_id, "case.link.create")
+    step_up.guard(conn, request, principal, svc.PERMISSION)  # a channel to the outside: the second factor when step-up is on (off by default)
     gaps = svc.missing(conn)
     if gaps:
         raise _refuse("evidence_links_unreachable", missing=gaps)
@@ -300,6 +303,7 @@ def new_code(case_id: str, link_id: LINK_ID, request: Request, principal: Princi
     every camera in the package: a new code opens it; audited `case.link.code`)."""
     _may_share(conn, principal, case_id)
     _require_footage(conn, principal, svc.cameras(_link(conn, case_id, link_id)))
+    step_up.guard(conn, request, principal, svc.PERMISSION)  # opens the package to a device again; withdrawing never asks
     try:
         r, code = svc.reissue_code(conn, link_id, actor=principal, now=svc.now_utc(), request_id=_rid(request))
         address = svc.url(conn, r)

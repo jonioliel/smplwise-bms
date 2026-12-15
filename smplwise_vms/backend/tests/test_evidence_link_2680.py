@@ -69,7 +69,7 @@ def test_the_whole_way(w):
     log = w.detail(link.id)
     assert log["link"]["state"] == "opened" and log["link"]["downloads"] == 2 and log["link"]["device"] == {
         "name": "רב סמל כהן", "device": "Chrome · Android", "at": E.iso_utc(dt.datetime.fromtimestamp(T0, UTC)), "open": True}
-    assert [e["kind"] for e in reversed(log["events"])] == ["created", "opened", "unlocked", "download", "sent", "verified", "download", "sent"]
+    assert [e["kind"] for e in reversed(log["events"])] == ["created", "opened", "unlocked", "download", "sent", "match_reported", "download", "sent"]
     assert [e["file"] for e in reversed(log["events"])][3] == clip["name"]
 
 

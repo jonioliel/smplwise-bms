@@ -67,7 +67,7 @@ export interface EvidenceLinkDevice {
 export interface EvidenceLinkEvent {
   id: number;
   at: string;
-  kind: "code_blocked" | "code_issued" | "code_wrong" | "created" | "download" | "ended" | "left" | "mismatch" | "opened" | "refused" | "sent" | "unlocked" | "verified";
+  kind: "code_blocked" | "code_issued" | "code_wrong" | "created" | "download" | "ended" | "left" | "match_reported" | "mismatch_reported" | "opened" | "refused" | "sent" | "unlocked";
   file: string | null;
   device: string | null;
   name: string | null;

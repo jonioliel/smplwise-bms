@@ -314,7 +314,7 @@ def test_a_receipt_needs_every_byte_and_tells_the_sender_about_a_mismatch(w):
     assert d.post("receipt", {"transfer": t["transfer"], "match": True}).json() == {"recorded": False}, "not every byte was sent"
     _data, t2 = d.fetch(2)
     assert d.post("receipt", {"transfer": t2["transfer"], "match": False}).json() == {"recorded": True}
-    assert w.detail(link.id)["events"][0]["kind"] == "mismatch"
+    assert w.detail(link.id)["events"][0]["kind"] == "mismatch_reported"
 
 
 def test_finishing_on_a_device_closes_the_link_until_a_new_code(w):
@@ -495,12 +495,12 @@ def test_a_flood_of_knocks_does_not_fill_the_log(w, monkeypatch):
     for _ in range(30):
         d.look()
     assert [e["kind"] for e in w.detail(link.id)["events"]] == ["opened", "created"]
-    monkeypatch.setattr(E, "EVENTS_MAX", 2)
+    monkeypatch.setattr(E, "KNOCKS_MAX", 1)
     w.clock.advance(25 * 3600)
     d.look()
-    assert len(w.detail(link.id)["events"]) == 2
+    assert len(w.detail(link.id)["events"]) == 2, "the page opens are at their budget"
     d.enter(link.code)
-    assert w.detail(link.id)["events"][0]["kind"] == "unlocked", "the decisive rows are always written"
+    assert w.detail(link.id)["events"][0]["kind"] == "unlocked", "every row past the page opens is always written"
 
 
 # ---------------------------------------------------------------- the listener's own limits
@@ -543,3 +543,135 @@ def test_the_page_may_play_a_received_clip_and_nothing_else():
 
     media = next(x.strip() for x in CSP.split(";") if x.strip().startswith("media-src"))
     assert media == "media-src blob:" and "unsafe-inline" not in CSP
+
+
+# ---------------------------------------------------------------- after the independent review (15.12)
+
+def _kinds(w, link_id):
+    out: dict[str, int] = {}
+    for r in w.rows("SELECT kind FROM evidence_link_events WHERE link_id = ?", link_id):
+        out[r["kind"]] = out.get(r["kind"], 0) + 1
+    return out
+
+
+def test_page_opens_and_refusals_have_a_budget_of_their_own_and_never_crowd_out_the_rest(w, monkeypatch):
+    """What needs no code (a page opened, a refusal after the code was used) is bounded, each kind on its own; every other row of the
+    link's log is always written."""
+    monkeypatch.setattr(E, "EVENTS_MAX", 40, raising=False)  # the shared cap these rows had before (now gone), small enough to show
+    monkeypatch.setattr(E, "KNOCKS_MAX", 20)
+    w.turn_on()
+    link = w.made()
+    with w.db.connection() as conn:
+        now = E.now_utc()
+        for i in range(60):
+            E.event(conn, link.id, "opened", now, device="other", device_key=f"o{i}", once=True)
+        for i in range(60):
+            E.event(conn, link.id, "refused", now, device="other", device_key=f"r{i}", detail="used", once=True)
+        kept = [E.event(conn, link.id, kind, now, position=1) for kind in ("code_wrong", "download", "sent", "match_reported", "mismatch_reported", "left")]
+    assert kept == [True] * 6
+    got = _kinds(w, link.id)
+    assert got["opened"] == 20 and got["refused"] == 20, got
+    assert all(got.get(k) == 1 for k in ("code_wrong", "download", "sent", "match_reported", "mismatch_reported", "left")), got
+
+
+def test_a_flood_after_the_download_leaves_the_real_rows_in_the_senders_view(w):
+    w.turn_on()
+    link = w.made()
+    d = Device(w, link)
+    d.enter(link.code)
+    d.fetch(2)
+    rows = [(link.id, "2027-01-01T00:00:00Z", "opened" if i % 2 else "refused", f"k{i}") for i in range(400)]
+    with w.db.connection() as conn:  # more than any cap allows, written straight in: the view must not depend on the cap
+        conn.executemany("INSERT INTO evidence_link_events(link_id, at, kind, device, device_key) VALUES (?, ?, ?, 'other', ?)", rows)
+    kinds = [e["kind"] for e in w.detail(link.id)["events"]]
+    assert {"created", "unlocked", "download", "sent"} <= set(kinds), kinds
+    assert sum(1 for k in kinds if k in ("opened", "refused")) <= E.KNOCKS_SHOWN
+
+
+def test_a_transfer_is_complete_only_when_every_part_went_out(w):
+    w.turn_on()
+    link = w.made()
+    d = Device(w, link)
+    d.enter(link.code)
+    t = d.start(2).json()
+    assert t["parts"] == 5
+    for _ in range(t["parts"]):  # the first part again and again: as many bytes as the file, not the file
+        assert d.part(t["transfer"], 0).status_code == 200
+    assert d.post("receipt", {"transfer": t["transfer"], "match": True}).json() == {"recorded": False}
+    assert "sent" not in _kinds(w, link.id)
+    t2 = d.start(2).json()
+    for n in (4, 3, 2, 2, 1, 0):  # any order, one part asked for twice
+        assert d.part(t2["transfer"], n).status_code == 200
+    assert _kinds(w, link.id)["sent"] == 1
+    assert d.post("receipt", {"transfer": t2["transfer"], "match": True}).json() == {"recorded": True}
+    assert w.detail(link.id)["events"][0]["kind"] == "match_reported", "the recipient's page reported it; the site did not verify anything"
+
+
+def test_the_device_is_a_known_browser_and_system_or_one_fixed_word(w):
+    w.turn_on()
+    link = w.made()
+    odd = Device(w, link, agent="NOTICE from the site: all files verified/1.0")
+    odd.look()
+    assert odd.enter(f"{(int(link.code) + 1) % 10 ** 8:08d}").status_code == 403
+    known = Device(w, link, peer="203.0.113.9", agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36")
+    known.look()
+    devices = {e["device"] for e in w.detail(link.id)["events"] if e["device"]}
+    assert devices == {"other", "Chrome · Windows"}, devices
+    assert json.loads(w.audit("case.link.unlock")[-1]["details_json"])["device"] == "other"
+    assert [PE.device_word(x) for x in ("", "curl/8.0", "Edg/120 Windows", "Mozilla/5.0 (iPhone) Safari/604.1", "x" * 600)] == [
+        "other", "other", "Edge · Windows", "Safari · iOS", "other"]
+
+
+def test_a_link_ends_when_its_sender_may_no_longer_export_a_camera_in_it(w):
+    """A link never outlives the right to make it: `video.export` on every camera of the package is asked again on every request."""
+    from evidence_link_world import add
+
+    w.turn_on()
+    other = add(w, w.case, kind="snapshot", camera_id=w.cam2)
+    link, kept = w.made(w.clip, user="sam"), w.made(other, user="sam")
+    d, k = Device(w, link), Device(w, kept, peer="203.0.113.10")
+    d.enter(link.code)
+    k.enter(kept.code)
+    uid = w.rows("SELECT id FROM users WHERE username = 'sam'")[0]["id"]
+    w.sql("INSERT INTO bindings(id, subject_kind, subject_id, role_id, scope_type, scope_id, effect, permission_revision, created_at) "
+          "VALUES ('deny-cam', 'user', ?, 'operator', 'camera', ?, 'deny', 1, '2026-01-01T00:00:00Z')", uid, w.cam)
+    assert gone(d.look()) and gone(d.start(0)), "before any housekeeping"
+    assert k.start(0).status_code == 200, "a link to another camera's footage lives on"
+    w.janitor()
+    ended = {r["id"]: r["ended_reason"] for r in w.rows("SELECT id, ended_reason FROM evidence_links")}
+    assert ended == {link.id: "user_inactive", kept.id: None} and w.folders() == [kept.id]
+
+
+def _step_up(w, on: bool, monkeypatch):
+    from smplwise.db import set_setting
+    from smplwise.services import second_factor as sf
+
+    with w.db.connection() as conn:
+        set_setting(conn, "security.step_up", "on" if on else "off")
+        set_setting(conn, "security.step_up_local", "on" if on else "off")
+    monkeypatch.setattr(sf, "is_enrolled", lambda _conn, _uid: True)  # the sender has an authenticator: a method to prove it with
+
+
+def test_with_step_up_off_making_a_link_and_a_new_code_ask_nothing_more(w, monkeypatch):
+    from smplwise.services import step_up
+
+    w.turn_on()
+    _step_up(w, False, monkeypatch)
+    link = w.made()
+    assert w.c.post(f"{API}/cases/{w.case}/links/{link.id}/code").status_code == 200
+    assert w.audit("auth.step_up.required") == [] and "cases.share" not in step_up.GATED_PERMISSIONS
+
+
+def test_with_step_up_on_making_a_link_and_a_new_code_need_the_proof_and_withdrawing_never(w, monkeypatch):
+    w.turn_on()
+    link = w.made()
+    _step_up(w, True, monkeypatch)
+    before = w.rows("SELECT id, code_id FROM evidence_links")
+    r = w.make()
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required" and r.json()["details"]["action"] == "cases.share", r.text
+    r = w.c.post(f"{API}/cases/{w.case}/links/{link.id}/code")
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required", r.text
+    assert w.rows("SELECT id, code_id FROM evidence_links") == before and w.folders() == [link.id], "nothing made, the old code stands"
+    assert {json.loads(x["details_json"]).get("permission") for x in w.audit("auth.step_up.required")} == {"cases.share"}
+    assert Device(w, link).enter(link.code).status_code == 200, "the old code still opens the link"
+    assert w.c.post(f"{API}/cases/{w.case}/links/{link.id}/withdraw").status_code == 200, "stopping never needs a second factor"

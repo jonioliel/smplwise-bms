@@ -98,7 +98,8 @@ async function install(page: Page, o: Opts = {}) {
         { id: 3, at: T(1.9), kind: 'code_wrong', file: null, device: 'Chrome · Windows', name: null, detail: '1' },
         { id: 4, at: T(1.8), kind: 'unlocked', file: null, device: 'Chrome · Windows', name: 'רס"ל כהן', detail: null },
         { id: 5, at: T(1.5), kind: 'download', file: 'evidence-20261215-0910.zip', device: 'Chrome · Windows', name: null, detail: null },
-        { id: 6, at: T(1.4), kind: 'verified', file: 'evidence-20261215-0910.zip', device: 'Chrome · Windows', name: null, detail: null },
+        { id: 6, at: T(1.4), kind: 'match_reported', file: 'evidence-20261215-0910.zip', device: 'Chrome · Windows', name: null, detail: null },
+        { id: 7, at: T(1.2), kind: 'refused', file: null, device: 'other', name: null, detail: 'used' },
       ] });
     }
     if (/^cases\/c1\/links\/l\d\/withdraw$/.test(p)) return json(route, { changed: true, link: link('l1', 'ended', { ended_reason: 'manual', ended_at: T(0) }) });
@@ -233,7 +234,9 @@ test.describe('the sender\'s card', () => {
     const log = card(page).locator('[data-evidence-log-dialog]');
     await expect(log.locator('[data-evidence-files]')).toBeVisible();
     await expect(log.locator('[data-evidence-file]')).toHaveCount(3);
-    await expect(log.locator('[data-evidence-event]')).toHaveCount(6);
+    await expect(log.locator('[data-evidence-event]')).toHaveCount(7);
+    await expect(log.locator('[data-evidence-event="match_reported"]')).toContainText('דף הנמען דיווח'); // the page's report, not a check by the site
+    await expect(log.locator('[data-evidence-event="refused"]')).toContainText('דפדפן אחר'); // an unknown browser is one fixed word
     await expect(log.locator('[data-evidence-device]')).toContainText('Chrome');
     await shot(page, 'card-log-he', info.project.name);
     await log.locator('[data-evidence-log-withdraw]').click();

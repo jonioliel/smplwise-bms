@@ -120,8 +120,8 @@ class EvidenceLinkFile(ExactModel):
 class EvidenceLinkEvent(ExactModel):
     id: int
     at: str
-    kind: Literal["created", "code_issued", "opened", "code_wrong", "code_blocked", "unlocked", "refused", "left", "download", "sent", "verified", "mismatch",
-                  "ended"]
+    kind: Literal["created", "code_issued", "opened", "code_wrong", "code_blocked", "unlocked", "refused", "left", "download", "sent", "match_reported",
+                  "mismatch_reported", "ended"]
     file: str | None
     device: str | None
     name: str | None

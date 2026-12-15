@@ -111,6 +111,24 @@ class PartResponse(Response):
             self._release()
 
 
+# The device word in the sender's log and in the audit details: only these browser and system words (services/ha_user_auth.agent_family);
+# anything else a client sends is one fixed word, so no outside text reaches the log and one network has few device keys.
+BROWSERS = frozenset({"Edge", "Samsung Internet", "Opera", "Firefox", "Chrome", "Safari"})
+SYSTEMS = frozenset({"iOS", "Android", "Windows", "macOS", "Linux"})
+OTHER_DEVICE = "other"
+
+
+def device_word(user_agent: str | None) -> str:
+    """`Chrome · Android`, `Safari`, `Linux` - or `other` for every User-Agent whose browser and system are not known words."""
+    family = links.ua_family(user_agent)
+    words = family.split(" · ") if family else []
+    if len(words) == 2 and words[0] in BROWSERS and words[1] in SYSTEMS:
+        return family
+    if len(words) == 1 and (words[0] in BROWSERS or words[0] in SYSTEMS):
+        return family
+    return OTHER_DEVICE
+
+
 def _closed(r: dict[str, Any]) -> dict[str, Any]:
     """What a link gives away without its code: can a code be entered. Never what is behind it."""
     return {"state": {"used": "used", "blocked": "blocked"}.get(r["code_state"], "code")}
@@ -144,7 +162,7 @@ def build_router(db: Database, *, clock: Callable[[], float] | None = None, data
         from .keyring import KEYS
 
         pr = public_request(request)
-        family = links.ua_family(pr.user_agent)
+        family = device_word(pr.user_agent)
         try:
             key = KEYS.current(create=False)[1]
         except Exception:  # noqa: BLE001 - no key: no live link either; the route answers 404 in a moment

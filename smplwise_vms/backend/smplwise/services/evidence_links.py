@@ -60,10 +60,13 @@ TRANSFER_HOURS = 6
 LIVE_MAX = 30  # links open at the same time on one installation
 FILES_MAX = 200
 NAME_MAX = 80
-EVENTS_MAX = 600  # rows one link may collect from the outside; the decisive ones (_ALWAYS) are always written
+# What needs no code - a page opened, a refusal after the code was used or blocked - has a budget per link and per kind (one kind never
+# crowds out the other); every other row is always written: each is bounded by the code rule, the download counters or the transfers.
+KNOCKS = ("opened", "refused")
+KNOCKS_MAX = 100
+KNOCKS_SHOWN = 40  # the sender's view: every other row, and the newest of these
 DEDUPE = dt.timedelta(hours=1)  # the same device opening the page / knocking again: one row an hour
 ENDED_REASONS = ("manual", "expired", "case_deleted", "user_inactive", "module_key", "switched_off")
-_ALWAYS = frozenset({"created", "code_issued", "code_blocked", "unlocked", "ended"})
 _SWEEP_EVERY_S = 60.0
 _ORPHAN_AGE_S = 6 * 3600.0
 MB = 1024 * 1024
@@ -169,8 +172,13 @@ def downloads_of_case(conn: sqlite3.Connection, case_id: str) -> dict[str, int]:
                                                  "WHERE l.case_id = ? GROUP BY f.link_id", (case_id,)).fetchall()}
 
 
-def events(conn: sqlite3.Connection, link_id: str, limit: int = 200) -> list[dict[str, Any]]:
-    return [dict(r) for r in conn.execute("SELECT * FROM evidence_link_events WHERE link_id = ? ORDER BY id DESC LIMIT ?", (link_id, limit)).fetchall()]
+def events(conn: sqlite3.Connection, link_id: str) -> list[dict[str, Any]]:
+    """The link's log for the sender, newest first: every row that tells what happened, and only the newest KNOCKS_SHOWN page opens and
+    refusals - a flood of those never pushes the rest out of sight."""
+    marks = ",".join("?" * len(KNOCKS))
+    sql = (f"SELECT * FROM evidence_link_events WHERE link_id = ? AND (kind NOT IN ({marks}) OR id IN "
+           f"(SELECT id FROM evidence_link_events WHERE link_id = ? AND kind IN ({marks}) ORDER BY id DESC LIMIT ?)) ORDER BY id DESC")
+    return [dict(r) for r in conn.execute(sql, (link_id, *KNOCKS, link_id, *KNOCKS, KNOCKS_SHOWN)).fetchall()]
 
 
 def open_count(conn: sqlite3.Connection, now: dt.datetime) -> int:
@@ -186,13 +194,17 @@ def _key(key_id: str) -> bytes | None:
         return None
 
 
-def _creator_may(conn: sqlite3.Connection, user_id: str) -> bool:
-    """The sender is still an active account (on both sides: the one rule of services/active_users, which authorize() asks) and still holds
-    `cases.share`: a link never outlives the right to make it."""
+def _creator_may(conn: sqlite3.Connection, r: Mapping[str, Any]) -> bool:
+    """The sender is still an active account (on both sides: the one rule of services/active_users, which authorize() asks), still holds
+    `cases.share`, and may still export the footage of every camera in the package (routers/evidence_links._require_footage, the rule of a
+    new link and of a new code): a link never outlives the right to make it. Asked on every request."""
+    user_id = r["created_by"]
     if conn.execute("SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL", (user_id,)).fetchone() is None:
         return False
     who = principal_of(conn, user_id)
-    return who is not None and authorize(conn, who, PERMISSION, INSTALLATION).allowed
+    if who is None or not authorize(conn, who, PERMISSION, INSTALLATION).allowed:
+        return False
+    return all(authorize(conn, who, "video.export", INSTALLATION if cam == ALL_CAMERAS else ("camera", cam)).allowed for cam in sorted(set(cameras(r))))
 
 
 def cameras(r: Mapping[str, Any]) -> list[str]:
@@ -214,7 +226,7 @@ def expired(r: Mapping[str, Any], now: dt.datetime) -> bool:
 def _live(conn: sqlite3.Connection, r: Mapping[str, Any] | None, now: dt.datetime) -> bool:
     if r is None or r["ended_at"] or r["purged_at"] or expired(r, now):
         return False
-    return (switch_on(conn) and _creator_may(conn, r["created_by"])
+    return (switch_on(conn) and _creator_may(conn, r)
             and conn.execute("SELECT 1 FROM cases WHERE id = ?", (r["case_id"],)).fetchone() is not None and _key(r["key_id"]) is not None)
 
 
@@ -249,7 +261,7 @@ def event(conn: sqlite3.Connection, link_id: str, kind: str, now: dt.datetime, *
     if once and conn.execute("SELECT 1 FROM evidence_link_events WHERE link_id = ? AND kind = ? AND device_key IS ? AND at > ? LIMIT 1",
                              (link_id, kind, device_key, iso_utc(now - DEDUPE))).fetchone():
         return False
-    if kind not in _ALWAYS and conn.execute("SELECT COUNT(*) FROM evidence_link_events WHERE link_id = ?", (link_id,)).fetchone()[0] >= EVENTS_MAX:
+    if kind in KNOCKS and conn.execute("SELECT COUNT(*) FROM evidence_link_events WHERE link_id = ? AND kind = ?", (link_id, kind)).fetchone()[0] >= KNOCKS_MAX:
         return False
     conn.execute("INSERT INTO evidence_link_events(link_id, at, kind, position, device, device_key, name, detail) VALUES (?,?,?,?,?,?,?,?)",
                  (link_id, iso_utc(now), kind, position, (device or None), device_key, name, detail))
@@ -446,22 +458,29 @@ def take_part(conn: sqlite3.Connection, r: Mapping[str, Any], transfer_id: str, 
     if conn.execute("UPDATE evidence_link_transfers SET bytes_sent = bytes_sent + ? WHERE id = ? AND bytes_sent + ? <= bytes_max",
                     (length, transfer_id, length)).rowcount != 1:
         return {"result": "spent"}
-    if t["sent_at"] is None and int(t["bytes_sent"]) + length >= size:
+    # complete when every part NUMBER went out at least once (a part asked for again spends budget, never completes the file); the
+    # caller's write transaction makes this read-modify-write safe against the parts that run at the same time
+    parts = -(-size // PART_BYTES)
+    done = bytearray(t["parts_done"] or b"")
+    done.extend(b"\0" * max(0, -(-parts // 8) - len(done)))
+    done[part // 8] |= 1 << (part % 8)
+    conn.execute("UPDATE evidence_link_transfers SET parts_done = ? WHERE id = ?", (bytes(done), transfer_id))
+    if t["sent_at"] is None and all(done[n // 8] >> (n % 8) & 1 for n in range(parts)):
         conn.execute("UPDATE evidence_link_transfers SET sent_at = ? WHERE id = ?", (iso_utc(now), transfer_id))
         event(conn, r["id"], "sent", now, position=int(t["position"]))
     return {"result": "ok", "offset": int(t["offset_bytes"]) + start, "length": length, "total": int(r["size_bytes"])}
 
 
 def receipt(conn: sqlite3.Connection, r: Mapping[str, Any], transfer_id: str, match: bool, now: dt.datetime) -> bool | None:
-    """What the recipient's page found when it compared the whole file with the registered value. Once per transfer, and only after every
-    byte was sent. None = no such transfer here."""
+    """What the recipient's PAGE reported when it compared the whole file with the registered value - its statement, never a check by the
+    site. Once per transfer, and only after every part was handed out. None = no such transfer here."""
     t = _transfer(conn, r, transfer_id)
     if t is None:
         return None
     if t["result"] is not None or t["sent_at"] is None:
         return False
     conn.execute("UPDATE evidence_link_transfers SET result = ? WHERE id = ?", ("match" if match else "mismatch", transfer_id))
-    event(conn, r["id"], "verified" if match else "mismatch", now, position=int(t["position"]))
+    event(conn, r["id"], "match_reported" if match else "mismatch_reported", now, position=int(t["position"]))
     _audit(conn, r, "case.link.receipt", file=int(t["position"]), match=match)
     return True
 
@@ -492,7 +511,7 @@ def janitor(db: Database, settings: Settings, *, now: dt.datetime | None = None,
     from .settings_store import setting_value
 
     with db.connection(mode="read", label="evidence_links.sweep.read") as conn:
-        todo = [dict(r) for r in conn.execute("SELECT id, case_id, created_by, ended_at, expires_at FROM evidence_links WHERE purged_at IS NULL").fetchall()]
+        todo = [dict(r) for r in conn.execute("SELECT id, case_id, created_by, camera_ids, ended_at, expires_at FROM evidence_links WHERE purged_at IS NULL").fetchall()]
         reasons: dict[str, str] = {}
         for r in todo:
             if r["ended_at"]:
@@ -501,7 +520,7 @@ def janitor(db: Database, settings: Settings, *, now: dt.datetime | None = None,
                 reasons[r["id"]] = "expired"
             elif conn.execute("SELECT 1 FROM cases WHERE id = ?", (r["case_id"],)).fetchone() is None:
                 reasons[r["id"]] = "case_deleted"
-            elif not _creator_may(conn, r["created_by"]):
+            elif not _creator_may(conn, r):
                 reasons[r["id"]] = "user_inactive"
         keep = int(setting_value(conn, "audit.retention_days") or 365)
         old = iso_utc(now - dt.timedelta(days=keep))

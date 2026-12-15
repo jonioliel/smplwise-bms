@@ -52,7 +52,7 @@ export const missingWords = (m: readonly EvidenceMissing[]): string[] => m.map((
 
 const EVENT: Record<EvidenceLinkEvent['kind'], ElKey> = {
   created: 'eCreated', code_issued: 'eCodeIssued', opened: 'eOpened', code_wrong: 'eCodeWrong', code_blocked: 'eCodeBlocked', unlocked: 'eUnlocked',
-  refused: 'eRefused', download: 'eDownload', sent: 'eSent', verified: 'eVerified', mismatch: 'eMismatch', left: 'eLeft', ended: 'eEnded',
+  refused: 'eRefused', download: 'eDownload', sent: 'eSent', match_reported: 'eMatchReported', mismatch_reported: 'eMismatchReported', left: 'eLeft', ended: 'eEnded',
 };
 /** One line of a link's log in words: what happened (+ the count of a wrong code, the reason it closed). */
 export function eventText(e: Pick<EvidenceLinkEvent, 'kind' | 'detail'>): string {
@@ -63,6 +63,9 @@ export function eventText(e: Pick<EvidenceLinkEvent, 'kind' | 'detail'>): string
   }
   return base;
 }
+
+/** The device of a log row or of the open device: the server sends a browser and system in words, or `other` for anything else. */
+export const deviceText = (d: string | null | undefined): string => (d === 'other' ? el('deviceOther') : d ?? '');
 
 /** "12345678" -> "1234 5678" (read aloud in two halves); anything else is returned as it is. */
 export function groupCode(code: string): string {

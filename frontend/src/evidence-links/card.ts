@@ -21,7 +21,7 @@ import {
   type EvidenceLink, type EvidenceLinkCreated, type EvidenceLinkDetail, type EvidenceLinkList,
 } from '../api/evidence-links';
 import { el } from '../i18n/evidence-links';
-import { canPreserve, endedText, eventText, formReady, groupCode, isLive, missingText, ordered, pageOf, pickable, preselected, shortSha, STATE_KIND, stateText } from './logic';
+import { canPreserve, endedText, eventText, formReady, groupCode, isLive, missingText, deviceText, ordered, pageOf, pickable, preselected, shortSha, STATE_KIND, stateText } from './logic';
 
 const SHOWN = 4; // links in the card before "show all": the card never scrolls
 const ITEMS_PAGE = 6; // items per page in the new-link dialog
@@ -391,7 +391,7 @@ export class EvidenceLinksCard extends LitElement {
         <div class="lines">
           <div class="meta"><sw-badge kind=${STATE_KIND[l.state]} label=${stateText(l.state)}></sw-badge> <span dir="auto">${el('forRecipient', { name: l.recipient })}</span></div>
           <div class="meta">${el('gCreated', { time: this.when(l.created_at), name: l.created_by })} · ${live ? el('until', { time: this.when(l.expires_at) }) : `${el('endedAt', { time: this.when(l.ended_at ?? l.expires_at) })}${l.ended_reason ? ` · ${endedText(l.ended_reason)}` : ''}`}</div>
-          ${dev ? html`<div class="meta" data-evidence-device>${el('gDevice', { device: dev.device ?? '—', time: this.when(dev.at), name: dev.name ?? '—' })}${dev.open ? '' : ` · ${el('gDeviceClosed')}`}</div>` : nothing}
+          ${dev ? html`<div class="meta" data-evidence-device>${el('gDevice', { device: deviceText(dev.device) || '—', time: this.when(dev.at), name: dev.name ?? '—' })}${dev.open ? '' : ` · ${el('gDeviceClosed')}`}</div>` : nothing}
           <div class="meta" title=${l.sha256}>${el('rProof', { sha: shortSha(l.sha256), kid: l.key_id })}</div>
         </div>
         <div class="grid2">
@@ -402,7 +402,7 @@ export class EvidenceLinksCard extends LitElement {
           </div>
           <div class="lines" data-evidence-events>
             <h4>${el('gEvents')}</h4>
-            ${pg.rows.length ? pg.rows.map((e) => html`<div class="line" data-evidence-event=${e.kind}><span dir="auto">${eventText(e)}${e.file ? ` · ${e.file}` : ''}${e.name ? ` · ${e.name}` : ''}${e.device ? ` · ${e.device}` : ''}</span><span class="t">${this.when(e.at)}</span></div>`)
+            ${pg.rows.length ? pg.rows.map((e) => html`<div class="line" data-evidence-event=${e.kind}><span dir="auto">${eventText(e)}${e.file ? ` · ${e.file}` : ''}${e.name ? ` · ${e.name}` : ''}${e.device ? ` · ${deviceText(e.device)}` : ''}</span><span class="t">${this.when(e.at)}</span></div>`)
               : html`<div class="hint">${el('gNoEvents')}</div>`}
             ${pg.pages > 1 ? html`<div class="pager"><sw-button size="sm" variant="ghost" ?disabled=${pg.page <= 1} @click=${() => (this.eventsPage = pg.page - 1)}>${el('nPrev')}</sw-button>
               <span class="num">${el('nPage', { page: pg.page, pages: pg.pages })}</span>

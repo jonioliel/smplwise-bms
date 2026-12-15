@@ -112,9 +112,10 @@ const he = {
   eUnlocked: 'נפתח בקוד',
   eRefused: 'ניסיון ממכשיר נוסף',
   eDownload: 'הורדה התחילה',
-  eSent: 'ההורדה הושלמה',
-  eVerified: 'הנמען אישר: התקבל ותואם',
-  eMismatch: 'הנמען דיווח: לא תואם',
+  eSent: 'כל חלקי הקובץ נשלחו',
+  eMatchReported: 'דף הנמען דיווח: הקובץ תואם',
+  eMismatchReported: 'דף הנמען דיווח: הקובץ לא תואם',
+  deviceOther: 'דפדפן אחר',
   eLeft: 'הנמען סיים במכשיר',
   eEnded: 'נסגר',
   // the confirmations
