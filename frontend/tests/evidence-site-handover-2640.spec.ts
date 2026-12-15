@@ -152,7 +152,8 @@ test.describe('SITE-HANDOVER-2640 handover report and equipment register', () =>
     await expect(details.locator('[data-handover-kpi="score"] b')).toHaveText('82/100');
     await expect(details.locator('[data-handover-includes="serials"]')).toHaveAttribute('data-on', 'true');
     await expect(details.locator('[data-handover-includes="network"]')).toHaveAttribute('data-on', 'false');
-    await expect(details.locator('[data-handover-disabled]')).toContainText('1');
+    // TEXTS-FLAKES-2660: a count of one is written in the form of one
+    await expect(details.locator('[data-handover-disabled]')).toHaveText('מצלמה אחת מושבתת לא תיכלל במסמך.');
     await shot(page, `report-installer-${info.project.name}`);
 
     await details.locator('[data-handover-copy] button', { hasText: 'עותק הלקוח' }).click();
@@ -169,7 +170,8 @@ test.describe('SITE-HANDOVER-2640 handover report and equipment register', () =>
   test('the register: a warranty ending soon is marked, the edit dialog checks then saves', async ({ page }, info) => {
     await open(page);
     const reg = page.locator('system-handover [data-handover-register]');
-    await expect(reg.locator('[data-handover-soon]')).toContainText('1');
+    // TEXTS-FLAKES-2660: a count of one is written in the form of one
+    await expect(reg.locator('[data-handover-soon]')).toHaveText('פריט אחד עם אחריות שמסתיימת ב-30 הימים הקרובים.');
     await expect(reg.locator('[data-register-pager]')).toBeVisible();
     await expect(reg.locator('[data-warranty="soon"]')).toHaveAttribute('label', 'בעוד 19 ימים');
     await expect(reg.locator('sw-table')).toContainText('31.12.2026');
