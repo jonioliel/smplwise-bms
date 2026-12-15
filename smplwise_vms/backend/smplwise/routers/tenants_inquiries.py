@@ -8,6 +8,10 @@
                                                   {revision, department_id, title, description?, category_id?, priority_id?, place_text?}
 * GET  /tenants/inquiries/{id}/photos/{photo}   - a photo of the conversation (image/jpeg)
 * GET/POST /tenants/inquiry-replies, PATCH/DELETE /tenants/inquiry-replies/{id} - the installation's canned replies
+* GET  /tenants/inquiry-photos                  - the photo storage: used of the cap, the warning level, refusals of the week, what a
+                                                  purge would free (every inbox holder)
+* POST /tenants/inquiry-photos/purge            - free space: photos of inquiries closed more than {closed_days} ago (30/90/180/365);
+                                                  `tenants.inbox` at the installation, audited
 
 All answer the module's uniform 404 while Tenant Relations is off, before the body is read (CORE's `ModuleFirstRoute`). An inquiry the caller may not see - no
 `tenants.inbox` (management) / `tenants.inbox.committee` (committee) on its building - answers the same 404 as an unknown id. The
@@ -174,6 +178,36 @@ def inquiry_photo(request: Request, inquiry_id: str, photo_id: str, principal: P
         raise _refusal(e) from None
     return Response(path.read_bytes(), media_type="image/jpeg",
                     headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+# ---------------------------------------------------------------- photo storage
+
+@router.get("/tenants/inquiry-photos", **wire(W.TenantInquiryPhotoStorage))
+def photo_storage(request: Request, principal: Principal = Depends(current_principal_ro),
+                  conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """How full the photo storage of inquiries is (the inbox shows a warning when it is near full or photos were refused)."""
+    v = Viewer(conn, principal)
+    if not inq.any_inbox(v):
+        with request.app.state.db.write_aside(label="tenants.inbox.denied") as w:
+            err = _forbidden(w, principal, request)
+        raise err
+    return inq.storage_view(v)
+
+
+class PurgeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    closed_days: StrictInt
+
+
+@router.post("/tenants/inquiry-photos/purge", **wire(W.TenantInquiryPhotosPurged))
+def purge_photos(request: Request, body: PurgeIn, principal: Principal = Depends(current_principal),
+                 conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Free space: the photos of inquiries closed long ago go (files and rows); their conversations stay."""
+    require(conn, principal, inq.INBOX, INSTALLATION)
+    try:
+        return inq.purge_photos(conn, request.app.state.settings.data_dir, body.closed_days, principal, _rid(request))
+    except inq.InboxError as e:
+        raise _refusal(e) from None
 
 
 # ---------------------------------------------------------------- canned replies

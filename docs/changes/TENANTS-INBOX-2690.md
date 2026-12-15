@@ -6,8 +6,8 @@
 |---|---|
 | Branch | `pilot/TENANTS-INBOX-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550 (its security review fixes 843427bf1 merged in later); `pilot/TENANTS-CORE-2690` (6cabcee3a, then 7b4c301a3 and ea672d19b) and `pilot/TENANTS-PAGE-2690` (ceb64fce1 with the section registry of the residents' page, then d9aa345f0) are merged in |
 | Design | `docs/changes/CR-TENANTS-2690.md` (sections 5.4, 7, 8.1, 8.2, 13 "Inquiries") and `docs/security/TENANTS_RESIDENT_GATE.md` (T8, T10, T17, T18, T20) |
-| Status | **Built: server, the operator inbox tab and the residents' tab.** See "Tests" for what ran on the PC and on the test server, and what is NOT_RUN |
-| Next step | 1. the gate row fixes the feature naming of plug-in routers (merge note 1) - until then the residents' tab is hidden on a real gate; 2. the page row lets a section keep its own request id (merge note 2) - until then an offline item that lost its answer can be sent twice; 3. the gate row allow-lists or converts its `gate-link` GET (merge note 9); 4. read the test server's run 2 (`~/work/TENANTS-INBOX-2690-result2.txt`, see "Tests"); 5. the migration renumbers with the train |
+| Status | **Built: server, the operator inbox tab and the residents' tab. Security review of 2026-12-16 ("approved with conditions"): the four mediums and five of the lows are fixed in this branch** (see "Review round 2026-12-16"). See "Tests" for what ran on the PC and on the test server, and what is NOT_RUN |
+| Next step | 1. the gate row fixes the feature naming of plug-in routers (merge note 1) - until then the residents' tab is hidden on a real gate; 2. the gate row reads a large body only after the session (review M2) and narrows the import allow-list per file (review L6) - this row's photo route reads the body from the gate context after the session check, so it works unchanged (merge note 16); 3. the gate row allow-lists or converts its `gate-link` GET (merge note 9); 4. the review round's runs on the test server (NOT_RUN, see "Tests"); 5. the migration renumbers with the train |
 
 ## What changed
 
@@ -64,13 +64,47 @@
   `frontend/tests/evidence-resident-inquiries-2690.spec.ts` + `frontend/playwright.resident-inbox.config.ts` (built residents' bundle,
   in-memory gate, three sizes, he/en).
 
+### Review round 2026-12-16 (security review, `private/review/REVIEW_TENANTS_INBOX_SECURITY_2026-12-16.md`)
+
+* **M1 - an offline inquiry is sent once, end to end.** `frontend/src/resident/api.ts` `GateClient.write()` keeps a request id the
+  section passes in the body when it has the gate's shape (`^[A-Za-z0-9-]{8,64}$`); any other write gets a fresh id as before. The
+  page row's file, edited here with the lead's permission (merge note 2).
+* **M3 - photo quotas counted in the database.** Per card: 30 photos and 120 MiB in 30 days; per inquiry: 10 photos and 40 MiB; the
+  installation: 2 GiB, the sum of the stored photos (the folder walk stays as a second guard). Beyond them a clear refusal: 409
+  `photo_limit_card` / `photo_limit_inquiry` / `storage_full` (409 and not 507: the gate answers every 5xx as a bare server error,
+  and the residents' page retries a 5xx). A refusal is counted per day and reason in the new table `tenant_inquiry_photo_refusals`
+  (0253; a count, no device, card or content). The operator sees it: `GET /tenants/inquiry-photos` (every inbox holder: used of the
+  cap, level `ok` / `near` at 80 % / `full` at 95 %, photos stored, refusals of the last seven days, what a purge would free) and a
+  warning line in the inquiries tab. The management frees space: `POST /tenants/inquiry-photos/purge {closed_days: 30|90|180|365}`
+  (`tenants.inbox` at the installation, audited `tenants.inquiry_photos.purged` with counts only) removes the photos of inquiries
+  closed that long ago; the conversations stay. The tab's "free space" dialog picks the age and shows what will go.
+* **M4 - unused photos and the delete function.** A photo uploaded and never attached goes after 24 hours, or as soon as its device
+  is no longer live: the janitor step `tenants inquiry photos` (`inquiries.janitor`, a read first) runs `sweep_pending`.
+  `delete_device_photos(conn, data_dir, device_id)` lets the privacy erasure reach them. `delete_inquiry` now answers a `Removal`
+  (`found`, `rows`, `files`, `bytes`, `failed`, `ok`): its files go first, a file that could not be removed is reported by its photo
+  id (logged with ids only) and nothing of the inquiry is deleted, so a retry finds it (a file already gone counts as removed); a
+  stored path that is not a photo folder under the root is reported and never followed. It also deletes the gate's replay rows of the
+  inquiry's writes (create, replies, photo uploads - their stored answers carry the subject and the texts). Every removal shares the
+  rule "no row without its file, no file without its row".
+* **Lows taken here:** L1 the residents' photos decode in their own slot (`DECODE_SLOT`), never the public tickets listener's; L2 the
+  photo file is written before the write transaction (removed again when refused, replayed or rolled back) and the files of dropped
+  pending photos are removed after the commit; L3 new inquiries per card are capped in the database (10 unopened, 10 a day; 409
+  `inquiry_limit`); L4 a request id that names an inquiry no longer the session's answers 409 `request_reused` (was a 500 that the
+  page retried for ever); L7 hostile photos through the gate (body above the cap 413, a non-image named `.jpg` 415, a PNG named `.jpg`
+  re-encoded, a huge side and a 20-megapixel PNG 422, another device's pending photo 422, the hourly photo window 429, storage full);
+  L8 a message keeps its line breaks (the subject stays one line).
+* **Left as follow-ups:** L4 page side - with the server's 409 the outbox no longer sticks on that case; an item that meets a 5xx for
+  days still waits at the head (recommendation: drop an item after 48 hours and say so). L5 - inquiries follow a card when its number
+  is edited instead of the card being replaced (product decision; recommendation: the gate hides inquiries older than the number's
+  change). L6 and M2 - the gate row's.
+
 ## Interfaces for other rows
 
 | For | Interface |
 |---|---|
 | MSG | `inquiries.register_reply_listener(fn)`: `fn(conn, inquiry_row, card_row_or_None)` after an operator answer is written, inside its transaction (queue, do not send; raising rolls the answer back). Not used here: the answer reaches the app by itself |
 | FILE | resident-file part `inquiries`: `count(conn, viewer, card_id)` and `page(conn, viewer, card_id, cursor, size)` -> rows `{id, at, subject, addressed_to, state, ticket}`; only what the viewer may see |
-| PRIVACY | `gate_inquiry_store.delete_inquiry(conn, data_dir, inquiry_id)` removes an inquiry, its messages and its photo files (the retention pass and erasure call it); retention setting `retention.inquiries_months` (CORE) |
+| PRIVACY | `gate_inquiry_store.delete_inquiry(conn, data_dir, inquiry_id) -> Removal` removes an inquiry, its messages, its photo files and folders and the gate's replay rows of its writes; `Removal.ok` False names the photos whose file could not be removed (the inquiry is kept for a retry). `delete_device_photos(conn, data_dir, device_id) -> Removal`: a device's photos that no inquiry uses yet (erasure of a person). The retention pass and erasure call them; retention setting `retention.inquiries_months` (CORE) |
 | PAGE | the residents' tab registers through `registerSection` (feature `inquiries`, order 30) |
 | the train | `/api/me` `features` lists `inquiries` once the gate's naming is fixed (merge note 1) |
 
@@ -82,11 +116,13 @@
    `features.append(getattr(router, "gate_feature", None) or name.removeprefix("gate_"))` (this row sets `router.gate_feature =
    "inquiries"`), or let `gate_routers()` return the module name with the router. `test_gate_routes_exist_only_while_the_gate_is_on`
    is red on this branch until then.
-2. **Page (interface, not edited here):** `GateClient.write()` builds `{...body, client_request_id: id}`, so a section cannot keep its
-   own request id across retries; an offline item whose answer was lost would be stored twice. Recommended one-line change:
-   `client_request_id: typeof body.client_request_id === 'string' ? body.client_request_id : id`. The residents' tab already passes its
-   id (`sendBody`). The section api has no upload and no binary read either, so the residents' tab neither attaches nor shows a photo
-   yet (the gate routes exist and are tested); an `upload(path, file, fields)` / `blob(path)` door would close that.
+2. **Page row's file, edited here (review M1, with the lead's permission):** `frontend/src/resident/api.ts` `GateClient.write()` keeps
+   the `client_request_id` a section passes in the body when it has the gate's shape (new const `REQUEST_ID_RE`), so an offline item
+   whose answer was lost is stored once; any other write still gets a fresh id (a kept id takes none from `newId`). Proved by
+   `unit-tenants-inbox-2690.spec.ts` (lost answer, retry, one inquiry; a missing or malformed id is replaced) and the residents'
+   evidence spec (the in-memory gate stores the inquiry and drops its answer). The page row takes the change as is. Still open for the
+   page row: the section api has no upload and no binary read, so the residents' tab neither attaches nor shows a photo yet (the gate
+   routes exist and are tested); an `upload(path, file, fields)` / `blob(path)` door would close that.
 3. **Cross-row edit for the security review:** `tests/test_tenants_gate_attacks_2690.py` `test_gate_modules_import_allow_list` allows
    two more modules for `gate_*.py`: `services.tickets.image_intake` and `services.tickets.public_multipart` - the public listener's
    hostile-upload pair, needed for the resident's photo (T20). The gate modules import them as modules (`import
@@ -123,6 +159,18 @@
 13. **English ratchet, kept Hebrew 877 > 876:** not from this row (its files carry no `i18n-keep` mark and add no kept line against any
     of the three merged rows); it comes with the merged rows. The train raises `keptTotal` with the reason, or the row that added it
     lowers it.
+14. **Janitor registry, one line each (review M4):** `services/janitors.py` gets the step `tenants inquiry photos`
+    (`services.tenants.inquiries:janitor`, needs `db`, `data_dir`) after `tickets messaging`, and `tests/test_janitor.py` `GOLDEN` the
+    same line. Another row adding a step at the same place merges by keeping both lines.
+15. **The gate turns every 5xx into a bare 500** (`gate_app` forward): so this row answers a full storage with 409 `storage_full`, not
+    the image intake's 507 (the old code's 507 never reached the resident). If the gate row later passes 507 through, the page still
+    should not retry it; 409 stays the right word for the residents' surface.
+16. **Review M2 (the gate reads the body only after the session):** this row's photo route reads `request.scope["gate"].body` inside the
+    route, after the gate edge resolved the session and admitted the request; it never reads the body itself and declares only its
+    `max_body` in `router.gate_rules`. A session-first edge changes nothing here. NOT_RUN against the gate row's change (not pushed yet);
+    re-run `test_tenants_inquiries_2690.py` after merging it.
+17. **Read-connection test (merge note 10) also lists the new GET** `/tenants/inquiry-photos` (read connection, side write aside like
+    the inbox); it is red for the same reason as the module's other GETs until the core row's change.
 
 ## Tests
 

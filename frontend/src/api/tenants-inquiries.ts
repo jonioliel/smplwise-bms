@@ -5,9 +5,14 @@
  * as a blob through the client (the same credentials as every call), never by a bare image address.
  */
 import { apiBlob, del, get, post } from './client';
-import type { TenantInquiryDetail, TenantInquiryPage, TenantInquiryReplies, TenantInquiryReplyAnswer, TenantInquiryReplyDeleted } from './generated/wire-tenants-inquiries';
+import type {
+  TenantInquiryDetail, TenantInquiryPage, TenantInquiryPhotoStorage, TenantInquiryPhotosPurged, TenantInquiryReplies, TenantInquiryReplyAnswer, TenantInquiryReplyDeleted,
+} from './generated/wire-tenants-inquiries';
 
-export type { TenantInquiry, TenantInquiryActions, TenantInquiryCounts, TenantInquiryDetail, TenantInquiryMessage, TenantInquiryPage, TenantInquiryReplies, TenantInquiryReply, TenantInquiryTicket } from './generated/wire-tenants-inquiries';
+export type {
+  TenantInquiry, TenantInquiryActions, TenantInquiryCounts, TenantInquiryDetail, TenantInquiryMessage, TenantInquiryPage, TenantInquiryPhotoStorage, TenantInquiryReplies,
+  TenantInquiryReply, TenantInquiryTicket,
+} from './generated/wire-tenants-inquiries';
 
 const id = (v: string) => encodeURIComponent(v);
 
@@ -49,6 +54,10 @@ export async function inquiryPhotoUrl(inquiryId: string, photoId: string): Promi
   const { blob } = await apiBlob(`tenants/inquiries/${id(inquiryId)}/photos/${id(photoId)}`);
   return URL.createObjectURL(blob);
 }
+
+/** The photo storage of inquiries (how full, refusals of the week, what a purge would free) and "free space" (management). */
+export const inquiryPhotoStorage = () => get<TenantInquiryPhotoStorage>('tenants/inquiry-photos');
+export const purgeInquiryPhotos = (closedDays: number) => post<TenantInquiryPhotosPurged>('tenants/inquiry-photos/purge', { closed_days: closedDays });
 
 export const cannedReplies = () => get<TenantInquiryReplies>('tenants/inquiry-replies');
 export const createCannedReply = (body: { title: string; body: string; lang?: 'he' | 'en'; sort_order?: number }) =>

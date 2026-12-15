@@ -619,8 +619,9 @@ def test_photo_quota_per_inquiry_and_per_card_in_bytes(g, monkeypatch):
 
 
 def test_site_storage_cap_is_counted_in_the_database_and_the_operator_sees_the_warning(g, monkeypatch):
-    """M3: the installation cap (507 storage_full) is the sum of the stored photos; the operator's storage view says how full it is
-    (near at 80 %), how many photos were refused this week, and what a purge would free."""
+    """M3: the installation cap (409 storage_full - the gate answers every 5xx as a bare server error) is the sum of the stored
+    photos; the operator's storage view says how full it is (near at 80 %), how many photos were refused this week, and what a purge
+    would free."""
     st = st_mod()
     p = resident(g)
     new_inquiry_with_photo(g, p)
@@ -634,7 +635,7 @@ def test_site_storage_cap_is_counted_in_the_database_and_the_operator_sees_the_w
     assert g.c.get(PHOTOS, headers=h(g, "olga")).json()["level"] == "near"
     monkeypatch.setattr(st, "STORAGE_CAP", used + 10)
     full = upload(g, p, jpeg_with_exif())
-    assert full.status_code == 507 and full.json()["code"] == "storage_full", full.text
+    assert full.status_code == 409 and full.json()["code"] == "storage_full", full.text
     v = g.c.get(PHOTOS, headers=h(g, "kobi")).json()  # a committee member sees the warning too, and may not purge
     assert v["level"] == "full" and v["refused_7d"] == 1 and v["can_purge"] is False
     assert g.c.get(PHOTOS, headers=h(g, "vera")).status_code == 403

@@ -114,6 +114,33 @@ class TenantInquiryReplyAnswer(ExactModel):
     reply: TenantInquiryReply
 
 
+class TenantInquiryPurgeable(ExactModel):
+    """What a purge of the photos of inquiries closed more than `days` ago would free."""
+    days: int
+    photos: int
+    bytes: int
+
+
+class TenantInquiryPhotoStorage(ExactModel):
+    """The photo storage of inquiries: `used` of `cap` bytes (`level` near at 80 %, full at 95 %), the photos stored, the photo
+    quota refusals of the last seven days, and what a purge would free. `can_purge`: the caller holds `tenants.inbox` at the
+    installation."""
+    used: int
+    cap: int
+    level: Literal["ok", "near", "full"]
+    photos: int
+    refused_7d: int
+    purgeable: list[TenantInquiryPurgeable]
+    can_purge: bool
+
+
+class TenantInquiryPhotosPurged(ExactModel):
+    """A purge: the photos removed and their bytes; `failed`: photos whose file could not be removed (kept for the next try)."""
+    photos: int
+    bytes: int
+    failed: int
+
+
 class TenantInquiryReplyDeleted(ExactModel):
     ok: bool
     id: str

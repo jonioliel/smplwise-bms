@@ -75,6 +75,22 @@ const he = {
   cannedEmpty: 'אין עדיין תשובות מוכנות',
   close: 'סגירה',
   page: 'עמוד {page} מתוך {pages}',
+  // photo storage (a warning line; the management frees space)
+  storageOk: 'אחסון התמונות של הפניות: {used} מתוך {cap}',
+  storageNear: 'אחסון התמונות של הפניות כמעט מלא: {used} מתוך {cap}',
+  storageFull: 'אחסון התמונות של הפניות מלא: {used} מתוך {cap}. דיירים לא יכולים לצרף תמונות',
+  storageRefused: 'השבוע נדחו {n} תמונות',
+  purgeAction: 'פינוי מקום',
+  purgeAsk: 'הניהול יכול לפנות מקום',
+  purgeTitle: 'פינוי מקום בתמונות הפניות',
+  purgeHint: 'נמחקות רק התמונות של פניות שנסגרו לפני הזמן שבוחרים. השיחות עצמן נשארות',
+  purgeClosed: 'פניות שנסגרו לפני יותר מ־',
+  purgeDays: '{n} יום',
+  purgeWill: 'יימחקו {n} תמונות ({size})',
+  purgeNone: 'אין תמונות של פניות שנסגרו לפני זמן רב כל כך',
+  purgeConfirm: 'מחיקת התמונות',
+  purged: 'נמחקו {n} תמונות ({size})',
+  purgedSome: 'נמחקו {n} תמונות. {failed} לא נמחקו, אפשר לנסות שוב',
 } as const;
 type Key = keyof typeof he;
 

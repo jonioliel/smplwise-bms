@@ -81,6 +81,35 @@ export interface TenantInquiryPhoto {
   height: number;
 }
 
+/**
+ * The photo storage of inquiries: `used` of `cap` bytes (`level` near at 80 %, full at 95 %), the photos stored, the photo
+ * quota refusals of the last seven days, and what a purge would free. `can_purge`: the caller holds `tenants.inbox` at the
+ * installation.
+ */
+export interface TenantInquiryPhotoStorage {
+  used: number;
+  cap: number;
+  level: "full" | "near" | "ok";
+  photos: number;
+  refused_7d: number;
+  purgeable: TenantInquiryPurgeable[];
+  can_purge: boolean;
+}
+
+/** A purge: the photos removed and their bytes; `failed`: photos whose file could not be removed (kept for the next try). */
+export interface TenantInquiryPhotosPurged {
+  photos: number;
+  bytes: number;
+  failed: number;
+}
+
+/** What a purge of the photos of inquiries closed more than `days` ago would free. */
+export interface TenantInquiryPurgeable {
+  days: number;
+  photos: number;
+  bytes: number;
+}
+
 /** The canned replies; `can_edit`: the caller holds `tenants.inbox` at the installation. */
 export interface TenantInquiryReplies {
   replies: TenantInquiryReply[];
@@ -121,6 +150,8 @@ export interface TenantsInquiriesRoutes {
   "POST /api/v1/tenants/inquiries/{inquiry_id}/reply": TenantInquiryDetail;
   "POST /api/v1/tenants/inquiries/{inquiry_id}/close": TenantInquiryDetail;
   "POST /api/v1/tenants/inquiries/{inquiry_id}/ticket": TenantInquiryDetail;
+  "GET /api/v1/tenants/inquiry-photos": TenantInquiryPhotoStorage;
+  "POST /api/v1/tenants/inquiry-photos/purge": TenantInquiryPhotosPurged;
   "GET /api/v1/tenants/inquiry-replies": TenantInquiryReplies;
   "POST /api/v1/tenants/inquiry-replies": TenantInquiryReplyAnswer;
   "PATCH /api/v1/tenants/inquiry-replies/{reply_id}": TenantInquiryReplyAnswer;

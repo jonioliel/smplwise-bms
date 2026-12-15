@@ -12,6 +12,10 @@ one of its addressees opens it, so it is new only for those it was addressed to.
   ticket reaches a final state or the inquiry is closed;
 * canned replies: the installation's list; read by every inbox holder, written by a holder of `tenants.inbox` at the installation;
 * the resident-file part `inquiries` (CORE's registry, read by row FILE): the card's inquiries this viewer may see, with their tickets;
+* photo storage: the installation's view (used of the cap, the warning level, the quota refusals of the week, what a purge would free)
+  for every inbox holder; "free space" - the photos of inquiries closed more than 30/90/180/365 days ago - for a holder of
+  `tenants.inbox` at the installation, audited (`tenants.inquiry_photos.purged`, counts only);
+* the janitor step (services/janitors.py): photos uploaded and never attached go after a day, or once their device ended;
 * a thin hook for row MSG (`register_reply_listener`): called after an answer is written, inside its transaction, with the inquiry
   and the card - e.g. a WhatsApp nudge "you have an answer in the app" for a card whose phone has not been seen. No listener is
   registered in this row: the answer reaches the app by itself (the app reads its inquiries).
@@ -297,6 +301,33 @@ def to_ticket(v: Viewer, row: dict[str, Any], body: dict[str, Any], actor: activ
     activity.record(conn, action="inquiry.to_ticket", actor=actor, card_id=row["card_id"], unit_id=row["unit_id"], building_id=row["building_id"],
                     detail={"inquiry": row["id"], "ticket": result.ticket_id})  # the ticket id only: the activity log takes no numbers
     return int(result.number)
+
+
+def storage_view(v: Viewer) -> dict[str, Any]:
+    """The photo storage of inquiries (gate_inquiry_store.storage) and whether this user may free space."""
+    return {**st.storage(v.conn), "can_purge": v.holds_installation(INBOX)}
+
+
+def purge_photos(conn: sqlite3.Connection, data_dir: Path, closed_days: Any, principal: Any, rid: str | None) -> dict[str, int]:
+    """Free space: the photos of inquiries closed more than `closed_days` (one of PURGE_DAYS) ago. The conversations stay; a file that
+    could not be removed keeps its row and is counted in `failed`."""
+    if isinstance(closed_days, bool) or closed_days not in st.PURGE_DAYS:
+        raise InboxError("invalid", 422, ["closed_days"])
+    out = st.purge_closed_photos(conn, data_dir, int(closed_days))
+    answer = {"photos": out.files, "bytes": out.bytes, "failed": len(out.failed)}
+    audit(conn, actor=principal, action="tenants.inquiry_photos.purged", decision="allowed", resource_type="tenant_inquiry_photos",
+          resource_id="*", request_id=rid, details={"closed_days": int(closed_days), **answer})
+    return answer
+
+
+def janitor(db: Any, data_dir: Path) -> int:
+    """main.janitor_tick (services/janitors.py): photos uploaded and never attached, past a day or of a device that ended. A read
+    first, so a quiet installation never takes the write lock. Returns how many went."""
+    with db.connection(mode="read", label="tenants.inquiries.janitor_read") as conn:
+        if not st.sweep_due(conn):
+            return 0
+    with db.connection(label="tenants.inquiries.janitor") as conn:
+        return st.sweep_pending(conn, data_dir).rows
 
 
 def photo_path(v: Viewer, data_dir: Path, row: dict[str, Any], photo_id: str) -> Path:

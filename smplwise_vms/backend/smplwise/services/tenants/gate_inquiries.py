@@ -15,7 +15,13 @@ The session decides whose data: `gate_app.resident()` resolves the device and it
 only selects among them, and a foreign id answers exactly like an unknown one (the uniform 404). Bodies are read by the gate edge (bounded,
 before anything else) and parsed here strictly (JSON with a closed key set; the photo by the public listener's strict multipart reader).
 Every write carries a client request id and is stored once (`gate_app.write_once`, and for good by the tables' own unique keys). Nothing
-here logs, audits or writes a text, a subject, a number or an address to the activity log: the rows carry ids and closed words only."""
+here logs, audits or writes a text, a subject, a number or an address to the activity log: the rows carry ids and closed words only.
+
+Limits counted in the database (gate_inquiry_store): new inquiries per card (409 `inquiry_limit`), photos per card and per inquiry in
+count and bytes (409 `photo_limit_card` / `photo_limit_inquiry`), the installation's photo storage (409 `storage_full`: the gate
+answers every 5xx as a bare server error, and a full storage is no reason for the page to retry); a photo refusal is counted for the
+operator's storage view. A photo is decoded in the residents' own slot (never the public tickets
+listener's) and written before the write transaction; the files of dropped pending photos are removed after the commit."""
 from __future__ import annotations
 
 import hashlib
@@ -81,6 +87,14 @@ def _refuse(e: st.InquiryError) -> GateAnswer:
     return GateAnswer(e.status, e.code, **({"fields": e.fields} if e.fields else {}))
 
 
+def _noted(fam: Any, e: GateAnswer) -> GateAnswer:
+    """A photo quota refusal is counted for the operator's storage view (its own short write: the refused write rolled back)."""
+    if e.code in st.QUOTA_CODES:
+        with fam.db.connection(label="tenants.gate.write") as conn:
+            st.note_refusal(conn, e.code)
+    return e
+
+
 def _mine(conn: Any, who: gate_app.Resident, inquiry_id: str) -> dict[str, Any]:
     row = st.get(conn, inquiry_id)
     if row is None or row["card_id"] not in who.card_ids:
@@ -136,36 +150,48 @@ def r_list(request: Request) -> Response:
 def r_create(request: Request) -> Response:
     fam = _fam(request)
     obj = _body(request, {"client_request_id", "to", "subject", "text", "card_id", "photo_id"}, {"client_request_id", "to", "subject"})
-    with fam.db.connection(label="tenants.gate.write") as conn:
-        who = gate_app.resident(request, conn)
+    try:
+        with fam.db.connection(label="tenants.gate.write") as conn:
+            return _create(request, conn, obj)
+    except GateAnswer as e:
+        raise _noted(fam, e) from None
 
-        def do() -> tuple[int, dict[str, Any]]:
-            same = st.inquiry_by_request(conn, who.device_id, obj["client_request_id"])
-            if same is not None and same["card_id"] in who.card_ids:
-                return 201, _conversation(conn, same)  # sent once, also long after the replay store forgot the request
-            card = _card(who, obj.get("card_id"))
-            if obj["to"] not in st.ADDRESSEES or obj["to"] not in st.addressees(conn, card["building_id"]):
-                raise GateAnswer(422, "invalid", fields=["to"])
-            try:
-                subject = st.subject(obj["subject"])
-                body = st.text(obj.get("text"), required=False)
-                photo = st.check_photo(conn, obj.get("photo_id"), who.device_id)
-            except st.InquiryError as e:
-                raise _refuse(e) from None
-            now = now_iso()
-            iid = new_id()
-            conn.execute("INSERT INTO tenant_inquiries(id, card_id, unit_id, building_id, addressed_to, subject, state, device_id, client_request_id, "
-                         "created_at, updated_at, last_resident_at) VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?)",
-                         (iid, card["id"], card["unit_id"], card["building_id"], obj["to"], subject, who.device_id, obj["client_request_id"],
-                          now, now, now))
-            mid = st.add_message(conn, iid, author_kind="resident", author_ref=who.device_id, body=body, at=now)
+
+def _create(request: Request, conn: Any, obj: dict[str, Any]) -> Response:
+    who = gate_app.resident(request, conn)
+
+    def do() -> tuple[int, dict[str, Any]]:
+        same = st.inquiry_by_request(conn, who.device_id, obj["client_request_id"])
+        if same is not None:
+            if same["card_id"] not in who.card_ids:
+                raise GateAnswer(409, "request_reused")  # the id names an inquiry that is no longer this session's (never a 500)
+            return 201, _conversation(conn, same)  # sent once, also long after the replay store forgot the request
+        card = _card(who, obj.get("card_id"))
+        if obj["to"] not in st.ADDRESSEES or obj["to"] not in st.addressees(conn, card["building_id"]):
+            raise GateAnswer(422, "invalid", fields=["to"])
+        try:
+            subject = st.subject(obj["subject"])
+            body = st.text(obj.get("text"), required=False)
+            photo = st.check_photo(conn, obj.get("photo_id"), who.device_id)
+            st.check_new_inquiry(conn, card["id"])
             if photo:
-                st.attach_photo(conn, photo, who.device_id, iid, mid)
-            activity.record(conn, action="inquiry.opened", actor=who.actor(), card_id=card["id"], unit_id=card["unit_id"],
-                            building_id=card["building_id"], detail={"inquiry": iid, "to": obj["to"], "photo": bool(photo)})
-            return 201, _conversation(conn, st.get(conn, iid) or {})
+                st.check_attach(conn, photo, card["id"], None)
+        except st.InquiryError as e:
+            raise _refuse(e) from None
+        now = now_iso()
+        iid = new_id()
+        conn.execute("INSERT INTO tenant_inquiries(id, card_id, unit_id, building_id, addressed_to, subject, state, device_id, client_request_id, "
+                     "created_at, updated_at, last_resident_at) VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?)",
+                     (iid, card["id"], card["unit_id"], card["building_id"], obj["to"], subject, who.device_id, obj["client_request_id"],
+                      now, now, now))
+        mid = st.add_message(conn, iid, author_kind="resident", author_ref=who.device_id, body=body, at=now)
+        if photo:
+            st.attach_photo(conn, photo, who.device_id, iid, mid)
+        activity.record(conn, action="inquiry.opened", actor=who.actor(), card_id=card["id"], unit_id=card["unit_id"],
+                        building_id=card["building_id"], detail={"inquiry": iid, "to": obj["to"], "photo": bool(photo)})
+        return 201, _conversation(conn, st.get(conn, iid) or {})
 
-        return gate_app.write_once(request, "inquiries.create", obj, conn, who, do)
+    return gate_app.write_once(request, "inquiries.create", obj, conn, who, do)
 
 
 @router.post("/api/inquiries/photo")
@@ -180,26 +206,56 @@ def r_photo(request: Request) -> Response:
         raise GateAnswer(422, "invalid_body", fields=["client_request_id"])
     data = form["file"].data
     del form
+    refused: GateAnswer | None = None
     with fam.db.connection(mode="read", label="tenants.gate.read") as conn:
         who = gate_app.resident(request, conn)
         if not st.photo_allowed(conn):
             raise GateAnswer(404, "not_found")  # photos switched off: the route is absent
         same = st.photo_by_request(conn, who.device_id, rid)
+        if same is None:
+            try:
+                st.check_upload(conn, who.device_id, who.card_ids, 1)  # any room at all - before the decode
+            except st.InquiryError as e:
+                refused = _refuse(e)
+    if refused is not None:
+        raise _noted(fam, refused)
+    photo_id, stored = new_id(), None
     if same is None:
         try:
             st.meter(fam.data_dir).admit(len(data))
-            image = image_intake.reencode(data)  # blocking, outside any database connection
+            image = image_intake.reencode(data, semaphore=st.DECODE_SLOT)  # blocking, outside any database connection
         except image_intake.IntakeError as e:
+            if e.code == "storage_full":  # the folder on disk is full (files no row names): the same answer as the database's sum
+                raise _noted(fam, GateAnswer(409, "storage_full")) from None
             raise GateAnswer(e.status, e.code) from None
+        stored = st.write_photo(fam.data_dir, photo_id, image)  # disk work before the write lock
     obj = {"client_request_id": rid, "sha256": hashlib.sha256(data).hexdigest()}
-    with fam.db.connection(label="tenants.gate.write") as conn:
-        who = gate_app.resident(request, conn)
+    kept, dropped = False, []
+    try:
+        with fam.db.connection(label="tenants.gate.write") as conn:
+            who = gate_app.resident(request, conn)
 
-        def do() -> tuple[int, dict[str, Any]]:
-            row = same or st.store_photo(conn, fam.data_dir, who.device_id, rid, image)
-            return 201, {"photo": st.photo_view(row)}
+            def do() -> tuple[int, dict[str, Any]]:
+                if stored is None:
+                    return 201, {"photo": st.photo_view(same or {})}
+                try:
+                    row, gone = st.store_photo(conn, fam.data_dir, who.device_id, who.card_ids, rid, photo_id, stored)
+                except st.InquiryError as e:
+                    raise _refuse(e) from None
+                dropped.extend(gone)
+                return 201, {"photo": st.photo_view(row)}
 
-        return gate_app.write_once(request, "inquiries.photo", obj, conn, who, do)
+            answer = gate_app.write_once(request, "inquiries.photo", obj, conn, who, do)
+            used = stored is not None and conn.execute("SELECT 1 FROM tenant_inquiry_files WHERE id = ?", (photo_id,)).fetchone() is not None
+        kept = used  # committed
+    except GateAnswer as e:
+        raise _noted(fam, e) from None
+    finally:
+        if stored is not None and not kept:
+            st.remove_file(fam.data_dir, f"tenants/inquiries/{stored.rel_path}")  # refused, replayed or rolled back: no file without a row
+    for rel in dropped:  # after the commit: a rolled-back drop never leaves a row without its file
+        st.remove_file(fam.data_dir, rel)
+    return answer
 
 
 @router.get("/api/inquiries/{inquiry_id}")
@@ -221,32 +277,41 @@ def r_get(request: Request, inquiry_id: str) -> Response:
 def r_reply(request: Request, inquiry_id: str) -> Response:
     fam = _fam(request)
     obj = _body(request, {"client_request_id", "text", "photo_id"}, {"client_request_id", "text"})
-    with fam.db.connection(label="tenants.gate.write") as conn:
-        who = gate_app.resident(request, conn)
+    try:
+        with fam.db.connection(label="tenants.gate.write") as conn:
+            return _reply(request, conn, inquiry_id, obj)
+    except GateAnswer as e:
+        raise _noted(fam, e) from None
 
-        def do() -> tuple[int, dict[str, Any]]:
-            row = _mine(conn, who, inquiry_id)
-            if st.message_by_request(conn, who.device_id, obj["client_request_id"]) is not None:
-                return 200, _conversation(conn, row)  # sent once
-            if row["state"] == "closed":
-                raise GateAnswer(409, "inquiry_closed")
-            try:
-                body = st.text(obj.get("text"), required=True)
-                photo = st.check_photo(conn, obj.get("photo_id"), who.device_id)
-                now = now_iso()
-                mid = st.add_message(conn, row["id"], author_kind="resident", author_ref=who.device_id, body=body,
-                                     client_request_id=obj["client_request_id"], at=now)
-                if photo:
-                    st.attach_photo(conn, photo, who.device_id, row["id"], mid)
-            except st.InquiryError as e:
-                raise _refuse(e) from None
-            state = "open" if row["state"] == "answered" else row["state"]
-            conn.execute("UPDATE tenant_inquiries SET state = ?, last_resident_at = ?, updated_at = ? WHERE id = ?", (state, now, now, row["id"]))
-            activity.record(conn, action="inquiry.replied", actor=who.actor(), card_id=row["card_id"], unit_id=row["unit_id"],
-                            building_id=row["building_id"], detail={"inquiry": row["id"], "by": "resident", "photo": bool(photo)})
-            return 200, _conversation(conn, st.get(conn, row["id"]) or row)
 
-        return gate_app.write_once(request, f"inquiries.reply:{inquiry_id}", obj, conn, who, do)
+def _reply(request: Request, conn: Any, inquiry_id: str, obj: dict[str, Any]) -> Response:
+    who = gate_app.resident(request, conn)
+
+    def do() -> tuple[int, dict[str, Any]]:
+        row = _mine(conn, who, inquiry_id)
+        if st.message_by_request(conn, who.device_id, obj["client_request_id"]) is not None:
+            return 200, _conversation(conn, row)  # sent once
+        if row["state"] == "closed":
+            raise GateAnswer(409, "inquiry_closed")
+        try:
+            body = st.text(obj.get("text"), required=True)
+            photo = st.check_photo(conn, obj.get("photo_id"), who.device_id)
+            if photo:
+                st.check_attach(conn, photo, row["card_id"], row["id"])
+            now = now_iso()
+            mid = st.add_message(conn, row["id"], author_kind="resident", author_ref=who.device_id, body=body,
+                                 client_request_id=obj["client_request_id"], at=now)
+            if photo:
+                st.attach_photo(conn, photo, who.device_id, row["id"], mid)
+        except st.InquiryError as e:
+            raise _refuse(e) from None
+        state = "open" if row["state"] == "answered" else row["state"]
+        conn.execute("UPDATE tenant_inquiries SET state = ?, last_resident_at = ?, updated_at = ? WHERE id = ?", (state, now, now, row["id"]))
+        activity.record(conn, action="inquiry.replied", actor=who.actor(), card_id=row["card_id"], unit_id=row["unit_id"],
+                        building_id=row["building_id"], detail={"inquiry": row["id"], "by": "resident", "photo": bool(photo)})
+        return 200, _conversation(conn, st.get(conn, row["id"]) or row)
+
+    return gate_app.write_once(request, f"inquiries.reply:{inquiry_id}", obj, conn, who, do)
 
 
 @router.get("/api/inquiries/{inquiry_id}/photos/{photo_id}")

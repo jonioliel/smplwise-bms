@@ -9,9 +9,12 @@ import '../components/sw-pager';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { ApiError, describeError } from '../api/client';
 import {
-  cannedReplies, closeInquiry, createCannedReply, deleteCannedReply, inquiriesPage, inquiryDetail, inquiryPhotoUrl, inquiryToTicket, replyInquiry, ticketDepartments,
-  type InquiryStateFilter, type TenantInquiry, type TenantInquiryDetail, type TenantInquiryMessage, type TenantInquiryPage, type TenantInquiryReply, type TicketDepartmentChoice,
+  cannedReplies, closeInquiry, createCannedReply, deleteCannedReply, inquiriesPage, inquiryDetail, inquiryPhotoStorage, inquiryPhotoUrl, inquiryToTicket, purgeInquiryPhotos,
+  replyInquiry, ticketDepartments,
+  type InquiryStateFilter, type TenantInquiry, type TenantInquiryDetail, type TenantInquiryMessage, type TenantInquiryPage, type TenantInquiryPhotoStorage, type TenantInquiryReply,
+  type TicketDepartmentChoice,
 } from '../api/tenants-inquiries';
+import { BYTE_UNITS_EN, BYTE_UNITS_HE, formatByteSize } from '../format/bytes';
 import { tenantsWord } from '../i18n/tenants';
 import { ti } from '../i18n/tenants-inbox';
 import { tenantsKind } from './shell';
@@ -20,6 +23,9 @@ import { tenantsKind } from './shell';
 const PAGE = 7;
 const MESSAGES = 5;
 const FILTERS = ['active', 'new', 'closed'] as const;
+const PURGE_DEFAULT = 90;
+
+const size = (n: number) => formatByteSize(n, { gb: true, units: document.documentElement.lang === 'en' ? BYTE_UNITS_EN : BYTE_UNITS_HE });
 
 /**
  * TENANTS-INBOX-2690: the inquiries tab of Tenant Relations - the inbox of the committee and the management. The list holds only the
@@ -27,7 +33,8 @@ const FILTERS = ['active', 'new', 'closed'] as const;
  * it. Opening one shows the conversation (the latest messages; earlier ones page), the answer box with the canned replies, "close" and
  * - when the tickets module is on and this user may open tickets - "open a service ticket", which opens a ticket through the tickets
  * module and shows "in handling" with its number. Two columns on a wide screen; on a phone the list, then the conversation with a way
- * back. Nothing scrolls inside the tab.
+ * back. Nothing scrolls inside the tab. When the photo storage of inquiries is near full, full, or photos were refused this week, a
+ * warning line says so; the management frees space there (the photos of inquiries closed long ago; the conversations stay).
  */
 @customElement('tenants-inbox')
 export class TenantsInbox extends LitElement {
@@ -52,6 +59,10 @@ export class TenantsInbox extends LitElement {
   @state() private ticket = { department_id: '', category_id: '', title: '', description: '', place_text: '' };
   @state() private cannedOpen = false;
   @state() private cannedDraft = { title: '', body: '' };
+  @state() private storage: TenantInquiryPhotoStorage | null = null;
+  @state() private storageNote = '';
+  @state() private purgeOpen = false;
+  @state() private purgeDays = PURGE_DEFAULT;
   private cursors: (string | null)[] = [null];
   private seq = 0;
 
@@ -91,6 +102,9 @@ export class TenantsInbox extends LitElement {
     .form { display: grid; gap: var(--sw-s-3); }
     .canned li { display: flex; gap: var(--sw-s-2); align-items: center; padding: var(--sw-s-1) var(--sw-s-2); border-radius: var(--sw-r-md); background: var(--sw-surface-2); }
     .canned li span { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .storage { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-1) var(--sw-s-3); margin-block-end: var(--sw-s-3); padding: var(--sw-s-2) var(--sw-s-3); border: thin solid var(--sw-warning); border-radius: var(--sw-r-md); color: var(--sw-warning-text); font-size: var(--sw-fs-sm); }
+    .storage[data-storage='ok'] { border-color: var(--sw-border); color: var(--sw-text-2); }
+    .storage .grow { flex: 1 1 auto; }
     .back { display: none; }
     @media (max-width: 63.9375em) {
       .cols { grid-template-columns: minmax(0, 1fr); }
@@ -105,6 +119,7 @@ export class TenantsInbox extends LitElement {
     super.connectedCallback();
     void this.load();
     void this.loadCanned();
+    void this.loadStorage();
   }
 
   disconnectedCallback() {
@@ -139,6 +154,29 @@ export class TenantsInbox extends LitElement {
       this.canEdit = r.can_edit;
     } catch {
       this.canned = [];
+    }
+  }
+
+  private async loadStorage() {
+    try {
+      this.storage = await inquiryPhotoStorage();
+    } catch {
+      this.storage = null; // the warning is a help, never a blocker
+    }
+  }
+
+  private async purge() {
+    this.busy = true;
+    try {
+      const r = await purgeInquiryPhotos(this.purgeDays);
+      this.purgeOpen = false;
+      this.storageNote = r.failed ? ti('purgedSome', { n: r.photos, failed: r.failed }) : ti('purged', { n: r.photos, size: size(r.bytes) });
+      await this.loadStorage();
+      if (this.openId && this.detail) this.show(await inquiryDetail(this.openId));
+    } catch (err) {
+      this.storageNote = describeError(err);
+    } finally {
+      this.busy = false;
     }
   }
 
@@ -375,6 +413,36 @@ export class TenantsInbox extends LitElement {
     </sw-dialog>`;
   }
 
+  private storageLine() {
+    const s = this.storage;
+    if (!s || (s.level === 'ok' && !s.refused_7d && !this.storageNote)) return nothing;
+    const text = ti(s.level === 'full' ? 'storageFull' : s.level === 'near' ? 'storageNear' : 'storageOk', { used: size(s.used), cap: size(s.cap) });
+    return html`<div class="storage" role="status" data-storage=${s.level}>
+      ${s.level !== 'ok' || s.refused_7d ? html`<span class="dot" aria-hidden="true"></span>` : nothing}
+      <span>${text}${s.refused_7d ? html` · <span data-storage-refused>${ti('storageRefused', { n: s.refused_7d })}</span>` : nothing}</span>
+      ${this.storageNote ? html`<span data-storage-note>${this.storageNote}</span>` : nothing}
+      <span class="grow"></span>
+      ${s.can_purge ? html`<sw-button size="sm" data-purge-open @click=${() => { this.purgeDays = PURGE_DEFAULT; this.purgeOpen = true; }}>${ti('purgeAction')}</sw-button>`
+        : html`<span data-purge-ask>${ti('purgeAsk')}</span>`}
+    </div>`;
+  }
+
+  private purgeDialog() {
+    const s = this.storage;
+    if (!this.purgeOpen || !s) return nothing;
+    const pick = s.purgeable.find((x) => x.days === this.purgeDays);
+    return html`<sw-dialog open heading=${ti('purgeTitle')} subheading=${ti('purgeHint')} @close=${() => (this.purgeOpen = false)} data-purge-dialog>
+      <div class="form">
+        <sw-segmented size="sm" label=${ti('purgeClosed')} value=${String(this.purgeDays)} data-purge-days
+          .options=${s.purgeable.map((x) => ({ value: String(x.days), label: ti('purgeDays', { n: x.days }), attrs: { 'data-days': String(x.days) } }))}
+          @change=${(e: CustomEvent<SegmentedChange>) => (this.purgeDays = Number(e.detail.value))}></sw-segmented>
+        <p class="note" data-purge-count>${pick?.photos ? ti('purgeWill', { n: pick.photos, size: size(pick.bytes) }) : ti('purgeNone')}</p>
+      </div>
+      <sw-button slot="footer" @click=${() => (this.purgeOpen = false)}>${ti('cancel')}</sw-button>
+      <sw-button slot="footer" variant="danger" data-purge ?disabled=${this.busy || !pick?.photos} @click=${() => void this.purge()}>${ti('purgeConfirm')}</sw-button>
+    </sw-dialog>`;
+  }
+
   private cannedDialog() {
     if (!this.cannedOpen) return nothing;
     const c = this.cannedDraft;
@@ -405,14 +473,14 @@ export class TenantsInbox extends LitElement {
       ${this.canEdit ? html`<sw-button size="sm" data-canned-manage @click=${() => (this.cannedOpen = true)}>${ti('cannedManage')}</sw-button>` : nothing}
     </div>`;
     const list = this.page.inquiries;
-    return html`${top}<div class="cols ${this.openId ? 'reading' : ''}">
+    return html`${top}${this.storageLine()}<div class="cols ${this.openId ? 'reading' : ''}">
       <section class="panel list" data-inbox-list>
         ${list.length ? html`<ul>${list.map((q) => this.row(q))}</ul>
           <sw-pager .page=${this.pageNo} .pages=${Math.max(pages, this.page.next ? this.pageNo + 1 : this.pageNo)} @page-change=${(e: CustomEvent<{ page: number }>) => this.turn(e.detail.page)}></sw-pager>`
           : html`<sw-state-panel state="empty" compact icon="inbox" heading=${ti('empty')} hint=${ti('emptyHint')} data-inbox-state="empty"></sw-state-panel>`}
       </section>
       <section class="panel reader" data-inbox-reader>${this.reader()}</section>
-    </div>${this.ticketDialog()}${this.cannedDialog()}`;
+    </div>${this.ticketDialog()}${this.cannedDialog()}${this.purgeDialog()}`;
   }
 }
 

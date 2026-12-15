@@ -90,6 +90,15 @@ CREATE INDEX IF NOT EXISTS idx_tenant_inquiry_files_inquiry ON tenant_inquiry_fi
 CREATE UNIQUE INDEX IF NOT EXISTS idx_tenant_inquiry_files_request ON tenant_inquiry_files (device_id, client_request_id)
   WHERE client_request_id != '';
 
+-- tenant_inquiry_photo_refusals: photo quota refusals per day and reason (card / inquiry / storage) for the operator's storage view;
+-- a count only - no device, card or content.
+CREATE TABLE IF NOT EXISTS tenant_inquiry_photo_refusals (
+  day     TEXT NOT NULL,
+  reason  TEXT NOT NULL CHECK (reason IN ('card', 'inquiry', 'storage')),
+  n       INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, reason)
+);
+
 CREATE TABLE IF NOT EXISTS tenant_inquiry_canned (
   id          TEXT PRIMARY KEY,
   title       TEXT NOT NULL,

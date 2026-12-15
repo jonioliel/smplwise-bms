@@ -3,14 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
-import type { TenantInquiry, TenantInquiryDetail, TenantInquiryMessage, TenantInquiryPage, TenantInquiryReplies } from '../src/api/tenants-inquiries';
+import type { TenantInquiry, TenantInquiryDetail, TenantInquiryMessage, TenantInquiryPage, TenantInquiryPhotoStorage, TenantInquiryReplies } from '../src/api/tenants-inquiries';
 
 // TENANTS-INBOX-2690: the operator's inquiries tab of Tenant Relations on the REAL build against mocked routes (fake buildings and
 // names only) - the tab under the category, the filters with the new count, the list and the conversation (two columns on a wide
 // screen, list then conversation on a phone), a canned answer sent with the inquiry's revision, "open a service ticket" (offered only
 // when the server says so; the dialog reads the departments the user may open a ticket in), close on the second press, a stale
-// revision read again with a note, and a user without the inbox permissions never offered the tab. Nothing scrolls sideways; on
-// desktop and tablet the list does not scroll the page either.
+// revision read again with a note, a user without the inbox permissions never offered the tab, and the photo storage warning with
+// the management's "free space". Nothing scrolls sideways; on desktop and tablet the list does not scroll the page either.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-inbox-2690.spec.ts --workers=2
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-inbox-2690');
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -36,7 +36,7 @@ interface World {
   staleOnce: boolean;
 }
 
-async function install(page: Page, o: { perms?: string[]; ticketAction?: boolean } = {}): Promise<World> {
+async function install(page: Page, o: { perms?: string[]; ticketAction?: boolean; storage?: TenantInquiryPhotoStorage } = {}): Promise<World> {
   const w: World = { calls: [], staleOnce: false };
   await page.clock.setFixedTime(new Date(NOW));
   await installGeneratorMock(page, { perms: o.perms ?? PERMS, count: 0,
@@ -81,6 +81,14 @@ async function install(page: Page, o: { perms?: string[]; ticketAction?: boolean
     w.calls.push({ method, path: p + u.search, body });
     if (p === 'tenants/summary') return json(route, { kind: 'residential', buildings: [], can: {} });
     if (p === 'tenants/inquiry-replies' && method === 'GET') return json(route, replies);
+    if (p === 'tenants/inquiry-photos' && method === 'GET') return o.storage ? json(route, o.storage) : notFound(route);
+    if (p === 'tenants/inquiry-photos/purge' && method === 'POST' && o.storage) {
+      const days = (body as { closed_days?: number }).closed_days;
+      const gone = o.storage.purgeable.find((x) => x.days === days) ?? { photos: 0, bytes: 0 };
+      o.storage = { ...o.storage, used: o.storage.used - gone.bytes, photos: o.storage.photos - gone.photos, level: 'ok',
+        purgeable: o.storage.purgeable.map((x) => (x.days >= (days ?? 0) ? { ...x, photos: 0, bytes: 0 } : x)) };
+      return json(route, { photos: gone.photos, bytes: gone.bytes, failed: 0 });
+    }
     if (p === 'tenants/inquiries' && method === 'GET') {
       const state = u.searchParams.get('state') ?? 'active';
       const shown = rows.filter((q) => (state === 'active' ? q.state !== 'closed' : q.state === state));
@@ -224,5 +232,55 @@ test.describe("Tenant Relations: residents' inquiries (operator)", () => {
     await expect(page).not.toHaveURL(/#\/tenants\/inquiries$/);
     if (wide()) await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'לוח הודעות']);
     expect(w.calls.filter((c) => c.path.startsWith('tenants/inquir'))).toEqual([]);
+  });
+
+  test('photo storage: a warning when it is near full or photos were refused; the management frees space from old closed inquiries', async ({ page }) => {
+    const GB = 1024 ** 3;
+    const w = await install(page, { storage: { used: Math.round(1.7 * GB), cap: 2 * GB, level: 'near', photos: 640, refused_7d: 3, can_purge: true, purgeable: [
+      { days: 30, photos: 40, bytes: 90 * 1024 ** 2 }, { days: 90, photos: 25, bytes: 60 * 1024 ** 2 }, { days: 180, photos: 10, bytes: 20 * 1024 ** 2 }, { days: 365, photos: 0, bytes: 0 },
+    ] } });
+    await page.goto(url('/tenants/inquiries'));
+    const root = inbox(page);
+    const line = root.locator('[data-storage]');
+    await expect(line).toHaveAttribute('data-storage', 'near');
+    await expect(line).toContainText('כמעט מלא');
+    await expect(line.locator('[data-storage-refused]')).toHaveText('השבוע נדחו 3 תמונות');
+    await noSidewaysScroll(page);
+    await page.screenshot({ path: path.join(OUT, `storage-${test.info().project.name}.png`) });
+    await root.locator('sw-button[data-purge-open]').click();
+    const dialog = root.locator('sw-dialog[data-purge-dialog]');
+    await expect(dialog.locator('[data-purge-count]')).toContainText('יימחקו 25 תמונות'); // 90 days unless chosen otherwise
+    await dialog.locator('[data-days="365"]').click();
+    await expect(dialog.locator('[data-purge-count]')).toHaveText('אין תמונות של פניות שנסגרו לפני זמן רב כל כך');
+    await dialog.locator('[data-days="30"]').click();
+    await expect(dialog.locator('[data-purge-count]')).toContainText('יימחקו 40 תמונות');
+    await noSidewaysScroll(page);
+    await page.screenshot({ path: path.join(OUT, `purge-${test.info().project.name}.png`) });
+    await dialog.locator('sw-button[data-purge]').click();
+    await expect(root.locator('sw-dialog[data-purge-dialog]')).toHaveCount(0);
+    await expect(root.locator('[data-storage-note]')).toContainText('נמחקו 40 תמונות');
+    await expect(line).toHaveAttribute('data-storage', 'ok');
+    expect(w.calls.filter((c) => c.method === 'POST' && c.path === 'tenants/inquiry-photos/purge').map((c) => c.body)).toEqual([{ closed_days: 30 }]);
+  });
+
+  test('photo storage: a committee member sees the warning and is told the management frees space', async ({ page }) => {
+    const storage: TenantInquiryPhotoStorage = { used: 2 * 1024 ** 3, cap: 2 * 1024 ** 3, level: 'full', photos: 700, refused_7d: 0, can_purge: false, purgeable: [] };
+    await install(page, { storage });
+    await page.goto(url('/tenants/inquiries'));
+    const root = inbox(page);
+    await expect(root.locator('[data-storage]')).toHaveAttribute('data-storage', 'full');
+    await expect(root.locator('[data-storage]')).toContainText('דיירים לא יכולים לצרף תמונות');
+    await expect(root.locator('[data-purge-ask]')).toBeVisible();
+    await expect(root.locator('sw-button[data-purge-open]')).toHaveCount(0);
+    await noSidewaysScroll(page);
+  });
+
+  test('photo storage: no warning line while all is well', async ({ page }) => {
+    const w = await install(page, { storage: { used: 1024 ** 3, cap: 2 * 1024 ** 3, level: 'ok', photos: 300, refused_7d: 0, can_purge: true, purgeable: [] } });
+    await page.goto(url('/tenants/inquiries'));
+    const root = inbox(page);
+    await expect(root.locator('[data-inquiry]')).toHaveCount(3);
+    await expect.poll(() => w.calls.some((c) => c.path === 'tenants/inquiry-photos')).toBe(true);
+    await expect(root.locator('[data-storage]')).toHaveCount(0);
   });
 });
