@@ -10,7 +10,7 @@ from . import ExactModel, Num
 NO_JSON = frozenset({"POST /support-window/diagnostics"})
 
 Duration = Literal["2h", "1d", "1w"]
-EndedReason = Literal["time", "manager", "installer", "sign_in_off", "restored"]
+EndedReason = Literal["time", "manager", "installer", "sign_in_off", "restored", "startup"]
 
 
 class SupportWindowCamera(ExactModel):

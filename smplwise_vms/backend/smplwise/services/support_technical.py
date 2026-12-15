@@ -5,6 +5,7 @@ what leaves: CHECKS (a health check added to the product later is not shown unti
 below. No people, no recordings, no audit rows, no `meta`, no address: every text also goes through the log export's redaction."""
 from __future__ import annotations
 
+import re
 import sqlite3
 from typing import Any
 
@@ -61,3 +62,80 @@ def build(settings: Any, conn: sqlite3.Connection, report: dict[str, Any], lang:
         "checked_at": report["checked_at"], "checks": _checks(report, lang),
         "recorders": [_recorder(r, lang) for r in recorder_health.view(conn, settings)], "cameras": _cameras(conn, lang),
     }
+
+
+# ---------------------------------------------------------------- the diagnostics file
+
+# What the log export keeps and a support window must not hand out: host names, user names and the names of the people the product knows.
+# Applied after the export's own rules (services/log_export.RULES: credentials, tokens, addresses, serials, e-mail, phone), in this order.
+# Limits (said on the card and in docs/changes/SUPPORT-WINDOW-2670.md): a name the product does not hold, written in free text without a
+# key (`user=`, `name=` ...), and a host name without a scheme, a key or a known suffix, stay as they are.
+NAME_MIN = 3  # shorter names are not looked for (they would cut ordinary words)
+NAMES_MAX = 5000  # per source column
+_NAME_SOURCES: tuple[tuple[str, tuple[str, ...]], ...] = (("users", ("username", "display_name")), ("ticket_contacts", ("display_name",)),
+                                                         ("emergency_contacts", ("display_name",)))
+_HOST_SUFFIXES = ("lan", "local", "localdomain", "home", "internal", "intranet", "corp", "arpa", "casa", "com", "net", "org", "io", "il", "co",
+                  "app", "dev", "cloud", "me", "info", "biz", "eu", "uk", "de", "online", "site", "tech")
+_VALUE = r"(?:\"[^\"]*\"|'[^']*'|[^\s,;&'\"}\]<>()]+)"
+EXTRA_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
+    # the host of a URL (scheme://host, also after the export's own <credentials>@); an <ip> placeholder stays
+    ("url_host", re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://(?:<credentials>@)?)(?!<)[^\s/:'\"<>?#@\[\]]+"), r"\1<host>"),
+    # host=, hostname=, server=, peer=, domain= : the value goes
+    ("host_value", re.compile(r"(?i)([\"']?\b(?:host(?:[_ -]?name)?|server|peer|fqdn|domain)\b[\"']?\s*[:=]\s*)(?!<)" + _VALUE), r"\1<host>"),
+    # a dotted name that ends like a host name (nvr-main.lan, myhome.example.org)
+    ("host_name", re.compile(r"(?i)(?<![\w.<-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:" + "|".join(_HOST_SUFFIXES) + r")(?![\w-])"), "<host>"),
+    # user=, username=, login=, display 'x', name=, owner=, actor=, person= ... : the value goes, quoted or not
+    ("user_value", re.compile(r"(?i)([\"']?\b(?:user(?:[_ -]?name)?|login|account|display(?:[_ -]?name)?|full[_ -]?name|name|owner|actor|person|resident|"
+                              r"tenant|contact)\b[\"']?(?:\s*[:=]\s*|\s+(?=[\"'])))(?!<)" + _VALUE), r"\1<name>"),
+)
+_NEVER = re.compile(r"(?!x)x")
+_KEEP = frozenset({"at", "level", "correlation_id", "id", "status", "first_at", "last_at"})
+
+
+def _known_names(conn: sqlite3.Connection) -> re.Pattern[str]:
+    """The user names and names of the people the product holds (its users, ticket contacts, emergency contacts), as one pattern."""
+    names: set[str] = set()
+    for table, cols in _NAME_SOURCES:
+        for col in cols:
+            try:
+                rows = conn.execute(f"SELECT DISTINCT {col} FROM {table} WHERE length({col}) >= ? LIMIT ?", (NAME_MIN, NAMES_MAX)).fetchall()
+            except sqlite3.OperationalError:
+                continue  # a table this database does not have
+            names.update(n for n in (str(r[0] or "").strip() for r in rows) if len(n) >= NAME_MIN)
+    if not names:
+        return _NEVER
+    return re.compile(r"(?<!\w)(?:" + "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + r")(?!\w)", re.I)
+
+
+def _scrub(value: Any, rules: tuple[tuple[str, re.Pattern[str], str], ...], counts: dict[str, int], key: str | None = None) -> Any:
+    if isinstance(value, str):
+        if key in _KEEP:
+            return value
+        for name, pat, repl in rules:
+            value, n = pat.subn(repl, value)
+            if n:
+                counts[name] = counts.get(name, 0) + n
+        return value
+    if isinstance(value, list):
+        return [_scrub(v, rules, counts, key) for v in value]
+    if isinstance(value, dict):
+        return {k: _scrub(v, rules, counts, k) for k, v in value.items()}
+    return value
+
+
+def diagnostics(conn: sqlite3.Connection, report: dict[str, Any], request_id: str | None) -> dict[str, Any]:
+    """The diagnostics file of a support window: the log export of the last 24 hours (services/log_export.build, with its own redaction),
+    with the health checks of CHECKS only, and the rules above on top. The caller runs it outside its write lock (it reads names only)."""
+    allowed = {**report, "checks": [c for c in report.get("checks") or [] if c.get("id") in CHECKS or str(c.get("id")).startswith(CHECK_PREFIXES)]}
+    doc = log_export.build(allowed, minutes=log_export.MAX_MINUTES, export_correlation_id=request_id)
+    rules = (("known_name", _known_names(conn), "<name>"), *EXTRA_RULES)
+    counts: dict[str, int] = {}
+    for part in ("records", "errors", "health", "recommendations"):
+        if doc.get(part) is not None:
+            doc[part] = _scrub(doc[part], rules, counts)
+    red = doc["redaction"]
+    red["rules"] = [*red["rules"], *(name for name, _p, _r in rules)]
+    red["replaced"] = dict(sorted({**red["replaced"], **{k: red["replaced"].get(k, 0) + v for k, v in counts.items()}}.items()))
+    red["total"] += sum(counts.values())
+    doc["excluded"] = [*doc["excluded"], "host names", "user names and the names of people the product knows"]
+    return doc

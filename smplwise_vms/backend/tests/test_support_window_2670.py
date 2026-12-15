@@ -692,3 +692,168 @@ def test_a_support_window_never_travels_in_a_backup_and_a_restore_ends_the_open_
         assert sw.after_restore(conn) == 1
     assert _refused(c.get(f"{API}/me"))
     assert sx.rows("SELECT ended_reason FROM support_windows")[0]["ended_reason"] == "restored"
+
+
+# ---------------------------------------------------------------- 9. after the independent review (15.12)
+
+def test_the_diagnostics_file_is_made_once_a_minute_and_outside_the_write_lock(sx, monkeypatch):
+    from smplwise.services import log_export
+
+    opened, c = sx.installer(diagnostics=True)
+    uid = sx.uid()
+    free: list[bool] = []
+    real_build = log_export.build
+
+    def build(*a, **k):  # is the database free for every other request while the file is made?
+        raw = sqlite3.connect(sx.settings.db_path, timeout=0)
+        try:
+            raw.execute("BEGIN IMMEDIATE")
+            raw.rollback()
+            free.append(True)
+        except sqlite3.OperationalError:
+            free.append(False)
+        finally:
+            raw.close()
+        return real_build(*a, **k)
+
+    monkeypatch.setattr(log_export, "build", build)
+    first = c.post(f"{API}/support-window/diagnostics")
+    assert first.status_code == 200 and free == [True], (first.status_code, free)
+    again = [c.post(f"{API}/support-window/diagnostics") for _ in range(3)]
+    assert [r.status_code for r in again] == [429, 429, 429] and again[0].json()["code"] == "rate_limited"
+    assert free == [True], "nothing is made for a refused try"
+    denied = sx.rows("SELECT * FROM audit_log WHERE action = 'support.diagnostics.downloaded' AND decision = 'denied' AND actor_user_id = ?", (uid,))
+    assert len(denied) == 1 and denied[0]["reason"] == "rate_limited" and denied[0]["request_id"], "one refusal row a minute, not one per try"
+    sx.clock.passes(61)
+    assert c.post(f"{API}/support-window/diagnostics").status_code == 200
+    assert sx.end(opened["window"]["id"]).status_code == 200
+    assert sx.view()["recent"][0]["summary"]["diagnostics"] == 2
+
+
+def test_the_diagnostics_file_holds_only_the_allowed_checks_and_no_names_or_hosts(sx, monkeypatch):
+    import logging
+
+    from smplwise.services import health_report, support_technical
+
+    sx.create("dana-levi", display_name="Dana Levi")
+    _opened, c = sx.installer(diagnostics=True)
+    log = logging.getLogger("smplwise.test.support_window")
+    log.warning("user=someone.else display 'Noa Bar' from https://myhome.example.org/arx")
+    log.warning("http://nvr-main.lan:8000 ConnectError")
+    log.warning("the door opened for Dana Levi (dana-levi)")
+    log.warning("host=gate-ctrl answered late; peer gate-ctrl.lan")
+    log.warning("stream rtsp://viewer:se@qx7tail@cam-yard.lan:554/s1 failed")  # a password with an '@' in it: no tail of it is left
+    real = health_report.build
+
+    def build(*a, **k):
+        rep = real(*a, **k)
+        return {**rep, "checks": [*rep["checks"], {"id": "people_inside", "label": "People inside", "status": "warn", "level": "warning",
+                                                     "detail": "Dana Levi is at home"}]}
+
+    monkeypatch.setattr(health_report, "build", build)
+    r = c.post(f"{API}/support-window/diagnostics")
+    assert r.status_code == 200, r.text
+    doc = r.json()
+    text = json.dumps(doc, ensure_ascii=False)
+    for private in ("someone.else", "Noa Bar", "myhome.example.org", "nvr-main.lan", "Dana Levi", "dana-levi", "gate-ctrl", "people_inside", "qx7tail",
+                    "cam-yard"):
+        assert private not in text, private
+    ids = [ch["id"] for ch in doc["health"]["checks"]]
+    assert ids and all(i in support_technical.CHECKS or i.startswith(support_technical.CHECK_PREFIXES) for i in ids), ids
+    assert {"known_name", "user_value", "url_host", "host_value", "host_name"} <= set(doc["redaction"]["rules"])
+    assert doc["redaction"]["total"] >= 7 and "ConnectError" in text, "the rest of the line stays readable"
+    assert any("host names" in x for x in doc["excluded"]) and any("names of people" in x for x in doc["excluded"])
+
+
+def test_a_refusal_is_written_down_also_when_the_area_table_is_full_and_the_end_counts_them_all(sx, monkeypatch):
+    monkeypatch.setattr(sw, "REFUSAL_AREAS_MAX", 3)
+    opened, c = sx.installer()
+    uid = sx.uid()
+    for path in ("/settings", "/cameras", "/events", "/health/video", "/me/prefs"):  # five areas, each tried twice
+        for _ in range(2):
+            r = c.get(API + path)
+            assert r.status_code == 403 and r.json()["code"] == "support_window_scope", (path, r.status_code, r.text[:80])
+    rows = sx.rows("SELECT details_json FROM audit_log WHERE action = 'support.window.refused' AND actor_user_id = ? ORDER BY rowid", (uid,))
+    areas = [json.loads(r["details_json"])["area"] for r in rows]
+    assert areas == ["settings", "cameras", "events", "many"], areas
+    assert sx.end(opened["window"]["id"]).status_code == 200
+    ended = json.loads(sx.rows("SELECT details_json FROM audit_log WHERE action = 'support.window.ended'")[0]["details_json"])
+    assert ended["refusals_total"] == 10, ended
+
+
+def test_a_close_that_failed_is_written_later_with_its_own_reason_and_the_real_time(sx, monkeypatch):
+    from smplwise.services import local_identity as li
+
+    opened, c = sx.installer()
+    sx.clock.passes(600)
+
+    def broken() -> None:
+        raise RuntimeError("after the close, before the commit")
+
+    monkeypatch.setattr(li, "close_sockets_from_thread", broken)
+    with pytest.raises(RuntimeError):
+        sx.end(opened["window"]["id"])
+    monkeypatch.undo()
+    assert sx.rows("SELECT ended_at FROM support_windows")[0]["ended_at"] is None, "nothing was written"
+    assert _refused(c.get(f"{API}/support-window/session")), "closed in memory all the same"
+    assert sw.tick(sx.db, sx.settings) == 1
+    row = sx.rows("SELECT * FROM support_windows")[0]
+    assert row["ended_reason"] == "manager" and row["ended_by_name"] == "joni", dict(row)
+    assert abs(sw.epoch(row["ended_at"]) - time.time()) < 30 and sw.epoch(row["ended_at"]) < sw.epoch(row["ends_at"]) - 6000, dict(row)
+    assert [r["reason"] for r in sx.rows("SELECT reason FROM audit_log WHERE action = 'support.window.ended'")] == ["manager"]
+
+
+def test_a_clock_set_forward_writes_the_real_moment_not_the_planned_end(sx):
+    _opened, c = sx.installer()
+    sx.clock.passes(600)
+    sx.clock.wall += 86400
+    assert _refused(c.get(f"{API}/support-window/session"))
+    assert sw.tick(sx.db, sx.settings) == 1
+    row = sx.rows("SELECT * FROM support_windows")[0]
+    real_now = time.time() - 86400
+    assert abs(sw.epoch(row["ended_at"]) - real_now) < 30 and sw.epoch(row["ended_at"]) < sw.epoch(row["ends_at"]) - 6000, dict(row)
+
+
+def test_a_second_judgement_on_every_way_in_http_and_sockets(sx, monkeypatch):
+    _opened, c = sx.installer()
+    monkeypatch.setattr(sw, "check", lambda *a, **k: None)  # the first judgement switched off on purpose
+    r = c.get(f"{API}/settings")
+    assert r.status_code == 403 and r.json()["code"] == "support_window_scope", r.text
+    assert c.get(f"{API}/support-window/session").status_code == 200
+    with c.websocket_connect(f"{API}/me/ws", headers=ORIGIN) as ws:  # this socket greets every caller it lets in with "hello"
+        first = json.loads(ws.receive_text())
+        assert first.get("type") == "error" and first.get("value") == "support_window_scope", first
+        with pytest.raises(WebSocketDisconnect) as e:
+            ws.receive_text()
+    assert e.value.code == 4403
+
+
+def test_at_start_up_a_window_not_seen_for_a_long_time_is_closed(sx):
+    _opened, c = sx.installer()
+    sw.reset_for_tests()  # a restart: only the database is left
+    sx.clock.wall += sw.STALE_AT_START_S + 60  # the product was down longer than that
+    assert sw.close_stale_at_start(sx.db) == 1
+    row = sx.rows("SELECT * FROM support_windows")[0]
+    assert row["ended_reason"] == "startup" and abs(sw.epoch(row["ended_at"]) - time.time()) < 30, dict(row)
+    assert _refused(c.get(f"{API}/support-window/session"))
+    assert [r["reason"] for r in sx.rows("SELECT reason FROM audit_log WHERE action = 'support.window.ended'")] == ["startup"]
+
+
+def test_at_start_up_a_window_seen_a_short_while_ago_stays_open_and_the_closer_asks_first(sx, monkeypatch):
+    import asyncio
+
+    _opened, c = sx.installer()
+    sw.reset_for_tests()
+    sx.clock.wall += 300
+    assert sw.close_stale_at_start(sx.db) == 0
+    assert c.get(f"{API}/support-window/session").status_code == 200
+    calls: list[str] = []
+    monkeypatch.setattr(sw, "close_stale_at_start", lambda db: calls.append("start") or 0)
+    monkeypatch.setattr(sw, "tick", lambda db, settings: calls.append("tick") or 0)
+
+    async def run() -> None:
+        with pytest.raises(asyncio.TimeoutError):
+            await asyncio.wait_for(sw.worker_loop(sx.db, sx.settings), 0.5)
+
+    asyncio.run(run())
+    assert calls[:2] == ["start", "tick"], calls

@@ -501,7 +501,9 @@ async def _principal_for_ws(websocket: WebSocket) -> Principal | None:
         # caller here, so none of them is a way around the block. The refusal's audit row commits (Database.connection on ApiError).
         # LOWS-BACKEND-2550 (SEC-6): and the home-interface gate (auth.shared_steps runs it for every HTTP request) - a person limited to
         # the home interface opens only the home interface's own sockets, and not a category the administrator hid for them.
-        from ..services import home_interface, presence, service_identity
+        # SUPPORT-WINDOW-2670: and the support window's own judgement once more (as auth.shared_steps does for HTTP), whatever kind of
+        # session the socket came with - the product session judged it already (local_identity.remote_principal_ws), an app session did not.
+        from ..services import home_interface, presence, service_identity, support_windows
 
         with db.connection() as conn:
             service_identity.refuse_service_principal(conn, principal, None)
@@ -511,6 +513,7 @@ async def _principal_for_ws(websocket: WebSocket) -> Principal | None:
                              root_path=websocket.scope.get("root_path") or "")
             home_interface.enforce(conn, principal, websocket.scope.get("path") or "", None,
                                    root_path=websocket.scope.get("root_path") or "", method="GET")
+            support_windows.enforce(conn, principal, websocket.scope.get("path") or "", root_path=websocket.scope.get("root_path") or "", socket=True)
 
     try:
         await run_in_threadpool(_touch)

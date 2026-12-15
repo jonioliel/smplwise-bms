@@ -272,6 +272,7 @@ export class SupportWindowCard extends LitElement {
         <div class="sub">${sup('sees')}</div>
         <sw-toggle label=${sup('alsoLive')} ?checked=${f.live} ?disabled=${this.busy} data-support-live @change=${(e: Event) => (this.form = { ...f, live: toggled(e) })}></sw-toggle>
         <sw-toggle label=${sup('alsoDiag')} ?checked=${f.diagnostics} ?disabled=${this.busy} data-support-diag @change=${(e: Event) => (this.form = { ...f, diagnostics: toggled(e) })}></sw-toggle>
+        <div class="muted" data-support-diag-holds>${sup('diagHolds')}</div>
         ${this.formError ? html`<div class="err" role="alert" data-support-form-error>${this.formError}</div>` : nothing}
       </form>
       <sw-button slot="footer" variant="ghost" ?disabled=${this.busy} @click=${() => (this.form = null)}>${sup('cancel')}</sw-button>

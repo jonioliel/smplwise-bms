@@ -106,7 +106,7 @@ export interface SupportWindow {
   signed_in: number;
   ended_at: string | null;
   ended_by: string | null;
-  ended_reason: "installer" | "manager" | "restored" | "sign_in_off" | "time" | null;
+  ended_reason: "installer" | "manager" | "restored" | "sign_in_off" | "startup" | "time" | null;
   summary: SupportWindowSummary;
 }
 

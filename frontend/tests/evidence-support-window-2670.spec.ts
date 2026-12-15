@@ -28,6 +28,8 @@ test('the manager opens a window, sends the link, sees the time left and ends it
   await page.locator('[data-support-new]').click();
   await expect(page.locator('[data-support-dialog] [data-support-name]')).toBeVisible(); // (the sw-dialog host itself has no box)
   await dialogFits(page, '[data-support-dialog]');
+  await expect(page.locator('[data-support-live]')).toHaveAttribute('label', /כל המצלמות.*קול/); // every camera, with sound where it is sent
+  await expect(page.locator('[data-support-diag-holds]')).toContainText('יומן המערכת'); // what the diagnostics file holds
   await page.locator('[data-support-create]').click();
   await expect(page.locator('[data-support-form-error]')).toBeVisible(); // a name is needed
   expect(st.bodies).toEqual([]);

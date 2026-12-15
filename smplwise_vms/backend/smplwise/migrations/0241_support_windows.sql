@@ -10,6 +10,7 @@
 --   * ends_at is written once. The two triggers are the last line: whatever the code above does, a window is never extended and an
 --     ended one is never open again.
 --   * seen_at: the latest time the product saw while the window was open, so a clock set back and a restart do not give time back.
+--   * ended_reason 'startup': at start-up the window had not been seen for a long time (services/support_windows.close_stale_at_start).
 -- Times are UTC ISO-8601 `...Z` text like every other table.
 
 CREATE TABLE IF NOT EXISTS support_windows (
@@ -28,7 +29,7 @@ CREATE TABLE IF NOT EXISTS support_windows (
   ended_at      TEXT,
   ended_by      TEXT,
   ended_by_name TEXT,
-  ended_reason  TEXT CHECK (ended_reason IS NULL OR ended_reason IN ('time', 'manager', 'installer', 'sign_in_off', 'restored'))
+  ended_reason  TEXT CHECK (ended_reason IS NULL OR ended_reason IN ('time', 'manager', 'installer', 'sign_in_off', 'restored', 'startup'))
 );
 -- one open window at a time, also when two managers press at the same moment
 CREATE UNIQUE INDEX IF NOT EXISTS idx_support_windows_open ON support_windows ((1)) WHERE ended_at IS NULL;

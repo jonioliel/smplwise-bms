@@ -21,7 +21,7 @@ from ..errors import ApiError
 from ..i18n import t
 from ..rbac import INSTALLATION, Principal, audited_refusal, require
 from ..remote_channel import is_remote
-from ..services import health_report, log_export, support_technical
+from ..services import health_report, support_technical
 from ..services import local_identity as li
 from ..services import local_reset as lr
 from ..services import support_windows as sw
@@ -134,16 +134,23 @@ def support_technical_check(request: Request, lang: Lang = Query("he"), principa
 
 @router.post("/support-window/diagnostics")
 def support_diagnostics(request: Request, principal: Principal = Depends(current_principal), conn: sqlite3.Connection = Depends(get_conn)) -> Response:
-    """The diagnostics file: the redacted log export administrators send to support (services/log_export.py), the last 24 hours. Only when
-    the manager ticked it (the gate refuses otherwise; asked here once more)."""
+    """The diagnostics file: the redacted log export administrators send to support (services/log_export.py), the last 24 hours, with the
+    allowed health checks only and host, user and people's names removed on top (services/support_technical.diagnostics). Only when the
+    manager ticked it (the gate refuses otherwise; asked here once more); one file a minute."""
     row = sw.own_row(conn, principal)
     if not row["diagnostics"]:  # unreachable through the gate (it refuses this route first); audited like the gate's own refusal
         raise audited_refusal(conn, principal, ApiError(403, "support_window_scope", t("support.scope")), action="support.window.refused",
                               resource_type="support_window", resource_id=row["id"], reason="scope", request_id=_rid(request),
                               details={"area": "support-window", "method": "POST"})
-    with unlocked(conn):
+    if not sw.due(principal.user_id, "diagnostics", sw.DIAGNOSTICS_EVERY_S):  # like "check again": the file asks the devices and reads the log
+        too_soon = ApiError(429, "rate_limited", t("support.diagnostics_wait"), retryable=True, details={"retry_after_s": int(sw.DIAGNOSTICS_EVERY_S)})
+        if sw.due(principal.user_id, "diagnostics_refused", sw.DIAGNOSTICS_EVERY_S):  # one refusal row a minute, so the refusal cannot flood the log
+            raise audited_refusal(conn, principal, too_soon, action="support.diagnostics.downloaded", resource_type="support_window",
+                                  resource_id=row["id"], reason="rate_limited", request_id=_rid(request))
+        raise too_soon
+    with unlocked(conn):  # the probes are network calls, and the file is made from the log in memory: nobody waits for the write lock meanwhile
         report = health_report.build(settings_of(request), conn, probe=True)
-    doc = log_export.build(report, minutes=log_export.MAX_MINUTES, export_correlation_id=_rid(request))
+        doc = support_technical.diagnostics(conn, report, _rid(request))
     audit(conn, actor=principal, action="support.diagnostics.downloaded", decision="allowed", resource_type="support_window", resource_id=row["id"],
           request_id=_rid(request), details={"records": len(doc["records"]), "redactions": doc["redaction"]["total"]})
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")

@@ -45,9 +45,12 @@ SEEN_EVERY_S = 60.0
 TICK_EVERY_S = 1.0
 RETRY_S = 5.0
 REFUSAL_AUDIT_EVERY_S = 300.0
-REFUSAL_AREAS_MAX = 60  # distinct (area) refusals kept per process before the oldest are forgotten
+REFUSAL_AREAS_MAX = 60  # distinct (user, area) refusals kept per process; when full, one fixed area takes the rest (REFUSAL_AREA_MANY)
+REFUSAL_AREA_MANY = "many"
 VIEW_AUDIT_EVERY_S = 600.0
 CHECK_EVERY_S = 10.0
+DIAGNOSTICS_EVERY_S = 60.0  # one diagnostics file a minute per window (and at most one refusal row a minute for the tries between)
+STALE_AT_START_S = 900.0  # at start-up: an open window the product has not seen for longer than this is closed (reason `startup`)
 RECENT_MAX = 5
 
 TEXTS: dict[str, tuple[str, str]] = {
@@ -61,6 +64,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "remote_off": ("הגישה מרחוק כבויה במערכת הזו, ולכן אין דרך להיכנס לחלון תמיכה.", "Remote access is off on this system, so there is no way into a support window."),
     "name": ("יש לכתוב את שם המתקין או החברה (עד 60 תווים, טקסט רגיל).", "Enter the installer's or the company's name (up to 60 characters, plain text)."),
     "check_wait": ("הבדיקה הקודמת רק הסתיימה. אפשר לבדוק שוב בעוד כמה שניות.", "The previous check has just finished. Check again in a few seconds."),
+    "diagnostics_wait": ("קובץ אבחון הוכן לפני פחות מדקה. אפשר להוריד קובץ חדש בעוד דקה.", "A diagnostics file was made less than a minute ago. A new one can be downloaded in a minute."),
     "role_live": ("חלון תמיכה: תמונה חיה", "Support window: live picture"),
 }
 register("support", TEXTS)
@@ -113,13 +117,18 @@ def _mono() -> float:
 @dataclass
 class _Counter:
     """What this process knows about one open window: its end (wall), the seconds left when it was first seen and when that was
-    (monotonic), whether it was ever seen closed, and whether its end is written in the database (nothing left for the closer)."""
+    (monotonic), whether it was ever seen closed, and whether its end is written in the database (nothing left for the closer). A close
+    that started keeps its reason and its actor here, so a close that failed before its commit is written later as what it was; `refusals`
+    counts every refusal of the gate in this window (the audit rows are thinned out, this number is not; written in the end row)."""
     window_id: str
     ends: float
     left: float
     at: float
     closed: bool = False
     written: bool = False
+    reason: str | None = None
+    actor: Any = None
+    refusals: int = 0
 
 
 _LOCK = threading.Lock()
@@ -155,11 +164,21 @@ def remaining(row: Any) -> float:
     return _left(_counter(row))
 
 
-def _seen_closed(user_id: str) -> None:
+def _close_in_memory(row: Any, reason: str, actor: Any) -> _Counter:
+    """From here on nothing in memory calls the window open, whatever happens to the rest of the close; the first reason seen stays."""
+    c = _counter(row)
     with _LOCK:
-        c = _COUNTERS.get(user_id)
-        if c is not None:
-            c.closed = True
+        c.closed = True
+        if c.reason is None:
+            c.reason, c.actor = reason, actor
+    return c
+
+
+def _now_for(c: _Counter) -> float:
+    """The present moment as the window's counter knows it: monotonic since this process first saw the window, never earlier than what was
+    seen before - so a wall clock set forward or back does not move the time written for the end."""
+    with _LOCK:
+        return c.ends - c.left + (_mono() - c.at)
 
 
 def guard_lease(lease: Any) -> Any:
@@ -265,18 +284,35 @@ def _judge(row: Any, method: str, route: str | None, socket: bool) -> ApiError |
     return SupportWindowError(403, "support_window_scope", t("support.scope"))
 
 
-def _refusal_due(user_id: str, area: str) -> bool:
+def _refusal_due(user_id: str, area: str) -> str | None:
+    """The area to write a refusal row under now, or None: once per 5 min per user and area. When the table of areas is full (a script
+    trying many first segments), the refusal is written under one fixed area instead (REFUSAL_AREA_MANY, also once per 5 min) - never
+    silently dropped. It marks nothing itself: the caller marks the area it wrote (`_refusal_noted`)."""
     now = _mono()
     with _LOCK:
+        if (user_id, area) not in _REFUSED and len(_REFUSED) >= REFUSAL_AREAS_MAX and not _forget_old(now):
+            area = REFUSAL_AREA_MANY
         if now - _REFUSED.get((user_id, area), -REFUSAL_AUDIT_EVERY_S) < REFUSAL_AUDIT_EVERY_S:
-            return False
-        return len(_REFUSED) < REFUSAL_AREAS_MAX or (user_id, area) in _REFUSED or _forget_old(now)
+            return None
+        return area
+
+
+def _refusal_noted(user_id: str, area: str) -> None:
+    with _LOCK:
+        _REFUSED[(user_id, area)] = _mono()  # REFUSAL_AREA_MANY may go one past the cap per user: that is the point of it
 
 
 def _forget_old(now: float) -> bool:
     for k in [k for k, at in _REFUSED.items() if now - at >= REFUSAL_AUDIT_EVERY_S]:
         del _REFUSED[k]
     return len(_REFUSED) < REFUSAL_AREAS_MAX
+
+
+def _count_refusal(row: Any) -> None:
+    with _LOCK:
+        c = _COUNTERS.get(row["user_id"])
+        if c is not None and c.window_id == row["id"]:
+            c.refusals += 1
 
 
 def _route(settings: Any, conn_like: Any) -> str | None:
@@ -303,15 +339,15 @@ def check(db: Any, settings: Any, conn_like: Any, principal: Principal, *, socke
     if refusal is None:
         return
     if refusal.code == "support_window_scope":
-        area = _area_of(route)
-        if _refusal_due(principal.user_id, area):
+        area = _refusal_due(principal.user_id, _area_of(route))
+        if area is not None:
             if offline:
                 from .ha_user_auth import NeedsUnlock
 
-                raise NeedsUnlock
-            with _LOCK:
-                _REFUSED[(principal.user_id, area)] = _mono()
+                raise NeedsUnlock  # retried without the write lock: counted then
+            _refusal_noted(principal.user_id, area)
             _audit_refusal(db, principal, row["id"], area, method, socket, _request_id(conn_like))
+        _count_refusal(row)
     raise refusal
 
 
@@ -336,15 +372,17 @@ def _audit_refusal(db: Any, principal: Principal, window_id: str, area: str, met
         log.warning("the audit row of a support window refusal could not be written")
 
 
-def enforce(conn: sqlite3.Connection, principal: Principal, path: str, *, root_path: str = "", method: str = "GET") -> None:
-    """The same judgement once more inside auth.shared_steps, for a support user that arrived by any other way than a product session
-    (there is none today: no such credential can be made inside a window). Nothing for everybody else."""
+def enforce(conn: sqlite3.Connection, principal: Principal, path: str, *, root_path: str = "", method: str = "GET", socket: bool = False) -> None:
+    """The same judgement once more, for a support user that arrived by any other way than a product session (there is none today: no such
+    credential can be made inside a window): inside auth.shared_steps for every HTTP request, and in routers/media._principal_for_ws for
+    every socket (`socket=True`), whatever kind of session it came with. Nothing for everybody else."""
     if not is_support_user(conn, principal.user_id):
         return
     from .presence import api_route_of
 
     row = _row_of_user(conn, principal.user_id)
-    refusal = _judge(row, method, api_route_of(path, root_path), False) if row is not None else SupportWindowError(403, "support_window_closed", t("support.closed"))
+    refusal = _judge(row, "GET" if socket else method, api_route_of(path, root_path), socket) if row is not None \
+        else SupportWindowError(403, "support_window_closed", t("support.closed"))
     if refusal is not None:
         raise refusal
 
@@ -465,8 +503,9 @@ def close(conn: sqlite3.Connection, row: Any, reason: str, *, actor: Principal |
     from . import local_identity_store as store
     from .local_identity_end import end_access
 
-    _seen_closed(row["user_id"])  # first: from here on nothing in memory calls it open, whatever happens to the rest
-    at = row["ends_at"] if reason == "time" else iso(time.time())
+    c = _close_in_memory(row, reason, actor)  # first: from here on nothing in memory calls it open, whatever happens to the rest
+    now = _now_for(c)
+    at = row["ends_at"] if now >= epoch(row["ends_at"]) else iso(now)  # the earlier of the planned end and the present moment (the counter's)
     n = conn.execute("UPDATE support_windows SET ended_at = ?, ended_by = ?, ended_by_name = ?, ended_reason = ? WHERE id = ? AND ended_at IS NULL",
                      (at, actor.user_id if actor else None, _name_of(actor) if actor else None, reason, row["id"])).rowcount
     if not n:
@@ -479,7 +518,8 @@ def close(conn: sqlite3.Connection, row: Any, reason: str, *, actor: Principal |
     store.delete_ha_link(conn, uid)
     bump_permission_revision(conn)
     audit(conn, actor=actor, action="support.window.ended", decision="allowed", resource_type="support_window", resource_id=row["id"], reason=reason,
-          request_id=request_id, details={"user_id": uid, "username": row["username"], "name": row["name"], "sessions_ended": effects["sessions_ended"]})
+          request_id=request_id, details={"user_id": uid, "username": row["username"], "name": row["name"], "sessions_ended": effects["sessions_ended"],
+                                          "refusals_total": c.refusals})
     return True
 
 
@@ -522,9 +562,10 @@ def tick(db: Any, settings: Any) -> int:
     for row in rows:
         left = remaining(row)
         if left <= 0:
+            c = _counter(row)  # a close that started and failed before its commit is written as what it was (its reason, its actor)
             with db.connection(label="support window close") as conn:
-                closed += close(conn, row, "time")
-            _counter(row).written = True
+                closed += close(conn, row, c.reason or "time", actor=c.actor)
+            c.written = True
             continue
         seen = epoch(row["ends_at"]) - left  # the time as the counter knows it: never earlier than the wall clock's
         if seen - epoch(row["seen_at"]) >= SEEN_EVERY_S:
@@ -550,11 +591,33 @@ def _any_open() -> bool:
     return any(_left(c) > 0 for c in counters)
 
 
+def close_stale_at_start(db: Any) -> int:
+    """At start-up, before anything else of the closer: an open window whose last-seen time is more than STALE_AT_START_S behind the wall
+    clock is closed (reason `startup`). The product was stopped for a long time - or its whole database came back from a platform backup
+    taken while the window was open, which no row can tell apart. A clock set back reads as "seen lately" and closes nothing: the counter
+    still never gives time back (seen_at)."""
+    now = time.time()
+    with db.connection(label="support window start") as conn:
+        try:
+            rows = conn.execute(f"{_SELECT} WHERE ended_at IS NULL").fetchall()
+        except sqlite3.OperationalError as exc:
+            if _no_table(exc):
+                return 0
+            raise
+        n = sum(close(conn, row, "startup") for row in rows if now - epoch(row["seen_at"]) > STALE_AT_START_S)
+    return n  # no socket can be open before the first request: nothing else to close
+
+
 async def worker_loop(db: Any, settings: Any) -> None:
-    """The closer: the database once at start-up, when a window is over, and once a minute while one is open; every second only the
-    counters in memory. A failure is tried again a few seconds later (the gate refuses meanwhile by itself)."""
+    """The closer: at start-up the windows not seen for a long time (`close_stale_at_start`), then the database once, when a window is
+    over, and once a minute while one is open; every second only the counters in memory. A failure is tried again a few seconds later (the
+    gate refuses meanwhile by itself)."""
     from starlette.concurrency import run_in_threadpool
 
+    try:
+        await run_in_threadpool(close_stale_at_start, db)
+    except Exception as exc:  # noqa: BLE001 - the first tick still closes whatever is over by time
+        log.warning("the support window start-up check failed: %s", type(exc).__name__)
     next_read = _mono()  # now: a window that ended while the product was down
     while True:
         if worker_due() or _mono() >= next_read:
