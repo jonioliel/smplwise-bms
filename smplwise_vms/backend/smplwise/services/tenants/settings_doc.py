@@ -132,6 +132,9 @@ SCHEMA: dict[str, Spec] = {
     "privacy.phones_masked": _choice("masked", ("masked", "shown")),
     "privacy.codes": _choice("hidden_reveal", ("hidden_reveal", "never"), "sys"),  # applies from phase 1B
     "privacy.consent_question": _choice("after_first_sign_in", ("after_first_sign_in", "management_only")),
+    # searches of the residents' list by a whole phone number, per user per minute (each one is logged; the next answers 429): a
+    # system key - a management that could raise it would weaken its own check
+    "privacy.phone_search_per_minute": _int(10, 1, 60, "sys"),
     # retention (CR section 5.8): the management sets the values inside floors the system administrator sets
     "retention.messages_months": _int(12, 1, 120),
     "retention.inquiries_months": _int(24, 1, 120),
