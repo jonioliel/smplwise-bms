@@ -103,12 +103,16 @@ SCHEMA: dict[str, Spec] = {
     "pairing.approval": _bool(False),  # a new device waits for the management when the card already has one
     "pairing.code_minutes": _int(5, 2, 10, "sys"),
     "pairing.code_allowance_hour": _int(20, 5, 100, "sys"),  # TENANTS-WA-2690: pairing codes an hour on the installation (CR section 9)
+    "pairing.code_allowance_day": _int(120, 10, 1000, "sys"),  # TENANTS-WA-2690 review: pairing codes a day on the installation
     "pairing.idle_revoke_days": _int(180, 30, 730, zero_ok=True),  # 0 = never
     "pairing.browser_idle_days": _int(30, 1, 90, "sys"),
     "pairing.browser_max_days": _int(90, 7, 365, "sys"),
     # messages (row MSG; WhatsApp through row WA)
     "messages.whatsapp": _choice("unpaired_or_urgent", ("unpaired_or_urgent", "always", "never")),
     "messages.whatsapp_share_pct": _int(50, 10, 80, "sys"),
+    # TENANTS-WA-2690 review: ALL residents' WhatsApp (messages, urgent messages, pairing codes) together, % of the number's hourly and
+    # daily budget; at most 75 so a ticket message (it starts below 80 % of the number) is never held by residents' traffic alone
+    "messages.whatsapp_ceiling_pct": _int(70, 20, 75, "sys"),
     "messages.urgent_by": _choice("management", ("management", "management_and_committee")),
     "messages.receipts": _choice("names_management", ("names_management", "counts_all", "none")),
     "messages.confirm_over": _int(1, 1, 10000),

@@ -93,7 +93,7 @@ def block_worker(w: World) -> threading.Event:
     ev, worker = threading.Event(), w.worker
     worker.q.put_nowait(lambda _w: ev.wait(30))
     end = time.monotonic() + 5
-    while worker.q.unfinished_tasks and worker.q.qsize() and time.monotonic() < end:
+    while worker.q.qsize() and time.monotonic() < end:  # until the thread took it
         time.sleep(0.01)
     time.sleep(0.05)
     return ev
@@ -167,7 +167,7 @@ def test_the_estimate_follows_the_ceiling(w):
         for i in range(30):
             led.record(account_key=KEY, use_key=wa.USE_CODES, recipient_key=f"{i:064d}", kind="code", at=now)
     with w.db.connection(mode="read") as conn:
-        assert wa.estimate(conn, 40, now=now)["minutes"] == 5
+        assert wa.estimate(conn, 40, now=now)["minutes"] == 4  # the first after the codes' gap, then 39 gaps of 6 s
         assert wa.estimate(conn, 41, now=now)["minutes"] == 60
 
 

@@ -19,15 +19,22 @@ Reasons are a closed vocabulary (`REASONS`) - never a number, a code or a text.
 The rules held here (no caller re-implements them):
 * the account: the uses `tenants.messages` and `tenants.codes` (inherits `tenants.messages`) join the installation's use mapping;
   unmapped, they resolve to the number of `notifications.whatsapp`, then of `tickets.messages` (owner decision Q2: the same number);
-* the budget: one budget per number (the shared send ledger, `messaging_accounts.PacingGate`); `tenants.messages` takes at most its
-  share (setting `messages.whatsapp_share_pct`, default 50 %) of the number's hourly and daily budget, checked inside the ledger's
-  atomic reservation so parallel senders never pass it together; an urgent message ignores the share, never the number's ceiling;
-* pairing codes go ahead of queued messages, have their own allowance on the installation (setting `pairing.code_allowance_hour`,
-  default 20 an hour) and their own caps per recipient number (1 a minute, 3 an hour, 6 a day), and are `undelivered` when they could
-  not leave within two minutes;
+* the budget: one budget per number (the shared send ledger, `messaging_accounts.PacingGate`). ALL residents' traffic - messages,
+  urgent messages and pairing codes together - takes at most the residents' ceiling (setting `messages.whatsapp_ceiling_pct`, default
+  70 %, at most 75 %) of the number's hourly and daily budget, so tickets and alerts always keep the rest; inside it a non-urgent
+  message takes at most its share (setting `messages.whatsapp_share_pct`, default 50 %). Both are checked inside the ledger's atomic
+  reservation, so parallel senders never pass them together. An urgent message ignores the share, never the ceiling (it counts inside
+  the ceiling and, by its use key, inside the share's rows of the window too);
+* pairing codes go ahead of queued messages (inside the ceiling), have their own allowance on the installation (settings
+  `pairing.code_allowance_hour`, default 20, and `pairing.code_allowance_day`, default 120) and their own caps per recipient number
+  (1 a minute, 3 an hour, 6 a day), and are `undelivered` when they could not leave within two minutes;
+* the sender thread: when the number is busy for every message of a kind (its gap, an hourly or daily cap, the share, the ceiling, a
+  backoff, the account down, a waiting code), that kind of message is PARKED until then - one job looks again at that time, the others
+  wait without any database work (no write transaction per waiting job per gap);
 * who may receive: a message only to a live card with `wa_consent = yes` (a change of the number clears it - services/tenants/store.py);
   on a commercial or mixed site a publishing message also needs `marketing_consent = yes` and carries the opt-out line; a pairing code
-  goes, at the person's own request, to the number on a live card without a stored consent (CR section 9; legal review open);
+  goes, at the person's own request, to the number on a live card without a stored consent (CR section 9; legal review open) - but
+  never to a number that opted out (`wa_consent = no` on any of its live cards: `not_sent / no_consent`, the asker's answer unchanged);
 * the installation's recipient allow-list for handlers and providers (services/wa_policy.py) does NOT apply to these two uses: their
   basis is the card and its consent. Every other sender stays under it exactly as before;
 * audit: every send has its ledger row (account, use, keyed recipient, kind, time); every final outcome one content-free audit row
@@ -41,11 +48,12 @@ Consent and opt-out hooks for the later rows: `may_receive` (the basis, for a pr
 Tests replace the sending side with `SENDER` (tests/tenants_wa_fake.py) or the transport with `notify_whatsapp.TRANSPORT`."""
 from __future__ import annotations
 
+import bisect
 import datetime as dt
 import heapq
+import itertools
 import logging
 import math
-import queue
 import re
 import sqlite3
 import threading
@@ -70,6 +78,7 @@ UTC = dt.timezone.utc
 MODULE = "tenants"
 USE_MESSAGES = "tenants.messages"
 USE_CODES = "tenants.codes"
+RESIDENT_USES: tuple[str, ...] = (USE_MESSAGES, USE_CODES)  # the residents' ceiling counts both
 FALLBACK_USES: tuple[str, ...] = ("notifications.whatsapp", "tickets.messages")  # CR section 9: unmapped -> notifications, then tickets
 
 # final outcome states
@@ -96,9 +105,14 @@ MESSAGE_MAX_HOLD_S = 26 * 3600.0  # a message waits on the share at most this lo
 RETRY_DELAYS_S: tuple[float, ...] = (60.0, 300.0, 900.0)  # a `not_sent` message is tried again three times
 DOWN_RECHECK_S = 60.0
 YIELD_S = 0.05  # a message due beside a waiting code runs just after it
-QUEUE_MAX = 500
-HEAP_MAX = 5000
+DB_RETRIES = 3  # a passing database error (a lock timeout) before the send: looked at again this many times, then `interrupted`
+QUEUE_MAX = 500  # wake-ups of the sender thread (jobs do not go through this queue)
+HEAP_MAX = 5000  # messages queued in this process; one more is refused at once (`not_sent / queue_full`: hand it over again later)
+CODE_HEAP_MAX = 1000  # pairing codes queued in this process - a bound of their own, never filled by messages
 ESTIMATE_MAX = 20000
+# the waits of the number (not of one recipient): every message of that kind waits for them, so the kind is parked until then
+LANE_WAITS: frozenset[str] = frozenset({"gap", "hour", "day", "share_hour", "share_day", "ceiling_hour", "ceiling_day", "backoff",
+                                        "wiskey_throttle", "burst", "minute"})
 
 CODE_TEXTS = {
     "he": "קוד הכניסה שלך לאפליקציית הדיירים: {code}\nהקוד תקף {minutes} דקות ונועד להתחברות בטלפון שלך בלבד. אין למסור אותו לאף אחד - אף אחד לא יבקש אותו ממך.",
@@ -152,9 +166,10 @@ class Outcome:
 
 class Handle:
     """What `send_code` / `send_message` return at once: the request is queued. `outcome()` is None until the final outcome;
-    `wait(timeout)` blocks for it (tests, tools); `cancel()` withdraws a request that has not left yet (True when it did)."""
+    `wait(timeout)` blocks for it (tests, tools); `cancel()` withdraws a request that has not started its send yet: True = it will
+    not leave (its outcome becomes `cancelled`), False = it is final already or its send has started (the outcome tells)."""
 
-    __slots__ = ("id", "use", "ref", "queued_at", "_done", "_outcome", "_cancelled", "_callback", "_lock")
+    __slots__ = ("id", "use", "ref", "queued_at", "_done", "_outcome", "_cancelled", "_sending", "_callback", "_lock")
 
     def __init__(self, use: str, ref: str, callback: Callable[[Outcome], None] | None = None) -> None:
         self.id = new_id()
@@ -164,6 +179,7 @@ class Handle:
         self._done = threading.Event()
         self._outcome: Outcome | None = None
         self._cancelled = False
+        self._sending = False  # set under the lock just before the transport call (review L1: cancel() answers the truth)
         self._callback = callback
         self._lock = threading.Lock()
 
@@ -182,7 +198,7 @@ class Handle:
 
     def cancel(self) -> bool:
         with self._lock:
-            if self._done.is_set():
+            if self._done.is_set() or self._sending:
                 return False
             self._cancelled = True
         return True
@@ -256,7 +272,8 @@ def send_message(db: Any, *, card_id: str, text: str, ref: str = "", urgent: boo
     recipient row id.
 
     Consent, the number, the module switch and the account are read again just before the send (an opt-out takes effect before the
-    next send). Returns a queued handle at once."""
+    next send). Returns a queued handle at once. With HEAP_MAX messages already queued in this process the handle is final at once,
+    `not_sent / queue_full`: nothing was queued, hand it over again later (a pairing code has a bound of its own)."""
     if not isinstance(card_id, str) or not card_id:
         raise ValueError("card_id")
     if not isinstance(text, str) or not text.strip():
@@ -359,11 +376,30 @@ def inbound_opt_out(conn: sqlite3.Connection, *, phone_key: str, text: Any) -> l
 
 # ---------------------------------------------------------------- the preview's estimate (row MSG)
 
+def budget_limits(pacing: ma.Pacing, values: dict[str, Any], *, kind: str, urgent: bool = False) -> list[ma.UseLimit]:
+    """The residents' limits checked inside the ledger's atomic reservation, on top of the number's own caps (review H1):
+    * every residents' send (a message, an urgent message, a pairing code): the CEILING - residents' rows of both uses at most
+      `messages.whatsapp_ceiling_pct` % of the number's hourly and daily budget, so tickets and alerts always keep the rest;
+    * a message that is not urgent: also its SHARE (`messages.whatsapp_share_pct` %, rows of `tenants.messages`);
+    * a pairing code: the installation's allowance an hour and a day (across numbers) and its caps per recipient number.
+    Every percentage is rounded down: a limit of 0 slots never opens."""
+    hour, day = dt.timedelta(hours=1), dt.timedelta(days=1)
+    limits = list(ma.share_limits(RESIDENT_USES, pacing, int(values["messages.whatsapp_ceiling_pct"]), prefix="ceiling"))
+    if kind == "code":
+        limits.append(ma.UseLimit((USE_CODES,), hour, int(values["pairing.code_allowance_hour"]), "allowance", account=False))
+        limits.append(ma.UseLimit((USE_CODES,), day, int(values["pairing.code_allowance_day"]), "allowance", account=False))
+        limits += [ma.UseLimit((USE_CODES,), span, cap, "recipient_cap", account=False, recipient=True) for span, cap in CODE_RECIPIENT_CAPS]
+    elif not urgent:
+        limits += ma.share_limits((USE_MESSAGES,), pacing, int(values["messages.whatsapp_share_pct"]))
+    return limits
+
+
 def estimate(conn: sqlite3.Connection, count: int, *, urgent: bool = False, now: dt.datetime | None = None) -> dict[str, Any]:
-    """How long `count` WhatsApp messages need to leave, from the share and the ledger at this moment (the preview of a message):
-    `{"count", "mapped", "minutes"}` - `minutes` is None when no account resolves or the share is 0 slots. An urgent message counts
-    against the number's whole budget instead of the share. The gap, the hour and the day windows are simulated; other uses' future
-    traffic is not (an estimate)."""
+    """How long `count` WhatsApp messages need to leave, from the share, the residents' ceiling and the ledger at this moment (the
+    preview of a message): `{"count", "mapped", "minutes"}` - `minutes` is None when no account resolves or a limit is 0 slots. A
+    message counts against the share (rows of `tenants.messages`) and the ceiling (rows of both residents' uses, pairing codes too);
+    an urgent one against the ceiling and the number's whole budget instead of the share. The gap, the hour and the day windows are
+    simulated; other uses' future traffic is not (an estimate)."""
     now = (now or dt.datetime.now(UTC)).astimezone(UTC)
     count = max(0, min(int(count), ESTIMATE_MAX))
     doc = mr.load_doc(conn)
@@ -372,42 +408,39 @@ def estimate(conn: sqlite3.Connection, count: int, *, urgent: bool = False, now:
         return {"count": count, "mapped": False, "minutes": None}
     acc = doc.account(key)
     pacing = acc.pacing if acc is not None else ma.Pacing()
+    values = sd.read(conn)["values"]
+    ceiling = int(values["messages.whatsapp_ceiling_pct"])
+    caps: list[tuple[int, int, tuple[str, ...] | None]] = [(pacing.per_hour * ceiling // 100, pacing.per_day * ceiling // 100, RESIDENT_USES)]
     if urgent:
-        cap_h, cap_d, uses = pacing.per_hour, pacing.per_day, None
+        caps.append((pacing.per_hour, pacing.per_day, None))
     else:
-        pct = int(sd.read(conn)["values"]["messages.whatsapp_share_pct"])
-        cap_h, cap_d, uses = pacing.per_hour * pct // 100, pacing.per_day * pct // 100, (USE_MESSAGES,)
+        pct = int(values["messages.whatsapp_share_pct"])
+        caps.append((pacing.per_hour * pct // 100, pacing.per_day * pct // 100, (USE_MESSAGES,)))
     if count == 0:
         return {"count": 0, "mapped": True, "minutes": 0}
-    if cap_h <= 0 or cap_d <= 0:
+    if any(cap_h <= 0 or cap_d <= 0 for cap_h, cap_d, _ in caps):
         return {"count": count, "mapped": True, "minutes": None}
     ledger = ma.SqliteSendLedger(conn)
     hour_span, day_span = dt.timedelta(hours=1), dt.timedelta(days=1)
-    day = ledger.times(since=now - day_span, account_key=key, use_keys=uses)
-    hour_from = 0
-    while hour_from < len(day) and day[hour_from] <= now - hour_span:
-        hour_from += 1
-    day_from = 0
+    series = [ledger.times(since=now - day_span, account_key=key, use_keys=uses) for _h, _d, uses in caps]  # each sorted, appended in order
     gap = dt.timedelta(seconds=pacing.min_gap_s + pacing.jitter_s / 2)
     last = ledger.last_at(key)
     t = max(now, last + gap) if last else now
+    sent = t
     for _ in range(count):
         while True:
-            while day_from < len(day) and day[day_from] <= t - day_span:
-                day_from += 1
-            while hour_from < len(day) and day[hour_from] <= t - hour_span:
-                hour_from += 1
             nxt = t
-            if len(day) - hour_from >= cap_h:
-                nxt = max(nxt, day[len(day) - cap_h] + hour_span)
-            if len(day) - day_from >= cap_d:
-                nxt = max(nxt, day[len(day) - cap_d] + day_span)
+            for (cap_h, cap_d, _uses), rows in zip(caps, series):
+                for cap, span in ((cap_h, hour_span), (cap_d, day_span)):
+                    if len(rows) - bisect.bisect_right(rows, t - span) >= cap:
+                        nxt = max(nxt, rows[len(rows) - cap] + span)
             if nxt == t:
                 break
             t = nxt
-        day.append(t)
-        t = t + gap
-    return {"count": count, "mapped": True, "minutes": max(0, math.ceil((day[-1] - now).total_seconds() / 60))}
+        for rows in series:
+            rows.append(t)
+        sent, t = t, t + gap
+    return {"count": count, "mapped": True, "minutes": max(0, math.ceil((sent - now).total_seconds() / 60))}
 
 
 # ---------------------------------------------------------------- the sender thread
@@ -428,6 +461,7 @@ class _Job:
     down_since: float | None = None
     waiting: str | None = None  # why it is waiting now (the reason of an `undelivered` / `expired`)
     sending: bool = False
+    db_errors: int = 0  # passing database errors before the send (review L3)
 
     @property
     def created(self) -> float:
@@ -437,50 +471,131 @@ class _Job:
     def priority(self) -> int:
         return 0 if self.kind == "code" else (1 if self.urgent else 2)
 
+    @property
+    def lane(self) -> str:
+        return "code" if self.kind == "code" else ("urgent" if self.urgent else "message")
+
+
+class _Heaps:
+    """The waiting jobs in three heaps by priority (pairing codes, urgent messages, other messages), each ordered by (due, seq): the
+    highest priority among the due jobs is taken without a scan (review H2). Reads like DelayedWorker's single heap where the base
+    class looks at it (`bool`, `[0]` = the entry due first, `len`, iteration, `clear`). Guarded by the worker's lock."""
+
+    __slots__ = ("by_priority",)
+
+    def __init__(self) -> None:
+        self.by_priority: tuple[list[tuple[Any, ...]], ...] = ([], [], [])
+
+    def push(self, entry: tuple[Any, ...]) -> None:
+        heapq.heappush(self.by_priority[entry[1]], entry)
+
+    def pop_due(self, now: float) -> tuple[Any, ...] | None:
+        for h in self.by_priority:
+            if h and h[0][0] <= now:
+                return heapq.heappop(h)
+        return None
+
+    def count(self, priority: int) -> int:
+        return len(self.by_priority[priority])
+
+    def make_due(self) -> None:
+        for h in self.by_priority:
+            h[:] = [(0.0, *rest) for _t, *rest in h]
+            heapq.heapify(h)
+
+    def clear(self) -> None:
+        for h in self.by_priority:
+            h.clear()
+
+    def __bool__(self) -> bool:
+        return any(self.by_priority)
+
+    def __len__(self) -> int:
+        return sum(len(h) for h in self.by_priority)
+
+    def __iter__(self) -> Any:
+        return itertools.chain(*self.by_priority)
+
+    def __getitem__(self, i: int) -> tuple[Any, ...]:
+        tops = [h[0] for h in self.by_priority if h] if i == 0 else []
+        if not tops:
+            raise IndexError(i)
+        return min(tops)
+
+
+@dataclass(frozen=True)
+class _Park:
+    """A kind of message waits for the NUMBER until `until` (monotonic): its gap, an hourly or daily cap, the share, the ceiling, a
+    backoff, the account down (`down_hold_s`: a job ends `channel_down` after that long), or a waiting pairing code (`why` None)."""
+
+    until: float
+    why: str | None
+    down_hold_s: float | None = None
+    account_key: str | None = None
+
 
 class _Worker(DelayedWorker):
     """The module's own sender thread (services/delayed_worker.DelayedWorker): HA calls and pacing waits never block a request. A heap
     entry is (due, priority, seq, job); among the jobs that are due the highest priority runs first (a pairing code before a
-    message), and a message never takes a slot while a code is waiting."""
+    message), and a message never takes a slot while a code is waiting. Jobs are pushed straight into the heaps (no hand-over queue
+    to fill); `parks` hold the number's waits per kind of message (review H2)."""
 
     def __init__(self, db: Any) -> None:
         super().__init__(db, name="tenants-whatsapp", queue_max=QUEUE_MAX, log=log, what="tenants whatsapp")
+        self.heap: Any = _Heaps()
+        self.parks: dict[str, _Park] = {}
         self.gate = ma.PacingGate(mr.DbSendLedger(db))
         self._start()
 
-    def submit(self, job: _Job) -> bool:
-        try:
-            self.q.put_nowait(lambda w: w.schedule(0.0, job, new=True))
-            return True
-        except queue.Full:
-            return False
-
-    def schedule(self, delay: float, job: _Job, *, new: bool = False) -> None:
+    def submit(self, job: _Job) -> str | None:
+        """Queue a new job from any thread: no database work, no wait. None, or why it was refused (`queue_full`, `stopped`). Codes
+        and messages have separate bounds, so a broadcast never fills the room of a pairing code (review M1)."""
         with self.lock:
-            full = new and len(self.heap) >= HEAP_MAX
-            if not full:
-                heapq.heappush(self.heap, (time.monotonic() + max(0.0, delay), job.priority, next(self.seq), job))
-        if full:
-            _finish(self.db, job, NOT_SENT, "queue_full")
-            return
+            if self.stop_evt.is_set():
+                return "stopped"
+            if job.kind == "code":
+                full = self.heap.count(0) >= CODE_HEAP_MAX
+            else:
+                full = self.heap.count(1) + self.heap.count(2) >= HEAP_MAX
+            if full:
+                return "queue_full"
+            self.heap.push((time.monotonic(), job.priority, next(self.seq), job))
         self._wake()
+        return None
+
+    def schedule(self, delay: float, job: _Job) -> None:
+        with self.lock:
+            self.heap.push((time.monotonic() + max(0.0, delay), job.priority, next(self.seq), job))
+        if threading.current_thread() is not getattr(self, "thread", None):
+            self._wake()  # the sender thread itself looks at the heap again after every pass
 
     def code_due(self) -> float | None:
         """When the first waiting pairing code is due (monotonic), or None."""
         with self.lock:
-            dues = [e[0] for e in self.heap if e[-1].kind == "code"]
-        return min(dues) if dues else None
+            codes = self.heap.by_priority[0]
+            return codes[0][0] if codes else None
+
+    def park(self, lane: str, until: float, why: str | None, *, down_hold_s: float | None = None, account_key: str | None = None) -> None:
+        if until > time.monotonic():
+            self.parks[lane] = _Park(until, why, down_hold_s, account_key)
+
+    def parked(self, lane: str) -> _Park | None:
+        p = self.parks.get(lane)
+        return p if p is not None and p.until > time.monotonic() else None
+
+    # test-only: every waiting job comes due now and the parks are lifted (tests/test_tenants_wa_2690.py `tick`)
+    def make_due(self) -> None:
+        with self.lock:
+            self.parks.clear()
+            self.heap.make_due()
+        self._wake()
 
     def _run_due(self) -> None:
-        while True:
+        while not self.stop_evt.is_set():  # a stopped worker starts no further job (its jobs end `stopped`)
             with self.lock:
-                now = time.monotonic()
-                ready = [i for i, e in enumerate(self.heap) if e[0] <= now]
-                if not ready:
+                entry = self.heap.pop_due(time.monotonic())
+                if entry is None:
                     return
-                i = min(ready, key=lambda k: (self.heap[k][1], self.heap[k][0], self.heap[k][2]))
-                entry = self.heap.pop(i)
-                heapq.heapify(self.heap)
                 self.inflight += 1  # before the job runs: drain() never sees an empty heap with a job on its way
             job = entry[-1]
             try:
@@ -492,7 +607,18 @@ class _Worker(DelayedWorker):
                     self.inflight -= 1
 
     def _run_job(self, job: _Job) -> None:
-        (_run_code if job.kind == "code" else _run_message)(self, job)
+        try:
+            (_run_code if job.kind == "code" else _run_message)(self, job)
+        except sqlite3.OperationalError:
+            if job.sending or job.handle._sending or job.db_errors >= DB_RETRIES:
+                raise
+            # review L3: a passing database error (a lock timeout) before the send - look again later, as the notifications do
+            job.db_errors += 1
+            log.warning("tenants whatsapp database busy use=%s; looking again", job.handle.use)
+            if job.kind == "code":
+                _code_wait(self, job, time.monotonic() + CODE_RETRY_S, "interrupted")
+            else:
+                self.schedule(DOWN_RECHECK_S, job)
 
     def _job_failed(self, job: _Job) -> None:
         log.exception("tenants whatsapp job failed use=%s", job.handle.use)
@@ -504,7 +630,8 @@ _WLOCK = threading.Lock()
 
 
 def worker_for(db: Any) -> _Worker:
-    """The sender thread of this database (one per process; a new database replaces it - its queued jobs end `interrupted`)."""
+    """The sender thread of this database (one per process; a new database replaces it - its queued jobs end `stopped`). The old
+    thread is told to stop at once and is joined and cleared on a thread of its own, never on the caller's (review L2)."""
     global _WORKER
     with _WLOCK:
         w = _WORKER
@@ -513,7 +640,8 @@ def worker_for(db: Any) -> _Worker:
         _WORKER = _Worker(db)
         new = _WORKER
     if w is not None:
-        _stop(w)
+        w.stop_evt.set()
+        threading.Thread(target=_stop, args=(w,), name="tenants-whatsapp-stop", daemon=True).start()
     return new
 
 
@@ -522,6 +650,7 @@ def _stop(w: _Worker) -> None:
     with w.lock:
         jobs = [e[-1] for e in w.heap]
         w.heap.clear()
+        w.parks.clear()
     for job in jobs:
         complete(job.handle, NOT_SENT, "stopped")
 
@@ -530,8 +659,9 @@ def _submit(db: Any, job: _Job) -> Handle:
     """Hand a job to the sender thread: no database work, no wait (the uniform answer). A full queue ends the request at once."""
     handle = job.handle
     _LIVE[handle.id] = handle
-    if not worker_for(db).submit(job):
-        complete(handle, NOT_SENT, "queue_full")
+    refused = worker_for(db).submit(job)
+    if refused:
+        complete(handle, NOT_SENT, refused)
     return handle
 
 
@@ -539,42 +669,61 @@ def _now() -> dt.datetime:
     return dt.datetime.now(UTC)
 
 
-def _why(decision_reason: str | None) -> str:
-    """A pacing decision's reason -> the outcome vocabulary."""
+def _why(decision_reason: str | None, kind: str = "message") -> str:
+    """A pacing decision's reason -> the outcome vocabulary (the residents' ceiling reads `share` for a message, `allowance` for a
+    pairing code)."""
     if decision_reason == "allowance":
         return "allowance"
     if decision_reason in ("recipient_cap", "code_recipient"):
         return "recipient_cap"
     if decision_reason in ("share_hour", "share_day"):
         return "share"
+    if decision_reason in ("ceiling_hour", "ceiling_day"):
+        return "allowance" if kind == "code" else "share"
     return "rate_limited"
 
 
-def _code_target(conn: sqlite3.Connection, phone_key: str) -> tuple[str, str] | None:
-    """(digits, language) of a live card with this number on a live unit, floor and building - or None (an unknown number)."""
+def _code_target(conn: sqlite3.Connection, phone_key: str) -> tuple[str, str] | str | None:
+    """(digits, language) of a live card with this number on a live unit, floor and building; `no_consent` when the number opted out
+    on any of its live cards (`wa_consent = no`: no pairing code goes to it - review M3, owner decision); None for an unknown number."""
     if not phone_key:
         return None
-    r = conn.execute("SELECT c.phone, c.lang FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id "
-                     "JOIN buildings b ON b.id = f.building_id WHERE c.phone_key = ? AND c.removed_at IS NULL AND c.purged_at IS NULL "
-                     "AND c.phone != '' AND u.deleted_at IS NULL AND f.deleted_at IS NULL AND b.deleted_at IS NULL ORDER BY c.created_at, c.id LIMIT 1",
-                     (phone_key,)).fetchone()
-    return (r[0], r[1] if r[1] in LANGS else "he") if r else None
+    rows = conn.execute("SELECT c.phone, c.lang, c.wa_consent FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id "
+                        "JOIN floors f ON f.id = u.floor_id JOIN buildings b ON b.id = f.building_id WHERE c.phone_key = ? "
+                        "AND c.removed_at IS NULL AND c.purged_at IS NULL AND c.phone != '' AND u.deleted_at IS NULL AND f.deleted_at IS NULL "
+                        "AND b.deleted_at IS NULL ORDER BY c.created_at, c.id", (phone_key,)).fetchall()
+    if not rows:
+        return None
+    if any(r[2] == "no" for r in rows):
+        return "no_consent"
+    return rows[0][0], rows[0][1] if rows[0][1] in LANGS else "he"
 
 
-def _pacer_admit(db: Any, account_key: str, pacing: ma.Pacing, klass: str, now: dt.datetime) -> dt.datetime | None:
-    """The shared budget's priority classes, per-minute and burst caps and backoff (services/wa_pacing.WaPacer.admit, a read): None =
-    may start, else when to look again. A pacer that cannot be read does not block (the ledger gate still holds the number's caps)."""
+def _pacer_admit(db: Any, account_key: str, pacing: ma.Pacing, klass: str, now: dt.datetime,
+                 recipient_key: str | None = None) -> tuple[dt.datetime | None, str | None]:
+    """The shared budget's priority classes, per-minute and burst caps and backoff (services/wa_pacing.WaPacer.admit, a read), and the
+    backoff of this recipient on this number (review M2: the pair backoff a platform answer started): (None, None) = may start, else
+    (when to look again, why). A pacer that cannot be read does not block (the ledger gate still holds the number's caps and the
+    residents' ceiling)."""
     try:
         with db.connection(mode="read", label="tenants.wa.pacer") as conn:
-            d = mr.pacer_on(conn).admit(account_key=account_key, pacing=pacing, klass=klass, now=now)
+            pacer = mr.pacer_on(conn)
+            d = pacer.admit(account_key=account_key, pacing=pacing, klass=klass, now=now)
+            blocked = pacer.blocked_until(account_key, recipient_key, now) if recipient_key and pacer.config().enabled else now
     except Exception:  # noqa: BLE001
         log.warning("tenants whatsapp pacer unreadable; the ledger gate still applies")
-        return None
-    return None if d.allowed else d.not_before
+        return None, None
+    waits: list[tuple[dt.datetime, str]] = [] if d.allowed else [(d.not_before, d.reason or "backoff")]
+    if blocked > now:
+        waits.append((blocked, "pair_backoff"))
+    if not waits:
+        return None, None
+    return max(waits, key=lambda wt: (wt[0], wt[1] != "pair_backoff"))  # a tie is the number's (it parks the kind of message)
 
 
 def _pacer_learn(db: Any, account_key: str, recipient_key: str, klass: str, result: Any) -> dt.datetime | None:
-    """Tell the shared budget what the platform answered (a slow-down starts the account or pair backoff for every sender)."""
+    """Tell the shared budget what the platform answered (a slow-down starts the account or pair backoff for every sender). Returns the
+    end of the backoff it started, or None."""
     try:
         with db.connection(label="tenants.wa.pacer") as conn:
             return mr.pacer_on(conn).on_result(account_key=account_key, recipient_key=recipient_key, klass=klass, outcome=result.outcome,
@@ -584,10 +733,26 @@ def _pacer_learn(db: Any, account_key: str, recipient_key: str, klass: str, resu
         return None
 
 
-def _send(worker: _Worker, svc: Any, account: Any, digits: str, text: str, job: _Job, held: Any, klass: str, rkey: str) -> Any:
+def _claim(handle: Handle) -> bool:
+    """The send starts now unless the caller withdrew it; from here on `cancel()` answers False (review L1)."""
+    with handle._lock:
+        if handle._cancelled:
+            return False
+        handle._sending = True
+    return True
+
+
+def _unclaim(handle: Handle) -> None:
+    """The send provably did not leave and the job waits for another try: it can be withdrawn again."""
+    with handle._lock:
+        handle._sending = False
+
+
+def _send(worker: _Worker, svc: Any, account: Any, digits: str, text: str, job: _Job, held: Any, klass: str,
+          rkey: str) -> tuple[Any, dt.datetime | None]:
     """One send through the tickets module's adapter (only `whatsapp.send_message`, `account` always sent, the outcome classification),
     WITHOUT the installation's allow-list (`recipient_policy=False`: the basis is the card). Releases the reserved ledger row when the
-    message provably did not leave."""
+    message provably did not leave. Returns (the result, the end of a backoff the platform's answer started or None)."""
     from ..notify_whatsapp import transport
     from ..tickets.channel import OutboundMessage, Recipient
     from ..tickets.channel_whatsapp import WhatsAppChannel
@@ -603,8 +768,7 @@ def _send(worker: _Worker, svc: Any, account: Any, digits: str, text: str, job: 
             worker.gate.release(held)  # CU4-16: provably not sent - the reserved slot no longer counts
         except Exception:  # noqa: BLE001
             log.warning("tenants whatsapp ledger release failed")
-    _pacer_learn(worker.db, account.key, rkey, klass, result)
-    return result
+    return result, _pacer_learn(worker.db, account.key, rkey, klass, result)
 
 
 def _code_wait(worker: _Worker, job: _Job, until_m: float, why: str) -> None:
@@ -633,9 +797,12 @@ def _run_code(worker: _Worker, job: _Job) -> None:
             _finish(db, job, NOT_SENT, "module_off")
             return
         target = _code_target(conn, job.phone_key)
-        allowance = int(sd.read(conn)["values"]["pairing.code_allowance_hour"])
+        values = sd.read(conn)["values"]
     if target is None:
         _finish(db, job, NOT_SENT, "no_card")
+        return
+    if isinstance(target, str):  # the number opted out: no code (the asker's answer was the same as for any number)
+        _finish(db, job, NOT_SENT, target)
         return
     digits, card_lang = target
     svc = mr.accounts_service(db)
@@ -647,28 +814,35 @@ def _run_code(worker: _Worker, job: _Job) -> None:
         _code_wait(worker, job, time.monotonic() + CODE_RETRY_S, "channel_down")
         return
     pacing = svc.pacing(account.key)
+    limits = budget_limits(pacing, values, kind="code")
+    if any(lim.cap <= 0 for lim in limits):  # the residents' ceiling rounds to 0 slots on this number: it never opens
+        _finish(db, job, UNDELIVERED, "allowance", account.key)
+        return
     from ..wa_pacing import CLASS_CODE
 
     now = _now()
-    wait = _pacer_admit(db, account.key, pacing, CLASS_CODE, now)
+    wait, _why_wait = _pacer_admit(db, account.key, pacing, CLASS_CODE, now, job.phone_key)
     if wait is not None:
         _code_wait(worker, job, _mono(wait), "rate_limited")
         return
-    limits = [ma.UseLimit((USE_CODES,), dt.timedelta(hours=1), allowance, "allowance", account=False)]
-    limits += [ma.UseLimit((USE_CODES,), span, cap, "recipient_cap", account=False, recipient=True) for span, cap in CODE_RECIPIENT_CAPS]
     decision, held = worker.gate.reserve(account_key=account.key, pacing=pacing, use_key=USE_CODES, recipient_key=job.phone_key, kind="code",
                                          now=now, limits=limits)
     if not decision.allowed:
-        if _why(decision.reason) == "recipient_cap":  # the number asked too often: this code is not held back for later
+        if _why(decision.reason, "code") == "recipient_cap":  # the number asked too often: this code is not held back for later
             _finish(db, job, UNDELIVERED, "recipient_cap", account.key)
         else:
-            _code_wait(worker, job, _mono(decision.not_before), _why(decision.reason))
+            _code_wait(worker, job, _mono(decision.not_before), _why(decision.reason, "code"))
         return
-    if job.handle.cancelled or time.monotonic() - job.created >= CODE_DEADLINE_S:  # the last look: a late code never leaves
+    if time.monotonic() - job.created >= CODE_DEADLINE_S:  # the last look: a late code never leaves
         worker.gate.release(held)
-        _finish(db, job, CANCELLED if job.handle.cancelled else UNDELIVERED, "withdrawn" if job.handle.cancelled else "deadline")
+        _finish(db, job, UNDELIVERED, "deadline")
         return
-    result = _send(worker, svc, account, digits, code_text(job.code, job.minutes, job.lang or card_lang), job, held, CLASS_CODE, job.phone_key)
+    if not _claim(job.handle):
+        worker.gate.release(held)
+        _finish(db, job, CANCELLED, "withdrawn")
+        return
+    result, backoff = _send(worker, svc, account, digits, code_text(job.code, job.minutes, job.lang or card_lang), job, held, CLASS_CODE,
+                            job.phone_key)
     job.attempt += 1
     if result.outcome == "sent":
         _finish(db, job, SENT, None, account.key)
@@ -676,8 +850,10 @@ def _run_code(worker: _Worker, job: _Job) -> None:
         _finish(db, job, REFUSED, "provider_refused", account.key)
     elif result.outcome == "unknown":  # it may have left: never retried
         _finish(db, job, UNKNOWN, "unknown_outcome", account.key)
-    else:  # provably not sent: once more inside the deadline
-        _code_wait(worker, job, time.monotonic() + CODE_RETRY_S, result.outcome_code or "rate_limited")
+    else:  # provably not sent: once more inside the deadline, never inside a backoff the answer started (review M2)
+        _unclaim(job.handle)
+        until = time.monotonic() + CODE_RETRY_S
+        _code_wait(worker, job, max(until, _mono(backoff)) if backoff is not None else until, result.outcome_code or "rate_limited")
 
 
 def _message_wait(worker: _Worker, job: _Job, until_m: float, why: str, *, final: str = NOT_SENT) -> None:
@@ -688,6 +864,29 @@ def _message_wait(worker: _Worker, job: _Job, until_m: float, why: str, *, final
         worker.schedule(until_m - time.monotonic(), job)
 
 
+def _down_wait(worker: _Worker, job: _Job, now_m: float, park: _Park) -> None:
+    """The number's account is down: the job ends `channel_down` once it has waited `down_hold_s` for it, else it looks again then."""
+    job.down_since = job.down_since or now_m
+    if now_m - job.down_since >= (park.down_hold_s or 0.0):
+        _finish(worker.db, job, NOT_SENT, "channel_down", park.account_key)
+    else:
+        job.waiting = "channel_down"
+        worker.schedule(park.until - now_m, job)
+
+
+def _wait_parked(worker: _Worker, job: _Job, park: _Park) -> None:
+    """The kind of message is parked on the number: wait with it, without any database work (review H2)."""
+    now_m = time.monotonic()
+    if park.down_hold_s is not None:
+        _down_wait(worker, job, now_m, park)
+        return
+    job.down_since = None
+    if park.why is None:  # a pairing code goes first
+        worker.schedule(park.until - now_m, job)
+    else:
+        _message_wait(worker, job, park.until, park.why)
+
+
 def _run_message(worker: _Worker, job: _Job) -> None:
     db = worker.db
     if job.handle.cancelled:
@@ -695,6 +894,11 @@ def _run_message(worker: _Worker, job: _Job) -> None:
         return
     if time.monotonic() - job.created > MESSAGE_MAX_HOLD_S:
         _finish(db, job, NOT_SENT, "expired")
+        return
+    lane = job.lane
+    park = worker.parked(lane)
+    if park is not None:
+        _wait_parked(worker, job, park)
         return
     from .store import get_card
 
@@ -708,7 +912,7 @@ def _run_message(worker: _Worker, job: _Job) -> None:
             _finish(db, job, NOT_SENT, why)
             return
         assert card is not None
-        pct = int(sd.read(conn)["values"]["messages.whatsapp_share_pct"])
+        values = sd.read(conn)["values"]
         opt_out = job.publishing and site_kind(conn, card["building_id"]) in COMMERCIAL_KINDS
     svc = mr.accounts_service(db)
     account = svc.resolve(USE_MESSAGES)
@@ -718,42 +922,49 @@ def _run_message(worker: _Worker, job: _Job) -> None:
     now_m = time.monotonic()
     pacing = svc.pacing(account.key)
     if not svc.status(account.key).sendable:
-        job.down_since = job.down_since or now_m
-        if now_m - job.down_since >= pacing.hold_when_down_min * 60:
-            _finish(db, job, NOT_SENT, "channel_down", account.key)
-        else:
-            job.waiting = "channel_down"
-            worker.schedule(DOWN_RECHECK_S, job)
+        worker.park(lane, now_m + DOWN_RECHECK_S, "channel_down", down_hold_s=pacing.hold_when_down_min * 60, account_key=account.key)
+        _down_wait(worker, job, now_m, _Park(now_m + DOWN_RECHECK_S, "channel_down", pacing.hold_when_down_min * 60, account.key))
         return
     job.down_since = None
     code_due = worker.code_due()
     if code_due is not None:  # a pairing code is waiting: it goes first (CR section 9)
-        worker.schedule(max(code_due - now_m, 0.0) + YIELD_S, job)
+        until = max(code_due, now_m) + YIELD_S
+        worker.park(lane, until, None)
+        worker.schedule(until - now_m, job)
         return
-    from ..wa_pacing import CLASS_REMINDER, CLASS_TICKET
+    from ..wa_pacing import CLASS_REMINDER, CLASS_TICKET, RATE_ACCOUNT
 
     klass = CLASS_TICKET if job.urgent else CLASS_REMINDER
+    limits = budget_limits(pacing, values, kind="message", urgent=job.urgent)  # urgent: outside the share, inside the ceiling
+    if any(lim.cap <= 0 for lim in limits):  # review L5: a share or ceiling of 0 slots on this number never opens - say so at once
+        _finish(db, job, NOT_SENT, "share", account.key)
+        return
+    rkey = card["phone_key"]
     now = _now()
-    wait = _pacer_admit(db, account.key, pacing, klass, now)
+    wait, why_wait = _pacer_admit(db, account.key, pacing, klass, now, rkey)
     if wait is not None:
+        if why_wait in LANE_WAITS:
+            worker.park(lane, _mono(wait), "rate_limited")
         _message_wait(worker, job, _mono(wait), "rate_limited")
         return
-    limits = () if job.urgent else ma.share_limits((USE_MESSAGES,), pacing, pct)  # urgent: outside the share, never the number's ceiling
-    rkey = card["phone_key"]
     decision, held = worker.gate.reserve(account_key=account.key, pacing=pacing, use_key=USE_MESSAGES, recipient_key=rkey, kind="message",
                                          now=now, limits=limits)
     if not decision.allowed:
-        _message_wait(worker, job, _mono(decision.not_before), _why(decision.reason))
+        until, why = _mono(decision.not_before), _why(decision.reason)
+        if decision.reason in LANE_WAITS:
+            worker.park(lane, until, why)
+        _message_wait(worker, job, until, why)
         return
-    if job.handle.cancelled:
+    if not _claim(job.handle):
         worker.gate.release(held)
         _finish(db, job, CANCELLED, "withdrawn")
         return
     text = job.text
     if opt_out:
         text = f"{text}\n\n{OPT_OUT_LINE[card['lang'] if card['lang'] in OPT_OUT_LINE else 'he']}"
-    result = _send(worker, svc, account, card["phone"], text, job, held, klass, rkey)
+    result, backoff = _send(worker, svc, account, card["phone"], text, job, held, klass, rkey)
     if result.outcome == "sent":
+        worker.park(lane, time.monotonic() + pacing.min_gap_s, "rate_limited")  # nothing leaves the number before its gap
         _finish(db, job, SENT, None, account.key)
     elif result.outcome == "refused":
         _finish(db, job, REFUSED, "provider_refused", account.key)
@@ -761,6 +972,11 @@ def _run_message(worker: _Worker, job: _Job) -> None:
         _finish(db, job, UNKNOWN, "unknown_outcome", account.key)
     elif job.attempt < len(RETRY_DELAYS_S):
         delay = RETRY_DELAYS_S[job.attempt]
+        if backoff is not None:  # review M2: never inside the backoff the platform's answer started (the pair's or the number's)
+            delay = max(delay, (backoff - _now()).total_seconds())
+            if result.outcome_code == RATE_ACCOUNT:
+                worker.park(lane, time.monotonic() + delay, "rate_limited")
+        _unclaim(job.handle)
         job.attempt += 1
         job.waiting = result.outcome_code or "rate_limited"
         worker.schedule(delay, job)

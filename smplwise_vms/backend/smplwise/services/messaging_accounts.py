@@ -735,11 +735,11 @@ class UseLimit:
     recipient: bool = False
 
 
-def share_limits(use_keys: tuple[str, ...], pacing: "Pacing", pct: int) -> tuple[UseLimit, UseLimit]:
+def share_limits(use_keys: tuple[str, ...], pacing: "Pacing", pct: int, prefix: str = "share") -> tuple[UseLimit, UseLimit]:
     """TENANTS-WA-2690: a use's share (`pct` %) of the account's hourly and daily budget, rounded down (no round-up: a share of 0
-    slots always waits - the notifications share rule)."""
-    return (UseLimit(use_keys, dt.timedelta(hours=1), pacing.per_hour * pct // 100, "share_hour"),
-            UseLimit(use_keys, dt.timedelta(days=1), pacing.per_day * pct // 100, "share_day"))
+    slots always waits - the notifications share rule). The reasons are `<prefix>_hour` / `<prefix>_day`."""
+    return (UseLimit(use_keys, dt.timedelta(hours=1), pacing.per_hour * pct // 100, f"{prefix}_hour"),
+            UseLimit(use_keys, dt.timedelta(days=1), pacing.per_day * pct // 100, f"{prefix}_day"))
 
 
 @dataclass(frozen=True)
