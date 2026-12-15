@@ -13,6 +13,13 @@ export interface HandoverCounts {
   stations: number;
 }
 
+/** The last PDF handed out (REPORTS-ACCESS-2660): when, which copy and in which language; never who made it. */
+export interface HandoverLastReport {
+  at: string;
+  copy: string;
+  lang: string;
+}
+
 export interface HandoverReadiness {
   score: number;
   level: string;
@@ -33,7 +40,7 @@ export interface HandoverSettingsAnswer {
   changed?: string[];
 }
 
-/** The screen's header: what the PDF will hold, who may do what, and the settings. */
+/** The screen's header: what the PDF will hold, who may do what, the settings, and the last report on record. */
 export interface HandoverSummary {
   site_name: string;
   copies: string[];
@@ -44,6 +51,7 @@ export interface HandoverSummary {
   settings: Record<string, boolean | number | string>;
   can_generate: boolean;
   can_configure: boolean;
+  last_report: HandoverLastReport | null;
 }
 
 export interface RegisterDevice {

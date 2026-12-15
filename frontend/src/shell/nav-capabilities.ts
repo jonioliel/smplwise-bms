@@ -47,6 +47,8 @@ export function needsOfSegments(s: string[]): Need[] {
     case 'system':
       if (s[1] === 'devices' || (s[1] === 'security' && (s[2] === 'cameras' || s[2] === 'privacy-masks'))) return NVR; // camera health (legacy URL), camera settings
       return [];
+    case 'tickets':
+      return s[1] === 'recordings' ? NVR : []; // REPORTS-ACCESS-2660: the recording certificates are about the recorders' recordings
     default:
       return [];
   }

@@ -3162,6 +3162,7 @@ export class SwApp extends LitElement {
         // create form (?new=1). #/tickets opens this user's first visible scope tab. The screens answer "the module is off" themselves.
         if (isTicketId(s[1])) return keyed(s[1], html`<tickets-detail .ticketId=${s[1]}></tickets-detail>`);
         if (s[1] === 'reports') return s[2] === 'doors' ? html`<insights-doors></insights-doors>` : s[2] === 'waste' ? html`<insights-waste></insights-waste>` : html`<infra-report .route=${r}></infra-report>`; // CR-INSIGHT215
+        if (s[1] === 'recordings') return html`<reports-recordings></reports-recordings>`; // REPORTS-ACCESS-2660
         if (s[1] === 'maintenance') return html`<tickets-maintenance .route=${r}></tickets-maintenance>`; // CR-MAINT215 slice 2 (answers while the tickets module is off)
         if (s[1] === 'overview') {
           void import('../screens/tickets-overview'); // MGRDASH: the manager overview, a lazy chunk of its own (the element upgrades when it lands)

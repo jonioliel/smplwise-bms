@@ -110,6 +110,7 @@ test('every label reads the same through nav-labels as through its dictionary, i
       for (const k of Object.keys(L.NAV_TST.he) as L.NavTstKey[]) expect(L.navTst(k, vars), `${doc} tst ${k}`).toBe(tst(k, vars));
       expect(L.navMt('section')).toBe(mt('section'));
       expect(L.navIx('pageBuilding')).toBe(ix('pageBuilding'));
+      expect(L.navIx('pageCerts')).toBe(ix('pageCerts'));
       expect(L.navTr('tab')).toBe(tr('tab'));
       expect(L.navXs('synTab')).toBe(xsText('synTab'));
       expect(L.navPt('tab')).toBe(pt('tab'));

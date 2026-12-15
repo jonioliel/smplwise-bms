@@ -18,8 +18,14 @@ const he = {
   retry: 'נסו שוב',
   demo: 'נתוני הדגמה',
 
-  // the report card
+  // the report card (REPORTS-ACCESS-2660: the state, the last report, the copy the button gives; the rest in the details dialog)
   reportTitle: 'דוח המסירה',
+  kState: 'מוכנות האתר',
+  kLast: 'הדוח האחרון',
+  lastNone: 'אין רישום',
+  kCopy: 'העותק להורדה',
+  details: 'עותק ופרטים',
+  close: 'סגירה',
   siteUnnamed: 'האתר עדיין בלי שם. אפשר לתת לו שם בהגדרות הדוח.',
   kRecorders: 'מקליטים',
   kCameras: 'מצלמות',
