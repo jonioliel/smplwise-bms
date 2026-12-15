@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
@@ -11,7 +12,8 @@ import type { TenantMessageCompose, TenantMessageDetail, TenantMessagePreview, T
 // press, the send with the preview's token, a changed audience answered with the new preview, and the sent messages (counts, every
 // WhatsApp refusal, names, the reminder, the withdrawal). Desktop: three columns; tablet and phone: one step at a time. Nothing scrolls.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-messages-2690.spec.ts --workers=2
-const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-msg-2690');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const OUT = path.resolve(HERE, '../test-results/tenants-msg-2690');
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const NOW = '2026-12-15T08:00:00Z';
 const PERMS = ['tenants.view', 'tenants.manage', 'tenants.messages.send', 'tenants.messages.urgent', 'tenants.receipts', 'notices.view'];
@@ -167,7 +169,7 @@ test.describe('Tenant Relations - messages to residents', () => {
     // a floor and one unit on the picture
     await screen.locator('button[data-floor-pick="f1"]').click();
     await expect(screen.locator('button.cell[data-unit="u3"]')).toHaveAttribute('aria-pressed', 'true');
-    await screen.locator('button.cell[data-unit="u7"]').click();
+    await screen.locator('button.cell[data-unit="u2"]').click();
     await expect(screen.locator('[data-chosen]')).toContainText('4 דירות נבחרו');
     await noScroll(page);
     await page.screenshot({ path: path.join(OUT, `who-${test.info().project.name}.png`) });
@@ -181,7 +183,7 @@ test.describe('Tenant Relations - messages to residents', () => {
     // who gets it
     await step(page, 'preview');
     const pv = screen.locator('[data-tenants-preview]');
-    await expect(pv.locator('[data-recipients="4"]')).toBeVisible();
+    await expect(pv.locator('[data-recipients="3"]')).toBeVisible();
     await expect(pv.locator('[data-in-app="1"]')).toBeVisible();
     await expect(pv.locator('[data-by-wa="2"]')).toBeVisible();
     await expect(pv.locator('[data-on-board="1"]')).toBeVisible();
@@ -191,13 +193,13 @@ test.describe('Tenant Relations - messages to residents', () => {
     await noScroll(page);
     await page.screenshot({ path: path.join(OUT, `preview-${test.info().project.name}.png`) });
     const last = calls.filter((c) => c.path === 'tenants/messages/preview').at(-1)!.body as Input;
-    expect(last.audience).toEqual({ rule: 'all', floors: [], units: ['u3', 'u4', 'u5', 'u7'] });
+    expect(last.audience).toEqual({ rule: 'all', floors: ['f1'], units: ['u2'] });
     // the second press
     await pv.locator('button[data-send]').click();
-    await expect(pv.locator('button[data-send-confirm]')).toHaveText(/כן, לשלוח ל-4/);
+    await expect(pv.locator('button[data-send-confirm]')).toHaveText(/כן, לשלוח ל-3/);
     expect(calls.filter((c) => c.method === 'POST' && c.path === 'tenants/messages')).toEqual([]);
     await pv.locator('button[data-send-confirm]').click();
-    await expect(pv.locator('[data-sent="m1"]')).toContainText('ההודעה נשלחה ל-4');
+    await expect(pv.locator('[data-sent="m1"]')).toContainText('ההודעה נשלחה ל-3');
     const sent = calls.find((c) => c.method === 'POST' && c.path === 'tenants/messages')!.body as Record<string, unknown>;
     expect(sent.confirm).toBe(true);
     expect(sent.token).toBe(previewOf(last).token);
@@ -244,5 +246,58 @@ test.describe('Tenant Relations - messages to residents', () => {
     await expect(dlg.locator('[data-withdrawn]')).toBeVisible();
     expect(calls.find((c) => c.path === 'tenants/messages/m1/withdraw')!.body).toEqual({ revision: 2 });
     await expect(dlg.locator('button[data-withdraw]')).toHaveCount(0);
+  });
+});
+
+// The residents' feed is a home part of the residents' page (its own bundle, row PAGE). Until that page is on this branch, the part is
+// bundled here from its own module and drawn in a blank page against a fake gate: the same DOM the page will host.
+test.describe('the residents\' messages feed', () => {
+  test('unread, urgent and reminder marks; opening marks read once; the older page; no sideways scroll', async ({ page }) => {
+    const res = path.resolve(HERE, '../src/resident');
+    const esbuild = createRequire(path.resolve(HERE, '../package.json'))('esbuild') as typeof import('esbuild');
+    const out = await esbuild.build({
+      stdin: { resolveDir: res, loader: 'ts', contents: `import { renderMessages } from './section-messages';
+        const w = window as unknown as { __start(d: { lang: 'he' | 'en'; pages: Record<string, unknown> }): void; __calls: unknown[] };
+        w.__start = (d) => {
+          const calls: unknown[] = []; w.__calls = calls;
+          const ctx = { lang: d.lang, online: true, api: {
+            get: async (p: string) => { calls.push(['GET', p]); const v = d.pages[p]; return v ? { ok: true as const, value: v as never } : { ok: false as const, failure: {} }; },
+            send: async (m: string, p: string, b?: Record<string, unknown>) => { calls.push([m, p, b]); return { ok: true as const, value: { ok: true, id: p.split('/')[1], read_at: '2026-12-15T09:00:00Z' } as never }; } } };
+          document.getElementById('root')!.append(renderMessages(ctx as never));
+        };` },
+      bundle: true, write: false, format: 'iife', loader: { '.css': 'text' }, logLevel: 'silent',
+    });
+    const css = fs.readFileSync(path.join(res, 'section-messages.css'), 'utf8');
+    const tokens = ':root{--sw-r-md:12px;--sw-r-sm:6px;--sw-hair:1px;--sw-border:#d4d4d8;--sw-surface:#fff;--sw-accent:#2563eb;--sw-text:#18181b;--sw-text-3:#71717a;'
+      + '--sw-focus:#2563eb;--sw-danger:#b91c1c;--sw-danger-soft:#fee2e2;--sw-r-pill:999px}.tag{padding:2px 10px;border-radius:999px;background:#e0e7ff}'
+      + 'body{margin:0;font-family:system-ui}main{max-inline-size:30rem;margin:auto;padding:1rem}';
+    await page.setContent('<!doctype html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width"></head><body><main id="root"></main></body></html>');
+    await page.addStyleTag({ content: tokens + css });
+    await page.addScriptTag({ content: out.outputFiles[0].text });
+    const newest = { messages: [
+      { id: 'm3', title: 'הפסקת מים מחר', body: 'בין 09:00 ל-12:00 לא יהיו מים.', urgent: true, author: 'management', building: 'בניין הדקל', sent_at: NOW, read: false, read_at: null, reminded_at: null },
+      { id: 'm2', title: 'אסיפת דיירים', body: 'ביום ראשון בלובי.', urgent: false, author: 'committee', building: 'בניין הדקל', sent_at: NOW, read: false, read_at: null, reminded_at: NOW },
+    ], next: 'm2' };
+    const older = { messages: [{ id: 'm1', title: 'ניקיון חדר המדרגות', body: '', urgent: false, author: 'management', building: 'בניין הדקל', sent_at: NOW, read: true, read_at: NOW, reminded_at: null }], next: null };
+    await page.evaluate((pages) => (window as unknown as { __start(d: unknown): void }).__start({ lang: 'he', pages }), { messages: newest, 'messages/before/m2': older });
+    const card = page.locator('[data-card="messages"]');
+    await expect(card.locator('[data-item]')).toHaveCount(2);
+    await expect(card.locator('[data-unread-count="2"]')).toHaveText('2 הודעות חדשות');
+    await expect(card.locator('[data-item="m3"] [data-urgent]')).toHaveText('דחוף');
+    await expect(card.locator('[data-item="m2"] [data-unread-tag]')).toHaveText('תזכורת');
+    await expect(card.locator('[data-item="m2"]')).toContainText('הוועד');
+    await page.screenshot({ path: path.join(OUT, `resident-feed-${test.info().project.name}.png`) });
+    await card.locator('button[data-message="m3"]').click();
+    await expect(card.locator('[data-open="m3"]')).toHaveText('בין 09:00 ל-12:00 לא יהיו מים.');
+    await expect(card.locator('[data-item="m3"] [data-read]')).toHaveText('נקראה');
+    await expect(card.locator('[data-unread-count="1"]')).toBeVisible();
+    await card.locator('button[data-action="older"]').click();
+    await expect(card.locator('[data-item]')).toHaveCount(3);
+    await expect(card.locator('button[data-action="older"]')).toHaveCount(0);
+    const calls = await page.evaluate(() => (window as unknown as { __calls: unknown[] }).__calls);
+    expect(calls).toEqual([['GET', 'messages'], ['POST', 'messages/m3/read', { client_request_id: expect.any(String) }], ['GET', 'messages/before/m2']]);
+    const over = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
+    expect(over).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: path.join(OUT, `resident-feed-open-${test.info().project.name}.png`) });
   });
 });
