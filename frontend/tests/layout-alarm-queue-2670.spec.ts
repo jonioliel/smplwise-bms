@@ -106,6 +106,7 @@ test('more open incidents than the queue lists: the counts are of all of them, t
   const s = scr(page);
   await expect(s.locator('[data-incidents-list]')).toHaveAttribute('subheading', '520 אירועים פתוחים · 518 בלי מטפל · 517 ממתינים לתגובה');
   await expect(s.locator('[data-incidents-note]')).toHaveText('מוצגים 6 הראשונים בתור');
+  await expect(s.locator('[data-incidents-view] [data-view="queue"] .n')).toHaveText('520'); // the tab counts them all too
 });
 
 test('the closed view says when it holds only the latest ones, and the list asks for them by number (review L6)', async ({ page }) => {
