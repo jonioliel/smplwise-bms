@@ -68,7 +68,7 @@ test.describe('settings: Frigate in the connection form', () => {
     const sum = page.locator('nvr-recorders-card [data-recorder-frigate-summary] [data-frigate-summary]');
     await expect(sum).toBeVisible();
     await expect(sum.locator('[data-frigate-row="version"]')).toHaveText('0.18.0-fake');
-    await expect(sum.locator('[data-frigate-row="cameras"]')).toHaveText('3 פעילות מתוך 4 · 1 כבויות');
+    await expect(sum.locator('[data-frigate-row="cameras"]')).toHaveText('3 פעילות מתוך 4 · 1 כבויה');
     await expect(sum.locator('[data-frigate-row="detectors"]')).toHaveText('cpu1 (cpu)');
     await expect(sum.locator('[data-frigate-row="retention"]')).toHaveText('הקלטה על תנועה בלבד · 10 ימים');
     await expect(sum.locator('[data-feature="review_items"]')).toHaveAttribute('data-on', 'true');
@@ -125,7 +125,7 @@ test.describe('health: the Frigate recorder in the recorder cards', () => {
     const cams = card.locator('[data-rh-frigate-camera]');
     await expect(cams).toHaveCount(4);
     await expect(card.locator('[data-rh-frigate-camera="fg-front"]')).toContainText('5 פריימים בשנייה');
-    await expect(card.locator('[data-rh-frigate-camera="fg-yard"]')).toContainText('1 חיבורים מחדש בשעה האחרונה');
+    await expect(card.locator('[data-rh-frigate-camera="fg-yard"]')).toContainText('חיבור אחד מחדש בשעה האחרונה');
     await expect(card.locator('[data-rh-frigate-camera="fg-garage"]')).toHaveAttribute('data-camera-state', 'down');
     await expect(card.locator('[data-rh-frigate-camera="fg-garage"]')).toContainText('אין תמונה');
     await expect(card.locator('[data-rh-frigate-camera="fg-gate"]')).toContainText('המצלמה כבויה');

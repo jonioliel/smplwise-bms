@@ -59,7 +59,7 @@ test('the capability summary reads in plain Hebrew: version, cameras (enabled of
   const caps = capabilitiesOf(STATUS, CAMS);
   const rows = Object.fromEntries(summaryRows(caps).map((r) => [r.key, r.value]));
   expect(rows.version).toBe('0.18.0-fake');
-  expect(rows.cameras).toBe('3 פעילות מתוך 4 · 1 כבויות');
+  expect(rows.cameras).toBe('3 פעילות מתוך 4 · 1 כבויה');
   expect(rows.detectors).toBe('cpu1 (cpu)');
   expect(rows.retention).toBe('הקלטה על תנועה בלבד · 10 ימים');
   expect(caps.features?.review_items).toBe(true);

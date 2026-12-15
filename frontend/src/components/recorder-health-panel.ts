@@ -12,6 +12,7 @@ import type { StateKind } from './sw-badge';
 import { SkinController } from '../design/skin';
 import { cameraHealthText, detectorOverloaded, frigateHealthFor, hoursLeftState, hoursLeftText, type FrigateHealth } from '../api/frigate';
 import { he } from '../i18n/he';
+import { counted } from '../i18n/core';
 import { tr } from '../i18n/msg/components';
 import { eventsRow } from './nvr-push-setup-logic';
 import { loadPushHelp, pushHelpFailedPanel } from './recorder-push-help-lazy';
@@ -501,7 +502,7 @@ export class RecorderHealthPanel extends LitElement {
       ${f.partial_coverage ? html`<div class="r wrap" data-rh-row="frigate-partial"><span class="k">${h.partial}</span><span class="v"><i class="dot" data-s="warn"></i></span></div>` : nothing}
       ${f.cameras.length ? html`<details class="fcams" data-rh-frigate-cameras open>
         <summary>${h.cameras} (${f.cameras.filter((c) => c.state === 'ok').length}/${f.cameras.length})</summary>
-        ${f.cameras.map((c) => html`<div class="r" data-rh-frigate-camera=${c.id} data-camera-state=${c.state}><span class="k nm2">${c.name}</span><span class="v"><span>${cameraHealthText(c)}${c.state === 'ok' && (c.reconnects_last_hour ?? 0) > 0 ? ` · ${c.reconnects_last_hour} ${h.reconnects}` : ''}</span><i class="dot" data-s=${c.state === 'ok' ? ((c.stalls_last_hour ?? 0) > 0 ? 'warn' : 'ok') : c.state === 'off' ? 'unknown' : 'error'}></i></span></div>`)}
+        ${f.cameras.map((c) => html`<div class="r" data-rh-frigate-camera=${c.id} data-camera-state=${c.state}><span class="k nm2">${c.name}</span><span class="v"><span>${cameraHealthText(c)}${c.state === 'ok' && (c.reconnects_last_hour ?? 0) > 0 ? ` · ${counted(c.reconnects_last_hour ?? 0, h.reconnects)}` : ''}</span><i class="dot" data-s=${c.state === 'ok' ? ((c.stalls_last_hour ?? 0) > 0 ? 'warn' : 'ok') : c.state === 'off' ? 'unknown' : 'error'}></i></span></div>`)}
       </details>` : nothing}`;
   }
 
