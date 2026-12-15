@@ -274,6 +274,30 @@ export class TenantsPayments extends LitElement {
     }
   }
 
+  private async deleteDemand() {
+    const c = this.detail?.charge;
+    if (!c || !this.detail?.can_delete) return;
+    const ok = await confirmDialog({
+      heading: tr('מחיקת דרישת התשלום'),
+      body: tr('"{title}" תימחק עם כל השורות שלה. אף אחד עוד לא שילם, לא דיווח ולא קיבל פטור. לא ניתן לבטל את המחיקה.', { title: c.title }),
+      confirmLabel: tr('מחיקה'),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteCharge(c.id, c.revision);
+      this.say(tr('הדרישה "{title}" נמחקה.', { title: c.title }));
+      this.chargeId = '';
+      this.detail = null;
+      await this.loadList();
+    } catch (e) {
+      const r = e instanceof ApiError ? refusalOf(e.status, e.body.code, e.body.details as Record<string, unknown> | undefined) : null;
+      this.detailError = r?.key === 'has_payments' ? tr('לדרישה יש כבר תשלום, פטור או דיווח, ולכן אפשר רק לסגור אותה.')
+        : r?.key === 'charge_moved' ? tr('הדרישה השתנתה בינתיים. הנתונים נטענו מחדש.') : describeError(e);
+      void this.refresh();
+    }
+  }
+
   private async exportPeriod() {
     const d = this.detail;
     if (!d) return;
@@ -311,7 +335,7 @@ export class TenantsPayments extends LitElement {
   }
 
   private async saveNew() {
-    const errors = validateCharge(this.form);
+    const errors = validateCharge(this.form, isoDay());
     this.formErrors = errors;
     this.formRefusal = null;
     this.formMessage = '';
@@ -329,7 +353,10 @@ export class TenantsPayments extends LitElement {
     } catch (e) {
       const r = e instanceof ApiError ? refusalOf(e.status, e.body.code, e.body.details as Record<string, unknown> | undefined) : null;
       this.formRefusal = r;
-      this.formMessage = r?.key === 'card_like' ? tr('הטקסט נראה כמו מספר כרטיס או חשבון. אין לרשום כאן פרטי תשלום.') : describeError(e);
+      this.formMessage = r?.key === 'card_like' ? tr('הטקסט נראה כמו מספר כרטיס או חשבון. אין לרשום כאן פרטי תשלום.')
+        : r?.key === 'date_window' ? tr('תאריך התשלום רחוק מדי. בדרישה חודשית: עד חודש אחורה ועד שנה קדימה; בדרישה חד-פעמית: עד שנה לכל כיוון.')
+        : r?.key === 'link' ? tr('הקישור לא תקין. כתבו כתובת https מלאה של אתר התשלום, בלי שם משתמש לפני הכתובת.')
+        : describeError(e);
     } finally {
       this.busy = false;
     }
@@ -493,7 +520,8 @@ export class TenantsPayments extends LitElement {
       const e = this.formErrors[field];
       const text = e === 'required' ? tr('שדה חובה.') : e === 'too_long' ? tr('הטקסט ארוך מדי.') : e === 'amount' ? tr('כתבו סכום חיובי, עד שתי ספרות אחרי הנקודה.')
         : e === 'date' ? tr('בחרו תאריך.') : e === 'audience' ? tr('בחרו למי הדרישה.') : e === 'card_like' ? tr('הטקסט נראה כמו מספר כרטיס או חשבון. אין לרשום כאן פרטי תשלום.')
-        : e === 'link' ? tr('קישור לתשלום צריך להתחיל ב-https://') : this.formRefusal?.fields?.includes(field) ? this.formMessage : '';
+        : e === 'date_window' ? tr('תאריך התשלום רחוק מדי. בדרישה חודשית: עד חודש אחורה ועד שנה קדימה; בדרישה חד-פעמית: עד שנה לכל כיוון.')
+        : e === 'link' ? tr('הקישור לא תקין. כתבו כתובת https מלאה של אתר התשלום, בלי שם משתמש לפני הכתובת.') : this.formRefusal?.fields?.includes(field) ? this.formMessage : '';
       return text ? html`<span slot="message" class="err" role="alert" data-field-error=${field}>${text}</span>` : nothing;
     };
     const floors = [...(this.structure?.floors ?? [])].sort((a, b) => b.level - a.level);
@@ -551,6 +579,7 @@ export class TenantsPayments extends LitElement {
         <span class="sp"></span>
         ${d ? html`<button type="button" class="pill" data-export @click=${() => void this.exportPeriod()}><sw-icon name="download" size="16"></sw-icon><span class="lb">${tr('ייצוא')}</span></button>` : nothing}
         ${d && d.can_manage && d.charge.state === 'open' ? html`<button type="button" class="pill" data-close-charge @click=${() => void this.closeDemand()}><sw-icon name="lock" size="16"></sw-icon><span class="lb">${tr('סגירת הדרישה')}</span></button>` : nothing}
+        ${d && d.can_delete ? html`<button type="button" class="pill" data-delete-charge aria-label=${tr('מחיקת הדרישה')} title=${tr('אפשר למחוק דרישה שאף אחד עוד לא שילם, דיווח או קיבל עליה פטור')} @click=${() => void this.deleteDemand()}><sw-icon name="trash" size="16"></sw-icon><span class="lb">${tr('מחיקה')}</span></button>` : nothing}
         ${manage ? html`<button type="button" class="pill primary" data-new-charge-open @click=${() => void this.openNew()}><sw-icon name="plus" size="16"></sw-icon><span class="lb">${tr('דרישה חדשה')}</span></button>` : nothing}
       </div>
       ${this.notice ? html`<div class="notice" role="status" data-notice>${this.notice}</div>` : nothing}

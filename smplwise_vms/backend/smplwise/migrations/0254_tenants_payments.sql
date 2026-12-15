@@ -26,6 +26,7 @@
 --   means         cash | cheque | transfer | app | other - a closed word, never an account; reference: the treasurer's short text
 --                 (a receipt or confirmation number; a value that looks like a card number is refused by the server)
 --   reported_at   the last "I paid" of the unit (the reporter is in tenant_payment_reports and is never served to the gate)
+--   opened_late   1 = the period was opened after its due date (a back-filled month: shown as late, no delivery reminder)
 -- tenant_payment_reports: a resident's "I paid" - the row, the reporting card, an optional means word, the time.
 -- Additive only: three new tables and their indexes; no row of an existing table is touched. Rollback: older code never reads them
 -- (leave them, or drop the three tables to forget the payments).
@@ -65,6 +66,7 @@ CREATE TABLE IF NOT EXISTS tenant_charge_units (
   reported_at   TEXT,
   decided_by    TEXT,
   decided_at    TEXT,
+  opened_late   INTEGER NOT NULL DEFAULT 0 CHECK (opened_late IN (0, 1)),
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL,
   revision      INTEGER NOT NULL DEFAULT 1,

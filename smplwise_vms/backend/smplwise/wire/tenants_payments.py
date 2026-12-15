@@ -130,6 +130,13 @@ class TenantChargeDetail(ExactModel):
     counts: TenantChargeCounts
     mode: Literal["report_then_approve", "treasurer_only", "report_enough"]
     can_manage: bool
+    can_delete: bool  # no row paid, exempted or reported yet, and this caller manages the building's payments
+
+
+class TenantChargeDeleted(ExactModel):
+    """DELETE /tenants/charges/{id}: the demand and its rows are gone."""
+    ok: bool
+    id: str
 
 
 class TenantChargeAnswer(ExactModel):

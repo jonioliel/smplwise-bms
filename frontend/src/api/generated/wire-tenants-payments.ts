@@ -68,6 +68,12 @@ export interface TenantChargeCounts {
   collected_minor: number;
 }
 
+/** DELETE /tenants/charges/{id}: the demand and its rows are gone. */
+export interface TenantChargeDeleted {
+  ok: boolean;
+  id: string;
+}
+
 /**
  * GET /tenants/charges/{id}: the demand, its periods (newest first), the chosen period's rows in the screen's order, the building
  * picture of that period, its counts, the paid-mark setting and what this caller may do.
@@ -81,6 +87,7 @@ export interface TenantChargeDetail {
   counts: TenantChargeCounts;
   mode: "report_enough" | "report_then_approve" | "treasurer_only";
   can_manage: boolean;
+  can_delete: boolean;
 }
 
 export interface TenantChargeFloor {
@@ -141,4 +148,5 @@ export interface TenantsPaymentsRoutes {
   "GET /api/v1/tenants/charges/{charge_id}": TenantChargeDetail;
   "POST /api/v1/tenants/charges/{charge_id}/units/{unit_id}/mark": TenantChargeUnitAnswer;
   "POST /api/v1/tenants/charges/{charge_id}/close": TenantChargeAnswer;
+  "DELETE /api/v1/tenants/charges/{charge_id}": TenantChargeDeleted;
 }

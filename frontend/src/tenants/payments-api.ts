@@ -2,7 +2,7 @@
  * TENANTS-PAY-2690: the calls of the payments screen (routers/tenants_payments.py; design docs/changes/CR-TENANTS-2690.md 8.1, 13).
  * Every route answers the uniform 404 while the module is off, or for a building whose payments this caller does not see.
  */
-import { apiBlob, get, path, post, query } from '../api/client';
+import { apiBlob, del, get, path, post, query } from '../api/client';
 import { dispositionName, saveBlob } from '../api/download';
 import type { TenantChargeAnswer, TenantChargeDetail, TenantChargeList, TenantChargeUnitAnswer } from '../api/generated/wire-tenants-payments';
 
@@ -18,6 +18,9 @@ export const markUnit = (chargeId: string, unitId: string, body: Record<string, 
   post<TenantChargeUnitAnswer>(path`tenants/charges/${chargeId}/units/${unitId}/mark`, body);
 
 export const closeCharge = (chargeId: string, revision: number) => post<TenantChargeAnswer>(path`tenants/charges/${chargeId}/close`, { revision });
+
+/** Delete a demand made by mistake (only while nobody paid, reported or was exempted - 409 otherwise). */
+export const deleteCharge = (chargeId: string, revision: number) => del(path`tenants/charges/${chargeId}` + query({ revision }));
 
 /** The period as CSV, saved through the browser's own download (the server writes its audit row before the file leaves). */
 export async function exportCharge(chargeId: string, period: string, lang: 'he' | 'en'): Promise<void> {

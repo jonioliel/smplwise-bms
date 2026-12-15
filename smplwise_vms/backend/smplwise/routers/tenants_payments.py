@@ -5,6 +5,7 @@
 * GET  /tenants/charges/{id}?period=                 the demand, its periods, the period's rows, the building picture, the counts
 * POST /tenants/charges/{id}/units/{unit}/mark       the treasurer's mark: paid (means + reference) / exempt / unpaid
 * POST /tenants/charges/{id}/close                   close the demand (no new period; it leaves the residents' page)
+* DELETE /tenants/charges/{id}?revision=             delete a demand made by mistake: only while no row was paid, exempted or reported
 * GET  /tenants/charges/{id}/export?period=&lang=    the period as CSV: the screen's rows, order and words (audited)
 
 The core's rules hold: the uniform 404 while the module is off, before any permission or body check (the core's router dependency).
@@ -12,7 +13,8 @@ Then the building of the demand decides, and a building that does not exist, tha
 (`payments.enabled`, per building) answers 404 - never "forbidden":
 * see = `Viewer.sees_payments(building)` - `tenants.payments.view`, with the committee setting as a second condition for a committee
   holder (`committee.payments`: chairperson and treasurer / the whole committee / nobody);
-* manage (create, mark, close) = see AND `tenants.payments.manage` on the building (an audited 403 for a holder who sees but may not).
+* manage (create, mark, close, delete) = see AND `tenants.payments.manage` on the building (an audited 403 for a holder who sees but
+  may not).
 Every write is audited and leaves its activity row (services/tenants/payments.py). Who reported a row is served only to a holder of
 `tenants.payments.manage`. The newest period of a monthly demand opens on the way (a short write of its own) when it is due."""
 from __future__ import annotations
@@ -49,7 +51,7 @@ PAYMENTS_MANAGE = "tenants.payments.manage"
 CSV_HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 ERRORS: dict[str, tuple[int, str]] = {
     "tenants_charge_moved": (409, "charge_moved"), "tenants_charge_closed": (409, "charge_closed"),
-    "tenants_means_reference": (422, "means_reference"),
+    "tenants_means_reference": (422, "means_reference"), "tenants_charge_has_payments": (409, "charge_has_payments"),
 }
 
 
@@ -226,7 +228,7 @@ def charge_detail(request: Request, charge_id: str, period: str | None = Query(N
         return {"charge": _charge_view(cn, c, on), "periods": found, "period": chosen,
                 "rows": [_row_view(r, on, (who or {}).get(r["id"], []) if manager else None) for r in rows],
                 "floors": P.picture(cn, c["building_id"], rows, on), "counts": P.counts(rows, c["amount_minor"], on), "mode": gp.paid_mark(cn),
-                "can_manage": manager}
+                "can_manage": manager, "can_delete": manager and P.deletable(cn, charge_id)}
 
     return _fresh(request, conn, on, build)
 
@@ -279,6 +281,23 @@ def close_charge(request: Request, charge_id: str, body: CloseIn, principal: Pri
     audit(conn, actor=principal, action="tenants.payments.close", decision="allowed", resource_type="tenant_charge", resource_id=c["id"],
           request_id=_rid(request), details={"building": c["building_id"]})
     return {"charge": _charge_view(conn, after, gp.today(conn))}
+
+
+@router.delete("/tenants/charges/{charge_id}", **wire(W.TenantChargeDeleted))
+def delete_charge(request: Request, charge_id: str, revision: int = Query(..., ge=0), principal: Principal = Depends(current_principal),
+                  conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """TENANTS-PAY-2690: delete a demand made by mistake - only while none of its rows was paid, exempted or reported (409 otherwise:
+    then it can only be closed); its rows go with it. Audited, and an activity row of the building."""
+    v = Viewer(conn, principal)
+    c = _charge(v, conn, charge_id)
+    _manage(conn, principal, c["building_id"])
+    try:
+        n = P.delete_charge(conn, c, revision, activity.user(principal, _rid(request)))
+    except P.PaymentsError as e:
+        raise _refusal(e) from e
+    audit(conn, actor=principal, action="tenants.payments.delete", decision="allowed", resource_type="tenant_charge", resource_id=c["id"],
+          request_id=_rid(request), details={"building": c["building_id"], "recurrence": c["recurrence"], "units": n})
+    return {"ok": True, "id": c["id"]}
 
 
 # ---------------------------------------------------------------- the export

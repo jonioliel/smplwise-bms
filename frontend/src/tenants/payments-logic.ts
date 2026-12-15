@@ -115,45 +115,190 @@ export interface ChargeForm {
 }
 
 export type ChargeField = 'title' | 'amount_minor' | 'due_date' | 'audience' | 'payee' | 'pay_link';
-export type FormError = 'required' | 'too_long' | 'amount' | 'date' | 'audience' | 'card_like' | 'link';
+export type FormError = 'required' | 'too_long' | 'amount' | 'date' | 'date_window' | 'audience' | 'card_like' | 'link';
 
 export const emptyForm = (today: string): ChargeForm => ({
   title: '', amount: '', currency: 'ILS', due_date: today, recurrence: 'once', scope: 'all', floors: [], units: [], kinds: [...DEFAULT_KINDS], payee: '', pay_link: '',
 });
 
-/** True when a text has a digit run that passes the card check (13-19 digits, spaces or dashes allowed) or holds an IBAN - the
- * server's own rule (services/tenants/payments.py `looks_like_card_or_account`), so the form stops what the server refuses. */
-export function looksLikeCardOrAccount(text: string): boolean {
-  const value = String(text ?? '');
-  for (const m of value.match(/\d(?:[ -]?\d){12,18}/g) ?? []) {
-    const run = m.replace(/\D/g, '');
-    if (run.length < 13 || run.length > 19) continue;
-    let sum = 0;
-    for (let i = 0; i < run.length; i++) {
-      let d = Number(run[run.length - 1 - i]);
-      if (i % 2 === 1) d = d > 4 ? d * 2 - 9 : d * 2;
-      sum += d;
+// ------------------------------------------------------------------------------------------------ the card / IBAN check
+// The server's rule (services/tenants/payments.py `refused_text`, security review 2026-12-15), both checked against
+// contracts/fixtures/tenants_payments_card_vectors.json: digits of any script, separators of any kind dropped, every window of 13-19
+// digits with a card's first digits and a valid checksum; an IBAN by country, length and mod-97. A best-effort net: the server decides.
+
+type Join = 'all' | 'words' | 'separators';
+export type TextField = 'title' | 'reference' | 'payee' | 'pay_link';
+const FIELD_RULES: Record<TextField, [Join, boolean]> = { title: ['all', true], reference: ['all', true], payee: ['words', false], pay_link: ['separators', false] };
+const IBAN_LENGTHS: Record<string, number> = {
+  AD: 24, AE: 23, AL: 28, AT: 20, AZ: 28, BA: 20, BE: 16, BG: 22, BH: 22, BR: 29, BY: 28, CH: 21, CR: 22, CY: 28, CZ: 24, DE: 22, DK: 18, DO: 28, EE: 20,
+  EG: 29, ES: 24, FI: 18, FO: 18, FR: 27, GB: 22, GE: 22, GI: 23, GL: 18, GR: 27, GT: 28, HR: 21, HU: 28, IE: 22, IL: 23, IQ: 23, IS: 26, IT: 27, JO: 30,
+  KW: 30, KZ: 20, LB: 28, LC: 32, LI: 21, LT: 20, LU: 20, LV: 21, MC: 27, MD: 24, ME: 22, MK: 19, MR: 27, MT: 31, MU: 30, NL: 18, NO: 15, PK: 24, PL: 28,
+  PS: 29, PT: 25, QA: 29, RO: 24, RS: 22, SA: 24, SC: 31, SE: 24, SI: 19, SK: 24, SM: 27, ST: 25, SV: 28, TL: 23, TN: 24, TR: 26, UA: 29, VA: 22, VG: 24,
+  XK: 20,
+};
+// the zero of each decimal-digit block (NFKC already folds the full-width and mathematical digits to ASCII)
+const DIGIT_ZEROS = [0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0, 0xf20, 0x1040, 0x1090,
+  0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0];
+
+/** The text as [character, index in the original] after NFKC, every decimal digit of any script written as an ASCII digit. */
+function folded(text: string): [string, number][] {
+  const out: [string, number][] = [];
+  let i = 0;
+  for (const ch of text) {
+    for (const c of ch.normalize('NFKC')) {
+      const cp = c.codePointAt(0) ?? 0;
+      const zero = cp > 0x7f && /\p{Nd}/u.test(c) ? DIGIT_ZEROS.find((z) => cp >= z && cp <= z + 9) : undefined;
+      out.push([zero !== undefined ? String(cp - zero) : c, i]);
     }
-    if (sum % 10 === 0) return true;
+    i += ch.length;
   }
-  return /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b/.test(value.toUpperCase().replace(/-/g, ''));
+  return out;
 }
 
-export function validateCharge(f: ChargeForm): Partial<Record<ChargeField, FormError>> {
+function luhn(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) d = d > 4 ? d * 2 - 9 : d * 2;
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+
+const cardPrefix = (w: string) => '3456'.includes(w[0]) || (w[0] === '2' && Number(w.slice(0, 4)) >= 2221 && Number(w.slice(0, 4)) <= 2720);
+
+function digitRuns(text: string, join: Join): string[] {
+  const chars = folded(text).map(([c]) => c);
+  if (join === 'all') return [chars.filter((c) => c >= '0' && c <= '9').join('')];
+  const runs: string[] = [];
+  let cur = '';
+  let letters = 0;
+  for (const c of chars) {
+    if (c >= '0' && c <= '9') {
+      cur += c;
+      letters = 0;
+    } else if (/\p{M}/u.test(c)) {
+      continue; // a mark belongs to the letter before it
+    } else if (/\p{L}/u.test(c)) {
+      letters += 1;
+      if (join === 'separators' || letters >= 2) {
+        if (cur) runs.push(cur);
+        cur = '';
+      }
+    } else {
+      letters = 0; // a space, a dash, a dot, a slash, any other sign: the digits around it are joined
+    }
+  }
+  if (cur) runs.push(cur);
+  return runs;
+}
+
+/** Every window of 13-19 joined digits with a card's first digits and a valid checksum. */
+export function looksLikeCard(text: string, join: Join = 'all'): boolean {
+  for (const run of digitRuns(String(text ?? ''), join)) {
+    for (let size = 13; size <= Math.min(19, run.length); size++) {
+      for (let at = 0; at + size <= run.length; at++) {
+        const w = run.slice(at, at + size);
+        if (cardPrefix(w) && luhn(w)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function ibanOk(candidate: string): boolean {
+  const moved = candidate.slice(4) + candidate.slice(0, 4);
+  let rest = 0;
+  for (const c of moved) {
+    const v = parseInt(c, 36);
+    for (const d of String(v)) rest = (rest * 10 + Number(d)) % 97;
+  }
+  return rest === 1;
+}
+
+/** The IBANs of a text as [first, last] indexes of the original text (separators dropped, no word boundary, mod-97). */
+export function ibanSpans(text: string): [number, number][] {
+  const compact = folded(String(text ?? '')).map(([c, i]) => [c.toUpperCase(), i] as [string, number]).filter(([c]) => /^[0-9A-Z]$/.test(c));
+  const letters = compact.map(([c]) => c).join('');
+  const out: [number, number][] = [];
+  let at = 0;
+  while (at <= letters.length - 15) {
+    const size = IBAN_LENGTHS[letters.slice(at, at + 2)];
+    if (size && /^\d\d$/.test(letters.slice(at + 2, at + 4)) && at + size <= letters.length && ibanOk(letters.slice(at, at + size))) {
+      out.push([compact[at][1], compact[at + size - 1][1]]);
+      at += size;
+    } else {
+      at += 1;
+    }
+  }
+  return out;
+}
+
+export const looksLikeIban = (text: string): boolean => ibanSpans(text).length > 0;
+
+/** A card number (every digit joined) or an IBAN - the strictest rule (the title and the reference). */
+export const looksLikeCardOrAccount = (text: string): boolean => looksLikeCard(text, 'all') || looksLikeIban(text);
+
+/** Whether a free text of this field is refused as card-like: the server's `refused_text`. In the payee and the link an IBAN is the
+ * committee's own account (owner decision) and is taken out before the card check. */
+export function refusedText(field: TextField, text: string): boolean {
+  const [join, iban] = FIELD_RULES[field];
+  let value = String(text ?? '');
+  const spans = ibanSpans(value);
+  if (spans.length && iban) return true;
+  for (const [first, last] of [...spans].reverse()) value = `${value.slice(0, first)} IBAN ${value.slice(last + 1)}`;
+  return looksLikeCard(value, join);
+}
+
+/** The payment link: one https address of a named host (the server's `_link_field`): ASCII only, no spaces, quotes or backslash, no
+ * user-info before the host (a look-alike), a host name with a dot, an optional port. */
+export function linkProblem(link: string): 'link' | 'card_like' | null {
+  if (!link) return null;
+  if (!link.startsWith('https://') || /[^\x20-\x7e]/.test(link) || /[\s<>"'`\\]/.test(link)) return 'link';
+  const rest = link.slice('https://'.length);
+  const netloc = rest.split(/[/?#]/, 1)[0];
+  const m = /^([a-z0-9.-]+)(?::(\d{1,5}))?$/i.exec(netloc);
+  if (!m || netloc.includes('@')) return 'link';
+  const host = m[1].toLowerCase();
+  if (host.length < 4 || host.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(host)) return 'link';
+  if (m[2] !== undefined && Number(m[2]) > 65535) return 'link';
+  return refusedText('pay_link', link) ? 'card_like' : null;
+}
+
+/** The due dates a new demand may have on day `on` (the server's `due_window`): a monthly demand from a month back to a year ahead, a
+ * one-off demand a year either way; the day kept inside a shorter month. */
+export function dueWindow(recurrence: Recurrence, on: string): [string, string] {
+  const shift = (months: number) => {
+    const [y, m, d] = on.split('-').map(Number);
+    const total = y * 12 + (m - 1) + months;
+    const ny = Math.floor(total / 12);
+    const nm = (total % 12) + 1;
+    const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+    const p = (n: number, w = 2) => String(n).padStart(w, '0');
+    return `${p(ny, 4)}-${p(nm)}-${p(Math.min(d, last))}`;
+  };
+  return [shift(recurrence === 'monthly' ? -1 : -12), shift(12)];
+}
+
+/** The new-demand form's own check before the server (`today`: the site's day, for the due date window; without it no window). */
+export function validateCharge(f: ChargeForm, today?: string): Partial<Record<ChargeField, FormError>> {
   const e: Partial<Record<ChargeField, FormError>> = {};
   const title = f.title.trim();
   if (!title) e.title = 'required';
   else if (title.length > TITLE_MAX) e.title = 'too_long';
-  else if (looksLikeCardOrAccount(title)) e.title = 'card_like';
+  else if (refusedText('title', title)) e.title = 'card_like';
   if (minorOf(f.amount) === null) e.amount_minor = 'amount';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.due_date)) e.due_date = 'date';
+  else if (today && /^\d{4}-\d{2}-\d{2}$/.test(today)) {
+    const [low, high] = dueWindow(f.recurrence, today);
+    if (f.due_date < low || f.due_date > high) e.due_date = 'date_window';
+  }
   if ((f.scope === 'floors' && (!f.floors.length || !f.kinds.length)) || (f.scope === 'units' && !f.units.length) || (f.scope === 'all' && !f.kinds.length)) e.audience = 'audience';
   if (f.payee.trim().length > PAYEE_MAX) e.payee = 'too_long';
-  else if (looksLikeCardOrAccount(f.payee)) e.payee = 'card_like';
+  else if (refusedText('payee', f.payee.trim())) e.payee = 'card_like';
   const link = f.pay_link.trim();
-  if (link.length > LINK_MAX) e.pay_link = 'too_long';
-  else if (link && !/^https:\/\/[^\s]+$/i.test(link)) e.pay_link = 'link';
-  else if (looksLikeCardOrAccount(link)) e.pay_link = 'card_like';
+  const linkError = link.length > LINK_MAX ? 'too_long' : linkProblem(link);
+  if (linkError) e.pay_link = linkError;
   return e;
 }
 
@@ -177,7 +322,7 @@ export function markBody(row: Pick<TenantChargeUnit, 'period' | 'revision'>, act
 }
 
 export interface Refusal {
-  key: 'charge_moved' | 'charge_closed' | 'means_reference' | 'card_like' | 'gone' | 'forbidden' | 'invalid';
+  key: 'charge_moved' | 'charge_closed' | 'means_reference' | 'card_like' | 'has_payments' | 'date_window' | 'link' | 'gone' | 'forbidden' | 'invalid';
   fields?: string[];
 }
 
@@ -189,7 +334,10 @@ export function refusalOf(status: number, code: string, details: Record<string, 
   if (code === 'tenants_charge_moved') return { key: 'charge_moved' };
   if (code === 'tenants_charge_closed') return { key: 'charge_closed' };
   if (code === 'tenants_means_reference') return { key: 'means_reference', fields };
+  if (code === 'tenants_charge_has_payments') return { key: 'has_payments' };
   if (problems.some((p) => p.code === 'card_like')) return { key: 'card_like', fields: problems.map((p) => String(p.field ?? '')) };
+  if (problems.some((p) => p.code === 'date_window')) return { key: 'date_window', fields: ['due_date'] };
+  if (problems.some((p) => p.code === 'https_link')) return { key: 'link', fields: ['pay_link'] };
   if (status === 404) return { key: 'gone' };
   if (status === 403) return { key: 'forbidden' };
   return { key: 'invalid', fields };

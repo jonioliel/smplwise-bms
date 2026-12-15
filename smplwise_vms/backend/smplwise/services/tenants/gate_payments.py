@@ -10,7 +10,9 @@ The rules:
 * Money is an integer of minor units (agorot / cents). No card number, bank account or standing order is stored: there is no field.
 * A demand has an audience (floors, units, unit kinds of ONE building); each period of the demand has one row per unit of the audience,
   resolved when the period opens and never rewritten. A one-off demand has one period; a monthly demand opens its next period two
-  weeks before that period's due date (the longest "remind before" setting), with the due day kept inside a shorter month.
+  weeks before that period's due date (the longest "remind before" setting), with the due day kept inside a shorter month - at most
+  `PERIODS_PER_PASS` periods in one pass, never in a building whose payments tab is off; a period opened after its due date (nobody
+  read the site in time, or the tab was off) is marked `opened_late` and gets no delivery reminder.
 * Stored states: unpaid / reported / paid / exempt. "late" is never stored: an unpaid row after its due date reads `late`.
 * "I paid" (the resident): unpaid -> reported; with the setting "a report is enough" unpaid -> paid (`paid_via = report`); with the
   setting "the treasurer only" there is no report (409 `report_off`). Only the treasurer's approval with a means and a reference moves a
@@ -18,6 +20,10 @@ The rules:
 * Reminders in the app: the resident's page shows `before` (inside the "remind before" days), `due_today`, `late`. The days a reminder
   is DUE for a delivery channel (`reminder_kind`: N days before, on the day, every 7 days after) are offered to row MSG through
   services/tenants/payments.due_reminders - this row sends nothing itself.
+* "I paid" is written to the activity log and to the installation's audit log (`tenants.payments.report`; content-free).
+* A resident sees (and reports) the periods of his apartment from the month of his card's "lives from" date (owner decision; a card
+  without the date sees every open period); every open row (unpaid, late, reported) is served, the oldest first, and only the settled
+  rows (paid, exempt) are cut to the newest `RESIDENT_ROWS_MAX`.
 * The site's calendar day decides "today" (the installation's zone, `time.zone`; never a fixed offset).
 
 The residents' routes (GATE's family, paths under the gate prefix): GET /api/charges - my apartments' rows of the open demands, never
@@ -37,6 +43,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
+from ...audit import audit
 from ...db import get_setting, new_id, now_iso
 from . import activity
 from . import settings_doc as sd
@@ -51,8 +58,9 @@ SHOWN_STATES: tuple[str, ...] = ("unpaid", "late", "reported", "paid", "exempt")
 PAID_MARKS: tuple[str, ...] = ("report_then_approve", "treasurer_only", "report_enough")
 DEFAULT_KINDS: tuple[str, ...] = ("apartment", "shop", "office")  # no storeroom and no vacant unit unless the audience names them
 OPEN_AHEAD_DAYS = 14  # a monthly period opens this many days before its due date (the longest "remind before" setting)
-BACKFILL_MAX = 24  # at most this many missed periods are opened in one pass
-RESIDENT_ROWS_MAX = 60
+PERIODS_PER_PASS = 3  # at most this many periods of one demand are opened in one pass (security review M1)
+RESIDENT_ROWS_MAX = 60  # the settled rows (paid, exempt) a resident is served, the newest first
+RESIDENT_OPEN_MAX = 500  # a safety cap only: every open row is served, the oldest first
 AUDIENCE_MAX = 500
 ZONE_KEY = "time.zone"
 DEFAULT_ZONE = "Asia/Jerusalem"
@@ -210,27 +218,42 @@ def audience_units(conn: Any, building_id: str, rule: dict[str, Any]) -> list[st
 
 # ---------------------------------------------------------------- periods
 
-def open_period(conn: Any, charge: dict[str, Any], due: str, stamp: str) -> int:
-    """One row per unit of the demand's audience for the period of `due` (idempotent); the number of rows written."""
+def open_period(conn: Any, charge: dict[str, Any], due: str, stamp: str, *, late: bool = False) -> int:
+    """One row per unit of the demand's audience for the period of `due` (idempotent); the number of rows written. `late`: the period
+    is opened after its due date (a back-filled month) - shown as late, never reminded."""
     rule = json.loads(charge["audience_json"] or "{}")
     n = 0
     for unit_id in audience_units(conn, charge["building_id"], rule):
-        cur = conn.execute("INSERT OR IGNORE INTO tenant_charge_units(id, charge_id, unit_id, period, due_date, created_at, updated_at) "
-                           "VALUES (?, ?, ?, ?, ?, ?, ?)", (new_id(), charge["id"], unit_id, period_of(due), due, stamp, stamp))
+        cur = conn.execute("INSERT OR IGNORE INTO tenant_charge_units(id, charge_id, unit_id, period, due_date, opened_late, created_at, updated_at) "
+                           "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (new_id(), charge["id"], unit_id, period_of(due), due, 1 if late else 0, stamp, stamp))
         n += cur.rowcount
     return n
 
 
 def missing_periods(conn: Any, on: str, charge_id: str | None = None) -> list[tuple[dict[str, Any], int, str]]:
-    """The periods of open monthly demands that should be open on day `on` and are not: (demand, period index, due date)."""
+    """The periods of open monthly demands that should be open on day `on` and are not: (demand, period index, due date) - at most
+    `PERIODS_PER_PASS` per demand, none for a building whose payments tab is off, none past the calendar's end."""
     sql = ("SELECT * FROM tenant_charges WHERE state = 'open' AND recurrence = 'monthly'" + (" AND id = ?" if charge_id else ""))
     out: list[tuple[dict[str, Any], int, str]] = []
     horizon = (_date(on) + dt.timedelta(days=OPEN_AHEAD_DAYS)).isoformat()
-    for row in conn.execute(sql, (charge_id,) if charge_id else ()).fetchall():
+    rows = conn.execute(sql, (charge_id,) if charge_id else ()).fetchall()
+    if not rows:
+        return out
+    doc = sd.read(conn)
+    tab: dict[str, bool] = {}
+    for row in rows:
         charge = dict(row)
+        b = charge["building_id"]
+        if b not in tab:
+            tab[b] = payments_on(conn, b, doc)
+        if not tab[b]:
+            continue
         first = int(charge["opened_periods"])
-        for k in range(first, first + BACKFILL_MAX):
-            due = add_months(charge["due_date"], k)
+        for k in range(first, first + PERIODS_PER_PASS):
+            try:
+                due = add_months(charge["due_date"], k)
+            except ValueError:  # past the calendar's end (an old archive; a new demand is held to a year ahead)
+                break
             if due > horizon:
                 break
             out.append((charge, k, due))
@@ -242,7 +265,7 @@ def ensure_periods(conn: Any, on: str, charge_id: str | None = None) -> int:
     stamp = now_iso()
     opened = 0
     for charge, k, due in missing_periods(conn, on, charge_id):
-        open_period(conn, charge, due, stamp)
+        open_period(conn, charge, due, stamp, late=k > 0 and due < on)
         conn.execute("UPDATE tenant_charges SET opened_periods = ? WHERE id = ? AND opened_periods = ?", (k + 1, charge["id"], k))
         opened += 1
     return opened
@@ -267,16 +290,31 @@ def _resident_units(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any])
     return units
 
 
+def move_in_periods(conn: Any, units: dict[str, dict[str, Any]]) -> dict[str, str]:
+    """{unit id: the first period the session's card there sees}: the month of the card's "lives from" date, '' when it has none."""
+    ids = [c["id"] for c in units.values()]
+    if not ids:
+        return {}
+    marks = ",".join("?" * len(ids))
+    found = {r[0]: (r[1] or "")[:7] for r in conn.execute(f"SELECT id, lives_from FROM tenant_cards WHERE id IN ({marks})", ids).fetchall()}
+    return {unit_id: found.get(card["id"], "") for unit_id, card in units.items()}
+
+
 def resident_rows(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any]) -> list[dict[str, Any]] | None:
-    """The rows of the open demands of the session's apartments (buildings with the tab on); None = the tab does not exist for them."""
+    """The rows of the open demands of the session's apartments (buildings with the tab on), from each card's move-in month: every
+    open row (unpaid / late / reported), the oldest first, then the newest settled rows (paid / exempt); None = no tab for them."""
     units = _resident_units(conn, cards, doc)
     if units is None:
         return None
     if not units:
         return []
-    marks = ",".join("?" * len(units))
-    return [dict(r) for r in conn.execute(f"{_ROW_SQL} WHERE cu.unit_id IN ({marks}) AND c.state = 'open' ORDER BY cu.due_date DESC, c.title, cu.id "
-                                          f"LIMIT {RESIDENT_ROWS_MAX}", tuple(units)).fetchall()]
+    since = move_in_periods(conn, units)
+    where = " OR ".join("(cu.unit_id = ? AND cu.period >= ?)" for _ in since)
+    args = tuple(x for unit_id, first in since.items() for x in (unit_id, first))
+    base = f"{_ROW_SQL} WHERE c.state = 'open' AND ({where})"
+    todo = conn.execute(f"{base} AND cu.state IN ('unpaid', 'reported') ORDER BY cu.due_date, c.title, cu.id LIMIT {int(RESIDENT_OPEN_MAX)}", args).fetchall()
+    done = conn.execute(f"{base} AND cu.state IN ('paid', 'exempt') ORDER BY cu.due_date DESC, c.title, cu.id LIMIT {int(RESIDENT_ROWS_MAX)}", args).fetchall()
+    return [dict(r) for r in todo] + [dict(r) for r in done]
 
 
 def resident_view(row: dict[str, Any], on: str, cfg: dict[str, Any], mode: str) -> dict[str, Any]:
@@ -291,7 +329,7 @@ def resident_view(row: dict[str, Any], on: str, cfg: dict[str, Any], mode: str) 
 def resident_order(views: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """What needs the resident first (unpaid / late, the nearest due date first), then the rest (the newest first)."""
     todo = sorted((v for v in views if v["state"] in ("unpaid", "late")), key=lambda v: (v["due_date"], v["title"]))
-    rest = [v for v in views if v["state"] not in ("unpaid", "late")]
+    rest = sorted((v for v in views if v["state"] not in ("unpaid", "late")), key=lambda v: v["due_date"], reverse=True)
     return todo + rest
 
 
@@ -317,6 +355,10 @@ def record_report(conn: Any, row: dict[str, Any], card: dict[str, Any], actor: a
                  (new_id(), row["id"], card["id"], means, stamp))
     activity.record(conn, action="payment.reported", actor=actor, card_id=card["id"], unit_id=row["unit_id"], building_id=row["building_id"],
                     detail={"charge": row["charge_id"], "period": row["period"], "to": new, **({"means": means} if means else {})})
+    # the installation's audit log too (security review M3): with "a report is enough" this press marks the row paid
+    audit(conn, actor=None, action="tenants.payments.report", decision="allowed", resource_type="tenant_charge", resource_id=row["charge_id"],
+          details={"building": row["building_id"], "unit": row["unit_id"], "period": row["period"], "to": new, "card": card["id"],
+                   "device": actor.ref, "actor_kind": "resident", **({"means": means} if means else {})})
     return {**row, "state": new, "paid_via": "report" if paid else None, "reported_at": stamp}
 
 
@@ -381,8 +423,8 @@ def report_paid(request: Request, row_id: str) -> Response:
         def do() -> tuple[int, dict[str, Any]]:
             units = _resident_units(conn, who.cards, doc) or {}
             row = conn.execute(f"{_ROW_SQL} WHERE cu.id = ? AND c.state = 'open'", (row_id,)).fetchone()
-            if row is None or row["unit_id"] not in units:
-                raise GateAnswer(404, "not_found")  # another apartment's row is not found, exactly like no row (T10)
+            if row is None or row["unit_id"] not in units or row["period"] < move_in_periods(conn, units).get(row["unit_id"], ""):
+                raise GateAnswer(404, "not_found")  # another apartment's row, or a period before the move-in: exactly like no row (T10)
             mode = paid_mark(conn, doc)
             if mode == "treasurer_only":
                 raise GateAnswer(409, "report_off")
