@@ -426,17 +426,23 @@ test('PROOF-FIX-2641: partly checked nights, unknown nights and a recorder still
   await sec.screenshot({ path: info.outputPath('recording-notes.png') });
 });
 
+// REPORTS-SCOPE-2660: the recording proof's figure takes a free place only, after every other figure (insights/model.ts reportFigures, at most
+// four): a building whose other sections measured nothing this month, so the summary has room for it
+const ROOM_FOR_RECORDING = ['energy', 'tickets', 'doors', 'temperature', 'elevators', 'generator', 'cameras', 'water', 'incidents', 'uptime', 'costs']
+  .map((section) => ({ section, reason: 'no_data' }));
+
 // REPORTS-SCOPE-2660: the server leaves out the cameras a deny takes away from the reader and counts every total over the cameras shown
 // (tests/test_reports_scope_2660.py); the preview says how many are not shown, never which, in the PDF's words
 test('REPORTS-SCOPE-2660: cameras not shown are said in one sentence and on the figure, and "clean" is of the cameras shown', async ({ page }, info) => {
-  await install(page, { recording: { cameras: 3, hidden: 2, gaps: 0, gap_s: 0, below: 0, unknown_days: 0, clean: true } });
+  await install(page, { omitted: ROOM_FOR_RECORDING, recording: { cameras: 3, hidden: 2, gaps: 0, gap_s: 0, below: 0, unknown_days: 0, clean: true } });
   await page.goto(url('/tickets/reports/building'));
   const doc = page.locator('[data-report-doc]');
   const sec = doc.locator('[data-sec="recording"]');
   const fig = doc.locator('[data-fig="recording"]');
   await expect(sec.locator('[data-rec-note="hidden"]')).toHaveText('מצלמות שלא מוצגות כאן (אין הרשאה): 2. כל המספרים בסעיף הם של המצלמות המוצגות בלבד.');
   await expect(sec.locator('[data-rec-clean]')).toHaveText('כל המצלמות המוצגות הוקלטו בלי חורים ונשמרו לפי היעד בכל לילות החודש.');
-  await expect(fig).toContainText('מצלמות שלא מוצגות: 2');
+  await expect(fig).toBeVisible();
+  await expect(fig).toContainText('מצלמות 3 · מצלמות שלא מוצגות: 2');
   await sec.scrollIntoViewIfNeeded();
   expect(await sec.evaluate((s) => s.scrollWidth - s.clientWidth)).toBeLessThanOrEqual(1);
   await sec.screenshot({ path: info.outputPath('recording-hidden.png') });
@@ -444,17 +450,20 @@ test('REPORTS-SCOPE-2660: cameras not shown are said in one sentence and on the 
   await expect(doc).toHaveAttribute('data-lang', 'en');
   await expect(sec.locator('[data-rec-note="hidden"]')).toHaveText('Cameras not shown here (no permission): 2. Every figure in this section is of the cameras shown only.');
   await expect(sec.locator('[data-rec-clean]')).toHaveText('Every camera shown recorded without gaps and kept the target on every night of the month.');
-  await expect(fig).toContainText('cameras not shown: 2');
+  await expect(fig).toContainText('Cameras 3 · cameras not shown: 2');
 });
 
 test('REPORTS-SCOPE-2660: a reader without a deny reads the section as before', async ({ page }) => {
-  await install(page, { recording: { cameras: 3, hidden: 0, gaps: 0, gap_s: 0, below: 0, unknown_days: 0, clean: true } });
+  await install(page, { omitted: ROOM_FOR_RECORDING, recording: { cameras: 3, hidden: 0, gaps: 0, gap_s: 0, below: 0, unknown_days: 0, clean: true } });
   await page.goto(url('/tickets/reports/building'));
   const doc = page.locator('[data-report-doc]');
   const sec = doc.locator('[data-sec="recording"]');
   await expect(sec.locator('[data-rec-clean]')).toHaveText('כל המצלמות הוקלטו בלי חורים ונשמרו לפי היעד בכל לילות החודש.');
   await expect(sec.locator('[data-rec-note="hidden"]')).toHaveCount(0);
-  await expect(doc.locator('[data-fig="recording"]')).not.toContainText('מצלמות שלא מוצגות');
+  const fig = doc.locator('[data-fig="recording"]');
+  await expect(fig).toBeVisible();
+  await expect(fig).toContainText('מצלמות 3');
+  await expect(fig).not.toContainText('מצלמות שלא מוצגות');
 });
 
 test('PROOF-FIX-2641: the proof is on and no night was checked - one sentence, never "nothing to report"', async ({ page }) => {
