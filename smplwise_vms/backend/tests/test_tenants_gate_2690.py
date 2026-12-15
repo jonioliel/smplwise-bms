@@ -426,11 +426,11 @@ def test_operator_link_route(g):
     assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/gate-link/replace").status_code in (404, 405)
     r = g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/link")
     assert r.status_code == 200, r.text
-    body = r.json()
-    assert "#" in body["url"] and "?" not in body["url"]
-    r = g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/link/replace")
-    assert r.status_code == 200
-    assert g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/link").json()["url"] != body["url"]
+    url = r.json()["url"]  # None in this world (no https public address); the link row's tests check the address itself
+    assert url is None or ("#" in url and "?" not in url)
+    before = g.link()
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/link/replace").status_code == 200
+    assert g.link() != before
 
 
 def test_key_replacement_ends_everything(g):
