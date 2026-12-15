@@ -366,7 +366,9 @@ def test_worst_case_long_hebrew_names_and_a_full_apartment(w):
     assert u["cards"] == 20 and u["phones"] == 20
     page = cards(w, unit_id=w["u_a2"], limit=100)
     assert page["total"] == 20 and all(len(r["name"]) <= 80 for r in page["rows"])
-    assert json.dumps(page, ensure_ascii=False).count("972") == 0, "no number in the list"
+    # the numbers themselves, in either form (a bare "972" also turns up inside a random hexadecimal id now and then)
+    blob = json.dumps(page, ensure_ascii=False)
+    assert "9725000000" not in blob and "0500000" not in blob, "no number in the list"
 
 
 # ---------------------------------------------------------------- review fixes (docs/changes/TENANTS-RESIDENTS-2690.md "Review fixes")

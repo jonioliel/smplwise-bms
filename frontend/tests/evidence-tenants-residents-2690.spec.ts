@@ -189,6 +189,7 @@ const isNarrow = (page: Page) => (page.viewportSize()?.width ?? 1440) < 1100;
 
 /** Nothing in the screen scrolls: not the document, not the screen, not a panel (a long list in `scroll` mode scrolls inside its own `.scrollable` only). */
 async function noScroll(page: Page) {
+  await settle(page); // a closing menu or a moving pill is not the layout: measure once the animations have ended
   const r = await scr(page).evaluate((host) => {
     const root = host.shadowRoot!;
     const over = (el: Element) => (el as HTMLElement).scrollHeight > (el as HTMLElement).clientHeight + 1 || (el as HTMLElement).scrollWidth > (el as HTMLElement).clientWidth + 1;
