@@ -835,3 +835,65 @@ def test_the_number_search_hooks_for_the_residents_list(w):
     spec = {s["key"]: s for s in doc["schema"]}["privacy.phone_search_per_minute"]
     assert doc["values"]["privacy.phone_search_per_minute"] == 10 and spec["who"] == "sys" and not spec["per_building"]
     assert (spec["min"], spec["max"]) == (1, 60)
+
+
+def test_the_gate_prefix_refuses_a_reserved_name_and_the_tickets_prefix(w):
+    """Asked by the gate's review (its L4): the residents' page prefix is refused when it is saved if it is a name the tickets listener
+    or another route of the same address keeps, or if it is the tickets prefix - the gate would answer nothing there. The refusal names
+    the reason, in Hebrew and in English; the stored value stays."""
+    from smplwise.services.tenants import text
+
+    def put(name: str, lang: str = "he"):
+        assert w["c"].put(f"{API}/me/prefs", json={"ui.lang": lang}).status_code == 200  # the answer's language is the user's
+        body = {"revision": settings_doc(w)["revision"], "switches": {"gate_prefix": name}}
+        return w["c"].put(f"{API}/tenants/settings", json=body)
+
+    put_settings(w, {"switches": {"gate_prefix": "dayarim"}})
+    for name, code in (("admin", "reserved"), ("healthz", "reserved"), ("hassio", "reserved"), ("well-known", "reserved"),
+                       ("support", "tickets")):
+        r = put(name)
+        assert r.status_code == 422, (name, r.text)
+        assert r.json()["details"]["problems"] == [{"field": "switch.gate_prefix", "code": code}], (name, r.json())
+        assert r.json()["user_message"] == text.TEXTS[f"gate_prefix_{code}"][0], (name, r.json())
+        en = put(name, "en")
+        assert en.status_code == 422 and en.json()["user_message"] == text.TEXTS[f"gate_prefix_{code}"][1], (name, en.json())
+    assert put("ab_c").json()["details"]["problems"] == [{"field": "switch.gate_prefix", "code": "invalid"}]
+    assert settings_doc(w)["switches"]["gate_prefix"] == "dayarim"
+    with w["db"].connection() as conn:  # the tickets prefix moves: the old default is free, the new one is taken
+        conn.execute("INSERT INTO settings(key, value) VALUES ('tickets.settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                     (json.dumps({"public": {"path_prefix": "lobby"}}),))
+    assert put("lobby").json()["details"]["problems"] == [{"field": "switch.gate_prefix", "code": "tickets"}]
+    assert put_settings(w, {"switches": {"gate_prefix": "support"}})["switches"]["gate_prefix"] == "support"
+
+
+def test_a_change_under_the_configure_permission_asks_the_step_up_when_it_is_on(w, monkeypatch):
+    """`tenants.configure` is one of the step-up's settings permissions: while the administrator has step-up on, a write that needs it
+    (here a management setting; a building link's replacement in row LINK is the same permission) asks a fresh proof and changes
+    nothing; with step-up off (the default) it asks nothing."""
+    from smplwise.services import step_up
+
+    assert "tenants.configure" in step_up.GATED_PERMISSIONS
+    before = settings_doc(w)
+    monkeypatch.setattr(step_up, "not_applicable", lambda *args, **kwargs: None)
+    monkeypatch.setattr(step_up, "session_key", lambda request, principal: "tenants-test-session")
+    r = w["c"].put(f"{API}/tenants/settings", json={"revision": before["revision"], "values": {"pairing.approval": True}})
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required", r.text
+    assert r.json()["details"]["action"] == "tenants.configure", r.json()
+    assert settings_doc(w)["values"]["pairing.approval"] is False and settings_doc(w)["revision"] == before["revision"]
+    monkeypatch.setattr(step_up, "not_applicable", lambda *args, **kwargs: "off")
+    assert put_settings(w, {"values": {"pairing.approval": True}})["values"]["pairing.approval"] is True
+
+
+def test_every_setting_has_its_screen_text_in_hebrew_and_english():
+    """The settings page shows a key by its text `k.<key>` and a choice by `c.<key>.<value>` (the raw key otherwise). Every key of the
+    schema has both packs' texts - also the three keys row WA adds at the merge (pairing codes an hour and a day on the whole system,
+    the ceiling of all residents' WhatsApp), so the page never shows a raw key when they arrive."""
+    from smplwise.services.tenants import settings_doc as sd
+
+    root = Path(__file__).resolve().parents[3] / "frontend/src/i18n"
+    packs = {lang: set(re.findall(r"^\s*'([^']+)':", (root / rel).read_text(encoding="utf-8"), re.M))
+             for lang, rel in (("he", "tenants-screens.ts"), ("en", "lang/en/i18n/tenants-screens.ts"))}
+    keys = set(sd.SCHEMA) | {"pairing.code_allowance_hour", "pairing.code_allowance_day", "messages.whatsapp_ceiling_pct"}
+    wanted = {f"k.{k}" for k in keys} | {f"c.{k}.{c}" for k, s in sd.SCHEMA.items() if s.kind == "choice" for c in s.choices}
+    for lang, have in packs.items():
+        assert sorted(wanted - have) == [], lang
