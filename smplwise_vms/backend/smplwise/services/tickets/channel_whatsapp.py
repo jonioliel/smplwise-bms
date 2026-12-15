@@ -180,8 +180,11 @@ class WhatsAppChannel:
     key = "whatsapp"
 
     def __init__(self, transport: ServiceTransport, accounts: AccountStates, *, use_buttons: Callable[[], bool] = lambda: False,
-                 timeout: float = TIMEOUT_S) -> None:
+                 timeout: float = TIMEOUT_S, recipient_policy: bool = True) -> None:
         self._transport = transport
+        # TENANTS-WA-2690: False only for a use whose basis is its own consent record (services/tenants/wa.py: a resident card and
+        # its consent, CR-TENANTS-2690 section 9) - the installation's allow-list of handlers and providers is not consulted for it
+        self._recipient_policy = recipient_policy
         self._accounts = accounts
         self._use_buttons = use_buttons
         self._timeout = timeout
@@ -238,7 +241,7 @@ class WhatsAppChannel:
             log.info("whatsapp send outbox=%s outcome=%s code=%s", msg.outbox_id, result.outcome, result.outcome_code)
             return result
         assert service in ALLOWED_SERVICES
-        guard = _recipient_guard
+        guard = _recipient_guard if self._recipient_policy else None
         if guard is not None:
             blocked = guard(data["target"], msg.outbox_id, msg.purpose)
             if blocked:

@@ -210,9 +210,9 @@ class DbSendLedger:
             yield ma.SqliteSendLedger(conn)
 
     def times(self, *, since: dt.datetime, account_key: str | None = None, recipient_key: str | None = None,
-              kinds: Iterable[str] | None = None) -> list[dt.datetime]:
+              kinds: Iterable[str] | None = None, use_keys: Iterable[str] | None = None) -> list[dt.datetime]:
         with self._db.connection(mode="read", label="messaging.ledger") as conn:
-            return ma.SqliteSendLedger(conn).times(since=since, account_key=account_key, recipient_key=recipient_key, kinds=kinds)
+            return ma.SqliteSendLedger(conn).times(since=since, account_key=account_key, recipient_key=recipient_key, kinds=kinds, use_keys=use_keys)
 
     def last_at(self, account_key: str) -> dt.datetime | None:
         with self._db.connection(mode="read", label="messaging.ledger") as conn:
@@ -273,6 +273,12 @@ def test_send_enabled() -> bool:
 def _label(conn: sqlite3.Connection, spec: ma.UseSpec) -> str:
     fn = _LABELS.get(spec.module)
     return fn(conn, spec.label_he) if fn else spec.label_he
+
+
+def exempt_uses(conn: sqlite3.Connection) -> list[dict[str, str]]:
+    """TENANTS-WA-2690: the active uses the installation's recipient allow-list does not apply to (`UseSpec.allow_list = False`) -
+    Settings > messaging channel names them beside the list."""
+    return [{"key": s.key, "module": s.module, "label": _label(conn, s)} for s in registry(conn).all() if not s.allow_list and s.active()]
 
 
 def module_label(conn: sqlite3.Connection, module: str) -> str:
@@ -356,8 +362,8 @@ def view(conn: sqlite3.Connection, *, can_manage: bool, now: dt.datetime | None 
         if v and spec is not None and spec.active():
             mapped_uses.setdefault(v, []).append(k)
     for s in active:
-        if s.inherits and not doc.uses.get(s.key):
-            parent = doc.uses.get(s.inherits)
+        if (s.inherits or s.fallbacks) and not doc.uses.get(s.key):
+            parent = ma.resolve_key(doc, reg, s.key)  # TENANTS-WA-2690: a fallback use shows on the account it resolves to, too
             if parent:
                 mapped_uses.setdefault(parent, []).append(s.key)
 
@@ -387,9 +393,11 @@ def view(conn: sqlite3.Connection, *, can_manage: bool, now: dt.datetime | None 
 
     uses = []
     for s in active:
+        # TENANTS-WA-2690: an unmapped use with fallbacks reads "same as <the use whose number it takes now>"
+        follows = s.inherits or next((f for f in s.fallbacks if doc.uses.get(f)), None)
         row: dict[str, Any] = {
-            "key": s.key, "module": s.module, "label": _label(conn, s), "inherits": s.inherits,
-            "inherits_label": _label(conn, reg.get(s.inherits)) if s.inherits and reg.get(s.inherits) else None,
+            "key": s.key, "module": s.module, "label": _label(conn, s), "inherits": follows,
+            "inherits_label": _label(conn, reg.get(follows)) if follows and reg.get(follows) else None,
             "per_department": s.per_department, "required": s.required, "value": doc.uses.get(s.key),
             "resolved": ma.resolve_key(doc, reg, s.key), "queued": queued(conn, s.key, None),
         }

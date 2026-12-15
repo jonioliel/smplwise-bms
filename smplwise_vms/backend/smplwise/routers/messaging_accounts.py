@@ -283,7 +283,8 @@ class SelfWindowBody(BaseModel):
 
 
 def _policy_view(conn: sqlite3.Connection, can_manage: bool) -> dict[str, Any]:
-    return wa_policy.view(wa_policy.load(conn), dt.datetime.now(dt.timezone.utc), can_manage)
+    # TENANTS-WA-2690: `exempt_uses` - the uses whose basis is their own consent record (the list does not apply to them)
+    return {**wa_policy.view(wa_policy.load(conn), dt.datetime.now(dt.timezone.utc), can_manage), "exempt_uses": mr.exempt_uses(conn)}
 
 
 def _policy_audit(conn: sqlite3.Connection, principal: Principal, request: Request, what: str, **details: Any) -> None:

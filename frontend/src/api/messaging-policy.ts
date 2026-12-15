@@ -17,6 +17,8 @@ export interface PolicyView {
   max_entries: number;
   allow: PolicyEntry[];
   self_messages: { active: boolean; until: string | null; minutes_default: number; minutes_range: [number, number] };
+  /** TENANTS-WA-2690: the uses the list does not apply to (the residents' messages and codes, while that module is on) */
+  exempt_uses?: { key: string; module: string; label: string }[];
 }
 interface PolicyAdd { phone: string; label: string; role: PolicyRole }
 
