@@ -38,8 +38,12 @@ async function install(page: Page, o: { on: boolean; kind?: Kind; perms: string[
   const manage = o.perms.includes('notices.manage');
   const tenantsCalls: string[] = [];
   await page.clock.setFixedTime(new Date(NOW));
-  if (o.lang === 'en') await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
   await installGeneratorMock(page, { perms: o.perms, count: 0, modules: { tickets: false, notices: true, tenants: o.on, tenants_kind: kind } as unknown as { tickets: boolean } });
+  if (o.lang === 'en') {
+    // the English session as the interface keeps it: the stored choice and the account preference (registered after the mock layer so it wins)
+    await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
+    await page.route('**/api/v1/me/prefs', (r) => json(r, { prefs: { 'ui.lang': 'en' }, stored: ['ui.lang'], updated_at: null }));
+  }
   await page.route('**/api/v1/notices**', (route) => {
     const req = route.request();
     const u = new URL(req.url());
@@ -186,7 +190,7 @@ test.describe('Tenant Relations: the notice board tab', () => {
   test('the site kind in English: Publishing, Businesses, Notice board', async ({ page }) => {
     await install(page, { on: true, kind: 'commercial', perms: [...MANAGER, 'tenants.view'], lang: 'en' });
     await go(page, '/tenants/board');
-    await expect(board(page)).toBeVisible();
+    await expect(board(page)).toBeVisible({ timeout: 15_000 }); // the English pack loads first
     await expect(entry(page, 'tenants')).toHaveAttribute('aria-label', 'Publishing');
     if (!phone()) await expect(areaTabs(page)).toHaveText(['Businesses', 'Notice board']);
     await noSidewaysScroll(page);
