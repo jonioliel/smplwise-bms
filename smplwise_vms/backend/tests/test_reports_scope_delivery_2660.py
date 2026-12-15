@@ -109,7 +109,8 @@ def test_the_scheduled_month_gives_each_recipient_his_own_view(w, box, models, m
     enable(w, email_users=["dev-dana"])
     _cert_module(monkeypatch, _good)
     assert _cert_on(w).status_code == 200
-    dl.process(w["db"], SEND, settings=w["settings"])
+    for _ in range(3):  # one pass makes one heavy step (re-review M2): her own model is rendered by the next pass
+        dl.process(w["db"], SEND, settings=w["settings"])
     by_to = {m.to: m for m in box}
     assert set(by_to) == {*NOTIFY, "dana@example.com"}, [m.to for m in box]
     for to in NOTIFY:
