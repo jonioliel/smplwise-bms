@@ -1,37 +1,37 @@
 # REPORT-UPTIME-2650 - the monthly report counts a recorder's outage for its cameras
 
-Branch `pilot/REPORT-UPTIME-2650` from `release/2641-all` (`b7f874d92`). Not merged. No migration, no new setting, no new screen.
+Branch `pilot/REPORT-UPTIME-2650` from `release/2641-all` (`b7f874d92`). Not merged. No migration, no new user setting (one internal marker
+row in `settings`, written once at start-up: section 2.2), no new screen.
 It should be installed before 1 January, when the December reports go out.
 
-## State and next step (15.12, interim: R1-1 and R1-2 of the review are in the code, the runner proof is running)
+## State and next step (15.12, code complete, proven on the runner)
 
-The runner job `~/work/REPORT-UPTIME-2650-out/jc.sh` (red first, then backend, static, build, unit, browser, the PDF) runs on the pushed head;
-its results go into section 3 when it ends. Until then the table below is the state of 14.12.
+**Stands, pushed:** sections 1-2 (a recorder's outage counts for its cameras), 2.1 (the faults section reads the same outages; "the whole
+month" only when it was measured) and 2.2 (the independent review of 15.12: R1-2, the camera-only line with the recorder alerts off; R1-1, the
+lead's decision, quiet notices and short silences of before 2.64.1 stay on the recorder's row, with the marker of the upgrade). R1-3 is one
+line in section 4; R1-4 to R1-6 are listed there as later rows. The proof ran on code commit `48f2a1d9e`; the commit after it adds this note and
+the pictures only.
 
-## State of 14.12 (kept until the 15.12 proof is in)
-
-**Stands, pushed, code complete:** sections 1-2 (a recorder's outage counts for its cameras) and section 2.1 (the faults section reads the same
-outages through one function; the preview says "the whole month" only when it was measured).
-
-| What was run | Result |
+| What was run (15.12, runner, `slotb.sh`, own worktree, since removed) | Result |
 |---|---|
-| sections 1-2, commit `eb8588788`: backend 20 files, unit, browser on three sizes, static checks, PDF | green on the runner, table in section 3 |
-| section 2.1, red first: the 8 new or changed backend tests on the code before it | PC: 6 failed, 2 passed (those two cases were right already) |
-| section 2.1, commit `95f749789`: `test_report_uptime_2650.py` | PC: 24 passed |
-| `test_monthly_report_email_2650.py` | PC: 27 passed, 1 skipped |
-| `test_insight215_report.py` | PC: 12 passed, 2 failed: the PDF child has no fpdf2 on this PC (known, passed on the runner at `eb8588788`) |
+| red, backend: `test_report_uptime_2650.py` (41) and `test_routers_table_2440.py::test_after_migrate_order` on the code before (`777e79a1e`) | 19 failed (the 17 new tests, the extended test that compares the preview's words, the start-up order), 23 passed (the older ones) |
+| red, browser: the two new tests of `evidence-insights.spec.ts` on the released UI build (2.64.1), desktop, tablet, phone | 6 failed of 6 |
+| backend, 22 files (the 20 of this row + `test_routers_table_2440.py`, `test_onboarding_2530.py`), `SW_WIRE_STRICT=1` | 1448 passed |
+| wire types, design and response-model ratchets, ruff | no difference; no count above the baseline (892 = 892); all checks passed |
+| tsc (app, tests), eslint `src`, English catalogue ratchet, build, bundle budget | exit 0 each; ratchet: hard-coded 0 -> 0, nothing to commit; the build of the two preview additions of 2.1 and of 2.2 passed |
+| unit: insights, i18n, rows, delivery, menu labels | 142 passed, 4 skipped (picture tests) |
+| `evidence-insights.spec.ts` + `evidence-insights-polish-2331.spec.ts` on the new build; desktop, tablet, phone | 126 passed, 12 skipped (picture tests) |
+| the PDF of invented data by the product's own path (`building_report.build` -> `building_report_pdf.render`), Hebrew and English: rows of before the upgrade (main engine and fallback), recorder alerts off (main engine) | 6 PDFs, 10 pages, every page looked at: the note line, the cameras spared, the recorder rows kept, the camera-only line |
 
-**NOT_RUN for section 2.1:** everything on the runner (backend 20 files, tsc, eslint, build, unit, browser) and the new browser test in any form, red or
-green. So the frontend part of 2.1 is not compiled or tested yet; do not merge it before that.
+PC, before the runner: the new tests red on the code before (first failure `KeyError: 'up_all_full_cameras'`, stopped there with `-x`); after the
+code, the new tests 22 passed and 1 failed - a mistake in the test (two minutes of a month round to 100 % and are not in "lowest"; the test now
+reads the total), product code not touched for it. The runner run above is the final one.
 
-**Next step.** One job for all of it waits in the runner's slot queue and runs by itself: first the new browser test on the released UI (must fail,
-`red.txt`), then the rest (must pass). Read it:
+**NOT_RUN:** a release gate on this branch, a real site's data or a real upgrade (the marker was tested with synthetic safety copies and settings),
+the add-on, a real mailbox or WhatsApp message, `eslint` of the spec file (the eslint config ignores `tests/`), pixel baselines (none of this
+row's pictures is a baseline; the picture tests are skipped in these lanes).
 
-    bash C:/cloude/smplwisebms/private/handoff-package/scripts-2026-12-14/r.sh 'cd ~/work/REPORT-UPTIME-2650-out; ls jb.done; tail -n 4 red.txt be.txt unit.txt evid.txt; grep -E "^==|^exit" static-be.txt static-fe.txt'
-
-No `jb.done` and nothing queued: start it again in `~/work` with `setsid nohup ./slotb.sh bash REPORT-UPTIME-2650-out/ja.sh > /dev/null 2>&1 &`. Green: put the numbers
-into section 3, remove this section, then remove the runner's worktree `~/work/REPORT-UPTIME-2650` (first the link `frontend/node_modules`, with `rm`) and
-`~/work/REPORT-UPTIME-2650-out`.
+**Next step:** the lead merges it into the version before 1 January (2.65, or alone as 2.64.2). Nothing of this row is left on the runner.
 
 ## 1. The fault
 
@@ -77,6 +77,36 @@ Two more faults in the same numbers:
   and writes the day the measurement began as the PDF does (12.09.2026; it was day, month and hour). The test that compares the two packs covers
   these sentences too.
 
+### 2.2 Added after the independent review of 15.12 (`private/review/REVIEW_REPORT_ROWS_2026-12-15.md`, row 1)
+
+- **R1-2, the recorder alerts off.** There is no recorder row then (by design), so "Every camera and recorder was available for the whole month"
+  stood two lines above the note that says the recorders' outages may be missing. With `wait_min.recorder` None the line now speaks of the
+  cameras only ("Every camera was available for the whole month." / "... since the measurement began, {d}."), the same switch `up_note` makes:
+  `all_up_text` (PDF), the fallback PDF, which now prints that line as the main PDF does (it had no such line), and the preview
+  (`upAllFullCameras`, `upAllFullCamerasFrom`). The e-mail and the WhatsApp summary say "camera availability" only, as before; a test holds it.
+- **R1-1, rows of the versions before 2.64.1 (the lead's decision of 15.12: the kinder reading).** A recorder's row (`recorder.unreachable` or the
+  first recorder's `nvr.offline`) that BEGAN before the site ran the recorder alerts of 2.64.1 and is a quiet notice (severity `info`: those
+  versions took the video to play, and nobody checked it) or a silence shorter than 5 minutes (`OLD_SHORT_S`; they announced silences of two to
+  four minutes of recorders that worked) takes nothing from the cameras. The recorder's own row, the faults section and the count "Outages" keep
+  it, as before this row. A row is judged by its start: a quiet notice that began before the upgrade and lasted past it is left out whole; one
+  that rose above `info` later counts (its severity never goes down). In a month in which such a row was left out, one note line under the
+  table says so, with the day of the upgrade: "Before the system update on 15.09.2026, information notices about recorders and recorder breaks
+  shorter than 5 minutes were counted for the recorder only, not for its cameras." (PDF, fallback, preview: `old_note`, `upOldNote`). The
+  model carries `spared` (how many such rows touched the cameras' recorders in the month) and `upgrade_at`.
+- **When the site was upgraded.** The database keeps no reliable record of it: the settings have no time (`app.version` is a bare value),
+  `update_runs` knows only the updates started inside Arx, 2.64.1 added no migration (so no `schema_migrations.applied_at`), and no audit row
+  is written at a start. So a marker is stored once at start-up (`report.uptime.upgrade` = `{at, version, how}`, never overwritten), by
+  `startup_steps.mark_uptime_rules`, which runs BEFORE `record_version` while `app.version` still names the previous start's version
+  (`building_report_extra.mark_upgrade`):
+  - previous version older than 2.64.1, or none stored: this start is the moment (`how: start`) - exact for a site that goes from 2.64.0 or
+    older straight to this version;
+  - previous version 2.64.1 or newer (the site ran 2.64.1 before this version, which brings the marker): the latest pre-upgrade safety copy
+    of an upgrade into 2.64.1 or newer (`backup.pre_upgrade` writes it at the first start of a new version with the note
+    "before upgrade <old> -> <new>", and keeps five; `how: backup`), else the recording proof's first check under 2.64.1
+    (`recording_proof.first_check`, only while the proof is on; `how: proof`), else this start. A later moment errs on the kind side: a short
+    silence told by 2.64.1 in between is taken for an old one (2.64.1's own quiet notices say "the video plays" and are left out anyway).
+  - A developer / test backend (`SW_DEV_USER`) writes no marker, and without a marker nothing is spared (every row counts, as on 14.12).
+
 ## 3. Checks
 
 | Check | Where | Result |
@@ -93,7 +123,9 @@ Two more faults in the same numbers:
 | the PDF by the product's own path, both engines, Hebrew and English | runner | 4 files rendered and looked at |
 
 Pictures (invented data), all looked at: `docs/evidence/REPORT-UPTIME-2650/` - the preview on three widths in both languages, the PDF page and
-the fallback PDF.
+the fallback PDF. Added on 15.12 (section 2.2): `preview-{desktop,tablet,mobile}-old-rows-{he,en}.png` (the note line in the preview),
+`pdf-old-rows-*.png` and `pdf-fallback-old-rows-*.png` (the cameras spared, the recorders' rows kept, the note line; both engines),
+`pdf-recorder-alerts-off-*.png` (the camera-only line). The checks of 15.12 are in the table at the top of this note.
 
 One existing test changed its numbers: `test_the_availability_section_counts_the_offline_alerts_clipped_to_the_month` has a recorder that was
 down for half an hour, and its two cameras now lose that half hour too.
@@ -106,15 +138,29 @@ NOT_RUN: a release gate on this branch, a real site's data, the add-on, a real m
   says so. Counting from the first silence would need the start of the silence to be stored, which it is not.
 - The waiting times in the note are the ones set when the report is made, not those of every day of the month.
 - A camera counts with the recorder it belongs to now. A camera moved to another recorder during the month takes the new one's outages.
-- Versions before 2.64.1 also announced short silences of working recorders (2-4 minutes). Such rows are in the December numbers as minutes.
+- Versions before 2.64.1 also announced short silences of working recorders (2-4 minutes) and quiet notices nobody checked. Begun before the
+  upgrade, such rows stay on the recorder's row and are left out for the cameras (section 2.2); after it they count. A site that goes back to
+  a version older than 2.64.1 after the marker was stored writes old rows after it: they count for the cameras (strict, never flattering).
+- An outage that began as a quiet notice and turned real (the video failed later) counts for the cameras from its first minute: the row keeps
+  one severity and one text, so the report cannot split it (review R1-3). Conservative, never flattering; a fix needs the moment of the
+  escalation stored on the row.
 - "Lowest availability" lists eight devices, as before. A recorder with 16 cameras that was down fills it with its own cameras.
+- Later rows, not in this one (review R1-4 to R1-6): (R1-4) with the recorder alerts off, the first recorder's `nvr.offline` outage still
+  counts for its cameras but no recorder row is printed to say whose outage it was; (R1-5) the note's recorder waiting time reads the policy of
+  `recorder.unreachable` only, not `nvr.offline`'s own delay; (R1-6) a camera moved to another recorder in mid-month takes the new recorder's
+  whole month (above).
 
 ## 5. Open questions (the recommendation first; it is what was built)
 
-1. **Quiet notices of versions before 2.64.1 (December has both kinds).** (a) count them for the cameras: the report never claims 100 % for a
-   time nobody checked. (b) leave them out: kinder numbers for December, not proven.
+1. **Quiet notices of versions before 2.64.1 (December has both kinds).** Decided by the lead on 15.12: (b) leave them out for the cameras, with
+   the short silences, from the moment of the upgrade; one note line says so. Built (section 2.2).
 2. **Eight cameras of one recorder in "Lowest availability".** (a) leave it as it is for December. (b) later: one line per recorder ("16 cameras
    of recorder B") and the list for cameras with faults of their own.
+3. **The moment of the upgrade for a site that already runs 2.64.1** (the lab, any site upgraded before this version). (a) as built: its
+   pre-upgrade safety copy, else the recording proof's first check, else the first start of this version - a later moment only spares a few
+   short 2.64.1 rows more. (b) always the first start of this version: simpler, less exact.
+4. **The section's title "Camera and recorder availability" while the recorder alerts are off.** (a) keep it: the note under the table says
+   the recorders are not measured. (b) a camera-only title in that case (two more catalogue lines, the PDF, the preview and the contents page).
 
 ## 6. Found on the way, not changed
 
@@ -134,9 +180,18 @@ here: other rows own those files.
 ## 7. For the lead
 
 Registry, `management/tasks.json`: `REPORT-UPTIME-2650` - "Monthly report: a recorder's outage counts for its cameras; nvr.offline and
-superseded rows are one outage; the note names the waiting times that are set". `management/test_catalog.json`:
-`smplwise_vms/backend/tests/test_report_uptime_2650.py` (24 tests) and `frontend/tests/evidence-insights.spec.ts` (two tests added).
+superseded rows are one outage; the note names the waiting times that are set; quiet notices and short silences of before 2.64.1 stay on the
+recorder's row; camera-only line with the recorder alerts off". `management/test_catalog.json`:
+`smplwise_vms/backend/tests/test_report_uptime_2650.py` (41 tests), `frontend/tests/evidence-insights.spec.ts` (four tests added by this
+row), `smplwise_vms/backend/tests/test_routers_table_2440.py` (the start-up order now names `mark_uptime_rules`).
 
-Changelog, Hebrew: "בדוח המבנה החודשי: כשמקליט לא היה זמין, גם המצלמות שלו נספרות כלא זמינות (עד עכשיו הן הופיעו עם 100%). ההפסקה עצמה נספרת פעם אחת, וההערה מתחת לטבלה מציינת
-את זמני ההמתנה שמוגדרים באתר." English: "Monthly building report: while a recorder was unavailable its cameras count as unavailable too (until now they were shown at
-100%). The outage itself is counted once, and the note under the table gives the waiting times set at the site."
+Changelog, Hebrew: "בדוח המבנה החודשי: כשמקליט לא היה זמין, גם המצלמות שלו נספרות כלא זמינות (עד עכשיו הן הופיעו עם 100%). ההפסקה עצמה
+נספרת פעם אחת, וההערה מתחת לטבלה מציינת את זמני ההמתנה שמוגדרים באתר. התראות מידע על מקליטים והפסקות מקליט של פחות מ־5 דקות שהתחילו לפני
+שהאתר עבר לגרסה 2.64.1 ומעלה לא נספרות למצלמות (הן נשארות בשורת המקליט). לכן בדוח של דצמבר ההתראות השקטות הישנות לא מורידות את זמינות
+המצלמות, ושורה בדוח אומרת זאת. כשהתראות הניתוק של המקליטים כבויות, השורה של חודש בלי הפסקות מדברת על המצלמות בלבד."
+
+English: "Monthly building report: while a recorder was unavailable its cameras count as unavailable too (until now they were shown at 100%).
+The outage itself is counted once, and the note under the table gives the waiting times set at the site. Information notices about recorders
+and recorder breaks shorter than 5 minutes that began before the site moved to version 2.64.1 or later are not counted for the cameras (they
+stay on the recorder's row). So in the December report the old quiet notices do not lower the cameras' availability, and a line in the report
+says so. With the recorder disconnection alerts off, the line of a month without an outage speaks of the cameras only."
