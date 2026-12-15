@@ -18199,5 +18199,21 @@
     "test_ids": [
       "AT-RELEASE-2641-ALL-1"
     ]
+  },
+  {
+    "id": "R-REPORT-UPTIME-2650-1",
+    "title": "Monthly report: a recorder's outage counts for its cameras; nvr.offline and superseded rows are one outage; the note names the waiting times that are set; quiet notices and short silences of before 2.64.1 stay on the recorder's row; camera-only line with the recorder alerts off",
+    "statement": "Monthly report: a recorder's outage counts for its cameras; nvr.offline and superseded rows are one outage; the note names the waiting times that are set; quiet notices and short silences of before 2.64.1 stay on the recorder's row; camera-only line with the recorder alerts off. A start-up marker records when the site first ran this rule set (kept across a restore); the all-available line appears only in a month without any outage. No migration, no new route. Change note docs/changes/REPORT-UPTIME-2650.md.",
+    "task_ids": [
+      "REPORT-UPTIME-2650"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-REPORT-UPTIME-2650-1"
+    ]
   }
 ]

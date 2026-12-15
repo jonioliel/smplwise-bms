@@ -28126,5 +28126,30 @@
     "environment": "release gate, Linux runner",
     "evidence": "docs/changes/RELEASE-2641-ALL.md section 10; tag v2.64.1",
     "executed_at": "2026-12-14"
+  },
+  {
+    "id": "AT-REPORT-UPTIME-2650-1",
+    "requirement_ids": [
+      "R-REPORT-UPTIME-2650-1"
+    ],
+    "task_ids": [
+      "REPORT-UPTIME-2650"
+    ],
+    "title": "Monthly report: a recorder's outage counts for its cameras; nvr.offline and superseded rows are one outage; the note names the waiting times that are set; quiet notices and short silences of before 2.64.1 stay on the recorder's row; camera-only line with the recorder alerts off",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Monthly report: a recorder's outage counts for its cameras; nvr.offline and superseded rows are one outage; the note names the waiting times that are set; quiet notices and short silences of before 2.64.1 stay on the recorder's row; camera-only line with the recorder alerts off. A start-up marker records when the site first ran this rule set (kept across a restore); the all-available line appears only in a month without any outage. No migration, no new route. Change note docs/changes/REPORT-UPTIME-2650.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the 2.65 gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

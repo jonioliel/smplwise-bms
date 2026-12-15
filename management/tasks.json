@@ -40509,5 +40509,46 @@
     "owner": null,
     "commit": "b7f874d92",
     "actual_cost_usd": null
+  },
+  {
+    "id": "REPORT-UPTIME-2650",
+    "title": "Monthly report: a recorder's outage counts for its cameras; nvr.offline and superseded rows are one outage; the note names the waiting times that are set; quiet notices and short silences of before 2.64.1 stay on the recorder's row; camera-only line with the recorder alerts off",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [
+      "PROOF-FIX-2641"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Monthly report: a recorder's outage counts for its cameras; nvr.offline and superseded rows are one outage; the note names the waiting times that are set; quiet notices and short silences of before 2.64.1 stay on the recorder's row; camera-only line with the recorder alerts off. A start-up marker records when the site first ran this rule set (kept across a restore); the all-available line appears only in a month without any outage. No migration, no new route. Change note docs/changes/REPORT-UPTIME-2650.md."
+    ],
+    "requirement_ids": [
+      "R-REPORT-UPTIME-2650-1"
+    ],
+    "test_ids": [
+      "AT-REPORT-UPTIME-2650-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/REPORT-UPTIME-2650, change note docs/changes/REPORT-UPTIME-2650.md, tests/test_report_uptime_2650.py (54 tests), evidence-insights.spec.ts (5 tests added), test_routers_table_2440.py start-up order"
+    ],
+    "evidence": [
+      "Runner 2026-12-15 at 91f31f4cb (change note sections 2.2-2.3): red first (13 new backend tests, 3 browser); 22 backend files 1461 passed (SW_WIRE_STRICT=1), 12 backup/restore files 136 passed, unit 142 passed, evidence-insights 129 passed on three projects, tsc/eslint/build/budget exit 0; 6 PDFs rendered from invented data and read. Real site data, a real upgrade or restore and the release gate NOT_RUN. Reviewed twice 15.12 (private reviews), no blocker; F1-F4 fixed.",
+      "2026-12-15 (RELEASE-2650-ALL): merged into the 2.65 train (head 6b2f47908)."
+    ],
+    "owner": null,
+    "commit": "6b2f47908",
+    "actual_cost_usd": null
   }
 ]

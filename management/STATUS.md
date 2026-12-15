@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-14T21:20:40.664951+00:00
+Generated: 2026-12-15T10:20:02.507598+00:00
 
-Tasks: 957 | Requirements: 1073 | Tests: 1090 | Screens: 32
+Tasks: 958 | Requirements: 1074 | Tests: 1091 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 542
 - IN_PROGRESS: 8
-- REVIEW: 371
+- REVIEW: 372
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 862
+- V1: 863
 - V2: 29
 - V3: 3
 
@@ -1012,3 +1012,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RECORDER-DOWN-2641](tasks/RECORDER-DOWN-2641.md) | V1 | REVIEW | A recorder that is down is said to be down, by name: one verdict, checked live video, one alert, cameras not left online | — |
 | [PROOF-FIX-2641](tasks/PROOF-FIX-2641.md) | V1 | REVIEW | Recording proof: the strict check for cameras that record around the clock, one alert per cause, the first night, still filling | RECORDING-PROOF-2640, RECORDING-CERT-2650 |
 | [RELEASE-2641-ALL](tasks/RELEASE-2641-ALL.md) | V1 | DONE | RELEASE-2641-ALL - the 2.64.1 release (2.64.0 plus ALARM-FOLLOWUPS, REPORTS-FLAKES, HANDOVER-FIX, KIOSK-WALL, RECORDER-DOWN, PROOF-FIX) | — |
+| [REPORT-UPTIME-2650](tasks/REPORT-UPTIME-2650.md) | V1 | REVIEW | Monthly report: a recorder's outage counts for its cameras; nvr.offline and superseded rows are one outage; the note names the waiting times that are set; quiet notices and short silences of before 2.64.1 stay on the recorder's row; camera-only line with the recorder alerts off | PROOF-FIX-2641 |
