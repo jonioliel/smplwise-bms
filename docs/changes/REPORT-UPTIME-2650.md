@@ -7,10 +7,27 @@ It should be installed before 1 January, when the December reports go out.
 ## State and next step (15.12, code complete, proven on the runner)
 
 **Stands, pushed:** sections 1-2 (a recorder's outage counts for its cameras), 2.1 (the faults section reads the same outages; "the whole
-month" only when it was measured) and 2.2 (the independent review of 15.12: R1-2, the camera-only line with the recorder alerts off; R1-1, the
-lead's decision, quiet notices and short silences of before 2.64.1 stay on the recorder's row, with the marker of the upgrade). R1-3 is one
-line in section 4; R1-4 to R1-6 are listed there as later rows. The proof ran on code commit `48f2a1d9e`; the commit after it adds this note and
-the pictures only.
+month" only when it was measured), 2.2 (the independent review of 15.12: R1-2, the camera-only line with the recorder alerts off; R1-1, the
+lead's decision, quiet notices and short silences of before 2.64.1 stay on the recorder's row, with the marker of the upgrade) and 2.3 (the
+review of that delta: F1, F2a, F3, F4 fixed; F2b kept and said in the release note). R1-3 is one line in section 4; R1-4 to R1-6, F5 and F6
+are listed there as later rows.
+
+The fixes of 2.3 (code commit `91f31f4cb`), runner, `slotb.sh`, own worktree, since removed:
+
+| What was run (15.12, after the review of the delta) | Result |
+|---|---|
+| red, backend: `test_report_uptime_2650.py` (54) on the code before (`dba3573f9`) | 13 failed (the 13 new tests: restore x2, F2a x2, F3 x3, F4 x6), 41 passed |
+| red, browser: the new F4 test on a build of the preview before the fix (`dba3573f9`'s `report-preview.ts`), desktop, tablet, phone | 3 failed of 3, each at the line written for it (the line stood beside "Outages 1": count 1, expected 0) |
+| backend, the 22 files of this row (as below), `SW_WIRE_STRICT=1` | 1461 passed |
+| backend, the 12 backup and restore files (`test_backup*.py`, `test_secfix_restore_*_2520.py`, `test_secfix_daily_backup_2520.py`, `test_harden271_backup_keys.py`, `test_bkpfix_295.py`, `test_core_reliability_2540_backup.py`, `test_safe2_backup_cards.py`) | 136 passed |
+| wire types, design and response-model ratchets, ruff | no difference; no count above the baseline (892 = 892); all checks passed |
+| tsc (app, tests), eslint `src`, English catalogue ratchet, build, bundle budget | exit 0 each |
+| unit: insights, i18n, rows, delivery, menu labels | 142 passed, 4 skipped (picture tests) |
+| `evidence-insights.spec.ts` + `evidence-insights-polish-2331.spec.ts` on the new build; desktop, tablet, phone | 129 passed, 12 skipped (picture tests) |
+| the PDF of invented data (same two cases as below), both engines, both languages | 6 PDFs, 10 pages, same numbers as before (no case has a quiet `nvr.offline` row or a short outage alone); two pages looked at again |
+
+PC first: the 13 new tests red on the code before (each at the assertion it was written for); after the fix the tests of sections 5 and 6, 19
+passed. The earlier proof of 2.2 (code commit `48f2a1d9e`):
 
 | What was run (15.12, runner, `slotb.sh`, own worktree, since removed) | Result |
 |---|---|
@@ -28,7 +45,8 @@ code, the new tests 22 passed and 1 failed - a mistake in the test (two minutes 
 reads the total), product code not touched for it. The runner run above is the final one.
 
 **NOT_RUN:** a release gate on this branch, a real site's data or a real upgrade (the marker was tested with synthetic safety copies and settings),
-the add-on, a real mailbox or WhatsApp message, `eslint` of the spec file (the eslint config ignores `tests/`), pixel baselines (none of this
+a restore on a real installation (tested with archives the product's own `backup.create` wrote in a scratch data folder), a walk 2.65 -> older
+-> 2.65 (the marker stays: `mark_upgrade` returns when a readable one is there, tested), the add-on, a real mailbox or WhatsApp message, `eslint` of the spec file (the eslint config ignores `tests/`), pixel baselines (none of this
 row's pictures is a baseline; the picture tests are skipped in these lanes).
 
 **Next step:** the lead merges it into the version before 1 January (2.65, or alone as 2.64.2). Nothing of this row is left on the runner.
