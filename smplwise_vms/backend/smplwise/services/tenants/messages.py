@@ -1,4 +1,4 @@
-"""TENANTS-MSG-2690: messages to residents - the store, the send, the withdrawal, the reminder and the resident's feed
+"""TENANTS-MSG-2690: messages to residents - the store, the send, the withdrawal, the reminder (the operator side)
 (CR-TENANTS-2690 sections 5.3, 8.1, 8.2, 13 "Messages"; migration 0252).
 
 * The send writes the message and ONE recipient row per card of the audience at that moment (recipients are fixed: a card added,
@@ -23,9 +23,9 @@
 * Read receipts (`receipts_mode`): names for `tenants.receipts` while the setting is `names_management`; counts for every other reader,
   hidden (`small`) when the audience is under `RECEIPTS_MIN_AUDIENCE` people; nothing while the setting is `none`. The residents' file
   part follows the same rule (read and delivery times only for a names reader).
-* The resident's side (services/tenants/gate_messages.py): only rows of the resident's own live cards, only `sent` messages; the first
-  fetch marks the row delivered (`message.delivered`), "read" marks it read (`message.read`). Activity rows carry ids and closed words,
-  never the text (security document T18).
+* The resident's side is not here: services/tenants/gate_messages.py on the gate service module gate_message_store.py (the gate's
+  import allow-list) - only rows of the resident's own live cards, only `sent` messages; the first fetch marks the row delivered
+  (`message.delivered`), "read" marks it read (`message.read`). Activity rows carry ids and closed words, never the text (T18).
 Nothing here reads, stores or returns a phone number."""
 from __future__ import annotations
 
@@ -54,7 +54,6 @@ RECEIPTS_MIN_AUDIENCE = 3  # below this many people a counts-only reader sees no
 RECEIPT_ACTIONS: frozenset[str] = frozenset({"message.delivered", "message.read"})  # activity rows that are read receipts (row FILE)
 HANDOVER_FAILED = "interrupted"  # the closed reason of a request the interface refused to take
 BOARD_DAYS = (1, 30, 7)  # min, max, default lifetime of the board item
-FEED_PAGE = 50
 WA_STATES: tuple[str, ...] = ("queued", "sent", "refused", "not_sent", "unknown", "undelivered", "cancelled")
 PREFIX = {"reminder": {"he": "תזכורת: ", "en": "Reminder: "}, "urgent": {"he": "דחוף: ", "en": "Urgent: "}}
 
@@ -388,82 +387,6 @@ def _reset() -> None:
 
 
 register_reset(__name__, ("_PENDING", "_HANDOVER"), _reset)
-
-
-# ---------------------------------------------------------------- the resident's side
-
-def feed(conn: sqlite3.Connection, card_ids: list[str], *, before_seq: int | None = None, limit: int = FEED_PAGE) -> list[dict[str, Any]]:
-    """The resident's messages, newest first: one item per message (a number with two cards in the audience sees it once)."""
-    if not card_ids:
-        return []
-    marks = ",".join("?" * len(card_ids))
-    args: list[Any] = list(card_ids)
-    where = ""
-    if before_seq is not None:
-        where = " AND m.rowid < ?"
-        args.append(before_seq)
-    args.append(limit)
-    rows = conn.execute(
-        "SELECT m.id, m.rowid AS seq, m.title, m.body, m.urgency, m.author_kind, m.sent_at, m.building_id, COALESCE(b.name, '') AS building_name, "
-        "MAX(r.read_at) AS read_at, MIN(r.app_seen_at) AS seen_at, MAX(r.reminded_at) AS reminded_at "
-        f"FROM tenant_message_recipients r JOIN tenant_messages m ON m.id = r.message_id LEFT JOIN buildings b ON b.id = m.building_id "
-        f"WHERE r.card_id IN ({marks}) AND m.state = 'sent'{where} GROUP BY m.id ORDER BY m.rowid DESC LIMIT ?", args).fetchall()
-    return [dict(r) for r in rows]
-
-
-def feed_item(r: dict[str, Any]) -> dict[str, Any]:
-    read = r["read_at"] is not None
-    return {"id": r["id"], "title": r["title"], "body": r["body"], "urgent": r["urgency"] == "urgent", "author": r["author_kind"],
-            "building": r["building_name"], "sent_at": r["sent_at"], "read": read, "read_at": r["read_at"],
-            "reminded_at": None if read else r["reminded_at"]}
-
-
-def seq_of(conn: sqlite3.Connection, message_id: str, card_ids: list[str]) -> int | None:
-    """The paging position of a message the resident received (None for any other id: the cursor is judged like any id - T10)."""
-    if not card_ids:
-        return None
-    marks = ",".join("?" * len(card_ids))
-    row = conn.execute(f"SELECT m.rowid FROM tenant_messages m JOIN tenant_message_recipients r ON r.message_id = m.id WHERE m.id = ? "
-                       f"AND m.state = 'sent' AND r.card_id IN ({marks}) LIMIT 1", (message_id, *card_ids)).fetchone()
-    return int(row[0]) if row else None
-
-
-def mark_seen(conn: sqlite3.Connection, message_ids: list[str], card_ids: list[str], actor: activity.Actor) -> int:
-    """First fetch: the rows of these messages and cards become delivered (one `message.delivered` activity row per row)."""
-    if not message_ids or not card_ids:
-        return 0
-    now = now_iso()
-    mm, cm = ",".join("?" * len(message_ids)), ",".join("?" * len(card_ids))
-    rows = conn.execute(f"SELECT id, message_id, card_id, unit_id, building_id FROM tenant_message_recipients WHERE message_id IN ({mm}) "
-                        f"AND card_id IN ({cm}) AND app_seen_at IS NULL", (*message_ids, *card_ids)).fetchall()
-    for r in rows:
-        conn.execute("UPDATE tenant_message_recipients SET app_seen_at = ? WHERE id = ? AND app_seen_at IS NULL", (now, r["id"]))
-        activity.record(conn, action="message.delivered", actor=actor, card_id=r["card_id"], unit_id=r["unit_id"], building_id=r["building_id"],
-                        detail={"msg": r["message_id"]})
-    return len(rows)
-
-
-def mark_read(conn: sqlite3.Connection, message_id: str, card_ids: list[str], actor: activity.Actor) -> str | None:
-    """"Read": every row of the resident's cards for this (sent) message. None when there is none (the route's uniform 404)."""
-    if not card_ids:
-        return None
-    marks = ",".join("?" * len(card_ids))
-    rows = conn.execute(f"SELECT r.id, r.card_id, r.unit_id, r.building_id, r.read_at, r.app_seen_at FROM tenant_message_recipients r "
-                        f"JOIN tenant_messages m ON m.id = r.message_id WHERE r.message_id = ? AND m.state = 'sent' AND r.card_id IN ({marks})",
-                        (message_id, *card_ids)).fetchall()
-    if not rows:
-        return None
-    now = now_iso()
-    for r in rows:
-        if r["read_at"] is not None:
-            continue
-        conn.execute("UPDATE tenant_message_recipients SET read_at = ?, app_seen_at = COALESCE(app_seen_at, ?) WHERE id = ?", (now, now, r["id"]))
-        if r["app_seen_at"] is None:  # read before any fetch marked it: it was delivered too
-            activity.record(conn, action="message.delivered", actor=actor, card_id=r["card_id"], unit_id=r["unit_id"], building_id=r["building_id"],
-                            detail={"msg": message_id})
-        activity.record(conn, action="message.read", actor=actor, card_id=r["card_id"], unit_id=r["unit_id"], building_id=r["building_id"],
-                        detail={"msg": message_id})
-    return min((r["read_at"] for r in rows if r["read_at"]), default=now)
 
 
 # ---------------------------------------------------------------- templates

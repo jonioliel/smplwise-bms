@@ -20,7 +20,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from . import gate_app
-from . import messages as store
+from . import gate_message_store as store
 
 router = APIRouter()
 router.gate_rules = {  # type: ignore[attr-defined]
