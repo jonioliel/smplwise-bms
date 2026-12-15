@@ -11,7 +11,9 @@ import type { TenantMessageCompose, TenantMessageDetail, TenantMessagePreview, T
 // phone number anywhere) - who (a ready rule, a floor and a unit on the building picture), what (a template, the channels), who gets it
 // (the server's preview: people, in the app, by WhatsApp, on the board, who will not get it and why, the WhatsApp estimate), the second
 // press, the send with the preview's token, a changed audience answered with the new preview, and the sent messages (counts, every
-// WhatsApp refusal, names, the reminder, the withdrawal). Desktop: three columns; tablet and phone: one step at a time. Nothing scrolls.
+// WhatsApp refusal, names, the reminder, the withdrawal). Review fixes 2026-12-15: the preview counts who will not get it (no names),
+// the reminder says who it will not reach and why, and a counts-only reader of an audience under three people sees no read counts and
+// no reminder. Desktop: three columns; tablet and phone: one step at a time. Nothing scrolls.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-messages-2690.spec.ts --workers=2
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(HERE, '../test-results/tenants-msg-2690');
@@ -76,7 +78,7 @@ function previewOf(input: Input, extra = 0): TenantMessagePreview {
   return {
     building_id: 'b1', people: n, units: new Set(people.map((p) => p.unit)).size + extra, in_app: people.filter((p) => p.reach === 'app').length + extra,
     by_whatsapp: wa.length, on_board: input.board ? 1 : 0, boards: input.board ? [{ id: 'bd1', name: 'לובי' }] : [],
-    not_reached: [...groups].map(([reason, ps]) => ({ reason, n: ps.length, people: ps.map((p) => ({ card_id: p.card, name: p.name, unit: p.unit })) })),
+    not_reached: [...groups].map(([reason, ps]) => ({ reason, n: ps.length })), // counts only: the preview names nobody
     whatsapp: { count: wa.length, mapped: true, minutes: wa.length ? 2 : 0, share_pct: 50, urgent: input.urgent, late: false },
     confirm_needed: n > 1, token: hash(key),
   };
@@ -90,19 +92,20 @@ const message = (over: Partial<TenantMessageSent['message']> = {}): TenantMessag
   whatsapp: { queued: 0, sent: 1, refused: 1, not_sent: 0, unknown: 0, undelivered: 0, cancelled: 0, interrupted: 0 }, whatsapp_refused_why: { allowance: 1 },
   delivered: 2, read: 1, ...over,
 });
-const detailOf = (m: TenantMessageSent['message']): TenantMessageDetail => ({
-  message: m, receipts: 'names',
-  recipients: Object.values(PEOPLE).map((p, i) => ({ card_id: p.card, name: p.name, unit: p.unit, reach: p.reach, reason: p.reason ?? null,
+const detailOf = (m: TenantMessageSent['message'], receipts: TenantMessageDetail['receipts'] = 'names'): TenantMessageDetail => ({
+  message: m, receipts,
+  recipients: receipts !== 'names' ? [] : Object.values(PEOPLE).map((p, i) => ({ card_id: p.card, name: p.name, unit: p.unit, reach: p.reach, reason: p.reason ?? null,
     delivered_at: p.reach === 'app' ? NOW : null, read_at: i === 0 ? NOW : null, whatsapp: p.reach === 'whatsapp' ? (i === 2 ? 'sent' : 'refused') : 'none', reminders: m.reminders })),
-  may_withdraw: m.state === 'sent', may_remind: m.state === 'sent' && m.reminders < 3,
+  may_withdraw: m.state === 'sent', may_remind: m.state === 'sent' && m.reminders < 3 && (receipts === 'names' || receipts === 'counts'),
 });
 
 type Call = { method: string; path: string; body: unknown };
 
-async function install(page: Page, o: { changeOnce?: boolean } = {}): Promise<Call[]> {
+async function install(page: Page, o: { changeOnce?: boolean; small?: boolean; remindMiss?: boolean } = {}): Promise<Call[]> {
   const calls: Call[] = [];
   let changed = !o.changeOnce;
-  let current = message();
+  const receipts: TenantMessageDetail['receipts'] = o.small ? 'small' : 'names';
+  let current = o.small ? message({ people: 2, in_app: 1, by_whatsapp: 0, on_board: 0, not_reached: [{ reason: 'no_phone', n: 1 }], delivered: null, read: null }) : message();
   await page.clock.setFixedTime(new Date(NOW));
   await installGeneratorMock(page, { perms: PERMS, count: 0, modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
   await page.route('**/api/v1/tenants/**', async (route) => {
@@ -124,21 +127,24 @@ async function install(page: Page, o: { changeOnce?: boolean } = {}): Promise<Ca
       if (token !== previewOf(input as Input).token) return json(route, { code: 'tenants_preview_changed', user_message: 'x', retryable: false, correlation_id: 'm', details: { preview: want } }, 409);
       if (want.confirm_needed && !confirm) return json(route, { code: 'tenants_confirm_needed', user_message: 'x', retryable: false, correlation_id: 'm', details: { people: want.people } }, 409);
       current = message({ people: want.people, in_app: want.in_app, by_whatsapp: want.by_whatsapp, on_board: want.on_board });
-      return json(route, { ...detailOf(current), preview: want } satisfies TenantMessageSent, 201);
+      return json(route, { ...detailOf(current, receipts), preview: want } satisfies TenantMessageSent, 201);
     }
     if (p === 'tenants/messages' && method === 'GET') return json(route, { messages: [current], total: 1, offset: 0, limit: 8 });
-    if (p === 'tenants/messages/m1' && method === 'GET') return json(route, detailOf(current));
+    if (p === 'tenants/messages/m1' && method === 'GET') return json(route, detailOf(current, receipts));
     if (p === 'tenants/messages/m1/remind/preview') {
-      return json(route, { message_id: 'm1', unread: 5, people: 5, in_app: 1, by_whatsapp: 2, not_reached: [], whatsapp: { count: 2, mapped: true, minutes: 2, share_pct: 50, urgent: false, late: false },
+      // remindMiss: two people's WhatsApp of the message is still on its way and one has no phone - the reminder reaches the other two
+      const miss = o.remindMiss ? [{ reason: 'whatsapp_pending', n: 2, people: [] }, { reason: 'no_phone', n: 1, people: [] }] : [];
+      return json(route, { message_id: 'm1', unread: 5, people: 5, in_app: o.remindMiss ? 2 : 1, by_whatsapp: o.remindMiss ? 0 : 2, not_reached: miss,
+        whatsapp: { count: o.remindMiss ? 0 : 2, mapped: true, minutes: 2, share_pct: 50, urgent: false, late: false },
         reminders: current.reminders, limit: 3, token: `r${current.reminders}` } satisfies TenantRemindPreview);
     }
     if (p === 'tenants/messages/m1/remind') {
       current = message({ ...current, reminders: current.reminders + 1, revision: current.revision + 1, reminded_at: NOW });
-      return json(route, detailOf(current));
+      return json(route, detailOf(current, receipts));
     }
     if (p === 'tenants/messages/m1/withdraw') {
       current = message({ ...current, state: 'withdrawn', withdrawn_at: NOW, revision: current.revision + 1 });
-      return json(route, detailOf(current));
+      return json(route, detailOf(current, receipts));
     }
     return json(route, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 404);
   });
@@ -248,6 +254,38 @@ test.describe('Tenant Relations - messages to residents', () => {
     await expect(dlg.locator('[data-withdrawn]')).toBeVisible();
     expect(calls.find((c) => c.path === 'tenants/messages/m1/withdraw')!.body).toEqual({ revision: 2 });
     await expect(dlg.locator('button[data-withdraw]')).toHaveCount(0);
+  });
+
+  test('the reminder says who it will not reach and why, and asks for the people it does reach', async ({ page }) => {
+    const calls = await install(page, { remindMiss: true });
+    await page.goto(url('/tenants/messages'));
+    const screen = page.locator('sw-app tenants-index tenants-messages');
+    await screen.locator('button[data-history]').click();
+    const dlg = screen.locator('sw-dialog[data-history-dialog]');
+    await dlg.locator('[data-history-row="m1"]').click();
+    await dlg.locator('button[data-remind]').click();
+    await expect(dlg.locator('[data-remind-miss="3"]')).toContainText('הוואטסאפ של ההודעה עוד בדרך 2');
+    await expect(dlg.locator('button[data-remind-confirm]')).toHaveText(/ל-2/);
+    await noScroll(page);
+    await page.screenshot({ path: path.join(OUT, `remind-miss-${test.info().project.name}.png`) });
+    await dlg.locator('button[data-remind-confirm]').click();
+    await expect.poll(() => calls.filter((c) => c.path === 'tenants/messages/m1/remind').length).toBe(1);
+  });
+
+  test('a counts-only reader of an audience under three people sees no read counts and no reminder', async ({ page }) => {
+    await install(page, { small: true });
+    await page.goto(url('/tenants/messages'));
+    const screen = page.locator('sw-app tenants-index tenants-messages');
+    await screen.locator('button[data-history]').click();
+    const dlg = screen.locator('sw-dialog[data-history-dialog]');
+    await expect(dlg.locator('[data-history-row="m1"]')).not.toContainText('קראו');
+    await dlg.locator('[data-history-row="m1"]').click();
+    await expect(dlg.locator('[data-receipts-small]')).toContainText('פחות משלושה');
+    await expect(dlg.locator('[data-read]')).toHaveCount(0);
+    await expect(dlg.locator('[data-recipient]')).toHaveCount(0);
+    await expect(dlg.locator('button[data-remind]')).toHaveCount(0);
+    await noScroll(page);
+    await page.screenshot({ path: path.join(OUT, `small-${test.info().project.name}.png`) });
   });
 });
 

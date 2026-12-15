@@ -13,8 +13,7 @@ import { ApiError, describeError } from '../api/client';
 import {
   messageDetail, messagePreview, messagesCompose, messagesList, remindMessage, remindPreview, sendMessage, withdrawMessage,
   type TenantMessage, type TenantMessageCompose, type TenantMessageComposeFloor, type TenantMessageDetail, type TenantMessageEstimate,
-  type TenantMessageInput, type TenantMessageNotReached, type TenantMessagePreview, type TenantMessageSent, type TenantMessageTemplate,
-  type TenantRemindPreview,
+  type TenantMessageInput, type TenantMessagePreview, type TenantMessageSent, type TenantMessageTemplate, type TenantRemindPreview,
 } from '../api/tenants-messages';
 import { tenantsWord } from '../i18n/tenants';
 import { uiLocale } from '../i18n/locale';
@@ -60,9 +59,11 @@ function chosenUnits(floors: readonly TenantMessageComposeFloor[], floorSel: Rea
  * TENANTS-MSG-2690: messages to residents (CR-TENANTS-2690 sections 12-13; the approved mockup's three columns). The screen answers one
  * question before anything is sent: WHO gets this. Who: a ready rule, narrowed on the building picture (a press on a floor or a unit);
  * what: a template or free text, urgency, the channels; who gets it: the server's preview - people, in the app, by WhatsApp, on the
- * board, who will NOT get it and why, the WhatsApp count and its estimated time. The send carries the preview's token (what is sent
- * equals what was shown) and asks a second press above the setting's size. The sent messages (a dialog, paged) show delivery, read
- * receipts as the setting allows, every WhatsApp refusal, the reminder to those who did not read, and the withdrawal.
+ * board, how many will NOT get it and why (counts only - no names in a preview), the WhatsApp count and its estimated time. The send
+ * carries the preview's token (what is sent equals what was shown; the token is a one-time send key, so a repeated request answers the
+ * first message) and asks a second press above the setting's size; a press while a send is under way does nothing. The sent messages
+ * (a dialog, paged) show delivery, read receipts as the setting allows (hidden for a counts-only reader below three people), every
+ * WhatsApp refusal, the reminder to those who did not read (with who it will not reach and why), and the withdrawal.
  * Wide screen: three columns; tablet and phone: one step at a time. Nothing scrolls inside it.
  */
 @customElement('tenants-messages')
@@ -273,6 +274,7 @@ export class TenantsMessages extends LitElement {
   }
 
   private async send(confirm: boolean) {
+    if (this.sendState === 'sending') return; // one send at a time: a second press (or a fast double click) never sends twice
     const input = this.input();
     const p = this.preview;
     if (!input || !p || !this.subject.trim() || !this.fresh()) return;
@@ -438,13 +440,11 @@ export class TenantsMessages extends LitElement {
 
   // ---------------------------------------------------------------- who gets it
 
-  private missLine(groups: readonly TenantMessageNotReached[]) {
-    const people = groups.flatMap((g) => g.people.map((p) => ({ ...p, reason: g.reason })));
+  /** Who will not get it: counts per reason (the preview names nobody). */
+  private missLine(groups: readonly { reason: string; n: number }[]) {
     const total = groups.reduce((a, g) => a + g.n, 0);
     if (!total) return nothing;
-    const shown = people.slice(0, 3).map((p) => `${p.name} (${p.unit})`).join(' · ');
-    const why = groups.map((g) => `${tmAny(`why.${g.reason}`)} ${g.n}`).join(' · ');
-    return html`<p class="miss" data-not-reached=${total}><b>${tm('missTitle')}</b> ${shown}${total > 3 ? ` ${tm('more', { n: total - 3 })}` : ''}.<br />${why}</p>`;
+    return html`<p class="miss" data-not-reached=${total}><b>${tm('missTitle')}</b> ${whyLine(groups)}</p>`;
   }
 
   private waLine(e: TenantMessageEstimate) {
@@ -500,7 +500,7 @@ export class TenantsMessages extends LitElement {
         <button type="button" class="pill" data-new @click=${() => this.newMessage()}>${tm('newMessage')}</button></div>`;
     }
     if (this.sendState === 'confirm' && p) {
-      return html`<div class="row"><button type="button" class="pill primary big" style="flex:1" data-send-confirm ?disabled=${!ready} @click=${() => void this.send(true)}>
+      return html`<div class="row"><button type="button" class="pill primary big" style="flex:1" data-send-confirm ?disabled=${!ready || this.sendState !== 'confirm'} @click=${() => void this.send(true)}>
         ${tm('sendConfirm', { n: p.people })}</button><button type="button" class="pill big" data-send-cancel @click=${() => (this.sendState = 'idle')}>${tm('cancel')}</button></div>`;
     }
     const hint = !this.subject.trim() ? tm('needTitle') : p && !p.people ? tm('nobody') : '';
@@ -613,6 +613,7 @@ export class TenantsMessages extends LitElement {
       <div class="stats">
         <div class="stat"><b>${m.people}</b><small>${this.words().people}</small></div>
         ${d.receipts === 'none' ? html`<div class="stat" data-receipts-off><small>${tm('receiptsOff')}</small></div>`
+          : d.receipts === 'small' ? html`<div class="stat" data-receipts-small><small>${tm('receiptsSmall')}</small></div>`
           : html`<div class="stat" data-delivered=${m.delivered ?? 0}><b>${m.delivered ?? 0}</b><small>${tm('delivered')}</small></div>
             <div class="stat" data-read=${m.read ?? 0}><b>${m.read ?? 0}</b><small>${tm('read')}</small></div>`}
         ${states.map((s) => html`<div class="stat" data-wa-state=${s}><b>${wa[s]}</b><small>${tm('whatsapp')} · ${tmAny(`wa.state.${s}`)}</small></div>`)}
@@ -638,10 +639,15 @@ export class TenantsMessages extends LitElement {
     }
     if (this.act === 'remind' && this.remind) {
       const r = this.remind;
-      if (!r.people) return html`<p class="hint" data-remind-none>${tm('remindNone')}</p>`;
+      if (!r.unread) return html`<p class="hint" data-remind-none>${tm('remindNone')}</p>`;
+      const missed = r.not_reached.reduce((a, g) => a + g.n, 0);
+      const reached = Math.max(0, r.people - missed);
+      const miss = missed ? html`<p class="hint" data-remind-miss=${missed}>${tm('remindMiss', { why: whyLine(r.not_reached) })}</p>` : nothing;
+      const cancel = html`<button type="button" class="pill" @click=${() => { this.act = ''; this.remind = null; }}>${tm('cancel')}</button>`;
+      if (!reached) return html`<p class="hint" data-remind-nobody>${tm('remindNobody')}</p>${miss}<div class="row">${cancel}</div>`;
       return html`<p class="hint" data-remind-line>${tm('remindLine', { n: r.unread, app: r.in_app, wa: r.by_whatsapp })} · ${tm('remindLeft', { n: r.limit - r.reminders })}</p>
-        <div class="row"><button type="button" class="pill primary" data-remind-confirm ?disabled=${busy} @click=${() => void this.doRemind()}>${tm('remindConfirm', { n: r.people })}</button>
-        <button type="button" class="pill" @click=${() => { this.act = ''; this.remind = null; }}>${tm('cancel')}</button></div>`;
+        ${miss}<div class="row"><button type="button" class="pill primary" data-remind-confirm ?disabled=${busy} @click=${() => void this.doRemind()}>${tm('remindConfirm', { n: reached })}</button>
+        ${cancel}</div>`;
     }
     return html`<div class="row">${d.may_remind ? html`<button type="button" class="pill" data-remind ?disabled=${busy} @click=${() => void this.askRemind()}><sw-icon name="bell" size="16"></sw-icon>${tm('remind')}</button>` : nothing}
       <span class="sp"></span>${d.may_withdraw ? html`<button type="button" class="pill" data-withdraw ?disabled=${busy} @click=${() => (this.act = 'withdraw')}>${tm('withdraw')}</button>` : nothing}</div>`;
@@ -661,6 +667,11 @@ export class TenantsMessages extends LitElement {
       <div class="cols">${this.who()}${this.what()}${this.previewPanel()}</div>
       ${this.history ? html`<sw-dialog open heading=${tm('sentList')} data-history-dialog @close=${() => { this.history = false; this.detail = null; }}>${this.historyBody()}</sw-dialog>` : nothing}`;
   }
+}
+
+/** "Who will not get it" in words: each reason with its count. */
+function whyLine(groups: readonly { reason: string; n: number }[]): string {
+  return groups.map((g) => `${tmAny(`why.${g.reason}`)} ${g.n}`).join(' · ');
 }
 
 /** A person counted both in the app and by WhatsApp is drawn once in the meter (the app part). */

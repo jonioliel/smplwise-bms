@@ -14,7 +14,8 @@ NO_JSON: frozenset[str] = frozenset()
 UNMODELLED: frozenset[str] = frozenset()
 
 Reach = Literal["app", "whatsapp", "app_whatsapp", "none"]
-Receipts = Literal["names", "counts", "none"]
+# names: per person; counts: totals; small: hidden for this counts-only reader (an audience under three people); none: the setting is off
+Receipts = Literal["names", "counts", "small", "none"]
 Author = Literal["management", "committee"]
 MessageState = Literal["draft", "sent", "withdrawn"]
 
@@ -27,13 +28,16 @@ class TenantMessagePerson(ExactModel):
 
 
 class TenantMessageNotReached(ExactModel):
-    """People the message will not reach, by reason: no_phone, no_consent, marketing_consent, whatsapp_off, whatsapp_unavailable."""
+    """The reminder will not reach these people, by reason: no_phone, no_consent, marketing_consent, whatsapp_off, whatsapp_unavailable,
+    whatsapp_pending (the earlier WhatsApp of this message is still on its way), whatsapp_limit (already had the message and a
+    reminder by WhatsApp). `people` is filled only for a reader who may see read receipts by name; empty for everybody else."""
     reason: str
     n: int
     people: list[TenantMessagePerson]
 
 
 class TenantMessageNotReachedCount(ExactModel):
+    """How many will not get the message, by reason (no names - CR 8.1)."""
     reason: str
     n: int
 
@@ -63,7 +67,7 @@ class TenantMessagePreview(ExactModel):
     by_whatsapp: int
     on_board: int
     boards: list[TenantMessageBoard]
-    not_reached: list[TenantMessageNotReached]
+    not_reached: list[TenantMessageNotReachedCount]
     whatsapp: TenantMessageEstimate
     confirm_needed: bool
     token: str
@@ -95,7 +99,7 @@ class TenantMessageWhatsappCounts(ExactModel):
 
 
 class TenantMessage(ExactModel):
-    """One sent message. `delivered` / `read` are None when the receipts setting is `none`."""
+    """One sent message. `delivered` / `read` are None when this reader sees no read information (`receipts` none or small)."""
     id: str
     building_id: str
     title: str

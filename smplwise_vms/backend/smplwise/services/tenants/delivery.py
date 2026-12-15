@@ -9,19 +9,29 @@ Per card:
   and then only where services/tenants/wa.py `may_receive` allows (a number, the WhatsApp consent, the marketing consent for a
   publishing message on a commercial or mixed site), and only while a WhatsApp number is mapped to the residents' messages;
 * nobody reached: a card with neither, with a closed reason - `no_phone`, `no_consent`, `marketing_consent`, `whatsapp_off`
-  (the setting or the message's switch keeps WhatsApp off for a person without the app), `whatsapp_unavailable` (no number mapped).
+  (the setting or the message's switch keeps WhatsApp off for a person without the app), `whatsapp_unavailable` (no number mapped);
+  for a reminder also `whatsapp_pending` (the person's earlier WhatsApp request of this message is still on its way) and
+  `whatsapp_limit` (the person already had the message and one reminder by WhatsApp) - the caller passes them in `whatsapp_blocked`.
+* "who will not get it" is counts per reason (CR 8.1 `not_reached: [{reason, n}]`, owner decision on the review: the send preview
+  names nobody); `not_reached_people(names=True)` adds the names for a reader who may see names (the reminder preview).
 
 The board: the building's enabled notice boards (`notice_boards.building_id`), only while the notice-board module is on.
 The estimate: services/tenants/wa.py `estimate` (the share of the number's budget, or the whole budget for an urgent message). The
 WhatsApp interface may still refuse a message when the residents' overall ceiling is reached; the preview says so honestly when the
-estimate runs past a day (`late`) and the sent message's counts show every refusal.
+estimate runs past a day (`late`) and the sent message's counts show every refusal. (The residents' overall ceiling is not on the
+WhatsApp row's branch yet; that row's pending review fix puts it inside `wa.estimate` with the same signature, which `build` already
+calls - the one place, so the preview follows the ceiling with no change here.)
 
 The plan is the same function for the preview and for the send: the send recomputes it inside its write transaction and compares the
-token (`plan_token`) the sender confirmed - what is sent equals what was shown, or nothing is sent."""
+plan part of the token the sender confirmed - what is sent equals what was shown, or nothing is sent. The token the preview hands out
+is `<plan hash>.<nonce>` (`issue_token`): the nonce makes every preview's token a one-time send key, so the same send request twice
+answers the first message and sends nothing again, while a new preview of the same draft is a new send."""
 from __future__ import annotations
 
 import hashlib
 import json
+import re
+import secrets
 import sqlite3
 from dataclasses import dataclass, field
 from typing import Any
@@ -30,9 +40,11 @@ from . import settings_doc as sd
 from . import wa
 
 REACHES: tuple[str, ...] = ("app", "whatsapp", "app_whatsapp", "none")
-REASONS: tuple[str, ...] = ("no_phone", "no_consent", "marketing_consent", "whatsapp_off", "whatsapp_unavailable")
+REASONS: tuple[str, ...] = ("no_phone", "no_consent", "marketing_consent", "whatsapp_off", "whatsapp_unavailable", "whatsapp_pending",
+                             "whatsapp_limit")
 LATE_MINUTES = 24 * 60
 NAMES_PER_REASON = 50
+_TOKEN = re.compile(r"^([0-9a-f]{32})\.([0-9a-f]{16})$")
 
 
 @dataclass
@@ -83,17 +95,29 @@ class Plan:
     def by_whatsapp(self) -> int:
         return sum(1 for e in self.entries if e.whatsapp)
 
-    def not_reached(self) -> list[dict[str, Any]]:
+    @property
+    def reached(self) -> int:
+        return sum(1 for e in self.entries if e.app or e.whatsapp)
+
+    def _groups(self) -> dict[str, list[Entry]]:
         groups: dict[str, list[Entry]] = {}
         for e in self.entries:
             if not e.app and not e.whatsapp:
                 groups.setdefault(e.reason or "whatsapp_off", []).append(e)
-        return [{"reason": r, "n": len(groups[r]),
-                 "people": [{"card_id": e.card_id, "name": e.name, "unit": e.unit_label} for e in groups[r][:NAMES_PER_REASON]]}
-                for r in REASONS if r in groups]
+        return groups
 
-    def not_reached_counts(self) -> list[dict[str, Any]]:
-        return [{"reason": g["reason"], "n": g["n"]} for g in self.not_reached()]
+    def not_reached(self) -> list[dict[str, Any]]:
+        """Who will not get it, counts per reason - no name, no card id."""
+        groups = self._groups()
+        return [{"reason": r, "n": len(groups[r])} for r in REASONS if r in groups]
+
+    def not_reached_people(self, *, names: bool) -> list[dict[str, Any]]:
+        """The same groups with the people of each (up to NAMES_PER_REASON) - only when `names` (a reader who may see names);
+        otherwise every `people` list is empty."""
+        groups = self._groups()
+        return [{"reason": r, "n": len(groups[r]),
+                 "people": [{"card_id": e.card_id, "name": e.name, "unit": e.unit_label} for e in groups[r][:NAMES_PER_REASON]] if names else []}
+                for r in REASONS if r in groups]
 
 
 def boards_of_building(conn: sqlite3.Connection, building_id: str) -> list[dict[str, Any]]:
@@ -112,7 +136,10 @@ def whatsapp_mapped(conn: sqlite3.Connection) -> bool:
 
 
 def build(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]], *, urgent: bool, whatsapp: bool, board: bool,
-          publishing: bool) -> Plan:
+          publishing: bool, whatsapp_blocked: dict[str, str] | None = None) -> Plan:
+    """`whatsapp_blocked`: card id -> a closed reason (`whatsapp_pending`, `whatsapp_limit`) for which WhatsApp must not be used now
+    (the reminder); the card keeps the app."""
+    blocked = whatsapp_blocked or {}
     doc = sd.read(conn)
     mode = str(sd.effective(conn, "messages.whatsapp", building_id, doc=doc))
     mapped = whatsapp_mapped(conn)
@@ -125,6 +152,8 @@ def build(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]
             why = wa.may_receive(conn, c, publishing=publishing)
             if why is None and not mapped:
                 reason = "whatsapp_unavailable"
+            elif why is None and c["id"] in blocked:
+                reason = blocked[c["id"]]
             elif why is None:
                 ok = True
             else:
@@ -143,8 +172,20 @@ def build(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]
 
 
 def plan_token(building_id: str, rule: dict[str, Any], content: dict[str, Any], plan: Plan) -> str:
-    """The preview's token: the building, the rule, the exact text and switches, and the plan per card (who, by which channel) and the
+    """The plan hash: the building, the rule, the exact text and switches, and the plan per card (who, by which channel) and the
     boards. The estimate's minutes are not in it (they move with the clock); a changed audience, consent, pairing or text changes it."""
     material = {"b": building_id, "r": rule, "c": content, "e": sorted((e.card_id, e.reach) for e in plan.entries),
                 "boards": sorted(b["id"] for b in plan.boards)}
     return hashlib.sha256(json.dumps(material, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode()).hexdigest()[:32]
+
+
+def issue_token(plan_hash: str) -> str:
+    """The token a preview hands out: the plan hash and a fresh nonce. The send compares the plan part and keeps the whole token as the
+    message's one-time send key."""
+    return f"{plan_hash}.{secrets.token_hex(8)}"
+
+
+def token_plan(token: str) -> str | None:
+    """The plan part of a token the preview handed out; None for anything else."""
+    m = _TOKEN.match(token or "")
+    return m.group(1) if m else None

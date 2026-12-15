@@ -11,13 +11,19 @@
     GET/POST /tenants/messages/templates, DELETE /tenants/messages/templates/{id}
 
 Rules (CR 7.3, 13): the uniform 404 while the module is off (router dependency). A building the caller may not send messages to
-(`tenants.messages.send` on it; for a committee holder also while `committee.messages` is on) answers 404 - its audience is not shown
-and its ids are not judged. An urgent message needs `tenants.messages.urgent` on the building, or the committee while
-`messages.urgent_by` is `management_and_committee` (else the audited 403). Read receipts: names only for `tenants.receipts` while the
-setting is `names_management`; counts for every other reader of the message unless the setting is `none` (then no read information,
-and no reminder). The send recomputes the plan inside its write transaction: a token that no longer matches answers 409 with the new
-preview, nothing sent. WhatsApp is handed to services/tenants/wa.py only after the transaction has committed. The audit rows carry
-counts and ids, never the text."""
+(`tenants.messages.send` on it; for a committee holder also while `committee.messages` is on) answers 404 for compose, preview, send,
+withdraw and remind - its audience is not shown and its ids are not judged. The sent messages of a building are read by whoever may
+send to it, or holds `tenants.receipts` there (a committee holder whose sending was taken away reads only with that separate
+permission - owner decision on the review). An urgent message needs `tenants.messages.urgent` on the building, or the committee while
+`messages.urgent_by` is `management_and_committee` (else the audited 403); a reminder of an urgent message is urgent only for such a
+sender - for anybody else it goes as a normal message (inside the share, by the normal channel rule). Read receipts
+(services/tenants/messages.py `receipts_mode`): names only for `tenants.receipts` while the setting is `names_management`; counts for
+every other reader, hidden below three people (`small`: no read information and no reminder for that reader); nothing while the
+setting is `none` (no read information, no reminder). The previews name nobody: "who will not get it" is counts per reason (the
+reminder's preview adds names for a names reader). The send recomputes the plan inside its write transaction: a token whose plan part
+no longer matches answers 409 with the new preview, nothing sent; the whole token is the message's one-time send key, so the same send
+request twice answers the first message. WhatsApp is handed to services/tenants/wa.py only after the transaction has committed. The
+audit rows carry counts, flags and ids, never the text."""
 from __future__ import annotations
 
 import json
@@ -45,7 +51,7 @@ from ._common import rid as _rid
 from .tenants import module_gate
 
 URGENT = "tenants.messages.urgent"
-RECEIPTS = "tenants.receipts"
+RECEIPTS = ms.RECEIPTS
 
 TEXTS: dict[str, tuple[str, str]] = {
     "not_found": ("הפריט לא נמצא.", "The item was not found."),
@@ -57,6 +63,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "message_moved": ("ההודעה השתנתה בינתיים. יש לרענן ולנסות שוב.", "The message changed in the meantime. Refresh and try again."),
     "receipts_off": ("אישורי קריאה כבויים בהגדרות, ולכן אין תזכורת למי שלא קרא.",
                      "Read receipts are off in the settings, so there is no reminder to those who did not read."),
+    "receipts_small": ("בקהל של פחות משלושה אנשים ספירות הקריאה מוסתרות, ולכן אין כאן תזכורת למי שלא קרא.",
+                       "Read counts are hidden for an audience under three people, so there is no reminder here to those who did not read."),
     "remind_limit": ("כבר נשלחו כל התזכורות האפשריות להודעה הזו.", "Every possible reminder was already sent for this message."),
     "templates_full": ("רשימת התבניות מלאה.", "The template list is full."),
 }
@@ -138,7 +146,9 @@ def _may_urgent(v: Viewer, building_id: str) -> bool:
 
 
 def _readable_buildings(v: Viewer) -> list[str]:
-    return [b["id"] for b in live_buildings(v.conn) if v.holds(MESSAGES_SEND, b["id"]) or v.holds(RECEIPTS, b["id"])]
+    """The buildings whose sent messages the caller reads: those it may send to (the committee rule included), and those where it
+    holds `tenants.receipts`."""
+    return [b["id"] for b in live_buildings(v.conn) if v.may_send_messages(b["id"]) or v.holds(RECEIPTS, b["id"])]
 
 
 def _readable(v: Viewer, message_id: str) -> dict[str, Any]:
@@ -148,14 +158,13 @@ def _readable(v: Viewer, message_id: str) -> dict[str, Any]:
     return m
 
 
-def _receipts(v: Viewer, building_id: str) -> str:
-    """names | counts | none for this reader on this building."""
-    mode = v.setting("messages.receipts", building_id)
-    if mode == "none":
-        return "none"
-    if mode == "names_management" and v.holds(RECEIPTS, building_id):
-        return "names"
-    return "counts"
+def _receipts(v: Viewer, building_id: str, people: int | None = None) -> str:
+    """names | counts | small | none for this reader on this building (`people`: the message's audience size)."""
+    return ms.receipts_mode(v, building_id, people)
+
+
+def _shows_reads(receipts: str) -> bool:
+    return receipts in ("names", "counts")
 
 
 def _author_kind(v: Viewer, building_id: str) -> str:
@@ -177,7 +186,7 @@ def _content(body: MessageIn) -> dict[str, Any]:
 
 
 def _plan(request: Request, v: Viewer, principal: Principal, body: MessageIn) -> tuple[dict[str, Any], dict[str, Any], delivery.Plan, str]:
-    """The whole preview computation, shared by the preview and the send: building, rule, content, plan, token."""
+    """The whole preview computation, shared by the preview and the send: building, rule, content, plan, plan hash."""
     conn = v.conn
     _sendable(v, body.building_id)
     content = _content(body)
@@ -195,11 +204,12 @@ def _plan(request: Request, v: Viewer, principal: Principal, body: MessageIn) ->
     return rule, content, plan, delivery.plan_token(body.building_id, rule, content, plan)
 
 
-def _preview_view(v: Viewer, building_id: str, plan: delivery.Plan, token: str) -> dict[str, Any]:
+def _preview_view(v: Viewer, building_id: str, plan: delivery.Plan, plan_hash: str) -> dict[str, Any]:
+    """The preview: counts only (who will not get it: per reason, no name), with a fresh one-time token for this plan."""
     confirm_over = int(v.setting("messages.confirm_over", building_id))
     return {"building_id": building_id, "people": plan.people, "units": plan.units, "in_app": plan.in_app, "by_whatsapp": plan.by_whatsapp,
             "on_board": len(plan.boards), "boards": plan.boards, "not_reached": plan.not_reached(), "whatsapp": dict(plan.estimate),
-            "confirm_needed": plan.people > confirm_over, "token": token}
+            "confirm_needed": plan.people > confirm_over, "token": delivery.issue_token(plan_hash)}
 
 
 # ---------------------------------------------------------------- views
@@ -213,7 +223,7 @@ def _message_view(v: Viewer, m: dict[str, Any], receipts: str) -> dict[str, Any]
            "not_reached": json.loads(m["not_reached_json"] or "[]"), "whatsapp_minutes": m["whatsapp_minutes"], "sent_at": m["sent_at"],
            "withdrawn_at": m["withdrawn_at"], "reminders": int(m["reminders"]), "reminded_at": m["reminded_at"], "revision": int(m["revision"]),
            "whatsapp": c["whatsapp"], "whatsapp_refused_why": c["refused_why"],
-           "delivered": c["delivered"] if receipts != "none" else None, "read": c["read"] if receipts != "none" else None}
+           "delivered": c["delivered"] if _shows_reads(receipts) else None, "read": c["read"] if _shows_reads(receipts) else None}
     return out
 
 
@@ -223,11 +233,12 @@ def _recipient_view(r: dict[str, Any]) -> dict[str, Any]:
 
 
 def _detail(v: Viewer, m: dict[str, Any]) -> dict[str, Any]:
-    receipts = _receipts(v, m["building_id"])
+    receipts = _receipts(v, m["building_id"], int(m["people"]))
     rows = ms.recipients(v.conn, m["id"]) if receipts == "names" else []
     return {"message": _message_view(v, m, receipts), "receipts": receipts, "recipients": [_recipient_view(r) for r in rows],
             "may_withdraw": m["state"] == "sent" and v.may_send_messages(m["building_id"]),
-            "may_remind": m["state"] == "sent" and receipts != "none" and int(m["reminders"]) < ms.REMIND_MAX and v.may_send_messages(m["building_id"])}
+            "may_remind": m["state"] == "sent" and _shows_reads(receipts) and int(m["reminders"]) < ms.REMIND_MAX
+            and v.may_send_messages(m["building_id"])}
 
 
 # ---------------------------------------------------------------- compose, preview, send
@@ -242,8 +253,10 @@ def compose(request: Request, building_id: str | None = Query(default=None, max_
     if building_id is not None:
         _sendable(v, building_id)
     chosen = building_id or (buildings[0]["id"] if buildings else None)
+    # the canned messages only for a caller who may send somewhere (a caller who may send nowhere gets fixed values only)
+    templates = [ms.template_view(x) for x in ms.templates(conn)] if buildings else []
     out: dict[str, Any] = {"buildings": [{"id": b["id"], "name": b["name"], "site_name": b["site_name"]} for b in buildings],
-                           "building_id": chosen, "rules": list(aud.READY_RULES), "templates": [ms.template_view(x) for x in ms.templates(conn)],
+                           "building_id": chosen, "rules": list(aud.READY_RULES), "templates": templates,
                            "limits": {"title": ms.TITLE_MAX, "body": ms.BODY_MAX, "board_days": list(ms.BOARD_DAYS), "remind": ms.REMIND_MAX}}
     if chosen is None:
         return out
@@ -279,32 +292,39 @@ def preview(request: Request, body: MessageIn, principal: Principal = Depends(cu
     """TENANTS-MSG-2690: who gets it and how - people, in the app, by WhatsApp, on the board, who will not get it and why, the WhatsApp
     count and estimated time. No phone number."""
     v = Viewer(conn, principal)
-    _rule, _content_, plan, token = _plan(request, v, principal, body)
-    return _preview_view(v, body.building_id, plan, token)
+    _rule, _content_, plan, plan_hash = _plan(request, v, principal, body)
+    return _preview_view(v, body.building_id, plan, plan_hash)
 
 
 @router.post("/tenants/messages", status_code=201, **wire(W.TenantMessageSent))
 def send(request: Request, body: SendIn, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
     """TENANTS-MSG-2690: send exactly what the preview showed (the token), after the second press when the audience is larger than
-    `messages.confirm_over`. Recipients are fixed now; WhatsApp is handed over after the commit."""
+    `messages.confirm_over`. Recipients are fixed now; WhatsApp is handed over after the commit. The token is a one-time send key: the
+    same request again (a retry, a second press, a replay) answers the message it created and sends nothing more."""
     db = request.app.state.db
     with db.connection(label="tenants.messages.send") as conn:
         v = Viewer(conn, principal)
-        rule, content, plan, token = _plan(request, v, principal, body)
-        view = _preview_view(v, body.building_id, plan, token)
-        if token != body.token:
+        rule, content, plan, plan_hash = _plan(request, v, principal, body)
+        view = _preview_view(v, body.building_id, plan, plan_hash)
+        earlier = ms.by_send_key(conn, body.token, body.building_id)
+        if earlier is not None:
+            answer = _detail(v, earlier)
+            answer["preview"] = view
+            return answer
+        if delivery.token_plan(body.token) != plan_hash:
             raise ApiError(409, "tenants_preview_changed", _msg("preview_changed"), details={"preview": view})
         if plan.people == 0:
             raise ApiError(409, "tenants_audience_empty", _msg("audience_empty"))
         if view["confirm_needed"] and not body.confirm:
             raise ApiError(409, "tenants_confirm_needed", _msg("confirm_needed"), details={"people": plan.people})
         notice_id = _board_item(conn, principal, content, plan) if plan.boards else None
-        m, jobs = ms.create(conn, building_id=body.building_id, rule=rule, content=content, plan=plan, token=token, author_id=principal.user_id,
-                            author_kind=_author_kind(v, body.building_id), notice_id=notice_id)
+        m, jobs = ms.create(conn, building_id=body.building_id, rule=rule, content=content, plan=plan, plan_hash=plan_hash, send_key=body.token,
+                            author_id=principal.user_id, author_kind=_author_kind(v, body.building_id), notice_id=notice_id)
         audit(conn, actor=principal, action="tenants.message.sent", decision="allowed", resource_type="tenant_message", resource_id=m["id"],
               request_id=_rid(request), details={"building": body.building_id, "people": plan.people, "in_app": plan.in_app,
                                                  "by_whatsapp": plan.by_whatsapp, "on_board": len(plan.boards), "urgent": content["urgent"],
-                                                 "rule": rule["rule"], "floors": len(rule["floors"]), "units": len(rule["units"])})
+                                                 "publishing": content["publishing"], "rule": rule["rule"], "floors": len(rule["floors"]),
+                                                 "units": len(rule["units"])})
         answer = _detail(v, m)
     ms.dispatch(db, m["id"], jobs, urgent=content["urgent"], publishing=content["publishing"])
     with db.connection(mode="read", label="tenants.messages.sent") as conn:
@@ -341,7 +361,8 @@ def list_messages(request: Request, building_id: str | None = Query(default=None
             raise _nf()
         ids = [building_id]
     rows, total = ms.list_for(conn, ids, limit=limit, offset=offset)
-    return {"messages": [_message_view(v, m, _receipts(v, m["building_id"])) for m in rows], "total": total, "offset": offset, "limit": limit}
+    return {"messages": [_message_view(v, m, _receipts(v, m["building_id"], int(m["people"]))) for m in rows], "total": total, "offset": offset,
+            "limit": limit}
 
 
 @router.get("/tenants/messages/templates", **wire(W.TenantMessageTemplates))
@@ -423,33 +444,41 @@ def withdraw(request: Request, message_id: str, body: RevisionIn, principal: Pri
         return _detail(Viewer(conn, principal), ms.get(conn, message_id))  # type: ignore[arg-type]
 
 
-def _remind_plan(v: Viewer, m: dict[str, Any]) -> tuple[delivery.Plan, dict[str, dict[str, Any]], str]:
+def _remind_plan(v: Viewer, m: dict[str, Any]) -> tuple[delivery.Plan, dict[str, dict[str, Any]], str, bool, str]:
+    """The reminder: to the unread recipients, under the message's channel rules - urgent only when the message is urgent AND this
+    sender may send urgent; never by WhatsApp to a person whose earlier request is still on its way or who already had two WhatsApp
+    requests of this message. Returns the plan, the unread rows by card, the token, the urgency and this reader's receipts mode."""
     conn = v.conn
     if m["state"] != "sent":
         raise ApiError(409, "tenants_message_moved", _msg("message_moved"), details={"state": m["state"], "revision": int(m["revision"])})
-    if _receipts(v, m["building_id"]) == "none":
+    receipts = _receipts(v, m["building_id"], int(m["people"]))
+    if receipts == "none":
         raise ApiError(409, "tenants_receipts_off", _msg("receipts_off"))
+    if receipts == "small":  # the reminder's own counts would name who did not read
+        raise ApiError(409, "tenants_receipts_small", _msg("receipts_small"))
     if int(m["reminders"]) >= ms.REMIND_MAX:
         raise ApiError(409, "tenants_remind_limit", _msg("remind_limit"), details={"limit": ms.REMIND_MAX})
     rows = {r["card_id"]: r for r in ms.unread(conn, m["id"])}
     cards = aud.resolve_cards(conn, list(rows))
     channels = json.loads(m["channels_json"] or "{}")
-    plan = delivery.build(conn, m["building_id"], cards, urgent=m["urgency"] == "urgent", whatsapp=bool(channels.get("whatsapp")), board=False,
-                          publishing=bool(m["publishing"]))
-    token = delivery.plan_token(m["building_id"], {"remind": m["id"], "n": int(m["reminders"])}, {}, plan)
-    return plan, rows, token
+    urgent = m["urgency"] == "urgent" and _may_urgent(v, m["building_id"])
+    plan = delivery.build(conn, m["building_id"], cards, urgent=urgent, whatsapp=bool(channels.get("whatsapp")), board=False,
+                          publishing=bool(m["publishing"]), whatsapp_blocked=ms.reminder_whatsapp_blocked(m["id"], rows))
+    token = delivery.plan_token(m["building_id"], {"remind": m["id"], "n": int(m["reminders"]), "urgent": urgent}, {}, plan)
+    return plan, rows, token, urgent, receipts
 
 
 @router.post("/tenants/messages/{message_id}/remind/preview", **wire(W.TenantRemindPreview))
 def remind_preview(request: Request, message_id: str, principal: Principal = Depends(current_principal_ro),
                    conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """TENANTS-MSG-2690: who the reminder reaches - the recipients who did not press "read" (removed cards are left out)."""
+    """TENANTS-MSG-2690: who the reminder reaches - the recipients who did not press "read" (removed cards are left out); who it will
+    not reach, per reason - with names only for a reader who may see receipts by name."""
     v = Viewer(conn, principal)
     m = _actable(v, message_id)
-    plan, rows, token = _remind_plan(v, m)
+    plan, rows, token, _urgent, receipts = _remind_plan(v, m)
     return {"message_id": message_id, "unread": len(rows), "people": plan.people, "in_app": plan.in_app, "by_whatsapp": plan.by_whatsapp,
-            "not_reached": plan.not_reached(), "whatsapp": dict(plan.estimate), "reminders": int(m["reminders"]), "limit": ms.REMIND_MAX,
-            "token": token}
+            "not_reached": plan.not_reached_people(names=receipts == "names"), "whatsapp": dict(plan.estimate), "reminders": int(m["reminders"]),
+            "limit": ms.REMIND_MAX, "token": token}
 
 
 @router.post("/tenants/messages/{message_id}/remind", **wire(W.TenantMessageDetail))
@@ -461,13 +490,13 @@ def remind(request: Request, message_id: str, body: RemindIn, principal: Princip
         m = _actable(v, message_id)
         if int(m["revision"]) != body.revision:
             raise ApiError(409, "tenants_message_moved", _msg("message_moved"), details={"state": m["state"], "revision": int(m["revision"])})
-        plan, rows, token = _remind_plan(v, m)
+        plan, rows, token, urgent, _receipts_mode = _remind_plan(v, m)
         if token != body.token:
             raise ApiError(409, "tenants_preview_changed", _msg("preview_changed"))
         m, jobs = ms.remind(conn, m, plan, rows)
         audit(conn, actor=principal, action="tenants.message.reminded", decision="allowed", resource_type="tenant_message", resource_id=message_id,
               request_id=_rid(request), details={"building": m["building_id"], "unread": len(rows), "in_app": plan.in_app,
-                                                 "by_whatsapp": plan.by_whatsapp, "reminder": int(m["reminders"])})
-    ms.dispatch(db, message_id, jobs, urgent=m["urgency"] == "urgent", publishing=bool(m["publishing"]))
+                                                 "by_whatsapp": plan.by_whatsapp, "urgent": urgent, "reminder": int(m["reminders"])})
+    ms.dispatch(db, message_id, jobs, urgent=urgent, publishing=bool(m["publishing"]))
     with db.connection(mode="read", label="tenants.messages.reminded") as conn:
         return _detail(Viewer(conn, principal), ms.get(conn, message_id))  # type: ignore[arg-type]
