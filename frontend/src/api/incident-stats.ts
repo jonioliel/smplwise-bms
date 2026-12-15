@@ -46,12 +46,13 @@ export function statsPresetOf(from: string, to: string, today: string): StatsPre
   return 'custom';
 }
 
-/** How many rows one page of a table holds in a window that high: the page never scrolls, so a low window shows fewer rows. A phone that
- * shows the two date fields of a range has one row less. A first guess: the view measures after the layout and takes fewer rows while
- * its lines around the table (the advice, the figures, the foot) need more room (incidents/incident-stats.ts `fit`). */
+/** How many rows one page of a table holds at most in a window that high: the page never scrolls, so a low window shows fewer rows. A
+ * phone that shows the two date fields of a range has one row less. The upper bound of a page: the view measures after the layout and
+ * takes rows away while the table and the lines around it (the advice, the figures, the foot) do not fit (incidents/row-fit.ts), so the
+ * bound is what the lowest such screen can hold, not less (15.12: a 375x667 phone was given 2 rows with room for 4). */
 export function statsPerPage(height: number, phone: boolean, custom: boolean): number {
-  if (!phone) return height >= 860 ? 8 : height >= 760 ? 6 : 5;
-  const rows = height >= 800 ? 6 : height >= 720 ? 4 : 2;
+  if (!phone) return height >= 860 ? 10 : height >= 760 ? 8 : 6;
+  const rows = height >= 800 ? 8 : height >= 720 ? 6 : 5;
   return custom ? Math.max(1, rows - 1) : rows;
 }
 

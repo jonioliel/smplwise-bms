@@ -36,6 +36,8 @@ test('a lower window shows fewer rows, never none', () => {
     expect(statsPerPage(h, phone, false)).toBeGreaterThanOrEqual(statsPerPage(h, phone, true));
   }
   expect(statsPerPage(720, false, false)).toBeLessThan(statsPerPage(1080, false, false));
+  // the bound of a page, not the page: the view takes rows away after measuring - a 375x667 phone holds 4 detector rows, so it may ask for them
+  expect(statsPerPage(667, true, false)).toBeGreaterThanOrEqual(4);
 });
 
 test('the demo answers in the shape of the server: what to check first, and the queue in its order', async () => {
