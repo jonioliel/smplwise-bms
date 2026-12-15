@@ -271,15 +271,19 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     expect(calls.lists.at(-1)?.get('limit')).toBe('7');
     expect(calls.lists.at(-1)?.get('offset')).toBe('0');
     await expect(s.locator('[data-result]')).toHaveCount(7);
-    await s.locator('[data-tenants-results] sw-pager').locator('button').last().click();
+    await s.locator('[data-tenants-results] sw-pager').locator('[data-pager-next]').click();
     await expect.poll(() => calls.lists.at(-1)?.get('offset')).toBe('7');
-    await s.locator('[data-tenants-results] sw-pager').locator('button').last().click();
+    await s.locator('[data-tenants-results] sw-pager').locator('[data-pager-next]').click();
     await expect.poll(() => calls.lists.at(-1)?.get('offset')).toBe('14');
     await expect(s.locator('[data-result][data-removed]')).toHaveCount(1);
     await expect(s.locator('[data-result][data-removed]')).toContainText('כרטיס שנמחק');
     await noScroll(page);
-    // the former-residents counter is a filter of its own
-    await s.locator('[data-kpi="former"]').click({ trial: isPhone(page) });
+    // the former-residents counter is a filter of its own (the counters fold away on the phone)
+    if (!isPhone(page)) {
+      await s.locator('[data-kpi="former"]').click();
+      await expect.poll(() => calls.lists.at(-1)?.get('status')).toBe('former');
+      await expect(s.locator('[data-kpi="former"]')).toHaveAttribute('aria-pressed', 'true');
+    }
     await s.locator('[data-search]').locator('input').fill('אין כזה');
     await expect(s.locator('[data-no-results]')).toBeVisible();
     await s.locator('[data-clear-filters]').click();
@@ -333,7 +337,7 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(card.locator('[data-device="d2"]')).toContainText('Chrome · Windows');
     await expect(card.locator('[data-device="d1"]')).toContainText('יש עדכון');
     expect(calls.deviceReads).toEqual(['cu6-1-0']);
-    await card.locator('.dpager sw-pager').locator('button').last().click();
+    await card.locator('.dpager sw-pager').locator('[data-pager-next]').click();
     await expect(card.locator('[data-device="d0"]')).toContainText('Samsung Galaxy S20');
     await card.locator('[data-revoke="d0"]').click();
     const dlg = page.locator('sw-confirm-dialog');
@@ -362,7 +366,7 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     const fits = await nm.evaluate((el) => el.getBoundingClientRect().right <= (el.closest('.rcard') as HTMLElement).getBoundingClientRect().right + 1);
     expect(fits).toBe(true);
     await noScroll(page);
-    await s.locator('[data-tenants-unit] sw-pager').locator('button').last().click();
+    await s.locator('[data-tenants-unit] sw-pager').locator('[data-pager-next]').click();
     await expect(s.locator('[data-person="c2-1-4"]')).toBeVisible();
     await noScroll(page);
   });
