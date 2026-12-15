@@ -197,6 +197,10 @@ def _create(request: Request, conn: Any, obj: dict[str, Any]) -> Response:
 @router.post("/api/inquiries/photo")
 def r_photo(request: Request) -> Response:
     fam = _fam(request)
+    with fam.db.connection(mode="read", label="tenants.gate.read") as conn:
+        who = gate_app.resident(request, conn)
+        if not st.photo_allowed(conn):
+            raise GateAnswer(404, "not_found")  # photos switched off: the route is absent - before the form is parsed
     try:
         form = parse_form(request.scope["gate"].body, boundary_of(request.headers.get("content-type")), PHOTO_FIELDS)
     except MultipartError as exc:
@@ -208,9 +212,8 @@ def r_photo(request: Request) -> Response:
     del form
     refused: GateAnswer | None = None
     with fam.db.connection(mode="read", label="tenants.gate.read") as conn:
-        who = gate_app.resident(request, conn)
         if not st.photo_allowed(conn):
-            raise GateAnswer(404, "not_found")  # photos switched off: the route is absent
+            raise GateAnswer(404, "not_found")  # switched off while the form was parsed
         same = st.photo_by_request(conn, who.device_id, rid)
         if same is None:
             try:
