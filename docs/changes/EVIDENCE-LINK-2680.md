@@ -4,14 +4,14 @@
 
 | | |
 |---|---|
-| Branch | `pilot/EVIDENCE-LINK-2680`, base `origin/release/2641-all` (`b7f874d92`). For a January version (2.68), **not** 2.64.1. Never push to `release/*` |
-| Migration | 0243 (reserved for this row; 0240-0242 belong to other rows) |
-| Stage 1 - design | **done** (this note) |
-| Stage 2 - server and tests | **written, pushed and tested**, except for what section 15 lists as NOT_RUN |
-| Stage 3 - sender's card and recipient's page | not started |
+| Branch | `pilot/EVIDENCE-LINK-2680`; `origin/main` (v2.64.1) merged in at `5f8cd0034`. For a January version (2.68), never `release/*` |
+| Migration | 0243. **Train dependency (checked 15.12)**: the three migration-sequence tests stay red until the numbers are contiguous. Only two other rows bring a migration (SUPPORT-WINDOW 0241, SHIFT-AUTO 0242); ALARM-STATS-2670 has none ("0240 stays free" in its note). A scratch merge of all three rows still fails the same three tests on the gap at **0240**. So: either a row of the same train takes 0240, or this row's 0243 becomes 0240 at train time (the lead decides; not renumbered here) |
+| Stage 1 - design | **done** |
+| Stage 2 - server and tests | **done**; the row's backend files pass on the head except the three sequence tests above (section 15) |
+| Stage 3 - screens | **built** (section 13): the sender's card, the settings page, the recipient's page `#e.<token>` |
+| Security review | the map for the independent reviewer is section 16. The review itself is still to be done by someone else |
 | Owner's decision | recommended, **not confirmed**. Everything is off until an administrator switches it on |
-| Must happen before it boards a version | an independent security review of the public routes |
-| Next step | 1. once on the head: the two test files of the row (about 8 minutes on the PC); 2. stage 3 (section 13): the sender's card, the administrator's switch, the recipient's page `#e.<token>` in `frontend/src/public-ticket/evidence/`; 3. the security review |
+| Next step | 1. the lead decides 0240 at train time; 2. the independent security review (section 16); 3. the owner's answers to section 14 |
 
 Source: idea 9 of the ideas page of 12.12 and decision 6 of the versions plan of 14.12 (both private planning files).
 
@@ -216,11 +216,29 @@ Details decided while writing it:
 
 ## 13. Stage 3: the screens
 
-* **Sender**: a card in the investigation file. Off or not reachable: one quiet line with the reason and the hand-delivery button. On: the
-  list of links with their state, "new link", and per link: the log, new code, withdraw. No scrolling inside the card.
-* **Recipient**: a page in the public bundle (`#e.<token>`), Hebrew and English, light and dark, phone, tablet, desktop. A lazy chunk like the
-  document page.
-* **Administrator**: the switch and the three values in the settings screen of the investigation area.
+* **Sender** (`frontend/src/evidence-links/card.ts`, in the side column of the investigation file, above the bundle card). Shown only when the
+  server says `can_share`. Off: one quiet line and the hand-delivery button (it makes the signed bundle of the bundle card, the way a file is
+  handed over today). On but not reachable from outside: one line with the first missing part, and the same button. On: the open links first,
+  at most four, then "show all" inline (the card never scrolls); per link its state badge, recipient, until / ended, files and size, and
+  **log**, **new code**, **withdraw** (both ask first). "New link": recipient label, title, message, 24 h / 3 days / 7 days, downloads per
+  file, the items of the file paged six at a time (preserved media ticked, notes never ticked at the start, an item without a preserved copy
+  cannot be ticked and offers "preserve a copy" to a holder of `cases.manage`). The answer shows the **address and the code in two separate
+  boxes with two copy buttons** (never one text), the code grouped 4+4, the proof line (package SHA-256 and signing key); the code is
+  forgotten when the dialog closes. The log: the device that entered the code and the stated name, the files with downloads, the events paged
+  eight at a time.
+* **Administrator** (`frontend/src/evidence-links/settings-form.ts`): הגדרות › אבטחה › "מסירת תיק בקישור" (`#/system/security/evidence-links`,
+  `system.configure`, installation only). There is no settings screen of the investigation area; the precedent is the live incident mode of
+  the same area, whose settings page is in the same place. The switch, the default validity, downloads per file, the largest package, what is
+  missing outside (listed in fix order) and how many links are open. Turning it off with open links asks first ("every open link ends now").
+* **Recipient** (`frontend/src/public-ticket/evidence/`, a lazy chunk with its own CSS file, like the document page). The code (8 digits; spaces,
+  dashes and Arabic-Indic digits accepted) and the stated name; a wrong code says how many tries are left; used / blocked say "ask the sender
+  for a new code". Open: title, message, "opened for", until, the files paged six at a time with size, SHA-256 and downloads left, the whole
+  package first. A download comes in parts; each part is hashed as it arrives (an incremental SHA-256 in the page, checked against node's in
+  the unit spec); the whole is compared with the registered value, the receipt is sent, and **only a matching file is saved** (an opaque
+  `application/octet-stream` blob under the server's checked name). A clip or picture that matched can be viewed in the page (a `blob:` URL,
+  CSP `media-src blob:`). "Check a file": a saved file is hashed in the browser and compared with the package; nothing is sent. "Finish on this
+  device" ends the session. The token and the session stay in memory only (a reload ends access on that device: the code is single use). Four
+  languages (ar / ru written by the developer, dev-marked), light and dark from the site's setting.
 
 ## 14. Open questions (the recommended option is what gets built)
 
@@ -255,3 +273,63 @@ Stage 2 (WIP). `a5b04ea5d` = before the two corrections found on re-reading; `a9
 | a real browser, a real external address, a large package (500 MB) | | NOT_RUN |
 
 Nothing of this row is left running on the runner; the output of the wide set is in `~/work/evl2680-out`, its start script is `~/work/evl2680-be.sh`.
+
+## 16. Map for the independent security review
+
+Written by the row's author as the reviewer's starting map; it is **not** the review. Every claim names the test that proves it
+(`tests/test_evidence_link_2680.py` = M, `tests/test_evidence_link_attacks_2680.py` = A, `frontend/tests/unit-evidence-links-2680.spec.ts` = U).
+
+**Application routes** (signed in; the session and CSRF rules of every application route apply):
+
+| Route | Who may call | Notes and proof |
+|---|---|---|
+| `GET /evidence-links/settings` | `system.configure` at the installation | M `test_only_an_administrator_turns_it_on_and_it_is_audited` |
+| `PUT /evidence-links/settings` | `system.configure` at the installation; audited `case.link.settings` | turning off ends every open link (A `test_switching_off_ends_every_link`); only an exact `true` is on (A `test_a_switch_that_is_not_exactly_on_is_off`); a restore never turns it on (M `test_a_backup_never_carries_a_link_and_a_restore_never_turns_the_feature_on`) |
+| `GET /cases/{id}/links` | the case must be readable; the links only for `cases.share` at the installation (`can_share` says so; the card is hidden otherwise) | M `test_who_may_send` |
+| `POST /cases/{id}/links` | `cases.share` + read and manage on **every** item of the file + `video.export` on every camera in the package; audited `case.link.create` | M `test_who_may_send`, `test_the_whole_file_and_every_camera_decide`, `test_items_without_a_preserved_copy_or_of_another_case_are_refused`, `test_a_copy_that_changed_since_it_was_preserved_is_never_sent`, `test_size_room_and_one_build_at_a_time`, `test_a_site_that_cannot_be_reached_says_what_is_missing_and_makes_no_link`, `test_the_texts_are_checked` |
+| `GET /cases/{id}/links/{link}` | `cases.share` | the log never carries the code, the token or the session (A `test_no_secret_is_stored_logged_or_audited`) |
+| `POST /cases/{id}/links/{link}/code` | `cases.share` + `video.export` on every camera the link was made with (kept on the link, also after an item left the file); audited `case.link.code` | the old code and the device that used it end (A `test_a_new_code_needs_the_cameras_of_the_package`; M `test_the_code_is_in_one_answer_only`) |
+| `POST /cases/{id}/links/{link}/withdraw` | `cases.share` (on purpose: stopping is never harder than sending); audited `case.link.withdraw` | ends from the next request on, also mid-download (A `test_a_withdrawal_stops_a_running_video_at_its_next_part`, `test_a_withdrawal_holds_even_while_the_file_is_still_on_the_disk`) |
+
+A link never outlives the right to make it: each public request checks that the sender is still an active account and still holds
+`cases.share` (A `test_a_deactivated_sender_ends_the_link_at_once`, `test_a_sender_who_may_no_longer_share_ends_the_link_at_once`); deleting the
+file and a new module key end its links (A `test_deleting_the_investigation_file_ends_its_links`, `test_a_new_module_key_ends_every_link`).
+
+**Public routes** (the public listener only; token in `X-Ticket-Token`, session in `X-Ticket-Session`; no cookie, no query, closed route table;
+`Cache-Control: no-store`; strict CSP with `media-src blob:` as the one addition, A `test_the_page_may_play_a_received_clip_and_nothing_else`):
+
+| Route | Needs | Refusals |
+|---|---|---|
+| `GET /t/api/evidence` | the token | without a live session only `{state: code / used / blocked}` and the site's public name, logo and theme - nothing about the file (A `test_before_the_code_nothing_about_the_file_is_shown`); with one, the package without internal names (A `test_the_recipient_never_sees_internal_names`) |
+| `POST /t/api/evidence/open` | token + 8-digit code + stated name | 403 `evidence_code_wrong` with `attempts_left`; 5 wrong in all -> 409 `evidence_code_blocked` for good (A `test_guessing_the_code_kills_it_for_good_after_five`, `test_parallel_guesses_get_no_extra_tries`); a malformed code or name costs no attempt (A `test_what_is_not_a_code_costs_no_attempt`, `test_a_refused_body_is_not_a_free_guess`); one device: 409 `evidence_code_used` (A `test_a_second_device_is_turned_away_and_the_sender_sees_it`, `test_the_code_is_taken_once_when_devices_race`) |
+| `POST /t/api/evidence/start` | token + session | 403 `evidence_session` (A `test_a_guessed_or_old_session_opens_nothing`); 409 `evidence_downloads_used` (A `test_downloads_are_counted_and_the_bytes_of_one_download_are_bounded`, `test_the_last_download_is_won_once`) |
+| `POST /t/api/evidence/part` | token + session + a transfer of this session | 409 `evidence_transfer_spent` past the byte budget or the transfer's life (A `test_a_transfer_ends_by_itself`); another link's transfer, session or file number is worth nothing (A `test_another_links_transfer_session_and_file_numbers_are_worth_nothing`); `Range` / conditional headers change nothing (A `test_ranges_and_conditions_change_nothing`); a package changed on disk is not served (A `test_a_package_changed_on_the_disk_is_not_served`); 429 `busy` when four parts are in flight on the whole listener (A `test_at_most_four_parts_at_once_and_a_lost_place_comes_back`) |
+| `POST /t/api/evidence/receipt` | token + session + transfer | needs every byte first; a mismatch is shown to the sender (A `test_a_receipt_needs_every_byte_and_tells_the_sender_about_a_mismatch`) |
+| `POST /t/api/evidence/leave` | token + session | the link stays closed on every device until a new code (A `test_finishing_on_a_device_closes_the_link_until_a_new_code`) |
+
+**What an outside holder of the link alone gets**: the site's public name and logo and whether a code can still be entered. Not the title, the
+message, the file names, sizes or values. An unknown, expired, withdrawn or switched-off link is the same uniform 404 as any other unknown
+address (A `test_an_expired_link_is_gone_to_the_second_and_its_file_is_deleted`, `test_a_guessed_link_is_the_same_404_and_locks_the_network`).
+No path from the outside is joined to a file name (A `test_path_tricks_have_nothing_to_act_on`, `test_there_are_no_other_paths`).
+**With the code** (one device): the package for the link's life, each file at most the set number of times.
+
+**Expiry and revocation**: 24 h / 3 days / 7 days, ended to the second; the package is deleted at the end. Withdraw, switch off, new module
+key, deleted file, deactivated sender or lost `cases.share` end the link at the next request; switching on again revives nothing.
+
+**Audit rows** (append-only, never the code, token or session): `case.link.settings`, `case.link.create`, `case.link.code`,
+`case.link.withdraw` / `case.link.end` (with the reason), `case.link.unlock` (allowed with the stated name and device; denied with
+`code_wrong` / `code_blocked` / `code_used`), `case.link.download`, `case.link.receipt` (M `test_every_step_is_in_the_audit_log`). A flood
+of knocks does not fill the log (A `test_a_flood_of_knocks_does_not_fill_the_log`).
+
+**Rate limits** (`services/tickets/ratelimit.py`): per proved token 60 requests a minute (the reads and posts); parts have their own window, 240
+a minute per link (A `test_the_parts_have_a_window_of_their_own`); failed lookups of well-formed tokens 20 a minute per client network and 300
+a minute for the whole installation; at most four parts in flight on the whole listener, so other public pages always have room.
+
+**The recipient's page** (U): DOM from text nodes only; no storage, cookie, `sendBeacon` or `window.open`; `credentials: 'omit'`,
+`redirect: 'error'`, `referrerPolicy: 'no-referrer'`, `cache: 'no-store'`; the token and the session in headers only; one anchor whose
+address is the page's own `blob:` URL of an `application/octet-stream` blob, under the server's name only when it is a plain
+`[A-Za-z0-9._-]` name with a known extension; a file that does not match is never saved; a video or picture shows a `blob:` URL only.
+
+**Open for the reviewer**: (1) `cases.share` is not in the list of actions that ask for a second factor again (that option is off by
+default); recommended: add it. (2) The stated name is the recipient's own words, recorded as typed (shown to the sender as such, never as an
+identity). (3) The code is told by another channel (section 14, question 1): the site never sends it.

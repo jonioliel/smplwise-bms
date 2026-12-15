@@ -391,6 +391,14 @@ test.describe('the recipient\'s page', () => {
     await expect(page.locator('[data-evidence-file="1"]')).toHaveAttribute('data-state', 'match');
     expect(s.calls.find((c) => c.path === '/t/api/evidence/receipt')?.body).toEqual({ transfer: 'f'.repeat(32), match: true });
     expect(s.calls.every((c) => !c.path.includes(TOKEN))).toBe(true);
+    // "check a file": hashed in the page, nothing sent; the section stays open while the page is rebuilt
+    const before = s.calls.length;
+    await page.locator('[data-evidence-check] summary').click();
+    await page.locator('[data-evidence-check-input]').setInputFiles({ name: 'saved.mp4', mimeType: 'video/mp4', buffer: CLIP });
+    await expect(page.locator('[data-evidence-checked="match"]')).toBeVisible();
+    await page.locator('[data-evidence-check-input]').setInputFiles({ name: 'other.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not the clip') });
+    await expect(page.locator('[data-evidence-checked="none"]')).toBeVisible();
+    expect(s.calls.length).toBe(before);
     await shot(page, 'public-match-he', info.project.name);
     await page.locator('[data-evidence-finish]').click();
     await expect(page.locator('[data-evidence-finished]')).toBeVisible();

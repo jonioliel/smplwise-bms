@@ -80,6 +80,8 @@ class Evidence {
   private nameRaw = '';
   private page = 1;
   private checked: { state: 'checking' | 'match' | 'none'; name: string } | null = null;
+  private checkOpen = false; // the page is rebuilt on every part: the open section and a playing clip must survive it
+  private videos = new Map<string, HTMLVideoElement>();
 
   constructor(private host: EvidenceHost) {
     this.lang = host.lang;
@@ -207,7 +209,10 @@ class Evidence {
     const session = this.session;
     if (!session || this.run(f.file).state === 'downloading' || this.run(f.file).state === 'checking') return;
     const old = this.run(f.file).blob;
-    if (old) URL.revokeObjectURL(old);
+    if (old) {
+      URL.revokeObjectURL(old);
+      this.videos.delete(old);
+    }
     this.set(f.file, { state: 'downloading', pct: 0, blob: null, viewing: false });
     const s = await call(token, session, PATH.start, { file: f.file });
     let o = outcomeOf(s.status, s.code);
@@ -322,6 +327,7 @@ class Evidence {
     this.view = null;
     for (const r of this.runs.values()) if (r.blob) URL.revokeObjectURL(r.blob);
     this.runs.clear();
+    this.videos.clear();
     this.checked = null;
   }
 
@@ -372,12 +378,15 @@ class Evidence {
   }
 
   private video(url: string): HTMLVideoElement {
+    const kept = this.videos.get(url);
+    if (kept) return kept; // the same element moves into the new tree: playback goes on
     const v = document.createElement('video');
     v.className = 'evi-view';
     v.controls = true;
     v.preload = 'metadata';
     v.setAttribute('playsinline', '');
     if (url.startsWith('blob:')) v.src = url; // a blob: URL of this page only (CSP media-src blob:)
+    this.videos.set(url, v);
     return v;
   }
 
@@ -421,7 +430,7 @@ class Evidence {
         h('button', { class: 'btn ghost', attrs: { type: 'button', disabled: pg.page <= 1 }, on: { click: () => { this.page = pg.page - 1; this.render(); } } }, this.t('prev')),
         h('span', null, this.t('page', { page: String(pg.page), pages: String(pg.pages) })),
         h('button', { class: 'btn ghost', attrs: { type: 'button', disabled: pg.page >= pg.pages }, on: { click: () => { this.page = pg.page + 1; this.render(); } } }, this.t('next'))) : null,
-      h('details', { class: 'evi-check', attrs: { 'data-evidence-check': true } },
+      h('details', { class: 'evi-check', attrs: { 'data-evidence-check': true, open: this.checkOpen }, on: { toggle: (e) => { this.checkOpen = (e.target as HTMLDetailsElement).open; } } },
         h('summary', null, this.t('checkTitle')),
         h('p', { class: 'evi-small' }, this.t('checkHint')),
         h('div', { class: 'field' }, pick),
