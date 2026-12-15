@@ -1053,7 +1053,7 @@ export class SwCameraTile extends LitElement {
     const plan = real === 'live' ? playerPlan(this.profile, this.encoding, this.transport, undefined, this.autoProfile) : { plan: '', preferred: '' as const, gop: '' };
     return html`
       ${real === 'live'
-        ? html`<sw-live-player .cameraId=${this.cameraId} .livePath=${this.livePath} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop || encodeGop(this.encoding)} .encoding=${this.encoding} .autoProfile=${this.autoProfile} .fastFallback=${this.fastFallback} .patient=${this.patient} .poster=${this.poster} .fit=${this.fit} .decodeIssue=${this.decodeIssue} arrival=${this.arrival} compact></sw-live-player>`
+        ? html`<sw-live-player .cameraId=${this.cameraId} .livePath=${this.livePath} .profile=${this.profile} .mode=${this.transport} .plan=${plan.plan} .preferred=${plan.preferred} .gop=${plan.gop || encodeGop(this.encoding)} .encoding=${this.encoding} .autoProfile=${this.autoProfile} .fastFallback=${this.fastFallback} .patient=${this.patient} .cameraName=${this.name} .poster=${this.poster} .fit=${this.fit} .decodeIssue=${this.decodeIssue} arrival=${this.arrival} compact></sw-live-player>`
         : real === 'poster'
           ? this.renderPoster()
           : html`<sw-scene kind=${this.scene}></sw-scene>`}

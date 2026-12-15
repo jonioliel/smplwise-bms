@@ -200,6 +200,9 @@ export class SwLivePlayer extends LitElement {
   /** WALL-FOLLOWUPS-2660: a tile of a wall that runs for days - the wait before an automatic retry grows to minutes while the camera stays
    * silent, and is shared by every tile of the camera in this tab (api/live-waits.ts) */
   @property({ type: Boolean }) patient = false;
+  /** WALL-MORE-2670 (review 15.12, finding 7): the camera's name, for what a screen reader says of the tile's own retry key (sixteen alike on
+   * a wall otherwise); a tile passes its name (sw-camera-tile) */
+  @property({ attribute: false }) cameraName = '';
   /** CAMWALL-SCALE-2590: decided once per walk of the plan (reconnect), so a miss noted half-way does not reorder the steps under `step` */
   private wallMseFirst = false;
   /** LIVE-H265-2341: the camera's stream encodings (the registry). An H.265 stream plays as it is over every transport this
@@ -1750,6 +1753,17 @@ export class SwLivePlayer extends LitElement {
     this.reconnect();
   };
 
+  /** WALL-FOLLOWUPS-2660: the tile's own key while it waits long. WALL-MORE-2670 (review 15.12, finding 7): the press ends the wait and so
+   * takes the key away; the keyboard focus that was on it moves to the tile the player is in (a control of its own, sw-camera-tile), not
+   * to the page. */
+  private pressLongWaitKey = (e: Event) => {
+    e.stopPropagation();
+    this.retryNow();
+    const root = this.getRootNode();
+    const tile = root instanceof ShadowRoot ? (root.host as HTMLElement) : null;
+    if (tile && tile.tabIndex >= 0) tile.focus({ preventScroll: true });
+  };
+
   private fail(message: string, retryable = true, code?: number | string) {
     this.teardown(); // release the relay session and the upstream stream right away
     this.status = 'error';
@@ -1763,14 +1777,17 @@ export class SwLivePlayer extends LitElement {
       // a failure without a code of its own (a chain or a plan that ran out) is judged by the stream error that ended it, if there was one
       const why = code ?? this.streamErr?.code ?? '';
       const silent = this.patient && !!this.cameraId && this.accepted && !NOT_THE_CAMERA.has(why);
-      this.retryIn(silent ? liveWaits.silent(this.cameraId, message) : retryDelayMs(this.attempts));
+      // WALL-MORE-2670 (finding 5): a second tile of the camera waits for the rest of the wait the first one set; the key follows that wait
+      if (silent) this.retryIn(liveWaits.silent(this.cameraId, message), liveWaits.get(this.cameraId)?.delay);
+      else this.retryIn(retryDelayMs(this.attempts));
       this.attempts += 1;
     }
   }
 
-  /** The automatic retry: after `delay`, or - a wall tile - as soon as the camera's wait ends early (api/live-waits.ts). */
-  private retryIn(delay: number) {
-    this.longWait = delay > RETRY_MAX_MS;
+  /** The automatic retry: after `delay`, or - a wall tile - as soon as the camera's wait ends early (api/live-waits.ts). `whole`: the whole
+   * wait `delay` is the rest of (the tile's own key shows while it is longer than any player used to wait). */
+  private retryIn(delay: number, whole = delay) {
+    this.longWait = whole > RETRY_MAX_MS;
     const due = performance.now() + delay;
     const arm = (ms: number) => {
       window.clearTimeout(this.retryTimer);
@@ -1794,8 +1811,7 @@ export class SwLivePlayer extends LitElement {
     this.errorHint = '';
     this.offerRetry = false;
     this.dispatchEvent(new CustomEvent('player-status', { detail: { status: 'error', error: this.error, code: 'waiting' }, bubbles: true, composed: true }));
-    this.retryIn(left);
-    this.longWait = wait.delay > RETRY_MAX_MS;
+    this.retryIn(left, wait.delay);
     return true;
   }
 
@@ -2885,7 +2901,7 @@ export class SwLivePlayer extends LitElement {
       ${this.stillNotice ? nothing : this.status === 'error' && this.capped
         ? html`<div class="center" data-live-cap><div><sw-icon name="lock" size=${this.compact ? 16 : 22}></sw-icon><span data-player-error>${this.error}</span><span class="hint" data-live-cap-hint>${can('system.configure') ? LIVE_CAP_HINT_ADMIN : LIVE_CAP_HINT_OTHER}</span></div></div>`
         : this.status === 'error'
-          ? html`<div class="center"><div>${this.compact && this.longWait ? html`<button type="button" class="again key" data-player-retry title=${tr('נסה שוב')} aria-label=${tr('נסה שוב')} @keydown=${this.keepKeys} @click=${(e: Event) => { e.stopPropagation(); this.retryNow(); }}><sw-icon name="refresh" size=${16} aria-hidden="true"></sw-icon></button>` : html`<sw-icon name="offline" size=${22}></sw-icon>`}<span data-player-error>${this.error}</span>${this.errorHint && !this.serviceDown && !this.compact ? html`<span class="hint" data-stream-error-hint>${this.errorHint}</span>` : nothing}${this.serviceDown && !this.compact ? html`<span class="hint" data-video-service-hint>${can('system.configure') ? VIDEO_SERVICE_HINT_ADMIN : VIDEO_SERVICE_HINT_OTHER}</span>` : nothing}${this.serviceDown && !this.compact && can('system.configure') && !onRemote() ? html`<sw-video-service-picker compact data-video-service-picker></sw-video-service-picker>` : nothing}${this.offerRetry && !this.compact ? html`<button class="again" data-player-retry @click=${this.retryNow}>${tr('נסה שוב')}</button>` : nothing}</div></div>`
+          ? html`<div class="center"><div>${this.compact && this.longWait ? html`<button type="button" class="again key" data-player-retry title=${tr('נסה שוב')} aria-label=${this.cameraName ? tr('נסה שוב: {name}', { name: this.cameraName }) : tr('נסה שוב')} @keydown=${this.keepKeys} @click=${this.pressLongWaitKey}><sw-icon name="refresh" size=${16} aria-hidden="true"></sw-icon></button>` : html`<sw-icon name="offline" size=${22}></sw-icon>`}<span data-player-error>${this.error}</span>${this.errorHint && !this.serviceDown && !this.compact ? html`<span class="hint" data-stream-error-hint>${this.errorHint}</span>` : nothing}${this.serviceDown && !this.compact ? html`<span class="hint" data-video-service-hint>${can('system.configure') ? VIDEO_SERVICE_HINT_ADMIN : VIDEO_SERVICE_HINT_OTHER}</span>` : nothing}${this.serviceDown && !this.compact && can('system.configure') && !onRemote() ? html`<sw-video-service-picker compact data-video-service-picker></sw-video-service-picker>` : nothing}${this.offerRetry && !this.compact ? html`<button class="again" data-player-retry @click=${this.retryNow}>${tr('נסה שוב')}</button>` : nothing}</div></div>`
           : nothing}
       ${this.status === 'ended' ? html`<div class="center"><div><sw-icon name="history" size=${22}></sw-icon><span>${tr('הקטע הסתיים')}</span></div></div>` : nothing}
       ${this.status === 'idle' && !this.poster ? html`<div class="center"><div><sw-icon name="camera" size=${22}></sw-icon><span>${tr('לא מחובר')}</span></div></div>` : nothing}

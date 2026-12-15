@@ -178,6 +178,7 @@ export const en = {
   'קורא את פרטי החיבור…': 'Reading the connection details…',
   'פרטי החיבור לא נטענו': 'The connection details did not load',
   'נסה שוב': 'Try again',
+  'נסה שוב: {name}': 'Try again: {name}',
   'פרטי חיבור ישנים בתשתית המערכת אינם בשימוש': 'Old connection details on the platform are not in use',
   'עריכה': 'Edit',
   'טען מחדש': 'Reload',
