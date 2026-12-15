@@ -185,8 +185,11 @@ Review fixes (15.12):
   intake test needs (a code queued behind 750 messages is sent first). The two orders cannot both hold; the test pins the old
   queue's order, not a rule. Suggested one-line change (needs the owner's approval, the file was not changed for it): `w.settle()`
   right after the message is handed over (the order then follows from the sends), or compare the ledger rows without their order.
+- After merging the logging change (dacb9efe8; 398b41abb reverted in c53d842d2), PC through run_heavy.sh: the same two files, 45 tests,
+  44 passed, 1 failed - the new file 13 of 13, `tests/test_tenants_wa_2690.py` 31 of 32 (the logging change's two tests pass). The
+  one failure is the same ledger-order test as above.
 - ruff (rule set F) on the four changed files of 6dee9d528, runner: all checks passed.
-- Queued on the runner at c53d842d2 (targeted queue): the two WhatsApp files; and the neighbour files `test_messaging_accounts`,
+- Queued on the runner at dacb9efe8 (targeted queue, waiting behind a release gate when this note was written): the two WhatsApp files; and the neighbour files `test_messaging_accounts`,
   `test_messaging_accounts_api`, `test_messaging_accounts_runtime`, `test_wa_policy_295`, `test_notify_whatsapp`,
   `test_tickets_msg_whatsapp`, `test_wa_pacing`, `test_wa_pacing_coverage_295`, `test_wka_295_pacing`, `test_tenants_core_2690`,
   `test_singletons_registered`, `test_cal_bill_2580_billing`, `test_routers_table_2440`, `test_delayed_worker_2440`,
