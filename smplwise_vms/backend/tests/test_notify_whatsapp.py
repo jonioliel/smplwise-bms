@@ -318,8 +318,10 @@ def test_opt_in_is_only_the_callers_own_and_stores_no_number(w):
     with w.db.connection(mode="read") as conn:
         prefs = [dict(x) for x in conn.execute("SELECT * FROM user_prefs WHERE key = ?", (wa.OPT_IN_PREF,)).fetchall()]
     assert [x["user_id"] for x in prefs] == [w.joni] and mallory not in json.dumps(prefs)
-    assert DIGITS not in json.dumps(prefs) and DIGITS[-4:] not in prefs[0]["value_json"]
-    assert len(json.loads(prefs[0]["value_json"])["h"]) == 64
+    # nothing but the keyed hash is stored. Its 64 hex digits hold any four digits by chance about once in 1,070 runs (the key is random),
+    # so the number's end is never looked for inside the hash itself (seen once: RELEASE-2641-ALL)
+    value = json.loads(prefs[0]["value_json"])
+    assert DIGITS not in json.dumps(prefs) and set(value) == {"h"} and len(value["h"]) == 64
     assert w.c.get(f"{API}/me/notify-whatsapp").json()["opted_in"] is True
 
 

@@ -55,7 +55,7 @@ export const COUNT_WORDS = {
   heNamed: 'אזור בניין דירה דלת חדר יחידה כרטיס מסך מעלית מצלמה מקליט משבצת עמדה עמוד ערוץ קומה תא',
   enNamed: 'apartment area building camera card channel door elevator floor page recorder room screen slot station unit',
   /** English nouns, the singular only (the plural by the usual rules) */
-  en: 'account action address administrator aisle alarm alert alias anchor anomaly approver area argument assignment attempt attendee backup blind blocker booking bookmark branch building byte calendar call camera card case battery beacon board digit nvr song status '
+  en: 'account action address administrator aisle alarm alert alias anchor anomaly approver area argument assignment attempt attendee backup blind blocker booking bookmark branch building byte calendar call camera camera-day card case battery beacon board digit nvr song status '
     + 'category cell change channel character check checkpoint claim code colour column component condition conditioner connection connector contact copy corner crash date day decision degree department device '
     + 'disconnection disk document door download draft duplicate elevator entry error event excursion export failure fault field file fire fix floor gap generator grant group holiday hour id image incident instalment item '
     + 'iteration job key kind layer level light line link list litre lock manager mark match member message meter minute month name network night notification object opening outage package page pair panel part password '

@@ -643,7 +643,8 @@ def _recording_proof_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     if not c or not c["cameras"]:
         return None
     return _check("recording_proof", t("health.recproof.label"), "warn" if c["warn"] else "ok",
-                  t("health.recproof.detail", cameras=c["cameras"], gap=c["gap"], below=c["below"], unknown=c["unknown"]), **c)
+                  join(" · ", [t("health.recproof.detail", cameras=c["cameras"], gap=c["gap"], below=c["below"], unknown=c["unknown"]),
+                               *[t(f"health.recproof.{k}", n=c[k]) for k in ("filling", "weaker") if c[k]]]), **c)
 
 
 def _warranty_check(conn: sqlite3.Connection) -> dict[str, Any] | None:

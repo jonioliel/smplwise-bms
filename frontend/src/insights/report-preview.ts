@@ -243,7 +243,8 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
           <div class="muted up-note">${T('upNote')}</div>`,
       };
     }
-    // REPORTS-FLAKES-2641: the recording proof, the PDF's columns (building_report.recording_html); in the model only when a night was checked
+    // REPORTS-FLAKES-2641: the recording proof, the PDF's columns (building_report.recording_html); in the model only when a night was checked.
+    // PROOF-FIX-2641: and the PDF's remarks, in its own words (tests/test_recording_proof_review_2641.py compares the two packs)
     case 'recording': {
       const x = d.recording;
       if (!x) return { head, body: nothing };
@@ -260,11 +261,13 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
             <div class="fig"><div class="l">${T('recBelow')}</div><div class="v">${fmtNum(t.below)}</div></div>
             <div class="fig"><div class="l">${T('recUnknown')}</div><div class="v">${fmtNum(t.unknown_days)}</div></div></div>
           ${t.clean ? html`<div class="muted" data-rec-clean>${T('recClean')}</div>` : nothing}
+          ${t.events_days ? html`<div class="muted" data-rec-note="weaker">${T('recEvents', { n: t.events_days })}</div>` : nothing}
+          ${t.filling ? html`<div class="muted" data-rec-note="filling">${T('recFilling', { n: t.filling })}</div>` : nothing}
           ${grid<Rec>([
             { key: 'name', label: T('cameraCol'), render: (r) => r.name },
             numCol('nights', T('recNights'), (r) => `${r.days_checked}/${t.days}`, 'phone'),
             numCol('hours', T('recHours'), (r) => fmtNum(r.recorded_s / 3600, 1), 'phone'),
-            { key: 'gaps', label: T('recGaps'), kind: 'num', render: (r) => (r.gaps ? bad(String(r.gaps)) : '0') },
+            { key: 'gaps', label: T('recGaps'), kind: 'num', render: (r) => (r.gaps ? bad(String(r.gaps)) : r.events_days ? T('recPartly') : '0') },
             numCol('gap_time', T('recGapTime'), (r) => fmtHM(r.gap_s / 60), 'phone'),
             { key: 'kept', label: T('recKept'), kind: 'num', render: (r) => (r.below_days ? bad(kept(r)) : kept(r)) },
             numCol('target', T('recTarget'), (r) => String(r.target_days), 'phone'),

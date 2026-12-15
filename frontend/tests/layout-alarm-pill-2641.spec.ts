@@ -147,7 +147,14 @@ async function faults(page: Page, kind: Kind, at: string): Promise<string[]> {
   return found;
 }
 
-const settle = (page: Page, kind: Kind, ms = 350) => (kind === 'jump' ? page.clock.runFor(ms + 250) : page.waitForTimeout(ms));
+/** The browser reports a new size in a real frame, also while the page's clock is faked (jump): the frame first, then the page's timers, then
+ *  the frame that draws what they changed. Without the first wait a busy machine advanced the clock before the rows knew the new width. */
+async function settle(page: Page, kind: Kind, ms = 350): Promise<void> {
+  await page.waitForTimeout(ms);
+  if (kind !== 'jump') return;
+  await page.clock.runFor(ms + 250);
+  await page.waitForTimeout(100);
+}
 
 test.beforeAll(() => { if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true }); });
 
