@@ -294,7 +294,8 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
 
   test('no demands yet; the module off', async ({ page }) => {
     await open(page, { noCharges: true });
-    await expect(scr(page).locator('[data-no-charges]')).toHaveCount(isNarrow(page) ? 0 : 1);
+    await expect(scr(page).locator('[data-no-charges]')).toHaveCount(1);
+  if (!isNarrow(page)) await expect(scr(page).locator('[data-no-charges]')).toBeVisible();
     await noScroll(page);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await install(page, { off: true });

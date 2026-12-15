@@ -545,7 +545,7 @@ export class TenantsPayments extends LitElement {
     return html`
       <div class="bar">
         <sw-segmented label=${tr('הצגה')} .options=${[{ value: 'open', label: tr('פתוחות') }, { value: 'closed', label: tr('סגורות') }, { value: 'all', label: tr('הכול') }]} .value=${this.filter} data-filter
-          @change=${(e: CustomEvent<{ value: string }>) => { this.filter = e.detail.value as typeof this.filter; this.listPage = 1; this.chargeId = ''; void this.loadList(); }}></sw-segmented>
+          @change=${(e: CustomEvent<{ value: string }>) => { this.filter = e.detail.value as 'open' | 'closed' | 'all'; this.listPage = 1; this.chargeId = ''; void this.loadList(); }}></sw-segmented>
         ${this.buildingPicker()}
         ${this.chargePicker()}
         <span class="sp"></span>
