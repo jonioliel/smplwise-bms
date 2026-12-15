@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-badge';
 import '../components/sw-pager';
@@ -10,6 +10,7 @@ import { elapsed, queuePerPage, type Incident, type IncidentQueueState, type Inc
 import { pageOf } from '../api/viewing-report';
 import { it } from '../i18n/incidents';
 import { navigate } from '../router';
+import { RowFit } from './row-fit';
 
 type Words = Parameters<typeof it>[0];
 const STATE_KEY: Record<IncidentQueueState, Words> = { waiting: 'qWaiting', seen: 'qSeen', handled: 'qHandled' };
@@ -32,7 +33,19 @@ export class IncidentQueue extends LitElement {
   @property({ type: Boolean }) phone = false;
   @state() private page = 1;
   @state() private height = typeof window === 'undefined' ? 900 : window.innerHeight;
-  private readonly onResize = () => { this.height = window.innerHeight; };
+  /** The rows a page holds, measured after the layout (a touch screen's taller rows, the lines above the queue). */
+  private readonly fit = new RowFit(this, {
+    box: () => this,
+    rows: () => (this.phone ? [...this.renderRoot.querySelectorAll<HTMLElement>('.c')] : [...(this.table()?.shadowRoot?.querySelectorAll<HTMLElement>('tbody tr') ?? [])]),
+    page: () => this.page,
+    setPage: (p) => (this.page = p),
+    ready: () => (this.table() as (HTMLElement & { updateComplete?: Promise<unknown> }) | null)?.updateComplete,
+  });
+  private readonly onResize = () => {
+    this.fit.reset();
+    this.height = window.innerHeight;
+    this.requestUpdate();
+  };
 
   static styles = css`
     :host { flex: 1; min-block-size: 0; min-inline-size: 0; display: flex; flex-direction: column; }
@@ -63,6 +76,14 @@ export class IncidentQueue extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener('resize', this.onResize);
+  }
+
+  private table(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>('sw-table');
+  }
+
+  protected willUpdate(changed: PropertyValues<this>): void {
+    if (changed.has('phone')) this.fit.reset();
   }
 
   private stateOf(i: Incident): IncidentQueueState {
@@ -116,7 +137,7 @@ export class IncidentQueue extends LitElement {
 
   render() {
     if (!this.rows.length) return html`<sw-state-panel icon="shield" state="empty" compact quiet heading=${it('qEmpty')} hint=${it('qEmptyHint')} data-queue-empty></sw-state-panel>`;
-    const p = pageOf(this.rows, this.page, queuePerPage(this.height, this.phone));
+    const p = pageOf(this.rows, this.page, this.fit.take(queuePerPage(this.height, this.phone)));
     return html`${this.phone
       ? html`<div class="cards">${p.rows.map((i) => this.card(i))}</div>`
       : html`<sw-table bare .columns=${this.columns() as unknown as TableColumn[]} .rows=${p.rows as unknown as Record<string, unknown>[]}

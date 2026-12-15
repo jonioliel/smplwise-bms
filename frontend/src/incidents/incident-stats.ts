@@ -17,10 +17,12 @@ import {
 } from '../api/incident-stats';
 import { docLang } from '../i18n/core';
 import { ist, type StatsKey } from '../i18n/incident-stats';
+import { RowFit } from './row-fit';
 
 type Row = Record<string, unknown>;
 const WIDE = 1200;
 const PRESET_KEY: Record<StatsPreset, StatsKey> = { '7': 'p7', '30': 'p30', '90': 'p90', custom: 'pCustom' };
+const SHORT_WARN = { wasOff: 'wasOffShort', autoOff: 'autoOffShort' } as const satisfies Record<string, StatsKey>;
 
 /**
  * ALARM-STATS-2670 stage 3: the statistics of the live incidents - the third view of the incidents page (screens/investigate-incidents,
@@ -46,12 +48,14 @@ export class IncidentStatsView extends LitElement {
   @state() private height = typeof window === 'undefined' ? 900 : window.innerHeight;
   /** Room for the two last columns of the detectors' table (tests, the last alarm). */
   @state() private wide = typeof window === 'undefined' || window.innerWidth >= WIDE;
-  /** Rows the measured page could not hold: statsPerPage guesses from the window's height, but the advice, the figures and the foot
-   * wrap to as many lines as their words need (a long name, the warnings of a partial period) - measured after the layout (fit()). */
-  @state() private fitCut = 0;
-  /** The rows the page drawn last holds. */
-  private per = 1;
-  private fitRaf = 0;
+  /** The rows a page of the table holds, measured after the layout (the advice, the figures and the foot wrap to what their words need). */
+  private readonly fit = new RowFit(this, {
+    box: () => this.renderRoot.querySelector<HTMLElement>('.body'),
+    rows: () => [...(this.table()?.shadowRoot?.querySelectorAll<HTMLElement>('tbody tr') ?? [])],
+    page: () => this.page,
+    setPage: (p) => (this.page = p),
+    ready: () => (this.table() as (HTMLElement & { updateComplete?: Promise<unknown> }) | null)?.updateComplete,
+  });
   private readonly reads = new Latest();
   private readonly onResize = () => { this.height = window.innerHeight; this.wide = window.innerWidth >= WIDE; };
 
@@ -97,7 +101,7 @@ export class IncidentStatsView extends LitElement {
       .fig { display: flex; flex-direction: row-reverse; justify-content: flex-end; gap: var(--sw-s-1); padding: 0; border: 0; }
       .fig b { font-size: var(--sw-fs-sm); }
       .fig small, .small .base { display: none; }
-      .advice b { max-inline-size: 52vw; }
+      .advice b { max-inline-size: 44vw; }
       sw-table { --sw-table-cell-pad: var(--sw-s-1h) var(--sw-s-1); }
       sw-table, sw-table[data-stats-table='detectors'] { --_cut: 34vw; }
     }
@@ -113,7 +117,6 @@ export class IncidentStatsView extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener('resize', this.onResize);
-    cancelAnimationFrame(this.fitRaf);
     this.reads.cancel();
   }
 
@@ -121,31 +124,11 @@ export class IncidentStatsView extends LitElement {
 
   protected willUpdate(changed: PropertyValues): void {
     // whatever changes the height of the lines around the table measures again from the guess
-    if (['height', 'wide', 'phone', 'tab', 'preset', 'report', 'note', 'loadState'].some((k) => changed.has(k))) this.fitCut = 0;
+    if (['height', 'wide', 'phone', 'tab', 'preset', 'report', 'note', 'loadState'].some((k) => changed.has(k))) this.fit.reset();
   }
 
-  protected updated(): void {
-    cancelAnimationFrame(this.fitRaf);
-    this.fitRaf = requestAnimationFrame(() => void this.fit());
-  }
-
-  /** Fewer rows while the table and the foot run past the bottom of their box (never a scroll, never a cut row); the first row of the page
-   * stays on the page, so no row is skipped between two pages. */
-  private async fit(): Promise<void> {
-    const body = this.renderRoot.querySelector<HTMLElement>('.body');
-    const table = body?.querySelector<HTMLElement & { updateComplete?: Promise<unknown> }>('sw-table');
-    if (!body || !table) return;
-    const per = this.per;
-    await table.updateComplete;
-    if (this.isUpdatePending || per !== this.per) return; // a render is on its way: it measures again
-    const over = body.scrollHeight - body.clientHeight;
-    if (over <= 1 || per <= 1) return;
-    const rows = [...(table.shadowRoot?.querySelectorAll<HTMLElement>('tbody tr') ?? [])];
-    const rowH = Math.max(1, ...rows.map((r) => r.offsetHeight));
-    const next = Math.max(1, Math.min(rows.length || per, per) - Math.ceil(over / rowH));
-    if (next >= per) return;
-    this.page = Math.floor(((this.page - 1) * per) / next) + 1;
-    this.fitCut += per - next;
+  private table(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>('.body sw-table');
   }
 
   // ---------------------------------------------------------------- the question
@@ -241,8 +224,8 @@ export class IncidentStatsView extends LitElement {
     return html`<div class="figs" data-stats-figures>
       ${fig('incidents', ist('kIncidents'), t ? t.incidents : null, t?.open ? ist('dOpen', { n: t.open }) : '')}
       ${fig('false', ist('kFalse'), t && t.rated ? t.false_alarm : null, t && t.false_share !== null ? ist('dShare', { share: t.false_share }) : '')}
-      ${time('seen', ist('kSeen'), t?.seen_s, t?.seen_n ?? 0, t?.unseen ? ist('dUnseen', { n: t.unseen }) : '')}
-      ${time('close', ist('kClose'), t?.close_s, t?.close_n ?? 0)}
+      ${time('seen', ist(this.phone ? 'cSeen' : 'kSeen'), t?.seen_s, t?.seen_n ?? 0, t?.unseen ? ist('dUnseen', { n: t.unseen }) : '')}
+      ${time('close', ist(this.phone ? 'cClose' : 'kClose'), t?.close_s, t?.close_n ?? 0)}
       ${fig('unclassified', ist('kUnclassified'), t ? t.unclassified : null)}
     </div>`;
   }
@@ -307,21 +290,21 @@ export class IncidentStatsView extends LitElement {
   private renderFoot(r: IncidentStats): TemplateResult {
     const d = r.data;
     const day = (at: string) => dayText(at, { timeZone: r.period.zone, lang: docLang(['en']) });
-    const warn = [d.off.length ? ist('wasOff') : '', d.auto_open ? '' : ist('autoOff')].filter(Boolean);
+    // the phone: the short words of what makes the numbers partial (the title has the whole sentence), no classes line
+    const warn = [d.off.length ? 'wasOff' : '', d.auto_open ? '' : 'autoOff'].filter((k): k is 'wasOff' | 'autoOff' => !!k);
     const about = this.tab === 'people' ? [ist('peopleNote')] : this.tab === 'time' ? [ist('timeNote')]
       : this.tab === 'detectors' ? [ist('rule', { min: r.rule.min, share: r.rule.share }), r.no_detector ? ist('noDetector', { n: r.no_detector }) : ''] : [];
     return html`<p class="small" data-stats-foot>
       <span class=${d.measured === 'full' ? '' : 'warn'} data-stats-since>${d.incidents_from ? ist('since', { day: day(d.incidents_from) }) : ist('sinceNever')}</span>
-      · <span>${d.classified_from ? ist('classes', { day: day(d.classified_from) }) : ist('classesNever')}</span>
-      ${warn.map((w) => html` · <span class="warn" data-stats-warn>${w}</span>`)}
+      ${this.phone ? nothing : html` · <span>${d.classified_from ? ist('classes', { day: day(d.classified_from) }) : ist('classesNever')}</span>`}
+      ${warn.map((w) => html` · <span class="warn" title=${this.phone ? ist(w) : nothing} data-stats-warn>${ist(this.phone ? SHORT_WARN[w] : w)}</span>`)}
       ${about.filter(Boolean).map((w) => html`<span class="base"> · ${w}</span>`)}
     </p>`;
   }
 
   private renderBody(r: IncidentStats): TemplateResult {
     const t = this.table(r);
-    this.per = Math.max(1, statsPerPage(this.height, this.phone, this.preset === 'custom') - this.fitCut);
-    const p = pageOf(t.rows, this.page, this.per);
+    const p = pageOf(t.rows, this.page, this.fit.take(statsPerPage(this.height, this.phone, this.preset === 'custom')));
     const tabs = [{ value: 'detectors', label: ist('tDetectors') }, { value: 'areas', label: ist('tAreas') }, { value: 'time', label: ist('tTime') }, ...(r.handlers ? [{ value: 'people', label: ist('tPeople') }] : [])]
       .map((o) => ({ ...o, attrs: { 'data-stats-tab': o.value } }));
     return html`<div class="body" aria-busy=${this.reading ? 'true' : 'false'}>

@@ -16,6 +16,7 @@ import '../incidents/settings-form';
 import '../incidents/procedure-panel';
 import '../incidents/incident-queue';
 import '../incidents/incident-stats';
+import { RowFit } from '../incidents/row-fit';
 import '../components/sw-pager';
 import '../components/sw-segmented';
 import '../components/sw-chip-choice';
@@ -111,6 +112,16 @@ export class InvestigateIncidents extends LitElement {
   /** ALARM-STATS-2670: the list page's view in the address (`?view=queue|closed|stats`; none = the queue while something is open, else the closed). */
   @property() view = '';
   @state() private closedPage = 1;
+  /** ALARM-STATS-2670: the rows a page of the closed incidents holds, measured after the layout (a touch screen's taller rows). */
+  private readonly closedFit = new RowFit(this, {
+    box: () => this.renderRoot.querySelector<HTMLElement>('.listwrap[data-list-view="closed"]'),
+    rows: () => (this.phone ? [...this.renderRoot.querySelectorAll<HTMLElement>('.listwrap .cards .c')]
+      : [...(this.renderRoot.querySelector('sw-table[data-incidents-table]')?.shadowRoot?.querySelectorAll<HTMLElement>('tbody tr') ?? [])]),
+    page: () => this.closedPage,
+    setPage: (p) => (this.closedPage = p),
+    ready: () => (this.renderRoot.querySelector('sw-table[data-incidents-table]') as (HTMLElement & { updateComplete?: Promise<unknown> }) | null)?.updateComplete,
+  });
+  private readonly onResize = () => this.closedFit.reset();
   @state() private bundle: MapBundle | null = null;
   @state() private mapState: 'none' | 'loading' | 'ready' | 'forbidden' | 'missing' = 'none';
   @state() private cams: Panel<IncidentCameras> = { state: 'loading' };
@@ -243,8 +254,8 @@ export class InvestigateIncidents extends LitElement {
     /* ALARM-STATS-2670: with the views on, the closed rows are as high as the queue's (as many on a page, nothing scrolls) */
     .listwrap[data-list-view] sw-table[data-incidents-table] { --sw-table-cell-pad: var(--sw-s-2) var(--sw-s-3); }
     .listwrap[data-list-view] .cards .c .t1, .listwrap[data-list-view] .cards .c .mut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* a one-line card text is cut inside the card: the grid's column never grows to the line's full width */
-    .listwrap[data-list-view] .cards { grid-template-columns: minmax(0, 1fr); }
+    /* a one-line card text is cut inside the card: neither the list's column nor the card's own grows to the line's full width */
+    .listwrap[data-list-view] .cards, .listwrap[data-list-view] .cards .c { grid-template-columns: minmax(0, 1fr); }
     .acts[hidden] { display: none; }
     .listwrap > sw-pager.foot { margin: auto var(--sw-s-3) var(--sw-s-2); align-self: flex-end; }
     .toast { position: fixed; inset-block-end: 20px; inset-inline: 0; margin-inline: auto; inline-size: max-content; max-inline-size: 90vw; background: var(--sw-toast-bg); color: var(--sw-toast-text); border-radius: var(--sw-r-pill); padding: 8px 16px; z-index: var(--sw-z-toast); box-shadow: var(--sw-shadow-2); }
@@ -309,6 +320,7 @@ export class InvestigateIncidents extends LitElement {
     this.phoneMq = window.matchMedia(PHONE_MQ);
     this.phoneMq.addEventListener('change', this.onPhoneMq);
     document.addEventListener('visibilitychange', this.onVisibility);
+    window.addEventListener('resize', this.onResize);
     this.clockTimer = window.setInterval(() => (this.now = Date.now()), 1000);
   }
 
@@ -317,6 +329,7 @@ export class InvestigateIncidents extends LitElement {
     this.mq?.removeEventListener('change', this.onMq);
     this.phoneMq?.removeEventListener('change', this.onPhoneMq);
     document.removeEventListener('visibilitychange', this.onVisibility);
+    window.removeEventListener('resize', this.onResize);
     for (const t of [this.clockTimer, this.snapTimer]) window.clearInterval(t);
     for (const t of [this.pollTimer, this.hiddenTimer, ...this.capTimers.values()]) window.clearTimeout(t);
     this.capTimers.clear();
@@ -341,6 +354,7 @@ export class InvestigateIncidents extends LitElement {
 
   protected willUpdate(changed: PropertyValues<this>) {
     if (changed.has('incidentId')) void this.reload(false);
+    if (changed.has('phone' as keyof this)) this.closedFit.reset();
   }
 
   private setting<K extends keyof IncidentSettings>(k: K): IncidentSettings[K] {
@@ -700,9 +714,10 @@ export class InvestigateIncidents extends LitElement {
     const showClock = l.settings['incident.header_clock'] !== false;
     const dur = (i: Incident) => (i.closed_at ? it('minutes', { n: Math.max(1, Math.round((new Date(i.closed_at).getTime() - new Date(i.opened_at).getTime()) / 60000)) }) : elapsed(i.opened_at, this.now));
     const srcWord = (i: Incident) => ({ alarm: it('srcAlarm'), event: it('srcEvent'), notification: it('srcNotification'), manual: it('srcManual') })[i.source];
-    const at = pageOf(closed, this.closedPage, queuePerPage(window.innerHeight, this.phone));
+    const at = pageOf(closed, this.closedPage, view === 'closed' ? this.closedFit.take(queuePerPage(window.innerHeight, this.phone)) : 1);
     const rows = view ? at.rows : [...open, ...closed];
-    return html`<sw-page class="screen" wide data-incidents-list heading=${it('listTitle')} subheading=${this.listSub(l, open.length, closed.length)}>
+    // the statistics on a phone: the queue's line under the title and the header's buttons give their room to the figures and the table
+    return html`<sw-page class="screen" wide data-incidents-list heading=${it('listTitle')} subheading=${view === 'stats' && this.phone ? '' : this.listSub(l, open.length, closed.length)}>
       <div slot="actions" class="acts" ?hidden=${view === 'stats' && this.phone}>
         ${showClock ? this.renderClock() : nothing}
         <div class="meta">

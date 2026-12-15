@@ -14,7 +14,8 @@ export const en = { loading: 'Reading the incidents…', errorTitle: 'The statis
   removed: '(removed)', inactive: '(inactive)', unknownPerson: 'Unknown user', noPlace: 'No location on the map', notMeasured: 'Not measured', partly: '(partly)',
   empty: 'No incidents in this period', emptyDetectors: 'No incidents opened by a detector in this period', since: 'Data since {day}', sinceNever: 'No incidents recorded yet',
   classes: 'Classes since {day}', classesNever: 'No incident was classified yet', wasOff: 'The module was off for part of the period',
-  autoOff: 'An alarm does not open an incident by itself, so only incidents that people opened are counted', rule: 'Check it = at least {min} false alarms or faults, and at least {share}% of the classified',
+  autoOff: 'An alarm does not open an incident by itself, so only incidents that people opened are counted', wasOffShort: 'The module was off at times',
+  autoOffShort: 'Only incidents people opened', rule: 'Check it = at least {min} false alarms or faults, and at least {share}% of the classified',
   noDetector: '{n} incidents were opened without a detector', peopleNote: 'Names are shown only to those who manage people. Viewing is recorded in the log.',
   timeNote: 'A day that was not measured is not a zero',
 };
