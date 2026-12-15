@@ -65,13 +65,15 @@ def _release(request: Request) -> dict[str, Any]:
     return {"available": True, **st.release.offer(), "problem": None}
 
 
-def _view(request: Request, conn: sqlite3.Connection, building_id: str, viewer: Viewer, release: dict[str, Any] | None = None, *,
+def _view(request: Request, conn: sqlite3.Connection, building_id: str, can_replace: bool, release: dict[str, Any] | None = None, *,
           write: bool = True) -> dict[str, Any]:
+    """`can_replace`: the caller holds `tenants.configure` here (the replace route already required it; the GET route asks - a view
+    flag only, the replacement itself is decided by the replace route's require())."""
     url = link_send.page_url(conn, _settings(request).data_dir, building_id, write=write)
     sw = sd.switches(conn)
     return {"building_id": building_id, "building": {"id": building_id, "name": _building_name(conn, building_id)}, "url": url,
             "address_ready": url is not None, "gate_on": bool(sw["enabled"] and sw["gate_enabled"]),
-            "page_ready": link_send.page_dir(_settings(request)) is not None, "can_replace": viewer.holds(CONFIGURE, building_id),
+            "page_ready": link_send.page_dir(_settings(request)) is not None, "can_replace": can_replace,
             "counts": link_send.link_counts(conn, building_id), "release": release if release is not None else _release(request)}
 
 
@@ -93,12 +95,12 @@ def building_link(request: Request, building_id: str, principal: Principal = Dep
     try:
         with db.connection(mode="read", label="tenants.link.view") as conn:
             v = _manageable_building(conn, principal, building_id)
-            return _view(request, conn, building_id, v, release, write=False)
+            return _view(request, conn, building_id, v.holds(CONFIGURE, building_id), release, write=False)
     except link_send.NeedsWrite:
         pass
     with db.connection(label="tenants.link.view.make") as conn:
         v = _manageable_building(conn, principal, building_id)
-        return _view(request, conn, building_id, v, release)
+        return _view(request, conn, building_id, v.holds(CONFIGURE, building_id), release)
 
 
 @router.post("/tenants/buildings/{building_id}/link/replace", **wire(W.TenantLinkView))
@@ -106,14 +108,14 @@ def replace_link(request: Request, building_id: str, principal: Principal = Depe
     """A new link for the building: the old one answers "not found" on the gate at once (a printed code or a sent message with it no
     longer opens anything); paired phones are not affected. Audited (`link.replaced`)."""
     with request.app.state.db.connection(label="tenants.link.replace") as conn:
-        v = _manageable_building(conn, principal, building_id, CONFIGURE)  # require() runs the step-up hook (a settings permission)
+        _manageable_building(conn, principal, building_id, CONFIGURE)  # require() runs the step-up hook (a settings permission)
         try:  # the gate's own replacement (one generation up, `link.replaced` in the activity and audit logs)
             gate_app.operator_link(conn, _settings(request).data_dir, building_id, link_send.base_url(conn), replace=True,
                                    actor=activity.user(principal, _rid(request)))
         except LookupError as e:
             raise _nf() from e
         link_send.on_replaced(conn, building_id)  # the old link's waiting messages never leave; the cards stop saying "link sent"
-        return _view(request, conn, building_id, v)
+        return _view(request, conn, building_id, True)
 
 
 class AudienceIn(BaseModel):
