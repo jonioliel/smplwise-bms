@@ -6,16 +6,21 @@
    first word of an unknown agent, but only cleaned (printable, no control or direction marks) and short. Known families are unchanged.
 2. The redacted log export removes a whole secret, also one that contains the character the old rule stopped at (an `@` inside the
    user part of a URL, an escaped quote inside a quoted value). Host names stay as they were; addresses are still replaced.
+3. The same URL user-part rule everywhere else a URL's credentials are taken out of a text: the shared redaction helper (the media
+   listing and the stream log lines), the Frigate adapter's scrub and the stored-export scrub. One pattern, in services/redact.py.
 Fakes only: no device, no Home Assistant."""
 from __future__ import annotations
 
+import sqlite3
 import unicodedata
 
 import pytest
 from fastapi.testclient import TestClient
 
+from smplwise.services import exports, go2rtc, redact
 from smplwise.services import ha_user_auth as hua
 from smplwise.services import log_export as lx
+from smplwise.services.recorders import frigate_http as fh
 from smplwise.services.tickets import links
 
 KEY = bytes(range(32))
@@ -160,3 +165,69 @@ def test_one_url_counts_once():
     counts: dict[str, int] = {}
     lx.redact("rtsp://admin:pa@ss@198.51.100.1/x", counts)
     assert counts == {"url_credentials": 1, "ipv4": 1}
+
+
+# ---------------------------------------------------------------- 3. the same URL user-part rule in the other scrubbers
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    ("rtsp://admin:pa@ss-tail@192.0.2.64:554/Streaming/Channels/101", "rtsp://***@192.0.2.64:554/Streaming/Channels/101"),
+    ("rtsp://viewer@example.com:Secr3t-tail@nvr.local/x", "rtsp://***@nvr.local/x"),
+    ("rtsp://:only-pass-tail@nvr.local/x", "rtsp://***@nvr.local/x"),
+    ("ffmpeg: rtsp://a:b@c-tail@h/1 and http://c:d@i/2", "ffmpeg: rtsp://***@h/1 and http://***@i/2"),
+    # a bare user (no password) is left as it is, as before - also one holding an "@", also before a port
+    ("rtsp://user@nvr.local/x", "rtsp://user@nvr.local/x"),
+    ("rtsp://user@nvr.local:554/x", "rtsp://user@nvr.local:554/x"),
+    ("rtsp://ops@site@nvr.local:554/x", "rtsp://ops@site@nvr.local:554/x"),
+    ("rtsp://nvr.local/a@b", "rtsp://nvr.local/a@b"),
+])
+def test_the_shared_helper_hides_the_whole_user_part(raw, expected):
+    assert redact.url_userinfo(raw) == expected
+    assert go2rtc.redact_url(raw) == expected
+
+
+def test_the_media_listing_hides_the_whole_user_part():
+    src = "rtsp://admin:pa@ss-tail@nvr.local:554/Streaming/Channels/101"
+    assert go2rtc.redact_source("smplwise_nvr-1_ch1_sub", src) == "rtsp://***@nvr.local:554/Streaming/Channels/101"
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    ("rtsp://admin:pa@ss-tail@192.0.2.64:554/x", "rtsp://***@192.0.2.64:554/x"),
+    ("open RTSP://viewer@example.com:Secr3t-tail@cam.local/ch1 failed", "open RTSP://***@cam.local/ch1 failed"),
+    ("rtsp://:only-pass-tail@cam.local/x", "rtsp://***@cam.local/x"),
+    # as before: a bare user goes too, a quote ends the URL, the host and the path stay
+    ("rtsp://user@cam.local/x", "rtsp://***@cam.local/x"),
+    ('["rtsp://u:p@cam.local/x", "mail a@b.example"]', '["rtsp://***@cam.local/x", "mail a@b.example"]'),
+    ("http://cam.local/a@b", "http://cam.local/a@b"),
+])
+def test_the_frigate_scrub_hides_the_whole_user_part(raw, expected):
+    assert fh.scrub_text(raw) == expected
+    assert fh.scrub({"cameras": {"door": {"path": raw}}}) == {"cameras": {"door": {"path": expected}}}
+
+
+def _jobs(*payloads: str) -> sqlite3.Connection:
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE export_jobs (id TEXT PRIMARY KEY, payload_json TEXT)")
+    conn.executemany("INSERT INTO export_jobs VALUES (?, ?)", [(f"j{i}", p) for i, p in enumerate(payloads)])
+    return conn
+
+
+def test_the_stored_export_scrub_removes_the_whole_user_part():
+    conn = _jobs('{"url": "rtsp://admin:pa@ss-tail@192.0.2.64:554/ISAPI/x", "n": 1}',
+                 '{"url": "rtsp://ops@example.com:Secr3t-tail@192.0.2.65/x"}',
+                 '{"url": "rtsp://:only-pass-tail@192.0.2.66/x"}',
+                 '{"url": "rtsp://192.0.2.67/x", "note": "a@b"}',
+                 '{"url": "rtsp://user@192.0.2.68/x"}')
+    assert exports.scrub_credentials(conn) == 3
+    rows = [r["payload_json"] for r in conn.execute("SELECT payload_json FROM export_jobs ORDER BY id")]
+    assert rows == ['{"url": "rtsp://192.0.2.64:554/ISAPI/x", "n": 1}', '{"url": "rtsp://192.0.2.65/x"}', '{"url": "rtsp://192.0.2.66/x"}',
+                    '{"url": "rtsp://192.0.2.67/x", "note": "a@b"}', '{"url": "rtsp://user@192.0.2.68/x"}']
+    assert exports.scrub_credentials(conn) == 0  # idempotent
+
+
+def test_one_user_part_rule_for_every_scrubber():
+    rule = dict((name, pat) for name, pat, _repl in lx.RULES)["url_credentials"]
+    assert redact.url_userinfo_re("'\"<>") in rule.pattern
+    assert redact.url_userinfo_re("\"'") in fh.URL_USERINFO.pattern
+    assert redact.url_userinfo_re("\"'", pair=True) in exports._CRED_URL.pattern
+    assert redact.url_userinfo_re(pair=True) in redact._USERINFO_PAIR_RE.pattern
