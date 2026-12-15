@@ -22,6 +22,7 @@ const DEVICES_PER_PAGE = 2;
  * version and last use, each with "end pairing". The paired phones come from the gate row (TENANTS-GATE-2690) through the device source
  * of residents-api.ts and are asked for only when the card counts one (`app.devices`), so the panel is whole before the gate merges.
  * A committee holder sees what the settings allow: no number at all when "committee sees numbers" is off, and no editing.
+ * A manager's keys (edit / move / remove) sit in the card's title row as named icon keys (the card keeps its rows for the data).
  * Events (bubbling, composed): `card-edit`, `card-move`, `card-remove` (the screen opens its dialog), `card-changed` (a pairing ended).
  */
 @customElement('tenants-resident-card')
@@ -56,7 +57,8 @@ export class TenantsResidentCard extends LitElement {
     .dev sw-icon { color: var(--sw-text-2); }
     .dev b { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sw-fs-sm); color: var(--sw-heading); unicode-bidi: plaintext; }
     .dev small { display: block; color: var(--sw-text-2); font-size: var(--sw-fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .acts { display: flex; gap: var(--sw-s-2); flex-wrap: wrap; flex: none; margin-block-start: auto; padding-block-start: var(--sw-s-2); }
+    .acts { display: inline-flex; gap: var(--sw-s-1); flex: none; margin-inline-start: var(--sw-s-1); }
+    .pill.icon { padding: 0; inline-size: var(--sw-ctl-h-md); justify-content: center; }
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
     .dpager { display: flex; justify-content: flex-end; flex: none; }
   `];
@@ -212,7 +214,12 @@ export class TenantsResidentCard extends LitElement {
     const dates = c.lives_from || c.lives_until;
     return html`<div class="rcard" data-tenants-card=${c.id}>
       <h3><span class="nm" title=${c.name}>${c.name}</span><span class="tag ${COMMITTEE_ROLES.has(c.role) ? 'warn' : ''}">${ROLE_TEXT()[c.role]}</span>
-        ${status !== 'current' ? html`<span class="tag ${status === 'former' ? 'bad' : 'acc'}" data-status=${status}>${STATUS_TEXT()[status]}</span>` : nothing}</h3>
+        ${status !== 'current' ? html`<span class="tag ${status === 'former' ? 'bad' : 'acc'}" data-status=${status}>${STATUS_TEXT()[status]}</span>` : nothing}
+        ${this.canManage ? html`<span class="acts">
+          <button type="button" class="pill mini icon" data-edit aria-label=${tr('עריכה')} title=${tr('עריכה')} @click=${() => this.fire('card-edit')}><sw-icon name="edit" size="15"></sw-icon></button>
+          <button type="button" class="pill mini icon" data-move aria-label=${tr('העברה')} title=${tr('העברה')} @click=${() => this.fire('card-move')}><sw-icon name="move" size="15"></sw-icon></button>
+          <button type="button" class="pill mini icon danger" data-remove aria-label=${tr('הסרה')} title=${tr('הסרה')} @click=${() => this.fire('card-remove')}><sw-icon name="trash" size="15"></sw-icon></button>
+        </span>` : nothing}</h3>
       ${this.phoneRow(c)}
       <div class="kv"><span class="k">${tr('וואטסאפ')}</span>
         <span class="v"><span class="tag ${c.wa_consent === 'yes' ? 'ok' : c.wa_consent === 'no' ? 'bad' : ''}" data-consent=${c.wa_consent}>${CONSENT_TEXT()[c.wa_consent]}</span></span>
@@ -220,11 +227,6 @@ export class TenantsResidentCard extends LitElement {
       ${dates ? html`<div class="kv"><span class="k">${tr('מגורים')}</span><span class="v muted">${c.lives_from ? tr('מ־{d}', { d: dayText(c.lives_from) }) : ''}${c.lives_from && c.lives_until ? ' · ' : ''}${c.lives_until ? tr('עד {d}', { d: dayText(c.lives_until) }) : ''}</span><span></span></div>` : nothing}
       ${this.appRows(c)}
       ${c.note ? html`<div class="kv"><span class="k">${tr('הערה')}</span><span class="v note" title=${c.note}>${c.note}</span><span></span></div>` : nothing}
-      ${this.canManage ? html`<div class="acts">
-        <button type="button" class="pill" data-edit @click=${() => this.fire('card-edit')}><sw-icon name="edit" size="15"></sw-icon>${tr('עריכה')}</button>
-        <button type="button" class="pill" data-move @click=${() => this.fire('card-move')}><sw-icon name="move" size="15"></sw-icon>${tr('העברה')}</button>
-        <button type="button" class="pill danger" data-remove @click=${() => this.fire('card-remove')}><sw-icon name="trash" size="15"></sw-icon>${tr('הסרה')}</button>
-      </div>` : nothing}
     </div>`;
   }
 }

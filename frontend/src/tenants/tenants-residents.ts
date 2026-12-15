@@ -100,6 +100,8 @@ export class TenantsResidents extends LitElement {
     /* the room the category page leaves under its heading, whatever the content: size containment keeps the content from growing the
        page (the page never scrolls; every list inside pages), flex takes what is left */
     :host { flex: 1 1 0; contain: size; }
+    /* the long lists set to scroll: the residents of a unit scroll inside two rows of names (the card below keeps its room) */
+    :host([data-long-lists='scroll']) .people { max-block-size: calc(var(--sw-ctl-h-lg) * 2 + var(--sw-s-1h)); }
     .no { flex: none; inline-size: var(--sw-s-8); block-size: var(--sw-s-8); border-radius: var(--sw-r-sm); display: grid; place-items: center; background: var(--sw-surface-3); color: var(--sw-heading); font-weight: 800; font-size: var(--sw-fs-sm); overflow: hidden; }
     .people { display: flex; flex-wrap: wrap; gap: var(--sw-s-1h); flex: none; min-inline-size: 0; }
     .people .pill { max-inline-size: 100%; padding-inline: var(--sw-s-1) var(--sw-s-3); }
@@ -499,7 +501,8 @@ export class TenantsResidents extends LitElement {
     const page = Math.min(this.peoplePage, pages);
     return html`<section class="panel" data-step="unit" ?data-on=${this.step === 'unit'} data-tenants-unit=${u.id}>
       <h2><span class="t">${tr('{unit} {label}', { unit: this.unitWord(), label: u.label })}</span><small title=${`${floor?.name ?? ''} · ${b?.name ?? ''}`}>${floor?.name ?? ''} · ${b?.name ?? ''}</small><span class="sp"></span>
-        <span class="tag ${limit && phones >= limit ? 'warn' : ''}" data-unit-phones title=${tr('מספרי טלפון שונים בדירה, מתוך המגבלה של הבניין')}>${tr('{used}/{limit} מספרים', { used: phones, limit })}</span></h2>
+        <span class="tag ${limit && phones >= limit ? 'warn' : ''}" data-unit-phones title=${limit && phones >= limit ? tr('הדירה הגיעה למגבלת המספרים') : tr('מספרי טלפון שונים בדירה, מתוך המגבלה של הבניין')}>${tr('{used}/{limit} מספרים', { used: phones, limit })}</span>
+        ${manage ? html`<button type="button" class="pill mini" data-add-to-unit @click=${() => this.openEditor(null)}><sw-icon name="plus" size="15"></sw-icon><span class="lb">${tr('דייר לדירה')}</span></button>` : nothing}</h2>
       ${this.unitError ? html`<sw-state-panel state="error" compact heading=${tr('הדירה לא נטענה')} hint=${this.unitError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickUnit(u.id, { step: false })}></sw-state-panel>`
         : !this.unitCards ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
         : !cards.length ? html`<div class="well" data-empty-unit><div class="tx"><b>${u.kind === 'vacant' ? tr('היחידה מסומנת כפנויה') : tr('הדירה ריקה')}</b>
@@ -516,8 +519,6 @@ export class TenantsResidents extends LitElement {
                 @card-edit=${() => this.openEditor(this.card)} @card-move=${() => { this.moving = this.card; this.moveTo = ''; this.moveError = ''; }}
                 @card-remove=${() => this.card && void this.removeResident(this.card)} @card-changed=${() => void Promise.all([this.refreshBuilding(), this.pickCard(this.cardId)])}></tenants-resident-card>`
             : html`<sw-state-panel state="loading" compact></sw-state-panel>`}`}
-      ${manage ? html`<div class="foot"><span class="muted">${limit && phones >= limit ? tr('הדירה הגיעה למגבלת המספרים') : ''}</span>
-        <button type="button" class="pill" data-add-to-unit @click=${() => this.openEditor(null)}><sw-icon name="plus" size="16"></sw-icon>${tr('דייר לדירה')}</button></div>` : nothing}
     </section>`;
   }
 
