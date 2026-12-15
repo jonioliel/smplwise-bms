@@ -1046,7 +1046,15 @@ def test_gate_never_claims_a_reserved_prefix(g):
     from smplwise.services.tickets.public_prefix import RESERVED
 
     fam = g.app.gate_family
-    g.put_settings(switches={"gate_prefix": "healthz"})  # CORE's settings page still accepts it
+    # merged with CORE c9e71a42d: the settings now refuse a reserved prefix when saved (what this row asked of CORE); a value stored
+    # before that still never makes the gate claim it
+    rev = g.c.get(f"{API}/tenants/settings").json()["revision"]
+    r = g.c.put(f"{API}/tenants/settings", json={"revision": rev, "switches": {"gate_prefix": "healthz"}})
+    assert r.status_code == 422 and r.json()["details"]["problems"] == [{"field": "switch.gate_prefix", "code": "reserved"}], r.text
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO settings(key, value) VALUES ('tenants.gate.prefix', 'healthz') "
+                     "ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    g.refresh()
     scope = {"type": "http", "method": "GET", "path": "/healthz/api/building"}
     assert fam.claims(scope) is False
     for name in sorted(RESERVED | sd.GATE_PREFIX_RESERVED):
