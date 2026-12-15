@@ -146,7 +146,7 @@ def test_gate_prefix_equal_to_tickets_prefix_leaves_tickets_alone(settings, monk
     cl = g.public()
     assert cl.get("/support/").status_code == 200
     assert cl.get("/support/api/building", headers={"x-gate-building": g.link()}).status_code == 404
-    assert g.app.gate_family.conflict is True, "the clash is visible"
+    assert g.app.gate_family.conflict == "tickets", "the clash is visible"
 
 
 def test_page_shell_served_without_store(g):

@@ -457,7 +457,8 @@ def test_retry_grace_only_for_unused_child(g):
     child = p["credential"]
     r = g.exchange(p, credential=parent)
     assert r.status_code == 200, "a retry inside the grace while the child was never used"
-    assert g.exchange(p, credential=child).status_code == 401, "the replaced child is now an old value: reuse"
+    g.clock.advance(21)  # inside the grace the replaced child is the retry's sibling (two tabs, security review L1)
+    assert g.exchange(p, credential=child).status_code == 401, "after the grace the replaced child is an old value: reuse"
     assert g.device_row(p["device_id"])["ended_reason"] == "reuse"
     q = g.pair(PHONE_B, kind="android", client=g.public(net(86)))
     parent = q["credential"]
@@ -904,13 +905,17 @@ def test_limiter_never_forgets_installation_windows():
     t = [1000.0]
     lim = GateLimiter(lambda: t[0])
     for _ in range(300):
-        assert lim.admit("pair_start", [("start_all", "*"), ("start_link", "L")]) is None
+        assert lim.admit("pair_start", [("start_all", "*")]) is None
+    for _ in range(60):
+        assert lim.admit("pair_start", [("start_link", "L")]) is None
     assert lim.admit("pair_start", [("start_all", "*")]) is not None
+    assert lim.admit("pair_start", [("start_link", "L")]) is not None
     for _ in range(5):
         assert lim.admit("pair_start", [("start_net", "victim")]) is None
     assert lim.admit("pair_start", [("start_net", "victim")]) is not None
     flood = [lim.admit("static", [("static_net", f"n{i}")]) for i in range(lim.limits.max_keys + 1)]
     assert lim.admit("pair_start", [("start_all", "*")]) is not None, "the installation's hour is never forgotten"
+    assert lim.admit("pair_start", [("start_link", "L")]) is not None, "nor a building link's hour"
     assert lim.admit("pair_start", [("start_net", "victim")]) is not None, "a live per-network window is never forgotten"
     assert flood.count(None) == lim.limits.max_keys - 1 and flood[-1] is not None, "full of live windows: refuse, do not forget"
     assert lim.refused().get("limiter_full", 0) >= 1
