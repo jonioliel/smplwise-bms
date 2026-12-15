@@ -45,6 +45,7 @@ def gate_routers() -> list[Any]:
             if exc.name == full:
                 continue  # that row has not merged yet
             raise
+        module.router.gate_module = name  # the feature name (gate_app): a missing earlier row must not shift the names
         out.append(module.router)
     return out
 

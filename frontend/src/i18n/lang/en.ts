@@ -90,6 +90,7 @@ import * as t85 from './en/i18n/msg/shell';
 import * as t86 from './en/i18n/msg/system-a';
 import * as t87 from './en/i18n/msg/system-b';
 import * as t88 from './en/i18n/msg/tenants-residents';
+import * as tTenantsLink from './en/i18n/msg/tenants-link'; // TENANTS-LINK-2690 (by hand: a full regeneration renumbers every row)
 import * as t89 from './en/i18n/msg/time';
 import * as t90 from './en/i18n/msg/wiskey';
 import * as t91 from './en/i18n/notice-chips';
@@ -262,6 +263,7 @@ export const PACK: LangPack = {
   'i18n/msg/system-a': t86,
   'i18n/msg/system-b': t87,
   'i18n/msg/tenants-residents': t88,
+  'i18n/msg/tenants-link': tTenantsLink,
   'i18n/msg/time': t89,
   'i18n/msg/wiskey': t90,
   'i18n/notice-chips': t91,

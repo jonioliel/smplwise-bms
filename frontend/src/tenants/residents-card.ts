@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-icon';
 import '../components/sw-pager';
+import './tenants-invite'; // TENANTS-LINK-2690: the card's "send the link" key
 import { confirmDialog } from '../components/confirm-dialog';
 import { describeError } from '../api/client';
 import { LongListsController, perPageFor } from '../api/long-lists';
@@ -173,7 +174,7 @@ export class TenantsResidentCard extends LitElement {
       const text = st.kind === 'link_sent'
         ? tr('קישור נשלח {date} · אין טלפון מצומד', { date: instantDay(st.at) || '—' })
         : tr('הקישור לאפליקציה עוד לא נשלח');
-      return html`<div class="kv" data-app-state=${st.kind}><span class="k">${tr('אפליקציה')}</span><span class="v muted">${text}</span><span></span></div>`;
+      return html`<div class="kv" data-app-state=${st.kind}><span class="k">${tr('אפליקציה')}</span><span class="v muted">${text}</span>${this.canManage ? html`<tenants-invite-card .card=${c}></tenants-invite-card>` : html`<span></span>`}</div>`;
     }
     const all = this.devices;
     const per = perPageFor(this.lists.paged, DEVICES_PER_PAGE, all?.length ?? 0);

@@ -1,0 +1,420 @@
+/**
+ * TENANTS-LINK-2690: the residents' app link on the residents screen (design docs/changes/CR-TENANTS-2690.md 8.1, 13 "App link").
+ *
+ *  - `<tenants-invite-key>`: the bar key "Link to the app" and its dialog - the building's link (copy, its QR code, a printable sheet
+ *    with the same code), the app state of the building's cards, whether the gate offers the app now (version, size, SHA-256 - or why
+ *    not), replacing the link (the old one stops at once), and sending it: the audience (the building, a floor or an apartment), the
+ *    preview in three groups - who gets it, who got it and did not install, who cannot and why - and one press to send, with a second
+ *    confirmation for more than one person. The dialog never scrolls: long groups page inside it.
+ *  - `<tenants-invite-card>`: the key in a card's app row - send the link to this card (or send it again), after the same preview.
+ *
+ * The screen fires nothing new: both elements fire `card-changed` (bubbling, composed) after a send, so the residents screen refreshes
+ * the building and the card as it already does after a pairing ends.
+ */
+import { LitElement, html, css, nothing, svg } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import '../components/sw-dialog';
+import '../components/sw-icon';
+import '../components/sw-pager';
+import '../components/sw-segmented';
+import { confirmDialog } from '../components/confirm-dialog';
+import { copyText } from '../components/architect-request';
+import { ApiError, describeError, get, path, post } from '../api/client';
+import type { TenantLinkPreview, TenantLinkSent, TenantLinkView } from '../api/generated/wire-tenants-link';
+import type { TenantCardDetail, TenantsStructure } from '../api/generated/wire-tenants';
+import { floorsTopDown } from './residents-logic';
+import { residentsCss } from './residents-styles';
+import { audienceBody, cardBody, formatBytes, pageOf, qrPath, readPreview, shaGroups, type AudienceScope, type PreviewPerson } from './invite-logic';
+import { tr } from '../i18n/msg/tenants-link';
+
+// ------------------------------------------------------------------------------------------------ calls
+
+export const buildingLink = (buildingId: string) => get<TenantLinkView>(path`tenants/buildings/${buildingId}/link`);
+export const replaceLink = (buildingId: string) => post<TenantLinkView>(path`tenants/buildings/${buildingId}/link/replace`);
+export const previewSend = (body: Record<string, unknown>) => post<TenantLinkPreview>('tenants/link/send/preview', body);
+export const sendLink = (body: Record<string, unknown>) => post<TenantLinkSent>('tenants/link/send', body);
+
+const REASON_TEXT: Record<string, string> = {
+  no_phone: 'אין מספר טלפון בכרטיס',
+  no_consent: 'אין הסכמה לקבל הודעות בוואטסאפ',
+  marketing_consent: 'ההסכמה היא להודעות שיווק בלבד',
+  sent_recently: 'הקישור נשלח אליו ב־24 השעות האחרונות',
+};
+const BLOCKER_TEXT: Record<string, string> = {
+  gate_off: 'הכניסה של הדיירים כבויה בהגדרות. הקישור לא יפתח דבר עד שתופעל.',
+  no_address: 'לאתר אין עדיין כתובת ציבורית (https). אפשר להגדיר אותה בהגדרות הדפים הציבוריים.',
+  no_channel: 'אין מספר וואטסאפ שמשרת את הודעות הדיירים.',
+};
+const PROBLEM_TEXT: Record<string, string> = {
+  no_folder: 'תיקיית ההורדות לא נמצאה.',
+  absent: 'עוד לא הועלתה חבילת אפליקציה לדיירים.',
+  too_large: 'קובץ החבילה גדול מהמותר.',
+  sidecar_invalid: 'קובץ הפרטים שליד החבילה חסר או פגום.',
+  wrong_app_id: 'החבילה אינה אפליקציית הדיירים.',
+  hash_mismatch: 'החבילה אינה תואמת את קובץ הפרטים שלה.',
+  manifest_mismatch: 'פרטי הגרסה בחבילה אינם תואמים את קובץ הפרטים.',
+  unsigned: 'החבילה אינה חתומה.',
+  debug_signed: 'החבילה חתומה במפתח פיתוח, לא במפתח השחרור.',
+  cert_mismatch: 'החבילה חתומה במפתח אחר ממפתח השחרור.',
+  not_release: 'החבילה אינה גרסת שחרור.',
+};
+
+const sheetCss = `
+@media print {
+  html.tl-printing body > *:not(.tl-print-sheet) { display: none !important; }
+  html.tl-printing .tl-print-sheet { display: flex !important; }
+}
+.tl-print-sheet { display: none; flex-direction: column; align-items: center; gap: 8mm; padding: 18mm 14mm; font-family: system-ui, Arial, sans-serif; color: #000; text-align: center; }
+.tl-print-sheet h1 { font-size: 26pt; margin: 0; }
+.tl-print-sheet .tl-sub { font-size: 15pt; margin: 0; }
+.tl-print-sheet svg { inline-size: 80mm; block-size: 80mm; }
+.tl-print-sheet ol { text-align: start; font-size: 13pt; line-height: 1.5; margin: 0; padding-inline-start: 7mm; max-inline-size: 150mm; }
+.tl-print-sheet .tl-note { font-size: 11pt; max-inline-size: 150mm; margin: 0; }
+`;
+let printStyles: CSSStyleSheet | null = null;
+
+/** The printable sheet: the building's name, the same link as a QR code and short steps - no resident detail (light DOM, CSP-safe). */
+export function printSheet(name: string, url: string, doc: Document = document): void {
+  try {
+    if (!printStyles) {
+      printStyles = new CSSStyleSheet();
+      printStyles.replaceSync(sheetCss);
+    }
+    if (!doc.adoptedStyleSheets.includes(printStyles)) doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, printStyles];
+  } catch {
+    /* an older engine prints the sheet with the page */
+  }
+  doc.querySelectorAll('.tl-print-sheet').forEach((n) => n.remove());
+  const NS = 'http://www.w3.org/2000/svg';
+  const q = qrPath(url);
+  const sheet = doc.createElement('section');
+  sheet.className = 'tl-print-sheet';
+  sheet.setAttribute('data-invite-sheet', '');
+  sheet.setAttribute('dir', doc.documentElement.getAttribute('dir') || 'rtl');
+  const h = doc.createElement('h1');
+  h.textContent = name;
+  const sub = doc.createElement('p');
+  sub.className = 'tl-sub';
+  sub.textContent = tr('אפליקציית הדיירים של הבניין');
+  const code = doc.createElementNS(NS, 'svg');
+  code.setAttribute('viewBox', `0 0 ${q.size} ${q.size}`);
+  code.setAttribute('shape-rendering', 'crispEdges');
+  code.setAttribute('role', 'img');
+  code.setAttribute('aria-label', tr('קוד QR של הקישור'));
+  const bg = doc.createElementNS(NS, 'rect');
+  bg.setAttribute('width', String(q.size));
+  bg.setAttribute('height', String(q.size));
+  bg.setAttribute('fill', '#fff');
+  const p = doc.createElementNS(NS, 'path');
+  p.setAttribute('d', q.d);
+  p.setAttribute('fill', '#000');
+  code.append(bg, p);
+  const steps = doc.createElement('ol');
+  for (const s of [
+    tr('סורקים את הקוד במצלמת הטלפון.'),
+    tr('באנדרואיד מורידים ומתקינים את האפליקציה לפי ההוראות בדף. באייפון הדף נפתח בדפדפן.'),
+    tr('בכניסה מקלידים את מספר הטלפון שרשום אצל ההנהלה ומקבלים קוד חד־פעמי בוואטסאפ.'),
+  ]) {
+    const li = doc.createElement('li');
+    li.textContent = s;
+    steps.append(li);
+  }
+  const note = doc.createElement('p');
+  note.className = 'tl-note';
+  note.textContent = tr('אף אחד מההנהלה לא יבקש מכם את הקוד. אם הקוד הזה הוחלף, הקוד הישן כבר לא פותח דבר.');
+  sheet.append(h, sub, code, steps, note);
+  doc.body.append(sheet);
+  const html = doc.documentElement;
+  const done = () => {
+    html.classList.remove('tl-printing');
+    sheet.remove();
+    window.removeEventListener('afterprint', done);
+  };
+  window.addEventListener('afterprint', done);
+  html.classList.add('tl-printing');
+  requestAnimationFrame(() => window.print());
+}
+
+const inviteCss = css`
+  :host { display: contents; }
+  .ivx { display: flex; flex-direction: column; gap: var(--sw-space-3); min-inline-size: 0; }
+  .row { display: flex; align-items: center; gap: var(--sw-space-2); flex-wrap: wrap; min-inline-size: 0; }
+  .link { display: grid; grid-template-columns: auto 1fr; gap: var(--sw-space-3); align-items: center; }
+  .qr { inline-size: 132px; block-size: 132px; border-radius: var(--sw-radius-sm); background: #fff; padding: 4px; box-sizing: border-box; }
+  .url { font-family: var(--sw-font-mono, ui-monospace, monospace); font-size: var(--sw-fs-xs); direction: ltr; unicode-bidi: isolate; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sw-text-muted); min-inline-size: 0; }
+  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sw-space-2); }
+  .fact { background: var(--sw-surface-2); border-radius: var(--sw-radius-sm); padding: var(--sw-space-2); text-align: center; }
+  .fact b { display: block; font-size: var(--sw-fs-lg); }
+  .fact small { color: var(--sw-text-muted); }
+  .rel { font-size: var(--sw-fs-sm); }
+  .rel .sha { font-family: var(--sw-font-mono, ui-monospace, monospace); font-size: var(--sw-fs-xs); direction: ltr; unicode-bidi: isolate; color: var(--sw-text-muted); user-select: all; }
+  .warn { color: var(--sw-warning-text); }
+  .err { color: var(--sw-danger-text); }
+  .groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sw-space-2); }
+  .grp { border: 1px solid var(--sw-border); border-radius: var(--sw-radius-sm); padding: var(--sw-space-2); display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; }
+  .grp h4 { margin: 0; font-size: var(--sw-fs-sm); display: flex; justify-content: space-between; gap: var(--sw-space-2); }
+  .grp ul { margin: 0; padding: 0; list-style: none; font-size: var(--sw-fs-xs); }
+  .grp li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .grp .why { color: var(--sw-text-muted); font-size: var(--sw-fs-xs); }
+  .pg { display: flex; align-items: center; gap: 4px; font-size: var(--sw-fs-xs); }
+  .sp { flex: 1; }
+  @media (max-width: 720px) {
+    .groups, .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .link { grid-template-columns: 1fr; justify-items: center; }
+  }
+`;
+
+const GROUP_PER = 5;
+
+abstract class InviteBase extends LitElement {
+  @state() protected preview: TenantLinkPreview | null = null;
+  @state() protected previewError = '';
+  @state() protected busy = false;
+  @state() protected done = '';
+  @state() protected pages: Record<string, number> = {};
+
+  protected abstract audience(): Record<string, unknown>;
+
+  protected async loadPreview() {
+    this.previewError = '';
+    this.done = '';
+    this.busy = true;
+    try {
+      this.preview = await previewSend(this.audience());
+      this.pages = {};
+    } catch (e) {
+      this.preview = null;
+      this.previewError = describeError(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  protected async send() {
+    const p = this.preview;
+    if (!p) return;
+    const read = readPreview(p);
+    if (!read.canSend) return;
+    if (read.confirm) {
+      const ok = await confirmDialog({
+        heading: tr('שליחת הקישור לאפליקציה'),
+        body: tr('הקישור יישלח בוואטסאפ אל {n} אנשים. ההודעות יוצאות לאט, לפי חלק הדיירים במספר המשותף (כ־{m} דקות).', { n: read.recipients, m: p.whatsapp.minutes ?? '—' }),
+        confirmLabel: tr('שליחה'),
+      });
+      if (!ok) return;
+    }
+    this.busy = true;
+    this.previewError = '';
+    try {
+      const r = await sendLink({ ...this.audience(), plan: p.plan });
+      this.done = tr('הקישור יצא אל {n} אנשים. הכרטיסים יתעדכנו כשההודעות יישלחו.', { n: r.queued });
+      this.preview = null;
+      this.dispatchEvent(new CustomEvent('card-changed', { bubbles: true, composed: true }));
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'plan_changed') {
+        this.previewError = tr('רשימת הנמענים השתנתה מאז הבדיקה. הנה הרשימה המעודכנת - בדקו ושלחו שוב.');
+        await this.loadPreview();
+        this.previewError = tr('רשימת הנמענים השתנתה מאז הבדיקה. הנה הרשימה המעודכנת - בדקו ושלחו שוב.');
+      } else {
+        this.previewError = describeError(e);
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private names(key: string, people: readonly PreviewPerson[]) {
+    const pg = pageOf(people, this.pages[key] ?? 1, GROUP_PER);
+    return html`<ul>${pg.items.map((x) => html`<li title=${`${x.name} · ${x.unit}`}>${x.name} · ${x.unit}</li>`)}</ul>
+      ${pg.pages > 1 ? html`<div class="pg"><sw-pager .page=${pg.page} .pages=${pg.pages}
+          @page-change=${(e: CustomEvent<{ page: number }>) => (this.pages = { ...this.pages, [key]: e.detail.page })}></sw-pager></div>` : nothing}`;
+  }
+
+  protected previewView() {
+    const p = this.preview;
+    if (!p) return nothing;
+    const read = readPreview(p);
+    return html`
+      <div class="groups" data-invite-preview>
+        <div class="grp" data-group="gets"><h4>${tr('יקבלו את הקישור')}<span class="num">${read.gets}</span></h4>${this.names('gets', p.gets)}</div>
+        <div class="grp" data-group="again"><h4>${tr('קיבלו ולא התקינו')}<span class="num">${read.again}</span></h4>
+          <span class="why">${tr('יקבלו אותו שוב')}</span>${this.names('again', p.again)}</div>
+        <div class="grp" data-group="cannot"><h4>${tr('לא יכולים לקבל')}<span class="num">${read.cannot}</span></h4>
+          ${read.reasons.map((r) => html`<span class="why" data-reason=${r.reason}>${tr(REASON_TEXT[r.reason] ?? r.reason)} (${r.n})</span>${this.names(`c:${r.reason}`, r.people)}`)}</div>
+      </div>
+      ${read.paired ? html`<p class="rel" data-paired>${tr('{n} כבר מחוברים לאפליקציה ולא יקבלו את הקישור.', { n: read.paired })}</p>` : nothing}
+      ${p.blockers.map((b) => html`<p class="warn" role="alert" data-blocker=${b}>${tr(BLOCKER_TEXT[b] ?? b)}</p>`)}
+      <div class="row"><span class="sp"></span>
+        <button type="button" class="pill primary" data-invite-send ?disabled=${!read.canSend || this.busy} @click=${() => void this.send()}>
+          <sw-icon name="share" size="16"></sw-icon>${read.recipients ? tr('שליחה אל {n}', { n: read.recipients }) : tr('אין למי לשלוח')}</button></div>`;
+  }
+}
+
+@customElement('tenants-invite-key')
+export class TenantsInviteKey extends InviteBase {
+  @property() buildingId = '';
+  @property({ attribute: false }) structure: TenantsStructure | null = null;
+  /** the apartment chosen on the screen (the "apartment" audience starts with it) */
+  @property() unitId = '';
+  @state() private open = false;
+  @state() private view: TenantLinkView | null = null;
+  @state() private error = '';
+  @state() private copied = false;
+  @state() private scope: AudienceScope = 'building';
+  @state() private floorId = '';
+  @state() private pickedUnit = '';
+
+  static styles = [residentsCss, inviteCss];
+
+  protected audience() {
+    return audienceBody({ scope: this.scope, buildingId: this.buildingId, floorId: this.floorId, unitId: this.pickedUnit, again: true });
+  }
+
+  private async show() {
+    this.open = true;
+    this.view = null;
+    this.error = '';
+    this.preview = null;
+    this.done = '';
+    const floors = floorsTopDown(this.structure);
+    this.pickedUnit = this.unitId || '';
+    this.floorId = floors.find((f) => f.units.some((u) => u.id === this.unitId))?.id ?? floors[0]?.id ?? '';
+    this.scope = 'building';
+    try {
+      this.view = await buildingLink(this.buildingId);
+    } catch (e) {
+      this.error = describeError(e);
+    }
+  }
+
+  private async copy() {
+    if (!this.view?.url) return;
+    this.copied = await copyText(this.view.url);
+    if (this.copied) setTimeout(() => (this.copied = false), 2500);
+  }
+
+  private async replace() {
+    const ok = await confirmDialog({
+      heading: tr('החלפת הקישור של הבניין'),
+      body: tr('הקישור הנוכחי יפסיק לעבוד מיד: גם הודעות שכבר נשלחו וגם דפים מודפסים עם הקוד הישן. טלפונים שכבר מחוברים ימשיכו לעבוד. אחרי ההחלפה צריך לשלוח ולהדפיס מחדש.'),
+      confirmLabel: tr('החלפה'),
+      danger: true,
+    });
+    if (!ok) return;
+    this.busy = true;
+    try {
+      this.view = await replaceLink(this.buildingId);
+      this.done = tr('הקישור הוחלף. הקישור הישן כבר לא פותח דבר.');
+    } catch (e) {
+      this.error = describeError(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private qr(url: string) {
+    const q = qrPath(url);
+    return html`<svg class="qr" viewBox="0 0 ${q.size} ${q.size}" shape-rendering="crispEdges" role="img" aria-label=${tr('קוד QR של הקישור')} data-invite-qr>${svg`<path d=${q.d} fill="#000"></path>`}</svg>`;
+  }
+
+  private body() {
+    if (this.error && !this.view) return html`<p class="err" role="alert" data-invite-error>${this.error}</p>`;
+    const v = this.view;
+    if (!v) return html`<p class="muted">${tr('טוען…')}</p>`;
+    const r = v.release;
+    const floors = floorsTopDown(this.structure);
+    const units = floors.find((f) => f.id === this.floorId)?.units ?? [];
+    return html`<div class="ivx" data-invite-dialog>
+      ${v.url
+        ? html`<div class="link">${this.qr(v.url)}<div class="ivx">
+            <span class="url" data-invite-url title=${v.url}>${v.url}</span>
+            <div class="row">
+              <button type="button" class="pill" data-invite-copy @click=${() => void this.copy()}><sw-icon name="copy" size="15"></sw-icon>${this.copied ? tr('הועתק') : tr('העתקה')}</button>
+              <button type="button" class="pill" data-invite-print @click=${() => printSheet(v.building.name, v.url!)}><sw-icon name="qr" size="15"></sw-icon>${tr('דף להדפסה')}</button>
+              <button type="button" class="pill danger" data-invite-replace ?disabled=${this.busy} @click=${() => void this.replace()}><sw-icon name="refresh" size="15"></sw-icon>${tr('החלפת הקישור')}</button>
+            </div>
+            <span class="muted">${tr('קישור אחד לבניין. הוא מציג רק את שם הבניין; כדי להיכנס צריך גם את מספר הטלפון הרשום וקוד חד־פעמי.')}</span></div></div>`
+        : html`<p class="warn" role="alert" data-invite-no-address>${tr(BLOCKER_TEXT.no_address)}</p>`}
+      ${v.gate_on ? nothing : html`<p class="warn" role="alert" data-invite-gate-off>${tr(BLOCKER_TEXT.gate_off)}</p>`}
+      <div class="facts" data-invite-counts>
+        <div class="fact"><b>${v.counts.cards}</b><small>${tr('כרטיסים')}</small></div>
+        <div class="fact"><b>${v.counts.paired}</b><small>${tr('מחוברים')}</small></div>
+        <div class="fact"><b>${v.counts.sent_not_paired}</b><small>${tr('קישור נשלח')}</small></div>
+        <div class="fact"><b>${v.counts.not_sent}</b><small>${tr('קישור לא נשלח')}</small></div>
+      </div>
+      <div class="rel" data-invite-release=${r.available ? 'available' : r.problem ?? 'none'}>
+        ${r.available
+          ? html`${tr('האפליקציה זמינה להורדה: גרסה {v} · {s}', { v: r.version_name ?? '', s: formatBytes(r.size ?? 0) })}<br>
+              <span class="sha" title="SHA-256">${shaGroups(r.sha256 ?? '')}</span>`
+          : html`<span class="warn">${tr('אנדרואיד: האפליקציה לא מוצעת כרגע להורדה.')} ${tr(PROBLEM_TEXT[r.problem ?? ''] ?? '')}</span>
+              <span class="muted">${tr('באייפון ובמחשב הקישור עובד בדפדפן גם בלי החבילה.')}</span>`}
+      </div>
+      <div class="row">
+        <sw-segmented size="sm" label=${tr('למי לשלוח')} data-invite-scope .value=${this.scope}
+          .options=${[{ value: 'building', label: tr('כל הבניין') }, { value: 'floor', label: tr('קומה') }, { value: 'unit', label: tr('דירה') }]}
+          @change=${(e: CustomEvent<{ value: string }>) => { this.scope = e.detail.value as AudienceScope; this.preview = null; }}></sw-segmented>
+        ${this.scope !== 'building' ? html`<select class="pill" aria-label=${tr('קומה')} data-invite-floor .value=${this.floorId}
+            @change=${(e: Event) => { this.floorId = (e.target as HTMLSelectElement).value; this.pickedUnit = ''; this.preview = null; }}>
+            ${floors.map((f) => html`<option value=${f.id} ?selected=${f.id === this.floorId}>${f.name}</option>`)}</select>` : nothing}
+        ${this.scope === 'unit' ? html`<select class="pill" aria-label=${tr('דירה')} data-invite-unit .value=${this.pickedUnit}
+            @change=${(e: Event) => { this.pickedUnit = (e.target as HTMLSelectElement).value; this.preview = null; }}>
+            <option value="">${tr('בחרו דירה')}</option>${units.map((u) => html`<option value=${u.id} ?selected=${u.id === this.pickedUnit}>${u.label}</option>`)}</select>` : nothing}
+        <span class="sp"></span>
+        <button type="button" class="pill" data-invite-check ?disabled=${this.busy || (this.scope === 'unit' && !this.pickedUnit)} @click=${() => void this.loadPreview()}>
+          <sw-icon name="users" size="15"></sw-icon>${tr('מי יקבל?')}</button>
+      </div>
+      ${this.previewView()}
+      ${this.previewError ? html`<p class="err" role="alert" data-invite-error>${this.previewError}</p>` : nothing}
+      ${this.error && this.view ? html`<p class="err" role="alert">${this.error}</p>` : nothing}
+      ${this.done ? html`<p class="rel" role="status" data-invite-done>${this.done}</p>` : nothing}
+    </div>`;
+  }
+
+  render() {
+    return html`<button type="button" class="pill" data-invite-open ?disabled=${!this.buildingId} @click=${() => void this.show()}>
+        <sw-icon name="link" size="16"></sw-icon><span class="lb">${tr('קישור לאפליקציה')}</span></button>
+      <sw-dialog .open=${this.open} wide heading=${tr('הקישור לאפליקציית הדיירים')} subheading=${this.view?.building.name ?? ''}
+        @close=${() => (this.open = false)}>${this.open ? this.body() : nothing}</sw-dialog>`;
+  }
+}
+
+@customElement('tenants-invite-card')
+export class TenantsInviteCard extends InviteBase {
+  @property({ attribute: false }) card: TenantCardDetail | null = null;
+  @state() private open = false;
+
+  static styles = [residentsCss, inviteCss];
+
+  protected audience() {
+    return cardBody(this.card?.id ?? '');
+  }
+
+  private show() {
+    this.open = true;
+    this.preview = null;
+    this.done = '';
+    void this.loadPreview();
+  }
+
+  render() {
+    const c = this.card;
+    if (!c || c.app.state === 'paired') return html`<span></span>`;
+    const again = Boolean(c.app.link_sent_at);
+    return html`<button type="button" class="pill mini" data-invite-card=${again ? 'again' : 'send'} @click=${() => this.show()}>
+        <sw-icon name="share" size="14"></sw-icon>${again ? tr('שליחה שוב') : tr('שליחת קישור')}</button>
+      <sw-dialog .open=${this.open} heading=${tr('שליחת הקישור לאפליקציה')} subheading=${c.name} @close=${() => (this.open = false)}>
+        ${this.open ? html`<div class="ivx" data-invite-card-dialog>
+          ${this.busy && !this.preview ? html`<p class="muted">${tr('טוען…')}</p>` : nothing}
+          ${this.previewView()}
+          ${this.previewError ? html`<p class="err" role="alert" data-invite-error>${this.previewError}</p>` : nothing}
+          ${this.done ? html`<p class="rel" role="status" data-invite-done>${this.done}</p>` : nothing}</div>` : nothing}
+      </sw-dialog>`;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'tenants-invite-key': TenantsInviteKey;
+    'tenants-invite-card': TenantsInviteCard;
+  }
+}

@@ -518,7 +518,7 @@ def test_the_registries_exist_and_are_empty(w):
 
     assert registry.FILE_PART_IDS == ("details", "inquiries", "access", "payments", "messages", "activity")
     assert registry.file_parts() == []
-    assert registry.gate_routers() == []
+    assert {r.gate_module for r in registry.gate_routers()} <= set(registry.GATE_ROUTER_MODULES)  # LINK-2690: gate_download exists
     assert set(registry.GATE_ROUTER_MODULES) == {"gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy"}
     with w["db"].connection(mode="read") as conn:
         assert registry.device_counts(conn, ["x"]) == {"x": 0}

@@ -596,7 +596,8 @@ def test_gate_modules_import_allow_list():
         "smplwise.services.tickets.public_http", "smplwise.services.tickets.public_prefix", "smplwise.services.tickets.ratelimit",
     }
     tenants = "smplwise.services.tenants."
-    allowed_tenants = {"activity", "model", "settings_doc", "store", "registry", "wa", "text", "backup_lists"}
+    allowed_tenants = {"activity", "model", "settings_doc", "store", "registry", "wa", "text", "backup_lists",
+                       "app_release"}  # TENANTS-LINK-2690: gate_download checks the package (no operator identity in it)
     found: dict[str, set[str]] = {}
     for path in sorted((PKG / "services" / "tenants").glob("gate_*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))

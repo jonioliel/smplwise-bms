@@ -524,7 +524,7 @@ def build_inner(family: "GateFamily") -> tuple[FastAPI, list[Rule], list[str]]:
     features: list[str] = []
     for name, router in zip(registry.GATE_ROUTER_MODULES, registry.gate_routers()):
         api.include_router(router, prefix="/r")
-        features.append(name.removeprefix("gate_"))
+        features.append(str(getattr(router, "gate_module", name)).removeprefix("gate_"))  # LINK: zip shifts names while rows are missing
         overrides: dict[tuple[str, str], dict[str, Any]] = getattr(router, "gate_rules", {}) or {}
         for route in router.routes:
             for method in sorted(getattr(route, "methods", ()) or ()):
