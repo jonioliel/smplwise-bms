@@ -670,18 +670,18 @@ def omit_reason(section: str, d: dict[str, Any]) -> str | None:
     return "no_night" if section == "recording" and d.get("cameras") else "no_data"
 
 
-def local_day(d: dict[str, Any], key: str) -> str:
-    """Review F5: the day of the moment `key` as the notes print it ("12.09.2026"): the site's local day the model carries (`<key>_day`), else -
+def local_day(d: dict[str, Any], key: str, day_key: str) -> str:
+    """Review F5: the day of the moment `key` as the notes print it ("12.09.2026"): the site's local day the model carries (`day_key`), else -
     a model stored by an older version - the day of its UTC text, as it was printed then."""
     from .building_report import _day
 
-    day = d.get(f"{key}_day")
+    day = d.get(day_key)
     return _day(day) if day else _day(d[key])
 
 
 def measured_note(d: dict[str, Any], lang: str) -> str:
     """Review 3: "נמדד מ־<date>" when the availability was measured over part of the month only ('' for the whole month)."""
-    return LABELS_EXTRA[lang]["up_from"].format(d=local_day(d, "measured_from")) if d.get("measured_from") else ""
+    return LABELS_EXTRA[lang]["up_from"].format(d=local_day(d, "measured_from", "measured_from_day")) if d.get("measured_from") else ""
 
 
 def wait_text(wait: dict[str, Any], lang: str) -> str:
@@ -717,13 +717,13 @@ def all_up_text(d: dict[str, Any], lang: str) -> str:
         key = "up_all_full_shown"
     else:
         key = "up_all_full_cameras" if (d.get("wait_min") or {}).get("recorder", 0) is None else "up_all_full"
-    return L[key + "_from"].format(d=local_day(d, "measured_from")) if d.get("measured_from") else L[key]
+    return L[key + "_from"].format(d=local_day(d, "measured_from", "measured_from_day")) if d.get("measured_from") else L[key]
 
 
 def old_note(d: dict[str, Any], lang: str) -> str:
     """Review R1-1: the one line that says rows of before the upgrade to 2.64.1 were left out for the cameras ('' when none changed a camera's
     number this month: review F6). The preview says it in the same words (`upOldNote`)."""
-    return LABELS_EXTRA[lang]["up_old_note"].format(d=local_day(d, "upgrade_at")) if d.get("spared") and d.get("upgrade_at") else ""
+    return LABELS_EXTRA[lang]["up_old_note"].format(d=local_day(d, "upgrade_at", "upgrade_day")) if d.get("spared") and d.get("upgrade_at") else ""
 
 
 def hidden_note(d: dict[str, Any], lang: str) -> str:
