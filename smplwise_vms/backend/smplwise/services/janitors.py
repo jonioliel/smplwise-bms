@@ -202,6 +202,7 @@ STEPS: tuple[Step, ...] = (
     Step("generator", "services.generator_runtime:janitor", ("db",), "generator janitor failed"),
     # CR-INSIGHT215 slice 3: the scheduled monthly building report (OFF until set up and enabled; self-throttled to once a minute)
     Step("insights delivery", "services.insights_delivery:janitor", ("db", "settings"), "insights delivery janitor failed"),
+    Step("shift delivery", "services.shift_delivery:janitor", ("db",), "shift delivery janitor failed"),  # SHIFT-AUTO-2670
     # RECORDING-CERT-2650: the previous month's signed recording certificate on the 1st (self-throttled to 5 minutes)
     Step("recording certificate", "services.recording_certificate:janitor", ("db", "settings"), "recording certificate janitor failed", nvr_only=True),
     # CR-INFRA-ELEVATORS 2.8.0: the elevators' state history past its retention (hourly inside; no Home Assistant call)

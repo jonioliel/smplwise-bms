@@ -371,7 +371,7 @@ export async function downloadReportPdf(q: ReportQuery): Promise<void> {
 
 // ---------------------------------------------------------------- the scheduled monthly delivery (slice 3)
 
-type DeliveryProblem = 'no_channel' | 'email_not_configured' | 'no_recipients' | 'report_off';
+type DeliveryProblem = 'no_channel' | 'email_not_configured' | 'no_recipients' | 'report_off' | 'viewing_no_recipients';
 type RecipientReach = 'ok' | 'no_address' | 'no_consent' | 'no_permission';
 type MailReach = 'ok' | 'no_address' | 'no_permission';
 type SendStatus = 'queued' | 'held' | 'retry' | 'sent' | 'failed' | 'skipped';
@@ -409,6 +409,8 @@ export interface DeliveryRecipient {
 export interface DeliveryLogRow {
   id: string;
   month: string;
+  /** SHIFT-AUTO-2670: which report; `viewing` rows only for a caller who may open that report */
+  document: 'building' | 'viewing';
   channel: 'email' | 'whatsapp';
   /** a person's name, or a masked address (null = an address no longer configured) */
   recipient: string | null;
@@ -429,6 +431,20 @@ export interface DeliveryTestResult {
   to: string;
   at: string;
 }
+type DeliveryLast = { month: string; counts: Record<string, number>; unknown?: number };
+type DeliveryLastTest = Omit<DeliveryTestResult, 'status' | 'month' | 'to' | 'at'> & { status: string | null; month: string | null; to: string | null; at: string | null; by: string | null };
+/** SHIFT-AUTO-2670: the camera viewing report by e-mail - its own switch and readers, on the building report's day and hour. */
+export interface DeliveryViewing {
+  enabled: boolean;
+  users: string[];
+  problems: DeliveryProblem[];
+  /** people who may open the viewing report (and people already chosen); the others are a count */
+  recipients: DeliveryRecipient[];
+  ineligible: number;
+  last: DeliveryLast | null;
+  last_test: DeliveryLastTest | null;
+  next_send: string | null;
+}
 export interface DeliveryAnswer {
   config: DeliveryConfig;
   /** What is still missing before the delivery can be switched on ([] = the setup is complete). */
@@ -441,12 +457,14 @@ export interface DeliveryAnswer {
   held_sections: SectionId[];
   planned_month: string | null;
   /** `unknown` (FIX-UTIL3-2571, CU3-09): reports that may not have arrived - never resent automatically, for a manual check */
-  last: { month: string; counts: Record<string, number>; unknown?: number } | null;
+  last: DeliveryLast | null;
   /** MONTHLY-REPORT-EMAIL-2650: the latest ledger rows, the last test, the notification addresses (masked) and the next send instant */
   log: DeliveryLogRow[];
-  last_test: (Omit<DeliveryTestResult, 'status' | 'month' | 'to' | 'at'> & { status: string | null; month: string | null; to: string | null; at: string | null; by: string | null }) | null;
+  last_test: DeliveryLastTest | null;
   addresses: { key: string; hint: string }[];
   next_send: string | null;
+  /** null = the caller may not open the camera viewing report (audit.read), so nothing about it is said */
+  viewing: DeliveryViewing | null;
   can_enable: boolean;
   /** the caller's own e-mail, masked (the test picker's "to me"); null = none set */
   me_email: string | null;
@@ -455,13 +473,13 @@ export interface DeliveryAnswer {
   /** re-review M3: the caller holds reports.building and may turn the certificate switch on */
   can_certificate: boolean;
 }
-export type DeliveryEdit = Partial<Pick<DeliveryConfig, 'dom' | 'at' | 'lang' | 'email' | 'whatsapp' | 'users' | 'email_users' | 'attach_pdf' | 'attach_certificate'>>;
+export type DeliveryEdit = Partial<Pick<DeliveryConfig, 'dom' | 'at' | 'lang' | 'email' | 'whatsapp' | 'users' | 'email_users' | 'attach_pdf' | 'attach_certificate'>> & { viewing?: boolean; viewing_users?: string[] };
 export const getDelivery = () => get<DeliveryAnswer>('reports/building/delivery');
 export const putDelivery = (body: { config?: DeliveryEdit; enabled?: boolean }) => put<DeliveryAnswer>('reports/building/delivery', body);
 /** 422 `setup_incomplete`: the missing pieces (`details.fields`). */
 export const isSetupIncomplete = (err: unknown): boolean => err instanceof ApiError && err.status === 422 && err.body.code === 'setup_incomplete';
 /** MONTHLY-REPORT-EMAIL-2650: the previous month's report now, to my own e-mail (`me`) or one notification address (its key). */
-export const sendDeliveryTest = (to: string) => post<DeliveryTestResult>('reports/building/delivery/test', { to });
+export const sendDeliveryTest = (to: string, document?: 'viewing') => post<DeliveryTestResult>('reports/building/delivery/test', { to, ...(document ? { document } : {}) });
 /** MONTHLY-REPORT-EMAIL-2650: queue the month's undelivered rows again (`include_unknown`: also those that may have arrived). */
 export const retryDelivery = (month: string, includeUnknown = false) =>
   post<DeliveryAnswer & { queued: number }>('reports/building/delivery/retry', { month, include_unknown: includeUnknown });

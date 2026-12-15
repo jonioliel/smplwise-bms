@@ -31,10 +31,11 @@ export interface DeliveryLast {
   unknown: number;
 }
 
-/** One row of the ledger as the card lists it. */
+/** One row of the ledger as the card lists it (`document`: SHIFT-AUTO-2670, the viewing report's rows only for its readers). */
 export interface DeliveryLogRow {
   id: string;
   month: string;
+  document: "building" | "viewing";
   channel: "email" | "whatsapp";
   recipient: string | null;
   recipient_kind: "address" | "user";
@@ -73,6 +74,7 @@ export interface DeliveryRetryAnswer {
   last_test: DeliveryTest | null;
   addresses: DeliveryAddress[];
   next_send: string | null;
+  viewing: DeliveryViewing | null;
   can_enable: boolean;
   me_email: string | null;
   certificate_available: boolean;
@@ -118,10 +120,23 @@ export interface DeliveryView {
   last_test: DeliveryTest | null;
   addresses: DeliveryAddress[];
   next_send: string | null;
+  viewing: DeliveryViewing | null;
   can_enable: boolean;
   me_email: string | null;
   certificate_available: boolean;
   can_certificate: boolean;
+}
+
+/** SHIFT-AUTO-2670: the camera viewing report's part of the card - only for a caller who may open that report (audit.read). */
+export interface DeliveryViewing {
+  enabled: boolean;
+  users: string[];
+  problems: string[];
+  recipients: DeliveryRecipient[];
+  ineligible: number;
+  last: DeliveryLast | null;
+  last_test: DeliveryTest | null;
+  next_send: string | null;
 }
 
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
