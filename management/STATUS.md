@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-15T17:00:36.361394+00:00
+Generated: 2026-12-15T19:23:45.060821+00:00
 
-Tasks: 965 | Requirements: 1081 | Tests: 1098 | Screens: 32
+Tasks: 971 | Requirements: 1087 | Tests: 1104 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -12,14 +12,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BACKLOG: 9
 - BLOCKED: 27
 - DONE: 542
-- IN_PROGRESS: 9
-- REVIEW: 378
+- IN_PROGRESS: 10
+- REVIEW: 383
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 870
+- V1: 876
 - V2: 29
 - V3: 3
 
@@ -1020,3 +1020,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [REPORTS-SCOPE-2660](tasks/REPORTS-SCOPE-2660.md) | V1 | REVIEW | The recording lists follow the reader's camera scope | REPORTS-ACCESS-2660 |
 | [WALL-FOLLOWUPS-2660](tasks/WALL-FOLLOWUPS-2660.md) | V1 | REVIEW | Follow-ups of the wall work: silent cameras, alert tile, rotation hint, opaque banner, kiosk header | KIOSK-WALL-2641 |
 | [RELEASE-2660-ALL](tasks/RELEASE-2660-ALL.md) | V1 | IN_PROGRESS | RELEASE-2660-ALL - the release after the WisKey package (release/2650-all plus HARDEN, CLEAN-TEXT, TEXTS-FLAKES, REPORTS-ACCESS, REPORTS-SCOPE, WALL-FOLLOWUPS) | — |
+| [SUPPORT-WINDOW-2670](tasks/SUPPORT-WINDOW-2670.md) | V1 | REVIEW | A support window for the installer: time-limited access that closes by itself | — |
+| [SHIFT-AUTO-2670](tasks/SHIFT-AUTO-2670.md) | V1 | REVIEW | The shift summary and the camera viewing report send themselves (off by default) | SHIFT-HANDOVER-2640, MONTHLY-REPORT-EMAIL-2650 |
+| [EVIDENCE-LINK-2680](tasks/EVIDENCE-LINK-2680.md) | V1 | REVIEW | Hand an investigation file over by a temporary, protected link (off by default) | — |
+| [REPORT-MORE-2670](tasks/REPORT-MORE-2670.md) | V1 | REVIEW | The monthly report's camera health and availability sections follow the reader's camera scope; five review follow-ups | REPORTS-SCOPE-2660, REPORT-UPTIME-2650 |
+| [COUNT-NOUNS-2670](tasks/COUNT-NOUNS-2670.md) | V1 | REVIEW | A counted text names what it counts; numbers beside table words take the count form | TEXTS-FLAKES-2660 |
+| [RELEASE-2670-ALL](tasks/RELEASE-2670-ALL.md) | V1 | IN_PROGRESS | RELEASE-2670-ALL - the version after 2.66 (release/2660-all plus SUPPORT-WINDOW, SHIFT-AUTO, EVIDENCE-LINK, REPORT-MORE, COUNT-NOUNS; ALARM-STATS and WALL-MORE later) | — |

@@ -28326,5 +28326,155 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-SUPPORT-WINDOW-2670-1",
+    "requirement_ids": [
+      "R-SUPPORT-WINDOW-2670-1"
+    ],
+    "task_ids": [
+      "SUPPORT-WINDOW-2670"
+    ],
+    "title": "A support window for the installer: time-limited access that closes by itself",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A system administrator opens a support window for one installer for two hours, a day or a week (one open window at a time, never extended or reopened): a temporary product user with a one-time link. Everything outside a short fixed list (the installer's own page: health checks, recorders, the cameras' state, video service, storage, versions; optionally the live picture and a redacted diagnostics file, each only when ticked) is refused centrally on every request and socket and written to the audit log. The window ends at its end time on a clock-safe count, by the manager or the installer at once, and at start-up after a long stop; a restore never opens one; the manager sees a short summary. Nothing changes until a window is opened. Migration 0241. Change note docs/changes/SUPPORT-WINDOW-2670.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2670-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SHIFT-AUTO-2670-1",
+    "requirement_ids": [
+      "R-SHIFT-AUTO-2670-1"
+    ],
+    "task_ids": [
+      "SHIFT-AUTO-2670"
+    ],
+    "title": "The shift summary and the camera viewing report send themselves (off by default)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Off by default, an administrator can have the shift summary send itself by e-mail and / or WhatsApp to chosen people who may read it, when a shift is handed over or every morning at a set hour: one message per shift (a unique key kept across restarts and clock changes; a message that may have left is never sent again; up to 12 hours late it still goes out, after that the shift is marked missed), built at sending time with each recipient's own rights and language, counts only and never the handover's free text; the card shows the last result per person, and a test sends only to the person who pressed. The monthly camera viewing report gets its own mail through the monthly report's delivery (its own switch and readers, audit.read checked at every send). Migration 0242. Change note docs/changes/SHIFT-AUTO-2670.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2670-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-EVIDENCE-LINK-2680-1",
+    "requirement_ids": [
+      "R-EVIDENCE-LINK-2680-1"
+    ],
+    "task_ids": [
+      "EVIDENCE-LINK-2680"
+    ],
+    "title": "Hand an investigation file over by a temporary, protected link (off by default)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Off until an administrator switches it on: a user with cases.share (cases.manage on the whole file and video.export on every camera of the package) packs preserved items of an investigation file into a signed package (the evidence bundle schema without internal data) and opens a temporary link served by the public listener. The recipient needs the link (token in the address fragment, only its hash stored) and a separate 8-digit single-use access code (a keyed hash) said by another channel, types a name, downloads within the link's limits and can verify the package; the sender sees every step and can withdraw the link at once, and a new code ends the device that used the old one. Links, their files and log are never in a backup. Migration 0240 (0243 on its branch). Change note docs/changes/EVIDENCE-LINK-2680.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2670-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-REPORT-MORE-2670-1",
+    "requirement_ids": [
+      "R-REPORT-MORE-2670-1"
+    ],
+    "task_ids": [
+      "REPORT-MORE-2670"
+    ],
+    "title": "The monthly report's camera health and availability sections follow the reader's camera scope; five review follow-ups",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "In the monthly building report the camera health and availability sections follow the reader's camera scope like the recording section: a camera a deny (events.read or reports.building, on the camera or its floor, building or site) takes away is left out - no row, name, fault or minute, not in a count - every total is over the cameras shown and the section says how many are not shown (never which); with every camera taken away the section is left out as not_permitted; recorders stay; the same in the PDF, the preview, the fallback, the summary and the scheduled mail, and the PDF audit row records the largest number left out. Review follow-ups: the notes print the site's local day, the old-rows note only when it changed a shown camera's lost time, a recorder's row whenever it has a counted span, the first recorder waits the shorter of its own alert and the common one (a range in the note when recorders differ). The change note docs/changes/REPORT-MORE-2670.md is not in the repository (see RELEASE-2670-ALL).",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2670-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-COUNT-NOUNS-2670-1",
+    "requirement_ids": [
+      "R-COUNT-NOUNS-2670-1"
+    ],
+    "task_ids": [
+      "COUNT-NOUNS-2670"
+    ],
+    "title": "A counted text names what it counts; numbers beside table words take the count form",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A counted Hebrew text whose count of one has no noun writes its noun or reads as 'label: number' (20 frontend and 4 server texts rewritten; the rest are reviewed in contracts/count_bare_reviewed.json with what each counts); a number beside a word looked up by key, a number written as an expression and plural helpers of their own take the count form (the shared oneOr in i18n/core.ts); the guards scripts/count_forms_check.mjs and tests/test_count_nouns_2670.py find a bare count and a stale reviewed entry. Change note docs/changes/COUNT-NOUNS-2670.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2670-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2670-ALL-1",
+    "requirement_ids": [
+      "R-RELEASE-2670-ALL-1"
+    ],
+    "task_ids": [
+      "RELEASE-2670-ALL"
+    ],
+    "title": "RELEASE-2670-ALL - the version after 2.66 (release/2660-all plus SUPPORT-WINDOW, SHIFT-AUTO, EVIDENCE-LINK, REPORT-MORE, COUNT-NOUNS; ALARM-STATS and WALL-MORE later)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The train cut from release/2660-all (2b7c36ac1) passes ONE full release gate with targeted re-runs; the migrations stay contiguous (0240 EVIDENCE-LINK, renumbered from 0243; 0241 SUPPORT-WINDOW; 0242 SHIFT-AUTO); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
