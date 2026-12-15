@@ -93,7 +93,7 @@ class Runtime:
         from . import public_claims, public_consent, public_documents, public_portal, public_quotes, public_rfq  # slice 9: claims (11A); TK257: quote; TKRFQVP: RFQ; VPORTAL; WA-CONSENT-LINK; CR-VENDORQ-294
         from .public_routes import build_router
 
-        # TENANTS-GATE-2690: the listener may run for the residents' gate alone - then the tickets family stays closed (uniform 404)
+        # TENANTS-GATE-2690: the tickets family opens only with the add-on option and its module (the listener needs the option, L6)
         switch = CachedSwitch(lambda: self.option_on and _module_on(db))
         switch.refresh()
         with db.connection(mode="read", label="tickets.public.build") as conn:
@@ -134,7 +134,7 @@ class Runtime:
         )
         app = create_public_app(deps)
         edge = app.edge
-        if self.option_on:  # TENANTS-GATE-2690: a listener running for the residents' gate alone carries no partner API either
+        if self.option_on:  # TENANTS-GATE-2690: never attached to an app built without the add-on option
             try:  # PARTNERAPI113-295: the partner API at /p/v1 on this same listener (answers the uniform 404 while `partner.api` is off)
                 from ..partner.api_app import PartnerApp
 
@@ -166,14 +166,12 @@ class Runtime:
         shell = Path(self.www_public).parent / "www-resident"
         return shell if shell.is_dir() else None
 
-    def wanted(self, db: Database) -> bool:
-        """TENANTS-GATE-2690: the listener runs when either family wants it - the add-on option (tickets) or the residents' gate (Tenant
-        Relations and its gate switched on)."""
-        if self.option_on:
-            return True
-        from ..tenants.gate_app import wanted as gate_wanted
-
-        return gate_wanted(db)
+    def wanted(self, db: Database) -> bool:  # noqa: ARG002 - the database is no longer read here (kept for the callers)
+        """TENANTS-GATE-2690, security review L6 (owner rule): the outside-facing listener opens only with the add-on option
+        (`tickets_public`, an installation decision). Each family then opens by its own switch: the tickets family by its module, the
+        residents' gate by Tenant Relations and its gate switch - so the gate needs both, and with the option off it stays closed
+        whatever the settings say (the health report explains why: gate_app.listener_state)."""
+        return bool(self.option_on)
 
     def start(self, db: Database, settings: Any) -> bool:
         """Blocking (up to 5 s): call through run_in_threadpool from `_start_janitor` (W14)."""
@@ -256,7 +254,8 @@ class Runtime:
             if full:
                 self._gate_retention_at = now
             gate_app.janitor(getattr(app, "gate_family", None) if app is not None else None, db, full=full)
-            if not self.listening and self.settings is not None and now - self._gate_start_at >= 60.0 and gate_app.wanted(db):
+            if (not self.listening and self.settings is not None and now - self._gate_start_at >= 60.0 and self.option_on
+                    and gate_app.wanted(db)):  # never for the gate alone: the listener needs the add-on option (L6)
                 self._gate_start_at = now
                 self.start(db, self.settings)
         except Exception:  # noqa: BLE001 - the tickets janitor goes on

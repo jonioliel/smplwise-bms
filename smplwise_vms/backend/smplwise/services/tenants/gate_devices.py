@@ -34,6 +34,8 @@ ATTEMPT_KEEP_S = 86400
 DEVICE_KEEP_S = 30 * 86400
 
 _CLOCK: list[Callable[[], float]] = [time.time]
+# the kind shown to the management and the resident, in SQL (see rules_kind)
+SHOWN_KIND_SQL = "CASE WHEN kind = 'android' AND attested = 1 THEN 'android' ELSE 'browser' END"
 _DIGIT_RUN = re.compile(r"\d{7}")
 
 
@@ -93,12 +95,49 @@ def _write_end(conn: sqlite3.Connection, device: dict[str, Any], *, state: str, 
         return False
     action = "device.signed_out" if state == "signed_out" else "device.revoked"
     targets = list(cards) if cards is not None else cards_of_number(conn, device["phone_key"])
-    detail = {"reason": reason, "device": device["id"], "kind": device["kind"]}
+    detail = {"reason": reason, "device": device["id"], "kind": rules_kind(device)}
     if not targets:
         activity.record(conn, action=action, actor=actor, detail=detail)
     for card in targets:
         activity.record(conn, action=action, actor=actor, card_id=card["id"], unit_id=card.get("unit_id"), building_id=card.get("building_id"),
                         detail=detail)
+    return True
+
+
+def rules_kind(device: dict[str, Any]) -> str:
+    """The kind whose rules a device lives by and is shown as: `android` only for an app key that a Key Attestation vouched for at
+    pairing (`attested`, gate_pairing.key_attested), else `browser` - the browser switch, the browser lifetimes (security review
+    M1). The stored `kind` stays the transport: an app sends its credential in the body and signs the exchange."""
+    return "android" if device.get("kind") == "android" and device.get("attested") else "browser"
+
+
+def device_limit(conn: sqlite3.Connection, cards: list[dict[str, Any]], doc: dict[str, Any] | None = None) -> tuple[int, str]:
+    """Limit Y of a number - the smallest value of its cards' buildings - and what happens at it (`release_oldest` / `refuse`)."""
+    from . import settings_doc as sd
+
+    doc = sd.read(conn) if doc is None else doc
+    buildings = sorted({c["building_id"] for c in cards}) or [None]
+    limit = min(int(sd.effective(conn, "pairing.devices_per_phone", b, doc=doc)) for b in buildings)
+    return limit, str(sd.effective(conn, "pairing.at_limit", None, doc=doc))
+
+
+def approve(conn: sqlite3.Connection, device: dict[str, Any], actor: activity.Actor) -> bool:
+    """The management approves a phone that waits (approval mode). The device limit over the number's ACTIVE phones applies now -
+    a pairing never releases an approved phone (security review H1): the active phone seen longest ago is released (`limit`)
+    whatever `pairing.at_limit` says, since the approval is the management's own choice (in `refuse` mode a pairing never goes past
+    the limit, so only a limit lowered meanwhile gets here). False when the phone no longer waits."""
+    cards = cards_of_number(conn, device["phone_key"])
+    limit, _at_limit = device_limit(conn, cards)
+    active = [dict(r) for r in conn.execute("SELECT * FROM tenant_devices WHERE phone_key = ? AND state = 'active' "
+                                            "ORDER BY last_seen_at, paired_at, id", (device["phone_key"],)).fetchall()]
+    for old in active[: max(0, len(active) - limit + 1)]:
+        _write_end(conn, old, state="revoked", reason="limit", actor=activity.Actor("system", "device_limit"), cards=cards)
+    cur = conn.execute("UPDATE tenant_devices SET state = 'active' WHERE id = ? AND state = 'pending_approval'", (device["id"],))
+    if cur.rowcount != 1:
+        return False
+    for c in cards:
+        activity.record(conn, action="device.approved", actor=actor, card_id=c["id"], unit_id=c["unit_id"], building_id=c["building_id"],
+                        detail={"result": "approved", "device": device["id"], "kind": rules_kind(device)})
     return True
 
 
@@ -138,7 +177,7 @@ def lifetime_end(device: dict[str, Any], doc_value: Callable[[str], Any], now: f
     """`idle` / `expired` when a live device is past its lifetime now, else None. `doc_value(key)`: the effective setting."""
     seen = parse_iso(device["last_seen_at"]) or 0.0
     paired = parse_iso(device["paired_at"]) or 0.0
-    if device["kind"] == "browser":
+    if rules_kind(device) == "browser":  # an app key without an attestation lives by the browser's lifetimes (M1)
         if now - paired > int(doc_value("pairing.browser_max_days")) * 86400:
             return "expired"
         if now - seen > int(doc_value("pairing.browser_idle_days")) * 86400 + 3600:  # last seen is rounded down to the hour

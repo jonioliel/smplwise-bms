@@ -6,9 +6,17 @@ session. A refusal is the generic "slow down" (429, `rate_limited`, Retry-After)
 over the attempts in the database (section 6), so a restart does not reset them.
 
 Windows are sliding (the times of the admitted requests in each window, bounded); a request is admitted only when every window it
-belongs to has room, and only an admitted request is counted. Failures (an unknown building link) are counted separately and refuse
-further link requests of that network before the database is reached. Refusals are counted per kind; the janitor writes ONE audit row per
-kind and window (`flush_audit`), never an address."""
+belongs to has room, and only an admitted request is counted. Failures (an unknown building link, a body that timed out) are counted
+separately and refuse further requests of that network before the database is reached. Refusals are counted per kind; the janitor
+writes ONE audit row per kind and window (`flush_audit`), never an address.
+
+Memory is bounded without forgetting a limit (security review 2026-12-15, M2):
+* the installation-wide windows and the per-link windows (`FIXED`) live in their own store and are never evicted while they hold a
+  time; their number is bounded by the installation windows themselves (a per-link series is only made by an admitted `pair/start`,
+  and those are 300 an hour in all); empty ones are dropped by the janitor;
+* the per-network and per-device windows live in a map of at most `max_keys` series; a series is evicted only when its windows are
+  empty; when the map is full of live windows a request that needs a new series is refused (`limiter_full`) - a flood of new
+  networks waits, it never resets anyone's limit."""
 from __future__ import annotations
 
 import threading
@@ -17,6 +25,10 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 Windows = tuple[tuple[float, int], ...]
+
+FIXED: frozenset[str] = frozenset({"start_all", "link_read_all", "start_link"})
+EVICT_SCAN = 64  # series looked at (oldest touched first) to make room for one new key
+FULL_WAIT_S = 60
 
 
 @dataclass(frozen=True)
@@ -36,6 +48,8 @@ class GateLimits:
     write_device: Windows = ((3600.0, 20),)
     photo_device: Windows = ((3600.0, 10),)          # a later row's photo uploads (kind `photo`)
     download_net: Windows = ((3600.0, 6),)           # row LINK: the app package file, per client network (kind `download`)
+    body_net: Windows = ((60.0, 60),)                # every request that reads a body pays here BEFORE the first read (M3)
+    slow_body_net: Windows = ((600.0, 3),)           # bodies that timed out (408) per network: then its bodies wait (M3)
     max_keys: int = 20000
 
 
@@ -45,32 +59,49 @@ class GateLimiter:
     limits: GateLimits = field(default_factory=GateLimits)
 
     def __post_init__(self) -> None:
-        self._hits: OrderedDict[tuple[str, str], deque[float]] = OrderedDict()
+        self._hits: OrderedDict[tuple[str, str], deque[float]] = OrderedDict()  # per network / device: evicted only when empty
+        self._fixed: dict[tuple[str, str], deque[float]] = {}  # installation-wide and per link: never evicted while live
         self._refused: dict[str, int] = {}
         self._lock = threading.Lock()
 
     def _windows(self, name: str) -> Windows:
         return getattr(self.limits, name)
 
-    def _series(self, name: str, key: str, create: bool) -> deque[float] | None:
-        k = (name, key)
-        series = self._hits.get(k)
-        if series is None and create:
-            series = self._hits[k] = deque()
-            while len(self._hits) > self.limits.max_keys:
-                self._hits.popitem(last=False)
-        elif series is not None:
-            self._hits.move_to_end(k)
-        return series
-
-    def _wait(self, name: str, key: str, now: float) -> float:
-        series = self._series(name, key, create=False)
-        if not series:
-            return 0.0
-        wait = 0.0
+    def _prune(self, name: str, series: deque[float], now: float) -> None:
         longest = max(w for w, _n in self._windows(name))
         while series and series[0] <= now - longest:
             series.popleft()
+
+    def _get(self, name: str, key: str) -> deque[float] | None:
+        k = (name, key)
+        if name in FIXED:
+            return self._fixed.get(k)
+        series = self._hits.get(k)
+        if series is not None:
+            self._hits.move_to_end(k)
+        return series
+
+    def _room(self, need: int, now: float) -> bool:
+        """Room for `need` new per-network series: empty series are evicted (the least recently touched first); a live one is never
+        dropped - it moves to the back. False when the map stays full of live windows."""
+        scanned = 0
+        while len(self._hits) + need > self.limits.max_keys and scanned < EVICT_SCAN and self._hits:
+            k = next(iter(self._hits))
+            series = self._hits[k]
+            self._prune(k[0], series, now)
+            if series:
+                self._hits.move_to_end(k)
+            else:
+                del self._hits[k]
+            scanned += 1
+        return len(self._hits) + need <= self.limits.max_keys
+
+    def _wait(self, name: str, key: str, now: float) -> float:
+        series = self._get(name, key)
+        if not series:
+            return 0.0
+        wait = 0.0
+        self._prune(name, series, now)
         for window, most in self._windows(name):
             inside = [t for t in series if t > now - window]
             if len(inside) >= most:
@@ -78,8 +109,13 @@ class GateLimiter:
         return wait
 
     def _count(self, name: str, key: str, now: float) -> None:
-        series = self._series(name, key, create=True)
-        assert series is not None
+        k = (name, key)
+        if name in FIXED:
+            series = self._fixed.setdefault(k, deque())
+        else:
+            series = self._hits.get(k)
+            if series is None:
+                series = self._hits[k] = deque()
         series.append(now)
         cap = max(n for _w, n in self._windows(name))
         while len(series) > cap:
@@ -94,20 +130,47 @@ class GateLimiter:
             if wait > 0:
                 self._refused[kind] = self._refused.get(kind, 0) + 1
                 return max(1, int(wait + 0.999))
+            new = {(n, k) for n, k in checks if n not in FIXED and (n, k) not in self._hits}
+            if new and not self._room(len(new), now):
+                self._refused[kind] = self._refused.get(kind, 0) + 1
+                self._refused["limiter_full"] = self._refused.get("limiter_full", 0) + 1
+                return FULL_WAIT_S
             for n, k in checks:
                 self._count(n, k, now)
         return None
 
     def fail(self, name: str, key: str) -> None:
+        """Count one failure (an unknown link, a body that timed out); under a flood with no room left it is not counted."""
+        now = self.clock()
         with self._lock:
-            self._count(name, key, self.clock())
+            if name in FIXED or (name, key) in self._hits or self._room(1, now):
+                self._count(name, key, now)
+
+    def note(self, kind: str) -> None:
+        """Count a refusal decided outside the windows (a body read refused or timed out) for the audit row."""
+        with self._lock:
+            self._refused[kind] = self._refused.get(kind, 0) + 1
 
     def refused(self) -> dict[str, int]:
         with self._lock:
             return dict(self._refused)
 
+    def sweep(self) -> int:
+        """Drop the empty installation-wide and per-link series (the janitor). Returns how many went."""
+        now = self.clock()
+        with self._lock:
+            empty = []
+            for k, series in self._fixed.items():
+                self._prune(k[0], series, now)
+                if not series:
+                    empty.append(k)
+            for k in empty:
+                del self._fixed[k]
+        return len(empty)
+
     def flush_audit(self, db: Any) -> int:
         """One audit row per kind with the refusals since the last flush (no address, no key). Returns the rows written."""
+        self.sweep()
         with self._lock:
             counts, self._refused = self._refused, {}
         if not counts:
