@@ -7,22 +7,16 @@ the owner saw the recommendation and did not object, which by his rule means yes
 
 ## State and next step
 
-**15.12, second agent: mergeable.** Last code commit `9a5d2c5e5` on `pilot/ALARM-STATS-2670`; this note and the pictures are the
-commit after it. Every check of the row is green at its last commit (section 5); the only red seen in the page's older specs is a known
-flake of an older row (section 5, item 12), which passed 15 of 15 alone.
+**15.12 evening, the review's fixes (section 2c): code done, checks in progress.** The code review of `6f63e85d3`
+(`REVIEW_ALARM_STATS_2026-12-15`, "merge after fixes") is answered item by item in section 2c; last code commit `e09e6cf63`. Every
+behaviour change has a test that failed first. Run so far (section 5): the row's backend file, 53 passed (PC); tsc 0 and the row's two
+unit specs, 14 passed (PC). The neighbouring backend files, the static checks, the full unit lane and the layout specs on the three
+projects run on the runner (results in section 5 when they land); the PC's drive is nearly full, so the PC runs no more backend files.
 
-Done on 15.12: `origin/main` (v2.64.1) merged (no conflict); every failure of the reruns fixed at its root (section 5, "What was red",
-1-14); the changed stage 1 assertion reviewed - the new expectation is right and hid no regression, and the rest of stage 1's list
-contract is now pinned (end of section 5); the screens' remaining work in section 2b (pages measured and given back, the page bound, the
-phone's statistics, the demo queue as a demo store); the pixel baselines of the page refreshed (only the 8 `incidents-*` of
-`pixel-audit30g-video`: the demo list opens on the queue); the pictures of the new screens in `docs/evidence/alarm-stats-2670/`.
-
-Next: the lead merges the row into the 2.67 train (no migration; 0240 stays unused) and adds the registry lines of section 6. Open
-questions 6 and 7 of section 4 (the recommendation is built / proposed). Not run here: a device, Home Assistant, the full backend suite
-(the touched files and their neighbours were run), the full browser suite and a release gate (the page's own and older specs were run on
-the three projects). Last runs of the wider sets: the full unit lane at `33cfb06ad` (green); the page's older specs and the pixel
-compare at `d7711c86f` (green but the flake). After `d7711c86f` only the statistics view changed (its page bound, its phone headers), which
-neither the older specs nor the pixel baselines show; the row's unit spec and the two layout specs ran at `9a5d2c5e5`.
+Next: the lead merges the row into the 2.67 train once section 5 is green (no migration; 0240 stays unused) and adds the registry lines of
+section 6. Reported, not changed here (another row's file): `incidents.visible` (`services/incidents.py`) still takes the 500 newest open
+incidents before the floor filter for the summary and the closed list (section 2c, M1). Not run here: a device, Home Assistant, the full
+backend suite, the full browser suite, a release gate.
 
 ## 1. What it is for
 
@@ -64,10 +58,20 @@ and last the alarm panel itself. Such a row says it is the panel ("the zone was 
   retention edge), `data.classified_from`, the windows the module was off. A day before the data, or inside such a window, has **no**
   counts (`null`), a quiet day has 0, a partly covered one says `part`.
 - A period with more than 20,000 incidents is refused (422 `period_too_large`) before it is read.
+- **How often** (15.12, review L2): a budget per person and minute, weighted by the period's length - a month or less costs 1, a year 12,
+  36 a minute. Past it the answer is 429 `incident_stats_rate` with `retry_after_s` (a server text in Hebrew and English); the screen keeps
+  the last answer and shows the text. The budget is held in the process (`app.state`), as the other report limits.
+- **The read** (15.12, review L1): every statement names the incident's status, so the existing index `idx_incidents_status (status,
+  opened_at)` serves each one (a test checks the query plans); the two edges - the oldest incident and the earliest classified closing - walk
+  that index from the oldest. No migration; 0240 stays unused. The detectors of older incidents (no detector kept) are read in chunks of
+  200 incidents, two statements a chunk, not two statements an incident.
+- **A wrong place** (15.12, review L3): the place's format has its own exception (`BadArea`, `UnknownArea`); any other fault inside the
+  answer surfaces as one, instead of being answered as a wrong place.
 
 ### People
 
-The answer names no operator. `handlers` (who responded first, how many are assigned to them, who closed, typical times) is sent only to a
+The answer names no operator. `handlers` (who responded first, how many are assigned to them, who closed, typical times; `active` uses the
+one active-account rule since 15.12, section 2c) is sent only to a
 reader who holds `rbac.assign` - the permission that gives and takes roles, i.e. who manages people - and only from the incidents of the
 floors where they hold it. Everybody else gets `null`. That is how the viewing report (system administrators only) and the shift handover
 (names only for installation-wide holders) solved it, narrowed to "may manage them". An answer with people is audited
@@ -78,10 +82,35 @@ floors where they hold it. Everybody else gets `null`. That is how the viewing r
 While the procedure is on, the open incidents come first as a queue: by the urgency of their type (stage 1's own order: fire, panic,
 intrusion, door forced, door held, device offline, general), then the ones nobody handles before the ones somebody does, then the longest
 wait first. Each open row carries `queue` (`waiting` / `seen` / `handled`, high / medium / low, since when, first response) and its handler
-with `available`; the counts come beside the list. A handler who was deactivated or lost the permission at that floor handles nothing: the
-incident is back to waiting. `limit` cuts only the closed ones, so the longest-waiting incident is never cut off.
+with `available`; the counts come beside the list. A handler who was deactivated (on either side, see section 2c) or lost the permission at
+that floor handles nothing: the incident is back to waiting. `limit` cuts only the closed ones.
+
+**Corrected 15.12 (review M1).** This note said "the longest-waiting incident is never cut off". That held only below 500 open incidents:
+the queue was built from `incidents.visible`, which takes the 500 newest open rows first and filters them by floor after that. Above 500
+the oldest ones - the ones waiting longest - were missing, the counts beside the list were too small, and a reader of one floor whose
+incidents were older than 500 others got none. Now the queue reads every open incident the reader may read (`incident_queue.read`: the
+permission at each incident's floor first), orders all of them, lists the first 500 (`QUEUE_MAX`) and counts all of them. Tested with 522
+open incidents and with a reader of one floor behind 520 others.
 
 No new permission, no new setting, no migration, no write route.
+
+## 2c. The review of 15.12 (`REVIEW_ALARM_STATS_2026-12-15`, verdict "merge after fixes")
+
+Every item that changes behaviour has a test that failed first, then passed.
+
+| Item | Done |
+|---|---|
+| M1 (must) | the queue filters by permission, orders, then cuts at 500; the counts are of all (section 2, the queue). The closed list and the summary still come from `incidents.visible`, which cuts the 500 newest before the floor filter: that is stage 1's file (`services/incidents.py`), reported, not changed here |
+| M2 | the operators table's `active` uses `active_users.active_account_ids` (both sides: our account and the home platform's). The queue and the incident page were already right: `authorize()` refuses a person disabled on either side (`user_inactive`), so such a handler was never "available"; a test now pins both |
+| L1 | the period read is served by `idx_incidents_status`; no migration (section 2) |
+| L2 | detectors read in chunks; the budget per person (section 2) |
+| L3 | `BadArea` / `UnknownArea`; other errors surface |
+| L4 | the other writer of `incident.enabled` is a backup restore (the project's settings travel with it; the settings PATCH has no incident keys; the restore drill writes a scratch copy). A restore that switches the module now audits `incident.module.enable` / `disable` with `via: restore`, as the settings page does, so the windows the module was off stay right. `services/backup.py` is not this row's file; changed under the lead's item 6 |
+| L5 | a detector with both false alarms and faults: "3 false alarms or faults of 5" - the number the rule counts |
+| L6 | the list asks for its closed incidents by number (50); when it holds 50, the view and the line under the title say "the latest 50" |
+| L7 | after a refused place or period both choices go back to the question in force; "today" from the answer's zone, no assumed zone; the closed list's resize handler renders. The optional cosmetic title (`services/incidents.py:787`) is skipped: stage 1's file, no behaviour |
+| T1 | local midnight in winter (22:30Z lands on the next local day); both 2026 clock-change days (25 and 23 hours); RowFit's node test on a fake box |
+| Question 7 | built: `ui.long_lists` is honoured (section 2b) |
 
 ## 2b. The screens (`#/investigate/incidents`)
 
@@ -106,6 +135,11 @@ something is open, else the closed ones). With the procedure off the page is the
   box and the rows on screen are watched (ResizeObserver) and measured again when one changes its size, and a full page whose free height
   holds more rows gets back what the measure took - once (a page that overflows after that keeps its rows until the next reset), never
   more than the first guess. The box carries what was taken as `data-fit-cut` (the layout specs read it).
+- **Long lists that scroll** (15.12, `ui.long_lists`, PAGING-SETTING-2439): when the installation chose "scroll", the queue, the closed
+  list and the statistics' table draw every row and scroll inside their panel (`LongListsController`, `perPageFor`); the page itself still
+  does not scroll, and RowFit measures nothing then. The default stays pages.
+- **What the lists hold** (15.12): the line under the title counts every open incident (the server's count); when the queue lists fewer
+  (more than 500 open), its note says how many it shows. When the closed view holds 50, its note says they are the latest 50.
 - **The demo** (no backend): with the procedure on, the demo list opens on a queue of five incidents; its invented rows are a demo store,
   `api/incidents-demo.ts`, loaded on demand as the other api demo stores (so the shipped bundle's Hebrew lints count none of them).
 - **The phone's statistics** (15.12): the queue's line under the title and the header's buttons step out (the queue tab still shows the
@@ -116,14 +150,14 @@ something is open, else the closed ones). With the procedure off the page is the
 ## 3. Files
 
 Server: `services/incident_stats.py`, `services/incident_queue.py`, `routers/incident_stats.py`, `wire/incident_stats.py` (new);
-`services/incidents.py`, `routers/incidents.py`, `routers/__init__.py`; `scripts/gen_wire_types.py`, `contracts/API_INVENTORY.md`,
+`services/incidents.py`, `routers/incidents.py`, `routers/__init__.py`; `services/backup.py` (15.12, the restore's audit, review L4); `scripts/gen_wire_types.py`, `contracts/API_INVENTORY.md`,
 `frontend/src/api/generated/wire-incident-stats.ts` (generated). Tests: `tests/test_alarm_stats_2670.py`; one assertion of
 `tests/test_alarm_procedure_2660.py` (section 5).
 
 Screens: `incidents/incident-queue.ts`, `incidents/incident-stats.ts`, `incidents/row-fit.ts`, `api/incident-stats.ts`,
 `api/incident-stats-demo.ts`, `api/incidents-demo.ts`, `i18n/incident-stats.ts` (new, with `i18n/lang/en/i18n/incident-stats.ts`); `screens/investigate-incidents.ts`,
 `api/incidents.ts`, `i18n/incidents.ts`, `i18n/lang/en/i18n/incidents.ts`, `i18n/lang/en.ts`, `shell/sw-app.ts`. Specs:
-`unit-alarm-stats-2670`, `layout-alarm-queue-2670`, `layout-alarm-stats-2670`, `alarm-stats-mocks.ts` (new); `evidence-audit30g-video`
+`unit-alarm-stats-2670`, `unit-row-fit-2670`, `layout-alarm-queue-2670`, `layout-alarm-stats-2670`, `alarm-stats-mocks.ts` (new); `evidence-audit30g-video`
 (the badges are looked for in the queue's element too); the 8 `incidents-*` baselines of `pixel-audit30g-video`; the pictures of the two
 layout specs in `docs/evidence/alarm-stats-2670/` (48: 7 sizes, Hebrew and English, the worst case, every table).
 
@@ -142,9 +176,10 @@ layout specs in `docs/evidence/alarm-stats-2670/` (48: 7 sizes, Hebrew and Engli
    under the title, the header's buttons and the foot's classes line, and says the partial-period warnings in short words (the whole
    sentence in their title). Recommended and built. Alternative: keep them all and let the table start on the next page (a page with no
    row).
-7. **The setting "long lists: scroll"** (`ui.long_lists`, PAGING-SETTING-2439) is not read by this page - not by the closed list of stage
-   1 and not by the new queue and statistics: they always use pages. Recommended: a small follow-up row that reads it through
-   `api/long-lists.ts` for the three lists of the page (and for the incident checklist). Not built here.
+7. **The setting "long lists: scroll"** (`ui.long_lists`, PAGING-SETTING-2439). Built 15.12 at the lead's word: the queue, the closed
+   list and the statistics' table read it (section 2b). The incident page's checklist does not (stage 1's screen); a follow-up if wanted.
+8. **The budget of statistics requests** (15.12): 36 units a minute per person, a month 1, a year 12 - three whole years in a row, then
+   a wait of up to a minute. Recommended and built; a fixed number, not a setting.
 
 ## 5. Checks
 
