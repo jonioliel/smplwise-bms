@@ -606,10 +606,12 @@ def serialize(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, 
 LIST_MAX = 500  # rows one list read returns at most (the list's cap since stage 1; applied after the permission filter)
 
 
-def _readable(conn: sqlite3.Connection, principal: Principal, status: str) -> tuple[str, list[Any]] | None:
-    """INCIDENTS-SCOPE-LIMIT-2670: the list's permission filter as a clause of its statement. One authorize(events.read) per distinct
-    floor the incidents of `status` name, at target_of (the floor, else the installation) - the decisions of before, taken per target
-    instead of per row of a capped page. ("", []) = every one is readable (no clause: the statement of before); None = none is."""
+def scope_clause(conn: sqlite3.Connection, principal: Principal, status: str = "all") -> tuple[str, list[Any]] | None:
+    """INCIDENTS-SCOPE-LIMIT-2670: the incidents' permission filter as a clause of a statement over `incidents` (column `floor_id`), so a
+    cap applies after it - the list (`visible`) and the shift summary's incidents section (SHIFT-SCOPE-LIMIT-2670). One
+    authorize(events.read) per distinct floor the incidents of `status` name, at target_of (the floor, else the installation) - the
+    decisions of before, taken per target instead of per row of a capped page. ("", []) = every one is readable (no clause: the statement
+    of before); None = none is."""
     one = "" if status == "all" else " WHERE status = ?"
     floors: list[str] = []
     null_ok = refused = False
@@ -638,7 +640,7 @@ def visible(conn: sqlite3.Connection, principal: Principal, *, status: str = "al
     another building got fewer of their own, or none (the summary, the closed list). A reader who may read every incident gets the
     answer of before (no clause is added). One status orders by (opened_at, rowid) alone - the CASE term is constant there - which is
     the order idx_incidents_status keeps, so the page stops at the limit instead of sorting every row of that status."""
-    scope = _readable(conn, principal, status)
+    scope = scope_clause(conn, principal, status)
     if scope is None:
         return []
     where, args = ([], []) if status == "all" else (["status = ?"], [status])
