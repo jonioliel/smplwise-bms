@@ -41,8 +41,9 @@ ERRORS: dict[str, tuple[int, str]] = {
 }
 
 
-def module_gate(conn: sqlite3.Connection = Depends(get_read_conn)) -> None:
-    """Off = the uniform 404 for everyone, before any permission check and before the body is read."""
+def module_gate(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> None:
+    """Off = the uniform 404 for every signed-in caller, before any permission check and before the body is read (an untrusted
+    caller is refused by the identity check first, as on every route: 401)."""
     if not sd.module_on(conn):
         raise not_found(msg("not_found"))
 
@@ -129,14 +130,21 @@ def _may_read_settings(conn: sqlite3.Connection, principal: Principal, v: Viewer
     require(conn, principal, CONFIGURE, INSTALLATION)  # the audited 403
 
 
+def _settings_building_seen(v: Viewer, building_id: str) -> bool:
+    """A building whose overrides the caller may name: one he reads or configures (any other answers the uniform 404)."""
+    return v.holds(VIEW, building_id) or v.holds(CONFIGURE, building_id)
+
+
 def _settings_view(conn: sqlite3.Connection, v: Viewer) -> dict[str, Any]:
     doc = sd.read(conn)
     can = v.may_configure()
     buildings = doc["buildings"]
-    if not (can["mgmt"] or can["sys"]):
+    if not can["sys"]:
         buildings = {b: o for b, o in buildings.items() if b in set(can["mgmt_buildings"])}
+    mine = set(can["mgmt_buildings"])
+    places = [{"id": b["id"], "name": b["name"], "site_name": b["site_name"]} for b in live_buildings(conn) if can["sys"] or b["id"] in mine]
     return {"revision": doc["revision"], "switches": sd.switches(conn), "values": doc["values"], "buildings": buildings, "schema": sd.schema_rows(),
-            "can": can}
+            "can": can, "places": places}
 
 
 @open_router.get("/tenants/settings", **wire(W.TenantsSettings))
@@ -170,7 +178,7 @@ def put_settings(request: Request, body: SettingsIn, principal: Principal = Depe
         raise ApiError(409, "tenants_settings_moved", msg("settings_moved"))
     live = {b["id"] for b in live_buildings(conn)}
     for bid in body.buildings or {}:
-        if bid not in live or not (v.holds(VIEW, bid) or v.holds(CONFIGURE, bid)):
+        if bid not in live or not _settings_building_seen(v, bid):
             raise _nf()
     for key in body.values or {}:
         if key not in sd.SCHEMA:
@@ -184,16 +192,14 @@ def put_settings(request: Request, body: SettingsIn, principal: Principal = Depe
     for name in body.switches or {}:
         if name not in sd.SWITCH_KEYS:
             raise field_error(msg("invalid"), [f"switches.{name}"], problems=[{"field": f"switches.{name}", "code": "unknown"}])
-    needed: list[tuple[str, tuple[str, str]]] = []
-    if body.switches:
-        needed.append((SYSTEM_CONFIGURE, INSTALLATION))
-    for key in body.values or {}:
-        needed.append((SYSTEM_CONFIGURE if sd.SCHEMA[key].who == "sys" else CONFIGURE, INSTALLATION))
-    for bid, over in (body.buildings or {}).items():
-        for key in over:
-            needed.append((SYSTEM_CONFIGURE, INSTALLATION) if sd.SCHEMA[key].who == "sys" else (CONFIGURE, ("building", bid)))
-    for permission, target in dict.fromkeys(needed):
-        require(conn, principal, permission, target)
+    # each key's owner, through require() (audited 403; a gated settings change also asks the step-up, services/step_up.on_grant)
+    overrides = body.buildings or {}
+    if body.switches or any(sd.SCHEMA[k].who == "sys" for k in body.values or {}) or any(sd.SCHEMA[k].who == "sys" for o in overrides.values() for k in o):
+        require(conn, principal, SYSTEM_CONFIGURE, INSTALLATION)
+    if any(sd.SCHEMA[k].who != "sys" for k in body.values or {}):
+        require(conn, principal, CONFIGURE, INSTALLATION)
+    for bid in [b for b, o in overrides.items() if any(sd.SCHEMA[k].who != "sys" for k in o)]:
+        require(conn, principal, CONFIGURE, ("building", bid))
     try:
         doc, changes, sw_changes = sd.plan(conn, values=body.values, buildings=body.buildings, switch_values=body.switches)
     except sd.SettingsInvalid as e:
