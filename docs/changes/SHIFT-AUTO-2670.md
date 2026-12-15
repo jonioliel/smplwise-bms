@@ -5,37 +5,85 @@ Branch `pilot/SHIFT-AUTO-2670` from `origin/release/2641-all` (`b7f874d92`). For
 
 ## State and next step
 
+Merged with `origin/main` (v2.64.1, `a7d31bcfc`) on 15.12; no conflicts. **Next step**: none inside the row - it is ready for the
+January train (merge after ALARM-STATS-2670 / SUPPORT-WINDOW-2670, whose migrations 0240 / 0241 close the number gap); the open questions
+in section 5 stay with the owner.
+
 | stage | what | state |
 |---|---|---|
 | 1 | the shift summary by itself: model, migration, routes, janitor pass, tests | done (`750ac5b95`) |
-| 2 | its part in the card "סיכום ומסירת משמרת" (he + en, desktop / tablet / phone) | written, **WIP**: never built or opened in a browser |
-| 3 | the monthly camera viewing report through the monthly building report's mechanism | written, **WIP**: its tests have not run |
-| 4 | its part in the existing "monthly delivery" card | written, **WIP**: never built or opened in a browser |
-| 5 | pictures, ratchets, final numbers | open |
+| 2 | its part in the card "סיכום ומסירת משמרת" (he + en, desktop / tablet / phone) | done: built, opened in a browser, fixed (below) |
+| 3 | the monthly camera viewing report through the monthly building report's mechanism | done: tests green after one fix (below) |
+| 4 | its part in the existing "monthly delivery" card | done: built, opened in a browser, fixed (below) |
+| 5 | pictures, ratchets, final numbers | done (see "What ran" below); pictures in `docs/evidence/SHIFT-AUTO-2670` |
 
-**What ran, with its result** (PC, 14.12):
+**Fixed on 15.12** (each seen red first):
 
-- `test_shift_auto_2670.py`: before the code a collection error (red, as expected); with the code 52 passed, 1 failed (the test named a
-  floor the seed does not have; fixed). After the fixes only 7 selected tests were run again: 7 passed. The whole file has **not** been
-  run since.
-- `unit-shift-auto-2670.spec.ts` + `unit-shift-handover-2640.spec.ts`: 22 passed (before two icons were removed from the card).
+- *Stage 3, backend.* The runner's run on `2248a5cf9` had two red tests in `test_viewing_auto_2670.py`. Cause: `_deliver_viewing` gave a row
+  back to the next pass (the pass's one heavy step was used) **before** the cheap checks, so a mail that could not go at all (no right, no
+  mail set-up, no address) stayed `queued` and the result depended on the row order. Now the checks come first; only a report that would
+  really be built waits (`f46624636`).
+- *Stage 4, type-check.* The viewing part's data property was named `part`, the element's own CSS-parts list (TS1238 / TS2345 / TS2416);
+  renamed `info`. The settings screen's helper no longer indexes the config with the viewing keys (TS2536) (`9b66116dc`).
+- *Stage 4, text.* With no viewing mail sent yet the part said the building report's own line ("עדיין לא נשלח דוח") two lines above that
+  same line; now "דוח הצפייה עדיין לא נשלח" / "No viewing report has been sent yet" (`e166a73d6`).
+- *Stage 2, phone.* The "who gets it" sheet was 16 px (he) / 26 px (en) wider than a 390 px phone, its body scrolled sideways and the
+  WhatsApp column was cut: the phone keeps the table's three columns with unbroken cells; narrower cells on a phone (`236ec4164`).
+- *Stage 2, phone and tablet.* The card (on, people chosen, a past result) reached 53 px below the fold on a 390x844 phone (the save button
+  hid behind the bottom bar) and 4 px on a 1024x768 tablet with the set-up banner. The test row now keeps its two short buttons beside its
+  text, and in a window up to 864 px high both cards space their rows by 4 px instead of 8 (shared `shift/form-css.ts`) (`5558588ef`).
+- *Stage 2, names.* In the two sheets a name's block carried `dir="auto"`, so a Latin name in the Hebrew table (and a Hebrew one in the
+  English table) was aligned to the far side of its cell; the name is now isolated with `<bdi>` like the monthly card's lists (`7e8187ec4`).
+- *Stage 4, look.* The viewing part took the insights screen's stylesheet whose `:host` carries the page padding and width cap: inside the
+  monthly card it sat inset from the card's other sections (narrower on a phone) with an empty band below. Its own `:host` drops them
+  (`877bbfad4`; the spec's alignment check was red first).
+- *Gates.* `gate:unused-exports` failed on one new file-local export (`RowTone`) (`b8c99a80b`).
+- *Specs.* The evidence spec read `toBeDisabled()` on the `sw-button` host (never disabled; the inner button is) (`824834e7e`). Its
+  no-scroll check no longer reads the shell's main scroll height (see "Not this row's" below) but whether the card reaches below main
+  (`dd463d15c`).
 
-**NOT_RUN**: `test_viewing_auto_2670.py` (also not seen red), `unit-viewing-auto-2670.spec.ts`, the neighbouring backend suites (a PC run
-was stopped without a result), type-check, eslint, vite build, every evidence spec and picture, design ratchet, missing i18n keys, unused
-exports, pixel baselines, `contracts/API_INVENTORY.md` after stage 3 (regenerate it: the delivery routes' text changed).
+**Not this row's (left as found).** On this tab the page frame (`sw-page`, min-height 100%) sits below the sub-tab strip, so the shell's
+main can always scroll by the strip's height (46 px) of empty room, even while loading or showing the error panel. The released 2.64.1 build
+(before this row) measures the same 46 px on this tab. It holds no content and belongs to the page frame / security screen.
+
+**Browser look (15.12, PC, Chromium against a local backend on 127.0.0.1 with fixture people and ledger rows; mail set-up pointed at a
+closed local port, so nothing can leave).** Desktop 1440x900, tablet 1024x768, phone 390x844; Hebrew RTL and English; loading, error
+(retry panel), empty / off, ready (on, people, a past shift with sent / waiting / failed / skipped rows, a viewing month with sent and
+skipped rows). The result sheet pages its rows on a phone; the viewing part keeps the building part's table look. Role names in the people
+lists come from the server in Hebrew also in the English UI - the same on the monthly card's existing list (not new).
+
+**What ran, with its result (15.12).**
+
+*Runner* (own worktree `~/work/SHIFT-AUTO-2670`, every command through `~/work/slotb.sh`):
+
+- Backend, at `9b66116dc` (no backend file changed after it): 33 files (the row's two, monthly report, insights, hold / retry, shift
+  handover, viewing report, janitors, messaging, WhatsApp policy, language, i18n errors, router table, onboarding, wire, error contract,
+  request strict, migrations): **1156 passed, 1 skipped, 1 failed** - the expected migration test below.
+- Frontend, at `5558588ef`: type-check app 0, tests 0; eslint `src` 0; vite build 0; the whole unit lane **6665 passed, 34 skipped**; pixel
+  baselines of this row written (8: two cards x light / dark x desktop / phone; tablet skipped by the spec); then
+  `evidence-shift-auto-2670`, `evidence-viewing-auto-2670`, `evidence-shift-handover-2640` and `pixel-shift-auto-2670` on desktop, tablet
+  and phone, workers=2: **99 passed, 6 skipped**.
+- GREEN_PLACEHOLDER
+
+*PC*: `test_viewing_auto_2670.py` 19 passed (one failure reproduced before the fix); `test_shift_auto_2670.py` 54 passed; unit specs of the
+row + `unit-insights` 24 passed (the new text seen red first: 1 failed, 4 passed); `gen_wire_types --check` 0; API inventory regenerated,
+no diff (2049 routes); wire ratchet at its baseline (892); error contract 0 legacy sites; request strict 0; design ratchet no count above
+its baseline; missing i18n keys none in shift-handover or insights; `gate:unused-exports` OK (after the fix); API client check 0; phone skip
+list OK; bundle budget OK; lazy tags OK.
+
+**NOT_RUN**: the full backend suite and the full browser lanes (not this row's to run; the release gate runs them); a check on a real
+installation or with a real mail server (by rule: fixture data only; the local mail set-up pointed at a closed port); the 2.64 -> this
+branch upgrade on a copy of a real database.
 
 **Expected red on this branch alone**: `test_migrations_263_upgrade::test_the_release_numbers_are_contiguous_and_final` - 0240 and 0241 are
 other rows' migrations.
 
-**Next command** (runner; scripts `~/work/shift2670-be.sh` and `~/work/shift2670-fe.sh`, worktree `~/work/shift2670`):
+**Automatic actions, all off by default** (nothing reaches a device; nothing is sent until an administrator turns it on):
 
-    cd ~/work/shift2670 && git fetch origin && git checkout --detach origin/pilot/SHIFT-AUTO-2670
-    bash ~/work/slotb.sh bash ~/work/shift2670-be.sh tests/test_viewing_auto_2670.py tests/test_shift_auto_2670.py tests/test_monthly_report_email_2650.py tests/test_monthly_report_review_2650.py tests/test_insight215_slice3.py
-    bash ~/work/slotb.sh bash ~/work/shift2670-fe.sh   # type-check, unit specs, vite build to /tmp/shift2670-dist
-
-A run of both was started there on `2248a5cf9` at 21:34 UTC; results in `~/work/shift2670-be.out` and `~/work/shift2670-fe.out`. Then serve
-the build and run `tests/evidence-shift-auto-2670.spec.ts` and `tests/evidence-viewing-auto-2670.spec.ts` on the three projects (pictures go
-to `docs/evidence/SHIFT-AUTO-2670`), look at them, and finish stage 5. Remove the runner worktree at the end.
+- the shift summary's sending (`shift.delivery`, `enabled: false`; a broken or missing setting reads as off; not retroactive: nothing from
+  before it was turned on) - e-mail / WhatsApp to chosen people;
+- the camera viewing report's mail (`viewing`, off; its own switch, its own readers, `audit.read` checked at every send);
+- the test buttons send only to the person who pressed, on press.
 
 ## 1. What the user gets
 
