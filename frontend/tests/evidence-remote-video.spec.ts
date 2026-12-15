@@ -466,7 +466,8 @@ test.describe('remote video policy against the fixture backend (fake NVR / go2rt
     await page.goto('/?design=a#/system/diagnostics?tab=remote');
     await page.waitForSelector('sw-app');
     const line = page.locator('system-diagnostics [data-remote-codec-summary]');
-    await expect(line).toContainText('זרם ראשי: 2 מתוך 4 מצלמות מתנגנים ב־WebRTC · 1 לא יתנגנו');
+    // TEXTS-FLAKES-2660: a count of one is written in the form of one ("1 לא יתנגן")
+    await expect(line).toContainText('זרם ראשי: 2 מתוך 4 מצלמות מתנגנים ב־WebRTC · 1 לא יתנגן · 1 לא ידוע');
     await line.locator('[data-remote-codec-link]').click();
     const card = page.locator('system-diagnostics [data-health-card="video_webrtc"]');
     await expect(card).toBeVisible({ timeout: 20000 });
