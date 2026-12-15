@@ -3,6 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { ArxAuthError } from './auth';
 import { forgetWelcomeToken, setPassword } from './local-auth';
 import { lit } from '../i18n/local-identity';
+import { sup } from '../i18n/support-window';
 
 /**
  * USR2: the welcome page of an Arx-only identity (`<remote_path>/#/welcome?t=<token>`): the person chooses a password with a
@@ -16,6 +17,8 @@ export class ArxWelcome extends LitElement {
   @property() token = '';
   @property({ type: Boolean }) enabled = true;
   @property({ type: Number }) minLength = 12;
+  /** SUPPORT-WINDOW-2670: the user name the link carries (shown, and the password manager keeps it); '' = the link says none. */
+  @property() username = '';
   @state() private busy = false;
   @state() private error = '';
   @query('#pw') private pwEl?: HTMLInputElement;
@@ -143,9 +146,11 @@ export class ArxWelcome extends LitElement {
     return html`<main class="card" aria-labelledby="w-title" data-arx-welcome>
       <h1 id="w-title">${lit('welcomeTitle')}</h1>
       <p>${!this.enabled ? lit('welcomeOff') : !this.token ? lit('welcomeNoToken') : lit('welcomeSub', { min: this.minLength })}</p>
+      ${usable && this.username ? html`<p data-arx-welcome-user>${sup('yourUser', { u: this.username })}</p>` : nothing}
       ${this.error ? html`<div class="msg" role="alert" data-arx-welcome-error>${this.error}</div>` : nothing}
       ${usable
         ? html`<form @submit=${this.onSubmit} novalidate>
+            ${this.username ? html`<input type="text" name="username" autocomplete="username" .value=${this.username} hidden />` : nothing}
             <label>${lit('newPassword')}<input id="pw" type="password" autocomplete="new-password" required ?disabled=${this.busy} /></label>
             <label>${lit('repeatPassword')}<input id="again" type="password" autocomplete="new-password" required ?disabled=${this.busy} /></label>
             <button type="submit" ?disabled=${this.busy} data-arx-welcome-save>${this.busy ? lit('saving') : lit('setPassword')}</button>

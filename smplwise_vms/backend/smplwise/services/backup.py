@@ -159,7 +159,9 @@ NEVER_EXPORTED_TABLES = frozenset({"auth_local_sessions", "auth_local_links", "a
                                    "partner_clients", "partner_tokens", "partner_endpoints", "partner_outbox", "partner_deliveries",
                                    "partner_idempotency", "partner_ticket_links",
                                    # ATTEST232-295: hardware-attestation verdicts - a restore must never manufacture a "verified" device
-                                   "app_refresh_attestations"})
+                                   "app_refresh_attestations",
+                                   # SUPPORT-WINDOW-2670: a restore must never open a support window again (its user and role rows stay out too: `snapshot`)
+                                   "support_windows"})
 # CR-019 section 6.6: switch protection is safety state. A `replace` restore of an archive WITHOUT these tables (one written before
 # them) keeps the current rows instead of emptying them - an older backup must never unprotect every switch.
 # Frigate: the change log and the reviewed state are history, so an archive written before them does not empty them; the write-class
@@ -525,6 +527,12 @@ def snapshot(conn: sqlite3.Connection, include_access: bool = True, include_audi
     for t, cols in NEVER_EXPORTED_COLUMNS.items():
         if t in out:
             out[t] = [{k: v for k, v in r.items() if k not in cols} for r in out[t]]
+    from . import support_windows
+
+    support = support_windows.support_user_ids(conn)
+    for t, key in (("users", "id"), ("auth_local_credentials", "user_id"), ("bindings", "subject_id"), ("identity_links", "local_user_id")):
+        if t in out and support:
+            out[t] = [r for r in out[t] if r.get(key) not in support]
     if "settings" in out:  # review M3: what a restore never writes back (secrets, identity, pairing) never leaves in an archive either
         out["settings"] = [r for r in out["settings"] if not _kept_setting(r.get("key"))]
     return out
@@ -1108,6 +1116,9 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             water = water_backup.restore_from_zip(settings, z, names, allowed_meters=allowed_w, replace=(mode == "replace"))
     if scope == "project+access":
         if process_hooks:
+            from . import support_windows
+
+            support_windows.after_restore(conn)  # SUPPORT-WINDOW-2670: no window outlives a replacement of the users and their roles
             bump_permission_revision(conn)
         else:  # the drill's scratch database: the same revision move, without the process-wide lease / grant hooks
             from ..db import permission_revision

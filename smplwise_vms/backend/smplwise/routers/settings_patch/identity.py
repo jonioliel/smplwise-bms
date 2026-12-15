@@ -266,6 +266,10 @@ def local_switch_applied(patch: Patch) -> None:
         from ...services import local_identity
 
         ended = local_identity.revoke_all(conn, "feature_off") if local_switch == "off" else 0
+        if local_switch == "off":  # SUPPORT-WINDOW-2670: an open support window ends with the switch - turning it on again opens nothing
+            from ...services import support_windows
+
+            support_windows.close_open(conn, "sign_in_off", actor=principal, request_id=_rid(request))
         if local_switch == "off":  # USR2-P2B: every live self-service reset code ends with the switch (migration 0097's trigger does it too)
             store.delete_local_reset_codes(conn)
         audit(conn, actor=principal, action="identity.local.feature_enabled" if local_switch == "on" else "identity.local.feature_disabled", decision="allowed",
