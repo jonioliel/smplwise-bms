@@ -97,6 +97,11 @@ files. They are fixed here so that row INBOX merges onto a gate that already hol
 | **L6** (low, INBOX) the import allow-list was widened for every gate module | the allow-list test has a per-file table: the hostile-upload pair (`tickets.image_intake`, `tickets.public_multipart`) is allowed for `gate_inquiries.py` and `gate_inquiry_store.py` only, and a name of that table may never sit in the common list - so the merge must drop INBOX's two lines from the common list (merge notes) | `test_gate_modules_import_allow_list` (extended; it cannot be red before INBOX's files exist) |
 | INBOX's interface request (its change note) | `build_inner` names a router's feature by its own `gate_feature` when set, else by the module of its endpoints, else by its place in the registry - the registry's `zip` named a router after the first missing row (INBOX's tab came out as `messages` while MSG was absent) | the same test (last part) |
 
+Also from the messages row's neighbour check (the lead's addition): `test_tenants_gate_attacks_2690.py` walks every
+`services/tenants/gate_*.py` module (the import allow-list), so a later row's new gate module reaches it through no import closure -
+it is now on `tests/gate_always_run.json` and runs in every gate. `test_tenants_core_2690.py` (row CORE's, it walks the whole package)
+is listed in the same change, because the list's completeness guard (`test_gate_always_run.py`) was red on it.
+
 Not changed here: the photo is still parsed by INBOX's route when photos are off in the settings (the gate cannot see that setting; the
 body is now read only for a known session and the photo window) - INBOX may refuse before it parses. M1, M3, M4 and the other low
 points of that review are row INBOX's own.
@@ -219,6 +224,10 @@ family is plain ASGI behind it); any device or site (none touched).
   built, so a row's import fails loudly instead of opening a large body. The cap applies only once the session is known; uploads have
   30 s in all and 5 s without a byte (`MULTIPART_DEADLINE_S` / `MULTIPART_IDLE_S`), at most two are read at once in all, and a 408 of
   an upload does not count as a slow body. The page should still shrink a photo before it sends it (a 2048 px JPEG is 1-3 MB).
+* **All rows, gate selection:** `test_tenants_gate_attacks_2690.py` and `test_tenants_core_2690.py` are on `tests/gate_always_run.json`
+  (both walk the package). If row CORE's fix adds the same `test_tenants_core_2690.py` line, keep one. Row MSG's
+  `gate_message_store.py` imports only `db` and `activity`, so it stays inside the common list (checked against
+  `pilot/TENANTS-MSG-2690` at b345660e6, clean merge).
 * **INBOX, merge:** in `test_gate_modules_import_allow_list` drop INBOX's two lines from the common `allowed` set (the per-file table
   of this branch already names `tickets.image_intake` and `tickets.public_multipart` for `gate_inquiries.py` and
   `gate_inquiry_store.py`); if both stay, the test fails on purpose. If INBOX later imports the pair from another `gate_*.py`, add that
