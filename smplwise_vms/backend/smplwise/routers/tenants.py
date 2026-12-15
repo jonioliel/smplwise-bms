@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
 from starlette.concurrency import run_in_threadpool
 
 from ..audit import audit
-from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, principal_light
+from ..auth import conn_label, current_principal, current_principal_ro, get_conn, get_read_conn, principal_light
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, require
 from ..services import step_up
@@ -59,8 +59,10 @@ def module_gate(principal: Principal = Depends(current_principal_ro), conn: sqli
 
 def _module_first(request: Request) -> None:
     """Module off: the caller's identity first (401 for an unknown caller), then the uniform 404. Module on: nothing (the route's own
-    dependencies resolve the identity and run the shared steps as on every route)."""
-    with request.app.state.db.connection(mode="read", label="tenants.module_first") as conn:
+    dependencies resolve the identity and run the shared steps as on every route). The check reads on a READ connection labelled as
+    the request's own (`auth.conn_label`), so a route that answers here still shows which request read and that it never asked for
+    the write lock (tests/test_get_routes_read_conn.py)."""
+    with request.app.state.db.connection(mode="read", label=conn_label(request)) as conn:
         if sd.module_on(conn):
             return
     principal_light(request)
