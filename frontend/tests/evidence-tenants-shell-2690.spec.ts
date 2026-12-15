@@ -145,7 +145,7 @@ test.describe('Tenant Relations category shell', () => {
       await expect(tabs.locator('[role="tab"]')).toHaveText(['דיירים', 'לוח הודעות']);
       await tabs.locator('[role="tab"]', { hasText: 'לוח הודעות' }).click();
     }
-    await expect(page).toHaveURL(/#\/devices\/notices$/);
+    await expect(page).toHaveURL(/#\/tenants\/board$/); // TENANTS-BOARD-2690: the board tab's address (the old one redirects to it)
     await expect(page.locator('sw-app devices-notices')).toBeVisible();
     await expect(entry(page, 'tenants')).toHaveAttribute('aria-current', 'page');
   });
@@ -161,8 +161,8 @@ test.describe('Tenant Relations category shell', () => {
   test('a notice-board-only user sees the board alone under the category', async ({ page }) => {
     await install(page, { on: true, perms: ['notices.view'] });
     await page.goto(url('/tenants/residents'));
-    await expect(page).toHaveURL(/#\/devices\/notices$/); // the residents tab is not his: the first tab he is offered
-    await expect(entry(page, 'tenants')).toHaveAttribute('href', '#/devices/notices');
+    await expect(page).toHaveURL(/#\/tenants\/board$/); // the residents tab is not his: the first tab he is offered (TENANTS-BOARD-2690: its address)
+    await expect(entry(page, 'tenants')).toHaveAttribute('href', '#/tenants/board');
   });
 
   test('settings: the switch and a building override, one save with the revision; the rail follows at once', async ({ page }) => {

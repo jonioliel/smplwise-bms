@@ -9,6 +9,7 @@ import {
 } from '../src/tenants/shell';
 import { TENANTS_TEXT_KEYS, tenantsWord } from '../src/i18n/tenants';
 import { en as TENANTS_EN } from '../src/i18n/lang/en/i18n/tenants';
+import { installLangPack } from '../src/i18n/lang-packs';
 
 // TENANTS-BOARD-2690: the notice board as the last tab of Tenant Relations - its address inside the category (#/tenants/board) while the
 // module is on, the board's own address (#/devices/notices) while it is off, each one redirecting to the other so every saved link and
@@ -28,6 +29,8 @@ const RAIL: AreaEntry[] = [
 ];
 const ready = { api: true, ready: true, can: holder(), settings: true };
 const loading = { api: true, ready: false, can: holder(), settings: false };
+
+test.beforeAll(() => installLangPack('en', { 'i18n/tenants': { en: TENANTS_EN } })); // the English words in Node (the browser fetches the pack)
 
 test.afterEach(() => {
   applyTenants(false);

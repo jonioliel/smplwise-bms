@@ -5,8 +5,10 @@
  *
  * The vocabulary (CR-TENANTS-2690 section 11, owner question 15): the site kind - `residential`, `commercial` or `mixed` (setting
  * `site.kind`, per building) - swaps a few words: residents / businesses, the committee / the representatives, "קשרי דיירים" /
- * "פרסום". A mixed site reads as a residential one (open question in the change note; the recommendation). A later row adds a word as
- * one `<word>.r` / `<word>.c` pair here; `tenantsWord(word, kind)` picks the column.
+ * "פרסום". A later row adds a word as one `<word>.r` / `<word>.c` pair here; `tenantsWord(word, kind)` picks the column.
+ * TENANTS-BOARD-2690: a third column `<word>.m` for a mixed site where it says it differently (both audiences: "דיירים ועסקים");
+ * everywhere else a mixed site reads the residential word. The server holds the same table (services/tenants/vocabulary.py, for its
+ * own texts); tests/test_tenants_board_2690.py fails when the two differ - change both.
  */
 import { docLang, fill, registerCatalogue } from './core';
 import { packTable } from './lang-packs';
@@ -20,8 +22,10 @@ const he = {
   // the tabs, in the change request's order (section 12): messages, residents, inquiries, payments, notice board
   'messages.r': 'הודעות לדיירים',
   'messages.c': 'הודעות לעסקים',
+  'messages.m': 'הודעות לדיירים ולעסקים',
   'residents.r': 'דיירים',
   'residents.c': 'עסקים',
+  'residents.m': 'דיירים ועסקים',
   'inquiries.r': 'פניות',
   'inquiries.c': 'פניות',
   'payments.r': 'תשלומים',
@@ -33,10 +37,36 @@ const he = {
   'resident.c': 'עסק',
   'unit.r': 'דירה',
   'unit.c': 'יחידה',
+  'unit.m': 'יחידה',
   'units.r': 'דירות',
   'units.c': 'יחידות',
+  'units.m': 'יחידות',
   'committee.r': 'ועד הבית',
   'committee.c': 'נציגות',
+  // TENANTS-BOARD-2690 (owner 15.12): resident / residents follow the kind too - the phrases the screens and messages repeat
+  'residentsCount.r': '{n} דיירים',
+  'residentsCount.c': '{n} עסקים',
+  'residentsCount.m': '{n} דיירים ועסקים',
+  'noResidents.r': 'אין דיירים',
+  'noResidents.c': 'אין עסקים',
+  'noResidents.m': 'אין דיירים או עסקים',
+  'currentResidents.r': 'דיירים כעת',
+  'currentResidents.c': 'עסקים כעת',
+  'currentResidents.m': 'דיירים ועסקים כעת',
+  'formerResident.r': 'דייר לשעבר',
+  'formerResident.c': 'עסק לשעבר',
+  'formerResidents.r': 'דיירים לשעבר',
+  'formerResidents.c': 'עסקים לשעבר',
+  'formerResidents.m': 'דיירים ועסקים לשעבר',
+  'residentCard.r': 'כרטיס דייר',
+  'residentCard.c': 'כרטיס עסק',
+  'newResidentCard.r': 'כרטיס דייר חדש',
+  'newResidentCard.c': 'כרטיס עסק חדש',
+  'residentsApp.r': 'אפליקציית הדיירים',
+  'residentsApp.c': 'אפליקציית העסקים',
+  'residentsApp.m': 'אפליקציית הדיירים והעסקים',
+  'committeeMember.r': 'חבר ועד',
+  'committeeMember.c': 'חבר נציגות',
 } as const;
 type Key = keyof typeof he;
 type WordOf<K> = K extends `${infer W}.r` ? W : never;
@@ -51,9 +81,11 @@ function tx(key: Key, vars?: Record<string, string | number>, lang: TxLang = doc
   return fill(TABLES[lang][key] ?? he[key] ?? key, vars);
 }
 
-/** The vocabulary hook: a word in the site kind's column (`mixed` reads as residential). */
-export function tenantsWord(word: TenantsWord, kind: TenantsKind, lang?: TxLang): string {
-  return tx(`${word}.${kind === 'commercial' ? 'c' : 'r'}` as Key, undefined, lang);
+/** The vocabulary hook: a word in the site kind's column (`mixed`: its own word where it has one, else the residential), `{n}`-style
+ * values filled from `vars`. */
+export function tenantsWord(word: TenantsWord, kind: TenantsKind, lang?: TxLang, vars?: Record<string, string | number>): string {
+  const col = kind === 'commercial' ? 'c' : kind === 'mixed' && `${word}.m` in he ? 'm' : 'r';
+  return tx(`${word}.${col}` as Key, vars, lang);
 }
 
 /** A site kind from the server (`/me` modules.tenants_kind, the settings' `site.kind`); anything else reads as residential. */

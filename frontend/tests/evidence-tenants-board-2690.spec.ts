@@ -18,7 +18,7 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const NOW = '2026-12-15T08:00:00Z';
 type Kind = 'residential' | 'commercial' | 'mixed';
 const MANAGER = ['notices.view', 'notices.manage'];
-const READER = ['devices.read'];
+const READER = ['notices.view']; // notices.* only: the reader's list, no compose
 
 const notice = (id: string, title: string) => ({
   id, title, body: 'שורה ראשונה של ' + title, severity: 'info', starts_at: '2026-12-15T05:30:00Z', ends_at: '2026-12-20T09:00:00Z', pinned: false, state: 'active',
@@ -145,7 +145,7 @@ test.describe('Tenant Relations: the notice board tab', () => {
     await expect(entry(page, 'tenants')).toHaveAttribute('href', '#/tenants/board');
     await expect(board(page).getByText('בדיקת גלאי עשן בקומה 3').first()).toBeVisible();
     await expect(board(page).locator('[data-compose]')).toHaveCount(0); // a reader, as before
-    if (!phone()) await expect(areaTabs(page)).toHaveText(['לוח הודעות']);
+    if (!phone()) await expect(page.locator('sw-app sw-tabs[data-area-tabs]')).toHaveCount(0); // one tab: no tab row - the board page as today
     await go(page, '/tenants/residents'); // not his: the first tab he is offered
     await expect(page).toHaveURL(/#\/tenants\/board$/);
     expect(calls.filter((c) => c !== 'tenants/summary')).toEqual([]);
@@ -161,20 +161,29 @@ test.describe('Tenant Relations: the notice board tab', () => {
     await expect(board(page).locator('[data-compose-dialog]')).toBeVisible();
   });
 
-  test('the site kind: commercial reads "פרסום" and businesses, mixed both audiences, English too', async ({ page }) => {
+  test('the site kind: a commercial site names the category "פרסום" and its residents businesses', async ({ page }) => {
     await install(page, { on: true, kind: 'commercial', perms: [...MANAGER, 'tenants.view'] });
     await go(page, '/tenants/board');
+    await expect(board(page)).toBeVisible();
     await expect(entry(page, 'tenants')).toHaveAttribute('aria-label', 'פרסום');
     if (!phone()) await expect(areaTabs(page)).toHaveText(['עסקים', 'לוח הודעות']);
+    await noSidewaysScroll(page);
     await shot(page, 'on-board-commercial');
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
+  test('the site kind: a mixed site keeps "קשרי דיירים" and names both audiences', async ({ page }) => {
     await install(page, { on: true, kind: 'mixed', perms: [...MANAGER, 'tenants.view'] });
     await go(page, '/tenants/board');
+    await expect(board(page)).toBeVisible();
     await expect(entry(page, 'tenants')).toHaveAttribute('aria-label', 'קשרי דיירים');
     if (!phone()) await expect(areaTabs(page)).toHaveText(['דיירים ועסקים', 'לוח הודעות']);
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await noSidewaysScroll(page);
+  });
+
+  test('the site kind in English: Publishing, Businesses, Notice board', async ({ page }) => {
     await install(page, { on: true, kind: 'commercial', perms: [...MANAGER, 'tenants.view'] });
     await go(page, '/tenants/board', 'en');
+    await expect(board(page)).toBeVisible();
     await expect(entry(page, 'tenants')).toHaveAttribute('aria-label', 'Publishing');
     if (!phone()) await expect(areaTabs(page)).toHaveText(['Businesses', 'Notice board']);
     await noSidewaysScroll(page);

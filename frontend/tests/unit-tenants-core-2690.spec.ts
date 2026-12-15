@@ -59,7 +59,7 @@ test('module on: a notice-board-only user sees the board alone; nothing offered 
   applyTenants(true);
   const board = withNoticesArea(RAIL, undefined, true, holder());
   expect(ids(board)).toEqual(['security', 'multimedia', 'tenants', 'system']);
-  expect(board[2].href).toBe(NOTICES_HREF);
+  expect(board[2].href).toBe(TENANTS_BOARD_HREF); // TENANTS-BOARD-2690: the board tab's address inside the category
   applyNoticesHidden(false);
   expect(withNoticesArea(RAIL, undefined, true, holder())).toEqual(RAIL);
 });
@@ -69,7 +69,8 @@ test('the tabs: change-request order, only sections with a screen, the board las
   expect(Object.keys(TENANTS_SCREENS)).toEqual(['residents']);
   expect(TENANTS_TABS.map((t) => t.id)).toEqual(['residents', 'board']);
   expect(TENANTS_TABS.map((t) => t.href)).toEqual(['#/tenants/residents', TENANTS_BOARD_HREF]);
-  expect(TENANTS_BOARD_HREF).toBe(NOTICES_HREF);
+  expect(TENANTS_BOARD_HREF).toBe('#/tenants/board'); // TENANTS-BOARD-2690: NOTICES_HREF redirects to it while the module is on
+  expect(NOTICES_HREF).toBe('#/devices/notices');
   expect(TENANTS_TAB_PERMISSIONS).toEqual({
     '#/tenants/messages': ['tenants.messages.send', 'tenants.receipts'],
     '#/tenants/residents': ['tenants.view'],
@@ -137,7 +138,7 @@ test('the routes: the category, its sections and the board tab', () => {
   expect(areaOf(route('devices/notices'))).toBe('tenants');
   expect(activeAreaTab(route('devices/notices'))).toBe('board');
   expect(tenantsSectionOf(['tenants', 'payments'])).toBe('payments');
-  expect(tenantsSectionOf(['tenants', 'board'])).toBeNull(); // the board has its own address
+  expect(tenantsSectionOf(['tenants', 'board'])).toBe('board'); // TENANTS-BOARD-2690: the board tab's address inside the category
   expect(tenantsSectionOf(['tenants', 'nope'])).toBeNull();
   expect(tenantsSectionOf(['tenants'])).toBeNull();
   expect(tenantsSectionOf(['devices', 'notices'])).toBe('board');
