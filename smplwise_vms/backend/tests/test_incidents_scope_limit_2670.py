@@ -46,8 +46,10 @@ def _wanted(conn, principal: Principal, *, status: str = "all", limit: int = 50)
     """The rule: every incident the reader may read, open first, newest first, at most min(limit, 500) - nothing cut before the filter."""
     where, args = ("", []) if status == "all" else ("WHERE status = ?", [status])
     rows = conn.execute(f"SELECT * FROM incidents {where} ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, opened_at DESC, rowid DESC", args).fetchall()
-    mine = [r["id"] for r in rows if authorize(conn, principal, "events.read", svc.target_of(r)).allowed]
-    return mine[:min(limit, 500)]
+    allowed: dict[tuple[str, str], bool] = {}
+    for t in {svc.target_of(r) for r in rows}:
+        allowed[t] = authorize(conn, principal, "events.read", t).allowed
+    return [r["id"] for r in rows if allowed[svc.target_of(r)]][:min(limit, 500)]
 
 
 class Site:
