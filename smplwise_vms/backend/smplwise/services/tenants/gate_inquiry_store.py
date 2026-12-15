@@ -23,7 +23,8 @@ from pathlib import Path
 from typing import Any
 
 from ...db import new_id, now_iso
-from ..tickets import image_intake
+from ...test_reset import register_reset
+import smplwise.services.tickets.image_intake as image_intake  # the module itself (the gate's import allow-list names it)
 from . import settings_doc as sd
 from .model import FieldInvalid, clean_text
 
@@ -250,3 +251,10 @@ def delete_inquiry(conn: sqlite3.Connection, data_dir: Path, inquiry_id: str) ->
     for f in files:
         _remove_file(data_dir, f["path"])
     return gone
+
+
+def _reset() -> None:
+    _METERS.clear()
+
+
+register_reset(__name__, ("_METERS",), _reset)

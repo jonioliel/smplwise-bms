@@ -27,7 +27,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
 from ...db import new_id, now_iso
-from ..tickets import image_intake
+import smplwise.services.tickets.image_intake as image_intake  # the module itself (the gate's import allow-list names it)
 from ..tickets.public_multipart import FieldRule, MultipartError, boundary_of, parse_form
 from . import activity
 from . import gate_app
