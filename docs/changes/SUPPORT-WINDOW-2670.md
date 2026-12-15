@@ -4,20 +4,24 @@ A site's manager gives an installer access for two hours, a day or a week, and i
 
 ## State and next step (kept current)
 
-**Server, screen, specs, security model and all pixel baselines are done; the last runner job at 346149017 is green (results below). Only the independent security review is left.**
+**Server, screen, specs, security model and all pixel baselines are done. The independent security review (no blocker, no high) is
+answered: every finding is fixed with a test that failed first (section "15.12.2026, afternoon"); the runner job at bb3b84b75 is green
+(results below). Ready for the lead's merge.**
 
 | Stage | State |
 | --- | --- |
 | 1 Design (this page) | written |
-| 2 Server with tests | done; own file 41 tests; neighbouring files on the runner (results below) |
+| 2 Server with tests | done; own file 49 tests; neighbouring files on the runner (results below) |
 | 3 Screen | done; built and walked in a real browser against a local backend (section "Real-backend walk"); browser specs and pixel baselines (results below) |
-| 4 Security model for the review | written below ("Security model, for the independent review") |
+| 4 Security model for the review | written below ("Security model, for the independent review"), corrected after the review |
+| 5 Independent security review | done; findings M1, L1-L4, N1-N3 fixed in bb3b84b75 (N4-N6 not asked for: not changed) |
 
 Branch `pilot/SUPPORT-WINDOW-2670`, base `release/2641-all` (b7f874d92) + origin/main v2.64.1 merged (e291d1443). Row for 2.67, not for a
 release before it. Migration 0241 (reserved for this row; 0240 ALARM-STATS, 0242 SHIFT-AUTO, 0243 EVIDENCE-LINK): on this branch the
-sequence has a gap at 0240, so the contiguity checks pass only on the integrated train (see the migration's header).
+sequence has a gap at 0240, so the contiguity checks pass only on the integrated train (see the migration's header). 0241 is unreleased;
+the review fix added the end reason `startup` to its CHECK.
 
-Next step: the independent security review (section "Security model").
+Next step: the lead's merge into the 2.67 train (0240 before 0241).
 
 ### 15.12.2026: what was red and why (root cause first, then the fix)
 
@@ -83,6 +87,29 @@ Also changed for the review (no failure behind them): the gate's refusal row car
 audit row), and a caller who is not the window's installer (an administrator, another product user) is refused on the installer's routes
 WITH an audit row now (`support.window.refused`, reason `not_installer`; `test_the_installers_own_routes_answer_nobody_else`).
 
+### 15.12.2026, afternoon: the independent security review (no blocker, no high) - fixed
+
+Each fix has a test that failed against the code before the fix (run on the PC against an untouched copy of 94dbd14d7 holding only the
+new test file; result in "Results"), then passed.
+
+| Finding | What changed | Test |
+| --- | --- | --- |
+| M1 (medium): the diagnostics file | One file a minute per window (429 `rate_limited`, `retry_after_s` 60, like "check again"). A try that comes too soon writes a denied `support.diagnostics.downloaded` row (reason `rate_limited`), at most one a minute, so the refusal cannot flood the log either. The probes and the file are both made inside the `unlocked` block: no other request waits for the write lock while the log is read and redacted. | `test_the_diagnostics_file_is_made_once_a_minute_and_outside_the_write_lock` |
+| L1 (low): refusal rows when the area table is full | When the 60 (user, area) entries are full and none is older than 5 minutes, the row is written under the fixed area `many` (once per 5 min per user) instead of not at all. Every refusal of the gate is counted in memory per window, and the `support.window.ended` row carries `refusals_total` (since the product last started). | `test_a_refusal_is_written_down_also_when_the_area_table_is_full_and_the_end_counts_them_all` |
+| L2 (low): what the diagnostics file holds | Only the health checks of the allow-list (`support_technical.CHECKS` / `CHECK_PREFIXES`, the same as the technical page). A second redaction on top of the log export's own, in this route only (`support_technical.diagnostics`, `EXTRA_RULES`): the user names and names of the people the product holds (users, ticket contacts, emergency contacts), `user=` / `name=` / `display '...'` style values, the host of a URL, `host=` style values, dotted names with a host suffix. The card says what the file holds and that a name written as free text may remain. | `test_the_diagnostics_file_holds_only_the_allowed_checks_and_no_names_or_hosts` |
+| L3 (low): the end record | `close` writes the earlier of the planned end and the present moment as the window's counter knows it (monotonic since the process first saw the window, never earlier than what was seen before), so a clock set forward or back does not move it. The reason and the actor of a close that started are kept in memory: a close that failed before its commit is written by the closer as what it was (`manager`, by whom), not as `time` at the planned end. | `test_a_close_that_failed_is_written_later_with_its_own_reason_and_the_real_time`, `test_a_clock_set_forward_writes_the_real_moment_not_the_planned_end` |
+| L4 (low): the live picture wording | The tick reads "every camera, with sound where the camera sends it" (Hebrew and English). A camera pick list is open question 10. | wording (no logic changed) |
+| N1: the socket paths | `routers/media._principal_for_ws._touch` - every socket of the product, whatever session it came with (a product session or an app session) - calls `support_windows.enforce(..., socket=True)`, as `auth.shared_steps` does for HTTP. | `test_a_second_judgement_on_every_way_in_http_and_sockets` (the first judgement switched off on purpose: HTTP and the `/me/ws` socket are still refused with `support_window_scope`) |
+| N2: going back to an older version | A release-note line (section "Release notes"). | - |
+| N3: start-up | `close_stale_at_start`, the closer's first step: an open window whose `seen_at` is more than 15 minutes behind the wall clock is closed, reason `startup` (a new value in 0241's CHECK and in the wire type; the card says "Closed at start-up after a long stop"). | `test_at_start_up_a_window_not_seen_for_a_long_time_is_closed`, `test_at_start_up_a_window_seen_a_short_while_ago_stays_open_and_the_closer_asks_first` |
+
+The note itself was corrected where it said more or less than the code: section A (who holds the permission), section 3 item 3 (one
+internal role), section B (the area cap), section 5 (what the redaction does not cover).
+
+Found, not changed (another row's file): the shared log export's URL-credentials rule ends at the first `@`, so in a general export a
+password that itself contains `@` keeps the part after it. The support window's file removes that part with its own host rule on top
+(covered by the L2 test); the shared rule is left for its own row.
+
 ### Results (real runs only)
 
 | Where, commit | Check | Result |
@@ -107,14 +134,25 @@ WITH an audit row now (`support.window.refused`, reason `not_installer`; `test_t
 | Runner, 346149017 | lazy tags, eslint, unused exports, design ratchet, spec lint | all rc=0 |
 | Runner, 346149017 | evidence spec, 3 sizes | 18 passed |
 | Runner, 346149017 | pixel spec --update-snapshots, then compared again | 9 passed, then 9 passed (the three installer system baselines retaken after the language switch `lang` attribute) |
+| PC, untouched copy of 94dbd14d7 + only the new test file | the eight review tests against the code before the fixes | 8 failed, each for its finding: file made under the write lock (`[False]`); names and hosts in the file; the fourth area not written (`['settings', 'cameras', 'events']`); end written as `time` at the planned end (failed close and clock forward); the socket greeted with `hello`; start-up check missing (two) |
+| PC, bb3b84b75 | the eight review tests | 8 passed |
+| PC, bb3b84b75 | test_support_window_2670 (49), test_error_contract_inventory_2490, test_audited_refusals_sa2_04, test_i18n_errors_en_2520, test_wire_drift_2550 | 93 passed, exit 0 |
+| PC, bb3b84b75 | tsc app (`npx tsc --noEmit`); `scripts/gen_wire_types.py --check` | rc=0; rc=0 |
 | PC, 3cc9fd1f5 | test_support_window_2670: the new video-service test (red before the fix, then green), every-route test, path tricks | 3 passed |
 | PC, 3cc9fd1f5 (backend) + client built at 3cc9fd1f5 | real-backend walk (section below) | 27 of 27 checks |
+| Runner, bb3b84b75 | backend, 19 files, 3 shards: test_support_window_2670, test_audited_refusals_sa2_04, test_error_contract_inventory_2490, test_i18n_errors_en_2520, test_wire_drift_2550, test_log_export_t033, test_xsecfollow_297, test_media, test_local_identity, test_remote_access, test_lows_backend_2550_security, test_lows_backend_2550_core, test_home_interface, test_authrevoke_2435, test_session_cache_2438, test_migrations, test_events, test_wall, test_rbac_camera_scope | 464 passed (174 + 81 + 209), 0 failed, 0 skipped; all shards exit 0 |
+| Runner, bb3b84b75 | tsc app / tsc specs / vite build / lazy tags / eslint src / unused exports / design ratchet / spec lint / bundle budget | all rc=0 |
+| Runner, bb3b84b75 | unit: unit-support-window-2670, unit-i18n-en-ratchet-2490, unit-i18n-lang-packs-2443, unit-ui-lang, unit-shell-timers, unit-lows-frontend-2550-core | 57 passed |
+| Runner, bb3b84b75 | evidence spec, desktop + tablet + phone (now also: the live tick names every camera and sound; the file's contents line is shown; the dialog still fits without scrolling) | 18 passed |
+| Runner, bb3b84b75 | pixel spec --update-snapshots, then compared again | 9 passed, then 9 passed; no baseline changed (byte-identical to the committed ones: the new card texts are in the opening dialog, which has no baseline) |
 
 ### NOT_RUN
 
-- The full unit lane at the final head (it ran at 3b315732f; the five affected unit files ran at c62dbc3d6).
-- The 55-file backend lane at the final head (it ran at 3b315732f; since then only the row's own service and test file changed, and the
-  row's file, the error-contract inventory and the audit ratchet ran again).
+- The full unit lane at the final head (it ran at 3b315732f; the six affected unit files ran at bb3b84b75).
+- The 55-file backend lane at the final head (it ran at 3b315732f; at bb3b84b75 the 19 files nearest to the change ran: the row's own, the
+  socket and session files touched by the second judgement, migrations, the ratchets).
+- The real-backend walk at the final head (it ran at 3cc9fd1f5; the review fixes are server-side and covered by the tests above, plus two
+  card texts checked by the evidence spec).
 - The whole backend suite (never on the PC by rule) and a release gate (lead only).
 - Windows pixel baselines (none: the spec skips an OS without a baseline).
 
@@ -147,7 +185,7 @@ Everything below is enforced on the server (`smplwise_vms/backend/smplwise/`); t
 ### A. Routes, who may call them, what is written down
 
 The manager's routes (`routers/support_window.py`, local or remote channel). Permission: `identity.local.manage` at the installation
-scope, checked by `rbac.require` (the `system_admin` role; a custom role only if an administrator put that permission in it). With the
+scope, checked by `rbac.require` (the `system_admin` role only: this permission is never delegable and never part of a custom role). With the
 owner's step-up switch on, the write routes ask for the second code first (`services/step_up.USERS_PERMISSIONS`). A refusal of the
 permission is `rbac.require`'s own audited 403.
 
@@ -156,7 +194,7 @@ permission is `rbac.require`'s own audited 403.
 | `GET /api/v1/support-windows` | the open window (or none), the last five, each with its summary | none for a read; a refused caller: `require`'s denied row | `test_only_a_system_administrator_opens_one` |
 | `POST /api/v1/support-windows` `{name, duration: 2h\|1d\|1w, live, diagnostics}` (extra fields refused) | the window and its one-time link (answered once, only its hash is stored) | `support.window.opened` (user id, user name, name, duration, end, live, diagnostics); with the live picture also the binding's own `rbac.bind` row | `test_only_a_system_administrator_opens_one`, `test_a_wrong_request_opens_nothing` (422), `test_one_window_at_a_time` (409), `test_the_products_own_sign_in_is_never_turned_on_by_it` (409); remote access off: 409 `remote_access_off` |
 | `POST /api/v1/support-windows/{id}/link` | a new one-time link; the old one dies, the end does not move | `support.window.link_issued` (purpose, channel) | `test_a_new_link_replaces_the_old_one_and_signs_the_old_sessions_out`; ended window: 409 (`test_the_manager_ends_it_at_once`) |
-| `POST /api/v1/support-windows/{id}/end` | the window, ended now | `support.window.ended` reason `manager` (+ sessions ended) | `test_the_manager_ends_it_at_once` (409 when already ended), `test_only_a_system_administrator_opens_one` |
+| `POST /api/v1/support-windows/{id}/end` | the window, ended now | `support.window.ended` reason `manager` (+ sessions ended, `refusals_total`) | `test_the_manager_ends_it_at_once` (409 when already ended), `test_only_a_system_administrator_opens_one` |
 
 The installer's routes. No permission: the caller must BE the user of the window that is open now (`support_windows.own_row`); an
 administrator or any other user is refused there (403 `support_window_only`, audited `support.window.refused` reason `not_installer`).
@@ -166,7 +204,7 @@ administrator or any other user is refused there (403 `support_window_only`, aud
 | `GET /api/v1/support-window/session` | name, end, seconds left, the two extras | none | `test_the_installers_own_routes_answer_nobody_else` |
 | `GET /api/v1/support-window/technical` | checks (allow-list `support_technical.CHECKS`), recorders, cameras (state only); every text through the log export's redaction | `support.technical.viewed`, at most once per 10 min | `test_the_technical_data_has_no_people_addresses_or_meta`, `test_the_installers_own_routes_answer_nobody_else` |
 | `POST /api/v1/support-window/technical/check` | the same after the health screen's own read-only probes | `support.technical.checked` | `test_check_again_cannot_flood_the_devices` (429 within 10 s), `test_the_installers_own_routes_answer_nobody_else` |
-| `POST /api/v1/support-window/diagnostics` | the redacted log export (24 h) | `support.diagnostics.downloaded` (records, redactions) | `test_the_diagnostics_file_only_when_the_manager_allowed_it` (gate refusal; and the handler's own audited second refusal when the gate's list is widened on purpose) |
+| `POST /api/v1/support-window/diagnostics` | the redacted log export (24 h) with the allow-listed health checks only and a second redaction on top (host, user and people's names; `support_technical.diagnostics`); one file a minute, made outside the write lock | `support.diagnostics.downloaded` (records, redactions); a try within the minute: 429 and a denied row of the same action (reason `rate_limited`), at most one a minute | `test_the_diagnostics_file_only_when_the_manager_allowed_it` (gate refusal; and the handler's own audited second refusal when the gate's list is widened on purpose), `test_the_diagnostics_file_is_made_once_a_minute_and_outside_the_write_lock`, `test_the_diagnostics_file_holds_only_the_allowed_checks_and_no_names_or_hosts` |
 | `POST /api/v1/support-window/finish` | ends the window now (the one change its installer can make) | `support.window.ended` reason `installer` | `test_the_installer_may_finish_early_and_only_that` |
 
 Shared routes the gate lets the installer reach (`support_windows.ALLOWED`, exact method + route, no prefix): `GET /me` (own data and
@@ -179,18 +217,22 @@ missing by the real-backend walk, `test_the_live_picture_may_ask_whether_the_vid
 ### B. The gate (how everything else is refused)
 
 - Where: `services/local_identity.remote_principal` and `remote_principal_ws` - the only places a product session becomes a
-  principal - call `support_windows.check` for a session whose user is a support user. `auth.shared_steps` calls
-  `support_windows.enforce` once more for any other way in (none exists: no token, passkey, device key or push registration can be
-  made inside a window).
+  principal - call `support_windows.check` for a session whose user is a support user. The same judgement runs once more for any other
+  way in (none exists: no token, passkey, device key or push registration can be made inside a window): `support_windows.enforce` in
+  `auth.shared_steps` for every HTTP request, and in `routers/media._principal_for_ws` for every socket (`socket=True`), whatever kind
+  of session it came with (`test_a_second_judgement_on_every_way_in_http_and_sockets`).
 - What: the window's row is read on every request and socket (no cache). Ended or over: 403 `support_window_closed`. Not on the list:
   403 `support_window_scope`, audited `support.window.refused` (reason `scope`, the first path segment only, the method, the request id),
-  at most once per 5 min per user and area so a script cannot flood the log. The list says what is allowed, so a route added later is
-  refused until somebody adds it on purpose.
+  at most once per 5 min per user and area so a script cannot flood the log. At most 60 (user, area) entries are held per process; when
+  they are full and none is older than 5 minutes, the row is written under the fixed area `many` (once per 5 min per user) instead of
+  being dropped. Every refusal is counted in memory per window, and the `support.window.ended` row carries the total
+  (`refusals_total`, since the product last started). The list says what is allowed, so a route added later is refused until somebody
+  adds it on purpose.
 - Proven by: `test_every_http_route_outside_the_scope_is_refused` (every route-method of the product, more than 1400, against an
   installer holding both extras), `test_every_socket_outside_the_scope_is_refused`, `test_path_tricks_do_not_widen_the_scope`,
   `test_the_installer_cannot_extend_widen_or_make_anything_that_outlives_the_window`, `test_an_unreadable_table_refuses` (database error =
   refused), `test_everything_is_in_the_audit_log_under_the_installers_name_and_the_manager_sees_a_summary` (one row for five refusals,
-  its request id and details).
+  its request id and details), `test_a_refusal_is_written_down_also_when_the_area_table_is_full_and_the_end_counts_them_all`.
 
 ### C. Roles: nobody gains, the installer gains nothing else
 
@@ -221,19 +263,30 @@ missing by the real-backend walk, `test_the_live_picture_may_ask_whether_the_vid
   writes the end: the user is marked deleted (its name stays for the audit log), sessions, links, codes, device tokens and push
   registrations end, bindings are revoked, the permission revision moves, sockets close, `support.window.ended` reason `time`
   (`test_the_worker_closes_it_and_leaves_nothing_behind`).
+- The time written for an end is the earlier of the planned end and the present moment as the window's counter knows it, so a clock set
+  forward or back does not move it. A close that started (manager, installer, sign-in off, restore) is seen closed in memory at once,
+  with its reason and actor; if its transaction fails, the closer writes it later as what it was
+  (`test_a_close_that_failed_is_written_later_with_its_own_reason_and_the_real_time`, `test_a_clock_set_forward_writes_the_real_moment_not_the_planned_end`).
 - Other ends: the manager (`end`), the installer (`finish`), the product's own sign-in switched off (reason `sign_in_off`;
   `test_turning_the_products_sign_in_off_ends_the_window` - switching it on again opens nothing).
 
 ### E. Restart, backup and restore
 
 - Restart: only the database survives; the counter is rebuilt from `ends_at` and `seen_at` (D). A window that ended while the product was
-  down is closed by the closer's first pass and refused by the gate before that.
+  down is closed by the closer's first pass and refused by the gate before that. Before that pass the closer closes every open window
+  whose `seen_at` is more than 15 minutes behind the wall clock, reason `startup` (`close_stale_at_start`;
+  `test_at_start_up_a_window_not_seen_for_a_long_time_is_closed`, `test_at_start_up_a_window_seen_a_short_while_ago_stays_open_and_the_closer_asks_first`).
+  A clock set back reads as "seen lately" and closes nothing there; it still gives no time back (D).
 - The product's backup: `support_windows` is in `NEVER_EXPORTED_TABLES`, and the window's user, its credentials, bindings and identity
   links are left out of the snapshot. A restore of users and roles (`project+access`) closes every open window (reason `restored`)
   (`test_a_support_window_never_travels_in_a_backup_and_a_restore_ends_the_open_one`).
-- **Known limit (accepted, documented):** a restore of the whole add-on from a platform backup taken while a window was open brings that
-  database back as it was, so the window is open again until its own end at the latest (the end itself is never later than the one set
-  when it opened). No row can know it was restored. The manager sees it on the card and in the corner mark and can end it with one button.
+- **Known limit (accepted, documented, narrowed):** a restore of the whole add-on from a platform backup taken while a window was open
+  brings that database back as it was. If the backup is older than about 15 minutes, the start-up check above closes the window (reason
+  `startup`); a backup taken within the last 15 minutes before it was restored brings the window back until its own end at the latest
+  (the end itself is never later than the one set when it opened). No row can know it was restored. The manager sees it on the card and
+  in the corner mark and can end it with one button.
+- Going back to an older version: older code does not know the table, so the window's user would stay without its end. The release note
+  says to end any open window first (section "Release notes"; the migration's header says the same).
 
 ### F. The client (what the screens never do)
 
@@ -246,13 +299,19 @@ missing by the real-backend walk, `test_the_live_picture_may_ask_whether_the_vid
 
 ### G. What the reviewer should still look at first
 
-- `services/support_windows.py`: `check`, `ALLOWED`, `_left`/`_counter`, `close`, `worker_loop`, `own_row`.
+- `services/support_windows.py`: `check`, `ALLOWED`, `_left`/`_counter`, `_refusal_due`, `close` (`_close_in_memory`, `_now_for`),
+  `close_stale_at_start`, `worker_loop`, `own_row`, `enforce`.
 - `services/local_identity.py`: `remote_principal`, `remote_principal_ws`, `create_session`, `issue_link`, `use_link`, `sign_in`,
   `second_factor_step`.
 - `rbac.py`: `INTERNAL_ROLES`, `_active_bindings` -> `only_own_bindings`.
-- `routers/media.py` `live_ws` with `guard_lease`; `services/support_technical.py` (what leaves the system); `services/backup.py`.
+- `routers/media.py` `live_ws` with `guard_lease`, and `_principal_for_ws._touch` (the sockets' second judgement);
+  `services/support_technical.py` (what leaves the system: `build` for the page, `diagnostics` and `EXTRA_RULES` for the file);
+  `services/backup.py`.
 - Not audited on purpose: a request refused as `support_window_closed` (the window's end has its own row; after the end the user no
-  longer has a session), and the gate's repeated refusals of the same area within 5 minutes.
+  longer has a session), and the gate's repeated refusals of the same area within 5 minutes (counted in `refusals_total`).
+- What the file's redaction does not cover: a name the product does not hold, written as free text without a key (`user=`, `name=` ...),
+  and a host name written with no scheme, no key and no known suffix. The card says so in short.
+- Not changed in this row (later questions, no finding above): the live picture is every camera (open question 10).
 
 ## 1. How it works today (what was read)
 
@@ -285,8 +344,9 @@ missing by the real-backend walk, `test_the_live_picture_may_ask_whether_the_vid
    it ended, and the summary.
 2. One temporary user per window, created with the window and closed with it. Its name is the installer's name as the manager typed it, so
    the audit rows and the summary belong to this window and to nobody else.
-3. Two internal roles (`support_window`, `support_window_live`). They are not in `roles.json`, so no picker, no custom role and no general
-   grant route can hand them out, and they count only for the user of an open window.
+3. One internal role (`support_window_live`, only with the live picture: `video.live`). It is not in `roles.json`, so no picker, no
+   custom role and no general grant route can hand it out, and it counts only for the user of an open window that has the live picture
+   ticked. Without the live picture the user holds no binding at all.
 4. The gate: for the user of a support window everything is refused except a short fixed list (its own page, its own data, signing out).
    Anything added to the product later is refused by default, because the list says what is allowed and not what is forbidden.
 5. The installer's page and its data: health checks, recorders, cameras (state only), video service, storage, versions; a "check again"
@@ -316,7 +376,7 @@ missing by the real-backend walk, `test_the_live_picture_may_ask_whether_the_vid
 | A backup taken while a window was open is restored later | a restore closes every open window; without an open window the user has no permission at all |
 | The worker does not run | nothing depends on it for the refusal: every request reads the window itself |
 | The database cannot be read | refused |
-| The diagnostics file carries something private | the existing redacted log bundle, unchanged; off until the manager ticks it |
+| The diagnostics file carries something private | off until the manager ticks it; the existing redacted log export with the allow-listed health checks only, plus a second redaction for host, user and people's names; one file a minute, made outside the write lock. Not covered: a name the product does not hold written as free text without a key, a host name with no scheme, key or known suffix (said on the card) |
 | Two managers open at the same moment | one open window, enforced by a unique index |
 
 ## 6. Open questions (the recommendation is what gets built)
@@ -333,10 +393,22 @@ missing by the real-backend walk, `test_the_live_picture_may_ask_whether_the_vid
    it (the remote channel reads it in `arx/boot.ts` after the sign-in anyway); the lead should know because every row's remote start-up passes there.
 9. Migration numbering: 0241 is used on a branch where 0240 (ALARM-STATS) is not yet merged. Recommendation: merge in number order on the
    train (0240 before 0241); the contiguity checks pass only there.
+10. The live picture is every camera (with sound where the camera sends it); a site cannot keep one camera from the installer. A camera
+    pick list when opening the window? Recommendation: not in this version - the card says it plainly now; a pick list is a product
+    question for a later version.
+11. The start-up check closes a window not seen for 15 minutes. Recommendation: 15 minutes (a normal restart or update takes far less; a
+    longer stop or an old whole-add-on backup closes it, fail closed).
+
+## Release notes (for the release that ships it)
+
+- EN: Before going back to an older version, end any open support window (the "End now" button on the support window card): an older
+  version does not know support windows and would keep the installer's user without its end.
+- HE: לפני חזרה לגרסה קודמת יש לסיים כל חלון תמיכה פתוח (הכפתור "סיום עכשיו" בכרטיס חלון התמיכה): גרסה קודמת אינה מכירה חלונות תמיכה
+  ותשאיר את משתמש המתקין בלי מועד סיום.
 
 ## 7. Tests
 
-- Server: `smplwise_vms/backend/tests/test_support_window_2670.py` (40 tests; every refusal of the security model has its test, see the
+- Server: `smplwise_vms/backend/tests/test_support_window_2670.py` (49 tests; every refusal of the security model has its test, see the
   table above). Neighbouring files run with it on the runner (results in "State and next step").
 - Front end: `frontend/tests/unit-support-window-2670.spec.ts` (unit), `frontend/tests/evidence-support-window-2670.spec.ts` (mocked backend,
   desktop / tablet / phone, pictures), `frontend/tests/pixel-support-window-2670.spec.ts` (`pixel-stable`, Linux baselines from the runner),
