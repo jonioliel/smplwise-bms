@@ -17,7 +17,19 @@ from typing import Any
 MASK = "***"
 DOTS = "····"
 
-_USERINFO_PAIR_RE = re.compile(r"://[^/@\s]+:[^/@\s]+@")
+
+def url_userinfo_re(stop: str = "", *, pair: bool = False) -> str:
+    """CLEAN-TEXT-2660: the ONE rule for the user part of a URL, as regex text to put after the caller's `scheme://`: the user part
+    and its "@", running to the LAST "@" before the path ("/") or a white space - a password or a user name may itself hold an "@"
+    (stopping at the first one left the rest of the password in the text). `stop`: the characters that also end a URL in the
+    caller's text (quotes in JSON or a log line, angle brackets in markup). `pair`: only a user part that holds a ":" (a user and a
+    password, either may be empty); a bare user is then left as it is. Linear: no nested repetition."""
+    s = re.escape(stop)
+    any_char = rf"[^/\s{s}]"
+    return rf"[^/\s:{s}]*:{any_char}*@" if pair else rf"{any_char}+@"
+
+
+_USERINFO_PAIR_RE = re.compile("://" + url_userinfo_re(pair=True))
 _SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]{0,15})://")
 _AUTHORITY_RE = re.compile(r"://[^/\s]*")
 _SK_RE = re.compile(r"sk-[A-Za-z0-9_\-]{6,}")
@@ -27,8 +39,8 @@ _BEARER_RE = re.compile(r"(?i)(bearer\s+)[^\s\"',]+")
 # ---------------------------------------------------------------- credentials in URLs
 
 def url_userinfo(url: str) -> str:
-    """rtsp://user:pass@host -> rtsp://***@host, for every such pair in the text (logs and audit details). A bare user without
-    a password is left as it is."""
+    """rtsp://user:pass@host -> rtsp://***@host, for every such pair in the text (logs and audit details); the user part runs to the
+    last "@" before the path (`url_userinfo_re`). A bare user without a password is left as it is."""
     return _USERINFO_PAIR_RE.sub("://***@", url)
 
 

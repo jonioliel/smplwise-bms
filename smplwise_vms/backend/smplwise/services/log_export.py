@@ -28,6 +28,7 @@ from typing import Any
 
 from .. import __version__, correlation_id
 from ..test_reset import register_reset
+from .redact import url_userinfo_re
 
 FORMAT = "arx.logs/1"
 MAX_RECORDS = 2000
@@ -43,6 +44,9 @@ _SECRET_KEYS = (r"pass(?:word|wd)?|pwd|secret|token|api[_-]?key|apikey|access[_-
                 r"session(?:[_-]?id)?|signature|hmac|credentials?|bearer")  # also with a prefix: access_token, x-api-key
 _SECRET_WORDS = r"pin|sid|sig|otp|totp|code_verifier"  # whole words only (spin, considering and opt-in stay)
 _SERIAL_KEYS = r"serial(?:[_ -]?(?:number|no|num))?|serialnumber|sn"
+# CLEAN-TEXT-2660: a secret value - quoted (escaped quotes inside it are part of it; an unclosed quote takes the rest of its line;
+# the plain quoted forms stay as a fallback for a value ending in a lone backslash) or bare.
+_SECRET_VALUE = (r"(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\"[^\"]*\"|'[^']*'|\"[^\"\n]*|'[^'\n]*|[^\s,;&'\"}\]]+)")
 SERIAL_MIN = 16
 
 
@@ -65,14 +69,16 @@ Replacement = str | Callable[[re.Match[str]], str | None]
 RULES: tuple[tuple[str, re.Pattern[str], Replacement], ...] = (
     # an embedded image (a frame or a snapshot as a data URL): the whole payload
     ("image", re.compile(r"data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+", re.I), "<image>"),
-    # credentials inside a URL: rtsp://user:pass@host, http://user@host
-    ("url_credentials", re.compile(r"\b([a-z][a-z0-9+.-]*://)[^/\s:@'\"<>]+(?::[^/\s@'\"<>]*)?@", re.I), r"\1<credentials>@"),
+    # credentials inside a URL: rtsp://user:pass@host, http://user@host. The user part runs to the LAST "@" before the path (a "/"),
+    # a space, a quote or an angle bracket (redact.url_userinfo_re, CLEAN-TEXT-2660); the host after it stays.
+    ("url_credentials", re.compile(r"\b([a-z][a-z0-9+.-]*://)" + url_userinfo_re("'\"<>"), re.I), r"\1<credentials>@"),
     # Authorization: Bearer / Basic / Digest <value>
     ("auth_header", re.compile(r"\b(bearer|basic|digest)\s+[A-Za-z0-9._~+/=-]{8,}", re.I), r"\1 <token>"),
     # a JSON Web Token anywhere (Home Assistant long-lived tokens are JWTs)
     ("jwt", re.compile(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*"), "<token>"),
-    # key=value, key: value, "key": "value", ?key=value& for a secret-looking key (the key stays, the value goes)
-    ("secret_value", re.compile(r"(?i)([\"']?\b(?:[\w-]*(?:" + _SECRET_KEYS + r")|" + _SECRET_WORDS + r")\b[\"']?\s*[:=]\s*)(?:\"[^\"]*\"|'[^']*'|[^\s,;&'\"}\]]+)"),
+    # key=value, key: value, "key": "value", ?key=value& for a secret-looking key (the key stays, the value goes). A quoted value
+    # runs to its closing quote past escaped quotes (\" in JSON, \' in a repr); one cut short goes to the end of its line.
+    ("secret_value", re.compile(r"(?i)([\"']?\b(?:[\w-]*(?:" + _SECRET_KEYS + r")|" + _SECRET_WORDS + r")\b[\"']?\s*[:=]\s*)" + _SECRET_VALUE),
      r"\1<redacted>"),
     ("serial_value", re.compile(r"(?i)([\"']?\b(?:" + _SERIAL_KEYS + r")\b[\"']?\s*[:=]\s*)(?:\"[^\"]*\"|'[^']*'|[^\s,;&'\"}\]<]+)"),
      r"\1<serial>"),
