@@ -19,6 +19,15 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 type GltfReport = { issues: { numErrors: number; numWarnings: number; messages: { code: string; message: string; severity: number; pointer?: string }[] }; info?: { extensionsUsed?: string[]; extensionsRequired?: string[] } };
 const gltfValidator = createRequire(import.meta.url)('gltf-validator') as { validateString: (json: string, opts?: Record<string, unknown>) => Promise<GltfReport> };
 const FIXTURE = path.resolve(HERE, '..', '..', 'smplwise_vms', 'backend', 'tests', 'fixtures', 'plan_detect', 'apartment.png');
+/** DEVICES-LIVE-REDS-2670: the frame budgets of the performance test and the level-2 default are a GPU's (CR-006 §7c measured them on the
+ * workstation's GPU); headless Chrome draws WebGL with SwiftShader (on the CPU) unless told otherwise. SW_PERF_GPU=1 starts Chrome on the
+ * machine's GPU with the look-dev switches of evidence-plan-studio-6 (SW_PERF_GPU_ARGS overrides them). The renderer is reported. */
+const GPU_ARGS = process.env.SW_PERF_GPU_ARGS
+  ? process.env.SW_PERF_GPU_ARGS.split(/\s+/).filter(Boolean)
+  : [process.platform === 'win32' ? '--use-angle=d3d11' : '--use-angle=vulkan', '--enable-gpu', '--ignore-gpu-blocklist'];
+if (process.env.SW_PERF_GPU === '1') test.use({ launchOptions: { args: GPU_ARGS } });
+type GlInfo = { vendor: string; renderer: string };
+const glOf = (el: Locator): Promise<GlInfo> => el.evaluate((n) => (n as unknown as { view: { rendererInfo: () => GlInfo } }).view.rendererInfo());
 export const HOST = 'explore-floor-map';
 export const ENTITIES = { lamp: 'light.p4_lamp', lock: 'lock.p4_door', sw: 'switch.p4_k' };
 export const ids = { site: '', building: '', floor: '', version: '', camera: '', camAnchor: '', lockAnchor: '', lampAnchor: '', floor2: '' };
@@ -249,7 +258,11 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     const vh2d = page.viewportSize()!.height;
     let empty: { x: number; y: number } | null = null;
     const covered: string[] = [];
-    for (const q of [[0.95, 0.75], [0.95, 0.9], [0.95, 0.6], [0.95, 0.45], [0.95, 0.3], [0.95, 0.15]] as [number, number][]) {
+    // DEVICES-LIVE-REDS-2670: on the 1024 px tablet the camera's card stands over the whole right edge (its meta list, its offline tile and
+    // its notes were the topmost elements at all six points there), so the left edge and the top edge are tried after it - the same rule
+    // (the plan itself must be the topmost element), more places to find it
+    const spots: [number, number][] = [[0.95, 0.75], [0.95, 0.9], [0.95, 0.6], [0.95, 0.45], [0.95, 0.3], [0.95, 0.15], [0.04, 0.75], [0.04, 0.9], [0.04, 0.6], [0.04, 0.45], [0.04, 0.3], [0.04, 0.15], [0.3, 0.04], [0.75, 0.04]];
+    for (const q of spots) {
       const s = await canvas2d.evaluate((n, p) => (n as unknown as { toScreen: (a: number, b: number) => { x: number; y: number } }).toScreen(p[0], p[1]), q);
       const at = { x: box2d.x + s.x, y: box2d.y + s.y };
       const top = await page.evaluate(({ x, y }) => {
@@ -263,7 +276,7 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
         const onMap = !!e && root instanceof ShadowRoot && root.host.localName === 'sw-plan-canvas' && !e.closest('g.marker, g.zone');
         return onMap ? '' : (e?.closest('[class]')?.getAttribute('class') ?? e?.localName ?? 'nothing');
       }, at);
-      if (top === '' && at.y > 0 && at.y < vh2d) {
+      if (top === '' && at.y > 0 && at.y < vh2d && at.x > 0 && at.x < page.viewportSize()!.width) {
         empty = at;
         break;
       }
@@ -369,8 +382,35 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     await expect(el).toHaveAttribute('data-selected', ids.lockAnchor);
     expect(await page.evaluate(() => (window as unknown as { __sel: unknown[] }).__sel)).toEqual([{ id: 'dr', kind: 'opening' }]);
     await expect(host.locator('sw-drawer[open]')).toBeAttached();
-    // a wall is a stray click: the lock stays selected
-    const wallAt = await partScreen(page, HOST, 'wall:w#0');
+    // a wall is a stray click: the lock stays selected. DEVICES-LIVE-REDS-2670: on the 1024 px tablet the west wall's middle lies under
+    // something drawn over the 3D (the click selected nothing at all), so the point is the first one along the wall - its middle first -
+    // whose topmost element is the 3D view's own canvas (not a pill, the room's pill of PLAN3D-R28-UI-2433, the card or a tool)
+    d = await describe3d(page, HOST);
+    const wallAt = await (async () => {
+      const w = part('wall:w#0').position;
+      const zN = part('wall:n#0').position[2]; // the west wall runs from the north wall (plan y 0.1) to the south wall (plan y 0.6)
+      const zS = part('wall:s#0').position[2];
+      const box3d = (await el.boundingBox())!;
+      const seen: string[] = [];
+      for (const t of [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9]) {
+        const s = await el.evaluate((node, p) => (node as unknown as { toScreen: (q: [number, number, number]) => { x: number; y: number } | null }).toScreen(p), [w[0], w[1], zN + t * (zS - zN)] as [number, number, number]);
+        if (!s) continue;
+        const at = { x: box3d.x + s.x, y: box3d.y + s.y };
+        const top = await page.evaluate(({ x, y }) => {
+          let e: Element | null = document.elementFromPoint(x, y);
+          while (e?.shadowRoot) {
+            const inner = e.shadowRoot.elementFromPoint(x, y);
+            if (!inner || inner === e) break;
+            e = inner;
+          }
+          const root = e?.getRootNode();
+          return e?.localName === 'canvas' && root instanceof ShadowRoot && root.host.localName === 'sw-plan-3d' ? '' : (e?.closest('[class]')?.getAttribute('class') ?? e?.localName ?? 'nothing');
+        }, at);
+        if (top === '') return at;
+        seen.push(`${t}: ${top}`);
+      }
+      throw new Error(`every point of the west wall lies under something drawn over the 3D (${seen.join('; ')})`);
+    })();
     await page.mouse.click(wallAt.x, wallAt.y);
     await expect.poll(() => page.evaluate(() => (window as unknown as { __sel: { kind: string }[] }).__sel.length)).toBe(2);
     expect(await page.evaluate(() => (window as unknown as { __sel: { kind: string }[] }).__sel[1].kind)).toBe('wall');
@@ -533,7 +573,9 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
 
   test('building page: the floor list shows a true isometric of the published walls', async ({ page }) => {
     const reads: string[] = []; // the page reads the PUBLISHED structure, once per version (cached across renders)
-    page.on('request', (r) => { if (r.url().includes('/geometry')) reads.push(r.url()); });
+    // DEVICES-LIVE-REDS-2670: only the API's reads - since PERF-HOME-DEVICES-2342 (3b999334a, 01.11) the screens are lazy chunks and the
+    // build's shared chunk of src/api/geometry.ts is fetched as /assets/geometry-<hash>.js, which is code, not a read of the structure
+    page.on('request', (r) => { if (/\/api\/v1\/.*\/geometry/.test(new URL(r.url()).pathname)) reads.push(r.url()); });
     await page.goto(`/?design=a#/explore/buildings/${ids.building}/floors`);
     const iso = page.locator(`explore-floors sw-floor-iso[data-floor-iso="${ids.floor}"]`);
     await expect(iso).toHaveAttribute('data-iso', 'real', { timeout: 30000 });
@@ -654,7 +696,10 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     await el.locator('[data-preset-top]').click();
     await expect(el).toHaveAttribute('data-preset', 'top');
   });
-  test('the anchor panel edits the mount height and the tilt; the bundle and the 3D take them', async ({ page }) => {
+  test('the anchor panel edits the mount height and the tilt; the bundle and the 3D take them', async ({ page }, info) => {
+    // DEVICES-LIVE-REDS-2670: the plan editor is not offered on a phone (owner 30.09, acc45bd68 - after this spec; the phone gets "חזרה
+    // למפת הקומה" at #/explore/floors/<id>/edit, evidence-mobile-structure). The anchor panel is the editor's: tablet and desktop.
+    test.skip(info.project.name === 'mobile', 'the plan editor (and its anchor panel) is not offered on a phone');
     test.setTimeout(120_000);
     const ed = 'explore-plan-editor';
     await page.goto(`/?design=a#/explore/floors/${ids.floor}/edit`);
@@ -780,6 +825,8 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     await page.goto('about:blank');
     await page.goto(`/?design=a#/explore/floors/${ids.floor}`);
     await open3d('sample');
+    const gl = await glOf(page.locator(`${HOST} sw-plan-3d[data-floor-3d]`)); // DEVICES-LIVE-REDS-2670: which renderer drew the numbers below
+    report(`PERF renderer ${gl.vendor} | ${gl.renderer}`);
     const small = await measure('sample');
     expect(small.fps).toBeGreaterThanOrEqual(20);
     await page.goto('about:blank');
@@ -853,7 +900,8 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     // both are reported; on the workstation's GPU level 2 is expected to stay
     await expect.poll(async () => (await el.getAttribute('data-probe-fps')) !== null || (await el.getAttribute('data-quality')) === '1', { timeout: 20000 }).toBe(true);
     const quality = await el.getAttribute('data-quality');
-    report(`PERF quality-2 probe fps=${await el.getAttribute('data-probe-fps')} level=${quality} fallback=${await el.locator('[data-3d-fallback]').count()}`);
+    const gl = await glOf(el); // DEVICES-LIVE-REDS-2670: which renderer the probe measured
+    report(`PERF quality-2 probe fps=${await el.getAttribute('data-probe-fps')} level=${quality} fallback=${await el.locator('[data-3d-fallback]').count()} renderer=${gl.renderer}`);
     expect(quality).toBe('2');
     const l2 = await el.evaluate((n) => { const e = n as unknown as Q; return { ortho: !!e.view.camera.isOrthographicCamera, shadows: e.view.renderer.shadowMap.enabled, cut: e.view.cutawayNow(), q: e.view.getQuality() }; });
     expect(l2).toMatchObject({ ortho: true, shadows: true, q: 2 });
@@ -978,8 +1026,11 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
       expect(part(`room:${zone.id}#presence-ring`)).toMatchObject({ kind: 'tint', color: 'map-presence' }); // lit: the ring, not the plate
       expect(part(`room:${zone.id}#presence-ring`)!.opacity).toBeGreaterThan(0);
       expect(part(`room:${zone.id}#presence`)).toBeUndefined();
-      expect(part(`room:${zone.id}#temp`)).toMatchObject({ kind: 'chip' });
-      await expect(el.locator(`[data-3d-chip="${zone.id}"]`)).toHaveText('21.5°');
+      // DEVICES-LIVE-REDS-2670: since PLAN3D-R28-UI-2433 (e5eadbfaa, 11.11, round 28) one pill per room carries the room's name and its
+      // temperature - the host drops the `#temp` chip part from the description it hands in (room-pills.ts groupDescription). The reading
+      // is the pill's: the element's pill for this room holds it, and the pill drawn while the room's level is in focus says it
+      expect(part(`room:${zone.id}#temp`)).toBeUndefined();
+      expect((await el.evaluate((n) => (n as unknown as { roomPills: { id: string; temp: number | null }[] }).roomPills)).find((p) => p.id === zone.id)).toMatchObject({ temp: 21.5 });
       expect(d.parts.filter((p) => p.id.startsWith('open:dr#')).map((p) => p.id)).toEqual(['open:dr#head', 'open:dr#j0', 'open:dr#j1']);
       expect(d.parts.some((p) => p.id.startsWith('open:wn#'))).toBe(false);
       const thumbs = el.locator('[data-3d-thumb]');
@@ -992,6 +1043,13 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
       await expect(el.locator('[data-3d-dots="L1"]')).toHaveCount(0);
       await page.waitForTimeout(600);
       await el.screenshot({ path: path.join(shots, 'plan-3d-state-layer.png') });
+      // (DEVICES-LIVE-REDS-2670) the room's pill says its reading once its level is in focus - with every level on screen the level tags
+      // speak and the pills are not drawn (pillsHidden); the strip's first thumbnail focuses L0, again = every level
+      await thumbs.nth(0).click();
+      await expect(host.locator('[data-level-chip="L0"]')).toHaveAttribute('selected', '');
+      await expect(el.locator(`[data-room-pill="${zone.id}"]`)).toHaveAttribute('aria-label', /21\.5°/, { timeout: 15000 });
+      await thumbs.nth(0).click();
+      await expect(host.locator('[data-level-chip="all"]')).toHaveAttribute('selected', '');
       // a level switch keeps the all-levels scene and the thumbnails (the strip is keyed without the level filter)
       const before = await el.evaluate((n) => { const e = n as unknown as Q; (e.thumbnailScene as { __mark?: string }).__mark = 'kept'; return e.thumbnailCount; });
       await thumbs.nth(1).click();
