@@ -220,7 +220,10 @@ def building_pdf(request: Request, month: str | None = Query(None, max_length=7)
         status = 422 if e.code in ("pdf_page_limit", "pdf_too_large") else 503
         raise ApiError(status, e.code, "לא ניתן להפיק את הדוח כרגע." if status == 503 else "הדוח גדול מדי; יש לצמצם את הסעיפים.",
                        details={"message_en": "The report cannot be produced now." if status == 503 else "The report is too large; choose fewer sections."}) from None
-    hidden = ((model["data"].get("recording") or {}).get("totals") or {}).get("hidden") or 0  # REPORTS-SCOPE-2660: how many, never which
+    # REPORTS-SCOPE-2660: how many, never which; REPORT-MORE-2670: the most any camera-naming section left out
+    data = model["data"]
+    hidden = max(((data.get("recording") or {}).get("totals") or {}).get("hidden") or 0, (data.get("uptime") or {}).get("hidden") or 0,
+                 (data.get("cameras") or {}).get("hidden") or 0)
     audit(conn, actor=principal, action="reports.building.pdf", decision="allowed", resource_type="building_report", resource_id=model["month"],
           details={"sections": model["sections"], "omitted": [o["section"] for o in model["omitted"]], "digest": model["digest"][:16], "lang": model["lang"],
                    **({"hidden_cameras": hidden} if hidden else {})})

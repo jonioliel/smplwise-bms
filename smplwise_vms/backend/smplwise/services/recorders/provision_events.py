@@ -507,9 +507,16 @@ def run_loop(listener: "AlertStreamListener", *, adapter: ProvisionIsrAdapter | 
 
 
 def _reset_for_tests() -> None:
-    """Test seam: puts the module-level tables back to what a freshly started process has (smplwise.test_reset; product code never calls it)."""
-    _RECEIVERS.clear()
-    _SINKS.clear()
+    """Test seam: puts the module-level tables back to what a freshly started process has (smplwise.test_reset; product code never calls it).
+    REPORT-MORE-2670: and the push listener - a test whose recorder is a Provision-ISR one starts it (`_register_push`), and it stayed
+    listening into the next tests (test_singletons_registered.py then found a live `_PUSH`)."""
+    global _PUSH
+    with _PUSH_LOCK:
+        if _PUSH is not None:
+            _PUSH.stop()
+        _PUSH = None
+        _RECEIVERS.clear()
+        _SINKS.clear()
 
 
-register_reset(__name__, ("_RECEIVERS", "_SINKS"), _reset_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)
+register_reset(__name__, ("_RECEIVERS", "_SINKS", "_PUSH"), _reset_for_tests)  # CR-SINGLETON-RESETS-2460: module-level tables (tests/test_singletons_registered.py)

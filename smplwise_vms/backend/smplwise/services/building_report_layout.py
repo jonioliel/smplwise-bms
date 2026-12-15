@@ -272,6 +272,8 @@ def body_of(s: str, d: dict[str, Any], lang: str) -> str:
         return out
     if s == "uptime":
         out = (f'<p class="sub" data-measured="partial">{_t(extra.measured_note(d, lang))}</p>' if d.get("measured_from") else "")  # review 3
+        if extra.hidden_note(d, lang):  # REPORT-MORE-2670: cameras a deny takes away - how many, never which
+            out += f'<p class="sub" data-hidden>{E(extra.hidden_note(d, lang))}</p>'
         out += _kpis([(L["up_avg"], extra.pct_text(d["avg_pct"])), (L["up_full"], f'{d["full"]} / {d["cameras"]}'),
                       (L["up_outages"], extra._num(d["outages"])), (L["up_down_all"], br.dur_text(d["down_min"], lang))])
         if extra.all_up(d):  # review F4: no outage in the month, not a percentage rounded to 100
@@ -288,8 +290,9 @@ def body_of(s: str, d: dict[str, Any], lang: str) -> str:
                   E(br.dur_text(r["down_min"], lang))] for r in d["recorders"]])
         old = extra.old_note(d, lang)  # review R1-1: rows of before 2.64.1 left out for the cameras this month
         return out + f'<p class="note">{E(extra.up_note(d, lang))}</p>' + (f'<p class="note" data-up-old>{E(old)}</p>' if old else "")
-    if s == "cameras" and not d["events"]:
-        return f'<p class="lede ok">{E(L["no_camera_faults"])}</p>'
+    if s == "cameras" and not d["events"]:  # REPORT-MORE-2670: with cameras not shown, of the cameras shown
+        return ((f'<p class="sub" data-hidden>{E(extra.hidden_note(d, lang))}</p>' if d.get("hidden") else "")
+                + f'<p class="lede ok">{E(L["no_camera_faults_shown" if d.get("hidden") else "no_camera_faults"])}</p>')
     if s == "temperature" and not d["alarms"] and not d["out_min"]:
         return f'<p class="lede ok">{E(L["temp_all_fine"])}</p>' + br.section_html(s, d, lang)
     return br.section_html(s, d, lang)
