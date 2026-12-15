@@ -377,6 +377,8 @@ ALLOWED_REFERENCES: dict[str, str] = {
     "rbac.admin_count": "counts the administrators (the last-administrator guard)",
     "routers.plan_view._payload": "view: what the answer shows a configurer",
     "routers.device_layouts._record": "view: who saved a layout is shown to configurers",
+    "routers.tenants._may_read_settings": "view: who may open the Tenant Relations settings (TENANTS-CORE-2690); every change is decided by the route's require() calls",
+    "routers.tenants._settings_building_seen": "view: a building the caller may name in the Tenant Relations settings, else 404 (TENANTS-CORE-2690); the change is decided by require()",
     "routers.camera_image_health._answer": "view: the can_manage flag of the answer",
     "routers.recording_proof._rights": "view: the can_manage / can_certificate flags of the answer (RECORDING-PROOF-2640)",
     "routers.insights._settings_out": "view: the can_switch flag of the answer",
