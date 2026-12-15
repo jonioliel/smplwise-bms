@@ -1,24 +1,40 @@
 # WALL-FOLLOWUPS-2660 - follow-ups of the wall work: silent cameras, the alert tile, the rotation time, the banner, the kiosk header
 
-## State and next step (15.12 morning)
+## State and next step (15.12 afternoon)
 
 **Stands:** the five items of 14.12, plus findings 1-4 of the independent review of 15.12 (accepted by the owner), are built and pushed;
 origin/main (v2.64.1) is merged in (no conflict). Findings 5-8 are listed as later rows (section "Later rows from the review of 15.12").
-Finding 1 took the review's option (a), the cut time adds up; why: section 1.
+Finding 1 took the review's option (a), the cut time adds up; why: section 1. Every check of the review fixes has run on the runner and is
+green (section "Tests", "Runs of 15.12"); `frontend/src` is unchanged since `c2128924f` but for comments.
 
-**Run on 15.12:** PC: `unit-live-waits-2660` 11 passed; TypeScript (app, tests), ESLint of the two changed files, unused exports: clean;
-spec lint (new since v2.64.1, and the two touched specs): 0 findings. The old head's full unit lane (14.12, src as at `cf56d5bc7`): 6659 passed,
-34 skipped; its spec lint 0 findings; budget OK.
+**The two reds of the morning run, looked into in the afternoon (no product change):**
 
-**NOT_RUN on 15.12 (the runner's slot B was held by other rows' jobs the whole time):** the new browser cases red on the old src and green
-on the new one, the whole retry spec, the older wall / kiosk / player specs, the pixel specs on three projects, the full unit lane, the
-budget on the new build. The job is queued on the runner as ONE slot B job: `~/work/wf2660_job.sh` (worktree `~/work/pilot-WALL-FOLLOWUPS-2660`,
-results appended to `~/work/WALL-FOLLOWUPS-2660-result.txt` under "review fixes of 15.12", logs in `~/work/wf2660-out/`). It builds the old src
-(`d8d557db4`, tests only) and the new src (`c2128924f`); `frontend/src` after it differs in comments only.
+- The retry spec's case "the page seen again" failed on the kiosk wall on three projects (two of three waiting cameras asked again, the third
+  not within 3 s). **The test's moment, not the product.** The kiosk starts its tiles 0.4 s apart, so its silent cameras try 0.4 s apart too
+  (the camera wall starts them together); one try here is four sockets 0.32 s apart and ends 1.28 s after it began. The case waited for c2's
+  try (seen at the next look, up to 1 s later) and 2 s more: c4's try ends 2.08 s after c2's began, so the event could come while c4 was on
+  the last step of its own try. A camera that is being asked is not waiting: the product does not ask it a second time, its record is cleared,
+  and when that try ends it is asked again after 3 s (the first wait), not after its 5-minute wait. Proved on the runner with the event fired
+  in the page at the moment c4 opened the last socket of its try (diagnostic 3, section "Tests"): c2 and c3 waiting, c4 connecting with no
+  wait to end; c2 asked at +1 ms, c3 at +400 ms, c4 not during its try, its try ended at +320 ms and it was asked at +3320 ms - the morning's
+  numbers exactly. The case now waits until each of the three has tried and waits again (its long-wait key is back) before the event (`f57ab55ca`); the
+  assertions are unchanged (every waiting camera asked within 3 s, at least 0.35 s apart). Red on the src before the fix (both walls, none
+  asked), green on the head (75 of 75, three projects).
+- `evidence-plan-stills` failed in the player lane (6 of 6, `Failed to fetch dynamically imported module .../src/map/still-bake.ts`).
+  **Older than this row and not a fault:** the spec imports `/src` modules and says in its header that it is a dev-server spec; the release
+  gate puts every spec that imports `/src` in its dev-server phase (`scripts/gate/release_gate.py` `SRC_IMPORT`), where v2.64.1's gate
+  passed it (desktop). The morning job ran it on a built preview, which serves no `/src`. On a build of v2.64.1 in the same lane it fails
+  the same way; on this branch's dev server it passes (desktop 2, three projects 6). This row changes neither the spec, nor `src/map`, nor
+  the vite or Playwright configuration.
 
-**Next step:** read that result file. If the red run is red and every green run is green, fill the "Tests" table and the "Measured" row of
-the kiosk with two pages (the retry spec logs the sockets an hour), then remove the runner worktree (`rm` its `frontend/node_modules` link first)
-and `dist-old`/`dist-new`. Then merge the branch into the train of the version after the WisKey package.
+**Seen on the way, not changed:** the browser case of finding 1 ("a camera whose first picture comes after 10 s ...") passed on the src
+before the fix as well (seven missed visits, no long-wait key, it played). The only red for finding 1 is `unit-live-waits-2660`, and that file
+does not load on the old src at all (an export it imports, `WAKE_GAP_MS`, is missing there), so no case has shown finding 1's behaviour red.
+Why the old src passed the browser case was not looked into; it is green on the head.
+
+**Next step:** merge the branch into the train of the version after the WisKey package. The runner worktrees of this row are removed (logs
+stay in `~/work/wf2660-out/` and `~/work/wf2660d-out/`, results in `~/work/WALL-FOLLOWUPS-2660-result.txt`). A player or video lane must
+leave `evidence-plan-stills` out unless it runs on a dev server.
 
 Branch `pilot/WALL-FOLLOWUPS-2660` from `release/2641-all` (`7f07ba70e`), worktree `C:\cloude\wt-wallperf-2640`. Target: the version after
 the WisKey package, not 2.64.1. Follows docs/changes/WALL-PERF-2640.md and docs/changes/KIOSK-WALL-2641.md (its findings 1, 3, 5 and 6).
@@ -150,19 +166,21 @@ baselines; proposed as a row of its own.
 ## Measured: live sockets of one silent camera in an hour
 
 Built app, mocked API, fake media, the page's own clock; the base is `release/2641-all` at `7affcd666`. Each socket the server accepts is a live
-session with two audit rows.
+session with two audit rows. "This branch" is the src of the review fixes (`c2128924f`, the same at the head), measured on the runner on 15.12,
+the same numbers in both runs and on all three projects; in brackets the numbers of 14.12 (`cf56d5bc7`), where they differ.
 
 | Wall | What the camera does | Base | This branch |
 |---|---|---|---|
 | Kiosk wall, one page | the server says its stream failed | 0: never asked again, dead until a reload | 48 |
-| Kiosk wall, one page | it says nothing at all | 210 | 30-31 |
+| Kiosk wall, one page | it says nothing at all | 210 | 30 (30-31) |
 | Camera wall | the server says its stream failed | 0: never asked again | 48 |
-| Camera wall | it says nothing at all | 196 | 30-31 |
+| Camera wall | it says nothing at all | 196 | 30 (30-31) |
 | Kiosk wall, two pages of 15 s | the server says its stream failed | 480 | 46 |
-| Kiosk wall, two pages of 15 s | it says nothing at all | 240 | 22 |
+| Kiosk wall, two pages of 15 s | it says nothing at all | 240 | 29 (22) |
 
-A camera that came back without any sign was seen again after 22 to 25 s in the test case (five minutes at the latest by the rule), the other waiting
-camera within 1 s after it.
+The kiosk of two pages with a camera that says nothing asks it more often than on 14.12 because of review finding 1: a try that the turn cuts
+off no longer counts as a whole silent try, only its time does. A camera that came back without any sign was seen again after 25 s in the test
+case (22 to 25 s on 14.12; five minutes at the latest by the rule), the other waiting camera at the same look.
 
 ## Tests
 
@@ -170,7 +188,7 @@ New: `evidence-wall-retry-2660`, `evidence-kiosk-rotate-hint-2660`, `evidence-ba
 `layout-kiosk-health-pill-2660`, `unit-live-waits-2660`, `unit-wall-followups-2660`. The kiosk header's sizes are set in its spec, so it runs on the
 desktop project only.
 
-**Red first** (the same specs on a build of the base, PC, desktop):
+**Red first** (14.12, the five items: the same specs on a build of the base, PC, desktop):
 
 | Spec | On the base |
 |---|---|
@@ -178,7 +196,7 @@ desktop project only.
 | `evidence-banner-opaque-2660` + `layout-wall-alert-tile-2660` | 19 failed of 19 |
 | `layout-kiosk-health-pill-2660` (the sizes of item 5) | failed before the change of item 5 at every size whose result was read (13 of 16 cases) |
 
-**Green** (desktop, tablet and mobile unless it says otherwise; "skipped" are cases that set their own size or device and run on one project):
+**Green** (14.12, the five items; desktop, tablet and mobile unless it says otherwise; "skipped" are cases that set their own size or device and run on one project):
 
 | What | Where, at | Result |
 |---|---|---|
@@ -191,9 +209,33 @@ desktop project only.
 | TypeScript (app, tests), ESLint, design ratchet, unused exports, lazy tags, language split | PC, `cf56d5bc7` | clean, no count above the baseline |
 | Build and bundle budget | runner, build at `cf56d5bc7`; budget at `ac0a78702` | built; budget OK |
 | Full unit lane | runner, `ac0a78702` | 6659 passed, 34 skipped |
-| Full unit lane and spec lint on the head | - | NOT_RUN (queued on the runner when the work stopped) |
 
-`frontend/src` is the same at `cf56d5bc7` and at the head; the commits after it change the retry spec, its helper and this note.
+`frontend/src` was the same at `cf56d5bc7` and at `b5cdb0175`; the commits between them changed the retry spec, its helper and this note.
+
+**Runs of 15.12 (review findings 1-4, runner, slot B).** Morning (09:31-10:07, `~/work/wf2660_job.sh`): the tests' commit `d8d557db4` on the
+src before the fix (red) and the fix's src `c2128924f` (green). Afternoon (11:37-12:21, `~/work/wf2660d_job*.sh`): the head `93de45c55` (its
+src is `c2128924f`'s but for comments) with the retry spec of `f57ab55ca` (the same file, sha256 `8a60ca2f96204462...`; one change: the moment of "the page seen
+again", see "State"). Logs: `~/work/wf2660-out/`, `~/work/wf2660d-out/`. Three projects unless it says otherwise.
+
+| What | Src | Result |
+|---|---|---|
+| `unit-live-waits-2660` | `d8d557db4` | red: does not load (`WAKE_GAP_MS` is not exported there) |
+| The new retry cases (late first picture, seen again, 4503, remote channel), desktop | `d8d557db4` | 6 failed, 1 passed: the case of the late first picture passed on the old src too (seven missed visits, no long-wait key, it played), so finding 1's red is the unit case only |
+| TypeScript (app, tests), ESLint (`live-waits`, `sw-live-player`), unused exports, lazy tags, spec lint (7 specs new since v2.64.1; the 2 touched) | `c2128924f` | clean; 0 findings |
+| Build and bundle budget | `c2128924f` | built; budget OK (entry 650.8 KB gzip) |
+| `evidence-wall-retry-2660` | `c2128924f` | 72 passed, 3 failed: "the page seen again" on the kiosk wall, the test's moment (see "State") |
+| 27 specs of the two walls, the wall display and the kiosk (the new kiosk and alert-tile layout specs among them) | `c2128924f` | 388 passed, 632 skipped |
+| 22 specs of the player and the video | `c2128924f` | 255 passed, 318 skipped, 6 failed: all 6 in `evidence-plan-stills`, a dev-server spec run on a build (see "State") |
+| 6 pixel specs | `c2128924f` | 40 passed, 44 skipped |
+| Full unit lane | `c2128924f` | 6665 passed, 36 skipped |
+| Diagnostic 2 (throwaway spec): every waiting tile at the case's old moment, desktop | head | a try is 4 sockets 0.32 s apart (1.28 s); the kiosk's three cameras try 0.4 s apart, the camera wall's together; in this run the event came 0.14 s after c4's try ended, so it passed |
+| Diagnostic 3 (throwaway spec): the event fired in the page when c4 opens the last socket of its try, desktop | head | kiosk: c2 and c3 waiting, c4 connecting with no wait to end; asked again at +1 and +400 ms, c4 not during its try (ended +320 ms) and at +3320 ms. Camera wall: all three connecting; each asked again 3 s after its try ended |
+| "The page seen again" with the spec fix, desktop | `d8d557db4` | red: 2 failed (both walls, no camera asked again) |
+| `evidence-wall-retry-2660` with the spec fix | head | 75 passed; asked again on the kiosk wall after 0 / 398-399 / 798-799 ms, on the camera wall after 0 / 397-398 / 797-798 ms |
+| TypeScript (app, tests; tests again without the throwaway specs), ESLint (`live-waits`, `sw-live-player`; the spec files are outside ESLint's scope by its configuration), spec lint of the retry spec | head | clean; 0 findings |
+| `unit-live-waits-2660` + `unit-wall-followups-2660` | head | 15 passed |
+| `evidence-plan-stills` on the vite dev server | head | desktop 2 passed; three projects 6 passed |
+| `evidence-plan-stills` on a built preview of v2.64.1 (its own frontend and build) | `v2.64.1` | 2 failed (desktop), the same `Failed to fetch dynamically imported module .../src/map/still-bake.ts` |
 
 **What the runs found on the way.** The runner was loaded (a release gate beside it) and failed one and then four cases of the retry spec in two runs, in the test's own
 machinery: the page's clock ran minutes ahead of the mocked answers, so the client gave reads up and the kiosk took the server for lost; and the fake live
@@ -202,7 +244,8 @@ sockets went through Playwright and back, so a late message reached a closed one
 
 **Pixel baselines:** none needed a refresh; the 44 comparisons pass with the changes in.
 
-**NOT_RUN:** the release gate and the entry check (the lead's); the backend suite (no server change); anything on the lab or a site, a real recorder, a real
+**NOT_RUN:** the release gate and the entry check (the lead's); at the head of 15.12 afternoon, the wall, player and pixel lanes and the full
+unit lane (run in the morning on `c2128924f`; the head's src differs in comments only, and the afternoon changed the retry spec alone); the backend suite (no server change); anything on the lab or a site, a real recorder, a real
 wall tablet, the iOS and Android apps.
 
 Pictures, before and after: `docs/evidence/WALL-FOLLOWUPS-2660/`.
