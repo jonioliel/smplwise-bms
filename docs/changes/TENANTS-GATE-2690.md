@@ -6,8 +6,8 @@
 |---|---|
 | Branch | `pilot/TENANTS-GATE-2690`, from `pilot/TENANTS-WA-2690` at cede2ccaf (the WhatsApp interface, on CORE 71c9fabc4); the finished WhatsApp row (d3952757e) is merged in |
 | Design | `docs/security/TENANTS_RESIDENT_GATE.md` (the specification of this row) and `docs/changes/CR-TENANTS-2690.md` |
-| Status | **Built and reviewed.** Security review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_SECURITY_2026-12-15.md`): "merge after fixes" - H1, M1, M2, M3, L1-L4 and L6 (owner rule) are fixed, each with a test that was red first (see "Tests"); L5 and L7 are follow-ups (below), L8 belongs to row WA |
-| Next step | 1. rows PAGE / LINK / MSG / INBOX / PAY / PRIVACY / ANDROID plug in through the interfaces below; 2. CORE's settings page refuses reserved and clashing prefixes (merge notes); 3. the migration block joins main with its train |
+| Status | **Built, reviewed twice, second round of fixes in.** Security review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_SECURITY_2026-12-15.md`): H1, M1, M2, M3, L1-L4 and L6 (owner rule) fixed in round 1. Delta review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_DELTA_2026-12-15.md`): N1 and N2 (required before merge), N3, N4, N5, N6 and the health line of L4 fixed in round 2 (`fix/TENANTS-GATE-2690`), each with a test that was red first (see "Tests"). L5, L7 and L8 are follow-up tasks (below) |
+| Next step | 1. the lead's merge review; 2. delete every development or test-server database that ran an earlier 0251 (merge notes); 3. CORE: the save-time refusal of reserved / clashing prefixes (its fix row) and the browser-switch text (merge notes); 4. rows PAGE / LINK / MSG / INBOX / PAY / PRIVACY / ANDROID plug in through the interfaces below (merge notes for them); 5. the migration block joins main with its train |
 
 ## What changed
 
@@ -40,9 +40,12 @@
   hook (number changed / card removed ends the number's devices unless another live card still holds the number), the device counter
   for the card list, the number's caps and pause, retention (attempts 24 h, ended devices 30 days, request ids 24 h).
 * `services/tenants/gate_app.py`: the route family itself (an ASGI edge in front of a closed inner app): request hardening (headers
-  64 / 16 KiB, JSON 16 KiB, read deadline 10 s, idle 5 s, 12 in flight), the uniform 404 for anything not in the table (also any query
+  64 / 16 KiB, JSON 16 KiB, read deadlines, 12 requests processed at once), the uniform 404 for anything not in the table (also any query
   string), the limits, the session header, the cookie only on its two routes, the answers' headers (no CORS, no-store, the listener's
-  security headers), the page shell, the resident's own routes, and the interfaces for later rows (below).
+  security headers), the page shell, the resident's own routes, and the interfaces for later rows (below). After round 2 of the
+  review fixes: the limits (and the session check) come before the body is read; a JSON body has 3 s in all and 2 s without a byte, a
+  multipart body 10 s / 5 s; at most 16 bodies are read at once (two per network, one once half the pool is busy) and reading a body
+  holds none of the 12 processing slots.
 * `routers/tenants_devices.py` + `wire/tenants_gate.py` (+ the generated `frontend/src/api/generated/wire-tenants-gate.ts`): the
   operator's routes (below).
 * The listener: `services/tickets/public_runtime.py` runs it only with the add-on option `tickets_public` (security review L6, owner
@@ -59,17 +62,34 @@
 | **H1** approval mode bypassed through the device limit | `gate_pairing._complete`: whether the newcomer waits is decided from the number's phones as the transaction began, before any release; in approval mode a pairing never releases an active phone - at the limit only older phones that still wait are released (so at most Y wait); the limit over the active phones applies when the management approves (`gate_devices.approve`, used by the approve route) | `test_approval_mode_cannot_be_bypassed_by_the_device_limit[1]`, `[2]` |
 | **M1** the device kind was whatever the client said | `tenant_devices.attested` (0/1); `gate_pairing.key_attested(spec)` is the hook of row ANDROID (Key Attestation) and answers no for now; `gate_devices.rules_kind`: an app key without an attestation lives by the browser's rules - refused while browser pairing is off, the browser lifetimes, shown as a browser to the management and the resident (`SHOWN_KIND_SQL`). The stored `kind` stays the transport (credential in the body, signed exchange) | `test_unattested_android_gets_browser_rules` |
 | **M2** the limiter forgot the installation and per-link windows under a flood of keys | `gate_limits`: the installation-wide and per-link series live in their own store, never evicted while they hold a time (empty ones dropped by the janitor); per-network / per-device series are evicted only when empty; a map full of live windows refuses a new key (`limiter_full`) instead of forgetting one | `test_limiter_never_forgets_installation_windows` |
-| **M3** a slow body held a gate slot and paid nothing | `gate_app`: the body phase pays `body_net` (60 a minute per network) before the first read; a 408 counts as a failure (`slow_body_net`: three in ten minutes and the network's next body is refused before any read) and as a refusal for the audit row; at most two bodies of one network and eight in all are read at once (four slots stay for requests without a body) | `test_slow_body_pays_its_budget` |
-| **L1** two tabs ended a browser pairing as a false reuse | `tenant_device_tokens.sibling_hash`: the child replaced by a retry inside the grace stays valid for the same 20 s, so whichever answer the browser keeps works; outside the grace it is a reuse again | `test_grace_sibling_does_not_end_device` |
+| **M3** a slow body held a gate slot and paid nothing | `gate_app`: the body phase pays `body_net` (60 a minute per network) before the first read; a 408 counts as a failure (`slow_body_net`: three in ten minutes and the network's next body is refused before any read) and as a refusal for the audit row; at most two bodies of one network and eight in all are read at once (four slots stay for requests without a body). Round 2 replaced the refusal after timeouts and the slot sharing (N1, N2 below) | `test_slow_body_pays_its_budget` |
+| **L1** two tabs ended a browser pairing as a false reuse | `tenant_device_tokens.sibling_hash`: the child replaced by a retry inside the grace stays valid for the same 20 s, so whichever answer the browser keeps works; outside the grace it is a reuse again. Round 2: the sibling lives until one of the two values is used (N3 below) | `test_grace_sibling_does_not_end_device` |
 | **L2** the fifth wrong try did more database work for a real number | `gate_pairing._fail` does the same reads for every attempt; the `pair.failed` rows (and the pause row) are written after the answer by the dispatcher (`Ended`, queued for a decoy too) | `test_verify_fifth_try_same_database_work` |
 | **L3** the device label was free text | `gate_pairing.device_label`: a closed list (`<platform> · <browser>` or `<platform>`; anything else `other`); the app version is a version (`1.2.3`) or empty | `test_label_is_from_a_closed_list` |
-| **L4** the prefix clash and a shorter reserved list | `gate_app.RESERVED_PREFIXES` = the tickets listener's reserved names + the gate's own (`healthz` included): the gate never claims such a prefix, nor one equal to the tickets prefix (one log line; `GateFamily.conflict` = `reserved` / `tickets`). Refusing it when it is saved is CORE's (merge note) | `test_gate_never_claims_a_reserved_prefix` |
+| **L4** the prefix clash and a shorter reserved list | `gate_app.RESERVED_PREFIXES` = the tickets listener's reserved names + the gate's own (`healthz` included): the gate never claims such a prefix, nor one equal to the tickets prefix (one log line; `GateFamily.conflict` = `reserved` / `tickets`). Refusing it when it is saved is CORE's (merge note). Round 2: the health line warns while they clash (below) | `test_gate_never_claims_a_reserved_prefix` |
 | **L6** turning the gate on opened the public listener although the add-on option was off | owner rule (recommendation taken, 2026-12-15): the listener opens only with the add-on option `tickets_public`; each family then opens by its own switch, so the gate needs Tenant Relations with its gate on AND the option (`public_runtime.wanted`, the janitor never starts the listener for the gate alone). The health report has one line on why the gate is (not) active (`tenants_gate`: open / option_off (warning) / gate_off / both_off / listener_down (warning); only while Tenant Relations is on) | `test_gate_listener_needs_module_and_addon_option` (four states), `test_gate_turned_on_later_needs_the_addon_option` |
 
-Follow-ups, not fixed here (recorded for their rows and the owner):
+### Delta review fixes (2026-12-15, round 2, branch `fix/TENANTS-GATE-2690`)
+
+Guiding rule for the limits of this round: a client that misbehaves loses rate; nobody is locked out, and nothing an attacker does
+locks out the other residents who share its network.
+
+| Finding | Fix | Test (red first) |
+|---|---|---|
+| **N1** (medium) a slow body that completed in time paid nothing; eight of them from four networks held every body slot | `gate_app`: the route's own window (`start_net`, `start_link`, `start_all`, `verify_net`, `exchange_net`, the session's device windows) and the body budget (`body_net`) are charged BEFORE the first read, from the headers; the session is checked before the read too (401 without reading); the exchange's per-device window after the read (the credential is in the body). A JSON body has 3 s in all and 2 s without a byte (multipart 10 s / 5 s). The reading pool is 16: at most two bodies of one network, one once half the pool is busy, and a request over a cap is answered 429 at once without being read. Reading a body no longer holds one of the 12 processing slots, so requests without a body are never kept out by bodies still arriving. A body that took over 1 s counts as slow for its network (no audit count: it is not a refusal) | `test_slow_complete_bodies_cannot_hold_the_body_slots`; `test_slow_body_pays_its_budget` updated (route window and body budget before the read) |
+| **N2** (medium) three stalled bodies locked a network out of pairing and sign-in for ten minutes | slowness never refuses: slow and timed-out bodies fill `slow_body_net` (six in ten minutes), and while it is full that network's bodies get a 1.5 s deadline (1 s without a byte). The penalty takes away the time the slow bodies abused - an honest body of the same network is read and answered at once; no answer asks a network to wait ten minutes | `test_slow_body_penalty_never_refuses_an_honest_body` |
+| **N3** (low, was L1) the sibling lived 20 s; the page comes back after 15 minutes | `gate_session._rotate`: a sibling is made only inside the 20-second grace, but stays valid until it or the current value is presented, however much later; the first of the two to come back becomes the parent and the other dies, so a second holder still ends the device. Nothing widens for a copied credential: creating a sibling still needs the parent inside the grace | `test_grace_sibling_does_not_end_device` (the kept value presented a whole session later, then the other one), `test_retry_grace_only_for_unused_child` updated |
+| **N4** (low) a limiter full of live windows refused every new client for 60 s | `gate_limits`: while the map is full of live windows, a request that needs a new series uses its window's shared overflow series (kept with the installation-wide ones): every new client shares the budget of one network - new clients lose rate, nobody is locked out, no live window is forgotten (`limiter_full` now counts these requests). Decision: evicting the oldest live series was not taken - a flood could then reset a device's write budget and a network's unknown-link failures, which the M2 fix closed | `test_full_limiter_still_serves_a_new_network_within_the_overflow_budget`; the M2 test expects the overflow instead of a refusal |
+| **N5** (low) a newcomer released the resident's own waiting phone | `gate_pairing._complete`: in approval mode a pairing releases nothing - neither the active phone (H1) nor a phone that waits - so the management sees every waiting phone next to Approve; past `gate_devices.waiting_cap` (the device limit, at least 3) a new pairing is refused `device_limit` and nothing is released; `refuse` mode still refuses at the limit | `test_newcomer_never_replaces_a_waiting_phone`; the H1 test now holds every newcomer up to the bound, then expects `device_limit` |
+| **N6** (info) `approve` released the active phone before it knew the new one still waited | `gate_devices.approve`: the phone is made active first, only if it still waits (otherwise False and nothing changes); then the limit applies to the number's other active phones | `test_approve_checks_the_phone_still_waits_first` |
+| **L4** (partly closed in round 1) the health line said "open" while the gate answered nothing | `gate_app.listener_state` reads the gate's prefix and the tickets prefix: state `conflict` (a warning) while the gate's prefix is a reserved name or the tickets prefix; one rule (`gate_app.prefix_clash`) for the claim and the health line; texts in Hebrew and English (`health_report_text.py`), no prefix in the text. Refusing such a prefix when it is saved belongs to CORE's fix row | `test_health_warns_while_the_gate_prefix_clashes` |
+| Row WA's opt-out rule (the lead's addition) | a test through the gate and the REAL send path (`wa.send_code`, its worker, the account mapping and pacing, a faked WhatsApp transport - not the tests' stand-in sender, which does not know the rule): a number whose live card answered "no" gets the uniform answer, WhatsApp is never called for it, and the attempt ends undelivered; a number without a stored answer still gets its code. The rule itself is row WA's (`pilot/TENANTS-WAFIX-2690`, 6dee9d528), not on this branch: the test skips with that reason until the merge (trial merge result in "Tests") | `test_no_code_to_a_number_that_opted_out_through_the_real_sender` |
+
+Follow-up tasks (not fixed here by decision; recorded for their rows and the owner):
 
 * **L5** a shared client bucket is invisible: count the source of `classify_client` (e.g. `trusted_no_header`) in the gate's health
-  figures; residents on one mobile carrier may share a /24, so the per-network start values may be tight on an invitation day.
+  figures; residents on one mobile carrier may share a /24, so the per-network start values may be tight on an invitation day. (Since
+  round 2 a shared bucket can no longer be locked by slow bodies - N2 - but the per-network start window is still shared.)
 * **L7** no installation-wide brake on failed pairings: N dead attempts in an hour could pause new pairings and raise a health
   warning (`test_many_dead_attempts_pause_the_installation`).
 * **L8** (`services/tenants/wa.py:498`, row WA - not changed on this branch): log the type and the place of a failed send job, not
@@ -109,7 +129,8 @@ Follow-ups, not fixed here (recorded for their rows and the owner):
 | activity rows | the device id is the resident actor; `gate_devices.new_device_id()` never has a run of seven digits (the activity log refuses such an actor) |
 | ANDROID | `gate_pairing.key_attested(spec)` - replace it with the Key Attestation check (chain to Google's roots, challenge bound to the attempt, hardware level, package and signing certificate; the verify body gains the attestation field and a larger `max_body`). Until then an app key counts as a browser (`gate_devices.rules_kind`) |
 | PAGE, ANDROID | `device.label` in `pair/verify`: one of `gate_pairing.LABEL_PLATFORMS` alone or with one of `LABEL_BROWSERS` (`Android · Chrome`; case and separator free), else stored `other`; `device.app_version` like `2.1.0` |
-| PAGE | a browser may exchange from two tabs at once (the grace keeps both answers valid for 20 s); one exchange at a time per page is still the cleaner way |
+| PAGE | a browser may exchange from two tabs at once: both answers stay valid until one of them is used, then the other dies (a third tab inside the same 20 s can still end the pairing); one exchange at a time per page (a Web Lock) is still the cleaner way |
+| PAGE, ANDROID | in approval mode `pair/verify` answers 409 `device_limit` once the number already has its bound of waiting phones (the device limit, at least 3): show "ask the management to approve or remove a waiting phone" |
 
 ## Tests
 
@@ -157,13 +178,47 @@ family is plain ASGI behind it); any device or site (none touched).
   Relations is on - the health characterisation is unchanged), `services/health_report_text.py` (its six texts, Hebrew and English),
   `services/tickets/public_runtime.py` (`wanted` = the add-on option). `tests/test_tenants_gate_2690.py`: the old
   `test_listener_wanted_by_either_family` / `test_gate_turned_on_later_starts_listener` asserted the replaced rule and were rewritten.
-* Migration 0251 gained `tenant_devices.attested` and `tenant_device_tokens.sibling_hash` in place (the migration is not released).
+* Migration 0251 gained `tenant_devices.attested` and `tenant_device_tokens.sibling_hash` in place (the migration is not released:
+  it is in no tag, not on main, release or addon). **Delete every development or test-server database that ran an earlier 0251**
+  (worktree data folders, the test server's lane databases, demo data): the migration is `CREATE TABLE IF NOT EXISTS` and no content
+  hash is kept, so such a database keeps the old tables - pairing then fails on `attested` and the exchange on `sibling_hash`, which
+  would look like a product defect. No site has it. Round 2 did not touch the migration.
+* For CORE's settings screen (not edited here - the screen and its texts are on CORE's branch,
+  `frontend/src/i18n/tenants-screens.ts` and its English file): the help text of the browser switch (`h.switch.gate_browser`) should
+  say that, until the app's key attestation (row ANDROID) is built, turning browser sign-in off blocks the app too. Proposed: Hebrew
+  "גם בלי להתקין את האפליקציה. כל עוד אימות המפתח של האפליקציה לא נבנה, כיבוי המתג חוסם גם את האפליקציה - השאירו אותו דלוק.";
+  English "Without installing the app. Until the app's key check is built, turning this off blocks the app too - leave it on." The
+  switch is on by default (`settings_doc.SWITCH_DEFAULTS["gate_browser"] = True`) and stays so.
+* Shared files touched by round 2: `services/health_report.py` (state `conflict` is a warning) and `services/health_report_text.py`
+  (one text, Hebrew and English) - both one-line additions to this row's own health line.
+
+### For the rows built on the gate (round 2 changed behaviour they see)
+
+* **All rows with gate routes (LINK, MSG, INBOX, PAY, PRIVACY):** the route's window is now charged before the body is read (a body
+  that times out still pays it), and a session route answers 401 `session_required` before reading any body. A JSON body must arrive
+  within 3 s (2 s without a byte); a network with many slow bodies gets 1.5 s. A test that sends a body in slow parts must patch
+  `gate_app.DEADLINE_S` / `IDLE_S` (and `PENALTY_*`), as this row's tests do.
+* **INBOX and PAY (photos, kind `photo`, multipart):** the multipart deadline is one constant, 10 s in all and 5 s without a byte
+  (`gate_app.MULTIPART_DEADLINE_S` / `MULTIPART_IDLE_S`). A large photo on a slow mobile link may need more: if so, make the deadline a
+  per-route value in `gate_rules` (with the size) rather than raising the constant for every route; the reading pool and the
+  per-network caps stay.
+* **LINK:** its hour-long `download_net` series no longer turns a full limiter into a refusal of every new client (N4): new clients
+  share the overflow series while the map is full.
+* **MSG / notifications and row WA:** `test_no_code_to_a_number_that_opted_out_through_the_real_sender` skips until row WA's review
+  fixes (`pilot/TENANTS-WAFIX-2690`) are merged; after that merge it must RUN and pass - the train should check it is not in the skip
+  list.
+* **PAGE:** two tabs - both answers stay valid until one is used (N3); approval mode may answer `device_limit` when the waiting bound is
+  reached (N5); a 429 with `Retry-After: 1` for a body means "send again in a second", never a long wait.
+* **ANDROID:** until Key Attestation is built every app key lives by the browser's rules, so a site that turns browser sign-in off has
+  no way in for the app either (owner note under decision 2). A retry after a lost answer follows the same sibling rule as two tabs.
 
 ## Decisions and open points (recommendation taken, listed for the owner)
 
 1. The organisation name on the first screen is the product's own name setting, else the site's name.
 2. The app's key is not checked for hardware attestation yet: until row ANDROID's check exists, an app key lives by the browser's
-   rules (security review M1); the signature is checked.
+   rules (security review M1); the signature is checked. Owner note: as long as the app's key attestation is not built, a site that
+   turns browser sign-in off (`tenants.gate.browser`) blocks the app too - there is no way in at all. So the switch stays ON by
+   default, and the settings screen should say so (merge note for CORE).
 3. A manager of one building can end a phone whose number has cards in other buildings too (the phone is one device).
 4. When the gate's prefix equals the tickets' prefix, or is a reserved name, the gate answers nothing (one log line when it starts).
    CORE's settings page should refuse both when saved (merge notes).
@@ -177,12 +232,20 @@ family is plain ASGI behind it); any device or site (none touched).
 12. The pairing attempts table is bounded by the installation cap (300 an hour) and the 24-hour retention (at most 7,200 rows),
     instead of a separate hard cap.
 13. Limit X (numbers per apartment) is held where the card is written (CORE); limit Y in the pairing transaction.
-14. Approval mode: at the limit a pairing releases only older phones that still wait; approving applies the limit to the active
-    phones and releases the one seen longest ago even in `refuse` mode (the approval is the management's own choice; a pairing in
-    `refuse` mode never goes past the limit, so only a limit lowered meanwhile gets there).
-15. Under a flood that fills the limiter with live windows, a request that needs a new window waits 60 s (fail closed) rather than
-    any limit being forgotten.
-16. Body budget: 60 bodies a minute per network, two at once per network, eight at once in all; three timeouts in ten minutes make
-    the network wait.
+14. Approval mode (round 2, N5): a pairing releases nothing - not an approved phone and not a waiting one; at most the device limit,
+    but at least 3, phones of a number wait at once, and past that a new pairing is refused `device_limit`; approving applies the
+    limit to the other active phones and releases the one seen longest ago even in `refuse` mode (the approval is the management's own
+    choice; a pairing in `refuse` mode never goes past the limit, so only a limit lowered meanwhile gets there).
+15. Under a flood that fills the limiter with live windows (round 2, N4), a request that needs a new window shares that window's
+    overflow series with every other new client (one network's budget) - no limit is forgotten and new clients are slowed, not
+    refused for a minute. Evicting the oldest live window instead was not taken (it would reset device and failure windows).
+16. Body budget (round 2, N1/N2): 60 bodies a minute per network, paid before the read together with the route's own window; a JSON
+    body has 3 s (2 s idle), multipart 10 s (5 s idle); 16 read at once, two per network and one once half the pool is busy; six
+    slow bodies (over 1 s, or timed out) in ten minutes give that network a 1.5 s deadline - nothing is refused for being slow.
 17. The gate's listener (L6, owner rule): the add-on option and the gate switch are both needed; the health line warns when the gate
-    is switched on but cannot open.
+    is switched on but cannot open - also while its prefix is a reserved name or the tickets prefix (round 2, `conflict`).
+18. The sibling of two tabs (round 2, N3) lives until one of the two values is used, not 20 s.
+19. Opt-out and pairing codes: the rule (no code to a number that answered "no") is row WA's; the gate still creates a real attempt
+    for such a number and the attempt ends undelivered after WA refuses. Not creating a code at all for it at `pair/start` was
+    considered (optional) and not done here: it needs one more statement on both paths (T1 uniformity) and belongs after row WA's
+    merge - recommendation: add it then.

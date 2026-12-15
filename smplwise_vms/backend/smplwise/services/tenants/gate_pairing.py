@@ -16,8 +16,9 @@ the right code: the live cards again, the browser switch (an app key no Key Atte
 credential, "number confirmed" on the cards, `pair.completed` (audited).
 
 Approval mode (security review 2026-12-15, H1): a newcomer waits when the number had an active phone as the transaction began - decided
-before any release - and a pairing never releases an active phone: at the limit only older phones that still wait are released; the
-limit over the active phones applies when the management approves (gate_devices.approve).
+before any release - and a pairing releases nothing: not an active phone, and not a phone that still waits (delta review N5), so the
+management sees every waiting phone; past `gate_devices.waiting_cap` waiting phones (the limit, at least 3) a new pairing is refused
+(`device_limit`). The limit over the active phones applies when the management approves (gate_devices.approve).
 
 The try that ends an attempt does the same reads for a decoy as for a real attempt; its `pair.failed` rows are written after the answer
 by the dispatcher (`Ended`), so the database work of the answer does not tell a number on a card from any other (security review L2)."""
@@ -335,20 +336,22 @@ def _complete(conn: Any, key: bytes, row: dict[str, Any], spec: DeviceSpec, brow
                                           "ORDER BY last_seen_at, paired_at, id", (phone_key,)).fetchall()]
     # approval mode holds the newcomer when the number had an active phone as this transaction began - decided before any release (H1)
     hold = bool(sd.effective(conn, "pairing.approval", None, doc=doc)) and any(d["state"] == "active" for d in live)
-    if len(live) >= limit:
-        if at_limit == "refuse":
-            for card in cards:
-                activity.record(conn, action="pair.completed", actor=resident, card_id=card["id"], unit_id=card["unit_id"],
-                                building_id=card["building_id"], detail={"result": "device_limit", "kind": rules, "limit": limit})
-            return Refusal(409, "device_limit", limit=limit)
-        if hold:
-            # a pairing never releases an approved phone: only older phones that still wait; the limit over the active phones is
-            # applied when the management approves (gate_devices.approve)
-            waiting = [d for d in live if d["state"] == "pending_approval"]
-            doomed = waiting[: max(0, len(waiting) - limit + 1)]
-        else:
-            doomed = live[: len(live) - limit + 1]
-        for old in doomed:
+    waiting = [d for d in live if d["state"] == "pending_approval"]
+    # approval mode: a pairing releases nothing - not an approved phone (H1) and not a phone that waits (delta review N5: someone who
+    # got one code cannot push out the resident's own waiting phone); the management sees every waiting phone and the limit over
+    # the active phones applies when it approves (gate_devices.approve). Past the waiting bound a new pairing is refused, and
+    # `refuse` mode refuses at the limit as before.
+    if len(live) >= limit and at_limit == "refuse":
+        full = True
+    else:
+        full = hold and len(waiting) >= gate_devices.waiting_cap(limit)
+    if full:
+        for card in cards:
+            activity.record(conn, action="pair.completed", actor=resident, card_id=card["id"], unit_id=card["unit_id"],
+                            building_id=card["building_id"], detail={"result": "device_limit", "kind": rules, "limit": limit})
+        return Refusal(409, "device_limit", limit=limit)
+    if not hold and len(live) >= limit:
+        for old in live[: len(live) - limit + 1]:
             gate_devices.end(conn, old["id"], reason="limit", actor=activity.Actor("system", "device_limit"), cards=cards)
     state = "pending_approval" if hold else "active"
     device_id = gate_devices.new_device_id()
