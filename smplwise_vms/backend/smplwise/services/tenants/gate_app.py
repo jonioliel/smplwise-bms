@@ -591,7 +591,9 @@ class GateFamily:
             return False
         theirs = self.tickets_prefix()
         if theirs and theirs == self.switch.prefix:
-            self.conflict = True  # the tickets family keeps its prefix; health shows the clash
+            if not self.conflict:  # the tickets family keeps its prefix; one log line when the clash starts
+                log.warning("tenants gate: its path prefix equals the tickets prefix - the gate answers nothing until one of them moves")
+            self.conflict = True
             return False
         self.conflict = False
         return True
