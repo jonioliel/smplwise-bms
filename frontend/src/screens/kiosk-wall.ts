@@ -18,8 +18,9 @@ import { timeText } from '../api/day-format';
 import '../components/sw-brand';
 import { tr } from '../i18n/msg/media';
 import { PollController } from '../components/poll-controller';
-import { CAMERA_REFRESH_MS, mergeById, systemTile } from './wall-refresh';
-import { StillBusts, clampPage, keyPageStep, kioskRotateS, pageCount, pageLiveCap, pageSlice, rotationArmed, stepPage, swipeStep, viewRetryMs, wallTileFit, wallTransport } from './wall-paging';
+import { CAMERA_REFRESH_MS, backOnline, mergeById, systemTile } from './wall-refresh';
+import { liveWaits } from '../api/live-waits';
+import { KIOSK_START_GAP_MS, StillBusts, clampPage, keyPageStep, kioskRotateS, pageCount, pageLiveCap, pageSlice, rotationArmed, stepPage, swipeStep, viewRetryMs, wallTileFit, wallTransport } from './wall-paging';
 import { filterActive, filterFromParams, filterParams, filterWallCameras, resolveArea, type WallFilter } from './wall-filter';
 import type { CameraRoomRef } from '../api/generated/wire-cameras';
 import { listViews } from '../api/views';
@@ -231,12 +232,37 @@ export class KioskWall extends LitElement {
        replaced the automatic content minimum, so it was squeezed to 48 px while its wrapped rows (the title row, the layout select,
        the clock row) spilled out of it - drawn over the first camera tile. With flex: none the header keeps its content height and
        the grid starts under it; the page scrolls inside <main> as it already did. */
+    /* WALL-FOLLOWUPS-2660: what does not fit one row goes on to the next (a wall tablet with pages never had the room; the clock and the exit
+       left the screen). The system's state, the clock and the exit stay together at the end of their row. */
     header {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 12px;
+      gap: var(--sw-s-2) var(--sw-s-3);
       min-block-size: 48px;
       flex: none;
+    }
+    .end {
+      display: flex;
+      align-items: center;
+      gap: var(--sw-s-3);
+      min-inline-size: 0;
+      max-inline-size: 100%;
+      margin-inline-start: auto;
+    }
+    .pill[data-kiosk-health],
+    .pill > .words {
+      min-inline-size: 0;
+    }
+    .pill > .words {
+      display: flex;
+      gap: 0.5ch;
+    }
+    .what {
+      min-inline-size: 0;
+      max-inline-size: 32ch;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .stats {
       flex: none;
@@ -550,9 +576,11 @@ export class KioskWall extends LitElement {
         padding-inline: max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-left, 0px));
         gap: 10px;
       }
-      header {
-        flex-wrap: wrap;
-        row-gap: 8px;
+      .end {
+        display: contents; /* the clock has a row of its own here, the state and the exit go where there is room */
+      }
+      .pill[data-kiosk-health] {
+        max-inline-size: 100%;
       }
       h1 {
         font-size: var(--sw-fs-xl);
@@ -688,6 +716,7 @@ export class KioskWall extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    liveWaits.clear(); // WALL-FOLLOWUPS-2660: a wall that is opened asks for every camera
     this.page = this.restorePage();
     this.tick();
     this.timer = window.setInterval(() => this.tick(), 1000);
@@ -722,6 +751,7 @@ export class KioskWall extends LitElement {
   private turnPage(dir: 1 | -1 | 'first' | 'last') {
     const next = dir === 'first' ? 0 : dir === 'last' ? this.pages - 1 : stepPage(clampPage(this.page, this.pages), this.pages, dir);
     this.setPage(next);
+    liveWaits.clear(); // WALL-FOLLOWUPS-2660: a person asked for this page
     this.startRotation();
   }
 
@@ -795,7 +825,10 @@ export class KioskWall extends LitElement {
     if (!isApi()) return;
     try {
       this.health = await healthSummary();
-      if (this.disconnected || this.failures >= 3) void this.load();
+      if (this.disconnected || this.failures >= 3) {
+        liveWaits.clear(); // WALL-FOLLOWUPS-2660: the server is back
+        void this.load();
+      }
       this.failures = 0;
       this.disconnected = false;
     } catch {
@@ -814,7 +847,7 @@ export class KioskWall extends LitElement {
     return this.view.cols * this.view.rows;
   }
 
-  /** Streams start one after another (~400 ms apart) so the relay is not hit by a page of requests at once. */
+  /** Streams start one after another (KIOSK_START_GAP_MS apart) so the relay is not hit by a page of requests at once. */
   @state() private started = 0;
   private staggerTimer = 0;
 
@@ -824,7 +857,7 @@ export class KioskWall extends LitElement {
     const step = () => {
       if (this.started < this.pageSize) {
         this.started += 1;
-        this.staggerTimer = window.setTimeout(step, 400);
+        this.staggerTimer = window.setTimeout(step, KIOSK_START_GAP_MS);
       }
     };
     step();
@@ -884,6 +917,7 @@ export class KioskWall extends LitElement {
     try {
       const list = await listCameras();
       if (!this.isConnected) return;
+      liveWaits.clear(backOnline(this.cams, list.cameras));
       this.cams = mergeById(this.cams, list.cameras.filter((c) => c.enabled && c.recorder_enabled !== false));
       // CAMWALL-FOLLOWUP-2631: the list as it is now (a room that was removed is gone: the kiosk then says so)
       this.floors = mergeById(this.floors, list.floors ?? []);
@@ -892,6 +926,15 @@ export class KioskWall extends LitElement {
       /* the next tick tries again; the health poll shows a lost server */
     }
     if (this.view.view && this.isConnected) void this.loadView(true);
+  }
+
+  /** WALL-FOLLOWUPS-2660: what is wrong, short enough for a header: the worst one by its name (a recorder's own name, not the sentence about
+   * it) and how many more there are; the sentences are on the main system. */
+  private renderHealth(h: HealthSummary) {
+    const bad = h.items.filter((i) => i.status !== 'ok');
+    const names = [...new Set([...bad.filter((i) => i.status === 'error'), ...bad].map((i) => i.recorder_name || i.label))];
+    return html`<span class="pill" data-kiosk-health data-status=${h.status} title=${bad.map((i) => i.label).join(' · ') || nothing}
+      ><span class="words"><span>${tr('מערכת:')} ${STATUS_LABEL[h.status]}${names.length ? ' ·' : ''}</span>${names.length ? html`<span class="what" data-kiosk-health-first>${names[0]}</span>` : nothing}${names.length > 1 ? html`<span data-kiosk-health-more>${tr('ועוד {n}', { n: names.length - 1 })}</span>` : nothing}</span></span>`;
   }
 
   /** SCR-26: the system tile follows the health summary (it said "active" whatever the header said, and named vendor components). */
@@ -941,16 +984,18 @@ export class KioskWall extends LitElement {
         ${api ? html`<select class="layout" data-kiosk-layout aria-label=${tr('פריסה')} @change=${(e: Event) => this.setLayout((e.target as HTMLSelectElement).value)}>
           ${this.layoutChoices().map(([c, r]) => html`<option value=${`${c}x${r}`} ?selected=${c === this.view.cols && r === this.view.rows}>${c}×${r} · ${tr('{n} מצלמות בעמוד', { n: c * r })}</option>`)}
         </select>` : nothing}
-        ${api && this.health ? html`<span class="pill" data-kiosk-health data-status=${this.health.status}>${tr('מערכת:')} ${STATUS_LABEL[this.health.status]}${this.health.items.filter((i) => i.status !== 'ok').length ? ` · ${this.health.items.filter((i) => i.status !== 'ok').map((i) => i.label).join(', ')}` : ''}</span>` : nothing}
-        <span class="clock" data-kiosk-clock><b>${this.clock.time || '—'}</b><span>${this.clock.date}</span></span>
-        <a class="exit" href="#/live/wall" data-kiosk-exit title=${tr('חזרה למערכת (משתמש קיוסק בלבד נשאר כאן)')}>${tr('יציאה')}</a>
+        <div class="end">
+          ${api && this.health ? this.renderHealth(this.health) : nothing}
+          <span class="clock" data-kiosk-clock><b>${this.clock.time || '—'}</b><span>${this.clock.date}</span></span>
+          <a class="exit" href="#/live/wall" data-kiosk-exit title=${tr('חזרה למערכת (משתמש קיוסק בלבד נשאר כאן)')}>${tr('יציאה')}</a>
+        </div>
       </header>
       ${api && this.savedMissing ? html`<div class="overlay" data-kiosk-view-missing><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('התצוגה השמורה לא נמצאה')}</b><span>${tr('ייתכן שנמחקה, או שאינה משותפת איתך.')}</span></div>` : nothing}
       ${this.disconnected ? html`<div class="overlay" data-kiosk-disconnected><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('אין קשר לשרת Arx')}</b><span>${tr('הזרמים אינם חיים · מנסה להתחבר מחדש')}</span></div>` : nothing}
       ${areaGone ? html`<div class="gone" role="status" data-kiosk-area-missing><span class="mark"><sw-icon name="warning" size=${28}></sw-icon></span><b>${tr('האזור לא נמצא')}</b><span>${tr('ייתכן שהחדר או הקומה הוסרו, או שאינם משותפים איתך.')}</span></div>` : nothing}
       <div class="grid" style=${`--cols:${api ? this.view.cols : 3}`} ?hidden=${areaGone} ?data-paged=${api && this.pages > 1} data-decode=${decode || nothing} @pointerdown=${this.onSwipeStart} @pointerup=${this.onSwipeEnd} @pointercancel=${() => (this.swipeFrom = null)}>
         ${api
-          ? real.map((c, i) => html`<div class="cell"><sw-camera-tile dark data-kiosk-tile data-cam=${c.id} name=${c.name} state=${this.disconnected ? 'unknown' : c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'} ?live=${live.has(c.id) && i < this.started} ?data-kiosk-still=${still(c)} flat caps ?lean=${this.shed.state.lean} @player-status=${this.shed.onPlayerStatus} @player-decode=${this.shed.onPlayerDecode} .stillRefresh=${c.live_kind === 'still' && c.status !== 'offline' ? c.still_refresh_s ?? 10 : 0} cameraId=${c.id} profile="sub" autoProfile fastFallback transport=${transport} fit=${fit} poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, still(c) ? this.stills.bust(c.id, this.snapBust) : undefined)} noDemo></sw-camera-tile></div>`)
+          ? real.map((c, i) => html`<div class="cell"><sw-camera-tile dark data-kiosk-tile data-cam=${c.id} name=${c.name} state=${this.disconnected ? 'unknown' : c.status === 'online' ? 'live' : c.status === 'offline' ? 'offline' : 'unknown'} ?live=${live.has(c.id) && i < this.started} ?data-kiosk-still=${still(c)} flat caps ?lean=${this.shed.state.lean} @player-status=${this.shed.onPlayerStatus} @player-decode=${this.shed.onPlayerDecode} .stillRefresh=${c.live_kind === 'still' && c.status !== 'offline' ? c.still_refresh_s ?? 10 : 0} cameraId=${c.id} profile="sub" autoProfile fastFallback patient transport=${transport} fit=${fit} poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, still(c) ? this.stills.bust(c.id, this.snapBust) : undefined)} noDemo></sw-camera-tile></div>`)
           : demo.map((c) => html`<div class="cell"><sw-camera-tile dark name=${c.name} state=${c.state} scene=${demoScene[c.id] ?? 'lobby'} noDemo></sw-camera-tile></div>`)}
       </div>
       <div class="stats">

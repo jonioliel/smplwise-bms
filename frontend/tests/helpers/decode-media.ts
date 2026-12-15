@@ -16,13 +16,20 @@ export interface Probe {
   blobs: number;
 }
 
+/** WALL-FOLLOWUPS-2660: how a camera that is listed as online fails, after the server accepted its socket (`setSilent`) */
+export type Silent = 'refused' | 'mute' | 'unavailable' | 'gone';
+
 const FAKE_MEDIA = ([capacity, dead]: [number, string[]]) => {
   const w = window as unknown as Record<string, unknown>;
   w.__capacity = capacity;
   w.__dead = dead;
   w.__flaky = [] as string[];
+  w.__silent = {} as Record<string, Silent>;
+  w.__slow = {} as Record<string, number>;
   const asked: Record<string, number> = {};
   w.__asked = asked;
+  const askedAt: Record<string, number[]> = {};
+  w.__askedAt = askedAt;
   const RealWS = window.WebSocket;
   class FakeLive {
     readyState = 0;
@@ -31,9 +38,13 @@ const FAKE_MEDIA = ([capacity, dead]: [number, string[]]) => {
     onmessage: ((e: MessageEvent) => void) | null = null;
     onclose: ((e: CloseEvent) => void) | null = null;
     onerror: ((e: Event) => void) | null = null;
+    private silent: Silent | undefined;
+    private cam: string;
     constructor(url: string) {
       const cam = /\/media\/live\/([^/]+)\//.exec(url)?.[1] ?? '';
+      this.cam = cam;
       asked[cam] = (asked[cam] ?? 0) + 1;
+      (askedAt[cam] ??= []).push(performance.now());
       setTimeout(() => {
         if (this.readyState === 3) return;
         if ((w.__dead as string[]).some((id) => url.includes(`/media/live/${id}/`))) {
@@ -44,6 +55,23 @@ const FAKE_MEDIA = ([capacity, dead]: [number, string[]]) => {
         }
         this.readyState = 1;
         this.onopen?.(new Event('open'));
+        this.silent = (w.__silent as Record<string, Silent>)[cam];
+        if (this.silent === 'refused' || this.silent === 'unavailable') {
+          // `unavailable`: the video service's own failure, which the server did not (yet) report as down (routers/media.py)
+          const frame = this.silent === 'refused' ? { type: 'error', value: 'upstream_error' } : { type: 'error', value: 'upstream_unavailable', media: 'reachable' };
+          setTimeout(() => {
+            if (this.readyState !== 1) return;
+            this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(frame) }));
+          }, 300);
+        }
+        if (this.silent === 'gone') {
+          // the video service's socket went away: the server closes 4503 (its check, health/video, may still say reachable)
+          setTimeout(() => {
+            if (this.readyState !== 1) return;
+            this.readyState = 3;
+            this.onclose?.(new CloseEvent('close', { code: 4503 }));
+          }, 300);
+        }
         if ((w.__flaky as string[]).includes(cam)) {
           setTimeout(() => {
             if (this.readyState !== 1) return;
@@ -55,7 +83,10 @@ const FAKE_MEDIA = ([capacity, dead]: [number, string[]]) => {
     }
     send(data: string) {
       const msg = JSON.parse(data) as { type: string };
-      if (msg.type === 'webrtc/offer') setTimeout(() => this.readyState === 1 && this.onmessage?.(new MessageEvent('message', { data: JSON.stringify({ type: 'webrtc/answer', value: 'v=0 fake-answer' }) })), 20);
+      // `__slow`: the video service answers at once and the first picture comes that much later (the next key frame of a long interval)
+      const slow = (w.__slow as Record<string, number>)[this.cam];
+      const answer = `v=0 fake-answer${slow ? ` slow=${slow}` : ''}`;
+      if (msg.type === 'webrtc/offer' && !this.silent) setTimeout(() => this.readyState === 1 && this.onmessage?.(new MessageEvent('message', { data: JSON.stringify({ type: 'webrtc/answer', value: answer }) })), 20);
     }
     close() {
       this.readyState = 3;
@@ -171,12 +202,13 @@ const FAKE_MEDIA = ([capacity, dead]: [number, string[]]) => {
     private later(ms: number, fn: () => void) {
       this.timers.push(window.setTimeout(() => this.connectionState !== 'closed' && fn(), ms));
     }
-    async setRemoteDescription() {
+    async setRemoteDescription(desc?: { sdp?: string }) {
+      const slow = Number(/slow=(\d+)/.exec(desc?.sdp ?? '')?.[1] ?? 0);
       this.later(60, () => {
         this.connectionState = 'connected';
         this.onconnectionstatechange?.();
       });
-      this.later(80, () => {
+      this.later(80 + slow, () => {
         playing.add(this);
         this.count();
         const stream = picture();
@@ -215,13 +247,56 @@ export const setDead = (page: Page, ids: string[]): Promise<void> => page.evalua
 /** The cameras whose stream plays for about five seconds from now on and then drops, every time. */
 export const setFlaky = (page: Page, ids: string[]): Promise<void> => page.evaluate((v) => void ((window as unknown as { __flaky: string[] }).__flaky = v), ids);
 
+/** WALL-FOLLOWUPS-2660: the cameras that are listed online and send nothing from now on: the live socket is accepted (a live session on the
+ * server) and then says that the camera's stream failed (`refused`), or says nothing at all (`mute`). Review 15.12, finding 4: or the
+ * video service itself fails - its error `upstream_unavailable` while the server still finds it reachable (`unavailable`), or its socket
+ * closes 4503 (`gone`). */
+export const setSilent = (page: Page, ids: string[], how: Silent = 'refused'): Promise<void> =>
+  page.evaluate(([v, h]) => void ((window as unknown as { __silent: Record<string, string> }).__silent = Object.fromEntries((v as string[]).map((id) => [id, h as string]))), [ids, how] as [string[], string]);
+
+/** WALL-FOLLOWUPS-2660 (review 15.12, finding 1): from now on the first picture of these cameras comes `ms` after the video service's
+ * answer (a key frame that is far away); `ms` 0: at once again. */
+export const setSlow = (page: Page, ids: string[], ms: number): Promise<void> =>
+  page.evaluate(([v, n]) => void ((window as unknown as { __slow: Record<string, number> }).__slow = Object.fromEntries((v as string[]).map((id) => [id, n as number]))), [ids, ms] as [string[], number]);
+
 /** How many live sockets were opened for a camera so far (each one that reaches the server is a live session there). */
 export const asked = (page: Page, id: string): Promise<number> => page.evaluate((v) => (window as unknown as { __asked: Record<string, number> }).__asked[v] ?? 0, id);
+
+/** When (the page's performance.now()) each live socket of a camera was opened. */
+export const askedAt = (page: Page, id: string): Promise<number[]> => page.evaluate((v) => (window as unknown as { __askedAt: Record<string, number[]> }).__askedAt[v] ?? [], id);
+
+const answered = new WeakSet<Page>();
+
+/** WALL-FOLLOWUPS-2660: from now on the page's time waits for the mocked answers (`pass`). On a busy machine minutes of the page's time pass
+ * before an answer arrives: the client gives the read up, the kiosk takes the server for lost and starts everything again. Counted in the
+ * page itself: the requests a test hears of may be late too. Before the first `goto`. */
+export async function waitForAnswers(page: Page): Promise<void> {
+  answered.add(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { __reads: number };
+    const real = window.fetch;
+    w.__reads = 0;
+    window.fetch = async (...a) => {
+      w.__reads += 1;
+      try {
+        const res = await real(...a);
+        await res.clone().arrayBuffer();
+        return res;
+      } finally {
+        w.__reads -= 1;
+      }
+    };
+  });
+}
 
 /** The page's time passes, `step` of it at a time; between two steps the browser gets a moment of its own (a video element starts in
  * real time, a mocked answer arrives). */
 export async function pass(page: Page, ms: number, step = 1000): Promise<void> {
-  for (let left = ms; left > 0; left -= step) await page.clock.runFor(Math.min(step, left));
+  for (let left = ms; left > 0; left -= step) {
+    await page.clock.runFor(Math.min(step, left));
+    if (!answered.has(page)) continue;
+    for (let i = 0; i < 1000 && (await page.evaluate(() => (window as unknown as { __reads?: number }).__reads)); i++) await new Promise((go) => setTimeout(go, 10));
+  }
 }
 
 /** Time passes until `done`, at most `max` of it; the answer is how long it took. */

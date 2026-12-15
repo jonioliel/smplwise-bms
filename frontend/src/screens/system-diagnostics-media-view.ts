@@ -22,7 +22,8 @@ import { OWN_MODES, QUALITY_MODES, QUALITY_MODE_HINT, QUALITY_MODE_LABEL, modeFr
 import { RUNG_HE } from '../map/quality-ladder';
 import { saveOwnMode } from '../api/plan-quality';
 import { WALL_PHONE_BAR_HINT, WALL_PHONE_BAR_LABEL, WALL_PHONE_BAR_OPTIONS, wallPhoneBarMode, type WallPhoneBarMode } from './wall-phone-bar';
-import { wallFillScreen } from './wall-paging';
+import { KIOSK_ROTATE_STEPS_S, kioskRotateS, pageLiveCap, rotationFits, shortestRotateS, wallFillScreen } from './wall-paging';
+import { effectiveLiveCap } from '../api/live-budget';
 import { DENSITY_STEPS, eventMarkMinutes, flagSetting, wallModeOf, type WallMode } from './wall-layout';
 import { SystemDiagnostics } from './system-diagnostics';
 
@@ -156,9 +157,9 @@ function renderMedia(h: SystemDiagnostics) {
         <sw-field class="ctl"><select data-set-kiosk-layout ?disabled=${!api || !h.canEdit} @change=${(e: Event) => { const [c, r] = (e.target as HTMLSelectElement).value.split('x').map(Number); h.set('ui.kiosk_cols', c); h.set('ui.kiosk_rows', r); }}>
           ${[[2, 2], [3, 2], [3, 3], [4, 3], [4, 4], [5, 4], [6, 4], [6, 5], [7, 5], [8, 5], [8, 6]].map(([c, r]) => html`<option value=${`${c}x${r}`} ?selected=${Number(h.value('ui.kiosk_cols') ?? 3) === c && Number(h.value('ui.kiosk_rows') ?? 2) === r}>${tr('{c}×{r} · {v} מצלמות', { c, r, v: c * r })}</option>`)}
         </select></sw-field></div>
-      <div class="row" data-set-kiosk-rotate-row><span class="lbl">${tr('החלפת עמוד אוטומטית בקיוסק')}<span class="muted">${tr('כמה שניות כל עמוד מוצג לפני הבא, כשקישור הקיוסק לא קובע זאת. מומלץ: 20 למסך שאיש אינו מפעיל, בלי החלפה לעמדה מאוישת')}</span></span>
+      <div class="row" data-set-kiosk-rotate-row><span class="lbl">${tr('החלפת עמוד אוטומטית בקיוסק')}<span class="muted">${tr('כמה שניות כל עמוד מוצג לפני הבא, כשקישור הקיוסק לא קובע זאת. מומלץ: 20 למסך שאיש אינו מפעיל, בלי החלפה לעמדה מאוישת')}</span>${kioskRotateHint(h)}</span>
         <sw-field class="ctl"><select data-set-kiosk-rotate ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set('ui.kiosk_rotate_s', Number((e.target as HTMLSelectElement).value))}>
-          ${[0, 15, 20, 30, 45, 60, 120].map((n) => html`<option value=${n} ?selected=${Number(h.value('ui.kiosk_rotate_s') ?? 0) === n}>${n === 0 ? tr('בלי החלפה') : n === 20 ? tr('{n} שניות (מומלץ למסך לא מאויש)', { n }) : tr('{n} שניות', { n })}</option>`)}
+          ${[0, ...KIOSK_ROTATE_STEPS_S].map((n) => html`<option value=${n} ?selected=${Number(h.value('ui.kiosk_rotate_s') ?? 0) === n}>${n === 0 ? tr('בלי החלפה') : n === 20 ? tr('{n} שניות (מומלץ למסך לא מאויש)', { n }) : tr('{n} שניות', { n })}</option>`)}
         </select></sw-field></div>
       <div class="row" data-set-wall-phone-bar-row><span class="lbl">${WALL_PHONE_BAR_LABEL}<span class="muted">${WALL_PHONE_BAR_HINT}</span></span>
         <sw-field class="ctl"><select data-set-wall-phone-bar ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set('ui.wall_phone_bar', wallPhoneBarMode((e.target as HTMLSelectElement).value))}>
@@ -355,6 +356,16 @@ async function saveOwnQuality(h: SystemDiagnostics, value: string) {
   if (value !== '' && mode === null) return;
   h.ownQuality = mode;
   await saveOwnMode(mode);
+}
+
+/** WALL-FOLLOWUPS-2660, advisory only (never blocks the save): the kiosk's default page holds more live streams than its rotation time can
+ * start, show and weigh. The live streams are what the kiosk would hold on this network: its layout within the live budget. */
+function kioskRotateHint(h: SystemDiagnostics) {
+  const s = kioskRotateS(null, h.value('ui.kiosk_rotate_s'));
+  const page = Number(h.value('ui.kiosk_cols') ?? 3) * Number(h.value('ui.kiosk_rows') ?? 2);
+  const tiles = Math.min(page, pageLiveCap(effectiveLiveCap(Number(h.value('media.max_live_sessions') ?? 16), null), h.value('media.wall_live_per_page'), page, h.value('media.wall_stills_above')));
+  if (!s || rotationFits(tiles, s)) return nothing;
+  return html`<span class="muted" role="status" data-kiosk-rotate-hint style="color:var(--sw-warning-text)">${tr('{s} שניות הן מעט מדי לעמוד של {tiles} זרמים חיים: הם עולים בזה אחר זה, והעמוד עלול להתחלף לפני שכל התמונות הופיעו ולפני שנבדק אם המכשיר עומד בהן. הזמן הקצר ביותר שמתאים: {fit} שניות', { s, tiles, fit: shortestRotateS(tiles) })}</span>`;
 }
 
 /** Advisory only (never blocks the save): more playback sessions than half of the recorder's channels. Unknown capacity = no warning. */

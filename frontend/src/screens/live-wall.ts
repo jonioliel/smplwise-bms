@@ -42,7 +42,8 @@ import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { KEY_HINT_MOVE_PX, KEY_HINT_PRESS_MS, KEY_HINT_SHOW_MS, countBadge, keyHint, wallPhoneBarMode, type WallPhoneBarMode } from './wall-phone-bar';
 import { PollController } from '../components/poll-controller';
-import { CAMERA_REFRESH_MS, mergeById } from './wall-refresh';
+import { CAMERA_REFRESH_MS, backOnline, mergeById } from './wall-refresh';
+import { liveWaits } from '../api/live-waits';
 import { tr } from '../i18n/msg/live';
 import { camToolbarStyles } from './cam-toolbar-css';
 import { stillTickIds } from '../components/still-retry';
@@ -1594,8 +1595,9 @@ export class LiveWall extends LitElement {
    * IntersectionObserver (very old webviews) the first tiles within the budget stream, as before. */
   private reallocate() {
     if (!this.cams) return;
-    // an id that is no longer on the wall (another selection, a count change) must not keep a slot or a wish
-    const onWall = new Set(this.liveOrder);
+    // an id that is no longer on the wall (another selection, a count change) must not keep a slot or a wish. WALL-FOLLOWUPS-2660: a camera
+    // that is offline for now keeps its wish - its tile never left the view, so nothing would ask for it again when the camera is back
+    const onWall = new Set(this.listView ? [] : this.pageIds);
     for (const id of [...this.wanted]) if (!onWall.has(id)) this.wanted.delete(id);
     // WALL-PERF-2640 (MSE group): the starved MSE tiles that became stills are not live - and keep their slot (re-review N8: no
     // other tile opens a stream in their place; the page was short with them)
@@ -1630,6 +1632,7 @@ export class LiveWall extends LitElement {
    * with something else). The note leaves with it, so the menu closes and the focus returns to its key. */
   private retryAllLive() {
     this.shed.retry();
+    liveWaits.clear();
     this.menuOpen = false;
     this.menuAnchor?.focus();
   }
@@ -1654,6 +1657,7 @@ export class LiveWall extends LitElement {
 
   /** 'auto' (ברירת מחדל) forgets this device's choice and follows the installation setting again. */
   private setQuality(value: string) {
+    liveWaits.clear(); // WALL-FOLLOWUPS-2660: a person's choice is a fresh try of every camera (setMode and pick the same)
     this.stream = value === 'main' ? 'main' : value === 'sub' ? 'sub' : 'auto';
     try {
       if (this.stream === 'auto') localStorage.removeItem(WALL_STREAM_KEY);
@@ -1678,6 +1682,7 @@ export class LiveWall extends LitElement {
     document.addEventListener('fullscreenchange', this.onFullscreenChange);
     // CAMWALL-REDESIGN-2630: `?mode=focus|floors|grid` opens that mode (this visit); a camera screen's back button returns to the same page
     this.urlMode = hashParam('mode');
+    liveWaits.clear(); // WALL-FOLLOWUPS-2660: a wall that is opened asks for every camera
     this.page = returnPage(window.location.hash);
     this.offScreenEdit = registerScreenEdit({ id: 'wall-arrange', label: tr('סידור הקיר'), icon: 'grid', can: () => isApi() && this.canManage && !!this.cams?.length && !phoneRestricted('wall_arrange'), run: () => this.openSettings() }); // hidden on a phone with the option "הסתרת סידור קיר המצלמות בנייד" (UX guard, not security)
     void this.load();
@@ -1755,9 +1760,16 @@ export class LiveWall extends LitElement {
   private setMode(m: WallMode) {
     this.urlMode = '';
     this.modeChoice = m;
+    liveWaits.clear();
     writeKey(MODE_KEY, m);
     this.setPage(0);
     if (m === 'focus') void this.loadEvents();
+  }
+
+  /** the camera a person puts in the focus tile */
+  private pick(id: string) {
+    liveWaits.clear([id]);
+    this.focusId = id;
   }
 
   private setListView(on: boolean) {
@@ -1858,6 +1870,7 @@ export class LiveWall extends LitElement {
     try {
       const list = await listCameras();
       if (!this.isConnected || this.editingRows) return;
+      liveWaits.clear(backOnline(this.allCams, list.cameras)); // WALL-FOLLOWUPS-2660
       this.allCams = list.cameras;
       this.cams = mergeById(this.cams, list.cameras.filter((c) => c.enabled && c.recorder_enabled !== false));
       this.recorders = mergeById(this.recorders, list.recorders ?? []);
@@ -2095,6 +2108,7 @@ export class LiveWall extends LitElement {
       profile=${o.profile}
       ?autoProfile=${this.stream === 'auto'}
       fastFallback
+      patient
       transport=${o.transport}
       .encoding=${c.encoding ?? null}
       poster=${c.status === 'offline' ? '' : snapshotUrl(c.id, isStill(c) ? undefined : streamable(c) && !isLive ? this.stills.bust(c.id, this.snapBust) : this.posterBust)}
@@ -2225,7 +2239,7 @@ export class LiveWall extends LitElement {
             </div>
           </div>`
         : nothing}
-      ${repeat(paged.items, (c) => c.id, (c) => this.renderTile(c, { profile, transport, n: shown.length, rowPx, fit, mark: marks.get(c.id), onPick: () => (this.focusId = c.id) }))}
+      ${repeat(paged.items, (c) => c.id, (c) => this.renderTile(c, { profile, transport, n: shown.length, rowPx, fit, mark: marks.get(c.id), onPick: () => this.pick(c.id) }))}
     </div>`;
   }
 
@@ -2249,7 +2263,7 @@ export class LiveWall extends LitElement {
           ? html`<div class="evlist">${list.map((e) => {
               const c = byId.get(e.camera_id ?? '');
               if (!c) return nothing;
-              return html`<button type="button" class="evrow" data-wall-event=${e.id} aria-current=${String(this.focusId === c.id)} @click=${() => (this.focusId = c.id)}>
+              return html`<button type="button" class="evrow" data-wall-event=${e.id} aria-current=${String(this.focusId === c.id)} @click=${() => this.pick(c.id)}>
                 ${e.thumbnail ? html`<img alt="" loading="lazy" src=${thumbnailUrl(e.id)} />` : c.status === 'offline' ? html`<span class="noimg"></span>` : html`<img alt="" loading="lazy" src=${snapshotUrl(c.id, this.posterBust)} />`}
                 <span><span class="n">${c.name}</span><span class="k" data-kind=${e.type}>${EVENT_LABEL[e.type] ?? EVENT_LABEL.other} · ${clock(e.occurred_at)}</span></span>
               </button>`;
@@ -2539,6 +2553,7 @@ export class LiveWall extends LitElement {
     const next = Math.max(0, Math.floor(n) || 0);
     if (next === this.page) return;
     this.page = next;
+    liveWaits.clear(); // WALL-FOLLOWUPS-2660: the pages of this wall are turned by a person, who is shown every camera afresh
     this.io?.disconnect();
     this.io = undefined;
     this.ioMargin = -1;
