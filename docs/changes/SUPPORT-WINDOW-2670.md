@@ -4,7 +4,7 @@ A site's manager gives an installer access for two hours, a day or a week, and i
 
 ## State and next step (kept current)
 
-**Server, screen, specs and the security model are done; the last runner job (at 3cc9fd1f5) was queued but its result was not read before this hand-off, and the three baselines "installer page, state of the system" must be taken again (see Next step).**
+**Server, screen, specs, security model and all pixel baselines are done; the last runner job at 346149017 is green (results below). Only the independent security review is left.**
 
 | Stage | State |
 | --- | --- |
@@ -17,7 +17,7 @@ Branch `pilot/SUPPORT-WINDOW-2670`, base `release/2641-all` (b7f874d92) + origin
 release before it. Migration 0241 (reserved for this row; 0240 ALARM-STATS, 0242 SHIFT-AUTO, 0243 EVIDENCE-LINK): on this branch the
 sequence has a gap at 0240, so the contiguity checks pass only on the integrated train (see the migration's header).
 
-Next step: read `~/work/SUPPORT-WINDOW-2670-out/log.txt` (job `sw2670_job.sh sync be:n4:... static pw:sw pw:px --update-snapshots pw:px2` at 3cc9fd1f5). If green, copy the three regenerated `frontend/tests/pixel-support-window-2670.spec.ts-snapshots/support-installer-system-*-linux.png` from the runner worktree (base64, byte-exact), commit them, then remove the runner worktree `~/work/SUPPORT-WINDOW-2670` and `~/work/SUPPORT-WINDOW-2670-out`. Then the independent security review (section "Security model").
+Next step: the independent security review (section "Security model").
 
 ### 15.12.2026: what was red and why (root cause first, then the fix)
 
@@ -103,15 +103,15 @@ WITH an audit row now (`support.window.refused`, reason `not_installer`; `test_t
 | Runner, c62dbc3d6 | evidence spec, 3 sizes | 18 passed |
 | Runner, c62dbc3d6 | pixel spec against the committed baselines | 6 passed, 3 failed (253 px at the language switch, on purpose: item 11) |
 | Runner, c62dbc3d6 | the same five unit files | 47 passed |
+| Runner, 346149017 | backend: test_support_window_2670, test_audited_refusals_sa2_04, test_error_contract_inventory_2490 (3 shards, all exit 0, no failure or skip) | 61 passed |
+| Runner, 346149017 | lazy tags, eslint, unused exports, design ratchet, spec lint | all rc=0 |
+| Runner, 346149017 | evidence spec, 3 sizes | 18 passed |
+| Runner, 346149017 | pixel spec --update-snapshots, then compared again | 9 passed, then 9 passed (the three installer system baselines retaken after the language switch `lang` attribute) |
 | PC, 3cc9fd1f5 | test_support_window_2670: the new video-service test (red before the fix, then green), every-route test, path tricks | 3 passed |
 | PC, 3cc9fd1f5 (backend) + client built at 3cc9fd1f5 | real-backend walk (section below) | 27 of 27 checks |
 
 ### NOT_RUN
 
-- The runner job at 3cc9fd1f5 (backend three files, static checks, evidence spec, pixel --update-snapshots and compare): queued, result
-  not read before the hand-off.
-- The three pixel baselines `support-installer-system-{1440-desktop,1024-tablet,390-mobile}-linux.png` as committed are from before the
-  language switch's `lang` attribute: they fail by 253 px until taken again (the other six are current).
 - The full unit lane at the final head (it ran at 3b315732f; the five affected unit files ran at c62dbc3d6).
 - The 55-file backend lane at the final head (it ran at 3b315732f; since then only the row's own service and test file changed, and the
   row's file, the error-contract inventory and the audit ratchet ran again).
