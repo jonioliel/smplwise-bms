@@ -127,7 +127,7 @@ test.describe("Tenant Relations: residents' inquiries (operator)", () => {
     await page.goto(url('/tenants/inquiries'));
     const root = inbox(page);
     await expect(root.locator('[data-inquiry]')).toHaveCount(3); // the open ones: new, open, answered
-    await expect(root.locator('[data-inbox-filter]')).toContainText('חדשות (1)');
+    await expect(root.locator('[data-filter="new"]')).toContainText('חדשות (1)');
     await expect(root.locator('[data-inquiry="q1"] .tag')).toHaveText('חדשה');
     await expect(root.locator('[data-inquiry="q2"]')).toContainText('לניהול');
     if (wide()) {
