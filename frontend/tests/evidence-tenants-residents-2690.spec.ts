@@ -414,7 +414,7 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await open(page, { noBuildings: true });
     await expect(scr(page).locator('[data-no-buildings]')).toBeVisible();
     await page.unrouteAll({ behavior: 'ignoreErrors' });
-    await open(page, { off: true });
+    await open(page, { off: true }, '&off=1'); // another address: the same one with its hash would not load the page again
     await expect(scr(page).locator('[data-tenants-off]')).toBeVisible();
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await install(page, { sessionOff: true });
