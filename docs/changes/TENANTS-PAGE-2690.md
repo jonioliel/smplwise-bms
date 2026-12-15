@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Branch | `pilot/TENANTS-PAGE-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550 with `pilot/TENANTS-CORE-2690` (6cabcee3a) merged in |
+| Branch | `pilot/TENANTS-PAGE-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550 with `pilot/TENANTS-CORE-2690` (6cabcee3a) merged in; at the end both merged again (GATE 97ce2e429, CORE 87b301a5b) |
 | Design | `docs/changes/CR-TENANTS-2690.md` 10.1 / 10.3 / 11, `docs/security/TENANTS_RESIDENT_GATE.md` (T1, T9, T15, T17, section 8), the gate's routes in `docs/changes/TENANTS-GATE-2690.md`; look ideas from branch `mockup/TENANTS-2690` (rebuilt, not copied) |
 | Status | **Built; red first shown, then green on the PC** (see "Test results"); one English-ratchet count is over its baseline on the base branch already |
 | Next step | 1. rows MSG / INBOX / PAY / LINK / ANDROID plug in through the interfaces below; 2. the add-on build commits `smplwise_vms/www-resident` at release (see "Merge notes") |
@@ -88,9 +88,11 @@
 | `python scripts/design_ratchet.py` | worktree | every count exactly at its baseline |
 | `scripts/gate/lint_spec_waits.py` on both specs | worktree | 0 findings |
 | Rerun after 0260d13ea (tests type check, the row's unit spec, the English ratchet, build, evidence x 3) | 0260d13ea | tests type check exit 0; build exit 0; unit 30 passed (all 25 of the row), 1 failed (the same pre-existing kept count, 877 > 876); evidence 21 of 21 passed |
+| After merging GATE 97ce2e429 and CORE 87b301a5b: `design_ratchet.py`, `i18n_missing_keys.mjs --json` | merge commit | every design count at its baseline; English report the same as before the merge (missing 20, kept 877, hard-coded 0; 7 more keys, from CORE). The page's files are unchanged by the merge |
 
 NOT_RUN: the operator build and `bundle-budget` (the operator bundle is untouched; the source-graph test covers the separation, and the
-committed `smplwise_vms/www` build was checked for the page's root id); the full unit lane and the gate (not this row's to start).
+committed `smplwise_vms/www` build was checked for the page's root id); the full unit lane and the gate (not this row's to start);
+the type checks, unit and evidence on the final merge commit (the merge brought backend and operator-screen changes only).
 The same job also waits in the test server's second queue (`~/work/page2690_job.sh`, resubmitted by the lead); its results land in
 `~/work/TENANTS-PAGE-2690-result.txt` and it removes its own worktree at the end.
 
@@ -120,7 +122,11 @@ The same job also waits in the test server's second queue (`~/work/page2690_job.
   `smplwise_vms/www-resident/`.
 * Release: `npm run build:addon` now also writes `smplwise_vms/www-resident/` (index.html + assets; the README placeholder is replaced);
   commit it with `www/` and `www-public/`. `scripts/release_check.py` could add a `www-resident` row next to `www-public` (not edited here).
-* No migration, no backend change, no new route. The gate's routes are used as they are on `pilot/TENANTS-GATE-2690` (46b7e8550).
+* No migration, no backend change, no new route. The gate's routes are used as they were on `pilot/TENANTS-GATE-2690` (46b7e8550);
+  its round-2 fixes (97ce2e429, merged) keep the page's contract: `/api/me` feature names keep the same form, and an app version that
+  is not plain digits and dots is stored empty (the page sends the bridge's version as it is).
+* `smplwise_vms/backend/tests/gate_always_run.json` conflicts between rows GATE and CORE (both describe `test_tenants_core_2690.py`);
+  this branch keeps row CORE's wording of its own test and row GATE's line for its attack tests (git's recorded resolution).
 * The tests after the red commit 18bb74767: the credential guard was narrowed to allow fetch's own `credentials: 'same-origin'` option
   (it refused the word itself), the `sections.ts` line rule accepts any `./<name>` module (row LINK's page is not a `section-`), the
   stylesheet test reads `tokens.css` too, the evidence spec opens `about:blank` before a fragment-only address change (a full load), the
