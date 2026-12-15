@@ -139,6 +139,13 @@ export interface TenantsCan {
   configure: boolean;
 }
 
+/** A building whose overrides this caller may change (every live building for the system administrator). */
+export interface TenantsPlace {
+  id: string;
+  name: string;
+  site_name: string;
+}
+
 /**
  * One setting for the settings screen: the default, the kind, the choices or the range (`zero_ok`: 0 = off / never / none is also
  * accepted), who changes it (`mgmt` = tenants.configure, `sys` = system.configure) and whether a building may override it.
@@ -158,7 +165,8 @@ export interface TenantsSettingSpec {
 
 /**
  * GET/PUT /tenants/settings: every key's value (stored and valid, else the default), the per-building overrides, the switches, the
- * schema and what this caller may change. `revision` is sent back with a change (409 tenants_settings_moved when stale).
+ * schema, what this caller may change and the buildings whose overrides it may change (`places`). `revision` is sent back with a
+ * change (409 tenants_settings_moved when stale).
  */
 export interface TenantsSettings {
   revision: number;
@@ -167,6 +175,7 @@ export interface TenantsSettings {
   buildings: Record<string, Record<string, unknown>>;
   schema: TenantsSettingSpec[];
   can: TenantsSettingsCan;
+  places: TenantsPlace[];
 }
 
 /**
