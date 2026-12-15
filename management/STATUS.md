@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-15T19:38:16.856561+00:00
+Generated: 2026-12-15T20:43:22.213131+00:00
 
-Tasks: 965 | Requirements: 1081 | Tests: 1098 | Screens: 32
+Tasks: 966 | Requirements: 1082 | Tests: 1099 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 542
 - IN_PROGRESS: 9
-- REVIEW: 378
+- REVIEW: 379
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 870
+- V1: 871
 - V2: 29
 - V3: 3
 
@@ -1019,4 +1019,5 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [REPORTS-ACCESS-2660](tasks/REPORTS-ACCESS-2660.md) | V1 | REVIEW | A compact handover report card, and the recording certificates for building-report readers | RECORDING-CERT-2650, PROOF-FIX-2641 |
 | [REPORTS-SCOPE-2660](tasks/REPORTS-SCOPE-2660.md) | V1 | REVIEW | The recording lists follow the reader's camera scope | REPORTS-ACCESS-2660 |
 | [WALL-FOLLOWUPS-2660](tasks/WALL-FOLLOWUPS-2660.md) | V1 | REVIEW | Follow-ups of the wall work: silent cameras, alert tile, rotation hint, opaque banner, kiosk header | KIOSK-WALL-2641 |
-| [RELEASE-2660-ALL](tasks/RELEASE-2660-ALL.md) | V1 | IN_PROGRESS | RELEASE-2660-ALL - the release after the WisKey package (release/2650-all plus HARDEN, CLEAN-TEXT, TEXTS-FLAKES, REPORTS-ACCESS, REPORTS-SCOPE, WALL-FOLLOWUPS) | — |
+| [RELEASE-2660-ALL](tasks/RELEASE-2660-ALL.md) | V1 | IN_PROGRESS | RELEASE-2660-ALL - 2.66.0 (release/2650-all plus HARDEN, CLEAN-TEXT, TEXTS-FLAKES, REPORTS-ACCESS, REPORTS-SCOPE, WALL-FOLLOWUPS, GATE-REDS) | — |
+| [GATE-REDS-2660](tasks/GATE-REDS-2660.md) | V1 | REVIEW | Specs red on v2.64.1, the flaky tests of gate 2641r1, the gate's one-project header rule | — |
