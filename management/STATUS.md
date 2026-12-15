@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-15T10:20:02.507598+00:00
+Generated: 2026-12-15T16:36:26.466890+00:00
 
-Tasks: 958 | Requirements: 1074 | Tests: 1091 | Screens: 32
+Tasks: 965 | Requirements: 1081 | Tests: 1098 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -12,14 +12,14 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BACKLOG: 9
 - BLOCKED: 27
 - DONE: 542
-- IN_PROGRESS: 8
-- REVIEW: 372
+- IN_PROGRESS: 9
+- REVIEW: 378
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 863
+- V1: 870
 - V2: 29
 - V3: 3
 
@@ -1013,3 +1013,10 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [PROOF-FIX-2641](tasks/PROOF-FIX-2641.md) | V1 | REVIEW | Recording proof: the strict check for cameras that record around the clock, one alert per cause, the first night, still filling | RECORDING-PROOF-2640, RECORDING-CERT-2650 |
 | [RELEASE-2641-ALL](tasks/RELEASE-2641-ALL.md) | V1 | DONE | RELEASE-2641-ALL - the 2.64.1 release (2.64.0 plus ALARM-FOLLOWUPS, REPORTS-FLAKES, HANDOVER-FIX, KIOSK-WALL, RECORDER-DOWN, PROOF-FIX) | — |
 | [REPORT-UPTIME-2650](tasks/REPORT-UPTIME-2650.md) | V1 | REVIEW | Monthly report: a recorder's outage counts for its cameras; nvr.offline and superseded rows are one outage; the note names the waiting times that are set; quiet notices and short silences of before 2.64.1 stay on the recorder's row; camera-only line with the recorder alerts off | PROOF-FIX-2641 |
+| [HARDEN-2660](tasks/HARDEN-2660.md) | V1 | REVIEW | The server always uses the pure Python HTTP parser; the add-on base image upgrades its packages; a generic client name for the upstream check | — |
+| [CLEAN-TEXT-2660](tasks/CLEAN-TEXT-2660.md) | V1 | REVIEW | Small text-safety fixes: an unknown browser family is one fixed word, and the whole secret leaves logs and stored text | — |
+| [TEXTS-FLAKES-2660](tasks/TEXTS-FLAKES-2660.md) | V1 | REVIEW | Counted texts read right for one (and two in Hebrew), Latin ligatures in the fallback PDFs, and tests that failed once | — |
+| [REPORTS-ACCESS-2660](tasks/REPORTS-ACCESS-2660.md) | V1 | REVIEW | A compact handover report card, and the recording certificates for building-report readers | RECORDING-CERT-2650, PROOF-FIX-2641 |
+| [REPORTS-SCOPE-2660](tasks/REPORTS-SCOPE-2660.md) | V1 | REVIEW | The recording lists follow the reader's camera scope | REPORTS-ACCESS-2660 |
+| [WALL-FOLLOWUPS-2660](tasks/WALL-FOLLOWUPS-2660.md) | V1 | REVIEW | Follow-ups of the wall work: silent cameras, alert tile, rotation hint, opaque banner, kiosk header | KIOSK-WALL-2641 |
+| [RELEASE-2660-ALL](tasks/RELEASE-2660-ALL.md) | V1 | IN_PROGRESS | RELEASE-2660-ALL - the release after the WisKey package (release/2650-all plus HARDEN, CLEAN-TEXT, TEXTS-FLAKES, REPORTS-ACCESS, REPORTS-SCOPE, WALL-FOLLOWUPS) | — |

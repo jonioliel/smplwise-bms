@@ -40550,5 +40550,284 @@
     "owner": null,
     "commit": "6b2f47908",
     "actual_cost_usd": null
+  },
+  {
+    "id": "HARDEN-2660",
+    "title": "The server always uses the pure Python HTTP parser; the add-on base image upgrades its packages; a generic client name for the upstream check",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The server always runs the h11 HTTP parser: the fast-network opt-in and a valid SW_UVICORN_LOOP choose only the event loop, an explicit SW_UVICORN_HTTP is ignored and logged once, and the crash guard's safe mode is unchanged; the fast-network setting text says so in Hebrew and English. The add-on image upgrades the base image's packages before ours are added. The upstream check sends a generic client name with no contact details. Change note docs/changes/HARDEN-2660.md."
+    ],
+    "requirement_ids": [
+      "R-HARDEN-2660-1"
+    ],
+    "test_ids": [
+      "AT-HARDEN-2660-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/HARDEN-2660, change note docs/changes/HARDEN-2660.md, smplwise/__main__.py, smplwise_vms/Dockerfile, scripts/upstream_check.py, tests/test_asyncio_default_2342.py"
+    ],
+    "evidence": [
+      "Runner (change note, Tests): test_asyncio_default_2342 + test_crashguard_2332 37 passed (the new tests red first); test_upstream_watch -k 'user_agent or token or authorization' 2 passed; unit-i18n-en-ratchet-2490 + unit-i18n-arru-completeness-2550 11 passed. The add-on image build and the pixel lane NOT_RUN.",
+      "2026-12-15 (RELEASE-2660-ALL): head bf81473f6 merged at 9ee907eca; stays REVIEW until the RELEASE-2660-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "bf81473f6",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "CLEAN-TEXT-2660",
+    "title": "Small text-safety fixes: an unknown browser family is one fixed word, and the whole secret leaves logs and stored text",
+    "epic": "SECURITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "An unknown User-Agent gives the one fixed word 'other' (known families come out as before), so outside text no longer reaches the service-request links' device key or the sessions lists; the redacted log export and the other scrubbers remove the whole URL user part up to its last @ and a whole quoted secret past escaped quotes, keeping everything the old rules removed. Change note docs/changes/CLEAN-TEXT-2660.md."
+    ],
+    "requirement_ids": [
+      "R-CLEAN-TEXT-2660-1"
+    ],
+    "test_ids": [
+      "AT-CLEAN-TEXT-2660-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/CLEAN-TEXT-2660, change note docs/changes/CLEAN-TEXT-2660.md, services/ha_user_auth.py, services/log_export.py, tests/test_clean_text_2660.py"
+    ],
+    "evidence": [
+      "PC (change note, section 4), 0 failed: first part 506 cases in 13 files, follow-up 379 cases in 12 files; the new tests failed first on the v2.64.1 code (40 failed, 24 passed; follow-up 15 failed, 167 passed). Runner lanes, ruff and the release gate NOT_RUN.",
+      "2026-12-15 (RELEASE-2660-ALL): head 6a24c5d35 merged at a25267223; stays REVIEW until the RELEASE-2660-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "6a24c5d35",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TEXTS-FLAKES-2660",
+    "title": "Counted texts read right for one (and two in Hebrew), Latin ligatures in the fallback PDFs, and tests that failed once",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Counted texts read right for one, and for two in Hebrew, in both languages and in the server's texts (notifications, errors, PDF and CSV labels, the Frigate summary, the counted lines of 2.64.1's reports), with a guard (scripts/count_forms_check.mjs); Latin ligatures stay whole in the fallback PDFs; the alarm checklist and the header are measured only when they can be; the schedules bulk test waits for the card; ten evidence specs use the one-step form. The i18n keep ratchet is 950 together with REPORTS-ACCESS-2660. Change note docs/changes/TEXTS-FLAKES-2660.md."
+    ],
+    "requirement_ids": [
+      "R-TEXTS-FLAKES-2660-1"
+    ],
+    "test_ids": [
+      "AT-TEXTS-FLAKES-2660-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TEXTS-FLAKES-2660, change note docs/changes/TEXTS-FLAKES-2660.md, scripts/count_forms_check.mjs, unit-count-forms-2660.spec.ts, unit-one-step-route-2660.spec.ts, tests/test_count_forms_2660.py, tests/test_pdf_ligatures_2660.py, the six security-alarm ready baselines re-taken"
+    ],
+    "evidence": [
+      "Runner 2026-12-15 (change note, Checks on 15.12): at the last head f739d33f7 type checks, eslint and backend lint clean, count_forms_check 49,728 texts and 0 findings, unit 6661 passed, 34 skipped, 7 backend files 336 passed; at 4a6a217ed 168 backend files 4,404 passed (4 failed in two files, both corrected), 32 browser specs 941 passed (33 failed: evidence-protected-switches needs the dev server), pixel matrix 71 of 72 (security-alarm, six baselines re-taken); flaky repeats 40/40, 80/80, 320/320. Release gate NOT_RUN.",
+      "2026-12-15 (RELEASE-2660-ALL): head 760979bc5 merged at f0194e3a3; 4ee71dd5c reads the uptime faults test (REPORT-UPTIME-2650) in the form of one; stays REVIEW until the RELEASE-2660-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "760979bc5",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "REPORTS-ACCESS-2660",
+    "title": "A compact handover report card, and the recording certificates for building-report readers",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [
+      "RECORDING-CERT-2650",
+      "PROOF-FIX-2641"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The handover report card in the settings is short (site readiness, the date of the last report, the copy that will be downloaded; the rest opens with one tap), so its column no longer scrolls on 1024x768 and 1366x768; a reader of the building reports without system.configure sees the monthly recording certificates (list, details, download, read only); a reader with a denied camera is refused a certificate (403 forbidden, reason camera_denied). GET /reports/handover gains last_report; no route added or removed. Change note docs/changes/REPORTS-ACCESS-2660.md."
+    ],
+    "requirement_ids": [
+      "R-REPORTS-ACCESS-2660-1"
+    ],
+    "test_ids": [
+      "AT-REPORTS-ACCESS-2660-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/REPORTS-ACCESS-2660, change note docs/changes/REPORTS-ACCESS-2660.md, tests/test_reports_access_2660.py, unit-reports-access-2660.spec.ts, evidence-reports-access-2660.spec.ts"
+    ],
+    "evidence": [
+      "Runner and PC (change note, section 4): 18 backend files 1433 passed (runner, SW_WIRE_STRICT=1); the certificate files with PROOF-FIX-2641's tests 281 passed; unit lane 6654 passed, 34 skipped, 2 failed (both this row's, fixed; their files then 25 passed); evidence and page-fit specs on three sizes 285 passed, 195 skipped, after the wording fix 107 passed, 16 skipped. The whole unit lane after the fix, the release gate and real devices NOT_RUN.",
+      "2026-12-15 (RELEASE-2660-ALL): head aacb8fd3b merged at 562e6ab01; stays REVIEW until the RELEASE-2660-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "aacb8fd3b",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "REPORTS-SCOPE-2660",
+    "title": "The recording lists follow the reader's camera scope",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [
+      "REPORTS-ACCESS-2660"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A camera a deny takes away from the reader is left out of the recording-proof card, its month view and the building report's recording section (no row, name, gap or day); every total counts the cameras shown only; one sentence says how many are not shown, never which; with every camera taken away the section is left out (not_permitted). Change note docs/changes/REPORTS-SCOPE-2660.md."
+    ],
+    "requirement_ids": [
+      "R-REPORTS-SCOPE-2660-1"
+    ],
+    "test_ids": [
+      "AT-REPORTS-SCOPE-2660-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/REPORTS-SCOPE-2660, change note docs/changes/REPORTS-SCOPE-2660.md, tests/test_reports_scope_2660.py, tests/test_reports_scope_delivery_2660.py, evidence-reports-scope-2660.spec.ts"
+    ],
+    "evidence": [
+      "Runner (change note, section 4): red first at d73a2926d (31 failed, 3 passed); at aadd416c3 the two new files and the two monthly-mail files 135 passed; frontend lane at 86ad70385 tsc, eslint and build 0, unit 6656 passed, 34 skipped, design ratchet 0; the scope cases of evidence-insights and evidence-reports-scope-2660 on three sizes 21 passed at 21bd8e02c. Release gate NOT_RUN.",
+      "2026-12-15 (RELEASE-2660-ALL): head 96e2a86ca merged at d01438353 (conflict in services/building_report.py recording_text, both sides kept); after the merge test_reports_scope_2660, test_reports_scope_delivery_2660 and test_count_forms_2660 114 passed on the PC; stays REVIEW until the RELEASE-2660-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "96e2a86ca",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WALL-FOLLOWUPS-2660",
+    "title": "Follow-ups of the wall work: silent cameras, alert tile, rotation hint, opaque banner, kiosk header",
+    "epic": "VIDEO",
+    "phase": "V1",
+    "dependencies": [
+      "KIOSK-WALL-2641"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A camera listed online that sends nothing is asked for less and less, and at once when it may be back; a camera that was offline goes live again on the camera wall when it returns; a tile goes on asking after the server said the stream failed; 'the page seen again' asks again only when every camera waits again; the alert tile's picture stays above its foot at every size; the settings say when the rotation time is too short for the page; the system banner is opaque in every look; the kiosk header names the first fault and how many more, and wraps. Change note docs/changes/WALL-FOLLOWUPS-2660.md."
+    ],
+    "requirement_ids": [
+      "R-WALL-FOLLOWUPS-2660-1"
+    ],
+    "test_ids": [
+      "AT-WALL-FOLLOWUPS-2660-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WALL-FOLLOWUPS-2660, change note docs/changes/WALL-FOLLOWUPS-2660.md, src/api/live-waits.ts, evidence-wall-retry-2660, evidence-kiosk-rotate-hint-2660, evidence-banner-opaque-2660, layout-wall-alert-tile-2660, layout-kiosk-health-pill-2660, unit-live-waits-2660, unit-wall-followups-2660"
+    ],
+    "evidence": [
+      "Runner 2026-12-15 at c2128924f (change note, Tests): full unit lane 6665 passed, 36 skipped; build and bundle budget OK; 27 wall and kiosk specs 388 passed; 6 pixel specs 40 passed; 22 player specs 255 passed, 6 failed (evidence-plan-stills, a dev-server spec run on a build); evidence-wall-retry-2660 72 passed, 3 failed (the test's moment; with the spec fix f57ab55ca 75 of 75 on the head). A real wall tablet and the release gate NOT_RUN.",
+      "2026-12-15 (RELEASE-2660-ALL): head ab091d76c merged at 8792284db, no conflict; after the merge tsc app and tests and eslint of the changed files 0 on the PC; stays REVIEW until the RELEASE-2660-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "ab091d76c",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2660-ALL",
+    "title": "RELEASE-2660-ALL - the release after the WisKey package (release/2650-all plus HARDEN, CLEAN-TEXT, TEXTS-FLAKES, REPORTS-ACCESS, REPORTS-SCOPE, WALL-FOLLOWUPS)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The train cut from release/2650-all (55b59b514) passes ONE full release gate with targeted re-runs; the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2660-ALL-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2660-ALL-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch release/2660-all (worktree C:\\cloude\\wt-train-2660, local branch train/2660-all), the six merges and the registry; the version bump, the CHANGELOG section, the UI rebuild and the release gate come later; the gate, the tag and the publish are the lead's"
+    ],
+    "evidence": [
+      "2026-12-15: Registered as IN_PROGRESS. Cut from release/2650-all (55b59b514); rows merged with --no-ff: HARDEN-2660 (9ee907eca), CLEAN-TEXT-2660 (a25267223), TEXTS-FLAKES-2660 (f0194e3a3, then 4ee71dd5c), REPORTS-ACCESS-2660 (562e6ab01), REPORTS-SCOPE-2660 (d01438353), WALL-FOLLOWUPS-2660 (8792284db). Nothing tagged or published; no gate yet. Acceptance test NOT_RUN as a catalog record."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

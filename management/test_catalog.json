@@ -28151,5 +28151,180 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-HARDEN-2660-1",
+    "requirement_ids": [
+      "R-HARDEN-2660-1"
+    ],
+    "task_ids": [
+      "HARDEN-2660"
+    ],
+    "title": "The server always uses the pure Python HTTP parser; the add-on base image upgrades its packages; a generic client name for the upstream check",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The server always runs the h11 HTTP parser: the fast-network opt-in and a valid SW_UVICORN_LOOP choose only the event loop, an explicit SW_UVICORN_HTTP is ignored and logged once, and the crash guard's safe mode is unchanged; the fast-network setting text says so in Hebrew and English. The add-on image upgrades the base image's packages before ours are added. The upstream check sends a generic client name with no contact details. Change note docs/changes/HARDEN-2660.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2660-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-CLEAN-TEXT-2660-1",
+    "requirement_ids": [
+      "R-CLEAN-TEXT-2660-1"
+    ],
+    "task_ids": [
+      "CLEAN-TEXT-2660"
+    ],
+    "title": "Small text-safety fixes: an unknown browser family is one fixed word, and the whole secret leaves logs and stored text",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "An unknown User-Agent gives the one fixed word 'other' (known families come out as before), so outside text no longer reaches the service-request links' device key or the sessions lists; the redacted log export and the other scrubbers remove the whole URL user part up to its last @ and a whole quoted secret past escaped quotes, keeping everything the old rules removed. Change note docs/changes/CLEAN-TEXT-2660.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2660-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-TEXTS-FLAKES-2660-1",
+    "requirement_ids": [
+      "R-TEXTS-FLAKES-2660-1"
+    ],
+    "task_ids": [
+      "TEXTS-FLAKES-2660"
+    ],
+    "title": "Counted texts read right for one (and two in Hebrew), Latin ligatures in the fallback PDFs, and tests that failed once",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "Counted texts read right for one, and for two in Hebrew, in both languages and in the server's texts (notifications, errors, PDF and CSV labels, the Frigate summary, the counted lines of 2.64.1's reports), with a guard (scripts/count_forms_check.mjs); Latin ligatures stay whole in the fallback PDFs; the alarm checklist and the header are measured only when they can be; the schedules bulk test waits for the card; ten evidence specs use the one-step form. The i18n keep ratchet is 950 together with REPORTS-ACCESS-2660. Change note docs/changes/TEXTS-FLAKES-2660.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2660-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-REPORTS-ACCESS-2660-1",
+    "requirement_ids": [
+      "R-REPORTS-ACCESS-2660-1"
+    ],
+    "task_ids": [
+      "REPORTS-ACCESS-2660"
+    ],
+    "title": "A compact handover report card, and the recording certificates for building-report readers",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The handover report card in the settings is short (site readiness, the date of the last report, the copy that will be downloaded; the rest opens with one tap), so its column no longer scrolls on 1024x768 and 1366x768; a reader of the building reports without system.configure sees the monthly recording certificates (list, details, download, read only); a reader with a denied camera is refused a certificate (403 forbidden, reason camera_denied). GET /reports/handover gains last_report; no route added or removed. Change note docs/changes/REPORTS-ACCESS-2660.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2660-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-REPORTS-SCOPE-2660-1",
+    "requirement_ids": [
+      "R-REPORTS-SCOPE-2660-1"
+    ],
+    "task_ids": [
+      "REPORTS-SCOPE-2660"
+    ],
+    "title": "The recording lists follow the reader's camera scope",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A camera a deny takes away from the reader is left out of the recording-proof card, its month view and the building report's recording section (no row, name, gap or day); every total counts the cameras shown only; one sentence says how many are not shown, never which; with every camera taken away the section is left out (not_permitted). Change note docs/changes/REPORTS-SCOPE-2660.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2660-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-WALL-FOLLOWUPS-2660-1",
+    "requirement_ids": [
+      "R-WALL-FOLLOWUPS-2660-1"
+    ],
+    "task_ids": [
+      "WALL-FOLLOWUPS-2660"
+    ],
+    "title": "Follow-ups of the wall work: silent cameras, alert tile, rotation hint, opaque banner, kiosk header",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A camera listed online that sends nothing is asked for less and less, and at once when it may be back; a camera that was offline goes live again on the camera wall when it returns; a tile goes on asking after the server said the stream failed; 'the page seen again' asks again only when every camera waits again; the alert tile's picture stays above its foot at every size; the settings say when the rotation time is too short for the page; the system banner is opaque in every look; the kiosk header names the first fault and how many more, and wraps. Change note docs/changes/WALL-FOLLOWUPS-2660.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2660-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2660-ALL-1",
+    "requirement_ids": [
+      "R-RELEASE-2660-ALL-1"
+    ],
+    "task_ids": [
+      "RELEASE-2660-ALL"
+    ],
+    "title": "RELEASE-2660-ALL - the release after the WisKey package (release/2650-all plus HARDEN, CLEAN-TEXT, TEXTS-FLAKES, REPORTS-ACCESS, REPORTS-SCOPE, WALL-FOLLOWUPS)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The train cut from release/2650-all (55b59b514) passes ONE full release gate with targeted re-runs; the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
