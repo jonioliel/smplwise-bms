@@ -176,6 +176,7 @@ test.describe('the review of 15.12, the later findings', () => {
   test('5. two tiles of one camera: a silent try while the wait another tile set still runs adds nothing, the tile waits for its rest', () => {
     const { t, w } = watch();
     tries(w, t, 'a', 5);
+    t.now += w.left('a');
     // the camera wall's focus tile and the same camera in the grid fail together: one try of the camera, not two
     expect(w.silent('a', 'x')).toBe(60_000);
     t.now += 1500;
