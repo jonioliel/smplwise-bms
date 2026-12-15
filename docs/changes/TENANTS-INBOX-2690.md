@@ -6,8 +6,8 @@
 |---|---|
 | Branch | `pilot/TENANTS-INBOX-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550 (its security review fixes 843427bf1 merged in later); `pilot/TENANTS-CORE-2690` (6cabcee3a, then 7b4c301a3 and ea672d19b) and `pilot/TENANTS-PAGE-2690` (ceb64fce1 with the section registry of the residents' page, then d9aa345f0) are merged in |
 | Design | `docs/changes/CR-TENANTS-2690.md` (sections 5.4, 7, 8.1, 8.2, 13 "Inquiries") and `docs/security/TENANTS_RESIDENT_GATE.md` (T8, T10, T17, T18, T20) |
-| Status | **Built: server, the operator inbox tab and the residents' tab.** See "Tests" for what ran on the PC and what is NOT_RUN |
-| Next step | 1. the gate row fixes the feature naming of plug-in routers (merge note 1) - until then the residents' tab is hidden on a real gate; 2. the page row lets a section keep its own request id (merge note 2) - until then an offline item that lost its answer can be sent twice; 3. the gate row allow-lists or converts its `gate-link` GET (merge note 9); 4. read the test server's lane (see "Tests"); 5. the migration renumbers with the train |
+| Status | **Built: server, the operator inbox tab and the residents' tab.** See "Tests" for what ran on the PC and on the test server, and what is NOT_RUN |
+| Next step | 1. the gate row fixes the feature naming of plug-in routers (merge note 1) - until then the residents' tab is hidden on a real gate; 2. the page row lets a section keep its own request id (merge note 2) - until then an offline item that lost its answer can be sent twice; 3. the gate row allow-lists or converts its `gate-link` GET (merge note 9); 4. read the test server's run 2 (`~/work/TENANTS-INBOX-2690-result2.txt`, see "Tests"); 5. the migration renumbers with the train |
 
 ## What changed
 
@@ -131,14 +131,14 @@ All runs on the PC, one file at a time (`.venv` Python 3.12, `-p no:cacheprovide
 **Red first** - `tests/test_tenants_inquiries_2690.py` on the tests-only commit 2ab48bdfb (no implementation): **28 of 28 failed**
 (the gate routes absent: the uniform 404 / `link_unavailable`; the operator routes absent).
 
-**Green** (head after the merges of CORE 7b4c301a3, PAGE d9aa345f0 and GATE 843427bf1):
+**Green** (head after the merges of CORE 7b4c301a3, PAGE d9aa345f0 and GATE 843427bf1; the first two files again after CORE ea672d19b):
 
 | Command | Result |
 |---|---|
 | `pytest tests/test_tenants_inquiries_2690.py` | 27 passed, 1 failed - `test_gate_routes_exist_only_while_the_gate_is_on`, the gate's feature naming (merge note 1) |
 | `pytest tests/test_tenants_gate_attacks_2690.py` | 59 passed (with the allow-list addition, merge note 3) |
 | `pytest tests/test_tenants_gate_2690.py` | 43 passed |
-| `pytest tests/test_tenants_core_2690.py` | 39 passed, 1 failed - `test_the_registries_exist_and_are_empty`, expected (merge note 5) |
+| `pytest tests/test_tenants_core_2690.py` | 42 passed, 1 failed - `test_the_registries_exist_and_are_empty`, expected (merge note 5) |
 | `pytest tests/test_singletons_registered.py` | 4 passed |
 | `pytest tests/test_backup.py` | 8 passed |
 | `pytest tests/test_get_routes_read_conn.py` | 786 passed, 9 failed - `test_get_routes_on_the_write_connection_are_allow_listed` (the gate row's `gate-link` GET, merge note 9) and `test_converted_get_answers_while_the_write_lock_is_held` for the module's eight GETs, CORE's four included (merge note 10) |
@@ -149,6 +149,8 @@ All runs on the PC, one file at a time (`.venv` Python 3.12, `-p no:cacheprovide
 | `scripts/request_strict_ratchet.py --check` | rc 0 - 144 tolerant web-UI models |
 | `scripts/wire_route_coverage.py` | rc 0 (report only) |
 | `scripts/gate/lint_spec_waits.py` on the three new specs | 0 findings |
+| `node scripts/unused-exports.mjs --enforce` (after adf8c3f8e) | OK - no export outside the baseline |
+| `scripts/design_ratchet.py` (after adf8c3f8e) | no count above the baseline |
 | frontend `tsc --noEmit -p tsconfig.tests.json` (heavy queue) | rc 0 |
 | frontend unit specs `unit-tenants-inbox-2690`, `unit-resident-2690`, `unit-tenants-core-2690`, `unit-i18n-lang-packs-2443` (heavy queue, `--workers=2`) | 52 passed, 2 failed, 1 skipped (the operator-bundle check, no build present) - the two: CORE's "the tabs" pin (merge note 5) and the page row's import test (merge note 11); all ten of this row's tests passed |
 | static import check of the five new backend modules (no unused imports) | clean (ruff is not installed on the PC; the lane runs it on the test server) |
@@ -176,7 +178,12 @@ activity log refused a ticket number - fixed: the activity row keeps the ticket 
 | residents' page evidence (row PAGE's spec, with the inquiries tab registered) | 21 passed |
 | built residents' bundle unit check | 1 passed |
 
-**Test server, run 2** (`~/work/inbox2690_job2.sh`, on the pushed head with the fixes above and CORE ea672d19b merged; the residents' evidence three times over): RUN2_RESULTS
+**Test server, run 2** (`~/work/inbox2690_job2.sh`, on the pushed head with the fixes above and CORE ea672d19b merged; the residents' evidence three times over) - **queued, NOT_RUN at the time of writing**: submitted to `~/work/slotc.sh`, it waited behind
+about twenty targeted jobs. It writes `~/work/TENANTS-INBOX-2690-result2.txt` (type check, lint of the row's files, unused exports,
+design ratchet, unit specs, the operator build with `evidence-tenants-inbox-2690.spec.ts`, the residents' bundle with
+`playwright.resident-inbox.config.ts --repeat-each=3`) and removes its own worktree. Until it is read, the offline phone spec after the
+fix and the type check after the dropped exports are unproven; unused exports and the design ratchet after the fix were run on the PC
+(above).
 
 **NOT_RUN** (with the exact command):
 
