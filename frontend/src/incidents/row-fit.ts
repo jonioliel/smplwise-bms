@@ -10,6 +10,14 @@ interface RowFitOptions {
   setPage: (page: number) => void;
   /** What the rows wait for before they can be measured (a sw-table's own update). */
   ready?: () => Promise<unknown> | undefined;
+  /** The free height after the list, where more rows would go (`roomBetween`); without it the fit only takes rows away. */
+  room?: () => number;
+}
+
+/** The free height between the bottom of `above` (the list) and the top of `below` (what follows it), less `gap`; 0 when one is missing. */
+export function roomBetween(above: Element | null | undefined, below: Element | null | undefined, gap = 0): number {
+  if (!above || !below) return 0;
+  return below.getBoundingClientRect().top - above.getBoundingClientRect().bottom - gap;
 }
 
 /**
@@ -20,10 +28,29 @@ interface RowFitOptions {
  * measured: while its content runs past its bottom edge, the page holds fewer rows - never fewer than one, never a cut row - and the
  * first row of the page stays on the page, so no row is skipped between two pages. What the measure took away is kept until `reset()`
  * (the window's size, or the lines around the list, changed), so a live update of the rows never makes the page jump.
+ * A measure taken before the layout settled (a font still loading, a table's second pass) can take too much; with `room` a full page gives
+ * back the rows its free height holds. If a page that was given rows overflows, the rows are taken again and nothing more is given back
+ * until the next reset, so the two steps cannot alternate. A layout that settles later changes no property of the host, so the box and the
+ * rows on screen are watched too (ResizeObserver): when one of them changes its size, the page is measured again.
  */
 export class RowFit implements ReactiveController {
   private cut = 0;
   private per = 1;
+  /** Rows were given back since the last reset; `settled`: a page overflowed after that, so none are given back again until a reset. */
+  private grew = false;
+  private settled = false;
+  /** The box and the rows being watched, and the height each had when last seen (the first report of an element only records it). */
+  private watched: Element[] = [];
+  private readonly heights = new WeakMap<Element, number>();
+  private readonly ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => {
+    let changed = false;
+    for (const e of entries) {
+      const h = Math.round(e.contentRect.height);
+      if (this.heights.has(e.target) && this.heights.get(e.target) !== h) changed = true;
+      this.heights.set(e.target, h);
+    }
+    if (changed) this.schedule();
+  });
   private raf = 0;
 
   constructor(private readonly host: ReactiveControllerHost & { readonly isUpdatePending?: boolean }, private readonly o: RowFitOptions) {
@@ -39,15 +66,30 @@ export class RowFit implements ReactiveController {
   /** Measure again from the guess. */
   reset(): void {
     this.cut = 0;
+    this.grew = false;
+    this.settled = false;
   }
 
   hostUpdated(): void {
-    cancelAnimationFrame(this.raf);
-    this.raf = requestAnimationFrame(() => void this.fit());
+    this.schedule();
   }
 
   hostDisconnected(): void {
     cancelAnimationFrame(this.raf);
+    this.ro?.disconnect();
+    this.watched = [];
+  }
+
+  private schedule(): void {
+    cancelAnimationFrame(this.raf);
+    this.raf = requestAnimationFrame(() => void this.fit());
+  }
+
+  private watch(els: Element[]): void {
+    if (!this.ro || (els.length === this.watched.length && els.every((e, i) => e === this.watched[i]))) return;
+    this.ro.disconnect();
+    this.watched = els;
+    for (const e of els) this.ro.observe(e);
   }
 
   private async fit(): Promise<void> {
@@ -55,14 +97,21 @@ export class RowFit implements ReactiveController {
     await this.o.ready?.();
     if (this.host.isUpdatePending || per !== this.per) return; // a render is on its way: it measures again
     const box = this.o.box();
-    if (!box || per <= 1) return;
-    const over = box.scrollHeight - box.clientHeight;
-    if (over <= 1) return;
     const rows = this.o.rows();
-    if (!rows.length) return;
+    if (!box || !rows.length) return;
+    this.watch([box, ...rows]);
     const rowH = Math.max(1, ...rows.map((r) => r.offsetHeight));
-    const next = Math.max(1, Math.min(rows.length, per) - Math.ceil(over / rowH));
-    if (next >= per) return;
+    const over = box.scrollHeight - box.clientHeight;
+    let next = per;
+    if (over > 1) {
+      next = Math.max(1, Math.min(rows.length, per) - Math.ceil(over / rowH));
+      if (next < per && this.grew) this.settled = true;
+    } else if (this.cut > 0 && !this.settled && rows.length >= per && this.o.room) {
+      next = Math.max(per, Math.min(per + this.cut, per + Math.floor(this.o.room() / rowH)));
+      if (next > per) this.grew = true;
+    }
+    box.dataset.fitCut = String(this.cut + per - next); // the rows the measure took from the guess (the layout specs read it)
+    if (next === per) return;
     this.o.setPage(Math.floor(((this.o.page() - 1) * per) / next) + 1);
     this.cut += per - next;
     this.host.requestUpdate();

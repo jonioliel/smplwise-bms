@@ -21,17 +21,30 @@ async function open(page: Page, w: number, h: number, o: StatsOpts = {}, scheme 
   return calls;
 }
 
-/** The shell's main and the document hold everything; the panel's content ends inside the panel. */
+/** The shell's main and the document hold everything; the panel's content ends inside the panel; a page holds the rows that fit. */
 async function fits(page: Page, label: string) {
-  const m = await page.evaluate(() => {
+  const measure = () => page.evaluate(() => {
     const app = document.querySelector('sw-app')!.shadowRoot!;
     const main = app.querySelector('main')!;
     const panel = app.querySelector('investigate-incidents')!.shadowRoot!.querySelector<HTMLElement>('.listwrap')!;
     const box = panel.getBoundingClientRect();
     const view = main.getBoundingClientRect();
-    return { v: main.scrollHeight - main.clientHeight, side: main.scrollWidth - main.clientWidth, over: panel.scrollHeight - panel.clientHeight, oside: panel.scrollWidth - panel.clientWidth, below: box.bottom - view.bottom,
+    // a page the measure made shorter than the first guess holds every row that fits: the room left between the list and the pager is less
+    // than one more row (with no cut the guess is the page)
+    const host = panel.querySelector<HTMLElement>('incident-queue');
+    const queue = host?.shadowRoot;
+    const cut = Number((host ?? panel).dataset.fitCut ?? 0);
+    const pager = queue ? queue.querySelector<HTMLElement>('sw-pager') : panel.querySelector<HTMLElement>(':scope > sw-pager');
+    const list = [...(queue ? queue.querySelectorAll<HTMLElement>('.cards, sw-table') : panel.querySelectorAll<HTMLElement>(':scope > .cards, :scope > sw-table'))]
+      .find((e) => e.getClientRects().length > 0);
+    const rows = !list ? [] : list.matches('.cards') ? ([...list.children] as HTMLElement[]) : [...(list.shadowRoot?.querySelectorAll<HTMLElement>('tbody tr') ?? [])];
+    const roomLeft = cut > 0 && pager && list && rows.length ? pager.getBoundingClientRect().top - list.getBoundingClientRect().bottom - Math.max(...rows.map((r) => r.offsetHeight)) : 0;
+    return { roomLeft, v: main.scrollHeight - main.clientHeight, side: main.scrollWidth - main.clientWidth, over: panel.scrollHeight - panel.clientHeight, oside: panel.scrollWidth - panel.clientWidth, below: box.bottom - view.bottom,
       doc: document.documentElement.scrollWidth - document.documentElement.clientWidth };
   });
+  // the measured page settles within a few frames (rows taken away, or given back)
+  await expect.poll(async () => { const m = await measure(); return Math.max(m.roomLeft, m.over); }, { message: `${label}: the page settles` }).toBeLessThanOrEqual(1);
+  const m = await measure();
   for (const [k, v] of Object.entries(m)) expect(v, `${label}: ${k}`).toBeLessThanOrEqual(1);
 }
 

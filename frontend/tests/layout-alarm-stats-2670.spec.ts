@@ -23,7 +23,7 @@ async function open(page: Page, w: number, h: number, o: Parameters<typeof insta
 
 async function fits(page: Page, label: string) {
   await page.waitForTimeout(150);
-  const m = await page.evaluate(() => {
+  const measure = () => page.evaluate(() => {
     const app = document.querySelector('sw-app')!.shadowRoot!;
     const main = app.querySelector('main')!;
     const scr = app.querySelector('investigate-incidents')!.shadowRoot!;
@@ -32,9 +32,17 @@ async function fits(page: Page, label: string) {
     const body = stats.shadowRoot!.querySelector<HTMLElement>('.body')!;
     const tail = stats.shadowRoot!.querySelector<HTMLElement>('.tail')!.getBoundingClientRect();
     const table = stats.shadowRoot!.querySelector<HTMLElement>('sw-table');
-    return { v: main.scrollHeight - main.clientHeight, side: main.scrollWidth - main.clientWidth, panel: panel.scrollHeight - panel.clientHeight, pside: panel.scrollWidth - panel.clientWidth, body: body.scrollHeight - body.clientHeight,
+    // a page the measure made shorter than the first guess holds every row that fits: the room left under the table is less than one more
+    // row (with no cut the guess is the page; the guess never asks for more rows than a screen of its height holds)
+    const rowH = Math.max(0, ...[...(table?.shadowRoot?.querySelectorAll<HTMLElement>('tbody tr') ?? [])].map((r) => r.offsetHeight));
+    const room = table ? tail.top - table.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(body).rowGap) || 0) : 0;
+    const roomLeft = table && Number(body.dataset.fitCut ?? 0) > 0 ? room - rowH : 0;
+    return { roomLeft, v: main.scrollHeight - main.clientHeight, side: main.scrollWidth - main.clientWidth, panel: panel.scrollHeight - panel.clientHeight, pside: panel.scrollWidth - panel.clientWidth, body: body.scrollHeight - body.clientHeight,
       tail: tail.bottom - panel.getBoundingClientRect().bottom, tableOverFoot: table ? table.getBoundingClientRect().bottom - tail.top : 0, tableSide: table ? table.scrollWidth - table.clientWidth : 0 };
   });
+  // the measured page settles within a few frames (rows taken away, or given back)
+  await expect.poll(async () => { const m = await measure(); return Math.max(m.roomLeft, m.body); }, { message: `${label}: the page settles` }).toBeLessThanOrEqual(1);
+  const m = await measure();
   for (const [k, v] of Object.entries(m)) expect(v, `${label}: ${k}`).toBeLessThanOrEqual(1);
 }
 

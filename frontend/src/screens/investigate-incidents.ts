@@ -16,7 +16,7 @@ import '../incidents/settings-form';
 import '../incidents/procedure-panel';
 import '../incidents/incident-queue';
 import '../incidents/incident-stats';
-import { RowFit } from '../incidents/row-fit';
+import { RowFit, roomBetween } from '../incidents/row-fit';
 import '../components/sw-pager';
 import '../components/sw-segmented';
 import '../components/sw-chip-choice';
@@ -120,6 +120,7 @@ export class InvestigateIncidents extends LitElement {
     page: () => this.closedPage,
     setPage: (p) => (this.closedPage = p),
     ready: () => (this.renderRoot.querySelector('sw-table[data-incidents-table]') as (HTMLElement & { updateComplete?: Promise<unknown> }) | null)?.updateComplete,
+    room: () => roomBetween(this.renderRoot.querySelector(this.phone ? '.listwrap .cards' : 'sw-table[data-incidents-table]'), this.renderRoot.querySelector('.listwrap > sw-pager.foot')),
   });
   private readonly onResize = () => this.closedFit.reset();
   @state() private bundle: MapBundle | null = null;

@@ -10,7 +10,7 @@ import { elapsed, queuePerPage, type Incident, type IncidentQueueState, type Inc
 import { pageOf } from '../api/viewing-report';
 import { it } from '../i18n/incidents';
 import { navigate } from '../router';
-import { RowFit } from './row-fit';
+import { RowFit, roomBetween } from './row-fit';
 
 type Words = Parameters<typeof it>[0];
 const STATE_KEY: Record<IncidentQueueState, Words> = { waiting: 'qWaiting', seen: 'qSeen', handled: 'qHandled' };
@@ -40,6 +40,7 @@ export class IncidentQueue extends LitElement {
     page: () => this.page,
     setPage: (p) => (this.page = p),
     ready: () => (this.table() as (HTMLElement & { updateComplete?: Promise<unknown> }) | null)?.updateComplete,
+    room: () => roomBetween(this.phone ? this.renderRoot.querySelector('.cards') : this.table(), this.renderRoot.querySelector('sw-pager')),
   });
   private readonly onResize = () => {
     this.fit.reset();

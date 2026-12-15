@@ -17,7 +17,7 @@ import {
 } from '../api/incident-stats';
 import { docLang } from '../i18n/core';
 import { ist, type StatsKey } from '../i18n/incident-stats';
-import { RowFit } from './row-fit';
+import { RowFit, roomBetween } from './row-fit';
 
 type Row = Record<string, unknown>;
 const WIDE = 1200;
@@ -55,6 +55,10 @@ export class IncidentStatsView extends LitElement {
     page: () => this.page,
     setPage: (p) => (this.page = p),
     ready: () => (this.tableEl() as (HTMLElement & { updateComplete?: Promise<unknown> }) | null)?.updateComplete,
+    room: () => {
+      const body = this.renderRoot.querySelector<HTMLElement>('.body');
+      return roomBetween(this.tableEl(), body?.querySelector('.tail'), body ? parseFloat(getComputedStyle(body).rowGap) || 0 : 0);
+    },
   });
   private readonly reads = new Latest();
   private readonly onResize = () => { this.height = window.innerHeight; this.wide = window.innerWidth >= WIDE; };
