@@ -1242,6 +1242,12 @@
    "screen": "temperature wizard"
   },
   {
+   "file": "tenants/residents-styles.ts",
+   "selector": ":host([data-long-lists='scroll']) .scrollable",
+   "kind": "long-lists-scroll",
+   "screen": "tenant relations - residents (tree, floor list, results, people, paired phones)"
+  },
+  {
    "file": "tickets/calendar-view.ts",
    "selector": ".leg",
    "kind": "phone",

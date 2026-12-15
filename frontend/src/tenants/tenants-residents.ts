@@ -1,0 +1,601 @@
+import { LitElement, html, css, nothing } from 'lit';
+import { customElement, state } from 'lit/decorators.js';
+import '../components/sw-place-tree';
+import '../components/sw-pager';
+import '../components/sw-field';
+import '../components/sw-dropdown';
+import '../components/sw-segmented';
+import '../components/sw-state-panel';
+import '../components/sw-dialog';
+import '../components/sw-icon';
+import '../components/sw-avatar';
+import './residents-picture';
+import './residents-card';
+import './residents-editor';
+import type { DropdownItem } from '../components/sw-dropdown';
+import { confirmDialog } from '../components/confirm-dialog';
+import { ApiError, describeError } from '../api/client';
+import { LongListsController, perPageFor } from '../api/long-lists';
+import type { TenantCardDetail, TenantCardList, TenantsStructure, TenantsSummary } from '../api/generated/wire-tenants';
+import type { TenantResidentRow, TenantsResidentsOverview, TenantsResidentsPage } from '../api/generated/wire-tenants-residents';
+import * as api from './residents-api';
+import {
+  filterCount, filterQuery, filtersActive, floorOfUnit, floorsTopDown, kpisOf, NO_FILTERS, pageCountOf, phoneCell, reachMap, refusalOf, ROLES,
+  treePageOf, treeRows, unitById, type Filters, type Reach,
+} from './residents-logic';
+import { CHANNEL_TEXT, CONSENT_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
+import { residentsCss } from './residents-styles';
+import { tr } from '../i18n/msg/tenants-residents';
+
+type Step = 'building' | 'unit';
+
+const TREE_PER_PAGE = 12;
+const LIST_PER_PAGE = 7;
+const FLOOR_PER_PAGE = 6;
+const PEOPLE_PER_PAGE = 4;
+const SEARCH_WAIT_MS = 300;
+
+/**
+ * TENANTS-RESIDENTS-2690 `<tenants-residents>`: the "דיירים" tab of Tenant Relations (design: docs/changes/CR-TENANTS-2690.md
+ * section 8.1; look: the approved mockup, branch mockup/TENANTS-2690). Three columns that never scroll:
+ *
+ *  - the tree of the building: the building, its floors from the roof down, the open floor's units with a dot per contact channel
+ *    (paged: the installation's long lists rule, api/long-lists.ts);
+ *  - the building picture by contact channel with the open floor's units beside it - or, while a search or a filter is on, the
+ *    matching cards of the building, one server page at a time (GET /tenants/buildings/{id}/cards, this row's route);
+ *  - the unit: its residents (cards), the selected card in full (`<tenants-resident-card>`: masked number with a logged reveal,
+ *    consent, dates, the app and its paired phones with "end pairing") and, for a manager, new / edit / move / remove.
+ *
+ * What a caller may do and see comes from the server: `can_manage` and `sees_phones` of the building (the committee follows the
+ * "committee sees numbers" setting, on by default). A narrow screen shows one column at a time, switched by the step keys; the tree
+ * folds away below 1100 px (the picture and the floor list pick the unit instead).
+ */
+@customElement('tenants-residents')
+export class TenantsResidents extends LitElement {
+  @state() private summary: TenantsSummary | null = null;
+  @state() private loadError = '';
+  /** The summary answered 404: the module is off on this installation (or this caller may not read it - the same answer). */
+  @state() private off = false;
+  @state() private buildingId = '';
+  @state() private structure: TenantsStructure | null = null;
+  @state() private overview: TenantsResidentsOverview | null = null;
+  @state() private buildingError = '';
+  @state() private openFloor = '';
+  @state() private unitId = '';
+  @state() private treePage = 1;
+  @state() private floorPage = 1;
+  @state() private filters: Filters = NO_FILTERS;
+  @state() private searchText = '';
+  @state() private listPage = 1;
+  @state() private list: TenantsResidentsPage | null = null;
+  @state() private listError = '';
+  @state() private unitCards: TenantCardList | null = null;
+  @state() private unitError = '';
+  @state() private peoplePage = 1;
+  @state() private cardId = '';
+  @state() private card: TenantCardDetail | null = null;
+  @state() private cardError = '';
+  @state() private step: Step = 'building';
+  @state() private editorOpen = false;
+  @state() private editorCard: TenantCardDetail | null = null;
+  @state() private moving: TenantCardDetail | null = null;
+  @state() private moveTo = '';
+  @state() private moveError = '';
+  @state() private filtersOpen = false;
+  @state() private notice = '';
+  private lists = new LongListsController(this, () => {
+    this.treePage = 1;
+    this.floorPage = 1;
+    this.peoplePage = 1;
+    this.listPage = 1;
+    void this.loadList();
+  });
+  private searchTimer = 0;
+  private noticeTimer = 0;
+  private seq = { building: 0, list: 0, unit: 0, card: 0 };
+
+  static styles = [residentsCss, css`
+    .no { flex: none; inline-size: var(--sw-s-8); block-size: var(--sw-s-8); border-radius: var(--sw-r-sm); display: grid; place-items: center; background: var(--sw-surface-3); color: var(--sw-heading); font-weight: 800; font-size: var(--sw-fs-sm); overflow: hidden; }
+    .people { display: flex; flex-wrap: wrap; gap: var(--sw-s-1h); flex: none; min-inline-size: 0; }
+    .people .pill { max-inline-size: 100%; padding-inline: var(--sw-s-1) var(--sw-s-3); }
+    .people .pill span { overflow: hidden; text-overflow: ellipsis; min-inline-size: 0; }
+    .people .pill.former { opacity: 0.7; }
+    .unit-top { display: flex; align-items: center; gap: var(--sw-s-2); flex: none; min-inline-size: 0; }
+    .rows { display: flex; flex-direction: column; gap: var(--sw-s-1h); flex: 1; min-block-size: 0; }
+    .rows .well .tags { display: flex; gap: var(--sw-s-1); flex: none; align-items: center; }
+    .rows .well .ph { font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
+    .notice { flex: none; padding: var(--sw-s-1h) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-success-soft); color: var(--sw-success-text); font-size: var(--sw-fs-sm); }
+    .fgrid { display: grid; gap: var(--sw-s-3); }
+    .tree-pager { display: flex; justify-content: center; flex: none; }
+    sw-state-panel { flex: 1; min-block-size: 0; }
+  `];
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    void this.loadSummary();
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    window.clearTimeout(this.searchTimer);
+    window.clearTimeout(this.noticeTimer);
+  }
+
+  // ---------------------------------------------------------------------------------------------- loading
+
+  private async loadSummary() {
+    this.loadError = '';
+    this.off = false;
+    try {
+      const s = await api.summary();
+      this.summary = s;
+      const first = s.buildings[0]?.id ?? '';
+      if (first && !s.buildings.some((b) => b.id === this.buildingId)) await this.pickBuilding(first);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) this.off = true;
+      else this.loadError = describeError(e);
+    }
+  }
+
+  private async pickBuilding(id: string) {
+    const n = ++this.seq.building;
+    this.buildingId = id;
+    this.structure = null;
+    this.overview = null;
+    this.buildingError = '';
+    this.unitId = '';
+    this.openFloor = '';
+    this.unitCards = null;
+    this.card = null;
+    this.cardId = '';
+    this.filters = NO_FILTERS;
+    this.searchText = '';
+    this.list = null;
+    this.treePage = this.floorPage = this.listPage = 1;
+    try {
+      const [structure, overview] = await Promise.all([api.structureOf(id), api.residentsOf(id)]);
+      if (n !== this.seq.building) return;
+      this.structure = structure;
+      this.overview = overview;
+      // the first unit (from the roof down) that has a current resident opens; else the top floor
+      const reach = reachMap(overview.units);
+      const floors = floorsTopDown(structure);
+      const withPeople = floors.flatMap((f) => f.units).find((u) => (reach.get(u.id)?.cards ?? 0) > 0);
+      this.openFloor = withPeople?.floor_id ?? floors[0]?.id ?? '';
+      if (withPeople) await this.pickUnit(withPeople.id, { step: false });
+      this.treePage = this.treePageNow();
+    } catch (e) {
+      if (n === this.seq.building) this.buildingError = describeError(e);
+    }
+  }
+
+  /** The building's picture and counts again (after a write), keeping the selection. */
+  private async refreshBuilding() {
+    const id = this.buildingId;
+    if (!id) return;
+    try {
+      const [structure, overview] = await Promise.all([api.structureOf(id), api.residentsOf(id)]);
+      if (id !== this.buildingId) return;
+      this.structure = structure;
+      this.overview = overview;
+    } catch {
+      /* the next full load shows the error */
+    }
+  }
+
+  private async loadList() {
+    if (!this.buildingId || !filtersActive(this.filters)) {
+      this.list = null;
+      this.listError = '';
+      return;
+    }
+    const n = ++this.seq.list;
+    const per = perPageFor(this.lists.paged, LIST_PER_PAGE, 100);
+    try {
+      const page = await api.cardsPage(this.buildingId, filterQuery(this.filters, this.lists.paged ? this.listPage : 1, per));
+      if (n !== this.seq.list) return;
+      this.list = page;
+      this.listError = '';
+    } catch (e) {
+      if (n === this.seq.list) this.listError = describeError(e);
+    }
+  }
+
+  private async pickUnit(unitId: string, opts: { step?: boolean; cardId?: string } = {}) {
+    const n = ++this.seq.unit;
+    this.unitId = unitId;
+    this.openFloor = floorOfUnit(this.structure, unitId) || this.openFloor;
+    this.unitCards = null;
+    this.unitError = '';
+    this.peoplePage = 1;
+    this.card = null;
+    this.cardId = '';
+    if (opts.step !== false) this.step = 'unit';
+    try {
+      const list = await api.unitCards(unitId);
+      if (n !== this.seq.unit) return;
+      this.unitCards = list;
+      const want = opts.cardId && list.cards.some((c) => c.id === opts.cardId) ? opts.cardId : list.cards[0]?.id ?? '';
+      if (want) {
+        const at = list.cards.findIndex((c) => c.id === want);
+        this.peoplePage = this.lists.paged ? Math.floor(at / PEOPLE_PER_PAGE) + 1 : 1;
+        await this.pickCard(want);
+      }
+    } catch (e) {
+      if (n === this.seq.unit) this.unitError = describeError(e);
+    }
+  }
+
+  private async pickCard(cardId: string) {
+    const n = ++this.seq.card;
+    this.cardId = cardId;
+    this.cardError = '';
+    try {
+      const r = await api.cardOf(cardId);
+      if (n === this.seq.card) this.card = r.card;
+    } catch (e) {
+      if (n === this.seq.card) {
+        this.card = null;
+        this.cardError = describeError(e);
+      }
+    }
+  }
+
+  private say(text: string) {
+    this.notice = text;
+    window.clearTimeout(this.noticeTimer);
+    this.noticeTimer = window.setTimeout(() => (this.notice = ''), 6000);
+  }
+
+  // ---------------------------------------------------------------------------------------------- the tree and the filters
+
+  private treePageNow(): number {
+    return treePageOf({ ...this.treeInput(), perPage: perPageFor(this.lists.paged, TREE_PER_PAGE, 1000) });
+  }
+
+  private treeInput() {
+    const b = this.summary?.buildings.find((x) => x.id === this.buildingId);
+    return {
+      buildingId: this.buildingId, buildingName: b?.name ?? '', structure: this.structure, reach: reachMap(this.overview?.units),
+      openFloor: this.openFloor, selectedUnit: this.unitId, perPage: this.lists.paged ? TREE_PER_PAGE : 0, page: this.treePage,
+      unitName: (u: { label: string }, n: number) => (n ? tr('דירה {label} · {n}', { label: u.label, n }) : tr('דירה {label}', { label: u.label })),
+      floorName: (f: { name: string }) => f.name,
+    };
+  }
+
+  private onTree(id: string, toggle: boolean) {
+    if (id.startsWith('f:')) {
+      const f = id.slice(2);
+      this.openFloor = toggle && this.openFloor === f ? '' : f;
+      this.floorPage = 1;
+      return;
+    }
+    if (id.startsWith('u:')) void this.pickUnit(id.slice(2));
+  }
+
+  private setFilters(patch: Partial<Filters>) {
+    this.filters = { ...this.filters, ...patch };
+    this.listPage = 1;
+    void this.loadList();
+  }
+
+  private onSearch(value: string) {
+    this.searchText = value;
+    window.clearTimeout(this.searchTimer);
+    this.searchTimer = window.setTimeout(() => this.setFilters({ q: value.trim() }), SEARCH_WAIT_MS);
+  }
+
+  private clearFilters() {
+    window.clearTimeout(this.searchTimer);
+    this.searchText = '';
+    this.filters = NO_FILTERS;
+    this.list = null;
+    this.listPage = 1;
+  }
+
+  // ---------------------------------------------------------------------------------------------- writes
+
+  private openEditor(card: TenantCardDetail | null) {
+    this.editorCard = card;
+    this.editorOpen = true;
+  }
+
+  private async onSaved(card: TenantCardDetail) {
+    const created = !this.editorCard;
+    this.editorOpen = false;
+    this.say(created ? tr('הכרטיס של {name} נוצר.', { name: card.name }) : tr('השינויים בכרטיס של {name} נשמרו.', { name: card.name }));
+    await Promise.all([this.refreshBuilding(), this.pickUnit(card.unit_id, { step: false, cardId: card.id }), this.loadList()]);
+  }
+
+  private async move() {
+    const c = this.moving;
+    if (!c || !this.moveTo) return;
+    this.moveError = '';
+    try {
+      const r = await api.moveCard(c.id, c.revision, this.moveTo);
+      this.moving = null;
+      const to = unitById(this.structure, r.card.unit_id);
+      this.say(tr('{name} הועבר לדירה {label}.', { name: r.card.name, label: to?.label ?? '' }));
+      await Promise.all([this.refreshBuilding(), this.pickUnit(r.card.unit_id, { step: false, cardId: r.card.id }), this.loadList()]);
+    } catch (e) {
+      const r = e instanceof ApiError ? refusalOf(e.status, e.body.code, e.body.details as Record<string, unknown> | undefined) : null;
+      this.moveError = r?.key === 'phone_limit'
+        ? tr('בדירה שנבחרה כבר {n} מספרי טלפון - זו המגבלה של הבניין.', { n: r.limit ?? this.overview?.limits.phones_per_unit ?? 0 })
+        : r?.key === 'phone_taken' ? tr('המספר של הכרטיס כבר רשום בכרטיס אחר.')
+        : r?.key === 'card_moved' ? tr('הכרטיס השתנה בינתיים. סגרו ופתחו שוב.')
+        : describeError(e);
+    }
+  }
+
+  private async removeResident(c: TenantCardDetail) {
+    const ok = await confirmDialog({
+      heading: tr('הסרת כרטיס דייר'),
+      body: tr('הכרטיס של {name} יוסר מהדירה ויופיע ברשימה כדייר לשעבר. הטלפונים שצומדו לכרטיס יתנתקו, ולא יישלחו אליו עוד הודעות.', { name: c.name }),
+      confirmLabel: tr('הסרה'),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.removeCard(c.id, c.revision);
+      this.say(tr('הכרטיס של {name} הוסר.', { name: c.name }));
+      await Promise.all([this.refreshBuilding(), this.pickUnit(c.unit_id, { step: false }), this.loadList()]);
+    } catch (e) {
+      this.cardError = describeError(e);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------- render
+
+  private kpis() {
+    const k = kpisOf(this.overview?.counts);
+    const f = this.filters;
+    const kpi = (id: string, c: string, value: string | number, label: string, pressed: boolean | null, on?: () => void) => html`<button type="button" class="kpi" data-kpi=${id}
+      style="--c:${c}" aria-pressed=${pressed === null ? nothing : pressed ? 'true' : 'false'} ?disabled=${!on} @click=${on ?? nothing}>
+      <span class="dot"></span><div><b class="num">${value}</b><span class="l">${label}</span></div></button>`;
+    const channel = (ch: 'app' | 'wa' | 'none') => () => this.setFilters({ channel: f.channel === ch ? '' : ch, status: 'current' });
+    return html`<div class="kpis" role="group" aria-label=${tr('מספרי הבניין')}>
+      ${kpi('units', 'var(--sw-unknown)', k.units, tr('יחידות'), null)}
+      ${kpi('cards', 'var(--sw-unknown)', k.cards, tr('דיירים כעת'), null)}
+      ${kpi('app', 'var(--sw-accent)', `${k.appPct}%`, tr('עם טלפון מצומד'), f.channel === 'app', channel('app'))}
+      ${kpi('wa', 'var(--sw-success)', `${k.waPct}%`, tr('וואטסאפ בלבד'), f.channel === 'wa', channel('wa'))}
+      ${kpi('none', 'var(--sw-text-3)', k.none, tr('ללא ערוץ קשר'), f.channel === 'none', channel('none'))}
+      ${kpi('former', 'var(--sw-text-3)', k.former, tr('דיירים לשעבר'), f.status === 'former', () => this.setFilters({ status: f.status === 'former' ? 'current' : 'former', channel: '' }))}
+    </div>`;
+  }
+
+  private tree() {
+    const t = treeRows(this.treeInput());
+    return html`<section class="panel tree" data-tenants-tree>
+      <sw-place-tree class="grow scrollable" heading=${tr('קומות ודירות')} foldLabel=${tr('קיפול')} unfoldLabel=${tr('פתיחה')} .rows=${t.rows}
+        .selected=${this.unitId ? `u:${this.unitId}` : `b:${this.buildingId}`}
+        @place-select=${(e: CustomEvent<string>) => this.onTree(e.detail, false)} @place-toggle=${(e: CustomEvent<string>) => this.onTree(e.detail, true)}></sw-place-tree>
+      ${t.pages > 1 ? html`<div class="tree-pager"><sw-pager .page=${t.page} .pages=${t.pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.treePage = e.detail.page)}></sw-pager></div>` : nothing}
+    </section>`;
+  }
+
+  private reachText(r: Reach): string {
+    return r === 'app' ? tr('טלפון מצומד') : r === 'wa' ? tr('וואטסאפ') : r === 'none' ? tr('ללא ערוץ') : tr('ריקה');
+  }
+
+  private buildingPicker() {
+    const bs = this.summary?.buildings ?? [];
+    if (bs.length < 2) return nothing;
+    const items: DropdownItem[] = bs.map((b) => ({ id: b.id, label: b.name, count: b.cards }));
+    return html`<sw-dropdown dd-size="sm" label=${tr('בניין')} icon="building" .items=${items} .value=${this.buildingId} data-building-picker
+      @change=${(e: CustomEvent<{ id: string }>) => void this.pickBuilding(e.detail.id)}></sw-dropdown>`;
+  }
+
+  private middle() {
+    const b = this.summary?.buildings.find((x) => x.id === this.buildingId);
+    const head = html`<h2><span class="t" title=${b?.name ?? ''}>${b?.name ?? ''}</span><span class="sp"></span>${this.buildingPicker()}</h2>`;
+    if (filtersActive(this.filters)) return html`<section class="panel" data-step="building" ?data-on=${this.step === 'building'} data-tenants-results>${head}${this.results()}</section>`;
+    const floors = floorsTopDown(this.structure);
+    const reach = reachMap(this.overview?.units);
+    const floor = floors.find((f) => f.id === this.openFloor) ?? null;
+    const units = floor?.units ?? [];
+    const per = perPageFor(this.lists.paged, FLOOR_PER_PAGE, units.length);
+    const pages = pageCountOf(units.length, per);
+    const page = Math.min(this.floorPage, pages);
+    return html`<section class="panel" data-step="building" ?data-on=${this.step === 'building'} data-tenants-building>
+      ${head}
+      <div class="mid">
+        <tenants-residents-picture .structure=${this.structure} .reach=${reach} name=${b?.name ?? ''} selected=${this.unitId} floor=${this.openFloor}
+          @unit-pick=${(e: CustomEvent<{ id: string }>) => void this.pickUnit(e.detail.id)}
+          @floor-pick=${(e: CustomEvent<{ id: string }>) => { this.openFloor = e.detail.id; this.floorPage = 1; this.treePage = this.treePageNow(); }}></tenants-residents-picture>
+        ${floor ? html`<div class="floor" data-floor-list=${floor.id}>
+          <h3>${tr('{floor} · {n} יחידות', { floor: floor.name, n: units.length })}</h3>
+          <div class="list scrollable grow">
+            ${units.slice((page - 1) * per, page * per).map((u) => {
+              const r = reach.get(u.id);
+              const rc = r?.reach ?? 'empty';
+              return html`<button type="button" class="well" data-unit-row=${u.id} aria-current=${u.id === this.unitId ? 'true' : 'false'} @click=${() => void this.pickUnit(u.id)}>
+                <span class="no" title=${u.label}>${u.label}</span>
+                <div class="tx"><b>${u.kind === 'vacant' ? tr('פנויה') : r?.cards ? tr('{n} דיירים', { n: r.cards }) : tr('אין דיירים')}</b>
+                  <small>${r?.phones ? tr('{n} מספרים', { n: r.phones }) : tr('בלי מספר')}${r?.former ? ` · ${tr('{n} לשעבר', { n: r.former })}` : ''}</small></div>
+                <span class="tag ${rc === 'app' ? 'acc' : rc === 'wa' ? 'ok' : ''}">${this.reachText(rc)}</span></button>`;
+            })}
+            ${!units.length ? html`<p class="muted">${tr('בקומה הזו אין יחידות.')}</p>` : nothing}
+          </div>
+          ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.floorPage = e.detail.page)}></sw-pager>` : nothing}
+        </div>` : nothing}
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><i style="--c:color-mix(in srgb, var(--sw-accent) 40%, var(--sw-surface))"></i>${tr('טלפון מצומד')}</span>
+        <span><i style="--c:color-mix(in srgb, var(--sw-success) 45%, var(--sw-surface))"></i>${tr('וואטסאפ בלבד')}</span>
+        <span><i class="dash"></i>${tr('ללא ערוץ קשר')}</span>
+        <span><i style="--c:var(--sw-surface-3)"></i>${tr('אין דיירים')}</span>
+      </div>
+    </section>`;
+  }
+
+  private results() {
+    if (this.listError) return html`<sw-state-panel state="error" compact heading=${tr('הרשימה לא נטענה')} hint=${this.listError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.loadList()}></sw-state-panel>`;
+    const l = this.list;
+    if (!l) return html`<sw-state-panel state="loading" compact></sw-state-panel>`;
+    const per = this.lists.paged ? LIST_PER_PAGE : l.limit;
+    const pages = this.lists.paged ? pageCountOf(l.total, per) : 1;
+    const sees = !!this.overview?.sees_phones;
+    if (!l.rows.length) {
+      return html`<sw-state-panel state="empty" compact icon="search" heading=${tr('אין כרטיסים שמתאימים')} hint=${tr('נסו מילה אחרת, או נקו את הסינון.')}
+        actionLabel=${tr('ניקוי הסינון')} @action=${() => this.clearFilters()} data-no-results></sw-state-panel>`;
+    }
+    return html`<p class="muted" data-results-count>${tr('{n} כרטיסים מתאימים', { n: l.total })}${!this.lists.paged && l.total > l.rows.length ? ` · ${tr('מוצגים {m} הראשונים', { m: l.rows.length })}` : ''}</p>
+      <div class="rows scrollable" role="list" aria-label=${tr('תוצאות')}>
+        ${l.rows.map((r) => this.resultRow(r, sees))}
+      </div>
+      ${pages > 1 ? html`<div class="foot"><span></span><sw-pager .page=${this.listPage} .pages=${pages}
+        @page-change=${(e: CustomEvent<{ page: number }>) => { this.listPage = e.detail.page; void this.loadList(); }}></sw-pager></div>` : nothing}`;
+  }
+
+  private resultRow(r: TenantResidentRow, sees: boolean) {
+    const name = r.name || tr('כרטיס שנמחק');
+    const cell = phoneCell(r, sees);
+    const where = tr('דירה {label} · {floor}', { label: r.unit_label, floor: r.floor_name });
+    const body = html`<sw-avatar decorative name=${name} size="28"></sw-avatar>
+      <div class="tx"><b title=${name}>${name}</b><small>${where} · ${ROLE_TEXT()[r.role]}</small></div>
+      <span class="tags">
+        ${cell.kind === 'masked' ? html`<span class="ph num">${cell.text}</span>` : nothing}
+        ${r.removed ? nothing : html`<span class="tag ${r.channel === 'app' ? 'acc' : r.channel === 'wa' ? 'ok' : ''}">${CHANNEL_TEXT()[r.channel]}</span>`}
+        ${r.status !== 'current' ? html`<span class="tag ${r.status === 'former' ? 'bad' : 'warn'}">${STATUS_TEXT()[r.status]}</span>` : nothing}
+      </span>`;
+    return r.removed
+      ? html`<div class="well" role="listitem" data-result=${r.id} data-removed>${body}</div>`
+      : html`<div role="listitem"><button type="button" class="well" data-result=${r.id} aria-current=${r.id === this.cardId ? 'true' : 'false'}
+          @click=${() => void this.pickUnit(r.unit_id, { cardId: r.id })}>${body}</button></div>`;
+  }
+
+  private unitPanel() {
+    const u = this.unitId ? unitById(this.structure, this.unitId) : null;
+    const b = this.summary?.buildings.find((x) => x.id === this.buildingId);
+    const o = this.overview;
+    const manage = !!o?.can_manage;
+    if (!u) {
+      return html`<section class="panel" data-step="unit" ?data-on=${this.step === 'unit'} data-tenants-unit="">
+        <sw-state-panel state="empty" quiet icon="building" heading=${tr('בחרו דירה')} hint=${tr('בתמונת הבניין, ברשימת הקומה או בעץ.')}></sw-state-panel></section>`;
+    }
+    const floor = this.structure?.floors.find((f) => f.id === u.floor_id);
+    const r = reachMap(o?.units).get(u.id);
+    const limit = o?.limits.phones_per_unit ?? 0;
+    const phones = r?.phones ?? 0;
+    const cards = this.unitCards?.cards ?? [];
+    const per = perPageFor(this.lists.paged, PEOPLE_PER_PAGE, cards.length);
+    const pages = pageCountOf(cards.length, per);
+    const page = Math.min(this.peoplePage, pages);
+    return html`<section class="panel" data-step="unit" ?data-on=${this.step === 'unit'} data-tenants-unit=${u.id}>
+      <h2><span class="t">${tr('דירה {label}', { label: u.label })}</span><small title=${`${floor?.name ?? ''} · ${b?.name ?? ''}`}>${floor?.name ?? ''} · ${b?.name ?? ''}</small><span class="sp"></span>
+        <span class="tag ${limit && phones >= limit ? 'warn' : ''}" data-unit-phones title=${tr('מספרי טלפון שונים בדירה, מתוך המגבלה של הבניין')}>${tr('{used}/{limit} מספרים', { used: phones, limit })}</span></h2>
+      ${this.unitError ? html`<sw-state-panel state="error" compact heading=${tr('הדירה לא נטענה')} hint=${this.unitError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickUnit(u.id, { step: false })}></sw-state-panel>`
+        : !this.unitCards ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
+        : !cards.length ? html`<div class="well" data-empty-unit><div class="tx"><b>${u.kind === 'vacant' ? tr('היחידה מסומנת כפנויה') : tr('הדירה ריקה')}</b>
+            <small>${manage ? tr('אין כרטיסי דייר. הוסיפו דייר כדי שיקבל הודעות ויוכל להתחבר לאפליקציה.') : tr('אין כרטיסי דייר.')}</small></div></div>`
+        : html`<div class="unit-top">
+            <div class="people scrollable" role="group" aria-label=${tr('הדיירים בדירה')}>
+              ${cards.slice((page - 1) * per, page * per).map((c) => html`<button type="button" class="pill who" data-person=${c.id} aria-current=${c.id === this.cardId ? 'true' : 'false'} title=${c.name}
+                @click=${() => void this.pickCard(c.id)}><sw-avatar decorative name=${c.name} size="24"></sw-avatar><span>${c.name}</span></button>`)}
+            </div>
+            ${pages > 1 ? html`<span class="sp"></span><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.peoplePage = e.detail.page)}></sw-pager>` : nothing}
+          </div>
+          ${this.cardError ? html`<sw-state-panel state="error" compact heading=${tr('הכרטיס לא נטען')} hint=${this.cardError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickCard(this.cardId)}></sw-state-panel>`
+            : this.card ? html`<tenants-resident-card .card=${this.card} ?seesPhones=${!!o?.sees_phones} ?canManage=${manage}
+                @card-edit=${() => this.openEditor(this.card)} @card-move=${() => { this.moving = this.card; this.moveTo = ''; this.moveError = ''; }}
+                @card-remove=${() => this.card && void this.removeResident(this.card)} @card-changed=${() => void Promise.all([this.refreshBuilding(), this.pickCard(this.cardId)])}></tenants-resident-card>`
+            : html`<sw-state-panel state="loading" compact></sw-state-panel>`}`}
+      ${manage ? html`<div class="foot"><span class="muted">${limit && phones >= limit ? tr('הדירה הגיעה למגבלת המספרים') : ''}</span>
+        <button type="button" class="pill" data-add-to-unit @click=${() => this.openEditor(null)}><sw-icon name="plus" size="16"></sw-icon>${tr('דייר לדירה')}</button></div>` : nothing}
+    </section>`;
+  }
+
+  private filtersDialog() {
+    if (!this.filtersOpen) return nothing;
+    const f = this.filters;
+    const roles: DropdownItem[] = [{ id: '', label: tr('כל התפקידים') }, { id: 'committee_any', label: tr('כל חברי הוועד') }, ...ROLES.map((r) => ({ id: r, label: ROLE_TEXT()[r] }))];
+    const floors: DropdownItem[] = [{ id: '', label: tr('כל הקומות') }, ...floorsTopDown(this.structure).map((x) => ({ id: x.id, label: x.name }))];
+    const all = tr('הכול');
+    return html`<sw-dialog open heading=${tr('סינון הדיירים')} @close=${() => (this.filtersOpen = false)}>
+      <div class="fgrid" data-filters>
+        <sw-segmented block label=${tr('מצב')} .options=${[{ value: 'current', label: STATUS_TEXT().current }, { value: 'former', label: STATUS_TEXT().former }, { value: 'all', label: all }]} .value=${f.status}
+          data-filter="status" @change=${(e: CustomEvent<{ value: string }>) => this.setFilters({ status: e.detail.value as Filters['status'] })}></sw-segmented>
+        <sw-segmented block label=${tr('ערוץ קשר')} .options=${[{ value: '', label: all }, ...(['app', 'wa', 'none'] as const).map((c) => ({ value: c, label: CHANNEL_TEXT()[c] }))]} .value=${f.channel}
+          data-filter="channel" @change=${(e: CustomEvent<{ value: string }>) => this.setFilters({ channel: e.detail.value as Filters['channel'] })}></sw-segmented>
+        <sw-segmented block label=${tr('הסכמה לוואטסאפ')} .options=${[{ value: '', label: all }, ...(['yes', 'no', 'unknown'] as const).map((c) => ({ value: c, label: CONSENT_TEXT()[c] }))]} .value=${f.consent}
+          data-filter="consent" @change=${(e: CustomEvent<{ value: string }>) => this.setFilters({ consent: e.detail.value as Filters['consent'] })}></sw-segmented>
+        <sw-dropdown block label=${tr('תפקיד')} .items=${roles} .value=${f.role} data-filter="role" @change=${(e: CustomEvent<{ id: string }>) => this.setFilters({ role: e.detail.id as Filters['role'] })}></sw-dropdown>
+        <sw-dropdown block label=${tr('קומה')} .items=${floors} .value=${f.floorId} data-filter="floor" @change=${(e: CustomEvent<{ id: string }>) => this.setFilters({ floorId: e.detail.id, unitId: '' })}></sw-dropdown>
+      </div>
+      <div class="foot" slot="footer">
+        <button type="button" class="pill" ?disabled=${!filtersActive(f)} @click=${() => this.clearFilters()}>${tr('ניקוי')}</button>
+        <button type="button" class="pill primary" @click=${() => (this.filtersOpen = false)}>${tr('הצגת התוצאות')}</button>
+      </div>
+    </sw-dialog>`;
+  }
+
+  private moveDialog() {
+    const c = this.moving;
+    if (!c) return nothing;
+    const items: DropdownItem[] = floorsTopDown(this.structure).flatMap((f) =>
+      f.units.filter((u) => u.id !== c.unit_id).map((u) => ({ id: u.id, label: tr('דירה {label}', { label: u.label }), group: f.name })));
+    return html`<sw-dialog open heading=${tr('העברת {name} לדירה אחרת', { name: c.name })} @close=${() => (this.moving = null)}>
+      <div class="fgrid" data-move-dialog>
+        <sw-dropdown block label=${tr('הדירה החדשה')} .items=${items} .value=${this.moveTo} placeholder=${tr('בחרו דירה')} @change=${(e: CustomEvent<{ id: string }>) => (this.moveTo = e.detail.id)}></sw-dropdown>
+        <p class="muted">${tr('המספר, ההסכמה והטלפונים המצומדים עוברים עם הכרטיס. המגבלה של מספרים לדירה נבדקת בדירה החדשה.')}</p>
+        ${this.moveError ? html`<div class="err" role="alert" data-move-error>${this.moveError}</div>` : nothing}
+      </div>
+      <div class="foot" slot="footer">
+        <button type="button" class="pill" @click=${() => (this.moving = null)}>${tr('ביטול')}</button>
+        <button type="button" class="pill primary" data-move-save ?disabled=${!this.moveTo} @click=${() => void this.move()}>${tr('העברה')}</button>
+      </div>
+    </sw-dialog>`;
+  }
+
+  render() {
+    if (this.off) return html`<sw-state-panel state="empty" icon="users" heading=${tr('ניהול הדיירים לא פעיל')} hint=${tr('המודול כבוי במערכת הזו, או שאין לכם הרשאה לראות דיירים.')} data-tenants-off></sw-state-panel>`;
+    if (this.loadError) return html`<sw-state-panel state="error" heading=${tr('הדיירים לא נטענו')} hint=${this.loadError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.loadSummary()}></sw-state-panel>`;
+    const s = this.summary;
+    if (!s) return html`<sw-state-panel state="loading"></sw-state-panel>`;
+    const title = s.kind === 'commercial' ? tr('עסקים') : tr('דיירים');
+    if (!s.buildings.length) {
+      return html`<div class="top"><div class="ttl"><h1>${title}</h1></div></div>
+        <sw-state-panel state="empty" icon="building" heading=${tr('אין בניינים להצגה')} hint=${tr('אין בניין באתר שמותר לכם לראות בו דיירים, או שעוד לא הוגדרו בניינים בעץ המבנה של האתר.')} data-no-buildings></sw-state-panel>`;
+    }
+    const b = s.buildings.find((x) => x.id === this.buildingId);
+    const o = this.overview;
+    const nf = filterCount(this.filters) - (this.filters.q.trim() ? 1 : 0);
+    const placeholder = o?.sees_phones ? tr('חיפוש לפי שם, דירה או מספר טלפון') : tr('חיפוש לפי שם או דירה');
+    const unit = this.unitId ? unitById(this.structure, this.unitId) : null;
+    return html`
+      <div class="top">
+        <div class="ttl"><h1>${title}</h1><p class="sub">${b ? tr('{name} · {units} יחידות · {cards} דיירים כעת', { name: b.name, units: o?.counts.units ?? b.units, cards: o?.counts.cards ?? b.cards }) : ''}</p></div>
+        <span class="sp"></span>
+        ${o?.can_manage ? html`<button type="button" class="pill primary" data-new-card ?disabled=${!unit} title=${unit ? '' : tr('בחרו דירה קודם')} @click=${() => this.openEditor(null)}>
+          <sw-icon name="plus" size="16"></sw-icon><span class="lb">${tr('כרטיס דייר חדש')}</span></button>` : nothing}
+      </div>
+      <div class="bar">
+        <sw-field type="search" .value=${this.searchText} placeholder=${placeholder} label=${tr('חיפוש דיירים')} data-search
+          @input=${(e: Event) => this.onSearch((e.target as HTMLElement & { value: string }).value)} @search-clear=${() => this.onSearch('')}></sw-field>
+        <button type="button" class="pill" data-open-filters aria-haspopup="dialog" @click=${() => (this.filtersOpen = true)}>
+          <sw-icon name="filter" size="16"></sw-icon><span class="filters-lb">${tr('סינון')}</span>${nf ? html`<span class="tag acc num" data-filter-count>${nf}</span>` : nothing}</button>
+        ${filtersActive(this.filters) ? html`<button type="button" class="pill" data-clear-filters @click=${() => this.clearFilters()}><sw-icon name="close" size="15"></sw-icon>${tr('ניקוי')}</button>` : nothing}
+      </div>
+      ${this.notice ? html`<div class="notice" role="status" data-notice>${this.notice}</div>` : nothing}
+      ${this.kpis()}
+      <sw-segmented class="steps" block label=${tr('תצוגה')} .options=${[{ value: 'building', label: tr('הבניין') }, { value: 'unit', label: tr('הדירה') }]} .value=${this.step}
+        @change=${(e: CustomEvent<{ value: string }>) => (this.step = e.detail.value as Step)}></sw-segmented>
+      ${this.buildingError
+        ? html`<sw-state-panel state="error" heading=${tr('הבניין לא נטען')} hint=${this.buildingError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickBuilding(this.buildingId)}></sw-state-panel>`
+        : !this.structure
+          ? html`<sw-state-panel state="loading"></sw-state-panel>`
+          : html`<div class="cols">${this.tree()}${this.middle()}${this.unitPanel()}</div>`}
+      <tenants-resident-editor .open=${this.editorOpen} .card=${this.editorCard} unitId=${this.editorCard?.unit_id ?? this.unitId}
+        unitName=${unit ? tr('דירה {label} · {building}', { label: unit.label, building: b?.name ?? '' }) : ''}
+        .unitPhones=${reachMap(o?.units).get(this.editorCard?.unit_id ?? this.unitId)?.phones ?? 0} .limit=${o?.limits.phones_per_unit ?? 0}
+        @close=${() => (this.editorOpen = false)} @saved=${(e: CustomEvent<{ card: TenantCardDetail }>) => void this.onSaved(e.detail.card)}></tenants-resident-editor>
+      ${this.filtersDialog()}
+      ${this.moveDialog()}`;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'tenants-residents': TenantsResidents;
+  }
+}

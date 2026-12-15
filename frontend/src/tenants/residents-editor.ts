@@ -1,0 +1,207 @@
+import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import '../components/sw-dialog';
+import '../components/sw-field';
+import '../components/sw-dropdown';
+import '../components/sw-segmented';
+import '../components/sw-icon';
+import type { DropdownItem } from '../components/sw-dropdown';
+import { ApiError, describeError } from '../api/client';
+import type { TenantCardDetail } from '../api/generated/wire-tenants';
+import { createCard, patchCard } from './residents-api';
+import {
+  addsNumber, CONSENTS, createBody, formOf, NAME_MAX, NOTE_MAX, patchBody, phoneChangeWarning, phoneUsage, refusalOf, ROLES, validateForm,
+  type CardForm, type FieldError, type Refusal,
+} from './residents-logic';
+import { CONSENT_TEXT, ROLE_TEXT } from './residents-words';
+import { residentsCss } from './residents-styles';
+import { tr } from '../i18n/msg/tenants-residents';
+
+type FieldName = 'name' | 'phone' | 'lives_until' | 'note';
+
+/**
+ * TENANTS-RESIDENTS-2690 `<tenants-resident-editor>`: the dialog that creates a resident card in a unit or edits one (the core's
+ * POST /tenants/cards and PATCH /tenants/cards/{id} with the card's revision). The stored number is never in the form: an edit types
+ * a NEW number or removes it, and the dialog says first that a new number ends the card's paired phones and clears its WhatsApp
+ * consent (the core does both). The apartment's number count against the limit X ("2 of 4 numbers") is shown, and a save that would
+ * pass it is stopped here and by the core (409 tenants_phone_limit). Every refusal is shown at its field or above the keys.
+ * Events: `saved` {card} (bubbling, composed), `close`.
+ */
+@customElement('tenants-resident-editor')
+export class TenantsResidentEditor extends LitElement {
+  @property({ type: Boolean }) open = false;
+  /** null = a new card in `unitId`. */
+  @property({ attribute: false }) card: TenantCardDetail | null = null;
+  @property() unitId = '';
+  @property() unitName = '';
+  /** The distinct numbers the unit's live cards hold now, and the limit X of the building. */
+  @property({ type: Number }) unitPhones = 0;
+  @property({ type: Number }) limit = 0;
+  @state() private form: CardForm = formOf();
+  @state() private errors: Partial<Record<FieldName, FieldError>> = {};
+  @state() private refusal: Refusal | null = null;
+  @state() private failure = '';
+  @state() private busy = false;
+
+  static styles = [residentsCss, css`
+    :host { display: contents; }
+    .full { grid-column: 1 / -1; }
+    .usage { display: flex; align-items: center; gap: var(--sw-s-2); font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
+    .note-box { display: flex; gap: var(--sw-s-2); align-items: flex-start; padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-warning-soft); color: var(--sw-warning-text); font-size: var(--sw-fs-sm); }
+    .note-box.bad { background: var(--sw-danger-soft); color: var(--sw-danger-text); }
+    .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
+    .foot { display: flex; justify-content: flex-end; gap: var(--sw-s-2); inline-size: 100%; }
+    textarea { resize: none; }
+  `];
+
+  protected willUpdate(changed: PropertyValues<this>): void {
+    if (changed.has('open') && this.open) {
+      this.form = formOf(this.card);
+      this.errors = {};
+      this.refusal = null;
+      this.failure = '';
+      this.busy = false;
+    }
+  }
+
+  private set(patch: Partial<CardForm>) {
+    this.form = { ...this.form, ...patch };
+    const touched = Object.keys(patch) as (keyof CardForm)[];
+    if (touched.some((k) => k in this.errors)) {
+      const next = { ...this.errors };
+      for (const k of touched) delete next[k as FieldName];
+      this.errors = next;
+    }
+    if (this.refusal?.field && touched.includes(this.refusal.field as keyof CardForm)) this.refusal = null;
+  }
+
+  private close() {
+    this.dispatchEvent(new CustomEvent('close'));
+  }
+
+  private get usage() {
+    const creating = !this.card;
+    return phoneUsage(this.unitPhones, this.limit, addsNumber(creating, !!this.card?.phone_masked || !!this.card?.phone_shown, this.form));
+  }
+
+  private async save() {
+    const errors = validateForm(this.form);
+    this.errors = errors;
+    this.failure = '';
+    this.refusal = null;
+    if (Object.keys(errors).length) return;
+    if (this.limit > 0 && this.usage.full) {
+      this.refusal = { key: 'phone_limit', field: 'phone', limit: this.limit };
+      return;
+    }
+    this.busy = true;
+    try {
+      let card: TenantCardDetail;
+      if (!this.card) {
+        card = (await createCard(createBody(this.unitId, this.form, true))).card;
+      } else {
+        const body = patchBody(this.card, this.form);
+        if (!body) {
+          this.close();
+          return;
+        }
+        card = (await patchCard(this.card.id, body)).card;
+      }
+      this.dispatchEvent(new CustomEvent('saved', { detail: { card }, bubbles: true, composed: true }));
+    } catch (e) {
+      if (e instanceof ApiError) {
+        const r = refusalOf(e.status, e.body.code, e.body.details as Record<string, unknown> | undefined);
+        this.refusal = r;
+        if (r.key === 'other' || r.key === 'forbidden' || r.key === 'gone') this.failure = describeError(e);
+      } else {
+        this.failure = describeError(e);
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private errorText(e: FieldError | undefined, field: FieldName): string {
+    if (!e) return '';
+    if (e === 'required') return tr('חובה למלא שם.');
+    if (e === 'too_long') return field === 'note' ? tr('עד {n} תווים.', { n: NOTE_MAX }) : tr('עד {n} תווים.', { n: NAME_MAX });
+    if (e === 'format') return tr('מספר הטלפון לא נראה תקין. כתבו את כל הספרות, אפשר עם קידומת +.');
+    return tr('תאריך העזיבה לפני תאריך הכניסה.');
+  }
+
+  private refusalText(r: Refusal): string {
+    switch (r.key) {
+      case 'phone_taken': return tr('המספר הזה כבר רשום בכרטיס אחר באותו בניין.');
+      case 'phone_limit': return tr('בדירה כבר {n} מספרי טלפון - זו המגבלה של הבניין. הסירו מספר מכרטיס אחר או בקשו מההנהלה להעלות את המגבלה.', { n: r.limit ?? this.limit });
+      case 'card_moved': return tr('הכרטיס השתנה בינתיים בידי מישהו אחר. סגרו ופתחו שוב כדי לערוך את הגרסה העדכנית.');
+      case 'unit_moved': return tr('הדירה השתנתה בינתיים. סגרו ונסו שוב.');
+      case 'invalid': return tr('יש ערך לא תקין בטופס.');
+      default: return '';
+    }
+  }
+
+  private field(name: FieldName): unknown {
+    const own = this.errors[name] ? this.errorText(this.errors[name], name) : this.refusal?.field === name ? this.refusalText(this.refusal) : '';
+    return own ? html`<span slot="message" class="err" role="alert" data-field-error=${name}>${own}</span>` : nothing;
+  }
+
+  render() {
+    if (!this.open) return nothing;
+    const creating = !this.card;
+    const f = this.form;
+    const u = this.usage;
+    const hadPhone = !creating && (!!this.card?.phone_masked || !!this.card?.phone_shown);
+    const roles: DropdownItem[] = ROLES.map((r) => ({ id: r, label: ROLE_TEXT()[r] }));
+    const consents = CONSENTS.map((c) => ({ value: c, label: CONSENT_TEXT()[c] }));
+    const general = this.refusal && !this.refusal.field ? this.refusalText(this.refusal) : '';
+    return html`<sw-dialog open wide heading=${creating ? tr('כרטיס דייר חדש') : tr('עריכת כרטיס דייר')} subheading=${this.unitName} ?locked=${this.busy} @close=${() => this.close()}>
+      <div class="form" data-tenants-editor>
+        <sw-field class="full" label=${tr('שם')}>
+          <input data-f="name" .value=${f.name} maxlength=${NAME_MAX + 20} autocomplete="off" @input=${(e: Event) => this.set({ name: (e.target as HTMLInputElement).value })} />
+          ${this.field('name')}
+        </sw-field>
+        <sw-dropdown block label=${tr('תפקיד')} .items=${roles} .value=${f.role} data-f="role" @change=${(e: CustomEvent<{ id: string }>) => this.set({ role: e.detail.id as CardForm['role'] })}></sw-dropdown>
+        <sw-segmented label=${tr('שפת ההודעות')} .options=${[{ value: 'he', label: 'עברית' }, { value: 'en', label: 'English' }]} .value=${f.lang}
+          @change=${(e: CustomEvent<{ value: string }>) => this.set({ lang: e.detail.value as CardForm['lang'] })}></sw-segmented>
+        <sw-field class="full" label=${hadPhone ? tr('מספר טלפון חדש') : tr('מספר טלפון')} hint=${hadPhone ? tr('השאירו ריק כדי לשמור את המספר הקיים ({m}).', { m: this.card?.phone_masked ?? '' }) : ''}>
+          <input data-f="phone" dir="ltr" inputmode="tel" autocomplete="off" .value=${f.phone} ?disabled=${f.clearPhone} @input=${(e: Event) => this.set({ phone: (e.target as HTMLInputElement).value })} />
+          ${this.field('phone')}
+        </sw-field>
+        <div class="full usage" data-phone-usage>
+          <sw-icon name="phone" size="15"></sw-icon>
+          <span>${tr('מספרים בדירה: {used} מתוך {limit}', { used: u.used, limit: this.limit })}</span>
+          <span class="sp"></span>
+          ${hadPhone ? html`<button type="button" class="pill mini ${f.clearPhone ? '' : 'danger'}" data-clear-phone aria-pressed=${f.clearPhone ? 'true' : 'false'}
+            @click=${() => this.set({ clearPhone: !f.clearPhone, phone: '' })}>${f.clearPhone ? tr('ביטול ההסרה') : tr('הסרת המספר')}</button>` : nothing}
+        </div>
+        ${phoneChangeWarning(creating, f) ? html`<div class="full note-box" role="status" data-phone-change>
+          <sw-icon name="warning" size="16"></sw-icon><span>${tr('שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.')}</span></div>` : nothing}
+        <sw-segmented class="full" label=${tr('הסכמה לוואטסאפ')} .options=${consents} .value=${f.wa_consent} data-f="consent"
+          @change=${(e: CustomEvent<{ value: string }>) => this.set({ wa_consent: e.detail.value as CardForm['wa_consent'] })}></sw-segmented>
+        <sw-field label=${tr('גר מתאריך')}>
+          <input data-f="from" type="date" .value=${f.lives_from} @input=${(e: Event) => this.set({ lives_from: (e.target as HTMLInputElement).value })} />
+        </sw-field>
+        <sw-field label=${tr('עד תאריך')} hint=${tr('אחרי התאריך הוא דייר לשעבר.')}>
+          <input data-f="until" type="date" .value=${f.lives_until} @input=${(e: Event) => this.set({ lives_until: (e.target as HTMLInputElement).value })} />
+          ${this.field('lives_until')}
+        </sw-field>
+        <sw-field class="full" label=${tr('הערה פנימית')} hint=${tr('רק ההנהלה רואה.')}>
+          <textarea data-f="note" rows="2" maxlength=${NOTE_MAX + 50} .value=${f.note} @input=${(e: Event) => this.set({ note: (e.target as HTMLTextAreaElement).value })}></textarea>
+          ${this.field('note')}
+        </sw-field>
+        ${general ? html`<div class="full note-box bad" role="alert" data-refusal=${this.refusal?.key ?? ''}>${general}</div>` : nothing}
+        ${this.failure ? html`<div class="full note-box bad" role="alert" data-failure>${this.failure}</div>` : nothing}
+      </div>
+      <div class="foot" slot="footer">
+        <button type="button" class="pill" @click=${() => this.close()} ?disabled=${this.busy}>${tr('ביטול')}</button>
+        <button type="button" class="pill primary" data-save ?disabled=${this.busy} @click=${() => this.save()}><sw-icon name="check" size="16"></sw-icon>${creating ? tr('יצירת הכרטיס') : tr('שמירה')}</button>
+      </div>
+    </sw-dialog>`;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'tenants-resident-editor': TenantsResidentEditor;
+  }
+}
