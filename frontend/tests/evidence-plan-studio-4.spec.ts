@@ -10,7 +10,9 @@ import { ACTION_STATUS_LABEL } from '../src/api/ha';
 // action through the existing route (answered in the browser - ruling R-P2-T13-1), coverage stopped by walls, the
 // anchor fields, the building page isometric, the glTF export, embed mode, the WebGL gate, the phone and the frame rate.
 // The spec builds its own site / building / floor on the committed apartment fixture and removes them at the end.
-// Runs only with SW_LIVE=1 SW_CHROME=1 (backend on 8099 behind the preview proxy on 4173).
+// Runs only with SW_LIVE=1 SW_CHROME=1 (backend on 8099 behind the preview proxy on 4173). GATE-REDS-2660: start the backend with
+// GO2RTC_URL set (any address, e.g. http://127.0.0.1:9): the history map needs the playback capability since NN1 (03.10), and that is a
+// configuration fact (a media server is configured), not a reachable one.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** The Khronos glTF validator (npm gltf-validator: pure JS, no native module). Owner form item 66 (round 9). */
 type GltfReport = { issues: { numErrors: number; numWarnings: number; messages: { code: string; message: string; severity: number; pointer?: string }[] }; info?: { extensionsUsed?: string[]; extensionsRequired?: string[] } };
@@ -241,10 +243,38 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     await page.keyboard.press('3'); // back to 2D: the same pin is selected there
     await expect(host.locator('sw-plan-canvas g.marker.selected')).toHaveAttribute('data-id', ids.camAnchor, { timeout: 10000 });
     // an empty spot clears the 2D selection. GATE-REDS-2660: the spot is a plan point right of the room, away from every pin, object and
-    // wall of both levels - the canvas' own corner (5, 5) is not on the visible map any more (the hit lands on the page around it)
+    // wall of both levels - the canvas' own corner (5, 5) is not on the visible map any more (the hit lands on the page around it). On the
+    // tablet the selected pin's card (a popover at the pin) can stand over that spot, so the first spot down that edge whose topmost
+    // element is the map itself (not a card, a pin or a room) is clicked; the selection and the card must be gone after it.
     const canvas2d = host.locator('sw-plan-canvas');
-    const empty = await canvas2d.evaluate((n) => (n as unknown as { toScreen: (a: number, b: number) => { x: number; y: number } }).toScreen(0.95, 0.75));
-    await canvas2d.click({ position: empty });
+    const box2d = (await canvas2d.boundingBox())!;
+    const vh2d = page.viewportSize()!.height;
+    let empty: { x: number; y: number } | null = null;
+    const covered: string[] = [];
+    for (const q of [[0.95, 0.75], [0.95, 0.9], [0.95, 0.6], [0.95, 0.45], [0.95, 0.3], [0.95, 0.15]] as [number, number][]) {
+      const s = await canvas2d.evaluate((n, p) => (n as unknown as { toScreen: (a: number, b: number) => { x: number; y: number } }).toScreen(p[0], p[1]), q);
+      const at = { x: box2d.x + s.x, y: box2d.y + s.y };
+      const top = await page.evaluate(({ x, y }) => {
+        let e: Element | null = document.elementFromPoint(x, y);
+        while (e?.shadowRoot) {
+          const inner = e.shadowRoot.elementFromPoint(x, y);
+          if (!inner || inner === e) break;
+          e = inner;
+        }
+        const root = e?.getRootNode();
+        const onMap = !!e && root instanceof ShadowRoot && root.host.localName === 'sw-plan-canvas' && !e.closest('g.marker, g.zone');
+        return onMap ? '' : (e?.closest('[class]')?.getAttribute('class') ?? e?.localName ?? 'nothing');
+      }, at);
+      if (top === '' && at.y > 0 && at.y < vh2d) {
+        empty = at;
+        break;
+      }
+      covered.push(`${q.join(',')}: ${top}`);
+    }
+    expect(empty, `an empty spot of the map that nothing stands over (${covered.join('; ')})`).not.toBeNull();
+    await page.mouse.click(empty!.x, empty!.y);
+    await expect(host.locator('sw-plan-canvas g.marker.selected')).toHaveCount(0);
+    await expect(host.locator('sw-popover')).toHaveCount(0);
     await host.locator('[data-sidelist-toggle]').click();
     await host.locator(`[data-side-entity="${ENTITIES.lock}"]`).click(); // the 2D list selects the lock
     await expect(host.locator('sw-plan-canvas g.marker.selected')).toHaveAttribute('data-id', ids.lockAnchor);
@@ -270,7 +300,10 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     expect((await api.post('api/v1/ha/dev/states', { data: { states: [{ entity_id: ENTITIES.lock, state: 'locked' }, { entity_id: ENTITIES.lamp, state: 'off' }] } })).status()).toBe(200);
   });
 
-  test('live map: a card never floats over the 3D, the door bound to the lock selects the lock, a stale screen draws every state unknown, a blocked lamp sends nothing and is selected', async ({ page }) => {
+  test('live map: a card never floats over the 3D, the door bound to the lock selects the lock, a stale screen draws every state unknown, a blocked lamp sends nothing and is selected', async ({ page }, info) => {
+    // GATE-REDS-2660: on a phone a pin's card is always the drawer (explore-floor-map: narrow, since 14.09 - before this spec), never a
+    // popover at the pin, which is what this test starts from; the phone's 3D has its own test below
+    test.skip(info.project.name === 'mobile', "on a phone a pin's card is the drawer, never a popover at the pin; the phone test below covers its 3D");
     test.setTimeout(150_000);
     // the lock open and the lamp on, so the stale screen has something to hide
     expect((await api.post('api/v1/ha/dev/states', { data: { states: [{ entity_id: ENTITIES.lock, state: 'open' }, { entity_id: ENTITIES.lamp, state: 'on' }] } })).status()).toBe(200);
@@ -440,6 +473,10 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
 
   test('history map: the 3D shows the structure and the states of the instant, opens from the camera of ?camera=, and the key 3 toggles', async ({ page }) => {
     test.setTimeout(120_000);
+    // GATE-REDS-2660: the history map is a playback screen (shell/nav-capabilities.ts, NN1 03.10); without a configured media server it
+    // shows the "this area needs a media server" panel instead. See the header: the backend is started with GO2RTC_URL.
+    const me = (await (await api.get('api/v1/me')).json()) as { capabilities?: { playback?: boolean } };
+    expect(me.capabilities?.playback, 'the backend has the playback capability (start it with GO2RTC_URL, see the header)').toBe(true);
     const t = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
     await page.goto(`/?design=a#/investigate/floors/${ids.floor}/history?t=${encodeURIComponent(t)}&camera=${ids.camera}`);
     const host = page.locator('investigate-history-map');
