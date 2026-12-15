@@ -23,6 +23,7 @@ import pytest
 from insight215_fixtures import NOW
 
 from smplwise import __version__, startup_steps
+from smplwise.count_form import fmt
 from smplwise.db import Database, get_setting, set_setting
 from smplwise.main import create_app
 from smplwise.services import backup
@@ -253,7 +254,7 @@ def test_the_faults_section_says_the_same_in_the_pdf_the_mail_and_the_fallback(d
         recorder(conn, "nvr-1", "מקליט א", 2)
         alert(conn, "nvr.offline", "nvr", "2026-09-10T08:00:00Z", "2026-09-10T10:00:00Z")
         m = build(conn, lang, sections=("summary", "cameras"))
-    said = br.LABELS[lang]["s_cameras"].format(n=1, m=120)
+    said = fmt(br.LABELS[lang]["s_cameras"], n=1, m=120)  # TEXTS-FLAKES-2660: one fault is written in the form of one
     assert br.LABELS[lang]["no_camera_faults"] not in br.html_of(m)
     for name, text in (("mail", dl.email_message(m).text), ("whatsapp", dl.whatsapp_text(m)), ("fallback", "\n".join(t for t, _ in br.plain_lines(m)))):
         assert said in text, name
