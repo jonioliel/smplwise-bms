@@ -191,21 +191,19 @@ def alarms(conn: sqlite3.Connection, reach: Reach, lo: int, hi: int, lang: str =
 def incidents(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int, lang: str = "he") -> dict[str, Any]:
     """SHIFT-HANDOVER-2640: the live incidents that overlap the window - opened in it, closed in it, still open at its end - each one counted
     only when the reader may read it (`events.read` at the incident's floor, else the installation: services/incidents.target_of, the rule
-    of the incidents list). Counts only: no title, place or person."""
-    from ..rbac import authorize
-    from .incidents import target_of
+    of the incidents list). Counts only: no title, place or person.
+    SHIFT-SCOPE-LIMIT-2670: that rule is a clause of the statement (incidents.scope_clause), before ROW_CAP. Before, ROW_CAP rows were read
+    first and filtered after, so a reader of one building behind ROW_CAP incidents of other buildings counted fewer of their own, or none,
+    and was told the list was cut. A reader of every incident gets no clause: the statement and the counts of before."""
+    from .incidents import scope_clause
 
     a, b = _iso(lo), _iso(hi)
-    rows = conn.execute("SELECT floor_id, opened_at, closed_at FROM incidents WHERE opened_at < ? AND (closed_at IS NULL OR closed_at >= ?) LIMIT ?",
-                        (b, a, ROW_CAP)).fetchall()
-    allowed: dict[tuple[str, str], bool] = {}
-    mine = []
-    for r in rows:
-        t = target_of(r)
-        if t not in allowed:
-            allowed[t] = authorize(conn, principal, "events.read", t).allowed
-        if allowed[t]:
-            mine.append(r)
+    scope = scope_clause(conn, principal)
+    mine: list[sqlite3.Row] = []
+    if scope is not None:
+        clause, args = scope
+        mine = conn.execute("SELECT floor_id, opened_at, closed_at FROM incidents WHERE opened_at < ? AND (closed_at IS NULL OR closed_at >= ?)"
+                            f"{' AND ' + clause if clause else ''} LIMIT ?", (b, a, *args, ROW_CAP)).fetchall()
     opened = sum(1 for r in mine if r["opened_at"] >= a)
     closed = sum(1 for r in mine if r["closed_at"] and r["closed_at"] < b)
     open_end = sum(1 for r in mine if not r["closed_at"] or r["closed_at"] >= b)
@@ -214,7 +212,7 @@ def incidents(conn: sqlite3.Connection, principal: Principal, lo: int, hi: int, 
         lines.append(_line("incidents.closed", closed, lang))
     if open_end:
         lines.append(_line("incidents.open", open_end, lang))
-    return {"lines": lines, "attention": opened + closed + open_end, "truncated": len(rows) >= ROW_CAP,
+    return {"lines": lines, "attention": opened + closed + open_end, "truncated": len(mine) >= ROW_CAP,
             "counts": {"opened": opened, "closed": closed, "open": open_end}}
 
 

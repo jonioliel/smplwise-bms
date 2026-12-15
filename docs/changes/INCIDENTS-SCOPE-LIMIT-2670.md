@@ -50,7 +50,7 @@ scoped reader's counts can still be too small. Another row's file; a small follo
 
 ## 3. The change (`services/incidents.py`)
 
-- `_readable(conn, principal, status)`: one `authorize(events.read)` per **distinct floor** the incidents of that status name, at
+- `_readable(conn, principal, status)` (public as `scope_clause` since SHIFT-SCOPE-LIMIT-2670, which uses it too): one `authorize(events.read)` per **distinct floor** the incidents of that status name, at
   `target_of` (the floor, else the installation) - the same decision as before, taken per target instead of per row of a capped page.
   It returns no clause when every one is readable, `None` when none is, else
   `(floor_id IN (SELECT value FROM json_each(?)) OR floor_id IS NULL)` (only the parts that apply; one parameter for any number of
