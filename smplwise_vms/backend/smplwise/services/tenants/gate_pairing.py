@@ -11,12 +11,22 @@ interface of row WA (`wa.send_code`) - a decoy is queued too and does nothing. T
 `verify` - one write transaction: the attempt by the hash of its value; ended / expired / unknown -> `attempt_ended`; a wrong code ->
 the try is counted in the same transaction and the fifth ends the attempt (`pair.failed`, audited; a third dead attempt within a day
 pauses the number - `pair.failed` with reason `paused`); a decoy and a code that never left behave exactly as a wrong code. Only after
-the right code: the live cards again, the browser switch, the device limit Y (release the one seen longest ago, or refuse), the approval
-mode, the new device and its first credential, "number confirmed" on the cards, `pair.completed` (audited)."""
+the right code: the live cards again, the browser switch (an app key no Key Attestation vouches for counts as a browser -
+`key_attested`), the device limit Y (release the one seen longest ago, or refuse), the approval mode, the new device and its first
+credential, "number confirmed" on the cards, `pair.completed` (audited).
+
+Approval mode (security review 2026-12-15, H1): a newcomer waits when the number had an active phone as the transaction began - decided
+before any release - and a pairing releases nothing: not an active phone, and not a phone that still waits (delta review N5), so the
+management sees every waiting phone; past `gate_devices.waiting_cap` waiting phones (the limit, at least 3) a new pairing is refused
+(`device_limit`). The limit over the active phones applies when the management approves (gate_devices.approve).
+
+The try that ends an attempt does the same reads for a decoy as for a real attempt; its `pair.failed` rows are written after the answer
+by the dispatcher (`Ended`), so the database work of the answer does not tell a number on a card from any other (security review L2)."""
 from __future__ import annotations
 
 import base64
 import logging
+import re
 import threading
 import time
 from collections import deque
@@ -33,7 +43,10 @@ log = logging.getLogger("smplwise.tenants.gate")
 WRONG_MAX = 5
 DELIVERY_DEADLINE_S = 120.0
 RESEND_IN_S = 60
-LABEL_MAX = 40
+LABEL_PLATFORMS: tuple[str, ...] = ("Android", "iPhone", "iPad", "Windows", "Mac", "Linux", "ChromeOS")
+LABEL_BROWSERS: tuple[str, ...] = ("Chrome", "Firefox", "Safari", "Edge", "Samsung Internet", "Opera", "app")
+LABEL_OTHER = "other"
+_LABEL_SPLIT = re.compile(r"\s*[\u00b7|/-]\s*")
 
 
 class Refusal(Exception):
@@ -58,17 +71,27 @@ class Job:
     queued: float = field(default_factory=time.monotonic)
 
 
+@dataclass
+class Ended:
+    """An attempt ended by its fifth wrong try: its `pair.failed` rows (and the pause) are written after the answer; queued for a
+    decoy too, where it writes nothing."""
+
+    attempt_id: str
+    db: Any
+    clock: Callable[[], float]
+
+
 class Dispatcher:
     """A queue and one worker thread that hands real codes to `wa.send_code`. `drain()` runs what is queued on the caller's thread
     (tests); `reset()` (tests) empties the queue and stops starting a thread."""
 
     def __init__(self) -> None:
-        self._q: deque[Job] = deque()
+        self._q: deque[Job | Ended] = deque()
         self._cv = threading.Condition()
         self._thread: threading.Thread | None = None
         self.autostart = True
 
-    def submit(self, job: Job) -> None:
+    def submit(self, job: Job | Ended) -> None:
         with self._cv:
             self._q.append(job)
             self._cv.notify()
@@ -101,7 +124,10 @@ class Dispatcher:
             self._q.clear()
             self.autostart = False
 
-    def _do(self, job: Job) -> None:
+    def _do(self, job: Job | Ended) -> None:
+        if isinstance(job, Ended):
+            _record_dead(job)
+            return
         if not job.real:
             return  # a decoy: queued like a real code, sends nothing, writes nothing
         try:
@@ -144,6 +170,29 @@ def _outcome(job: Job, state: str, reason: str | None) -> None:
         log.warning("tenants gate: a pairing outcome was not recorded")
 
 
+def _record_dead(job: Ended) -> None:
+    """`pair.failed` (dead, and paused when this was the third dead attempt in a day) on the number's cards in the link's building."""
+    try:
+        with job.db.connection(label="tenants.gate.pair.failed") as conn:
+            row = conn.execute("SELECT id, building_id, phone_key, card_found, ended_at FROM tenant_pair_attempts WHERE id = ?",
+                               (job.attempt_id,)).fetchone()
+            if row is None or not row["card_found"]:
+                return
+            now = gate_devices.parse_iso(row["ended_at"]) or job.clock()
+            cards = gate_devices.cards_of_number(conn, row["phone_key"], row["building_id"])
+            system = activity.Actor("system", "pairing")
+            for card in cards:
+                activity.record(conn, action="pair.failed", actor=system, card_id=card["id"], unit_id=card["unit_id"],
+                                building_id=card["building_id"], detail={"reason": "dead", "attempt": row["id"]})
+            paused = gate_devices.number_state(conn, row["phone_key"], now)["paused_until"]
+            if paused:
+                for card in cards:
+                    activity.record(conn, action="pair.failed", actor=system, card_id=card["id"], unit_id=card["unit_id"],
+                                    building_id=card["building_id"], detail={"reason": "paused", "until": paused})
+    except Exception:  # noqa: BLE001 - best effort, like the send outcome; nothing about the number is logged
+        log.warning("tenants gate: a failed pairing was not recorded")
+
+
 # ---------------------------------------------------------------- start
 
 def start(db: Any, key: bytes, building: dict[str, Any], digits: str, client_kind: str, clock: Callable[[], float]) -> dict[str, Any]:
@@ -178,6 +227,31 @@ class DeviceSpec:
     app_version: str
 
 
+def key_attested(spec: DeviceSpec) -> bool:
+    """Whether a hardware-backed Android Key Attestation vouches for the app's key. THE HOOK OF ROW ANDROID: it verifies the
+    attestation chain sent with the pairing (Google's attestation roots, the challenge bound to this attempt, a hardware security
+    level, the app's package name and signing certificate) and replaces this function. Until then no key is attested, and an
+    `android` pairing gets the browser's rules - refused while browser pairing is off, the browser lifetimes, shown as a browser
+    (gate_devices.rules_kind; security review M1)."""
+    return False
+
+
+def device_label(text: Any) -> str:
+    """The device label from the closed list of the design (section 5.2): "<platform> \u00b7 <browser>" or "<platform>", matched
+    without regard to case or separator (\u00b7 | / -); anything else - free text, digits, an unknown name - is "other" (security
+    review L3). The page and the app send one of these."""
+    if not isinstance(text, str) or len(text) > 60:
+        return LABEL_OTHER
+    parts = [p for p in _LABEL_SPLIT.split(text.strip()) if p]
+    platforms = {p.lower(): p for p in LABEL_PLATFORMS}
+    browsers = {b.lower(): b for b in LABEL_BROWSERS}
+    if len(parts) == 1 and parts[0].lower() in platforms:
+        return platforms[parts[0].lower()]
+    if len(parts) == 2 and parts[0].lower() in platforms and parts[1].lower() in browsers:
+        return f"{platforms[parts[0].lower()]} \u00b7 {browsers[parts[1].lower()]}"
+    return LABEL_OTHER
+
+
 def parse_public_key(text: Any) -> str | None:
     """A P-256 public key in SubjectPublicKeyInfo DER, base64url - the form the residents' app sends. None when it is not one."""
     raw = gate_crypto.unb64(text) if isinstance(text, str) and len(text) <= 400 else None
@@ -195,24 +269,19 @@ def parse_public_key(text: Any) -> str | None:
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
-def _fail(conn: Any, row: dict[str, Any], now: float) -> Refusal:
+def _fail(conn: Any, row: dict[str, Any], now: float) -> tuple[Refusal, bool]:
+    """A wrong try: (the refusal, whether it ended the attempt). The try that ends it does the same reads for every attempt - a decoy
+    too - and leaves the rows to the dispatcher (L2)."""
     tries = int(row["tries"]) + 1
     left = max(0, WRONG_MAX - tries)
-    if tries >= WRONG_MAX:
+    ended = tries >= WRONG_MAX
+    if ended:
         conn.execute("UPDATE tenant_pair_attempts SET tries = ?, state = 'dead', ended_at = ? WHERE id = ?", (tries, iso(now), row["id"]))
-        if row["card_found"]:
-            cards = gate_devices.cards_of_number(conn, row["phone_key"], row["building_id"])
-            for card in cards:
-                activity.record(conn, action="pair.failed", actor=activity.Actor("system", "pairing"), card_id=card["id"],
-                                unit_id=card["unit_id"], building_id=card["building_id"], detail={"reason": "dead", "attempt": row["id"]})
-            paused = gate_devices.number_state(conn, row["phone_key"], now)["paused_until"]
-            if paused:
-                for card in cards:
-                    activity.record(conn, action="pair.failed", actor=activity.Actor("system", "pairing"), card_id=card["id"],
-                                    unit_id=card["unit_id"], building_id=card["building_id"], detail={"reason": "paused", "until": paused})
+        gate_devices.cards_of_number(conn, row["phone_key"], row["building_id"])
+        gate_devices.number_state(conn, row["phone_key"], now)
     else:
         conn.execute("UPDATE tenant_pair_attempts SET tries = ? WHERE id = ?", (tries, row["id"]))
-    return Refusal(422, "code_invalid", attempts_left=left)
+    return Refusal(422, "code_invalid", attempts_left=left), ended
 
 
 def verify(db: Any, key: bytes, attempt_value: str, code: str, spec: DeviceSpec, browser_on: bool,
@@ -222,6 +291,7 @@ def verify(db: Any, key: bytes, attempt_value: str, code: str, spec: DeviceSpec,
     now = clock()
     out: dict[str, Any] = {}
     refusal: Refusal | None = None
+    ended = False
     with db.connection(label="tenants.gate.pair.verify") as conn:
         row = conn.execute("SELECT * FROM tenant_pair_attempts WHERE attempt_hash = ?", (gate_crypto.sha(attempt_value),)).fetchone()
         row = dict(row) if row else None
@@ -233,9 +303,11 @@ def verify(db: Any, key: bytes, attempt_value: str, code: str, spec: DeviceSpec,
         else:
             matches = gate_crypto.equal(gate_crypto.code_hash(key, row["id"], code), row["code_hash"])
             if not matches or row["state"] != "open" or not row["card_found"]:
-                refusal = _fail(conn, row, now)
+                refusal, ended = _fail(conn, row, now)
             else:
                 refusal = _complete(conn, key, row, spec, browser_on, now, out)
+    if ended:
+        DISPATCH.submit(Ended(row["id"], db, clock))
     if refusal is not None:
         raise refusal
     return out
@@ -251,34 +323,43 @@ def _complete(conn: Any, key: bytes, row: dict[str, Any], spec: DeviceSpec, brow
     if not cards:
         return Refusal(409, "attempt_ended")
     resident = activity.Actor("system", "pairing")
-    if spec.kind == "browser" and not browser_on:
+    attested = spec.kind == "android" and bool(key_attested(spec))
+    rules = "android" if attested else "browser"  # an app key without an attestation lives by the browser's rules (M1)
+    if rules == "browser" and not browser_on:
         for card in cards:
             activity.record(conn, action="pair.completed", actor=resident, card_id=card["id"], unit_id=card["unit_id"],
-                            building_id=card["building_id"], detail={"result": "browser_off", "kind": spec.kind})
+                            building_id=card["building_id"], detail={"result": "browser_off", "kind": rules})
         return Refusal(403, "browser_off")
     doc = sd.read(conn)
-    buildings = sorted({c["building_id"] for c in cards})
-    limit = min(int(sd.effective(conn, "pairing.devices_per_phone", b, doc=doc)) for b in buildings)
-    at_limit = sd.effective(conn, "pairing.at_limit", None, doc=doc)
+    limit, at_limit = gate_devices.device_limit(conn, cards, doc)
     live = [dict(r) for r in conn.execute("SELECT * FROM tenant_devices WHERE phone_key = ? AND state IN ('active', 'pending_approval') "
                                           "ORDER BY last_seen_at, paired_at, id", (phone_key,)).fetchall()]
-    if len(live) >= limit:
-        if at_limit == "refuse":
-            for card in cards:
-                activity.record(conn, action="pair.completed", actor=resident, card_id=card["id"], unit_id=card["unit_id"],
-                                building_id=card["building_id"], detail={"result": "device_limit", "kind": spec.kind, "limit": limit})
-            return Refusal(409, "device_limit", limit=limit)
+    # approval mode holds the newcomer when the number had an active phone as this transaction began - decided before any release (H1)
+    hold = bool(sd.effective(conn, "pairing.approval", None, doc=doc)) and any(d["state"] == "active" for d in live)
+    waiting = [d for d in live if d["state"] == "pending_approval"]
+    # approval mode: a pairing releases nothing - not an approved phone (H1) and not a phone that waits (delta review N5: someone who
+    # got one code cannot push out the resident's own waiting phone); the management sees every waiting phone and the limit over
+    # the active phones applies when it approves (gate_devices.approve). Past the waiting bound a new pairing is refused, and
+    # `refuse` mode refuses at the limit as before.
+    if len(live) >= limit and at_limit == "refuse":
+        full = True
+    else:
+        full = hold and len(waiting) >= gate_devices.waiting_cap(limit)
+    if full:
+        for card in cards:
+            activity.record(conn, action="pair.completed", actor=resident, card_id=card["id"], unit_id=card["unit_id"],
+                            building_id=card["building_id"], detail={"result": "device_limit", "kind": rules, "limit": limit})
+        return Refusal(409, "device_limit", limit=limit)
+    if not hold and len(live) >= limit:
         for old in live[: len(live) - limit + 1]:
             gate_devices.end(conn, old["id"], reason="limit", actor=activity.Actor("system", "device_limit"), cards=cards)
-        live = live[len(live) - limit + 1:]
-    approval = bool(sd.effective(conn, "pairing.approval", None, doc=doc))
-    state = "pending_approval" if approval and any(d["state"] == "active" for d in live) else "active"
+    state = "pending_approval" if hold else "active"
     device_id = gate_devices.new_device_id()
     stamp = iso(now)
-    conn.execute("INSERT INTO tenant_devices(id, phone_key, kind, label, public_key, state, key_id, paired_at, known_at, last_seen_at, "
-                 "app_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                 (device_id, phone_key, spec.kind, spec.label, spec.public_key, state, gate_crypto.key_id(key), stamp, stamp,
-                  gate_devices.hour_iso(now), spec.app_version))
+    conn.execute("INSERT INTO tenant_devices(id, phone_key, kind, label, public_key, attested, state, key_id, paired_at, known_at, "
+                 "last_seen_at, app_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 (device_id, phone_key, spec.kind, spec.label, spec.public_key, 1 if attested else 0, state, gate_crypto.key_id(key),
+                  stamp, stamp, gate_devices.hour_iso(now), spec.app_version))
     credential = gate_crypto.make_credential(key, device_id, 1)
     conn.execute("INSERT INTO tenant_device_tokens(device_id, generation, current_hash, previous_hash, rotated_at, grace_until) "
                  "VALUES (?, 1, ?, NULL, ?, NULL)", (device_id, gate_crypto.sha(credential), stamp))
@@ -287,8 +368,8 @@ def _complete(conn: Any, key: bytes, row: dict[str, Any], spec: DeviceSpec, brow
     actor = activity.Actor("resident", device_id)
     for card in cards:
         activity.record(conn, action="pair.completed", actor=actor, card_id=card["id"], unit_id=card["unit_id"], building_id=card["building_id"],
-                        detail={"result": state, "device": device_id, "kind": spec.kind})
-    out.update(device_id=device_id, state=state, kind=spec.kind, credential=credential)
+                        detail={"result": state, "device": device_id, "kind": rules})
+    out.update(device_id=device_id, state=state, kind=rules, credential=credential)
     return None
 
 

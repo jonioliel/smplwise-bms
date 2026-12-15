@@ -124,6 +124,18 @@ TEXTS: dict[str, tuple[str, str]] = {
     "portal.label": ("קליטת בקשות כניסה לפורטל ספקים", "Vendor portal sign-in request intake"),
     "portal.detail": ("{accepted} התקבלו · {dropped} נפלו (בשעה האחרונה: {dropped_1h}) · תור {depth}/{max}",
                       "{accepted} accepted · {dropped} dropped (in the last hour: {dropped_1h}) · queue {depth}/{max}"),
+    # TENANTS-GATE-2690 (security review L6): why the residents' gate is (not) active
+    "tenants_gate.label": ("שער הדיירים", "Residents' gate"),
+    "tenants_gate.open": ("פתוח לדיירים.", "Open to residents."),
+    "tenants_gate.option_off": ("השער מופעל בהגדרות, אבל אפשרות התוסף tickets_public (המאזין הציבורי) כבויה - השער סגור.",
+                                "The gate is on in the settings, but the add-on option tickets_public (the public listener) is off - the gate is closed."),
+    "tenants_gate.gate_off": ("השער כבוי בהגדרות של קשרי הדיירים - הוא סגור.", "The gate is off in the Tenant Relations settings - it is closed."),
+    "tenants_gate.both_off": ("השער כבוי בהגדרות, וגם אפשרות התוסף tickets_public כבויה - הוא סגור.",
+                              "The gate is off in the settings and the add-on option tickets_public is off too - it is closed."),
+    "tenants_gate.conflict": ("השער מופעל, אבל הקידומת שלו בכתובת היא שם שמור או הקידומת של דפי הקריאות - השער לא עונה. בחרו קידומת אחרת בהגדרות של קשרי הדיירים.",
+                              "The gate is on, but its address prefix is a reserved name or the tickets pages' prefix - the gate answers nothing. Choose another prefix in the Tenant Relations settings."),
+    "tenants_gate.listener_down": ("השער מופעל, אבל המאזין הציבורי לא רץ - בדקו את שגיאת המאזין בהגדרות הקריאות.",
+                                   "The gate is on, but the public listener is not running - see the listener's error in the tickets settings."),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} חזרו · {waiting} בהמתנה",

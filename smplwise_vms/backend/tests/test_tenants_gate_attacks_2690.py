@@ -5,6 +5,7 @@ WhatsApp side is tests/tenants_wa_fake.py; no phone, no network."""
 from __future__ import annotations
 
 import ast
+import asyncio
 import contextlib
 import json
 import logging
@@ -13,10 +14,11 @@ import threading
 from pathlib import Path
 
 import pytest
+from fastapi import APIRouter, Request
 from fastapi.testclient import TestClient
 
 from smplwise.db import Database
-from tenants_gate_world import API, BASE, COOKIE, PHONE_A, PHONE_B, PREFIX, UNKNOWN, build_gate, crid, net
+from tenants_gate_world import API, BASE, COOKIE, PHONE_A, PHONE_B, PHONE_C, PREFIX, UNKNOWN, build_gate, crid, net
 
 PKG = Path(__file__).resolve().parents[1] / "smplwise"
 
@@ -456,7 +458,10 @@ def test_retry_grace_only_for_unused_child(g):
     child = p["credential"]
     r = g.exchange(p, credential=parent)
     assert r.status_code == 200, "a retry inside the grace while the child was never used"
-    assert g.exchange(p, credential=child).status_code == 401, "the replaced child is now an old value: reuse"
+    retried = p["credential"]
+    g.clock.advance(21)  # the replaced child is the retry's sibling until one of the two is used (two tabs, L1 / N3)
+    assert g.exchange(p, credential=child).status_code == 200, "the sibling still works after the grace"
+    assert g.exchange(p, credential=retried).status_code == 401, "the other value is then an old value: reuse"
     assert g.device_row(p["device_id"])["ended_reason"] == "reuse"
     q = g.pair(PHONE_B, kind="android", client=g.public(net(86)))
     parent = q["credential"]
@@ -597,6 +602,11 @@ def test_gate_modules_import_allow_list():
     }
     tenants = "smplwise.services.tenants."
     allowed_tenants = {"activity", "model", "settings_doc", "store", "registry", "wa", "text", "backup_lists"}
+    # a later row's module that needs more than the common list names it here, for that file alone (inquiries review L6); a name of
+    # this table is never in the common list, so a merge that widened the common list fails here instead of passing quietly
+    upload_pair = {"smplwise.services.tickets.image_intake", "smplwise.services.tickets.public_multipart"}
+    per_file: dict[str, set[str]] = {"gate_inquiries.py": upload_pair, "gate_inquiry_store.py": upload_pair}
+    assert not allowed & set().union(*per_file.values()), "a per-file allowance is never in the common list"
     found: dict[str, set[str]] = {}
     for path in sorted((PKG / "services" / "tenants").glob("gate_*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -621,7 +631,7 @@ def test_gate_modules_import_allow_list():
                 short = m[len(tenants):]
                 assert short in allowed_tenants or short.startswith("gate_"), (name, m)
                 continue
-            assert m in allowed, (name, m)
+            assert m in allowed or m in per_file.get(name, set()), (name, m)
 
 
 # ================================================================ T10 another resident's data
@@ -813,3 +823,561 @@ def test_no_secret_in_logs_audit_activity(g, caplog):
             if name == "code" and sink == "log":
                 continue  # six digits occur by chance in timings; the code's absence is checked in every table
             assert value not in text, (name, sink)
+
+
+# ================================================================ security review 2026-12-15 (H1, M1-M3, L1-L4): each test was red first
+
+def _trace(monkeypatch, label_prefix: str) -> dict[str, list[str]]:
+    """Every statement of the connections whose label starts with `label_prefix`, values blanked."""
+    statements: dict[str, list[str]] = {"now": []}
+    orig = Database.connection
+
+    @contextlib.contextmanager
+    def traced(self, mode="write", label=None, durable=True):
+        with orig(self, mode, label, durable) as conn:
+            on = bool(label and label.startswith(label_prefix))
+            if on:
+                conn.set_trace_callback(lambda s: statements["now"].append(re.sub(r"'[^']*'", "?", s)))
+            try:
+                yield conn
+            finally:
+                if on:
+                    conn.set_trace_callback(None)
+
+    monkeypatch.setattr(Database, "connection", traced)
+    return statements
+
+
+@pytest.mark.parametrize("limit", [1, 2])
+def test_approval_mode_cannot_be_bypassed_by_the_device_limit(g, limit):
+    """H1: with approval on, a newcomer never releases the approved phone and never becomes active by itself - however many times a
+    number is paired; the limit over the active phones is applied when the management approves."""
+    g.put_settings(values={"pairing.approval": True, "pairing.devices_per_phone": limit})
+    first = g.pair(PHONE_A)
+    assert first["state"] == "active"
+    newcomers = []
+    cap = max(limit, 3)  # the phones that may wait at once (delta review N5: a pairing releases no waiting phone either)
+    for i in range(cap):
+        g.clock.advance(1200)  # under the number's code caps (3 an hour)
+        p = g.pair(PHONE_A, client=g.public(net(81 + i)))
+        assert p["state"] == "pending_approval", (i, p["state"])
+        r = g.exchange(p)
+        assert r.status_code == 403 and r.json()["code"] == "pending_approval", r.text
+        assert g.device_row(first["device_id"])["state"] == "active", "a pairing never releases the approved phone"
+        newcomers.append(p)
+    g.clock.advance(1261)
+    cl = g.public(net(95))
+    r = g.start(PHONE_A, cl)
+    v = g.verify(r.json()["attempt"], g.code_for(PHONE_A), cl)
+    assert v.status_code == 409 and v.json()["code"] == "device_limit", "past the waiting bound a pairing is refused"
+    assert g.exchange(first).status_code == 200
+    waiting = g.rows("SELECT id FROM tenant_devices WHERE state = 'pending_approval'")
+    assert sorted(w["id"] for w in waiting) == sorted(p["device_id"] for p in newcomers), "nothing was released: every phone still waits"
+    last = newcomers[-1]
+    card = g.cards["דנה לוי"]
+    a = g.c.post(f"{API}/tenants/cards/{card['id']}/devices/approve", json={"device_id": last["device_id"], "approve": True})
+    assert a.status_code == 200, a.text
+    assert g.exchange(last).status_code == 200
+    row = g.device_row(first["device_id"])
+    if limit == 1:
+        assert (row["state"], row["ended_reason"]) == ("revoked", "limit"), "the limit is applied at the approval"
+    else:
+        assert row["state"] == "active"
+
+
+def test_unattested_android_gets_browser_rules(g, monkeypatch):
+    """M1: an `android` pairing whose key no Key Attestation vouches for gets the browser's rules: refused while browser pairing is
+    off, the browser lifetimes, shown as a browser. An attested key (row ANDROID's verifier, faked here) keeps the app's rules."""
+    g.put_settings(switches={"gate_browser": False})
+    from tenants_gate_world import Android
+
+    r = g.start(PHONE_A)
+    v = g.verify(r.json()["attempt"], g.code_for(PHONE_A), kind="android", key=Android().public_b64)
+    assert v.status_code == 403 and v.json()["code"] == "browser_off", v.text
+    app = g.pair(PHONE_A, kind="android", client=g.public(net(140)))
+    assert app["state"] == "active", "an attested app key pairs while browser pairing is off"
+    g.put_settings(switches={"gate_browser": True})
+    soft = g.pair(PHONE_B, kind="android", client=g.public(net(141)), attested=False)
+    assert soft["state"] == "active"
+    assert g.device_row(soft["device_id"])["attested"] == 0 and g.device_row(app["device_id"])["attested"] == 1
+    card = g.cards["אלי מזרחי"]
+    listed = g.c.get(f"{API}/tenants/cards/{card['id']}/devices").json()["devices"]
+    assert [d["kind"] for d in listed] == ["browser"], "the management sees an unattested key as a browser"
+    g.session(soft)
+    assert g.get(soft, "/api/me").json()["device"]["kind"] == "browser"
+    g.clock.advance(31 * 86400)
+    r = g.exchange(soft)
+    assert r.status_code == 401 and g.device_row(soft["device_id"])["ended_reason"] == "idle", "the browser's 30 idle days"
+    assert g.exchange(app).status_code == 200, "the attested app keeps its own idle time"
+
+
+def test_limiter_never_forgets_installation_windows():
+    """M2: the installation-wide and per-link windows live outside the evictable map; a per-network window is evicted only when it is
+    empty; a map full of live windows never forgets one - a new key shares the overflow series instead (delta review N4)."""
+    from smplwise.services.tenants.gate_limits import GateLimiter
+
+    t = [1000.0]
+    lim = GateLimiter(lambda: t[0])
+    for _ in range(300):
+        assert lim.admit("pair_start", [("start_all", "*")]) is None
+    for _ in range(60):
+        assert lim.admit("pair_start", [("start_link", "L")]) is None
+    assert lim.admit("pair_start", [("start_all", "*")]) is not None
+    assert lim.admit("pair_start", [("start_link", "L")]) is not None
+    for _ in range(5):
+        assert lim.admit("pair_start", [("start_net", "victim")]) is None
+    assert lim.admit("pair_start", [("start_net", "victim")]) is not None
+    flood = [lim.admit("static", [("static_net", f"n{i}")]) for i in range(lim.limits.max_keys + 1)]
+    assert lim.admit("pair_start", [("start_all", "*")]) is not None, "the installation's hour is never forgotten"
+    assert lim.admit("pair_start", [("start_link", "L")]) is not None, "nor a building link's hour"
+    assert lim.admit("pair_start", [("start_net", "victim")]) is not None, "a live per-network window is never forgotten"
+    assert flood.count(None) == lim.limits.max_keys + 1, "full of live windows: the newest share the overflow, nothing is forgotten"
+    assert lim.refused().get("limiter_full", 0) >= 1
+    t[0] += 61  # every static window is empty now
+    assert lim.admit("static", [("static_net", "late")]) is None, "empty windows make room"
+    t[0] += 3600
+    assert lim.admit("pair_start", [("start_all", "*")]) is None
+
+
+def _body_scope(n: int, path: str = "/api/session", length: int = 100, extra: tuple = ()) -> dict:
+    full = f"/{PREFIX}{path}"
+    return {"type": "http", "method": "POST", "path": full, "raw_path": full.encode(), "query_string": b"",
+            "client": (net(n), 5000), "headers": [(b"content-type", b"application/json"), (b"content-length", str(length).encode()), *extra]}
+
+
+async def _call(fam, scope: dict, receive) -> tuple[int, dict]:
+    sent: list[dict] = []
+
+    async def send(m):
+        sent.append(m)
+
+    await fam(scope, receive, send)
+    return sent[0]["status"], {k.decode(): v.decode() for k, v in sent[0]["headers"]}
+
+
+def test_slow_body_pays_its_budget(g, monkeypatch):
+    """M3 (with delta review N1/N2): a request pays its network's body budget and its route's window before the first read; at most
+    two bodies of one network are read at once; a 408 counts for the audit row - and the network loses time, it is never locked."""
+    from smplwise.services.tenants import gate_app, gate_limits
+
+    monkeypatch.setattr(gate_app, "IDLE_S", 0.05)
+    monkeypatch.setattr(gate_app, "DEADLINE_S", 0.1)
+    fam = g.app.gate_family
+    reads: list[int] = []
+
+    async def one(n: int) -> int:
+        async def receive():
+            reads.append(n)
+            await asyncio.sleep(1)
+            return {"type": "http.request", "body": b"", "more_body": True}
+
+        return (await _call(fam, _body_scope(n), receive))[0]
+
+    def burst(n: int, k: int) -> list[int]:
+        async def run():
+            return await asyncio.gather(*(one(n) for _ in range(k)))
+
+        return list(asyncio.run(run()))
+
+    statuses = burst(200, 12)
+    assert statuses.count(408) == 2 and statuses.count(429) == 10, statuses
+    assert len(reads) == 2, "the refused ones were never read"
+    assert burst(200, 1) == [408]
+    assert burst(200, 1) == [408], "a network whose bodies timed out is still read (N2: no lock-out)"
+    refused = fam.gate.refused()
+    assert refused.get("body_timeout") == 4 and refused.get("body_busy") == 10, refused
+    reads.clear()
+    fam.gate.limits = gate_limits.GateLimits(exchange_net=((60.0, 1),))
+    assert burst(201, 2) == [408, 429] and reads == [201], "the route's window is paid before the first read"
+    fam.gate.limits = gate_limits.GateLimits(body_net=((60.0, 1),))
+    assert burst(202, 2) == [408, 429] and reads == [201, 202], "and the body budget"
+
+
+def test_slow_complete_bodies_cannot_hold_the_body_slots(g, monkeypatch):
+    """Delta review N1: bodies that crawl in just inside the deadline cannot keep other networks out. A body has a short deadline, a
+    network reads at most two bodies at once and one once the reading pool is half full, so a fifth network's body is read in every
+    round; a body that took long counts as slow, and a network with many slow bodies gets a shorter deadline (it loses time)."""
+    from smplwise.services.tenants import gate_app
+
+    monkeypatch.setattr(gate_app, "IDLE_S", 0.9)
+    monkeypatch.setattr(gate_app, "DEADLINE_S", 1.5)
+    monkeypatch.setattr(gate_app, "BODY_READS_MAX", 8)  # the pool of the first fix: fairness alone keeps a slot free
+    monkeypatch.setattr(gate_app, "SLOW_BODY_S", 0.3, raising=False)
+    monkeypatch.setattr(gate_app, "PENALTY_DEADLINE_S", 0.8, raising=False)
+    monkeypatch.setattr(gate_app, "PENALTY_IDLE_S", 0.7, raising=False)
+    fam = g.app.gate_family
+
+    async def crawl(n: int) -> int:
+        parts = [{"type": "http.request", "body": b"{", "more_body": True}, {"type": "http.request", "body": b"}", "more_body": False}]
+
+        async def receive():
+            await asyncio.sleep(0.6)  # two parts: the body is complete after 1.2 s of a 1.5 s deadline
+            return parts.pop(0)
+
+        return (await _call(fam, _body_scope(n, length=2), receive))[0]
+
+    async def honest(n: int) -> int:
+        async def receive():
+            return {"type": "http.request", "body": b"{}", "more_body": False}
+
+        return (await _call(fam, _body_scope(n, length=2), receive))[0]
+
+    async def round_(i: int):
+        slow = [asyncio.create_task(crawl(210 + k // 2)) for k in range(8)]  # four networks, two bodies each
+        await asyncio.sleep(0.1)
+        victim = await honest(250 + i)
+        return victim, list(await asyncio.gather(*slow))
+
+    rounds = [asyncio.run(round_(i)) for i in range(6)]
+    assert [v for v, _ in rounds] == [401] * 6, ("the fifth network's body is read and answered in every round", rounds)
+    first = rounds[0][1]
+    assert first.count(401) == 6 and first.count(429) == 2, ("two bodies per network, one once the pool is half full", first)
+    last = rounds[-1][1]
+    assert last[:4] == [408] * 4, ("after a few rounds the slow networks' bodies are cut at the short deadline", rounds)
+    assert fam.gate.refused().get("body_timeout", 0) >= 4
+
+
+def test_slow_body_penalty_never_refuses_an_honest_body(g, monkeypatch):
+    """Delta review N2: stalled bodies cost their network time, never its routes: after more stalled bodies than the slow window holds,
+    an honest body of the same network is read and answered at once (no ten-minute wait); the penalty only cuts that network's
+    bodies at a shorter deadline."""
+    import time
+
+    from smplwise.services.tenants import gate_app
+
+    monkeypatch.setattr(gate_app, "IDLE_S", 0.4)
+    monkeypatch.setattr(gate_app, "DEADLINE_S", 0.5)
+    monkeypatch.setattr(gate_app, "SLOW_BODY_S", 0.02, raising=False)
+    monkeypatch.setattr(gate_app, "PENALTY_DEADLINE_S", 0.05, raising=False)
+    monkeypatch.setattr(gate_app, "PENALTY_IDLE_S", 0.04, raising=False)
+    fam = g.app.gate_family
+    window = fam.gate.limits.slow_body_net[0][1]
+
+    async def stalled(n: int) -> tuple[int, dict]:
+        async def receive():
+            await asyncio.sleep(2)
+            return {"type": "http.request", "body": b"{}", "more_body": False}
+
+        return await _call(fam, _body_scope(n, length=2), receive)
+
+    async def honest(n: int, path: str, body: bytes, extra: tuple = ()) -> tuple[int, dict]:
+        async def receive():
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        return await _call(fam, _body_scope(n, path, len(body), extra), receive)
+
+    answers = [asyncio.run(stalled(220)) for _ in range(window + 2)]
+    assert [s for s, _h in answers] == [408] * (window + 2), "every stalled body is read and cut - none is refused before the read"
+    t0 = time.monotonic()
+    assert asyncio.run(stalled(220))[0] == 408
+    assert time.monotonic() - t0 < 0.4, "the penalty: a shorter deadline for that network"
+    status, headers = asyncio.run(honest(220, "/api/session", b"{}"))
+    assert status == 401 and "retry-after" not in headers, "an honest body of the same network is read and answered"
+    body = json.dumps({"phone": UNKNOWN}).encode()
+    status, headers = asyncio.run(honest(220, "/api/pair/start", body, ((b"x-gate-building", g.link().encode()),)))
+    assert status == 200, (status, headers)
+    assert not [h for _s, h in answers if h.get("retry-after")], "no answer asks the network to wait"
+
+
+def test_grace_sibling_does_not_end_device(g):
+    """L1 / delta review N3: two tabs exchange the same credential inside the grace; whichever answer the browser keeps works - also at
+    the page's next exchange, a whole session later. The first of the two values to come back wins and the other is then an old value
+    (two holders: the second one ends the device, as before). A sibling is made only inside the grace."""
+    from smplwise.services.tenants.gate_session import SESSION_S
+
+    p = g.pair(PHONE_A)
+    c1 = p["credential"]
+    assert g.exchange(p).status_code == 200  # tab A: C1 -> C2
+    c2 = p["credential"]
+    assert g.exchange(p, credential=c1).status_code == 200  # tab B, inside the grace: C1 -> C3
+    c3 = p["credential"]
+    g.clock.advance(SESSION_S)  # the page's next exchange, when its session ends
+    r = g.exchange(p, credential=c2)  # the cookie jar kept tab A's answer
+    assert r.status_code == 200, r.text
+    assert g.device_row(p["device_id"])["state"] == "active", "no false theft signal"
+    r = g.exchange(p, credential=c3)  # the other answer comes back too: a second holder
+    assert r.status_code == 401 and g.device_row(p["device_id"])["ended_reason"] == "reuse"
+    q = g.pair(PHONE_B, client=g.public(net(150)))
+    d1 = q["credential"]
+    assert g.exchange(q).status_code == 200
+    d2 = q["credential"]
+    assert g.exchange(q, credential=d1).status_code == 200  # the jar kept tab B's answer (the current one)
+    g.clock.advance(SESSION_S)
+    assert g.exchange(q).status_code == 200
+    r = g.exchange(q, credential=d2)
+    assert r.status_code == 401 and g.device_row(q["device_id"])["ended_reason"] == "reuse", "the replaced sibling died with the first"
+    w = g.pair(PHONE_C, client=g.public(net(151)), building="building_b")
+    e1 = w["credential"]
+    assert g.exchange(w).status_code == 200
+    g.clock.advance(21)  # outside the grace the parent makes no sibling: it is an old value
+    r = g.exchange(w, credential=e1)
+    assert r.status_code == 401 and g.device_row(w["device_id"])["ended_reason"] == "reuse"
+
+
+def test_verify_fifth_try_same_database_work(g, monkeypatch):
+    """L2: the try that ends an attempt does the same database work for a number on a card and for any other number (the activity
+    rows are written after the answer)."""
+    statements = _trace(monkeypatch, "tenants.gate.pair.verify")
+    known_att = g.start(PHONE_A, g.public(net(10))).json()["attempt"]
+    wrong = _wrong(g.code_for(PHONE_A))
+    unknown_att = g.start(UNKNOWN, g.public(net(20))).json()["attempt"]
+    g.code_for(UNKNOWN)
+    for _ in range(4):
+        g.verify(known_att, wrong, g.public(net(11)))
+        g.verify(unknown_att, wrong, g.public(net(21)))
+    statements["now"] = []
+    assert g.verify(known_att, wrong, g.public(net(12))).json()["attempts_left"] == 0
+    known, statements["now"] = statements["now"], []
+    assert g.verify(unknown_att, wrong, g.public(net(22))).json()["attempts_left"] == 0
+    unknown = statements["now"]
+    assert known and known == unknown, "the same statements on both paths"
+    g.code_for(PHONE_A)  # the dispatcher writes the rows after the answer
+    rows = g.rows("SELECT detail_json FROM tenant_activity WHERE action = 'pair.failed'")
+    assert [json.loads(r["detail_json"])["reason"] for r in rows] == ["dead"]
+
+
+def test_label_is_from_a_closed_list(g):
+    """L3: the device label is mapped to a closed list (platform and browser) on the server; anything else is "other"."""
+    def pair_label(label, n: int) -> str:
+        g.clock.advance(1201)
+        cl = g.public(net(n))
+        r = g.start(PHONE_A, cl)
+        device = {"kind": "browser", **({"label": label} if label is not None else {})}
+        v = cl.post(f"/{PREFIX}/api/pair/verify", json={"attempt": r.json()["attempt"], "code": g.code_for(PHONE_A), "device": device})
+        assert v.status_code == 200, v.text
+        return g.device_row(v.json()["device_id"])["label"]
+
+    assert pair_label("approved by management 0500000101", 130) == "other"
+    assert pair_label("Android · Chrome", 131) == "Android · Chrome"
+    assert pair_label("iphone / safari", 132) == "iPhone · Safari"
+    assert pair_label(None, 133) == "other"
+    g.clock.advance(1201)
+    cl = g.public(net(134))
+    r = g.start(PHONE_A, cl)
+    device = {"kind": "browser", "label": "Mac · Safari", "app_version": "0500000101"}
+    v = cl.post(f"/{PREFIX}/api/pair/verify", json={"attempt": r.json()["attempt"], "code": g.code_for(PHONE_A), "device": device})
+    assert v.status_code == 200 and g.device_row(v.json()["device_id"])["app_version"] == "", "a version, or nothing"
+
+
+def test_gate_never_claims_a_reserved_prefix(g):
+    """L4: one reserved list for the gate (the tickets listener's names and the gate's own, `healthz` included): a reserved prefix -
+    or one equal to the tickets prefix - is never claimed by the gate. Refusing it when it is saved is CORE's (merge note)."""
+    from smplwise.services.tenants import settings_doc as sd
+    from smplwise.services.tickets.public_prefix import RESERVED
+
+    fam = g.app.gate_family
+    g.put_settings(switches={"gate_prefix": "healthz"})  # CORE's settings page still accepts it
+    scope = {"type": "http", "method": "GET", "path": "/healthz/api/building"}
+    assert fam.claims(scope) is False
+    for name in sorted(RESERVED | sd.GATE_PREFIX_RESERVED):
+        fam.switch.prefix = name
+        assert fam.claims({"type": "http", "method": "GET", "path": f"/{name}/api/building"}) is False, name
+    fam.switch.prefix = "home"
+    assert fam.claims({"type": "http", "method": "GET", "path": "/home/api/building"}) is True
+    fam.tickets_prefix = lambda: "home"
+    assert fam.claims({"type": "http", "method": "GET", "path": "/home/api/building"}) is False
+
+
+def test_full_limiter_still_serves_a_new_network_within_the_overflow_budget():
+    """Delta review N4: a map full of live windows no longer refuses every new client for a minute. New clients share one overflow
+    series per window (they lose rate, nobody is locked out), and no live window is forgotten."""
+    from smplwise.services.tenants.gate_limits import GateLimiter, GateLimits
+
+    t = [1000.0]
+    lim = GateLimiter(lambda: t[0], GateLimits(max_keys=200))
+    for _ in range(5):
+        assert lim.admit("pair_start", [("start_net", "victim")]) is None
+    for i in range(199):
+        assert lim.admit("static", [("static_net", f"n{i}")]) is None
+    assert lim.admit("exchange", [("exchange_net", "returning")]) is None, "a new client is served while the map is full"
+    shared = [lim.admit("exchange", [("exchange_net", f"new{i}")]) for i in range(40)]
+    assert shared.count(None) == 29 and shared[-1] is not None, "new clients share one network's budget: rate, not a lock"
+    assert lim.refused().get("limiter_full", 0) >= 30
+    assert lim.admit("pair_start", [("start_net", "victim")]) is not None, "a live window is never forgotten"
+    t[0] += 61  # the static windows are empty now: room again
+    assert lim.admit("exchange", [("exchange_net", "late")]) is None
+
+
+def test_newcomer_never_replaces_a_waiting_phone(g):
+    """Delta review N5: in approval mode a pairing releases nothing - not the active phone (H1) and not a phone that waits. The
+    resident's own waiting phone stays beside a newcomer's, and the management sees both next to Approve."""
+    g.put_settings(values={"pairing.approval": True, "pairing.devices_per_phone": 1})
+    first = g.pair(PHONE_A)
+    g.clock.advance(1200)
+    mine = g.pair(PHONE_A, client=g.public(net(81)))
+    g.clock.advance(1200)
+    other = g.pair(PHONE_A, client=g.public(net(82)))
+    assert other["state"] == "pending_approval"
+    assert g.device_row(mine["device_id"])["state"] == "pending_approval", "the resident's waiting phone was not pushed out"
+    assert g.device_row(first["device_id"])["state"] == "active"
+    card = g.cards["דנה לוי"]
+    listed = g.c.get(f"{API}/tenants/cards/{card['id']}/devices").json()["devices"]
+    waiting = sorted(d["id"] for d in listed if d["state"] == "pending_approval")
+    assert waiting == sorted([mine["device_id"], other["device_id"]]), "the management sees every waiting phone"
+
+
+def test_approve_checks_the_phone_still_waits_first(g):
+    """Delta review N6: approving first makes sure the new phone still waits; only then is the active phone released (device limit).
+    A stale device row releases nothing."""
+    from smplwise.services.tenants import activity, gate_devices
+
+    g.put_settings(values={"pairing.approval": True, "pairing.devices_per_phone": 1})
+    first = g.pair(PHONE_A)
+    g.clock.advance(1200)
+    p = g.pair(PHONE_A, client=g.public(net(81)))
+    assert p["state"] == "pending_approval"
+    with g.db.connection() as conn:
+        stale = gate_devices.get(conn, p["device_id"])
+        gate_devices.end(conn, stale["id"], reason="refused", actor=activity.Actor("system", "test"))
+        assert gate_devices.approve(conn, stale, activity.Actor("system", "test")) is False
+    assert g.device_row(first["device_id"])["state"] == "active", "nothing approved, nothing released"
+    g.clock.advance(1200)
+    q = g.pair(PHONE_A, client=g.public(net(82)))
+    with g.db.connection() as conn:
+        assert gate_devices.approve(conn, gate_devices.get(conn, q["device_id"]), activity.Actor("system", "test")) is True
+    row = g.device_row(first["device_id"])
+    assert (row["state"], row["ended_reason"]) == ("revoked", "limit") and g.device_row(q["device_id"])["state"] == "active"
+
+
+def test_no_code_to_a_number_that_opted_out_through_the_real_sender(g, monkeypatch):
+    """Row WA's review fixes (owner decision): no pairing code goes to a number whose live card answered "no" to WhatsApp. Through the
+    gate and the REAL send path - wa.send_code, its worker, the account mapping and pacing, down to a faked WhatsApp transport (not the
+    tests' stand-in sender, which does not know the rule): the asker gets the uniform answer, WhatsApp is never called for that number
+    and the attempt ends undelivered. A number without a stored answer still gets its code (the path itself works)."""
+    from fake_ha_whatsapp import FakeHaWhatsapp, PairedAccount
+
+    from smplwise.db import now_iso
+    from smplwise.services import messaging_accounts as ma
+    from smplwise.services import messaging_runtime as mr
+    from smplwise.services import notify_whatsapp as nwa
+    from smplwise.services import wa_pacing
+    from smplwise.services.tenants import gate_pairing, store, wa
+    from smplwise.services.tenants.activity import SYSTEM
+
+    with g.db.connection() as conn:
+        opted = store.create_card(conn, unit_id=g.ids["a9"], fields={"name": "יעל ברק", "phone": "050-000-0111", "wa_consent": "no",
+                                                                     "lang": "he"}, actor=SYSTEM)
+    with g.db.connection(mode="read") as conn:
+        if wa._code_target(conn, opted["phone_key"]) != "no_consent":
+            pytest.skip("the opt-out rule for pairing codes arrives with row WA's review fixes (pilot/TENANTS-WAFIX-2690, 6dee9d528); "
+                        "this test runs once that row is merged")
+    entry = "01JFAKEENTRYT"
+    account = f"entry:{entry}"
+    fake = FakeHaWhatsapp([PairedAccount(entry, "15555550100")])
+    monkeypatch.setattr(wa, "SENDER", None)  # the real sending side, not tests/tenants_wa_fake.py
+    monkeypatch.setattr(nwa, "TRANSPORT", fake)
+    monkeypatch.setattr(mr, "ws_connected", lambda: True)
+    monkeypatch.setitem(ma.PACING_RANGES, "min_gap_s", (0, 600))
+    now = now_iso()
+    with g.db.connection() as conn:
+        for r in fake.mirror_rows():
+            conn.execute("INSERT INTO ha_entities(entity_id, unique_id, platform, config_entry_id, domain, device_class, state, available, "
+                         "disabled, name, first_seen_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)",
+                         (r.entity_id, r.unique_id, r.platform, r.config_entry_id, r.domain, r.device_class, r.state, int(r.available),
+                          int(r.disabled), now, now))
+        wa_pacing.store_config(conn, wa_pacing.PacerConfig(mode="off"))
+        fast = ma.Pacing(min_gap_s=0, jitter_s=0, per_hour=100, per_day=600)
+        mr.store_doc(conn, ma.MappingDoc(1, (ma.Account(account, "discovered", label="office", pacing=fast),), {"tickets.messages": account}))
+
+    def settle() -> None:
+        gate_pairing.DISPATCH.drain()
+        assert wa.worker_for(g.db).drain(20.0), "the WhatsApp worker settled"
+        gate_pairing.DISPATCH.drain()
+
+    try:
+        control = g.start(PHONE_A, g.public(net(160)))
+        settle()
+        assert len(fake.calls) == 1, "a number without a stored answer gets its code through the real path"
+        r = g.start("050-000-0111", g.public(net(161)))
+        settle()
+        assert r.status_code == control.status_code == 200
+        assert _strip_attempt(r.content) == _strip_attempt(control.content), "the asker's answer is the uniform one"
+        assert len(fake.calls) == 1, "WhatsApp is never called for a number that opted out"
+        rows = g.rows("SELECT state, sent_at FROM tenant_pair_attempts WHERE phone_key = ?", opted["phone_key"])
+        assert [(x["state"], x["sent_at"]) for x in rows] == [("undelivered", None)], rows
+    finally:
+        wa._reset()
+
+
+# ================================================================ a later row's upload (inquiries review M2 and L6, for row INBOX)
+
+def test_upload_cap_is_the_route_own_and_only_after_the_session(settings, monkeypatch):
+    """Inquiries review M2: a gate route may declare its own body cap, but only the explicit upload kind (`photo`) may go above the
+    16 KiB of every other route, never above UPLOAD_MAX, and the gate reads such a body only once the session is known (no session: 401
+    before the first byte). Large bodies have their own small reading pool, so uploads never take the JSON writes' slots. A router names
+    its feature itself (`gate_feature`), so a row that merges before another is not shown under the other's name."""
+    from smplwise.services.tenants import gate_app, registry
+
+    router = APIRouter()  # the endpoints' `Request` is imported at module level: annotations are strings here
+
+    @router.post("/api/upload")
+    async def upload(request: Request) -> dict:
+        return {"size": len(await request.body())}
+
+    @router.post("/api/note")
+    async def note(request: Request) -> dict:
+        return {"size": len(await request.body())}
+
+    router.gate_rules = {("POST", "/api/upload"): {"kind": "photo", "body": "multipart", "max_body": 1024 * 1024}}
+    router.gate_feature = "inquiries"
+    monkeypatch.setattr(registry, "GATE_ROUTER_MODULES", ("gate_messages",))  # the first name of the list, while that row is absent
+    monkeypatch.setattr(registry, "gate_routers", lambda: [router])
+    g = build_gate(settings, monkeypatch)
+    fam = g.app.gate_family
+    p = g.pair(PHONE_A)
+    g.session(p)
+    form = {"content-type": "multipart/form-data; boundary=x", "x-gate-session": p["session"]}
+    big = b"x" * (900 * 1024)
+    r = p["client"].post(f"/{PREFIX}/api/upload", content=big, headers=form)
+    assert r.status_code == 200 and r.json() == {"size": len(big)}, ("the upload route's own cap, after the session", r.text[:200])
+    assert p["client"].post(f"/{PREFIX}/api/upload", content=b"x" * (1024 * 1024 + 1), headers=form).status_code == 413
+    note_body = b"{" + b" " * (20 * 1024) + b"}"
+    r = p["client"].post(f"/{PREFIX}/api/note", content=note_body,
+                         headers={"content-type": "application/json", "x-gate-session": p["session"]})
+    assert r.status_code == 413, "every other route keeps 16 KiB"
+
+    reads: list[int] = []
+
+    async def receive():
+        reads.append(1)
+        return {"type": "http.request", "body": b"x" * 1024, "more_body": True}
+
+    for session in (None, "A" * 43):
+        scope = _body_scope(230, "/api/upload", 900 * 1024)
+        scope["headers"] = [(b"content-type", b"multipart/form-data; boundary=x"), (b"content-length", str(900 * 1024).encode()),
+                            *([(b"x-gate-session", session.encode())] if session else [])]
+        status, headers = asyncio.run(_call(fam, scope, receive))
+        assert (status, headers.get("connection")) == (401, "close") and reads == [], "no session: refused before the first byte"
+
+    assert fam._reading_enter("n1", large=True) and fam._reading_enter("n2", large=True)
+    assert not fam._reading_enter("n3", large=True), "large bodies: a small pool of their own"
+    assert fam._reading_enter("n3"), "a JSON body still gets its slot"
+    for n, large in (("n1", True), ("n2", True), ("n3", False)):
+        fam._reading_leave(n, large=large)
+    assert fam._reading_enter("n4", large=True)
+    fam._reading_leave("n4", large=True)
+
+    def builds(spec: dict) -> bool:
+        other = APIRouter()
+
+        @other.post("/api/x")
+        def x() -> dict:
+            return {}
+
+        other.gate_rules = {("POST", "/api/x"): spec}
+        monkeypatch.setattr(registry, "gate_routers", lambda: [other])
+        try:
+            gate_app.build_inner(fam)
+        except ValueError:
+            return False
+        return True
+
+    assert builds({"kind": "photo", "body": "multipart", "max_body": 8 * 1024 * 1024 + 16 * 1024}), "row INBOX's photo route"
+    assert builds({"kind": "write", "max_body": 2048})
+    for spec in ({"kind": "write", "max_body": 16 * 1024 + 1}, {"kind": "write", "body": "multipart", "max_body": 1024},
+                 {"kind": "download", "max_body": 1024 * 1024}, {"kind": "page", "body": "multipart", "max_body": 1024},
+                 {"kind": "photo", "body": "multipart", "max_body": 9 * 1024 * 1024}, {"kind": "photo", "body": "xml", "max_body": 10}):
+        assert not builds(spec), spec
+    monkeypatch.setattr(registry, "gate_routers", lambda: [router])
+    features = g.get(p, "/api/me").json()["features"]
+    assert "inquiries" in features and "messages" not in features, features

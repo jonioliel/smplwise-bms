@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS tenant_devices (
   kind          TEXT NOT NULL CHECK (kind IN ('android', 'browser')),
   label         TEXT NOT NULL DEFAULT '',
   public_key    TEXT,
+  attested      INTEGER NOT NULL DEFAULT 0 CHECK (attested IN (0, 1)),
   state         TEXT NOT NULL CHECK (state IN ('active', 'pending_approval', 'revoked', 'signed_out', 'expired')),
   ended_reason  TEXT,
   ended_by      TEXT,
@@ -82,6 +83,7 @@ CREATE TABLE IF NOT EXISTS tenant_device_tokens (
   generation     INTEGER NOT NULL,
   current_hash   TEXT NOT NULL,
   previous_hash  TEXT,
+  sibling_hash   TEXT,
   rotated_at     TEXT NOT NULL,
   grace_until    TEXT
 );
