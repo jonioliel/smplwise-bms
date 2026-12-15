@@ -36,6 +36,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
+import threading
 from dataclasses import dataclass
 from statistics import median
 from typing import Any, Iterable
@@ -43,6 +44,7 @@ from typing import Any, Iterable
 from ..i18n import register
 from ..rbac import INSTALLATION, Principal, authorize
 from . import incidents as svc
+from .active_users import active_account_ids
 from .timeutil import UTC, iso_utc, local_day_bounds, parse_utc
 from .viewing_report import Period, PeriodError, period
 
@@ -53,6 +55,8 @@ LOOK_MIN = 3  # false alarms (or faults) of one detector in the period before it
 LOOK_SHARE = 50  # ... and at least this percent of its rated alarms
 LOOK_MAX = 3  # the detectors named at the top
 MAX_ROWS = 20_000  # one report reads at most this many incidents (422 `period_too_large`)
+RATE_WINDOW_S = 60  # review L2: what one person may ask within this many seconds ...
+RATE_BUDGET = 36  # ... in units of `cost`: 36 questions of up to a month, or 3 of a whole year (429 `incident_stats_rate`)
 AREA_TYPES = ("site", "building", "floor")
 CLASSES = ("real", "false_alarm", "test", "technical_fault")
 
@@ -61,14 +65,51 @@ register("incstats", {
     "area_unknown": ("המקום לא נמצא.", "The place was not found."),
     "period_too_large": ("בתקופה הזו יש יותר מדי אירועים לדוח אחד. אפשר לבחור תקופה קצרה יותר.",
                          "This period holds too many incidents for one report. Choose a shorter period."),
+    "rate": ("נשאלו הרבה דוחות ארוכים בזמן קצר. אפשר לנסות שוב בעוד {seconds} שניות.",
+             "Many long reports were asked for in a short time. Try again in {seconds} seconds."),
 })
+
+
+def cost(days: int) -> int:
+    """What one question of `days` local days takes from RATE_BUDGET: a month or less 1, then one more for every month."""
+    return max(1, -(-days // 31))
+
+
+class Rate:
+    """Review L2: the questions each person asked in the last RATE_WINDOW_S seconds, weighted by `cost`. One per application (the
+    route keeps it on app.state); in memory only - a restart forgets it, which is harmless."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._asked: dict[str, list[tuple[float, int]]] = {}
+
+    def take(self, user_id: str, units: int, now: float) -> float:
+        """0 = the question may be answered (and is counted); otherwise the seconds until it may."""
+        with self._lock:
+            kept = [(at, n) for at, n in self._asked.get(user_id, []) if now - at < RATE_WINDOW_S]
+            over = sum(n for _at, n in kept) + units - RATE_BUDGET
+            if over <= 0:
+                kept.append((now, units))
+                self._asked[user_id] = kept
+                return 0.0
+            self._asked[user_id] = kept
+            for at, n in kept:  # oldest first: the moment enough of the budget comes back
+                over -= n
+                if over <= 0:
+                    return max(1.0, RATE_WINDOW_S - (now - at))
+            return float(RATE_WINDOW_S)
 
 
 class TooLarge(Exception):
     """The period holds more than MAX_ROWS incidents."""
 
 
-class UnknownArea(ValueError):
+class BadArea(Exception):
+    """The place is not `site:<id>` | `building:<id>` | `floor:<id>`. Its own type (review L3): the route answers this, and UnknownArea,
+    on the field `area`; any other fault inside the answer surfaces instead of being told as a wrong place."""
+
+
+class UnknownArea(BadArea):
     """The place does not exist, or the reader reads no incident there (one answer for both)."""
 
 
@@ -119,6 +160,10 @@ class Detector:
         return f"{self.kind}:{self.id}"
 
 
+_EVENTS = "SELECT id, camera_id, details_json FROM events WHERE id IN ({0})"  # the old incidents' source events; {0} = the ids
+_ANCHORS = "SELECT id, resource_type, resource_id, label FROM map_anchors WHERE id IN ({0})"  # their map markers
+
+
 class Detectors:
     """Finds the detector of an incident; the names are the current ones (a renamed sensor is one sensor), the kept ones when it is gone."""
 
@@ -126,6 +171,35 @@ class Detectors:
         self.conn = conn
         self.cameras = svc._camera_names(conn)
         self._entity: dict[str, str | None] = {}
+        self._events: dict[str, sqlite3.Row | None] = {}
+        self._anchors: dict[str, sqlite3.Row | None] = {}
+
+    def prefetch(self, rows: Iterable[sqlite3.Row]) -> None:
+        """Review L2: the events and map markers that `of` will need for these incidents, read in chunks of _CHUNK ids (an incident
+        that kept its detector needs neither) - not one or two statements per incident."""
+        events: set[str] = set()
+        anchors: set[str] = set()
+        for r in rows:
+            if _kept(svc._facts(r)) or r["source"] not in ("alarm", "event"):
+                continue
+            if r["source"] == "event" and r["source_ref"]:
+                events.add(r["source_ref"])
+            if r["anchor_id"]:
+                anchors.add(r["anchor_id"])
+        self._read(self._events, events, _EVENTS)
+        self._read(self._anchors, anchors, _ANCHORS)
+
+    def _read(self, into: dict[str, sqlite3.Row | None], ids: set[str], sql: str) -> None:
+        todo = sorted(i for i in ids if i not in into)
+        for k in range(0, len(todo), _CHUNK):
+            part = todo[k:k + _CHUNK]
+            into.update(dict.fromkeys(part))
+            into.update({r["id"]: r for r in self.conn.execute(sql.format(",".join("?" * len(part))), part).fetchall()})
+
+    def _one(self, into: dict[str, sqlite3.Row | None], rid: str, sql: str) -> sqlite3.Row | None:
+        if rid not in into:
+            self._read(into, {rid}, sql)
+        return into[rid]
 
     def entity(self, entity_id: str) -> str | None:
         if entity_id not in self._entity:
@@ -144,26 +218,32 @@ class Detectors:
 
     def of(self, row: sqlite3.Row) -> Detector | None:
         facts = svc._facts(row)
-        kept = facts.get("detector")
-        if isinstance(kept, dict) and kept.get("id") and kept.get("kind"):
+        kept = _kept(facts)
+        if kept is not None:
             return self._make(str(kept["kind"]), str(kept["id"]), str(kept.get("name") or "") or None)
         if row["source"] not in ("alarm", "event"):
             return None  # opened by hand: a person raised it
         if row["source"] == "event" and row["source_ref"]:
-            ev = self.conn.execute("SELECT camera_id, details_json FROM events WHERE id = ?", (row["source_ref"],)).fetchone()
+            ev = self._one(self._events, row["source_ref"], _EVENTS)
             if ev is not None and ev["camera_id"]:
                 return self._make("camera", ev["camera_id"], None)
             eid = _entity_of(ev["details_json"]) if ev is not None else None
             if eid:
                 return self._make("sensor", eid, None)
         if row["anchor_id"]:
-            a = self.conn.execute("SELECT resource_type, resource_id, label FROM map_anchors WHERE id = ?", (row["anchor_id"],)).fetchone()
+            a = self._one(self._anchors, row["anchor_id"], _ANCHORS)
             if a is not None:
                 return self._make("camera" if a["resource_type"] == "camera" else "sensor", a["resource_id"], a["label"])
         for c in facts.get("cameras") or []:
             if isinstance(c, dict) and c.get("relation") == "source" and c.get("camera_id"):
                 return self._make("camera", str(c["camera_id"]), c.get("name"))
         return self._make("panel", row["source_ref"], None) if row["source"] == "alarm" and row["source_ref"] else None
+
+
+def _kept(facts: dict[str, Any]) -> dict[str, Any] | None:
+    """The detector this version keeps in the incident's snapshot, when it is there."""
+    kept = facts.get("detector")
+    return kept if isinstance(kept, dict) and kept.get("id") and kept.get("kind") else None
 
 
 def _entity_of(details: str | None) -> str | None:
@@ -269,7 +349,7 @@ def _area_floors(area: str | None, floors: dict[str, dict[str, Any]], reach: Rea
         return None
     kind, _, aid = area.partition(":")
     if kind not in AREA_TYPES or not aid:
-        raise ValueError("area")
+        raise BadArea(area)
     field = {"floor": "id", "building": "building_id", "site": "site_id"}[kind]
     ids = {fid for fid, f in floors.items() if f[field] == aid and reach.has(READ, fid)}
     if not ids:
@@ -381,7 +461,7 @@ def _handlers(conn: sqlite3.Connection, items: list[Item]) -> list[dict[str, Any
             h = of(i.row["assignee_user_id"])
             h["assigned"] += 1
             h["kept"] = i.row["assignee_name"] or h["kept"]
-    active = {r["id"] for r in conn.execute("SELECT id FROM users WHERE active = 1").fetchall()}
+    active = set(active_account_ids(conn))  # review M2: the one rule - disabled on the home platform's side is not active either
     names = svc._user_names(conn, list(who))
     out = [{"user_id": uid, "name": names.get(uid) or h["kept"] or "", "active": uid in active, "first": len(h["first"]), "first_s": _typical(h["first"]),
             "assigned": h["assigned"], "closed": len(h["closed"]), "close_s": _typical(h["closed"])} for uid, h in who.items()]
@@ -403,6 +483,22 @@ def ask_period(conn: sqlite3.Connection, first: str | None, last: str | None, no
 
 
 _COLUMNS = ("id, source, source_ref, floor_id, anchor_id, opened_at, opened_by_user_id, closed_at, classification, assignee_user_id, assignee_name, facts_json")
+_STATUS = "status IN ('open', 'closed')"
+
+
+def statements(where: str) -> dict[str, str]:
+    """The reads of one answer over `incidents` for the places in `where`. Review L1: each names the status, so the one time index
+    (idx_incidents_status: status, opened_at) serves it - the period is a range of that index, and the two edges (the oldest
+    incident, the earliest classified closing) walk it from the oldest and stop at the first match. No statement reads the whole
+    table. `first`: (status, *places); `first_classified`: (*places); `closed_earlier`: (from, before, *places); the others:
+    (start, end, *places)."""
+    return {
+        "first": f"SELECT opened_at FROM incidents WHERE status = ? AND {where} ORDER BY opened_at LIMIT 1",
+        "first_classified": f"SELECT opened_at, closed_at FROM incidents WHERE status = 'closed' AND classification IS NOT NULL AND {where} ORDER BY opened_at LIMIT 1",
+        "closed_earlier": f"SELECT MIN(closed_at) FROM incidents WHERE status = 'closed' AND classification IS NOT NULL AND opened_at >= ? AND opened_at < ? AND {where}",
+        "count": f"SELECT COUNT(*) FROM incidents WHERE {_STATUS} AND opened_at >= ? AND opened_at < ? AND {where}",
+        "rows": f"SELECT {_COLUMNS} FROM incidents WHERE {_STATUS} AND opened_at >= ? AND opened_at < ? AND {where} ORDER BY opened_at, rowid",
+    }
 
 
 def build(conn: sqlite3.Connection, principal: Principal, p: Period, area: str | None) -> dict[str, Any]:
@@ -419,12 +515,19 @@ def build(conn: sqlite3.Connection, principal: Principal, p: Period, area: str |
     inside = (iso_utc(start), iso_utc(hi))
     where = f"(floor_id IN ({','.join('?' * len([f for f in places if f]))})" + (" OR floor_id IS NULL)" if None in places else ")")
     args = [f for f in places if f]
-    oldest, classified = conn.execute(f"SELECT MIN(opened_at), MIN(CASE WHEN classification IS NOT NULL THEN closed_at END) FROM incidents WHERE {where}", args).fetchone()
-    if conn.execute(f"SELECT COUNT(*) FROM incidents WHERE opened_at >= ? AND opened_at < ? AND {where}", (*inside, *args)).fetchone()[0] > MAX_ROWS:
+    sql = statements(where)
+    oldest = min((r[0] for r in (conn.execute(sql["first"], (st, *args)).fetchone() for st in ("open", "closed")) if r), default=None)
+    classified = None
+    head = conn.execute(sql["first_classified"], args).fetchone()
+    if head is not None:  # a classified incident closed earlier was opened before that closing: only openings in between can hold it
+        earlier = conn.execute(sql["closed_earlier"], (head[0], head[1], *args)).fetchone()[0]
+        classified = min((t for t in (head[1], earlier) if t), default=None)
+    if conn.execute(sql["count"], (*inside, *args)).fetchone()[0] > MAX_ROWS:
         raise TooLarge()
-    rows = conn.execute(f"SELECT {_COLUMNS} FROM incidents WHERE opened_at >= ? AND opened_at < ? AND {where} ORDER BY opened_at, rowid", (*inside, *args)).fetchall()
+    rows = conn.execute(sql["rows"], (*inside, *args)).fetchall()
     first = responses(conn, [r["id"] for r in rows])
     finder = Detectors(conn)
+    finder.prefetch(rows)
     items = [Item(r, parse_utc(r["opened_at"]), parse_utc(r["closed_at"]) if r["closed_at"] else None, first.get(r["id"]), finder.of(r)) for r in rows]
 
     cover = _coverage(conn, oldest, p)
@@ -470,4 +573,4 @@ def _tz(p: Period) -> Any:
     return zone(p.zone)
 
 
-__all__ = ["Period", "PeriodError", "TooLarge", "UnknownArea", "ask_period", "build", "responses", "span_days"]
+__all__ = ["BadArea", "Period", "PeriodError", "Rate", "TooLarge", "UnknownArea", "ask_period", "build", "cost", "responses", "span_days"]

@@ -13,6 +13,7 @@ from test_alarm_procedure_2660 import ProcWorld
 from test_liveevent_100 import _st
 
 from smplwise.db import bump_permission_revision, new_id, now_iso
+from smplwise.rbac import Principal
 from smplwise.routers import incident_stats as stats_router
 from smplwise.services import incident_queue as queue
 from smplwise.services import incident_stats as stats
@@ -74,6 +75,14 @@ class StatsWorld(ProcWorld):
             if closed:
                 conn.execute("INSERT INTO incident_steps(incident_id, at, kind, actor, actor_user_id, actor_kind) VALUES (?,?,'closed',?,?,'user')", (iid, _iso(closed), closer, closer))
         return iid
+
+    def many(self, n: int, floor: str | None = "f3") -> None:
+        """`n` open intrusions on `floor` opened by the system, a minute apart, the newest a minute ago - one statement (review M1)."""
+        fid = {"f2": self.f2, "f3": self.f3, None: None}[floor]
+        rows = [(new_id(), _iso(ago(minutes=k + 1)), fid) for k in range(n)]
+        with self.app.state.db.connection() as conn:
+            conn.executemany("INSERT INTO incidents(id, status, source, source_ref, title, floor_id, opened_at, opened_by, last_trigger_at, facts_json, incident_type)"
+                             " VALUES (?, 'open', 'alarm', 'alarm_control_panel.home', 'פריצה', ?3, ?2, 'system', ?2, '{}', 'intrusion')", rows)
 
     def stats(self, user: str | None = None, **q) -> dict:
         r = self.c.get(f"{API}/incident-stats", params=q, headers=self.h(user) if user else None)
@@ -213,6 +222,44 @@ def test_incidents_from_before_this_version_find_their_detector(w):
     assert got == {("sensor", "דלת חדר מכונות"), ("camera", "חדר מכונות"), ("camera", "כניסה רחוקה"), ("panel", "אזעקה")}
 
 
+def test_old_incidents_find_their_detectors_in_a_few_reads(w):
+    """Review L2: the events and the map markers of a period are read in chunks - not one statement per incident."""
+    w.on()
+    w.since(ago(days=60))
+    lock = w.rows("SELECT id FROM map_anchors WHERE resource_id = 'binary_sensor.machine_door'")[0]["id"]
+    ev = w.event("B")
+    n = 2 * stats._CHUNK + 10
+    rows = [(new_id(), "event", ev, None, _iso(ago(minutes=k + 1))) for k in range(n)] + [(new_id(), "alarm", "alarm_control_panel.home", lock, _iso(ago(minutes=k + 1))) for k in range(n)]
+    with w.app.state.db.connection() as conn:
+        conn.executemany("INSERT INTO incidents(id, status, source, source_ref, anchor_id, title, floor_id, opened_at, opened_by, last_trigger_at, facts_json, incident_type)"
+                         " VALUES (?1, 'open', ?2, ?3, ?4, 'x', ?6, ?5, 'system', ?5, '{}', 'intrusion')", [(*r, w.f2) for r in rows])
+    seen: list[str] = []
+    with w.app.state.db.connection() as conn:
+        conn.set_trace_callback(seen.append)
+        try:
+            got = stats.build(conn, Principal(user_id="dev-joni", username="joni", display_name="joni", source="dev"), stats.ask_period(conn, None, None, NOW.timestamp()), None)
+        finally:
+            conn.set_trace_callback(None)
+    assert {(d["kind"], d["name"]) for d in got["detectors"]} == {("camera", "חדר מכונות"), ("sensor", "דלת חדר מכונות")}
+    reads = {t: sum(1 for q in seen if f"FROM {t} " in q) for t in ("events", "map_anchors")}
+    assert max(reads.values()) <= 3, reads  # 410 incidents of each kind: at most three chunks of 200 ids, never one read per incident
+
+
+def test_whole_years_asked_again_and_again_are_slowed(w, monkeypatch):
+    """Review L2: a budget per person and minute, weighted by the period's length - a month costs 1, a year 12 of RATE_BUDGET."""
+    w.on()
+    w.since(ago(days=400))
+    year = {"from": "2026-01-19", "to": "2027-01-18"}
+    assert stats.cost(365) == 12 and stats.cost(30) == 1
+    for _ in range(stats.RATE_BUDGET // 12):
+        assert w.c.get(f"{API}/incident-stats", params=year).status_code == 200
+    r = w.c.get(f"{API}/incident-stats", params=year)
+    assert r.status_code == 429 and r.json()["code"] == "incident_stats_rate" and 0 < r.json()["details"]["retry_after_s"] <= stats.RATE_WINDOW_S, r.text
+    assert w.c.get(f"{API}/incident-stats", params=year, headers=w.h("max")).status_code == 200, "another person is not slowed"
+    monkeypatch.setattr(stats_router, "now_ts", lambda: NOW.timestamp() + stats.RATE_WINDOW_S + 1)
+    assert w.c.get(f"{API}/incident-stats", params=year).status_code == 200
+
+
 # ---------------------------------------------------------------- response time
 
 def test_response_times_are_typical_times_of_what_was_measured(w):
@@ -284,6 +331,21 @@ def test_the_days_the_module_was_off_are_not_zero(w):
     assert s["data"]["off"] == [{"from": "2027-01-13T22:00:00Z", "to": "2027-01-15T10:00:00Z"}] and s["data"]["measured"] == "part"
 
 
+def test_a_restore_that_switches_the_module_is_recorded_like_the_settings_page(w):
+    """Review L4: besides the settings page, a backup restore can change `incident.enabled` (the switch travels with the project's
+    settings). It is audited the same way, so the statistics still know the days the module was off."""
+    w.on()
+    made = w.c.post(f"{API}/backups", json={})
+    assert made.status_code == 201, made.text
+    assert w.c.put(f"{API}/incidents/settings", json={"settings": {"incident.enabled": False}}).status_code == 200
+    back = w.c.post(f"{API}/backups/{made.json()['name']}/restore", json={"mode": "replace", "scope": "project", "confirm": "RESTORE"})
+    assert back.status_code == 200, back.text
+    rows = w.rows("SELECT action, details_json FROM audit_log WHERE action IN ('incident.module.enable', 'incident.module.disable') ORDER BY id")
+    assert [(r["action"], json.loads(r["details_json"] or "{}").get("via")) for r in rows] == [
+        ("incident.module.enable", None), ("incident.module.disable", None), ("incident.module.enable", "restore")]
+    assert w.c.get(f"{API}/incidents/settings").json()["settings"]["incident.enabled"] is True
+
+
 def test_since_when_there_are_classes_and_what_is_not_opened_by_itself(w):
     w.on()
     w.since(ago(days=60))
@@ -295,6 +357,29 @@ def test_since_when_there_are_classes_and_what_is_not_opened_by_itself(w):
     w.on(**{"incident.auto_open.alarm": True})
     s = w.stats()
     assert s["data"]["classified_from"] == _iso(ago(days=10) + dt.timedelta(seconds=60)) and s["data"]["auto_open"] is True
+
+
+def test_the_earliest_classified_closing_also_when_a_later_one_closed_first(w):
+    """Review L1: the edge walks the openings from the oldest; one opened later but closed earlier still sets "since when"."""
+    w.on()
+    w.since(ago(days=60))
+    w.put(ago(days=10), detector=GATE, cls="real", close_s=9 * 86400)
+    w.put(ago(days=5), detector=GATE, cls="false_alarm", close_s=3600)
+    w.put(ago(days=7), detector=GATE, close_s=60)  # closed before both, never classified
+    s = w.stats()
+    assert s["data"]["classified_from"] == _iso(ago(days=5) + dt.timedelta(seconds=3600))
+
+
+def test_every_read_of_the_answer_is_served_by_the_time_index(w):
+    """Review L1: no statement of the answer reads the whole table - each searches idx_incidents_status (status, opened_at)."""
+    where = "(floor_id IN (?,?) OR floor_id IS NULL)"
+    params = {"first": ("open", "a", "b"), "first_classified": ("a", "b"), "closed_earlier": ("x", "y", "a", "b"), "count": ("x", "y", "a", "b"), "rows": ("x", "y", "a", "b")}
+    sql = stats.statements(where)
+    assert set(sql) == set(params)
+    with w.app.state.db.connection() as conn:
+        for name, text in sql.items():
+            plan = " | ".join(r[3] for r in conn.execute("EXPLAIN QUERY PLAN " + text, params[name]).fetchall())
+            assert "USING INDEX idx_incidents_status (status=?" in plan and "SCAN" not in plan.replace("SCAN incidents USING INDEX idx_incidents_status", ""), f"{name}: {plan}"
 
 
 def test_the_retention_edge_is_where_the_data_starts(w):
@@ -313,6 +398,42 @@ def test_spans_fit_the_period(first, last, n, head):
     s = stats.span_days(dt.date.fromisoformat(first), dt.date.fromisoformat(last))
     assert len(s) == n and (s[0][0].isoformat(), s[0][1].isoformat()) == head and s[-1][1].isoformat() == last
     assert all(b[0] == a[1] + dt.timedelta(days=1) for a, b in zip(s, s[1:])), "no day twice, no day missing"
+
+
+def _rows(w, first: str, last: str) -> dict[str, int | None]:
+    return {r["from"]: (r["counts"] or {}).get("incidents") for r in w.stats(**{"from": first, "to": last})["spans"]}
+
+
+def _at(text: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def test_an_incident_soon_after_local_midnight_is_on_the_next_local_day(w):
+    """Review T1: the rows over time are the installation's local days - 22:30Z in winter is 00:30 of the next day in Jerusalem."""
+    w.on()
+    w.since(ago(days=60))
+    w.put(_at("2027-01-15T21:30:00Z"), close_s=60)  # 23:30 on the 15th
+    w.put(_at("2027-01-15T22:30:00Z"), close_s=60)  # 00:30 on the 16th
+    rows = _rows(w, "2027-01-05", "2027-01-18")
+    assert (rows["2027-01-14"], rows["2027-01-15"], rows["2027-01-16"], rows["2027-01-17"]) == (0, 1, 1, 0)
+
+
+@pytest.mark.parametrize(("first", "last", "day", "stamps"), [
+    # 25 October 2026, the clocks go back: a 25-hour day, 21:00Z (the 24th) to 22:00Z
+    ("2026-10-20", "2026-10-31", "2026-10-25", ("2026-10-24T20:30:00Z", "2026-10-24T21:30:00Z", "2026-10-25T21:30:00Z", "2026-10-25T22:30:00Z")),
+    # 27 March 2026, the clocks go forward: a 23-hour day, 22:00Z (the 26th) to 21:00Z
+    ("2026-03-20", "2026-03-31", "2026-03-27", ("2026-03-26T21:30:00Z", "2026-03-26T22:30:00Z", "2026-03-27T20:30:00Z", "2026-03-27T21:30:00Z")),
+])
+def test_a_day_the_clock_changes_holds_exactly_its_own_hours(w, first, last, day, stamps):
+    """Review T1: each stamp is 30 minutes from a local midnight - the one before the day, two inside it, the one after."""
+    w.on()
+    w.since(ago(days=400))
+    for t in stamps:
+        w.put(_at(t), close_s=60)
+    rows = _rows(w, first, last)
+    d = dt.date.fromisoformat(day)
+    before, after = (d - dt.timedelta(days=1)).isoformat(), (d + dt.timedelta(days=1)).isoformat()
+    assert (rows[before], rows[day], rows[after]) == (1, 2, 1) and sum(v or 0 for v in rows.values()) == 4
 
 
 def test_the_default_period_is_thirty_local_days(w):
@@ -362,6 +483,26 @@ def test_a_reader_of_one_floor_sees_that_floor_alone(w):
     # a place of somebody else and a place that does not exist get the same answer
     other, unknown = (w.c.get(f"{API}/incident-stats", params={"area": a}, headers=w.h("dana")) for a in (f"floor:{w.f3}", "floor:nothing"))
     assert other.status_code == unknown.status_code == 422 and other.json()["user_message"] == unknown.json()["user_message"]
+
+
+def test_an_internal_fault_is_not_answered_as_a_wrong_place(w, monkeypatch):
+    """Review L3: only the place's own format is "the place is wrong"; any other fault surfaces (and reaches the log)."""
+    w.on()
+    w.since(ago(days=60))
+    w.put(ago(days=1), detector=GATE, cls="real", close_s=60)
+
+    def damaged(items):
+        raise ValueError("a damaged stamp")
+
+    monkeypatch.setattr(stats, "count", damaged)
+    with pytest.raises(ValueError, match="damaged"):
+        w.c.get(f"{API}/incident-stats")
+    with pytest.raises(ValueError, match="damaged"):
+        w.c.get(f"{API}/incident-stats", params={"area": f"floor:{w.f2}"})
+    monkeypatch.undo()
+    for area in ("room:1", "floor:"):
+        bad = w.c.get(f"{API}/incident-stats", params={"area": area})
+        assert bad.status_code == 422 and bad.json()["details"]["fields"] == ["area"], bad.text
 
 
 def test_without_events_read_anywhere_it_is_the_audited_403(w):
@@ -452,6 +593,56 @@ def test_the_longest_waiting_incident_is_never_cut_off(w):
     body = w.listed()  # the default limit is 50
     assert body["incidents"][0]["id"] == oldest and len([i for i in body["incidents"] if i["status"] == "open"]) == 61
     assert [i["status"] for i in w.listed(status="closed")["incidents"]] == []
+
+
+def test_above_the_cap_the_oldest_stay_and_the_counts_are_exact(w):
+    """Review M1: more open incidents than the queue lists - the ones waiting longest are the ones listed, and the counts count all."""
+    w.on()
+    oldest = w.put(ago(days=3))
+    taken = w.put(ago(days=2), assignee="dev-joni")
+    w.many(queue.QUEUE_MAX + 20)
+    body = w.listed()
+    opened = [i for i in body["incidents"] if i["status"] == "open"]
+    assert len(opened) == queue.QUEUE_MAX and opened[0]["id"] == oldest
+    assert taken not in {i["id"] for i in opened}, "a handled one comes after every unhandled one: the cap leaves it out, the counts keep it"
+    assert body["queue"] == {"open": queue.QUEUE_MAX + 22, "unhandled": queue.QUEUE_MAX + 21, "unseen": queue.QUEUE_MAX + 21}
+
+
+def test_a_reader_of_one_floor_keeps_their_incidents_behind_many_others(w):
+    """Review M1: the permission filter comes before the cap - newer incidents of floors this reader cannot read take no room."""
+    w.on()
+    mine = w.put(ago(days=2))  # floor 2
+    w.many(svc.SUMMARY_MAX + 20, floor="f3")
+    body = w.listed("dana")
+    assert [i["id"] for i in body["incidents"]] == [mine] and body["queue"] == {"open": 1, "unhandled": 1, "unseen": 1}
+
+
+def _off_in_home_platform(w, user_id: str) -> None:
+    """Disabled on the home platform's side only: `users.active` stays 1 (review M2)."""
+    with w.app.state.db.connection() as conn:
+        conn.execute("INSERT OR REPLACE INTO ha_users(id, name, username, is_active, is_admin, synced_at) VALUES (?, ?, ?, 0, 0, ?)", (user_id, user_id, user_id, now_iso()))
+
+
+def test_a_handler_disabled_in_the_home_platform_handles_nothing(w):
+    """Review M2: the queue, the incident page and the operators table use the one active-account rule (services/active_users)."""
+    w.on()
+    w.c.get(f"{API}/incidents", headers=w.h("dana"))  # dana's account exists
+    iid = w.put(ago(minutes=30), assignee="dev-dana")
+    assert w.listed()["queue"]["unhandled"] == 0 and w.detail(iid)["assignee"]["available"] is True
+    _off_in_home_platform(w, "dev-dana")
+    body = w.listed()
+    row = next(i for i in body["incidents"] if i["id"] == iid)
+    assert row["queue"]["state"] == "waiting" and row["assignee"]["available"] is False and body["queue"]["unhandled"] == 1
+    assert w.detail(iid)["assignee"]["available"] is False
+
+
+def test_the_operators_table_marks_a_person_disabled_in_the_home_platform(w):
+    w.on()
+    w.since(ago(days=60))
+    _handled(w)
+    assert {h["user_id"]: h["active"] for h in w.stats()["handlers"]}["dev-fay"] is True
+    _off_in_home_platform(w, "dev-fay")
+    assert {h["user_id"]: h["active"] for h in w.stats()["handlers"]} == {"dev-dana": True, "dev-fay": False}
 
 
 def test_the_queue_shows_each_reader_their_own_floors(w):

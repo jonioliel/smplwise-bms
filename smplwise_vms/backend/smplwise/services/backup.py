@@ -974,6 +974,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     if int(manifest.get("schema_version") or 0) > current_schema:
         raise ValueError(f"backup schema {manifest.get('schema_version')} is newer than this installation ({current_schema}); update the add-on first")
     existing = _tables(conn)
+    incidents_were_on = _incidents_on(conn)  # ALARM-STATS-2670 review L4: before the settings move
     # EXPORT_ONLY_TABLES (the recording evidence, N1): in the archive, never read from it, never emptied - the live rows stay
     tables = [t for t in PROJECT_TABLES + (ACCESS_TABLES if scope == "project+access" else [])
               if t in existing and t not in NEVER_EXPORTED_TABLES and t not in EXPORT_ONLY_TABLES]
@@ -1124,6 +1125,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         bridge_rotation.on_restore()
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
+    _incidents_switch_audit(conn, incidents_were_on, actor_user_id)
     # CR-006 2a review: a replaced project may no longer have a floor whose skin control images are stored
     from .skins import store as skins_store
 
@@ -1162,6 +1164,24 @@ def _akuvox_writes_off(conn: sqlite3.Connection, actor_user_id: str | None, proc
         audit(conn, actor=_RestoreActor(actor_user_id) if actor_user_id else None, action=key, decision="allowed", resource_type="installation",
               resource_id="*", details={"from": before, "to": "off", "via": "restore"})
     return "off"
+
+
+def _incidents_on(conn: sqlite3.Connection) -> bool:
+    from .incidents import module_on
+
+    return module_on(conn)
+
+
+def _incidents_switch_audit(conn: sqlite3.Connection, were_on: bool, actor_user_id: str | None) -> None:
+    """ALARM-STATS-2670 review L4: the live incidents' switch (`incident.enabled`) travels with the project's settings, so a restore can
+    turn the module on or off. Such a change is audited as the settings page audits it (`incident.module.enable` / `.disable`, plus
+    `via: restore`): the incident statistics read the windows the module was off from exactly these rows."""
+    from ..audit import audit
+
+    now_on = _incidents_on(conn)
+    if now_on != were_on:
+        audit(conn, actor=_RestoreActor(actor_user_id) if actor_user_id else None, action="incident.module.enable" if now_on else "incident.module.disable",
+              decision="allowed", resource_type="installation", resource_id="incidents", details={"from": were_on, "to": now_on, "via": "restore"})
 
 
 class _RestoreActor:

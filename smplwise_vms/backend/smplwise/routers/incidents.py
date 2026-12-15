@@ -117,7 +117,7 @@ def list_incidents(status: Literal["open", "closed", "all"] = "all", limit: int 
     items: list[dict[str, Any]]
     extra: dict[str, Any] = {}
     if cfg["incident.procedures.enabled"]:  # ALARM-STATS-2670: the open incidents as a queue; `limit` cuts the closed ones alone
-        opened = svc.visible(conn, principal, status="open", limit=svc.SUMMARY_MAX) if status != "closed" else []
+        opened = queue.read(conn, principal) if status != "closed" else []  # review M1: the permission filter before the cap
         items, extra["queue"] = queue.build(conn, principal, opened, lang)
         rows = svc.visible(conn, principal, status="closed", limit=limit) if status != "open" else []
     else:
