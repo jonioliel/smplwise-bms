@@ -25,7 +25,8 @@ const LIMIT = 6;
 @customElement('viewing-delivery')
 export class ViewingDelivery extends LitElement {
   readonly bubbleSkin = new SkinController(this);
-  @property({ attribute: false }) part!: DeliveryViewing;
+  /** The part the server sent (named `info`: `part` is the element's own CSS-parts list). */
+  @property({ attribute: false }) info!: DeliveryViewing;
   /** The draft of the list (the parent's, unsaved picks included). */
   @property({ attribute: false }) users: string[] = [];
   @property({ type: Boolean }) locked = false;
@@ -56,7 +57,7 @@ export class ViewingDelivery extends LitElement {
   }
 
   private table() {
-    const people = this.part.recipients;
+    const people = this.info.recipients;
     const cols: TableColumn<DeliveryRecipient>[] = [
       { key: 'name', label: ix('deliveryRecipients'), render: (u) => html`<span class="t1">${u.name}</span>${u.roles.length ? html`<span class="t2">${u.roles.join(' · ')}</span>` : nothing}` },
       {
@@ -72,14 +73,14 @@ export class ViewingDelivery extends LitElement {
     const shown = this.all ? people : people.slice(0, LIMIT);
     return html`<sw-table bare static-rows data-viewing-recipients .columns=${cols as unknown as TableColumn[]} .rows=${shown as unknown as Record<string, unknown>[]}
         .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-viewing-recipient': String(r.id) })}></sw-table>
-      ${people.length > LIMIT || this.part.ineligible ? html`<div class="pad people-foot">
+      ${people.length > LIMIT || this.info.ineligible ? html`<div class="pad people-foot">
         ${people.length > LIMIT ? html`<button class="btn" data-viewing-all aria-expanded=${this.all ? 'true' : 'false'} @click=${() => (this.all = !this.all)}>${this.all ? ix('showFewer') : ix('showAllPeople', { n: people.length })}</button>` : nothing}
-        ${this.part.ineligible ? html`<span class="muted" data-viewing-ineligible>${ix('peopleNoPermission', { n: this.part.ineligible })}</span>` : nothing}</div>` : nothing}`;
+        ${this.info.ineligible ? html`<span class="muted" data-viewing-ineligible>${ix('peopleNoPermission', { n: this.info.ineligible })}</span>` : nothing}</div>` : nothing}`;
   }
 
   private testRow() {
     const r = this.result;
-    const last = this.part.last_test;
+    const last = this.info.last_test;
     let line: unknown = nothing;
     if (!this.mailReady) line = html`<span class="muted">${ix('problem_email_not_configured')}</span>`;
     else if (!this.meEmail) line = html`<span class="muted">${ix('testNoTarget')}</span>`;
@@ -93,7 +94,7 @@ export class ViewingDelivery extends LitElement {
   }
 
   render() {
-    const p = this.part;
+    const p = this.info;
     if (!p) return nothing;
     const on = p.enabled;
     return html`<div class="ch-h sub"><h3 id="vt">${ix('viewingTitle')}</h3>

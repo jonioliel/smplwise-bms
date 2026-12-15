@@ -253,7 +253,7 @@ export class InsightsSettings extends LitElement {
 
   // ---------------------------------------------------------------- the scheduled monthly delivery
 
-  private dv<K extends keyof DeliveryEdit>(k: K): NonNullable<DeliveryEdit[K]> {
+  private dv<K extends Exclude<keyof DeliveryEdit, 'viewing' | 'viewing_users'>>(k: K): NonNullable<DeliveryEdit[K]> {
     return (this.delEdit[k] ?? this.del!.config[k]) as NonNullable<DeliveryEdit[K]>;
   }
   private setDel(patch: DeliveryEdit) {
@@ -293,7 +293,7 @@ export class InsightsSettings extends LitElement {
 
   private viewingPart(d: DeliveryAnswer, dirty: boolean) {
     if (!d.viewing) return nothing;
-    return html`<viewing-delivery data-viewing .part=${d.viewing} .users=${this.delEdit.viewing_users ?? d.viewing.users} ?locked=${this.delBusy || dirty} ?canEnable=${d.can_enable} ?mailReady=${d.email_ready}
+    return html`<viewing-delivery data-viewing .info=${d.viewing} .users=${this.delEdit.viewing_users ?? d.viewing.users} ?locked=${this.delBusy || dirty} ?canEnable=${d.can_enable} ?mailReady=${d.email_ready}
       .meEmail=${d.me_email} @viewing-users=${(e: CustomEvent<{ users: string[] }>) => this.setDel({ viewing_users: e.detail.users })}
       @viewing-switch=${(e: CustomEvent<{ on: boolean }>) => void this.saveViewing(e.detail.on)}
       @viewing-tested=${() => void getDelivery().then((x) => (this.del = x), () => undefined)}></viewing-delivery>`;
