@@ -38,7 +38,8 @@ export class ViewingDelivery extends LitElement {
   @state() private result: DeliveryTestResult | { error: string } | null = null;
 
   static styles = [insightCss, bubbleChrome, css`
-    :host { display: block; }
+    /* a section of the monthly delivery card, not a page: drop the screen sheet's page padding and width cap (insightCss :host) */
+    :host { display: block; padding: 0; max-inline-size: none; }
     .ch-h h3 { margin: 0; }
   `];
 
