@@ -109,11 +109,9 @@ export const CONNECTING_CAP_MS = 60000;
 export const CONNECT_TIMEOUT_HE = tr('שרת הווידאו אינו עונה');
 /** go2rtc starts the fMP4 stream at the next key frame; the lab NVR's GOP is ~8 s. */
 const MSE_TIMEOUT_MS = 20000;
-/** WALL-FOLLOWUPS-2660: a wall tile's try that a page turn cut off counts as a silent one when it had this long (the lab recorders send a key
- * frame every 8 s or so); without it a camera on a page that stays 15 s was never found silent - no bound of a try is that short. */
-const SILENT_TRY_MS = 8000;
-/** Failures of an accepted try that say nothing about the camera: the stream quotas, the conversion quota, the video service's own socket. */
-const NOT_THE_CAMERA: ReadonlySet<number | string> = new Set([4429, 'remote_live_cap', 4430, 'transcode_cap', 'upstream_unavailable']);
+/** Failures of an accepted try that say nothing about the camera: the stream quotas, the conversion quota, the video service's own socket
+ * (its error `upstream_unavailable`, and its close 4503 when the check did not say "down" - the check failed, or the server had not noticed). */
+const NOT_THE_CAMERA: ReadonlySet<number | string> = new Set([4429, 'remote_live_cap', 4430, 'transcode_cap', 'upstream_unavailable', 4503]);
 
 /** The remote live cap (`remote_live_cap`, WebSocket close 4429): what the tile says, and who may raise it. Never a retry. */
 export const liveCapTitle = (max: number) => tr('הגעת למכסת הזרמים החיים בחיבור הזה{v}', { v: max > 0 ? ` (${max})` : '' });
@@ -367,9 +365,11 @@ export class SwLivePlayer extends LitElement {
   @state() private offerRetry = false;
   /** WALL-FOLLOWUPS-2660: this tile waits longer than any player used to: it shows its own retry key */
   @state() private longWait = false;
-  /** the camera of the try in progress, since when, and whether the server accepted its last socket (a live session there) */
+  /** the camera of the try in progress, when the server accepted the try's first socket (0: none yet) and the try's bound for a first
+   * picture then, and whether the server accepted its last socket (a live session there) */
   private tryCam = '';
-  private tryFrom = 0;
+  private acceptedAt = 0;
+  private tryWhole = 0;
   private accepted = false;
   /** the steps this walk opened: the way back to the main twin (trySubFallback) is taken once a walk - a camera that sends nothing at all
    * otherwise went round from main to sub and back to main for ever, without any wait between two walks */
@@ -1129,7 +1129,7 @@ export class SwLivePlayer extends LitElement {
     this.syncH265Encoding(); // re-review M3: before the chain is ordered by what this browser remembers
     this.disconnect();
     this.tryCam = this.cameraId;
-    if (!this.walkRestart) this.tryFrom = performance.now();
+    if (!this.walkRestart) this.acceptedAt = 0;
     this.walked.clear();
     this.step = 0;
     this.wallMseFirst = this.fastFallback && this.mode === 'auto' && webrtcUnreachable();
@@ -1410,6 +1410,11 @@ export class SwLivePlayer extends LitElement {
       if (gen !== this.generation) return;
       window.clearTimeout(this.openTimer);
       this.accepted = true;
+      if (!this.acceptedAt) {
+        // WALL-FOLLOWUPS-2660 review 1: what a page turn that cuts this try off counts (disconnect), read while the camera is the try's
+        this.acceptedAt = performance.now();
+        this.tryWhole = this.mseNoMediaMs();
+      }
       if (step) {
         if (step.transport === 'mse') this.startMse();
         else webrtc();
@@ -1472,8 +1477,12 @@ export class SwLivePlayer extends LitElement {
 
   disconnect() {
     this.probeToken += 1; // H265-FIRST-2640 review F1: a pending probe wait opens nothing after this
-    // WALL-FOLLOWUPS-2660: the page turned (or the tile left) while the camera had its time and sent nothing
-    if (this.patient && this.status === 'connecting' && this.accepted && !this.walkRestart && this.tryCam && performance.now() - this.tryFrom >= SILENT_TRY_MS) liveWaits.silent(this.tryCam, NO_MEDIA_HE(this.effectiveProfile));
+    // WALL-FOLLOWUPS-2660: the page turned (or the tile left) while the server had accepted the try and no picture came. Review 1: a cut
+    // try is not a whole silent one - its accepted time adds up per camera (api/live-waits.ts `cut`). The time counts, not what arrived: a
+    // dead camera's socket is not reliably mute - the server's `arx/stream` comes first on every socket, and the video service answers
+    // (`webrtc/answer`, `mse`) also while the camera's source is gone (backend services/video_evidence.py) - so "nothing arrived" would
+    // miss it, and the wall would ask it at every visit again.
+    if (this.patient && this.status === 'connecting' && this.acceptedAt && !this.walkRestart && this.tryCam) liveWaits.cut(this.tryCam, performance.now() - this.acceptedAt, this.tryWhole, NO_MEDIA_HE(this.effectiveProfile));
     this.endStill();
     this.teardown();
     window.clearTimeout(this.retryTimer);
@@ -1750,8 +1759,10 @@ export class SwLivePlayer extends LitElement {
     this.errorHint = this.streamErr && message === this.streamErr.text ? streamErrorHint(this.streamErr.code, this.streamKind, willRetry) : '';
     this.dispatchEvent(new CustomEvent('player-status', { detail: { status: 'error', error: message, ...(code !== undefined ? { code } : {}) }, bubbles: true, composed: true }));
     if (willRetry) {
-      // WALL-FOLLOWUPS-2660: only a try the server accepted, and that failed for the camera's sake, makes a wall wait for minutes
-      const silent = this.patient && !!this.cameraId && this.accepted && !NOT_THE_CAMERA.has(code ?? '');
+      // WALL-FOLLOWUPS-2660: only a try the server accepted, and that failed for the camera's sake, makes a wall wait for minutes. Review 4:
+      // a failure without a code of its own (a chain or a plan that ran out) is judged by the stream error that ended it, if there was one
+      const why = code ?? this.streamErr?.code ?? '';
+      const silent = this.patient && !!this.cameraId && this.accepted && !NOT_THE_CAMERA.has(why);
       this.retryIn(silent ? liveWaits.silent(this.cameraId, message) : retryDelayMs(this.attempts));
       this.attempts += 1;
     }
@@ -1760,13 +1771,15 @@ export class SwLivePlayer extends LitElement {
   /** The automatic retry: after `delay`, or - a wall tile - as soon as the camera's wait ends early (api/live-waits.ts). */
   private retryIn(delay: number) {
     this.longWait = delay > RETRY_MAX_MS;
+    const due = performance.now() + delay;
     const arm = (ms: number) => {
       window.clearTimeout(this.retryTimer);
       this.retryTimer = window.setTimeout(() => this.retryWalk(), ms);
     };
     arm(delay);
-    // a turn of the event loop later: a page turned by hand ends the waits and gives this very tile another camera
-    if (this.patient && this.cameraId) this.unsubWait = liveWaits.onWake(this.cameraId, () => arm(0));
+    // a turn of the event loop later: a page turned by hand ends the waits and gives this very tile another camera. Review 2: the players
+    // woken together are spread (`after`); a wait that ends sooner by itself is not lengthened
+    if (this.patient && this.cameraId) this.unsubWait = liveWaits.onWake(this.cameraId, (after) => arm(Math.min(after, Math.max(0, due - performance.now()))));
   }
 
   /** WALL-FOLLOWUPS-2660: a wall tile that is given a camera whose wait is not over (the kiosk turned its page back to it) shows the same
@@ -1787,7 +1800,7 @@ export class SwLivePlayer extends LitElement {
   }
 
   private retryWalk() {
-    this.tryFrom = performance.now();
+    this.acceptedAt = 0;
     this.walked.clear();
     this.noteSubRemembered(); // VIDEO-SUB-FALLBACK-2402: a sub stream found dead meanwhile is not tried again on the reconnect
     if (this.laddered) {
@@ -2143,8 +2156,14 @@ export class SwLivePlayer extends LitElement {
     if (this.mode === 'auto') {
       // never connected: a network fact this tab's next `auto` players act on - unless the video server did not answer (NMC-VIDEO-2632)
       if (!decode && !this.answerMissed) noteWebrtcUnreachable();
-      // Fresh socket for MSE so go2rtc does not keep a dead WebRTC consumer on the old one.
-      this.disconnect();
+      // Fresh socket for MSE so go2rtc does not keep a dead WebRTC consumer on the old one. WALL-FOLLOWUPS-2660: the same try goes on,
+      // so this disconnect is no cut-off try (its accepted time is counted once, when the try really ends)
+      this.walkRestart = true;
+      try {
+        this.disconnect();
+      } finally {
+        this.walkRestart = false;
+      }
       this.connect(true);
     } else {
       this.fail(reason);
@@ -2353,7 +2372,7 @@ export class SwLivePlayer extends LitElement {
         this.openSourceBuffer(msg.value ?? 'video/mp4; codecs="avc1.640029"');
         break;
       case 'error':
-        if (this.laddered && msg.value === 'upstream_unavailable') this.fail(VIDEO_SERVER_DOWN); // no step can help; retried later
+        if (this.laddered && msg.value === 'upstream_unavailable') this.fail(VIDEO_SERVER_DOWN, true, 'upstream_unavailable'); // no step can help; retried later, never against the camera
         else if (this.laddered && this.transport === 'webrtc' && msg.value !== 'access_lost') this.webrtcFailed(tr('WebRTC נכשל')); // never a raw code on screen
         else if (!this.laddered && this.transport === 'webrtc' && this.mode === 'auto') this.webrtcFailed(this.streamErrorSentence(msg.value), msg.value !== 'upstream_unavailable' && msg.value !== 'access_lost');
         // a LAN chain with a step left: go2rtc refused this stream (e.g. no common codec) - the next step, never a loop
