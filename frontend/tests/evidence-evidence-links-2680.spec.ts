@@ -207,7 +207,7 @@ test.describe('the sender\'s card', () => {
     await expect(dlg.locator('[data-evidence-pick="i3"] [data-evidence-preserve]')).toBeVisible();
     await expect(dlg.locator('[data-evidence-pick="i4"] input')).not.toBeChecked(); // a note is never ticked at the start
     await expect(dlg.locator('[data-evidence-pick="i1"] input')).toBeChecked();
-    await expect(dlg.locator('[data-evidence-create]')).toBeDisabled(); // no recipient yet
+    await expect(dlg.locator('[data-evidence-create] button')).toBeDisabled(); // no recipient yet (the inner native button carries it)
     await dlg.locator('[data-evidence-recipient]').fill('חוקר, תחנת הצפון');
     await dlg.locator('[data-evidence-hours] [data-hours="24"]').click();
     await shot(page, 'card-new-he', info.project.name);
