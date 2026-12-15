@@ -1,0 +1,122 @@
+/**
+ * TENANTS-PAGE-2690: what the page keeps in the browser, so a resident without a connection still reads what was saved ("offline -
+ * showing what was saved", CR-TENANTS-2690 10.1). One record under one key, checked field by field when read (a broken or foreign record
+ * reads as empty), capped in size (the sections' parts go first), and every storage error is swallowed (private mode, a full disk).
+ * Never stored here: anything that opens the gate - the device lives in the gate's HttpOnly cookie or inside the app, and a session lives
+ * in memory only. Sign-out keeps the building, its link and the language, and forgets the person.
+ * This module is the only place the page touches localStorage (tests/unit-resident-2690.spec.ts).
+ */
+import type { BuildingFace, Me } from './api';
+import { LINK_RE } from './base';
+import type { Lang } from './text';
+
+export const STORE_KEY = 'arx.resident.v1';
+const MAX_CHARS = 200_000;
+
+export interface Saved {
+  link: string | null;
+  face: BuildingFace | null;
+  lang: Lang | null;
+  paired: boolean;
+  me: Me | null;
+  savedAt: string | null;
+  parts: Record<string, unknown>;
+  tab: string | null;
+}
+
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export function emptySaved(): Saved {
+  return { link: null, face: null, lang: null, paired: false, me: null, savedAt: null, parts: {}, tab: null };
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const str = (v: unknown, max = 200): string | null => (typeof v === 'string' && v.length <= max ? v : null);
+
+function faceOf(v: unknown): BuildingFace | null {
+  if (!isObj(v)) return null;
+  const building = str(v.building);
+  const organization = str(v.organization) ?? '';
+  return building ? { building, organization, kind: str(v.kind, 20) ?? 'residential', lang: str(v.lang, 5) ?? 'he' } : null;
+}
+
+function meOf(v: unknown): Me | null {
+  if (!isObj(v) || !Array.isArray(v.cards) || !isObj(v.device) || !isObj(v.consent)) return null;
+  return v as unknown as Me;
+}
+
+function clean(raw: unknown): Saved {
+  const s = emptySaved();
+  if (!isObj(raw)) return s;
+  const link = str(raw.link, 64);
+  s.link = link && LINK_RE.test(link) ? link : null;
+  s.face = faceOf(raw.face);
+  s.lang = raw.lang === 'he' || raw.lang === 'en' ? raw.lang : null;
+  s.paired = raw.paired === true;
+  s.me = meOf(raw.me);
+  s.savedAt = str(raw.savedAt, 40);
+  s.parts = isObj(raw.parts) ? raw.parts : {};
+  s.tab = str(raw.tab, 40);
+  return s;
+}
+
+export class SavedState {
+  private readonly store: Store | null;
+  private readonly now: () => Date;
+
+  constructor(store: Store | null, now: () => Date = () => new Date()) {
+    this.store = store;
+    this.now = now;
+  }
+
+  read(): Saved {
+    try {
+      const raw = this.store?.getItem(STORE_KEY);
+      return raw ? clean(JSON.parse(raw)) : emptySaved();
+    } catch {
+      return emptySaved();
+    }
+  }
+
+  /** Merge and keep; writing the person's data or a part stamps the time it was saved. */
+  patch(p: Partial<Saved>): void {
+    const next = { ...this.read(), ...p };
+    if ('me' in p || 'parts' in p) next.savedAt = this.now().toISOString();
+    this.write(next);
+  }
+
+  readPart<T>(key: string): T | null {
+    const v = this.read().parts[key];
+    return v === undefined ? null : (v as T);
+  }
+
+  writePart(key: string, value: unknown): void {
+    const s = this.read();
+    this.write({ ...s, parts: { ...s.parts, [key]: value }, savedAt: this.now().toISOString() });
+  }
+
+  /** Sign-out or an ended device: the building, its link and the language stay; the person and everything shown to them go. */
+  forgetPersonal(): void {
+    const s = this.read();
+    this.write({ ...emptySaved(), link: s.link, face: s.face, lang: s.lang });
+  }
+
+  private write(s: Saved): void {
+    if (!this.store) return;
+    let value = JSON.stringify(s);
+    if (value.length > MAX_CHARS) {
+      const parts = { ...s.parts };
+      for (const k of Object.keys(parts).sort((a, b) => JSON.stringify(parts[b]).length - JSON.stringify(parts[a]).length)) {
+        delete parts[k];
+        value = JSON.stringify({ ...s, parts });
+        if (value.length <= MAX_CHARS) break;
+      }
+      if (value.length > MAX_CHARS) value = JSON.stringify({ ...s, parts: {}, me: null });
+    }
+    try {
+      this.store.setItem(STORE_KEY, value);
+    } catch {
+      // a full or refused storage: the page works on, only without what it could not keep
+    }
+  }
+}

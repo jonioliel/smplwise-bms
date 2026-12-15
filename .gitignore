@@ -51,6 +51,8 @@ smplwise_vms/downloads/*
 frontend/visual-out/
 # CR-038 S4: the handler page's local build (the add-on's copy is smplwise_vms/www-public/, committed at release)
 dist-public/
+# TENANTS-PAGE-2690: the residents' page's local build (the add-on's copy is smplwise_vms/www-resident/, committed at release)
+dist-resident/
 exports/
 
 # Apple signing and push material (never commit)
