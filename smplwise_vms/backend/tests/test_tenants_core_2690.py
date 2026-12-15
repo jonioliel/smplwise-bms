@@ -441,6 +441,8 @@ def test_the_settings_keep_bounds_owner_revision_and_audit_every_change(w):
     put_settings(w, {"buildings": {w["ids"]["building"]: {"pairing.approval": True}}}, user="bmgr", expect=422)  # not per building
     doc = put_settings(w, {"buildings": {w["ids"]["building"]: {"committee.phones": False}}}, user="bmgr")
     assert doc["buildings"] == {w["ids"]["building"]: {"committee.phones": False}}
+    assert [b["id"] for b in doc["places"]] == [w["ids"]["building"]] and doc["can"] == {"mgmt": False, "sys": False, "mgmt_buildings": [w["ids"]["building"]]}
+    assert {b["id"] for b in settings_doc(w)["places"]} == {w["ids"]["building"], w["ids"]["building_b"]}, "the system administrator: every building"
     rev = doc["revision"]
     put_settings(w, {"revision": rev - 1, "values": {"pairing.devices_per_phone": 3}}, expect=409)
     doc = put_settings(w, {"revision": rev, "values": {"pairing.devices_per_phone": 3}}, user="mgmt")
