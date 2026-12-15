@@ -3027,7 +3027,7 @@ export class SwApp extends LitElement {
         if (s[1] === 'playback') return html`<investigate-playback .cameraId=${r.params.get('camera') ?? ''} .at=${r.params.get('t') ?? ''} .extraParam=${r.params.get('extra') ?? ''} .fromMap=${r.params.get('from') === 'map'}></investigate-playback>`;
         if (s[1] === 'floors') return html`<investigate-history-map .floorId=${s[2] ?? 'f0'} .at=${r.params.get('t') ?? ''} .camera=${r.params.get('camera') ?? ''}></investigate-history-map>`;
         if (s[1] === 'events' && s[2]) return html`<investigate-event-detail .eventId=${s[2]}></investigate-event-detail>`;
-        if (s[1] === 'incidents') return html`<investigate-incidents .incidentId=${s[2] ? decodeSegment(s[2]) : ''}></investigate-incidents>`; // CR-LIVEEVENT100
+        if (s[1] === 'incidents') return html`<investigate-incidents .incidentId=${s[2] ? decodeSegment(s[2]) : ''} .view=${r.params.get('view') ?? ''}></investigate-incidents>`; // CR-LIVEEVENT100; ALARM-STATS-2670: the list page's view
         if (s[1] === 'events' && sensorEventsOnly() && this.session.mode === 'api') return html`<investigate-ha-events .date=${r.params.get('date') ?? ''}></investigate-ha-events>`; // NVRLESS-295: no recorder events, the sensor events list
         if (s[1] === 'events') return html`<investigate-events .cameraId=${r.params.get('camera') ?? ''} .date=${r.params.get('date') ?? ''}></investigate-events>`;
         // NN5-F1B: the review screen; with no Frigate recorder it renders the event windows itself (investigate-reviews)

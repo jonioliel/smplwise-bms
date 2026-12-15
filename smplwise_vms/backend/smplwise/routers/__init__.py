@@ -252,6 +252,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("evidence_links", "cases"),  # EVIDENCE-LINK-2680: an investigation file by a temporary protected link (OFF by default)
     Mount("incidents", "events"),  # CR-LIVEEVENT100: אירוע חי - one page per incident (read-mostly; OFF by default)
     Mount("incident_procedures", "events"),  # ALARM-PROCEDURE-2660: the operator's procedure, assignee, classified closing (OFF by default)
+    Mount("incident_stats", "events"),  # ALARM-STATS-2670: false alarms per detector, response times (read-only; OFF with the procedure)
     Mount("water", "infra"),  # CR-WATER78 slice 1: מים - meters, readings, consumption, settings (module switch, default off)
     Mount("insights", "insights"),  # CR-INSIGHT215: insights and the monthly building report (its own line; every part OFF by default)
     Mount("viewing_report", "reports"),  # VIEWING-REPORT-2640: the camera viewing report (read-only; audit.read)

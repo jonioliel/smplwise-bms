@@ -129,8 +129,10 @@ test.describe('finding 12 / 6: the live event screen uses sw-page and sw-badge',
           const page = root.querySelector('sw-page')!;
           const h1 = page.shadowRoot!.querySelector('h1');
           // CR-CMP2-TABLES-2450: the recent-incidents table is the shared sw-table, its status cells draw inside the table's shadow root
-          const tables = [...root.querySelectorAll('sw-table')].map((t) => t.shadowRoot).filter((x): x is ShadowRoot => !!x);
-          const badges = [root, ...tables].flatMap((n) => [...n.querySelectorAll<HTMLElement>('sw-badge[filled]')]).filter((b) => b.getClientRects().length);
+          // ALARM-STATS-2670: while the alarm procedure is on (the demo) the list opens on the queue, its own element with its own table
+          const queue = root.querySelector('incident-queue')?.shadowRoot;
+          const tables = [root, ...(queue ? [queue] : [])].flatMap((n) => [...n.querySelectorAll('sw-table')]).map((t) => t.shadowRoot).filter((x): x is ShadowRoot => !!x);
+          const badges = [root, ...(queue ? [queue] : []), ...tables].flatMap((n) => [...n.querySelectorAll<HTMLElement>('sw-badge[filled]')]).filter((b) => b.getClientRects().length);
           const parse = (s: string) => (s.match(/[\d.]+/g) ?? []).map(Number);
           const lum = ([r, g, b]: number[]) => {
             const f = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
