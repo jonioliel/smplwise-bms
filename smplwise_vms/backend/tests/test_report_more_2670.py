@@ -121,6 +121,9 @@ def test_a_recorders_outage_stays_and_is_counted_once_for_the_cameras_shown(site
     _november_faults(w)
     with w.db.connection() as conn:
         rid = w.rec[w.cams["לובי"]]
+        # the world's recorder is made when its app starts (the wall clock); its cameras are dated January - so is it, as on a site
+        # (a recorder added after the month is not listed: REPORT-UPTIME-2650)
+        conn.execute("UPDATE recorders SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?", (rid,))
         alert(conn, "recorder.unreachable", rid, "2026-11-20T08:00:00Z", "2026-11-20T11:00:00Z")
     take_away(w, "floor")
     got = _preview(w, as_user("dana"))
