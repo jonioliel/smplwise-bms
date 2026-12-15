@@ -308,17 +308,27 @@ def check(db: Any, settings: Any, conn_like: Any, principal: Principal, *, socke
                 raise NeedsUnlock
             with _LOCK:
                 _REFUSED[(principal.user_id, area)] = _mono()
-            _audit_refusal(db, principal, row["id"], area, method, socket)
+            _audit_refusal(db, principal, row["id"], area, method, socket, _request_id(conn_like))
     raise refusal
 
 
-def _audit_refusal(db: Any, principal: Principal, window_id: str, area: str, method: str, socket: bool) -> None:
+def _request_id(conn_like: Any) -> str | None:
+    """The correlation id of the refused request or socket (correlation_id.of), None when it has none."""
+    from ..correlation_id import of
+
+    try:
+        return of(conn_like)
+    except Exception:  # noqa: BLE001 - a connection without state: the row is written without it
+        return None
+
+
+def _audit_refusal(db: Any, principal: Principal, window_id: str, area: str, method: str, socket: bool, request_id: str | None = None) -> None:
     from ..audit import audit
 
     try:
         with db.connection(label="support window refusal") as conn:
             audit(conn, actor=principal, action="support.window.refused", decision="denied", resource_type="support_window", resource_id=window_id,
-                  reason="scope", details={"area": area, "method": "WS" if socket else method.upper()})
+                  reason="scope", request_id=request_id, details={"area": area, "method": "WS" if socket else method.upper()})
     except Exception:  # noqa: BLE001 - the refusal stands without its row
         log.warning("the audit row of a support window refusal could not be written")
 
