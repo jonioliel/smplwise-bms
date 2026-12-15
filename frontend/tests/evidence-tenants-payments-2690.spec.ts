@@ -12,6 +12,8 @@ import { gotoApp } from './helpers/app-ready';
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const LONG = 'דמי ועד בית חודשיים לתחזוקת הלובי, המעליות והגינה - מגדל הים בניין מגורים';
 const CYCLE = ['paid', 'reported', 'late', 'unpaid', 'exempt', 'paid', 'none'] as const;
+// the new demand's due date: ten days from the day the test runs (inside the form's window of a monthly demand)
+const DUE = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
 
 interface Opts {
   off?: boolean;
@@ -20,6 +22,7 @@ interface Opts {
   refuseMark?: string;
   noCharges?: boolean;
   many?: boolean;
+  canDelete?: boolean;
 }
 
 interface Calls {
@@ -28,6 +31,7 @@ interface Calls {
   closes: Record<string, unknown>[];
   exports: URLSearchParams[];
   details: string[];
+  deletes: string[];
 }
 
 function picture() {
@@ -69,7 +73,7 @@ function charge(id: string, title: string, recurrence: 'once' | 'monthly', perio
 async function install(page: Page, o: Opts = {}): Promise<Calls> {
   await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.payments.view', ...(o.canManage === false ? [] : ['tenants.payments.manage']), 'notices.view'], count: 0,
     modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
-  const calls: Calls = { marks: [], creates: [], closes: [], exports: [], details: [] };
+  const calls: Calls = { marks: [], creates: [], closes: [], exports: [], details: [], deletes: [] };
   const manage = o.canManage ?? true;
   const all = o.noCharges ? [] : [
     charge('ch-month', LONG, 'monthly', '2027-03', 25000),
@@ -103,7 +107,8 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
       const period = u.searchParams.get('period') ?? periods[0];
       const floors = picture();
       const rows = rowsOf(floors, period, manage);
-      return json(route, { charge: c, periods, period, rows, floors, counts: countsOf(rows, c.amount_minor), mode: o.mode ?? 'report_then_approve', can_manage: manage });
+      return json(route, { charge: c, periods, period, rows, floors, counts: countsOf(rows, c.amount_minor), mode: o.mode ?? 'report_then_approve', can_manage: manage,
+        can_delete: manage && !!o.canDelete });
     }
     const mark = /^tenants\/charges\/([^/]+)\/units\/([^/]+)\/mark$/.exec(p);
     if (mark && m === 'POST') {
@@ -113,6 +118,12 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
       const rows = rowsOf(picture(), String(body.period), true);
       const row = rows.find((r) => r.unit_id === mark[2])!;
       return json(route, { row: { ...row, state: body.action, revision: row.revision + 1 } });
+    }
+    if (detail && m === 'DELETE') {
+      calls.deletes.push(`${detail[1]}?revision=${u.searchParams.get('revision') ?? ''}`);
+      const at = all.findIndex((x) => x.id === detail[1]);
+      if (at >= 0) all.splice(at, 1);
+      return json(route, { ok: true, id: detail[1] });
     }
     const close = /^tenants\/charges\/([^/]+)\/close$/.exec(p);
     if (close && m === 'POST') {
@@ -246,7 +257,7 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await expect(dlg.locator('[data-field-error="amount_minor"]')).toBeVisible();
     await dlg.locator('input[data-f="title"]').fill('ועד בית אפריל');
     await dlg.locator('input[data-f="amount"]').fill('250.50');
-    await dlg.locator('input[data-f="due"]').fill('2027-04-10');
+    await dlg.locator('input[data-f="due"]').fill(DUE);
     await dlg.locator('[data-f="recurrence"]').getByText('חודשית').click();
     await dlg.locator('input[data-f="payee"]').fill('כרטיס 4111 1111 1111 1111');
     await dlg.locator('input[data-f="link"]').fill('javascript:alert(1)');
@@ -258,7 +269,7 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await dlg.locator('input[data-f="link"]').fill('https://pay.example.test/b7');
     await s.locator('[data-save-charge]').click();
     await expect.poll(() => calls.creates.length).toBe(1);
-    expect(calls.creates[0]).toEqual({ building_id: 'b-sea', title: 'ועד בית אפריל', amount_minor: 25050, currency: 'ILS', due_date: '2027-04-10', recurrence: 'monthly',
+    expect(calls.creates[0]).toEqual({ building_id: 'b-sea', title: 'ועד בית אפריל', amount_minor: 25050, currency: 'ILS', due_date: DUE, recurrence: 'monthly',
       audience: { kinds: ['apartment', 'shop', 'office'] }, payee: 'גזבר הוועד, דירה 9', pay_link: 'https://pay.example.test/b7' });
     await expect(s.locator('[data-notice]')).toContainText('נפתחה');
   });
@@ -277,11 +288,27 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     expect(calls.closes[0]).toEqual({ revision: 3 });
   });
 
+  test('a demand with no payment and no report yet can be deleted after a question; otherwise there is no delete', async ({ page }) => {
+    const first = await open(page);
+    await expect(scr(page).locator('[data-delete-charge]')).toHaveCount(0);
+    expect(first.deletes).toEqual([]);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    const calls = await open(page, { canDelete: true });
+    const s = scr(page);
+    await s.locator('[data-delete-charge]').click();
+    await expect(page.locator('sw-confirm-dialog')).toContainText('לא ניתן לבטל');
+    await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
+    await expect.poll(() => calls.deletes).toEqual(['ch-month?revision=3']);
+    await expect(s.locator('[data-notice]')).toContainText('נמחקה');
+    await noScroll(page);
+  });
+
   test('the committee in view-only: no marks, no new demand, no close, no reporter names', async ({ page }) => {
     const calls = await open(page, { canManage: false, mode: 'treasurer_only' });
     const s = scr(page);
     await expect(s.locator('[data-new-charge-open]')).toHaveCount(0);
     await expect(s.locator('[data-close-charge]')).toHaveCount(0);
+    await expect(s.locator('[data-delete-charge]')).toHaveCount(0);
     await toUnit(page);
     await s.locator('[data-attention="u6-2"]').click();
     const unit = s.locator('[data-payments-unit="u6-2"]');

@@ -194,7 +194,8 @@ def test_module_off_is_the_uniform_404_on_every_payments_route(g):
     set_switch(g.db, "tenants.enabled", False)
     for method, path, body in (("GET", "/tenants/charges", None), ("POST", "/tenants/charges", charge_body(g)), ("GET", f"/tenants/charges/{c['id']}", None),
                                ("POST", f"/tenants/charges/{c['id']}/units/{g.ids['a5']}/mark", {"period": "2027-03", "action": "exempt", "revision": 1}),
-                               ("POST", f"/tenants/charges/{c['id']}/close", {"revision": 1}), ("GET", f"/tenants/charges/{c['id']}/export", None)):
+                               ("POST", f"/tenants/charges/{c['id']}/close", {"revision": 1}), ("GET", f"/tenants/charges/{c['id']}/export", None),
+                               ("DELETE", f"/tenants/charges/{c['id']}?revision=1", None)):
         r = g.c.request(method, f"{API}{path}", json=body)
         assert r.status_code == 404, (method, path, r.text)
     assert len(g.rows("SELECT id FROM tenant_charges")) == 1
@@ -532,7 +533,256 @@ def test_the_gate_route_table_carries_the_payments_routes(g):
 
 
 @pytest.mark.xfail(strict=False, reason="GATE: gate_app.build_inner zips GATE_ROUTER_MODULES with the routers that exist, so with only "
-                                        "gate_payments present the feature is named 'messages' - reported to the lead (merge notes)")
+                                        "gate_payments present the feature is named 'messages'. Fixed on pilot/TENANTS-LINK-2690 (feature "
+                                        "names by module, with a test for a payments-only gate); this mark goes when that fix is merged")
 def test_me_names_the_payments_feature(g):
     p = resident(g)
     assert "payments" in g.get(p, "/api/me").json()["features"]
+
+
+# ================================================================ the security review of 2026-12-15 (red first, then the fixes)
+
+VECTORS = json.loads((ROOT / "contracts" / "fixtures" / "tenants_payments_card_vectors.json").read_text(encoding="utf-8"))
+
+
+def test_card_and_iban_vectors_of_the_review():
+    """Every vector of the shared table (the client's unit spec reads the same file): a card number is refused in every text field
+    however it is written (a neighbouring number, a digit before, any separator, other digit scripts); an IBAN is refused in the title
+    and the reference and allowed in the payee (the committee's own account - owner decision); ordinary references, phone numbers and
+    a bank / branch / account text are never refused."""
+    from smplwise.services.tenants import payments
+
+    for v in VECTORS["card"]:
+        for field in ("title", "reference", "payee"):
+            assert payments.refused_text(field, v["text"]), (field, v["case"])
+    for v in VECTORS["card_all_only"]:
+        assert payments.refused_text("reference", v["text"]) and payments.refused_text("title", v["text"]), v["case"]
+        assert not payments.refused_text("payee", v["text"]), v["case"]
+    for v in VECTORS["iban"]:
+        assert payments.refused_text("reference", v["text"]) and payments.refused_text("title", v["text"]), v["case"]
+        assert not payments.refused_text("payee", v["text"]), ("the committee's own account is allowed in the payee", v["case"])
+    for v in VECTORS["clean"]:
+        for field in ("title", "reference", "payee"):
+            assert not payments.refused_text(field, v["text"]), (field, v["case"])
+    for v in VECTORS["clean_payee"]:
+        assert not payments.refused_text("payee", v["text"]), v["case"]
+    assert len(VECTORS["card"]) + len(VECTORS["card_all_only"]) + len(VECTORS["iban"]) >= 34
+
+
+def test_the_text_fields_refuse_card_numbers_through_the_api(g):
+    for v in VECTORS["card"]:
+        for field in ("title", "payee"):
+            r = g.c.post(f"{API}/tenants/charges", json=charge_body(g, **{field: v["text"]}))
+            assert r.status_code == 422 and "card_like" in r.text, (field, v["case"], r.text)
+            assert v["text"] not in r.text, "a refusal never echoes the refused text"
+    for v in VECTORS["iban"]:
+        r = g.c.post(f"{API}/tenants/charges", json=charge_body(g, title=v["text"]))
+        assert r.status_code == 422 and "card_like" in r.text, (v["case"], r.text)
+        create(g, payee=v["text"])
+    for v in VECTORS["clean"]:
+        create(g, title=v["text"])
+    for v in VECTORS["clean_payee"]:
+        create(g, payee=v["text"])
+    c = create(g)["charge"]
+    for v in (VECTORS["card"][7], VECTORS["card"][12], VECTORS["iban"][4], VECTORS["card_all_only"][0]):
+        out = mark(g, c["id"], g.ids["a5"], "paid", means="transfer", reference=v["text"][:40], expect=422)
+        assert "reference" in json.dumps(out) and "card_like" in json.dumps(out), (v["case"], out)
+    assert g.rows("SELECT state FROM tenant_charge_units WHERE charge_id = ? AND unit_id = ?", c["id"], g.ids["a5"])[0]["state"] == "unpaid"
+
+
+def test_the_payment_link_rules_of_the_review(g):
+    """One https address of a named host: no user-info before the host (a look-alike), no backslash, an ASCII host with a dot
+    (punycode as is), lower-case scheme like the form; a card number in the address is refused like in any text."""
+    for link in VECTORS["link_ok"]:
+        assert create(g, pay_link=link)["charge"]["pay_link"] == link
+    for link in VECTORS["link_bad"]:
+        r = g.c.post(f"{API}/tenants/charges", json=charge_body(g, pay_link=link))
+        assert r.status_code == 422 and "pay_link" in r.text, (link, r.text)
+    for link in VECTORS["link_card"]:
+        r = g.c.post(f"{API}/tenants/charges", json=charge_body(g, pay_link=link))
+        assert r.status_code == 422 and "card_like" in r.text, (link, r.text)
+
+
+def test_the_due_date_window_of_a_new_demand(g):
+    """A monthly demand: not more than one month back and not more than one year ahead (a typo such as 2016 for 2026 would open
+    years of periods and a burst of overdue reminders); a one-off demand: a year either way. The calendar's end is a 422, never a 500."""
+    for over in ({"recurrence": "monthly", "due_date": "2027-01-31"}, {"recurrence": "monthly", "due_date": "2016-03-10"},
+                 {"recurrence": "monthly", "due_date": "2028-03-02"}, {"recurrence": "monthly", "due_date": "9999-12-31"},
+                 {"recurrence": "monthly", "due_date": "0001-01-01"}, {"recurrence": "once", "due_date": "2026-02-28"},
+                 {"recurrence": "once", "due_date": "2028-03-02"}, {"recurrence": "once", "due_date": "9999-12-31"}):
+        r = g.c.post(f"{API}/tenants/charges", json=charge_body(g, **over))
+        assert r.status_code == 422 and "due_date" in r.text and "date_window" in r.text, (over, r.status_code, r.text)
+    assert g.rows("SELECT id FROM tenant_charges") == []
+    monthly = create(g, recurrence="monthly", due_date="2027-02-01")["charge"]
+    assert detail(g, monthly["id"])["periods"] == ["2027-03", "2027-02"]
+    create(g, recurrence="monthly", due_date="2028-03-01")
+    create(g, recurrence="once", due_date="2026-03-01")
+
+
+def test_periods_open_a_few_at_a_time(g):
+    """A demand whose first due date is far back (an old restored archive) opens at most three periods per pass - never years at once."""
+    from smplwise.services.tenants import gate_payments as gp
+
+    c = create(g, recurrence="monthly", due_date="2027-03-10")["charge"]
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_charges SET due_date = '2016-01-10' WHERE id = ?", (c["id"],))
+    assert len(detail(g, c["id"])["periods"]) == 1 + gp.PERIODS_PER_PASS == 4
+    assert len(detail(g, c["id"])["periods"]) == 7
+
+
+def test_no_reminder_for_a_period_opened_after_its_due_date(g, monkeypatch):
+    """Months opened late (nobody read the site, or the tab was off) are shown as late, but no delivery reminder goes out for them; a
+    period opened in time keeps its reminders."""
+    from smplwise.services.tenants import gate_payments as gp
+    from smplwise.services.tenants import payments
+
+    c = create(g, recurrence="monthly", due_date="2027-03-10")["charge"]
+    set_today(monkeypatch, "2027-05-28")
+    assert detail(g, c["id"])["periods"] == ["2027-06", "2027-05", "2027-04", "2027-03"]
+    late = g.rows("SELECT period, opened_late FROM tenant_charge_units WHERE charge_id = ? AND unit_id = ? ORDER BY period", c["id"], g.ids["a5"])
+    assert [(r["period"], r["opened_late"]) for r in late] == [("2027-03", 0), ("2027-04", 1), ("2027-05", 1), ("2027-06", 0)]
+
+    def due_on(day: str) -> set[str]:
+        set_today(monkeypatch, day)
+        with g.db.connection(mode="read") as conn:
+            return {r["period"] for r in payments.due_reminders(conn, gp.today(conn))}
+
+    assert due_on("2027-05-29") == set(), "the April row is 49 days late, but it was opened late"
+    assert due_on("2027-06-02") == {"2027-03"}, "the March row was opened in time: its weekly reminder stays"
+    assert due_on("2027-06-10") == {"2027-06"}
+    assert len(acts(g, "charge.created")) == 1
+
+
+def test_a_demand_without_payments_or_reports_can_be_deleted(g):
+    bid = g.ids["building"]
+    kobi = g.bind("kobi", "tenants_committee", "building", bid)
+    mara = g.bind("mara", "tenants_manager", "building", g.ids["building_b"])
+    g.put_settings(buildings={bid: {"committee.payments": "committee"}})
+    c = create(g)["charge"]
+    assert detail(g, c["id"])["can_delete"] is True
+    assert detail(g, c["id"], user="kobi")["can_delete"] is False, "only a holder who manages the building's payments"
+    assert g.c.delete(f"{API}/tenants/charges/{c['id']}?revision={c['revision']}", headers=kobi).status_code == 403
+    assert g.c.delete(f"{API}/tenants/charges/{c['id']}?revision={c['revision']}", headers=mara).status_code == 404
+    stale = g.c.delete(f"{API}/tenants/charges/{c['id']}?revision={c['revision'] + 5}")
+    assert stale.status_code == 409 and stale.json()["code"] == "tenants_charge_moved"
+    r = g.c.delete(f"{API}/tenants/charges/{c['id']}?revision={c['revision']}")
+    assert r.status_code == 200 and r.json() == {"ok": True, "id": c["id"]}, r.text
+    assert g.rows("SELECT id FROM tenant_charges WHERE id = ?", c["id"]) == []
+    assert g.rows("SELECT id FROM tenant_charge_units WHERE charge_id = ?", c["id"]) == []
+    assert g.c.get(f"{API}/tenants/charges/{c['id']}").status_code == 404
+    deleted = acts(g, "charge.deleted")
+    assert len(deleted) == 1 and deleted[0]["building_id"] == bid and json.loads(deleted[0]["detail_json"])["charge"] == c["id"]
+    assert len(audits(g, "tenants.payments.delete")) == 1
+
+
+def test_a_demand_with_a_payment_or_a_report_cannot_be_deleted(g):
+    p = resident(g)
+    reported = create(g)["charge"]
+    assert report(g, p, my_charges(g, p)["charges"][0]["id"]).status_code == 200
+    mark(g, reported["id"], g.ids["a5"], "unpaid")
+    assert detail(g, reported["id"])["can_delete"] is False, "a report stays a record even after it was sent back"
+    exempt = create(g, title="ועד בית אפריל")["charge"]
+    mark(g, exempt["id"], g.ids["a6"], "exempt")
+    paid = create(g, title="ועד בית מאי")["charge"]
+    mark(g, paid["id"], g.ids["a9"], "paid", means="cash", reference="קבלה 3")
+    for c in (reported, exempt, paid):
+        rev = detail(g, c["id"])["charge"]["revision"]
+        r = g.c.delete(f"{API}/tenants/charges/{c['id']}?revision={rev}")
+        assert r.status_code == 409 and r.json()["code"] == "tenants_charge_has_payments", r.text
+    assert len(g.rows("SELECT id FROM tenant_charges")) == 3 and acts(g, "charge.deleted") == []
+
+
+def test_the_file_part_hides_the_reporter_from_a_view_only_holder(g):
+    """The resident file shows a committee holder who only sees payments the apartment's state, never which card reported - the same
+    as the payments screen; a holder who manages payments sees it."""
+    from smplwise.rbac import Principal
+    from smplwise.services.tenants import access, registry
+
+    bid = g.ids["building"]
+    g.bind("kobi", "tenants_committee", "building", bid)
+    g.bind("tali", "tenants_treasurer", "building", bid)
+    g.put_settings(buildings={bid: {"committee.payments": "committee"}})
+    p = resident(g)
+    create(g)
+    report(g, p, my_charges(g, p)["charges"][0]["id"])
+    part = {x.id: x for x in registry.file_parts()}["payments"]
+    dana = g.cards["דנה לוי"]["id"]
+    with g.db.connection(mode="read") as conn:
+        kobi, _ = part.page(conn, access.Viewer(conn, Principal("dev-kobi", "kobi", "kobi", "dev")), dana, None, 10)
+        tali, _ = part.page(conn, access.Viewer(conn, Principal("dev-tali", "tali", "tali", "dev")), dana, None, 10)
+    assert len(kobi) == 1 and kobi[0]["state"] == "reported" and "reported_by_card" not in kobi[0], kobi
+    assert len(tali) == 1 and tali[0]["reported_by_card"] is True
+
+
+def test_i_paid_is_written_to_the_audit_log(g):
+    """The resident's "I paid" leaves an audit row (content-free: the demand, the period, the new state, the device) - also when the
+    setting "a report is enough" turns it into paid."""
+    p = resident(g)
+    first = create(g)["charge"]
+    assert report(g, p, my_charges(g, p)["charges"][0]["id"], means="app").status_code == 200
+    g.put_settings(values={"payments.paid_mark": "report_enough"})
+    second = create(g, title="ועד בית אפריל")["charge"]
+    row = [m for m in my_charges(g, p)["charges"] if m["title"] == "ועד בית אפריל"][0]
+    assert report(g, p, row["id"]).status_code == 200
+    rows = audits(g, "tenants.payments.report")
+    assert [r["resource_id"] for r in rows] == [first["id"], second["id"]] and all(r["decision"] == "allowed" for r in rows)
+    details = [json.loads(r["details_json"]) for r in rows]
+    assert [d["to"] for d in details] == ["reported", "paid"] and all(d["device"] == p["device_id"] and d["period"] == "2027-03" for d in details)
+    assert all(r["actor_user_id"] in (None, "") for r in rows), "a resident is not a user"
+    assert "app" in rows[0]["details_json"] and "דנה" not in json.dumps(details)
+
+
+def test_no_period_opens_while_the_building_tab_is_off(g, monkeypatch):
+    p = resident(g)
+    c = create(g, recurrence="monthly", due_date="2027-03-10")["charge"]
+    g.put_settings(buildings={g.ids["building"]: {"payments.enabled": False}})
+    set_today(monkeypatch, "2027-05-20")
+    g.c.get(f"{API}/tenants/charges")
+    assert g.get(p, "/api/charges").status_code == 404
+    create(g, building_id=g.ids["building_b"], title="ועד בניין ב", recurrence="monthly", due_date="2027-05-01")
+    g.c.get(f"{API}/tenants/charges")
+    assert {r["period"] for r in g.rows("SELECT period FROM tenant_charge_units WHERE charge_id = ?", c["id"])} == {"2027-03"}
+
+
+def test_old_debts_never_drop_off_the_residents_list(g, monkeypatch):
+    """Every open row (unpaid, late, reported) is served, the oldest first; only the settled rows (paid, exempt) are cut to the newest."""
+    from smplwise.services.tenants import gate_payments as gp
+
+    monkeypatch.setattr(gp, "RESIDENT_ROWS_MAX", 2)
+    p = resident(g)
+    create(g, title="חוב ישן", due_date="2027-03-02")
+    for i, day in enumerate(("2027-03-10", "2027-03-11", "2027-03-12")):
+        c = create(g, title=f"שולם {i}", due_date=day)["charge"]
+        mark(g, c["id"], g.ids["a5"], "exempt")
+    create(g, title="חדש", due_date="2027-03-20")
+    titles = [m["title"] for m in my_charges(g, p)["charges"]]
+    assert titles[:2] == ["חוב ישן", "חדש"], titles
+    assert titles[2:] == ["שולם 2", "שולם 1"], "settled rows: the newest, up to the cut"
+
+
+def test_a_new_resident_sees_only_periods_from_the_move_in_month(g, monkeypatch):
+    """Owner decision: a resident who moved in sees (and may report) only the periods from the month written as "lives from" on the
+    card; the previous occupant's periods stay with the management. A card without a date sees every open period of the apartment."""
+    from smplwise.rbac import Principal
+    from smplwise.services.tenants import access, registry
+
+    set_today(monkeypatch, "2027-01-20")
+    dana = resident(g)
+    ron_card = g.card("a5", "רון שושן", PHONE_D)
+    ron = resident(g, PHONE_D, peer=43)
+    c = create(g, recurrence="monthly", due_date="2027-01-31")["charge"]
+    set_today(monkeypatch, "2027-02-20")
+    assert detail(g, c["id"])["periods"] == ["2027-02", "2027-01"]
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET lives_from = '2027-02-03' WHERE id = ?", (ron_card["id"],))
+    assert sorted(m["period"] for m in my_charges(g, ron)["charges"]) == ["2027-02"]
+    assert sorted(m["period"] for m in my_charges(g, dana)["charges"]) == ["2027-01", "2027-02"]
+    january = g.rows("SELECT id FROM tenant_charge_units WHERE charge_id = ? AND unit_id = ? AND period = '2027-01'", c["id"], g.ids["a5"])[0]["id"]
+    r = report(g, ron, january)
+    assert (r.status_code, r.content) == uniform_404(g), "a period before the move-in is not his"
+    part = {x.id: x for x in registry.file_parts()}["payments"]
+    with g.db.connection(mode="read") as conn:
+        v = access.Viewer(conn, Principal("dev-joni", "joni", "joni", "dev"))
+        assert part.count(conn, v, ron_card["id"]) == 1
+        assert [x["period"] for x in part.page(conn, v, ron_card["id"], None, 10)[0]] == ["2027-02"]
+        assert part.count(conn, v, g.cards["דנה לוי"]["id"]) == 2

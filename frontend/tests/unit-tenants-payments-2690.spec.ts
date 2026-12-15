@@ -1,8 +1,16 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
-  chargeBody, dayOf, emptyForm, kpisOf, looksLikeCardOrAccount, markBody, marksFor, minorOf, moneyText, pagesOf, periodText, refusalOf, validateCharge,
-  type ChargeForm,
+  chargeBody, dayOf, dueWindow, emptyForm, kpisOf, looksLikeCardOrAccount, markBody, marksFor, minorOf, moneyText, pagesOf, periodText, refusalOf,
+  refusedText, validateCharge, type ChargeForm,
 } from '../src/tenants/payments-logic';
+
+// The card / IBAN vectors the server's test reads too (one rule on both sides; security review of 2026-12-15).
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+type Vector = { case: string; text: string };
+const VECTORS = JSON.parse(readFileSync(path.join(HERE, '..', '..', 'contracts', 'fixtures', 'tenants_payments_card_vectors.json'), 'utf8')) as Record<string, Vector[] & string[]>;
 
 // TENANTS-PAY-2690: the pure rules of the payments screen (src/tenants/payments-logic.ts).
 //   npx playwright test -c playwright.unit.config.ts tests/unit-tenants-payments-2690.spec.ts
@@ -60,10 +68,48 @@ test.describe('TENANTS-PAY-2690 payments logic', () => {
     expect(validateCharge(form({ pay_link: 'http://pay.example.test' })).pay_link).toBe('link');
     expect(validateCharge(form({ pay_link: 'https://pay.example.test/b7' })).pay_link).toBeUndefined();
     expect(validateCharge(form({ payee: 'כרטיס 4111 1111 1111 1111' })).payee).toBe('card_like');
-    expect(validateCharge(form({ payee: 'IL62 0108 0000 0009 9999 999' })).payee).toBe('card_like');
+    expect(validateCharge(form({ payee: 'IL62 0108 0000 0009 9999 999' })).payee).toBeUndefined();
+    expect(validateCharge(form({ title: 'IL62 0108 0000 0009 9999 999' })).title).toBe('card_like');
     expect(validateCharge(form({ payee: 'גזבר הוועד, דירה 9' })).payee).toBeUndefined();
     expect(looksLikeCardOrAccount('אסמכתה 88231')).toBe(false);
     expect(looksLikeCardOrAccount('050-1234567')).toBe(false);
+  });
+
+  test('the shared card / IBAN vectors: the same answer as the server, field by field', () => {
+    for (const v of VECTORS.card) for (const field of ['title', 'reference', 'payee'] as const) expect(refusedText(field, v.text), `${field}: ${v.case}`).toBe(true);
+    for (const v of VECTORS.card_all_only) {
+      expect(refusedText('reference', v.text), v.case).toBe(true);
+      expect(refusedText('title', v.text), v.case).toBe(true);
+      expect(refusedText('payee', v.text), v.case).toBe(false);
+    }
+    for (const v of VECTORS.iban) {
+      expect(refusedText('reference', v.text), v.case).toBe(true);
+      expect(refusedText('title', v.text), v.case).toBe(true);
+      expect(refusedText('payee', v.text), `the committee's own account: ${v.case}`).toBe(false);
+    }
+    for (const v of VECTORS.clean) for (const field of ['title', 'reference', 'payee'] as const) expect(refusedText(field, v.text), `${field}: ${v.case}`).toBe(false);
+    for (const v of VECTORS.clean_payee) expect(refusedText('payee', v.text), v.case).toBe(false);
+    expect(VECTORS.card.length + VECTORS.card_all_only.length + VECTORS.iban.length).toBeGreaterThanOrEqual(34);
+  });
+
+  test('the payment link: one https address of a named host, no look-alike, no card number', () => {
+    for (const link of VECTORS.link_ok) expect(validateCharge(form({ pay_link: link })).pay_link, link).toBeUndefined();
+    for (const link of VECTORS.link_bad) expect(validateCharge(form({ pay_link: link })).pay_link, link).toBe('link');
+    for (const link of VECTORS.link_card) expect(validateCharge(form({ pay_link: link })).pay_link, link).toBe('card_like');
+  });
+
+  test('the due date window: a monthly demand a month back to a year ahead, a one-off a year either way', () => {
+    expect(dueWindow('monthly', '2027-03-01')).toEqual(['2027-02-01', '2028-03-01']);
+    expect(dueWindow('once', '2027-03-31')).toEqual(['2026-03-31', '2028-03-31']);
+    expect(dueWindow('monthly', '2027-03-31')).toEqual(['2027-02-28', '2028-03-31']);
+    const on = '2027-03-01';
+    expect(validateCharge(form({ recurrence: 'monthly', due_date: '2027-01-31' }), on).due_date).toBe('date_window');
+    expect(validateCharge(form({ recurrence: 'monthly', due_date: '2028-03-02' }), on).due_date).toBe('date_window');
+    expect(validateCharge(form({ recurrence: 'monthly', due_date: '2027-02-01' }), on).due_date).toBeUndefined();
+    expect(validateCharge(form({ recurrence: 'once', due_date: '2026-02-28' }), on).due_date).toBe('date_window');
+    expect(validateCharge(form({ recurrence: 'once', due_date: '2026-03-01' }), on).due_date).toBeUndefined();
+    expect(validateCharge(form({ recurrence: 'once', due_date: '9999-12-31' }), on).due_date).toBe('date_window');
+    expect(validateCharge(form({ recurrence: 'monthly', due_date: '2016-03-10' })).due_date, 'no window without a today').toBeUndefined();
   });
 
   test('the request body carries the audience rule and no card, bank or standing-order field', () => {
@@ -88,6 +134,9 @@ test.describe('TENANTS-PAY-2690 payments logic', () => {
     expect(refusalOf(409, 'tenants_charge_closed', {})).toEqual({ key: 'charge_closed' });
     expect(refusalOf(422, 'tenants_means_reference', { fields: ['reference'] })).toEqual({ key: 'means_reference', fields: ['reference'] });
     expect(refusalOf(422, 'validation', { fields: ['reference'], problems: [{ field: 'reference', code: 'card_like' }] })).toEqual({ key: 'card_like', fields: ['reference'] });
+    expect(refusalOf(409, 'tenants_charge_has_payments', {})).toEqual({ key: 'has_payments' });
+    expect(refusalOf(422, 'validation', { fields: ['due_date'], problems: [{ field: 'due_date', code: 'date_window' }] })).toEqual({ key: 'date_window', fields: ['due_date'] });
+    expect(refusalOf(422, 'validation', { fields: ['pay_link'], problems: [{ field: 'pay_link', code: 'https_link' }] })).toEqual({ key: 'link', fields: ['pay_link'] });
     expect(refusalOf(404, 'not_found', null)).toEqual({ key: 'gone' });
     expect(refusalOf(403, 'forbidden', null)).toEqual({ key: 'forbidden' });
     expect(pagesOf(0, 6)).toBe(1);
