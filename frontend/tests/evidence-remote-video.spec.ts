@@ -432,8 +432,14 @@ test.describe('remote video policy against the fixture backend (fake NVR / go2rt
     await openCamera(page, bframeCamera, { main: 'ok', sub: 'ok' });
     await expect(badge(page)).toHaveAttribute('data-step', 'main·MSE');
     await expect.poll(() => sockets(page)).toEqual([{ profile: 'main', kind: 'mse' }]);
-    // the camera's capabilities carry the settings hint from the registry
-    await expect(page.locator('live-camera [data-caps-webrtc-hint]')).toContainText('מקודד H.264 עם B-frames - לא יתנגן ב-WebRTC; לשינוי: NVR DS-7616NI-FAKE', { timeout: 15000 });
+    // the camera's capabilities carry the settings hint from the registry. GATE-REDS-2660: since CAMWALL-REDESIGN-2630 step 2 (11.12) the
+    // capabilities live in the settings drawer's "פרטים" row and the drawer's body is drawn only while it is open (before, the collapsed
+    // rows were in the page and this read found the hint without opening anything): the operator's way there - settings, then details.
+    await page.locator('live-camera [data-camera-settings]').click();
+    await page.locator('live-camera [data-acc-details] summary').click();
+    const hint = page.locator('live-camera [data-caps-webrtc-hint]');
+    await expect(hint).toBeVisible({ timeout: 15000 });
+    await expect(hint).toContainText('מקודד H.264 עם B-frames - לא יתנגן ב-WebRTC; לשינוי: NVR DS-7616NI-FAKE');
   });
 
   test('a main stream the NVR reports as H.265 is TRIED over WebRTC (never skipped on the codec name); a viewer that cannot decode it falls to main·MSE', async ({ page }) => {

@@ -77,19 +77,27 @@ test.describe('PRESENCE-2280 layout vs mockup', () => {
     test(`${scheme}: plan map - occupied chips are solid green with a tint, empty is neutral, unknown is dashed; the page does not scroll`, async ({ page, request }, info) => {
       const { floorId } = await setup(page, request);
       await open(page, `/explore/floors/${floorId}`, scheme);
-      // on a phone the smallest room (the small meeting room) has no space for its name, so the map draws no chip there (existing label rule)
+      // on a phone the smallest room (the small meeting room) has no space for its name, so the map draws no chip there (existing label rule:
+      // sw-plan-canvas draws a room's chip only where its name fits - at least the name's width + 12 px across and 30 px high on screen).
+      // GATE-REDS-2660: the tablet (1024x768) is at that edge - measured on the runner at v2.64.1, the map has 421 px of height under the
+      // header rows of a fresh install and the room is 124 x 56 px, 4 px narrower than its name needs. So the rule is read off the map on
+      // every project: the room's chip is there exactly when its name is; the desktop must show both, the phone neither.
       const phone = info.project.name === 'mobile';
-      await expect(page.locator('[data-zone-chip]')).toHaveCount(phone ? 3 : 4, { timeout: 20000 });
+      await expect(page.locator('[data-zone-chip="z_a_lobby"]')).toHaveCount(1, { timeout: 20000 });
+      const smallNamed = (await page.locator('g.zone[data-zone="z_a_small"] text.zl').count()) > 0;
+      if (info.project.name === 'desktop') expect(smallNamed, 'the desktop has room for the small room\'s name').toBe(true);
+      if (phone) expect(smallNamed, 'the phone has no room for the small room\'s name').toBe(false);
+      await expect(page.locator('[data-zone-chip]')).toHaveCount(smallNamed ? 4 : 3);
       await expect(page.locator('[data-zone-chip][data-tone="occupied"]')).toHaveCount(2);
-      await expect(page.locator('[data-zone-chip][data-tone="clear"]')).toHaveCount(phone ? 0 : 1);
+      await expect(page.locator('[data-zone-chip][data-tone="clear"]')).toHaveCount(smallNamed ? 1 : 0);
       await expect(page.locator('[data-zone-chip][data-tone="unknown"]')).toHaveCount(1);
       await expect(page.locator('[data-building-tint="occupied"]')).toHaveCount(2);
       const dash = (tone: string) => page.locator(`[data-zone-chip][data-tone="${tone}"] rect`).first().evaluate((el) => getComputedStyle(el).strokeDasharray);
       expect(await dash('occupied')).toBe('none');
-      if (!phone) expect(await dash('clear')).toBe('none');
+      if (smallNamed) expect(await dash('clear')).toBe('none');
       expect(await dash('unknown')).not.toBe('none');
       await expect(page.locator('[data-zone-chip][data-tone="occupied"]').first()).toContainText('פעיל');
-      if (!phone) await expect(page.locator('[data-zone-chip][data-tone="clear"]')).toContainText('ריק מ');
+      if (smallNamed) await expect(page.locator('[data-zone-chip][data-tone="clear"]')).toContainText('ריק מ');
       await expect(page.locator('[data-zone-chip][data-tone="unknown"]')).toContainText('אין מידע');
       await page.waitForTimeout(400);
       await noSideScroll(page);
