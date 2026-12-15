@@ -51,10 +51,10 @@ export class IncidentStatsView extends LitElement {
   /** The rows a page of the table holds, measured after the layout (the advice, the figures and the foot wrap to what their words need). */
   private readonly fit = new RowFit(this, {
     box: () => this.renderRoot.querySelector<HTMLElement>('.body'),
-    rows: () => [...(this.table()?.shadowRoot?.querySelectorAll<HTMLElement>('tbody tr') ?? [])],
+    rows: () => [...(this.tableEl()?.shadowRoot?.querySelectorAll<HTMLElement>('tbody tr') ?? [])],
     page: () => this.page,
     setPage: (p) => (this.page = p),
-    ready: () => (this.table() as (HTMLElement & { updateComplete?: Promise<unknown> }) | null)?.updateComplete,
+    ready: () => (this.tableEl() as (HTMLElement & { updateComplete?: Promise<unknown> }) | null)?.updateComplete,
   });
   private readonly reads = new Latest();
   private readonly onResize = () => { this.height = window.innerHeight; this.wide = window.innerWidth >= WIDE; };
@@ -127,7 +127,7 @@ export class IncidentStatsView extends LitElement {
     if (['height', 'wide', 'phone', 'tab', 'preset', 'report', 'note', 'loadState'].some((k) => changed.has(k))) this.fit.reset();
   }
 
-  private table(): HTMLElement | null {
+  private tableEl(): HTMLElement | null {
     return this.renderRoot.querySelector<HTMLElement>('.body sw-table');
   }
 

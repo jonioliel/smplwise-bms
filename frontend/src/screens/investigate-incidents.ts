@@ -354,7 +354,7 @@ export class InvestigateIncidents extends LitElement {
 
   protected willUpdate(changed: PropertyValues<this>) {
     if (changed.has('incidentId')) void this.reload(false);
-    if (changed.has('phone' as keyof this)) this.closedFit.reset();
+    if ((changed as PropertyValues).has('phone')) this.closedFit.reset();
   }
 
   private setting<K extends keyof IncidentSettings>(k: K): IncidentSettings[K] {
