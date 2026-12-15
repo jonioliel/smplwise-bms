@@ -1,0 +1,360 @@
+"""TENANTS-PAY-2690: payment tracking - the operator side (design docs/changes/CR-TENANTS-2690.md sections 5.5, 6, 7, 8.1, 13 "Payments").
+
+* A demand (`tenant_charges`) of ONE building: a title, an amount as an INTEGER of minor units and a currency, a due date (the site's
+  calendar day), once or monthly, an audience (services/tenants/gate_payments.clean_audience), the payee text the committee wrote and an
+  optional payment-link text (shown as text only in phase 1A). Creating it opens its first period: one row per unit of the audience.
+* A row (`tenant_charge_units`) moves by the treasurer's marks: `paid` needs a means (a closed word) and a reference (a short text, never
+  something that looks like a card number); `exempt`; back to `unpaid` (a report that turned out wrong, a mistake). "late" is derived.
+* No card number, bank account or standing order is stored: there is no field for one, and a reference / payee / link text that looks
+  like a card number or an IBAN is refused.
+* Every write is an activity row (services/tenants/activity.record: `charge.created`, `charge.closed`, `payment.approved`,
+  `payment.exempt`, `payment.reset`; the resident's `payment.reported` is written by gate_payments) - content-free: ids, closed words,
+  periods; never the reference text. The router writes the audit rows.
+* The resident-file part `payments` (CORE's registry): the rows of the card's apartment and whether this card reported them, shown to
+  those who see the building's payments (`Viewer.sees_payments`: the permission, then the committee setting).
+* Reminders: `due_reminders(conn, day)` lists the unpaid rows whose reminder is due that day with the live cards of each unit - the
+  interface a delivery channel (row MSG) calls; this row sends nothing.
+Who may do what is decided by routers/tenants_payments.py (the building of the demand, `Viewer`)."""
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from typing import Any
+
+from ...db import new_id, now_iso
+from ...i18n import Msg, register, t
+from . import activity, registry
+from . import gate_payments as gp
+from . import settings_doc as sd
+from .model import FieldInvalid, clean_text
+
+TITLE_MAX = 80
+PAYEE_MAX = 120
+LINK_MAX = 200
+REFERENCE_MAX = 40
+AMOUNT_MAX = 100_000_000
+ACTIONS: tuple[str, ...] = ("paid", "exempt", "unpaid")
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_PERIOD = re.compile(r"^\d{4}-\d{2}$")
+_CARD_RUN = re.compile(r"\d(?:[ \-]?\d){12,18}")
+_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b")
+
+TEXTS: dict[str, tuple[str, str]] = {
+    "charge_moved": ("הדרישה השתנתה בינתיים. יש לרענן ולנסות שוב.", "The demand changed in the meantime. Refresh and try again."),
+    "charge_closed": ("הדרישה כבר סגורה.", "The demand is already closed."),
+    "means_reference": ("אישור תשלום צריך אמצעי תשלום ואסמכתה.", "Approving a payment needs a means of payment and a reference."),
+    "card_like": ("אין לרשום מספר כרטיס אשראי או חשבון בנק.", "Do not write a card number or a bank account."),
+}
+register("tenants_payments", TEXTS)
+
+
+def text(name: str) -> Msg:
+    return t(f"tenants_payments.{name}")
+
+
+class PaymentsError(Exception):
+    """A refusal: status (404 / 409 / 422), a code and details for the answer."""
+
+    def __init__(self, status: int, code: str, **details: Any) -> None:
+        super().__init__(code)
+        self.status, self.code, self.details = status, code, details
+
+
+# ---------------------------------------------------------------- field rules
+
+def _luhn(digits: str) -> bool:
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if i % 2:
+            d = d * 2 - 9 if d > 4 else d * 2
+        total += d
+    return total % 10 == 0
+
+
+def looks_like_card_or_account(value: str) -> bool:
+    """A run of 13-19 digits that passes the card checksum, or an IBAN - never stored (CR section 5.5)."""
+    for m in _CARD_RUN.finditer(value):
+        digits = re.sub(r"\D", "", m.group(0))
+        if 13 <= len(digits) <= 19 and _luhn(digits):
+            return True
+    return bool(_IBAN.search(value.upper().replace("-", "")))
+
+
+def _free_text(value: Any, field: str, max_len: int, *, required: bool = False) -> str:
+    out = clean_text(value if value is not None else "", field, max_len=max_len, required=required)
+    if looks_like_card_or_account(out):
+        raise FieldInvalid(field, "card_like")
+    return out
+
+
+def _date_field(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not _DATE.match(value):
+        raise FieldInvalid(field, "date")
+    try:
+        gp._date(value)
+    except ValueError as exc:
+        raise FieldInvalid(field, "date") from exc
+    return value
+
+
+def clean_charge(conn: sqlite3.Connection, building_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+    amount = fields.get("amount_minor")
+    if isinstance(amount, bool) or not isinstance(amount, int) or not 1 <= amount <= AMOUNT_MAX:
+        raise FieldInvalid("amount_minor", "integer_minor_units")
+    currency = fields.get("currency", "ILS")
+    if currency not in gp.CURRENCIES:
+        raise FieldInvalid("currency", "choice")
+    recurrence = fields.get("recurrence", "once")
+    if recurrence not in gp.RECURRENCES:
+        raise FieldInvalid("recurrence", "choice")
+    return {"title": _free_text(fields.get("title"), "title", TITLE_MAX, required=True), "amount_minor": amount, "currency": currency,
+            "due_date": _date_field(fields.get("due_date"), "due_date"), "recurrence": recurrence,
+            "payee": _free_text(fields.get("payee"), "payee", PAYEE_MAX), "pay_link": _free_text(fields.get("pay_link"), "pay_link", LINK_MAX),
+            "audience": gp.clean_audience(conn, building_id, fields.get("audience"))}
+
+
+# ---------------------------------------------------------------- reads
+
+_CHARGE_SQL = ("SELECT c.*, b.name AS building_name FROM tenant_charges c JOIN buildings b ON b.id = c.building_id "
+               "JOIN sites s ON s.id = b.site_id WHERE b.deleted_at IS NULL AND s.deleted_at IS NULL")
+
+
+def get_charge(conn: sqlite3.Connection, charge_id: str) -> dict[str, Any] | None:
+    row = conn.execute(f"{_CHARGE_SQL} AND c.id = ?", (charge_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def periods(conn: sqlite3.Connection, charge_id: str) -> list[str]:
+    """The periods that have rows, the newest first."""
+    return [r[0] for r in conn.execute("SELECT DISTINCT period FROM tenant_charge_units WHERE charge_id = ? ORDER BY period DESC", (charge_id,))]
+
+
+def latest_period(conn: sqlite3.Connection, charge: dict[str, Any]) -> str:
+    found = periods(conn, charge["id"])
+    return found[0] if found else gp.period_of(charge["due_date"])
+
+
+_UNIT_ROW_SQL = ("SELECT cu.*, u.label AS unit_label, u.kind AS unit_kind, f.id AS floor_id, f.name AS floor_name, f.level AS floor_level "
+                 "FROM tenant_charge_units cu JOIN tenant_units u ON u.id = cu.unit_id JOIN floors f ON f.id = u.floor_id")
+_ORDER = " ORDER BY f.level DESC, f.sort_order, u.sort_order, u.label, cu.id"
+
+
+def unit_rows(conn: sqlite3.Connection, charge_id: str, period: str) -> list[dict[str, Any]]:
+    """The rows of one period, in the screen's order (from the roof down, then the unit's order)."""
+    return [dict(r) for r in conn.execute(f"{_UNIT_ROW_SQL} WHERE cu.charge_id = ? AND cu.period = ?{_ORDER}", (charge_id, period))]
+
+
+def counts(rows: list[dict[str, Any]], amount_minor: int, on: str) -> dict[str, int]:
+    out = {s: 0 for s in gp.SHOWN_STATES}
+    for r in rows:
+        out[gp.shown_state(r["state"], r["due_date"], on)] += 1
+    out["total"] = len(rows)
+    out["expected_minor"] = (len(rows) - out["exempt"]) * int(amount_minor)
+    out["collected_minor"] = out["paid"] * int(amount_minor)
+    return out
+
+
+def reporters(conn: sqlite3.Connection, row_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+    """Who reported each row (for the management only - never served to the gate): [{card_id, name, at}]."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for i in range(0, len(row_ids), 400):
+        chunk = row_ids[i:i + 400]
+        marks = ",".join("?" * len(chunk))
+        for r in conn.execute(f"SELECT p.charge_unit_id, p.card_id, c.name, c.purged_at, p.reported_at FROM tenant_payment_reports p "
+                              f"JOIN tenant_cards c ON c.id = p.card_id WHERE p.charge_unit_id IN ({marks}) ORDER BY p.reported_at", chunk):
+            out.setdefault(r["charge_unit_id"], []).append({"card_id": r["card_id"], "name": "" if r["purged_at"] else r["name"], "at": r["reported_at"]})
+    return out
+
+
+def list_charges(conn: sqlite3.Connection, building_ids: list[str], state: str, on: str, offset: int, limit: int) -> tuple[int, list[dict[str, Any]]]:
+    if not building_ids:
+        return 0, []
+    marks = ",".join("?" * len(building_ids))
+    where = f" AND c.building_id IN ({marks})" + ("" if state == "all" else " AND c.state = ?")
+    args: tuple[Any, ...] = (*building_ids, *(() if state == "all" else (state,)))
+    total = conn.execute(f"SELECT COUNT(*) FROM ({_CHARGE_SQL}{where})", args).fetchone()[0]
+    rows = [dict(r) for r in conn.execute(f"{_CHARGE_SQL}{where} ORDER BY c.state, c.due_date DESC, c.created_at DESC, c.id LIMIT ? OFFSET ?",
+                                          (*args, limit, offset))]
+    return int(total), rows
+
+
+def picture(conn: sqlite3.Connection, building_id: str, rows: list[dict[str, Any]], on: str) -> list[dict[str, Any]]:
+    """The building picture of one period: every live floor from the roof down, every live unit with its row's state (`none` = not in
+    the demand's audience)."""
+    by_unit = {r["unit_id"]: r for r in rows}
+    floors = conn.execute("SELECT id, name, level FROM floors WHERE building_id = ? AND deleted_at IS NULL ORDER BY level DESC, sort_order, name",
+                          (building_id,)).fetchall()
+    units = conn.execute("SELECT u.id, u.label, u.kind, u.floor_id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? "
+                         "AND u.deleted_at IS NULL AND f.deleted_at IS NULL ORDER BY u.sort_order, u.label", (building_id,)).fetchall()
+    per_floor: dict[str, list[dict[str, Any]]] = {}
+    for u in units:
+        r = by_unit.get(u["id"])
+        per_floor.setdefault(u["floor_id"], []).append({"id": u["id"], "label": u["label"], "kind": u["kind"], "row_id": r["id"] if r else None,
+                                                        "state": gp.shown_state(r["state"], r["due_date"], on) if r else "none"})
+    return [{"id": f["id"], "name": f["name"], "level": int(f["level"] or 0), "units": per_floor.get(f["id"], [])} for f in floors]
+
+
+# ---------------------------------------------------------------- writes
+
+def create_charge(conn: sqlite3.Connection, building_id: str, fields: dict[str, Any], actor: activity.Actor, on: str) -> dict[str, Any]:
+    f = clean_charge(conn, building_id, fields)
+    cid, stamp = new_id(), now_iso()
+    conn.execute("INSERT INTO tenant_charges(id, building_id, title, amount_minor, currency, due_date, recurrence, audience_json, payee, pay_link, "
+                 "created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 (cid, building_id, f["title"], f["amount_minor"], f["currency"], f["due_date"], f["recurrence"],
+                  json.dumps(f["audience"], ensure_ascii=False, separators=(",", ":"), sort_keys=True), f["payee"], f["pay_link"], actor.ref, stamp, stamp))
+    charge = get_charge(conn, cid)
+    assert charge is not None
+    n = gp.open_period(conn, charge, f["due_date"], stamp)
+    gp.ensure_periods(conn, on, cid)
+    activity.record(conn, action="charge.created", actor=actor, building_id=building_id,
+                    detail={"charge": cid, "recurrence": f["recurrence"], "units": n})
+    return get_charge(conn, cid) or charge
+
+
+def mark(conn: sqlite3.Connection, charge: dict[str, Any], unit_id: str, period: str, action: str, *, revision: int, means: str | None,
+         reference: str | None, actor: activity.Actor, on: str) -> dict[str, Any]:
+    """The treasurer's mark of one row. 404: no such row; 409: a stale revision; 422: a paid mark without a means and a reference."""
+    if action not in ACTIONS or not isinstance(period, str) or not _PERIOD.match(period):
+        raise PaymentsError(422, "invalid", fields=["action" if action not in ACTIONS else "period"])
+    row = conn.execute(f"{_UNIT_ROW_SQL} WHERE cu.charge_id = ? AND cu.unit_id = ? AND cu.period = ?", (charge["id"], unit_id, period)).fetchone()
+    if row is None:
+        raise PaymentsError(404, "not_found")
+    row = dict(row)
+    if row["revision"] != revision:
+        raise PaymentsError(409, "tenants_charge_moved")
+    stamp = now_iso()
+    before = gp.shown_state(row["state"], row["due_date"], on)
+    detail: dict[str, Any] = {"charge": charge["id"], "period": period, "from": before}
+    if action == "paid":
+        missing = [k for k, v in (("means", means), ("reference", reference)) if not v]
+        if missing:
+            raise PaymentsError(422, "tenants_means_reference", fields=missing)
+        if means not in gp.MEANS:
+            raise FieldInvalid("means", "choice")
+        ref = _free_text(reference, "reference", REFERENCE_MAX, required=True)
+        conn.execute("UPDATE tenant_charge_units SET state = 'paid', paid_via = 'approval', means = ?, reference = ?, decided_by = ?, decided_at = ?, "
+                     "updated_at = ?, revision = revision + 1 WHERE id = ?", (means, ref, actor.ref, stamp, stamp, row["id"]))
+        name = "payment.approved"
+        detail["means"] = means
+    elif action == "exempt":
+        conn.execute("UPDATE tenant_charge_units SET state = 'exempt', paid_via = NULL, means = NULL, reference = '', decided_by = ?, decided_at = ?, "
+                     "updated_at = ?, revision = revision + 1 WHERE id = ?", (actor.ref, stamp, stamp, row["id"]))
+        name = "payment.exempt"
+    else:
+        conn.execute("UPDATE tenant_charge_units SET state = 'unpaid', paid_via = NULL, means = NULL, reference = '', reported_at = NULL, "
+                     "decided_by = ?, decided_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?", (actor.ref, stamp, stamp, row["id"]))
+        name = "payment.reset"
+    activity.record(conn, action=name, actor=actor, unit_id=unit_id, building_id=charge["building_id"], detail=detail)
+    return dict(conn.execute(f"{_UNIT_ROW_SQL} WHERE cu.id = ?", (row["id"],)).fetchone())
+
+
+def close_charge(conn: sqlite3.Connection, charge: dict[str, Any], revision: int, actor: activity.Actor) -> dict[str, Any]:
+    if charge["state"] == "closed":
+        raise PaymentsError(409, "tenants_charge_closed")
+    if charge["revision"] != revision:
+        raise PaymentsError(409, "tenants_charge_moved")
+    stamp = now_iso()
+    conn.execute("UPDATE tenant_charges SET state = 'closed', closed_at = ?, closed_by = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
+                 (stamp, actor.ref, stamp, charge["id"]))
+    activity.record(conn, action="charge.closed", actor=actor, building_id=charge["building_id"], detail={"charge": charge["id"]})
+    return get_charge(conn, charge["id"]) or charge
+
+
+# ---------------------------------------------------------------- the export (the same rows and words as the screen)
+
+STATE_WORDS: dict[str, dict[str, str]] = {
+    "he": {"unpaid": "לא שולם", "late": "באיחור", "reported": "דווח", "paid": "שולם", "exempt": "פטור"},
+    "en": {"unpaid": "Unpaid", "late": "Late", "reported": "Reported", "paid": "Paid", "exempt": "Exempt"},
+}
+MEANS_WORDS: dict[str, dict[str, str]] = {
+    "he": {"cash": "מזומן", "cheque": "צ'ק", "transfer": "העברה בנקאית", "app": "אפליקציית תשלום", "other": "אחר"},
+    "en": {"cash": "Cash", "cheque": "Cheque", "transfer": "Bank transfer", "app": "Payment app", "other": "Other"},
+}
+EXPORT_HEADER: dict[str, list[str]] = {
+    "he": ["בניין", "קומה", "יחידה", "מצב", "סכום", "מטבע", "אמצעי", "אסמכתה", "תאריך החלטה"],
+    "en": ["building", "floor", "unit", "state", "amount", "currency", "means", "reference", "decided"],
+}
+
+
+def money(amount_minor: int) -> str:
+    """250.00 from 25000 (two decimals: every supported currency has them)."""
+    return f"{int(amount_minor) // 100}.{int(amount_minor) % 100:02d}"
+
+
+def export_table(conn: sqlite3.Connection, charge: dict[str, Any], rows: list[dict[str, Any]], on: str, lang: str) -> list[list[Any]]:
+    """The header and one line per row, in the screen's order and with the screen's words."""
+    lang = lang if lang in EXPORT_HEADER else "he"
+    out: list[list[Any]] = [list(EXPORT_HEADER[lang])]
+    for r in rows:
+        out.append([charge["building_name"], r["floor_name"], r["unit_label"], STATE_WORDS[lang][gp.shown_state(r["state"], r["due_date"], on)],
+                    money(charge["amount_minor"]), charge["currency"], MEANS_WORDS[lang].get(r["means"] or "", ""), r["reference"] or "",
+                    gp.local_date(conn, r["decided_at"]) if r["state"] in ("paid", "exempt") else ""])
+    return out
+
+
+# ---------------------------------------------------------------- reminders (the interface for a delivery channel, row MSG)
+
+def due_reminders(conn: sqlite3.Connection, on: str) -> list[dict[str, Any]]:
+    """The unpaid rows of open demands whose reminder is due on day `on` (per the settings), in buildings with the tab on, each with
+    the live cards of its unit: [{row_id, charge_id, building_id, unit_id, period, due_date, kind, card_ids}]. Sends nothing."""
+    doc = sd.read(conn)
+    cfg = gp.remind_cfg(conn, doc)
+    out: list[dict[str, Any]] = []
+    rows = conn.execute("SELECT cu.id, cu.charge_id, cu.unit_id, cu.period, cu.due_date, c.building_id FROM tenant_charge_units cu "
+                        "JOIN tenant_charges c ON c.id = cu.charge_id WHERE c.state = 'open' AND cu.state = 'unpaid' ORDER BY cu.due_date, cu.id").fetchall()
+    for r in rows:
+        if not gp.payments_on(conn, r["building_id"], doc):
+            continue
+        kind = gp.reminder_kind(on, r["due_date"], cfg)
+        if kind is None:
+            continue
+        cards = [c[0] for c in conn.execute("SELECT id FROM tenant_cards WHERE unit_id = ? AND removed_at IS NULL ORDER BY created_at, id", (r["unit_id"],))]
+        out.append({"row_id": r["id"], "charge_id": r["charge_id"], "building_id": r["building_id"], "unit_id": r["unit_id"], "period": r["period"],
+                    "due_date": r["due_date"], "kind": kind, "card_ids": cards})
+    return out
+
+
+# ---------------------------------------------------------------- the resident-file part (CORE's registry, read by row FILE)
+
+def _file_card(conn: sqlite3.Connection, card_id: str) -> dict[str, Any] | None:
+    row = conn.execute("SELECT c.id, c.unit_id, f.building_id FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id "
+                       "JOIN floors f ON f.id = u.floor_id WHERE c.id = ?", (card_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def _file_visible(conn: sqlite3.Connection, viewer: Any, card_id: str) -> dict[str, Any] | None:
+    card = _file_card(conn, card_id)
+    if card is None or not gp.payments_on(conn, card["building_id"], viewer.doc) or not viewer.sees_payments(card["building_id"]):
+        return None
+    return card
+
+
+def _file_count(conn: sqlite3.Connection, viewer: Any, card_id: str) -> int:
+    card = _file_visible(conn, viewer, card_id)
+    if card is None:
+        return 0
+    return int(conn.execute("SELECT COUNT(*) FROM tenant_charge_units WHERE unit_id = ?", (card["unit_id"],)).fetchone()[0])
+
+
+def _file_page(conn: sqlite3.Connection, viewer: Any, card_id: str, cursor: str | None, size: int) -> tuple[list[dict[str, Any]], str | None]:
+    card = _file_visible(conn, viewer, card_id)
+    if card is None:
+        return [], None
+    offset = int(cursor) if cursor and cursor.isdigit() else 0
+    size = max(1, min(int(size), 100))
+    on = gp.today(conn)
+    rows = conn.execute("SELECT cu.id, cu.charge_id, cu.period, cu.due_date, cu.state, cu.means, c.title, c.amount_minor, c.currency, "
+                        "EXISTS (SELECT 1 FROM tenant_payment_reports p WHERE p.charge_unit_id = cu.id AND p.card_id = ?) AS by_card "
+                        "FROM tenant_charge_units cu JOIN tenant_charges c ON c.id = cu.charge_id WHERE cu.unit_id = ? "
+                        "ORDER BY cu.due_date DESC, cu.id LIMIT ? OFFSET ?", (card_id, card["unit_id"], size + 1, offset)).fetchall()
+    out = [{"row_id": r["id"], "charge_id": r["charge_id"], "title": r["title"], "period": r["period"], "due_date": r["due_date"],
+            "state": gp.shown_state(r["state"], r["due_date"], on), "amount_minor": int(r["amount_minor"]), "currency": r["currency"],
+            "means": r["means"], "reported_by_card": bool(r["by_card"])} for r in rows[:size]]
+    return out, (str(offset + size) if len(rows) > size else None)
+
+
+FILE_PART = registry.FilePart("payments", _file_count, _file_page)
+registry.register_file_part(FILE_PART)

@@ -1,0 +1,392 @@
+"""TENANTS-PAY-2690: payment tracking - the rules both sides share, and the residents' gate routes of row PAY (design
+docs/changes/CR-TENANTS-2690.md sections 5.5, 6, 8.2, 13 "Payments"; docs/security/TENANTS_RESIDENT_GATE.md T10).
+
+Why the shared rules live in this file: a gate module may import only a short list of the tenants package (the import allow-list test of
+the gate), so the rules the residents' routes need - the states, the reminders, the audience of a period, the monthly periods and the
+"I paid" transition - are here, and the operator side (services/tenants/payments.py) imports them from here. Nothing in this file
+reaches the operator's identity, routers or other services.
+
+The rules:
+* Money is an integer of minor units (agorot / cents). No card number, bank account or standing order is stored: there is no field.
+* A demand has an audience (floors, units, unit kinds of ONE building); each period of the demand has one row per unit of the audience,
+  resolved when the period opens and never rewritten. A one-off demand has one period; a monthly demand opens its next period two
+  weeks before that period's due date (the longest "remind before" setting), with the due day kept inside a shorter month.
+* Stored states: unpaid / reported / paid / exempt. "late" is never stored: an unpaid row after its due date reads `late`.
+* "I paid" (the resident): unpaid -> reported; with the setting "a report is enough" unpaid -> paid (`paid_via = report`); with the
+  setting "the treasurer only" there is no report (409 `report_off`). Only the treasurer's approval with a means and a reference moves a
+  row to paid otherwise (services/tenants/payments.py).
+* Reminders in the app: the resident's page shows `before` (inside the "remind before" days), `due_today`, `late`. The days a reminder
+  is DUE for a delivery channel (`reminder_kind`: N days before, on the day, every 7 days after) are offered to row MSG through
+  services/tenants/payments.due_reminders - this row sends nothing itself.
+* The site's calendar day decides "today" (the installation's zone, `time.zone`; never a fixed offset).
+
+The residents' routes (GATE's family, paths under the gate prefix): GET /api/charges - my apartments' rows of the open demands, never
+which co-resident reported (T10); POST /api/charges/{row_id}/report - "I paid", once per client request id. The session decides whose
+rows exist; an id only selects among them; a foreign or unknown id is the uniform 404. A building whose payments tab is off has no rows,
+and a resident with no building left answers the uniform 404 (the page drops the tab)."""
+from __future__ import annotations
+
+import calendar
+import datetime as dt
+import json
+import re
+import time
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
+
+from ...db import get_setting, new_id, now_iso
+from . import activity
+from . import settings_doc as sd
+from .gate_app import GateAnswer, resident, write_once
+from .model import UNIT_KINDS, FieldInvalid
+
+MEANS: tuple[str, ...] = ("cash", "cheque", "transfer", "app", "other")
+CURRENCIES: tuple[str, ...] = ("ILS", "USD", "EUR")
+RECURRENCES: tuple[str, ...] = ("once", "monthly")
+STORED_STATES: tuple[str, ...] = ("unpaid", "reported", "paid", "exempt")
+SHOWN_STATES: tuple[str, ...] = ("unpaid", "late", "reported", "paid", "exempt")
+PAID_MARKS: tuple[str, ...] = ("report_then_approve", "treasurer_only", "report_enough")
+DEFAULT_KINDS: tuple[str, ...] = ("apartment", "shop", "office")  # no storeroom and no vacant unit unless the audience names them
+OPEN_AHEAD_DAYS = 14  # a monthly period opens this many days before its due date (the longest "remind before" setting)
+BACKFILL_MAX = 24  # at most this many missed periods are opened in one pass
+RESIDENT_ROWS_MAX = 60
+AUDIENCE_MAX = 500
+ZONE_KEY = "time.zone"
+DEFAULT_ZONE = "Asia/Jerusalem"
+_REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+
+
+# ---------------------------------------------------------------- the calendar
+
+def _now() -> float:
+    return time.time()
+
+
+def zone(conn: Any) -> ZoneInfo:
+    name = get_setting(conn, ZONE_KEY, DEFAULT_ZONE) or DEFAULT_ZONE
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return ZoneInfo(DEFAULT_ZONE)
+
+
+def today(conn: Any) -> str:
+    """The site's calendar day, YYYY-MM-DD (the installation's zone)."""
+    return dt.datetime.fromtimestamp(_now(), zone(conn)).date().isoformat()
+
+
+def local_date(conn: Any, instant: str | None) -> str:
+    """The site's calendar day of a stored UTC instant ('' for none)."""
+    if not instant:
+        return ""
+    try:
+        at = dt.datetime.fromisoformat(instant.replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=dt.timezone.utc)
+    return at.astimezone(zone(conn)).date().isoformat()
+
+
+def _date(text: str) -> dt.date:
+    return dt.date.fromisoformat(text)
+
+
+def add_months(first_due: str, k: int) -> str:
+    """The due date of period k of a monthly demand: the first due date k months on, its day kept inside a shorter month (31 -> 28)."""
+    d = _date(first_due)
+    m = d.month - 1 + k
+    y, m = d.year + m // 12, m % 12 + 1
+    return dt.date(y, m, min(d.day, calendar.monthrange(y, m)[1])).isoformat()
+
+
+def period_of(due: str) -> str:
+    return due[:7]
+
+
+def shown_state(stored: str, due: str, on: str) -> str:
+    """The state as shown: an unpaid row after its due date is `late`."""
+    return "late" if stored == "unpaid" and on > due else stored
+
+
+def remind_cfg(conn: Any, doc: dict[str, Any] | None = None) -> dict[str, Any]:
+    doc = doc or sd.read(conn)
+    v = doc["values"]
+    return {"before": int(v["payments.remind_before_days"]), "on_day": bool(v["payments.remind_on_day"]),
+            "weekly_after": bool(v["payments.remind_weekly_after"])}
+
+
+def reminder_kind(on: str, due: str, cfg: dict[str, Any]) -> str | None:
+    """The reminder that is due on day `on` for an unpaid row (for a delivery channel): `before` exactly N days before, `due_today` on
+    the day, `overdue` every 7 days after - each per the settings; None on any other day."""
+    days = (_date(due) - _date(on)).days
+    if days > 0:
+        return "before" if cfg["before"] and days == cfg["before"] else None
+    if days == 0:
+        return "due_today" if cfg["on_day"] else None
+    return "overdue" if cfg["weekly_after"] and (-days) % 7 == 0 else None
+
+
+def notice(shown: str, due: str, on: str, cfg: dict[str, Any]) -> str | None:
+    """What the resident's page says beside a row now: `before` inside the "remind before" days, `due_today`, `late` (a state)."""
+    if shown == "late":
+        return "late"
+    if shown != "unpaid":
+        return None
+    days = (_date(due) - _date(on)).days
+    if days == 0:
+        return "due_today" if cfg["on_day"] else None
+    return "before" if 0 < days <= cfg["before"] else None
+
+
+def payments_on(conn: Any, building_id: str, doc: dict[str, Any] | None = None) -> bool:
+    """The payments tab of the building (setting `payments.enabled`, per building)."""
+    return bool(sd.effective(conn, "payments.enabled", building_id, doc=doc))
+
+
+def paid_mark(conn: Any, doc: dict[str, Any] | None = None) -> str:
+    return str(sd.effective(conn, "payments.paid_mark", None, doc=doc))
+
+
+# ---------------------------------------------------------------- the audience of a demand
+
+def _ids(raw: Any, field: str) -> list[str]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or len(raw) > AUDIENCE_MAX or not all(isinstance(x, str) and 0 < len(x) <= 64 for x in raw):
+        raise FieldInvalid(field, "invalid")
+    return sorted(set(raw))
+
+
+def clean_audience(conn: Any, building_id: str, raw: Any) -> dict[str, list[str]]:
+    """The audience rule of one building: `units` (exactly those), else `floors` (default: every floor) x `kinds` (default: apartments,
+    shops and offices). Every floor and unit must be live in the building; an audience with no unit is refused."""
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict) or set(raw) - {"floors", "units", "kinds"}:
+        raise FieldInvalid("audience", "invalid")
+    rule = {k: v for k, v in (("floors", _ids(raw.get("floors"), "audience.floors")), ("units", _ids(raw.get("units"), "audience.units")),
+                              ("kinds", _ids(raw.get("kinds"), "audience.kinds"))) if v}
+    if set(rule.get("kinds", ())) - set(UNIT_KINDS):
+        raise FieldInvalid("audience.kinds", "choice")
+    if rule.get("floors"):
+        marks = ",".join("?" * len(rule["floors"]))
+        n = conn.execute(f"SELECT COUNT(*) FROM floors WHERE building_id = ? AND deleted_at IS NULL AND id IN ({marks})",
+                         (building_id, *rule["floors"])).fetchone()[0]
+        if n != len(rule["floors"]):
+            raise FieldInvalid("audience.floors", "not_in_building")
+    if rule.get("units"):
+        marks = ",".join("?" * len(rule["units"]))
+        n = conn.execute(f"SELECT COUNT(*) FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? AND u.deleted_at IS NULL "
+                         f"AND f.deleted_at IS NULL AND u.id IN ({marks})", (building_id, *rule["units"])).fetchone()[0]
+        if n != len(rule["units"]):
+            raise FieldInvalid("audience.units", "not_in_building")
+    if not audience_units(conn, building_id, rule):
+        raise FieldInvalid("audience", "empty")
+    return rule
+
+
+def audience_units(conn: Any, building_id: str, rule: dict[str, Any]) -> list[str]:
+    """The live units of the rule now, from the roof down."""
+    sql = ("SELECT u.id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? AND u.deleted_at IS NULL "
+           "AND f.deleted_at IS NULL")
+    args: list[Any] = [building_id]
+    if rule.get("units"):
+        sql += f" AND u.id IN ({','.join('?' * len(rule['units']))})"
+        args += rule["units"]
+    else:
+        if rule.get("floors"):
+            sql += f" AND u.floor_id IN ({','.join('?' * len(rule['floors']))})"
+            args += rule["floors"]
+        kinds = rule.get("kinds") or DEFAULT_KINDS
+        sql += f" AND u.kind IN ({','.join('?' * len(kinds))})"
+        args += list(kinds)
+    sql += " ORDER BY f.level DESC, f.sort_order, u.sort_order, u.label"
+    return [r[0] for r in conn.execute(sql, args).fetchall()]
+
+
+# ---------------------------------------------------------------- periods
+
+def open_period(conn: Any, charge: dict[str, Any], due: str, stamp: str) -> int:
+    """One row per unit of the demand's audience for the period of `due` (idempotent); the number of rows written."""
+    rule = json.loads(charge["audience_json"] or "{}")
+    n = 0
+    for unit_id in audience_units(conn, charge["building_id"], rule):
+        cur = conn.execute("INSERT OR IGNORE INTO tenant_charge_units(id, charge_id, unit_id, period, due_date, created_at, updated_at) "
+                           "VALUES (?, ?, ?, ?, ?, ?, ?)", (new_id(), charge["id"], unit_id, period_of(due), due, stamp, stamp))
+        n += cur.rowcount
+    return n
+
+
+def missing_periods(conn: Any, on: str, charge_id: str | None = None) -> list[tuple[dict[str, Any], int, str]]:
+    """The periods of open monthly demands that should be open on day `on` and are not: (demand, period index, due date)."""
+    sql = ("SELECT * FROM tenant_charges WHERE state = 'open' AND recurrence = 'monthly'" + (" AND id = ?" if charge_id else ""))
+    out: list[tuple[dict[str, Any], int, str]] = []
+    horizon = (_date(on) + dt.timedelta(days=OPEN_AHEAD_DAYS)).isoformat()
+    for row in conn.execute(sql, (charge_id,) if charge_id else ()).fetchall():
+        charge = dict(row)
+        first = int(charge["opened_periods"])
+        for k in range(first, first + BACKFILL_MAX):
+            due = add_months(charge["due_date"], k)
+            if due > horizon:
+                break
+            out.append((charge, k, due))
+    return out
+
+
+def ensure_periods(conn: Any, on: str, charge_id: str | None = None) -> int:
+    """Open the missing periods (write connection); the number of periods opened. Idempotent."""
+    stamp = now_iso()
+    opened = 0
+    for charge, k, due in missing_periods(conn, on, charge_id):
+        open_period(conn, charge, due, stamp)
+        conn.execute("UPDATE tenant_charges SET opened_periods = ? WHERE id = ? AND opened_periods = ?", (k + 1, charge["id"], k))
+        opened += 1
+    return opened
+
+
+# ---------------------------------------------------------------- the resident's rows and "I paid"
+
+_ROW_SQL = ("SELECT cu.*, c.title, c.amount_minor, c.currency, c.payee, c.pay_link, c.building_id, c.state AS charge_state, "
+            "u.label AS unit_label, b.name AS building_name FROM tenant_charge_units cu JOIN tenant_charges c ON c.id = cu.charge_id "
+            "JOIN tenant_units u ON u.id = cu.unit_id JOIN buildings b ON b.id = c.building_id")
+
+
+def _resident_units(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any]) -> dict[str, dict[str, Any]] | None:
+    """{unit id: the session's card in it} over the buildings whose payments tab is on; None when no building is left."""
+    on_buildings = {c["building_id"] for c in cards if payments_on(conn, c["building_id"], doc)}
+    if not on_buildings:
+        return None
+    units: dict[str, dict[str, Any]] = {}
+    for c in cards:
+        if c["building_id"] in on_buildings:
+            units.setdefault(c["unit_id"], c)
+    return units
+
+
+def resident_rows(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """The rows of the open demands of the session's apartments (buildings with the tab on); None = the tab does not exist for them."""
+    units = _resident_units(conn, cards, doc)
+    if units is None:
+        return None
+    if not units:
+        return []
+    marks = ",".join("?" * len(units))
+    return [dict(r) for r in conn.execute(f"{_ROW_SQL} WHERE cu.unit_id IN ({marks}) AND c.state = 'open' ORDER BY cu.due_date DESC, c.title, cu.id "
+                                          f"LIMIT {RESIDENT_ROWS_MAX}", tuple(units)).fetchall()]
+
+
+def resident_view(row: dict[str, Any], on: str, cfg: dict[str, Any], mode: str) -> dict[str, Any]:
+    """One row as the resident sees it: the apartment's state - never who reported, never the treasurer's means or reference."""
+    shown = shown_state(row["state"], row["due_date"], on)
+    return {"id": row["id"], "title": row["title"], "amount_minor": int(row["amount_minor"]), "currency": row["currency"], "due_date": row["due_date"],
+            "period": row["period"], "state": shown, "notice": notice(shown, row["due_date"], on, cfg), "unit": row["unit_label"],
+            "building": row["building_name"], "payee": row["payee"], "pay_link": row["pay_link"],
+            "can_report": mode != "treasurer_only" and shown in ("unpaid", "late")}
+
+
+def resident_order(views: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What needs the resident first (unpaid / late, the nearest due date first), then the rest (the newest first)."""
+    todo = sorted((v for v in views if v["state"] in ("unpaid", "late")), key=lambda v: (v["due_date"], v["title"]))
+    rest = [v for v in views if v["state"] not in ("unpaid", "late")]
+    return todo + rest
+
+
+def report_effect(mode: str, stored: str) -> str | None:
+    """The new stored state after "I paid", or None when nothing changes (already reported, paid or exempt)."""
+    if stored != "unpaid":
+        return None
+    return "paid" if mode == "report_enough" else "reported"
+
+
+def record_report(conn: Any, row: dict[str, Any], card: dict[str, Any], actor: activity.Actor, means: str | None, mode: str) -> dict[str, Any]:
+    """"I paid" for one row by one of the session's cards (write connection). Returns the row as it is now."""
+    new = report_effect(mode, row["state"])
+    if new is None:
+        return row
+    stamp = now_iso()
+    paid = new == "paid"
+    cur = conn.execute("UPDATE tenant_charge_units SET state = ?, paid_via = ?, means = ?, reported_at = ?, updated_at = ?, revision = revision + 1 "
+                       "WHERE id = ? AND state = 'unpaid'", (new, "report" if paid else None, means if paid else None, stamp, stamp, row["id"]))
+    if cur.rowcount != 1:
+        return row
+    conn.execute("INSERT INTO tenant_payment_reports(id, charge_unit_id, card_id, means, reported_at) VALUES (?, ?, ?, ?, ?)",
+                 (new_id(), row["id"], card["id"], means, stamp))
+    activity.record(conn, action="payment.reported", actor=actor, card_id=card["id"], unit_id=row["unit_id"], building_id=row["building_id"],
+                    detail={"charge": row["charge_id"], "period": row["period"], "to": new, **({"means": means} if means else {})})
+    return {**row, "state": new, "paid_via": "report" if paid else None, "reported_at": stamp}
+
+
+# ---------------------------------------------------------------- the gate routes
+
+router = APIRouter()
+router.gate_rules = {("POST", "/api/charges/{row_id}/report"): {"kind": "write", "body": "json", "max_body": 1024}}  # type: ignore[attr-defined]
+
+
+def _json(status: int, obj: Any, headers: dict[str, str] | None = None) -> Response:
+    return Response(json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), status_code=status, media_type="application/json",
+                    headers=headers)
+
+
+def _body(request: Request, allowed: set[str]) -> dict[str, Any]:
+    raw: bytes = request.scope["gate"].body
+    try:
+        obj = json.loads(raw.decode("utf-8")) if raw else {}
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise GateAnswer(422, "invalid_body") from exc
+    if not isinstance(obj, dict) or set(obj) - allowed or not _REQUEST_ID.match(str(obj.get("client_request_id") or "")):
+        raise GateAnswer(422, "invalid_body")
+    return obj
+
+
+def _answer(conn: Any, who: Any, on: str) -> Response:
+    doc = sd.read(conn)
+    rows = resident_rows(conn, who.cards, doc)
+    if rows is None:
+        raise GateAnswer(404, "not_found")
+    mode, cfg = paid_mark(conn, doc), remind_cfg(conn, doc)
+    return _json(200, {"charges": resident_order([resident_view(r, on, cfg, mode) for r in rows]), "can_report": mode != "treasurer_only"})
+
+
+@router.get("/api/charges")
+def my_charges(request: Request) -> Response:
+    """My apartments' rows of the open demands (the session decides whose); the newest periods open on the way when they are due."""
+    fam = request.app.state.family
+    with fam.db.connection(mode="read", label="tenants.gate.payments") as conn:
+        who = resident(request, conn)
+        on = today(conn)
+        if not missing_periods(conn, on):
+            return _answer(conn, who, on)
+    with fam.db.connection(label="tenants.gate.payments.periods") as conn:
+        ensure_periods(conn, on)
+        return _answer(conn, who, on)
+
+
+@router.post("/api/charges/{row_id}/report")
+def report_paid(request: Request, row_id: str) -> Response:
+    """"I paid" for one of my apartment's rows (once per client request id)."""
+    fam = request.app.state.family
+    obj = _body(request, {"client_request_id", "means"})
+    means = obj.get("means")
+    if means is not None and means not in MEANS:
+        raise GateAnswer(422, "invalid", fields=["means"])
+    with fam.db.connection(label="tenants.gate.payments.report") as conn:
+        who = resident(request, conn)
+        on = today(conn)
+        doc = sd.read(conn)
+
+        def do() -> tuple[int, dict[str, Any]]:
+            units = _resident_units(conn, who.cards, doc) or {}
+            row = conn.execute(f"{_ROW_SQL} WHERE cu.id = ? AND c.state = 'open'", (row_id,)).fetchone()
+            if row is None or row["unit_id"] not in units:
+                raise GateAnswer(404, "not_found")  # another apartment's row is not found, exactly like no row (T10)
+            mode = paid_mark(conn, doc)
+            if mode == "treasurer_only":
+                raise GateAnswer(409, "report_off")
+            now = record_report(conn, dict(row), units[row["unit_id"]], who.actor(), means, mode)
+            return 200, {"charge": resident_view(now, on, remind_cfg(conn, doc), mode)}
+
+        return write_once(request, f"payments.report:{row_id}", obj, conn, who, do)
