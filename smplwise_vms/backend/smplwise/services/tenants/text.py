@@ -19,6 +19,10 @@ TEXTS: dict[str, tuple[str, str]] = {
     "card_gone": ("כרטיס הדייר לא נמצא.", "The resident card was not found."),
     "unit_gone": ("הדירה לא נמצאה.", "The apartment was not found."),
     "floor_gone": ("הקומה לא נמצאה.", "The floor was not found."),
+    "gate_prefix_reserved": ("הנתיב הזה שמור למערכת. יש לבחור נתיב אחר לדף הדיירים.",
+                             "This path is reserved by the system. Choose another path for the residents' page."),
+    "gate_prefix_tickets": ("קריאות השירות כבר משתמשות בנתיב הזה. יש לבחור נתיב אחר לדף הדיירים.",
+                            "Service tickets already use this path. Choose another path for the residents' page."),
 }
 
 register("tenants", TEXTS)
