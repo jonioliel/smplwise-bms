@@ -176,9 +176,13 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     const pager = page.locator('devices-area sw-pager[data-area-pager]');
     await expect.poll(async () => (await el.isVisible()) || (await pager.isVisible()), { timeout: 30000 }).toBe(true);
     await page.waitForTimeout(300); // the region is measured a frame after the cards are drawn
-    for (let i = 0; i < 8 && !(await el.isVisible()); i++) {
-      await pager.locator('[data-pager-next]').click();
-      await page.waitForTimeout(200);
+    if (!(await el.isVisible())) {
+      // from the first page forward (the pages are measured again when a card grows, so the one holding `el` may lie behind)
+      for (let i = 0; i < 8 && (await pager.locator('[data-pager-prev]:not([disabled])').count()); i++) await pager.locator('[data-pager-prev]').click();
+      for (let i = 0; i < 8 && !(await el.isVisible()) && (await pager.locator('[data-pager-next]:not([disabled])').count()); i++) {
+        await pager.locator('[data-pager-next]').click();
+        await page.waitForTimeout(200);
+      }
     }
     await expect(el).toBeVisible();
   }
@@ -272,12 +276,13 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
       await expect(alarm).toBeHidden();
       await expect(screen.locator('[data-floor="cr007_ground"]')).toContainText('דרוכה (חוץ)');
       await setState(request, 'alarm_control_panel.cr007_house', 'triggered', { friendly_name: 'אזעקה' });
-      await open(page, '/devices/building', 'a');
+      await page.reload(); // (a goto of the same address is only a hash change)
       await expect(alarm).toHaveAttribute('data-tone', 'err', { timeout: 30000 });
       await expect(alarm).toBeVisible();
       await setState(request, 'alarm_control_panel.cr007_house', 'armed_away', { friendly_name: 'אזעקה' });
-      await open(page, '/devices/building', 'a');
+      await page.reload();
       await expect(lobby).toBeVisible({ timeout: 30000 });
+      await expect(alarm).toBeHidden({ timeout: 30000 });
     } else {
       await expect(alarm).toBeVisible();
     }
@@ -1137,14 +1142,15 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
       // home redesign: with the quick-actions card on, the building buttons live in that card; switched off they are in the toolbar row
       await request.patch('/api/v1/settings', { data: { 'home.widgets': { quick: { on: false } } } });
       const adminScr = page.locator('devices-building');
+      await open(page, '/devices/building');
       if (testInfo.project.name === 'tablet') {
         // HOME-295 (owner answer 8): on the landscape tablet the building-wide buttons are dropped by default; the floor menus keep the action
-        await open(page, '/devices/building');
         await expect(adminScr.locator('.floors devices-bulk-menu[data-bulk-floor="cr007_annex"]')).toBeVisible({ timeout: 30000 });
         await expect(adminScr.locator('[data-bulk-building]')).toHaveCount(0);
         await keepBuildingOffOnTablet(request);
+        await page.reload(); // (a goto of the same address is only a hash change: the screen would keep the options it read)
+        await page.waitForSelector('sw-app');
       }
-      await open(page, '/devices/building');
       await expect(adminScr.locator('[data-bulk-building] sw-button[data-bulk-kind="lights_off"]')).toBeVisible({ timeout: 30000 });
       await expect(adminScr.locator('[data-bulk-building] sw-button[data-bulk-kind="all_off"]')).toBeVisible();
       await expect(adminScr.locator('.floors devices-bulk-menu[data-bulk-floor="cr007_annex"]')).toBeVisible(); // (the tiles view also has the tree's own floor menu)
@@ -1411,7 +1417,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     const power = card.locator('[data-sensor-group="power"] .tile[data-entity="sensor.cr007_power"]');
     await expect(power).toContainText('120 W');
     const moist = card.locator('[data-sensor-group="moisture"] .tile[data-entity="binary_sensor.cr007_moist"]');
-    await expect(moist).toBeVisible();
+    await showOnAreaPage(page, moist); // (the opened card is taller: on the tablet the region is paged again, NOSCROLL-1366-2437)
   });
 
   // ------------------------------------------------ CR-007 slice 6a: הגדרות › חשמל והתקנים and the two styles
