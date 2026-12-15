@@ -278,6 +278,23 @@ def test_photo_setting_off_hides_the_photo_route(g):
     assert r.status_code == 404
 
 
+def test_photo_setting_off_refuses_before_the_form_is_parsed(g, monkeypatch):
+    """The gate's review (recommendation): with photos switched off the route answers 404 before the multipart body is parsed - a
+    broken form gets the same 404, and the parser is never called."""
+    from smplwise.services.tenants import gate_inquiries as gi
+
+    p = resident(g)
+    g.put_settings(values={"inquiries.photo": False})
+    calls: list[int] = []
+    real = gi.parse_form
+    monkeypatch.setattr(gi, "parse_form", lambda *a, **k: calls.append(1) or real(*a, **k))
+    r = p["client"].post(f"/{PREFIX}/api/inquiries/photo", content=b"--x\r\nnot a form",
+                         headers={"x-gate-session": p["session"], "content-type": "multipart/form-data; boundary=x"})
+    assert r.status_code == 404 and r.json()["code"] == "not_found", r.text
+    assert upload(g, p, jpeg_with_exif()).status_code == 404
+    assert calls == []
+
+
 def test_photo_upload_is_stored_once_per_request_id(g):
     p = resident(g)
     rid = crid()
