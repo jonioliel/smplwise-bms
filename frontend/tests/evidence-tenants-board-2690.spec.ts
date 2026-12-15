@@ -38,6 +38,7 @@ async function install(page: Page, o: { on: boolean; kind?: Kind; perms: string[
   const manage = o.perms.includes('notices.manage');
   const tenantsCalls: string[] = [];
   await page.clock.setFixedTime(new Date(NOW));
+  if (o.lang === 'en') await page.addInitScript(() => { try { localStorage.setItem('sw.ui.lang', 'en'); } catch { /* about:blank has no storage */ } });
   await installGeneratorMock(page, { perms: o.perms, count: 0, modules: { tickets: false, notices: true, tenants: o.on, tenants_kind: kind } as unknown as { tickets: boolean } });
   await page.route('**/api/v1/notices**', (route) => {
     const req = route.request();
@@ -61,9 +62,11 @@ async function install(page: Page, o: { on: boolean; kind?: Kind; perms: string[
   return tenantsCalls;
 }
 
-const go = (page: Page, hash: string, lang?: 'en') => page.goto(lang ? url(hash).replace('#', '&lang=en#') : url(hash));
+const go = (page: Page, hash: string) => page.goto(url(hash));
 const entry = (page: Page, id: string) => page.locator(`sw-app [data-nav="${id}"]`).first();
 const board = (page: Page) => page.locator('sw-app devices-notices');
+// a notice's title as the reader sees it (the phone draws the list as cards and keeps the desktop table's cells hidden)
+const title = (page: Page, text: string) => board(page).getByText(text).filter({ visible: true }).first();
 const areaTabs = (page: Page) => page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]');
 const phone = () => test.info().project.name === 'mobile';
 
@@ -84,7 +87,7 @@ test.describe('Tenant Relations: the notice board tab', () => {
   test('module off: the board keeps its own entry, address and screen, and nothing of the module is asked for', async ({ page }) => {
     const calls = await install(page, { on: false, perms: MANAGER });
     await go(page, '/devices/notices');
-    await expect(board(page).getByText('ניקיון חדר המדרגות ביום ראשון').first()).toBeVisible();
+    await expect(title(page, 'ניקיון חדר המדרגות ביום ראשון')).toBeVisible();
     await expect(board(page).locator('[data-compose]')).toBeVisible();
     await expect(page).toHaveURL(/#\/devices\/notices$/);
     await expect(page.locator('sw-app [data-nav="tenants"]')).toHaveCount(0);
@@ -107,7 +110,7 @@ test.describe('Tenant Relations: the notice board tab', () => {
     await install(page, { on: false, perms: MANAGER });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await go(page, '/devices/notices');
-    await expect(board(page).getByText('ניקיון חדר המדרגות ביום ראשון').first()).toBeVisible();
+    await expect(title(page, 'ניקיון חדר המדרגות ביום ראשון')).toBeVisible();
     await settle(page);
     await page.mouse.move(0, 0);
     await expect(page).toHaveScreenshot(file, { animations: 'disabled', maxDiffPixelRatio: 0.002 });
@@ -117,7 +120,7 @@ test.describe('Tenant Relations: the notice board tab', () => {
     await install(page, { on: true, perms: [...MANAGER, 'tenants.view'] });
     await go(page, '/devices/notices');
     await expect(page).toHaveURL(/#\/tenants\/board$/);
-    await expect(board(page).getByText('ניקיון חדר המדרגות ביום ראשון').first()).toBeVisible();
+    await expect(title(page, 'ניקיון חדר המדרגות ביום ראשון')).toBeVisible();
     await expect(board(page).locator('[data-compose]')).toBeVisible();
     await expect(page.locator('sw-app [data-nav="notices"]')).toHaveCount(0);
     await expect(entry(page, 'tenants')).toHaveAttribute('aria-current', 'page');
@@ -130,7 +133,7 @@ test.describe('Tenant Relations: the notice board tab', () => {
     await shot(page, 'on-board-tab');
     // the residents tab and back to the board through the tab row
     await go(page, '/tenants/residents');
-    await expect(page.locator('sw-app tenants-index')).toBeVisible();
+    await expect(page.locator('sw-app tenants-index')).toBeVisible({ timeout: 15_000 }); // its lazy chunk loads on the first visit
     if (!phone()) {
       await areaTabs(page).filter({ hasText: 'לוח הודעות' }).click();
       await expect(page).toHaveURL(/#\/tenants\/board$/);
@@ -143,7 +146,7 @@ test.describe('Tenant Relations: the notice board tab', () => {
     await go(page, '/tenants');
     await expect(page).toHaveURL(/#\/tenants\/board$/);
     await expect(entry(page, 'tenants')).toHaveAttribute('href', '#/tenants/board');
-    await expect(board(page).getByText('בדיקת גלאי עשן בקומה 3').first()).toBeVisible();
+    await expect(title(page, 'בדיקת גלאי עשן בקומה 3')).toBeVisible();
     await expect(board(page).locator('[data-compose]')).toHaveCount(0); // a reader, as before
     if (!phone()) await expect(page.locator('sw-app sw-tabs[data-area-tabs]')).toHaveCount(0); // one tab: no tab row - the board page as today
     await go(page, '/tenants/residents'); // not his: the first tab he is offered
@@ -158,7 +161,7 @@ test.describe('Tenant Relations: the notice board tab', () => {
     await go(page, '/devices/notices');
     await expect(page).toHaveURL(/#\/tenants\/board$/);
     await board(page).locator('[data-compose]').first().click();
-    await expect(board(page).locator('[data-compose-dialog]')).toBeVisible();
+    await expect(board(page).locator('[data-compose-dialog] #nt-title')).toBeVisible(); // the compose dialog, its title field
   });
 
   test('the site kind: a commercial site names the category "פרסום" and its residents businesses', async ({ page }) => {
@@ -181,8 +184,8 @@ test.describe('Tenant Relations: the notice board tab', () => {
   });
 
   test('the site kind in English: Publishing, Businesses, Notice board', async ({ page }) => {
-    await install(page, { on: true, kind: 'commercial', perms: [...MANAGER, 'tenants.view'] });
-    await go(page, '/tenants/board', 'en');
+    await install(page, { on: true, kind: 'commercial', perms: [...MANAGER, 'tenants.view'], lang: 'en' });
+    await go(page, '/tenants/board');
     await expect(board(page)).toBeVisible();
     await expect(entry(page, 'tenants')).toHaveAttribute('aria-label', 'Publishing');
     if (!phone()) await expect(areaTabs(page)).toHaveText(['Businesses', 'Notice board']);
