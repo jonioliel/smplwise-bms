@@ -1,37 +1,28 @@
 # ALARM-STATS-2670 - the operator's alarm procedure, stage 2: which detector needs a look, response times, and the queue of open alarms
 
-Branch `pilot/ALARM-STATS-2670` from `origin/release/2641-all` (`b7f874d92`), worktree `C:\cloude\wt-alarmproc-2660`. Target: a January
-version (the 2.68 section of `versions_plan_2026-12-14_HE.md`), not 2.64.1. No migration (0240 stays free). Source: idea 4 of the ideas
-page of 12.12, stage 2; the owner saw the recommendation and did not object, which by his rule means yes. Stage 1 is
-`docs/changes/ALARM-PROCEDURE-2660.md`.
+Branch `pilot/ALARM-STATS-2670` from `origin/release/2641-all` (`b7f874d92`), `origin/main` (v2.64.1) merged in on 15.12; worktree
+`C:\cloude\wt-alarmproc-2660`. Target: 2.67 (with SUPPORT-WINDOW and SHIFT-AUTO). No migration: 0240 is reserved for this row and stays
+unused (0241 SUPPORT-WINDOW, 0242 SHIFT-AUTO, 0243 EVIDENCE-LINK; next free 0244). Source: idea 4 of the ideas page of 12.12, stage 2;
+the owner saw the recommendation and did not object, which by his rule means yes. Stage 1 is `docs/changes/ALARM-PROCEDURE-2660.md`.
 
 ## State and next step
 
-Stopped on 14.12 at about 23:35 because the account's quota ran out, not because the work is finished. **Not ready to merge**: the screen
-part has not had a green run.
+**15.12, second agent: mergeable.** Last code commit `9a5d2c5e5` on `pilot/ALARM-STATS-2670`; this note and the pictures are the
+commit after it. Every check of the row is green at its last commit (section 5); the only red seen in the page's older specs is a known
+flake of an older row (section 5, item 12), which passed 15 of 15 alone.
 
-| Stage | State |
-|---|---|
-| 1. Server: the statistics and the queue, with tests | DONE, tests green |
-| 2. The queue on the incidents page | written; works in the first browser run, the fitting fixes after it have NOT run |
-| 3. The statistics screen | written; works in the first browser run, the fitting fixes after it have NOT run |
+Done on 15.12: `origin/main` (v2.64.1) merged (no conflict); every failure of the reruns fixed at its root (section 5, "What was red",
+1-14); the changed stage 1 assertion reviewed - the new expectation is right and hid no regression, and the rest of stage 1's list
+contract is now pinned (end of section 5); the screens' remaining work in section 2b (pages measured and given back, the page bound, the
+phone's statistics, the demo queue as a demo store); the pixel baselines of the page refreshed (only the 8 `incidents-*` of
+`pixel-audit30g-video`: the demo list opens on the queue); the pictures of the new screens in `docs/evidence/alarm-stats-2670/`.
 
-**Next command** (on the Linux runner; worktree `~/work/ALARM-STATS-2670`, output `~/work/ALARM-STATS-2670-out/`, job script `~/work/als_job.sh`):
-
-    cd ~/work/ALARM-STATS-2670 && git fetch -q origin pilot/ALARM-STATS-2670 && git checkout -qf --detach FETCH_HEAD
-    bash ~/work/slotb.sh bash ~/work/als_job.sh tsc build static budget unit:tests/unit-alarm-stats-2670.spec.ts \
-      pw:q:layout-alarm-queue-2670,layout-alarm-stats-2670:desktop,tablet,mobile
-
-The same job without `budget` and on desktop alone was queued at 23:32 for the code of `6f6aedb29`; if it ran, its result is in `log.txt` there.
-
-Then, in this order:
-1. Fix what that run finds. Look at 375x667 and at the longest names first: those failed in the first run.
-2. Run the older specs of the page: `layout-incidents`, `layout-alarm-procedure-worst-2660`, `evidence-alarm-procedure-2660`,
-   `evidence-incidents`, `evidence-incidents-entry`, `evidence-audit30g-video`, `unit-alarm-procedure-2660`, `unit-incidents-nav`.
-3. Refresh the pixel baselines `incidents-*` of `pixel-audit30g-video` on the runner: the demo's list page opens on the queue now.
-4. Commit the pictures the two layout specs write to `docs/evidence/alarm-stats-2670/`.
-5. Merge `origin/main` (2.64.1), regenerate `contracts/API_INVENTORY.md`, run the server suites of section 5 again.
-6. Remove the runner worktree: first `rm ~/work/ALARM-STATS-2670/frontend/node_modules` (a link), then `git worktree remove`.
+Next: the lead merges the row into the 2.67 train (no migration; 0240 stays unused) and adds the registry lines of section 6. Open
+questions 6 and 7 of section 4 (the recommendation is built / proposed). Not run here: a device, Home Assistant, the full backend suite
+(the touched files and their neighbours were run), the full browser suite and a release gate (the page's own and older specs were run on
+the three projects). Last runs of the wider sets: the full unit lane at `33cfb06ad` (green); the page's older specs and the pixel
+compare at `d7711c86f` (green but the flake). After `d7711c86f` only the statistics view changed (its page bound, its phone headers), which
+neither the older specs nor the pixel baselines show; the row's unit spec and the two layout specs ran at `9a5d2c5e5`.
 
 ## 1. What it is for
 
@@ -92,11 +83,49 @@ incident is back to waiting. `limit` cuts only the closed ones, so the longest-w
 
 No new permission, no new setting, no migration, no write route.
 
+## 2b. The screens (`#/investigate/incidents`)
+
+While the alarm procedure is on, the list page has three views in its panel head (`?view=queue|closed|stats`; none = the queue while
+something is open, else the closed ones). With the procedure off the page is the list it was.
+
+- **The queue** (`incidents/incident-queue.ts`): the type in the colour of its urgency, the incident and its place, its state (waiting for
+  a response / seen, nobody handles it / handled), for how long, and the handler ("(me)", "not available", or nobody). A press opens the
+  incident; taking it, handing it over and closing it stay on its page. The line under the title counts the open ones, those without a
+  handler and those nobody responded to. A phone shows cards.
+- **The closed ones**: the list's own table (cards on a phone), by pages.
+- **The statistics** (`incidents/incident-stats.ts`): the period (7 / 30 / 90 days or a range of local days) and a place; one line that
+  says which detector to look at and why (or that there is not enough to say); five figures; one table at a time - by detector, by place,
+  over time, by operator (only when the server sent the operators); the foot says since when there is data and what makes the numbers
+  partial. What was not measured says so; it is never a 0.
+- **Pages, never a scroll, measured** (`incidents/row-fit.ts`, 15.12): the rows of a page are first bounded by the window's height (what a
+  screen that high can hold at most), then
+  the panel is measured after every layout and rows are taken away while it overflows (never below one, never a cut row, the first row of
+  the page stays on it). The queue, the closed list and the statistics' table use it. Root cause it fixes: the guess cannot know a touch
+  screen's taller rows and buttons, nor how many lines the advice, the figures and the foot wrap to. A measure taken before the layout
+  settled (a font, a table's second pass) can take too much, and a layout that settles later changes nothing the host renders from: so the
+  box and the rows on screen are watched (ResizeObserver) and measured again when one changes its size, and a full page whose free height
+  holds more rows gets back what the measure took - once (a page that overflows after that keeps its rows until the next reset), never
+  more than the first guess. The box carries what was taken as `data-fit-cut` (the layout specs read it).
+- **The demo** (no backend): with the procedure on, the demo list opens on a queue of five incidents; its invented rows are a demo store,
+  `api/incidents-demo.ts`, loaded on demand as the other api demo stores (so the shipped bundle's Hebrew lints count none of them).
+- **The phone's statistics** (15.12): the queue's line under the title and the header's buttons step out (the queue tab still shows the
+  count), the advice cuts the detector's name at 44vw, the two typical times take the table's short words ("To response" / "To closing"),
+  the foot says since when there is data and the partial-period warnings in short words (the whole sentence in the title), without the
+  classes line; the table over time shows its days without the year (the cell's title has them whole). Desktop and tablet are unchanged.
+
 ## 3. Files
 
 Server: `services/incident_stats.py`, `services/incident_queue.py`, `routers/incident_stats.py`, `wire/incident_stats.py` (new);
 `services/incidents.py`, `routers/incidents.py`, `routers/__init__.py`; `scripts/gen_wire_types.py`, `contracts/API_INVENTORY.md`,
-`frontend/src/api/generated/wire-incident-stats.ts` (generated). Tests: `tests/test_alarm_stats_2670.py`.
+`frontend/src/api/generated/wire-incident-stats.ts` (generated). Tests: `tests/test_alarm_stats_2670.py`; one assertion of
+`tests/test_alarm_procedure_2660.py` (section 5).
+
+Screens: `incidents/incident-queue.ts`, `incidents/incident-stats.ts`, `incidents/row-fit.ts`, `api/incident-stats.ts`,
+`api/incident-stats-demo.ts`, `api/incidents-demo.ts`, `i18n/incident-stats.ts` (new, with `i18n/lang/en/i18n/incident-stats.ts`); `screens/investigate-incidents.ts`,
+`api/incidents.ts`, `i18n/incidents.ts`, `i18n/lang/en/i18n/incidents.ts`, `i18n/lang/en.ts`, `shell/sw-app.ts`. Specs:
+`unit-alarm-stats-2670`, `layout-alarm-queue-2670`, `layout-alarm-stats-2670`, `alarm-stats-mocks.ts` (new); `evidence-audit30g-video`
+(the badges are looked for in the queue's element too); the 8 `incidents-*` baselines of `pixel-audit30g-video`; the pictures of the two
+layout specs in `docs/evidence/alarm-stats-2670/` (48: 7 sizes, Hebrew and English, the worst case, every table).
 
 ## 4. Open questions (the recommendation is built)
 
@@ -109,31 +138,133 @@ Server: `services/incident_stats.py`, `services/incident_queue.py`, `routers/inc
    Recommended and built.
 5. **An alarm that joined an open incident** (within the merge window) counts once, for the detector that came first. Recommended and
    built; counting every trigger would need a new table.
+6. **The statistics on a phone** (15.12): to keep at least one table row on a 375x667 screen without scrolling, the phone drops the line
+   under the title, the header's buttons and the foot's classes line, and says the partial-period warnings in short words (the whole
+   sentence in their title). Recommended and built. Alternative: keep them all and let the table start on the next page (a page with no
+   row).
+7. **The setting "long lists: scroll"** (`ui.long_lists`, PAGING-SETTING-2439) is not read by this page - not by the closed list of stage
+   1 and not by the new queue and statistics: they always use pages. Recommended: a small follow-up row that reads it through
+   `api/long-lists.ts` for the three lists of the page (and for the incident checklist). Not built here.
 
 ## 5. Checks
 
-| Check | Result |
-|---|---|
-| `tests/test_alarm_stats_2670.py` (new), PC | 40 passed |
-| `test_alarm_procedure_2660`, `test_liveevent_100`, `test_default_names_i18n_2490`, `test_mb_safety_2500`, `test_routers_table_2440`, `test_wire_route_coverage_2460`, `test_wire_routers_e_2480`, `test_wire_ratchet_2480`, `test_error_envelope_step0_2500`, PC | 211 passed, 1 failed: `test_review_l2_a_deactivated_handler`. Its last assertion is replaced (below) and that test passes; the whole set was not run again |
-| `test_shift_handover_2640`, PC | passed |
-| `test_monthly_report_email_2650` | NOT_RUN |
-| wire types, wire ratchet, error contract, backend texts in English, API inventory | pass |
-| request strictness ratchet | it printed its table; the pass line was not seen - run it again |
-| design ratchet, PC, final code | no count above the baseline |
-| `tsc`, `vite build`, runner, first version of the screens (`512bd7f35`) | pass |
-| unit specs, runner, `512bd7f35` | 31 passed, 1 failed: the English words of the statistics were missing from the language pack index (fixed in `6f6aedb29`, not run again) |
-| `layout-alarm-queue-2670` + `layout-alarm-stats-2670`, runner, desktop project, `512bd7f35` | 21 passed, 17 failed: 1 a wrong assertion (a zero inside a date), 16 the fitting of long names and of 375x667 (changed in `6f6aedb29`, not run again) |
-| the same two specs on the tablet and phone projects | NOT_RUN |
-| eslint, lazy tags, unused exports, entry budget | NOT_RUN |
-| the page's older specs, the pixel baselines | NOT_RUN |
-| the full unit run, a device, Home Assistant | NOT_RUN |
+Real results only. "Runner" = the row's own worktree `~/work/ALARM-STATS-2670`, each job inside `~/work/slotb.sh`, `--workers=2` for
+the browser and the projects desktop 1440x900, tablet 1024x768, mobile Pixel 7 (390x844, touch).
 
-**A stage 1 assertion was changed on purpose.** `test_review_l2_a_deactivated_handler` held that the list does not check whether a handler
-can still handle the incident (one query less per row). The queue has to: otherwise an alarm whose handler was deactivated looks handled.
-It is now checked once per person and floor, not once per row.
+| Check | Where, commit | Result |
+|---|---|---|
+| `tests/test_alarm_stats_2670.py` (new) | PC, first agent | 40 passed |
+| 15 backend files: `test_alarm_stats_2670`, `test_alarm_procedure_2660`, `test_liveevent_100`, `test_default_names_i18n_2490`, `test_mb_safety_2500`, `test_routers_table_2440`, `test_wire_route_coverage_2460`, `test_wire_routers_e_2480`, `test_wire_ratchet_2480`, `test_error_envelope_step0_2500`, `test_shift_handover_2640`, `test_monthly_report_email_2650`, `test_janitor`, `test_mfa_stepup_gates_2490`, `test_audited_refusals_sa2_04` | PC, `8e0d770c5` (after the merge, with the pinned off-path) | rc 0; 378 tests by the progress dots: 377 passed, 1 skipped (the summary line was not printed) |
+| `test_review_l2_a_deactivated_handler` alone, after the change | PC | passed |
+| wire types `--check`, wire ratchet (892 = baseline), error contract (0 legacy 422), backend texts in English (0 without English), API inventory (2047 routes, no diff), request strictness ratchet `--check` (holds, 144) | PC, after the merge | all pass |
+| rerun of `6f6aedb29` (first agent's last commit): tsc, build, lazy tags, eslint, unused exports, design ratchet, spec lint, unit (3 files) | runner, desktop only | all rc 0; unit 5 passed |
+| the same rerun: `layout-alarm-queue-2670` + `layout-alarm-stats-2670` | runner, desktop | 33 passed, **5 failed** (section "What was red", 1-4) |
+| tsc, build, static, budget, unit (3 files) | runner, `8e0d770c5` | all rc 0; unit 22 passed; entry 2227.6 KB raw / 649.3 KB gzip |
+| the two layout specs, three projects | runner, `8e0d770c5` | 101 passed, **13 failed** (5-7) |
+| the page's older specs: `layout-incidents`, `layout-alarm-procedure-worst-2660`, `evidence-alarm-procedure-2660`, `evidence-incidents`, `evidence-incidents-entry`, `evidence-audit30g-video`, three projects | runner, `8e0d770c5` | 288 passed, **6 failed** (8) |
+| `evidence-audit30g-video` with its fix | runner, three projects | 66 passed |
+| `pixel-audit30g-video` `--grep=live.event.list`, desktop + mobile | runner, `8e0d770c5` | 8 failed, as expected: the demo list opens on the queue (baselines refreshed below) |
+| tsc | PC, `1ddd237d8` | **2 errors** (9); fixed in `7d240238c`, tsc 0 |
+| the two layout specs, desktop + mobile | PC, `7d240238c` | 76 passed |
+| tsc, build, lazy tags, eslint (all of `src`), unused exports, design ratchet, spec lint, entry budget | runner, `7d240238c` | all rc 0; entry 2227.6 KB raw / 649.3 KB gzip |
+| the full unit lane | runner, `7d240238c` | 6654 passed, 34 skipped, **3 failed** (10) |
+| the two layout specs, three projects | runner, `7d240238c` | 114 passed |
+| the page's older specs (the six above), three projects | runner, `7d240238c` | 294 passed |
+| tsc, build, lazy tags, eslint, unused exports, design ratchet, spec lint, entry budget | runner, `33cfb06ad` | all rc 0; entry 2227.6 KB raw / 649.3 KB gzip |
+| the full unit lane | runner, `33cfb06ad` | 6657 passed, 34 skipped, 0 failed |
+| tsc; the five unit specs of (10) and the row's (`unit-empty-state-icons`, `unit-i18n-api-2442`, `unit-i18n-en-ratchet-2490`, `unit-mocks-lazy`, `unit-alarm-stats-2670`); eslint of the touched files | PC, `33cfb06ad` | tsc 0; 50 passed; eslint 0 |
+| English ratchet report (`scripts/i18n_missing_keys.mjs --json`) | PC, `33cfb06ad` | kept on purpose 876 = the ratchet's 876; hard-coded 0 |
+| eslint of the touched source files | PC, `3f8daaadf` | 0 problems |
+| the two layout specs, three projects | runner, `33cfb06ad` | 114 passed |
+| the page's older specs (the six above), three projects | runner, `33cfb06ad` | 292 passed, **2 failed** (12) |
+| `pixel-audit30g-video` `--grep=live.event.list --update-snapshots`, desktop + mobile | runner, `33cfb06ad` | 8 baselines written (`incidents-*`, the only ones changed) |
+| `pixel-audit30g-video`, the whole spec, compare | runner, `33cfb06ad` | 16 passed |
+| tsc, build, lazy tags, eslint, unused exports, design ratchet, spec lint, entry budget | runner, `d7711c86f` | all rc 0; entry 2227.6 KB raw / 649.3 KB gzip |
+| unit: the row's spec and the four of (10) (beside a WisKey acceptance run on the runner, so not the full lane) | runner, `d7711c86f` | 50 passed |
+| the two layout specs with the room check, three projects | runner, `d7711c86f` | 114 passed |
+| the page's older specs (the six above), three projects | runner, `d7711c86f` | 293 passed, **1 failed**: the same flake (12), [tablet] only |
+| `layout-alarm-procedure-worst-2660` default en 390x844, `--repeat-each=5`, three projects | runner, `d7711c86f` | 15 passed |
+| `pixel-audit30g-video`, the whole spec, compare with the committed baselines | runner, `d7711c86f` | 16 passed |
+| tsc, build, lazy tags, eslint, unused exports, design ratchet, spec lint, entry budget; unit `unit-alarm-stats-2670` | runner, `ddcbb0935` | all rc 0; 5 passed |
+| the two layout specs, three projects | runner, `ddcbb0935` | 111 passed, **3 failed** (14) |
+| the same, runner, `3010b874d` (the operator's name cut at 30vw) | runner, `3010b874d` | static all rc 0; unit 5 passed; layout 111 passed, **3 failed**: the same case, 2 px (14) |
+| tsc, build, lazy tags, eslint, unused exports, design ratchet, spec lint, entry budget; unit `unit-alarm-stats-2670` | runner, `9a5d2c5e5` (the last code commit) | all rc 0; entry 2227.6 KB raw / 649.3 KB gzip; 5 passed |
+| the two layout specs with the room check, three projects | runner, `9a5d2c5e5` | **114 passed** |
+| a device, Home Assistant, the lab | - | NOT_RUN (nothing here touches them) |
+| the full backend suite, the full browser suite, a release gate | - | NOT_RUN (not this row's to start; the touched files and the page's specs were run) |
+
+### What was red, and why (root cause first)
+
+1. **The closed list on a phone in English overflowed sideways (47 / 62 px).** The cards' grid had an `auto` column, which grows to the
+   longest unbreakable line of a card; then the card's own grid grew from its title and badge the same way. Both grids now say
+   `minmax(0, 1fr)`, so the text is cut with an ellipsis instead.
+2. **The statistics at 768x1024 in English, the longest names: the detectors table 8 px too wide.** The tablet's name cut (30vw) left no
+   room for the English column titles; it is 26vw now.
+3. **The statistics at 375x667 in English, the table over time: 7 px too wide.** A full date with the year did not fit a phone's column;
+   the phone shows the day and month (the cell's title keeps the whole date).
+4. **The statistics at 375x667 in Hebrew, the longest names: the panel scrolled by 2 px.** The rows of a page were only guessed from the
+   window's height.
+5. **The statistics at 375x667 overflowed (English 26 px, phone project 52 px; Hebrew with a range 4 / 40 px) - not even one row fitted.**
+   Measured: the line under the title wrapped to two lines in English, the advice to three, the five figures to three and the foot to six.
+6. **The queue on the phone project (touch) overflowed by 12-13 px at 375x667.** A touch screen's rows and buttons are 44 px tall; the
+   height-based guess cannot know that.
+7. **The closed list's sideways overflow (35 / 50 px) was still there** after the first grid fix: the inner card grid (1).
+   Fix of 4-7: the measured pages (`incidents/row-fit.ts`, section 2b) for the queue, the closed list and the statistics' table, and the
+   phone's statistics give their room to the table (section 2b).
+8. **`evidence-audit30g-video` "finding 12 / 6" on the list (6 failures): it found no badges.** The demo's list opens on the queue now, and
+   the queue draws its badges inside its own element; the spec now looks there too (an older row's spec, changed only for that).
+9. **tsc: a duplicate member and a wrong key type.** A new helper `table()` in `incident-stats.ts` had the name of the existing table
+   builder (the build would have kept only one of them); the phone check read `changed.has('phone' as keyof this)`. Renamed to `tableEl()`;
+   `PropertyValues`.
+10. **The full unit lane (3 failures).** The api Hebrew lint and the English ratchet counted the demo queue's invented names inside
+    `api/incidents.ts` (29 -> 38 literals outside `tr()`, 876 -> 885 kept on purpose): they moved to `api/incidents-demo.ts`, a demo store
+    loaded on demand like the other api demo stores, and the counts are back at their baselines. The statistics' error / forbidden panel
+    binds its state, so the empty-state icon rule reads it as able to be empty and wants an icon: it names `list`, as the statistics'
+    empty state.
+11. **Found by looking at the pictures, not by a check: the statistics at 375x667 in English held 2 detector rows a page with room for 2
+    more.** First taken for a measure that ran before the layout settled (`3f8daaadf`): RowFit now watches the box and the rows and
+    measures again when one changes its size (a layout that settles later changes no property of the host, so it was never measured
+    again), and a full page gets back what a too-early measure took. That gap was real and stays closed, but it was not the cause of
+    this picture: see 13. The two layout specs now check the room (a page the measure made shorter leaves less than one row of room) and
+    wait for the page to settle.
+12. **`layout-alarm-procedure-worst-2660:134` default en 390x844, desktop and tablet projects at `33cfb06ad`, tablet at `d7711c86f`: "the checklist settles: no
+    measure triggers another" (2 attribute changes in 1.5 s).** Not this row's: the known flake E of `RELEASE-2641-ALL.md` (the cause is
+    being examined in TEXTS-FLAKES-2660). The spec runs against a mocked server, so the demo store change of that commit cannot reach it;
+    the incident page's checklist is not touched by this row; the same file passed on the three projects at `8e0d770c5` and `7d240238c`.
+    Alone, 5 repeats on each of the three projects passed (15 of 15). Both failing runs overlapped a WisKey acceptance run on the runner;
+    the runs that passed did not (the flake was "seen under load" before as well).
+13. **The pictures of `3f8daaadf` still showed the 375x667 phone with 2 detector rows and room for 4.** The cause of 11 is the
+    first guess (`statsPerPage` gave a phone below 720 px 2 rows), and a measured page never grows past its guess. Now that the view
+    measures, the guess is the upper bound a screen of that height can hold (phone 5 / 6 / 8, desktop 6 / 8 / 10) and the measure takes
+    away what does not fit; the unit spec pins the 667 px phone at 4 rows or more, and the layout specs' room check applies wherever rows
+    were taken (`ddcbb0935`).
+14. **Then: fits 375x667 en, the operators tab, the table 6 px wider than its box (three projects, `ddcbb0935`).** With the larger page
+    the third operator, "Michal Bar (inactive)", came onto the first page: at its full 34vw cut the name and the three English headers
+    need 6 px more than a 375 px phone has. It was there before, hidden on page 2 (the spec checks the first page). A first fix cut the
+    name at 30vw (`3010b874d`): 2 px were left, because the name is only ~116 px whole - the width is taken by the four headers, which
+    `sw-table` never wraps. On a phone the statistics' headers may now take two lines (`sw-table::part(head)`), and stay on one line
+    wherever they fit (Hebrew and wider screens unchanged); the name keeps its 34vw cut (`9a5d2c5e5`).
+
+**A stage 1 assertion was changed on purpose - reviewed 15.12: the new expectation is right, it hid no regression.**
+`test_review_l2_a_deactivated_handler` held that a list row's handler has `available: null` - "the list does not check (one query less
+per row)". That was stage 1's cost choice, recorded as such in `ALARM-PROCEDURE-2660.md` ("null on list rows, not checked there"), not a
+rule of the procedure: review L2's rule is that a handler deactivated, or without `events.ack` at the floor, after the assignment shows as
+not available, and the test's own docstring says exactly that. The queue cannot keep the shortcut: an incident whose handler is gone must
+not look handled. `services/incident_queue.py` checks with the same rule as the detail (`incident_procedures.assignee_view`: the active
+user's principal and `events.ack` at `target_of(row)`), once per person and floor, so the list now agrees with the detail and the
+handling answers instead of answering null. The new assertion (`available is False`, the queue state not `handled`) is stronger than the
+old one. What is left of stage 1's list contract is now pinned in the same test: with the procedure off the list has no `queue` and its
+handler stays unchecked (`available: null`). Closed rows are not checked either (not pinned by a test).
 
 ## 6. Registry lines for the lead (`management/*.json` is not edited here)
 
-- tasks: ALARM-STATS-2670, the operator's alarm procedure stage 2, in progress (server done, screens written, browser rerun open).
-- test catalogue: `tests/test_alarm_stats_2670.py`; `unit-alarm-stats-2670`, `layout-alarm-queue-2670`, `layout-alarm-stats-2670`.
+- tasks: `ALARM-STATS-2670` - the operator's alarm procedure, stage 2: statistics (which detector needs a look, response and closing times,
+  by place, over time, by operator) and the queue of open alarms; status: review (mergeable; target 2.67; no migration, 0240 unused).
+- test catalogue, new: `smplwise_vms/backend/tests/test_alarm_stats_2670.py` (backend, 40); `frontend/tests/unit-alarm-stats-2670.spec.ts`
+  (unit); `frontend/tests/layout-alarm-queue-2670.spec.ts` and `frontend/tests/layout-alarm-stats-2670.spec.ts` (layout, desktop / tablet
+  / phone, evidence `docs/evidence/alarm-stats-2670/`).
+- test catalogue, changed: `test_alarm_procedure_2660.py::test_review_l2_a_deactivated_handler` (the list row's handler is checked while
+  the procedure is on; the off path pinned); `frontend/tests/evidence-audit30g-video.spec.ts` (badges looked for inside the queue too);
+  `frontend/tests/pixel-audit30g-video.spec.ts` (8 `incidents-*` baselines refreshed).
+- known flake seen again (not this row's): `layout-alarm-procedure-worst-2660:134` default en 390x844 [desktop] and [tablet] at `33cfb06ad`
+  (RELEASE-2641-ALL item E; TEXTS-FLAKES-2660).
