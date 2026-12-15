@@ -108,8 +108,9 @@ export class IncidentStatsView extends LitElement {
       .advice b { max-inline-size: 44vw; }
       sw-table { --sw-table-cell-pad: var(--sw-s-1h) var(--sw-s-1); }
       sw-table, sw-table[data-stats-table='detectors'] { --_cut: 34vw; }
-      /* the operators: three English headers beside the name (375 px); a name at its full cut was 6 px too wide once a page held more rows */
-      sw-table[data-stats-table='people'] { --_cut: 30vw; }
+      /* a long English header ("Responded first") may take two lines rather than push the table past a 375 px phone; it stays on one
+         line wherever it fits */
+      sw-table::part(head) { white-space: normal; }
     }
     @media (prefers-reduced-motion: reduce) { .body { transition: none; } }
   `;
