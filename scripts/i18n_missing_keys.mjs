@@ -20,8 +20,8 @@
  * to `tr(...)` in the files that import the module's table (`src/i18n/msg/<module>.ts`); a key the table lacks is missing.
  * Part 2 - hard-coded text. Hebrew string and template literals in source files that register no catalogue (they ignore the
  * language), per module: the folder under src/, and for src/screens/ the file-name prefix (live-, system-, wiskey- ...). Comments
- * are skipped. Demo data (`*-mock*`, `fixtures/`) and the public pages (`public-ticket/`, which carry their own four languages)
- * are listed apart.
+ * are skipped. Demo data (`*-mock*`, `fixtures/`) and the public pages (`public-ticket/`, which carry their own four languages, and
+ * `resident/`, the residents' page with its own Hebrew and English) are listed apart.
  *
  * Usage (from the repository root):
  *   node scripts/i18n_missing_keys.mjs                 # print the summary
@@ -331,6 +331,8 @@ function kindOf(r) {
   // calendars demo backend, the electricity fixtures, the plan wizard's sample house, the home screen's demo sites
   if (['calendars/demo.ts', 'electricity/fixtures.ts', 'plan-wizard/wizard-demo.ts', 'screens/home-site-demo.ts', 'screens/home-demo.ts'].includes(r)) return 'demo';
   if (r.startsWith('public-ticket/')) return 'public';
+  // TENANTS-PAGE-2690: the residents' page is a public page too (its own bundle, Hebrew and English side by side in resident/text.ts)
+  if (r.startsWith('resident/')) return 'public';
   return 'app';
 }
 

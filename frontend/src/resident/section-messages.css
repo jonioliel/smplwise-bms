@@ -1,0 +1,13 @@
+/* TENANTS-MSG-2690: the residents' page's messages feed - the page's own tokens (resident/tokens.css), no inline style (the gate's CSP). */
+.card.messages .card-head h2 { flex: 1; min-inline-size: 0; }
+.msg-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.msg { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.75rem; border-radius: var(--sw-r-md); border: var(--sw-hair, 1px) solid var(--sw-border); background: var(--sw-surface); }
+.msg[data-unread] { border-inline-start: 0.25rem solid var(--sw-accent); }
+.msg-head { display: flex; align-items: center; gap: 0.5rem; inline-size: 100%; min-block-size: 2.75rem; padding: 0; border: 0; background: none; color: var(--sw-text);
+  font: inherit; text-align: start; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.msg-head strong { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; font-weight: 650; }
+.msg-head:focus-visible { outline: 2px solid var(--sw-focus); outline-offset: 2px; border-radius: var(--sw-r-sm); }
+.msg-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.tag.urgent { background: var(--sw-danger-soft); color: var(--sw-danger); }
+.card .msg-body { margin: 0; color: var(--sw-text); white-space: pre-line; line-height: 1.55; overflow-wrap: anywhere; }
+.card .msg .hint { margin: 0; font-size: 0.8125rem; color: var(--sw-text-3); }

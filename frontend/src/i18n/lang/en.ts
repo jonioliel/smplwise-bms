@@ -121,6 +121,7 @@ import * as t116 from './en/i18n/tab-sections';
 import * as t117 from './en/i18n/temperature';
 import * as t118 from './en/i18n/tenants';
 import * as t119 from './en/i18n/tenants-screens';
+import * as tTenantsMessages from './en/i18n/tenants-messages'; // TENANTS-MSG-2690
 import * as t120 from './en/i18n/transit';
 import * as t121 from './en/i18n/tts-default';
 import * as t122 from './en/i18n/unmapped';
@@ -292,6 +293,7 @@ export const PACK: LangPack = {
   'i18n/temperature': t117,
   'i18n/tenants': t118,
   'i18n/tenants-screens': t119,
+  'i18n/tenants-messages': tTenantsMessages, // TENANTS-MSG-2690
   'i18n/transit': t120,
   'i18n/tts-default': t121,
   'i18n/unmapped': t122,
