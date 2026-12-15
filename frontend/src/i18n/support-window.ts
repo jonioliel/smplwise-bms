@@ -95,7 +95,7 @@ const he = {
   pIssue1: 'אחד דורש בדיקה',
   pChannel: 'ערוץ {n}',
   pConnected: '{a} מתוך {b} מצלמות מחוברות',
-  pRecording: '{a} מתוך {b} מקליטות',
+  pRecording: '{a} מתוך {b} מצלמות מקליטות',
   pDisk: '{n}% פנוי בדיסק',
   pDrift: 'סטיית שעון {n} שניות',
   pNoRecorders: 'לא הוגדרו מקליטים.',
