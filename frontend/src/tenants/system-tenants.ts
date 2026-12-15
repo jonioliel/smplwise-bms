@@ -9,7 +9,7 @@ import '../components/sw-state-panel';
 import '../components/sw-toggle';
 import { switchPress } from '../components/sw-toggle';
 import type { SegmentedChange } from '../components/sw-segmented';
-import { ApiError, describeError } from '../api/client';
+import { ApiError, describeError, fieldsOf } from '../api/client';
 import { saveTenantsSettings, tenantsSettings, type TenantsSettingSpec, type TenantsSettings, type TenantsSettingsChange } from '../api/tenants';
 import { tenantsKindOf } from '../i18n/tenants';
 import { ts, tsAny, tsHas } from '../i18n/tenants-screens';
@@ -23,6 +23,8 @@ const ALL = '';
 const SEG_LABEL_MAX = 14;
 /** A range is told only when it is a human one (not a version number's bounds). */
 const RANGE_SHOWN_MAX = 100000;
+/** The residents' page path as the server takes it (settings_doc.GATE_PREFIX_RE); a reserved name or the tickets prefix is the server's to refuse. */
+const GATE_PREFIX = /^[a-z][a-z0-9-]{1,19}$/;
 
 /**
  * TENANTS-CORE-2690: הגדרות › קשרי דיירים (or › פרסום) - the module's switch, the management's settings and each building's overrides
@@ -43,6 +45,8 @@ export class SystemTenants extends LitElement {
   @state() private overrides: Record<string, Record<string, unknown>> = {};
   @state() private switches: Partial<Record<SwitchName, unknown>> = {};
   @state() private raw: Record<string, string> = {};
+  /** A switch the last save was refused for (the server named its field) - marked until it is edited. */
+  @state() private refusedSwitch = '';
 
   static styles = css`
     :host { display: block; }
@@ -135,6 +139,7 @@ export class SystemTenants extends LitElement {
   }
 
   private valid(): boolean {
+    if ('gate_prefix' in this.switches && !GATE_PREFIX.test(String(this.switches.gate_prefix))) return false;
     return Object.entries(this.raw).every(([path, raw]) => {
       const spec = this.spec(path.split('|')[1]);
       return !spec || intValid(spec, raw);
@@ -156,6 +161,7 @@ export class SystemTenants extends LitElement {
       this.overrides = {};
       this.switches = {};
       this.raw = {};
+      this.refusedSwitch = '';
       this.error = '';
       this.note = ts('saved');
       applyTenants(d.switches.enabled, tenantsKindOf(d.values['site.kind'])); // the rail follows at once
@@ -163,7 +169,10 @@ export class SystemTenants extends LitElement {
       if (err instanceof ApiError && err.code === 'tenants_settings_moved') {
         await this.load();
         this.error = describeError(err);
-      } else this.error = describeError(err) || ts('saveError');
+      } else {
+        this.error = describeError(err) || ts('saveError');
+        this.refusedSwitch = fieldsOf(err).find((f) => f.startsWith('switch.'))?.slice('switch.'.length) ?? '';
+      }
     } finally {
       this.saving = false;
     }
@@ -236,9 +245,10 @@ export class SystemTenants extends LitElement {
     const editable = d.can.sys;
     const label = ts(`k.switch.${name}`);
     const hint = [ts(`h.switch.${name}`), editable ? '' : ts('sysOnly')].filter(Boolean).join(' · ');
-    const setSw = (v: unknown) => { this.note = ''; this.switches = { ...this.switches, [name]: v }; };
+    const setSw = (v: unknown) => { this.note = ''; if (this.refusedSwitch === name) this.refusedSwitch = ''; this.switches = { ...this.switches, [name]: v }; };
+    const bad = this.refusedSwitch === name || (name === 'gate_prefix' && !GATE_PREFIX.test(String(value)));
     const ctl = name === 'gate_prefix'
-      ? html`<input type="text" maxlength="20" dir="ltr" .value=${live(String(value))} aria-label=${label} data-switch=${name} ?disabled=${!editable} @change=${(e: Event) => setSw((e.target as HTMLInputElement).value)} />`
+      ? html`<input type="text" maxlength="20" dir="ltr" .value=${live(String(value))} aria-label=${label} aria-invalid=${bad ? 'true' : 'false'} data-switch=${name} ?disabled=${!editable} @change=${(e: Event) => setSw((e.target as HTMLInputElement).value)} />`
       : html`<sw-toggle .checked=${live(value === true)} label=${label} labelHidden data-switch=${name} ?disabled=${!editable} @change=${switchPress(value === true, () => setSw(!(value === true)))}></sw-toggle>`;
     return html`<div class="srow" data-row=${`switch.${name}`}><div class="tx"><b>${label}</b><span>${hint}</span></div><div class="ctl">${ctl}</div></div>`;
   }

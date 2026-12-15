@@ -9,6 +9,9 @@
 * Who changes what: `mgmt` keys need `tenants.configure` (at the installation for the installation value, on the building for its
   override); `sys` keys and every switch need `system.configure` at the installation. The router decides; this module only knows the
   owner of each key.
+* The residents' page prefix (`tenants.gate.prefix`) is refused when it is saved if it is a reserved name (the gate's own words and
+  every name the tickets listener keeps for the same address) or the tickets listener's own prefix: the gate would answer nothing
+  there (`SettingsInvalid` codes `reserved` / `tickets`, each with its own text).
 * Per-building override (owner question 4, recommendation adopted): only the keys marked `per_building`; `effective(conn, key,
   building)` answers the override when there is one, else the installation value.
 
@@ -24,6 +27,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from ...db import get_setting
+from ..tickets import public_prefix as tickets_public_prefix
 from .model import SITE_KINDS
 
 SETTING_KEY = "tenants.settings"
@@ -31,7 +35,9 @@ SWITCH_KEYS: dict[str, str] = {"enabled": "tenants.enabled", "gate_enabled": "te
                                "gate_browser": "tenants.gate.browser"}
 SWITCH_DEFAULTS: dict[str, Any] = {"enabled": False, "gate_enabled": False, "gate_prefix": "home", "gate_browser": True}
 GATE_PREFIX_RE = re.compile(r"^[a-z][a-z0-9-]{1,19}$")
-GATE_PREFIX_RESERVED = frozenset({"api", "assets", "static", "b", "t", "r", "ws", "www", "auth", "login"})
+# the gate's own words and every name the tickets listener keeps for the same address (`healthz`, `arx`, `admin`, `hassio`, ...): the
+# gate never claims such a prefix (gate_app.RESERVED_PREFIXES), so saving one is refused, as is the tickets prefix itself (`plan`)
+GATE_PREFIX_RESERVED = frozenset({"api", "assets", "static", "b", "t", "r", "ws", "www", "auth", "login"}) | tickets_public_prefix.RESERVED
 
 
 class SettingsInvalid(ValueError):
@@ -215,6 +221,14 @@ def switches(conn: sqlite3.Connection) -> dict[str, Any]:
     return out
 
 
+def tickets_prefix(conn: sqlite3.Connection) -> str:
+    """The one prefix the tickets listener serves itself under (its address's own path, else its `public.path_prefix`)."""
+    from ..tickets import links, settings_doc as tickets_settings
+
+    pub = tickets_settings.read(conn)["public"]
+    return links.effective_prefix(pub["base_url"], pub["path_prefix"])
+
+
 def module_on(conn: sqlite3.Connection) -> bool:
     return (get_setting(conn, SWITCH_KEYS["enabled"], "false") or "false") == "true"
 
@@ -245,8 +259,10 @@ def clean_switch(name: str, value: Any) -> Any:
     if name not in SWITCH_KEYS:
         raise SettingsInvalid(f"switch.{name}", "unknown")
     if name == "gate_prefix":
-        if not isinstance(value, str) or not GATE_PREFIX_RE.match(value) or value in GATE_PREFIX_RESERVED:
+        if not isinstance(value, str) or not GATE_PREFIX_RE.match(value):
             raise SettingsInvalid("switch.gate_prefix", "invalid")
+        if value in GATE_PREFIX_RESERVED:
+            raise SettingsInvalid("switch.gate_prefix", "reserved")
         return value
     if not isinstance(value, bool):
         raise SettingsInvalid(f"switch.{name}", "boolean")
@@ -300,6 +316,8 @@ def plan(conn: sqlite3.Connection, *, values: dict[str, Any] | None = None, buil
     sw_changes: dict[str, Any] = {}
     for name, value in (switch_values or {}).items():
         clean = clean_switch(name, value)
+        if name == "gate_prefix" and clean == tickets_prefix(conn):  # both families would want the same first path segment
+            raise SettingsInvalid("switch.gate_prefix", "tickets")
         if sw_now[name] != clean:
             changes[f"switch.{name}"] = {"from": sw_now[name], "to": clean}
             sw_changes[name] = clean
