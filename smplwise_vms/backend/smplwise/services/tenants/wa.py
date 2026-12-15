@@ -484,9 +484,9 @@ class _Worker(DelayedWorker):
                 self.inflight += 1  # before the job runs: drain() never sees an empty heap with a job on its way
             job = entry[-1]
             try:
-                self._run_job(job)
-            except Exception:  # noqa: BLE001
-                self._job_failed(job)
+                error = self._try_job(job)
+                if error is not None:  # outside the except block: a later traceback never chains the provider's error
+                    self._job_failed(job, error)
             finally:
                 with self.lock:
                     self.inflight -= 1
@@ -494,8 +494,17 @@ class _Worker(DelayedWorker):
     def _run_job(self, job: _Job) -> None:
         (_run_code if job.kind == "code" else _run_message)(self, job)
 
-    def _job_failed(self, job: _Job) -> None:
-        log.exception("tenants whatsapp job failed use=%s", job.handle.use)
+    def _try_job(self, job: _Job) -> str | None:
+        """Runs one job; on an error returns only its type name. A provider's message may carry the number, the code or the request,
+        so neither the message nor the traceback is kept or logged."""
+        try:
+            self._run_job(job)
+        except Exception as exc:  # noqa: BLE001
+            return type(exc).__name__
+        return None
+
+    def _job_failed(self, job: _Job, error: str = "Exception") -> None:
+        log.error("tenants whatsapp job failed use=%s ref=%s error=%s", job.handle.use, job.handle.ref or "-", error)
         _finish(self.db, job, UNKNOWN if job.sending else NOT_SENT, "unknown_outcome" if job.sending else "interrupted")
 
 
