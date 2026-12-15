@@ -210,6 +210,7 @@ export class TenantsResidents extends LitElement {
     const n = ++this.seq.unit;
     this.unitId = unitId;
     this.openFloor = floorOfUnit(this.structure, unitId) || this.openFloor;
+    this.treePage = this.treePageNow(); // the tree's page that shows the unit (a pick in the picture or the results moves the tree with it)
     this.unitCards = null;
     this.unitError = '';
     this.peoplePage = 1;
@@ -261,7 +262,7 @@ export class TenantsResidents extends LitElement {
   // ---------------------------------------------------------------------------------------------- the tree and the filters
 
   private treePageNow(): number {
-    return treePageOf({ ...this.treeInput(), perPage: perPageFor(this.lists.paged, TREE_PER_PAGE, 1000) });
+    return treePageOf(this.treeInput());
   }
 
   private treeInput() {
@@ -360,9 +361,13 @@ export class TenantsResidents extends LitElement {
   private kpis() {
     const k = kpisOf(this.overview?.counts);
     const f = this.filters;
-    const kpi = (id: string, c: string, value: string | number, label: string, pressed: boolean | null, on?: () => void) => html`<button type="button" class="kpi" data-kpi=${id}
-      style="--c:${c}" aria-pressed=${pressed === null ? nothing : pressed ? 'true' : 'false'} ?disabled=${!on} @click=${on ?? nothing}>
-      <span class="dot"></span><div><b class="num">${value}</b><span class="l">${label}</span></div></button>`;
+    // a figure that filters is a toggle key; the two plain figures are not keys
+    const kpi = (id: string, c: string, value: string | number, label: string, pressed: boolean | null, on?: () => void) => {
+      const inner = html`<span class="dot"></span><div><b class="num">${value}</b><span class="l">${label}</span></div>`;
+      return on
+        ? html`<button type="button" class="kpi" data-kpi=${id} style="--c:${c}" aria-pressed=${pressed ? 'true' : 'false'} @click=${on}>${inner}</button>`
+        : html`<div class="kpi" data-kpi=${id} style="--c:${c}">${inner}</div>`;
+    };
     const channel = (ch: 'app' | 'wa' | 'none') => () => this.setFilters({ channel: f.channel === ch ? '' : ch, status: 'current' });
     return html`<div class="kpis" role="group" aria-label=${tr('מספרי הבניין')}>
       ${kpi('units', 'var(--sw-unknown)', k.units, tr('יחידות'), null)}

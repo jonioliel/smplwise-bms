@@ -25,8 +25,9 @@ export const residentsCss = css`
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--sw-s-10) * 3.5), 1fr)); gap: var(--sw-s-3); flex: none; }
   .kpi {
     display: flex; align-items: center; gap: var(--sw-s-3h); padding: var(--sw-s-2) var(--sw-s-4); border-radius: var(--sw-r-lg); border: 0;
-    background: var(--sw-surface-3); min-inline-size: 0; font: inherit; color: inherit; text-align: start; cursor: pointer;
+    background: var(--sw-surface-3); min-inline-size: 0; font: inherit; color: inherit; text-align: start;
   }
+  button.kpi { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   .kpi[aria-pressed='true'] { background: color-mix(in srgb, var(--c, var(--sw-accent)) 16%, var(--sw-surface)); }
   .kpi .dot { inline-size: var(--sw-s-4h); block-size: var(--sw-s-4h); border-radius: 50%; background: var(--c, var(--sw-unknown)); flex: none; box-shadow: 0 0 0 var(--sw-s-1) color-mix(in srgb, var(--c, var(--sw-unknown)) 22%, transparent); }
   .kpi b { display: block; font-size: var(--sw-fs-2xl); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--sw-heading); }
