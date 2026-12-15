@@ -287,7 +287,8 @@ def body_of(s: str, d: dict[str, Any], lang: str) -> str:
                 [L["recorder_name"], L["availability"], L["up_outages"], L["up_down"]],
                 [[E(r["name"]), charts.availability_strip(r["pct"]) + f'<span class="n">{E(extra.pct_text(r["pct"]))}</span>', _n(r["outages"]),
                   E(br.dur_text(r["down_min"], lang))] for r in d["recorders"]])
-        return out + f'<p class="note">{E(extra.up_note(d, lang))}</p>'
+        old = extra.old_note(d, lang)  # review R1-1: rows of before 2.64.1 left out for the cameras this month
+        return out + f'<p class="note">{E(extra.up_note(d, lang))}</p>' + (f'<p class="note" data-up-old>{E(old)}</p>' if old else "")
     if s == "cameras" and not d["events"]:
         return f'<p class="lede ok">{E(L["no_camera_faults"])}</p>'
     if s == "temperature" and not d["alarms"] and not d["out_min"]:

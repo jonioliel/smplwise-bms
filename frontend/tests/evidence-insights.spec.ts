@@ -436,6 +436,55 @@ test('REPORT-UPTIME-2650: "the whole month" only when the whole month was measur
   }
 });
 
+// REPORT-UPTIME-2650 (review R1-2): with the recorders' alerts off nothing measured them, so the line speaks of the cameras (the PDF's words)
+test('REPORT-UPTIME-2650: with the recorder alerts off the line of a month without an outage speaks of the cameras only', async ({ page }) => {
+  const uptime: Record<string, unknown> = { cameras: 4, full: 4, avg_pct: 100, outages: 0, down_min: 0, measured_from: null, lowest: [], recorders: [], wait_min: { camera: 2, recorder: null } };
+  await install(page, { uptime });
+  const sec = page.locator('[data-report-doc] [data-sec="uptime"]');
+  const langs = [
+    ['he', 'כל המצלמות היו זמינות לאורך כל החודש.', 'כל המצלמות היו זמינות מאז תחילת המדידה, 12.09.2026.', 'התראות הניתוק של המקליטים כבויות'],
+    ['en', 'Every camera was available for the whole month.', 'Every camera was available since the measurement began, 12.09.2026.', 'The recorder disconnection alerts are off'],
+  ] as const;
+  for (const [lang, whole, part, off] of langs) {
+    for (const measured of [null, '2026-09-12T05:00:00Z']) {
+      uptime.measured_from = measured;
+      await page.goto('about:blank');
+      await page.goto(url('/tickets/reports/building'));
+      if (lang === 'en') await page.locator('[data-lang="en"]').first().click();
+      await expect(page.locator('[data-report-doc]')).toHaveAttribute('data-lang', lang);
+      await expect(sec.locator('[data-uptime-full]')).toHaveText(measured ? part : whole);
+      await expect(sec.locator('[data-up-note]')).toContainText(off);
+    }
+  }
+});
+
+// REPORT-UPTIME-2650 (review R1-1): recorder rows of before the update to 2.64.1 were left out for the cameras - one line, only in such a month
+test('REPORT-UPTIME-2650: one line says that rows of before the update were left out for the cameras, only when one was', async ({ page }, info) => {
+  const up = { name: 'מקליט ראשי', pct: 99.99, outages: 1, down_min: 3 };
+  const uptime: Record<string, unknown> = { cameras: 4, full: 4, avg_pct: 100, outages: 1, down_min: 0, measured_from: null, lowest: [], recorders: [up], wait_min: { camera: 2, recorder: 5 },
+    spared: 1, upgrade_at: '2026-09-15T10:00:00Z' };
+  await install(page, { uptime });
+  await page.goto(url('/tickets/reports/building'));
+  const sec = page.locator('[data-report-doc] [data-sec="uptime"]');
+  const langs = [
+    ['he', 'לפני עדכון המערכת ב־15.09.2026, התראות מידע על מקליטים והפסקות מקליט של פחות מ־5 דק׳ נספרו למקליט בלבד, לא למצלמות שלו.'],
+    ['en', 'Before the system update on 15.09.2026, information notices about recorders and recorder breaks shorter than 5 minutes were counted for the recorder only, not for its cameras.'],
+  ] as const;
+  for (const [lang, said] of langs) {
+    if (lang === 'en') await page.locator('[data-lang="en"]').first().click();
+    await expect(page.locator('[data-report-doc]')).toHaveAttribute('data-lang', lang);
+    await expect(sec.locator('[data-up-old]')).toHaveText(said);
+    await expect(sec.locator('[data-preview-table="uptime-recorders"]')).toContainText('99.99%');
+    await sec.scrollIntoViewIfNeeded();
+    expect(await sec.evaluate((s) => s.scrollWidth - s.clientWidth)).toBeLessThanOrEqual(1);
+    await sec.screenshot({ path: info.outputPath(`uptime-old-${lang}.png`) });
+  }
+  uptime.spared = 0; // a month without such a row: no line
+  await page.reload();
+  await expect(sec.locator('[data-up-note]')).toBeVisible();
+  await expect(sec.locator('[data-up-old]')).toHaveCount(0);
+});
+
 test('REPORTS-FLAKES-2641: the recording proof is drawn and can be left out of the preview and the PDF', async ({ page }) => {
   const m = await install(page);
   await page.goto(url('/tickets/reports/building'));

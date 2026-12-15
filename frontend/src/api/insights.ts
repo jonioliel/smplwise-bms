@@ -242,6 +242,9 @@ interface ReportData {
     measured_from?: string | null;
     /** REPORT-UPTIME-2650: the minutes a break lasts before it is told, as set now (recorder null = the recorders' alerts are off) */
     wait_min?: { camera: number; recorder: number | null };
+    /** review R1-1: recorder rows of before the upgrade to 2.64.1 left out for the cameras this month, and that moment (null = not known) */
+    spared?: number;
+    upgrade_at?: string | null;
   };
   /** RECORDING-PROOF-2640: the month's nightly recording proof (recording_proof.month_summary): finished nights only */
   recording?: {

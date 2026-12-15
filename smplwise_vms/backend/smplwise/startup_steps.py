@@ -87,6 +87,25 @@ def ensure_shared_spaces_schema(app: FastAPI, settings: Settings, applied: list[
         log.exception("could not check the shared spaces schema")
 
 
+def mark_uptime_rules(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
+    """REPORT-UPTIME-2650 (review R1-1): stores once when the site first ran the recorder alerts of 2.64.1 (building_report_extra.mark_upgrade);
+    the monthly report does not count a quiet notice or a short silence of a recorder that began before that moment for its cameras. Runs
+    BEFORE `record_version`, while `app.version` still names the version of the previous start. A developer / test backend (SW_DEV_USER)
+    is left alone: no marker, every row counted, unless a test stores one."""
+    if settings.dev_user:
+        return
+    try:
+        from .services import backup as backup_svc
+        from .services import building_report_extra
+
+        with app.state.db.connection(label="building_report.mark_upgrade") as conn:
+            stored = building_report_extra.mark_upgrade(conn, backup_svc.backups_dir(settings))
+        if stored:
+            log.info("monthly report: recorder alerts of 2.64.1 counted from %s (%s)", stored["at"], stored["how"])
+    except Exception:  # noqa: BLE001 - never block the start; nothing is stored and the next start tries again (until then no row is spared)
+        log.exception("could not store when the recorder alerts of 2.64.1 began")
+
+
 def record_version(app: FastAPI, settings: Settings, applied: list[int] | None) -> None:
     from .services import backup as backup_svc
 
@@ -191,6 +210,7 @@ AFTER_MIGRATE: tuple[AfterMigrate, ...] = (
     load_mic_mode,
     ensure_migration_objects,
     ensure_shared_spaces_schema,
+    mark_uptime_rules,
     record_version,
     settle_update_run,
     note_release_restart,

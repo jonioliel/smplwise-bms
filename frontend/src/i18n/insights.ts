@@ -91,6 +91,11 @@ const he = {
   downCol: 'זמן השבתה',
   upAllFull: 'כל המצלמות והמקליטים היו זמינים לאורך כל החודש.',
   upAllFullFrom: 'כל המצלמות והמקליטים היו זמינים מאז תחילת המדידה, {d}.',
+  // REPORT-UPTIME-2650 (review R1-2): the recorders' alerts are off - the line speaks of the cameras only (`up_all_full_cameras*`)
+  upAllFullCameras: 'כל המצלמות היו זמינות לאורך כל החודש.',
+  upAllFullCamerasFrom: 'כל המצלמות היו זמינות מאז תחילת המדידה, {d}.',
+  // review R1-1: rows of the versions before 2.64.1 left out for the cameras this month (`up_old_note`)
+  upOldNote: 'לפני עדכון המערכת ב־{d}, התראות מידע על מקליטים והפסקות מקליט של פחות מ־5 דק׳ נספרו למקליט בלבד, לא למצלמות שלו.',
   // REPORT-UPTIME-2650: the PDF's own words (services/building_report_extra.py `up_note`; tests/test_report_uptime_2650.py compares them)
   upNote: 'נמדד לפי התראות הניתוק של המערכת, מרגע ההתראה. הפסקה קצרה מזמן ההמתנה של ההתראה (כרגע {c} דק׳ למצלמה ו־{r} דק׳ למקליט) לא נספרת, והפסקה שהתחילה והסתיימה בזמן שהמערכת לא פעלה לא נראית. כשמקליט לא זמין גם המצלמות שלו נספרות כלא זמינות, אלא אם הווידאו שלו נבדק ופועל; במספר ההפסקות זו הפסקה אחת.',
   upNoteCameras: 'נמדד לפי התראות הניתוק של המערכת, מרגע ההתראה. הפסקה קצרה מזמן ההמתנה של ההתראה (כרגע {c} דק׳ למצלמה) לא נספרת, והפסקה שהתחילה והסתיימה בזמן שהמערכת לא פעלה לא נראית. התראות הניתוק של המקליטים כבויות, ולכן ייתכן שהפסקות של מקליטים חסרות כאן, גם אצל המצלמות שלהם.',

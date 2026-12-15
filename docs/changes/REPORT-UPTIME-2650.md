@@ -3,7 +3,12 @@
 Branch `pilot/REPORT-UPTIME-2650` from `release/2641-all` (`b7f874d92`). Not merged. No migration, no new setting, no new screen.
 It should be installed before 1 January, when the December reports go out.
 
-## State and next step (14.12, stopped for the weekly quota)
+## State and next step (15.12, interim: R1-1 and R1-2 of the review are in the code, the runner proof is running)
+
+The runner job `~/work/REPORT-UPTIME-2650-out/jc.sh` (red first, then backend, static, build, unit, browser, the PDF) runs on the pushed head;
+its results go into section 3 when it ends. Until then the table below is the state of 14.12.
+
+## State of 14.12 (kept until the 15.12 proof is in)
 
 **Stands, pushed, code complete:** sections 1-2 (a recorder's outage counts for its cameras) and section 2.1 (the faults section reads the same
 outages through one function; the preview says "the whole month" only when it was measured).

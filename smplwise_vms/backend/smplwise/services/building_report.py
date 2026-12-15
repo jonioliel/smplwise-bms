@@ -254,7 +254,7 @@ def cameras(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
     it; every other alert of a camera or a recorder (a disk, a clock, a picture) is a fault of its own."""
     a, b = ic.iso(lo), ic.iso(hi)
     names = {r["id"]: (r["alias"] or r["name_source"] or f"#{r['channel']}") for r in conn.execute("SELECT id, alias, name_source, channel FROM cameras").fetchall()}
-    own, silent, _ = extra.disconnections(conn, lo, hi)
+    own, silent, _, _ = extra.disconnections(conn, lo, hi)  # a recorder's faults are all its rows (review R1-1 spares its cameras only)
     faults = [(names.get(cid), y - x) for cid, found in own.items() for x, y in ic.merge(found)]
     faults += [(None, y - x) for found in silent.values() for x, y in ic.merge(found)]
     for r in conn.execute(f"""SELECT subject_kind, subject_id, first_at, resolved_at FROM notifications
