@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS, type TemplateResult } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import '../components/sw-badge';
 import '../components/sw-button';
@@ -14,6 +14,7 @@ import { confirmDialog } from '../components/confirm-dialog';
 import { PollController } from '../components/poll-controller';
 import { leftText, sup } from '../i18n/support-window';
 import { currentUiLang, writeMirror } from '../i18n/ui-lang-boot';
+import { PHONE_MQ } from '../design/mobile-polish-css';
 
 type Tab = 'system' | 'recorders' | 'cameras';
 type Kind = 'live' | 'partial' | 'error' | 'neutral';
@@ -84,7 +85,7 @@ export class ArxSupport extends LitElement {
       flex-wrap: wrap;
     }
     .who {
-      flex: 1 1 200px;
+      flex: 1 1 var(--sw-grid-min);
       min-inline-size: 0;
     }
     h1 {
@@ -128,10 +129,10 @@ export class ArxSupport extends LitElement {
       text-align: start;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: var(--sw-s-1);
       min-inline-size: 0;
       padding: var(--sw-s-3);
-      border: 1px solid var(--sw-border);
+      border: thin solid var(--sw-border);
       border-radius: var(--sw-card-radius, var(--sw-r-md));
       background: var(--sw-card-bg, var(--sw-surface));
       box-shadow: var(--sw-card-shadow, var(--sw-shadow-1));
@@ -139,7 +140,7 @@ export class ArxSupport extends LitElement {
     }
     .item:focus-visible {
       outline: var(--sw-focus-w) solid var(--sw-focus);
-      outline-offset: -2px;
+      outline-offset: calc(var(--sw-focus-w) * -1);
     }
     .row {
       display: flex;
@@ -180,7 +181,7 @@ export class ArxSupport extends LitElement {
       inline-size: 100%;
       aspect-ratio: 16 / 9;
     }
-    @media (max-width: 767px) {
+    @media ${unsafeCSS(PHONE_MQ)} {
       :host {
         gap: var(--sw-s-2);
       }

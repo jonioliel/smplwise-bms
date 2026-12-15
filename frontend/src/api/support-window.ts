@@ -10,7 +10,7 @@ export type SupportWindow = Wire.SupportWindow;
 export type SupportWindows = Wire.SupportWindows;
 export type SupportTechnical = Wire.SupportTechnical;
 export type SupportSession = Wire.SupportSession;
-export type SupportDuration = SupportWindow['duration'];
+type SupportDuration = SupportWindow['duration'];
 
 export interface OpenWindow {
   name: string;

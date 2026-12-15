@@ -1,9 +1,10 @@
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import './sw-icon';
 import { onSession, session } from '../api/session';
 import { Countdown } from '../api/support-window';
 import { leftText, sup } from '../i18n/support-window';
+import { PHONE_MQ } from '../design/mobile-polish-css';
 
 /**
  * SUPPORT-WINDOW-2670: the mark in the page corner while a support window is open - only for whoever may end it (`/me.support_window_open`),
@@ -25,10 +26,10 @@ export class SupportWindowMark extends LitElement {
     a {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      min-block-size: 32px;
-      padding-inline: 10px;
-      border-radius: 999px;
+      gap: var(--sw-s-1h);
+      min-block-size: var(--sw-s-8);
+      padding-inline: var(--sw-s-3);
+      border-radius: var(--sw-r-pill);
       background: var(--sw-warning-soft, var(--sw-accent-soft));
       color: var(--sw-warning-text, var(--sw-text));
       font-size: var(--sw-fs-xs);
@@ -40,10 +41,10 @@ export class SupportWindowMark extends LitElement {
       outline: var(--sw-focus-w) solid var(--sw-focus);
       outline-offset: var(--sw-focus-offset);
     }
-    @media (max-width: 767px) {
+    @media ${unsafeCSS(PHONE_MQ)} {
       a {
-        min-block-size: 44px;
-        min-inline-size: 44px;
+        min-block-size: calc(var(--sw-s-10) + var(--sw-s-1)); /* a 44 px target on a phone */
+        min-inline-size: calc(var(--sw-s-10) + var(--sw-s-1));
         justify-content: center;
         padding-inline: 0;
       }

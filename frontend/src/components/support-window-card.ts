@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import './sw-badge';
 import './sw-button';
@@ -14,6 +14,7 @@ import { Countdown, endSupportWindow, newSupportLink, openSupportWindow, support
 import { confirmDialog } from './confirm-dialog';
 import { PollController } from './poll-controller';
 import { toggled } from './sw-toggle';
+import { PHONE_MQ } from '../design/mobile-polish-css';
 import { leftText, sup, type SupportKey } from '../i18n/support-window';
 
 const DURATIONS = ['2h', '1d', '1w'] as const;
@@ -50,11 +51,11 @@ export class SupportWindowCard extends LitElement {
       flex-wrap: wrap;
     }
     .text {
-      flex: 1 1 260px;
+      flex: 1 1 var(--sw-grid-min);
       min-inline-size: 0;
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: calc(var(--sw-s-1) / 2);
     }
     h3 {
       margin: 0;
@@ -105,7 +106,7 @@ export class SupportWindowCard extends LitElement {
       padding: var(--sw-s-3);
       border-radius: var(--sw-r-md);
       background: var(--sw-surface-2, var(--sw-bg));
-      border: 1px solid var(--sw-border);
+      border: thin solid var(--sw-border);
     }
     ul {
       list-style: none;
@@ -118,9 +119,9 @@ export class SupportWindowCard extends LitElement {
     li {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: calc(var(--sw-s-1) / 2);
     }
-    @media (max-width: 767px) {
+    @media ${unsafeCSS(PHONE_MQ)} {
       .actions {
         inline-size: 100%;
       }
