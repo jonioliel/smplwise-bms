@@ -112,6 +112,10 @@ export async function installer(page: Page, st: Inst, o: { lang?: 'en'; hash?: s
         local_identity: { gate: null, admin_permissions_blocked: false, must_change_password: false }, bindings: [], permissions_installation: [], permissions_any: [], has_access: false, permission_revision: 1, support_window: st.session });
     }
     if (p === 'support-window/session') return json(route, st.session);
+    // the live player's own read (the server allows it only with the live picture, like the socket)
+    if (p === 'health/video' && st.session.live) {
+      return json(route, { state: 'reachable', configured: true, since: null, down_for_s: null, last_ok_at: iso(-10), last_error_at: null, last_error: null, failures: 0, retry_in_s: null });
+    }
     if (p.startsWith('support-window/technical')) return json(route, { status: 'error', level: 'error', version: '2.67.0', mode: 'full', uptime_s: 9000, checked_at: iso(-30), checks: CHECKS, recorders: [RECORDER], cameras: CAMERAS });
     if (p === 'support-window/finish') {
       st.closed = true;

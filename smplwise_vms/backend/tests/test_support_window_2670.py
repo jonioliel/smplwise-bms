@@ -338,6 +338,22 @@ def test_the_manager_ends_it_at_once(sx):
     assert sx.admin.post(f"/api/v1/support-windows/{opened['window']['id']}/link").status_code == 409
 
 
+def test_the_live_picture_may_ask_whether_the_video_service_is_up_and_only_with_the_live_picture(sx):
+    """Real-backend walk 15.12: the live player asks `GET /health/video` when its stream closes right after it opened (the shared
+    video-service watch, every signed-in user; no address, no credential). With the live picture ticked that read belongs to it; without
+    the live picture it stays outside the window - refused and written down like any other area."""
+    _o, c = sx.installer(live=True)
+    r = c.get("/arx/api/v1/health/video")
+    assert r.status_code == 200, r.text
+    assert set(r.json()) >= {"state", "configured"} and "url" not in r.text.lower()
+    assert c.post("/arx/api/v1/support-window/finish").status_code == 200  # one window at a time: the next one opens after this
+    _o2, c2 = sx.installer()
+    r = c2.get("/arx/api/v1/health/video")
+    assert r.status_code == 403 and r.json()["code"] == "support_window_scope", r.text
+    rows = sx.rows("SELECT * FROM audit_log WHERE action = 'support.window.refused' AND reason = 'scope'")
+    assert any(json.loads(x["details_json"]).get("area") == "health" for x in rows)
+
+
 def test_the_installer_may_finish_early_and_only_that(sx):
     _opened, c = sx.installer()
     assert c.post(f"{API}/support-window/finish").status_code == 200

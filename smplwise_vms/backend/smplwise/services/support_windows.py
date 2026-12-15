@@ -73,6 +73,9 @@ ALLOWED: dict[tuple[str, str], str | None] = {
     ("POST", "/support-window/technical/check"): None,
     ("POST", "/support-window/finish"): None,
     ("POST", "/support-window/diagnostics"): "diagnostics",
+    # the live player's own question "is the video service up?" (asked when its stream closes right after it opened; cached state,
+    # no address, no credential) - part of the live picture, so only with it
+    ("GET", "/health/video"): "live",
     ("DELETE", "/auth/session"): None,
     # only for an installation that requires a second factor of everybody: the rule stays, so the way to meet it stays too
     ("GET", "/auth/second-factor"): None,

@@ -126,7 +126,7 @@ test('the live picture when it was allowed, and the page says so when the window
   await expect.poll(() => st.sockets.length).toBeGreaterThan(0);
   expect(new Set(st.sockets)).toEqual(new Set(['/arx/api/v1/media/live/c1/ws']));
   await shot(page, 'installer-live-en');
-  expect(st.asked.filter((a) => !OWN.has(a) && !a.includes('brand'))).toEqual([]);
+  expect(st.asked.filter((a) => !OWN.has(a) && !a.includes('brand') && a !== 'GET health/video')).toEqual([]); // health/video: the player's own read, allowed with the live picture
   st.closed = true; // the manager ended it
   await p.locator('[data-support-watch] sw-button[slot="footer"]').click();
   await p.locator('[data-support-check]').click();
