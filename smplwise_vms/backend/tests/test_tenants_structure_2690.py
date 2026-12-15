@@ -213,9 +213,9 @@ def test_a_wizard_run_on_a_ten_floor_building_produces_exactly_the_units_of_its_
     # floors come from the tree: the two existing floors kept their ids, the eight missing ones were added to the tree itself
     by_level = {f["level"]: f["id"] for f in view["floors"]}
     assert by_level[2] == w["ids"]["floor2"] and by_level[3] == w["ids"]["floor3"]
-    tree = ok(call(w, "get", f"/buildings/{w['ids']['building']}/floors"))
-    tree_floors = tree if isinstance(tree, list) else tree.get("floors", tree.get("items", []))
-    assert {f["id"] for f in tree_floors} >= set(by_level.values())
+    for level, fid in by_level.items():  # each one is a floor of the site's tree (read through the tree's own route)
+        tree = ok(call(w, "get", f"/floors/{fid}"))
+        assert tree["floor"]["level"] == level and tree["building"]["id"] == w["ids"]["building"]
     assert len([a for a in audit_rows(w, "floor.create") if a["details"].get("via") == "tenants.structure"]) == 8
 
 

@@ -186,10 +186,14 @@ def test_size_caps(w):
     from smplwise.services.tenants import importer
 
     turn_on(w)
-    big = csv_bytes([HEADER] + ["מבנה א,2,5,דנה כהן,050-1234567,בעלים" + " " * 200] * 9000)
-    assert len(big) > importer.MAX_FILE_BYTES
+    row = "מבנה א,2,5,דנה כהן,050-1234567,בעלים" + " " * 200
+    big = csv_bytes([HEADER] + [row] * (importer.MAX_FILE_BYTES // len(row.encode()) + 20))
+    assert importer.MAX_FILE_BYTES < len(big) < 1024 * 1024  # above the import's cap, below the app-wide request cap
     r = w["c"].post(f"{API}/tenants/import/preview", params={"building_id": w["ids"]["building"]}, content=big)
     assert r.status_code == 413 and r.json()["code"] == "tenants_import_too_large", r.text
+    huge = big * 3  # far above: the app-wide request cap answers before the route reads a byte
+    r = w["c"].post(f"{API}/tenants/import/preview", params={"building_id": w["ids"]["building"]}, content=huge)
+    assert r.status_code == 413 and r.json()["code"] in ("payload_too_large", "tenants_import_too_large"), r.text
     many = csv_bytes(["קומה,דירה"] + [f"2,{n}" for n in range(importer.MAX_ROWS + 1)])
     r = w["c"].post(f"{API}/tenants/import/preview", params={"building_id": w["ids"]["building"]}, content=many)
     assert r.status_code == 413 and r.json()["code"] == "tenants_import_too_many_rows", r.text

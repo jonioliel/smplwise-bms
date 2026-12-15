@@ -342,6 +342,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     # TENANTS-CORE-2690: קשרי דיירים / פרסום - Tenant Relations (module OFF by default) | settings and switches: answer while the module is off
     Mount("tenants", "tenants", attr="open_router"),
     Mount("tenants", "tenants"),  # units, resident cards, the building picture (the uniform 404 while off)
+    Mount("tenants_structure", "tenants"),  # TENANTS-STRUCT-2690: the structure editor - wizard, unit edits, floor copy, file import
     Mount("transit", "transit"),  # BUSTIMES-295: הגדרות › תחבורה ציבורית (stops, catalogue, health); the TV digest is a notices display route
     Mount("home_interface", "home"),  # HOME-SIMPLE-2420: the home interface (policy, rooms, favourites, wall panel exit)
     Mount("home_v3", "home"),  # HOME-V3-P1-2430: room wallpapers for everyone, the doors a guest may be given
