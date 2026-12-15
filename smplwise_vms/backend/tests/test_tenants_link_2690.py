@@ -837,9 +837,14 @@ def test_l4_file_addresses_are_capped_per_link():
         return gate_download._Ticket("link", "b", link_hash, "", "s" * 64, 100.0)  # noqa: SLF001
 
     other = book.issue(ticket("B"))
-    mine = [book.issue(ticket("A")) for _ in range(gate_download.TICKETS_PER_HOLDER + 5)]
-    assert book.get(other) is not None, "one link's offers never push out another link's"
+    phone = book.issue(gate_download._Ticket("device", "b", "", "dev-1", "s" * 64, 100.0))  # noqa: SLF001
+    mine = [book.issue(ticket("A")) for _ in range(gate_download.TICKETS_PER_LINK + 5)]
+    assert book.get(other) is not None and book.get(phone) is not None, "one link's offers never push out another holder's"
     assert book.get(mine[0]) is None and book.get(mine[-1]) is not None
+    assert book.get(mine[5]) is not None, "a whole building's residents keep their own addresses (the cap is per link, not tiny)"
+    assert gate_download.TICKETS_PER_LINK >= 200 and gate_download.TICKETS_PER_LINK * 10 <= gate_download.TICKETS_MAX
+    devs = [book.issue(gate_download._Ticket("device", "b", "", "dev-2", "s" * 64, 100.0)) for _ in range(gate_download.TICKETS_PER_DEVICE + 1)]  # noqa: SLF001
+    assert book.get(devs[0]) is None and book.get(devs[-1]) is not None and book.get(phone) is not None
 
 
 # ---------------------------------------------------------------- the low ones

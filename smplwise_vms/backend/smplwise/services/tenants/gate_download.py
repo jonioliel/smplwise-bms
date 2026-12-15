@@ -18,8 +18,10 @@ follows for the download carries neither the building link (T15: never in a path
 card; replacing the link, ending the device or changing the package ends it at once.
 
 The budget fits a send to a whole building (security review 2026-12-15, M4, L4): one file address serves `FETCHES_PER_TICKET`
-fetches (a broken download is tried again; the page asks a new offer after that); one link or one device holds at most
-`TICKETS_PER_HOLDER` live addresses (its oldest go first - one link holder never pushes out another's); the network's own budget is
+fetches (a broken download is tried again; the page asks a new offer after that); one building link holds at most
+`TICKETS_PER_LINK` live addresses (every resident of the building opening the page within the half hour) and one device
+`TICKETS_PER_DEVICE`; past that the holder's OWN oldest go first, so one link holder never pushes out another building's or a
+device's addresses (L4); the network's own budget is
 gate_limits' `download_net`; at most `DOWNLOADS_AT_ONCE` packages leave at once (then "slow down", so the listener's request slots stay
 for everyone else). The package is hashed through one open handle and then streamed from that same handle in `CHUNK` parts, so a
 download never holds the whole file in memory, and the bytes served are the bytes checked.
@@ -46,7 +48,8 @@ from .gate_app import GateAnswer, resident, write_once
 
 TICKET_TTL_S = 30 * 60
 TICKETS_MAX = 5000
-TICKETS_PER_HOLDER = 20  # live file addresses per building link or device (L4)
+TICKETS_PER_LINK = 400  # live file addresses per building link: the residents of one building share it (L4)
+TICKETS_PER_DEVICE = 10  # live file addresses per installed app (L4)
 FETCHES_PER_TICKET = 3  # downloads one file address serves (M4)
 DOWNLOADS_AT_ONCE = 4  # packages leaving at once in this listener (M4: the listener has 12 request slots in all)
 DOWNLOAD_BUSY_S = 20
@@ -98,7 +101,8 @@ class TicketBook:
             for k in [k for k, v in self._items.items() if v.expires <= now]:
                 self._drop(k)
             mine = [k for k, v in self._items.items() if self._holder(v) == holder]  # oldest first (insertion order)
-            for k in mine[:max(0, len(mine) - TICKETS_PER_HOLDER + 1)]:
+            cap = TICKETS_PER_DEVICE if t.kind == "device" else TICKETS_PER_LINK
+            for k in mine[:max(0, len(mine) - cap + 1)]:
                 self._drop(k)
             while len(self._items) >= TICKETS_MAX:
                 self._drop(next(iter(self._items)))
