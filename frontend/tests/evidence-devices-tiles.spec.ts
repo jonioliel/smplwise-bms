@@ -81,7 +81,8 @@ test.describe('overview tiles against the devices fixture backend', () => {
     const rows = panel.locator('.row[data-entity]');
     await expect(rows).toHaveCount(want.length, { timeout: 15000 });
     expect(await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-entity')))).toEqual(want);
-    await expect(panel.locator('sw-drawer')).toHaveAttribute('subheading', new RegExp(`${items.counts.total} מתגים · ‎?${items.counts.active} פעילים`));
+    // TEXTS-FLAKES-2660: a count of one is written in the form of one ("1 פעיל")
+    await expect(panel.locator('sw-drawer')).toHaveAttribute('subheading', new RegExp(`${items.counts.total} מתגים · ‎?${items.counts.active} ${items.counts.active === 1 ? 'פעיל' : 'פעילים'}`));
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `panel-fixture-${testInfo.project.name}.png`) });
     // the pump: off -> the toggle -> the real route (202) -> the fake device reports on -> confirmed, row active
     const pump = panel.locator('.row[data-entity="switch.cr007t_pump"]');

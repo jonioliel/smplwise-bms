@@ -47,7 +47,7 @@ test.describe('DXF import (SW A)', () => {
     // draw the walls only
     await card.locator('[data-dxf-layer="DOORS"]').uncheck();
     await card.locator('[data-dxf-apply]').click();
-    await expect(card.locator('[data-dxf-render]')).toContainText('1 שכבות', { timeout: 30_000 });
+    await expect(card.locator('[data-dxf-render]')).toContainText('משכבה אחת', { timeout: 30_000 });
     const after = await (await request.get(`/api/v1/plan-assets/${assets[0].id}/pages/1/preview.png`)).body();
     expect(Buffer.compare(before, after)).not.toBe(0);
     const d = await (await request.get(`/api/v1/plan-assets/${assets[0].id}/dxf`)).json();

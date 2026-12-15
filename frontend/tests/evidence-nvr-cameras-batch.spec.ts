@@ -137,7 +137,7 @@ test.describe('CR-020 S2c multi-camera change (mocked backend)', () => {
     await sel.locator('[data-nvr-batch-clear]').click();
     await sel.locator('[data-nvr-batch-search]').fill('מצלמה 3');
     await expect(sel.locator('[data-nvr-batch-cam]')).toHaveCount(1);
-    await expect(sel.locator('[data-nvr-batch-count]')).toContainText('1 תוצאות');
+    await expect(sel.locator('[data-nvr-batch-count]')).toContainText('תוצאה אחת');
     await expect(sel.locator('[data-nvr-batch-all]')).toHaveText('בחר הכל (1)');
     await sel.locator('[data-nvr-batch-all]').click();
     await expect(sel.locator('[data-nvr-batch-count]')).toContainText('נבחרו 2 מתוך 3');

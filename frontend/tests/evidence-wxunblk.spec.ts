@@ -105,7 +105,7 @@ test.describe('WXUNBLK: the blocks card in Settings', () => {
     await expect(page.locator(`${row('switch.gate')} [data-door-block-when]`)).toContainText('שוחרר בידי יוני');
     await expect(page.locator(`${row('switch.gate')} sw-badge`)).toHaveAttribute('label', 'משוחרר');
     expect(await checked(page, 'switch.gate')).toBe(true);
-    await expect(page.locator('sw-door-blocks [data-door-blocks-summary]')).toHaveText('4 חסומים · 1 משוחררים · 4 פריטים חסומים');
+    await expect(page.locator('sw-door-blocks [data-door-blocks-summary]')).toHaveText('4 חסומים · 1 משוחרר · 4 פריטים חסומים');
     // the script that only used this switch is freed; the automation that uses it AND the light is not; the door ones stay
     await expect(page.locator(item('script:open_gate'))).toHaveAttribute('data-blocked', 'false');
     await expect(page.locator(`${item('script:open_gate')} sw-badge`)).toHaveAttribute('label', 'אינו חסום עוד');

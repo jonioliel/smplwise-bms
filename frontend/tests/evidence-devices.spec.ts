@@ -1129,7 +1129,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
       // the floor cards: header with the lit count and "כבה קומה ▾", a row per area with its chips, footer "פתח קומה"
       const ground = scr.locator('section[data-floor-card="cr007_ground"]');
       await expect(ground.locator('header .lit')).toHaveAttribute('data-lit', '1');
-      await expect(ground.locator('header .lit')).toContainText(/1 דולקות מתוך \u200E?2/);
+      await expect(ground.locator('header .lit')).toContainText(/1 דולקת מתוך \u200E?2/);
       await expect(ground.locator('devices-bulk-menu[data-floor-menu="cr007_ground"]')).toHaveCount(1);
       await expect(ground.locator('a[data-area-row="cr007_lobby"]')).toHaveAttribute('data-counts', /lights:1\/2/);
       await expect(ground.locator('a[data-area-row="cr007_storage"]')).toContainText('אין התקנים');
