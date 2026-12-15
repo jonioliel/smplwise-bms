@@ -881,3 +881,18 @@ def test_a_change_under_the_configure_permission_asks_the_step_up_when_it_is_on(
     assert settings_doc(w)["values"]["pairing.approval"] is False and settings_doc(w)["revision"] == before["revision"]
     monkeypatch.setattr(step_up, "not_applicable", lambda *args, **kwargs: "off")
     assert put_settings(w, {"values": {"pairing.approval": True}})["values"]["pairing.approval"] is True
+
+
+def test_every_setting_has_its_screen_text_in_hebrew_and_english():
+    """The settings page shows a key by its text `k.<key>` and a choice by `c.<key>.<value>` (the raw key otherwise). Every key of the
+    schema has both packs' texts - also the three keys row WA adds at the merge (pairing codes an hour and a day on the whole system,
+    the ceiling of all residents' WhatsApp), so the page never shows a raw key when they arrive."""
+    from smplwise.services.tenants import settings_doc as sd
+
+    root = Path(__file__).resolve().parents[3] / "frontend/src/i18n"
+    packs = {lang: set(re.findall(r"^\s*'([^']+)':", (root / rel).read_text(encoding="utf-8"), re.M))
+             for lang, rel in (("he", "tenants-screens.ts"), ("en", "lang/en/i18n/tenants-screens.ts"))}
+    keys = set(sd.SCHEMA) | {"pairing.code_allowance_hour", "pairing.code_allowance_day", "messages.whatsapp_ceiling_pct"}
+    wanted = {f"k.{k}" for k in keys} | {f"c.{k}.{c}" for k, s in sd.SCHEMA.items() if s.kind == "choice" for c in s.choices}
+    for lang, have in packs.items():
+        assert sorted(wanted - have) == [], lang
