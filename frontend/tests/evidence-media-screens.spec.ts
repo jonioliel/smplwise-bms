@@ -479,7 +479,10 @@ test.describe('multimedia screens (mocked backend)', () => {
     // The user menu asks the screen "may this user edit?" when it OPENS (shell/screen-edit.ts), and the screen answers yes only once
     // its data is in (canEdit needs phase 'ready'). A menu opened before that has no entry and is not redrawn, so on a loaded
     // runner the click below waited for an item that never came (FLAKY-2250-297): wait for the cards first.
-    await expect(cards(page).first()).toBeVisible();
+    // GATE-REDS-2660: this is the first paint of a fresh page (the screen's own chunk and its data), so it gets a first-load budget, not
+    // the 5 s default of a step: measured on the runner 0.76 s at rest and 1.9 s with the CPU slowed 8 times, but the release gate's run
+    // 2641r1 (load average 49) did not have the cards after 5 s.
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
     await page.locator('sw-app [data-profile-menu]').click();
     await page.locator('sw-app sw-user-menu [data-menu-screen-edit="multimedia-layout"]').click();
     await expect(page$(page).locator('[data-mm-editbar]')).toBeVisible();
