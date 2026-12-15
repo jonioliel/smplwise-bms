@@ -40,6 +40,8 @@ export interface Device { id: string; kind: string; label: string; state: string
 /** A section's own path under the gate api: lower-case segments, no dots, no query, no leading slash. */
 const SECTION_PATH = /^[a-z0-9][a-z0-9_-]*(\/[A-Za-z0-9_-]+)*$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** The gate's shape of a client request id (services/tenants/gate_app). */
+const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 
 export function failureOf(status: number, body: unknown): Failure {
   const b = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
@@ -213,8 +215,11 @@ export class GateClient {
     return fail(failureOf(401, { code: 'session_required' }));
   }
 
+  /** A write with its client request id. A section that keeps its own id for a retry (an outbox item written offline) passes it in
+   * the body and it is kept, so a write whose answer was lost is stored once; any other write gets a fresh id here. */
   private write<T>(method: string, path: string, body: Record<string, unknown> = {}): Promise<Result<T>> {
-    const id = this.opts.newId ? this.opts.newId() : randomId();
+    const own = body.client_request_id;
+    const id = typeof own === 'string' && REQUEST_ID_RE.test(own) ? own : this.opts.newId ? this.opts.newId() : randomId();
     return this.authed<T>(method, path, { ...body, client_request_id: id });
   }
 
@@ -255,7 +260,7 @@ export class GateClient {
     return this.authed<T>('GET', path);
   }
 
-  /** A write of a section's own gate route; the request id is added here. */
+  /** A write of a section's own gate route; the request id is added here unless the body carries a valid one of its own (kept). */
   async send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body: Record<string, unknown> = {}): Promise<Result<T>> {
     if (!SECTION_PATH.test(path)) throw new Error('not a gate path');
     return this.write<T>(method, path, body);

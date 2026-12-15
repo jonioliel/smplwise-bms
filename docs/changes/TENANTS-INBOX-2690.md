@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Branch | `pilot/TENANTS-INBOX-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550 (its security review fixes 843427bf1 merged in later); `pilot/TENANTS-CORE-2690` (6cabcee3a, then 7b4c301a3 and ea672d19b) and `pilot/TENANTS-PAGE-2690` (ceb64fce1 with the section registry of the residents' page, then d9aa345f0) are merged in |
+| Branch | `pilot/TENANTS-INBOX-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550 (its security review fixes 843427bf1 merged in later); `pilot/TENANTS-CORE-2690` (6cabcee3a, then 7b4c301a3, ea672d19b and 87b301a5b) and `pilot/TENANTS-PAGE-2690` (ceb64fce1 with the section registry of the residents' page, then d9aa345f0 and 0260d13ea) are merged in |
 | Design | `docs/changes/CR-TENANTS-2690.md` (sections 5.4, 7, 8.1, 8.2, 13 "Inquiries") and `docs/security/TENANTS_RESIDENT_GATE.md` (T8, T10, T17, T18, T20) |
 | Status | **Built: server, the operator inbox tab and the residents' tab. Security review of 2026-12-16 ("approved with conditions"): the four mediums and five of the lows are fixed in this branch** (see "Review round 2026-12-16"). See "Tests" for what ran on the PC and on the test server, and what is NOT_RUN |
 | Next step | 1. the gate row fixes the feature naming of plug-in routers (merge note 1) - until then the residents' tab is hidden on a real gate; 2. the gate row reads a large body only after the session (review M2) and narrows the import allow-list per file (review L6) - this row's photo route reads the body from the gate context after the session check, so it works unchanged (merge note 16); 3. the gate row allow-lists or converts its `gate-link` GET (merge note 9); 4. the review round's runs on the test server (NOT_RUN, see "Tests"); 5. the migration renumbers with the train |
@@ -175,6 +175,27 @@
 ## Tests
 
 All runs on the PC, one file at a time (`.venv` Python 3.12, `-p no:cacheprovider`), unless said otherwise.
+
+### Review round 2026-12-16
+
+**Red first** - the tests-only commit 6405c0179, run with the implementation set aside (13 new backend tests and the janitor's
+golden list): **13 failed, 1 passed** - the one that passed is `test_hostile_photos_at_the_gate` (review L7 asked for tests of
+behaviour the gate already had). The frontend unit test of the page client (M1), `unit-tenants-inbox-2690.spec.ts` before the change to `resident/api.ts` (heavy
+queue): **1 failed, 10 passed** - the retry carried `req-000002` instead of the item's own id (`req-000001` the first time).
+The operator storage evidence tests (three) were written with the implementation, not before it.
+
+**Green** (PC, head 151c0fd6b and then the merges of CORE 87b301a5b and PAGE 0260d13ea):
+
+| Command | Result |
+|---|---|
+| the 13 new backend tests + the janitor's golden list (first run) | 13 passed, 1 failed - storage full answered 500: the gate turns every 5xx into a bare server error -> 409 `storage_full` (merge note 15); re-run: 1 passed |
+| `pytest tests/test_tenants_inquiries_2690.py` (41 tests) | 40 passed, 1 failed - `test_gate_routes_exist_only_while_the_gate_is_on`, the gate's feature naming (merge note 1) |
+| `pytest tests/test_janitor.py` | 12 passed |
+RESULT_NEIGHBOURS
+| `scripts/gen_wire_types.py --check` / `wire_ratchet.py` / `request_strict_ratchet.py --check` / `wire_route_coverage.py` | rc 0 each - 892 unmodelled JSON routes (baseline 892), 144 tolerant web-UI models |
+| `node scripts/unused-exports.mjs --enforce` | OK - no export outside the baseline |
+| `scripts/design_ratchet.py` | no count above the baseline |
+| `node scripts/i18n_missing_keys.mjs` | catalogue `i18n/tenants-inbox`: 0 missing; totals unchanged (kept Hebrew 877, merge note 13) |
 
 **Red first** - `tests/test_tenants_inquiries_2690.py` on the tests-only commit 2ab48bdfb (no implementation): **28 of 28 failed**
 (the gate routes absent: the uniform 404 / `link_unavailable`; the operator routes absent).
