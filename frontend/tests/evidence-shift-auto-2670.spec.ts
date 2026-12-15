@@ -52,12 +52,12 @@ test.describe('shift delivery evidence', () => {
     const c = card(page);
     await expect(c.locator('[data-delivery-state="off"]')).toHaveText('להפעלה חסר: נמענים');
     await expect(c.locator('[data-last="none"]')).toHaveText('עוד לא נשלח סיכום');
-    await expect(c.locator('[data-delivery-save]')).toBeDisabled();
+    await expect(c.locator('[data-delivery-save] button')).toBeDisabled(); // the inner button: an sw-button host never reports itself disabled
     await expectNoScroll(page, 'off');
     await shot(page, 'off');
     await c.locator('sw-toggle[data-delivery="enabled"]').click();
     await expect(c.locator('[data-delivery-missing]')).toBeVisible();
-    await expect(c.locator('[data-delivery-save]')).toBeDisabled();
+    await expect(c.locator('[data-delivery-save] button')).toBeDisabled(); // the inner button: an sw-button host never reports itself disabled
     await c.locator('[data-delivery-choose]').click();
     await expect(c.locator('[data-person="u0"]')).toBeVisible();
     await settle(page);
@@ -133,7 +133,7 @@ test.describe('shift delivery evidence', () => {
     await c.locator('[data-when="handover"]').click();
     await c.locator('[data-delivery-save]').click();
     await expect(c.locator('.foot .err')).toContainText('ההגדרה לא הושלמה');
-    await expect(c.locator('[data-delivery-save]')).toBeEnabled();
+    await expect(c.locator('[data-delivery-save] button')).toBeEnabled();
     await install(page, { fail: 'load' });
     await open(page);
     await expect(card(page).locator('sw-state-panel[state="error"]')).toBeVisible();
