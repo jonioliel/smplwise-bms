@@ -6,8 +6,8 @@
 |---|---|
 | Branch | `pilot/TENANTS-GATE-2690`, from `pilot/TENANTS-WA-2690` at cede2ccaf (the WhatsApp interface, on CORE 71c9fabc4); the finished WhatsApp row (d3952757e) is merged in |
 | Design | `docs/security/TENANTS_RESIDENT_GATE.md` (the specification of this row) and `docs/changes/CR-TENANTS-2690.md` |
-| Status | **Built; the gate files and the neighbour lane are green on the PC (see "Tests").** A security review of the built gate follows (release condition) |
-| Next step | 1. the security review of the gate; 2. rows PAGE / LINK / MSG / INBOX / PAY / PRIVACY plug in through the interfaces below; 3. the migration block joins main with its train |
+| Status | **Built and reviewed.** Security review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_SECURITY_2026-12-15.md`): "merge after fixes" - H1, M1, M2, M3, L1-L4 and L6 (owner rule) are fixed, each with a test that was red first (see "Tests"); L5 and L7 are follow-ups (below), L8 belongs to row WA |
+| Next step | 1. rows PAGE / LINK / MSG / INBOX / PAY / PRIVACY / ANDROID plug in through the interfaces below; 2. CORE's settings page refuses reserved and clashing prefixes (merge notes); 3. the migration block joins main with its train |
 
 ## What changed
 
@@ -45,11 +45,35 @@
   security headers), the page shell, the resident's own routes, and the interfaces for later rows (below).
 * `routers/tenants_devices.py` + `wire/tenants_gate.py` (+ the generated `frontend/src/api/generated/wire-tenants-gate.ts`): the
   operator's routes (below).
-* The listener: `services/tickets/public_runtime.py` runs it when either family wants it (the add-on option, or Tenant Relations with
-  its gate on); with the gate alone the tickets family stays closed (its uniform 404) and the partner API is not attached; the janitor
-  refreshes the gate switch, writes the refusal counts, ends idle pairings (every ten minutes) and starts the listener within a minute
-  when the gate is turned on later. `services/tickets/public_app.py` hands `/<gate prefix>/...` to the gate family before the tickets
-  edge. `main.py` calls `start()` always (it decides).
+* The listener: `services/tickets/public_runtime.py` runs it only with the add-on option `tickets_public` (security review L6, owner
+  rule); on it each family opens by its own switch - the tickets family by its module, the gate by Tenant Relations with its gate on -
+  so the gate needs both, and with the option off it stays closed whatever the settings say (the health line `tenants_gate` says why).
+  The janitor refreshes the gate switch, writes the refusal counts, ends idle pairings (every ten minutes) and, with the option on,
+  starts a listener that is not running within a minute. `services/tickets/public_app.py` hands `/<gate prefix>/...` to the gate family
+  before the tickets edge. `main.py` calls `start()` always (it decides).
+
+### Security review fixes (2026-12-15)
+
+| Finding | Fix | Test (red first) |
+|---|---|---|
+| **H1** approval mode bypassed through the device limit | `gate_pairing._complete`: whether the newcomer waits is decided from the number's phones as the transaction began, before any release; in approval mode a pairing never releases an active phone - at the limit only older phones that still wait are released (so at most Y wait); the limit over the active phones applies when the management approves (`gate_devices.approve`, used by the approve route) | `test_approval_mode_cannot_be_bypassed_by_the_device_limit[1]`, `[2]` |
+| **M1** the device kind was whatever the client said | `tenant_devices.attested` (0/1); `gate_pairing.key_attested(spec)` is the hook of row ANDROID (Key Attestation) and answers no for now; `gate_devices.rules_kind`: an app key without an attestation lives by the browser's rules - refused while browser pairing is off, the browser lifetimes, shown as a browser to the management and the resident (`SHOWN_KIND_SQL`). The stored `kind` stays the transport (credential in the body, signed exchange) | `test_unattested_android_gets_browser_rules` |
+| **M2** the limiter forgot the installation and per-link windows under a flood of keys | `gate_limits`: the installation-wide and per-link series live in their own store, never evicted while they hold a time (empty ones dropped by the janitor); per-network / per-device series are evicted only when empty; a map full of live windows refuses a new key (`limiter_full`) instead of forgetting one | `test_limiter_never_forgets_installation_windows` |
+| **M3** a slow body held a gate slot and paid nothing | `gate_app`: the body phase pays `body_net` (60 a minute per network) before the first read; a 408 counts as a failure (`slow_body_net`: three in ten minutes and the network's next body is refused before any read) and as a refusal for the audit row; at most two bodies of one network and eight in all are read at once (four slots stay for requests without a body) | `test_slow_body_pays_its_budget` |
+| **L1** two tabs ended a browser pairing as a false reuse | `tenant_device_tokens.sibling_hash`: the child replaced by a retry inside the grace stays valid for the same 20 s, so whichever answer the browser keeps works; outside the grace it is a reuse again | `test_grace_sibling_does_not_end_device` |
+| **L2** the fifth wrong try did more database work for a real number | `gate_pairing._fail` does the same reads for every attempt; the `pair.failed` rows (and the pause row) are written after the answer by the dispatcher (`Ended`, queued for a decoy too) | `test_verify_fifth_try_same_database_work` |
+| **L3** the device label was free text | `gate_pairing.device_label`: a closed list (`<platform> · <browser>` or `<platform>`; anything else `other`); the app version is a version (`1.2.3`) or empty | `test_label_is_from_a_closed_list` |
+| **L4** the prefix clash and a shorter reserved list | `gate_app.RESERVED_PREFIXES` = the tickets listener's reserved names + the gate's own (`healthz` included): the gate never claims such a prefix, nor one equal to the tickets prefix (one log line; `GateFamily.conflict` = `reserved` / `tickets`). Refusing it when it is saved is CORE's (merge note) | `test_gate_never_claims_a_reserved_prefix` |
+| **L6** turning the gate on opened the public listener although the add-on option was off | owner rule (recommendation taken, 2026-12-15): the listener opens only with the add-on option `tickets_public`; each family then opens by its own switch, so the gate needs Tenant Relations with its gate on AND the option (`public_runtime.wanted`, the janitor never starts the listener for the gate alone). The health report has one line on why the gate is (not) active (`tenants_gate`: open / option_off (warning) / gate_off / both_off / listener_down (warning); only while Tenant Relations is on) | `test_gate_listener_needs_module_and_addon_option` (four states), `test_gate_turned_on_later_needs_the_addon_option` |
+
+Follow-ups, not fixed here (recorded for their rows and the owner):
+
+* **L5** a shared client bucket is invisible: count the source of `classify_client` (e.g. `trusted_no_header`) in the gate's health
+  figures; residents on one mobile carrier may share a /24, so the per-network start values may be tight on an invitation day.
+* **L7** no installation-wide brake on failed pairings: N dead attempts in an hour could pause new pairings and raise a health
+  warning (`test_many_dead_attempts_pause_the_installation`).
+* **L8** (`services/tenants/wa.py:498`, row WA - not changed on this branch): log the type and the place of a failed send job, not
+  `log.exception`.
 
 ### The gate's routes (`/<prefix>/...`, prefix `tenants.gate.path_prefix`, default `home`)
 
@@ -83,6 +107,9 @@
 | LINK | `GateLimits.download_net` (6 an hour per network) for kind `download`; `gate_links.building_link` / `page_url` for the download page |
 | PAGE | the bundle folder `www-resident` (sibling of the public pages' folder): `index.html` and `assets/<name>-<hash>.<ext>` |
 | activity rows | the device id is the resident actor; `gate_devices.new_device_id()` never has a run of seven digits (the activity log refuses such an actor) |
+| ANDROID | `gate_pairing.key_attested(spec)` - replace it with the Key Attestation check (chain to Google's roots, challenge bound to the attempt, hardware level, package and signing certificate; the verify body gains the attestation field and a larger `max_body`). Until then an app key counts as a browser (`gate_devices.rules_kind`) |
+| PAGE, ANDROID | `device.label` in `pair/verify`: one of `gate_pairing.LABEL_PLATFORMS` alone or with one of `LABEL_BROWSERS` (`Android · Chrome`; case and separator free), else stored `other`; `device.app_version` like `2.1.0` |
+| PAGE | a browser may exchange from two tabs at once (the grace keeps both answers valid for 20 s); one exchange at a time per page is still the cleaner way |
 
 ## Tests
 
@@ -93,6 +120,12 @@
 | `tests/test_tenants_gate_2690.py` at f02a3e335 | PC | 39 passed, then the plug-in test added: 1 passed (40 tests) |
 | `scripts/gen_wire_types.py --check`, `scripts/wire_ratchet.py`, `scripts/request_strict_ratchet.py --check`, `scripts/wire_route_coverage.py` | PC | all exit 0 (892 unmodelled JSON routes, equal to the baseline: every new operator route has a model) |
 | neighbour lane at ebf43c73a (after the merge of the finished WhatsApp row): `test_tenants_gate_2690`, `test_tenants_gate_attacks_2690`, `test_tenants_core_2690`, `test_tenants_wa_2690`, `test_tickets_public_app`, `test_tickets_public_server`, `test_tickets_public_prefix`, `test_tickets_s4_wiring`, `test_janitor`, `test_backup`, `test_wire_route_coverage_2460`, `test_wire_ratchet_2480`, `test_wire_drift_2550`, `test_migrations` | PC (the test server was offline) | 460 passed, 1 skipped, exit 0 |
+| security review: the eight new tests of `test_tenants_gate_attacks_2690.py` at 05e902ea3 (tests only) - **red first** | PC | 9 failed (H1 x2, M1, M2, M3, L1, L2, L3, L4) |
+| the M2 test corrected (its first loop mixed the installation and the link window, so it stopped at the link's 60 for the wrong reason): the corrected test against the code before the fix - **red first** | PC (the test function alone) | failed: "the installation's hour is never forgotten"; against the fixed code: passed |
+| L6 (owner rule): the four-state test and the janitor test at 5b143fe92 (tests only) - **red first** | PC | 5 failed (4 states: `tenants_gate_check` missing / the listener wanted with the option off; the janitor opened the listener for the gate alone) |
+| `test_tenants_gate_2690.py` + `test_tenants_gate_attacks_2690.py` at 7bdb616c5 (the fixes) | PC | 102 passed, exit 0 |
+| neighbour lane at 7bdb616c5: `test_tenants_core_2690`, `test_tenants_wa_2690`, `test_tickets_public_app`, `test_tickets_public_server`, `test_tickets_public_prefix`, `test_tickets_s4_wiring`, `test_janitor`, `test_backup`, `test_wire_route_coverage_2460`, `test_wire_ratchet_2480`, `test_wire_drift_2550`, `test_migrations`, `test_health_report`, `test_health_report_char_2450`, `test_health_warn_2620`, `test_i18n_backend_2490`, `test_i18n_backend_2490b`, `test_i18n_backend_2490c`, `test_log_export_t033`, `test_module_health_2610` | PC | 484 passed, 1 skipped, exit 0 |
+| full backend suite, the page and the Android app against the fixed gate | - | NOT_RUN (the test server was offline during the fixes; rows PAGE / ANDROID) |
 
 Every name of the security document's test map (section 13) that belongs to this row exists in
 `tests/test_tenants_gate_attacks_2690.py`; `test_payment_row_hides_reporter` (T10) belongs to row PAY, and the messages / inquiries /
@@ -116,14 +149,24 @@ family is plain ASGI behind it); any device or site (none touched).
   for detail values).
 * The newer CORE commits (0ec147050, 64e0e2e21, a2852a0d9) are not merged into this branch; the train merges CORE first.
 * `contracts/API_INVENTORY.md` is regenerated at the release (as for CORE's routes).
+* For CORE's settings page (not edited here, security review L4): refuse a gate prefix in `gate_app.RESERVED_PREFIXES` (today
+  `settings_doc.GATE_PREFIX_RESERVED` lacks `healthz`, `arx`, `admin`, `hassio`, `ingress`, `config` and others) and one equal to the
+  tickets prefix - and the reverse on the tickets settings - when it is saved; a health warning while they clash. Until then the gate
+  simply never claims such a prefix.
+* Shared files touched by the L6 fix: `services/health_report.py` (the optional check `tenants_gate`, shown only while Tenant
+  Relations is on - the health characterisation is unchanged), `services/health_report_text.py` (its six texts, Hebrew and English),
+  `services/tickets/public_runtime.py` (`wanted` = the add-on option). `tests/test_tenants_gate_2690.py`: the old
+  `test_listener_wanted_by_either_family` / `test_gate_turned_on_later_starts_listener` asserted the replaced rule and were rewritten.
+* Migration 0251 gained `tenant_devices.attested` and `tenant_device_tokens.sibling_hash` in place (the migration is not released).
 
 ## Decisions and open points (recommendation taken, listed for the owner)
 
 1. The organisation name on the first screen is the product's own name setting, else the site's name.
-2. The app's key is not checked for hardware attestation yet (a software key is accepted); the signature is checked.
+2. The app's key is not checked for hardware attestation yet: until row ANDROID's check exists, an app key lives by the browser's
+   rules (security review M1); the signature is checked.
 3. A manager of one building can end a phone whose number has cards in other buildings too (the phone is one device).
-4. When the gate's prefix equals the tickets' prefix, tickets keep it and the gate answers nothing (one log line when the clash
-   starts). Recommended follow-up for CORE's settings page: refuse a gate prefix equal to the tickets' prefix when it is saved.
+4. When the gate's prefix equals the tickets' prefix, or is a reserved name, the gate answers nothing (one log line when it starts).
+   CORE's settings page should refuse both when saved (merge notes).
 5. Turning the gate or the module off ends every pairing (residents pair again).
 6. "Resume" lifts both the pause and the code caps of the number.
 7. With cards in two buildings, limit Y is the smaller of the two buildings' values.
@@ -134,3 +177,12 @@ family is plain ASGI behind it); any device or site (none touched).
 12. The pairing attempts table is bounded by the installation cap (300 an hour) and the 24-hour retention (at most 7,200 rows),
     instead of a separate hard cap.
 13. Limit X (numbers per apartment) is held where the card is written (CORE); limit Y in the pairing transaction.
+14. Approval mode: at the limit a pairing releases only older phones that still wait; approving applies the limit to the active
+    phones and releases the one seen longest ago even in `refuse` mode (the approval is the management's own choice; a pairing in
+    `refuse` mode never goes past the limit, so only a limit lowered meanwhile gets there).
+15. Under a flood that fills the limiter with live windows, a request that needs a new window waits 60 s (fail closed) rather than
+    any limit being forgotten.
+16. Body budget: 60 bodies a minute per network, two at once per network, eight at once in all; three timeouts in ten minutes make
+    the network wait.
+17. The gate's listener (L6, owner rule): the add-on option and the gate switch are both needed; the health line warns when the gate
+    is switched on but cannot open.
