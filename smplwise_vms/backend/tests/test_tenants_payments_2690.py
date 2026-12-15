@@ -427,7 +427,8 @@ def test_a_monthly_demand_opens_its_next_period(g, monkeypatch):
     assert late_unit not in {r["unit_id"] for r in detail(g, c["id"], "2027-01")["rows"]}, "a new unit joins from the next period"
     assert sorted(m["period"] for m in my_charges(g, p)["charges"]) == ["2027-01", "2027-02"]
     set_today(monkeypatch, "2027-06-20")
-    assert detail(g, c["id"])["periods"] == ["2027-06", "2027-05", "2027-04", "2027-03", "2027-02", "2027-01"], "missed months are opened"
+    assert detail(g, c["id"])["periods"] == ["2027-05", "2027-04", "2027-03", "2027-02", "2027-01"], "missed months open, three per pass"
+    assert detail(g, c["id"])["periods"] == ["2027-06", "2027-05", "2027-04", "2027-03", "2027-02", "2027-01"], "the next pass opens the rest"
     g.c.post(f"{API}/tenants/charges/{c['id']}/close", json={"revision": g.c.get(f"{API}/tenants/charges/{c['id']}").json()["charge"]["revision"]})
     set_today(monkeypatch, "2027-09-20")
     assert detail(g, c["id"])["periods"][0] == "2027-06", "a closed demand opens no new period"
