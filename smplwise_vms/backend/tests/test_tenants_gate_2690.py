@@ -419,16 +419,18 @@ def test_building_link_stable_until_replaced(g):
 
 
 def test_operator_link_route(g):
-    r = g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/gate-link")
+    # row LINK's security review H1: one pair of routes for the building link - the link row's (`GET .../link`, and `POST .../link/replace`
+    # behind `tenants.configure`); this row's `gate-link` pair is gone
+    for method in ("get", "post"):
+        assert getattr(g.c, method)(f"{API}/tenants/buildings/{g.ids['building']}/gate-link").status_code in (404, 405)
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/gate-link/replace").status_code in (404, 405)
+    r = g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/link")
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["url"].endswith(f"/{PREFIX}/d#{g.link()}") is False or "#" in body["url"]
-    assert "?" not in body["url"]
-    # row LINK's security review H1: the only route that replaces a building link is the link row's, behind `tenants.configure`
-    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/gate-link/replace").status_code in (404, 405)
+    assert "#" in body["url"] and "?" not in body["url"]
     r = g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/link/replace")
     assert r.status_code == 200
-    assert g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/gate-link").json()["url"] != body["url"]
+    assert g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/link").json()["url"] != body["url"]
 
 
 def test_key_replacement_ends_everything(g):
