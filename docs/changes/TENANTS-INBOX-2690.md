@@ -132,8 +132,9 @@ All runs on the PC, one file at a time (`.venv` Python 3.12, `-p no:cacheprovide
 | `pytest tests/test_tenants_inquiries_2690.py` | 27 passed, 1 failed - `test_gate_routes_exist_only_while_the_gate_is_on`, the gate's feature naming (merge note 1) |
 | `pytest tests/test_tenants_gate_attacks_2690.py` | 59 passed (with the allow-list addition, merge note 3) |
 | `pytest tests/test_tenants_gate_2690.py` | 43 passed |
-| `pytest tests/test_tenants_core_2690.py` (before the GATE merge) | 39 passed, 1 failed - `test_the_registries_exist_and_are_empty`, expected (merge note 5) |
-| `pytest tests/test_singletons_registered.py` (before the GATE merge) | 4 passed |
+| `pytest tests/test_tenants_core_2690.py` | 39 passed, 1 failed - `test_the_registries_exist_and_are_empty`, expected (merge note 5) |
+| `pytest tests/test_singletons_registered.py` | 4 passed |
+| `pytest tests/test_backup.py` | 8 passed |
 | `pytest tests/test_get_routes_read_conn.py` | 786 passed, 9 failed - `test_get_routes_on_the_write_connection_are_allow_listed` (the gate row's `gate-link` GET, merge note 9) and `test_converted_get_answers_while_the_write_lock_is_held` for the module's eight GETs, CORE's four included (merge note 10) |
 | `pytest tests/test_routers_table_2440.py` | 10 passed |
 | `pytest tests/test_migrations.py` | 7 passed |

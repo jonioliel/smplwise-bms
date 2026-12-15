@@ -87,6 +87,4 @@ const TABLES: Record<TiLang, Partial<Record<Key, string>>> = { he, en };
 export function ti(key: Key, vars?: Record<string, string | number>, lang: TiLang = docLang(['en'])): string {
   return fill(TABLES[lang][key] ?? he[key] ?? key, vars);
 }
-export const TENANTS_INBOX_KEYS = Object.keys(he) as Key[];
-
 registerCatalogue('i18n/tenants-inbox', { he, en });

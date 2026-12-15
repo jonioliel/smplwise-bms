@@ -64,15 +64,15 @@ export class TenantsInbox extends LitElement {
     .panel { background: var(--sw-surface-solid, var(--sw-surface)); border: thin solid var(--sw-border); border-radius: var(--sw-r-lg); padding: var(--sw-s-3) var(--sw-s-4); min-inline-size: 0; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sw-s-2); }
     li.row { display: grid; gap: var(--sw-s-1); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; cursor: pointer; border: thin solid transparent; }
-    li.row:focus-visible { outline: 2px solid var(--sw-focus, var(--sw-accent)); outline-offset: 2px; }
+    li.row:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
     li.row[aria-current='true'] { border-color: var(--sw-accent); }
     li.row.new b { font-weight: var(--sw-fw-bold, 700); }
     .line { display: flex; align-items: center; gap: var(--sw-s-2); min-inline-size: 0; }
     .line b { flex: 1 1 auto; color: var(--sw-heading); font-weight: var(--sw-fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .meta { display: flex; flex-wrap: wrap; gap: var(--sw-s-1) var(--sw-s-3); color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
-    .tag { display: inline-flex; align-items: center; gap: var(--sw-s-1); padding: 0 var(--sw-s-2); border-radius: var(--sw-r-pill, 999px); font-size: var(--sw-fs-xs, 0.75rem); white-space: nowrap; border: thin solid var(--sw-border); color: var(--sw-text-2); }
+    .tag { display: inline-flex; align-items: center; gap: var(--sw-s-1); padding: 0 var(--sw-s-2); border-radius: var(--sw-r-pill); font-size: var(--sw-fs-xs, 0.75rem); white-space: nowrap; border: thin solid var(--sw-border); color: var(--sw-text-2); }
     .tag[data-state='new'] { border-color: var(--sw-accent); color: var(--sw-accent); }
-    .tag[data-state='ticket'] { border-color: var(--sw-warning, #b7791f); color: var(--sw-warning, #b7791f); }
+    .tag[data-state='ticket'] { border-color: var(--sw-warning); color: var(--sw-warning-text); }
     .dot { inline-size: 0.5rem; block-size: 0.5rem; border-radius: 50%; background: currentColor; }
     h2 { margin: 0 0 var(--sw-s-1); font-size: var(--sw-fs-lg); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); overflow-wrap: anywhere; }
     .msgs { display: grid; gap: var(--sw-s-2); margin-block: var(--sw-s-3); }

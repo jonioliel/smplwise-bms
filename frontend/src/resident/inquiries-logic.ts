@@ -7,10 +7,10 @@
  */
 import type { Lang, Words } from './text';
 
-export type Addressee = 'committee' | 'management';
-export type ResidentState = 'sent' | 'seen' | 'answered' | 'in_handling' | 'closed';
+type Addressee = 'committee' | 'management';
+type ResidentState = 'sent' | 'seen' | 'answered' | 'in_handling' | 'closed';
 
-export interface InquiryRow {
+interface InquiryRow {
   id: string;
   card_id: string;
   to: Addressee;
@@ -21,7 +21,7 @@ export interface InquiryRow {
   updated_at: string;
   unread: boolean;
 }
-export interface CardOption { card_id: string; building: string; unit: string; to: Addressee[] }
+interface CardOption { card_id: string; building: string; unit: string; to: Addressee[] }
 export interface InquiryList { inquiries: InquiryRow[]; options: CardOption[]; photo: boolean; unread: number }
 export interface Message { id: string; author: 'resident' | Addressee; text: string; at: string; photo: { id: string } | null }
 export interface Conversation { inquiry: InquiryRow; messages: Message[] }

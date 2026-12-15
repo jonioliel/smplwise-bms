@@ -29,9 +29,11 @@ interface Inquiry {
   created_at: string; updated_at: string; replies: number; seen: number; ids: Set<string>;
   messages: Array<{ id: string; author: string; text: string; at: string; photo: null }>;
 }
-interface Gate { session: string | null; n: number; lang: 'he' | 'en'; inquiries: Inquiry[]; posts: Array<Record<string, unknown>>; to: Array<'committee' | 'management'> }
+/** `down`: the gate cannot be reached - its calls fail as a lost connection does (the browser's offline switch alone does not stop
+ * requests that a route answers, so the in-memory gate drops them itself). */
+interface Gate { session: string | null; n: number; lang: 'he' | 'en'; inquiries: Inquiry[]; posts: Array<Record<string, unknown>>; to: Array<'committee' | 'management'>; down: boolean }
 
-const newGate = (over: Partial<Gate> = {}): Gate => ({ session: null, n: 0, lang: 'he', inquiries: [], posts: [], to: ['committee', 'management'], ...over });
+const newGate = (over: Partial<Gate> = {}): Gate => ({ session: null, n: 0, lang: 'he', inquiries: [], posts: [], to: ['committee', 'management'], down: false, ...over });
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, headers: { ...HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const AT = '2026-12-15T09:30:00Z';
 
@@ -53,6 +55,7 @@ async function serve(page: Page, gate: Gate): Promise<void> {
       return route.fulfill({ status: 200, headers: { ...HEADERS, 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' }, body: fs.readFileSync(file) });
     }
     if (!p.startsWith('/home/api/')) return json(route, 404, { code: 'not_found' });
+    if (gate.down) return route.abort('internetdisconnected');
     const name = `${req.method()} ${p.slice('/home/api'.length)}`;
     const body = req.postData() ? (JSON.parse(req.postData()!) as Record<string, unknown>) : null;
     if (name === 'GET /building') return json(route, 200, { building: 'מגדל האלה', organization: 'ניהול נכסים לדוגמה', kind: 'residential', lang: 'he' });
@@ -188,6 +191,7 @@ test('offline: the inquiry waits on the phone and is sent once when the connecti
   const gate = newGate({ lang: 'en' });
   await open(page, gate);
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+  gate.down = true;
   await page.context().setOffline(true);
   await page.locator('[data-action="inquiry-new"]').click();
   await page.locator('[data-field="subject"]').fill('Broken intercom');
@@ -195,6 +199,8 @@ test('offline: the inquiry waits on the phone and is sent once when the connecti
   await expect(page.locator('[data-outbox]')).toHaveCount(1);
   await expect(page.locator('[data-outbox]')).toContainText('Waiting to be sent');
   await shot(page, info, 'en-6-waiting');
+  expect(gate.posts).toHaveLength(0); // nothing reached the gate while it was down
+  gate.down = false;
   await page.context().setOffline(false);
   await expect(page.locator('[data-inquiry]')).toHaveCount(1, { timeout: 30_000 });
   await expect(page.locator('[data-outbox]')).toHaveCount(0);

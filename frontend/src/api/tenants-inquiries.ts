@@ -4,7 +4,7 @@
  * `tenants.inbox.committee` for the committee); "open a service ticket" goes through the tickets module on the server. A photo is read
  * as a blob through the client (the same credentials as every call), never by a bare image address.
  */
-import { apiBlob, del, get, patch, post } from './client';
+import { apiBlob, del, get, post } from './client';
 import type { TenantInquiryDetail, TenantInquiryPage, TenantInquiryReplies, TenantInquiryReplyAnswer, TenantInquiryReplyDeleted } from './generated/wire-tenants-inquiries';
 
 export type { TenantInquiry, TenantInquiryActions, TenantInquiryCounts, TenantInquiryDetail, TenantInquiryMessage, TenantInquiryPage, TenantInquiryReplies, TenantInquiryReply, TenantInquiryTicket } from './generated/wire-tenants-inquiries';
@@ -33,7 +33,7 @@ export const replyInquiry = (inquiryId: string, revision: number, text: string, 
   post<TenantInquiryDetail>(`tenants/inquiries/${id(inquiryId)}/reply`, { revision, text, ...(cannedId ? { canned_id: cannedId } : {}) });
 export const closeInquiry = (inquiryId: string, revision: number) => post<TenantInquiryDetail>(`tenants/inquiries/${id(inquiryId)}/close`, { revision });
 
-export interface InquiryTicketBody {
+interface InquiryTicketBody {
   revision: number;
   department_id: string;
   title: string;
@@ -53,8 +53,6 @@ export async function inquiryPhotoUrl(inquiryId: string, photoId: string): Promi
 export const cannedReplies = () => get<TenantInquiryReplies>('tenants/inquiry-replies');
 export const createCannedReply = (body: { title: string; body: string; lang?: 'he' | 'en'; sort_order?: number }) =>
   post<TenantInquiryReplyAnswer>('tenants/inquiry-replies', body);
-export const updateCannedReply = (replyId: string, body: { revision: number; title?: string; body?: string; lang?: 'he' | 'en'; sort_order?: number }) =>
-  patch<TenantInquiryReplyAnswer>(`tenants/inquiry-replies/${id(replyId)}`, body);
 export const deleteCannedReply = (replyId: string, revision: number) =>
   del(`tenants/inquiry-replies/${id(replyId)}?revision=${revision}`) as unknown as Promise<TenantInquiryReplyDeleted>;
 
