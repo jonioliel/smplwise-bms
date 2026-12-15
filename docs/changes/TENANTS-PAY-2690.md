@@ -6,8 +6,8 @@
 |---|---|
 | Branch | `pilot/TENANTS-PAY-2690`, from `pilot/TENANTS-GATE-2690` (46b7e8550) with `pilot/TENANTS-CORE-2690`, `pilot/TENANTS-RESIDENTS-2690` and `pilot/TENANTS-PAGE-2690` merged in (regular merges); the gate's security fixes (843427bf1), the core / residents review fixes (6fd44c96f) and the core's page-path refusal (414d5ae18) merged again on 15.12 |
 | Design | `docs/changes/CR-TENANTS-2690.md` sections 5.5, 6, 7, 8.1, 10, 13 "Payments"; `docs/security/TENANTS_RESIDENT_GATE.md` (the gate's router registry, T1, T9) |
-| Status | **Built**, and the security review of 15.12 (`NOT READY - approve after changes`: H1, M1-M3, L1, L4, L5) **fixed** red-first (tests `129d0b8a1`, fixes `637c2b2fc`); see "Security review fixes". **Tests: NOT_RUN so far** - two jobs are queued on the test server (see "Tests") |
-| Next step | 1. read the test-server jobs' results (`~/work/TENANTS-PAY-2690-result.txt`, `~/work/TENANTS-PAY-2690-fix-result.txt`) and fix what they find; 2. row MSG delivers the reminders through `payments.due_reminders()`; 3. drop the xfail of `test_me_names_the_payments_feature` once the gate's feature-name fix (pilot/TENANTS-LINK-2690) is merged |
+| Status | **Built**, and the security review of 15.12 (`NOT READY - approve after changes`: H1, M1-M3, L1, L4, L5) **fixed** red-first (tests `129d0b8a1`, fixes `637c2b2fc`); see "Security review fixes". **Tests: NOT_RUN so far** - one job is queued on the test server (see "Tests") |
+| Next step | 1. read the test-server job's result (`~/work/TENANTS-PAY-2690-result.txt`) and fix what it finds; 2. row MSG delivers the reminders through `payments.due_reminders()`; 3. drop the xfail of `test_me_names_the_payments_feature` once the gate's feature-name fix (pilot/TENANTS-LINK-2690) is merged |
 
 ## What changed
 
@@ -148,17 +148,14 @@ frontend run never got a slot there and were withdrawn when the test server came
 test server's targeted queue. Light local checks only (not tests): the 39 refusal vectors, the 12 allowed texts and the link cases give
 the expected answer from both `payments.refused_text` and the form's `refusedText` (a plain script against the JSON table).
 
-Job 2 (the review fixes): `~/work/pay2690fix_job.sh` under `~/work/slotc.sh`; results `~/work/TENANTS-PAY-2690-fix-result.txt`, outputs
-in `~/work/pay2690fix-out/`: red - the head's backend file against the server code of `129d0b8a1` (the red-tests commit), the unit
-spec against its client code; green - the same at the head, plus the neighbour files, wire / ratchet / tsc / eslint / i18n checks,
-the builds and the browser specs (desktop for the new delete test).
+ONE job (the two earlier submissions were stopped before they took a lock and replaced by it):
 
-Job 1 (the first build, before the review):
-
-* job: `~/work/pay2690_job.sh 180058fc2` under `~/work/slotc.sh` (started 15.12 about 20:45 UTC, about 24 jobs ahead of it);
+* job: `~/work/pay2690_job.sh 21bbb1a7e` under `~/work/slotc.sh` v3 (submitted 15.12 about 23:40 IL);
 * results: `~/work/TENANTS-PAY-2690-result.txt` (one line per step, `DONE` at the end), outputs in `~/work/pay2690-out/`;
 * what it runs: red 1 - `tests/test_tenants_payments_2690.py` on the tests-only commit `fd17f49fc`; red 2 - the head's two unit specs
-  and the management browser spec (desktop) against the server-only commit `8b3989693`; then on the head: the row's backend file,
+  and the management browser spec (desktop) against the server-only commit `8b3989693`; red 3 - the security review's red tests on
+  their own commit `129d0b8a1` (the code before the fixes: the backend file, the unit spec, the delete browser test on desktop); then
+  on the head: the row's backend file,
   21 neighbour files (gate, gate attacks, core, residents, WhatsApp, migrations, backup, wire models / ratchet / drift / coverage /
   consumption, error contract, auth inventory, routers table, request-strict, i18n), `gen_wire_types.py --check`, `wire_ratchet.py`,
   tsc (app and tests), eslint on the changed files, lazy tags, missing texts, the client-path check, five unit specs, the app build and
