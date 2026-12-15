@@ -427,6 +427,7 @@ const he = {
   viewingTestSend: 'שליחת בדיקה אליי עכשיו',
   viewingTurnedOn: 'שליחת דוח הצפייה הופעלה',
   viewingTurnedOff: 'שליחת דוח הצפייה כובתה',
+  viewingLastNone: 'דוח הצפייה עדיין לא נשלח',
   testErr_viewing_not_permitted: 'אין הרשאה לדוח הצפייה',
   testErr_viewing_too_large: 'החודש גדול מדי לדוח אחד',
   problem_viewing_no_recipients: 'לבחור נמען אחד לפחות',

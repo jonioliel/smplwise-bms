@@ -12,7 +12,7 @@ export const viewingTestError = (code: unknown): string => (typeof code === 'str
 
 /** The last month in words: how many were sent, how many may not have arrived. */
 export function lastMonthText(last: DeliveryViewing['last']): string {
-  if (!last) return ix('deliveryLastNone');
+  if (!last) return ix('viewingLastNone');
   return ix('deliveryLast', { month: monthLabel(last.month), sent: last.counts.sent ?? 0 }) + (last.unknown ? ix('deliveryUnknown', { n: last.unknown }) : '');
 }
 

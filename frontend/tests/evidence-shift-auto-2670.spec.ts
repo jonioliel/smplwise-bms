@@ -1,80 +1,16 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installGeneratorMock, url } from './generator-mocks';
+import { url } from './generator-mocks';
 import { settle } from './helpers/settle';
-import type { ShiftDeliveryRecipient, ShiftDeliveryView } from '../src/api/shift-handover';
+import { ON, installShift as install } from './shift-auto-2670-mocks';
 
 // SHIFT-AUTO-2670 evidence: the "send the summary automatically" card of הגדרות › אבטחה › סיכום ומסירת משמרת in the REAL build against the wire
 // contract of routers/shift_handover.py (/shift-handovers/delivery). Fake data only: nothing is ever sent. Every project (desktop 1440x900,
 // tablet 1024x768, phone 390x844): neither the page nor a card nor a sheet scrolls.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-shift-auto-2670.spec.ts --workers=2
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/evidence/SHIFT-AUTO-2670');
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-const err = (route: Route, status: number, code: string, msg: string, details: unknown = {}) => json(route, { code, user_message: msg, retryable: false, correlation_id: 'mock', details }, status);
-
-const NAMES = ['דנה כהן', 'יוסי לוי', 'מיכל אברהמי־רוזנצווייג', 'אבי ביטון', 'Christopher Montgomery', 'נועה שפירא', 'רון מזרחי', 'שירה גולן', 'עומר דיין', 'ליאת פרץ', 'גיא נחום', 'תמר אדלר', 'איתי ברק', 'הדס רביב'];
-const PEOPLE: ShiftDeliveryRecipient[] = NAMES.map((name, i) => ({
-  id: `u${i}`, name, roles: [i % 3 ? 'מפעיל' : 'מנהל מערכת'], email_reach: i === 3 ? 'no_address' : 'ok', email_hint: i === 3 ? null : `${'dymalnrs'[i % 8]}***@example.com`,
-  reach: i === 5 ? 'no_consent' : i % 4 === 1 ? 'no_address' : 'ok',
-}));
-const VIEW: ShiftDeliveryView = {
-  config: { enabled: false, when: 'handover', at: '07:00', unattended: false, email_users: [], whatsapp_users: [] }, problems: ['no_recipients'], email_ready: true, recipients: PEOPLE,
-  ineligible: 4, zone: 'Asia/Jerusalem', next_send: null, shift_hours: 12, last: null, last_test: null, me: { email: 'd***@example.com', whatsapp: 'ok' },
-};
-const ROWS: NonNullable<ShiftDeliveryView['last']>['rows'] = [
-  { recipient: 'דנה כהן', channel: 'email', status: 'sent', reason: null, at: '2026-10-12T04:01:00Z' },
-  { recipient: 'דנה כהן', channel: 'whatsapp', status: 'sent', reason: null, at: '2026-10-12T04:01:00Z' },
-  { recipient: 'יוסי לוי', channel: 'email', status: 'failed', reason: 'unknown_outcome', at: '2026-10-12T04:01:00Z' },
-  { recipient: 'מיכל אברהמי־רוזנצווייג', channel: 'email', status: 'sent', reason: null, at: '2026-10-12T04:01:00Z' },
-  { recipient: 'אבי ביטון', channel: 'email', status: 'skipped', reason: 'no_address', at: '2026-10-12T04:01:00Z' },
-  { recipient: 'Christopher Montgomery', channel: 'email', status: 'skipped', reason: 'not_permitted', at: '2026-10-12T04:01:00Z' },
-  { recipient: 'רון מזרחי', channel: 'whatsapp', status: 'held', reason: 'send_hours', at: '2026-10-12T04:01:00Z' },
-];
-const ON: ShiftDeliveryView = {
-  ...VIEW, problems: [], next_send: '2026-10-13T04:00:00Z',
-  config: { enabled: true, when: 'morning', at: '07:00', unattended: false, email_users: ['u0', 'u1', 'u2', 'u3', 'u4'], whatsapp_users: ['u0', 'u6'] },
-  last: { kind: 'morning', from: '2026-10-11T04:00:00Z', to: '2026-10-12T04:00:00Z', outcome: 'planned', at: '2026-10-12T04:00:30Z', counts: { sent: 3, waiting: 1, failed: 1, skipped: 2 }, rows: ROWS },
-  last_test: { status: 'sent', reason: null, channel: 'email', to: 'd***@example.com', at: '2026-10-11T09:20:00Z', by: 'דנה כהן' },
-};
-
-interface Opts { en?: boolean; view?: ShiftDeliveryView; fail?: 'load' | 'save'; test?: 'sent' | 'failed' | 'limited' }
-
-async function install(page: Page, o: Opts = {}) {
-  const calls: { method: string; path: string; body: unknown }[] = [];
-  let view = structuredClone(o.view ?? VIEW);
-  await page.addInitScript((en) => {
-    if (en) localStorage.setItem('sw.ui.lang', 'en');
-    else localStorage.removeItem('sw.ui.lang');
-  }, !!o.en);
-  await installGeneratorMock(page, { perms: ['system.configure', 'reports.shift'], count: 0, modules: { tickets: false, shift: true } as unknown as { tickets: boolean } });
-  if (o.en) await page.route('**/api/v1/me/prefs', (route) => json(route, { prefs: { 'nav.order': [], 'ui.lang': 'en' }, stored: [], updated_at: null }));
-  await page.route('**/api/v1/shift-handovers/**', async (route) => {
-    const req = route.request();
-    const p = new URL(req.url()).pathname.replace(/^.*\/api\/v1\//, '');
-    const body = req.method() === 'GET' ? null : req.postDataJSON();
-    if (req.method() !== 'GET') calls.push({ method: req.method(), path: p, body });
-    if (p === 'shift-handovers/pending') return json(route, { enabled: true, pending: false, latest_id: null });
-    if (p === 'shift-handovers/settings') return json(route, { values: { enabled: true, default_hours: 12, keep_days: 365 }, ranges: { hours: [8, 12, 24], keep_days: { default: 365, min: 30, max: 1095 } } });
-    if (p === 'shift-handovers/delivery/test') {
-      if (o.test === 'limited') return err(route, 429, 'rate_limited', 'יותר מדי בדיקות. אפשר לנסות שוב מאוחר יותר.');
-      const channel = (body as { channel: 'email' | 'whatsapp' }).channel;
-      const bad = o.test === 'failed';
-      return json(route, { status: bad ? 'failed' : 'sent', reason: bad ? 'connect' : null, channel, to: channel === 'email' ? 'd***@example.com' : null, at: '2026-10-12T09:20:00Z' });
-    }
-    if (p === 'shift-handovers/delivery') {
-      if (req.method() === 'GET') return o.fail === 'load' ? err(route, 500, 'internal', 'שגיאה פנימית') : json(route, view);
-      if (o.fail === 'save') return err(route, 422, 'setup_incomplete', 'ההגדרה לא הושלמה.', { fields: ['email_not_configured'] });
-      const b = body as { config: Partial<ShiftDeliveryView['config']>; enabled?: boolean };
-      view = { ...view, problems: [], config: { ...view.config, ...b.config, ...(b.enabled === undefined ? {} : { enabled: b.enabled }) } };
-      return json(route, view);
-    }
-    return err(route, 404, 'not_found', 'הפריט לא נמצא.');
-  });
-  return calls;
-}
-
 const card = (page: Page) => page.locator('sw-app system-security shift-delivery-card');
 async function open(page: Page) {
   await page.goto('about:blank');

@@ -251,6 +251,7 @@ export const en = {
   viewingTestSend: 'Send me a test now',
   viewingTurnedOn: 'The viewing report will be sent monthly',
   viewingTurnedOff: 'The viewing report is no longer sent',
+  viewingLastNone: 'No viewing report has been sent yet',
   testErr_viewing_not_permitted: 'No permission for the viewing report',
   testErr_viewing_too_large: 'The month is too large for one report',
   problem_viewing_no_recipients: 'choose at least one recipient',

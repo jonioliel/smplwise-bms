@@ -42,7 +42,7 @@ test('every refusal of a test and both new reasons have words in both languages'
 });
 
 test('the last month says what was sent and what may not have arrived', () => {
-  expect(lastMonthText(null)).toBe('עדיין לא נשלח דוח');
+  expect(lastMonthText(null)).toBe('דוח הצפייה עדיין לא נשלח'); // not the building report's own "no report yet", two lines below it
   expect(lastMonthText({ month: '2026-09', counts: { sent: 3 }, unknown: 0 })).toContain('3 נשלחו');
   expect(lastMonthText({ month: '2026-09', counts: { sent: 1, failed: 1 }, unknown: 1 })).toContain('1 אולי לא הגיעו');
 });
