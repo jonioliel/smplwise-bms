@@ -1,9 +1,8 @@
 # REPORTS-SCOPE-2660 - the recording lists follow the reader's camera scope
 
 ## State and next step
-- **State:** backend done and green on the runner. Frontend done; its runner lane (tsc, eslint, build, unit lane, touched specs) was
-  queued on 15.12 (`~/work/rs2660-fe.sh`) and its result is not recorded here yet.
-- **Next step:** read the frontend lane result and record it in section 4, then merge after `pilot/REPORTS-ACCESS-2660` (this branch is
+- **State:** backend done and green on the runner. Frontend done, but the preview tests are still red. Runner frontend lane at 86ad70385: tsc app and tests, eslint and vite build 0; unit lane 6656 passed, 34 skipped; design ratchet 0; touched specs passed except 6 cases (the two REPORTS-SCOPE-2660 preview tests on 3 projects) where the recording figure never rendered because the shared mock left no free summary place; e27720883 gives those tests the room without weakening an assertion; re-run at e27720883: RED, 15 passed, 6 failed - the same two preview tests (evidence-insights.spec.ts:436 and :456) still fail on desktop, tablet and mobile with the recording figure `[data-fig="recording"]` not found (build 0; output in private/review/runner-results/REPORTS-SCOPE-2660-fe2-2026-12-15.txt). The frontend lane is therefore NOT green.
+- **Next step:** find why the recording figure is still not rendered in those two tests (the e27720883 room was not enough), fix, re-run; then merge after `pilot/REPORTS-ACCESS-2660` (this branch is
   cut from it).
 
 Branch `pilot/REPORTS-SCOPE-2660`, cut from `origin/pilot/REPORTS-ACCESS-2660` at `aacb8fd3b`. Follow-up of review finding R2-4. No site,
@@ -53,7 +52,7 @@ See the branch diff: `services/access.py` (`denied_cameras`), `services/recordin
 - Green at 9ac60f601: 30 neighbouring files, 1925 collected, 1 failure (a test that stopped after one delivery pass; fixed in aadd416c3).
 - At aadd416c3: the two new files plus the two monthly-mail files, 135 passed.
 - Wire types check, wire ratchet and ruff: clean.
-- Frontend lane: NOT_RUN at the time of writing (queued; see "State").
+- Frontend lane: Runner frontend lane at 86ad70385: tsc app and tests, eslint and vite build 0; unit lane 6656 passed, 34 skipped; design ratchet 0; touched specs passed except 6 cases (the two REPORTS-SCOPE-2660 preview tests on 3 projects) where the recording figure never rendered because the shared mock left no free summary place; e27720883 gives those tests the room without weakening an assertion; re-run at e27720883: RED, 15 passed, 6 failed - the same two preview tests (evidence-insights.spec.ts:436 and :456) still fail on desktop, tablet and mobile with the recording figure `[data-fig="recording"]` not found (build 0; output in private/review/runner-results/REPORTS-SCOPE-2660-fe2-2026-12-15.txt). The frontend lane is therefore NOT green.
 - NOT_RUN: release gate, real add-on, site.
 
 ## 5. Open questions (built as recommended)
