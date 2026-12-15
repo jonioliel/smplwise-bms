@@ -16,7 +16,7 @@ from __future__ import annotations
 PROJECT: tuple[str, ...] = (
     "tenant_units", "tenant_cards", "tenant_activity",  # migration 0250 (CORE)
     "tenant_message_templates", "tenant_messages", "tenant_message_recipients",  # row MSG (0252)
-    "tenant_inquiries", "tenant_inquiry_messages", "tenant_inquiry_files",  # row INBOX (0253)
+    "tenant_inquiries", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_inquiry_canned",  # row INBOX (0253)
     "tenant_charges", "tenant_charge_units", "tenant_payment_reports",  # row PAY (0254)
     "tenant_privacy_requests",  # row PRIVACY (0256)
 )

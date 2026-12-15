@@ -50,6 +50,7 @@ interface TenantsScreen {
 export const TENANTS_SCREENS: Partial<Record<Exclude<TenantsSectionId, 'board'>, TenantsScreen>> = {
   // CORE: the interim, read-only building picture until RESIDENTS brings the residents' screen (that row replaces this line)
   residents: { tag: 'tenants-overview', load: () => import('./tenants-overview') },
+  inquiries: { tag: 'tenants-inbox', load: () => import('./tenants-inbox') }, // INBOX: residents' inquiries to the committee and the management
 };
 
 let ON = false;
