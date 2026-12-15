@@ -2,6 +2,7 @@ import { test, expect, type APIRequestContext, type Locator, type Page, type Rou
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { planPointInView } from './helpers/plan-point';
 
 // Plan Studio phase 3 (T086) against the running developer backend: the detect tool on the synthetic apartment plan
 // (the committed fixture of the backend baseline test), the door-width calibration hint, the refusals the editor handles
@@ -32,12 +33,11 @@ const isDetect = (u: URL) => u.pathname.endsWith('/detect');
 const isAccept = (u: URL) => u.pathname.endsWith('/detect/accept');
 const isImport = (u: URL) => u.pathname.endsWith('/import-dxf-geometry');
 
-/** The page coordinates of a normalized plan point on the canvas of `screen`. */
+/** The page coordinates of a normalized plan point on the canvas of `screen`. GATE-REDS-2660: brought into view first - pressing "זיהוי"
+ * in the side column scrolled the editor's page and the plan's top wall with it, and the hover at the old coordinates landed above the
+ * viewport (helpers/plan-point.ts). */
 async function planPoint(page: Page, screen: string, x: number, y: number) {
-  const canvas = page.locator(`${screen} sw-plan-canvas`);
-  const box = (await canvas.boundingBox())!;
-  const s = await canvas.evaluate((el, p) => (el as unknown as { toScreen: (a: number, b: number) => { x: number; y: number } }).toScreen(p[0], p[1]), [x, y] as [number, number]);
-  return { x: box.x + s.x, y: box.y + s.y };
+  return planPointInView(page, page.locator(`${screen} sw-plan-canvas`), [x, y]);
 }
 
 /** Click a normalized plan point on the canvas of `screen`. */
