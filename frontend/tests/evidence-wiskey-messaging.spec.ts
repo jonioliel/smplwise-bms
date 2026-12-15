@@ -96,7 +96,7 @@ test.describe('bulk send: one confirmation, a stop button, a result table', () =
     await expect(d.locator('[data-msg-result="p2"]')).toContainText('המספר אינו רשום בוואטסאפ');
     await expect(d.locator('[data-msg-result="p4"]')).toContainText('האדם ביקש לא לקבל הודעות');
     await expect(d.locator('[data-msg-line="bulk-done"]')).toContainText('נשלח ל־2');
-    await expect(d.locator('[data-msg-line="bulk-done"]')).toContainText('3 לא נשלחו');
+    await expect(d.locator('[data-msg-line="bulk-done"]')).toContainText('3 הודעות לא נשלחו');
     await expect(d.locator('[data-msg-line="bulk-done"]')).toHaveAttribute('data-msg-tone', 'warn');
     await shot(page, info, 'bulk-result-partial');
     await d.locator('[data-msg-cancel]').click();

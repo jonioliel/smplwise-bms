@@ -4,7 +4,7 @@
  * state and passes callbacks; its shadow root provides the shared classes (.row, .two, .note, .btns, .err).
  */
 import { css, html, nothing, type TemplateResult } from 'lit';
-import { counted, fill } from '../i18n/core';
+import { counted, fill, oneOr } from '../i18n/core';
 import { countHtml } from '../i18n/count-html';
 import { toggled } from '../components/toggle-value'; // not sw-toggle: Node unit specs import this module (RELEASE-2480-TRAIN)
 import type { CalibrationHint, CopyCandidate, GeometryIssue, IfcImportReport } from '../api/geometry';
@@ -127,7 +127,7 @@ export function fmtMetres(m: number, estimated: boolean, show = true): string {
 
 /** A count with its noun: the singular phrase for one ("קיר אחד"), otherwise the number and the plural ("3 קירות"). */
 export function countLabel(n: number, one: string, many: string): string {
-  return n === 1 ? one : `${n} ${many}`;
+  return oneOr(n, one, many);
 }
 
 /** Walls and openings a detector or an import produced (keyed on `source`, never on the id prefix: an accepted id that

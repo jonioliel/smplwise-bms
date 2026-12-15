@@ -93,6 +93,8 @@ export const en = {
     "A summary of the entry log: by day (in the station's time zone), by station, credential type and anomalies. Numbers only, no personal details.",
   'אושרו': 'Granted',
   'נדחו': 'Denied',
+  'כניסות אושרו': 'entries granted',
+  'כניסות נדחו': 'entries denied',
   'אירועים אחרים': 'Other events',
   'סה"כ': 'Total',
   'כניסות לפי יום': 'Entries by day',

@@ -30,6 +30,7 @@ import { BP } from '../i18n/building-presence';
 import { listSchedules, type Schedule } from '../api/schedules';
 import { EVENT_LABEL, listEvents, type VmsEvent } from '../api/events';
 import { bidi, ltrNum } from '../i18n/bidi';
+import { counted } from '../i18n/core';
 import { hs, type HsKey } from '../i18n/home-screen';
 import { deg, DeviceControls, EQUIPMENT_DOMAINS, rowLabel } from './devices-controls';
 import {
@@ -884,7 +885,7 @@ export class AreaQuickSheet extends LitElement {
           <span class="ring" ?data-on=${on}><sw-icon .name=${this.icon} size=${20}></sw-icon></span>
           <div class="ttl">
             <h2><span class="hn">${a ? bidi(a.name) : ''}</span>${this.editing ? html`<span class="editing" data-qc-editing><sw-icon name="edit" size=${12}></sw-icon>${hs('qcEditing')}</span>` : nothing}</h2>
-            <span class="sub">${this.editing ? html`<span class="ed-hint">${this.mode === 'sheet' ? hs('qcEditHintPhone') : hs('qcEditHintDesk')}</span>` : [this.floorName ? html`<span>${bidi(this.floorName)}</span>` : '', temp ? html`<span><b>${temp}</b></span>` : '', pres.subWord ? html`<span class="pres" data-qc-presence data-tone=${pres.subWord.tone}><i aria-hidden="true"></i>${pres.subWord.text}</span>` : '', c ? html`<span>${ltrNum(c.entities)} ${hs('qcDevicesLabel')}</span>` : ''].filter((x) => x !== '').map((x, i) => (i ? html` · ${x}` : x))}</span>
+            <span class="sub">${this.editing ? html`<span class="ed-hint">${this.mode === 'sheet' ? hs('qcEditHintPhone') : hs('qcEditHintDesk')}</span>` : [this.floorName ? html`<span>${bidi(this.floorName)}</span>` : '', temp ? html`<span><b>${temp}</b></span>` : '', pres.subWord ? html`<span class="pres" data-qc-presence data-tone=${pres.subWord.tone}><i aria-hidden="true"></i>${pres.subWord.text}</span>` : '', c ? html`<span>${counted(ltrNum(c.entities), hs('qcDevicesLabel'))}</span>` : ''].filter((x) => x !== '').map((x, i) => (i ? html` · ${x}` : x))}</span>
             ${this.editing ? nothing : this.renderPresenceLine(pres.line)}
           </div>
           <span class="acts">

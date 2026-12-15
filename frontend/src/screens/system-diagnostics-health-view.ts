@@ -98,7 +98,7 @@ function renderFeedCounters(c: HealthReport['checks'][number]) {
         : html`<li data-ha-feed-reconcile="done">${tr('השוואת מצבים אחרונה ({at}): {read} נקראו · {repaired} תוקנו · {older} חדשים יותר נשמרו · {live} עודכנו בזמן אמת · {failed} לא נכתבו', { at, read: n(last, 'read'), repaired: n(last, 'repaired'), older: n(last, 'older'), live: n(last, 'live'), failed: n(last, 'failed') })}</li>`);
   }
   if (delivery) {
-    lines.push(html`<li data-ha-feed-delivery>${tr('התראות של כללים: {queued} נשלחו לתור · {waiting} ממתינות · {dropped} נזרקו כשהתור היה מלא · {skipped} דולגו כי התיישנו', { queued: n(delivery, 'queued'), waiting: n(delivery, 'waiting'), dropped: n(delivery, 'dropped_full'), skipped: n(delivery, 'skipped_old') })}</li>`);
+    lines.push(html`<li data-ha-feed-delivery>${tr('התראות של כללים · נשלחו לתור: {queued} · ממתינות: {waiting} · נזרקו כשהתור היה מלא: {dropped} · דולגו כי התיישנו: {skipped}', { queued: n(delivery, 'queued'), waiting: n(delivery, 'waiting'), dropped: n(delivery, 'dropped_full'), skipped: n(delivery, 'skipped_old') })}</li>`);
   }
   return html`<ul class="hd" data-ha-feed-counters style="margin:calc(var(--sw-s-1) * 1.5) 0 0;padding-inline-start:calc(var(--sw-s-3) * 1.5)">${lines}</ul>`;
 }

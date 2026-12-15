@@ -89,6 +89,9 @@ export const T = {
   evHint: tr('סיכום יומן הכניסות: לפי יום (באזור הזמן של העמדה), לפי עמדה, אמצעי זיהוי וחריגות. מספרים בלבד, ללא פרטי אנשים.'),
   granted: tr('אושרו'),
   denied: tr('נדחו'),
+  // COUNT-NOUNS-2670: after a number the entries are named ("כניסה אחת נדחתה")
+  grantedN: tr('כניסות אושרו'),
+  deniedN: tr('כניסות נדחו'),
   other: tr('אירועים אחרים'),
   total: tr('סה"כ'),
   byDay: tr('כניסות לפי יום'),

@@ -56,7 +56,7 @@ const he = {
   slaMatrix: 'לפי ההגדרות',
   loadError: 'לא ניתן לטעון את הגדרות ההתראות',
   digestList: 'הצגת הרשימה ({n})',
-  digestHidden: 'ועוד {n} שאינם גלויים לך',
+  digestHidden: 'ועוד {n} פריטים שאינם גלויים לך',
   digestNone: 'אין מה להציג',
   src_ticket_new_unassigned: 'חדש וממתין למטפל',
   src_ticket_assigned: 'הועבר לטיפולך',

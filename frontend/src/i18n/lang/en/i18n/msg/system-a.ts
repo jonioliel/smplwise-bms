@@ -1732,7 +1732,7 @@ export const en = {
   'השוואת מצבים תקופתית: עוד לא רצה': 'Periodic state reconcile: not run yet',
   'השוואת מצבים אחרונה ({at}): דולגה': 'Last state reconcile ({at}): skipped',
   'השוואת מצבים אחרונה ({at}): {read} נקראו · {repaired} תוקנו · {older} חדשים יותר נשמרו · {live} עודכנו בזמן אמת · {failed} לא נכתבו': 'Last state reconcile ({at}): {read} read · {repaired} repaired · {older} newer kept · {live} updated live · {failed} not written',
-  'התראות של כללים: {queued} נשלחו לתור · {waiting} ממתינות · {dropped} נזרקו כשהתור היה מלא · {skipped} דולגו כי התיישנו': 'Rule notifications: {queued} queued · {waiting} waiting · {dropped} dropped (queue full) · {skipped} skipped (too old)',
+  'התראות של כללים · נשלחו לתור: {queued} · ממתינות: {waiting} · נזרקו כשהתור היה מלא: {dropped} · דולגו כי התיישנו: {skipped}': 'Rule notifications: {queued} queued · {waiting} waiting · {dropped} dropped (queue full) · {skipped} skipped (too old)',
   // CAMWALL-SCALE-2590
   'מילוי האריח בקיר ובקיוסק': 'Tile fill on the wall and the kiosk',
   'ממלא: התמונה מכסה את כל האריח והשוליים שלה נחתכים מעט (זרם משני של 4:3 לא משאיר פסים כהים). כל התמונה: בלי חיתוך, עם פסים כשצורת הזרם שונה מהאריח': 'Fill: the picture covers the whole tile and its edges are cropped slightly (a 4:3 sub stream leaves no dark bands). Whole picture: nothing cropped, with bands when the stream shape differs from the tile',

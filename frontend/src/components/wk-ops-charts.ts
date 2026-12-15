@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { TrendPoint } from '../api/intercom-ops';
 import { T, barPath, compact, dayLabel, linePath, nearest, niceMax, stackBars, ticks, trendPoints } from '../screens/intercom-ops-logic';
 import { tr } from '../i18n/msg/components';
+import { countHtml } from '../i18n/count-html';
 import './sw-table';
 import type { TableColumn } from './sw-table';
 
@@ -178,6 +179,9 @@ interface DayCount {
   denied: number;
 }
 
+/** COUNT-NOUNS-2670: a tooltip's number, bold, before the words in its form ("כניסה אחת נדחתה" with one). */
+const bold = (v: number): TemplateResult => html`<b>${v}</b>`;
+
 /** Entries per day: granted (slot 1) with denied stacked on top (slot 2). */
 /** CR-CMP2-TABLES-REST-2470: the day chart's numbers twin - the day, granted and denied as figures */
 const dayCols = (): TableColumn<DayCount>[] => [
@@ -262,8 +266,8 @@ export class WkOpsDayChart extends Sized {
       </svg>
       ${hot
         ? html`<div class="tip" role="tooltip" data-chart-tip style=${`left:${((hot.x + hot.w / 2) / W) * 100}%; inset-block-start:${((top + Math.min(hot.granted.y, hot.denied.h ? hot.denied.y : hot.granted.y)) / H) * 100}%`}>
-            <span><span class="k" style="background:var(--c-s1)"></span><b>${hot.values.granted}</b> ${T.granted}</span>
-            <span><span class="k" style="background:var(--c-s2)"></span><b>${hot.values.denied}</b> ${T.denied}</span>
+            <span><span class="k" style="background:var(--c-s1)"></span>${countHtml(hot.values.granted, T.grantedN, bold)}</span>
+            <span><span class="k" style="background:var(--c-s2)"></span>${countHtml(hot.values.denied, T.deniedN, bold)}</span>
             <small>${dayLabel(hot.key)}</small>
           </div>`
         : nothing}
@@ -383,7 +387,7 @@ export class WkOpsTrendChart extends Sized {
       </svg>
       ${hot
         ? html`<div class="tip" role="tooltip" data-chart-tip style=${`left:${(hot.x / W) * 100}%; inset-block-start:${((hot.y + top) / H) * 100}%`}>
-            <span><span class="k" style="background:var(--c-s1)"></span><b>${hot.v}</b> ${this.label}</span><small>${this.fmt(hot.at)}</small>
+            <span><span class="k" style="background:var(--c-s1)"></span>${countHtml(hot.v, this.label, bold)}</span><small>${this.fmt(hot.at)}</small>
           </div>`
         : nothing}
       <button type="button" class="tgl" data-chart-table-toggle aria-expanded=${this.table} @click=${() => (this.table = !this.table)}>${this.table ? T.hideTable : T.showTable}</button>

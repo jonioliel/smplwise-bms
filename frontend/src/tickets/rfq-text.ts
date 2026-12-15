@@ -295,7 +295,7 @@ const he = {
   scopeOf: 'היקף: {scope}',
   onlyKind: '{kind} בלבד',
   selNone: 'בחרו הצעה אחת או יותר; אפשר לפצל לפי סעיף',
-  selSum: '{n} נבחרו · {amount}',
+  selSum: '{n} הצעות נבחרו · {amount}',
   selCurrencyNote: 'סכומים במטבעות שונים מוצגים בנפרד ולא מחוברים',
   approveOne: 'אישור ההצעה',
   approveSplit: 'אישור {n} הצעות (חלוקה)',

@@ -41,6 +41,9 @@ export function fill(text: string, vars?: Vars | null): string {
 /** A count beside words that come from a table (`counted(3, NOUN.many)`): the words follow the count like the ones of a whole text. */
 export const counted = (n: number | string, words: string): string => fill(`{n} ${words}`, { n });
 
+/** COUNT-NOUNS-2670: one written out by the caller ("קיר אחד"), any other count in the form its words take - two hours read "שעתיים", not "2 שעות". */
+export const oneOr = (n: number, one: string, many: string): string => (n === 1 ? one : counted(n, many));
+
 /** A nested catalogue (i18n/he.ts) or a flat one (every other module): string leaves under string keys. */
 type CatalogueTable = { readonly [key: string]: string | CatalogueTable };
 

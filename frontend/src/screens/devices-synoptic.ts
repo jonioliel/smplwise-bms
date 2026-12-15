@@ -10,6 +10,7 @@ import './devices-tiles-panel';
 import { synPhoneStyles } from './devices-synoptic-phone-css';
 import { bidi, ltrNum } from '../i18n/bidi';
 import { xt } from '../i18n/xsection';
+import { countHtml } from '../i18n/count-html';
 import { describeError } from '../api/client';
 import { loadTree, type CatalogTree } from '../api/catalog';
 import { listEvents, type VmsEvent } from '../api/events';
@@ -372,7 +373,7 @@ export class DevicesSynoptic extends LitElement {
       ${has('temp') && t.avg !== null ? html`<span class="chip" data-syn-chip="temp">${xi('therm')}${xt('avgTemp')} <b>${t.avg.toFixed(1)}°</b></span>` : nothing}
       ${has('light') && t.litKnown ? html`<span class="chip warm" data-syn-chip="light" title=${noFloor ? `${xt('synInfoNoFloor')}: ${xt('synInfoNoFloorVal', noFloor)}` : nothing}>${xi('light')}<b>${t.lit}/${t.lights}</b> ${xt('lightsOn')}</span>` : nothing}
       ${has('presence') && t.people !== null ? html`<span class="chip hide-phone" data-syn-chip="presence">${xi('person')}<b>${t.people}</b> ${xt('colPresence')}</span>` : nothing}
-      ${has('doors') && t.doorsOpen !== null ? html`<span class="chip hide-phone" data-syn-chip="doors">${xi('door')}<b>${t.doorsOpen}</b> ${xt('colDoors')}</span>` : nothing}
+      ${has('doors') && t.doorsOpen !== null ? html`<span class="chip hide-phone" data-syn-chip="doors">${xi('door')}${countHtml(t.doorsOpen, xt('colDoors'), (v) => html`<b>${v}</b>`)}</span>` : nothing}
       ${t.nodata ? html`<span class="chip dash">${xi('offline')}${xt('noDataCount', { n: t.nodata })}</span>` : nothing}
       ${alarms.length ? html`<span class="chip alert">${xi('flame')}${xt('fireAlarm')} <span>${xt('fireDemo')}</span></span>` : nothing}
       ${o.fire_ui && !rep.connected && o.fire_column === 'dashed' ? html`<span class="chip dash">${xi('flame')}${xt('colFire')}: ${xt('fireNotConnected')}</span>` : nothing}

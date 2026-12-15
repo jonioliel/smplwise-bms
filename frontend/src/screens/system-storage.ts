@@ -450,8 +450,8 @@ export class SystemStorage extends LitElement {
           ${paused ? html`<div style="margin-block-start:6px"><sw-button size="sm" icon="refresh" data-local-resume ?disabled=${this.resuming || d.low} @click=${() => this.resume()}>${this.resuming ? tr('ממשיך…') : tr('המשך ייצואים מושהים')}</sw-button></div>` : nothing}
         </div>
       </div>
-      ${l.ingest_queue.dropped || l.ingest_queue.coalesced ? html`<div class="hint" style="margin-block-start:6px">${tr('תור קליטת ההתראות מה־NVR: {merged} אוחדו לרצף אחד · {dropped} נזרקו כשהמסד היה איטי (שיא {peak} מתוך {max})', { merged: l.ingest_queue.coalesced, dropped: l.ingest_queue.dropped, peak: l.ingest_queue.high_water, max: l.ingest_queue.max })}</div>` : nothing}
-      ${l.portal_start?.dropped ? html`<div class="hint" style="margin-block-start:6px" data-local-portal-dropped>${tr('בקשות קוד בפורטל הספקים: {dropped} נזרקו כשהתור היה מלא (מתוך {total})', { dropped: l.portal_start.dropped, total: l.portal_start.accepted + l.portal_start.dropped })}</div>` : nothing}
+      ${l.ingest_queue.dropped || l.ingest_queue.coalesced ? html`<div class="hint" style="margin-block-start:6px">${tr('תור קליטת ההתראות מה־NVR: {merged} התראות אוחדו לרצף אחד · {dropped} התראות נזרקו כשהמסד היה איטי (שיא {peak} מתוך {max})', { merged: l.ingest_queue.coalesced, dropped: l.ingest_queue.dropped, peak: l.ingest_queue.high_water, max: l.ingest_queue.max })}</div>` : nothing}
+      ${l.portal_start?.dropped ? html`<div class="hint" style="margin-block-start:6px" data-local-portal-dropped>${tr('בקשות קוד בפורטל הספקים: {dropped} בקשות נזרקו כשהתור היה מלא (מתוך {total})', { dropped: l.portal_start.dropped, total: l.portal_start.accepted + l.portal_start.dropped })}</div>` : nothing}
     </sw-card>`;
   }
 
