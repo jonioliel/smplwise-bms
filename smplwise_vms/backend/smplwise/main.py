@@ -535,8 +535,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                               touch=notice_display.seen_recorder(app.state).note,  # NOTICE-TV-LASTSEEN-2530: the same recorder as the app's routes
                                               capture=notice_display.capture_link(app.state.db, settings.data_dir)), settings.www_dir,
                 caps=notice_listener.settings_caps(lambda: app.state.db.connection(mode="read", label="notices.listener")))
-        if settings.tickets_public:  # CR-038 S4: the handler page's listener - on the add-on option alone; its own thread, loop and pool
-            await run_in_threadpool(tickets_public.start, app.state.db, settings)  # start() waits up to 5 s: never on the main loop (W14)
+        # CR-038 S4 + TENANTS-GATE-2690: start() runs the listener when either family wants it - the add-on option (tickets) or the
+        # residents' gate - and keeps the settings, so the janitor starts it when the gate is turned on later
+        await run_in_threadpool(tickets_public.start, app.state.db, settings)  # start() waits up to 5 s: never on the main loop (W14)
         await run_in_threadpool(tickets_messaging.start)  # CR-038 S5b: the `tickets-outbox` worker (idle while the module is off)
         module_health.BOOT.started("tickets")
         module_health.BOOT.started("notices")

@@ -1,0 +1,869 @@
+"""TENANTS-GATE-2690: the residents' gate - a second route family on the public listener (docs/security/TENANTS_RESIDENT_GATE.md; design
+docs/changes/CR-TENANTS-2690.md section 8.2).
+
+The listener of the public tickets pages (services/tickets/public_runtime.py) also carries this family, under its own path prefix
+(setting `tenants.gate.prefix`, default `home`). `GateFamily.claims(scope)` takes a request only while Tenant Relations AND the gate are on
+and the first path segment is the gate's prefix; every other request goes on to the tickets edge exactly as before (so while the gate is
+off its paths answer the tickets edge's uniform 404, byte for byte). Inside the family:
+
+1. a closed route table (`route_table()`): `/r/...` routes of this module and of the gate routers of the later rows
+   (registry.gate_routers()); any other path, any query string, any method not in the table -> the uniform 404 (a scan pays the static
+   budget). The prefix is mapped exactly like the tickets prefix (public_prefix.resolve_path: plain ASCII, no encoding tricks);
+2. the request's shape before anything else: header count / size (431), both framings (400), a body only where the route takes one
+   (413), JSON (or the route's multipart) only (415), the size cap, a read deadline - the body is read in full before any answer;
+3. the rate limits (gate_limits) BEFORE any database read - per network, per building link (its hash), per device (from the credential's
+   checked tag or the in-memory session), for the whole installation;
+4. a session route needs `X-Gate-Session` (never a cookie, never a query): unknown or expired -> 401 `session_required`, no database;
+5. the request reaches the inner app with no Cookie header (only the gate's own cookie value, and only on the session exchange and
+   sign-out) and no operator identity of any kind; an answer leaves with the listener's security headers (public_http.final_headers: no
+   CORS, no cookies except the gate's own, `no-store`), and a 404 or 405 of the inner app is the uniform 404.
+
+Nothing here reaches the operator's identity, sessions or routes (an import allow-list test holds it): a resident is never a user."""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import mimetypes
+import re
+import threading
+import traceback
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+from fastapi import FastAPI, Request
+from fastapi.responses import Response
+
+from ...db import now_iso
+from ..tickets.public_http import UNIFORM_404, final_headers, is_json_type, payload
+from ..tickets.public_prefix import resolve_path
+from ..tickets.ratelimit import classify_client, forwarded_values
+from . import activity, gate_crypto, gate_devices, gate_links, gate_pairing, gate_session, registry
+from . import settings_doc as sd
+from .gate_limits import GateLimiter
+from .model import FieldInvalid, normalise_phone
+
+log = logging.getLogger("smplwise.tenants.gate")
+
+COOKIE = "__Secure-arx_res"
+SESSION_HEADER = b"x-gate-session"
+LINK_HEADER = b"x-gate-building"
+MAX_HEADERS = 64
+MAX_HEAD_BYTES = 16 * 1024
+JSON_MAX = 16 * 1024
+DEADLINE_S = 10.0
+IDLE_S = 5.0
+MAX_IN_FLIGHT = 12
+ASSET_MAX = 8 * 1024 * 1024
+_SEG = "[A-Za-z0-9_-]{1,64}"
+_ASSET = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,110}[-.][A-Za-z0-9_-]{8,}\.[a-z0-9]{1,8}$")
+_REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+_LABEL_DROP = re.compile(r"[\x00-\x1f\x7f<>]")
+SESSION_KINDS = frozenset({"read", "write", "photo"})
+# a later row's gate router may also declare a public page (`page`, the static budget) or a package file (`download`, per network;
+# row LINK) - never a pairing or an exchange route, which stay this module's own
+ROUTER_KINDS = SESSION_KINDS | {"page", "download"}
+COOKIE_IN = frozenset({"/r/api/session", "/r/api/signout"})
+COOKIE_OUT = frozenset({"/r/api/pair/verify", "/r/api/session", "/r/api/signout"})
+
+
+class GateAnswer(Exception):
+    """Raised by a gate route (this module's or a later row's) for a refusal: status + code (+ fields). 404 is always the uniform one."""
+
+    def __init__(self, status: int, code: str, **extra: Any) -> None:
+        super().__init__(code)
+        self.status, self.code, self.extra = status, code, extra
+
+
+@dataclass(frozen=True)
+class Rule:
+    method: str
+    template: str
+    kind: str  # page | link_read | pair_start | pair_verify | exchange | read | write | photo
+    body: str = "none"  # none | json | multipart
+    max_body: int = 0
+    regex: re.Pattern[str] = field(default=None, compare=False, repr=False)  # type: ignore[assignment]
+
+
+@dataclass
+class GateCtx:
+    """What the edge learned about one request, for the route: never an operator identity."""
+
+    net: str
+    body: bytes = b""
+    link: str | None = None
+    device_id: str | None = None
+    session: str | None = None
+    cookie: str | None = None
+    set_cookie: str | None = None
+    failure: str | None = None
+
+
+@dataclass
+class Resident:
+    """The resident behind a session, read from the database for this request: the device and the live cards of its number."""
+
+    device: dict[str, Any]
+    cards: list[dict[str, Any]]
+
+    @property
+    def device_id(self) -> str:
+        return self.device["id"]
+
+    @property
+    def card_ids(self) -> list[str]:
+        return [c["id"] for c in self.cards]
+
+    def actor(self) -> activity.Actor:
+        return activity.Actor("resident", self.device["id"])
+
+
+# ---------------------------------------------------------------- the switch
+
+class GateSwitch:
+    """The gate's switches, pushed (the janitor tick, the settings route, a test) - never read on a request. Off until the first
+    successful refresh (fail closed); a failing read keeps the last value."""
+
+    def __init__(self, db: Any) -> None:
+        self.db = db
+        self.on = False
+        self.prefix = sd.SWITCH_DEFAULTS["gate_prefix"]
+        self.browser = bool(sd.SWITCH_DEFAULTS["gate_browser"])
+        self._lock = threading.Lock()
+
+    def refresh(self) -> bool:
+        try:
+            with self.db.connection(mode="read", label="tenants.gate.switch") as conn:
+                sw = sd.switches(conn)
+        except Exception:  # noqa: BLE001 - a database before the module's migrations, a busy moment: keep the last value
+            log.debug("tenants gate switch was not refreshed", exc_info=True)
+            return self.on
+        with self._lock:
+            self.on = bool(sw["enabled"] and sw["gate_enabled"])
+            self.prefix = str(sw["gate_prefix"])
+            self.browser = bool(sw["gate_browser"])
+        return self.on
+
+    def set(self, on: bool) -> None:
+        with self._lock:
+            self.on = bool(on)
+
+
+def wanted(db: Any) -> bool:
+    """The gate wants the public listener: Tenant Relations and the gate are both on (read from the database)."""
+    try:
+        with db.connection(mode="read", label="tenants.gate.wanted") as conn:
+            sw = sd.switches(conn)
+    except Exception:  # noqa: BLE001 - a database before the module's migrations
+        return False
+    return bool(sw["enabled"] and sw["gate_enabled"])
+
+
+def _live(conn: Any) -> bool:
+    sw = sd.switches(conn)
+    return bool(sw["enabled"] and sw["gate_enabled"])
+
+
+# ---------------------------------------------------------------- answers
+
+def _json(status: int, obj: Any, headers: dict[str, str] | None = None) -> Response:
+    body = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return Response(body, status_code=status, media_type="application/json", headers=headers)
+
+
+def _not_found() -> Response:
+    return Response(UNIFORM_404, status_code=404, media_type="application/json")
+
+
+def _refusal(e: Exception) -> Response:
+    status = getattr(e, "status", 500)
+    if status == 404:
+        return _not_found()
+    return _json(status, {"code": getattr(e, "code", "error"), **getattr(e, "extra", {})})
+
+
+def _cookie(prefix: str, value: str, max_age: int) -> str:
+    return f"{COOKIE}={value}; Max-Age={int(max_age)}; Path=/{prefix}/api/session; Secure; HttpOnly; SameSite=Strict"
+
+
+def _body_obj(ctx: GateCtx, allowed: set[str], required: set[str] = frozenset()) -> dict[str, Any]:
+    try:
+        obj = json.loads(ctx.body.decode("utf-8")) if ctx.body else {}
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise GateAnswer(422, "invalid_body") from exc
+    if not isinstance(obj, dict) or set(obj) - allowed or required - set(obj):
+        raise GateAnswer(422, "invalid_body", fields=sorted((set(obj) - allowed) | (required - set(obj))) if isinstance(obj, dict) else [])
+    return obj
+
+
+def _request_id(obj: dict[str, Any]) -> str:
+    rid = obj.get("client_request_id")
+    if not isinstance(rid, str) or not _REQUEST_ID.match(rid):
+        raise GateAnswer(422, "invalid_body", fields=["client_request_id"])
+    return rid
+
+
+def _body_hash(obj: dict[str, Any]) -> str:
+    return gate_crypto.sha(json.dumps({k: v for k, v in obj.items() if k != "client_request_id"}, sort_keys=True, ensure_ascii=True))
+
+
+# ---------------------------------------------------------------- the resident's session (for this module's routes and later rows')
+
+def resident(request: Request, conn: Any) -> Resident:
+    """The resident of a session route, read again from the database on `conn` (the device active, made under the current key, its
+    number on a live card). Raises GateAnswer(401, session_required) otherwise - the app then exchanges its credential, which says why.
+    Later rows' gate routes call this; it is the only way a gate route learns who is asking."""
+    fam: GateFamily = request.app.state.family
+    ctx: GateCtx = request.scope["gate"]
+    if not ctx.device_id or not _live(conn):
+        raise GateAnswer(404, "not_found")
+    found = gate_session.authenticate(conn, fam.key(), ctx.device_id)
+    if found is None:
+        fam.sessions.close(ctx.session)
+        raise GateAnswer(401, "session_required")
+    return Resident(*found)
+
+
+def write_once(request: Request, route: str, obj: dict[str, Any], conn: Any, who: Resident,
+               do: Callable[[], tuple[int, dict[str, Any]]]) -> Response:
+    """A resident write with its client request id: the first answer is kept (24 hours) and returned again for the same id and body
+    (header `x-idempotent-replay: 1`); the same id with another body or route is 409 `request_reused`. Only successful answers are kept."""
+    rid = _request_id(obj)
+    digest = _body_hash(obj)
+    row = conn.execute("SELECT route, body_hash, status, answer FROM tenant_gate_requests WHERE device_id = ? AND request_id = ?",
+                       (who.device_id, rid)).fetchone()
+    if row is not None:
+        if row["route"] != route or row["body_hash"] != digest:
+            raise GateAnswer(409, "request_reused")
+        return _json(int(row["status"]), json.loads(row["answer"]), {"x-idempotent-replay": "1"})
+    status, answer = do()
+    if 200 <= status < 300:
+        conn.execute("INSERT INTO tenant_gate_requests(device_id, request_id, route, body_hash, status, answer, created_at) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?)", (who.device_id, rid, route, digest, status,
+                                                      json.dumps(answer, ensure_ascii=False, separators=(",", ":")),
+                                                      gate_devices.iso(gate_devices.now_s())))
+    return _json(status, answer)
+
+
+# ---------------------------------------------------------------- the family's own routes
+
+def _fam(request: Request) -> "GateFamily":
+    return request.app.state.family
+
+
+def _ctx(request: Request) -> GateCtx:
+    return request.scope["gate"]
+
+
+_FALLBACK_PAGE = ("<!doctype html><html lang=\"he\" dir=\"rtl\"><head><meta charset=\"utf-8\">"
+                  "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Arx</title></head>"
+                  "<body><main><p>הדף של הדיירים אינו מותקן בגרסה זו.</p><p lang=\"en\" dir=\"ltr\">The residents' page is not installed in "
+                  "this build.</p></main></body></html>").encode("utf-8")
+
+
+def r_page(request: Request) -> Response:
+    shell = _fam(request).shell_dir
+    index = shell / "index.html" if shell else None
+    body = index.read_bytes() if index is not None and index.is_file() else _FALLBACK_PAGE
+    return Response(body, status_code=200, media_type="text/html; charset=utf-8")
+
+
+def r_asset(request: Request, name: str) -> Response:
+    shell = _fam(request).shell_dir
+    if shell is None or not _ASSET.match(name):
+        return _not_found()
+    path = shell / "assets" / name
+    if not path.is_file() or path.stat().st_size > ASSET_MAX:
+        return _not_found()
+    kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    return Response(path.read_bytes(), status_code=200, media_type=kind, headers={"cache-control": "public, max-age=31536000, immutable"})
+
+
+def r_building(request: Request) -> Response:
+    fam, ctx = _fam(request), _ctx(request)
+    with fam.db.connection(mode="read", label="tenants.gate.link.read") as conn:
+        building = gate_links.resolve(conn, fam.key(), ctx.link) if _live(conn) else None
+        if building is None:
+            ctx.failure = "unknown_link"
+            return _not_found()
+        return _json(200, gate_links.public_face(conn, building))
+
+
+def r_pair_start(request: Request) -> Response:
+    fam, ctx = _fam(request), _ctx(request)
+    obj = _body_obj(ctx, {"phone", "client"}, {"phone"})
+    client = obj.get("client", "browser")
+    if client not in ("android", "browser"):
+        raise GateAnswer(422, "invalid_body", fields=["client"])
+    try:
+        digits = normalise_phone(obj.get("phone"))
+    except FieldInvalid as exc:
+        raise GateAnswer(422, "invalid", fields=["phone"]) from exc
+    if not digits:
+        raise GateAnswer(422, "invalid", fields=["phone"])
+    with fam.db.connection(mode="read", label="tenants.gate.link.read") as conn:
+        building = gate_links.resolve(conn, fam.key(), ctx.link) if _live(conn) else None
+    if building is None:
+        ctx.failure = "unknown_link"
+        return _not_found()
+    return _json(200, gate_pairing.start(fam.db, fam.key(), building, digits, client, fam.clock))
+
+
+def r_pair_verify(request: Request) -> Response:
+    fam, ctx = _fam(request), _ctx(request)
+    obj = _body_obj(ctx, {"attempt", "code", "device"}, {"attempt", "code", "device"})
+    attempt, code, device = obj["attempt"], obj["code"], obj["device"]
+    if not isinstance(code, str) or not re.fullmatch(r"\d{6}", code):
+        raise GateAnswer(422, "invalid", fields=["code"])  # a malformed code is not a try
+    if not isinstance(device, dict) or set(device) - {"kind", "label", "key", "app_version"} or device.get("kind") not in ("android", "browser"):
+        raise GateAnswer(422, "invalid", fields=["device"])
+    if not isinstance(attempt, str):
+        raise GateAnswer(422, "invalid", fields=["attempt"])
+    label = device.get("label", "")
+    version = device.get("app_version", "")
+    if not isinstance(label, str) or not isinstance(version, str):
+        raise GateAnswer(422, "invalid", fields=["device"])
+    public_key = None
+    if device["kind"] == "android":
+        public_key = gate_pairing.parse_public_key(device.get("key"))
+        if public_key is None:
+            raise GateAnswer(422, "invalid", fields=["device.key"])
+    elif "key" in device:
+        raise GateAnswer(422, "invalid", fields=["device.key"])
+    if not gate_crypto.attempt_shape_ok(attempt):
+        raise GateAnswer(409, "attempt_ended")
+    spec = gate_pairing.DeviceSpec(device["kind"], _LABEL_DROP.sub("", label).strip()[:40], public_key, _LABEL_DROP.sub("", version)[:20])
+    with fam.db.connection(mode="read", label="tenants.gate.read") as conn:
+        if not _live(conn):
+            return _not_found()
+        browser_max = min(int(sd.effective(conn, "pairing.browser_max_days")), int(sd.effective(conn, "pairing.browser_idle_days"))) * 86400
+    try:
+        out = gate_pairing.verify(fam.db, fam.key(), attempt, code, spec, fam.switch.browser, fam.clock)
+    except gate_pairing.Refusal as e:
+        return _refusal(e)
+    answer = {"device_id": out["device_id"], "state": out["state"], "kind": out["kind"]}
+    if spec.kind == "android":
+        answer["credential"] = out["credential"]
+    else:
+        ctx.set_cookie = _cookie(fam.switch.prefix, out["credential"], browser_max)
+    return _json(200, answer)
+
+
+def r_session(request: Request) -> Response:
+    fam, ctx = _fam(request), _ctx(request)
+    obj = _body_obj(ctx, {"credential", "ts", "signature"})
+    if "credential" in obj:
+        if set(obj) != {"credential", "ts", "signature"} or not isinstance(obj["ts"], int) or isinstance(obj["ts"], bool):
+            raise GateAnswer(422, "invalid_body", fields=["ts", "signature"])
+        kind, credential = "android", obj["credential"]
+    elif obj:
+        raise GateAnswer(422, "invalid_body")
+    else:
+        kind, credential = "browser", ctx.cookie
+    parsed = gate_crypto.parse_credential(fam.key(), credential)
+    if parsed is None:
+        raise GateAnswer(401, "credential_invalid")
+    if kind == "android" and abs(fam.clock() - obj["ts"]) > gate_session.SKEW_S:
+        raise GateAnswer(401, "stale_request")
+    with fam.db.connection(mode="read", label="tenants.gate.read") as conn:
+        if not _live(conn):
+            return _not_found()
+    try:
+        out = gate_session.exchange(fam.db, fam.key(), device_id=parsed[0], generation=parsed[1], credential=credential, kind=kind,
+                                    ts=obj.get("ts"), signature=obj.get("signature"), clock=fam.clock)
+    except gate_session.Refusal as e:
+        if e.code == "device_ended":
+            fam.sessions.drop_device(parsed[0])
+        return _refusal(e)
+    session, ttl = fam.sessions.open(out["device_id"])
+    answer = {"session": session, "expires_in": ttl, "device_id": out["device_id"]}
+    if kind == "android":
+        answer["credential"] = out["credential"]
+    else:
+        ctx.set_cookie = _cookie(fam.switch.prefix, out["credential"], out["max_age"])
+    return _json(200, answer)
+
+
+def r_signout(request: Request) -> Response:
+    fam, ctx = _fam(request), _ctx(request)
+    obj = _body_obj(ctx, {"client_request_id"}, {"client_request_id"})
+    _request_id(obj)
+    with fam.db.connection(label="tenants.gate.write") as conn:
+        who = resident(request, conn)
+        gate_devices.end(conn, who.device_id, reason="signout", actor=who.actor(), cards=who.cards)
+    fam.sessions.drop_device(who.device_id)
+    if who.device["kind"] == "browser":
+        ctx.set_cookie = _cookie(fam.switch.prefix, "", 0)
+    return _json(200, {"ok": True})
+
+
+def _consent_view(cards: list[dict[str, Any]], question: str) -> dict[str, Any]:
+    answers = {c["wa_consent"] for c in cards}
+    answer = next(iter(answers)) if len(answers) == 1 and "unknown" not in answers else None
+    return {"asked": question == "after_first_sign_in" and "unknown" in answers, "answer": answer}
+
+
+def r_me(request: Request) -> Response:
+    fam = _fam(request)
+    with fam.db.connection(mode="read", label="tenants.gate.read") as conn:
+        who = resident(request, conn)
+        question = sd.effective(conn, "privacy.consent_question")
+        newer = conn.execute("SELECT COUNT(*) FROM tenant_devices WHERE phone_key = ? AND id != ? AND state IN ('active', 'pending_approval') "
+                             "AND paired_at > ?", (who.device["phone_key"], who.device_id, who.device["known_at"])).fetchone()[0]
+        d = who.device
+        return _json(200, {
+            "device": {"id": d["id"], "kind": d["kind"], "label": d["label"], "paired_at": d["paired_at"]},
+            "cards": [{"id": c["id"], "name": c["name"], "role": c["role"], "building": c["building_name"], "unit": c["unit_label"],
+                       "lang": c["lang"]} for c in who.cards],
+            "consent": _consent_view(who.cards, question),
+            "new_devices": int(newer),
+            "features": fam.features,
+        })
+
+
+def r_consent(request: Request) -> Response:
+    fam, ctx = _fam(request), _ctx(request)
+    obj = _body_obj(ctx, {"answer", "client_request_id"}, {"answer", "client_request_id"})
+    if obj["answer"] not in ("yes", "no"):
+        raise GateAnswer(422, "invalid", fields=["answer"])
+    with fam.db.connection(label="tenants.gate.write") as conn:
+        who = resident(request, conn)
+        if sd.effective(conn, "privacy.consent_question") != "after_first_sign_in":
+            raise GateAnswer(404, "not_found")
+
+        def do() -> tuple[int, dict[str, Any]]:
+            stamp = now_iso()
+            for card in who.cards:
+                if card["wa_consent"] == obj["answer"]:
+                    continue
+                conn.execute("UPDATE tenant_cards SET wa_consent = ?, wa_consent_at = ?, wa_consent_via = 'app', updated_at = ?, "
+                             "revision = revision + 1 WHERE id = ? AND removed_at IS NULL", (obj["answer"], stamp, stamp, card["id"]))
+                activity.record(conn, action="consent.changed", actor=who.actor(), card_id=card["id"], unit_id=card["unit_id"],
+                                building_id=card["building_id"], detail={"from": card["wa_consent"], "to": obj["answer"], "via": "app"})
+            return 200, {"consent": {"asked": False, "answer": obj["answer"]}}
+
+        return write_once(request, "consent", obj, conn, who, do)
+
+
+def _devices_of(conn: Any, who: Resident) -> list[dict[str, Any]]:
+    rows = conn.execute("SELECT id, kind, label, state, paired_at, last_seen_at FROM tenant_devices WHERE phone_key = ? "
+                        "AND state IN ('active', 'pending_approval') ORDER BY paired_at, id", (who.device["phone_key"],)).fetchall()
+    return [{**dict(r), "this": r["id"] == who.device_id} for r in rows]
+
+
+def r_devices(request: Request) -> Response:
+    fam = _fam(request)
+    with fam.db.connection(mode="read", label="tenants.gate.read") as conn:
+        who = resident(request, conn)
+        return _json(200, {"devices": _devices_of(conn, who)})
+
+
+def r_devices_seen(request: Request) -> Response:
+    fam, ctx = _fam(request), _ctx(request)
+    obj = _body_obj(ctx, {"client_request_id"}, {"client_request_id"})
+    with fam.db.connection(label="tenants.gate.write") as conn:
+        who = resident(request, conn)
+
+        def do() -> tuple[int, dict[str, Any]]:
+            conn.execute("UPDATE tenant_devices SET known_at = ? WHERE id = ?", (gate_devices.iso(fam.clock()), who.device_id))
+            return 200, {"ok": True}
+
+        return write_once(request, "devices.seen", obj, conn, who, do)
+
+
+def r_device_end(request: Request, device_id: str) -> Response:
+    fam, ctx = _fam(request), _ctx(request)
+    obj = _body_obj(ctx, {"client_request_id"}, {"client_request_id"})
+    with fam.db.connection(label="tenants.gate.write") as conn:
+        who = resident(request, conn)
+
+        def do() -> tuple[int, dict[str, Any]]:
+            target = gate_devices.get(conn, device_id)
+            if target is None or target["phone_key"] != who.device["phone_key"] or target["state"] not in gate_devices.LIVE_STATES:
+                raise GateAnswer(404, "not_found")  # another number's device is not found, exactly like no device (T10)
+            reason = "signout" if device_id == who.device_id else "resident"
+            gate_devices.end(conn, device_id, reason=reason, actor=who.actor(), cards=who.cards)
+            return 200, {"ok": True, "id": device_id}
+
+        answer = write_once(request, f"devices.end:{device_id}", obj, conn, who, do)
+    fam.sessions.drop_device(device_id)
+    return answer
+
+
+# (method, template, kind, body, max body, endpoint)
+CORE_ROUTES: tuple[tuple[str, str, str, str, int, Callable[..., Response]], ...] = (
+    ("GET", "/r/", "page", "none", 0, r_page),
+    ("GET", "/r/d", "page", "none", 0, r_page),
+    ("GET", "/r/assets/{name}", "page", "none", 0, r_asset),
+    ("GET", "/r/api/building", "link_read", "none", 0, r_building),
+    ("POST", "/r/api/pair/start", "pair_start", "json", 1024, r_pair_start),
+    ("POST", "/r/api/pair/verify", "pair_verify", "json", 2048, r_pair_verify),
+    ("POST", "/r/api/session", "exchange", "json", 2048, r_session),
+    ("POST", "/r/api/signout", "write", "json", 1024, r_signout),
+    ("GET", "/r/api/me", "read", "none", 0, r_me),
+    ("POST", "/r/api/consent", "write", "json", 1024, r_consent),
+    ("GET", "/r/api/devices", "read", "none", 0, r_devices),
+    ("POST", "/r/api/devices/seen", "write", "json", 1024, r_devices_seen),
+    ("DELETE", "/r/api/devices/{device_id}", "write", "json", 1024, r_device_end),
+)
+
+
+def _regex(template: str) -> re.Pattern[str]:
+    parts = re.split(r"(\{[^}]+\})", template)
+    return re.compile("^" + "".join(_SEG if p.startswith("{") else re.escape(p) for p in parts) + "$")
+
+
+def build_inner(family: "GateFamily") -> tuple[FastAPI, list[Rule], list[str]]:
+    api = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+    api.state.family = family
+    rules: list[Rule] = []
+    for method, template, kind, body, max_body, endpoint in CORE_ROUTES:
+        api.add_api_route(template, endpoint, methods=[method])
+        rules.append(Rule(method, template, kind, body, max_body, _regex(template)))
+    features: list[str] = []
+    for name, router in zip(registry.GATE_ROUTER_MODULES, registry.gate_routers()):
+        api.include_router(router, prefix="/r")
+        features.append(name.removeprefix("gate_"))
+        overrides: dict[tuple[str, str], dict[str, Any]] = getattr(router, "gate_rules", {}) or {}
+        for route in router.routes:
+            for method in sorted(getattr(route, "methods", ()) or ()):
+                template = "/r" + route.path
+                spec = overrides.get((method, route.path), {})
+                kind = spec.get("kind", "read" if method == "GET" else "write")
+                if kind not in ROUTER_KINDS:
+                    raise ValueError(f"a gate router route must be a session, page or download route: {template}")
+                body = spec.get("body", "none" if method == "GET" else "json")
+                rules.append(Rule(method, template, kind, body, int(spec.get("max_body", 0 if body == "none" else JSON_MAX)), _regex(template)))
+
+    @api.exception_handler(GateAnswer)
+    async def _gate_answer(_request: Request, exc: GateAnswer) -> Response:
+        return _refusal(exc)
+
+    return api, rules, features
+
+
+# ---------------------------------------------------------------- the family (the ASGI edge of the gate)
+
+class _TooLarge(Exception):
+    pass
+
+
+class _Deadline(Exception):
+    pass
+
+
+class GateFamily:
+    def __init__(self, db: Any, *, clock: Callable[[], float] | None = None, trusted: Callable[[], Any] = lambda: (),
+                 client_ip_header: Callable[[], str] = lambda: "cf-connecting-ip", tickets_prefix: Callable[[], str | None] = lambda: None,
+                 shell_dir: Path | None = None) -> None:
+        import time
+
+        self.db = db
+        self.data_dir = Path(db.path).parent
+        self.clock = clock or time.time
+        if clock is not None:
+            gate_devices.use_clock(clock)
+        self.trusted = trusted
+        self.client_ip_header = client_ip_header
+        self.tickets_prefix = tickets_prefix
+        self.shell_dir = shell_dir if shell_dir is not None and shell_dir.is_dir() else None
+        self.switch = GateSwitch(db)
+        self.gate = GateLimiter(self.clock)
+        self.sessions = gate_session.Sessions(self.clock)
+        self.api, self.rules, self.features = build_inner(self)
+        self.conflict = False
+        self._in_flight = 0
+        self._lock = threading.Lock()
+
+    def key(self) -> bytes:
+        return gate_crypto.module_key(self.data_dir)
+
+    def route_table(self) -> list[tuple[str, str, str]]:
+        return [(r.method, r.template, r.kind) for r in self.rules]
+
+    def claims(self, scope: dict[str, Any]) -> bool:
+        if scope.get("type") != "http" or not self.switch.on:
+            return False
+        path = str(scope.get("path") or "")
+        first = path.split("/", 2)[1] if path.count("/") >= 1 and path.startswith("/") else ""
+        if first != self.switch.prefix:
+            return False
+        theirs = self.tickets_prefix()
+        if theirs and theirs == self.switch.prefix:
+            self.conflict = True  # the tickets family keeps its prefix; health shows the clash
+            return False
+        self.conflict = False
+        return True
+
+    def match(self, method: str, path: str) -> Rule | None:
+        for rule in self.rules:
+            if rule.method == method and rule.regex.match(path):
+                return rule
+        return None
+
+    # -- answers on the wire
+
+    async def _send(self, send: Callable, status: int, body: bytes, *, close: bool = False, extra: list[tuple[bytes, bytes]] = (),
+                    content_type: bytes = b"application/json", cookie: str | None = None) -> None:
+        headers = final_headers([(b"content-type", content_type), (b"content-length", str(len(body)).encode("ascii")), *extra], close=close)
+        if cookie is not None:
+            headers.insert(len(headers) - (1 if close else 0), (b"set-cookie", cookie.encode("latin-1")))
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+
+    async def _read_body(self, receive: Callable, limit: int) -> bytes:
+        loop = asyncio.get_running_loop()
+        end = loop.time() + DEADLINE_S
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            remaining = min(IDLE_S, end - loop.time())
+            if remaining <= 0:
+                raise _Deadline()
+            try:
+                message = await asyncio.wait_for(receive(), remaining)
+            except asyncio.TimeoutError as exc:
+                raise _Deadline() from exc
+            if message.get("type") != "http.request":
+                raise _Deadline()
+            part = message.get("body") or b""
+            total += len(part)
+            if total > limit:
+                raise _TooLarge()
+            chunks.append(part)
+            if not message.get("more_body", False):
+                return b"".join(chunks)
+
+    async def __call__(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
+        with self._lock:
+            busy = self._in_flight >= MAX_IN_FLIGHT
+            if not busy:
+                self._in_flight += 1
+        if busy:
+            await self._send(send, 503, payload("busy", retry_after_s=1), close=True, extra=[(b"retry-after", b"1")])
+            return
+        try:
+            await self._handle(scope, receive, send)
+        finally:
+            with self._lock:
+                self._in_flight -= 1
+
+    async def _handle(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
+        method = str(scope.get("method") or "")
+        raw: list[tuple[bytes, bytes]] = list(scope.get("headers") or [])
+        ip_header = self.client_ip_header().encode("ascii")
+        want: dict[bytes, list[bytes]] = {k: [] for k in (b"content-length", b"transfer-encoding", b"content-type", b"cookie", SESSION_HEADER,
+                                                          LINK_HEADER, ip_header)}
+        size = 0
+        for k, v in raw:
+            size += len(k) + len(v) + 4
+            if k.lower() in want:
+                want[k.lower()].append(v)
+        client = scope.get("client")
+        peer = client[0] if isinstance(client, (list, tuple)) and client else None
+        net, _source = classify_client(peer, forwarded_values(ip_header.decode("ascii"), [v.decode("latin-1") for v in want[ip_header]]),
+                                       self.trusted())
+        chunked = bool(want[b"transfer-encoding"])
+        declared: int | None = None
+        if len(want[b"content-length"]) == 1 and not chunked:
+            try:
+                declared = int(want[b"content-length"][0].decode("latin-1").strip())
+            except ValueError:
+                declared = None
+        has_body = chunked or (declared or 0) > 0
+        if len(raw) > MAX_HEADERS or size > MAX_HEAD_BYTES:
+            await self._send(send, 431, payload("headers_too_large"), close=True)
+            return
+        if chunked and want[b"content-length"]:
+            await self._send(send, 400, payload("bad_request"), close=True)
+            return
+        resolved = resolve_path(str(scope.get("path") or ""), scope.get("raw_path"), self.switch.prefix, False)
+        path = "/r" + resolved[0][2:] if resolved is not None else None
+        rule = self.match(method, path) if path is not None and not scope.get("query_string") else None
+        if rule is None:
+            wait = self.gate.admit("static", [("static_net", net)])
+            if wait:
+                await self._send(send, 429, payload("rate_limited", retry_after_s=wait), close=has_body,
+                                 extra=[(b"retry-after", str(wait).encode("ascii"))])
+                return
+            await self._send(send, 404, UNIFORM_404, close=has_body)
+            return
+        # the body, in full and bounded, before any check that answers (no half-read request, no database)
+        body = b""
+        if rule.body == "none":
+            if has_body:
+                await self._send(send, 413, payload("too_large", max_bytes=0), close=True)
+                return
+        else:
+            ctype = want[b"content-type"][0].decode("latin-1") if len(want[b"content-type"]) == 1 else ""
+            ok_type = is_json_type(ctype) if rule.body == "json" else ctype.lower().lstrip().startswith("multipart/form-data")
+            if not ok_type:
+                await self._send(send, 415, payload("unsupported_media_type"), close=has_body)
+                return
+            if declared is not None and declared > rule.max_body:
+                await self._send(send, 413, payload("too_large", max_bytes=rule.max_body), close=True)
+                return
+            try:
+                body = await self._read_body(receive, rule.max_body) if has_body else b""
+            except _TooLarge:
+                await self._send(send, 413, payload("too_large", max_bytes=rule.max_body), close=True)
+                return
+            except _Deadline:
+                await self._send(send, 408, payload("request_timeout"), close=True)
+                return
+        ctx = GateCtx(net=net, body=body)
+        link = want[LINK_HEADER][0].decode("latin-1") if len(want[LINK_HEADER]) == 1 else None
+        cookie = _cookie_value(want[b"cookie"]) if rule.template in COOKIE_IN else None
+        checks: list[tuple[str, str]] = []
+        over: list[tuple[str, str]] = []
+        if rule.kind == "page":
+            checks = [("static_net", net)]
+        elif rule.kind == "download":
+            checks = [("download_net", net)]
+        elif rule.kind in ("link_read", "pair_start"):
+            over = [("unknown_link_net", net)]
+            if rule.kind == "link_read":
+                checks = [("link_read_net", net), ("link_read_all", "*")]
+            else:
+                checks = [("start_net", net), ("start_link", gate_crypto.sha(link or "")), ("start_all", "*")]
+        elif rule.kind == "pair_verify":
+            checks = [("verify_net", net)]
+        elif rule.kind == "exchange":
+            device = _credential_device(self.key(), body, cookie)
+            checks = [("exchange_net", net)] + ([("exchange_device", device)] if device else [])
+        else:
+            values = want[SESSION_HEADER]
+            session = values[0].decode("latin-1") if len(values) == 1 else None
+            wait = self.gate.admit("session", [("session_net", net)])
+            if wait:
+                await self._send(send, 429, payload("rate_limited", retry_after_s=wait), extra=[(b"retry-after", str(wait).encode("ascii"))])
+                return
+            device_id = self.sessions.device_of(session)
+            if device_id is None:
+                await self._send(send, 401, payload("session_required"))
+                return
+            ctx.session, ctx.device_id = session, device_id
+            checks = [("read_device" if rule.kind == "read" else "write_device", device_id)]
+            if rule.kind == "photo":
+                checks.append(("photo_device", device_id))
+        wait = self.gate.admit(rule.kind, checks, also_over=over)
+        if wait:
+            await self._send(send, 429, payload("rate_limited", retry_after_s=wait), extra=[(b"retry-after", str(wait).encode("ascii"))])
+            return
+        if rule.kind in ("link_read", "pair_start") and not gate_crypto.link_shape_ok(link):
+            self.gate.fail("unknown_link_net", net)
+            await self._send(send, 404, UNIFORM_404)
+            return
+        ctx.link, ctx.cookie = link, cookie
+        await self._forward(scope, send, rule, path, ctx)
+        if ctx.failure == "unknown_link":
+            self.gate.fail("unknown_link_net", net)
+
+    async def _forward(self, scope: dict[str, Any], send: Callable, rule: Rule, path: str, ctx: GateCtx) -> None:
+        inner = {k: v for k, v in scope.items() if k not in ("headers", "path", "raw_path", "root_path", "query_string", "state")}
+        keep = (b"content-type", b"content-length", b"user-agent", b"accept", b"accept-language", b"host")
+        inner.update(path=path, raw_path=path.encode("ascii"), root_path="", query_string=b"", gate=ctx,
+                     headers=[(k, v) for k, v in scope.get("headers") or [] if k.lower() in keep])
+        delivered = False
+
+        async def receive() -> dict[str, Any]:
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {"type": "http.request", "body": ctx.body, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        got: dict[str, Any] = {"status": 500, "headers": [], "body": []}
+
+        async def capture(message: dict[str, Any]) -> None:
+            if message["type"] == "http.response.start":
+                got["status"] = int(message["status"])
+                got["headers"] = list(message.get("headers") or [])
+            elif message["type"] == "http.response.body":
+                got["body"].append(message.get("body") or b"")
+
+        try:
+            await self.api(inner, receive, capture)
+        except Exception as exc:  # noqa: BLE001 - nothing about the request is logged (no message text); the answer says only that it failed
+            tb = traceback.extract_tb(exc.__traceback__)
+            where = f"{Path(tb[-1].filename).name}:{tb[-1].lineno}" if tb else "?"
+            log.warning("tenants gate route failed: %s (%s at %s)", rule.template, type(exc).__name__, where)
+            await self._send(send, 500, payload("server_error"))
+            return
+        status, body = got["status"], b"".join(got["body"])
+        if status in (404, 405):
+            await self._send(send, 404, UNIFORM_404)
+            return
+        if status >= 500:
+            await self._send(send, 500, payload("server_error"))
+            return
+        ctype = b"application/json"
+        extra: list[tuple[bytes, bytes]] = []
+        for k, v in got["headers"]:
+            lk = k.lower()
+            if lk == b"content-type":
+                ctype = v
+            elif lk in (b"cache-control", b"x-idempotent-replay", b"retry-after"):
+                extra.append((lk, v))
+        cookie = ctx.set_cookie if rule.template in COOKIE_OUT else None
+        await self._send(send, status, body, extra=extra, content_type=ctype, cookie=cookie)
+
+
+def _cookie_value(values: list[bytes]) -> str | None:
+    found = None
+    for header in values:
+        for part in header.decode("latin-1").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == COOKIE:
+                if found is not None:
+                    return None  # two of ours: neither is believed
+                found = value
+    return found
+
+
+def _credential_device(key: bytes, body: bytes, cookie: str | None) -> str | None:
+    """The device id inside a credential whose tag this installation made (no database) - the per-device exchange budget."""
+    value: Any = cookie
+    if body:
+        try:
+            obj = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return None
+        value = obj.get("credential") if isinstance(obj, dict) else None
+    parsed = gate_crypto.parse_credential(key, value)
+    return parsed[0] if parsed else None
+
+
+def janitor(family: GateFamily | None, db: Any, *, full: bool = True) -> None:
+    """The janitor tick: the switch follows the settings, the refusal counts reach the audit log; with `full` (every ten minutes) idle
+    devices end and old rows go."""
+    if family is not None:
+        family.switch.refresh()
+        family.gate.flush_audit(db)
+    if not full:
+        return
+    with db.connection(label="tenants.gate.janitor") as conn:
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tenant_devices'").fetchone() is None:
+            return
+        gate_devices.expire_idle(conn)
+        gate_devices.retention(conn)
+
+
+def operator_link(conn: Any, data_dir: Path, building_id: str, base_url: str, *, replace: bool = False,
+                  actor: activity.Actor | None = None) -> dict[str, Any]:
+    """For the operator's "residents' link" of a building: {"building_id", "url"} (the link in the fragment)."""
+    key = gate_crypto.module_key(data_dir)
+    value = gate_links.ensure(conn, key, building_id)
+    if value is None:
+        raise LookupError("building")
+    if replace:
+        conn.execute("UPDATE tenant_building_links SET generation = generation + 1, replaced_at = ? WHERE building_id = ?",
+                     (now_iso(), building_id))
+        value = gate_links.ensure(conn, key, building_id)
+        activity.record(conn, action="link.replaced", actor=actor or activity.SYSTEM, building_id=building_id, detail={"what": "building_link"})
+    prefix = sd.switches(conn)["gate_prefix"]
+    return {"building_id": building_id, "url": gate_links.page_url(conn, base_url, prefix, value or "")}
+
+
+__all__ = ["COOKIE", "GateAnswer", "GateFamily", "Resident", "janitor", "operator_link", "resident", "wanted", "write_once"]

@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from smplwise.db import Database
-from tenants_gate_world import API, BASE, COOKIE, PHONE_A, PHONE_B, PREFIX, UNKNOWN, build_gate, crid
+from tenants_gate_world import API, BASE, COOKIE, PHONE_A, PHONE_B, PREFIX, UNKNOWN, build_gate, crid, net
 
 PKG = Path(__file__).resolve().parents[1] / "smplwise"
 
@@ -82,9 +82,9 @@ def test_start_same_database_work(g, monkeypatch):
                     conn.set_trace_callback(None)
 
     monkeypatch.setattr(Database, "connection", traced)
-    g.start(PHONE_A, g.public("198.51.100.10"))
+    g.start(PHONE_A, g.public(net(10)))
     known, statements["now"] = statements["now"], []
-    g.start(UNKNOWN, g.public("198.51.100.20"))
+    g.start(UNKNOWN, g.public(net(20)))
     unknown = statements["now"]
     assert known and known == unknown, "the same statements for a number on a card and for any other number"
 
@@ -117,14 +117,14 @@ def test_unknown_number_sends_nothing_and_writes_no_activity(g):
 
 
 def test_verify_decoy_behaves_as_wrong_code(g):
-    known = g.start(PHONE_A, g.public("198.51.100.30")).json()["attempt"]
-    decoy = g.start(UNKNOWN, g.public("198.51.100.40")).json()["attempt"]
+    known = g.start(PHONE_A, g.public(net(30))).json()["attempt"]
+    decoy = g.start(UNKNOWN, g.public(net(40))).json()["attempt"]
     real = g.code_for(PHONE_A)
     wrong = _wrong(real)
     answers: dict[str, list] = {"known": [], "decoy": []}
     for i in range(6):
         for name, att in (("known", known), ("decoy", decoy)):
-            r = g.verify(att, wrong, g.public(f"198.51.100.{50 + i}"))
+            r = g.verify(att, wrong, g.public(net(50 + i)))
             answers[name].append(_shape(r))
     assert answers["known"] == answers["decoy"], "the same answers, the same counting, the same end after five tries"
     assert [a[0] for a in answers["known"]] == [422, 422, 422, 422, 422, 409]
@@ -171,7 +171,7 @@ def test_parallel_guesses_get_no_extra_try(g):
     lock = threading.Lock()
 
     def guess(i: int, code: str) -> None:
-        cl = TestClient(g.app, base_url=BASE, client=(f"198.51.{100 + i}.9", 50000))
+        cl = TestClient(g.app, base_url=BASE, client=(net(100 + i), 50000))
         status = g.verify(att, code, cl).status_code
         with lock:
             out.append(status)
@@ -184,14 +184,14 @@ def test_parallel_guesses_get_no_extra_try(g):
     row = g.rows("SELECT state, tries FROM tenant_pair_attempts")[0]
     assert row["tries"] == 5 and row["state"] == "dead", row
     assert out.count(422) == 5 and out.count(409) == len(guesses) - 5, out
-    assert g.verify(att, real, g.public("198.51.99.9")).status_code == 409
+    assert g.verify(att, real, g.public(net(99))).status_code == 409
 
 
 def test_code_single_use(g):
     att = g.start(PHONE_A).json()["attempt"]
     code = g.code_for(PHONE_A)
     assert g.verify(att, code).status_code == 200
-    r = g.verify(att, code, g.public("198.51.100.61"))
+    r = g.verify(att, code, g.public(net(61)))
     assert r.status_code == 409 and r.json()["code"] == "attempt_ended"
     assert len(g.rows("SELECT id FROM tenant_devices")) == 1
 
@@ -208,7 +208,7 @@ def test_code_expires(g):
 def test_send_caps_per_number_survive_restart(g):
     """1 a minute, 3 an hour, 6 a day per number - counted over the attempts in the database (decoys included), so a restart of the
     listener does not reset them."""
-    peers = iter(f"203.0.113.{n}" for n in range(1, 200))
+    peers = iter(net(300 + n) for n in range(1, 200))
 
     def start_and_count() -> int:
         g.start(PHONE_A, g.public(next(peers)))
@@ -235,7 +235,7 @@ def test_send_caps_per_number_survive_restart(g):
 
 
 def test_three_dead_attempts_pause_number(g):
-    peers = iter(f"203.0.113.{n}" for n in range(1, 200))
+    peers = iter(net(300 + n) for n in range(1, 200))
     _kill_attempts(g, 3, peers)
     sent_before = len(g.wa.codes)
     assert sent_before == 3
@@ -274,7 +274,7 @@ def test_compare_is_constant_time_call(g, monkeypatch):
 def test_code_without_attempt_value_refused(g):
     g.start(PHONE_A)
     code = g.code_for(PHONE_A)
-    cl = g.public("198.51.100.70")
+    cl = g.public(net(70))
     r = cl.post(f"/{PREFIX}/api/pair/verify", json={"code": code, "device": {"kind": "browser"}})
     assert r.status_code == 422
     r = g.verify("A" * 43, code, cl)
@@ -283,9 +283,9 @@ def test_code_without_attempt_value_refused(g):
 
 
 def test_code_of_one_attempt_refused_on_another(g):
-    first = g.start(PHONE_A, g.public("198.51.100.71")).json()["attempt"]
+    first = g.start(PHONE_A, g.public(net(71))).json()["attempt"]
     code_a = g.code_for(PHONE_A)
-    other = g.start(PHONE_B, g.public("198.51.100.72")).json()["attempt"]
+    other = g.start(PHONE_B, g.public(net(72))).json()["attempt"]
     code_b = g.code_for(PHONE_B)
     if code_a == code_b:
         pytest.skip("the two random codes happened to be equal")
@@ -300,7 +300,7 @@ def test_new_pairing_visible_to_other_devices_and_card(g):
     first = g.pair(PHONE_A)
     g.session(first)
     g.clock.advance(120)
-    second = g.pair(PHONE_A, client=g.public("198.51.100.80"))
+    second = g.pair(PHONE_A, client=g.public(net(80)))
     devices = g.get(first, "/api/devices").json()["devices"]
     assert {d["id"] for d in devices} == {first["device_id"], second["device_id"]}
     assert g.get(first, "/api/me").json()["new_devices"] == 1, "the first phone is told a new phone was paired"
@@ -314,7 +314,7 @@ def test_approval_mode_holds_new_device(g):
     g.put_settings(values={"pairing.approval": True})
     first = g.pair(PHONE_A)
     assert first["state"] == "active", "the first phone of a card needs no approval"
-    second = g.pair(PHONE_A, client=g.public("198.51.100.81"))
+    second = g.pair(PHONE_A, client=g.public(net(81)))
     assert second["state"] == "pending_approval"
     r = g.exchange(second)
     assert r.status_code == 403 and r.json()["code"] == "pending_approval"
@@ -375,7 +375,7 @@ def test_idle_device_expires(g):
     from smplwise.services.tenants import gate_devices
 
     p = g.pair(PHONE_A, kind="android")
-    b = g.pair(PHONE_B, client=g.public("198.51.100.82"))
+    b = g.pair(PHONE_B, client=g.public(net(82)))
     g.clock.advance(31 * 86400)
     assert g.exchange(b).status_code == 401, "a browser pairing ends after 30 idle days"
     assert g.device_row(b["device_id"])["ended_reason"] == "idle"
@@ -402,7 +402,7 @@ def test_management_revoke_ends_next_request(g):
 def test_resident_ends_own_other_device(g):
     lost = g.pair(PHONE_A)
     g.session(lost)
-    mine = g.pair(PHONE_A, client=g.public("198.51.100.83"))
+    mine = g.pair(PHONE_A, client=g.public(net(83)))
     g.session(mine)
     r = g.delete(mine, f"/api/devices/{lost['device_id']}", {"client_request_id": crid()})
     assert r.status_code == 200, r.text
@@ -413,7 +413,7 @@ def test_resident_ends_own_other_device(g):
 def test_resident_cannot_end_foreign_device(g):
     foreign = g.pair(PHONE_B)
     g.session(foreign)
-    mine = g.pair(PHONE_A, client=g.public("198.51.100.84"))
+    mine = g.pair(PHONE_A, client=g.public(net(84)))
     g.session(mine)
     r = g.delete(mine, f"/api/devices/{foreign['device_id']}", {"client_request_id": crid()})
     nope = g.delete(mine, "/api/devices/0123456789abcdef", {"client_request_id": crid()})
@@ -431,7 +431,7 @@ def test_credential_rotates_each_exchange(g):
         assert r.status_code == 200, r.text
         assert p["credential"] not in seen
         seen.add(p["credential"])
-    b = g.pair(PHONE_B, client=g.public("198.51.100.85"))
+    b = g.pair(PHONE_B, client=g.public(net(85)))
     before = b["credential"]
     assert g.exchange(b).status_code == 200 and b["credential"] != before, "the browser cookie rotates too"
 
@@ -458,7 +458,7 @@ def test_retry_grace_only_for_unused_child(g):
     assert r.status_code == 200, "a retry inside the grace while the child was never used"
     assert g.exchange(p, credential=child).status_code == 401, "the replaced child is now an old value: reuse"
     assert g.device_row(p["device_id"])["ended_reason"] == "reuse"
-    q = g.pair(PHONE_B, kind="android", client=g.public("198.51.100.86"))
+    q = g.pair(PHONE_B, kind="android", client=g.public(net(86)))
     parent = q["credential"]
     assert g.exchange(q).status_code == 200
     assert g.exchange(q).status_code == 200  # the child was used
@@ -543,18 +543,46 @@ def test_gate_values_rejected_by_operator_routes(settings, monkeypatch):
             assert r.status_code == 401 and r.json()["code"] == plain.json()["code"], (headers.keys(), path, r.text)
 
 
+def _operator_routes(app) -> list[tuple[str, str]]:
+    """Every (method, full path template) of the operator application (FastAPI keeps an included router as one lazy entry; the same walk
+    as tests/test_local_auth_inventory.py)."""
+    from fastapi.routing import APIRoute
+
+    try:
+        from fastapi.routing import iter_route_contexts
+    except ImportError:
+        contexts = [(r, getattr(r, "path", None), getattr(r, "methods", None)) for r in app.router.routes]
+    else:
+        contexts = [(c.original_route, c.path, c.methods) for c in iter_route_contexts(app.router.routes)]
+    return sorted({(m, path) for original, path, methods in contexts if isinstance(original, APIRoute) and path
+                   for m in set(methods or ()) - {"HEAD"}})
+
+
 def test_operator_inventory_not_found_on_gate(g):
+    import dataclasses
+
     p = g.pair(PHONE_A)
     g.session(p)
     cl: TestClient = p["client"]
     uniform = _uniform_404(cl)
-    paths = sorted({getattr(r, "path", "") for r in g.c.app.routes if getattr(r, "path", "").startswith(("/api/", "/arx", "/b/"))})
-    assert len(paths) > 500
-    for path in paths:
+    fam = g.app.gate_family
+    fam.gate.limits = dataclasses.replace(fam.gate.limits, static_net=((60.0, 1_000_000),))  # the sweep is one client
+    routes = _operator_routes(g.c.app)
+    assert len(routes) > 1000
+
+    def no_close(shape):  # an unread body closes the connection - the tickets edge does the same for its unknown paths
+        return shape[0], shape[1], [h for h in shape[2] if h[0] != "connection"]
+
+    shared = []
+    for method, path in routes:
         concrete = re.sub(r"\{[^}]+\}", "0123456789abcdef", path)
-        for method in ("GET", "POST"):
-            r = cl.request(method, f"/{PREFIX}{concrete}", headers={"x-gate-session": p["session"]}, json={} if method == "POST" else None)
-            assert _shape(r) == uniform or r.status_code == 429, (method, path, r.status_code)
+        if fam.match(method, "/r" + concrete) is not None:  # the gate's own page at its root, not an operator route reached
+            shared.append((method, path))
+            continue
+        body = {} if method in ("POST", "PUT", "PATCH") else None
+        r = cl.request(method, f"/{PREFIX}{concrete}", headers={"x-gate-session": p["session"]}, json=body)
+        assert no_close(_shape(r)) == uniform, (method, path, r.status_code)
+    assert set(shared) <= {("GET", "/")}, shared
     for path in ("/api/v1/me", "/api/v1/tenants/summary", f"/{PREFIX}/api/v1/me", f"/{PREFIX}/../api/v1/me", f"/{PREFIX}/r/api/me",
                  "/r/api/me", f"/{PREFIX}/t/api/ticket", f"/{PREFIX}/p/v1/whoami"):
         r = cl.get(path, headers={"x-gate-session": p["session"]})
@@ -601,7 +629,7 @@ def test_gate_modules_import_allow_list():
 def test_foreign_ids_not_found_everywhere(g):
     other = g.pair(PHONE_B)
     g.session(other)
-    p = g.pair(PHONE_A, client=g.public("198.51.100.87"))
+    p = g.pair(PHONE_A, client=g.public(net(87)))
     g.session(p)
     nope = g.delete(p, "/api/devices/ffffffffffffffff", {"client_request_id": crid()})
     foreign = g.delete(p, f"/api/devices/{other['device_id']}", {"client_request_id": crid()})
@@ -623,7 +651,7 @@ def test_me_returns_only_own_cards(g):
 # ================================================================ T13 flooding
 
 def test_rate_gate_before_database(g, monkeypatch):
-    cl = g.public("198.51.100.90")
+    cl = g.public(net(90))
     link = g.link()
     for _ in range(5):
         assert g.start(UNKNOWN, cl, link=link).status_code == 200
@@ -653,10 +681,10 @@ def test_start_caps_network_link_installation(g):
     fam = g.app.gate_family
     fam.gate.limits = gate_limits.GateLimits(start_link=((3600.0, 4),), start_all=((3600.0, 6),))
     link = g.link()
-    codes = [g.start(UNKNOWN, g.public(f"192.0.2.{n + 1}"), link=link).status_code for n in range(5)]
+    codes = [g.start(UNKNOWN, g.public(net(600 + n + 1)), link=link).status_code for n in range(5)]
     assert codes == [200, 200, 200, 200, 429], "per building link"
     link_b = g.link("building_b")
-    codes = [g.start(UNKNOWN, g.public(f"192.0.2.{n + 20}"), link=link_b).status_code for n in range(3)]
+    codes = [g.start(UNKNOWN, g.public(net(600 + n + 20)), link=link_b).status_code for n in range(3)]
     assert codes == [200, 200, 429], "the whole installation"
 
 
@@ -664,7 +692,7 @@ def test_start_caps_network_link_installation(g):
 
 def test_pause_keeps_existing_devices(g):
     p = g.pair(PHONE_A, kind="android")
-    peers = iter(f"203.0.113.{n}" for n in range(1, 200))
+    peers = iter(net(300 + n) for n in range(1, 200))
     _kill_attempts(g, 3, peers)
     assert g.exchange(p).status_code == 200, "the pause stops new pairings only"
     card = g.cards["דנה לוי"]
@@ -673,7 +701,7 @@ def test_pause_keeps_existing_devices(g):
 
 
 def test_management_lifts_pause(g):
-    peers = iter(f"203.0.113.{n}" for n in range(1, 200))
+    peers = iter(net(300 + n) for n in range(1, 200))
     _kill_attempts(g, 3, peers)
     sent = len(g.wa.codes)
     card = g.cards["דנה לוי"]
@@ -695,7 +723,7 @@ def test_link_replaced_dead_at_once(g):
     assert g.public().get(f"/{PREFIX}/api/building", headers={"x-gate-building": old}).status_code == 200
     new = gate_links.replace_link(g.db, g.settings.data_dir, g.ids["building"], actor_ref="test")
     assert new != old and g.link() == new
-    cl = g.public("198.51.100.91")
+    cl = g.public(net(91))
     uniform = _uniform_404(cl)
     assert _shape(cl.get(f"/{PREFIX}/api/building", headers={"x-gate-building": old})) == uniform
     assert _shape(g.start(PHONE_A, cl, link=old)) == uniform
@@ -770,9 +798,9 @@ def test_no_secret_in_logs_audit_activity(g, caplog):
     p = g.pair(PHONE_A, kind="android")
     g.session(p)
     g.post(p, "/api/consent", {"answer": "yes", "client_request_id": crid()})
-    att = g.start(PHONE_A, g.public("198.51.100.92")).json()["attempt"]
+    att = g.start(PHONE_A, g.public(net(92))).json()["attempt"]
     code = g.code_for(PHONE_A)
-    g.verify(att, _wrong(code), g.public("198.51.100.93"))
+    g.verify(att, _wrong(code), g.public(net(93)))
     secrets_ = {"digits": "972500000101", "local": "0500000101", "code": code, "link": g.link(), "credential": p["credential"],
                 "session": p["session"], "attempt": att}
     sinks = {"log": caplog.text}

@@ -7,9 +7,10 @@ import json
 import threading
 
 import pytest
+from fastapi import APIRouter, Request
 from fastapi.testclient import TestClient
 
-from tenants_gate_world import API, PHONE_A, PHONE_B, PREFIX, UNKNOWN, build_gate, crid, set_switch
+from tenants_gate_world import API, PHONE_A, PHONE_B, PREFIX, UNKNOWN, build_gate, crid, net, set_switch
 
 
 @pytest.fixture()
@@ -42,7 +43,27 @@ def test_main_starts_listener_through_wanted():
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[1] / "smplwise" / "main.py").read_text(encoding="utf-8")
-    assert "tickets_public.wanted(" in src, "start-up asks the runtime whether either family wants the listener"
+    assert "if settings.tickets_public:" not in src, "start-up no longer asks the add-on option alone (start() asks both families)"
+
+
+def test_gate_turned_on_later_starts_listener(settings, monkeypatch):
+    """Start-up with neither family on keeps the settings; the janitor starts the listener once the gate is switched on (one tick)."""
+    from smplwise.services.tickets import public_runtime
+    from smplwise.services.tickets.public_runtime import RUNTIME
+
+    g = build_gate(settings, monkeypatch, gate_on=False)
+    monkeypatch.setattr(RUNTIME, "option_on", False)
+    monkeypatch.setattr(RUNTIME, "listening", False)
+    monkeypatch.setattr(RUNTIME, "_gate_start_at", -1e18)
+    monkeypatch.setattr(RUNTIME, "settings", None)
+    started: list[bool] = []
+    monkeypatch.setattr(public_runtime.SERVER, "start", lambda app: started.append(True) or True)
+    assert RUNTIME.start(g.db, settings) is False and started == [], "nothing wants the listener yet"
+    RUNTIME.janitor(g.db)
+    assert started == []
+    set_switch(g.db, "tenants.gate.enabled", True)
+    RUNTIME.janitor(g.db)
+    assert started == [True] and RUNTIME.listening is True, "the gate switched on starts the listener within one janitor tick"
 
 
 def test_gate_off_answers_uniform_404(settings, monkeypatch):
@@ -112,9 +133,7 @@ def test_gate_prefix_equal_to_tickets_prefix_leaves_tickets_alone(settings, monk
     cl = g.public()
     assert cl.get("/support/").status_code == 200
     assert cl.get("/support/api/building", headers={"x-gate-building": g.link()}).status_code == 404
-    from smplwise.services.tickets.public_runtime import RUNTIME
-
-    assert "gate_prefix_conflict" in json.dumps(RUNTIME.health(g.db) if hasattr(RUNTIME, "health") else {}) or g.app.gate_family.conflict
+    assert g.app.gate_family.conflict is True, "the clash is visible"
 
 
 def test_page_shell_served_without_store(g):
@@ -154,15 +173,15 @@ def test_browser_pairing_off_setting(g):
     r = g.start(PHONE_A)
     v = g.verify(r.json()["attempt"], g.code_for(PHONE_A), kind="browser")
     assert v.status_code == 403 and v.json()["code"] == "browser_off"
-    assert g.pair(PHONE_A, kind="android", client=g.public("198.51.100.120"))["state"] == "active"
+    assert g.pair(PHONE_A, kind="android", client=g.public(net(120)))["state"] == "active"
 
 
 def test_browser_pairing_total_lifetime(g):
     b = g.pair(PHONE_A)
-    for _ in range(4):
+    for _ in range(3):  # days 25, 50, 75: in use, never idle
         g.clock.advance(25 * 86400)
         assert g.exchange(b).status_code == 200
-    g.clock.advance(25 * 86400)
+    g.clock.advance(25 * 86400)  # day 100: past the 90-day total lifetime of a browser pairing
     assert g.exchange(b).status_code == 401 and g.device_row(b["device_id"])["ended_reason"] == "expired"
 
 
@@ -188,12 +207,12 @@ def test_number_change_keeps_device_while_another_card_holds_it(g):
 
 
 def test_device_limit_release_oldest(g):
-    a = g.pair(PHONE_A, client=g.public("198.51.100.130"))
+    a = g.pair(PHONE_A, client=g.public(net(130)))
     g.clock.advance(3600)
-    b = g.pair(PHONE_A, client=g.public("198.51.100.131"))
+    b = g.pair(PHONE_A, client=g.public(net(131)))
     g.session(b)
     g.clock.advance(3600)
-    c = g.pair(PHONE_A, client=g.public("198.51.100.132"))
+    c = g.pair(PHONE_A, client=g.public(net(132)))
     assert c["state"] == "active"
     assert g.device_row(a["device_id"])["ended_reason"] == "limit", "the one seen longest ago is released"
     assert g.device_row(b["device_id"])["state"] == "active"
@@ -201,9 +220,10 @@ def test_device_limit_release_oldest(g):
 
 def test_device_limit_refuse(g):
     g.put_settings(values={"pairing.at_limit": "refuse"})
-    g.pair(PHONE_A, client=g.public("198.51.100.133"))
-    g.pair(PHONE_A, client=g.public("198.51.100.134"))
-    cl = g.public("198.51.100.135")
+    g.pair(PHONE_A, client=g.public(net(133)))
+    g.pair(PHONE_A, client=g.public(net(134)))
+    g.clock.advance(61)
+    cl = g.public(net(135))
     r = g.start(PHONE_A, cl)
     v = g.verify(r.json()["attempt"], g.code_for(PHONE_A), cl)
     assert v.status_code == 409 and v.json()["code"] == "device_limit"
@@ -214,7 +234,7 @@ def test_device_limit_holds_under_parallel_pairing(g):
     g.put_settings(values={"pairing.at_limit": "refuse", "pairing.devices_per_phone": 1})
     attempts = []
     for n in range(3):
-        cl = g.public(f"198.51.100.{140 + n}")
+        cl = g.public(net(140 + n))
         r = g.start(PHONE_A, cl)
         code = g.code_for(PHONE_A)
         attempts.append((cl, r.json()["attempt"], code))
@@ -293,7 +313,7 @@ def test_code_sender_failure_is_a_decoy_outside(settings, monkeypatch):
     g = build_gate(settings, monkeypatch)
     g.wa = FakeTenantsWa.install(monkeypatch, default="not_sent", reason="channel_unavailable")
     a = g.start(PHONE_A)
-    u = g.start(UNKNOWN, g.public("198.51.100.150"))
+    u = g.start(UNKNOWN, g.public(net(150)))
     gate_pairing.DISPATCH.drain()
     assert a.status_code == u.status_code == 200
     assert g.rows("SELECT state FROM tenant_pair_attempts WHERE card_found = 1")[0]["state"] == "undelivered"
@@ -349,12 +369,12 @@ def test_operator_routes_off_with_module(g):
 def test_operator_refuses_pending_device(g):
     g.put_settings(values={"pairing.approval": True})
     g.pair(PHONE_A)
-    second = g.pair(PHONE_A, client=g.public("198.51.100.160"))
+    second = g.pair(PHONE_A, client=g.public(net(160)))
     card = g.cards["דנה לוי"]
     r = g.c.post(f"{API}/tenants/cards/{card['id']}/devices/approve", json={"device_id": second["device_id"], "approve": False})
     assert r.status_code == 200
     assert g.device_row(second["device_id"])["ended_reason"] == "refused"
-    other = g.pair(PHONE_B, client=g.public("198.51.100.161"))
+    other = g.pair(PHONE_B, client=g.public(net(161)))
     r = g.c.post(f"{API}/tenants/cards/{card['id']}/devices/approve", json={"device_id": other["device_id"], "approve": True})
     assert r.status_code == 404, "a device of another number is not this card's"
 
@@ -407,7 +427,7 @@ def test_retention_janitor(g):
     from smplwise.services.tenants import gate_devices
 
     p = g.pair(PHONE_A)
-    g.start(UNKNOWN, g.public("198.51.100.170"))
+    g.start(UNKNOWN, g.public(net(170)))
     g.c.delete(f"{API}/tenants/devices/{p['device_id']}")
     g.clock.advance(25 * 3600)
     with g.db.connection() as conn:
@@ -422,14 +442,14 @@ def test_retention_janitor(g):
 
 
 def test_rate_limit_writes_one_audit_row_per_window(g):
-    cl = g.public("198.51.100.180")
+    cl = g.public(net(180))
     for _ in range(8):
         g.start(UNKNOWN, cl)
     g.app.gate_family.gate.flush_audit(g.db)
     rows = g.rows("SELECT details_json FROM audit_log WHERE action = 'tenants.gate.rate_limited'")
     assert len(rows) == 1
     d = json.loads(rows[0]["details_json"])
-    assert d["kind"] == "pair_start" and d["count"] == 3 and "198.51" not in rows[0]["details_json"]
+    assert d["kind"] == "pair_start" and d["count"] == 3 and "2001:db8" not in rows[0]["details_json"]
 
 
 def test_pair_attempt_rows_hold_no_number(g):
@@ -447,5 +467,61 @@ def test_wire_family_registered():
     gen = (Path(__file__).resolve().parents[1] / "scripts" / "gen_wire_types.py")
     if not gen.exists():
         gen = Path(__file__).resolve().parents[3] / "scripts" / "gen_wire_types.py"
-    assert "tenants_gate" in gen.read_text(encoding="utf-8")
+    assert "(\"tenants_devices\",)" in gen.read_text(encoding="utf-8")
 
+
+
+def test_device_id_is_always_a_valid_resident_actor():
+    """A device id is the actor of every resident row; the activity log refuses an actor with a run of seven digits (it could be a phone
+    number). An opaque hex id has such a run about one time in six, so device ids are drawn without one."""
+    import re
+
+    from smplwise.services.tenants import activity, gate_devices
+
+    ids = [gate_devices.new_device_id() for _ in range(3000)]
+    assert all(re.fullmatch(r"[0-9a-f]{16}", i) for i in ids) and len(set(ids)) == len(ids)
+    assert not [i for i in ids if re.search(r"\d{7}", i)]
+    for i in ids[:50]:
+        activity.Actor("resident", i)  # the shape the rows of later rows use
+
+
+def test_later_row_router_plugs_in(settings, monkeypatch):
+    """A later row (MSG, INBOX, PAY, LINK, PRIVACY) adds a gate router through CORE's registry: its session routes learn the resident
+    only through gate_app.resident(); a public package route (`download`) has its own per-network limit; a pairing or exchange kind is
+    refused when the table is built."""
+    from smplwise.services.tenants import gate_app, registry
+
+    router = APIRouter()
+
+    @router.get("/api/messages")
+    def messages(request: Request) -> dict:
+        with request.app.state.family.db.connection(mode="read", label="test.gate.messages") as conn:
+            who = gate_app.resident(request, conn)
+        return {"cards": who.card_ids}
+
+    @router.get("/download/file")
+    def package(request: Request) -> dict:
+        return {"ok": True}
+
+    router.gate_rules = {("GET", "/download/file"): {"kind": "download"}}
+    monkeypatch.setattr(registry, "GATE_ROUTER_MODULES", ("gate_messages",))
+    monkeypatch.setattr(registry, "gate_routers", lambda: [router])
+    g = build_gate(settings, monkeypatch)
+    p = g.pair(PHONE_A)
+    g.session(p)
+    assert g.get(p, "/api/messages").json() == {"cards": [g.cards["דנה לוי"]["id"]]}
+    assert "messages" in g.get(p, "/api/me").json()["features"]
+    anon = g.public(net(200))
+    r = anon.get(f"/{PREFIX}/api/messages")
+    assert r.status_code == 401 and r.json()["code"] == "session_required"
+    assert [anon.get(f"/{PREFIX}/download/file").status_code for _ in range(7)] == [200] * 6 + [429]
+    bad = APIRouter()
+
+    @bad.post("/api/pair/again")
+    def again() -> dict:
+        return {}
+
+    bad.gate_rules = {("POST", "/api/pair/again"): {"kind": "exchange"}}
+    monkeypatch.setattr(registry, "gate_routers", lambda: [bad])
+    with pytest.raises(ValueError):
+        gate_app.build_inner(g.app.gate_family)

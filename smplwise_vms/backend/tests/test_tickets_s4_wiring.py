@@ -393,7 +393,8 @@ def test_w21_the_probe_route_is_local_only_and_rate_limited(s4, monkeypatch):
 def test_w14_w15_main_starts_the_listener_in_a_worker_thread_and_guards_the_janitor():
     main = (SMPLWISE / "main.py").read_text(encoding="utf-8")
     assert "await run_in_threadpool(tickets_public.start, app.state.db, settings)" in main
-    assert "if settings.tickets_public:" in main
+    # TENANTS-GATE-2690: start() itself asks whether a family wants the listener (the option, or the residents' gate)
+    assert "if settings.tickets_public:" not in main
     # the housekeeping pass is the registry services/janitors.py since CR-JANITOR-REGISTRY-2438 (was a try block in janitor_tick):
     # a step with a failure text is guarded - its exception is logged and the pass goes on
     from smplwise.services import janitors

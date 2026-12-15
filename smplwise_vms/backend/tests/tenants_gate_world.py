@@ -27,6 +27,12 @@ UNKNOWN = "050-000-0999"
 COOKIE = "__Secure-arx_res"
 
 
+def net(n: int) -> str:
+    """A client address of its own network. The listener keys IPv4 clients by their /24 and IPv6 clients by their /64, so every test
+    address is an IPv6 documentation address in a /64 of its own (`net(30)` and `net(31)` are two networks, as two homes would be)."""
+    return f"2001:db8:{n:x}::7"
+
+
 class Clock:
     def __init__(self, t: float = 1_900_000_000.0) -> None:
         self.t = t
@@ -82,7 +88,7 @@ class Gate:
         self._app = self.build()
         return self._app
 
-    def public(self, peer: str = "198.51.100.7", app: Any = None) -> TestClient:
+    def public(self, peer: str = net(1), app: Any = None) -> TestClient:
         return TestClient(app or self.app, base_url=BASE, client=(peer, 50000))
 
     def refresh(self) -> None:
@@ -119,8 +125,10 @@ class Gate:
         return cl.post(f"/{PREFIX}/api/pair/verify", json={"attempt": attempt, "code": code, "device": device})
 
     def pair(self, phone: str, *, kind: str = "browser", client: TestClient | None = None, building: str = "building") -> dict[str, Any]:
-        """A full pairing; returns {"client", "device_id", "credential" (android) or the cookie (browser), "android" (the key)}."""
+        """A full pairing; returns {"client", "device_id", "credential" (android) or the cookie (browser), "android" (the key)}. The
+        clock moves on 61 s first: a number gets at most one code a minute (a second start inside the minute is a decoy)."""
         cl = client or self.public()
+        self.clock.advance(61)
         r = self.start(phone, cl, building)
         assert r.status_code == 200, r.text
         code = self.code_for(phone)
@@ -256,6 +264,7 @@ def build_gate(settings, monkeypatch, *, gate_on: bool = True, tickets_option: b
     monkeypatch.setattr(RUNTIME, "listening", True)
     monkeypatch.setattr(RUNTIME, "app", None)
     monkeypatch.setattr(RUNTIME, "switch", None)
+    monkeypatch.setattr(RUNTIME, "settings", None)  # the janitor never starts a real listener in a test
     fake = FakeTenantsWa.install(monkeypatch)
     gate_pairing.DISPATCH.reset()
     g = Gate(c=c, db=db, settings=settings, ids=ids, wa=fake, clock=Clock())
