@@ -48,7 +48,7 @@ export function deliveryWhy(reason: string | null, lang?: Lang): string {
   return reasonWords(reason, lang);
 }
 
-export type RowTone = 'ok' | 'warn' | 'bad' | '';
+type RowTone = 'ok' | 'warn' | 'bad' | '';
 /** One person's message of the last shift: the state's key (worded by the shared `st_*` texts), its tone and the reason. */
 export function rowView(r: Pick<ShiftDeliveryRow, 'status' | 'reason'>, lang?: Lang): { status: string; tone: RowTone; detail: string } {
   const sending = r.status === 'failed' && r.reason === 'claimed'; // taken by the pass this very moment: nothing has left yet
