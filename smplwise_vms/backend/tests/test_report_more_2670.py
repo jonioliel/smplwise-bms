@@ -54,7 +54,7 @@ def _november_faults(w) -> None:  # noqa: F811
         alert(conn, "camera.offline", w.cams["חניון"], "2026-11-10T08:00:00Z", "2026-11-10T10:00:00Z")
         alert(conn, "camera.offline", w.cams["לובי"], "2026-11-11T08:00:00Z", "2026-11-11T09:00:00Z")
         conn.execute("INSERT INTO notifications(id, source, category, severity, subject_kind, subject_id, title, params_json, dedupe_key, first_at, last_at, created_at, state, "
-                     "resolved_at, resolution) VALUES ('n-img', 'camera.image', 'device_faults', 'warning', 'camera', ?, 't', '{}', 'camera.image:x', ?, ?, ?, 'resolved', ?, "
+                     "resolved_at, resolution) VALUES ('n-img', 'camera.image', 'device_faults', 'alert', 'camera', ?, 't', '{}', 'camera.image:x', ?, ?, ?, 'resolved', ?, "
                      "'condition_ended')", (w.cams["חניון"], "2026-11-12T08:00:00Z", "2026-11-12T08:00:00Z", "2026-11-12T08:00:00Z", "2026-11-12T08:30:00Z"))
 
 
