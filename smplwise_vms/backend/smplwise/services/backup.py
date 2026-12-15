@@ -389,6 +389,9 @@ SETTINGS_TRAVEL = frozenset({"remote.default_profile", "remote.wall_profile", "r
 # copies - runtime state of THIS installation (an archive's older record would make the next copy late), never exported or restored
 DAILY_STATE_KEY = "backup.daily.state"
 SETTINGS_KEEP = SETTINGS_KEEP | {DAILY_STATE_KEY}
+# REPORT-UPTIME-2650 (review F1): when THIS installation first ran the recorder alerts of 2.64.1 (building_report_extra.UPGRADE_KEY) - it speaks of
+# this installation's notifications, which no archive carries, and a restore does not restart the backend to mark it again: never exported or restored
+SETTINGS_KEEP = SETTINGS_KEEP | {"report.uptime.upgrade"}
 
 
 def _kept_setting(key: Any) -> bool:
