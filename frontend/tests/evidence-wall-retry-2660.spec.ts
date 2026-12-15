@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { allPlaying, asked, fakeDecodeMedia, pass, setDead, setSilent, until, waitForAnswers } from './helpers/decode-media';
+import { allPlaying, asked, askedAt, fakeDecodeMedia, pass, setDead, setSilent, setSlow, until, waitForAnswers, type Silent } from './helpers/decode-media';
 import { closeWallMenu, openWallMenu } from './helpers/wall-menu';
 
 // WALL-FOLLOWUPS-2660 (docs/changes/WALL-FOLLOWUPS-2660.md): a camera that is listed as online and sends nothing, on the camera wall
@@ -7,6 +7,8 @@ import { closeWallMenu, openWallMenu } from './helpers/wall-menu';
 // is a live session with two audit rows. The wait now grows to 5 minutes (api/live-waits.ts) and ends at once when the camera, the video
 // service or the server is back, or when a person presses. On the built app with a mocked API and the fake media of
 // helpers/decode-media.ts, in the page's own clock. What it does not prove: a real recorder, the audit table itself.
+// The independent review of 15.12 (findings 1-4): a late first picture is not a silent camera, the woken tiles are spread, the page seen again
+// or the network back asks again, and the video service's own failures are never the camera's.
 //   npx playwright test tests/evidence-wall-retry-2660.spec.ts --workers=2
 
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
@@ -24,10 +26,12 @@ interface Server {
   offline: string[];
   video: boolean;
   healthy: boolean;
+  /** signed in from outside the site: the players walk the remote plan */
+  remote: boolean;
 }
 
 async function serve(page: Page, o: Partial<Server> = {}): Promise<Server> {
-  const st: Server = { cams: 4, kiosk: true, offline: [], video: true, healthy: true, ...o };
+  const st: Server = { cams: 4, kiosk: true, offline: [], video: true, healthy: true, remote: false, ...o };
   // before the fake media: its live sockets are then the page's own, not ones that go through the test and back (late on a busy machine)
   await page.routeWebSocket(/\/api\/v1\/(me|ha)\/ws/, () => {});
   await fakeDecodeMedia(page, 99, START);
@@ -38,7 +42,8 @@ async function serve(page: Page, o: Partial<Server> = {}): Promise<Server> {
     if (/^cameras\/[^/]+\/snapshot\.jpg$/.test(path)) return route.fulfill({ status: 200, contentType: 'image/gif', body: GIF }).catch(() => undefined);
     if (path === 'me') {
       return json({
-        user: { id: 'u', username: 'lobby', display_name: 'לובי', source: 'ingress' }, channel: 'local', remote: null, active: true, mode: 'full',
+        user: { id: 'u', username: 'lobby', display_name: 'לובי', source: st.remote ? 'remote' : 'ingress' }, channel: st.remote ? 'remote' : 'local',
+        remote: st.remote ? { 'remote.default_profile': 'sub', 'remote.mse_fallback': 'true' } : null, active: true, mode: 'full',
         bindings: !st.kiosk ? [] : [{ id: 'b', role_id: 'kiosk', role_name: 'x', scope_type: 'installation', scope_id: '*', scope_name: 'x', effect: 'allow' }],
         permissions_installation: ['video.live'], permissions_any: ['video.live'], has_access: true, permission_revision: 1, permissions_fingerprint: 'f', permissions_changed: false, bootstrap_state: 'done',
       });
@@ -70,8 +75,8 @@ const plays = (page: Page, host: string, id: string): Promise<boolean> =>
 for (const { name, host, hash } of WALLS) {
   test.describe(name, () => {
     /** the wall with c2 silent for twenty minutes: the waits are the longest ones */
-    const silent = async (page: Page, ids = ['c2'], how: 'refused' | 'mute' = 'refused'): Promise<Server> => {
-      const st = await serve(page, { kiosk: host === 'kiosk-wall' });
+    const silent = async (page: Page, ids = ['c2'], how: Silent = 'refused', remote = false): Promise<Server> => {
+      const st = await serve(page, { kiosk: host === 'kiosk-wall', remote });
       await page.goto('about:blank');
       await page.addInitScript(([v, h]) => {
         const w = window as unknown as Record<string, unknown>;
@@ -182,6 +187,54 @@ for (const { name, host, hash } of WALLS) {
       await setDead(page, []);
       await until(page, 35_000, () => plays(page, host, 'c1'));
     });
+
+    // Independent review 15.12 (private/review), findings 2 and 3: nothing ended the waits when the page was seen again, and whatever ended
+    // them woke every waiting tile in the same instant.
+    test('the page seen again, or the network back: every waiting camera is asked at once, spread as a page starts (0.4 s apart)', async ({ page }) => {
+      test.setTimeout(300_000);
+      const ids = ['c2', 'c3', 'c4'];
+      await silent(page, ids);
+      const keys = async () => (await Promise.all(ids.map((id) => key(page, host, id).count()))).every((n) => n === 1);
+      for (const event of ['visibilitychange', 'online'] as const) {
+        await until(page, 8 * MIN, keys, 2000);
+        // just after a try of theirs (they fail together): none of their own timers is due for minutes
+        const tried = await asked(page, 'c2');
+        await until(page, 6 * MIN, async () => (await asked(page, 'c2')) > tried, 1000);
+        await pass(page, 2000, 500);
+        const from = await Promise.all(ids.map(async (id) => (await askedAt(page, id)).length));
+        await page.evaluate((e) => (e === 'online' ? window : document).dispatchEvent(new Event(e)), event);
+        await pass(page, 3000, 100);
+        const first = await Promise.all(ids.map(async (id, i) => (await askedAt(page, id))[from[i]]));
+        expect(first.every((t) => t !== undefined), `${event}: every waiting camera asked again (${first})`).toBe(true);
+        const at = [...first].sort((a, b) => a - b);
+        console.log(`${name}, ${event}: the waiting cameras asked again after`, at.map((t) => Math.round(t - at[0])), 'ms');
+        expect(at[1] - at[0], `${event}: ${at}`).toBeGreaterThanOrEqual(350);
+        expect(at[2] - at[1], `${event}: ${at}`).toBeGreaterThanOrEqual(350);
+      }
+    });
+
+    // finding 4: two failures of the video service itself were still written against the camera (it climbed to 5-minute waits)
+    test("the video service's own socket closes (4503) while the server finds it reachable: never the camera's long wait", async ({ page }) => {
+      test.setTimeout(240_000);
+      await silent(page, ['c2'], 'gone');
+      await expect(key(page, host, 'c2')).toHaveCount(0);
+      const before = await asked(page, 'c2');
+      await pass(page, 2 * MIN, 5000);
+      expect((await asked(page, 'c2')) - before).toBeGreaterThanOrEqual(3); // every 30 s at most, as while the server does not answer
+      await setSilent(page, []);
+      await until(page, 35_000, () => plays(page, host, 'c2'));
+    });
+
+    test("remote channel: the video service's own error on the remote plan is never the camera's long wait either", async ({ page }) => {
+      test.setTimeout(240_000);
+      await silent(page, ['c2'], 'unavailable', true);
+      await expect(key(page, host, 'c2')).toHaveCount(0);
+      const before = await asked(page, 'c2');
+      await pass(page, 2 * MIN, 5000);
+      expect((await asked(page, 'c2')) - before).toBeGreaterThanOrEqual(3);
+      await setSilent(page, []);
+      await until(page, 35_000, () => plays(page, host, 'c2'));
+    });
   });
 }
 
@@ -218,6 +271,43 @@ test.describe('a kiosk that turns its pages', () => {
       await until(page, 3000, () => plays(page, 'kiosk-wall', 'c2'), 250);
     });
   }
+
+  // Independent review 15.12, finding 1: a working camera whose first picture comes late (a long key-frame interval, a loaded tablet) was
+  // counted silent at every visit the turn cut off, and after six such visits it was skipped for minutes with the long-wait key on it.
+  // Here its first picture comes 10 s after the video service's answer; on a 15 s page it plays at every visit. The visits that missed it
+  // (a key frame just gone, a tablet busy starting its page) are made explicit: seven in a row, its picture 20 s away.
+  test('a camera whose first picture comes after 10 s plays on a later visit, after seven visits that missed it, and never shows the long-wait key', async ({ page }) => {
+    test.setTimeout(300_000);
+    await serve(page, { cams: 8 });
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      if (w.__slow) w.__slow = { c2: 20_000 };
+    });
+    await page.goto('/?design=a#/kiosk/all?cols=2&rows=2&rotate=15');
+    await page.waitForSelector('kiosk-wall');
+    await allPlaying(page, 'kiosk-wall', 3);
+    let wasOne = true; // the first page (c2's) was shown at the last look
+    let missed = 0;
+    let keys = 0;
+    let played = false;
+    for (let s = 0; s < 8 * 30 + 3 * 30 && !played; s++) {
+      await pass(page, 1000, 500);
+      const now = (await pill(page).innerText()).includes('1/2');
+      if (!now && wasOne) {
+        missed += 1; // a visit of c2's page ended
+        if (missed === 7) await setSlow(page, ['c2'], 10_000);
+      }
+      wasOne = now;
+      if (!now) continue;
+      keys += await key(page, 'kiosk-wall', 'c2').count();
+      played = missed >= 7 && (await plays(page, 'kiosk-wall', 'c2'));
+    }
+    console.log('a camera with a late first picture: visits that missed it', missed, '- the long-wait key seen in', keys, 's - it played', played);
+    expect(missed).toBeGreaterThanOrEqual(7);
+    expect(keys, 'the long-wait key on a camera that works').toBe(0);
+    expect(played, 'it plays at a later visit').toBe(true);
+    expect(missed, 'at the first or second visit after them').toBeLessThanOrEqual(9);
+  });
 
   test('a page turned by hand asks for its cameras at once; the server back after an outage too', async ({ page }) => {
     test.setTimeout(240_000);

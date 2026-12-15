@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { FAST_TRIES, LiveWaits, RETRY_MAX_MS, liveWaits, patientDelayMs, retryDelayMs } from '../src/api/live-waits';
+import { FAST_TRIES, LiveWaits, RETRY_MAX_MS, WAKE_GAP_MS, clearWhenSeen, liveWaits, patientDelayMs, retryDelayMs } from '../src/api/live-waits';
 import { videoService } from '../src/api/video-service';
+import { KIOSK_START_GAP_MS } from '../src/screens/wall-paging';
 import { backOnline } from '../src/screens/wall-refresh';
 
 // WALL-FOLLOWUPS-2660 (docs/changes/WALL-FOLLOWUPS-2660.md): how long a wall waits before it asks again for a silent camera. Node only, the
@@ -74,6 +75,84 @@ test('a camera that plays is forgotten; after a long silence the others are aske
   expect([woken.length, w.left('b') > 0]).toEqual([1, true]);
   w.played('never failed');
   expect(woken.length).toBe(1);
+});
+
+test.describe('the independent review of 15.12', () => {
+  const WHOLE = 20_000; // the player's bound for a first picture (sw-live-player MSE_TIMEOUT_MS)
+  /** a visit of a 15 s page: the tile starts 0.4 s late, the server accepts at once, the page turns */
+  const VISIT = 14_580;
+
+  test('1. a try that a page turn cut off is not a whole silent one: the cut time adds up, one silent try per whole try of it', () => {
+    const { t, w } = watch();
+    const per: number[] = [];
+    for (let visit = 0; visit < 6; visit++) {
+      t.now += 30_000; // the kiosk shows the other page in between
+      per.push(w.cut('a', VISIT, WHOLE, 'x'));
+    }
+    // a camera that says nothing on a page of 15 s is still found silent, at about every second visit; the waits are the first ones
+    expect(per).toEqual([0, 3000, 6000, 0, 12000, 24000]);
+    expect(w.get('a')!.fails).toBe(4);
+    // before: every cut try of 8 s and more was a silent try - six visits without a picture were already the long wait
+    expect(patientDelayMs(5)).toBeGreaterThan(RETRY_MAX_MS);
+    expect(w.get('a')!.delay).toBeLessThanOrEqual(RETRY_MAX_MS);
+  });
+
+  test('1. a cut try is one silent try at most; nothing is counted without accepted time or a bound; the camera that plays starts afresh', () => {
+    const { w } = watch();
+    expect(w.cut('a', 50_000, WHOLE, 'x')).toBe(3000);
+    expect(w.cut('a', 1, WHOLE, 'x')).toBe(6000); // what was left over (less than a whole try) carries
+    expect(w.get('a')!.fails).toBe(2);
+    expect([w.cut('b', 0, WHOLE, 'x'), w.cut('b', -5, WHOLE, 'x'), w.cut('b', 5000, 0, 'x'), w.get('b')]).toEqual([0, 0, 0, undefined]);
+    w.cut('c', 15_000, WHOLE, 'x');
+    w.played('c');
+    expect(w.cut('c', 15_000, WHOLE, 'x')).toBe(0); // the 15 s before the picture are forgotten
+    w.clear(['c']);
+    expect(w.cut('c', 15_000, WHOLE, 'x')).toBe(0);
+    w.clear();
+    expect(w.cut('c', 15_000, WHOLE, 'x')).toBe(0);
+  });
+
+  test('2. players woken together are spread WAKE_GAP_MS apart, as the kiosk starts a page; one camera\'s two tiles too', () => {
+    expect(WAKE_GAP_MS).toBe(KIOSK_START_GAP_MS);
+    const { t, w } = watch();
+    for (const id of ['a', 'b', 'c']) tries(w, t, id, 7);
+    const woken: [string, number][] = [];
+    const offs = ['a', 'b', 'b', 'c'].map((id) => w.onWake(id, (after) => woken.push([id, after])));
+    w.clear();
+    expect(woken).toEqual([['a', 0], ['b', 400], ['b', 800], ['c', 1200]]);
+    // a camera that plays after a long silence (its tiles wait no more): the others, spread
+    woken.length = 0;
+    for (const id of ['a', 'b', 'c']) tries(w, t, id, 7);
+    offs[1]();
+    offs[2]();
+    w.played('b');
+    expect(woken).toEqual([['a', 0], ['c', 400]]);
+    // only the cameras named
+    woken.length = 0;
+    w.clear(['c', 'a']);
+    expect(woken).toEqual([['c', 0], ['a', 400]]);
+  });
+
+  test('3. the page seen again or the network back asks every camera again; a page that is hidden does not', () => {
+    const { t, w } = watch();
+    const win = new EventTarget();
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
+    const off = clearWhenSeen(w, win, doc);
+    tries(w, t, 'a', 8);
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(w.get('a')!.fails).toBe(8);
+    doc.visibilityState = 'visible';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(w.get('a')).toBeUndefined();
+    tries(w, t, 'a', 8);
+    win.dispatchEvent(new Event('online'));
+    expect(w.get('a')).toBeUndefined();
+    off();
+    tries(w, t, 'a', 8);
+    win.dispatchEvent(new Event('online'));
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(w.get('a')!.fails).toBe(8);
+  });
 });
 
 test('the video service is back: every camera is asked at once', () => {
