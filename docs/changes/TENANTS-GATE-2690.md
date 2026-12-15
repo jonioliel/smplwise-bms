@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANTS-GATE-2690`, from `pilot/TENANTS-WA-2690` at cede2ccaf (the WhatsApp interface, on CORE 71c9fabc4); the finished WhatsApp row (d3952757e) is merged in |
 | Design | `docs/security/TENANTS_RESIDENT_GATE.md` (the specification of this row) and `docs/changes/CR-TENANTS-2690.md` |
-| Status | **Built; the two gate test files are green; the neighbour lane is listed under "Tests".** A security review of the built gate follows (release condition) |
+| Status | **Built; the gate files and the neighbour lane are green on the PC (see "Tests").** A security review of the built gate follows (release condition) |
 | Next step | 1. the security review of the gate; 2. rows PAGE / LINK / MSG / INBOX / PAY / PRIVACY plug in through the interfaces below; 3. the migration block joins main with its train |
 
 ## What changed
@@ -92,13 +92,13 @@
 | `tests/test_tenants_gate_attacks_2690.py` at f02a3e335 | PC | 50 passed |
 | `tests/test_tenants_gate_2690.py` at f02a3e335 | PC | 39 passed, then the plug-in test added: 1 passed (40 tests) |
 | `scripts/gen_wire_types.py --check`, `scripts/wire_ratchet.py`, `scripts/request_strict_ratchet.py --check`, `scripts/wire_route_coverage.py` | PC | all exit 0 (892 unmodelled JSON routes, equal to the baseline: every new operator route has a model) |
-| neighbour lane at d63d90816 (the gate files, CORE, WA, the listener's isolation files, inventories, migrations, backup, janitor) | test server | see the next row |
+| neighbour lane at ebf43c73a (after the merge of the finished WhatsApp row): `test_tenants_gate_2690`, `test_tenants_gate_attacks_2690`, `test_tenants_core_2690`, `test_tenants_wa_2690`, `test_tickets_public_app`, `test_tickets_public_server`, `test_tickets_public_prefix`, `test_tickets_s4_wiring`, `test_janitor`, `test_backup`, `test_wire_route_coverage_2460`, `test_wire_ratchet_2480`, `test_wire_drift_2550`, `test_migrations` | PC (the test server was offline) | 460 passed, 1 skipped, exit 0 |
 
 Every name of the security document's test map (section 13) that belongs to this row exists in
 `tests/test_tenants_gate_attacks_2690.py`; `test_payment_row_hides_reporter` (T10) belongs to row PAY, and the messages / inquiries /
 charges part of `test_foreign_ids_not_found_everywhere` is added by those rows (here: devices).
 
-NOT_RUN: the full backend suite (the release gate's job); the Android JVM tests of the map (row ANDROID); the page's own tests (row
+NOT_RUN: the wider neighbour lane on the test server (the other migration, backup and inventory files, `test_release_check`) - the test server went offline during the run; the full backend suite (the release gate's job); the Android JVM tests of the map (row ANDROID); the page's own tests (row
 PAGE); a real socket test of the gate family through the listener thread (the tickets listener's own real-socket test runs, and the
 family is plain ASGI behind it); any device or site (none touched).
 
