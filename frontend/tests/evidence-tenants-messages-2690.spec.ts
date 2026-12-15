@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installGeneratorMock, url } from './generator-mocks';
+import { settle } from './helpers/settle';
 import type { TenantMessageCompose, TenantMessageDetail, TenantMessagePreview, TenantMessageSent, TenantRemindPreview } from '../src/api/tenants-messages';
 
 // TENANTS-MSG-2690: the messages screen of Tenant Relations on the REAL build against mocked routes (invented buildings and names, no
@@ -145,6 +146,7 @@ async function install(page: Page, o: { changeOnce?: boolean } = {}): Promise<Ca
 }
 
 async function noScroll(page: Page) {
+  await settle(page);
   const over = await page.evaluate(() => ({ x: document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth, y: document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight }));
   expect(over.x).toBeLessThanOrEqual(1);
   expect(over.y, 'the messages screen does not scroll the page').toBeLessThanOrEqual(1);
@@ -296,6 +298,7 @@ test.describe('the residents\' messages feed', () => {
     await expect(card.locator('button[data-action="older"]')).toHaveCount(0);
     const calls = await page.evaluate(() => (window as unknown as { __calls: unknown[] }).__calls);
     expect(calls).toEqual([['GET', 'messages'], ['POST', 'messages/m3/read', { client_request_id: expect.any(String) }], ['GET', 'messages/before/m2']]);
+    await settle(page);
     const over = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
     expect(over).toBeLessThanOrEqual(1);
     await page.screenshot({ path: path.join(OUT, `resident-feed-open-${test.info().project.name}.png`) });
