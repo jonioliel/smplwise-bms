@@ -11,8 +11,7 @@ State (16.12): built. Two changes after the code review of 15.12, now on one bra
 - the review fixes (`pilot/TENANTS-WAFIX-2690`, merged with the logging change): the residents' total claim on the number, the sender
   thread under a waiting broadcast, the other medium findings and the low findings L1, L2, L3, L5 are fixed (section "Review fixes");
   L4 and L6 are documented, L7 is a recommendation for CORE.
-Tests: see Tests (red 13 of 13 for the review fixes; the results after the merge are there). One existing test pins the order
-"message, then code" that the old hand-over queue gave; it needs an owner-approved one-line change (see Tests).
+Tests: see Tests (red 13 of 13 for the review fixes; the results after the merge and the lead's one-line test change are there).
 Next: the neighbour files and the whole backend suite on the runner; then the lead merges `pilot/TENANTS-WAFIX-2690` into
 `pilot/TENANTS-WA-2690`, then after TENANTS-CORE-2690. Row GATE builds against `send_code`, row MSG against `send_message` and
 `estimate`.
@@ -183,11 +182,15 @@ Review fixes (15.12):
   thread took one hand-over item at a time, so the message always ran first and the code waited in the hand-over queue; now both jobs
   wait side by side and the code goes first, as CR section 9 asks ("a pairing code runs before queued messages") and as the new
   intake test needs (a code queued behind 750 messages is sent first). The two orders cannot both hold; the test pins the old
-  queue's order, not a rule. Suggested one-line change (needs the owner's approval, the file was not changed for it): `w.settle()`
-  right after the message is handed over (the order then follows from the sends), or compare the ledger rows without their order.
+  queue's order, not a rule. Lead's decision (16.12, option a): `w.settle()` right after the message is handed over, with a one-line
+  comment citing CR section 9 - the message then leaves before the code is handed over, so the test still proves that every send
+  has its ledger row, audit row and activity row with no content in them, and the CR rule stays as it is (the test is not weakened:
+  it checks the same rows in the same order).
 - After merging the logging change (dacb9efe8; 398b41abb reverted in c53d842d2), PC through run_heavy.sh: the same two files, 45 tests,
   44 passed, 1 failed - the new file 13 of 13, `tests/test_tenants_wa_2690.py` 31 of 32 (the logging change's two tests pass). The
   one failure is the same ledger-order test as above.
+- After the lead's one-line change of that test (on top of fbe4ca0e9), PC through run_heavy.sh: the same two files, 45 tests,
+  45 passed, 0 failed (exit 0) - the new file 13 of 13, `tests/test_tenants_wa_2690.py` 32 of 32.
 - ruff (rule set F) on the four changed files of 6dee9d528, runner: all checks passed.
 - Queued on the runner at dacb9efe8 (targeted queue, waiting behind a release gate when this note was written): the two WhatsApp files; and the neighbour files `test_messaging_accounts`,
   `test_messaging_accounts_api`, `test_messaging_accounts_runtime`, `test_wa_policy_295`, `test_notify_whatsapp`,
@@ -257,9 +260,11 @@ All on the PC, through run_heavy.sh, one file group at a time:
     share above the ceiling acts as the ceiling; the page may say so beside the two.
   - `tests/test_tenants_wa_2690.py`: after M3 (no code to an opt-out) the test
     `test_a_pairing_code_needs_no_stored_consent_and_its_text_has_no_link_or_name` creates its second card with
-    `consent="unknown"` instead of `consent="no"` (one line, owner-approved 15.12). Still open in the same file:
-    `test_every_send_has_a_ledger_row_and_a_content_free_audit_and_activity_row` pins "message, then code" (see Tests); it fails
-    until the suggested one-line change is approved and made.
+    `consent="unknown"` instead of `consent="no"` (one line, owner-approved 15.12); and
+    `test_every_send_has_a_ledger_row_and_a_content_free_audit_and_activity_row` waits for the message to leave before it hands
+    over the code (one line and its comment; the lead's decision 16.12: the test pinned the old hand-over queue's order, which
+    contradicts CR section 9 "a pairing code runs before queued messages"; its purpose - every send is recorded, with no content -
+    is unchanged).
   - `docs/user-guide/he/87-whatsapp-pacing_HE.md`: one new section (the residents' WhatsApp). `GUIDE_ALL_HE.html` was not rebuilt:
     `scripts/build_guide.py --check` already reported it stale on this branch before the change (other pages); rebuild it once at
     the release.

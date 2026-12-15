@@ -628,6 +628,7 @@ def test_every_send_has_a_ledger_row_and_a_content_free_audit_and_activity_row(w
     card, other = w.card(), w.card(consent="no")
     seen: list[wa.Outcome] = []
     hm = w.message(card, text="ישיבת דיירים ביום שלישי", ref="0123456789abcdef", on_outcome=seen.append)
+    w.settle()  # the message leaves first: queued together, a pairing code goes before it (CR-TENANTS-2690 section 9)
     hc = w.code(card, code="918273", ref="att-1", on_outcome=seen.append)
     hx = w.message(other, on_outcome=seen.append)
     w.settle()
