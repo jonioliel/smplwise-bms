@@ -339,6 +339,9 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Step("calendar_runtime"),  # CALCONNECT-2330: sealed credentials and the built-in adapters, before the feeds router
     Mount("calendar_feeds", "calendar"),
     Mount("calendar_feeds", "calendar", attr="public_router"),  # the token document: no signed-in person (a subscriber cannot sign in)
+    # TENANTS-CORE-2690: קשרי דיירים / פרסום - Tenant Relations (module OFF by default) | settings and switches: answer while the module is off
+    Mount("tenants", "tenants", attr="open_router"),
+    Mount("tenants", "tenants"),  # units, resident cards, the building picture (the uniform 404 while off)
     Mount("transit", "transit"),  # BUSTIMES-295: הגדרות › תחבורה ציבורית (stops, catalogue, health); the TV digest is a notices display route
     Mount("home_interface", "home"),  # HOME-SIMPLE-2420: the home interface (policy, rooms, favourites, wall panel exit)
     Mount("home_v3", "home"),  # HOME-V3-P1-2430: room wallpapers for everyone, the doors a guest may be given

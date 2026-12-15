@@ -115,6 +115,8 @@ export interface MeModules {
   incidents: boolean;
   announce: boolean;
   shift: boolean;
+  tenants: boolean;
+  tenants_kind: "commercial" | "mixed" | "residential";
 }
 
 /** CR-READY96: the last recorded readiness score (services/readiness.chip). */

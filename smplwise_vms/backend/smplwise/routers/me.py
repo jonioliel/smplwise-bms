@@ -34,6 +34,12 @@ ME_RECHECK_S = 15.0
 ME_HEARTBEAT_S = 30.0
 
 
+def _tenants_modules(conn: sqlite3.Connection) -> dict[str, Any]:
+    from ..services.tenants import settings_doc as tenants_settings
+
+    return {"tenants": tenants_settings.module_on(conn), "tenants_kind": tenants_settings.read(conn)["values"]["site.kind"]}
+
+
 def _interface_block(conn: sqlite3.Connection, principal: Principal) -> dict | None:
     from ..services import home_interface
 
@@ -123,7 +129,10 @@ def me(request: Request, principal: Principal = Depends(current_principal_ro), c
                     # FIX2200 (owner 2026-10-25): the voice announcements switch - the הכרזות tab hides while it is off (OFF by default)
                     "announce": get_setting(conn, "announce.enabled") == "true",
                     # SHIFT-HANDOVER-2640: the shift summary and handover switch (CR-SHIFT114 `reports.shift.enabled`; OFF by default)
-                    "shift": get_setting(conn, "reports.shift.enabled") == "true"},
+                    "shift": get_setting(conn, "reports.shift.enabled") == "true",
+                    # TENANTS-CORE-2690: Tenant Relations (OFF by default) and the installation's site kind - the rail category's words
+                    # (residential / mixed: "קשרי דיירים", commercial: "פרסום"); permissions decide the tabs
+                    **_tenants_modules(conn)},
         # HOME-SIMPLE-2420: which interface opens (home / full), whether the personal menu offers the switch, the home-only and
         # wall-panel locks (the server enforces home-only itself: services/home_interface.enforce)
         "interface": _interface_block(conn, principal),

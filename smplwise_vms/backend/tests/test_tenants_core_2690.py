@@ -126,7 +126,7 @@ def test_module_off_is_a_uniform_404_on_every_route_and_nothing_is_written(w, us
         assert r.json()["code"] == "not_found", (method, path, r.text)
     with w["db"].connection(mode="read") as conn:
         assert conn.execute("SELECT COUNT(*) FROM tenant_cards").fetchone()[0] == 0
-    assert activity(w) == []
+    assert [a["action"] for a in activity(w)] == ["unit.created"] * 3, "only the fixture's three units"
     me = w["c"].get(f"{API}/me", headers=h(user)).json()
     assert me["modules"]["tenants"] is False and me["modules"]["tenants_kind"] == "residential"
 
