@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { installAccessMock, NOW, url } from './access-control-mocks';
 import type { SupportWindow } from '../src/api/support-window';
+import { sendTo } from './helpers/one-step-route';
 
 // SUPPORT-WINDOW-2670: the mocked backend of the support-window specs (evidence-support-window-2670, pixel-support-window-2670). Invented
 // names only; nothing is sent anywhere. `manager` = the users screen of a system administrator; `installer` = the remote channel of the
@@ -88,16 +89,9 @@ export const inst = (o: Partial<Inst['session']> = {}): Inst => ({ session: { na
 export async function installer(page: Page, st: Inst, o: { lang?: 'en'; hash?: string } = {}) {
   if (o.lang) await page.addInitScript(() => localStorage.setItem('sw.ui.lang', 'en'));
   const base = new URL(test.info().project.use.baseURL ?? process.env.SW_BASE_URL ?? 'http://127.0.0.1:4173/');
-  // the built client under the remote path, as the product serves it there
-  await page.route('**/arx/**', async (route) => {
-    const u = new URL(route.request().url());
-    try {
-      const res = await route.fetch({ url: `${base.origin}${u.pathname.replace(/^\/arx/, '')}${u.search}` });
-      await route.fulfill({ response: res });
-    } catch (err) {
-      if (!page.isClosed()) throw err; // a file still on its way when the test ended and closed the page
-    }
-  });
+  // the built client under the remote path, as the product serves it there; in one step (TEXTS-FLAKES-2660's sendTo, guarded by
+  // unit-one-step-route-2660): the request goes to the file's own address, the answer is not touched
+  await sendTo(page, '**/arx/**', (u) => `${base.origin}${u.pathname.replace(/^\/arx/, '')}${u.search}`);
   await page.route('**/arx/api/v1/**', async (route) => {
     const req = route.request();
     const p = new URL(req.url()).pathname.replace(/^.*\/api\/v1\//, '');

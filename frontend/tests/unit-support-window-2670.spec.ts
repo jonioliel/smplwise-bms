@@ -21,7 +21,7 @@ test('the time left is never rounded up', () => {
   expect(leftText(119, 'en')).toBe('1 minute');
   expect(leftText(59, 'en')).toBe('less than a minute');
   expect(leftText(-5, 'en')).toBe('less than a minute');
-  expect(leftText(86400 + 7200, 'he')).toBe('יום ו־2 שעות');
+  expect(leftText(86400 + 7200, 'he')).toBe('יום ושעתיים'); // two hours in the count form (TEXTS-FLAKES-2660's fill)
 });
 
 test('every Hebrew text has an English one, with the same places to fill', () => {
