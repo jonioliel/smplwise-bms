@@ -11,6 +11,7 @@
  *  - the camera plays in any player of this tab (`played`); after a long silence the others are asked once too - what came back may be shared
  *    (their recorder, the network), and their count stays;
  *  - the wall knows it returned: the camera's status turns to online, the server answers again, the video service is back (`clear`);
+ *  - the page is seen again or the browser's network is back (`clearWhenSeen`);
  *  - a person asks: the key on the tile, a page turned by hand, the wall opened.
  * Only a try the server accepted lengthens the wait (sw-live-player `fail`): while the server itself does not answer, or the stream quota is
  * full, the camera is not to blame and the wait stays at 30 s at most. Nothing is stored: a reload starts afresh.
@@ -79,8 +80,8 @@ export class LiveWaits {
   /**
    * Review 1: a try of `ms` accepted time without a picture that a page turn (or the tile leaving) cut off. It is not a whole silent try:
    * the cut tries of a camera add up, and each `whole` ms of them (the player's own bound for a first picture, MSE_TIMEOUT_MS or longer
-   * for a long key-frame interval) is one silent try - a camera that says nothing on a page of 15 s is still found silent, about every
-   * second visit, and a camera that plays at one of the visits is forgotten (`played`). A cut try counts as one silent try at most. Returns
+   * for a long key-frame interval) is one silent try - a camera that says nothing on a page of 15 s is still found silent, at about three
+   * visits in four, and a camera that plays at one of the visits is forgotten (`played`). A cut try counts as one silent try at most. Returns
    * the wait that was set, 0 when none was.
    */
   cut(id: string, ms: number, whole: number, message: string): number {

@@ -1,18 +1,24 @@
 # WALL-FOLLOWUPS-2660 - follow-ups of the wall work: silent cameras, the alert tile, the rotation time, the banner, the kiosk header
 
-## State and next step (14.12 evening)
+## State and next step (15.12 morning)
 
-**Stands:** all five items are built, pushed and tested; nothing is half-done in the code. Merge with `release/2641-all` at `b7f874d92`: no conflict.
+**Stands:** the five items of 14.12, plus findings 1-4 of the independent review of 15.12 (accepted by the owner), are built and pushed;
+origin/main (v2.64.1) is merged in (no conflict). Findings 5-8 are listed as later rows (section "Later rows from the review of 15.12").
+Finding 1 took the review's option (a), the cut time adds up; why: section 1.
 
-**Run:** see "Tests". The new specs and the older wall, kiosk, player, banner and pixel specs pass on the runner on three projects.
+**Run on 15.12:** PC: `unit-live-waits-2660` 11 passed; TypeScript (app, tests), ESLint of the two changed files, unused exports: clean;
+spec lint (new since v2.64.1, and the two touched specs): 0 findings. The old head's full unit lane (14.12, src as at `cf56d5bc7`): 6659 passed,
+34 skipped; its spec lint 0 findings; budget OK.
 
-**NOT_RUN:** the full unit lane and the spec lint on the final head (last full unit lane: 6659 passed at `ac0a78702`; `sw-live-player.ts`, `live-wall.ts` and
-`kiosk-wall.ts` changed after it); entry check and release gate. The unit lane and the lint are queued on the runner; their result will be in
-`~/work/WALL-FOLLOWUPS-2660-result.txt` there.
+**NOT_RUN on 15.12 (the runner's slot B was held by other rows' jobs the whole time):** the new browser cases red on the old src and green
+on the new one, the whole retry spec, the older wall / kiosk / player specs, the pixel specs on three projects, the full unit lane, the
+budget on the new build. The job is queued on the runner as ONE slot B job: `~/work/wf2660_job.sh` (worktree `~/work/pilot-WALL-FOLLOWUPS-2660`,
+results appended to `~/work/WALL-FOLLOWUPS-2660-result.txt` under "review fixes of 15.12", logs in `~/work/wf2660-out/`). It builds the old src
+(`d8d557db4`, tests only) and the new src (`c2128924f`); `frontend/src` after it differs in comments only.
 
-**Next command,** on the runner, in a checkout of this branch under `frontend/`:
-`~/work/slotb.sh npx playwright test -c playwright.unit.config.ts --workers=3 --retries=0 --reporter=line`. When it is green, rebase is not needed: merge
-the branch into the train of the version after the WisKey package.
+**Next step:** read that result file. If the red run is red and every green run is green, fill the "Tests" table and the "Measured" row of
+the kiosk with two pages (the retry spec logs the sockets an hour), then remove the runner worktree (`rm` its `frontend/node_modules` link first)
+and `dist-old`/`dist-new`. Then merge the branch into the train of the version after the WisKey package.
 
 Branch `pilot/WALL-FOLLOWUPS-2660` from `release/2641-all` (`7f07ba70e`), worktree `C:\cloude\wt-wallperf-2640`. Target: the version after
 the WisKey package, not 2.64.1. Follows docs/changes/WALL-PERF-2640.md and docs/changes/KIOSK-WALL-2641.md (its findings 1, 3, 5 and 6).
@@ -49,12 +55,32 @@ The tests written for this found three more faults, all older than this branch:
   of automatic quality, not for the walls only.
 - A `patient` tile goes on asking after the server's own stream error, with the growing wait. For the other players that is unchanged (open question 1).
 - The camera wall keeps the wish of a camera that is offline for now (`live-wall.ts` `reallocate`): it is live again with the next read of the list.
-- A try that a page turn cuts off counts as a silent one when it had 8 s. Without it a camera that says nothing at all was never found
-  silent on a 15 s page (the shortest bound of a try is longer than the page stays).
+- A try that a page turn cuts off (or that the tile leaves) is not a whole silent try (review 15.12, finding 1): the time since the server
+  accepted its first socket adds up per camera, and every whole try's worth of it is one silent try (`LiveWaits.cut`). "A whole try" is the
+  player's own bound for a first picture, read when the try's first socket was accepted: 20 s, longer for a camera with a long or "smart"
+  key-frame interval. A camera that says nothing at all on a 15 s page is still found silent, at about three visits in four (without counting
+  cut tries it was never found silent there: no bound of a try is that short); a camera that plays at one of the visits is forgotten.
+  Before this, a cut try of 8 s and more counted whole, so a working camera with a late first picture (a key frame just gone, a loaded
+  tablet) reached the long waits after six visits that missed it, and was then skipped for minutes with the long-wait key on it.
+  **Why the time and not what arrived** (the review's option (a), not (b)): a dead camera's socket is not reliably mute before the cut. The
+  server sends `arx/stream` first on every socket of a recorder camera (`routers/media.py` `_live_relay`), so "the socket delivered nothing"
+  never happens; and the video service answers (`webrtc/answer`, `mse`) as soon as it attached the viewer, also while the camera's source is
+  gone or being reconnected (`services/video_evidence.py`: "go2rtc answers a viewer also while its source is being reconnected", the 14.12
+  site; `services/live_diag.py` keeps "answered" and "first media" apart for this reason; the player's own `sub_no_media` is this case: connected,
+  not one byte). Only a source that cannot be opened gives an error frame, and only after the video service's dial gives up. Counting only
+  "nothing arrived" would leave the answered-but-silent camera asked at every visit again.
 - **What ends the wait at once** (and starts again from 3 s): the camera turns from any other status to online in the list (read every
-  minute); the video service is back (the shared watch); the server is back (the kiosk's own check); the wall is opened; a person turns a page, chooses
-  a quality, a mode or a focus camera, or presses "נסה שוב את כולן". A camera that plays is forgotten. When a camera plays after a long silence, the
-  other waiting ones are asked once too, because what came back may be shared (the recorder, the network); their count stays.
+  minute); the video service is back (the shared watch); the server is back (the kiosk's own check); the page is seen again (`visibilitychange`
+  to visible: a wall tablet woke, the tab was shown) or the browser has its network back (`online`) - review finding 3; the wall is opened; a
+  person turns a page, chooses a quality, a mode or a focus camera, or presses "נסה שוב את כולן". A camera that plays is forgotten. When a
+  camera plays after a long silence, the other waiting ones are asked once too, because what came back may be shared (the recorder, the
+  network); their count stays.
+- **Woken tiles are spread** (review finding 2): whatever ends the waits of several tiles at once, the n-th tile asks n x 0.4 s later
+  (`WAKE_GAP_MS`, the kiosk's own start gap), not all in one instant at a recorder or server that came back a moment ago. A wait that ends
+  sooner by itself is not lengthened. A person's own key still asks at once.
+- **The video service's own failures are not the camera's** (review finding 4): a close 4503 after an accepted socket (the check did not say
+  "down": it failed, or the server had not noticed yet), the remote plan's `upstream_unavailable` (it passed no code), and any failure without
+  a code of its own that ended on such a stream error (a chain or a plan that ran out) wait 30 s at most, as the stream quotas do.
 - **A person's press.** A tile that waits longer than 30 s has a round key "נסה שוב" in the place of the message's icon: one press asks at once
   and opens nothing (with Enter and Space too). Below 30 s there is no key, as before. A press on the rest of the tile opens the camera, which connects at once as it always did.
 
@@ -195,6 +221,26 @@ Pictures, before and after: `docs/evidence/WALL-FOLLOWUPS-2660/`.
 3. The tile's key "נסה שוב" appears only when the wait is longer than 30 s. Recommended: keep it, so a short drop shows no key.
 4. The wall display gets no rotation hint: six tiles start together and fit 15 s. Recommended: as is.
 5. The kiosk page is 30 px higher than its screen (item 5, "Found, not changed"). Recommended: fix it in a row of its own with its pixel baselines.
+6. (review 15.12, finding 1) A camera whose first picture comes later than its page stays at EVERY visit (a key-frame interval longer than
+   the page) still climbs to the long waits, more slowly than before (on two pages of 15 s: one silent try per 20 s of its time on the page,
+   about three in four visits, instead of one at every visit), because from the wall's side it cannot be told from a silent camera. A camera
+   that plays at some of its visits is forgotten at each of them. Recommended: as built; the rotation hint of item 3 already names the shortest
+   time that fits a page, and a long interval is the camera's setting to fix.
+7. (review 15.12, finding 1) "A whole try" for the cut time is the player's own first-picture bound (20 s, up to the H.265 grace for a camera
+   with a long or smart key-frame interval), not a fixed 20 s. Recommended: as built - a camera with a long interval is the one that needs the
+   room.
+
+## Later rows from the review of 15.12 (not built here)
+
+The independent review (`private/review/REVIEW_WALL_FOLLOWUPS_2026-12-15.md`) marked these "later"; each is a small row of its own:
+
+- **Two tiles of one camera climb twice as fast** (finding 5): the camera wall's focus tile and the same camera in the grid each add a silent
+  try. Smallest fix: `LiveWaits.silent` ignores a call while the wait it set is still running.
+- **Leftovers over days: none found** (finding 6); only `videoService.reset()` in tests drops the module's listener for the rest of a test file.
+- **The tile's retry key and assistive technology** (finding 7): its name is only "נסה שוב" (16 alike on a wall: carry the camera's name), and
+  after a press the focus falls to the page (move it to the tile).
+- **The kiosk's health pill** (finding 8): a long name in the other language is cut at its beginning (`dir="auto"` on `.what`), and the full
+  sentences are only in `title` (add an `aria-label` with the state and all the labels).
 
 ## Registry lines (management/*.json not edited)
 

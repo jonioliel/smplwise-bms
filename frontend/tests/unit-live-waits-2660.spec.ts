@@ -89,7 +89,7 @@ test.describe('the independent review of 15.12', () => {
       t.now += 30_000; // the kiosk shows the other page in between
       per.push(w.cut('a', VISIT, WHOLE, 'x'));
     }
-    // a camera that says nothing on a page of 15 s is still found silent, at about every second visit; the waits are the first ones
+    // a camera that says nothing on a page of 15 s is still found silent, at about three visits in four; the waits are the first ones
     expect(per).toEqual([0, 3000, 6000, 0, 12000, 24000]);
     expect(w.get('a')!.fails).toBe(4);
     // before: every cut try of 8 s and more was a silent try - six visits without a picture were already the long wait
