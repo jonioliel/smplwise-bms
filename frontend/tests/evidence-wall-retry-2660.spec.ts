@@ -115,7 +115,7 @@ for (const { name, host, hash } of WALLS) {
       const own = (await tile(page, host, 'c2').boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(own.y);
       expect(box.y + box.height).toBeLessThanOrEqual(own.y + own.height);
-      await expect(key(page, host, 'c2')).toHaveAttribute('aria-label', 'נסה שוב');
+      await expect(key(page, host, 'c2')).toHaveAttribute('aria-label', 'נסה שוב: מצלמה 2'); // WALL-MORE-2670: it names its camera
       // still silent: the press is a try of its own, and the first short wait follows
       const before = await asked(page, 'c2');
       await key(page, host, 'c2').click();
@@ -133,6 +133,27 @@ for (const { name, host, hash } of WALLS) {
       await until(page, 3000, () => plays(page, host, 'c2'), 250);
       await expect(key(page, host, 'c2')).toHaveCount(0);
       expect(page.url()).toBe(at);
+    });
+
+    // WALL-MORE-2670 (review 15.12, finding 7): on a wall of 16 tiles a screen reader heard the same "נסה שוב" 16 times, and a press took the
+    // key away (the wait is over) with the keyboard focus on it: the focus fell to the page.
+    test('the long-wait key names its camera, and after a press the keyboard stays on its tile', async ({ page }) => {
+      test.setTimeout(240_000);
+      await silent(page);
+      await until(page, 6 * MIN, async () => (await key(page, host, 'c2').count()) === 1, 2000);
+      const at = page.url();
+      await expect.soft(key(page, host, 'c2')).toHaveAttribute('aria-label', 'נסה שוב: מצלמה 2');
+      await expect(key(page, host, 'c2')).toHaveAttribute('title', 'נסה שוב'); // what a pointer shows is as it was
+      await key(page, host, 'c2').press('Enter');
+      await pass(page, 500, 100);
+      await expect(key(page, host, 'c2')).toHaveCount(0);
+      const focused = await page.evaluate(() => {
+        let a: Element | null = document.activeElement;
+        while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+        return a ? `${a.tagName.toLowerCase()}${a.hasAttribute('data-cam') ? `[data-cam=${a.getAttribute('data-cam')}]` : ''}` : 'none';
+      });
+      expect.soft(focused, 'the keyboard focus after the press').toBe('sw-camera-tile[data-cam=c2]');
+      expect(page.url(), 'the press is the key\'s, not the tile\'s: the camera did not open').toBe(at);
     });
 
     test('listed offline and then online again: it plays with the next read of the list', async ({ page }) => {
@@ -311,6 +332,45 @@ test.describe('a kiosk that turns its pages', () => {
     expect(keys, 'the long-wait key on a camera that works').toBe(0);
     expect(played, 'it plays at a later visit').toBe(true);
     expect(missed, 'at the first or second visit after them').toBeLessThanOrEqual(9);
+  });
+
+  // WALL-MORE-2670 (docs/changes/WALL-MORE-2670.md): finding 1 again, as a case that is red on the source before its fix (the case above
+  // passes there too). Its camera is the page's second tile: a turn cuts its try after about 14.6 s, and the old count (every cut try of 8 s
+  // and more a whole silent try) needed eight visits that missed it to reach the long wait, the new one (the cut time adds up) ten - seven
+  // visits reach neither. A loaded kiosk shows 16 tiles a page and starts them 0.4 s apart: its eleventh tile starts 4 s after the page,
+  // so a visit gives the try about 11 s. The old count still took each visit as a whole silent try and, after eight visits that missed
+  // the camera, skipped it for a minute with the long-wait key; the new one finds about one silent try in two such visits.
+  test('a camera on a page of 16 whose first picture missed nine visits in a row is never skipped with the long-wait key, and plays at the next visit or the one after', async ({ page }) => {
+    test.setTimeout(300_000);
+    await serve(page, { cams: 32 });
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      if (w.__slow) w.__slow = { c11: 20_000 };
+    });
+    await page.goto('/?design=a#/kiosk/all?cols=4&rows=4&rotate=15');
+    await page.waitForSelector('kiosk-wall');
+    await allPlaying(page, 'kiosk-wall', 15);
+    let wasOne = true; // the first page (c11's) was shown at the last look
+    let missed = 0;
+    let keys = 0;
+    let played = false;
+    for (let s = 0; s < 13 * 30 && !played; s++) {
+      await pass(page, 1000, 500);
+      const now = (await pill(page).innerText()).includes('1/2');
+      if (!now && wasOne) {
+        missed += 1; // a visit of c11's page ended
+        if (missed === 9) await setSlow(page, ['c11'], 6000);
+      }
+      wasOne = now;
+      if (!now) continue;
+      keys += await key(page, 'kiosk-wall', 'c11').count();
+      played = missed >= 9 && (await plays(page, 'kiosk-wall', 'c11'));
+    }
+    console.log('a camera with a late first picture on a page of 16: visits that missed it', missed, '- the long-wait key seen in', keys, 's - it played', played);
+    expect(missed).toBeGreaterThanOrEqual(9);
+    expect(keys, 'the long-wait key on a camera that works').toBe(0);
+    expect(played, 'it plays at a later visit').toBe(true);
+    expect(missed, 'at the first or second visit after them').toBeLessThanOrEqual(11);
   });
 
   test('a page turned by hand asks for its cameras at once; the server back after an outage too', async ({ page }) => {

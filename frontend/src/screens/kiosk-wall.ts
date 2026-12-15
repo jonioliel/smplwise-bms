@@ -929,12 +929,15 @@ export class KioskWall extends LitElement {
   }
 
   /** WALL-FOLLOWUPS-2660: what is wrong, short enough for a header: the worst one by its name (a recorder's own name, not the sentence about
-   * it) and how many more there are; the sentences are on the main system. */
+   * it) and how many more there are; the sentences are on the main system. WALL-MORE-2670 (review 15.12, finding 8): the name takes its
+   * own direction (`dir="auto"`), so a long name in the other language is cut at its end, not at its first letters; and the pill tells a
+   * screen reader the state and every sentence (`role="status"`, `aria-label`) - a touch kiosk and a keyboard never see `title`. */
   private renderHealth(h: HealthSummary) {
     const bad = h.items.filter((i) => i.status !== 'ok');
     const names = [...new Set([...bad.filter((i) => i.status === 'error'), ...bad].map((i) => i.recorder_name || i.label))];
-    return html`<span class="pill" data-kiosk-health data-status=${h.status} title=${bad.map((i) => i.label).join(' · ') || nothing}
-      ><span class="words"><span>${tr('מערכת:')} ${STATUS_LABEL[h.status]}${names.length ? ' ·' : ''}</span>${names.length ? html`<span class="what" data-kiosk-health-first>${names[0]}</span>` : nothing}${names.length > 1 ? html`<span data-kiosk-health-more>${tr('ועוד {n}', { n: names.length - 1 })}</span>` : nothing}</span></span>`;
+    const state = `${tr('מערכת:')} ${STATUS_LABEL[h.status]}`;
+    return html`<span class="pill" data-kiosk-health data-status=${h.status} role="status" aria-label=${[state, ...bad.map((i) => i.label)].join(' · ')} title=${bad.map((i) => i.label).join(' · ') || nothing}
+      ><span class="words"><span>${state}${names.length ? ' ·' : ''}</span>${names.length ? html`<span class="what" dir="auto" data-kiosk-health-first>${names[0]}</span>` : nothing}${names.length > 1 ? html`<span data-kiosk-health-more>${tr('ועוד {n}', { n: names.length - 1 })}</span>` : nothing}</span></span>`;
   }
 
   /** SCR-26: the system tile follows the health summary (it said "active" whatever the header said, and named vendor components). */

@@ -84,7 +84,9 @@ export class VideoServiceWatch {
     return () => this.listeners.delete(fn);
   }
 
-  /** Tests. */
+  /** Tests: the watch's state as at the start. WALL-MORE-2670 (review 15.12, finding 6): the listeners stay - each one ends itself with the
+   * function `subscribe` returned, and the module-level one of api/live-waits.ts (the video service back ends every camera's wait) used to
+   * be gone for the rest of a test file after a reset of the shared watch. */
   reset() {
     clearTimeout(this.timer);
     this.timer = undefined;
@@ -92,7 +94,6 @@ export class VideoServiceWatch {
     this.state = 'unknown';
     this.attempt = 0;
     this.inflight = null;
-    this.listeners.clear();
   }
 
   private apply(s: VideoServiceState) {

@@ -22,6 +22,7 @@
  *     silent at every visit it missed, and was then skipped for minutes although it works.
  *  2. Players woken together do not all ask in the same instant (`wake`): the n-th one waits n * WAKE_GAP_MS, as the kiosk starts a page.
  *  3. The page seen again, or the browser's network back (`clearWhenSeen`): every camera is asked again.
+ *  5. (WALL-MORE-2670) Two tiles of one camera count one silent try per round, not two (`silent`).
  */
 import { videoService } from './video-service';
 
@@ -69,8 +70,13 @@ export class LiveWaits {
     return ms > 20 ? ms : 0;
   }
 
-  /** One more accepted try that gave no picture: the wait before the next one. */
+  /** One more accepted try that gave no picture: the wait before the next one. WALL-MORE-2670 (review 15.12, finding 5): one camera in two
+   * tiles (the camera wall's focus tile and the same camera in the grid) fails in both, and each failure used to count: the camera reached
+   * the 5-minute wait after four rounds instead of eight. A silent try while the wait another one set still runs adds nothing; the answer
+   * is the rest of that wait (one tile alone never gets here: it holds its socket for the whole wait, sw-live-player `holdTry`). */
   silent(id: string, message: string): number {
+    const running = this.left(id);
+    if (running) return running;
     const fails = this.waits.get(id)?.fails ?? 0;
     const delay = patientDelayMs(fails);
     this.waits.set(id, { fails: fails + 1, until: this.now() + delay, delay, message });
