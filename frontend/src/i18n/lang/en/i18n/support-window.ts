@@ -18,7 +18,7 @@ export const en = {
   sees: 'The installer sees the state of the system, the recorders and the cameras. They do not see people, recordings or the audit log, and change no settings.',
   alsoLive: 'Also the live picture of every camera, with sound where the camera sends it',
   alsoDiag: 'Also a diagnostics file to download',
-  diagHolds: 'The file holds the system log of the last 24 hours and the state of the services. Addresses, passwords, host names, user names and the names of people the system knows are removed; a person's or a host's name written in the log as free text may remain.',
+  diagHolds: 'The file holds the system log of the last 24 hours and the state of the services. Addresses, passwords, host names, user names and the names of people the system knows are removed; the name of a person or of a host written in the log as free text may remain.',
   create: 'Open the window',
   cancel: 'Cancel',
   close: 'Close',
