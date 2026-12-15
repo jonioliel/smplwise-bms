@@ -10,7 +10,10 @@ off its paths answer the tickets edge's uniform 404, byte for byte). Inside the 
    (registry.gate_routers()); any other path, any query string, any method not in the table -> the uniform 404 (a scan pays the static
    budget). The prefix is mapped exactly like the tickets prefix (public_prefix.resolve_path: plain ASCII, no encoding tricks);
 2. the request's shape before anything else: header count / size (431), both framings (400), a body only where the route takes one
-   (413), JSON (or the route's multipart) only (415), the size cap, a read deadline - the body is read in full before any answer;
+   (413), JSON (or the route's multipart) only (415), the size cap, a read deadline - the body is read in full before any answer.
+   The body phase is paid BEFORE the first read (`body_net` per network; a network whose bodies timed out three times in ten
+   minutes waits - `slow_body_net`); at most two bodies of one network and eight in all are read at once, so stalled bodies cannot
+   hold the gate's slots (security review M3);
 3. the rate limits (gate_limits) BEFORE any database read - per network, per building link (its hash), per device (from the credential's
    checked tag or the in-memory session), for the whole installation;
 4. a session route needs `X-Gate-Session` (never a cookie, never a query): unknown or expired -> 401 `session_required`, no database;
@@ -37,7 +40,7 @@ from fastapi.responses import Response
 
 from ...db import now_iso
 from ..tickets.public_http import UNIFORM_404, final_headers, is_json_type, payload
-from ..tickets.public_prefix import resolve_path
+from ..tickets.public_prefix import RESERVED, resolve_path
 from ..tickets.ratelimit import classify_client, forwarded_values
 from . import activity, gate_crypto, gate_devices, gate_links, gate_pairing, gate_session, registry
 from . import settings_doc as sd
@@ -55,11 +58,16 @@ JSON_MAX = 16 * 1024
 DEADLINE_S = 10.0
 IDLE_S = 5.0
 MAX_IN_FLIGHT = 12
+BODY_READS_NET = 2  # bodies of one network read at once
+BODY_READS_MAX = 8  # bodies read at once in all: the other slots stay for requests without a body
+# one reserved list for the gate: the tickets listener's names and the gate's own (security review L4). The gate never claims such a
+# prefix; refusing it when it is saved is CORE's settings page (merge note)
+RESERVED_PREFIXES: frozenset[str] = frozenset(RESERVED | sd.GATE_PREFIX_RESERVED)
 ASSET_MAX = 8 * 1024 * 1024
 _SEG = "[A-Za-z0-9_-]{1,64}"
 _ASSET = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,110}[-.][A-Za-z0-9_-]{8,}\.[a-z0-9]{1,8}$")
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
-_LABEL_DROP = re.compile(r"[\x00-\x1f\x7f<>]")
+_VERSION = re.compile(r"^\d{1,4}(?:\.\d{1,4}){0,3}$")  # an app version, or nothing (L3)
 SESSION_KINDS = frozenset({"read", "write", "photo"})
 # a later row's gate router may also declare a public page (`page`, the static budget) or a package file (`download`, per network;
 # row LINK) - never a pairing or an exchange route, which stay this module's own
@@ -158,6 +166,21 @@ def wanted(db: Any) -> bool:
     except Exception:  # noqa: BLE001 - a database before the module's migrations
         return False
     return bool(sw["enabled"] and sw["gate_enabled"])
+
+
+def listener_state(conn: Any, option_on: bool, listening: bool) -> str | None:
+    """Why the residents' gate is (not) active, for the health report (security review L6): None while Tenant Relations is off;
+    `open`; `listener_down` (both on, the listener is not running); `option_off` (the gate is on, the add-on option of the public
+    listener is off - the gate stays closed); `gate_off` (the gate switch is off); `both_off`."""
+    sw = sd.switches(conn)
+    if not sw["enabled"]:
+        return None
+    gate_on = bool(sw["gate_enabled"])
+    if gate_on and option_on:
+        return "open" if listening else "listener_down"
+    if gate_on:
+        return "option_off"
+    return "gate_off" if option_on else "both_off"
 
 
 def _live(conn: Any) -> bool:
@@ -333,7 +356,8 @@ def r_pair_verify(request: Request) -> Response:
         raise GateAnswer(422, "invalid", fields=["device.key"])
     if not gate_crypto.attempt_shape_ok(attempt):
         raise GateAnswer(409, "attempt_ended")
-    spec = gate_pairing.DeviceSpec(device["kind"], _LABEL_DROP.sub("", label).strip()[:40], public_key, _LABEL_DROP.sub("", version)[:20])
+    spec = gate_pairing.DeviceSpec(device["kind"], gate_pairing.device_label(label), public_key,
+                                   version if _VERSION.match(version) else "")
     with fam.db.connection(mode="read", label="tenants.gate.read") as conn:
         if not _live(conn):
             return _not_found()
@@ -413,7 +437,7 @@ def r_me(request: Request) -> Response:
                              "AND paired_at > ?", (who.device["phone_key"], who.device_id, who.device["known_at"])).fetchone()[0]
         d = who.device
         return _json(200, {
-            "device": {"id": d["id"], "kind": d["kind"], "label": d["label"], "paired_at": d["paired_at"]},
+            "device": {"id": d["id"], "kind": gate_devices.rules_kind(d), "label": d["label"], "paired_at": d["paired_at"]},
             "cards": [{"id": c["id"], "name": c["name"], "role": c["role"], "building": c["building_name"], "unit": c["unit_label"],
                        "lang": c["lang"]} for c in who.cards],
             "consent": _consent_view(who.cards, question),
@@ -447,7 +471,8 @@ def r_consent(request: Request) -> Response:
 
 
 def _devices_of(conn: Any, who: Resident) -> list[dict[str, Any]]:
-    rows = conn.execute("SELECT id, kind, label, state, paired_at, last_seen_at FROM tenant_devices WHERE phone_key = ? "
+    rows = conn.execute(f"SELECT id, {gate_devices.SHOWN_KIND_SQL} AS kind, label, state, paired_at, last_seen_at FROM tenant_devices "
+                        "WHERE phone_key = ? "
                         "AND state IN ('active', 'pending_approval') ORDER BY paired_at, id", (who.device["phone_key"],)).fetchall()
     return [{**dict(r), "this": r["id"] == who.device_id} for r in rows]
 
@@ -572,8 +597,10 @@ class GateFamily:
         self.gate = GateLimiter(self.clock)
         self.sessions = gate_session.Sessions(self.clock)
         self.api, self.rules, self.features = build_inner(self)
-        self.conflict = False
+        self.conflict: str | None = None  # `reserved` / `tickets` while the gate's prefix cannot be claimed
         self._in_flight = 0
+        self._reading: dict[str, int] = {}
+        self._reading_all = 0
         self._lock = threading.Lock()
 
     def key(self) -> bytes:
@@ -590,12 +617,14 @@ class GateFamily:
         if first != self.switch.prefix:
             return False
         theirs = self.tickets_prefix()
-        if theirs and theirs == self.switch.prefix:
-            if not self.conflict:  # the tickets family keeps its prefix; one log line when the clash starts
-                log.warning("tenants gate: its path prefix equals the tickets prefix - the gate answers nothing until one of them moves")
-            self.conflict = True
+        clash = "reserved" if first in RESERVED_PREFIXES else ("tickets" if theirs and theirs == first else None)
+        if clash:  # the tickets family keeps its prefix and the reserved names; one log line when the clash starts
+            if self.conflict != clash:
+                log.warning("tenants gate: its path prefix is %s - the gate answers nothing until it moves",
+                            "a reserved name" if clash == "reserved" else "the tickets prefix")
+            self.conflict = clash
             return False
-        self.conflict = False
+        self.conflict = None
         return True
 
     def match(self, method: str, path: str) -> Rule | None:
@@ -603,6 +632,23 @@ class GateFamily:
             if rule.method == method and rule.regex.match(path):
                 return rule
         return None
+
+    def _reading_enter(self, net: str) -> bool:
+        with self._lock:
+            if self._reading_all >= BODY_READS_MAX or self._reading.get(net, 0) >= BODY_READS_NET:
+                return False
+            self._reading[net] = self._reading.get(net, 0) + 1
+            self._reading_all += 1
+            return True
+
+    def _reading_leave(self, net: str) -> None:
+        with self._lock:
+            self._reading_all -= 1
+            left = self._reading.get(net, 1) - 1
+            if left > 0:
+                self._reading[net] = left
+            else:
+                self._reading.pop(net, None)
 
     # -- answers on the wire
 
@@ -706,14 +752,29 @@ class GateFamily:
             if declared is not None and declared > rule.max_body:
                 await self._send(send, 413, payload("too_large", max_bytes=rule.max_body), close=True)
                 return
-            try:
-                body = await self._read_body(receive, rule.max_body) if has_body else b""
-            except _TooLarge:
-                await self._send(send, 413, payload("too_large", max_bytes=rule.max_body), close=True)
-                return
-            except _Deadline:
-                await self._send(send, 408, payload("request_timeout"), close=True)
-                return
+            if has_body:
+                # the body phase is paid before the first read; a network whose bodies timed out waits; few bodies at once (M3)
+                wait = self.gate.admit("body", [("body_net", net)], also_over=[("slow_body_net", net)])
+                if wait:
+                    await self._send(send, 429, payload("rate_limited", retry_after_s=wait), close=True,
+                                     extra=[(b"retry-after", str(wait).encode("ascii"))])
+                    return
+                if not self._reading_enter(net):
+                    self.gate.note("body_busy")
+                    await self._send(send, 429, payload("rate_limited", retry_after_s=1), close=True, extra=[(b"retry-after", b"1")])
+                    return
+                try:
+                    body = await self._read_body(receive, rule.max_body)
+                except _TooLarge:
+                    await self._send(send, 413, payload("too_large", max_bytes=rule.max_body), close=True)
+                    return
+                except _Deadline:
+                    self.gate.fail("slow_body_net", net)
+                    self.gate.note("body_timeout")
+                    await self._send(send, 408, payload("request_timeout"), close=True)
+                    return
+                finally:
+                    self._reading_leave(net)
         ctx = GateCtx(net=net, body=body)
         link = want[LINK_HEADER][0].decode("latin-1") if len(want[LINK_HEADER]) == 1 else None
         cookie = _cookie_value(want[b"cookie"]) if rule.template in COOKIE_IN else None
