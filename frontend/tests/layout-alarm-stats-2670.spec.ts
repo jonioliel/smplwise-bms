@@ -12,11 +12,11 @@ const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../do
 const SIZES = [{ w: 1440, h: 900 }, { w: 1366, h: 768 }, { w: 1280, h: 720 }, { w: 1024, h: 768 }, { w: 768, h: 1024 }, { w: 390, h: 844 }, { w: 375, h: 667 }];
 const view = (page: Page) => page.locator('sw-app investigate-incidents incident-stats');
 
-async function open(page: Page, w: number, h: number, o: Parameters<typeof installStats>[1] = {}, scheme = 'light') {
+async function open(page: Page, w: number, h: number, o: Parameters<typeof installStats>[1] = {}, scheme = 'light', query = '') {
   await page.setViewportSize({ width: w, height: h });
   await page.clock.setFixedTime(new Date('2027-01-18T10:00:00Z')); // the fake answer's day: the 30 days it holds end today
   const asked = await installStats(page, o);
-  await page.goto(`/?design=a&skin=classic&scheme=${scheme}#/investigate/incidents?view=stats`);
+  await page.goto(`/?design=a&skin=classic&scheme=${scheme}${query}#/investigate/incidents?view=stats`);
   await expect(view(page).locator('[data-stats-advice]')).toBeVisible();
   return asked;
 }
@@ -60,6 +60,48 @@ test('the detector to look at is the first thing the page says', async ({ page }
   await expect(v.locator('[data-stats-fig="seen"]')).toContainText('1 בלי תגובה');
   await expect(v.locator('[data-stats-since]')).toHaveText('נתונים מ־02.11.2026');
 });
+
+test('false alarms and faults of one detector are said together, as the rule counts them (review L5)', async ({ page }) => {
+  await open(page, 1366, 768, { mixed: true });
+  await expect(view(page).locator('[data-stats-advice="look"]')).toContainText('גלאי מחסן (3 אזעקות שווא או תקלות מתוך 5)');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.goto('about:blank');
+  await open(page, 1366, 768, { mixed: true, lang: 'en' });
+  await expect(view(page).locator('[data-stats-advice="look"]')).toContainText('Storage sensor (3 false alarms or faults of 5)');
+});
+
+test('a refused place and a request to wait: the choices go back to the question in force, the answer stays (review L7, L2)', async ({ page }) => {
+  await open(page, 1366, 768, { refuse: (q) => (q.get('area') === 'floor:fr' ? 'המקום לא נמצא.' : null), wait: (q) => (q.get('from') === '2026-10-21' ? 'נשאלו הרבה דוחות ארוכים בזמן קצר.' : null) });
+  const v = view(page);
+  const area = v.locator('[data-stats-area]');
+  await area.selectOption('floor:f0');
+  await expect(area).toHaveValue('floor:f0');
+  await area.selectOption('floor:fr');
+  await expect(v.locator('[data-stats-note]')).toContainText('המקום לא נמצא');
+  await expect(area).toHaveValue('floor:f0');
+  await v.locator('[data-stats-preset="90"]').click();
+  await expect(v.locator('[data-stats-note]')).toContainText('נשאלו הרבה דוחות');
+  await expect(v.locator('[data-stats-advice="look"]')).toBeVisible();
+  await expect(v.locator('[data-stats-preset="30"]')).toHaveAttribute('aria-checked', 'true');
+});
+
+for (const { w, h } of [{ w: 1366, h: 768 }, { w: 390, h: 844 }]) {
+  test(`long lists set to scroll at ${w}x${h}: every row, the table scrolls inside, the page does not`, async ({ page }) => {
+    await open(page, w, h, { worst: true }, 'light', '&long_lists=scroll');
+    const v = view(page);
+    await expect(v.locator('[data-stats-row]')).toHaveCount(34);
+    await expect(v.locator('sw-pager')).toHaveCount(0);
+    const m = await page.evaluate(() => {
+      const app = document.querySelector('sw-app')!.shadowRoot!;
+      const main = app.querySelector('main')!;
+      const table = app.querySelector('investigate-incidents')!.shadowRoot!.querySelector('incident-stats')!.shadowRoot!.querySelector<HTMLElement>('sw-table')!;
+      return { page: main.scrollHeight - main.clientHeight, side: main.scrollWidth - main.clientWidth, inner: table.scrollHeight - table.clientHeight, overflowY: getComputedStyle(table).overflowY };
+    });
+    expect(Math.max(m.page, m.side), `the page does not scroll ${JSON.stringify(m)}`).toBeLessThanOrEqual(1);
+    expect(m.overflowY).toBe('auto');
+    expect(m.inner, 'the table scrolls inside its panel').toBeGreaterThan(8);
+  });
+}
 
 test('days nobody measured say so, and the foot says what makes the numbers partial', async ({ page }) => {
   await open(page, 1366, 768, { partial: true });

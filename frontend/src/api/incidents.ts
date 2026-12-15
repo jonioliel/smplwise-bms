@@ -299,6 +299,13 @@ export async function incidentSummary(): Promise<IncidentSummary> {
   return get<IncidentSummary>('incidents/summary');
 }
 
+/** The closed incidents one read of the list brings (the server's default, asked for by name): the latest ones. The list says so when it
+ * holds this many (review L6) - the older ones of the retention window are in the reports. */
+export const CLOSED_LIMIT = 50;
+
+/** The list holds the latest closed incidents only: as many as one read brings. */
+export const closedCapped = (closed: number): boolean => closed >= CLOSED_LIMIT;
+
 export async function listIncidents(status: 'open' | 'closed' | 'all' = 'all'): Promise<IncidentList> {
   if (!isApi()) {
     const on = demoSettings['incident.procedures.enabled'];
@@ -307,7 +314,7 @@ export async function listIncidents(status: 'open' | 'closed' | 'all' = 'all'): 
     const queue = { open: open.length, unhandled: open.filter((i) => i.queue?.state !== 'handled').length, unseen: open.filter((i) => i.queue?.state === 'waiting').length };
     return { incidents: all.filter((i) => status === 'all' || i.status === status), retention_days: 365, can_open: true, can_configure: true, settings: demoSettings, ...(on ? { queue } : {}) };
   }
-  return get<IncidentList>(`incidents?status=${status}`);
+  return get<IncidentList>(`incidents?status=${status}&limit=${CLOSED_LIMIT}`);
 }
 
 export async function getIncident(id: string): Promise<IncidentDetail> {

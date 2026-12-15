@@ -13,10 +13,10 @@ const LIST = '/investigate/incidents';
 const SIZES = [{ w: 1440, h: 900 }, { w: 1366, h: 768 }, { w: 1280, h: 720 }, { w: 1024, h: 768 }, { w: 768, h: 1024 }, { w: 390, h: 844 }, { w: 375, h: 667 }];
 const scr = (page: Page) => page.locator('sw-app investigate-incidents');
 
-async function open(page: Page, w: number, h: number, o: StatsOpts = {}, scheme = 'light') {
+async function open(page: Page, w: number, h: number, o: StatsOpts = {}, scheme = 'light', query = '') {
   await page.setViewportSize({ width: w, height: h });
   const calls = await installQueue(page, o);
-  await page.goto(`/?design=a&skin=classic&scheme=${scheme}#${LIST}`);
+  await page.goto(`/?design=a&skin=classic&scheme=${scheme}${query}#${LIST}`);
   await expect(scr(page).locator('[data-incidents-list]')).toBeVisible();
   return calls;
 }
@@ -100,6 +100,57 @@ test('nothing open: the closed ones are shown, the queue says so', async ({ page
   await expect(s.locator('[data-queue-empty]')).toBeVisible();
   await fits(page, 'empty queue');
 });
+
+test('more open incidents than the queue lists: the counts are of all of them, the note says what is listed (review M1)', async ({ page }) => {
+  await open(page, 1366, 768, { queueOpen: 520 });
+  const s = scr(page);
+  await expect(s.locator('[data-incidents-list]')).toHaveAttribute('subheading', '520 אירועים פתוחים · 518 בלי מטפל · 517 ממתינים לתגובה');
+  await expect(s.locator('[data-incidents-note]')).toHaveText('מוצגים 6 הראשונים בתור');
+});
+
+test('the closed view says when it holds only the latest ones, and the list asks for them by number (review L6)', async ({ page }) => {
+  const calls = await open(page, 1366, 768, { closed: 50 });
+  expect(calls.at(-1)).toContain('limit=50');
+  const s = scr(page);
+  await s.locator('[data-incidents-view] [data-view="closed"]').click();
+  await expect(s.locator('[data-incidents-note]')).toHaveText('מוצגים 50 האחרונים · נשמרים 365 ימים');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.goto('about:blank');
+  await open(page, 1366, 768, { closed: 23 });
+  await s.locator('[data-incidents-view] [data-view="closed"]').click();
+  await expect(s.locator('[data-incidents-note]')).toHaveText('נשמרים 365 ימים');
+});
+
+/** The list on screen (the queue's, or the closed incidents'), and what scrolls: the page must not, the list may. */
+const scrolls = (page: Page) => page.evaluate(() => {
+  const app = document.querySelector('sw-app')!.shadowRoot!;
+  const main = app.querySelector('main')!;
+  const scr = app.querySelector('investigate-incidents')!.shadowRoot!;
+  const q = scr.querySelector('incident-queue')?.shadowRoot;
+  const list = [...(q ? q.querySelectorAll<HTMLElement>('sw-table, .cards') : scr.querySelectorAll<HTMLElement>('.listwrap sw-table[data-incidents-table], .listwrap .cards'))].find((e) => e.getClientRects().length > 0);
+  return { page: main.scrollHeight - main.clientHeight, side: main.scrollWidth - main.clientWidth, doc: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    inner: list ? list.scrollHeight - list.clientHeight : 0, overflowY: list ? getComputedStyle(list).overflowY : '' };
+});
+
+for (const { w, h } of [{ w: 1366, h: 768 }, { w: 390, h: 844 }]) {
+  test(`long lists set to scroll at ${w}x${h}: every incident, the list scrolls inside its panel, the page does not`, async ({ page }) => {
+    await open(page, w, h, { rows: longQueue('he', 40), closed: 50 }, 'light', '&long_lists=scroll');
+    const s = scr(page);
+    await expect(s.locator(w < 768 ? '[data-queue-card]' : '[data-queue-row]')).toHaveCount(40);
+    await expect(s.locator('incident-queue sw-pager')).toHaveCount(0);
+    let m = await scrolls(page);
+    expect(Math.max(m.page, m.side, m.doc), `queue: the page does not scroll ${JSON.stringify(m)}`).toBeLessThanOrEqual(1);
+    expect(m.overflowY).toBe('auto');
+    expect(m.inner, 'queue: the list scrolls inside its panel').toBeGreaterThan(8);
+    await s.locator('[data-incidents-view] [data-view="closed"]').click();
+    await expect(s.locator(w < 768 ? '[data-incident-card]' : '[data-incidents-table] [data-incident-row]')).toHaveCount(50);
+    await expect(s.locator('.listwrap > sw-pager')).toHaveCount(0);
+    m = await scrolls(page);
+    expect(Math.max(m.page, m.side, m.doc), `closed: the page does not scroll ${JSON.stringify(m)}`).toBeLessThanOrEqual(1);
+    expect(m.overflowY).toBe('auto');
+    expect(m.inner, 'closed: the list scrolls inside its panel').toBeGreaterThan(8);
+  });
+}
 
 test('with the procedure off the page is the list it was', async ({ page }) => {
   await open(page, 1366, 768, { proceduresOn: false });

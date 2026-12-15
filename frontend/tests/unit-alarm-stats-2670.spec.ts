@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { listIncidents, queuePerPage } from '../src/api/incidents';
-import { badCount, loadStats, statsPerPage, statsPresetOf, statsQuery, statsRange, toLookAt } from '../src/api/incident-stats';
+import { CLOSED_LIMIT, closedCapped, listIncidents, queuePerPage } from '../src/api/incidents';
+import { badCount, loadStats, lookReason, statsPerPage, statsPresetOf, statsQuery, statsRange, statsToday, toLookAt } from '../src/api/incident-stats';
 import { IST_KEYS, IST_TABLES, ist } from '../src/i18n/incident-stats';
 import { IT_TABLES, itn } from '../src/i18n/incidents';
 import { decideJump, noteSummary, JUMP_START } from '../src/incidents/jump';
@@ -14,7 +14,10 @@ test('words: every statistics text has an English one with the same places to fi
     expect(IST_TABLES.en[k], k).toBeTruthy();
     expect(holes(IST_TABLES.en[k]), k).toBe(holes(IST_TABLES.he[k]));
   }
-  for (const k of ['viewQueue', 'viewClosed', 'viewStats', 'qOpen', 'qOpenOne', 'qWaiting', 'qSeen', 'qHandled', 'qNobody', 'urgHigh', 'urgMedium', 'urgLow'] as const) expect(IT_TABLES.en[k], k).toBeTruthy();
+  for (const k of ['viewQueue', 'viewClosed', 'viewStats', 'qOpen', 'qOpenOne', 'qWaiting', 'qSeen', 'qHandled', 'qNobody', 'urgHigh', 'urgMedium', 'urgLow', 'qListed', 'listSubLatest', 'closedLatest'] as const) {
+    expect(IT_TABLES.en[k], k).toBeTruthy();
+    expect(holes(IT_TABLES.en[k]), k).toBe(holes(IT_TABLES.he[k]));
+  }
   expect(ist('lookFalse', { n: 4, of: 5 }, 'he')).toBe('4 אזעקות שווא מתוך 5');
   expect(itn('qOpen', 1)).toBe('אירוע פתוח אחד');
   expect(itn('qOpen', 3)).toBe('3 אירועים פתוחים');
@@ -62,4 +65,26 @@ test("the station's jump still works from the list page whatever its view", () =
   const sum = (ids: string[]) => ({ enabled: true, open: ids.length, latest_id: ids[0] ?? null, open_ids: ids, red_dot: 'active' as const });
   const st = noteSummary(noteSummary(JUMP_START, sum(['a']), true), sum(['b', 'a']), true);
   for (const view of ['queue', 'closed', 'stats']) expect(decideJump(st, `#/investigate/incidents?view=${view}`, false).to, view).toBe('b');
+});
+
+test('the advice never quotes a number below its own rule: both kinds together are said together (review L5)', () => {
+  const c = (false_alarm: number, technical_fault: number, rated: number) => ({ false_alarm, technical_fault, rated }) as Parameters<typeof lookReason>[0];
+  expect(lookReason(c(2, 1, 5))).toEqual({ key: 'lookBoth', n: 3, of: 5 });
+  expect(lookReason(c(4, 0, 5))).toEqual({ key: 'lookFalse', n: 4, of: 5 });
+  expect(lookReason(c(0, 3, 4))).toEqual({ key: 'lookFault', n: 3, of: 4 });
+  expect(ist('lookBoth', { n: 3, of: 5 }, 'en')).toBe('3 false alarms or faults of 5');
+});
+
+test("today is the installation's day from the answer, never an assumed zone (review L7)", () => {
+  const now = new Date('2027-01-15T22:30:00Z'); // 00:30 on the 16th in Jerusalem, still the 15th in London
+  expect(statsToday(null, now)).toBe('');
+  expect(statsToday({ period: { zone: 'Asia/Jerusalem' } } as Parameters<typeof statsToday>[0], now)).toBe('2027-01-16');
+  expect(statsToday({ period: { zone: 'Europe/London' } } as Parameters<typeof statsToday>[0], now)).toBe('2027-01-15');
+});
+
+test('the closed list says when it holds only the latest ones (review L6)', () => {
+  expect(CLOSED_LIMIT).toBe(50);
+  expect(closedCapped(CLOSED_LIMIT - 1)).toBe(false);
+  expect(closedCapped(CLOSED_LIMIT)).toBe(true);
+  expect(itn('qOpen', 520)).toBe('520 אירועים פתוחים');
 });

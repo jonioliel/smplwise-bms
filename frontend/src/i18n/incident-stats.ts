@@ -33,6 +33,8 @@ const he = {
   look: 'כדאי לבדוק:',
   lookFalse: '{n} אזעקות שווא מתוך {of}',
   lookFault: '{n} תקלות מתוך {of}',
+  // both kinds count toward the rule together (review L5): the line says their sum, never a number below the rule
+  lookBoth: '{n} אזעקות שווא או תקלות מתוך {of}',
   lookMore: 'ועוד {n}',
   fine: 'אין גלאי שצריך בדיקה מיוחדת בתקופה הזו.',
   notEnough: 'עוד אין מספיק אירועים מסווגים כדי לומר איזה גלאי לבדוק (צריך לפחות {min}).',

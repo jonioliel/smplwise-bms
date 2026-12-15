@@ -46,7 +46,8 @@ export const longQueue = (lang: Lang, n = 40): QueueRow[] => Array.from({ length
   handler: i % 3 === 0 ? null : { name: L(lang, 'אלכסנדרה רוזנברג־וייסמן', 'Alexandra Rosenberg-Weissman'), available: i % 3 === 1 },
 }));
 
-export interface StatsOpts { lang?: Lang; rows?: QueueRow[]; closed?: number; proceduresOn?: boolean }
+/** `queueOpen`: the server's count of open incidents when it is more than the queue lists (review M1: the counts count them all). */
+export interface StatsOpts { lang?: Lang; rows?: QueueRow[]; closed?: number; proceduresOn?: boolean; queueOpen?: number }
 
 /** The list of incidents with the queue (over the shared fake server). Returns the requests the page made for the list. */
 export async function installQueue(page: Page, o: StatsOpts = {}): Promise<string[]> {
@@ -61,7 +62,8 @@ export async function installQueue(page: Page, o: StatsOpts = {}): Promise<strin
     const open = rows.map((r) => (on ? wire(r) : { ...wire(r), queue: undefined }));
     const body = { incidents: [...open, ...Array.from({ length: o.closed ?? 23 }, (_, i) => closedRow(lang, i))], retention_days: 365, can_open: true, can_configure: true, settings };
     const unhandled = rows.filter((r) => r.state !== 'handled').length;
-    return json(route, on ? { ...body, queue: { open: rows.length, unhandled, unseen: rows.filter((r) => r.state === 'waiting').length } } : body);
+    const more = Math.max(0, (o.queueOpen ?? rows.length) - rows.length); // the ones beyond the list wait (unhandled, unseen)
+    return json(route, on ? { ...body, queue: { open: rows.length + more, unhandled: unhandled + more, unseen: rows.filter((r) => r.state === 'waiting').length + more } } : body);
   });
   return calls;
 }
@@ -82,7 +84,8 @@ const det = (lang: Lang, i: number, kind: string, he: string, en: string, placeH
   return { key: `${kind}:d${i}`, kind, name: L(lang, he, en), removed: false, place: kind === 'panel' ? null : L(lang, placeHe, placeEn), look, reason: look ? (c.false_alarm >= c.technical_fault ? 'false_alarm' : 'technical_fault') : null, counts: c };
 };
 
-export interface StatsAnswerOpts { people?: boolean; worst?: boolean; partial?: boolean; none?: boolean }
+/** `mixed`: the storage sensor has both false alarms and faults (review L5: the advice says them together). */
+export interface StatsAnswerOpts { people?: boolean; worst?: boolean; partial?: boolean; none?: boolean; mixed?: boolean }
 
 /** GET /incident-stats in the shape of the server (fake data). `worst`: long names and many rows; `partial`: data since the middle of the period. */
 export function statsAnswer(lang: Lang, query: URLSearchParams, o: StatsAnswerOpts = {}) {
@@ -92,7 +95,7 @@ export function statsAnswer(lang: Lang, query: URLSearchParams, o: StatsAnswerOp
   const GF: [string, string] = ['בניין א · קומת קרקע', 'Building A · Ground floor'];
   let detectors = o.none ? [] : [
     det(lang, 1, 'sensor', 'גלאי שער כניסה', 'Entrance gate sensor', ...GF, [1, 7, 1, 0, 95, 840]), det(lang, 2, 'sensor', 'גלאי גג', 'Roof sensor', 'בניין א · גג', 'Building A · Roof', [0, 0, 0, 3, 210, 5400]),
-    det(lang, 3, 'camera', 'חניון מזרח', 'East car park', 'בניין א · חניון', 'Building A · Car park', [5, 1, 0, 0, 48, 620]), det(lang, 4, 'sensor', 'גלאי מחסן', 'Storage sensor', 'בניין ב · קומה 1', 'Building B · Floor 1', [2, 1, 2, 0, 62, 700]),
+    det(lang, 3, 'camera', 'חניון מזרח', 'East car park', 'בניין א · חניון', 'Building A · Car park', [5, 1, 0, 0, 48, 620]), det(lang, 4, 'sensor', 'גלאי מחסן', 'Storage sensor', 'בניין ב · קומה 1', 'Building B · Floor 1', o.mixed ? [2, 2, 2, 1, 62, 700] : [2, 1, 2, 0, 62, 700]),
     det(lang, 5, 'panel', 'אזעקת הבניין', 'Building alarm', '', '', [1, 0, 1, 0, 130, 900]),
   ];
   if (o.worst) {
@@ -118,7 +121,8 @@ export function statsAnswer(lang: Lang, query: URLSearchParams, o: StatsAnswerOp
 }
 
 /** The incidents page with the statistics behind its third view. Returns the questions the page asked. */
-export async function installStats(page: Page, o: StatsOpts & StatsAnswerOpts & { refuse?: (q: URLSearchParams) => string | null } = {}): Promise<string[]> {
+/** `refuse`: the words of a 422 for a question; `wait`: a 429 for it (review L2: a person who asked for too much at once). */
+export async function installStats(page: Page, o: StatsOpts & StatsAnswerOpts & { refuse?: (q: URLSearchParams) => string | null; wait?: (q: URLSearchParams) => string | null } = {}): Promise<string[]> {
   const lang = o.lang ?? 'he';
   const asked: string[] = [];
   await installQueue(page, o);
@@ -127,6 +131,8 @@ export async function installStats(page: Page, o: StatsOpts & StatsAnswerOpts & 
     asked.push(q.toString());
     const no = o.refuse?.(q);
     if (no) return json(route, { code: 'period_too_large', user_message: no, retryable: false, correlation_id: 'mock', details: { fields: ['from'] } }, 422);
+    const slow = o.wait?.(q);
+    if (slow) return json(route, { code: 'incident_stats_rate', user_message: slow, retryable: true, correlation_id: 'mock', details: { retry_after_s: 20 } }, 429);
     return json(route, statsAnswer(lang, q, o));
   });
   return asked;

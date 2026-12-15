@@ -86,6 +86,9 @@ const he = {
   listNoneHint: 'אירוע חי נפתח ידנית, מהתראה או מדף אירוע. פתיחה אוטומטית מאזעקת פריצה אפשרית בהגדרות (כבויה כברירת מחדל).',
   listSub: 'אין אירוע פעיל · {n} אירועים נסגרו',
   listSubOpen: '{n} אירועים פעילים',
+  // ALARM-STATS-2670 review L6: the list holds the latest closed ones only (api/incidents.ts CLOSED_LIMIT) - it says so
+  listSubLatest: 'אין אירוע פעיל · {n} האחרונים שנסגרו',
+  closedLatest: 'מוצגים {n} האחרונים · נשמרים {days} ימים',
   recent: 'אירועים אחרונים',
   retention: 'נשמרים {n} ימים',
   colState: 'מצב',
@@ -103,6 +106,8 @@ const he = {
   colType: 'סוג',
   colWait: 'זמן',
   qHint: 'לפי דחיפות, ואחר כך מי שמחכה הכי הרבה זמן',
+  // review M1: more open incidents than the queue lists - the counts above count them all
+  qListed: 'מוצגים {n} הראשונים בתור',
   qOpen: '{n} אירועים פתוחים',
   qOpenOne: 'אירוע פתוח אחד',
   qUnhandled: '{n} בלי מטפל',

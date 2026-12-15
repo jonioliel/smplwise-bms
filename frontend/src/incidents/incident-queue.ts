@@ -7,6 +7,7 @@ import '../components/sw-table';
 import type { StateKind } from '../components/sw-badge';
 import type { TableColumn } from '../components/sw-table';
 import { elapsed, queuePerPage, type Incident, type IncidentQueueState, type IncidentUrgency } from '../api/incidents';
+import { LongListsController, perPageFor } from '../api/long-lists';
 import { pageOf } from '../api/viewing-report';
 import { it } from '../i18n/incidents';
 import { navigate } from '../router';
@@ -22,7 +23,8 @@ const URGENCY_KEY: Record<IncidentUrgency, Words> = { high: 'urgHigh', medium: '
  * ALARM-STATS-2670 stage 2: the open incidents as a queue, on the incidents page (screens/investigate-incidents, its first view while the
  * alarm procedure is on). The server orders it (services/incident_queue.py: urgency, then nobody handling it, then who waits longest) and
  * says who handles each; this element only draws: the type in the colour of its urgency, the incident and its place, its state, for how
- * long, and the handler. A press opens the incident - taking it, handing it over and closing it stay on its page. Pages, never a scroll.
+ * long, and the handler. A press opens the incident - taking it, handing it over and closing it stay on its page. Pages, never a scroll;
+ * with the long lists set to scroll (`ui.long_lists`, PAGING-SETTING-2439) every row is drawn and the list scrolls inside the panel.
  */
 @customElement('incident-queue')
 export class IncidentQueue extends LitElement {
@@ -35,6 +37,7 @@ export class IncidentQueue extends LitElement {
   @state() private height = typeof window === 'undefined' ? 900 : window.innerHeight;
   /** The rows a page holds, measured after the layout (a touch screen's taller rows, the lines above the queue). */
   private readonly fit = new RowFit(this, {
+    on: () => this.lists.paged,
     box: () => this,
     rows: () => (this.phone ? [...this.renderRoot.querySelectorAll<HTMLElement>('.c')] : [...(this.table()?.shadowRoot?.querySelectorAll<HTMLElement>('tbody tr') ?? [])]),
     page: () => this.page,
@@ -42,6 +45,7 @@ export class IncidentQueue extends LitElement {
     ready: () => (this.table() as (HTMLElement & { updateComplete?: Promise<unknown> }) | null)?.updateComplete,
     room: () => roomBetween(this.phone ? this.renderRoot.querySelector('.cards') : this.table(), this.renderRoot.querySelector('sw-pager')),
   });
+  private readonly lists = new LongListsController(this, () => { this.page = 1; this.fit.reset(); });
   private readonly onResize = () => {
     this.fit.reset();
     this.height = window.innerHeight;
@@ -66,6 +70,8 @@ export class IncidentQueue extends LitElement {
     .st[data-state='waiting'] { color: var(--sw-danger-text); }
     .st[data-state='seen'], .none { color: var(--sw-warning-text); }
     .st[data-state='handled'] { color: var(--sw-success-text); }
+    /* PAGING-SETTING-2439: the long lists scroll - every row, the list scrolls inside the panel, the page does not */
+    :host([data-long-lists='scroll']) sw-table, :host([data-long-lists='scroll']) .cards { flex: 0 1 auto; min-block-size: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
     @media (prefers-reduced-motion: reduce) { .c { transition: none; } }
   `;
 
@@ -138,7 +144,7 @@ export class IncidentQueue extends LitElement {
 
   render() {
     if (!this.rows.length) return html`<sw-state-panel icon="shield" state="empty" compact quiet heading=${it('qEmpty')} hint=${it('qEmptyHint')} data-queue-empty></sw-state-panel>`;
-    const p = pageOf(this.rows, this.page, this.fit.take(queuePerPage(this.height, this.phone)));
+    const p = pageOf(this.rows, this.page, perPageFor(this.lists.paged, this.fit.take(queuePerPage(this.height, this.phone)), this.rows.length));
     return html`${this.phone
       ? html`<div class="cards">${p.rows.map((i) => this.card(i))}</div>`
       : html`<sw-table bare .columns=${this.columns() as unknown as TableColumn[]} .rows=${p.rows as unknown as Record<string, unknown>[]}

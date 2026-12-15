@@ -40,11 +40,12 @@ import { getAccessEvents } from '../api/access-events';
 import { loadTree } from '../api/catalog';
 import { dayMonthText, timeText } from '../api/day-format';
 import {
-  ackIncident, closeIncident, elapsed, getIncident, incidentCameras, incidentDoors, listIncidents, noteIncident, openIncident, queuePerPage, CLASSIFICATIONS, DEFAULT_SETTINGS,
+  ackIncident, closeIncident, closedCapped, elapsed, getIncident, incidentCameras, incidentDoors, listIncidents, noteIncident, openIncident, queuePerPage, CLASSIFICATIONS, DEFAULT_SETTINGS,
   INCIDENT_TYPES, type Classification, type Incident, type IncidentCameras, type IncidentDetail, type IncidentDoors, type IncidentList, type IncidentStep,
   type IncidentSettings, type IncidentType,
 } from '../api/incidents';
 import { pageOf } from '../api/viewing-report';
+import { LongListsController, perPageFor } from '../api/long-lists';
 import { elt } from '../i18n/elevators';
 import { CLS_KEY, it, itn, PROC_TYPE_KEY } from '../i18n/incidents';
 import { navigate } from '../router';
@@ -112,8 +113,11 @@ export class InvestigateIncidents extends LitElement {
   /** ALARM-STATS-2670: the list page's view in the address (`?view=queue|closed|stats`; none = the queue while something is open, else the closed). */
   @property() view = '';
   @state() private closedPage = 1;
+  /** The window's height: the guess of the rows a page of the closed incidents holds (review L7: a state, so a resize renders). */
+  @state() private winH = typeof window === 'undefined' ? 900 : window.innerHeight;
   /** ALARM-STATS-2670: the rows a page of the closed incidents holds, measured after the layout (a touch screen's taller rows). */
   private readonly closedFit = new RowFit(this, {
+    on: () => this.lists.paged,
     box: () => this.renderRoot.querySelector<HTMLElement>('.listwrap[data-list-view="closed"]'),
     rows: () => (this.phone ? [...this.renderRoot.querySelectorAll<HTMLElement>('.listwrap .cards .c')]
       : [...(this.renderRoot.querySelector('sw-table[data-incidents-table]')?.shadowRoot?.querySelectorAll<HTMLElement>('tbody tr') ?? [])]),
@@ -122,7 +126,13 @@ export class InvestigateIncidents extends LitElement {
     ready: () => (this.renderRoot.querySelector('sw-table[data-incidents-table]') as (HTMLElement & { updateComplete?: Promise<unknown> }) | null)?.updateComplete,
     room: () => roomBetween(this.renderRoot.querySelector(this.phone ? '.listwrap .cards' : 'sw-table[data-incidents-table]'), this.renderRoot.querySelector('.listwrap > sw-pager.foot')),
   });
-  private readonly onResize = () => this.closedFit.reset();
+  /** The installation's `ui.long_lists` for the closed incidents (the queue and the statistics read it themselves). */
+  private readonly lists = new LongListsController(this, () => { this.closedPage = 1; this.closedFit.reset(); });
+  private readonly onResize = () => {
+    this.closedFit.reset();
+    this.winH = window.innerHeight;
+    this.requestUpdate(); // also when the height stayed (a width change can change the rows' height): the fit measures again
+  };
   @state() private bundle: MapBundle | null = null;
   @state() private mapState: 'none' | 'loading' | 'ready' | 'forbidden' | 'missing' = 'none';
   @state() private cams: Panel<IncidentCameras> = { state: 'loading' };
@@ -259,6 +269,9 @@ export class InvestigateIncidents extends LitElement {
     .listwrap[data-list-view] .cards, .listwrap[data-list-view] .cards .c { grid-template-columns: minmax(0, 1fr); }
     .acts[hidden] { display: none; }
     .listwrap > sw-pager.foot { margin: auto var(--sw-s-3) var(--sw-s-2); align-self: flex-end; }
+    /* PAGING-SETTING-2439: the long lists scroll - every closed incident, the list scrolls inside the panel, the page does not */
+    :host([data-long-lists='scroll']) .listwrap[data-list-view='closed'] sw-table[data-incidents-table],
+    :host([data-long-lists='scroll']) .listwrap[data-list-view='closed'] .cards { flex: 0 1 auto; min-block-size: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
     .toast { position: fixed; inset-block-end: 20px; inset-inline: 0; margin-inline: auto; inline-size: max-content; max-inline-size: 90vw; background: var(--sw-toast-bg); color: var(--sw-toast-text); border-radius: var(--sw-r-pill); padding: 8px 16px; z-index: var(--sw-z-toast); box-shadow: var(--sw-shadow-2); }
     .form { display: grid; gap: 10px; }
     .form label { display: grid; gap: 4px; font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
@@ -715,7 +728,7 @@ export class InvestigateIncidents extends LitElement {
     const showClock = l.settings['incident.header_clock'] !== false;
     const dur = (i: Incident) => (i.closed_at ? it('minutes', { n: Math.max(1, Math.round((new Date(i.closed_at).getTime() - new Date(i.opened_at).getTime()) / 60000)) }) : elapsed(i.opened_at, this.now));
     const srcWord = (i: Incident) => ({ alarm: it('srcAlarm'), event: it('srcEvent'), notification: it('srcNotification'), manual: it('srcManual') })[i.source];
-    const at = pageOf(closed, this.closedPage, view === 'closed' ? this.closedFit.take(queuePerPage(window.innerHeight, this.phone)) : 1);
+    const at = pageOf(closed, this.closedPage, view === 'closed' ? perPageFor(this.lists.paged, this.closedFit.take(queuePerPage(this.winH, this.phone)), closed.length) : 1);
     const rows = view ? at.rows : [...open, ...closed];
     // the statistics on a phone: the queue's line under the title and the header's buttons give their room to the figures and the table
     return html`<sw-page class="screen" wide data-incidents-list heading=${it('listTitle')} subheading=${view === 'stats' && this.phone ? '' : this.listSub(l, open.length, closed.length)}>
@@ -728,9 +741,9 @@ export class InvestigateIncidents extends LitElement {
       </div>
       ${open.length || view ? nothing : html`<sw-state-panel icon="shield" state="empty" compact heading=${it('listNone')} hint=${it('listNoneHint')} data-incidents-none style="flex:none"></sw-state-panel>`}
       <div class="panel listwrap" data-list-view=${view ?? nothing}>
-        ${view ? this.renderViews(view, l, open.length) : html`<div class="hd"><h2>${it('recent')}</h2><span class="sp"></span><span class="mut">${it('retention', { n: l.retention_days })}</span></div>`}
+        ${view ? this.renderViews(view, l, open.length, closed.length) : html`<div class="hd"><h2>${it('recent')}</h2><span class="sp"></span><span class="mut">${it('retention', { n: l.retention_days })}</span></div>`}
         ${view === 'queue' ? html`<incident-queue .rows=${open} .now=${this.now} ?phone=${this.phone}></incident-queue>` : view === 'stats' ? html`<incident-stats ?phone=${this.phone}></incident-stats>` : rows.length ? html`
-          <sw-table data-incidents-table bare .columns=${this.incidentColumns(srcWord, dur) as unknown as TableColumn[]} .rows=${rows.slice(0, 8) as unknown as Record<string, unknown>[]}
+          <sw-table data-incidents-table bare .columns=${this.incidentColumns(srcWord, dur) as unknown as TableColumn[]} .rows=${(view ? rows : rows.slice(0, 8)) as unknown as Record<string, unknown>[]}
             .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-incident-row': String(r.id), 'data-status': String(r.status) })}
             @row-select=${(e: CustomEvent<{ id: string }>) => navigate(`/investigate/incidents/${e.detail.id}`)}></sw-table>
           <div class="cards">${(view ? rows : rows.slice(0, 5)).map((i) => html`<button type="button" class="c" data-incident-card=${i.id} @click=${() => navigate(`/investigate/incidents/${i.id}`)}>
@@ -744,18 +757,19 @@ export class InvestigateIncidents extends LitElement {
 
   /** The line under the title: what is open (and, as a queue, what has no handler and what nobody responded to), else how many closed. */
   private listSub(l: IncidentList, open: number, closed: number): string {
-    if (!open) return it('listSub', { n: closed });
+    if (!open) return it(closedCapped(closed) ? 'listSubLatest' : 'listSub', { n: closed });
     if (!l.queue) return it('listSubOpen', { n: open });
-    const { unhandled, unseen } = l.queue;
-    return [itn('qOpen', open), unhandled ? itn('qUnhandled', unhandled) : '', unseen ? itn('qUnseen', unseen) : ''].filter(Boolean).join(' · ');
+    const { unhandled, unseen } = l.queue; // the server counts every open incident, also beyond the ones the queue lists (review M1)
+    return [itn('qOpen', l.queue.open), unhandled ? itn('qUnhandled', unhandled) : '', unseen ? itn('qUnseen', unseen) : ''].filter(Boolean).join(' · ');
   }
 
   /** ALARM-STATS-2670: the list panel's head while the alarm procedure is on - the views, and what the one on screen shows. */
-  private renderViews(view: ListView, l: IncidentList, open: number) {
+  private renderViews(view: ListView, l: IncidentList, open: number, closed: number) {
     const key = (value: ListView, label: string, count?: number) => ({ value, label, count, attrs: { 'data-view': value } });
     return html`<div class="hd"><sw-segmented data-incidents-view label=${it('viewLabel')} .value=${view} .options=${[key('queue', it('viewQueue'), open), key('closed', it('viewClosed')), key('stats', it('viewStats'))]}
         @change=${(e: CustomEvent<SegmentedChange<ListView>>) => { this.closedPage = 1; navigate('/investigate/incidents', { view: e.detail.value }); }}></sw-segmented>
-      <span class="sp"></span><span class="mut note">${view === 'queue' ? (open ? it('qHint') : '') : view === 'closed' ? it('retention', { n: l.retention_days }) : ''}</span></div>`;
+      <span class="sp"></span><span class="mut note" data-incidents-note>${view === 'queue' ? (!open ? '' : (l.queue?.open ?? open) > open ? it('qListed', { n: open }) : it('qHint'))
+        : view === 'closed' ? (closedCapped(closed) ? it('closedLatest', { n: closed, days: l.retention_days }) : it('retention', { n: l.retention_days })) : ''}</span></div>`;
   }
 
   // ---------------------------------------------------------------- one incident

@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import '../components/sw-field';
 import '../components/sw-icon';
 import '../components/sw-pager';
@@ -10,9 +11,10 @@ import type { TableColumn } from '../components/sw-table';
 import { ApiError, describeError } from '../api/client';
 import { Latest } from '../api/latest';
 import { dateInputLang, dayMonthText, dayText } from '../api/day-format';
-import { MAX_DAYS, durText, pageOf, rangeProblem, zoneDay } from '../api/viewing-report';
+import { MAX_DAYS, durText, pageOf, rangeProblem } from '../api/viewing-report';
+import { LongListsController, perPageFor } from '../api/long-lists';
 import {
-  STATS_PRESETS, loadStats, statsPerPage, statsPresetOf, statsRange, toLookAt,
+  STATS_PRESETS, loadStats, lookReason, statsPerPage, statsPresetOf, statsRange, statsToday, toLookAt,
   type IncidentStats, type StatsArea, type StatsCounts, type StatsDetector, type StatsHandler, type StatsPreset, type StatsQuery, type StatsSpan, type StatsTab,
 } from '../api/incident-stats';
 import { docLang } from '../i18n/core';
@@ -30,7 +32,8 @@ const SHORT_WARN = { wasOff: 'wasOffShort', autoOff: 'autoOffShort' } as const s
  *  - the question: the period (7 / 30 / 90 days or a range of local days in the installation's zone) and a place;
  *  - the answer in one line: which detector somebody should look at and why - or that there is not enough to say;
  *  - the figures, then one table at a time: by detector, by place, over time, by operator (only when the server sent the operators: for
- *    whoever manages people) - pages, never a scroll;
+ *    whoever manages people) - pages, never a scroll; with the long lists set to scroll (`ui.long_lists`, PAGING-SETTING-2439) every row
+ *    is drawn and the table scrolls inside its panel, the page itself still does not;
  *  - the foot: since when there is data and classes, and what makes the numbers partial. What was not measured says so; it is never a 0.
  */
 @customElement('incident-stats')
@@ -50,6 +53,7 @@ export class IncidentStatsView extends LitElement {
   @state() private wide = typeof window === 'undefined' || window.innerWidth >= WIDE;
   /** The rows a page of the table holds, measured after the layout (the advice, the figures and the foot wrap to what their words need). */
   private readonly fit = new RowFit(this, {
+    on: () => this.lists.paged,
     box: () => this.renderRoot.querySelector<HTMLElement>('.body'),
     rows: () => [...(this.tableEl()?.shadowRoot?.querySelectorAll<HTMLElement>('tbody tr') ?? [])],
     page: () => this.page,
@@ -60,6 +64,8 @@ export class IncidentStatsView extends LitElement {
       return roomBetween(this.tableEl(), body?.querySelector('.tail'), body ? parseFloat(getComputedStyle(body).rowGap) || 0 : 0);
     },
   });
+  /** The installation's `ui.long_lists`: pages (the default), or every row with the table scrolling inside its panel. */
+  private readonly lists = new LongListsController(this, () => { this.page = 1; this.fit.reset(); });
   private readonly reads = new Latest();
   private readonly onResize = () => { this.height = window.innerHeight; this.wide = window.innerWidth >= WIDE; };
 
@@ -87,6 +93,8 @@ export class IncidentStatsView extends LitElement {
     sw-table[data-stats-table='detectors'] { --_cut: 16vw; }
     /* a name is cut at its own reading end (dir auto); the cell's tooltip has it whole */
     sw-table::part(st-cut) { display: inline-block; max-inline-size: var(--_cut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+    /* PAGING-SETTING-2439: the long lists scroll - every row, the table scrolls inside the panel, the page does not */
+    :host([data-long-lists='scroll']) .body sw-table { flex: 0 1 auto; min-block-size: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
     .tail { justify-content: space-between; margin-block-start: auto; }
     .small { flex: 1; min-inline-size: 0; margin: 0; color: var(--sw-text-3); font-size: var(--sw-fs-xs); line-height: 1.4; }
     .small .warn { color: var(--sw-warning-text); }
@@ -155,8 +163,9 @@ export class IncidentStatsView extends LitElement {
       this.loadState = 'ready';
     } catch (err) {
       if (!current()) return;
-      if (err instanceof ApiError && err.status === 422 && this.report) {
-        this.note = describeError(err); // a question the server refused: the last answer stays, the server's words say why
+      if (err instanceof ApiError && (err.status === 422 || err.status === 429) && this.report) {
+        // a question the server refused (or asked to wait with: review L2): the last answer stays, the server's words say why
+        this.note = describeError(err);
         if (this.preset !== 'custom') this.preset = statsPresetOf(this.q.from, this.q.to, this.today());
       } else this.loadState = err instanceof ApiError && err.status === 403 ? 'forbidden' : 'error';
     } finally {
@@ -164,9 +173,9 @@ export class IncidentStatsView extends LitElement {
     }
   }
 
-  /** The installation zone's day now. */
+  /** The installation zone's day now (the zone of the last answer; every caller runs after the first one). */
   private today(): string {
-    return zoneDay(new Date(), this.report?.period.zone ?? 'Asia/Jerusalem');
+    return statsToday(this.report, new Date());
   }
 
   private ask(change: Partial<StatsQuery>): void {
@@ -194,11 +203,11 @@ export class IncidentStatsView extends LitElement {
       .value=${this.draft[which]} data-stats-day=${which} @change=${(e: Event) => this.chooseDay(which, (e.target as HTMLInputElement).value)} /></sw-field>`;
     return html`<div class="bar" data-stats-filters>
       ${this.phone
-        ? html`<sw-field><select aria-label=${ist('period')} data-stats-period @change=${(e: Event) => this.choosePreset((e.target as HTMLSelectElement).value as StatsPreset)}>
+        ? html`<sw-field><select aria-label=${ist('period')} data-stats-period .value=${live(this.preset)} @change=${(e: Event) => this.choosePreset((e.target as HTMLSelectElement).value as StatsPreset)}>
             ${presets.map((p) => html`<option value=${p.value} ?selected=${p.value === this.preset}>${p.label}</option>`)}</select></sw-field>`
         : html`<sw-segmented size="sm" radio label=${ist('period')} .value=${this.preset} .options=${presets} data-stats-period
             @change=${(e: CustomEvent<{ value: StatsPreset }>) => this.choosePreset(e.detail.value)}></sw-segmented>`}
-      <sw-field><select aria-label=${ist('place')} data-stats-area @change=${(e: Event) => this.ask({ area: (e.target as HTMLSelectElement).value })}>
+      <sw-field><select aria-label=${ist('place')} data-stats-area .value=${live(this.q.area)} @change=${(e: Event) => this.ask({ area: (e.target as HTMLSelectElement).value })}>
         <option value="" ?selected=${!this.q.area}>${ist('allPlaces')}</option>
         ${r.options.areas.map((a) => html`<option value=${a.id} ?selected=${a.id === this.q.area}>${'  '.repeat(a.level)}${a.name}</option>`)}
       </select></sw-field>
@@ -215,7 +224,10 @@ export class IncidentStatsView extends LitElement {
       const key = !r.totals?.incidents ? 'nothing' : r.advice.state === 'fine' ? 'fine' : 'notEnough';
       return html`<div class="advice" data-state=${key === 'fine' ? 'fine' : 'none'} data-stats-advice=${key}><sw-icon name=${key === 'fine' ? 'check' : 'info'} size=${18}></sw-icon><p>${ist(key, { min: r.rule.min })}</p></div>`;
     }
-    const why = (d: StatsDetector) => (d.reason === 'technical_fault' ? ist('lookFault', { n: d.counts.technical_fault, of: d.counts.rated }) : ist('lookFalse', { n: d.counts.false_alarm, of: d.counts.rated }));
+    const why = (d: StatsDetector) => {
+      const w = lookReason(d.counts);
+      return ist(w.key, { n: w.n, of: w.of });
+    };
     const shown = this.phone ? [first] : list;
     const more = r.detectors.filter((d) => d.look).length - shown.length;
     return html`<div class="advice" data-state="look" data-stats-advice="look"><sw-icon name="warning" size=${18}></sw-icon>
@@ -311,7 +323,7 @@ export class IncidentStatsView extends LitElement {
 
   private renderBody(r: IncidentStats): TemplateResult {
     const t = this.table(r);
-    const p = pageOf(t.rows, this.page, this.fit.take(statsPerPage(this.height, this.phone, this.preset === 'custom')));
+    const p = pageOf(t.rows, this.page, perPageFor(this.lists.paged, this.fit.take(statsPerPage(this.height, this.phone, this.preset === 'custom')), t.rows.length));
     const tabs = [{ value: 'detectors', label: ist('tDetectors') }, { value: 'areas', label: ist('tAreas') }, { value: 'time', label: ist('tTime') }, ...(r.handlers ? [{ value: 'people', label: ist('tPeople') }] : [])]
       .map((o) => ({ ...o, attrs: { 'data-stats-tab': o.value } }));
     return html`<div class="body" aria-busy=${this.reading ? 'true' : 'false'}>

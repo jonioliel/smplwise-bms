@@ -1,6 +1,8 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 
 interface RowFitOptions {
+  /** False while the list is not paged (the long lists scroll, `ui.long_lists`): every row is drawn and nothing is measured. */
+  on?: () => boolean;
   /** The box whose content must end inside it. */
   box: () => HTMLElement | null | undefined;
   /** The rows of the page on screen (a table's rows sit inside its shadow root). */
@@ -97,6 +99,10 @@ export class RowFit implements ReactiveController {
     await this.o.ready?.();
     if (this.host.isUpdatePending || per !== this.per) return; // a render is on its way: it measures again
     const box = this.o.box();
+    if (box && this.o.on && !this.o.on()) {
+      delete box.dataset.fitCut;
+      return;
+    }
     const rows = this.o.rows();
     if (!box || !rows.length) return;
     this.watch([box, ...rows]);

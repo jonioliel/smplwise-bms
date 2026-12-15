@@ -7,7 +7,7 @@
  */
 import { get } from './client';
 import { isApi } from './session';
-import { addDays } from './viewing-report';
+import { addDays, zoneDay } from './viewing-report';
 import type { IncidentStats, StatsArea, StatsCounts, StatsDetector, StatsHandler, StatsSpan } from './generated/wire-incident-stats';
 
 export type { IncidentStats, StatsArea, StatsCounts, StatsDetector, StatsHandler, StatsSpan };
@@ -61,3 +61,14 @@ export const toLookAt = (r: IncidentStats): StatsDetector[] => r.advice.detector
 
 /** The alarms of a detector that point at it: false ones and technical faults. */
 export const badCount = (c: StatsCounts): number => c.false_alarm + c.technical_fault;
+
+/** What the advice line says about a detector worth a look. The rule counts false alarms and faults together, so when both kinds are
+ * there the line says their sum (review L5: "2 false alarms of 5" under a rule of "at least 3" read as a contradiction). */
+export function lookReason(c: StatsCounts): { key: 'lookFalse' | 'lookFault' | 'lookBoth'; n: number; of: number } {
+  if (c.false_alarm && c.technical_fault) return { key: 'lookBoth', n: badCount(c), of: c.rated };
+  return c.technical_fault > c.false_alarm ? { key: 'lookFault', n: c.technical_fault, of: c.rated } : { key: 'lookFalse', n: c.false_alarm, of: c.rated };
+}
+
+/** Today in the installation's zone, which the server names in every answer (`period.zone`); '' before the first answer - nothing asks
+ * for a day before it (the first question has no dates). Review L7: no zone is assumed. */
+export const statsToday = (r: Pick<IncidentStats, 'period'> | null | undefined, now: Date): string => (r ? zoneDay(now, r.period.zone) : '');
