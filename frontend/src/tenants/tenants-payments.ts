@@ -579,7 +579,7 @@ export class TenantsPayments extends LitElement {
         <span class="sp"></span>
         ${d ? html`<button type="button" class="pill" data-export @click=${() => void this.exportPeriod()}><sw-icon name="download" size="16"></sw-icon><span class="lb">${tr('ייצוא')}</span></button>` : nothing}
         ${d && d.can_manage && d.charge.state === 'open' ? html`<button type="button" class="pill" data-close-charge @click=${() => void this.closeDemand()}><sw-icon name="lock" size="16"></sw-icon><span class="lb">${tr('סגירת הדרישה')}</span></button>` : nothing}
-        ${d && d.can_delete ? html`<button type="button" class="pill" data-delete-charge aria-label=${tr('מחיקת הדרישה')} title=${tr('אפשר למחוק דרישה שאף אחד עוד לא שילם, דיווח או קיבל עליה פטור')} @click=${() => void this.deleteDemand()}><sw-icon name="trash" size="16"></sw-icon><span class="lb">${tr('מחיקה')}</span></button>` : nothing}
+        ${d && d.can_delete ? html`<button type="button" class="pill danger" data-delete-charge aria-label=${tr('מחיקת הדרישה')} title=${tr('אפשר למחוק דרישה שאף אחד עוד לא שילם, דיווח או קיבל עליה פטור')} @click=${() => void this.deleteDemand()}><sw-icon name="trash" size="16"></sw-icon><span class="lb">${tr('מחיקה')}</span></button>` : nothing}
         ${manage ? html`<button type="button" class="pill primary" data-new-charge-open @click=${() => void this.openNew()}><sw-icon name="plus" size="16"></sw-icon><span class="lb">${tr('דרישה חדשה')}</span></button>` : nothing}
       </div>
       ${this.notice ? html`<div class="notice" role="status" data-notice>${this.notice}</div>` : nothing}
