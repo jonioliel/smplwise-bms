@@ -332,6 +332,7 @@ const LOCAL_CLOCKS: Record<string, number> = {
   'components/notify-center.ts': 1, // notifyStore.tick(): the "ago" clock (local recompute)
   'components/sw-camera-tile.ts': 1, // the 1 s still scheduler: stillDue() requests only when visible, in view and due
   'components/sw-demo-banner.ts': 1, // a 15 s clock
+  'components/support-window-mark.ts': 1, // SUPPORT-WINDOW-2670: the corner mark's 15 s clock - repaints the time left, hides at 0 (local, no request)
   'components/sw-live-player.ts': 1, // PLAYER-HA2612-2590: the 1 s countdown of the refreshing still's bar (stillLeft, local; the refresh itself polls)
   'components/sw-zoom-surface.ts': 1, // PLAYER-HA2612-2590: the mini-map redraw every 500 ms while zoomed (a canvas copy of the picture, no request)
   'components/sw-incoming-call.ts': 2, // the call clock; the door picture refresh (skips while hidden)

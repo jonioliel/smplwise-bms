@@ -31,6 +31,7 @@ test.describe('pixel: support window', () => {
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
   });
+  test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
   test('pixel-stable: the installer page, the state of the system', async ({ page }) => {
     await installer(page, inst({ live: true, diagnostics: true }));
@@ -40,10 +41,15 @@ test.describe('pixel: support window', () => {
   });
 
   test('pixel-stable: the installer page after the window closed', async ({ page }) => {
+    // reached the way the installer meets it: the page is open, the window ends, the next request says so (a closed window has no
+    // session left, so a reload shows the sign-in page instead - the real-backend walk covers that)
     const st = inst();
-    st.closed = true;
     await installer(page, st);
-    await expect(page.locator('arx-support [data-support-ended]')).toBeVisible({ timeout: 30_000 });
+    const p = page.locator('arx-support');
+    await expect(p.locator('[data-support-grid] .item').first()).toBeVisible({ timeout: 30_000 });
+    st.closed = true;
+    await p.locator('[data-support-check]').click();
+    await expect(p.locator('[data-support-ended]')).toBeVisible({ timeout: 30_000 });
     await compare(page, page, 'support-installer-closed', []);
   });
 

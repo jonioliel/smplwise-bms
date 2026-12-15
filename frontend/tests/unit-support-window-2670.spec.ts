@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { leftText, sup } from '../src/i18n/support-window';
 import { en } from '../src/i18n/lang/en/i18n/support-window';
 import { Countdown, supportLinkText } from '../src/api/support-window';
@@ -62,4 +63,17 @@ test('the countdown follows the steady clock, not the wall clock', () => {
   }
   c.set(0);
   expect(c.seconds).toBe(0);
+});
+
+test('the remote channel reads the personal language only after the sign-in, and the support page never does', () => {
+  const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  const code = (s: string) => s.replace(/^\s*\/\/.*$/gm, '');
+  // main.ts: the early read runs on the local channel only (on /arx/ it would be a refused request of the installer)
+  expect(code(src('main.ts'))).toMatch(/if \(REMOTE\) void import\('\.\/arx\/boot'\)\.then\(\(m\) => m\.bootRemote\(\)\);\s*else void syncUiLang\(\);/);
+  // boot.ts: the support page is mounted before the application's own start-up (and its language read) would run
+  const boot = code(src('arx/boot.ts'));
+  const start = boot.slice(boot.indexOf('async function startApp'), boot.indexOf('function showLogin'));
+  expect(start.indexOf('startSupport(')).toBeGreaterThan(-1);
+  expect(start.indexOf('startSupport(')).toBeLessThan(start.indexOf('syncUiLang()'));
+  expect(code(src('arx/arx-support.ts'))).not.toMatch(/me\/prefs|syncUiLang|getMyPrefs/);
 });

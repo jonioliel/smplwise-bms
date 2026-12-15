@@ -393,7 +393,7 @@ export class ArxSupport extends LitElement {
         <div class="who"><h1>${sup('pTitle')}${s ? html` · <bdi>${s.name}</bdi>` : nothing}</h1>
           ${s ? html`<span class="sub"><span class="left" data-support-left>${sup('left', { t: leftText(this.countdown.seconds) })}</span> · ${sup('until', { t: fmtWhen(s.ends_at) })}</span>` : nothing}</div>
         <div class="actions">
-          <sw-button variant="ghost" icon="globe" data-support-lang @click=${() => this.switchLang()}>${currentUiLang() === 'he' ? 'English' : 'עברית'}</sw-button>
+          <sw-button variant="ghost" icon="globe" data-support-lang @click=${() => this.switchLang()}>${currentUiLang() === 'he' ? 'English' : 'עברית'}</sw-button> <!-- i18n-keep: the other language's own name (as UI_LANG_NAMES in shell/sw-lang-prefs.ts) -->
           ${s?.diagnostics ? html`<sw-button icon="download" ?disabled=${this.busy} data-support-file @click=${() => this.diagnostics()}>${sup('pDiag')}</sw-button>` : nothing}
           <sw-button icon="refresh" ?disabled=${this.busy || !s} data-support-check @click=${() => this.check()}>${this.busy ? sup('pChecking') : sup('pCheck')}</sw-button>
           <sw-button variant="primary" icon="check" ?disabled=${this.busy || !s} data-support-finish @click=${() => void this.finish()}>${sup('pFinish')}</sw-button>

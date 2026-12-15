@@ -91,8 +91,12 @@ export async function installer(page: Page, st: Inst, o: { lang?: 'en'; hash?: s
   // the built client under the remote path, as the product serves it there
   await page.route('**/arx/**', async (route) => {
     const u = new URL(route.request().url());
-    const res = await route.fetch({ url: `${base.origin}${u.pathname.replace(/^\/arx/, '')}${u.search}` });
-    await route.fulfill({ response: res });
+    try {
+      const res = await route.fetch({ url: `${base.origin}${u.pathname.replace(/^\/arx/, '')}${u.search}` });
+      await route.fulfill({ response: res });
+    } catch (err) {
+      if (!page.isClosed()) throw err; // a file still on its way when the test ended and closed the page
+    }
   });
   await page.route('**/arx/api/v1/**', async (route) => {
     const req = route.request();

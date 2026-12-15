@@ -7,6 +7,9 @@ import { CARD, PAST, SUMMARY, TOKEN, inst, installer, manager, OWN, windowOf, ty
 //   C. the welcome link shows the user name and fills the sign-in page.
 //   npx playwright test tests/evidence-support-window-2670.spec.ts --workers=2        (pictures: the test's output folder)
 
+// a route handler still serving a file when a test ends must not fail it (Playwright: unrouteAll ignoreErrors)
+test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 /** A dialog's own body never scrolls in these sizes. */
 const dialogFits = (page: Page, sel: string) => expect.poll(() => page.locator(sel).evaluate((d) => {
@@ -37,7 +40,7 @@ test('the manager opens a window, sends the link, sees the time left and ends it
   expect(st.bodies).toEqual([{ name: 'אלקטרו שרותים', duration: '2h', live: true, diagnostics: false }]);
   await dialogFits(page, '[data-support-link]');
   await shot(page, 'link-once');
-  await page.locator('[data-support-link] sw-button').first().click();
+  await page.locator('[data-support-link] sw-button[slot="footer"]').first().click();
   await expect(page.locator('[data-support-link]')).toHaveCount(0);
 
   await expect(page.locator('[data-support-left]')).toContainText('1:5');
@@ -97,7 +100,7 @@ test('the installer gets the support page and nothing else of the product', asyn
 
   await p.locator('[data-support-item="k2"]').click();
   await expect(p.locator('[data-support-detail]')).toContainText('המקליט לא ענה');
-  await p.locator('[data-support-detail] sw-button').click();
+  await p.locator('[data-support-detail] sw-button[slot="footer"]').click();
 
   await p.locator('[data-support-tabs]').getByText('מצלמות').click();
   await expect(p.locator('[data-support-item="c1"]')).toBeVisible();
@@ -107,7 +110,7 @@ test('the installer gets the support page and nothing else of the product', asyn
   await shot(page, 'installer-cameras');
   await p.locator('[data-support-item="c1"]').click(); // no live picture was allowed: the card only opens its text
   await expect(p.locator('sw-live-player')).toHaveCount(0);
-  await p.locator('[data-support-detail] sw-button').click();
+  await p.locator('[data-support-detail] sw-button[slot="footer"]').click();
   expect(st.sockets).toEqual([]);
   expect(st.asked.filter((a) => !OWN.has(a) && !a.includes('brand'))).toEqual([]); // the page itself never asks for something it may not see
 });
@@ -125,7 +128,7 @@ test('the live picture when it was allowed, and the page says so when the window
   await shot(page, 'installer-live-en');
   expect(st.asked.filter((a) => !OWN.has(a) && !a.includes('brand'))).toEqual([]);
   st.closed = true; // the manager ended it
-  await p.locator('[data-support-watch] sw-button').click();
+  await p.locator('[data-support-watch] sw-button[slot="footer"]').click();
   await p.locator('[data-support-check]').click();
   await expect(p.locator('[data-support-ended]')).toBeVisible();
   await expect(p.locator('[data-support-grid]')).toHaveCount(0); // nothing of the system stays on the screen
