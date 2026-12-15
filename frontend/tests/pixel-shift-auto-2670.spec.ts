@@ -50,6 +50,10 @@ test.describe('pixel: the shift summary and the viewing report that send themsel
       await page.goto(url('/system/infra/insights', 'domus', scheme));
       const part = page.locator('viewing-delivery');
       await expect(part.locator('[data-viewing-state]')).toHaveText('פעילה');
+      // the part is taller than a phone: the window grows to hold it whole, so the phone's fixed top controls do not cover its first rows
+      const size = page.viewportSize()!;
+      const box = await part.boundingBox();
+      await page.setViewportSize({ width: size.width, height: Math.max(size.height, Math.ceil((box?.height ?? 0) + 400)) });
       await part.scrollIntoViewIfNeeded();
       await fonts(page);
       const file = `viewing-auto-part-${scheme}-${info.project.name === 'mobile' ? '390' : '1440'}.png`;
