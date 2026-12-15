@@ -18,10 +18,10 @@ export type Lang = 'he' | 'en';
 export type Platform = 'android' | 'ios' | 'other';
 
 /** The app's hand-off address (row ANDROID registers it): the scheme and the package of the residents' app. */
-export const APP_SCHEME = 'smplwise-resident';
+const APP_SCHEME = 'smplwise-resident';
 export const APP_PACKAGE = 'com.smplwise.resident';
 /** The gate's building link: 24 bytes as base64url (32 characters). */
-export const LINK_SHAPE = /^[A-Za-z0-9_-]{32}$/;
+const LINK_SHAPE = /^[A-Za-z0-9_-]{32}$/;
 
 export interface Offer {
   available: true;
@@ -82,7 +82,7 @@ const TEXT = {
   },
 } as const;
 
-export type TextKey = keyof (typeof TEXT)['he'];
+type TextKey = keyof (typeof TEXT)['he'];
 export const TEXT_KEYS = Object.keys(TEXT.he) as TextKey[];
 
 export function text(lang: Lang, key: TextKey, vars: Record<string, string | number> = {}): string {
@@ -155,7 +155,7 @@ export function sizeText(bytes: number, lang: Lang): string {
 
 // ---------------------------------------------------------------- the page
 
-export interface DownloadEnv {
+interface DownloadEnv {
   location: { origin: string; pathname: string; hash: string };
   navigator: { userAgent: string; maxTouchPoints?: number; language?: string };
   fetch: (input: string, init?: { headers?: Record<string, string>; credentials?: 'omit' }) => Promise<{ status: number; json(): Promise<unknown> }>;
@@ -168,7 +168,7 @@ export interface DownloadEnv {
 /** A file address lives 30 minutes on the gate and serves a few fetches (gate_download TICKET_TTL_S, FETCHES_PER_TICKET): the page asks
  * for a fresh offer well before that, when it comes back into view after that time, and a moment after each press (security review L5). */
 export const OFFER_REFRESH_MS = 20 * 60 * 1000;
-export const AFTER_PRESS_MS = 3000;
+const AFTER_PRESS_MS = 3000;
 
 export function offerStale(offeredAt: number, now: number): boolean {
   return now - offeredAt >= OFFER_REFRESH_MS;
@@ -272,7 +272,8 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
   }
   page.replaceChildren(say('loading'));
   const headers = { 'x-gate-building': link };
-  let face: { building?: string; organization?: string; lang?: string } | null = null;
+  type Face = { building?: string; organization?: string; lang?: string };
+  let face: Face | null = null;
   try {
     const r = await env.fetch(`${base}/api/building`, { headers, credentials: 'omit' });
     if (r.status === 404) {
@@ -280,7 +281,7 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
       return;
     }
     if (r.status !== 200) throw new Error('status');
-    face = (await r.json()) as typeof face;
+    face = (await r.json()) as Face;
   } catch {
     const again = el(doc, 'button', { class: 'btn secondary', type: 'button', 'data-retry': '' }, text(lang, 'retry'));
     again.addEventListener('click', () => void mountDownloadPage(host, env));

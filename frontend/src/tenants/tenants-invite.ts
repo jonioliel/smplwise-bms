@@ -31,9 +31,9 @@ import { tr } from '../i18n/msg/tenants-link';
 
 // ------------------------------------------------------------------------------------------------ calls
 
-export const buildingLink = (buildingId: string) => get<TenantLinkView>(path`tenants/buildings/${buildingId}/link`);
-export const replaceLink = (buildingId: string) => post<TenantLinkView>(path`tenants/buildings/${buildingId}/link/replace`);
-export const previewSend = (body: Record<string, unknown>) => post<TenantLinkPreview>('tenants/link/send/preview', body);
+const buildingLink = (buildingId: string) => get<TenantLinkView>(path`tenants/buildings/${buildingId}/link`);
+const replaceLink = (buildingId: string) => post<TenantLinkView>(path`tenants/buildings/${buildingId}/link/replace`);
+const previewSend = (body: Record<string, unknown>) => post<TenantLinkPreview>('tenants/link/send/preview', body);
 export const sendLink = (body: Record<string, unknown>) => post<TenantLinkSent>('tenants/link/send', body);
 
 const REASON_TEXT: Record<string, string> = {
