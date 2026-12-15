@@ -13,7 +13,8 @@ const NOW = Date.parse('2026-10-23T10:00:00Z');
 const at = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString();
 
 const SECS = ['summary', 'tickets', 'costs', 'energy', 'water', 'elevators', 'generator', 'temperature', 'doors', 'incidents', 'cameras', 'uptime', 'recording', 'waste'];
-const model = (o: { lang?: string; month?: string; omitted?: { section: string; reason: string }[]; empty?: boolean; recording?: Record<string, unknown>; uptime?: Record<string, unknown> } = {}) => {
+const model = (o: { lang?: string; month?: string; omitted?: { section: string; reason: string }[]; empty?: boolean; recording?: Record<string, unknown>; uptime?: Record<string, unknown>;
+  cameras?: Record<string, unknown> } = {}) => {
   const omitted = o.omitted ?? [{ section: 'elevators', reason: 'module_off' }, { section: 'cameras', reason: 'not_permitted' }];
   const off = new Set(omitted.map((x) => x.section));
   const data: Record<string, unknown> = {
@@ -44,6 +45,7 @@ const model = (o: { lang?: string; month?: string; omitted?: { section: string; 
     waste: { minutes: { empty_room: 1110, after_hours: 850 }, top: [{ key: 'a', kind: 'empty_room', name: 'מזגן', area: 'חדר ישיבות', floor: 'קומה 2', domain: 'climate', minutes: 165, segments: 1, longest_min: 165, first_at: at(900), last_at: at(735) }], anomalies: 1, anomaly_top: [{ key: 'n', kind: 'energy', name: 'מונה ראשי', night: '2026-10-20', from: at(3000), to: at(2600), kwh: 14.2, baseline_kwh: 8.1, ratio: 1.75, baseline_nights: 4 }] },
   };
   if (o.uptime) (data as Record<string, unknown>).uptime = o.uptime;
+  if (o.cameras) (data as Record<string, unknown>).cameras = o.cameras;
   if (o.recording) {
     const rec = data.recording as { totals: object; cameras: { gaps: number; events_days: number }[] };
     Object.assign(rec.totals, o.recording);
@@ -91,6 +93,8 @@ interface MockOpts { canEnable?: boolean; emailReady?: boolean; status?: Record<
   recording?: Record<string, unknown>;
   /** REPORT-UPTIME-2650: another availability section */
   uptime?: Record<string, unknown>;
+  /** REPORT-MORE-2670: another camera and recording health section */
+  cameras?: Record<string, unknown>;
   /** re-review M3: the build has the recording certificate; the caller may turn its switch on (reports.building) */
   cert?: boolean; canCert?: boolean }
 
@@ -197,7 +201,7 @@ async function install(page: Page, o: MockOpts = {}): Promise<Mock> {
       if (o.report === 'error') return err(route, 500, 'internal', 'שגיאה');
       if (o.report === 'slow') await new Promise((r) => setTimeout(r, 1500));
       const lang = u.searchParams.get('lang') ?? 'he';
-      return json(route, model({ lang, month: u.searchParams.get('month') ?? '2026-09', empty: o.report === 'empty', omitted: o.omitted, uptime: o.uptime, recording: o.recording }));
+      return json(route, model({ lang, month: u.searchParams.get('month') ?? '2026-09', empty: o.report === 'empty', omitted: o.omitted, uptime: o.uptime, recording: o.recording, cameras: o.cameras }));
     }
     if (p === 'reports/building.pdf') {
       if (o.pdf) return err(route, o.pdf, 'pdf_render_failed', 'לא ניתן להפיק את הדוח כרגע.');
@@ -504,6 +508,80 @@ test('REPORT-UPTIME-2650: the line of a month without an outage never stands bes
       else await expect(sec.locator('[data-uptime-full]')).toHaveText(whole);
     }
   }
+});
+
+// REPORT-MORE-2670: the server leaves out the cameras a deny takes away from the reader in the camera health and availability sections too
+// (tests/test_report_more_2670.py) and counts every total over the cameras shown; the preview says how many, never which, in the PDF's words
+const ROOM_FOR_UPTIME = ['energy', 'tickets', 'doors', 'temperature', 'elevators', 'generator', 'water', 'incidents'].map((section) => ({ section, reason: 'no_data' }));
+test('REPORT-MORE-2670: cameras not shown are said in the camera health and availability sections and on their figures', async ({ page }, info) => {
+  const uptime: Record<string, unknown> = { cameras: 2, full: 2, avg_pct: 100, outages: 0, down_min: 0, measured_from: null, lowest: [], recorders: [], wait_min: { camera: 2, recorder: 5 }, hidden: 1 };
+  const cameras = { events: 1, minutes: 60, top: [{ name: 'לובי', count: 1, minutes: 60 }], watched: 2, hidden: 1 };
+  await install(page, { omitted: ROOM_FOR_UPTIME, uptime, cameras });
+  await page.goto(url('/tickets/reports/building'));
+  const doc = page.locator('[data-report-doc]');
+  const up = doc.locator('[data-sec="uptime"]');
+  const cams = doc.locator('[data-sec="cameras"]');
+  const he = 'מצלמות שלא מוצגות כאן (אין הרשאה): 1. כל המספרים בסעיף הם של המצלמות המוצגות בלבד.';
+  await expect(up.locator('[data-hidden-note]')).toHaveText(he);
+  await expect(cams.locator('[data-hidden-note]')).toHaveText(he);
+  await expect(up.locator('[data-uptime-full]')).toHaveText('כל המצלמות המוצגות היו זמינות לאורך כל החודש.');
+  await expect(page.locator('[data-kpis] [data-kpi="uptime"]')).toContainText('מצלמות שלא מוצגות: 1');
+  await expect(page.locator('[data-kpis] [data-kpi="cameras"]')).toContainText('מצלמות שלא מוצגות: 1');
+  for (const sec of [up, cams]) {
+    await sec.scrollIntoViewIfNeeded();
+    expect(await sec.evaluate((s) => s.scrollWidth - s.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await up.screenshot({ path: info.outputPath('uptime-hidden-he.png') });
+  await page.locator('[data-lang="en"]').first().click();
+  await expect(doc).toHaveAttribute('data-lang', 'en');
+  const en = 'Cameras not shown here (no permission): 1. Every figure in this section is of the cameras shown only.';
+  await expect(up.locator('[data-hidden-note]')).toHaveText(en);
+  await expect(cams.locator('[data-hidden-note]')).toHaveText(en);
+  await expect(up.locator('[data-uptime-full]')).toHaveText('Every camera shown was available for the whole month.');
+  await expect(page.locator('[data-kpis] [data-kpi="uptime"]')).toContainText('cameras not shown: 1');
+  await up.screenshot({ path: info.outputPath('uptime-hidden-en.png') });
+});
+
+test('REPORT-MORE-2670: a reader without a deny reads both sections as before', async ({ page }) => {
+  const uptime: Record<string, unknown> = { cameras: 2, full: 2, avg_pct: 100, outages: 0, down_min: 0, measured_from: null, lowest: [], recorders: [], wait_min: { camera: 2, recorder: 5 }, hidden: 0 };
+  await install(page, { omitted: ROOM_FOR_UPTIME, uptime, cameras: { events: 1, minutes: 60, top: [{ name: 'לובי', count: 1, minutes: 60 }], watched: 2, hidden: 0 } });
+  await page.goto(url('/tickets/reports/building'));
+  const doc = page.locator('[data-report-doc]');
+  await expect(doc.locator('[data-sec="uptime"] [data-uptime-full]')).toHaveText('כל המצלמות והמקליטים היו זמינים לאורך כל החודש.');
+  await expect(doc.locator('[data-hidden-note]')).toHaveCount(0);
+  await expect(page.locator('[data-kpis] [data-kpi="uptime"]')).not.toContainText('מצלמות שלא מוצגות');
+});
+
+// REPORT-MORE-2670 (review F5): the days of the notes are the site's local days the server sends (01:30 in Israel is 22:30 UTC the day before);
+// (review R1-5): the first recorder's own alert can tell it sooner - the recorders' waiting time is a range, in the PDF's words
+test('REPORT-MORE-2670: the notes name the local day and the recorders\' waiting time as a range', async ({ page }) => {
+  const up = { name: 'מקליט ראשי', pct: 99.99, outages: 1, down_min: 3 };
+  const uptime: Record<string, unknown> = { cameras: 4, full: 4, avg_pct: 100, outages: 1, down_min: 0, lowest: [], recorders: [up],
+    measured_from: '2026-09-12T22:30:00Z', measured_from_day: '2026-09-13', wait_min: { camera: 2, recorder: 5, recorder_low: 2 },
+    spared: 1, upgrade_at: '2026-09-14T22:30:00Z', upgrade_day: '2026-09-15', hidden: 0 };
+  await install(page, { uptime });
+  const sec = page.locator('[data-report-doc] [data-sec="uptime"]');
+  const langs = [
+    ['he', 'נמדד מ־13.09.2026', 'לפני עדכון המערכת ב־15.09.2026,', '(כרגע 2 דק׳ למצלמה ו־2 עד 5 דק׳ למקליט)'],
+    ['en', 'Measured from 13.09.2026', 'Before the system update on 15.09.2026,', '(now 2 min for a camera and 2 to 5 min for a recorder)'],
+  ] as const;
+  for (const [lang, from, old, wait] of langs) {
+    await page.goto('about:blank');
+    await page.goto(url('/tickets/reports/building'));
+    if (lang === 'en') await page.locator('[data-lang="en"]').first().click();
+    await expect(page.locator('[data-report-doc]')).toHaveAttribute('data-lang', lang);
+    await expect(sec.locator('[data-measured="partial"]')).toHaveText(from);
+    await expect(sec.locator('[data-up-old]')).toContainText(old);
+    await expect(sec.locator('[data-up-note]')).toContainText(wait);
+  }
+  // a model stored by an older version (no local day, one number): the day of its UTC text, as before
+  delete uptime.measured_from_day;
+  delete uptime.upgrade_day;
+  uptime.wait_min = { camera: 2, recorder: 5 };
+  await page.goto('about:blank');
+  await page.goto(url('/tickets/reports/building'));
+  await expect(sec.locator('[data-measured="partial"]')).toHaveText('נמדד מ־12.09.2026');
+  await expect(sec.locator('[data-up-note]')).toContainText('ו־5 דק׳ למקליט');
 });
 
 test('REPORTS-FLAKES-2641: the recording proof is drawn and can be left out of the preview and the PDF', async ({ page }) => {

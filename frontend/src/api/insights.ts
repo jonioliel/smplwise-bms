@@ -240,11 +240,18 @@ interface ReportData {
     recorders: UptimeRow[];
     /** review 3: set = measured from then only (the notification history keeps no older outages) */
     measured_from?: string | null;
-    /** REPORT-UPTIME-2650: the minutes a break lasts before it is told, as set now (recorder null = the recorders' alerts are off) */
-    wait_min?: { camera: number; recorder: number | null };
+    /** REPORT-MORE-2670 (review F5): the site's local day of `measured_from` / `upgrade_at` (absent in a model of an older version) */
+    measured_from_day?: string | null;
+    /** REPORT-UPTIME-2650: the minutes a break lasts before it is told, as set now (recorder null = the recorders' alerts are off).
+     * REPORT-MORE-2670 (review R1-5): `recorder` is the longest wait of a recorder, `recorder_low` the shortest when it is shorter (the first
+     * recorder's own alert) */
+    wait_min?: { camera: number; recorder: number | null; recorder_low?: number };
     /** review R1-1: recorder rows of before the upgrade to 2.64.1 left out for the cameras this month, and that moment (null = not known) */
     spared?: number;
     upgrade_at?: string | null;
+    upgrade_day?: string | null;
+    /** REPORT-MORE-2670: cameras a deny takes away from this reader - not listed; every total is over the cameras listed */
+    hidden?: number;
   };
   /** RECORDING-PROOF-2640: the month's nightly recording proof (recording_proof.month_summary): finished nights only */
   recording?: {
@@ -281,7 +288,9 @@ interface ReportData {
     history_from?: string | null;
     has_history?: boolean;
   };
-  cameras?: { events: number; minutes: number; top: { name: string | null; count: number; minutes: number }[]; watched?: number };
+  cameras?: { events: number; minutes: number; top: { name: string | null; count: number; minutes: number }[]; watched?: number;
+    /** REPORT-MORE-2670: cameras a deny takes away from this reader - their faults are not listed or counted */
+    hidden?: number };
   waste?: {
     minutes: { empty_room: number; after_hours: number };
     top: WasteItem[];
