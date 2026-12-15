@@ -17,6 +17,8 @@ import '../components/sw-dialog';
 import '../components/sw-icon';
 import '../components/sw-pager';
 import '../components/sw-segmented';
+import '../components/sw-dropdown';
+import type { DropdownItem } from '../components/sw-dropdown';
 import { confirmDialog } from '../components/confirm-dialog';
 import { copyText } from '../components/architect-request';
 import { ApiError, describeError, get, path, post } from '../api/client';
@@ -64,7 +66,7 @@ const sheetCss = `
   html.tl-printing body > *:not(.tl-print-sheet) { display: none !important; }
   html.tl-printing .tl-print-sheet { display: flex !important; }
 }
-.tl-print-sheet { display: none; flex-direction: column; align-items: center; gap: 8mm; padding: 18mm 14mm; font-family: system-ui, Arial, sans-serif; color: #000; text-align: center; }
+.tl-print-sheet { display: none; flex-direction: column; align-items: center; gap: 8mm; padding: 18mm 14mm; font-family: system-ui, Arial, sans-serif; color: black; text-align: center; }
 .tl-print-sheet h1 { font-size: 26pt; margin: 0; }
 .tl-print-sheet .tl-sub { font-size: 15pt; margin: 0; }
 .tl-print-sheet svg { inline-size: 80mm; block-size: 80mm; }
@@ -104,10 +106,10 @@ export function printSheet(name: string, url: string, doc: Document = document):
   const bg = doc.createElementNS(NS, 'rect');
   bg.setAttribute('width', String(q.size));
   bg.setAttribute('height', String(q.size));
-  bg.setAttribute('fill', '#fff');
+  bg.setAttribute('fill', 'white');
   const p = doc.createElementNS(NS, 'path');
   p.setAttribute('d', q.d);
-  p.setAttribute('fill', '#000');
+  p.setAttribute('fill', 'black');
   code.append(bg, p);
   const steps = doc.createElement('ol');
   for (const s of [
@@ -137,34 +139,39 @@ export function printSheet(name: string, url: string, doc: Document = document):
 
 const inviteCss = css`
   :host { display: contents; }
-  .ivx { display: flex; flex-direction: column; gap: var(--sw-space-3); min-inline-size: 0; }
-  .row { display: flex; align-items: center; gap: var(--sw-space-2); flex-wrap: wrap; min-inline-size: 0; }
-  .link { display: grid; grid-template-columns: auto 1fr; gap: var(--sw-space-3); align-items: center; }
-  .qr { inline-size: 132px; block-size: 132px; border-radius: var(--sw-radius-sm); background: #fff; padding: 4px; box-sizing: border-box; }
-  .url { font-family: var(--sw-font-mono, ui-monospace, monospace); font-size: var(--sw-fs-xs); direction: ltr; unicode-bidi: isolate; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sw-text-muted); min-inline-size: 0; }
-  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sw-space-2); }
-  .fact { background: var(--sw-surface-2); border-radius: var(--sw-radius-sm); padding: var(--sw-space-2); text-align: center; }
+  .ivx { display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; }
+  .row { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; min-inline-size: 0; }
+  .link { display: grid; grid-template-columns: auto 1fr; gap: var(--sw-s-3); align-items: center; }
+  .qr { inline-size: 8.25rem; block-size: 8.25rem; border-radius: var(--sw-r-md); background: white; padding: var(--sw-s-1); box-sizing: border-box; }
+  .url { font-family: var(--sw-font-mono, ui-monospace, monospace); font-size: var(--sw-fs-xs); direction: ltr; unicode-bidi: isolate; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sw-text-2); min-inline-size: 0; }
+  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sw-s-2); }
+  .fact { background: var(--sw-surface-2); border-radius: var(--sw-r-md); padding: var(--sw-s-2); text-align: center; }
   .fact b { display: block; font-size: var(--sw-fs-lg); }
-  .fact small { color: var(--sw-text-muted); }
+  .fact small { color: var(--sw-text-2); }
   .rel { font-size: var(--sw-fs-sm); }
-  .rel .sha { font-family: var(--sw-font-mono, ui-monospace, monospace); font-size: var(--sw-fs-xs); direction: ltr; unicode-bidi: isolate; color: var(--sw-text-muted); user-select: all; }
+  .rel .sha { font-family: var(--sw-font-mono, ui-monospace, monospace); font-size: var(--sw-fs-xs); direction: ltr; unicode-bidi: isolate; color: var(--sw-text-2); user-select: all; }
   .warn { color: var(--sw-warning-text); }
   .err { color: var(--sw-danger-text); }
-  .groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sw-space-2); }
-  .grp { border: 1px solid var(--sw-border); border-radius: var(--sw-radius-sm); padding: var(--sw-space-2); display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; }
-  .grp h4 { margin: 0; font-size: var(--sw-fs-sm); display: flex; justify-content: space-between; gap: var(--sw-space-2); }
+  .groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sw-s-2); }
+  .grp { border: thin solid var(--sw-border); border-radius: var(--sw-r-md); padding: var(--sw-s-2); display: flex; flex-direction: column; gap: var(--sw-s-1); min-inline-size: 0; }
+  .grp h4 { margin: 0; font-size: var(--sw-fs-sm); display: flex; justify-content: space-between; gap: var(--sw-s-2); }
   .grp ul { margin: 0; padding: 0; list-style: none; font-size: var(--sw-fs-xs); }
   .grp li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .grp .why { color: var(--sw-text-muted); font-size: var(--sw-fs-xs); }
-  .pg { display: flex; align-items: center; gap: 4px; font-size: var(--sw-fs-xs); }
+  .grp .why { color: var(--sw-text-2); font-size: var(--sw-fs-xs); }
+  .pg { display: flex; align-items: center; gap: var(--sw-s-1); font-size: var(--sw-fs-xs); }
   .sp { flex: 1; }
-  @media (max-width: 720px) {
+  @media (max-width: 56.1875em) {
+    [data-invite-open] .lb { display: none; }
+  }
+  @media (max-width: 45em) {
     .groups, .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .link { grid-template-columns: 1fr; justify-items: center; }
   }
 `;
 
 const GROUP_PER = 5;
+const GROUP_PER_PHONE = 3;
+const perGroup = () => (typeof matchMedia === 'function' && matchMedia('(max-width: 45em)').matches ? GROUP_PER_PHONE : GROUP_PER);
 
 abstract class InviteBase extends LitElement {
   @state() protected preview: TenantLinkPreview | null = null;
@@ -224,7 +231,7 @@ abstract class InviteBase extends LitElement {
   }
 
   private names(key: string, people: readonly PreviewPerson[]) {
-    const pg = pageOf(people, this.pages[key] ?? 1, GROUP_PER);
+    const pg = pageOf(people, this.pages[key] ?? 1, perGroup());
     return html`<ul>${pg.items.map((x) => html`<li title=${`${x.name} · ${x.unit}`}>${x.name} · ${x.unit}</li>`)}</ul>
       ${pg.pages > 1 ? html`<div class="pg"><sw-pager .page=${pg.page} .pages=${pg.pages}
           @page-change=${(e: CustomEvent<{ page: number }>) => (this.pages = { ...this.pages, [key]: e.detail.page })}></sw-pager></div>` : nothing}`;
@@ -240,7 +247,8 @@ abstract class InviteBase extends LitElement {
         <div class="grp" data-group="again"><h4>${tr('קיבלו ולא התקינו')}<span class="num">${read.again}</span></h4>
           <span class="why">${tr('יקבלו אותו שוב')}</span>${this.names('again', p.again)}</div>
         <div class="grp" data-group="cannot"><h4>${tr('לא יכולים לקבל')}<span class="num">${read.cannot}</span></h4>
-          ${read.reasons.map((r) => html`<span class="why" data-reason=${r.reason}>${tr(REASON_TEXT[r.reason] ?? r.reason)} (${r.n})</span>${this.names(`c:${r.reason}`, r.people)}`)}</div>
+          ${read.reasons.map((r) => html`<span class="why" data-reason=${r.reason}>${tr(REASON_TEXT[r.reason] ?? r.reason)} (${r.n})</span>`)}
+          ${this.names('cannot', read.reasons.flatMap((r) => r.people))}</div>
       </div>
       ${read.paired ? html`<p class="rel" data-paired>${tr('{n} כבר מחוברים לאפליקציה ולא יקבלו את הקישור.', { n: read.paired })}</p>` : nothing}
       ${p.blockers.map((b) => html`<p class="warn" role="alert" data-blocker=${b}>${tr(BLOCKER_TEXT[b] ?? b)}</p>`)}
@@ -263,6 +271,7 @@ export class TenantsInviteKey extends InviteBase {
   @state() private scope: AudienceScope = 'building';
   @state() private floorId = '';
   @state() private pickedUnit = '';
+  @state() private tab: 'link' | 'send' = 'link';
 
   static styles = [residentsCss, inviteCss];
 
@@ -280,6 +289,7 @@ export class TenantsInviteKey extends InviteBase {
     this.pickedUnit = this.unitId || '';
     this.floorId = floors.find((f) => f.units.some((u) => u.id === this.unitId))?.id ?? floors[0]?.id ?? '';
     this.scope = 'building';
+    this.tab = 'link';
     try {
       this.view = await buildingLink(this.buildingId);
     } catch (e) {
@@ -314,7 +324,7 @@ export class TenantsInviteKey extends InviteBase {
 
   private qr(url: string) {
     const q = qrPath(url);
-    return html`<svg class="qr" viewBox="0 0 ${q.size} ${q.size}" shape-rendering="crispEdges" role="img" aria-label=${tr('קוד QR של הקישור')} data-invite-qr>${svg`<path d=${q.d} fill="#000"></path>`}</svg>`;
+    return html`<svg class="qr" viewBox="0 0 ${q.size} ${q.size}" shape-rendering="crispEdges" role="img" aria-label=${tr('קוד QR של הקישור')} data-invite-qr>${svg`<path d=${q.d} fill="black"></path>`}</svg>`;
   }
 
   private body() {
@@ -324,7 +334,12 @@ export class TenantsInviteKey extends InviteBase {
     const r = v.release;
     const floors = floorsTopDown(this.structure);
     const units = floors.find((f) => f.id === this.floorId)?.units ?? [];
-    return html`<div class="ivx" data-invite-dialog>
+    const tabs = html`<sw-segmented size="sm" block label=${tr('הקישור לאפליקציית הדיירים')} data-invite-tabs .value=${this.tab}
+      .options=${[{ value: 'link', label: tr('הקישור') }, { value: 'send', label: tr('שליחה לדיירים') }]}
+      @change=${(e: CustomEvent<{ value: string }>) => (this.tab = e.detail.value as 'link' | 'send')}></sw-segmented>`;
+    return html`<div class="ivx" data-invite-dialog data-tab=${this.tab}>
+      ${tabs}
+      ${this.tab === 'link' ? html`
       ${v.url
         ? html`<div class="link">${this.qr(v.url)}<div class="ivx">
             <span class="url" data-invite-url title=${v.url}>${v.url}</span>
@@ -349,21 +364,23 @@ export class TenantsInviteKey extends InviteBase {
           : html`<span class="warn">${tr('אנדרואיד: האפליקציה לא מוצעת כרגע להורדה.')} ${tr(PROBLEM_TEXT[r.problem ?? ''] ?? '')}</span>
               <span class="muted">${tr('באייפון ובמחשב הקישור עובד בדפדפן גם בלי החבילה.')}</span>`}
       </div>
+      ` : html`
       <div class="row">
         <sw-segmented size="sm" label=${tr('למי לשלוח')} data-invite-scope .value=${this.scope}
           .options=${[{ value: 'building', label: tr('כל הבניין') }, { value: 'floor', label: tr('קומה') }, { value: 'unit', label: tr('דירה') }]}
           @change=${(e: CustomEvent<{ value: string }>) => { this.scope = e.detail.value as AudienceScope; this.preview = null; }}></sw-segmented>
-        ${this.scope !== 'building' ? html`<select class="pill" aria-label=${tr('קומה')} data-invite-floor .value=${this.floorId}
-            @change=${(e: Event) => { this.floorId = (e.target as HTMLSelectElement).value; this.pickedUnit = ''; this.preview = null; }}>
-            ${floors.map((f) => html`<option value=${f.id} ?selected=${f.id === this.floorId}>${f.name}</option>`)}</select>` : nothing}
-        ${this.scope === 'unit' ? html`<select class="pill" aria-label=${tr('דירה')} data-invite-unit .value=${this.pickedUnit}
-            @change=${(e: Event) => { this.pickedUnit = (e.target as HTMLSelectElement).value; this.preview = null; }}>
-            <option value="">${tr('בחרו דירה')}</option>${units.map((u) => html`<option value=${u.id} ?selected=${u.id === this.pickedUnit}>${u.label}</option>`)}</select>` : nothing}
+        ${this.scope !== 'building' ? html`<sw-dropdown dd-size="sm" label=${tr('קומה')} data-invite-floor .value=${this.floorId}
+            .items=${floors.map((f): DropdownItem => ({ id: f.id, label: f.name }))}
+            @change=${(e: CustomEvent<{ id: string }>) => { this.floorId = e.detail.id; this.pickedUnit = ''; this.preview = null; }}></sw-dropdown>` : nothing}
+        ${this.scope === 'unit' ? html`<sw-dropdown dd-size="sm" label=${tr('דירה')} placeholder=${tr('בחרו דירה')} data-invite-unit .value=${this.pickedUnit}
+            .items=${units.map((u): DropdownItem => ({ id: u.id, label: u.label }))}
+            @change=${(e: CustomEvent<{ id: string }>) => { this.pickedUnit = e.detail.id; this.preview = null; }}></sw-dropdown>` : nothing}
         <span class="sp"></span>
         <button type="button" class="pill" data-invite-check ?disabled=${this.busy || (this.scope === 'unit' && !this.pickedUnit)} @click=${() => void this.loadPreview()}>
           <sw-icon name="users" size="15"></sw-icon>${tr('מי יקבל?')}</button>
       </div>
       ${this.previewView()}
+      `}
       ${this.previewError ? html`<p class="err" role="alert" data-invite-error>${this.previewError}</p>` : nothing}
       ${this.error && this.view ? html`<p class="err" role="alert">${this.error}</p>` : nothing}
       ${this.done ? html`<p class="rel" role="status" data-invite-done>${this.done}</p>` : nothing}
@@ -371,7 +388,7 @@ export class TenantsInviteKey extends InviteBase {
   }
 
   render() {
-    return html`<button type="button" class="pill" data-invite-open ?disabled=${!this.buildingId} @click=${() => void this.show()}>
+    return html`<button type="button" class="pill" data-invite-open aria-label=${tr('קישור לאפליקציה')} title=${tr('קישור לאפליקציה')} ?disabled=${!this.buildingId} @click=${() => void this.show()}>
         <sw-icon name="link" size="16"></sw-icon><span class="lb">${tr('קישור לאפליקציה')}</span></button>
       <sw-dialog .open=${this.open} wide heading=${tr('הקישור לאפליקציית הדיירים')} subheading=${this.view?.building.name ?? ''}
         @close=${() => (this.open = false)}>${this.open ? this.body() : nothing}</sw-dialog>`;

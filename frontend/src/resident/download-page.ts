@@ -163,18 +163,19 @@ export interface DownloadEnv {
   root?: HTMLElement;
 }
 
+// Named colours only: this page belongs to the residents' bundle (no operator design tokens there); row PAGE may restyle it.
 const CSS = `
-.dl{box-sizing:border-box;max-inline-size:34rem;margin:0 auto;padding:1.25rem 1rem 2rem;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#1d232b;display:flex;flex-direction:column;gap:.9rem;line-height:1.45}
-.dl h1{font-size:1.45rem;margin:0}.dl .org{color:#5b6573;font-size:.95rem;margin:0}
-.dl .btn{display:block;text-align:center;text-decoration:none;border-radius:.8rem;padding:1rem;font-size:1.15rem;font-weight:700;border:0;cursor:pointer;background:#1f6feb;color:#fff;min-block-size:3.25rem}
-.dl .btn.secondary{background:#eef2f7;color:#1d232b;font-weight:600;font-size:1rem}
-.dl .meta{color:#5b6573;font-size:.9rem;margin:0}
-.dl .sha{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.78rem;direction:ltr;unicode-bidi:isolate;word-break:break-all;color:#3b4552;margin:0}
+.dl{box-sizing:border-box;max-inline-size:34rem;margin:0 auto;padding:1.25rem 1rem 2rem;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:black;display:flex;flex-direction:column;gap:.9rem;line-height:1.45}
+.dl h1{font-size:1.45rem;margin:0}.dl .org{color:dimgray;font-size:.95rem;margin:0}
+.dl .btn{display:block;text-align:center;text-decoration:none;border-radius:.8rem;padding:1rem;font-size:1.15rem;font-weight:700;border:0;cursor:pointer;background:royalblue;color:white;min-block-size:3.25rem}
+.dl .btn.secondary{background:aliceblue;color:black;font-weight:600;font-size:1rem}
+.dl .meta{color:dimgray;font-size:.9rem;margin:0}
+.dl .sha{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.78rem;direction:ltr;unicode-bidi:isolate;word-break:break-all;color:dimgray;margin:0}
 .dl ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:.6rem}
-.dl li{display:grid;grid-template-columns:2rem 1fr;gap:.6rem;align-items:start;background:#f6f8fb;border-radius:.7rem;padding:.7rem}
-.dl li b{display:grid;place-items:center;inline-size:2rem;block-size:2rem;border-radius:50%;background:#1f6feb;color:#fff;font-size:1rem}
-.dl .note{background:#fff7e6;border:1px solid #f0d9a8;border-radius:.7rem;padding:.7rem;font-size:.92rem;margin:0}
-.dl .err{color:#b42318;margin:0}
+.dl li{display:grid;grid-template-columns:2rem 1fr;gap:.6rem;align-items:start;background:ghostwhite;border-radius:.7rem;padding:.7rem}
+.dl li b{display:grid;place-items:center;inline-size:2rem;block-size:2rem;border-radius:50%;background:royalblue;color:white;font-size:1rem}
+.dl .note{background:oldlace;border:thin solid wheat;border-radius:.7rem;padding:.7rem;font-size:.92rem;margin:0}
+.dl .err{color:firebrick;margin:0}
 .dl h2{font-size:1.05rem;margin:.3rem 0 0}
 `;
 

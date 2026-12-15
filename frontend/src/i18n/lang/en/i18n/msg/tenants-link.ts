@@ -4,6 +4,8 @@
 
 export const en = {
   'קישור לאפליקציה': 'Link to the app',
+  'הקישור': 'The link',
+  'שליחה לדיירים': 'Send to residents',
   'הקישור לאפליקציית הדיירים': "The residents' app link",
   'טוען…': 'Loading…',
   'העתקה': 'Copy',

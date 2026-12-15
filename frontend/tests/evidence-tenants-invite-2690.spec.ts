@@ -170,15 +170,17 @@ test.describe('TENANTS-LINK-2690 the residents app link', () => {
     const k = key(page);
     await k.locator('[data-invite-open]').click();
     const d = k.locator('[data-invite-dialog]');
+    await d.locator('[data-invite-tabs]').getByText('שליחה לדיירים').click();
     await d.locator('[data-invite-scope]').getByText('קומה').click();
-    await d.locator('[data-invite-floor]').selectOption('f2');
+    await d.locator('[data-invite-floor] [data-dropdown-chip]').click();
+    await d.locator('[data-invite-floor] [role="option"][data-id="f2"]').click();
     await d.locator('[data-invite-check]').click();
     await expect(d.locator('[data-group="gets"] h4')).toContainText('7');
     await expect(d.locator('[data-group="again"] h4')).toContainText('2');
     await expect(d.locator('[data-group="cannot"] h4')).toContainText('3');
     await expect(d.locator('[data-group="cannot"] [data-reason]').first()).toHaveAttribute('data-reason', 'no_phone');
     await expect(d.locator('[data-paired]')).toContainText('5');
-    await expect(d.locator('[data-group="gets"] li')).toHaveCount(5); // paged inside the dialog
+    await expect(d.locator('[data-group="gets"] li')).toHaveCount(isPhone(page) ? 3 : 5); // paged inside the dialog
     expect(calls.previews.at(-1)).toEqual({ building_id: 'b1', floor_ids: ['f2'], again: true });
     await dialogFits(page);
     await page.screenshot({ path: info.outputPath('invite-preview.png') });
@@ -195,6 +197,7 @@ test.describe('TENANTS-LINK-2690 the residents app link', () => {
     const k = key(page);
     await k.locator('[data-invite-open]').click();
     const d = k.locator('[data-invite-dialog]');
+    await d.locator('[data-invite-tabs]').getByText('שליחה לדיירים').click();
     await d.locator('[data-invite-check]').click();
     await d.locator('[data-invite-send]').click();
     await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
@@ -212,6 +215,7 @@ test.describe('TENANTS-LINK-2690 the residents app link', () => {
     await expect(d.locator('[data-invite-no-address]')).toBeVisible();
     await expect(d.locator('[data-invite-url]')).toHaveCount(0);
     await expect(d.locator('[data-invite-release="debug_signed"]')).toContainText('מפתח פיתוח');
+    await d.locator('[data-invite-tabs]').getByText('שליחה לדיירים').click();
     await d.locator('[data-invite-check]').click();
     await expect(d.locator('[data-blocker="no_address"]')).toBeVisible();
     await expect(d.locator('[data-invite-send]')).toBeDisabled();
