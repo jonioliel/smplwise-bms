@@ -1,16 +1,16 @@
-# CLEAN-TEXT-2660 - two small text-safety fixes (browser family words, log export secrets)
+# CLEAN-TEXT-2660 - small text-safety fixes (browser family words, whole secrets out of logs and stored text)
 
 ## State and next step
 
 | | |
 |---|---|
 | Branch | `pilot/CLEAN-TEXT-2660`, from the tag `v2.64.1` (`dbd901388`). For the 2.66 hardening train, never `release/*` |
-| Stage | **done**: both fixes, each with tests that failed first on the `v2.64.1` code (the tests alone: `133462bb4`; the fix in the next commit; section 4) |
-| Lanes | PC only: 506 cases in 13 files (the new file with its 64 included) passed, 0 failed (section 4). Runner lanes NOT_RUN |
+| Stage | **done**: both fixes, each with tests that failed first on the `v2.64.1` code (the tests alone: `133462bb4`; the fix: `cbe7fcc3e`), and the follow-up the lead asked for 15.12 (section 2a: the same URL rule in the other scrubbers; tests alone `672cedd91`, the fix in the next commit; section 4) |
+| Lanes | PC only, 0 failed: first part 506 cases in 13 files; follow-up 379 cases in 12 files (section 4). Runner lanes NOT_RUN |
 | Registry | `management/tasks.json` and `management/test_catalog.json` are not edited here; the lead adds the lines from the row report |
 | Next step | the lead merges the branch into the 2.66 train; merge notes in section 5 |
 
-Found by internal reviews; two independent low-severity items.
+Found by internal reviews; two independent low-severity items, plus the same URL rule in three more modules (section 2a).
 
 ## 1. The browser family of a User-Agent
 
@@ -53,9 +53,31 @@ an open after count as two devices once). Nothing is migrated; the key is a keye
 
 Known limits (not changed; a different flaw, noted for a later look): a password with a space or a `/` inside a URL, and a bare
 (unquoted) value holding `,` `;` `&` `}` or `]`, are still cut at that character - the same characters also end a value in an ordinary
-line, so removing more would remove ordinary text. Other modules have their own URL user-part patterns with the first-`@` stop
-(`services/exports.py`, `services/go2rtc.py`, `services/recorders/frigate_http.py`); they are outside this row's files and are listed
-for the lead, not changed.
+line, so removing more would remove ordinary text.
+
+## 2a. The same URL user-part rule everywhere (follow-up, lead 15.12)
+
+Three more places took a URL's user part out of a text with the same first-`@` stop. They now all use ONE rule,
+`services/redact.url_userinfo_re(stop, pair=)` (in the module that already holds the shared redaction helpers): the user part runs to
+the LAST `@` before the path (`/`) or a white space; `stop` adds the characters that end a URL in that caller's text, kept exactly as
+each caller had them; `pair=True` keeps the "a bare user without a password stays" behaviour where it was. The pattern has no nested
+repetition (linear per match).
+
+| Where | Used for | Before | Now |
+|---|---|---|---|
+| `services/redact.url_userinfo` (= `go2rtc.redact_url`, inside `go2rtc.redact_source`) | the media streams listing and the stream log lines | `rtsp://a:b@c@h` -> `rtsp://***@c@h`; a user holding an `@`, or an empty user, not matched | `rtsp://***@h`; a bare user (also one holding an `@`) still left as it is |
+| `services/recorders/frigate_http.URL_USERINFO` (`scrub_text`, `scrub`) | Frigate replies before they leave the adapter | the password tail after its first `@` stayed | the whole user part goes; a quote still ends a URL |
+| `services/exports._CRED_URL` (`scrub_credentials`, at every worker start) | stored export requests written before an earlier fix | `rtsp://ss@host` was left in the stored row | `rtsp://host`; idempotent |
+| `services/log_export` `url_credentials` | the redacted log export (section 2) | - | now built from the same rule; the pattern is unchanged |
+
+`tests/test_redact_table.py` pinned the old early stop (`rtsp://a:b@c@h/1` -> `rtsp://***@c@h/1`, "pinned as is"); that row now
+expects `rtsp://***@h/1`, and three rows are added (a user holding an `@`, an empty user, a bare user holding an `@` left as it is).
+
+Not changed on purpose: `services/go2rtc._USERINFO_RE`. It is not a redaction: `compare_source` uses it to decide whether a stream's
+source must be written to go2rtc again, and the lead's limit for this row is redaction for logs and display only - nothing about what
+is sent to go2rtc or when. Effect of leaving it: for a source written with a raw `@` inside its password (`go2rtc.rtsp_url` and the
+camera-discovery builder percent-encode; so only a camera address typed in by hand, and only for a source go2rtc reports without a host), the comparison may still see a difference and rewrite that stream at a sync. Recommended
+as its own small row with a write-decision test, if wanted.
 
 ## 3. Files
 
@@ -63,7 +85,11 @@ for the lead, not changed.
   `agent_family` built on them.
 - `smplwise_vms/backend/smplwise/services/tickets/links.py` - `ua_family` answers `agent_word`.
 - `smplwise_vms/backend/smplwise/services/log_export.py` - `url_credentials` and `secret_value` (shared `_SECRET_VALUE`).
-- `smplwise_vms/backend/tests/test_clean_text_2660.py` - new, 64 cases.
+- `smplwise_vms/backend/smplwise/services/redact.py` - `url_userinfo_re`; `url_userinfo` built on it (follow-up).
+- `smplwise_vms/backend/smplwise/services/recorders/frigate_http.py`, `smplwise_vms/backend/smplwise/services/exports.py` - their
+  user-part patterns built from `url_userinfo_re` (follow-up).
+- `smplwise_vms/backend/tests/test_clean_text_2660.py` - new, 64 cases, then 81 with the follow-up's section 3 (17 more).
+- `smplwise_vms/backend/tests/test_redact_table.py` - the pinned early-stop row corrected, three rows added (follow-up).
 - No frontend file, no migration, no wire or API change.
 
 ## 4. Tests (PC, `C:\cloude\smplwisebms\.venv` Python 3.12, multi-file runs through `run_heavy.sh`)
@@ -86,6 +112,18 @@ After the fix:
 | batch 2: `test_remote_hardening.py test_local_identity.py test_mfa_tokens_2490.py test_notify_sources.py` | 140 passed, 0 failed |
 | batch 3: `test_tickets_s4_public.py test_tickets_s7_codes.py test_tickets_staff_links.py test_tickets_rfq_public.py` | 111 passed, 0 failed |
 
+Follow-up (section 2a). Red first: the new section 3 of `test_clean_text_2660.py` and the four changed or added rows of
+`test_redact_table.py`, committed alone as `672cedd91` and run on the code before the fix (the first part already in): the two files
+**15 failed, 167 passed**. The 15: 4 shared-helper cases and the media listing (the password tail after its first `@`, a user holding
+an `@`, an empty user), 2 Frigate scrub cases, the stored-export scrub (1 row changed instead of 3, `rtsp://ss-tail@...` left), the
+one-rule check (the helper did not exist), and 3 table rows x 2 (the owner alias and the shared function). The guards that passed on
+both sides: a bare user left as it is (also before a port and holding an `@`), a `@` in the path, quotes ending a URL in JSON text.
+
+| Run (after the follow-up fix) | Result |
+|---|---|
+| batch A: `test_clean_text_2660.py test_redact_table.py test_log_export_t033.py test_provision_export_credentials.py test_frigate_adapter.py test_media.py` | 265 passed, 0 failed |
+| batch B: `test_go2rtc_owned_streams.py test_go2rtc_stream_sync_2436.py test_exports.py test_exports_housekeeping_2440.py test_frigate_perm_restream.py test_live_logs_2610.py` | 114 passed, 0 failed |
+
 NOT_RUN: the runner lanes (lint with ruff - not installed in the PC venv; the whole backend suite; the release gate). No frontend file
 changed, so no tsc, unit spec or pixel run applies.
 
@@ -97,4 +135,7 @@ changed, so no tsc, unit spec or pixel run applies.
   `AGENT_BROWSERS` / `AGENT_SYSTEMS` / `AGENT_OTHER`) so the word list lives in one place. Its only `links.py` change
   (`TOKEN_DOMAINS`) is in another part of the file: no textual conflict.
 - `pilot/TEXTS-FLAKES-2660` changes `log_export.py` (an import and the `recommendations` text): other lines than this row's; no textual
-  conflict expected.
+  conflict expected. It also adds an import to `exports.py` a few lines above this row's import (unchanged lines between them), and
+  five rows (ALARM-PROCEDURE, MONTHLY-REPORT-EMAIL, RECORDING-CERT, SELF-HEAL, TEXTS-FLAKES) change one `exports.py` line near 915,
+  far from `_CRED_URL`: no textual conflict expected.
+- No other open 2.65-2.68 row branch touches `redact.py`, `recorders/frigate_http.py` or `tests/test_redact_table.py`.

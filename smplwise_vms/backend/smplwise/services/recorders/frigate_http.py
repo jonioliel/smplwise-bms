@@ -33,6 +33,7 @@ import httpx
 from ...config import Settings
 from ...errors import ApiError
 from .. import nvr
+from ..redact import url_userinfo_re
 from ...test_reset import register_reset
 
 VENDOR = "frigate"
@@ -154,7 +155,8 @@ _LOCK = threading.Lock()
 _LOGIN_LOCKS: dict[str, threading.Lock] = {}
 _monotonic = time.monotonic
 
-URL_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^/@\s\"']+@")
+# CLEAN-TEXT-2660: the user part to the LAST "@" before the path (redact.url_userinfo_re); a quote ends a URL in JSON text
+URL_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)" + url_userinfo_re("\"'"))
 SECRET_KEY = re.compile(r"(?i)(pass(word)?|secret|token|api_?key|auth|credential|user(name)?)$")
 
 

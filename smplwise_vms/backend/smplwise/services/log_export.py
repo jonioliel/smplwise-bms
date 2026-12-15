@@ -28,6 +28,7 @@ from typing import Any
 
 from .. import __version__, correlation_id
 from ..test_reset import register_reset
+from .redact import url_userinfo_re
 
 FORMAT = "arx.logs/1"
 MAX_RECORDS = 2000
@@ -69,8 +70,8 @@ RULES: tuple[tuple[str, re.Pattern[str], Replacement], ...] = (
     # an embedded image (a frame or a snapshot as a data URL): the whole payload
     ("image", re.compile(r"data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+", re.I), "<image>"),
     # credentials inside a URL: rtsp://user:pass@host, http://user@host. The user part runs to the LAST "@" before the path (a "/"),
-    # a space or a quote: a password or a user name may itself hold an "@" (CLEAN-TEXT-2660); the host after it stays.
-    ("url_credentials", re.compile(r"\b([a-z][a-z0-9+.-]*://)[^/\s'\"<>]+@", re.I), r"\1<credentials>@"),
+    # a space, a quote or an angle bracket (redact.url_userinfo_re, CLEAN-TEXT-2660); the host after it stays.
+    ("url_credentials", re.compile(r"\b([a-z][a-z0-9+.-]*://)" + url_userinfo_re("'\"<>"), re.I), r"\1<credentials>@"),
     # Authorization: Bearer / Basic / Digest <value>
     ("auth_header", re.compile(r"\b(bearer|basic|digest)\s+[A-Za-z0-9._~+/=-]{8,}", re.I), r"\1 <token>"),
     # a JSON Web Token anywhere (Home Assistant long-lived tokens are JWTs)
