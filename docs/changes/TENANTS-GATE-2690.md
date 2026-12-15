@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANTS-GATE-2690`, from `pilot/TENANTS-WA-2690` at cede2ccaf (the WhatsApp interface, on CORE 71c9fabc4); the finished WhatsApp row (d3952757e) is merged in |
 | Design | `docs/security/TENANTS_RESIDENT_GATE.md` (the specification of this row) and `docs/changes/CR-TENANTS-2690.md` |
-| Status | **Built, reviewed twice, second round of fixes in.** Security review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_SECURITY_2026-12-15.md`): H1, M1, M2, M3, L1-L4 and L6 (owner rule) fixed in round 1. Delta review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_DELTA_2026-12-15.md`): N1 and N2 (required before merge), N3, N4, N5, N6 and the health line of L4 fixed in round 2 (`fix/TENANTS-GATE-2690`), each with a test that was red first (see "Tests"). L5, L7 and L8 are follow-up tasks (below) |
+| Status | **Built, reviewed twice, second round of fixes in.** Security review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_SECURITY_2026-12-15.md`): H1, M1, M2, M3, L1-L4 and L6 (owner rule) fixed in round 1. Delta review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_DELTA_2026-12-15.md`): N1 and N2 (required before merge), N3, N4, N5, N6 and the health line of L4 fixed in round 2 (`fix/TENANTS-GATE-2690`), each with a test that was red first (see "Tests"). L5, L7 and L8 are follow-up tasks (below). For row INBOX (inquiries review 2026-12-16, `private/review/REVIEW_TENANTS_INBOX_SECURITY_2026-12-16.md`): M2 (the photo's 8 MiB cap only after the session) and L6 (the per-file import allowance) fixed here on the gate's side, test red first |
 | Next step | 1. the lead's merge review; 2. delete every development or test-server database that ran an earlier 0251 (merge notes); 3. CORE: the save-time refusal of reserved / clashing prefixes (its fix row) and the browser-switch text (merge notes); 4. rows PAGE / LINK / MSG / INBOX / PAY / PRIVACY / ANDROID plug in through the interfaces below (merge notes for them); 5. the migration block joins main with its train |
 
 ## What changed
@@ -43,9 +43,10 @@
   64 / 16 KiB, JSON 16 KiB, read deadlines, 12 requests processed at once), the uniform 404 for anything not in the table (also any query
   string), the limits, the session header, the cookie only on its two routes, the answers' headers (no CORS, no-store, the listener's
   security headers), the page shell, the resident's own routes, and the interfaces for later rows (below). After round 2 of the
-  review fixes: the limits (and the session check) come before the body is read; a JSON body has 3 s in all and 2 s without a byte, a
-  multipart body 10 s / 5 s; at most 16 bodies are read at once (two per network, one once half the pool is busy) and reading a body
-  holds none of the 12 processing slots.
+  review fixes: the limits (and the session check) come before the body is read; a JSON body has 3 s in all and 2 s without a byte; at
+  most 16 bodies are read at once (two per network, one once half the pool is busy) and reading a body holds none of the 12 processing
+  slots. Every body is at most 16 KiB except an upload route's own declared cap, which applies only once the session is known (an
+  upload has 30 s / 5 s, at most two are read at once - for row INBOX's photo).
 * `routers/tenants_devices.py` + `wire/tenants_gate.py` (+ the generated `frontend/src/api/generated/wire-tenants-gate.ts`): the
   operator's routes (below).
 * The listener: `services/tickets/public_runtime.py` runs it only with the add-on option `tickets_public` (security review L6, owner
@@ -76,14 +77,29 @@ locks out the other residents who share its network.
 
 | Finding | Fix | Test (red first) |
 |---|---|---|
-| **N1** (medium) a slow body that completed in time paid nothing; eight of them from four networks held every body slot | `gate_app`: the route's own window (`start_net`, `start_link`, `start_all`, `verify_net`, `exchange_net`, the session's device windows) and the body budget (`body_net`) are charged BEFORE the first read, from the headers; the session is checked before the read too (401 without reading); the exchange's per-device window after the read (the credential is in the body). A JSON body has 3 s in all and 2 s without a byte (multipart 10 s / 5 s). The reading pool is 16: at most two bodies of one network, one once half the pool is busy, and a request over a cap is answered 429 at once without being read. Reading a body no longer holds one of the 12 processing slots, so requests without a body are never kept out by bodies still arriving. A body that took over 1 s counts as slow for its network (no audit count: it is not a refusal) | `test_slow_complete_bodies_cannot_hold_the_body_slots`; `test_slow_body_pays_its_budget` updated (route window and body budget before the read) |
+| **N1** (medium) a slow body that completed in time paid nothing; eight of them from four networks held every body slot | `gate_app`: the route's own window (`start_net`, `start_link`, `start_all`, `verify_net`, `exchange_net`, the session's device windows) and the body budget (`body_net`) are charged BEFORE the first read, from the headers; the session is checked before the read too (401 without reading); the exchange's per-device window after the read (the credential is in the body); a malformed building link still gets the uniform 404 after the read, so it looks exactly like any other 404 (T15). A JSON body has 3 s in all and 2 s without a byte (an upload 30 s / 5 s, since the inquiries review fix below). The reading pool is 16: at most two bodies of one network, one once half the pool is busy, and a request over a cap is answered 429 at once without being read. Reading a body no longer holds one of the 12 processing slots, so requests without a body are never kept out by bodies still arriving. A body that took over 1 s counts as slow for its network (no audit count: it is not a refusal) | `test_slow_complete_bodies_cannot_hold_the_body_slots`; `test_slow_body_pays_its_budget` updated (route window and body budget before the read) |
 | **N2** (medium) three stalled bodies locked a network out of pairing and sign-in for ten minutes | slowness never refuses: slow and timed-out bodies fill `slow_body_net` (six in ten minutes), and while it is full that network's bodies get a 1.5 s deadline (1 s without a byte). The penalty takes away the time the slow bodies abused - an honest body of the same network is read and answered at once; no answer asks a network to wait ten minutes | `test_slow_body_penalty_never_refuses_an_honest_body` |
 | **N3** (low, was L1) the sibling lived 20 s; the page comes back after 15 minutes | `gate_session._rotate`: a sibling is made only inside the 20-second grace, but stays valid until it or the current value is presented, however much later; the first of the two to come back becomes the parent and the other dies, so a second holder still ends the device. Nothing widens for a copied credential: creating a sibling still needs the parent inside the grace | `test_grace_sibling_does_not_end_device` (the kept value presented a whole session later, then the other one), `test_retry_grace_only_for_unused_child` updated |
 | **N4** (low) a limiter full of live windows refused every new client for 60 s | `gate_limits`: while the map is full of live windows, a request that needs a new series uses its window's shared overflow series (kept with the installation-wide ones): every new client shares the budget of one network - new clients lose rate, nobody is locked out, no live window is forgotten (`limiter_full` now counts these requests). Decision: evicting the oldest live series was not taken - a flood could then reset a device's write budget and a network's unknown-link failures, which the M2 fix closed | `test_full_limiter_still_serves_a_new_network_within_the_overflow_budget`; the M2 test expects the overflow instead of a refusal |
 | **N5** (low) a newcomer released the resident's own waiting phone | `gate_pairing._complete`: in approval mode a pairing releases nothing - neither the active phone (H1) nor a phone that waits - so the management sees every waiting phone next to Approve; past `gate_devices.waiting_cap` (the device limit, at least 3) a new pairing is refused `device_limit` and nothing is released; `refuse` mode still refuses at the limit | `test_newcomer_never_replaces_a_waiting_phone`; the H1 test now holds every newcomer up to the bound, then expects `device_limit` |
 | **N6** (info) `approve` released the active phone before it knew the new one still waited | `gate_devices.approve`: the phone is made active first, only if it still waits (otherwise False and nothing changes); then the limit applies to the number's other active phones | `test_approve_checks_the_phone_still_waits_first` |
-| **L4** (partly closed in round 1) the health line said "open" while the gate answered nothing | `gate_app.listener_state` reads the gate's prefix and the tickets prefix: state `conflict` (a warning) while the gate's prefix is a reserved name or the tickets prefix; one rule (`gate_app.prefix_clash`) for the claim and the health line; texts in Hebrew and English (`health_report_text.py`), no prefix in the text. Refusing such a prefix when it is saved belongs to CORE's fix row | `test_health_warns_while_the_gate_prefix_clashes` |
+| **L4** (partly closed in round 1) the health line said "open" while the gate answered nothing | `gate_app.listener_state` compares the gate's prefix with the reserved names and with the tickets prefix (read by `health_report.tenants_gate_check`, so the gate modules stay inside their import allow-list): state `conflict` (a warning) while the gate's prefix is a reserved name or the tickets prefix; one rule (`gate_app.prefix_clash`) for the claim and the health line; texts in Hebrew and English (`health_report_text.py`), no prefix in the text. Refusing such a prefix when it is saved belongs to CORE's fix row | `test_health_warns_while_the_gate_prefix_clashes` |
 | Row WA's opt-out rule (the lead's addition) | a test through the gate and the REAL send path (`wa.send_code`, its worker, the account mapping and pacing, a faked WhatsApp transport - not the tests' stand-in sender, which does not know the rule): a number whose live card answered "no" gets the uniform answer, WhatsApp is never called for it, and the attempt ends undelivered; a number without a stored answer still gets its code. The rule itself is row WA's (`pilot/TENANTS-WAFIX-2690`, 6dee9d528), not on this branch: the test skips with that reason until the merge (trial merge result in "Tests") | `test_no_code_to_a_number_that_opted_out_through_the_real_sender` |
+
+### For row INBOX: inquiries review fixes on the gate's side (2026-12-16, same branch)
+
+The inquiries review (`private/review/REVIEW_TENANTS_INBOX_SECURITY_2026-12-16.md`) found two points whose fix belongs in this row's
+files. They are fixed here so that row INBOX merges onto a gate that already holds them.
+
+| Finding | Fix | Test (red first) |
+|---|---|---|
+| **M2** (medium, INBOX) the photo route made the gate read 8 MiB bodies before it knew there was a session | `gate_app`: a gate route may declare its own body cap (`gate_rules` `max_body`), but only the explicit upload kind (`photo`, `UPLOAD_KINDS`) may go above 16 KiB or take a multipart body, never above `UPLOAD_MAX` (8 MiB + 64 KiB); anything else stops the route table from being built (`_route_cap`). At request time the read limit is the route's own cap only once the session is known, else at most 16 KiB; since round 2 a session route answers 401 before reading any byte, and the device's photo window is charged before the read. Uploads have a reading pool of their own (`LARGE_READS_MAX` = 2, inside the 16), so they never take the JSON writes' slots; they have 30 s (5 s without a byte) and are held by the session, the photo window and that pool, not by the slow-body rule (a photo on a slow line is slow by nature and must not shorten its network's deadline) | `test_upload_cap_is_the_route_own_and_only_after_the_session` |
+| **L6** (low, INBOX) the import allow-list was widened for every gate module | the allow-list test has a per-file table: the hostile-upload pair (`tickets.image_intake`, `tickets.public_multipart`) is allowed for `gate_inquiries.py` and `gate_inquiry_store.py` only, and a name of that table may never sit in the common list - so the merge must drop INBOX's two lines from the common list (merge notes) | `test_gate_modules_import_allow_list` (extended; it cannot be red before INBOX's files exist) |
+| INBOX's interface request (its change note) | `build_inner` names a router's feature by its own `gate_feature` when set, else by the module of its endpoints, else by its place in the registry - the registry's `zip` named a router after the first missing row (INBOX's tab came out as `messages` while MSG was absent) | the same test (last part) |
+
+Not changed here: the photo is still parsed by INBOX's route when photos are off in the settings (the gate cannot see that setting; the
+body is now read only for a known session and the photo window) - INBOX may refuse before it parses. M1, M3, M4 and the other low
+points of that review are row INBOX's own.
 
 Follow-up tasks (not fixed here by decision; recorded for their rows and the owner):
 
@@ -198,10 +214,15 @@ family is plain ASGI behind it); any device or site (none touched).
   that times out still pays it), and a session route answers 401 `session_required` before reading any body. A JSON body must arrive
   within 3 s (2 s without a byte); a network with many slow bodies gets 1.5 s. A test that sends a body in slow parts must patch
   `gate_app.DEADLINE_S` / `IDLE_S` (and `PENALTY_*`), as this row's tests do.
-* **INBOX and PAY (photos, kind `photo`, multipart):** the multipart deadline is one constant, 10 s in all and 5 s without a byte
-  (`gate_app.MULTIPART_DEADLINE_S` / `MULTIPART_IDLE_S`). A large photo on a slow mobile link may need more: if so, make the deadline a
-  per-route value in `gate_rules` (with the size) rather than raising the constant for every route; the reading pool and the
-  per-network caps stay.
+* **INBOX and PAY (photos, kind `photo`, multipart):** only kind `photo` may declare `max_body` above 16 KiB or `body: multipart`,
+  at most `gate_app.UPLOAD_MAX` (8 MiB + 64 KiB; INBOX's 8 MiB + 16 KiB fits) - any other declaration stops the route table from being
+  built, so a row's import fails loudly instead of opening a large body. The cap applies only once the session is known; uploads have
+  30 s in all and 5 s without a byte (`MULTIPART_DEADLINE_S` / `MULTIPART_IDLE_S`), at most two are read at once in all, and a 408 of
+  an upload does not count as a slow body. The page should still shrink a photo before it sends it (a 2048 px JPEG is 1-3 MB).
+* **INBOX, merge:** in `test_gate_modules_import_allow_list` drop INBOX's two lines from the common `allowed` set (the per-file table
+  of this branch already names `tickets.image_intake` and `tickets.public_multipart` for `gate_inquiries.py` and
+  `gate_inquiry_store.py`); if both stay, the test fails on purpose. If INBOX later imports the pair from another `gate_*.py`, add that
+  file to the table. INBOX's `router.gate_feature = "inquiries"` is now honoured (no further change needed on INBOX's side).
 * **LINK:** its hour-long `download_net` series no longer turns a full limiter into a refusal of every new client (N4): new clients
   share the overflow series while the map is full.
 * **MSG / notifications and row WA:** `test_no_code_to_a_number_that_opted_out_through_the_real_sender` skips until row WA's review
@@ -240,8 +261,8 @@ family is plain ASGI behind it); any device or site (none touched).
     overflow series with every other new client (one network's budget) - no limit is forgotten and new clients are slowed, not
     refused for a minute. Evicting the oldest live window instead was not taken (it would reset device and failure windows).
 16. Body budget (round 2, N1/N2): 60 bodies a minute per network, paid before the read together with the route's own window; a JSON
-    body has 3 s (2 s idle), multipart 10 s (5 s idle); 16 read at once, two per network and one once half the pool is busy; six
-    slow bodies (over 1 s, or timed out) in ten minutes give that network a 1.5 s deadline - nothing is refused for being slow.
+    body has 3 s (2 s idle); 16 read at once, two per network and one once half the pool is busy; six slow bodies (over 1 s, or timed
+    out) in ten minutes give that network a 1.5 s deadline - nothing is refused for being slow.
 17. The gate's listener (L6, owner rule): the add-on option and the gate switch are both needed; the health line warns when the gate
     is switched on but cannot open - also while its prefix is a reserved name or the tickets prefix (round 2, `conflict`).
 18. The sibling of two tabs (round 2, N3) lives until one of the two values is used, not 20 s.
@@ -249,3 +270,8 @@ family is plain ASGI behind it); any device or site (none touched).
     for such a number and the attempt ends undelivered after WA refuses. Not creating a code at all for it at `pair/start` was
     considered (optional) and not done here: it needs one more statement on both paths (T1 uniformity) and belongs after row WA's
     merge - recommendation: add it then.
+20. Uploads (inquiries review M2, for row INBOX): only kind `photo` may declare a cap above 16 KiB (at most 8 MiB + 64 KiB) or a
+    multipart body, and the cap applies only once the session is known; 30 s in all (5 s without a byte), at most two uploads read at
+    once in all, and an upload never counts as a slow body. The 30 s (was 10 s for multipart in round 2, when no upload route existed)
+    lets a 2-3 MB photo through a slow mobile uplink; an upload needs a paired device and its photo window (10 an hour), and the pool of
+    two keeps JSON writes untouched. Alternative not taken: a per-route deadline in `gate_rules` (one more knob for one route).
