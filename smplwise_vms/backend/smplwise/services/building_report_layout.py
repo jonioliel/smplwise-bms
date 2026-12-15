@@ -274,8 +274,7 @@ def body_of(s: str, d: dict[str, Any], lang: str) -> str:
         out = (f'<p class="sub" data-measured="partial">{_t(extra.measured_note(d, lang))}</p>' if d.get("measured_from") else "")  # review 3
         out += _kpis([(L["up_avg"], extra.pct_text(d["avg_pct"])), (L["up_full"], f'{d["full"]} / {d["cameras"]}'),
                       (L["up_outages"], extra._num(d["outages"])), (L["up_down_all"], br.dur_text(d["down_min"], lang))])
-        recs_down = [r for r in d["recorders"] if r["pct"] < 100]
-        if not d["lowest"] and not recs_down:
+        if extra.all_up(d):  # review F4: no outage in the month, not a percentage rounded to 100
             out += f'<p class="lede ok">{E(extra.all_up_text(d, lang))}</p>'
         if d["lowest"]:
             out += f'<h3>{E(L["up_lowest"])}</h3>' + _table(

@@ -425,6 +425,57 @@ def test_a_row_is_judged_by_its_start_and_a_long_or_proven_row_of_before_counts_
     assert {n: r["down_min"] for n, r in rows(u).items()} == {"מקליט ג 1": 4, "מקליט ד 1": 5} and u["spared"] == 1
 
 
+def test_a_quiet_row_of_nvr_offline_is_a_real_outage_only_a_short_one_is_left_out(db):
+    """Review F2a: the versions before 2.64.1 lowered only `recorder.unreachable` to `info`; an `info` row of the first recorder's `nvr.offline`
+    exists only where that alert's severity was set to info, and then it is every real outage of that recorder."""
+    with db.connection() as conn:
+        recorder(conn, "nvr-1", "מקליט א", 2)
+        alert(conn, "nvr.offline", "nvr", "2026-09-03T08:00:00Z", "2026-09-05T08:00:00Z", severity="info")  # two days without power
+        alert(conn, "nvr.offline", "nvr", "2026-09-08T08:00:00Z", "2026-09-08T08:03:00Z", severity="info")  # three minutes: short
+        upgraded(conn)
+        u = build(conn)["data"]["uptime"]
+    assert {n: r["down_min"] for n, r in rows(u).items()} == {"מקליט א 1": 2 * DAY, "מקליט א 2": 2 * DAY}
+    assert rows(u, "recorders")["מקליט א"]["down_min"] == 2 * DAY + 3 and u["spared"] == 1
+
+
+def test_where_the_recorder_alert_itself_is_set_to_info_its_quiet_rows_are_real_outages(db):
+    """Review F2a: with the `recorder.unreachable` policy at `info` every row of it is quiet, the real outages too: none is left out for being
+    quiet; a short one still is."""
+    with db.connection() as conn:
+        old_rows(conn)
+        upgraded(conn)
+        notify.policies.get_policy(conn, "recorder.unreachable")
+        conn.execute("UPDATE notify_policies SET severity = 'info' WHERE source = 'recorder.unreachable'")
+        u = build(conn)["data"]["uptime"]
+    assert {n: r["down_min"] for n, r in rows(u).items()} == {"מקליט ב 1": 600, "מקליט ב 2": 600, "מקליט ד 1": 120, "מקליט ד 2": 120}
+    assert {n: r["down_min"] for n, r in rows(u, "recorders").items()} == RECORDERS_DOWN
+    assert u["spared"] == 2  # the silences of three and of two minutes
+
+
+@pytest.mark.parametrize("lang", ["he", "en"])
+@pytest.mark.parametrize("case", ["a short silence of before", "open at the end of the month", "a camera's own two minutes"])
+def test_the_all_available_line_never_stands_beside_an_outage(db, lang, case):
+    """Review F4: a short outage rounds to 100 %; the line of a month without an outage is decided by the count of outages, not by the
+    rounded percentage (PDF, fallback; the preview in evidence-insights.spec.ts)."""
+    with db.connection() as conn:
+        recorder(conn, "nvr-2", "מקליט ב", 1)
+        upgraded(conn)
+        clean = build(conn, lang)
+        if case == "a short silence of before":
+            alert(conn, "recorder.unreachable", "nvr-2", "2026-09-11T08:00:00Z", "2026-09-11T08:02:00Z")
+        elif case == "open at the end of the month":
+            alert(conn, "camera.offline", "nvr-2-c1", "2026-09-30T20:59:00Z", None)
+        else:
+            alert(conn, "camera.offline", "nvr-2-c1", "2026-09-11T08:00:00Z", "2026-09-11T08:02:00Z")
+        m = build(conn, lang)
+    u = m["data"]["uptime"]
+    assert u["outages"] == 1 and u["full"] == 1 and not u["lowest"] and all(r["pct"] == 100 for r in u["recorders"])  # rounded to 100 %
+    line = extra.all_up_text(u, lang)
+    for model, shown in ((clean, True), (m, False)):
+        assert (html.escape(line) in br.html_of(model)) is shown, case
+        assert (line in [t for t, _ in br.plain_lines(model)]) is shown, case
+
+
 @pytest.mark.parametrize("lang", ["he", "en"])
 def test_the_report_says_so_in_one_line_only_when_such_a_row_was_left_out(db, lang):
     note = extra.LABELS_EXTRA[lang]["up_old_note"].format(d="15.09.2026")
@@ -502,8 +553,57 @@ def test_the_marker_is_written_once(db, settings):
         first = stored(conn)
         extra.mark_upgrade(conn, backup.backups_dir(settings), T0 + 86400)
         assert stored(conn) == first
-        set_setting(conn, extra.UPGRADE_KEY, "not json")
+
+
+@pytest.mark.parametrize("broken", ["not json", '{"at": "soon"}', "[]"])
+def test_an_unreadable_marker_spares_nothing_and_the_next_start_writes_it_again_once(db, settings, broken):
+    """Review F3: a broken value (hand-edited, or restored by an older build) was never repaired: nothing spared for ever."""
+    with db.connection() as conn:
+        set_setting(conn, "app.version", "2.65.0")
+        set_setting(conn, extra.UPGRADE_KEY, broken)
         assert extra.upgrade_at(conn) is None, "an unreadable marker spares nothing"
+        assert extra.mark_upgrade(conn, backup.backups_dir(settings), T0) is not None
+        assert stored(conn)["how"] == "start" and extra.upgrade_at(conn) == T0
+        assert extra.mark_upgrade(conn, backup.backups_dir(settings), T0 + 86400) is None and extra.upgrade_at(conn) == T0
+
+
+def _carrying(src: Path, dst: Path, key: str, value: str) -> Path:
+    """A copy of the archive `src` whose settings carry `key` (an archive of another installation, or a hand-made one)."""
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
+        manifest = json.loads(zin.read("manifest.json"))
+        rows = [r for r in json.loads(zin.read("data/settings.json")) if r["key"] != key] + [{"key": key, "value": value}]
+        manifest.setdefault("tables", {})["settings"] = len(rows)
+        for info in zin.infolist():
+            body = zin.read(info.filename)
+            if info.filename == "data/settings.json":
+                body = json.dumps(rows).encode("utf-8")
+            elif info.filename == "manifest.json":
+                body = json.dumps(manifest).encode("utf-8")
+            zout.writestr(info.filename, body)
+    return dst
+
+
+@pytest.mark.parametrize("mode", ["replace", "merge"])
+def test_a_restore_keeps_this_installations_marker(db, settings, mode):
+    """Review F1: the marker speaks of THIS installation's notifications, which no archive carries; a restore (which does not restart the
+    backend, so the start-up does not mark again) neither removes it nor takes another installation's. Never exported either."""
+    db.ensure_migration_objects()
+    folder = backup.backups_dir(settings)
+    with db.connection() as conn:
+        older = folder / backup.create(settings, conn, "manual")["name"]  # written before the marker existed
+        set_setting(conn, "app.version", "2.64.0")
+        extra.mark_upgrade(conn, folder, T0)
+        mine = stored(conn)
+        newer = folder / backup.create(settings, conn, "manual")["name"]
+    with zipfile.ZipFile(newer) as z:
+        assert extra.UPGRADE_KEY not in {r["key"] for r in json.loads(z.read("data/settings.json"))}, "never exported"
+    theirs = _carrying(newer, folder / "other-installation.zip", extra.UPGRADE_KEY, json.dumps({"at": "2026-10-01T00:00:00Z", "version": "2.65.0", "how": "start"}))
+    for archive in (older, theirs):
+        with db.connection() as conn:
+            backup.restore(settings, conn, archive, mode=mode, scope="project", process_hooks=False)
+        with db.connection(mode="read") as conn:
+            assert stored(conn) == mine, archive.name
+    assert backup._kept_setting(extra.UPGRADE_KEY)
 
 
 def _app(db: Database) -> SimpleNamespace:

@@ -1,7 +1,7 @@
 # REPORT-UPTIME-2650 - the monthly report counts a recorder's outage for its cameras
 
 Branch `pilot/REPORT-UPTIME-2650` from `release/2641-all` (`b7f874d92`). Not merged. No migration, no new user setting (one internal marker
-row in `settings`, written once at start-up: section 2.2), no new screen.
+row in `settings`, written once at start-up, never exported or restored: sections 2.2 and 2.3), no new screen.
 It should be installed before 1 January, when the December reports go out.
 
 ## State and next step (15.12, code complete, proven on the runner)
@@ -107,6 +107,27 @@ Two more faults in the same numbers:
     silence told by 2.64.1 in between is taken for an old one (2.64.1's own quiet notices say "the video plays" and are left out anyway).
   - A developer / test backend (`SW_DEV_USER`) writes no marker, and without a marker nothing is spared (every row counts, as on 14.12).
 
+### 2.3 Fixed after the independent review of the delta (`private/review/REVIEW_REPORT_UPTIME_DELTA_2026-12-15.md`)
+
+- **F1, a restore removed or replaced the marker.** It was an ordinary setting, so it travelled in every archive, and a restore in `replace`
+  mode deleted it (an archive of before the marker) or wrote the archive's (another installation's). A restore does not restart the backend,
+  so nothing marked it again before the next report. The marker is now on `backup.SETTINGS_KEEP`, beside the daily-copy state: runtime
+  knowledge of THIS installation, never exported, never restored (the notifications it speaks of are in no archive either). An add-on backup
+  that brings the whole database back brings its marker and its notifications together, as before.
+- **F2a, a quiet row was spared whoever made it quiet.** The versions before 2.64.1 lowered only `recorder.unreachable` to `info`. Now only a
+  quiet row of `recorder.unreachable` is left out for being quiet; a row of the first recorder's `nvr.offline` is left out only when it is
+  shorter than 5 minutes (an `info` row of it exists only where that alert's severity was set to info, and then it is every real outage).
+  While the `recorder.unreachable` alert's own severity is set to `info` (its policy now, else the catalogue's default), every row of it is
+  quiet, the real outages too: none is left out for being quiet, the short ones still are (`_quiet_was_lowered`).
+- **F3, a marker that cannot be read was never repaired.** `mark_upgrade` now writes again a marker that `upgrade_at` cannot read, once, by
+  the same rules (a hand-edited row; F1 closes the restore path).
+- **F4, "every camera and recorder was available" beside "Outages 1".** Two minutes of a month round to 100.00 %, so a short outage left the
+  line of a month without an outage standing beside the count of one outage (and beside the old-rows note). The line is now decided by the
+  count of outages, an open one included (`all_up`): PDF, fallback PDF and preview.
+- **F2b, a long quiet notice of an old version with no evidence (kept, the lead's decision of 15.12, recommendation (a)).** In 2.62-2.64.0 a
+  recorder whose video nobody had watched lately ("video unknown") was told with a quiet notice also when it was really down. Begun before
+  the upgrade, such a row takes nothing from the cameras, whatever its length. The release note says so.
+
 ## 3. Checks
 
 | Check | Where | Result |
@@ -139,8 +160,11 @@ NOT_RUN: a release gate on this branch, a real site's data, the add-on, a real m
 - The waiting times in the note are the ones set when the report is made, not those of every day of the month.
 - A camera counts with the recorder it belongs to now. A camera moved to another recorder during the month takes the new one's outages.
 - Versions before 2.64.1 also announced short silences of working recorders (2-4 minutes) and quiet notices nobody checked. Begun before the
-  upgrade, such rows stay on the recorder's row and are left out for the cameras (section 2.2); after it they count. A site that goes back to
+  upgrade, such rows stay on the recorder's row and are left out for the cameras (sections 2.2, 2.3); after it they count. A site that goes back to
   a version older than 2.64.1 after the marker was stored writes old rows after it: they count for the cameras (strict, never flattering).
+- A quiet notice of an old version is left out whatever its length, also where the recorder was really down and nobody had watched its video
+  (review F2b, kept by the lead's decision; the release note says so). The note line names both kinds (quiet notices and short breaks) even in a
+  month in which only one kind was left out.
 - An outage that began as a quiet notice and turned real (the video failed later) counts for the cameras from its first minute: the row keeps
   one severity and one text, so the report cannot split it (review R1-3). Conservative, never flattering; a fix needs the moment of the
   escalation stored on the row.
@@ -149,6 +173,11 @@ NOT_RUN: a release gate on this branch, a real site's data, the add-on, a real m
   counts for its cameras but no recorder row is printed to say whose outage it was; (R1-5) the note's recorder waiting time reads the policy of
   `recorder.unreachable` only, not `nvr.offline`'s own delay; (R1-6) a camera moved to another recorder in mid-month takes the new recorder's
   whole month (above).
+- Later rows from the review of the delta: (F5) the note's date is the UTC day (as "measured from" is): an upgrade between midnight and 02:00 /
+  03:00 Israel time is printed as the day before, in the PDF, the fallback and the preview alike; for a site that already ran 2.64.1 and has
+  neither its pre-upgrade copy nor the recording proof the date is the first start of this version (question 3). (F6) the note line can show
+  in a month in which it changed no number: a left-out row inside a counted outage of the same recorder, or before a camera was added, still
+  counts in `spared` (the sentence stays true).
 
 ## 5. Open questions (the recommendation first; it is what was built)
 
@@ -161,6 +190,9 @@ NOT_RUN: a release gate on this branch, a real site's data, the add-on, a real m
    short 2.64.1 rows more. (b) always the first start of this version: simpler, less exact.
 4. **The section's title "Camera and recorder availability" while the recorder alerts are off.** (a) keep it: the note under the table says
    the recorders are not measured. (b) a camera-only title in that case (two more catalogue lines, the PDF, the preview and the contents page).
+5. **A long quiet notice of an old version ("video unknown") that was a real outage (review F2b).** Decided by the lead on 15.12: (a) keep it
+   left out for the cameras and say so in the release note (built, section 2.3). (b) leave out a quiet row only up to a length, for example
+   one hour (one line in `_spared`; the note's sentence changes in four places).
 
 ## 6. Found on the way, not changed
 
@@ -182,16 +214,20 @@ here: other rows own those files.
 Registry, `management/tasks.json`: `REPORT-UPTIME-2650` - "Monthly report: a recorder's outage counts for its cameras; nvr.offline and
 superseded rows are one outage; the note names the waiting times that are set; quiet notices and short silences of before 2.64.1 stay on the
 recorder's row; camera-only line with the recorder alerts off". `management/test_catalog.json`:
-`smplwise_vms/backend/tests/test_report_uptime_2650.py` (41 tests), `frontend/tests/evidence-insights.spec.ts` (four tests added by this
+`smplwise_vms/backend/tests/test_report_uptime_2650.py` (54 tests), `frontend/tests/evidence-insights.spec.ts` (five tests added by this
 row), `smplwise_vms/backend/tests/test_routers_table_2440.py` (the start-up order now names `mark_uptime_rules`).
 
 Changelog, Hebrew: "בדוח המבנה החודשי: כשמקליט לא היה זמין, גם המצלמות שלו נספרות כלא זמינות (עד עכשיו הן הופיעו עם 100%). ההפסקה עצמה
-נספרת פעם אחת, וההערה מתחת לטבלה מציינת את זמני ההמתנה שמוגדרים באתר. התראות מידע על מקליטים והפסקות מקליט של פחות מ־5 דקות שהתחילו לפני
-שהאתר עבר לגרסה 2.64.1 ומעלה לא נספרות למצלמות (הן נשארות בשורת המקליט). לכן בדוח של דצמבר ההתראות השקטות הישנות לא מורידות את זמינות
-המצלמות, ושורה בדוח אומרת זאת. כשהתראות הניתוק של המקליטים כבויות, השורה של חודש בלי הפסקות מדברת על המצלמות בלבד."
+נספרת פעם אחת, וההערה מתחת לטבלה מציינת את זמני ההמתנה שמוגדרים באתר. התראות מידע על מקליט שלא עונה והפסקות מקליט של פחות מ־5 דקות שהתחילו
+לפני שהאתר עבר לגרסה 2.64.1 ומעלה לא נספרות למצלמות (הן נשארות בשורת המקליט). לכן בדוח של דצמבר ההתראות השקטות הישנות לא מורידות את זמינות
+המצלמות, ושורה בדוח אומרת זאת. זה כולל התראות שקטות של גרסאות קודמות על מקליט שאיש לא צפה בווידאו שלו לאחרונה, גם אם המקליט באמת לא עבד
+אז. השורה 'כל המצלמות והמקליטים היו זמינים' מופיעה רק בחודש בלי אף הפסקה. כשהתראות הניתוק של המקליטים כבויות, השורה של חודש בלי הפסקות
+מדברת על המצלמות בלבד."
 
 English: "Monthly building report: while a recorder was unavailable its cameras count as unavailable too (until now they were shown at 100%).
-The outage itself is counted once, and the note under the table gives the waiting times set at the site. Information notices about recorders
-and recorder breaks shorter than 5 minutes that began before the site moved to version 2.64.1 or later are not counted for the cameras (they
-stay on the recorder's row). So in the December report the old quiet notices do not lower the cameras' availability, and a line in the report
-says so. With the recorder disconnection alerts off, the line of a month without an outage speaks of the cameras only."
+The outage itself is counted once, and the note under the table gives the waiting times set at the site. Information notices about a recorder
+that does not answer, and recorder breaks shorter than 5 minutes, that began before the site moved to version 2.64.1 or later are not counted
+for the cameras (they stay on the recorder's row). So in the December report the old quiet notices do not lower the cameras' availability, and
+a line in the report says so. This includes the quiet notices that older versions gave for a recorder whose video nobody had watched lately,
+even if the recorder was really down at the time. The line 'Every camera and recorder was available' appears only in a month without any
+outage. With the recorder disconnection alerts off, the line of a month without an outage speaks of the cameras only."

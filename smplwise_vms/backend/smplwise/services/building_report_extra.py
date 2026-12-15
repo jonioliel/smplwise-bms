@@ -486,11 +486,12 @@ def mark_upgrade(conn: sqlite3.Connection, copies: Path | None, now_ts: float | 
       2.64.1 or newer (`_crossing_copy`: "backup"), else the recording proof's first check under 2.64.1 (`_proof_first`: "proof"), else this
       start ("start"). Later than the real moment, the error is on the kind side: a short silence told by 2.64.1 in between is taken for an
       old one and left out for the cameras (its quiet notices say "the video plays" and are left out anyway).
-    Returns what was stored, or None when a marker was there already."""
+    Returns what was stored, or None when a marker was there already. One that cannot be read (hand-edited) is written again, once (review F3).
+    Never exported or restored (backup.SETTINGS_KEEP, review F1)."""
     from .. import __version__
     from ..db import get_setting, set_setting
 
-    if get_setting(conn, UPGRADE_KEY) is not None:
+    if upgrade_at(conn) is not None:
         return None
     now = time.time() if now_ts is None else float(now_ts)
     at, how = now, "start"
@@ -504,16 +505,30 @@ def mark_upgrade(conn: sqlite3.Connection, copies: Path | None, now_ts: float | 
     return value
 
 
-def _spared(note: sqlite3.Row, since: float | None) -> bool:
-    """A recorder's row that began before the site ran the alerts of 2.64.1 (`since`) and is a quiet notice (`info`: those versions took the
-    video to play and nobody checked it) or a silence shorter than OLD_SHORT_S (they announced silences of two to four minutes of recorders
-    that worked): not counted for its cameras, while the recorder's row keeps it. A row is judged by its start. Moment unknown: none."""
+def _quiet_was_lowered(conn: sqlite3.Connection) -> bool:
+    """Review F2a: whether an `info` row of `recorder.unreachable` can be the quiet notice the versions before 2.64.1 lowered it to - False while
+    the alert's own severity is set to `info`: then every row of it is quiet, the real outages too. Its policy row, else the catalogue's default."""
+    from . import notify_policy as npol
+
+    try:
+        r = conn.execute("SELECT severity FROM notify_policies WHERE source = 'recorder.unreachable'").fetchone()
+    except sqlite3.Error:
+        r = None
+    return (r["severity"] if r is not None else npol.BY_KEY["recorder.unreachable"].severity) != "info"
+
+
+def _spared(note: sqlite3.Row, since: float | None, quiet_lowered: bool = True) -> bool:
+    """A recorder's row that began before the site ran the alerts of 2.64.1 (`since`) and is a quiet notice of `recorder.unreachable` (`info`:
+    those versions took the video to play and nobody checked it) or a silence shorter than OLD_SHORT_S (they announced silences of two to four
+    minutes of recorders that worked): not counted for its cameras, while the recorder's row keeps it. A row is judged by its start. Moment
+    unknown: none. Review F2a: those versions lowered `recorder.unreachable` only - a quiet row of `nvr.offline`, or any row while the
+    alert's own severity is `info` (`quiet_lowered` False), is a real outage, left out only when short."""
     if since is None:
         return False
     start = ic.ts_of(note["first_at"])
     if start >= since:
         return False
-    if note["severity"] == "info":
+    if quiet_lowered and note["source"] == "recorder.unreachable" and note["severity"] == "info":
         return True
     return bool(note["resolved_at"]) and ic.ts_of(note["resolved_at"]) - start < OLD_SHORT_S
 
@@ -526,6 +541,7 @@ def disconnections(conn: sqlite3.Connection, lo: float, hi: float) -> tuple[Span
     its outages here, so `ic.merge` of a device's list is its outages, each once."""
     a, b = ic.iso(int(lo)), ic.iso(int(hi))
     since = upgrade_at(conn)
+    quiet_lowered = since is not None and _quiet_was_lowered(conn)
     own: Spans = {}
     silent: Spans = {}
     blind: Spans = {}
@@ -542,7 +558,7 @@ def disconnections(conn: sqlite3.Connection, lo: float, hi: float) -> tuple[Span
         silent.setdefault(rid, []).append(span)
         if _video_plays(n):
             continue
-        (spared if _spared(n, since) else blind).setdefault(rid, []).append(span)
+        (spared if _spared(n, since, quiet_lowered) else blind).setdefault(rid, []).append(span)
     return own, silent, blind, spared
 
 
@@ -618,6 +634,13 @@ def up_note(d: dict[str, Any], lang: str) -> str:
     words (frontend/src/i18n/insights.ts `upNote`, `upNoteCameras`)."""
     wait = d.get("wait_min") or {"camera": 2, "recorder": 5}  # (the defaults: a model written by an older version)
     return LABELS_EXTRA[lang]["up_note_cameras" if wait["recorder"] is None else "up_note"].format(c=wait["camera"], r=wait["recorder"])
+
+
+def all_up(d: dict[str, Any]) -> bool:
+    """Whether the month had no outage, so the line of `all_up_text` stands (PDF, fallback; the preview asks the same). Review F4: decided by
+    the count of outages, an open one included, not by the rounded percentage - two minutes of a month round to 100 %, and the line would
+    stand beside "Outages 1"."""
+    return not d.get("outages") and not d["lowest"] and not any(r["pct"] < 100 for r in d["recorders"])
 
 
 def all_up_text(d: dict[str, Any], lang: str) -> str:
@@ -726,7 +749,7 @@ def plain(section: str, d: dict[str, Any], lang: str, dur: Any) -> list[tuple[st
         return out
     if section == "uptime":
         out = [(summary_text(section, d, lang, dur), 9.0)]
-        if not d["lowest"] and not any(r["pct"] < 100 for r in d["recorders"]):  # REPORT-UPTIME-2650: the PDF's line of a month without an outage
+        if all_up(d):  # REPORT-UPTIME-2650: the PDF's line of a month without an outage
             out.append((all_up_text(d, lang), 8.5))
         out += [(f'{c["name"]}: {pct_text(c["pct"])} · {L["up_outages"]} {c["outages"]} · {L["up_down"]} {dur(c["down_min"], lang)}', 8.5) for c in d["lowest"]]
         out += [(f'{L["recorder_name"]} {r["name"]}: {pct_text(r["pct"])}' + (f' · {L["up_outages"]} {r["outages"]} · {L["up_down"]} {dur(r["down_min"], lang)}' if r["outages"] else ""), 8.5)
