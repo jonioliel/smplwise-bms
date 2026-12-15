@@ -249,9 +249,9 @@ TEXTS: dict[str, tuple[str, str]] = {
                             "Recording proof: {n} cameras with a recording gap or below the days-kept target — details on the storage screen"),
     "recproof.label": ("הוכחת הקלטה", "Recording proof"),
     "recproof.detail": ("{cameras} מצלמות · {gap} עם חור · {below} מתחת ליעד · {unknown} לא ידועות", "{cameras} cameras · {gap} with a gap · {below} below the target · {unknown} unknown"),
-    # PROOF-FIX-2641: no warning, but never silent either
-    "recproof.filling": ("{n} עוד לא הגיעו ליעד: המקליט חדש ועדיין מתמלא", "{n} not at the target yet: the recorder is new and still filling"),
-    "recproof.weaker": ("{n} נבדקו חלקית: לא נבדקו חורים בתוך היום", "{n} partly checked: gaps within the day were not checked"),
+    # PROOF-FIX-2641: no warning, but never silent either (TEXTS-FLAKES-2660: the noun is written, so one camera reads "נבדקה", not "נבדק")
+    "recproof.filling": ("{n} מצלמות עוד לא הגיעו ליעד: המקליט חדש ועדיין מתמלא", "{n} cameras not at the target yet: the recorder is new and still filling"),
+    "recproof.weaker": ("{n} מצלמות נבדקו חלקית: לא נבדקו חורים בתוך היום", "{n} cameras partly checked: gaps within the day were not checked"),
 }
 
 register("health", TEXTS)
