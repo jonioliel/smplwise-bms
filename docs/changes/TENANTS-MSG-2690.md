@@ -85,7 +85,10 @@
 | `tests/unit-tenants-messages-2690.spec.ts` (the residents' feed, its words, the contract with the page) | PC | **7 passed** (written with the code: no red run) |
 | `node scripts/unused-exports.mjs --enforce` | PC | OK, no export outside the baseline |
 | `node scripts/i18n_missing_keys.mjs --json` | PC | `i18n/tenants-messages`: 147 keys, 0 missing, 0 gap, 0 placeholder; app hard-coded Hebrew 0 |
-| neighbour lane, wire checks, type check, lint, unit guards, build, evidence (3 projects) | test server | see "Test server run" |
+| `scripts/gen_wire_types.py --check`; `scripts/wire_ratchet.py` | PC | both exit 0 (892 unmodelled routes = baseline) |
+| eslint on the row's src files | PC | 0 errors (the two spec files are outside the lint config) |
+| `scripts/design_ratchet.py`; `scripts/gate/lint_spec_waits.py` on the two specs | PC | no count above baseline; 0 findings |
+| neighbour lane (27 backend files), type check, unit guards, build, evidence (3 projects) | test server | queued, see "Test server run" |
 
 The evidence spec `tests/evidence-tenants-messages-2690.spec.ts` covers: the audience of a floor and a unit, the template,
 the preview's counts and the reason, no phone number on the screen, the second press and the send with the token, a changed
@@ -94,12 +97,13 @@ the withdrawal), and the residents' feed drawn from its own module in a blank pa
 
 #### Test server run
 
-Pending.
+NOT_RUN yet: the job `~/work/msg2690_job.sh` (targeted files only) waits in `~/work/slotc.sh`, which starts only when no WisKey run is active; it takes the branch head when it starts and writes `~/work/TENANTS-MSG-2690-result.txt`.
 
 ### NOT_RUN
 
 - The residents' feed inside the real residents' page (row PAGE is not on this branch; the feed is drawn from its own module
   in the evidence spec). Runs after the merge with PAGE: `npx playwright test -c playwright.resident.config.ts`.
+- Type check (`tsc`) of the app and the tests, the neighbour backend lane and the evidence spec: queued on the test server (above), not run yet.
 - Pixel baselines: none added by this row.
 - A real WhatsApp send: tests use `tests/tenants_wa_fake.py` only (by design).
 
