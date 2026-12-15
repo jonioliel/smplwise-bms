@@ -11,6 +11,8 @@ type Lang = 'he' | 'en' | 'ar' | 'ru';
 const he = {
   title: 'מדיניות שליחה בוואטסאפ',
   allowTitle: 'רשימת מותרים: מטפלים וספקים',
+  // TENANTS-WA-2690: the uses whose basis is the resident's card and its consent (not this list)
+  exemptUses: 'הרשימה לא חלה על: {uses} - הבסיס שם הוא כרטיס הדייר והסכמתו',
   enforce: 'לשלוח רק לרשימה',
   enforceOff: 'כבוי: כל נמען יקבל הודעה',
   blocksAll: 'האכיפה פעילה והרשימה ריקה: שום הודעה לא תישלח',

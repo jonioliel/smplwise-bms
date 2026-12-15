@@ -102,6 +102,7 @@ SCHEMA: dict[str, Spec] = {
     "pairing.at_limit": _choice("release_oldest", ("release_oldest", "refuse")),
     "pairing.approval": _bool(False),  # a new device waits for the management when the card already has one
     "pairing.code_minutes": _int(5, 2, 10, "sys"),
+    "pairing.code_allowance_hour": _int(20, 5, 100, "sys"),  # TENANTS-WA-2690: pairing codes an hour on the installation (CR section 9)
     "pairing.idle_revoke_days": _int(180, 30, 730, zero_ok=True),  # 0 = never
     "pairing.browser_idle_days": _int(30, 1, 90, "sys"),
     "pairing.browser_max_days": _int(90, 7, 365, "sys"),

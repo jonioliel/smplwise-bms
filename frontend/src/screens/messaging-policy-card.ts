@@ -169,6 +169,7 @@ ${mw('blocksAll')}` : mw('confirmRemove', { name: label })))) return;
       ${this.error ? html`<div class="msg err" role="alert" data-error>${this.error}</div>` : nothing}
       ${this.ok ? html`<div class="msg ok" role="status" data-ok>${this.ok}</div>` : nothing}
       <div class="row"><span class="lbl">${mw('allowTitle')}</span></div>
+      ${v.exempt_uses?.length ? html`<p class="muted" data-exempt>${mw('exemptUses', { uses: v.exempt_uses.map((u) => u.label).join(', ') })}</p>` : nothing}
       <div class="row"><span class="lbl">${mw('enforce')}</span>
         <sw-toggle controlled label=${mw('enforce')} labelHidden data-policy-enforce .checked=${v.enforce} ?disabled=${off}
           @change=${(e: CustomEvent<{ checked: boolean }>) => void this.setEnforce(e.detail.checked)}></sw-toggle>
