@@ -31,9 +31,13 @@ interface Inquiry {
 }
 /** `down`: the gate cannot be reached - its calls fail as a lost connection does (the browser's offline switch alone does not stop
  * requests that a route answers, so the in-memory gate drops them itself). */
-interface Gate { session: string | null; n: number; lang: 'he' | 'en'; inquiries: Inquiry[]; posts: Array<Record<string, unknown>>; to: Array<'committee' | 'management'>; down: boolean }
+/** `lose`: how many new inquiries are stored and then have their answer dropped on the way back (a lost answer). */
+interface Gate {
+  session: string | null; n: number; lang: 'he' | 'en'; inquiries: Inquiry[]; posts: Array<Record<string, unknown>>; to: Array<'committee' | 'management'>;
+  down: boolean; lose: number;
+}
 
-const newGate = (over: Partial<Gate> = {}): Gate => ({ session: null, n: 0, lang: 'he', inquiries: [], posts: [], to: ['committee', 'management'], down: false, ...over });
+const newGate = (over: Partial<Gate> = {}): Gate => ({ session: null, n: 0, lang: 'he', inquiries: [], posts: [], to: ['committee', 'management'], down: false, lose: 0, ...over });
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, headers: { ...HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const AT = '2026-12-15T09:30:00Z';
 
@@ -88,6 +92,10 @@ async function serve(page: Page, gate: Gate): Promise<void> {
         messages: body?.text ? [{ id: 'm1', author: 'resident', text: String(body.text), at: AT, photo: null }] : [],
       };
       gate.inquiries.push(q);
+      if (gate.lose > 0) {
+        gate.lose -= 1;
+        return route.abort('connectionreset'); // stored here, the answer never reaches the phone
+      }
       return json(route, 201, { inquiry: row(q) });
     }
     const one = /^GET \/inquiries\/([A-Za-z0-9]+)$/.exec(name);
@@ -207,4 +215,19 @@ test('offline: the inquiry waits on the phone and is sent once when the connecti
   expect(gate.inquiries).toHaveLength(1);
   await healthy(page);
   await shot(page, info, 'en-7-sent');
+});
+
+test('a lost answer: the inquiry reached the gate but its answer did not; the retry carries the same request id and one inquiry is stored', async ({ page }) => {
+  const gate = newGate({ lose: 1 });
+  await open(page, gate);
+  await page.locator('[data-action="inquiry-new"]').click();
+  await page.locator('[data-field="subject"]').fill('נזילה בחדר המדרגות');
+  await page.locator('[data-action="inquiry-send"]').click();
+  await expect(page.locator('[data-outbox]')).toHaveCount(1); // the phone does not know it was stored: it keeps the item
+  await expect.poll(() => gate.posts.length, { timeout: 30_000 }).toBe(2); // the outbox tries again by itself
+  await expect(page.locator('[data-outbox]')).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.locator('[data-inquiry]')).toHaveCount(1);
+  expect(gate.posts[1].client_request_id).toBe(gate.posts[0].client_request_id);
+  expect(gate.inquiries).toHaveLength(1);
+  await healthy(page);
 });

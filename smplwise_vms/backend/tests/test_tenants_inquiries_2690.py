@@ -549,3 +549,324 @@ def _principal(conn, user: str):
     from smplwise.rbac import Principal
 
     return Principal(f"dev-{user}", user, user, "dev")
+
+
+# ================================================================ security review 2026-12-16: photo quotas, the operator's storage view and purge,
+# pending photos swept, the privacy delete reports what it could not remove, and the lows chosen in this row
+
+PHOTOS = f"{API}/tenants/inquiry-photos"
+
+
+def st_mod():
+    from smplwise.services.tenants import gate_inquiry_store as st
+
+    return st
+
+
+def new_inquiry_with_photo(g, p: dict, subject: str = "נזילה", to: str = "committee") -> tuple[dict, dict]:
+    photo = upload(g, p, jpeg_with_exif()).json()["photo"]
+    inq = ask(g, p, to=to, subject=subject, photo_id=photo["id"])["inquiry"]
+    return inq, photo
+
+
+def photo_reply(g, p: dict, inquiry_id: str, expect: int = 200):
+    up = upload(g, p, jpeg_with_exif())
+    assert up.status_code == 201, up.text
+    r = g.post(p, f"/api/inquiries/{inquiry_id}/reply", {"client_request_id": crid(), "text": "עוד תמונה", "photo_id": up.json()["photo"]["id"]})
+    assert r.status_code == expect, r.text
+    return r
+
+
+def file_paths(g, where: str = "1 = 1", *args) -> list:
+    return [g.settings.data_dir / r["path"] for r in rows(g, f"SELECT path FROM tenant_inquiry_files WHERE {where}", *args)]
+
+
+def test_photo_quota_per_inquiry_and_per_card_in_count(g, monkeypatch):
+    """M3: counted in the database, not in memory - at most INQUIRY_PHOTOS_MAX photos in one inquiry and CARD_PHOTOS_MAX photos of one
+    card in PHOTO_WINDOW_DAYS; beyond them a clear refusal (409 photo_limit_inquiry / photo_limit_card), nothing stored."""
+    st = st_mod()
+    monkeypatch.setattr(st, "INQUIRY_PHOTOS_MAX", 2)
+    monkeypatch.setattr(st, "CARD_PHOTOS_MAX", 3)
+    p = resident(g)
+    a, _ = new_inquiry_with_photo(g, p)
+    photo_reply(g, p, a["id"])
+    r = photo_reply(g, p, a["id"], expect=409)
+    assert r.json()["code"] == "photo_limit_inquiry"
+    assert rows(g, "SELECT COUNT(*) AS n FROM tenant_inquiry_messages WHERE inquiry_id = ?", a["id"])[0]["n"] == 2, "the refused reply wrote nothing"
+    pending = rows(g, "SELECT id FROM tenant_inquiry_files WHERE inquiry_id IS NULL")
+    assert len(pending) == 1  # the refused reply's photo is still the device's, for another inquiry
+    ask(g, p, subject="אחרת", photo_id=pending[0]["id"])  # the card's third photo
+    up = upload(g, p, jpeg_with_exif())
+    assert up.status_code == 409 and up.json()["code"] == "photo_limit_card", up.text
+    # the window: photos older than PHOTO_WINDOW_DAYS no longer count
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_inquiry_files SET created_at = '2020-01-01T00:00:00Z'")
+    assert upload(g, p, jpeg_with_exif()).status_code == 201
+
+
+def test_photo_quota_per_inquiry_and_per_card_in_bytes(g, monkeypatch):
+    st = st_mod()
+    p = resident(g)
+    a, photo = new_inquiry_with_photo(g, p)
+    size = rows(g, "SELECT bytes FROM tenant_inquiry_files WHERE id = ?", photo["id"])[0]["bytes"]
+    assert size > 0
+    monkeypatch.setattr(st, "INQUIRY_BYTES_MAX", size + 1)
+    r = photo_reply(g, p, a["id"], expect=409)
+    assert r.json()["code"] == "photo_limit_inquiry"
+    monkeypatch.setattr(st, "CARD_BYTES_MAX", size * 2 - 1)  # the photo already pending plus one more do not fit
+    up = upload(g, p, jpeg_with_exif())
+    assert up.status_code == 409 and up.json()["code"] == "photo_limit_card", up.text
+
+
+def test_site_storage_cap_is_counted_in_the_database_and_the_operator_sees_the_warning(g, monkeypatch):
+    """M3: the installation cap (507 storage_full) is the sum of the stored photos; the operator's storage view says how full it is
+    (near at 80 %), how many photos were refused this week, and what a purge would free."""
+    st = st_mod()
+    p = resident(g)
+    new_inquiry_with_photo(g, p)
+    used = rows(g, "SELECT SUM(bytes) AS n FROM tenant_inquiry_files")[0]["n"]
+    view = g.c.get(PHOTOS, headers=h(g, "olga"))
+    assert view.status_code == 200, view.text
+    v = view.json()
+    assert v["used"] == used and v["cap"] == st.STORAGE_CAP and v["level"] == "ok" and v["photos"] == 1 and v["refused_7d"] == 0
+    assert v["can_purge"] is True and [x["days"] for x in v["purgeable"]] == list(st.PURGE_DAYS)
+    monkeypatch.setattr(st, "STORAGE_CAP", int(used / 0.85))
+    assert g.c.get(PHOTOS, headers=h(g, "olga")).json()["level"] == "near"
+    monkeypatch.setattr(st, "STORAGE_CAP", used + 10)
+    full = upload(g, p, jpeg_with_exif())
+    assert full.status_code == 507 and full.json()["code"] == "storage_full", full.text
+    v = g.c.get(PHOTOS, headers=h(g, "kobi")).json()  # a committee member sees the warning too, and may not purge
+    assert v["level"] == "full" and v["refused_7d"] == 1 and v["can_purge"] is False
+    assert g.c.get(PHOTOS, headers=h(g, "vera")).status_code == 403
+    set_switch(g.db, "tenants.enabled", False)
+    assert g.c.get(PHOTOS).status_code == 404
+
+
+def test_the_operator_purges_photos_of_old_closed_inquiries(g):
+    """M3: the management frees space - the photos of inquiries closed more than N days ago go (files, folders, rows); the
+    conversation stays; open and recently closed inquiries keep theirs; audited; a committee member may not."""
+    p = resident(g)
+    old, old_photo = new_inquiry_with_photo(g, p, subject="ישנה")
+    recent, _ = new_inquiry_with_photo(g, p, subject="חדשה יחסית")
+    live, _ = new_inquiry_with_photo(g, p, subject="פתוחה")
+    for q in (old, recent):
+        rev = detail(g, q["id"])["inquiry"]["revision"]
+        assert g.c.post(f"{IN}/{q['id']}/close", json={"revision": rev}).status_code == 200
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_inquiries SET closed_at = '2026-01-01T00:00:00Z' WHERE id = ?", (old["id"],))
+    gone = file_paths(g, "inquiry_id = ?", old["id"])
+    kept = file_paths(g, "inquiry_id IN (?, ?)", recent["id"], live["id"])
+    assert len(gone) == 1 and all(x.is_file() for x in gone + kept)
+    v = g.c.get(PHOTOS, headers=h(g, "olga")).json()
+    assert next(x for x in v["purgeable"] if x["days"] == 90)["photos"] == 1
+    for user, code in (("kobi", 403), ("vera", 403)):
+        assert g.c.post(f"{PHOTOS}/purge", json={"closed_days": 90}, headers=h(g, user)).status_code == code
+    assert g.c.post(f"{PHOTOS}/purge", json={"closed_days": 7}, headers=h(g, "olga")).status_code == 422
+    assert g.c.post(f"{PHOTOS}/purge", json={"closed_days": "90"}, headers=h(g, "olga")).status_code == 422
+    r = g.c.post(f"{PHOTOS}/purge", json={"closed_days": 90}, headers=h(g, "olga"))
+    assert r.status_code == 200, r.text
+    assert r.json()["photos"] == 1 and r.json()["bytes"] > 0 and r.json()["failed"] == 0
+    assert not any(x.exists() or x.parent.exists() for x in gone)
+    assert all(x.is_file() for x in kept)
+    assert rows(g, "SELECT COUNT(*) AS n FROM tenant_inquiry_files WHERE id = ?", old_photo["id"])[0]["n"] == 0
+    conv = detail(g, old["id"], "olga")
+    assert conv["messages"][0]["photo"] is None and conv["inquiry"]["photos"] == 0  # the conversation stays, its photo is gone
+    audits = rows(g, "SELECT decision, details_json FROM audit_log WHERE action = 'tenants.inquiry_photos.purged'")
+    assert [a["decision"] for a in audits] == ["allowed"] and json.loads(audits[0]["details_json"])["photos"] == 1
+
+
+def test_pending_photos_are_swept_after_a_day_and_when_the_device_ends(g):
+    """M4: a photo uploaded and never attached goes by itself - the janitor step removes it after PENDING_HOURS, and at once when its
+    device is no longer live (signed out, revoked, expired); an attached photo is never touched."""
+    from smplwise.services import janitors
+    from smplwise.services.tenants import activity, gate_devices, inquiries
+
+    step = next(s for s in janitors.STEPS if s.name == "tenants inquiry photos")
+    assert step.target == "services.tenants.inquiries:janitor" and step.needs == ("db", "data_dir") and step.failure
+    p = resident(g)
+    new_inquiry_with_photo(g, p)
+    attached = file_paths(g, "inquiry_id IS NOT NULL")
+    old = upload(g, p, jpeg_with_exif()).json()["photo"]
+    fresh = upload(g, p, jpeg_with_exif()).json()["photo"]
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_inquiry_files SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?", (old["id"],))
+    old_path, fresh_path = file_paths(g, "id = ?", old["id"])[0], file_paths(g, "id = ?", fresh["id"])[0]
+    assert inquiries.janitor(g.db, g.settings.data_dir) == 1
+    assert not old_path.exists() and not old_path.parent.exists() and fresh_path.is_file()
+    assert inquiries.janitor(g.db, g.settings.data_dir) == 0  # a quiet pass changes nothing
+    with g.db.connection() as conn:
+        assert gate_devices.end(conn, p["device_id"], reason="signout", actor=activity.SYSTEM)
+    assert inquiries.janitor(g.db, g.settings.data_dir) == 1
+    assert not fresh_path.exists() and not fresh_path.parent.exists()
+    assert rows(g, "SELECT COUNT(*) AS n FROM tenant_inquiry_files WHERE inquiry_id IS NULL")[0]["n"] == 0
+    assert all(x.is_file() for x in attached)
+
+
+def test_the_privacy_delete_reaches_the_pending_photos_of_a_device(g):
+    st = st_mod()
+    p = resident(g)
+    q = resident(g, PHONE_B, peer=42)
+    mine_up = [upload(g, p, jpeg_with_exif()).json()["photo"] for _ in range(2)]
+    other = upload(g, q, jpeg_with_exif()).json()["photo"]
+    paths = [file_paths(g, "id = ?", x["id"])[0] for x in mine_up]
+    with g.db.connection() as conn:
+        out = st.delete_device_photos(conn, g.settings.data_dir, p["device_id"])
+    assert out.ok and out.files == 2 and out.rows == 2 and out.failed == ()
+    assert not any(x.exists() or x.parent.exists() for x in paths)
+    assert file_paths(g, "id = ?", other["id"])[0].is_file()
+    assert rows(g, "SELECT COUNT(*) AS n FROM tenant_gate_requests WHERE device_id = ? AND route = 'inquiries.photo'", p["device_id"])[0]["n"] == 0
+
+
+def test_delete_inquiry_removes_rows_files_folders_and_the_replay_rows(g):
+    """M4: the privacy delete of an inquiry - its conversation, its photos with their folders, and the gate's replay rows of its writes
+    (their stored answers carry the subject and the texts) - and says so; an unknown id is `found` False."""
+    st = st_mod()
+    p = resident(g)
+    inq, _ = new_inquiry_with_photo(g, p, subject="פרטי מאוד")
+    photo_reply(g, p, inq["id"])
+    paths = file_paths(g, "inquiry_id = ?", inq["id"])
+    assert len(paths) == 2 and all(x.is_file() for x in paths)
+    before = rows(g, "SELECT route FROM tenant_gate_requests WHERE device_id = ?", p["device_id"])
+    assert {"inquiries.create", "inquiries.photo", f"inquiries.reply:{inq['id']}"} <= {r["route"] for r in before}
+    with g.db.connection() as conn:
+        out = st.delete_inquiry(conn, g.settings.data_dir, inq["id"])
+    assert out.found and out.ok and out.files == 2 and out.failed == ()
+    assert not any(x.exists() or x.parent.exists() for x in paths)
+    for table, col in (("tenant_inquiries", "id"), ("tenant_inquiry_messages", "inquiry_id"), ("tenant_inquiry_files", "inquiry_id")):
+        assert rows(g, f"SELECT COUNT(*) AS n FROM {table} WHERE {col} = ?", inq["id"])[0]["n"] == 0, table
+    left = rows(g, "SELECT route, answer FROM tenant_gate_requests WHERE device_id = ?", p["device_id"])
+    assert not [r for r in left if r["route"].startswith("inquiries.")], left
+    assert "פרטי מאוד" not in json.dumps(rows(g, "SELECT * FROM tenant_gate_requests"), ensure_ascii=False)
+    mine(g, p, inq["id"], expect=404)
+    with g.db.connection() as conn:
+        again = st.delete_inquiry(conn, g.settings.data_dir, inq["id"])
+    assert again.found is False and again.ok
+
+
+def test_delete_inquiry_reports_a_file_it_could_not_remove_and_keeps_the_inquiry_for_a_retry(g, monkeypatch, tmp_path):
+    """M4: a photo that could not be removed is reported (its id), the inquiry stays so the retry finds it; a stored path that is not
+    under the photo folder is reported and never followed."""
+    import pathlib
+
+    st = st_mod()
+    p = resident(g)
+    inq, photo = new_inquiry_with_photo(g, p)
+    path = file_paths(g, "id = ?", photo["id"])[0]
+    real = pathlib.Path.unlink
+
+    def held(self, *a, **k):
+        if self.suffix == ".jpg" and "inquiries" in self.parts:
+            raise PermissionError("held open")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(pathlib.Path, "unlink", held)
+    with g.db.connection() as conn:
+        out = st.delete_inquiry(conn, g.settings.data_dir, inq["id"])
+    assert out.found and not out.ok and out.failed == (photo["id"],)
+    assert path.is_file() and rows(g, "SELECT COUNT(*) AS n FROM tenant_inquiries WHERE id = ?", inq["id"])[0]["n"] == 1
+    monkeypatch.setattr(pathlib.Path, "unlink", real)
+    with g.db.connection() as conn:
+        out = st.delete_inquiry(conn, g.settings.data_dir, inq["id"])
+    assert out.ok and out.files == 1 and not path.exists()
+    # a stored path outside the photo folder: reported, the outside file untouched
+    other, other_photo = new_inquiry_with_photo(g, p, subject="שנייה")
+    outside = g.settings.data_dir / "outside.jpg"
+    outside.write_bytes(b"keep me")
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_inquiry_files SET path = 'tenants/inquiries/../../outside.jpg' WHERE id = ?", (other_photo["id"],))
+        out = st.delete_inquiry(conn, g.settings.data_dir, other["id"])
+    assert not out.ok and out.failed == (other_photo["id"],) and outside.read_bytes() == b"keep me"
+
+
+# ---------------------------------------------------------------- the lows (L1, L3, L4, L7, L8)
+
+def test_the_gate_decodes_residents_photos_in_its_own_slot(g, monkeypatch):
+    """L1: the residents' photos never wait for the public tickets listener's single decode slot (and the reverse)."""
+    from smplwise.services.tenants import gate_inquiries as gi
+
+    st = st_mod()
+    seen: list = []
+    real = gi.image_intake.reencode
+
+    def spy(data, **kw):
+        seen.append(kw.get("semaphore"))
+        return real(data, **kw)
+
+    monkeypatch.setattr(gi.image_intake, "reencode", spy)
+    p = resident(g)
+    assert upload(g, p, jpeg_with_exif()).status_code == 201
+    assert seen == [st.DECODE_SLOT] and st.DECODE_SLOT is not gi.image_intake._DECODE
+
+
+def test_new_inquiries_of_a_card_are_capped_in_the_database(g, monkeypatch):
+    """L3: at most NEW_UNOPENED_MAX inquiries of a card wait unopened, and at most NEW_PER_DAY are written in a day (409 inquiry_limit)."""
+    st = st_mod()
+    monkeypatch.setattr(st, "NEW_UNOPENED_MAX", 2)
+    p = resident(g)
+    first = ask(g, p, subject="1")["inquiry"]
+    ask(g, p, subject="2")
+    r = g.post(p, "/api/inquiries", {"client_request_id": crid(), "to": "committee", "subject": "3"})
+    assert r.status_code == 409 and r.json()["code"] == "inquiry_limit", r.text
+    detail(g, first["id"], "kobi")  # opened by the committee: no longer waiting
+    ask(g, p, subject="3")
+    monkeypatch.setattr(st, "NEW_UNOPENED_MAX", 100)
+    monkeypatch.setattr(st, "NEW_PER_DAY", 3)
+    r = g.post(p, "/api/inquiries", {"client_request_id": crid(), "to": "committee", "subject": "4"})
+    assert r.status_code == 409 and r.json()["code"] == "inquiry_limit", r.text
+
+
+def test_a_request_id_of_an_inquiry_that_is_no_longer_mine_is_request_reused_not_a_server_error(g):
+    """L4: the same request id after the inquiry moved to another card (the card was removed, the replay store forgot it) is 409
+    request_reused - never a 500 that the page would retry for ever."""
+    p = resident(g)
+    body = {"client_request_id": crid(), "to": "committee", "subject": "x"}
+    first = g.post(p, "/api/inquiries", body)
+    assert first.status_code == 201
+    other = rows(g, "SELECT id FROM tenant_cards WHERE id != ? LIMIT 1", g.cards["דנה לוי"]["id"])[0]["id"]
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_inquiries SET card_id = ? WHERE id = ?", (other, first.json()["inquiry"]["id"]))
+        conn.execute("DELETE FROM tenant_gate_requests")
+    again = g.post(p, "/api/inquiries", body)
+    assert again.status_code == 409 and again.json()["code"] == "request_reused", again.text
+
+
+def test_hostile_photos_at_the_gate(g):
+    """L7: through the gate's own wiring (rule, body cap, error mapping): a body above the cap (413), a file that is not an image even
+    when named .jpg (415), a PNG named .jpg is re-encoded to a JPEG, a huge side or too many pixels (422), a pending photo of another
+    device (422 photo_id), the hourly photo window (429)."""
+    from smplwise.services.tenants import gate_inquiries as gi
+
+    p = resident(g)
+    big = upload(g, p, b"\xff\xd8\xff" + b"0" * gi.PHOTO_BODY_MAX)
+    assert big.status_code == 413 and big.json()["code"] == "too_large", big.text
+    pdf = upload(g, p, b"%PDF-1.4\n" + b"x" * 400, name="a.jpg")
+    assert pdf.status_code == 415 and pdf.json()["code"] == "unsupported_format"
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 48), (10, 200, 30)).save(buf, "PNG")
+    png = upload(g, p, buf.getvalue(), name="renamed.jpg")
+    assert png.status_code == 201, png.text
+    assert file_paths(g, "id = ?", png.json()["photo"]["id"])[0].read_bytes()[:3] == b"\xff\xd8\xff"
+    buf = io.BytesIO()
+    Image.new("L", (10_001, 2), 0).save(buf, "JPEG")
+    side = upload(g, p, buf.getvalue())
+    assert side.status_code == 422 and side.json()["code"] == "too_many_pixels"
+    buf = io.BytesIO()
+    Image.new("L", (5_000, 4_000), 0).save(buf, "PNG")  # 20 million pixels in a few kilobytes
+    bomb = upload(g, p, buf.getvalue())
+    assert bomb.status_code == 422 and bomb.json()["code"] == "too_many_pixels"
+    q = resident(g, PHONE_B, peer=42)
+    foreign = upload(g, q, jpeg_with_exif()).json()["photo"]
+    r = g.post(p, "/api/inquiries", {"client_request_id": crid(), "to": "committee", "subject": "x", "photo_id": foreign["id"]})
+    assert r.status_code == 422 and r.json()["fields"] == ["photo_id"]
+    codes = [upload(g, p, jpeg_with_exif()).status_code for _ in range(10)]
+    assert codes[-1] == 429 and 201 in codes  # the device's photo window (10 an hour) counts every upload, refused ones too
+
+
+def test_message_text_keeps_its_line_breaks_and_the_subject_stays_one_line(g):
+    """L8: a resident's and an operator's multi-line text arrives as written; the subject is one line."""
+    p = resident(g)
+    inq = ask(g, p, subject="שורה\nאחת", text="שורה ראשונה\nשורה שנייה")["inquiry"]
+    assert inq["subject"] == "שורה אחת"
+    assert mine(g, p, inq["id"])["messages"][0]["text"] == "שורה ראשונה\nשורה שנייה"
+    out = reply(g, inq["id"], "תודה\nנטפל מחר", "kobi")
+    assert out["messages"][-1]["body"] == "תודה\nנטפל מחר"

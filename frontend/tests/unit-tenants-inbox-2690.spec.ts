@@ -6,6 +6,7 @@ import {
   OUTBOX_MAX, SUBJECT_MAX, TEXT_MAX, W, addresseesOf, afterTry, authorLine, createBody, draftProblems, enqueue, freshDraft, outboxOf, requestId, say, sendBody, stateLine,
   type InquiryList, type OutboxItem,
 } from '../src/resident/inquiries-logic';
+import { GateClient } from '../src/resident/api';
 import { TENANTS_SCREENS } from '../src/tenants/shell';
 
 // TENANTS-INBOX-2690: residents' inquiries - the pure logic of the residents' tab (src/resident/inquiries-logic.ts: words, the checks of
@@ -70,6 +71,42 @@ test('the outbox: an item keeps its own request id on every try, so the gate sto
   expect(sendBody(it)).toEqual(sendBody(it)); // a retry sends the same id
   const box = enqueue([], it)!;
   expect(enqueue(box, it)).toHaveLength(1); // the same item never waits twice
+});
+
+test('the client keeps a section\'s request id: a lost answer and the retry carry the same id, so the gate stores one inquiry', async () => {
+  // review M1: GateClient.send gave every try a fresh id, so an inquiry whose answer was lost on the way back was stored twice
+  const posts: Array<Record<string, unknown>> = [];
+  const stored = new Map<string, string>();
+  let lose = 1;
+  const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const fetchFn = (async (url: string, init: RequestInit = {}) => {
+    if (url === '/home/api/session') return reply(200, { session: 's1', expires_in: 900, device_id: 'd1' });
+    const body = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>;
+    posts.push(body);
+    const rid = String(body.client_request_id);
+    if (!stored.has(rid)) stored.set(rid, `q${stored.size + 1}`);
+    if (lose > 0) {
+      lose -= 1;
+      throw new TypeError('Failed to fetch'); // stored by the gate, the answer lost on the way back
+    }
+    return reply(201, { inquiry: { id: stored.get(rid) } });
+  }) as unknown as typeof fetch;
+  let n = 0;
+  const api = new GateClient({ prefix: 'home', fetch: fetchFn, link: () => null, newId: () => `req-${(n += 1).toString().padStart(6, '0')}` });
+  const it = item(requestId());
+  const first = await api.send('POST', it.path, sendBody(it));
+  expect(!first.ok && first.failure.offline).toBe(true);
+  expect(afterTry(first.ok ? { ok: true } : { ok: false, status: first.failure.status, offline: first.failure.offline })).toBe('keep');
+  const again = await api.send('POST', it.path, sendBody(it));
+  expect(again.ok).toBe(true);
+  expect(posts.map((p) => p.client_request_id)).toEqual([it.id, it.id]);
+  expect(stored.size).toBe(1);
+  // a write without an id of its own, or with one the gate would refuse, gets the client's fresh id
+  await api.send('POST', it.path, { to: 'committee', subject: 's' });
+  await api.send('POST', it.path, { to: 'committee', subject: 's', client_request_id: 'short' });
+  await api.send('POST', it.path, { to: 'committee', subject: 's', client_request_id: 'has a space in it' });
+  await api.send('POST', it.path, { to: 'committee', subject: 's', client_request_id: 12345678 });
+  expect(posts.slice(2).map((p) => p.client_request_id)).toEqual(['req-000001', 'req-000002', 'req-000003', 'req-000004']); // a kept id takes none
 });
 
 test('the outbox: full at its cap (nothing dropped silently); a broken saved record reads as empty, a foreign path is never sent', () => {
