@@ -2519,5 +2519,17 @@
 "אין אישור לקבלת הודעות למספר הזה.": "There is no consent to receive messages at this number.",
 "יותר מדי בדיקות. אפשר לנסות שוב מאוחר יותר.": "Too many tests. You can try again later.",
 "אין הרשאה לדוח הצפייה במצלמות.": "No permission for the camera viewing report.",
-"החודש גדול מדי לדוח צפייה אחד.": "The month is too large for one viewing report."
+"החודש גדול מדי לדוח צפייה אחד.": "The month is too large for one viewing report.",
+"מסירת תיק חקירה בקישור כבויה. מנהל המערכת מפעיל אותה בהגדרות.": "Handing over an investigation file by a link is off. An administrator turns it on in the settings.",
+"האתר לא נגיש מבחוץ, ולכן קישור לא ייפתח. אפשר להוריד את החבילה ולמסור אותה ביד.": "The site cannot be reached from outside, so a link would not open. You can download the package and hand it over in person.",
+"יש כבר יותר מדי קישורים פתוחים. בטל קישור שאין בו צורך ונסה שוב.": "Too many links are already open. Withdraw one that is no longer needed and try again.",
+"הקישור הזה כבר לא פעיל. אפשר ליצור קישור חדש.": "This link is no longer active. You can create a new one.",
+"יש לבחור לפחות פריט אחד עם עותק שמור.": "Choose at least one item that has a preserved copy.",
+"העותק השמור של אחד הפריטים חסר בדיסק. שמור אותו מחדש ונסה שוב.": "The preserved copy of one of the items is missing on the disk. Preserve it again and retry.",
+"העותק השמור של אחד הפריטים השתנה מאז שנשמר, ולכן אי אפשר למסור אותו כראיה. שמור אותו מחדש ונסה שוב.": "The preserved copy of one of the items has changed since it was saved, so it cannot be handed over as evidence. Preserve it again and retry.",
+"הכנת החבילה נכשלה. נסה שוב.": "Preparing the package failed. Try again.",
+"אחד הפריטים שנבחרו כבר לא בתיק. רענן ונסה שוב.": "One of the chosen items is no longer in the file. Refresh and try again.",
+"אחד הפריטים שנבחרו עדיין בלי עותק שמור. שמור אותו ונסה שוב.": "One of the chosen items has no preserved copy yet. Preserve it and try again.",
+"אין מספיק מקום פנוי בדיסק של התוסף לחבילה הזו. פנה מקום ונסה שוב.": "There is not enough free space on the add-on's disk for this package. Free some space and try again.",
+"חבילה אחרת נמצאת עכשיו בהכנה. נסה שוב בעוד רגע.": "Another package is being prepared now. Try again in a moment."
 }

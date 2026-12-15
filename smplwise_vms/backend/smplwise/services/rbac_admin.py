@@ -91,6 +91,9 @@ PERMISSION_LABELS: dict[str, str] = {
     # built-in system_admin only, never in a custom role, never delegable; a local Arx identity needs the second factor for it.
     "partner.manage": "ניהול ממשק השותפים: אסימונים, יעדי הודעות ויומן משלוחים",
     "video.export": "ייצוא וידאו",
+    # EVIDENCE-LINK-2680: hand an investigation file to somebody outside by a temporary protected link (site_admin, system_admin; SENSITIVE; the
+    # feature itself is OFF until switched on). Also needed: cases.manage on the whole file and video.export on every camera in it
+    "cases.share": "תיקי חקירה: מסירת תיק לגורם חיצוני בקישור מוגן",
     "ha.entity.control": "שליטה בישויות HA",
     "audio.talk": "דיבור דו־כיווני",
     "camera.ptz": "שליטת PTZ",

@@ -140,6 +140,7 @@
         "video.export",
         "ha.entity.control",
         "cases.manage",
+        "cases.share",
         "rules.manage",
         "rbac.assign",
         "schedule.view",
@@ -276,6 +277,7 @@
         "video.export",
         "ha.entity.control",
         "cases.manage",
+        "cases.share",
         "rules.manage",
         "schedule.view",
         "schedule.manage",
@@ -604,6 +606,7 @@
   "sensitive_permissions_not_implied": [
     "rules.ha_notify",
     "video.export",
+    "cases.share",
     "audio.talk",
     "camera.ptz",
     "ha.entity.control",

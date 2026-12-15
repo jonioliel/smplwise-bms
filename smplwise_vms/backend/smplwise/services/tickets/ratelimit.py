@@ -415,8 +415,9 @@ def classify_client(peer: str | None, forwarded: Sequence[str], trusted: Sequenc
 
 ROUTE_KINDS = ("static", "asset", "health", "token_read", "photo_read", "file_read", "token_write", "photo", "claim_file", "rfq_upload", "code",
                "redeem", "portal_start", "portal_verify", "portal_read",  # + VPORTAL: the vendor portal's routes (per client network, no token)
+               "evidence_part",  # EVIDENCE-LINK-2680: one part (at most 4 MiB) of an evidence file
                "portal_write")  # + VPORTALRFQ: the portal's one write (a technician request / its withdrawal), after the session check
-TOKEN_KINDS = frozenset({"token_read", "photo_read", "file_read", "token_write", "photo", "claim_file", "rfq_upload", "code"})
+TOKEN_KINDS = frozenset({"token_read", "photo_read", "file_read", "token_write", "photo", "claim_file", "rfq_upload", "code", "evidence_part"})
 # their body phase is paid when it starts (RequestCost.body_phase); RFQ-VENDOR-UPLOAD: a vendor's file on his quote (`rfq_upload`)
 UPLOAD_KINDS = frozenset({"photo", "claim_file", "rfq_upload"})
 
@@ -436,6 +437,9 @@ class PublicLimits:
     # the whole file): 20 a minute and 60 an hour per link - at most ~600 MiB an hour from one link instead of ~20 MB/s; 10 files
     # opened 6 times each in an hour still fit. Thumbnails stay on token_photo_reads.
     token_file_reads: Limits = ((60.0, 20), (3600.0, 60))
+    # EVIDENCE-LINK-2680: the parts of evidence files, per link: 240 a minute is 16 MB/s - above any site's uplink. The bytes themselves are
+    # limited by the transfer's budget (evidence_links.take_part), not here
+    token_evidence_parts: Limits = ((60.0, 240),)
     token_writes: Limits = ((3600.0, 20),)
     token_photos: Limits = ((3600.0, 10),)
     token_claim_files: Limits = ((3600.0, 40),)
@@ -458,7 +462,7 @@ class PublicLimits:
     known_good_ttl_s: float = 86400.0
 
     WINDOW_NAMES = ("static_per_network", "asset_per_network", "unknown_per_network", "unknown_global", "redeem_global",
-                    "token_requests", "token_photo_reads", "token_file_reads", "token_writes", "token_photos", "token_claim_files",
+                    "token_requests", "token_photo_reads", "token_file_reads", "token_evidence_parts", "token_writes", "token_photos", "token_claim_files",
                     "token_rfq_uploads", "rfq_upload_per_network", "redeem_per_network", "code_per_recipient", "portal_start_per_network", "portal_start_global",
                     "portal_verify_per_network", "portal_read_per_network", "portal_write_per_network", "portal_write_global")
 
@@ -476,10 +480,10 @@ SPEND = {"token_write": ("w:", "token_writes", "write_rate"), "photo": ("p:", "t
          "claim_file": ("c:", "token_claim_files", "claim_file_rate"), "rfq_upload": ("u:", "token_rfq_uploads", "rfq_upload_rate")}
 # per-token request windows of their own (prefix of the token key, limits); every other token kind uses the token key itself
 # with token_requests
-WINDOWS = {"photo_read": ("pr:", "token_photo_reads"), "file_read": ("fr:", "token_file_reads")}
+WINDOWS = {"photo_read": ("pr:", "token_photo_reads"), "file_read": ("fr:", "token_file_reads"), "evidence_part": ("ep:", "token_evidence_parts")}
 # keys only valid tokens / links create: never evicted from the key table (only expired), so an address-rotating flood of
 # per-network keys cannot reset a vendor's budgets or a recipient's code count
-PROTECTED_PREFIXES = ("t:", "pr:", "fr:", "w:", "p:", "c:", "u:", "cr:", "fail:*", "fail:redeem")
+PROTECTED_PREFIXES = ("t:", "pr:", "fr:", "ep:", "w:", "p:", "c:", "u:", "cr:", "fail:*", "fail:redeem")
 
 
 @dataclass(frozen=True)

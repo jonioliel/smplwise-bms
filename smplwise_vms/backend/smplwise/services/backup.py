@@ -161,7 +161,10 @@ NEVER_EXPORTED_TABLES = frozenset({"auth_local_sessions", "auth_local_links", "a
                                    # ATTEST232-295: hardware-attestation verdicts - a restore must never manufacture a "verified" device
                                    "app_refresh_attestations",
                                    # SUPPORT-WINDOW-2670: a restore must never open a support window again (its user and role rows stay out too: `snapshot`)
-                                   "support_windows"})
+                                   "support_windows",
+                                   # EVIDENCE-LINK-2680: the temporary evidence links, their log and the packages on disk - an archive never carries
+                                   # one and a restore can never bring a withdrawn link back
+                                   "evidence_links", "evidence_link_files", "evidence_link_transfers", "evidence_link_events"})
 # CR-019 section 6.6: switch protection is safety state. A `replace` restore of an archive WITHOUT these tables (one written before
 # them) keeps the current rows instead of emptying them - an older backup must never unprotect every switch.
 # Frigate: the change log and the reviewed state are history, so an archive written before them does not empty them; the write-class
@@ -288,7 +291,8 @@ _NEVER_RESTORED_NAME = re.compile(r"(^options\.json$|\.db$|\.db-|\.sqlite|-wal$|
 # fleet report on, and never carries it to another box. READYFLEET-295: `demo.*` (CR-READY96 demo mode; today `demo.allow_remote`) is kept
 # the same way - a restore can never allow a remote demo on a box that did not allow it (stricter than CR-READY96's first note, recorded
 # in docs/changes/READYFLEET-295.md). PARTNERAPI113-295: `partner.*` (the partner switches and limits) are this installation's policy.
-SETTINGS_KEEP_PREFIXES = ("nvr.batch.", "doors.", "fleet.", "demo.", "partner.")
+SETTINGS_KEEP_PREFIXES = ("nvr.batch.", "doors.", "fleet.", "demo.", "partner.",
+                          "evidence_links.")  # EVIDENCE-LINK-2680: sending evidence outside is this installation's policy - a restore never turns it on
 # SAFE2-295 (2.10.0 release notes, open items): the external-grant card switch (GRANTS3-295 X5, `access.external.cards`) is security policy
 # like its siblings above (WISKEYID) - never exported, never taken from an archive, so a restore can never switch card grants on.
 SETTINGS_KEEP = SETTINGS_KEEP | {"access.external.cards", "privacy.local_purge", "privacy.local_purge_days", "privacy.personal_export"}  # IDENT146: purge / export policy of THIS installation

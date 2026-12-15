@@ -13,6 +13,7 @@ import './system-security-public';
 import './system-security-wiskey';
 import '../incidents/settings-form';
 import '../shift/settings-page'; // SHIFT-HANDOVER-2640, SHIFT-AUTO-2670
+import '../evidence-links/settings-form'; // EVIDENCE-LINK-2680
 import '../incidents/procedures-editor'; // ALARM-PROCEDURE-2660
 import '../components/standalone-cameras-card'; // CAMERA-STREAM-SOURCES-2410: הגדרות › אבטחה › NVR › מצלמות ללא מקליט // CR-LIVEEVENT100: הגדרות › אבטחה › מצב אירוע חי
 import { alarmPresence, onAlarmPresence, refreshAlarmPresence } from '../api/alarm-presence';
@@ -154,6 +155,8 @@ export class SystemSecurity extends LitElement {
               ? html`<sw-page crumbs=${tr('הגדרות | אבטחה')} heading=${tr('מצב אירוע חי')} subheading=${tr('עמוד אחד לאירוע בזמן אמת: צפייה בלבד, ללא פעולה פיזית')}><incident-settings-form data-incident-settings-page></incident-settings-form><incident-procedures-editor></incident-procedures-editor></sw-page>`
             : this.sub === 'shift'
               ? html`<sw-page crumbs=${tr('הגדרות | אבטחה')} heading=${tr('סיכום ומסירת משמרת')}><shift-settings-page></shift-settings-page></sw-page>`
+            : this.sub === 'evidence-links'
+              ? html`<sw-page crumbs=${tr('הגדרות | אבטחה')} heading=${tr('מסירת תיק בקישור')} subheading=${tr('קישור זמני ומוגן לתיק חקירה, דרך הממשק הציבורי של האתר. כבוי כברירת מחדל.')}><evidence-links-settings data-evidence-settings-page></evidence-links-settings></sw-page>`
             : html`<system-security-nvr></system-security-nvr>`}`;
   }
 }

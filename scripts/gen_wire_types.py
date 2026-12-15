@@ -179,6 +179,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "CameraSources": ("wire-camera-sources.ts", ("camera_sources",)),
     "CaptureLease": ("wire-capture-lease.ts", ("capture_lease",)),
     "Cast": ("wire-cast.ts", ("cast",)),
+    "EvidenceLinks": ("wire-evidence-links.ts", ("evidence_links",)),  # EVIDENCE-LINK-2680: the sender's side
     "Ha": ("wire-ha.ts", ("ha",)),
     "IntercomCalls": ("wire-intercom-calls.ts", ("intercom_calls",)),
     "IntercomListen": ("wire-intercom-listen.ts", ("intercom_listen",)),

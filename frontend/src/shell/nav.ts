@@ -339,6 +339,8 @@ export const ENTITIES_SETTINGS_HREF = '#/system/entities';
 /** SHIFT-HANDOVER-2640: the shift screen (the live section's last tab) and its settings page. */
 export const SHIFT_HREF = '#/live/shift';
 export const SHIFT_SETTINGS_HREF = '#/system/security/shift';
+/** EVIDENCE-LINK-2680: the switch and the defaults of handing an investigation file over by a temporary link (system.configure, installation). */
+export const EVIDENCE_LINKS_SETTINGS_HREF = '#/system/security/evidence-links';
 export const SECURITY_SETTINGS_TABS: TabItem[] = [
   { id: 'alarm', label: tr('אזעקה'), href: '#/system/security/alarm' },
   { id: 'manage', label: tr('ניהול אזעקה'), href: '#/system/security/manage' },
@@ -357,6 +359,8 @@ export const SECURITY_SETTINGS_TABS: TabItem[] = [
   /** SHIFT-HANDOVER-2640: the switch of the shift summary and handover, the default shift length, the history kept (system.configure,
    * installation). Always offered to an administrator (it is where the part is switched on); `#/system/security/shift`. */
   { id: 'shift', label: tr('סיכום ומסירת משמרת'), href: SHIFT_SETTINGS_HREF },
+  /** EVIDENCE-LINK-2680: off by default; always offered to an administrator (it is where it is switched on); `#/system/security/evidence-links`. */
+  { id: 'evidence-links', label: tr('מסירת תיק בקישור'), href: EVIDENCE_LINKS_SETTINGS_HREF },
 ];
 
 /** Is there an alarm panel on this platform? null = not known yet (api/alarm-presence.ts fills it once per session and
@@ -1614,6 +1618,7 @@ export const TAB_PERMISSIONS: Record<string, string[]> = {
   [INCIDENTS_SETTINGS_HREF]: ['system.configure'], // CR-LIVEEVENT100: PUT /incidents/settings (installation scope)
   [SHIFT_HREF]: ['reports.shift'], // SHIFT-HANDOVER-2640 (and the part's switch: applyShift)
   [SHIFT_SETTINGS_HREF]: ['system.configure'], // SHIFT-HANDOVER-2640: PUT /shift-handovers/settings (installation scope)
+  [EVIDENCE_LINKS_SETTINGS_HREF]: ['system.configure'], // EVIDENCE-LINK-2680: PUT /evidence-links/settings (installation scope)
   '#/investigate/playback': ['video.playback'],
   '#/investigate/playback/sync': ['video.playback'],
   '#/investigate/floors/f0/history': ['video.playback'],
@@ -1651,7 +1656,7 @@ export const NATIVE_WISKEY_TABS: Record<string, { screen: WiskeyScreen; need: st
 /** Tabs whose permission counts only when held at installation scope, because the screen and its API check it there
  * and nowhere else: WisKey stations are not mapped to sites or floors, so access.read is installation-wide by design
  * (CR-005). A floor-scoped viewer or a site-scoped site_admin would otherwise see the tab and land on "no permission". */
-export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, HANDOVER_SETTINGS_HREF, RECORDING_CERTS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF, SHIFT_SETTINGS_HREF,
+export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, HANDOVER_SETTINGS_HREF, RECORDING_CERTS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF, SHIFT_SETTINGS_HREF, EVIDENCE_LINKS_SETTINGS_HREF,
   // FIX-FE4-2572 (FE4-05): every route of these screens asks installation scope (routers/announcements.py `svc.PERM`, routers/generator.py
   // `_view_ro`, routers/transit.py `_read`) - a site / building / floor holder was offered a tab whose every call is refused
   ANNOUNCE_HREF, INFRA_GENERATOR_HREF, TRANSIT_SETTINGS_HREF]); // the alarm management: routers/alarm.py `_configurer` checks system.configure at installation scope

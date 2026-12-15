@@ -40,6 +40,7 @@ export const en = {
   'קריאות בקרת כניסה': 'Access-control reads',
   'מצב אירוע חי': 'Live incident mode',
   'סיכום ומסירת משמרת': 'Shift summary and handover',
+  'מסירת תיק בקישור': 'Hand over a file by link',
   'משמרת': 'Shift',
   'מסירה ממתינה לקריאה': 'A handover waits to be read',
   'מסכים': 'Screens',
