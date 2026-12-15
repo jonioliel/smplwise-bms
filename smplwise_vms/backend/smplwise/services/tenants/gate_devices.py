@@ -28,6 +28,7 @@ END_STATES: tuple[str, ...] = ("revoked", "signed_out", "expired")
 REASONS: frozenset[str] = frozenset({"management", "resident", "signout", "limit", "reuse", "idle", "expired", "number_changed",
                                      "card_removed", "no_card", "switched_off", "key_replaced", "refused"})
 CAP_WINDOWS: tuple[tuple[str, int, int], ...] = (("minute", 60, 1), ("hour", 3600, 3), ("day", 86400, 6))
+WAITING_MIN = 3  # approval mode: phones that may wait at once per number - the device limit, but at least this many (N5)
 PAUSE_DEAD = 3
 PAUSE_S = 86400
 ATTEMPT_KEEP_S = 86400
@@ -121,20 +122,26 @@ def device_limit(conn: sqlite3.Connection, cards: list[dict[str, Any]], doc: dic
     return limit, str(sd.effective(conn, "pairing.at_limit", None, doc=doc))
 
 
+def waiting_cap(limit: int) -> int:
+    """Approval mode: how many phones of one number may wait for the management at once. A pairing never releases a waiting phone
+    (delta review N5), so this bound keeps the rows few; past it a new pairing is refused (`device_limit`)."""
+    return max(int(limit), WAITING_MIN)
+
+
 def approve(conn: sqlite3.Connection, device: dict[str, Any], actor: activity.Actor) -> bool:
-    """The management approves a phone that waits (approval mode). The device limit over the number's ACTIVE phones applies now -
-    a pairing never releases an approved phone (security review H1): the active phone seen longest ago is released (`limit`)
-    whatever `pairing.at_limit` says, since the approval is the management's own choice (in `refuse` mode a pairing never goes past
-    the limit, so only a limit lowered meanwhile gets here). False when the phone no longer waits."""
-    cards = cards_of_number(conn, device["phone_key"])
-    limit, _at_limit = device_limit(conn, cards)
-    active = [dict(r) for r in conn.execute("SELECT * FROM tenant_devices WHERE phone_key = ? AND state = 'active' "
-                                            "ORDER BY last_seen_at, paired_at, id", (device["phone_key"],)).fetchall()]
-    for old in active[: max(0, len(active) - limit + 1)]:
-        _write_end(conn, old, state="revoked", reason="limit", actor=activity.Actor("system", "device_limit"), cards=cards)
+    """The management approves a phone that waits (approval mode). First the phone is made active - only if it still waits (False
+    otherwise, and nothing else changes: delta review N6). Then the device limit over the number's other ACTIVE phones applies - a
+    pairing never releases an approved phone (security review H1): the active phone seen longest ago is released (`limit`) whatever
+    `pairing.at_limit` says, since the approval is the management's own choice."""
     cur = conn.execute("UPDATE tenant_devices SET state = 'active' WHERE id = ? AND state = 'pending_approval'", (device["id"],))
     if cur.rowcount != 1:
         return False
+    cards = cards_of_number(conn, device["phone_key"])
+    limit, _at_limit = device_limit(conn, cards)
+    active = [dict(r) for r in conn.execute("SELECT * FROM tenant_devices WHERE phone_key = ? AND state = 'active' AND id != ? "
+                                            "ORDER BY last_seen_at, paired_at, id", (device["phone_key"], device["id"])).fetchall()]
+    for old in active[: max(0, len(active) - limit + 1)]:
+        _write_end(conn, old, state="revoked", reason="limit", actor=activity.Actor("system", "device_limit"), cards=cards)
     for c in cards:
         activity.record(conn, action="device.approved", actor=actor, card_id=c["id"], unit_id=c["unit_id"], building_id=c["building_id"],
                         detail={"result": "approved", "device": device["id"], "kind": rules_kind(device)})

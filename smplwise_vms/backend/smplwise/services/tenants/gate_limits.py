@@ -6,17 +6,21 @@ session. A refusal is the generic "slow down" (429, `rate_limited`, Retry-After)
 over the attempts in the database (section 6), so a restart does not reset them.
 
 Windows are sliding (the times of the admitted requests in each window, bounded); a request is admitted only when every window it
-belongs to has room, and only an admitted request is counted. Failures (an unknown building link, a body that timed out) are counted
-separately and refuse further requests of that network before the database is reached. Refusals are counted per kind; the janitor
-writes ONE audit row per kind and window (`flush_audit`), never an address.
+belongs to has room, and only an admitted request is counted. Failures (an unknown building link) are counted separately and refuse
+further requests of that network before the database is reached; slow bodies are counted too (`slow_body_net`), but they only shorten
+that network's read deadline - they never refuse anything (delta review N2: a network loses time, it is never locked). Refusals are
+counted per kind; the janitor writes ONE audit row per kind and window (`flush_audit`), never an address.
 
 Memory is bounded without forgetting a limit (security review 2026-12-15, M2):
 * the installation-wide windows and the per-link windows (`FIXED`) live in their own store and are never evicted while they hold a
   time; their number is bounded by the installation windows themselves (a per-link series is only made by an admitted `pair/start`,
   and those are 300 an hour in all); empty ones are dropped by the janitor;
 * the per-network and per-device windows live in a map of at most `max_keys` series; a series is evicted only when its windows are
-  empty; when the map is full of live windows a request that needs a new series is refused (`limiter_full`) - a flood of new
-  networks waits, it never resets anyone's limit."""
+  empty. When the map is full of live windows, a request that needs a new series is charged to ONE shared overflow series of that
+  window (`OVERFLOW`, kept with the fixed ones) instead (delta review N4): while a flood lasts, every new client shares the budget of
+  one network - new clients lose rate, nobody is locked out, and no live window is forgotten (`limiter_full` counts these requests).
+  Evicting the oldest live series instead was not taken: it would let a flood reset a device's write budget and a network's
+  unknown-link failures, which the M2 fix closed."""
 from __future__ import annotations
 
 import threading
@@ -28,7 +32,7 @@ Windows = tuple[tuple[float, int], ...]
 
 FIXED: frozenset[str] = frozenset({"start_all", "link_read_all", "start_link"})
 EVICT_SCAN = 64  # series looked at (oldest touched first) to make room for one new key
-FULL_WAIT_S = 60
+OVERFLOW = "~overflow"  # the key of the shared series new clients use while the map is full of live windows (N4)
 
 
 @dataclass(frozen=True)
@@ -50,7 +54,8 @@ class GateLimits:
     download_net: Windows = ((3600.0, 30),)          # row LINK: the app package file, per client network (kind `download`; review M4:
                                                      # one building on one Wi-Fi; each file address serves 3 fetches)
     body_net: Windows = ((60.0, 60),)                # every request that reads a body pays here BEFORE the first read (M3)
-    slow_body_net: Windows = ((600.0, 3),)           # bodies that timed out (408) per network: then its bodies wait (M3)
+    slow_body_net: Windows = ((600.0, 6),)           # bodies that were slow or timed out, per network: then its bodies get the
+    #                                                  short read deadline (N2: the network loses time, nothing is refused)
     max_keys: int = 20000
 
 
@@ -73,9 +78,14 @@ class GateLimiter:
         while series and series[0] <= now - longest:
             series.popleft()
 
+    @staticmethod
+    def _kept(name: str, key: str) -> bool:
+        """A series of the fixed store: installation-wide, per link, or a window's shared overflow series."""
+        return name in FIXED or key == OVERFLOW
+
     def _get(self, name: str, key: str) -> deque[float] | None:
         k = (name, key)
-        if name in FIXED:
+        if self._kept(name, key):
             return self._fixed.get(k)
         series = self._hits.get(k)
         if series is not None:
@@ -111,7 +121,7 @@ class GateLimiter:
 
     def _count(self, name: str, key: str, now: float) -> None:
         k = (name, key)
-        if name in FIXED:
+        if self._kept(name, key):
             series = self._fixed.setdefault(k, deque())
         else:
             series = self._hits.get(k)
@@ -124,31 +134,44 @@ class GateLimiter:
 
     def admit(self, kind: str, checks: list[tuple[str, str]], *, also_over: list[tuple[str, str]] = ()) -> int | None:
         """None when every window of `checks` has room (then each is counted once); else the seconds to wait. `also_over`: failure
-        windows that refuse when full but are not counted here."""
+        windows that refuse when full but are not counted here. While the map is full of live windows, a check that needs a new series
+        uses its window's shared overflow series instead (N4)."""
         now = self.clock()
         with self._lock:
+            new = {(n, k) for n, k in checks if not self._kept(n, k) and (n, k) not in self._hits}
+            if new and not self._room(len(new), now):
+                checks = [(n, OVERFLOW) if (n, k) in new else (n, k) for n, k in checks]
+                also_over = [(n, OVERFLOW) if not self._kept(n, k) and (n, k) not in self._hits else (n, k) for n, k in also_over]
+                self._refused["limiter_full"] = self._refused.get("limiter_full", 0) + 1
             wait = max([self._wait(n, k, now) for n, k in (*checks, *also_over)] or [0.0])
             if wait > 0:
                 self._refused[kind] = self._refused.get(kind, 0) + 1
                 return max(1, int(wait + 0.999))
-            new = {(n, k) for n, k in checks if n not in FIXED and (n, k) not in self._hits}
-            if new and not self._room(len(new), now):
-                self._refused[kind] = self._refused.get(kind, 0) + 1
-                self._refused["limiter_full"] = self._refused.get("limiter_full", 0) + 1
-                return FULL_WAIT_S
             for n, k in checks:
                 self._count(n, k, now)
         return None
 
-    def fail(self, name: str, key: str) -> None:
-        """Count one failure (an unknown link, a body that timed out); under a flood with no room left it is not counted."""
+    def over(self, name: str, key: str) -> bool:
+        """True while the window `name` of `key` is full (no count). A key with no series of its own while the map is full reads its
+        window's overflow series, as `admit` would."""
         now = self.clock()
         with self._lock:
-            if name in FIXED or (name, key) in self._hits or self._room(1, now):
+            if not self._kept(name, key) and (name, key) not in self._hits and len(self._hits) >= self.limits.max_keys:
+                key = OVERFLOW
+            return self._wait(name, key, now) > 0
+
+    def fail(self, name: str, key: str) -> None:
+        """Count one failure (an unknown link, a slow body); while the map is full of live windows it goes to the window's shared
+        overflow series."""
+        now = self.clock()
+        with self._lock:
+            if self._kept(name, key) or (name, key) in self._hits or self._room(1, now):
                 self._count(name, key, now)
+            else:
+                self._count(name, OVERFLOW, now)
 
     def note(self, kind: str) -> None:
-        """Count a refusal decided outside the windows (a body read refused or timed out) for the audit row."""
+        """Count a refusal or an event decided outside the windows (a body read refused, timed out or slow) for the audit row."""
         with self._lock:
             self._refused[kind] = self._refused.get(kind, 0) + 1
 
@@ -157,7 +180,7 @@ class GateLimiter:
             return dict(self._refused)
 
     def sweep(self) -> int:
-        """Drop the empty installation-wide and per-link series (the janitor). Returns how many went."""
+        """Drop the empty installation-wide, per-link and overflow series (the janitor). Returns how many went."""
         now = self.clock()
         with self._lock:
             empty = []

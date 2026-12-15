@@ -132,6 +132,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "tenants_gate.gate_off": ("השער כבוי בהגדרות של קשרי הדיירים - הוא סגור.", "The gate is off in the Tenant Relations settings - it is closed."),
     "tenants_gate.both_off": ("השער כבוי בהגדרות, וגם אפשרות התוסף tickets_public כבויה - הוא סגור.",
                               "The gate is off in the settings and the add-on option tickets_public is off too - it is closed."),
+    "tenants_gate.conflict": ("השער מופעל, אבל הקידומת שלו בכתובת היא שם שמור או הקידומת של דפי הקריאות - השער לא עונה. בחרו קידומת אחרת בהגדרות של קשרי הדיירים.",
+                              "The gate is on, but its address prefix is a reserved name or the tickets pages' prefix - the gate answers nothing. Choose another prefix in the Tenant Relations settings."),
     "tenants_gate.listener_down": ("השער מופעל, אבל המאזין הציבורי לא רץ - בדקו את שגיאת המאזין בהגדרות הקריאות.",
                                    "The gate is on, but the public listener is not running - see the listener's error in the tickets settings."),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)

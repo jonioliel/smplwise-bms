@@ -49,6 +49,32 @@ def test_gate_listener_needs_module_and_addon_option(settings, monkeypatch, opti
             assert health_report.tenants_gate_check(conn) is None, "nothing to say while Tenant Relations is off"
 
 
+def test_health_warns_while_the_gate_prefix_clashes(settings, monkeypatch):
+    """Security review L4 / delta review: while the gate's prefix is a reserved name or the tickets prefix, the gate answers nothing -
+    the health line says so as a warning (never "open"), without naming the prefix."""
+    from smplwise.services import health_report
+    from smplwise.services.tickets import links
+    from smplwise.services.tickets import settings_doc as tickets_doc
+
+    g = build_gate(settings, monkeypatch, tickets_option=True)
+
+    def check():
+        with g.db.connection(mode="read") as conn:
+            return health_report.tenants_gate_check(conn)
+
+    assert (check()["meta"]["state"], check()["status"]) == ("open", "ok")
+    with g.db.connection(mode="read") as conn:
+        pub = tickets_doc.read(conn)["public"]
+    theirs = links.effective_prefix(pub["base_url"], pub["path_prefix"])
+    for prefix in ("healthz", theirs):
+        set_switch(g.db, "tenants.gate.prefix", prefix)
+        c = check()
+        assert (c["meta"]["state"], c["status"]) == ("conflict", "warn"), (prefix, c)
+        assert c["detail"] and prefix not in c["detail"]
+    set_switch(g.db, "tenants.gate.prefix", "home")
+    assert check()["meta"]["state"] == "open"
+
+
 def test_main_starts_listener_through_wanted():
     from pathlib import Path
 

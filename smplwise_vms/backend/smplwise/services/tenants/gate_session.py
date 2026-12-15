@@ -7,8 +7,11 @@
   `ts` within two minutes of the server's clock (a refused signature neither rotates nor ends anything);
 * the presented value is compared with the stored SHA-256 of the current credential; its parent is accepted once more for 20 seconds
   while the current one was never presented (an answer lost on the way, or a second tab), and the child that this replaced is kept
-  as its sibling for the same 20 seconds (two tabs: whichever answer the browser keeps works - security review L1); ANY other value
-  of this device is a reuse: the device ends (`reuse`, audited) and the phone pairs again by number and code;
+  as its sibling (two tabs: whichever answer the browser keeps works - security review L1). A sibling is MADE only inside those 20
+  seconds, but it stays valid until it or the current value is presented, however much later (the page's next exchange comes when
+  its 15-minute session ends - delta review N3): the first of the two to come back becomes the parent and the other dies, so a
+  second holder still ends the device. ANY other value of this device is a reuse: the device ends (`reuse`, audited) and the phone
+  pairs again by number and code;
 * lifetimes: a browser pairing ends after `pairing.browser_idle_days` without an exchange and after `pairing.browser_max_days` in all;
   an app pairing after `pairing.idle_revoke_days` (0 = never); a device whose number is on no live card ends (`no_card`);
 * a pending device (approval mode) is refused (`pending_approval`) until the management approves it;
@@ -152,7 +155,8 @@ def _rotate(conn: Any, key: bytes, device: dict[str, Any], generation: int, cred
     in_grace = bool(tok) and now <= (gate_devices.parse_iso(tok["grace_until"]) or 0)
     current = bool(tok) and gate_crypto.equal(presented, tok["current_hash"])
     retry = (in_grace and not current and tok["previous_hash"] is not None and gate_crypto.equal(presented, tok["previous_hash"]))
-    sibling = (in_grace and not current and not retry and tok["sibling_hash"] is not None
+    # the sibling is made inside the grace only, but lives until it or the current value is presented (N3)
+    sibling = (not current and not retry and tok is not None and tok["sibling_hash"] is not None
                and gate_crypto.equal(presented, tok["sibling_hash"]))
     if not current and not retry and not sibling:
         gate_devices.end(conn, device["id"], reason="reuse", actor=activity.Actor("system", "reuse"))
@@ -170,7 +174,7 @@ def _rotate(conn: Any, key: bytes, device: dict[str, Any], generation: int, cred
     new_gen = int(tok["generation"]) + (0 if retry else 1)
     fresh = gate_crypto.make_credential(key, device["id"], new_gen)
     stamp = iso(now)
-    if current or sibling:  # the presented value becomes the parent (a sibling counts as the current one)
+    if current or sibling:  # the presented value becomes the parent (a sibling counts as the current one); the other value dies
         conn.execute("UPDATE tenant_device_tokens SET generation = ?, previous_hash = ?, current_hash = ?, sibling_hash = NULL, "
                      "rotated_at = ?, grace_until = ? WHERE device_id = ?",
                      (new_gen, presented, gate_crypto.sha(fresh), stamp, iso(now + GRACE_S), device["id"]))
