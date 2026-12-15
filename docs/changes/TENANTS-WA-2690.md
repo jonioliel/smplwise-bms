@@ -5,9 +5,13 @@ sections 6, 7 and T13). Branch `pilot/TENANTS-WA-2690`, based on `pilot/TENANTS-
 
 ## State and next step
 
-State: built; the new tests and the neighbour files are green on the PC at d3952757e (14 files, 454 passed, 0 failed; see Tests).
-Waiting for the runner (offline since about 18:09 on 15.12): the whole backend suite on this branch. Next: run it there, then the lead
-merges after TENANTS-CORE-2690. Row GATE builds against `send_code`, row MSG against `send_message` and `estimate`.
+State (15.12, review fixes): the review's two high findings (residents' total claim on the number; the sender thread under a waiting
+broadcast), its four medium findings except the logging one (M4 is a separate fix on `pilot/TENANTS-WA-2690`) and the low findings
+L1, L2, L3, L5 are fixed on `pilot/TENANTS-WAFIX-2690` (section "Review fixes"); L4 and L6 are documented, L7 is a recommendation
+for CORE. Tests: red 13 of 13 at d1438ef66 (runner); green of the new file 13 of 13 at 6dee9d528 (PC); the rerun at 398b41abb
+and the neighbour files are queued on the runner (NOT_RUN at the time of writing, see Tests and NOT_RUN).
+Next: the lead merges `pilot/TENANTS-WAFIX-2690` into `pilot/TENANTS-WA-2690` (or it is already there, see the merge line below),
+then after TENANTS-CORE-2690. Row GATE builds against `send_code`, row MSG against `send_message` and `estimate`.
 
 ## What it does
 
@@ -41,22 +45,58 @@ existing `inherits_label` field (no screen change for that).
 
 ### Budget, order and allowance
 
-- The share (setting `messages.whatsapp_share_pct`, default 50 %) is enforced inside the shared ledger's atomic reservation
-  (`messaging_accounts.PacingGate.reserve(..., limits=share_limits(...))`): at most that part of the number's hourly and daily budget
-  is `tenants.messages`, also with several senders in parallel. Tickets and notifications are never queued behind it: the rest of
-  the number's budget stays theirs. Urgent messages ignore the share, never the number's own caps.
+- The residents' ceiling (setting `messages.whatsapp_ceiling_pct`, default 70 %, 20-75; review fix H1): ALL residents' traffic -
+  messages, urgent messages and pairing codes together (ledger rows of both uses) - takes at most that part of the number's hourly
+  and daily budget. It is checked inside the shared ledger's atomic reservation, so tickets and alerts always keep the rest of the
+  number, also with several senders in parallel. The upper bound 75 keeps a ticket message (it starts below 80 % of the number in
+  the shared class budget) out of reach of residents' traffic alone; alerts keep at least 25 %.
+- The share (setting `messages.whatsapp_share_pct`, default 50 %) is enforced inside the same reservation
+  (`messaging_accounts.PacingGate.reserve(..., limits=...)`, see `wa.budget_limits`): at most that part of the number's hourly and
+  daily budget is non-urgent `tenants.messages`. A share set above the ceiling acts as the ceiling. Urgent messages ignore the share,
+  never the ceiling (owner decision, by the recommendation); by their use key they also count in the share's rows of the window, so
+  an urgent broadcast uses up the non-urgent share of that hour and day (review L6, intended).
+- Every percentage is rounded down. A share or ceiling of 0 slots (a very small per-hour or per-day setting of the number) ends a
+  message at once `not_sent / share` and a code `undelivered / allowance` - it never opens (review L5).
 - The shared class budget (`wa_pacing`): messages ask as `reminder` (urgent as `ticket`), codes as `code`, so alerts and tickets
   keep their headroom; a platform slow-down backs the number off for every sender.
-- A pairing code runs before queued messages; a message never takes a slot while a code waits. A code that could not leave within
-  two minutes ends `undelivered` and is never sent late (checked again after the reservation, just before the send).
+- A pairing code runs before queued messages (inside the ceiling); a message never takes a slot while a code waits. A code that could
+  not leave within two minutes ends `undelivered` and is never sent late (checked again after the reservation, just before the send).
 - Codes have their own allowance: per number 1 a minute, 3 an hour, 6 a day (immediately `undelivered`, not held), and per
-  installation `pairing.code_allowance_hour` (new setting, default 20, 5-100) across all numbers.
+  installation `pairing.code_allowance_hour` (default 20, 5-100) and `pairing.code_allowance_day` (default 120, 10-1000; review fix
+  H1) across all numbers. Both defaults are 20 % of the number's default budget (100 an hour, 600 a day).
+- A platform answer that slows the number or one recipient down starts the shared backoff; the module honours it: the pair's and the
+  number's backoff are read before the reservation, and the next try of that message or code is never before the backoff ends
+  (review fix M2).
+
+### The sender thread
+
+- `send_code` / `send_message` put the job straight into the worker's heaps under its lock (no database work, no bounded hand-over
+  queue to fill; review fix M1). Messages are bounded at `HEAP_MAX` (5000) queued in the process - one more is final at once,
+  `not_sent / queue_full`, meaning "nothing was queued, hand it over again later" (row MSG). Pairing codes have a bound of their own
+  (`CODE_HEAP_MAX`, 1000), so a broadcast never takes the room of a code.
+- Three heaps by priority (codes, urgent messages, other messages), each by (due, sequence): the highest priority among the due jobs
+  is taken without a scan.
+- A wait of the NUMBER (its gap, an hourly or daily cap, the share, the ceiling, the class budget, a backoff, the account down, a
+  waiting code) parks that kind of message (urgent or not) until then: one job looks again at that time with the database, every other
+  job of that kind waits without any database work (review fix H2). A wait of one recipient (its per-hour cap, its pair backoff) is
+  that job's own. After a send the kind is parked for the number's gap.
+- A passing database error before the send (a lock timeout) is looked at again a minute later (a code: within its deadline), at most
+  three times, then `not_sent / interrupted` (review fix L3). A job whose send has started is never tried again.
+- `cancel()` answers True only when the send has not started (it then never leaves); after that it answers False and the outcome tells
+  (review fix L1).
+- A new database replaces the worker: the old thread is told to stop at once, starts no further job, and is joined and cleared on a
+  thread of its own (its queued jobs end `not_sent / stopped`), never on the caller's thread (review fix L2).
+- The class budget fails open when it cannot be read (review L4, unchanged): the ledger reservation still holds the number's caps,
+  the share and the ceiling.
 
 ### Consent
 
 A message goes only to a live card with `wa_consent = yes` (a changed number clears it - CORE), read again just before the send, so an
 opt-out takes effect before the next send. A publishing message on a commercial or mixed site also needs the marketing consent and
-gets the opt-out line in the card's language. A pairing code needs no stored consent (the person asked for it on their own phone).
+gets the opt-out line in the card's language. A pairing code needs no stored consent (the person asked for it on their own phone), but
+it never goes to a number that opted out: `wa_consent = no` on any live card of that number ends it `not_sent / no_consent` (owner
+decision, by the recommendation; review fix M3). The asker's answer at the gate is the same as for any number; the gate's own outcome
+marks the attempt undelivered.
 
 ### The handlers' allow-list
 
@@ -74,12 +114,61 @@ the uses the list does not apply to (`exempt_uses`, shown only while the module 
 - `smplwise/services/tickets/channel_whatsapp.py`: `WhatsAppChannel(recipient_policy=True)` flag.
 - `smplwise/routers/messaging_accounts.py`: the policy view carries `exempt_uses`.
 - `smplwise/startup_steps.py`: one import line in `messaging_uses` (the uses register at startup).
-- `smplwise/services/tenants/settings_doc.py` (CORE file): one line, `pairing.code_allowance_hour`.
+- `smplwise/services/tenants/settings_doc.py` (CORE file): three SCHEMA lines, `pairing.code_allowance_hour`,
+  `pairing.code_allowance_day` and `messages.whatsapp_ceiling_pct` (review fixes).
+- review fixes: `tests/test_tenants_wa_budget_2690.py` (new); `smplwise/services/messaging_accounts.py`: `share_limits(..., prefix=)`
+  (defaulted; existing callers unchanged).
 - `tests/messaging_registry_isolation.py` (shared test helper): the residents' module listed with the lazily joined ones.
 - frontend: `api/messaging-policy.ts` (optional `exempt_uses`), `screens/messaging-policy-card.ts` (one muted line),
   `i18n/messaging-policy.ts` + `i18n/lang/{en,ar,ru}/i18n/messaging-policy.ts` (`exemptUses`).
 
+## Review fixes (15.12)
+
+The review of this row (verdict: not ready before H1 and H2) found the residents' total claim on the shared number unbounded (codes
+and urgent messages outside the share, no daily code limit) and the sender thread re-running every waiting job on every gap. Fixed on
+`pilot/TENANTS-WAFIX-2690`, each with a failing test first (`tests/test_tenants_wa_budget_2690.py`, commit d1438ef66, then the fix):
+
+| Finding | Fix | Red at d1438ef66 (runner) |
+|---|---|---|
+| H1 total claim | residents' ceiling `messages.whatsapp_ceiling_pct` (70 %, 20-75) over both uses inside the atomic reservation; daily code allowance `pairing.code_allowance_day` (120, 10-1000); urgent inside the ceiling; the estimate follows it | six busy hours on a budget of 20 an hour / 120 a day: residents took 120 of 120 a day and 20 of 20 an hour (codes and messages; and again with urgent messages), the ticket reservation was refused; 16 of 16 codes left with a daily allowance of 10; the estimate of 71 urgent messages said 7 minutes; the new settings did not exist |
+| H2 herd | the number's waits park that kind of message; one job looks again, the others wait without database work; three heaps by priority | 40 queued messages, a 1-second gap, 3.4 s: 4 sent, 154 ledger write transactions and 154 card reads |
+| M1 intake | jobs go straight into the heaps; codes bounded on their own | 1500 messages with the thread busy: 1001 ended `queue_full`, the code among them |
+| M2 pair backoff | the pair's and the number's backoff read before the reservation and used as the earliest retry | the retry was due after 60 s inside a 300 s pair backoff |
+| M3 opt-out | no code to a number with `wa_consent = no` on any live card (`not_sent / no_consent`) | the code was sent |
+| L1 cancel | `cancel()` answers False once the send started | a cancel during the send answered True, the message was sent |
+| L2 replace | the old thread stops at once, is joined and cleared on its own thread | the caller's thread waited 3.0 s; the queued job got no outcome |
+| L3 database error | looked at again (3 times) before the send | the message ended at once (`interrupted`) |
+| L5 zero slots | ends at once `not_sent / share` | the message waited (26 hours by design) |
+
+13 tests, 13 failed at d1438ef66 (runner, 23.6 s). L4 (the class budget fails open) is kept and documented: the ceiling now sits in
+the atomic reservation, so a failed read no longer widens the residents' claim. L6 (urgent counts in the share's rows) is documented
+as intended. L7 is a recommendation for CORE (merge notes).
+
+The existing test `test_a_pairing_code_needs_no_stored_consent_and_its_text_has_no_link_or_name` of `tests/test_tenants_wa_2690.py`
+sends a code to a card with `wa_consent = "no"` and expects `sent`; after M3 it gets `not_sent / no_consent`. That file was not
+changed here (existing WhatsApp test files stay as they are in this fix); the one-line change it needs is in the merge notes.
+
 ## Tests
+
+Review fixes (15.12):
+
+- Red: `tests/test_tenants_wa_budget_2690.py` at d1438ef66 (the tests alone, on the row's code), runner: 13 tests, 13 failed (23.6 s);
+  the numbers per finding are in the table of "Review fixes".
+- Green, PC through run_heavy.sh, at 6dee9d528: the new file and `tests/test_tenants_wa_2690.py` together, 43 tests, 41 passed,
+  2 failed. The new file: 13 of 13 passed. The two failures are both in the existing file:
+  - `test_a_pairing_code_needs_no_stored_consent_and_its_text_has_no_link_or_name`: by design after M3 (a code to a card with
+    `wa_consent = no`); needs the one-line change in the merge notes.
+  - `test_every_send_has_a_ledger_row_and_a_content_free_audit_and_activity_row`: the ledger order was code, then message - with jobs
+    pushed straight into the heaps, a code queued while a message was being checked turned that message back. Fixed in 398b41abb
+    (a message yields only to codes queued when it was taken, as before the fix).
+- ruff (rule set F) on the four changed files of 6dee9d528, runner: all checks passed.
+- Queued on the runner at 398b41abb (targeted queue): the two WhatsApp files; and the neighbour files `test_messaging_accounts`,
+  `test_messaging_accounts_api`, `test_messaging_accounts_runtime`, `test_wa_policy_295`, `test_notify_whatsapp`,
+  `test_tickets_msg_whatsapp`, `test_wa_pacing`, `test_wa_pacing_coverage_295`, `test_wka_295_pacing`, `test_tenants_core_2690`,
+  `test_singletons_registered`, `test_cal_bill_2580_billing`, `test_routers_table_2440`, `test_delayed_worker_2440`,
+  `test_local_reset`. Results: NOT_RUN at the time of writing.
+
+Row build:
 
 Red first: the 25 behaviour tests of `tests/test_tenants_wa_2690.py` were run against the interface-stage commit (cede2ccaf, where the
 queue sent nothing): 25 failed, the 5 interface tests passed. Then the build.
@@ -105,6 +194,8 @@ All on the PC, through run_heavy.sh, one file group at a time:
 
 ## NOT_RUN
 
+- Review fixes: the rerun of the two WhatsApp files at 398b41abb and every neighbour file at 398b41abb (queued on the runner, not
+  finished when this note was written); the whole backend suite.
 - The whole backend suite: NOT_RUN (not on the PC by rule; the runner has been offline since about 18:09 on 15.12).
 - No pixel baselines: the only screen change is one muted line on the messaging-channel policy card, shown only while the residents'
   module is on (off in every baseline scene). Desktop / tablet / phone views of that line: NOT_RUN.
@@ -121,3 +212,24 @@ All on the PC, through run_heavy.sh, one file group at a time:
 - Registry draft lines for the lead (management files not edited): row TENANTS-WA-2690, risk R-TENANTS-WA-2690-1 (residents' traffic
   starving tickets on the shared number - mitigated by the share inside the atomic reservation and the code allowance), acceptance
   AT-TENANTS-WA-2690-1 (`tests/test_tenants_wa_2690.py`).
+- Review fixes:
+  - `services/tenants/settings_doc.py` (CORE file): two more SCHEMA lines, `pairing.code_allowance_day` and
+    `messages.whatsapp_ceiling_pct`. CORE's settings page shows a key by its text `k.<key>` (else the raw key): the texts of
+    `pairing.code_allowance_hour`, `pairing.code_allowance_day` and `messages.whatsapp_ceiling_pct` (he + en) belong to CORE's
+    catalogue at the merge - suggested: "קודי חיבור בשעה (בכל המערכת)" / "Pairing codes an hour (whole system)", "קודי חיבור ביום
+    (בכל המערכת)" / "Pairing codes a day (whole system)", "תקרת כל הוואטסאפ של הדיירים" / "Ceiling of all residents' WhatsApp". A
+    share above the ceiling acts as the ceiling; the page may say so beside the two.
+  - `tests/test_tenants_wa_2690.py`: after M3 (no code to an opt-out) the test
+    `test_a_pairing_code_needs_no_stored_consent_and_its_text_has_no_link_or_name` needs its second card created with
+    `consent="unknown"` instead of `consent="no"` (one line); it was not changed in this fix. Without that line it fails by design.
+  - Row GATE: no change is needed for correctness - a real attempt for an opted-out number gets the WhatsApp outcome
+    `not_sent / no_consent`, and the gate's outcome handler already marks it undelivered (the asker's answer stays uniform). Suggested
+    for GATE: one attack-suite test with the real interface (not `tests/tenants_wa_fake.py`, which does not model the rule): a number
+    whose card has `wa_consent = no` gets the uniform answer, no WhatsApp call, the attempt ends undelivered.
+  - Row MSG: `queue_full` is final and means nothing was queued (at most 5000 messages queued in the process); hand it over again
+    later. Urgent messages are inside the residents' ceiling.
+  - L7 (settings warnings, CORE / release note): with the module on and its uses unmapped, the messaging-channel settings show an
+    amber "shared" note naming the residents' module on the notifications / tickets number. It is expected by the "same number"
+    decision; the release note should say so, so it is not read as a fault.
+  - Acceptance line draft: AT-TENANTS-WA-2690-2 (`tests/test_tenants_wa_budget_2690.py`: residents' ceiling, daily code allowance,
+    parked waits, intake bounds, pair backoff, no code to an opt-out).
