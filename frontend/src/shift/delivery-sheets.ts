@@ -25,6 +25,10 @@ const sheetCss = css`
   .chip[data-tone='bad'] { background: var(--sw-danger-soft); color: var(--sw-danger-text); }
   .foot { display: flex; align-items: center; gap: var(--sw-s-2); inline-size: 100%; }
   .foot .sp { flex: 1; }
+  /* a phone keeps the three columns (name, e-mail, WhatsApp): narrower cells, so a long name and a masked address still fit the sheet */
+  @media (max-width: 47.9375em) {
+    sw-table { --sw-table-cell-pad: var(--sw-s-2) var(--sw-s-1); }
+  }
 `;
 const asRows = (rows: readonly unknown[]) => rows as Record<string, unknown>[];
 const asCols = (cols: readonly unknown[]) => cols as TableColumn[];
