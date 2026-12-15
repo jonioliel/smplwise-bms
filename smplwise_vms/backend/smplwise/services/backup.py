@@ -1010,6 +1010,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         keep = _actor_rows(conn, actor_user_id) if scope == "project+access" else {}
         update_switch = _update_switch(conn, data)
         settings_invalid = _drop_invalid_settings(data)  # CORE-04: before anything is deleted
+        _tenants_backup.rekey_cards(settings.data_dir, data)  # TENANTS-CORE-2690: the residents' number hashes under THIS box's key
         kept_current = [t for t in tables if t in KEEP_WHEN_ABSENT and t not in data]
         door_history = _keep_door_history(conn) if mode == "replace" and "door_automations" in tables else None
         passkeys_now = _keep_passkeys(conn) if "users" in tables else None  # MFA-SECFIX-2500 SR-6
@@ -1027,6 +1028,8 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             for t in reversed(tables):  # children before parents; a table missing from the archive is emptied too
                 if t in kept_current:
                     continue  # CR-019: never emptied by an archive that does not have it
+                if t in _tenants_backup.APPEND_ONLY:
+                    continue  # TENANTS-CORE-2690: the residents' activity log is merged, never emptied (its triggers refuse DELETE)
                 if t == "settings":
                     # one rule for what stays (_kept_setting: the keep list, its prefixes and the fail-closed policy families) plus the
                     # sensitive settings the archive does not bring
@@ -1045,7 +1048,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         counts: dict[str, int] = {}
         for t in tables:
             if t in data:
-                counts[t] = _insert_rows(conn, t, data[t], replace=(mode == "replace"))
+                counts[t] = _insert_rows(conn, t, data[t], replace=(mode == "replace" and t not in _tenants_backup.APPEND_ONLY))
         door_blocks_disarmed = door_blocks_sanitised + (_disarm_restored_blocks(conn) if "door_automations" in tables else 0)
         if door_history is not None:
             _put_back_door_history(conn, *door_history)

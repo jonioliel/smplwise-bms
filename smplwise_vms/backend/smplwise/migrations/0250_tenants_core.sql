@@ -27,12 +27,16 @@
 --   removed_at   a removed card is a tombstone until the purge; purged_at = the purge cleared every personal column and the card reads
 --                "former resident"
 --   No door code is stored in phase 1A (CR section 18 question 1, recommendation adopted): there is no column for one.
--- tenant_activity: the activity log behind the resident file, both directions. Append-only: a trigger refuses every UPDATE; rows are
---   deleted only by the retention pass of row PRIVACY (a repository test fails on any other DELETE of this table). detail_json is
---   content-free (field names with "from -> to", ids, closed words; never a code, a token, a message text or a full phone number).
---   class        normal | sensitive (reveals and exports: the longer retention)
--- Additive only: three new tables, their indexes and one trigger; no row of an existing table is touched. Rollback: older code never
--- reads them (leave them, or drop the three tables to forget the residents).
+-- tenant_activity: the activity log behind the resident file, both directions. Append-only at the database level: a trigger refuses
+--   every UPDATE; another refuses every DELETE unless the retention pass of row PRIVACY has opened its window (a row in
+--   tenant_activity_retention, written and removed inside the pass's own transaction - services/tenants/activity.retention_pass); an
+--   INSERT OR REPLACE of an existing id is ignored (a REPLACE would delete the old row without firing the delete trigger). A repository
+--   test fails on any other DELETE / REPLACE of this table in the code. detail_json is content-free (field names with "from -> to", ids,
+--   closed words; never a code, a token, a message text or a full phone number).
+--   class        normal | sensitive (reveals, exports and searches by number: the longer retention)
+-- tenant_activity_retention: the retention pass's window - empty except inside that pass's transaction. Never in a backup.
+-- Additive only: four new tables, their indexes and three triggers; no row of an existing table is touched. Rollback: older code never
+-- reads them (leave them, or drop the four tables to forget the residents).
 
 CREATE TABLE IF NOT EXISTS tenant_units (
   id          TEXT PRIMARY KEY,
@@ -102,4 +106,20 @@ CREATE INDEX IF NOT EXISTS idx_tenant_activity_at ON tenant_activity(class, at);
 CREATE TRIGGER IF NOT EXISTS tenant_activity_no_update BEFORE UPDATE ON tenant_activity
 BEGIN
   SELECT RAISE(ABORT, 'tenant_activity is append-only');
+END;
+
+CREATE TABLE IF NOT EXISTS tenant_activity_retention (
+  opened_at TEXT NOT NULL
+);
+
+CREATE TRIGGER IF NOT EXISTS tenant_activity_no_delete BEFORE DELETE ON tenant_activity
+WHEN NOT EXISTS (SELECT 1 FROM tenant_activity_retention)
+BEGIN
+  SELECT RAISE(ABORT, 'tenant_activity is append-only: only the retention pass deletes');
+END;
+
+CREATE TRIGGER IF NOT EXISTS tenant_activity_no_replace BEFORE INSERT ON tenant_activity
+WHEN EXISTS (SELECT 1 FROM tenant_activity WHERE id = NEW.id)
+BEGIN
+  SELECT RAISE(IGNORE);
 END;

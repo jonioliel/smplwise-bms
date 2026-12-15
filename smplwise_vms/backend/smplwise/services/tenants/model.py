@@ -28,6 +28,7 @@ MANAGE = "tenants.manage"
 STRUCTURE = "tenants.structure"
 PHONES = "tenants.phones"
 FILE = "tenants.file"
+REVEAL = "tenants.reveal"
 COMMITTEE = "tenants.committee"
 PAYMENTS_VIEW = "tenants.payments.view"
 MESSAGES_SEND = "tenants.messages.send"
@@ -52,11 +53,20 @@ class FieldInvalid(ValueError):
         self.code = code
 
 
-def clean_text(value: Any, field: str, *, max_len: int, required: bool = False) -> str:
-    """Plain text: controls and bidi marks removed, spaces folded and trimmed; `required` refuses an empty value."""
+_LINE_BREAKS = re.compile(r"[\r\n\t\v\f\x85\u2028\u2029]")
+
+
+def clean_text(value: Any, field: str, *, max_len: int, required: bool = False, multiline: bool = False) -> str:
+    """Plain text: controls and bidi marks removed, spaces folded and trimmed; `required` refuses an empty value. A line break is kept
+    only in a `multiline` field (the note); in every other field (a name, a unit label, an entrance, a search) a line break or a tab
+    becomes a space - those values reach message templates, exports and printed lists, where a line break changes the meaning."""
     if not isinstance(value, str):
         raise FieldInvalid(field, "type")
-    text = "".join(ch for ch in value if unicodedata.category(ch) not in ("Cc", "Cf") or ch in "\n")
+    if multiline:
+        value = value.replace("\r\n", "\n").replace("\r", "\n")
+    else:
+        value = _LINE_BREAKS.sub(" ", value)
+    text = "".join(ch for ch in value if unicodedata.category(ch) not in ("Cc", "Cf") or (multiline and ch == "\n"))
     text = re.sub(r"[ \t]+", " ", text).strip()
     if required and not text:
         raise FieldInvalid(field, "required")
