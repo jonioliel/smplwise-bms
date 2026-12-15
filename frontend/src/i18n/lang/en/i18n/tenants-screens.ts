@@ -134,6 +134,7 @@ export const en = {
   'k.privacy.phones_masked': 'Phone numbers on a card',
   'c.privacy.phones_masked.masked': 'Hidden',
   'c.privacy.phones_masked.shown': 'Shown (every view is logged)',
+  'k.privacy.phone_search_per_minute': 'Searches by phone number per minute (per user)',
   'k.privacy.codes': 'Door codes in the file',
   'c.privacy.codes.hidden_reveal': 'Hidden, can be shown',
   'c.privacy.codes.never': 'Never',

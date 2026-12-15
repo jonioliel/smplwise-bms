@@ -235,7 +235,7 @@ def _clean_card_fields(fields: dict[str, Any], *, creating: bool) -> dict[str, A
         if k in fields:
             out[k] = date_or_none(fields[k], k)
     if "note" in fields:
-        out["note"] = clean_text(fields["note"] or "", "note", max_len=NOTE_MAX)
+        out["note"] = clean_text(fields["note"] or "", "note", max_len=NOTE_MAX, multiline=True)
     for k in ("wa_consent", "marketing_consent"):
         if k in fields:
             out[k] = choice(fields[k], k, CONSENT)
