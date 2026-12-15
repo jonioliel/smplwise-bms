@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-15T19:23:45.060821+00:00
+Generated: 2026-12-15T21:47:53.283815+00:00
 
-Tasks: 971 | Requirements: 1087 | Tests: 1104 | Screens: 32
+Tasks: 972 | Requirements: 1088 | Tests: 1105 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 542
 - IN_PROGRESS: 10
-- REVIEW: 383
+- REVIEW: 384
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 876
+- V1: 877
 - V2: 29
 - V3: 3
 
@@ -1019,7 +1019,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [REPORTS-ACCESS-2660](tasks/REPORTS-ACCESS-2660.md) | V1 | REVIEW | A compact handover report card, and the recording certificates for building-report readers | RECORDING-CERT-2650, PROOF-FIX-2641 |
 | [REPORTS-SCOPE-2660](tasks/REPORTS-SCOPE-2660.md) | V1 | REVIEW | The recording lists follow the reader's camera scope | REPORTS-ACCESS-2660 |
 | [WALL-FOLLOWUPS-2660](tasks/WALL-FOLLOWUPS-2660.md) | V1 | REVIEW | Follow-ups of the wall work: silent cameras, alert tile, rotation hint, opaque banner, kiosk header | KIOSK-WALL-2641 |
-| [RELEASE-2660-ALL](tasks/RELEASE-2660-ALL.md) | V1 | IN_PROGRESS | RELEASE-2660-ALL - the release after the WisKey package (release/2650-all plus HARDEN, CLEAN-TEXT, TEXTS-FLAKES, REPORTS-ACCESS, REPORTS-SCOPE, WALL-FOLLOWUPS) | — |
+| [RELEASE-2660-ALL](tasks/RELEASE-2660-ALL.md) | V1 | IN_PROGRESS | RELEASE-2660-ALL - 2.66.0 (release/2650-all plus HARDEN, CLEAN-TEXT, TEXTS-FLAKES, REPORTS-ACCESS, REPORTS-SCOPE, WALL-FOLLOWUPS, GATE-REDS) | — |
+| [GATE-REDS-2660](tasks/GATE-REDS-2660.md) | V1 | REVIEW | Specs red on v2.64.1, the flaky tests of gate 2641r1, the gate's one-project header rule | — |
 | [SUPPORT-WINDOW-2670](tasks/SUPPORT-WINDOW-2670.md) | V1 | REVIEW | A support window for the installer: time-limited access that closes by itself | — |
 | [SHIFT-AUTO-2670](tasks/SHIFT-AUTO-2670.md) | V1 | REVIEW | The shift summary and the camera viewing report send themselves (off by default) | SHIFT-HANDOVER-2640, MONTHLY-REPORT-EMAIL-2650 |
 | [EVIDENCE-LINK-2680](tasks/EVIDENCE-LINK-2680.md) | V1 | REVIEW | Hand an investigation file over by a temporary, protected link (off by default) | — |

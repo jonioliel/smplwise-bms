@@ -40794,7 +40794,7 @@
   },
   {
     "id": "RELEASE-2660-ALL",
-    "title": "RELEASE-2660-ALL - the release after the WisKey package (release/2650-all plus HARDEN, CLEAN-TEXT, TEXTS-FLAKES, REPORTS-ACCESS, REPORTS-SCOPE, WALL-FOLLOWUPS)",
+    "title": "RELEASE-2660-ALL - 2.66.0 (release/2650-all plus HARDEN, CLEAN-TEXT, TEXTS-FLAKES, REPORTS-ACCESS, REPORTS-SCOPE, WALL-FOLLOWUPS, GATE-REDS)",
     "epic": "RELEASE",
     "phase": "V1",
     "dependencies": [],
@@ -40821,14 +40821,56 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "Branch release/2660-all (worktree C:\\cloude\\wt-train-2660, local branch train/2660-all), the six merges and the registry; the version bump, the CHANGELOG section, the UI rebuild and the release gate come later; the gate, the tag and the publish are the lead's"
+      "Branch release/2660-all (worktree C:\\cloude\\wt-release-2660, local branch rel/2660; before 15.12 evening C:\\cloude\\wt-train-2660, train/2660-all), the seven merges, the registry, the version bump to 2.66.0, the CHANGELOG section, the UI rebuild, the release gate; tag v2.66.0, main and addon after a green gate (standing approval); no install"
     ],
     "evidence": [
       "2026-12-15: Registered as IN_PROGRESS. Cut from release/2650-all (55b59b514); rows merged with --no-ff: HARDEN-2660 (9ee907eca), CLEAN-TEXT-2660 (a25267223), TEXTS-FLAKES-2660 (f0194e3a3, then 4ee71dd5c), REPORTS-ACCESS-2660 (562e6ab01), REPORTS-SCOPE-2660 (d01438353), WALL-FOLLOWUPS-2660 (8792284db). Nothing tagged or published; no gate yet. Acceptance test NOT_RUN as a catalog record.",
-      "2026-12-15 PC, on the merged tree (8792284db; the later commits change only the registry and one test): the train's backend test files in six batches through run_heavy with a 1 GB disk guard (lowest free 1,475 MB): 856 passed, 6 skipped, 4 failed in batch 1 - test_crashguard_2332 looked for the plural of one crash (TEXTS-FLAKES-2660 writes the form of one; test fixed in 81fef6760, the file then 17 passed, 1 skipped) and three test_upstream_watch cases that need files the sparse worktree had left out (with those 63 paths checked out, 60 passed). Merge 6 sanity: tsc app and tests, eslint of the changed files 0. NOT_RUN on the PC, waiting for disk space: eslint src, vite build, bundle budget, the unit lane, the i18n report, count forms, design ratchet, gen_wire_types --check."
+      "2026-12-15 PC, on the merged tree (8792284db; the later commits change only the registry and one test): the train's backend test files in six batches through run_heavy with a 1 GB disk guard (lowest free 1,475 MB): 856 passed, 6 skipped, 4 failed in batch 1 - test_crashguard_2332 looked for the plural of one crash (TEXTS-FLAKES-2660 writes the form of one; test fixed in 81fef6760, the file then 17 passed, 1 skipped) and three test_upstream_watch cases that need files the sparse worktree had left out (with those 63 paths checked out, 60 passed). Merge 6 sanity: tsc app and tests, eslint of the changed files 0. NOT_RUN on the PC, waiting for disk space: eslint src, vite build, bundle budget, the unit lane, the i18n report, count forms, design ratchet, gen_wire_types --check.",
+      "2026-12-15 PC frontend checks at 2b7c36ac1 (run_heavy, one step after another): tsc app, tests and scripts 0; eslint src 0; vite build 0 (dist 68 MB, removed after the budget); bundle budget OK, entry gzip 673,470 B / raw 2,303,317 B against 699,000 / 2,396,000; i18n report keptLiterals 950 (= EN_RATCHET keptTotal), hardcoded 0; count_forms_check 49,767 texts, 0 findings; design ratchet no count above the baseline (px-literal 25,504, color-literal 1,984); gen_wire_types --check 0. The unit lane did not run on the PC (it stopped at load in the sparse worktree: unit-palettes reads docs/design/palettes/palettes.json, not checked out): NOT_RUN on the PC; the release gate runs it (its result is recorded below).",
+      "2026-12-15 evening: GATE-REDS-2660 (4c2bfa6f4) merged at ee32004fe (one conflict in evidence-devices-tiles, resolved to the row's protected-switches test). PC on the merged tree: test_f3a_doorwin_dw03_295, test_version, test_plan_versions 12 passed. Version 2.66.0 (config.yaml, Dockerfile label, backend __version__, contracts/API_INVENTORY.md regenerated, 2046 routes, only the version line changed) and the 2.66.0 CHANGELOG section written from the eight change notes. Version 2.65 is not published; the WisKey package follows in a later version."
     ],
     "owner": null,
     "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "GATE-REDS-2660",
+    "title": "Specs red on v2.64.1, the flaky tests of gate 2641r1, the gate's one-project header rule",
+    "epic": "QUALITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The specs found red on v2.64.1 (evidence-devices 6a glass, evidence-devices-tiles 512 and 451, evidence-remote-video 436, evidence-plan-studio-3 and -4 first tests, evidence-editor-move 739 and 325, evidence-presence-2280-layout 77) follow the product as built, the flaky tests of gate 2641r1 have their causes fixed (test_f3a_doorwin_dw03_295, layout-dd-first-paint 108 with the product fix of the header's first paint, evidence-media-screens 490, evidence-local-user-create-2438), and the gate's 'one project' header rule matches the whole words only. Change note docs/changes/GATE-REDS-2660.md."
+    ],
+    "requirement_ids": [
+      "R-GATE-REDS-2660-1"
+    ],
+    "test_ids": [
+      "AT-GATE-REDS-2660-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/GATE-REDS-2660, change note docs/changes/GATE-REDS-2660.md, src/shell/header-fit.ts (placement 3 waits for a late heading), tests/helpers/plan-point.ts, the spec fixes, tests/phone-skip-list.json (+2), scripts/gate/release_gate.py classify() and three selftest_gate.py cases"
+    ],
+    "evidence": [
+      "Runner and PC (change note): the header first-paint case red 3 of 3 before the fix, 20 of 20 after it (runner, PC), the original gate flake 30 of 30; doorwin 20 of 20 (runner, PC); media screens 30 of 30; local user 10 of 10; editor-move 28 passed, 4 skipped (runner, PC); plan studio 3 10 passed, 2 skipped; presence 30 passed; devices-tiles 37 passed, 8 skipped; remote-video 32 passed, 16 skipped; selftest_gate SELFTEST PASSED; the ten specs whose plan the one-project rule changes 231 + 73 passed, 0 failed.",
+      "2026-12-15 runner (RELEASE-2660-ALL, own copy of the job gr2660-fix7 at 4c2bfa6f4, GO2RTC_URL set): vite build 0, tsc tests 0; evidence-plan-studio-4 still red where it was red on v2.64.1: serial 6 passed, 3 failed (building page: the geometry chunk is counted as a geometry read, desktop and phone; tablet: no empty spot on the map), 4 skipped, 29 not run; the copy without serial 24 passed, 13 failed, 5 skipped. Base run gr2660-base2 at a7d31bcfc (v2.64.1): evidence-devices on tablet and phone 66 passed, 10 failed, 10 skipped - the same reds as on this branch, older than it. Both specs skip themselves in the release gate (no SW_LIVE) and did not fail in gate 2641r1: follow-up row DEVICES-LIVE-REDS-2670 (lead), not a blocker of 2.66.",
+      "2026-12-15 (RELEASE-2660-ALL): head 4c2bfa6f4 merged at ee32004fe (one conflict, evidence-devices-tiles: the old bulk-safe test that TEXTS-FLAKES-2660 had touched is replaced by this row's protected-switches test, as its merge notes say); stays REVIEW until the RELEASE-2660-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "4c2bfa6f4",
     "actual_cost_usd": null
   },
   {

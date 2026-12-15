@@ -250,6 +250,10 @@ export class HeaderFit implements ReactiveController {
       this.fitPump = 0;
       if (!this.host.isConnected) return;
       this.pass();
+      // GATE-REDS-2660: while placement 3 waits for the screen's heading (at most DD_TITLE_WAIT_MS: a screen whose code or data comes late)
+      // the burst keeps at least half its frames, so they run from the heading on. It used to end first (DD_FIT_FRAMES, about 1.5 s) and
+      // show the chips at the CSS default place, and the next measurement moved them under the heading.
+      if (this.titleWaitSince && performance.now() - this.titleWaitSince < DD_TITLE_WAIT_MS) this.fitFrames = Math.max(this.fitFrames, DD_FIT_FRAMES / 2);
       // HEADER-ORDER-2620: a placement-3 row still waiting to leave the title's row (DD_UNDER_WAIT_MS) keeps the burst going (at most
       // DD_FIT_FRAMES / 2 more frames), so the chips are first painted where they settle, not on the title's row and then moved
       // 2.62.1 (review M3): placement 4 whose title has not arrived yet keeps measuring every frame for up to DD_FIT_FRAMES more, so a
