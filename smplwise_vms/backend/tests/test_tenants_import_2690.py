@@ -424,7 +424,7 @@ def test_a_preview_never_tells_a_number_to_a_caller_without_card_rights(w):
     done = apply(w, p["plan_id"], user="tali")
     assert done["totals"]["units_new"] == 1
     logged = rows(w, "SELECT actor_user_id, details_json FROM audit_log WHERE action = 'tenants.import.preview' ORDER BY rowid")
-    assert len(logged) == 2 and logged[-1]["actor_user_id"] == "tali"
+    assert len(logged) == 2 and logged[-1]["actor_user_id"].endswith("tali")  # the test sign-in prefixes the user id
     details = json.loads(logged[-1]["details_json"])
     assert details["rows"] == 3 and details["errors"] == 2 and details["cards"] == "none"
     assert "050" not in logged[-1]["details_json"] and "דנה" not in logged[-1]["details_json"]
