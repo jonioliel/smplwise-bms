@@ -8,10 +8,11 @@
 | Migration | 0243. **Train dependency (checked 15.12)**: the three migration-sequence tests stay red until the numbers are contiguous. Only two other rows bring a migration (SUPPORT-WINDOW 0241, SHIFT-AUTO 0242); ALARM-STATS-2670 has none ("0240 stays free" in its note). A scratch merge of all three rows still fails the same three tests on the gap at **0240**. So: either a row of the same train takes 0240, or this row's 0243 becomes 0240 at train time (the lead decides; not renumbered here) |
 | Stage 1 - design | **done** |
 | Stage 2 - server and tests | **done**; the row's backend files pass on the head except the three sequence tests above (section 15) |
-| Stage 3 - screens | **built** (section 13): the sender's card, the settings page, the recipient's page `#e.<token>` |
+| Stage 3 - screens | **built and checked** (sections 13 and 15): the sender's card, the settings page, the recipient's page `#e.<token>`; browser spec 30/30 on the PC and on the runner; the live check against the real server (fixture data, loopback only) passed |
+| Lanes | runner at `bcad00dc6`: tsc, typecheck, static checks, row unit spec, builds, budget, browser spec all green; whole unit lane 6665 passed / 1 failed (the public bundle cap, corrected in `6c5016eb3`, see section 15) |
 | Security review | the map for the independent reviewer is section 16. The review itself is still to be done by someone else |
 | Owner's decision | recommended, **not confirmed**. Everything is off until an administrator switches it on |
-| Next step | 1. the lead decides 0240 at train time; 2. the independent security review (section 16); 3. the owner's answers to section 14 |
+| Next step | 1. the lead decides 0240 at train time; 2. the independent security review (section 16); 3. the owner's answers to section 14; 4. at the train merge regenerate `frontend/src/i18n/lang/en.ts` and `contracts/API_INVENTORY.md`, take both sides in `services/backup.py` and `error_text_en.json`, and re-take `keptTotal` in `docs/i18n/EN_RATCHET.json` |
 
 Source: idea 9 of the ideas page of 12.12 and decision 6 of the versions plan of 14.12 (both private planning files).
 
@@ -295,9 +296,19 @@ Stage 3 and the repeat on the head (15.12). `5f8cd0034` = the head after merging
 | unit: `unit-evidence-links-2680` (14) + `unit-public-doc`, `unit-public-consent`, `unit-shift-handover-2640`, `unit-settings-index`, `unit-settings-search-en-2490`, `unit-i18n-lang-packs-2443` | `a94f6ac82`, PC | 61 passed |
 | `vite build`, `vite build -c vite.public.config.ts` (to a scratch folder; `www-public` is the lead's at release) | `a94f6ac82`, PC | both built; the evidence page is its own lazy chunk (`evidence-page-*.js` 32 kB, `.css` 1.8 kB) |
 | browser spec `evidence-evidence-links-2680` (desktop, tablet, phone; workers=2), first run | `a94f6ac82`, PC | 21 passed, 9 failed - all in the spec itself: an `sw-dialog` host has no box of its own (its content is fixed), and a second public page opened on the same path with only another fragment, which is no navigation. Both corrected in `a071d2aed`. The screenshots of that run showed two real faults on the recipient's page, also corrected there: on a phone the file description wrapped word by word beside the buttons, and the sealed line was forced left-to-right over Hebrew words |
-@@PENDING@@
+| PC: whole unit lane (`playwright.unit.config.ts`, workers=2) | `25ff8983d` (working tree), PC | 6663 passed, 34 skipped, **3 failed**, all from this row and corrected in `bcad00dc6`: the pinned security tab list (`unit-nvr-cameras-logic`), a Hebrew text with the right-pointing path separator (`unit-uxfix-rtl`), the kept-Hebrew count (`unit-i18n-en-ratchet-2490`, see section 13). Rerun of those three files + the row's unit spec: **44 passed** |
+| PC: static - lazy tags, eslint `src`, unused exports, design ratchet, `tsc -p tsconfig.tests.json` | `25ff8983d`..`bcad00dc6`, PC | lazy OK, eslint 0, tests typecheck 0; unused exports and the design ratchet first failed (an exported type nobody imports; 53 px values, one native check box) and pass after `25ff8983d` |
+| PC: `tsc --noEmit`, `vite build`, public build, browser spec (desktop, tablet, phone) | `bcad00dc6`, PC | tsc 0 errors; both builds; spec **30 passed** (2.6 min) |
+| Runner (`~/work/slotb.sh`, own worktree): tsc, typecheck tests + scripts, lazy tags, eslint, unused exports, design ratchet, speclint, the row's unit spec, build, public build, budget, browser spec, whole unit lane | `bcad00dc6`, runner | tsc 0; typecheck 0 / 0; lazy OK; eslint 0; unused OK; design: no count above the baseline; speclint 0 findings; unit row **14 passed**; build and public build OK (evidence chunk 32.13 kB js / 12.47 kB gzip, 2.18 kB css); budget OK; browser spec **30 passed** (32 s); whole unit lane **6665 passed, 34 skipped, 1 failed**: `unit-public-ticket` "a built bundle ... within the 62 KB gzip budget" - the runner checks the freshly built public bundle, and the new lazy evidence chunk was counted into the ticket page. Corrected in `6c5016eb3` (its own bucket, cap 14 KB; measured 13,205 B; the ticket page 56,123 B under its 63,488 B cap) |
+| Runner: `unit-public-ticket` on the corrected test | `6c5016eb3`, runner | @@RUNNER_PT@@ |
+| **Live check** (scratch, not committed): the REAL application and public listener from the row's fixture world (`tests/evidence_link_world.py`: invented names and bytes) on the loopback address, the built `dist` + public bundle, a real headless Chromium; Hebrew and English, desktop / tablet 1024x768 / phone | `bcad00dc6`, PC | **passed**: the card loads the server's links (RTL / LTR, the page does not scroll at any size); a new link made through the real server (4 items offered, 1 without a preserved copy refused), the answer shows the address with `#e.` and the code 4+4 apart; the log reads the server's files and events; the settings page reads the server's state (switch, open count) at every size; the recipient's page: the code screen, a wrong code answers "4 tries left", the right code opens 4 files, the whole package downloads in parts, its hash matches the registered value, the receipt is accepted, "finish" ends the session; the token is removed from the address bar on load |
 
 Pixel baselines: the row adds no pixel spec; its screenshots are evidence (`docs/evidence/EVIDENCE-LINK-2680/`), so there is no baseline to refresh.
+
+NOT_RUN: the whole backend suite (never on the PC; the train's gate runs it); a real external address (the site was not touched - the
+live check served the public listener on the loopback address only); a package near the 500 MB cap (the fixture packages are kilobytes;
+the part-by-part path is covered by the attack tests and the live download); a real phone browser (Chromium with phone and tablet sizes
+only); pixel baselines (none exist for this row).
 
 
 ## 16. Map for the independent security review
