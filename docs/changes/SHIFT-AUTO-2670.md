@@ -1,13 +1,13 @@
 # SHIFT-AUTO-2670 - the shift summary and the camera viewing report send themselves
 
 Branch `pilot/SHIFT-AUTO-2670` from `origin/release/2641-all` (`b7f874d92`). For a January version, **not** for 2.64.1. Migration **0242**
-(reserved for this row; 0240 and 0241 belong to other rows).
+(reserved for this row; on the 2.67 train 0240 is EVIDENCE-LINK-2680, renumbered there from 0243, and 0241 is SUPPORT-WINDOW-2670).
 
 ## State and next step
 
-Merged with `origin/main` (v2.64.1, `a7d31bcfc`) on 15.12; no conflicts. **Next step**: none inside the row - it is ready for the
-January train (merge after ALARM-STATS-2670 / SUPPORT-WINDOW-2670, whose migrations 0240 / 0241 close the number gap); the open questions
-in section 5 stay with the owner.
+Merged with `origin/main` (v2.64.1, `a7d31bcfc`) on 15.12; no conflicts. Merged into the 2.67 train (RELEASE-2670-ALL,
+docs/changes/RELEASE-2670-ALL.md) after SUPPORT-WINDOW-2670; 0242 keeps its number there, and with EVIDENCE-LINK-2680's migration
+renumbered to 0240 the sequence is contiguous. **Next step**: the train's release gate; the open questions in section 5 stay with the owner.
 
 | stage | what | state |
 |---|---|---|
@@ -84,7 +84,7 @@ installation or with a real mail server (by rule: fixture data only; the local m
 branch upgrade on a copy of a real database.
 
 **Expected red on this branch alone**: `test_migrations_263_upgrade::test_the_release_numbers_are_contiguous_and_final` - 0240 and 0241 are
-other rows' migrations.
+other rows' migrations (green on the 2.67 train).
 
 **Automatic actions, all off by default** (nothing reaches a device; nothing is sent until an administrator turns it on):
 

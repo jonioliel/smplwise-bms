@@ -18,11 +18,12 @@ merge.**
 | 5 Independent security review | done; findings M1, L1-L4, N1-N3 fixed in bb3b84b75 (N4-N6 not asked for: not changed); delta review follow-ups D1-D5 done |
 
 Branch `pilot/SUPPORT-WINDOW-2670`, base `release/2641-all` (b7f874d92) + origin/main v2.64.1 merged (e291d1443). Row for 2.67, not for a
-release before it. Migration 0241 (reserved for this row; 0240 ALARM-STATS, 0242 SHIFT-AUTO, 0243 EVIDENCE-LINK): on this branch the
-sequence has a gap at 0240, so the contiguity checks pass only on the integrated train (see the migration's header). 0241 is unreleased;
-the review fix added the end reason `startup` to its CHECK.
+release before it. Migration 0241 (reserved for this row; 0242 SHIFT-AUTO; on the 2.67 train 0240 is EVIDENCE-LINK, renumbered there
+from 0243, since ALARM-STATS brings no migration): on this branch the sequence has a gap at 0240, so the contiguity checks pass only on the
+integrated train (see the migration's header). 0241 is unreleased; the review fix added the end reason `startup` to its CHECK.
 
-Next step: the lead's merge into the 2.67 train (0240 before 0241).
+Next step: merged into the 2.67 train (RELEASE-2670-ALL, docs/changes/RELEASE-2670-ALL.md); 0241 keeps its number there. The train's
+release gate is next.
 
 ### 15.12.2026: what was red and why (root cause first, then the fix)
 
@@ -415,8 +416,8 @@ missing by the real-backend walk, `test_the_live_picture_may_ask_whether_the_vid
    (`support.window.ended` with its reason), and after the end the user has no session left; built that way.
 8. `frontend/src/main.ts` (shared) changed: the early read of the personal language now runs on the local channel only. Recommendation: keep
    it (the remote channel reads it in `arx/boot.ts` after the sign-in anyway); the lead should know because every row's remote start-up passes there.
-9. Migration numbering: 0241 is used on a branch where 0240 (ALARM-STATS) is not yet merged. Recommendation: merge in number order on the
-   train (0240 before 0241); the contiguity checks pass only there.
+9. Migration numbering: 0241 is used on a branch where 0240 is not yet taken. Settled on the 2.67 train: ALARM-STATS brings no migration,
+   EVIDENCE-LINK's 0243 became 0240, 0241 kept its number; the contiguity checks pass there.
 10. The live picture is every camera (with sound where the camera sends it); a site cannot keep one camera from the installer. A camera
     pick list when opening the window? Recommendation: not in this version - the card says it plainly now; a pick list is a product
     question for a later version.

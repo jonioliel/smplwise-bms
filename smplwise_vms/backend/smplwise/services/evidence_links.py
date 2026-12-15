@@ -1,6 +1,6 @@
 """EVIDENCE-LINK-2680 (docs/changes/EVIDENCE-LINK-2680.md): an investigation file handed to somebody outside by a temporary, protected link.
 
-    table      evidence_links / _files / _transfers / _events (migration 0243); the package is one ZIP on disk (services/evidence_package.py)
+    table      evidence_links / _files / _transfers / _events (migration 0240); the package is one ZIP on disk (services/evidence_package.py)
     link       `<public base>/<prefix>/#e.<token>`: links.derive_token under the module key with its own domain `evi`; the token rides in the
                fragment and in the X-Ticket-Token header, only sha256(token) is stored
     code       8 digits, shown to the sender once, stored as an HMAC under the module key. WRONG_MAX wrong codes in total and the code is dead
