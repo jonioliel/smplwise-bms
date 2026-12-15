@@ -34,7 +34,9 @@ interface SectionDef {
 export const TENANTS_SECTIONS: readonly SectionDef[] = [
   { id: 'messages', need: ['tenants.messages.send', 'tenants.receipts'] },
   { id: 'residents', need: ['tenants.view'] },
-  { id: 'structure', need: ['tenants.structure'] }, // TENANTS-STRUCT-2690: the building structure editor (management and system administrator)
+  // TENANTS-STRUCT-2690: the building structure editor - management and the system administrator; the chairperson (committee with the
+  // payments right) when the building's setting `structure.editors` adds them (the screen shows read-only without that setting)
+  { id: 'structure', need: ['tenants.structure', 'tenants.payments.manage'] },
   { id: 'inquiries', need: ['tenants.inbox', 'tenants.inbox.committee'] },
   // the committee may be granted the payments by the building's setting (`committee.payments` = committee), so it is offered the tab
   { id: 'payments', need: ['tenants.payments.view', 'tenants.payments.manage', 'tenants.committee'] },

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
-  FLOORS_PER_PAGE, csvCell, errorRowsCsv, errorsFileName, floorsPage, importRows, moveTargets, nextLevel, numberingExample, pageOfFloor, planRows,
+  FLOORS_PER_PAGE, csvCell, defaultNumbering, errorRowsCsv, errorsFileName, floorsPage, importRows, moveTargets, nextLevel, numberingExample, pageOfFloor, planRows,
   planTags, storedRows, wizardInput, type WizardForm,
 } from '../src/tenants/structure-logic';
 import { STRUCTURE_TEXT_KEYS, kindWord, sw, tw } from '../src/i18n/tenants-structure';
@@ -11,12 +11,12 @@ import type { TenantsEditorFloor, TenantsImportRow, TenantsStructurePlan } from 
 // the picture's rows (stored and planned), the floors' paging, the plan's tags, the moves, the file of rows with errors, and the words
 // in both site kinds. The server's rules are tests/test_tenants_structure_2690.py and tests/test_tenants_import_2690.py.
 
-const unit = (id: string, label: string, cards = 0, kind: 'apartment' | 'shop' = 'apartment') =>
+const unit = (id: string, label: string, cards = 0, kind: 'apartment' | 'shop' | 'vacant' = 'apartment') =>
   ({ id, floor_id: 'f', label, kind, entrance: '', sort_order: 0, cards, state: cards ? 'occupied' : 'empty', revision: 1 }) as const;
 const FLOORS: TenantsEditorFloor[] = [
-  { id: 'f0', name: 'קרקע', level: 0, units: [unit('u1', '1')] },
-  { id: 'f2', name: 'קומה 2', level: 2, units: [unit('u2', '2', 3), unit('u3', '3')] },
-  { id: 'f1', name: 'קומה 1', level: 1, units: [] },
+  { id: 'f0', name: 'קרקע', level: 0, removable: false, units: [unit('u1', '1')] },
+  { id: 'f2', name: 'קומה 2', level: 2, removable: false, units: [unit('u2', '2', 3), unit('u3', '3')] },
+  { id: 'f1', name: 'קומה 1', level: 1, removable: true, units: [] },
 ];
 const FORM: WizardForm = { perFloor: 4, topCount: null, ground: 'same', numbering: 'run', addFloors: [] };
 
@@ -90,6 +90,16 @@ test('cards move to any other unit of the building, never to the unit itself', (
   const t = moveTargets(storedRows(FLOORS), 'u2');
   expect(t.map((x) => x.id)).toEqual(['u3', 'u1']);
   expect(t[0].floor).toBe('קומה 2');
+  // a vacant unit takes no card (review 2026-12-15): it is never offered as the place the cards move to
+  const withVacant = storedRows([...FLOORS.slice(0, 2), { id: 'f1', name: 'קומה 1', level: 1, removable: false, units: [unit('u9', '9', 0, 'vacant')] }]);
+  expect(moveTargets(withVacant, 'u2').map((x) => x.id)).toEqual(['u3', 'u1']);
+});
+
+test('the quick start keeps the labels of a numbered building and the removable mark reaches the picture', () => {
+  expect(defaultNumbering(FLOORS)).toBe('keep');
+  expect(defaultNumbering([{ units: [] }, { units: [] }])).toBe('run');
+  expect(defaultNumbering([])).toBe('run');
+  expect(storedRows(FLOORS).map((f) => [f.level, f.removable])).toEqual([[2, false], [1, true], [0, false]]);
 });
 
 test('the file of rows with errors: Excel reads the Hebrew, no formula runs, only rows with errors, no phone column', () => {

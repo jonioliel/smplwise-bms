@@ -7,13 +7,13 @@
  */
 import { api, get, patch, path, post, query } from './client';
 import type {
-  TenantsFloorAdded, TenantsImportApplied, TenantsImportPreview, TenantsStructureEditor, TenantsStructurePlan, TenantsUnitAnswer,
-  TenantsUnitRemoved,
+  TenantsFloorAdded, TenantsFloorRemoved, TenantsImportApplied, TenantsImportPreview, TenantsStructureEditor, TenantsStructurePlan,
+  TenantsUnitAnswer, TenantsUnitRemoved,
 } from './generated/wire-tenants-structure';
 import type { TenantsSummary } from './generated/wire-tenants';
 
 export type {
-  TenantsEditorFloor, TenantsFloorAdded, TenantsImportApplied, TenantsImportPreview, TenantsImportRow, TenantsPlanFloor, TenantsPlanUnit,
+  TenantsEditorFloor, TenantsFloorAdded, TenantsFloorRemoved, TenantsImportApplied, TenantsImportPreview, TenantsImportRow, TenantsPlanFloor, TenantsPlanUnit,
   TenantsStructureEditor, TenantsStructurePlan, TenantsUnitAnswer, TenantsUnitRemoved, TenantUnit,
 } from './generated/wire-tenants-structure';
 export type { TenantsBuilding, TenantsSummary } from './generated/wire-tenants';
@@ -46,6 +46,9 @@ export const structureWizard = (buildingId: string, input: WizardInput, apply?: 
 
 export const addTreeFloor = (buildingId: string, name: string, level: number) =>
   post<TenantsFloorAdded>(path`tenants/buildings/${buildingId}/floors`, { name, level });
+
+/** Remove an empty floor this screen added to the tree (any other floor is removed in the site tree: 409). */
+export const removeTreeFloor = (floorId: string) => api<TenantsFloorRemoved>(path`tenants/floors/${floorId}`, { method: 'DELETE' });
 
 /** A unit at the end of a floor; without a label it takes the floor's last label with a letter (23 -> 23א). */
 export const addUnit = (floorId: string, label?: string, kind: UnitKind = 'apartment') =>

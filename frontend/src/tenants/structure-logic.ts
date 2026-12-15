@@ -41,6 +41,8 @@ export interface PicFloor {
   level: number;
   name: string;
   fresh: boolean;
+  /** an empty floor this screen added to the tree and nothing else uses - the editor may remove it (stored rows only) */
+  removable?: boolean;
   units: PicUnit[];
 }
 
@@ -49,7 +51,7 @@ export function storedRows(floors: readonly TenantsEditorFloor[]): PicFloor[] {
   return [...floors]
     .sort((a, b) => b.level - a.level)
     .map((f) => ({
-      key: f.id, id: f.id, level: f.level, name: f.name, fresh: false,
+      key: f.id, id: f.id, level: f.level, name: f.name, fresh: false, removable: !!f.removable,
       units: f.units.map((u) => ({ key: u.id, id: u.id, label: u.label, kind: u.kind, cards: u.cards, mark: '' as Mark, revision: u.revision })),
     }));
 }
@@ -153,10 +155,17 @@ export function planTags(totals: TenantsStructurePlan['totals']): SummaryTag[] {
 /** Whether a plan changes anything at all. */
 export const planEmpty = (totals: TenantsStructurePlan['totals']): boolean => planTags(totals).length === 0;
 
-/** The units of the building a removed unit's cards may move to (every other unit, floor by floor from the top). */
+/** The units of the building a removed unit's cards may move to (every other unit that is not vacant - a vacant unit takes no card -
+ * floor by floor from the top). */
 export function moveTargets(rows: readonly PicFloor[], unitId: string): { id: string; label: string; floor: string }[] {
-  return rows.flatMap((f) => f.units.filter((u) => u.id && u.id !== unitId).map((u) => ({ id: u.id as string, label: u.label, floor: f.name })));
+  return rows.flatMap((f) => f.units.filter((u) => u.id && u.id !== unitId && u.kind !== 'vacant')
+    .map((u) => ({ id: u.id as string, label: u.label, floor: f.name })));
 }
+
+/** The quick start's numbering on opening a building: keep the labels of a building that already has units (renumbering is a choice,
+ * never the default), one running number on an empty building. */
+export const defaultNumbering = (floors: readonly Pick<TenantsEditorFloor, 'units'>[]): WizardForm['numbering'] =>
+  floors.some((f) => f.units.length) ? 'keep' : 'run';
 
 /** A cell of a CSV file: quoted when it holds a separator, a quote or a line break; a leading formula sign is neutralised. */
 export function csvCell(value: string): string {

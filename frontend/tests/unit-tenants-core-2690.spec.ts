@@ -73,7 +73,7 @@ test('the tabs: change-request order, only sections with a screen, the board las
   expect(TENANTS_TAB_PERMISSIONS).toEqual({
     '#/tenants/messages': ['tenants.messages.send', 'tenants.receipts'],
     '#/tenants/residents': ['tenants.view'],
-    '#/tenants/structure': ['tenants.structure'],
+    '#/tenants/structure': ['tenants.structure', 'tenants.payments.manage'],
     '#/tenants/inquiries': ['tenants.inbox', 'tenants.inbox.committee'],
     '#/tenants/payments': ['tenants.payments.view', 'tenants.payments.manage', 'tenants.committee'],
   });

@@ -24,6 +24,7 @@ export interface TenantsEditorFloor {
   id: string;
   name: string;
   level: number;
+  removable: boolean;
   units: TenantUnit[];
 }
 
@@ -48,6 +49,13 @@ export interface TenantsFloorRef {
   id: string;
   name: string;
   level: number;
+}
+
+/** DELETE /tenants/floors/{id}: an empty floor this screen added, removed from the site's tree. */
+export interface TenantsFloorRemoved {
+  ok: boolean;
+  id: string;
+  structure: TenantsStructureEditor;
 }
 
 /** POST /tenants/import/apply: written; the totals of the preview and the stored structure. */
@@ -219,6 +227,7 @@ export interface TenantsStructureRoutes {
   "GET /api/v1/tenants/buildings/{building_id}/structure/editor": TenantsStructureEditor;
   "POST /api/v1/tenants/buildings/{building_id}/structure/wizard": TenantsStructurePlan;
   "POST /api/v1/tenants/buildings/{building_id}/floors": TenantsFloorAdded;
+  "DELETE /api/v1/tenants/floors/{floor_id}": TenantsFloorRemoved;
   "POST /api/v1/tenants/units": TenantsUnitAnswer;
   "PATCH /api/v1/tenants/units/{unit_id}": TenantsUnitAnswer;
   "DELETE /api/v1/tenants/units/{unit_id}": TenantsUnitRemoved;

@@ -9,7 +9,8 @@ import { installGeneratorMock, url } from './generator-mocks';
 // the tree and a missing floor is added there; the quick start shows its dry run on the picture and applies exactly it (revision and
 // plan sent back); a unit with cards is not removed without moving its cards; a hand-added unit takes a letter; rename and merge; the
 // file import shows what will be created and the rows with errors before anything is stored, then saves; the commercial wording; a
-// committee member has no tab. Nothing scrolls - not the page, not the shell - on desktop, tablet 1024x768 and phone.
+// committee member has no tab; the chairperson has the tab, and edits only when the building's setting adds the chairperson (review
+// 2026-12-15); an empty floor added here is removed here; a vacant unit is never offered for moving cards. Nothing scrolls - not the page, not the shell - on desktop, tablet 1024x768 and phone.
 // What it does not prove: the server's rules (tests/test_tenants_structure_2690.py, tests/test_tenants_import_2690.py).
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-structure-2690.spec.ts --workers=2
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-struct-2690');
@@ -17,9 +18,10 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 const NOW = '2026-12-15T08:00:00Z';
 const MANAGER = ['tenants.view', 'tenants.manage', 'tenants.structure', 'tenants.configure', 'notices.view'];
 const COMMITTEE = ['tenants.view', 'tenants.committee', 'notices.view'];
+const CHAIR = ['tenants.view', 'tenants.committee', 'tenants.payments.manage', 'notices.view'];
 type Kind = 'residential' | 'commercial';
 type U = { id: string; label: string; kind: string; cards: number; revision: number };
-type F = { id: string; name: string; level: number; units: U[] };
+type F = { id: string; name: string; level: number; units: U[]; removable?: boolean };
 type Call = { method: string; path: string; body: unknown; query: string };
 const NF = { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} };
 
@@ -29,22 +31,25 @@ class Mock {
     { id: 'f0', name: 'קרקע', level: 0, units: [{ id: 'u1', label: '1', kind: 'apartment', cards: 0, revision: 1 }, { id: 'u2', label: '2', kind: 'apartment', cards: 0, revision: 1 }] },
     { id: 'f1', name: 'קומה 1', level: 1, units: [{ id: 'u3', label: '3', kind: 'apartment', cards: 2, revision: 1 }, { id: 'u4', label: '4', kind: 'apartment', cards: 0, revision: 1 },
       { id: 'u5', label: '5', kind: 'apartment', cards: 1, revision: 1 }] },
-    { id: 'f2', name: 'קומה 2', level: 2, units: [{ id: 'u6', label: '6', kind: 'apartment', cards: 0, revision: 1 }, { id: 'u7', label: '7', kind: 'apartment', cards: 0, revision: 1 }] },
+    { id: 'f2', name: 'קומה 2', level: 2, units: [{ id: 'u6', label: '6', kind: 'vacant', cards: 0, revision: 1 }, { id: 'u7', label: '7', kind: 'apartment', cards: 0, revision: 1 }] },
   ];
   rev = 1;
   seq = 100;
   calls: Call[] = [];
+  /** the building's setting `structure.editors` = management_and_chair */
+  chairMode = false;
   constructor(public perms: string[], public kind: Kind) {}
 
   unitView(u: U, f: F) {
-    return { ...u, floor_id: f.id, entrance: '', sort_order: 0, state: u.kind === 'vacant' ? 'vacant' : u.cards ? 'occupied' : 'empty' };
+    return { ...u, floor_id: f.id, entrance: '', sort_order: 0, state: u.cards ? 'occupied' : u.kind === 'vacant' ? 'vacant' : 'empty' };
   }
   editor() {
     const floors = [...this.floors].sort((a, b) => a.level - b.level);
     return {
-      building_id: 'b1', building_name: 'בניין הדקל', site_kind: this.kind, revision: `r${this.rev}`, can_edit: this.perms.includes('tenants.structure'),
+      building_id: 'b1', building_name: 'בניין הדקל', site_kind: this.kind, revision: `r${this.rev}`,
+      can_edit: this.perms.includes('tenants.structure') || (this.chairMode && this.perms.includes('tenants.committee') && this.perms.includes('tenants.payments.manage')),
       can_manage: this.perms.includes('tenants.manage'), units: floors.reduce((n, f) => n + f.units.length, 0), cards: floors.reduce((n, f) => n + f.units.reduce((m, u) => m + u.cards, 0), 0),
-      floors: floors.map((f) => ({ id: f.id, name: f.name, level: f.level, units: f.units.map((u) => this.unitView(u, f)) })),
+      floors: floors.map((f) => ({ id: f.id, name: f.name, level: f.level, removable: !!f.removable && !f.units.length, units: f.units.map((u) => this.unitView(u, f)) })),
       limits: { per_floor: 60, add_floors: 100, level_min: -10, level_max: 200, label_max: 40, import_bytes: 983040, import_rows: 5000 },
     };
   }
@@ -118,10 +123,19 @@ class Mock {
       return json(route, this.wizard(b as never, !!b.apply));
     }
     if (p === 'tenants/buildings/b1/floors' && method === 'POST') {
-      const f: F = { id: `f${++this.seq}`, name: String(b.name), level: Number(b.level), units: [] };
+      const f: F = { id: `f${++this.seq}`, name: String(b.name), level: Number(b.level), units: [], removable: true };
       this.floors.push(f);
       this.rev++;
       return json(route, { floor: { id: f.id, name: f.name, level: f.level }, structure: this.editor() }, 201);
+    }
+    const fm = p.match(/^tenants\/floors\/(f\d+)$/);
+    if (fm && method === 'DELETE') {
+      const f = this.floors.find((x) => x.id === fm[1]);
+      if (!f) return json(route, NF, 404);
+      if (!f.removable || f.units.length) return json(route, { code: 'tenants_floor_not_ours', user_message: 'לא כאן', retryable: false, correlation_id: 'm', details: {} }, 409);
+      this.floors = this.floors.filter((x) => x !== f);
+      this.rev++;
+      return json(route, { ok: true, id: f.id, structure: this.editor() });
     }
     if (p === 'tenants/units' && method === 'POST') {
       const f = this.floors.find((x) => x.id === b.floor_id)!;
@@ -191,8 +205,9 @@ class Mock {
   }
 }
 
-async function install(page: Page, perms = MANAGER, kind: Kind = 'residential'): Promise<Mock> {
+async function install(page: Page, perms = MANAGER, kind: Kind = 'residential', chairMode = false): Promise<Mock> {
   const mock = new Mock(perms, kind);
+  mock.chairMode = chairMode;
   await page.clock.setFixedTime(new Date(NOW));
   await installGeneratorMock(page, { perms, count: 0, modules: { tickets: false, notices: true, tenants: true, tenants_kind: kind } as unknown as { tickets: boolean } });
   await page.route('**/api/v1/notices**', (route) => json(route, { notices: [], can: { view: true, manage: false, manage_all: false, push: false, boards: false, configure: false }, now: NOW,
@@ -225,7 +240,7 @@ async function shot(page: Page, name: string) {
 test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
   test.beforeAll(() => fs.mkdirSync(OUT, { recursive: true }));
 
-  test('a tab for the structure right; floors from the tree; a missing floor is added to the tree', async ({ page }, info) => {
+  test('a tab for the structure right; floors from the tree; a missing floor is added to the tree and removed here', async ({ page }, info) => {
     const mock = await install(page);
     await page.goto(url('/tenants/structure'));
     const s = screen(page);
@@ -244,6 +259,21 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await stepTo(page, info.project.name, 'building');
     await expect(s.locator('[data-structure-counts]')).toContainText('ב-4 קומות');
     await noScroll(page);
+    // the floor just added is empty and this screen's own: it is removed from the same screen, after a confirmation
+    await stepTo(page, info.project.name, 'floor');
+    await s.locator('[data-floor-remove]').click();
+    await expect(s.locator('[data-ask="floor"]')).toContainText('קומה 3');
+    expect(mock.calls.filter((c) => c.path.startsWith('tenants/floors/'))).toEqual([]);
+    await noScroll(page);
+    await shot(page, `floor-remove-${info.project.name}`);
+    await s.locator('[data-ask="floor"] [data-ask-yes]').click();
+    await expect.poll(() => mock.calls.filter((c) => c.path.startsWith('tenants/floors/')).map((c) => c.method)).toEqual(['DELETE']);
+    await stepTo(page, info.project.name, 'building');
+    await expect(s.locator('[data-structure-counts]')).toContainText('ב-3 קומות');
+    // a floor of the tree (here: the ground floor, with units) offers no removal
+    await s.locator('[data-structure-picture] [data-unit="u1"]').click();
+    await stepTo(page, info.project.name, 'floor');
+    await expect(s.locator('[data-floor-remove]')).toHaveCount(0);
   });
 
   test('the quick start shows its dry run on the picture and applies exactly it', async ({ page }, info) => {
@@ -257,7 +287,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await per.locator('[data-more]').click();
     await s.locator('[data-wizard-preview]').click();
     const wiz = mock.calls.find((c) => c.path.endsWith('/structure/wizard'))!;
-    expect(wiz.body).toMatchObject({ per_floor: 4, numbering: 'run', apply: false });
+    expect(wiz.body).toMatchObject({ per_floor: 4, numbering: 'keep', apply: false }); // a numbered building keeps its labels unless the user chooses
     await stepTo(page, info.project.name, 'building');
     await expect(s.locator('[data-plan-tags] [data-tag="plan.created"]')).toContainText('5 דירות חדשות');
     await expect(s.locator('[data-structure-picture] [data-m="new"]')).toHaveCount(5);
@@ -285,6 +315,9 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     const stop = s.locator('[data-blocked="3"]');
     await expect(stop).toContainText('יש בה 2 כרטיסי דייר');
     await expect(s.locator('[data-move-remove]')).toHaveAttribute('disabled', '');
+    // a vacant unit takes no card: never offered as the place to move them (u6 is vacant, u7 is not)
+    await expect(stop.locator('select[data-move-to] option[value="u6"]')).toHaveCount(0);
+    await expect(stop.locator('select[data-move-to] option[value="u7"]')).toHaveCount(1);
     expect(mock.calls.filter((c) => c.method === 'DELETE')).toEqual([]);
     await noScroll(page);
     await shot(page, `remove-blocked-${info.project.name}`);
@@ -354,6 +387,32 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await expect(s.locator('[data-blocked="3"]')).toContainText('כרטיסי אנשי קשר');
     await noScroll(page);
     await shot(page, `commercial-${info.project.name}`);
+  });
+
+  test('the chairperson: the tab; editing only when the building adds the chairperson to the editors', async ({ page }, info) => {
+    await install(page, CHAIR, 'residential', true);
+    await page.goto(url('/tenants/structure'));
+    const s = screen(page);
+    await expect(s.locator('[data-structure-picture]')).toBeVisible();
+    if (!phone(info.project.name)) await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'מבנה הבניין', 'לוח הודעות']);
+    await stepTo(page, info.project.name, 'wizard');
+    await expect(s.locator('[data-wizard-preview]')).toBeVisible();
+    await noScroll(page);
+    await shot(page, `chair-edit-${info.project.name}`);
+  });
+
+  test('the chairperson without the setting sees the structure read-only', async ({ page }, info) => {
+    const mock = await install(page, CHAIR, 'residential', false);
+    await page.goto(url('/tenants/structure'));
+    const s = screen(page);
+    await expect(s.locator('[data-structure-picture]')).toBeVisible();
+    await expect(s.locator('[data-wizard-preview]')).toHaveCount(0);
+    await expect(s.locator('[data-structure-mode]')).toHaveCount(0);
+    await stepTo(page, info.project.name, 'floor');
+    await expect(s.locator('[data-structure-readonly]')).toContainText('צפייה בלבד');
+    expect(mock.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+    await noScroll(page);
+    await shot(page, `chair-read-only-${info.project.name}`);
   });
 
   test('a committee member has no structure tab and its address opens a tab he is offered', async ({ page }) => {

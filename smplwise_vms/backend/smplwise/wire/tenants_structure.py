@@ -19,6 +19,7 @@ class TenantsEditorFloor(ExactModel):
     id: str
     name: str
     level: int
+    removable: bool  # review F-03: an empty floor this screen added - offered for removal (the removal checks that nothing else uses it)
     units: list[TenantUnit]
 
 
@@ -115,6 +116,13 @@ class TenantsUnitRemoved(ExactModel):
     ok: bool
     id: str
     moved: int
+    structure: TenantsStructureEditor
+
+
+class TenantsFloorRemoved(ExactModel):
+    """DELETE /tenants/floors/{id}: an empty floor this screen added, removed from the site's tree."""
+    ok: bool
+    id: str
     structure: TenantsStructureEditor
 
 

@@ -20,6 +20,16 @@ The file:
   type declaration or an entity declaration refused. The first sheet is read; a formula cell is the formula's text with `=` in front
   (its cached result is ignored); the old binary .xls is refused (`tenants_import_format`).
 * Caps: `MAX_FILE_BYTES` (below the app-wide request cap; a far larger body is refused by that cap before any route runs), `MAX_ROWS` data rows, `MAX_COLS` columns, `MAX_CELL` characters per cell (a row error, not a file error).
+  An Excel package is held to what an honest file of that many rows needs (review 2026-12-15 F-05): `XLSX_MAX_INFLATED` in all,
+  `XLSX_MAX_ELEMENTS` XML elements, `XLSX_MAX_ROW_CELLS` cells in one row; only one preview reads a file at a time (`_BUSY`: a second one
+  is told to wait, 429 `tenants_import_busy`). Any reading failure that is not one of the import's own refusals is
+  `tenants_import_invalid`, never a server error.
+* Card rights (review F-01): `cards` = `full` (card rights and the numbers), `names` (card rights without the numbers: a row with a
+  number is refused as `phones_not_allowed` before anything is looked up) or `none` (no card rights: a row with a name or a number is
+  refused as `cards_not_allowed`). A real and a wrong number therefore answer the same to a caller who may not see numbers.
+* Every row is also held to the building's floor cap (`structure.FLOORS_MAX`, `floor_limit`), the units-per-floor cap
+  (`structure.PER_FLOOR_MAX`, `floor_full`) and the vacant rule (a vacant unit holds no card, `vacant_with_card`). The entrance column
+  sets a new unit's entrance; for an existing unit it is not changed and the row says so (`entrance_ignored`).
 * Columns are recognised by their header in Hebrew or English (`ALIASES`); floor and unit are required, each column at most once;
   other columns are ignored and shown as such. There is no column for a door code, consent or a note: phase 1A imports none."""
 from __future__ import annotations
@@ -33,6 +43,7 @@ import threading
 import time
 import unicodedata
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from typing import Any
 from xml.parsers import expat
@@ -42,7 +53,7 @@ from ...db import new_id, now_iso
 from . import activity, store, structure
 from . import settings_doc as sd
 from .activity import Actor
-from .model import LABEL_MAX, NAME_MAX, FieldInvalid, clean_text, mask_phone, normalise_phone
+from .model import ENTRANCE_MAX, LABEL_MAX, NAME_MAX, FieldInvalid, clean_text, mask_phone, normalise_phone
 from .store import TenantsError
 from ...test_reset import register_reset
 
@@ -51,11 +62,15 @@ MAX_ROWS = 5000
 MAX_COLS = 40
 MAX_CELL = 200
 XLSX_MAX_ENTRIES = 400
-XLSX_MAX_INFLATED = 40 * 1024 * 1024
-XLSX_MAX_PART = 32 * 1024 * 1024
-XLSX_MAX_ELEMENTS = 3_000_000
+XLSX_MAX_INFLATED = 8 * 1024 * 1024
+XLSX_MAX_PART = 8 * 1024 * 1024
+XLSX_MAX_ELEMENTS = 400_000
+XLSX_MAX_ROW_CELLS = 4 * MAX_COLS
+XLSX_MAX_ROW_NUMBER = 1_048_576  # Excel's last row
 PLAN_TTL_S = 30 * 60
 MAX_PLANS = 32
+MAX_PLANS_PER_USER = 3
+CARD_MODES: tuple[str, ...] = ("full", "names", "none")
 ANSWER_ROWS_OK = 300
 ANSWER_ROWS_BAD = 1000
 ANSWER_UNITS = 300
@@ -120,7 +135,17 @@ class ImportRefused(Exception):
 # ---------------------------------------------------------------- reading the file
 
 def read_table(data: bytes) -> tuple[str, list[list[str]], str | None]:
-    """(kind `csv` | `xlsx`, rows of cell texts, the sheet's name for an Excel file)."""
+    """(kind `csv` | `xlsx`, rows of cell texts, the sheet's name for an Excel file). Any failure that is not one of the import's own
+    refusals is `tenants_import_invalid` (a damaged file never becomes a server error)."""
+    try:
+        return _read_table(data)
+    except ImportRefused:
+        raise
+    except Exception:  # noqa: BLE001 - review F-06: zlib.error, an int() past the digit limit, anything a hostile package finds
+        raise ImportRefused("tenants_import_invalid") from None
+
+
+def _read_table(data: bytes) -> tuple[str, list[list[str]], str | None]:
     if len(data) > MAX_FILE_BYTES:
         raise ImportRefused("tenants_import_too_large", 413, {"max_bytes": MAX_FILE_BYTES})
     if not data.strip():
@@ -200,7 +225,9 @@ class _Expat:
     def run(self, data: bytes) -> None:
         try:
             self.p.Parse(data, True)
-        except expat.ExpatError:
+        except ImportRefused:
+            raise
+        except Exception:  # noqa: BLE001 - ExpatError and whatever a handler meets in a hostile part
             raise ImportRefused("tenants_import_invalid") from None
 
 
@@ -229,7 +256,7 @@ def _read_xlsx(data: bytes) -> tuple[list[list[str]], str | None]:
         try:
             with zf.open(info) as fp:
                 raw = fp.read(XLSX_MAX_PART + 1)
-        except (zipfile.BadZipFile, ValueError, OSError, EOFError, NotImplementedError, RuntimeError):
+        except (zipfile.BadZipFile, zlib.error, ValueError, OSError, EOFError, NotImplementedError, RuntimeError):
             raise ImportRefused("tenants_import_invalid") from None
         if len(raw) > XLSX_MAX_PART:
             raise ImportRefused("tenants_import_too_large", 413)
@@ -304,18 +331,23 @@ def _col(ref: str) -> int:
 
 def _sheet_rows(raw: bytes, shared: list[str]) -> list[list[str]]:
     rows: dict[int, dict[int, str]] = {}
-    st: dict[str, Any] = {"row": 0, "col": -1, "t": "", "buf": None, "f": None, "v": None, "is": None, "in": ""}
-    count = {"rows": 0}
+    st: dict[str, Any] = {"row": 0, "col": -1, "t": "", "buf": None, "f": None, "v": None, "is": None, "in": "", "cells": 0}
 
     def start(n: str, a: dict[str, str]) -> None:
         if n == "row":
             r = a.get("r")
-            st["row"] = int(r) if r and r.isdigit() else st["row"] + 1
+            if r is None:
+                st["row"] += 1
+            elif r.isascii() and r.isdigit() and len(r) <= 7 and 0 < int(r) <= XLSX_MAX_ROW_NUMBER:
+                st["row"] = int(r)
+            else:  # review F-06: a 5000-digit or a superscript row number is a damaged file, not a server error
+                raise ImportRefused("tenants_import_invalid")
             st["col"] = -1
-            count["rows"] += 1
-            if count["rows"] > MAX_ROWS + 1:
-                raise ImportRefused("tenants_import_too_many_rows", 413, {"max_rows": MAX_ROWS})
+            st["cells"] = 0
         elif n == "c":
+            st["cells"] += 1
+            if st["cells"] > XLSX_MAX_ROW_CELLS:  # review F-05: a row of endless cells is refused at once
+                raise ImportRefused("tenants_import_too_large", 413)
             ref = a.get("r", "")
             st["col"] = _col(ref) if ref else st["col"] + 1
             st["t"] = a.get("t", "")
@@ -341,7 +373,11 @@ def _sheet_rows(raw: bytes, shared: list[str]) -> list[list[str]]:
         elif n == "c":
             col = st["col"]
             if 0 <= col < MAX_COLS:
-                rows.setdefault(st["row"], {})[col] = _cell_value(st, shared)
+                value = _cell_value(st, shared)
+                if value.strip():  # review F-10: a row counts when it holds something (formatting alone is an empty row, as in a CSV)
+                    if st["row"] not in rows and len(rows) >= MAX_ROWS + 1:
+                        raise ImportRefused("tenants_import_too_many_rows", 413, {"max_rows": MAX_ROWS})
+                    rows.setdefault(st["row"], {})[col] = value
 
     def text(s: str) -> None:
         if st["in"]:
@@ -361,9 +397,10 @@ def _cell_value(st: dict[str, Any], shared: list[str]) -> str:
     t, v = st["t"], st["v"]
     if t == "s":
         try:
-            return shared[int(v or "")]
-        except (ValueError, IndexError):
+            i = int(v or "")
+        except ValueError:
             return ""
+        return shared[i] if 0 <= i < len(shared) else ""  # review N-01: a negative index reads nothing
     if t == "inlineStr":
         return "".join(st["is"] or [])
     if t == "b":
@@ -408,6 +445,7 @@ class _Unit:
     floor_id: str | None
     label: str
     kind: str
+    entrance: str = ""
     keys: set[str] = field(default_factory=set)  # phone keys of its live (and planned) cards
     names: set[str] = field(default_factory=set)  # case-folded names of its cards without a number
     cards: list[dict[str, Any]] = field(default_factory=list)  # its existing live cards
@@ -431,6 +469,7 @@ class Plan:
 
 _PLANS: dict[str, Plan] = {}
 _PLANS_LOCK = threading.Lock()
+_BUSY = threading.Lock()  # review F-05: one preview reads a file at a time in this process
 
 
 def _clock() -> float:
@@ -445,11 +484,19 @@ def _reset() -> None:
 register_reset(__name__, ("_PLANS",), _reset)
 
 
+def _sweep() -> None:
+    """Drop expired plans (their numbers leave memory on time). Called with `_PLANS_LOCK` held."""
+    now = _clock()
+    for pid in [p.id for p in _PLANS.values() if now - p.created > PLAN_TTL_S]:
+        _PLANS.pop(pid, None)
+
+
 def _keep(plan: Plan) -> None:
     with _PLANS_LOCK:
-        now = _clock()
-        for pid in [p.id for p in _PLANS.values() if now - p.created > PLAN_TTL_S]:
-            _PLANS.pop(pid, None)
+        _sweep()
+        mine = sorted((p for p in _PLANS.values() if p.user_id == plan.user_id), key=lambda p: p.created)
+        for old in mine[: max(0, len(mine) - MAX_PLANS_PER_USER + 1)]:  # review F-11: one person cannot push out everyone else's plans
+            _PLANS.pop(old.id, None)
         while len(_PLANS) >= MAX_PLANS:
             _PLANS.pop(min(_PLANS.values(), key=lambda p: p.created).id, None)
         _PLANS[plan.id] = plan
@@ -458,6 +505,7 @@ def _keep(plan: Plan) -> None:
 def peek(plan_id: str, user_id: str) -> Plan | None:
     """The live plan of this person, or None (unknown, another person's, expired)."""
     with _PLANS_LOCK:
+        _sweep()
         plan = _PLANS.get(plan_id)
         if plan is None or plan.user_id != user_id or _clock() - plan.created > PLAN_TTL_S:
             return None
@@ -466,6 +514,7 @@ def peek(plan_id: str, user_id: str) -> Plan | None:
 
 def take(plan_id: str, user_id: str) -> Plan | None:
     with _PLANS_LOCK:
+        _sweep()
         plan = _PLANS.get(plan_id)
         if plan is None or plan.user_id != user_id:
             return None
@@ -474,8 +523,21 @@ def take(plan_id: str, user_id: str) -> Plan | None:
 
 
 def preview(conn: sqlite3.Connection, building_id: str, building_name: str, data: bytes, *, user_id: str, floor_word: str = "קומה",
-            site_kind: str = "residential") -> dict[str, Any]:
-    """Read and check the file against the building; keep the plan; answer the preview (masked numbers only)."""
+            site_kind: str = "residential", cards: str = "full") -> dict[str, Any]:
+    """Read and check the file against the building; keep the plan; answer the preview (masked numbers only). `cards` is the caller's
+    card right (`CARD_MODES`); only one preview runs at a time (429 `tenants_import_busy` for the next)."""
+    if cards not in CARD_MODES:
+        raise ValueError(cards)
+    if not _BUSY.acquire(blocking=False):
+        raise ImportRefused("tenants_import_busy", 429)
+    try:
+        return _preview(conn, building_id, building_name, data, user_id=user_id, floor_word=floor_word, site_kind=site_kind, cards=cards)
+    finally:
+        _BUSY.release()
+
+
+def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, data: bytes, *, user_id: str, floor_word: str,
+             site_kind: str, cards: str) -> dict[str, Any]:
     file_kind, table, sheet = read_table(data)
     while table and not any(c.strip() for c in table[0]):
         table.pop(0)
@@ -499,9 +561,12 @@ def preview(conn: sqlite3.Connection, building_id: str, building_name: str, data
         by_name.setdefault(_word(f["name"]), f)
     level_of_floor = {f["id"]: f["level"] for f in tree}
     units: dict[str, _Unit] = {}  # by case-folded label
+    per_level: dict[int, int] = {}  # live and planned units per floor level (the units-per-floor cap)
     for u in structure._units(conn, building_id):
-        unit = _Unit(u["id"], u["id"], level_of_floor.get(u["floor_id"], -10**6), u["floor_id"], u["label"], u["kind"])
+        unit = _Unit(u["id"], u["id"], level_of_floor.get(u["floor_id"], -10**6), u["floor_id"], u["label"], u["kind"], entrance=u["entrance"])
         units[u["label"].casefold()] = unit
+        if u["floor_id"] in level_of_floor:
+            per_level[level_of_floor[u["floor_id"]]] = per_level.get(level_of_floor[u["floor_id"]], 0) + 1
     for c in conn.execute("SELECT c.id, c.unit_id, c.name, c.role, c.lang, c.phone_key, c.revision FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id "
                           "JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? AND c.removed_at IS NULL AND u.deleted_at IS NULL", (building_id,)):
         unit = next((x for x in units.values() if x.id == c["unit_id"]), None)
@@ -563,6 +628,10 @@ def preview(conn: sqlite3.Connection, building_id: str, building_name: str, data
         if kind_cell and kind is None:
             bad("kind_invalid")
             continue
+        entrance = _clean(get.get("entrance", ""))
+        if len(entrance) > ENTRANCE_MAX:
+            bad("entrance_too_long")
+            continue
         name = _clean(get.get("name", ""))
         res["name"] = name
         if len(name) > NAME_MAX:
@@ -571,6 +640,13 @@ def preview(conn: sqlite3.Connection, building_id: str, building_name: str, data
         phone_raw = get.get("phone", "").strip()
         if phone_raw and not name:
             bad("name_missing")
+            continue
+        # review F-01: the card part follows the caller's card right - refused before any number is read or looked up
+        if cards == "none" and (name or phone_raw):
+            bad("cards_not_allowed")
+            continue
+        if cards == "names" and phone_raw:
+            bad("phones_not_allowed")
             continue
         digits = ""
         if phone_raw:
@@ -594,10 +670,21 @@ def preview(conn: sqlite3.Connection, building_id: str, building_name: str, data
         if unit is not None and (unit.level != level or (floor is not None and unit.floor_id is not None and unit.floor_id != floor["id"])):
             bad("unit_other_floor")
             continue
+        if name and ((unit is None and kind == "vacant") or (unit is not None and unit.kind == "vacant")):
+            bad("vacant_with_card")  # review F-08: a vacant unit holds no card
+            continue
+        if floor is None and level not in new_floors and len(tree) + len(new_floors) >= structure.FLOORS_MAX:
+            bad("floor_limit")  # review F-03: the building's floor cap
+            continue
+        if unit is None and per_level.get(level, 0) >= structure.PER_FLOOR_MAX:
+            bad("floor_full")  # review F-07: the units-per-floor cap
+            continue
         creates: list[str] = []
         warnings: list[str] = []
         if unit is not None and kind and kind != unit.kind and unit.id is not None:
             warnings.append("kind_ignored")
+        if unit is not None and unit.id is not None and entrance and entrance != unit.entrance:
+            warnings.append("entrance_ignored")
         # the card of this row, if any
         card_op: dict[str, Any] | None = None
         key = store.phone_key(conn, digits) if digits else ""
@@ -631,9 +718,10 @@ def preview(conn: sqlite3.Connection, building_id: str, building_name: str, data
             new_floors[level] = {"level": level, "name": f"{floor_word} {level}"}
             creates.append("floor")
         if unit is None:
-            unit = _Unit(f"new:{label.casefold()}", None, level, floor["id"] if floor else None, label, kind or "apartment")
+            unit = _Unit(f"new:{label.casefold()}", None, level, floor["id"] if floor else None, label, kind or "apartment", entrance=entrance)
             units[label.casefold()] = unit
             new_units.append(unit)
+            per_level[level] = per_level.get(level, 0) + 1
             creates.append("unit")
         if card_op and "new" in card_op:
             cards_new.append({"unit": unit.key, **card_op["new"]})
@@ -662,7 +750,7 @@ def preview(conn: sqlite3.Connection, building_id: str, building_name: str, data
     needs = {"structure": bool(new_floors or new_units), "manage": bool(cards_new or cards_update)}
     plan = Plan(secrets.token_hex(8), user_id, building_id, _clock(), structure.revision_token(conn, building_id),
                 structure.cards_token(conn, building_id), sorted(new_floors.values(), key=lambda f: f["level"]),
-                [{"key": u.key, "level": u.level, "floor_id": u.floor_id, "label": u.label, "kind": u.kind} for u in new_units],
+                [{"key": u.key, "level": u.level, "floor_id": u.floor_id, "label": u.label, "kind": u.kind, "entrance": u.entrance} for u in new_units],
                 cards_new, cards_update, totals, needs)
     if totals["rows"] > totals["errors"]:
         _keep(plan)
@@ -720,8 +808,8 @@ def apply(conn: sqlite3.Connection, plan: Plan, *, actor: Actor) -> dict[str, in
             fid = u["floor_id"] or floor_of_level[u["level"]]
             order[fid] = order.get(fid, 0) + structure.SORT_STEP
             uid = new_id()
-            conn.execute("INSERT INTO tenant_units(id, floor_id, label, kind, entrance, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, '', ?, ?, ?)",
-                         (uid, fid, u["label"], u["kind"], order[fid], now, now))
+            conn.execute("INSERT INTO tenant_units(id, floor_id, label, kind, entrance, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                         (uid, fid, u["label"], u["kind"], u.get("entrance", ""), order[fid], now, now))
             activity.record(conn, action="unit.created", actor=actor, unit_id=uid, building_id=bid, detail={"kind": u["kind"], "via": "import"})
             unit_ids[u["key"]] = uid
         for c in plan.cards_new:

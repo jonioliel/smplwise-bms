@@ -533,3 +533,21 @@ def test_the_entrance_column_is_used_for_new_units_and_flagged_for_existing_ones
     assert rows(w, "SELECT entrance FROM tenant_units WHERE label = '5'")[0]["entrance"] == "א"
     p = preview(w, csv_bytes(["קומה,דירה,כניסה", "2,5,ב", "2,6,ב"]))
     assert by_row(p)[2]["warnings"] == ["entrance_ignored"] and by_row(p)[3]["action"] == "create"
+
+
+def test_one_person_keeps_at_most_three_plans_and_an_expired_plan_leaves_memory(w, monkeypatch):
+    """F-11: one person's previews cannot push out everyone else's plans, and a plan past its 30 minutes is dropped on the next look."""
+    from smplwise.services.tenants import importer
+
+    turn_on(w)
+    other = preview(w, csv_bytes(["קומה,דירה", "3,31"]), user="mara")["plan_id"]
+    mine = [preview(w, csv_bytes(["קומה,דירה", f"2,{n}"]))["plan_id"] for n in range(5, 9)]
+    with importer._PLANS_LOCK:
+        held = set(importer._PLANS)
+    assert mine[0] not in held and set(mine[1:]) <= held and other in held
+    apply(w, mine[0], expect=404)
+    later = importer._clock() + importer.PLAN_TTL_S + 1
+    monkeypatch.setattr(importer, "_clock", lambda: later)
+    assert importer.peek("0123456789abcdef", "nobody") is None
+    with importer._PLANS_LOCK:
+        assert not ({other, *mine} & set(importer._PLANS))

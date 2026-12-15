@@ -48,7 +48,7 @@ from .store import TenantsError
 
 PER_FLOOR_MAX = 60
 ADD_FLOORS_MAX = 100
-FLOORS_MAX = 150
+FLOORS_MAX = 200  # one cap for the wizard, the floor route and the import (review 2026-12-15 F-03)
 LEVEL_MIN, LEVEL_MAX = -10, 200
 START_MAX = 100_000
 FLOOR_NAME_MAX = 120
@@ -79,6 +79,21 @@ TEXTS: dict[str, tuple[str, str]] = {
     "import_header": ("שורת הכותרת חייבת לכלול עמודת קומה ועמודת דירה, כל עמודה פעם אחת.",
                       "The header row must name a floor column and a unit column, each once."),
     "import_empty": ("אין בקובץ שורות לייבוא.", "The file has no rows to import."),
+    "import_busy": ("קובץ אחר נקרא כרגע. יש לנסות שוב בעוד רגע.", "Another file is being read. Try again in a moment."),
+    "floor_full": ("בקומה כבר {limit} יחידות, המספר המרבי לקומה.", "The floor already holds {limit} units, the most a floor may hold."),
+    "unit_not_empty": ("ביחידה יש כרטיסים, ולכן אי אפשר לסמן אותה כריקה. יש להעביר את הכרטיסים קודם.",
+                       "The unit holds cards, so it cannot be marked vacant. Move the cards first."),
+    "unit_vacant": ("היחידה {unit} מסומנת כריקה ואינה מקבלת כרטיסים. יש לשנות את סוגה קודם או לבחור יחידה אחרת.",
+                    "Unit {unit} is marked vacant and takes no cards. Change its kind first or choose another unit."),
+    "move_phone_taken": ("לא בוצע: למספר הטלפון של {name} כבר יש כרטיס ביחידה {unit}. יש למחוק את אחד משני הכרטיסים ואז לנסות שוב.",
+                         "Not done: the phone number of {name} already has a card in unit {unit}. Remove one of the two cards, then try again."),
+    "move_phone_limit": ("לא בוצע: ביחידה {unit} יהיו יותר מ-{limit} מספרי טלפון. יש להסיר כרטיסים או להגדיל את המספר בהגדרות.",
+                         "Not done: unit {unit} would hold more than {limit} phone numbers. Remove cards or raise the number in the settings."),
+    "floor_not_ours": ("אפשר להסיר כאן רק קומה שנוספה במסך הזה. קומה אחרת מוסרים בעץ האתר.",
+                       "Only a floor added on this screen can be removed here. Remove other floors in the site tree."),
+    "floor_not_empty": ("בקומה יש יחידות. יש להסיר או להעביר אותן קודם.", "The floor holds units. Remove or move them first."),
+    "floor_in_use": ("הקומה כבר בשימוש במקום אחר באתר (מפה, מצלמות, אזורים או הגדרות), ולכן מסירים אותה בעץ האתר.",
+                     "The floor is already used elsewhere on the site (map, cameras, areas or settings), so remove it in the site tree."),
 }
 register("tenants_structure", TEXTS)
 
@@ -496,6 +511,72 @@ def add_floor(conn: sqlite3.Connection, building_id: str, *, name: Any, level: A
     return {"id": fid, "name": name, "level": level}
 
 
+def _ours(conn: sqlite3.Connection, floor_ids: list[str]) -> set[str]:
+    """The floors this module added to the tree (their `floor.create` audit row says `via: tenants.structure`)."""
+    if not floor_ids:
+        return set()
+    marks = ",".join("?" * len(floor_ids))
+    return {r[0] for r in conn.execute(
+        f"SELECT resource_id FROM audit_log WHERE action = 'floor.create' AND resource_type = 'floor' AND resource_id IN ({marks}) "
+        "AND json_extract(details_json, '$.via') = 'tenants.structure'", floor_ids)}
+
+
+def _floor_columns(conn: sqlite3.Connection) -> list[tuple[str, str]]:
+    """Every (table, column) of the database that names a floor (`floor_id`, `*_floor_id`), except the tree's own table."""
+    out = []
+    for (table,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"):
+        if table == "floors":
+            continue
+        for col in conn.execute(f'PRAGMA table_info("{table}")'):
+            if col[1] == "floor_id" or col[1].endswith("_floor_id"):
+                out.append((table, col[1]))
+    return out
+
+
+def floor_in_use(conn: sqlite3.Connection, floor_id: str) -> bool:
+    """Anything on the site that names the floor: a live unit, any row of another table (map items, plans, areas, cameras, shares ...)
+    or the map's default floor. A closed unit does not count."""
+    for table, col in _floor_columns(conn):
+        if table == "tenant_units":
+            continue  # units are judged by floor_has_units (a closed unit keeps its floor's id)
+        if conn.execute(f'SELECT 1 FROM "{table}" WHERE "{col}" = ? LIMIT 1', (floor_id,)).fetchone():
+            return True
+    row = conn.execute("SELECT value FROM settings WHERE key = 'map.default_floor'").fetchone()
+    return bool(row and row[0] and floor_id in str(row[0]))
+
+
+def floor_has_units(conn: sqlite3.Connection, floor_id: str) -> bool:
+    return conn.execute("SELECT 1 FROM tenant_units WHERE floor_id = ? AND deleted_at IS NULL LIMIT 1", (floor_id,)).fetchone() is not None
+
+
+def removable_floors(conn: sqlite3.Connection, floors: list[dict[str, Any]]) -> set[str]:
+    """Review F-03 (interim): the floors the editor offers to remove - added by this module and holding no live unit. Whether anything
+    else on the site uses the floor is checked by the removal itself (`tenants_floor_in_use`), not on every view: that scan reads every
+    table that names a floor."""
+    empty = [f["id"] for f in floors if not f.get("units")]
+    return {fid for fid in _ours(conn, empty) if not floor_has_units(conn, fid)}
+
+
+def check_floor_removable(conn: sqlite3.Connection, floor_id: str) -> None:
+    """The precise refusal for a floor the editor may not remove (see `removable_floors`)."""
+    if floor_id not in _ours(conn, [floor_id]):
+        raise TenantsError("tenants_floor_not_ours", 409)
+    if floor_has_units(conn, floor_id):
+        raise TenantsError("tenants_floor_not_empty", 409)
+    if floor_in_use(conn, floor_id):
+        raise TenantsError("tenants_floor_in_use", 409)
+
+
+def remove_floor(conn: sqlite3.Connection, floor_id: str, actor: Actor) -> None:
+    """Remove an empty floor this module added (the tree's own removal handles every other floor), audited as the tree's
+    `floor.delete` with `via: tenants.structure`."""
+    check_floor_removable(conn, floor_id)
+    now = now_iso()
+    catalog_store.soft_delete_floor(conn, floor_id, now)
+    audit(conn, actor=actor.principal, action="floor.delete", decision="allowed", resource_type="floor", resource_id=floor_id,
+          request_id=actor.request_id, details={"via": "tenants.structure", "empty": True})
+
+
 # ---------------------------------------------------------------- per-floor editing
 
 def next_label(conn: sqlite3.Connection, building_id: str, floor_id: str) -> str:
@@ -521,17 +602,42 @@ def add_unit(conn: sqlite3.Connection, *, floor_id: str, label: Any = None, kind
     if label is None or (isinstance(label, str) and not label.strip()):
         label = next_label(conn, building_id, floor_id)
     units = units_by_floor(conn, building_id).get(floor_id, [])
+    check_room(conn, building_id, floor_id, units=units)
     order = max((u["sort_order"] for u in units), default=0) + SORT_STEP
     return store.create_unit(conn, floor_id=floor_id, label=label, kind=kind if kind is not None else "apartment", entrance=entrance or "",
                              sort_order=order, actor=actor)
 
 
+def check_room(conn: sqlite3.Connection, building_id: str, floor_id: str, units: list[dict[str, Any]] | None = None) -> None:
+    """Review F-07: the units-per-floor cap of the wizard holds for every way a unit reaches a floor."""
+    if units is None:
+        units = units_by_floor(conn, building_id).get(floor_id, [])
+    if len(units) >= PER_FLOOR_MAX:
+        raise TenantsError("tenants_floor_full", 409, {"limit": PER_FLOOR_MAX})
+
+
+def check_not_vacant(target: dict[str, Any]) -> None:
+    """Review F-08: a vacant unit takes no card (a move or a merge into it is refused)."""
+    if target["kind"] == "vacant":
+        raise TenantsError("tenants_unit_vacant", 409, {"unit": target["label"]})
+
+
 def _move_all(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], actor: Actor) -> int:
     """Every live card of `unit_id` to `target` (the number rules of the target apartment hold for each); the caller's atomic()
-    undoes them all when one is refused."""
+    undoes them all when one is refused. A refusal names the card and the unit (review F-13), never the number."""
     moved = 0
-    for c in store.cards_of_unit(conn, unit_id):
-        store.move_card(conn, c["id"], c["revision"], target["id"], actor=actor)
+    cards = store.cards_of_unit(conn, unit_id)
+    if cards:
+        check_not_vacant(target)
+    for c in cards:
+        try:
+            store.move_card(conn, c["id"], c["revision"], target["id"], actor=actor)
+        except TenantsError as e:
+            if e.code == "tenants_phone_taken":
+                raise TenantsError("tenants_move_phone_taken", 409, {"card": c["id"], "name": c["name"], "unit": target["label"]}) from e
+            if e.code == "tenants_phone_limit":
+                raise TenantsError("tenants_move_phone_limit", 409, {"limit": e.details.get("limit"), "unit": target["label"]}) from e
+            raise
         moved += 1
     return moved
 

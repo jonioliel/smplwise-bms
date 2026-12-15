@@ -10,11 +10,11 @@ import './tenants-import';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { ApiError, describeError } from '../api/client';
 import {
-  addTreeFloor, addUnit, changeUnit, copyFloor, mergeUnit, removeUnit, structureBuildings, structureEditor, structureWizard,
+  addTreeFloor, addUnit, changeUnit, copyFloor, mergeUnit, removeTreeFloor, removeUnit, structureBuildings, structureEditor, structureWizard,
   type TenantsStructureEditor, type TenantsStructurePlan, type TenantsSummary, type UnitKind,
 } from '../api/tenants-structure';
 import {
-  STEPPER_MAX, moveTargets, nextLevel, numberingExample, planEmpty, planRows, planTags, storedRows, wizardInput,
+  STEPPER_MAX, defaultNumbering, moveTargets, nextLevel, numberingExample, planEmpty, planRows, planTags, storedRows, wizardInput,
   type Ground, type PicFloor, type PicUnit, type WizardForm,
 } from './structure-logic';
 import { kindWord, siteKindOf, sw, tw, type SiteKind, type TsKey } from '../i18n/tenants-structure';
@@ -25,7 +25,7 @@ const SEGMENTED_MAX = 4;
 const UNITS_PER_PAGE = 8;
 const KINDS: readonly UnitKind[] = ['apartment', 'shop', 'office', 'storage', 'vacant'];
 type Step = 'wizard' | 'building' | 'floor';
-type Ask = { what: 'remove' | 'merge' | 'drop'; key: string } | null;
+type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor'; key: string } | null;
 
 /**
  * TENANTS-STRUCT-2690: the "מבנה הבניין" view of Tenant Relations (#/tenants/structure; docs/changes/TENANTS-STRUCT-2690.md) - where
@@ -188,7 +188,7 @@ export class TenantsStructure extends LitElement {
       this.formFor = v.building_id;
       const counts = floors.filter((x) => x.units.length).map((x) => x.units.length).sort((a, b) => a - b);
       const usual = counts.length ? counts[Math.floor((counts.length - 1) / 2)] : 4;
-      this.form = { perFloor: Math.max(1, Math.min(STEPPER_MAX, usual)), topCount: null, ground: 'same', numbering: 'run', addFloors: [] };
+      this.form = { perFloor: Math.max(1, Math.min(STEPPER_MAX, usual)), topCount: null, ground: 'same', numbering: defaultNumbering(v.floors), addFloors: [] };
     }
   }
 
@@ -248,6 +248,18 @@ export class TenantsStructure extends LitElement {
       this.copyTo = new Set();
       if (done.structure) this.show(done.structure);
       this.note = this.t('saved');
+    });
+  }
+
+  /** Remove the chosen floor - only an empty one this screen added (the server checks again: nothing else may use it). */
+  private dropFloor(f: PicFloor) {
+    if (!f.id) return;
+    return this.write(async () => {
+      const r = await removeTreeFloor(f.id as string);
+      this.ask = null;
+      this.floorKey = '';
+      this.show(r.structure);
+      this.note = this.t('floorRemoved', { name: f.name });
     });
   }
 
@@ -474,7 +486,9 @@ export class TenantsStructure extends LitElement {
           <b title=${x.label}>${x.label}</b><small>${x.cards ? this.t('cardsN', { n: x.cards }) : kindWord(x.kind, this.kind)}</small></button>`)}</div>
         ${pages > 1 ? html`<div class="pager" data-unit-pager><button class="pill" ?disabled=${page === 0} @click=${() => (this.unitPage = page - 1)} aria-label=${this.t('floorsUp')}><sw-icon name="chevronUp" size="14"></sw-icon></button>
           <span>${page + 1} / ${pages}</span><button class="pill" ?disabled=${page >= pages - 1} @click=${() => (this.unitPage = page + 1)} aria-label=${this.t('floorsDown')}><sw-icon name="chevronDown" size="14"></sw-icon></button></div>` : nothing}`
-        : html`<p class="hint" data-structure-state="no-units">${this.t('noUnitsOnFloor')}</p>`}
+        : html`<p class="hint" data-structure-state="no-units">${this.t('noUnitsOnFloor')}</p>
+          ${edit && f.removable && this.ask?.what !== 'floor' ? html`<div class="foot"><span class="sp"></span><sw-button size="sm" variant="ghost" icon="trash" ?disabled=${this.busy}
+            data-floor-remove @click=${() => { this.blocked = null; this.ask = { what: 'floor', key: f.key }; }}>${this.t('floorRemove')}</sw-button></div>` : nothing}`}
       ${!edit ? html`<p class="hint" data-structure-readonly>${this.canEdit ? this.t('planNote') : this.t('readOnly')}</p>`
         : this.blocked && u ? html`<div class="box stop" role="alert" data-blocked=${u.label}>
             <p>${this.t('blocked', { label: u.label, n: this.blocked.n })}</p>
@@ -483,6 +497,10 @@ export class TenantsStructure extends LitElement {
               ${targets.map((x) => html`<option value=${x.id} ?selected=${x.id === this.moveTo}>${x.floor} · ${unitW} ${x.label}</option>`)}</select></sw-field>
             <div class="foot"><sw-button size="sm" variant="danger" ?disabled=${this.busy || !this.moveTo} data-move-remove @click=${() => void this.dropUnit(u.key, this.moveTo)}>${this.t('moveAndRemove')}</sw-button>
               <sw-button size="sm" variant="ghost" @click=${() => { this.blocked = null; this.moveTo = ''; }}>${this.t('cancel')}</sw-button></div></div>`
+        : this.ask?.what === 'floor' ? html`<div class="box" role="alertdialog" aria-label=${this.t('floorRemoveAsk', { name: f.name })} data-ask="floor">
+            <p class="note">${this.t('floorRemoveAsk', { name: f.name })}</p>
+            <div class="foot"><sw-button size="sm" variant="danger" ?disabled=${this.busy} data-ask-yes @click=${() => void this.dropFloor(f)}>${this.t('floorRemove')}</sw-button>
+              <sw-button size="sm" variant="ghost" @click=${() => (this.ask = null)}>${this.t('cancel')}</sw-button></div></div>`
         : this.ask ? this.askBox(f, this.ask)
         : u ? html`<div class="box" data-cell-edit=${u.label}>
             <div class="row2"><sw-field label=${this.t('unitName')} hint=${this.t('unitNameHint')}><input class="in" dir="auto" data-unit-name maxlength=${this.view!.limits.label_max}

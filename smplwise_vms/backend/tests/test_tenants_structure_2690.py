@@ -609,3 +609,32 @@ def test_sort_order_is_bounded(w):
     u = add_unit(w, w["ids"]["floor2"], "5")["unit"]
     r = call(w, "patch", f"/tenants/units/{u['id']}", {"revision": u["revision"], "sort_order": 2 ** 70})
     assert r.status_code == 422, r.text
+
+
+def test_the_gated_changes_ask_for_the_step_up_proof(w, monkeypatch):
+    """F-17.4 and F-04: with the proof missing, a mass rename, an added floor, a removed floor and a removed unit are refused before
+    anything changes (the gate itself is step_up's; here its wiring)."""
+    from smplwise.errors import ApiError
+    from smplwise.services import step_up
+
+    turn_on(w)
+    _dry, first = apply_wizard(w, {"per_floor": 2, "numbering": "run"})
+    mine = ok(call(w, "post", f"/tenants/buildings/{w['ids']['building']}/floors", {"name": "קומה 7", "level": 7}), 201)["floor"]
+    before = labels(editor(w))
+    asked: list[str] = []
+
+    def guard(conn, request, principal, permission):
+        asked.append(f"{request.method} {request.url.path.split('/api/v1')[-1]}")
+        raise ApiError(403, "step_up_required", "x")
+
+    monkeypatch.setattr(step_up, "guard", guard)
+    dry = wizard(w, {"per_floor": 2, "numbering": "floor", "apply": False})
+    assert dry["totals"]["renamed"] > 0
+    r = call(w, "post", f"/tenants/buildings/{w['ids']['building']}/structure/wizard",
+             {"per_floor": 2, "numbering": "floor", "apply": True, "revision": dry["revision"], "plan": dry["plan"]})
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required", r.text
+    assert call(w, "post", f"/tenants/buildings/{w['ids']['building']}/floors", {"name": "קומה 8", "level": 8}).status_code == 403
+    assert call(w, "delete", f"/tenants/floors/{mine['id']}").status_code == 403
+    u = unit_by_label(first["structure"], "1")
+    assert call(w, "delete", f"/tenants/units/{u['id']}?revision={u['revision']}").status_code == 403
+    assert len(asked) == 4 and labels(editor(w)) == before
