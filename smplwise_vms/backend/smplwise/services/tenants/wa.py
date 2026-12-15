@@ -462,6 +462,7 @@ class _Job:
     waiting: str | None = None  # why it is waiting now (the reason of an `undelivered` / `expired`)
     sending: bool = False
     db_errors: int = 0  # passing database errors before the send (review L3)
+    picked: float = 0.0  # when the sender thread took it this time (monotonic)
 
     @property
     def created(self) -> float:
@@ -569,11 +570,15 @@ class _Worker(DelayedWorker):
         if threading.current_thread() is not getattr(self, "thread", None):
             self._wake()  # the sender thread itself looks at the heap again after every pass
 
-    def code_due(self) -> float | None:
-        """When the first waiting pairing code is due (monotonic), or None."""
+    def code_due(self, queued_by: float | None = None) -> float | None:
+        """When the first waiting pairing code is due (monotonic), or None. With `queued_by`, only the codes queued by then count: a
+        message already taken is not turned back by a code that came while it was being checked (it waits for that one send)."""
         with self.lock:
             codes = self.heap.by_priority[0]
-            return codes[0][0] if codes else None
+            if queued_by is None:
+                return codes[0][0] if codes else None
+            dues = [e[0] for e in codes if e[-1].created <= queued_by]
+            return min(dues) if dues else None
 
     def park(self, lane: str, until: float, why: str | None, *, down_hold_s: float | None = None, account_key: str | None = None) -> None:
         if until > time.monotonic():
@@ -597,6 +602,7 @@ class _Worker(DelayedWorker):
                 if entry is None:
                     return
                 self.inflight += 1  # before the job runs: drain() never sees an empty heap with a job on its way
+                entry[-1].picked = time.monotonic()
             job = entry[-1]
             try:
                 self._run_job(job)
@@ -926,8 +932,8 @@ def _run_message(worker: _Worker, job: _Job) -> None:
         _down_wait(worker, job, now_m, _Park(now_m + DOWN_RECHECK_S, "channel_down", pacing.hold_when_down_min * 60, account.key))
         return
     job.down_since = None
-    code_due = worker.code_due()
-    if code_due is not None:  # a pairing code is waiting: it goes first (CR section 9)
+    code_due = worker.code_due(queued_by=job.picked)
+    if code_due is not None:  # a pairing code was waiting when this message was taken: it goes first (CR section 9)
         until = max(code_due, now_m) + YIELD_S
         worker.park(lane, until, None)
         worker.schedule(until - now_m, job)
