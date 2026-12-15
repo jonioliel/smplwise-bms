@@ -1,0 +1,408 @@
+import { test, expect, type Page, type Route } from '@playwright/test';
+import { installGeneratorMock } from './generator-mocks';
+import { gotoApp } from './helpers/app-ready';
+
+// TENANTS-RESIDENTS-2690: the residents tab of Tenant Relations (#/tenants/residents: the category page of TENANTS-CORE-2690 draws
+// `<tenants-residents>` from its screen registry), every project
+// (desktop 1440x900, tablet 1024x768, phone 390x844), against a mocked API: the building, its tree and picture, a unit's cards,
+// the masked number and its logged reveal, the committee without numbers, search / filters / server paging, the editor (the
+// per-apartment limit, the number-change warning, a refusal at its field), the paired phones with "end pairing", the empty
+// building, the worst case (long Hebrew names, 12 cards and 12 numbers in one apartment), the module off, and no scrolling in the
+// control screen in either long-lists mode. Invented data only.
+
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+const LONG = 'אלכסנדרה-מרגריטה בן־שושן־וייסנברג-רוזנטל';
+
+interface Opts {
+  /** the server answers 404 although the session says the module is on (switched off meanwhile) */
+  off?: boolean;
+  /** the session's switch (`/me` modules.tenants); default on */
+  sessionOff?: boolean;
+  seesPhones?: boolean;
+  canManage?: boolean;
+  limit?: number;
+  devices?: number;
+  emptyBuilding?: boolean;
+  noBuildings?: boolean;
+  refuse?: string;
+}
+
+interface Calls {
+  reveals: string[];
+  patches: { id: string; body: Record<string, unknown> }[];
+  posts: Record<string, unknown>[];
+  deletes: string[];
+  lists: URLSearchParams[];
+  deviceReads: string[];
+}
+
+const unit = (id: string, floor: string, label: string, cards: number, kind = 'apartment') =>
+  ({ id, floor_id: floor, label, kind, entrance: '', sort_order: 0, cards, state: kind === 'vacant' ? 'vacant' : cards ? 'occupied' : 'empty', revision: 1 });
+
+function building(o: Opts) {
+  const floors = [6, 5, 4, 3, 2, 1].map((lv) => ({
+    id: `f${lv}`, name: `קומה ${lv}`, level: lv,
+    units: lv === 2
+      ? Array.from({ length: 9 }, (_, i) => unit(`u2-${i + 1}`, 'f2', String(i + 3), i === 0 ? 12 : i % 3 === 0 ? 0 : 2, i === 8 ? 'vacant' : 'apartment'))
+      : [unit(`u${lv}-1`, `f${lv}`, String(lv * 2 - 1), 2), unit(`u${lv}-2`, `f${lv}`, String(lv * 2), lv % 2 ? 0 : 1)],
+  }));
+  const reach = (i: number) => (['app', 'wa', 'none', 'empty'] as const)[i % 4];
+  const units = floors.flatMap((f) => f.units).map((u, i) => ({ id: u.id, reach: u.cards ? reach(i) === 'empty' ? 'none' : reach(i) : 'empty', cards: u.cards, phones: u.id === 'u2-1' ? 12 : Math.min(u.cards, 2), former: u.id === 'u2-1' ? 3 : 0 }));
+  return {
+    structure: { building_id: 'b-sea', revision: 'r1', floors },
+    overview: {
+      building_id: 'b-sea', limits: { phones_per_unit: o.limit ?? 12, devices_per_phone: 2 }, sees_phones: o.seesPhones ?? true, can_manage: o.canManage ?? true,
+      committee: o.canManage === false, counts: { units: 19, cards: 31, app: 12, wa: 9, none: 10, link_sent: 4, former: 3 }, units,
+    },
+  };
+}
+
+function cardOf(id: string, unitId: string, name: string, i: number, o: Opts) {
+  const sees = o.seesPhones ?? true;
+  return {
+    id, unit_id: unitId, name, role: i === 0 ? 'committee_chair' : i % 2 ? 'tenant' : 'owner', phone_masked: sees ? `••••••${String(10 + i).slice(-2)}` : null,
+    wa_consent: i % 3 === 0 ? 'yes' : i % 3 === 1 ? 'no' : 'unknown', lives_from: null, lives_until: i === 2 ? '2027-03-01' : null, lang: 'he', revision: 3,
+    app: i === 0 && (o.devices ?? 0) > 0 ? { state: 'paired', link_sent_at: '2026-12-01T08:00:00Z', devices: o.devices ?? 0 } : i === 1 ? { state: 'link_sent', link_sent_at: '2026-12-10T08:00:00Z', devices: 0 } : { state: 'none', link_sent_at: null, devices: 0 },
+  };
+}
+
+function cardsOfUnit(unitId: string, o: Opts) {
+  if (unitId === 'u2-1') return Array.from({ length: 12 }, (_, i) => cardOf(`c2-1-${i}`, unitId, i === 0 ? LONG : `דייר ${i + 1} ${'כהן'.repeat(1 + (i % 3))}`, i, o));
+  const n = unitId.startsWith('u2-') ? (Number(unitId.slice(3)) - 1) % 3 === 0 ? 0 : 2 : unitId.endsWith('-1') ? 2 : Number(unitId[1]) % 2 ? 0 : 1;
+  return Array.from({ length: n }, (_, i) => cardOf(`c${unitId}-${i}`, unitId, i ? 'משה לוי' : 'דנה כהן', i, o));
+}
+
+function detailOf(c: ReturnType<typeof cardOf>, o: Opts) {
+  return {
+    ...c, building_id: 'b-sea', floor_id: c.unit_id.startsWith('u2-') ? 'f2' : `f${c.unit_id[1]}`, phone_confirmed: false, wa_consent_via: c.wa_consent === 'yes' ? 'management' : null,
+    marketing_consent: 'unknown', link_sent_count: c.app.state === 'link_sent' ? 1 : 0, created_at: '2026-12-01T08:00:00Z', updated_at: '2026-12-01T08:00:00Z',
+    ...(o.canManage ?? true ? { note: 'הערה פנימית לבדיקה' } : {}),
+  };
+}
+
+const DEVICES = (n: number) => Array.from({ length: n }, (_, i) => ({
+  id: `d${i}`, kind: i === 2 ? 'browser' : 'android', label: i === 2 ? 'Chrome · Windows' : `Samsung Galaxy S${20 + i}`, paired_at: `2026-12-0${i + 1}T09:00:00Z`,
+  last_seen_at: '2026-12-14T18:00:00Z', app_version: '1.0.0', update_available: i === 1, state: 'active',
+}));
+
+async function install(page: Page, o: Opts = {}): Promise<Calls> {
+  await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view'], count: 0,
+    modules: { tickets: false, notices: true, tenants: !o.sessionOff, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
+  const calls: Calls = { reveals: [], patches: [], posts: [], deletes: [], lists: [], deviceReads: [] };
+  const b = building(o);
+  await page.route('**/api/v1/tenants/**', async (route) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    const p = u.pathname.replace(/^.*\/api\/v1\//, '');
+    const m = req.method();
+    if (o.off) return json(route, { code: 'not_found', user_message: 'לא נמצא' }, 404);
+    if (p === 'tenants/summary') {
+      const can = { view: true, manage: o.canManage ?? true, structure: true, phones: o.seesPhones ?? true, file: false, file_export: false, reveal: true, messages_send: false, messages_urgent: false,
+        receipts: false, inbox: false, inbox_committee: false, payments_view: false, payments_manage: false, committee: o.canManage === false, configure: false };
+      const buildings = o.noBuildings ? [] : [
+        { id: 'b-sea', name: 'מגדל הים - בניין מגורים עם שם ארוך מאוד לבדיקה', site_id: 's1', site_name: 'האתר', kind: 'residential', floors: 6, units: 19, cards: 31, committee: o.canManage === false, can_manage: o.canManage ?? true, sees_phones: o.seesPhones ?? true },
+        { id: 'b-empty', name: 'בניין ריק', site_id: 's1', site_name: 'האתר', kind: 'residential', floors: 0, units: 0, cards: 0, committee: false, can_manage: true, sees_phones: true },
+      ];
+      return json(route, { kind: 'residential', buildings, can });
+    }
+    if (p === 'tenants/buildings/b-sea/structure') return json(route, b.structure);
+    if (p === 'tenants/buildings/b-sea/residents') return json(route, b.overview);
+    if (p === 'tenants/buildings/b-empty/structure') return json(route, { building_id: 'b-empty', revision: 'r0', floors: o.emptyBuilding === false ? [] : [] });
+    if (p === 'tenants/buildings/b-empty/residents') {
+      return json(route, { building_id: 'b-empty', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: true, can_manage: true, committee: false,
+        counts: { units: 0, cards: 0, app: 0, wa: 0, none: 0, link_sent: 0, former: 0 }, units: [] });
+    }
+    if (p === 'tenants/buildings/b-sea/cards') {
+      calls.lists.push(u.searchParams);
+      const offset = Number(u.searchParams.get('offset') ?? 0);
+      const limit = Number(u.searchParams.get('limit') ?? 20);
+      const total = u.searchParams.get('q') === 'אין כזה' ? 0 : 17;
+      const rows = Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) => {
+        const k = offset + i;
+        const c = cardOf(`c2-1-${k % 12}`, 'u2-1', k === 0 ? LONG : `תוצאה ${k + 1}`, k % 12, o);
+        const removed = k === 16;
+        return { ...c, ...(removed ? { name: '', phone_masked: null, app: { state: 'none', link_sent_at: null, devices: 0 } } : {}), unit_label: '3', floor_id: 'f2', floor_name: 'קומה 2', floor_level: 2,
+          status: removed ? 'former' : c.lives_until ? 'leaving' : 'current', channel: removed ? 'none' : k % 3 === 0 ? 'app' : k % 3 === 1 ? 'wa' : 'none', removed, removed_at: removed ? '2026-11-01T08:00:00Z' : null };
+      });
+      return json(route, { total, offset, limit, rows });
+    }
+    const unitCards = /^tenants\/units\/([^/]+)\/cards$/.exec(p);
+    if (unitCards) {
+      const floors = b.structure.floors;
+      const un = floors.flatMap((f) => f.units).find((x) => x.id === unitCards[1]);
+      return json(route, { unit: un, cards: cardsOfUnit(unitCards[1], o) });
+    }
+    const one = /^tenants\/cards\/([^/]+)$/.exec(p);
+    if (one && m === 'GET') {
+      const unitId = one[1].replace(/^c/, '').replace(/-\d+$/, '');
+      const all = cardsOfUnit(unitId.startsWith('u') ? unitId : `u${unitId}`, o);
+      const c = all.find((x) => x.id === one[1]) ?? cardsOfUnit('u2-1', o).find((x) => x.id === one[1]);
+      return c ? json(route, { card: detailOf(c, o) }) : json(route, { code: 'not_found', user_message: 'לא נמצא' }, 404);
+    }
+    if (one && m === 'PATCH') {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      calls.patches.push({ id: one[1], body });
+      if (o.refuse) return json(route, { code: o.refuse, user_message: 'סירוב', details: { field: 'phone', limit: o.limit ?? 12 } }, 409);
+      const c = cardsOfUnit('u2-1', o).find((x) => x.id === one[1]) ?? cardsOfUnit('u6-1', o)[0];
+      return json(route, { card: { ...detailOf(c, o), ...body, revision: c.revision + 1 } });
+    }
+    if (p === 'tenants/cards' && m === 'POST') {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      calls.posts.push(body);
+      return json(route, { card: { ...detailOf(cardOf('c-new', String(body.unit_id), String(body.name), 5, o), o) } }, 201);
+    }
+    const reveal = /^tenants\/cards\/([^/]+)\/phone\/reveal$/.exec(p);
+    if (reveal && m === 'POST') {
+      calls.reveals.push(reveal[1]);
+      return json(route, { phone: '972501234510', display: '050-123-4510' });
+    }
+    const devices = /^tenants\/cards\/([^/]+)\/devices$/.exec(p);
+    if (devices) {
+      calls.deviceReads.push(devices[1]);
+      return json(route, { devices: DEVICES(o.devices ?? 0) });
+    }
+    const dev = /^tenants\/devices\/([^/]+)$/.exec(p);
+    if (dev && m === 'DELETE') {
+      calls.deletes.push(dev[1]);
+      return route.fulfill({ status: 204 });
+    }
+    return json(route, { code: 'not_found', user_message: 'לא נמצא' }, 404);
+  });
+  return calls;
+}
+
+const screenUrl = (extra = '') => `/?design=a&skin=classic&scheme=light${extra}#/tenants/residents`;
+const scr = (page: Page) => page.locator('sw-app tenants-residents');
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 900;
+const isNarrow = (page: Page) => (page.viewportSize()?.width ?? 1440) < 1100;
+
+/** Nothing in the screen scrolls: not the document, not the screen, not a panel (a long list in `scroll` mode scrolls inside its own `.scrollable` only). */
+async function noScroll(page: Page) {
+  const r = await scr(page).evaluate((host) => {
+    const root = host.shadowRoot!;
+    const over = (el: Element) => (el as HTMLElement).scrollHeight > (el as HTMLElement).clientHeight + 1 || (el as HTMLElement).scrollWidth > (el as HTMLElement).clientWidth + 1;
+    const panels = [...root.querySelectorAll('.panel')].filter((p) => (p as HTMLElement).offsetParent !== null);
+    const cardHost = root.querySelector('tenants-resident-card');
+    const rcard = cardHost?.shadowRoot?.querySelector('.rcard') ?? null;
+    return {
+      doc: document.documentElement.scrollHeight - innerHeight, docW: document.documentElement.scrollWidth - innerWidth,
+      host: (host as HTMLElement).scrollHeight - (host as HTMLElement).clientHeight,
+      panels: panels.filter(over).map((p) => p.getAttribute('data-step') ?? p.className),
+      card: rcard ? over(rcard) : false,
+    };
+  });
+  expect(r.doc, 'the document does not scroll').toBeLessThanOrEqual(1);
+  expect(r.docW, 'no sideways scroll').toBeLessThanOrEqual(1);
+  expect(r.host, 'the screen does not scroll').toBeLessThanOrEqual(1);
+  expect(r.panels, 'no panel overflows').toEqual([]);
+  expect(r.card, 'the card fits its panel').toBe(false);
+}
+
+async function open(page: Page, o: Opts = {}, extra = '') {
+  const calls = await install(page, o);
+  await gotoApp(page, screenUrl(extra));
+  await expect(scr(page)).toBeVisible({ timeout: 30_000 });
+  return calls;
+}
+
+/** On the phone the unit is its own step. */
+async function toUnit(page: Page) {
+  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('הדירה').click();
+}
+
+test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
+  test('the building, the tree and the picture by channel, the first unit with residents and its card; nothing scrolls', async ({ page }) => {
+    await open(page);
+    const s = scr(page);
+    await expect(page.locator('sw-app tenants-index sw-page[data-tenants-section="residents"]')).toBeVisible();
+    await expect(s.locator('[data-kpi="cards"] b')).toHaveText('31');
+    await expect(s.locator('[data-kpi="app"] b')).toHaveText('39%');
+    if (!isNarrow(page)) await expect(s.locator('[data-tenants-tree] sw-place-tree')).toBeVisible();
+    const pic = s.locator('tenants-residents-picture');
+    await expect(pic.locator('.fl')).toHaveCount(6);
+    await expect(pic.locator('button.u[data-unit="u6-1"]')).toHaveAttribute('data-s', /app|wa|none/);
+    await toUnit(page);
+    // the first unit (from the roof down) with residents is open, its first card in full, the number masked
+    await expect(s.locator('[data-tenants-unit="u6-1"]')).toBeVisible();
+    const card = s.locator('tenants-resident-card');
+    await expect(card.locator('[data-phone-masked]')).toHaveText('••••••10');
+    await expect(card.locator('[data-app-state]').first()).toHaveAttribute('data-app-state', 'none');
+    await noScroll(page);
+    if (isPhone(page)) {
+      await s.locator('sw-segmented.steps').getByText('הבניין').click();
+      await expect(s.locator('[data-tenants-building]')).toBeVisible();
+      await noScroll(page);
+    }
+  });
+
+  test('"show" reveals the number through the logged route, says it was logged, and masks it again after 20 seconds', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-15T10:00:00Z') });
+    const calls = await open(page);
+    await toUnit(page);
+    const card = scr(page).locator('tenants-resident-card');
+    await card.locator('[data-reveal]').click();
+    await expect(card.locator('[data-phone-shown]')).toHaveText('050-123-4510');
+    await expect(card.locator('[data-reveal-logged]')).toBeVisible();
+    expect(calls.reveals).toEqual(['cu6-1-0']);
+    await page.clock.fastForward(21_000);
+    await expect(card.locator('[data-phone-masked]')).toHaveText('••••••10');
+  });
+
+  test('a committee holder with "committee sees numbers" off: no number, no "show", no editing', async ({ page }) => {
+    const calls = await open(page, { seesPhones: false, canManage: false });
+    const s = scr(page);
+    await toUnit(page);
+    const card = s.locator('tenants-resident-card');
+    await expect(card.locator('[data-phone-hidden]')).toBeVisible();
+    await expect(card.locator('[data-reveal]')).toHaveCount(0);
+    await expect(card.locator('[data-edit]')).toHaveCount(0);
+    await expect(s.locator('[data-new-card]')).toHaveCount(0);
+    await expect(s.locator('[data-search]')).toHaveAttribute('placeholder', 'חיפוש לפי שם או דירה');
+    expect(calls.reveals).toEqual([]);
+  });
+
+  test('search and filters: the server page of matching cards, a removed card as a former tombstone, server paging, no results', async ({ page }) => {
+    const calls = await open(page);
+    const s = scr(page);
+    await s.locator('[data-search]').locator('input').fill('כהן');
+    await expect(s.locator('[data-tenants-results]')).toBeVisible();
+    await expect(s.locator('[data-results-count]')).toContainText('17');
+    await expect.poll(() => calls.lists.at(-1)?.get('q')).toBe('כהן');
+    expect(calls.lists.at(-1)?.get('limit')).toBe('7');
+    expect(calls.lists.at(-1)?.get('offset')).toBe('0');
+    await expect(s.locator('[data-result]')).toHaveCount(7);
+    await s.locator('[data-tenants-results] sw-pager').locator('[data-pager-next]').click();
+    await expect.poll(() => calls.lists.at(-1)?.get('offset')).toBe('7');
+    await s.locator('[data-tenants-results] sw-pager').locator('[data-pager-next]').click();
+    await expect.poll(() => calls.lists.at(-1)?.get('offset')).toBe('14');
+    await expect(s.locator('[data-result][data-removed]')).toHaveCount(1);
+    await expect(s.locator('[data-result][data-removed]')).toContainText('כרטיס שנמחק');
+    await noScroll(page);
+    // the former-residents counter is a filter of its own (the counters fold away on the phone)
+    if (!isPhone(page)) {
+      await s.locator('[data-kpi="former"]').click();
+      await expect.poll(() => calls.lists.at(-1)?.get('status')).toBe('former');
+      await expect(s.locator('[data-kpi="former"]')).toHaveAttribute('aria-pressed', 'true');
+    }
+    await s.locator('[data-search]').locator('input').fill('אין כזה');
+    await expect(s.locator('[data-no-results]')).toBeVisible();
+    await s.locator('[data-clear-filters]').click();
+    await expect(s.locator('[data-tenants-building]')).toBeVisible();
+  });
+
+  test('the editor: a new number warns that the paired phones end; the edit sends only what changed; a refusal sits at its field', async ({ page }) => {
+    const calls = await open(page, { refuse: 'tenants_phone_taken' });
+    await toUnit(page);
+    const s = scr(page);
+    await s.locator('tenants-resident-card [data-edit]').click();
+    const ed = s.locator('tenants-resident-editor');
+    await expect(ed.locator('[data-tenants-editor]')).toBeVisible();
+    await expect(ed.locator('[data-phone-usage]')).toContainText('2 מתוך 12');
+    await expect(ed.locator('[data-phone-change]')).toHaveCount(0);
+    await ed.locator('input[data-f="phone"]').fill('052-111-2233');
+    await expect(ed.locator('[data-phone-change]')).toBeVisible();
+    await ed.locator('[data-save]').click();
+    await expect(ed.locator('[data-field-error="phone"]')).toContainText('כבר רשום');
+    expect(calls.patches).toEqual([{ id: 'cu6-1-0', body: { revision: 3, phone: '052-111-2233', wa_consent: 'yes' } }]);
+  });
+
+  test('a full apartment: the editor stops a new number before the server, with the limit in words', async ({ page }) => {
+    const calls = await open(page, { limit: 2 });
+    await toUnit(page);
+    const s = scr(page);
+    await s.locator('[data-add-to-unit]').click();
+    const ed = s.locator('tenants-resident-editor');
+    await expect(ed.locator('[data-phone-usage]')).toContainText('2 מתוך 2');
+    await ed.locator('input[data-f="name"]').fill('דייר חדש');
+    await ed.locator('input[data-f="phone"]').fill('053-765-4321');
+    await ed.locator('[data-save]').click();
+    await expect(ed.locator('[data-field-error="phone"]')).toContainText('2 מספרי טלפון');
+    expect(calls.posts).toEqual([]);
+    // without a number the card is created (the limit counts numbers, not cards)
+    await ed.locator('input[data-f="phone"]').fill('');
+    await ed.locator('[data-save]').click();
+    await expect.poll(() => calls.posts.length).toBe(1);
+    expect(calls.posts[0]).toMatchObject({ unit_id: 'u6-1', name: 'דייר חדש', role: 'tenant' });
+    expect(calls.posts[0]).not.toHaveProperty('phone');
+    await expect(s.locator('[data-notice]')).toContainText('נוצר');
+  });
+
+  test('the paired phones: read only when the card counts one, two per page, "end pairing" asks first and then ends it', async ({ page }) => {
+    const calls = await open(page, { devices: 3 });
+    const s = scr(page);
+    await toUnit(page);
+    const card = s.locator('tenants-resident-card');
+    // newest first: the browser pairing (d2) and the phone with an update (d1); the oldest (d0) on the second page
+    await expect(card.locator('[data-device]')).toHaveCount(2);
+    await expect(card.locator('[data-device="d2"]')).toContainText('Chrome · Windows');
+    await expect(card.locator('[data-device="d1"]')).toContainText('יש עדכון');
+    expect(calls.deviceReads).toEqual(['cu6-1-0']);
+    await card.locator('.dpager sw-pager').locator('[data-pager-next]').click();
+    await expect(card.locator('[data-device="d0"]')).toContainText('Samsung Galaxy S20');
+    await card.locator('[data-revoke="d0"]').click();
+    const dlg = page.locator('sw-confirm-dialog');
+    await expect(dlg.locator('[data-confirm-text]')).toContainText('Samsung Galaxy S20');
+    await dlg.locator('[data-confirm-cancel]').click();
+    expect(calls.deletes).toEqual([]);
+    await card.locator('[data-revoke="d0"]').click();
+    await dlg.locator('[data-confirm-ok]').click();
+    await expect.poll(() => calls.deletes).toEqual(['d0']);
+    await expect(card.locator('[data-device="d0"]')).toHaveCount(0);
+    // the second card has no paired phone: nothing is asked for it
+    await s.locator('[data-person="cu6-1-1"]').click();
+    await expect(card.locator('[data-app-state="link_sent"]')).toBeVisible();
+    expect(calls.deviceReads.filter((x) => x === 'cu6-1-1')).toEqual([]);
+  });
+
+  test('worst case: an apartment with 12 cards and 12 numbers, a long Hebrew name - paged pills, ellipsis, nothing scrolls', async ({ page }) => {
+    await open(page);
+    const s = scr(page);
+    await s.locator('tenants-residents-picture button.u[data-unit="u2-1"]').click();
+    await expect(s.locator('[data-tenants-unit="u2-1"]')).toBeVisible();
+    await expect(s.locator('[data-person]')).toHaveCount(4);
+    await expect(s.locator('[data-unit-phones]')).toHaveText('12/12 מספרים');
+    const nm = s.locator('tenants-resident-card h3 .nm');
+    await expect(nm).toHaveText(LONG);
+    const fits = await nm.evaluate((el) => el.getBoundingClientRect().right <= (el.closest('.rcard') as HTMLElement).getBoundingClientRect().right + 1);
+    expect(fits).toBe(true);
+    await noScroll(page);
+    await s.locator('[data-tenants-unit] sw-pager').locator('[data-pager-next]').click();
+    await expect(s.locator('[data-person="c2-1-4"]')).toBeVisible();
+    await noScroll(page);
+  });
+
+  test('the long lists set to scroll: every row drawn, no pager, the lists scroll inside their panel only', async ({ page }) => {
+    await open(page, {}, '&long_lists=scroll');
+    const s = scr(page);
+    await s.locator('tenants-residents-picture button.u[data-unit="u2-1"]').click();
+    await expect(s.locator('[data-person]')).toHaveCount(12);
+    await expect(s.locator('[data-tenants-unit] sw-pager')).toHaveCount(0);
+    await expect(s).toHaveAttribute('data-long-lists', 'scroll');
+    await noScroll(page);
+  });
+
+  test('an empty building and no buildings at all', async ({ page }) => {
+    await open(page);
+    const s = scr(page);
+    await s.locator('[data-building-picker] [data-dropdown-chip]').click();
+    await s.locator('[data-building-picker] [role="option"][data-id="b-empty"]').click();
+    await expect(s.locator('tenants-residents-picture .none')).toBeVisible();
+    await expect(s.locator('[data-kpi="cards"] b')).toHaveText('0');
+    await toUnit(page);
+    await expect(s.locator('[data-tenants-unit=""]')).toBeVisible();
+    await noScroll(page);
+  });
+
+  test('no building to show; the module switched off on the server; the module off in the session', async ({ page }) => {
+    await open(page, { noBuildings: true });
+    await expect(scr(page).locator('[data-no-buildings]')).toBeVisible();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await open(page, { off: true });
+    await expect(scr(page).locator('[data-tenants-off]')).toBeVisible();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await install(page, { sessionOff: true });
+    await gotoApp(page, screenUrl());
+    await expect(page.locator('sw-app tenants-index [data-tenants-state="off"]')).toBeVisible();
+    await expect(scr(page)).toHaveCount(0);
+  });
+});
