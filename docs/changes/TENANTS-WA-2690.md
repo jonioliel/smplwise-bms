@@ -5,8 +5,9 @@ sections 6, 7 and T13). Branch `pilot/TENANTS-WA-2690`, based on `pilot/TENANTS-
 
 ## State and next step
 
-State: built; the new tests are green; the neighbour runs are in progress (see Tests). Next: record the neighbour counts here, then the
-lead merges after TENANTS-CORE-2690. Row GATE builds against `send_code`, row MSG against `send_message` and `estimate`.
+State: built; the new tests and the neighbour files are green on the PC at d3952757e (14 files, 454 passed, 0 failed; see Tests).
+Waiting for the runner (offline since about 18:09 on 15.12): the whole backend suite on this branch. Next: run it there, then the lead
+merges after TENANTS-CORE-2690. Row GATE builds against `send_code`, row MSG against `send_message` and `estimate`.
 
 ## What it does
 
@@ -90,18 +91,24 @@ All on the PC, through run_heavy.sh, one file group at a time:
   the two pinned module lists of the accounts screen saw the new "tenants" module. Fixed in the shared test helper
   `tests/messaging_registry_isolation.py` (the residents' uses join at startup and are active only while that module is on, as the
   insights delivery: listed with the lazily joined modules); both tests then passed (2 passed). The new file: 30 of 30 passed.
-- WhatsApp neighbours (`test_notify_whatsapp.py`, `test_tickets_msg_whatsapp.py`, `test_wa_pacing.py`, `test_wa_pacing_coverage_295.py`,
-  `test_wka_295_pacing.py`, again with the accounts and policy files): NEIGHBOURS_B
+- Final run at the pushed head d3952757e, on the PC (the runner went offline before its queued copy of this run started), one file
+  per process through run_heavy.sh, 14 files, 454 passed, 0 failed:
+  `test_tenants_wa_2690` 30, `test_messaging_accounts` 30, `test_messaging_accounts_api` 21, `test_messaging_accounts_runtime` 10,
+  `test_wa_policy_295` 11, `test_notify_whatsapp` 111, `test_tickets_msg_whatsapp` 48, `test_wa_pacing` 53,
+  `test_wa_pacing_coverage_295` 39, `test_wka_295_pacing` 42, `test_tenants_core_2690` 29, `test_singletons_registered` 4,
+  `test_cal_bill_2580_billing` 16, `test_routers_table_2440` 10 (all passed). The one warning per file is the test client's library
+  deprecation notice.
 - frontend `tests/unit-messaging-policy.spec.ts`: 8 passed (the four-language key parity covers the new text).
 - frontend `tsc --noEmit -p tsconfig.json`: clean (exit 0, no output).
+- frontend eslint on the six changed source files: 0 errors, 0 warnings (the spec file is outside the lint scope by the project's
+  ignore pattern).
 
 ## NOT_RUN
 
-- The whole backend suite (not run on the PC by rule); the runner was not used.
+- The whole backend suite: NOT_RUN (not on the PC by rule; the runner has been offline since about 18:09 on 15.12).
 - No pixel baselines: the only screen change is one muted line on the messaging-channel policy card, shown only while the residents'
   module is on (off in every baseline scene). Desktop / tablet / phone views of that line: NOT_RUN.
 - No live WhatsApp send (fakes only: the fake transport and the interface fake).
-- eslint: NOT_RUN.
 
 ## Merge notes
 
