@@ -50,15 +50,24 @@ class TenantsSettingsCan(ExactModel):
     mgmt_buildings: list[str]
 
 
+class TenantsPlace(ExactModel):
+    """A building whose overrides this caller may change (every live building for the system administrator)."""
+    id: str
+    name: str
+    site_name: str
+
+
 class TenantsSettings(ExactModel):
     """GET/PUT /tenants/settings: every key's value (stored and valid, else the default), the per-building overrides, the switches, the
-    schema and what this caller may change. `revision` is sent back with a change (409 tenants_settings_moved when stale)."""
+    schema, what this caller may change and the buildings whose overrides it may change (`places`). `revision` is sent back with a
+    change (409 tenants_settings_moved when stale)."""
     revision: int
     switches: TenantsSwitches
     values: dict[str, Any]
     buildings: dict[str, dict[str, Any]]
     schema_: list[TenantsSettingSpec] = Field(alias="schema")
     can: TenantsSettingsCan
+    places: list[TenantsPlace]
 
 
 class TenantsCan(ExactModel):
