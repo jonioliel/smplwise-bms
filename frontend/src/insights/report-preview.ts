@@ -260,7 +260,8 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
             <div class="fig"><div class="l">${T('recGaps')}</div><div class="v">${fmtNum(t.gaps)}</div></div>
             <div class="fig"><div class="l">${T('recBelow')}</div><div class="v">${fmtNum(t.below)}</div></div>
             <div class="fig"><div class="l">${T('recUnknown')}</div><div class="v">${fmtNum(t.unknown_days)}</div></div></div>
-          ${t.clean ? html`<div class="muted" data-rec-clean>${T('recClean')}</div>` : nothing}
+          ${t.hidden ? html`<div class="muted" data-rec-note="hidden">${T('recHidden', { n: t.hidden })}</div>` : nothing}
+          ${t.clean ? html`<div class="muted" data-rec-clean>${T(t.hidden ? 'recCleanShown' : 'recClean')}</div>` : nothing}
           ${t.events_days ? html`<div class="muted" data-rec-note="weaker">${T('recEvents', { n: t.events_days })}</div>` : nothing}
           ${t.filling ? html`<div class="muted" data-rec-note="filling">${T('recFilling', { n: t.filling })}</div>` : nothing}
           ${grid<Rec>([

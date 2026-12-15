@@ -128,8 +128,9 @@ export function reportFigures(model: ReportModel, lang: IxLang = model.lang): Fi
   // nights that were only partly checked or not known
   if (out.length < 4 && d.recording) {
     const t = d.recording.totals;
-    const note = [`${ix('recCameras', undefined, lang)} ${fmtNum(t.cameras)}`, t.events_days ? ix('recWeakerN', { n: t.events_days }, lang) : '',
-      t.unknown_days ? ix('recUnknownN', { n: t.unknown_days }, lang) : ''].filter(Boolean).join(' · ');
+    // REPORTS-SCOPE-2660: the count of the cameras shown says that others are not shown
+    const note = [`${ix('recCameras', undefined, lang)} ${fmtNum(t.cameras)}`, t.hidden ? ix('recHiddenN', { n: t.hidden }, lang) : '',
+      t.events_days ? ix('recWeakerN', { n: t.events_days }, lang) : '', t.unknown_days ? ix('recUnknownN', { n: t.unknown_days }, lang) : ''].filter(Boolean).join(' · ');
     out.push({ id: 'recording', label: 'fRecording', value: fmtNum(t.gaps), note, tone: t.gaps ? 'up' : 'muted' });
   }
   return out.slice(0, 4);
