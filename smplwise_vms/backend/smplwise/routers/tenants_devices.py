@@ -36,7 +36,8 @@ _DEVICE_COLS = ("id", "kind", "label", "state", "paired_at", "last_seen_at", "ap
 def _devices(conn: sqlite3.Connection, phone_key: str) -> list[dict[str, Any]]:
     if not phone_key:
         return []
-    rows = conn.execute(f"SELECT {', '.join(_DEVICE_COLS)} FROM tenant_devices WHERE phone_key = ? AND state IN ('active', 'pending_approval') "
+    cols = ", ".join(f"{gate_devices.SHOWN_KIND_SQL} AS kind" if c == "kind" else c for c in _DEVICE_COLS)  # an unattested app key shows as a browser
+    rows = conn.execute(f"SELECT {cols} FROM tenant_devices WHERE phone_key = ? AND state IN ('active', 'pending_approval') "
                         "ORDER BY paired_at, id", (phone_key,)).fetchall()
     return [dict(r) for r in rows]
 
@@ -86,7 +87,8 @@ class ApproveIn(BaseModel):
 @router.post("/tenants/cards/{card_id}/devices/approve", **wire(W.TenantCardDevices))
 def approve_device(request: Request, card_id: str, body: ApproveIn, principal: Principal = Depends(current_principal),
                    conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Approve (or refuse) a phone that waits for the management's approval (setting `pairing.approval`)."""
+    """Approve (or refuse) a phone that waits for the management's approval (setting `pairing.approval`). The device limit over the
+    number's active phones applies at the approval (gate_devices.approve)."""
     v = Viewer(conn, principal)
     card = _readable_card(v, card_id)
     require(conn, principal, MANAGE, ("building", card["building_id"]))
@@ -95,10 +97,7 @@ def approve_device(request: Request, card_id: str, body: ApproveIn, principal: P
         raise _nf()
     actor = activity.user(principal, _rid(request))
     if body.approve:
-        conn.execute("UPDATE tenant_devices SET state = 'active' WHERE id = ? AND state = 'pending_approval'", (device["id"],))
-        for c in gate_devices.cards_of_number(conn, device["phone_key"]):
-            activity.record(conn, action="device.approved", actor=actor, card_id=c["id"], unit_id=c["unit_id"], building_id=c["building_id"],
-                            detail={"result": "approved", "device": device["id"], "kind": device["kind"]})
+        gate_devices.approve(conn, device, actor)
     else:
         gate_devices.end(conn, device["id"], reason="refused", actor=actor)
     return _view(conn, card)

@@ -25,18 +25,28 @@ def _uniform(cl: TestClient):
 
 # ================================================================ the listener and the families
 
-def test_listener_wanted_by_either_family(settings, monkeypatch):
+STATES = {(False, False): ("both_off", "ok"), (False, True): ("option_off", "warn"), (True, False): ("gate_off", "ok"), (True, True): ("open", "ok")}
+
+
+@pytest.mark.parametrize("option,gate", sorted(STATES))
+def test_gate_listener_needs_module_and_addon_option(settings, monkeypatch, option, gate):
+    """Security review L6, owner rule (recommendation taken): the public listener opens for the gate only when Tenant Relations with its
+    gate is switched on AND the add-on option of the public listener (`tickets_public`) is on. Otherwise the listener stays closed for
+    the gate, and the health report says in one line why the gate is not active (a warning when the gate is on but cannot open)."""
+    from smplwise.services import health_report
     from smplwise.services.tickets.public_runtime import RUNTIME
 
-    g = build_gate(settings, monkeypatch, gate_on=False)
-    monkeypatch.setattr(RUNTIME, "option_on", False)
-    assert RUNTIME.wanted(g.db) is False, "neither tickets-public nor the gate: no listener"
-    set_switch(g.db, "tenants.gate.enabled", True)
-    assert RUNTIME.wanted(g.db) is True, "the gate alone starts the listener"
-    set_switch(g.db, "tenants.enabled", False)
-    assert RUNTIME.wanted(g.db) is False, "the gate needs the module"
-    monkeypatch.setattr(RUNTIME, "option_on", True)
-    assert RUNTIME.wanted(g.db) is True
+    g = build_gate(settings, monkeypatch, gate_on=gate, tickets_option=option)
+    assert RUNTIME.wanted(g.db) is option, "the listener needs the add-on option, whatever the gate says"
+    with g.db.connection(mode="read") as conn:
+        check = health_report.tenants_gate_check(conn)
+    state, status = STATES[(option, gate)]
+    assert check is not None and check["id"] == "tenants_gate", check
+    assert (check["meta"]["state"], check["status"]) == (state, status) and check["detail"], check
+    if (option, gate) == (False, False):
+        set_switch(g.db, "tenants.enabled", False)
+        with g.db.connection(mode="read") as conn:
+            assert health_report.tenants_gate_check(conn) is None, "nothing to say while Tenant Relations is off"
 
 
 def test_main_starts_listener_through_wanted():
@@ -46,8 +56,9 @@ def test_main_starts_listener_through_wanted():
     assert "if settings.tickets_public:" not in src, "start-up no longer asks the add-on option alone (start() asks both families)"
 
 
-def test_gate_turned_on_later_starts_listener(settings, monkeypatch):
-    """Start-up with neither family on keeps the settings; the janitor starts the listener once the gate is switched on (one tick)."""
+def test_gate_turned_on_later_needs_the_addon_option(settings, monkeypatch):
+    """L6: with the add-on option off, switching the gate on never opens the listener; with the option on, the janitor starts a listener
+    that is not running within one tick."""
     from smplwise.services.tickets import public_runtime
     from smplwise.services.tickets.public_runtime import RUNTIME
 
@@ -59,11 +70,13 @@ def test_gate_turned_on_later_starts_listener(settings, monkeypatch):
     started: list[bool] = []
     monkeypatch.setattr(public_runtime.SERVER, "start", lambda app: started.append(True) or True)
     assert RUNTIME.start(g.db, settings) is False and started == [], "nothing wants the listener yet"
-    RUNTIME.janitor(g.db)
-    assert started == []
     set_switch(g.db, "tenants.gate.enabled", True)
     RUNTIME.janitor(g.db)
-    assert started == [True] and RUNTIME.listening is True, "the gate switched on starts the listener within one janitor tick"
+    assert started == [] and RUNTIME.listening is False, "the gate alone never opens the listener"
+    monkeypatch.setattr(RUNTIME, "option_on", True)
+    monkeypatch.setattr(RUNTIME, "_gate_start_at", -1e18)
+    RUNTIME.janitor(g.db)
+    assert started == [True] and RUNTIME.listening is True, "with the add-on option on, the listener starts within one janitor tick"
 
 
 def test_gate_off_answers_uniform_404(settings, monkeypatch):
@@ -133,7 +146,7 @@ def test_gate_prefix_equal_to_tickets_prefix_leaves_tickets_alone(settings, monk
     cl = g.public()
     assert cl.get("/support/").status_code == 200
     assert cl.get("/support/api/building", headers={"x-gate-building": g.link()}).status_code == 404
-    assert g.app.gate_family.conflict is True, "the clash is visible"
+    assert g.app.gate_family.conflict == "tickets", "the clash is visible"
 
 
 def test_page_shell_served_without_store(g):
