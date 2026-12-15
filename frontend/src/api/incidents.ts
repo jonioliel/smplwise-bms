@@ -8,6 +8,7 @@ import { canAnywhere, isApi } from './session';
 import { isoZ } from './day-format';
 import { tr } from '../i18n/msg/api-video';
 import { it, PROC_CONTACT_KEY, PROC_TYPE_KEY, procStepKey } from '../i18n/incidents';
+import type { DemoQueueRow } from './incidents-demo';
 
 type IncidentStatus = 'open' | 'closed';
 type IncidentSource = 'alarm' | 'event' | 'notification' | 'manual';
@@ -278,23 +279,17 @@ const DEMO_CLOSED: Incident[] = [
   // i18n-keep-end
 ];
 let demoOpen = true;
-/** ALARM-STATS-2670: the demo's queue - the demo incident (handled) and four more, in the server's order (urgency, nobody handling, longest wait). */
-function demoQueue(): Incident[] {
+/** ALARM-STATS-2670: the demo's queue - the demo incident (handled) and four more, in the server's order (urgency, nobody handling, longest
+ * wait). The invented rows are a demo store (api/incidents-demo.ts), loaded on demand (CR-MOCKS-LAZY-2436). */
+async function demoQueue(): Promise<Incident[]> {
+  const { DEMO_QUEUE_BEFORE, DEMO_QUEUE_AFTER } = await import('./incidents-demo');
   const own = demoIncident();
-  const row = (id: string, type: IncidentType, urgency: IncidentUrgency, state: IncidentQueueState, name: string, floor: string, s: number, who: string | null): Incident => ({
+  const row = ([id, type, urgency, state, name, floor, s, who]: DemoQueueRow): Incident => ({
     ...own, id, incident_type: type, type_label: it(PROC_TYPE_KEY[type]), title: `${it(PROC_TYPE_KEY[type])} · ${name}`, floor_name: floor, opened_at: ago(s), assignee: who ? { user_id: `demo-${id}`, name: who, at: ago(s - 60), is_me: false, available: true } : null,
     queue: { state, urgency, since: ago(who ? s - 60 : s), seen_at: state === 'waiting' ? null : ago(s - 45) },
   });
-  // i18n-keep-start: demo data: invented names, as the api demo stores
-  const rows: Incident[] = [
-    row('d10', 'fire', 'high', 'waiting', 'חדר חשמל', 'קומה -1', 74, null),
-    row('d11', 'intrusion', 'high', 'seen', 'מחסן צפוני', 'קומת קרקע', 1290, null),
-    ...(demoOpen ? [{ ...own, assignee: own.assignee ? { ...own.assignee, available: true } : null, queue: { state: own.assignee ? 'handled' : 'seen', urgency: 'high', since: own.assignee?.at ?? own.opened_at, seen_at: own.acked_at } } as Incident] : []),
-    row('d12', 'door_forced', 'medium', 'handled', 'יציאת חירום 2', 'קומה 1', 2400, 'יוסי לוי'),
-    row('d13', 'device_offline', 'low', 'waiting', 'מצלמת גג', 'גג', 7300, null),
-  ];
-  // i18n-keep-end
-  return rows;
+  const mine = demoOpen ? [{ ...own, assignee: own.assignee ? { ...own.assignee, available: true } : null, queue: { state: own.assignee ? 'handled' : 'seen', urgency: 'high', since: own.assignee?.at ?? own.opened_at, seen_at: own.acked_at } } as Incident] : [];
+  return [...DEMO_QUEUE_BEFORE.map(row), ...mine, ...DEMO_QUEUE_AFTER.map(row)];
 }
 
 // ---------------------------------------------------------------- calls
@@ -307,7 +302,7 @@ export async function incidentSummary(): Promise<IncidentSummary> {
 export async function listIncidents(status: 'open' | 'closed' | 'all' = 'all'): Promise<IncidentList> {
   if (!isApi()) {
     const on = demoSettings['incident.procedures.enabled'];
-    const open = on ? demoQueue() : demoOpen ? [demoIncident()] : [];
+    const open = on ? await demoQueue() : demoOpen ? [demoIncident()] : [];
     const all = [...open, ...DEMO_CLOSED];
     const queue = { open: open.length, unhandled: open.filter((i) => i.queue?.state !== 'handled').length, unseen: open.filter((i) => i.queue?.state === 'waiting').length };
     return { incidents: all.filter((i) => status === 'all' || i.status === status), retention_days: 365, can_open: true, can_configure: true, settings: demoSettings, ...(on ? { queue } : {}) };

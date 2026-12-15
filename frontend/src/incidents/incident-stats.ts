@@ -322,7 +322,7 @@ export class IncidentStatsView extends LitElement {
     const r = this.report;
     if (this.loadState === 'error' || this.loadState === 'forbidden') {
       const no = this.loadState === 'forbidden';
-      return html`<sw-state-panel state=${no ? 'forbidden' : 'error'} heading=${ist(no ? 'forbiddenTitle' : 'errorTitle')} hint=${no ? '' : ist('errorHint')} actionLabel=${no ? '' : ist('retry')}
+      return html`<sw-state-panel icon="list" state=${no ? 'forbidden' : 'error'} heading=${ist(no ? 'forbiddenTitle' : 'errorTitle')} hint=${no ? '' : ist('errorHint')} actionLabel=${no ? '' : ist('retry')}
         data-stats-state=${this.loadState} @action=${() => { this.loadState = 'loading'; void this.load(this.q); }}></sw-state-panel>`;
     }
     if (!r || this.loadState === 'loading') return html`<sw-state-panel state="loading" heading=${ist('loading')} data-stats-state="loading"></sw-state-panel>`;
