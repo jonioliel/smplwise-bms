@@ -92,6 +92,19 @@ const OBJ = (id: string, item_id: string, position: [number, number], extra: Rec
 
 test.describe.serial('plan studio phase 4 (SW A)', () => {
   test.skip(process.env.SW_LIVE !== '1', 'set SW_LIVE=1 with the backend running');
+  // GATE-REDS-2660: PLAN3D-R28-UI-2433 (11.11, after this spec) opens "every level" of a floor with two or more levels spread apart by
+  // default (map/stack-layout.ts: each level lifted by a gap). This spec proves the description against the stored geometry (a camera
+  // at its mount height, the cone cut by the walls, the level filter), so it pins the levels as built - as evidence-plan3d-polish-2430
+  // does; the spread view has its own specs (pixel-plan3d-r28-ui, the round 28 unit tests).
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('sw.plan3d.stack', 'closed');
+      } catch {
+        /* storage unavailable */
+      }
+    });
+  });
 
   test.beforeAll(async ({ playwright }) => {
     api = await playwright.request.newContext({ baseURL: process.env.SW_BASE_URL || 'http://127.0.0.1:4173/' }); // a throwaway instance behind its own preview (CR-006 runs)
