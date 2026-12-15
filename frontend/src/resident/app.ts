@@ -48,6 +48,7 @@ export class ResidentApp {
   private firstError: Worded | null = null;
   private code: CodeState | null = null;
   private busy = false;
+  private retrying = false;
   private typed = '';
   private timer: ReturnType<typeof setInterval> | null = null;
   private readonly offer: UpdateOffer | null;
@@ -156,12 +157,12 @@ export class ResidentApp {
 
   /** Retry after offline / updating (the banner's button, the browser coming back online). */
   async retry(): Promise<void> {
-    if (this.busy) return;
-    this.busy = true;
+    if (this.retrying) return;
+    this.retrying = true; // its own flag: `busy` belongs to the code screens and would leave the first screen's button disabled
     try {
       await this.boot();
     } finally {
-      this.busy = false;
+      this.retrying = false;
     }
   }
 
@@ -292,6 +293,7 @@ export class ResidentApp {
     const now = Date.now();
     this.code = { attempt: r.value.attempt, expiresAt: now + r.value.expires_in * 1000, resendAt: now + r.value.resend_in * 1000, refusal: null, ended: false };
     this.show('code');
+    this.env.root.querySelector<HTMLInputElement>('#res-code')?.focus(); // ready for typing or the phone's code suggestion
     this.startTimer();
   }
 
