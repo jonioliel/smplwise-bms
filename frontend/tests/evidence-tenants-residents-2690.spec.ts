@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
+import { settle } from './helpers/settle';
 
 // TENANTS-RESIDENTS-2690: the residents tab of Tenant Relations (#/tenants/residents: the category page of TENANTS-CORE-2690 draws
 // `<tenants-residents>` from its screen registry), every project
@@ -378,6 +379,7 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(s.locator('[data-unit-phones]')).toHaveText('12/12 מספרים');
     const nm = s.locator('tenants-resident-card h3 .nm');
     await expect(nm).toHaveText(LONG);
+    await settle(page);
     const fits = await nm.evaluate((el) => el.getBoundingClientRect().right <= (el.closest('.rcard') as HTMLElement).getBoundingClientRect().right + 1);
     expect(fits).toBe(true);
     await noScroll(page);

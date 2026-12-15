@@ -18,6 +18,8 @@ import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
 
 type FieldName = 'name' | 'phone' | 'lives_until' | 'note';
+// i18n-keep: each language is named in its own language (as in the language switch)
+const LANG_OPTIONS = [{ value: 'he', label: 'עברית' }, { value: 'en', label: 'English' }];
 
 /**
  * TENANTS-RESIDENTS-2690 `<tenants-resident-editor>`: the dialog that creates a resident card in a unit or edits one (the core's
@@ -161,7 +163,7 @@ export class TenantsResidentEditor extends LitElement {
           ${this.field('name')}
         </sw-field>
         <sw-dropdown block label=${tr('תפקיד')} .items=${roles} .value=${f.role} data-f="role" @change=${(e: CustomEvent<{ id: string }>) => this.set({ role: e.detail.id as CardForm['role'] })}></sw-dropdown>
-        <sw-segmented label=${tr('שפת ההודעות')} .options=${[{ value: 'he', label: 'עברית' }, { value: 'en', label: 'English' }]} .value=${f.lang}
+        <sw-segmented label=${tr('שפת ההודעות')} .options=${LANG_OPTIONS} .value=${f.lang}
           @change=${(e: CustomEvent<{ value: string }>) => this.set({ lang: e.detail.value as CardForm['lang'] })}></sw-segmented>
         <sw-field class="full" label=${hadPhone ? tr('מספר טלפון חדש') : tr('מספר טלפון')} hint=${hadPhone ? tr('השאירו ריק כדי לשמור את המספר הקיים ({m}).', { m: this.card?.phone_masked ?? '' }) : ''}>
           <input data-f="phone" dir="ltr" inputmode="tel" autocomplete="off" .value=${f.phone} ?disabled=${f.clearPhone} @input=${(e: Event) => this.set({ phone: (e.target as HTMLInputElement).value })} />

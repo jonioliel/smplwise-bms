@@ -97,7 +97,7 @@ export const residentsCss = css`
   :host([data-long-lists='scroll']) .scrollable { overflow-y: auto; overscroll-behavior: contain; }
 
   .steps { display: none; flex: none; }
-  @media (max-width: 1099px) {
+  @media (max-width: 68.6875em) { /* 1099px */
     .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sw-s-2); }
     .mid { grid-template-columns: minmax(0, 1fr); }
     .mid .floor { display: none; }
@@ -105,7 +105,7 @@ export const residentsCss = css`
     .panel { padding: var(--sw-s-3); }
     .kpis { gap: var(--sw-s-2); }
   }
-  @media (max-width: 899px) {
+  @media (max-width: 56.1875em) { /* 899px */
     :host { gap: var(--sw-s-2); }
     .steps { display: block; }
     .cols { grid-template-columns: minmax(0, 1fr); }
