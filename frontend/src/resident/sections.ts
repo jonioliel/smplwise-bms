@@ -2,3 +2,4 @@
 // row MSG './section-messages', row INBOX './section-inquiries', row PAY './section-payments', row LINK './download-page'.
 import './section-home';
 import './section-settings';
+import './section-payments';
