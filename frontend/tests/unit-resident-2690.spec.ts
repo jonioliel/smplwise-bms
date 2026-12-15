@@ -399,12 +399,18 @@ test('the residents\' page imports nothing outside src/resident, and nothing out
       expect(target.startsWith(RES + path.sep), `${path.relative(SRC, f)} imports ${spec}`).toBe(true);
     }
   }
+  // an import is resolved from its file (a module of another area may well be called `resident`, e.g. calendars/resident.ts)
+  const reaches = (from: string, spec: string): boolean => {
+    if (!spec.startsWith('.')) return false; // a package
+    const target = path.resolve(path.dirname(from), spec);
+    return target === RES || target.startsWith(RES + path.sep);
+  };
   const outside = walk(SRC).filter((f) => !f.startsWith(RES + path.sep));
   for (const f of outside) {
     const src = readFileSync(f, 'utf8');
-    const bad = importsOf(src).filter((s) => /(^|\/)resident(\/|$)/.test(s));
+    const bad = importsOf(src).filter((s) => reaches(f, s));
     expect(bad, path.relative(SRC, f)).toEqual([]);
-    for (const m of src.matchAll(/import\.meta\.glob\(([^)]*)\)/g)) expect(m[1], path.relative(SRC, f)).not.toMatch(/resident/);
+    for (const m of src.matchAll(/import\.meta\.glob\(([^)]*)\)/g)) expect(m[1], path.relative(SRC, f)).not.toMatch(/(^|[/'"`])resident\//);
   }
 });
 
