@@ -37,6 +37,23 @@ async function fits(page: Page) {
   expect(bad).toEqual([]);
 }
 
+/** The part is a section of the card, not a page: its heading starts where the card's own sub-headings start (the delivery log's), and it
+ * adds no page margin below itself. */
+async function aligned(page: Page) {
+  const m = await page.locator(CARD).evaluate((card) => {
+    const part = card.querySelector('viewing-delivery') ?? card.shadowRoot?.querySelector('viewing-delivery');
+    const own = part?.shadowRoot?.querySelector('h3');
+    const subs = [...card.querySelectorAll('.ch-h.sub h3')].filter((h) => !part?.contains(h));
+    const log = subs[subs.length - 1];
+    if (!own || !log || !part) return { found: false, start: 999, bottom: 999 };
+    const rtl = getComputedStyle(card).direction === 'rtl';
+    const edge = (el: Element) => (rtl ? el.getBoundingClientRect().right : el.getBoundingClientRect().left);
+    const s = getComputedStyle(part);
+    return { found: true, start: Math.round(Math.abs(edge(own) - edge(log))), bottom: parseFloat(s.paddingBottom) + parseFloat(s.paddingTop) };
+  });
+  expect(m, JSON.stringify(m)).toEqual({ found: true, start: 0, bottom: 0 });
+}
+
 /** The card is taller than the window and the page scrolls inside the app shell: the window grows to hold it, for the picture only. */
 async function shot(page: Page, name: string) {
   fs.mkdirSync(OUT, { recursive: true });
@@ -114,6 +131,7 @@ test('on, with a month sent: the last result and the log name the report', async
   await expect(page.locator('[data-log-row="3"]')).toContainText('אין הרשאה לדוח הצפייה');
   await expect(page.locator('[data-log-retry="2026-09"]')).toBeVisible();
   await fits(page);
+  await aligned(page);
   await shot(page, `viewing-on-${info.project.name}`);
 });
 
@@ -123,5 +141,6 @@ test('the same in English, left to right', async ({ page }, info) => {
   await expect(page.locator('[data-viewing-state]')).toHaveText('On');
   await expect(page.locator('[data-viewing-last]')).toContainText('2 sent');
   await fits(page);
+  await aligned(page);
   await shot(page, `viewing-on-en-${info.project.name}`);
 });
