@@ -19,7 +19,8 @@ import type { TenantCardDetail, TenantFloor, TenantsStructure, TenantUnit } from
 
 export type Reach = TenantsResidentsUnit['reach'];
 export type Role = TenantResidentRow['role'];
-export type Consent = TenantResidentRow['wa_consent'];
+/** A consent answer (the card field is null for a caller who does not manage the building). */
+export type Consent = NonNullable<TenantResidentRow['wa_consent']>;
 export type Status = TenantResidentRow['status'];
 export type Channel = TenantResidentRow['channel'];
 
@@ -166,9 +167,24 @@ export function filterCount(f: Filters): number {
   return [f.role, f.channel, f.consent, f.status !== 'current' ? f.status : '', f.floorId, f.unitId].filter(Boolean).length;
 }
 
-/** The query of GET /tenants/buildings/{id}/cards for one page (the default status is left out). */
-export function filterQuery(f: Filters, page: number, perPage: number): Record<string, string> {
-  const out: Record<string, string> = {};
+/** The body of POST /tenants/buildings/{id}/cards/search. */
+export interface CardSearchBody {
+  q?: string;
+  role?: string;
+  channel?: string;
+  consent?: string;
+  status?: string;
+  floor_id?: string;
+  unit_id?: string;
+  offset: number;
+  limit: number;
+}
+
+/** The search body of one page (the default status is left out). A body, never a query string: the search text may be a phone number
+ *  or a name, and an address is kept by access logs and proxies. */
+export function filterBody(f: Filters, page: number, perPage: number): CardSearchBody {
+  const per = Math.min(100, Math.max(1, Math.floor(perPage) || 1));
+  const out: CardSearchBody = { offset: (Math.max(1, Math.floor(page) || 1) - 1) * per, limit: per };
   const q = f.q.trim().slice(0, Q_MAX);
   if (q) out.q = q;
   if (f.role) out.role = f.role;
@@ -177,9 +193,6 @@ export function filterQuery(f: Filters, page: number, perPage: number): Record<s
   if (f.status !== 'current') out.status = f.status;
   if (f.floorId) out.floor_id = f.floorId;
   if (f.unitId) out.unit_id = f.unitId;
-  const per = Math.min(100, Math.max(1, Math.floor(perPage) || 1));
-  out.offset = String((Math.max(1, Math.floor(page) || 1) - 1) * per);
-  out.limit = String(per);
   return out;
 }
 

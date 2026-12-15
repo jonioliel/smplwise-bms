@@ -1749,7 +1749,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | system-update | GET | `/api/v1/system/update/runs/{run_id}` | The status of one update / platform restart run (what the status screen polls). A run past its timeout is settled as `abandoned` here. |
 | system-update | PUT | `/api/v1/system/update/settings` |  |
 | system-update | GET | `/api/v1/system/update/state` | The page data for a holder of `system.update`. Everyone else gets `{update_available: false}` and nothing more, so the user-menu |
-| tenants | GET | `/api/v1/tenants/buildings/{building_id}/cards` | TENANTS-RESIDENTS-2690: one page of the building's resident cards that match the filters (masked numbers only). |
+| tenants | POST | `/api/v1/tenants/buildings/{building_id}/cards/search` | TENANTS-RESIDENTS-2690: one page of the building's resident cards that match the filters (masked numbers only; a search by a whole number is limited and logged). |
 | tenants | GET | `/api/v1/tenants/buildings/{building_id}/gate-link` | The residents' link of a building, for the management to share (made on first use - a write). |
 | tenants | POST | `/api/v1/tenants/buildings/{building_id}/gate-link/replace` | A new residents' link: the old one answers "not found" at once; paired phones are not affected. Audited (`link.replaced`). |
 | tenants | GET | `/api/v1/tenants/buildings/{building_id}/residents` | TENANTS-RESIDENTS-2690: the residents picture of one building (reach per unit, counts, the per-apartment limits). |
@@ -1759,7 +1759,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | tenants | GET | `/api/v1/tenants/cards/{card_id}` | TENANTS-CORE-2690: one card in full (the note for a manager; the number only when the setting shows numbers, logged). |
 | tenants | PATCH | `/api/v1/tenants/cards/{card_id}` | TENANTS-CORE-2690: edit a card. A new number clears "number confirmed" and the WhatsApp consent and ends the card's pairings. |
 | tenants | GET | `/api/v1/tenants/cards/{card_id}/devices` | The paired phones of the card's number (every card of that number lists the same phones) and the number's pairing state. |
-| tenants | POST | `/api/v1/tenants/cards/{card_id}/devices/approve` | Approve (or refuse) a phone that waits for the management's approval (setting `pairing.approval`). |
+| tenants | POST | `/api/v1/tenants/cards/{card_id}/devices/approve` | Approve (or refuse) a phone that waits for the management's approval (setting `pairing.approval`). The device limit over the |
 | tenants | POST | `/api/v1/tenants/cards/{card_id}/move` | TENANTS-CORE-2690: move a card to another unit (`tenants.manage` on both buildings; the target's number rules apply). |
 | tenants | POST | `/api/v1/tenants/cards/{card_id}/pairing/resume` | Lift the pause (three failed attempts within a day) and the code caps of the card's number. Audited (`pair.resumed`). |
 | tenants | POST | `/api/v1/tenants/cards/{card_id}/phone/reveal` | TENANTS-CORE-2690: show one resident's phone number (logged and audited before it leaves). |

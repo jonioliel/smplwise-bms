@@ -5,14 +5,17 @@
 * Scope: every permission is evaluated on the BUILDING (the scope chain building -> site -> installation); a binding on one building
   reaches that building's floors, units and cards and nothing of another building. A row of a building the caller may not read answers
   "not found", never "forbidden" (no probing of ids). A floor binding grants nothing here.
-* The committee visibility settings are a second condition on top of the permission, never a replacement (CR 7.3). For a holder of
-  `tenants.committee` on the building, a category is visible only when the building's setting allows it, and then when the holder has
-  the category's own permission or the setting itself grants it to the committee; for everyone else the permission alone decides:
-    - phone numbers: `tenants.phones`; setting `committee.phones` on = allowed and granted, off = taken away from every committee holder;
-    - who paid: `tenants.payments.view`; `committee.payments` = `committee` (granted to the whole committee), `chair_treasurer` (allowed,
-      not granted: the treasurer role carries the permission), `nobody` (taken away);
-    - the resident file: `tenants.file` for the full file; the committee's level is `committee_file()` (row FILE applies it);
-    - sending messages: `tenants.messages.send`, allowed for committee holders while `committee.messages` is on.
+* The committee visibility settings are a second condition on top of the permission, never a replacement (CR 7.3). They bind a
+  COMMITTEE-BOUND caller: a holder of `tenants.committee` on the building who does not hold `tenants.manage` there. The management
+  company and the system administrator (who holds every tenants permission, the committee marker included) are never bound by them,
+  also when a committee role is bound to them as well (owner decision on review M3):
+    - phone numbers: `tenants.phones`, or `tenants.committee` and the building's `committee.phones` on (CR 7.3 as written; the committee
+      roles do not carry `tenants.phones`, so "off" takes the numbers away from every committee holder);
+    - who paid: `tenants.payments.view`; for a committee-bound caller `committee.payments` = `committee` (granted to the whole
+      committee), `chair_treasurer` (allowed, not granted: the treasurer role carries the permission), `nobody` (taken away, also from
+      the treasurer);
+    - the resident file: `tenants.file` for the full file; a committee-bound caller's level is `committee_file()` (row FILE applies it);
+    - sending messages: `tenants.messages.send`, for a committee-bound caller only while `committee.messages` is on.
 A setting that is turned off takes the data away on the next request: nothing here is cached beyond one request."""
 from __future__ import annotations
 
@@ -22,7 +25,7 @@ from typing import Any
 from ...errors import not_found
 from ...rbac import INSTALLATION, Evaluator, Principal, permissions_anywhere
 from . import settings_doc as sd
-from .model import COMMITTEE, FILE, MESSAGES_SEND, PAYMENTS_VIEW, PERMISSIONS, PHONES, SYSTEM_CONFIGURE
+from .model import COMMITTEE, FILE, MANAGE, MESSAGES_SEND, PAYMENTS_VIEW, PERMISSIONS, PHONES, SYSTEM_CONFIGURE
 
 NOT_FOUND = "הפריט לא נמצא."
 
@@ -92,16 +95,18 @@ class Viewer:
 
     # -------------------------------------------------- the committee rules (CR 7.3)
 
-    def _committee(self, building_id: str) -> bool:
-        return self.holds(COMMITTEE, building_id)
+    def committee_bound(self, building_id: str) -> bool:
+        """A committee holder who does not manage the building: the committee settings decide what this caller sees beyond the
+        committee role's own permissions. A holder of `tenants.manage` is never bound by them."""
+        return self.holds(COMMITTEE, building_id) and not self.holds(MANAGE, building_id)
 
     def sees_phones(self, building_id: str) -> bool:
-        if self._committee(building_id):
-            return bool(self.setting("committee.phones", building_id))
-        return self.holds(PHONES, building_id)
+        if self.holds(PHONES, building_id):
+            return True
+        return self.holds(COMMITTEE, building_id) and bool(self.setting("committee.phones", building_id))
 
     def sees_payments(self, building_id: str) -> bool:
-        if self._committee(building_id):
+        if self.committee_bound(building_id):
             mode = self.setting("committee.payments", building_id)
             if mode == "nobody":
                 return False
@@ -109,21 +114,21 @@ class Viewer:
         return self.holds(PAYMENTS_VIEW, building_id)
 
     def committee_file(self, building_id: str) -> str | None:
-        """The committee's level of the resident file on this building (`basic` / `with_payments` / `full`), None for a non-committee
-        holder (they see the full file with `tenants.file`, nothing without it)."""
-        if not self._committee(building_id):
+        """The committee's level of the resident file on this building (`basic` / `with_payments` / `full`), None for a caller who is
+        not committee-bound (they see the full file with `tenants.file`, nothing without it)."""
+        if not self.committee_bound(building_id):
             return None
         return str(self.setting("committee.file", building_id))
 
     def sees_full_file(self, building_id: str) -> bool:
-        if self._committee(building_id):
+        if self.committee_bound(building_id):
             return self.committee_file(building_id) == "full" or (self.holds(FILE, building_id) and self.committee_file(building_id) != "basic")
         return self.holds(FILE, building_id)
 
     def may_send_messages(self, building_id: str) -> bool:
         if not self.holds(MESSAGES_SEND, building_id):
             return False
-        return not self._committee(building_id) or bool(self.setting("committee.messages", building_id))
+        return not self.committee_bound(building_id) or bool(self.setting("committee.messages", building_id))
 
     # -------------------------------------------------- summaries for the screens
 

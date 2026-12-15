@@ -145,6 +145,7 @@ const he = {
   'k.privacy.phones_masked': 'מספרי טלפון בכרטיס',
   'c.privacy.phones_masked.masked': 'מוסתרים',
   'c.privacy.phones_masked.shown': 'גלויים (כל צפייה נרשמת)',
+  'k.privacy.phone_search_per_minute': 'חיפושים לפי מספר טלפון בדקה (לכל משתמש)',
   'k.privacy.codes': 'קודי דלת בתיק',
   'c.privacy.codes.hidden_reveal': 'מוסתרים, אפשר להציג',
   'c.privacy.codes.never': 'אף פעם',
