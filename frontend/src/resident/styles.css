@@ -173,7 +173,7 @@ button {
 .seg-btn[aria-pressed='true'] { background: var(--sw-surface); color: var(--sw-accent-text); box-shadow: var(--sw-shadow); }
 
 .two-step { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.two-step .btn { flex: 1 1 8.75rem; }
+.two-step .btn { flex: 1 1 auto; white-space: nowrap; } /* side by side when they fit, else one under the other */
 
 /* ---------------------------------------------------------------- the app frame */
 
@@ -275,7 +275,7 @@ button {
 .card-head .ic { color: var(--sw-accent-text); }
 .card p { color: var(--sw-text-2); font-size: 0.9375rem; }
 .card .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.card .actions .btn { flex: 1 1 8.75rem; }
+.card .actions .btn { flex: 1 1 auto; white-space: nowrap; }
 .card.update { border-color: var(--sw-accent); background: var(--sw-accent-soft); }
 .card.new-device { border-color: var(--sw-warning); }
 .card.new-device .card-head .ic { color: var(--sw-warning); }
