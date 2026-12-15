@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-15T21:47:53.283815+00:00
+Generated: 2026-12-15T21:55:55.283141+00:00
 
-Tasks: 972 | Requirements: 1088 | Tests: 1105 | Screens: 32
+Tasks: 976 | Requirements: 1092 | Tests: 1109 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -13,13 +13,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 - BLOCKED: 27
 - DONE: 542
 - IN_PROGRESS: 10
-- REVIEW: 384
+- REVIEW: 388
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 877
+- V1: 881
 - V2: 29
 - V3: 3
 
@@ -1026,4 +1026,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [EVIDENCE-LINK-2680](tasks/EVIDENCE-LINK-2680.md) | V1 | REVIEW | Hand an investigation file over by a temporary, protected link (off by default) | — |
 | [REPORT-MORE-2670](tasks/REPORT-MORE-2670.md) | V1 | REVIEW | The monthly report's camera health and availability sections follow the reader's camera scope; five review follow-ups | REPORTS-SCOPE-2660, REPORT-UPTIME-2650 |
 | [COUNT-NOUNS-2670](tasks/COUNT-NOUNS-2670.md) | V1 | REVIEW | A counted text names what it counts; numbers beside table words take the count form | TEXTS-FLAKES-2660 |
-| [RELEASE-2670-ALL](tasks/RELEASE-2670-ALL.md) | V1 | IN_PROGRESS | RELEASE-2670-ALL - the version after 2.66 (release/2660-all plus SUPPORT-WINDOW, SHIFT-AUTO, EVIDENCE-LINK, REPORT-MORE, COUNT-NOUNS; ALARM-STATS and WALL-MORE later) | — |
+| [RELEASE-2670-ALL](tasks/RELEASE-2670-ALL.md) | V1 | IN_PROGRESS | RELEASE-2670-ALL - the version after 2.66 (2.66.0 plus SUPPORT-WINDOW, SHIFT-AUTO, EVIDENCE-LINK, REPORT-MORE, COUNT-NOUNS, ALARM-STATS, INCIDENTS-SCOPE-LIMIT, SHIFT-SCOPE-LIMIT, WALL-MORE) | — |
+| [ALARM-STATS-2670](tasks/ALARM-STATS-2670.md) | V1 | REVIEW | The operator's alarm procedure, stage 2: which detector needs a look, response times, and the queue of open alarms | ALARM-PROCEDURE-2660 |
+| [INCIDENTS-SCOPE-LIMIT-2670](tasks/INCIDENTS-SCOPE-LIMIT-2670.md) | V1 | REVIEW | The incidents list filters by permission before it caps | ALARM-PROCEDURE-2660 |
+| [SHIFT-SCOPE-LIMIT-2670](tasks/SHIFT-SCOPE-LIMIT-2670.md) | V1 | REVIEW | The shift summary's incidents section filters by permission before it caps | INCIDENTS-SCOPE-LIMIT-2670, SHIFT-HANDOVER-2640 |
+| [WALL-MORE-2670](tasks/WALL-MORE-2670.md) | V1 | REVIEW | Wall follow-ups of the review of 15.12: a red browser case for the late first picture, two tiles of one camera, the watch reset, the retry key's name and focus, the kiosk health pill | WALL-FOLLOWUPS-2660 |

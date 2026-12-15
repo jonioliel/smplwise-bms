@@ -28501,5 +28501,110 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-ALARM-STATS-2670-1",
+    "requirement_ids": [
+      "R-ALARM-STATS-2670-1"
+    ],
+    "task_ids": [
+      "ALARM-STATS-2670"
+    ],
+    "title": "The operator's alarm procedure, stage 2: which detector needs a look, response times, and the queue of open alarms",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here.",
+      "New test files: smplwise_vms/backend/tests/test_alarm_stats_2670.py (backend, 40 at the first agent, 53 after the review fixes); frontend/tests/unit-alarm-stats-2670.spec.ts (unit); frontend/tests/layout-alarm-queue-2670.spec.ts (layout, desktop / tablet / phone); frontend/tests/layout-alarm-stats-2670.spec.ts (layout, desktop / tablet / phone).",
+      "Changed tests: test_alarm_procedure_2660.py::test_review_l2_a_deactivated_handler; frontend/tests/evidence-audit30g-video.spec.ts; frontend/tests/pixel-audit30g-video.spec.ts (8 incidents-* baselines)."
+    ],
+    "expected": "With the alarm procedure on, the incidents page has statistics for a chosen period and place: which detector needs a look (the most false or unexplained alarms, at most three named), response and closing times by place, over time and by operator, each counted only over incidents the reader may see (GET /incident-stats, 422 period_too_large above 20,000 incidents); and a queue of open alarms in handling order with counts of all of them beside the first 500 listed. The detector of an alarm is now kept on the incident. Everything is off with the procedure. No migration. Change note docs/changes/ALARM-STATS-2670.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2670-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-INCIDENTS-SCOPE-LIMIT-2670-1",
+    "requirement_ids": [
+      "R-INCIDENTS-SCOPE-LIMIT-2670-1"
+    ],
+    "task_ids": [
+      "INCIDENTS-SCOPE-LIMIT-2670"
+    ],
+    "title": "The incidents list filters by permission before it caps",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here.",
+      "New test files: smplwise_vms/backend/tests/test_incidents_scope_limit_2670.py (backend, 6)."
+    ],
+    "expected": "The incidents summary pill and the open and closed lists filter by the reader's permission inside their statement, before the 500 cap, so a reader of one building is not hidden behind newer incidents of other buildings; a reader of everything gets the same rows as before; the statements use the existing indexes. No migration, no setting, no permission and no change to any answer's shape. Change note docs/changes/INCIDENTS-SCOPE-LIMIT-2670.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2670-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-SHIFT-SCOPE-LIMIT-2670-1",
+    "requirement_ids": [
+      "R-SHIFT-SCOPE-LIMIT-2670-1"
+    ],
+    "task_ids": [
+      "SHIFT-SCOPE-LIMIT-2670"
+    ],
+    "title": "The shift summary's incidents section filters by permission before it caps",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here.",
+      "New test files: smplwise_vms/backend/tests/test_shift_scope_limit_2670.py (backend, 5)."
+    ],
+    "expected": "The live incidents section of the shift summary (GET /reports/shift) filters by the reader's permission inside its statement, before the 5000 cap, through the incidents permission clause (services/incidents.scope_clause, renamed from _readable), so a reader of one building is not hidden behind incidents of other buildings; an administrator's counts are the same as before. No migration, no setting, no permission and no change to the answer's shape. Change note docs/changes/SHIFT-SCOPE-LIMIT-2670.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2670-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-WALL-MORE-2670-1",
+    "requirement_ids": [
+      "R-WALL-MORE-2670-1"
+    ],
+    "task_ids": [
+      "WALL-MORE-2670"
+    ],
+    "title": "Wall follow-ups of the review of 15.12: a red browser case for the late first picture, two tiles of one camera, the watch reset, the retry key's name and focus, the kiosk health pill",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here.",
+      "Changed tests: frontend/tests/evidence-wall-retry-2660.spec.ts (findings 1 and 7); frontend/tests/layout-kiosk-health-pill-2660.spec.ts (finding 8, two cases); frontend/tests/unit-live-waits-2660.spec.ts (findings 5 and 6)."
+    ],
+    "expected": "On the walls: a browser case that is red on the source before WALL-FOLLOWUPS-2660's fix proves that a working camera with a late first picture is not skipped on a rotating kiosk; two tiles of one silent camera share one wait instead of climbing twice as fast; a reset of the video service keeps the waits' listener; the tile's retry key names its camera and keeps the focus; the kiosk's health pill keeps a name in the other language whole and has an accessible name (role status). Frontend only, no look change. Change note docs/changes/WALL-MORE-2670.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the RELEASE-2670-ALL gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]
