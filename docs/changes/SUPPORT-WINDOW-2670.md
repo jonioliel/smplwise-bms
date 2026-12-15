@@ -158,10 +158,17 @@ Behaviour changes have a test that failed against bb3b84b75/b8f332277 first (res
 | Runner, bb3b84b75 | unit: unit-support-window-2670, unit-i18n-en-ratchet-2490, unit-i18n-lang-packs-2443, unit-ui-lang, unit-shell-timers, unit-lows-frontend-2550-core | 57 passed |
 | Runner, bb3b84b75 | evidence spec, desktop + tablet + phone (now also: the live tick names every camera and sound; the file's contents line is shown; the dialog still fits without scrolling) | 18 passed |
 | Runner, bb3b84b75 | pixel spec --update-snapshots, then compared again | 9 passed, then 9 passed; no baseline changed (byte-identical to the committed ones: the new card texts are in the opening dialog, which has no baseline) |
+| PC, untouched copy of b8f332277 + only the new test file | the five delta-review tests against the code before the follow-ups | 5 failed, each for its item: a second request during a long build was answered 200; 1500 names took 21.2 s against 1.9 s without; code in a traceback was replaced; the four sources missing; the earlier table refused `startup` (CHECK constraint) |
+| PC, after the follow-ups (58874ec2f) | test_support_window_2670 (54), test_singletons_registered, test_error_contract_inventory_2490, test_audited_refusals_sa2_04, test_i18n_errors_en_2520, test_wire_drift_2550, test_log_export_t033 | 126 passed |
+| Runner, 58874ec2f | backend, 19 files, 3 shards (the earlier list, with test_singletons_registered and test_backup instead of test_events and test_wall) | 460 passed (290 + 58 + 112), 0 failed; all shards exit 0 |
+| Runner, 58874ec2f | the client checks | red: one English card text broke its string (an apostrophe inside a quoted text); fixed in 4fc37dc85 |
+| Runner, 4fc37dc85 | tsc app / tsc specs / vite build / lazy tags / eslint src / unused exports / design ratchet / spec lint / bundle budget | all rc=0 |
+| Runner, 4fc37dc85 | unit: unit-support-window-2670, unit-i18n-en-ratchet-2490, unit-i18n-lang-packs-2443, unit-ui-lang | 30 passed |
+| Runner, 4fc37dc85 | evidence spec, 3 sizes; pixel spec against the committed baselines | 18 passed; 9 passed |
 
 ### NOT_RUN
 
-- The full unit lane at the final head (it ran at 3b315732f; the six affected unit files ran at bb3b84b75).
+- The full unit lane at the final head (it ran at 3b315732f; the affected unit files ran at bb3b84b75 and 4fc37dc85).
 - The 55-file backend lane at the final head (it ran at 3b315732f; at bb3b84b75 the 19 files nearest to the change ran: the row's own, the
   socket and session files touched by the second judgement, migrations, the ratchets).
 - The real-backend walk at the final head (it ran at 3cc9fd1f5; the review fixes are server-side and covered by the tests above, plus two
