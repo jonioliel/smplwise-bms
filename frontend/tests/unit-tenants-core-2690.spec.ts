@@ -65,14 +65,15 @@ test('module on: a notice-board-only user sees the board alone; nothing offered 
 });
 
 test('the tabs: change-request order, only sections with a screen, the board last; the permissions of each', () => {
-  expect(TENANTS_SECTIONS.map((s) => s.id)).toEqual(['messages', 'residents', 'inquiries', 'payments', 'board']);
-  expect(Object.keys(TENANTS_SCREENS)).toEqual(['residents']);
-  expect(TENANTS_TABS.map((t) => t.id)).toEqual(['residents', 'board']);
-  expect(TENANTS_TABS.map((t) => t.href)).toEqual(['#/tenants/residents', TENANTS_BOARD_HREF]);
+  expect(TENANTS_SECTIONS.map((s) => s.id)).toEqual(['messages', 'residents', 'structure', 'inquiries', 'payments', 'board']); // + STRUCT
+  expect(Object.keys(TENANTS_SCREENS)).toEqual(['residents', 'structure']);
+  expect(TENANTS_TABS.map((t) => t.id)).toEqual(['residents', 'structure', 'board']);
+  expect(TENANTS_TABS.map((t) => t.href)).toEqual(['#/tenants/residents', '#/tenants/structure', TENANTS_BOARD_HREF]);
   expect(TENANTS_BOARD_HREF).toBe(NOTICES_HREF);
   expect(TENANTS_TAB_PERMISSIONS).toEqual({
     '#/tenants/messages': ['tenants.messages.send', 'tenants.receipts'],
     '#/tenants/residents': ['tenants.view'],
+    '#/tenants/structure': ['tenants.structure'],
     '#/tenants/inquiries': ['tenants.inbox', 'tenants.inbox.committee'],
     '#/tenants/payments': ['tenants.payments.view', 'tenants.payments.manage', 'tenants.committee'],
   });
