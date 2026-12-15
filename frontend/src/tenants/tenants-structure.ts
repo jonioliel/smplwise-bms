@@ -62,6 +62,8 @@ export class TenantsStructure extends LitElement {
   @state() private nameDraft = '';
   @state() private floorDraft: { level: number; name: string } | null = null;
   private seq = 0;
+  /** The building the quick start's form was set up for (a later save keeps the user's choices). */
+  private formFor = '';
 
   static styles = css`
     :host { display: flex; flex-direction: column; gap: var(--sw-s-2); min-inline-size: 0; min-block-size: 0; }
@@ -181,10 +183,12 @@ export class TenantsStructure extends LitElement {
     if (!f?.units.some((u) => u.key === this.unitKey)) this.unitKey = f?.units[0]?.key ?? '';
     this.nameDraft = f?.units.find((u) => u.key === this.unitKey)?.label ?? '';
     if (f) this.unitPage = Math.min(this.unitPage, Math.max(0, Math.ceil(f.units.length / UNITS_PER_PAGE) - 1));
-    const top = floors.filter((x) => x.units.length);
-    if (top.length && this.form.topCount === null) {
-      const counts = top.map((x) => x.units.length);
-      this.form = { ...this.form, perFloor: Math.max(1, Math.min(STEPPER_MAX, counts[Math.floor(counts.length / 2)])) };
+    if (this.formFor !== v.building_id) {
+      // a newly opened building: the quick start starts from the usual count of its floors (the median), 4 on an empty building
+      this.formFor = v.building_id;
+      const counts = floors.filter((x) => x.units.length).map((x) => x.units.length).sort((a, b) => a - b);
+      const usual = counts.length ? counts[Math.floor((counts.length - 1) / 2)] : 4;
+      this.form = { perFloor: Math.max(1, Math.min(STEPPER_MAX, usual)), topCount: null, ground: 'same', numbering: 'run', addFloors: [] };
     }
   }
 
@@ -463,7 +467,7 @@ export class TenantsStructure extends LitElement {
     const others = this.stored.filter((x) => x.key !== f.key && x.id);
     return html`<section class="panel" data-step="floor" ?data-on=${this.step === 'floor'} data-structure-floor=${f.key}>
       <h3><span>${f.name}</span><small>${this.t('floorCards', { n: cards })}</small><span class="sp"></span>
-        ${edit ? this.stepper(f.units.length, 0, this.view!.limits.per_floor, (n) => (n > f.units.length ? void this.grow() : (this.ask = { what: 'drop', key: f.units[f.units.length - 1]?.key ?? '' })),
+        ${edit ? this.stepper(f.units.length, 0, this.view!.limits.per_floor, (n) => (n > f.units.length ? void this.grow() : this.shrink(f)),
           this.t('unitsOnFloor'), 'floor') : nothing}</h3>
       ${f.units.length ? html`<div class="ulist" role="group" aria-label=${this.t('unitsOnFloor')} data-unit-list>${shown.map((x) => html`<button type="button" class="ucell"
           aria-current=${x.key === this.unitKey ? 'true' : 'false'} data-cell=${x.label} @click=${() => this.pickUnit(x.key)}>
@@ -500,13 +504,26 @@ export class TenantsStructure extends LitElement {
     </section>`;
   }
 
+  /** "One fewer" on a floor: the last unit is chosen; it is removed after a confirmation, or - holding cards - only with a move. */
+  private shrink(f: PicFloor) {
+    const last = f.units[f.units.length - 1];
+    if (!last) return;
+    this.unitKey = last.key;
+    this.nameDraft = last.label;
+    this.unitPage = Math.floor((f.units.length - 1) / UNITS_PER_PAGE);
+    this.moveTo = '';
+    if (last.cards) {
+      this.ask = null;
+      this.blocked = { key: last.key, n: last.cards };
+    } else {
+      this.blocked = null;
+      this.ask = { what: 'drop', key: last.key };
+    }
+  }
+
   private askBox(f: PicFloor, ask: NonNullable<Ask>) {
     const u = f.units.find((x) => x.key === ask.key);
     if (!u) return nothing;
-    if (ask.what === 'drop' && u.cards) {
-      queueMicrotask(() => { this.unitKey = u.key; this.blocked = { key: u.key, n: u.cards }; this.ask = null; });
-      return nothing;
-    }
     const i = f.units.indexOf(u);
     const next = f.units[i + 1];
     const text = ask.what === 'merge' && next ? this.t('mergeAsk', { a: next.label, b: u.label }) : this.t('removeAsk', { label: u.label });
