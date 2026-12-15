@@ -484,8 +484,21 @@ test.describe('overview tiles against the devices fixture backend', () => {
         const r = await page.evaluate(() => (window as unknown as { __arxOverflow: (n?: number) => { main: { scrollHeight: number; clientHeight: number; scrolls: boolean }; page: { scrollHeight: number; clientHeight: number }; scrollers: { path: string }[] } }).__arxOverflow(5));
         const where = `${w}x${h} ${layout}`;
         expect(r.page.scrollHeight, where).toBeLessThanOrEqual(r.page.clientHeight);
-        // exactly one scroll container - the app's main - and only when the content is taller
-        expect(r.scrollers.map((s) => s.path.split(' > ').pop()), `${where} ${JSON.stringify(r.scrollers)}`).toEqual(r.main.scrolls ? ['main'] : []);
+        // exactly one scroll container - the app's main - and only when the content is taller. GATE-REDS-2660: HOME-295 (26.10, after this
+        // test) made the floor tree the one panel that may scroll inside itself on a wide screen - the screen caps it to the height left
+        // under the summary (devices-building.ts: its max-block-size) so a long tree never makes the page scroll (evidence-home-screen.spec.ts
+        // asserts the same). Owner's site at 2000x990, cards: the tree's 624 px in a 549 px panel. Allowed only as that capped panel, ending
+        // inside the viewport.
+        const leaves = r.scrollers.map((s) => s.path.split(' > ').pop() ?? '');
+        expect(leaves.filter((l) => !l.startsWith('nav.tree')), `${where} ${JSON.stringify(r.scrollers)}`).toEqual(r.main.scrolls ? ['main'] : []);
+        if (leaves.some((l) => l.startsWith('nav.tree'))) {
+          const tree = await page.evaluate(() => {
+            const el = document.querySelector('sw-app')!.shadowRoot!.querySelector('devices-building')!.shadowRoot!.querySelector<HTMLElement>('.split > nav.tree')!;
+            return { capped: el.style.maxBlockSize !== '', bottom: el.getBoundingClientRect().bottom, vh: window.innerHeight };
+          });
+          expect(tree.capped, `${where}: the tree scrolls only as the capped panel`).toBe(true);
+          expect(tree.bottom, `${where}: the capped tree ends inside the viewport`).toBeLessThanOrEqual(tree.vh);
+        }
         const contentBottom = await page.evaluate(() => {
           const main = document.querySelector('sw-app')!.shadowRoot!.querySelector('main') as HTMLElement;
           const pageEl = main.querySelector('.screen > *')!.shadowRoot?.querySelector('sw-page') ?? main.querySelector('.screen > *')!;
@@ -509,45 +522,59 @@ test.describe('overview tiles against the devices fixture backend', () => {
     await seed(request);
   });
 
-  test('הגדרות › חשמל › פעולה קבוצתית: search, select all filtered, approve, remove - one call each, counts', async ({ page, request }, testInfo) => {
+  // GATE-REDS-2660: CR-019 S3 (2.0, 02.10) replaced "פעולה קבוצתית" (devices-bulk-safe-admin, POST /devices/bulk-safe) with "מתגים
+  // מוגנים" (devices-protected-switches, POST /devices/bulk-protected); the old screen and route are gone and this test, written for
+  // them, failed on every run since. Its old address still opens the card that replaced it. The same steps on the new card, against the
+  // REAL route of the fixture backend (evidence-protected-switches.spec.ts covers the card's every state against an in-spec fake).
+  test('הגדרות › חשמל › מתגים מוגנים (the old "פעולה קבוצתית" address): search, select all filtered, protect, remove - one call each, counts, on the real route', async ({ page, request }, testInfo) => {
     await seed(request);
     const ids = ['switch.cr007t_pump', 'switch.cr007t_boiler', 'switch.cr007t_sign'];
-    await request.post('/api/v1/devices/bulk-safe', { data: { entity_ids: ids, bulk_safe: false } });
+    const unprotectAll = async () => expect((await request.post('/api/v1/devices/bulk-protected', { data: { entity_ids: ids, action: 'unprotect' } })).status()).toBe(200);
+    const protectedNow = async () => ((await (await request.get('/api/v1/devices/bulk-protected')).json()).switches as { entity_id: string; protected: boolean }[])
+      .filter((m) => ids.includes(m.entity_id) && m.protected).map((m) => m.entity_id).sort();
+    await unprotectAll();
+    expect(await protectedNow()).toEqual([]);
     const posts: unknown[] = [];
     page.on('request', (r) => {
-      if (r.method() === 'POST' && r.url().endsWith('/api/v1/devices/bulk-safe')) posts.push(r.postDataJSON());
+      if (r.method() === 'POST' && r.url().endsWith('/api/v1/devices/bulk-protected')) posts.push(r.postDataJSON());
     });
-    await open(page, '/system/diagnostics?tab=devices&section=bulk-safe');
-    const admin = page.locator('system-diagnostics devices-bulk-safe-admin');
-    await admin.locator('input[data-bulk-safe-search]').fill('cr007t_', { timeout: 30000 });
-    await expect(admin.locator('[data-bulk-safe-counts]')).toContainText(/^\u200e?3 מתוך/);
-    await admin.locator('sw-button[data-bulk-safe-all]').click();
-    await expect(admin.locator('[data-bulk-safe-selected]')).toContainText(/נבחרו \u200e?3 מתוך/);
-    await admin.locator('sw-button[data-bulk-safe-approve]').click();
-    const dlg = admin.locator('sw-dialog[data-bulk-safe-dialog]');
-    await expect(dlg.locator('[data-bulk-safe-question]')).toHaveText(/לאשר \u200e?3 מתגים לפעולה קבוצתית\?/);
-    await expect(dlg).toContainText('מתג יכול להיות דוד, משאבה או שער');
-    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `bulk-safe-admin-${testInfo.project.name}.png`) });
-    await dlg.locator('sw-button[data-bulk-safe-confirm]').click();
-    await expect(admin.locator('[data-bulk-safe-result]')).toContainText('אושרו', { timeout: 10000 });
-    expect(posts).toEqual([{ entity_ids: expect.arrayContaining(ids), bulk_safe: true }]);
-    await admin.locator('select[data-bulk-safe-marked]').selectOption('yes');
-    await expect(admin.locator('[data-bulk-safe-counts]')).toContainText(/^\u200e?3 מתוך/);
-    // remove from one: select it alone
-    await admin.locator('input[data-bulk-safe-search]').fill('cr007t_pump');
-    const pumpBox = admin.locator('input[data-bulk-safe-row="switch.cr007t_pump"]:visible');
-    await pumpBox.click();
-    await expect(pumpBox).toBeChecked(); // the box shows what the counter says (a cancelled click used to leave it unmarked)
-    await expect(admin.locator('[data-bulk-safe-selected]')).toContainText(/1/);
-    await pumpBox.click();
-    await expect(pumpBox).not.toBeChecked();
-    await pumpBox.click();
-    await expect(pumpBox).toBeChecked();
-    await admin.locator('sw-button[data-bulk-safe-remove]').click();
-    await expect(admin.locator('[data-bulk-safe-question]')).toHaveText(/להסיר את האישור מ־\u200e?1 מתגים\?/);
-    await admin.locator('sw-button[data-bulk-safe-confirm]').click();
-    await expect.poll(() => posts.length).toBe(2);
-    await expect.poll(async () => ((await (await request.get('/api/v1/devices/bulk-safe')).json()).switches as { entity_id: string; marked: boolean }[]).filter((m) => ids.includes(m.entity_id) && m.marked).map((m) => m.entity_id).sort()).toEqual(['switch.cr007t_boiler', 'switch.cr007t_sign']);
-    await request.post('/api/v1/devices/bulk-safe', { data: { entity_ids: ids, bulk_safe: false } });
+    try {
+      await open(page, '/system/diagnostics?tab=devices&section=bulk-safe');
+      const admin = page.locator('system-diagnostics devices-protected-switches');
+      await admin.locator('input[data-protected-search]').fill('cr007t_', { timeout: 30000 });
+      await expect(admin.locator('[data-protected-counts]')).toContainText(/^‎?3 מתוך/);
+      await admin.locator('sw-button[data-protected-all]').click();
+      await expect(admin.locator('[data-protected-selected]')).toContainText(/נבחרו ‎?3 מתוך/);
+      await admin.locator('sw-button[data-protected-do-protect]').click();
+      const dlg = admin.locator('sw-dialog[data-protected-dialog="protect"]');
+      await expect(dlg.locator('[data-protected-question]')).toHaveText(/להגן על ‎?3 מתגים\?/);
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `protected-switches-admin-${testInfo.project.name}.png`) });
+      await dlg.locator('sw-button[data-protected-confirm]').click();
+      await expect(admin.locator('[data-protected-result]')).toContainText('הוגנו', { timeout: 10000 });
+      expect(posts).toEqual([{ entity_ids: expect.arrayContaining(ids), action: 'protect' }]);
+      expect(await protectedNow()).toEqual([...ids].sort());
+      await admin.locator('select[data-protected-status]').selectOption('protected');
+      await expect(admin.locator('[data-protected-counts]')).toContainText(/^‎?3 מתוך/);
+      // remove from two: the selection cleared, then the two rows chosen one by one
+      await admin.locator('sw-button[data-protected-clear]').click();
+      await expect(admin.locator('[data-protected-selected]')).toContainText(/נבחרו ‎?0 מתוך/);
+      for (const id of ['switch.cr007t_pump', 'switch.cr007t_boiler']) {
+        const box = admin.locator(`input[data-protected-row="${id}"]:visible`); // the table on a wide screen, the cards on a phone
+        await box.click();
+        await expect(box).toBeChecked();
+      }
+      await expect(admin.locator('[data-protected-selected]')).toContainText(/נבחרו ‎?2 מתוך/);
+      await admin.locator('sw-button[data-protected-do-unprotect]').click();
+      const off = admin.locator('sw-dialog[data-protected-dialog="unprotect"]');
+      await expect(off.locator('[data-protected-question]')).toHaveText(/^‎?2 מתגים ייכללו/);
+      await expect(off).toContainText('מתג יכול להיות דוד, משאבה או שער');
+      await off.locator('sw-button[data-protected-confirm]').click();
+      await expect.poll(() => posts.length).toBe(2);
+      expect(posts[1]).toEqual({ entity_ids: expect.arrayContaining(['switch.cr007t_pump', 'switch.cr007t_boiler']), action: 'unprotect' });
+      expect((posts[1] as { entity_ids: string[] }).entity_ids).toHaveLength(2);
+      await expect.poll(protectedNow).toEqual(['switch.cr007t_sign']);
+    } finally {
+      await unprotectAll();
+    }
   });
 });
