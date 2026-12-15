@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANTS-CORE-2690`, from `pilot/TENANTS-CR-2690` (78f3d9ce3, the approved change request) |
 | Design | `docs/changes/CR-TENANTS-2690.md` (sections 5-7, 12, 15, 16) and `docs/security/TENANTS_RESIDENT_GATE.md` |
-| Status | **Built; targeted tests green; ready for review.** Migration 0250 and the expected-red contiguity tests: see "Merge notes" |
+| Status | **Built; targeted tests green on the PC; ready for review.** The test-server lane is NOT_RUN (the test server went offline, see "Tests"). Migration 0250 and the expected-red contiguity tests: see "Merge notes" |
 | Next step | 1. the lead registers the row (lines drafted privately) and reviews; 2. wave 2 rows branch from this one (interfaces below); 3. the migration block joins main with its train (0240-0249 first) |
 
 ## What changed
@@ -99,14 +99,24 @@ check and before the body is read (an untrusted caller gets the usual 401 first)
 | Run | Where | Result |
 |---|---|---|
 | `tests/test_tenants_core_2690.py` at cc478dd8a (tests only) - **red first** | test server | 29 errors (the module did not exist) |
-| `tests/test_tenants_core_2690.py` | PC | pending (lane running) |
-| neighbours (27 files: rbac, roles, backup, migrations, wire drift / ratchet / coverage, error contract, i18n, step-up, auth inventory, notices, shift, tickets, module health, home) | test server | pending (lane running) |
-| `frontend/tests/unit-tenants-core-2690.spec.ts` | PC | pending (lane running) |
-| `frontend/tests/evidence-tenants-shell-2690.spec.ts` (desktop, tablet 1024x768, phone) | test server | pending (lane running) |
-| tsc, eslint (changed files), lazy-tags, unused-exports, design ratchet, wire ratchet, error-contract inventory | PC | pending (lane running) |
+All PC runs below are at a2852a0d9 (the code of 64e0e2e21; a2852a0d9 adds only this note), 15.12.
 
-NOT_RUN: the full backend suite and the full frontend suites (the release gate's job); pixel baselines (no baseline spec covers these
-new screens; none refreshed); a lab or phone check (none needed: no device is touched).
+| Run | Where | Result |
+|---|---|---|
+| `tests/test_tenants_core_2690.py` with the neighbours the review fixes touched (`test_mfa_stepup_gates_2490`, `test_local_auth_inventory`, `test_wire_drift_2550`, `test_wire_route_coverage_2460`, `test_routers_table_2440`, `test_audited_refusals_sa2_04`, `test_singletons_registered`, `test_rbac_matrix`) | PC | 103 passed, 0 failed (exit 0) |
+| neighbours (27 files: rbac, roles, backup, migrations, wire drift / ratchet / coverage, error contract, i18n, step-up, auth inventory, notices, shift, tickets, module health, home) | test server | **NOT_RUN**: no result was read before the test server went offline (about 18:10) |
+| `frontend/tests/unit-tenants-core-2690.spec.ts` with `unit-settings-index` and `unit-settings-search-en-2490` | PC | 21 passed |
+| `frontend/tests/evidence-tenants-shell-2690.spec.ts` (desktop, tablet 1024x768, phone) | PC | 15 passed |
+| production build; bundle budget (`--enforce`) | PC | build exit 0; budget OK |
+| tsc; eslint (changed files) | PC | tsc exit 0; eslint 0 errors (2 warnings: the two spec files are on eslint's ignore list) |
+| lazy-tags; unused-exports (`--enforce`); design ratchet; wire ratchet; error-contract inventory (`--check`); request-strict ratchet (`--check`) | PC | all exit 0; no count above its baseline |
+| lane 2 at 64e0e2e21 (`~/work/core2690_ui.sh`: the backend files above, build, lint, gates, the unit specs and the browser spec on three projects) | test server | **NOT_RUN**: cut off when the test server went offline (about 18:10); no result |
+
+NOT_RUN: the two test-server rows above; the full backend suite and the full frontend suites (the release gate's job); pixel baselines
+(no baseline spec covers these new screens; none refreshed); a lab or phone check (none needed: no device is touched).
+
+Next: when the test server is back, run `bash ~/work/slotb.sh bash ~/work/core2690_ui.sh 64e0e2e21` on it (the branch head carries the
+same code); the results land in `~/work/TENANTS-CORE-2690-out2` (`DONE` when finished). Rerun the 27 neighbour files there too.
 
 ## Merge notes
 
