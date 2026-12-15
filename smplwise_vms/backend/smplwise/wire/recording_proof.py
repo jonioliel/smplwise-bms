@@ -63,6 +63,7 @@ class RecordingProofResults(ExactModel):
     last_pass_at: str | None
     counts: RecordingProofCounts
     cameras: list[RecordingProofCamera]
+    hidden: int  # REPORTS-SCOPE-2660: cameras a deny takes away from this reader - left out of `cameras`, `counts` and `progress`
     can_manage: bool
     can_certificate: bool
 
@@ -138,6 +139,7 @@ class RecordingProofMonthTotals(ExactModel):
     clean: bool
     events_days: int
     filling: int
+    hidden: int  # REPORTS-SCOPE-2660: cameras a deny takes away from this reader; every other total is over the cameras listed
 
 
 class RecordingProofMonth(ExactModel):

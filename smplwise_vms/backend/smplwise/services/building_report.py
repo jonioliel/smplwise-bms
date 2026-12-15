@@ -60,7 +60,11 @@ LABELS: dict[str, dict[str, str]] = {
            "rec_events": "{n} לילות נבדקו חלקית, כהקלטה לפי אירועים: נבדק רק שלא היה יום שלם בלי הקלטה, ולא חורים בתוך היום.",
            "rec_filling": "מתחת ליעד כי המקליט עדיין מתמלא (הוא חדש, ויש מקום בדיסק): {n} מצלמות.",
            "s_recording": "{n} מצלמות · {g} חורים · {b} מתחת ליעד", "s_rec_unknown": "{n} לילות לא ידועים",
-           "rec_partly": "נבדק חלקית", "s_rec_events": "{n} לילות נבדקו חלקית", "s_rec_filling": "{n} כי המקליט עדיין מתמלא"},
+           "rec_partly": "נבדק חלקית", "s_rec_events": "{n} לילות נבדקו חלקית", "s_rec_filling": "{n} כי המקליט עדיין מתמלא",
+           # REPORTS-SCOPE-2660: cameras a deny takes away from the reader are left out - said, never named
+           "rec_hidden": "מצלמות שלא מוצגות כאן (אין הרשאה): {n}. כל המספרים בסעיף הם של המצלמות המוצגות בלבד.",
+           "s_rec_hidden": "מצלמות שלא מוצגות: {n}",
+           "rec_clean_shown": "כל המצלמות המוצגות הוקלטו בלי חורים ונשמרו לפי היעד בכל לילות החודש."},
     "en": {"title": "Monthly building report", "month": "Month", "generated": "Generated", "digest": "Content digest", "zone": "Time zone", "site": "SmplWise Arx",
            "summary": "Summary", "tickets": "Service requests", "energy": "Electricity", "elevators": "Elevators", "generator": "Generator", "temperature": "Temperatures",
            "doors": "Unexplained door openings", "cameras": "Camera and recording health", "waste": "Energy consumption",
@@ -89,7 +93,10 @@ LABELS: dict[str, dict[str, str]] = {
            "rec_events": "{n} nights were partly checked, as recording on events: only that no whole day was without recording, not gaps within the day.",
            "rec_filling": "Below the target because the recorder is still filling (it is new, and its disk has room): {n} cameras.",
            "s_recording": "{n} cameras · {g} gaps · {b} below the target", "s_rec_unknown": "{n} unknown nights",
-           "rec_partly": "Partly checked", "s_rec_events": "{n} nights partly checked", "s_rec_filling": "{n} because the recorder is still filling"},
+           "rec_partly": "Partly checked", "s_rec_events": "{n} nights partly checked", "s_rec_filling": "{n} because the recorder is still filling",
+           "rec_hidden": "Cameras not shown here (no permission): {n}. Every figure in this section is of the cameras shown only.",
+           "s_rec_hidden": "cameras not shown: {n}",
+           "rec_clean_shown": "Every camera shown recorded without gaps and kept the target on every night of the month."},
 }
 for _lang, _words in LABELS_EXTRA.items():  # MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections, the cover and the reasons (services/building_report_extra.py)
     LABELS[_lang].update(_words)
@@ -274,22 +281,29 @@ def cameras(conn: sqlite3.Connection, lo: int, hi: int) -> dict[str, Any]:
             "watched": int(watched)}
 
 
-def recording(conn: sqlite3.Connection, month: str, now_ts: float) -> dict[str, Any]:
-    """RECORDING-PROOF-2640: the month's nightly recording proof (services/recording_proof.month_summary)."""
+def recording(conn: sqlite3.Connection, month: str, now_ts: float, hidden: frozenset[str] = frozenset()) -> dict[str, Any]:
+    """RECORDING-PROOF-2640: the month's nightly recording proof (services/recording_proof.month_summary). REPORTS-SCOPE-2660: without the
+    cameras in `hidden` (a deny takes them away from the reader), every total over the cameras shown, `totals.hidden` how many are not
+    shown; when that leaves no camera at all the section is left out for lack of permission - never "nothing to report"."""
     from . import recording_proof
 
-    return recording_proof.month_summary(conn, month, dt.datetime.fromtimestamp(now_ts, dt.timezone.utc))
+    d = recording_proof.month_summary(conn, month, dt.datetime.fromtimestamp(now_ts, dt.timezone.utc), hidden=hidden)
+    if d["totals"]["hidden"] and not d["cameras"]:
+        return {"unmeasured": "not_permitted"}  # extra.omit_reason reads the builder's own reason
+    return d
 
 
 # ---------------------------------------------------------------- the model
 
 def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: str | None, lang: str, now_ts: float, *,
           allowed: Callable[[str], str | None], store: Any = None, generator_parts: tuple[bool, bool] = (True, True),
-          water_store: Any = None) -> dict[str, Any]:
+          water_store: Any = None, hidden_cameras: frozenset[str] = frozenset()) -> dict[str, Any]:
     """The report model. `allowed(section)` returns None when the caller may have the section, else the reason it is omitted
     (`not_permitted`, `module_off`, `switch_off`) - decided by the route (permissions) so this module only reads data.
     MONTHLY-REPORT-EMAIL-2650: a section with nothing measured in the month is omitted too (`no_data`, building_report_extra.has_data; the
-    recording proof without one checked night: `no_night`), never printed as an empty table; `site` carries the cover's building name and the installer's name (white label on)."""
+    recording proof without one checked night: `no_night`), never printed as an empty table; `site` carries the cover's building name and the installer's name (white label on).
+    REPORTS-SCOPE-2660: `hidden_cameras` (insights_access.build_args) = the cameras a deny takes away from the reader; the recording section
+    leaves them out (`recording`)."""
     lang = lang if lang in LABELS else "he"
     tz = ic.site_zone(conn)
     mo, lo, hi = month_bounds(month, tz, now_ts)
@@ -307,7 +321,7 @@ def build(conn: sqlite3.Connection, principal: Any, sections: list[str], month: 
         "doors": lambda: _doors(conn, lo, hi),
         "incidents": lambda: extra.incidents(conn, lo, hi),
         "cameras": lambda: cameras(conn, lo, hi),
-        "recording": lambda: recording(conn, mo, now_ts),
+        "recording": lambda: recording(conn, mo, now_ts, hidden_cameras),  # REPORTS-SCOPE-2660: insights_access.build_args
         "uptime": lambda: extra.uptime(conn, lo, hi, now_ts),
         "waste": lambda: _waste(conn, store, lo, hi),
     }
@@ -570,6 +584,8 @@ def recording_text(d: dict[str, Any], lang: str) -> str:
     out = fmt(L["s_recording"], n=t["cameras"], g=t["gaps"], b=t["below"])
     if t.get("filling"):
         out += f' ({fmt(L["s_rec_filling"], n=t["filling"])})'
+    if t.get("hidden"):  # REPORTS-SCOPE-2660: right beside the counts it qualifies (a WhatsApp line is cut at its end)
+        out += f' · {fmt(L["s_rec_hidden"], n=t["hidden"])}'
     return " · ".join([out, *[fmt(L[k], n=t[v]) for k, v in (("s_rec_events", "events_days"), ("s_rec_unknown", "unknown_days")) if t.get(v)]])
 
 
@@ -592,8 +608,10 @@ def recording_html(d: dict[str, Any], lang: str) -> str:
         return f'<p class="sub">{E(L["no_data"])}</p>'
     body = f'<p class="sub">{E(L["rec_period"].format(a=_day(d["first_day"]), b=_day(d["last_day"]), z=d["timezone"]))}</p>'
     body += _kpis([("rec_cameras", t["cameras"]), ("rec_gaps", t["gaps"]), ("rec_below", t["below"]), ("rec_unknown", t["unknown_days"])], L)
+    if t.get("hidden"):  # REPORTS-SCOPE-2660
+        body += f'<p class="sub" data-rec-hidden>{E(L["rec_hidden"].format(n=t["hidden"]))}</p>'
     if t["clean"]:
-        body += f'<p class="ok" data-clean="1"><b>{E(L["rec_clean"])}</b></p>'
+        body += f'<p class="ok" data-clean="1"><b>{E(L["rec_clean_shown" if t.get("hidden") else "rec_clean"])}</b></p>'
     body += "".join(f'<p class="sub" data-rec-note>{E(n)}</p>' for n in recording_notes(d, lang))
     rows = [[E(c["name"]), f'<span class="n">{c["days_checked"]}/{t["days"]}</span>', f'<span class="n">{_hours_of(c["recorded_s"])}</span>',
              f'<span class="n">{E(recording_gaps(c, lang))}</span>', E(dur_text(c["gap_s"] / 60, lang)) if c["gaps"] else "—", f'<span class="n">{E(_kept_text(c))}</span>', _n(c["target_days"])]
@@ -689,8 +707,10 @@ def plain_lines(model: dict[str, Any]) -> list[tuple[str, float]]:
         elif s == "recording":
             t = d["totals"]
             out.append((recording_text(d, lang), 9))
+            if t.get("hidden"):  # REPORTS-SCOPE-2660
+                out.append((L["rec_hidden"].format(n=t["hidden"]), 8.5))
             if t["clean"]:
-                out.append((L["rec_clean"], 9))
+                out.append((L["rec_clean_shown" if t.get("hidden") else "rec_clean"], 9))
             out += [(n, 8.5) for n in recording_notes(d, lang)]
             out += [(f'{c["name"]}: {L["rec_nights"]} {c["days_checked"]}/{t["days"]} · {L["rec_hours"]} {_hours_of(c["recorded_s"])} · '
                      f'{L["rec_gaps"]} {recording_gaps(c, lang)} · {L["rec_kept"]} {_kept_text(c)} · {L["rec_target"]} {c["target_days"]}', 8.5) for c in d["cameras"]]

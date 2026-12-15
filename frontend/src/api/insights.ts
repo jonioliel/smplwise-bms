@@ -257,7 +257,9 @@ interface ReportData {
     totals: { cameras: number; days: number; gaps: number; gap_s: number; below: number; unknown_days: number; clean: boolean;
       /** PROOF-FIX-2641: nights that were only partly checked (no look for gaps within the day), and cameras whose recorder is still filling
        * (they count in `below`) */
-      events_days: number; filling: number };
+      events_days: number; filling: number;
+      /** REPORTS-SCOPE-2660: cameras a deny takes away from this reader - not listed; every other total is over the cameras listed */
+      hidden?: number };
   };
   elevators?: { items: { name: string; fault_min: number; out_min: number; fire_min: number; history_from: string | null; has_data: boolean }[]; down_min: number };
   generator?: {

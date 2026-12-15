@@ -289,6 +289,7 @@ export interface RecordingProofCheck {
   last_pass_at: string | null;
   counts: RecordingProofCounts;
   cameras: RecordingProofCamera[];
+  hidden: number;
   can_manage: boolean;
   can_certificate: boolean;
   checked: boolean;
@@ -347,6 +348,7 @@ export interface RecordingProofMonthTotals {
   clean: boolean;
   events_days: number;
   filling: number;
+  hidden: number;
 }
 
 export interface RecordingProofProgress {
@@ -379,6 +381,7 @@ export interface RecordingProofResults {
   last_pass_at: string | null;
   counts: RecordingProofCounts;
   cameras: RecordingProofCamera[];
+  hidden: number;
   can_manage: boolean;
   can_certificate: boolean;
 }

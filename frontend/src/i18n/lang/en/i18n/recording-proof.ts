@@ -53,6 +53,7 @@ export const en = {
   note: 'Days kept: the oldest recording the recorder holds. "Unknown" never counts as fine.',
   noteFilling: '"Still filling": the recorder is new and its disk has room, so not all the days are kept yet.',
   noteWeaker: '"Partly checked": only that no whole day was without recording.',
+  noteHidden: 'Cameras not shown here (no permission): {n}. The counts are of the cameras shown only.',
   more: '{n} more cameras',
   less: 'Show less',
   loading: 'Reading…',

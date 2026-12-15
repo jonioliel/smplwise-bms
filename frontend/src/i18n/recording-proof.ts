@@ -56,6 +56,8 @@ const he = {
   note: 'ימי שמירה: ההקלטה הישנה ביותר שהמקליט מחזיק. "לא ידוע" אינו נחשב תקין.',
   noteFilling: '"עדיין מתמלא": המקליט חדש ויש מקום בדיסק, ולכן עוד לא נשמרו כל הימים.',
   noteWeaker: '"נבדק חלקית": נבדק רק שלא היה יום שלם בלי הקלטה.',
+  // REPORTS-SCOPE-2660: cameras a deny takes away from the reader are left out - said, never named
+  noteHidden: 'מצלמות שלא מוצגות כאן (אין הרשאה): {n}. הספירות הן של המצלמות המוצגות בלבד.',
   more: 'עוד {n} מצלמות',
   less: 'הצג פחות',
   loading: 'קורא…',
