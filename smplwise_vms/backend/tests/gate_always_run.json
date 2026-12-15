@@ -42,6 +42,7 @@
   "test_splitswitch_297.py": "package walk: no reader uses the legacy combined flag",
   "test_t06_admission_295.py": "package + routers walk: the signing-call reachers and the router -> writer join are pinned",
   "test_t06_work_states_297.py": "package walk: no module reads features status as a go-live; the read-only probe is unwired",
+  "test_tenants_core_2690.py": "router registry + package walk: no Tenant Relations route on the write connection reaches a side write (db.write_aside); deletes of the activity log only inside the retention pass",
   "test_third_party_notices.py": "repository walk: the notices copy in the add-on, the Dockerfile COPY and the built bundle keep the WisKey MIT notice",
   "test_tickets_monitor.py": "package walk: only the monitor and the bridge read tickets as the system",
   "test_tickets_rfq.py": "package walk: only the RFQ module reads requests unchecked",
