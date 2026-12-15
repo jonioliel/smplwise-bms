@@ -1,0 +1,145 @@
+/* EVIDENCE-LINK-2680: the evidence page (`#e.<token>`) - the public page's tokens, cards, buttons and inputs (styles.css); only what it
+   adds. A file of its own (`evidence-page-<hash>.css`), linked by the evidence chunk when it mounts: no other page downloads it. */
+
+.evi {
+  display: grid;
+  gap: var(--sw-s-3);
+  inline-size: 100%;
+  max-inline-size: 640px;
+}
+
+.evi-lead {
+  font-size: var(--sw-fs-md);
+  font-weight: 600;
+}
+
+.evi-small {
+  font-size: var(--sw-fs-sm);
+  color: var(--sw-text-2);
+}
+
+.evi-bad {
+  color: var(--sw-danger);
+  font-weight: 600;
+}
+
+.evi-ok {
+  color: var(--sw-success, var(--sw-accent-text));
+  font-weight: 600;
+}
+
+.evi-title {
+  margin: 0;
+  font-size: var(--sw-fs-lg);
+  overflow-wrap: anywhere;
+}
+
+.evi-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--sw-surface-2);
+}
+
+.evi-files {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evi-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1.5px solid var(--sw-border);
+  border-radius: 14px;
+  background: var(--sw-surface);
+}
+
+.evi-file.whole {
+  border-color: var(--sw-accent);
+}
+
+.evi-file .what {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.evi-file .meta {
+  font-size: var(--sw-fs-xs);
+  color: var(--sw-text-2);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.evi-file .act {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+.evi-file .state {
+  grid-column: 1 / -1;
+  font-size: var(--sw-fs-sm);
+}
+
+.evi-file progress {
+  grid-column: 1 / -1;
+  inline-size: 100%;
+  block-size: 8px;
+  accent-color: var(--sw-accent);
+}
+
+.evi-file .act .btn,
+.evi-actions .btn {
+  min-block-size: 44px;
+}
+
+.evi-view {
+  grid-column: 1 / -1;
+  max-inline-size: 100%;
+  max-block-size: 50vh;
+  border-radius: 10px;
+  background: var(--sw-surface-2);
+}
+
+.evi-hash {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}
+
+.evi-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--sw-fs-sm);
+  color: var(--sw-text-2);
+}
+
+.evi-check summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-block-size: 32px;
+}
+
+.evi-check .field {
+  margin-block-start: 8px;
+}
+
+.evi-actions {
+  display: grid;
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .evi-actions {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+}

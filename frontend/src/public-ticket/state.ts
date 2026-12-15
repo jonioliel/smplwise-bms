@@ -37,7 +37,7 @@ export function rfqFragment(hash: string, mark = 'q.'): string | null {
   return f.startsWith(mark) && TOKEN_RE.test(f.slice(2)) ? f.slice(2) : null;
 }
 
-export type Mode = 'rfq' | 'ticket' | 'consent' | 'document';
+export type Mode = 'rfq' | 'ticket' | 'consent' | 'document' | 'evidence';
 
 /**
  * TKRFQVP: which link the tab opens. A fragment wins and decides the mode (`#q.<token>` = RFQ, `#<token>` = ticket), then an e-mail
@@ -53,6 +53,9 @@ export function pickMode(hash: string, path: string, storedTicket: string | null
   // CR-VENDORQ-294: `#d.<token>` is a document sent by a temporary link (never kept in this tab's storage)
   const d = rfqFragment(hash, 'd.');
   if (d) return { mode: 'document', token: d, rid: null, fromFragment: true };
+  // EVIDENCE-LINK-2680: `#e.<token>` is an investigation file handed over by a temporary link (never kept in this tab's storage)
+  const e = rfqFragment(hash, 'e.');
+  if (e) return { mode: 'evidence', token: e, rid: null, fromFragment: true };
   const boot = bootFrom(hash, path, storedTicket);
   if (boot.fromFragment || boot.rid) return { mode: 'ticket', ...boot };
   if (storedRfq && TOKEN_RE.test(storedRfq)) return { mode: 'rfq', token: storedRfq, rid: null, fromFragment: false };

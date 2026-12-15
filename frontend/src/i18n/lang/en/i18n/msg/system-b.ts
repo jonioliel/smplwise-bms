@@ -31,6 +31,8 @@ export const en = {
   'מסכות פרטיות': 'Privacy masks',
   'מצב אירוע חי': 'Live incident mode',
   'סיכום ומסירת משמרת': 'Shift summary and handover',
+  'מסירת תיק בקישור': 'Hand over a file by link',
+  'קישור זמני ומוגן לתיק חקירה, דרך הממשק הציבורי של האתר. כבוי כברירת מחדל.': 'A temporary, protected link to an investigation file, through the site\'s public interface. Off by default.',
   'אודיט': 'Audit log',
   'התראות ואוטומציה': 'Notifications and automation',
   'התראות': 'Notifications',
