@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import sqlite3
 import threading
 import time
 
@@ -645,6 +646,43 @@ def test_every_send_has_a_ledger_row_and_a_content_free_audit_and_activity_row(w
     for blob in blobs:
         for secret in (card["phone"], card["phone"][-7:], other["phone"][-7:], "918273", "ישיבת דיירים"):
             assert secret not in blob
+
+
+def _provider_error(self, msg):
+    """A provider failure whose message echoes the request (the number and the text, so the code too)."""
+    raise RuntimeError(f"provider rejected to={msg.recipient.phone} body={msg.text}")
+
+
+def test_a_failed_job_logs_only_the_error_type_and_the_ref(w, monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    card = w.card()
+    monkeypatch.setattr(WhatsAppChannel, "send", _provider_error)
+    hc = w.code(card, code="918273", ref="att-9")
+    hm = w.message(card, text="ישיבת דיירים ביום שלישי", ref="msg-9")
+    w.settle()
+    assert state(hc) == (wa.UNKNOWN, "unknown_outcome") and state(hm) == (wa.UNKNOWN, "unknown_outcome")
+    for secret in (card["phone"][-7:], "918273", "ישיבת דיירים", "provider rejected"):
+        assert secret not in caplog.text
+    assert "Traceback" not in caplog.text and not any(r.exc_info for r in caplog.records)
+    assert {r.getMessage() for r in caplog.records if "job failed" in r.getMessage()} == {
+        f"tenants whatsapp job failed use={wa.USE_CODES} ref=att-9 error=RuntimeError",
+        f"tenants whatsapp job failed use={wa.USE_MESSAGES} ref=msg-9 error=RuntimeError"}
+
+
+def test_a_failed_job_whose_outcome_cannot_be_written_logs_no_provider_text(w, monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    card = w.card()
+    monkeypatch.setattr(WhatsAppChannel, "send", _provider_error)
+
+    def finish_fails(*_a, **_k):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(wa, "_finish", finish_fails)
+    w.code(card, code="918273", ref="att-8")
+    w.settle()
+    assert "database is locked" in caplog.text  # the worker's own step log ran
+    for secret in (card["phone"][-7:], "918273", "provider rejected"):
+        assert secret not in caplog.text
 
 
 # ---------------------------------------------------------------- the preview's estimate

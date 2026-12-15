@@ -5,14 +5,17 @@ sections 6, 7 and T13). Branch `pilot/TENANTS-WA-2690`, based on `pilot/TENANTS-
 
 ## State and next step
 
-State (15.12, review fixes): the review's two high findings (residents' total claim on the number; the sender thread under a waiting
-broadcast), its four medium findings except the logging one (M4 is a separate fix on `pilot/TENANTS-WA-2690`) and the low findings
-L1, L2, L3, L5 are fixed on `pilot/TENANTS-WAFIX-2690` (section "Review fixes"); L4 and L6 are documented, L7 is a recommendation
-for CORE. Tests: red 13 of 13 at d1438ef66 (runner); at 814fd2b5c (PC) the two WhatsApp files 42 of 43 passed - the one failure
-is the existing ledger test that pins "message, then code" (needs an owner-approved one-line change, see Tests); the neighbour files
-are queued on the runner (NOT_RUN at the time of writing).
-Next: the lead merges `pilot/TENANTS-WAFIX-2690` into `pilot/TENANTS-WA-2690` (or it is already there, see the merge line below),
-then after TENANTS-CORE-2690. Row GATE builds against `send_code`, row MSG against `send_message` and `estimate`.
+State (16.12): built. Two changes after the code review of 15.12, now on one branch:
+- the logging change (finding M4; on `pilot/TENANTS-WA-2690` at ab91c7c75): a failed send job logs only its use, ref and error type
+  (see Logs);
+- the review fixes (`pilot/TENANTS-WAFIX-2690`, merged with the logging change): the residents' total claim on the number, the sender
+  thread under a waiting broadcast, the other medium findings and the low findings L1, L2, L3, L5 are fixed (section "Review fixes");
+  L4 and L6 are documented, L7 is a recommendation for CORE.
+Tests: see Tests (red 13 of 13 for the review fixes; the results after the merge are there). One existing test pins the order
+"message, then code" that the old hand-over queue gave; it needs an owner-approved one-line change (see Tests).
+Next: the neighbour files and the whole backend suite on the runner; then the lead merges `pilot/TENANTS-WAFIX-2690` into
+`pilot/TENANTS-WA-2690`, then after TENANTS-CORE-2690. Row GATE builds against `send_code`, row MSG against `send_message` and
+`estimate`.
 
 ## What it does
 
@@ -104,6 +107,14 @@ marks the attempt undelivered.
 The allow-list (`wa_policy`) is not consulted for these two uses only: the module sends through
 `WhatsAppChannel(..., recipient_policy=False)`; every other sender keeps the global guard exactly as before. The policy card lists
 the uses the list does not apply to (`exempt_uses`, shown only while the module is on).
+
+### Logs
+
+No log line carries a number, a code or a message text. A send job that fails with an error logs one line at error level with the
+use, the caller's ref and the error's type name only - never the error's text (a provider's text can repeat the request) and no
+traceback (`_Worker._try_job` keeps only the type; `_job_failed` runs after the except block, so a later failure cannot chain the
+first error into another traceback). The outcome is unchanged: `unknown / unknown_outcome` while sending, else
+`not_sent / interrupted`.
 
 ## Files
 
@@ -204,12 +215,21 @@ All on the PC, through run_heavy.sh, one file group at a time:
 - frontend `tsc --noEmit -p tsconfig.json`: clean (exit 0, no output).
 - frontend eslint on the six changed source files: 0 errors, 0 warnings (the spec file is outside the lint scope by the project's
   ignore pattern).
+- Logging change (16.12), red first: the two new tests (`test_a_failed_job_logs_only_the_error_type_and_the_ref`,
+  `test_a_failed_job_whose_outcome_cannot_be_written_logs_no_provider_text`) run against the previous code: 2 failed - the
+  provider's text (the number and the code) and the traceback were in the log. After the change, on the PC through run_heavy.sh, at
+  ab91c7c75: `tests/test_tenants_wa_2690.py` 32 passed (30 before + the 2 new). `tests/test_delayed_worker_2440.py` (the base worker,
+  not changed on this branch): 12 passed, 1 failed - `test_heap_wait_and_wait_idle` asserts `heap_wait(...) <= 0.3` and got
+  0.3000000000029 (floating-point rounding when the monotonic clock has not moved between two reads; the test and
+  `delayed_worker.py` are as on the base). ruff on `wa.py` and the test file: all checks passed.
 
 ## NOT_RUN
 
-- Review fixes: every neighbour file, and the two WhatsApp files at c53d842d2 (queued on the runner, not finished when this note was
-  written); the whole backend suite.
-- The whole backend suite: NOT_RUN (not on the PC by rule; the runner has been offline since about 18:09 on 15.12).
+- The whole backend suite: NOT_RUN (not on the PC by rule; the runner was offline on the evening of 15.12, then busy with the
+  2.66 release check and WisKey acceptance runs).
+- Review fixes: every neighbour file after the merge (queued on the runner, not finished when this note was written).
+- The logging change alone: the WhatsApp neighbour files were not run at ab91c7c75 (the 14-file run above is at d3952757e, before it);
+  they are part of the queued run after the merge.
 - No pixel baselines: the only screen change is one muted line on the messaging-channel policy card, shown only while the residents'
   module is on (off in every baseline scene). Desktop / tablet / phone views of that line: NOT_RUN.
 - No live WhatsApp send (fakes only: the fake transport and the interface fake).
