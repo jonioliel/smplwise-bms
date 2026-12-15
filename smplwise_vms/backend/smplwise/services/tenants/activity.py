@@ -9,12 +9,16 @@ Rules held here, not by each caller:
 * the class follows the action (`SENSITIVE_ACTIONS`: reveals and exports keep the longer retention);
 * the rows of `AUDITED_ACTIONS` (reveals, exports, device ends, pairing, link replacement, privacy requests) are written ALSO to the
   installation's audit log with the same content-free details, in the same transaction.
-The table refuses UPDATE (a trigger); rows are deleted only by the retention pass (row PRIVACY, services/tenants/retention.py)."""
+The table is append-only at the database level (migration 0250): a trigger refuses UPDATE, another refuses DELETE outside the retention
+pass's window (`retention_pass`, the one way row PRIVACY's services/tenants/retention.py deletes), and an INSERT OR REPLACE of an existing
+row id is ignored (a merge restore adds rows, never replaces one; a replace restore merges this table too - services/backup.py)."""
 from __future__ import annotations
 
 import json
 import re
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -37,11 +41,13 @@ ACTIONS: frozenset[str] = frozenset({
     "link.sent", "link.replaced",
     # reveals, exports and privacy (CORE / FILE / PRIVACY)
     "reveal.phone", "reveal.code", "file.exported", "privacy.requested", "privacy.export", "privacy.erase",
+    # a search of the residents' list by a whole phone number (RESIDENTS): it confirms a number, so it is logged like a reveal
+    "search.phone",
 })
-SENSITIVE_ACTIONS: frozenset[str] = frozenset({"reveal.phone", "reveal.code", "file.exported", "privacy.export"})
+SENSITIVE_ACTIONS: frozenset[str] = frozenset({"reveal.phone", "reveal.code", "file.exported", "privacy.export", "search.phone"})
 AUDITED_PREFIXES: tuple[str, ...] = ("reveal.", "pair.", "privacy.")
 AUDITED_ACTIONS: frozenset[str] = frozenset({a for a in ACTIONS if a.startswith(AUDITED_PREFIXES)} | {"file.exported", "device.revoked", "device.signed_out",
-                                                                                                    "link.replaced"})
+                                                                                                    "link.replaced", "search.phone"})
 ACTOR_KINDS: tuple[str, ...] = ("resident", "user", "system")
 FORBIDDEN_KEYS: frozenset[str] = frozenset({"code", "token", "credential", "session", "text", "body", "link", "secret", "password", "number",
                                             "digits", "message", "address", "ip"})
@@ -111,3 +117,15 @@ def record(conn: sqlite3.Connection, *, action: str, actor: Actor, card_id: str 
               resource_id=card_id or building_id or unit_id or "*", request_id=actor.request_id,
               details={**detail, "activity_id": row_id, **({"building": building_id} if building_id else {}), "actor_kind": actor.kind})
     return row_id
+
+
+@contextmanager
+def retention_pass(conn: sqlite3.Connection) -> Iterator[None]:
+    """The retention pass's delete window (row PRIVACY, services/tenants/retention.py - the only caller; a repository test holds it):
+    inside the block, on `conn`'s transaction, the table's delete trigger lets DELETE through; the window closes again on leaving the
+    block, also on an error. Opens and closes inside one transaction, so no other connection ever sees it open."""
+    conn.execute("INSERT INTO tenant_activity_retention(opened_at) VALUES (?)", (now_iso(),))
+    try:
+        yield
+    finally:
+        conn.execute("DELETE FROM tenant_activity_retention")

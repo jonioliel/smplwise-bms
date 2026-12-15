@@ -6,8 +6,8 @@
 |---|---|
 | Branch | `pilot/TENANTS-CORE-2690`, from `pilot/TENANTS-CR-2690` (78f3d9ce3, the approved change request) |
 | Design | `docs/changes/CR-TENANTS-2690.md` (sections 5-7, 12, 15, 16) and `docs/security/TENANTS_RESIDENT_GATE.md` |
-| Status | **Built; targeted tests green; ready for review.** Migration 0250 and the expected-red contiguity tests: see "Merge notes" |
-| Next step | 1. the lead registers the row (lines drafted privately) and reviews; 2. wave 2 rows branch from this one (interfaces below); 3. the migration block joins main with its train (0240-0249 first) |
+| Status | **Review fixes in (15.12, see "Review fixes"); the row's tests green on the PC; the test-server lane queued.** Migration 0250 and the expected-red contiguity tests: see "Merge notes" |
+| Next step | 1. read the test-server lane (`~/work/corefix2690-out`, see "Tests"); 2. RESIDENTS merges this head; 3. the rows that build on the core take the changed interfaces ("Review fixes", last table); 4. the migration block joins main with its train (0240-0249 first) |
 
 ## What changed
 
@@ -16,7 +16,8 @@
 * `migrations/0250_tenants_core.sql`: `tenant_units` (one row per apartment / office / shop, on a floor of the building tree),
   `tenant_cards` (one row per person in a unit; the role CHECK is owner / tenant / committee / committee_chair / committee_treasurer /
   business / other; a number is stored once per unit - partial unique index `uq_tenant_cards_unit_phone` over live cards) and
-  `tenant_activity` (append-only: a trigger refuses UPDATE; only the retention pass deletes). **No door-code column anywhere.**
+  `tenant_activity` (append-only at the database level: triggers refuse UPDATE, refuse DELETE outside the retention pass's window
+  (`tenant_activity_retention`, `activity.retention_pass`) and ignore a REPLACE of an existing row). **No door-code column anywhere.**
 * `services/tenants/`:
   * `model.py` - permission names, field rules (`clean_text`, `choice`, `date_or_none`), phone normalising and masking.
   * `activity.py` - the single writer of the activity log (`record`), content-free by construction (ids, codes and dates only).
@@ -25,14 +26,16 @@
     <= browser max; every retention >= its floor), who may change each key (`mgmt` = `tenants.configure`, `sys` = `system.configure`)
     and whether a building may override it.
   * `access.py` - the module gate, the live buildings, and `Viewer`: permissions by building (the building scope of the tree), then
-    the committee visibility settings as a **second condition** (never instead of a permission).
+    the committee visibility settings as a **second condition** (never instead of a permission). They bind a committee holder who
+    does not manage the building (`committee_bound`); the management and the system administrator are never bound by them.
   * `store.py` - units and cards: create / update / move / remove (a removed card is a tombstone), the phone rules (X phones per
     apartment with the building override; the same number may repeat in another apartment), every change into the activity log.
   * `registry.py` - the shared registries later rows fill: gate routers (`GATE_ROUTER_MODULES`), resident-file parts
     (`register_file_part`), card hooks (`register_card_hook`, events `CARD_EVENTS`) and device counters (`register_device_counter`).
     All empty here. They are filled at import, so they sit on `tests/singletons_constant_tables.txt` (no reset).
   * `backup_lists.py` - what a backup carries: units, cards and the settings; never pairings, tokens, attempts or link sends; the
-    activity log is kept when absent from a backup.
+    activity log is kept when absent from a backup and merged by every restore (never emptied); `rekey_cards` recomputes the cards'
+    number hash under the restoring installation's messaging key.
   * `text.py` - the module's Hebrew / English error and audit texts.
 * `routers/tenants.py`, `wire/tenants.py` - the operator API (below). Every route is behind the module gate; the settings route is not
   (it is where the module is turned on).
@@ -56,7 +59,11 @@
 | `GET /tenants/buildings/{id}/structure` | `tenants.view` for the building | the building picture: floors with units and their state |
 | `GET /tenants/units/{id}/cards` | `tenants.view` | masked numbers only |
 | `POST /tenants/cards`, `GET/PATCH/DELETE /tenants/cards/{id}`, `POST .../move` | `tenants.manage` (read: `tenants.view`) | 422 on bad input, tombstone on delete, move checks the target |
-| `POST /tenants/cards/{id}/phone/reveal` | `tenants.reveal` | writes its log rows (audit + activity) **before** the number leaves |
+| `POST /tenants/cards/{id}/phone/reveal` | `tenants.phones`, or `tenants.committee` while the building's `committee.phones` is on (CR 7.3) | the step-up hook, then its log rows (audit + activity) **before** the number leaves; a committee holder whose building hides numbers gets 404 |
+
+Card fields: a caller without `tenants.manage` on the building gets null for the consent, the dates, the language and the card's
+bookkeeping (CR 7.1 gives `tenants.view` the name, the apartment, the role and the app state). A write's answer never carries the full
+number; with numbers shown only `GET /tenants/cards/{id}` does (logged as a reveal).
 
 Module off: every route except the settings answers the uniform 404 `not_found` to every signed-in caller, before any permission
 check and before the body is read (an untrusted caller gets the usual 401 first).
@@ -94,19 +101,72 @@ check and before the body is read (an untrusted caller gets the usual 401 first)
 | BOARD | the board tab (`#/devices/notices`) and the vocabulary of its screen (`tenantsWord('board', ...)`) |
 | WA / PRIVACY | `privacy.*`, `retention.*`, `messages.whatsapp*` settings; `backup_lists.NEVER` for anything secret |
 
+## Review fixes (15.12)
+
+The review of the core and the residents tab (15.12) asked for the changes below. Each has a test that failed first ("Tests").
+
+| Finding | Change |
+|---|---|
+| H1 (high) | With numbers shown, a card's create / edit / move answer no longer carries the full number and never opens a side write: those routes hold the request's write connection (the process's single write gate), and the side write waited for it. Only `GET /tenants/cards/{id}` (read connection) carries the number, logged. `_card_detail` (no number, every write) and `_card_read` (the read) are separate functions; a static test walks every route of the module and fails when a route on `get_conn` can reach `write_aside` |
+| M3 | The committee settings bind only a committee holder who does not manage the building (`Viewer.committee_bound`); the system administrator and a manager who also holds a committee role see what their permissions give (owner decision 15.12: "a committee member sees only what the design gives; the administrator is not bound by the committee limits"). `sees_phones` = `tenants.phones`, or `tenants.committee` with the building's `committee.phones` on (CR 7.3 as written). `/tenants/summary` `committee` means "bound here". `roles.json` is unchanged |
+| M4 | A restore recomputes `tenant_cards.phone_key` under the restoring installation's messaging key (`backup_lists.rekey_cards`, called in `services/backup.restore` before anything is deleted; both modes). The key never travels, so before this a restore on another box (or after a new key) left every hash wrong: the once-per-apartment rule, the search by number and the gate's lookup missed every restored card |
+| M1 (core part) | The hooks the residents' search by number needs: the activity action `search.phone` (sensitive, audited) and the system setting `privacy.phone_search_per_minute` (default 10, 1-60, per user). The search itself is in RESIDENTS |
+| L1 | `tenant_activity` is append-only at the database level: a DELETE trigger refuses every delete unless the retention pass opened its window (`tenant_activity_retention`, written and removed inside the pass's own transaction by `activity.retention_pass`); an INSERT OR REPLACE of an existing id is ignored (REPLACE would delete without firing the delete trigger). A restore merges the table in both modes (`backup_lists.APPEND_ONLY`: never emptied, inserted with INSERT OR IGNORE). Migration 0250 gains only `CREATE ... IF NOT EXISTS` statements, no row. The repository test also refuses `REPLACE INTO tenant_activity` and any other caller of `retention_pass` |
+| L2 | Owner decision as M3: a caller without `tenants.manage` on the building gets null for `wa_consent`, `lives_from`, `lives_until`, `lang` and the card's bookkeeping (`phone_confirmed`, `wa_consent_via`, `marketing_consent`, `link_sent_count`, `created_at`, `updated_at`); CR 7.1 gives `tenants.view` the name, the apartment, the role and the app state. The wire models make these fields nullable; the interim residents' tab shows the consent only when it is there |
+| L3 | "Show" calls the step-up hook (`step_up.guard`, permission `tenants.reveal`) before its log rows; it asks nothing unless the administrator switched step-up on. The route table above names the real rule |
+| L4 | The module's router uses `ModuleFirstRoute`: while the module is off, the identity check (401) and then the uniform 404 run before FastAPI reads the body, so a malformed body answers 404 too (before: 422). `module_gate` stays for the routers that import it |
+| L6 | A line break, a tab or a Unicode line / paragraph separator becomes a space in every single-line field (name, unit label, entrance); only the note keeps line breaks (`clean_text(..., multiline=True)`) |
+
+Not changed here (owner or other rows decide; recorded for the lead): L5 (names in the activity details, a move logged on one side), L7
+(the backup screen's sentence about the residents' list), L8 (a limit or a health line for many "show" requests).
+
+Interfaces that changed for the rows that build on the core:
+
+| Row | What changes |
+|---|---|
+| every row with body routes (GATE, STRUCT, MSG, ...) | build the router with `APIRouter(route_class=ModuleFirstRoute)` (from `routers/tenants.py`) instead of `dependencies=[Depends(module_gate)]`, so a malformed body answers the uniform 404 while the module is off |
+| every row that reads the committee settings | use `Viewer.committee_bound(building)` for "the committee settings apply to this caller" (not `holds("tenants.committee")`) |
+| GATE | `tenant_cards.phone_key` is recomputed by every restore; a lookup by number stays correct after a restore |
+| PRIVACY | the retention pass deletes activity rows only inside `with activity.retention_pass(conn):` (the trigger refuses any other delete) |
+| RESIDENTS | `_card_view` sends null for the management's fields to a caller without `tenants.manage`; `search.phone` and `privacy.phone_search_per_minute` exist |
+
 ## Tests
+
+Review fixes (15.12), PC, one test file per run (no `--basetemp` left behind):
+
+| Run | Result |
+|---|---|
+| **red first**: the 11 new tests at 6cabcee3a with the tests only (`-k` on the new names) | **11 failed**, 29 deselected (143.7 s). Reasons: H1 create answered 500 `database_busy` after 10.97 s; the static walk found create / edit / move / delete reaching `write_aside`; M3 the administrator with the committee settings off saw (phones, payments, file, messages) = all False and file level `basic`; M4 the stored hash was the old key's; L1 DELETE did not raise; L1 restore lost activity row 5 of 5; L2 the committee member received consent / dates / language; L3 "show" answered 200 with the number although step-up applied; L4 a malformed body answered 422 `validation`; L6 the name kept its line break; M1 `search.phone` was not an action |
+| the whole file after the fixes | 39 passed, 1 failed: the static walk still reached `write_aside` through the shared helper (a run-time flag is invisible to it), so the helper was split (`_card_detail` / `_card_read`) |
+| the static walk, the H1 test and the review's probes for the core (shown-mode create, the administrator as committee holder, parallel limit, the activity triggers) | 6 passed (create in shown mode 201 in 0.6 s, no reveal row; administrator: masked number shown, "show" 200, `committee` false; a manager who also holds a committee role: "show" 200; 10 parallel creates with X = 2: two 201, eight 409; UPDATE and DELETE refused, REPLACE changes nothing) |
+| **green**: the whole file `tests/test_tenants_core_2690.py` at the final code | **40 passed**, 0 failed (290.9 s) |
+| `scripts/gen_wire_types.py` (regenerated `wire-tenants.ts`); `scripts/api_inventory.py` | wire file rewritten; inventory unchanged (2057 routes) |
+| tsc, eslint, build, the 27 neighbour files, the unit and browser specs | test-server lane `~/work/corefix2690_job.sh` (below); a PC tsc was queued behind 17 heavy jobs and withdrawn (the lane's build runs tsc) |
+
+Before the review (15.12):
 
 | Run | Where | Result |
 |---|---|---|
 | `tests/test_tenants_core_2690.py` at cc478dd8a (tests only) - **red first** | test server | 29 errors (the module did not exist) |
-| `tests/test_tenants_core_2690.py` | PC | pending (lane running) |
-| neighbours (27 files: rbac, roles, backup, migrations, wire drift / ratchet / coverage, error contract, i18n, step-up, auth inventory, notices, shift, tickets, module health, home) | test server | pending (lane running) |
-| `frontend/tests/unit-tenants-core-2690.spec.ts` | PC | pending (lane running) |
-| `frontend/tests/evidence-tenants-shell-2690.spec.ts` (desktop, tablet 1024x768, phone) | test server | pending (lane running) |
-| tsc, eslint (changed files), lazy-tags, unused-exports, design ratchet, wire ratchet, error-contract inventory | PC | pending (lane running) |
+All PC runs below are at a2852a0d9 (the code of 64e0e2e21; a2852a0d9 adds only this note), 15.12.
 
-NOT_RUN: the full backend suite and the full frontend suites (the release gate's job); pixel baselines (no baseline spec covers these
-new screens; none refreshed); a lab or phone check (none needed: no device is touched).
+| Run | Where | Result |
+|---|---|---|
+| `tests/test_tenants_core_2690.py` with the neighbours the review fixes touched (`test_mfa_stepup_gates_2490`, `test_local_auth_inventory`, `test_wire_drift_2550`, `test_wire_route_coverage_2460`, `test_routers_table_2440`, `test_audited_refusals_sa2_04`, `test_singletons_registered`, `test_rbac_matrix`) | PC | 103 passed, 0 failed (exit 0) |
+| neighbours (27 files: rbac, roles, backup, migrations, wire drift / ratchet / coverage, error contract, i18n, step-up, auth inventory, notices, shift, tickets, module health, home) | test server | **NOT_RUN**: no result was read before the test server went offline (about 18:10) |
+| `frontend/tests/unit-tenants-core-2690.spec.ts` with `unit-settings-index` and `unit-settings-search-en-2490` | PC | 21 passed |
+| `frontend/tests/evidence-tenants-shell-2690.spec.ts` (desktop, tablet 1024x768, phone) | PC | 15 passed |
+| production build; bundle budget (`--enforce`) | PC | build exit 0; budget OK |
+| tsc; eslint (changed files) | PC | tsc exit 0; eslint 0 errors (2 warnings: the two spec files are on eslint's ignore list) |
+| lazy-tags; unused-exports (`--enforce`); design ratchet; wire ratchet; error-contract inventory (`--check`); request-strict ratchet (`--check`) | PC | all exit 0; no count above its baseline |
+| lane 2 at 64e0e2e21 (`~/work/core2690_ui.sh`: the backend files above, build, lint, gates, the unit specs and the browser spec on three projects) | test server | **NOT_RUN**: cut off when the test server went offline (about 18:10); no result |
+
+NOT_RUN: the two test-server rows above; the full backend suite and the full frontend suites (the release gate's job); pixel baselines
+(no baseline spec covers these new screens; none refreshed); a lab or phone check (none needed: no device is touched).
+
+Next (after the review fixes): the test-server lane `nohup ~/work/slotb.sh bash ~/work/corefix2690_job.sh <head>` runs the row's file,
+the 27 neighbour files and the backup drill, the contiguity tests, the wire check, build (with tsc), eslint, the gates, the unit specs
+and the browser spec; results in `~/work/corefix2690-out` (`DONE` when finished). NOT_RUN until it is read.
 
 ## Merge notes
 
