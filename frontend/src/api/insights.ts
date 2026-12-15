@@ -20,8 +20,9 @@ export const SECTION_IDS: readonly SectionId[] = [
 export const LEGACY_SECTION_IDS: readonly SectionId[] = ['summary', 'tickets', 'energy', 'elevators', 'generator', 'temperature', 'doors', 'cameras', 'waste'];
 /** `no_data` (MONTHLY-REPORT-EMAIL-2650): nothing was measured in the month - left out instead of an empty table. `source_off` /
  * `short_history` (review 3): the availability section was not measured (the camera alerts are off; the alert history covers under half
- * of the month). */
-export type OmitReason = 'not_permitted' | 'module_off' | 'switch_off' | 'no_data' | 'source_off' | 'short_history';
+ * of the month). `no_night` (PROOF-FIX-2641): the recording proof is on and checked no night of the month - said with its sentence, never
+ * "nothing to report". */
+export type OmitReason = 'not_permitted' | 'module_off' | 'switch_off' | 'no_data' | 'no_night' | 'source_off' | 'short_history';
 export type SwitchKey = 'insights.doors.enabled' | 'insights.waste.enabled' | 'reports.building.enabled';
 export const SWITCH_KEYS: readonly SwitchKey[] = ['insights.doors.enabled', 'insights.waste.enabled', 'reports.building.enabled'];
 export type RangeId = '24h' | '7d' | '30d' | 'custom';
@@ -248,7 +249,10 @@ interface ReportData {
     /** a hole in a continuous camera's recording longer than this many minutes is a gap */
     gap_min: number;
     cameras: RecordingRow[];
-    totals: { cameras: number; days: number; gaps: number; gap_s: number; below: number; unknown_days: number; clean: boolean };
+    totals: { cameras: number; days: number; gaps: number; gap_s: number; below: number; unknown_days: number; clean: boolean;
+      /** PROOF-FIX-2641: nights that were only partly checked (no look for gaps within the day), and cameras whose recorder is still filling
+       * (they count in `below`) */
+      events_days: number; filling: number };
   };
   elevators?: { items: { name: string; fault_min: number; out_min: number; fire_min: number; history_from: string | null; has_data: boolean }[]; down_min: number };
   generator?: {
@@ -314,6 +318,8 @@ interface RecordingRow {
   target_days: number;
   /** nights on which the days kept were under the target */
   below_days: number;
+  /** PROOF-FIX-2641: nights that were only partly checked: then no "0" gaps for this camera */
+  events_days: number;
 }
 interface GeneratorRuns {
   devices: { name: string; runs: number; hours: number; longest_min: number; meter_hours: number | null }[];

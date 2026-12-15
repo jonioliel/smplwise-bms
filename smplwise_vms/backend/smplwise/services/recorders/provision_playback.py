@@ -72,15 +72,17 @@ ZONE_TTL_S = 600.0
 TYPES_TTL_S = 3600.0
 NO_RECORDINGS = 3  # errorCode of SearchByTime / GetSnapshotByTime when nothing is recorded there (live)
 
-# device record type -> Arx segment kind (recordings.Segment.kind)
+# device record type -> Arx segment kind (recordings.Segment.kind). The last line: event names that no unit of ours has listed yet (the
+# review of PROOF-FIX-2641 asked for them); a name of GetRecordType that is not here stays `unknown`
 KIND_BY_RECTYPE = {
     "schedule": "continuous", "manual": "manual", "motion": "motion", "sensor": "alarm",
     "intel detection": "event", "intelligentdetection": "event", "nic broken": "event", "networkbroken": "event",
+    "event": "event", "smart": "event", "intelligent": "event", "pir": "event",
 }
 # Arx kind -> the device names that may mean it (v1 and v2 spellings; only those the device lists are sent)
 RECTYPES_BY_KIND = {
     "continuous": ("schedule",), "manual": ("manual",), "motion": ("motion",), "alarm": ("sensor",),
-    "event": ("intel detection", "intelligentDetection", "nic broken", "networkBroken"),
+    "event": ("intel detection", "intelligentDetection", "nic broken", "networkBroken", "event", "smart", "intelligent", "pir"),
 }
 KINDS = frozenset(RECTYPES_BY_KIND)
 V1_DEFAULT_TYPES = ("manual", "schedule", "motion", "sensor", "intel detection")
@@ -193,7 +195,8 @@ def snapshot_document(at: dt.datetime, length_s: int = 10) -> str:
 
 
 def kind_of(rec_type: str) -> str:
-    return KIND_BY_RECTYPE.get((rec_type or "").strip().lower(), "unknown" if not rec_type else "event")
+    """PROOF-FIX-2641: a type that is not in the map is `unknown`, never an event (the rule of services/recordings._kind)."""
+    return KIND_BY_RECTYPE.get((rec_type or "").strip().lower(), "unknown")
 
 
 # ------------------------------------------------------------------------------------------------ results

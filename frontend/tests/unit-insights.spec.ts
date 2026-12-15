@@ -121,15 +121,26 @@ test('REPORTS-FLAKES-2641: the screen knows every section the server builds, in 
 test('REPORTS-FLAKES-2641: the recording proof - a figure when there is room, a report of its own, left out like any empty section', () => {
   const recording: NonNullable<ReportModel['data']['recording']> = {
     timezone: 'Asia/Jerusalem', first_day: '2026-09-01', last_day: '2026-09-30', gap_min: 30,
-    cameras: [{ name: 'לובי', days_checked: 30, recorded_s: 2_500_000, gaps: 2, gap_s: 5400, days_kept_min: 13.5, days_kept_last: 15, target_days: 14, below_days: 1 }],
-    totals: { cameras: 1, days: 30, gaps: 2, gap_s: 5400, below: 1, unknown_days: 0, clean: false },
+    cameras: [{ name: 'לובי', days_checked: 30, recorded_s: 2_500_000, gaps: 2, gap_s: 5400, days_kept_min: 13.5, days_kept_last: 15, target_days: 14, below_days: 1, events_days: 0 }],
+    totals: { cameras: 1, days: 30, gaps: 2, gap_s: 5400, below: 1, unknown_days: 0, clean: false, events_days: 0, filling: 0 },
   };
   const m = model({ recording }, [], ['recording']);
   expect(reportEmpty(m)).toBe(false);
   expect(reportFigures(m, 'he')).toEqual([expect.objectContaining({ id: 'recording', value: '2', tone: 'up' })]);
   expect(reportFigures(m, 'en')[0].note).toBe('Cameras 1');
+  // PROOF-FIX-2641: "0 gaps" never stands without the nights that were only partly checked or not known
+  const weak = model({ recording: { ...recording, totals: { ...recording.totals, gaps: 0, events_days: 11, unknown_days: 3 } } }, [], ['recording']);
+  expect(reportFigures(weak, 'he')[0]).toEqual(expect.objectContaining({ value: '0', note: 'מצלמות 1 · 11 לילות נבדקו חלקית · 3 לילות לא ידועים' }));
+  expect(reportFigures(weak, 'en')[0].note).toBe('Cameras 1 · 11 nights partly checked · 3 unknown nights');
   expect(fmtDayText('2026-09-01')).toBe('01.09.2026');
-  // the proof switched off, or no night checked: the server says `no_data` - no row, named once in the closing line, not pickable
+  // PROOF-FIX-2641: the proof is on and no night was checked - a sentence of its own, never part of "nothing to report"
+  const none: ReportModel['omitted'] = [{ section: 'recording', reason: 'no_night' }];
+  expect(splitOmitted(none, 'he')).toEqual({ listed: none, quiet: '' });
+  expect(ix('reason_no_night', undefined, 'he')).toBe('לא נבדק אף לילה בחודש הזה');
+  expect(ix('reason_no_night', undefined, 'en')).toBe('No night was checked this month');
+  expect(REASON_ICON.no_night).toBeTruthy();
+  expect(pickable(SECTION_IDS, none)).not.toContain('recording');
+  // the proof switched off: the server says `no_data` - no row, named once in the closing line, not pickable
   const off: ReportModel['omitted'] = [{ section: 'recording', reason: 'no_data' }];
   expect(splitOmitted(off, 'he')).toEqual({ listed: [], quiet: 'אין מה לדווח החודש: הוכחת הקלטה' });
   expect(splitOmitted(off, 'en').quiet).toContain('Recording proof');

@@ -1,0 +1,1 @@
+import{el as s}from"./index-BTFdNnkN.js";function u(a,r){return r<2?!1:a==="dropdown"||a==="hybrid"&&r>s}function l(a,r,n,e){const o=r.map(i=>({id:i.id,label:i.label,...i.count?{count:i.count}:{}}));return{group:"area",label:a,items:o,value:n,onPick:e}}export{l as a,u as i};

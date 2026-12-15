@@ -86,7 +86,7 @@ export function fmtChange(pct: number | null | undefined, lang: IxLang): string 
 // ---------------------------------------------------------------- the report
 
 export const REASON_ICON: Record<OmitReason, 'lock' | 'power' | 'layers' | 'minus'> = {
-  not_permitted: 'lock', switch_off: 'power', module_off: 'layers', no_data: 'minus', source_off: 'power', short_history: 'minus',
+  not_permitted: 'lock', switch_off: 'power', module_off: 'layers', no_data: 'minus', no_night: 'minus', source_off: 'power', short_history: 'minus',
 };
 
 interface Figure {
@@ -124,10 +124,13 @@ export function reportFigures(model: ReportModel, lang: IxLang = model.lang): Fi
     const t = d.costs.totals[0];
     out.push({ id: 'costs', label: 'fCosts', value: fmtMoney(t.approved_minor, t.currency), note: ix('pendingAmount', { v: fmtMoney(t.pending_minor, t.currency) }, lang), tone: 'muted' });
   }
-  // REPORTS-FLAKES-2641: the recording proof takes a free place, after every other figure
+  // REPORTS-FLAKES-2641: the recording proof takes a free place, after every other figure. PROOF-FIX-2641: "0 gaps" never stands without the
+  // nights that were only partly checked or not known
   if (out.length < 4 && d.recording) {
     const t = d.recording.totals;
-    out.push({ id: 'recording', label: 'fRecording', value: fmtNum(t.gaps), note: `${ix('recCameras', undefined, lang)} ${fmtNum(t.cameras)}`, tone: t.gaps ? 'up' : 'muted' });
+    const note = [`${ix('recCameras', undefined, lang)} ${fmtNum(t.cameras)}`, t.events_days ? ix('recWeakerN', { n: t.events_days }, lang) : '',
+      t.unknown_days ? ix('recUnknownN', { n: t.unknown_days }, lang) : ''].filter(Boolean).join(' · ');
+    out.push({ id: 'recording', label: 'fRecording', value: fmtNum(t.gaps), note, tone: t.gaps ? 'up' : 'muted' });
   }
   return out.slice(0, 4);
 }

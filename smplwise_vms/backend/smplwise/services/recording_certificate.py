@@ -12,6 +12,13 @@ HONEST COUNTING (AGENTS: partial coverage is not empty coverage)
 - A day is FINE only when that night was checked, found no gap and the recorder kept the target. A night that was not checked (the check did
   not run, the camera was not on the list) is "not checked"; a night the recorder answered in part or not at all is "unknown". Neither is
   ever counted as fine: the percentage is fine days / days in service, and the document prints both other counts.
+- A night that had only the weaker check of an events camera ("was anything recorded at all") and may hide a gap within the day is never
+  FINE (PROOF-FIX-2641): it has a mark of its own (W, "partly checked"; `days_weaker` / `weaker_days`), outside the fine days, the
+  percentage and "clean". A month with nothing worse than such nights has a neutral tone, neither green nor an alarm (the engine's
+  `result_of`), and the headline does not say "0 gaps". `days_events` / `events_days` count every weaker night, also one below the target
+  (marked B). The building report has the same rule (recording_proof.month_summary). A certificate of 2.64.0 counted these nights as fine:
+  it still verifies, its signed numbers stay, and it is shown and printed as "partly checked" too.
+- A night while the recorder was still filling did not keep the target: it counts as below (`days_filling` / `filling_days` say how many).
 - Days in service: from the first day of the month, or the day the camera was added (its `created_at`, or its first checked night if that
   is earlier) - a camera added on the 17th is judged on 17..31, the days before are "not in service" and in no total. A camera that left
   the check during the month (removed, switched off, on a removed recorder, or excluded from the check) counts until its last checked
@@ -98,9 +105,11 @@ RENDER_WAIT_S = 15.0           # a download waits this long for the one render s
 RENDER_WAIT_MAIL_S = 120.0     # the monthly mail's pull waits longer (it runs in the background)
 FAILED_RENDER_S = 300.0        # a failed render is remembered this long per certificate and language: no click starts another child
 SITE_NAMES_MAX = 3
-# day marks of the strip, one per day of the period: O fine, G gap, B below the target, X gap and below, U unknown (checked, the recorder
-# answered in part or not at all), N not checked, - not in service
-MARKS = "OGBXUN-"
+# day marks of the strip, one per day of the period: O fine, W partly checked (the target was kept, but only a whole day without recording was
+# checked, not gaps within the day: PROOF-FIX-2641; a certificate of 2.64.0 has "O" there), G gap, B below the target, X gap and below,
+# U unknown (checked, the recorder answered in part or not at all), N not checked, - not in service
+MARKS = "OWGBXUN-"
+CHECKED_MARKS = "OWGBXU"
 
 _PASS = Every(AUTO_EVERY_S)
 _MANUAL: dict[str, float] = {"at": 0.0}
@@ -212,7 +221,7 @@ def _pct(part: int, whole: int) -> str:
 def _day_mark(row: dict[str, Any] | None) -> str:
     if row is None:
         return "N"
-    gap, below = row["gap_state"] == "gap", row["retention_state"] == "below"
+    gap, below = row["gap_state"] == "gap", row["retention_state"] in rp.NOT_KEPT
     if gap and below:
         return "X"
     if gap:
@@ -220,7 +229,7 @@ def _day_mark(row: dict[str, Any] | None) -> str:
     if below:
         return "B"
     if row["gap_state"] == "ok" and row["retention_state"] == "ok":
-        return "O"
+        return "W" if rp.weaker_check(row) else "O"
     return "U"
 
 
@@ -349,9 +358,11 @@ def build_model(conn: sqlite3.Connection, month: str, now: dt.datetime | None = 
             "excluded_now": cid in excluded, "left": status != "active" and end < last, "in_service_from": start.isoformat(),
             "in_service_to": end.isoformat(),
             "expect": "mixed" if len(expects) > 1 else (expects.pop() if expects else "unknown"),
-            "days_in_service": in_service, "days_checked": sum(m in "OGBXU" for m in strip), "days_ok": ok,
+            "days_in_service": in_service, "days_checked": sum(m in CHECKED_MARKS for m in strip), "days_ok": ok,
+            "days_weaker": strip.count("W"),
             "days_no_gap": sum(1 for r in rws if r["gap_state"] == "ok"), "days_gap": sum(1 for r in rws if r["gap_state"] == "gap"),
-            "days_target_met": sum(1 for r in rws if r["retention_state"] == "ok"), "days_below": sum(1 for r in rws if r["retention_state"] == "below"),
+            "days_target_met": sum(1 for r in rws if r["retention_state"] == "ok"), "days_below": sum(1 for r in rws if r["retention_state"] in rp.NOT_KEPT),
+            "days_events": sum(1 for r in rws if rp.weaker_check(r)), "days_filling": sum(1 for r in rws if r["retention_state"] == rp.FILLING),
             "days_unknown": strip.count("U"), "days_not_checked": strip.count("N"),
             "recorded_s": int(sum(r["recorded_s"] or 0 for r in rws)), "gap_s": int(sum(g["s"] for g in gaps)), "gaps_count": len(gaps),
             "gaps_capped": any(len(r["gaps"]) >= rp.GAPS_KEEP for r in rws), "longest_gap_s": max((g["s"] for g in gaps), default=0),
@@ -367,10 +378,11 @@ def build_model(conn: sqlite3.Connection, month: str, now: dt.datetime | None = 
     recorders: dict[str, dict[str, Any]] = {}
     for c in cams:
         r = recorders.setdefault(c["recorder_id"], {"id": c["recorder_id"], "name": c["recorder"], "cameras": 0, "camera_days": 0, "ok_days": 0,
-                                                    "gaps": 0, "gap_s": 0, "below_days": 0, "not_checked_days": 0, "unknown_days": 0})
+                                                    "weaker_days": 0, "gaps": 0, "gap_s": 0, "below_days": 0, "not_checked_days": 0, "unknown_days": 0})
         r["cameras"] += 1
         r["camera_days"] += c["days_in_service"]
         r["ok_days"] += c["days_ok"]
+        r["weaker_days"] += c["days_weaker"]
         r["gaps"] += c["gaps_count"]
         r["gap_s"] += c["gap_s"]
         r["below_days"] += c["days_below"]
@@ -387,10 +399,12 @@ def build_model(conn: sqlite3.Connection, month: str, now: dt.datetime | None = 
         "ok_days": ok_days, "ok_pct": _pct(ok_days, camera_days), "gaps": sum(c["gaps_count"] for c in cams), "gap_s": sum(c["gap_s"] for c in cams),
         "gap_days": sum(c["days_gap"] for c in cams), "below_days": sum(c["days_below"] for c in cams),
         "target_met_days": sum(c["days_target_met"] for c in cams), "unknown_days": sum(c["days_unknown"] for c in cams),
+        "events_days": sum(c["days_events"] for c in cams), "filling_days": sum(c["days_filling"] for c in cams),
+        "weaker_days": sum(c["days_weaker"] for c in cams),
         "not_checked_days": sum(c["days_not_checked"] for c in cams), "cameras_all_ok": sum(1 for c in cams if c["days_ok"] == c["days_in_service"]),
         "cameras_with_gaps": sum(1 for c in cams if c["gaps_count"]), "cameras_below": sum(1 for c in cams if c["days_below"]),
         "cameras_left": len(left), "target_min": targets[0], "target_max": targets[-1],
-        # every camera, every day: never while a camera left the check during the period (review 13.12 M1)
+        # every camera, every day, fully checked ("O" only): never while a camera left the check during the period (review 13.12 M1)
         "clean": bool(cams) and camera_days > 0 and ok_days == camera_days and not left,
     }
     return {
@@ -584,21 +598,28 @@ def _signature(row: dict[str, Any]) -> dict[str, Any]:
     return sig if isinstance(sig, dict) else {}
 
 
-def _totals_of(fields: dict[str, str]) -> dict[str, Any]:
-    """The list totals from the signed statement (`integrity` checked it)."""
+def _totals_of(fields: dict[str, str], model: dict[str, Any] | None) -> dict[str, Any]:
+    """The list totals from the signed statement (`integrity` checked it) and, for what the statement does not hold (the partly checked
+    nights), from the model its hash covers. `result` is the one word the screen colours by (the engine's `result_of`, the PDF's rule): a
+    certificate of 2.64.0 that counted such nights as fine keeps its signed numbers and is not `clean`."""
+    from .recording_certificate_engine import events_days, result_of
+
     n = {k: int(fields[k]) for k in STATEMENT_INTS}
+    doc = model or {}
+    weaker = int((doc.get("totals") or {}).get("weaker_days") or 0)
+    result = result_of({**doc, "totals": {**(doc.get("totals") or {}), **n}})
     return {"cameras": n["cameras"], "camera_days": n["camera_days"], "ok_days": n["ok_days"], "ok_pct": fields["ok_pct"], "gaps": n["gaps"],
             "gap_s": n["gap_s"], "below_days": n["below_days"], "unknown_days": n["unknown_days"], "not_checked_days": n["not_checked_days"],
-            "clean": n["cameras"] > 0 and n["camera_days"] > 0 and n["ok_days"] == n["camera_days"] and n["cameras_left"] == 0}
+            "clean": result == "clean", "result": result, "weaker_days": weaker, "events_days": events_days(doc)}
 
 
 def _entry(row: sqlite3.Row | dict[str, Any], newest: dict[str, str] | None, integ: dict[str, Any]) -> dict[str, Any]:
-    """A list entry (no model): month, period, who / when, the code, whether it passed `integrity` and, only then, the signed totals."""
+    """A list entry (without its model): month, period, who / when, the code, whether it passed `integrity` and, only then, the signed totals."""
     r = dict(row)
     return {"id": r["id"], "month": r["month"], "first_day": r["first_day"], "last_day": r["last_day"], "complete": bool(r["complete"]),
             "trigger": r["trigger"], "issued_at": r["issued_at"], "issued_by": r.get("issued_by_name") or None, "code": code_text(str(r["code"])),
             "kid": str(r["kid"]), "newest": newest is None or newest.get(r["month"]) == r["id"], "valid": bool(integ["ok"]),
-            "problem": integ["reason"], "totals": _totals_of(integ["fields"]) if integ["ok"] else None}
+            "problem": integ["reason"], "totals": _totals_of(integ["fields"], _parsed_model(r)) if integ["ok"] else None}
 
 
 # the totals column (a convenience copy written at issue; never read back as evidence - `_totals_of` reads the signed statement)
@@ -620,7 +641,7 @@ _SELECT = ("SELECT c.id, c.month, c.first_day, c.last_day, c.complete, c.trigger
 
 
 def list_entries(conn: sqlite3.Connection, ring: dict[str, Any] | None, limit: int = LIST_MAX) -> list[dict[str, Any]]:
-    """The history, newest month first; every entry through `integrity` (no model is parsed: its hash is compared as stored)."""
+    """The history, newest month first; every entry through `integrity` (the model's hash is compared as stored; parsed only for the totals)."""
     newest = _newest_by_month(conn)
     try:
         rows = conn.execute(f"{_SELECT} ORDER BY c.month DESC, c.issued_at DESC, c.id DESC LIMIT ?", (limit,)).fetchall()

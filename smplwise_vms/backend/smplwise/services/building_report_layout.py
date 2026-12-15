@@ -276,7 +276,7 @@ def body_of(s: str, d: dict[str, Any], lang: str) -> str:
                       (L["up_outages"], extra._num(d["outages"])), (L["up_down"], br.dur_text(d["down_min"], lang))])
         recs_down = [r for r in d["recorders"] if r["pct"] < 100]
         if not d["lowest"] and not recs_down:
-            out += f'<p class="lede ok">{E(L["up_all_full"])}</p>'
+            out += f'<p class="lede ok">{E(extra.all_up_text(d, lang))}</p>'
         if d["lowest"]:
             out += f'<h3>{E(L["up_lowest"])}</h3>' + _table(
                 [L["camera"], L["availability"], L["up_outages"], L["up_down"]],

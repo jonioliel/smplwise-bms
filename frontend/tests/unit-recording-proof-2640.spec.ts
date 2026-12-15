@@ -8,7 +8,7 @@ import { daysOf, hoursOf, minutesOf, previousMonth, reasonWord, sortCameras, sta
 const cam = (over: Partial<ProofCamera> = {}): ProofCamera => ({
   id: 'c1', name: 'לובי', recorder_id: 'nvr', state: 'ok', target_days: 14, day: '2026-12-11', expect: 'continuous', gap_state: 'ok', retention_state: 'ok',
   coverage: 'complete', day_s: 86400, recorded_s: 86400, gap_s: 0, longest_gap_s: 0, gaps: [], days_kept: 20.2, days_source: 'oldest_recording', oldest_at: null,
-  error: null, checked_at: '2026-12-12T02:00:15Z', ...over,
+  error: null, weaker: false, checked_at: '2026-12-12T02:00:15Z', ...over,
 });
 
 test('the state words: a gap, nothing recorded, below the target, both, fine', () => {
@@ -48,6 +48,24 @@ test('tones: fine green, a problem orange (a warning, never the error red)', () 
   expect(stateTone(cam({ state: 'warn', gap_state: 'gap' }))).toBe('stale');
 });
 
+test('PROOF-FIX-2641: a recorder still filling has its own word, neutral - neither a warning nor "fine"; with a gap the gap leads', () => {
+  const young = cam({ state: 'filling', retention_state: 'filling', days_kept: 5 });
+  expect(stateWord(young)).toBe('stateFilling');
+  expect(stateTone(young)).toBe('neutral');
+  expect(reasonWord(young)).toBeNull();
+  expect(stateWord(cam({ state: 'warn', gap_state: 'gap', retention_state: 'filling', recorded_s: 75600 }))).toBe('stateGap');
+  expect(stateWord(cam({ state: 'unknown', gap_state: 'unknown', retention_state: 'filling', coverage: 'partial' }))).toBe('stateUnknown');
+});
+
+test('PROOF-FIX-2641: a partly checked night has its own word, neutral - never "fine"; a problem, unknown and filling lead', () => {
+  const part = cam({ state: 'weaker', expect: 'events', weaker: true });
+  expect(stateWord(part)).toBe('stateWeaker');
+  expect(stateTone(part)).toBe('neutral');
+  expect(reasonWord(part)).toBeNull();
+  expect(stateWord(cam({ state: 'warn', retention_state: 'below', weaker: true }))).toBe('stateBelow');
+  expect(stateWord(cam({ state: 'filling', retention_state: 'filling', weaker: true }))).toBe('stateFilling');
+});
+
 test('numbers: hours and days with one decimal, unknown as a dash, minutes whole', () => {
   expect(hoursOf(86400)).toBe('24');
   expect(hoursOf(75600 + 1800)).toBe('21.5');
@@ -60,7 +78,7 @@ test('numbers: hours and days with one decimal, unknown as a dash, minutes whole
   expect(minutesOf(null)).toBe(0);
 });
 
-test('the list order: problems first, then unknown, fine, excluded, off; by name within each', () => {
+test('the list order: problems first, then unknown, still filling, partly checked, fine, excluded, off; by name within each', () => {
   const list = [
     cam({ id: 'a', name: 'ב', state: 'ok' }),
     cam({ id: 'b', name: 'א', state: 'off' }),
@@ -68,8 +86,10 @@ test('the list order: problems first, then unknown, fine, excluded, off; by name
     cam({ id: 'd', name: 'א', state: 'ok' }),
     cam({ id: 'e', name: 'ד', state: 'unknown' }),
     cam({ id: 'f', name: 'ה', state: 'excluded' }),
+    cam({ id: 'g', name: 'ת', state: 'filling' }),
+    cam({ id: 'h', name: 'א', state: 'weaker' }),
   ];
-  expect(sortCameras(list).map((c) => c.id)).toEqual(['c', 'e', 'd', 'a', 'f', 'b']);
+  expect(sortCameras(list).map((c) => c.id)).toEqual(['c', 'e', 'g', 'h', 'd', 'a', 'f', 'b']);
   expect(list[0].id).toBe('a'); // the input is not changed
 });
 
