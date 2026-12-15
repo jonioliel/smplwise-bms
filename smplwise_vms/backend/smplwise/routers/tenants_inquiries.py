@@ -9,7 +9,7 @@
 * GET  /tenants/inquiries/{id}/photos/{photo}   - a photo of the conversation (image/jpeg)
 * GET/POST /tenants/inquiry-replies, PATCH/DELETE /tenants/inquiry-replies/{id} - the installation's canned replies
 
-All answer the module's uniform 404 while Tenant Relations is off (CORE's router dependency). An inquiry the caller may not see - no
+All answer the module's uniform 404 while Tenant Relations is off, before the body is read (CORE's `ModuleFirstRoute`). An inquiry the caller may not see - no
 `tenants.inbox` (management) / `tenants.inbox.committee` (committee) on its building - answers the same 404 as an unknown id. The
 ticket route also answers 404 while the tickets module is off (the action does not exist); `tickets.create` is checked, and audited,
 by the tickets module itself. Every write is optimistic (`revision`, 409 on a stale one)."""
@@ -31,9 +31,9 @@ from ..services.tenants.access import Viewer
 from ..wire import tenants_inquiries as W
 from ..wire import wire
 from ._common import rid as _rid
-from .tenants import module_gate
+from .tenants import ModuleFirstRoute
 
-router = APIRouter(dependencies=[Depends(module_gate)])
+router = APIRouter(route_class=ModuleFirstRoute)  # the module's uniform 404 before the body is read (CORE)
 
 
 def _refusal(e: inq.InboxError) -> ApiError:

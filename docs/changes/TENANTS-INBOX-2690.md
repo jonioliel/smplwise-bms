@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Branch | `pilot/TENANTS-INBOX-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550; `pilot/TENANTS-CORE-2690` (6cabcee3a) and `pilot/TENANTS-PAGE-2690` (ceb64fce1, the section registry of the residents' page) are merged in |
+| Branch | `pilot/TENANTS-INBOX-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550; `pilot/TENANTS-CORE-2690` (6cabcee3a, then its review fixes 7b4c301a3) and `pilot/TENANTS-PAGE-2690` (ceb64fce1 with the section registry of the residents' page, then d9aa345f0) are merged in |
 | Design | `docs/changes/CR-TENANTS-2690.md` (sections 5.4, 7, 8.1, 8.2, 13 "Inquiries") and `docs/security/TENANTS_RESIDENT_GATE.md` (T8, T10, T17, T18, T20) |
 | Status | **Built: server, the operator inbox tab and the residents' tab.** See "Tests" for what ran on the PC and what is NOT_RUN |
 | Next step | 1. the gate row fixes the feature naming of plug-in routers (merge note 1) - until then the residents' tab is hidden on a real gate; 2. the page row lets a section keep its own request id (merge note 2) - until then an offline item that lost its answer can be sent twice; 3. the browser lanes on the test server; 4. the migration renumbers with the train |
@@ -40,8 +40,9 @@
   ids and closed words only, server texts `tenants_inbox.*` (he/en), and the thin hook `register_reply_listener` for row MSG.
 * `routers/tenants_inquiries.py` + `wire/tenants_inquiries.py`: `GET /tenants/inquiries`, `GET /tenants/inquiries/{id}`,
   `POST .../{id}/reply`, `POST .../{id}/close`, `POST .../{id}/ticket`, `GET .../{id}/photos/{photo_id}` (image/jpeg, nosniff, no
-  store), `GET/POST /tenants/inquiry-replies`, `PATCH/DELETE /tenants/inquiry-replies/{id}`; all under CORE's module dependency
-  (uniform 404 while Tenant Relations is off); every write optimistic (`revision`, 409 on a stale one).
+  store), `GET/POST /tenants/inquiry-replies`, `PATCH/DELETE /tenants/inquiry-replies/{id}`; the router uses CORE's `ModuleFirstRoute`
+  (the uniform 404 while Tenant Relations is off, before the body is read); every write optimistic (`revision`, 409 on a stale one).
+  The GET handlers that write a side row (opening a new inquiry, an audited refusal) hold a read connection, never the write one.
 
 ### Frontend (`frontend/src`)
 
@@ -87,7 +88,9 @@
    yet (the gate routes exist and are tested); an `upload(path, file, fields)` / `blob(path)` door would close that.
 3. **Cross-row edit for the security review:** `tests/test_tenants_gate_attacks_2690.py` `test_gate_modules_import_allow_list` allows
    two more modules for `gate_*.py`: `services.tickets.image_intake` and `services.tickets.public_multipart` - the public listener's
-   hostile-upload pair, needed for the resident's photo (T20). No ticket creation is reachable from the gate.
+   hostile-upload pair, needed for the resident's photo (T20). The gate modules import them as modules (`import
+   smplwise.services.tickets.image_intake as image_intake`), so the test sees exactly these names. No ticket creation is reachable
+   from the gate.
 4. The page's node unit run imports the sections, so a section cannot import its own `.css` file; the residents' tab uses the page's
    classes (`device`, `card`, `tag`, `seg`, `field`, `btn`). A section stylesheet needs a door in the page's entry.
 5. **Expected reds of other rows' pins** (they assert "nothing plugged in yet"): CORE `test_the_registries_exist_and_are_empty`
