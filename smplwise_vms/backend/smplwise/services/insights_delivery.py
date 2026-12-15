@@ -1118,28 +1118,32 @@ def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetim
 
 def _deliver_viewing(db: Database, row: dict[str, Any], reader: str, ts: float, now: dt.datetime, out: dict[str, int], budget: _Budget | None) -> None:
     """SHIFT-AUTO-2670: one reader's camera viewing report. His right to open it is asked here, for this mail, whatever the list says; the report
-    is built with his own reach. One per pass (its PDF is the pass's heavy step)."""
+    is built with his own reach. One per pass (its PDF is the pass's heavy step). A row that cannot go (no right, no mail, no address) is
+    settled at once, like the building report's: only a report that would really be built waits for the next pass."""
     from . import building_report as rep
     from . import notify_email as ne
     from .notify_visibility import principal_of
 
-    if budget is not None and budget.heavy:
-        _release(db, row)
-        out["deferred"] = out.get("deferred", 0) + 1
-        return
     model: dict[str, Any] | None = None
     site = ""
+    deferred = False
     with db.connection(mode="read", label="insights.delivery.viewing") as conn:
         who = principal_of(conn, reader)
         allowed = who is not None and vd.may_read(conn, who)
         cfg, target = ne.load_config(conn), own_address(conn, reader)
         lacking = "viewing_not_permitted" if not allowed else "email_not_configured" if cfg is None else "no_address" if target is None else None
-        if lacking is None:
+        if lacking is None and budget is not None and budget.heavy:
+            deferred = True  # this pass already made its one heavy step: the report is built by the next pass
+        elif lacking is None:
             try:
                 model = vd.build_model(conn, who, row["month"], row["lang"], ts)
                 site = (rep.site_of(conn).get("name") or "").strip()
             except vd.TooLarge:
                 lacking = "viewing_too_large"
+    if deferred:
+        _release(db, row)
+        out["deferred"] = out.get("deferred", 0) + 1
+        return
     if lacking is not None or model is None or cfg is None or target is None:
         status = "failed" if lacking == "viewing_too_large" else "skipped"
         _finish(db, row["id"], status, lacking or "viewing_not_permitted", ts)
