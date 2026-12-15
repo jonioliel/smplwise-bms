@@ -96,6 +96,10 @@ test('health: a camera with no picture is down, a disabled one is off, hours lef
   expect(cameraHealthText(cam({ state: 'off', fps: null }))).toBe('המצלמה כבויה');
   expect(hoursLeftText({ hours_left: 70 })).toBe('3 ימים');
   expect(hoursLeftText({ hours_left: 30 })).toBe('30 שעות');
+  // TEXTS-FLAKES-2660: the count of one and the Hebrew dual
+  expect(hoursLeftText({ hours_left: 50 })).toBe('יומיים');
+  expect(hoursLeftText({ hours_left: 1.2 })).toBe('שעה אחת');
+  expect(hoursLeftText({ hours_left: 2 })).toBe('שעתיים');
   expect(hoursLeftText({ hours_left: null })).toBeNull();
   expect(hoursLeftText(null)).toBeNull();
   expect([1, 10, 100].map((h) => hoursLeftState({ hours_left: h }))).toEqual(['error', 'warn', 'ok']);

@@ -292,7 +292,7 @@ export function cameraHealthText(c: FrigateHealthCamera): string {
 export function hoursLeftText(s: FrigateHealth['storage']): string | null {
   if (!s || s.hours_left == null) return null;
   const hrs = s.hours_left;
-  return hrs >= 48 ? `${Math.round(hrs / 24)} ${he.frigate.summary.days}` : `${Math.round(hrs)} ${he.frigate.health.hours}`;
+  return hrs >= 48 ? counted(Math.round(hrs / 24), he.frigate.summary.days) : counted(Math.round(hrs), he.frigate.health.hours);
 }
 
 /** Softer Arx threshold on the hours of recording left (the study: Frigate's own emergency cleanup is near 1 h). */
