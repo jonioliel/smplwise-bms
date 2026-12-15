@@ -178,14 +178,19 @@ Safari).
 $env:JAVA_HOME = "$env:LOCALAPPDATA\Programs\Temurin\jdk-17.0.20.1+1"
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-.\gradlew.bat --no-daemon testDebugUnitTest assembleRelease
+.\gradlew.bat --no-daemon testOperatorDebugUnitTest assembleOperatorRelease
 ```
+
+מאז שורת אפליקציית הדיירים (TENANTS-ANDROID-2690) הפרויקט בונה שתי אפליקציות: `operator` (האפליקציה הזו, בלי שינוי)
+ו-`resident` (אפליקציית הדיירים, `docs/changes/TENANTS-ANDROID-2690.md`). לכן שמות המשימות כוללים את המילה Operator,
+והקובץ החתום נמצא ב-`app\build\outputs\apk\operator\release\app-operator-release.apk`. מפתח המפעיל לעולם לא חותם על
+אפליקציית הדיירים - לכל אפליקציה מפתח משלה.
 
 - **חתימה:** מפתח החתימה של המוצר נוצר פעם אחת ונשמר מחוץ למאגר (מנהל סיסמאות + גיבוי לא מקוון). הבנייה מקבלת אותו
   מהקובץ `mobile/android-shell/keystore.properties` (לא נכנס ל-Git) או ממשתני הסביבה `ARX_KEYSTORE_FILE`,
   `ARX_KEYSTORE_PASSWORD`, `ARX_KEY_ALIAS`. בלי מפתח נבנה APK לא חתום, ש-Android לא יתקין. אובדן המפתח = אי אפשר
   לעדכן התקנות קיימות; מפתח חדש = כל לקוח מסיר ומתקין מחדש (כך קרה במעבר מ-2.0.x ל-2.1.1, סעיף 2א).
-- **בדיקת APK:** `apksigner verify --print-certs app\build\outputs\apk\release\app-release.apk` (מתוך
+- **בדיקת APK:** `apksigner verify --print-certs app\build\outputs\apk\operator\release\app-operator-release.apk` (מתוך
   `build-tools\35.0.0` של ה-SDK).
 - **אין שום הגדרה בשרת** בשביל האפליקציה הזו - לא טביעת אצבע ולא מסלול Cloudflare נוסף (החריג היחיד: מפתחות גישה מתוך
   האפליקציה, סעיף 2ב). מספיק שהגישה מרחוק

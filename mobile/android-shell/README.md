@@ -7,6 +7,15 @@ which opens the site in Chrome and shows Chrome's toolbar whenever a site's asse
 
 Operator and customer guide in Hebrew: `docs/operations/ARX_ANDROID_SHELL_HE.md`.
 
+**Two apps, one project (TENANTS-ANDROID-2690).** The Gradle project has two product flavors (dimension `audience`):
+`operator` is this app, unchanged (code and resources in `app/src/operator`, tests in `app/src/testOperator`), and
+`resident` is the residents' app of Tenant Relations (`com.smplwise.resident`, `app/src/resident`, tests in
+`app/src/testResident`): its own name, icon and signing key, one site from the download page's hand-off, no server list,
+no operator code. `app/src/main` keeps only what both share: the pure policies (`ServerUrls`, `ShellPolicies`,
+`WebPolicy`), the network security and backup configuration, and a manifest without activities. The residents' app is
+described in "The residents' app" at the end of this file; the owner's steps (key, release, fingerprint) are in Hebrew in
+`docs/operations/RESIDENT_APP_HE.md`, the phone check in `docs/changes/TENANTS-ANDROID-2690.md`.
+
 | | |
 |---|---|
 | Package id | `com.smplwise.arx.app` (not the TWA's, so both install side by side during the trial) |
@@ -264,9 +273,12 @@ Workstation prerequisites are the TWA branch's (JDK 17 Temurin, Android command-
 $env:JAVA_HOME = "$env:LOCALAPPDATA\Programs\Temurin\jdk-17.0.20.1+1"
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-.\gradlew.bat --no-daemon testDebugUnitTest   # JVM unit tests
-.\gradlew.bat --no-daemon assembleDebug       # app\build\outputs\apk\debug\app-debug.apk (SDK debug key)
-.\gradlew.bat --no-daemon assembleRelease     # app\build\outputs\apk\release\app-release.apk (signed when configured)
+.\gradlew.bat --no-daemon testOperatorDebugUnitTest   # JVM unit tests of the operator app
+.\gradlew.bat --no-daemon assembleOperatorDebug       # app\build\outputs\apk\operator\debug\app-operator-debug.apk (SDK debug key)
+.\gradlew.bat --no-daemon assembleOperatorRelease     # app\build\outputs\apk\operator\release\app-operator-release.apk (signed when configured)
+.\gradlew.bat --no-daemon testResidentDebugUnitTest   # JVM unit tests of the residents' app
+.\gradlew.bat --no-daemon assembleResidentDebug       # app\build\outputs\apk\resident\debug\app-resident-debug.apk (SDK debug key)
+.\gradlew.bat --no-daemon assembleResidentRelease     # stops without the owner's residents' key (see the last section)
 ```
 
 `gradle.properties` keeps Gradle modest (no daemon, 2 workers, 1.5 GB heap): the workstation also runs the backend,
@@ -287,7 +299,7 @@ for a smoke test against the local development backend: `adb reverse tcp:8099 tc
 
 Point the build at a keystore with `mobile/android-shell/keystore.properties` (gitignored; `storeFile`, `storePassword`,
 `keyAlias`, `keyPassword`) or the environment variables `ARX_KEYSTORE_FILE`, `ARX_KEYSTORE_PASSWORD`, `ARX_KEY_ALIAS`,
-`ARX_KEY_PASSWORD`. Without either, `assembleRelease` builds an unsigned APK that Android will not install. Keystores,
+`ARX_KEY_PASSWORD`. Without either, `assembleOperatorRelease` builds an unsigned APK that Android will not install. Keystores,
 their passwords, APKs and build directories are never committed (`.gitignore`). The product key is created once and kept
 offline (the TWA README, "Signing", applies unchanged); this app needs **no fingerprint on the server** - there are no
 Digital Asset Links.
@@ -300,12 +312,12 @@ needed, and v3 adds nothing until a key rotation: a rotation is signed with v3 a
 Check a built APK:
 
 ```
-& "$env:ANDROID_HOME\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs app\build\outputs\apk\release\app-release.apk
+& "$env:ANDROID_HOME\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs app\build\outputs\apk\operator\release\app-operator-release.apk
 ```
 
 ## Tests
 
-`app/src/test/` (plain JVM, `testDebugUnitTest`): `ServerUrlsTest` (the normaliser, http upgrade, candidates, link
+`app/src/testOperator/` (plain JVM, `testOperatorDebugUnitTest`): `ServerUrlsTest` (the normaliser, http upgrade, candidates, link
 matching, the TWA review's M1/M2/L4 cases), `WebPolicyTest` (navigation scope, schemes, subframes, the bridge's origin
 check, the permission policy), `DeepLinksTest` (`arx://` parsing and routing), `ShellPoliciesTest` (app-lock timing,
 insets, bar colours, error mapping, file types and names, the injected script, the lock-delay rule, what deleting a server
@@ -347,3 +359,42 @@ branch's names), `frontend/src/arx/boot.ts`, `frontend/src/arx/arx-login.ts` ("�
 (הגדרות › גישה מרחוק: an "אפליקציית Android" card with "החלף שרת"), `frontend/src/pwa/register.ts` (no install banner or
 iOS hint inside the app), `frontend/src/pwa/push.ts` and `frontend/src/pwa/notifications-settings.ts` (the app's "no
 push here" explanation), `frontend/tests/unit-android-app.spec.ts`.
+
+## The residents' app (flavor `resident`, TENANTS-ANDROID-2690)
+
+The app a resident installs from the download page of his building (docs/changes/CR-TENANTS-2690.md 10.2-10.5;
+docs/security/TENANTS_RESIDENT_GATE.md section 9). Change note: `docs/changes/TENANTS-ANDROID-2690.md`.
+
+| | |
+|---|---|
+| Application id | `com.smplwise.resident` (`services/tenants/app_release.APPLICATION_ID`; never changes once phones have it) |
+| Name / icon | neutral "הבניין שלי" / "My Building" (resources), or `-PresidentAppName=...`; its own green building icon |
+| Version | `residentVersionCode` / `residentVersionName` in `gradle.properties` (1 / 1.0.0) |
+| Screen | `ResidentActivity`: one WebView on `https://<site>/<gate prefix>/` |
+| Signing | the owner's own key, from `RESIDENT_KEYSTORE_FILE`, `RESIDENT_KEYSTORE_PASSWORD`, `RESIDENT_KEY_ALIAS`, `RESIDENT_KEY_PASSWORD` only |
+
+- **One site.** The site comes only from the download page's hand-off
+  (`intent://open#Intent;scheme=smplwise-resident;package=com.smplwise.resident;S.site=...;S.building=...;end`) and is
+  kept. A hand-off to another site asks first and then drops everything of the old one. The WebView shows only the gate's
+  path on that origin; every request of the page anywhere else gets an empty 403 (service workers included); another
+  https page, mailto: and tel: go to the phone's apps on a tap; nothing else opens (`ResidentOrigin`).
+- **The page's bridge.** No `addJavascriptInterface`: a document-start script, injected only into the gate's origin and
+  only into the top frame of the gate's path, defines the frozen `window.ArxResidentApp` of
+  `frontend/src/resident/bridge.ts`. Its synchronous calls come back through the WebView's prompt channel, tagged with a
+  random per-WebView token; the app accepts only the closed method list with well-formed arguments (`BridgeProtocol`).
+- **The device credential.** The app pairs and exchanges itself (`ResidentBridge`): the device key is a non-exportable
+  P-256 key in the Android Keystore (StrongBox when present) that signs every exchange; the rotated credential is sealed
+  with an AES-256-GCM Keystore key (`CredentialVault`); app data is excluded from backups. The page gets only the
+  short session.
+- **Self-update.** After each exchange the app asks `GET /api/app/update` and keeps the offer for the page's
+  `update()`; it reports its version once per run (`POST /api/app/seen`). `installUpdate()` downloads the package from the
+  same gate only, and hands it to the system installer only when size, SHA-256, application id, version code (the offered
+  one, higher than the installed one) and the signing certificate all match (`UpdateCheck`, `Updater`). The resident
+  confirms every install; there are no silent updates.
+- **Release key.** `assembleResidentRelease` stops at `checkResidentReleaseKey` without the RESIDENT_* variables, and
+  also refuses the SDK debug key and the operator app's key; it prints the certificate's SHA-256, which the server pins
+  (`services/tenants/app_release.RESIDENT_CERT_SHA256`): without that pin the site offers no package at all. The key is
+  created once by the owner and kept offline, never in the repository.
+- **Experiment.** `tools/signing_block_hint.py` puts a site/building hint into the APK Signing Block of a copy of the
+  package; the result is recorded in the change note. The app does not depend on it.
+
