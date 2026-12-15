@@ -452,6 +452,26 @@ PERMISSION_LABELS: dict[str, str] = {
     "calendar.guests": "יומנים: צפייה בפרטי אורחים (שם וטלפון)",
     "calendar.configure": "יומנים: הגדרות המודול",
     "calendar.connect": "יומנים: חיבור יומנים חיצוניים ופידים",
+    # TENANTS-CORE-2690 (CR-TENANTS-2690 section 7.1; module OFF by default): every permission is evaluated on the BUILDING. No existing role
+    # holds one; the built-in roles tenants_manager / tenants_committee / tenants_treasurer and system_admin do (roles.json). The committee
+    # visibility settings are a second condition on top of the permission (services/tenants/access.py). Sensitive: phones, file, export,
+    # reveal, urgent, receipts, payments.manage, configure.
+    "tenants.view": "קשרי דיירים: צפייה בדירות ובכרטיסי הדיירים (בלי מספרי טלפון)",
+    "tenants.manage": "קשרי דיירים: ניהול כרטיסי דיירים, ייבוא, שליחת קישור לאפליקציה וניתוק טלפונים",
+    "tenants.structure": "קשרי דיירים: עריכת מבנה הדירות (אשף, קומות, איחוד והסרה)",
+    "tenants.phones": "קשרי דיירים: צפייה במספרי הטלפון של הדיירים (כל חשיפה נרשמת)",
+    "tenants.file": "קשרי דיירים: תיק דייר ותיק דירה מלאים",
+    "tenants.file.export": "קשרי דיירים: ייצוא תיק או יומן פעילות (נרשם)",
+    "tenants.reveal": "קשרי דיירים: הצגת ערך מוסתר בתיק (נרשמת)",
+    "tenants.messages.send": "קשרי דיירים: כתיבה ושליחה של הודעות לדיירים",
+    "tenants.messages.urgent": "קשרי דיירים: סימון הודעה כדחופה (וואטסאפ לכולם)",
+    "tenants.receipts": "קשרי דיירים: מי קרא הודעה, לפי שם",
+    "tenants.inbox": "קשרי דיירים: פניות לחברת הניהול (קריאה ומענה)",
+    "tenants.inbox.committee": "קשרי דיירים: פניות לוועד (קריאה ומענה)",
+    "tenants.payments.view": "קשרי דיירים: צפייה בדרישות תשלום ובמי ששילם",
+    "tenants.payments.manage": "קשרי דיירים: ניהול דרישות תשלום ואישור תשלומים",
+    "tenants.committee": "קשרי דיירים: מסמן חבר ועד (הגדרות הוועד קובעות מה הוא רואה)",
+    "tenants.configure": "קשרי דיירים: הגדרות המודול של חברת הניהול וקישור הבניין",
 }
 
 # I18N-BACKEND-2490: every label is a `Msg` (smplwise/i18n.py; the texts in services/rbac_admin_text.py): its string value is the Hebrew

@@ -1,0 +1,328 @@
+"""TENANTS-CORE-2690: the settings of Tenant Relations (CR-TENANTS-2690 section 6; owner rule D-8: nearly everything is a setting).
+
+* The document `tenants.settings` (JSON in the `settings` table, the pattern of the tickets settings document): `{"revision": n,
+  "values": {key: value}, "buildings": {building id: {key: value}}}`. Keys are dotted (`pairing.phones_per_unit`); a stored value that
+  no longer validates, or a key this version does not know, reads as the default (fail safe; an unknown key is kept as stored).
+* The switches are separate settings rows: `tenants.enabled` (the module, OFF on every installation until an administrator turns it
+  on), `tenants.gate.enabled`, `tenants.gate.prefix`, `tenants.gate.browser`. The `tenants.gate.*` rows describe THIS installation's
+  exposure and are never exported or restored (services/tenants/backup_lists.py); the document and `tenants.enabled` travel.
+* Who changes what: `mgmt` keys need `tenants.configure` (at the installation for the installation value, on the building for its
+  override); `sys` keys and every switch need `system.configure` at the installation. The router decides; this module only knows the
+  owner of each key.
+* Per-building override (owner question 4, recommendation adopted): only the keys marked `per_building`; `effective(conn, key,
+  building)` answers the override when there is one, else the installation value.
+
+Every change is audited by the router with "from -> to" per key. Pending owner confirmation (CR section 18 question 3): X = 4 phone
+numbers per apartment, Y = 2 devices per number, the oldest device released at the limit - all three are settings here."""
+from __future__ import annotations
+
+import copy
+import json
+import re
+import sqlite3
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from ...db import get_setting
+from .model import SITE_KINDS
+
+SETTING_KEY = "tenants.settings"
+SWITCH_KEYS: dict[str, str] = {"enabled": "tenants.enabled", "gate_enabled": "tenants.gate.enabled", "gate_prefix": "tenants.gate.prefix",
+                               "gate_browser": "tenants.gate.browser"}
+SWITCH_DEFAULTS: dict[str, Any] = {"enabled": False, "gate_enabled": False, "gate_prefix": "home", "gate_browser": True}
+GATE_PREFIX_RE = re.compile(r"^[a-z][a-z0-9-]{1,19}$")
+GATE_PREFIX_RESERVED = frozenset({"api", "assets", "static", "b", "t", "r", "ws", "www", "auth", "login"})
+
+
+class SettingsInvalid(ValueError):
+    def __init__(self, key: str, code: str):
+        super().__init__(f"{key}:{code}")
+        self.key = key
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Spec:
+    default: Any
+    kind: str  # int | bool | choice | text
+    who: str  # mgmt | sys
+    per_building: bool = False
+    choices: tuple[str, ...] = ()
+    lo: int | None = None
+    hi: int | None = None
+    zero_ok: bool = False  # an int that also takes 0 (= off / never / none) outside its range
+    max_len: int = 0
+    check: Callable[[Any], Any] | None = field(default=None, compare=False)
+
+    def clean(self, key: str, value: Any) -> Any:
+        if self.kind == "bool":
+            if not isinstance(value, bool):
+                raise SettingsInvalid(key, "boolean")
+            return value
+        if self.kind == "int":
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise SettingsInvalid(key, "integer")
+            if self.zero_ok and value == 0:
+                return 0
+            if (self.lo is not None and value < self.lo) or (self.hi is not None and value > self.hi):
+                raise SettingsInvalid(key, "range")
+            return value
+        if self.kind == "choice":
+            if value not in self.choices:
+                raise SettingsInvalid(key, "choice")
+            return value
+        if self.kind == "text":
+            if not isinstance(value, str):
+                raise SettingsInvalid(key, "type")
+            text = re.sub(r"[\x00-\x1f\x7f‎‏‪-‮]", "", value).strip()
+            if len(text) > self.max_len or "{" in text or "}" in text:
+                raise SettingsInvalid(key, "invalid")
+            return text
+        raise SettingsInvalid(key, "kind")
+
+
+def _int(default: int, lo: int, hi: int, who: str = "mgmt", per_building: bool = False, zero_ok: bool = False) -> Spec:
+    return Spec(default, "int", who, per_building, lo=lo, hi=hi, zero_ok=zero_ok)
+
+
+def _bool(default: bool, who: str = "mgmt", per_building: bool = False) -> Spec:
+    return Spec(default, "bool", who, per_building)
+
+
+def _choice(default: str, choices: tuple[str, ...], who: str = "mgmt", per_building: bool = False) -> Spec:
+    return Spec(default, "choice", who, per_building, choices=choices)
+
+
+SCHEMA: dict[str, Spec] = {
+    # the site kind changes the words (residents / businesses, committee / representatives, "קשרי דיירים" / "פרסום") - CR Q15
+    "site.kind": _choice("residential", SITE_KINDS, "sys", True),
+    # pairing (the gate, row GATE): X phone numbers per apartment (enforced on every card write here), Y devices per number
+    "pairing.phones_per_unit": _int(4, 1, 20, "mgmt", True),
+    "pairing.devices_per_phone": _int(2, 1, 10, "mgmt", True),
+    "pairing.at_limit": _choice("release_oldest", ("release_oldest", "refuse")),
+    "pairing.approval": _bool(False),  # a new device waits for the management when the card already has one
+    "pairing.code_minutes": _int(5, 2, 10, "sys"),
+    "pairing.idle_revoke_days": _int(180, 30, 730, zero_ok=True),  # 0 = never
+    "pairing.browser_idle_days": _int(30, 1, 90, "sys"),
+    "pairing.browser_max_days": _int(90, 7, 365, "sys"),
+    # messages (row MSG; WhatsApp through row WA)
+    "messages.whatsapp": _choice("unpaired_or_urgent", ("unpaired_or_urgent", "always", "never")),
+    "messages.whatsapp_share_pct": _int(50, 10, 80, "sys"),
+    "messages.urgent_by": _choice("management", ("management", "management_and_committee")),
+    "messages.receipts": _choice("names_management", ("names_management", "counts_all", "none")),
+    "messages.confirm_over": _int(1, 1, 10000),
+    # inquiries (row INBOX)
+    "inquiries.address": _choice("committee_and_management", ("committee_and_management", "management", "committee"), "mgmt", True),
+    "inquiries.photo": _bool(True),
+    # payments (row PAY)
+    "payments.enabled": _bool(True, "mgmt", True),
+    "payments.paid_mark": _choice("report_then_approve", ("report_then_approve", "treasurer_only", "report_enough")),
+    "payments.remind_before_days": _int(3, 1, 14, zero_ok=True),  # 0 = no reminder before the due date
+    "payments.remind_on_day": _bool(True),
+    "payments.remind_weekly_after": _bool(True),
+    # what the committee sees beyond its permissions (CR section 7.3: a second condition, never a replacement)
+    "committee.phones": _bool(True, "mgmt", True),  # owner Q10 (not the recommendation): visible to the whole committee
+    "committee.payments": _choice("chair_treasurer", ("chair_treasurer", "committee", "nobody"), "mgmt", True),
+    "committee.file": _choice("basic", ("basic", "with_payments", "full"), "mgmt", True),
+    "committee.messages": _bool(True, "mgmt", True),
+    # who edits the structure (Q25)
+    "structure.editors": _choice("management", ("management", "management_and_chair"), "sys"),
+    # privacy
+    "privacy.phones_masked": _choice("masked", ("masked", "shown")),
+    "privacy.codes": _choice("hidden_reveal", ("hidden_reveal", "never"), "sys"),  # applies from phase 1B
+    "privacy.consent_question": _choice("after_first_sign_in", ("after_first_sign_in", "management_only")),
+    # retention (CR section 5.8): the management sets the values inside floors the system administrator sets
+    "retention.messages_months": _int(12, 1, 120),
+    "retention.inquiries_months": _int(24, 1, 120),
+    "retention.payments_months": _int(24, 1, 120),
+    "retention.activity_months": _int(24, 1, 120),
+    "retention.activity_sensitive_months": _int(36, 1, 120),
+    "retention.link_sends_months": _int(12, 1, 120),
+    "retention.former_resident_days": _int(30, 1, 365),
+    "retention.floor_months": _int(6, 1, 24, "sys"),
+    "retention.floor_days": _int(7, 1, 90, "sys"),
+    # the residents' app (rows LINK / ANDROID): the shown name ('' = the neutral build-time name), the support line, the oldest version
+    "app.name": Spec("", "text", "sys", max_len=40),
+    "app.support_line": Spec("", "text", "sys", max_len=80),
+    "app.min_version": _int(0, 1, 2_000_000_000, "sys", zero_ok=True),  # 0 = none
+    # phase 1B switches, stored now so a building's choice survives the upgrade
+    "phase1b.door": _choice("off", ("off", "chosen", "committee"), "sys", True),
+    "phase1b.guests": _bool(False, "mgmt", True),
+    "phase1b.committee_schedules": _bool(False, "mgmt", True),
+}
+MONTH_KEYS = tuple(k for k in SCHEMA if k.startswith("retention.") and k.endswith("_months") and k != "retention.floor_months")
+
+
+def _stored(conn: sqlite3.Connection) -> dict[str, Any]:
+    raw = get_setting(conn, SETTING_KEY)
+    try:
+        doc = json.loads(raw) if raw else {}
+    except (ValueError, TypeError):
+        doc = {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def _valid(key: str, value: Any) -> tuple[bool, Any]:
+    spec = SCHEMA.get(key)
+    if spec is None:
+        return False, None
+    try:
+        return True, spec.clean(key, value)
+    except SettingsInvalid:
+        return False, None
+
+
+def read(conn: sqlite3.Connection) -> dict[str, Any]:
+    """{"revision", "values" (every key: stored and valid, else the default), "buildings" (valid overrides of per-building keys)}."""
+    stored = _stored(conn)
+    rev = stored.get("revision")
+    values = {k: copy.deepcopy(s.default) for k, s in SCHEMA.items()}
+    for k, v in (stored.get("values") or {}).items() if isinstance(stored.get("values"), dict) else ():
+        ok, clean = _valid(k, v)
+        if ok:
+            values[k] = clean
+    if _cross_problem(values):
+        for k in (*MONTH_KEYS, "retention.former_resident_days", "pairing.browser_idle_days", "pairing.browser_max_days"):
+            values[k] = SCHEMA[k].default  # a stored set that breaks a rule over several keys reads as the defaults (fail safe)
+    buildings: dict[str, dict[str, Any]] = {}
+    for bid, over in (stored.get("buildings") or {}).items() if isinstance(stored.get("buildings"), dict) else ():
+        if not isinstance(over, dict):
+            continue
+        clean_over = {}
+        for k, v in over.items():
+            ok, clean = _valid(k, v)
+            if ok and SCHEMA[k].per_building:
+                clean_over[k] = clean
+        if clean_over:
+            buildings[str(bid)] = clean_over
+    return {"revision": rev if isinstance(rev, int) and not isinstance(rev, bool) and rev >= 0 else 0, "values": values, "buildings": buildings}
+
+
+def switches(conn: sqlite3.Connection) -> dict[str, Any]:
+    out = dict(SWITCH_DEFAULTS)
+    for name, key in SWITCH_KEYS.items():
+        raw = get_setting(conn, key)
+        if raw is None or raw == "":
+            continue
+        if name == "gate_prefix":
+            out[name] = raw if GATE_PREFIX_RE.match(raw) and raw not in GATE_PREFIX_RESERVED else SWITCH_DEFAULTS[name]
+        else:
+            out[name] = raw == "true"
+    return out
+
+
+def module_on(conn: sqlite3.Connection) -> bool:
+    return (get_setting(conn, SWITCH_KEYS["enabled"], "false") or "false") == "true"
+
+
+def effective(conn: sqlite3.Connection, key: str, building_id: str | None = None, *, doc: dict[str, Any] | None = None) -> Any:
+    """The value that applies: the building's override (per-building keys only), else the installation value."""
+    spec = SCHEMA[key]
+    doc = doc or read(conn)
+    if building_id and spec.per_building:
+        over = doc["buildings"].get(building_id) or {}
+        if key in over:
+            return over[key]
+    return doc["values"][key]
+
+
+def _cross_problem(values: dict[str, Any]) -> str | None:
+    if values["pairing.browser_idle_days"] > values["pairing.browser_max_days"]:
+        return "pairing.browser_idle_days:above_max"
+    for k in MONTH_KEYS:
+        if values[k] < values["retention.floor_months"]:
+            return f"{k}:below_floor"
+    if values["retention.former_resident_days"] < values["retention.floor_days"]:
+        return "retention.former_resident_days:below_floor"
+    return None
+
+
+def clean_switch(name: str, value: Any) -> Any:
+    if name not in SWITCH_KEYS:
+        raise SettingsInvalid(f"switch.{name}", "unknown")
+    if name == "gate_prefix":
+        if not isinstance(value, str) or not GATE_PREFIX_RE.match(value) or value in GATE_PREFIX_RESERVED:
+            raise SettingsInvalid("switch.gate_prefix", "invalid")
+        return value
+    if not isinstance(value, bool):
+        raise SettingsInvalid(f"switch.{name}", "boolean")
+    return value
+
+
+def plan(conn: sqlite3.Connection, *, values: dict[str, Any] | None = None, buildings: dict[str, dict[str, Any]] | None = None,
+         switch_values: dict[str, Any] | None = None) -> tuple[dict[str, Any], dict[str, dict[str, Any]], dict[str, Any]]:
+    """Validate a change against the current state without writing. Returns (the new stored document, the changes {path: {from, to}},
+    the switch values that change {name: value}). Raises SettingsInvalid."""
+    current = read(conn)
+    stored = _stored(conn)
+    new_values = dict(current["values"])
+    stored_values = dict(stored.get("values") or {}) if isinstance(stored.get("values"), dict) else {}
+    changes: dict[str, dict[str, Any]] = {}
+    for key, value in (values or {}).items():
+        if key not in SCHEMA:
+            raise SettingsInvalid(key, "unknown")
+        clean = SCHEMA[key].clean(key, value)
+        if new_values[key] != clean:
+            changes[key] = {"from": new_values[key], "to": clean}
+        new_values[key] = clean
+        stored_values[key] = clean
+    problem = _cross_problem(new_values)
+    if problem:
+        k, code = problem.split(":", 1)
+        raise SettingsInvalid(k, code)
+    stored_buildings = {k: dict(v) for k, v in (stored.get("buildings") or {}).items() if isinstance(v, dict)} if isinstance(stored.get("buildings"), dict) else {}
+    for bid, over in (buildings or {}).items():
+        if not isinstance(over, dict):
+            raise SettingsInvalid(f"buildings.{bid}", "type")
+        mine = stored_buildings.setdefault(bid, {})
+        for key, value in over.items():
+            spec = SCHEMA.get(key)
+            if spec is None:
+                raise SettingsInvalid(f"buildings.{bid}.{key}", "unknown")
+            if not spec.per_building:
+                raise SettingsInvalid(f"buildings.{bid}.{key}", "not_per_building")
+            before = (current["buildings"].get(bid) or {}).get(key, new_values[key])
+            if value is None:
+                mine.pop(key, None)
+                after = new_values[key]
+            else:
+                after = spec.clean(f"buildings.{bid}.{key}", value)
+                mine[key] = after
+            if before != after or (value is None and key in (current["buildings"].get(bid) or {})):
+                changes[f"buildings.{bid}.{key}"] = {"from": before, "to": after}
+        if not mine:
+            stored_buildings.pop(bid, None)
+    sw_now = switches(conn)
+    sw_changes: dict[str, Any] = {}
+    for name, value in (switch_values or {}).items():
+        clean = clean_switch(name, value)
+        if sw_now[name] != clean:
+            changes[f"switch.{name}"] = {"from": sw_now[name], "to": clean}
+            sw_changes[name] = clean
+    doc = {"revision": current["revision"], "values": stored_values, "buildings": stored_buildings}
+    return doc, changes, sw_changes
+
+
+def write(conn: sqlite3.Connection, doc: dict[str, Any], sw_changes: dict[str, Any]) -> None:
+    """Store a planned document with the next revision, and the changed switches."""
+    from ...db import set_setting
+
+    doc = {**doc, "revision": int(doc.get("revision") or 0) + 1}
+    set_setting(conn, SETTING_KEY, json.dumps(doc, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
+    for name, value in sw_changes.items():
+        set_setting(conn, SWITCH_KEYS[name], value if isinstance(value, str) else ("true" if value else "false"))
+
+
+def schema_rows() -> list[dict[str, Any]]:
+    """The schema for the settings screen: key, default, kind, choices or range, owner, per-building."""
+    out = []
+    for key, s in SCHEMA.items():
+        row: dict[str, Any] = {"key": key, "default": s.default, "type": s.kind, "who": s.who, "per_building": s.per_building}
+        if s.choices:
+            row["choices"] = list(s.choices)
+        if s.kind == "int":
+            row["min"], row["max"], row["zero_ok"] = s.lo, s.hi, s.zero_ok
+        if s.kind == "text":
+            row["max_len"] = s.max_len
+        out.append(row)
+    return out

@@ -43,6 +43,10 @@ ROLES: dict[str, tuple[str, str]] = {
     "calendar_manager": ("יומנים: ניהול יומנים", "Calendars: manage calendars"),
     "calendar_maintenance": ("יומנים: חלונות תחזוקה", "Calendars: maintenance windows"),
     "calendar_connect": ("יומנים: חיבור יומנים חיצוניים", "Calendars: connect external calendars"),
+    # TENANTS-CORE-2690 (CR-TENANTS-2690 section 7.3): the built-in delegated roles of Tenant Relations, bound per building
+    "tenants_manager": ("קשרי דיירים: חברת הניהול", "Tenant Relations: management company"),
+    "tenants_committee": ("קשרי דיירים: חבר ועד", "Tenant Relations: committee member"),
+    "tenants_treasurer": ("קשרי דיירים: יו״ר וגזבר", "Tenant Relations: chairperson and treasurer"),
 }
 
 SCOPES: dict[str, tuple[str, str]] = {

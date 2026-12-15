@@ -83,6 +83,12 @@ PROJECT_TABLES = PROJECT_TABLES + ["camera_rooms"]
 # SITE-HANDOVER-2640 (migration 0235): the equipment register (install date, warranty, supplier note, the serial a person typed - private data,
 # like every other row of a project archive). An archive written before the table keeps the current register (KEEP_WHEN_ABSENT below).
 PROJECT_TABLES = PROJECT_TABLES + ["equipment_register"]
+# TENANTS-CORE-2690 (CR-TENANTS-2690 section 5.9): Tenant Relations - units, resident cards, the activity log and the later rows' tables
+# (services/tenants/backup_lists.py owns the lists: a later row of the module edits that file only). Personal data, like the rest of an
+# archive; paired devices, credentials and pairing attempts are NEVER exported (NEVER_EXPORTED_TABLES below), nor `tenants.gate.*`.
+from .tenants import backup_lists as _tenants_backup  # noqa: E402
+
+PROJECT_TABLES = PROJECT_TABLES + [t for t in _tenants_backup.PROJECT if t not in PROJECT_TABLES]
 # RECORDING-CERT-2650 (lead 13.12): the recording proof's nightly rows (migration 0234) and the signed monthly certificates with their file
 # records (migration 0237) are evidence of the site and travel in every project archive - an off-box copy: the stored PDFs
 # (recording_certificates/<id>-<lang>.pdf) travel as files (_file_refs), and each certificate and PDF can be checked offline with the site's
@@ -160,6 +166,7 @@ NEVER_EXPORTED_TABLES = frozenset({"auth_local_sessions", "auth_local_links", "a
                                    "partner_idempotency", "partner_ticket_links",
                                    # ATTEST232-295: hardware-attestation verdicts - a restore must never manufacture a "verified" device
                                    "app_refresh_attestations"})
+NEVER_EXPORTED_TABLES = NEVER_EXPORTED_TABLES | _tenants_backup.NEVER  # TENANTS-CORE-2690: pairings never travel (security document T19)
 # CR-019 section 6.6: switch protection is safety state. A `replace` restore of an archive WITHOUT these tables (one written before
 # them) keeps the current rows instead of emptying them - an older backup must never unprotect every switch.
 # Frigate: the change log and the reviewed state are history, so an archive written before them does not empty them; the write-class
@@ -167,6 +174,7 @@ NEVER_EXPORTED_TABLES = frozenset({"auth_local_sessions", "auth_local_links", "a
 KEEP_WHEN_ABSENT = frozenset({"door_automations", "device_bulk_protected", "device_switch_classified", "frigate_changes", "frigate_review_state", *DEVICE_TYPE_TABLES, "plan_view_prefs", *MAINTENANCE_TABLES}) | _energy_backup.KEEP_WHEN_ABSENT | _water_backup.KEEP_WHEN_ABSENT
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"camera_rooms"}  # WALL-ROOMS-2630: an older archive does not forget the rooms chosen by hand
 KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | {"equipment_register"}  # SITE-HANDOVER-2640: an older archive does not forget the register
+KEEP_WHEN_ABSENT = KEEP_WHEN_ABSENT | _tenants_backup.KEEP_WHEN_ABSENT  # TENANTS-CORE-2690: an older archive never wipes the residents' list
 OPTIONAL_TABLES = {"audit": ["audit_log"], "events": ["events"]}
 if NEVER_EXPORTED_TABLES & set(PROJECT_TABLES + ACCESS_TABLES + OPTIONAL_TABLES["audit"] + OPTIONAL_TABLES["events"]):
     raise RuntimeError("a never-exported table is listed for backup")
@@ -287,6 +295,7 @@ _NEVER_RESTORED_NAME = re.compile(r"(^options\.json$|\.db$|\.db-|\.sqlite|-wal$|
 # the same way - a restore can never allow a remote demo on a box that did not allow it (stricter than CR-READY96's first note, recorded
 # in docs/changes/READYFLEET-295.md). PARTNERAPI113-295: `partner.*` (the partner switches and limits) are this installation's policy.
 SETTINGS_KEEP_PREFIXES = ("nvr.batch.", "doors.", "fleet.", "demo.", "partner.")
+SETTINGS_KEEP_PREFIXES = SETTINGS_KEEP_PREFIXES + _tenants_backup.SETTINGS_KEEP_PREFIXES  # TENANTS-CORE-2690: the gate's exposure stays with this box
 # SAFE2-295 (2.10.0 release notes, open items): the external-grant card switch (GRANTS3-295 X5, `access.external.cards`) is security policy
 # like its siblings above (WISKEYID) - never exported, never taken from an archive, so a restore can never switch card grants on.
 SETTINGS_KEEP = SETTINGS_KEEP | {"access.external.cards", "privacy.local_purge", "privacy.local_purge_days", "privacy.personal_export"}  # IDENT146: purge / export policy of THIS installation
