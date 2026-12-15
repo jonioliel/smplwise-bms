@@ -5,9 +5,11 @@ sections 6, 7 and T13). Branch `pilot/TENANTS-WA-2690`, based on `pilot/TENANTS-
 
 ## State and next step
 
-State: built; the new tests and the neighbour files are green on the PC at d3952757e (14 files, 454 passed, 0 failed; see Tests).
-Waiting for the runner (offline since about 18:09 on 15.12): the whole backend suite on this branch. Next: run it there, then the lead
-merges after TENANTS-CORE-2690. Row GATE builds against `send_code`, row MSG against `send_message` and `estimate`.
+State: built; the new tests and the neighbour files are green on the PC (see Tests). Last change (16.12): a failed send job logs only
+its use, ref and error type (see Logs); its tests pass. The code review of 15.12 asked for further changes to the residents' budget and
+the sender queue; another branch carries them, not this one. Waiting for the runner: the whole backend suite on this branch, and a
+targeted run of the logging change, queued behind the 2.66 release check. Next: those runs, then the lead merges after
+TENANTS-CORE-2690. Row GATE builds against `send_code`, row MSG against `send_message` and `estimate`.
 
 ## What it does
 
@@ -64,6 +66,14 @@ The allow-list (`wa_policy`) is not consulted for these two uses only: the modul
 `WhatsAppChannel(..., recipient_policy=False)`; every other sender keeps the global guard exactly as before. The policy card lists
 the uses the list does not apply to (`exempt_uses`, shown only while the module is on).
 
+### Logs
+
+No log line carries a number, a code or a message text. A send job that fails with an error logs one line at error level with the
+use, the caller's ref and the error's type name only - never the error's text (a provider's text can repeat the request) and no
+traceback (`_Worker._try_job` keeps only the type; `_job_failed` runs after the except block, so a later failure cannot chain the
+first error into another traceback). The outcome is unchanged: `unknown / unknown_outcome` while sending, else
+`not_sent / interrupted`.
+
 ## Files
 
 - new: `smplwise/services/tenants/wa.py`, `tests/test_tenants_wa_2690.py`, `tests/tenants_wa_fake.py`
@@ -102,10 +112,20 @@ All on the PC, through run_heavy.sh, one file group at a time:
 - frontend `tsc --noEmit -p tsconfig.json`: clean (exit 0, no output).
 - frontend eslint on the six changed source files: 0 errors, 0 warnings (the spec file is outside the lint scope by the project's
   ignore pattern).
+- Logging change (16.12), red first: the two new tests (`test_a_failed_job_logs_only_the_error_type_and_the_ref`,
+  `test_a_failed_job_whose_outcome_cannot_be_written_logs_no_provider_text`) run against the previous code: 2 failed - the
+  provider's text (the number and the code) and the traceback were in the log. After the change, on the PC through run_heavy.sh, at
+  ab91c7c75: `tests/test_tenants_wa_2690.py` 32 passed (30 before + the 2 new). `tests/test_delayed_worker_2440.py` (the base worker,
+  not changed on this branch): 12 passed, 1 failed - `test_heap_wait_and_wait_idle` asserts `heap_wait(...) <= 0.3` and got
+  0.3000000000029 (floating-point rounding when the monotonic clock has not moved between two reads; the test and
+  `delayed_worker.py` are as on the base). ruff on `wa.py` and the test file: all checks passed.
 
 ## NOT_RUN
 
-- The whole backend suite: NOT_RUN (not on the PC by rule; the runner has been offline since about 18:09 on 15.12).
+- The whole backend suite: NOT_RUN (not on the PC by rule; the runner was offline on the evening of 15.12, then busy with the
+  2.66 release check).
+- The WhatsApp neighbour files after the logging change: NOT_RUN (queued on the runner; the 14-file run above is at d3952757e,
+  before it).
 - No pixel baselines: the only screen change is one muted line on the messaging-channel policy card, shown only while the residents'
   module is on (off in every baseline scene). Desktop / tablet / phone views of that line: NOT_RUN.
 - No live WhatsApp send (fakes only: the fake transport and the interface fake).
