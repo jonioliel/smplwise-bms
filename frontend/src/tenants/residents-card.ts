@@ -221,9 +221,9 @@ export class TenantsResidentCard extends LitElement {
           <button type="button" class="pill mini icon danger" data-remove aria-label=${tr('הסרה')} title=${tr('הסרה')} @click=${() => this.fire('card-remove')}><sw-icon name="trash" size="15"></sw-icon></button>
         </span>` : nothing}</h3>
       ${this.phoneRow(c)}
-      <div class="kv"><span class="k">${tr('וואטסאפ')}</span>
+      ${c.wa_consent ? html`<div class="kv"><span class="k">${tr('וואטסאפ')}</span>
         <span class="v"><span class="tag ${c.wa_consent === 'yes' ? 'ok' : c.wa_consent === 'no' ? 'bad' : ''}" data-consent=${c.wa_consent}>${CONSENT_TEXT()[c.wa_consent]}</span></span>
-        <span class="muted">${c.wa_consent_via ? CONSENT_VIA_TEXT()[c.wa_consent_via] : ''}</span></div>
+        <span class="muted">${c.wa_consent_via ? CONSENT_VIA_TEXT()[c.wa_consent_via] : ''}</span></div>` : nothing}
       ${dates ? html`<div class="kv"><span class="k">${tr('מגורים')}</span><span class="v muted">${c.lives_from ? tr('מ־{d}', { d: dayText(c.lives_from) }) : ''}${c.lives_from && c.lives_until ? ' · ' : ''}${c.lives_until ? tr('עד {d}', { d: dayText(c.lives_until) }) : ''}</span><span></span></div>` : nothing}
       ${this.appRows(c)}
       ${c.note ? html`<div class="kv"><span class="k">${tr('הערה')}</span><span class="v note" title=${c.note}>${c.note}</span><span></span></div>` : nothing}

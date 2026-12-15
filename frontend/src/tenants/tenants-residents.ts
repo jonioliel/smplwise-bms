@@ -21,7 +21,7 @@ import type { TenantResidentRow, TenantsResidentsOverview, TenantsResidentsPage 
 import * as api from './residents-api';
 import { tenantsStructure, tenantsSummary, tenantsUnitCards } from '../api/tenants';
 import {
-  filterCount, filterQuery, filtersActive, floorOfUnit, floorsTopDown, kpisOf, NO_FILTERS, pageCountOf, phoneCell, reachMap, refusalOf, ROLES,
+  filterBody, filterCount, filtersActive, floorOfUnit, floorsTopDown, kpisOf, NO_FILTERS, pageCountOf, phoneCell, reachMap, refusalOf, ROLES,
   treePageOf, treeRows, unitById, type Filters, type Reach,
 } from './residents-logic';
 import { CHANNEL_TEXT, CONSENT_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
@@ -199,7 +199,7 @@ export class TenantsResidents extends LitElement {
     const n = ++this.seq.list;
     const per = perPageFor(this.lists.paged, LIST_PER_PAGE, 100);
     try {
-      const page = await api.cardsPage(this.buildingId, filterQuery(this.filters, this.lists.paged ? this.listPage : 1, per));
+      const page = await api.cardsPage(this.buildingId, filterBody(this.filters, this.lists.paged ? this.listPage : 1, per));
       if (n !== this.seq.list) return;
       this.list = page;
       this.listError = '';
@@ -371,13 +371,15 @@ export class TenantsResidents extends LitElement {
         : html`<div class="kpi" data-kpi=${id} style="--c:${c}">${inner}</div>`;
     };
     const channel = (ch: 'app' | 'wa' | 'none') => () => this.setFilters({ channel: f.channel === ch ? '' : ch, status: 'current' });
+    // WhatsApp-only (it tells the consent) and the former residents are the management's: the server answers them to a manager only
+    const manage = !!this.overview?.can_manage;
     return html`<div class="kpis" role="group" aria-label=${tr('מספרי הבניין')}>
       ${kpi('units', 'var(--sw-unknown)', k.units, tr('יחידות'), null)}
       ${kpi('cards', 'var(--sw-unknown)', k.cards, tr('דיירים כעת'), null)}
       ${kpi('app', 'var(--sw-accent)', `${k.appPct}%`, tr('עם טלפון מצומד'), f.channel === 'app', channel('app'))}
-      ${kpi('wa', 'var(--sw-success)', `${k.waPct}%`, tr('וואטסאפ בלבד'), f.channel === 'wa', channel('wa'))}
+      ${manage ? kpi('wa', 'var(--sw-success)', `${k.waPct}%`, tr('וואטסאפ בלבד'), f.channel === 'wa', channel('wa')) : nothing}
       ${kpi('none', 'var(--sw-text-3)', k.none, tr('ללא ערוץ קשר'), f.channel === 'none', channel('none'))}
-      ${kpi('former', 'var(--sw-text-3)', k.former, tr('דיירים לשעבר'), f.status === 'former', () => this.setFilters({ status: f.status === 'former' ? 'current' : 'former', channel: '' }))}
+      ${manage ? kpi('former', 'var(--sw-text-3)', k.former, tr('דיירים לשעבר'), f.status === 'former', () => this.setFilters({ status: f.status === 'former' ? 'current' : 'former', channel: '' })) : nothing}
     </div>`;
   }
 
@@ -528,14 +530,16 @@ export class TenantsResidents extends LitElement {
     const roles: DropdownItem[] = [{ id: '', label: tr('כל התפקידים') }, { id: 'committee_any', label: tr('כל חברי הוועד') }, ...ROLES.map((r) => ({ id: r, label: ROLE_TEXT()[r] }))];
     const floors: DropdownItem[] = [{ id: '', label: tr('כל הקומות') }, ...floorsTopDown(this.structure).map((x) => ({ id: x.id, label: x.name }))];
     const all = tr('הכול');
+    const manage = !!this.overview?.can_manage; // the status, the consent and WhatsApp-only are the management's filters
+    const channels: readonly ('app' | 'wa' | 'none')[] = manage ? ['app', 'wa', 'none'] : ['app', 'none'];
     return html`<sw-dialog open heading=${tr('סינון הדיירים')} @close=${() => (this.filtersOpen = false)}>
       <div class="fgrid" data-filters>
-        <sw-segmented block label=${tr('מצב')} .options=${[{ value: 'current', label: STATUS_TEXT().current }, { value: 'former', label: STATUS_TEXT().former }, { value: 'all', label: all }]} .value=${f.status}
-          data-filter="status" @change=${(e: CustomEvent<{ value: string }>) => this.setFilters({ status: e.detail.value as Filters['status'] })}></sw-segmented>
-        <sw-segmented block label=${tr('ערוץ קשר')} .options=${[{ value: '', label: all }, ...(['app', 'wa', 'none'] as const).map((c) => ({ value: c, label: CHANNEL_TEXT()[c] }))]} .value=${f.channel}
+        ${manage ? html`<sw-segmented block label=${tr('מצב')} .options=${[{ value: 'current', label: STATUS_TEXT().current }, { value: 'former', label: STATUS_TEXT().former }, { value: 'all', label: all }]} .value=${f.status}
+          data-filter="status" @change=${(e: CustomEvent<{ value: string }>) => this.setFilters({ status: e.detail.value as Filters['status'] })}></sw-segmented>` : nothing}
+        <sw-segmented block label=${tr('ערוץ קשר')} .options=${[{ value: '', label: all }, ...channels.map((c) => ({ value: c, label: CHANNEL_TEXT()[c] }))]} .value=${f.channel}
           data-filter="channel" @change=${(e: CustomEvent<{ value: string }>) => this.setFilters({ channel: e.detail.value as Filters['channel'] })}></sw-segmented>
-        <sw-segmented block label=${tr('הסכמה לוואטסאפ')} .options=${[{ value: '', label: all }, ...(['yes', 'no', 'unknown'] as const).map((c) => ({ value: c, label: CONSENT_TEXT()[c] }))]} .value=${f.consent}
-          data-filter="consent" @change=${(e: CustomEvent<{ value: string }>) => this.setFilters({ consent: e.detail.value as Filters['consent'] })}></sw-segmented>
+        ${manage ? html`<sw-segmented block label=${tr('הסכמה לוואטסאפ')} .options=${[{ value: '', label: all }, ...(['yes', 'no', 'unknown'] as const).map((c) => ({ value: c, label: CONSENT_TEXT()[c] }))]} .value=${f.consent}
+          data-filter="consent" @change=${(e: CustomEvent<{ value: string }>) => this.setFilters({ consent: e.detail.value as Filters['consent'] })}></sw-segmented>` : nothing}
         <sw-dropdown block label=${tr('תפקיד')} .items=${roles} .value=${f.role} data-filter="role" @change=${(e: CustomEvent<{ id: string }>) => this.setFilters({ role: e.detail.id as Filters['role'] })}></sw-dropdown>
         <sw-dropdown block label=${tr('קומה')} .items=${floors} .value=${f.floorId} data-filter="floor" @change=${(e: CustomEvent<{ id: string }>) => this.setFilters({ floorId: e.detail.id, unitId: '' })}></sw-dropdown>
       </div>

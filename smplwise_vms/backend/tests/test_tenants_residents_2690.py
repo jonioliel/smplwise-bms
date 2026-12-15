@@ -3,9 +3,10 @@
 be reached, the counts, the per-apartment phone limit) and one paged, filtered list of the building's cards (search, role, channel,
 consent, status with the former residents).
 
-Negative first: module off = the uniform 404 before any permission check or parameter check; a user without `tenants.view` and a holder
+Negative first: module off = the uniform 404 before any permission check or body check; a user without `tenants.view` and a holder
 of another building get 404 and never a row; a list never carries a full number and follows the committee setting; a phone search
-matches a whole number only and only for a caller who sees numbers (no probing digit by digit); the reads write nothing. Then the
+matches a whole number only and only for a caller who sees numbers (no probing digit by digit); the reads write nothing except a search
+by a whole number (logged, limited per user); the search travels in a POST body. Then the
 filters, the status of former residents (removed, purged, moved out), paging, the counts with a fake paired-device counter (the gate
 row registers the real one), parity with the core's own card view, worst-case data. Fakes only: no device, phone or network."""
 from __future__ import annotations
@@ -81,8 +82,13 @@ def overview(w, building: str | None = None, user: str | None = None, expect: in
     return r.json()
 
 
+def search_path(w, building: str | None = None) -> str:
+    return f"{API}/tenants/buildings/{building or w['ids']['building']}/cards/search"
+
+
 def cards(w, building: str | None = None, user: str | None = None, expect: int = 200, **params) -> dict:
-    r = w["c"].get(f"{API}/tenants/buildings/{building or w['ids']['building']}/cards", params=params, headers=h(user))
+    """One page of the list: POST .../cards/search with the filters in the body (review M2)."""
+    r = w["c"].post(search_path(w, building), json=params, headers=h(user))
     assert r.status_code == expect, r.text
     return r.json()
 
@@ -105,11 +111,14 @@ def fake_devices(monkeypatch, paired: dict[str, int]) -> None:
 def test_module_off_is_the_uniform_404_before_any_check(w, user):
     bind(w["c"], w["settings"], "olga", "tenants_manager", "installation", "*")
     b = w["ids"]["building"]
-    for path in (f"/tenants/buildings/{b}/residents", f"/tenants/buildings/{b}/cards", f"/tenants/buildings/{b}/cards?limit=0&status=bad",
-                 "/tenants/buildings/nope/residents"):
+    for path in (f"/tenants/buildings/{b}/residents", "/tenants/buildings/nope/residents"):
         r = w["c"].get(f"{API}{path}", headers=h(user))
         assert r.status_code == 404, (path, r.text)
         assert r.json()["code"] == "not_found", (path, r.text)
+    for body in ({}, {"limit": 0, "status": "bad"}, {"zzz": 1}, b"{not json"):
+        kw = {"content": body, "headers": {**h(user), "content-type": "application/json"}} if isinstance(body, bytes) else {"json": body, "headers": h(user)}
+        r = w["c"].post(search_path(w), **kw)
+        assert r.status_code == 404 and r.json()["code"] == "not_found", (body, r.text)
 
 
 def test_a_caller_without_tenants_view_and_an_unknown_building_get_404(w):
@@ -118,9 +127,9 @@ def test_a_caller_without_tenants_view_and_an_unknown_building_get_404(w):
     for role in ("viewer", "operator", "site_admin", "notices_manage"):
         user = f"u-{role.replace('_', '')}"
         bind(w["c"], w["settings"], user, role, "installation", "*")
-        for path in ("residents", "cards"):
-            r = w["c"].get(f"{API}/tenants/buildings/{w['ids']['building']}/{path}", headers=h(user))
-            assert r.status_code == 404, (role, path, r.text)
+        for r in (w["c"].get(f"{API}/tenants/buildings/{w['ids']['building']}/residents", headers=h(user)),
+                  w["c"].post(search_path(w), json={}, headers=h(user))):
+            assert r.status_code == 404, (role, r.text)
             assert "דנה" not in r.text and "67" not in r.text
     overview(w, "nope", expect=404)
     cards(w, "nope", expect=404)
@@ -133,8 +142,8 @@ def test_a_building_scoped_holder_never_receives_a_row_of_another_building(w):
     bind(w["c"], w["settings"], "mara", "tenants_manager", "building", w["ids"]["building"])
     mine = cards(w, user="mara", status="all")
     assert [r["name"] for r in mine["rows"]] == ["דנה כהן"]
-    for path in ("residents", "cards"):
-        r = w["c"].get(f"{API}/tenants/buildings/{w['ids']['building_b']}/{path}", headers=h("mara"))
+    for r in (w["c"].get(f"{API}/tenants/buildings/{w['ids']['building_b']}/residents", headers=h("mara")),
+              w["c"].post(search_path(w, w["ids"]["building_b"]), json={}, headers=h("mara"))):
         assert r.status_code == 404 and "יוסי" not in r.text
     # a unit or a floor of another building as a filter finds nothing (never that building's rows)
     assert cards(w, user="mara", unit_id=w["u_b1"])["rows"] == []
@@ -147,7 +156,7 @@ def test_a_list_never_carries_a_full_number_and_follows_the_committee_setting(w)
     put_settings(w, {"values": {"privacy.phones_masked": "shown"}})
     for user, role in (("mara", "tenants_manager"), ("kobi", "tenants_committee")):
         bind(w["c"], w["settings"], user, role, "building", w["ids"]["building"])
-        r = w["c"].get(f"{API}/tenants/buildings/{w['ids']['building']}/cards", headers=h(user))
+        r = w["c"].post(search_path(w), json={}, headers=h(user))
         assert r.status_code == 200
         assert DIGITS not in r.text and "4567" not in r.text and "1234" not in r.text, user
         assert r.json()["rows"][0]["phone_masked"].endswith("67"), user
@@ -172,22 +181,27 @@ def test_a_phone_search_matches_a_whole_number_only_and_only_for_a_caller_who_se
     assert cards(w, user="kobi", q="0501234567")["rows"] == [], "a caller who may not see numbers cannot find a card by one"
 
 
-def test_the_reads_write_nothing(w):
+def test_the_reads_write_nothing_except_a_search_by_number(w):
+    """Changed on purpose by the review (M1): a list is not a reveal and writes nothing - but a search by a WHOLE number confirms a
+    number, so it writes one sensitive activity row and its audit row (test_a_search_by_a_whole_number_is_logged_without_the_number)."""
     turn_on(w)
     a = card(w, w["u_a2"])
     put_settings(w, {"values": {"privacy.phones_masked": "shown"}})
     before = counts_of(w)
     overview(w)
-    cards(w, q="0501234567", status="all")
+    cards(w, q="דנה", status="all")
+    cards(w, q="4567")
     cards(w, unit_id=a["unit_id"])
     assert counts_of(w) == before, "no activity row and no audit row: a list is not a reveal"
+    cards(w, q="0501234567", status="all")
+    assert counts_of(w) == (before[0] + 1, before[1] + 1), "a search by a whole number is logged once"
 
 
 def test_bad_parameters_are_a_422(w):
     turn_on(w)
     for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}, {"status": "gone"}, {"role": "king"}, {"channel": "sms"}, {"consent": "maybe"},
-                   {"q": "x" * 81}):
-        r = w["c"].get(f"{API}/tenants/buildings/{w['ids']['building']}/cards", params=params)
+                   {"q": "x" * 81}, {"limit": "10"}, {"q": 5}, {"zzz": 1}):
+        r = w["c"].post(search_path(w), json=params)
         assert r.status_code == 422, (params, r.text)
 
 
@@ -353,3 +367,106 @@ def test_worst_case_long_hebrew_names_and_a_full_apartment(w):
     page = cards(w, unit_id=w["u_a2"], limit=100)
     assert page["total"] == 20 and all(len(r["name"]) <= 80 for r in page["rows"])
     assert json.dumps(page, ensure_ascii=False).count("972") == 0, "no number in the list"
+
+
+# ---------------------------------------------------------------- review fixes (docs/changes/TENANTS-RESIDENTS-2690.md "Review fixes")
+
+def test_the_search_travels_in_a_body_and_never_in_the_address(w):
+    """M2: the search text (a name or a phone number) is never part of a request line, which access logs and proxies keep."""
+    from fastapi.routing import APIRoute, iter_route_contexts
+
+    turn_on(w)
+    card(w, w["u_a2"])
+    r = w["c"].post(f"{API}/tenants/buildings/{w['ids']['building']}/cards/search", json={"q": "דנה"})
+    assert r.status_code == 200 and [x["name"] for x in r.json()["rows"]] == ["דנה כהן"], r.text
+    old = w["c"].get(f"{API}/tenants/buildings/{w['ids']['building']}/cards", params={"q": "0501234567"})
+    assert old.status_code in (404, 405), old.text
+    seen = []
+    for ctx in iter_route_contexts(w["c"].app.router.routes):
+        route = ctx.original_route
+        if isinstance(route, APIRoute) and route.endpoint.__module__.startswith("smplwise.routers.tenants"):
+            seen.append(ctx.path)
+            assert "q" not in {p.name for p in route.dependant.query_params}, ctx.path
+    assert any(p.endswith("/cards/search") for p in seen)
+
+
+def test_a_search_by_a_whole_number_is_logged_without_the_number(w):
+    """M1: a search by a whole number confirms a number, so it writes a sensitive activity row and its audit row (building, hit or not,
+    never the number) before the answer; a name search and partial digits write nothing."""
+    turn_on(w)
+    card(w, w["u_a2"])
+    bind(w["c"], w["settings"], "kobi", "tenants_committee", "building", w["ids"]["building"])
+    before = counts_of(w)
+    assert len(cards(w, user="kobi", q="050-1234567")["rows"]) == 1
+    assert cards(w, user="kobi", q="0501234568")["rows"] == []
+    with w["db"].connection(mode="read") as conn:
+        acts = [dict(r) for r in conn.execute("SELECT * FROM tenant_activity WHERE action = 'search.phone' ORDER BY id")]
+        auds = [dict(r) for r in conn.execute("SELECT * FROM audit_log WHERE action = 'tenants.search.phone' ORDER BY rowid")]
+    assert counts_of(w) == (before[0] + 2, before[1] + 2)
+    assert [json.loads(a["detail_json"]) for a in acts] == [{"hit": True}, {"hit": False}]
+    assert {a["class"] for a in acts} == {"sensitive"} and {a["building_id"] for a in acts} == {w["ids"]["building"]}
+    assert {a["actor_kind"] for a in acts} == {"user"} and len(auds) == 2
+    blob = json.dumps(acts + auds, ensure_ascii=False, default=str)
+    for digits in ("1234567", "1234568", "4567"):
+        assert digits not in blob, digits
+    after = counts_of(w)
+    cards(w, user="kobi", q="דנה")
+    cards(w, user="kobi", q="4567")
+    cards(w, user="kobi", q="05012345")
+    assert counts_of(w) == after, "a name search and partial digits are not a number search"
+
+
+def test_searches_by_number_are_limited_per_user(w):
+    """M1: `privacy.phone_search_per_minute` searches by number per user per minute, then 429 (nothing searched, nothing logged); the
+    name search and other users are not affected."""
+    turn_on(w)
+    card(w, w["u_a2"])
+    put_settings(w, {"values": {"privacy.phone_search_per_minute": 2}})
+    bind(w["c"], w["settings"], "kobi", "tenants_committee", "building", w["ids"]["building"])
+    bind(w["c"], w["settings"], "mara", "tenants_manager", "building", w["ids"]["building"])
+    for q in ("0501234567", "0520000000"):
+        cards(w, user="kobi", q=q)
+    before = counts_of(w)
+    r = w["c"].post(f"{API}/tenants/buildings/{w['ids']['building']}/cards/search", json={"q": "0501234567"}, headers=h("kobi"))
+    assert r.status_code == 429 and r.json()["code"] == "rate_limited", r.text
+    assert 1 <= r.json()["details"]["retry_after_s"] <= 61 and "1234567" not in r.text
+    assert counts_of(w) == before, "a refused search searched nothing and logs nothing"
+    assert cards(w, user="kobi", q="דנה")["total"] == 1, "the name search is not limited"
+    assert cards(w, user="mara", q="0501234567")["total"] == 1, "the limit is per user"
+
+
+def test_a_committee_member_sees_no_consent_no_dates_and_no_former_residents(w, monkeypatch):
+    """L2 (owner decision 15.12): a caller without `tenants.manage` on the building gets what CR 7.1 gives `tenants.view` - names,
+    apartments, roles, the app state - and no consent, no dates, no former residents; the management sees all of it."""
+    from smplwise.services.tenants import residents
+
+    turn_on(w)
+    monkeypatch.setattr(residents, "today", lambda conn: "2026-12-15")
+    card(w, w["u_a2"], name="וואטסאפ", wa_consent="yes")
+    card(w, w["u_a2b"], name="נכנסת", phone="052-1111111", lives_from="2027-01-01", lang="en")
+    card(w, w["u_a3"], name="עזב", phone="052-2222222", lives_until="2026-12-01")
+    gone = card(w, w["u_a3"], name="הוסרה", phone="052-3333333")
+    assert w["c"].delete(f"{API}/tenants/cards/{gone['id']}?revision={gone['revision']}").status_code == 200
+    bind(w["c"], w["settings"], "kobi", "tenants_committee", "building", w["ids"]["building"])
+    bind(w["c"], w["settings"], "tali", "tenants_treasurer", "building", w["ids"]["building"])
+    for user in ("kobi", "tali"):
+        rows = cards(w, user=user, status="all")["rows"]
+        assert sorted(r["name"] for r in rows) == ["וואטסאפ", "נכנסת"], user
+        for r in rows:
+            assert (r["wa_consent"], r["lives_from"], r["lives_until"], r["lang"]) == (None, None, None, None), (user, r)
+            assert r["status"] == "current" and r["channel"] in ("app", "none"), (user, r)
+        assert cards(w, user=user, status="former") == {"total": 0, "offset": 0, "limit": 20, "rows": []}, user
+        assert cards(w, user=user, channel="wa")["rows"] == [], user
+        assert cards(w, user=user, consent="no")["total"] == 2, f"{user}: the consent filter is the management's (ignored)"
+        ov = overview(w, user=user)
+        assert ov["counts"]["wa"] == 0 and ov["counts"]["former"] == 0 and ov["counts"]["none"] == 2, (user, ov["counts"])
+        assert all(u["reach"] != "wa" and u["former"] == 0 for u in ov["units"]), (user, ov["units"])
+        assert ov["committee"] is True and ov["can_manage"] is False
+    bind(w["c"], w["settings"], "mara", "tenants_manager", "building", w["ids"]["building"])
+    full = {r["name"]: r for r in cards(w, user="mara", status="all")["rows"]}
+    assert set(full) == {"וואטסאפ", "נכנסת", "עזב", "הוסרה"}
+    assert full["וואטסאפ"]["wa_consent"] == "yes" and full["וואטסאפ"]["channel"] == "wa"
+    assert full["נכנסת"]["status"] == "incoming" and full["נכנסת"]["lives_from"] == "2027-01-01" and full["נכנסת"]["lang"] == "en"
+    assert full["עזב"]["status"] == "former"
+    mine = overview(w, user="mara")
+    assert mine["counts"]["wa"] == 1 and mine["counts"]["former"] == 2 and mine["committee"] is False

@@ -1749,7 +1749,7 @@ Ingress identity and the scoped role check named in its handler; errors use the 
 | system-update | GET | `/api/v1/system/update/runs/{run_id}` | The status of one update / platform restart run (what the status screen polls). A run past its timeout is settled as `abandoned` here. |
 | system-update | PUT | `/api/v1/system/update/settings` |  |
 | system-update | GET | `/api/v1/system/update/state` | The page data for a holder of `system.update`. Everyone else gets `{update_available: false}` and nothing more, so the user-menu |
-| tenants | GET | `/api/v1/tenants/buildings/{building_id}/cards` | TENANTS-RESIDENTS-2690: one page of the building's resident cards that match the filters (masked numbers only). |
+| tenants | POST | `/api/v1/tenants/buildings/{building_id}/cards/search` | TENANTS-RESIDENTS-2690: one page of the building's resident cards that match the filters (masked numbers only; a search by a whole number is limited and logged). |
 | tenants | GET | `/api/v1/tenants/buildings/{building_id}/residents` | TENANTS-RESIDENTS-2690: the residents picture of one building (reach per unit, counts, the per-apartment limits). |
 | tenants | GET | `/api/v1/tenants/buildings/{building_id}/structure` | TENANTS-CORE-2690: the building picture - floors from the tree, their units and live card counts (read-only; row STRUCT edits). |
 | tenants | POST | `/api/v1/tenants/cards` | TENANTS-CORE-2690: a new resident card in a unit (`tenants.manage` on the unit's building). |

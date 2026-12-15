@@ -33,6 +33,8 @@ interface Calls {
   posts: Record<string, unknown>[];
   deletes: string[];
   lists: URLSearchParams[];
+  /** the query string of every list request: always empty (the filters travel in the POST body) */
+  listQueries: string[];
   deviceReads: string[];
 }
 
@@ -46,22 +48,25 @@ function building(o: Opts) {
       ? Array.from({ length: 9 }, (_, i) => unit(`u2-${i + 1}`, 'f2', String(i + 3), i === 0 ? 12 : i % 3 === 0 ? 0 : 2, i === 8 ? 'vacant' : 'apartment'))
       : [unit(`u${lv}-1`, `f${lv}`, String(lv * 2 - 1), 2), unit(`u${lv}-2`, `f${lv}`, String(lv * 2), lv % 2 ? 0 : 1)],
   }));
-  const reach = (i: number) => (['app', 'wa', 'none', 'empty'] as const)[i % 4];
-  const units = floors.flatMap((f) => f.units).map((u, i) => ({ id: u.id, reach: u.cards ? reach(i) === 'empty' ? 'none' : reach(i) : 'empty', cards: u.cards, phones: u.id === 'u2-1' ? 12 : Math.min(u.cards, 2), former: u.id === 'u2-1' ? 3 : 0 }));
+  // a caller who does not manage the building gets no WhatsApp-only reach and no former residents (the server folds them)
+  const mgmt = o.canManage ?? true;
+  const reach = (i: number) => (mgmt ? (['app', 'wa', 'none', 'empty'] as const) : (['app', 'none', 'none', 'empty'] as const))[i % 4];
+  const units = floors.flatMap((f) => f.units).map((u, i) => ({ id: u.id, reach: u.cards ? reach(i) === 'empty' ? 'none' : reach(i) : 'empty', cards: u.cards, phones: u.id === 'u2-1' ? 12 : Math.min(u.cards, 2), former: mgmt && u.id === 'u2-1' ? 3 : 0 }));
   return {
     structure: { building_id: 'b-sea', revision: 'r1', floors },
     overview: {
       building_id: 'b-sea', limits: { phones_per_unit: o.limit ?? 12, devices_per_phone: 2 }, sees_phones: o.seesPhones ?? true, can_manage: o.canManage ?? true,
-      committee: o.canManage === false, counts: { units: 19, cards: 31, app: 12, wa: 9, none: 10, link_sent: 4, former: 3 }, units,
+      committee: o.canManage === false, counts: mgmt ? { units: 19, cards: 31, app: 12, wa: 9, none: 10, link_sent: 4, former: 3 } : { units: 19, cards: 31, app: 12, wa: 0, none: 19, link_sent: 4, former: 0 }, units,
     },
   };
 }
 
 function cardOf(id: string, unitId: string, name: string, i: number, o: Opts) {
   const sees = o.seesPhones ?? true;
+  const mgmt = o.canManage ?? true; // the consent, the dates and the language are the management's (null otherwise)
   return {
     id, unit_id: unitId, name, role: i === 0 ? 'committee_chair' : i % 2 ? 'tenant' : 'owner', phone_masked: sees ? `••••••${String(10 + i).slice(-2)}` : null,
-    wa_consent: i % 3 === 0 ? 'yes' : i % 3 === 1 ? 'no' : 'unknown', lives_from: null, lives_until: i === 2 ? '2027-03-01' : null, lang: 'he', revision: 3,
+    wa_consent: !mgmt ? null : i % 3 === 0 ? 'yes' : i % 3 === 1 ? 'no' : 'unknown', lives_from: null, lives_until: mgmt && i === 2 ? '2027-03-01' : null, lang: mgmt ? 'he' : null, revision: 3,
     app: i === 0 && (o.devices ?? 0) > 0 ? { state: 'paired', link_sent_at: '2026-12-01T08:00:00Z', devices: o.devices ?? 0 } : i === 1 ? { state: 'link_sent', link_sent_at: '2026-12-10T08:00:00Z', devices: 0 } : { state: 'none', link_sent_at: null, devices: 0 },
   };
 }
@@ -74,9 +79,11 @@ function cardsOfUnit(unitId: string, o: Opts) {
 
 function detailOf(c: ReturnType<typeof cardOf>, o: Opts) {
   return {
-    ...c, building_id: 'b-sea', floor_id: c.unit_id.startsWith('u2-') ? 'f2' : `f${c.unit_id[1]}`, phone_confirmed: false, wa_consent_via: c.wa_consent === 'yes' ? 'management' : null,
-    marketing_consent: 'unknown', link_sent_count: c.app.state === 'link_sent' ? 1 : 0, created_at: '2026-12-01T08:00:00Z', updated_at: '2026-12-01T08:00:00Z',
-    ...(o.canManage ?? true ? { note: 'הערה פנימית לבדיקה' } : {}),
+    ...c, building_id: 'b-sea', floor_id: c.unit_id.startsWith('u2-') ? 'f2' : `f${c.unit_id[1]}`,
+    ...(o.canManage ?? true
+      ? { phone_confirmed: false, wa_consent_via: c.wa_consent === 'yes' ? 'management' : null, marketing_consent: 'unknown', link_sent_count: c.app.state === 'link_sent' ? 1 : 0,
+        created_at: '2026-12-01T08:00:00Z', updated_at: '2026-12-01T08:00:00Z', note: 'הערה פנימית לבדיקה' }
+      : { phone_confirmed: null, wa_consent_via: null, marketing_consent: null, link_sent_count: null, created_at: null, updated_at: null }),
   };
 }
 
@@ -88,7 +95,7 @@ const DEVICES = (n: number) => Array.from({ length: n }, (_, i) => ({
 async function install(page: Page, o: Opts = {}): Promise<Calls> {
   await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.manage', 'tenants.reveal', 'notices.view'], count: 0,
     modules: { tickets: false, notices: true, tenants: !o.sessionOff, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
-  const calls: Calls = { reveals: [], patches: [], posts: [], deletes: [], lists: [], deviceReads: [] };
+  const calls: Calls = { reveals: [], patches: [], posts: [], deletes: [], lists: [], listQueries: [], deviceReads: [] };
   const b = building(o);
   await page.route('**/api/v1/tenants/**', async (route) => {
     const req = route.request();
@@ -112,11 +119,14 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
       return json(route, { building_id: 'b-empty', limits: { phones_per_unit: 4, devices_per_phone: 2 }, sees_phones: true, can_manage: true, committee: false,
         counts: { units: 0, cards: 0, app: 0, wa: 0, none: 0, link_sent: 0, former: 0 }, units: [] });
     }
-    if (p === 'tenants/buildings/b-sea/cards') {
-      calls.lists.push(u.searchParams);
-      const offset = Number(u.searchParams.get('offset') ?? 0);
-      const limit = Number(u.searchParams.get('limit') ?? 20);
-      const total = u.searchParams.get('q') === 'אין כזה' ? 0 : 17;
+    if (p === 'tenants/buildings/b-sea/cards/search' && req.method() === 'POST') {
+      const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
+      const sp = new URLSearchParams(Object.entries(body).map(([k, v]) => [k, String(v)]));
+      calls.lists.push(sp);
+      calls.listQueries.push(u.search);
+      const offset = Number(sp.get('offset') ?? 0);
+      const limit = Number(sp.get('limit') ?? 20);
+      const total = sp.get('q') === 'אין כזה' ? 0 : 17;
       const rows = Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) => {
         const k = offset + i;
         const c = cardOf(`c2-1-${k % 12}`, 'u2-1', k === 0 ? LONG : `תוצאה ${k + 1}`, k % 12, o);
@@ -259,6 +269,10 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(s.locator('[data-new-card]')).toHaveCount(0);
     await expect(s.locator('[data-search]')).toHaveAttribute('placeholder', 'חיפוש לפי שם או דירה');
     expect(calls.reveals).toEqual([]);
+    // the consent, WhatsApp-only and the former residents are the management's: no consent row, no such counters
+    await expect(card.locator('[data-consent]')).toHaveCount(0);
+    await expect(s.locator('[data-kpi="wa"]')).toHaveCount(0);
+    await expect(s.locator('[data-kpi="former"]')).toHaveCount(0);
   });
 
   test('search and filters: the server page of matching cards, a removed card as a former tombstone, server paging, no results', async ({ page }) => {
@@ -268,6 +282,7 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(s.locator('[data-tenants-results]')).toBeVisible();
     await expect(s.locator('[data-results-count]')).toContainText('17');
     await expect.poll(() => calls.lists.at(-1)?.get('q')).toBe('כהן');
+    expect(calls.listQueries.every((qs) => qs === '')).toBe(true); // the search text never travels in the address
     expect(calls.lists.at(-1)?.get('limit')).toBe('7');
     expect(calls.lists.at(-1)?.get('offset')).toBe('0');
     await expect(s.locator('[data-result]')).toHaveCount(7);
