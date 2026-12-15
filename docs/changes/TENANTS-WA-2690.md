@@ -8,8 +8,9 @@ sections 6, 7 and T13). Branch `pilot/TENANTS-WA-2690`, based on `pilot/TENANTS-
 State (15.12, review fixes): the review's two high findings (residents' total claim on the number; the sender thread under a waiting
 broadcast), its four medium findings except the logging one (M4 is a separate fix on `pilot/TENANTS-WA-2690`) and the low findings
 L1, L2, L3, L5 are fixed on `pilot/TENANTS-WAFIX-2690` (section "Review fixes"); L4 and L6 are documented, L7 is a recommendation
-for CORE. Tests: red 13 of 13 at d1438ef66 (runner); green of the new file 13 of 13 at 6dee9d528 (PC); the rerun at 398b41abb
-and the neighbour files are queued on the runner (NOT_RUN at the time of writing, see Tests and NOT_RUN).
+for CORE. Tests: red 13 of 13 at d1438ef66 (runner); at 814fd2b5c (PC) the two WhatsApp files 42 of 43 passed - the one failure
+is the existing ledger test that pins "message, then code" (needs an owner-approved one-line change, see Tests); the neighbour files
+are queued on the runner (NOT_RUN at the time of writing).
 Next: the lead merges `pilot/TENANTS-WAFIX-2690` into `pilot/TENANTS-WA-2690` (or it is already there, see the merge line below),
 then after TENANTS-CORE-2690. Row GATE builds against `send_code`, row MSG against `send_message` and `estimate`.
 
@@ -161,11 +162,20 @@ Review fixes (15.12):
   2 failed. The new file: 13 of 13 passed. The two failures are both in the existing file:
   - `test_a_pairing_code_needs_no_stored_consent_and_its_text_has_no_link_or_name`: by design after M3 (a code to a card with
     `wa_consent = no`); the owner-approved one-line change of the test followed (see "Review fixes").
-  - `test_every_send_has_a_ledger_row_and_a_content_free_audit_and_activity_row`: the ledger order was code, then message - with jobs
-    pushed straight into the heaps, a code queued while a message was being checked turned that message back. Fixed in 398b41abb
-    (a message yields only to codes queued when it was taken, as before the fix).
+  - `test_every_send_has_a_ledger_row_and_a_content_free_audit_and_activity_row`: the ledger order was code, then message (see
+    below). 398b41abb tried to keep the old order (a message already being checked goes before a code queued meanwhile); it did not
+    cover this case and was reverted in c53d842d2.
+- PC through run_heavy.sh, at 814fd2b5c (with the owner-approved line): the same two files, 43 tests, 42 passed, 1 failed - the new
+  file 13 of 13, `tests/test_tenants_wa_2690.py` 29 of 30. The failure is
+  `test_every_send_has_a_ledger_row_and_a_content_free_audit_and_activity_row` (ledger rows code, then message; the test expects
+  message, then code). Cause: the test hands a message and then a code to a sender thread that is only starting. Before the fix the
+  thread took one hand-over item at a time, so the message always ran first and the code waited in the hand-over queue; now both jobs
+  wait side by side and the code goes first, as CR section 9 asks ("a pairing code runs before queued messages") and as the new
+  intake test needs (a code queued behind 750 messages is sent first). The two orders cannot both hold; the test pins the old
+  queue's order, not a rule. Suggested one-line change (needs the owner's approval, the file was not changed for it): `w.settle()`
+  right after the message is handed over (the order then follows from the sends), or compare the ledger rows without their order.
 - ruff (rule set F) on the four changed files of 6dee9d528, runner: all checks passed.
-- Queued on the runner at 398b41abb (targeted queue): the two WhatsApp files; and the neighbour files `test_messaging_accounts`,
+- Queued on the runner at c53d842d2 (targeted queue): the two WhatsApp files; and the neighbour files `test_messaging_accounts`,
   `test_messaging_accounts_api`, `test_messaging_accounts_runtime`, `test_wa_policy_295`, `test_notify_whatsapp`,
   `test_tickets_msg_whatsapp`, `test_wa_pacing`, `test_wa_pacing_coverage_295`, `test_wka_295_pacing`, `test_tenants_core_2690`,
   `test_singletons_registered`, `test_cal_bill_2580_billing`, `test_routers_table_2440`, `test_delayed_worker_2440`,
@@ -197,8 +207,8 @@ All on the PC, through run_heavy.sh, one file group at a time:
 
 ## NOT_RUN
 
-- Review fixes: the rerun of the two WhatsApp files at 398b41abb and every neighbour file at 398b41abb (queued on the runner, not
-  finished when this note was written); the whole backend suite.
+- Review fixes: every neighbour file, and the two WhatsApp files at c53d842d2 (queued on the runner, not finished when this note was
+  written); the whole backend suite.
 - The whole backend suite: NOT_RUN (not on the PC by rule; the runner has been offline since about 18:09 on 15.12).
 - No pixel baselines: the only screen change is one muted line on the messaging-channel policy card, shown only while the residents'
   module is on (off in every baseline scene). Desktop / tablet / phone views of that line: NOT_RUN.
@@ -224,7 +234,9 @@ All on the PC, through run_heavy.sh, one file group at a time:
     share above the ceiling acts as the ceiling; the page may say so beside the two.
   - `tests/test_tenants_wa_2690.py`: after M3 (no code to an opt-out) the test
     `test_a_pairing_code_needs_no_stored_consent_and_its_text_has_no_link_or_name` creates its second card with
-    `consent="unknown"` instead of `consent="no"` (one line, owner-approved 15.12).
+    `consent="unknown"` instead of `consent="no"` (one line, owner-approved 15.12). Still open in the same file:
+    `test_every_send_has_a_ledger_row_and_a_content_free_audit_and_activity_row` pins "message, then code" (see Tests); it fails
+    until the suggested one-line change is approved and made.
   - `docs/user-guide/he/87-whatsapp-pacing_HE.md`: one new section (the residents' WhatsApp). `GUIDE_ALL_HE.html` was not rebuilt:
     `scripts/build_guide.py --check` already reported it stale on this branch before the change (other pages); rebuild it once at
     the release.
