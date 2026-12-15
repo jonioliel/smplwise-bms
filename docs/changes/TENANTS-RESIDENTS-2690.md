@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Branch | `pilot/TENANTS-RESIDENTS-2690`, rebased on `pilot/TENANTS-CORE-2690` at `a2852a0d9` (the core's category shell); the core's review fixes merged at `7b4c301a3` |
+| Branch | `pilot/TENANTS-RESIDENTS-2690`, rebased on `pilot/TENANTS-CORE-2690` at `a2852a0d9` (the core's category shell); the core's review fixes merged at `7b4c301a3`, the core's path refusal at `c9e71a42d` (merge `414d5ae18`) and its settings texts at `ea672d19b` (merge `896d7c6b4`) |
 | Design | `docs/changes/CR-TENANTS-2690.md` section 8.1 (the residents tab), 6 (settings), 12 (the building picture); look: the approved mockup, branch `mockup/TENANTS-2690` |
 | Status | **Review fixes in (15.12, see "Review fixes"); the row's tests green on the PC; the test-server browser lane queued.** No migration. |
 | Next step | 1. read the test-server lane (see "Tests"); 2. the gate row plugs the paired phones in (`setDeviceSource`, or its routes as outlined below); 3. the row joins its train after the core |
@@ -104,7 +104,9 @@ Review fixes (15.12), PC, one test file per run:
 | `scripts/gen_wire_types.py`, `scripts/api_inventory.py` | `wire-tenants-residents.ts` regenerated (also the core's nullable card fields, which the merge had left stale); inventory: the GET line replaced by the POST line (2059 routes) |
 | `scripts/error_contract_inventory.py --check`; `scripts/request_strict_ratchet.py --check` | 0 legacy 422 sites; 144 tolerant web-UI models (the new body is strict) - both hold |
 | the review's probes, adapted to the POST search (a private file, not committed) | 8 of 9 ran to the end: module off - every bad body 404; shown-mode create 201 in 0.2 s, no reveal row; the administrator: masked number, "show" 200, `committee` false; number searches by a committee member: whole 1, wrong 0, 4 digits 0, three log rows (the 9-digit search is a whole landline number); former rows for the committee: none; the note never reaches the committee; 10 parallel creates with X = 2: two stored; REPLACE of an activity row changes nothing. The ninth stops in the probe's own helper (a committee member may not read the settings, so there is no revision to send) |
-| tsc (app, tests), eslint, the unit specs (residents, core), the browser specs | queued on the PC behind 15 heavy jobs and on the test server (`~/work/resfix2690_job.sh`); see below |
+| the neighbours the fixes touch, one file per run at `6fd44c96f`: `test_local_auth_inventory`, `test_mfa_stepup_gates_2490`, `test_wire_drift_2550`, `test_singletons_registered`, `test_wire_route_coverage_2460`, `test_routers_table_2440`, `test_audited_refusals_sa2_04` | **72 passed**, 0 failed (4 + 21 + 15 + 4 + 5 + 10 + 13) |
+| PC (heavy queue) at `414d5ae18`: tsc app, tsc tests, eslint over the touched files, the unit specs `unit-tenants-residents-2690` + `unit-tenants-core-2690` | tsc 0 errors each; eslint exit 0; **21 passed** (25.2 s) |
+| the browser specs (residents, the core's shell) on three projects, build, gates | test server (`~/work/resfix2690_job.sh`); see below |
 
 Before the review (15.12):
 
@@ -121,7 +123,7 @@ Before the review (15.12):
 | eslint over `src/tenants` | PC | 0 errors |
 | browser specs `evidence-tenants-residents-2690` (11 tests) and the core's `evidence-tenants-shell-2690`, three projects; red run on the core's head | test server | **NOT_RUN at the time of writing**: the job (`~/work/res2690_job.sh`, result file `~/work/TENANTS-RESIDENTS-2690-result.txt`) waits in the server's queue behind other rows' jobs |
 
-NOT_RUN (review fixes): until the test-server lane `nohup ~/work/slotb.sh bash ~/work/resfix2690_job.sh <head>` is read (result file
+NOT_RUN (review fixes): until the test-server lane `nohup ~/work/slotc.sh bash ~/work/resfix2690_job.sh <head>` is read (result file
 `~/work/resfix2690-result.txt`, last line `DONE TENANTS-RESIDENTS-2690`): tsc, eslint, the unit specs, the browser specs on three
 projects, the backend neighbours (wire, inventory, i18n, step-up, routers table, singletons, audited refusals). The older row above
 (`~/work/res2690_job.sh`) never ran and is replaced by this lane.
