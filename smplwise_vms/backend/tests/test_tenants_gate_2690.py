@@ -66,7 +66,11 @@ def test_health_warns_while_the_gate_prefix_clashes(settings, monkeypatch):
     with g.db.connection(mode="read") as conn:
         pub = tickets_doc.read(conn)["public"]
     theirs = links.effective_prefix(pub["base_url"], pub["path_prefix"])
-    for prefix in ("healthz", theirs):
+    # merged with CORE c9e71a42d: a stored reserved prefix reads as the default `home` (settings_doc.switches), so the gate opens there
+    # and the health line says so; the tickets prefix is not reserved and still clashes
+    set_switch(g.db, "tenants.gate.prefix", "healthz")
+    assert check()["meta"]["state"] == "open"
+    for prefix in (theirs,):
         set_switch(g.db, "tenants.gate.prefix", prefix)
         c = check()
         assert (c["meta"]["state"], c["status"]) == ("conflict", "warn"), (prefix, c)
