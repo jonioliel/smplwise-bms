@@ -65,6 +65,7 @@ class Gate:
     wa: Any
     clock: Clock
     cards: dict[str, dict[str, Any]] = field(default_factory=dict)
+    attested: set[str] = field(default_factory=set)  # the app keys the faked Key Attestation vouches for (row ANDROID's verifier)
     _app: Any = None
 
     # ---------------------------------------------------------------- the public side
@@ -124,9 +125,11 @@ class Gate:
             device["key"] = key
         return cl.post(f"/{PREFIX}/api/pair/verify", json={"attempt": attempt, "code": code, "device": device})
 
-    def pair(self, phone: str, *, kind: str = "browser", client: TestClient | None = None, building: str = "building") -> dict[str, Any]:
+    def pair(self, phone: str, *, kind: str = "browser", client: TestClient | None = None, building: str = "building",
+             attested: bool = True) -> dict[str, Any]:
         """A full pairing; returns {"client", "device_id", "credential" (android) or the cookie (browser), "android" (the key)}. The
-        clock moves on 61 s first: a number gets at most one code a minute (a second start inside the minute is a decoy)."""
+        clock moves on 61 s first: a number gets at most one code a minute (a second start inside the minute is a decoy). An android
+        pairing models the residents' app, whose key the (faked) Key Attestation vouches for unless `attested=False`."""
         cl = client or self.public()
         self.clock.advance(61)
         r = self.start(phone, cl, building)
@@ -138,6 +141,8 @@ class Gate:
         if kind == "android":
             out["android"] = Android()
             key = out["android"].public_b64
+            if attested:
+                self.attested.add(key)
         v = self.verify(r.json()["attempt"], code, cl, kind=kind, key=key)
         assert v.status_code == 200, v.text
         body = v.json()
@@ -268,6 +273,8 @@ def build_gate(settings, monkeypatch, *, gate_on: bool = True, tickets_option: b
     fake = FakeTenantsWa.install(monkeypatch)
     gate_pairing.DISPATCH.reset()
     g = Gate(c=c, db=db, settings=settings, ids=ids, wa=fake, clock=Clock())
+    # row ANDROID verifies Android Key Attestation; here a fake vouches for the keys of `g.attested` only
+    monkeypatch.setattr(gate_pairing, "key_attested", lambda spec: spec.public_key in g.attested, raising=False)
     from smplwise.services.tenants import store
     from smplwise.services.tenants.activity import SYSTEM
 
