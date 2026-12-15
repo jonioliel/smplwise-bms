@@ -150,12 +150,21 @@ def phone_traces(phone: str) -> list[str]:
     return ["972" + local[1:], local, local[-7:], "•" * 6]
 
 
+def keys_of(obj) -> set[str]:
+    if isinstance(obj, dict):
+        return set(obj) | {k for v in obj.values() for k in keys_of(v)}
+    if isinstance(obj, list):
+        return {k for v in obj for k in keys_of(v)}
+    return set()
+
+
 def test_preview_has_no_phone_number(g):
     g.pair(PHONE_A)
-    text = json.dumps(preview(g), ensure_ascii=False)
+    p = preview(g)
+    text = json.dumps(p, ensure_ascii=False)
     for phone in (PHONE_A, PHONE_B, PHONE_D):
         assert not any(t in text for t in phone_traces(phone)), phone
-    assert "phone" not in text
+    assert not [k for k in keys_of(p) if "phone" in k or "number" in k]  # no number field at all, masked or not
 
 
 def test_ready_rules_and_the_building_picture(g):
@@ -255,7 +264,7 @@ def test_confirm_setting_lets_a_small_audience_go_at_the_first_press(g):
 def test_the_message_reaches_the_app_of_its_audience_and_nobody_else(g):
     dana = g.pair(PHONE_A)
     eli = g.pair(PHONE_B)
-    bina = g.pair("050-000-0103")
+    bina = g.pair("050-000-0103", building="building_b")
     for p in (dana, eli, bina):
         g.session(p)
     m = send(g, audience={"rule": "all", "floors": [g.ids["floor2"]]})["message"]  # floor 2 of building A: Dana and Noam
@@ -425,7 +434,7 @@ def test_a_reminder_goes_to_those_who_did_not_read(g):
     assert next(x for x in feed(g, ruth) if x["id"] == m["id"])["reminded_at"]
     assert next(x for x in feed(g, dana) if x["id"] == m["id"])["reminded_at"] is None  # Dana read it
     r = g.c.post(f"{MSG}/{m['id']}/remind", json={"revision": r.json()["message"]["revision"], "token": rp["token"]})
-    assert r.status_code == 409  # the unread set changed (the token is for that set)
+    assert r.status_code == 409  # a reminder token is for one reminder: the count of reminders is part of it
 
 
 # ---------------------------------------------------------------- list, templates, the resident file part, audit
@@ -450,13 +459,12 @@ def test_the_resident_file_part_is_registered(g):
     from smplwise.services.tenants import access, registry
 
     send(g)
+    g.bind("moshe", "tenants_manager", "building", g.ids["building_b"])
     part = next(p for p in registry.file_parts() if p.id == "messages")
     with g.db.connection(mode="read") as conn:
         v = access.Viewer(conn, Principal("dev-joni", "joni", "joni", "dev"))
         assert part.count(conn, v, cid(g, "דנה לוי")) == 1
         rows, nxt = part.page(conn, v, cid(g, "דנה לוי"), None, 10)
         assert len(rows) == 1 and nxt is None and rows[0]["title"] == "הפסקת מים מחר"
-        h = g.bind("moshe", "tenants_manager", "building", g.ids["building_b"])
-        assert h
         other = access.Viewer(conn, Principal("dev-moshe", "moshe", "moshe", "dev"))
         assert part.count(conn, other, cid(g, "דנה לוי")) == 0  # a card of another building: nothing

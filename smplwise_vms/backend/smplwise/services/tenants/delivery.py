@@ -1,0 +1,150 @@
+"""TENANTS-MSG-2690: how a message reaches each person of its audience - the channel plan behind the preview "who gets it and how"
+(CR-TENANTS-2690 section 8.1 `AudiencePreview`, section 9 "WhatsApp", section 13 "Messages").
+
+Per card:
+* the app: the card's number has an active paired phone (the message waits in the residents' app; it is delivered on the next fetch);
+* WhatsApp, decided by the building's setting `messages.whatsapp` and the message's own WhatsApp switch:
+    - `unpaired_or_urgent` (the default): to the people without the app, and to everybody when the message is urgent;
+    - `always`: to everybody; `never`: to nobody;
+  and then only where services/tenants/wa.py `may_receive` allows (a number, the WhatsApp consent, the marketing consent for a
+  publishing message on a commercial or mixed site), and only while a WhatsApp number is mapped to the residents' messages;
+* nobody reached: a card with neither, with a closed reason - `no_phone`, `no_consent`, `marketing_consent`, `whatsapp_off`
+  (the setting or the message's switch keeps WhatsApp off for a person without the app), `whatsapp_unavailable` (no number mapped).
+
+The board: the building's enabled notice boards (`notice_boards.building_id`), only while the notice-board module is on.
+The estimate: services/tenants/wa.py `estimate` (the share of the number's budget, or the whole budget for an urgent message). The
+WhatsApp interface may still refuse a message when the residents' overall ceiling is reached; the preview says so honestly when the
+estimate runs past a day (`late`) and the sent message's counts show every refusal.
+
+The plan is the same function for the preview and for the send: the send recomputes it inside its write transaction and compares the
+token (`plan_token`) the sender confirmed - what is sent equals what was shown, or nothing is sent."""
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import settings_doc as sd
+from . import wa
+
+REACHES: tuple[str, ...] = ("app", "whatsapp", "app_whatsapp", "none")
+REASONS: tuple[str, ...] = ("no_phone", "no_consent", "marketing_consent", "whatsapp_off", "whatsapp_unavailable")
+LATE_MINUTES = 24 * 60
+NAMES_PER_REASON = 50
+
+
+@dataclass
+class Entry:
+    card_id: str
+    unit_id: str
+    unit_label: str
+    name: str
+    role: str
+    app: bool
+    whatsapp: bool
+    reason: str | None
+    lang: str = "he"
+
+    @property
+    def reach(self) -> str:
+        if self.app and self.whatsapp:
+            return "app_whatsapp"
+        if self.app:
+            return "app"
+        if self.whatsapp:
+            return "whatsapp"
+        return "none"
+
+
+@dataclass
+class Plan:
+    building_id: str
+    entries: list[Entry]
+    boards: list[dict[str, Any]]
+    mode: str
+    mapped: bool
+    estimate: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def people(self) -> int:
+        return len(self.entries)
+
+    @property
+    def units(self) -> int:
+        return len({e.unit_id for e in self.entries})
+
+    @property
+    def in_app(self) -> int:
+        return sum(1 for e in self.entries if e.app)
+
+    @property
+    def by_whatsapp(self) -> int:
+        return sum(1 for e in self.entries if e.whatsapp)
+
+    def not_reached(self) -> list[dict[str, Any]]:
+        groups: dict[str, list[Entry]] = {}
+        for e in self.entries:
+            if not e.app and not e.whatsapp:
+                groups.setdefault(e.reason or "whatsapp_off", []).append(e)
+        return [{"reason": r, "n": len(groups[r]),
+                 "people": [{"card_id": e.card_id, "name": e.name, "unit": e.unit_label} for e in groups[r][:NAMES_PER_REASON]]}
+                for r in REASONS if r in groups]
+
+    def not_reached_counts(self) -> list[dict[str, Any]]:
+        return [{"reason": g["reason"], "n": g["n"]} for g in self.not_reached()]
+
+
+def boards_of_building(conn: sqlite3.Connection, building_id: str) -> list[dict[str, Any]]:
+    """The building's enabled notice boards, while the notice-board module is on (else none: the board channel is unavailable)."""
+    from ..notices import store as nstore
+
+    if not nstore.module_on(conn):
+        return []
+    rows = conn.execute("SELECT id, name FROM notice_boards WHERE building_id = ? AND enabled = 1 AND deleted_at IS NULL ORDER BY name, id",
+                        (building_id,)).fetchall()
+    return [{"id": r["id"], "name": r["name"]} for r in rows]
+
+
+def whatsapp_mapped(conn: sqlite3.Connection) -> bool:
+    return bool(wa.estimate(conn, 0)["mapped"])
+
+
+def build(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]], *, urgent: bool, whatsapp: bool, board: bool,
+          publishing: bool) -> Plan:
+    doc = sd.read(conn)
+    mode = str(sd.effective(conn, "messages.whatsapp", building_id, doc=doc))
+    mapped = whatsapp_mapped(conn)
+    entries: list[Entry] = []
+    for c in cards:
+        app = int(c.get("devices") or 0) > 0
+        wanted = whatsapp and mode != "never" and (mode == "always" or urgent or not app)
+        ok, reason = False, None
+        if wanted:
+            why = wa.may_receive(conn, c, publishing=publishing)
+            if why is None and not mapped:
+                reason = "whatsapp_unavailable"
+            elif why is None:
+                ok = True
+            else:
+                reason = why if why in REASONS else "no_phone"
+        elif not app:
+            reason = "whatsapp_off"
+        entries.append(Entry(c["id"], c["unit_id"], c.get("unit_label") or "", c.get("name") or "", c.get("role") or "", app, ok,
+                             None if (app or ok) else reason, c.get("lang") or "he"))
+    plan = Plan(building_id, entries, boards_of_building(conn, building_id) if board else [], mode, mapped)
+    est = wa.estimate(conn, plan.by_whatsapp, urgent=urgent)
+    minutes = est.get("minutes")
+    share = int(doc["values"]["messages.whatsapp_share_pct"])
+    plan.estimate = {"count": plan.by_whatsapp, "mapped": bool(est.get("mapped")), "minutes": minutes, "share_pct": share,
+                     "urgent": bool(urgent), "late": plan.by_whatsapp > 0 and (minutes is None or minutes > LATE_MINUTES)}
+    return plan
+
+
+def plan_token(building_id: str, rule: dict[str, Any], content: dict[str, Any], plan: Plan) -> str:
+    """The preview's token: the building, the rule, the exact text and switches, and the plan per card (who, by which channel) and the
+    boards. The estimate's minutes are not in it (they move with the clock); a changed audience, consent, pairing or text changes it."""
+    material = {"b": building_id, "r": rule, "c": content, "e": sorted((e.card_id, e.reach) for e in plan.entries),
+                "boards": sorted(b["id"] for b in plan.boards)}
+    return hashlib.sha256(json.dumps(material, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode()).hexdigest()[:32]
