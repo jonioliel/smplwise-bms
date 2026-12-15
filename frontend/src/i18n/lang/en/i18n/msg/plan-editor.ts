@@ -639,7 +639,7 @@ export const en = {
   'שחזר ופרסם': 'Restore and publish',
   'פרסום המבנה': 'Publish the structure',
   'מה ישתנה לצופים במפה': 'What will change for map viewers',
-  '{addedCount} נוספו · {changedCount} שונו · {removedCount} הוסרו': '{addedCount} added · {changedCount} changed · {removedCount} removed',
+  'נוספו: {addedCount} · שונו: {changedCount} · הוסרו: {removedCount}': '{addedCount} added · {changedCount} changed · {removedCount} removed',
   'אין שינוי בפריטים': 'No change to items',
   'כיול': 'Calibration',
   'קנה המידה השתנה': 'The scale changed',

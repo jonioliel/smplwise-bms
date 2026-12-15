@@ -1,6 +1,7 @@
 // HOME-V3-P2-2431: the shared pieces of the family and building screens - what the person may see (one GET /home/family per home load,
 // refreshed every few minutes), the switch, the time stepper, the week picker, Hebrew counts and times. No screen of its own.
 import { uiLocale } from '../i18n/locale';
+import { oneOr } from '../i18n/core';
 import { html, nothing } from 'lit';
 import { describeError } from '../api/client';
 import type { HomeHost } from './home-ext';
@@ -60,7 +61,7 @@ export const canManageSchedules = () => !!fam.info?.features.schedules.manage;
 const familyKnown = () => fam.info != null;
 
 export function plural(n: number, one: string, many: string): string {
-  return n === 1 ? one : `${n} ${many}`;
+  return oneOr(n, one, many);
 }
 
 export function sw(on: boolean, act: string, label: string, attrs: Record<string, string> = {}, disabled = false) {

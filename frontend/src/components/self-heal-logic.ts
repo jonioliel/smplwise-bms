@@ -152,10 +152,10 @@ export function summaryText(s: SelfHealSummary): string {
   const now = [
     s.watching ? tr('{n} מנותקות במעקב', { n: s.watching }) : '',
     s.rebooting ? tr('{n} באתחול', { n: s.rebooting }) : '',
-    s.escalated ? tr('{n} הועברו לטיפול', { n: s.escalated }) : '',
+    s.escalated ? tr('{n} מצלמות הועברו לטיפול', { n: s.escalated }) : '',
   ].filter(Boolean);
   const day = s.attempts_24h || s.recovered_24h || s.escalated_24h
-    ? tr('ב־24 שעות: {a} אתחולים · {r} חזרו · {e} הועברו לטיפול', { a: s.attempts_24h, r: s.recovered_24h, e: s.escalated_24h })
+    ? tr('ב־24 שעות: {a} אתחולים · {r} מצלמות חזרו · {e} מצלמות הועברו לטיפול', { a: s.attempts_24h, r: s.recovered_24h, e: s.escalated_24h })
     : '';
   return [...now, day].filter(Boolean).join(' · ');
 }

@@ -112,7 +112,7 @@ test('reviewed: one card, the bulk bar, "mark all shown" and un-marking - at onc
   // one card
   await cards(page).first().locator('[data-review-toggle]').click();
   await expect(cards(page).first().locator('[data-review-state]')).toHaveAttribute('data-review-state', 'reviewed');
-  await expect(page.locator(`${SCREEN} [data-review-layer="alert"] [data-review-new]`)).toHaveAttribute('title', '3 חדש');
+  await expect(page.locator(`${SCREEN} [data-review-layer="alert"] [data-review-new]`)).toHaveAttribute('title', '3 התראות חדשות'); // COUNT-NOUNS-2670: the hint names what is new
   await expect.poll(() => marks(m)).toEqual([{ ids: ['rv-1'], reviewed: true }]);
   expect(m.marks[0].recorder).toBe('nvr-2');
   // select two, mark through the bulk bar

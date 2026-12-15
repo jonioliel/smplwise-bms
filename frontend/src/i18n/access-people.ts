@@ -220,7 +220,7 @@ const he = {
   'msg.preview_skip': ' · לא יישלח ל־{n}: {names}',
   'msg.bulk_done': 'נשלח ל־{sent}{failed}',
   'msg.bulk_held': ' · {n} ממתינות לאישור האדם',
-  'msg.bulk_failed': ' · {n} לא נשלחו',
+  'msg.bulk_failed': ' · {n} הודעות לא נשלחו',
   'msg.bulk_unknown': ' · {n} לא ידוע',
   'msg.results': 'תוצאות השליחה',
   'msg.result_name': 'נמען',

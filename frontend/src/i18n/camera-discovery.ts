@@ -104,7 +104,7 @@ const he = {
   clockOff: 'שעון המצלמה שונה ב־{min} דק׳',
   mainSub: 'ראשי {main} · משני {sub}',
   mainOnly: 'זרם אחד {main}',
-  summaryIdentify: '{ok} זוהו ומוכנות · {waiting} ממתינות · {bad} לא זוהו',
+  summaryIdentify: '{ok} זוהו ומוכנות · {waiting} ממתינות · {bad} לא מזוהות',
   pickHint: 'סמנו מצלמות והקלידו סיסמה כדי לזהות אותן.',
   next: 'המשך עם {n} מצלמות',
   nextNone: 'המשך',

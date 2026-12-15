@@ -12,6 +12,7 @@ import { getLive, loadViewMode, saveViewMode, type GenDevice, type GenRange, typ
 import { navigate } from '../router';
 import { PollController } from '../components/poll-controller';
 import { he, t } from '../i18n/he';
+import { countHtml } from '../i18n/count-html';
 import { elecCss } from '../electricity/styles';
 import { SkinController } from '../design/skin';
 import { genCss } from './gen-styles';
@@ -132,7 +133,7 @@ export class GenLivePage extends LitElement {
       switch (k) {
         case 'state': return html`<span class="chip c-${toneOfEngine(e) === 'ok' ? 'ok' : toneOfEngine(e) === 'err' ? 'err' : toneOfEngine(e) === 'warn' ? 'warn' : 'mut'}">${G.engine[e]}</span>`;
         case 'mode': { const m = str(v, 'controller_mode'); return m ? html`${G.modes[m as keyof typeof G.modes] ?? m}${m !== 'auto' && m !== 'test' ? html` <span class="chip c-warn nodot">${G.notAuto}</span>` : nothing}` : '-'; }
-        case 'hours': return html`<span class="num">${fmtNum(num(v, 'run_hours'), 1)}</span> ${G.rows.hoursUnit}${caps.has('starts') && num(v, 'starts') !== null ? html` · <span class="num">${fmtNum(num(v, 'starts'))}</span> ${G.rows.startsUnit}` : nothing}`;
+        case 'hours': return html`<span class="num">${fmtNum(num(v, 'run_hours'), 1)}</span> ${G.rows.hoursUnit}${caps.has('starts') && num(v, 'starts') !== null ? html` · ${countHtml(num(v, 'starts') ?? 0, G.rows.startsUnit, (n) => html`<span class="num">${fmtNum(n)}</span>`)}` : nothing}`;
         case 'rpm': return e === 'running' ? html`<span class="num">${fmtNum(num(v, 'rpm'))}</span>` : '-';
         case 'last_start': { const r = str(v, 'last_start_reason'); return html`<span class="num">${fmtDateTime(str(v, 'last_start_at'))}</span>${r ? ` · ${r}` : ''}`; }
         case 'last_test': { const r = str(v, 'last_test_result'); return html`<span class="num">${fmtDateTime(str(v, 'last_test_at'))}</span>${r ? ` · ${r}` : ''}`; }

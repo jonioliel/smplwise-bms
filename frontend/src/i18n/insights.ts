@@ -140,6 +140,7 @@ const he = {
   minShort: 'דק׳',
   hoursShort: 'שע׳',
   closedOf: '{n} נסגרו',
+  closedOfTickets: '{n} בקשות נסגרו',
   fromN: 'מ־{n}',
   department: 'מחלקה',
   opened: 'נפתחו',

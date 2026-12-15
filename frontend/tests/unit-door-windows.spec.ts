@@ -109,7 +109,7 @@ test('per-door results: failures first, the headline counts, live states', () =>
   expect(incidentLines(inc, 'release').map((l) => l.door)).toEqual(['a']);
   expect(incidentLive(inc)).toBe(true);
   expect(incidentLive({ ...inc, state: 'released' })).toBe(false);
-  expect(dwt('emResult', { ok: 1, total: 3 }, 'he')).toBe('1 מתוך 3 אושרו');
+  expect(dwt('emResult', { ok: 1, total: 3 }, 'he')).toBe('אושרו 1 מתוך 3 דלתות');
 });
 
 test('the words: every key in all four languages, placeholders kept, no platform or vendor name, no physical claim', () => {

@@ -148,7 +148,7 @@
     "status": "ok"
    },
    {
-    "detail": "# נוצרו · # נכשלו · # בתור",
+    "detail": "# תמונות נוצרו · # תמונות נכשלו · # בתור",
     "id": "thumbnails",
     "label": "תמונות אירועים (ffmpeg)",
     "meta": [
@@ -180,7 +180,7 @@
     "status": "ok"
    },
    {
-    "detail": "# גיבויים · אחרון arx-backup-#.zip (manual) · לפני # שע׳",
+    "detail": "גיבוי אחד · אחרון arx-backup-#.zip (manual) · לפני # שע׳",
     "id": "backups",
     "label": "גיבויים",
     "meta": [
@@ -372,7 +372,7 @@
     "status": "ok"
    },
    {
-    "detail": "# נוצרו · # נכשלו · # בתור",
+    "detail": "# תמונות נוצרו · # תמונות נכשלו · # בתור",
     "id": "thumbnails",
     "label": "תמונות אירועים (ffmpeg)",
     "meta": [
@@ -416,7 +416,7 @@
     "status": "warn"
    },
    {
-    "detail": "# התקבלו · # נפלו (בשעה האחרונה: #) · תור #/#",
+    "detail": "# בקשות התקבלו · # בקשות נפלו (בשעה האחרונה: #) · תור #/#",
     "id": "portal_start",
     "label": "קליטת בקשות כניסה לפורטל ספקים",
     "meta": [
@@ -446,7 +446,7 @@
     "status": "warn"
    },
    {
-    "detail": "# קריסות ביממה האחרונה · # בסך הכול · אחרונה #-#-#T#:#:#Z (SIGSEGV, אחרי # שנ׳ פעילות) · עקבת הקריסה נשמרת ב־crash/faulthandler.log וביומן התוסף",
+    "detail": "קריסה אחת ביממה האחרונה · # בסך הכול · אחרונה #-#-#T#:#:#Z (SIGSEGV, אחרי # שנ׳ פעילות) · עקבת הקריסה נשמרת ב־crash/faulthandler.log וביומן התוסף",
     "id": "process_restarts",
     "label": "הפעלות מחדש אחרי קריסה",
     "meta": [
@@ -649,7 +649,7 @@
     "status": "ok"
    },
    {
-    "detail": "# נוצרו · # נכשלו · # בתור",
+    "detail": "# תמונות נוצרו · # תמונות נכשלו · # בתור",
     "id": "thumbnails",
     "label": "תמונות אירועים (ffmpeg)",
     "meta": [
@@ -681,7 +681,7 @@
     "status": "ok"
    },
    {
-    "detail": "# גיבויים · אחרון arx-backup-#.zip (manual) · לפני # שע׳",
+    "detail": "גיבוי אחד · אחרון arx-backup-#.zip (manual) · לפני # שע׳",
     "id": "backups",
     "label": "גיבויים",
     "meta": [
@@ -825,7 +825,7 @@
     "status": "warn"
    },
    {
-    "detail": "# התקבלו · # נפלו (בשעה האחרונה: #) · תור #/#",
+    "detail": "# בקשות התקבלו · # בקשות נפלו (בשעה האחרונה: #) · תור #/#",
     "id": "portal_start",
     "label": "קליטת בקשות כניסה לפורטל ספקים",
     "meta": [
@@ -855,7 +855,7 @@
     "status": "warn"
    },
    {
-    "detail": "# קריסות ביממה האחרונה · # בסך הכול · אחרונה #-#-#T#:#:#Z (SIGSEGV, אחרי # שנ׳ פעילות) · עקבת הקריסה נשמרת ב־crash/faulthandler.log וביומן התוסף",
+    "detail": "קריסה אחת ביממה האחרונה · # בסך הכול · אחרונה #-#-#T#:#:#Z (SIGSEGV, אחרי # שנ׳ פעילות) · עקבת הקריסה נשמרת ב־crash/faulthandler.log וביומן התוסף",
     "id": "process_restarts",
     "label": "הפעלות מחדש אחרי קריסה",
     "meta": [
@@ -988,7 +988,7 @@
     "status": "ok"
    },
    {
-    "detail": "# גיבויים · אחרון arx-backup-#.zip (manual) · לפני # שע׳",
+    "detail": "גיבוי אחד · אחרון arx-backup-#.zip (manual) · לפני # שע׳",
     "id": "backups",
     "label": "גיבויים",
     "meta": [
@@ -1130,7 +1130,7 @@
     "status": "ok"
    },
    {
-    "detail": "# גיבויים · אחרון arx-backup-#.zip (manual) · לפני # שע׳",
+    "detail": "גיבוי אחד · אחרון arx-backup-#.zip (manual) · לפני # שע׳",
     "id": "backups",
     "label": "גיבויים",
     "meta": [
@@ -1336,7 +1336,7 @@
     "status": "ok"
    },
    {
-    "detail": "# נוצרו · # נכשלו · # בתור",
+    "detail": "# תמונות נוצרו · # תמונות נכשלו · # בתור",
     "id": "thumbnails",
     "label": "תמונות אירועים (ffmpeg)",
     "meta": [
@@ -1368,7 +1368,7 @@
     "status": "ok"
    },
    {
-    "detail": "# גיבויים · אחרון arx-backup-#.zip (manual) · לפני # שע׳",
+    "detail": "גיבוי אחד · אחרון arx-backup-#.zip (manual) · לפני # שע׳",
     "id": "backups",
     "label": "גיבויים",
     "meta": [

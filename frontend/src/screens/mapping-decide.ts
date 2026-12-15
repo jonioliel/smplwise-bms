@@ -74,7 +74,7 @@ function renderDecide(h: MappingAssistant) {
   const nameOf = (k: string) => h.data.mapItems.find((x) => itemKey(x) === k)?.name ?? k;
   return html`<div class="prog" data-ma-progress><b data-ma-left>${m.qs.length ? (m.qs.length === 1 ? tr('נשארו {n} החלטה', { n: m.qs.length }) : tr('נשארו {n} החלטות', { n: m.qs.length })) : tr('אין החלטות פתוחות')}</b>
       <span class="bar" role="progressbar" aria-label=${tr('ההחלטות')} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${pct}><i style=${`inline-size:${pct}%`}></i></span>
-      <span class="ct">${tr('{done} הוחלטו · {total} בסך הכל', { done, total })}</span>
+      <span class="ct">${tr('הוחלטו {done} מתוך {total}', { done, total })}</span>
       ${m.qs.length ? html`<sw-button size="sm" variant="ghost" data-ma-all-none @click=${() => h.setState(leaveAllUnassigned(st, m.qs))}>${tr('השאר את כולם "לא משויך" לעכשיו')}</sw-button>` : nothing}</div>
     <div class="two">
       <div class="panel"><div class="scroll">${m.qs.length

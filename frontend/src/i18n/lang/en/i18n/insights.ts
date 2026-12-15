@@ -50,6 +50,7 @@ export const en = {
   minShort: 'min',
   hoursShort: 'h',
   closedOf: '{n} closed',
+  closedOfTickets: '{n} closed',
   fromN: 'from {n}',
   department: 'Department',
   opened: 'Opened',

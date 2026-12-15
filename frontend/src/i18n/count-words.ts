@@ -11,10 +11,10 @@ export const COUNT_WORDS = {
   /** Hebrew nouns, masculine, plural + ים */
   heM: 'אזור אירוע אריח אתחול אתר ביקור בניין ברז גיבוי גנרטור דבר דיסק התקן זרם חבר חג חדר חור חיבור חיישן חיפוש חלק חסם טווח טריגר ייצוא יומן כינוי כרטיס כשל מבחן מועד מכשיר מנהל מנעול מסך מסמך מספר מפסק '
     + 'מקטע מקליט מחבר כלל משדר משפט משתמש משתתף מתג נגן נמען עוגן סוג סימון סעיף ספק עדכון עותק עמוד ענף עצם ערוץ ערך פיקסל פריט פתח צבע צלצול צעד קישור קשר רכיב שיוך שינוי שיר שלב שרת תא תאריך תג תהליך תזמון תיק '
-    + 'תפקיד תריס תשלום ארגומנט',
+    + 'תפקיד תריס תשלום ארגומנט זיהוי',
   /** Hebrew nouns, feminine in ה, plural ות */
   heF: 'אזהרה אזעקה הגדרה בדיקה דגימה בעיה בקשה גישה דקה דרישה הגעה הודעה הורדה הזמנה החלטה הפעלה הפסקה הצעה הקלטה הרצה הרשאה הרשמה התאמה התראה חזרה חריגה טיוטה טריבונה יחידה כניסה מדרגה מחלקה מנורה מצלמה נקודה ספרה '
-    + 'סצנה עבודה עונה עמדה עמודה ערכה פינה פעולה פתיחה קבוצה קומה קטגוריה קריאה קריסה ריצה רמה רשומה שאלה שגיאה שורה שיחה שכבה שליחה תוצאה תחנה תמונה תקלה',
+    + 'סצנה עבודה עונה עמדה עמודה ערכה פינה פעולה פתיחה קבוצה קומה קטגוריה קריאה קריסה ריצה רמה רשומה שאלה שגיאה שורה שיחה שכבה שליחה תוצאה תחנה תמונה תקלה התנעה',
   /** Hebrew nouns, feminine in ית, plural יות */
   heIt: 'מעלית שקופית תבנית תגית תוכנית',
   /** Hebrew nouns written out: singular, gender, plural, and the dual where the language has one (two days = יומיים) */
@@ -25,7 +25,7 @@ export const COUNT_WORDS = {
    * the space, where the plural alone does not tell ("שעות" / "שעות צפייה") */
   hePair: 'איש:m:אנשי יום:m:ימי התקן:m:התקני כינוי:m:כינויי כרטיס:m:כרטיסי מנהל:m:מנהלי מתג:m:מתגי סוג:m:סוגי פריט:m:פריטי צעד:m:צעדי קובץ:m:קבצי שינוי:m:שינויי שלב:m:שלבי שרת:m:שרתי '
     + 'שעת_צפייה:f:שעות_צפייה שעת_עבודה:f:שעות_עבודה דקת_השבתה:f:דקות_השבתה דלת_אינטרקום:f:דלתות_אינטרקום בקשת_שירות:f:בקשות_שירות בקשת_קוד:f:בקשות_קוד הפסקת_רשת:f:הפסקות_רשת הצעת_פריסה:f:הצעות_פריסה '
-    + 'התראת_בטיחות:f:התראות_בטיחות חריגת_טמפרטורה:f:חריגות_טמפרטורה לוח_זמנים:m:לוחות_זמנים לוח_תצוגה:m:לוחות_תצוגה רשומת_אירוע:f:רשומות_אירוע שורת_חברות:f:שורות_חברות שורת_מיפוי:f:שורות_מיפוי גרסת_מיפוי:f:גרסאות_מיפוי גרסת_תוכנית:f:גרסאות_תוכנית גוף_תאורה:m:גופי_תאורה לוח_אזעקה:m:לוחות_אזעקה',
+    + 'התראת_בטיחות:f:התראות_בטיחות התראת_מים:f:התראות_מים דרישת_תשלום:f:דרישות_תשלום חריגת_טמפרטורה:f:חריגות_טמפרטורה לוח_זמנים:m:לוחות_זמנים לוח_תצוגה:m:לוחות_תצוגה רשומת_אירוע:f:רשומות_אירוע שורת_חברות:f:שורות_חברות שורת_מיפוי:f:שורות_מיפוי גרסת_מיפוי:f:גרסאות_מיפוי גרסת_תוכנית:f:גרסאות_תוכנית גוף_תאורה:m:גופי_תאורה לוח_אזעקה:m:לוחות_אזעקה',
   /** Hebrew adjectives and participles: + ה / ים / ות */
   heAdjA: 'אחרון ארוך גלוי דרוך זמין זר חדש חי חם חסום חסר ידוע יכול ישיר ישן כבוי כפול מגיע מוכן מלא ממתין מפעיל מצביע מקליד מתאים מתחיל נעול סגור סמוך עלול עקוף פגום פנוי פעיל פתוח צריך קר קרוב ראשון רגיש ריק רשום שגוי שמור תקול תקוע תקין',
   /** + ת / ים / ות */
@@ -37,9 +37,9 @@ export const COUNT_WORDS = {
   heAdjY: 'אוטומטי אופציונלי אישי ידני מקומי מקורי פנימי קריטי ראשי',
   /** Hebrew past verbs: + ה / ו */
   hePast: 'אוחד אומת אושר ביקש בוטל דולג הגיע הוגן הוזז הוחזר הוחל הוחלט הוחלף הוסר הועבר הועתק הופעל הוצב הוקלט הורץ הושלם הושמט הסתיים הצליח התחמם התיישן התקבל התקרר חזר טופל יצא ירד נבדק נבחר נגזר נגע נדחק נוסף נוצר נותק נותר נזרק נחסם נכלל נכנס נכשל נכתב '
-    + 'נמדד נמחק נמצא נסגר נעצר נפתח נקלט נקרא נרשם נשאר נשלח נשמר סומן סונן עבר עודכן קיבל שוחזר שויך תאם תוקן',
+    + 'נמדד נמחק נמצא נסגר נעצר נפתח נקלט נקרא נרשם נשאר נשלח נשמר סומן סונן עבר עודכן קיבל שוחזר שויך תאם תוקן נפל',
   /** in ה: תה / ו */
-  hePastH: 'השתנה זוהה כובה נענה נראה עלה ענה שונה',
+  hePastH: 'השתנה זוהה כובה נענה נראה עלה ענה שונה נדחה',
   /** Hebrew future verbs: ת... / + ו */
   heFuture: 'יאבד ידולג יובא יוחלף יופיע יוסר יוצא יוצג יחושב ייכלל ייכנס ייכתב יימחק ייסגר ייפתח ייקרא יישאר יישלח יסומן יסונכרן יצורף יקבל יתווסף יתנגן',
   /** Hebrew, written out: masculine, feminine, plural (and the feminine plural) */
@@ -56,7 +56,7 @@ export const COUNT_WORDS = {
   enNamed: 'apartment area building camera card channel door elevator floor page recorder room screen slot station unit',
   /** English nouns, the singular only (the plural by the usual rules) */
   en: 'account action address administrator aisle alarm alert alias anchor anomaly approver area argument assignment attempt attendee backup blind blocker booking bookmark branch building byte calendar call camera camera-day card case battery beacon board digit nvr song status '
-    + 'category cell change channel character check checkpoint claim code colour column component condition conditioner connection connector contact copy corner crash date day decision degree department device '
+    + 'category cell change channel character check checkpoint claim class code colour column component condition conditioner connection connector contact copy corner crash date day decision degree department detection device '
     + 'disconnection disk document door download draft duplicate elevator entry error event excursion export failure fault field file fire fix floor gap generator grant group holiday hour id image incident instalment item '
     + 'iteration job key kind layer level light line link list litre lock manager mark match member message meter minute month name network night notification object opening outage package page pair panel part password '
     + 'permission photo phrase picture pixel place plan player point position priority problem profile question quote range read reading recipient reconnect reconnection record recorder recording region registration '

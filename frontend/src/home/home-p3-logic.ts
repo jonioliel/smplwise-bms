@@ -2,6 +2,7 @@
 // bill, water, the house systems, the home map). No DOM, no network; unit-tested in tests/unit-home-v3-p3-logic.spec.ts.
 // Family words only: no platform, product or protocol names, no internal terms.
 import { uiLocale } from '../i18n/locale';
+import { oneOr } from '../i18n/core';
 import { tr } from '../i18n/msg/home';
 import type * as Wire from '../api/generated/wire-consumption';
 
@@ -16,7 +17,7 @@ export const P3_SCREENS = ['media', 'bills', 'water', 'systems', 'map'] as const
 export type P3Screen = (typeof P3_SCREENS)[number];
 export const isP3Screen = (name: string): name is P3Screen => (P3_SCREENS as readonly string[]).includes(name);
 
-export const plural = (n: number, one: string, many: string): string => (n === 1 ? one : `${n} ${many}`);
+export const plural = (n: number, one: string, many: string): string => oneOr(n, one, many);
 
 // ---------------------------------------------------------------- music and screens
 
