@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| Branch | `pilot/TENANTS-INBOX-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550; `pilot/TENANTS-CORE-2690` (6cabcee3a, then its review fixes 7b4c301a3) and `pilot/TENANTS-PAGE-2690` (ceb64fce1 with the section registry of the residents' page, then d9aa345f0) are merged in |
+| Branch | `pilot/TENANTS-INBOX-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550 (its security review fixes 843427bf1 merged in later); `pilot/TENANTS-CORE-2690` (6cabcee3a, then its review fixes 7b4c301a3) and `pilot/TENANTS-PAGE-2690` (ceb64fce1 with the section registry of the residents' page, then d9aa345f0) are merged in |
 | Design | `docs/changes/CR-TENANTS-2690.md` (sections 5.4, 7, 8.1, 8.2, 13 "Inquiries") and `docs/security/TENANTS_RESIDENT_GATE.md` (T8, T10, T17, T18, T20) |
 | Status | **Built: server, the operator inbox tab and the residents' tab.** See "Tests" for what ran on the PC and what is NOT_RUN |
-| Next step | 1. the gate row fixes the feature naming of plug-in routers (merge note 1) - until then the residents' tab is hidden on a real gate; 2. the page row lets a section keep its own request id (merge note 2) - until then an offline item that lost its answer can be sent twice; 3. the browser lanes on the test server; 4. the migration renumbers with the train |
+| Next step | 1. the gate row fixes the feature naming of plug-in routers (merge note 1) - until then the residents' tab is hidden on a real gate; 2. the page row lets a section keep its own request id (merge note 2) - until then an offline item that lost its answer can be sent twice; 3. the gate row allow-lists or converts its `gate-link` GET (merge note 9); 4. read the test server's lane (see "Tests"); 5. the migration renumbers with the train |
 
 ## What changed
 
@@ -60,6 +60,7 @@
 ### Tests
 
 * `tests/test_tenants_inquiries_2690.py` (28 tests), `frontend/tests/unit-tenants-inbox-2690.spec.ts` (node),
+  `frontend/tests/evidence-tenants-inbox-2690.spec.ts` (the operator tab on the real build, mocked routes, three sizes),
   `frontend/tests/evidence-resident-inquiries-2690.spec.ts` + `frontend/playwright.resident-inbox.config.ts` (built residents' bundle,
   in-memory gate, three sizes, he/en).
 
@@ -96,17 +97,65 @@
 5. **Expected reds of other rows' pins** (they assert "nothing plugged in yet"): CORE `test_the_registries_exist_and_are_empty`
    (`file_parts()` / `gate_routers()` are no longer empty) and the frontend `unit-tenants-core-2690.spec.ts` "the tabs" test
    (`TENANTS_SCREENS` now `['residents', 'inquiries']`, tabs `['residents', 'inquiries', 'board']`). The train updates the pins.
-6. **Migration 0253** is in the reserved block: the contiguity tests are red on row branches until the train renumbers.
+6. **Migration 0253** is in the reserved block (provisional): `tests/test_migrations.py` passes on this branch (7 passed); the train
+   renumbers it if the merged order needs it.
 7. One-line additions to shared files: `routers/__init__.py` (mount `tenants_inquiries`), `scripts/gen_wire_types.py` (family
    `TenantsInquiries`), `services/tenants/backup_lists.py` (`tenant_inquiry_canned` next to the row's three tables),
    `tests/singletons_constant_tables.txt` (`inquiries._REPLY_LISTENERS`), `frontend/src/tenants/shell.ts` (`TENANTS_SCREENS`),
    `frontend/src/resident/sections.ts` (one import).
 8. Photo files: the tables travel in the project backup (`backup_lists.py`); the files under `<data>/tenants/inquiries/` do not yet -
    `backup.py` `FILE_COLUMNS` / `RESTORABLE_ROOTS` are shared and left to the privacy row's backup rules (open question 3).
+9. **Gate route on the write connection (found, not edited here):** `routers/tenants_devices.py` `GET
+   /tenants/buildings/{building_id}/gate-link` (the gate row's review fix) takes `get_conn` and is not in
+   `tests/get_write_allowlist_*.txt`, so `test_get_routes_on_the_write_connection_are_allow_listed` is red after merging the gate row.
+   The gate row allow-lists it with its reason (it makes the link on first use) or moves the first-use write aside.
+10. **Core router class and the read-connection test (found, not edited here):** with CORE's `ModuleFirstRoute` the module-off 404 is
+    answered before the route's own connection is opened, so `test_converted_get_answers_while_the_write_lock_is_held` finds no
+    labelled request connection for every GET of the module - CORE's own (`/tenants/summary`, `/structure`, `/cards`, `/cards/{id}`)
+    and this row's four (`/tenants/inquiries`, `/{id}`, `/{id}/photos/{photo_id}`, `/tenants/inquiry-replies`). The core row either
+    switches the module on in that test or labels the route class's own read. Nothing here writes on a GET connection.
+11. **Page row's import test (found, not edited here):** `unit-resident-2690.spec.ts` "imports nothing outside src/resident" matches
+    any path segment `resident`, so the existing `calendars/cal-page.ts` -> `./resident` (the room-booking flow, older than this wave)
+    fails it; the page row narrows the pattern to `src/resident/`.
 
 ## Tests
 
-RESULTS_PLACEHOLDER
+All runs on the PC, one file at a time (`.venv` Python 3.12, `-p no:cacheprovider`), unless said otherwise.
+
+**Red first** - `tests/test_tenants_inquiries_2690.py` on the tests-only commit 2ab48bdfb (no implementation): **28 of 28 failed**
+(the gate routes absent: the uniform 404 / `link_unavailable`; the operator routes absent).
+
+**Green** (head after the merges of CORE 7b4c301a3, PAGE d9aa345f0 and GATE 843427bf1):
+
+| Command | Result |
+|---|---|
+| `pytest tests/test_tenants_inquiries_2690.py` | 27 passed, 1 failed - `test_gate_routes_exist_only_while_the_gate_is_on`, the gate's feature naming (merge note 1) |
+| `pytest tests/test_tenants_gate_attacks_2690.py` | 59 passed (with the allow-list addition, merge note 3) |
+| `pytest tests/test_tenants_gate_2690.py` | 43 passed |
+| `pytest tests/test_tenants_core_2690.py` (before the GATE merge) | 39 passed, 1 failed - `test_the_registries_exist_and_are_empty`, expected (merge note 5) |
+| `pytest tests/test_singletons_registered.py` (before the GATE merge) | 4 passed |
+| `pytest tests/test_get_routes_read_conn.py` | 786 passed, 9 failed - `test_get_routes_on_the_write_connection_are_allow_listed` (the gate row's `gate-link` GET, merge note 9) and `test_converted_get_answers_while_the_write_lock_is_held` for the module's eight GETs, CORE's four included (merge note 10) |
+| `pytest tests/test_routers_table_2440.py` | 10 passed |
+| `pytest tests/test_migrations.py` | 7 passed |
+| `scripts/gen_wire_types.py --check` | rc 0 |
+| `scripts/wire_ratchet.py` | rc 0 - 892 unmodelled JSON routes, every count equals its baseline |
+| `scripts/request_strict_ratchet.py --check` | rc 0 - 144 tolerant web-UI models |
+| `scripts/wire_route_coverage.py` | rc 0 (report only) |
+| `scripts/gate/lint_spec_waits.py` on the three new specs | 0 findings |
+| frontend `tsc --noEmit -p tsconfig.tests.json` (heavy queue) | rc 0 |
+| frontend unit specs `unit-tenants-inbox-2690`, `unit-resident-2690`, `unit-tenants-core-2690`, `unit-i18n-lang-packs-2443` (heavy queue, `--workers=2`) | 52 passed, 2 failed, 1 skipped (the operator-bundle check, no build present) - the two: CORE's "the tabs" pin (merge note 5) and the page row's import test (merge note 11); all ten of this row's tests passed |
+| static import check of the five new backend modules (no unused imports) | clean (ruff is not installed on the PC; the lane runs it on the test server) |
+
+**Earlier, before the merges** (green run on 45b55a58c): the 28-test file 24 passed, 4 failed (the feature naming, and three where the
+activity log refused a ticket number - fixed: the activity row keeps the ticket id only); the three re-run: 3 passed.
+
+**Test server** (`~/work/inbox2690_job.sh` in `~/work/slotc.sh`, on the pushed head): RUNNER_RESULTS
+
+**NOT_RUN** (with the exact command):
+
+* the whole backend suite - by rule never on a row branch (the train's gate runs it);
+* pixel baselines - none added (the evidence specs take screenshots, no baseline);
+* a real phone (Android app) - the residents' tab is checked in the browser on the phone size only.
 
 ## Decisions and open points (recommendation taken, listed for the owner)
 
