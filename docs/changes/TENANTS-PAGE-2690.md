@@ -153,10 +153,9 @@ missing `www-resident` build until the release rebuild); the runner (busy with t
 | P-L3 expired data | `SavedState.read()` writes the cleaned record back when it finds the person or the saved parts past the 30-day limit (a refused storage still reads as nothing); a read with nothing expired writes nothing |
 | G3 (gate review) short 429 | `GateClient.call()`: a 429 whose `Retry-After` header (whole seconds; else the body's `retry_after_s`) is 2 seconds or less is waited out and sent once more - the same body, so the same request id and session; a second 429, a longer wait or a 429 that names no wait is the answer as before (`SHORT_RETRY_S`, `retryAfterOf`, the `sleep` option for tests) |
 | P-M1 attribute list | not here: the train adds `value`, `selected` and `rows` to `dom.ts` after the merge with row INBOX; the unit test no longer names `value` among the refused attributes, so neither side's test blocks that |
+| P-I4 settings state (asked by the lead after the round) | the section frame carries the page's `generation` (`SectionCtx.generation`; raised by every sign-out and now also when the gate says the device is ended); the settings section keeps its state per generation (`startFor`): the view, the phones list, a refused consent change and a running write start empty for the next person on the same page load, and a late answer for the previous person is dropped (`live`); `consentManaged` stays - it describes the gate, not the person |
 
-Not changed here (recorded): P-I4 - the settings section's module state (`consentRefused`, `consentManaged`, the phones list) is not
-reset by a sign-out; the next person on the same page load could see the earlier refusal sentence until a reload (words only, no data
-of the earlier person). P-I7 - the earlier key `arx.resident.v1` is not removed (never shipped).
+Not changed here (recorded): P-I7 - the earlier key `arx.resident.v1` is not removed (never shipped).
 
 | Check (PC, through run_heavy.sh, 16.12) | Commit | Result |
 |---|---|---|
@@ -169,6 +168,10 @@ of the earlier person). P-I7 - the earlier key `arx.resident.v1` is not removed 
 | Evidence `evidence-resident-2690`, desktop + tablet + phone | 969eaf177 | 39 of 39 passed (13 tests x 3 sizes); no new pictures (the phone picture `mobile-he-6-offline` changed only by its time stamp and was kept as it was) |
 | `git apply --check` of the `api.ts` diff on row INBOX's `api.ts` (616bbd7ba) | 969eaf177 | applies, line offsets only |
 | `scripts/gate/lint_spec_waits.py` on both specs; `scripts/i18n_missing_keys.mjs --json` | worktree | 0 findings; kept 877, missing 20, hard-coded 0 (unchanged) |
+
+| P-I4 red: `evidence-resident-2690`, the new test, desktop + tablet + phone, build of 217b32591 | ae60992df | 3 of 3 failed (the second person's settings still said the first person's refused change) |
+| P-I4 green: `tsc` app + tests, `eslint src/resident`, unused exports, `build:resident` | 9f2b754ea | all exit 0; JS 15.39 KB + CSS 3.01 KB gzip |
+| P-I4 green: unit `unit-resident-2690`; evidence, desktop + tablet + phone | 9f2b754ea | 35 passed; 42 of 42 passed (14 tests x 3 sizes) |
 
 NOT_RUN (follow-up round): the full unit lane, the gate and the runner (the runner is blocked now); `test_release_check.py` (as above).
 
@@ -188,7 +191,9 @@ NOT_RUN (follow-up round): the full unit lane, the gate and the runner (the runn
   `request_reused` means "already stored with another body": do not retry it. `ctx.saved.read/write(key)` is the section's offline copy:
   at most 50 000 characters per part (a bigger part is not kept), dropped after 30 days; never put photos, payment references, whole
   inquiry threads or anything that opens the gate there. Also `ctx.online`, `ctx.lang`, `ctx.t({ he, en })`, `ctx.me`, `ctx.go(tab)`,
-  `ctx.rerender()`, `ctx.refreshMe()`.
+  `ctx.rerender()`, `ctx.refreshMe()`. `ctx.generation` changes with every sign-out (or ended device): a section that keeps state in its
+  module starts it again when it changes and drops an answer that arrives for an older one (settings does; row INBOX's `forgetIfOther`
+  compares the device id and may switch to this). After a sign-out the frame of an older generation saves, draws and refreshes nothing.
 * **The Android app (row ANDROID)** sets `window.ArxResidentApp` before the page runs, with `version(): string`, `verify(attempt, code):
   string`, `session(): string`, `forget(): void`, and optionally `update(): string` / `installUpdate(): void`. `verify` and `session` return
   the gate's JSON answer with its HTTP status inside (`{"status": 200, "session": ..., "expires_in": ...}`; `status: 0` = no connection);
