@@ -376,8 +376,10 @@ def test_the_activity_log_refuses_updates_and_only_the_retention_pass_deletes(w)
     offenders = []
     for path in PKG.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
-        if re.search(r"DELETE\s+FROM\s+tenant_activity", text, re.IGNORECASE) and path.name != "retention.py":
+        if re.search(r"(DELETE\s+FROM|REPLACE\s+INTO)\s+tenant_activity\b", text, re.IGNORECASE) and path.name != "retention.py":
             offenders.append(str(path.relative_to(PKG)))
+        if "retention_pass(" in text and path.name not in ("retention.py", "activity.py"):  # the delete window: row PRIVACY's pass only
+            offenders.append(f"{path.relative_to(PKG)}: retention_pass")
     assert offenders == [], offenders
 
 
@@ -441,6 +443,8 @@ def test_the_settings_keep_bounds_owner_revision_and_audit_every_change(w):
     put_settings(w, {"buildings": {w["ids"]["building"]: {"pairing.approval": True}}}, user="bmgr", expect=422)  # not per building
     doc = put_settings(w, {"buildings": {w["ids"]["building"]: {"committee.phones": False}}}, user="bmgr")
     assert doc["buildings"] == {w["ids"]["building"]: {"committee.phones": False}}
+    assert [b["id"] for b in doc["places"]] == [w["ids"]["building"]] and doc["can"] == {"mgmt": False, "sys": False, "mgmt_buildings": [w["ids"]["building"]]}
+    assert {b["id"] for b in settings_doc(w)["places"]} == {w["ids"]["building"], w["ids"]["building_b"]}, "the system administrator: every building"
     rev = doc["revision"]
     put_settings(w, {"revision": rev - 1, "values": {"pairing.devices_per_phone": 3}}, expect=409)
     doc = put_settings(w, {"revision": rev, "values": {"pairing.devices_per_phone": 3}}, user="mgmt")
@@ -578,3 +582,317 @@ def test_migration_0250_runs_on_a_0239_database_and_touches_nothing_else(setting
     assert all(s.strip().upper().startswith(("CREATE TABLE IF NOT EXISTS", "CREATE INDEX IF NOT EXISTS", "CREATE UNIQUE INDEX IF NOT EXISTS",
                                              "CREATE TRIGGER IF NOT EXISTS", "BEGIN", "SELECT RAISE", "END"))
                for s in re.split(r";\s*\n", re.sub(r"--[^\n]*", "", sql)) if s.strip()), "additive and idempotent only"
+
+
+# ---------------------------------------------------------------- review fixes (docs/changes/TENANTS-CORE-2690.md "Review fixes")
+
+def test_shown_mode_card_writes_answer_at_once_and_never_carry_the_number(w):
+    """H1: with numbers shown, a write route never opens a side write (it holds the single write gate): create, edit and move answer at
+    once and without the number; the next read of the card shows it and logs that reveal."""
+    import time
+
+    turn_on(w)
+    put_settings(w, {"values": {"privacy.phones_masked": "shown"}})
+    c = TestClient(w["c"].app, raise_server_exceptions=False)
+    took: dict[str, float] = {}
+    t = time.monotonic()
+    r = c.post(f"{API}/tenants/cards", json={"unit_id": w["u_a2"], "name": "דנה", "role": "tenant", "phone": PHONE})
+    took["create"] = time.monotonic() - t
+    assert r.status_code == 201, (r.status_code, r.text[:200], took)
+    a = r.json()["card"]
+    assert a.get("phone_shown") is None and DIGITS not in r.text
+    t = time.monotonic()
+    r = c.patch(f"{API}/tenants/cards/{a['id']}", json={"revision": a["revision"], "name": "דנה ב"})
+    took["edit"] = time.monotonic() - t
+    assert r.status_code == 200 and r.json()["card"].get("phone_shown") is None, (r.status_code, r.text[:200], took)
+    t = time.monotonic()
+    r = c.post(f"{API}/tenants/cards/{a['id']}/move", json={"revision": r.json()["card"]["revision"], "unit_id": w["u_a3"]})
+    took["move"] = time.monotonic() - t
+    assert r.status_code == 200 and r.json()["card"].get("phone_shown") is None, (r.status_code, r.text[:200], took)
+    assert all(s < 3.0 for s in took.values()), took
+    assert activity(w, "reveal.phone") == []
+    with w["db"].connection(mode="read") as conn:
+        assert tuple(conn.execute("SELECT name, unit_id FROM tenant_cards WHERE id = ?", (a["id"],)).fetchone()) == ("דנה ב", w["u_a3"])
+    r = c.get(f"{API}/tenants/cards/{a['id']}")
+    assert r.status_code == 200 and r.json()["card"]["phone_shown"] == "050-123-4567"
+    assert len(activity(w, "reveal.phone")) == 1 and len(audit_rows(w, "tenants.reveal.phone")) == 1
+
+
+def _router_calls() -> dict[str, set[str]]:
+    """{function name: the plain names it calls, and `write_aside` when it calls that method} over every routers/tenants*.py - a call
+    graph of the routers' own helpers by name (a service call such as `store.get_card` is not followed)."""
+    import ast
+
+    calls: dict[str, set[str]] = {}
+    for path in (PKG / "routers").glob("tenants*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                names = calls.setdefault(node.name, set())
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Call):
+                        f = sub.func
+                        if isinstance(f, ast.Name):
+                            names.add(f.id)
+                        elif isinstance(f, ast.Attribute) and f.attr == "write_aside":
+                            names.add(f.attr)
+    return calls
+
+
+def test_no_write_route_of_the_module_reaches_a_side_write(w):
+    """H1 guard: a handler that holds the request's write connection (`get_conn`) never reaches `write_aside` (the gate is not
+    re-entrant: the side write would wait for the request that waits for it)."""
+    import inspect
+
+    from fastapi.routing import APIRoute, iter_route_contexts
+
+    from smplwise.auth import get_conn
+
+    calls = _router_calls()
+
+    def reach(name: str, seen: set[str]) -> set[str]:
+        for n in calls.get(name, ()):
+            if n not in seen:
+                seen.add(n)
+                reach(n, seen)
+        return seen
+
+    checked, offenders = 0, []
+    for ctx in iter_route_contexts(w["c"].app.router.routes):  # FastAPI keeps an included router as one lazy entry
+        route = ctx.original_route
+        if not isinstance(route, APIRoute) or not route.endpoint.__module__.startswith("smplwise.routers.tenants"):
+            continue
+        if not any(getattr(p.default, "dependency", None) is get_conn for p in inspect.signature(route.endpoint).parameters.values()):
+            continue
+        checked += 1
+        if "write_aside" in reach(route.endpoint.__name__, set()):
+            offenders.append(f"{sorted(route.methods)} {route.path}")
+    assert checked >= 5 and offenders == [], offenders
+
+
+def test_the_administrator_and_a_manager_on_the_committee_are_never_bound_by_the_committee_settings(w):
+    """M3: the committee settings bind a committee holder who does not manage the building; the system administrator (who holds every
+    tenants permission) and a manager who is also bound as committee keep numbers, payments, the full file and sending under every
+    setting. The committee and the treasurer roles keep their rows of the matrix."""
+    from smplwise.rbac import Principal
+    from smplwise.services.tenants import access
+
+    turn_on(w)
+    bid = w["ids"]["building"]
+    a = card(w, w["u_a2"])["card"]
+    bind(w["c"], w["settings"], "mara", "tenants_manager", "building", bid)
+    bind(w["c"], w["settings"], "mara", "tenants_committee", "building", bid)
+    bind(w["c"], w["settings"], "kobi", "tenants_committee", "building", bid)
+    bind(w["c"], w["settings"], "tali", "tenants_treasurer", "building", bid)
+    for phones, payments, file, messages in ((False, "nobody", "basic", False), (True, "committee", "full", True), (False, "chair_treasurer", "with_payments", True)):
+        put_settings(w, {"buildings": {bid: {"committee.phones": phones, "committee.payments": payments, "committee.file": file, "committee.messages": messages}}})
+        with w["db"].connection(mode="read") as conn:
+            for user in ("joni", "mara"):
+                v = access.Viewer(conn, Principal(f"dev-{user}", user, user, "dev"))
+                got = (v.sees_phones(bid), v.sees_payments(bid), v.sees_full_file(bid), v.may_send_messages(bid), v.committee_file(bid))
+                assert got == (True, True, True, True, None), (user, phones, payments, file, messages, got)
+            kobi = access.Viewer(conn, Principal("dev-kobi", "kobi", "kobi", "dev"))
+            tali = access.Viewer(conn, Principal("dev-tali", "tali", "tali", "dev"))
+            assert (kobi.sees_phones(bid), kobi.sees_payments(bid), kobi.may_send_messages(bid), kobi.committee_file(bid)) == (phones, payments == "committee", messages, file)
+            assert (tali.sees_phones(bid), tali.sees_payments(bid)) == (phones, payments != "nobody")
+        for user in (None, "mara"):
+            assert w["c"].post(f"{API}/tenants/cards/{a['id']}/phone/reveal", headers=h(user)).status_code == 200, (user, phones)
+            masked = w["c"].get(f"{API}/tenants/units/{w['u_a2']}/cards", headers=h(user)).json()["cards"][0]["phone_masked"]
+            assert masked is not None, (user, phones)
+
+
+def test_a_restore_rekeys_the_numbers_under_this_installations_key(w):
+    """M4: the keyed number hash is made with this installation's messaging key, which never travels; a restore recomputes it, so the
+    once-per-apartment rule and the lookup by number hold on a box with another key."""
+    from smplwise.services import messaging_runtime as mr
+
+    turn_on(w)
+    a = card(w, w["u_a2"])["card"]
+    e = w["c"].post(f"{API}/backups", json={"note": "rekey"}).json()
+    data_dir = w["settings"].data_dir
+    old = mr.key_path(data_dir).read_bytes()
+    mr.key_path(data_dir).unlink()
+    new = mr.messaging_key(data_dir)
+    assert new and new != old
+    r = w["c"].post(f"{API}/backups/{e['name']}/restore", json={"mode": "replace", "confirm": "RESTORE"})
+    assert r.status_code == 200, r.text
+    with w["db"].connection(mode="read") as conn:
+        stored = conn.execute("SELECT phone_key FROM tenant_cards WHERE id = ?", (a["id"],)).fetchone()[0]
+    assert stored == mr.recipient_key(new, DIGITS)
+    assert card(w, w["u_a2"], name="שני", expect=409)["code"] == "tenants_phone_taken"
+
+
+def test_the_activity_log_refuses_delete_and_replace_outside_the_retention_pass(w):
+    """L1: at the database level DELETE is refused and INSERT OR REPLACE never replaces a row; the retention pass's window lets its
+    DELETE through and closes again."""
+    from smplwise.services.tenants import activity as act
+
+    turn_on(w)
+    card(w, w["u_a2"])
+    with w["db"].connection() as conn:
+        first_id, first_action = conn.execute("SELECT id, action FROM tenant_activity ORDER BY id LIMIT 1").fetchone()
+        n = conn.execute("SELECT COUNT(*) FROM tenant_activity").fetchone()[0]
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("DELETE FROM tenant_activity WHERE id = ?", (first_id,))
+        conn.execute("INSERT OR REPLACE INTO tenant_activity(id, at, actor_kind, action) VALUES (?, '2026-01-01', 'system', 'card.removed')", (first_id,))
+        assert conn.execute("SELECT action FROM tenant_activity WHERE id = ?", (first_id,)).fetchone()[0] == first_action
+        assert conn.execute("SELECT COUNT(*) FROM tenant_activity").fetchone()[0] == n
+        with act.retention_pass(conn):
+            conn.execute("DELETE FROM tenant_activity WHERE id = ?", (first_id,))
+        assert conn.execute("SELECT COUNT(*) FROM tenant_activity").fetchone()[0] == n - 1
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("DELETE FROM tenant_activity")
+
+
+def test_a_replace_restore_keeps_the_activity_rows_that_were_there(w):
+    """L1: a replace restore merges the activity log (never empties it); the cards are the archive's."""
+    turn_on(w)
+    card(w, w["u_a2"])
+    e = w["c"].post(f"{API}/backups", json={"note": "activity"}).json()
+    card(w, w["u_a3"], name="יוסי", phone="052-7654321")
+    before = {r["id"] for r in activity(w)}
+    r = w["c"].post(f"{API}/backups/{e['name']}/restore", json={"mode": "replace", "confirm": "RESTORE"})
+    assert r.status_code == 200, r.text
+    assert before <= {r["id"] for r in activity(w)}
+    with w["db"].connection(mode="read") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM tenant_cards").fetchone()[0] == 1
+
+
+def test_a_committee_member_gets_only_the_fields_of_the_change_request(w):
+    """L2 (owner decision: the committee sees what CR 7.1 lists for tenants.view - name, apartment, role, app state - and the number
+    per its setting): consent, dates, language and the card's bookkeeping are the management's."""
+    turn_on(w)
+    bid = w["ids"]["building"]
+    a = card(w, w["u_a2"], wa_consent="no", lives_from="2026-01-01", lives_until="2027-06-30", lang="en", marketing_consent="yes")["card"]
+    hidden = ("wa_consent", "lives_from", "lives_until", "lang")
+    detail_hidden = (*hidden, "phone_confirmed", "wa_consent_via", "marketing_consent", "link_sent_count", "created_at", "updated_at")
+    for user, role in (("kobi", "tenants_committee"), ("tali", "tenants_treasurer")):
+        bind(w["c"], w["settings"], user, role, "building", bid)
+        row = w["c"].get(f"{API}/tenants/units/{w['u_a2']}/cards", headers=h(user)).json()["cards"][0]
+        assert [k for k in hidden if row[k] is not None] == [], (user, row)
+        assert row["name"] and row["role"] == "tenant" and row["app"]["state"] == "none" and row["phone_masked"], row
+        det = w["c"].get(f"{API}/tenants/cards/{a['id']}", headers=h(user)).json()["card"]
+        assert [k for k in detail_hidden if det[k] is not None] == [] and det.get("note") is None, (user, det)
+    bind(w["c"], w["settings"], "mara", "tenants_manager", "building", bid)
+    row = w["c"].get(f"{API}/tenants/units/{w['u_a2']}/cards", headers=h("mara")).json()["cards"][0]
+    assert (row["wa_consent"], row["lives_from"], row["lives_until"], row["lang"]) == ("no", "2026-01-01", "2027-06-30", "en")
+    det = w["c"].get(f"{API}/tenants/cards/{a['id']}", headers=h("mara")).json()["card"]
+    assert det["marketing_consent"] == "yes" and det["wa_consent_via"] == "management" and det["created_at"]
+
+
+def test_show_asks_the_step_up_hook_before_its_log_rows(w, monkeypatch):
+    """L3: the reveal calls the step-up hook (CR 7.3); with step-up applying and no fresh proof it is refused and writes no reveal row."""
+    from smplwise.services import step_up
+
+    turn_on(w)
+    a = card(w, w["u_a2"])["card"]
+    monkeypatch.setattr(step_up, "not_applicable", lambda *args, **kwargs: None)
+    monkeypatch.setattr(step_up, "session_key", lambda request, principal: "tenants-test-session")
+    r = w["c"].post(f"{API}/tenants/cards/{a['id']}/phone/reveal")
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required" and DIGITS not in r.text, r.text
+    assert activity(w, "reveal.phone") == []
+    monkeypatch.setattr(step_up, "not_applicable", lambda *args, **kwargs: "off")
+    assert w["c"].post(f"{API}/tenants/cards/{a['id']}/phone/reveal").status_code == 200
+    assert len(activity(w, "reveal.phone")) == 1
+
+
+def test_module_off_a_malformed_body_still_answers_the_uniform_404(w):
+    """L4: the module gate runs before the body is read - a body that is not JSON answers the same 404 as any other while the module
+    is off (an unknown caller still gets 401 first)."""
+    import dataclasses
+
+    bad = {"content": b"{not json", "headers": {"content-type": "application/json"}}
+    targets = (("post", "/tenants/cards"), ("patch", "/tenants/cards/c1"), ("post", "/tenants/cards/c1/move"))
+    for method, path in targets:
+        r = getattr(w["c"], method)(f"{API}{path}", **bad)
+        assert r.status_code == 404 and r.json()["code"] == "not_found", (method, path, r.status_code, r.text[:120])
+    stranger = TestClient(create_app(dataclasses.replace(w["settings"], dev_user=None)), raise_server_exceptions=False)
+    for method, path in targets:
+        assert getattr(stranger, method)(f"{API}{path}", **bad).status_code == 401, (method, path)
+
+
+def test_single_line_fields_never_keep_a_line_break(w):
+    """L6: a line break is kept in the note only; a name, a unit label and an entrance store it as a space."""
+    from smplwise.services.tenants import store
+    from smplwise.services.tenants.activity import SYSTEM
+
+    turn_on(w)
+    a = card(w, w["u_a2"], name="דנה\nדחוף: לשלם לחשבון", note="שורה א\nשורה ב")["card"]
+    with w["db"].connection() as conn:
+        name, note = conn.execute("SELECT name, note FROM tenant_cards WHERE id = ?", (a["id"],)).fetchone()
+        u = store.create_unit(conn, floor_id=w["ids"]["floor2"], label="7\r\nב", entrance="צפון דרום", actor=SYSTEM)
+    assert name == "דנה דחוף: לשלם לחשבון" and note == "שורה א\nשורה ב"
+    assert u["label"] == "7 ב" and u["entrance"] == "צפון דרום"
+
+
+def test_the_number_search_hooks_for_the_residents_list(w):
+    """M1 (core part): the residents list's whole-number search is a sensitive, audited activity row, and its per-user rate is a
+    system setting (default 10 a minute)."""
+    from smplwise.services.tenants import activity as act
+
+    assert "search.phone" in act.ACTIONS and "search.phone" in act.SENSITIVE_ACTIONS and "search.phone" in act.AUDITED_ACTIONS
+    doc = settings_doc(w)
+    spec = {s["key"]: s for s in doc["schema"]}["privacy.phone_search_per_minute"]
+    assert doc["values"]["privacy.phone_search_per_minute"] == 10 and spec["who"] == "sys" and not spec["per_building"]
+    assert (spec["min"], spec["max"]) == (1, 60)
+
+
+def test_the_gate_prefix_refuses_a_reserved_name_and_the_tickets_prefix(w):
+    """Asked by the gate's review (its L4): the residents' page prefix is refused when it is saved if it is a name the tickets listener
+    or another route of the same address keeps, or if it is the tickets prefix - the gate would answer nothing there. The refusal names
+    the reason, in Hebrew and in English; the stored value stays."""
+    from smplwise.services.tenants import text
+
+    def put(name: str, lang: str = "he"):
+        assert w["c"].put(f"{API}/me/prefs", json={"ui.lang": lang}).status_code == 200  # the answer's language is the user's
+        body = {"revision": settings_doc(w)["revision"], "switches": {"gate_prefix": name}}
+        return w["c"].put(f"{API}/tenants/settings", json=body)
+
+    put_settings(w, {"switches": {"gate_prefix": "dayarim"}})
+    for name, code in (("admin", "reserved"), ("healthz", "reserved"), ("hassio", "reserved"), ("well-known", "reserved"),
+                       ("support", "tickets")):
+        r = put(name)
+        assert r.status_code == 422, (name, r.text)
+        assert r.json()["details"]["problems"] == [{"field": "switch.gate_prefix", "code": code}], (name, r.json())
+        assert r.json()["user_message"] == text.TEXTS[f"gate_prefix_{code}"][0], (name, r.json())
+        en = put(name, "en")
+        assert en.status_code == 422 and en.json()["user_message"] == text.TEXTS[f"gate_prefix_{code}"][1], (name, en.json())
+    assert put("ab_c").json()["details"]["problems"] == [{"field": "switch.gate_prefix", "code": "invalid"}]
+    assert settings_doc(w)["switches"]["gate_prefix"] == "dayarim"
+    with w["db"].connection() as conn:  # the tickets prefix moves: the old default is free, the new one is taken
+        conn.execute("INSERT INTO settings(key, value) VALUES ('tickets.settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                     (json.dumps({"public": {"path_prefix": "lobby"}}),))
+    assert put("lobby").json()["details"]["problems"] == [{"field": "switch.gate_prefix", "code": "tickets"}]
+    assert put_settings(w, {"switches": {"gate_prefix": "support"}})["switches"]["gate_prefix"] == "support"
+
+
+def test_a_change_under_the_configure_permission_asks_the_step_up_when_it_is_on(w, monkeypatch):
+    """`tenants.configure` is one of the step-up's settings permissions: while the administrator has step-up on, a write that needs it
+    (here a management setting; a building link's replacement in row LINK is the same permission) asks a fresh proof and changes
+    nothing; with step-up off (the default) it asks nothing."""
+    from smplwise.services import step_up
+
+    assert "tenants.configure" in step_up.GATED_PERMISSIONS
+    before = settings_doc(w)
+    monkeypatch.setattr(step_up, "not_applicable", lambda *args, **kwargs: None)
+    monkeypatch.setattr(step_up, "session_key", lambda request, principal: "tenants-test-session")
+    r = w["c"].put(f"{API}/tenants/settings", json={"revision": before["revision"], "values": {"pairing.approval": True}})
+    assert r.status_code == 403 and r.json()["code"] == "step_up_required", r.text
+    assert r.json()["details"]["action"] == "tenants.configure", r.json()
+    assert settings_doc(w)["values"]["pairing.approval"] is False and settings_doc(w)["revision"] == before["revision"]
+    monkeypatch.setattr(step_up, "not_applicable", lambda *args, **kwargs: "off")
+    assert put_settings(w, {"values": {"pairing.approval": True}})["values"]["pairing.approval"] is True
+
+
+def test_every_setting_has_its_screen_text_in_hebrew_and_english():
+    """The settings page shows a key by its text `k.<key>` and a choice by `c.<key>.<value>` (the raw key otherwise). Every key of the
+    schema has both packs' texts - also the three keys row WA adds at the merge (pairing codes an hour and a day on the whole system,
+    the ceiling of all residents' WhatsApp), so the page never shows a raw key when they arrive."""
+    from smplwise.services.tenants import settings_doc as sd
+
+    root = Path(__file__).resolve().parents[3] / "frontend/src/i18n"
+    packs = {lang: set(re.findall(r"^\s*'([^']+)':", (root / rel).read_text(encoding="utf-8"), re.M))
+             for lang, rel in (("he", "tenants-screens.ts"), ("en", "lang/en/i18n/tenants-screens.ts"))}
+    keys = set(sd.SCHEMA) | {"pairing.code_allowance_hour", "pairing.code_allowance_day", "messages.whatsapp_ceiling_pct"}
+    wanted = {f"k.{k}" for k in keys} | {f"c.{k}.{c}" for k, s in sd.SCHEMA.items() if s.kind == "choice" for c in s.choices}
+    for lang, have in packs.items():
+        assert sorted(wanted - have) == [], lang

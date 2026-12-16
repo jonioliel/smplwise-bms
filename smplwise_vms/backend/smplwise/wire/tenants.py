@@ -50,15 +50,24 @@ class TenantsSettingsCan(ExactModel):
     mgmt_buildings: list[str]
 
 
+class TenantsPlace(ExactModel):
+    """A building whose overrides this caller may change (every live building for the system administrator)."""
+    id: str
+    name: str
+    site_name: str
+
+
 class TenantsSettings(ExactModel):
     """GET/PUT /tenants/settings: every key's value (stored and valid, else the default), the per-building overrides, the switches, the
-    schema and what this caller may change. `revision` is sent back with a change (409 tenants_settings_moved when stale)."""
+    schema, what this caller may change and the buildings whose overrides it may change (`places`). `revision` is sent back with a
+    change (409 tenants_settings_moved when stale)."""
     revision: int
     switches: TenantsSwitches
     values: dict[str, Any]
     buildings: dict[str, dict[str, Any]]
     schema_: list[TenantsSettingSpec] = Field(alias="schema")
     can: TenantsSettingsCan
+    places: list[TenantsPlace]
 
 
 class TenantsCan(ExactModel):
@@ -82,7 +91,8 @@ class TenantsCan(ExactModel):
 
 
 class TenantsBuilding(ExactModel):
-    """One building the caller may read, with its counts and the building's effective site kind (the words of the screens)."""
+    """One building the caller may read, with its counts and the building's effective site kind (the words of the screens). `committee`:
+    the committee settings bind this caller here (a committee holder who does not manage the building)."""
     id: str
     name: str
     site_id: str
@@ -141,33 +151,37 @@ class TenantCardApp(ExactModel):
 
 class TenantCard(ExactModel):
     """One resident card in a list. `phone_masked`: the last two digits behind dots, null without a number or when the caller may not
-    see numbers on this building (the committee settings included)."""
+    see numbers on this building (the committee settings included). `wa_consent`, `lives_from`, `lives_until` and `lang` are the
+    management's: null for a caller without `tenants.manage` on the building (CR 7.1 gives `tenants.view` the name, the apartment, the
+    role and the app state)."""
     id: str
     unit_id: str
     name: str
     role: CardRole
     phone_masked: str | None
-    wa_consent: Consent
+    wa_consent: Consent | None
     app: TenantCardApp
     lives_from: str | None
     lives_until: str | None
-    lang: Literal["he", "en"]
+    lang: Literal["he", "en"] | None
     revision: int
 
 
 class TenantCardDetail(TenantCard):
-    """One card in full. `phone_shown` only when the setting shows numbers unmasked and the caller may see them (the read is logged as
-    a reveal); `note` only for a caller who may manage the card."""
+    """One card in full. `phone_shown` only on a READ of the card when the setting shows numbers unmasked and the caller may see them
+    (the read is logged as a reveal; a write's answer never carries it); `note` and the bookkeeping fields (`phone_confirmed`,
+    `wa_consent_via`, `marketing_consent`, `link_sent_count`, `created_at`, `updated_at`) only for a caller who may manage the card
+    (null otherwise)."""
     building_id: str
     floor_id: str
-    phone_confirmed: bool
+    phone_confirmed: bool | None
     wa_consent_via: Literal["app", "management", "import", "inbound"] | None
-    marketing_consent: Consent
-    link_sent_count: int
+    marketing_consent: Consent | None
+    link_sent_count: int | None
     note: str | None = None
     phone_shown: str | None = None
-    created_at: str
-    updated_at: str
+    created_at: str | None
+    updated_at: str | None
 
 
 class TenantCardList(ExactModel):

@@ -4,30 +4,38 @@
   `tenants.configure` somewhere or `system.configure` at the installation; changing a key needs its owner's permission
   (services/tenants/settings_doc.py: management keys `tenants.configure`, system keys and the switches `system.configure`; a
   building's override `tenants.configure` on that building). Every change is audited with "from -> to" per key.
-* `router`: the uniform 404 while the module is off, before any permission check (a router dependency, so even a bad body answers
-  404). Then every row is judged on its BUILDING: a row of a building the caller may not read (`tenants.view`) answers 404; a write
-  without `tenants.manage` on a building the caller reads answers the audited 403.
+* `router`: the uniform 404 while the module is off, before any permission check and before the body is read (`ModuleFirstRoute`:
+  a malformed body answers the same 404; an unknown caller gets 401 first). Then every row is judged on its BUILDING: a row of a
+  building the caller may not read (`tenants.view`) answers 404; a write without `tenants.manage` on a building the caller reads
+  answers the audited 403. A field the change request does not list for `tenants.view` (consent, dates, language, the card's
+  bookkeeping) is null for a caller who does not manage the building (owner decision on the committee's view).
 * Row STRUCT adds the structure's write routes (wizard, unit edits, merge, copy, import) on its own router; this file serves the
   read-only building picture that the residents' list and the structure screen share.
 
-A list never carries a full number; the number leaves only through POST .../phone/reveal, after its activity and audit rows are
-committed (a side write), so a failure to log answers 500 without the number."""
+A list never carries a full number; the number leaves only through POST .../phone/reveal, after the step-up hook and its activity and
+audit rows are committed (a side write), so a failure to log answers 500 without the number. With numbers shown (`privacy.phones_masked`
+= shown) a GET of one card also carries it, logged the same way; a WRITE route never does: it holds the request's write connection (the
+process's single write gate), and a side write there would wait for the very request that waits for it (tests: no handler on `get_conn`
+reaches `write_aside`)."""
 from __future__ import annotations
 
 import sqlite3
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
+from starlette.concurrency import run_in_threadpool
 
 from ..audit import audit
-from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
+from ..auth import conn_label, current_principal, current_principal_ro, get_conn, get_read_conn, principal_light
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, require
+from ..services import step_up
 from ..services.tenants import activity, store
 from ..services.tenants import settings_doc as sd
 from ..services.tenants.access import Viewer, live_buildings
-from ..services.tenants.model import CONFIGURE, MANAGE, SYSTEM_CONFIGURE, VIEW, FieldInvalid, display_phone, mask_phone
+from ..services.tenants.model import CONFIGURE, MANAGE, REVEAL, SYSTEM_CONFIGURE, VIEW, FieldInvalid, display_phone, mask_phone
 from ..services.tenants.registry import device_counts
 from ..services.tenants.text import msg
 from ..wire import tenants as W
@@ -41,14 +49,44 @@ ERRORS: dict[str, tuple[int, str]] = {
 }
 
 
-def module_gate(conn: sqlite3.Connection = Depends(get_read_conn)) -> None:
-    """Off = the uniform 404 for everyone, before any permission check and before the body is read."""
+def module_gate(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> None:
+    """Off = the uniform 404 for every signed-in caller, before any permission check (an untrusted caller is refused by the identity
+    check first, as on every route: 401). A router dependency: FastAPI reads a JSON body BEFORE it resolves dependencies, so a router
+    with body routes uses `ModuleFirstRoute` instead (a malformed body would otherwise answer 422 while the module is off)."""
     if not sd.module_on(conn):
         raise not_found(msg("not_found"))
 
 
+def _module_first(request: Request) -> None:
+    """Module off: the caller's identity first (401 for an unknown caller), then the uniform 404. Module on: nothing (the route's own
+    dependencies resolve the identity and run the shared steps as on every route). The check reads on a READ connection labelled as
+    the request's own (`auth.conn_label`), so a route that answers here still shows which request read and that it never asked for
+    the write lock (tests/test_get_routes_read_conn.py)."""
+    with request.app.state.db.connection(mode="read", label=conn_label(request)) as conn:
+        if sd.module_on(conn):
+            return
+    principal_light(request)
+    raise not_found(msg("not_found"))
+
+
+class ModuleFirstRoute(APIRoute):
+    """The route class of the module's routers: `_module_first` runs before FastAPI reads or judges the body, so while the module is
+    off every request - a malformed body included - answers the same 404 (review L4; the pattern of smplwise/guarded_route.py). It runs
+    in the thread pool because on the remote channel the identity may need Home Assistant. A later row of the module builds its
+    router with `APIRouter(route_class=ModuleFirstRoute)`."""
+
+    def get_route_handler(self):  # type: ignore[no-untyped-def]
+        inner = super().get_route_handler()
+
+        async def module_first_handler(request: Request) -> Response:
+            await run_in_threadpool(_module_first, request)
+            return await inner(request)
+
+        return module_first_handler
+
+
 open_router = APIRouter()
-router = APIRouter(dependencies=[Depends(module_gate)])
+router = APIRouter(route_class=ModuleFirstRoute)
 
 
 def _nf() -> ApiError:
@@ -77,21 +115,37 @@ def _unit_view(u: dict[str, Any], cards: int) -> dict[str, Any]:
 
 
 def _card_view(v: Viewer, c: dict[str, Any], devices: int) -> dict[str, Any]:
+    """One card as this caller sees it. CR 7.1 gives `tenants.view` the name, the apartment, the role and the app state (and the number
+    per section 7.3); the consent, the dates and the language are the management's: null for a caller without `tenants.manage` on the
+    building (the committee, the treasurer)."""
     sees = bool(c["phone"]) and v.sees_phones(c["building_id"])
+    mgmt = v.holds(MANAGE, c["building_id"])
     state = "paired" if devices > 0 else ("link_sent" if c["link_sent_at"] else "none")
     return {"id": c["id"], "unit_id": c["unit_id"], "name": c["name"], "role": c["role"], "phone_masked": mask_phone(c["phone"]) if sees else None,
-            "wa_consent": c["wa_consent"], "app": {"state": state, "link_sent_at": c["link_sent_at"], "devices": devices},
-            "lives_from": c["lives_from"], "lives_until": c["lives_until"], "lang": c["lang"], "revision": c["revision"]}
+            "wa_consent": c["wa_consent"] if mgmt else None, "app": {"state": state, "link_sent_at": c["link_sent_at"], "devices": devices},
+            "lives_from": c["lives_from"] if mgmt else None, "lives_until": c["lives_until"] if mgmt else None, "lang": c["lang"] if mgmt else None,
+            "revision": c["revision"]}
 
 
-def _card_detail(request: Request, v: Viewer, c: dict[str, Any]) -> dict[str, Any]:
+def _card_detail(v: Viewer, c: dict[str, Any]) -> dict[str, Any]:
+    """One card in full, never with the full number: the answer of every write route. The bookkeeping fields and the note are the
+    management's (null / absent otherwise)."""
     conn = v.conn
     out = _card_view(v, c, device_counts(conn, [c["id"]])[c["id"]])
-    out.update(building_id=c["building_id"], floor_id=c["floor_id"], phone_confirmed=c["phone_confirmed_at"] is not None,
-               wa_consent_via=c["wa_consent_via"], marketing_consent=c["marketing_consent"], link_sent_count=c["link_sent_count"],
-               created_at=c["created_at"], updated_at=c["updated_at"])
-    if v.holds(MANAGE, c["building_id"]):
+    mgmt = v.holds(MANAGE, c["building_id"])
+    extra = {"phone_confirmed": c["phone_confirmed_at"] is not None, "wa_consent_via": c["wa_consent_via"], "marketing_consent": c["marketing_consent"],
+             "link_sent_count": c["link_sent_count"], "created_at": c["created_at"], "updated_at": c["updated_at"]}
+    out.update(building_id=c["building_id"], floor_id=c["floor_id"], **{k: (value if mgmt else None) for k, value in extra.items()})
+    if mgmt:
         out["note"] = c["note"]
+    return out
+
+
+def _card_read(request: Request, v: Viewer, c: dict[str, Any]) -> dict[str, Any]:
+    """One card in full for a READ: with numbers shown (`privacy.phones_masked` = shown) and a caller who may see them, the number too,
+    after its reveal rows are committed (a side write). Only a route on the read connection calls it: a route holding the write
+    connection must never open a side write (a static test walks the routers)."""
+    out = _card_detail(v, c)
     if c["phone"] and v.setting("privacy.phones_masked", c["building_id"]) == "shown" and v.sees_phones(c["building_id"]):
         _log_reveal(request, v.principal, c)
         out["phone_shown"] = display_phone(c["phone"])
@@ -129,14 +183,21 @@ def _may_read_settings(conn: sqlite3.Connection, principal: Principal, v: Viewer
     require(conn, principal, CONFIGURE, INSTALLATION)  # the audited 403
 
 
+def _settings_building_seen(v: Viewer, building_id: str) -> bool:
+    """A building whose overrides the caller may name: one he reads or configures (any other answers the uniform 404)."""
+    return v.holds(VIEW, building_id) or v.holds(CONFIGURE, building_id)
+
+
 def _settings_view(conn: sqlite3.Connection, v: Viewer) -> dict[str, Any]:
     doc = sd.read(conn)
     can = v.may_configure()
     buildings = doc["buildings"]
-    if not (can["mgmt"] or can["sys"]):
+    if not can["sys"]:
         buildings = {b: o for b, o in buildings.items() if b in set(can["mgmt_buildings"])}
+    mine = set(can["mgmt_buildings"])
+    places = [{"id": b["id"], "name": b["name"], "site_name": b["site_name"]} for b in live_buildings(conn) if can["sys"] or b["id"] in mine]
     return {"revision": doc["revision"], "switches": sd.switches(conn), "values": doc["values"], "buildings": buildings, "schema": sd.schema_rows(),
-            "can": can}
+            "can": can, "places": places}
 
 
 @open_router.get("/tenants/settings", **wire(W.TenantsSettings))
@@ -170,7 +231,7 @@ def put_settings(request: Request, body: SettingsIn, principal: Principal = Depe
         raise ApiError(409, "tenants_settings_moved", msg("settings_moved"))
     live = {b["id"] for b in live_buildings(conn)}
     for bid in body.buildings or {}:
-        if bid not in live or not (v.holds(VIEW, bid) or v.holds(CONFIGURE, bid)):
+        if bid not in live or not _settings_building_seen(v, bid):
             raise _nf()
     for key in body.values or {}:
         if key not in sd.SCHEMA:
@@ -184,20 +245,19 @@ def put_settings(request: Request, body: SettingsIn, principal: Principal = Depe
     for name in body.switches or {}:
         if name not in sd.SWITCH_KEYS:
             raise field_error(msg("invalid"), [f"switches.{name}"], problems=[{"field": f"switches.{name}", "code": "unknown"}])
-    needed: list[tuple[str, tuple[str, str]]] = []
-    if body.switches:
-        needed.append((SYSTEM_CONFIGURE, INSTALLATION))
-    for key in body.values or {}:
-        needed.append((SYSTEM_CONFIGURE if sd.SCHEMA[key].who == "sys" else CONFIGURE, INSTALLATION))
-    for bid, over in (body.buildings or {}).items():
-        for key in over:
-            needed.append((SYSTEM_CONFIGURE, INSTALLATION) if sd.SCHEMA[key].who == "sys" else (CONFIGURE, ("building", bid)))
-    for permission, target in dict.fromkeys(needed):
-        require(conn, principal, permission, target)
+    # each key's owner, through require() (audited 403; a gated settings change also asks the step-up, services/step_up.on_grant)
+    overrides = body.buildings or {}
+    if body.switches or any(sd.SCHEMA[k].who == "sys" for k in body.values or {}) or any(sd.SCHEMA[k].who == "sys" for o in overrides.values() for k in o):
+        require(conn, principal, SYSTEM_CONFIGURE, INSTALLATION)
+    if any(sd.SCHEMA[k].who != "sys" for k in body.values or {}):
+        require(conn, principal, CONFIGURE, INSTALLATION)
+    for bid in [b for b, o in overrides.items() if any(sd.SCHEMA[k].who != "sys" for k in o)]:
+        require(conn, principal, CONFIGURE, ("building", bid))
     try:
         doc, changes, sw_changes = sd.plan(conn, values=body.values, buildings=body.buildings, switch_values=body.switches)
-    except sd.SettingsInvalid as e:
-        raise field_error(msg("invalid"), [e.key], problems=[{"field": e.key, "code": e.code}]) from e
+    except sd.SettingsInvalid as e:  # the residents' page path names its reason (a reserved name, the tickets prefix)
+        text = msg(f"gate_prefix_{e.code}") if e.key == "switch.gate_prefix" and e.code in ("reserved", "tickets") else msg("invalid")
+        raise field_error(text, [e.key], problems=[{"field": e.key, "code": e.code}]) from e
     if changes:
         sd.write(conn, doc, sw_changes)
         audit(conn, actor=principal, action="tenants.settings", decision="allowed", resource_type="tenants_settings", resource_id="*",
@@ -219,7 +279,7 @@ def summary(principal: Principal = Depends(current_principal_ro), conn: sqlite3.
     for b in v.buildings_with(VIEW):
         n = counts.get(b["id"], {"floors": 0, "units": 0, "cards": 0})
         out.append({"id": b["id"], "name": b["name"], "site_id": b["site_id"], "site_name": b["site_name"], "kind": v.setting("site.kind", b["id"]),
-                    "floors": n["floors"], "units": n["units"], "cards": n["cards"], "committee": v.holds("tenants.committee", b["id"]),
+                    "floors": n["floors"], "units": n["units"], "cards": n["cards"], "committee": v.committee_bound(b["id"]),
                     "can_manage": v.holds(MANAGE, b["id"]), "sees_phones": v.sees_phones(b["id"])})
     return {"kind": v.setting("site.kind", None), "buildings": out, "can": v.can_anywhere()}
 
@@ -292,7 +352,7 @@ def create_card(request: Request, body: CardIn, principal: Principal = Depends(c
         raise _invalid(e) from e
     except store.TenantsError as e:
         raise _refusal(e) from e
-    return {"card": _card_detail(request, v, c)}
+    return {"card": _card_detail(v, c)}
 
 
 @router.get("/tenants/cards/{card_id}", **wire(W.TenantCardAnswer))
@@ -300,7 +360,7 @@ def get_card(request: Request, card_id: str, principal: Principal = Depends(curr
              conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """TENANTS-CORE-2690: one card in full (the note for a manager; the number only when the setting shows numbers, logged)."""
     v = Viewer(conn, principal)
-    return {"card": _card_detail(request, v, _readable_card(v, card_id))}
+    return {"card": _card_read(request, v, _readable_card(v, card_id))}
 
 
 @router.patch("/tenants/cards/{card_id}", **wire(W.TenantCardAnswer))
@@ -316,7 +376,7 @@ def patch_card(request: Request, card_id: str, body: CardPatch, principal: Princ
         raise _invalid(e) from e
     except store.TenantsError as e:
         raise _refusal(e) from e
-    return {"card": _card_detail(request, v, after)}
+    return {"card": _card_detail(v, after)}
 
 
 @router.post("/tenants/cards/{card_id}/move", **wire(W.TenantCardAnswer))
@@ -333,7 +393,7 @@ def move_card(request: Request, card_id: str, body: CardMove, principal: Princip
         after = store.move_card(conn, card_id, body.revision, target["id"], actor=activity.user(principal, _rid(request)))
     except store.TenantsError as e:
         raise _refusal(e) from e
-    return {"card": _card_detail(request, v, after)}
+    return {"card": _card_detail(v, after)}
 
 
 @router.delete("/tenants/cards/{card_id}", **wire(W.TenantCardRemoved))
@@ -355,15 +415,18 @@ def reveal_phone(request: Request, card_id: str, principal: Principal = Depends(
                  conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
     """TENANTS-CORE-2690: show one resident's phone number (logged and audited before it leaves).
 
-    A committee holder whose building hides numbers gets 404 (the category is taken away); anyone else needs `tenants.phones` on the
-    building (audited 403). The activity row and its audit mirror are committed first."""
+    Who: `tenants.phones` on the building, or a committee holder while the building's "committee sees phone numbers" is on (CR 7.3). A
+    committee holder whose building hides numbers gets 404 (the category is taken away); anyone else without the right gets the audited
+    403. Then the step-up hook (CR 7.3; it asks nothing unless the administrator switched step-up on), then the activity row and its
+    audit mirror are committed, and only then the number leaves."""
     v = Viewer(conn, principal)
     c = _readable_card(v, card_id)
     if not v.sees_phones(c["building_id"]):
-        if v.holds("tenants.committee", c["building_id"]):
+        if v.committee_bound(c["building_id"]):
             raise _nf()
         require(conn, principal, "tenants.phones", ("building", c["building_id"]))
     if not c["phone"]:
         raise ApiError(409, "tenants_no_phone", msg("no_phone"))
+    step_up.guard(conn, request, principal, REVEAL)
     _log_reveal(request, principal, c)
     return {"phone": c["phone"], "display": display_phone(c["phone"]) or c["phone"]}

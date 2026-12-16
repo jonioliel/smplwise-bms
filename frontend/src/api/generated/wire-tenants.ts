@@ -5,7 +5,9 @@
 
 /**
  * One resident card in a list. `phone_masked`: the last two digits behind dots, null without a number or when the caller may not
- * see numbers on this building (the committee settings included).
+ * see numbers on this building (the committee settings included). `wa_consent`, `lives_from`, `lives_until` and `lang` are the
+ * management's: null for a caller without `tenants.manage` on the building (CR 7.1 gives `tenants.view` the name, the apartment, the
+ * role and the app state).
  */
 export interface TenantCard {
   id: string;
@@ -13,11 +15,11 @@ export interface TenantCard {
   name: string;
   role: "business" | "committee" | "committee_chair" | "committee_treasurer" | "other" | "owner" | "tenant";
   phone_masked: string | null;
-  wa_consent: "no" | "unknown" | "yes";
+  wa_consent: "no" | "unknown" | "yes" | null;
   app: TenantCardApp;
   lives_from: string | null;
   lives_until: string | null;
-  lang: "en" | "he";
+  lang: "en" | "he" | null;
   revision: number;
 }
 
@@ -34,8 +36,10 @@ export interface TenantCardApp {
 }
 
 /**
- * One card in full. `phone_shown` only when the setting shows numbers unmasked and the caller may see them (the read is logged as
- * a reveal); `note` only for a caller who may manage the card.
+ * One card in full. `phone_shown` only on a READ of the card when the setting shows numbers unmasked and the caller may see them
+ * (the read is logged as a reveal; a write's answer never carries it); `note` and the bookkeeping fields (`phone_confirmed`,
+ * `wa_consent_via`, `marketing_consent`, `link_sent_count`, `created_at`, `updated_at`) only for a caller who may manage the card
+ * (null otherwise).
  */
 export interface TenantCardDetail {
   id: string;
@@ -43,22 +47,22 @@ export interface TenantCardDetail {
   name: string;
   role: "business" | "committee" | "committee_chair" | "committee_treasurer" | "other" | "owner" | "tenant";
   phone_masked: string | null;
-  wa_consent: "no" | "unknown" | "yes";
+  wa_consent: "no" | "unknown" | "yes" | null;
   app: TenantCardApp;
   lives_from: string | null;
   lives_until: string | null;
-  lang: "en" | "he";
+  lang: "en" | "he" | null;
   revision: number;
   building_id: string;
   floor_id: string;
-  phone_confirmed: boolean;
+  phone_confirmed: boolean | null;
   wa_consent_via: "app" | "import" | "inbound" | "management" | null;
-  marketing_consent: "no" | "unknown" | "yes";
-  link_sent_count: number;
+  marketing_consent: "no" | "unknown" | "yes" | null;
+  link_sent_count: number | null;
   note?: string | null;
   phone_shown?: string | null;
-  created_at: string;
-  updated_at: string;
+  created_at: string | null;
+  updated_at: string | null;
 }
 
 /** GET /tenants/units/{id}/cards: the unit and its live cards. */
@@ -104,7 +108,10 @@ export interface TenantUnit {
   revision: number;
 }
 
-/** One building the caller may read, with its counts and the building's effective site kind (the words of the screens). */
+/**
+ * One building the caller may read, with its counts and the building's effective site kind (the words of the screens). `committee`:
+ * the committee settings bind this caller here (a committee holder who does not manage the building).
+ */
 export interface TenantsBuilding {
   id: string;
   name: string;
@@ -139,6 +146,13 @@ export interface TenantsCan {
   configure: boolean;
 }
 
+/** A building whose overrides this caller may change (every live building for the system administrator). */
+export interface TenantsPlace {
+  id: string;
+  name: string;
+  site_name: string;
+}
+
 /**
  * One setting for the settings screen: the default, the kind, the choices or the range (`zero_ok`: 0 = off / never / none is also
  * accepted), who changes it (`mgmt` = tenants.configure, `sys` = system.configure) and whether a building may override it.
@@ -158,7 +172,8 @@ export interface TenantsSettingSpec {
 
 /**
  * GET/PUT /tenants/settings: every key's value (stored and valid, else the default), the per-building overrides, the switches, the
- * schema and what this caller may change. `revision` is sent back with a change (409 tenants_settings_moved when stale).
+ * schema, what this caller may change and the buildings whose overrides it may change (`places`). `revision` is sent back with a
+ * change (409 tenants_settings_moved when stale).
  */
 export interface TenantsSettings {
   revision: number;
@@ -167,6 +182,7 @@ export interface TenantsSettings {
   buildings: Record<string, Record<string, unknown>>;
   schema: TenantsSettingSpec[];
   can: TenantsSettingsCan;
+  places: TenantsPlace[];
 }
 
 /**
