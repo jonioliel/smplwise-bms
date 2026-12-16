@@ -219,6 +219,8 @@ def _payment(r: dict[str, Any], with_reporter: bool) -> dict[str, Any]:
            "currency": r.get("currency") or "", "means": r.get("means")}
     if with_reporter and "reported_by_card" in r:
         out["reported_by_card"] = bool(r["reported_by_card"])
+    if r.get("unit_label"):  # TENANTS-MULTI-UNIT: the row's unit, when the card holds more than one
+        out["unit_label"] = r["unit_label"]
     return out
 
 

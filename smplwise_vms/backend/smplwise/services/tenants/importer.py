@@ -843,7 +843,9 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
               "cards_updated": len(cards_update), "unchanged": sum(1 for r in results if r["action"] == "unchanged"),
               "errors": sum(1 for r in results if r["errors"]), "warnings": sum(1 for r in results if r["warnings"]),
               "consents": sum(1 for r in results if {"wa_consent", "marketing_consent"} & set(r["sets"])),
-              "notes": sum(1 for r in results if "note" in r["sets"]), "links": len(links)}
+              "notes": sum(1 for r in results if "note" in r["sets"])}
+    if links:  # TENANTS-MULTI-UNIT: only when the file adds an extra unit (an older reader's totals stay as they were)
+        totals["links"] = len(links)
     needs = {"structure": bool(new_floors or new_units), "manage": bool(cards_new or cards_update or links)}
     plan = Plan(secrets.token_hex(8), user_id, building_id, _clock(), structure.revision_token(conn, building_id),
                 structure.cards_token(conn, building_id), sorted(new_floors.values(), key=lambda f: f["level"]),
