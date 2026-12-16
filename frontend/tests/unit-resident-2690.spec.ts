@@ -479,9 +479,10 @@ test('consent: the gate\'s `consent_editable` decides; an older gate keeps the o
 
 test('dom.h() sets only attributes of an allow list (nothing that navigates, loads or runs code, in any case of letters)', () => {
   for (const ok of ['type', 'id', 'for', 'role', 'dir', 'lang', 'tabindex', 'inputmode', 'autocomplete', 'maxlength', 'pattern', 'required', 'disabled',
-    'readonly', 'novalidate', 'aria-label', 'aria-describedby', 'data-action', 'data-small-ok']) expect(attrAllowed(ok), ok).toBe(true);
+    'readonly', 'novalidate', 'aria-label', 'aria-describedby', 'data-action', 'data-small-ok',
+    'value', 'selected', 'rows']) expect(attrAllowed(ok), ok).toBe(true);  // RELEASE-2690-TRAIN: the inquiries tab's picker and text boxes
   for (const bad of ['href', 'src', 'style', 'onclick', 'ONCLICK', 'Onload', 'srcdoc', 'action', 'formaction', 'xlink:href', 'srcset', 'poster', 'data',
-    'data-', 'aria-', 'DATA-X', 'class', 'value', 'background']) expect(attrAllowed(bad), bad).toBe(false);
+    'data-', 'aria-', 'DATA-X', 'class', 'background']) expect(attrAllowed(bad), bad).toBe(false);
   // every attribute the page itself sets passes
   for (const f of walk(RES)) {
     for (const m of code(f).matchAll(/attrs:\s*\{([^}]*)\}/g)) {

@@ -60,6 +60,7 @@ export const TENANTS_SCREENS: Partial<Record<Exclude<TenantsSectionId, 'board'>,
   residents: { tag: 'tenants-residents', load: () => import('./tenants-residents') }, // TENANTS-RESIDENTS-2690: the residents' screen (replaces CORE's interim picture)
   structure: { tag: 'tenants-structure', load: () => import('./tenants-structure') }, // TENANTS-STRUCT-2690
   messages: { tag: 'tenants-messages', load: () => import('./tenants-messages') }, // TENANTS-MSG-2690
+  inquiries: { tag: 'tenants-inbox', load: () => import('./tenants-inbox') }, // INBOX: residents' inquiries to the committee and the management
 };
 
 let ON = false;

@@ -11,9 +11,10 @@ interface Props {
   on?: Partial<Record<keyof HTMLElementEventMap, (e: Event) => void>>;
 }
 
-/** The attributes the page may set (security review I2: an allow list - nothing that navigates, loads, submits or runs code). */
+/** The attributes the page may set (security review I2: an allow list - nothing that navigates, loads, submits or runs code). `value`,
+ * `selected` and `rows`: the inquiries tab's apartment picker and text boxes (row INBOX; RELEASE-2690-TRAIN). */
 const ATTRS = new Set(['type', 'id', 'for', 'role', 'dir', 'lang', 'tabindex', 'inputmode', 'autocomplete', 'maxlength', 'pattern', 'required',
-  'disabled', 'readonly', 'novalidate', 'name', 'placeholder']);
+  'disabled', 'readonly', 'novalidate', 'name', 'placeholder', 'value', 'selected', 'rows']);
 
 export function attrAllowed(k: string): boolean {
   return ATTRS.has(k) || /^(aria|data)-[a-z][a-z0-9-]*$/.test(k);

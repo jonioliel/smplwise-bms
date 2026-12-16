@@ -350,6 +350,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("tenants_devices", "tenants"),  # TENANTS-GATE-2690: residents' paired phones, the pairing pause, the building's residents' link
     Mount("tenants_messages", "tenants"),  # TENANTS-MSG-2690: messages to residents (preview, send, receipts, reminder, withdraw)
     Mount("tenants_link", "tenants"),  # TENANTS-LINK-2690: the building's app link, its replacement, sending it (preview + send)
+    Mount("tenants_inquiries", "tenants"),  # TENANTS-INBOX-2690: residents' inquiries - the inbox, replies, canned replies, "open a service ticket"
     Mount("transit", "transit"),  # BUSTIMES-295: הגדרות › תחבורה ציבורית (stops, catalogue, health); the TV digest is a notices display route
     Mount("home_interface", "home"),  # HOME-SIMPLE-2420: the home interface (policy, rooms, favourites, wall panel exit)
     Mount("home_v3", "home"),  # HOME-V3-P1-2430: room wallpapers for everyone, the doors a guest may be given

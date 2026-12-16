@@ -266,6 +266,7 @@ STEPS: tuple[Step, ...] = (
     Step("wiskey installation reconcile", "services.wiskey_auto_install:reconcile_due", ("db", "settings"), "wiskey installation reconcile failed"),
     # CR-038 S5b: the ticket outbox (90 days) and inbound (30 days) retention, hourly inside
     Step("tickets messaging", "services.tickets.messaging:RUNTIME.janitor", ("db",), "tickets messaging janitor failed"),
+    Step("tenants inquiry photos", "services.tenants.inquiries:janitor", ("db", "data_dir"), "tenants inquiry photos janitor failed"),  # TENANTS-INBOX-2690: unused photos
     # NVR-less mode: no NVR storage report to keep warm, no NVR recording to stop (these two were never guarded)
     Step("storage warm", "services.storage:warm", ("db", "settings"), None, nvr_only=True),  # non-blocking; keeps the storage report warm between opens
     Step("manual recordings stop", "services.nvr_write:stop_expired_manual", ("db", "settings"), None, nvr_only=True),  # A1: manual recordings past their planned stop
