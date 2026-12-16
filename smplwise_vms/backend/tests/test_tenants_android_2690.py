@@ -223,6 +223,30 @@ def test_the_screen_asks_before_binding_and_wipes_everything_when_moving():
     assert "setRecentsScreenshotEnabled(false)" in act and "FLAG_SECURE" in act
 
 
+def test_a_move_restarts_the_app_and_wipes_the_webview_folder_before_any_webview():
+    """Lead decision 2026-12-16 (the M2 gap of emulator run 2): the move marks the new site as pending and restarts the app; the next
+    start deletes the WebView's data folder before anything touches a WebView, and opens nothing when that fails (the logic is
+    JVM-tested: MoveWipeTest, WebViewDataTest)."""
+    act = _code(_text(RES_PKG / "ResidentActivity.kt"))
+    start = act[act.index("override fun onCreate"):act.index("override fun onNewIntent")]
+    assert ".atStart(" in start and "WebViewData.wipe(" in start
+    before = start[:start.index(".atStart(")]
+    for touch in ("webViewUsable()", "WebView", "CookieManager", "WebStorage", "arrive("):
+        assert touch not in before, touch  # nothing of the WebView runs before the wipe in this process
+    assert "webViewStarted = true" in start[start.index(".atStart("):]
+    assert "MoveWipe.Start.WipeFailed" in start and "MoveWipe.Start.Restart" in start
+    move = act[act.index("private fun switchSite"):act.index("private fun open(")]
+    assert ".begin(" in move and "restartApp()" in move
+    assert "store.bind(" not in move  # the new site is bound only after the wipe, at the next start
+    restart = _code(_text(RES_PKG / "RestartActivity.kt"))
+    assert "killProcess(" in restart and "FLAG_ACTIVITY_CLEAR_TASK" in restart
+    m = _text(SRC / "resident" / "AndroidManifest.xml")
+    block = m[m.index('android:name="com.smplwise.resident.RestartActivity"'):]
+    block = block[:block.index("/>")]
+    assert 'android:exported="false"' in block and 'android:process=":restart"' in block
+    assert m.count('android:exported="true"') == 1
+
+
 def test_the_operations_guide_never_shows_the_key_password():
     """Security review 2026-12-16 L7: the password is read masked and the key variables are removed at the end."""
     guide = _text(ROOT / "docs" / "operations" / "RESIDENT_APP_HE.md")
