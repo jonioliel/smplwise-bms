@@ -77,11 +77,17 @@ test.describe('the area screen redesign', () => {
     await expect.poll(async () => (await el.isVisible()) || (await pager.isVisible()), { timeout: 30000 }).toBe(true);
     await page.waitForTimeout(300); // the region is measured a frame after the cards are drawn
     if (!(await el.isVisible())) {
-      for (let i = 0; i < 8 && (await pager.locator('[data-pager-prev]:not([disabled])').count()); i++) await pager.locator('[data-pager-prev]').click();
-      for (let i = 0; i < 8 && !(await el.isVisible()) && (await pager.locator('[data-pager-next]:not([disabled])').count()); i++) {
-        await pager.locator('[data-pager-next]').click();
-        await page.waitForTimeout(200);
-      }
+      // from the first page forward (the pages are measured again when a card grows, so the one holding `el` may lie behind); each turn
+      // waits for the pager's "n / m" to move and for the page's cards to be shown (a frame after the pager moves)
+      const at = pager.locator('[data-pager-at]');
+      const turn = async (button: string) => {
+        const before = (await at.textContent()) ?? '';
+        await pager.locator(button).click();
+        await expect(at).not.toHaveText(before);
+        await page.waitForTimeout(300);
+      };
+      for (let i = 0; i < 8 && (await pager.locator('[data-pager-prev]:not([disabled])').count()); i++) await turn('[data-pager-prev]');
+      for (let i = 0; i < 8 && !(await el.isVisible()) && (await pager.locator('[data-pager-next]:not([disabled])').count()); i++) await turn('[data-pager-next]');
     }
     await expect(el).toBeVisible();
   }

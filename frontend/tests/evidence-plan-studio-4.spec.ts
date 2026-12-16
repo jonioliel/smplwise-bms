@@ -385,7 +385,8 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     // a wall is a stray click: the lock stays selected. DEVICES-LIVE-REDS-2670: on the 1024 px tablet the level strip (its chips, the
     // spread switch, the bar) stands over the west wall along its whole length, so the point is the first one along the walls - the west
     // wall's middle first, then the north, east and south walls - whose topmost element is the 3D view's own canvas (not the strip, a
-    // room's pill of PLAN3D-R28-UI-2433, the card or a tool); the click must still land on a wall (asserted below)
+    // room's pill of PLAN3D-R28-UI-2433, the card or a tool) and where the view's own pick (the one a click makes, pickAt) meets a wall:
+    // a wall facing the camera may be cut away there. The click itself is still asserted below (its selection event says "wall")
     d = await describe3d(page, HOST);
     const wallAt = await (async () => {
       const at3 = (id: string) => d.parts.find((p) => p.id === id)?.position;
@@ -421,10 +422,15 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
           const root = e?.getRootNode();
           return e?.localName === 'canvas' && root instanceof ShadowRoot && root.host.localName === 'sw-plan-3d' ? '' : (e?.closest('[class]')?.getAttribute('class') ?? e?.localName ?? 'nothing');
         }, at);
-        if (top === '') return at;
-        seen.push(`${wall} ${t}: ${top}`);
+        if (top !== '') {
+          seen.push(`${wall} ${t}: ${top}`);
+          continue;
+        }
+        const picks = await el.evaluate((node, c) => (node as unknown as { view: { pickAt: (x: number, y: number) => { kind: string } | null } }).view.pickAt(c.x, c.y)?.kind ?? 'nothing', at);
+        if (picks === 'wall') return at;
+        seen.push(`${wall} ${t}: picks ${picks}`);
       }
-      throw new Error(`every point of the walls lies under something drawn over the 3D (${seen.join('; ')})`);
+      throw new Error(`no point of the walls is both on the 3D canvas and a wall to its pick (${seen.join('; ')})`);
     })();
     await page.mouse.click(wallAt.x, wallAt.y);
     await expect.poll(() => page.evaluate(() => (window as unknown as { __sel: { kind: string }[] }).__sel.length)).toBe(2);
