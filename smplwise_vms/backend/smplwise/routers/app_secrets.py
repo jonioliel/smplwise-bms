@@ -169,8 +169,8 @@ def _probe_wiskey(conn: sqlite3.Connection, settings: Settings, value: str) -> s
         probe = g2.wiskey_probe_stream_name()
         client = g2.Go2rtc(settings)
         try:
-            # AKUVOX-MEDIA-2700: the station's path by its maker (Akuvox /live/ch00_0, else Hikvision's)
-            source = g2.wiskey_rtsp_url(host, settings.wiskey_user, value, provider=scs.provider(settings, station["id"]))
+            # AKUVOX-MEDIA-2700: the station's own still source - WisKey's published routes, else the path of its maker
+            source = scs.sources_with(settings, station["id"], host, settings.wiskey_user, value)[1]
             with unlocked(conn):
                 try:
                     client.frame_jpeg(probe, source)

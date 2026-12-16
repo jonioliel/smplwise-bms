@@ -4,6 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installAccessMock, NOW, url, WIRE } from './access-control-mocks';
 import { settlePage } from './pixel-settle';
+import { installStationsMock, newMock, openStations } from './wiskey-stations-mocks';
+import { installStationMediaMock, newMediaMock } from './wiskey-station-media-mocks';
+import { tallDesktop } from './helpers/tall-desktop';
 
 // AKUVOX-MEDIA-2700: the entry center's door cards when a station's camera comes from its Home Assistant camera (WisKey gave no host -
 // today's Akuvox stations), against the MOCKED access-control backend (synthetic data only: no WisKey, no Home Assistant, no station, no
@@ -133,5 +136,37 @@ test.describe('the entry center: a station camera through its Home Assistant cam
     await expect(still('ak-gate')).toContainText('too old');
     await expect(still('ak-side')).toContainText('administrator');
     await shot(page, info, 'entry-center-en');
+  });
+});
+
+// The live video: an Akuvox station's drawer in "תחנות ודלתות" plays the station's stream (the server registers it from WisKey's published
+// `media.rtsp` route, tests/test_akuvox_media_contract_2700.py) - the screen is maker-agnostic, so the mocked station media of
+// tests/wiskey-station-media-mocks.ts (a drawn canvas over a fake peer connection) stands for it. Arx's own source has the main profile only.
+test.describe('the station drawer: live video of an Akuvox station', () => {
+  tallDesktop();
+  test.skip(process.env.SW_LIVE === '1', 'mocked-backend spec');
+
+  test('the card still and the live player in the drawer, main profile only, no platform name', async ({ page }, info) => {
+    const mock = newMock();
+    const lobby = mock.stations.find((x) => x.id === 'lobby')!;
+    Object.assign(lobby, { name: 'לובי Akuvox', model: 'R20K', firmware: 'test-firmware' });
+    await installStationsMock(page, mock);
+    await installStationMediaMock(page, mock, newMediaMock({ mode: 'video', station: { lobby: 'main_only' } }));
+    await openStations(page);
+    const screen = 'wiskey-stations';
+    await expect(page.locator(`${screen} [data-wk-stations][data-wk-state="ready"]`)).toBeVisible({ timeout: 30_000 });
+    await page.locator(`${screen} [data-wk-grid] [data-wk-station="lobby"] button.open`).click();
+    const drawer = page.locator(`${screen} sw-drawer[data-wk-drawer]`);
+    await expect(drawer).toHaveAttribute('open', '');
+    const player = drawer.locator('wk-station-live sw-live-player');
+    await expect(player).toBeVisible();
+    await expect.poll(() => player.evaluate((el) => (el as unknown as { status: string }).status), { timeout: 15_000 }).toBe('playing');
+    await expect(drawer.locator('wk-station-live [data-wk-quality]')).toHaveCount(0);
+    await expect(drawer).toContainText('לובי Akuvox');
+    const text = (await drawer.innerText()) + (await drawer.locator('wk-station-live').evaluate((el) => el.shadowRoot?.textContent ?? ''));
+    expect(text).not.toMatch(/home\s*assistant|go2rtc|rtsp|\bHA\b/i);
+    fs.mkdirSync(EVIDENCE, { recursive: true });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await page.screenshot({ path: path.join(EVIDENCE, `station-drawer-video-${info.project.name}.png`), animations: 'disabled' });
   });
 });

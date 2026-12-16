@@ -111,6 +111,32 @@ SERVED_STATES = ("ready", "ha_unavailable", "connecting", "error")  # the states
 # which is untrusted input, and is meant to name a media source later, so anything else is not kept.
 CAMERA_ENTITY = re.compile(r"camera\.[a-z0-9_]{1,200}")
 PROVIDER_RE = re.compile(r"[a-z][a-z0-9_]{1,31}")  # AKUVOX-MEDIA-2700: a station maker as the capabilities document spells it
+# AKUVOX-MEDIA-2700 (WisKey candidate of 16.12, AKUVOX_ARX_MEDIA_WIRE_HE.md): the media routes WisKey publishes on a station's row in the
+# channel that may see its connection - `media.rtsp` (the live video) and `media.snapshot` (a still), each {scheme, port, path}: paths and
+# ports only, never a credential. Untrusted input that becomes part of a go2rtc source, so a route is kept only when every part passes:
+# the route's own schemes, an integer port, an absolute path of plain segments (no query, no `..`, no `@` or `:`, at most 128 characters).
+MEDIA_SCHEMES = {"rtsp": frozenset({"rtsp", "rtsps"}), "snapshot": frozenset({"http", "https"})}
+MEDIA_PATH = re.compile(r"(?:/[A-Za-z0-9._~-]+)+")
+
+
+def media_route(raw: Any, kind: str) -> tuple[str, int, str] | None:
+    """(scheme, port, path) of one published media route (`kind`: `rtsp` | `snapshot`), or None when Arx does not accept it."""
+    if not isinstance(raw, dict):
+        return None
+    scheme, port, path = raw.get("scheme"), raw.get("port"), raw.get("path")
+    if not isinstance(scheme, str) or scheme.lower() not in MEDIA_SCHEMES.get(kind, ()):
+        return None
+    if type(port) is not int or not 1 <= port <= 65535:
+        return None
+    if not isinstance(path, str) or len(path) > 128 or not MEDIA_PATH.fullmatch(path) or any(seg in (".", "..") for seg in path.split("/")):
+        return None
+    return scheme.lower(), port, path
+
+
+def media_routes(raw: dict[str, Any]) -> dict[str, tuple[str, int, str]]:
+    """The routes of one station row Arx accepts (`rtsp`, `snapshot`); {} when none (a Hikvision row, a camera turned off, a stale station)."""
+    media = raw.get("media") if isinstance(raw.get("media"), dict) else {}
+    return {kind: route for kind in ("rtsp", "snapshot") if (route := media_route(media.get(kind), kind)) is not None}
 # WisKey's normalized call states (the coordinator's `normalized`; wiskey-format.ts names each). Anything else - a value a
 # newer WisKey adds, or schema drift - is served as `unknown`, never echoed (CR-036 2.2, D-003).
 CALL_STATES = frozenset({"idle", "ringing", "in_call", "ending", "unavailable", "unknown"})
@@ -1044,6 +1070,7 @@ class IntercomSync(FeedSession):
         # AKUVOX-MEDIA-2700: station id -> the station's maker when the same reply names one (`provider`, `^[a-z][a-z0-9_]{1,31}$` after
         # strip().lower(), as WisKey's capabilities spell it): picks the RTSP path of the station's own source. Kept and dropped with the copy.
         self._providers: dict[str, str] = {}
+        self._media: dict[str, dict[str, tuple[str, int, str]]] = {}  # AKUVOX-MEDIA-2700: published media routes, server-side only
         # CR-036 S4: with the same copy, each station's closed technical part (intercom_adapter.project_station_technical:
         # served only through the adapter's views, to access.stations.read holders) and the `api` facts the feature flags
         # need. Kept and dropped together with the copy; never person data.
@@ -1223,6 +1250,14 @@ class IntercomSync(FeedSession):
             return None
         with self._cache_lock:
             return self._providers.get(station_id)
+
+    def station_media(self, settings: Settings, station_id: str) -> dict[str, tuple[str, int, str]]:
+        """AKUVOX-MEDIA-2700: the media routes WisKey published for the station with the served copy (`rtsp`, `snapshot`: scheme, port,
+        path - checked by media_route), or {}: no served copy, no host, or none published. Server-side only, like the host."""
+        if self.served(settings)[1] is None:
+            return {}
+        with self._cache_lock:
+            return dict(self._media.get(station_id) or {})
 
     def snapshot(self, settings: Settings) -> dict[str, Any]:
         configured = ha_client.configured(settings)
@@ -1817,6 +1852,11 @@ class IntercomSync(FeedSession):
             for s in raw.get("stations") or []
             if isinstance(s, dict) and isinstance(s.get("provider"), str) and PROVIDER_RE.fullmatch(p := s["provider"].strip().lower())
         }
+        media = {  # AKUVOX-MEDIA-2700: a route means something only with the host it belongs to
+            str(s.get("id") or ""): routes
+            for s in raw.get("stations") or []
+            if isinstance(s, dict) and isinstance(s.get("host"), str) and s["host"] and (routes := media_routes(s))
+        }
         try:
             technical = {
                 str(s.get("id")): intercom_adapter.project_station_technical(s)
@@ -1833,6 +1873,7 @@ class IntercomSync(FeedSession):
             self._cache = projected
             self._hosts = hosts
             self._providers = providers
+            self._media = media
             self._technical = technical
             self._api = api
         if changed:
@@ -1860,6 +1901,7 @@ class IntercomSync(FeedSession):
             self._cache = None
             self._hosts = {}
             self._providers = {}
+            self._media = {}
             self._technical = {}
             self._api = None
         self._tag = None

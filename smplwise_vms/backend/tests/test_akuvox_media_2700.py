@@ -74,7 +74,7 @@ class Go2rtcFake:
             return httpx.Response(200, json={n: {"producers": [{"url": s}]} for n, s in self.streams.items()})
         if req.url.path == "/api/frame.jpeg":
             src = req.url.params.get("src", "")
-            if src.startswith("rtsp://"):
+            if src.startswith(("rtsp://", "rtsps://", "http://", "https://")):
                 self.streams[req.url.params.get("name") or src] = src
             elif src not in self.streams:
                 return httpx.Response(404, text="streams: source not supported")
@@ -107,8 +107,13 @@ class BridgeFake:
 
 @pytest.fixture()
 def media(feed, monkeypatch):  # noqa: F811
+    yield from media_env(feed, monkeypatch, MEDIA_OVERVIEW)
+
+
+def media_env(feed: Any, monkeypatch: Any, overview: dict[str, Any]) -> Any:  # noqa: F811
+    """The environment of these tests over a given WisKey overview (tests/test_akuvox_media_contract_2700.py uses another one)."""
     app, s, install = feed
-    install(lambda msg, fake: normal(msg, fake, MEDIA_OVERVIEW))
+    install(lambda msg, fake: normal(msg, fake, overview))
     intercom_sync.SYNC.start(s)
     wait_for(lambda: intercom_sync.STATE.state == "ready")
     s2 = replace(s, go2rtc_url=GO2RTC, wiskey_user="door", wiskey_password="p@ss word")

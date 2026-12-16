@@ -3,10 +3,13 @@ station drawer, the home screen - every path that names the go2rtc stream `smplw
 
 The order:
 1. HOST - the station host WisKey reported with the served `overview` (server-side only, intercom_sync.station_host): the station's own
-   RTSP source with SMPLWISE's credentials (wiskey_camera.credentials), its path by the station's maker (go2rtc.station_rtsp_path):
-   Hikvision - and any maker Arx does not know - `/Streaming/Channels/101` exactly as before, Akuvox `/live/ch00_0`. The maker is
-   WisKey's `provider` in the same reply (intercom_sync.station_provider), else the one Arx verified through the station capabilities
-   (akuvox_readonly.provider_of).
+   source with SMPLWISE's credentials (wiskey_camera.credentials):
+   a. the media routes WisKey publishes on the row (candidate of 16.12, AKUVOX_ARX_MEDIA_WIRE_HE.md; intercom_sync.station_media):
+      `media.rtsp` {scheme, port, path} for the live video - and the still, taken from that stream - or, for a station with a still only,
+      `media.snapshot` (go2rtc pulls the JPEG over HTTP(S)); scheme, port and path as published, after Arx's own checks;
+   b. no published route: the path of the station's maker on port 554 (go2rtc.station_rtsp_path): Hikvision - and any maker Arx does
+      not know - `/Streaming/Channels/101` exactly as before, Akuvox `/live/ch00_0`. The maker is WisKey's `provider` in the same reply
+      (intercom_sync.station_provider), else the one Arx verified through the station capabilities (akuvox_readonly.provider_of).
 2. HA - no host, but the station names a Home Assistant camera entity (`camera_entity`) and the bridge can answer `stream_source`
    (installed, paired, >= ha_camera_streams.BRIDGE_REQUIRED): that entity's stream source, read through the bridge exactly as
    services/ha_camera_streams.py reads a standalone camera's (the same transport, the same source policy and refusal codes, and on top
@@ -70,12 +73,44 @@ def provider(settings: Settings, station_id: str) -> str | None:
     return found.strip().lower()
 
 
-def host_source(conn: Any, settings: Settings, station_id: str, host: str) -> str:
-    """The station's own RTSP source with the credentials SMPLWISE holds and the path of its maker. Server-side only."""
+def published(settings: Settings, station_id: str) -> dict[str, tuple[str, int, str]]:
+    """The media routes WisKey published for the station (`rtsp`, `snapshot`), checked; {} when none (intercom_sync.station_media)."""
+    return intercom_sync.SYNC.station_media(settings, station_id)
+
+
+def video_only_off(settings: Settings, station_id: str) -> bool:
+    """WisKey published a still and no live video for the station (a model without one, or its video turned off): no video here."""
+    routes = published(settings, station_id)
+    return "snapshot" in routes and "rtsp" not in routes
+
+
+def sources_with(settings: Settings, station_id: str, host: str, username: str, password: str) -> tuple[str | None, str]:
+    """(live video source or None, still source) of a station with a host, with the given credentials. In order: WisKey's published
+    routes (`media.rtsp` - scheme, port and path as given; `media.snapshot` for a station with a still only), else the maker's default
+    path on port 554 (Akuvox `/live/ch00_0`, else Hikvision's). The still comes from the video stream whenever there is one: the two share
+    the station's stream name, and go2rtc keeps one source per name. Server-side only."""
+    routes = published(settings, station_id)
+    if "rtsp" in routes:
+        video = g2.station_route_url(host, routes["rtsp"], username, password)
+        return video, video
+    if "snapshot" in routes:
+        return None, g2.station_route_url(host, routes["snapshot"], username, password)
+    video = g2.wiskey_rtsp_url(host, username, password, provider=provider(settings, station_id))
+    return video, video
+
+
+def host_video_source(conn: Any, settings: Settings, station_id: str, host: str) -> str | None:
+    """The station's own live-video source with the credentials SMPLWISE holds; None when WisKey published a still only."""
     from . import wiskey_camera
 
-    username, password = wiskey_camera.credentials(conn, settings, station_id)
-    return g2.wiskey_rtsp_url(host, username, password, provider=provider(settings, station_id))
+    return sources_with(settings, station_id, host, *wiskey_camera.credentials(conn, settings, station_id))[0]
+
+
+def host_still_source(conn: Any, settings: Settings, station_id: str, host: str) -> str:
+    """The station's own source for a still (its video stream, else WisKey's published still route), with SMPLWISE's credentials."""
+    from . import wiskey_camera
+
+    return sources_with(settings, station_id, host, *wiskey_camera.credentials(conn, settings, station_id))[1]
 
 
 # ---------------------------------------------------------------- which path

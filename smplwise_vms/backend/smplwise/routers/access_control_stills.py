@@ -48,9 +48,10 @@ def camera_snapshot(
     the served WisKey copy, credentials from SMPLWISE - wiskey_camera.credentials). Home Assistant is never asked for
     the picture. Cached in /data for `snapshots.max_age_s` and served like the NVR snapshot (routers/cameras.py): a
     stale copy with X-Snapshot-Stale / X-Snapshot-Error when no new frame can be had, else the error itself.
-    AKUVOX-MEDIA-2700 (services/station_camera_source.py): the path of the station's own stream follows its maker (Akuvox
-    `/live/ch00_0`); a station WisKey sent no host for is pulled by go2rtc from its Home Assistant camera's stream source,
-    read through the bridge - the picture itself still comes from go2rtc, never from Home Assistant.
+    AKUVOX-MEDIA-2700 (services/station_camera_source.py): the station's own stream follows the media routes WisKey publishes
+    (`media.rtsp`; for a station with a still only, `media.snapshot` - go2rtc pulls that JPEG), else the path of its maker
+    (Akuvox `/live/ch00_0`); a station WisKey sent no host for is pulled by go2rtc from its Home Assistant camera's stream
+    source, read through the bridge - the picture itself still comes from go2rtc, never from Home Assistant.
 
     Errors: 404 `intercom_station_not_found` / `intercom_no_camera`; 503 `ha_not_configured` / `intercom_unavailable`
     (no served copy), `intercom_camera_host_unknown`, `source_not_configured` (no credentials), `media_not_configured`
@@ -81,8 +82,9 @@ def camera_snapshot(
             return Response(installed[0], media_type=installed[1], headers={"Cache-Control": "private, no-store", "X-Snapshot-Stale": "false"})
     host = intercom_sync.SYNC.station_host(settings, station_id)
     if host:
-        # AKUVOX-MEDIA-2700: the station's own source, its path by the station's maker (Akuvox /live/ch00_0, else Hikvision's)
-        source = scs.host_source(conn, settings, station_id, host)
+        # AKUVOX-MEDIA-2700: the station's own source - WisKey's published media routes first (its video stream, else its still route),
+        # else the path of the station's maker on port 554 (Akuvox /live/ch00_0, else Hikvision's)
+        source = scs.host_still_source(conn, settings, station_id, host)
         name = g2.wiskey_stream_name(station_id)
 
         def grab(client: g2.Go2rtc) -> bytes:

@@ -95,7 +95,8 @@ WISKEY_RTSP_PATH = "/Streaming/Channels/101"
 # Arx does not know - keeps the Hikvision path (the behaviour before 2.70).
 AKUVOX_RTSP_PATH = "/live/ch00_0"
 STATION_RTSP_PATHS = {"akuvox": AKUVOX_RTSP_PATH}
-_STATION_PATHS_SHOWN = frozenset({WISKEY_RTSP_PATH, *STATION_RTSP_PATHS.values()})
+AKUVOX_SNAPSHOT_PATH = "/picture.jpg"  # WisKey's published still route of an Akuvox station (media.snapshot)
+_STATION_PATHS_SHOWN = frozenset({WISKEY_RTSP_PATH, *STATION_RTSP_PATHS.values(), AKUVOX_SNAPSHOT_PATH})
 _HOSTNAME_RE = re.compile(r"(?=.{1,253}\Z)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*")
 FRAME_MAX = 4 * 1024 * 1024  # WisKey's own cap for a station picture
 FRAME_TIMEOUT_S = 20.0  # one still of a camera: the snapshot path and the check of a silent recorder (services/video_evidence) wait this long
@@ -148,6 +149,17 @@ def wiskey_rtsp_url(host: str, username: str, password: str, provider: str | Non
     if safe_host is None:
         raise ApiError(503, "intercom_camera_host_unknown", "כתובת העמדה שהתקבלה מ־WisKey אינה תקינה.")
     return rtsp_url(safe_host, WISKEY_RTSP_PORT, station_rtsp_path(provider), username, password)
+
+
+def station_route_url(host: str, route: tuple[str, int, str], username: str, password: str) -> str:
+    """AKUVOX-MEDIA-2700: a station source from a media route WisKey published (intercom_sync.media_route: scheme, port and path, already
+    checked) - `rtsp(s)://` for the live video, `http(s)://` for a still - with the credentials SMPLWISE holds, assembled like rtsp_url.
+    Server-side only."""
+    safe_host = rtsp_host(host)
+    if safe_host is None:
+        raise ApiError(503, "intercom_camera_host_unknown", "כתובת העמדה שהתקבלה מ־WisKey אינה תקינה.")
+    scheme, port, path = route
+    return f"{scheme}://{quote(username, safe='')}:{quote(password, safe='')}@{safe_host}:{port}{path}"
 
 
 HA_STREAM_PREFIX = "smplwise_ha_"  # streams of standalone Home Assistant cameras the owner chose to show live

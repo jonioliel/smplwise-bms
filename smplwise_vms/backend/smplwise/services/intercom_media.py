@@ -337,8 +337,9 @@ class MediaProvider(Protocol):
 
 class LocalProvider:
     """The interim of D-002: Arx's own station source, video only (main profile, channel 101), no talk. AKUVOX-MEDIA-2700: the source is
-    the station's own (WisKey's host, the path of the station's maker) or, without a host, its Home Assistant camera read through the
-    bridge (services/station_camera_source.py)."""
+    the station's own (WisKey's host with the media route WisKey published for it, else the path of the station's maker; a station WisKey
+    published a still only for has no video here: `no_video`) or, without a host, its Home Assistant camera read through the bridge
+    (services/station_camera_source.py)."""
 
     name = "local"
     cache = False  # cheap and local (no network): always current with the credentials and the feed
@@ -356,6 +357,8 @@ class LocalProvider:
             raise Unavailable("no_media")
         path = scs.route(conn, settings, station)
         if path == scs.HOST:
+            if scs.video_only_off(settings, sid):  # AKUVOX-MEDIA-2700: WisKey published a still and no live video for the station
+                raise Unavailable("no_video")
             try:
                 wiskey_camera.credentials(conn, settings, sid)
             except ApiError as exc:
@@ -392,7 +395,10 @@ class LocalProvider:
             if not station.get("camera_entity") or scs.route(conn, settings, station) != scs.HA:
                 raise ApiError(503, "intercom_camera_host_unknown", "כתובת העמדה אינה ידועה.")
             return scs.stream(conn, settings, station, scs.viewer_of(actor))
-        source = scs.host_source(conn, settings, sid, host)  # the path of the station's maker (Akuvox /live/ch00_0)
+        # WisKey's published `media.rtsp` route first, else the path of the station's maker on port 554 (Akuvox /live/ch00_0)
+        source = scs.host_video_source(conn, settings, sid, host)
+        if source is None:
+            raise ApiError(503, "intercom_camera_no_video", "לעמדה הזו יש תמונה בלבד, בלי וידאו חי.")
         name = g2.wiskey_stream_name(sid)
         digest = hashlib.sha256(source.encode()).hexdigest()
         with g2._REGISTERED_LOCK:
