@@ -9,7 +9,7 @@ import { decideJump, noteSummary, JUMP_START } from '../src/incidents/jump';
 //   npx playwright test -c playwright.unit.config.ts tests/unit-alarm-stats-2670.spec.ts
 
 test('words: every statistics text has an English one with the same places to fill', () => {
-  const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+  const holes = (s = '') => (s.match(/\{\w+\}/g) ?? []).sort().join(); // the incidents tables are Partial: a missing text is ''
   for (const k of IST_KEYS) {
     expect(IST_TABLES.en[k], k).toBeTruthy();
     expect(holes(IST_TABLES.en[k]), k).toBe(holes(IST_TABLES.he[k]));
