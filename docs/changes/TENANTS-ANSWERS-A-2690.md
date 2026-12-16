@@ -80,12 +80,12 @@ Frontend (`frontend/src`)
   logos), `resident/logo.ts` (new), `resident/base.ts` (`logoAddress`), `resident/dom.ts` (`logoImage`), `resident/store.ts`,
   `resident/styles.css`, `resident/download-page.ts` (Q61).
 
-Android: `mobile/android-shell/app/src/resident/res/values/strings.xml`, `values-en/strings.xml`, `gradle.properties` (comment),
+Android: `mobile/android-shell/app/src/resident/res/values/strings.xml`, `values-en/strings.xml`, `gradle.properties` and `app/build.gradle.kts` (comments only),
 `README.md`; `docs/operations/RESIDENT_APP_HE.md`.
 
 Tests: `tests/test_tenants_answers_a_2690.py` (new); updated for the new defaults: `test_tenants_gate_attacks_2690.py` (the first
 screen's keys, the import allow-list for the logo, the ten-minute cap read from the limits), `test_tenants_gate_2690.py` (the audit row
-test reads the cap), `test_tenants_messages_2690.py` (the reminder test turns WhatsApp reminders on). Frontend:
+test reads the cap), `test_tenants_android_2690.py` (the strings test: translatable strings only), `test_tenants_messages_2690.py` (the five tests that send WhatsApp reminders turn the setting on). Frontend:
 `tests/unit-resident-answers-a-2690.spec.ts` (new), `tests/unit-tenants-core-2690.spec.ts` (the groups).
 
 ## Merge notes
@@ -110,10 +110,11 @@ Run on the workstation, one file at a time, through `run_heavy.sh` (backend: the
 | Check | Result |
 |---|---|
 | Red first: `tests/test_tenants_answers_a_2690.py` at the base (settings change set aside) | 32 failed - every setting and behaviour above; 4 passed (the shared slow rate, the 1000-resident sizing, the residential invitation, the Q2 crawl: behaviour that was already right) |
-| `tests/test_tenants_answers_a_2690.py` | 37 passed |
+| `tests/test_tenants_answers_a_2690.py` | 38 passed (with the app-name test of Q61, added after the change: it never ran red) |
 | `tests/test_tenants_core_2690.py`, `tests/test_tenants_link_2690.py` | passed |
 | `tests/test_tenants_messages_2690.py` | first run: 4 failed - reminder tests written for WhatsApp reminders on (now off by default, Q48); they turn the setting on now: passed |
-| the other touched backend files | RESULT_OTHERS |
+| `tests/test_intake_service_098.py`, `test_tenants_wa_2690.py`, `test_tenants_gate_2690.py`, `test_tenants_gate_attacks_2690.py`, `test_migrations.py`, `test_health_report_char_2450.py`, `test_wire_consumption_2450.py`, `test_tenants_inquiries_2690.py`, `test_tenants_residents_2690.py` | passed |
+| `tests/test_tenants_android_2690.py` | first run: 1 failed - the strings test wanted every name in both languages; the app's name is now one value marked not translatable (Q61), so the test compares the translatable strings and checks the fixed name is never repeated in English: 21 passed |
 | `scripts/gen_wire_types.py --check`, `scripts/wire_ratchet.py` | passed (892 unmodelled routes = baseline) |
 | `tsc --noEmit -p tsconfig.json` (the app), `-p tsconfig.tests.json` | passed |
 | eslint on the changed frontend files | passed |
@@ -139,7 +140,7 @@ Run on the workstation, one file at a time, through `run_heavy.sh` (backend: the
 - task `TENANTS-ANSWERS-A-2690`: "The owner's answers of 16.12 (A): gate limits and timeouts, invitation rules, resident WhatsApp
   default off, reminders, page name and logos, waiting phones, admin join code, app name" - branch `pilot/TENANTS-ANSWERS-A-2690`.
 - follow-up `TENANTS-WHITELABEL` (not started).
-- tests: `tests/test_tenants_answers_a_2690.py`, `frontend/tests/unit-resident-answers-a-2690.spec.ts`.
+- tests: `tests/test_tenants_answers_a_2690.py`, `frontend/tests/unit-resident-answers-a-2690.spec.ts`, evidence `frontend/tests/evidence-resident-answers-a-2690.spec.ts` and `frontend/tests/evidence-tenants-settings-answers-a-2690.spec.ts`.
 
 ## Open questions for the owner (the recommendation first)
 

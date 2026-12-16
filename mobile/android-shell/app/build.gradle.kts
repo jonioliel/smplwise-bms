@@ -38,7 +38,7 @@ fun javaString(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"")
 // ---- residents' app: build-time settings ---------------------------------------------------------------------------------
 //   residentVersionCode  integer; raise it for every package a site offers (the app installs only a HIGHER version code)
 //   residentVersionName  1 to 4 numbers with dots (1.0.0): the gate keeps only such versions for the management's screen
-//   residentAppName      the name under the icon; empty = the neutral default of the resources (Hebrew / English)
+//   residentAppName      the name under the icon; empty = "SmplWise Resident" of the resources (one name in every language)
 val residentVersionCode: Int = (findProperty("residentVersionCode") as String? ?: "1").trim().toIntOrNull()
     ?: error("residentVersionCode must be a positive integer")
 val residentVersionName: String = (findProperty("residentVersionName") as String? ?: "1.0.0").trim()

@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -723,3 +724,19 @@ def test_the_page_assets_and_the_logo_route_take_a_file_name(g, tmp_path):
         assert g.public(net(181)).get(f"/{PREFIX}/assets/{bad}").status_code == 404, bad
     assert fam.match("GET", "/r/logo/0123456789abcdef.png") is not None
     assert fam.match("GET", "/r/logo/../x.png") is None
+
+
+# ================================================================ Q61: the residents' app is "SmplWise Resident"
+
+def test_the_residents_app_is_named_smplwise_resident_in_every_language_and_its_package_is_unchanged():
+    root = Path(__file__).resolve().parents[3]
+    res = root / "mobile" / "android-shell" / "app" / "src" / "resident" / "res"
+    he = (res / "values" / "strings.xml").read_text(encoding="utf-8")
+    en = (res / "values-en" / "strings.xml").read_text(encoding="utf-8")
+    assert '<string name="resident_app_name" translatable="false">SmplWise Resident</string>' in he
+    assert "resident_app_name" not in en  # one name for every language, in English in the Hebrew interface too
+    gradle = (root / "mobile" / "android-shell" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+    assert 'applicationId = "com.smplwise.resident"' in gradle  # the package never changes (Q61: not touched)
+    page = (root / "frontend" / "src" / "resident" / "download-page.ts").read_text(encoding="utf-8")
+    assert "title: { he: 'SmplWise Resident', en: 'SmplWise Resident' }" in page  # the download page, both languages
+
