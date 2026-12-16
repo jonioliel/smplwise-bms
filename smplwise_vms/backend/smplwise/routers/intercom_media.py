@@ -127,7 +127,7 @@ def station_thumbnail(request: Request, auth: ia.Authority = Depends(_gate(READ)
         raise ApiError(503, "intercom_media_unavailable", "Station media is unavailable.", details={"reason": exc.code}) from None
     if not descriptor.profiles:
         raise ApiError(409, "intercom_no_video", "No supported native video profile.")
-    name = provider.video_stream(auth.conn, settings, station, descriptor.default_profile)
+    name = provider.video_stream(auth.conn, settings, station, descriptor.default_profile, actor=im.w10.Actor(auth.principal.user_id, auth.principal.username))
     try:
         data = go2rtc.Go2rtc(settings).frame_existing(name)
         if descriptor.expired():  # a lease that expired during the awaited upstream read

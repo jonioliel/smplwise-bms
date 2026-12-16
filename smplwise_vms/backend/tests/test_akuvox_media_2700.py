@@ -58,8 +58,9 @@ MEDIA_OVERVIEW = {**OVERVIEW, "stations": [AK_GATE, AK_LOBBY, HK_DOOR, HK_NOHOST
 
 
 class Go2rtcFake:
-    """go2rtc's HTTP API: GET /api/streams (the listing), GET /api/frame.jpeg (GetOrPatch: a raw rtsp `src` with `name` registers the
-    stream in memory, a bare name it does not know is a 404 - clearing `streams` is a go2rtc restart). Every request is recorded."""
+    """go2rtc's HTTP API: GET /api/streams (the listing), DELETE /api/streams?src=<name>, GET /api/frame.jpeg (GetOrPatch: a raw rtsp
+    `src` with `name` registers the stream in memory, a bare name it does not know is a 404 - clearing `streams` is a go2rtc restart).
+    Every request is recorded."""
 
     def __init__(self) -> None:
         self.streams: dict[str, str] = dict(FOREIGN)
@@ -72,6 +73,9 @@ class Go2rtcFake:
             return httpx.Response(200, json={"version": "1.9.15-fake"})
         if req.url.path == "/api/streams" and req.method == "GET":
             return httpx.Response(200, json={n: {"producers": [{"url": s}]} for n, s in self.streams.items()})
+        if req.url.path == "/api/streams" and req.method == "DELETE":
+            self.streams.pop(req.url.params.get("src", ""), None)
+            return httpx.Response(200)
         if req.url.path == "/api/frame.jpeg":
             src = req.url.params.get("src", "")
             if src.startswith(("rtsp://", "rtsps://", "http://", "https://")):
@@ -110,8 +114,10 @@ def media(feed, monkeypatch):  # noqa: F811
     yield from media_env(feed, monkeypatch, MEDIA_OVERVIEW)
 
 
-def media_env(feed: Any, monkeypatch: Any, overview: dict[str, Any]) -> Any:  # noqa: F811
-    """The environment of these tests over a given WisKey overview (tests/test_akuvox_media_contract_2700.py uses another one)."""
+def media_env(feed: Any, monkeypatch: Any, overview: dict[str, Any], *, fast: bool = True) -> Any:  # noqa: F811
+    """The environment of these tests over a given WisKey overview (tests/test_akuvox_media_contract_2700.py uses another one).
+    Every station's camera entity is in the catalogue (a standalone camera, not an NVR channel). `fast`: a test may ask again at once
+    (the read interval 0); tests/test_akuvox_media_review_2700.py keeps the real interval and moves a fake clock instead."""
     app, s, install = feed
     install(lambda msg, fake: normal(msg, fake, overview))
     intercom_sync.SYNC.start(s)
@@ -130,14 +136,30 @@ def media_env(feed: Any, monkeypatch: Any, overview: dict[str, Any]) -> Any:  # 
     monkeypatch.setattr(sp, "resolve_host", lambda host, timeout=2.0: [])
     bridge = BridgeFake()
     hls.set_transport(SimpleNamespace(stream_source=bridge.stream_source))
-    monkeypatch.setattr(hls, "REREAD_MIN_INTERVAL_S", 0.0)
-    monkeypatch.setattr("smplwise.services.station_camera_source.REREAD_MIN_INTERVAL_S", 0.0)  # a test asks again at once
+    if fast:
+        monkeypatch.setattr(hls, "REREAD_MIN_INTERVAL_S", 0.0)
+        monkeypatch.setattr("smplwise.services.station_camera_source.REREAD_MIN_INTERVAL_S", 0.0)  # a test asks again at once
     with hls._LOCK:
         hls._REREADS.clear()
     c = TestClient(create_app(s2))
     out = SimpleNamespace(c=c, s=s2, go=go, bridge=bridge, db=Database(s2.db_path))
+    for st in overview.get("stations", []):
+        entity = (st.get("entities") or {}).get("camera")
+        if entity:
+            seed_camera(out, entity)
     yield out
     hls.set_transport(None)
+
+
+def seed_camera(m: Any, entity: str) -> None:
+    """The camera entity in Arx's catalogue (the mirrored `ha_entities`): present, enabled, a standalone camera."""
+    with m.db.connection() as conn:
+        conn.execute("DELETE FROM ha_entities WHERE entity_id = ?", (entity,))
+        conn.execute(
+            "INSERT INTO ha_entities(entity_id, platform, device_id, area_id, area_name, name, domain, disabled, state, available, first_seen_at, updated_at)"
+            " VALUES (?, 'generic', NULL, NULL, NULL, ?, 'camera', 0, 'idle', 1, ?, ?)",
+            (entity, entity, now_iso(), now_iso()),
+        )
 
 
 def pair_bridge(m: Any, version: str = "0.3.1") -> None:

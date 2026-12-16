@@ -395,7 +395,8 @@ class LocalProvider:
             if not station.get("camera_entity") or scs.route(conn, settings, station) != scs.HA:
                 raise ApiError(503, "intercom_camera_host_unknown", "כתובת העמדה אינה ידועה.")
             return scs.stream(conn, settings, station, scs.viewer_of(actor))
-        # WisKey's published `media.rtsp` route first, else the path of the station's maker on port 554 (Akuvox /live/ch00_0)
+        # WisKey's published `media.rtsp` route first, else the path of the station's maker on port 554 (Akuvox /live/ch00_0); the
+        # camera-source policy ran on it (422 when refused), the foreign-stream rule runs right before go2rtc is given it
         source = scs.host_video_source(conn, settings, sid, host)
         if source is None:
             raise ApiError(503, "intercom_camera_no_video", "לעמדה הזו יש תמונה בלבד, בלי וידאו חי.")
@@ -404,7 +405,9 @@ class LocalProvider:
         with g2._REGISTERED_LOCK:
             known = g2._REGISTERED.get(name) == digest
         if not known:
-            g2.Go2rtc(settings).frame_jpeg(name, source)  # registers in memory (raises when go2rtc refuses)
+            client = g2.Go2rtc(settings)
+            scs.admit(client, name, source)
+            client.frame_jpeg(name, source)  # registers in memory (raises when go2rtc refuses)
         return name
 
     def talk_open(self, settings: Settings, station_id: str, descriptor: Descriptor, *, actor_id: str, actor_name: str, request_id: str | None,

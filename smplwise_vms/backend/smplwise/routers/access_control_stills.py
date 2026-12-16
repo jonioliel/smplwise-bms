@@ -48,10 +48,11 @@ def camera_snapshot(
     the served WisKey copy, credentials from SMPLWISE - wiskey_camera.credentials). Home Assistant is never asked for
     the picture. Cached in /data for `snapshots.max_age_s` and served like the NVR snapshot (routers/cameras.py): a
     stale copy with X-Snapshot-Stale / X-Snapshot-Error when no new frame can be had, else the error itself.
-    AKUVOX-MEDIA-2700 (services/station_camera_source.py): the station's own stream follows the media routes WisKey publishes
-    (`media.rtsp`; for a station with a still only, `media.snapshot` - go2rtc pulls that JPEG), else the path of its maker
-    (Akuvox `/live/ch00_0`); a station WisKey sent no host for is pulled by go2rtc from its Home Assistant camera's stream
-    source, read through the bridge - the picture itself still comes from go2rtc, never from Home Assistant.
+    AKUVOX-MEDIA-2700 (services/station_camera_source.py): the station's own stream follows the RTSP route WisKey publishes
+    (`media.rtsp`), else the path of its maker (Akuvox `/live/ch00_0`) - a published still route is not used - after the
+    camera-source policy and the foreign-stream rule (`422 source_not_allowed` / `source_not_supported` otherwise, a code only);
+    a station WisKey sent no host for is pulled by go2rtc from its Home Assistant camera's stream source, read through the
+    bridge - the picture itself still comes from go2rtc, never from Home Assistant.
 
     Errors: 404 `intercom_station_not_found` / `intercom_no_camera`; 503 `ha_not_configured` / `intercom_unavailable`
     (no served copy), `intercom_camera_host_unknown`, `source_not_configured` (no credentials), `media_not_configured`
@@ -59,7 +60,8 @@ def camera_snapshot(
     configuration gaps are answered before any cached copy is looked at - and, with no cached copy,
     `intercom_station_offline`, `media_unavailable` / `media_error` / `snapshot_unavailable` from go2rtc, and on the Home
     Assistant path the bridge's refusal codes (`ha_admin_required`, `source_not_allowed`, ...) and
-    `intercom_camera_source_unavailable` (read a moment ago; retry)."""
+    `intercom_camera_source_unavailable` (the station's delay after a read or failures in a row - `details.retry_after_s` - or the
+    reads' budget - `details.reason` `budget`; retry later)."""
     settings = settings_of(request)
     state, overview = intercom_sync.SYNC.served(settings)
     if overview is None:
@@ -82,12 +84,13 @@ def camera_snapshot(
             return Response(installed[0], media_type=installed[1], headers={"Cache-Control": "private, no-store", "X-Snapshot-Stale": "false"})
     host = intercom_sync.SYNC.station_host(settings, station_id)
     if host:
-        # AKUVOX-MEDIA-2700: the station's own source - WisKey's published media routes first (its video stream, else its still route),
-        # else the path of the station's maker on port 554 (Akuvox /live/ch00_0, else Hikvision's)
+        # AKUVOX-MEDIA-2700: the station's own source - WisKey's published RTSP route first, else the path of the station's maker on
+        # port 554 (Akuvox /live/ch00_0, else Hikvision's); refused here when the camera-source policy refuses it (a 422 code, never the value)
         source = scs.host_still_source(conn, settings, station_id, host)
         name = g2.wiskey_stream_name(station_id)
 
         def grab(client: g2.Go2rtc) -> bytes:
+            scs.admit(client, name, source)  # the foreign-stream rule, right before go2rtc may be given the source
             return client.frame_jpeg(name, source)
     else:
         # AKUVOX-MEDIA-2700: no host from WisKey - the station's Home Assistant camera through the bridge (no Arx credential needed);

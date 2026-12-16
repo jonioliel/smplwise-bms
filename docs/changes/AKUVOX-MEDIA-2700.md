@@ -4,11 +4,14 @@
 
 - Branch `pilot/AKUVOX-MEDIA-2700`, cut from `origin/release/2670-all` (`c6ab850ad`, 2.67.0); the base's later commits (up to
   `c75a1f33e`: release notes, two gate specs, two pixel baselines - no file of this row) are merged in. Not merged into a train.
-- Built, in two parts:
+- Built, in three parts:
   1. the station source by maker (Akuvox `/live/ch00_0`), the Home Assistant camera fallback when WisKey sends no host, the
      `bridge_too_old` / `needs_admin` states and their words on the entry center (commit `086d3e312`);
-  2. WisKey's published media routes of an Akuvox station (WisKey candidate of 16.12, `AKUVOX_ARX_MEDIA_WIRE_HE.md`): `media.rtsp` /
-     `media.snapshot` first, the maker's default only when a route is missing.
+  2. WisKey's published media routes of an Akuvox station (WisKey candidate of 16.12, `AKUVOX_ARX_MEDIA_WIRE_HE.md`): `media.rtsp`
+     first, the maker's default only when it is missing (commit `6bb7314a9`);
+  3. the review round of 16.12 (section 3a): the camera-source policy and the foreign-stream rule on the host path, the published
+     still route no longer used, removal of station streams nothing wants, the reader and catalogue rules, per-station delays and a
+     read budget of its own, wider secret checks.
 - Results: section 6 (real runs only).
 - Next: the lead reviews the open questions (section 7); the branch boards the next train. On the site: WisKey rc.23 sends no host, so
   the Home Assistant path is what shows the Akuvox camera there - bridge 0.3.1 or later, and an administrator opens the entry center
@@ -49,33 +52,65 @@ Arx (`services/intercom_sync.py`):
 
 `services/station_camera_source.py`:
 
-1. **Published routes** (host + `media`): `media.rtsp` -> `rtsp(s)://<Arx's credentials>@host:<port><path>` for live video, and the
+1. **The published RTSP route** (host + `media.rtsp`): `rtsp(s)://<Arx's credentials>@host:<port><path>` for live video, and the
    still is a frame of that same stream (the still and the video share the station's stream name, and go2rtc keeps one source per
-   name). A station with `media.snapshot` only: the still comes from `http(s)://<Arx's credentials>@host:<port><path>` through go2rtc;
-   live video is `no_video` (`intercom_camera_no_video` on the stream route).
-2. **A host without published routes**: the maker's default on port 554 - Akuvox `/live/ch00_0`, Hikvision and unknown makers
+   name).
+2. **A host without a published RTSP route**: the maker's default on port 554 - Akuvox `/live/ch00_0`, Hikvision and unknown makers
    `/Streaming/Channels/101` exactly as before. The maker: WisKey's `provider`, else the one Arx verified through the capabilities.
-3. **No host, a camera entity, and a bridge that answers `stream_source`** (>= 0.3.1): the entity's stream source, read through the
-   bridge (the `ha_camera_streams` transport, source policy and refusal codes, plus a check that it does not name another go2rtc
-   stream), registered in go2rtc's memory under the station's own `smplwise_wiskey_<station>` stream. No Arx credential needed.
+   A published still route (`media.snapshot`) is never used: it is `http(s)`, a class the camera-source policy refuses (go2rtc would
+   fetch it with Arx's credentials, in clear text over `http`). The still then comes from this RTSP stream; a station WisKey published
+   a still only for still offers no live video (`no_video`, `intercom_camera_no_video` on the stream route).
+   Steps 1 and 2 build the source from WisKey's row (host, port, path), so before go2rtc sees it the source passes the camera-source
+   policy (`services/source_policy.py`: `rtsp`/`rtsps` only; no loopback, `localhost`, link-local, multicast or IPv6 zone id, in any
+   spelling or behind a name; never go2rtc's own host, on any port) and, right before go2rtc is given it, the foreign-stream rule (its
+   path must not name another go2rtc stream). A refused source is `422 source_not_allowed` (a code, never the value), in the still
+   route, the live video and the WisKey password test alike.
+3. **No host, a camera entity in Arx's catalogue (present, enabled) that is not an NVR channel, and a bridge that answers
+   `stream_source`** (>= 0.3.1): the entity's stream source, read through the bridge (the `ha_camera_streams` transport, source
+   policy and refusal codes, plus the foreign-stream rule), registered in go2rtc's memory under the station's own
+   `smplwise_wiskey_<station>` stream. No Arx credential needed. A camera outside the catalogue or an NVR channel is `no_host`
+   (the same checks `ha_camera_streams.enable` makes).
 4. **Neither**: `no_host`; `bridge_too_old` when the bridge is older than 0.3.1.
 
 The signed WisKey path (`access.station_media_provider = auto`) is unchanged and maker-agnostic: an Akuvox lease is registered as WisKey
 gives it; a lease WisKey cannot give falls back to Arx's own source, i.e. to step 1.
 
 Whose identity reads a Home Assistant source (the bridge answers only an active Home Assistant administrator): the administrator who
-enabled the camera's live video (`camera_card.ha_live` opt-in) while still holding `sources.configure`; else the viewer when they hold
-`sources.configure` and are not an Arx-only identity; else nobody - a stream go2rtc already holds is shown by name, otherwise
-`needs_admin`. One read per station per 30 s, within `ha_camera_streams`' re-read budget, audited as `intercom.station_camera.source`.
+enabled the camera's live video (`camera_card.ha_live` opt-in) while still holding `sources.configure` (the lead's decision of 16.12:
+kept for a viewer with `access.read` on the station); else the viewer when they hold `sources.configure` and are not an Arx-only
+identity; else nobody - a stream go2rtc already holds is shown by name while that read may still be served (`held`), otherwise
+`needs_admin`.
+
+Reads: after a success a station is read again at most once per 30 s; after a failure it waits 30 s, doubling with every failure in a
+row up to 10 minutes (`503 intercom_camera_source_unavailable` with `retry_after_s` meanwhile; a registered stream is still asked for by
+name, without a new read). At most 10 reads a minute over all stations - a budget of its own; the standalone cameras' re-read budget is
+never used. Audited as `intercom.station_camera.source` (ids and codes only): one row per successful read and one per failure streak
+(its first failure; the next success carries the streak's length in `failures`). The row's actor is the viewer who caused the read;
+`read_as` / `read_by` say whose identity it was read as.
+
+### 3a. Removing a station stream nothing wants
+
+`station_camera_source.reconcile` (janitor step `station camera reconcile`, at most once a minute) and the still / live-video paths on
+the way delete `smplwise_wiskey_<station>` from go2rtc - by exact name, never a leased (`.w10.`) or probe stream, never anything
+outside `smplwise_wiskey_` - when: the station left WisKey's overview (`station_gone`); its camera entity changed (`camera_changed`) or
+went (`no_camera`); the camera left the catalogue or became an NVR channel (`camera_not_allowed`); the bridge can no longer be used
+(`bridge_unavailable`); WisKey started sending a host (`host_reported`: the station's own source takes the name); a station without a
+host holds no read this process may serve (`not_held`: a host WisKey stopped sending - Arx's credentials do not stay in go2rtc - or
+a read of an earlier run); the identity it was read as may no longer read it (`reader_revoked`: the opt-in was turned off, or that
+person lost `sources.configure`). `held` turns false at once, so nothing serves such a stream by name in the meantime. Each removal is
+audited (`intercom.station_camera.stream_removed`, with the reason). The per-station tables of stations that left are pruned.
 
 | Place | File | Change |
 |---|---|---|
 | Entry center `camera_access` | `services/wiskey_camera.py`, `routers/access_control_entry.py` | no host: `ready` / `bridge_too_old` / `needs_admin` / `no_host`, per caller |
 | Incoming call / home screen `still` | `routers/intercom_calls.py` | the same, per caller |
-| Station still (`camera-snapshot.jpg`) | `routers/access_control_stills.py` | published route, else default; no host: the Home Assistant camera |
-| Live video: drawer, call (`LocalProvider`) | `services/intercom_media.py` | `media.rtsp`, else default; still-only: `no_video`; no host: Home Assistant |
-| WisKey camera password test | `routers/app_secrets.py` | the probe uses the station's still source (published route, else default) |
+| Station still (`camera-snapshot.jpg`) | `routers/access_control_stills.py` | published RTSP route, else default (source checks first); no host: the Home Assistant camera |
+| Live video: drawer, call (`LocalProvider`) | `services/intercom_media.py` | `media.rtsp`, else default (source checks first); still-only: `no_video`; no host: Home Assistant |
+| Station thumbnail | `routers/intercom_media.py` | passes the viewer, so a read it causes names them in the audit |
+| WisKey camera password test | `routers/app_secrets.py` | the probe uses the station's still source, after the source checks (a refused source: `station_failed`, nothing sent) |
 | `GET /media/streams` | `services/go2rtc.py` `redact_source` | a station stream shows its path only when it is a known one (`/Streaming/Channels/101`, `/live/ch00_0`, `/picture.jpg`), else the scheme only |
+| Station host | `services/go2rtc.py` `rtsp_host` | an IPv6 address with a zone id is not a host (affects every caller: WisKey stations and the Frigate restream host) |
+| Cleanup | `services/station_camera_source.py` `reconcile`, `services/janitors.py` | section 3a |
 | Live validation words | `services/wiskey_live_validation.py` | `no_video` |
 | Screen words | `frontend/src/screens/wiskey-overview.ts`, `api/intercom.ts`, `i18n/lang/en/i18n/msg/wiskey.ts` | `bridge_too_old`, `needs_admin` in Hebrew and English |
 
@@ -85,19 +120,35 @@ enabled the camera's live video (`camera_card.ha_live` opt-in) while still holdi
 
 - Published routes are paths and ports only; Arx adds its own credentials from its secrets store. A route that could carry an address,
   a credential or a query is refused before it can reach go2rtc.
+- Every station source - published route or default, host from WisKey - passes the camera-source policy and the foreign-stream rule
+  before go2rtc sees it (section 3), the same rules as a Home Assistant camera's source; go2rtc's own host is refused on every port.
+  Arx's station password is never put in an `http` URL (the published still route is not used).
 - No source (published, default, leased or from Home Assistant) leaves the server: never logged, audited, stored, served or put in
-  an error. The listing shows `rtsp://***/<known path>` or the scheme only.
-- A Home Assistant source is read only as an identity that holds `sources.configure`; Arx-only identities never read it.
-- Only `smplwise_` streams are written (in memory). A Home Assistant source that names another go2rtc stream is refused.
-- Known limit (as for every go2rtc source): go2rtc < 1.9.14 logs a source when it registers it.
+  an error. The listing shows `rtsp://***/<known path>` or the scheme only. The secret checks cover the still, the live video, the
+  thumbnail, the opt-in path, refusals, the audit and the database.
+- A Home Assistant source is read only as an identity that holds `sources.configure`: Arx-only identities (an `l_` id or a local
+  principal) never read it as viewers, and an opt-in an Arx-only administrator gave is read only through the service identity's
+  extended mode, as in `ha_camera_streams`. The camera must be in the catalogue and not an NVR channel.
+- Only `smplwise_` streams are written (in memory) and removed; a stream nothing wants is removed (section 3a).
+- Known limit (as for every go2rtc source): go2rtc < 1.9.14 logs a source when it registers it. A name is resolved here and again by
+  go2rtc (the policy's stated residual).
 
-## 5. Not changed / not done
+## 5. Intentional changes for every site, not changed, not done
 
+- Intentional: a Hikvision station WITHOUT a host (WisKey's non-administrator channel) used to answer `no_host`; with a bridge >= 0.3.1
+  and a catalogued camera entity it now answers `ready` / `needs_admin` and shows that camera through the bridge (the same path as an
+  Akuvox station without a host). A Hikvision station WITH a host is unchanged, still and live video alike: the same source string
+  and stream name (test `test_a_hikvision_station_with_a_host_is_unchanged_in_live_video_too`).
+- Intentional (display only): `GET /media/streams` shows a leased station stream (`smplwise_wiskey_<station>.w10.*`) or a path Arx
+  does not know as the scheme only, where it used to show `rtsp://***/<path>`.
+- Intentional: an IPv6 host with a zone id is refused everywhere `rtsp_host` is used.
+- Not changed: a station read holds its station's lock across the bridge call and one frame grab, so concurrent viewers of the same
+  station wait for one read (as before).
 - No device, site, WisKey, Home Assistant or go2rtc contact.
 - No talk on Arx's own path (as before). The signed WisKey path keeps its talk.
 - `wire/intercom_media.py`'s reason list in a docstring is not regenerated (a free string; new reasons `bridge_too_old`, `no_video`).
-- An Akuvox still over `https` uses the station's own certificate: whether go2rtc accepts it and the station's authentication scheme
-  are to be seen on the real station (question 3).
+- The published still route is not used (section 3); a still-only station (R29S) shows its still from the RTSP default path, to be
+  seen on the real station (question 3).
 
 ## 6. Tests (real results)
 
@@ -125,6 +176,21 @@ English check runs on desktop only). Evidence images in `docs/design/evidence/AK
 station's still from its camera, `bridge_too_old` and `needs_admin` in words, a Hikvision card unchanged (desktop, tablet, phone, and
 English); the live video of an Akuvox station in the station drawer (desktop, tablet, phone).
 
+Review round (16.12-17.12), red first - `tests/test_akuvox_media_review_2700.py` (29 tests) on the part-2 code: 21 failed, 4 errors
+(the per-station clock did not exist), 4 passed. The 4 that passed prove rules that already held but had no test: a source the policy
+allows is used; an Arx-only identity never reads; a Hikvision station with a host is unchanged in live video too; no source leaves
+through live video, the thumbnail or the opt-in path. Green on the final code, each file in its own pytest process:
+`test_akuvox_media_review_2700` 29 passed, `test_akuvox_media_2700` 20, `test_akuvox_media_contract_2700` 31 (two assertions follow
+the still decision), `test_janitor` 12 (the new step in the golden list), `test_intercom` 184 (its go2rtc fake answers the stream
+listing), `test_secrets_store` 15 (its fake lists no streams), `test_intercom_media` 35, `test_wiskey_media_v11` 67,
+`test_redact_table` 103, `test_ha_camera_live` 86, `test_go2rtc_owned_streams` 21, `test_singletons_registered` 4,
+`test_station_media_readiness_2382` 29, `test_wiskey_live_validation_2390` 58, `test_intercom_calls_2382` 17, `test_frigate_restream`
+18, `test_frigate_api` 40, `test_frigate_wire_0182` 58, `test_wiskey_r2_align_2272_contracts` 9 (+1 skipped, as before),
+`test_video_transport_2400` 49, `test_wiskey_media_v2_2530` 39, `test_wkdirect_295` 53, `test_media` 7, `test_go2rtc_stream_sync_2436`
+52, `test_wa4_2580_validation_ops` 4, `test_akuvox_readonly_round2_2610` 30, `test_service_identity_extended` 89,
+`test_lows_backend_2550_core` 9, `test_get_routes_read_conn` 792. No frontend file changed in this round (the round-1
+frontend results stand).
+
 NOT_RUN: the whole backend suite and the full Playwright gate (by rule, on the runner with the next train); a look at the real
 station (no site access by rule).
 
@@ -134,5 +200,8 @@ station (no site access by rule).
    (b) only the camera's live-video opt-in; (c) a per-station switch.
 2. A host with no published routes from WisKey's candidate means "camera off or stale" - (a, built, the lead's rule) the maker's
    default is still tried; (b) treat it as "no camera" when the row has `api_profile` (the candidate's marker).
-3. A still-only station over `https` with the station's own certificate - (a, recommended) verify at the site after the candidate is
-   installed, and if go2rtc refuses the certificate, take that still from the station's RTSP stream; (b) let Arx fetch the JPEG itself.
+3. A still-only station (WisKey published `media.snapshot` only) - (a, recommended, built) the still from the station's RTSP default
+   path and no live video offered, as WisKey published; (b) also offer live video from that RTSP path; (c) let Arx fetch the JPEG
+   itself over `https` (a new fetch path, with its own checks).
+4. A station camera outside the catalogue or an NVR channel - (a, recommended, built) the existing `no_host` state and words; (b) a
+   state of its own with new words on the entry center.

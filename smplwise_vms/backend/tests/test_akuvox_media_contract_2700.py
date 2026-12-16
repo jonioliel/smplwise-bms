@@ -12,7 +12,9 @@ on the station's row of `overview` / `sync/status`:
   publishes no `media` at all; a Hikvision row keeps `host` only.
 
 Arx's order of the source (services/station_camera_source.py):
-1. the published routes (`media.rtsp`, `media.snapshot`: scheme, port and path as given, after Arx's own checks);
+1. the published RTSP route (`media.rtsp`: scheme, port and path as given, after Arx's own checks and the camera-source policy). A
+   published still route (`media.snapshot`) is http(s), a class that policy refuses: it is never used (review of 16.12, F1) - the still
+   comes from the station's RTSP stream, and a station with a still only offers no live video;
 2. a host without published routes - the maker's default path (Akuvox `/live/ch00_0`, else Hikvision's) on port 554, as before;
 3. no host (WisKey rc.23 at the site) - the station's Home Assistant camera through the bridge (tests/test_akuvox_media_2700.py);
 4. `no_host`.
@@ -29,7 +31,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from test_akuvox_media_2700 import HA_URL, JPEG, access, assert_no_secret, media_env, no_still_cache, pair_bridge, station
+from test_akuvox_media_2700 import HA_URL, JPEG, access, assert_no_secret, media_env, pair_bridge, station
 from test_intercom import OVERVIEW, STATION, feed, normal  # noqa: F401 - the WisKey feed fixture
 from w10_fake_station import FakeStation
 
@@ -147,7 +149,8 @@ def test_an_encrypted_route_and_another_published_path_are_used_as_given(contrac
 
 
 def test_a_station_with_a_still_only_shows_its_picture_and_offers_no_video(contract):
-    assert grab_of(contract, "ak-r29s")["src"] == f"http://{CRED}@192.0.2.31:8080/picture.jpg"
+    # its published still route is http: never used (Arx's password never travels in an http URL) - the still comes from the RTSP stream
+    assert grab_of(contract, "ak-r29s")["src"] == f"rtsp://{CRED}@192.0.2.31:554/live/ch00_0"
     assert access(contract)["ak-r29s"] == "ready"
     with contract.db.connection(mode="read") as conn:
         with pytest.raises(im.Unavailable) as e:
@@ -202,7 +205,7 @@ def test_no_published_route_reaches_an_answer_the_served_copy_or_a_log(contract,
     assert listing.status_code == 200, listing.text
     shown = {s["name"]: s["sources"] for s in listing.json()["streams"] if s["name"].startswith("smplwise_wiskey_ak-")}
     assert shown["smplwise_wiskey_ak-r20k"] == ["rtsp://***/live/ch00_0"]
-    assert shown["smplwise_wiskey_ak-r29s"] == ["http://***/picture.jpg"]
+    assert shown["smplwise_wiskey_ak-r29s"] == ["rtsp://***/live/ch00_0"], "its still from the RTSP stream, not the http still route"
     assert shown["smplwise_wiskey_ak-tls"] == ["rtsps://***"], "a path Arx does not know: the scheme only"
     texts.append(caplog.text)
     for text in [*texts, listing.text]:

@@ -126,7 +126,8 @@ def wiskey_probe_stream_name() -> str:
 
 def rtsp_host(host: str) -> str | None:
     """The host as it may stand in an RTSP URL (an IPv6 address bracketed), or None when it is not a plain IP address
-    or host name. The value comes from WisKey's `overview`, which is untrusted input."""
+    or host name. The value comes from WisKey's `overview`, which is untrusted input. An IPv6 address with a zone id (`fe80::1%eth0`)
+    is refused (AKUVOX-MEDIA-2700 review F6): Python accepts any zone text, and in a go2rtc source a `#` starts go2rtc's own options."""
     import ipaddress
 
     bare = host[1:-1] if host.startswith("[") and host.endswith("]") else host
@@ -134,6 +135,8 @@ def rtsp_host(host: str) -> str | None:
         ip = ipaddress.ip_address(bare)
     except ValueError:
         return host if _HOSTNAME_RE.fullmatch(host) else None
+    if ip.version == 6 and ip.scope_id is not None:
+        return None
     return f"[{ip}]" if ip.version == 6 else str(ip)
 
 
@@ -153,8 +156,8 @@ def wiskey_rtsp_url(host: str, username: str, password: str, provider: str | Non
 
 def station_route_url(host: str, route: tuple[str, int, str], username: str, password: str) -> str:
     """AKUVOX-MEDIA-2700: a station source from a media route WisKey published (intercom_sync.media_route: scheme, port and path, already
-    checked) - `rtsp(s)://` for the live video, `http(s)://` for a still - with the credentials SMPLWISE holds, assembled like rtsp_url.
-    Server-side only."""
+    checked) with the credentials SMPLWISE holds, assembled like rtsp_url. Server-side only. The caller runs the camera-source policy on
+    the result before go2rtc sees it (station_camera_source.sources_with); only the `rtsp(s)` route is used."""
     safe_host = rtsp_host(host)
     if safe_host is None:
         raise ApiError(503, "intercom_camera_host_unknown", "כתובת העמדה שהתקבלה מ־WisKey אינה תקינה.")
