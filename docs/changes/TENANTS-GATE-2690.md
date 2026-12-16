@@ -6,8 +6,8 @@
 |---|---|
 | Branch | `pilot/TENANTS-GATE-2690`, from `pilot/TENANTS-WA-2690` at cede2ccaf (the WhatsApp interface, on CORE 71c9fabc4); the finished WhatsApp row (d3952757e) is merged in |
 | Design | `docs/security/TENANTS_RESIDENT_GATE.md` (the specification of this row) and `docs/changes/CR-TENANTS-2690.md` |
-| Status | **Built, reviewed twice, second round of fixes in.** Security review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_SECURITY_2026-12-15.md`): H1, M1, M2, M3, L1-L4 and L6 (owner rule) fixed in round 1. Delta review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_DELTA_2026-12-15.md`): N1 and N2 (required before merge), N3, N4, N5, N6 and the health line of L4 fixed in round 2 (`fix/TENANTS-GATE-2690`), each with a test that was red first (see "Tests"). L5, L7 and L8 are follow-up tasks (below). For row INBOX (inquiries review 2026-12-16, `private/review/REVIEW_TENANTS_INBOX_SECURITY_2026-12-16.md`): M2 (the photo's 8 MiB cap only after the session) and L6 (the per-file import allowance) fixed here on the gate's side, test red first |
-| Next step | 1. the lead's merge review; 2. delete every development or test-server database that ran an earlier 0251 (merge notes); 3. CORE: the save-time refusal of reserved / clashing prefixes (its fix row) and the browser-switch text (merge notes); 4. rows PAGE / LINK / MSG / INBOX / PAY / PRIVACY / ANDROID plug in through the interfaces below (merge notes for them); 5. the migration block joins main with its train |
+| Status | **Built, reviewed twice, second round of fixes in.** Security review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_SECURITY_2026-12-15.md`): H1, M1, M2, M3, L1-L4 and L6 (owner rule) fixed in round 1. Delta review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_DELTA_2026-12-15.md`): N1 and N2 (required before merge), N3, N4, N5, N6 and the health line of L4 fixed in round 2 (`fix/TENANTS-GATE-2690`), each with a test that was red first (see "Tests"). L5, L7 and L8 are follow-up tasks (below). For row INBOX (inquiries review 2026-12-16, `private/review/REVIEW_TENANTS_INBOX_SECURITY_2026-12-16.md`): M2 (the photo's 8 MiB cap only after the session) and L6 (the per-file import allowance) fixed here on the gate's side, test red first. Round 3 (2026-12-16, same branch): the resident's consent switch (`consent_editable`), row CORE merged (its save-time prefix refusal) with the health line's `prefix_ignored`, and delta review 2 (`private/review/REVIEW_TENANTS_GATE_DELTA2_2026-12-16.md`): R1 (required before merge), R2, R3, R4, R5, R6 and R8 fixed, each with a test that was red first; R7 and R9-R12 recorded |
+| Next step | 1. the lead's merge review; 2. delete every development or test-server database that ran an earlier 0251 (merge notes); 3. CORE: the browser-switch text (merge notes); 4. rows PAGE / LINK / MSG / INBOX / PAY / PRIVACY / ANDROID plug in through the interfaces below (merge notes for them); 5. the migration block joins main with its train |
 
 ## What changed
 
@@ -72,8 +72,13 @@
 
 ### Delta review fixes (2026-12-15, round 2, branch `fix/TENANTS-GATE-2690`)
 
-Guiding rule for the limits of this round: a client that misbehaves loses rate; nobody is locked out, and nothing an attacker does
-locks out the other residents who share its network.
+Guiding rule for the limits of this round: a client that misbehaves loses rate; slowness never locks anybody out. (Corrected in
+round 3, delta review 2 R9: the earlier wording, "nothing an attacker does locks out the other residents who share its network", was
+wider than the code. The ordinary per-network windows of the design's table still hold for everybody on one network - one carrier's
+/24, one building's Wi-Fi, or every client while the proxy header is missing (L5): ten verifications a minute, thirty exchanges a
+minute, sixty bodies a minute and twenty pairing starts a day, used up by anyone there, stop that network's pairing and the app's
+sign-in for the rest of the window. Since round 3 a request that carries a valid session, or a browser exchange whose cookie names
+its device, is held by its device's windows only and never by the network's.)
 
 | Finding | Fix | Test (red first) |
 |---|---|---|
@@ -93,7 +98,7 @@ files. They are fixed here so that row INBOX merges onto a gate that already hol
 
 | Finding | Fix | Test (red first) |
 |---|---|---|
-| **M2** (medium, INBOX) the photo route made the gate read 8 MiB bodies before it knew there was a session | `gate_app`: a gate route may declare its own body cap (`gate_rules` `max_body`), but only the explicit upload kind (`photo`, `UPLOAD_KINDS`) may go above 16 KiB or take a multipart body, never above `UPLOAD_MAX` (8 MiB + 64 KiB); anything else stops the route table from being built (`_route_cap`). At request time the read limit is the route's own cap only once the session is known, else at most 16 KiB; since round 2 a session route answers 401 before reading any byte, and the device's photo window is charged before the read. Uploads have a reading pool of their own (`LARGE_READS_MAX` = 2, inside the 16), so they never take the JSON writes' slots; they have 30 s (5 s without a byte) and are held by the session, the photo window and that pool, not by the slow-body rule (a photo on a slow line is slow by nature and must not shorten its network's deadline) | `test_upload_cap_is_the_route_own_and_only_after_the_session` |
+| **M2** (medium, INBOX) the photo route made the gate read 8 MiB bodies before it knew there was a session | `gate_app`: a gate route may declare its own body cap (`gate_rules` `max_body`), but only the explicit upload kind (`photo`, `UPLOAD_KINDS`) may go above 16 KiB or take a multipart body, never above `UPLOAD_MAX` (8 MiB + 64 KiB); anything else stops the route table from being built (`_route_cap`). At request time the read limit is the route's own cap only once the session is known, else at most 16 KiB; since round 2 a session route answers 401 before reading any byte, and the device's photo window is charged before the read. Uploads have a reading pool of their own (`LARGE_READS_MAX` = 2, inside the 16; since round 3: 4, one per device, outside the shared pool), so they never take the JSON writes' slots; they have 30 s (5 s without a byte) and are held by the session, the photo window and that pool, not by the slow-body rule (a photo on a slow line is slow by nature and must not shorten its network's deadline) | `test_upload_cap_is_the_route_own_and_only_after_the_session` |
 | **L6** (low, INBOX) the import allow-list was widened for every gate module | the allow-list test has a per-file table: the hostile-upload pair (`tickets.image_intake`, `tickets.public_multipart`) is allowed for `gate_inquiries.py` and `gate_inquiry_store.py` only, and a name of that table may never sit in the common list - so the merge must drop INBOX's two lines from the common list (merge notes) | `test_gate_modules_import_allow_list` (extended; it cannot be red before INBOX's files exist) |
 | INBOX's interface request (its change note) | `build_inner` names a router's feature by its own `gate_feature` when set, else by the module of its endpoints, else by its place in the registry - the registry's `zip` named a router after the first missing row (INBOX's tab came out as `messages` while MSG was absent) | the same test (last part) |
 
@@ -105,6 +110,56 @@ is listed in the same change, because the list's completeness guard (`test_gate_
 Not changed here: the photo is still parsed by INBOX's route when photos are off in the settings (the gate cannot see that setting; the
 body is now read only for a known session and the photo window) - INBOX may refuse before it parses. M1, M3, M4 and the other low
 points of that review are row INBOX's own.
+
+### Round 3 (2026-12-16, same branch): consent switch, row CORE merged, delta review 2
+
+* **The resident's consent switch** (owner choice a): `GET /api/me` carries `consent_editable` - whether the resident may change their
+  own WhatsApp consent. One decision, `gate_app.consent_editable(conn)` (the module and the gate on, and
+  `privacy.consent_question` = `after_first_sign_in`), behind both the field and `POST /api/consent`, so the switch and the route never
+  disagree; `consent.asked` follows it. Wire model `wire/tenants_resident.py` (`ResidentMe`, `ResidentDevice`, `ResidentCard`,
+  `ResidentConsent`; a NON_ROUTE file of `scripts/gen_wire_types.py`), generated types `frontend/src/api/generated/wire-tenants-resident.ts`.
+  Test `test_me_says_whether_the_resident_may_change_consent` (red first: the model check failed on the missing key).
+* **Row CORE merged** (`pilot/TENANTS-CORE-2690` at 87b301a5b): CORE's settings page now refuses, when saved, a residents' page prefix
+  that is a reserved name (its reserved list now includes the tickets listener's names) or the tickets prefix - what this row asked
+  of it (security review L4). The two gate tests that saved such a prefix through the settings page now first check that refusal and
+  then store the prefix directly, as an older database or a restore would (the same wording as row LINK's merge fix), and
+  `test_settings_page_refuses_a_reserved_or_tickets_prefix` holds the refusal (reserved, tickets, nothing saved).
+  Why the health line said "open" after the merge (root cause, a code gap, not a test fault): `settings_doc.switches()` drops a stored
+  prefix that is reserved or malformed and uses the default `home`, so the gate really answered under `home` while the saved value said
+  otherwise, and nobody was told. `gate_app.listener_state` now compares the saved value with the one in use and reports
+  `prefix_ignored` - a warning, with its own Hebrew and English text (no prefix named): "the saved prefix cannot be used, the gate
+  answers under the default prefix; save another prefix". A clash with the tickets prefix (not reserved, so still used) stays
+  `conflict` and is checked first. Test `test_health_warns_while_the_gate_prefix_clashes` (red first: "open" for a stored `healthz`).
+* **Delta review 2** (verdict "merge after R1"). The reviewer's seven probes were adopted as tests that assert the fix (each red first
+  against the code before it):
+
+| Finding | Fix | Test (red first) |
+|---|---|---|
+| **R1** (medium, required before merge) a "busy, retry in a second" answer had already spent the caller's window | `gate_app._handle`: the reading slot is taken (or refused) at once BEFORE the route's windows are counted, so a refused body costs no pairing start, no write and no photo (`body_net` stays paid, a 408 keeps paying - N1); a 503 (every processing slot taken) gives back what was counted (`GateLimiter.refund`, fed by `admit(..., held=)`), the exchange's device window included | `test_busy_answer_costs_no_window` (probes P1 and P3: eight busy answers to `pair/start`, then served; six 503s, then served; 25 busy writes and 12 busy photos, then served) |
+| **R2** (medium) sixteen networks held the whole reading pool | three pools: a request whose device is known before the read (a session route's session, a browser exchange's cookie) reads its JSON body in that device's own slot (one at a time); uploads in a pool of four (R3); every other body (pairing, the app's exchange) in a shared pool of 128 (a JSON body is at most 16 KiB: 2 MiB at worst), at most two per network and one once half of it is busy, and IPv6 is counted by its /48 for that cap (one host with a /48 holds two slots, not 65,536) | `test_slow_networks_never_hold_out_a_signed_in_resident` (probe P2: twenty never-ending bodies from twenty networks; a signed-in write, a new network's `pair/start` and the browser's renewal are all served) |
+| **R3** (low) the upload pool: two slots, 30 s each, no cap per device | one upload per device at a time (its JSON body has its own slot, so a write still goes while a photo goes up), four uploads in all, and after its first 5 s an upload must average at least 8 KiB/s, else 408 (`UPLOAD_MIN_RATE`) - holding a slot for 30 s now costs at least 240 KiB of traffic. 8 KiB/s (the lead's proposal) rather than the reviewer's 32 KiB/s: a resident on a weak mobile line (about 64 kbit/s) is not cut early; a full photo on such a line still meets the 30 s deadline, so the page must shrink it (merge note for PAGE / INBOX) | `test_uploads_one_per_device_four_in_all_and_a_minimum_rate`; `test_upload_cap_is_the_route_own_and_only_after_the_session` (its pool lines follow the new pool) |
+| **R4** (low, medium once row LINK merges) the shared overflow series was drained by the flood itself | (a) the per-device windows (`read_device`, `write_device`, `photo_device`, `exchange_device`) live in the limiter's fixed store - bounded by the paired devices, never evicted while live, never sent to an overflow series; (b) a session route looks the session up first and counts `session_net` only for a request without a valid session; a request with one, and a browser exchange whose cookie names its device, pays no network window at all (`body_net` included); (c) a window longer than ten minutes (`start_net`, LINK's hour-long `download_net`) takes at most a quarter of the map, so one request a few seconds cannot fill it with series that live an hour | `test_an_unauthenticated_flood_never_drains_a_signed_in_resident` (probe P4, with LINK's 30-an-hour download window: the hour-long window stops at its share; with the map then full and the shared series drained, the resident still reads, writes and renews) |
+| **R5** (low) an upload route with a small cap was read in the JSON pool with the upload deadline | one notion of an upload, the route's kind (`photo`): its pool, its deadline, its minimum rate and the slow rule follow it | `test_an_upload_route_with_a_small_cap_still_reads_as_an_upload` (probe P6) |
+| **R6** (low) a router's own feature name was free text | `build_inner`: a feature name must be one of `registry.GATE_ROUTER_MODULES` (without `gate_`), each once, or the route table is not built; the comment says the list is a display hint for the page, never a permission | `test_feature_names_are_checked_against_the_gate_modules` (probe P7) |
+| **R8** (low, older) a browser exchange with `{}` never met its device window | `_credential_device` falls back to the cookie when the body carries no credential (the one `r_session` uses); since the cookie is a header, the browser's `exchange_device` (12 an hour) is checked before the read | `test_browser_exchange_meets_its_device_window` (probe P5) |
+
+Recorded, not changed in this round (the lead's decision):
+
+* **R7** (low) the import allow-list test sees direct imports only: a re-export through another `gate_*.py`, an attribute walk from an
+  allowed package, and `importlib` / `__import__` pass it. It guards against an honest slip, not a determined author (review still
+  does). Cheap follow-up: refuse `importlib` and `__import__` in gate modules, refuse `from .gate_x import <name>` where the name is a
+  module of the per-file table, and import each gate module in a fresh interpreter and check that no identity or operator module was
+  loaded because of it.
+* **R9** (info) the round-2 rule was worded wider than the code - corrected above (the per-network windows of the design's table
+  still hold for a shared network; a request with a valid session or cookie is now held by its device's windows only).
+* **R10** (info) the slow penalty keeps itself going and is shared by a network: it never refuses, but on a really bad line, or where
+  the whole site is one bucket (L5), it can keep a resident at 408 for a JSON body. L5's counter would make the shared bucket visible.
+* **R11** (info) a copied browser credential presented inside the 20-second grace, once, is no longer noticed (the price of two tabs:
+  the server cannot tell a second tab from a thief). The app's exchange is signed with its key, so it does not apply there. Row
+  PAGE's one exchange at a time (a Web Lock) would allow closing it later.
+* **R12** (info) approval mode: whoever gets three codes of a number fills its waiting places, and the resident's own new phone is
+  refused until the management refuses one. Follow-up: end a phone that waited more than seven days, and show the pairing time next to
+  Approve.
 
 Follow-up tasks (not fixed here by decision; recorded for their rows and the owner):
 
@@ -145,7 +200,7 @@ Follow-up tasks (not fixed here by decision; recorded for their rows and the own
 | every session route | `gate_app.resident(request, conn)` -> `Resident` (`device`, `cards`, `device_id`, `card_ids`, `actor()`): the only way a gate route learns who asks; `request.app.state.family.db` is the database |
 | writes | `gate_app.write_once(request, route, body, conn, who, do)`: the body carries `client_request_id`; the same id and body answers again with `x-idempotent-replay: 1`, the same id with another body 409 `request_reused` |
 | refusals | `raise gate_app.GateAnswer(status, code, **fields)`; 404 is always the uniform one |
-| LINK | `GateLimits.download_net` (6 an hour per network) for kind `download`; `gate_links.building_link` / `page_url` for the download page |
+| LINK | `GateLimits.download_net` for kind `download` (6 an hour per network here; row LINK sets 30); a window longer than ten minutes takes at most a quarter of the limiter's map (round 3, R4); `gate_links.building_link` / `page_url` for the download page |
 | PAGE | the bundle folder `www-resident` (sibling of the public pages' folder): `index.html` and `assets/<name>-<hash>.<ext>` |
 | activity rows | the device id is the resident actor; `gate_devices.new_device_id()` never has a run of seven digits (the activity log refuses such an actor) |
 | ANDROID | `gate_pairing.key_attested(spec)` - replace it with the Key Attestation check (chain to Google's roots, challenge bound to the attempt, hardware level, package and signing certificate; the verify body gains the attestation field and a larger `max_body`). Until then an app key counts as a browser (`gate_devices.rules_kind`) |
@@ -180,8 +235,19 @@ Follow-up tasks (not fixed here by decision; recorded for their rows and the own
 | `ruff check` of the changed Python files (copied with `pyproject.toml` to a temporary folder on the test server, removed after) | test server | All checks passed, exit 0 |
 | **final code head b9a7287ee** (round 2 + the inquiries-review fixes + the always-run list), one file at a time: `test_tenants_gate_attacks_2690.py`; `test_tenants_gate_2690.py`; `test_tickets_s4_wiring.py` | PC | 65 passed, 1 skipped (the real-sender test, see the trial merge); 44 passed; 39 passed - all exit 0 |
 | final head, neighbours one file at a time: `test_tenants_core_2690`, `test_janitor`, `test_tenants_wa_2690`, `test_backup` | PC | 29, 12, 30, 8 passed, all exit 0 |
+| **round 3**, consent switch: `test_me_says_whether_the_resident_may_change_consent` at f2cc34370 (test, model and generated types) against the code before 3affd2adc - **red first** | PC | 1 failed (`ResidentMe` validation: `consent_editable` missing) |
+| round 3, consent switch at 3affd2adc: `test_tenants_gate_2690.py -k consent`; `scripts/gen_wire_types.py --check` | PC | 3 passed; exit 0 |
+| round 3, row CORE merged (6ae26063e), before any change | PC | the two stored-prefix tests and the health test: 3 failed (CORE's 422 on save; the health line "open"); `test_prefix_setting_moves_the_family` 1 passed |
+| round 3, the prefix tests at b4a094a74 (tests only) - **red first** | PC | the health test: 1 failed ("open" for a stored `healthz`); the two stored-prefix tests and the new refusal test: 3 passed (test changes only) |
+| round 3, the prefix tests at 3e4dc5339 (`prefix_ignored`) and again at 5c1f8e067 (LINK's wording) | PC | 8 passed (the four prefix tests and the four listener-state cases); 4 passed |
+| round 3, delta review 2: the eight new or changed tests at d545dc518 (tests only) - **red first** | PC | 8 failed, each on its finding (R1: the sixth busy answer said `Retry-After: 600`; R2: 16 of 20 bodies read; R4: no long-window share; R3: a pool of 2; R5: read in the JSON pool; R6: no refusal; R8: 14 of 14 exchanges served; the upload test: the pool API) |
+| round 3, delta review 2 at 5f13826ec: the eight tests; then `test_tenants_gate_attacks_2690.py` whole | PC | 8 passed; 72 passed, 1 skipped (the real-sender test), exit 0 (counted from the progress line - the summary line did not reach the log) |
+| round 3, the reviewer's seven probes (copied in, run, removed - not committed) against 5f13826ec | PC | 7 failed: none of the findings reproduces any more (P1 served, P2 the 17th network served, P3 the old pool API is gone, P4 the resident served, P5 the 13th exchange refused, P6 read as an upload, P7 the duplicate name stops the table) |
+| round 3, final code head 5f13826ec, one file at a time through the PC's heavy-command queue: `test_tenants_gate_2690`, `test_tenants_core_2690`, `test_gate_always_run`, `test_wire_route_coverage_2460`, `test_wire_ratchet_2480`, `test_wire_drift_2550`, `test_wire_consumption_2450`, `test_error_envelope_step0_2500`, `test_health_report`, `test_health_report_char_2450`, `test_health_warn_2620`, `test_module_health_2610`, `test_i18n_backend_2490b`, `test_tickets_public_app`, `test_tickets_public_server`, `test_tickets_s4_wiring`, `test_janitor`, `test_mfa_stepup_gates_2490`; `scripts/gen_wire_types.py --check` | PC | 46, 43, 19, 5, 7, 15, 13, 17, 1, 2, 19, 22, 13, 54, 36, 39, 12, 21 passed - all exit 0; check exit 0 |
+| round 3, same head: `test_wire_routers_e_2480` | PC | 109 passed, **4 failed** - all four on `smplwise.wire.tenants_devices` missing; present on this branch since f02a3e335 (not caused by round 3), closed by row LINK's rename (merge notes) |
 | full backend suite, the page and the Android app against the fixed gate | - | NOT_RUN (rows PAGE / ANDROID; the full suite is the release gate's job) |
 | the round-2 job on the test server (red / green / trial merge on Linux, targeted queue) | - | NOT_RUN: queued, but a release gate held the queue for hours; the job was cancelled and its files removed. The lead's Linux lane of this branch covers it |
+| round 3 on the test server (Linux lane, `ruff check`) | - | NOT_RUN: test-server work waits for the 2.66 release check (the lead's instruction); the lead's collection job of 97ce2e429 was left alone. `ruff` is not installed on the PC |
 
 Every name of the security document's test map (section 13) that belongs to this row exists in
 `tests/test_tenants_gate_attacks_2690.py`; `test_payment_row_hides_reporter` (T10) belongs to row PAY, and the messages / inquiries /
@@ -203,10 +269,10 @@ NOT_RUN: the wider neighbour lane on the test server (the other migration, backu
   for detail values).
 * The newer CORE commits (0ec147050, 64e0e2e21, a2852a0d9) are not merged into this branch; the train merges CORE first.
 * `contracts/API_INVENTORY.md` is regenerated at the release (as for CORE's routes).
-* For CORE's settings page (not edited here, security review L4): refuse a gate prefix in `gate_app.RESERVED_PREFIXES` (today
-  `settings_doc.GATE_PREFIX_RESERVED` lacks `healthz`, `arx`, `admin`, `hassio`, `ingress`, `config` and others) and one equal to the
-  tickets prefix - and the reverse on the tickets settings - when it is saved; a health warning while they clash. Until then the gate
-  simply never claims such a prefix.
+* Row CORE's save-time refusal of a reserved or clashing residents' page prefix (security review L4) is merged here (round 3,
+  `pilot/TENANTS-CORE-2690` at 87b301a5b, merge commit 6ae26063e; the always-run list kept one line per file). A stored value that
+  the page would now refuse is not used by `settings_doc.switches()`, and the gate's health line says so (`prefix_ignored`). Still
+  open for CORE: the reverse check on the tickets settings (a tickets prefix equal to the gate's).
 * Shared files touched by the L6 fix: `services/health_report.py` (the optional check `tenants_gate`, shown only while Tenant
   Relations is on - the health characterisation is unchanged), `services/health_report_text.py` (its six texts, Hebrew and English),
   `services/tickets/public_runtime.py` (`wanted` = the add-on option). `tests/test_tenants_gate_2690.py`: the old
@@ -223,7 +289,29 @@ NOT_RUN: the wider neighbour lane on the test server (the other migration, backu
   English "Without installing the app. Until the app's key check is built, turning this off blocks the app too - leave it on." The
   switch is on by default (`settings_doc.SWITCH_DEFAULTS["gate_browser"] = True`) and stays so.
 * Shared files touched by round 2: `services/health_report.py` (state `conflict` is a warning) and `services/health_report_text.py`
-  (one text, Hebrew and English) - both one-line additions to this row's own health line.
+  (one text, Hebrew and English) - both one-line additions to this row's own health line. Round 3 adds the state `prefix_ignored` to
+  the same two places (one word and one text).
+* Round 3, new files: `smplwise/wire/tenants_resident.py` and `frontend/src/api/generated/wire-tenants-resident.ts`; one line in
+  `scripts/gen_wire_types.py` (`NON_ROUTE`).
+
+### Merging with row LINK (round 3; LINK's branch is not merged here)
+
+* `tests/test_tenants_gate_2690.py::test_gate_prefix_equal_to_tickets_prefix_leaves_tickets_alone` and
+  `tests/test_tenants_gate_attacks_2690.py::test_gate_never_claims_a_reserved_prefix` read word for word as LINK's merge fix
+  (8f093990e, b55cc2fe3), so they merge without a conflict.
+* `test_health_warns_while_the_gate_prefix_clashes` differs on purpose: LINK's merge fix (6c01dcaa6) expects "open" for a stored
+  `healthz`, which was the gap this round closed. On a conflict take this row's version (`prefix_ignored`, the gate answering under
+  `home`; `conflict` for the tickets prefix).
+* `services/tenants/gate_app.py` `_handle` / `_forward`: keep both sides - LINK's streamed download (`_forward(..., outer_receive=
+  receive)`, the `stream` / `streaming` capture) and this row's order (the device first, the reading slot before the windows, the
+  refund on the 503, the in-flight cap around `_forward`). `_feature`: LINK's `gate_module` stamp (and the one line in
+  `registry.gate_routers`) fits the closed list of R6 as it is - the stamp is a gate module's name. `gate_limits.py`: LINK's
+  `download_net` 30 an hour fits the long-window share (R4).
+* LINK's test `test_later_row_router_plugs_in` reads the download budget from `GateLimits` - unchanged here, no conflict.
+* `tests/test_wire_routers_e_2480.py` fails 4 tests on this branch since the first build (f02a3e335): it imports
+  `smplwise.wire.<router>`, and this row's models file is `wire/tenants_gate.py` while its router is `tenants_devices`. Row LINK's
+  15ce6551c renames the file to `wire/tenants_devices.py` (with its H1 route removal, placed in LINK's row by the lead), which closes
+  it; not renamed here as well, so the two rows do not edit the same router import line.
 
 ### For the rows built on the gate (round 2 changed behaviour they see)
 
@@ -234,8 +322,14 @@ NOT_RUN: the wider neighbour lane on the test server (the other migration, backu
 * **INBOX and PAY (photos, kind `photo`, multipart):** only kind `photo` may declare `max_body` above 16 KiB or `body: multipart`,
   at most `gate_app.UPLOAD_MAX` (8 MiB + 64 KiB; INBOX's 8 MiB + 16 KiB fits) - any other declaration stops the route table from being
   built, so a row's import fails loudly instead of opening a large body. The cap applies only once the session is known; uploads have
-  30 s in all and 5 s without a byte (`MULTIPART_DEADLINE_S` / `MULTIPART_IDLE_S`), at most two are read at once in all, and a 408 of
-  an upload does not count as a slow body. The page should still shrink a photo before it sends it (a 2048 px JPEG is 1-3 MB).
+  30 s in all and 5 s without a byte (`MULTIPART_DEADLINE_S` / `MULTIPART_IDLE_S`), and a 408 of an upload does not count as a slow
+  body. Since round 3 (R3, R5): one upload per device at a time, four in all, at least 8 KiB/s on average after the first 5 s (else
+  408), and every route of kind `photo` is read as an upload whatever its cap. The page must shrink a photo before it sends it (a
+  2048 px JPEG is 1-3 MB; a full 8 MiB photo needs about 2.2 Mbit/s up to arrive in 30 s).
+* **All rows with gate routes, round 3:** a busy answer (429 `Retry-After: 1` for a body, or 503) costs none of the caller's windows -
+  retrying it is safe (R1). A request with a valid session pays only its device's windows (R4). `router.gate_feature`, when set,
+  must be the row's own module name without `gate_` (`registry.GATE_ROUTER_MODULES`), used once - another name stops the route table
+  from being built (R6); INBOX's `"inquiries"` fits.
 * **All rows, gate selection:** `test_tenants_gate_attacks_2690.py` and `test_tenants_core_2690.py` are on `tests/gate_always_run.json`
   (both walk the package). If row CORE's fix adds the same `test_tenants_core_2690.py` line, keep one. Row MSG's
   `gate_message_store.py` imports only `db` and `activity`, so it stays inside the common list (checked against
@@ -250,7 +344,9 @@ NOT_RUN: the wider neighbour lane on the test server (the other migration, backu
   fixes (`pilot/TENANTS-WAFIX-2690`) are merged; after that merge it must RUN and pass - the train should check it is not in the skip
   list.
 * **PAGE:** two tabs - both answers stay valid until one is used (N3); approval mode may answer `device_limit` when the waiting bound is
-  reached (N5); a 429 with `Retry-After: 1` for a body means "send again in a second", never a long wait.
+  reached (N5); a 429 with `Retry-After: 1` for a body means "send again in a second", never a long wait, and since round 3 it costs
+  nothing (R1). A browser's exchange now meets its device's window too: 12 an hour (R8) - renew only when the session ends (15
+  minutes), not on every page load. `GET /api/me` `consent_editable` (above).
 * **ANDROID:** until Key Attestation is built every app key lives by the browser's rules, so a site that turns browser sign-in off has
   no way in for the app either (owner note under decision 2). A retry after a lost answer follows the same sibling rule as two tabs.
 
@@ -263,7 +359,8 @@ NOT_RUN: the wider neighbour lane on the test server (the other migration, backu
    default, and the settings screen should say so (merge note for CORE).
 3. A manager of one building can end a phone whose number has cards in other buildings too (the phone is one device).
 4. When the gate's prefix equals the tickets' prefix, or is a reserved name, the gate answers nothing (one log line when it starts).
-   CORE's settings page should refuse both when saved (merge notes).
+   CORE's settings page refuses both when saved (merged in round 3); a reserved or malformed value already stored is not used - the
+   gate answers under `home` and the health line warns (`prefix_ignored`).
 5. Turning the gate or the module off ends every pairing (residents pair again).
 6. "Resume" lifts both the pause and the code caps of the number.
 7. With cards in two buildings, limit Y is the smaller of the two buildings' values.
@@ -281,9 +378,11 @@ NOT_RUN: the wider neighbour lane on the test server (the other migration, backu
 15. Under a flood that fills the limiter with live windows (round 2, N4), a request that needs a new window shares that window's
     overflow series with every other new client (one network's budget) - no limit is forgotten and new clients are slowed, not
     refused for a minute. Evicting the oldest live window instead was not taken (it would reset device and failure windows).
-16. Body budget (round 2, N1/N2): 60 bodies a minute per network, paid before the read together with the route's own window; a JSON
-    body has 3 s (2 s idle); 16 read at once, two per network and one once half the pool is busy; six slow bodies (over 1 s, or timed
-    out) in ten minutes give that network a 1.5 s deadline - nothing is refused for being slow.
+16. Body budget (round 2, N1/N2; pools changed in round 3): 60 bodies a minute per network, paid before the read together with the
+    route's own window, by requests that carry no session or device cookie; a JSON body has 3 s (2 s idle); a known device reads one
+    JSON body at a time in a slot of its own, every other body in a shared pool of 128 (two per network, IPv6 by /48, one once half the
+    pool is busy); six slow bodies (over 1 s, or timed out) in ten minutes give that network a 1.5 s deadline - nothing is refused for
+    being slow.
 17. The gate's listener (L6, owner rule): the add-on option and the gate switch are both needed; the health line warns when the gate
     is switched on but cannot open - also while its prefix is a reserved name or the tickets prefix (round 2, `conflict`).
 18. The sibling of two tabs (round 2, N3) lives until one of the two values is used, not 20 s.
@@ -296,3 +395,14 @@ NOT_RUN: the wider neighbour lane on the test server (the other migration, backu
     once in all, and an upload never counts as a slow body. The 30 s (was 10 s for multipart in round 2, when no upload route existed)
     lets a 2-3 MB photo through a slow mobile uplink; an upload needs a paired device and its photo window (10 an hour), and the pool of
     two keeps JSON writes untouched. Alternative not taken: a per-route deadline in `gate_rules` (one more knob for one route).
+    Round 3 (R3): one upload per device, four in all, and at least 8 KiB/s on average after the first 5 s.
+21. A busy answer is free (round 3, R1): the reading slot comes before the windows, and a 503 refunds them. `body_net` stays paid for
+    a busy answer (it is the budget that bounds attempts to read at all).
+22. Who pays the network's windows (round 3, R4): only a request that carries neither a valid session nor a browser cookie that names
+    its device. A request with one is held by that device's windows (in memory, bounded by the paired devices). The app's exchange
+    still pays `exchange_net` and `body_net` before the read (its credential is in the body), and loading the page's shell and assets
+    pays `static_net`: under a flood that fills the limiter, these can share the drained overflow series - a residual, recorded;
+    giving the app's credential a header would close the first (row ANDROID), the page's own cache the second (row PAGE).
+23. A window longer than ten minutes takes at most a quarter of the limiter's map (round 3, R4): past that, new clients of that window
+    share its overflow series (for LINK's download: 30 an hour for all new networks while the share is full), so the rest of the map
+    keeps its room.
