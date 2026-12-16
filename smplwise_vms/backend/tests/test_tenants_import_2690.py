@@ -431,14 +431,25 @@ def test_a_preview_never_tells_a_number_to_a_caller_without_card_rights(w):
 
 
 def test_a_card_holder_without_numbers_cannot_match_by_number(w):
-    """F-01 (b): a caller with card rights who does not see numbers (committee.phones off for a committee holder) gets one refusal for
-    every row with a number; rows without a number still work."""
+    """F-01 (b): a caller with card rights who does not see numbers gets one refusal for every row with a number; rows without a number
+    still work. RELEASE-2690-TRAIN: since row CORE's review M3 (owner decision) a holder of `tenants.manage` - the system administrator
+    and the management company - is never bound by the committee settings, and every shipped role with `tenants.manage` also holds
+    `tenants.phones`; such a caller is a custom role that manages without the numbers (`committee.phones` off changes nothing for it)."""
     turn_on(w)
     apply(w, preview(w, csv_bytes([HEADER, *GOOD]))["plan_id"])
-    put_settings(w, {"committee.phones": False})  # the system administrator also holds the committee right in the shipped roles
-    p = preview(w, csv_bytes([HEADER, "מבנה א,2,5,דנה כהן,050-1234567,בעלים", "מבנה א,2,5,אחר,050-7777777,בעלים", "מבנה א,2,5,שם בלבד,,"]))
+    with w["db"].connection() as conn:
+        conn.execute("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES ('cards_no_numbers', 'כרטיסים בלי מספרים', ?, ?, ?)",
+                     (json.dumps(["tenants.view", "tenants.manage", "tenants.structure"]), "2026-12-16T00:00:00Z", "2026-12-16T00:00:00Z"))
+    bind(w["c"], w["settings"], "nina", "cards_no_numbers", "building", w["ids"]["building"])
+    put_settings(w, {"committee.phones": False})
+    p = preview(w, csv_bytes([HEADER, "מבנה א,2,5,דנה כהן,050-1234567,בעלים", "מבנה א,2,5,אחר,050-7777777,בעלים", "מבנה א,2,5,שם בלבד,,"]), user="nina")
     assert by_row(p)[2]["errors"] == by_row(p)[3]["errors"] == ["phones_not_allowed"]
+    assert by_row(p)[2]["phone_masked"] is None and by_row(p)[3]["phone_masked"] is None
     assert by_row(p)[4]["action"] == "create" and p["totals"]["cards_new"] == 1
+    assert json.loads(rows(w, "SELECT details_json FROM audit_log WHERE action = 'tenants.import.preview' ORDER BY rowid")[-1]["details_json"])["cards"] == "names"
+    # the system administrator is not bound by the committee setting (review M3): the same file matches by number
+    full = preview(w, csv_bytes([HEADER, "מבנה א,2,5,דנה כהן,050-1234567,בעלים", "מבנה א,2,5,אחר,050-7777777,בעלים", "מבנה א,2,5,שם בלבד,,"]))
+    assert "phones_not_allowed" not in by_row(full)[2]["errors"] + by_row(full)[3]["errors"]
 
 
 def test_hostile_excel_files_are_refused_at_once(w):
