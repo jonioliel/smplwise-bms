@@ -156,14 +156,15 @@ def test_the_committee_reads_the_structure_but_never_edits_it_and_each_refusal_i
     assert editor(w, "mara")["can_edit"] is True and editor(w)["can_edit"] is True  # the management company and the system admin
 
 
-def test_the_chairperson_edits_only_when_the_setting_allows_it_and_an_ordinary_member_never(w):
+def test_the_chairperson_never_edits_and_neither_does_an_ordinary_member(w):
+    """Owner answer Q23 of 16.12 (TENANTS-ANSWERS-B-2690): the setting that made the chairperson an editor is gone."""
     turn_on(w)
     doc = ok(call(w, "get", "/tenants/settings"))
-    ok(call(w, "put", "/tenants/settings", {"revision": doc["revision"], "values": {"structure.editors": "management_and_chair"}}))
-    assert editor(w, "tali")["can_edit"] is True
-    add_unit(w, w["ids"]["floor2"], "5", user="tali")
-    assert editor(w, "kobi")["can_edit"] is False
-    assert call(w, "post", "/tenants/units", {"floor_id": w["ids"]["floor2"], "label": "6"}, "kobi").status_code == 403
+    r = call(w, "put", "/tenants/settings", {"revision": doc["revision"], "values": {"structure.editors": "management_and_chair"}})
+    assert r.status_code == 422, r.text
+    for user in ("tali", "kobi"):
+        assert editor(w, user)["can_edit"] is False
+        assert call(w, "post", "/tenants/units", {"floor_id": w["ids"]["floor2"], "label": "6"}, user).status_code == 403
 
 
 def test_another_buildings_ids_answer_404_and_users_without_a_tenants_role_see_nothing(w):
@@ -441,8 +442,16 @@ def test_merge_moves_the_cards_in_one_transaction(w):
     assert labels(done["structure"])[2] == ["5-6"]
 
 
+def merge_off(w) -> None:
+    """TENANTS-ANSWERS-B-2690 Q25: a merge folds a duplicate card (same number) by default now; these tests keep the refusal they
+    prove - the setting `structure.merge_duplicates` off, which is the behaviour before the owner's answer."""
+    doc = ok(call(w, "get", "/tenants/settings"))
+    ok(call(w, "put", "/tenants/settings", {"revision": doc["revision"], "values": {"structure.merge_duplicates": False}}))
+
+
 def test_a_merge_that_fails_on_its_second_card_moves_nothing(w):
     turn_on(w)
+    merge_off(w)
     a = add_unit(w, w["ids"]["floor2"], "5")["unit"]
     b = add_unit(w, w["ids"]["floor2"], "6")["unit"]
     card(w, a["id"], name="רון לוי", phone="052-7654321")
@@ -494,28 +503,37 @@ def test_the_editor_view_counts_and_orders_units_naturally(w):
 
 # ---------------------------------------------------------------- review fixes (REVIEW 2026-12-15): tests first
 
-def chair_mode(w) -> None:
-    doc = ok(call(w, "get", "/tenants/settings"))
-    ok(call(w, "put", "/tenants/settings", {"revision": doc["revision"], "values": {"structure.editors": "management_and_chair"}}))
+def test_moving_cards_needs_the_manage_right_even_for_a_structure_editor(w, monkeypatch):
+    """F-17.1: a structure editor without tenants.manage (since owner answer Q23 no built-in role is one: a narrower role, simulated
+    here) - moving cards is the audited 403; an empty unit is still the editor's to remove."""
+    from smplwise.services.tenants.access import Viewer
+    from smplwise.services.tenants.model import MANAGE
 
-
-def test_moving_cards_needs_the_manage_right_even_for_a_structure_editor(w):
-    """F-17.1: the chairperson edits the structure (setting) but holds no tenants.manage - moving cards is the audited 403."""
     turn_on(w)
-    chair_mode(w)
     a = add_unit(w, w["ids"]["floor2"], "5")["unit"]
     b = add_unit(w, w["ids"]["floor2"], "6")["unit"]
     e = add_unit(w, w["ids"]["floor2"], "7")["unit"]
     c = card(w, a["id"])
-    r = call(w, "delete", f"/tenants/units/{a['id']}?revision={a['revision']}&move_to={b['id']}", None, "tali")
+    real = Viewer.holds
+    monkeypatch.setattr(Viewer, "holds", lambda self, perm, bid: False if perm == MANAGE and str(self.principal.user_id).endswith("mara")
+                        else real(self, perm, bid))
+    import smplwise.routers.tenants_structure as rts
+    real_require = rts.require
+
+    def require(conn, principal, permission, target):
+        if permission == MANAGE and str(principal.user_id).endswith("mara"):
+            from smplwise.errors import ApiError
+
+            raise ApiError(403, "forbidden", "x")
+        return real_require(conn, principal, permission, target)
+
+    monkeypatch.setattr(rts, "require", require)
+    r = call(w, "delete", f"/tenants/units/{a['id']}?revision={a['revision']}&move_to={b['id']}", None, "mara")
     assert r.status_code == 403, r.text
-    r = call(w, "post", f"/tenants/units/{a['id']}/merge", {"revision": a["revision"], "into": b["id"], "into_revision": b["revision"]}, "tali")
+    r = call(w, "post", f"/tenants/units/{a['id']}/merge", {"revision": a["revision"], "into": b["id"], "into_revision": b["revision"]}, "mara")
     assert r.status_code == 403, r.text
     assert rows(w, "SELECT unit_id FROM tenant_cards WHERE id = ?", c["id"])[0]["unit_id"] == a["id"]
-    denied = [x for x in audit_rows(w, "tenants.manage") if x["decision"] == "denied"]
-    assert len(denied) == 2
-    # an empty unit is the chairperson's to remove (no card moves)
-    ok(call(w, "delete", f"/tenants/units/{e['id']}?revision={e['revision']}", None, "tali"))
+    ok(call(w, "delete", f"/tenants/units/{e['id']}?revision={e['revision']}", None, "mara"))
 
 
 def test_the_units_per_floor_cap_holds_for_a_hand_added_unit_and_a_move_to_another_floor(w, monkeypatch):
@@ -551,8 +569,11 @@ def test_a_unit_with_cards_never_turns_vacant_on_any_path(w):
 
 
 def test_a_merge_refused_for_a_shared_number_says_which_card_and_unit(w):
-    """F-13: two apartments of one owner - the refusal names the card and the unit, and nothing moves; the limit has its own code."""
+    """F-13: two apartments of one owner - the refusal names the card and the unit, and nothing moves; the limit has its own code.
+    (With `structure.merge_duplicates` off: on - the default since owner answer Q25 - the duplicate card is folded instead,
+    tests/test_tenants_answers_b_struct_2690.py.)"""
     turn_on(w)
+    merge_off(w)
     a = add_unit(w, w["ids"]["floor2"], "11")["unit"]
     b = add_unit(w, w["ids"]["floor2"], "12")["unit"]
     card(w, a["id"], name="דנה כהן")

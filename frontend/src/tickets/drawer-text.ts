@@ -164,6 +164,10 @@ const he = {
   fPriority: 'עדיפות',
   fOpened: '{f:נפתחה|m:נפתח}',
   fDescription: 'תיאור',
+  // TENANTS-ANSWERS-B-2690 Q29: a request opened from a resident's inquiry names the resident
+  fResident: 'דייר פונה',
+  residentLine: '{name} · דירה {unit}',
+  residentGone: 'דייר לשעבר · דירה {unit}',
   fDuplicate: 'כפילות',
   fRfqOrigin: 'הזמנת עבודה',
   rfqOrigin: '{f:נפתחה|m:נפתח} מבקשת הצעת מחיר {ref}',

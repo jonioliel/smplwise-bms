@@ -140,6 +140,9 @@ test.describe('alarm procedure evidence', () => {
     const form = page.locator('sw-app incident-settings-form');
     await expect(form.locator('[data-setting="incident.procedures.enabled"]')).toBeVisible();
     await expect(form.locator('[data-station-auto-open]')).toBeVisible();
+    // TENANTS-ANSWERS-B-2690 Q31: the statistics' "needs a look" thresholds, with the owner's defaults (3 and half)
+    await expect(form.locator('[data-setting="incident.stats.look_min"]')).toHaveValue('3');
+    await expect(form.locator('[data-setting="incident.stats.look_share"]')).toHaveValue('50');
     const ed = page.locator('sw-app incident-procedures-editor');
     await expect(ed.locator('[data-procedure-row="builtin:intrusion"]')).toBeVisible();
     await expect(ed.locator('[data-procedure-row="p-night"]')).toBeVisible();

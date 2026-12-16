@@ -80,6 +80,10 @@ const he = {
   'time.day': 'יותר מיום',
   onBoard: 'גם ב-{n} לוחות בבניין',
   missTitle: 'לא יקבלו:',
+  // TENANTS-ANSWERS-B-2690: the names before sending (Q47) and the complex's boards (Q21)
+  missPerson: '{name}, דירה {unit}',
+  missMore: 'ועוד {n}',
+  siteBoards: 'גם ב-{n} לוחות של כל המתחם',
   'why.no_phone': 'אין מספר טלפון',
   'why.no_consent': 'אין הסכמה לוואטסאפ',
   'why.marketing_consent': 'אין הסכמה לפרסום',

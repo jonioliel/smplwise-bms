@@ -81,6 +81,16 @@ async function install(page: Page, o: { perms?: string[]; ticketAction?: boolean
     w.calls.push({ method, path: p + u.search, body });
     if (p === 'tenants/summary') return json(route, { kind: 'residential', buildings: [], can: {} });
     if (p === 'tenants/inquiry-replies' && method === 'GET') return json(route, replies);
+    // TENANTS-ANSWERS-B-2690 Q45: editing a canned answer sends its revision back; the server raises it by one
+    const rp = /^tenants\/inquiry-replies\/([a-z0-9]+)$/.exec(p);
+    if (rp && method === 'PATCH') {
+      const r = replies.replies.find((x) => x.id === rp[1]);
+      const b = body as { revision?: number; title?: string; body?: string };
+      if (!r) return notFound(route);
+      if (b.revision !== r.revision) return json(route, { code: 'tenants_canned_moved', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 409);
+      Object.assign(r, { title: b.title ?? r.title, body: b.body ?? r.body, revision: r.revision + 1 });
+      return json(route, { reply: r });
+    }
     if (p === 'tenants/inquiry-photos' && method === 'GET') return o.storage ? json(route, o.storage) : notFound(route);
     if (p === 'tenants/inquiry-photos/purge' && method === 'POST' && o.storage) {
       const days = (body as { closed_days?: number }).closed_days;
@@ -184,6 +194,25 @@ test.describe("Tenant Relations: residents' inquiries (operator)", () => {
     await expect(root.locator('[data-note]')).toHaveText('הפנייה השתנתה בינתיים. הנתונים רועננו');
     await expect(root.locator('[data-conversation] [data-author="user"]')).toHaveCount(1); // nothing was added
     await expect(root.locator('textarea[data-reply]')).toHaveValue('עוד פרט'); // the draft stays for a second try
+    await noSidewaysScroll(page);
+  });
+
+  test('a canned answer is edited in the same form, with its revision (owner answer Q45)', async ({ page }) => {
+    const w = await install(page);
+    await page.goto(url('/tenants/inquiries'));
+    const root = inbox(page);
+    await root.locator('sw-button[data-canned-manage]').click();
+    const dlg = root.locator('sw-dialog[data-canned-dialog]');
+    await dlg.locator('sw-button[data-canned-edit="r1"]').click();
+    await expect(dlg.locator('input[maxlength="60"]')).toHaveValue('קיבלנו');
+    await dlg.locator('textarea[maxlength="1000"]').fill('קיבלנו, נחזור אליכם עוד היום.');
+    await expect(dlg.locator('sw-button[data-canned-save]')).toContainText('שמירת השינוי');
+    await page.screenshot({ path: path.join(OUT, `canned-edit-${test.info().project.name}.png`) });
+    await dlg.locator('sw-button[data-canned-save]').click();
+    await expect.poll(() => w.calls.find((c) => c.method === 'PATCH')?.body).toEqual({ revision: 1, title: 'קיבלנו', body: 'קיבלנו, נחזור אליכם עוד היום.' });
+    await expect(dlg.locator('sw-button[data-canned-save]')).toContainText('הוספה'); // back to adding a new one
+    await expect(dlg.locator('[data-canned-reply="r1"] span')).toHaveAttribute('title', 'קיבלנו, נחזור אליכם עוד היום.');
+    if (wide()) expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight)).toBeLessThanOrEqual(1);
     await noSidewaysScroll(page);
   });
 

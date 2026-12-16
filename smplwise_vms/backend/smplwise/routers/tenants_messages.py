@@ -44,7 +44,7 @@ from ..services.tenants import messages as ms
 from ..services.tenants import settings_doc as sd
 from ..services.tenants import store
 from ..services.tenants.access import Viewer, live_buildings
-from ..services.tenants.model import COMMITTEE, MANAGE, MESSAGES_SEND, FieldInvalid
+from ..services.tenants.model import COMMITTEE, MANAGE, MESSAGES_SEND, VIEW, FieldInvalid
 from ..wire import tenants_messages as W
 from ..wire import wire
 from ._common import rid as _rid
@@ -105,6 +105,8 @@ class MessageIn(BaseModel):
     whatsapp: StrictBool = True
     publishing: StrictBool = False
     board_days: StrictInt | None = None
+    # TENANTS-ANSWERS-B-2690 Q21: also on the boards of no building (the complex's entrance) - the management only
+    site_boards: StrictBool = False
 
 
 class SendIn(MessageIn):
@@ -198,17 +200,34 @@ def _plan(request: Request, v: Viewer, principal: Principal, body: MessageIn) ->
         raise _invalid(e) from e
     except aud.Unknown as e:
         raise _nf() from e
+    site_boards = bool(body.site_boards and content["board"])
+    if site_boards and not _may_site_boards(v):
+        require(conn, principal, MESSAGES_SEND, INSTALLATION)  # the audited 403: the complex's boards are the management's
     cards = aud.resolve(conn, body.building_id, rule)
     plan = delivery.build(conn, body.building_id, cards, urgent=content["urgent"], whatsapp=content["whatsapp"], board=content["board"],
-                          publishing=content["publishing"])
+                          publishing=content["publishing"], site_boards=site_boards)
     return rule, content, plan, delivery.plan_token(body.building_id, rule, content, plan)
 
 
+def _may_site_boards(v: Viewer) -> bool:
+    """Q21: a sender who may send messages at the installation (the management) may also put a message on the boards of no building."""
+    return v.holds_installation(MESSAGES_SEND)
+
+
+def _preview_names(v: Viewer, building_id: str) -> bool:
+    """Q47 (owner 16.12): the pre-send screen names those who will not get the message only while `messages.preview_names` is on, and
+    only for a sender who may see the building's residents (`tenants.view`). Off (the default): counts and reasons only."""
+    return bool(v.setting("messages.preview_names", building_id)) and v.holds(VIEW, building_id)
+
+
 def _preview_view(v: Viewer, building_id: str, plan: delivery.Plan, plan_hash: str) -> dict[str, Any]:
-    """The preview: counts only (who will not get it: per reason, no name), with a fresh one-time token for this plan."""
+    """The preview: counts per reason of who will not get it (and their names only per `_preview_names`), with a fresh one-time
+    token for this plan."""
     confirm_over = int(v.setting("messages.confirm_over", building_id))
-    return {"building_id": building_id, "people": plan.people, "units": plan.units, "in_app": plan.in_app, "by_whatsapp": plan.by_whatsapp,
-            "on_board": len(plan.boards), "boards": plan.boards, "not_reached": plan.not_reached(), "whatsapp": dict(plan.estimate),
+    names = _preview_names(v, building_id)
+    return {"names": names, "building_id": building_id, "people": plan.people, "units": plan.units, "in_app": plan.in_app, "by_whatsapp": plan.by_whatsapp,
+            "on_board": len(plan.boards), "boards": plan.boards,
+            "not_reached": plan.not_reached_people(names=True) if names else plan.not_reached(), "whatsapp": dict(plan.estimate),
             "confirm_needed": plan.people > confirm_over, "token": delivery.issue_token(plan_hash)}
 
 
@@ -261,7 +280,10 @@ def compose(request: Request, building_id: str | None = Query(default=None, max_
     if chosen is None:
         return out
     doc = sd.read(conn)
-    out.update(floors=_floors(conn, chosen), boards=delivery.boards_of_building(conn, chosen),
+    # Q21: the boards of no building - offered as a switch to the management on a site with several buildings (on a site with one
+    # building they are already among the building's boards)
+    site = delivery.general_boards(conn) if _may_site_boards(v) and not delivery.one_building(conn) else []
+    out.update(floors=_floors(conn, chosen), boards=delivery.boards_of_building(conn, chosen), site_boards=site,
                notices_on=_notices_on(conn), whatsapp={"mode": sd.effective(conn, "messages.whatsapp", chosen, doc=doc),
                                                        "share_pct": int(doc["values"]["messages.whatsapp_share_pct"]),
                                                        "mapped": delivery.whatsapp_mapped(conn)},

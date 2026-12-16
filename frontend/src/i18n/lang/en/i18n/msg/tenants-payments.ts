@@ -50,6 +50,7 @@ export const en = {
   'סכום': 'Amount',
   'תאריך יעד': 'Due date',
   'דיווח "שילמתי"': '"I paid" report',
+  'הערת הדייר': 'The resident\'s note', // TENANTS-ANSWERS-B-2690 Q14
   'כרטיס שנמחק': 'Deleted card',
   'אמצעי': 'Means',
   'לפי דיווח הדייר': 'By the resident\'s report',

@@ -31,7 +31,14 @@ The file:
   (`structure.PER_FLOOR_MAX`, `floor_full`) and the vacant rule (a vacant unit holds no card, `vacant_with_card`). The entrance column
   sets a new unit's entrance; for an existing unit it is not changed and the row says so (`entrance_ignored`).
 * Columns are recognised by their header in Hebrew or English (`ALIASES`); floor and unit are required, each column at most once;
-  other columns are ignored and shown as such. There is no column for a door code, consent or a note: phase 1A imports none."""
+  other columns are ignored and shown as such. There is no column for a door code.
+* TENANTS-ANSWERS-B-2690 Q24 (owner answer b, 16.12): the import also brings the WhatsApp consent, the marketing consent and the card's
+  note. A consent cell is a closed word (`CONSENT_WORDS`: yes / no / unknown; an empty cell changes nothing) and the values pass the
+  same check as a hand edit (`store.create_card` / `update_card`); an imported consent is recorded with the source `import` and the
+  time of the import (the manual path records no notice version, so neither does the import). The note is plain text (the card's
+  own rule; an empty cell never clears a note). These are card fields: a caller without card rights is refused them like a name
+  (`cards_not_allowed`) and still imports floors and units; a row with them and no name is `name_missing`. The preview says which
+  fields a row sets (`sets`), never their values."""
 from __future__ import annotations
 
 import csv
@@ -53,7 +60,7 @@ from ...db import new_id, now_iso
 from . import activity, store, structure
 from . import settings_doc as sd
 from .activity import Actor
-from .model import ENTRANCE_MAX, LABEL_MAX, NAME_MAX, FieldInvalid, clean_text, mask_phone, normalise_phone
+from .model import ENTRANCE_MAX, LABEL_MAX, NAME_MAX, NOTE_MAX, FieldInvalid, clean_text, mask_phone, normalise_phone
 from .store import TenantsError
 from ...test_reset import register_reset
 
@@ -76,7 +83,7 @@ ANSWER_ROWS_BAD = 1000
 ANSWER_UNITS = 300
 FLOOR_WORD_MAX = 30
 
-FIELDS: tuple[str, ...] = ("building", "floor", "unit", "kind", "entrance", "name", "phone", "role", "lang")
+FIELDS: tuple[str, ...] = ("building", "floor", "unit", "kind", "entrance", "name", "phone", "role", "lang", "wa_consent", "marketing_consent", "note")
 ALIASES: dict[str, str] = {}
 for _field, _names in {
     "building": ("בניין", "מבנה", "שם הבניין", "building", "bldg", "tower"),
@@ -88,6 +95,9 @@ for _field, _names in {
     "phone": ("טלפון", "נייד", "טלפון נייד", "מספר טלפון", "פלאפון", "סלולרי", "phone", "mobile", "cell", "phone number", "mobile number"),
     "role": ("תפקיד", "סטטוס", "מעמד", "role", "status"),
     "lang": ("שפה", "language", "lang"),
+    "wa_consent": ("הסכמה לוואטסאפ", "הסכמה לווטסאפ", "הסכמה להודעות", "הסכמה", "whatsapp consent", "wa consent", "consent"),
+    "marketing_consent": ("הסכמה לשיווק", "הסכמה לדיוור", "הסכמה לפרסום", "marketing consent", "marketing"),
+    "note": ("הערה", "הערות", "note", "notes", "remarks"),
 }.items():
     for _n in _names:
         ALIASES[_n] = _field
@@ -114,6 +124,15 @@ for _kind, _names in {
 }.items():
     for _n in (*_names, _kind):
         KIND_WORDS[_n.casefold()] = _kind
+CONSENT_WORDS: dict[str, str] = {}
+for _answer, _names in {
+    "yes": ("כן", "מאשר", "מאשרת", "מסכים", "מסכימה", "yes", "y", "true", "1"),
+    "no": ("לא", "מסרב", "מסרבת", "no", "n", "false", "0"),
+    "unknown": ("לא ידוע", "לא נשאל", "unknown"),
+}.items():
+    for _n in _names:
+        CONSENT_WORDS[_n.casefold()] = _answer
+CARD_EXTRA: tuple[str, ...] = ("wa_consent", "marketing_consent", "note")
 LANG_WORDS = {"he": "he", "עברית": "he", "hebrew": "he", "en": "en", "english": "en", "אנגלית": "en"}
 GROUND_WORDS = frozenset({"קרקע", "ק", "לובי", "ground", "g", "lobby"})
 _FLOOR_PREFIX = re.compile(r"^(קומה|floor|level|קו')\s*", re.IGNORECASE)
@@ -567,7 +586,7 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         units[u["label"].casefold()] = unit
         if u["floor_id"] in level_of_floor:
             per_level[level_of_floor[u["floor_id"]]] = per_level.get(level_of_floor[u["floor_id"]], 0) + 1
-    for c in conn.execute("SELECT c.id, c.unit_id, c.name, c.role, c.lang, c.phone_key, c.revision FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id "
+    for c in conn.execute("SELECT c.id, c.unit_id, c.name, c.role, c.lang, c.phone_key, c.revision, c.wa_consent, c.marketing_consent, c.note FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id "
                           "JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? AND c.removed_at IS NULL AND u.deleted_at IS NULL", (building_id,)):
         unit = next((x for x in units.values() if x.id == c["unit_id"]), None)
         if unit is not None:
@@ -589,7 +608,7 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
     for line, cells in zip(lines, body):
         get = {f: (cells[i] if i < len(cells) else "") for i, f in enumerate(fields) if f is not None}
         res: dict[str, Any] = {"row": line, "floor": get.get("floor", "").strip()[:MAX_CELL], "unit": get.get("unit", "").strip()[:MAX_CELL],
-                               "name": "", "phone_masked": None, "role": None, "action": "error", "creates": [], "errors": [], "warnings": []}
+                               "name": "", "phone_masked": None, "role": None, "action": "error", "creates": [], "errors": [], "warnings": [], "sets": []}
         results.append(res)
 
         def bad(code: str) -> None:
@@ -638,13 +657,27 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             bad("name_too_long")
             continue
         phone_raw = get.get("phone", "").strip()
-        if phone_raw and not name:
+        extra_raw = {k: get.get(k, "").strip() for k in CARD_EXTRA if get.get(k, "").strip()}
+        if cards == "none" and extra_raw:  # Q24: a consent or a note is a card field - refused like a name to a caller without card rights
+            bad("cards_not_allowed")
+            continue
+        if (phone_raw or extra_raw) and not name:
             bad("name_missing")
             continue
         # review F-01: the card part follows the caller's card right - refused before any number is read or looked up
         if cards == "none" and (name or phone_raw):
             bad("cards_not_allowed")
             continue
+        extra: dict[str, str] = {k: CONSENT_WORDS.get(_word(extra_raw[k]), "") for k in ("wa_consent", "marketing_consent") if k in extra_raw}
+        if any(not v for v in extra.values()):
+            bad("consent_invalid")
+            continue
+        if "note" in extra_raw:
+            try:
+                extra["note"] = clean_text(extra_raw["note"], "note", max_len=NOTE_MAX, multiline=True)
+            except FieldInvalid:
+                bad("note_invalid")
+                continue
         if cards == "names" and phone_raw:
             bad("phones_not_allowed")
             continue
@@ -701,6 +734,9 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
                     patch["role"] = role
                 if lang and lang != match["lang"]:
                     patch["lang"] = lang
+                for k, value in extra.items():  # Q24: an empty cell changed nothing above; a value equal to the card's is no change
+                    if value != match[k]:
+                        patch[k] = value
                 card_op = {"update": match, "patch": patch}
             else:
                 if unit is not None and ((key and key in unit.keys) or (not key and name.casefold() in unit.names)):
@@ -710,7 +746,7 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
                 if key and held + 1 > limit:
                     bad("phone_limit")
                     continue
-                card_op = {"new": {"name": name, "role": role or default_role, "phone": digits, "lang": lang or "he"}}
+                card_op = {"new": {"name": name, "role": role or default_role, "phone": digits, "lang": lang or "he", **extra}}
                 if not digits:
                     warnings.append("no_phone")
         # the row is good: commit its effects to the plan
@@ -737,6 +773,10 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         res["role"] = (card_op["new"]["role"] if card_op and "new" in card_op else (role or (card_op["update"]["role"] if card_op else None)))
         res["creates"] = creates
         res["warnings"] = warnings
+        if card_op and "new" in card_op:
+            res["sets"] = [k for k in CARD_EXTRA if k in extra]
+        elif card_op and "update" in card_op:
+            res["sets"] = [k for k in CARD_EXTRA if k in card_op["patch"]]
         if creates:
             res["action"] = "create"
         elif card_op and "update" in card_op and card_op["patch"]:
@@ -746,7 +786,9 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
 
     totals = {"rows": len(results), "floors_new": len(new_floors), "units_new": len(new_units), "cards_new": len(cards_new),
               "cards_updated": len(cards_update), "unchanged": sum(1 for r in results if r["action"] == "unchanged"),
-              "errors": sum(1 for r in results if r["errors"]), "warnings": sum(1 for r in results if r["warnings"])}
+              "errors": sum(1 for r in results if r["errors"]), "warnings": sum(1 for r in results if r["warnings"]),
+              "consents": sum(1 for r in results if {"wa_consent", "marketing_consent"} & set(r["sets"])),
+              "notes": sum(1 for r in results if "note" in r["sets"])}
     needs = {"structure": bool(new_floors or new_units), "manage": bool(cards_new or cards_update)}
     plan = Plan(secrets.token_hex(8), user_id, building_id, _clock(), structure.revision_token(conn, building_id),
                 structure.cards_token(conn, building_id), sorted(new_floors.values(), key=lambda f: f["level"]),
@@ -813,12 +855,13 @@ def apply(conn: sqlite3.Connection, plan: Plan, *, actor: Actor) -> dict[str, in
             activity.record(conn, action="unit.created", actor=actor, unit_id=uid, building_id=bid, detail={"kind": u["kind"], "via": "import"})
             unit_ids[u["key"]] = uid
         for c in plan.cards_new:
-            fields = {k: c[k] for k in ("name", "role", "lang")}
+            fields = {k: c[k] for k in ("name", "role", "lang", *CARD_EXTRA) if k in c}
             if c["phone"]:
                 fields["phone"] = c["phone"]
-            store.create_card(conn, unit_id=unit_ids.get(c["unit"], c["unit"]), fields=fields, actor=actor)
+            # Q24: the same checks as a hand edit; a consent is recorded with the source "import" and this time
+            store.create_card(conn, unit_id=unit_ids.get(c["unit"], c["unit"]), fields=fields, actor=actor, consent_via="import")
         for c in plan.cards_update:
-            store.update_card(conn, c["card_id"], c["revision"], c["patch"], actor=actor)
+            store.update_card(conn, c["card_id"], c["revision"], c["patch"], actor=actor, consent_via="import")
         audit(conn, actor=actor.principal, action="tenants.import", decision="allowed", resource_type="tenant_building", resource_id=bid,
               request_id=actor.request_id, details=dict(plan.totals))
     return dict(plan.totals)

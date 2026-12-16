@@ -46,7 +46,7 @@ def w(settings):
     bind(c, settings, "kobi", "tenants_committee", "building", ids["building"])
     bind(c, settings, "bmgr", "tenants_manager", "building", other["id"])
     bind(c, settings, "olga", "operator", "installation", "*")
-    bind(c, settings, "tali", "tenants_treasurer", "building", ids["building"])  # the chairperson of the alternative setting
+    bind(c, settings, "tali", "tenants_treasurer", "building", ids["building"])  # the chairperson: no structure editor (owner Q23)
     return world
 
 
@@ -287,7 +287,7 @@ def test_the_preview_shows_what_will_be_created_and_writes_nothing(w):
     p = preview(w, csv_bytes([HEADER, *GOOD]), user="mara")
     assert counts(w) == before
     assert p["totals"] == {"rows": 4, "floors_new": 1, "units_new": 4, "cards_new": 3, "cards_updated": 0, "unchanged": 0, "errors": 0,
-                           "warnings": 0}
+                           "warnings": 0, "consents": 0, "notes": 0}  # TENANTS-ANSWERS-B-2690 Q24: no consent or note column in this file
     assert p["floors_new"] == [{"level": 4, "name": "קומה 4"}]
     assert sorted((u["level"], u["label"]) for u in p["units_new"]) == [(2, "5"), (2, "6"), (3, "9"), (4, "41")]
     assert [c["field"] for c in p["columns"]] == ["building", "floor", "unit", "name", "phone", "role"]
@@ -408,23 +408,29 @@ SHEET = '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.
 HEAD_ROW = '<row r="1"><c r="A1" t="inlineStr"><is><t>קומה</t></is></c><c r="B1" t="inlineStr"><is><t>דירה</t></is></c></row>'
 
 
-def test_a_preview_never_tells_a_number_to_a_caller_without_card_rights(w):
-    """F-01: the chairperson edits the structure (setting) but holds no card rights and, with committee.phones off, sees no numbers.
-    A real and a wrong number for the same apartment answer the same, nothing is looked up, and every preview is audited."""
+def test_a_preview_never_tells_a_number_to_a_caller_without_card_rights(w, monkeypatch):
+    """F-01: a structure editor without card rights (TENANTS-ANSWERS-B-2690: since owner answer Q23 the chairperson is no editor and
+    no built-in role edits the structure without `tenants.manage` - a narrower role, simulated here). A real and a wrong number for
+    the same apartment answer the same, nothing is looked up, and every preview is audited."""
+    from smplwise.services.tenants.access import Viewer
+    from smplwise.services.tenants.model import MANAGE, PHONES
+
     turn_on(w)
     apply(w, preview(w, csv_bytes([HEADER, *GOOD]))["plan_id"])  # apartment 5 holds a card with 050-1234567
-    put_settings(w, {"structure.editors": "management_and_chair", "committee.phones": False})
-    p = preview(w, csv_bytes([HEADER, "מבנה א,2,5,דנה כהן,050-1234567,בעלים", "מבנה א,2,5,אחר,050-7777777,בעלים", "מבנה א,2,8,,,"]), user="tali")
+    real_holds = Viewer.holds
+    monkeypatch.setattr(Viewer, "holds", lambda self, perm, bid: False if perm in (MANAGE, PHONES) and str(self.principal.user_id).endswith("mara")
+                        else real_holds(self, perm, bid))
+    p = preview(w, csv_bytes([HEADER, "מבנה א,2,5,דנה כהן,050-1234567,בעלים", "מבנה א,2,5,אחר,050-7777777,בעלים", "מבנה א,2,8,,,"]), user="mara")
     real, wrong, unit_only = by_row(p)[2], by_row(p)[3], by_row(p)[4]
     for r in (real, wrong):
         assert r["errors"] == ["cards_not_allowed"] and r["action"] == "error" and r["phone_masked"] is None, r
     assert {k: v for k, v in real.items() if k not in ("row", "name")} == {k: v for k, v in wrong.items() if k not in ("row", "name")}
     assert p["totals"]["cards_updated"] == 0 and p["totals"]["cards_new"] == 0 and p["totals"]["unchanged"] == 0
-    assert unit_only["action"] == "create" and p["can_apply"] is True  # a structure-only row is the chairperson's to import
-    done = apply(w, p["plan_id"], user="tali")
+    assert unit_only["action"] == "create" and p["can_apply"] is True  # a structure-only row is the structure editor's to import
+    done = apply(w, p["plan_id"], user="mara")
     assert done["totals"]["units_new"] == 1
     logged = rows(w, "SELECT actor_user_id, details_json FROM audit_log WHERE action = 'tenants.import.preview' ORDER BY rowid")
-    assert len(logged) == 2 and logged[-1]["actor_user_id"].endswith("tali")  # the test sign-in prefixes the user id
+    assert len(logged) == 2 and logged[-1]["actor_user_id"].endswith("mara")  # the test sign-in prefixes the user id
     details = json.loads(logged[-1]["details_json"])
     assert details["rows"] == 3 and details["errors"] == 2 and details["cards"] == "none"
     assert "050" not in logged[-1]["details_json"] and "דנה" not in logged[-1]["details_json"]

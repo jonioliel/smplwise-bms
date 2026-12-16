@@ -64,6 +64,8 @@ export const en = { pageTitle: 'Live incident', statusOpen: 'Active', statusClos
   closeOpenReq: '{n} required steps not ticked', closeOpenReqOne: '1 required step not ticked', closeOverride: 'Why close anyway', closeOverridePh: 'For example: the guard phoned in that all is well',
   closeNeed: 'Choose a classification and write a reason', closeNeedOverride: 'Write why you close without every required step', manualType: 'Incident type',
   sProcedures: 'Operator procedure', sProceduresHint: 'A step list per incident type, a handler and a classification when closing. Off by default',
+  sLook: 'Detectors worth a look', sLookHint: 'In the statistics: at least this many false alarms or faults, and at least this percent of the classified ones',
+  sLookMin: 'At least', sLookShare: 'and at least %',
   sStation: 'Jump to a new incident on this station',
   sStationHint: 'Saved on this computer only. When an incident opens, the station moves to it and the nearest cameras come up. Off by default',
   peTitle: 'Handling procedures', peSub: 'Steps per incident type. Editing a procedure never changes incidents that are already open.',

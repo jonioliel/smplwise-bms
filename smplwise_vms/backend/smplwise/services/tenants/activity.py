@@ -29,6 +29,7 @@ ACTIONS: frozenset[str] = frozenset({
     "card.created", "card.updated", "card.moved", "card.removed", "card.purged",
     # units (STRUCT uses them through store.py)
     "unit.created", "unit.updated", "unit.removed", "unit.merged",
+    "card.merged",  # TENANTS-ANSWERS-B-2690 Q25: a merge folded a duplicate card (same number) into the target unit's card
     # pairing and devices (GATE)
     "pair.started", "pair.completed", "pair.failed", "device.revoked", "device.signed_out", "device.approved",
     "pair.resumed",  # GATE: the management lifted the pause and the caps of a number

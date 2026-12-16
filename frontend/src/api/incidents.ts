@@ -99,6 +99,9 @@ export interface IncidentSettings {
   'incident.header_clock': boolean;
   'incidents.retention_days': number;
   'incident.procedures.enabled': boolean;
+  /** TENANTS-ANSWERS-B-2690 Q31: the statistics' "needs a look" thresholds (absent from older servers: the defaults) */
+  'incident.stats.look_min': number;
+  'incident.stats.look_share': number;
 }
 export type IncidentSettingKey = keyof IncidentSettings;
 export type SettingBound = { kind: 'int'; min: number; max: number; default: number } | { kind: 'enum'; choices: string[]; default: string } | { kind: 'bool'; default: boolean };
@@ -175,6 +178,7 @@ export const DEFAULT_SETTINGS: IncidentSettings = {
   'incident.enabled': false, 'incident.auto_open.alarm': false, 'incident.merge_window_s': 300, 'incident.max_live': 4, 'incident.max_live_phone': 1,
   'incident.snapshot_refresh_s': 10, 'incident.refresh_s': 10, 'incident.hidden_stop_s': 30, 'incident.door_window_s': 600, 'incident.near_radius_pct': 20,
   'incident.red_dot': 'active', 'incident.header_clock': true, 'incidents.retention_days': 365, 'incident.procedures.enabled': false,
+  'incident.stats.look_min': 3, 'incident.stats.look_share': 50,
 };
 export const DEFAULT_BOUNDS: Record<IncidentSettingKey, SettingBound> = {
   'incident.enabled': { kind: 'bool', default: false },
@@ -191,6 +195,8 @@ export const DEFAULT_BOUNDS: Record<IncidentSettingKey, SettingBound> = {
   'incident.header_clock': { kind: 'bool', default: true },
   'incidents.retention_days': { kind: 'int', min: 30, max: 3650, default: 365 },
   'incident.procedures.enabled': { kind: 'bool', default: false },
+  'incident.stats.look_min': { kind: 'int', min: 1, max: 50, default: 3 },
+  'incident.stats.look_share': { kind: 'int', min: 1, max: 100, default: 50 },
 };
 
 // ---------------------------------------------------------------- the static demo (no backend): fake data, never a real name or place

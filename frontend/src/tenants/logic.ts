@@ -38,3 +38,17 @@ export function intValid(spec: Pick<TenantsSettingSpec, 'min' | 'max' | 'zero_ok
   if (spec.zero_ok && n === 0) return true;
   return (spec.min == null || n >= spec.min) && (spec.max == null || n <= spec.max);
 }
+
+/** TENANTS-ANSWERS-B-2690 Q47: a "will not get it" group of the pre-send screen (`people` only while names are shown). */
+export type NotReachedGroup = { reason: string; n: number; people?: readonly { name: string; unit: string }[] };
+/** Q47: at most this many names per reason in the pre-send screen - one line each, the panel never scrolls (the rest is "and N more"). */
+export const NAMES_PER_REASON = 3;
+
+/** Q47: each reason with its first names and how many more (a purged card's empty name is skipped and counted in "more"). */
+export function namesOf(groups: readonly NotReachedGroup[], per = NAMES_PER_REASON): { reason: string; n: number; names: { name: string; unit: string }[]; more: number }[] {
+  return groups.filter((g) => g.n > 0).map((g) => {
+    const names = (g.people ?? []).filter((p) => p.name).slice(0, per).map((p) => ({ name: p.name, unit: p.unit }));
+    return { reason: g.reason, n: g.n, names, more: Math.max(0, g.n - names.length) };
+  });
+}
+

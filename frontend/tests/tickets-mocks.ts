@@ -31,6 +31,9 @@ export interface TicketsMockOptions {
   schedule?: boolean;
   /** permissions beyond the persona's (the other areas of the rail, for the phone dock evidence) */
   extraPerms?: string[];
+  /** TENANTS-ANSWERS-B-2690 Q29: every ticket was opened from a resident's inquiry (the detail's `resident` block; null phone = the
+   * viewer may not see the building's numbers) */
+  resident?: { name: string; unit: string; building: string; phone_masked: string | null };
 }
 
 export interface TicketsMock {
@@ -313,7 +316,8 @@ export async function installTicketsMock(page: Page, o: TicketsMockOptions = {})
       } else if (m[2] === 'notes') {
         // a note answers with the ticket (the mock keeps no notes)
       }
-      return json(route, detail(r, persona), m[2] === 'notes' ? 201 : 200);
+      const shown = o.resident ? { ...detail(r, persona), resident: { inquiry_id: 'q1', removed: false, ...o.resident } } : detail(r, persona);
+      return json(route, shown, m[2] === 'notes' ? 201 : 200);
     }
     return err(route, 404, 'not_found', 'לא נמצא');
   });

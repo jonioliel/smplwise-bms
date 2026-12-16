@@ -52,7 +52,8 @@ function rowsOf(floors: ReturnType<typeof picture>, period: string, canManage: b
     id: u.row_id!, unit_id: u.id, unit_label: u.label, unit_kind: 'apartment', floor_id: f.id, floor_name: f.name, period, due_date: `${period}-10`,
     state: u.state, paid_via: u.state === 'paid' ? 'approval' : null, means: u.state === 'paid' ? 'transfer' : null, reference: u.state === 'paid' ? 'קבלה 1201' : '',
     reported_at: u.state === 'reported' ? '2027-03-08T09:00:00Z' : null, decided_at: u.state === 'paid' || u.state === 'exempt' ? '2027-03-09T09:00:00Z' : null, revision: 2,
-    ...(canManage ? { reporters: u.state === 'reported' ? [{ card_id: 'c1', name: 'דנה כהן', at: '2027-03-08T09:00:00Z' }] : [] } : {}),
+    // TENANTS-ANSWERS-B-2690 Q14: the resident's short "I paid" note travels with the reporter (the treasurer and the management only)
+    ...(canManage ? { reporters: u.state === 'reported' ? [{ card_id: 'c1', name: 'דנה כהן', at: '2027-03-08T09:00:00Z', note: 'שילמתי בהעברה ביום ראשון' }] : [] } : {}),
   })));
 }
 
@@ -221,6 +222,9 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     const unit = s.locator('[data-payments-unit="u6-2"]');
     await expect(unit.locator('[data-row-state]')).toHaveAttribute('data-row-state', 'reported');
     await expect(unit).toContainText('דנה כהן');
+    // Q14: the note, to the treasurer - a row of its own, or on a tablet (where the decision fills the card) on the report's line
+    await expect(unit.locator('[data-report-note]:visible')).toHaveText('שילמתי בהעברה ביום ראשון');
+    await expect(unit.locator('dd[data-note-row]')).toBeVisible({ visible: test.info().project.name !== 'tablet' });
     await unit.locator('[data-mark="paid"]').click();
     await expect(unit.locator('[data-mark-error]')).toContainText('אמצעי תשלום ואסמכתה');
     expect(calls.marks).toEqual([]);
@@ -323,6 +327,7 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     const unit = s.locator('[data-payments-unit="u6-2"]');
     await expect(unit.locator('[data-mark]')).toHaveCount(0);
     await expect(unit).not.toContainText('דנה כהן');
+    await expect(unit.locator('[data-report-note]')).toHaveCount(0); // Q14: no note for a reader without the payments right
     await expect(unit).toContainText('צפייה בלבד');
     await expect(unit).toContainText('רק הגזבר מסמן תשלום');
     expect(calls.marks).toEqual([]);

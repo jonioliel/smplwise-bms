@@ -9,7 +9,7 @@ import '../components/sw-pager';
 import type { SegmentedChange } from '../components/sw-segmented';
 import { ApiError, describeError } from '../api/client';
 import {
-  cannedReplies, closeInquiry, createCannedReply, deleteCannedReply, inquiriesPage, inquiryDetail, inquiryPhotoStorage, inquiryPhotoUrl, inquiryToTicket, purgeInquiryPhotos,
+  cannedReplies, closeInquiry, createCannedReply, deleteCannedReply, updateCannedReply, inquiriesPage, inquiryDetail, inquiryPhotoStorage, inquiryPhotoUrl, inquiryToTicket, purgeInquiryPhotos,
   replyInquiry, ticketDepartments,
   type InquiryStateFilter, type TenantInquiry, type TenantInquiryDetail, type TenantInquiryMessage, type TenantInquiryPage, type TenantInquiryPhotoStorage, type TenantInquiryReply,
   type TicketDepartmentChoice,
@@ -60,6 +60,8 @@ export class TenantsInbox extends LitElement {
   @state() private ticket = { department_id: '', category_id: '', title: '', description: '', place_text: '' };
   @state() private cannedOpen = false;
   @state() private cannedDraft = { title: '', body: '' };
+  /** Q45: the canned reply being edited in the form ('' = the form adds a new one) */
+  @state() private cannedEdit: TenantInquiryReply | null = null;
   @state() private storage: TenantInquiryPhotoStorage | null = null;
   @state() private storageNote = '';
   @state() private purgeOpen = false;
@@ -311,13 +313,26 @@ export class TenantsInbox extends LitElement {
   private async addCanned() {
     const { title, body } = this.cannedDraft;
     if (!title.trim() || !body.trim()) return;
+    const editing = this.cannedEdit;
     try {
-      await createCannedReply({ title: title.trim(), body: body.trim(), lang: document.documentElement.lang === 'en' ? 'en' : 'he' });
+      if (editing) await updateCannedReply(editing.id, editing.revision, { title: title.trim(), body: body.trim() });
+      else await createCannedReply({ title: title.trim(), body: body.trim(), lang: document.documentElement.lang === 'en' ? 'en' : 'he' });
       this.cannedDraft = { title: '', body: '' };
+      this.cannedEdit = null;
       await this.loadCanned();
     } catch (err) {
       this.note = describeError(err);
+      if (editing && err instanceof ApiError && err.status === 409) {  // changed meanwhile: the note says so; the list shows the new text
+        this.editCanned(null);
+        await this.loadCanned();
+      }
     }
+  }
+
+  /** Q45: open a canned reply in the form for editing (the same form as adding; "cancel" returns to adding). */
+  private editCanned(r: TenantInquiryReply | null) {
+    this.cannedEdit = r;
+    this.cannedDraft = r ? { title: r.title, body: r.body } : { title: '', body: '' };
   }
 
   private async removeCanned(r: TenantInquiryReply) {
@@ -447,15 +462,17 @@ export class TenantsInbox extends LitElement {
   private cannedDialog() {
     if (!this.cannedOpen) return nothing;
     const c = this.cannedDraft;
-    return html`<sw-dialog open heading=${ti('cannedManage')} @close=${() => (this.cannedOpen = false)} data-canned-dialog>
+    return html`<sw-dialog open heading=${ti('cannedManage')} @close=${() => { this.cannedOpen = false; this.editCanned(null); }} data-canned-dialog>
       ${this.canned.length ? html`<ul class="canned">${this.canned.slice(0, 8).map((r) => html`<li data-canned-reply=${r.id}><span title=${r.body}>${r.title}</span>
+        <sw-button size="sm" variant="ghost" data-canned-edit=${r.id} ?disabled=${this.cannedEdit?.id === r.id} @click=${() => this.editCanned(r)}>${ti('cannedEdit')}</sw-button>
         <sw-button size="sm" variant="ghost" @click=${() => void this.removeCanned(r)}>${ti('cannedDelete')}</sw-button></li>`)}</ul>` : html`<p class="hint">${ti('cannedEmpty')}</p>`}
       <div class="form">
         <sw-field label=${ti('cannedTitle')}><input maxlength="60" .value=${c.title} @input=${(e: Event) => (this.cannedDraft = { ...c, title: (e.target as HTMLInputElement).value })}></sw-field>
         <sw-field label=${ti('cannedBody')}><textarea maxlength="1000" .value=${c.body} @input=${(e: Event) => (this.cannedDraft = { ...c, body: (e.target as HTMLTextAreaElement).value })}></textarea></sw-field>
       </div>
-      <sw-button slot="footer" @click=${() => (this.cannedOpen = false)}>${ti('close')}</sw-button>
-      <sw-button slot="footer" variant="primary" ?disabled=${!c.title.trim() || !c.body.trim()} @click=${() => void this.addCanned()}>${ti('cannedAdd')}</sw-button>
+      ${this.cannedEdit ? html`<sw-button slot="footer" data-canned-edit-cancel @click=${() => this.editCanned(null)}>${ti('cannedEditCancel')}</sw-button>`
+        : html`<sw-button slot="footer" @click=${() => (this.cannedOpen = false)}>${ti('close')}</sw-button>`}
+      <sw-button slot="footer" variant="primary" data-canned-save ?disabled=${!c.title.trim() || !c.body.trim()} @click=${() => void this.addCanned()}>${this.cannedEdit ? ti('cannedSave') : ti('cannedAdd')}</sw-button>
     </sw-dialog>`;
   }
 
