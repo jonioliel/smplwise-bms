@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { answerConfirm } from './confirm-dialog-helper';
+import { planPointInView } from './helpers/plan-point';
 
 // Hotfix 0.1.87 (owner report 2026-09-25): in the plan editor's select tool ("בחירה וגרירה") a wall is selected by a
 // click and then moves as a whole by its body (its door keeps its place along it, the arrow keys nudge it), a small
@@ -34,12 +35,11 @@ const SEED = { walls: [WALL('mw1', [[0.2, 0.3], [0.6, 0.3]]), WALL('mw2', [[0.2,
 const wallOf = (d: Draft, id: string) => d.doc.walls.find((w) => w.id === id)!;
 const zoneOf = async (id: string) => ((await (await api.get(`api/v1/floors/${ids.floor}/zones`)).json()) as { zones: { id: string; revision: number; polygon: { x: number; y: number }[] }[] }).zones.find((z) => z.id === id)!;
 
-/** Page pixels of a normalized plan point (the canvas converts plan to host pixels itself). */
+/** Page pixels of a normalized plan point (the canvas converts plan to host pixels itself). GATE-REDS-2660: brought into view first - a
+ * tag typed into the inspector scrolled the editor's page and the plan with it, and the next presses at the old coordinates landed above
+ * the viewport (helpers/plan-point.ts). */
 async function at(page: Page, p: P): Promise<{ x: number; y: number }> {
-  const canvas = page.locator(`${ED} sw-plan-canvas`);
-  const box = (await canvas.boundingBox())!;
-  const s = await canvas.evaluate((el, q) => (el as unknown as { toScreen: (a: number, b: number) => { x: number; y: number } }).toScreen(q[0], q[1]), p);
-  return { x: box.x + s.x, y: box.y + s.y };
+  return planPointInView(page, page.locator(`${ED} sw-plan-canvas`), p);
 }
 
 /** A mouse drag by (dx, dy) page pixels from a page point, in small steps. */
@@ -357,7 +357,11 @@ test.describe.serial('editor: select and move walls, objects and zones (0.1.87)'
 
       // dragging one of them moves all three by the same delta; the rest stays; one Ctrl+Z puts all three back
       const p0 = await positions([...names, 'mo1']);
-      await mouseDrag(page, await at(page, three[1]), 60, 40);
+      // GATE-REDS-2660: the move is given in plan units - 60 x 40 page px is a larger step on the tablet's smaller plan and put the block
+      // next to ms4 (one level down, drawn with "every level"), which the marquee below then took as a fourth
+      const from = await at(page, three[1]);
+      const to = await at(page, [three[1][0] + 0.05, three[1][1] + 0.035]);
+      await mouseDrag(page, from, to.x - from.x, to.y - from.y);
       await expect.poll(async () => (await positions(['ms2']))[0][0], { timeout: 10000 }).toBeGreaterThan(p0[1][0] + 0.02);
       const p1 = await positions([...names, 'mo1']);
       const dx = p1[0][0] - p0[0][0];
@@ -591,6 +595,10 @@ test.describe.serial('editor: select and move walls, objects and zones (0.1.87)'
     const s3 = await at(page, ref);
     expect(s3.x - s2.x).toBeCloseTo(-30, -1);
     expect(s3.y - s2.y).toBeCloseTo(25, -1);
+    // GATE-REDS-2660: "nothing pans" is read inside the canvas (the plan's own offset): on the tablet the pressed layers button opens its
+    // panel and the editor's page scrolls to it, which moves the whole canvas on the page but is no pan
+    const local = () => page.locator(`${ED} sw-plan-canvas`).evaluate((el, q) => (el as unknown as { toScreen: (a: number, b: number) => { x: number; y: number } }).toScreen(q[0], q[1]), ref);
+    const l3 = await local();
     // R3: a focused button keeps its own Space - it is pressed, and nothing pans
     const layers = page.locator(`${ED} [data-tool="layers"]`);
     await layers.focus();
@@ -598,7 +606,7 @@ test.describe.serial('editor: select and move walls, objects and zones (0.1.87)'
     await expect(page.locator(`${ED} sw-plan-canvas .viewport[data-space-pan="on"]`)).toHaveCount(0);
     await page.keyboard.up('Space');
     await expect(layers).toHaveAttribute('aria-pressed', 'true');
-    expect(await at(page, ref)).toEqual(s3);
+    expect(await local()).toEqual(l3);
   });
 
   // T085 pan/help (owner request 2026-09-27): a persistent hand-tool toggle in the rail, beside the tool buttons - unlike
@@ -660,12 +668,12 @@ test.describe.serial('editor: select and move walls, objects and zones (0.1.87)'
     const hint = page.locator(`${ED} .placing-hint`);
     const p0 = await at(page, [0.3, 0.6]);
     await page.mouse.click(p0.x, p0.y);
-    await expect(hint).toContainText('1 נקודות');
+    await expect(hint).toContainText('נקודה אחת');
 
     await page.locator(`${ED} [data-tool-pan]`).click();
     const p1 = await at(page, [0.5, 0.6]);
     await page.mouse.click(p1.x, p1.y);
-    await expect(hint).toContainText('1 נקודות'); // unchanged: the click only panned, it added no corner
+    await expect(hint).toContainText('נקודה אחת'); // unchanged: the click only panned, it added no corner
 
     await page.locator(`${ED} [data-tool-pan]`).click();
     await page.mouse.click(p1.x, p1.y);
@@ -838,7 +846,7 @@ test.describe.serial('editor: select and move walls, objects and zones (0.1.87)'
       await expect(panel).toHaveAttribute('data-multi-count', '2');
       await expect(page.locator(`${ED} sw-plan-canvas g.zone.selected[data-zone="${zone}"]`)).toHaveCount(0);
       await expect(page.locator(`${ED} [data-level-chip="L1"]`)).toHaveAttribute('selected', ''); // the filter followed the chairs
-      await expect(panel.locator('[data-multi-note]')).toContainText('1 מתוך 1 אזורים לא עודכנו');
+      await expect(panel.locator('[data-multi-note]')).toContainText('1 מתוך 1 אזורים לא עודכנו'); // RELEASE-2660-FIX: a total after "מתוך"
       await expect(panel.locator('[data-multi-note]')).toContainText('האזור שלא הועבר הוצא מהבחירה');
       for (const id of ['tg1', 'tg2']) await expect.poll(() => levelOf(id), { timeout: 10000 }).toBe('L1');
       expect(((await (await api.get(`api/v1/floors/${ids.floor}/zones`)).json()) as { zones: { id: string; level_id?: string | null }[] }).zones.find((z) => z.id === zone)!.level_id ?? null).toBeNull();

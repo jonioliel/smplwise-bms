@@ -186,24 +186,18 @@ const FAKE_MEDIA = () => {
 /** The notes about how the stream plays (banner, hint) are off by default (media.video_notices, owner 2026-10-01): these specs assert
  * them, so the installation setting is switched on for the page; `evidence-webrtc-only.spec.ts` covers the default. */
 async function noticesOn(page: Page) {
-  await page.route(/\/api\/v1\/settings(\?.*)?$/, async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    const response = await route.fetch();
-    const body = await response.json();
-    body.settings = { ...(body.settings ?? {}), 'media.video_notices': 'true' };
-    await route.fulfill({ response, json: body });
-  });
+  // the fixture's answers, read once before the page asks (one step: helpers/one-step-route.ts)
+  const body = await (await page.request.get('/api/v1/settings')).json();
+  body.settings = { ...(body.settings ?? {}), 'media.video_notices': 'true' };
+  await page.route(/\/api\/v1\/settings(\?.*)?$/, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: body }) : route.fallback()));
 }
 
 async function remoteMe(page: Page, remote: { profile: 'main' | 'sub'; mse: boolean }) {
   await noticesOn(page);
-  await page.route(/\/api\/v1\/me(\?.*)?$/, async (route) => {
-    const response = await route.fetch();
-    const me = await response.json();
-    me.channel = 'remote';
-    me.remote = { 'remote.policy': 'flag', 'remote.session': 'rolling_90d', 'remote.idle_lock_minutes': 720, 'remote.default_profile': remote.profile, 'remote.mse_fallback': remote.mse ? 'true' : 'false' };
-    await route.fulfill({ response, json: me });
-  });
+  const me = await (await page.request.get('/api/v1/me')).json();
+  me.channel = 'remote';
+  me.remote = { 'remote.policy': 'flag', 'remote.session': 'rolling_90d', 'remote.idle_lock_minutes': 720, 'remote.default_profile': remote.profile, 'remote.mse_fallback': remote.mse ? 'true' : 'false' };
+  await page.route(/\/api\/v1\/me(\?.*)?$/, (route) => route.fulfill({ json: me }));
 }
 
 async function openCamera(page: Page, cameraId: string, rtc: Record<string, RtcMode>) {
@@ -438,8 +432,14 @@ test.describe('remote video policy against the fixture backend (fake NVR / go2rt
     await openCamera(page, bframeCamera, { main: 'ok', sub: 'ok' });
     await expect(badge(page)).toHaveAttribute('data-step', 'main·MSE');
     await expect.poll(() => sockets(page)).toEqual([{ profile: 'main', kind: 'mse' }]);
-    // the camera's capabilities carry the settings hint from the registry
-    await expect(page.locator('live-camera [data-caps-webrtc-hint]')).toContainText('מקודד H.264 עם B-frames - לא יתנגן ב-WebRTC; לשינוי: NVR DS-7616NI-FAKE', { timeout: 15000 });
+    // the camera's capabilities carry the settings hint from the registry. GATE-REDS-2660: since CAMWALL-REDESIGN-2630 step 2 (11.12) the
+    // capabilities live in the settings drawer's "פרטים" row and the drawer's body is drawn only while it is open (before, the collapsed
+    // rows were in the page and this read found the hint without opening anything): the operator's way there - settings, then details.
+    await page.locator('live-camera [data-camera-settings]').click();
+    await page.locator('live-camera [data-acc-details] summary').click();
+    const hint = page.locator('live-camera [data-caps-webrtc-hint]');
+    await expect(hint).toBeVisible({ timeout: 15000 });
+    await expect(hint).toContainText('מקודד H.264 עם B-frames - לא יתנגן ב-WebRTC; לשינוי: NVR DS-7616NI-FAKE');
   });
 
   test('a main stream the NVR reports as H.265 is TRIED over WebRTC (never skipped on the codec name); a viewer that cannot decode it falls to main·MSE', async ({ page }) => {
@@ -466,7 +466,8 @@ test.describe('remote video policy against the fixture backend (fake NVR / go2rt
     await page.goto('/?design=a#/system/diagnostics?tab=remote');
     await page.waitForSelector('sw-app');
     const line = page.locator('system-diagnostics [data-remote-codec-summary]');
-    await expect(line).toContainText('זרם ראשי: 2 מתוך 4 מצלמות מתנגנים ב־WebRTC · 1 לא יתנגנו');
+    // TEXTS-FLAKES-2660: a count of one is written in the form of one ("1 לא יתנגן")
+    await expect(line).toContainText('זרם ראשי: 2 מתוך 4 מצלמות מתנגנים ב־WebRTC · 1 לא יתנגן · 1 לא ידוע');
     await line.locator('[data-remote-codec-link]').click();
     const card = page.locator('system-diagnostics [data-health-card="video_webrtc"]');
     await expect(card).toBeVisible({ timeout: 20000 });

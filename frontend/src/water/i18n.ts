@@ -3,7 +3,7 @@
  * Hebrew first and complete; English complete; a missing key falls back to the Hebrew. `{x}` placeholders are filled by `wt(key, { x })`.
  * Operator screens never name the home platform (section 3 copy rules) and carry no hint paragraphs.
  */
-import { registerCatalogue } from '../i18n/core';
+import { fill, registerCatalogue } from '../i18n/core';
 import { packTable } from '../i18n/lang-packs';
 
 const he = {
@@ -478,7 +478,7 @@ const TABLES: Record<WtLang, Partial<Record<Key, string>>> = { he, en };
 
 export function wt(key: Key, vars?: Record<string, string | number>, lang: WtLang = wtLang()): string {
   const raw = TABLES[lang][key] ?? he[key] ?? key;
-  return vars ? raw.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : raw;
+  return fill(raw, vars);
 }
 
 export const WT_KEYS = Object.keys(he) as Key[];

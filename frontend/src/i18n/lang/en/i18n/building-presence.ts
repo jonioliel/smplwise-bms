@@ -15,7 +15,7 @@ export const en = {
   historyHeading: 'Presence history', retentionLabel: 'Keep days (0 = keep none)', retentionUnit: 'days',
   privacy: 'Only when each room started and stopped being active is kept. No names, no phones, no pictures. Even so, work habits can be learned from it, so keep it only as long as needed.',
   rowsKept: 'Records kept', oldest: 'Oldest', purge: 'Delete all history', purgeTitle: 'Delete all presence history?',
-  purgeBody: (n: number) => `${n} records will be deleted. This cannot be undone. The current state on the map and home screen is not affected.`,
+  purgeBody: (n: number) => `${n === 1 ? '1 record' : `${n} records`} will be deleted. This cannot be undone. The current state on the map and home screen is not affected.`,
   purgeConfirm: 'Delete', cancel: 'Cancel', purged: 'History deleted', tab: 'Building sensors', timesHeading: 'Times and display',
   cardNoInfo: 'The sensors are not reporting', cardNote: 'Rooms, not people · no names', updated: (hhmm: string) => `Updated ${hhmm}`,
   found: 'found', filterLabel: 'Filter sensors', filterAll: 'All', filterTagged: 'Tagged', filterUntagged: 'Not tagged',

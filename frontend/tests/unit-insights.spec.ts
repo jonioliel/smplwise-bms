@@ -241,7 +241,7 @@ test('navigation: the building report is a page of "סקירה ודוחות", hi
   // release/2150 (SERVICEIA1-295 x CR-INSIGHT215): the page sits after the manager overview in the reports section
   const tab = TICKETS_REPORTS_PAGES.find((t) => t.id === 'reports');
   expect(tab?.href).toBe(TICKETS_REPORTS_HREF);
-  expect(TICKETS_REPORTS_PAGES.map((t) => t.id)).toEqual(['overview', 'reports']);
+  expect(TICKETS_REPORTS_PAGES.map((t) => t.id)).toEqual(['overview', 'reports', 'recordings']); // recordings: REPORTS-ACCESS-2660
   const can = (p: string) => p === 'insights.read';
   applyTicketsHidden({ 'tickets.enabled': 'true' });
   applyInfraInsights({ report: false, doors: false, waste: false });

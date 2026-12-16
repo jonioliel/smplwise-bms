@@ -17,14 +17,14 @@ function report(over: Partial<IfcImportReport> = {}): IfcImportReport {
 }
 
 test('the summary line names what was read, what was skipped and the storey chosen', () => {
-  expect(ifcSummary(report(), 'he')).toBe('נקראו 3 קירות, 2 פתחים, 1 חדרים');
-  expect(ifcSummary(report(), 'en')).toBe('Read 3 walls, 2 openings, 1 rooms');
+  expect(ifcSummary(report(), 'he')).toBe('נקראו 3 קירות, 2 פתחים, חדר אחד');
+  expect(ifcSummary(report(), 'en')).toBe('Read 3 walls, 2 openings, 1 room');
   const two = report({
     storeys: [{ index: 0, name: 'קרקע', elevation_m: 0, chosen: false }, { index: 1, name: 'ראשונה', elevation_m: 3, chosen: true }],
     skipped_total: 4, skipped_by_reason: { other_storey: 3, unsupported_class: 1 },
     alignment: { dx_m: -10, dy_m: -5, fits: true, needed_m: [6, 4], plan_m: [6.4, 4] },
   });
-  expect(ifcSummary(two, 'he')).toBe('נקראו 3 קירות, 2 פתחים, 1 חדרים · דולגו 4 · ראשונה (2 קומות בקובץ) · המודל הוזז לראשית התוכנית');
+  expect(ifcSummary(two, 'he')).toBe('נקראו 3 קירות, 2 פתחים, חדר אחד · דולגו 4 · ראשונה (2 קומות בקובץ) · המודל הוזז לראשית התוכנית');
   const big = report({ counts: { walls: 0, openings: 0, objects: 0, rooms: 0 }, alignment: { dx_m: -10, dy_m: -5, fits: false, needed_m: [12, 9], plan_m: [6.4, 4] } });
   expect(ifcSummary(big, 'en')).toBe('Read 0 · the model is larger than the plan (12 × 9 מ׳)');
 });

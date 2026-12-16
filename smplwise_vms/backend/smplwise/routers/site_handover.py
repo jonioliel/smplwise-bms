@@ -87,7 +87,7 @@ def summary(request: Request, principal: Principal = Depends(current_principal_r
         "issues": open_issues,
         "equipment": {"devices": len(devices), "recorded": sum(1 for d in devices if d["updated_at"]),
                      "warranty_soon": sum(1 for d in devices if days and d["warranty_days_left"] is not None and 0 <= d["warranty_days_left"] <= days)},
-        "settings": svc.settings_view(conn), "can_generate": gen, "can_configure": conf,
+        "settings": svc.settings_view(conn), "can_generate": gen, "can_configure": conf, "last_report": svc.last_report(conn),
     }
 
 
@@ -161,7 +161,7 @@ def handover_pdf(request: Request, copy: Literal["installer", "customer"] = "ins
     except site_handover_pdf.PdfError as e:
         too_large = e.code in ("pdf_page_limit", "pdf_too_large")
         raise ApiError(422 if too_large else 503, e.code, t("handover.pdf_too_large" if too_large else "handover.pdf_unavailable"), retryable=not too_large) from None
-    audit(conn, actor=principal, action="reports.handover.pdf", decision="allowed", resource_type="handover_report", resource_id=copy, request_id=_rid(request),
+    audit(conn, actor=principal, action=svc.PDF_ACTION, decision="allowed", resource_type="handover_report", resource_id=copy, request_id=_rid(request),
           details={"copy": copy, "lang": model["lang"], "cameras": model["counts"]["cameras"], "pictures": len(pictures), "serials": model["options"]["serials"],
                    "network": model["options"]["network"], "register": len(model["register"]), "digest": model["digest"][:16]})
     return Response(content=content, media_type="application/pdf",

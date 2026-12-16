@@ -99,7 +99,7 @@ test('inventory filters, summary and lines read in Hebrew and by name only', () 
   expect(filterInventory(items, 'blocked').map((i) => i.key)).toEqual(['automation:a1', 'automation:a2']);
   expect(filterInventory(items, 'disable').map((i) => i.key)).toEqual(['automation:a2']);
   expect(filterInventory(items, 'review').map((i) => i.key)).toEqual(['automation:a2']);
-  expect(inventorySummary(INV(items))).toBe('3 פריטים · 2 שלבי פתיחה · 1 לבדיקה ידנית · 1 דורשים השבתה');
+  expect(inventorySummary(INV(items))).toBe('3 פריטים · 2 שלבי פתיחה · 1 לבדיקה ידנית · 1 דורש השבתה');
   expect(inventorySummary(INV([]))).toBe('אין פריטים שפותחים דלתות');
   expect(inventorySummary(INV([], false))).toBe('אין דלתות אינטרקום בהתקנה');
   expect(itemMeta(ITEM)).toBe('אוטומציה · נוצר ב-Arx · פעיל');
@@ -109,7 +109,7 @@ test('inventory filters, summary and lines read in Hebrew and by name only', () 
   expect(lastRunText({ ...ITEM, last_run: { at: '2026-10-10T06:00:00Z', result: 'ok' } }, () => 'אתמול')).toBe('הרצה אחרונה: אתמול');
   expect(doorsText(ITEM)).toBe('כניסה ראשית · ממסר 1');
   expect(doorsText({ ...review, door_steps: 2 })).toBe('2 שלבי פתיחה');
-  expect(doorsText(plain)).toBe('1 שלבי נעילה');
+  expect(doorsText(plain)).toBe('שלב נעילה אחד');
   expect([guardTone(ITEM), guardTone(review), guardTone(plain)]).toEqual(['unknown', 'stale', 'neutral']);
   expect(JSON.stringify(items.map((i) => [itemMeta(i), peopleLine(i), doorsText(i)]))).not.toMatch(/lock\.|script\.|01J/);
 });

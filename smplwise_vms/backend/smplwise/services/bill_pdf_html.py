@@ -13,6 +13,7 @@ import re
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
+from ..count_form import counted
 from .bill_pdf_model import BillSnapshot, HistoryPoint
 from ..sysnote import note
 
@@ -351,7 +352,7 @@ def build_html(s: BillSnapshot, has_logo: bool, logo_size: tuple[int, int] | Non
     if cust.account_name:
         cust_lines.append(f"חשבון: {E(cust.account_name)}")
     per_lines = ["<b>תקופת החיוב</b>",
-                 f"{num(dmy(s.period_start))} - {num(dmy(s.period_end))} ({s.days} ימים)"]
+                 f"{num(dmy(s.period_start))} - {num(dmy(s.period_end))} ({counted(s.days, 'ימים')})"]
     if s.tariff_name:
         per_lines.append(f"תעריף: {E(s.tariff_name)}")
     if s.due_date:

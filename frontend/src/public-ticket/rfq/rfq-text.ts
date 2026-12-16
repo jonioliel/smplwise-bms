@@ -10,6 +10,7 @@
  * ARABIC AND RUSSIAN: written by the developer, NOT yet checked by a native speaker (the page shows the "preliminary translation" line).
  */
 import type { Lang } from '../strings';
+import { countOne } from '../../format/count-one';
 
 const he = {
   pageTitle: 'בקשה להצעת מחיר',
@@ -460,7 +461,7 @@ export const RFQ_TEXT: Readonly<Record<Lang, Record<RfqKey, string>>> = { he, en
 /** One string of the RFQ mode: the language's text (Hebrew when missing), then the `{name}` variables (a typed value is never read as a placeholder). */
 export function rfqText(lang: Lang, key: RfqKey, vars: Record<string, string | number> = {}): string {
   const raw = RFQ_TEXT[lang]?.[key] ?? he[key] ?? key;
-  return raw.replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+  return countOne(raw, vars).replace(/\{([a-z_]+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
 export function isRfqKey(key: string): key is RfqKey {

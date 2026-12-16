@@ -98,6 +98,32 @@ const stopSampling = (page: Page) =>
     return w.__fp;
   });
 
+/** Waits until the title is drawn and settled (past the 1.2 s re-fit interval), then checks the sampled frames: every painted frame shows the chip
+ * at its settled box, and never over the title. */
+async function expectStill(page: Page, label: string) {
+  // title drawn and settled (past the 1.2 s re-fit interval)
+  await expect
+    .poll(async () => (await page.evaluate(() => (window as unknown as { __fp: Frame[] }).__fp.at(-1)?.title)) ?? null, { timeout: 10_000 })
+    .not.toBeNull();
+  await page.waitForTimeout(2500);
+  const frames = await stopSampling(page);
+  const settled = frames.at(-1)!;
+  if (process.env.SW_FP_DUMP) {
+    let prev = '';
+    for (const f of frames) {
+      const s = JSON.stringify({ ...f, t: 0 });
+      if (s !== prev) console.log(`${label} t=${f.t} place=${f.place}/${f.fb} all=[${f.all}] chip=${f.chip ? `${Math.round(f.chip.l)}..${Math.round(f.chip.r)} y${Math.round(f.chip.t)}` : '-'} title=${f.title ? `${Math.round(f.title.l)}..${Math.round(f.title.r)} y${Math.round(f.title.t)}` : '-'}`);
+      prev = s;
+    }
+  }
+  expect(settled.chip, 'chip drawn when settled').not.toBeNull();
+  const moved = frames.filter((f) => f.chip && (Math.abs(f.chip.l - settled.chip!.l) > 1 || Math.abs(f.chip.t - settled.chip!.t) > 1));
+  expect(moved.map((f) => `t=${f.t} chip x${Math.round(f.chip!.l)} y${Math.round(f.chip!.t)}`), 'no painted frame shows the chip away from its settled box').toEqual([]);
+  // the chip is never painted over the title (measured in the same frame)
+  const covered = frames.filter((f) => f.chip && f.title && f.chip.l < f.title.r - 0.5 && f.chip.r > f.title.l + 0.5 && f.chip.t < f.title.b - 0.5 && f.chip.b > f.title.t + 0.5);
+  expect(covered.map((f) => `t=${f.t}`), 'no frame paints the chip over the title').toEqual([]);
+}
+
 const TARGETS = [
   { id: 'devices', hash: '/devices/areas/living', from: '/home', install: (page: Page) => installBubbleMock(page) },
   { id: 'tickets', hash: '/tickets/mine', from: '/home', install: (page: Page) => installTicketsMock(page, { persona: 'admin' }) },
@@ -116,30 +142,39 @@ for (const tgt of TARGETS) {
       await page.evaluate((h) => {
         location.hash = h;
       }, tgt.hash);
-      // title drawn and settled (past the 1.2 s re-fit interval)
-      await expect
-        .poll(async () => (await page.evaluate(() => (window as unknown as { __fp: Frame[] }).__fp.at(-1)?.title)) ?? null, { timeout: 10_000 })
-        .not.toBeNull();
-      await page.waitForTimeout(2500);
-      const frames = await stopSampling(page);
-      const settled = frames.at(-1)!;
-      if (process.env.SW_FP_DUMP) {
-        let prev = '';
-        for (const f of frames) {
-          const s = JSON.stringify({ ...f, t: 0 });
-          if (s !== prev) console.log(`${tgt.id}/${place} t=${f.t} place=${f.place}/${f.fb} all=[${f.all}] chip=${f.chip ? `${Math.round(f.chip.l)}..${Math.round(f.chip.r)} y${Math.round(f.chip.t)}` : '-'} title=${f.title ? `${Math.round(f.title.l)}..${Math.round(f.title.r)} y${Math.round(f.title.t)}` : '-'}`);
-          prev = s;
-        }
-      }
-      expect(settled.chip, 'chip drawn when settled').not.toBeNull();
-      const moved = frames.filter((f) => f.chip && (Math.abs(f.chip.l - settled.chip!.l) > 1 || Math.abs(f.chip.t - settled.chip!.t) > 1));
-      expect(moved.map((f) => `t=${f.t} chip x${Math.round(f.chip!.l)} y${Math.round(f.chip!.t)}`), 'no painted frame shows the chip away from its settled box').toEqual([]);
-      // the chip is never painted over the title (measured in the same frame)
-      const covered = frames.filter((f) => f.chip && f.title && f.chip.l < f.title.r - 0.5 && f.chip.r > f.title.l + 0.5 && f.chip.t < f.title.b - 0.5 && f.chip.b > f.title.t + 0.5);
-      expect(covered.map((f) => `t=${f.t}`), 'no frame paints the chip over the title').toEqual([]);
+      await expectStill(page, `${tgt.id}/${place}`);
     });
   }
 }
+
+// GATE-REDS-2660: placement 3 waits for the screen's heading up to DD_TITLE_WAIT_MS (4 s). The first-paint burst (DD_FIT_FRAMES, about 1.5 s at
+// 60 frames a second) used to end first when the screen's code came late - a busy server or a slow link; the release gate's run 2641r1 caught
+// it on a loaded runner - and showed the chips at the CSS default place; the next measurement then moved them under the heading. Here the
+// tickets list's own module is held until 2.5 s after the route changed (also against the idle warm-up, which would otherwise fetch it).
+test('first paint of tickets keeps the dropdown still when the screen comes late, placement 3, 1440x900', async ({ page }) => {
+  await installTicketsMock(page, { persona: 'admin' });
+  await overrideSettings(page, '3');
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route(/\/src\/screens\/tickets-list\.ts/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?design=a#/home');
+  await page.waitForSelector('sw-app[data-shell-ready]');
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => !!customElements.get('tickets-list')), 'the tickets list is not loaded before the route changes').toBe(false);
+  await startSampling(page);
+  await page.evaluate(() => {
+    location.hash = '/tickets/mine';
+  });
+  await page.waitForTimeout(2500);
+  release();
+  await expectStill(page, 'tickets-late/3');
+  const frames = await page.evaluate(() => (window as unknown as { __fp: Frame[] }).__fp);
+  expect(frames.find((f) => f.title)?.t ?? 0, 'the heading came after the burst would have ended').toBeGreaterThan(2000);
+});
 
 // The security pages (the pair: area chip + the screen's own page chip, which joins after the screen loads) in demo mode: the dropdown mode and
 // the placement are the user's own choice here.

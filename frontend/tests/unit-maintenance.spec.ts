@@ -56,7 +56,7 @@ test('interval and date texts: local calendar dates are never shifted through a 
   expect(intervalText({ unit: 'year', count: 1 })).toBe('שנתי');
   expect(intervalText({ unit: 'month', count: 3 })).toBe('כל 3 חודשים');
   expect(intervalText({ unit: 'month', count: 6 })).toBe('כל חצי שנה');
-  expect(intervalText({ unit: 'week', count: 2 })).toBe('כל 2 שבועות');
+  expect(intervalText({ unit: 'week', count: 2 })).toBe('כל שבועיים');
   expect(intervalText(null)).toBe('');
   expect(fmtDate('2027-02-14')).toBe('14.02.2027');
   expect(fmtDate(null)).toBe('');

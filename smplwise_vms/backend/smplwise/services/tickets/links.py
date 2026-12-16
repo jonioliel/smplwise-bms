@@ -155,10 +155,12 @@ def client_key(key: bytes, network: str, ua_family: str) -> str:
 
 
 def ua_family(user_agent: str | None) -> str:
-    """"Chrome · Android"-style family of a User-Agent (services/ha_user_auth.agent_family), never the full string."""
-    from ..ha_user_auth import agent_family
+    """"Chrome · Android"-style family of a User-Agent, or the one fixed word `other` for every agent outside the known browser and
+    system words (services/ha_user_auth.agent_word) - never the full string and never other outside text: a caller cannot pass for
+    many devices by varying the header (CLEAN-TEXT-2660)."""
+    from ..ha_user_auth import agent_word
 
-    return agent_family((user_agent or "")[:512])[:40]
+    return agent_word((user_agent or "")[:512])
 
 
 # ---------------------------------------------------------------- the public address and the URLs built on it

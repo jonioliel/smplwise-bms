@@ -5,6 +5,7 @@ import { icon } from './automation-builder-icons';
 import { editorShared } from './automation-editor-css';
 import { entityIcon, sensitiveLabel, type EditorEnv } from './automation-editor-logic';
 import { tr } from '../i18n/msg/automation';
+import { countHtml } from '../i18n/count-html';
 
 /**
  * CR-017 S4: "בחירת מכשירים" - the picker of the builder (floor -> area -> device, search), scoped to what the caller may use. The list is the
@@ -218,7 +219,7 @@ export class AutomationEntityPicker extends LitElement {
           ${g.areas.map((a) => html`<div><h5>${a.area ? a.area.name : html`${icon('home')}${tr('כל הבית')}`}</h5>${a.entities.map((e) => this.row(e))}</div>`)}`)}
         ${list.length ? nothing : html`<div class="none">${tr('לא נמצאו מכשירים')}</div>`}
       </div>
-      <div class="pf"><span class="cnt"><em>${this.selected.length}</em> ${tr('נבחרו')}</span><button class="btn primary sm" type="button" data-picker-done @click=${this.done}>${icon('check')}${tr('סיום')}</button></div>`;
+      <div class="pf"><span class="cnt">${countHtml(this.selected.length, tr('נבחרו'), (v) => html`<em>${v}</em>`)}</span><button class="btn primary sm" type="button" data-picker-done @click=${this.done}>${icon('check')}${tr('סיום')}</button></div>`;
   }
 }
 

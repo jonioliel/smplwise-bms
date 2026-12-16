@@ -113,8 +113,7 @@ test('no text module of the tickets carries the copied lines any more, and no sh
   const shortNames = new Map<string, string[]>();
   for (const f of files) {
     const src = readFileSync(path.join(TICKETS, f), 'utf8');
-    // nav-text.ts is the shell's two words: its imports are pinned (unit-shell-lazy-2436), so it keeps its three lines
-    if (f !== 'nav-text.ts') expect(src, f).not.toContain(".replace(/\\{(\\w+)\\}/g");
+    expect(src, f).not.toContain(".replace(/\\{(\\w+)\\}/g");
     for (const m of src.matchAll(/^export (?:function|const) ([a-z]{2,5})\b/gm)) shortNames.set(m[1], [...(shortNames.get(m[1]) ?? []), f]);
   }
   const twice = [...shortNames].filter(([, where]) => where.length > 1);
@@ -127,6 +126,6 @@ test('no text module of the tickets carries the copied lines any more, and no sh
 
 test('the factory module holds no dictionary and stays clear of the main catalogue', () => {
   const src = readFileSync(path.join(TICKETS, 'catalogue.ts'), 'utf8');
-  expect([...src.matchAll(/^import [^\n]* from '([^']+)';/gm)].map((m) => m[1]).sort()).toEqual(['../i18n/nav-labels', './naming']);
+  expect([...src.matchAll(/^import [^\n]* from '([^']+)';/gm)].map((m) => m[1]).sort()).toEqual(['../i18n/core', '../i18n/nav-labels', './naming']); // core: the shared filler (TEXTS-FLAKES-2660), no dictionary
   expect(src).not.toMatch(/[\u0590-\u05FF]/); // not one Hebrew letter: the words stay in their modules
 });

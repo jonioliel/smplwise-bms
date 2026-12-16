@@ -45,6 +45,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt
 
+from ..count_form import counted
 from ..audit import audit
 from ..auth import current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
 from ..db import set_setting, unlocked
@@ -184,7 +185,7 @@ def _limited(act: _Action, cls: str, target: str) -> None:
         return
     code, retry = limited
     message = {
-        "triage_cooldown": f"הפעולה הזו נשלחה לפני רגע. אפשר לנסות שוב בעוד {int(retry + 0.999)} שניות.",
+        "triage_cooldown": f"הפעולה הזו נשלחה לפני רגע. אפשר לנסות שוב בעוד {counted(int(retry + 0.999), 'שניות')}.",
         "triage_rate_limited": "נשלחו יותר מדי בקשות בזמן קצר. הבקשה לא נשלחה - נסו שוב בעוד דקה.",
         "triage_busy": "בקשה אחרת עדיין רצה. הבקשה לא נשלחה - נסו שוב בעוד רגע.",
     }[code]

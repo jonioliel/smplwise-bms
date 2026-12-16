@@ -23,6 +23,7 @@ from typing import Any, Callable
 
 import httpx
 
+from ..count_form import counted
 from ..config import Settings
 from ..db import Database
 from . import offbox_gdrive as og
@@ -101,11 +102,11 @@ def _clock_check(resp: httpx.Response) -> dict[str, Any]:
     mins = abs(skew) / 60
     side = "מקדים" if skew > 0 else "מאחר"
     if abs(skew) > SKEW_FAIL_S:
-        return _check("clock", "fail", f"שעון המערכת {side} בכ־{mins:.0f} דקות לעומת השעון של Google.",
+        return _check("clock", "fail", f"שעון המערכת {side} {counted(f'{mins:.0f}', 'דקות', 'בכ־')} לעומת השעון של Google.",
                       "יש לתקן את השעון של המחשב המארח (סנכרון זמן / NTP) ואז לנסות שוב. שעון שגוי שובר חיבורים מאובטחים "
                       "ומבלבל את זמני הגיבויים.")
     if abs(skew) > SKEW_WARN_S:
-        return _check("clock", "warn", f"שעון המערכת {side} בכ־{abs(skew):.0f} שניות. זה עדיין עובד, אבל כדאי להפעיל סנכרון זמן (NTP).")
+        return _check("clock", "warn", f"שעון המערכת {side} {counted(f'{abs(skew):.0f}', 'שניות', 'בכ־')}. זה עדיין עובד, אבל כדאי להפעיל סנכרון זמן (NTP).")
     return _check("clock", "ok", "שעון המערכת תואם לשעון של Google.")
 
 
@@ -273,7 +274,7 @@ def _remote_checks(http: httpx.Client, checks: list[dict[str, Any]], client_id: 
         if err == "invalid_grant":
             age = _connected_age_days(updated)
             if age is not None and age >= TESTING_DAYS - 0.5:
-                msg = (f"Google ביטל את החיבור. הוא נוצר לפני כ־{age:.0f} ימים, וזה בדיוק מה שקורה כשמסך ההסכמה במצב Testing: "
+                msg = (f"Google ביטל את החיבור. הוא נוצר לפני {counted(f'{age:.0f}', 'ימים', 'כ־')}, וזה בדיוק מה שקורה כשמסך ההסכמה במצב Testing: "
                        "Google מבטל את החיבור אחרי 7 ימים.")
                 fix = FIX_PUBLISH + " אחר כך 'חיבור חשבון Google' מחדש."
             else:

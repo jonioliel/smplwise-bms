@@ -10,13 +10,14 @@
  */
 import { tn, type TicketLang } from './naming';
 import { ticketsLang } from '../i18n/nav-labels';
+import { fill } from '../i18n/core';
 
 type CatalogueLang = 'he' | 'en';
 export type TextVars = Record<string, string | number>;
 
 /** Fill the `{var}`s of a text; a name that `vars` does not carry stays as written. */
 export function fillVars(text: string, vars?: TextVars): string {
-  return vars ? text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : text;
+  return fill(text, vars);
 }
 
 /** A raw template as the screens show it: the module's names rendered in `lang` (D33), then the `{var}`s - in that order, so a typed

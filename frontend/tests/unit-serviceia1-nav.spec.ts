@@ -115,8 +115,9 @@ test('the structure: four sections, every old page in exactly one section, hrefs
   const pages = ticketsAllPages();
   // SERVICEIA2-295: the three scope tabs are the list page's scope segment; every other page is as it was
   // release/2150: the two pages built for the sections (CR-MAINT215 maintenance, CR-INSIGHT215 building report) are the only additions
-  const ADDED = ['#/tickets/maintenance/ledger', '#/tickets/reports/building'];
-  expect(pages.filter((p) => ADDED.includes(p.href ?? '')).map((p) => [ticketsSectionOfPage(p.id), p.href])).toEqual([['maintenance', ADDED[0]], ['reports', ADDED[1]]]);
+  // REPORTS-ACCESS-2660: and the recording certificates (tests/unit-reports-access-2660.spec.ts)
+  const ADDED = ['#/tickets/maintenance/ledger', '#/tickets/reports/building', '#/tickets/recordings'];
+  expect(pages.filter((p) => ADDED.includes(p.href ?? '')).map((p) => [ticketsSectionOfPage(p.id), p.href])).toEqual([['maintenance', ADDED[0]], ['reports', ADDED[1]], ['reports', ADDED[2]]]);
   expect(pages.filter((p) => !ADDED.includes(p.href ?? '')).flatMap((p) => (p.id === 'list' ? Object.values(TICKETS_SCOPE_HREFS) : [p.href])).sort()).toEqual(OLD_TABS.map((t) => t.href).sort()); // nothing lost, no href renamed
   expect(ids(TICKETS_REQUESTS_PAGES)).toEqual(['list', 'board']);
   expect(new Set(ids(pages)).size).toBe(pages.length);

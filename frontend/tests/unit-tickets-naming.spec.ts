@@ -123,8 +123,10 @@ test('the module switch: the area is hidden until the session says it is on; the
   expect(ids()).not.toContain('tickets');
   expect(visibleTabs(AREA_TABS.system, true, ALL).some((t) => t.href === TICKETS_SETTINGS_HREF)).toBe(true);
   // permissions still decide: no ticket permission -> no area even when on; "הכול" needs tickets.all_departments
+  // (REPORTS-ACCESS-2660: nor the building reports' - their reader has the certificates page here, unit-reports-access-2660.spec.ts)
   applyTicketsHidden({ 'tickets.enabled': 'true' });
-  expect(visibleAreas(true, (p) => !p.startsWith('tickets.')).map((a) => a.id)).not.toContain('tickets');
+  expect(visibleAreas(true, (p) => !p.startsWith('tickets.') && p !== 'reports.building').map((a) => a.id)).not.toContain('tickets');
+  expect(visibleAreas(true, (p) => !p.startsWith('tickets.')).map((a) => a.id)).toContain('tickets');
   expect(visibleTabs(AREA_TABS.tickets, true, (p) => p === 'tickets.view').map((t) => t.id)).toEqual(['requests']);
   expect(visibleTabs(TICKETS_REQUESTS_PAGES, true, (p) => p === 'tickets.view').map((t) => t.id)).toEqual(['list']);
   expect(visibleTabs(TICKETS_REQUESTS_PAGES, true, (p) => p === 'tickets.create').map((t) => t.id)).toEqual(['list']);

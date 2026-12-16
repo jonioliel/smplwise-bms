@@ -31,6 +31,7 @@ import logging
 import sqlite3
 from typing import Any, Callable
 
+from ..count_form import fmt
 from ..audit import audit
 from ..config import Settings
 from ..db import get_setting, set_setting
@@ -46,6 +47,7 @@ UTC = dt.timezone.utc
 
 PERMISSION = "reports.handover"      # produce the PDF and read the summary (site_admin, system_admin)
 CONFIGURE = "system.configure"       # change the settings and edit the equipment register
+PDF_ACTION = "reports.handover.pdf"  # the audit action of a PDF that was handed out (`last_report` reads it back)
 COPIES = ("installer", "customer")
 SNAP_SCHEME = "handover-snap:"       # the only picture references the HTML carries; the render child resolves them from the job
 SNAP_MAX = (640, 360)                # a snapshot is re-encoded to at most this size (JPEG) before it reaches the render child
@@ -59,7 +61,7 @@ register("handover", {
     "pdf_too_large": ("דוח המסירה גדול מדי. אפשר לכבות את התמונות בהגדרות ולנסות שוב.",
                       "The handover report is too large. Turn the pictures off in the settings and try again."),
     "health.label": ("אחריות ציוד", "Equipment warranty"),
-    "health.detail": ("{n} פריטים שהאחריות שלהם מסתיימת ב-{days} הימים הקרובים. הראשון: {first} ({date}).",
+    "health.detail": ("{n} פריטים עם אחריות שמסתיימת ב-{days} הימים הקרובים. הראשון: {first} ({date}).",
                       "{n} items whose warranty ends in the next {days} days. First: {first} ({date})."),
     "register.unknown_device": ("הפריט לא נמצא ברשימת הציוד.", "The item is not in the equipment list."),
     "register.invalid": ("ערך לא תקין בפנקס הציוד.", "An equipment register value is not valid."),
@@ -419,6 +421,16 @@ def camera_counts(conn: sqlite3.Connection) -> dict[str, int]:
             "unknown": sum(1 for c in live if c["status"] not in ("online", "offline")), "disabled": len(cams) - len(live)}
 
 
+def last_report(conn: sqlite3.Connection) -> dict[str, str] | None:
+    """REPORTS-ACCESS-2660: the last PDF that was handed out - when, which copy, which language - from its audit row (nothing new is
+    stored; `audit.retention_days` bounds it, so None means "none on record", not "never"). Never who made it."""
+    r = conn.execute("SELECT at, resource_id, details_json FROM audit_log WHERE action = ? AND decision = 'allowed' ORDER BY at DESC, id DESC LIMIT 1",
+                     (PDF_ACTION,)).fetchone()
+    if r is None or r["resource_id"] not in COPIES:
+        return None
+    return {"at": str(r["at"]), "copy": str(r["resource_id"]), "lang": "en" if _json(r["details_json"]).get("lang") == "en" else "he"}
+
+
 def picture_cameras(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     """The enabled cameras whose picture the PDF may carry, in the report's order (id, status), at most MAX_CAMERAS."""
     return conn.execute("SELECT id, status FROM cameras WHERE enabled = 1 ORDER BY sort_order, channel LIMIT ?", (MAX_CAMERAS,)).fetchall()
@@ -557,9 +569,9 @@ def retention_text(r: dict[str, Any] | None, lang: str) -> str:
         return L["no_retention"]
     parts = []
     if r.get("measured_days") is not None:
-        parts.append(L["measured"].format(d=f'{r["measured_days"]:g}'))
+        parts.append(fmt(L["measured"], d=f'{r["measured_days"]:g}'))
     if r.get("configured_days") is not None:
-        parts.append(L["configured"].format(d=r["configured_days"]))
+        parts.append(fmt(L["configured"], d=r["configured_days"]))
     if r.get("modes"):
         parts.append(" / ".join(L.get(f"mode_{m}", m) for m in r["modes"]))
     return " · ".join(parts) or L["no_retention"]
@@ -586,7 +598,7 @@ def picture_note(c: dict[str, Any], lang: str) -> str:
     if state == "not_permitted":
         return L["picture_denied"]
     if state in ("fresh", "stored"):
-        return L["picture_age"].format(m=max(0, int(snap.get("age_s") or 0) // 60))
+        return fmt(L["picture_age"], m=max(0, int(snap.get("age_s") or 0) // 60))
     return L["no_picture"]
 
 
@@ -720,7 +732,7 @@ def _issue_html(i: dict[str, Any], lang: str) -> str:
         detail = detail.replace(subject, _name(i["subject"]), 1)
     if not i["names"]:
         return detail
-    more = E(LABELS[lang]["and_more"].format(n=i["more"])) if i["more"] else ""
+    more = E(fmt(LABELS[lang]["and_more"], n=i["more"])) if i["more"] else ""
     if any(n["note"] for n in i["names"]):
         lines = [f'{_name(label_of(n))}: {E(n["note"])}' for n in i["names"]] + ([more] if more else [])
         return detail + '<div class="names">' + "".join(f"<div>{x}</div>" for x in lines) + "</div>"
@@ -749,7 +761,7 @@ def html_of(model: dict[str, Any]) -> str:
                  + "".join(f"<div><span>{E(a)}</span><b>{E(str(b))}</b></div>" for a, b in kpis) + "</div></section>")
     advice = L["advice_met" if ready["advice_met"] else "advice_not_met"].format(advice=ready["advice_score"])
     parts.append(f'<section data-section="readiness"><h2>{E(L["readiness"])}</h2><p><b>{E(L["score"])}: <span class="n">{ready["score"]}</span> '
-                 f'{E(L["of100"])}</b> · {E(ready["level_text"])}</p><p class="sub">{E(advice)} {E(L["readiness_how"].format(n=ready["applicable"]))}</p>'
+                 f'{E(L["of100"])}</b> · {E(ready["level_text"])}</p><p class="sub">{E(advice)} {E(fmt(L["readiness_how"], n=ready["applicable"]))}</p>'
                  + _table([L["check"], L["status"], L["details"]],
                           [[E(x["title"]), _status(x["status"], lang), E(x["summary"])] for x in ready["checks"]], L["none"])
                  + "</section>")
@@ -759,7 +771,7 @@ def html_of(model: dict[str, Any]) -> str:
             for r in model["recorders"]]
     parts.append(f'<section data-section="recorders"><h2>{E(L["recorders"])}</h2>{_table(head, rows, L["none"])}</section>')
     cams = "".join(_camera_html(c, model) for c in model["cameras"]) or f'<p class="sub">{E(L["no_cameras"])}</p>'
-    note = f'<p class="sub">{E(L["disabled_note"].format(n=k["disabled"]))}</p>' if k.get("disabled") else ""
+    note = f'<p class="sub">{E(fmt(L["disabled_note"], n=k["disabled"]))}</p>' if k.get("disabled") else ""
     parts.append(f'<section data-section="cameras"><h2>{E(L["cameras"])}</h2>{cams}{note}</section>')
     if model["stations"]:
         parts.append(f'<section data-section="stations"><h2>{E(L["stations"])}</h2>'
@@ -773,7 +785,7 @@ def html_of(model: dict[str, Any]) -> str:
         parts.append(f'<section data-section="register"><h2>{E(L["register"])}</h2>{_table(head, rows, L["register_empty"])}</section>')
     if model["options"]["issues"]:
         rows = [[E(i["title"]), _issue_html(i, lang), _n(local_time(i["since"], model)) if i.get("since") else ""] for i in model["issues"]]
-        left_out = [L["more_issues"].format(n=model["issues_hidden"])] if model["issues_hidden"] else []
+        left_out = [fmt(L["more_issues"], n=model["issues_hidden"])] if model["issues_hidden"] else []
         parts.append(f'<section data-section="issues"><h2>{E(L["issues"])}</h2>{_table([L["issues"], L["details"], L["since"]], rows, L["no_issues"])}'
                      + "".join(f'<p class="sub">{E(x)}</p>' for x in (*left_out, L["personal_note"])) + "</section>")
     sig = "".join(f'<div><b>{E(L[who_])}</b><p>{E(L["sign_name"])}: {E(site.get(who_) or "")}</p><p>{E(L["signature"])}</p><p>{E(L["date"])}</p></div>'

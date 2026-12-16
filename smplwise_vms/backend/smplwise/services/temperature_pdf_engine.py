@@ -9,6 +9,7 @@ import os
 from typing import Any
 
 from .bill_pdf_engine import FONT_DIR, MAX_PAGES, MAX_PDF_BYTES, RenderRefused, child_main, render_html_weasyprint, run_report_job
+from .pdf_shaping import HEBREW
 
 
 render_weasyprint = render_html_weasyprint  # CR-PDF-CHILD: the shared WeasyPrint step, under the name this module always had
@@ -34,7 +35,7 @@ def render_fpdf2(model: dict[str, Any], max_pages: int = MAX_PAGES) -> bytes:
     pdf.set_auto_page_break(True, margin=18)
     align = "R" if rtl else "L"
     if rtl:
-        pdf.set_text_shaping(use_shaping_engine=True, direction="rtl", script="hebr", language="heb")
+        pdf.set_text_shaping(**HEBREW)
 
     def line(text: str, size: float = 10) -> None:
         pdf.set_font("HeeboHe" if rtl else "HeeboLa", size=size)

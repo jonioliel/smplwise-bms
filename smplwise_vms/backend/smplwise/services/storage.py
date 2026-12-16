@@ -12,6 +12,7 @@ from typing import Any
 
 import logging
 
+from ..count_form import counted
 from ..config import Settings
 from ..db import unlocked
 from ..sysnote import note
@@ -63,7 +64,7 @@ def schedule_summary(t: nvr.TrackSchedule | None) -> str:
     elif days >= set(DAYS):
         coverage = "כל השבוע, לפי שעות"
     else:
-        coverage = f"{len(days)} ימים בשבוע"
+        coverage = f"{counted(len(days), 'ימים')} בשבוע"
     return f"{modes} · {coverage}"
 
 
@@ -224,7 +225,7 @@ def build(settings: Settings, tz_name: str, cams: list[dict[str, Any]], now: dt.
     if total_kbps and cap:
         bytes_per_day = total_kbps * 1000 / 8 * 86400
         r["estimated_days"] = round(cap * 1024 * 1024 / bytes_per_day, 1)
-        r["estimated_reason"] = f"אומדן: קיבולת כוללת חלקי קצב הסיביות המוגדר של {recording_cams} מצלמות בהקלטה רציפה מלאה ({total_kbps} kbps). הקלטה לפי תנועה כותבת פחות, ולכן בפועל נשמר יותר"
+        r["estimated_reason"] = f"אומדן: קיבולת כוללת חלקי קצב הסיביות המוגדר של {counted(recording_cams, 'מצלמות')} בהקלטה רציפה מלאה ({total_kbps} kbps). הקלטה לפי תנועה כותבת פחות, ולכן בפועל נשמר יותר"
     else:
         r["estimated_reason"] = "אין אומדן: חסר קצב סיביות ב־tracks או שאין קיבולת"
     return out

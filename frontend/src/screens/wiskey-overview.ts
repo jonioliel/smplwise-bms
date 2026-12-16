@@ -49,6 +49,7 @@ import { doorFailure, doorSuccess, type DoorOutcome } from '../api/door-result';
 // STATION-CAPS-2600: a door is offered only when the station reports its relay (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
 import { canCall, canDoor, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
+import { counted } from '../i18n/core';
 
 /** WisKey's door filter (wiskey-v4-overview.ts `WiskeyDoorFilter`). */
 type DoorFilter = 'all' | 'online' | 'attention';
@@ -618,7 +619,7 @@ export class WiskeyOverview extends LitElement {
             <div class="filters" role="group" aria-label=${t('wk4_door_filter')}>
               ${(['all', 'online', 'attention'] as const).map((f) => html`<sw-chip data-wiskey-filter=${f} ?selected=${this.filter === f} aria-pressed=${this.filter === f} @click=${() => { this.filter = f; this.page = 0; }}>${t('wk4_filter_' + f)}</sw-chip>`)}
             </div>
-            <span class="count" data-wiskey-count>${matches.length} ${t('devices')}</span>
+            <span class="count" data-wiskey-count>${counted(matches.length, t('devices'))}</span>
           </div>
           ${matches.length
             ? html`<div class="grid">${repeat(visible, (s) => s.id, (s) => this.renderDoor(s, zone))}</div>`

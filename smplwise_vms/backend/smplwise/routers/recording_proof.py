@@ -7,6 +7,8 @@ required days.
 - GET  /recording-proof/settings            the switch, required days, gap threshold, check hour, excluded cameras, per-camera targets
 - PUT  /recording-proof/settings            change them (system.configure, audited)
 - GET  /recording-proof/month?month=        the month of the certificate (reports.building, installation)
+  REPORTS-SCOPE-2660: a camera that a deny takes away from the reader (on the camera, its floor, building or site) is left out of the
+  newest night (also after "check again") and of the month, every count over the cameras shown, `hidden` saying how many
   (the signed monthly certificate, also at GET /recording-proof/certificate.pdf: routers/recording_certificate.py, RECORDING-CERT-2650)
 
 Recipients and channels of the alert are the notification policy of `recording.proof` (PUT /notify/policies/recording.proof). Names,
@@ -24,6 +26,7 @@ from ..db import database_of, unlocked
 from ..errors import ApiError, field_error
 from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import recording_proof as rp
+from ..services.access import denied_cameras
 from ._common import rid as _rid
 from ..wire import recording_proof as W
 from ..wire import wire
@@ -41,7 +44,8 @@ def _answer(conn: sqlite3.Connection, principal: Principal) -> dict[str, Any]:
     manage, reports = _rights(conn, principal)
     if not (manage or reports):
         require(conn, principal, REPORTS, INSTALLATION)  # the uniform 403 (audited)
-    return {**rp.view(conn), "can_manage": manage, "can_certificate": reports}
+    # REPORTS-SCOPE-2660: a deny of either right that opens this answer takes its cameras out of it (services/access.denied_cameras)
+    return {**rp.view(conn, hidden=denied_cameras(conn, principal, MANAGE, REPORTS)), "can_manage": manage, "can_certificate": reports}
 
 
 @router.get("/recording-proof", **wire(W.RecordingProofResults))
@@ -90,7 +94,7 @@ def put_settings(request: Request, body: dict[str, Any] = Body(...), principal: 
 def _month(conn: sqlite3.Connection, principal: Principal, month: str | None) -> dict[str, Any]:
     require(conn, principal, REPORTS, INSTALLATION)
     try:
-        return rp.month_summary(conn, month)
+        return rp.month_summary(conn, month, hidden=denied_cameras(conn, principal, REPORTS))  # REPORTS-SCOPE-2660
     except rp.MonthError:
         raise field_error("ערך לא תקין.", ["month"], legacy={"field": "month"}) from None
 

@@ -22,7 +22,8 @@ import { OWN_MODES, QUALITY_MODES, QUALITY_MODE_HINT, QUALITY_MODE_LABEL, modeFr
 import { RUNG_HE } from '../map/quality-ladder';
 import { saveOwnMode } from '../api/plan-quality';
 import { WALL_PHONE_BAR_HINT, WALL_PHONE_BAR_LABEL, WALL_PHONE_BAR_OPTIONS, wallPhoneBarMode, type WallPhoneBarMode } from './wall-phone-bar';
-import { wallFillScreen } from './wall-paging';
+import { KIOSK_ROTATE_STEPS_S, kioskRotateS, pageLiveCap, rotationFits, shortestRotateS, wallFillScreen } from './wall-paging';
+import { effectiveLiveCap } from '../api/live-budget';
 import { DENSITY_STEPS, eventMarkMinutes, flagSetting, wallModeOf, type WallMode } from './wall-layout';
 import { SystemDiagnostics } from './system-diagnostics';
 
@@ -156,9 +157,9 @@ function renderMedia(h: SystemDiagnostics) {
         <sw-field class="ctl"><select data-set-kiosk-layout ?disabled=${!api || !h.canEdit} @change=${(e: Event) => { const [c, r] = (e.target as HTMLSelectElement).value.split('x').map(Number); h.set('ui.kiosk_cols', c); h.set('ui.kiosk_rows', r); }}>
           ${[[2, 2], [3, 2], [3, 3], [4, 3], [4, 4], [5, 4], [6, 4], [6, 5], [7, 5], [8, 5], [8, 6]].map(([c, r]) => html`<option value=${`${c}x${r}`} ?selected=${Number(h.value('ui.kiosk_cols') ?? 3) === c && Number(h.value('ui.kiosk_rows') ?? 2) === r}>${tr('{c}×{r} · {v} מצלמות', { c, r, v: c * r })}</option>`)}
         </select></sw-field></div>
-      <div class="row" data-set-kiosk-rotate-row><span class="lbl">${tr('החלפת עמוד אוטומטית בקיוסק')}<span class="muted">${tr('כמה שניות כל עמוד מוצג לפני הבא, כשקישור הקיוסק לא קובע זאת. מומלץ: 20 למסך שאיש אינו מפעיל, בלי החלפה לעמדה מאוישת')}</span></span>
+      <div class="row" data-set-kiosk-rotate-row><span class="lbl">${tr('החלפת עמוד אוטומטית בקיוסק')}<span class="muted">${tr('כמה שניות כל עמוד מוצג לפני הבא, כשקישור הקיוסק לא קובע זאת. מומלץ: 20 למסך שאיש אינו מפעיל, בלי החלפה לעמדה מאוישת')}</span>${kioskRotateHint(h)}</span>
         <sw-field class="ctl"><select data-set-kiosk-rotate ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set('ui.kiosk_rotate_s', Number((e.target as HTMLSelectElement).value))}>
-          ${[0, 15, 20, 30, 45, 60, 120].map((n) => html`<option value=${n} ?selected=${Number(h.value('ui.kiosk_rotate_s') ?? 0) === n}>${n === 0 ? tr('בלי החלפה') : n === 20 ? tr('{n} שניות (מומלץ למסך לא מאויש)', { n }) : tr('{n} שניות', { n })}</option>`)}
+          ${[0, ...KIOSK_ROTATE_STEPS_S].map((n) => html`<option value=${n} ?selected=${Number(h.value('ui.kiosk_rotate_s') ?? 0) === n}>${n === 0 ? tr('בלי החלפה') : n === 20 ? tr('{n} שניות (מומלץ למסך לא מאויש)', { n }) : tr('{n} שניות', { n })}</option>`)}
         </select></sw-field></div>
       <div class="row" data-set-wall-phone-bar-row><span class="lbl">${WALL_PHONE_BAR_LABEL}<span class="muted">${WALL_PHONE_BAR_HINT}</span></span>
         <sw-field class="ctl"><select data-set-wall-phone-bar ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set('ui.wall_phone_bar', wallPhoneBarMode((e.target as HTMLSelectElement).value))}>
@@ -288,7 +289,7 @@ function renderMedia(h: SystemDiagnostics) {
       <div class="row"><span class="lbl">${tr('שמירת אודיט (ימים)')}<span class="muted">${tr('מי עשה מה ומתי — כתיבות ל־NVR, שינויי הרשאות, ייצוא; שורות ישנות יותר נמחקות')}</span></span><sw-field class="ctl"><input type="number" min="30" max="3650" data-ltr data-set-audit-retention ?disabled=${!api || !h.canEdit} .value=${String(h.value('audit.retention_days') ?? 365)} @change=${(e: Event) => h.set('audit.retention_days', Number((e.target as HTMLInputElement).value))} /></sw-field></div>
       ${NVR ? nothing : html`<div class="row"><span class="lbl">${tr('גודל מרבי לחבילת ראיות (MB)')}<span class="muted">${tr('אימות וייבוא של חבילה מהתקנה אחרת; הקובץ נכתב לקובץ זמני ונמחק')}</span></span><sw-field class="ctl"><input type="number" min="16" max="4096" data-ltr data-set-import-max ?disabled=${!api || !h.canEdit} .value=${String(h.value('cases.import_max_mb') ?? 512)} @change=${(e: Event) => h.set('cases.import_max_mb', Number((e.target as HTMLInputElement).value))} /></sw-field></div>`}
       <div class="row"><span class="lbl">${tr('אזור זמן של האתר וה־NVR')}<span class="muted">${tr('IANA · חיפוש והקלטות מתורגמים לשעון הקיר של ה־NVR לפי הכלל הזה (כולל שעון קיץ)')}</span></span><sw-field class="ctl"><input type="text" data-ltr ?disabled=${!api || !h.canEdit} .value=${String(h.value('time.zone') ?? 'Asia/Jerusalem')} @change=${(e: Event) => h.set('time.zone', (e.target as HTMLInputElement).value.trim())} /></sw-field></div>
-      <div class="row" data-set-fast-network-row><span class="lbl">${tr('שרת: רכיב תקשורת מהיר')}<span class="muted">${tr('רכיבי התקשורת המהירים (uvloop ו־httptools) במקום הרגילים. כבוי (ברירת המחדל) יציב יותר. השינוי חל אחרי הפעלה מחדש של התוסף')}</span></span>
+      <div class="row" data-set-fast-network-row><span class="lbl">${tr('שרת: רכיב תקשורת מהיר')}<span class="muted">${tr('לולאת האירועים המהירה (uvloop) במקום הרגילה. מנתח ה־HTTP נשאר תמיד הרגיל. כבוי (ברירת המחדל) יציב יותר. השינוי חל אחרי הפעלה מחדש של התוסף')}</span></span>
         <sw-field class="ctl"><select data-set-fast-network ?disabled=${!api || !h.canEdit} @change=${(e: Event) => h.set('server.fast_network', (e.target as HTMLSelectElement).value)}>
           <option value="false" ?selected=${String(h.value('server.fast_network') ?? 'false') !== 'true'}>${tr('כבוי')}</option><option value="true" ?selected=${String(h.value('server.fast_network') ?? 'false') === 'true'}>${tr('פעיל')}</option>
         </select></sw-field></div>
@@ -315,7 +316,7 @@ function renderMedia(h: SystemDiagnostics) {
         ? html`<div class="muted">${api ? tr('נדרשת הרשאת מנהל מערכת.') : tr('נתוני הדגמה.')}</div>`
         : html`<div class="row"><span class="lbl">${tr('שרת')}<span class="muted">${h.go2rtc ? tr('גרסה {v}', { v: String((h.go2rtc as { version?: string }).version ?? '?') }) : tr('לא נבדק')}</span></span><span class="end"><sw-button size="sm" icon="refresh" ?disabled=${h.busy} @click=${() => h.loadMedia()}>${tr('בדיקה')}</sw-button><sw-button size="sm" variant="primary" icon="link" ?disabled=${h.busy} @click=${() => sync(h)}>${tr('סנכרון זרמים')}</sw-button><sw-button size="sm" icon="refresh" data-sync-force ?disabled=${h.busy} title=${tr('כותב מחדש כל זרם בשרת הווידאו, גם אם נראה שלא השתנה. לשימוש אחרי שחזור או החלפה של שרת הווידאו')} @click=${() => sync(h, true)}>${tr('כתיבה מחדש של כל הזרמים')}</sw-button></span></div>
             ${h.streams === null ? nothing : h.streams.length ? h.streams.map((st) => { const l = streamStateLabel(st); return html`<div class="stream" data-stream-state=${l.state}><span>${st.name}</span><span>${l.text}</span></div>`; }) : html`<div class="muted">${tr('אין עדיין זרמים של המוצר — לחץ "סנכרון זרמים".')}</div>`}
-            ${h.streams !== null ? html`<div class="muted" style="margin-block-start:6px">${tr('{foreign} זרמים זרים (אינטרקום, מצלמות אחרות) קיימים בשרת ולא נגענו בהם.', { foreign: h.foreign })}</div>` : nothing}`}
+            ${h.streams !== null ? html`<div class="muted" style="margin-block-start:6px">${tr('בשרת יש {foreign} זרמים זרים (אינטרקום, מצלמות אחרות); לא נגענו בשום זרם זר.', { foreign: h.foreign })}</div>` : nothing}`}
     </sw-card>
     ${api && h.canEdit
       ? html`<sw-card heading=${tr('זרמים חיים כרגע')} subheading=${tr('sessions דרך ה־relay של ה־Add-on')}>
@@ -355,6 +356,16 @@ async function saveOwnQuality(h: SystemDiagnostics, value: string) {
   if (value !== '' && mode === null) return;
   h.ownQuality = mode;
   await saveOwnMode(mode);
+}
+
+/** WALL-FOLLOWUPS-2660, advisory only (never blocks the save): the kiosk's default page holds more live streams than its rotation time can
+ * start, show and weigh. The live streams are what the kiosk would hold on this network: its layout within the live budget. */
+function kioskRotateHint(h: SystemDiagnostics) {
+  const s = kioskRotateS(null, h.value('ui.kiosk_rotate_s'));
+  const page = Number(h.value('ui.kiosk_cols') ?? 3) * Number(h.value('ui.kiosk_rows') ?? 2);
+  const tiles = Math.min(page, pageLiveCap(effectiveLiveCap(Number(h.value('media.max_live_sessions') ?? 16), null), h.value('media.wall_live_per_page'), page, h.value('media.wall_stills_above')));
+  if (!s || rotationFits(tiles, s)) return nothing;
+  return html`<span class="muted" role="status" data-kiosk-rotate-hint style="color:var(--sw-warning-text)">${tr('{s} שניות הן מעט מדי לעמוד של {tiles} זרמים חיים: הם עולים בזה אחר זה, והעמוד עלול להתחלף לפני שכל התמונות הופיעו ולפני שנבדק אם המכשיר עומד בהן. הזמן הקצר ביותר שמתאים: {fit} שניות', { s, tiles, fit: shortestRotateS(tiles) })}</span>`;
 }
 
 /** Advisory only (never blocks the save): more playback sessions than half of the recorder's channels. Unknown capacity = no warning. */

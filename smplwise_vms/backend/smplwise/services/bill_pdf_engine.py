@@ -15,9 +15,11 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
+from ..count_form import counted
 from .bill_pdf_html import (ASSET_SCHEME, BRAND_FILE, BRAND_URL, FONT_FILES, LOGO_URL, STATE_MARKS, build_html, chart_series, dmy, kwh, moment,
                             money, price, reading)
 from .bill_pdf_model import BillSnapshot
+from .pdf_shaping import HEBREW
 from ..sysnote import note
 
 ASSET_DIR = Path(__file__).resolve().parent.parent / "assets" / "bill"
@@ -106,7 +108,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
             self.set_text_shaping(False)
             self.cell(0, 6, f"{self.page_no()} / {{nb}}", align="C")
             self.set_x(self.l_margin)
-            self.set_text_shaping(use_shaping_engine=True, direction="rtl", script="hebr", language="heb")
+            self.set_text_shaping(**HEBREW)
             self.set_font("HeeboHe", size=8)
             self.cell(0, 6, "הופק ב-SmplWise Arx", align="R")
 
@@ -115,7 +117,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
                 with self.local_context(fill_opacity=0.10):
                     self.set_font("HeeboHe", "", 110)
                     self.set_text_color(39, 103, 237 if s.mark != "void" else 200)
-                    self.set_text_shaping(use_shaping_engine=True, direction="rtl", script="hebr", language="heb")
+                    self.set_text_shaping(**HEBREW)
                     with self.rotation(24, x=105, y=150):
                         self.text(40, 150, mark)
                 self.set_text_color(29, 36, 51)
@@ -125,8 +127,8 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     pdf.set_title(f"{s.title} {s.number or 'טיוטה'}")
     pdf.add_font("HeeboHe", fname=he_regular)
     pdf.add_font("HeeboLa", fname=la_regular)
-    # 2.0.2: Cyrillic and Arabic names fall through to the Noto subsets (glyph-level fallback; the Arabic letters are drawn
-    # with the Hebrew shaping settings of the line, so they come out in isolated forms here - WeasyPrint shapes them properly)
+    # 2.0.2: Cyrillic and Arabic names fall through to the Noto subsets (glyph-level fallback; each run is
+    # shaped as its own script, so the Arabic letters are joined - services/pdf_shaping.py)
     pdf.add_font("NotoCy", fname=str(FONT_DIR / "NotoSans-cy-400.ttf"))
     pdf.add_font("NotoAr", fname=str(FONT_DIR / "NotoSansArabic-ar-400.ttf"))
     pdf.set_fallback_fonts(["HeeboLa", "NotoCy", "NotoAr"])
@@ -135,7 +137,6 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
     pdf.set_auto_page_break(True, margin=20)
     pdf.add_page()
     pdf.set_text_color(29, 36, 51)
-    rtl = dict(use_shaping_engine=True, direction="rtl", script="hebr", language="heb")
     page_w = 210 - 28
     right = 210 - 14
 
@@ -148,7 +149,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
 
     def write(text: str, size: float = 10, bold: bool = False, align: str = "R", w: float = 0, h: float = 5.2) -> None:
         setf(size, bold)
-        pdf.set_text_shaping(**rtl)
+        pdf.set_text_shaping(**HEBREW)
         pdf.set_x(pdf.l_margin)
         pdf.multi_cell(w or page_w, h, text, align=align, new_x="LMARGIN", new_y="NEXT")
 
@@ -162,7 +163,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
             lines = 1
             for i, text in enumerate(cells):
                 setf(8.5, bold)
-                pdf.set_text_shaping(**rtl) if i < numeric_from or bold else pdf.set_text_shaping(False)
+                pdf.set_text_shaping(**HEBREW) if i < numeric_from or bold else pdf.set_text_shaping(False)
                 lines = max(lines, len(pdf.multi_cell(widths[i], 4.6, text, dry_run=True, output="LINES")))
             h = lines * 4.6 + 1.6
             if pdf.get_y() + h > pdf.page_break_trigger:
@@ -176,7 +177,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
                 pdf.set_xy(x, y + 0.8)
                 numeric = i >= numeric_from and not bold and not any("\u0590" <= ch <= "\u05ff" for ch in text)
                 setf(8.5, bold)
-                pdf.set_text_shaping(False) if numeric else pdf.set_text_shaping(**rtl)
+                pdf.set_text_shaping(False) if numeric else pdf.set_text_shaping(**HEBREW)
                 pdf.multi_cell(widths[i], 4.6, text, align="L" if numeric else "R", new_x="RIGHT", new_y="TOP")
             pdf.set_xy(14, y + h)
             pdf.text_mode = "FILL"
@@ -205,7 +206,7 @@ def render_fpdf2(s: BillSnapshot, logo_png: bytes | None, max_pages: int = MAX_P
               f"חשבון: {cust.account_name}" if cust.account_name else ""):
         if t:
             write(t)
-    write(f"תקופת החיוב: {dmy(s.period_start)} - {dmy(s.period_end)} ({s.days} ימים)", 10, True)
+    write(f"תקופת החיוב: {dmy(s.period_start)} - {dmy(s.period_end)} ({counted(s.days, 'ימים')})", 10, True)
     if s.tariff_name:
         write(f"תעריף: {s.tariff_name}")
     if s.due_date:

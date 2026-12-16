@@ -142,12 +142,12 @@ test('age, SLA and stuck texts', () => {
   expect(spanText(40 * 60_000)).toBe('40 דק׳');
   expect(spanText(3 * H)).toBe('3 ש׳');
   expect(spanText(30 * H)).toBe('יום');
-  expect(spanText(-50 * H)).toBe('2 ימים');
-  expect(ageText({ created_at: '2026-10-11T10:00:00Z', closed_at: null }, NOW)).toBe('2 ימים');
+  expect(spanText(-50 * H)).toBe('יומיים');
+  expect(ageText({ created_at: '2026-10-11T10:00:00Z', closed_at: null }, NOW)).toBe('יומיים');
   expect(ageText({ created_at: '2026-10-13T07:00:00Z', closed_at: '2026-10-13T09:00:00Z' }, NOW), 'a closed ticket stops ageing').toBe('2 ש׳');
   expect(slaText({ kind: 'ack', due_at: '2026-10-13T13:00:00Z', overdue: false }, NOW)).toEqual({ text: 'בעוד 3 ש׳', tone: '' });
   expect(slaText({ kind: 'ack', due_at: '2026-10-13T10:30:00Z', overdue: false }, NOW)).toEqual({ text: 'בעוד 30 דק׳', tone: 'warn' });
-  expect(slaText({ kind: 'resolve', due_at: '2026-10-11T10:00:00Z', overdue: true }, NOW)).toEqual({ text: 'חריגה 2 ימים', tone: 'bad' });
+  expect(slaText({ kind: 'resolve', due_at: '2026-10-11T10:00:00Z', overdue: true }, NOW)).toEqual({ text: 'חריגה יומיים', tone: 'bad' });
   expect(slaText(null, NOW)).toEqual({ text: '', tone: '' });
   expect(stuckText({ kind: 'stuck', level: 1, since: '2026-10-13T06:00:00Z', reminders: 1 }, NOW)).toBe('אין עדכון · 4 ש׳');
   expect(stuckText({ kind: 'unassigned', level: 2, since: null, reminders: 0 }, NOW)).toBe('ללא מטפל');

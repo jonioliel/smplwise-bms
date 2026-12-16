@@ -4,13 +4,16 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ACTION_STATUS_LABEL } from '../src/api/ha';
+import { answerChanged } from './helpers/one-step-route';
 
 // Plan Studio phase 4 (T087) against the running developer backend in real Chrome: the 3D toggle on the live map, the
 // history map and the event page, selection sync, layers, levels, live states through the dev state route, the lamp
 // action through the existing route (answered in the browser - ruling R-P2-T13-1), coverage stopped by walls, the
 // anchor fields, the building page isometric, the glTF export, embed mode, the WebGL gate, the phone and the frame rate.
 // The spec builds its own site / building / floor on the committed apartment fixture and removes them at the end.
-// Runs only with SW_LIVE=1 SW_CHROME=1 (backend on 8099 behind the preview proxy on 4173).
+// Runs only with SW_LIVE=1 SW_CHROME=1 (backend on 8099 behind the preview proxy on 4173). GATE-REDS-2660: start the backend with
+// GO2RTC_URL set (any address, e.g. http://127.0.0.1:9): the history map needs the playback capability since NN1 (03.10), and that is a
+// configuration fact (a media server is configured), not a reachable one.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** The Khronos glTF validator (npm gltf-validator: pure JS, no native module). Owner form item 66 (round 9). */
 type GltfReport = { issues: { numErrors: number; numWarnings: number; messages: { code: string; message: string; severity: number; pointer?: string }[] }; info?: { extensionsUsed?: string[]; extensionsRequired?: string[] } };
@@ -56,13 +59,10 @@ type Bundle = { anchors: { entity: { fresh: boolean } | null }[]; circuit_states
 export async function connectedHa(page: Page, floorId: string, mutate: (b: Bundle) => void = () => undefined) {
   let client: WebSocketRoute | null = null;
   let connected = true;
-  await page.route(`**/api/v1/floors/${floorId}/map*`, async (r) => {
-    const res = await r.fetch();
-    const body = (await res.json()) as Bundle;
+  await answerChanged<Bundle>(page, `**/api/v1/floors/${floorId}/map*`, api, (body) => {
     for (const a of body.anchors) if (a.entity) a.entity.fresh = true;
     for (const c of Object.values(body.circuit_states)) c.fresh = true;
     mutate(body);
-    await r.fulfill({ response: res, json: body });
   });
   await page.routeWebSocket('**/api/v1/ha/ws', (ws) => {
     client = ws;
@@ -92,6 +92,19 @@ const OBJ = (id: string, item_id: string, position: [number, number], extra: Rec
 
 test.describe.serial('plan studio phase 4 (SW A)', () => {
   test.skip(process.env.SW_LIVE !== '1', 'set SW_LIVE=1 with the backend running');
+  // GATE-REDS-2660: PLAN3D-R28-UI-2433 (11.11, after this spec) opens "every level" of a floor with two or more levels spread apart by
+  // default (map/stack-layout.ts: each level lifted by a gap). This spec proves the description against the stored geometry (a camera
+  // at its mount height, the cone cut by the walls, the level filter), so it pins the levels as built - as evidence-plan3d-polish-2430
+  // does; the spread view has its own specs (pixel-plan3d-r28-ui, the round 28 unit tests).
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('sw.plan3d.stack', 'closed');
+      } catch {
+        /* storage unavailable */
+      }
+    });
+  });
 
   test.beforeAll(async ({ playwright }) => {
     api = await playwright.request.newContext({ baseURL: process.env.SW_BASE_URL || 'http://127.0.0.1:4173/' }); // a throwaway instance behind its own preview (CR-006 runs)
@@ -149,7 +162,10 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     }
   });
 
-  test('live map: the 3D loads on demand, mirrors the layers, the level, the live states and the selection, and toggles a lamp through the existing route', async ({ page }) => {
+  test('live map: the 3D loads on demand, mirrors the layers, the level, the live states and the selection, and toggles a lamp through the existing route', async ({ page }, info) => {
+    // GATE-REDS-2660: the phone's floor map has no layer group and no side list (one scrolling tool row, explore-floor-map.ts phone rules
+    // since 0.1.75 - before this spec); the phone's 3D has its own test below ('phone: the toggle sits in the tool row ...')
+    test.skip(info.project.name === 'mobile', 'the phone map offers no layer group or side list; the phone test below covers its 3D');
     test.setTimeout(150_000);
     const chunkRequests: string[] = [];
     page.on('request', (r) => {
@@ -224,7 +240,39 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     await expect(host.locator('sw-drawer[open] sw-camera-tile')).toBeAttached(); // the existing live tile
     await page.keyboard.press('3'); // back to 2D: the same pin is selected there
     await expect(host.locator('sw-plan-canvas g.marker.selected')).toHaveAttribute('data-id', ids.camAnchor, { timeout: 10000 });
-    await host.locator('sw-plan-canvas').click({ position: { x: 5, y: 5 } }); // an empty corner clears the 2D selection
+    // an empty spot clears the 2D selection. GATE-REDS-2660: the spot is a plan point right of the room, away from every pin, object and
+    // wall of both levels - the canvas' own corner (5, 5) is not on the visible map any more (the hit lands on the page around it). On the
+    // tablet the selected pin's card (a popover at the pin) can stand over that spot, so the first spot down that edge whose topmost
+    // element is the map itself (not a card, a pin or a room) is clicked; the selection and the card must be gone after it.
+    const canvas2d = host.locator('sw-plan-canvas');
+    const box2d = (await canvas2d.boundingBox())!;
+    const vh2d = page.viewportSize()!.height;
+    let empty: { x: number; y: number } | null = null;
+    const covered: string[] = [];
+    for (const q of [[0.95, 0.75], [0.95, 0.9], [0.95, 0.6], [0.95, 0.45], [0.95, 0.3], [0.95, 0.15]] as [number, number][]) {
+      const s = await canvas2d.evaluate((n, p) => (n as unknown as { toScreen: (a: number, b: number) => { x: number; y: number } }).toScreen(p[0], p[1]), q);
+      const at = { x: box2d.x + s.x, y: box2d.y + s.y };
+      const top = await page.evaluate(({ x, y }) => {
+        let e: Element | null = document.elementFromPoint(x, y);
+        while (e?.shadowRoot) {
+          const inner = e.shadowRoot.elementFromPoint(x, y);
+          if (!inner || inner === e) break;
+          e = inner;
+        }
+        const root = e?.getRootNode();
+        const onMap = !!e && root instanceof ShadowRoot && root.host.localName === 'sw-plan-canvas' && !e.closest('g.marker, g.zone');
+        return onMap ? '' : (e?.closest('[class]')?.getAttribute('class') ?? e?.localName ?? 'nothing');
+      }, at);
+      if (top === '' && at.y > 0 && at.y < vh2d) {
+        empty = at;
+        break;
+      }
+      covered.push(`${q.join(',')}: ${top}`);
+    }
+    expect(empty, `an empty spot of the map that nothing stands over (${covered.join('; ')})`).not.toBeNull();
+    await page.mouse.click(empty!.x, empty!.y);
+    await expect(host.locator('sw-plan-canvas g.marker.selected')).toHaveCount(0);
+    await expect(host.locator('sw-popover')).toHaveCount(0);
     await host.locator('[data-sidelist-toggle]').click();
     await host.locator(`[data-side-entity="${ENTITIES.lock}"]`).click(); // the 2D list selects the lock
     await expect(host.locator('sw-plan-canvas g.marker.selected')).toHaveAttribute('data-id', ids.lockAnchor);
@@ -250,7 +298,10 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     expect((await api.post('api/v1/ha/dev/states', { data: { states: [{ entity_id: ENTITIES.lock, state: 'locked' }, { entity_id: ENTITIES.lamp, state: 'off' }] } })).status()).toBe(200);
   });
 
-  test('live map: a card never floats over the 3D, the door bound to the lock selects the lock, a stale screen draws every state unknown, a blocked lamp sends nothing and is selected', async ({ page }) => {
+  test('live map: a card never floats over the 3D, the door bound to the lock selects the lock, a stale screen draws every state unknown, a blocked lamp sends nothing and is selected', async ({ page }, info) => {
+    // GATE-REDS-2660: on a phone a pin's card is always the drawer (explore-floor-map: narrow, since 14.09 - before this spec), never a
+    // popover at the pin, which is what this test starts from; the phone's 3D has its own test below
+    test.skip(info.project.name === 'mobile', "on a phone a pin's card is the drawer, never a popover at the pin; the phone test below covers its 3D");
     test.setTimeout(150_000);
     // the lock open and the lamp on, so the stale screen has something to hide
     expect((await api.post('api/v1/ha/dev/states', { data: { states: [{ entity_id: ENTITIES.lock, state: 'open' }, { entity_id: ENTITIES.lamp, state: 'on' }] } })).status()).toBe(200);
@@ -379,11 +430,8 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     const cam = `sw-plan-canvas g.marker[data-id="${ids.camAnchor}"]`;
     // offline, as the recorder would report it (the bundle is answered here)
     const mapRoute = `**/api/v1/floors/${ids.floor}/map*`;
-    await page.route(mapRoute, async (r) => {
-      const res = await r.fetch();
-      const body = (await res.json()) as { anchors: { camera: { status: string } | null }[] };
+    await answerChanged<{ anchors: { camera: { status: string } | null }[] }>(page, mapRoute, api, (body) => {
       for (const a of body.anchors) if (a.camera) a.camera.status = 'offline';
-      await r.fulfill({ response: res, json: body });
     });
     await page.goto(`/?design=a#/explore/floors/${ids.floor}`);
     await expect(host.locator(`${cam} polygon.fov.off[data-cov-clipped]`)).toHaveCount(1, { timeout: 30000 });
@@ -420,6 +468,10 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
 
   test('history map: the 3D shows the structure and the states of the instant, opens from the camera of ?camera=, and the key 3 toggles', async ({ page }) => {
     test.setTimeout(120_000);
+    // GATE-REDS-2660: the history map is a playback screen (shell/nav-capabilities.ts, NN1 03.10); without a configured media server it
+    // shows the "this area needs a media server" panel instead. See the header: the backend is started with GO2RTC_URL.
+    const me = (await (await api.get('api/v1/me')).json()) as { capabilities?: { playback?: boolean } };
+    expect(me.capabilities?.playback, 'the backend has the playback capability (start it with GO2RTC_URL, see the header)').toBe(true);
     const t = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
     await page.goto(`/?design=a#/investigate/floors/${ids.floor}/history?t=${encodeURIComponent(t)}&camera=${ids.camera}`);
     const host = page.locator('investigate-history-map');

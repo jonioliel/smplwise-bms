@@ -233,14 +233,21 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
         numCol('down', T('downCol'), (r) => fmtHM(r.down_min), 'phone'),
       ];
       const recsDown = x.recorders.filter((r) => r.pct < 100);
+      const wait = x.wait_min ?? { camera: 2, recorder: 5 };
+      const from = x.measured_from ? fmtDayText(x.measured_from.slice(0, 10)) : ''; // the day, as the PDF writes it (building_report._day)
+      // review R1-2: the recorders' alerts off - the line of a month without an outage speaks of the cameras (building_report_extra.all_up_text)
+      const full = wait.recorder === null ? (from ? T('upAllFullCamerasFrom', { d: from }) : T('upAllFullCameras')) : from ? T('upAllFullFrom', { d: from }) : T('upAllFull');
+      const upgraded = x.spared && x.upgrade_at ? fmtDayText(x.upgrade_at.slice(0, 10)) : ''; // review R1-1 (building_report_extra.old_note)
+      // review F4: the line of a month without an outage is decided by the count of outages (building_report_extra.all_up), not by a rounded 100 %
       return {
         head,
         right: html`<span class="num">${fmtPct(x.avg_pct)}</span>`,
-        body: html`${x.measured_from ? html`<div class="muted" data-measured="partial">${T('upMeasuredFrom', { d: fmtWhen(x.measured_from) })}</div>` : nothing}
-          ${!x.lowest.length && !recsDown.length ? html`<div class="muted" data-uptime-full>${T('upAllFull')}</div>` : nothing}
+        body: html`${from ? html`<div class="muted" data-measured="partial">${T('upMeasuredFrom', { d: from })}</div>` : nothing}
+          ${!x.outages && !x.lowest.length && !recsDown.length ? html`<div class="muted" data-uptime-full>${full}</div>` : nothing}
           ${x.lowest.length ? grid(upCols('cameraCol'), x.lowest, 'uptime-cameras') : nothing}
           ${recsDown.length ? grid(upCols('recorder'), recsDown, 'uptime-recorders') : nothing}
-          <div class="muted up-note">${T('upNote')}</div>`,
+          <div class="muted up-note" data-up-note>${T(wait.recorder === null ? 'upNoteCameras' : 'upNote', { c: String(wait.camera), r: String(wait.recorder) })}</div>
+          ${upgraded ? html`<div class="muted up-note" data-up-old>${T('upOldNote', { d: upgraded })}</div>` : nothing}`,
       };
     }
     // REPORTS-FLAKES-2641: the recording proof, the PDF's columns (building_report.recording_html); in the model only when a night was checked.
@@ -260,7 +267,8 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
             <div class="fig"><div class="l">${T('recGaps')}</div><div class="v">${fmtNum(t.gaps)}</div></div>
             <div class="fig"><div class="l">${T('recBelow')}</div><div class="v">${fmtNum(t.below)}</div></div>
             <div class="fig"><div class="l">${T('recUnknown')}</div><div class="v">${fmtNum(t.unknown_days)}</div></div></div>
-          ${t.clean ? html`<div class="muted" data-rec-clean>${T('recClean')}</div>` : nothing}
+          ${t.hidden ? html`<div class="muted" data-rec-note="hidden">${T('recHidden', { n: t.hidden })}</div>` : nothing}
+          ${t.clean ? html`<div class="muted" data-rec-clean>${T(t.hidden ? 'recCleanShown' : 'recClean')}</div>` : nothing}
           ${t.events_days ? html`<div class="muted" data-rec-note="weaker">${T('recEvents', { n: t.events_days })}</div>` : nothing}
           ${t.filling ? html`<div class="muted" data-rec-note="filling">${T('recFilling', { n: t.filling })}</div>` : nothing}
           ${grid<Rec>([

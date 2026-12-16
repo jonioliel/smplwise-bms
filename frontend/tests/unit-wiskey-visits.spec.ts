@@ -74,10 +74,10 @@ test('a guest template becomes an invite preset of its length, doors sorted', ()
 });
 
 test('durations read naturally', () => {
-  expect(durationText(120)).toBe('2 שעות');
+  expect(durationText(120)).toBe('שעתיים');
   expect(durationText(60)).toBe('שעה');
   expect(durationText(1440)).toBe('יום');
-  expect(durationText(2880)).toBe('2 ימים');
+  expect(durationText(2880)).toBe('יומיים');
   expect(durationText(45)).toBe('45 דקות');
   expect(durationText(null)).toBe('—');
 });

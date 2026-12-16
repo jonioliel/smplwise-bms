@@ -218,8 +218,8 @@ export class RecordingProofCard extends LitElement {
                 ${shown.map((c) => this.row(c))}
               </div>
               ${cams.length > FIRST_ROWS ? html`<div class="more"><sw-button size="sm" variant="ghost" data-rp-more @click=${() => (this.all = !this.all)}>${this.all ? rpt('less') : rpt('more', { n: cams.length - FIRST_ROWS })}</sw-button></div>` : nothing}`
-            : html`<div class="note" data-rp-empty>${rpt('empty')}</div>`}
-          <div class="note">${rpt('note')}${d.counts.filling ? html` <span data-rp-filling>${rpt('noteFilling')}</span>` : nothing}${d.counts.weaker ? html` <span data-rp-weaker>${rpt('noteWeaker')}</span>` : nothing}</div>`}
+            : d.hidden ? nothing : html`<div class="note" data-rp-empty>${rpt('empty')}</div>`}
+          <div class="note">${rpt('note')}${d.counts.filling ? html` <span data-rp-filling>${rpt('noteFilling')}</span>` : nothing}${d.counts.weaker ? html` <span data-rp-weaker>${rpt('noteWeaker')}</span>` : nothing}${d.hidden ? html` <span data-rp-hidden>${rpt('noteHidden', { n: d.hidden })}</span>` : nothing}</div>`}
       <div class="actions">
         ${d.can_manage && d.enabled ? html`<sw-button size="sm" icon="refresh" data-rp-check ?disabled=${this.busy} @click=${() => void this.check()}>${this.busy ? rpt('checking') : rpt('checkAgain')}</sw-button>` : nothing}
         ${this.msg ? html`<span class=${this.msg.tone} role="status" data-rp-msg>${this.msg.text}</span>` : nothing}

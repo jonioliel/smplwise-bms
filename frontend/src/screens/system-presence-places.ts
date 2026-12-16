@@ -269,7 +269,7 @@ export class SystemPresencePlaces extends LitElement {
             ${this.message
               ? html`<span class="ok" role="status" data-presence-places-message>${this.message}</span>`
               : problems.length
-                ? html`<span class="err" data-presence-places-state="problems">${problems.length === 1 ? tr('בעיה אחת מונעת שמירה - היא מסומנת ברשימה') : tr('{n} בעיות מונעות שמירה - הן מסומנות ברשימה', { n: problems.length })}</span>`
+                ? html`<span class="err" data-presence-places-state="problems">${problems.length === 1 ? tr('בעיה אחת מונעת שמירה - היא מסומנת ברשימה') : tr('{n} בעיות מונעות שמירה - הסימון ברשימה', { n: problems.length })}</span>`
                 : this.dirty
                   ? html`<span class="pending" data-presence-places-state="dirty">${tr('יש שינויים שלא נשמרו')}</span>`
                   : nothing}

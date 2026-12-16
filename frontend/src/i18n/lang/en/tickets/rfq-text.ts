@@ -651,7 +651,7 @@ export const en = {
   linkWhy_contact_changed: 'contact details changed',
   linkWhy_manual: 'revoked by hand',
   linkWhy_module_key: 'the system key was replaced',
-  remindNoLink: '{n} vendors have no live link · you can send them a new link',
+  remindNoLink: '{n} vendors have no live link · you can send a new link',
   ev_link_new: 'A new link was sent to {vendor} · {actor}',
   err_link_live: 'The vendor already has a live link',
   err_vendor_manual: 'The vendor was invited by hand, without a link',

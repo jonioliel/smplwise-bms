@@ -50,6 +50,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
+from ..count_form import counted
 from ..audit import audit
 from ..auth import current_principal_ro, get_read_conn, read_gate, settings_of
 from ..db import Database
@@ -534,7 +535,7 @@ def _run_read_inner(request: Request, principal: Principal, action: str, raw: by
         limited = sw.LIMITS.admit_device(key)
         if limited is not None:
             code, retry = limited
-            msg = "העמדה נקראה לפני רגע. אפשר לקרוא שוב בעוד {} שניות.".format(int(retry + 0.999)) if code == "schedule_station_cooldown" else "קריאת עמדה אחרת עדיין רצה. נסו שוב בעוד רגע."
+            msg = f"העמדה נקראה לפני רגע. אפשר לקרוא שוב בעוד {counted(int(retry + 0.999), 'שניות')}." if code == "schedule_station_cooldown" else "קריאת עמדה אחרת עדיין רצה. נסו שוב בעוד רגע."
             raise ApiError(429, code, f"{what}: {msg}", retryable=True, details={"retry_after_s": retry, "outcome": "not_sent"})
     try:
         reply, outcome = _execute(request, user, op, fields)

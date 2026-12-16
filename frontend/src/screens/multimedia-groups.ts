@@ -1,6 +1,7 @@
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { liftRef } from '../components/top-layer';
 import { customElement, property, query, state } from 'lit/decorators.js';
+import { countHtml } from '../i18n/count-html';
 import { classMap } from 'lit/directives/class-map.js';
 import '../components/media-group-dialog';
 import '../components/media-preset-editor';
@@ -1021,7 +1022,7 @@ export class MultimediaGroups extends MediaScreenBase<PlayerStatus, PlayerDevice
     const liveSec = html`<section class="fsec" ?data-off=${liveNone} data-section="live"><header class="sh"><div><h2>${tr('פועלות עכשיו')}</h2>${live.length ? html`<small>${plural(live.length, tr('קבוצה אחת'), tr('קבוצות'))}</small>` : nothing}</div></header>
       ${live.length ? html`<div class="ggrid">${live.map((g, i) => this.groupCard(g, 'live', liveOff(i)))}</div>` : this.stateBox('group', tr('אין קבוצה פעילה'), undefined, true)}</section>`;
     const staticSec = statics.length ? html`<section class="fsec" ?data-off=${staticNone} data-section="static"><header class="sh"><div><h2>${tr('קבוצות קבועות')}</h2><small>${plural(statics.length, tr('קבוצה אחת'), tr('קבוצות'))}</small></div></header><div class="ggrid">${statics.map((x, i) => this.groupCard(x.g, x.t, staticOff(i)))}</div></section>` : nothing;
-    const savedSec = html`<section class="fsec" ?data-off=${savedNone} data-section="saved"><header class="sh"><div><h2>${tr('קבוצות שמורות')}</h2><small><span class="n">${this.presets.length}</span> ${tr('שמורות')}</small></div><span class="grow"></span>${newBtn}</header>
+    const savedSec = html`<section class="fsec" ?data-off=${savedNone} data-section="saved"><header class="sh"><div><h2>${tr('קבוצות שמורות')}</h2><small>${countHtml(this.presets.length, tr('שמורות'), (v) => html`<span class="n">${v}</span>`)}</small></div><span class="grow"></span>${newBtn}</header>
       ${this.presets.length ? html`<div class="ggrid">${this.presets.map((p, i) => this.presetCard(p, savedOff(i)))}</div>` : this.stateBox('group', tr('אין קבוצות שמורות'), undefined, true)}</section>`;
     return html`${stale}${this.editing ? this.editBar() : nothing}<div class="groups" data-mm-state="ready">${liveSec}${staticSec}${savedSec}</div>`;
   }

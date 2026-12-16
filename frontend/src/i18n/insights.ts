@@ -13,6 +13,7 @@ const he = {
   crumbArea: 'ניהול שירות',
   crumbSection: 'סקירה ודוחות',
   pageBuilding: NAV_IX.he.pageBuilding,
+  pageCerts: NAV_IX.he.pageCerts, // REPORTS-ACCESS-2660
   subReport: '{month} · קובץ PDF לפי דרישה',
   subDoors: '{range} · {place}',
   subWaste: '{range} · {place}',
@@ -89,8 +90,16 @@ const he = {
   availabilityCol: 'זמינות',
   outagesCol: 'הפסקות',
   downCol: 'זמן השבתה',
-  upAllFull: 'כל המצלמות והמקליטים היו זמינים לאורך כל החודש',
-  upNote: 'נמדד לפי התראות הניתוק: הפסקה קצרה מזמן ההמתנה של ההתראה (שתי דקות כברירת מחדל) לא נספרת, והפסקה שהתחילה והסתיימה בזמן שהמערכת לא פעלה לא נראית.',
+  upAllFull: 'כל המצלמות והמקליטים היו זמינים לאורך כל החודש.',
+  upAllFullFrom: 'כל המצלמות והמקליטים היו זמינים מאז תחילת המדידה, {d}.',
+  // REPORT-UPTIME-2650 (review R1-2): the recorders' alerts are off - the line speaks of the cameras only (`up_all_full_cameras*`)
+  upAllFullCameras: 'כל המצלמות היו זמינות לאורך כל החודש.',
+  upAllFullCamerasFrom: 'כל המצלמות היו זמינות מאז תחילת המדידה, {d}.',
+  // review R1-1: rows of the versions before 2.64.1 left out for the cameras this month (`up_old_note`)
+  upOldNote: 'לפני עדכון המערכת ב־{d}, התראות מידע על מקליטים והפסקות מקליט של פחות מ־5 דק׳ נספרו למקליט בלבד, לא למצלמות שלו.',
+  // REPORT-UPTIME-2650: the PDF's own words (services/building_report_extra.py `up_note`; tests/test_report_uptime_2650.py compares them)
+  upNote: 'נמדד לפי התראות הניתוק של המערכת, מרגע ההתראה. הפסקה קצרה מזמן ההמתנה של ההתראה (כרגע {c} דק׳ למצלמה ו־{r} דק׳ למקליט) לא נספרת, והפסקה שהתחילה והסתיימה בזמן שהמערכת לא פעלה לא נראית. כשמקליט לא זמין גם המצלמות שלו נספרות כלא זמינות, אלא אם הווידאו שלו נבדק ופועל; במספר ההפסקות זו הפסקה אחת.',
+  upNoteCameras: 'נמדד לפי התראות הניתוק של המערכת, מרגע ההתראה. הפסקה קצרה מזמן ההמתנה של ההתראה (כרגע {c} דק׳ למצלמה) לא נספרת, והפסקה שהתחילה והסתיימה בזמן שהמערכת לא פעלה לא נראית. התראות הניתוק של המקליטים כבויות, ולכן ייתכן שהפסקות של מקליטים חסרות כאן, גם אצל המצלמות שלהם.',
   // REPORTS-FLAKES-2641: the recording proof in the preview (the PDF's own words, services/building_report.py `rec_*`)
   fRecording: 'חורים בהקלטה',
   recCameras: 'מצלמות',
@@ -109,7 +118,11 @@ const he = {
   recPartly: 'נבדק חלקית',
   recWeakerN: '{n} לילות נבדקו חלקית',
   recUnknownN: '{n} לילות לא ידועים',
-  recNote: 'ימי שמירה: עד כמה אחורה המקליט שומר הקלטות, נמדד בכל לילה - הנמוך בחודש / בלילה האחרון. חור: הפסקה בהקלטה ארוכה מ־{m} דקות במצלמה שמקליטה ברציפות, או יום שלם בלי הקלטה. לילה לא ידוע: המקליט לא ענה או ענה חלקית - הוא לא נחשב תקין.',
+  // REPORTS-SCOPE-2660: cameras a deny takes away from the reader are left out - said, never named (building_report.py `rec_hidden` etc.)
+  recHidden: 'מצלמות שלא מוצגות כאן (אין הרשאה): {n}. כל המספרים בסעיף הם של המצלמות המוצגות בלבד.',
+  recHiddenN: 'מצלמות שלא מוצגות: {n}',
+  recCleanShown: 'כל המצלמות המוצגות הוקלטו בלי חורים ונשמרו לפי היעד בכל לילות החודש.',
+  recNote:'ימי שמירה: עד כמה אחורה המקליט שומר הקלטות, נמדד בכל לילה - הנמוך בחודש / בלילה האחרון. חור: הפסקה בהקלטה ארוכה מ־{m} דקות במצלמה שמקליטה ברציפות, או יום שלם בלי הקלטה. לילה לא ידוע: המקליט לא ענה או ענה חלקית - הוא לא נחשב תקין.',
   // preview cells
   fEnergy: 'צריכת חשמל',
   fTickets: 'בקשות שירות',
@@ -423,6 +436,7 @@ const he = {
 
 const en: Partial<Record<keyof typeof he, string>> = withEntries(packTable<typeof import('./lang/en/i18n/insights').en>('en', 'i18n/insights', 'en'), {
   pageBuilding: NAV_IX.en.pageBuilding,
+  pageCerts: NAV_IX.en.pageCerts,
 });
 
 export type IxKey = keyof typeof he;

@@ -29,6 +29,12 @@ class Hanging:
         self.calls: list[tuple[str, str, float]] = []
         self._seen: set[str] = set()
         self._lock = threading.Lock()
+        self.on_call = lambda: None  # GATE-REDS-2660: told after each call is recorded (a test's wait re-checks then)
+
+    def sent(self) -> set[str]:
+        """The doors whose call reached this engine."""
+        with self._lock:
+            return {k for _, k, _ in self.calls}
 
     def _do(self, phase: str, station_id: str, relay: int) -> dwe.DoorOutcome:
         key = f"{station_id}:{relay}"
@@ -36,6 +42,7 @@ class Hanging:
             self.calls.append((phase, key, time.monotonic()))
             first = (phase, key) not in self._seen
             self._seen.add((phase, key))
+        self.on_call()
         if key in self.hang and first:
             self.gate.wait(30)
         return dwe.DoorOutcome("acknowledged", "")
@@ -172,6 +179,7 @@ def test_four_hung_doors_do_not_hold_back_the_other_four(em, monkeypatch):
     clock.install(monkeypatch)
     keys = [d.key for d in pw.doors]
     engine = Hanging(set(keys[:4]), gate)
+    engine.on_call = lambda: clock.advance(0)  # wakes the clock's waits, moves nothing
     monkeypatch.setattr(dwe, "EMERGENCY_ENGINE_FACTORY", lambda s: engine)
     # GATE2360-B: which dispatcher worker claimed (and then sent) each door, in claim order
     workers: list[tuple[str, str]] = []
@@ -183,9 +191,13 @@ def test_four_hung_doors_do_not_hold_back_the_other_four(em, monkeypatch):
 
     monkeypatch.setattr(de, "_claim", claim)
     iid = pw.press().json()["incident"]["id"]
-    # doors 5-8 answer while the hung four are still in flight: no deadline has passed, so nothing of theirs waited behind a hung call
-    clock.wait_for(lambda: clock.answered == 4 and clock.waiting == 4, "the four answering doors did not answer while the hung four were in flight")
-    assert {k for _, k, _ in engine.calls} == set(keys), "all eight doors were sent"
+    # doors 5-8 answer while the hung four are still in flight: no deadline has passed, so nothing of theirs waited behind a hung call.
+    # GATE-REDS-2660: "in flight" is also "their call reached the engine". call_with_deadline starts the call's own thread and enters its
+    # timed wait at once, so `waiting == 4` can hold before a hung door's thread has run up to the engine (gate 2641r1: seven of eight
+    # sent at that moment); the wait now also waits for the eighth call instead of reading the calls one step early
+    clock.wait_for(lambda: clock.answered == 4 and clock.waiting == 4 and engine.sent() == set(keys),
+                   "the four answering doors did not answer while the hung four were in flight")
+    assert engine.sent() == set(keys), "all eight doors were sent"
     assert pw.get(f"/doors/emergency/incidents/{iid}").json()["incident"]["state"] == "applying", "the hung four hold the incident until their deadline"
     hung_workers = {t for k, t in workers if k in keys[:4]}
     assert len(hung_workers) == 4, "every hung door on a worker of its own"

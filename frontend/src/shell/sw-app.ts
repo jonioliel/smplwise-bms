@@ -1172,9 +1172,13 @@ export class SwApp extends LitElement {
       align-items: center;
       gap: 10px;
       padding: 8px 20px;
-      background: var(--sw-danger-soft);
+      /* WALL-FOLLOWUPS-2660: the page scrolls under the banner and the soft status colours are translucent in most looks, so they are
+         painted over the opaque surface every look has for what floats over a page (not over the page colour: the red ink reads 4.4:1 there
+         in domus). The bottom line is the same colour once more over the fill, as before. */
+      background: linear-gradient(var(--banner-tint), var(--banner-tint)) var(--sw-surface-solid);
+      --banner-tint: var(--sw-danger-soft);
       color: var(--sw-danger-text);
-      border-block-end: 1px solid var(--sw-danger-soft);
+      border-block-end: 1px solid var(--banner-tint);
       font-size: var(--sw-fs-sm);
     }
     /* no top bar (design A): the alert sits over the content column only, not over the rail's brand mark */
@@ -1232,9 +1236,8 @@ export class SwApp extends LitElement {
     }
     /* HEALTH-WARN-2620: non-blocking warnings join the banner only by the administrator's setting - orange, the shared warning tokens */
     .sysbanner.warning {
-      background: var(--sw-warning-soft);
+      --banner-tint: var(--sw-warning-soft);
       color: var(--sw-warning-text);
-      border-block-end-color: var(--sw-warning-soft);
     }
     /* "הסתר": a quiet text key at the far end (after the link when there is one) */
     .sysbanner .hide {
@@ -3162,6 +3165,7 @@ export class SwApp extends LitElement {
         // create form (?new=1). #/tickets opens this user's first visible scope tab. The screens answer "the module is off" themselves.
         if (isTicketId(s[1])) return keyed(s[1], html`<tickets-detail .ticketId=${s[1]}></tickets-detail>`);
         if (s[1] === 'reports') return s[2] === 'doors' ? html`<insights-doors></insights-doors>` : s[2] === 'waste' ? html`<insights-waste></insights-waste>` : html`<infra-report .route=${r}></infra-report>`; // CR-INSIGHT215
+        if (s[1] === 'recordings') return html`<reports-recordings></reports-recordings>`; // REPORTS-ACCESS-2660
         if (s[1] === 'maintenance') return html`<tickets-maintenance .route=${r}></tickets-maintenance>`; // CR-MAINT215 slice 2 (answers while the tickets module is off)
         if (s[1] === 'overview') {
           void import('../screens/tickets-overview'); // MGRDASH: the manager overview, a lazy chunk of its own (the element upgrades when it lands)

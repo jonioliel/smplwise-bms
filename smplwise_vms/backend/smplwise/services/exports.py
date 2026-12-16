@@ -29,11 +29,13 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
+from ..count_form import fmt
 from ..config import Settings
 from ..db import Database, get_setting, now_iso, retry_locked, unlocked
 from ..errors import ApiError
 from . import nvr, recordings
 from .child_env import minimal_env
+from .redact import url_userinfo_re
 from .timeutil import UTC, instant_in_repeated_hour, iso_utc, nvr_span_to_utc, parse_utc, window_in_repeated_hour, zone
 from ..test_reset import register_reset
 from ..error_text import tpl
@@ -945,7 +947,7 @@ class _ColourCheck:
         vui = (self.first or {}).get("vui") or "?"
         out = [COLOUR_FIXED_NOTE.format(vui=vui, filter=" / ".join(self.filters))] if self.fixed else []
         if self.failed:
-            out.append(COLOUR_KEPT_NOTE.format(vui=vui, why=COLOUR_KEPT_WHY["filter_failed"].format(n=self.failed)))
+            out.append(fmt(COLOUR_KEPT_NOTE, vui=vui, why=fmt(COLOUR_KEPT_WHY["filter_failed"], n=self.failed)))
         if out:
             return out
         return [COLOUR_KEPT_NOTE.format(vui=vui, why=COLOUR_KEPT_WHY["no_ffmpeg" if self.fix else "off"])] if self.bad else []
@@ -988,7 +990,8 @@ WORKER = Worker()
 
 
 
-_CRED_URL = re.compile(r"((?:rtsp|rtsps|http|https)://)[^/@\s\"']+:[^/@\s\"']*@")
+# CLEAN-TEXT-2660: a user part with a password, to the LAST "@" before the path (redact.url_userinfo_re); a quote ends a URL in JSON
+_CRED_URL = re.compile(r"((?:rtsp|rtsps|http|https)://)" + url_userinfo_re("\"'", pair=True))
 
 
 def scrub_credentials(conn: sqlite3.Connection) -> int:

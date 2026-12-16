@@ -380,7 +380,7 @@ export const en = {
   waNoConsent: 'The user has not agreed to WhatsApp messages',
   waComingLater: 'Coming later',
   waVendorsLater: 'Sending to vendors comes later',
-  waWarn: '{n} of the chosen recipients have no confirmed number - the message will not reach them',
+  waWarn: 'No confirmed number for {n} of the chosen recipients - the message will not arrive there',
   waPreview: 'Message preview',
   waTextOnly: 'A text summary only for now; attaching the file comes later',
   waSchedule: 'Send again on a schedule',

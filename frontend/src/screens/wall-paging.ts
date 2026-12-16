@@ -159,6 +159,31 @@ export function kioskRotateS(urlRaw: string | null, settingRaw: unknown): number
   return s > 0 ? Math.max(KIOSK_ROTATE_MIN_S, s) : 0;
 }
 
+/** What הגדרות › וידאו ומדיה offers for the rotation, in seconds (0 = none is the screen's own first option). */
+export const KIOSK_ROTATE_STEPS_S = [KIOSK_ROTATE_MIN_S, 20, 30, 45, 60, 120] as const;
+/** The kiosk starts a page's streams one after another, this far apart. */
+export const KIOSK_START_GAP_MS = 400;
+/** WALL-FOLLOWUPS-2660: what a stream of a page that starts its streams one after another is given to show its first picture. */
+const FIRST_PICTURE_MS = 2000;
+
+/** WALL-FOLLOWUPS-2660: does a page of `tiles` live streams, started one after another, stay long enough: every stream had the time to show
+ * its picture, and the page can be weighed for a device short of decoding - `DecodeShortage.turn`'s own rule: half of the tiles hold a
+ * sample (one every DECODE_HEALTH_POLL_MS, the first can only be compared with) that began when most of the page played already. */
+export function rotationFits(tiles: number, rotateS: number, gapMs = KIOSK_START_GAP_MS): boolean {
+  const stay = rotateS * 1000;
+  const from = Array.from({ length: Math.max(0, tiles) }, (_, i) => i * gapMs + FIRST_PICTURE_MS);
+  if (!from.length) return true;
+  const up = from[Math.ceil(tiles * MOST_PART) - 1];
+  const judged = from.filter((f) => {
+    const samples = Math.floor((stay - f) / DECODE_HEALTH_POLL_MS);
+    return samples >= 2 && f + samples * DECODE_HEALTH_POLL_MS >= up + DECODE_HEALTH_POLL_MS;
+  }).length;
+  return from[tiles - 1] <= stay && judged >= Math.min(tiles, wallWide(tiles));
+}
+
+/** The shortest rotation the setting offers that fits a page of `tiles` live streams. */
+export const shortestRotateS = (tiles: number): number => KIOSK_ROTATE_STEPS_S.find((s) => rotationFits(tiles, s)) ?? KIOSK_ROTATE_STEPS_S[KIOSK_ROTATE_STEPS_S.length - 1];
+
 /** Review 08.12: the rotation is armed only with something to rotate - a single page never restarts its streams on every interval. */
 export const rotationArmed = (rotateS: number, pages: number): boolean => rotateS > 0 && pages > 1;
 

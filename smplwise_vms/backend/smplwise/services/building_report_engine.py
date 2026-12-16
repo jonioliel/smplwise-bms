@@ -12,6 +12,7 @@ from typing import Any
 
 from .bill_pdf_engine import FONT_DIR, MAX_PAGES, MAX_PDF_BYTES, RenderRefused, child_main, render_html_weasyprint, run_report_job
 from .building_report_extra import rtl_numbers as _rtl_numbers  # re-review L3: the shared helper (the mail and WhatsApp text use it too)
+from .pdf_shaping import HEBREW
 
 
 render_weasyprint = render_html_weasyprint  # CR-PDF-CHILD: the shared WeasyPrint step, under the name this module always had
@@ -84,7 +85,7 @@ def _fpdf2_pass(model: dict[str, Any], max_pages: int, total: int | None) -> tup
     pdf.set_margins(14, 14, 14)
     pdf.set_auto_page_break(True, margin=18)
     if rtl:
-        pdf.set_text_shaping(use_shaping_engine=True, direction="rtl", script="hebr", language="heb")
+        pdf.set_text_shaping(**HEBREW)
     else:  # a left-to-right page; a Hebrew name inside a line is still drawn right to left (the bidirectional algorithm)
         pdf.set_text_shaping(use_shaping_engine=True, direction="ltr")
     pdf.add_page()

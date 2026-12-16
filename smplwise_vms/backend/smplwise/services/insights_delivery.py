@@ -690,6 +690,15 @@ def certificate_of(db: Database, settings: Any, month: str, lang: str, room: int
     return got if got is not None and len(got.data) <= room else None
 
 
+def certificate_reader(conn: sqlite3.Connection, principal: Any) -> bool:
+    """REPORTS-SCOPE-2660: the signed certificate names every camera and cannot be cut (routers/recording_certificate.py `_reader`), so it
+    goes along only with the mail of a person from whom no deny takes a camera away. Anybody else's mail does not carry it and does not
+    mention it - he could not download it in Arx either."""
+    from .access import denied_cameras
+
+    return not denied_cameras(conn, principal, ic.REPORT)
+
+
 def _signs_ltr(lang: str) -> Callable[[str], str]:
     """In a Hebrew line a leading "+" / "-" or a currency sign lands on the far side of its number in a mail or chat client too ("6.8%-"):
     the fallback PDF's left-to-right mark before each signed number, amount and percentage (building_report_extra.rtl_numbers, review 4,
@@ -950,6 +959,7 @@ def _deliver_email(db: Database, row: dict[str, Any], ts: float, now: dt.datetim
                 target = next((a for a in cfg.recipients if address_key(a) == row["recipient_key"]), None)
             who = principal_of(conn, row["created_by"]) if row["created_by"] else None
         model = build_model(conn, who, month, row["lang"], ts, store, water_store) if who is not None else None
+        want_cert = want_cert and who is not None and certificate_reader(conn, who)  # REPORTS-SCOPE-2660: his own view, without it
     if cfg is None or (target is None and not personal):
         _finish(db, row["id"], "skipped", "email_not_configured", ts)
         out["skipped"] += 1
@@ -1177,11 +1187,13 @@ def send_test(db: Database, principal: Any, user_id: str, to: str, now_ts: float
             raise Refused("no_address")
         month = previous_month(now_ts, ic.site_zone(conn))
         model = build_model(conn, principal, month, lang if lang in ("he", "en") else "he", now_ts, store, water_store)
+        whole = certificate_reader(conn, principal)  # REPORTS-SCOPE-2660: the test shows his own mail, without the certificate
     if model is None:
         raise Refused("not_permitted")
     pdf, why = pdf_of(model) if cfg["attach_pdf"] else (None, None)
     status, reason = "sent", why
     want_cert = bool(pdf is not None and cfg["attach_certificate"] and settings is not None and certificate_available())  # re-review M3
+    want_cert = want_cert and whole
     try:
         cert = certificate_of(db, settings, month, model["lang"], ne.MAX_ATTACHMENT_BYTES - len(pdf)) if want_cert and pdf is not None else None
         mail = email_message(model, mail_cfg.link_base, pdf, test=True, extra=(cert,) if cert is not None else (), cert_missing=want_cert and cert is None,

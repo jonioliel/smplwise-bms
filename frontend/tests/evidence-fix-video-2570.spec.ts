@@ -177,7 +177,7 @@ test.describe('FIX-VIDEO-2570 schedules bulk (SCR-54)', () => {
     const first = s.locator('article.acard[data-enabled="true"]').first();
     const firstId = (await first.getAttribute('data-schedule'))!;
     await first.locator('input[data-select]').check();
-    await expect(s.locator('[data-bulk-bar]')).toContainText('1 נבחרו');
+    await expect(s.locator('[data-bulk-bar]')).toContainText('1 נבחר');
 
     await s.locator('[data-sched-pager] [data-pager-next]').click();
     await expect(s.locator('[data-sched-pager] [data-pager-at]')).toHaveText(/^2 \/ \d+$/);
@@ -185,11 +185,12 @@ test.describe('FIX-VIDEO-2570 schedules bulk (SCR-54)', () => {
     const second = s.locator('article.acard[data-enabled="true"]').first();
     const secondId = (await second.getAttribute('data-schedule'))!;
     await second.locator('input[data-select]').check();
-    await expect(s.locator('[data-bulk-bar]')).toContainText('1 נבחרו'); // the page-1 pick is not on screen: not counted
+    await expect(s.locator('[data-bulk-bar]')).toContainText('1 נבחר'); // the page-1 pick is not on screen: not counted
     await s.locator('[data-bulk-disable]').click();
     await expect(s.locator('[data-sched-note]')).toContainText('הושבתו 1');
 
-    expect(await enabledOf(page, secondId)).toBe('false');
+    // the note comes with the answer and the list is read again after it, so the card may still say "on" for a moment
+    await expect.poll(() => enabledOf(page, secondId)).toBe('false');
     expect(await enabledOf(page, firstId)).toBe('true'); // the schedule picked on page 1 was not touched
   });
 });

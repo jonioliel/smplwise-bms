@@ -1,4 +1,5 @@
 import { test, expect as baseExpect, type Browser, type Page } from '@playwright/test';
+import { sendTo } from './helpers/one-step-route';
 
 // a real backend hashes passwords (two hashing threads) and the workstation may be busy: every wait gets 20 s, not the default 5
 const expect = baseExpect.configure({ timeout: 20_000 });
@@ -37,11 +38,7 @@ test.beforeEach(async ({ context }) => {
 });
 
 async function routeHa(page: Page) {
-  await page.route(`${ORIGIN}/auth/**`, async (route) => {
-    const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `${FAKE}${url.pathname}${url.search}` });
-    await route.fulfill({ response });
-  });
+  await sendTo(page, `${ORIGIN}/auth/**`, (asked) => `${FAKE}${asked.pathname}${asked.search}`);
 }
 
 /** The owner's way in: the remote channel, signed in as the system administrator (an HA identity). */
@@ -215,6 +212,11 @@ test('local channel: create with a password that need not be changed, then set a
 
   const first = await localSignIn(browser, name, ADMIN_PW);
   await expect(first.page.locator('sw-app')).toBeVisible(); // no forced change: the administrator turned it off
+  // GATE-REDS-2660: the user's sign-in is read with the cookies of their own browser (its context), not by a call evaluated inside their
+  // page: once the sign-in ends, the page's next call of its own reloads it to the sign-in (arx/boot.ts), and a reload in the middle of an
+  // evaluate destroys its context (gate 2641r1). Open now:
+  const meOf = async () => (await first.context.request.get(`${ARX}api/v1/me`)).status();
+  expect(await meOf()).toBe(200);
 
   // set-password on the existing user: the pair, the default "must change", and the user's open sign-in ends
   await page.locator(`${TAB} sw-table`).getByText(AVI).first().click(); // the row, not the result line that names the user
@@ -225,8 +227,7 @@ test('local channel: create with a password that need not be changed, then set a
   await page.screenshot({ path: test.info().outputPath('set-password-panel.png') });
   await page.locator(`${TAB} [data-local-pw-save]`).click();
   await expect(page.locator(`${TAB} [data-local-done]`)).toContainText(`הסיסמה של ${AVI} נקבעה`);
-  const meAfter = await first.page.evaluate(async () => (await fetch('api/v1/me')).status);
-  expect(meAfter).toBe(401);
+  expect(await meOf()).toBe(401); // the user's open sign-in has ended
   await first.context.close();
 
   const second = await localSignIn(browser, name, OWN_PW);

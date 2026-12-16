@@ -6,6 +6,10 @@
  * the Hebrew and then to the key itself, and a `{name}` without a value stays as written.
  */
 
+import { fillCounted, hasSmallCount } from './count-form';
+
+export { setCountNames } from './count-form';
+
 /** The interface languages a catalogue may carry. Hebrew is the source and the fallback of every catalogue. */
 type UiLangCode = 'he' | 'en' | 'ar' | 'ru';
 
@@ -26,11 +30,16 @@ export function docLang<L extends string>(supported: readonly L[]): L | 'he' {
 
 const PLACEHOLDER = /\{(\w+)\}/g;
 
-/** `{name}` placeholders filled from `vars`; a name without a value is left as written. */
+/** `{name}` placeholders filled from `vars`; a name without a value is left as written. The words after a count of one (and of two, where
+ * Hebrew has a dual) take the form of that count: TEXTS-FLAKES-2660, i18n/count-form.ts. */
 export function fill(text: string, vars?: Vars | null): string {
   if (!vars) return text;
+  if (hasSmallCount(vars)) return fillCounted(text, vars);
   return text.replace(PLACEHOLDER, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
+
+/** A count beside words that come from a table (`counted(3, NOUN.many)`): the words follow the count like the ones of a whole text. */
+export const counted = (n: number | string, words: string): string => fill(`{n} ${words}`, { n });
 
 /** A nested catalogue (i18n/he.ts) or a flat one (every other module): string leaves under string keys. */
 type CatalogueTable = { readonly [key: string]: string | CatalogueTable };

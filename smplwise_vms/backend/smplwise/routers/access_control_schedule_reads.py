@@ -26,6 +26,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Path, Request
 
+from ..count_form import counted
 from ..audit import audit
 from ..db import Database
 from ..errors import ApiError, field_error
@@ -130,7 +131,7 @@ def schedule_read_start(request: Request, principal: Principal = Depends(_admin_
     limited = sw.LIMITS.admit_device(key)
     if limited is not None:
         code, retry = limited
-        msg = "העמדה נקראה לפני רגע. אפשר לקרוא שוב בעוד {} שניות.".format(int(retry + 0.999)) if code == "schedule_station_cooldown" else "קריאת עמדה אחרת עדיין רצה. נסו שוב בעוד רגע."
+        msg = f"העמדה נקראה לפני רגע. אפשר לקרוא שוב בעוד {counted(int(retry + 0.999), 'שניות')}." if code == "schedule_station_cooldown" else "קריאת עמדה אחרת עדיין רצה. נסו שוב בעוד רגע."
         raise ApiError(429, code, f"{WHAT[action]}: {msg}", retryable=True, details={"retry_after_s": retry, "outcome": "not_sent"})
     try:
         try:

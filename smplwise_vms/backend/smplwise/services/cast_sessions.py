@@ -45,6 +45,7 @@ import uuid
 from typing import Any
 from urllib.parse import urlsplit
 
+from ..count_form import fmt
 from ..audit import audit
 from ..config import Settings
 from ..db import get_setting, now_iso, set_setting, unlocked
@@ -105,7 +106,7 @@ _SETTINGS: list[Settings] = []
 def err(status: int, code: str, **details: Any) -> ApiError:
     msg = MESSAGES.get(code, MESSAGES["validation"])
     if code == "cast_limit":
-        msg = msg.format(n=details.get("max", "?"))
+        msg = fmt(msg, n=details.get("max", "?"))
     return ApiError(status, code, msg, details=details or None)
 
 

@@ -4,6 +4,7 @@
  * offline / gone) and the UI strings. The rules are the approved mock-up's (docs/design/mockups/notice-106/tv.html), unchanged.
  */
 import type { ScreenAnnouncement } from '../announce/screen-overlay';
+import { countOne } from '../format/count-one';
 
 import type { TransitScreen } from './transit-logic';
 
@@ -292,7 +293,7 @@ export type StrKey = keyof typeof STRINGS.he;
 
 export function str(lang: 'he' | 'en', key: StrKey, vars?: Record<string, string | number>): string {
   const raw = (STRINGS[lang] ?? STRINGS.he)[key];
-  return vars ? raw.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : raw;
+  return vars ? countOne(raw, vars).replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : raw;
 }
 
 export function sevLabel(lang: 'he' | 'en', s: Severity): string {

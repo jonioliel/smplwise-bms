@@ -11,7 +11,9 @@ FROM ${BUILD_FROM}
 # Verified on this image for amd64 (EL8: scripts/addon_image/check_bill_pdf.sh, docs/architecture/ELECTRICITY_BILL_PDF.md
 # section 8.0); aarch64 checked for wheels only. The add-on logs the active PDF engine at start-up ("bill pdf engine: ...") and
 # shows it in the billing settings. The image has no system fonts on purpose: every bill font is bundled.
-RUN apk add --no-cache poppler-utils jpeg zlib libpng ffmpeg pango
+# HARDEN-2660: `apk upgrade` first brings the base image's own packages up to the current fixes in the supported Alpine
+# repository (`main` is maintained for this release) before our own packages are added and resolved against the same index.
+RUN apk upgrade --no-cache && apk add --no-cache poppler-utils jpeg zlib libpng ffmpeg pango
 
 WORKDIR /app
 COPY backend/requirements.txt /app/requirements.txt
@@ -55,6 +57,6 @@ ENV SW_WWW_DIR=/app/www \
     PYTHONUNBUFFERED=1 \
     PYTHONFAULTHANDLER=1
 
-LABEL io.hass.version="2.64.1" io.hass.type="addon" io.hass.arch="amd64|aarch64"
+LABEL io.hass.version="2.66.0" io.hass.type="addon" io.hass.arch="amd64|aarch64"
 
 CMD [ "/run.sh" ]

@@ -17,6 +17,7 @@ import { isPendingRestart } from './closed-errors';
 import { isApi } from './session';
 import type { Camera } from './types';
 import { he } from '../i18n/he';
+import { counted } from '../i18n/core';
 import { tr as trTime } from '../i18n/msg/time'; // CR-I18N-UNITS-2442: the short durations
 import { dayTimeText, timeText, dayMonthText } from './day-format';
 import type * as Wire from './generated/wire-frigate';
@@ -80,7 +81,7 @@ function retentionDays(r: Record<string, unknown>, mode: RecordingMode): number 
 export function retentionText(r: NonNullable<FrigateCapabilities['retention']>): string {
   const s = he.frigate.summary;
   const mode = r.mode === 'all' ? s.retentionAll : r.mode === 'events' ? s.retentionEvents : r.mode === 'motion' ? s.retentionMotion : r.mode === 'off' ? s.retentionOff : '';
-  return [mode, r.days != null && r.mode !== 'off' ? `${r.days} ${s.days}` : null].filter(Boolean).join(' · ');
+  return [mode, r.days != null && r.mode !== 'off' ? counted(r.days, s.days) : null].filter(Boolean).join(' · ');
 }
 
 /** A short local date and time (the browser's zone) for a UTC instant. */
@@ -94,7 +95,7 @@ export function summaryRows(c: FrigateCapabilities): { key: string; label: strin
   const s = he.frigate.summary;
   const rows: { key: string; label: string; value: string }[] = [];
   if (c.version) rows.push({ key: 'version', label: s.version, value: c.version });
-  if (c.cameras) rows.push({ key: 'cameras', label: s.cameras, value: `${c.cameras.enabled} ${s.camerasOf} ${c.cameras.total}${c.cameras.disabled ? ` · ${c.cameras.disabled} ${s.disabled}` : ''}` });
+  if (c.cameras) rows.push({ key: 'cameras', label: s.cameras, value: `${counted(c.cameras.enabled, s.camerasOf)} ${c.cameras.total}${c.cameras.disabled ? ` · ${counted(c.cameras.disabled, s.disabled)}` : ''}` });
   if (c.detectors) {
     const extra = (d: FrigateDetector) => [d.type, d.inference_ms != null ? `${Math.round(d.inference_ms)} ${he.frigate.health.inference}` : null].filter(Boolean).join(', ');
     const text = c.detectors.length ? c.detectors.map((d) => (extra(d) ? `${d.name} (${extra(d)})` : d.name)).join(', ') : s.noDetectors;
@@ -104,7 +105,7 @@ export function summaryRows(c: FrigateCapabilities): { key: string; label: strin
     const text = retentionText(c.retention);
     if (text) rows.push({ key: 'retention', label: s.retention, value: text });
   }
-  if (c.live) rows.push({ key: 'live', label: s.live, value: c.live.cameras_live > 0 ? `${c.live.cameras_live} ${s.liveOf} ${c.live.cameras_total}` : s.liveNone });
+  if (c.live) rows.push({ key: 'live', label: s.live, value: c.live.cameras_live > 0 ? `${counted(c.live.cameras_live, s.liveOf)} ${c.live.cameras_total}` : s.liveNone });
   if (c.live?.reason) {
     const why = (s.liveReason as Record<string, string>)[c.live.reason];
     if (why) rows.push({ key: 'live-reason', label: s.liveWhy, value: why });
@@ -291,7 +292,7 @@ export function cameraHealthText(c: FrigateHealthCamera): string {
 export function hoursLeftText(s: FrigateHealth['storage']): string | null {
   if (!s || s.hours_left == null) return null;
   const hrs = s.hours_left;
-  return hrs >= 48 ? `${Math.round(hrs / 24)} ${he.frigate.summary.days}` : `${Math.round(hrs)} ${he.frigate.health.hours}`;
+  return hrs >= 48 ? counted(Math.round(hrs / 24), he.frigate.summary.days) : counted(Math.round(hrs), he.frigate.health.hours);
 }
 
 /** Softer Arx threshold on the hours of recording left (the study: Frigate's own emergency cleanup is near 1 h). */

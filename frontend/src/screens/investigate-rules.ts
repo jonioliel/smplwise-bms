@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { countHtml } from '../i18n/count-html';
 import '../components/sw-page';
 import '../components/sw-dialog';
 import '../components/sw-chip';
@@ -251,7 +252,7 @@ export class InvestigateRules extends LitElement {
         ${b.owner === 'ha' ? html`<sw-field label=${tr('מזהה אוטומציה בתשתית המערכת')}><input .value=${b.ha_automation_id ?? ''} @input=${(ev: Event) => this.edit((x) => (x.ha_automation_id = (ev.target as HTMLInputElement).value || null))} /></sw-field>` : html`<label class="chk"><sw-toggle size="sm" labelHidden in-label label=${tr('פעיל')} .checked=${b.enabled} @change=${(ev: Event) => this.edit((x) => (x.enabled = toggled(ev)))}></sw-toggle> ${tr('פעיל')}</label>`}
       </div>
       <div class="hint">${tr('הפעולה היחידה בפיילוט: התראה במערכת. אין פקודות למכשירים ואין webhooks; התראה אינה אירוע ולכן חוק לא יכול להזין את עצמו. חוק בבעלות תשתית המערכת אינו מופעל כאן (בעלים אחד לכל אוטומציה).')}</div>
-      <div class="dryhead"><sw-button size="sm" icon="refresh" data-rule-dryrun ?disabled=${this.dryBusy} @click=${() => this.dryRun()}>${this.dryBusy ? tr('מריץ…') : tr('הרצה יבשה על 24 שעות')}</sw-button>${dry ? html`<span class="hint" data-dryrun-result>${tr('{n} אירועים נבדקו', { n: dry.evaluated })} · <strong>${dry.would_fire.length}</strong> ${tr('התראות היו נוצרות')} · ${tr('{n} נחסמו בהשהיה', { n: dry.suppressed.length })} · ${tr('{n} לא תאמו', { n: dry.not_matched })}</span>` : nothing}</div>
+      <div class="dryhead"><sw-button size="sm" icon="refresh" data-rule-dryrun ?disabled=${this.dryBusy} @click=${() => this.dryRun()}>${this.dryBusy ? tr('מריץ…') : tr('הרצה יבשה על 24 שעות')}</sw-button>${dry ? html`<span class="hint" data-dryrun-result>${tr('{n} אירועים נבדקו', { n: dry.evaluated })} · ${countHtml(dry.would_fire.length, tr('התראות היו נוצרות'), (v) => html`<strong>${v}</strong>`)} · ${tr('{n} נחסמו בהשהיה', { n: dry.suppressed.length })} · ${tr('{n} לא תאמו', { n: dry.not_matched })}</span>` : nothing}</div>
       ${dry
         ? html`<div class="dry">${[...dry.would_fire.map((r) => ({ ...r, fire: true })), ...dry.suppressed.map((r) => ({ ...r, fire: false }))].sort((a, b2) => a.occurred_at.localeCompare(b2.occurred_at)).slice(0, 40).map((r) => html`<div class="dryrow" data-dryrun-row data-fire=${r.fire ? 'true' : 'false'}><span class="ltr">${this.fmt(r.occurred_at)}</span><span>${EVENT_LABEL[r.type as EventKind] ?? r.type} · ${r.camera_name ?? '—'}</span><span class="hint">${r.fire ? r.reasons.join(' · ') : tr('נחסם: {reason}', { reason: r.suppressed ?? '' })}</span></div>`)}${dry.would_fire.length + dry.suppressed.length > 40 ? html`<div class="hint">${tr('מוצגות 40 הראשונות')}</div>` : nothing}<div class="hint">${dry.note}</div></div>`
         : nothing}

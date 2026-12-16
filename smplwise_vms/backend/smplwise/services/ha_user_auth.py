@@ -160,19 +160,45 @@ def masked_client(conn: Any) -> str | None:
         return None
 
 
+# CLEAN-TEXT-2660: the only browser and system words a family is built from, each with the User-Agent marks that name it, in match
+# order (the first match wins: Edge and Opera also carry "Chrome/", every Chromium carries "Safari/"). One list for every caller.
+AGENT_BROWSERS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Edge", ("Edg/",)), ("Samsung Internet", ("SamsungBrowser/",)), ("Opera", ("OPR/",)), ("Firefox", ("Firefox/", "FxiOS/")),
+    ("Chrome", ("Chrome/", "CriOS/")), ("Safari", ("Safari/",)))
+AGENT_SYSTEMS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("iOS", ("iPhone", "iPad")), ("Android", ("Android",)), ("Windows", ("Windows",)), ("macOS", ("Mac OS X",)), ("Linux", ("Linux",)))
+AGENT_OTHER = "other"  # the one word a key or a stored value of a request from outside takes for every other agent
+AGENT_TEXT_MAX = 24  # the sessions list shows at most this many characters of an agent outside the known words
+
+
+def _known_family(ua: str) -> str:
+    """"Chrome · Android", "Safari", "Linux" - built from the known words only; "" when the agent names none of them."""
+    browser = next((word for word, marks in AGENT_BROWSERS if any(m in ua for m in marks)), "")
+    osname = next((word for word, marks in AGENT_SYSTEMS if any(m in ua for m in marks)), "")
+    return " · ".join(x for x in (browser, osname) if x)
+
+
+def clean_agent_text(text: str, limit: int = AGENT_TEXT_MAX) -> str:
+    """Outside text made fit to show in a list: a line break, a tab or another space becomes one plain space, every other character
+    that is not printable (control characters, invisible format and direction marks) is dropped, and at most `limit` characters stay."""
+    kept = "".join(" " if ch.isspace() else ch for ch in text if ch.isspace() or ch.isprintable())
+    return " ".join(kept.split())[:limit].rstrip()
+
+
 def agent_family(ua: str) -> str:
-    """"Chrome · Android"-style family of a User-Agent (the list shows no full strings)."""
+    """"Chrome · Android"-style family of a User-Agent (the list shows no full strings). An agent outside the known words shows its first
+    word only, cleaned and short (`clean_agent_text`): the sessions list is the user's own, and "curl" or the name of a tool helps them
+    recognise a sign-in. A key or a stored value of a request from outside takes `agent_word` instead."""
     ua = ua or ""
     if not ua:
         return ""
-    browser = ("Edge" if "Edg/" in ua else "Samsung Internet" if "SamsungBrowser/" in ua else "Opera" if "OPR/" in ua
-               else "Firefox" if ("Firefox/" in ua or "FxiOS/" in ua) else "Chrome" if ("Chrome/" in ua or "CriOS/" in ua)
-               else "Safari" if "Safari/" in ua else "")
-    osname = ("iOS" if ("iPhone" in ua or "iPad" in ua) else "Android" if "Android" in ua else "Windows" if "Windows" in ua
-              else "macOS" if "Mac OS X" in ua else "Linux" if "Linux" in ua else "")
-    if not browser and not osname:
-        return ua.split("/", 1)[0][:40]
-    return " · ".join(x for x in (browser, osname) if x)
+    return _known_family(ua) or clean_agent_text(ua.split("/", 1)[0])
+
+
+def agent_word(ua: str | None) -> str:
+    """CLEAN-TEXT-2660: the family for a key or a stored value of a request from outside - a known family, else the one fixed word
+    `AGENT_OTHER` (no User-Agent at all included). Never outside text, so varying the header does not make one caller many."""
+    return _known_family(ua or "") or AGENT_OTHER
 
 
 # ---------------------------------------------------------------- HA core: where and how

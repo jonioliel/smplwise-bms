@@ -189,7 +189,7 @@ export const en = {
     'Want to refine a wall, move a piece of furniture or add a camera? Everything can be edited in the Plan Studio. Devices are placed only when publishing from here.',
   'המשך עריכה בסטודיו': 'Continue editing in the studio',
   'התוכנית פורסמה, אבל {n} פריטים לא הוצבו: לקומה יש טיוטה נוספת פתוחה, והם היו נשמרים עליה. פרסם או מחק אותה בסטודיו, ואז הצב מהמפה.':
-    'The plan was published, but {n} items were not placed: the floor has another open draft, and they would have been saved on it. Publish or delete it in the studio, then place them from the map.',
+    'The plan was published, but {n} items were not placed: the floor has another open draft, and the placement would have been saved on it. Publish or delete it in the studio, then place from the map.',
   ' ועוד {n}': ' and {n} more',
   '{placed} הוצבו, {failed} לא הוצבו: {shown}{more}. אפשר להציב אותם מהמפה.': '{placed} placed, {failed} not placed: {shown}{more}. They can be placed from the map.',
   // the replace dialog

@@ -2592,7 +2592,8 @@ def classify(fe, tier):
             continue
         header = "\n".join(text.splitlines()[:70])
         flags = list(dict.fromkeys(re.findall(r"--project=(desktop|tablet|mobile)", header)))
-        one = re.search(r"one project", header_comments(header), re.I) is not None   # comments only (GATE-ONEPROJECT-2480)
+        # comments only (GATE-ONEPROJECT-2480), whole words (GATE-REDS-2660: "the phone project" is not "one project")
+        one = re.search(r"\bone project\b", header_comments(header), re.I) is not None
         workers1 = "--workers=1" in header
         fixtures = re.findall(r"fixtures/(\w+)\.py", header)
         dev = bool(DEV_HDR.search(header) and "fresh build" not in header) or bool(SRC_IMPORT.search(text))

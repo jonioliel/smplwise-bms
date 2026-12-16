@@ -525,7 +525,7 @@ def test_the_summary_item_is_a_warning_and_never_a_notification(client: TestClie
     summ = client.get("/api/v1/health/summary").json()
     item = next(i for i in summ["items"] if i["id"] == "video_colour")
     assert (item["status"], item["level"]) == ("warn", "warning")
-    assert item["label"] == "צבעי הווידאו של 1 מצלמות עלולים להיראות שגויים (ירוק וסגול) — הפרטים בבריאות המערכת"
+    assert item["label"] == "צבעי הווידאו של מצלמה אחת עלולים להיראות שגויים (ירוק וסגול) — הפרטים בבריאות המערכת"
     assert summ["banner_warnings"] is False, "a warning shows no banner unless the administrator asked for it (HEALTH-WARN-2620)"
     assert "video_colour" not in notify_sources.HEALTH_ITEMS, "a colour flag never raises a bell notice"
     report = client.get("/api/v1/health/report").json()
@@ -534,7 +534,7 @@ def test_the_summary_item_is_a_warning_and_never_a_notification(client: TestClie
     assert dict(module_health.MODULES)["video"].count("video_colour") == 1
     assert client.put("/api/v1/me/prefs", json={"ui.lang": "en"}).status_code == 200
     item_en = next(i for i in client.get("/api/v1/health/summary").json()["items"] if i["id"] == "video_colour")
-    assert item_en["label"].startswith("The video colours of 1 cameras may look wrong")
+    assert item_en["label"].startswith("The video colours of 1 camera may look wrong")
     check_en = next(x for x in client.get("/api/v1/health/report").json()["checks"] if x["id"] == "video_colour")
     assert not any("֐" <= ch <= "׿" for ch in check_en["detail"] + check_en["label"]), check_en
 

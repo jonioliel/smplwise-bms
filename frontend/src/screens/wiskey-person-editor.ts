@@ -47,6 +47,7 @@ import { checkPin } from '../api/station-people';
 import { pinWorthChecking } from '../access-control/station-people-logic';
 import { st } from '../i18n/station-people';
 import { tr } from '../i18n/msg/wiskey';
+import { fill } from '../i18n/core';
 // STATION-CAPS-2600: users, cards and PIN are offered only on the stations that report them (today's behaviour while not reported)
 import { loadStationCaps } from '../api/station-capabilities';
 import { blockedText, can, capsNote, capsView, LEGACY_VIEW, type CapsView } from '../access-control/station-caps-logic';
@@ -977,7 +978,7 @@ export class WiskeyPersonEditor extends LitElement {
     const user = this.original!;
     const count = Object.keys(this.draft?.assignments ?? {}).length;
     return html`<sw-dialog open heading=${t('delete')} subheading=${user.display_name} data-wiskey-editor-delete-dialog @close=${() => (this.confirmDelete = false)}>
-      <p>${t('confirm_delete').replace('{count}', String(count))}</p>
+      <p>${fill(t('confirm_delete'), { count })}</p>
       <div slot="footer">
         <sw-button variant="ghost" @click=${() => (this.confirmDelete = false)}>${t('cancel')}</sw-button>
         <sw-button variant="danger" icon="trash" data-wiskey-editor-delete-confirm ?disabled=${!!this.busy} @click=${() => void this.doDelete()}>${this.busy === 'delete' ? t('wait') : t('delete')}</sw-button>

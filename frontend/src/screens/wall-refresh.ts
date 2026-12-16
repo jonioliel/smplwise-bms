@@ -30,6 +30,13 @@ export function mergeById<T extends { id: string }>(prev: readonly T[] | null | 
   return out.length === prev.length && out.every((x, i) => x === prev[i]) ? (prev as T[]) : out;
 }
 
+/** WALL-FOLLOWUPS-2660: the cameras this read of the list shows online that the one before it did not - a wall asks for them at once
+ * (api/live-waits.ts), however long it had been waiting. */
+export function backOnline(prev: readonly { id: string; status?: string }[] | null | undefined, next: readonly { id: string; status?: string }[]): string[] {
+  const was = new Set((prev ?? []).filter((c) => c.status === 'online').map((c) => c.id));
+  return next.filter((c) => c.status === 'online' && !was.has(c.id)).map((c) => c.id);
+}
+
 type SystemTone = 'green' | 'red' | '';
 
 /** The kiosk's system tile: its status key, colour class and icon, from the health summary (null = not read yet) and the connection. */

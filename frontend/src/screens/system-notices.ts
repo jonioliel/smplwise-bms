@@ -43,6 +43,7 @@ import { NOTICES_HREF, NOTICES_SETTINGS_HREF, applyNoticesHidden } from '../shel
 import '../notices/display-home';
 import { liftRef, liftedReset } from '../components/top-layer';
 import { dateInputLang } from '../api/day-format';
+import { counted } from '../i18n/core';
 import { activateKeydown } from '../components/a11y-keys'; // CR-A11Y-ROWS-2443 (D14): Enter / Space on a clickable row or card
 
 type BoardTab = 'general' | 'display' | 'notices';
@@ -742,7 +743,7 @@ export class SystemNotices extends LitElement {
               <span>${nt('speed')}</span><sw-segmented label=${nt('speed')} value=${d.news.speed} @change=${(e: CustomEvent<SegmentedChange>) => this.setD({ news: { ...d.news, speed: e.detail.value as 'slow' | 'normal' | 'fast' } })}
                 .options=${(['slow', 'normal', 'fast'] as const).map((sp) => ({ value: sp, label: nt(sp === 'slow' ? 'spSlow' : sp === 'normal' ? 'spNormal' : 'spFast') }))}></sw-segmented></div></div>
           <notice-display-info .value=${d.blocks.info} .show=${d.blocks.info_show !== false} .sources=${s.parking_entities ? { parking: s.parking_entities, gym: s.gym_entities ?? [] } : null} @info-show-change=${(e: CustomEvent<boolean>) => this.setD({ blocks: { ...d.blocks, info_show: e.detail } })} @info-change=${(e: CustomEvent<string[]>) => this.setD({ blocks: { ...d.blocks, info: e.detail } })}></notice-display-info>
-          <div class="blk"><span class="ck"><b>${nt('blkNotices')}</b></span><span class="hint">${active.length} ${nt('kpiActive')}</span>
+          <div class="blk"><span class="ck"><b>${nt('blkNotices')}</b></span><span class="hint">${counted(active.length, nt('kpiActive'))}</span>
             <div class="sub"><span>${nt('mode')}</span><sw-segmented label=${nt('mode')} data-mode-seg value=${d.mode} @change=${(e: CustomEvent<SegmentedChange>) => this.setD({ mode: e.detail.value as 'rotation' | 'all' | 'focus' })}
               .options=${(['rotation', 'all', 'focus'] as const).map((m) => ({ value: m, label: nt(m === 'rotation' ? 'modeRotation' : m === 'all' ? 'modeAll' : 'modeFocus'), attrs: { 'data-mode': m } }))}></sw-segmented></div>
             <div class="sub"><span>${nt('rotateEvery')}</span><sw-field class="short"><input class="num" type="number" min="6" max="60" step="1" data-rot .value=${String(d.rotate_s)}

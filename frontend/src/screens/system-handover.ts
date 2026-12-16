@@ -16,7 +16,7 @@ import { ApiError, describeError } from '../api/client';
 import { isApi } from '../api/session';
 import {
   PHONE_ROWS, ROWS_PER_PAGE, SETTING_FIELDS, TAB_ROWS, changedSettings, copyIncludes, dayText, downloadHandoverPdf, draftOf, draftProblem, loadRegister, loadSummary,
-  pageOf, saveDevice, saveSettings, serialInUse, visibleDevices, warrantyState,
+  momentText, pageOf, saveDevice, saveSettings, serialInUse, visibleDevices, warrantyState,
   type HandoverCopy, type HandoverLang, type HandoverSettings, type HandoverSummary, type RegisterDevice, type RegisterDraft, type RegisterFilter, type RegisterList,
 } from '../api/handover';
 import { hot, type HandoverKey } from '../i18n/handover';
@@ -41,9 +41,11 @@ const FIT_STEPS = 3;
 
 /**
  * SITE-HANDOVER-2640: הגדרות › מסירה (`#/system/handover`) - the site handover report and the equipment register.
- *  - the report card: what the PDF will hold (recorders, cameras, online / offline, the readiness score, open issues), the copy
- *    (installer / customer) and the document language, ONE download button (reports.handover); the lines under it say what this copy
- *    prints (serial numbers, network addresses, pictures, the register, the issues) - the server applies the same settings;
+ *  - the report card (REPORTS-ACCESS-2660: compact, the settings' fact rows): the site's readiness, the date of the last report, the copy
+ *    the button downloads, and ONE download button (reports.handover). Everything else is one tap away in the "copy and details" dialog:
+ *    what the PDF will hold (recorders, cameras, online / offline, the score, open issues), the copy (installer / customer), the document
+ *    language and what this copy prints (serial numbers, network addresses, pictures, the register, the issues) - the server applies
+ *    the same settings;
  *  - the register: every known recorder, camera and intercom station with its install date, warranty end, supplier note and (for whoever
  *    may edit) the serial number; a warranty ending within the notice days is marked; 8 rows a page (5 on a phone), no scrolling list;
  *  - the edit dialog and the settings dialog need system.configure (the server validates and audits; the serial's value never reaches
@@ -74,8 +76,8 @@ export class SystemHandover extends LitElement {
   @state() private fitRows: number | null = null;
   /** the register's fit step (FIT_STEPS; measured: the table never scrolls sideways) */
   @state() private dropCols = 0;
-  /** the report column scrolls inside itself (only on a screen shorter than the report card) */
-  @state() private reportScrolls = false;
+  /** REPORTS-ACCESS-2660: the report's "copy and details" dialog */
+  @state() private detailsOpen = false;
   private mq: MediaQueryList | null = null;
   private wideMq: MediaQueryList | null = null;
   private ro: ResizeObserver | null = null;
@@ -111,8 +113,8 @@ export class SystemHandover extends LitElement {
       }
     }
     /* RELEASE-2640-PREGATE-FIX: with the two columns the page takes the height the shell gives it, as the row's readiness tab - the
-       document and the shell never scroll (fit(): the register pages what its card holds; the report column scrolls inside itself only
-       on a screen shorter than the report card, e.g. 1024x768 and 1366x768; at 1440x900 it fits and nothing changes) */
+       document and the shell never scroll (fit(): the register pages what its card holds; the report card is a few fact rows and fits
+       every screen, REPORTS-ACCESS-2660) */
     @media (min-width: 64em) {
       :host {
         block-size: 100%;
@@ -129,21 +131,13 @@ export class SystemHandover extends LitElement {
         min-block-size: 0;
         grid-template-rows: minmax(0, 1fr);
       }
-      .rcol {
-        align-self: stretch;
-        min-block-size: 0;
-      }
-      /* the fit's second step also gives the register 20 px of the report column (which then scrolls inside itself anyway) */
+      /* the fit's second step also gives the register 20 px of the report column */
       .layout[data-tight] {
         grid-template-columns: minmax(0, calc(var(--sw-s-10) * 6.5)) minmax(0, 1fr);
       }
-      .rcol[data-scrolls] {
-        overflow-y: auto;
-        scrollbar-width: thin;
-      }
     }
     .site {
-      margin: 0 0 var(--sw-s-2);
+      margin: 0 0 var(--sw-s-1);
       font-size: var(--sw-fs-lg);
       font-weight: var(--sw-fw-semibold);
     }
@@ -218,12 +212,19 @@ export class SystemHandover extends LitElement {
     .small a {
       color: var(--sw-accent-text);
     }
+    .val .small {
+      display: block;
+      font-weight: var(--sw-fw-regular);
+    }
     .dl {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--sw-s-2);
-      margin: 0 0 var(--sw-s-2);
+      margin: var(--sw-s-2) 0 0;
+    }
+    .dl + .small {
+      margin-block-start: var(--sw-s-2);
     }
     .filters {
       margin: 0 0 var(--sw-s-2);
@@ -313,8 +314,8 @@ export class SystemHandover extends LitElement {
   // From 1024 px the two cards stand side by side and the page takes the height the shell gives it (as the row's readiness tab): the
   // document and the shell never scroll. Measured, not guessed - the room differs between 1440x900, 1366x768 and a 1024x768 tablet
   // (where the shell stacks the settings column above the page): the register's optional columns step out while its table is wider
-  // than the card, the register pages as many rows as the card holds (at most TAB_ROWS / ROWS_PER_PAGE), and the report card - a fixed
-  // set of lines - scrolls inside its own column only when the screen is shorter than the card.
+  // than the card, and the register pages as many rows as the card holds (at most TAB_ROWS / ROWS_PER_PAGE). The report card is a few
+  // fact rows (REPORTS-ACCESS-2660): it fits every screen, so nothing is measured for it.
 
   protected updated(): void {
     const layout = this.renderRoot.querySelector('.layout');
@@ -377,12 +378,7 @@ export class SystemHandover extends LitElement {
       return;
     }
     const filled = !!this.wideMq?.matches && !this.phone;
-    // 2. the report card scrolls inside its column only when the column is shorter than the card
-    const rcol = this.renderRoot.querySelector<HTMLElement>('.rcol');
-    const card = rcol?.firstElementChild as HTMLElement | null | undefined;
-    const scrolls = filled && !!rcol && !!card && card.offsetHeight > rcol.clientHeight + 1;
-    if (scrolls !== this.reportScrolls) this.reportScrolls = scrolls;
-    // 3. the register pages what its card holds: fewer rows while the card runs past the layout's bottom edge
+    // 2. the register pages what its card holds: fewer rows while the card runs past the layout's bottom edge
     if (!filled || !table) return;
     const over = reg.getBoundingClientRect().bottom - layout.getBoundingClientRect().bottom;
     if (over <= 1) return;
@@ -418,6 +414,7 @@ export class SystemHandover extends LitElement {
     try {
       await downloadHandoverPdf(this.copy, this.pdfLang);
       this.flash('ok', hot('downloaded'));
+      void this.refreshSummary(); // the card's "last report" row
     } catch (err) {
       this.flash('err', hot('downloadFailed', { error: describeError(err) }));
     } finally {
@@ -511,14 +508,53 @@ export class SystemHandover extends LitElement {
 
   // ---------------------------------------------------------------- render
 
+  private copyText(copy: string): string {
+    return hot(copy === 'customer' ? 'copyCustomer' : 'copyInstaller');
+  }
+
+  private copyLine(copy: string, lang: string): string {
+    return `${this.copyText(copy)} · ${hot(lang === 'en' ? 'langEn' : 'langHe')}`;
+  }
+
+  private noteLine(): TemplateResult | typeof nothing {
+    return this.note ? html`<div class="msg ${this.note.tone} note" role=${this.note.tone === 'err' ? 'alert' : 'status'} data-handover-note>${this.note.text}</div>` : nothing;
+  }
+
+  private downloadButton(s: HandoverSummary): TemplateResult {
+    return html`<sw-button variant="primary" icon="download" ?disabled=${this.busy || !s.can_generate} data-handover-download @click=${() => void this.download()}>
+      ${this.busy ? hot('downloading') : hot('download')}</sw-button>`;
+  }
+
+  /** REPORTS-ACCESS-2660: the compact card - the state, the last report, the copy the button gives, the button; the rest is one tap away. */
   private renderReport(s: HandoverSummary, tabbed: boolean): TemplateResult {
+    const r = s.readiness, last = s.last_report;
+    return html`<sw-card heading=${hot('reportTitle')} data-handover-report>
+      <p class="site" data-handover-site>${s.site_name || hot('siteUnnamed')}${tabbed && !isApi() ? ` · ${hot('demo')}` : ''}</p>
+      <div class="facts">
+        <div class="check"><span>${hot('kState')}</span><span class="val ${r.advice_met ? 'ok' : 'warn'}" data-handover-state>${r.level_text} · ${r.score}/100</span></div>
+        <div class="check"><span>${hot('kLast')}</span><span class="val" data-handover-last>${last
+          ? html`${momentText(last.at).slice(0, 10)}<span class="small">${this.copyText(last.copy)}</span>`
+          : html`<span class="small">${hot('lastNone')}</span>`}</span></div>
+        <div class="check"><span>${hot('kCopy')}</span><span class="val" data-handover-chosen>${this.copyLine(this.copy, this.pdfLang)}</span></div>
+      </div>
+      <div class="dl">
+        ${this.downloadButton(s)}
+        <sw-button variant="ghost" aria-haspopup="dialog" data-handover-open-details @click=${() => { this.detailsOpen = true; }}>${hot('details')}</sw-button>
+      </div>
+      ${s.can_generate ? nothing : html`<p class="small">${hot('noGenerate')}</p>`}
+    </sw-card>`;
+  }
+
+  /** What the PDF holds, the copy and the language, and what this copy prints (the card's one tap away). */
+  private renderDetails(s: HandoverSummary): TemplateResult {
     const inc = copyIncludes(s.settings, this.copy);
     const r = s.readiness;
     const kpi = (label: string, value: string | number, warn = false, hook = '') => html`<div class="kpi ${warn ? 'warn' : ''}" data-handover-kpi=${hook}><span>${label}</span><b>${value}</b></div>`;
     const line = (on: boolean, onKey: HandoverKey, offKey: HandoverKey, hook: string, vars?: Record<string, number>) =>
       html`<li data-on=${on ? 'true' : 'false'} data-handover-includes=${hook}>${hot(on ? onKey : offKey, vars)}</li>`;
-    return html`<sw-card heading=${hot('reportTitle')} data-handover-report>
-      <p class="site" data-handover-site>${s.site_name || hot('siteUnnamed')}${tabbed && !isApi() ? ` · ${hot('demo')}` : ''}</p>
+    return html`<sw-dialog wide ?open=${this.detailsOpen} heading=${hot('reportTitle')} subheading=${s.site_name || hot('siteUnnamed')}
+        @close=${() => { this.detailsOpen = false; }} data-handover-details>
+      ${this.detailsOpen ? this.noteLine() : nothing}
       <div class="kpis">
         ${kpi(hot('kRecorders'), s.counts.recorders, false, 'recorders')}${kpi(hot('kCameras'), s.counts.cameras, false, 'cameras')}
         ${kpi(hot('kOnline'), s.counts.online, false, 'online')}${kpi(hot('kOffline'), s.counts.offline, s.counts.offline > 0, 'offline')}
@@ -544,12 +580,12 @@ export class SystemHandover extends LitElement {
         ${line(inc.register, 'incRegisterOn', 'incRegisterOff', 'register', { n: s.equipment.recorded })}
         ${line(inc.issues, 'incIssuesOn', 'incIssuesOff', 'issues')}
       </ul>
-      <div class="dl">
-        <sw-button variant="primary" icon="download" ?disabled=${this.busy || !s.can_generate} data-handover-download @click=${() => void this.download()}>
-          ${this.busy ? hot('downloading') : hot('download')}</sw-button>
-      </div>
       <p class="small">${s.can_generate ? hot('downloadHint') : hot('noGenerate')}</p>
-    </sw-card>`;
+      <div slot="footer" class="dfoot">
+        <sw-button variant="ghost" @click=${() => { this.detailsOpen = false; }}>${hot('close')}</sw-button>
+        ${this.downloadButton(s)}
+      </div>
+    </sw-dialog>`;
   }
 
   private columns(canEdit: boolean, noticeDays: number): TableColumn[] {
@@ -602,7 +638,7 @@ export class SystemHandover extends LitElement {
       .filter((k) => k === 'all' || k === this.filter || count(k) > 0)
       .map((k) => ({ value: k, label: hot(k === 'all' ? 'filterAll' : k === 'recorder' ? 'filterRecorders' : k === 'camera' ? 'filterCameras' : k === 'station' ? 'filterStations' : 'filterSoon'), count: k === 'all' ? 0 : count(k) }));
     return html`<sw-card heading=${hot('registerTitle')} subheading=${hot('registerSub')} data-handover-register>
-      ${this.note ? html`<div class="msg ${this.note.tone} note" role=${this.note.tone === 'err' ? 'alert' : 'status'} data-handover-note>${this.note.text}</div>` : nothing}
+      ${this.detailsOpen ? nothing : this.noteLine()}
       ${soon && days ? html`<div class="msg warn note" role="status" data-handover-soon>${hot('soonNote', { n: soon, days })}</div>` : nothing}
       ${reg.devices.length ? html`<sw-segmented class="filters" size="sm" label=${hot('registerTitle')} .value=${this.filter} .options=${opts} data-register-filter
           @change=${(e: CustomEvent<{ value: RegisterFilter }>) => { this.filter = e.detail.value; this.page = 1; }}></sw-segmented>` : nothing}
@@ -701,8 +737,8 @@ export class SystemHandover extends LitElement {
     return html`<sw-page wide crumbs=${crumbs} heading=${heading} subheading=${sub} data-handover data-state="ready">
       ${s.can_configure ? html`<span slot="actions"><sw-button icon="wrench" data-handover-open-settings @click=${() => this.openSettings()}>${hot('settings')}</sw-button></span>` : nothing}
       ${tabs}
-      <div class="layout" ?data-tight=${this.dropCols >= 2}><div class="rcol" ?data-scrolls=${this.reportScrolls}>${this.renderReport(s, tabbed)}</div>${this.renderRegister(this.register, tabbed)}</div>
-      ${this.renderEditDialog()}${s.can_configure ? this.renderSettingsDialog() : nothing}
+      <div class="layout" ?data-tight=${this.dropCols >= 2}>${this.renderReport(s, tabbed)}${this.renderRegister(this.register, tabbed)}</div>
+      ${this.renderDetails(s)}${this.renderEditDialog()}${s.can_configure ? this.renderSettingsDialog() : nothing}
     </sw-page>`;
   }
 }

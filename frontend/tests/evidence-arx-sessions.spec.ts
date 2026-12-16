@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { sendTo } from './helpers/one-step-route';
 
 // CR-008 P2 (remote-access hardening), end to end against tests/fixtures/arx_fake_ha.py (the real backend with /arx on,
 // a fake Home Assistant core). Run like evidence-arx-remote.spec.ts: SW_LIVE=1 SW_ARX_FIXTURE=1 SW_API_PORT=<port>.
@@ -22,11 +23,7 @@ async function device(browser: Browser, address: string): Promise<{ context: Bro
   const context = await browser.newContext({ serviceWorkers: 'block', locale: 'he-IL', timezoneId: 'Asia/Jerusalem', viewport: { width: 1440, height: 900 },
     extraHTTPHeaders: { 'CF-Connecting-IP': address } });
   const page = await context.newPage();
-  await page.route(`${ORIGIN}/auth/**`, async (route) => {
-    const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `${FAKE}${url.pathname}${url.search}` });
-    await route.fulfill({ response });
-  });
+  await sendTo(page, `${ORIGIN}/auth/**`, (asked) => `${FAKE}${asked.pathname}${asked.search}`);
   return { context, page };
 }
 

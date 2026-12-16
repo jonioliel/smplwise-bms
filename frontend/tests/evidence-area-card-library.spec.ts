@@ -186,7 +186,7 @@ test.describe('the area layout editor: device picker, delete card, card library'
       await editMode(page);
       await a.locator('[data-layout-add-card]').click();
       const dlg = a.locator('[data-layout-library="open"]');
-      await expect(dlg).toContainText('1 התקנים לא ממוקמים');
+      await expect(dlg).toContainText('התקן אחד לא ממוקם');
       await dlg.locator('[data-layout-add="free"]').click();
       const free = a.locator('sw-card[data-card-type="free"]');
       await expect(free).toContainText('מסך אולם');

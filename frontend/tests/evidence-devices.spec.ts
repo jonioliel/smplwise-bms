@@ -1027,7 +1027,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     await expect(progress).toHaveAttribute('data-done', 'false'); // the stuck light is still inside its window
     await expect(screen.locator('devices-bulk-dialog [data-bulk-result="running"]')).toContainText('5 מתוך 6 אושרו');
     const partial = screen.locator('devices-bulk-dialog [data-bulk-result="partial"]');
-    await expect(partial).toContainText('בוצע חלקית: 1 לא אושרו', { timeout: 45000 });
+    await expect(partial).toContainText('בוצע חלקית: 1 לא אושר', { timeout: 45000 });
     const missing = screen.locator('devices-bulk-dialog [data-bulk-not-confirmed] li');
     await expect(missing).toHaveCount(1);
     await expect(missing.first()).toHaveAttribute('data-entity', 'light.cr007_den_stuck');
@@ -1129,7 +1129,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
       // the floor cards: header with the lit count and "כבה קומה ▾", a row per area with its chips, footer "פתח קומה"
       const ground = scr.locator('section[data-floor-card="cr007_ground"]');
       await expect(ground.locator('header .lit')).toHaveAttribute('data-lit', '1');
-      await expect(ground.locator('header .lit')).toContainText(/1 דולקות מתוך \u200E?2/);
+      await expect(ground.locator('header .lit')).toContainText(/1 דולקת מתוך \u200E?2/);
       await expect(ground.locator('devices-bulk-menu[data-floor-menu="cr007_ground"]')).toHaveCount(1);
       await expect(ground.locator('a[data-area-row="cr007_lobby"]')).toHaveAttribute('data-counts', /lights:1\/2/);
       await expect(ground.locator('a[data-area-row="cr007_storage"]')).toContainText('אין התקנים');
@@ -1506,17 +1506,32 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
       await evidenceShot(page, 'area', project);
 
-      // dark: a dark OS alone changes nothing (the shell is light only); only the explicit host attribute - set by
-      // slice 6b's devices.scheme - switches the palette to the mockup's dark glass
+      // dark: a dark OS alone changes nothing (the shell is light only); only a devices.scheme other than the product's - slice 6b's
+      // setting - switches the palette to the mockup's dark glass.
+      // GATE-REDS-2660: since AUDIT30-A-GLASS-BRIDGE (f57dcd44a, 12.11) the default palette over the product's own scheme is the
+      // product's solid surface at the glass alpha (64 %), not a literal white; and since BGFIX-293 the shared setter
+      // (screens/devices-style.ts setScheme) marks a scheme that differs from the product's with data-devices-own-backdrop as well - the
+      // palette's own (literal) colours apply only then. The test sets both attributes, as the setter does, and puts them back after.
       const surface = () => a.evaluate((e) => getComputedStyle(e).getPropertyValue('--dv-surface').trim());
+      const productSolid = await a.evaluate((e) => getComputedStyle(e).getPropertyValue('--sw-surface-solid').trim());
+      expect(productSolid).not.toBe('');
+      const bridged = `color-mix(in srgb, ${productSolid} 64%, transparent)`;
+      const schemeBefore = await a.evaluate((e) => ({ scheme: e.getAttribute('data-devices-scheme'), own: e.hasAttribute('data-devices-own-backdrop') }));
+      expect(schemeBefore).toEqual({ scheme: 'light', own: false }); // devices.scheme light in a light product
       await page.emulateMedia({ colorScheme: 'dark' });
-      expect(await surface()).toBe('rgba(255, 255, 255, 0.64)');
+      expect(await surface()).toBe(bridged);
       await page.emulateMedia({ colorScheme: 'light' });
-      await a.evaluate((e) => e.setAttribute('data-devices-scheme', 'dark'));
+      await a.evaluate((e) => {
+        e.setAttribute('data-devices-scheme', 'dark');
+        e.setAttribute('data-devices-own-backdrop', '');
+      });
       expect(await surface()).toBe('rgba(28, 28, 30, 0.72)');
       if (project === 'desktop') await evidenceShot(page, 'area-dark', project);
-      await a.evaluate((e) => e.removeAttribute('data-devices-scheme'));
-      expect(await surface()).toBe('rgba(255, 255, 255, 0.64)');
+      await a.evaluate((e) => {
+        e.setAttribute('data-devices-scheme', 'light');
+        e.removeAttribute('data-devices-own-backdrop');
+      });
+      expect(await surface()).toBe(bridged);
       expect(glassOrSolid(await material(lighting))).toBe(true);
       // less transparency asked for → the solid fallback (the same one an engine without backdrop-filter gets)
       const cdp = await page.context().newCDPSession(page);

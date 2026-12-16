@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sendTo } from './helpers/one-step-route';
 
 // CR-008 SmplWise Arx MVP, end to end against tests/fixtures/arx_fake_ha.py (the real backend with the remote channel
 // ON at /arx/, serving the built UI; a fake Home Assistant core). Run with SW_ARX_FIXTURE=1 and SW_API_PORT = the
@@ -44,11 +45,7 @@ async function signOut(page: Page) {
 }
 
 async function routeHa(page: Page) {
-  await page.route(`${ORIGIN}/auth/**`, async (route) => {
-    const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `${FAKE}${url.pathname}${url.search}` });
-    await route.fulfill({ response });
-  });
+  await sendTo(page, `${ORIGIN}/auth/**`, (asked) => `${FAKE}${asked.pathname}${asked.search}`);
 }
 
 async function signIn(page: Page, username: string, password: string) {

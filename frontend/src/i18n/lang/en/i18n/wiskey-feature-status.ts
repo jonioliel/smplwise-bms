@@ -54,7 +54,7 @@ export const en = {
   f_peer_receipt_off: 'An open development item; there is nothing to turn on right now.',
   r_acr5_off: 'WisKey\'s read-back switches are off ({on} of 4 on).',
   f_acr5_off: 'Settings › Security › WisKey.',
-  r_doors_unmapped: '{count} WisKey doors are not mapped to a relay on a station, and opening them is refused.',
+  r_doors_unmapped: '{count} WisKey doors are not mapped to a relay on a station, and opening is refused.',
   f_doors_unmapped: 'Settings › Setup › Door mapping: approve the suggestions or map them by hand.',
   r_windows_off: 'Door windows are off (doors.windows.enabled).',
   f_windows_off: 'Door windows › Settings.',

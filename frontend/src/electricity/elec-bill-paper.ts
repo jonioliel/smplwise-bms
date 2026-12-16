@@ -12,6 +12,7 @@ import './elec-chart';
 import { hasComparison } from './elec-chart-data';
 import { f2, f4, fmtDate, fmtDateTime, openingSource, readingText } from './elec-format';
 import { factorLabel } from './elec-formula';
+import { fill } from '../i18n/core';
 import { hostBlockStyles } from '../styles/fragments';
 
 const n = (s: string | number) => html`<span class="n">${s}</span>`;
@@ -259,7 +260,7 @@ export class ElecBillPaper extends LitElement {
           <div class="two">
             <div class="bx"><b>לכבוד</b><br />${s.customer.name}<br />${s.customer.address}<br />מספר לקוח: ${n(s.customer.customer_number)}<br />חשבון: ${s.account.name}</div>
             <div class="bx">
-              <b>תקופת החיוב</b><br />מתאריך ${n(fmtDate(s.period.from))} עד תאריך ${n(fmtDate(s.period.to))} (${s.period.days} ימים)<br />תעריף: ${s.account.tariff.name}<br />לתשלום עד: ${n(fmtDate(due ?? ''))}
+              <b>תקופת החיוב</b><br />מתאריך ${n(fmtDate(s.period.from))} עד תאריך ${n(fmtDate(s.period.to))} (${fill('{n} ימים', { n: s.period.days })})<br />תעריף: ${s.account.tariff.name}<br />לתשלום עד: ${n(fmtDate(due ?? ''))}
             </div>
           </div>
           <div class="big"><span>סה״כ לתשלום</span><b class="n">${f2(total)} ₪</b></div>

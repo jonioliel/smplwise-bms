@@ -181,7 +181,7 @@ test.describe('WISKEY-PAIRING-2382: the Arx <-> WisKey pairing block', () => {
     const feats = page.locator(`${CARD} [data-wkp-features]`);
     await expect(feats).toBeVisible({ timeout: 30_000 });
     await expect(feats.locator('[data-wkp-feature]')).toHaveCount(FEATURES.length);
-    await expect(feats).toContainText('1 פעילות · 1 כבויות · 2 חסומות');
+    await expect(feats).toContainText('1 פעילה · 1 כבויה · 2 חסומות');
     const talk = feats.locator('[data-wkp-feature="w10_talk"]');
     await expect(talk).toHaveAttribute('data-state', 'blocked');
     await expect(talk.locator('[data-wkp-reason="feed_not_listed"]')).toContainText('צד WisKey');

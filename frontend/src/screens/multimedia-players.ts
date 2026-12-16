@@ -1,6 +1,7 @@
 import { html, css, nothing, type TemplateResult } from 'lit';
 import { liftRef } from '../components/top-layer';
 import { customElement, property, query, state } from 'lit/decorators.js';
+import { countHtml } from '../i18n/count-html';
 import { classMap } from 'lit/directives/class-map.js';
 import { repeat } from 'lit/directives/repeat.js';
 import '../components/sw-button';
@@ -385,7 +386,7 @@ export class MultimediaPlayers extends MediaCardsScreenBase<PlayerStatus, Player
       : html`<h2><button type="button" class="shlink" data-group-open=${g.id} @click=${() => this.setFilters(g.id === UNPLACED_ID ? { floor: UNPLACED_ID, area: '' } : { floor: g.id, area: '' })}>${bidi(g.label)}${mIcon('chevronBack')}</button></h2>`;
     const sub = g.id === UNPLACED_ID
       ? html`<span class="n">${counts.total}</span> ${tr('ללא חדר')}`
-      : html`<span class="n">${counts.total}</span> ${tr('התקנים')}${counts.playing ? html` · <em><span class="n">${counts.playing}</span></em> ${tr('מנגנים')}` : nothing}`;
+      : html`${countHtml(counts.total, tr('התקנים'), (v) => html`<span class="n">${v}</span>`)}${counts.playing ? html` · ${countHtml(counts.playing, tr('מנגנים'), (v) => html`<em><span class="n">${v}</span></em>`)}` : nothing}`;
     const pauseBtn = canPause
       ? html`<button type="button" class="btn sm quiet" data-floor-pause=${g.id} @click=${() => void this.dialog?.pause({ scope: 'floor', id: g.id, name: g.label })}>${mIcon('pause')}${tr('עצור מוזיקה')}</button>`
       : nothing;

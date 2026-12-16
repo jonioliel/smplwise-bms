@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { demoReadiness } from '../src/api/readiness';
 
 // SITE-HANDOVER-2640 (docs/changes/SITE-HANDOVER-2640.md), a mocked backend (page.route on api/v1), desktop and phone:
-// - הגדרות › מסירה: the report card (what the PDF holds, the copy, the language, what this copy prints) and ONE download button that asks
-//   GET /reports/handover.pdf?copy=&lang= and saves the file;
+// - הגדרות › מסירה: the report card and ONE download button that asks GET /reports/handover.pdf?copy=&lang= and saves the file. The card is
+//   compact (REPORTS-ACCESS-2660: the state, the last report, the copy the button gives; tests/evidence-reports-access-2660.spec.ts);
+//   what the PDF holds, the copy, the language and what this copy prints are in its "עותק ופרטים" dialog;
 // - the customer's copy says serial numbers are hidden (the installer's shows them); network addresses are hidden until the setting;
 // - the equipment register: a warranty ending soon is marked; the edit dialog refuses a warranty before the install date before any
 //   request, then saves (PUT /equipment-register/{kind}/{id}) and the row shows the new dates;
@@ -45,6 +46,7 @@ class Mock {
     })),
     { kind: 'station', device_id: 'st-1', name: 'עמדת כניסה', model: null, firmware: null, installed_on: null, warranty_until: null, supplier_note: null, updated_at: null, warranty_days_left: null, ...NO_SERIAL },
   ];
+  lastReport: { at: string; copy: string; lang: string } | null = { at: '2026-12-01T09:30:00Z', copy: 'installer', lang: 'he' };
   puts: { path: string; body: Record<string, unknown> }[] = [];
   pdfs: string[] = [];
 
@@ -58,7 +60,7 @@ class Mock {
       counts: { recorders: 2, cameras: 9, online: 7, offline: 1, unknown: 1, disabled: 1, stations: 1 },
       readiness: { score: 82, level: 'almost', level_text: 'כמעט מוכן', advice_score: 85, advice_met: false, handover_done: false },
       issues: 3, equipment: { devices: this.devices.length, recorded: this.devices.filter((d) => d.updated_at).length, warranty_soon: 1 },
-      settings: this.settings, can_generate: this.perms.includes('reports.handover'), can_configure: this.canConfigure,
+      settings: this.settings, can_generate: this.perms.includes('reports.handover'), can_configure: this.canConfigure, last_report: this.lastReport,
     };
   }
 
@@ -94,6 +96,7 @@ class Mock {
     if (p === 'reports/handover.pdf') {
       this.pdfs.push(url.search);
       const copy = url.searchParams.get('copy') ?? 'installer';
+      this.lastReport = { at: '2026-12-12T10:00:00Z', copy, lang: url.searchParams.get('lang') ?? 'he' };
       return route.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'Content-Disposition': `attachment; filename="site-handover-2026-12-12-${copy}.pdf"` }, body: '%PDF-1.4 test' });
     }
     if (p === 'reports/handover/settings' && req.method() === 'PUT') {
@@ -143,18 +146,21 @@ test.describe('SITE-HANDOVER-2640 handover report and equipment register', () =>
     await open(page);
     const card = page.locator('system-handover [data-handover-report]');
     await expect(card.locator('[data-handover-site]')).toHaveText('בניין המגדל');
-    await expect(card.locator('[data-handover-kpi="cameras"] b')).toHaveText('9');
-    await expect(card.locator('[data-handover-kpi="score"] b')).toHaveText('82/100');
-    await expect(card.locator('[data-handover-includes="serials"]')).toHaveAttribute('data-on', 'true');
-    await expect(card.locator('[data-handover-includes="network"]')).toHaveAttribute('data-on', 'false');
-    await expect(card.locator('[data-handover-disabled]')).toContainText('1');
+    await card.locator('[data-handover-open-details]').click(); // REPORTS-ACCESS-2660: the rest of the card, one tap away
+    const details = page.locator('system-handover [data-handover-details]');
+    await expect(details.locator('[data-handover-kpi="cameras"] b')).toHaveText('9');
+    await expect(details.locator('[data-handover-kpi="score"] b')).toHaveText('82/100');
+    await expect(details.locator('[data-handover-includes="serials"]')).toHaveAttribute('data-on', 'true');
+    await expect(details.locator('[data-handover-includes="network"]')).toHaveAttribute('data-on', 'false');
+    // TEXTS-FLAKES-2660: a count of one is written in the form of one
+    await expect(details.locator('[data-handover-disabled]')).toHaveText('מצלמה אחת מושבתת לא תיכלל במסמך.');
     await shot(page, `report-installer-${info.project.name}`);
 
-    await card.locator('[data-handover-copy] button', { hasText: 'עותק הלקוח' }).click();
-    await expect(card.locator('[data-handover-includes="serials"]')).toHaveAttribute('data-on', 'false');
-    await expect(card.locator('[data-handover-includes="serials"]')).toHaveText('מספרים סידוריים מוסתרים');
+    await details.locator('[data-handover-copy] button', { hasText: 'עותק הלקוח' }).click();
+    await expect(details.locator('[data-handover-includes="serials"]')).toHaveAttribute('data-on', 'false');
+    await expect(details.locator('[data-handover-includes="serials"]')).toHaveText('מספרים סידוריים מוסתרים');
     const download = page.waitForEvent('download');
-    await card.locator('[data-handover-download]').click();
+    await details.locator('[data-handover-download]').click();
     expect((await download).suggestedFilename()).toBe('site-handover-2026-12-12-customer.pdf');
     expect(mock.pdfs).toEqual(['?copy=customer&lang=he']);
     await expect(page.locator('system-handover [data-handover-note]')).toHaveText('המסמך הורד.');
@@ -164,7 +170,8 @@ test.describe('SITE-HANDOVER-2640 handover report and equipment register', () =>
   test('the register: a warranty ending soon is marked, the edit dialog checks then saves', async ({ page }, info) => {
     await open(page);
     const reg = page.locator('system-handover [data-handover-register]');
-    await expect(reg.locator('[data-handover-soon]')).toContainText('1');
+    // TEXTS-FLAKES-2660: a count of one is written in the form of one
+    await expect(reg.locator('[data-handover-soon]')).toHaveText('פריט אחד עם אחריות שמסתיימת ב-30 הימים הקרובים.');
     await expect(reg.locator('[data-register-pager]')).toBeVisible();
     await expect(reg.locator('[data-warranty="soon"]')).toHaveAttribute('label', 'בעוד 19 ימים');
     await expect(reg.locator('sw-table')).toContainText('31.12.2026');
@@ -223,13 +230,15 @@ test.describe('SITE-HANDOVER-2640 handover report and equipment register', () =>
     await dialog.locator('[data-handover-settings-save]').click();
     await expect.poll(() => mock.puts.length).toBe(1);
     expect(mock.puts[0].body).toEqual({ changes: { 'handover.show_network': true } });
+    await expect(dialog).not.toHaveAttribute('open', '');
+    await page.locator('system-handover [data-handover-open-details]').click();
     await expect(page.locator('system-handover [data-handover-includes="network"]')).toHaveAttribute('data-on', 'true');
   });
 
   test('the report right alone: download yes, no edit, no settings, no serial', async ({ page }, info) => {
     mock.perms = REPORTER;
     await open(page);
-    await expect(page.locator('system-handover [data-handover-download]')).not.toHaveAttribute('disabled', '');
+    await expect(page.locator('system-handover [data-handover-report] [data-handover-download]')).not.toHaveAttribute('disabled', '');
     await expect(page.locator('system-handover [data-handover-open-settings]')).toHaveCount(0);
     await expect(page.locator('system-handover [data-register-edit]')).toHaveCount(0);
     await page.locator('system-handover [data-register-row="recorder:nvr-1"]').click(); // a row opens nothing without system.configure

@@ -24,7 +24,10 @@ URL_USERINFO = [
     ("rtsp://user@nvr.local/x", "rtsp://user@nvr.local/x"),             # a bare user is not a credential pair: left as is
     ("ffmpeg: rtsp://a:b@h/1 and http://c:d@i/2", "ffmpeg: rtsp://***@h/1 and http://***@i/2"),  # every pair in a text
     ("rtsp://a:b%40c@h/1", "rtsp://***@h/1"),
-    ("rtsp://a:b@c@h/1", "rtsp://***@c@h/1"),                           # pinned as is: a raw `@` in the password ends the match early
+    ("rtsp://a:b@c@h/1", "rtsp://***@h/1"),                             # CLEAN-TEXT-2660: the user part runs to the LAST `@` (was `***@c@h`)
+    ("rtsp://a@b:c@h/1", "rtsp://***@h/1"),                             # an `@` in the user name
+    ("rtsp://:c@h/1", "rtsp://***@h/1"),                                # an empty user name
+    ("rtsp://a@b@h:554/1", "rtsp://a@b@h:554/1"),                       # a bare user, even holding an `@`: left as is
     ("", ""),
 ]
 URL_SCHEME_ONLY = [

@@ -137,7 +137,7 @@ test.describe('the "WebRTC outside the site" check, in words', () => {
     };
     expect(verdictKind(one.verdict)).toBe('live');
     const line = fallbackText(one);
-    expect(line).toContain('1 פעמים בגישה מרחוק');
+    expect(line).toContain('פעם אחת בגישה מרחוק');
     expect(line).toContain('מצופה אחד בלבד');
     expect(fallbackText({ ...one, verdict: 'outside_failing', notes: [] })).not.toContain('מצופה אחד');
     expect(fallbackText({ ...one, observed: { ...one.observed, ice_timeouts: { local: 0, remote: 0 } } })).toBe('');
@@ -159,6 +159,6 @@ test.describe('the "WebRTC outside the site" check, in words', () => {
     for (const state of ['read', 'no_file', 'forbidden', 'unreachable', 'not_configured'] as const) {
       expect(configText({ ...base, config: { ...base.config, state } }).length).toBeGreaterThan(0);
     }
-    expect(configText({ ...base, config: { state: 'read', webrtc_section: true, candidates: 1, ice_servers: 2 } })).toContain('1');
+    expect(configText({ ...base, config: { state: 'read', webrtc_section: true, candidates: 1, ice_servers: 2 } })).toContain('כתובת אחת');
   });
 });

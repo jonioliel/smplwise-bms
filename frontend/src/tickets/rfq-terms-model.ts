@@ -6,6 +6,7 @@
  * stores the approved schedule with the award. Nothing here computes an amount the server would trust: the wire carries decimal strings.
  */
 import type { RfqAwardTerms, RfqInstalment, RfqPaymentProposal } from '../api/tickets-rfq';
+import { fill } from '../i18n/core';
 
 export type MgrDue = 'completion' | 'date' | 'after_completion';
 interface MgrPayItem { kind: 'advance' | 'progress'; mode: 'percent' | 'amount'; value: string; date: string }
@@ -67,7 +68,7 @@ export function payWire(p: MgrPay): { items: Record<string, unknown>[] } {
 /** The words of one instalment's due rule (`date` as dd.mm.yyyy, "on completion", "N days after completion"). */
 export function dueWords(it: Pick<RfqInstalment, 'due' | 'date' | 'days'>, t: { done: string; after: string }): string {
   if (it.due === 'date') return it.date ? it.date.split('-').reverse().join('.') : '';
-  if (it.due === 'after_completion') return t.after.replace('{n}', String(it.days ?? 0));
+  if (it.due === 'after_completion') return fill(t.after, { n: it.days ?? 0 });
   return t.done;
 }
 

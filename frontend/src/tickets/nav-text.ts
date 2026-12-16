@@ -10,6 +10,7 @@
 import { tn, type TicketLang } from './naming';
 import { ticketsLang } from '../i18n/nav-labels';
 import { packTable } from '../i18n/lang-packs';
+import { fill } from '../i18n/core';
 
 type NavRfqKey = 'navTitle' | 'navQuestionsAria';
 
@@ -26,5 +27,5 @@ export const NAV_RFQ_EN: Readonly<Record<NavRfqKey, string>> = packTable<typeof 
 export function nt(key: NavRfqKey, vars?: Record<string, string | number>): string {
   const lang = ticketsLang();
   const named = tn(lang === 'en' ? NAV_RFQ_EN[key] : NAV_RFQ_HE[key], lang as TicketLang);
-  return vars ? named.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : named;
+  return fill(named, vars);
 }

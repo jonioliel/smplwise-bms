@@ -957,6 +957,8 @@ export const TICKETS_OVERVIEW_HREF = '#/tickets/overview'; // MGRDASH (owner 202
 /** CR-INSIGHT215: the building report (#/tickets/reports/building) and its drill-downs (doors, waste) - a page of the section
  * "סקירה ודוחות" (SERVICEIA1-295, integrated at release/2150). */
 export const TICKETS_REPORTS_HREF = '#/tickets/reports/building';
+/** REPORTS-ACCESS-2660: the monthly recording certificates for whoever reads the building reports (list, details, PDF; read only). */
+export const RECORDING_CERTS_HREF = '#/tickets/recordings';
 /** CR-MAINT215 x SERVICEIA1-295 (release/2150): the maintenance section's one page in the shell's rows. Its href names a page of the
  * screen (the ledger) so the section entry address `#/tickets/maintenance` stays redirect-only (legacyRedirect lands it here, query kept);
  * the screen draws its own page row (ledger, plans, rounds, log, tags). */
@@ -1022,6 +1024,7 @@ export const TICKETS_VENDORS_PAGES: TabItem[] = [
 export const TICKETS_REPORTS_PAGES: TabItem[] = [
   { id: 'overview', get label() { return navOt('tab'); }, href: TICKETS_OVERVIEW_HREF }, // MGRDASH: managers only (TAB_PERMISSIONS + the board's server gate)
   { id: 'reports', get label() { return navIx('pageBuilding'); }, href: TICKETS_REPORTS_HREF }, // CR-INSIGHT215: hidden until a part is on (applyInfraInsights)
+  { id: 'recordings', get label() { return navIx('pageCerts'); }, href: RECORDING_CERTS_HREF }, // REPORTS-ACCESS-2660
 ];
 const TICKETS_PAGE_ROWS: Record<TicketsSection, TabItem[]> = {
   requests: TICKETS_REQUESTS_PAGES,
@@ -1558,6 +1561,7 @@ export const TAB_PERMISSIONS: Record<string, string[]> = {
   [INFRA_TEMPERATURE_HREF]: ['devices.read'],
   // CR-INSIGHT215: the reports section is offered to a holder of either permission (each screen asks its own part's status and permission)
   [TICKETS_REPORTS_HREF]: ['reports.building', 'insights.read'],
+  [RECORDING_CERTS_HREF]: ['reports.building'], // REPORTS-ACCESS-2660 (at the installation: routers/recording_certificate.py `_reader`)
   [INFRA_WATER_HREF]: ['water.view'], // CR-WATER78 section 3 (floor-scoped on the server: any scope)
   [INFRA_SETTINGS_HREF]: ['energy.manage', 'system.configure', 'generator.manage', 'infra.elevators.manage', 'infra.temperature.manage', 'insights.manage', 'water.manage'],
   // CR-038 (section 8): the tickets area - "שלי" for whoever may view or open tickets (a creator sees the tickets they opened), "המחלקה" for
@@ -1647,7 +1651,7 @@ export const NATIVE_WISKEY_TABS: Record<string, { screen: WiskeyScreen; need: st
 /** Tabs whose permission counts only when held at installation scope, because the screen and its API check it there
  * and nowhere else: WisKey stations are not mapped to sites or floors, so access.read is installation-wide by design
  * (CR-005). A floor-scoped viewer or a site-scoped site_admin would otherwise see the tab and land on "no permission". */
-export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, HANDOVER_SETTINGS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF, SHIFT_SETTINGS_HREF,
+export const INSTALLATION_ONLY_HREFS = new Set<string>([...STATIC_WISKEY_TABS.map((t) => t.href ?? ''), '#/system/wizard', '#/system/readiness', '#/system/onboarding', '#/system/security/manage', SECURITY_CAMERAS_HREF, SECURITY_PUBLIC_HREF, SECURITY_WISKEY_HREF, SECURITY_PRIVACY_MASKS_HREF, ENTITIES_SETTINGS_HREF, SCHEDULES_SETTINGS_HREF, WALL_SETTINGS_HREF, AUTOMATIONS_SETTINGS_HREF, MULTIMEDIA_SETTINGS_HREF, UPDATE_SETTINGS_HREF, INFRA_METERS_HREF, INFRA_SETTINGS_HREF, TICKETS_SETTINGS_HREF, '#/system/messaging-accounts', '#/system/fleet-report', LIVE_LOGS_HREF, UNMAPPED_SETTINGS_HREF, HANDOVER_SETTINGS_HREF, RECORDING_CERTS_HREF, '#/system/intercom-installer', INTERCOM_OPS_HREF, INCIDENTS_SETTINGS_HREF, SHIFT_SETTINGS_HREF,
   // FIX-FE4-2572 (FE4-05): every route of these screens asks installation scope (routers/announcements.py `svc.PERM`, routers/generator.py
   // `_view_ro`, routers/transit.py `_read`) - a site / building / floor holder was offered a tab whose every call is refused
   ANNOUNCE_HREF, INFRA_GENERATOR_HREF, TRANSIT_SETTINGS_HREF]); // the alarm management: routers/alarm.py `_configurer` checks system.configure at installation scope
@@ -1677,6 +1681,10 @@ export function tabAllowed(href: string, can?: Can): boolean {
  * (`site_admin`, `calendar_connect` bound below the installation) was offered a tab whose first call is refused and audited as denied. */
 for (const h of [CALENDAR_SYNC_SETTINGS_HREF, '#/investigate/rules']) INSTALLATION_ONLY_HREFS.add(h);
 
+/** Screens that read the backend only, never offered in the static demo: the shift screen and its settings (SHIFT-HANDOVER-2640), the
+ * recording certificates (REPORTS-ACCESS-2660). */
+const NO_DEMO_HREFS = new Set<string>([SHIFT_HREF, SHIFT_SETTINGS_HREF, RECORDING_CERTS_HREF]);
+
 export function visibleTabs(items: TabItem[], api: boolean, can?: Can): TabItem[] {
   // SERVICEIA1-295: the tickets sections are derived from their pages - a section is offered while one of its pages is (with or without a
   // backend: a section without any page, תחזוקה ובקרה on this build, is never drawn) and opens on its first visible page
@@ -1696,8 +1704,7 @@ export function visibleTabs(items: TabItem[], api: boolean, can?: Can): TabItem[
     const calTab = CALENDARS_ON && CALENDARS_PLACEMENT !== 'rail';
     return offered.filter((t) => !(ANNOUNCE_OFF && t.href === ANNOUNCE_HREF) && (calTab || t.href !== CALENDARS_HOME_HREF));
   }
-  // SHIFT-HANDOVER-2640: the shift screen and its settings read the backend only - never in the static demo
-  if (!api) return offered.filter((t) => t.href !== SHIFT_HREF && t.href !== SHIFT_SETTINGS_HREF);
+  if (!api) return offered.filter((t) => !NO_DEMO_HREFS.has(t.href ?? ''));
   const permitted = permittedTabs(offered, api, can);
   const shown = configureTabs(sectionIdOf(items), permitted);
   // 0.1.154: a stored `ui.tabs` entry that hides the old "אוטומציות" tab must not take the schedules segment away with it
@@ -1746,7 +1753,7 @@ function permittedTabs(source: TabItem[], api: boolean, can?: Can): TabItem[] {
     const seg = kavarnitSegments(api, can);
     return seg.schedules || seg.automations ? [{ ...t, href: seg.schedules ? SCHEDULES_HREF : AUTOMATIONS_HREF }] : [];
   }) : source;
-  const shown = api ? items.filter((t) => !DEMO_ONLY_HREFS.has(t.href ?? '') && !HIDDEN_HREFS.has(t.href ?? '') && !(WISKEY_HIDDEN && isWiskeyHref(t.href ?? '')) && !capHiddenHref(t.href ?? '') && !(ALARM_PRESENT === false && ALARM_HREFS.has(t.href ?? '')) && !(INFRA_NO_METERS && t.href === INFRA_METERS_HREF) && !(INFRA_NO_GENERATOR && t.href === INFRA_GENERATOR_HREF) && !(INFRA_NO_ELEVATORS && t.href === INFRA_ELEVATORS_HREF) && !(INFRA_NO_TEMPERATURE && t.href === INFRA_TEMPERATURE_HREF) && !(INFRA_NO_WATER && t.href === INFRA_WATER_HREF) && !insightHiddenHref(t.href) && !(TICKETS_OFF && isTicketsAreaHref(t.href ?? '') && !isMaintenanceHref(t.href)) && !(!MAINTENANCE_ON && isMaintenanceHref(t.href)) && !(INCIDENTS_OFF && isIncidentsHref(t.href ?? '')) && !(SHIFT_OFF && t.href === SHIFT_HREF) && (t.href !== SECURITY_SETTINGS_HREF || visibleTabs(SECURITY_SETTINGS_TABS, api, can).length > 0) && tabAllowed(t.href ?? '', can)).map((t) => (API_LABELS[t.href ?? ''] ? { ...t, label: API_LABELS[t.href ?? ''] } : t)) : items.filter((t) => t.href !== SHIFT_HREF && t.href !== SHIFT_SETTINGS_HREF); // SHIFT-HANDOVER-2640: no static demo of the shift pages
+  const shown = api ? items.filter((t) => !DEMO_ONLY_HREFS.has(t.href ?? '') && !HIDDEN_HREFS.has(t.href ?? '') && !(WISKEY_HIDDEN && isWiskeyHref(t.href ?? '')) && !capHiddenHref(t.href ?? '') && !(ALARM_PRESENT === false && ALARM_HREFS.has(t.href ?? '')) && !(INFRA_NO_METERS && t.href === INFRA_METERS_HREF) && !(INFRA_NO_GENERATOR && t.href === INFRA_GENERATOR_HREF) && !(INFRA_NO_ELEVATORS && t.href === INFRA_ELEVATORS_HREF) && !(INFRA_NO_TEMPERATURE && t.href === INFRA_TEMPERATURE_HREF) && !(INFRA_NO_WATER && t.href === INFRA_WATER_HREF) && !insightHiddenHref(t.href) && !(TICKETS_OFF && isTicketsAreaHref(t.href ?? '') && !isMaintenanceHref(t.href)) && !(!MAINTENANCE_ON && isMaintenanceHref(t.href)) && !(INCIDENTS_OFF && isIncidentsHref(t.href ?? '')) && !(SHIFT_OFF && t.href === SHIFT_HREF) && (t.href !== SECURITY_SETTINGS_HREF || visibleTabs(SECURITY_SETTINGS_TABS, api, can).length > 0) && tabAllowed(t.href ?? '', can)).map((t) => (API_LABELS[t.href ?? ''] ? { ...t, label: API_LABELS[t.href ?? ''] } : t)) : items.filter((t) => !NO_DEMO_HREFS.has(t.href ?? ''));
   // TABSET-293: an infrastructure tab opens on the first page of its configured page row (the owner's order is the default page);
   // decided after the gates above, which key on the built-in href
   if (!api || source !== INFRA_TABS) return shown;

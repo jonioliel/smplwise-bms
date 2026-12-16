@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { liftRef } from '../components/top-layer';
 import { customElement, property, state } from 'lit/decorators.js';
+import { countHtml } from '../i18n/count-html';
 import { classMap } from 'lit/directives/class-map.js';
 import { live } from 'lit/directives/live.js';
 import '../components/sw-dialog';
@@ -1233,7 +1234,7 @@ export class SystemNotifications extends LitElement {
     return html`<section class="glass sec" data-set-section="keep" id="sec-keep"><header><h2>${nIcon('calendar')}${SECTIONS[4].label}</h2></header>
       <div class="frow"><div class="l"><b>${tr('התראות')}</b></div><div class="r"><sw-segmented size="sm" label=${tr('שמירת התראות')} value=${String(s.retention_days)} @change=${(ev: CustomEvent<SegmentedChange>) => this.patchSettings({ retention_days: Number(ev.detail.value) as RetentionDays })}
         .options=${RETENTION_CHOICES.map((v: RetentionDays) => ({ value: String(v), label: String(v), attrs: { 'data-keep': String(v) } }))}></sw-segmented><span>${tr('ימים')}</span></div></div>
-      <div class="frow"><div class="l"><b>${tr('יומן מסירה')}</b></div><div class="r"><span class="tag"><span class="n">${s.deliveries_retention_days}</span> ${tr('ימים')}</span></div></div></section>`;
+      <div class="frow"><div class="l"><b>${tr('יומן מסירה')}</b></div><div class="r"><span class="tag">${countHtml(s.deliveries_retention_days, tr('ימים'), (v) => html`<span class="n">${v}</span>`)}</span></div></div></section>`;
   }
 
   private renderMail() {

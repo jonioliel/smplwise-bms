@@ -240,6 +240,11 @@ interface ReportData {
     recorders: UptimeRow[];
     /** review 3: set = measured from then only (the notification history keeps no older outages) */
     measured_from?: string | null;
+    /** REPORT-UPTIME-2650: the minutes a break lasts before it is told, as set now (recorder null = the recorders' alerts are off) */
+    wait_min?: { camera: number; recorder: number | null };
+    /** review R1-1: recorder rows of before the upgrade to 2.64.1 left out for the cameras this month, and that moment (null = not known) */
+    spared?: number;
+    upgrade_at?: string | null;
   };
   /** RECORDING-PROOF-2640: the month's nightly recording proof (recording_proof.month_summary): finished nights only */
   recording?: {
@@ -252,7 +257,9 @@ interface ReportData {
     totals: { cameras: number; days: number; gaps: number; gap_s: number; below: number; unknown_days: number; clean: boolean;
       /** PROOF-FIX-2641: nights that were only partly checked (no look for gaps within the day), and cameras whose recorder is still filling
        * (they count in `below`) */
-      events_days: number; filling: number };
+      events_days: number; filling: number;
+      /** REPORTS-SCOPE-2660: cameras a deny takes away from this reader - not listed; every other total is over the cameras listed */
+      hidden?: number };
   };
   elevators?: { items: { name: string; fault_min: number; out_min: number; fire_min: number; history_from: string | null; has_data: boolean }[]; down_min: number };
   generator?: {

@@ -1,6 +1,7 @@
 import { uiLocale } from '../i18n/locale';
 import { LitElement, html, nothing, css, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { countHtml } from '../i18n/count-html';
 import '../components/sw-dialog';
 import '../components/sw-segmented';
 import type { SegmentedChange } from '../components/sw-segmented';
@@ -443,7 +444,7 @@ export class CalViewApprovals extends LitElement {
     return html`
       <div class="muted">${r.calendar.name}${r.organizer?.name ? ` · ${tr('ביקש/ה {name}', { name: r.organizer.name })}` : ''}</div>
       ${first ? html`<div style="font-weight:700;color:var(--sw-heading)">${tr('המועד הראשון:')} <span class="num">${DAY_SHORT[new Date(first.start).getDay()]} ${ddmm(new Date(first.start))} · <span class="ltr">${hm(first.start)}–${hm(first.end)}</span></span></div>` : nothing}
-      <div style="font-weight:700;color:var(--sw-heading)">${occ.length ? html`<span class="num">${occ.length}</span> ${tr('מועדים')}` : r.recurring_summary ?? tr('סדרה')}</div>
+      <div style="font-weight:700;color:var(--sw-heading)">${occ.length ? html`${countHtml(occ.length, tr('מועדים'))}` : r.recurring_summary ?? tr('סדרה')}</div>
       ${occ.length ? html`<div class="dates" data-dates>${occ.map((o) => {
         const k = this.localKey(o);
         const off = this.skip.has(k);

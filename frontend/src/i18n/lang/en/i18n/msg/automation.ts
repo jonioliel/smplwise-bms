@@ -997,7 +997,7 @@ export const en = {
   'נשלח · ההתקן אינו מדווח מצב': 'Sent · the device does not report its state',
   'הצעד יופעל עכשיו באמת ({n} התקנים), בזהות שלך, ויירשם באודיט.': 'The step will now really run ({n} devices), under your identity, and is recorded in the audit log.',
   'הפעלת הצעד': 'Run the step',
-  'ההחזרה כוללת {n} פעולות רגישות (מנעול, אזעקה או צופר). הן יופעלו עכשיו באמת, בזהות שלך, ויירשמו באודיט.': 'Putting the devices back includes {n} sensitive actions (a lock, an alarm or a siren). They will now really run, under your identity, and are recorded in the audit log.',
+  'ההחזרה כוללת {n} פעולות רגישות (מנעול, אזעקה או צופר). ההפעלה אמיתית, עכשיו ובזהות שלך, ותירשם באודיט.': 'Putting the devices back includes {n} sensitive actions (a lock, an alarm or a siren). This is a real run, now, under your identity, and it is recorded in the audit log.',
   'לא כל ההתקנים הוחזרו: {why}': 'Not every device was put back: {why}',
   'לא ידוע אם כל ההתקנים חזרו למצב הקודם · בדקו במקום': 'It is not known whether every device went back to its previous state · check on site',
   // FIX-FE2-2570 (FE2-01, FE2-04)
@@ -1016,7 +1016,7 @@ export const en = {
   'לא ידוע אם האוטומציה הופעלה · בדקו במקום': 'Not known whether the automation ran · check on site',
   // AUTOMATION-HA2612-2590
   '{k} פריטים לא שוחזרו': '{k} items were not restored',
-  '{n} פריטים שוחזרו. הם כבויים עד שתפעילו אותם.': '{n} items restored. They stay off until you turn them on.',
+  '{n} פריטים שוחזרו. פריט משוחזר כבוי עד שמפעילים אותו.': '{n} items restored. A restored item stays off until you turn it on.',
   'שוחזרו {n}, {k} לא שוחזרו': '{n} restored, {k} not restored',
   'שחזר הכל': 'Restore all',
   'כפי שהמכשיר מדווח': 'As the device reports it',

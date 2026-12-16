@@ -168,7 +168,7 @@ test.describe('self-healing cameras (Settings › health)', () => {
     const card = panel.locator('[data-self-heal]');
     await expect(card).toHaveAttribute('data-enabled', 'true');
     await expect(panel.locator('[data-self-heal-status]')).toContainText('פעיל · הופעל על ידי joni');
-    await expect(panel.locator('[data-self-heal-summary]')).toHaveText('1 מנותקות במעקב · 1 באתחול · 1 הועברו לטיפול · ב־24 שעות: 3 אתחולים · 1 חזרו · 1 הועברו לטיפול');
+    await expect(panel.locator('[data-self-heal-summary]')).toHaveText('1 מנותקת במעקב · 1 באתחול · 1 הועבר לטיפול · ב־24 שעות: 3 אתחולים · 1 חזר · 1 הועבר לטיפול');
     await expect(panel.locator('[data-self-heal-cam]')).toHaveCount(3);
     await expect(panel.locator('[data-self-heal-cam="cam-4"]')).toContainText('שעות שקטות');
     await expect(panel.locator('[data-self-heal-field]')).toHaveCount(4);

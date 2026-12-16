@@ -1047,7 +1047,7 @@ export class DevicesAutomations extends LitElement {
     await this.loadList();
     void this.refreshStatus();
     if (r.skipped.length) this.say(tr('שוחזרו {n}, {k} לא שוחזרו: {why}', { n: r.done, k: r.skipped.length, why: r.skipped[0].message ?? '' }), 'error');
-    else this.say(tr('{n} פריטים שוחזרו. הם כבויים עד שתפעילו אותם.', { n: r.done }));
+    else this.say(tr('{n} פריטים שוחזרו. פריט משוחזר כבוי עד שמפעילים אותו.', { n: r.done }));
   }
 
   /** POLISH2-295: rows · cards (the cards carry the explanatory sentence); the same segmented icons as the schedules' view switch. */
@@ -1178,7 +1178,7 @@ export class DevicesAutomations extends LitElement {
       const n = items.length - blocked.length;
       return html`<sw-dialog open heading=${tr('למחוק {n} פריטים?', { n })} data-dialog="bulk-delete" @close=${() => (this.bulkAsk = false)}><div class="dlgform">
         <p>${tr('הפריטים יישמרו בסל המחזור וניתן לשחזר אותם.')}</p>
-        ${blocked.length ? html`<p>${tr('{k} פריטים ידולגו כי אין הרשאה למחוק אותם:', { k: blocked.length })}</p>${this.bulkList(blocked.map((i) => ({ name: i.name })), 'data-bulk-blocked')}` : nothing}
+        ${blocked.length ? html`<p>${tr('{k} פריטים ידולגו כי אין הרשאת מחיקה:', { k: blocked.length })}</p>${this.bulkList(blocked.map((i) => ({ name: i.name })), 'data-bulk-blocked')}` : nothing}
         <div class="dlgrow"><button type="button" class="btn" @click=${() => (this.bulkAsk = false)}>${tr('ביטול')}</button><button type="button" class="btn danger" data-dialog-ok ?disabled=${this.bulkBusy || !n} @click=${() => void this.bulkDelete()}>${tr('מחק נבחרים')}</button></div></div></sw-dialog>`;
     }
     if (this.confirm) {

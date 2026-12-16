@@ -72,7 +72,8 @@ test.describe('protected switches: filters and sorting', () => {
 
 test.describe('protected switches: counts, range select and what an action sends', () => {
   test('the counts line carries the suggestions part only while something is suggested', () => {
-    expect(countsLine(4, ROWS, { switches: 7, protected: 1, suggested: 2, unprotected: 6 })).toBe('4 מתוך 7 מתגים · 1 מוגנים · 2 מוצעים להגנה');
+    expect(countsLine(4, ROWS, { switches: 7, protected: 1, suggested: 2, unprotected: 6 })).toBe('4 מתוך 7 מתגים · 1 מוגן · 2 מוצעים להגנה');
+    // RELEASE-2660-FIX: the number after "מתוך" is a total - its digit and plural stay (as in 2.64.1)
     expect(countsLine(1, [row('a')], { switches: 1, protected: 0, suggested: 0, unprotected: 1 })).toBe('1 מתוך 1 מתגים · 0 מוגנים');
   });
   test('the Shift range covers the rows between two clicks in the current order and skips read-only rows', () => {
@@ -105,15 +106,15 @@ test.describe('protected switches: counts, range select and what an action sends
 test.describe('protected switches: wording', () => {
   test('removing protection names the consequence and is the danger variant; dismissing says the switch stays included', () => {
     expect(confirmQuestion('unprotect', 3)).toBe("3 מתגים ייכללו ב'כבה הכל' ובפעולות קבוצתיות. להמשיך?");
-    expect(confirmQuestion('dismiss', 2)).toContain('ימשיכו להיכלל');
-    expect(confirmQuestion('protect', 2)).toBe("להגן על 2 מתגים? הם לא ייכללו ב'כבה הכל' ובפעולות קבוצתיות.");
+    expect(confirmQuestion('dismiss', 2)).toContain("'כבה הכל' ופעולות קבוצתיות ימשיכו לחול כרגיל");
+    expect(confirmQuestion('protect', 2)).toBe("להגן על 2 מתגים? 'כבה הכל' ופעולות קבוצתיות לא יחולו על מתג מוגן.");
     expect(CONFIRM.unprotect.danger).toBe(true);
     expect([CONFIRM.protect.danger, CONFIRM.approve.danger, CONFIRM.dismiss.danger]).toEqual([false, false, false]);
   });
   test('result sentences', () => {
     expect(resultLine('protect', 2, 0)).toBe('הוגנו 2 מתגים');
     expect(resultLine('approve', 5, 0)).toBe('הוגנו 5 מתגים');
-    expect(resultLine('unprotect', 1, 1)).toContain('הוסרה ההגנה מ־1 מתגים · 1 לא שונו');
+    expect(resultLine('unprotect', 1, 1)).toContain('הוסרה ההגנה ממתג אחד · 1 לא שונה');
     expect(resultLine('dismiss', 3, 0)).toBe('נדחתה ההצעה ל־3 מתגים');
   });
   test('no product names on the screen: the user-facing labels never say Home Assistant', () => {

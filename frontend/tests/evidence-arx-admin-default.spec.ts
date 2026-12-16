@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { sendTo } from './helpers/one-step-route';
 
 // CR-008 amendment (owner request 2026-10-01): remote.admins_default. Against tests/fixtures/arx_fake_ha.py (see
 // evidence-arx-remote.spec.ts for how to run it: SW_LIVE=1 SW_ARX_FIXTURE=1 SW_API_PORT=<fixture port>). The seeded
@@ -18,11 +19,7 @@ test.beforeEach(async ({ context }) => {
 });
 
 async function routeHa(page: Page) {
-  await page.route(`${ORIGIN}/auth/**`, async (route) => {
-    const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `${FAKE}${url.pathname}${url.search}` });
-    await route.fulfill({ response });
-  });
+  await sendTo(page, `${ORIGIN}/auth/**`, (asked) => `${FAKE}${asked.pathname}${asked.search}`);
 }
 
 type FlagResult = { remote_access: boolean; remote_access_basis: string | null; sessions_ended: number };

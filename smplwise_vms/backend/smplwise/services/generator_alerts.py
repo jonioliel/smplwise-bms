@@ -25,6 +25,7 @@ import sqlite3
 import threading
 from typing import Any, Callable
 
+from ..count_form import counted
 from ..audit import audit
 from ..db import new_id, now_iso
 from ..rbac import INSTALLATION, authorize, require
@@ -234,7 +235,7 @@ def _j_service(c: Ctx) -> tuple[bool | None, str]:
         left = c.th["service_every_h"] - (float(c.v("run_hours")) % c.th["service_every_h"])
     if left is None:
         return None, ""
-    return left <= c.th["service_warn_h"], ("הטיפול התקופתי מועד" if left <= 0 else f"נותרו {_n(left, 0)} שעות עד הטיפול התקופתי")
+    return left <= c.th["service_warn_h"], ("הטיפול התקופתי מועד" if left <= 0 else f"{counted(_n(left, 0), 'שעות עד הטיפול התקופתי', 'נותרו ')}")
 
 
 def _j_offline(c: Ctx) -> tuple[bool | None, str]:
@@ -413,7 +414,7 @@ def _late_words(conn: sqlite3.Connection, raised_at: str, n: int) -> tuple[str, 
     except (ValueError, TypeError):
         when = raised_at
     if n > 1:
-        return (f"{n} פעמים, האחרונה ב-{when}; נמסר באיחור בגלל השתקה", f"{n} times, the last at {when}; delayed by a mute")
+        return (f"{counted(n, 'פעמים')}, האחרונה ב-{when}; נמסר באיחור בגלל השתקה", f"{counted(n, 'times')}, the last at {when}; delayed by a mute")
     return (f"אירע ב-{when}; נמסר באיחור בגלל השתקה", f"happened at {when}; delayed by a mute")
 
 

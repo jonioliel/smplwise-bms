@@ -147,7 +147,7 @@ export class MappingAssistant extends LitElement {
   setState(next: MappingState, ruleChange = false) {
     if (ruleChange && Object.keys(next.decisions).length) {
       const n = manualImpact(this.data.mapItems, this.st, next, { buildings: this.refs, settings: this.data.settings });
-      this.notice = n ? (n === 1 ? tr('השינוי היה משנה {n} החלטה ידנית - היא נשארת כפי שהחלטתם.', { n }) : tr('השינוי היה משנה {n} החלטות ידניות - הן נשארות כפי שהחלטתם.', { n })) : '';
+      this.notice = n ? (n === 1 ? tr('השינוי היה משנה {n} החלטה ידנית - היא נשארת כפי שהחלטתם.', { n }) : tr('השינוי היה משנה {n} החלטות ידניות - בלי שינוי, כפי שהחלטתם.', { n })) : '';
     }
     this.st = next;
   }
@@ -480,7 +480,7 @@ export class MappingAssistant extends LitElement {
     const un = m.det.unmarked;
     const byFloor = m.sum.byFloor;
     const unRow = html`<div class="tk" data-ma-token-none><span></span><span class="tok"><span class="g un">?</span><small>${tr('בלי סימון')}</small></span><span class="ct">${tr('נשאל בהמשך')}</span>
-      <span class="c"><b>${tr('{floors} קומות, {areas} אזורים', { floors: un.filter((x) => x.kind === 'floor').length, areas: un.filter((x) => x.kind === 'area').length })}</b>${byFloor ? html`<small>${tr('{byFloor} מהם ייכנסו לפי הקומה שלהם', { byFloor })}</small>` : nothing}</span>
+      <span class="c"><b>${tr('{floors} קומות, {areas} אזורים', { floors: un.filter((x) => x.kind === 'floor').length, areas: un.filter((x) => x.kind === 'area').length })}</b>${byFloor ? html`<small>${tr('{byFloor} מהם ייכנסו לפי קומה', { byFloor })}</small>` : nothing}</span>
       <span class="samp">${un.slice(0, 4).map((s) => html`<span><bdi>${s.name}</bdi></span>`)}</span></div>`;
     const add = html`<div class="add"><input class="tx short" data-ma-add-token placeholder=${tr('למשל A')} aria-label=${tr('סימון חדש')} maxlength="12" .value=${this.addTok} @input=${(e: Event) => (this.addTok = (e.target as HTMLInputElement).value)} />
       <sw-button size="sm" variant="ghost" icon="plus" data-ma-add ?disabled=${!this.addTok.trim() || m.rows.some((r) => r.token === this.addTok.trim())}
@@ -550,7 +550,7 @@ export class MappingAssistant extends LitElement {
             <span>${b.floors + b.areas ? tr('{floors} קומות ו-{areas} אזורים ממערכת הבית יופיעו תחת {building}', { floors: b.floors, areas: b.areas, building: this.bName(b.target) }) : tr('שום דבר ממערכת הבית לא מגיע לבניין הזה')}${b.manual ? html` · <em>${tr('{manual} החלטות שלכם', { manual: b.manual })}</em>` : nothing}${b.byFloor ? tr(' · {byFloor} לפי הקומה', { byFloor: b.byFloor }) : ''}${b.tokens.length ? tr(' · סימון {list}', { list: b.tokens.map((t) => `"${t}"`).join(', ') }) : ''}</span></div>
           <span class="st ${b.floors + b.areas ? '' : 'wn'}"><sw-icon name=${b.floors + b.areas ? 'check' : 'info'} size=${14}></sw-icon>${b.floors + b.areas ? tr('מוכן') : tr('ריק')}</span></div>`)}
         <div class="srow" data-ma-sum-row="none"><span class="g un">?</span>
-          <div class="t"><b>${tr('לא משויך')}</b><span>${tr('{floors} קומות ו-{areas} אזורים יישארו בלי בניין', { floors: m.sum.unassigned.floors, areas: m.sum.unassigned.areas })}${m.sum.open ? tr(' ({open} מהם מחכים להחלטה - יישארו כמו שהם)', { open: m.sum.open }) : ''}${tr('. אפשר לסדר אותם אחר כך מההגדרות.')}</span></div>
+          <div class="t"><b>${tr('לא משויך')}</b><span>${tr('{floors} קומות ו-{areas} אזורים יישארו בלי בניין', { floors: m.sum.unassigned.floors, areas: m.sum.unassigned.areas })}${m.sum.open ? tr(' ({open} מהם מחכים להחלטה - עד אז בלי שינוי)', { open: m.sum.open }) : ''}${tr('. אפשר לסדר אותם אחר כך מההגדרות.')}</span></div>
           ${m.qs.length ? html`<span class="st wn"><sw-icon name="warning" size=${14}></sw-icon>${tr('{length} החלטות פתוחות', { length: m.qs.length })}</span>` : html`<span class="st"><sw-icon name="check" size=${14}></sw-icon>${tr('הכל הוחלט')}</span>`}</div>
       </div></div></div>
       <div class="applybox" data-ma-applybox><div class="t"><b>${tr('להחיל את המיפוי?')}</b>

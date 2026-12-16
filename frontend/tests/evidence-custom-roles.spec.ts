@@ -70,7 +70,7 @@ test.describe('custom roles (SW A)', () => {
     await screen.locator('sw-tabs').getByText('תפקידים').click();
     await expect(card).toBeVisible({ timeout: 20000 });
     await card.locator('[data-role-edit]').click();
-    await expect(dlg.locator('[data-role-impact]')).toContainText('1 שיוכים', { timeout: 10000 });
+    await expect(dlg.locator('[data-role-impact]')).toContainText('שיוך אחד', { timeout: 10000 });
     await dlg.locator('[data-role-sensitive="video.export"]').uncheck();
     await expect(dlg.locator('[data-role-impact]')).toContainText('יוסרו', { timeout: 10000 });
     await page.screenshot({ path: path.join(OUT, `role-impact-${testInfo.project.name}.png`) });

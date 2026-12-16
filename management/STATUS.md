@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-14T21:20:40.664951+00:00
+Generated: 2026-12-16T06:43:11.988024+00:00
 
-Tasks: 957 | Requirements: 1073 | Tests: 1090 | Screens: 32
+Tasks: 967 | Requirements: 1083 | Tests: 1100 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -11,15 +11,15 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 9
 - BLOCKED: 27
-- DONE: 542
+- DONE: 544
 - IN_PROGRESS: 8
-- REVIEW: 371
+- REVIEW: 379
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 862
+- V1: 872
 - V2: 29
 - V3: 3
 
@@ -1012,3 +1012,13 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RECORDER-DOWN-2641](tasks/RECORDER-DOWN-2641.md) | V1 | REVIEW | A recorder that is down is said to be down, by name: one verdict, checked live video, one alert, cameras not left online | — |
 | [PROOF-FIX-2641](tasks/PROOF-FIX-2641.md) | V1 | REVIEW | Recording proof: the strict check for cameras that record around the clock, one alert per cause, the first night, still filling | RECORDING-PROOF-2640, RECORDING-CERT-2650 |
 | [RELEASE-2641-ALL](tasks/RELEASE-2641-ALL.md) | V1 | DONE | RELEASE-2641-ALL - the 2.64.1 release (2.64.0 plus ALARM-FOLLOWUPS, REPORTS-FLAKES, HANDOVER-FIX, KIOSK-WALL, RECORDER-DOWN, PROOF-FIX) | — |
+| [REPORT-UPTIME-2650](tasks/REPORT-UPTIME-2650.md) | V1 | REVIEW | Monthly report: a recorder's outage counts for its cameras; nvr.offline and superseded rows are one outage; the note names the waiting times that are set; quiet notices and short silences of before 2.64.1 stay on the recorder's row; camera-only line with the recorder alerts off | PROOF-FIX-2641 |
+| [HARDEN-2660](tasks/HARDEN-2660.md) | V1 | REVIEW | The server always uses the pure Python HTTP parser; the add-on base image upgrades its packages; a generic client name for the upstream check | — |
+| [CLEAN-TEXT-2660](tasks/CLEAN-TEXT-2660.md) | V1 | REVIEW | Small text-safety fixes: an unknown browser family is one fixed word, and the whole secret leaves logs and stored text | — |
+| [TEXTS-FLAKES-2660](tasks/TEXTS-FLAKES-2660.md) | V1 | REVIEW | Counted texts read right for one (and two in Hebrew), Latin ligatures in the fallback PDFs, and tests that failed once | — |
+| [REPORTS-ACCESS-2660](tasks/REPORTS-ACCESS-2660.md) | V1 | REVIEW | A compact handover report card, and the recording certificates for building-report readers | RECORDING-CERT-2650, PROOF-FIX-2641 |
+| [REPORTS-SCOPE-2660](tasks/REPORTS-SCOPE-2660.md) | V1 | REVIEW | The recording lists follow the reader's camera scope | REPORTS-ACCESS-2660 |
+| [WALL-FOLLOWUPS-2660](tasks/WALL-FOLLOWUPS-2660.md) | V1 | REVIEW | Follow-ups of the wall work: silent cameras, alert tile, rotation hint, opaque banner, kiosk header | KIOSK-WALL-2641 |
+| [RELEASE-2660-ALL](tasks/RELEASE-2660-ALL.md) | V1 | DONE | RELEASE-2660-ALL - 2.66.0 (release/2650-all plus HARDEN, CLEAN-TEXT, TEXTS-FLAKES, REPORTS-ACCESS, REPORTS-SCOPE, WALL-FOLLOWUPS, GATE-REDS) | — |
+| [GATE-REDS-2660](tasks/GATE-REDS-2660.md) | V1 | REVIEW | Specs red on v2.64.1, the flaky tests of gate 2641r1, the gate's one-project header rule | — |
+| [RELEASE-2660-FIX](tasks/RELEASE-2660-FIX.md) | V1 | DONE | The fixes of the red full gate run2660r1: the total after "מתוך", the count-form recordings and baselines, two registry items | RELEASE-2660-ALL |

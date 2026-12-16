@@ -3,6 +3,7 @@
  * the clock, the strings. The server made the digest from ITS cache (state fresh / cached / expired / off, the age, local clock text `hm`);
  * the screen never talks to the third party and never converts a UTC time to a local one - it only counts minutes between instants.
  */
+import { countOne } from '../format/count-one';
 
 type TransitState = 'fresh' | 'cached' | 'expired' | 'off';
 export type TransitLayout = 'side' | 'strip' | 'slide';
@@ -225,7 +226,7 @@ type TransitStrKey = keyof typeof STRINGS.he;
 
 export function ts(lang: 'he' | 'en', key: TransitStrKey, vars?: Record<string, string | number>): string {
   const raw = (STRINGS[lang] ?? STRINGS.he)[key];
-  return vars ? raw.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : raw;
+  return vars ? countOne(raw, vars).replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : raw;
 }
 
 /** "in the next 30 minutes" / "in the next hour" / "in the next 2 hours" for the window of a screen (Hebrew carries the preposition). */

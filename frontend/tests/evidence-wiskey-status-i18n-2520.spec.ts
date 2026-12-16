@@ -31,7 +31,7 @@ const LISTEN_NO_DOWNLINK = reason('listen_no_downlink', 'WK',
   'הגילוי החתום האחרון של WisKey לא מציע האזנה לעמדה (station_talk_audio עם הבחירה media/talk_open.parameters.listen).',
   'עדכון WisKey לגרסה שמציעה אותה (בהתקנה ידנית - בעל המערכת), ואז "בדוק חיבור חתום".');
 const JOIN_STARTING = reason('join_starting', 'RUN', 'החיבור הישיר מתחבר כעת.', 'אין צורך בהפעלה מחדש: רעננו את הדף בעוד רגע.', { what: 'מתחבר', state: 'connecting' });
-const DOORS = reason('doors_unmapped', 'OWN', '3 דלתות של WisKey לא משויכות לממסר בעמדה, ופתיחה שלהן נדחית.',
+const DOORS = reason('doors_unmapped', 'OWN', '3 דלתות לא משויכות לממסר בעמדת WisKey, ובקשת פתיחה נדחית.',
   'הגדרות › הקמה › שיוך דלתות: אשרו את ההצעות או שייכו ידנית.', { count: 3 });
 const MISSING = reason('direct_no_media', 'WK', 'בגילוי החתום (direct/capabilities) חסרות פקודות מדיה: media/talk_open, media/talk_close.',
   'עדכון WisKey לגרסה שמפרסמת אותן (בהתקנה ידנית - בעל המערכת).', { missing: 'media/talk_open, media/talk_close' });
