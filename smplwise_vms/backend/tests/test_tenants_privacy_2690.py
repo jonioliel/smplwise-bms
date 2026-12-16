@@ -72,8 +72,9 @@ def test_migration_0249_is_the_next_number_and_the_sequence_is_contiguous():
     names = sorted(p.name for p in (PKG / "migrations").glob("*.sql"))
     nums = [int(n[:4]) for n in names]
     assert nums == list(range(nums[0], nums[0] + len(nums))), "the migrations are numbered without a gap"
-    assert names[-1] == "0249_tenants_privacy.sql"
-    text = (PKG / "migrations" / names[-1]).read_text(encoding="utf-8")
+    # RELEASE-2690-TRAIN: on the train rows ANSWERS-A (0250) and ANSWERS-B (0251) follow it, so 0249 is found by its number
+    assert names[nums.index(249)] == "0249_tenants_privacy.sql"
+    text = (PKG / "migrations" / "0249_tenants_privacy.sql").read_text(encoding="utf-8")
     statements = [s.strip() for s in re.sub(r"--[^\n]*", "", text).split(";") if s.strip()]
     assert statements and all(re.match(r"CREATE (UNIQUE )?(TABLE|INDEX) IF NOT EXISTS", s) for s in statements), "additive only"
 
@@ -107,7 +108,9 @@ def test_every_column_of_every_table_has_an_export_decision(g):
             assert not shown & hidden, t
             assert cols == shown | hidden, f"{t}: undecided {sorted(cols - shown - hidden)}, stale {sorted((shown | hidden) - cols)}"
     for t, cols in pd.EXPORT_COLUMNS.items():
-        assert not set(cols) & pd.NEVER_IN_A_COPY, t  # never a hash, a key, a credential or the management's internal note
+        # never a hash, a key, a credential or the management's internal note (RELEASE-2690-TRAIN: but a table's own text, OWN_TEXT)
+        assert not [c for c in cols if pd.never(t, c)], t
+    assert pd.OWN_TEXT == {"tenant_payment_reports": frozenset({"note"})}, "the one exception: the resident's note of \"I paid\""
 
 
 def test_every_table_of_the_module_has_a_backup_decision(g):
@@ -1207,3 +1210,84 @@ def test_r3_a_card_id_with_a_dash_is_purged_like_any_other(g):
     c = rows(g, "SELECT * FROM tenant_cards WHERE id = ?", odd)[0]
     assert out["failed"] == 0, out
     assert c["purged_at"] and c["name"] == ""
+
+
+# ================================================================ the train's joins (RELEASE-2690-TRAIN)
+
+def _erase_dana(g) -> None:
+    """The management records Dana's erasure; another manager carries it out."""
+    req = _recorded(g, DANA, "erase")
+    r = g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/fulfil", json={"revision": req["revision"], "confirm": "ERASE"},
+                 headers=_second_manager(g))
+    assert r.status_code == 200, r.text
+
+
+def test_a_purged_residents_join_codes_go_with_her_card(g):
+    """ANSWERS-A x PRIVACY: the administrator's one-time join codes (row ANSWERS-A, 0250) are the gate's credentials - never in a copy,
+    kept by the gate's own clock, and deleted with the card (and with the number once no live card holds it)."""
+    from smplwise.services.tenants import gate_privacy_data as pd
+    from smplwise.services.tenants import retention
+
+    _seed_person_data(g)
+    dana = card_row(g, DANA)
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO tenant_join_codes(id, phone_key, card_id, code_hash, key_id, created_by, created_at, expires_at) "
+                     "VALUES (?, ?, ?, ?, 'k1', 'u-1', ?, ?)",
+                     (new_id(), dana["phone_key"], dana["id"], "0" * 64, iso(NOW), iso(NOW + dt.timedelta(minutes=30))))
+    _erase_dana(g)
+    assert rows(g, "SELECT id FROM tenant_join_codes WHERE card_id = ? OR phone_key = ?", dana["id"], dana["phone_key"]) == []
+    assert "tenant_join_codes" in pd.NOT_ABOUT_A_PERSON and retention.RULES["tenant_join_codes"].kind == "gate"
+
+
+# ---------------------------------------------------------------- the note of "I paid" (ANSWERS-B Q14; lead decision 16.12)
+# The note is kept like the payment report and deleted with the card: it is the resident's own text in "my data", it goes at the
+# card's erasure / purge, and it follows the payment reports' retention rule.
+
+NOTE_DANA, NOTE_ELI = "שילמתי בהעברה ביום ראשון", "העברתי דרך הבנק של אלי"
+
+
+def _notes(g) -> None:
+    with g.db.connection() as conn:
+        for who, note in ((DANA, NOTE_DANA), (ELI, NOTE_ELI)):
+            conn.execute("UPDATE tenant_payment_reports SET note = ? WHERE card_id = ?", (note, g.cards[who]["id"]))
+
+
+def test_the_note_of_i_paid_is_in_the_residents_copy_and_only_hers(g):
+    _seed_person_data(g)
+    _notes(g)
+    p = signed_in(g)
+    assert g.post(p, "/api/privacy", {"kind": "copy", "client_request_id": crid()}).status_code == 200
+    req = g.c.get(f"{API}/tenants/privacy/requests").json()["requests"][0]
+    f = g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/fulfil", json={"revision": req["revision"]})
+    assert f.status_code == 200, f.text
+    data = g.get(p, "/api/privacy/copy").json()
+    assert [r.get("note") for r in data["sections"]["payment_reports"]] == [NOTE_DANA], "her own note, with her report"
+    text = json.dumps(data, ensure_ascii=False)
+    assert NOTE_ELI not in text, "never another resident's note"
+    assert "הערה פנימית" not in text, "the management's internal note on the card stays out"
+
+
+def test_the_note_of_i_paid_goes_with_the_card_at_the_erasure(g):
+    _seed_person_data(g)
+    _notes(g)
+    _erase_dana(g)
+    assert [r["note"] for r in rows(g, "SELECT note FROM tenant_payment_reports")] == [NOTE_ELI], "hers is gone, Eli's stays"
+
+
+def test_the_note_of_i_paid_follows_the_payment_reports_retention(g):
+    from smplwise.services.tenants import retention
+
+    due_at = retention.months_ago(NOW, 24) - dt.timedelta(seconds=1)
+    kept_at = retention.months_ago(NOW, 24) + dt.timedelta(seconds=1)
+    with g.db.connection() as conn:
+        for at, note in ((due_at, "הערה של דרישה שנסגרה מזמן"), (kept_at, "הערה בתוך התקופה")):
+            cid, cu = new_id(), new_id()
+            conn.execute("INSERT INTO tenant_charges(id, building_id, title, amount_minor, due_date, recurrence, state, created_at, updated_at, "
+                         "closed_at) VALUES (?, ?, 't', 100, '2025-01-01', 'once', 'closed', ?, ?, ?)", (cid, g.ids["building"], iso(at), iso(at), iso(at)))
+            conn.execute("INSERT INTO tenant_charge_units(id, charge_id, unit_id, period, due_date, created_at, updated_at) "
+                         "VALUES (?, ?, ?, '2025-01', '2025-01-01', ?, ?)", (cu, cid, g.ids["a5"], iso(at), iso(at)))
+            conn.execute("INSERT INTO tenant_payment_reports(id, charge_unit_id, card_id, reported_at, note) VALUES (?, ?, ?, ?, ?)",
+                         (new_id(), cu, g.cards[DANA]["id"], iso(at), note))
+        retention.run(conn, g.settings.data_dir, NOW)
+    assert [r["note"] for r in rows(g, "SELECT note FROM tenant_payment_reports")] == ["הערה בתוך התקופה"]
+    assert "note" in retention.RULES["tenant_payment_reports"].why, "the rule names the note it carries"

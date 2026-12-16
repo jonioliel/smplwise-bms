@@ -6,7 +6,9 @@ identity. Design: docs/changes/CR-TENANTS-2690.md sections 5.7 and 13 "Privacy";
 THE ALLOW-LIST. `EXPORT_COLUMNS[table]` names the columns a copy may carry; `EXCLUDED_COLUMNS[table]` names the rest, each excluded on
 purpose; `NOT_ABOUT_A_PERSON` lists the tables a copy never reads. Every column of every table of the module is in exactly one of
 them - a repository test fails on a new table or column without a decision, so a later row decides in this file before its data can
-leave. `NEVER_IN_A_COPY` (hashes, keys, credentials, the management's internal note, who handled what) can never be put on the list.
+leave. `NEVER_IN_A_COPY` (hashes, keys, credentials, the management's internal note, who handled what) can never be put on the list;
+`OWN_TEXT` names the few columns of one table that share such a name and are the person's own words (RELEASE-2690-TRAIN: the note a
+resident wrote with "I paid", row TENANTS-ANSWERS-B-2690 - the lead's decision: in "my data" with the report).
 
 THE COPY. `build_copy(conn, cards)` builds the copy of the given cards of ONE person (the caller decides whose cards: the gate from
 the session, the operator from the request's card): their cards and apartment, their consent history, the messages they received with
@@ -66,7 +68,8 @@ EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
     "tenant_inquiry_files": ("bytes", "width", "height", "created_at"),
     "tenant_charges": ("title", "amount_minor", "currency", "due_date", "recurrence", "payee", "pay_link", "state", "closed_at"),
     "tenant_charge_units": ("period", "due_date", "state"),
-    "tenant_payment_reports": ("means", "reported_at"),
+    # RELEASE-2690-TRAIN (ANSWERS-B Q14, lead decision): the resident's own note of "I paid" is hers - in "my data" with the report
+    "tenant_payment_reports": ("means", "reported_at", "note"),
     "tenant_link_sends": ("channel", "state", "created_at", "settled_at"),
     "tenant_privacy_requests": ("kind", "state", "via", "reason", "created_at", "handled_at", "ready_until"),
 }
@@ -104,12 +107,22 @@ EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
 NOT_ABOUT_A_PERSON: frozenset[str] = frozenset({
     "tenant_building_links", "tenant_pair_attempts", "tenant_device_tokens", "tenant_gate_requests", "tenant_app_seen",
     "tenant_activity_retention", "tenant_message_templates", "tenant_inquiry_canned", "tenant_inquiry_photo_refusals",
+    "tenant_join_codes",  # RELEASE-2690-TRAIN: row ANSWERS-A's one-time join codes - a keyed hash, a credential of the gate
 })
 NEVER_IN_A_COPY: frozenset[str] = frozenset({
     "phone_key", "public_key", "key_id", "attempt_hash", "code_hash", "current_hash", "previous_hash", "sibling_hash", "link_hash",
     "sha256", "path", "body_hash", "answer", "note", "actor_ref", "author_ref", "author_name", "created_by", "decided_by", "handled_by",
     "asked_by", "opened_by", "closed_by", "ticket_by", "withdrawn_by", "ended_by", "author_id", "device_id", "detail_json",
 })
+# a column named like a NEVER key that is the person's own words in this one table (RELEASE-2690-TRAIN, ANSWERS-B Q14: "I paid"'s note)
+OWN_TEXT: dict[str, frozenset[str]] = {"tenant_payment_reports": frozenset({"note"})}
+
+
+def never(table: str, column: str) -> bool:
+    """True when `column` of `table` may never be in a copy (`NEVER_IN_A_COPY`, but for the table's `OWN_TEXT`)."""
+    return column in NEVER_IN_A_COPY and column not in OWN_TEXT.get(table, frozenset())
+
+
 # keys a section adds that are not a column of its table (a building's public name; the closed words of a consent change)
 DERIVED_KEYS: dict[str, tuple[str, ...]] = {
     "tenant_cards": ("building",),
@@ -142,7 +155,7 @@ def _check_part(part: CopyPart) -> None:
     if part.table not in EXPORT_COLUMNS:
         raise ValueError(f"{part.section}: {part.table} has no export decision")
     allowed = set(EXPORT_COLUMNS[part.table]) | set(DERIVED_KEYS.get(part.table, ()))
-    bad = [c for c in part.columns if c not in allowed or c in NEVER_IN_A_COPY]
+    bad = [c for c in part.columns if c not in allowed or never(part.table, c)]
     if bad:
         raise ValueError(f"{part.section}: not on the allow-list of {part.table}: {bad}")
     for _key, child in part.children:

@@ -239,6 +239,7 @@ def _forget_number(conn: sqlite3.Connection, phone_key: str) -> int:
         conn.execute("DELETE FROM tenant_app_seen WHERE device_id = ?", (did,))
         conn.execute("DELETE FROM tenant_devices WHERE id = ?", (did,))
     conn.execute("DELETE FROM tenant_pair_attempts WHERE phone_key = ?", (phone_key,))
+    conn.execute("DELETE FROM tenant_join_codes WHERE phone_key = ?", (phone_key,))  # RELEASE-2690-TRAIN: row ANSWERS-A's join codes
     return len(devices)
 
 
@@ -268,7 +269,8 @@ def purge_card(conn: sqlite3.Connection, card_id: str, *, why: str, keep_request
     stamp = now_iso()
     conn.execute(f"UPDATE tenant_cards SET {_CLEARED}, purged_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?", (stamp, stamp, card_id))
     _forget_number(conn, c["phone_key"])
-    conn.execute("DELETE FROM tenant_payment_reports WHERE card_id = ?", (card_id,))
+    conn.execute("DELETE FROM tenant_payment_reports WHERE card_id = ?", (card_id,))  # with the note of "I paid" (ANSWERS-B Q14)
+    conn.execute("DELETE FROM tenant_join_codes WHERE card_id = ?", (card_id,))  # RELEASE-2690-TRAIN: row ANSWERS-A's join codes
     retention.forget_card_values(conn, card_id)
     withdraw_requests(conn, card_id, why="card_purged", keep=keep_request)
     activity.record(conn, action="card.purged", actor=activity.Actor("system", "privacy"), card_id=card_id, unit_id=c["unit_id"],

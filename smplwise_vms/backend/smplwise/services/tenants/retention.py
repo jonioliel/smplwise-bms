@@ -81,8 +81,12 @@ RULES: dict[str, Rule] = {
     "tenant_inquiry_canned": Rule("kept", "the installation's canned replies: no personal data"),
     "tenant_charges": Rule("clock", "retention.payments_months after the demand was closed (an open demand is kept)"),
     "tenant_charge_units": Rule("with_parent", "go with their demand"),
-    "tenant_payment_reports": Rule("with_parent", "go with their demand's row; a purged resident's reports at the purge"),
+    # RELEASE-2690-TRAIN (ANSWERS-B Q14, lead decision): the resident's note of "I paid" is a column of the report - kept and deleted with it
+    "tenant_payment_reports": Rule("with_parent", "go with their demand's row, each with the resident's note of \"I paid\"; a purged "
+                                                  "resident's reports and notes at the purge"),
     "tenant_link_sends": Rule("clock", "retention.link_sends_months after the send"),
+    "tenant_join_codes": Rule("gate", "one-time join codes are kept a day after they expire (gate_devices.retention); a purged resident's "
+                                      "codes at the purge"),  # RELEASE-2690-TRAIN: row ANSWERS-A's table (0250)
     "tenant_privacy_requests": Rule("clock", "retention.activity_months after it was handled; a ready copy closes after its window"),
 }
 
