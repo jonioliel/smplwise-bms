@@ -1328,7 +1328,8 @@ def test_upload_cap_is_the_route_own_and_only_after_the_session(settings, monkey
 
     router.gate_rules = {("POST", "/api/upload"): {"kind": "photo", "body": "multipart", "max_body": 1024 * 1024}}
     router.gate_feature = "inquiries"
-    monkeypatch.setattr(registry, "GATE_ROUTER_MODULES", ("gate_messages",))  # the first name of the list, while that row is absent
+    # the first name of the list, while that row is absent; the router's own name must still be a gate module's (delta review 2, R6)
+    monkeypatch.setattr(registry, "GATE_ROUTER_MODULES", ("gate_messages", "gate_inquiries"))
     monkeypatch.setattr(registry, "gate_routers", lambda: [router])
     g = build_gate(settings, monkeypatch)
     fam = g.app.gate_family
@@ -1357,13 +1358,15 @@ def test_upload_cap_is_the_route_own_and_only_after_the_session(settings, monkey
         status, headers = asyncio.run(_call(fam, scope, receive))
         assert (status, headers.get("connection")) == (401, "close") and reads == [], "no session: refused before the first byte"
 
-    assert fam._reading_enter("n1", large=True) and fam._reading_enter("n2", large=True)
-    assert not fam._reading_enter("n3", large=True), "large bodies: a small pool of their own"
-    assert fam._reading_enter("n3"), "a JSON body still gets its slot"
-    for n, large in (("n1", True), ("n2", True), ("n3", False)):
-        fam._reading_leave(n, large=large)
-    assert fam._reading_enter("n4", large=True)
-    fam._reading_leave("n4", large=True)
+    uploads = [f"d{i}" for i in range(gate_app.LARGE_READS_MAX)]
+    assert all(fam._reading_enter(f"n-{d}", device=d, upload=True) for d in uploads)
+    assert not fam._reading_enter("n9", device="d9", upload=True), "uploads: a small pool of their own"
+    assert fam._reading_enter("n9"), "a JSON body still gets its slot"
+    fam._reading_leave("n9")
+    for d in uploads:
+        fam._reading_leave(f"n-{d}", device=d, upload=True)
+    assert fam._reading_enter("n4", device="d4", upload=True)
+    fam._reading_leave("n4", device="d4", upload=True)
 
     def builds(spec: dict) -> bool:
         other = APIRouter()
@@ -1389,3 +1392,253 @@ def test_upload_cap_is_the_route_own_and_only_after_the_session(settings, monkey
     monkeypatch.setattr(registry, "gate_routers", lambda: [router])
     features = g.get(p, "/api/me").json()["features"]
     assert "inquiries" in features and "messages" not in features, features
+
+
+# ================================================================ delta review 2 (round 3): the reviewer's probes, as tests
+
+def _upload_gate(settings, monkeypatch, max_body: int = 1024 * 1024):
+    """A gate with one upload route (kind `photo`, multipart) of a later row, as row INBOX's photo."""
+    from smplwise.services.tenants import registry
+
+    router = APIRouter()
+
+    @router.post("/api/upload")
+    async def upload(request: Request) -> dict:
+        return {"size": len(await request.body())}
+
+    router.gate_rules = {("POST", "/api/upload"): {"kind": "photo", "body": "multipart", "max_body": max_body}}
+    monkeypatch.setattr(registry, "GATE_ROUTER_MODULES", ("gate_inquiries",))
+    monkeypatch.setattr(registry, "gate_routers", lambda: [router])
+    return build_gate(settings, monkeypatch)
+
+
+def test_busy_answer_costs_no_window(settings, monkeypatch):
+    """Delta review 2, R1 (probes P1, P3): an answer "busy, retry in a second" - the reading pool full (429) or every processing slot
+    taken (503) - spends nothing of the caller's windows: not the network's pairing starts, not the device's writes, not its photos.
+    Once the pool is free, the next request is served."""
+    from smplwise.services.tenants import gate_app
+
+    g = _upload_gate(settings, monkeypatch)
+    fam = g.app.gate_family
+    held = []
+    while fam._reading_enter(f"attacker{len(held)}"):  # every reading slot for bodies without a session is taken
+        held.append(f"attacker{len(held)}")
+    cl = g.public(net(300))
+    start = {"json": {"phone": UNKNOWN}, "headers": {"x-gate-building": g.link()}}
+    busy = [cl.post(f"/{PREFIX}/api/pair/start", **start) for _ in range(8)]  # more than the network's 5 starts in ten minutes
+    assert [(r.status_code, r.headers.get("retry-after")) for r in busy] == [(429, "1")] * 8
+    for n in held:
+        fam._reading_leave(n)
+    assert cl.post(f"/{PREFIX}/api/pair/start", **start).status_code == 200, "no start was spent by the busy answers"
+    fam._in_flight = gate_app.MAX_IN_FLIGHT  # every processing slot taken: 503 after the read
+    assert [cl.post(f"/{PREFIX}/api/pair/start", **start).status_code for _ in range(6)] == [503] * 6
+    fam._in_flight = 0
+    assert cl.post(f"/{PREFIX}/api/pair/start", **start).status_code == 200, "nor by the 503 answers"
+
+    p = g.pair(PHONE_A)
+    g.session(p)
+    assert fam._reading_enter("elsewhere", device=p["device_id"])  # this device's own reading slot is taken
+    writes = [g.post(p, "/api/devices/seen", {"client_request_id": crid()}) for _ in range(25)]  # more than 20 writes an hour
+    assert {r.status_code for r in writes} == {429}
+    fam._reading_leave("elsewhere", device=p["device_id"])
+    assert g.post(p, "/api/devices/seen", {"client_request_id": crid()}).status_code == 200, "no write was spent"
+    others = [f"other-device-{i}" for i in range(gate_app.LARGE_READS_MAX)]
+    for d in others:  # every upload slot taken by other devices
+        assert fam._reading_enter(f"net-{d}", device=d, upload=True)
+    form = {"content-type": "multipart/form-data; boundary=x", "x-gate-session": p["session"]}
+    tries = [p["client"].post(f"/{PREFIX}/api/upload", content=b"x" * 4096, headers=form) for _ in range(12)]  # more than 10 an hour
+    assert [(r.status_code, r.headers.get("retry-after")) for r in tries] == [(429, "1")] * 12
+    for d in others:
+        fam._reading_leave(f"net-{d}", device=d, upload=True)
+    r = p["client"].post(f"/{PREFIX}/api/upload", content=b"x" * 4096, headers=form)
+    assert r.status_code == 200 and r.json() == {"size": 4096}, "no photo was spent"
+
+
+def test_slow_networks_never_hold_out_a_signed_in_resident(g, monkeypatch):
+    """Delta review 2, R2 (probe P2): twenty networks each send a body that never completes. A signed-in resident's write (its own
+    reading slot, one per device), the browser's session renewal (its cookie names the device) and a new network's pairing start (a
+    pool of 128 for bodies without a session, IPv6 counted by /48 for the reading cap) are all still served."""
+    from smplwise.services.tenants import gate_app
+
+    monkeypatch.setattr(gate_app, "IDLE_S", 1.5)
+    monkeypatch.setattr(gate_app, "DEADLINE_S", 2.0)
+    fam = g.app.gate_family
+    p = g.pair(PHONE_A, client=g.public(net(530)))
+    g.session(p)
+    link = g.link()
+
+    def honest_scope(n: int, path: str, body: bytes, extra: tuple) -> dict:
+        return _body_scope(n, path, len(body), extra)
+
+    async def crawl(n: int) -> int:
+        async def receive():
+            await asyncio.sleep(5)
+            return {"type": "http.request", "body": b"{}", "more_body": False}
+
+        return (await _call(fam, _body_scope(n, "/api/session", 2), receive))[0]
+
+    async def honest(n: int, path: str, body: bytes, extra: tuple) -> int:
+        async def receive():
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        return (await _call(fam, honest_scope(n, path, body, extra), receive))[0]
+
+    async def run():
+        slow = [asyncio.create_task(crawl(400 + k)) for k in range(20)]
+        await asyncio.sleep(0.1)
+        assert fam._reading_all == 20, "the twenty slow bodies are being read"
+        write = await honest(530, "/api/devices/seen", json.dumps({"client_request_id": crid()}).encode(),
+                             ((b"x-gate-session", p["session"].encode()),))
+        start = await honest(531, "/api/pair/start", json.dumps({"phone": UNKNOWN}).encode(), ((b"x-gate-building", link.encode()),))
+        renew = await honest(530, "/api/session", b"{}", ((b"cookie", f"{COOKIE}={p['credential']}".encode()),))
+        return write, start, renew, await asyncio.gather(*slow)
+
+    write, start, renew, slow = asyncio.run(run())
+    assert (write, start, renew) == (200, 200, 200), (write, start, renew)
+    assert slow == [408] * 20
+
+
+def test_an_unauthenticated_flood_never_drains_a_signed_in_resident(g):
+    """Delta review 2, R4 (probe P4), with row LINK's hour-long download window (30 an hour per network): an hour-long window takes
+    at most its share of the limiter's map, and with the map then full of live series and the shared overflow series drained by
+    requests without a session, a signed-in resident is still served - a request with a valid session (or a browser exchange whose
+    cookie names its device) pays its device windows, which live in a store of their own, and never the network's or an overflow
+    series."""
+    from smplwise.services.tenants import gate_limits
+
+    fam = g.app.gate_family
+    lim = fam.gate
+    p = g.pair(PHONE_A, client=g.public(net(600)))
+    g.session(p)
+    assert g.get(p, "/api/me").status_code == 200
+    g.clock.advance(120)  # the resident's one-minute windows are empty now (the session lives 15 minutes)
+    lim.limits = gate_limits.GateLimits(max_keys=len(lim._hits) + 400, download_net=((3600.0, 30),))
+    share = lim.limits.max_keys // gate_limits.LONG_SHARE
+    for i in range(lim.limits.max_keys):  # one download from each of many new networks
+        lim.admit("download", [("download_net", f"flood{i}")])
+    assert sum(1 for name, _k in lim._hits if name == "download_net") == share, "an hour-long window takes its share, no more"
+    assert len(lim._hits) < lim.limits.max_keys
+    i = 0
+    while len(lim._hits) < lim.limits.max_keys:  # live one-minute series of strangers fill the rest of the map
+        lim.admit("session", [("session_net", f"stranger{i}")])
+        i += 1
+    for k in range(300):  # and drain the shared series of the windows a stranger can reach
+        lim.admit("session", [("session_net", f"drain{k}")])
+        lim.admit("exchange", [("exchange_net", f"drain{k}")])
+        lim.admit("body", [("body_net", f"drain{k}")])
+    assert g.public(net(700)).get(f"/{PREFIX}/api/me").status_code == 429, "a new client without a session shares the drained series"
+    for _ in range(3):
+        assert g.get(p, "/api/me").status_code == 200, "the resident is served"
+    assert g.post(p, "/api/devices/seen", {"client_request_id": crid()}).status_code == 200
+    assert g.exchange(p).status_code == 200, "and renews its session"
+
+def test_uploads_one_per_device_four_in_all_and_a_minimum_rate(settings, monkeypatch):
+    """Delta review 2, R3: one upload of a device at a time, four uploads in all, and an upload must keep a minimum rate after its
+    first seconds (8 KiB/s after 5 s), so holding an upload slot costs real traffic."""
+    from smplwise.services.tenants import gate_app
+
+    g = _upload_gate(settings, monkeypatch)
+    fam = g.app.gate_family
+    assert gate_app.LARGE_READS_MAX == 4 and gate_app.UPLOAD_MIN_RATE == (5.0, 8 * 1024)
+    assert fam._reading_enter("n1", device="d1", upload=True)
+    assert not fam._reading_enter("n1", device="d1", upload=True), "one upload of a device at a time"
+    assert fam._reading_enter("n1", device="d1"), "its JSON body has a slot of its own (a write while a photo goes up)"
+    assert not fam._reading_enter("n1", device="d1"), "one JSON body of a device at a time"
+    fam._reading_leave("n1", device="d1")
+    for d in ("d2", "d3", "d4"):
+        assert fam._reading_enter(f"n-{d}", device=d, upload=True)
+    assert not fam._reading_enter("n5", device="d5", upload=True), "four uploads in all"
+    assert fam._reading_enter("n5", device="d5"), "a device's JSON body still has its slot"
+    for n, d in (("n1", "d1"), ("n-d2", "d2"), ("n-d3", "d3"), ("n-d4", "d4")):
+        fam._reading_leave(n, device=d, upload=True)
+    fam._reading_leave("n5", device="d5")
+
+    monkeypatch.setattr(gate_app, "UPLOAD_MIN_RATE", (0.5, 8 * 1024))
+    p = g.pair(PHONE_A)
+    g.session(p)
+    extra = ((b"x-gate-session", p["session"].encode()),)
+
+    async def trickle():
+        async def receive():
+            await asyncio.sleep(0.2)
+            return {"type": "http.request", "body": b"x" * 100, "more_body": True}
+
+        scope = _body_scope(610, "/api/upload", 64 * 1024)
+        scope["headers"] = [(b"content-type", b"multipart/form-data; boundary=x"), (b"content-length", b"65536"), *extra]
+        loop = asyncio.get_running_loop()
+        began = loop.time()
+        status = (await _call(fam, scope, receive))[0]
+        return status, loop.time() - began
+
+    status, took = asyncio.run(trickle())
+    assert status == 408 and took < 3, (status, took)
+    form = {"content-type": "multipart/form-data; boundary=x", "x-gate-session": p["session"]}
+    r = p["client"].post(f"/{PREFIX}/api/upload", content=b"x" * 64 * 1024, headers=form)
+    assert r.status_code == 200, "a body that arrives at once is read"
+
+
+def test_an_upload_route_with_a_small_cap_still_reads_as_an_upload(settings, monkeypatch):
+    """Delta review 2, R5 (probe P6): one notion of an upload - the route's kind. A `photo` route with a cap of 16 KiB or less is read
+    in the upload pool with the upload deadline, never in the pool of bodies without a session."""
+    from smplwise.services.tenants import gate_app
+
+    monkeypatch.setattr(gate_app, "DEADLINE_S", 0.2)
+    monkeypatch.setattr(gate_app, "IDLE_S", 0.1)
+    monkeypatch.setattr(gate_app, "MULTIPART_DEADLINE_S", 1.5)
+    monkeypatch.setattr(gate_app, "MULTIPART_IDLE_S", 1.2)
+    monkeypatch.setattr(gate_app, "UPLOAD_MIN_RATE", (5.0, 1), raising=False)
+    g = _upload_gate(settings, monkeypatch, max_body=8 * 1024)
+    fam = g.app.gate_family
+    p = g.pair(PHONE_A)
+    g.session(p)
+    seen: dict = {}
+
+    async def run():
+        async def receive():
+            await asyncio.sleep(1.0)  # past the JSON deadline, inside the upload's
+            seen["large"], seen["all"] = fam._reading_large, fam._reading_all
+            return {"type": "http.request", "body": b"x", "more_body": False}
+
+        scope = _body_scope(601, "/api/upload", 1)
+        scope["headers"] = [(b"content-type", b"multipart/form-data; boundary=x"), (b"content-length", b"1"),
+                            (b"x-gate-session", p["session"].encode())]
+        return await _call(fam, scope, receive)
+
+    status, _h = asyncio.run(run())
+    assert status == 200 and seen == {"large": 1, "all": 0}, (status, seen)
+
+
+def test_feature_names_are_checked_against_the_gate_modules(g, monkeypatch):
+    """Delta review 2, R6 (probe P7): a router's own feature name must be one of the gate modules' names (registry), and a name taken
+    twice stops the route table from being built. The list `/api/me` gives is a display hint, never a permission."""
+    from smplwise.services.tenants import gate_app, registry
+
+    def router_named(name: str | None, path: str) -> APIRouter:
+        r = APIRouter()
+
+        @r.get(path)
+        def endpoint() -> dict:
+            return {}
+
+        if name is not None:
+            r.gate_feature = name
+        return r
+
+    monkeypatch.setattr(registry, "GATE_ROUTER_MODULES", ("gate_messages", "gate_inquiries", "gate_payments"))
+    fam = g.app.gate_family
+    for routers in ([router_named("payments", "/api/a"), router_named("payments", "/api/b")],
+                    [router_named("anything", "/api/a")],
+                    [router_named(None, "/api/a"), router_named("messages", "/api/b")]):
+        monkeypatch.setattr(registry, "gate_routers", lambda rs=routers: rs)
+        with pytest.raises(ValueError):
+            gate_app.build_inner(fam)
+    monkeypatch.setattr(registry, "gate_routers", lambda: [router_named("payments", "/api/a"), router_named(None, "/api/b")])
+    assert gate_app.build_inner(fam)[2] == ["payments", "inquiries"]
+
+
+def test_browser_exchange_meets_its_device_window(g):
+    """Delta review 2, R8 (probe P5): a browser's exchange carries `{}` and its cookie; the device inside the cookie pays the per-device
+    exchange window (12 an hour) - before the body is read, since the cookie is a header."""
+    p = g.pair(PHONE_A)
+    codes = [g.exchange(p).status_code for _ in range(14)]
+    assert codes == [200] * 12 + [429] * 2, codes
