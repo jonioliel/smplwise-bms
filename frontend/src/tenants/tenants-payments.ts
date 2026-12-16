@@ -119,13 +119,14 @@ export class TenantsPayments extends LitElement {
       .mode-note[data-with-marks] { display: none; }
       .cols > .charges { display: none; }
       .charge-picker { display: block; flex: 1 1 calc(var(--sw-tree-w) * 1.2); min-inline-size: 0; max-inline-size: calc(var(--sw-tree-w) * 1.6); }
-    }
-    /* TENANTS-ANSWERS-B-2690 Q14: on a tablet the treasurer's decision fills the unit card - the resident's note joins the report's line */
-    @media (min-width: 900px) and (max-width: 1099px) {
+      /* TENANTS-ANSWERS-B-2690 Q14: on a tablet the treasurer's decision fills the unit card - the resident's note joins the report's line
+         (undone below 900 px; RELEASE-2690-TRAIN: in the existing breakpoints, no new px value - the design-debt ratchet) */
       .facts [data-note-row] { display: none; }
       .note-inline[data-with-row] { display: inline; }
     }
     @media (max-width: 899px) {
+      .facts [data-note-row] { display: revert; }
+      .note-inline[data-with-row] { display: none; }
       .cols { grid-template-columns: minmax(0, 1fr); }
       .fgrid { grid-template-columns: minmax(0, 1fr); }
       .charge-picker { flex-basis: 100%; max-inline-size: none; order: 5; }
