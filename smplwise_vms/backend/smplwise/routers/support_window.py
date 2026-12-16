@@ -114,7 +114,14 @@ def support_technical_view(request: Request, lang: Lang = Query("he"), principal
     row = sw.own_row(conn, principal)
     doc = support_technical.build(settings_of(request), conn, health_report.build(settings_of(request), conn, probe=False), lang)
     if sw.due(principal.user_id, "view", sw.VIEW_AUDIT_EVERY_S):
-        audit(conn, actor=principal, action="support.technical.viewed", decision="allowed", resource_type="support_window", resource_id=row["id"], request_id=_rid(request))
+        # a read that records one row on success (as GET /reports/viewing): the row waits for the write lock and the data is not handed out
+        # without it (500 database_busy); SUPPORT-WINDOW-READCONN-2670: such a view starts no 10-minute pause, so the next view writes its row
+        try:
+            audit(conn, actor=principal, action="support.technical.viewed", decision="allowed", resource_type="support_window", resource_id=row["id"],
+                  request_id=_rid(request))
+        except BaseException:
+            sw.not_done(principal.user_id, "view")
+            raise
     return doc
 
 
