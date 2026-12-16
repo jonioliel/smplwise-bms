@@ -286,6 +286,9 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await per.locator('[data-more]').click();
     await per.locator('[data-more]').click();
     await s.locator('[data-wizard-preview]').click();
+    // RELEASE-2690-TRAIN: the press sends the dry run asynchronously - wait for it (read at once, it was not there yet on the runner:
+    // `wiz.body` of undefined)
+    await expect.poll(() => mock.calls.filter((c) => c.path.endsWith('/structure/wizard')).length).toBe(1);
     const wiz = mock.calls.find((c) => c.path.endsWith('/structure/wizard'))!;
     expect(wiz.body).toMatchObject({ per_floor: 4, numbering: 'keep', apply: false }); // a numbered building keeps its labels unless the user chooses
     await stepTo(page, info.project.name, 'building');

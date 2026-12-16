@@ -193,10 +193,13 @@ test.describe('Tenant Relations - messages to residents', () => {
     const pv = screen.locator('[data-tenants-preview]');
     await expect(pv.locator('[data-recipients="3"]')).toBeVisible();
     await expect(pv.locator('[data-in-app="1"]')).toBeVisible();
-    await expect(pv.locator('[data-by-wa="2"]')).toBeVisible();
+    // RELEASE-2690-TRAIN: one by WhatsApp - the WhatsApp user (3); the app user (4) gets WhatsApp only for an urgent message under
+    // 'unpaired_or_urgent', and the template is not urgent. The 2 was left from the first audience (3, 4, 5, 7: two WhatsApp users)
+    // when the audience became a floor and a unit
+    await expect(pv.locator('[data-by-wa="1"]')).toBeVisible();
     await expect(pv.locator('[data-on-board="1"]')).toBeVisible();
     await expect(pv.locator('[data-not-reached="1"]')).toContainText('אין מספר טלפון');
-    await expect(pv.locator('[data-wa-estimate]')).toContainText('2 הודעות וואטסאפ');
+    await expect(pv.locator('[data-wa-estimate]')).toContainText('הודעה אחת בוואטסאפ'); // the count form for one
     expect(await screen.evaluate((el) => (el.shadowRoot?.textContent ?? '').match(/05\d[-\s]?\d/g))).toBeNull(); // no phone number on the screen
     await noScroll(page);
     await page.screenshot({ path: path.join(OUT, `preview-${test.info().project.name}.png`) });

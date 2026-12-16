@@ -306,6 +306,9 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
     await expect.poll(() => calls.deletes).toEqual(['ch-month?revision=3']);
     await expect(s.locator('[data-notice]')).toContainText('נמחקה');
+    // RELEASE-2690-TRAIN: the deletion reloads the list and opens the next demand; measure once it is open (measured at the notice, the
+    // reload was still under way on a busy PC - the screen 4 px over for that moment)
+    await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', 'ch-lift');
     await noScroll(page);
   });
 
