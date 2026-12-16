@@ -345,13 +345,16 @@ def test_no_consent_and_no_mapped_number_are_named(g):
 
 def test_the_estimate_follows_the_share(g):
     map_whatsapp(g, pacing=ma.Pacing(min_gap_s=0, jitter_s=0, per_hour=4, per_day=600))  # share 50 %: 2 an hour
-    g.put_settings(values={"pairing.phones_per_unit": 20})
+    # RELEASE-2690-TRAIN: row WA's review fixes added the residents' ceiling, which an urgent message keeps too (default 70 % = 2 an
+    # hour here, the share's own rate); at its highest, 75 %, it is 3 an hour, so an urgent message outside the share is faster
+    g.put_settings(values={"pairing.phones_per_unit": 20, "messages.whatsapp_ceiling_pct": 75})
     for i in range(4):
         g.card("a9", f"דייר {i}", f"050-000-02{i:02d}", wa_consent="yes")
     p = preview(g)
     assert p["whatsapp"]["count"] == 6 and p["whatsapp"]["share_pct"] == 50
     assert p["whatsapp"]["minutes"] >= 120  # 6 messages at 2 an hour
-    assert preview(g, urgent=True)["whatsapp"]["minutes"] < p["whatsapp"]["minutes"]  # urgent: outside the share
+    urgent = preview(g, urgent=True)["whatsapp"]["minutes"]
+    assert 60 <= urgent < p["whatsapp"]["minutes"]  # urgent: outside the share, inside the ceiling (6 messages at 3 an hour)
 
 
 # ---------------------------------------------------------------- the notice board
