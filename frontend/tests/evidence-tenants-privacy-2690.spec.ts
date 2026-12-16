@@ -8,7 +8,8 @@ import type { TenantPrivacyRequest, TenantRetention } from '../src/api/generated
 // TENANTS-PRIVACY-2690: the operator's privacy tab of Tenant Relations on the REAL build against mocked routes (invented buildings and
 // names only) - the residents' requests (open, then all), "prepare the copy" with the request's revision, the ready copy downloaded as a
 // file, erasure only after typing ERASE (the dialog says what stays), decline with a reason, an erased resident shown as a former
-// resident, the retention values with what is due now, and a user without tenants.manage never offered the tab. Nothing scrolls
+// resident, a request this user recorded waiting for another manager, the retention values with what is due now and the opt-out
+// word's counts, and a user without tenants.manage never offered the tab. Nothing scrolls
 // sideways; on desktop and tablet the page does not scroll either; on a phone the retention is its own view.
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-privacy-2690.spec.ts --workers=2
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-privacy-2690');
@@ -19,12 +20,13 @@ const PERMS = ['tenants.view', 'tenants.manage', 'tenants.file.export', 'notices
 
 const request = (id: string, kind: 'copy' | 'erase', state: TenantPrivacyRequest['state'], name: string, o: Partial<TenantPrivacyRequest> = {}): TenantPrivacyRequest => ({
   id, kind, state, via: 'app', reason: null, created_at: '2026-12-15T09:00:00Z', handled_at: null, ready_until: null, revision: 1,
-  building_id: 'b1', building: 'בניין הדקל', card: { id: `c-${id}`, name, unit: '4', removed: false, purged: false }, ...o,
+  building_id: 'b1', building: 'בניין הדקל', second_needed: false, card: { id: `c-${id}`, name, unit: '4', removed: false, purged: false }, ...o,
 });
 
 const RETENTION: TenantRetention = {
   values: { messages_months: 12, inquiries_months: 24, payments_months: 24, activity_months: 24, activity_sensitive_months: 36, link_sends_months: 12, former_resident_days: 30 },
   due: { messages: 3, inquiries: 0, payments: 0, activity: 12, link_sends: 0, former_residents: 1 },
+  opt_out: { received: 2, applied: 1, unchanged: 0, retried: 1, failed: 0, dropped: 1 },
 };
 
 type Call = { method: string; path: string; body: unknown };
@@ -37,7 +39,7 @@ async function install(page: Page, perms = PERMS): Promise<Call[]> {
   const rows: TenantPrivacyRequest[] = [
     request('r1', 'copy', 'open', 'נועה לדוגמה'),
     request('r2', 'erase', 'open', 'אורי לדוגמה', { card: { id: 'c-r2', name: 'אורי לדוגמה', unit: '7', removed: false, purged: false } }),
-    request('r3', 'copy', 'open', 'שירה לדוגמה', { via: 'management' }),
+    request('r3', 'copy', 'open', 'שירה לדוגמה', { via: 'management', second_needed: true }), // this user recorded it: another manager prepares it
     request('r4', 'erase', 'done', '', { card: { id: 'c-r4', name: '', unit: '2', removed: true, purged: true }, handled_at: '2026-12-01T09:00:00Z' }),
     // a full page and one more: the list pages (five rows), so the tab never scrolls
     request('r5', 'copy', 'open', 'גיל לדוגמה', { created_at: '2026-12-14T09:00:00Z' }),
@@ -93,11 +95,14 @@ test.describe("Tenant Relations: residents' privacy requests (operator)", () => 
     await expect(s.locator('[data-privacy-list] sw-pager')).toBeVisible();
     await expect(s.locator('[data-request="r1"]')).toContainText('נועה לדוגמה');
     await expect(s.locator('[data-request="r3"]')).toContainText('נרשמה בהנהלה');
+    await expect(s.locator('[data-request="r3"] [data-second]')).toContainText('ממתינה למנהל אחר');
+    await expect(s.locator('[data-request="r3"] [data-prepare]')).toHaveCount(0);
     if (wide()) {
       await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'פרטיות', 'לוח הודעות']);
       await expect(s.locator('[data-privacy-retention]')).toBeVisible();
       await expect(s.locator('[data-retention="messages"]')).toContainText('12 חודשים');
       await expect(s.locator('[data-retention="activity"]')).toContainText('למחיקה עכשיו: 12');
+      await expect(s.locator('[data-opt-out]')).toContainText('התקבלו 3, הוחלו 1, לא טופלו 1');
       const tall = await page.evaluate(() => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight);
       expect(tall).toBeLessThanOrEqual(1);
     } else {
@@ -131,6 +136,7 @@ test.describe("Tenant Relations: residents' privacy requests (operator)", () => 
     const dialog = s.locator('[data-erase-dialog]');
     await expect(dialog).toContainText('אורי לדוגמה');
     await expect(dialog).toContainText('אי אפשר לבטל');
+    await expect(dialog).toContainText('נשארים: שורות התשלום של הדירה עם הערות הגזבר');
     await expect(dialog.locator('sw-button[data-erase-run]')).toHaveAttribute('disabled', ''); // sw-button reflects it on the host
     await dialog.locator('input[data-erase-confirm]').fill('erase');
     await expect(dialog.locator('sw-button[data-erase-run]')).toHaveAttribute('disabled', ''); // the exact word only

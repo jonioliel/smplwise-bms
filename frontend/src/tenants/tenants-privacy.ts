@@ -35,7 +35,8 @@ const day = (iso: string | null | undefined): string => {
  * TENANTS-PRIVACY-2690: the privacy tab of Tenant Relations (design docs/changes/CR-TENANTS-2690.md sections 5.7-5.9). The requests of
  * the residents of the buildings this user manages - a copy of everything kept about them, or erasure - asked in the residents' app
  * or recorded by the management: "prepare the copy" makes it ready for the resident's app (and downloadable here, logged), "erase"
- * carries an erasure out after a typed confirmation, "decline" closes a request with a reason. Beside it, the retention periods the
+ * carries an erasure out after a typed confirmation, "decline" closes a request with a reason. A request this user recorded in the
+ * management is carried out by another manager (`second_needed`: the row says so instead of offering the action). Beside it, the retention periods the
  * hourly pass applies and how many rows are due now (the periods are changed in the module's settings). Two columns on a wide screen;
  * on a phone the list, and the retention as its own view. Nothing scrolls inside the tab: the list pages.
  */
@@ -188,9 +189,10 @@ export class TenantsPrivacy extends LitElement {
         ${r.state === 'declined' && r.reason ? html`<span>${reasonText(r.reason)}</span>` : nothing}
       </div>
       ${r.state === 'open' || r.state === 'ready' ? html`<div class="actions">
-        ${r.kind === 'copy' && r.state === 'open' ? html`<sw-button size="sm" variant="primary" data-prepare ?disabled=${off} @click=${() => this.prepare(r)}>${tr('להכין עותק')}</sw-button>` : nothing}
+        ${r.second_needed ? html`<span class="hint" data-second>${tr('ממתינה למנהל אחר: מי שרשם את הבקשה לא מבצע אותה')}</span>` : nothing}
+        ${r.kind === 'copy' && r.state === 'open' && !r.second_needed ? html`<sw-button size="sm" variant="primary" data-prepare ?disabled=${off} @click=${() => this.prepare(r)}>${tr('להכין עותק')}</sw-button>` : nothing}
         ${r.kind === 'copy' && r.state === 'ready' ? html`<sw-button size="sm" data-download ?disabled=${off} @click=${() => this.download(r)}>${tr('להוריד את העותק')}</sw-button>` : nothing}
-        ${r.kind === 'erase' && r.state === 'open' ? html`<sw-button size="sm" variant="danger" data-erase ?disabled=${off} @click=${() => { this.typed = ''; this.erasing = r; }}>${tr('למחוק')}</sw-button>` : nothing}
+        ${r.kind === 'erase' && r.state === 'open' && !r.second_needed ? html`<sw-button size="sm" variant="danger" data-erase ?disabled=${off} @click=${() => { this.typed = ''; this.erasing = r; }}>${tr('למחוק')}</sw-button>` : nothing}
         ${r.state === 'open' ? html`<sw-button size="sm" variant="ghost" data-decline ?disabled=${off} @click=${() => { this.reason = 'not_verified'; this.declining = r; }}>${tr('לדחות')}</sw-button>` : nothing}
       </div>` : nothing}
     </li>`;
@@ -201,6 +203,7 @@ export class TenantsPrivacy extends LitElement {
     if (!t) return html`<sw-state-panel state="loading" compact></sw-state-panel>`;
     const v = t.values;
     const d = t.due;
+    const o = t.opt_out;
     const months = (n: number) => tr('{n} חודשים', { n });
     const line = (label: string, value: string, due: number, key: string) => html`<dt>${label}</dt><dd data-retention=${key}>${value}
       ${due ? html`<small>${tr('למחיקה עכשיו: {n}', { n: due })}</small>` : nothing}</dd>`;
@@ -215,6 +218,7 @@ export class TenantsPrivacy extends LitElement {
         ${line(tenantsWord('formerResidents', tenantsKind()), tr('{n} ימים אחרי העזיבה', { n: v.former_resident_days }), d.former_residents, 'former')}
       </dl>
       <p class="hint">${tr('חשיפות וייצוא: {n} חודשים', { n: v.activity_sensitive_months })}</p>
+      ${o.received || o.dropped ? html`<p class="hint" data-opt-out>${tr('מילת ההסרה מאז ההפעלה: התקבלו {r}, הוחלו {a}, לא טופלו {x}', { r: o.received + o.dropped, a: o.applied, x: o.failed + o.dropped })}</p>` : nothing}
       <a class="settings" href=${TENANTS_SETTINGS_HREF}>${tr('להגדרות')}</a>`;
   }
 
@@ -224,7 +228,7 @@ export class TenantsPrivacy extends LitElement {
     const resident = tenantsWord('resident', tenantsKind());
     return html`<sw-dialog open heading=${tr('מחיקת פרטי {resident}', { resident })} @close=${() => (this.erasing = null)} data-erase-dialog>
       <div class="form">
-        <p>${tr('המחיקה מסירה את השם, הטלפון, ההערה, הפניות, ההודעות ודיווחי התשלום של {name}, ומנתקת את הטלפונים שלו. תשלומי הדירה, פניות שהפכו לקריאת שירות ויומן הפעולות נשארים בלי פרטים מזהים. אי אפשר לבטל את המחיקה.', { name: this.who(r) })}</p>
+        <p>${tr('המחיקה מסירה את השם, הטלפון, ההערה, הפניות, ההודעות ודיווחי התשלום של {name}, ומנתקת את הטלפונים שלו. נשארים: שורות התשלום של הדירה עם הערות הגזבר, קריאות שירות שנפתחו מפנייה בנוסח שכתב הצוות, ויומן הפעולות בלי ערכים. גיבויים מלפני המחיקה שומרים את הפרטים עד שיוחלפו, ושחזור מהם מוחק אותם שוב. אי אפשר לבטל את המחיקה.', { name: this.who(r) })}</p>
         <sw-field label=${tr('כדי לאשר, הקלידו ERASE')}><input data-erase-confirm dir="ltr" autocomplete="off" .value=${this.typed}
           @input=${(e: Event) => (this.typed = (e.target as HTMLInputElement).value.trim())}></sw-field>
       </div>

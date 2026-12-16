@@ -211,6 +211,7 @@ test.describe('TENANTS-PRIVACY-2690 the residents\' consent and "my data"', () =
     await expect(part.locator('[data-role="privacy-declined"]')).toContainText('בקשה כפולה');
     await part.locator('[data-action="privacy-erase"]').click();
     expect(gate.bodies.filter((b) => b.route === 'POST /privacy')).toHaveLength(0); // the first press only asks
+    await expect(part.locator('[data-role="privacy-erase"]')).toContainText('נשארים: תשלומי הדירה'); // what stays, as the management's dialog says
     await healthy(page);
     await shot(page, info, 'erase-confirm');
     await part.locator('[data-action="privacy-erase-confirm"]').click();

@@ -44,7 +44,7 @@ export const PRIVACY_WORDS = {
   sLinks: { he: 'שליחות הקישור לאפליקציה', en: 'App link sends' },
   sRequests: { he: 'בקשות הפרטיות שלי', en: 'My privacy requests' },
   askErase: { he: 'לבקש מחיקה של הנתונים', en: 'Ask to erase my data' },
-  eraseBody: { he: 'במחיקה יוסרו השם, מספר הטלפון, הפניות וההודעות שלכם, והטלפון יתנתק. רישומי הבניין, כמו תשלומי הדירה, נשארים בלי פרטים מזהים.', en: 'Erasure removes your name, phone number, inquiries and messages, and signs this phone out. The building\'s records, such as the apartment\'s payments, stay without anything that identifies you.' },
+  eraseBody: { he: 'במחיקה יוסרו השם, מספר הטלפון, הפניות וההודעות שלכם, והטלפון יתנתק. נשארים: תשלומי הדירה, קריאות שירות שנפתחו מפנייה שלכם, ויומן פעולות בלי פרטים. גיבויים קודמים נשמרים עד שיוחלפו.', en: 'Erasure removes your name, phone number, inquiries and messages, and signs this phone out. What stays: the apartment\'s payments, service calls opened from your inquiries, and a log of actions without your details. Earlier backups are kept until they are replaced.' },
   eraseConfirm: { he: 'כן, לבקש מחיקה', en: 'Yes, ask to erase' },
   eraseAsked: { he: 'בקשת המחיקה התקבלה ב־{date}. חברת הניהול תטפל בה.', en: 'Your erasure request was received on {date}. The management will handle it.' },
   declined: { he: 'הבקשה האחרונה לא אושרה ({reason}). אפשר לפנות לחברת הניהול.', en: 'Your last request was not approved ({reason}). You can contact the management.' },

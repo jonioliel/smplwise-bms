@@ -3,14 +3,17 @@
 // sent as null instead); `unknown` is a value the backend passes through as stored. Code review 07:F8 step 2.
 /* eslint-disable */
 
-/** What an erasure deleted: inquiries, inquiries kept (without their text) because they became tickets, delivery rows, app-link sends. */
-export interface TenantErased {
-  ok: boolean;
-  id: string;
-  inquiries: number;
-  kept_for_tickets: number;
-  deliveries: number;
-  link_sends: number;
+/**
+ * The WhatsApp opt-out word since the server started: received (queued), applied (a consent withdrawn), unchanged (no live card of
+ * the number or nothing to withdraw), retried, failed (given up after the retries), dropped (a full queue). Numbers only.
+ */
+export interface TenantOptOutCounts {
+  received: number;
+  applied: number;
+  unchanged: number;
+  retried: number;
+  failed: number;
+  dropped: number;
 }
 
 /** The person a request is about: `removed` (the card was removed), `purged` (its personal columns were cleared). */
@@ -22,7 +25,10 @@ export interface TenantPrivacyCard {
   purged: boolean;
 }
 
-/** One request. `ready_until`: a ready copy can be downloaded until then. `reason`: why it was declined. */
+/**
+ * One request. `ready_until`: a ready copy can be downloaded until then. `reason`: why it was declined. `building_id`: the card's
+ * building now. `second_needed`: the caller recorded this open request in the management - another manager carries it out.
+ */
 export interface TenantPrivacyRequest {
   id: string;
   kind: "copy" | "erase";
@@ -35,6 +41,7 @@ export interface TenantPrivacyRequest {
   revision: number;
   building_id: string;
   building: string;
+  second_needed: boolean;
   card: TenantPrivacyCard;
 }
 
@@ -46,9 +53,11 @@ export interface TenantPrivacyRequests {
   requests: TenantPrivacyRequest[];
 }
 
+/** `due`: rows due now in the caller's buildings. */
 export interface TenantRetention {
   values: TenantRetentionValues;
   due: TenantRetentionDue;
+  opt_out: TenantOptOutCounts;
 }
 
 /** Rows due now (the next hourly pass deletes them). */
@@ -77,6 +86,5 @@ export interface TenantsPrivacyRoutes {
   "POST /api/v1/tenants/privacy/requests": TenantPrivacyRequestOne;
   "POST /api/v1/tenants/privacy/requests/{request_id}/fulfil": TenantPrivacyRequestOne;
   "POST /api/v1/tenants/privacy/requests/{request_id}/decline": TenantPrivacyRequestOne;
-  "POST /api/v1/tenants/cards/{card_id}/erase": TenantErased;
   "GET /api/v1/tenants/privacy/retention": TenantRetention;
 }

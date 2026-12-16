@@ -29,7 +29,8 @@ class TenantPrivacyCard(ExactModel):
 
 
 class TenantPrivacyRequest(ExactModel):
-    """One request. `ready_until`: a ready copy can be downloaded until then. `reason`: why it was declined."""
+    """One request. `ready_until`: a ready copy can be downloaded until then. `reason`: why it was declined. `building_id`: the card's
+    building now. `second_needed`: the caller recorded this open request in the management - another manager carries it out."""
     id: str
     kind: PrivacyKind
     state: PrivacyState
@@ -41,6 +42,7 @@ class TenantPrivacyRequest(ExactModel):
     revision: int
     building_id: str
     building: str
+    second_needed: bool
     card: TenantPrivacyCard
 
 
@@ -50,16 +52,6 @@ class TenantPrivacyRequests(ExactModel):
 
 class TenantPrivacyRequestOne(ExactModel):
     request: TenantPrivacyRequest
-
-
-class TenantErased(ExactModel):
-    """What an erasure deleted: inquiries, inquiries kept (without their text) because they became tickets, delivery rows, app-link sends."""
-    ok: bool
-    id: str
-    inquiries: int
-    kept_for_tickets: int
-    deliveries: int
-    link_sends: int
 
 
 class TenantRetentionValues(ExactModel):
@@ -82,6 +74,19 @@ class TenantRetentionDue(ExactModel):
     former_residents: int
 
 
+class TenantOptOutCounts(ExactModel):
+    """The WhatsApp opt-out word since the server started: received (queued), applied (a consent withdrawn), unchanged (no live card of
+    the number or nothing to withdraw), retried, failed (given up after the retries), dropped (a full queue). Numbers only."""
+    received: int
+    applied: int
+    unchanged: int
+    retried: int
+    failed: int
+    dropped: int
+
+
 class TenantRetention(ExactModel):
+    """`due`: rows due now in the caller's buildings."""
     values: TenantRetentionValues
     due: TenantRetentionDue
+    opt_out: TenantOptOutCounts

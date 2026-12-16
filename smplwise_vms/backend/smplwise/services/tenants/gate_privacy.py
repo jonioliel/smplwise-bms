@@ -4,7 +4,8 @@ docs/changes/CR-TENANTS-2690.md section 5.7). Listed in registry.GATE_ROUTER_MOD
 * GET  /r/api/privacy            my privacy requests (kind, state, dates) and whether a copy is ready to download
 * POST /r/api/privacy            ask for a copy of my data or for erasure {kind, client_request_id} - one open request per kind;
                                  the management handles it (an erasure is never carried out from the app alone)
-* GET  /r/api/privacy/copy       my ready copy (JSON; the page shows it; logged and audited before it leaves)
+* GET  /r/api/privacy/copy       my ready copy (JSON; the page shows it; logged and audited before it leaves) - at most
+                                 `COPY_READS_HOUR` reads an hour (each one builds the copy and writes a sensitive row)
 
 Whose data: the session decides (gate_app.resident: the device's number and its live cards) - a body naming a card is refused, and
 another resident's request or copy is exactly like none (404). The POST answer carries no personal data (it is kept for the replay of
@@ -21,13 +22,15 @@ from fastapi.responses import Response
 
 from . import activity
 from . import gate_privacy_data as pd
-from .gate_app import GateAnswer, resident, write_once
+from .gate_app import GateAnswer, payload, resident, write_once
 
 router = APIRouter()
 router.gate_rules = {("POST", "/api/privacy"): {"kind": "write", "body": "json", "max_body": 512}}  # type: ignore[attr-defined]
 
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 COPY_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}  # the gate's final headers decide the rest
+COPY_READS_HOUR = 5  # the app's reads of a ready copy an hour, counted on the log rows (a restart does not reset them)
+COPY_RETRY_S = 600
 
 
 def _json(status: int, obj: Any) -> Response:
@@ -83,6 +86,9 @@ def my_copy(request: Request) -> Response:
         cards = pd.ready_cards(conn, who.cards)
         if not cards:
             raise GateAnswer(404, "not_found")
+        if pd.recent_reads(conn, [c["id"] for c in cards]) >= COPY_READS_HOUR:
+            return Response(payload("rate_limited", retry_after_s=COPY_RETRY_S), status_code=429, media_type="application/json",
+                            headers={"retry-after": str(COPY_RETRY_S)})
         body = pd.copy_bytes(pd.build_copy(conn, cards))
         device_id = who.device_id
     with fam.db.connection(label="tenants.gate.privacy.copy_log") as w:

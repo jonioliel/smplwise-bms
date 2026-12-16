@@ -237,7 +237,9 @@ closed vocabularies, counts - never a number, code, link, credential, session, m
 | Gate or module switched on or off; a gate setting changed | settings audit "from -> to" | A |
 | Phone number shown; hidden value shown; file or log exported | `reveal.*`, `file.exported` | A |
 | Consent given or withdrawn, and through which way | `consent.changed` | |
-| Privacy request asked, fulfilled, erased | `privacy.*` | A |
+| Privacy request asked, made ready, declined, withdrawn (number changed, card purged), copy handed over, erased | `privacy.*` | A |
+| A copy handed over with the full number in it | `reveal.phone` (beside `privacy.export`) | A |
+| A restore: phones ended, residents erased or purged again | audit `tenants.restore.after` with the counts | A |
 | Rate limit closed a network or the surface | one row per window and kind | A |
 
 Decoy attempts (unknown numbers) write no activity row - there is no card to write about - and are counted only in the rate-limit row.
@@ -247,14 +249,45 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
 * Pairing attempts: 24 hours. Ended devices: the row is kept 30 days for the card's history, then deleted; its activity rows follow
   the activity retention.
 * A person's request for **a copy** (from the app or through the management): built from an allow-list of columns per table - their
-  cards, their messages and read marks, their inquiries with photos, their apartment's payment rows and their own reports, their
-  devices in words, their consent history, and the activity rows where they are the subject (without the acting user's name). Never
-  another person's data, never a hash, key or credential. A manager fulfils the request; it is delivered inside the app or handed
-  over by the management.
+  cards, their messages and read marks, their inquiries with photos, their apartment's payment rows **from their move-in month**
+  (the payments tab's own rule; a card without "lives from" starts at the month it was created) without the treasurer's means,
+  reference or decision, their own payment reports, their devices in words, their consent history, and the activity rows where they
+  are the subject (without the acting user's name). Never another person's data, never a hash, key or credential.
+* **Who carries a request out (review 16.12, P1).** A request the resident made in the app needs one manager (`tenants.manage` on
+  the card's building **now** - a card that moved goes with its request). A request the management **recorded** (at the office, by
+  phone) is carried out - a copy made ready, an erasure done - by **another** manager than the one who recorded it: no single person
+  produces a copy of a resident's data, or erases a resident, without the resident. Chosen over a separate "approve" permission because
+  the built-in management role holds every permission of the module, so a permission would be held by the same people and separate
+  nobody; there is no four-eyes mechanism elsewhere to reuse. An installation with one manager: the resident asks in the app, or a
+  second user (the system administrator) carries it out. There is no "erase now" route.
+* **The management's hand-over** of a ready copy needs `tenants.file.export`, the step-up hook, and carries a part only when the
+  caller may see it on the card's building: the full number (`tenants.phones`, or the committee rule), the inquiries to the
+  management (`tenants.inbox`) and to the committee (`tenants.inbox.committee`), the payments (`tenants.payments.view` / the
+  committee rule), the messages with their read marks (`tenants.receipts`). A part left out is named in the file (`omitted`) and in
+  the export's log row; a full number in the file also writes a `reveal.phone` row. Only inside the request's window, never for a
+  purged card. The app reads its ready copy at most 5 times an hour.
+* **Requests close with the card**: a new number on the card (it may now be the next tenant) withdraws its open and ready requests;
+  the purge withdraws them too.
 * **Erasure**: the card is removed and purged ahead of the period; the tombstone keeps old rows readable as "former resident"; rows
-  that must stay for the building's records (a demand's paid state for the apartment, a ticket that was opened) stay without the
-  person's details. The installation audit log is never edited.
-* Backups: section 5.9 of the change request; pairings are never in an archive.
+  that must stay for the building's records stay without the person's details (the list below). The card's activity rows keep **what**
+  changed but never a value: a rename writes "the name changed", and the purge rewrites the card's older rows that still hold a value
+  (a name of an earlier version, the number's last two digits, a date) to "changed" inside the log's one delete window - the row's id,
+  time and action stay. The installation audit log is never edited. An erased card is never used again (it cannot be edited, moved
+  or given a number); the next tenant gets a new card.
+* **What stays after an erasure** (the screens' "what stays" texts say the same): the tombstone (card id, apartment, created and
+  removed dates); the apartment's payment rows, with the treasurer's own short note; a service ticket opened from an inquiry (its title
+  and description were written by staff and may quote the person); the activity rows without values; photos uploaded but never
+  attached to an inquiry, until the inquiries janitor removes them; the shared send ledger's keyed hash of the number (its own
+  retention) and the tickets module's inbound store when it took the same WhatsApp event (the opt-out word and its sender, 30 days);
+  a photo file removed before a later file of the same erasure failed (the transaction rolls back, the file does not - the retry
+  tolerates it); every archive made before the erasure, until it is rotated.
+* **Retention pass**: hourly, one transaction, each step and each card in a savepoint of its own (one failure is counted and logged
+  without a value; the rest runs). A card whose "lives until" passed is removed; every removed card is purged
+  `retention.former_resident_days` after its removal (so a mistyped date leaves the same grace as a removal by hand). A card of a
+  deleted apartment, floor, building or site counts as removed at that deletion. A period is never shorter than the system
+  administrator's floor, also when a broken stored set reads as the defaults.
+* Backups: section 5.9 of the change request; pairings are never in an archive. A restore ends every phone pairing and **erases again**
+  whoever the log (merged, never replaced) says was erased or purged after the archive was made; one audit row counts both.
 
 ## 12. Notes for phase 1B (doors)
 
@@ -301,3 +334,16 @@ new route family, and records what was **not** run.
 4. A browser pairing is weaker than an app pairing (no hardware key); it is shorter-lived and, from phase 1B, should not show door data.
 5. The gate shares a listener with the public ticket pages; a flaw in the shared edge affects both.
 6. Committee members may see residents' phone numbers by default (owner decision); the setting turns it off.
+7. **A number is one identity.** The gate's session is the number: a number on several cards (a parent's number on a child's card)
+   reaches every one of them - their copy, an erasure request for each, and the `devices` section lists every phone of the number.
+   Consistent with the pairing model; the management decides which number a card holds.
+8. **A card given to the next tenant by editing it** (name and number instead of remove + add) hands the card's history to the new
+   number in the app (its inquiries, deliveries). The new number withdraws the card's open and ready privacy requests, ends the old
+   number's phones and clears consent; the history itself stays with the card. Recommended follow-up (row CORE): the card editor warns
+   when name and number change together on a card with history ("remove this resident and add a new one").
+9. **A restore outside the product** (an add-on snapshot, a copy of the database file, the local safety copy) brings pairings and
+   erased residents back and never reaches the product's restore code; only the product's own restore ends the phones and erases
+   again. Archives made before an erasure keep the person until they are rotated.
+10. **An opt-out word that matches no card** (WhatsApp delivers the sender as a non-phone id) or meets a full queue (a flood) changes
+    nothing; it is counted (`unchanged`, `dropped`) in the management's retention view, never logged with the number. A job that
+    fails is tried again three times (30 s, 2 min, 10 min) before it is counted as `failed`.

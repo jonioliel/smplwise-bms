@@ -65,9 +65,12 @@ def rekey_cards(data_dir: Path, data: dict[str, list[dict[str, Any]]]) -> int:
     return n
 
 
-def after_restore(conn: sqlite3.Connection) -> int:
-    """End every live pairing on `conn` (inside the restore's transaction); returns the phones ended. Never raises on a database
-    before the module's migrations (nothing to end)."""
+def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> int:
+    """End every live pairing on `conn` (inside the restore's transaction); with `data_dir`, also erase / purge again the residents the
+    log says were erased or purged after the archive was made (services/tenants/privacy.after_restore - review P5). One content-free
+    audit row says what the restore did here (review P13). Returns the phones ended. Never raises on a database before the module's
+    migrations (nothing to end)."""
+    from ...audit import audit
     from ...db import now_iso
 
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'tenant\\_%' ESCAPE '\\'")}
@@ -78,4 +81,11 @@ def after_restore(conn: sqlite3.Connection) -> int:
     for t in ("tenant_device_tokens", "tenant_gate_requests"):
         if t in tables:
             conn.execute(f"DELETE FROM {t}")
+    again = {"erased": 0, "purged": 0, "failed": 0}
+    if data_dir is not None and {"tenant_cards", "tenant_activity"} <= tables:
+        from . import privacy
+
+        again = privacy.after_restore(conn, data_dir)
+    audit(conn, actor=None, action="tenants.restore.after", decision="allowed", resource_type="tenant_building", resource_id="*",
+          details={"phones_ended": n, **again})
     return n

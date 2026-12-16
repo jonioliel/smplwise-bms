@@ -4,7 +4,7 @@
  */
 import { apiBlob, get, path, post, query } from '../api/client';
 import { dispositionName, saveBlob } from '../api/download';
-import type { TenantErased, TenantPrivacyRequestOne, TenantPrivacyRequests, TenantRetention } from '../api/generated/wire-tenants-privacy';
+import type { TenantPrivacyRequestOne, TenantPrivacyRequests, TenantRetention } from '../api/generated/wire-tenants-privacy';
 
 export type { TenantPrivacyRequest, TenantRetention } from '../api/generated/wire-tenants-privacy';
 
@@ -17,7 +17,6 @@ export const fulfilRequest = (requestId: string, revision: number, confirm?: str
   post<TenantPrivacyRequestOne>(path`tenants/privacy/requests/${requestId}/fulfil`, { revision, ...(confirm ? { confirm } : {}) });
 export const declineRequest = (requestId: string, revision: number, reason: DeclineReason) =>
   post<TenantPrivacyRequestOne>(path`tenants/privacy/requests/${requestId}/decline`, { revision, reason });
-export const eraseCard = (cardId: string, revision: number) => post<TenantErased>(path`tenants/cards/${cardId}/erase`, { revision, confirm: 'ERASE' });
 export const retentionView = () => get<TenantRetention>('tenants/privacy/retention');
 
 /** The ready copy as a file, saved through the browser's own download (the server logs and audits it before it leaves). */

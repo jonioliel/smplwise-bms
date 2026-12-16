@@ -15,20 +15,27 @@ decides here how long its rows live before it merges). The clocks, with the mana
   one delete window (activity.retention_pass; the only caller);
 * app-link sends: `retention.link_sends_months`; privacy requests: `retention.activity_months` after they were handled; a ready copy
   closes when its download window ends;
-* a resident who left (the card removed, or `lives_until` passed): purged after `retention.former_resident_days` - every personal
-  column cleared, the phones of the number forgotten; the building's rows that point at the card stay and read "former resident"
-  (services/tenants/privacy.purge_card);
+* a resident who left: a card whose `lives_until` passed is removed by the pass (its phones end); a removed card is purged
+  `retention.former_resident_days` after the removal - every personal column cleared, the phones of the number forgotten, the values
+  in its activity rows rewritten to "changed" (`forget_card_values`); the building's rows that point at the card stay and read "former
+  resident" (services/tenants/privacy.purge_card). A card of a deleted apartment / floor / building / site counts as removed at the
+  deletion (the catalogue deletes them without asking about the residents' cards);
 * the gate's own tables: pairing attempts a day, ended phones 30 days, replayed answers a day (gate_devices.retention); rows that
   follow a deleted phone go with it; deleted message templates after 30 days; the daily counts of refused photos after 90 days.
 
-Rows are compared by their stored UTC instants ("YYYY-MM-DDTHH:MM:SSZ"), so the pass deletes exactly what is due at `now`. Each pass
-leaves one content-free audit row with the counts (only when something went)."""
+Rows are compared by their stored UTC instants ("YYYY-MM-DDTHH:MM:SSZ"), so the pass deletes exactly what is due at `now`; a period
+is never shorter than the system administrator's floor, read at the pass too. Each step - and each card of the purge - runs in a
+savepoint of its own: one that fails is rolled back alone, counted (`failed`) and logged without a value, and the rest of the pass runs.
+Each pass leaves one content-free audit row with the counts (only when something went)."""
 from __future__ import annotations
 
 import calendar
 import datetime as dt
+import json
 import logging
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -96,21 +103,28 @@ def months_ago(now: dt.datetime, months: int) -> dt.datetime:
 
 
 def cutoffs(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, str]:
-    """The instant before which each clock's rows are due, from the module's settings."""
+    """The instant before which each clock's rows are due, from the module's settings - never below the system administrator's floor,
+    also when a stored set that breaks a rule over several keys reads as the defaults while the stored floor stays (review P11)."""
     doc = sd.read(conn)
 
     def v(key: str) -> int:
         return int(sd.effective(conn, key, doc=doc))
 
+    floor_months, floor_days = v("retention.floor_months"), v("retention.floor_days")
+
+    def months(key: str) -> int:
+        return max(v(key), floor_months)
+
+    days = max(v("retention.former_resident_days"), floor_days)
     return {
-        "messages": iso(months_ago(now, v("retention.messages_months"))),
-        "inquiries": iso(months_ago(now, v("retention.inquiries_months"))),
-        "payments": iso(months_ago(now, v("retention.payments_months"))),
-        "activity": iso(months_ago(now, v("retention.activity_months"))),
-        "activity_sensitive": iso(months_ago(now, v("retention.activity_sensitive_months"))),
-        "link_sends": iso(months_ago(now, v("retention.link_sends_months"))),
-        "former_resident": iso(now - dt.timedelta(days=v("retention.former_resident_days"))),
-        "former_resident_date": (now - dt.timedelta(days=v("retention.former_resident_days"))).date().isoformat(),
+        "messages": iso(months_ago(now, months("retention.messages_months"))),
+        "inquiries": iso(months_ago(now, months("retention.inquiries_months"))),
+        "payments": iso(months_ago(now, months("retention.payments_months"))),
+        "activity": iso(months_ago(now, months("retention.activity_months"))),
+        "activity_sensitive": iso(months_ago(now, months("retention.activity_sensitive_months"))),
+        "link_sends": iso(months_ago(now, months("retention.link_sends_months"))),
+        "former_resident": iso(now - dt.timedelta(days=days)),
+        "today": now.astimezone(UTC).date().isoformat(),
         "templates": iso(now - dt.timedelta(days=TEMPLATE_KEEP_DAYS)),
         "refusals": (now - dt.timedelta(days=REFUSALS_KEEP_DAYS)).date().isoformat(),
         "now": iso(now),
@@ -119,24 +133,120 @@ def cutoffs(conn: sqlite3.Connection, now: dt.datetime) -> dict[str, str]:
 
 # ---------------------------------------------------------------- what is due (the management's retention view, and the pass)
 
-_DUE_SQL: dict[str, str] = {
-    "messages": "SELECT COUNT(*) FROM tenant_messages WHERE COALESCE(sent_at, created_at) < :messages",
-    "inquiries": "SELECT COUNT(*) FROM tenant_inquiries WHERE state = 'closed' AND closed_at < :inquiries",
-    "payments": "SELECT COUNT(*) FROM tenant_charges WHERE state = 'closed' AND closed_at < :payments",
-    "activity": ("SELECT COUNT(*) FROM tenant_activity WHERE (class = 'sensitive' AND at < :activity_sensitive) "
-                 "OR (class != 'sensitive' AND at < :activity)"),
-    "link_sends": "SELECT COUNT(*) FROM tenant_link_sends WHERE created_at < :link_sends AND state != 'queued'",
-    "former_residents": ("SELECT COUNT(*) FROM tenant_cards WHERE purged_at IS NULL AND ((removed_at IS NOT NULL AND removed_at < :former_resident) "
-                         "OR (removed_at IS NULL AND lives_until IS NOT NULL AND lives_until < :former_resident_date))"),
+# the card's apartment, floor, building or site was deleted (the general catalogue deletes floors and buildings without asking about
+# the residents' cards): the card counts as removed at the earliest of those deletions (review P4)
+_PARENTS = ("FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id "
+            "JOIN buildings b ON b.id = f.building_id LEFT JOIN sites s ON s.id = b.site_id")
+_GONE_AT = ("min(COALESCE(u.deleted_at, '9999'), COALESCE(f.deleted_at, '9999'), COALESCE(b.deleted_at, '9999'), "
+            "COALESCE(s.deleted_at, '9999'))")
+
+# {key: (the count's SQL, the building column it is limited by)}
+_DUE_SQL: dict[str, tuple[str, str]] = {
+    "messages": ("SELECT COUNT(*) FROM tenant_messages t WHERE COALESCE(t.sent_at, t.created_at) < :messages", "t.building_id"),
+    "inquiries": ("SELECT COUNT(*) FROM tenant_inquiries t WHERE t.state = 'closed' AND t.closed_at < :inquiries", "t.building_id"),
+    "payments": ("SELECT COUNT(*) FROM tenant_charges t WHERE t.state = 'closed' AND t.closed_at < :payments", "t.building_id"),
+    "activity": ("SELECT COUNT(*) FROM tenant_activity t WHERE ((t.class = 'sensitive' AND t.at < :activity_sensitive) "
+                 "OR (t.class != 'sensitive' AND t.at < :activity))", "t.building_id"),
+    "link_sends": ("SELECT COUNT(*) FROM tenant_link_sends t WHERE t.created_at < :link_sends AND t.state != 'queued'", "t.building_id"),
+    "former_residents": (f"SELECT COUNT(*) {_PARENTS} WHERE c.purged_at IS NULL AND ((c.removed_at IS NOT NULL AND c.removed_at < :former_resident) "
+                         f"OR {_GONE_AT} < :former_resident)", "f.building_id"),
 }
 
 
-def due(conn: sqlite3.Connection, now: dt.datetime | None = None) -> dict[str, int]:
-    c = cutoffs(conn, now or dt.datetime.now(UTC))
-    return {k: int(conn.execute(sql, c).fetchone()[0]) for k, sql in _DUE_SQL.items()}
+def due(conn: sqlite3.Connection, now: dt.datetime | None = None, *, buildings: set[str] | None = None) -> dict[str, int]:
+    """Rows due now, per clock; `buildings` limits the counts to those buildings (a manager of some buildings - review P16)."""
+    c: dict[str, Any] = dict(cutoffs(conn, now or dt.datetime.now(UTC)))
+    marks = ""
+    if buildings is not None:
+        ids = sorted(buildings)
+        if not ids:
+            return {k: 0 for k in _DUE_SQL}
+        marks = ", ".join(f":b{i}" for i in range(len(ids)))
+        c.update({f"b{i}": b for i, b in enumerate(ids)})
+    out = {}
+    for k, (sql, column) in _DUE_SQL.items():
+        if buildings is not None:
+            sql = f"{sql} AND {column} IN ({marks})"
+        out[k] = int(conn.execute(sql, c).fetchone()[0])
+    return out
+
+
+# ---------------------------------------------------------------- the activity log's values of a person (review P3)
+
+VALUE_ACTIONS: tuple[str, ...] = ("card.updated",)
+
+
+def _without_values(detail: Any) -> dict[str, Any]:
+    """A card change's detail with every value ({"from", "to"}: a name, the number's last digits, a date, a word) replaced by
+    {"changed": true} - the row keeps saying WHAT changed, never from what to what."""
+    if not isinstance(detail, dict):
+        return {}
+    return {k: ({"changed": True} if isinstance(v, dict) and {"from", "to"} & set(v) else v) for k, v in detail.items()}
+
+
+def forget_card_values(conn: sqlite3.Connection, card_id: str) -> int:
+    """Rewrite the card's activity rows that still hold values (an earlier version wrote a renamed card's names) inside the log's one
+    delete window: the row is deleted and written again with the same id, time and action, its detail without values. Called by the
+    purge (services/tenants/privacy.purge_card) and by the pass for cards purged before this rule. Returns the rows rewritten."""
+    todo: list[tuple[sqlite3.Row, str]] = []
+    marks = ",".join("?" * len(VALUE_ACTIONS))
+    for r in conn.execute(f"SELECT * FROM tenant_activity WHERE card_id = ? AND action IN ({marks}) ORDER BY id", (card_id, *VALUE_ACTIONS)).fetchall():
+        try:
+            detail = json.loads(r["detail_json"] or "{}")
+        except ValueError:
+            detail = {}
+        clean = _without_values(detail)
+        if clean != detail:
+            todo.append((r, json.dumps(clean, ensure_ascii=False, separators=(",", ":"))))
+    if not todo:
+        return 0
+    with activity.retention_pass(conn):
+        for r, clean in todo:
+            conn.execute("DELETE FROM tenant_activity WHERE id = ?", (r["id"],))
+            conn.execute("INSERT INTO tenant_activity(id, at, card_id, unit_id, building_id, actor_kind, actor_ref, action, detail_json, class) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (r["id"], r["at"], r["card_id"], r["unit_id"], r["building_id"], r["actor_kind"], r["actor_ref"], r["action"], clean,
+                          r["class"]))
+    return len(todo)
+
+
+def _purged_with_values(conn: sqlite3.Connection) -> list[str]:
+    marks = ",".join("?" * len(VALUE_ACTIONS))
+    return [r[0] for r in conn.execute(
+        f"SELECT DISTINCT a.card_id FROM tenant_activity a JOIN tenant_cards c ON c.id = a.card_id WHERE c.purged_at IS NOT NULL "
+        f"AND a.action IN ({marks}) AND a.detail_json LIKE '%\"from\"%' ORDER BY a.card_id", VALUE_ACTIONS)]
 
 
 # ---------------------------------------------------------------- the pass
+
+@contextmanager
+def _savepoint(conn: sqlite3.Connection, name: str) -> Iterator[None]:
+    """One step (or one card) of the pass: its changes are kept or rolled back on their own - a failure never stops the rest (P4)."""
+    conn.execute(f"SAVEPOINT {name}")
+    try:
+        yield
+    except BaseException:
+        conn.execute(f"ROLLBACK TO SAVEPOINT {name}")
+        conn.execute(f"RELEASE SAVEPOINT {name}")
+        raise
+    conn.execute(f"RELEASE SAVEPOINT {name}")
+
+
+class _Failures:
+    """The failed steps and cards of one pass (counted; logged without any value)."""
+
+    def __init__(self) -> None:
+        self.n = 0
+
+    def run(self, conn: sqlite3.Connection, name: str, fn: Any, default: Any = 0) -> Any:
+        try:
+            with _savepoint(conn, name):
+                return fn()
+        except Exception as exc:  # noqa: BLE001 - one step's failure is counted; the other steps still run
+            self.n += 1
+            log.warning("tenants retention: step %s failed (%s)", name, type(exc).__name__)
+            return default
+
 
 def _delete_messages(conn: sqlite3.Connection, c: dict[str, str]) -> int:
     ids = [r[0] for r in conn.execute("SELECT id FROM tenant_messages WHERE COALESCE(sent_at, created_at) < ?", (c["messages"],))]
@@ -174,52 +284,75 @@ def _delete_activity(conn: sqlite3.Connection, c: dict[str, str]) -> int:
     return int(n or 0)
 
 
-def _purge_former_residents(conn: sqlite3.Connection, c: dict[str, str]) -> int:
-    from . import privacy, store
+def _former_residents(conn: sqlite3.Connection, c: dict[str, str], failures: _Failures) -> tuple[int, int]:
+    """(removed, purged): a card whose "lives until" passed is REMOVED now (its purge then waits the period from that removal, like a
+    removal by hand - review P8); a removed card past the period is purged; a card of a deleted apartment / floor / building / site counts
+    as removed at that deletion (P4). Each card in a savepoint of its own: one failure never stops the others or the pass."""
+    from . import privacy
 
-    n = 0
-    # `lives_until` passed by the period: the card is removed first (its phones end with it), then purged
-    for r in conn.execute("SELECT id, revision FROM tenant_cards WHERE removed_at IS NULL AND lives_until IS NOT NULL AND lives_until < ?",
-                          (c["former_resident_date"],)).fetchall():
-        store.remove_card(conn, r["id"], int(r["revision"]), actor=activity.Actor("system", "retention"))
-        n += privacy.purge_card(conn, r["id"], why="left")
-    for (cid,) in conn.execute("SELECT id FROM tenant_cards WHERE purged_at IS NULL AND removed_at IS NOT NULL AND removed_at < ?",
-                               (c["former_resident"],)).fetchall():
-        n += privacy.purge_card(conn, cid, why="left")
-    return n
+    actor = activity.Actor("system", "retention")
+    removed = purged = 0
+    leaving = conn.execute(f"SELECT c.id {_PARENTS} WHERE c.removed_at IS NULL AND c.lives_until IS NOT NULL AND c.lives_until < ? "
+                           f"AND {_GONE_AT} = '9999' ORDER BY c.id", (c["today"],)).fetchall()
+    for (cid,) in leaving:
+        removed += failures.run(conn, f"leave_{cid}", lambda cid=cid: privacy.remove_card_anyway(conn, cid, actor, at=c["now"]))
+    gone = conn.execute(f"SELECT c.id {_PARENTS} WHERE c.purged_at IS NULL AND ((c.removed_at IS NOT NULL AND c.removed_at < :former_resident) "
+                        f"OR {_GONE_AT} < :former_resident) ORDER BY c.id", c).fetchall()
+    for (cid,) in gone:
+        def one(cid: str = cid) -> int:
+            privacy.remove_card_anyway(conn, cid, actor, at=c["now"])
+            return privacy.purge_card(conn, cid, why="left")
+        purged += failures.run(conn, f"purge_{cid}", one)
+    return removed, purged
 
 
 def run(conn: sqlite3.Connection, data_dir: Path | str, now: dt.datetime | None = None) -> dict[str, int]:
-    """One pass at `now` on the caller's write transaction; returns the counts (table -> rows, `purged` = residents purged)."""
+    """One pass at `now` on the caller's write transaction; returns the counts (table -> rows, `purged` = residents purged, `failed` =
+    steps or cards that failed and were rolled back on their own - the rest of the pass ran)."""
     now = now or dt.datetime.now(UTC)
     c = cutoffs(conn, now)
+    f = _Failures()
     out: dict[str, int] = {}
-    out["purged"] = _purge_former_residents(conn, c)
-    out["tenant_messages"] = _delete_messages(conn, c)
-    out["tenant_inquiries"], out["inquiries_kept_files"] = _delete_inquiries(conn, Path(data_dir), c)
-    out["tenant_charges"] = _delete_charges(conn, c)
-    out["tenant_activity"] = _delete_activity(conn, c)
+    out["removed"], out["purged"] = _former_residents(conn, c, f)
+    out["values_forgotten"] = sum(f.run(conn, f"values_{cid}", lambda cid=cid: forget_card_values(conn, cid)) for cid in _purged_with_values(conn))
+    out["tenant_messages"] = f.run(conn, "messages", lambda: _delete_messages(conn, c))
+    out["tenant_inquiries"], out["inquiries_kept_files"] = f.run(conn, "inquiries", lambda: _delete_inquiries(conn, Path(data_dir), c), (0, 0))
+    out["tenant_charges"] = f.run(conn, "charges", lambda: _delete_charges(conn, c))
+    out["tenant_activity"] = f.run(conn, "activity", lambda: _delete_activity(conn, c))
     from . import link_send
 
-    link_send.settle_stale(conn)
-    out["tenant_link_sends"] = int(conn.execute("DELETE FROM tenant_link_sends WHERE created_at < ? AND state != 'queued'",
-                                                (c["link_sends"],)).rowcount or 0)
-    out["tenant_privacy_requests"] = int(conn.execute(
-        "DELETE FROM tenant_privacy_requests WHERE state IN ('done', 'declined', 'withdrawn') AND handled_at < ?", (c["activity"],)).rowcount or 0)
-    out["privacy_closed"] = int(conn.execute(
-        "UPDATE tenant_privacy_requests SET state = 'done', revision = revision + 1 WHERE state = 'ready' AND ready_until <= ?", (c["now"],)).rowcount or 0)
-    gate = gate_devices.retention(conn, now.timestamp())
-    out["tenant_pair_attempts"], out["tenant_devices"], out["tenant_gate_requests"] = gate["attempts"], gate["devices"], gate["requests"]
-    out["tenant_device_tokens"] = int(conn.execute(
-        "DELETE FROM tenant_device_tokens WHERE device_id NOT IN (SELECT id FROM tenant_devices)").rowcount or 0)
-    out["tenant_app_seen"] = int(conn.execute("DELETE FROM tenant_app_seen WHERE device_id NOT IN (SELECT id FROM tenant_devices)").rowcount or 0)
-    out["tenant_message_templates"] = int(conn.execute(
-        "DELETE FROM tenant_message_templates WHERE deleted_at IS NOT NULL AND deleted_at < ?", (c["templates"],)).rowcount or 0)
-    out["tenant_inquiry_photo_refusals"] = int(conn.execute("DELETE FROM tenant_inquiry_photo_refusals WHERE day < ?", (c["refusals"],)).rowcount or 0)
+    def link_sends() -> int:
+        link_send.settle_stale(conn)
+        return int(conn.execute("DELETE FROM tenant_link_sends WHERE created_at < ? AND state != 'queued'", (c["link_sends"],)).rowcount or 0)
+
+    out["tenant_link_sends"] = f.run(conn, "link_sends", link_sends)
+
+    def requests() -> tuple[int, int]:
+        gone = int(conn.execute("DELETE FROM tenant_privacy_requests WHERE state IN ('done', 'declined', 'withdrawn') AND handled_at < ?",
+                                (c["activity"],)).rowcount or 0)
+        closed = int(conn.execute("UPDATE tenant_privacy_requests SET state = 'done', revision = revision + 1 WHERE state = 'ready' "
+                                  "AND ready_until <= ?", (c["now"],)).rowcount or 0)
+        return gone, closed
+
+    out["tenant_privacy_requests"], out["privacy_closed"] = f.run(conn, "requests", requests, (0, 0))
+
+    def gate() -> tuple[int, int, int, int, int]:
+        g = gate_devices.retention(conn, now.timestamp())
+        tokens = int(conn.execute("DELETE FROM tenant_device_tokens WHERE device_id NOT IN (SELECT id FROM tenant_devices)").rowcount or 0)
+        seen = int(conn.execute("DELETE FROM tenant_app_seen WHERE device_id NOT IN (SELECT id FROM tenant_devices)").rowcount or 0)
+        return g["attempts"], g["devices"], g["requests"], tokens, seen
+
+    (out["tenant_pair_attempts"], out["tenant_devices"], out["tenant_gate_requests"], out["tenant_device_tokens"],
+     out["tenant_app_seen"]) = f.run(conn, "gate", gate, (0, 0, 0, 0, 0))
+    out["tenant_message_templates"] = f.run(conn, "templates", lambda: int(conn.execute(
+        "DELETE FROM tenant_message_templates WHERE deleted_at IS NOT NULL AND deleted_at < ?", (c["templates"],)).rowcount or 0))
+    out["tenant_inquiry_photo_refusals"] = f.run(conn, "refusals", lambda: int(conn.execute(
+        "DELETE FROM tenant_inquiry_photo_refusals WHERE day < ?", (c["refusals"],)).rowcount or 0))
+    out["failed"] = f.n
     gone = {k: v for k, v in out.items() if v}
     if gone:
-        audit(conn, actor=None, action="tenants.retention.pass", decision="allowed", resource_type="tenant_building", resource_id="*",
-              details={"counts": gone})
+        audit(conn, actor=None, action="tenants.retention.pass", decision="allowed", resource_type="tenant_building",
+              resource_id="*", details={"counts": gone})
     return out
 
 

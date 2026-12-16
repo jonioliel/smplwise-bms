@@ -33,7 +33,7 @@ export const en = {
   'הפרטים נמחקו. רישומי הבניין נשארו בלי פרטים מזהים.': 'The details were erased. The building\'s records stay without anything that identifies the person.',
   'העותק הורד ונרשם ביומן.': 'The copy was downloaded and logged.',
   'מחיקת פרטי {resident}': 'Erase the {resident}\'s details',
-  'המחיקה מסירה את השם, הטלפון, ההערה, הפניות, ההודעות ודיווחי התשלום של {name}, ומנתקת את הטלפונים שלו. תשלומי הדירה, פניות שהפכו לקריאת שירות ויומן הפעולות נשארים בלי פרטים מזהים. אי אפשר לבטל את המחיקה.': 'Erasure removes {name}\'s name, phone, note, inquiries, messages and payment reports, and signs their phones out. The apartment\'s payments, inquiries that became service tickets and the activity log stay without anything that identifies the person. Erasure cannot be undone.',
+  'המחיקה מסירה את השם, הטלפון, ההערה, הפניות, ההודעות ודיווחי התשלום של {name}, ומנתקת את הטלפונים שלו. נשארים: שורות התשלום של הדירה עם הערות הגזבר, קריאות שירות שנפתחו מפנייה בנוסח שכתב הצוות, ויומן הפעולות בלי ערכים. גיבויים מלפני המחיקה שומרים את הפרטים עד שיוחלפו, ושחזור מהם מוחק אותם שוב. אי אפשר לבטל את המחיקה.': 'Erasure removes {name}\'s name, phone, note, inquiries, messages and payment reports, and signs out their phones. What stays: the apartment\'s payment rows with the treasurer\'s notes, service calls opened from an inquiry in the staff\'s wording, and the activity log without values. Backups made before the erasure keep the details until they are replaced, and a restore from them erases them again. Erasure cannot be undone.',
   'כדי לאשר, הקלידו ERASE': 'To confirm, type ERASE',
   'למחוק לצמיתות': 'Erase permanently',
   'ביטול': 'Cancel',
@@ -55,4 +55,6 @@ export const en = {
   'למחיקה עכשיו: {n}': 'Due now: {n}',
   'להגדרות': 'To settings',
   'חשיפות וייצוא: {n} חודשים': 'Reveals and exports: {n} months',
+  'ממתינה למנהל אחר: מי שרשם את הבקשה לא מבצע אותה': 'Waiting for another manager: whoever recorded the request does not carry it out',
+  'מילת ההסרה מאז ההפעלה: התקבלו {r}, הוחלו {a}, לא טופלו {x}': 'The opt-out word since the server started: received {r}, applied {a}, not handled {x}',
 };
