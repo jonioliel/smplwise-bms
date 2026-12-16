@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| Branch | `pilot/TENANTS-INBOX-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550 (its security review fixes 843427bf1 merged in later); `pilot/TENANTS-CORE-2690` (6cabcee3a, then 7b4c301a3, ea672d19b and 87b301a5b) and `pilot/TENANTS-PAGE-2690` (ceb64fce1 with the section registry of the residents' page, then d9aa345f0 and 0260d13ea) are merged in |
+| Branch | `pilot/TENANTS-INBOX-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550 (its security review fixes 843427bf1, then its round 2 97ce2e429, merged in later); `pilot/TENANTS-CORE-2690` (6cabcee3a, then 7b4c301a3, ea672d19b and 87b301a5b) and `pilot/TENANTS-PAGE-2690` (ceb64fce1 with the section registry of the residents' page, then d9aa345f0 and 0260d13ea) are merged in |
 | Design | `docs/changes/CR-TENANTS-2690.md` (sections 5.4, 7, 8.1, 8.2, 13 "Inquiries") and `docs/security/TENANTS_RESIDENT_GATE.md` (T8, T10, T17, T18, T20) |
 | Status | **Built: server, the operator inbox tab and the residents' tab. Security review of 2026-12-16 ("approved with conditions"): the four mediums and five of the lows are fixed in this branch** (see "Review round 2026-12-16"). See "Tests" for what ran on the PC and on the test server, and what is NOT_RUN |
-| Next step | 1. the gate row fixes the feature naming of plug-in routers (merge note 1) - until then the residents' tab is hidden on a real gate; 2. the gate row reads a large body only after the session (review M2) and narrows the import allow-list per file (review L6) - this row's photo route reads the body from the gate context after the session check, so it works unchanged (merge note 16); 3. the gate row allow-lists or converts its `gate-link` GET (merge note 9); 4. the review round's runs on the test server (NOT_RUN, see "Tests"); 5. the migration renumbers with the train |
+| Next step | 1. the gate row allow-lists or converts its `gate-link` GET (merge note 9); 2. the gate and core rows settle the three gate tests that a reserved or clashing prefix breaks once both are merged (merge note 18 - not this row's code); 3. the review round's runs on the test server (see "Tests"); 4. the migration renumbers with the train. Done since the review: the gate's feature naming (merge note 1), review M2 and L6 (GATE 97ce2e429, merge note 16), the read-connection test of the core router class (CORE 87b301a5b, merge notes 10 and 17) |
 
 ## What changed
 
@@ -96,7 +96,11 @@
 * **Left as follow-ups:** L4 page side - with the server's 409 the outbox no longer sticks on that case; an item that meets a 5xx for
   days still waits at the head (recommendation: drop an item after 48 hours and say so). L5 - inquiries follow a card when its number
   is edited instead of the card being replaced (product decision; recommendation: the gate hides inquiries older than the number's
-  change). L6 and M2 - the gate row's.
+  change). L6 and M2 - fixed by the gate row in its round 2 (97ce2e429, merged here): a body above 16 KiB only for an upload route
+  (kind `photo`, at most 8 MiB + 64 KiB) and only once the session is known; the import allow-list is per file, so this row's two
+  lines left the shared list in `test_gate_modules_import_allow_list`.
+* **The gate round's recommendation, taken:** with photos switched off the photo route answers 404 before the multipart form is
+  parsed (the session and the switch are read first; the switch again after the parse).
 
 ## Interfaces for other rows
 
@@ -110,7 +114,7 @@
 
 ## Merge notes
 
-1. **Gate (bug found, not edited here):** `gate_app.build_inner` names a plug-in router by `zip(registry.GATE_ROUTER_MODULES,
+1. **Resolved by GATE 97ce2e429 (a router's own `gate_feature` names it); kept for the record. Gate (bug found, not edited here):** `gate_app.build_inner` names a plug-in router by `zip(registry.GATE_ROUTER_MODULES,
    registry.gate_routers())`, but `gate_routers()` skips modules not merged yet - so with `gate_messages` absent the inquiries router is
    reported as feature `messages` and the residents' page hides the inquiries tab. Recommended one-line fix in `build_inner`:
    `features.append(getattr(router, "gate_feature", None) or name.removeprefix("gate_"))` (this row sets `router.gate_feature =
@@ -141,11 +145,11 @@
    `frontend/src/resident/sections.ts` (one import).
 8. Photo files: the tables travel in the project backup (`backup_lists.py`); the files under `<data>/tenants/inquiries/` do not yet -
    `backup.py` `FILE_COLUMNS` / `RESTORABLE_ROOTS` are shared and left to the privacy row's backup rules (open question 3).
-9. **Gate route on the write connection (found, not edited here):** `routers/tenants_devices.py` `GET
+9. **Still open after GATE 97ce2e429 (the round did not touch `routers/tenants_devices.py`); re-run 2026-12-16 at 42e98eb15: the only failure of `test_get_routes_read_conn.py`, 795 passed. Gate route on the write connection (found, not edited here):** `routers/tenants_devices.py` `GET
    /tenants/buildings/{building_id}/gate-link` (the gate row's review fix) takes `get_conn` and is not in
    `tests/get_write_allowlist_*.txt`, so `test_get_routes_on_the_write_connection_are_allow_listed` is red after merging the gate row.
    The gate row allow-lists it with its reason (it makes the link on first use) or moves the first-use write aside.
-10. **Core router class and the read-connection test (found, not edited here):** with CORE's `ModuleFirstRoute` the module-off 404 is
+10. **Resolved by CORE 87b301a5b (the module check reads on the request's labelled connection); kept for the record. Core router class and the read-connection test (found, not edited here):** with CORE's `ModuleFirstRoute` the module-off 404 is
     answered before the route's own connection is opened, so `test_converted_get_answers_while_the_write_lock_is_held` finds no
     labelled request connection for every GET of the module - CORE's own (`/tenants/summary`, `/structure`, `/cards`, `/cards/{id}`)
     and this row's four (`/tenants/inquiries`, `/{id}`, `/{id}/photos/{photo_id}`, `/tenants/inquiry-replies`). The core row either
@@ -165,12 +169,22 @@
 15. **The gate turns every 5xx into a bare 500** (`gate_app` forward): so this row answers a full storage with 409 `storage_full`, not
     the image intake's 507 (the old code's 507 never reached the resident). If the gate row later passes 507 through, the page still
     should not retry it; 409 stays the right word for the residents' surface.
-16. **Review M2 (the gate reads the body only after the session):** this row's photo route reads `request.scope["gate"].body` inside the
-    route, after the gate edge resolved the session and admitted the request; it never reads the body itself and declares only its
-    `max_body` in `router.gate_rules`. A session-first edge changes nothing here. NOT_RUN against the gate row's change (not pushed yet);
-    re-run `test_tenants_inquiries_2690.py` after merging it.
-17. **Read-connection test (merge note 10) also lists the new GET** `/tenants/inquiry-photos` (read connection, side write aside like
+16. **Review M2 (the gate reads the body only after the session) - merged (GATE 97ce2e429):** this row's photo route declares
+    `kind: photo`, `body: multipart`, `max_body` 8 MiB + 16 KiB in `router.gate_rules` (under the gate's `UPLOAD_MAX`, 8 MiB + 64 KiB)
+    and reads `request.scope["gate"].body` inside the route, after the edge resolved the session; without a session the gate answers
+    401 without reading. Re-run after the merge: see "Tests". No test of this row sends a body slowly; one that does patches the
+    gate's time constants (`gate_app.DEADLINE_S` / `IDLE_S`, `MULTIPART_DEADLINE_S` / `MULTIPART_IDLE_S`) the way the gate's own tests do.
+17. **Resolved with merge note 10. Read-connection test (merge note 10) also lists the new GET** `/tenants/inquiry-photos` (read connection, side write aside like
     the inbox); it is red for the same reason as the module's other GETs until the core row's change.
+18. **Gate tests against the core row's prefix rule (found, not edited here; not this row's code):** with CORE c9e71a42d (the
+    residents' page path refuses a reserved name and the tickets prefix when it is saved) merged next to GATE 97ce2e429, three gate
+    tests fail on this branch: `test_gate_never_claims_a_reserved_prefix` (attacks) and
+    `test_gate_prefix_equal_to_tickets_prefix_leaves_tickets_alone` save such a prefix through the settings page to prove the gate
+    ignores it, and get the new 422 `reserved` / `tickets`; `test_health_warns_while_the_gate_prefix_clashes` writes the switch
+    directly and the health check reads `open` instead of `conflict` (not traced here; the core row's change of the prefix rules is
+    the likely cause). The gate row sets the prefix in those tests without the settings page (its loop already does), or the two
+    rows agree what the health check reports for a stored name the settings page now refuses. The gate branch alone does not hold
+    CORE c9e71a42d, so its own runs stay green.
 
 ## Tests
 
@@ -191,11 +205,36 @@ The operator storage evidence tests (three) were written with the implementation
 | the 13 new backend tests + the janitor's golden list (first run) | 13 passed, 1 failed - storage full answered 500: the gate turns every 5xx into a bare server error -> 409 `storage_full` (merge note 15); re-run: 1 passed |
 | `pytest tests/test_tenants_inquiries_2690.py` (41 tests) | 40 passed, 1 failed - `test_gate_routes_exist_only_while_the_gate_is_on`, the gate's feature naming (merge note 1) |
 | `pytest tests/test_janitor.py` | 12 passed |
-RESULT_NEIGHBOURS
+| `pytest tests/test_backup.py` | 8 passed |
+| `pytest tests/test_singletons_registered.py` | 4 passed |
+| `pytest tests/test_migrations.py` | 7 passed |
+| `pytest tests/test_tenants_gate_attacks_2690.py` (before GATE 97ce2e429) | 58 passed, 1 failed - `test_gate_never_claims_a_reserved_prefix` (merge note 18) |
+| `pytest tests/test_tenants_gate_2690.py` (before GATE 97ce2e429) | 42 passed, 1 failed - `test_gate_prefix_equal_to_tickets_prefix_leaves_tickets_alone` (merge note 18) |
+| `pytest tests/test_routers_table_2440.py` | 10 passed |
+| `pytest tests/test_get_routes_read_conn.py` (head 42e98eb15) | 795 passed, 1 failed - the gate row's `gate-link` GET (merge note 9); the core router class's failures are gone (merge note 10) |
 | `scripts/gen_wire_types.py --check` / `wire_ratchet.py` / `request_strict_ratchet.py --check` / `wire_route_coverage.py` | rc 0 each - 892 unmodelled JSON routes (baseline 892), 144 tolerant web-UI models |
 | `node scripts/unused-exports.mjs --enforce` | OK - no export outside the baseline |
 | `scripts/design_ratchet.py` | no count above the baseline |
 | `node scripts/i18n_missing_keys.mjs` | catalogue `i18n/tenants-inbox`: 0 missing; totals unchanged (kept Hebrew 877, merge note 13) |
+
+**After the page client fix (M1, 6b742f552) and the merge of GATE 97ce2e429 (33e1bffac):**
+
+* Red first for the gate round's recommendation (photos off, refused before the form is parsed): the test alone at 33e1bffac -
+  **1 failed** (a broken form got 422 `invalid_body`); the same test (its final form, which compares with the gate's one 404 body)
+  against the route before the fix - **1 failed**, same 422; with the fix c5d2feed6 - **passed** (with the old photos-off test:
+  2 passed).
+* ruff on the test server over the seven changed backend files: one unused import in the test file (F401), removed in 66988f821; the
+  other six "All checks passed".
+
+| Command | Result |
+|---|---|
+| heavy queue, head c5d2feed6: `playwright test -c playwright.unit.config.ts unit-tenants-inbox-2690.spec.ts unit-resident-2690.spec.ts` | 35 passed, 1 skipped (the page row's bundle check, needs a build) - the M1 test included |
+| heavy queue, head c5d2feed6: `tsc --noEmit -p tsconfig.json` / `-p tsconfig.tests.json` | rc 0 / rc 0 |
+| `pytest tests/test_tenants_inquiries_2690.py` (42 tests, head c5d2feed6) | 41 passed, 1 failed - the new photos-off test asserted a fixed code where the gate answers its one 404 body; the test is corrected (status and body equal to a whole upload's), then 2 passed with the old photos-off test. `test_gate_routes_exist_only_while_the_gate_is_on` now passes (merge note 1 resolved) |
+| `pytest tests/test_tenants_gate_attacks_2690.py` (head c5d2feed6) | 64 passed, 1 skipped, 1 failed - `test_gate_never_claims_a_reserved_prefix` (merge note 18) |
+| `pytest tests/test_tenants_gate_2690.py` (head c5d2feed6) | 42 passed, 2 failed - `test_gate_prefix_equal_to_tickets_prefix_leaves_tickets_alone`, `test_health_warns_while_the_gate_prefix_clashes` (merge note 18) |
+| `pytest tests/test_janitor.py` (head c5d2feed6) | 12 passed |
+| test server, `~/work/slotc.sh`: the frontend job (tsc, eslint, unused exports, ratchet, unit, both evidence specs, the residents' bundle) and the backend job (24 files + the wire checks) | NOT_RUN at the time of writing - both wait in the queue behind the 2.66 release gate and fetch the branch head when they start |
 
 **Red first** - `tests/test_tenants_inquiries_2690.py` on the tests-only commit 2ab48bdfb (no implementation): **28 of 28 failed**
 (the gate routes absent: the uniform 404 / `link_unavailable`; the operator routes absent).
