@@ -160,6 +160,8 @@ FAMILIES.update(FAMILIES_D)
 # holding the tuple of models, in their order). The error envelope is built as a dict by the handlers; its models exist for these types.
 NON_ROUTE: dict[str, tuple[str, str]] = {
     "wire-errors.ts": ("smplwise.wire.errors", "MODELS"),
+    # TENANTS-GATE-2690: the residents' gate answers (its own inner app, no operator router) - the residents' page and app read them
+    "wire-tenants-resident.ts": ("smplwise.wire.tenants_resident", "MODELS"),
 }
 # RESPONSE-MODELS-E-2480: every other router module, one generated file each (tests/test_wire_routers_e_2480.py checks the block; the
 # ratchet scripts/wire_ratchet.py counts what is still unmodelled across the whole application). Kept as its own block like FAMILIES_D.

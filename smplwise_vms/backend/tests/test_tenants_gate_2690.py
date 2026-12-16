@@ -316,6 +316,44 @@ def test_consent_question_management_only(g):
     assert r.status_code == 404
 
 
+
+def test_me_says_whether_the_resident_may_change_consent(g):
+    """`/api/me` `consent_editable` (owner choice a, for the residents' page): true while the resident may change their own WhatsApp
+    consent, false while the management keeps it (`privacy.consent_question` = management_only) or the module / the gate is off. It
+    comes from the same decision as `POST /api/consent`, so the field and the route never disagree; the answer matches the wire model
+    (`wire/tenants_resident.py`, exact keys) the generated types are written from."""
+    from smplwise.services.tenants import gate_app
+    from smplwise.wire.tenants_resident import ResidentMe
+
+    p = g.pair(PHONE_A)
+    g.session(p)
+
+    def editable_now() -> bool:
+        me = g.get(p, "/api/me").json()
+        ResidentMe.model_validate(me)
+        with g.db.connection(mode="read") as conn:
+            assert gate_app.consent_editable(conn) is me["consent_editable"], "the field is the route's decision"
+        return me["consent_editable"]
+
+    def route_allows() -> bool:
+        r = g.post(p, "/api/consent", {"answer": "yes", "client_request_id": crid()})
+        assert r.status_code in (200, 404), r.text
+        return r.status_code == 200
+
+    assert editable_now() is True and route_allows() is True
+    g.put_settings(values={"privacy.consent_question": "management_only"})
+    assert editable_now() is False and route_allows() is False
+    assert g.get(p, "/api/me").json()["consent"]["asked"] is False
+    g.put_settings(values={"privacy.consent_question": "after_first_sign_in"})
+    assert editable_now() is True and route_allows() is True
+    for key in ("tenants.gate.enabled", "tenants.enabled"):  # the gate off, then the module off: no answer at all, and false
+        set_switch(g.db, key, False)
+        with g.db.connection(mode="read") as conn:
+            assert gate_app.consent_editable(conn) is False, key
+        assert g.get(p, "/api/me").status_code == 404 and route_allows() is False
+        set_switch(g.db, key, True)
+
+
 def test_signout_ends_this_device(g):
     p = g.pair(PHONE_A)
     g.session(p)
