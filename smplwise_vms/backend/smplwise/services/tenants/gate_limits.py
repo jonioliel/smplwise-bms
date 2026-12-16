@@ -22,7 +22,10 @@ Memory is bounded without forgetting a limit (security review 2026-12-15, M2):
   window (`OVERFLOW`, kept with the fixed ones) instead (delta review N4): while a flood lasts, every new client shares the budget of
   one network - new clients lose rate, nobody is locked out, and no live window is forgotten (`limiter_full` counts these requests).
   Evicting the oldest live series instead was not taken: it would let a flood reset a device's write budget and a network's
-  unknown-link failures, which the M2 fix closed.
+  unknown-link failures, which the M2 fix closed. TENANTS-ANSWERS-A-2690 (owner Q55): the table's size and this behaviour are
+  settings (`gate.tracking_size`, `gate.tracking_full`); `drop_oldest` - the owner's option b, never the default - forgets the least
+  recently used live series of the MAP only (per-network windows: a network's join and unknown-link counts start again); the device,
+  link and installation windows live in the fixed store and are never forgotten;
 * the per-device windows (`DEVICE`) live in the fixed store too (delta review 2, R4): their keys are device ids from a session the
   gate opened or from a credential whose tag this installation made, so their number is bounded by the paired devices - a flood of
   strangers never pushes a resident's window out and never sends it to an overflow series;
@@ -52,6 +55,9 @@ LONG_S = 600.0  # a window longer than this ...
 LONG_SHARE = 4  # ... takes at most 1/LONG_SHARE of the map (R4)
 EVICT_SCAN = 64  # series looked at (oldest touched first) to make room for one new key
 OVERFLOW = "~overflow"  # the key of the shared series new clients use while the map is full of live windows (N4)
+CAPPED_WINDOW = "start_net"  # Q5: the health page counts the networks this window refused in the last day
+CAPPED_MAX = 1000  # ... at most this many remembered (a count only; the page never shows a network)
+CAPPED_SPAN_S = 86400.0
 
 
 @dataclass(frozen=True)
@@ -60,7 +66,8 @@ class GateLimits:
     link_read_net: Windows = ((60.0, 60),)
     link_read_all: Windows = ((60.0, 300),)
     unknown_link_net: Windows = ((60.0, 20),)        # unknown / dead links per network: then every link request of it waits
-    start_net: Windows = ((600.0, 5), (86400.0, 20))
+    start_net: Windows = ((600.0, 20), (86400.0, 100))  # TENANTS-ANSWERS-A-2690 Q5: widened (one cellular carrier = one network);
+    #                                                    the settings gate.join_per_10min / gate.join_per_day replace it
     start_link: Windows = ((3600.0, 60),)
     start_all: Windows = ((3600.0, 300),)
     verify_net: Windows = ((60.0, 10),)
@@ -75,7 +82,8 @@ class GateLimits:
     body_net: Windows = ((60.0, 60),)                # every request that reads a body pays here BEFORE the first read (M3)
     slow_body_net: Windows = ((600.0, 6),)           # bodies that were slow or timed out, per network: then its bodies get the
     #                                                  short read deadline (N2: the network loses time, nothing is refused)
-    max_keys: int = 20000
+    max_keys: int = 20000  # Q55: a complex of 1,000 residents (2 phones, 2 networks each) holds 4,000 join series < max_keys / LONG_SHARE
+    when_full: str = "shared_slow"  # Q55: `shared_slow` (review N4) | `drop_oldest` (the owner's option b, a setting)
 
 
 @dataclass
@@ -88,6 +96,8 @@ class GateLimiter:
         self._names: dict[str, int] = {}  # series of the map per window name (the share of a long window, R4)
         self._fixed: dict[tuple[str, str], deque[float]] = {}  # installation-wide, per link, per device, overflow: never evicted while live
         self._refused: dict[str, int] = {}
+        self._capped: OrderedDict[str, float] = OrderedDict()  # Q5: network -> the last time its join window was full
+        self._full_at: float | None = None  # Q55: the last time a request found the map full of live windows
         self._lock = threading.Lock()
 
     def _windows(self, name: str) -> Windows:
@@ -128,6 +138,11 @@ class GateLimiter:
     def _room(self, need: int, now: float) -> bool:
         """Room for `need` new per-network series: empty series are evicted (the least recently touched first); a live one is never
         dropped - it moves to the back. False when the map stays full of live windows."""
+        if self.limits.when_full == "drop_oldest":  # Q55 option b (a setting, never the default): the least recently used series go
+            while len(self._hits) + need > self.limits.max_keys and self._hits:
+                k, _series = self._hits.popitem(last=False)
+                self._names[k[0]] -= 1
+            return len(self._hits) + need <= self.limits.max_keys
         scanned = 0
         while len(self._hits) + need > self.limits.max_keys and scanned < EVICT_SCAN and self._hits:
             k = next(iter(self._hits))
@@ -183,10 +198,18 @@ class GateLimiter:
             if moved:
                 checks = [(n, OVERFLOW) if (n, k) in moved else (n, k) for n, k in checks]
                 self._refused["limiter_full"] = self._refused.get("limiter_full", 0) + 1
+                if full:
+                    self._full_at = now
             also_over = [(n, self._place(n, k, now)) for n, k in also_over]  # a window only read follows the same rule (G2)
             wait = max([self._wait(n, k, now) for n, k in (*checks, *also_over)] or [0.0])
             if wait > 0:
                 self._refused[kind] = self._refused.get(kind, 0) + 1
+                for n, k in checks:
+                    if n == CAPPED_WINDOW and k != OVERFLOW and self._wait(n, k, now) > 0:
+                        self._capped[k] = now
+                        self._capped.move_to_end(k)
+                        while len(self._capped) > CAPPED_MAX:
+                            self._capped.popitem(last=False)
                 return max(1, int(wait + 0.999))
             for n, k in checks:
                 self._count(n, k, now)
@@ -227,6 +250,20 @@ class GateLimiter:
     def refused(self) -> dict[str, int]:
         with self._lock:
             return dict(self._refused)
+
+    def capped_networks(self, span_s: float = CAPPED_SPAN_S) -> int:
+        """Q5, the health page: how many client networks found their join window full within `span_s` (a count, never a network)."""
+        now = self.clock()
+        with self._lock:
+            for k in [k for k, at in self._capped.items() if at <= now - CAPPED_SPAN_S]:
+                del self._capped[k]
+            return sum(1 for at in self._capped.values() if at > now - span_s)
+
+    def full_recently(self, span_s: float = CAPPED_SPAN_S) -> bool:
+        """Q55, the health page: whether the tracking table was full of live windows within `span_s`."""
+        now = self.clock()
+        with self._lock:
+            return self._full_at is not None and self._full_at > now - span_s
 
     def sweep(self) -> int:
         """Drop the empty series (the janitor, every tick): those of the fixed store, and those of the map - so a long window's share

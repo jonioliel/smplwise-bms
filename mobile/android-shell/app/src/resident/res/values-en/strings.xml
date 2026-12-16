@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The residents' app, English. -->
 <resources>
-    <string name="resident_app_name">My Building</string>
     <string name="retry">Try again</string>
     <string name="cancel">Cancel</string>
     <string name="need_link_title">The building\'s link is missing</string>

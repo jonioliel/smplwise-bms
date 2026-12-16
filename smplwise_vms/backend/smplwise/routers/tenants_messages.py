@@ -462,7 +462,10 @@ def _remind_plan(v: Viewer, m: dict[str, Any]) -> tuple[delivery.Plan, dict[str,
     cards = aud.resolve_cards(conn, list(rows))
     channels = json.loads(m["channels_json"] or "{}")
     urgent = m["urgency"] == "urgent" and _may_urgent(v, m["building_id"])
-    plan = delivery.build(conn, m["building_id"], cards, urgent=urgent, whatsapp=bool(channels.get("whatsapp")), board=False,
+    # TENANTS-ANSWERS-A-2690 (owner Q48): a reminder goes by WhatsApp only when `messages.whatsapp_reminders` is on (default off: a
+    # resident without the app gets no WhatsApp reminder); then at most two WhatsApp messages per message (ms.WA_PER_RECIPIENT)
+    by_whatsapp = bool(channels.get("whatsapp")) and bool(sd.effective(conn, "messages.whatsapp_reminders", m["building_id"]))
+    plan = delivery.build(conn, m["building_id"], cards, urgent=urgent, whatsapp=by_whatsapp, board=False,
                           publishing=bool(m["publishing"]), whatsapp_blocked=ms.reminder_whatsapp_blocked(m["id"], rows))
     token = delivery.plan_token(m["building_id"], {"remind": m["id"], "n": int(m["reminders"]), "urgent": urgent}, {}, plan)
     return plan, rows, token, urgent, receipts

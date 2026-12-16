@@ -14,7 +14,7 @@
 import { del, get, patch, path, post, query } from '../api/client';
 import type { TenantCardAnswer, TenantPhoneReveal } from '../api/generated/wire-tenants';
 import type { TenantsResidentsOverview, TenantsResidentsPage } from '../api/generated/wire-tenants-residents';
-import type { TenantCardDevices } from '../api/generated/wire-tenants-gate';
+import type { TenantCardDevices, TenantJoinCode } from '../api/generated/wire-tenants-gate';
 import type { CardSearchBody, TenantDevice } from './residents-logic';
 
 export const residentsOf = (buildingId: string) => get<TenantsResidentsOverview>(path`tenants/buildings/${buildingId}/residents`);
@@ -29,6 +29,9 @@ export const moveCard = (cardId: string, revision: number, unitId: string) => po
 export const removeCard = (cardId: string, revision: number) => del(path`tenants/cards/${cardId}` + query({ revision }));
 /** The number of one card. The server writes its activity and audit rows before it answers. */
 export const revealPhone = (cardId: string) => post<TenantPhoneReveal>(path`tenants/cards/${cardId}/phone/reveal`);
+/** TENANTS-ANSWERS-A-2690 (owner Q58): a one-time join code for a number that refused WhatsApp - the system administrator only; shown
+ * once (the server keeps only its hash), never sent anywhere. */
+export const makeJoinCode = (cardId: string) => post<TenantJoinCode>(path`tenants/cards/${cardId}/join-code`);
 
 // ------------------------------------------------------------------------------------------------ paired phones (TENANTS-GATE-2690)
 

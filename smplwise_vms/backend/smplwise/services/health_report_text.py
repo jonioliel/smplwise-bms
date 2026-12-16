@@ -138,6 +138,14 @@ TEXTS: dict[str, tuple[str, str]] = {
                                     "The saved address prefix of the residents' page cannot be used (a reserved name or an invalid value) - the gate answers under the default prefix. Save another prefix in the Tenant Relations settings."),
     "tenants_gate.listener_down": ("השער מופעל, אבל המאזין הציבורי לא רץ - בדקו את שגיאת המאזין בהגדרות הקריאות.",
                                    "The gate is on, but the public listener is not running - see the listener's error in the tickets settings."),
+    # TENANTS-ANSWERS-A-2690 (owner Q5 / Q55): shared networks at the residents' gate - a count only, never a network
+    "tenants_gate_networks.label": ("רשתות משותפות בשער הדיירים", "Shared networks at the residents' gate"),
+    "tenants_gate_networks.ok": ("אף רשת לא הגיעה למגבלת בקשות החיבור ב־24 השעות האחרונות.",
+                                 "No network reached the join request limit in the last 24 hours."),
+    "tenants_gate_networks.capped": ("{n} רשתות הגיעו למגבלת בקשות החיבור ב־24 השעות האחרונות. כנראה הרבה דיירים מאחורי אותה רשת סלולרית. אפשר להעלות את המגבלה בהגדרות › קשרי דיירים › השער.",
+                                     "{n} networks reached the join request limit in the last 24 hours - probably many residents behind one cellular network. The limit can be raised in Settings › Tenant Relations › The gate."),
+    "tenants_gate_networks.full": (" טבלת המעקב של השער התמלאה, ולקוחות חדשים קיבלו קצב איטי משותף. אפשר להגדיל אותה באותו מקום.",
+                                   " The gate's tracking table was full, and new clients got a shared slow rate. It can be enlarged in the same place."),
     # SELF-HEAL-2660: the automatic camera restart (services/self_heal.py)
     "self_heal.label": ("אתחול אוטומטי של מצלמות", "Automatic camera restart"),
     "self_heal.detail": ("פועל · {attempts} הפעלות מחדש ב־24 השעות האחרונות · {recovered} מצלמות חזרו · {waiting} בהמתנה",

@@ -163,8 +163,39 @@ SCHEMA: dict[str, Spec] = {
     "phase1b.door": _choice("off", ("off", "chosen", "committee"), "sys", True),
     "phase1b.guests": _bool(False, "mgmt", True),
     "phase1b.committee_schedules": _bool(False, "mgmt", True),
+    # TENANTS-ANSWERS-A-2690 (owner answers 16.12) - every key below is pushed to the gate by its switch refresh (never read on a
+    # request) or read by its route; docs/changes/TENANTS-ANSWERS-A-2690.md has the table.
+    # Q5: join requests (`pair/start`) per client network - many residents of one cellular carrier look like one network
+    "gate.join_per_10min": _int(20, 5, 200, "sys"),
+    "gate.join_per_day": _int(100, 20, 2000, "sys"),
+    # Q55: the gate's tracking table (per-network series in memory) and what happens when it is full of live windows. 20,000 series
+    # hold a complex of 1,000 residents several times over (the change note shows the count); `shared_slow` (the recommendation,
+    # security review N4) gives new clients one shared slow rate, `drop_oldest` forgets the least recently used live series
+    "gate.tracking_size": _int(20000, 5000, 200000, "sys"),
+    "gate.tracking_full": _choice("shared_slow", ("shared_slow", "drop_oldest"), "sys"),
+    # Q57: how long the gate waits for a request's body (a normal request, a network with many slow requests, a photo upload); the
+    # gate also sends them to the resident's page, which stops waiting a little after them
+    "gate.request_ms": _int(3000, 2000, 10000, "sys"),
+    "gate.slow_request_ms": _int(1500, 1000, 5000, "sys"),
+    "gate.upload_s": _int(30, 10, 120, "sys"),
+    # Q56: phones that may wait for the management's approval: at least the device limit (default 3); 0 = no limit
+    "pairing.pending_max": _int(3, 1, 20, zero_ok=True),
+    # Q17: a resident's WhatsApp to the management is handled only when the management turned it on (the opt-out word always works)
+    "messages.whatsapp_inbound": _bool(False),
+    # Q48: reminders by WhatsApp to residents without the app (then at most two WhatsApp messages per message, messages.WA_PER_RECIPIENT)
+    "messages.whatsapp_reminders": _bool(False),
+    # Q18 / Q19: the app invitation - sends of the live link per card per day; whether those who got it and did not install get it again
+    "invite.per_card_day": _int(1, 1, 10),
+    "invite.resend": _bool(True),
+    # Q34: the residents' page name ('' = the page's own "הבניין שלי" / "My Building")
+    "page.name": Spec("", "text", "mgmt", max_len=40),
+    # Q35: the first screen - our logo, the developer's logo (the company logo of Settings > General > system look), the site name
+    "page.show_our_logo": _bool(True),
+    "page.show_developer_logo": _bool(True),
+    "page.show_site_name": _bool(True),
 }
 MONTH_KEYS = tuple(k for k in SCHEMA if k.startswith("retention.") and k.endswith("_months") and k != "retention.floor_months")
+CROSS_GATE_KEYS = ("gate.join_per_10min", "gate.join_per_day", "gate.request_ms", "gate.slow_request_ms")
 
 
 def _stored(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -196,7 +227,7 @@ def read(conn: sqlite3.Connection) -> dict[str, Any]:
         if ok:
             values[k] = clean
     if _cross_problem(values):
-        for k in (*MONTH_KEYS, "retention.former_resident_days", "pairing.browser_idle_days", "pairing.browser_max_days"):
+        for k in (*MONTH_KEYS, "retention.former_resident_days", "pairing.browser_idle_days", "pairing.browser_max_days", *CROSS_GATE_KEYS):
             values[k] = SCHEMA[k].default  # a stored set that breaks a rule over several keys reads as the defaults (fail safe)
     buildings: dict[str, dict[str, Any]] = {}
     for bid, over in (stored.get("buildings") or {}).items() if isinstance(stored.get("buildings"), dict) else ():
@@ -256,6 +287,10 @@ def _cross_problem(values: dict[str, Any]) -> str | None:
             return f"{k}:below_floor"
     if values["retention.former_resident_days"] < values["retention.floor_days"]:
         return "retention.former_resident_days:below_floor"
+    if values["gate.join_per_day"] < values["gate.join_per_10min"]:  # TENANTS-ANSWERS-A-2690 Q5: a day holds at least ten minutes
+        return "gate.join_per_day:below_10min"
+    if values["gate.slow_request_ms"] > values["gate.request_ms"]:  # Q57: the slow network's wait is never longer than the normal one
+        return "gate.slow_request_ms:above_normal"
     return None
 
 

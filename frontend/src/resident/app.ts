@@ -9,9 +9,10 @@
  * and without the storage (P-L1); every sign-out starts a new generation and an answer of an older one is dropped (P-L2).
  */
 import type { BuildingFace, GateClient, Me } from './api';
-import type { Place } from './base';
+import { logoAddress, type Place } from './base';
 import { appVersionOf, updateOfferOf, type AppBridge, type UpdateOffer } from './bridge';
-import { h, icon, ICONS } from './dom';
+import { h, icon, ICONS, logoImage } from './dom';
+import { swLogo } from './logo';
 import { bootPlan, chooseLang, codeReady, digitsOf, exchangeOutcome, pairRefusal, phoneLooksValid, type Worded } from './flow';
 import { entryPage, tabsFor, type SectionCtx } from './registry';
 import type { SavedState } from './store';
@@ -69,6 +70,7 @@ export class ResidentApp {
     // a link in the address stays in memory: toFirst() keeps it once the gate has confirmed it, and a paired device never needs it, so
     // a link of another (or an invented) building never replaces the saved one (security review L1)
     if (env.place.link && env.place.link !== saved.link) this.face = null;
+    env.api.useTimeouts(this.face?.timeouts); // TENANTS-ANSWERS-A-2690 Q57: the gate's waits as last seen, until it answers again
     this.tab = saved.tab ?? 'home';
     this.lang = chooseLang(saved.lang, saved.me, saved.face, env.nav);
     this.offer = updateOfferOf(env.bridge);
@@ -144,6 +146,7 @@ export class ResidentApp {
     if (r.ok) {
       this.me = r.value;
       this.banner = null;
+      this.env.api.useTimeouts(r.value.timeouts);
       this.env.store.patch({ me: r.value, paired: true });
       if (!this.env.store.read().lang) this.setLangQuiet(chooseLang(null, r.value, this.face, this.env.nav));
       return this.show('app');
@@ -170,7 +173,9 @@ export class ResidentApp {
     const r = await this.env.api.building();
     if (r.ok) {
       this.face = r.value;
+      this.env.api.useTimeouts(r.value.timeouts);
       this.env.store.patch({ face: r.value, link: this.link });
+      this.applyLang(); // the page's name (Q34) is the document's title
       return this.show('first');
     }
     if (r.failure.status === 404 || r.failure.code === 'no_link') return this.show(this.link ? 'linkDead' : 'needLink');
@@ -224,7 +229,26 @@ export class ResidentApp {
     const html = document.documentElement;
     html.lang = this.lang;
     html.dir = RTL[this.lang] ? 'rtl' : 'ltr';
-    document.title = text(this.lang, 'appName');
+    document.title = this.pageName();
+  }
+
+  /** TENANTS-ANSWERS-A-2690 (owner Q34): the page's name - the management's setting, else "הבניין שלי" / "My Building". */
+  private pageName(): string {
+    return this.face?.page_name?.trim() || text(this.lang, 'appName');
+  }
+
+  /** TENANTS-ANSWERS-A-2690 (owner Q35): the first screen's logos - ours (drawn here) and the developer's (the gate's `logo/` route),
+   * each as the management set it; none of them: the building mark as before. */
+  private logos(): HTMLElement {
+    const logos = this.face?.logos;
+    const ours = logos ? logos.ours : true;
+    const address = logoAddress(this.env.place.prefix, logos?.developer);
+    const developer = address ? logoImage(address, this.t('developerLogo')) : null;
+    if (!ours && !developer) return h('div', { class: 'mark' }, icon(ICONS.building, 'ic big'));
+    const row = h('div', { class: 'logos', attrs: { 'data-logos': '' } });
+    if (ours) row.appendChild(swLogo('SmplWise'));
+    if (developer) row.appendChild(developer);
+    return row;
   }
 
   private setLangQuiet(lang: Lang): void {
@@ -307,9 +331,9 @@ export class ResidentApp {
     const err = this.refusalEl(this.firstError);
     if (err) err.id = 'res-phone-error';
     return h('main', { class: 'screen first', attrs: { 'data-screen': 'first' } },
-      h('div', { class: 'top-row' }, h('div', { class: 'mark' }, icon(ICONS.building, 'ic big')), this.langSwitch()),
-      this.face?.organization ? h('p', { class: 'org' }, this.face.organization) : null,
-      h('h1', { attrs: { tabindex: -1 } }, this.face?.building ?? this.t('appName')),
+      h('div', { class: 'top-row' }, this.logos(), this.langSwitch()),
+      this.face?.organization ? h('p', { class: 'org', attrs: { 'data-site-name': '' } }, this.face.organization) : null,
+      h('h1', { attrs: { tabindex: -1 } }, this.face?.building ?? this.pageName()),
       h('p', { class: 'lead' }, this.t('firstLead')),
       h('form', { class: 'stack', attrs: { novalidate: true }, on: { submit } },
         h('label', { class: 'label', attrs: { for: 'res-phone' } }, this.t('phoneLabel')),
@@ -499,6 +523,7 @@ export class ResidentApp {
     if (gen !== this.generation) return; // asked before a sign-out: dropped, never kept
     if (r.ok) {
       this.me = r.value;
+      this.env.api.useTimeouts(r.value.timeouts);
       this.env.store.patch({ me: r.value });
     } else if (exchangeOutcome(r.failure) === 'signedOut') {
       this.generation += 1; // the device was ended: the person is gone, like after a sign-out
@@ -540,7 +565,7 @@ export class ResidentApp {
     const me = this.me!;
     const tabs = tabsFor(me);
     const current = tabs.find((s) => s.id === this.tab) ?? tabs[0];
-    const building = me.cards[0]?.building ?? this.face?.building ?? this.t('appName');
+    const building = me.cards[0]?.building ?? this.face?.building ?? this.pageName();
     const header = h('header', { class: 'top' },
       h('div', { class: 'who' },
         this.face?.organization ? h('p', { class: 'org' }, this.face.organization) : null,

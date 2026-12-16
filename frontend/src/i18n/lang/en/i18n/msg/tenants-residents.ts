@@ -172,4 +172,11 @@ export const en = {
   'דייר לשעבר': 'Former resident',
   'תיק הדייר': "Resident's file",
   'תיק הדירה': "Apartment's file",
+  // TENANTS-ANSWERS-A-2690 (owner Q58): the system administrator's one-time join code
+  'קוד חיבור ידני': 'Manual join code',
+  'המספר הזה סירב לקבל וואטסאפ, ולכן קוד החיבור לא נשלח אליו. אפשר ליצור קוד חד־פעמי ולמסור אותו לדייר באופן אישי. הקוד יוצג פעם אחת בלבד ויירשם ביומן. הסירוב לוואטסאפ נשאר בתוקף.': 'This number refused WhatsApp, so the join code is not sent to it. You can make a one-time code and hand it to the resident in person. The code is shown once only and is recorded in the log. The WhatsApp refusal stays in force.',
+  'יצירת קוד': 'Make a code',
+  'לדייר שסירב לוואטסאפ': 'For a resident who refused WhatsApp',
+  'בתוקף {n} דקות': 'Valid for {n} minutes',
+  'יצירה': 'Make',
 };

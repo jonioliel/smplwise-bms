@@ -26,6 +26,16 @@ export interface TenantDeviceEnded {
 }
 
 /**
+ * TENANTS-ANSWERS-A-2690 (owner Q58): the system administrator's one-time join code for a number that refused WhatsApp - shown
+ * ONCE, in this answer only (stored as a keyed hash); `minutes` it stays valid; `expires_at` UTC. Never sent by WhatsApp.
+ */
+export interface TenantJoinCode {
+  code: string;
+  minutes: number;
+  expires_at: string;
+}
+
+/**
  * The number's pairing state: `paused` after three failed attempts within a day (new pairings only, until `paused_until`);
  * `attempts_today` counts code requests of the last 24 hours (the caps: 1 a minute, 3 an hour, 6 a day).
  */
@@ -42,4 +52,5 @@ export interface TenantsGateRoutes {
   "DELETE /api/v1/tenants/devices/{device_id}": TenantDeviceEnded;
   "POST /api/v1/tenants/cards/{card_id}/devices/approve": TenantCardDevices;
   "POST /api/v1/tenants/cards/{card_id}/pairing/resume": TenantCardDevices;
+  "POST /api/v1/tenants/cards/{card_id}/join-code": TenantJoinCode;
 }

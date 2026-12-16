@@ -419,6 +419,7 @@ def test_read_receipts_follow_the_setting(g):
 
 
 def test_a_reminder_goes_to_those_who_did_not_read(g):
+    g.put_settings({"messages.whatsapp_reminders": True})  # TENANTS-ANSWERS-A-2690 Q48: WhatsApp reminders are a setting, off by default
     dana = g.pair(PHONE_A)
     ruth = g.pair(PHONE_D)  # Ruth has the app (consent yes): app only under the default setting
     for p in (dana, ruth):
@@ -499,6 +500,7 @@ def remind(g, message_id: str, headers: dict | None = None, expect: int = 200) -
 
 
 def test_a_reminder_never_queues_over_a_whatsapp_on_its_way_and_withdraw_cancels_every_request(g):
+    g.put_settings({"messages.whatsapp_reminders": True})  # TENANTS-ANSWERS-A-2690 Q48: off by default
     g.wa.hold = True
     m = send(g)["message"]  # Eli and Ruth by WhatsApp, both still in the queue
     eli, ruth = cid(g, "אלי מזרחי"), cid(g, "רות אבן")
@@ -521,6 +523,7 @@ def test_a_reminder_never_queues_over_a_whatsapp_on_its_way_and_withdraw_cancels
 def test_an_outcome_of_an_earlier_request_never_overwrites_the_latest(g):
     from smplwise.services.tenants import messages as ms
 
+    g.put_settings({"messages.whatsapp_reminders": True})  # TENANTS-ANSWERS-A-2690 Q48: off by default
     g.wa.hold = True
     m = send(g)["message"]
     first = {x.card_id: x for x in g.wa.messages}
@@ -587,6 +590,7 @@ def test_the_file_part_shows_read_times_only_to_a_names_reader(g):
 
 
 def test_a_reminder_of_an_urgent_message_is_urgent_only_for_a_holder_of_urgent(g):
+    g.put_settings({"messages.whatsapp_reminders": True})  # TENANTS-ANSWERS-A-2690 Q48: off by default
     g.pair(PHONE_D)  # Ruth has the app
     eli, ruth = cid(g, "אלי מזרחי"), cid(g, "רות אבן")
     m = send(g, urgent=True)["message"]  # urgent: WhatsApp to everybody with consent, Ruth included
@@ -602,6 +606,7 @@ def test_a_reminder_of_an_urgent_message_is_urgent_only_for_a_holder_of_urgent(g
 
 
 def test_whatsapp_only_residents_get_at_most_two_whatsapp_messages_and_a_fourth_reminder_is_refused(g):
+    g.put_settings({"messages.whatsapp_reminders": True})  # TENANTS-ANSWERS-A-2690 Q48: off by default
     m = send(g)["message"]  # Eli and Ruth: WhatsApp only (no app)
     remind(g, m["id"])
     assert len(g.wa.messages) == 4  # the message and one reminder each

@@ -293,12 +293,17 @@ def accept(conn: sqlite3.Connection, *, key: bytes, digits: str | None, content:
            rt: Any | None = None) -> tuple[str, str | None]:
     """A text message that matched no ticket and no RFQ (`unknown_sender`). Returns (reason, draft id): the reason is written to the
     ticket_inbound envelope. Never raises for a refusal; a database error propagates to the worker's per-event guard.
-    Reasons: intake_off | intake_no_number | intake_unlisted | intake_blocked | intake_cap | intake_empty | intake_draft | intake_coalesced."""
+    Reasons: intake_off | intake_no_number | intake_resident_off (TENANTS-ANSWERS-A-2690 Q17) | intake_unlisted | intake_blocked | intake_cap |
+    intake_empty | intake_draft | intake_coalesced."""
     c = cfg(conn)
     if not (access.module_on(conn) and c["enabled"] and c["whatsapp"]):
         return "intake_off", None
     if not digits:
         return "intake_no_number", None
+    # TENANTS-ANSWERS-A-2690 (owner Q17): a resident's WhatsApp reaches the management only when Tenant Relations turned it on (default
+    # off: no draft, no reply, nothing counted). The opt-out word is never stopped here (`opt_out`: it goes on as before)
+    if _resident_inbound(conn, digits, content) == "off":
+        return "intake_resident_off", None
     sender = keyed_hash(key, digits)
     known = conn.execute("SELECT * FROM ticket_intake_known WHERE phone_key = ? AND active = 1", (sender,)).fetchone()
     if known is None:
@@ -348,6 +353,16 @@ def _over_cap(conn: sqlite3.Connection, c: Mapping[str, Any], sender: str, now: 
     return (open_now >= c["open_max"] or count(dt.timedelta(days=1), sender) >= c["sender_per_day"]
             or count(dt.timedelta(days=7), sender) >= c["sender_per_week"] or count(dt.timedelta(hours=1)) >= c["installation_per_hour"]
             or count(dt.timedelta(days=1)) >= c["installation_per_day"])
+
+
+def _resident_inbound(conn: sqlite3.Connection, digits: str, content: str) -> str:
+    """services/tenants/wa.resident_inbound - `not_resident` while Tenant Relations' tables are not there (a database before them)."""
+    from ..tenants import wa as tenants_wa
+
+    try:
+        return tenants_wa.resident_inbound(conn, digits, content)
+    except sqlite3.OperationalError:
+        return "not_resident"
 
 
 def _unlisted(conn: sqlite3.Connection, c: Mapping[str, Any], sender: str, digits: str, now: dt.datetime, rt: Any | None) -> None:

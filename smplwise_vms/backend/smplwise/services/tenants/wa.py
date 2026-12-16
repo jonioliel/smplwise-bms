@@ -365,6 +365,29 @@ def is_opt_out_word(text: Any) -> bool:
     return _word(text) in OPT_OUT_WORDS
 
 
+def resident_inbound(conn: sqlite3.Connection, digits: str | None, text: Any) -> str:
+    """TENANTS-ANSWERS-A-2690 (owner Q17, "very important"): may a WhatsApp message from `digits` reach the management (the tickets
+    intake)? `opt_out` - the opt-out word, checked FIRST and never stopped by this check (row PRIVACY withdraws the consent on its own
+    path, services/tenants/privacy.py; the message itself goes on as before); `not_resident` - the module is off or no live card has
+    this number (the intake decides as before); `allowed` - the management turned `messages.whatsapp_inbound` on; `off` - the default: a
+    resident's message opens nothing and gets no reply. Reads only; never raises for a number it cannot read."""
+    if is_opt_out_word(text):
+        return "opt_out"
+    from .model import FieldInvalid, normalise_phone
+    from .store import phone_key as key_of
+
+    if not digits or not sd.module_on(conn):
+        return "not_resident"
+    try:
+        key = key_of(conn, normalise_phone(str(digits)))
+    except (FieldInvalid, RuntimeError):
+        return "not_resident"
+    row = conn.execute("SELECT 1 FROM tenant_cards WHERE phone_key = ? AND removed_at IS NULL AND purged_at IS NULL LIMIT 1", (key,)).fetchone()
+    if row is None:
+        return "not_resident"
+    return "allowed" if sd.effective(conn, "messages.whatsapp_inbound") else "off"
+
+
 def inbound_opt_out(conn: sqlite3.Connection, *, phone_key: str, text: Any) -> list[str]:
     """An inbound WhatsApp message from the number whose keyed hash is `phone_key` (row PRIVACY wires the event). It is not
     authenticated, so it can only WITHDRAW: when the text is the opt-out word, every live card of that number gets `wa_consent = no`

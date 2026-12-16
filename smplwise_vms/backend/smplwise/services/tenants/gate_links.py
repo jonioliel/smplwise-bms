@@ -80,11 +80,21 @@ def resolve(conn: sqlite3.Connection, key: bytes, value: Any) -> dict[str, Any] 
 
 def public_face(conn: sqlite3.Connection, building: dict[str, Any]) -> dict[str, Any]:
     """What the first screen may show: the building's name, the organisation's (the app name when set, else the site's), the site kind
-    and the language. Never an address, a unit, a card or a number."""
+    and the language. Never an address, a unit, a card or a number.
+
+    TENANTS-ANSWERS-A-2690 (owner Q34 / Q35): the page's name (`page.name`; '' = the page's own "הבניין שלי"), and the three things of
+    the first screen, each a setting: our logo (`logos.ours`, drawn by the page itself), the developer's logo (`logos.developer`: the
+    stamped file name of the company logo the gate serves at `logo/<name>`, or None) and the site name (`show_site_name`; when it is
+    off `organization` is empty)."""
+    from .. import brand_assets as ba
+
     doc = sd.read(conn)
-    org = sd.effective(conn, "app.name", None, doc=doc) or building["site_name"]
+    show_site = bool(sd.effective(conn, "page.show_site_name", None, doc=doc))
+    org = (sd.effective(conn, "app.name", None, doc=doc) or building["site_name"]) if show_site else ""
+    developer = ba.logo_files(conn).get("light") if sd.effective(conn, "page.show_developer_logo", None, doc=doc) else None
     return {"building": building["name"], "organization": org, "kind": vocabulary.site_kind(conn, building["id"], doc=doc),
-            "lang": "he"}
+            "lang": "he", "page_name": str(sd.effective(conn, "page.name", None, doc=doc) or ""), "show_site_name": show_site,
+            "logos": {"ours": bool(sd.effective(conn, "page.show_our_logo", None, doc=doc)), "developer": developer}}
 
 
 def page_url(conn: sqlite3.Connection, base_url: str, prefix: str, value: str) -> str:

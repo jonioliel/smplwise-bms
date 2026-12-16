@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The residents' app, Hebrew (the default). The page itself words everything else; these are only the app's own screens. -->
 <resources>
-    <!-- the neutral name (decision Q13); a branded build passes -PresidentAppName=... instead -->
-    <string name="resident_app_name">הבניין שלי</string>
+    <!-- the app's name (owner answer Q61 of 16.12, TENANTS-ANSWERS-A-2690): "SmplWise Resident" in English in the Hebrew interface too;
+         a branded build passes -PresidentAppName=... instead (per developer branding: follow-up row TENANTS-WHITELABEL) -->
+    <string name="resident_app_name" translatable="false">SmplWise Resident</string>
     <string name="retry">נסו שוב</string>
     <string name="cancel">ביטול</string>
     <string name="need_link_title">חסר הקישור של הבניין</string>

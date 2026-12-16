@@ -15,9 +15,10 @@ export function floorsPage(floors: readonly TenantFloor[], page: number, size = 
   return { rows: top.slice(p * size, p * size + size), page: p, pages };
 }
 
-export type SettingGroup = 'general' | 'pairing' | 'messages' | 'payments' | 'committee' | 'privacy' | 'app';
-/** The settings page's groups, in the change request's table order (section 6). */
-export const SETTING_GROUPS: readonly SettingGroup[] = ['general', 'pairing', 'messages', 'payments', 'committee', 'privacy', 'app'];
+export type SettingGroup = 'general' | 'pairing' | 'messages' | 'payments' | 'committee' | 'privacy' | 'app' | 'page' | 'gate';
+/** The settings page's groups, in the change request's table order (section 6); TENANTS-ANSWERS-A-2690 added the resident page and
+ * invitation group and the gate's limits and timeouts. */
+export const SETTING_GROUPS: readonly SettingGroup[] = ['general', 'pairing', 'messages', 'payments', 'committee', 'privacy', 'app', 'page', 'gate'];
 
 /** The group of a setting key. */
 export function groupOf(key: string): SettingGroup {
@@ -28,6 +29,8 @@ export function groupOf(key: string): SettingGroup {
   if (head === 'payments') return 'payments';
   if (head === 'committee') return 'committee';
   if (head === 'privacy' || head === 'retention') return 'privacy';
+  if (head === 'page' || head === 'invite') return 'page';
+  if (head === 'gate') return 'gate';
   return 'app';
 }
 
