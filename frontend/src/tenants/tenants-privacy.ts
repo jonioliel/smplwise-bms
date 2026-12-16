@@ -17,8 +17,8 @@ import {
 } from './privacy-api';
 import { TENANTS_SETTINGS_HREF, tenantsKind } from './shell';
 
-/** Rows of the list on one page (control screens never scroll: the list pages). */
-const PAGE = 6;
+/** Rows of the list on one page (control screens never scroll: the list pages; an open row is three lines, so five fit a tablet). */
+const PAGE = 5;
 const REASONS: readonly DeclineReason[] = ['not_verified', 'records_kept', 'duplicate', 'other'];
 const reasonText = (r: string | null): string => r === 'not_verified' ? tr('לא ניתן לאמת את המבקש') : r === 'records_kept' ? tr('יש רישומים שחובה לשמור')
   : r === 'duplicate' ? tr('בקשה כפולה') : tr('סיבה אחרת');

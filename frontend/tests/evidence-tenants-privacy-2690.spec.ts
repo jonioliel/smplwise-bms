@@ -39,6 +39,10 @@ async function install(page: Page, perms = PERMS): Promise<Call[]> {
     request('r2', 'erase', 'open', 'אורי לדוגמה', { card: { id: 'c-r2', name: 'אורי לדוגמה', unit: '7', removed: false, purged: false } }),
     request('r3', 'copy', 'open', 'שירה לדוגמה', { via: 'management' }),
     request('r4', 'erase', 'done', '', { card: { id: 'c-r4', name: '', unit: '2', removed: true, purged: true }, handled_at: '2026-12-01T09:00:00Z' }),
+    // a full page and one more: the list pages (five rows), so the tab never scrolls
+    request('r5', 'copy', 'open', 'גיל לדוגמה', { created_at: '2026-12-14T09:00:00Z' }),
+    request('r6', 'copy', 'open', 'מאיה לדוגמה', { created_at: '2026-12-13T09:00:00Z' }),
+    request('r7', 'copy', 'open', 'עדי לדוגמה', { created_at: '2026-12-12T09:00:00Z' }),
   ];
   const bump = (r: TenantPrivacyRequest, patch: Partial<TenantPrivacyRequest>) => Object.assign(r, patch, { revision: r.revision + 1, handled_at: NOW });
   await page.route('**/api/v1/tenants/**', async (route) => {
@@ -85,7 +89,8 @@ test.describe("Tenant Relations: residents' privacy requests (operator)", () => 
     const calls = await install(page);
     await page.goto(url('/tenants/privacy'));
     const s = screen(page);
-    await expect(s.locator('[data-request]')).toHaveCount(3);
+    await expect(s.locator('[data-request]')).toHaveCount(5); // six open, five on a page
+    await expect(s.locator('[data-privacy-list] sw-pager')).toBeVisible();
     await expect(s.locator('[data-request="r1"]')).toContainText('נועה לדוגמה');
     await expect(s.locator('[data-request="r3"]')).toContainText('נרשמה בהנהלה');
     if (wide()) {
@@ -138,7 +143,7 @@ test.describe("Tenant Relations: residents' privacy requests (operator)", () => 
     expect(sent?.body).toEqual({ revision: 1, confirm: 'ERASE' });
     await expect(s.locator('[data-request="r2"]')).toHaveCount(0); // done: not open any more
     await s.locator('[data-filter="all"]').click();
-    await expect(s.locator('[data-request]')).toHaveCount(4);
+    await expect(s.locator('[data-request]')).toHaveCount(5); // seven in all, five on the first page
     await expect(s.locator('[data-request="r2"] b')).toHaveText('דייר לשעבר');
     await expect(s.locator('[data-request="r4"] b')).toHaveText('דייר לשעבר');
     await expect(s.locator('[data-request="r4"] [data-erase], [data-request="r4"] [data-decline]')).toHaveCount(0);
