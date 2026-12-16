@@ -1,4 +1,4 @@
-"""TENANTS-INBOX-2690: the inquiry tables (migration 0253), shared by the residents' gate routes (gate_inquiries.py) and the operator's
+"""TENANTS-INBOX-2690: the inquiry tables (migration 0246), shared by the residents' gate routes (gate_inquiries.py) and the operator's
 service (inquiries.py) - design docs/changes/CR-TENANTS-2690.md section 5.4; docs/security/TENANTS_RESIDENT_GATE.md T10, T18, T20.
 
 Named `gate_*` because the gate imports it: it holds to the gate's import allow-list (the database, the activity writer, the settings

@@ -12,7 +12,7 @@ services/backup.py reads these lists once (one line there); a later row edits on
 * SETTINGS_KEEP_PREFIXES: `tenants.gate.*` (the gate switch, its path segment, the browser switch) describes THIS installation's
   exposure - never exported, never restored. The document `tenants.settings` and the switch `tenants.enabled` travel.
 * APPEND_ONLY: the activity log is merged by every restore, never emptied (a `replace` restore keeps the rows that were there and adds
-  the archive's; the table's triggers refuse DELETE and ignore a REPLACE of an existing row - migration 0250).
+  the archive's; the table's triggers refuse DELETE and ignore a REPLACE of an existing row - migration 0243).
 * `rekey_cards`: `tenant_cards.phone_key` is the number hashed under THIS installation's messaging key, which never travels. A restore
   recomputes it from `phone` for every archive row before writing (both modes), and fails before anything is deleted when the key cannot
   be read; otherwise the once-per-apartment rule, the search by number and the gate's lookup would silently miss every restored card."""
@@ -22,17 +22,17 @@ from pathlib import Path
 from typing import Any
 
 PROJECT: tuple[str, ...] = (
-    "tenant_units", "tenant_cards", "tenant_activity",  # migration 0250 (CORE)
-    "tenant_link_sends",  # row LINK (0255): who was sent the app link, with the outcome (the card's history)
-    "tenant_message_templates", "tenant_messages", "tenant_message_recipients",  # row MSG (0252)
-    "tenant_inquiries", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_inquiry_canned",  # row INBOX (0253)
-    "tenant_charges", "tenant_charge_units", "tenant_payment_reports",  # row PAY (0254)
-    "tenant_privacy_requests",  # row PRIVACY (0256)
+    "tenant_units", "tenant_cards", "tenant_activity",  # migration 0243 (CORE)
+    "tenant_link_sends",  # row LINK (0248): who was sent the app link, with the outcome (the card's history)
+    "tenant_message_templates", "tenant_messages", "tenant_message_recipients",  # row MSG (0245)
+    "tenant_inquiries", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_inquiry_canned",  # row INBOX (0246)
+    "tenant_charges", "tenant_charge_units", "tenant_payment_reports",  # row PAY (0247)
+    "tenant_privacy_requests",  # row PRIVACY (0256 on its branch; renumbered when it joins a train)
 )
 KEEP_WHEN_ABSENT: frozenset[str] = frozenset(PROJECT)
 NEVER: frozenset[str] = frozenset({
-    "tenant_building_links", "tenant_pair_attempts", "tenant_devices", "tenant_device_tokens", "tenant_gate_requests",  # row GATE (0251)
-    "tenant_app_seen",  # row LINK (0255): per device, follows the devices
+    "tenant_building_links", "tenant_pair_attempts", "tenant_devices", "tenant_device_tokens", "tenant_gate_requests",  # row GATE (0244)
+    "tenant_app_seen",  # row LINK (0248): per device, follows the devices
 })
 SETTINGS_KEEP_PREFIXES: tuple[str, ...] = ("tenants.gate.",)
 APPEND_ONLY: frozenset[str] = frozenset({"tenant_activity"})

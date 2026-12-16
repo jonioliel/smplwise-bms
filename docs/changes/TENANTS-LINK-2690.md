@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANTS-LINK-2690`, from `pilot/TENANTS-GATE-2690` (`46b7e8550`), with `pilot/TENANTS-CORE-2690` and `pilot/TENANTS-RESIDENTS-2690` (`445d099ab`) merged in (`e1378cc22`); review fixes on top of the gate's, the residents' and the core's heads (last merged: gate `97ce2e429` in `782fde2dd`, residents `d86312701` with core `87b301a5b` in `5ac94c51d`) |
 | Design | `docs/changes/CR-TENANTS-2690.md` 5.6, 8.1, 8.2, 10.3, 10.4, 13 "App link"; `docs/security/TENANTS_RESIDENT_GATE.md` section 9, T15, T16, T18; owner decisions 15.12 (direct download link in phase 1, iPhone in the browser, no data inside the APK) |
-| Migration | `0255_tenants_link.sql` |
+| Migration | `0248_tenants_link.sql` |
 | Status | **Built; security review 2026-12-15 fixed (2 High, 7 Medium, 9 of 10 Low - see "Review fixes"); the review of the fixes 2026-12-16 fixed (1 High, 3 Medium, 6 of 7 Low, one note - see "Second review fixes"); tests see below.** |
 | Next step | 1. the lead reviews the fixes and registers the row; 2. the PAGE row mounts `src/resident/download-page.ts` on `/d` (until its bundle `www-resident/index.html` is in the image, nothing is sent: blocker `no_page`); 3. the ANDROID row registers the hand-off address; 4. the ANDROID row's first release writes the owner's residents' key fingerprint into `app_release.RESIDENT_CERT_SHA256` - until then NO package is offered (`no_pin`); 5. the owner's counsel answers L9 (below) |
 
@@ -14,7 +14,7 @@
 
 ### Backend (`smplwise_vms/backend/smplwise`)
 
-- `migrations/0255_tenants_link.sql`
+- `migrations/0248_tenants_link.sql`
   - `tenant_link_sends`: one row per message of the link - card, building, channel (`whatsapp`), state (`queued` until the WhatsApp
     interface answers, then `sent` / `refused` / `not_sent` / `unknown` / `undelivered` / `cancelled`) and reason, the user who sent it,
     times. No number, no text, no link. No foreign key on the card (a restored backup keeps the card's history). 12 months.

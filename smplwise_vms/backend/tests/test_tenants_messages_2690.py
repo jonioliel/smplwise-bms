@@ -106,8 +106,8 @@ def turn_notices_on(g) -> dict[str, str]:
 
 # ---------------------------------------------------------------- the migration and the module switch
 
-def test_migration_0252_tables_and_columns(g):
-    sql = (PKG / "migrations" / "0252_tenants_messages.sql").read_text(encoding="utf-8")
+def test_migration_0245_tables_and_columns(g):
+    sql = (PKG / "migrations" / "0245_tenants_messages.sql").read_text(encoding="utf-8")
     assert "CREATE TABLE IF NOT EXISTS tenant_messages" in sql and "CREATE TABLE IF NOT EXISTS tenant_message_recipients" in sql
     assert "CREATE TABLE IF NOT EXISTS tenant_message_templates" in sql
     with g.db.connection(mode="read") as conn:

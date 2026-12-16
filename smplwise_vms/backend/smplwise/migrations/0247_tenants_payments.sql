@@ -2,9 +2,9 @@
 -- Relations module - the demands of a building, one row per unit of a demand's audience (per period for a monthly demand), and the
 -- residents' "I paid" reports. No money moves through the product: these tables only track who paid.
 --
--- PROVISIONAL NUMBER: the block 0250-0259 is reserved for this module (CR section 16); the released schema ends at 0239, so the
--- contiguity checks are red on the row branch until the train renumbers the block. Do not install a row build on a database meant to be
--- kept. Every statement is IF NOT EXISTS, so a renumbered copy runs harmlessly on a database that already has the objects.
+-- NUMBER: 0247, given by the train RELEASE-2690-TRAIN (docs/changes/RELEASE-2690-TRAIN.md): the row branch numbered it 0254 in the
+-- block 0250-0259 the change request reserved; the train renumbered the module's migrations to follow 2.67's last (0242), in the
+-- block's order. If 2.67 gains a migration before this module ships, they move again. Every statement is IF NOT EXISTS.
 --
 -- NO card number, bank account or standing order is ever stored: there is no column for one (a repository test lists the columns).
 --

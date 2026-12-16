@@ -1,8 +1,9 @@
 -- TENANTS-GATE-2690 (docs/changes/TENANTS-GATE-2690.md; design docs/security/TENANTS_RESIDENT_GATE.md section 5): the residents' gate -
 -- building links, pairing attempts, paired devices with their rotating credential, the replay store of resident writes.
 --
--- PROVISIONAL NUMBER: the block 0250-0259 is reserved for Tenant Relations (CR-TENANTS-2690 section 16); the contiguity checks are red on
--- the row branch until the train renumbers the block. Every statement is IF NOT EXISTS, so a renumbered copy runs harmlessly.
+-- NUMBER: 0244, given by the train RELEASE-2690-TRAIN (docs/changes/RELEASE-2690-TRAIN.md): the row branch numbered it 0251 in the
+-- block 0250-0259 the change request reserved; the train renumbered the module's migrations to follow 2.67's last (0242), in the
+-- block's order. If 2.67 gains a migration before this module ships, they move again. Every statement is IF NOT EXISTS.
 --
 -- None of these tables holds a phone number, a code, a link, a credential or a session in clear: values are stored as hashes (SHA-256 of
 -- a 192/256-bit random or derived value) or keyed hashes under the gate's own module key (<data>/secrets/tenants_gate_key, never in the

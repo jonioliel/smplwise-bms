@@ -1,5 +1,5 @@
 """TENANTS-MSG-2690: messages to residents - the store, the send, the withdrawal, the reminder (the operator side)
-(CR-TENANTS-2690 sections 5.3, 8.1, 8.2, 13 "Messages"; migration 0252).
+(CR-TENANTS-2690 sections 5.3, 8.1, 8.2, 13 "Messages"; migration 0245).
 
 * The send writes the message and ONE recipient row per card of the audience at that moment (recipients are fixed: a card added,
   moved or removed later changes nothing about a sent message), puts the board item on the building's boards (services/notices,

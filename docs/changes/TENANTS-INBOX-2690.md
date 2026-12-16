@@ -13,7 +13,7 @@
 
 ### Backend (`smplwise_vms/backend/smplwise`)
 
-* `migrations/0253_tenants_inquiries.sql` (provisional number in the reserved block): `tenant_inquiries` (card, unit, building,
+* `migrations/0246_tenants_inquiries.sql` (provisional number in the reserved block): `tenant_inquiries` (card, unit, building,
   addressee `committee` / `management`, subject, state `new` / `open` / `answered` / `closed`, the ticket it became and its number,
   the device and request id it came from, counters of answers and answers the resident has seen, revision), `tenant_inquiry_messages`
   (resident or user author, text, the canned reply it started from, request id), `tenant_inquiry_files` (one re-encoded photo per

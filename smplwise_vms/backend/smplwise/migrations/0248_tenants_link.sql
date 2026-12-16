@@ -1,8 +1,9 @@
 -- TENANTS-LINK-2690 (docs/changes/TENANTS-LINK-2690.md; design docs/changes/CR-TENANTS-2690.md section 5.6): the app link of Tenant
 -- Relations - who was sent the residents' app link and what became of the send, and the app version each paired device last showed.
 --
--- PROVISIONAL NUMBER: the block 0250-0259 is reserved for Tenant Relations (CR-TENANTS-2690 section 16); the contiguity checks are red on
--- the row branch until the train renumbers the block. Every statement is IF NOT EXISTS, so a renumbered copy runs harmlessly.
+-- NUMBER: 0248, given by the train RELEASE-2690-TRAIN (docs/changes/RELEASE-2690-TRAIN.md): the row branch numbered it 0255 in the
+-- block 0250-0259 the change request reserved; the train renumbered the module's migrations to follow 2.67's last (0242), in the
+-- block's order. If 2.67 gains a migration before this module ships, they move again. Every statement is IF NOT EXISTS.
 --
 -- tenant_link_sends: one row per card per send of the link (from the card, or one of a send to many: `batch_id`). The channel is
 --   WhatsApp through services/tenants/wa.py; `state` follows the interface's final outcome (`queued` until it arrives); `reason` is the

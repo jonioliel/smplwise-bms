@@ -127,8 +127,8 @@ def uniform_404(g) -> tuple[int, bytes]:
 
 # ================================================================ no card, bank or standing order - anywhere
 
-def test_migration_0254_is_additive_and_has_no_card_bank_or_standing_order_column(g):
-    sql = (PKG / "migrations" / "0254_tenants_payments.sql").read_text(encoding="utf-8")
+def test_migration_0247_is_additive_and_has_no_card_bank_or_standing_order_column(g):
+    sql = (PKG / "migrations" / "0247_tenants_payments.sql").read_text(encoding="utf-8")
     statements = [s for s in re.split(r";\s*\n", re.sub(r"--[^\n]*", "", sql)) if s.strip()]
     assert statements and all(s.strip().upper().startswith(("CREATE TABLE IF NOT EXISTS", "CREATE INDEX IF NOT EXISTS",
                                                             "CREATE UNIQUE INDEX IF NOT EXISTS")) for s in statements), "additive only"

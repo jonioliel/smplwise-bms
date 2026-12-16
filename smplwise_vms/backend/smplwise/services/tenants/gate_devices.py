@@ -5,7 +5,7 @@ of a number (docs/security/TENANTS_RESIDENT_GATE.md sections 5, 6, 9, 10, 11; T5
   (`cards_of_number`), so a number on cards in two apartments reaches both, and a card that loses the number stops being reached.
 * A device ends (`end`) by the management, by the resident (sign-out, "end my other phone"), by the device limit, by credential reuse,
   by idleness or its total lifetime, when its number leaves the last live card (the card hooks below), when the module or the gate is
-  switched off (a trigger of migration 0251) and when the module key is replaced. Every end writes `device.revoked` /
+  switched off (a trigger of migration 0244) and when the module key is replaced. Every end writes `device.revoked` /
   `device.signed_out` on the number's cards (audited) with the reason in words.
 * The per-number caps (1 a minute, 3 an hour, 6 a day) and the pause (three dead attempts within 24 hours pause new pairings for 24
   hours) are counted over the attempts in the database (`number_state`); the management lifts them (`lift_pause`).

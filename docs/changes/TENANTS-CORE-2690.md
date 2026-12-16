@@ -13,7 +13,7 @@
 
 ### Backend (`smplwise_vms/backend/smplwise`)
 
-* `migrations/0250_tenants_core.sql`: `tenant_units` (one row per apartment / office / shop, on a floor of the building tree),
+* `migrations/0243_tenants_core.sql`: `tenant_units` (one row per apartment / office / shop, on a floor of the building tree),
   `tenant_cards` (one row per person in a unit; the role CHECK is owner / tenant / committee / committee_chair / committee_treasurer /
   business / other; a number is stored once per unit - partial unique index `uq_tenant_cards_unit_phone` over live cards) and
   `tenant_activity` (append-only at the database level: triggers refuse UPDATE, refuse DELETE outside the retention pass's window

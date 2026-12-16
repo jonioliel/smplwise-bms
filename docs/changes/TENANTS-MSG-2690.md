@@ -57,7 +57,7 @@ Not changed, recorded:
 
 ### Server (`smplwise_vms/backend/smplwise/`)
 
-- `migrations/0252_tenants_messages.sql`: `tenant_messages` (the message, its channels, the preview's counts and plan hash at send
+- `migrations/0245_tenants_messages.sql`: `tenant_messages` (the message, its channels, the preview's counts and plan hash at send
   time, the one-time send key `send_key` - unique, state sent / withdrawn), `tenant_message_recipients` (one row per card, **fixed at
   send time**: the channel - app, WhatsApp or none - the reason it is not reached, app seen / read, the WhatsApp state and reason of the
   row's latest request, `wa_requests` = how many WhatsApp requests it was given, reminders) and `tenant_message_templates`.

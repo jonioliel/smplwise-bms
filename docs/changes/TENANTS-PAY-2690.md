@@ -13,7 +13,7 @@
 
 ### Server
 
-* **Migration `0254_tenants_payments.sql`** (additive: three new tables and their indexes, nothing existing touched):
+* **Migration `0247_tenants_payments.sql`** (additive: three new tables and their indexes, nothing existing touched):
   * `tenant_charges` - a demand of one building: title, `amount_minor` (an INTEGER of minor units, 1 to 100 000 000, checked by type),
     currency (ILS / USD / EUR), first due date, recurrence (`once` / `monthly`), the audience rule as given, payee text, payment link,
     open / closed, how many monthly periods are open, revision.

@@ -2,9 +2,9 @@
 -- Relations module - the apartments ("units") on the floors of the existing sites / buildings / floors tree, the resident cards and the
 -- resident activity log.
 --
--- PROVISIONAL NUMBER: the block 0250-0259 is reserved for this module (CR section 16); the released schema ends at 0239, so the
--- contiguity checks are red on the row branch until the train renumbers the block. Do not install a row build on a database meant to be
--- kept. Every statement is IF NOT EXISTS, so a renumbered copy runs harmlessly on a database that already has the objects.
+-- NUMBER: 0243, given by the train RELEASE-2690-TRAIN (docs/changes/RELEASE-2690-TRAIN.md): the row branch numbered it 0250 in the
+-- block 0250-0259 the change request reserved; the train renumbered the module's migrations to follow 2.67's last (0242), in the
+-- block's order. If 2.67 gains a migration before this module ships, they move again. Every statement is IF NOT EXISTS.
 --
 -- tenant_units: an apartment, shop, office, storeroom or an empty unit on a floor; the building follows from the floor.
 --   label        the number or name as shown ("23", "23א", "Penthouse 2"); unique per building among live rows - enforced by

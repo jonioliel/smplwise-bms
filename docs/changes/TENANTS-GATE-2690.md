@@ -13,7 +13,7 @@
 
 ### Backend (`smplwise_vms/backend/smplwise`)
 
-* `migrations/0251_tenants_gate.sql`: `tenant_building_links`, `tenant_pair_attempts`, `tenant_devices`, `tenant_device_tokens`,
+* `migrations/0244_tenants_gate.sql`: `tenant_building_links`, `tenant_pair_attempts`, `tenant_devices`, `tenant_device_tokens`,
   `tenant_gate_requests`; three triggers on `settings` end every live pairing (`switched_off`) when `tenants.enabled` or
   `tenants.gate.enabled` is turned off, deleted or written as anything but `true` - also when the switch is written outside the
   settings route.

@@ -2,9 +2,9 @@
 -- (or of the committee) to the residents of one building - the message, one row per card that was in the audience WHEN THE MESSAGE WAS
 -- SENT, and the installation's canned messages.
 --
--- PROVISIONAL NUMBER: the block 0250-0259 is reserved for Tenant Relations (CR section 16); the contiguity checks are red on the row
--- branch until the train renumbers the block. Do not install a row build on a database meant to be kept. Every statement is IF NOT
--- EXISTS, so a renumbered copy runs harmlessly on a database that already has the objects.
+-- NUMBER: 0245, given by the train RELEASE-2690-TRAIN (docs/changes/RELEASE-2690-TRAIN.md): the row branch numbered it 0252 in the
+-- block 0250-0259 the change request reserved; the train renumbered the module's migrations to follow 2.67's last (0242), in the
+-- block's order. If 2.67 gains a migration before this module ships, they move again. Every statement is IF NOT EXISTS.
 --
 -- tenant_messages: one message to one building.
 --   audience_json   the rule as sent: {"rule", "floors", "units", "roles"} (ids of that building only - checked by the server)

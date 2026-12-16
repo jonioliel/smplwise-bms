@@ -9,7 +9,7 @@ Rules held here, not by each caller:
 * the class follows the action (`SENSITIVE_ACTIONS`: reveals and exports keep the longer retention);
 * the rows of `AUDITED_ACTIONS` (reveals, exports, device ends, pairing, link replacement, privacy requests) are written ALSO to the
   installation's audit log with the same content-free details, in the same transaction.
-The table is append-only at the database level (migration 0250): a trigger refuses UPDATE, another refuses DELETE outside the retention
+The table is append-only at the database level (migration 0243): a trigger refuses UPDATE, another refuses DELETE outside the retention
 pass's window (`retention_pass`, the one way row PRIVACY's services/tenants/retention.py deletes), and an INSERT OR REPLACE of an existing
 row id is ignored (a merge restore adds rows, never replaces one; a replace restore merges this table too - services/backup.py)."""
 from __future__ import annotations

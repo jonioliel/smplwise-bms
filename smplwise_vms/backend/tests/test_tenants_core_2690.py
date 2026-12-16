@@ -557,7 +557,7 @@ def test_the_backup_lists(w):
     assert len(snap["tenant_cards"]) == 1 and len(snap["tenant_units"]) == 3 and snap["tenant_activity"]
 
 
-def test_migration_0250_runs_on_a_0239_database_and_touches_nothing_else(settings, tmp_path, monkeypatch):
+def test_migration_0243_runs_on_a_0239_database_and_touches_nothing_else(settings, tmp_path, monkeypatch):
     real = dbmod.MIGRATIONS_DIR
     older = tmp_path / "older"
     older.mkdir()
@@ -573,14 +573,14 @@ def test_migration_0250_runs_on_a_0239_database_and_touches_nothing_else(setting
         assert "tenant_cards" not in before
     monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", real)
     applied = database.migrate()
-    assert 250 in applied and applied == sorted(applied)
+    assert 243 in applied and applied == sorted(applied)  # RELEASE-2690-TRAIN: 0250 on the row branch
     with database.connection() as conn:
         after = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'index', 'trigger')")}
         assert {"tenant_units", "tenant_cards", "tenant_activity", "tenant_activity_no_update", "uq_tenant_cards_unit_phone"} <= after
         assert conn.execute("SELECT value FROM settings WHERE key = 'notices.enabled'").fetchone()[0] == "true"
         cols = {r[1] for r in conn.execute("PRAGMA table_info(tenant_cards)")}
         assert not [c for c in cols if "code" in c], "no door code column in phase 1A"
-    sql = (real / "0250_tenants_core.sql").read_text(encoding="utf-8")
+    sql = (real / "0243_tenants_core.sql").read_text(encoding="utf-8")
     assert all(s.strip().upper().startswith(("CREATE TABLE IF NOT EXISTS", "CREATE INDEX IF NOT EXISTS", "CREATE UNIQUE INDEX IF NOT EXISTS",
                                              "CREATE TRIGGER IF NOT EXISTS", "BEGIN", "SELECT RAISE", "END"))
                for s in re.split(r";\s*\n", re.sub(r"--[^\n]*", "", sql)) if s.strip()), "additive and idempotent only"

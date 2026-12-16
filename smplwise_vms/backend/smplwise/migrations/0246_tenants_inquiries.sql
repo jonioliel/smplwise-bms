@@ -1,8 +1,9 @@
 -- TENANTS-INBOX-2690 (docs/changes/TENANTS-INBOX-2690.md; design docs/changes/CR-TENANTS-2690.md section 5.4): residents' inquiries -
 -- the inquiry, its conversation, at most one photo per message, and the canned replies of the installation.
 --
--- PROVISIONAL NUMBER: the block 0250-0259 is reserved for Tenant Relations (CR-TENANTS-2690 section 16); the contiguity checks are red on
--- the row branch until the train renumbers the block. Every statement is IF NOT EXISTS, so a renumbered copy runs harmlessly.
+-- NUMBER: 0246, given by the train RELEASE-2690-TRAIN (docs/changes/RELEASE-2690-TRAIN.md): the row branch numbered it 0253 in the
+-- block 0250-0259 the change request reserved; the train renumbered the module's migrations to follow 2.67's last (0242), in the
+-- block's order. If 2.67 gains a migration before this module ships, they move again. Every statement is IF NOT EXISTS.
 --
 -- tenant_inquiries: one inquiry of a resident card, addressed to the committee or to the management of the card's building (the
 --   building, the unit and the card are fixed when it is written: a later move of the card keeps the inquiry where it was asked). State:

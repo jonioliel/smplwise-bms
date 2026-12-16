@@ -660,7 +660,7 @@ gate (GATE, PAGE, LINK, ANDROID and the gate routers of MSG, INBOX, PAY, PRIVACY
 
 ### 15.3 Files, acceptance and tests per row
 
-**`TENANTS-CORE-2690`** - *files:* `migrations/0250_tenants_core.sql`; `services/tenants/` (new package: `model.py`, `store.py`,
+**`TENANTS-CORE-2690`** - *files:* `migrations/0243_tenants_core.sql`; `services/tenants/` (new package: `model.py`, `store.py`,
 `settings_doc.py`, `access.py`, `activity.py`, `scope.py`); `routers/tenants.py`; `wire/tenants.py`; `roles.json`,
 `services/rbac_admin.py` texts; `services/backup.py` lists; the wire generator's module list; frontend `src/tenants/` shell
 (`tenants-index`, the shared building-picture component, styles), the rail entry behind the switch, the settings page.
@@ -684,7 +684,7 @@ as text, size caps, stale preview), `frontend/tests/evidence-tenants-structure-2
 card route needs a field for the screen. *Acceptance:* section 13 "Cards" (screen side); the paired-phones list renders the GATE
 route's answer and is empty-state safe before GATE merges. *Tests:* `frontend/tests/evidence-tenants-residents-2690.spec.ts`, unit spec.
 
-**`TENANTS-GATE-2690`** - *files:* `migrations/0251_tenants_gate.sql`; `services/tenants/gate_*.py` (`gate_app`, `gate_links`,
+**`TENANTS-GATE-2690`** - *files:* `migrations/0244_tenants_gate.sql`; `services/tenants/gate_*.py` (`gate_app`, `gate_links`,
 `gate_pairing`, `gate_devices`, `gate_session`, `gate_limits`); the listener start condition and the gate route family in the public
 listener's edge and runtime (smallest change, with the uniform "not found" per family); `routers/tenants_devices.py`;
 `wire/tenants_gate.py`. *Acceptance:* the security document in full for the server. *Tests:* `tests/test_tenants_gate_2690.py`,
@@ -700,23 +700,23 @@ store, text catalogue he / en, the section registry), the build entry and output
 section 13 "Residents' page". *Tests:* `frontend/tests/unit-resident-2690.spec.ts`, `frontend/tests/evidence-resident-2690.spec.ts`,
 the repository test that neither bundle contains the other's modules.
 
-**`TENANTS-MSG-2690`** - *files:* `migrations/0252_tenants_messages.sql`; `services/tenants/messages.py`, `audience.py`,
+**`TENANTS-MSG-2690`** - *files:* `migrations/0245_tenants_messages.sql`; `services/tenants/messages.py`, `audience.py`,
 `delivery.py`; `routers/tenants_messages.py`; `services/tenants/gate_messages.py` (its gate router); `wire/tenants_messages.py`;
 frontend `src/tenants/tenants-messages.ts`; `src/resident/section-messages.ts`. *Acceptance:* section 13 "Messages". *Tests:*
 `tests/test_tenants_messages_2690.py`, `frontend/tests/evidence-tenants-messages-2690.spec.ts`.
 
-**`TENANTS-LINK-2690`** - *files:* `migrations/0255_tenants_link.sql`; `services/tenants/link_send.py`, `app_release.py`;
+**`TENANTS-LINK-2690`** - *files:* `migrations/0248_tenants_link.sql`; `services/tenants/link_send.py`, `app_release.py`;
 `services/tenants/gate_download.py` (download page, release offer, package file); `routers/tenants_link.py`; frontend
 `src/tenants/tenants-invite.ts`, `src/resident/download-page.ts`, the printable sheet. *Acceptance:* section 13 "App link"; the package
 is served only when its sidecar validates and it is release-signed. *Tests:* `tests/test_tenants_link_2690.py`,
 `frontend/tests/evidence-tenants-invite-2690.spec.ts`.
 
-**`TENANTS-INBOX-2690`** - *files:* `migrations/0253_tenants_inquiries.sql`; `services/tenants/inquiries.py`, `gate_inquiries.py`;
+**`TENANTS-INBOX-2690`** - *files:* `migrations/0246_tenants_inquiries.sql`; `services/tenants/inquiries.py`, `gate_inquiries.py`;
 `routers/tenants_inquiries.py`; `wire/tenants_inquiries.py`; frontend `src/tenants/tenants-inbox.ts`, `src/resident/section-inquiries.ts`.
 *Acceptance:* section 13 "Inquiries". *Tests:* `tests/test_tenants_inquiries_2690.py` (addressing, photo intake, ticket creation
 through the single path, tickets module off), browser spec.
 
-**`TENANTS-PAY-2690`** - *files:* `migrations/0254_tenants_payments.sql`; `services/tenants/payments.py`, `gate_payments.py`;
+**`TENANTS-PAY-2690`** - *files:* `migrations/0247_tenants_payments.sql`; `services/tenants/payments.py`, `gate_payments.py`;
 `routers/tenants_payments.py`; `wire/tenants_payments.py`; frontend `src/tenants/tenants-payments.ts`, `src/resident/section-payments.ts`.
 *Acceptance:* section 13 "Payments". *Tests:* `tests/test_tenants_payments_2690.py` (states, money as integers, visibility), browser spec.
 
@@ -751,6 +751,10 @@ module. Assignment inside the block: 0250 CORE, 0251 GATE, 0252 MSG, 0253 INBOX,
 All migrations are additive (new tables and indexes only; no existing table is rebuilt). If the released sequence has not reached 0249
 when this module ships, the lead renumbers the block at train time, as is done for other rows; the row notes must therefore not be
 installed on a database that is meant to be kept.
+
+**Train numbering (RELEASE-2690-TRAIN, 2026-12-16):** the 2.67 train ends at 0242 and the release check requires a contiguous
+sequence, so the train renumbered the block in its order: CORE 0243, GATE 0244, MSG 0245, INBOX 0246, PAY 0247, LINK 0248 (file names
+above follow). PRIVACY takes the next free number when it joins. If 2.67 gains a migration first, the block moves again.
 
 ## 17. Open checks that are not rows
 
