@@ -203,7 +203,13 @@ test.describe('Tenant Relations - messages to residents', () => {
     expect(await screen.evaluate((el) => (el.shadowRoot?.textContent ?? '').match(/05\d[-\s]?\d/g))).toBeNull(); // no phone number on the screen
     await noScroll(page);
     await page.screenshot({ path: path.join(OUT, `preview-${test.info().project.name}.png`) });
+    // RELEASE-2690-TRAIN: the counts above do not depend on the text, so they already show from the preview asked before the template
+    // (the template's text is asked after the typing pause). The send key is enabled only once the preview matches what is written:
+    // wait for it before taking the last preview - on the runner `last` was still the one without the template, and the send carried
+    // the template's token
+    await expect(pv.locator('button[data-send]')).toBeEnabled();
     const last = calls.filter((c) => c.path === 'tenants/messages/preview').at(-1)!.body as Input;
+    expect(last).toMatchObject({ title: 'הפסקת מים מחר', body: 'בין 09:00 ל-12:00 לא יהיו מים.' });
     expect(last.audience).toEqual({ rule: 'all', floors: ['f1'], units: ['u2'] });
     // the second press
     await pv.locator('button[data-send]').click();
