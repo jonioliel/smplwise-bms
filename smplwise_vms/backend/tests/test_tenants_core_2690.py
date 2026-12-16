@@ -896,3 +896,33 @@ def test_every_setting_has_its_screen_text_in_hebrew_and_english():
     wanted = {f"k.{k}" for k in keys} | {f"c.{k}.{c}" for k, s in sd.SCHEMA.items() if s.kind == "choice" for c in s.choices}
     for lang, have in packs.items():
         assert sorted(wanted - have) == [], lang
+
+
+FORMULA_LIKE = ("=1+1", "+972501234567", "-2+3", "@SUM(A1:A2)", "\t=1", "\r=1", " =HYPERLINK(\"x\")", "​=1", "﻿+1", "＝1", "＠x")
+
+
+def test_an_export_cell_that_starts_like_a_formula_is_text():
+    """Every cell of a file the module writes (the building file, a privacy export) passes `export_cells.cell`: a value that starts like
+    a spreadsheet formula (= + - @, a tab or a carriage return - also after leading spaces or invisible marks, and the full-width forms)
+    gets a leading apostrophe, so a spreadsheet shows it as text and never runs it. Numbers stay numbers, nothing else changes."""
+    from smplwise.services.tenants import export_cells
+
+    for value in FORMULA_LIKE:
+        assert export_cells.cell(value) == "'" + value, repr(value)
+    assert export_cells.cell("דנה כהן") == "דנה כהן" and export_cells.cell("050-1234567") == "050-1234567"
+    assert export_cells.cell(None) == "" and export_cells.cell(-5) == -5 and export_cells.cell(2.5) == 2.5 and export_cells.cell(True) == "true"
+    assert export_cells.row(["=1", "דירה 5", 3, None]) == ["'=1", "דירה 5", 3, ""]
+
+
+EXPORT_WRITERS = re.compile(r"^\s*import csv\b|^\s*from csv import|csv\.(?:writer|DictWriter)\(|\bopenpyxl\b|\bxlsxwriter\b|text/csv", re.M)
+
+
+def test_every_tenants_file_that_writes_an_export_goes_through_the_cell_guard():
+    """A Tenant Relations module (services/tenants/, routers/tenants*.py) that writes a CSV or a spreadsheet imports `export_cells`:
+    a later row's export (the building file, the privacy export) cannot write a raw value by accident."""
+    pkg = Path(__file__).resolve().parents[1] / "smplwise"
+    files = [*sorted((pkg / "services/tenants").rglob("*.py")), *sorted((pkg / "routers").glob("tenants*.py"))]
+    assert files
+    unguarded = [str(f.relative_to(pkg)) for f in files
+                 if f.name != "export_cells.py" and EXPORT_WRITERS.search(t := f.read_text(encoding="utf-8")) and "export_cells" not in t]
+    assert unguarded == []
