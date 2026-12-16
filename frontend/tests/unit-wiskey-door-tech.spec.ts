@@ -88,7 +88,7 @@ test('the result line: done, partly done, "WisKey סירב: <reason>", not sent 
   expect(statusText({ status: 'acknowledged', code: null }, he)).toBe('בוצע ואושר');
   expect(statusText({ status: 'partial', code: 'program_saved_draft_cleanup_unknown' }, he)).toContain('בוצע חלקית');
   expect(statusText({ status: 'refused', code: 'revision_conflict' }, he)).toBe('WisKey סירב: הנתונים השתנו מאז שנטענו');
-  expect(statusText({ status: 'refused', code: 'some_new_code' }, he)).toBe('WisKey סירב: some_new_code');
+  expect(statusText({ status: 'refused', code: 'some_new_code' }, he)).toBe('WisKey סירב: סיבה שאינה מוכרת ל־Arx'); // WISKEY-REFUSAL-HE: never the raw code
   expect(statusText({ status: 'refused', code: null }, he)).toBe('WisKey סירב: סיבה לא ידועה');
   expect(statusText({ status: 'refused', code: 'reauth_required' }, enDoorTechText)).toBe('WisKey refused: a fresh sign-in is required for sensitive actions');
   expect(statusText({ status: 'not_sent', code: 'door_tech_cooldown' }, he)).toBe('לא נשלח: נשלח לפני רגע');

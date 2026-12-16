@@ -54,6 +54,7 @@ const DEMO_FILE = /-mock\.ts$|-demo\.ts$|^messaging-fake\.ts$/;
 /** Whole files that stay as they are, with the reason. */
 const OWN_FILES: Record<string, string> = {
   'closed-errors.ts': 'a he / en catalogue of its own (api/closed-errors, UI2122; I18N-EN-2490): the Hebrew table is in the file, the English in the language pack',
+  'wiskey-refusal.ts': 'a he / en catalogue of its own (api/wiskey-refusal, WISKEY-REFUSAL-HE 2.70): the Hebrew table is in the file, the English in the language pack',
 };
 
 // I18N-EN-2490: the demo store inside a translated file (fake data and the demo server's answers, never shown outside the demo mode)

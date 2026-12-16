@@ -3,6 +3,7 @@
 import type { LangPack } from '../lang-packs';
 import * as t0 from './en/api/closed-errors';
 import * as t1 from './en/api/notifications';
+import * as tWkRef from './en/api/wiskey-refusal';
 import * as t2 from './en/i18n/access-diag';
 import * as t3 from './en/i18n/access-events';
 import * as t4 from './en/i18n/access-external';
@@ -174,6 +175,7 @@ import * as t169 from './en/water/i18n';
 
 export const PACK: LangPack = {
   'api/closed-errors': t0,
+  'api/wiskey-refusal': tWkRef,
   'api/notifications': t1,
   'i18n/access-diag': t2,
   'i18n/access-events': t3,

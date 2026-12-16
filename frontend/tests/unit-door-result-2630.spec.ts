@@ -129,13 +129,13 @@ test('the Hebrew and English lines per outcome; none says the door opened', () =
 
 test('failures on the release route: refused / not sent red with the server\'s reason, everything else amber unknown with the hold', () => {
   for (const [name, a] of ANSWERS.filter(([, x]) => x.status !== 200)) {
-    const err = apiErr(a.status, a.body.code ?? '', a.body.details ?? {});
+    const err = apiErr(a.status, a.body.code ?? '', a.body.details ?? {}, 'הודעת השרת'); // WISKEY-REFUSAL-HE: a server sentence that does not carry the code is shown as is
     const f = doorFailure(err);
     if (a.body.details?.outcome === 'unknown') {
       expect(f, name).toMatchObject({ outcome: 'unknown', tone: 'warn', text: doorUnknownText() });
       expect(f.holdMs, name).toBe(DOOR_HOLD_FALLBACK_MS);
     } else {
-      expect(f, name).toMatchObject({ outcome: a.body.details?.outcome, tone: 'err', text: `msg ${a.body.code}`, holdMs: 0 });
+      expect(f, name).toMatchObject({ outcome: a.body.details?.outcome, tone: 'err', text: 'הודעת השרת', holdMs: 0 });
     }
   }
   expect(doorFailure(apiErr(504, 'intercom_release_outcome_unknown', { outcome: 'unknown', retry_after_s: 12.2 })).holdMs).toBe(12_200);

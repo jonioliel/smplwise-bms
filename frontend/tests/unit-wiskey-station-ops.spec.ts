@@ -110,13 +110,13 @@ test('device reads leave offline stations out; a sync may still be queued for th
   expect(bulkTargets(st, new Set(), 'sync')).toEqual([]);
 });
 
-test('the result words: failed and not sent carry the reason; an unknown code is shown as the code', () => {
+test('the result words: failed and not sent carry the reason; an unknown code is shown as the general reason', () => {
   expect(statusText('failed', 'authentication_failed', he)).toBe('נכשל: העמדה דחתה את פרטי ההתחברות');
   expect(statusText('not_sent', 'station_ops_cooldown', he)).toBe('לא נשלח: נשלח לפני רגע');
   expect(statusText('acknowledged', null, he)).toBe('התקבל - הסנכרון בתור');
   expect(statusText('completed', null, he)).toBe('הושלם');
   expect(statusText('unknown', 'timeout', he)).toContain('ייתכן שבוצע');
-  expect(reasonText('weird_new_code', he)).toBe('weird_new_code');
+  expect(reasonText('weird_new_code', he)).toBe('סיבה שאינה מוכרת ל־Arx'); // WISKEY-REFUSAL-HE: never the raw code
   expect(statusTone('completed')).toBe('ok');
   expect(statusTone('failed')).toBe('err');
   expect(statusTone('unknown')).toBe('warn');

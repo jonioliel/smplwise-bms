@@ -13,6 +13,7 @@
  */
 import { ApiError, get, post } from './client';
 import { commandId } from './request-id';
+import { wiskeyReasonText } from './wiskey-refusal';
 import { serverNow } from './intercom';
 import { fill } from '../i18n/wiskey-stations';
 import type { StationOpsText } from '../i18n/wiskey-station-ops';
@@ -194,7 +195,7 @@ export function bulkTargets(stations: readonly { id: string; online: boolean }[]
 
 export function reasonText(code: string | null | undefined, t: StationOpsText): string {
   if (!code) return '';
-  return t.reasons[code] ?? code;
+  return t.reasons[code] ?? wiskeyReasonText(code); // WISKEY-REFUSAL-HE: never the raw code
 }
 
 /** The one-line result: "הושלם", "נכשל: <reason>", "לא נשלח: <reason>" ... */
