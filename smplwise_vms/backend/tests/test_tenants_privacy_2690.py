@@ -312,6 +312,37 @@ def test_an_export_never_carries_a_column_outside_the_allow_list(g, monkeypatch)
     assert r.status_code == 500 and DANA not in r.text and "פנימי" not in r.text
 
 
+def test_the_resident_files_export_lines_join_the_copy_through_their_own_allow_list(g, monkeypatch):
+    """The resident file (row FILE) hands its export table to the copy as lines that are not a database table: their keys are the
+    table's header, nothing else; a line with any other key (a staff member's name, a value) stops the copy."""
+    from smplwise.services.tenants import gate_privacy_data as pd
+
+    assert pd.DERIVED_TABLES["file_lines"] == ("part", "when", "item", "state", "who", "details")
+    assert "file_lines" not in pd.EXPORT_COLUMNS  # not a table of the database: the schema walks never see it
+    with pytest.raises(ValueError):
+        pd.register_part(pd.CopyPart("file", "file_lines", ("part", "when", "staff_name"), lambda conn, cards: []))
+    seen: list[list[str]] = []
+
+    def lines(conn, cards):
+        seen.append([c["id"] for c in cards])
+        return [{"part": "גישה", "when": "15.12.2026 10:00", "item": "הצגת מספר הטלפון", "state": "", "who": "הנהלה", "details": ""}]
+
+    part = pd.CopyPart("file", "file_lines", pd.DERIVED_TABLES["file_lines"], lines)
+    monkeypatch.setitem(pd._PARTS, "file", part)
+    monkeypatch.setitem(pd.SECTION_TABLES, "file", "file_lines")
+    pd._check_part(part)
+    _seed_person_data(g)
+    with g.db.connection(mode="read") as conn:
+        copy = pd.build_copy(conn, [card_row(g, DANA)])
+    assert copy["sections"]["file"][0]["item"] == "הצגת מספר הטלפון" and seen == [[g.cards[DANA]["id"]]]
+    leak = pd.CopyPart("file", "file_lines", pd.DERIVED_TABLES["file_lines"],
+                       lambda conn, cards: [{"part": "גישה", "when": "", "item": "", "state": "", "who": "הנהלה", "details": "", "actor_name": "x"}])
+    monkeypatch.setitem(pd._PARTS, "file", leak)
+    with g.db.connection(mode="read") as conn:
+        with pytest.raises(pd.ExportLeak):
+            pd.build_copy(conn, [card_row(g, DANA)])
+
+
 def test_the_managements_copy_is_logged_before_it_leaves_and_reads_on_the_read_connection(g, monkeypatch):
     _seed_person_data(g)
     g.c.post(f"{API}/tenants/privacy/requests", json={"card_id": g.cards[DANA]["id"], "kind": "copy"})
