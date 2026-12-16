@@ -59,7 +59,7 @@ test('a count of one names what it counts: messages, cameras, doors, alerts, req
   expect(pt('msg.bulk_failed', { n: 3 })).toBe(' · 3 הודעות לא נשלחו');
   expect(cdt('summaryIdentify', { ok: 2, waiting: 0, bad: 1 }, 'he')).toBe('2 זוהו ומוכנות · 0 ממתינות · 1 לא מזוהה');
   expect(cdt('summaryIdentify', { ok: 1, waiting: 1, bad: 3 }, 'he')).toBe('1 זוהתה ומוכנה · 1 ממתינה · 3 לא מזוהות');
-  expect(dwt('emResult', { ok: 1, total: 1 }, 'he')).toBe('אושרו 1 מתוך דלת אחת');
+  expect(dwt('emResult', { ok: 1, total: 1 }, 'he')).toBe('אושרו 1 מתוך 1 דלתות'); // RELEASE-2660-FIX: a total after "מתוך"
   expect(dwt('emResult', { ok: 3, total: 5 }, 'he')).toBe('אושרו 3 מתוך 5 דלתות');
   expect(dwt('emResultDrill', { ok: 0, total: 2 }, 'he')).toBe('תרגיל: אושרו 0 מתוך 2 דלתות');
   expect(tf('generator.alerts.acked', { n: 1 })).toBe('התראה אחת אושרה');

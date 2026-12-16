@@ -35,6 +35,7 @@ from ..errors import ApiError, field_error
 from ..i18n import register, t
 from ..rbac import INTERNAL_ROLES, LOCAL_ID_PREFIX, Principal
 from ..test_reset import register_reset
+from .ha_user_auth import RefusalAudits
 
 log = logging.getLogger("smplwise.support_windows")
 
@@ -53,9 +54,13 @@ DIAGNOSTICS_EVERY_S = 60.0  # one diagnostics file a minute per window (and at m
 STALE_AT_START_S = 900.0  # at start-up: an open window the product has not seen for longer than this is closed (reason `startup`)
 RECENT_MAX = 5
 # SUPPORT-WINDOW-READCONN-2670: a refusal row waits this long for the write lock at most (as routers/presence.SIDE_WAIT_S); when the lock
-# stays busy the row is kept in memory and the closer writes it once the lock is free (`write_late_rows`) - the refusal is answered at once
+# stays busy and the closer runs, the row is kept in memory, named in the application log, and the closer writes it once the lock is free
+# (`write_late_rows`) - the refusal is answered at once
 REFUSAL_ROW_WAIT_S = 0.5
-LATE_ROWS_MAX = 200  # refusal rows kept for the closer; past that a refusal waits for the lock itself, as before (a row is never dropped)
+# Refusal rows kept for the closer, the ones it is writing included (review F5). Past it a refusal waits for the lock itself, as before; if
+# the lock stays busy for that whole wait, that row is NOT written: the gate logs it, own_row answers 500 and the user's next refusal writes
+# a row that counts it (review F2: with one `not_installer` row per user in five minutes, one account cannot fill this)
+LATE_ROWS_MAX = 200
 
 TEXTS: dict[str, tuple[str, str]] = {
     "closed": ("חלון התמיכה נסגר. לגישה נוספת יש לבקש ממנהל המערכת לפתוח חלון חדש.",
@@ -371,26 +376,72 @@ def _audit_refusal(db: Any, principal: Principal, window_id: str, area: str, met
     row = {"actor": principal, "action": "support.window.refused", "decision": "denied", "resource_type": "support_window", "resource_id": window_id,
            "reason": "scope", "request_id": request_id, "details": {"area": area, "method": "WS" if socket else method.upper()}}
     try:
-        if not _write_or_keep(db, row):  # LATE_ROWS_MAX rows wait already: this one waits for the lock itself, as before
+        if not _write_or_keep(db, row):  # the closer is off or LATE_ROWS_MAX rows are kept: this one waits for the lock itself, as before
             with db.connection(label="support window refusal") as conn:
                 audit(conn, **row)
-    except Exception:  # noqa: BLE001 - the refusal stands without its row
-        log.warning("the audit row of a support window refusal could not be written")
+    except Exception:  # noqa: BLE001 - the refusal stands without its row (named in the log by its ids)
+        log.warning("the audit row of a support window refusal could not be written: %s", _ids(row))
 
 
 # ---------------------------------------------------------------- refusal rows the write lock kept out (SUPPORT-WINDOW-READCONN-2670)
 
-_LATE: list[dict[str, Any]] = []  # audit() arguments of refusal rows not written yet, oldest first
+_LATE: list[dict[str, Any]] = []  # audit() arguments of refusal rows not written yet, oldest first; `at` = the moment of the refusal
+_IN_FLIGHT = 0  # rows `write_late_rows` took from _LATE and has not settled yet: they count toward LATE_ROWS_MAX (review F5)
+_LATE_WRITE = threading.Lock()  # one `write_late_rows` at a time: the shutdown's waits for the closer's, still running in its thread (F4)
+_CLOSER_RUNNING = False  # worker_loop runs (it sets this): only then is a row kept for it (review F7)
+
+
+class _OwnRouteRefusals(RefusalAudits):
+    """The existing refusal throttle (ha_user_auth.RefusalAudits: the first refusal of a window is written, the rest counted and carried by
+    the next row of the key, or written as an end-of-window row) with the gate's window, for the `not_installer` refusal of the installer's
+    own routes: one row per user in REFUSAL_AUDIT_EVERY_S (review F2 - those routes need no permission, so any signed-in user reaches them)."""
+
+    WINDOW_S = REFUSAL_AUDIT_EVERY_S
+
+    def missed(self, key: str, carried: int, info: dict[str, Any]) -> None:
+        """The row `admit` let through was not written (the lock stayed busy for the whole wait): the key's next refusal writes a row again
+        and counts this one, the count it carried and those suppressed since (or the closer writes them as an end-of-window row)."""
+        with self._lock:
+            _start, since, kept = self._seen.get(key, (0.0, 0, None))
+            self._seen[key] = (0.0, carried + 1 + since, kept or info)
+
+    def expired_waiting(self) -> bool:
+        """A key whose window is over still holds a count (the closer's once-a-second question, memory only)."""
+        now = time.time()
+        with self._lock:
+            return any(n and now - start >= self.WINDOW_S for start, n, _info in self._seen.values())
+
+    def counted(self) -> list[tuple[str, int, dict[str, Any] | None]]:
+        """Every key holding a count, its window over or not, removed from the table (the shutdown)."""
+        with self._lock:
+            done = [(k, n, info) for k, (_start, n, info) in self._seen.items() if n]
+            for k, _n, _info in done:
+                self._seen.pop(k, None)
+        return done
+
+
+_OWN_REFUSALS = _OwnRouteRefusals()
+
+
+def _ids(row: dict[str, Any]) -> str:
+    """A refusal row in the application log: ids only, never a name (review F1)."""
+    return (f"action={row.get('action')} reason={row.get('reason')} user_id={getattr(row.get('actor'), 'user_id', None)} "
+            f"request_id={row.get('request_id')} refused_at={row.get('at')}")
 
 
 def _write_or_keep(db: Any, row: dict[str, Any]) -> bool:
     """One refusal row in a short side transaction that waits REFUSAL_ROW_WAIT_S for the write lock at most. The lock still busy: the row
-    is kept for the closer (`write_late_rows`) with the moment of the refusal in its details, and the caller answers at once - a refusal
-    never waits for, nor fails on, another request's write lock. False only when LATE_ROWS_MAX rows wait already (nothing kept); every
-    failure other than a busy lock is raised."""
+    is kept for the closer (`write_late_rows`) with `at` = the moment of the refusal, named in the application log at once (ids only: the
+    trace that is left if the process ends before the closer comes, review F1), and the caller answers at once. False - nothing written,
+    nothing kept - when the closer does not run (SW_SUPPORT_WINDOW_WORKER=0: nobody would write a kept row before the shutdown, review
+    F7) or LATE_ROWS_MAX rows are kept or on their way: the caller then waits for the lock itself, as before. Every failure other than a
+    busy lock is raised."""
     from ..audit import audit
     from ..db import is_busy, now_iso
 
+    if not _CLOSER_RUNNING:
+        return False
+    at = now_iso()
     try:
         with db.write_aside(label="support window refusal", wait_s=REFUSAL_ROW_WAIT_S) as w:
             audit(w, **row)
@@ -398,10 +449,12 @@ def _write_or_keep(db: Any, row: dict[str, Any]) -> bool:
     except sqlite3.OperationalError as exc:
         if not is_busy(exc):
             raise
+    kept = {**row, "at": at}
     with _LOCK:
-        if len(_LATE) >= LATE_ROWS_MAX:
+        if len(_LATE) + _IN_FLIGHT >= LATE_ROWS_MAX:
             return False
-        _LATE.append({**row, "details": {**(row.get("details") or {}), "refused_at": now_iso()}})
+        _LATE.append(kept)
+    log.warning("support window refusal row kept until the write lock is free: %s", _ids(kept))
     return True
 
 
@@ -411,30 +464,89 @@ def late_rows_waiting() -> int:
         return len(_LATE)
 
 
-def write_late_rows(db: Any) -> int:
-    """The closer's step (and the shutdown's): every kept refusal row in one write transaction, oldest first; it waits for the lock like any
-    writer. The lock still busy: they stay, in their order, for the next try. Any other failure is logged and they are given up, as a
-    refusal row that fails at once always was. Returns how many were written."""
-    from ..audit import audit
-    from ..db import is_busy
+def _summary_rows(entries: list[tuple[str, int, dict[str, Any] | None]]) -> list[dict[str, Any]]:
+    """The end-of-window rows of `not_installer` refusals that were counted but never followed by a row of their own (review F2)."""
+    from ..db import now_iso
 
-    with _LOCK:
-        rows = _LATE[:]
-        del _LATE[:]
-    if not rows:
-        return 0
-    try:
-        with db.write_aside(label="support window late refusals") as w:
-            for row in rows:
-                audit(w, **row)
-    except Exception as exc:  # noqa: BLE001 - the closer keeps running
-        if isinstance(exc, sqlite3.OperationalError) and is_busy(exc):
+    return [{"actor": info.get("actor"), "action": "support.window.refused", "decision": "denied", "resource_type": "support_window",
+             "resource_id": "*", "reason": "not_installer", "request_id": None, "details": {"repeats": n, "summary": "window_end"},
+             "at": now_iso()} for _key, n, info in entries if info]
+
+
+def _as_written(row: dict[str, Any], written_at: str) -> dict[str, Any]:
+    """audit() arguments of a kept row: `at` stays the moment of the refusal, the moment it reached the database is `written_at` (F6)."""
+    return {**row, "details": {**(row.get("details") or {}), "written_at": written_at}}
+
+
+def write_late_rows(db: Any) -> int:
+    """The closer's step, once a second when there is something to write (and the shutdown's, `write_late_rows_at_shutdown`): the kept rows
+    and the folded counts whose window is over, oldest first, in one write transaction that waits for the lock like any writer. One call at
+    a time (`_LATE_WRITE`). The lock still busy: the rows stay, in their order, for the next try. Any other failure: row by row
+    (`_one_by_one`, review F3). Never raises. Returns how many were written."""
+    global _IN_FLIGHT
+    from ..audit import audit
+    from ..db import is_busy, now_iso
+
+    with _LATE_WRITE:
+        summaries = _summary_rows(_OWN_REFUSALS.expired())
+        with _LOCK:
+            _LATE.extend(summaries)
+            rows = _LATE[:]
+            del _LATE[:]
+            _IN_FLIGHT += len(rows)
+        if not rows:
+            return 0
+        written, back = 0, []
+        try:
+            try:
+                with db.write_aside(label="support window late refusals") as w:
+                    written_at = now_iso()
+                    for row in rows:
+                        audit(w, **_as_written(row, written_at))
+                written = len(rows)
+            except Exception as exc:  # noqa: BLE001 - the closer keeps running
+                if isinstance(exc, sqlite3.OperationalError) and is_busy(exc):
+                    back = rows
+                else:
+                    written, back = _one_by_one(db, rows)
+        finally:
             with _LOCK:
-                _LATE[:0] = rows
-        else:
-            log.warning("%d audit rows of support window refusals could not be written: %s", len(rows), type(exc).__name__)
-        return 0
-    return len(rows)
+                _LATE[:0] = back
+                _IN_FLIGHT -= len(rows)
+        return written
+
+
+def _one_by_one(db: Any, rows: list[dict[str, Any]]) -> tuple[int, list[dict[str, Any]]]:
+    """After a batch failure that was not a busy lock: each row in a transaction of its own, so one bad row costs only itself (review F3).
+    A busy lock or a full data disk keeps that row and the rest for the next try; any other failure gives that row up, named in the log."""
+    from ..audit import audit
+    from ..db import is_busy, is_storage_full, now_iso
+
+    written = 0
+    for i, row in enumerate(rows):
+        try:
+            with db.write_aside(label="support window late refusal") as w:
+                audit(w, **_as_written(row, now_iso()))
+            written += 1
+        except Exception as exc:  # noqa: BLE001 - one row's failure never ends the closer
+            if isinstance(exc, sqlite3.OperationalError) and (is_busy(exc) or is_storage_full(exc)):
+                return written, rows[i:]
+            log.warning("support window refusal row given up (%s): %s", type(exc).__name__, _ids(row))
+    return written, []
+
+
+def write_late_rows_at_shutdown(db: Any) -> int:
+    """main.py's shutdown step: the last write - after the closer's own, if one is still running in its thread (`_LATE_WRITE`), and with
+    every folded count, its window over or not. Each row still not written is named in the application log, ids only (review F1, F4)."""
+    with _LOCK:
+        _LATE.extend(_summary_rows(_OWN_REFUSALS.counted()))
+    written = write_late_rows(db)
+    with _LOCK:
+        left = _LATE[:]
+        del _LATE[:]
+    for row in left:
+        log.warning("support window refusal row not written at shutdown: %s", _ids(row))
+    return written
 
 
 def enforce(conn: sqlite3.Connection, principal: Principal, path: str, *, root_path: str = "", method: str = "GET", socket: bool = False) -> None:
@@ -694,29 +806,35 @@ def close_stale_at_start(db: Any) -> int:
 async def worker_loop(db: Any, settings: Any) -> None:
     """The closer: at start-up the windows not seen for a long time (`close_stale_at_start`), then the database once, when a window is
     over, and once a minute while one is open; every second only the counters in memory. A failure is tried again a few seconds later (the
-    gate refuses meanwhile by itself)."""
+    gate refuses meanwhile by itself). While it runs, a refusal row the write lock keeps out is kept for it (`_CLOSER_RUNNING`)."""
+    global _CLOSER_RUNNING
     from starlette.concurrency import run_in_threadpool
 
+    _CLOSER_RUNNING = True
     try:
-        await run_in_threadpool(close_stale_at_start, db)
-    except Exception as exc:  # noqa: BLE001 - the first tick still closes whatever is over by time
-        log.warning("the support window start-up check failed: %s", type(exc).__name__)
-    next_read = _mono()  # now: a window that ended while the product was down
-    while True:
-        if late_rows_waiting():  # SUPPORT-WINDOW-READCONN-2670: refusal rows the write lock kept out (write_late_rows never raises)
-            await run_in_threadpool(write_late_rows, db)
-        if worker_due() or _mono() >= next_read:
-            wait = SEEN_EVERY_S
-            try:
-                await run_in_threadpool(tick, db, settings)
-            except Exception as exc:  # noqa: BLE001 - keep the loop alive
-                log.warning("the support window closer failed: %s", type(exc).__name__)
-                wait = RETRY_S
-                await asyncio.sleep(RETRY_S)
-            next_read = _mono() + wait if wait == RETRY_S or _any_open() else float("inf")
-        elif next_read == float("inf") and _any_open():
-            next_read = _mono() + SEEN_EVERY_S  # a window was opened meanwhile
-        await asyncio.sleep(TICK_EVERY_S)
+        try:
+            await run_in_threadpool(close_stale_at_start, db)
+        except Exception as exc:  # noqa: BLE001 - the first tick still closes whatever is over by time
+            log.warning("the support window start-up check failed: %s", type(exc).__name__)
+        next_read = _mono()  # now: a window that ended while the product was down
+        while True:
+            # SUPPORT-WINDOW-READCONN-2670: refusal rows the write lock kept out, and folded counts whose window is over (never raises)
+            if late_rows_waiting() or _OWN_REFUSALS.expired_waiting():
+                await run_in_threadpool(write_late_rows, db)
+            if worker_due() or _mono() >= next_read:
+                wait = SEEN_EVERY_S
+                try:
+                    await run_in_threadpool(tick, db, settings)
+                except Exception as exc:  # noqa: BLE001 - keep the loop alive
+                    log.warning("the support window closer failed: %s", type(exc).__name__)
+                    wait = RETRY_S
+                    await asyncio.sleep(RETRY_S)
+                next_read = _mono() + wait if wait == RETRY_S or _any_open() else float("inf")
+            elif next_read == float("inf") and _any_open():
+                next_read = _mono() + SEEN_EVERY_S  # a window was opened meanwhile
+            await asyncio.sleep(TICK_EVERY_S)
+    finally:
+        _CLOSER_RUNNING = False  # stopped (the shutdown cancels it): from here on a refusal waits for the lock itself
 
 
 # ---------------------------------------------------------------- what a person sees
@@ -789,13 +907,22 @@ def own_row(conn: sqlite3.Connection, principal: Principal) -> sqlite3.Row:
         from ..correlation_id import current
         from ..db import database_of, read_mode
 
-        refused = {"actor": principal, "action": "support.window.refused", "decision": "denied", "resource_type": "support_window", "resource_id": "*",
-                   "reason": "not_installer", "request_id": current()}
-        db = database_of(conn) if read_mode(conn) else None
-        # SUPPORT-WINDOW-READCONN-2670: a GET (the request's read connection) answers whatever the write lock is doing - its row is written
-        # aside at once or kept for the closer (`_write_or_keep`); a write request writes it on its own connection, committed with the refusal
-        if db is None or not _write_or_keep(db, refused):
-            audit(conn, **refused)
+        # SUPPORT-WINDOW-READCONN-2670: one row per user in REFUSAL_AUDIT_EVERY_S, the refusals between counted into the next (review F2).
+        # A GET (the request's read connection) answers whatever the write lock is doing - its row is written aside at once or kept for the
+        # closer (`_write_or_keep`); a write request writes it on its own connection, committed with the refusal
+        key = f"not_installer|{principal.user_id}"
+        who = {"actor": principal}
+        write, repeats = _OWN_REFUSALS.admit(key, who)
+        if write:
+            refused = {"actor": principal, "action": "support.window.refused", "decision": "denied", "resource_type": "support_window",
+                       "resource_id": "*", "reason": "not_installer", "request_id": current(), "details": {"repeats": repeats} if repeats else None}
+            db = database_of(conn) if read_mode(conn) else None
+            try:
+                if db is None or not _write_or_keep(db, refused):
+                    audit(conn, **refused)
+            except BaseException:
+                _OWN_REFUSALS.missed(key, repeats, who)  # not written (500): the next refusal writes a row and counts this one
+                raise
         raise SupportWindowError(403, "support_window_only", t("support.scope"))
     if remaining(row) <= 0:
         raise SupportWindowError(403, "support_window_closed", t("support.closed"))
@@ -826,10 +953,16 @@ def due(user_id: str, what: str, every_s: float) -> bool:
         return True
 
 
-def not_done(user_id: str, what: str) -> None:
-    """The `what` that `due` let through did not happen (its audit row was not written): the next one is due at once."""
+def is_due(user_id: str, what: str, every_s: float) -> bool:
+    """`due` without the mark: the caller marks it (`noted`) once what it does has happened - the view's pause starts with its audit row,
+    never before it (SUPPORT-WINDOW-READCONN-2670, review F8: two views at once then both write a row, never none)."""
     with _LOCK:
-        _NOTED.pop((user_id, what), None)
+        return _mono() - _NOTED.get((user_id, what), float("-inf")) >= every_s
+
+
+def noted(user_id: str, what: str) -> None:
+    with _LOCK:
+        _NOTED[(user_id, what)] = _mono()
 
 
 _BUILDING: set[str] = set()  # users whose diagnostics file is being made now
@@ -855,7 +988,7 @@ def diagnostics_end(user_id: str) -> None:
 
 def reset_for_tests() -> None:
     """Puts the module-level state back to what a freshly started process has (smplwise.test_reset)."""
-    global _OLD_REASONS_LOGGED
+    global _OLD_REASONS_LOGGED, _IN_FLIGHT, _CLOSER_RUNNING
     with _LOCK:
         _COUNTERS.clear()
         _REFUSED.clear()
@@ -863,6 +996,10 @@ def reset_for_tests() -> None:
         _BUILDING.clear()
         _LATE.clear()
         _OLD_REASONS_LOGGED = False
+    _IN_FLIGHT = 0
+    _CLOSER_RUNNING = False
+    _OWN_REFUSALS.clear()
 
 
-register_reset(__name__, ("_COUNTERS", "_REFUSED", "_NOTED", "_BUILDING", "_LATE", "_OLD_REASONS_LOGGED"), reset_for_tests)
+register_reset(__name__, ("_COUNTERS", "_REFUSED", "_NOTED", "_BUILDING", "_LATE", "_IN_FLIGHT", "_CLOSER_RUNNING", "_OWN_REFUSALS",
+                          "_OLD_REASONS_LOGGED"), reset_for_tests)

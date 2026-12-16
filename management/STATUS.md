@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-16T00:10:40.019782+00:00
+Generated: 2026-12-16T06:52:43.468109+00:00
 
-Tasks: 976 | Requirements: 1092 | Tests: 1109 | Screens: 32
+Tasks: 977 | Requirements: 1093 | Tests: 1110 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -11,15 +11,15 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 9
 - BLOCKED: 27
-- DONE: 542
-- IN_PROGRESS: 10
+- DONE: 544
+- IN_PROGRESS: 9
 - REVIEW: 388
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 35
-- V1: 881
+- V1: 882
 - V2: 29
 - V3: 3
 
@@ -1019,8 +1019,9 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [REPORTS-ACCESS-2660](tasks/REPORTS-ACCESS-2660.md) | V1 | REVIEW | A compact handover report card, and the recording certificates for building-report readers | RECORDING-CERT-2650, PROOF-FIX-2641 |
 | [REPORTS-SCOPE-2660](tasks/REPORTS-SCOPE-2660.md) | V1 | REVIEW | The recording lists follow the reader's camera scope | REPORTS-ACCESS-2660 |
 | [WALL-FOLLOWUPS-2660](tasks/WALL-FOLLOWUPS-2660.md) | V1 | REVIEW | Follow-ups of the wall work: silent cameras, alert tile, rotation hint, opaque banner, kiosk header | KIOSK-WALL-2641 |
-| [RELEASE-2660-ALL](tasks/RELEASE-2660-ALL.md) | V1 | IN_PROGRESS | RELEASE-2660-ALL - 2.66.0 (release/2650-all plus HARDEN, CLEAN-TEXT, TEXTS-FLAKES, REPORTS-ACCESS, REPORTS-SCOPE, WALL-FOLLOWUPS, GATE-REDS) | — |
+| [RELEASE-2660-ALL](tasks/RELEASE-2660-ALL.md) | V1 | DONE | RELEASE-2660-ALL - 2.66.0 (release/2650-all plus HARDEN, CLEAN-TEXT, TEXTS-FLAKES, REPORTS-ACCESS, REPORTS-SCOPE, WALL-FOLLOWUPS, GATE-REDS) | — |
 | [GATE-REDS-2660](tasks/GATE-REDS-2660.md) | V1 | REVIEW | Specs red on v2.64.1, the flaky tests of gate 2641r1, the gate's one-project header rule | — |
+| [RELEASE-2660-FIX](tasks/RELEASE-2660-FIX.md) | V1 | DONE | The fixes of the red full gate run2660r1: the total after "מתוך", the count-form recordings and baselines, two registry items | RELEASE-2660-ALL |
 | [SUPPORT-WINDOW-2670](tasks/SUPPORT-WINDOW-2670.md) | V1 | REVIEW | A support window for the installer: time-limited access that closes by itself | — |
 | [SHIFT-AUTO-2670](tasks/SHIFT-AUTO-2670.md) | V1 | REVIEW | The shift summary and the camera viewing report send themselves (off by default) | SHIFT-HANDOVER-2640, MONTHLY-REPORT-EMAIL-2650 |
 | [EVIDENCE-LINK-2680](tasks/EVIDENCE-LINK-2680.md) | V1 | REVIEW | Hand an investigation file over by a temporary, protected link (off by default) | — |

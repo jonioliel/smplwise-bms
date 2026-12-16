@@ -254,7 +254,9 @@ def test_the_installers_own_routes_answer_nobody_else(sx):
     for method, path in own:
         assert sx.remote().request(method, API + path).status_code == 401, (method, path)
     rows = sx.rows("SELECT actor_user_id, reason, request_id FROM audit_log WHERE action = 'support.window.refused' AND decision = 'denied'")
-    assert len(rows) == 2 * len(own) and {r["reason"] for r in rows} == {"not_installer"} and all(r["request_id"] for r in rows)
+    # one row per user (SUPPORT-WINDOW-READCONN-2670, review F2: the other refusals of the five minutes are counted into the next row)
+    assert len(rows) == 2 and {r["reason"] for r in rows} == {"not_installer"} and all(r["request_id"] for r in rows), rows
+    assert len({r["actor_user_id"] for r in rows}) == 2, rows
     assert sx.view()["open"]["id"] == opened["window"]["id"], "still open"
 
 def test_the_installer_cannot_extend_widen_or_make_anything_that_outlives_the_window(sx):
@@ -1017,9 +1019,19 @@ def _short_lock_wait(monkeypatch, seconds: float = 3.0) -> None:
     monkeypatch.setattr(db_mod, "BUSY_TIMEOUT_S", seconds)
 
 
+def _closer_on(monkeypatch) -> None:
+    """The support window's closer runs (main.py starts it; tests/conftest.py switches it off and the tests call its steps themselves):
+    only then is a refusal row kept for it on a busy lock (review F7)."""
+    monkeypatch.setattr(sw, "_CLOSER_RUNNING", True, raising=False)
+
+
 def _not_installer_rows(sx) -> list[dict]:
-    return sx.rows("SELECT actor_user_id, request_id, details_json FROM audit_log WHERE action = 'support.window.refused' AND reason = 'not_installer' "
-                   "ORDER BY rowid")
+    return sx.rows("SELECT at, actor_user_id, request_id, details_json FROM audit_log WHERE action = 'support.window.refused' "
+                   "AND reason = 'not_installer' ORDER BY rowid")
+
+
+def _details(row: dict) -> dict:
+    return json.loads(row["details_json"] or "{}")
 
 
 def _timed(client, url: str):
@@ -1028,10 +1040,25 @@ def _timed(client, url: str):
     return r, time.monotonic() - started
 
 
+def _row(request_id: str) -> dict:
+    """A refusal row as the gate and own_row hand it over (no actor: the row needs none to be written)."""
+    return {"actor": None, "action": "support.window.refused", "decision": "denied", "resource_type": "support_window", "resource_id": "*",
+            "reason": "not_installer", "request_id": request_id}
+
+
+def _wait_until(check, seconds: float = 10.0) -> None:
+    end = time.monotonic() + seconds
+    while not check():
+        assert time.monotonic() < end, "the condition never came"
+        time.sleep(0.02)
+
+
 def test_the_installers_own_reads_answer_while_the_write_lock_is_held_and_the_refusal_row_follows(sx, monkeypatch):
     """Somebody else's GET of the installer's own routes is refused at once while another connection holds the write lock (it was 500
-    `database_busy` after the lock wait: tests/test_get_routes_read_conn.py), and every refusal row is written once the lock is free."""
+    `database_busy` after the lock wait: tests/test_get_routes_read_conn.py), and the refusal rows are written once the lock is free -
+    one per user (the second route's refusal is folded into the next row, review F2), each at the moment of its refusal (review F6)."""
     _short_lock_wait(monkeypatch)
+    _closer_on(monkeypatch)
     sx.open()
     _created, maria = sx.ready("maria", "operator")
     assert maria.get(f"{API}/me").status_code == 200  # her first read's own writes (the user touch) before the lock is taken
@@ -1042,15 +1069,15 @@ def test_the_installers_own_reads_answer_while_the_write_lock_is_held_and_the_re
                 r, took = _timed(client, base + path)
                 assert r.status_code == 403 and r.json()["code"] == "support_window_only", (base, path, r.status_code, r.text[:160])
                 assert took < 2.0, (base, path, took)
-        assert sw.late_rows_waiting() == 4
+        assert sw.late_rows_waiting() == 2
         assert not _not_installer_rows(sx), "nothing is written while the lock is held"
     finally:
         held.release()
-    assert sw.write_late_rows(sx.db) == 4 and sw.late_rows_waiting() == 0
+    assert sw.write_late_rows(sx.db) == 2 and sw.late_rows_waiting() == 0
     rows = _not_installer_rows(sx)
-    assert len(rows) == 4 and all(r["request_id"] for r in rows), rows
+    assert len(rows) == 2 and all(r["request_id"] for r in rows), rows
     assert len({r["actor_user_id"] for r in rows}) == 2 and "dev-joni" in {r["actor_user_id"] for r in rows}, rows
-    assert all(json.loads(r["details_json"] or "{}").get("refused_at") for r in rows), "a late row carries the moment of the refusal"
+    assert all(_details(r).get("written_at") and r["at"] <= _details(r)["written_at"] for r in rows), "a late row: `at` = the refusal"
     assert sw.write_late_rows(sx.db) == 0, "each row once"
 
 
@@ -1058,7 +1085,7 @@ def test_without_a_held_lock_the_refusal_row_is_written_at_once(sx):
     sx.open()
     assert sx.admin.get("/api/v1/support-window/session").status_code == 403
     rows = _not_installer_rows(sx)
-    assert len(rows) == 1 and "refused_at" not in json.loads(rows[0]["details_json"] or "{}"), rows
+    assert len(rows) == 1 and "written_at" not in _details(rows[0]) and "refused_at" not in _details(rows[0]), rows
     assert sw.late_rows_waiting() == 0
 
 
@@ -1066,6 +1093,7 @@ def test_the_closer_writes_the_kept_refusal_rows(sx, monkeypatch):
     import asyncio
 
     _short_lock_wait(monkeypatch)
+    _closer_on(monkeypatch)
     sx.open()
     held = _Held(sx.db)
     try:
@@ -1089,10 +1117,12 @@ def test_the_closer_writes_the_kept_refusal_rows(sx, monkeypatch):
     with pytest.raises(Stop):
         asyncio.run(sw.worker_loop(sx.db, sx.settings))
     assert written == [1] and len(_not_installer_rows(sx)) == 1
+    assert not getattr(sw, "_CLOSER_RUNNING", False), "the loop that ended says so: nothing more is kept for it"
 
 
 def test_a_kept_row_stays_kept_while_the_lock_is_still_busy(sx, monkeypatch):
     _short_lock_wait(monkeypatch, 1.0)
+    _closer_on(monkeypatch)
     sx.open()
     held = _Held(sx.db)
     try:
@@ -1103,24 +1133,33 @@ def test_a_kept_row_stays_kept_while_the_lock_is_still_busy(sx, monkeypatch):
     assert sw.write_late_rows(sx.db) == 1 and len(_not_installer_rows(sx)) == 1
 
 
-def test_past_the_cap_a_refusal_waits_for_the_lock_itself_and_no_row_is_dropped(sx, monkeypatch):
+def test_past_the_cap_a_refusal_waits_for_the_lock_itself_and_the_next_one_counts_it(sx, monkeypatch):
+    """Past LATE_ROWS_MAX a refusal waits for the lock as before (500 when it stays busy); its user's next refusal writes a row at once
+    and counts the one that was not written (it is not folded away by the five-minute throttle)."""
     _short_lock_wait(monkeypatch, 1.0)
+    _closer_on(monkeypatch)
     monkeypatch.setattr(sw, "LATE_ROWS_MAX", 1)
     sx.open()
+    _created, maria = sx.ready("maria", "operator")
+    assert maria.get(f"{API}/me").status_code == 200
     held = _Held(sx.db)
     try:
         assert sx.admin.get("/api/v1/support-window/session").status_code == 403
-        r = sx.admin.get("/api/v1/support-window/session")
+        r = maria.get(f"{API}/support-window/session")
         assert r.status_code == 500 and r.json()["code"] == "database_busy" and r.json()["retryable"] is True, r.text[:200]
     finally:
         held.release()
-    assert sx.admin.get("/api/v1/support-window/session").status_code == 403
-    assert sw.write_late_rows(sx.db) == 1 and len(_not_installer_rows(sx)) == 2, "the kept one and the one written at once"
+    assert maria.get(f"{API}/support-window/session").status_code == 403
+    assert sw.write_late_rows(sx.db) == 1
+    rows = _not_installer_rows(sx)
+    assert len(rows) == 2, rows
+    assert [_details(r).get("repeats") for r in rows if r["actor_user_id"] != "dev-joni"] == [1], rows
 
 
 def test_the_gates_refusal_row_is_kept_too_while_the_write_lock_is_held(sx, monkeypatch):
     """A support user outside the window's scope: refused at once under a held lock, and the row - given up before - follows."""
     _short_lock_wait(monkeypatch)
+    _closer_on(monkeypatch)
     _opened, c = sx.installer()
     uid = sx.uid()
     assert c.get(f"{API}/support-window/session").status_code == 200  # the first read's own writes (the user touch) before the lock
@@ -1152,3 +1191,207 @@ def test_a_technical_view_whose_row_could_not_be_written_starts_no_pause(sx, mon
     assert c.get(f"{API}/support-window/technical").status_code == 200
     viewed = sx.rows("SELECT id FROM audit_log WHERE action = 'support.technical.viewed' AND actor_user_id = ?", (uid,))
     assert len(viewed) == 1, "the view that was handed out has its row"
+
+
+# ---------------------------------------------------------------- 12. the security review of 16.12 (SUPPORT-WINDOW-READCONN-2670, round 2)
+
+def test_f1_a_kept_row_leaves_a_log_line_with_ids_only(sx, monkeypatch, caplog):
+    """F1: a kept row lives in memory until the closer writes it; the application log holds one line for it at once (ids only), the
+    evidence that is left if the process dies before the closer comes."""
+    _short_lock_wait(monkeypatch)
+    _closer_on(monkeypatch)
+    sx.open()
+    _created, maria = sx.ready("maria", "operator")
+    assert maria.get(f"{API}/me").status_code == 200
+    held = _Held(sx.db)
+    try:
+        with caplog.at_level("WARNING", logger="smplwise.support_windows"):
+            r = maria.get(f"{API}/support-window/session")
+        assert r.status_code == 403
+    finally:
+        held.release()
+    uid = maria.get(f"{API}/me").json()["user"]["id"]
+    lines = [rec.getMessage() for rec in caplog.records if rec.name == "smplwise.support_windows" and rec.levelname == "WARNING"]
+    assert len(lines) == 1, lines
+    line = lines[0]
+    for part in ("support.window.refused", "not_installer", uid, "refused_at="):
+        assert part in line, (part, line)
+    assert "request_id=" in line and "request_id=None" not in line, line
+    assert "maria" not in line.lower(), "ids only: no user name, no display name"
+
+
+def test_f2_the_not_installer_row_is_written_once_per_user_in_five_minutes_and_the_next_counts_the_rest(sx):
+    """F2: any signed-in user could write one row per request (the two GET routes need no permission): now one row per user and reason
+    per REFUSAL_AUDIT_EVERY_S, as the gate's own refusal; the refusals in between are counted into the next row (`repeats`)."""
+    sx.open()
+    _created, maria = sx.ready("maria", "operator")
+    for _ in range(4):
+        assert maria.get(f"{API}/support-window/session").status_code == 403
+    assert maria.post(f"{API}/support-window/finish").status_code == 403
+    rows = _not_installer_rows(sx)
+    assert len(rows) == 1 and not _details(rows[0]).get("repeats"), rows
+    sx.clock.passes(sw.REFUSAL_AUDIT_EVERY_S + 1)
+    assert maria.get(f"{API}/support-window/technical").status_code == 403
+    rows = _not_installer_rows(sx)
+    assert len(rows) == 2 and _details(rows[1]).get("repeats") == 4, rows
+
+
+def test_f2_the_count_of_a_user_who_stopped_is_written_by_the_closer(sx):
+    sx.open()
+    _created, maria = sx.ready("maria", "operator")
+    for _ in range(3):
+        assert maria.get(f"{API}/support-window/session").status_code == 403
+    assert len(_not_installer_rows(sx)) == 1
+    sx.clock.passes(sw.REFUSAL_AUDIT_EVERY_S + 1)
+    assert sw.write_late_rows(sx.db) == 1, "the folded count, written when its five minutes are over"
+    rows = _not_installer_rows(sx)
+    assert len(rows) == 2 and _details(rows[1]).get("repeats") == 2 and _details(rows[1]).get("summary") == "window_end", rows
+    assert rows[1]["actor_user_id"] == rows[0]["actor_user_id"]
+
+
+def test_f3_one_bad_row_does_not_cost_the_others_and_a_full_disk_keeps_them(sx, monkeypatch, caplog):
+    from smplwise import audit as audit_mod
+
+    _short_lock_wait(monkeypatch, 1.0)
+    _closer_on(monkeypatch)
+    held = _Held(sx.db)
+    try:
+        for rid in ("r1", "bad", "r3"):
+            assert sw._write_or_keep(sx.db, _row(rid)) is True
+    finally:
+        held.release()
+    real = audit_mod.audit
+
+    def broken(conn, **kw):
+        if kw.get("request_id") == "bad":
+            raise ValueError("this one row cannot be written")
+        return real(conn, **kw)
+
+    monkeypatch.setattr(audit_mod, "audit", broken)
+    with caplog.at_level("WARNING", logger="smplwise.support_windows"):
+        assert sw.write_late_rows(sx.db) == 2
+    assert [r["request_id"] for r in _not_installer_rows(sx)] == ["r1", "r3"]
+    assert sw.late_rows_waiting() == 0
+    assert any("request_id=bad" in rec.getMessage() and "given up" in rec.getMessage() for rec in caplog.records), \
+        "the row given up is named by its ids"
+
+    def full(conn, **kw):
+        raise sqlite3.OperationalError("database or disk is full")
+
+    held = _Held(sx.db)
+    try:
+        for rid in ("f1", "f2"):
+            assert sw._write_or_keep(sx.db, _row(rid)) is True
+    finally:
+        held.release()
+    monkeypatch.setattr(audit_mod, "audit", full)
+    assert sw.write_late_rows(sx.db) == 0
+    assert sw.late_rows_waiting() == 2, "a full disk is not the rows' fault: they stay for the next try"
+    monkeypatch.setattr(audit_mod, "audit", real)
+    assert sw.write_late_rows(sx.db) == 2
+
+
+def test_f4_shutdown_waits_for_the_closers_write_and_names_every_row_left(sx, monkeypatch, caplog):
+    """F4: the closer's write runs in a thread the shutdown does not stop; the shutdown's own write waits for it, and every row still not
+    written when it ends is named in the log (ids only)."""
+    _short_lock_wait(monkeypatch, 1.0)
+    _closer_on(monkeypatch)
+    held = _Held(sx.db)
+    try:
+        assert sw._write_or_keep(sx.db, _row("left-behind")) is True
+        closer = threading.Thread(target=sw.write_late_rows, args=(sx.db,), daemon=True)
+        closer.start()
+        _wait_until(lambda: sw.late_rows_waiting() == 0)  # the closer took the row and waits for the lock
+        shutdown = getattr(sw, "write_late_rows_at_shutdown", sw.write_late_rows)
+        with caplog.at_level("WARNING", logger="smplwise.support_windows"):
+            shutdown(sx.db)
+        closer.join(10)
+        lines = [rec.getMessage() for rec in caplog.records if "request_id=left-behind" in rec.getMessage() and "shutdown" in rec.getMessage()]
+        assert len(lines) == 1 and "shutdown" in lines[0], [rec.getMessage() for rec in caplog.records]
+    finally:
+        held.release()
+
+
+def test_f5_the_cap_counts_the_rows_on_their_way(sx, monkeypatch):
+    _short_lock_wait(monkeypatch, 2.0)
+    _closer_on(monkeypatch)
+    monkeypatch.setattr(sw, "LATE_ROWS_MAX", 2)
+    held = _Held(sx.db)
+    try:
+        assert sw._write_or_keep(sx.db, _row("a")) is True and sw._write_or_keep(sx.db, _row("b")) is True
+        closer = threading.Thread(target=sw.write_late_rows, args=(sx.db,), daemon=True)
+        closer.start()
+        _wait_until(lambda: sw.late_rows_waiting() == 0)  # both on their way, waiting for the lock
+        assert sw._write_or_keep(sx.db, _row("c")) is False, "two rows are on their way: the cap is reached"
+        closer.join(10)
+    finally:
+        held.release()
+    assert sw.write_late_rows(sx.db) == 2
+
+
+def test_f6_a_late_row_carries_the_moment_of_the_refusal_and_the_managers_summary_counts_it(sx, monkeypatch):
+    """F6: `at` is the moment of the refusal (MASTER_SPEC section 11), the write time is in details (`written_at`); the manager's summary
+    counts the installer's refusals by `at`, so a row written after the window's end plus 15 minutes is still counted."""
+    import datetime as _dt
+
+    from smplwise import audit as audit_mod
+    from smplwise.db import now_iso
+
+    _short_lock_wait(monkeypatch)
+    _closer_on(monkeypatch)
+    opened, c = sx.installer()
+    assert c.get(f"{API}/support-window/session").status_code == 200
+    held = _Held(sx.db)
+    try:
+        before = now_iso()
+        assert c.get(f"{API}/cameras").status_code == 403
+        after = now_iso()
+    finally:
+        held.release()
+    assert sx.end(opened["window"]["id"]).status_code == 200
+    late = (_dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(hours=2)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    monkeypatch.setattr(audit_mod, "now_iso", lambda: late)  # the row reaches the database two hours later
+    assert sw.write_late_rows(sx.db) == 1
+    row = sx.rows("SELECT at, details_json FROM audit_log WHERE action = 'support.window.refused' AND reason = 'scope'")[0]
+    assert before <= row["at"] <= after, (before, row["at"], after)
+    assert _details(row).get("written_at"), row
+    assert sx.view()["recent"][0]["summary"]["refused"] == 1
+
+
+def test_f7_with_the_closer_switched_off_a_refusal_waits_for_the_lock_as_before(sx, monkeypatch):
+    """F7: with SW_SUPPORT_WINDOW_WORKER=0 nobody would write a kept row before the shutdown: nothing is kept then."""
+    _short_lock_wait(monkeypatch, 1.0)
+    monkeypatch.setattr(sw, "_CLOSER_RUNNING", False, raising=False)
+    sx.open()
+    held = _Held(sx.db)
+    try:
+        r = sx.admin.get("/api/v1/support-window/session")
+        assert r.status_code == 500 and r.json()["code"] == "database_busy", (r.status_code, r.text[:160])
+        assert sw.late_rows_waiting() == 0
+    finally:
+        held.release()
+    assert sx.admin.get("/api/v1/support-window/session").status_code == 403
+    assert len(_not_installer_rows(sx)) == 1, "the refusal that failed is not folded away: the next one writes its row"
+
+
+def test_f8_the_view_pause_starts_only_once_its_row_is_written(sx, monkeypatch):
+    """F8: the pause was marked before the row was written, so a second view at the same moment skipped its row and was handed out
+    while the first one's row was still waiting; now the mark follows the row (two views at once write two rows - never none)."""
+    from smplwise.routers import support_window as router
+
+    _opened, c = sx.installer()
+    uid = sx.uid()
+    marked_while_writing: list[bool] = []
+    real = router.audit
+
+    def watching(conn, **kw):
+        if kw.get("action") == "support.technical.viewed":
+            marked_while_writing.append((uid, "view") in sw._NOTED)
+        return real(conn, **kw)
+
+    monkeypatch.setattr(router, "audit", watching)
+    assert c.get(f"{API}/support-window/technical").status_code == 200
+    assert marked_while_writing == [False], marked_while_writing
+    assert (uid, "view") in sw._NOTED, "marked once the row is written"
+    assert c.get(f"{API}/support-window/technical").status_code == 200
+    assert marked_while_writing == [False], "the second view within ten minutes writes no row"

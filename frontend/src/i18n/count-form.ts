@@ -113,6 +113,9 @@ const HE_WORD = /^([ \u00a0])([\u05d0-\u05ea]+)(?![\u05d0-\u05ea\u05f3\u05f4'"\u
 const HE_PREFIX = /(^|[\s("\u201c\u00b7])([ובלמכהש]{1,3})[\u05be-]$/;
 /** What may stand before a number that becomes a word: a start, a space, an opening sign. A "/", a range or a sign keeps its digit. */
 const FREE = /(?:^|[\s(["\u201c\u00b7:])$/;
+/** RELEASE-2660-FIX: the number after "מתוך" is a total, not a count of the words after it - "{a} מתוך {n} מצלמות מחוברות" with 1 reads
+ * "1 מתוך 1 מצלמות מחוברות", never "1 מתוך מצלמה אחת מחוברת". Its digit and the words after it stay as written. */
+const TOTAL = /(?:^|[\s(\u00b7])ו?מתוך\s$/;
 
 /** The words after a counted noun that agree with it ("מנותקות", "לא נשלחו", "שנבחרו", "הפתוחים"), in the singular. `g`: the noun's gender, null
  * without a noun (then the first word that tells it decides). `verbs`: false when the noun stands after ב / ל / מ - the verb then has
@@ -214,7 +217,7 @@ const EN_OF = /^ (?:of|in|on) the [a-z]+(?: [a-z]+)?(?= (?:are|were|have|aren't|
 const EN_THROUGH = new Set(['still', 'also', 'already', 'now', 'that', 'which', 'just']);
 
 function enForm(L: Lexicon, before: string, rest: string): Form | null {
-  if (/[\d.\u2013-]$/.test(before)) return null; // a range, a decimal
+  if (/[\d.\u2013/-]$/.test(before)) return null; // a range, a decimal, a fraction ("{a}/{n} cameras": RELEASE-2660-FIX, as in Hebrew)
   // no noun, the verb follows the number: "{n} are off", "{n} need a look", "{n} of them are waiting"
   const bare = /^((?: of (?:them|these))? )([a-z']+)(?![A-Za-z=])/.exec(rest);
   const said = bare && L.enVerb.get(bare[2]);
@@ -292,7 +295,7 @@ export function fillCounted(text: string, vars: Readonly<Record<string, unknown>
       out += m[0];
       continue;
     }
-    const n = isName(L, out) ? 0 : small(vars[k]);
+    const n = isName(L, out) || TOTAL.test(out) ? 0 : small(vars[k]);
     const rest = n ? text.slice(at) : '';
     const form = n ? (heForm(L, out, rest, n) ?? (n === 1 ? enForm(L, out, rest) : null)) : null;
     if (form) {

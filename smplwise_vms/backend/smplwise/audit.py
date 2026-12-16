@@ -24,9 +24,11 @@ def _write_audit(
     request_id: str | None = None,
     details: dict[str, Any] | None = None,
     under: Any | None = None,
+    at: str | None = None,
 ) -> int | None:
     """Append one audit row and return its id. Never include secrets or source URLs in `details`. `under` (an rbac.Decision) records the
-    binding, role and scope the action was authorised under (T055; ids only)."""
+    binding, role and scope the action was authorised under (T055; ids only). `at`: the moment of the action when the row is written
+    later than it (SUPPORT-WINDOW-READCONN-2670: a refusal row a busy write lock kept out); None = now, as every other caller."""
     if isinstance(resource_id, str) and len(resource_id) > RESOURCE_ID_MAX:
         resource_id = resource_id[:RESOURCE_ID_MAX]  # a key straight from a URL path is never stored whole (CR-016 review L4)
     if getattr(actor, "source", None) in ("remote", "local"):  # CR-008: whatever a remote (SmplWise Arx) session does says so (USR2: local identities too)
@@ -36,7 +38,7 @@ def _write_audit(
         if getattr(actor, "via", "") == "bearer":  # CR-008 P2: an HA bearer token rather than an Arx session cookie
             details["via"] = "bearer"
     base = (
-        now_iso(),
+        at or now_iso(),
         getattr(actor, "user_id", None),
         getattr(actor, "username", None),
         action,
@@ -99,6 +101,7 @@ def audit(
     request_id: str | None = None,
     details: dict[str, Any] | None = None,
     under: Any | None = None,
+    at: str | None = None,
 ) -> int | None:
     """Append one audit row and return its id (CR-AUDIT-INDEX: the caller that updates its own row in place needs no lookup). A read-mode request (deferred, query-only) records it through a short side
     transaction so a refusal is still kept without the request taking the write lock."""
@@ -106,6 +109,6 @@ def audit(
         db = database_of(conn)
         if db is not None:
             with db.write_aside() as w:
-                return _write_audit(w, actor=actor, action=action, decision=decision, resource_type=resource_type, resource_id=resource_id, reason=reason, request_id=request_id, details=details, under=under)
-    return _write_audit(conn, actor=actor, action=action, decision=decision, resource_type=resource_type, resource_id=resource_id, reason=reason, request_id=request_id, details=details, under=under)
+                return _write_audit(w, actor=actor, action=action, decision=decision, resource_type=resource_type, resource_id=resource_id, reason=reason, request_id=request_id, details=details, under=under, at=at)
+    return _write_audit(conn, actor=actor, action=action, decision=decision, resource_type=resource_type, resource_id=resource_id, reason=reason, request_id=request_id, details=details, under=under, at=at)
 

@@ -152,15 +152,48 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
    * (`screenAndIndicators`) and put the defaults back (`homeScreenDefaults`). The new defaults have their own specs
    * (evidence-home-295, evidence-area-row, the area pop-up specs). */
   async function screenAndIndicators(request: APIRequestContext) {
-    const r = await request.patch('/api/v1/settings', { data: { 'home.screen': { desktop_area: 'screen', row_actions: 'indicators' } } });
+    // DEVICES-LIVE-REDS-2670: AREAPOPUP-297 (f665570fe, 27.10) gave the phone its own choice, home.screen.phone_area (default "sheet": a press
+    // on an area opens the bottom sheet); "full" is the phone's form of the area's own screen
+    const r = await request.patch('/api/v1/settings', { data: { 'home.screen': { desktop_area: 'screen', phone_area: 'full', row_actions: 'indicators' } } });
     expect(r.status(), 'home.screen PATCH (the dev default identity holds system.configure)').toBe(200);
   }
   async function homeScreenDefaults(request: APIRequestContext) {
-    await request.patch('/api/v1/settings', { data: { 'home.screen': { desktop_area: 'drawer', row_actions: 'quick' } } }).catch(() => {});
+    // (home.screen is a partial update on the server: every key a test may change is put back)
+    await request.patch('/api/v1/settings', { data: { 'home.screen': { desktop_area: 'drawer', phone_area: 'sheet', row_actions: 'quick', building_off_tablet: 'hide' } } }).catch(() => {});
+  }
+  /** DEVICES-LIVE-REDS-2670: HOME-295 (8a10ea0a9, 26.10, owner answer 8) drops the building-wide off buttons on a landscape tablet by default
+   * (home.screen.building_off_tablet = hide; the action stays in the floor menus). A test that drives those buttons on the 1024x768 tablet
+   * keeps them (`keep`); the afterEach puts the default back. */
+  async function keepBuildingOffOnTablet(request: APIRequestContext) {
+    const r = await request.patch('/api/v1/settings', { data: { 'home.screen': { building_off_tablet: 'keep' } } });
+    expect(r.status()).toBe(200);
+  }
+  /** DEVICES-LIVE-REDS-2670: NOSCROLL-1366-2437 (7498521e8, 12.11, owner rule: a control screen never scrolls) - from 1024x560 the area
+   * screen's cards region keeps the window's height and pages its cards (`sw-pager[data-area-pager]`); a card of a later page is hidden
+   * (`data-band-off`). Turns the pages until `el` is shown (on a window where everything fits there is no pager and nothing to turn). */
+  async function showOnAreaPage(page: Page, el: Locator) {
+    await expect(el).toBeAttached({ timeout: 30000 });
+    const pager = page.locator('devices-area sw-pager[data-area-pager]');
+    await expect.poll(async () => (await el.isVisible()) || (await pager.isVisible()), { timeout: 30000 }).toBe(true);
+    await page.waitForTimeout(300); // the region is measured a frame after the cards are drawn
+    if (!(await el.isVisible())) {
+      // from the first page forward (the pages are measured again when a card grows, so the one holding `el` may lie behind); each turn
+      // waits for the pager's "n / m" to move and for the page's cards to be shown (a frame after the pager moves)
+      const at = pager.locator('[data-pager-at]');
+      const turn = async (button: string) => {
+        const before = (await at.textContent()) ?? '';
+        await pager.locator(button).click();
+        await expect(at).not.toHaveText(before);
+        await page.waitForTimeout(300);
+      };
+      for (let i = 0; i < 8 && (await pager.locator('[data-pager-prev]:not([disabled])').count()); i++) await turn('[data-pager-prev]');
+      for (let i = 0; i < 8 && !(await el.isVisible()) && (await pager.locator('[data-pager-next]:not([disabled])').count()); i++) await turn('[data-pager-next]');
+    }
+    await expect(el).toBeVisible();
   }
 
-  /** The area screen's switcher (devices-area-nav.ts): the area crumb's list on a wide screen, chips on a phone - both carry
-   * `data-nav-option`. Opens the list when it is closed; `close` puts it away again. */
+  /** The area screen's switcher (devices-area-nav.ts): the area picker's list on every width (home polish 68552173e, 10.10: the phone's
+   * chip row of areas became the same picker) - `data-nav-option`. Opens the list when it is closed; `close` puts it away again. */
   async function areaOption(page: Page, id: string) {
     const nav = page.locator('devices-area devices-area-nav');
     const opt = nav.locator(`[data-nav-option="${id}"]`);
@@ -199,7 +232,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     return ((await r.json()) as { id: string }).id;
   }
 
-  test('the building tree: floors in level order, area tiles with counts, building KPIs and the unassigned bucket', async ({ page, request }) => {
+  test('the building tree: floors in level order, area tiles with counts, building KPIs and the unassigned bucket', async ({ page, request }, testInfo) => {
     await seed(request);
     await screenAndIndicators(request); // the tile's press opens the area's own screen (home.screen.desktop_area = screen)
     const tree = await (await request.get('/api/v1/devices/tree')).json();
@@ -239,7 +272,25 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     await expect(screen.locator('sw-kpi[data-kpi="תריסים פתוחים"]')).toHaveAttribute('data-value', `${b.covers_open}/${b.covers}`);
     // home redesign: the alarm is a read-only status of the home screen, no longer a tile - POLISH-295: in the thin header bar by default
     // (home.info_style = bar), a card of the band when the installation chose the large cards
-    await expect(screen.locator('home-ambient-bar [data-ambient="alarm"], home-widgets [data-home-widget="alarm"]').first()).toBeVisible();
+    const alarm = screen.locator('home-ambient-bar [data-ambient="alarm"], home-widgets [data-home-widget="alarm"]').first();
+    if (testInfo.project.name === 'mobile') {
+      // DEVICES-LIVE-REDS-2670: on the phone the strip is one short line - since POLISH-295 (c3f56b000, 25.10) it drops a quiet alarm and,
+      // since HOMEEDIT-POLISH-2331 (99224a72d, 01.11), keeps only a triggered one (a filled danger chip); the floor card carries the state
+      await expect(alarm).toBeAttached();
+      await expect(alarm.locator('[data-home-alarm-state]')).toHaveText('דרוכה (חוץ)');
+      await expect(alarm).toBeHidden();
+      await expect(screen.locator('[data-floor="cr007_ground"]')).toContainText('דרוכה (חוץ)');
+      await setState(request, 'alarm_control_panel.cr007_house', 'triggered', { friendly_name: 'אזעקה' });
+      await page.reload(); // (a goto of the same address is only a hash change)
+      await expect(alarm).toHaveAttribute('data-tone', 'err', { timeout: 30000 });
+      await expect(alarm).toBeVisible();
+      await setState(request, 'alarm_control_panel.cr007_house', 'armed_away', { friendly_name: 'אזעקה' });
+      await page.reload();
+      await expect(lobby).toBeVisible({ timeout: 30000 });
+      await expect(alarm).toBeHidden({ timeout: 30000 });
+    } else {
+      await expect(alarm).toBeVisible();
+    }
     // nothing on this screen controls one device; the only buttons are the bulk actions (slice 3: the header buttons
     // and the "⋯" triggers, each of which opens the confirmation dialog - the admin holds devices.control_bulk)
     await expect(screen.locator('input, sw-toggle')).toHaveCount(0);
@@ -309,10 +360,14 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     const temp = screen.locator('[data-main-sensor="sensor.cr007_temp"]');
     await expect(temp).toContainText('23.5');
     await expect(temp.locator('sw-toggle, sw-button, input')).toHaveCount(0);
-    // chips of the same floor, the current one selected; the empty storage area is one of them
+    // the areas of the same floor, the current one checked; the empty storage area is one of them. DEVICES-LIVE-REDS-2670: since home
+    // polish 68552173e (10.10) the phone has the same area picker as every other width (its list's options are menuitemradio with
+    // aria-checked) - the phone's chip row with `selected` is gone
     const lobby = await areaOption(page, 'cr007_lobby');
-    const phone = testInfo.project.name === 'mobile';
-    await expect(lobby.opt).toHaveAttribute(phone ? 'selected' : 'aria-checked', phone ? '' : 'true');
+    await expect(lobby.opt).toHaveAttribute('role', 'menuitemradio');
+    await expect(lobby.opt).toHaveAttribute('aria-checked', 'true');
+    await expect(screen.locator('[data-nav-option="cr007_storage"]')).toHaveAttribute('aria-checked', 'false');
+    if (testInfo.project.name === 'mobile') await expect(screen.locator('devices-area-nav [data-nav-option]').first()).toBeVisible();
     await expect(screen.locator('[data-nav-option="cr007_storage"]')).toHaveCount(1);
     await expect(screen.locator('[data-nav-option="cr007_office"]')).toHaveCount(0); // another floor
     // the breadcrumb is a set of controls (owner 2026-09-30): home, the floor, the area
@@ -616,18 +671,29 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
   test('the phone bottom nav reaches the devices area directly, and the tree then the area screen fit the phone', async ({ page, request }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'nav.bottom only renders below the 768px breakpoint; other projects are wider');
     await seed(request);
+    await screenAndIndicators(request); // the phone's press on an area enters its screen (home.screen.phone_area = full)
     await open(page, '/live', 'a');
     const bottom = page.locator(BOTTOM);
     await expect(bottom).toBeVisible({ timeout: 30000 });
     const link = bottom.locator(`a[href="${HREF}"]`);
     await expect(link).toBeVisible();
     await expect(link).toContainText('ראשי'); // CR-013: the device overview is "ראשי", the bar's first tab
-    // five tabs (ראשי, אבטחה, מפה, מולטימדיה, WisKey) and the user avatar share the bar: no item may be pushed out of the viewport
-    await expect(bottom.locator(':scope > a, :scope > button')).toHaveCount(6);
+    // DEVICES-LIVE-REDS-2670: six tabs (ראשי, אבטחה, מפה, מולטימדיה, WisKey and - since CR-023, 3199b4c9e 04.10 - תשתיות for a holder of
+    // energy.view who may manage meters, as this admin) and the user avatar share the bar; 7d9cd1581 (04.10) made seven items fit
+    // (nav.bottom.crowded). No item may be pushed out of the viewport, overlap its neighbour, or make the bar scroll.
+    const items = bottom.locator(':scope > a, :scope > button');
+    expect(await bottom.locator(':scope > a').evaluateAll((els) => els.map((e) => e.getAttribute('data-nav')))).toEqual(['devices', 'security', 'explore', 'multimedia', 'wiskey', 'infra']);
+    await expect(items).toHaveCount(7);
+    await expect(bottom).toHaveClass(/\bcrowded\b/);
     await expect(bottom.locator(':scope > :last-child')).toHaveAttribute('data-nav-me', '');
-    const box = await link.boundingBox();
     const vw = page.viewportSize()!.width;
-    expect(box && box.x >= 0 && box.x + box.width <= vw + 1).toBe(true);
+    const boxes = await items.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, w: r.width, h: r.height }; }));
+    for (const b of boxes) expect(b.x >= -1 && b.x + b.w <= vw + 1 && b.w > 0 && b.h > 0).toBe(true);
+    const byX = [...boxes].sort((p, q) => p.x - q.x);
+    for (let i = 1; i < byX.length; i++) expect(byX[i].x).toBeGreaterThanOrEqual(byX[i - 1].x + byX[i - 1].w - 1);
+    expect(await bottom.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+    // every label is whole: at most its two lines, nothing cut off sideways
+    expect(await bottom.locator(':scope > a .lbl').evaluateAll((els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1))).toBe(true);
     await link.click();
     await expect.poll(() => page.evaluate(() => location.hash)).toBe(HREF);
     const lobby = page.locator('devices-building a.tile[data-area="cr007_lobby"]');
@@ -1080,8 +1146,16 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
       });
       // home redesign: with the quick-actions card on, the building buttons live in that card; switched off they are in the toolbar row
       await request.patch('/api/v1/settings', { data: { 'home.widgets': { quick: { on: false } } } });
-      await open(page, '/devices/building');
       const adminScr = page.locator('devices-building');
+      await open(page, '/devices/building');
+      if (testInfo.project.name === 'tablet') {
+        // HOME-295 (owner answer 8): on the landscape tablet the building-wide buttons are dropped by default; the floor menus keep the action
+        await expect(adminScr.locator('.floors devices-bulk-menu[data-bulk-floor="cr007_annex"]')).toBeVisible({ timeout: 30000 });
+        await expect(adminScr.locator('[data-bulk-building]')).toHaveCount(0);
+        await keepBuildingOffOnTablet(request);
+        await page.reload(); // (a goto of the same address is only a hash change: the screen would keep the options it read)
+        await page.waitForSelector('sw-app');
+      }
       await expect(adminScr.locator('[data-bulk-building] sw-button[data-bulk-kind="lights_off"]')).toBeVisible({ timeout: 30000 });
       await expect(adminScr.locator('[data-bulk-building] sw-button[data-bulk-kind="all_off"]')).toBeVisible();
       await expect(adminScr.locator('.floors devices-bulk-menu[data-bulk-floor="cr007_annex"]')).toBeVisible(); // (the tiles view also has the tree's own floor menu)
@@ -1333,7 +1407,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     await seed(request);
     await open(page, '/devices/areas/cr007_lobby', 'a');
     const card = page.locator('devices-area sw-card[data-card="sensors"]');
-    await expect(card).toBeVisible({ timeout: 30000 });
+    await showOnAreaPage(page, card); // DEVICES-LIVE-REDS-2670: on the 1024x768 tablet the lobby's cards take two pages (NOSCROLL-1366-2437)
     // owner 2026-09-30 (area redesign): the main strip (temperature first) on top, the rest behind "עוד N חיישנים"
     if ((await card.getAttribute('collapsed')) !== null) await card.locator('button.fold').click(); // a phone starts the sensors section folded
     await expect(card.locator('[data-main-sensor="sensor.cr007_temp"]')).toContainText('23.5');
@@ -1348,7 +1422,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     const power = card.locator('[data-sensor-group="power"] .tile[data-entity="sensor.cr007_power"]');
     await expect(power).toContainText('120 W');
     const moist = card.locator('[data-sensor-group="moisture"] .tile[data-entity="binary_sensor.cr007_moist"]');
-    await expect(moist).toBeVisible();
+    await showOnAreaPage(page, moist); // (the opened card is taller: on the tablet the region is paged again, NOSCROLL-1366-2437)
   });
 
   // ------------------------------------------------ CR-007 slice 6a: הגדרות › חשמל והתקנים and the two styles
@@ -1403,6 +1477,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
     await seed(request);
     // home redesign: the building buttons are asserted in the toolbar row, so the quick-actions card (which carries them) is off here
     await request.patch('/api/v1/settings', { data: { 'home.widgets': { quick: { on: false } } } });
+    await keepBuildingOffOnTablet(request); // DEVICES-LIVE-REDS-2670: and the landscape tablet keeps them (HOME-295 drops them there by default)
     await devicesSettings(request, DEVICES_DEFAULTS);
     const project = testInfo.project.name;
     const posted: string[] = [];
@@ -1611,7 +1686,13 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
       await expect(area.locator('[data-security-strip]')).toHaveCount(1);
       await expect(area.locator('sw-card[data-card="security"]')).toHaveCount(0);
       await expect(area).toHaveAttribute('data-devices-density', 'compact');
-      expect(await area.locator('sw-card[data-card="lighting"]').evaluate((e) => parseFloat(getComputedStyle(e).paddingTop))).toBe(10);
+      // DEVICES-LIVE-REDS-2670: compact is 10 px; where the cards would still overflow the window (the 1024x768 tablet), the fit steps of
+      // FIXTURE-SPECS-2405 (d14cd9c32, 06.11; data-fit 1 / 2) take the air inside the cards further - tighter than compact, never looser
+      await p.waitForTimeout(500); // the fit steps are measured a frame at a time
+      const fit = await area.getAttribute('data-fit');
+      const compactPad = await area.locator('sw-card[data-card="lighting"]').evaluate((e) => parseFloat(getComputedStyle(e).paddingTop));
+      if (fit === '1' || fit === '2') expect(compactPad).toBeLessThan(10);
+      else expect(compactPad).toBe(10);
     } finally {
       await ctx.close().catch(() => {});
       await devicesSettings(request, DEVICES_DEFAULTS);
@@ -1979,7 +2060,8 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
       expect((await request.put('/api/v1/devices/layouts/area/cr007_lobby', { data: { variant: 'desktop', revision: 0, layout } })).status()).toBe(200);
       await open(page, '/devices/areas/cr007_lobby', 'a');
       const a = page.locator('devices-area');
-      await expect(a.locator('.lay-item[data-lay-key="card:lighting"]')).toBeVisible({ timeout: 30000 });
+      // DEVICES-LIVE-REDS-2670: the stored layout pages like the automatic one (NOSCROLL-1366-2437) - on the tablet lighting is on page 2
+      await showOnAreaPage(page, a.locator('.lay-item[data-lay-key="card:lighting"]'));
       if (mobile) {
         // a viewer's phone: derived automatically - four columns, every card full width, in the desktop reading order
         const grid = a.locator('.lay-grid[data-lay-cols="4"]');
@@ -2285,7 +2367,7 @@ test.describe('Electricity and devices (CR-007 slice 1 read-only, slice 2 single
   test('owner 2026-09-29: a click on an area row enters the area; hover and keyboard focus show its summary, the row\'s "⋯" opens it on touch; the popover stays in the viewport near the bottom edge, closes on Escape and on scroll; the floor title enters the floor', async ({ page, request }, testInfo) => {
     test.setTimeout(120_000);
     await seed(request);
-    await screenAndIndicators(request); // a click on the row enters the area's own screen (home.screen.desktop_area = screen)
+    await screenAndIndicators(request); // a click on the row enters the area's own screen (desktop_area = screen; on the phone phone_area = full - DEVICES-LIVE-REDS-2670)
     await useLayout(page, 'cards');
     const mobile = testInfo.project.name === 'mobile';
     await open(page, '/devices/building', 'a');
