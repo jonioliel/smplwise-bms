@@ -170,4 +170,6 @@ export const en = {
   'נכנס': 'Moving in',
   'עוזב': 'Moving out',
   'דייר לשעבר': 'Former resident',
+  'תיק הדייר': "Resident's file",
+  'תיק הדירה': "Apartment's file",
 };

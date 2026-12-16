@@ -31,6 +31,8 @@ export class TenantsResidentCard extends LitElement {
   @property({ attribute: false }) card: TenantCardDetail | null = null;
   @property({ type: Boolean }) seesPhones = false;
   @property({ type: Boolean }) canManage = false;
+  /** TENANTS-FILE-2690: the address of this resident's file (empty: no file key - the caller may not open one, or the card is in the file). */
+  @property() fileHref = '';
   @state() private shown = '';
   @state() private revealError = '';
   @state() private revealing = false;
@@ -216,6 +218,7 @@ export class TenantsResidentCard extends LitElement {
     return html`<div class="rcard" data-tenants-card=${c.id}>
       <h3><span class="nm" title=${c.name}>${c.name}</span><span class="tag ${COMMITTEE_ROLES.has(c.role) ? 'warn' : ''}">${ROLE_TEXT()[c.role]}</span>
         ${status !== 'current' ? html`<span class="tag ${status === 'former' ? 'bad' : 'acc'}" data-status=${status}>${STATUS_TEXT()[status]}</span>` : nothing}
+        ${this.fileHref ? html`<a class="pill mini icon" data-open-file href=${this.fileHref} aria-label=${tr('תיק הדייר')} title=${tr('תיק הדייר')}><sw-icon name="case" size="15"></sw-icon></a>` : nothing}
         ${this.canManage ? html`<span class="acts">
           <button type="button" class="pill mini icon" data-edit aria-label=${tr('עריכה')} title=${tr('עריכה')} @click=${() => this.fire('card-edit')}><sw-icon name="edit" size="15"></sw-icon></button>
           <button type="button" class="pill mini icon" data-move aria-label=${tr('העברה')} title=${tr('העברה')} @click=${() => this.fire('card-move')}><sw-icon name="move" size="15"></sw-icon></button>

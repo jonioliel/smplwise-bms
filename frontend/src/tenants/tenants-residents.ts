@@ -1,5 +1,5 @@
 import { LitElement, html, css, nothing } from 'lit';
-import { customElement, state } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import '../components/sw-place-tree';
 import '../components/sw-pager';
 import '../components/sw-field';
@@ -13,6 +13,9 @@ import './residents-picture';
 import './residents-card';
 import './residents-editor';
 import './tenants-invite'; // TENANTS-LINK-2690: the building's app link key
+import './tenants-file'; // TENANTS-FILE-2690: the resident file and the apartment file (#/tenants/residents/file/<card|unit>/<id>)
+import type { RouteState } from '../router';
+import { fileHref, fileRouteOf } from './file-logic';
 import type { DropdownItem } from '../components/sw-dropdown';
 import { confirmDialog } from '../components/confirm-dialog';
 import { ApiError, describeError } from '../api/client';
@@ -56,6 +59,8 @@ const SEARCH_WAIT_MS = 300;
  */
 @customElement('tenants-residents')
 export class TenantsResidents extends LitElement {
+  /** TENANTS-FILE-2690: the category page's route - `#/tenants/residents/file/<card|unit>/<id>` opens the file in place of the lists. */
+  @property({ attribute: false }) route: RouteState | null = null;
   @state() private summary: TenantsSummary | null = null;
   @state() private loadError = '';
   /** The summary answered 404: the module is off on this installation (or this caller may not read it - the same answer). */
@@ -128,6 +133,8 @@ export class TenantsResidents extends LitElement {
     .notice { flex: none; padding: var(--sw-s-1h) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-success-soft); color: var(--sw-success-text); font-size: var(--sw-fs-sm); }
     .fgrid { display: grid; gap: var(--sw-s-3); }
     .tree-pager { display: flex; justify-content: center; flex: none; }
+    /* TENANTS-FILE-2690: the apartment's file key keeps to its icon where the heading is narrow (its name stays its title) */
+    @media (max-width: 68.6875em) { [data-open-unit-file] .lb { display: none; } }
     sw-state-panel { flex: 1; min-block-size: 0; }
   `];
 
@@ -570,6 +577,7 @@ export class TenantsResidents extends LitElement {
     return html`<section class="panel" data-step="unit" ?data-on=${this.step === 'unit'} data-tenants-unit=${u.id}>
       <h2><span class="t">${tr('{unit} {label}', { unit: this.unitWord(), label: u.label })}</span><small title=${`${floor?.name ?? ''} · ${b?.name ?? ''}`}>${floor?.name ?? ''} · ${b?.name ?? ''}</small><span class="sp"></span>
         <span class="tag ${limit && phones >= limit ? 'warn' : ''}" data-unit-phones title=${limit && phones >= limit ? tr('הדירה הגיעה למגבלת המספרים') : tr('מספרי טלפון שונים בדירה, מתוך המגבלה של הבניין')}>${tr('{used}/{limit} מספרים', { used: phones, limit })}</span>
+        ${this.opensFiles() ? html`<a class="pill mini" data-open-unit-file href=${fileHref('unit', u.id)} title=${tr('תיק הדירה')}><sw-icon name="case" size="15"></sw-icon><span class="lb">${tr('תיק הדירה')}</span></a>` : nothing}
         ${manage ? html`<button type="button" class="pill mini" data-add-to-unit @click=${() => this.openEditor(null)}><sw-icon name="plus" size="15"></sw-icon><span class="lb">${tr('דייר לדירה')}</span></button>` : nothing}</h2>
       ${this.unitError ? html`<sw-state-panel state="error" compact heading=${tr('הדירה לא נטענה')} hint=${this.unitError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickUnit(u.id, { step: false })}></sw-state-panel>`
         : !this.unitCards ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
@@ -583,7 +591,7 @@ export class TenantsResidents extends LitElement {
             ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.peoplePage = e.detail.page)}></sw-pager>` : nothing}
           </div>
           ${this.cardError ? html`<sw-state-panel state="error" compact heading=${tr('הכרטיס לא נטען')} hint=${this.cardError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickCard(this.cardId)}></sw-state-panel>`
-            : this.card ? html`<tenants-resident-card .card=${this.card} ?seesPhones=${!!o?.sees_phones} ?canManage=${manage}
+            : this.card ? html`<tenants-resident-card .card=${this.card} ?seesPhones=${!!o?.sees_phones} ?canManage=${manage} fileHref=${this.opensFiles() ? fileHref('card', this.card.id) : ''}
                 @card-edit=${() => this.openEditor(this.card)} @card-move=${() => { this.moving = this.card; this.moveTo = ''; this.moveError = ''; }}
                 @card-remove=${() => this.card && void this.removeResident(this.card)} @card-changed=${() => void Promise.all([this.refreshBuilding(), this.pickCard(this.cardId)])}></tenants-resident-card>`
             : html`<sw-state-panel state="loading" compact></sw-state-panel>`}`}
@@ -634,7 +642,15 @@ export class TenantsResidents extends LitElement {
     </sw-dialog>`;
   }
 
+  /** TENANTS-FILE-2690: the caller may open a file on this building (the server decides what it shows: the full file, or the committee's). */
+  private opensFiles(): boolean {
+    const b = this.summary?.buildings.find((x) => x.id === this.buildingId);
+    return !!(this.summary?.can.file || b?.committee);
+  }
+
   render() {
+    const file = fileRouteOf(this.route?.segments);
+    if (file) return html`<tenants-file .scope=${file.scope} .subjectId=${file.id}></tenants-file>`;
     if (this.off) return html`<sw-state-panel icon="users" state="empty" heading=${tr('ניהול הדיירים לא פעיל')} hint=${tr('המודול כבוי במערכת הזו, או שאין לכם הרשאה לראות דיירים.')} data-tenants-off></sw-state-panel>`;
     if (this.loadError) return html`<sw-state-panel state="error" heading=${tr('הדיירים לא נטענו')} hint=${this.loadError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.loadSummary()}></sw-state-panel>`;
     const s = this.summary;
