@@ -1,0 +1,318 @@
+# RELEASE-2690-TRAIN - Tenant Relations, phase 1A, on one integration branch
+
+Prepared on 2026-12-16. Branch `release/2690-all` (local `train/2690-all`, worktree `C:\cloude\wt-train-2690`; `frontend\node_modules`
+is a junction to the main checkout, removed only with `cmd /c rmdir`), cut from `release/2670-all` (the 2.67 train) at `5b6464cdf`.
+Twelve rows of `CR-TENANTS-2690` merged with `--no-ff`, in the change request's waves; GATE, LINK and ANDROID merged twice and PAGE three
+times (each moved after its first merge), BOARD twice; then `release/2670-all` again at `b0310cbcc` (`0154339cd`) and at `bb09d3ad7`
+(`2413ea8b8`). No install, no site or device contact. Rows FILE and PRIVACY are built on top of this branch later.
+
+## State and next step
+
+**State: every Tenant Relations row is merged, the module's migrations are renumbered to follow 2.67 (0243-0248, contiguous), the
+merged tree's static gates are clean, and the PC lanes ran on the final tree (section 5): what they found - in the merge and the
+rows' own defects - is fixed on the train, and so is every item of the runner's results on the rows' heads (section 5, the last
+table); what is red on the 2.67 base itself is listed in section 7. The runner job is written, not started (section 6). Not tagged,
+not published; this is not a release.**
+
+Next step:
+1. Queue the runner job `~/work/tr2690_job.sh` once the runner is open again (section 6), read its result, fix on the train what it finds.
+2. Merge the rows' next rounds when they land (fetch, merge with `--no-ff`, push fast-forward only). Still open on LINK's side: L3's
+   route side - the download count at the stream start is placed by the gate's rule, but its own refusal is not yet honoured.
+3. FILE and PRIVACY build on this branch; PRIVACY's migration takes the next free number (0249 today).
+4. If 2.67 gains a migration before this module ships, the module's six migrations move up again (section 3).
+
+## 1. Contents
+
+| wave | row | head merged (checked after a fetch) | merge | what | migration |
+|---|---|---|---|---|---|
+| 1 | `TENANTS-CORE-2690` | `1ffc073bf` | `7171c8c08` | the module's foundation: apartments on the floors, resident cards, the activity log, settings, backup lists, export cells | 0250 -> **0243** |
+| 2 | `TENANTS-WA-2690` (`pilot/TENANTS-WAFIX-2690`) | `473df2473` | `1b724c296` | the residents' two WhatsApp uses on the shared number, with the review fixes (contains `pilot/TENANTS-WA-2690` at `82296bf5a`). **The review-fix branch has not been approved on the test server** | - |
+| 2 | `TENANTS-STRUCT-2690` | `9b460792a` | `6784b116a` | the building structure editor and the file import | - |
+| 2 | `TENANTS-RESIDENTS-2690` | `77bc38565` | `7204fd743` | the residents screen | - |
+| 2 | `TENANTS-GATE-2690` | `204f78092`, then `bbbfba9d4` | `e2fc14d2d`, `b83902540` | the residents' gate: building links, pairing, paired phones, the limiter; rounds 1-4 of review fixes | 0251 -> **0244** |
+| 2 | `TENANTS-BOARD-2690` | `fbaea35c5`, then `27e5df530` | `34d06213a`, `66e6072a8` | the notice board as the category's tab, the site kind and its vocabulary | - |
+| 3 | `TENANTS-PAGE-2690` | `a6eafa210`, then `217b32591`, then `b1315fbe2` | `1cd2fe134`, `e3821f8e3`, `5b2521d11` | the residents' page: its own bundle, pairing, home, settings, offline | - |
+| 3 | `TENANTS-MSG-2690` | `b345660e6` | `0f2e879b9` | messages to residents: audience, preview, delivery, receipts, reminder | 0252 -> **0245** |
+| 3 | `TENANTS-LINK-2690` | `be2c3d972`, then `a772394de` | `d3498d4e8` (+ `3e3f7b662`), `5763466e6` (+ `c82bb3396`) | the building's app link, sending it, the download page and the release offer | 0255 -> **0248** |
+| 4 | `TENANTS-INBOX-2690` | `616bbd7ba` | `ba757c70a` | residents' inquiries: the inbox, replies, canned replies, "open a service ticket" | 0253 -> **0246** |
+| 4 | `TENANTS-PAY-2690` | `6ddc13afa` | `718d07272` | payment demands, per-apartment state, "I paid", approval, reminders, export | 0254 -> **0247** |
+| 4 | `TENANTS-ANDROID-2690` | `31f10b0a6`, then `d1161aacb` | `5bae05013`, `aa3f82070` | the residents' Android app (rounds 1-4; round 4 the live site switch) | - |
+
+Every row head matched the expected one after a fetch before its wave and again before the renumbering. GATE moved once, to
+`bbbfba9d4` (round 4: G1, G2/G4 and the limiter's side of LINK's L3 through one placement rule `_place`, G5), and was merged again.
+ANDROID moved once, to `d1161aacb` (round 4: a pending site move honoured at every entry, the mark first, failed deletes fail, the
+isolated host, every release build guarded), and was merged again; its branch also merges LINK at `be2c3d972` (`52d513f47`), the same
+commit the train already holds, so nothing came twice. LINK moved once, to `a772394de` (round 3: L1 `static_net` on the file route, L2
+six slots / two per building link / IPv6 by /48, the byte cap, reader, deadline, replacement). PAGE moved twice, to `217b32591` (the
+follow-up review P-L1 to P-L3 and the gate's G3: a short 429 is waited out and sent once more) and to `b1315fbe2` (P-I4: the
+settings state starts empty for the next person after a sign-out; `ctx.generation` for later rows). BOARD moved once, a fast-forward
+to `27e5df530` (its change note and the two Linux baselines of the switched-off board). Each was merged again.
+
+Train commits after the merges: `666704767` (migration numbers), `36421a553` (the merged tree's static gates), `64cf5f5b8` (the API
+inventory re-made, 2128 routes under `/api/v1`); ANDROID's round 4, LINK's round 3, the download probe and PAGE's follow-up after them (`aa3f82070`, `5763466e6`, `c82bb3396`,
+`e3821f8e3`), PAGE's P-I4 (`5b2521d11`) and what the PC lanes found (`f3ee1e053`, section 2); `release/2670-all` at `b0310cbcc`
+(`0154339cd`: no common file, no migration; the generated types, the wire ratchet 892, request-strict and route coverage unchanged, so
+nothing was generated again); the second round of the PC lanes (`5ab4313a8`, `362501bf1`, `df8fc5d1f`, `2e2a11ad9`, `f19d15e2b`,
+section 2); `release/2670-all` at `bb09d3ad7` (`2413ea8b8`: SUPPORT-WINDOW-READCONN-2670 - one common file, `main.py`, merged by
+itself: the 2.67 shutdown step beside the train's; the generated types, the wire ratchet 892, request-strict and route coverage
+unchanged); BOARD at `27e5df530` (`66e6072a8`); the runner's results on the rows' heads (`2106bb00d`, section 5).
+
+## 2. Conflicts and decisions
+
+Every conflict was read on both sides with both change notes; no side was taken blindly. The generated files were re-made on the merged
+tree instead of being resolved by hand: `frontend/src/i18n/lang/en.ts` (`frontend/scripts/i18n-split-langs.mjs`) after every merge that
+touched it, `contracts/API_INVENTORY.md` (`scripts/api_inventory.py`) after CORE and once at the end.
+
+| merge | file | decision |
+|---|---|---|
+| CORE | `services/backup.py` | the 2.67 lists (support windows, evidence links) kept; the module's `NEVER` and `SETTINGS_KEEP_PREFIXES` appended as unions |
+| CORE | `shell/nav.ts` | the 2.66 `NO_DEMO_HREFS` set kept; the module's settings address joins it |
+| WA | `tests/messaging_registry_isolation.py` | `LAZY_MODULES` / `LAZY_MODULE_KEYS`: the shift summary (2.67) and the residents' module, both |
+| STRUCT, RESIDENTS, GATE, MSG, LINK, INBOX, PAY | `routers/__init__.py`, `scripts/gen_wire_types.py`, `tenants/shell.ts` `TENANTS_SCREENS`, `resident/sections.ts` | every row's line once, in wave order (a branch's older copy of another row's line dropped) |
+| GATE, PAGE, LINK, INBOX | `tests/gate_always_run.json` | the union, one line per file (LINK's core line joins both reasons) |
+| BOARD | `i18n/tenants.ts` + English pack, `unit-tenants-core-2690` "the tabs" | both sides (BOARD's mixed column, STRUCT's structure words; STRUCT's lists with BOARD's two address lines) |
+| BOARD | one reader of the site kind | `routers/tenants.py` summary, `routers/tenants_structure.py` (two reads), `services/tenants/wa.py`, `gate_links.public_face` all read `vocabulary.site_kind` (held by `test_no_other_server_module_reads_the_site_kind`); the server table gains "structure"; the residents screen takes its unit word, its count and its "no residents" from `tenantsWordFor` with the building's kind |
+| MSG with PAGE | the page's sections | `sections.ts` takes side-effect imports only, so the messages feed registers itself at import; its stylesheet moves to the page's entry `main.ts` (the node unit run imports the sections and cannot load a `.css`); the pinned home parts gain `['messages', 10]` |
+| LINK with GATE | `gate_app.py`, `gate_limits.py` | no text conflict; checked against the reviews' "What to keep" (the lead's six points): the download rule only reads `download_net` and counts it when the file streams; the rest of `_handle` is GATE's; `_forward` is LINK's, called inside GATE's `try/finally` with `outer_receive=receive`; `_feature` keeps LINK's module stamp with GATE's closed list; `gate_limits.py` is GATE's file plus `download_net` 30 an hour |
+| LINK | `wire/` | LINK's rename to `wire/tenants_devices.py` (closes the four `test_wire_routers_e_2480` failures) with GATE's `wire/tenants_resident.py`; LINK's removal of the gate-link route (closes `test_get_routes_read_conn`) |
+| LINK | `test_tenants_gate_2690` health test | GATE's version (`prefix_ignored`) |
+| LINK | English ratchet | LINK's operator screen had 26 Hebrew literals outside `tr()`: its reason / blocker / package-problem tables are read through `tr()` when drawn, and `formatBytes` uses the shared `format/bytes.ts` formatter |
+| LINK (approved small change) | download page | a "slow down" (429) or "busy" (503) answer of the release offer reads "נסו שוב בעוד רגע." / "Try again in a moment." with a retry key, not "no app"; unit and page tests in both languages |
+| INBOX with PAGE | `resident/dom.ts` | the lead's directive: the page's attribute allow-list gains `value`, `selected` and `rows` (the inquiries tab's apartment picker and text boxes) and the page's unit spec checks the three; nothing else widened |
+| INBOX with PAGE | `resident/api.ts` | the request-id lines (`REQUEST_ID_RE`, `write()`) are byte for byte the same on both rows; the train has PAGE's file |
+| PAY | pins | `test_the_registries_exist_and_are_empty` checks the exact lists (file parts `inquiries, payments, messages`; gate routers `gate_messages, gate_inquiries, gate_payments, gate_download`); "the tabs" checks the five screens and six tabs; `test_me_names_the_payments_feature` loses its xfail (LINK's feature-name fix is merged) |
+| LINK round 3 | `gate_app.py` | no text conflict; the `download` branch keeps both of LINK's lines, `checks = [("static_net", net)]` (counted) and `over = [("download_net", net)]` (read), as LINK's note and the lead ask; both go through the gate's round-4 placement |
+| LINK round 3 | `docs/changes/TENANTS-LINK-2690.md` | the row's round-3 header with the train's migration number |
+| PAGE follow-up | `unit-resident-2690` allow-list | the train's list (with `value`, `selected`, `rows`); the page's "they join at the INBOX merge" note dropped. `api.ts`: the 429 hunks only, the request-id lines still byte for byte INBOX's |
+| LINK (the lead's extension, `c82bb3396`) | download page + gate | the press asks the file address with `HEAD` first; "slow down" (429) or "busy" (503) shows "נסו שוב בעוד רגע." / "Try again in a moment." instead of the browser's failed download. A GET with `Range: bytes=0-0` would be a 206 that opens the address and counts the hour budget, so the gate got `HEAD /app/file/{ticket}`: the download's checks (`_checked`, shared) and whether a slot is free (`_Downloads.free`, the rule `enter` uses) - 200 / 429 / 404, no slot taken, no open, delivery or byte counted; the edge streams and counts `download_net` only for the GET. Tests in `test_tenants_link_2690`, `unit-tenants-link-2690`, `evidence-tenants-invite-2690` |
+| ANDROID round 4 | all | no conflict; the merged tree differs from the train only in `mobile/android-shell`, `tests/test_tenants_android_2690.py` and two documents |
+| ANDROID | gate page policy | no conflict; `img-src 'self'` (with the base's `blob:`, unchanged since 2.67), no gate answer redirects off its own origin |
+| GATE round 4 | `gate_app.py`, `gate_limits.py` | no conflict; LINK's `download_net` read goes through `admit(also_over=...)` and so through `_place` like every other key; its count when the file streams is placed by the same rule (one new key). Honouring that count's own refusal is LINK's L3 route side, in LINK's next round |
+| PAGE P-I4 (`b1315fbe2`) | all | no conflict (the page's `app.ts`, `registry.ts`, `section-settings.ts` and its page spec). Every section, the inquiries tab included, calls the gate through the page's one `resident/api.ts`, so G3's retry covers the inquiries too; the train's file is byte for byte PAGE's, and its request-id lines are INBOX's |
+| PAGE | release check | the residents' page row (`www-resident`) of `scripts/release_check.py`, its `.dockerignore` line and build-stamp inputs came in; the page bundle is built and committed at the release, so `test_release_check` and `release_check.py` stay red on that row until then - intended, the page is not built here |
+
+The English ratchet `docs/i18n/EN_RATCHET.json` `keptTotal` is **953**: 2.67's 951, CORE's one and RESIDENTS' one (each an
+`i18n-keep` word list); `scripts/i18n_missing_keys.mjs` reads `keptLiterals` 953, hard-coded Hebrew 0, after every later merge.
+
+### The merged tree's static gates (`36421a553`)
+
+On the 2.67 base each is clean; the rows were cut before them or did not run them, so the train met them first. Fixed in the code, no
+baseline raised:
+
+* **Count forms** (`scripts/count_forms_check.mjs`, read by `unit-count-forms-2660`): 24 findings, now 0. New count words (דייר, עסק,
+  טלפון, מצומד; resident, business, phone, number; `count_words.json` re-synced for the server); the inbox's "{failed} תמונות לא נמחקו"
+  writes its feminine noun; structure `plan.removed` / `plan.blocked` and the mixed site's `residentsCount.m` read as totals
+  ("יוסרו: {n}", "נשארות (יש בהן {cards}): {n}", "דיירים ועסקים: {n}", in the client, in `vocabulary.py` and in the two tests that name
+  the mixed word); four texts reviewed in `contracts/count_bare_reviewed.json` (a name, the site's unit word, message recipients); the
+  checker's lists name "takes" (a verb), two arc radii of `map/sw-plan-canvas.ts` and the unit word before a unit's label - the module
+  keys its words by site kind (`unit.r`), so the key `r` now holds counted words.
+* **Unused exports** (`unused-exports.mjs --enforce`): 16 outside the baseline, now none. The payments screen's reference field uses
+  `REFERENCE_MAX` (it wrote 40 by hand); fifteen declarations used only in their own file lose `export`.
+* **Design ratchet** (`design_ratchet.py`): scroll-container 14 against 13 - the payments screen's capped floors / units / kinds choice
+  inside the new-demand dialog is a "picker" on the reviewed allow-list.
+
+### Found by the PC lanes (`f3ee1e053`)
+
+* **Export cells** (`test_every_tenants_file_that_writes_an_export_goes_through_the_cell_guard`, row CORE): STRUCT and PAY were cut
+  before CORE added the test. PAY's CSV export called the tickets helper `csv_cell` directly - the same guard, not through the module's
+  `export_cells`; it now writes `export_cells.row(line)` (byte for byte the same file). STRUCT's import reads a CSV (`csv.reader`) and
+  writes no file: it is named in `EXPORT_READERS`, and the test checks that every listed reader still reads a CSV and holds no writer,
+  no spreadsheet library and no CSV answer - a reader that starts writing is named again. Every other module keeps the full rule.
+* **tsc** (app): PAY's screen had a private `lang()` method, which shadows `HTMLElement.lang` (a string property): tsc refused the
+  class (TS1238 / TS2345 / TS2416) and the element's `lang` read as a function at run time. Renamed `textLang()`. The same error is on
+  PAY's branch.
+
+### Found by the PC lanes, second round
+
+The backend lane ran every tenants file and the neighbours one file at a time; the frontend lane ran tsc, eslint, the whole unit suite,
+the builds and the tenants / residents' page specs on three projects. What it found in the merge:
+
+* **The import's "card rights without numbers" test** (`5ab4313a8`, STRUCT after CORE's review M3: a holder of `tenants.manage` is never
+  bound by the committee's settings). The test gave the manager role and expected the committee rule; it now binds a custom role with
+  `tenants.view`, `tenants.manage` and `tenants.structure` - the rule it means (the phones refused, the row without a phone created, the
+  audit names the cards) - and checks the administrator's preview is not refused.
+* **The messages estimate test** (`362501bf1`, MSG after WAFIX: the residents' ceiling, default 70 %, at most 75 %, binds the urgent
+  messages too). The test sets the ceiling to 75 % and expects the urgent estimate inside it.
+* **The operator app's global unit guards** (`df8fc5d1f`). The rows were tested alone; eleven unit failures on the merged tree, each fixed
+  where the guard points, none relaxed: date inputs carry `lang=${dateInputLang()}`; `sw-state-panel` takes `icon` first (the inbox's
+  "no right" panel gets `lock`); money, periods and the inbox times use `localeFor` / `uiLocale` (no `he-IL` literal, no
+  `documentElement.lang`); the residents' panels slide in by transform only (OVERLAY-FADE-2520); the structure editor's two inline
+  confirmation boxes are listed in the modal-stack guard with their reason; the tenants area joins `TAB_SECTIONS` (TABSET-293) and the
+  tabs list; the residents list reads GATE's generated `TenantCardDevices` (FE2-14). Pins follow the merged behaviour (the area's first
+  tab per right, "לוח אחד", the chairperson's tabs).
+* **The residents' page, the lead's three decisions** (`2e2a11ad9`):
+  1. Hebrew in `src/resident` lives only in `text.ts` or in a `{ he, en }` pair whose English is not empty and has no Hebrew; the test
+     finds every pair (more than 100), checks it, and checks that no Hebrew is left anywhere else (templates, `innerHTML`, template
+     literals). The rule and its reason head the test; the download page's table is rewritten as pairs.
+  2. One `publicFetch` in `api.ts` sends `credentials: 'omit'`; the credentials rule allows `'same-origin'` and `'omit'`, in `api.ts`
+     only. The download page's `HEAD` probe and its three calls go through it, and a page test sets a cookie for the site and checks
+     that `/home/d` carries it while the download page's requests carry none. The request-id lines of `api.ts` stay byte for byte
+     INBOX's; the four retry parts after a 429 stay.
+  3. The page takes generated types only as `import type` from `../api/generated/wire-tenants-resident`, in `api.ts` only; `Me` is
+     defined from `ResidentMe`; the build test keeps the isolation. `update_available` (CR 8.1's `TenantDevice`) is not in GATE's model:
+     the residents' screen shows `false` until it arrives - a follow-up for GATE.
+  The download page was never mounted: LINK wrote it and PAGE's registry has the entry-page slot, each row left the mount to the other.
+  It registers itself as the entry page of `/<prefix>/d` and `sections.ts` imports it.
+* **The page specs** (`f19d15e2b`, `2106bb00d`). Most of these were red at the rows' own heads too (checked by
+  building PAY's head `6ddc13afa` on the PC and running its own specs; STRUCT's code is the same as at its head `9b460792a`), not
+  made by the merge:
+  * structure: "merge" was disabled for every unit - the floor panel looked for the selected unit with `indexOf` in a list that
+    `this.floor` builds afresh on every read, so it never found it. It looks by key now (a product bug, not only a test);
+  * payments: a long demand title pushed the period picker out of the building panel (the residents' headings are unshrinkable by
+    design; the payments screen's title now gives way with an ellipsis, its whole text is its `title`, and the picker keeps its width);
+  * payments, the unit card on a tablet and a phone (no scrolling in a control screen - the screen is fixed, not the test): with the
+    treasurer's decision the card was 50 px (tablet) and 63 px (phone) taller than its panel. Its hints were `<p>` elements with the
+    default margins, the closing mode line sat after a spacer element (one more gap), and on a tablet or a phone the decision has the
+    room of the building's mode line: that line is said in the list of rows that wait and stays on a view-only card;
+  * payments spec: it measured "nothing scrolls" while the panels were still sliding in (the residents' spec waits with `settle()`, now
+    this one too), and opened the same address twice, which is only a hash change - the second answers were never asked (it starts
+    from a blank page now);
+  * residents' payments spec: after a reload the page opens on the tab it was left on (PAGE keeps the tab); the test waited for home.
+    It now checks that the payments tab is in front and says the building turned it off, then that with no feature the page opens on
+    home with no payments tab.
+  * The residents' page spec (made red by the train's mount of the download page, not by a row): PAGE's spec opened the page at
+    `/home/d#<link>`, which showed the page only while nothing was mounted on the entry slot. `/home/d` is LINK's download page now; the
+    spec opens the page at its own address `/home/#<link>`, and a new test follows the real way in: the link opens the download page
+    (with the building's name, no first screen yet), and its "continue in the browser" key (`/home/#<link>`) opens the first screen.
+  * messages spec, "who, what, who gets it" (red at MSG's own head on the runner too, three sizes): it expected two WhatsApp
+    recipients for an audience of a WhatsApp user, an app user and a unit without a phone. The 2 was left from the spec's first audience
+    (two WhatsApp users) when the audience became a floor and a unit; under `unpaired_or_urgent` the app user gets WhatsApp only for an
+    urgent message, and the template is not urgent - its own mock answers 1. It expects 1 now, and with it the estimate line showed a
+    text defect: the count form for one read "הודעה אחת וואטסאפ". The line reads "{n} הודעות בוואטסאפ" now ("הודעה אחת בוואטסאפ");
+    the English line is keyed and unchanged; `count_forms_check` 0 findings, `i18n_missing_keys` as before;
+  * payments spec, the deletion: it measured at the notice, while the deletion's reload was still under way (4 px for that moment on a
+    busy PC); it waits for the next demand to open first;
+  * structure spec, the quick start: it read the request list right after the press, before the dry run was sent (the runner's
+    `wiz.body` of undefined); it waits for exactly one dry run first.
+* **gate_always_run** (`f19d15e2b`): ANDROID, BOARD and LINK each brought a test that walks the package or the repository
+  (`test_tenants_android_2690.py`, `test_tenants_board_2690.py`, `test_tenants_link_2690.py`); each is listed with what it pins.
+
+Recorded, not changed: the kind-specific unit word of some row texts (`'{n} {units} נבחרו'`, `'{n} {units} חדשות'`) does not take the
+count form for one (the word is a value, not part of the text) - a follow-up for MSG / STRUCT, not caught by any check.
+
+## 3. Migration numbering
+
+The change request reserved 0250-0259; 2.67 ends at 0242 and the release check and `test_migrations_263_upgrade` require a contiguous
+sequence. In the block's order (`666704767`):
+
+| row | branch file | train file |
+|---|---|---|
+| CORE | `0250_tenants_core.sql` | `0243_tenants_core.sql` |
+| GATE | `0251_tenants_gate.sql` | `0244_tenants_gate.sql` |
+| MSG | `0252_tenants_messages.sql` | `0245_tenants_messages.sql` |
+| INBOX | `0253_tenants_inquiries.sql` | `0246_tenants_inquiries.sql` |
+| PAY | `0254_tenants_payments.sql` | `0247_tenants_payments.sql` |
+| LINK | `0255_tenants_link.sql` | `0248_tenants_link.sql` |
+
+Every reference follows: the files' headers, the code comments, the tests that read a file by name or check the applied number, the row
+notes and section 16 of the change request. PRIVACY's 0256 takes the next free number when it joins. **If 2.67 gains a migration before
+this module ships, the six move up again.** A development or test database that ran a row build keeps the old numbers: delete it (every
+statement is `IF NOT EXISTS`, so a renumbered copy runs harmlessly, but the recorded numbers differ).
+`migration_downgrade_check.py --from origin/release/2670-all`: PASS (0244's triggers on settings are "not compatible" and carry their
+rollback note).
+
+## 4. Checks without the heavy queue
+
+On the merged tree, after the last merge: `gen_wire_types.py --check` 0; `wire_ratchet.py` 892 = baseline; `request_strict_ratchet.py` 0;
+`wire_route_coverage.py` 0; `i18n_missing_keys.mjs` kept 953, hard-coded 0, gap 4, placeholder 1 (as 2.67); `count_forms_check.mjs` 0
+findings (51,676 texts); `unused-exports.mjs --enforce` OK; `lazy-tags-check.mjs` OK; `api-client-check.mjs` 0; `design_ratchet.py` no
+count above the baseline (run with `PYTHONUTF8=1` on Windows - without it one file is read in the system code page and a count moves);
+`migration_downgrade_check.py` PASS.
+`ruff check` (the blocking F lane) on the 97 changed backend Python files: 30 findings, all F811 in `tests/test_mfa_stepup_gates_2490.py`
+- the same 30 on the 2.67 base (pytest fixtures imported by name; ruff 0.17.5 on the PC); the rows' change adds two dictionary lines
+there. Everything else passes, the changed scripts included.
+
+## 5. The PC lanes
+
+Every heavy step went through the PC's heavy-command queue (`run_heavy.sh`), one file at a time, Playwright with `--workers=2`. Backend
+counts are read from pytest's progress lines (the lane's `-q` with the project's `-q` hides the summary line).
+
+**Backend** (`.venv` Python 3.12, one file at a time; first round on `e3821f8e3` + `f3ee1e053`, the files the second round touched run
+again on the final tree):
+
+| file | result |
+|---|---|
+| `test_tenants_core_2690.py` | 45 passed (first round 44 passed, 1 failed: the export cell guard, fixed in `f3ee1e053`) |
+| `test_tenants_gate_2690.py` | 46 passed |
+| `test_tenants_gate_attacks_2690.py` | 76 passed (the opt-out test runs here) |
+| `test_tenants_link_2690.py` | 107 passed, 1 skipped (a symbolic link cannot be made on this Windows account) |
+| `test_tenants_wa_2690.py`, `test_tenants_wa_budget_2690.py` | 32 passed; 13 passed |
+| `test_tenants_structure_2690.py`, `test_tenants_import_2690.py` | 33 passed; 31 passed (first round 30 passed, 1 failed, fixed in `5ab4313a8`) |
+| `test_tenants_residents_2690.py`, `test_tenants_board_2690.py` | 23 passed; 9 passed |
+| `test_tenants_messages_2690.py`, `test_tenants_inquiries_2690.py` | 40 passed (first round 39 passed, 1 failed, fixed in `362501bf1`); 42 passed |
+| `test_tenants_payments_2690.py`, `test_tenants_android_2690.py` | 37 passed; 21 passed |
+| neighbours: `test_wire_routers_e_2480`, `test_tickets_s4_wiring`, `test_janitor`, `test_backup`, `test_backup_sensitive`, `test_error_contract_inventory_2490`, `test_singletons_registered`, `test_build_guards_2438`, `test_count_nouns_2670`, `test_messaging_accounts_runtime`, `test_wa_policy_295`, `test_routers_table_2440`, `test_wire_drift_2550` | 134, 39, 12, 8, 32, 7, 4, 12, 12, 10, 11, 10, 15 passed |
+| migrations: `test_migrations`, `test_migrations_263_upgrade`, `test_migration_downgrade_check`, `test_water_meters_s1` (the migration-number test) | 7, 2, 29, 1 passed |
+| `test_get_routes_read_conn.py` | 811 passed, 2 failed on `b0310cbcc` (the 2.67 base's support-window routes); after the base merge at `bb09d3ad7` (SUPPORT-WINDOW-READCONN-2670): **813 passed** |
+| after the base merge: `test_support_window_2670`, `test_singletons_registered`, `test_migrations` | 61, 4, 7 passed |
+| `test_mfa_stepup_gates_2490.py` | 20 passed, **1 failed - the 2.67 base** (section 7), the same after the base merge |
+| `test_gate_always_run.py` | 18 passed, **1 failed - the 2.67 base's four files** (section 7), the same after the base merge; the train's three are listed |
+| `test_release_check.py` | 2 passed, 1 failed: three rows red - `www-resident` (intended), the shipped UI's build stamp and the version tag (both made at the release) |
+
+**Frontend** (the final tree, `f19d15e2b`, lane 4): tsc app / tests / scripts 0 (tests again on `2106bb00d`: 0); eslint 0; the whole unit suite **6858 passed,
+34 skipped, 0 failed** (first round: 11 failed - section 2); `vite build` and the bundle budget pass (the entry 662.6 KB gzip, within
+the 699,000-byte budget); the residents' page build passes; the tenants and residents' page specs (11 files) on desktop, tablet and
+mobile without pixels (`--ignore-snapshots --retries=0`): **273 runs - 266 passed, 3 skipped, 4 failed**: MSG's "who, what, who
+gets it" on the three sizes and the payments deletion on desktop (measured at the notice, during the deletion's reload: 4 px for that
+moment; 4 of 4 alone). Both fixed in the specs (section 2), with the structure quick start's wait and the estimate's text; after a
+rebuild: the messages, shell, payments and structure specs on the three sizes **81 passed, 0 failed**, `unit-tenants-messages-2690`
+7 passed, `count_forms_check` 0 findings, `i18n_missing_keys` kept 953 / hard-coded 0. Earlier: lane 2 (before the unit card and the
+page-entry fix) 256 passed, 11 failed; the residents' page spec after its fix 45 passed. So on the last tree every one of the 273
+runs passed in lane 4 or in the run after it, which took every spec file changed after lane 4 whole.
+
+**Static checks on the final tree** (no heavy queue): `i18n_missing_keys.mjs` kept 953, hard-coded 0; `count_forms_check.mjs` 0 findings
+(51,676 texts); `unused-exports.mjs --enforce` OK; `lazy-tags-check.mjs` OK; `design_ratchet.py` no count above the baseline (scroll
+containers 13). The backend did not change after the base merge except `tests/gate_always_run.json`, so the wire checks of section 4
+stand.
+
+### The runner's results on the rows' heads, closed on the train
+
+The lead's list of the runner's runs on the row heads (some of them older heads), each checked on the train before the train's own
+runner job:
+
+| on the heads | on the train |
+|---|---|
+| `smplwise.wire.tenants_devices` missing (4 wire tests on GATE, LINK, INBOX) | closed: LINK's rename is merged (`wire/tenants_devices.py`); `test_wire_routers_e_2480` 134 passed |
+| `GET` gate-link not on the read-connection allow-list | closed: LINK's removal of that route is merged; `test_get_routes_read_conn` 813 passed after the base merge (its two earlier failures were the 2.67 base's support-window routes, fixed there) |
+| migrations not contiguous | closed: 0243-0248 (section 3); `test_migrations`, `test_migrations_263_upgrade`, the release check's "migrations contiguous" pass |
+| the residents' spec red on scrolling (LINK 17/33, PAY 17/48) | the residents' screen on the train is RESIDENTS' final head with the train's fixes; `evidence-tenants-residents-2690` passes all 36 runs (12 tests on desktop, tablet and phone) on the PC with nothing scrolling. Those heads carried an older copy of the screen. The Linux run with pixels is in the train's runner job |
+| LINK `2357b9f7f`: tsc in `download-page.ts`, 13 unused exports, px-literal 25506 -> 25508, two i18n ratchet failures | closed: tsc app / tests / scripts 0; `unused-exports.mjs --enforce` OK; `design_ratchet.py` px-literal 25506 (the baseline); the whole unit suite, the English ratchet included, passes |
+| STRUCT `9b460792a`: 4 unused exports; evidence 5/24 red (`wiz.body` undefined) | the exports closed in `36421a553`; "merge" disabled for every unit fixed in the screen (section 2); `wiz.body`: the quick-start test read the request list right after the press, before the dry run was sent - a race a slower machine loses; it now waits for exactly one dry run. `evidence-tenants-structure-2690` passes all 24 runs on the PC; the runner job runs it on Linux |
+| PAY: evidence 15/33 red | closed on the PC: the building panel (a long title), the measuring before the slide-in ended, the repeated address, and the unit card on a tablet and a phone (section 2) |
+| PAGE: the runner tested nothing (no `node_modules`) | the train is its test: the page's unit spec and its three browser specs on three sizes (section 5) |
+| GATE `9ff6b3c34` has no `test_tenants_wa_budget_2690.py` | it comes with WA, merged: 13 passed |
+| MSG (`~/work/TENANTS-MSG-2690-result.txt`): read connection red on `GET /tenants/units/{unit_id}/cards` and `GET /tenants/cards/{card_id}` | closed: both routes are on the read connection at MSG's head and on the train; on the train both answer while the write lock is held (`test_converted_get_answers_while_the_write_lock_is_held`, PASSED for both and for `/tenants/cards/{card_id}/devices`; the whole file 813 passed). MSG's branch holds neither CORE's final head `1ffc073bf` nor GATE's, so its run was not of the final code - nothing is added to the allow-list |
+| MSG: `test_gate_always_run` (`test_every_package_scanner_is_listed_or_reviewed`) | the tenants files are listed on the train (`f19d15e2b`); what is still red there is the 2.67 base's four files (section 7) |
+| MSG: unit 1 of 85 red; INBOX result2: unit 1 of 44 red | on the train the whole unit suite passes on the PC (6858 passed, 0 failed), `unit-tenants-messages-2690` and `unit-tenants-inbox-2690` included; the first round's unit failures of these rows under the merged tree's global guards were fixed in the merge (section 2). The runner job runs them on Linux |
+| MSG: evidence (messages and shell, three sizes) 3 red, 30 passed | the same three as on the PC: "who, what, who gets it" - a row defect, fixed on the train (section 2) |
+
+## 6. The runner
+
+Not used: the runner is closed to new work while the 2.66 release runs. The job is written to `~/work/tr2690_job.sh` and **not
+started**. It runs, in its own worktree `~/work/RELEASE-2690-TRAIN` (removed at the end, logs in `~/work/tr2690-out`, result
+`~/work/RELEASE-2690-TRAIN-result.txt`): the builds (app and residents' page), tsc app / tests / scripts, eslint src, the rows' unit
+specs, the tenants and residents' page specs on desktop, tablet and mobile **with their pixel baselines** (`--retries=0 --workers=2`),
+the bundle budget, ruff on the changed Python files, every `tests/test_tenants_*.py`, the neighbour files and the release check. Queue:
+
+    cd ~/work && setsid nohup ~/work/slotc.sh bash ~/work/tr2690_job.sh <head sha> > ~/work/tr2690_job.out 2>&1 < /dev/null &
+
+## 7. Red, and not made by this train
+
+Each was checked on the 2.67 base (a worktree at `b0310cbcc`) or at the row's own head; none is fixed here, so the owner of each can
+take it without a conflict with the train. The base's support-window read routes (`test_get_routes_read_conn.py`, 2 failed) were
+fixed on the 2.67 train (`bb09d3ad7`, merged here: 813 passed).
+
+* **2.67 base** (`release/2670-all`, red at `b0310cbcc` and still at `bb09d3ad7`; told to the lead for the 2.67 train):
+  * `test_mfa_stepup_gates_2490.py`: `POST /recording-proof/check` with `system.configure` (`routers/recording_proof._answer`);
+  * `test_gate_always_run.py`: four package-walking test files of 2.66 / 2.67 are not on `gate_always_run.json`
+    (`test_count_forms_2660.py`, `test_count_nouns_2670.py`, `test_pdf_ligatures_2660.py`, `test_support_window_2670.py`);
+  * ruff F811 in `test_mfa_stepup_gates_2490.py` (section 4).
+* `test_release_check.py` / `scripts/release_check.py`: `www-resident` (intended until the release builds the page), the shipped UI's
+  build stamp (`www` is rebuilt at the release) and the version tag (made after the owner's approval).
+
+## 8. NOT_RUN
+
+* The runner (Linux, the page pixels of desktop / tablet / mobile): written, not started (section 6).
+* WisKey: nothing of this train touches it; no WisKey run.
+* The whole backend suite and the whole browser suite: the release gate's job.
+* A real phone, the residents' Android app on a device, a real WhatsApp send, a real tunnel.
