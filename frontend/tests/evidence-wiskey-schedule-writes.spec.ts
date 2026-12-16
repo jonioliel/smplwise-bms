@@ -153,7 +153,7 @@ test.describe('the schedule library editor', () => {
     await shot(page, info, 'import-preview');
     expect(posts(m, 'import_apply')).toHaveLength(0);
     await confirm(page, 'import');
-    await expect(page.locator(`${LIB} [data-se-note="ok"]`)).toContainText('יובאו 1');
+    await expect(page.locator(`${LIB} [data-se-note="ok"]`)).toContainText('יובא לוח זמנים אחד'); // TEXTS-FLAKES-2660: the form of one
     expect(posts(m, 'import_preview')).toHaveLength(1);
     expect(posts(m, 'import_apply')).toHaveLength(1);
     expect(String(posts(m, 'import_apply')[0].body.preview_id)).toMatch(/^[0-9a-f]{32}$/);
