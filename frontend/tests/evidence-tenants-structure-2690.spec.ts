@@ -246,7 +246,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     const s = screen(page);
     await expect(s.locator('[data-structure-picture]')).toBeVisible();
     // the category's tabs: residents, the structure, the notice board (the phone shows the area tabs differently: skipped there, as CORE's shell evidence does)
-    if (!phone(info.project.name)) await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'מבנה הבניין', 'לוח הודעות']);
+    if (!phone(info.project.name)) await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'מבנה הבניין', 'פרטיות', 'לוח הודעות']); // + PRIVACY (tenants.manage)
     await expect(s.locator('[data-structure-counts]')).toContainText('7 דירות ב-3 קומות');
     await expect(s.locator('.u, [data-unit]').first()).toBeAttached();
     await noScroll(page);

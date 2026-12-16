@@ -1,0 +1,429 @@
+"""TENANTS-PRIVACY-2690: what a copy of "everything about me" may hold, how it is built, and the store of privacy requests - shared by
+the residents' gate (services/tenants/gate_privacy.py) and the operator side (services/tenants/privacy.py). Named `gate_*` because a
+gate module may import only gate modules and a short list (tests/test_tenants_gate_attacks_2690.py); nothing here reaches the operator
+identity. Design: docs/changes/CR-TENANTS-2690.md sections 5.7 and 13 "Privacy"; docs/security/TENANTS_RESIDENT_GATE.md section 11.
+
+THE ALLOW-LIST. `EXPORT_COLUMNS[table]` names the columns a copy may carry; `EXCLUDED_COLUMNS[table]` names the rest, each excluded on
+purpose; `NOT_ABOUT_A_PERSON` lists the tables a copy never reads. Every column of every table of the module is in exactly one of
+them - a repository test fails on a new table or column without a decision, so a later row decides in this file before its data can
+leave. `NEVER_IN_A_COPY` (hashes, keys, credentials, the management's internal note, who handled what) can never be put on the list.
+
+THE COPY. `build_copy(conn, cards)` builds the copy of the given cards of ONE person (the caller decides whose cards: the gate from
+the session, the operator from the request's card): their cards and apartment, their consent history, the messages they received with
+their read marks, their inquiries with the conversation and the photos' sizes, their apartment's payment rows and their own reports,
+the phones paired for their number, the activity rows about them (without who acted), the app-link sends and the privacy requests.
+Every section is selected column by column from the allow-list, and every row is checked again before the copy is returned: a key
+outside the section's allow-list raises `ExportLeak`, and nothing leaves. A later row adds a section with `register_part(CopyPart(...))`
+after it put its table's columns on the lists here. The apartment's payment rows start at the card's move-in month (the residents'
+payments tab's own rule, `gate_payments.move_in_periods`) and never carry the treasurer's means, reference or decision.
+
+WHAT THE MANAGEMENT MAY SEE. The resident's own copy (the app) holds every section. The management's hand-over is built with
+`withheld`: the parts the caller may not see on the card's building (`WITHHOLD`: the full number, each inbox, the payments, the read
+marks) are left out, and the copy names them in `omitted` (the operator route decides them from the caller's permissions).
+
+THE REQUESTS. A resident asks for a copy or for erasure (`kind` copy | erase) in the app, or the management records the request for
+them. One open request per card and kind (`ask` returns the open one). The management handles it on the operator side: a copy becomes
+`ready` for `COPY_READY_DAYS` (the resident downloads it in the app; the management may hand it over), an erasure is done or declined.
+
+The WhatsApp consent notice: `NOTICE_VERSION` is the version of the consent text the residents' page shows (the home card of the
+question, src/resident/section-home.ts). A change of that text bumps it here; `POST /r/api/consent` stores it with every answer."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import sqlite3
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from ...db import new_id, now_iso
+from . import activity
+
+NOTICE_VERSION = "wa-consent-2026-12"
+
+KINDS: tuple[str, ...] = ("copy", "erase")
+STATES: tuple[str, ...] = ("open", "ready", "done", "declined", "withdrawn")
+OPEN_STATES: tuple[str, ...] = ("open", "ready")
+VIA: tuple[str, ...] = ("app", "management")
+DECLINE_REASONS: tuple[str, ...] = ("not_verified", "records_kept", "duplicate", "other")
+# parts of a copy the management's hand-over leaves out when the caller may not see them (closed words; the copy lists the ones left out)
+WITHHOLD: tuple[str, ...] = ("inquiries_committee", "inquiries_management", "messages", "payments", "phone")
+COPY_READY_DAYS = 7
+LIST_MAX = 20  # the resident's own list of requests in the app
+
+# ---------------------------------------------------------------- the allow-list (every column of every table has a decision)
+
+EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
+    "tenant_cards": ("name", "role", "phone", "phone_confirmed_at", "wa_consent", "wa_consent_at", "wa_consent_via", "wa_consent_notice",
+                     "marketing_consent", "marketing_consent_at", "lives_from", "lives_until", "lang", "link_sent_at", "link_sent_count",
+                     "created_at", "updated_at", "removed_at"),
+    "tenant_units": ("label", "kind", "entrance"),
+    "tenant_activity": ("at", "action", "actor_kind"),
+    "tenant_devices": ("kind", "label", "state", "ended_reason", "paired_at", "last_seen_at", "ended_at", "app_version"),
+    "tenant_messages": ("title", "body", "urgency", "state", "sent_at", "withdrawn_at"),
+    "tenant_message_recipients": ("reach", "app_seen_at", "read_at", "wa_state", "wa_at", "reminders"),
+    "tenant_inquiries": ("addressed_to", "subject", "state", "created_at", "closed_at", "ticket_number"),
+    "tenant_inquiry_messages": ("author_kind", "body", "created_at"),
+    "tenant_inquiry_files": ("bytes", "width", "height", "created_at"),
+    "tenant_charges": ("title", "amount_minor", "currency", "due_date", "recurrence", "payee", "pay_link", "state", "closed_at"),
+    "tenant_charge_units": ("period", "due_date", "state"),
+    "tenant_payment_reports": ("means", "reported_at"),
+    "tenant_link_sends": ("channel", "state", "created_at", "settled_at"),
+    "tenant_privacy_requests": ("kind", "state", "via", "reason", "created_at", "handled_at", "ready_until"),
+}
+EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
+    # ids and links between rows, the keyed number hash, the management's internal note, bookkeeping
+    "tenant_cards": ("id", "unit_id", "phone_key", "note", "purged_at", "revision"),
+    "tenant_units": ("id", "floor_id", "sort_order", "created_at", "updated_at", "deleted_at", "merged_into", "revision"),
+    # who acted (a user id or a device id), the building-wide ids, the closed detail words, the retention class
+    "tenant_activity": ("id", "card_id", "unit_id", "building_id", "actor_ref", "detail_json", "class"),
+    # the keyed number hash, the device key and its attestation, the module key generation, who ended it
+    "tenant_devices": ("id", "phone_key", "public_key", "attested", "ended_by", "key_id", "known_at"),
+    # the audience rule and counts of everybody, the author, the notice item, the send plan
+    "tenant_messages": ("id", "building_id", "publishing", "audience_json", "channels_json", "author_id", "author_kind", "notice_id", "plan_hash",
+                        "send_key", "people", "in_app", "by_whatsapp", "on_board", "not_reached_json", "whatsapp_minutes", "reminders",
+                        "reminded_at", "created_at", "withdrawn_by", "updated_at", "revision"),
+    "tenant_message_recipients": ("id", "message_id", "card_id", "unit_id", "building_id", "reason", "wa_reason", "wa_requests", "reminded_at"),
+    # the staff who opened, answered, closed or turned it into a ticket; the device and its request id; the ticket's internal id
+    "tenant_inquiries": ("id", "card_id", "unit_id", "building_id", "ticket_id", "device_id", "client_request_id", "updated_at", "opened_at",
+                         "opened_by", "last_resident_at", "last_user_at", "replies", "replies_seen", "closed_by", "ticket_at", "ticket_by",
+                         "revision"),
+    # a reply's author (a staff member's id and name), the canned reply it came from, the request id
+    "tenant_inquiry_messages": ("id", "inquiry_id", "author_ref", "author_name", "canned_id", "client_request_id"),
+    # the stored path and the file hash (the photo itself is shown in the app's inquiry)
+    "tenant_inquiry_files": ("id", "inquiry_id", "message_id", "device_id", "client_request_id", "path", "sha256"),
+    "tenant_charges": ("id", "building_id", "audience_json", "opened_periods", "created_by", "created_at", "updated_at", "closed_by", "revision"),
+    # the treasurer's means, reference and decision, and who reported: the residents' payments tab never shows them (a roommate's or the
+    # owner's payment); the person's own report keeps its means in `tenant_payment_reports`
+    "tenant_charge_units": ("id", "charge_id", "unit_id", "paid_via", "means", "reference", "reported_at", "decided_by", "decided_at",
+                            "opened_late", "created_at", "updated_at", "revision"),
+    "tenant_payment_reports": ("id", "charge_unit_id", "card_id"),
+    "tenant_link_sends": ("id", "batch_id", "card_id", "building_id", "reason", "actor_ref", "link_ref"),
+    "tenant_privacy_requests": ("id", "card_id", "building_id", "asked_by", "device_id", "client_request_id", "handled_by", "revision"),
+}
+# tables a copy never reads: keyed hashes and credentials of the gate, the installation's own texts, counts without a person
+NOT_ABOUT_A_PERSON: frozenset[str] = frozenset({
+    "tenant_building_links", "tenant_pair_attempts", "tenant_device_tokens", "tenant_gate_requests", "tenant_app_seen",
+    "tenant_activity_retention", "tenant_message_templates", "tenant_inquiry_canned", "tenant_inquiry_photo_refusals",
+})
+NEVER_IN_A_COPY: frozenset[str] = frozenset({
+    "phone_key", "public_key", "key_id", "attempt_hash", "code_hash", "current_hash", "previous_hash", "sibling_hash", "link_hash",
+    "sha256", "path", "body_hash", "answer", "note", "actor_ref", "author_ref", "author_name", "created_by", "decided_by", "handled_by",
+    "asked_by", "opened_by", "closed_by", "ticket_by", "withdrawn_by", "ended_by", "author_id", "device_id", "detail_json",
+})
+# keys a section adds that are not a column of its table (a building's public name; the closed words of a consent change)
+DERIVED_KEYS: dict[str, tuple[str, ...]] = {
+    "tenant_cards": ("building",),
+    "tenant_activity": ("from", "to", "via", "notice"),
+}
+
+
+class ExportLeak(RuntimeError):
+    """A row of a copy carried a key outside its section's allow-list: the copy is refused (nothing leaves)."""
+
+
+@dataclass(frozen=True)
+class CopyPart:
+    """One section of the copy: rows of `table` with the keys `columns` (each on the allow-list of `table`); `children` maps a key of
+    a row to the table of the nested row (or rows) under it. `rows(conn, cards)` answers the rows of exactly these cards."""
+    section: str
+    table: str
+    columns: tuple[str, ...]
+    rows: Callable[[sqlite3.Connection, list[dict[str, Any]]], list[dict[str, Any]]] = field(compare=False)
+    children: tuple[tuple[str, str], ...] = ()
+
+
+def allowed_keys(table: str) -> tuple[str, ...]:
+    """Every key a row of `table` may carry in a copy (its listed columns, its derived keys, the nested keys of its sections)."""
+    nested = tuple(k for p in _PARTS.values() if p.table == table for k, _t in p.children)
+    return EXPORT_COLUMNS.get(table, ()) + DERIVED_KEYS.get(table, ()) + nested
+
+
+def _check_part(part: CopyPart) -> None:
+    if part.table not in EXPORT_COLUMNS:
+        raise ValueError(f"{part.section}: {part.table} has no export decision")
+    allowed = set(EXPORT_COLUMNS[part.table]) | set(DERIVED_KEYS.get(part.table, ()))
+    bad = [c for c in part.columns if c not in allowed or c in NEVER_IN_A_COPY]
+    if bad:
+        raise ValueError(f"{part.section}: not on the allow-list of {part.table}: {bad}")
+    for _key, child in part.children:
+        if child not in EXPORT_COLUMNS:
+            raise ValueError(f"{part.section}: {child} has no export decision")
+
+
+_PARTS: dict[str, CopyPart] = {}
+SECTION_TABLES: dict[str, str] = {}
+
+
+def register_part(part: CopyPart) -> None:
+    """Add a section of the copy (a later row's own data). Refused unless every key is on the allow-list of its table."""
+    _check_part(part)
+    if part.section in _PARTS and _PARTS[part.section] is not part:
+        raise ValueError(f"copy section registered twice: {part.section}")
+    _PARTS[part.section] = part
+    SECTION_TABLES[part.section] = part.table
+
+
+def _cols(alias: str, table: str, columns: tuple[str, ...] | None = None) -> str:
+    return ", ".join(f"{alias}.{c} AS {c}" for c in (columns or EXPORT_COLUMNS[table]))
+
+
+def _marks(ids: list[str]) -> str:
+    return ",".join("?" * len(ids))
+
+
+def _ids(cards: list[dict[str, Any]]) -> list[str]:
+    return [c["id"] for c in cards]
+
+
+# ---------------------------------------------------------------- the sections of phase 1A
+
+def _cards(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    ids = _ids(cards)
+    rows = conn.execute(f"SELECT c.id AS _id, {_cols('c', 'tenant_cards')}, {_cols('u', 'tenant_units')}, b.name AS building "
+                        f"FROM tenant_cards c JOIN tenant_units u ON u.id = c.unit_id JOIN floors f ON f.id = u.floor_id "
+                        f"JOIN buildings b ON b.id = f.building_id WHERE c.id IN ({_marks(ids)}) ORDER BY c.created_at, c.id", ids).fetchall()
+    out = []
+    unit_cols = EXPORT_COLUMNS["tenant_units"]
+    for r in rows:
+        d = dict(r)
+        d.pop("_id")
+        apartment = {k: d.pop(k) for k in unit_cols}
+        # the card's own columns come first; a unit column of the same name does not exist (checked by the lists)
+        out.append({**{k: d[k] for k in EXPORT_COLUMNS["tenant_cards"]}, "building": d["building"], "apartment": apartment})
+    return out
+
+
+def _consent_history(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    ids = _ids(cards)
+    out = []
+    for r in conn.execute(f"SELECT {_cols('a', 'tenant_activity')}, a.detail_json AS _d FROM tenant_activity a WHERE a.card_id IN ({_marks(ids)}) "
+                          "AND a.action = 'consent.changed' ORDER BY a.id", ids):
+        d = dict(r)
+        try:
+            detail = json.loads(d.pop("_d") or "{}")
+        except ValueError:
+            detail = {}
+        words = {k: detail.get(k) for k in ("from", "to", "via", "notice") if isinstance(detail.get(k), str)}
+        out.append({**d, **words})
+    return out
+
+
+def _messages(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    ids = _ids(cards)
+    rows = conn.execute(f"SELECT {_cols('r', 'tenant_message_recipients')}, {', '.join(f'm.{c} AS m_{c}' for c in EXPORT_COLUMNS['tenant_messages'])} "
+                        f"FROM tenant_message_recipients r JOIN tenant_messages m ON m.id = r.message_id WHERE r.card_id IN ({_marks(ids)}) "
+                        "ORDER BY COALESCE(m.sent_at, m.created_at), m.id", ids).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        msg = {c: d.pop(f"m_{c}") for c in EXPORT_COLUMNS["tenant_messages"]}
+        out.append({**d, "message": msg})
+    return out
+
+
+def _inquiries(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    ids = _ids(cards)
+    out = []
+    for q in conn.execute(f"SELECT i.id AS _id, {_cols('i', 'tenant_inquiries')} FROM tenant_inquiries i WHERE i.card_id IN ({_marks(ids)}) "
+                          "ORDER BY i.created_at, i.id", ids).fetchall():
+        d = dict(q)
+        qid = d.pop("_id")
+        conv = [dict(m) for m in conn.execute(f"SELECT {_cols('m', 'tenant_inquiry_messages')} FROM tenant_inquiry_messages m "
+                                              "WHERE m.inquiry_id = ? ORDER BY m.created_at, m.id", (qid,))]
+        photos = [dict(p) for p in conn.execute(f"SELECT {_cols('f', 'tenant_inquiry_files')} FROM tenant_inquiry_files f "
+                                                "WHERE f.inquiry_id = ? ORDER BY f.created_at, f.id", (qid,))]
+        out.append({**d, "conversation": conv, "photos": photos})
+    return out
+
+
+def _move_in(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> dict[str, str]:
+    """{unit id: the first period of the person there}: the residents' payments tab's own rule (gate_payments.move_in_periods - the
+    month of the card's "lives from"); a card without it starts at the month it was created (never "everything": the rows of the people
+    who lived there before are theirs). The person's earliest card in a unit decides."""
+    from .gate_payments import move_in_periods
+
+    out: dict[str, str] = {}
+    for c in cards:
+        if not c.get("unit_id"):
+            continue
+        first = move_in_periods(conn, {c["unit_id"]: c}).get(c["unit_id"]) or str(c.get("created_at") or "")[:7]
+        if first and (c["unit_id"] not in out or first < out[c["unit_id"]]):
+            out[c["unit_id"]] = first
+    return out
+
+
+def _payments(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    since = _move_in(conn, cards)
+    if not since:
+        return []
+    where = " OR ".join("(cu.unit_id = ? AND cu.period >= ?)" for _ in since)
+    args = [x for unit_id, first in sorted(since.items()) for x in (unit_id, first)]
+    rows = conn.execute(f"SELECT {_cols('cu', 'tenant_charge_units')}, {', '.join(f'ch.{c} AS ch_{c}' for c in EXPORT_COLUMNS['tenant_charges'])} "
+                        f"FROM tenant_charge_units cu JOIN tenant_charges ch ON ch.id = cu.charge_id WHERE {where} "
+                        "ORDER BY cu.due_date, cu.period, ch.id", args).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        charge = {c: d.pop(f"ch_{c}") for c in EXPORT_COLUMNS["tenant_charges"]}
+        out.append({**d, "charge": charge})
+    return out
+
+
+def _simple(table: str, where: str, order: str) -> Callable[[sqlite3.Connection, list[dict[str, Any]]], list[dict[str, Any]]]:
+    def rows(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        ids = _ids(cards)
+        return [dict(r) for r in conn.execute(f"SELECT {_cols('t', table)} FROM {table} t WHERE {where.format(marks=_marks(ids))} ORDER BY {order}", ids)]
+    return rows
+
+
+def _devices(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    keys = sorted({c["phone_key"] for c in cards if c.get("phone_key")})
+    if not keys:
+        return []
+    return [dict(r) for r in conn.execute(f"SELECT {_cols('d', 'tenant_devices')} FROM tenant_devices d WHERE d.phone_key IN ({_marks(keys)}) "
+                                          "ORDER BY d.paired_at, d.id", keys)]
+
+
+for _part in (
+    CopyPart("cards", "tenant_cards", EXPORT_COLUMNS["tenant_cards"] + ("building",), _cards, (("apartment", "tenant_units"),)),
+    CopyPart("consent_history", "tenant_activity", EXPORT_COLUMNS["tenant_activity"] + DERIVED_KEYS["tenant_activity"], _consent_history),
+    CopyPart("messages", "tenant_message_recipients", EXPORT_COLUMNS["tenant_message_recipients"], _messages, (("message", "tenant_messages"),)),
+    CopyPart("inquiries", "tenant_inquiries", EXPORT_COLUMNS["tenant_inquiries"], _inquiries,
+             (("conversation", "tenant_inquiry_messages"), ("photos", "tenant_inquiry_files"))),
+    CopyPart("payments", "tenant_charge_units", EXPORT_COLUMNS["tenant_charge_units"], _payments, (("charge", "tenant_charges"),)),
+    CopyPart("payment_reports", "tenant_payment_reports", EXPORT_COLUMNS["tenant_payment_reports"],
+             _simple("tenant_payment_reports", "t.card_id IN ({marks})", "t.reported_at, t.id")),
+    CopyPart("devices", "tenant_devices", EXPORT_COLUMNS["tenant_devices"], _devices),
+    CopyPart("activity", "tenant_activity", EXPORT_COLUMNS["tenant_activity"],
+             _simple("tenant_activity", "t.card_id IN ({marks})", "t.id")),
+    CopyPart("link_sends", "tenant_link_sends", EXPORT_COLUMNS["tenant_link_sends"],
+             _simple("tenant_link_sends", "t.card_id IN ({marks})", "t.created_at, t.id")),
+    CopyPart("privacy_requests", "tenant_privacy_requests", EXPORT_COLUMNS["tenant_privacy_requests"],
+             _simple("tenant_privacy_requests", "t.card_id IN ({marks})", "t.created_at, t.id")),
+):
+    register_part(_part)
+
+
+def _checked(row: Any, keys: set[str], children: dict[str, str], where: str) -> None:
+    if not isinstance(row, dict):
+        raise ExportLeak(f"{where}: a row is not an object")
+    extra = set(row) - keys - set(children)
+    if extra:
+        raise ExportLeak(f"{where}: keys outside the allow-list: {sorted(extra)}")
+    for key, table in children.items():
+        if key not in row:
+            continue
+        nested = row[key] if isinstance(row[key], list) else [row[key]]
+        for n in nested:
+            _checked(n, set(EXPORT_COLUMNS[table]), {}, f"{where}.{key}")
+
+
+# the sections a withheld word empties whole (the other words take a key or some rows out of a section)
+_WITHHELD_SECTIONS: dict[str, tuple[str, ...]] = {"payments": ("payments", "payment_reports"), "messages": ("messages",)}
+
+
+def build_copy(conn: sqlite3.Connection, cards: list[dict[str, Any]], *, withheld: frozenset[str] | set[str] = frozenset()) -> dict[str, Any]:
+    """The copy of these cards (one person's), every section checked against the allow-list (ExportLeak on a key outside it).
+    `withheld` (words of WITHHOLD; the management's hand-over only): the parts left out, named in the copy's `omitted`."""
+    ids = sorted({str(c["id"]) for c in cards})
+    if not ids:
+        raise ValueError("no cards")
+    if set(withheld) - set(WITHHOLD):
+        raise ValueError("withheld")
+    # the sections read the cards' rows again here (the caller passes ids it decided on; nothing else of its dicts is trusted)
+    cards = [dict(r) for r in conn.execute(f"SELECT id, unit_id, phone_key, created_at FROM tenant_cards WHERE id IN ({_marks(ids)}) ORDER BY id",
+                                           ids)]
+    if len(cards) != len(ids):
+        raise ValueError("unknown card")
+    empty = {s for w in withheld for s in _WITHHELD_SECTIONS.get(w, ())}
+    hidden_to = {w.split("_", 1)[1] for w in withheld if w.startswith("inquiries_")}
+    sections: dict[str, list[dict[str, Any]]] = {}
+    for name, part in _PARTS.items():
+        rows = [] if name in empty else part.rows(conn, cards)
+        if name == "cards" and "phone" in withheld:
+            rows = [{k: v for k, v in r.items() if k != "phone"} for r in rows]
+        if name == "inquiries" and hidden_to:
+            rows = [r for r in rows if r.get("addressed_to") not in hidden_to]
+        keys = set(part.columns)
+        for row in rows:
+            _checked(row, keys, dict(part.children), name)
+        sections[name] = rows
+    return {"kind": "tenants.copy", "generated_at": now_iso(), "notice_version": NOTICE_VERSION, "omitted": sorted(withheld),
+            "sections": sections}
+
+
+def copy_bytes(copy: dict[str, Any]) -> bytes:
+    return json.dumps(copy, ensure_ascii=False, indent=1).encode("utf-8")
+
+
+# ---------------------------------------------------------------- the requests
+
+_REQUEST_COLS = ("id", "card_id", "building_id", "kind", "state", "via", "reason", "created_at", "handled_at", "ready_until", "revision")
+
+
+def request_view(r: dict[str, Any]) -> dict[str, Any]:
+    """The resident's view of one request (the app): no card, no handler."""
+    return {"id": r["id"], "kind": r["kind"], "state": r["state"], "created_at": r["created_at"], "handled_at": r["handled_at"],
+            "ready_until": r["ready_until"], "reason": r["reason"]}
+
+
+def requests_of(conn: sqlite3.Connection, card_ids: list[str], limit: int = LIST_MAX) -> list[dict[str, Any]]:
+    if not card_ids:
+        return []
+    return [dict(r) for r in conn.execute(f"SELECT {', '.join(_REQUEST_COLS)} FROM tenant_privacy_requests WHERE card_id IN ({_marks(card_ids)}) "
+                                          "ORDER BY created_at DESC, id DESC LIMIT ?", (*card_ids, limit))]
+
+
+def open_request(conn: sqlite3.Connection, card_id: str, kind: str) -> dict[str, Any] | None:
+    r = conn.execute(f"SELECT {', '.join(_REQUEST_COLS)} FROM tenant_privacy_requests WHERE card_id = ? AND kind = ? AND state IN ('open', 'ready')",
+                     (card_id, kind)).fetchone()
+    return dict(r) if r else None
+
+
+def ask(conn: sqlite3.Connection, *, cards: list[dict[str, Any]], kind: str, via: str, actor: activity.Actor, asked_by: str,
+        device_id: str = "", client_request_id: str = "") -> list[dict[str, Any]]:
+    """One open request of `kind` for each card (an open one is kept, never doubled). On the caller's write connection; returns them."""
+    if kind not in KINDS or via not in VIA:
+        raise ValueError("kind")
+    out = []
+    for c in cards:
+        r = open_request(conn, c["id"], kind)
+        if r is None:
+            rid = new_id()
+            try:
+                conn.execute("INSERT INTO tenant_privacy_requests(id, card_id, building_id, kind, via, asked_by, device_id, client_request_id, "
+                             "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             (rid, c["id"], c["building_id"], kind, via, asked_by, device_id, client_request_id, now_iso()))
+            except sqlite3.IntegrityError:
+                pass  # another ask of the same card and kind came first (the unique open index): its request is the answer
+            else:
+                activity.record(conn, action="privacy.requested", actor=actor, card_id=c["id"], unit_id=c.get("unit_id"),
+                                building_id=c["building_id"], detail={"kind": kind, "via": via})
+            r = open_request(conn, c["id"], kind)
+        out.append(r)
+    return [r for r in out if r]
+
+
+def ready_until(now: dt.datetime | None = None) -> str:
+    t = now or dt.datetime.now(dt.timezone.utc)
+    return (t + dt.timedelta(days=COPY_READY_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def recent_reads(conn: sqlite3.Connection, card_ids: list[str], now: dt.datetime | None = None) -> int:
+    """The app's reads of these cards' copy in the last hour (the most of any one card): the gate's copy route allows a few an hour."""
+    if not card_ids:
+        return 0
+    since = ((now or dt.datetime.now(dt.timezone.utc)) - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    row = conn.execute(f"SELECT MAX(n) FROM (SELECT COUNT(*) AS n FROM tenant_activity WHERE card_id IN ({_marks(card_ids)}) "
+                       "AND action = 'privacy.export' AND actor_kind = 'resident' AND at > ? GROUP BY card_id)", (*card_ids, since)).fetchone()
+    return int(row[0] or 0) if row else 0
+
+
+def ready_cards(conn: sqlite3.Connection, cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The cards among these whose copy request is ready now (the resident may download only those)."""
+    ids = _ids(cards)
+    if not ids:
+        return []
+    ready = {r[0] for r in conn.execute(f"SELECT card_id FROM tenant_privacy_requests WHERE card_id IN ({_marks(ids)}) AND kind = 'copy' "
+                                        "AND state = 'ready' AND ready_until > ?", (*ids, now_iso()))}
+    return [c for c in cards if c["id"] in ready]

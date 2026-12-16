@@ -288,7 +288,9 @@ def update_card(conn: sqlite3.Connection, card_id: str, revision: int, patch: di
     for k in ("name", "role", "lang", "lives_from", "lives_until"):
         if k in clean and clean[k] != card[k]:
             sets[k] = clean[k]
-            detail[k] = _change(card[k], clean[k])
+            # a person's name is never in the log, only that it changed (TENANTS-PRIVACY-2690 review P3: the log outlives an erasure's
+            # card; the purge rewrites the other values - the number's last digits, the dates - to "changed")
+            detail[k] = {"changed": True} if k == "name" else _change(card[k], clean[k])
     if "note" in clean and clean["note"] != card["note"]:
         sets["note"] = clean["note"]
         detail["note"] = {"changed": True}  # the note is the management's text: the log says only that it changed

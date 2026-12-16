@@ -34,6 +34,8 @@ const he = {
   'payments.c': 'תשלומים',
   'board.r': 'לוח הודעות',
   'board.c': 'לוח הודעות',
+  'privacy.r': 'פרטיות', // TENANTS-PRIVACY-2690: the privacy tab (requests, erasure, retention)
+  'privacy.c': 'פרטיות',
   // the words a screen swaps by the site kind
   'resident.r': 'דייר',
   'resident.c': 'עסק',

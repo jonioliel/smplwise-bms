@@ -198,7 +198,8 @@ def test_details_history_says_who_when_and_from_to(g):
     assert len(upd) == 1, d["rows"]
     row = upd[0]
     assert row["actor_kind"] == "user" and row["actor_name"] == "olga" and row["at"]
-    assert row["detail"]["name"] == {"from": "דנה לוי", "to": "דנה לוי-כהן"}
+    # RELEASE-2690-TRAIN (merge note M1): with row PRIVACY's P3 a name is never in the log, only that it changed
+    assert row["detail"]["name"] == {"changed": True}
     assert row["detail"]["phone"] == {"from": "··01", "to": "··77"}
     assert any(r["action"] == "card.created" for r in d["rows"])
     assert all(r["action"].startswith(("card.", "consent.")) for r in d["rows"]), d["rows"]
@@ -558,7 +559,8 @@ def test_f2_showing_a_number_is_limited_per_user_and_every_show_is_still_logged(
 
 def test_f3_an_erased_former_residents_history_says_the_name_changed_and_never_shows_a_name(g):
     """F3: a card whose details were erased (purged): its history rows - also the old ones, written with values - say which field
-    changed and nothing more, on the screen and in the export. A live resident's history keeps "from -> to"."""
+    changed and nothing more, on the screen and in the export. With row PRIVACY's P3 a live resident's name change says the same: the
+    name changed, no values (RELEASE-2690-TRAIN, merge note M1)."""
     edit(g, "נועם לוי", user="olga", name="נועם לוי-שמש")
     edit(g, "דנה לוי", user="olga", name="דנה לוי-כהן")
     noam = remove(g, "נועם לוי")
@@ -570,9 +572,10 @@ def test_f3_an_erased_former_residents_history_says_the_name_changed_and_never_s
         assert gone and gone[0]["detail"]["name"] == {"changed": True}, gone
         assert "נועם" not in blob(rows), which
         live = [r for r in rows if r.get("card_id") == cid(g) and r["action"] == "card.updated"]
-        assert live[0]["detail"]["name"] == {"from": "דנה לוי", "to": "דנה לוי-כהן"}
+        assert live[0]["detail"]["name"] == {"changed": True}
+        assert "דנה לוי-כהן" not in blob([r["detail"] for r in live]), which
     text = export(g, "olga", unit="a5").content.decode("utf-8")
-    assert "נועם" not in text and "דנה לוי → דנה לוי-כהן" in text
+    assert "נועם" not in text and "דנה לוי → דנה לוי-כהן" not in text
     assert any(row[-1] == "שם" for row in csv.reader(io.StringIO(text.lstrip("﻿")))), "the erased row says the name changed"
 
 

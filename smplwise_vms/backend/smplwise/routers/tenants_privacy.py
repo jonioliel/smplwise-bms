@@ -1,0 +1,224 @@
+"""TENANTS-PRIVACY-2690: the management's privacy routes of Tenant Relations (design docs/changes/CR-TENANTS-2690.md sections 5.7-5.9 and
+13 "Privacy"; docs/security/TENANTS_RESIDENT_GATE.md sections 10, 11 and T19). Logic: services/tenants/privacy.py; the allow-list and
+the copy: services/tenants/gate_privacy_data.py; the retention pass: services/tenants/retention.py.
+
+* GET  /tenants/privacy/requests                   the requests of the cards in the buildings the caller manages (`tenants.manage`)
+* POST /tenants/privacy/requests                   record a resident's request {card_id, kind} (`tenants.manage` on the card's building)
+* POST /tenants/privacy/requests/{id}/fulfil       a copy becomes ready for the resident's app; an erasure is carried out ({confirm: ERASE},
+                                                    the step-up hook). A request recorded in the management: another manager than the one
+                                                    who recorded it (409 `tenants_privacy_second_manager`)
+* POST /tenants/privacy/requests/{id}/decline      decline with a closed reason
+* POST /tenants/privacy/requests/{id}/copy         hand the ready copy over (an attachment; + `tenants.file.export`, the step-up hook,
+                                                    logged and audited before it leaves; built on the read connection). The parts the
+                                                    caller may not see on the card's building are left out and named in the file
+                                                    (`omitted`); a full number in the file also writes a `reveal.phone` row
+* GET  /tenants/privacy/retention                  the retention values, what is due now in the caller's buildings, the opt-out counts
+
+There is no "erase now" route: an erasure is always a request (the resident's in the app, or one the management recorded and another
+manager carries out). Every route decides by the card's building NOW (a card that moved goes with its request). The module's uniform
+404 while it is off comes first (ModuleFirstRoute: before the body is read). A request of a building the caller does not manage answers
+404, never "forbidden"; a caller who manages no building gets the audited 403."""
+from __future__ import annotations
+
+import sqlite3
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
+
+from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
+from ..errors import ApiError, field_error
+from ..rbac import INSTALLATION, Principal, require
+from ..services import step_up
+from ..services.tenants import activity, retention
+from ..services.tenants import gate_privacy_data as pd
+from ..services.tenants import privacy as P
+from ..services.tenants import settings_doc as sd
+from ..services.tenants.access import Viewer
+from ..services.tenants.inquiries import INBOX, INBOX_COMMITTEE
+from ..services.tenants.model import MANAGE, FieldInvalid
+from ..wire import tenants_privacy as W
+from ..wire import wire
+from ._common import rid as _rid
+from .tenants import ModuleFirstRoute, _nf, _readable_card
+from .tenants_file import take_window
+
+router = APIRouter(route_class=ModuleFirstRoute)
+
+EXPORT = "tenants.file.export"
+RECEIPTS = "tenants.receipts"
+COPY_HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+                "Content-Disposition": 'attachment; filename="resident-data.json"'}
+_CODES = {"tenants_privacy_moved": "moved", "tenants_privacy_not_open": "not_open", "tenants_privacy_not_ready": "not_ready",
+          "tenants_privacy_card_purged": "card_purged", "tenants_privacy_files": "files", "tenants_privacy_second_manager": "second_manager"}
+
+
+def _refusal(e: P.PrivacyError) -> ApiError:
+    if e.status == 404:
+        return _nf()
+    return ApiError(e.status, e.code, P.text(_CODES.get(e.code, "not_open")))
+
+
+def _invalid(e: FieldInvalid) -> ApiError:
+    message = P.text("confirm") if e.field == "confirm" else P.text("moved") if e.field == "revision" else P.text("not_open")
+    return field_error(message, [e.field], problems=[{"field": e.field, "code": e.code}])
+
+
+def _actor(request: Request, principal: Principal) -> activity.Actor:
+    return activity.user(principal, _rid(request))
+
+
+def _managed(v: Viewer, conn: sqlite3.Connection, principal: Principal) -> set[str] | None:
+    """The buildings the caller manages (None = the whole installation: also the cards of a deleted floor or building); none = the
+    audited 403 (a caller with nothing to manage)."""
+    if v.holds_installation(MANAGE):
+        return None
+    ids = {b["id"] for b in v.buildings_with(MANAGE)}
+    if not ids:
+        require(conn, principal, MANAGE, INSTALLATION)
+    return ids
+
+
+def _request_of(v: Viewer, request_id: str) -> tuple[dict[str, Any], str]:
+    """The request and the building that decides it: the card's building now (review P6); 404 outside the caller's buildings."""
+    r = P.get_request(v.conn, request_id)
+    building = (r or {}).get("card_building_id") or (r or {}).get("building_id") or ""
+    if r is None or not v.holds(MANAGE, building):
+        raise _nf()
+    return r, building
+
+
+def _withheld(v: Viewer, building: str) -> set[str]:
+    """The parts of a copy the caller may not see on the building (review P1): each part needs the permission that shows it elsewhere."""
+    out: set[str] = set()
+    if not v.sees_phones(building):
+        out.add("phone")
+    if not v.holds(INBOX, building):
+        out.add("inquiries_management")
+    if not v.holds(INBOX_COMMITTEE, building):
+        out.add("inquiries_committee")
+    if not v.sees_payments(building):
+        out.add("payments")
+    if not v.holds(RECEIPTS, building):
+        out.add("messages")
+    return out
+
+
+# ---------------------------------------------------------------- the requests
+
+@router.get("/tenants/privacy/requests", **wire(W.TenantPrivacyRequests))
+def list_requests(state: str | None = Query(None, pattern="^(open|ready|done|declined|withdrawn)$"),
+                  principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """The privacy requests (a copy, an erasure) of the residents of the buildings the caller manages; `open` = open or ready."""
+    v = Viewer(conn, principal)
+    return {"requests": P.list_requests(conn, _managed(v, conn, principal), state=state, me=principal.user_id)}
+
+
+class RequestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    card_id: StrictStr
+    kind: StrictStr
+
+
+@router.post("/tenants/privacy/requests", status_code=200, **wire(W.TenantPrivacyRequestOne))
+def record_request(request: Request, body: RequestIn, principal: Principal = Depends(current_principal),
+                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Record a request a resident made to the management (at the office, by phone); one open request per kind and card."""
+    v = Viewer(conn, principal)
+    c = _readable_card(v, body.card_id)
+    require(conn, principal, MANAGE, ("building", c["building_id"]))
+    try:
+        return {"request": P.record(conn, c, body.kind, _actor(request, principal))}
+    except FieldInvalid as e:
+        raise _invalid(e) from None
+
+
+class FulfilIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: StrictInt
+    confirm: StrictStr | None = None
+
+
+@router.post("/tenants/privacy/requests/{request_id}/fulfil", **wire(W.TenantPrivacyRequestOne))
+def fulfil(request: Request, request_id: str, body: FulfilIn, principal: Principal = Depends(current_principal),
+           conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Carry a request out: a copy becomes ready for the resident's app; an erasure (with `confirm` ERASE) purges the person. A request
+    recorded in the management is carried out by another manager than the one who recorded it."""
+    v = Viewer(conn, principal)
+    r, building = _request_of(v, request_id)
+    require(conn, principal, MANAGE, ("building", building))
+    if r["kind"] == "erase":
+        step_up.guard(conn, request, principal, MANAGE)
+    try:
+        return {"request": P.fulfil(conn, request.app.state.settings.data_dir, r, body.revision, _actor(request, principal), confirm=body.confirm)}
+    except P.PrivacyError as e:
+        raise _refusal(e) from None
+    except FieldInvalid as e:
+        raise _invalid(e) from None
+
+
+class DeclineIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: StrictInt
+    reason: StrictStr
+
+
+@router.post("/tenants/privacy/requests/{request_id}/decline", **wire(W.TenantPrivacyRequestOne))
+def decline(request: Request, request_id: str, body: DeclineIn, principal: Principal = Depends(current_principal),
+            conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """Close an open request without carrying it out, with one of the fixed reasons (the resident's app shows it)."""
+    v = Viewer(conn, principal)
+    r, building = _request_of(v, request_id)
+    require(conn, principal, MANAGE, ("building", building))
+    try:
+        return {"request": P.decline(conn, r, body.revision, body.reason, _actor(request, principal))}
+    except P.PrivacyError as e:
+        raise _refusal(e) from None
+    except FieldInvalid as e:
+        raise _invalid(e) from None
+
+
+@router.post("/tenants/privacy/requests/{request_id}/copy")
+def hand_over_copy(request: Request, request_id: str, principal: Principal = Depends(current_principal_ro),
+                   conn: sqlite3.Connection = Depends(get_read_conn)) -> Response:
+    """The ready copy of a request, handed over by the management (logged and audited, sensitive class, before it leaves). The parts the
+    caller may not see on the card's building are left out and named in the file; a full number in it is logged as a number shown."""
+    v = Viewer(conn, principal)
+    r, building = _request_of(v, request_id)
+    require(conn, principal, MANAGE, ("building", building))
+    require(conn, principal, EXPORT, ("building", building))
+    try:
+        copy = P.copy_of_request(conn, r, withheld=_withheld(v, building))
+    except P.PrivacyError as e:
+        raise _refusal(e) from None
+    except pd.ExportLeak:
+        raise ApiError(500, "tenants_privacy_copy_failed", P.text("copy_failed")) from None
+    body = pd.copy_bytes(copy)
+    shown = any(c.get("phone") for c in copy["sections"].get("cards", []))
+    step_up.guard(conn, request, principal, EXPORT)
+    # RELEASE-2690-TRAIN (FILE's merge note M3, review N5): the management's copy shares the per-user window of exports, right before
+    # its log rows - past the window a 429 with the wait, and nothing is logged or handed over
+    take_window(request, v, building, "export")
+    actor = _actor(request, principal)
+    with request.app.state.db.write_aside(label="tenants.privacy.export") as w:
+        activity.record(w, action="privacy.export", actor=actor, card_id=r["card_id"], building_id=building,
+                        detail={"via": "management", "request": r["id"], "omitted": copy["omitted"]})
+        if shown:
+            activity.record(w, action="reveal.phone", actor=actor, card_id=r["card_id"], building_id=building, detail={"via": "privacy_copy"})
+    return Response(body, status_code=200, media_type="application/json", headers=COPY_HEADERS)
+
+
+# ---------------------------------------------------------------- retention
+
+@router.get("/tenants/privacy/retention", **wire(W.TenantRetention))
+def retention_view(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """The retention periods the hourly pass applies, how many rows are due now in the caller's buildings (counts only), and the
+    opt-out word's counts since the server started (numbers only)."""
+    v = Viewer(conn, principal)
+    buildings = _managed(v, conn, principal)
+    doc = sd.read(conn)
+    keys = ("messages_months", "inquiries_months", "payments_months", "activity_months", "activity_sensitive_months", "link_sends_months",
+            "former_resident_days")
+    return {"values": {k: int(sd.effective(conn, f"retention.{k}", doc=doc)) for k in keys}, "due": retention.due(conn, buildings=buildings),
+            "opt_out": P.opt_out_counts()}

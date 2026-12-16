@@ -507,6 +507,7 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "link.replaced": "קישור הבניין הוחלף", "reveal.phone": "הצגת מספר הטלפון", "reveal.code": "הצגת הקוד", "file.exported": "ייצוא התיק",
         "privacy.requested": "בקשת פרטיות", "privacy.export": "ייצוא המידע של הדייר", "privacy.erase": "מחיקת המידע של הדייר",
         "privacy.ready": "עותק המידע מוכן", "privacy.declined": "בקשת פרטיות נדחתה", "search.phone": "חיפוש לפי מספר טלפון",
+        "privacy.withdrawn": "בקשה בוטלה",  # RELEASE-2690-TRAIN (FILE merge note M2): the action exists with row PRIVACY
     },
     "en": {
         "card.created": "Resident card opened", "card.updated": "Details changed", "card.moved": "Moved to another apartment",
@@ -521,7 +522,7 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "link.sent": "App link sent", "link.replaced": "Building link replaced", "reveal.phone": "Phone number shown", "reveal.code": "Code shown",
         "file.exported": "File exported", "privacy.requested": "Privacy request", "privacy.export": "Resident's data exported",
         "privacy.erase": "Resident's data erased", "privacy.ready": "Data copy ready", "privacy.declined": "Privacy request declined",
-        "search.phone": "Search by phone number",
+        "search.phone": "Search by phone number", "privacy.withdrawn": "Request withdrawn",
     },
 }
 STATE_WORDS: dict[str, dict[str, str]] = {

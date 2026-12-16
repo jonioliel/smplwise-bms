@@ -19,6 +19,8 @@ export const en = {
   'payments.c': 'Payments',
   'board.r': 'Notice board',
   'board.c': 'Notice board',
+  'privacy.r': 'Privacy',
+  'privacy.c': 'Privacy',
   'resident.r': 'Resident',
   'resident.c': 'Business',
   'unit.r': 'Apartment',

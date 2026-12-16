@@ -5,6 +5,7 @@
  *    no tab. `available(me)` may switch it off further (a building that turned payments off). At most five tabs; settings is always last.
  *  - a HOME PART is a block of the home screen (row MSG: the messages feed; the page's own update, new-phone and consent cards).
  *  - an ENTRY PAGE answers another address of the page (row LINK: the download page at `/<prefix>/d`); `null` continues to the page.
+ *  - a SETTINGS PART is a block of the settings tab, after the phones and before sign-out (row PRIVACY: "my data").
  * A row registers in its own module (`registerSection(...)` at import) and adds ONE import line to sections.ts. A section draws with the
  * context it is given and reaches the network only through `ctx.api` (gate routes relative to `/<prefix>/api/`, no query string - the
  * gate refuses any).
@@ -62,6 +63,14 @@ export interface HomePart {
   render(ctx: SectionCtx): Node | null;
 }
 
+export interface SettingsPart {
+  id: string;
+  order: number;
+  feature: string | null;
+  available?(me: Me): boolean;
+  render(ctx: SectionCtx): Node | null;
+}
+
 export interface EntryCtx {
   lang: Lang;
   link: string | null;
@@ -77,6 +86,7 @@ export interface EntryPage {
 const SECTIONS: Section[] = [];
 const PARTS: HomePart[] = [];
 const ENTRIES: EntryPage[] = [];
+const SETTINGS_PARTS: SettingsPart[] = [];
 
 function put<T extends { id: string }>(list: T[], item: T): void {
   const i = list.findIndex((x) => x.id === item.id);
@@ -90,6 +100,10 @@ export function registerSection(section: Section): void {
 
 export function registerHomePart(part: HomePart): void {
   put(PARTS, part);
+}
+
+export function registerSettingsPart(part: SettingsPart): void {
+  put(SETTINGS_PARTS, part);
 }
 
 export function registerEntryPage(page: EntryPage): void {
@@ -130,6 +144,12 @@ export function tabsFor(me: Me | null, list: readonly Section[] = SECTIONS): Sec
 
 /** The blocks of the home screen, in order (none before the resident is known). */
 export function partsFor(me: Me | null, list: readonly HomePart[] = PARTS): HomePart[] {
+  if (!me) return [];
+  return list.filter((p) => shown(p, me)).sort((a, b) => a.order - b.order);
+}
+
+/** The blocks a later row adds to the settings tab, in order (none before the resident is known). */
+export function settingsPartsFor(me: Me | null, list: readonly SettingsPart[] = SETTINGS_PARTS): SettingsPart[] {
   if (!me) return [];
   return list.filter((p) => shown(p, me)).sort((a, b) => a.order - b.order);
 }

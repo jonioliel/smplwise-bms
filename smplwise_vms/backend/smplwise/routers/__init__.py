@@ -353,6 +353,7 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Mount("tenants_inquiries", "tenants"),  # TENANTS-INBOX-2690: residents' inquiries - the inbox, replies, canned replies, "open a service ticket"
     Mount("tenants_payments", "tenants"),  # TENANTS-PAY-2690: payment demands, the state of every unit, the treasurer's marks, the export
     Mount("tenants_file", "tenants"),  # TENANTS-FILE-2690: the resident file and the apartment file (six parts, paged; the logged reveal and export)
+    Mount("tenants_privacy", "tenants"),  # TENANTS-PRIVACY-2690: residents' privacy requests (copy, erasure), erasure, the retention view
     Mount("transit", "transit"),  # BUSTIMES-295: הגדרות › תחבורה ציבורית (stops, catalogue, health); the TV digest is a notices display route
     Mount("home_interface", "home"),  # HOME-SIMPLE-2420: the home interface (policy, rooms, favourites, wall panel exit)
     Mount("home_v3", "home"),  # HOME-V3-P1-2430: room wallpapers for everyone, the doors a guest may be given

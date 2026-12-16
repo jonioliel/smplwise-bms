@@ -53,6 +53,7 @@ from ..tickets.ratelimit import classify_client, forwarded_values
 from . import activity, gate_crypto, gate_devices, gate_links, gate_pairing, gate_session, registry
 from . import settings_doc as sd
 from .gate_limits import GateLimiter
+from .gate_privacy_data import NOTICE_VERSION  # TENANTS-PRIVACY-2690: the consent notice's version, stored with every answer
 from .model import FieldInvalid, normalise_phone
 
 log = logging.getLogger("smplwise.tenants.gate")
@@ -515,10 +516,13 @@ def r_consent(request: Request) -> Response:
             for card in who.cards:
                 if card["wa_consent"] == obj["answer"]:
                     continue
-                conn.execute("UPDATE tenant_cards SET wa_consent = ?, wa_consent_at = ?, wa_consent_via = 'app', updated_at = ?, "
-                             "revision = revision + 1 WHERE id = ? AND removed_at IS NULL", (obj["answer"], stamp, stamp, card["id"]))
+                # TENANTS-PRIVACY-2690: the answer is stored with its time, its way and the version of the notice the page showed
+                conn.execute("UPDATE tenant_cards SET wa_consent = ?, wa_consent_at = ?, wa_consent_via = 'app', wa_consent_notice = ?, "
+                             "updated_at = ?, revision = revision + 1 WHERE id = ? AND removed_at IS NULL",
+                             (obj["answer"], stamp, NOTICE_VERSION, stamp, card["id"]))
                 activity.record(conn, action="consent.changed", actor=who.actor(), card_id=card["id"], unit_id=card["unit_id"],
-                                building_id=card["building_id"], detail={"from": card["wa_consent"], "to": obj["answer"], "via": "app"})
+                                building_id=card["building_id"],
+                                detail={"from": card["wa_consent"], "to": obj["answer"], "via": "app", "notice": NOTICE_VERSION})
             return 200, {"consent": {"asked": False, "answer": obj["answer"]}}
 
         return write_once(request, "consent", obj, conn, who, do)

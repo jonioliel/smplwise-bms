@@ -27,6 +27,7 @@ export const ACTION_TEXT = (): Record<string, string> => ({
   'link.replaced': tr('קישור הבניין הוחלף'), 'reveal.phone': tr('הצגת מספר הטלפון'), 'reveal.code': tr('הצגת הקוד'), 'file.exported': tr('ייצוא התיק'),
   'privacy.requested': tr('בקשת פרטיות'), 'privacy.export': tr('ייצוא המידע של הדייר'), 'privacy.erase': tr('מחיקת המידע של הדייר'),
   'privacy.ready': tr('עותק המידע מוכן'), 'privacy.declined': tr('בקשת פרטיות נדחתה'), 'search.phone': tr('חיפוש לפי מספר טלפון'),
+  'privacy.withdrawn': tr('בקשה בוטלה'), // RELEASE-2690-TRAIN (FILE merge note M2): the action exists with row PRIVACY
 });
 
 export const STATE_TEXT = (): Record<string, string> => ({
