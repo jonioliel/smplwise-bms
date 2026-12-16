@@ -152,6 +152,7 @@ Follow-up tasks (not fixed here by decision; recorded for their rows and the own
 | PAGE, ANDROID | `device.label` in `pair/verify`: one of `gate_pairing.LABEL_PLATFORMS` alone or with one of `LABEL_BROWSERS` (`Android · Chrome`; case and separator free), else stored `other`; `device.app_version` like `2.1.0` |
 | PAGE | a browser may exchange from two tabs at once: both answers stay valid until one of them is used, then the other dies (a third tab inside the same 20 s can still end the pairing); one exchange at a time per page (a Web Lock) is still the cleaner way |
 | PAGE, ANDROID | in approval mode `pair/verify` answers 409 `device_limit` once the number already has its bound of waiting phones (the device limit, at least 3): show "ask the management to approve or remove a waiting phone" |
+| PAGE, ANDROID | `GET /api/me` carries `consent_editable` (bool): the resident may change their own WhatsApp consent - false while the management keeps it (`privacy.consent_question` = `management_only`); the module or the gate off gives no answer at all. It is the same decision as `POST /api/consent` (`gate_app.consent_editable`), so the switch and the route never disagree. Types: `frontend/src/api/generated/wire-tenants-resident.ts` (`ResidentMe`, from `wire/tenants_resident.py`, a NON_ROUTE file of `scripts/gen_wire_types.py`; a test matches the real answer key for key). A page that meets a gate without the key keeps its earlier behaviour |
 
 ## Tests
 

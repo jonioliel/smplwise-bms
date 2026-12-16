@@ -451,17 +451,24 @@ def r_signout(request: Request) -> Response:
     return _json(200, {"ok": True})
 
 
-def _consent_view(cards: list[dict[str, Any]], question: str) -> dict[str, Any]:
+def consent_editable(conn: Any) -> bool:
+    """Whether a resident may change their own WhatsApp consent: the module and the gate are on, and the building lets residents answer
+    (`privacy.consent_question` = after_first_sign_in; `management_only` = the management keeps the consent). The ONE decision behind
+    both `/api/me` `consent_editable` and `POST /api/consent`, so the page's switch and the route never disagree."""
+    return _live(conn) and sd.effective(conn, "privacy.consent_question") == "after_first_sign_in"
+
+
+def _consent_view(cards: list[dict[str, Any]], editable: bool) -> dict[str, Any]:
     answers = {c["wa_consent"] for c in cards}
     answer = next(iter(answers)) if len(answers) == 1 and "unknown" not in answers else None
-    return {"asked": question == "after_first_sign_in" and "unknown" in answers, "answer": answer}
+    return {"asked": editable and "unknown" in answers, "answer": answer}
 
 
 def r_me(request: Request) -> Response:
     fam = _fam(request)
     with fam.db.connection(mode="read", label="tenants.gate.read") as conn:
         who = resident(request, conn)
-        question = sd.effective(conn, "privacy.consent_question")
+        editable = consent_editable(conn)
         newer = conn.execute("SELECT COUNT(*) FROM tenant_devices WHERE phone_key = ? AND id != ? AND state IN ('active', 'pending_approval') "
                              "AND paired_at > ?", (who.device["phone_key"], who.device_id, who.device["known_at"])).fetchone()[0]
         d = who.device
@@ -469,7 +476,8 @@ def r_me(request: Request) -> Response:
             "device": {"id": d["id"], "kind": gate_devices.rules_kind(d), "label": d["label"], "paired_at": d["paired_at"]},
             "cards": [{"id": c["id"], "name": c["name"], "role": c["role"], "building": c["building_name"], "unit": c["unit_label"],
                        "lang": c["lang"]} for c in who.cards],
-            "consent": _consent_view(who.cards, question),
+            "consent": _consent_view(who.cards, editable),
+            "consent_editable": editable,
             "new_devices": int(newer),
             "features": fam.features,
         })
@@ -482,7 +490,7 @@ def r_consent(request: Request) -> Response:
         raise GateAnswer(422, "invalid", fields=["answer"])
     with fam.db.connection(label="tenants.gate.write") as conn:
         who = resident(request, conn)
-        if sd.effective(conn, "privacy.consent_question") != "after_first_sign_in":
+        if not consent_editable(conn):  # the same decision as /api/me `consent_editable`
             raise GateAnswer(404, "not_found")
 
         def do() -> tuple[int, dict[str, Any]]:
