@@ -1161,14 +1161,17 @@ def test_label_is_from_a_closed_list(g):
 
 def test_gate_never_claims_a_reserved_prefix(g):
     """L4: one reserved list for the gate (the tickets listener's names and the gate's own, `healthz` included): a reserved prefix -
-    or one equal to the tickets prefix - is never claimed by the gate. Refusing it when it is saved is CORE's (merge note)."""
+    or one equal to the tickets prefix - is never claimed by the gate. The settings page refuses it (row CORE); written straight to
+    the database (an older database, a restore) it is not used and the gate answers under the default prefix."""
     from smplwise.services.tenants import settings_doc as sd
     from smplwise.services.tickets.public_prefix import RESERVED
+    from tenants_gate_world import set_switch
 
     fam = g.app.gate_family
-    g.put_settings(switches={"gate_prefix": "healthz"})  # CORE's settings page still accepts it
+    set_switch(g.db, "tenants.gate.prefix", "healthz")
+    g.refresh()
     scope = {"type": "http", "method": "GET", "path": "/healthz/api/building"}
-    assert fam.claims(scope) is False
+    assert fam.claims(scope) is False and fam.switch.prefix == "home"
     for name in sorted(RESERVED | sd.GATE_PREFIX_RESERVED):
         fam.switch.prefix = name
         assert fam.claims({"type": "http", "method": "GET", "path": f"/{name}/api/building"}) is False, name

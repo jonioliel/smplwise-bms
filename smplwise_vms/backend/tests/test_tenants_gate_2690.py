@@ -50,8 +50,10 @@ def test_gate_listener_needs_module_and_addon_option(settings, monkeypatch, opti
 
 
 def test_health_warns_while_the_gate_prefix_clashes(settings, monkeypatch):
-    """Security review L4 / delta review: while the gate's prefix is a reserved name or the tickets prefix, the gate answers nothing -
-    the health line says so as a warning (never "open"), without naming the prefix."""
+    """Security review L4 / delta review: the settings page refuses a reserved name and the tickets prefix (row CORE), but such a value
+    can still be in the database (an older database, a restore). Written straight to the database: a reserved name is not used - the
+    gate answers under the default prefix - and the health line warns `prefix_ignored`; the tickets prefix makes the gate answer
+    nothing - `conflict`. Never "open", and the prefix is never named."""
     from smplwise.services import health_report
     from smplwise.services.tickets import links
     from smplwise.services.tickets import settings_doc as tickets_doc
@@ -66,12 +68,17 @@ def test_health_warns_while_the_gate_prefix_clashes(settings, monkeypatch):
     with g.db.connection(mode="read") as conn:
         pub = tickets_doc.read(conn)["public"]
     theirs = links.effective_prefix(pub["base_url"], pub["path_prefix"])
-    for prefix in ("healthz", theirs):
+    fam = g.app.gate_family
+    for prefix, state, serves in (("healthz", "prefix_ignored", "home"), ("Bad Prefix", "prefix_ignored", "home"), (theirs, "conflict", None)):
         set_switch(g.db, "tenants.gate.prefix", prefix)
+        g.refresh()
         c = check()
-        assert (c["meta"]["state"], c["status"]) == ("conflict", "warn"), (prefix, c)
+        assert (c["meta"]["state"], c["status"]) == (state, "warn"), (prefix, c)
         assert c["detail"] and prefix not in c["detail"]
+        home = fam.claims({"type": "http", "method": "GET", "path": "/home/api/building"})
+        assert home is (serves == "home"), (prefix, "where the gate answers")
     set_switch(g.db, "tenants.gate.prefix", "home")
+    g.refresh()
     assert check()["meta"]["state"] == "open"
 
 
@@ -166,13 +173,29 @@ def test_prefix_setting_moves_the_family(g):
 
 
 def test_gate_prefix_equal_to_tickets_prefix_leaves_tickets_alone(settings, monkeypatch):
+    """The settings page refuses this prefix (row CORE); written straight to the database (an older database, a restore) the tickets
+    family keeps its prefix and the gate answers nothing there."""
     g = build_gate(settings, monkeypatch, tickets_option=True)
     set_switch(g.db, "tickets.enabled", True)
-    g.put_settings(switches={"gate_prefix": "support"})
+    set_switch(g.db, "tenants.gate.prefix", "support")
+    g.refresh()
     cl = g.public()
     assert cl.get("/support/").status_code == 200
     assert cl.get("/support/api/building", headers={"x-gate-building": g.link()}).status_code == 404
     assert g.app.gate_family.conflict == "tickets", "the clash is visible"
+
+
+
+def test_settings_page_refuses_a_reserved_or_tickets_prefix(settings, monkeypatch):
+    """L4, closed by row CORE: the settings page refuses, when saved, a residents' page prefix that is a reserved name (the gate's own
+    words and the tickets listener's) or the tickets prefix - so only an older database or a restore can still hold one (above)."""
+    g = build_gate(settings, monkeypatch, tickets_option=True)
+    for prefix, code in (("healthz", "reserved"), ("api", "reserved"), ("support", "tickets")):
+        rev = g.c.get(f"{API}/tenants/settings").json()["revision"]
+        r = g.c.put(f"{API}/tenants/settings", json={"revision": rev, "switches": {"gate_prefix": prefix}})
+        assert r.status_code == 422, (prefix, r.status_code, r.text)
+        assert r.json()["details"]["problems"] == [{"field": "switch.gate_prefix", "code": code}], (prefix, r.text)
+    assert g.c.get(f"{API}/tenants/settings").json()["switches"]["gate_prefix"] == "home", "nothing was saved"
 
 
 def test_page_shell_served_without_store(g):
