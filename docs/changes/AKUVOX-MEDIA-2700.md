@@ -2,8 +2,8 @@
 
 ## State and next step
 
-- Branch `pilot/AKUVOX-MEDIA-2700`, cut from `origin/release/2670-all` (`c6ab850ad`, 2.67.0). Not merged into a train. The base had
-  not moved at the last fetch.
+- Branch `pilot/AKUVOX-MEDIA-2700`, cut from `origin/release/2670-all` (`c6ab850ad`, 2.67.0); the base's later commits (up to
+  `c75a1f33e`: release notes, two gate specs, two pixel baselines - no file of this row) are merged in. Not merged into a train.
 - Built, in two parts:
   1. the station source by maker (Akuvox `/live/ch00_0`), the Home Assistant camera fallback when WisKey sends no host, the
      `bridge_too_old` / `needs_admin` states and their words on the entry center (commit `086d3e312`);
