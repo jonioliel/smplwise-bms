@@ -5,7 +5,8 @@
  * first screen of a new pairing. Offline or while the site updates, the saved content is shown with a banner, never an error page.
  * The bottom bar shows the sections the installation carries and the building switched on (registry.ts), at most five.
  * Security review: a link in the address is kept in memory until the gate confirms it (L1); sign-out forgets the person at once, also
- * without a connection, and home never opens again until the gate has heard it (L2).
+ * without a connection, and home never opens again until the gate has heard it (L2). Follow-up review: the sign-out request leaves before
+ * and without the storage (P-L1); every sign-out starts a new generation and an answer of an older one is dropped (P-L2).
  */
 import type { BuildingFace, GateClient, Me } from './api';
 import type { Place } from './base';
@@ -54,6 +55,10 @@ export class ResidentApp {
   private typed = '';
   private timer: ReturnType<typeof setInterval> | null = null;
   private flushing: Promise<boolean> | null = null;
+  /** a sign-out the gate has not heard yet, in memory: a browser that keeps no storage still tells the gate (review P-L1) */
+  private signoutOwed = false;
+  /** raised by every sign-out: an answer to a request of an older generation is dropped, never shown or kept (review P-L2) */
+  private generation = 0;
   private readonly offer: UpdateOffer | null;
 
   constructor(env: Env) {
@@ -92,18 +97,24 @@ export class ResidentApp {
 
   private async boot(): Promise<void> {
     if (this.offer?.required) return this.show('updateRequired');
-    if (await this.flushSignout()) {
+    const gen = this.generation;
+    const owed = await this.flushSignout();
+    if (gen !== this.generation) return; // signed out meanwhile: that sign-out leads on
+    if (owed) {
       // signed out while the gate could not be told: whatever the device's cookie still opens, home never opens before the gate hears it
       this.me = null;
       this.banner = null;
+      this.env.store.forgetPersonal(); // also a copy of the person another tab of this page kept after the sign-out
       return this.link ? this.toFirst() : this.show('needLink');
     }
     const saved = this.env.store.read();
     const s = await this.env.api.openSession();
+    if (gen !== this.generation) return;
     const outcome = exchangeOutcome(s.ok ? null : s.failure);
     const plan = bootPlan({ exchange: outcome, link: this.link, saved: saved.paired && !!saved.me });
-    // a signed-out device forgets the person; so does a gate that answers 404 (switched off, another prefix): nothing will refresh it
-    if (((plan === 'first' || plan === 'needLink') && saved.paired) || outcome === 'gone') this.env.store.forgetPersonal();
+    // a signed-out device forgets the person, also a copy kept without the paired mark (another tab of this page after a sign-out); so
+    // does a gate that answers 404 (switched off, another prefix): nothing will refresh it
+    if (((plan === 'first' || plan === 'needLink') && (saved.paired || saved.me !== null)) || outcome === 'gone') this.env.store.forgetPersonal();
     switch (plan) {
       case 'home':
         return this.enter();
@@ -127,7 +138,9 @@ export class ResidentApp {
 
   /** The device holds a session: who it is, then home. */
   private async enter(): Promise<void> {
+    const gen = this.generation;
     const r = await this.env.api.me();
+    if (gen !== this.generation) return; // asked before a sign-out: dropped, never kept
     if (r.ok) {
       this.me = r.value;
       this.banner = null;
@@ -185,13 +198,17 @@ export class ResidentApp {
     if (this.hasBanner) await this.retry();
   }
 
-  /** Tells the gate of a sign-out it has not heard yet (one at a time); true while it still could not be told. */
+  /** Tells the gate of a sign-out it has not heard yet (one at a time); true while it still could not be told. The mark is in memory
+   * and in the storage: either one is enough (a browser that keeps no storage, a page started again). */
   private flushSignout(): Promise<boolean> {
-    if (!this.env.store.read().signoutPending) return Promise.resolve(false);
+    if (!this.signoutOwed && !this.env.store.read().signoutPending) return Promise.resolve(false);
     if (!this.flushing) {
       this.flushing = this.env.api.signout().then((r) => {
         const heard = r.ok || r.failure.status === 401; // 401: the device is already ended
-        if (heard) this.env.store.patch({ signoutPending: false });
+        if (heard) {
+          this.signoutOwed = false;
+          this.env.store.patch({ signoutPending: false });
+        }
         return !heard;
       }).finally(() => {
         this.flushing = null;
@@ -427,8 +444,11 @@ export class ResidentApp {
   }
 
   private async afterPaired(): Promise<void> {
+    this.signoutOwed = false;
     this.env.store.patch({ paired: true, signoutPending: false }); // a new device: an old sign-out mark no longer concerns this browser
+    const gen = this.generation;
     const s = await this.env.api.openSession();
+    if (gen !== this.generation) return;
     const outcome = exchangeOutcome(s.ok ? null : s.failure);
     if (outcome === 'ok') {
       this.tab = 'home';
@@ -440,18 +460,22 @@ export class ResidentApp {
 
   // ---------------------------------------------------------------- the app frame: header, banner, the section, the bottom bar
 
+  /** A section's frame. It belongs to the generation it was drawn in: after a sign-out, a late answer that reaches it saves nothing, draws
+   * nothing and asks for the person no more (review P-L2). */
   private sectionCtx(): SectionCtx {
     const { api, store, bridge } = this.env;
+    const gen = this.generation;
+    const live = (): boolean => gen === this.generation;
     return {
       lang: this.lang,
       me: this.me!,
       online: this.banner === null,
       api: { get: (p) => api.get(p), send: (m, p, b) => api.send(m, p, b) },
-      saved: { read: (k) => store.readPart(k), write: (k, v) => store.writePart(k, v) },
+      saved: { read: (k) => store.readPart(k), write: (k, v) => { if (live()) store.writePart(k, v); } },
       t: (w) => pick(this.lang, w),
-      go: (tab) => this.go(tab),
-      rerender: () => this.render(),
-      refreshMe: () => this.refreshMe(),
+      go: (tab) => { if (live()) this.go(tab); },
+      rerender: () => { if (live()) this.render(); },
+      refreshMe: () => (live() ? this.refreshMe() : Promise.resolve()),
       setLang: (l) => this.setLang(l),
       signout: () => this.signout(),
       update: this.offer,
@@ -468,7 +492,9 @@ export class ResidentApp {
   }
 
   private async refreshMe(): Promise<void> {
+    const gen = this.generation;
     const r = await this.env.api.me();
+    if (gen !== this.generation) return; // asked before a sign-out: dropped, never kept
     if (r.ok) {
       this.me = r.value;
       this.env.store.patch({ me: r.value });
@@ -481,15 +507,19 @@ export class ResidentApp {
   }
 
   /** Sign-out: the person is forgotten in this browser at once, with or without a connection; the gate is told now, or at the next
-   * start, return of the connection or pairing (security review L2). Until it has heard it, home never opens again. */
+   * start, return of the connection or pairing (security review L2). Until it has heard it, home never opens again. The request to the
+   * gate leaves first and does not depend on the storage (P-L1); a new generation drops every answer still on its way (P-L2). */
   private async signout(): Promise<boolean> {
+    this.generation += 1;
+    this.signoutOwed = true;
+    const told = this.flushSignout();
     this.env.store.forgetPersonal();
     this.env.store.patch({ signoutPending: true });
     this.me = null;
     this.banner = null;
     this.tab = 'home';
     this.show('loading');
-    await this.flushSignout();
+    await told;
     await (this.link ? this.toFirst() : Promise.resolve(this.show('needLink')));
     return true;
   }

@@ -81,9 +81,10 @@ function meOf(v: unknown): Me | null {
   };
 }
 
-function clean(raw: unknown, now: Date): Saved {
+/** The saved record, checked; `expired` when it still holds the person or what was shown to them past the age limit. */
+function clean(raw: unknown, now: Date): { saved: Saved; expired: boolean } {
   const s = emptySaved();
-  if (!isObj(raw)) return s;
+  if (!isObj(raw)) return { saved: s, expired: false };
   const link = str(raw.link, 64);
   s.link = link && LINK_RE.test(link) ? link : null;
   s.face = faceOf(raw.face);
@@ -95,12 +96,14 @@ function clean(raw: unknown, now: Date): Saved {
   s.tab = str(raw.tab, 40);
   s.signoutPending = raw.signoutPending === true;
   const at = s.savedAt ? Date.parse(s.savedAt) : Number.NaN;
+  let expired = false;
   if (!Number.isFinite(at) || now.getTime() - at > MAX_AGE_DAYS * 86_400_000) {
+    expired = raw.me != null || Object.keys(s.parts).length > 0 || raw.savedAt != null;
     s.me = null; // too old (or never stamped): the person and what was shown to them go; the building, its link and the language stay
     s.parts = {};
     s.savedAt = null;
   }
-  return s;
+  return { saved: s, expired };
 }
 
 export class SavedState {
@@ -112,13 +115,18 @@ export class SavedState {
     this.now = now;
   }
 
+  /** The saved record; what has expired is removed from the storage by the read that finds it (follow-up review P-L3). */
   read(): Saved {
+    let found: { saved: Saved; expired: boolean };
     try {
       const raw = this.store?.getItem(STORE_KEY);
-      return raw ? clean(JSON.parse(raw), this.now()) : emptySaved();
+      if (!raw) return emptySaved();
+      found = clean(JSON.parse(raw), this.now());
     } catch {
       return emptySaved();
     }
+    if (found.expired) this.write(found.saved);
+    return found.saved;
   }
 
   /** Merge and keep; writing the person's data or a part stamps the time it was saved. */

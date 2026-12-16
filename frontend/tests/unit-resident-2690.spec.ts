@@ -167,7 +167,7 @@ test('the language: the resident\'s choice, else the card\'s, else the building\
 // ---------------------------------------------------------------- the gate client (fake fetch): only gate routes, the session header, request ids
 
 interface Call { url: string; method: string; headers: Record<string, string>; body: unknown; credentials?: string }
-function fakeGate(answers: Record<string, Array<{ status: number; body?: unknown } | 'offline'>>) {
+function fakeGate(answers: Record<string, Array<{ status: number; body?: unknown; headers?: Record<string, string> } | 'offline'>>) {
   const calls: Call[] = [];
   const fetchFn = (async (url: string, init: RequestInit = {}) => {
     const headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
@@ -177,7 +177,7 @@ function fakeGate(answers: Record<string, Array<{ status: number; body?: unknown
     const next = queue.length > 1 ? queue.shift()! : queue[0];
     if (!next) return new Response(JSON.stringify({ code: 'not_found' }), { status: 404 });
     if (next === 'offline') throw new TypeError('Failed to fetch');
-    return new Response(next.body === undefined ? '' : JSON.stringify(next.body), { status: next.status, headers: { 'content-type': 'application/json' } });
+    return new Response(next.body === undefined ? '' : JSON.stringify(next.body), { status: next.status, headers: { 'content-type': 'application/json', ...next.headers } });
   }) as unknown as typeof fetch;
   return { calls, fetchFn };
 }
@@ -296,6 +296,51 @@ test('the client opens one session at a time: parallel reads share one exchange,
   const [opened] = await Promise.all([api3.openSession(), api3.me(), api3.openSession()]);
   expect(opened.ok).toBe(true);
   expect(g3.calls.filter((c) => c.url === '/home/api/session')).toHaveLength(1);
+});
+
+test('the client: a 429 that asks for a short wait (two requests of one device at once) is sent once more after it; anything else is not', async () => {
+  const waits: number[] = [];
+  const sleep = async (ms: number): Promise<void> => { waits.push(ms); };
+  const limited = (s: number | null, header = true) => ({
+    status: 429, body: { code: 'rate_limited', ...(s === null ? {} : { retry_after_s: s }) }, ...(header && s !== null ? { headers: { 'retry-after': String(s) } } : {}),
+  });
+  const g = fakeGate({
+    'POST /home/api/session': [{ status: 200, body: { session: 's1', expires_in: 900 } }],
+    'GET /home/api/me': [limited(1), { status: 200, body: me() }],
+    'POST /home/api/inquiries': [limited(2), { status: 200, body: { ok: true } }],
+    'POST /home/api/consent': [limited(1), limited(1), { status: 200, body: { consent: { asked: false, answer: 'no' } } }],
+    'GET /home/api/devices': [limited(60), { status: 200, body: { devices: [] } }],
+    'GET /home/api/messages': [limited(null), { status: 200, body: { items: [] } }],
+    'GET /home/api/payments': [limited(1, false), { status: 200, body: { items: [] } }],
+  });
+  const api = new GateClient({ prefix: 'home', fetch: g.fetchFn, link: () => null, sleep });
+  const count = (url: string) => g.calls.filter((c) => c.url === url).length;
+  // a read: waited for, sent once more, answered
+  const who = await api.me();
+  expect(who.ok).toBe(true);
+  expect(count('/home/api/me')).toBe(2);
+  expect(waits).toEqual([1000]);
+  // a write: the same body with the same request id once more (the gate refused it before reading it)
+  const sent = await api.send('POST', 'inquiries', { text: 'a', client_request_id: 'keep-me-0001' });
+  expect(sent.ok).toBe(true);
+  const bodies = g.calls.filter((c) => c.url === '/home/api/inquiries').map((c) => c.body);
+  expect(bodies).toEqual([{ text: 'a', client_request_id: 'keep-me-0001' }, { text: 'a', client_request_id: 'keep-me-0001' }]);
+  expect(waits).toEqual([1000, 2000]);
+  // only once: a second 429 is the answer, said as before
+  const twice = await api.consent('no');
+  expect(!twice.ok && twice.failure).toMatchObject({ status: 429, code: 'rate_limited', retryAfter: 1 });
+  expect(count('/home/api/consent')).toBe(2);
+  // a long wait, or a 429 without a wait: no second try
+  const long = await api.devices();
+  expect(!long.ok && long.failure.status).toBe(429);
+  expect(count('/home/api/devices')).toBe(1);
+  const none = await api.get('messages');
+  expect(!none.ok && none.failure.status).toBe(429);
+  expect(count('/home/api/messages')).toBe(1);
+  // the body's `retry_after_s` counts when the header is missing
+  expect((await api.get('payments')).ok).toBe(true);
+  expect(count('/home/api/payments')).toBe(2);
+  expect(waits).toEqual([1000, 2000, 1000, 1000]);
 });
 
 test('the client: offline, the server down, a refusal - each is a failure the page can word', async () => {
@@ -419,6 +464,31 @@ test('the saved state: its own key prefix (never the public ticket pages\' keys)
   expect(new SavedState(st).read()).toMatchObject({ signoutPending: true, me: null, paired: false, link: LINK });
   s.patch({ signoutPending: false });
   expect(new SavedState(st).read().signoutPending).toBe(false);
+});
+
+test('expired saved data leaves the storage at the read that finds it expired, not only at the next write', () => {
+  const st = new FakeStorage();
+  let now = new Date('2026-12-01T10:00:00Z');
+  const s = new SavedState(st, () => now);
+  s.patch({ link: LINK, lang: 'en', paired: true, me: me() });
+  s.writePart('messages', [{ id: 'm1', text: 'a message to the resident' }]);
+  const fresh = st.map.get(STORE_KEY) ?? '';
+  expect(fresh).toContain('דנה');
+  now = new Date(now.getTime() + (MAX_AGE_DAYS + 1) * 86_400_000);
+  expect(new SavedState(st, () => now).read().me).toBeNull();
+  const stored = st.map.get(STORE_KEY) ?? '';
+  expect(stored).not.toContain('דנה');
+  expect(stored).not.toContain('a message to the resident');
+  expect(JSON.parse(stored)).toMatchObject({ link: LINK, lang: 'en', me: null, parts: {} });
+  // nothing expired: a read writes nothing
+  let writes = 0;
+  const counting = { getItem: (k: string) => st.getItem(k), setItem: (k: string, v: string) => { writes += 1; st.setItem(k, v); }, removeItem: (k: string) => st.removeItem(k) };
+  new SavedState(counting, () => now).read();
+  expect(writes).toBe(0);
+  // a storage that refuses the write: the read still answers without the person
+  st.map.set(STORE_KEY, fresh);
+  st.full = true;
+  expect(new SavedState(st, () => now).read().me).toBeNull();
 });
 
 test('the saved state: what was saved for offline reading expires after its age limit; the record is checked field by field', () => {

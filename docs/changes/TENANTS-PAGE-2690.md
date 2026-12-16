@@ -6,8 +6,8 @@
 |---|---|
 | Branch | `pilot/TENANTS-PAGE-2690`, from `pilot/TENANTS-GATE-2690` at 46b7e8550 with `pilot/TENANTS-CORE-2690` (6cabcee3a) merged in; at the end both merged again (GATE 97ce2e429, CORE 87b301a5b) |
 | Design | `docs/changes/CR-TENANTS-2690.md` 10.1 / 10.3 / 11, `docs/security/TENANTS_RESIDENT_GATE.md` (T1, T9, T15, T17, section 8), the gate's routes in `docs/changes/TENANTS-GATE-2690.md`; look ideas from branch `mockup/TENANTS-2690` (rebuilt, not copied) |
-| Status | **Built; security review of 16.12 fixed (M1, M2, L1-L5 and most info points) - red first, then green on the PC** (see "Security review fixes"); one English-ratchet count is over its baseline on the base branch already |
-| Next step | 1. row GATE adds `consent_editable` to `/api/me` (another agent; the page already reads it); 2. rows MSG / INBOX / PAY / LINK / ANDROID plug in through the interfaces below (INBOX's own copy of the request-id fix is identical, see "Merge notes"); 3. the add-on build commits `smplwise_vms/www-resident` at release - `release_check.py` is red until it does |
+| Status | **Built; security review of 16.12 fixed (M1, M2, L1-L5 and most info points), and its follow-up review's three lows plus the gate review's G3 (a short 429 is sent once more) - red first, then green on the PC** (see "Security review fixes" and "Follow-up review fixes"); one English-ratchet count is over its baseline on the base branch already |
+| Next step | 1. row GATE adds `consent_editable` to `/api/me` (another agent; the page already reads it); 2. rows MSG / INBOX / PAY / LINK / ANDROID plug in through the interfaces below (INBOX's own copy of the request-id fix is identical, and the 429 repeat applies to INBOX's `api.ts` as it is, see "Merge notes"); 3. the train adds `value`, `selected` and `rows` to the `dom.ts` allow list after the merge with row INBOX (not done here); 4. the add-on build commits `smplwise_vms/www-resident` at release - `release_check.py` is red until it does |
 
 ## What changed
 
@@ -144,6 +144,34 @@ NOT_RUN: the full unit lane and the gate (not this row's to start); `test_releas
 red on every pilot branch already - the build stamp differs and the tenants migrations are not contiguous - and now also on the
 missing `www-resident` build until the release rebuild); the runner (busy with the 2.66 release check; nothing queued there).
 
+### Follow-up review fixes (16.12; review `REVIEW_TENANTS_PAGE_FIXES_2026-12-16`, and G3 of the gate's review; kept outside the repository)
+
+| Item | What changed |
+|---|---|
+| P-L1 sign-out without storage | `ResidentApp.signout()` sends the sign-out request first, before any storage write, and keeps the "not heard yet" mark in memory as well as in the storage (`signoutOwed`); `flushSignout()` runs when either is set, so a browser that keeps no site storage (or a full one) still ends the device at the gate |
+| P-L2 late answers | every sign-out raises `generation`; `boot()`, `enter()`, `refreshMe()` and `afterPaired()` drop an answer of an older generation; a section's frame (`sectionCtx`) belongs to the generation it was drawn in - after a sign-out its `saved.write`, `rerender`, `go` and `refreshMe` do nothing; the next start forgets a saved person also without the paired mark (another tab of the page could have written one after the sign-out), and a start that still cannot tell the gate forgets it too |
+| P-L3 expired data | `SavedState.read()` writes the cleaned record back when it finds the person or the saved parts past the 30-day limit (a refused storage still reads as nothing); a read with nothing expired writes nothing |
+| G3 (gate review) short 429 | `GateClient.call()`: a 429 whose `Retry-After` header (whole seconds; else the body's `retry_after_s`) is 2 seconds or less is waited out and sent once more - the same body, so the same request id and session; a second 429, a longer wait or a 429 that names no wait is the answer as before (`SHORT_RETRY_S`, `retryAfterOf`, the `sleep` option for tests) |
+| P-M1 attribute list | not here: the train adds `value`, `selected` and `rows` to `dom.ts` after the merge with row INBOX; the unit test no longer names `value` among the refused attributes, so neither side's test blocks that |
+
+Not changed here (recorded): P-I4 - the settings section's module state (`consentRefused`, `consentManaged`, the phones list) is not
+reset by a sign-out; the next person on the same page load could see the earlier refusal sentence until a reload (words only, no data
+of the earlier person). P-I7 - the earlier key `arx.resident.v1` is not removed (never shipped).
+
+| Check (PC, through run_heavy.sh, 16.12) | Commit | Result |
+|---|---|---|
+| Red: `unit-resident-2690` on a6eafa210 | e8e7c90c0 | 2 failed (the 429 repeat; expired data still stored), 32 passed, 1 skipped |
+| Red: `evidence-resident-2690`, the 3 new tests, desktop + tablet + phone, build of a6eafa210 | e8e7c90c0 | 9 of 9 failed (the gate never heard the sign-out and a reload opened home; `GET /me` after sign-out; the stray copy kept) |
+| `tsc --noEmit -p tsconfig.json` / `-p tsconfig.tests.json` | 969eaf177 | both exit 0 |
+| `eslint src/resident`; `node scripts/unused-exports.mjs --enforce` | 969eaf177 | exit 0; exit 0 (its note about `src/announce/model.ts#ID_RE` comes from the base) |
+| `npm run build:resident` | 969eaf177 | exit 0; JS 15.32 KB + CSS 3.01 KB gzip |
+| Unit `unit-resident-2690` | 969eaf177 | 35 passed |
+| Evidence `evidence-resident-2690`, desktop + tablet + phone | 969eaf177 | 39 of 39 passed (13 tests x 3 sizes); no new pictures (the phone picture `mobile-he-6-offline` changed only by its time stamp and was kept as it was) |
+| `git apply --check` of the `api.ts` diff on row INBOX's `api.ts` (616bbd7ba) | 969eaf177 | applies, line offsets only |
+| `scripts/gate/lint_spec_waits.py` on both specs; `scripts/i18n_missing_keys.mjs --json` | worktree | 0 findings; kept 877, missing 20, hard-coded 0 (unchanged) |
+
+NOT_RUN (follow-up round): the full unit lane, the gate and the runner (the runner is blocked now); `test_release_check.py` (as above).
+
 ## Interfaces later rows use
 
 * **A tab (rows INBOX, PAY):** a module `src/resident/section-<name>.ts` that calls `registerSection({ id, order, feature, label: { he,
@@ -194,6 +222,11 @@ missing `www-resident` build until the release rebuild); the runner (busy with t
   list), `smplwise_vms/.dockerignore` (one line), `frontend/scripts/build-stamp-inputs.json` (two paths: the stamp digest changes, so
   the release rebuild writes a new `www/build-stamp.json` as it always does), `smplwise_vms/backend/tests/test_build_guards_2438.py`
   (one test). The resident page's saved record moved to `arx-resident:state.v1`; nothing shipped used the old key.
+* Follow-up review, `frontend/src/resident/api.ts`: the 429 repeat is four self-contained hunks - `SHORT_RETRY_S` and `retryAfterOf()`
+  after `const fail`, the `sleep` option in `ClientOptions`, a private `sleep()` and the `again` parameter of `call()`, and the repeat
+  just before `call()`'s last line. They touch none of the request-id lines (still byte for byte row INBOX's) and none of the
+  single-flight lines; `git apply --check` of this diff on row INBOX's `api.ts` (616bbd7ba) passes with line offsets only, so INBOX can
+  take it as it is. The `dom.ts` allow-list additions of INBOX (`value`, `selected`, `rows`) are the train's step after that merge.
 * `scripts/i18n_missing_keys.mjs`: `src/resident/` is listed with the public pages (its own Hebrew and English), like `src/public-ticket/`.
 * The English ratchet's "kept" count is 877 against 876 in `docs/i18n/EN_RATCHET.json` on the base of this branch (57d2ea671) already;
   whoever merges the tenants branches settles it (not changed here).
