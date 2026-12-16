@@ -985,3 +985,170 @@ def test_a_database_with_the_earlier_end_reasons_still_closes_at_start_up(sx):
     assert [r["reason"] for r in sx.rows("SELECT reason FROM audit_log WHERE action = 'support.window.ended'")] == ["restored"]
     assert _refused(c.get(f"{API}/support-window/session"))
     assert sw.tick(sx.db, sx.settings) == 0 and not sw.worker_due(), "nothing left for the closer to try again"
+
+
+# ---------------------------------------------------------------- 11. the write lock (SUPPORT-WINDOW-READCONN-2670)
+
+class _Held:
+    """Another connection holds the write lock (BEGIN IMMEDIATE) until `release`."""
+
+    def __init__(self, db):
+        self.held, self.free = threading.Event(), threading.Event()
+
+        def hold() -> None:
+            with db.connection(label="test holder") as conn:
+                conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('readconn_hold', '1')")
+                self.held.set()
+                self.free.wait(60)
+
+        self.thread = threading.Thread(target=hold, daemon=True)
+        self.thread.start()
+        assert self.held.wait(30)
+
+    def release(self) -> None:
+        self.free.set()
+        self.thread.join(30)
+
+
+def _short_lock_wait(monkeypatch, seconds: float = 3.0) -> None:
+    """A writer gives up after `seconds` instead of BUSY_TIMEOUT_S: a request that still waited for the lock fails within the test."""
+    from smplwise import db as db_mod
+
+    monkeypatch.setattr(db_mod, "BUSY_TIMEOUT_S", seconds)
+
+
+def _not_installer_rows(sx) -> list[dict]:
+    return sx.rows("SELECT actor_user_id, request_id, details_json FROM audit_log WHERE action = 'support.window.refused' AND reason = 'not_installer' "
+                   "ORDER BY rowid")
+
+
+def _timed(client, url: str):
+    started = time.monotonic()
+    r = client.get(url)
+    return r, time.monotonic() - started
+
+
+def test_the_installers_own_reads_answer_while_the_write_lock_is_held_and_the_refusal_row_follows(sx, monkeypatch):
+    """Somebody else's GET of the installer's own routes is refused at once while another connection holds the write lock (it was 500
+    `database_busy` after the lock wait: tests/test_get_routes_read_conn.py), and every refusal row is written once the lock is free."""
+    _short_lock_wait(monkeypatch)
+    sx.open()
+    _created, maria = sx.ready("maria", "operator")
+    assert maria.get(f"{API}/me").status_code == 200  # her first read's own writes (the user touch) before the lock is taken
+    held = _Held(sx.db)
+    try:
+        for client, base in ((sx.admin, "/api/v1"), (maria, API)):
+            for path in ("/support-window/session", "/support-window/technical"):
+                r, took = _timed(client, base + path)
+                assert r.status_code == 403 and r.json()["code"] == "support_window_only", (base, path, r.status_code, r.text[:160])
+                assert took < 2.0, (base, path, took)
+        assert sw.late_rows_waiting() == 4
+        assert not _not_installer_rows(sx), "nothing is written while the lock is held"
+    finally:
+        held.release()
+    assert sw.write_late_rows(sx.db) == 4 and sw.late_rows_waiting() == 0
+    rows = _not_installer_rows(sx)
+    assert len(rows) == 4 and all(r["request_id"] for r in rows), rows
+    assert len({r["actor_user_id"] for r in rows}) == 2 and "dev-joni" in {r["actor_user_id"] for r in rows}, rows
+    assert all(json.loads(r["details_json"] or "{}").get("refused_at") for r in rows), "a late row carries the moment of the refusal"
+    assert sw.write_late_rows(sx.db) == 0, "each row once"
+
+
+def test_without_a_held_lock_the_refusal_row_is_written_at_once(sx):
+    sx.open()
+    assert sx.admin.get("/api/v1/support-window/session").status_code == 403
+    rows = _not_installer_rows(sx)
+    assert len(rows) == 1 and "refused_at" not in json.loads(rows[0]["details_json"] or "{}"), rows
+    assert sw.late_rows_waiting() == 0
+
+
+def test_the_closer_writes_the_kept_refusal_rows(sx, monkeypatch):
+    import asyncio
+
+    _short_lock_wait(monkeypatch)
+    sx.open()
+    held = _Held(sx.db)
+    try:
+        assert sx.admin.get("/api/v1/support-window/session").status_code == 403
+    finally:
+        held.release()
+    assert sw.late_rows_waiting() == 1 and not _not_installer_rows(sx)
+
+    class Stop(Exception):
+        pass
+
+    real = sw.write_late_rows
+    written: list[int] = []
+
+    def late(db) -> int:
+        written.append(real(db))
+        raise Stop  # out of the endless loop once it has done its step
+
+    monkeypatch.setattr(sw, "close_stale_at_start", lambda db: 0)
+    monkeypatch.setattr(sw, "write_late_rows", late)
+    with pytest.raises(Stop):
+        asyncio.run(sw.worker_loop(sx.db, sx.settings))
+    assert written == [1] and len(_not_installer_rows(sx)) == 1
+
+
+def test_a_kept_row_stays_kept_while_the_lock_is_still_busy(sx, monkeypatch):
+    _short_lock_wait(monkeypatch, 1.0)
+    sx.open()
+    held = _Held(sx.db)
+    try:
+        assert sx.admin.get("/api/v1/support-window/session").status_code == 403
+        assert sw.write_late_rows(sx.db) == 0 and sw.late_rows_waiting() == 1, "the closer's try while the lock is held keeps it"
+    finally:
+        held.release()
+    assert sw.write_late_rows(sx.db) == 1 and len(_not_installer_rows(sx)) == 1
+
+
+def test_past_the_cap_a_refusal_waits_for_the_lock_itself_and_no_row_is_dropped(sx, monkeypatch):
+    _short_lock_wait(monkeypatch, 1.0)
+    monkeypatch.setattr(sw, "LATE_ROWS_MAX", 1)
+    sx.open()
+    held = _Held(sx.db)
+    try:
+        assert sx.admin.get("/api/v1/support-window/session").status_code == 403
+        r = sx.admin.get("/api/v1/support-window/session")
+        assert r.status_code == 500 and r.json()["code"] == "database_busy" and r.json()["retryable"] is True, r.text[:200]
+    finally:
+        held.release()
+    assert sx.admin.get("/api/v1/support-window/session").status_code == 403
+    assert sw.write_late_rows(sx.db) == 1 and len(_not_installer_rows(sx)) == 2, "the kept one and the one written at once"
+
+
+def test_the_gates_refusal_row_is_kept_too_while_the_write_lock_is_held(sx, monkeypatch):
+    """A support user outside the window's scope: refused at once under a held lock, and the row - given up before - follows."""
+    _short_lock_wait(monkeypatch)
+    _opened, c = sx.installer()
+    uid = sx.uid()
+    assert c.get(f"{API}/support-window/session").status_code == 200  # the first read's own writes (the user touch) before the lock
+    held = _Held(sx.db)
+    try:
+        r, took = _timed(c, f"{API}/cameras")
+        assert r.status_code == 403 and r.json()["code"] == "support_window_scope", (r.status_code, r.text[:160])
+        assert took < 2.0, took
+    finally:
+        held.release()
+    assert sw.write_late_rows(sx.db) == 1
+    rows = sx.rows("SELECT details_json FROM audit_log WHERE action = 'support.window.refused' AND reason = 'scope' AND actor_user_id = ?", (uid,))
+    assert len(rows) == 1 and json.loads(rows[0]["details_json"])["area"] == "cameras", rows
+
+
+def test_a_technical_view_whose_row_could_not_be_written_starts_no_pause(sx, monkeypatch):
+    """The installer's own view records one row on success and is not handed out without it (as every audited read); a view refused for
+    the lock must not start the 10-minute pause, or the next view would be handed out with no row at all."""
+    _short_lock_wait(monkeypatch, 1.0)
+    _opened, c = sx.installer()
+    uid = sx.uid()
+    assert c.get(f"{API}/support-window/session").status_code == 200  # the first read's own writes (the user touch) before the lock
+    held = _Held(sx.db)
+    try:
+        r = c.get(f"{API}/support-window/technical")
+        assert r.status_code == 500 and r.json()["code"] == "database_busy", (r.status_code, r.text[:160])
+    finally:
+        held.release()
+    assert c.get(f"{API}/support-window/technical").status_code == 200
+    viewed = sx.rows("SELECT id FROM audit_log WHERE action = 'support.technical.viewed' AND actor_user_id = ?", (uid,))
+    assert len(viewed) == 1, "the view that was handed out has its row"

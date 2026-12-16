@@ -52,6 +52,10 @@ CHECK_EVERY_S = 10.0
 DIAGNOSTICS_EVERY_S = 60.0  # one diagnostics file a minute per window (and at most one refusal row a minute for the tries between)
 STALE_AT_START_S = 900.0  # at start-up: an open window the product has not seen for longer than this is closed (reason `startup`)
 RECENT_MAX = 5
+# SUPPORT-WINDOW-READCONN-2670: a refusal row waits this long for the write lock at most (as routers/presence.SIDE_WAIT_S); when the lock
+# stays busy the row is kept in memory and the closer writes it once the lock is free (`write_late_rows`) - the refusal is answered at once
+REFUSAL_ROW_WAIT_S = 0.5
+LATE_ROWS_MAX = 200  # refusal rows kept for the closer; past that a refusal waits for the lock itself, as before (a row is never dropped)
 
 TEXTS: dict[str, tuple[str, str]] = {
     "closed": ("חלון התמיכה נסגר. לגישה נוספת יש לבקש ממנהל המערכת לפתוח חלון חדש.",
@@ -364,12 +368,73 @@ def _request_id(conn_like: Any) -> str | None:
 def _audit_refusal(db: Any, principal: Principal, window_id: str, area: str, method: str, socket: bool, request_id: str | None = None) -> None:
     from ..audit import audit
 
+    row = {"actor": principal, "action": "support.window.refused", "decision": "denied", "resource_type": "support_window", "resource_id": window_id,
+           "reason": "scope", "request_id": request_id, "details": {"area": area, "method": "WS" if socket else method.upper()}}
     try:
-        with db.connection(label="support window refusal") as conn:
-            audit(conn, actor=principal, action="support.window.refused", decision="denied", resource_type="support_window", resource_id=window_id,
-                  reason="scope", request_id=request_id, details={"area": area, "method": "WS" if socket else method.upper()})
+        if not _write_or_keep(db, row):  # LATE_ROWS_MAX rows wait already: this one waits for the lock itself, as before
+            with db.connection(label="support window refusal") as conn:
+                audit(conn, **row)
     except Exception:  # noqa: BLE001 - the refusal stands without its row
         log.warning("the audit row of a support window refusal could not be written")
+
+
+# ---------------------------------------------------------------- refusal rows the write lock kept out (SUPPORT-WINDOW-READCONN-2670)
+
+_LATE: list[dict[str, Any]] = []  # audit() arguments of refusal rows not written yet, oldest first
+
+
+def _write_or_keep(db: Any, row: dict[str, Any]) -> bool:
+    """One refusal row in a short side transaction that waits REFUSAL_ROW_WAIT_S for the write lock at most. The lock still busy: the row
+    is kept for the closer (`write_late_rows`) with the moment of the refusal in its details, and the caller answers at once - a refusal
+    never waits for, nor fails on, another request's write lock. False only when LATE_ROWS_MAX rows wait already (nothing kept); every
+    failure other than a busy lock is raised."""
+    from ..audit import audit
+    from ..db import is_busy, now_iso
+
+    try:
+        with db.write_aside(label="support window refusal", wait_s=REFUSAL_ROW_WAIT_S) as w:
+            audit(w, **row)
+        return True
+    except sqlite3.OperationalError as exc:
+        if not is_busy(exc):
+            raise
+    with _LOCK:
+        if len(_LATE) >= LATE_ROWS_MAX:
+            return False
+        _LATE.append({**row, "details": {**(row.get("details") or {}), "refused_at": now_iso()}})
+    return True
+
+
+def late_rows_waiting() -> int:
+    """How many refusal rows wait for the closer - from memory alone, so the closer asks it every second."""
+    with _LOCK:
+        return len(_LATE)
+
+
+def write_late_rows(db: Any) -> int:
+    """The closer's step (and the shutdown's): every kept refusal row in one write transaction, oldest first; it waits for the lock like any
+    writer. The lock still busy: they stay, in their order, for the next try. Any other failure is logged and they are given up, as a
+    refusal row that fails at once always was. Returns how many were written."""
+    from ..audit import audit
+    from ..db import is_busy
+
+    with _LOCK:
+        rows = _LATE[:]
+        del _LATE[:]
+    if not rows:
+        return 0
+    try:
+        with db.write_aside(label="support window late refusals") as w:
+            for row in rows:
+                audit(w, **row)
+    except Exception as exc:  # noqa: BLE001 - the closer keeps running
+        if isinstance(exc, sqlite3.OperationalError) and is_busy(exc):
+            with _LOCK:
+                _LATE[:0] = rows
+        else:
+            log.warning("%d audit rows of support window refusals could not be written: %s", len(rows), type(exc).__name__)
+        return 0
+    return len(rows)
 
 
 def enforce(conn: sqlite3.Connection, principal: Principal, path: str, *, root_path: str = "", method: str = "GET", socket: bool = False) -> None:
@@ -638,6 +703,8 @@ async def worker_loop(db: Any, settings: Any) -> None:
         log.warning("the support window start-up check failed: %s", type(exc).__name__)
     next_read = _mono()  # now: a window that ended while the product was down
     while True:
+        if late_rows_waiting():  # SUPPORT-WINDOW-READCONN-2670: refusal rows the write lock kept out (write_late_rows never raises)
+            await run_in_threadpool(write_late_rows, db)
         if worker_due() or _mono() >= next_read:
             wait = SEEN_EVERY_S
             try:
@@ -720,9 +787,15 @@ def own_row(conn: sqlite3.Connection, principal: Principal) -> sqlite3.Row:
     if row is None:  # somebody else (an administrator too) tried the installer's own routes: refused, and written down
         from ..audit import audit
         from ..correlation_id import current
+        from ..db import database_of, read_mode
 
-        audit(conn, actor=principal, action="support.window.refused", decision="denied", resource_type="support_window", resource_id="*",
-              reason="not_installer", request_id=current())
+        refused = {"actor": principal, "action": "support.window.refused", "decision": "denied", "resource_type": "support_window", "resource_id": "*",
+                   "reason": "not_installer", "request_id": current()}
+        db = database_of(conn) if read_mode(conn) else None
+        # SUPPORT-WINDOW-READCONN-2670: a GET (the request's read connection) answers whatever the write lock is doing - its row is written
+        # aside at once or kept for the closer (`_write_or_keep`); a write request writes it on its own connection, committed with the refusal
+        if db is None or not _write_or_keep(db, refused):
+            audit(conn, **refused)
         raise SupportWindowError(403, "support_window_only", t("support.scope"))
     if remaining(row) <= 0:
         raise SupportWindowError(403, "support_window_closed", t("support.closed"))
@@ -751,6 +824,12 @@ def due(user_id: str, what: str, every_s: float) -> bool:
             return False
         _NOTED[(user_id, what)] = now
         return True
+
+
+def not_done(user_id: str, what: str) -> None:
+    """The `what` that `due` let through did not happen (its audit row was not written): the next one is due at once."""
+    with _LOCK:
+        _NOTED.pop((user_id, what), None)
 
 
 _BUILDING: set[str] = set()  # users whose diagnostics file is being made now
@@ -782,7 +861,8 @@ def reset_for_tests() -> None:
         _REFUSED.clear()
         _NOTED.clear()
         _BUILDING.clear()
+        _LATE.clear()
         _OLD_REASONS_LOGGED = False
 
 
-register_reset(__name__, ("_COUNTERS", "_REFUSED", "_NOTED", "_BUILDING", "_OLD_REASONS_LOGGED"), reset_for_tests)
+register_reset(__name__, ("_COUNTERS", "_REFUSED", "_NOTED", "_BUILDING", "_LATE", "_OLD_REASONS_LOGGED"), reset_for_tests)
