@@ -672,3 +672,29 @@ def test_i1_the_export_table_names_staff_only_to_the_management(g):
         rows = F.export_table(v, s, list(F.PARTS), "he")[1:]
         assert rows and "olga" not in blob(rows), rows
         assert {row[4] for row in rows if row[4]} <= set(F.ACTOR_WORDS["he"].values())
+
+
+# ================================================================ round 3 (the re-review, 16.12): NF1
+
+def test_nf1_with_numbers_shown_a_card_read_passes_the_reveal_window_and_past_it_answers_the_card_masked(g):
+    """NF1: with "numbers shown" (`privacy.phones_masked = shown`) a card read that carries the full number is a reveal: it passes the
+    same per-user window as the core's "show" and the file's hidden values and is logged as one. Past the window the card still answers
+    (the card screen never breaks) - with the number masked, no full number, no log row; another user is not affected."""
+    g.put_settings(values={"privacy.phone_search_per_minute": 2, "privacy.phones_masked": "shown"})
+    g.bind("mara", "tenants_manager")
+
+    def read(user: str) -> dict:
+        r = g.c.get(f"{API}/tenants/cards/{cid(g)}", headers=h(user))
+        assert r.status_code == 200, r.text
+        return r.json()["card"]
+
+    for _ in range(2):
+        assert read("olga")["phone_shown"] == FULL_A[2]
+    assert len(acts(g, "reveal.phone")) == 2 and len(audits(g, "tenants.reveal.phone")) == 2
+    past = read("olga")
+    assert past.get("phone_shown") is None and past["phone_masked"].endswith("01") and past["name"] == "דנה לוי", past
+    no_full_number(past)
+    assert len(acts(g, "reveal.phone")) == 2 and len(audits(g, "tenants.reveal.phone")) == 2, "past the window: nothing logged"
+    assert reveal_phone(g, "olga").status_code == 429, "the card reads and the explicit show share one window"
+    assert read("mara")["phone_shown"] == FULL_A[2], "the window is per user"
+    assert len(acts(g, "reveal.phone")) == 3
