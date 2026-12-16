@@ -258,7 +258,8 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
   phone) is carried out - a copy made ready, an erasure done - by **another** manager than the one who recorded it: no single person
   produces a copy of a resident's data, or erases a resident, without the resident. Chosen over a separate "approve" permission because
   the built-in management role holds every permission of the module, so a permission would be held by the same people and separate
-  nobody; there is no four-eyes mechanism elsewhere to reuse. An installation with one manager: the resident asks in the app, or a
+  nobody; there is no four-eyes mechanism elsewhere to reuse. The waiting row and the refusal say who can do it ("another manager or
+  the system administrator"). An installation with one manager: the resident asks in the app, or a
   second user (the system administrator) carries it out. There is no "erase now" route.
 * **The management's hand-over** of a ready copy needs `tenants.file.export`, the step-up hook, and carries a part only when the
   caller may see it on the card's building: the full number (`tenants.phones`, or the committee rule), the inquiries to the
@@ -287,7 +288,10 @@ Decoy attempts (unknown numbers) write no activity row - there is no card to wri
   deleted apartment, floor, building or site counts as removed at that deletion. A period is never shorter than the system
   administrator's floor, also when a broken stored set reads as the defaults.
 * Backups: section 5.9 of the change request; pairings are never in an archive. A restore ends every phone pairing and **erases again**
-  whoever the log (merged, never replaced) says was erased or purged after the archive was made; one audit row counts both.
+  whoever the log (merged, never replaced) says was erased or purged after the archive was made; the restore's answer (`tenants`) and
+  one audit row carry the counts (phones ended, erased, purged, failed). A card whose re-erasure failed is not left behind: every
+  hourly retention pass runs the same reconciliation - a card the log says was erased or purged that still holds data is erased again
+  (`erased_again`, `purged_again`; a failure counted in `failed`) - so it is tried again by itself.
 
 ## 12. Notes for phase 1B (doors)
 
@@ -343,7 +347,18 @@ new route family, and records what was **not** run.
    when name and number change together on a card with history ("remove this resident and add a new one").
 9. **A restore outside the product** (an add-on snapshot, a copy of the database file, the local safety copy) brings pairings and
    erased residents back and never reaches the product's restore code; only the product's own restore ends the phones and erases
-   again. Archives made before an erasure keep the person until they are rotated.
+   again. Archives made before an erasure keep the person until they are rotated. **The product's own restore erases again only whom
+   the log still names** - there is no separate list of erased people:
+   * an archive **older than the activity log's period** (`retention.activity_months`, 24 months by default, 6 at the floor): the
+     erasure's log row has expired, so an erased resident comes back in full (a purged former resident is caught by the next pass
+     anyway, its removal date being old; an erased **live** resident is not);
+   * a restore on a **new installation** (an empty log): everybody the archive holds comes back.
+   **What the management does then:** right after such a restore, go over the erasures carried out since the archive's date - its own
+   record of the residents' requests and, on the same installation while still kept, the installation audit log's
+   `tenants.privacy.erase` rows (the card id) - and record an erasure request for each returned resident; another manager (or the
+   system administrator) carries it out. To avoid the case: keep project archives no longer than the activity log's period.
+   Also by design: a resident removed **after** the archive and purged since is purged at once by the restore, without the grace
+   period (the log wins; a restore cannot bring a purged person back).
 10. **An opt-out word that matches no card** (WhatsApp delivers the sender as a non-phone id) or meets a full queue (a flood) changes
     nothing; it is counted (`unchanged`, `dropped`) in the management's retention view, never logged with the number. A job that
     fails is tried again three times (30 s, 2 min, 10 min) before it is counted as `failed`.

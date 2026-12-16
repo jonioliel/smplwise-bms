@@ -189,7 +189,7 @@ export class TenantsPrivacy extends LitElement {
         ${r.state === 'declined' && r.reason ? html`<span>${reasonText(r.reason)}</span>` : nothing}
       </div>
       ${r.state === 'open' || r.state === 'ready' ? html`<div class="actions">
-        ${r.second_needed ? html`<span class="hint" data-second>${tr('ממתינה למנהל אחר: מי שרשם את הבקשה לא מבצע אותה')}</span>` : nothing}
+        ${r.second_needed ? html`<span class="hint" data-second>${tr('ממתינה לאישור של מנהל נוסף או של מנהל המערכת: מי שרשם את הבקשה לא מבצע אותה')}</span>` : nothing}
         ${r.kind === 'copy' && r.state === 'open' && !r.second_needed ? html`<sw-button size="sm" variant="primary" data-prepare ?disabled=${off} @click=${() => this.prepare(r)}>${tr('להכין עותק')}</sw-button>` : nothing}
         ${r.kind === 'copy' && r.state === 'ready' ? html`<sw-button size="sm" data-download ?disabled=${off} @click=${() => this.download(r)}>${tr('להוריד את העותק')}</sw-button>` : nothing}
         ${r.kind === 'erase' && r.state === 'open' && !r.second_needed ? html`<sw-button size="sm" variant="danger" data-erase ?disabled=${off} @click=${() => { this.typed = ''; this.erasing = r; }}>${tr('למחוק')}</sw-button>` : nothing}

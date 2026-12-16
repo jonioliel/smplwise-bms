@@ -6,8 +6,8 @@
 |---|---|
 | Branch | `pilot/TENANTS-PRIVACY-2690`, from `origin/release/2690-all` 81a3503ce; `origin/release/2690-all` cfa162ccf merged in (regular merge, no conflict) |
 | Design | `docs/changes/CR-TENANTS-2690.md` sections 5.7-5.9, 6, 10, 11; `docs/security/TENANTS_RESIDENT_GATE.md` sections 10, 11 (consent, the person's copy, erasure); `private/planning/tenant-relations/WAVE2_BRIEF.md` |
-| Status | **Built**, red first (tests `17381bb25`, code `63e44743a`; fixes of the test server's run 1 `34030236c`). **Review round 2** (the security review of 16.12, `private/review/REVIEW_TENANTS_FILE_PRIVACY_2026-12-16.md`): `origin/release/2690-all` 872f55cd5 merged in, red tests `f01ce9f28`, fixes in the commit after it - see "Review round 2". Tests: see "Tests" - every number there is from a real run |
-| Next step | 1. the reviewer re-checks round 2; 2. the train merges this branch **without** a file section in the copy (lead decision a of 16.12; follow-up row TENANTS-MYDATA-FILE); 3. the registry lines at the end go into `management/*.json` (this row does not edit them) |
+| Status | **Built**, red first (tests `17381bb25`, code `63e44743a`; fixes of the test server's run 1 `34030236c`). **Review round 2** (the security review of 16.12, `private/review/REVIEW_TENANTS_FILE_PRIVACY_2026-12-16.md`): `origin/release/2690-all` 872f55cd5 merged in, red tests `f01ce9f28`, fixes in the commit after it - see "Review round 2". **Review round 3** (the re-review of 16.12, `private/review/REREVIEW_TENANTS_FILE_PRIVACY_2026-12-16.md`: approved with light fixes): red tests `37712c319`, fixes in the commit after it - see "Review round 3". Tests: see "Tests" - every number there is from a real run |
+| Next step | 1. the train merges this branch **without** a file section in the copy (lead decision a of 16.12; follow-up row TENANTS-MYDATA-FILE); 3. the registry lines at the end go into `management/*.json` (this row does not edit them) |
 
 ## What changed
 
@@ -129,6 +129,23 @@ erased card is never used again", already held), then fixed. "Green" numbers are
 | P16 (low) installation-wide due counts | `retention.due(buildings=)`: the caller's buildings only (an installation-wide manager also sees the cards of deleted buildings) | `test_p16_*` |
 | I1 (merge condition) FILE's table in "my data" | lead decision a: merged without the file section; `DERIVED_TABLES` and the snippet removed; follow-up row TENANTS-MYDATA-FILE (a dedicated function without a viewer) | `test_i1_*` |
 
+## Review round 3 (the re-review of 16.12 - approved with light fixes)
+
+Red first (`37712c319`, the PC): **3 failed** - each for its own reason (the restore's answer had no `tenants`; the card with `-` in
+its id gave `failed` 1; the refusal did not name the system administrator). Green numbers in "Tests".
+
+| Finding | Fix | Test |
+|---|---|---|
+| N1 (medium) a re-erasure that fails during a restore was silent and never tried again | `privacy.reconcile` (what the restore ran) also runs in every hourly retention pass: a card the log says was erased (`privacy.erase`) or purged (`card.purged`) that still holds data is erased / purged again, each card in a savepoint, a failure counted (`erased_again`, `purged_again`, `failed` in the pass's counts and audit row). The restore's answer carries `tenants` {phones_ended, erased, purged, failed} (wire `BackupRestoreBackupTenants`), as does its audit row | `test_r3_a_re_erasure_that_fails_in_a_restore_is_reported_and_the_next_pass_finishes_it` |
+| N3 (low) the savepoint name was built from the card id | one fixed name (`tenants_retention_step`; nested savepoints repeat it - SQLite uses the innermost); the step names in the log carry no id | `test_r3_a_card_id_with_a_dash_is_purged_like_any_other` |
+| N6 (low) a restore cannot erase again what the log no longer knows | documented: residual risk 9 of `docs/security/TENANTS_RESIDENT_GATE.md` - an archive older than the log's period, a restore on a new installation; what the management does then; keep archives no longer than the log's period | - |
+| N2.3 (low) a single manager | the waiting row and the refusal say who can carry it out: "ממתינה לאישור של מנהל נוסף או של מנהל המערכת" (the catalogue `i18n/msg/tenants-privacy.ts` + English pack; the refusal text in `privacy.TEXTS`) | `test_p1_a_request_recorded_...` (one assertion added), evidence spec |
+
+Not in this round (the lead's decisions of 16.12): N4 (the request's activity rows filed under the building at asking time) - open;
+N5 (no limit on the management's hand-over) - at the merge through FILE's export window (Merge notes); N7 (a failed step visible only
+in the audit row) - the health warning stays a follow-up; N8 (a floor deleted by mistake) - a note for the catalogue row; the hourly
+reveal cap - follow-up row TENANTS-REVEAL-HOURLY-CAP.
+
 ## Threat model (for the deep review)
 
 | # | Threat | Answer | Test |
@@ -192,11 +209,12 @@ erased card is never used again", already held), then fixed. "Green" numbers are
    `tenants.manage` on the building (e.g. the system administrator); the resident can always ask in the app. Other: let the recorder
    carry out after a waiting time (weaker).
 6. (round 2) A failed card in the retention pass: **recommended (built)** - counted in the pass's audit row and logged without a value.
-   Other: also an orange health warning (needs a tenants health hook - not in this row).
+   Other: also an orange health warning (needs a tenants health hook - not in this row). **Lead, 16.12: the health warning stays a
+   follow-up.**
 7. (round 2) The card editor and re-use: **recommended** - a CORE follow-up warns when name and number change together on a card with
    history (Decision 10). Other: block it outright.
 8. (round 2, FILE's F2) Showing a phone number has no rate limit; this row's copy writes `reveal.phone` but adds no limit of its own -
-   the limit belongs where numbers are shown (FILE / CORE).
+   the limit belongs where numbers are shown (FILE / CORE). **Lead, 16.12: follow-up row TENANTS-REVEAL-HOURLY-CAP, not now.**
 
 ## Tests
 
@@ -257,7 +275,17 @@ Every number below is from a real run; nothing here is assumed.
 * `evidence-tenants-privacy-2690` + `evidence-resident-privacy-2690` + `unit-i18n-en-ratchet-2490`, three projects (`--workers=2`):
   **39 passed** (the "waiting for another manager" row, the opt-out counts, the erase texts' "what stays").
 
-**NOT_RUN**: the full backend suite; the test server (round 2 ran on the PC only); pixel baselines (this row adds no pixel spec); the
+**Review round 3, PC** (`run_heavy`, each file on its own):
+* red (`37712c319`, the two new tests and the extended P1 test): **3 failed** (reasons in "Review round 3").
+* green: the same 3 **passed**; the whole `test_tenants_privacy_2690.py`: **51 passed** (exit 0).
+* neighbours, each file separately, all exit 0: backup **8 passed**, restore safety **11**, backup drill **13**, off-box restore **16**,
+  janitor **12**, tenants core **45**, wire drift **15**, wire ratchet **7**.
+* `gen_wire_types.py` re-made (`wire-backup.ts`: the restore's `tenants`); app build (`npm run build`): exit 0;
+  `tsc -p tsconfig.tests.json`: exit 0; eslint (the three touched files): exit 0; `evidence-tenants-privacy-2690`, three projects
+  (`--workers=2`): **9 passed** (the waiting row's new text).
+
+**NOT_RUN**: the full backend suite; the test server (rounds 2 and 3 ran on the PC only); the residents' browser spec in round 3 (no
+residents' text changed); pixel baselines (this row adds no pixel spec); the
 residents' red browser step (round 1, above); any check on a real site (none is allowed for this row).
 
 Screenshots (run 1, test server `~/work/TENANTS-PRIVACY-2690-out/shots/`): the operator list (three sizes), the phone's retention view,
@@ -271,18 +299,26 @@ the residents' consent, "my data", the ready copy and the erase confirmation (th
   There is no `DERIVED_TABLES` and no place kept for a section; follow-up row **TENANTS-MYDATA-FILE** adds one later through a dedicated
   function that needs no viewer and never names staff (it then adds its table to the allow-list and its section to `_PARTS`).
   * FILE's action words (`file.py` ACTION_WORDS) need labels for this row's actions `privacy.ready`, `privacy.declined` and (round 2)
-    `privacy.withdrawn`; the committee filter should leave out `privacy.%` (review F4 - FILE's file).
+    `privacy.withdrawn` - in `file.py` (he, en) and in `frontend/src/tenants/file-words.ts` + its English pack (re-review M2); the
+    committee filter should leave out `privacy.%` (review F4 - FILE's file).
+  * **FILE's two tests that expect "old name -> new name"** for a live resident go red at the merge: this row's P3 fix logs a rename as
+    `{"changed": true}` only. Update their expectation to "the name changed" (re-review M1).
+  * **The management's hand-over of a ready copy passes FILE's export window** (re-review M3 / N5): in
+    `routers/tenants_privacy.hand_over_copy`, before the body is built, `take_window(request, v, building, "export")` (FILE's
+    `routers/tenants_file.py`), plus one assertion in `test_tenants_privacy_2690.py` that the window's refusal comes before any log row.
   * If FILE ever adds a table: a retention rule (`retention.RULES`), its columns in `EXPORT_COLUMNS` / `EXCLUDED_COLUMNS` (or
     `NOT_ABOUT_A_PERSON`), and a `backup_lists` decision - the schema walks fail until it does; anything about the person that FILE's own
     export grows must also be cleared by `privacy.erase_card`. A new action that writes values must be added to
     `retention.VALUE_ACTIONS` (round 2, P3).
 * `frontend/src/i18n/lang/en.ts` is generated: after merging another row's catalogue, re-run `node scripts/i18n-split-langs.mjs`
-  (import numbers shift; never hand-merge).
+  (import numbers shift; never hand-merge). The same for `contracts/API_INVENTORY.md` (`scripts/api_inventory.py`) and
+  `frontend/src/api/generated/*.ts` (`scripts/gen_wire_types.py`) - re-made, never hand-merged (re-review M4).
 * Edits in other rows' files (one or few lines each): `services/tenants/activity.py` (`privacy.ready`, `privacy.declined`, round 2
   `privacy.withdrawn` in ACTIONS), `services/tenants/store.py` (round 2, P3: a rename logs `{"changed": true}` instead of the names),
   `services/tenants/privacy.py` registers a card hook at import (`registry.register_card_hook`: a new number withdraws requests),
   `gate_app.py` (consent stores the notice version), `backup_lists.py` (`NEVER` + `after_restore`), `services/backup.py` (one call;
-  round 2: it passes `settings.data_dir` so a restore can erase again),
+  round 2: it passes `settings.data_dir` so a restore can erase again; round 3: its counts go into the answer as `tenants`),
+  `wire/backup.py` (round 3: `BackupRestoreBackupTenants` and the `tenants` field of the restore's answer),
   `services/janitors.py` + `tests/test_janitor.py` (one step, golden line), `services/ha_sync.py` (`inbound_wanted`, the privacy hook,
   `inbound_rejudge`), `routers/__init__.py` (one mount), `scripts/gen_wire_types.py` (one family), `vocabulary.py` + `i18n/tenants.ts` +
   English pack (the word "privacy"), `tenants/shell.ts` (the tab), `resident/registry.ts` / `sections.ts` / `section-settings.ts` (settings
@@ -296,5 +332,7 @@ the residents' consent, "my data", the ready copy and the erase confirmation (th
   `docs/changes/TENANTS-PRIVACY-2690.md`.
 * tasks.json: a new row **TENANTS-MYDATA-FILE** (the file section of the person's copy through a dedicated function without a viewer,
   never naming staff; review I1).
-* test_catalog.json: `smplwise_vms/backend/tests/test_tenants_privacy_2690.py` (49 tests, tier M, security), `frontend/tests/evidence-resident-privacy-2690.spec.ts`
+* tasks.json: new follow-up rows (lead, 16.12): **TENANTS-REVEAL-HOURLY-CAP** (an hourly ceiling on showing numbers) and a health
+  warning for a retention pass step or card that keeps failing (re-review N7; name to be chosen by the lead).
+* test_catalog.json: `smplwise_vms/backend/tests/test_tenants_privacy_2690.py` (51 tests, tier M, security), `frontend/tests/evidence-resident-privacy-2690.spec.ts`
   (4 tests x 3 projects), `frontend/tests/evidence-tenants-privacy-2690.spec.ts` (3 tests x 3 projects).

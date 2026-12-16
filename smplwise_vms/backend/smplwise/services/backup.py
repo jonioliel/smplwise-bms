@@ -1154,8 +1154,8 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
 
         bridge_rotation.on_restore()
     # TENANTS-PRIVACY-2690: no phone pairing outlives a restore (every phone pairs again, T19); whoever was erased after the archive
-    # was made is erased again (the log is merged, never replaced)
-    _tenants_backup.after_restore(conn, settings.data_dir)
+    # was made is erased again (the log is merged, never replaced); the counts go into the answer
+    tenants = _tenants_backup.after_restore(conn, settings.data_dir)
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
     _incidents_switch_audit(conn, incidents_were_on, actor_user_id)
@@ -1176,7 +1176,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             "settings_invalid": settings_invalid[:100], "dependents_dropped": dependents_dropped,
             "sensitive": {"state": sens_state, "restored": payload is not None or legacy_hashes > 0, "skipped": sens_skipped,
                           "plaintext_ignored": plaintext_ignored, "settings_kept_current": keep_sensitive},
-            "passwords": passwords}
+            "passwords": passwords, "tenants": tenants}
 
 
 def _akuvox_writes_off(conn: sqlite3.Connection, actor_user_id: str | None, process_hooks: bool) -> str:

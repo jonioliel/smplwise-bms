@@ -19,7 +19,8 @@ decides here how long its rows live before it merges). The clocks, with the mana
   `retention.former_resident_days` after the removal - every personal column cleared, the phones of the number forgotten, the values
   in its activity rows rewritten to "changed" (`forget_card_values`); the building's rows that point at the card stay and read "former
   resident" (services/tenants/privacy.purge_card). A card of a deleted apartment / floor / building / site counts as removed at the
-  deletion (the catalogue deletes them without asking about the residents' cards);
+  deletion (the catalogue deletes them without asking about the residents' cards); a card the log says was erased or purged that
+  still holds data (its re-erasure failed during a restore) is erased again (privacy.reconcile - re-review N1);
 * the gate's own tables: pairing attempts a day, ended phones 30 days, replayed answers a day (gate_devices.retention); rows that
   follow a deleted phone go with it; deleted message templates after 30 days; the daily counts of refused photos after 90 days.
 
@@ -219,17 +220,22 @@ def _purged_with_values(conn: sqlite3.Connection) -> list[str]:
 
 # ---------------------------------------------------------------- the pass
 
+_SAVEPOINT = "tenants_retention_step"
+
+
 @contextmanager
-def _savepoint(conn: sqlite3.Connection, name: str) -> Iterator[None]:
-    """One step (or one card) of the pass: its changes are kept or rolled back on their own - a failure never stops the rest (P4)."""
-    conn.execute(f"SAVEPOINT {name}")
+def _savepoint(conn: sqlite3.Connection) -> Iterator[None]:
+    """One step (or one card) of the pass: its changes are kept or rolled back on their own - a failure never stops the rest (P4). One
+    fixed name: nested savepoints may repeat it (SQLite rolls back to and releases the innermost of that name), and no id ever becomes
+    part of the SQL (re-review N3: an archive may carry ids with '-')."""
+    conn.execute(f"SAVEPOINT {_SAVEPOINT}")
     try:
         yield
     except BaseException:
-        conn.execute(f"ROLLBACK TO SAVEPOINT {name}")
-        conn.execute(f"RELEASE SAVEPOINT {name}")
+        conn.execute(f"ROLLBACK TO SAVEPOINT {_SAVEPOINT}")
+        conn.execute(f"RELEASE SAVEPOINT {_SAVEPOINT}")
         raise
-    conn.execute(f"RELEASE SAVEPOINT {name}")
+    conn.execute(f"RELEASE SAVEPOINT {_SAVEPOINT}")
 
 
 class _Failures:
@@ -239,8 +245,9 @@ class _Failures:
         self.n = 0
 
     def run(self, conn: sqlite3.Connection, name: str, fn: Any, default: Any = 0) -> Any:
+        """`name`: the step's kind, for the log only (never an id)."""
         try:
-            with _savepoint(conn, name):
+            with _savepoint(conn):
                 return fn()
         except Exception as exc:  # noqa: BLE001 - one step's failure is counted; the other steps still run
             self.n += 1
@@ -295,14 +302,14 @@ def _former_residents(conn: sqlite3.Connection, c: dict[str, str], failures: _Fa
     leaving = conn.execute(f"SELECT c.id {_PARENTS} WHERE c.removed_at IS NULL AND c.lives_until IS NOT NULL AND c.lives_until < ? "
                            f"AND {_GONE_AT} = '9999' ORDER BY c.id", (c["today"],)).fetchall()
     for (cid,) in leaving:
-        removed += failures.run(conn, f"leave_{cid}", lambda cid=cid: privacy.remove_card_anyway(conn, cid, actor, at=c["now"]))
+        removed += failures.run(conn, "leave", lambda cid=cid: privacy.remove_card_anyway(conn, cid, actor, at=c["now"]))
     gone = conn.execute(f"SELECT c.id {_PARENTS} WHERE c.purged_at IS NULL AND ((c.removed_at IS NOT NULL AND c.removed_at < :former_resident) "
                         f"OR {_GONE_AT} < :former_resident) ORDER BY c.id", c).fetchall()
     for (cid,) in gone:
         def one(cid: str = cid) -> int:
             privacy.remove_card_anyway(conn, cid, actor, at=c["now"])
             return privacy.purge_card(conn, cid, why="left")
-        purged += failures.run(conn, f"purge_{cid}", one)
+        purged += failures.run(conn, "purge", one)
     return removed, purged
 
 
@@ -313,8 +320,16 @@ def run(conn: sqlite3.Connection, data_dir: Path | str, now: dt.datetime | None 
     c = cutoffs(conn, now)
     f = _Failures()
     out: dict[str, int] = {}
+    from . import privacy
+
+    # whoever the log says was erased or purged and still holds data (a re-erasure that failed during a restore): erased again here, so
+    # a failed card is tried again every hour by itself (re-review N1); each card in its own savepoint, a failure counted
+    again = f.run(conn, "erase_again", lambda: privacy.reconcile(conn, data_dir, activity.Actor("system", "retention")),
+                  {"erased": 0, "purged": 0, "failed": 0})
+    out["erased_again"], out["purged_again"] = again["erased"], again["purged"]
+    f.n += again["failed"]
     out["removed"], out["purged"] = _former_residents(conn, c, f)
-    out["values_forgotten"] = sum(f.run(conn, f"values_{cid}", lambda cid=cid: forget_card_values(conn, cid)) for cid in _purged_with_values(conn))
+    out["values_forgotten"] = sum(f.run(conn, "values", lambda cid=cid: forget_card_values(conn, cid)) for cid in _purged_with_values(conn))
     out["tenant_messages"] = f.run(conn, "messages", lambda: _delete_messages(conn, c))
     out["tenant_inquiries"], out["inquiries_kept_files"] = f.run(conn, "inquiries", lambda: _delete_inquiries(conn, Path(data_dir), c), (0, 0))
     out["tenant_charges"] = f.run(conn, "charges", lambda: _delete_charges(conn, c))

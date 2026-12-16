@@ -265,6 +265,15 @@ class BackupRestoreBackupSafetyArchive(ExactModel):
     created_at: str
 
 
+class BackupRestoreBackupTenants(ExactModel):
+    """TENANTS-PRIVACY-2690: phones whose pairing the restore ended; residents erased / purged again because the log says so; cards
+    whose re-erasure failed (the next hourly retention pass tries them again)."""
+    phones_ended: Num
+    erased: Num
+    purged: Num
+    failed: Num
+
+
 class BackupRestoreBackup(ExactModel):
     name: str
     mode: str
@@ -290,3 +299,4 @@ class BackupRestoreBackup(ExactModel):
     sensitive: BackupRestoreBackupSensitive
     passwords: BackupRestoreBackupPasswords | None
     safety_archive: BackupRestoreBackupSafetyArchive | None
+    tenants: BackupRestoreBackupTenants

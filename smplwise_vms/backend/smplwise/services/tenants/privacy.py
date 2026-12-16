@@ -66,8 +66,9 @@ TEXTS: dict[str, tuple[str, str]] = {
               "A photo of an inquiry could not be removed. Nothing was erased; try again later."),
     "confirm": ("כדי למחוק יש להקליד ERASE.", "To erase, type ERASE."),
     "copy_failed": ("לא ניתן היה להכין את העותק. דבר לא נמסר.", "The copy could not be made. Nothing was handed over."),
-    "second_manager": ("בקשה שנרשמה בהנהלה מבצע מנהל אחר, לא מי שרשם אותה.",
-                       "A request recorded in the management is carried out by another manager, not by the one who recorded it."),
+    "second_manager": ("בקשה שנרשמה בהנהלה מאשר מנהל נוסף או מנהל המערכת, לא מי שרשם אותה.",
+                       "A request recorded in the management is carried out by another manager or by the system administrator, not by the "
+                       "one who recorded it."),
 }
 register("tenants_privacy", TEXTS)
 
@@ -312,12 +313,12 @@ def erase_card(conn: sqlite3.Connection, data_dir: Path, card_id: str, actor: ac
 
 # ---------------------------------------------------------------- after a restore (review P5, P13)
 
-def after_restore(conn: sqlite3.Connection, data_dir: Path | str) -> dict[str, int]:
-    """Erase / purge again, inside the restore's transaction, every card the log says was erased or purged and the restored data holds
-    unpurged (the archive was made before it). Each card in a savepoint of its own; one that fails is counted and logged without a
-    value, and the restore goes on. Returns {"erased", "purged", "failed"}."""
+def reconcile(conn: sqlite3.Connection, data_dir: Path | str, actor: activity.Actor) -> dict[str, int]:
+    """Erase / purge again every card the log says was erased or purged that still holds data (`purged_at` empty): after a restore of
+    an archive made before the erasure (inside the restore's transaction), and in every hourly retention pass - so a card whose
+    re-erasure failed during the restore is tried again by itself (re-review N1). Each card in a savepoint of its own; one that fails is
+    counted and logged without a value, and the rest goes on. Returns {"erased", "purged", "failed"}."""
     out = {"erased": 0, "purged": 0, "failed": 0}
-    actor = activity.Actor("system", "restore")
 
     def again(action: str) -> list[str]:
         return [r[0] for r in conn.execute("SELECT DISTINCT a.card_id FROM tenant_activity a JOIN tenant_cards c ON c.id = a.card_id "
@@ -327,7 +328,7 @@ def after_restore(conn: sqlite3.Connection, data_dir: Path | str) -> dict[str, i
     for kind, ids in (("erased", erased), ("purged", [cid for cid in again("card.purged") if cid not in set(erased)])):
         for cid in ids:
             try:
-                with retention._savepoint(conn, f"restore_{cid}"):
+                with retention._savepoint(conn):
                     if kind == "erased":
                         erase_card(conn, Path(data_dir), cid, actor)
                     else:
@@ -336,8 +337,14 @@ def after_restore(conn: sqlite3.Connection, data_dir: Path | str) -> dict[str, i
                 out[kind] += 1
             except Exception as exc:  # noqa: BLE001 - counted; the restore goes on
                 out["failed"] += 1
-                log.warning("tenants restore: a card could not be erased again (%s)", type(exc).__name__)
+                log.warning("tenants privacy: a card could not be erased again (%s); the next retention pass tries again", type(exc).__name__)
     return out
+
+
+def after_restore(conn: sqlite3.Connection, data_dir: Path | str) -> dict[str, int]:
+    """After a restore (review P5): `reconcile` as the restore. Returns {"erased", "purged", "failed"} - the restore's answer and its
+    audit row carry them."""
+    return reconcile(conn, data_dir, activity.Actor("system", "restore"))
 
 
 # ---------------------------------------------------------------- inbound opt-out

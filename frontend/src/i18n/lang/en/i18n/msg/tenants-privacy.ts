@@ -55,6 +55,6 @@ export const en = {
   'למחיקה עכשיו: {n}': 'Due now: {n}',
   'להגדרות': 'To settings',
   'חשיפות וייצוא: {n} חודשים': 'Reveals and exports: {n} months',
-  'ממתינה למנהל אחר: מי שרשם את הבקשה לא מבצע אותה': 'Waiting for another manager: whoever recorded the request does not carry it out',
+  'ממתינה לאישור של מנהל נוסף או של מנהל המערכת: מי שרשם את הבקשה לא מבצע אותה': 'Waiting for another manager or the system administrator to approve: whoever recorded the request does not carry it out',
   'מילת ההסרה מאז ההפעלה: התקבלו {r}, הוחלו {a}, לא טופלו {x}': 'The opt-out word since the server started: received {r}, applied {a}, not handled {x}',
 };
