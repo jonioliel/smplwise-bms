@@ -27,6 +27,9 @@ object ResidentOrigin {
         /** `https://host/prefix/` - the gate's page */
         val base: String get() = "$origin/$prefix/"
 
+        /** RED STUB: the host as the old switch dialog showed it */
+        val host: String get() = origin.substringAfter("://").substringBefore(':')
+
         /** The page address; a well-formed building link rides only in the fragment (never sent to a server, never logged). */
         fun pageUrl(link: String?): String = if (linkOk(link)) "$base#$link" else base
 

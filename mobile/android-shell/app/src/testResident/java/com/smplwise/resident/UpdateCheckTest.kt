@@ -1,6 +1,7 @@
 package com.smplwise.resident
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -108,5 +109,19 @@ class UpdateCheckTest {
         val page = MiniJson.parseObject(UpdateCheck.pageOffer(offer, 0, 5))
         assertNotNull(page)
         assertTrue(page!!.keys == setOf("version", "required"))
+    }
+    // ---- security review 2026-12-16 L4: one update at a time, and a pause after each run -------------------------------------
+
+    @Test
+    fun oneUpdateRunsAtATimeAndAPageCannotLoopDownloads() {
+        var now = 1_000L
+        val latch = UpdateLatch(clock = { now }, pauseMs = 60_000L)
+        assertTrue(latch.tryStart())
+        assertFalse("a second run while one is working", latch.tryStart())
+        latch.finish()
+        now += 59_999L
+        assertFalse("a run right after the last one", latch.tryStart())
+        now += 1L
+        assertTrue(latch.tryStart())
     }
 }

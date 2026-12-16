@@ -120,6 +120,12 @@ class ResidentBridge(
         return ""
     }
 
+    /** RED STUB (test-first): the old forget, always "done" - replaced by the implementation. */
+    fun leave(): Boolean {
+        forget()
+        return true
+    }
+
     fun update(): String = offers.page
 
     fun installUpdate(): String {

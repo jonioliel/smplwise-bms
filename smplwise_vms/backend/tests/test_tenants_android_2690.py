@@ -149,6 +149,88 @@ def test_release_signing_reads_the_residents_key_from_the_environment_only():
     assert "GradleException" in g
 
 
+
+def _release_key_check(g: str) -> str:
+    block = g[g.index('tasks.register("checkResidentReleaseKey")'):]
+    return block[:block.index("\ntasks.matching")]
+
+
+def test_the_sdk_debug_key_is_refused_by_its_fingerprint_not_its_name():
+    """Security review 2026-12-16 L6: a renamed copy of the SDK debug key must not pass. The check compares the certificate's SHA-256
+    with this machine's SDK debug certificate (read from its debug keystore at build time: it differs per machine, so it is never
+    written into the repository), and with the operator app's; and once the owner's key exists, a pinned fingerprint is the only
+    accepted one."""
+    g = _text(GRADLE)
+    check = _release_key_check(g)
+    assert '"androiddebugkey"' not in check, "a refusal by alias name only"
+    assert "fun sdkDebugCertSha256s()" in g and "debug.keystore" in g
+    assert "fingerprint in sdkDebugCertSha256s()" in check
+    assert "fingerprint == operatorCertSha256" in check
+    # the positive pin: the owner's public fingerprint (gradle property residentCertSha256 or RESIDENT_CERT_SHA256), once set, is the
+    # only certificate accepted
+    assert 'findProperty("residentCertSha256")' in g and 'System.getenv("RESIDENT_CERT_SHA256")' in g
+    assert "fingerprint != residentCertSha256" in check
+
+
+def test_operator_only_libraries_stay_out_of_the_residents_package():
+    """Security review 2026-12-16 L5: the biometric library adds USE_BIOMETRIC / USE_FINGERPRINT to the merged manifest and the
+    splash screen is the operator app's: both are dependencies of the operator flavor only."""
+    g = _text(GRADLE)
+    deps = g[g.index("\ndependencies {"):]
+    deps = deps[:deps.index("\n}\n")]
+    for lib in ("androidx.biometric:biometric:", "androidx.core:core-splashscreen:"):
+        line = next(l for l in deps.splitlines() if lib in l)
+        assert line.strip().startswith('"operatorImplementation"('), line
+    res = _kotlin(SRC / "resident")
+    for name, src in res.items():
+        assert "androidx.biometric" not in src and "splashscreen" not in src.lower(), name
+
+
+def test_the_gate_page_policy_keeps_every_connection_on_the_gate():
+    """Security review 2026-12-16 L1: the app's request rule cannot see WebSocket, WebRTC or DNS prefetch (Android WebView never passes
+    them through shouldInterceptRequest). For those the residents' app relies on the gate page's Content-Security-Policy, which every
+    gate answer carries (public_http.final_headers): connections only to the gate itself, scripts only from the gate (no inline, no
+    eval), no frames, no form posts elsewhere. A change here needs this row's review."""
+    from smplwise.services.tickets import public_http
+
+    directives = {d.split()[0]: d.split()[1:] for d in (x.strip() for x in public_http.CSP.split(";")) if d}
+    assert directives["default-src"] == ["'none'"]
+    assert directives["connect-src"] == ["'self'"]  # fetch, XHR, EventSource, WebSocket (same-origin ws/wss only)
+    assert directives["script-src"] == ["'self'"]   # no 'unsafe-inline' / 'unsafe-eval': no injected script to open a socket
+    assert "frame-src" not in directives and "child-src" not in directives and "worker-src" not in directives  # fall back: none / self
+    assert directives["form-action"] == ["'none'"] and directives["base-uri"] == ["'none'"]
+    for d, values in directives.items():
+        for v in values:
+            assert v not in ("*", "ws:", "wss:", "https:", "http:", "data:"), (d, v)
+    gate = _text(ROOT / "smplwise_vms" / "backend" / "smplwise" / "services" / "tenants" / "gate_app.py")
+    assert "headers = final_headers(" in gate
+
+
+def test_the_screen_asks_before_binding_and_wipes_everything_when_moving():
+    """Security review 2026-12-16 M1 / M2 / L1 / L2, as wired in the screen (the decisions themselves are JVM-tested: HandOffTest,
+    SiteSwitchTest)."""
+    act = _code(_text(RES_PKG / "ResidentActivity.kt"))
+    assert "HandOff.decide(" in act
+    assert "store.bind(" not in act.split("HandOff.decide(")[0]  # nothing is bound before the decision
+    assert "SiteSwitch(" in act
+    assert "deleteAllData()" in act and "deleteOrigin(" not in act
+    assert "removeAllCookies(null)" not in act and "removeAllCookies {" in act
+    assert "clearCache(true)" in act
+    # no WebView without the service-worker hook either (L1): it is treated like an outdated WebView
+    start = act[act.index("override fun onCreate"):act.index("override fun onNewIntent")]
+    assert "SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST" in start or "webViewUsable()" in start
+    # the recents thumbnail does not show the resident's data (L2)
+    assert "setRecentsScreenshotEnabled(false)" in act and "FLAG_SECURE" in act
+
+
+def test_the_operations_guide_never_shows_the_key_password():
+    """Security review 2026-12-16 L7: the password is read masked and the key variables are removed at the end."""
+    guide = _text(ROOT / "docs" / "operations" / "RESIDENT_APP_HE.md")
+    for line in guide.splitlines():
+        if "RESIDENT_KEYSTORE_PASSWORD" in line and "Read-Host" in line:
+            assert "-AsSecureString" in line or "-MaskInput" in line, line
+    assert "Remove-Item Env:RESIDENT_*" in guide
+
 def test_no_key_or_package_is_tracked():
     out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--", "*.jks", "*.keystore", "*.p12", "*.pfx", "*.pem", "*.apk", "*.aab",
                           "*.idsig", "keystore.properties", "*/keystore.properties"], capture_output=True, text=True, check=True)

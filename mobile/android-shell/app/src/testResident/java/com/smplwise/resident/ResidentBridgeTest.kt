@@ -50,8 +50,15 @@ class ResidentBridgeTest {
 
     private class MemorySlots : CredentialVault.Slots {
         val values = linkedMapOf<String, String>()
+        var commits = 0
+        var failNext = 0 // the next N commits fail (a full disk, a Keystore hiccup)
         override fun get(name: String): String? = values[name]
         override fun commit(changes: Map<String, String?>): Boolean {
+            commits++
+            if (failNext > 0) {
+                failNext--
+                return false
+            }
             changes.forEach { (k, v) -> if (v == null) values.remove(k) else values[k] = v }
             return true
         }
@@ -211,5 +218,54 @@ class ResidentBridgeTest {
         assertEquals("", bridge.handle(BridgeProtocol.Call("forget", emptyList())))
         assertEquals("", bridge.handle(BridgeProtocol.Call("installUpdate", emptyList())))
         assertEquals(1, installs)
+    }
+    // ---- security review 2026-12-16 L3: a credential that cannot be kept is never reported as kept --------------------------
+
+    @Test
+    fun aPairingWhoseCredentialCannotBeStoredIsRetriedOnceAndNotReportedAsPaired() {
+        slots.failNext = 2
+        gate.answers += ok("device_id" to dev, "state" to "active", "kind" to "android", "credential" to c1)
+        val page = MiniJson.parseObject(bridge.verify(attempt, "123456"))!!
+        assertEquals(mapOf("status" to 0L, "code" to "credential_unsaved"), page)
+        assertEquals(2, slots.commits)
+    }
+
+    @Test
+    fun oneFailedWriteIsRetriedAndThePairingStands() {
+        slots.failNext = 1
+        gate.answers += ok("device_id" to dev, "state" to "active", "kind" to "android", "credential" to c1)
+        assertEquals(200L, MiniJson.parseObject(bridge.verify(attempt, "123456"))!!["status"])
+        assertEquals(CredentialVault.Held(dev, c1), vault.load())
+    }
+
+    @Test
+    fun aRotatedCredentialThatCannotBeStoredGivesThePageNoSessionAndTheAppGoesOnWithTheNewOne() {
+        pair()
+        slots.failNext = 2
+        gate.answers += ok("session" to "S".repeat(43), "expires_in" to 900L, "device_id" to dev, "credential" to c2)
+        assertEquals(mapOf("status" to 0L, "code" to "credential_unsaved"), MiniJson.parseObject(bridge.session()))
+        // the gate already rotated: the next exchange presents the newest value (kept in memory), not the old one
+        gate.answers += ok("session" to "T".repeat(43), "expires_in" to 900L, "device_id" to dev, "credential" to c1)
+        assertEquals(200L, MiniJson.parseObject(bridge.session())!!["status"])
+        val sessions = gate.calls.filter { it.first == "session" }
+        assertEquals(c2, MiniJson.parseObject(sessions.last().second)!!["credential"])
+    }
+
+    // ---- security review 2026-12-16 M2: leaving a site --------------------------------------------------------------------
+
+    @Test
+    fun leavingRemovesTheCredentialAndTheDeviceKey() {
+        pair()
+        assertTrue(bridge.leave())
+        assertNull(vault.load())
+        assertEquals(1, keys.resets)
+    }
+
+    @Test
+    fun aCredentialThatCannotBeRemovedFailsTheLeaveAndKeepsTheDeviceKey() {
+        pair()
+        slots.failNext = 1
+        assertFalse(bridge.leave())
+        assertEquals(0, keys.resets)
     }
 }

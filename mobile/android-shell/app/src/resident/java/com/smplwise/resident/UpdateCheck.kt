@@ -58,3 +58,9 @@ object UpdateCheck {
         return MiniJson.write(linkedMapOf("version" to offer.versionName, "required" to (minVersion > installedCode)))
     }
 }
+
+/** RED STUB (test-first): no guard before security review 2026-12-16 L4 - replaced by the implementation. */
+class UpdateLatch(private val clock: () -> Long, private val pauseMs: Long = 60_000L) {
+    fun tryStart(): Boolean = true
+    fun finish() = Unit
+}

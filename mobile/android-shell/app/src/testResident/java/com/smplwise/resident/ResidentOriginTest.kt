@@ -95,6 +95,12 @@ class ResidentOriginTest {
             .forEach { assertEquals("frame: $it", ResidentOrigin.Decision.BLOCK, d(site, it, false)) }
     }
 
+    /**
+     * The request rule as the WebView applies it: to what reaches shouldInterceptRequest (documents, scripts, images, fetch / XHR,
+     * frames, service-worker requests). A WebSocket, WebRTC and DNS prefetch / preconnect never pass through that hook, so this rule
+     * cannot stop them: for those the app relies on the gate page's Content-Security-Policy (`connect-src 'self'`, `script-src 'self'`;
+     * smplwise_vms/backend/tests/test_tenants_android_2690.py pins it) - security review 2026-12-16 L1.
+     */
     @Test
     fun noRequestLeavesForAnotherPlace() {
         assertTrue(ResidentOrigin.requestAllowed(site, "https://home.example.test/home/api/session"))
@@ -102,11 +108,27 @@ class ResidentOriginTest {
         assertTrue(ResidentOrigin.requestAllowed(site, "data:image/png;base64,AAAA"))
         assertTrue(ResidentOrigin.requestAllowed(site, "blob:https://home.example.test/1234"))
         listOf("https://home.example.test/arx/api/v1/me", "https://cdn.example.test/x.js", "https://home.example.test/",
-            "http://home.example.test/home/x", "wss://home.example.test/home/ws", "file:///x")
+            "http://home.example.test/home/x", "file:///x")
             .forEach { assertFalse("allowed: $it", ResidentOrigin.requestAllowed(site, it)) }
         assertTrue(ResidentOrigin.mayShow(site, "about:blank"))
         assertTrue(ResidentOrigin.mayShow(site, null))
         assertFalse(ResidentOrigin.mayShow(site, "https://home.example.test/arx/"))
+    }
+
+    @Test
+    fun theHostTheDialogsNameIsTheFullHost() {
+        assertEquals("home.example.test", site.host)
+        assertEquals("home.example.test:8443", ResidentOrigin.site("https://home.example.test:8443/home")!!.host)
+        assertEquals("home.example.test", ResidentOrigin.site("https://home.example.test:443/home")!!.host)
+    }
+
+    @Test
+    fun aHostWithATrailingDotIsAnotherOrigin() {
+        // a browser treats `host.` as another origin (security review 2026-12-16 I1): not a site, never in scope
+        assertNull(ResidentOrigin.site("https://home.example.test./home"))
+        assertFalse(site.inScope("https://home.example.test./home/"))
+        assertFalse(ResidentOrigin.requestAllowed(site, "https://home.example.test.:443/home/api/session"))
+        assertEquals(ResidentOrigin.Decision.BLOCK, ResidentOrigin.decide(site, "https://home.example.test./home/", false))
     }
 
     @Test
