@@ -41,6 +41,7 @@ from typing import Any, Callable, Literal
 from fastapi import APIRouter, Depends, Path, Request
 from pydantic import ConfigDict, Field, StrictBool, StrictInt
 
+from ..count_form import counted
 from .. import rbac
 from ..audit import audit
 from ..auth import current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
@@ -218,7 +219,7 @@ def _limit(act: _Action, kind: dt.Kind, station_id: str, target: int) -> None:
         return
     code, retry = limited
     message = {
-        "door_tech_cooldown": f"{WHAT[kind.name]} נשלחה לפני רגע. אפשר לשלוח שוב בעוד {int(retry + 0.999)} שניות.",
+        "door_tech_cooldown": f"{WHAT[kind.name]} נשלחה לפני רגע. אפשר לשלוח שוב בעוד {counted(int(retry + 0.999), 'שניות')}.",
         "door_tech_code_rate_limited": "נשלחו יותר מדי שינויי קוד בזמן קצר. הפקודה לא נשלחה - נסו שוב מאוחר יותר.",
         "door_tech_rate_limited": "נשלחו יותר מדי שינויים טכניים בזמן קצר. הפקודה לא נשלחה - נסו שוב בעוד דקה.",
         "door_tech_busy": "שינוי טכני אחר בעמדה עדיין רץ. הפקודה לא נשלחה - נסו שוב בעוד רגע.",

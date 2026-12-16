@@ -24,6 +24,7 @@ import re
 import sqlite3
 from typing import Any
 
+from ..count_form import fmt
 from .. import sysnote
 from . import notify, notify_policy
 from .notify_delivery_lang import note_in
@@ -298,7 +299,7 @@ def issue_text(issue: dict[str, Any], lang: str) -> str:
 
     names = [isolated(label_of(n)) + (f': {n["note"]}' if n["note"] else "") for n in issue["names"]]
     if issue["more"]:
-        names.append(LABELS[lang]["and_more"].format(n=issue["more"]))
+        names.append(fmt(LABELS[lang]["and_more"], n=issue["more"]))
     detail, subject = issue["detail"], issue.get("subject") or ""
     if subject:
         detail = detail.replace(subject, isolated(subject), 1)

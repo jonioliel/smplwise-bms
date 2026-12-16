@@ -30,6 +30,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from ..count_form import fmt as counted_fmt
 from ..db import get_setting, now_iso
 from . import bridge_keys as bk
 from . import wiskey_media_bridge as bridge
@@ -167,7 +168,7 @@ MANUAL_STEPS = ("manual_delete", "manual_add", "manual_url", "check_again")
 
 def step_texts(codes: Any, **fmt: Any) -> list[str]:
     """The Hebrew of step codes (STEP), filled with `fmt`."""
-    return [STEP[c].format(**fmt) if fmt else STEP[c] for c in codes]
+    return [counted_fmt(STEP[c], **fmt) if fmt else STEP[c] for c in codes]
 
 
 ERROR_TEXT = {
@@ -210,7 +211,7 @@ def _line(key: str, state: str, reason: str, fix: str | None = None, facts: dict
     """One line. `text` / `fix` are Hebrew (unchanged). WISKEY-PAIRING-I18N-2520 (additive): `params` = the values `text` was filled with,
     plus `<name>_code` for a value that is itself a word (`codes`: the stable code of that word, e.g. `video_code: yes`), and `fix_code` = the
     FIX key of `fix` (None when there is no fix), so a page in another language says the line from `reason` (i18n/wiskey-pairing-status.ts)."""
-    text = TEXT[reason].format(**fmt) if fmt else TEXT[reason]
+    text = counted_fmt(TEXT[reason], **fmt) if fmt else TEXT[reason]
     fix_code = (fix or reason) if state != OK and FIX.get(fix or reason) else None
     params: dict[str, Any] = {k: v if isinstance(v, (int, float)) and not isinstance(v, bool) else ("" if v is None else str(v)) for k, v in fmt.items()}
     params.update({f"{k}_code": v for k, v in (codes or {}).items()})

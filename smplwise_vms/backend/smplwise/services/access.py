@@ -85,6 +85,18 @@ def camera_scope(conn: sqlite3.Connection, principal: Principal, permission: str
     return CameraScope(permission, False, ids, denied)
 
 
+def denied_cameras(conn: sqlite3.Connection, principal: Principal, *permissions: str) -> frozenset[str]:
+    """REPORTS-SCOPE-2660: the cameras an explicit deny takes away from an installation-wide reader of a page about every camera - a deny
+    binding of a role that carries any of `permissions`, on the camera or on a floor, building or site it hangs on (`camera_scope(...).denied`,
+    deny-overrides). Empty for a reader without such a deny, who keeps exactly what he had. Readers of a list or a summary (the recording
+    proof, its month, the recording section of the building report) do not get these cameras and are told how many are not shown; a signed
+    document that cannot be cut (the recording certificate) is refused instead (routers/recording_certificate.py `_reader`)."""
+    out: frozenset[str] = frozenset()
+    for permission in permissions:
+        out |= camera_scope(conn, principal, permission).denied
+    return out
+
+
 @dataclass(frozen=True)
 class RowScope:
     """Rows that may or may not name a camera (events, rule alerts): a camera row follows the camera scope, a

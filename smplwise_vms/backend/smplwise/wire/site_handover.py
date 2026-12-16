@@ -1,6 +1,8 @@
 """Response models of routers/site_handover.py (SITE-HANDOVER-2640: the site handover report and the equipment register)."""
 from __future__ import annotations
 
+from pydantic import Field
+
 from . import ExactModel, Num
 
 # routes without a JSON body
@@ -36,8 +38,15 @@ class HandoverRegisterCounts(ExactModel):
     warranty_soon: Num
 
 
+class HandoverLastReport(ExactModel):
+    """The last PDF handed out (REPORTS-ACCESS-2660): when, which copy and in which language; never who made it."""
+    at: str
+    copy_: str = Field(alias="copy")  # "copy" is a pydantic name
+    lang: str
+
+
 class HandoverSummary(ExactModel):
-    """The screen's header: what the PDF will hold, who may do what, and the settings."""
+    """The screen's header: what the PDF will hold, who may do what, the settings, and the last report on record."""
     site_name: str
     copies: list[str]
     counts: HandoverCounts
@@ -47,6 +56,7 @@ class HandoverSummary(ExactModel):
     settings: HandoverSettings
     can_generate: bool
     can_configure: bool
+    last_report: HandoverLastReport | None
 
 
 class HandoverSettingsAnswer(ExactModel):

@@ -49,6 +49,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Path, Request
 from pydantic import ConfigDict
 
+from ..count_form import counted
 from ..auth import current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
 from ..error_text import tpl
 from ..errors import ApiError
@@ -296,7 +297,7 @@ def maintenance_run(request: Request, station_id: str, action: str, principal: P
     if limited is not None:
         code, retry = limited
         message = {
-            "station_ops_cooldown": f"{MESSAGES[action]} נשלח לפני רגע. אפשר לשלוח שוב בעוד {int(retry + 0.999)} שניות.",
+            "station_ops_cooldown": f"{MESSAGES[action]} נשלח לפני רגע. אפשר לשלוח שוב בעוד {counted(int(retry + 0.999), 'שניות')}.",
             "station_ops_rate_limited": "נשלחו יותר מדי פקודות תחזוקה בזמן קצר. הפקודה לא נשלחה - נסו שוב בעוד דקה.",
             "station_ops_busy": "פקודות תחזוקה אחרות עדיין רצות. הפקודה לא נשלחה - נסו שוב בעוד רגע.",
         }[code]

@@ -187,7 +187,7 @@ def check_wall(wall: dict[str, Any], length_m: float, issue: Callable[..., None]
     for o in g.get("operable") or []:
         p = o.get("panel")
         if not 0 <= p < n:
-            issue("operable_panel", f"לוח נפתח {p + 1 if _int(p) else '?'} לא קיים בחלוקה הנוכחית ({n} לוחות).")
+            issue("operable_panel", f"לוח נפתח {p + 1 if _int(p) else '?'} לא קיים בחלוקה הנוכחית ({'לוח אחד' if n == 1 else f'{n} לוחות'}).")
         elif p in seen:
             issue("operable_panel", f"לוח {p + 1} מופיע פעמיים ברשימת הנפתחים.")
         seen.add(p)

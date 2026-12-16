@@ -1133,9 +1133,10 @@ def _next_check(now: dt.datetime, tz_name: str, check_hour: int) -> str:
     return iso_utc(at.astimezone(UTC))
 
 
-def view(conn: sqlite3.Connection, now: dt.datetime | None = None) -> dict[str, Any]:
+def view(conn: sqlite3.Connection, now: dt.datetime | None = None, hidden: frozenset[str] = frozenset()) -> dict[str, Any]:
     """GET /recording-proof: the settings that shape the check, the night's progress and per camera its newest result (names, states,
-    numbers; the screen puts them in words)."""
+    numbers; the screen puts them in words). REPORTS-SCOPE-2660: the cameras in `hidden` (a deny takes them away from the reader,
+    services/access.denied_cameras) are left out of the list and of every count and the progress; `hidden` says how many."""
     now = now or _now()
     th = load(conn)
     tz_name = _site_zone(conn)
@@ -1148,8 +1149,12 @@ def view(conn: sqlite3.Connection, now: dt.datetime | None = None) -> dict[str, 
     cams: list[dict[str, Any]] = []
     counts = {"ok": 0, "warn": 0, "unknown": 0, "excluded": 0, "off": 0, "gap": 0, "below": 0, FILLING: 0, WEAKER: 0}
     checked_today = 0
+    left_out = 0
     for cam in _cameras(conn):
         cid = str(cam["id"])
+        if cid in hidden:
+            left_out += 1
+            continue
         row = rows.get(cid) if th["enabled"] else None
         if not th["enabled"]:
             state = "off"
@@ -1173,7 +1178,7 @@ def view(conn: sqlite3.Connection, now: dt.datetime | None = None) -> dict[str, 
     total = counts["ok"] + counts["warn"] + counts["unknown"] + counts[FILLING] + counts[WEAKER]
     return {"enabled": th["enabled"], "required_days": th["required_days"], "gap_min": th["gap_min"], "check_hour": th["check_hour"],
             "timezone": tz_name, "day": day.isoformat(), "next_check_at": _next_check(now, tz_name, th["check_hour"]),
-            "progress": {"checked": checked_today, "total": total}, "last_pass_at": _PASS["at"], "counts": counts, "cameras": cams}
+            "progress": {"checked": checked_today, "total": total}, "last_pass_at": _PASS["at"], "counts": counts, "cameras": cams, "hidden": left_out}
 
 
 # ---------------------------------------------------------------- the month (the certificate and the building report)
@@ -1200,12 +1205,14 @@ def previous_month(now: dt.datetime, tz_name: str) -> str:
     return f"{p.year:04d}-{p.month:02d}"
 
 
-def month_summary(conn: sqlite3.Connection, month: str | None, now: dt.datetime | None = None) -> dict[str, Any]:
+def month_summary(conn: sqlite3.Connection, month: str | None, now: dt.datetime | None = None, hidden: frozenset[str] = frozenset()) -> dict[str, Any]:
     """The month's evidence per camera from the stored nightly rows: days checked, days without a gap, gaps and their length, recorded
     hours, and the days kept against the target (the lowest of the month and the last night's). Finished days only (up to yesterday).
     A camera checked on fewer days than the month has is not "clean": the certificate says how many nights were checked. Nor is a month with
     nights that had only the weaker events check (`events_days`). A night of a recorder that was still filling is below the target
-    (`below_days`), and `filling_days` says how many of them - the certificate's own rule (PROOF-FIX-2641)."""
+    (`below_days`), and `filling_days` says how many of them - the certificate's own rule (PROOF-FIX-2641).
+    REPORTS-SCOPE-2660: the cameras in `hidden` (taken away from the reader by a deny, services/access.denied_cameras) are not listed and
+    every total - `clean` included - is counted over the cameras listed only; `totals.hidden` says how many were left out (never which)."""
     now = now or _now()
     tz_name = _site_zone(conn)
     month = month or previous_month(now, tz_name)
@@ -1222,6 +1229,8 @@ def month_summary(conn: sqlite3.Connection, month: str | None, now: dt.datetime 
     for cam in _cameras(conn):
         if str(cam["id"]) not in excluded:
             by.setdefault(str(cam["id"]), [])
+    left_out = sum(1 for cid in by if cid in hidden)
+    by = {cid: rows for cid, rows in by.items() if cid not in hidden}
     days = max(0, (last - first).days + 1)
     cams = []
     for cid, rows in by.items():
@@ -1246,7 +1255,7 @@ def month_summary(conn: sqlite3.Connection, month: str | None, now: dt.datetime 
     filling = sum(1 for c in cams if c["filling_days"])
     totals = {"cameras": len(cams), "days": days, "gaps": gaps, "gap_s": sum(c["gap_s"] for c in cams), "below": below, "unknown_days": unknown_days,
               "clean": bool(cams) and days > 0 and gaps == 0 and below == 0 and unknown_days == 0 and events_days == 0,
-              "events_days": events_days, "filling": filling}
+              "events_days": events_days, "filling": filling, "hidden": left_out}
     return {"month": month, "timezone": tz_name, "first_day": first.isoformat(), "last_day": last.isoformat(), "required_days": th["required_days"],
             "gap_min": th["gap_min"], "cameras": cams, "totals": totals}
 

@@ -23,6 +23,7 @@ from typing import Any, Callable
 from fastapi import Depends, Request
 from pydantic import ConfigDict, Field
 
+from ..count_form import fmt
 from ..auth import current_principal_ro, get_read_conn, read_gate, settings_of
 from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, require
@@ -109,7 +110,7 @@ class Write:
         limited = wi.LIMITS.admit(self.act.principal.user_id, self.op, self.target)
         if limited is not None:
             code, retry = limited
-            raise self.act.refuse(ApiError(429, code, wi.LIMIT_MESSAGES[code].format(s=int(retry + 0.999)), retryable=True,
+            raise self.act.refuse(ApiError(429, code, fmt(wi.LIMIT_MESSAGES[code], s=int(retry + 0.999)), retryable=True,
                                            details={"retry_after_s": retry, "operation": self.op.name}))
 
     def run(self, values: dict[str, Any], on_ok: Callable[[dict[str, Any]], None] | None = None) -> dict[str, Any]:

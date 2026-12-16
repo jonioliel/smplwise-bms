@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
 
+from ..count_form import counted
 from .. import __version__
 from ..config import Settings
 from . import exports as ex
@@ -384,11 +385,11 @@ def _summary(out: dict[str, Any]) -> str:
     if out["errors"] and not out["files"]:
         head = "האימות נכשל: " + "; ".join(out["errors"]) + "."
     elif out["ok"]:
-        head = (f"כל {c['ok']} הקבצים תואמים ל־manifest: החבילה לא השתנתה מאז הייצוא. "
+        head = (f"{counted(c['ok'], 'הקבצים תואמים', 'כל ')} ל־manifest: החבילה לא השתנתה מאז הייצוא. "
                 "התאמת hash מוכיחה רק שהקבצים לא שונו אחרי שהחבילה נוצרה — היא אינה מוכיחה שהצילום אמיתי או שהוא משקף את מה שקרה מול המצלמה.")
     else:
-        parts = [f"{c['mismatch']} קבצים שונו" if c["mismatch"] else "", f"{c['missing']} חסרים" if c["missing"] else "", f"{c['corrupt']} פגומים" if c["corrupt"] else "",
-                 f"{c['extra']} קבצים שאינם ב־manifest" if c["extra"] else "", "ה־manifest עצמו שונה" if out["manifest_ok"] is False else "",
+        parts = [f"{counted(c['mismatch'], 'קבצים שונו')}" if c["mismatch"] else "", f"{counted(c['missing'], 'חסרים')}" if c["missing"] else "", f"{counted(c['corrupt'], 'פגומים')}" if c["corrupt"] else "",
+                 f"{counted(c['extra'], 'קבצים שאינם')} ב־manifest" if c["extra"] else "", "ה־manifest עצמו שונה" if out["manifest_ok"] is False else "",
                  "החתימה אינה תקינה" if out["signature"].get("present") and not out["signature"].get("valid") else "", "גרסת manifest לא נתמכת" if out["schema"] and not out["supported"] else ""]
         parts += out["errors"]
         head = "האימות נכשל: " + ", ".join(p for p in parts if p) + ". החבילה שונתה אחרי הייצוא או נפגמה, ואי אפשר לייבא אותה."

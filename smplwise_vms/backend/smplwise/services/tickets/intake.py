@@ -26,6 +26,7 @@ import re
 import sqlite3
 from typing import Any, Mapping
 
+from ...count_form import counted
 from ...audit import audit
 from ... import sysnote
 from ...db import new_id
@@ -762,5 +763,5 @@ def daily_summary(conn: sqlite3.Connection, now: dt.datetime) -> int:
     if not row["senders"]:
         return 0
     _signal(conn, NOTIFY_UNLISTED, f"intake-unlisted:{day}", f"ticket-intake-unlisted:{day}",
-            "ניסיונות פנייה ממספרים שאינם ברשימה", f"{row['senders']} מספרים, {row['attempts']} הודעות - לניהול הרשימה בתור הפניות")
+            "ניסיונות פנייה ממספרים שאינם ברשימה", f"{counted(row['senders'], 'מספרים')}, {counted(row['attempts'], 'הודעות')} - לניהול הרשימה בתור הפניות")
     return 1

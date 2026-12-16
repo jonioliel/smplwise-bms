@@ -272,7 +272,8 @@ def test_health_report_and_summary_show_the_restarts_in_hebrew(settings):
     cg.record_crash(settings.data_dir, 11, 3600.0, False)
     checks = {x["id"]: x for x in c.get("/api/v1/health/report").json()["checks"]}
     chk = checks["process_restarts"]
-    assert chk["status"] == "warn" and chk["label"] == "הפעלות מחדש אחרי קריסה" and "SIGSEGV" in chk["detail"] and "קריסות ביממה האחרונה" in chk["detail"]
+    # TEXTS-FLAKES-2660: one crash is written in the form of one ("{n} קריסות" with 1 reads "קריסה אחת")
+    assert chk["status"] == "warn" and chk["label"] == "הפעלות מחדש אחרי קריסה" and "SIGSEGV" in chk["detail"] and "קריסה אחת ביממה האחרונה" in chk["detail"]
     assert chk["meta"]["crashes_24h"] == 1 and chk["meta"]["count_total"] == 1
     items = [i for i in c.get("/api/v1/health/summary").json()["items"] if i["id"] == "process_restarts"]
     assert items and items[0]["status"] == "warn" and "הופעל מחדש" in items[0]["label"]

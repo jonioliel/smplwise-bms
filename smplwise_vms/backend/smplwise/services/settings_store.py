@@ -287,9 +287,9 @@ DEFAULTS: dict[str, str] = {
     # PLAYBACK-SCRUB-2341: at most this many seeks (new generations) per playback session in a rolling minute; over it the seek is
     # refused with a Hebrew notice (429 seek_rate) and the current generation keeps playing. 0 = no cap.
     "playback.max_seeks_per_min": "30",
-    # ASYNCIO-DEFAULT-2342 (owner 02.11, answer 5A): "שרת: רכיב תקשורת מהיר" - the native event loop / HTTP parser (uvloop + httptools)
-    # instead of the standard asyncio + h11. Off by default; read once at start-up by smplwise/__main__.py (applies after a restart);
-    # the environment variable SW_FAST_NETWORK wins over it, the crash guard's safe mode wins over both.
+    # ASYNCIO-DEFAULT-2342 (owner 02.11, answer 5A) / HARDEN-2660: "שרת: רכיב תקשורת מהיר" - the fast event loop (uvloop) instead of the
+    # standard asyncio. The HTTP parser is always the standard h11 whatever this setting says. Off by default; read once at start-up by
+    # smplwise/__main__.py (applies after a restart); the environment variable SW_FAST_NETWORK wins over it, the crash guard's safe mode wins over both.
     "server.fast_network": "false",
     # WARMUP-POLISH-2421 (owner-approved): the start-up warm-up - the server's bounded read-only warm-up of what the first screens read
     # (services/startup_warmup.py, read at start-up) and the browser's idle fetch of the common screens' chunks. On by default; the

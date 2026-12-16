@@ -14,23 +14,32 @@ New sections (each from data Arx already keeps; nothing is asked of a device or 
                 split. Every claim passes the module's own rule (its ticket visible to the caller AND tickets.costs.view on its place).
                 Vendor names are left out (a vendor may be a private person).
 * `uptime`    - the availability of every enabled camera and recorder: the share of the month (from the moment the device was added)
-                not covered by its `camera.offline` / `recorder.unreachable` notifications. Measured from those notifications only:
-                a break shorter than the source's delay (2 minutes) is not counted, and time in which Arx itself was not running is not
-                counted as down - the PDF says so under the table.
+                not covered by its disconnection notifications (`camera.offline`; `recorder.unreachable` and, for the first recorder,
+                `nvr.offline`), and for a camera not covered by its recorder's either (REPORT-UPTIME-2650: the cameras of a recorder that
+                is down get no alert of their own). Measured from those notifications only: a break shorter than the alert's waiting time
+                (`wait_min`) is not counted, and time in which Arx itself was not running is not counted as down - `up_note` says so
+                under the table. A recorder's quiet notice or short silence of a version before 2.64.1 is not counted for its cameras
+                (`_spared`, from the moment `mark_upgrade` stored); `old_note` says so in the month such a row was left out.
 
 THE EMPTY-SECTION RULE (`has_data`): a section with nothing measured in the month - no meter, unit, elevator, camera or device, no
 service request, incident or claim - is left out of the report with the reason `no_data` (the cover lists it), never printed as an
 empty table. A section that measured something and found it fine (every camera at 100 %, no alarm) IS shown: "all fine" is news.
 
-Read-only. Labels are merged into building_report.LABELS at import; nothing here imports building_report at module level."""
+Read-only, except `mark_upgrade`, which stores one setting once at start-up. Labels are merged into building_report.LABELS at import; nothing
+here imports building_report at module level."""
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 import sqlite3
+import time
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from ..count_form import fmt
+from ..recorder_scope import PRIMARY
 from . import insights_common as ic
 
 TOP = 8
@@ -79,7 +88,16 @@ LABELS_EXTRA: dict[str, dict[str, str]] = {
         "up_outages": "הפסקות", "up_down": "זמן השבתה", "up_lowest": "הזמינות הנמוכה ביותר", "recorder_name": "מקליט",
         "up_all_full": "כל המצלמות והמקליטים היו זמינים לאורך כל החודש.",
         "up_all_full_from": "כל המצלמות והמקליטים היו זמינים מאז תחילת המדידה, {d}.",
-        "up_note": "נמדד לפי התראות הניתוק של המערכת: הפסקה קצרה מזמן ההמתנה של ההתראה (שתי דקות כברירת מחדל) לא נספרת, והפסקה שהתחילה והסתיימה בזמן שהמערכת לא פעלה לא נראית.",
+        "up_all_full_cameras": "כל המצלמות היו זמינות לאורך כל החודש.",
+        "up_all_full_cameras_from": "כל המצלמות היו זמינות מאז תחילת המדידה, {d}.",
+        "up_old_note": "לפני עדכון המערכת ב־{d}, התראות מידע על מקליטים והפסקות מקליט של פחות מ־5 דק׳ נספרו למקליט בלבד, לא למצלמות שלו.",
+        "up_note": "נמדד לפי התראות הניתוק של המערכת, מרגע ההתראה. הפסקה קצרה מזמן ההמתנה של ההתראה (כרגע {c} דק׳ למצלמה ו־{r} דק׳ "
+                   "למקליט) לא נספרת, והפסקה שהתחילה והסתיימה בזמן שהמערכת לא פעלה לא נראית. כשמקליט לא זמין גם המצלמות שלו נספרות כלא "
+                   "זמינות, אלא אם הווידאו שלו נבדק ופועל; במספר ההפסקות זו הפסקה אחת.",
+        "up_note_cameras": "נמדד לפי התראות הניתוק של המערכת, מרגע ההתראה. הפסקה קצרה מזמן ההמתנה של ההתראה (כרגע {c} דק׳ למצלמה) לא נספרת, "
+                           "והפסקה שהתחילה והסתיימה בזמן שהמערכת לא פעלה לא נראית. התראות הניתוק של המקליטים כבויות, ולכן ייתכן שהפסקות של "
+                           "מקליטים חסרות כאן, גם אצל המצלמות שלהם.",
+        "up_down_all": "זמן השבתה, כל המצלמות יחד",
         "s_uptime": "{p} זמינות מצלמות · {n} הפסקות",
         "up_from": "נמדד מ־{d}",
         "why_source_off": "התראות הניתוק של המצלמות כבויות, ולכן הזמינות לא נמדדה",
@@ -112,8 +130,19 @@ LABELS_EXTRA: dict[str, dict[str, str]] = {
         "up_outages": "Outages", "up_down": "Down time", "up_lowest": "Lowest availability", "recorder_name": "Recorder",
         "up_all_full": "Every camera and recorder was available for the whole month.",
         "up_all_full_from": "Every camera and recorder was available since the measurement began, {d}.",
-        "up_note": "Measured from the system's disconnection alerts: a break shorter than the alert's waiting time (two minutes by default) is "
-                   "not counted, and a break that began and ended while Arx was not running is not seen.",
+        "up_all_full_cameras": "Every camera was available for the whole month.",
+        "up_all_full_cameras_from": "Every camera was available since the measurement began, {d}.",
+        "up_old_note": "Before the system update on {d}, information notices about recorders and recorder breaks shorter than 5 minutes were "
+                       "counted for the recorder only, not for its cameras.",
+        "up_note": "Measured from the system's disconnection alerts, from the moment of the alert. A break shorter than the alert's "
+                   "waiting time (now {c} min for a camera and {r} min for a recorder) is not counted, and a break that began and ended "
+                   "while Arx was not running is not seen. While a recorder is unavailable its cameras count as unavailable too, unless "
+                   "its video was checked and works; in the number of outages this is one outage.",
+        "up_note_cameras": "Measured from the system's disconnection alerts, from the moment of the alert. A break shorter than the alert's "
+                           "waiting time (now {c} min for a camera) is not counted, and a break that began and ended while Arx was not running is "
+                           "not seen. The recorder disconnection alerts are off, so outages of recorders may be missing here, for their cameras "
+                           "too.",
+        "up_down_all": "Down time, all cameras together",
         "s_uptime": "{p} camera availability · {n} outages",
         "up_from": "Measured from {d}",
         "why_source_off": "The camera disconnection alerts are off, so availability was not measured",
@@ -329,18 +358,49 @@ def money(minor: int | None, currency: str) -> str:
 
 # ---------------------------------------------------------------- availability
 
-def _source_on(conn: sqlite3.Connection, source: str) -> bool:
-    """Whether the notification source is on (its policy row, else the source's default)."""
+def _policy(conn: sqlite3.Connection, source: str) -> tuple[bool, float]:
+    """Whether the notification source is on and how long its condition must last before it alerts, in seconds: its policy row, else the
+    source's defaults (nothing is written here, as `notify_policy.get_policy` does on a connection that may write)."""
     from . import notify_policy as npol
 
     try:
-        r = conn.execute("SELECT enabled FROM notify_policies WHERE source = ?", (source,)).fetchone()
+        r = conn.execute("SELECT enabled, after_s FROM notify_policies WHERE source = ?", (source,)).fetchone()
     except sqlite3.Error:
-        return True
+        r = None
     if r is None:
         spec = npol.BY_KEY.get(source)
-        return bool(npol.default_row(spec)["enabled"]) if spec is not None else True
-    return bool(r["enabled"])
+        if spec is None:
+            return True, 0.0
+        r = npol.default_row(spec)
+    return bool(r["enabled"]), float(r["after_s"] or 0)
+
+
+def _wait_min(conn: sqlite3.Connection) -> dict[str, float | None]:
+    """REPORT-UPTIME-2650: the minutes a break lasts before it is told, as set now: a camera's alert waits its policy's delay, a recorder's the
+    longer of `offline_after_min` (recorder_health.THRESHOLDS) and its policy's. `recorder` is None while the recorders' alerts are off."""
+    from .recorder_health import thresholds
+
+    def minutes(s: float) -> float:
+        v = round(s / 60, 1)
+        return int(v) if v == int(v) else v
+
+    on, hold = _policy(conn, "recorder.unreachable")
+    return {"camera": minutes(_policy(conn, "camera.offline")[1]), "recorder": minutes(max(hold, thresholds(conn)["offline_after_min"] * 60)) if on else None}
+
+
+def _video_plays(note: sqlite3.Row) -> bool:
+    """The quiet notice of 2.64.1 about a recorder that does not answer queries while a check of Arx got a picture from it: nobody lost its
+    cameras. A row above `info` was a recorder without video for a part of its time (a severity never goes down), and a quiet notice without
+    that sentence is of an older version, where no check stood behind it: both count."""
+    from . import notify_policy as npol
+
+    if note["severity"] != "info":
+        return False
+    try:
+        detail = json.loads(note["params_json"] or "{}")[npol.I18N_PARAM]["keys"]["detail"]
+        return bool(detail["k"] == "note.recorder.err.api_ok")
+    except (ValueError, KeyError, TypeError):
+        return False
 
 
 def _retention_days(conn: sqlite3.Connection) -> int:
@@ -355,47 +415,199 @@ def _retention_days(conn: sqlite3.Connection) -> int:
         return 30
 
 
+DISCONNECTED = ("camera.offline", "recorder.unreachable", "nvr.offline")  # the alerts that say a camera / a recorder is not available
+Spans = dict[str, list[tuple[float, float]]]
+
+# REPORT-UPTIME-2650, review R1-1 (the lead's decision, 15.12): the recorder rows of the versions before 2.64.1 that take nothing from the cameras
+UPGRADE_KEY = "report.uptime.upgrade"  # {"at", "version", "how"}: when the site first ran the recorder alerts of 2.64.1 (`mark_upgrade`)
+NEW_ALERTS = (2, 64, 1)  # RECORDER-DOWN-2641: the version from which a quiet notice of a recorder stands on a check of its video
+OLD_SHORT_S = 300  # a silence of an older version shorter than this is not counted for the cameras (`up_old_note` says 5 minutes)
+_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+_COPY_NOTE = re.compile(r"before upgrade (\S+) -> (\S+)")  # the note of backup.pre_upgrade's safety copy
+
+
+def _ver(text: Any) -> tuple[int, int, int] | None:
+    m = _VERSION.match(str(text or ""))
+    return (int(m[1]), int(m[2]), int(m[3])) if m else None
+
+
+def upgrade_at(conn: sqlite3.Connection) -> float | None:
+    """The moment the site first ran the recorder alerts of 2.64.1 (`mark_upgrade`), or None while it is not known - a database the start-up
+    did not mark (a developer backend, a test): then no row is spared."""
+    from ..db import get_setting
+
+    try:
+        return ic.ts_of(str(json.loads(get_setting(conn, UPGRADE_KEY) or "null")["at"]))
+    except (ValueError, KeyError, TypeError, sqlite3.Error):
+        return None
+
+
+def _crossing_copy(folder: Path | None) -> tuple[float, str] | None:
+    """The latest safety copy written at the first start of a version of 2.64.1 or newer that came from an older one (or from an unknown
+    one): backup.pre_upgrade writes it before the migrations, with the note "before upgrade <old> -> <new>", and keeps five of them."""
+    from . import backup
+
+    best: float | None = None
+    for p in sorted(folder.glob("auto-pre-upgrade-*.zip")) if folder is not None else []:
+        try:
+            m = backup.read_manifest(p)
+            g = _COPY_NOTE.fullmatch(str(m.get("note") or ""))
+            if g is None:
+                continue
+            old, new = _ver(g[1]), _ver(g[2])
+            if new is None or new < NEW_ALERTS or (old is not None and old >= NEW_ALERTS):
+                continue
+            t = ic.ts_of(str(m["created_at"]))
+        except Exception:  # noqa: BLE001 - an unreadable copy is passed over
+            continue
+        best = t if best is None else max(best, t)
+    return (best, "backup") if best is not None else None
+
+
+def _proof_first(conn: sqlite3.Connection) -> tuple[float, str] | None:
+    """When the recording proof first checked under a version of 2.64.1 or newer (recording_proof.FIRST_KEY; only while it is on)."""
+    from ..db import get_setting
+    from .recording_proof import FIRST_KEY
+
+    try:
+        m = json.loads(get_setting(conn, FIRST_KEY) or "{}")
+        v = _ver(m.get("version"))
+        return (ic.ts_of(str(m["at"])), "proof") if v is not None and v >= NEW_ALERTS else None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def mark_upgrade(conn: sqlite3.Connection, copies: Path | None, now_ts: float | None = None) -> dict[str, str] | None:
+    """Stores once (`UPGRADE_KEY`, never overwritten) when the site first ran the recorder alerts of 2.64.1. Called at start-up before the new
+    version is recorded (startup_steps.mark_uptime_rules runs before `record_version`), so `app.version` still names the version that ran
+    before this start. The database keeps no other record of an upgrade: the settings have no time, update_runs knows the in-app updates only,
+    2.64.1 added no migration. So:
+    - the version before this start was older than 2.64.1, or none is stored: this start is the moment ("start");
+    - it was 2.64.1 or newer (the site ran 2.64.1 before the version that brings this marker): the latest safety copy of an upgrade into
+      2.64.1 or newer (`_crossing_copy`: "backup"), else the recording proof's first check under 2.64.1 (`_proof_first`: "proof"), else this
+      start ("start"). Later than the real moment, the error is on the kind side: a short silence told by 2.64.1 in between is taken for an
+      old one and left out for the cameras (its quiet notices say "the video plays" and are left out anyway).
+    Returns what was stored, or None when a marker was there already. One that cannot be read (hand-edited) is written again, once (review F3).
+    Never exported or restored (backup.SETTINGS_KEEP, review F1)."""
+    from .. import __version__
+    from ..db import get_setting, set_setting
+
+    if upgrade_at(conn) is not None:
+        return None
+    now = time.time() if now_ts is None else float(now_ts)
+    at, how = now, "start"
+    prev = _ver(get_setting(conn, "app.version"))
+    if prev is not None and prev >= NEW_ALERTS:
+        found = _crossing_copy(copies) or _proof_first(conn)
+        if found is not None and found[0] <= now:
+            at, how = found
+    value = {"at": ic.iso(int(at)), "version": __version__, "how": how}
+    set_setting(conn, UPGRADE_KEY, json.dumps(value))
+    return value
+
+
+def _quiet_was_lowered(conn: sqlite3.Connection) -> bool:
+    """Review F2a: whether an `info` row of `recorder.unreachable` can be the quiet notice the versions before 2.64.1 lowered it to - False while
+    the alert's own severity is set to `info`: then every row of it is quiet, the real outages too. Its policy row, else the catalogue's default."""
+    from . import notify_policy as npol
+
+    try:
+        r = conn.execute("SELECT severity FROM notify_policies WHERE source = 'recorder.unreachable'").fetchone()
+    except sqlite3.Error:
+        r = None
+    return (r["severity"] if r is not None else npol.BY_KEY["recorder.unreachable"].severity) != "info"
+
+
+def _spared(note: sqlite3.Row, since: float | None, quiet_lowered: bool = True) -> bool:
+    """A recorder's row that began before the site ran the alerts of 2.64.1 (`since`) and is a quiet notice of `recorder.unreachable` (`info`:
+    those versions took the video to play and nobody checked it) or a silence shorter than OLD_SHORT_S (they announced silences of two to four
+    minutes of recorders that worked): not counted for its cameras, while the recorder's row keeps it. A row is judged by its start. Moment
+    unknown: none. Review F2a: those versions lowered `recorder.unreachable` only - a quiet row of `nvr.offline`, or any row while the
+    alert's own severity is `info` (`quiet_lowered` False), is a real outage, left out only when short."""
+    if since is None:
+        return False
+    start = ic.ts_of(note["first_at"])
+    if start >= since:
+        return False
+    if quiet_lowered and note["source"] == "recorder.unreachable" and note["severity"] == "info":
+        return True
+    return bool(note["resolved_at"]) and ic.ts_of(note["resolved_at"]) - start < OLD_SHORT_S
+
+
+def disconnections(conn: sqlite3.Connection, lo: float, hi: float) -> tuple[Spans, Spans, Spans, Spans]:
+    """The disconnection alerts of the span, clipped to it, by device: the cameras' own outages, the recorders' outages, those of the
+    recorders' that took their cameras along (`_video_plays` did not), and the recorders' rows of before 2.64.1 that do not (`_spared`). The one
+    reading of these alerts for the availability section (`uptime`) and the faults section (building_report.cameras). The first recorder may
+    have been told by `nvr.offline`, by `recorder.unreachable`, or by both, one of them closed as `superseded` at the upgrade to 2.64.1: all are
+    its outages here, so `ic.merge` of a device's list is its outages, each once."""
+    a, b = ic.iso(int(lo)), ic.iso(int(hi))
+    since = upgrade_at(conn)
+    quiet_lowered = since is not None and _quiet_was_lowered(conn)
+    own: Spans = {}
+    silent: Spans = {}
+    blind: Spans = {}
+    spared: Spans = {}
+    for n in conn.execute(f"SELECT source, subject_id, severity, params_json, first_at, resolved_at FROM notifications WHERE source IN ({','.join('?' * len(DISCONNECTED))}) "
+                          "AND first_at < ? AND (resolved_at IS NULL OR resolved_at >= ?)", (*DISCONNECTED, b, a)).fetchall():
+        span = _clip(ic.ts_of(n["first_at"]), ic.ts_of(n["resolved_at"]) if n["resolved_at"] else None, lo, hi)
+        if not span:
+            continue
+        if n["source"] == "camera.offline":
+            own.setdefault(n["subject_id"] or "", []).append(span)
+            continue
+        rid = PRIMARY if n["source"] == "nvr.offline" else n["subject_id"] or ""
+        silent.setdefault(rid, []).append(span)
+        if _video_plays(n):
+            continue
+        (spared if _spared(n, since, quiet_lowered) else blind).setdefault(rid, []).append(span)
+    return own, silent, blind, spared
+
+
 def uptime(conn: sqlite3.Connection, lo: int, hi: int, now_ts: float | None = None) -> dict[str, Any]:
     """Every enabled camera's and every active recorder's share of the month not covered by its offline / unreachable notifications.
+    REPORT-UPTIME-2650: a recorder that is down has one alert and its cameras none, so a camera's lost time is its own outages and its
+    recorder's, merged (a minute is lost once) - except while the recorder's video was checked and plays. The outage stays ONE in `outages`,
+    the count of the faults; a row's own `outages` is how often that device was not available. The first recorder may have been told by
+    `nvr.offline` (before 2.64.1), or by both, one of them closed as `superseded` at the upgrade: they are one recorder's spans, merged.
     Review 3: an outage is known only while its notification is kept - resolved ones are deleted `retention_days` after they ended - so the
     month is measured from max(its start, now - retention): `measured_from` when that is after the start ("נמדד מ־"), and the section is
     left out (`unmeasured`: `short_history`) when that leaves less than half of the month, or (`source_off`) while the camera source is off.
     A recorder is listed only while its own source is on. Nothing is ever shown at 100 % for a span nobody measured."""
-    if not _source_on(conn, "camera.offline"):
+    if not _policy(conn, "camera.offline")[0]:
         return {"unmeasured": "source_off"}
     start = float(lo) if now_ts is None else max(float(lo), float(now_ts) - _retention_days(conn) * 86400.0)
     if hi - start < (hi - lo) / 2:
         return {"unmeasured": "short_history"}
     lo_m = int(start)
-    a, b = ic.iso(lo_m), ic.iso(hi)
-    cams = conn.execute("SELECT id, alias, name_source, channel, created_at FROM cameras WHERE enabled = 1 AND created_at < ?", (b,)).fetchall()
-    recs = conn.execute("SELECT id, name, created_at FROM recorders WHERE enabled = 1 AND removed_at IS NULL AND created_at < ?", (b,)).fetchall() \
-        if _source_on(conn, "recorder.unreachable") else []
-    notes = conn.execute("SELECT source, subject_id, first_at, resolved_at FROM notifications WHERE source IN ('camera.offline', 'recorder.unreachable') "
-                         "AND first_at < ? AND (resolved_at IS NULL OR resolved_at >= ?)", (b, a)).fetchall()
-    down: dict[tuple[str, str], list[tuple[float, float]]] = {}
-    count: dict[tuple[str, str], int] = {}
-    for n in notes:
-        key = ("camera" if n["source"] == "camera.offline" else "recorder", n["subject_id"] or "")
-        span = _clip(ic.ts_of(n["first_at"]), ic.ts_of(n["resolved_at"]) if n["resolved_at"] else None, lo_m, hi)
-        if span:
-            down.setdefault(key, []).append(span)
-            count[key] = count.get(key, 0) + 1
+    b = ic.iso(hi)
+    cams = conn.execute("SELECT id, recorder_id, alias, name_source, channel, created_at FROM cameras WHERE enabled = 1 AND created_at < ?", (b,)).fetchall()
+    recs = conn.execute("SELECT id, name, created_at FROM recorders WHERE enabled = 1 AND removed_at IS NULL AND created_at < ?", (b,)).fetchall()
+    wait = _wait_min(conn)
+    own, silent, blind, spared = disconnections(conn, lo_m, hi)
+    since = upgrade_at(conn)
 
-    def row(kind: str, ident: str, name: str, created: str) -> dict[str, Any]:
+    def spans(found: list[tuple[float, float]], created: str) -> tuple[float, list[tuple[float, float]]]:
         begin = max(float(lo_m), ic.ts_of(created)) if created else float(lo_m)
-        period = max(1.0, hi - begin)
-        lost = ic.total(ic.merge([(max(x, begin), y) for x, y in down.get((kind, ident), []) if y > begin]))
-        return {"name": name, "pct": round(max(0.0, 100.0 * (1 - lost / period)), 2), "outages": count.get((kind, ident), 0), "down_min": int(lost // 60)}
+        return begin, ic.merge([(max(x, begin), y) for x, y in found])
 
-    cam_rows = [row("camera", c["id"], (c["alias"] or c["name_source"] or f"#{c['channel']}")[:80], c["created_at"]) for c in cams]
-    rec_rows = [row("recorder", r["id"], (r["name"] or "")[:80], r["created_at"]) for r in recs]
+    def row(name: str, created: str, found: list[tuple[float, float]]) -> dict[str, Any]:
+        begin, out = spans(found, created)
+        lost = ic.total(out)
+        return {"name": name, "pct": round(max(0.0, 100.0 * (1 - lost / max(1.0, hi - begin))), 2), "outages": len(out), "down_min": int(lost // 60)}
+
+    cam_rows = [row((c["alias"] or c["name_source"] or f"#{c['channel']}")[:80], c["created_at"], own.get(c["id"], []) + blind.get(c["recorder_id"], [])) for c in cams]
+    rec_rows = [row((r["name"] or "")[:80], r["created_at"], silent.get(r["id"], [])) for r in recs] if wait["recorder"] is not None else []
+    faults = sum(len(spans(own.get(c["id"], []), c["created_at"])[1]) for c in cams)
+    faults += sum(len(ic.merge(silent.get(rid, []))) for rid in {r["id"] for r in recs} | {c["recorder_id"] for c in cams})
     lowest = sorted((c for c in cam_rows if c["pct"] < 100), key=lambda c: (c["pct"], -c["outages"], c["name"]))[:TOP]
     avg = round(sum(c["pct"] for c in cam_rows) / len(cam_rows), 2) if cam_rows else None
     return {"cameras": len(cam_rows), "full": sum(1 for c in cam_rows if c["pct"] >= 100), "avg_pct": avg,
-            "outages": sum(c["outages"] for c in cam_rows) + sum(r["outages"] for r in rec_rows),
+            "outages": faults,
             "down_min": sum(c["down_min"] for c in cam_rows), "lowest": lowest,
-            "recorders": sorted(rec_rows, key=lambda r: (r["pct"], r["name"])), "measured_from": ic.iso(lo_m) if lo_m > lo else None}
+            "recorders": sorted(rec_rows, key=lambda r: (r["pct"], r["name"])), "measured_from": ic.iso(lo_m) if lo_m > lo else None,
+            "wait_min": wait,
+            # review R1-1: rows of before the upgrade to 2.64.1 left out for the cameras of the month (`old_note` says so) and that moment
+            "spared": sum(len(spared.get(rid, [])) for rid in {c["recorder_id"] for c in cams}), "upgrade_at": ic.iso(int(since)) if since is not None else None}
 
 
 def omit_reason(section: str, d: dict[str, Any]) -> str | None:
@@ -418,12 +630,37 @@ def measured_note(d: dict[str, Any], lang: str) -> str:
     return LABELS_EXTRA[lang]["up_from"].format(d=_day(d["measured_from"])) if d.get("measured_from") else ""
 
 
+def up_note(d: dict[str, Any], lang: str) -> str:
+    """REPORT-UPTIME-2650: how the availability is measured, with the waiting times that are set (`wait_min`). The preview says it in the same
+    words (frontend/src/i18n/insights.ts `upNote`, `upNoteCameras`)."""
+    wait = d.get("wait_min") or {"camera": 2, "recorder": 5}  # (the defaults: a model written by an older version)
+    return LABELS_EXTRA[lang]["up_note_cameras" if wait["recorder"] is None else "up_note"].format(c=wait["camera"], r=wait["recorder"])
+
+
+def all_up(d: dict[str, Any]) -> bool:
+    """Whether the month had no outage, so the line of `all_up_text` stands (PDF, fallback; the preview asks the same). Review F4: decided by
+    the count of outages, an open one included, not by the rounded percentage - two minutes of a month round to 100 %, and the line would
+    stand beside "Outages 1"."""
+    return not d.get("outages") and not d["lowest"] and not any(r["pct"] < 100 for r in d["recorders"])
+
+
 def all_up_text(d: dict[str, Any], lang: str) -> str:
-    """The line of a month without an outage. PROOF-FIX-2641 (D13): "the whole month" only when the whole month was measured."""
+    """The line of a month without an outage. PROOF-FIX-2641 (D13): "the whole month" only when the whole month was measured.
+    REPORT-UPTIME-2650 (review R1-2): with the recorders' alerts off (`wait_min.recorder` None) it speaks of the cameras only, the switch
+    `up_note` makes - nothing measured the recorders. The preview says it in the same words (`upAllFull*`)."""
     from .building_report import _day
 
     L = LABELS_EXTRA[lang]
-    return L["up_all_full_from"].format(d=_day(d["measured_from"])) if d.get("measured_from") else L["up_all_full"]
+    key = "up_all_full_cameras" if (d.get("wait_min") or {}).get("recorder", 0) is None else "up_all_full"
+    return L[key + "_from"].format(d=_day(d["measured_from"])) if d.get("measured_from") else L[key]
+
+
+def old_note(d: dict[str, Any], lang: str) -> str:
+    """Review R1-1: the one line that says rows of before the upgrade to 2.64.1 were left out for the cameras ('' when none was, this month).
+    The preview says it in the same words (`upOldNote`)."""
+    from .building_report import _day
+
+    return LABELS_EXTRA[lang]["up_old_note"].format(d=_day(d["upgrade_at"])) if d.get("spared") and d.get("upgrade_at") else ""
 
 
 def pct_text(v: float | None) -> str:
@@ -475,15 +712,15 @@ def summary_text(section: str, d: dict[str, Any], lang: str, dur: Any) -> str:
     L = LABELS_EXTRA[lang]
     if section == "water":
         ch = d.get("change_pct")
-        return L["s_water"].format(v=_num(d.get("total_m3")), d="—" if ch is None else f"{ch:+.1f}%", a=d.get("alerts", 0))
+        return fmt(L["s_water"], v=_num(d.get("total_m3")), d="—" if ch is None else f"{ch:+.1f}%", a=d.get("alerts", 0))
     if section == "incidents":
-        return L["s_incidents"].format(o=d["opened"], c=d["closed"], a="—" if d["median_ack_min"] is None else dur(d["median_ack_min"], lang))
+        return fmt(L["s_incidents"], o=d["opened"], c=d["closed"], a="—" if d["median_ack_min"] is None else dur(d["median_ack_min"], lang))
     if section == "costs":
         app = " + ".join(money(t["approved_minor"], t["currency"]) for t in d["totals"]) or "—"
         pend = " + ".join(money(t["pending_minor"], t["currency"]) for t in d["totals"]) or "—"
         return L["s_costs"].format(a=app, p=pend)
     if section == "uptime":
-        t = L["s_uptime"].format(p=pct_text(d["avg_pct"]), n=d["outages"])
+        t = fmt(L["s_uptime"], p=pct_text(d["avg_pct"]), n=d["outages"])
         return f"{t} · {measured_note(d, lang)}" if d.get("measured_from") else t
     return ""
 
@@ -513,9 +750,14 @@ def plain(section: str, d: dict[str, Any], lang: str, dur: Any) -> list[tuple[st
         return out
     if section == "uptime":
         out = [(summary_text(section, d, lang, dur), 9.0)]
-        out += [(f'{c["name"]}: {pct_text(c["pct"])} · {L["up_outages"]} {c["outages"]}', 8.5) for c in d["lowest"]]
-        out += [(f'{L["recorder_name"]} {r["name"]}: {pct_text(r["pct"])}', 8.5) for r in d["recorders"]]
-        out.append((L["up_note"], 7.5))
+        if all_up(d):  # REPORT-UPTIME-2650: the PDF's line of a month without an outage
+            out.append((all_up_text(d, lang), 8.5))
+        out += [(f'{c["name"]}: {pct_text(c["pct"])} · {L["up_outages"]} {c["outages"]} · {L["up_down"]} {dur(c["down_min"], lang)}', 8.5) for c in d["lowest"]]
+        out += [(f'{L["recorder_name"]} {r["name"]}: {pct_text(r["pct"])}' + (f' · {L["up_outages"]} {r["outages"]} · {L["up_down"]} {dur(r["down_min"], lang)}' if r["outages"] else ""), 8.5)
+                for r in d["recorders"]]
+        out.append((up_note(d, lang), 7.5))
+        if old_note(d, lang):
+            out.append((old_note(d, lang), 7.5))
         return out
     return []
 

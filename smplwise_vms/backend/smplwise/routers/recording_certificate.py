@@ -9,8 +9,9 @@
 - POST /recording-proof/certificates/verify-file        check a PDF file (the raw body, at most 12 MiB; audited)
 - GET  /recording-proof/certificate.pdf                 the month's newest certificate (?month=&lang=; RECORDING-PROOF-2640's address)
 
-Reading, downloading and verifying need the reports right (reports.building, the right of the building report and of stage 1's month);
-issuing by hand needs system.configure. The automatic certificate of the 1st is the housekeeping pass's (services/janitors.py)."""
+Reading, downloading and verifying need the reports right (reports.building, the right of the building report and of stage 1's month) at
+the installation, and a reader whose role covers every camera (REPORTS-ACCESS-2660, `_reader`); issuing by hand needs system.configure.
+The automatic certificate of the 1st is the housekeeping pass's (services/janitors.py)."""
 from __future__ import annotations
 
 import sqlite3
@@ -22,10 +23,11 @@ from fastapi.responses import Response
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn, read_gate, settings_of
 from ..db import database_of, unlocked
-from ..errors import ApiError, field_error, not_found
-from ..rbac import INSTALLATION, Principal, authorize, require
+from ..errors import ApiError, field_error, forbidden, not_found
+from ..rbac import INSTALLATION, Principal, audited_refusal, authorize, require
 from ..services import recording_certificate as rc
 from ..services import recording_proof as rp
+from ..services.access import camera_scope
 from ._common import raw_body, rid as _rid
 from ..wire import recording_certificate as W
 from ..wire import wire
@@ -38,7 +40,12 @@ _ID = Path(..., pattern=r"^[0-9a-f]{16}$")
 
 
 def _reader(conn: sqlite3.Connection, principal: Principal) -> None:
+    """Who reads a certificate (REPORTS-ACCESS-2660). It is ONE signed document about every camera of the installation - its totals, its PDF
+    and its signature cannot be cut to some of them - so the reader holds `reports.building` at the installation (a site's or a floor's
+    administrator does not), and no deny below it takes a camera away from him: role and scope together, as everywhere."""
     require(conn, principal, REPORTS, INSTALLATION)
+    if camera_scope(conn, principal, REPORTS).denied:
+        raise audited_refusal(conn, principal, forbidden(permission=REPORTS, reason="camera_denied"), action=REPORTS, reason="camera_denied")
 
 
 _read_gate = read_gate(_reader)

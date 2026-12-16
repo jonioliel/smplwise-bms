@@ -14,7 +14,9 @@ import os
 import re
 from typing import Any
 
+from ..count_form import fmt
 from .bill_pdf_engine import FONT_DIR, MAX_PDF_BYTES, LockedFetcher, RenderRefused, child_main, run_report_job
+from .pdf_shaping import HEBREW
 
 MAX_PAGES = 80
 SNAP_SCHEME = "handover-snap:"  # services/site_handover.SNAP_SCHEME (not imported: the child stays small)
@@ -175,7 +177,7 @@ def _draw(model: dict[str, Any], pictures: dict[str, bytes], max_pages: int, tot
     pdf.set_margins(MARGIN, TOP, MARGIN)
     pdf.set_auto_page_break(True, margin=BOTTOM)
     if rtl:
-        pdf.set_text_shaping(use_shaping_engine=True, direction="rtl", script="hebr", language="heb")
+        pdf.set_text_shaping(**HEBREW)
     width = pdf.w - 2 * MARGIN
     pdf.add_page()
 
@@ -271,7 +273,7 @@ def _draw(model: dict[str, Any], pictures: dict[str, bytes], max_pages: int, tot
     heading(L["readiness"])
     text(f'{L["score"]}: {ready["score"]} {L["of100"]} · {ready["level_text"]}', 10, NAVY, bold=True, h=5.5)
     advice = L["advice_met" if ready["advice_met"] else "advice_not_met"].format(advice=ready["advice_score"])
-    text(f'{advice} {L["readiness_how"].format(n=ready.get("applicable", len(ready["checks"])))}', 8.2, GREY, gap=1.5, h=4)
+    text(f'{advice} {fmt(L["readiness_how"], n=ready.get("applicable", len(ready["checks"])))}', 8.2, GREY, gap=1.5, h=4)
     table([L["check"], L["status"], L["details"]],
           [[(x["title"], None), (L.get("st_" + x["status"], x["status"]), x["status"]), (x["summary"], None)] for x in ready["checks"]],
           [34, 16, 50], L["none"])
@@ -346,7 +348,7 @@ def _draw(model: dict[str, Any], pictures: dict[str, bytes], max_pages: int, tot
         pdf.set_xy(MARGIN, top + block + 2.5)
         check_pages()
     if k.get("disabled"):
-        text(L["disabled_note"].format(n=k["disabled"]), 8, GREY)
+        text(fmt(L["disabled_note"], n=k["disabled"]), 8, GREY)
 
     # ---------------------------------------------------------------- stations, register, issues
     if model["stations"]:
@@ -367,7 +369,7 @@ def _draw(model: dict[str, Any], pictures: dict[str, bytes], max_pages: int, tot
               [[(i["title"], None), (issue_text(i, lang), None), (local_time(i["since"], model) if i.get("since") else "", None)] for i in model["issues"]],
               [36, 46, 18], L["no_issues"])
         if model["issues_hidden"]:
-            text(L["more_issues"].format(n=model["issues_hidden"]), 8.5, GREY, gap=1)
+            text(fmt(L["more_issues"], n=model["issues_hidden"]), 8.5, GREY, gap=1)
         text(L["personal_note"], 8.5, GREY, gap=1)
 
     # ---------------------------------------------------------------- signatures: one block, kept together (the last page)
