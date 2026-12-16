@@ -130,7 +130,10 @@ def test_a_caller_without_tenants_view_and_an_unknown_building_get_404(w):
         for r in (w["c"].get(f"{API}/tenants/buildings/{w['ids']['building']}/residents", headers=h(user)),
                   w["c"].post(search_path(w), json={}, headers=h(user))):
             assert r.status_code == 404, (role, r.text)
-            assert "דנה" not in r.text and "67" not in r.text
+            # the card itself, in any form it could leak: its name, the masked number, the whole number (a bare "67" also turns up
+            # inside the answer's random request id now and then)
+            assert "דנה" not in r.text and "•67" not in r.text and "··67" not in r.text, (role, r.text)
+            assert DIGITS not in r.text and "0501234567" not in r.text and not {"rows", "units", "counts"} & set(r.json()), (role, r.text)
     overview(w, "nope", expect=404)
     cards(w, "nope", expect=404)
 
@@ -158,8 +161,9 @@ def test_a_list_never_carries_a_full_number_and_follows_the_committee_setting(w)
         bind(w["c"], w["settings"], user, role, "building", w["ids"]["building"])
         r = w["c"].post(search_path(w), json={}, headers=h(user))
         assert r.status_code == 200
-        assert DIGITS not in r.text and "4567" not in r.text and "1234" not in r.text, user
-        assert r.json()["rows"][0]["phone_masked"].endswith("67"), user
+        # the number in any longer form than its mask (short digit runs such as "4567" also turn up inside random ids now and then)
+        assert DIGITS not in r.text and "0501234567" not in r.text and "1234567" not in r.text, user
+        assert r.json()["rows"][0]["phone_masked"] == "•" * 6 + "67", user
         assert overview(w, user=user)["sees_phones"] is True
     put_settings(w, {"buildings": {w["ids"]["building"]: {"committee.phones": False}}})
     assert cards(w, user="kobi")["rows"][0]["phone_masked"] is None
