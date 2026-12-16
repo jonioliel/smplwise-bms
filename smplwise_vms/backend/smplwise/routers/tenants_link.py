@@ -107,15 +107,24 @@ def building_link(request: Request, building_id: str, principal: Principal = Dep
 def replace_link(request: Request, building_id: str, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
     """A new link for the building: the old one answers "not found" on the gate at once (a printed code or a sent message with it no
     longer opens anything); paired phones are not affected. Audited (`link.replaced`)."""
-    with request.app.state.db.connection(label="tenants.link.replace") as conn:
-        _manageable_building(conn, principal, building_id, CONFIGURE)  # require() runs the step-up hook (a settings permission)
-        try:  # the gate's own replacement (one generation up, `link.replaced` in the activity and audit logs)
-            gate_app.operator_link(conn, _settings(request).data_dir, building_id, link_send.base_url(conn), replace=True,
-                                   actor=activity.user(principal, _rid(request)))
-        except LookupError as e:
-            raise _nf() from e
-        link_send.on_replaced(conn, building_id)  # the old link's waiting messages never leave; the cards stop saying "link sent"
-        return _view(request, conn, building_id, True)
+    done: link_send.Replacement | None = None
+    try:
+        with request.app.state.db.connection(label="tenants.link.replace") as conn:
+            _manageable_building(conn, principal, building_id, CONFIGURE)  # require() runs the step-up hook (a settings permission)
+            try:  # the gate's own replacement (one generation up, `link.replaced` in the activity and audit logs)
+                gate_app.operator_link(conn, _settings(request).data_dir, building_id, link_send.base_url(conn), replace=True,
+                                       actor=activity.user(principal, _rid(request)))
+            except LookupError as e:
+                raise _nf() from e
+            done = link_send.on_replaced(conn, building_id)  # its waiting messages never leave; the cards stop saying "link sent"
+            view = _view(request, conn, building_id, True)
+    except ApiError:
+        if done is not None:  # an expected API error still commits (db.connection): the replacement stands
+            link_send.replaced(done)
+        raise
+    if done is not None:
+        link_send.replaced(done)  # only once the replacement committed: the old link's sends in this process stop (round 3 L7)
+    return view
 
 
 class AudienceIn(BaseModel):

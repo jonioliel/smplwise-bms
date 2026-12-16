@@ -55,11 +55,11 @@ ATTR_VERSION_CODE, ATTR_MIN_SDK = 0x0101021B, 0x0101020C  # android:versionCode,
 
 
 def manifest(package: str, version_code: int, min_sdk: int | None = 26, *, resource_map: bool = True, sdk_id: int = ATTR_MIN_SDK,
-             uses_sdk: int = 1) -> bytes:
+             uses_sdk: int = 1, extra_codes: tuple[int, ...] = ()) -> bytes:
     """A compiled AndroidManifest.xml (binary XML) with <manifest package=... android:versionCode=...> and, unless `min_sdk` is None,
     <uses-sdk android:minSdkVersion=...> (`uses_sdk` of them). As aapt2 builds it, the attribute names that carry a resource id come
     first in the string pool and the resource map gives their ids (`resource_map=False` leaves the map out; `sdk_id` is the id given
-    to the attribute named minSdkVersion)."""
+    to the attribute named minSdkVersion; `extra_codes`: more android:versionCode attributes on <manifest>, after the first)."""
     no = 0xFFFFFFFF
     strings = ["versionCode", "minSdkVersion", "manifest", "package", package, "uses-sdk"]
     data, offsets = b"", []
@@ -72,7 +72,8 @@ def manifest(package: str, version_code: int, min_sdk: int | None = 26, *, resou
     start = hsize + 4 * len(strings)
     pool = struct.pack("<HHIIIIII", 0x0001, hsize, start + len(data), len(strings), 0, 0, start, 0) + struct.pack(f"<{len(strings)}I", *offsets) + data
     ids = struct.pack("<HHI", 0x0180, 8, 16) + struct.pack("<II", ATTR_VERSION_CODE, sdk_id) if resource_map else b""
-    elems = _element(2, [struct.pack("<IIIHBBI", no, 3, 4, 8, 0, 0x03, 4), struct.pack("<IIIHBBI", no, 0, no, 8, 0, 0x10, version_code)])
+    elems = _element(2, [struct.pack("<IIIHBBI", no, 3, 4, 8, 0, 0x03, 4)]
+                     + [struct.pack("<IIIHBBI", no, 0, no, 8, 0, 0x10, code) for code in (version_code, *extra_codes)])
     if min_sdk is not None:
         for _ in range(uses_sdk):
             elems += _element(5, [struct.pack("<IIIHBBI", no, 1, no, 8, 0, 0x10, min_sdk)])
@@ -1053,21 +1054,21 @@ def _apk(g) -> bytes:
 
 # ---------------------------------------------------------------- N4: only a live file address counts against the network's budget
 
-def test_n4_made_up_file_addresses_touch_no_limit(g):
-    """Six requests a second, each from a network of its own, with made-up file addresses: no series of the limits is opened (the map
-    stays as it was, it never fills), and a resident on a network the gate has not seen still downloads."""
+def test_n4_made_up_file_addresses_open_no_hour_long_series(g):
+    """Six requests a second, each from a network of its own, with made-up file addresses: no series of the hour-long download budget
+    is opened - each pays only the one-minute window every unmatched path pays (round 3 L1) - and a resident on a network the gate has
+    not seen still downloads, also while the map is full."""
     import dataclasses
 
     fam = g.app.gate_family
     fam.gate.limits = dataclasses.replace(fam.gate.limits, max_keys=40)
-    before = set(fam.gate._hits)  # noqa: SLF001
     for second in range(10):
         for i in range(6):
             r = g.public(net(1000 + second * 6 + i)).get(f"/{PREFIX}/app/file/madeup{second}x{i}")
             assert r.status_code == 404
         g.clock.advance(1)
-    assert set(fam.gate._hits) == before, "a request for an address that does not exist opens no series"  # noqa: SLF001
-    assert fam.gate.refused().get("limiter_full", 0) == 0
+    hits = set(fam.gate._hits) | set(fam.gate._fixed)  # noqa: SLF001
+    assert not [k for k in hits if k[0] == "download_net"], "a request for an address that does not exist opens no download series"
     cl = g.public(net(1100))
     assert cl.get(_offer(cl, g)["file"]).status_code == 200
 
@@ -1100,10 +1101,10 @@ def test_n1_a_slot_no_way_out_gave_back_is_taken_back_by_age(g):
     from smplwise.services.tenants import gate_download
 
     slots = gate_download._downloads(g.app.gate_family)  # noqa: SLF001
-    held = [slots.enter(f"net-{i}") for i in range(gate_download.DOWNLOADS_AT_ONCE)]
-    assert all(held) and slots.enter("net-x") is None
+    held = [slots.enter(f"net-{i}", f"link:{i}") for i in range(gate_download.DOWNLOADS_AT_ONCE)]
+    assert all(held) and slots.enter("net-x", "link:x") is None
     g.clock.advance(gate_download.DOWNLOAD_MAX_S + gate_download.LEASE_GRACE_S + 1)
-    assert slots.enter("net-x") is not None and slots.now == 1
+    assert slots.enter("net-x", "link:x") is not None and slots.now == 1
     held[0].release()  # a late release of a slot already taken back changes nothing
     assert slots.now == 1
 
@@ -1113,7 +1114,7 @@ def test_n1_an_answer_never_sent_gives_the_slot_back(g):
     from smplwise.services.tenants import gate_download
 
     slots = gate_download._downloads(g.app.gate_family)  # noqa: SLF001
-    lease = slots.enter("net-a")
+    lease = slots.enter("net-a", "link:a")
     fh = open(g.downloads / "SmplWiseResident.apk", "rb")  # noqa: SIM115 - the answer owns it
     answer = gate_download._PackageStream(fh, 0, 9, 10, lease, status_code=200, headers={})  # noqa: SLF001
     assert slots.now == 1
@@ -1137,15 +1138,15 @@ def test_n2_one_network_runs_at_most_two_downloads(g, monkeypatch):
     seen: list[str] = []
     real = gate_download._Downloads.enter  # noqa: SLF001
 
-    def spy(self: Any, net_key: str) -> Any:
+    def spy(self: Any, net_key: str, *rest: Any) -> Any:
         seen.append(net_key)
-        return real(self, net_key)
+        return real(self, net_key, *rest)
 
     monkeypatch.setattr(gate_download._Downloads, "enter", spy)  # noqa: SLF001
     cl = g.public(net(80))
     assert cl.get(_offer(cl, g)["file"]).status_code == 200
     slots = gate_download._downloads(g.app.gate_family)  # noqa: SLF001
-    held = [real(slots, seen[-1]) for _ in range(gate_download.DOWNLOADS_PER_NET)]
+    held = [real(slots, seen[-1], f"device:held-{i}") for i in range(gate_download.DOWNLOADS_PER_NET)]  # this network, other holders
     assert all(held)
     r = cl.get(_offer(cl, g)["file"])
     assert r.status_code == 429 and r.headers.get("retry-after")
@@ -1310,9 +1311,10 @@ def test_n5_a_replacement_before_the_hand_off_stops_the_old_link(g, monkeypatch)
     real = link_send.dispatch
 
     def racing(db: Any, out: dict[str, Any]) -> dict[str, Any]:
-        with db.connection(label="test.replace") as conn:
+        with db.connection(label="test.replace") as conn:  # as the replace route does it
             gate_app.operator_link(conn, g.settings.data_dir, bid, link_send.base_url(conn), replace=True)
-            link_send.on_replaced(conn, bid)
+            done = link_send.on_replaced(conn, bid)
+        link_send.replaced(done)  # after the commit (round 3 L7)
         return real(db, out)
 
     monkeypatch.setattr(link_send, "dispatch", racing)
@@ -1340,7 +1342,8 @@ def test_n5_a_replacement_during_the_hand_off_withdraws_what_was_handed(g, monke
         if calls == 1:  # the replacement lands right after the first message was handed over, before its handle is kept
             with db.connection(label="test.replace") as conn:
                 gate_app.operator_link(conn, g.settings.data_dir, bid, link_send.base_url(conn), replace=True)
-                link_send.on_replaced(conn, bid)
+                done = link_send.on_replaced(conn, bid)
+            link_send.replaced(done)
         return handle
 
     monkeypatch.setattr(wa, "send_message", racing)
@@ -1468,3 +1471,204 @@ def test_n12_without_the_pin_the_screen_says_so_first(tmp_path, ar, monkeypatch)
     stage(tmp_path, certSha256="0" * 64)
     monkeypatch.setattr(ar, "RESIDENT_CERT_SHA256", None)
     assert ar.status(tmp_path).problem == "no_pin"
+
+
+# ================================================================ the review of the second fixes (2026-12-16, round 3): L1, L2, L4-L7
+
+# ---------------------------------------------------------------- L1: every request of the file route pays the one-minute window
+
+def test_r3_l1_made_up_file_addresses_are_told_to_slow_down(g):
+    """One network, made-up file addresses as fast as it can: 404 up to the one-minute window every unmatched path pays, then 429 at
+    the edge (no route, no database); a resident on another network still downloads."""
+    from smplwise.services.tenants.gate_limits import GateLimits
+
+    per_minute = GateLimits().static_net[0][1]
+    cl = g.public(net(1200))
+    codes = [cl.get(f"/{PREFIX}/app/file/madeup{i}").status_code for i in range(200)]
+    assert codes[:per_minute] == [404] * per_minute and set(codes[per_minute:]) == {429}
+    other = g.public(net(1201))
+    assert other.get(_offer(other, g)["file"]).status_code == 200
+
+
+def test_r3_l1_a_range_past_the_end_and_a_busy_answer_pay_the_window_too(g, monkeypatch):
+    from smplwise.services.tenants import gate_download
+    from smplwise.services.tickets.ratelimit import network_key, parse_address
+
+    fam = g.app.gate_family
+    key = network_key(parse_address(net(1202)))
+
+    def paid() -> int:
+        return len(fam.gate._hits.get(("static_net", key), ()))  # noqa: SLF001
+
+    cl = g.public(net(1202))
+    offer = _offer(cl, g)
+    before = paid()
+    assert cl.get(offer["file"], headers={"range": f"bytes={len(_apk(g))}-"}).status_code == 416
+    monkeypatch.setattr(gate_download, "DOWNLOADS_AT_ONCE", 0)
+    assert cl.get(offer["file"]).status_code == 429
+    assert paid() == before + 2, "each answer of the file route pays one unit of the one-minute window"
+    assert not [k for k in fam.gate._hits if k[0] == "download_net"], "and nothing of the hour-long download budget"  # noqa: SLF001
+
+
+# ---------------------------------------------------------------- L2: the slots are shared by IPv6 /48 and by building link
+
+def _holding(monkeypatch) -> list[Any]:
+    """Every download the route starts from now on stays "in progress": its answer is kept and never sent, so its slot stays taken (the
+    edge answers 500 for an answer that never started). Returns the kept answers."""
+    from smplwise.services.tenants import gate_download
+
+    held: list[Any] = []
+
+    async def hold(self: Any, scope: Any, receive: Any, send: Any) -> None:
+        held.append(self)
+
+    monkeypatch.setattr(gate_download._PackageStream, "__call__", hold)  # noqa: SLF001
+    return held
+
+
+def _try(g, peer: str, building: str = "building") -> int:
+    """An offer on `building`'s link and a download from `peer`: 500 = it took a slot (held, above); 429 = no slot."""
+    cl = g.public(peer)
+    r = cl.get(f"/{PREFIX}/api/app/release", headers={"x-gate-building": g.link(building)})
+    assert r.status_code == 200, r.text
+    return cl.get(r.json()["file"]).status_code
+
+
+def test_r3_l2_one_ipv6_48_holds_two_slots(g, monkeypatch):
+    held = _holding(monkeypatch)
+    assert _try(g, "2001:db8:50:1::7") == 500
+    assert _try(g, "2001:db8:50:2::7", "building_b") == 500
+    assert _try(g, "2001:db8:50:3::7", "building_b") == 429, "a third /64 of the same /48: no slot"
+    assert _try(g, net(0x51)) == 500, "another /48 still gets one"
+    assert len(held) == 3
+
+
+def test_r3_l2_one_building_link_holds_two_slots_another_building_still_downloads(g, monkeypatch):
+    """The review's case: one leaked building link, two networks, two slow downloads each. The link gets two slots in all; a third
+    network on another building's link still gets one."""
+    _holding(monkeypatch)
+    codes = [_try(g, net(0x60 + i // 2)) for i in range(4)]
+    assert codes == [500, 500, 429, 429]
+    assert _try(g, net(0x70), "building_b") == 500, "another building's resident still downloads"
+
+
+def test_r3_l2_the_numbers():
+    from smplwise.services.tenants import gate_download
+
+    assert gate_download.DOWNLOADS_AT_ONCE == 6
+    assert gate_download.DOWNLOADS_PER_NET == 2 and gate_download.DOWNLOADS_PER_HOLDER == 2
+    slots = gate_download._Downloads(lambda: 0.0)  # noqa: SLF001
+    held = [slots.enter(f"192.0.2{i}.0/24", f"link:{i}") for i in range(gate_download.DOWNLOADS_AT_ONCE)]
+    assert all(held) and slots.enter("198.51.100.0/24", "link:x") is None, "six in all"
+    held[0].release()
+    assert slots.enter("198.51.100.0/24", "device:d") is not None
+
+
+# ---------------------------------------------------------------- L4: an address serves at most four files' worth of bytes
+
+def test_r3_l4_near_whole_copies_end_at_the_byte_cap(g):
+    from smplwise.services.tenants import gate_download
+
+    apk = _apk(g)
+    cl = g.public(net(0x80))
+    offer = _offer(cl, g)
+    near = {"range": f"bytes=0-{len(apk) - 2}"}  # the whole file but its last byte: never "delivered"
+    codes = [cl.get(offer["file"], headers=near).status_code for _ in range(6)]
+    assert codes == [206] * 4 + [404] * 2
+    assert gate_download.BYTES_PER_TICKET == gate_download.FETCHES_PER_TICKET + 1
+    assert cl.get(_offer(cl, g)["file"]).status_code == 200, "a new offer gives a new address"
+
+
+def test_r3_l4_what_a_cut_download_did_not_send_is_not_counted(g, monkeypatch):
+    from smplwise.services.tenants import gate_download
+
+    monkeypatch.setattr(gate_download, "CHUNK", 512)
+    cl = g.public(net(0x81))
+    offer = _offer(cl, g)
+    for _ in range(3):  # three downloads cut after their first part
+        got = _stream(g, offer["file"], net(0x81), leave="first")
+        assert _status(got) == 200 and len(_body(got)) < len(_apk(g))
+    codes = [cl.get(offer["file"]).status_code for _ in range(gate_download.FETCHES_PER_TICKET + 1)]
+    assert codes == [200] * gate_download.FETCHES_PER_TICKET + [404]
+
+
+# ---------------------------------------------------------------- L5: the package reader, one string pool and one resource map
+
+def _insert(m: bytes, after: int, chunk: bytes) -> bytes:
+    """`m` (a compiled manifest) with `chunk` put after its top-level chunk number `after` (0 the string pool, 1 the resource map,
+    2 <manifest>); the document's size follows."""
+    off = 8
+    for _ in range(after + 1):
+        off += struct.unpack_from("<I", m, off + 4)[0]
+    out = m[:off] + chunk + m[off:]
+    return out[:4] + struct.pack("<I", len(out)) + out[8:]
+
+
+def _resource_map(*ids: int) -> bytes:
+    return struct.pack("<HHI", 0x0180, 8, 8 + 4 * len(ids)) + struct.pack(f"<{len(ids)}I", *ids)
+
+
+def _pool_of(m: bytes) -> bytes:
+    return m[8:8 + struct.unpack_from("<I", m, 12)[0]]
+
+
+OTHER_ID = 0x01010270  # android:targetSdkVersion - an id that is not minSdkVersion
+
+
+@pytest.mark.parametrize("case", ["second_map_after_the_first_element", "second_map_before_it", "second_pool_after_the_first_element",
+                                  "two_version_codes", "a_second_manifest_element"])
+def test_r3_l5_a_second_pool_map_or_code_is_refused(tmp_path, ar, case):
+    """Under the first map the attribute is not minSdkVersion (the platform reads no minimum), under the second it is; or the code is
+    given twice: the platform takes one, this reader must not pick the other. Each such manifest is refused, like two <uses-sdk>."""
+    from smplwise.services.tenants import app_release
+
+    if case == "second_map_after_the_first_element":
+        m = _insert(manifest(RESIDENT_ID, 3, 26, sdk_id=OTHER_ID), 2, _resource_map(ATTR_VERSION_CODE, ATTR_MIN_SDK))
+    elif case == "second_map_before_it":
+        m = _insert(manifest(RESIDENT_ID, 3, 26, sdk_id=OTHER_ID), 1, _resource_map(ATTR_VERSION_CODE, ATTR_MIN_SDK))
+    elif case == "second_pool_after_the_first_element":
+        plain = manifest(RESIDENT_ID, 3, 26)
+        m = _insert(plain, 2, _pool_of(plain))
+    elif case == "two_version_codes":
+        m = manifest(RESIDENT_ID, 2, 26, extra_codes=(3,))
+    else:
+        m = _insert(manifest(RESIDENT_ID, 2, 26), 2, _element(2, [struct.pack("<IIIHBBI", 0xFFFFFFFF, 0, 0xFFFFFFFF, 8, 0, 0x10, 3)]))
+    stage(tmp_path, version_code=3, manifest_bytes=m)
+    st = ar.status(tmp_path)
+    assert st.release is None and st.problem is not None, (case, app_release.manifest_identity(m))
+    assert app_release.manifest_identity(manifest(RESIDENT_ID, 3, 26)) == (RESIDENT_ID, 3, 26)
+
+
+# ---------------------------------------------------------------- L6: a download ends before the listener cuts its connection
+
+def test_r3_l6_a_download_ends_before_the_listener_cuts_it():
+    from smplwise.services.tenants import gate_download
+    from smplwise.services.tickets import public_server
+
+    assert gate_download.DOWNLOAD_MAX_S == 400
+    assert gate_download.DOWNLOAD_MAX_S < public_server.MAX_CONNECTION_S + public_server.LIFETIME_GRACE_S
+
+
+# ---------------------------------------------------------------- L7: a replacement acts on the sends only once it committed
+
+def test_r3_l7_a_replacement_that_rolls_back_stops_no_send(g, monkeypatch):
+    from smplwise.services.tenants import gate_app, link_send
+
+    old_url = link_of(g)["url"]
+    bid = g.ids["building"]
+    real = link_send.dispatch
+
+    def failed_replacement(db: Any, out: dict[str, Any]) -> dict[str, Any]:
+        with pytest.raises(RuntimeError):
+            with db.connection(label="test.replace") as conn:
+                gate_app.operator_link(conn, g.settings.data_dir, bid, link_send.base_url(conn), replace=True)
+                link_send.on_replaced(conn, bid)
+                raise RuntimeError("the replacement's transaction fails before its commit")
+        return real(db, out)
+
+    monkeypatch.setattr(link_send, "dispatch", failed_replacement)
+    p = preview(g, {"building_id": bid})
+    send(g, {"building_id": bid, "plan": p["plan"]})
+    assert link_of(g)["url"] == old_url, "the link was not replaced"
+    assert len([m for m in g.wa.messages if old_url in m.text]) == 2, "both messages left"
+    assert {r["state"] for r in g.rows("SELECT state FROM tenant_link_sends")} == {"sent"}

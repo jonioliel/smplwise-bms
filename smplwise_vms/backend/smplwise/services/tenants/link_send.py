@@ -16,11 +16,12 @@ its floors or in some of its units (docs/changes/CR-TENANTS-2690.md 5.6, 8.1, 9,
   the step-up hook first (it asks nothing while step-up is off, the owner's default) - and so does a send to one card once the same
   user started `SINGLE_SENDS_FREE` sends within `SINGLE_SENDS_WINDOW_S` (many sends to one card are a send to many: N10).
 * Every row remembers WHICH link it carried (`link_ref`, a short hash of the stored link hash - never the link). Replacing the link
-  (`on_replaced`, same transaction) cancels the building's messages still waiting (the rows and the handles in this process) and clears
-  the cards' "link sent" (the link they hold opens nothing); a send of an older link never counts for `sent_recently` or the ceiling,
-  so the new link can go out the same day. A replacement that lands between a send's commit and its hand-over stops it too: the
-  hand-over checks, before and after each message, that no replacement of the building happened in this process since the rows were
-  written - a message not yet handed is never handed, one just handed is withdrawn (N5).
+  cancels the building's messages still waiting and clears the cards' "link sent" (the link they hold opens nothing): `on_replaced`
+  in the replacement's transaction (the rows), then `replaced` once it committed (the handles in this process - a replacement that rolls
+  back stops nothing: round 3 L7). A send of an older link never counts for `sent_recently` or the ceiling, so the new link can go out
+  the same day. A replacement that lands between a send's commit and its hand-over stops it too: the hand-over checks, before and after
+  each message, that no replacement of the link generation its rows carry committed in this process since - a message not yet handed
+  is never handed, one just handed is withdrawn (N5).
 * The WhatsApp queue lives in this process: rows still `queued` from before this process started will never leave. They count for
   nothing and `settle_stale` settles them `unknown` / `lost` - as it does any row still `queued` after the interface's longest hold
   (from the send, the replacement and the retention pass); a `lost` row never counts as "sent recently" or for the ceiling (L1, N5).
@@ -37,6 +38,7 @@ import logging
 import re
 import sqlite3
 import threading
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import Any, Callable
@@ -269,13 +271,21 @@ def message_text(lang: str, building: str, url: str) -> str:
 
 _PENDING_LOCK = threading.Lock()
 _PENDING: dict[str, wa.Handle] = {}  # row id -> handle while queued in this process (a test, or the screen's "cancel" later)
-_REPLACED: dict[str, int] = {}  # building id -> link replacements in this process (a send's hand-over compares it: N5)
+# building id -> the newest link generation whose replacement COMMITTED in this process (N5, round 3 L7); a send's hand-over compares
+# the generation its rows carry. In memory: the add-on runs one process - with several, a replacement in one would not stop a hand-over
+# in another (the rows would still be cancelled in the database, and a message that left anyway is recorded as such).
+_REPLACED: dict[str, int] = {}
 _STARTED = _iso(_now())  # this process's start: a row still `queued` from before it will never leave (N5)
 
 
-def _replacements(building_id: str) -> int:
+def _generation(conn: sqlite3.Connection, building_id: str) -> int:
+    row = conn.execute("SELECT generation FROM tenant_building_links WHERE building_id = ?", (building_id,)).fetchone()
+    return int(row[0]) if row else 0
+
+
+def _replaced_since(building_id: str, generation: int) -> bool:
     with _PENDING_LOCK:
-        return _REPLACED.get(building_id, 0)
+        return _REPLACED.get(building_id, 0) > generation
 
 
 def recent_sends(conn: sqlite3.Connection, actor: Actor, seconds: float = SINGLE_SENDS_WINDOW_S) -> int:
@@ -325,26 +335,41 @@ def send(db: Any, data_dir: Path | str, building_id: str, cards: list[dict[str, 
           details={"batch": batch, "scope": scope if scope in SCOPES else "building", "recipients": len(jobs), "again": bool(again),
                    "actor_kind": actor.kind})
     return {"batch_id": batch, "queued": len(jobs), "_jobs": jobs, "_actor": actor.kind, "_building": building_id,
-            "_replaced": _replacements(building_id)}
+            "_generation": _generation(conn, building_id)}
 
 
-def on_replaced(conn: sqlite3.Connection, building_id: str) -> int:
-    """The building's link was just replaced (inside the replacement's transaction): its messages still waiting are cancelled - the
-    rows here, the handles queued in this process at once - and its cards no longer say "link sent" (the link they hold opens nothing).
-    Returns the messages cancelled."""
+@dataclass(frozen=True)
+class Replacement:
+    """What `replaced` needs once the replacement's transaction committed: the building, its new link generation, the rows cancelled."""
+
+    building_id: str
+    generation: int
+    rows: tuple[str, ...]
+
+
+def on_replaced(conn: sqlite3.Connection, building_id: str) -> Replacement:
+    """The building's link was just replaced, inside the replacement's transaction: its messages still waiting are cancelled (the rows)
+    and its cards no longer say "link sent" (the link they hold opens nothing). Nothing in memory changes here: pass the answer to
+    `replaced` once the transaction committed (round 3 L7)."""
     stamp = _iso(_now())
-    with _PENDING_LOCK:
-        _REPLACED[building_id] = _REPLACED.get(building_id, 0) + 1  # a send between its commit and its hand-over sees this (N5)
-    ids = [r[0] for r in conn.execute("SELECT id FROM tenant_link_sends WHERE building_id = ? AND state = 'queued'", (building_id,))]
+    ids = tuple(r[0] for r in conn.execute("SELECT id FROM tenant_link_sends WHERE building_id = ? AND state = 'queued'", (building_id,)))
     conn.execute("UPDATE tenant_link_sends SET state = 'cancelled', reason = 'link_replaced', settled_at = ? "
                  "WHERE building_id = ? AND state = 'queued'", (stamp, building_id))
     conn.execute("UPDATE tenant_cards SET link_sent_at = NULL WHERE link_sent_at IS NOT NULL AND unit_id IN "
                  "(SELECT u.id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ?)", (building_id,))
+    return Replacement(building_id, _generation(conn, building_id), ids)
+
+
+def replaced(done: Replacement) -> int:
+    """After the replacement committed: the sends of the older link stop in this process - a hand-over still running hands nothing
+    more and withdraws what it just handed (it compares the generation, N5), the messages still queued here are withdrawn. Returns the
+    messages cancelled."""
     with _PENDING_LOCK:
-        handles = [_PENDING.pop(i) for i in ids if i in _PENDING]
+        _REPLACED[done.building_id] = max(_REPLACED.get(done.building_id, 0), done.generation)
+        handles = [_PENDING.pop(i) for i in done.rows if i in _PENDING]
     for h in handles:
         h.cancel()
-    return len(ids)
+    return len(done.rows)
 
 
 def settle_stale(conn: sqlite3.Connection) -> int:
@@ -358,22 +383,22 @@ def settle_stale(conn: sqlite3.Connection) -> int:
 
 def dispatch(db: Any, out: dict[str, Any]) -> dict[str, Any]:
     """Hand the queued rows of `send` to the WhatsApp interface - after the rows' transaction committed (the outcome callback writes
-    on its own connection). Returns the public answer. A replacement of the building's link since the rows were written (in this
-    process) stops the rest: a message not yet handed is not handed (its row is cancelled), one handed meanwhile is withdrawn (N5)."""
+    on its own connection). Returns the public answer. A replacement of the link generation the rows carry, committed in this process
+    since, stops the rest: a message not yet handed is not handed (its row is cancelled), one handed meanwhile is withdrawn (N5)."""
     kind = out.get("_actor", "user")
-    building, written = out.get("_building", ""), out.get("_replaced", 0)
+    building, written = out.get("_building", ""), out.get("_generation", 0)
     held: list[str] = []
     for row_id, card_id, text in out.get("_jobs", []):
-        if _replacements(building) != written:
+        if _replaced_since(building, written):
             held.append(row_id)
             continue
         handle = wa.send_message(db, card_id=card_id, text=text, ref=row_id, on_outcome=partial(_settle, db, row_id, kind))
         with _PENDING_LOCK:
-            replaced = _REPLACED.get(building, 0) != written
-            if not replaced and not handle.done():
+            stale = _REPLACED.get(building, 0) > written
+            if not stale and not handle.done():
                 _PENDING[row_id] = handle
-        if replaced:
-            handle.cancel()  # the replacement found no handle to cancel yet (on_replaced ran before it was kept)
+        if stale:
+            handle.cancel()  # the replacement found no handle to cancel yet (`replaced` ran before it was kept)
             held.append(row_id)
     if held:
         _cancel_rows(db, held)
@@ -381,7 +406,7 @@ def dispatch(db: Any, out: dict[str, Any]) -> dict[str, Any]:
 
 
 def _cancel_rows(db: Any, row_ids: list[str]) -> None:
-    """The rows of messages a replacement stopped before they left (normally on_replaced already cancelled them)."""
+    """The rows of messages a replacement stopped before they left (normally its transaction already cancelled them)."""
     marks = ",".join("?" * len(row_ids))
     try:
         with db.connection(label="tenants.link.cancel") as conn:

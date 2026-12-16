@@ -281,7 +281,9 @@ def manifest_identity(manifest: bytes) -> tuple[str | None, int | None, int | No
     """(`package`, `android:versionCode`, `android:minSdkVersion`) of a compiled AndroidManifest.xml - the <manifest> element and its
     <uses-sdk>; (None, None, None) for anything else. The two android attributes are recognised as the platform recognises them, by
     their resource id (the document's resource map), never by the name alone (review of the fixes N9): an attribute NAMED like one of
-    them with another id or none makes that value None, and so does a missing, non-integer or second <uses-sdk> minimum."""
+    them with another id or none makes that value None, and so does a missing, non-integer or second <uses-sdk> minimum, and a value
+    given twice. The platform fixes its string pool and resource map at the first element: a second pool or map, or one after an
+    element, and a second <manifest> element make the whole document unreadable (round 3 L5)."""
     try:
         typ, hsize, total = struct.unpack_from("<HHI", manifest, 0)
         if typ != _RES_XML or total > len(manifest):
@@ -292,7 +294,8 @@ def manifest_identity(manifest: bytes) -> tuple[str | None, int | None, int | No
         code: int | None = None
         min_sdk: int | None = None
         false_code = false_sdk = False
-        sdk_elements = 0
+        code_seen = sdk_seen = False
+        sdk_elements = pools = maps = 0
         seen_manifest = False
         off = hsize
         while off + 8 <= total:
@@ -300,15 +303,21 @@ def manifest_identity(manifest: bytes) -> tuple[str | None, int | None, int | No
             if csize < 8 or off + csize > total:
                 return None, None, None
             if ctype == _RES_STRING_POOL:
+                pools += 1
+                if pools > 1 or seen_manifest:
+                    return None, None, None  # the platform reads the first one, before the first element (round 3 L5)
                 strings = _strings(manifest, off)
             elif ctype == _RES_RESOURCE_MAP:
+                maps += 1
+                if maps > 1 or seen_manifest:
+                    return None, None, None
                 ids = struct.unpack_from(f"<{(csize - chsize) // 4}I", manifest, off + chsize)
             elif ctype == _RES_START_ELEMENT:
                 ext = off + chsize
                 _ns, name, a_start, a_size, a_count = struct.unpack_from("<IIHHH", manifest, ext)
                 tag = strings[name] if name < len(strings) else ""
-                if not seen_manifest and tag != "manifest":
-                    return None, None, None
+                if (not seen_manifest) != (tag == "manifest"):
+                    return None, None, None  # the first element is <manifest>, and only the first
                 seen_manifest = True
                 sdk_elements += tag == "uses-sdk"
                 for i in range(a_count):
@@ -322,11 +331,11 @@ def manifest_identity(manifest: bytes) -> tuple[str | None, int | None, int | No
                         elif dtype == _TYPE_STRING and data < len(strings):
                             package = strings[data]
                     elif tag == "manifest" and rid == _ATTR_VERSION_CODE:
-                        code, false_code = number, false_code or number is None
+                        code, false_code, code_seen = number, false_code or code_seen or number is None, True
                     elif tag == "manifest" and key == "versionCode":
                         false_code = True  # named so, but not the platform's attribute
                     elif tag == "uses-sdk" and rid == _ATTR_MIN_SDK:
-                        min_sdk, false_sdk = number, false_sdk or number is None
+                        min_sdk, false_sdk, sdk_seen = number, false_sdk or sdk_seen or number is None, True
                     elif tag == "uses-sdk" and key == "minSdkVersion":
                         false_sdk = True
             off += csize

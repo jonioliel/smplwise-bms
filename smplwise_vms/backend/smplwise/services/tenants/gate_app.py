@@ -881,6 +881,7 @@ class GateFamily:
         if rule.kind == "page":
             checks = [("static_net", net)]
         elif rule.kind == "download":
+            checks = [("static_net", net)]  # LINK (round 3 L1): every file request pays the minute window a page or an unmatched path pays
             over = [("download_net", net)]  # LINK (fixes review N4, N6): read here; counted only when the answer streams the file (below)
         elif rule.kind in ("link_read", "pair_start"):
             over = [("unknown_link_net", net)]
