@@ -45,7 +45,7 @@ from typing import Any, Callable
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
-from ...db import now_iso
+from ...db import get_setting, now_iso
 from ..tickets.public_http import UNIFORM_404, final_headers, is_json_type, payload
 from ..tickets.public_prefix import RESERVED, resolve_path
 from ..tickets.ratelimit import classify_client, forwarded_values
@@ -196,9 +196,11 @@ def prefix_clash(prefix: str, tickets_prefix: str | None) -> str | None:
 def listener_state(conn: Any, option_on: bool, listening: bool, tickets_prefix: str | None = None) -> str | None:
     """Why the residents' gate is (not) active, for the health report (security review L6): None while Tenant Relations is off;
     `open`; `conflict` (both on, but the gate's prefix is a reserved name or `tickets_prefix` - the gate answers nothing, L4; the
-    caller reads the tickets prefix, so this module stays inside its import allow-list); `listener_down` (both on, the listener is not
-    running); `option_off` (the gate is on, the add-on option of the public listener is off - the gate stays closed); `gate_off` (the
-    gate switch is off); `both_off`."""
+    caller reads the tickets prefix, so this module stays inside its import allow-list); `prefix_ignored` (both on, but the saved
+    prefix cannot be used - a reserved name or a malformed value from an older database or a restore, which the settings page refuses
+    since row CORE's fix - so the gate answers under the default prefix; settings_doc.switches() drops such a value); `listener_down`
+    (both on, the listener is not running); `option_off` (the gate is on, the add-on option of the public listener is off - the gate
+    stays closed); `gate_off` (the gate switch is off); `both_off`."""
     sw = sd.switches(conn)
     if not sw["enabled"]:
         return None
@@ -206,6 +208,9 @@ def listener_state(conn: Any, option_on: bool, listening: bool, tickets_prefix: 
     if gate_on and option_on:
         if prefix_clash(str(sw["gate_prefix"]), tickets_prefix):
             return "conflict"
+        saved = get_setting(conn, sd.SWITCH_KEYS["gate_prefix"])
+        if saved not in (None, "") and saved != sw["gate_prefix"]:
+            return "prefix_ignored"
         return "open" if listening else "listener_down"
     if gate_on:
         return "option_off"

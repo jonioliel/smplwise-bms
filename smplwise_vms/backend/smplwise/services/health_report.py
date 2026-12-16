@@ -488,8 +488,9 @@ def _portal_check() -> dict[str, Any] | None:
 def tenants_gate_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     """TENANTS-GATE-2690, security review L6: one line on why the residents' gate is (not) active - only while Tenant Relations is on.
     A warning when the gate is switched on but cannot open (the add-on option of the public listener is off, the listener is not
-    running, or the gate's prefix is a reserved name or the tickets prefix - security review L4); the gate switched off is said as it
-    is (ok)."""
+    running, or the gate's prefix is a reserved name or the tickets prefix - security review L4), and while a saved prefix that the
+    settings page would refuse (an older database, a restore) is not used (`prefix_ignored`); the gate switched off is said as it is
+    (ok)."""
     try:
         from .tenants.gate_app import listener_state
         from .tickets import links
@@ -503,7 +504,7 @@ def tenants_gate_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
         return None
     if state is None:
         return None
-    status = "warn" if state in ("option_off", "listener_down", "conflict") else "ok"
+    status = "warn" if state in ("option_off", "listener_down", "conflict", "prefix_ignored") else "ok"
     return _check("tenants_gate", t("health.tenants_gate.label"), status, t(f"health.tenants_gate.{state}"), state=state)
 
 
