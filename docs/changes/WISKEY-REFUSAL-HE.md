@@ -1,8 +1,7 @@
 # WISKEY-REFUSAL-HE (2.70)
 
 ## State and next step
-Code and unit tests done on branch `pilot/WISKEY-REFUSAL-HE` (from `origin/release/2670-all`). Evidence specs written; the three-view
-evidence run and the lint / typecheck results are listed under "Results" (NOT_RUN where empty). Next: refresh nothing (no pixel
+Code, specs and unit fixes are on branch `pilot/WISKEY-REFUSAL-HE` (from `origin/release/2670-all`). Still to run: the re-run of the 4 fixed unit specs and the three-view evidence run (NOT_RUN, see Results). Next: refresh nothing (no pixel
 baseline of this row exists); the lead merges the branch into the train.
 
 ## Problem
@@ -39,7 +38,14 @@ When WisKey refused an action (opening a door, a door check, pairing, station op
   a red run was not observed.
 
 ## Results
-See the lead report; this section is filled in below once the runs finish.
+- Unit batch (13 files, 137 tests) at the first commit state: 125 passed, 8 skipped, 4 failed. The 4 failures were old assertions that pinned
+  the raw code (door-result, door-tech, station-ops) and the Hebrew-literal lint (the new catalogue file was not on its own-catalogue
+  list). Fixed in the specs (they now pin the general reason) before the commit; the re-run is below.
+- `tsc --noEmit -p tsconfig.json`: clean. eslint on the 10 changed source files: clean.
+- RE-RUN of the 4 fixed specs: NOT_RUN (the PC-wide heavy queue was held by other agents for hours; the job was withdrawn).
+- vite build and the evidence spec `evidence-wiskey-refusal-he-2700.spec.ts` (desktop, tablet 1024x768, phone): NOT_RUN for the same
+  reason. No screenshots exist. Command: `SW_SHOTS=1 SW_BASE_URL=http://127.0.0.1:4871/ npx playwright test tests/evidence-wiskey-refusal-he-2700.spec.ts --project=desktop --project=tablet --project=mobile --workers=2` after `npx vite build`.
+- Backend tests: NOT_RUN (no backend change).
 
 ## Not covered / follow-up
 - Hebrew sentences the backend builds with the code inside while `details.wiskey_code` is absent are not detected (none found).
