@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The residents' app of Tenant Relations (TENANTS-ANDROID-2690; docs/changes/CR-TENANTS-2690.md 10.2-10.5,
+    docs/security/TENANTS_RESIDENT_GATE.md section 9). One screen with one WebView that opens exactly one site's residents' gate
+    (https://<site>/<gate prefix>/) and nothing else. No server list, no operator screen. The shared part of the manifest (network,
+    WebView switches, no backups, taskAffinity="") is src/main/AndroidManifest.xml.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- self-update only (CR 10.4): the app hands a checked package of ITSELF to the system installer, which asks the resident -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="${residentLabel}"
+        android:theme="@style/Theme.Resident">
+
+        <!-- singleInstance: a hand-off from the download page reaches the running screen (onNewIntent) instead of a second copy -->
+        <activity
+            android:name="com.smplwise.resident.ResidentActivity"
+            android:exported="true"
+            android:launchMode="singleInstance"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- the download page's "open the app": intent://open#Intent;scheme=smplwise-resident;package=com.smplwise.resident;
+                 S.site=<https://site/prefix>;S.building=<link>;end (frontend/src/resident/download-page.ts handoffUrl) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="smplwise-resident" android:host="open" />
+            </intent-filter>
+        </activity>
+
+        <!-- a move to another site restarts the app in a new process, so that its start deletes the WebView's data folder before
+             any WebView exists (MoveWipe): this activity lives in its own short-lived process, shows nothing, is not exported -->
+        <activity
+            android:name="com.smplwise.resident.RestartActivity"
+            android:exported="false"
+            android:process=":restart"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- the system installer's answer to a self-update session (explicit, not exported) -->
+        <receiver
+            android:name="com.smplwise.resident.InstallReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

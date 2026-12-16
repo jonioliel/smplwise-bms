@@ -10,7 +10,7 @@ import java.io.File
  * XSECFOLLOW-297 (follow-up d of the XSECFIX-297 review, M4 shell half): an `arx://open` link that asks the site to act (`do=`) is
  * never opened by itself, and no link loads a site behind a due app lock. The pure rules end to end (parse -> route ->
  * asksForAction, LockPolicy on a cold start) plus a source guard on the two places that apply them (ServersActivity.openLink,
- * WebActivity's first load). JVM unit tests: `./gradlew :app:testDebugUnitTest` (working directory = the app module).
+ * WebActivity's first load). JVM unit tests: `./gradlew :app:testOperatorDebugUnitTest` (working directory = the app module).
  */
 class XsecFollow297Test {
     private val servers = listOf("https://office.example.com/arx/", "https://home.example.com:8443/remote/")
@@ -83,7 +83,9 @@ class XsecFollow297Test {
     }
 
     private fun source(name: String): String {
-        val f = listOf(File("src/main/java/com/smplwise/arx/app/$name"), File("app/src/main/java/com/smplwise/arx/app/$name")).firstOrNull { it.isFile }
+        // TENANTS-ANDROID-2690: the operator screens live in the operator flavor's source set (src/operator)
+        val f = listOf("src/operator", "app/src/operator", "src/main", "app/src/main").map { File("$it/java/com/smplwise/arx/app/$name") }
+            .firstOrNull { it.isFile }
         assertTrue("source of $name not found from ${File(".").absolutePath}", f != null)
         return f!!.readText()
     }
