@@ -250,7 +250,11 @@ def _clean_card_fields(fields: dict[str, Any], *, creating: bool) -> dict[str, A
     return out
 
 
-def create_card(conn: sqlite3.Connection, *, unit_id: str, fields: dict[str, Any], actor: Actor) -> dict[str, Any]:
+def create_card(conn: sqlite3.Connection, *, unit_id: str, fields: dict[str, Any], actor: Actor, consent_via: str = "management") -> dict[str, Any]:
+    """A new card. `consent_via`: the source a given consent is recorded with - `management` (a hand edit) or `import` (the file
+    import, TENANTS-ANSWERS-B-2690 Q24); the values pass the same check either way."""
+    if consent_via not in ("management", "import"):
+        raise ValueError(consent_via)
     unit = get_unit(conn, unit_id)
     if unit is None:
         raise TenantsError("tenants_unit_gone", 404)
@@ -265,13 +269,13 @@ def create_card(conn: sqlite3.Connection, *, unit_id: str, fields: dict[str, Any
         "INSERT INTO tenant_cards(id, unit_id, name, role, phone, phone_key, wa_consent, wa_consent_at, wa_consent_via, marketing_consent, "
         "marketing_consent_at, lives_from, lives_until, lang, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (cid, unit_id, clean["name"], clean["role"], digits, key, consent, now if consent != "unknown" else None,
-         "management" if consent != "unknown" else None, marketing, now if marketing != "unknown" else None, clean.get("lives_from"),
+         consent_via if consent != "unknown" else None, marketing, now if marketing != "unknown" else None, clean.get("lives_from"),
          clean.get("lives_until"), clean.get("lang", "he"), clean.get("note", ""), now, now))
     activity.record(conn, action="card.created", actor=actor, card_id=cid, unit_id=unit_id, building_id=unit["building_id"],
                     detail={"role": clean["role"], "phone": bool(digits)})
     if consent != "unknown":
         activity.record(conn, action="consent.changed", actor=actor, card_id=cid, unit_id=unit_id, building_id=unit["building_id"],
-                        detail={"from": "unknown", "to": consent, "via": "management"})
+                        detail={"from": "unknown", "to": consent, "via": consent_via})
     return get_card(conn, cid) or {}
 
 
@@ -284,7 +288,10 @@ def _live_for_write(conn: sqlite3.Connection, card_id: str, revision: int) -> di
     return card
 
 
-def update_card(conn: sqlite3.Connection, card_id: str, revision: int, patch: dict[str, Any], *, actor: Actor) -> dict[str, Any]:
+def update_card(conn: sqlite3.Connection, card_id: str, revision: int, patch: dict[str, Any], *, actor: Actor,
+                consent_via: str = "management") -> dict[str, Any]:
+    if consent_via not in ("management", "import"):
+        raise ValueError(consent_via)
     card = _live_for_write(conn, card_id, revision)
     clean = _clean_card_fields(patch, creating=False)
     now = now_iso()
@@ -293,7 +300,9 @@ def update_card(conn: sqlite3.Connection, card_id: str, revision: int, patch: di
     for k in ("name", "role", "lang", "lives_from", "lives_until"):
         if k in clean and clean[k] != card[k]:
             sets[k] = clean[k]
-            detail[k] = _change(card[k], clean[k])
+            # a person's name is never in the log, only that it changed (TENANTS-PRIVACY-2690 review P3: the log outlives an erasure's
+            # card; the purge rewrites the other values - the number's last digits, the dates - to "changed")
+            detail[k] = {"changed": True} if k == "name" else _change(card[k], clean[k])
     if "note" in clean and clean["note"] != card["note"]:
         sets["note"] = clean["note"]
         detail["note"] = {"changed": True}  # the note is the management's text: the log says only that it changed
@@ -310,7 +319,7 @@ def update_card(conn: sqlite3.Connection, card_id: str, revision: int, patch: di
     if "wa_consent" in clean and clean["wa_consent"] != consent_to:
         consent_to = clean["wa_consent"]
         sets.update(wa_consent=consent_to, wa_consent_at=now if consent_to != "unknown" else None,
-                    wa_consent_via="management" if consent_to != "unknown" else None)
+                    wa_consent_via=consent_via if consent_to != "unknown" else None)
     if "marketing_consent" in clean and clean["marketing_consent"] != card["marketing_consent"]:
         sets.update(marketing_consent=clean["marketing_consent"], marketing_consent_at=now if clean["marketing_consent"] != "unknown" else None)
         detail["marketing_consent"] = _change(card["marketing_consent"], clean["marketing_consent"])
@@ -322,7 +331,7 @@ def update_card(conn: sqlite3.Connection, card_id: str, revision: int, patch: di
         activity.record(conn, action="card.updated", actor=actor, card_id=card_id, unit_id=card["unit_id"], building_id=card["building_id"], detail=detail)
     if consent_to != consent_from:
         activity.record(conn, action="consent.changed", actor=actor, card_id=card_id, unit_id=card["unit_id"], building_id=card["building_id"],
-                        detail={"from": consent_from, "to": consent_to, "via": "number_changed" if phone_changed and consent_to == "unknown" else "management"})
+                        detail={"from": consent_from, "to": consent_to, "via": "number_changed" if phone_changed and consent_to == "unknown" else consent_via})
     after = get_card(conn, card_id) or {}
     if phone_changed:
         registry.card_event(conn, "phone_changed", card, after)

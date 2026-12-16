@@ -508,6 +508,32 @@ def tenants_gate_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return _check("tenants_gate", t("health.tenants_gate.label"), status, t(f"health.tenants_gate.{state}"), state=state)
 
 
+def tenants_gate_networks_check(conn: sqlite3.Connection, family: Any = None) -> dict[str, Any] | None:
+    """TENANTS-ANSWERS-A-2690 (owner Q5, Q55): how many client networks found their join limit full in the last 24 hours - many residents
+    of one cellular carrier look like one network - and whether the gate's tracking table was full. Only while Tenant Relations is on
+    and the gate's family exists. An orange warning, never a banner (owner rule 10.12); a count only, never a network."""
+    try:
+        from .tenants import settings_doc as tenants_settings
+
+        if not tenants_settings.module_on(conn):
+            return None
+        if family is None:
+            from .tickets.public_runtime import RUNTIME
+
+            family = getattr(RUNTIME.app, "gate_family", None) if RUNTIME.app is not None else None
+        if family is None:
+            return None
+        n = int(family.gate.capped_networks())
+        full = bool(family.gate.full_recently())
+    except Exception:  # noqa: BLE001 - a database before the module's migrations: nothing to say
+        return None
+    detail = t("health.tenants_gate_networks.capped", n=n) if n else t("health.tenants_gate_networks.ok")
+    if full:
+        detail = cat(detail, t("health.tenants_gate_networks.full"))
+    return _check("tenants_gate_networks", t("health.tenants_gate_networks.label"), "warn" if n or full else "ok", detail,
+                  networks=n, table_full=full)
+
+
 def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     # BUSTIMES-295: the public-transport source (only while the module is in use): last success, age of the data, error count. No ticket action.
     from datetime import datetime, timezone
@@ -712,7 +738,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _event_checks(settings, conn, ha_only)
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
-    for extra in (_portal_check(), tenants_gate_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
+    for extra in (_portal_check(), tenants_gate_check(conn), tenants_gate_networks_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
                   _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only)):
         if extra:
             checks.append(extra)

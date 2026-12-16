@@ -18,8 +18,11 @@ What is here:
   (another floor's layout: count and kinds by position; floor-style numbers are translated, 21 -> 31);
 * `add_floor` - a missing floor into the tree;
 * `may_edit` - who edits the structure: a holder of `tenants.structure` on the building (the management company and the system
-  administrator); with the setting `structure.editors` = `management_and_chair` also the chairperson of that building (a committee
-  holder who holds `tenants.payments.manage` there - the built-in chairperson-and-treasurer role). The committee never.
+  administrator). The committee never, its chairperson included (owner answer Q23 of 16.12, TENANTS-ANSWERS-B-2690).
+* a merge where both units hold a card with the same number merges the duplicate card into the target's (setting
+  `structure.merge_duplicates`, on by default; off = the refusal that names the card): blank fields of the surviving card take the
+  duplicate's values, the duplicate is removed, and the activity row `card.merged` and the audit row `tenants.card.merged` carry both
+  card ids (owner answer Q25 of 16.12).
 
 Rules held for every write: a unit with live cards is never removed (the wizard keeps it and says so - `blocked`); a card never ends up
 on a removed unit; labels stay unique per building among live units (case-insensitive), checked on the FINAL set of a plan, so a
@@ -178,15 +181,11 @@ def taken_labels(conn: sqlite3.Connection, building_id: str, exclude: set[str] |
 # ---------------------------------------------------------------- who edits
 
 def may_edit(viewer: Any, building_id: str) -> bool:
-    """Owner decision Q25: the management company and the system administrator (`tenants.structure`); the alternative setting adds the
-    chairperson of THIS building. A committee holder never edits through the committee role alone."""
-    from .model import COMMITTEE, STRUCTURE
+    """Owner decision Q25, confirmed by the owner's answer Q23 of 16.12 (TENANTS-ANSWERS-B-2690): the management company and the system
+    administrator (`tenants.structure`) only. The committee, its chairperson included, never edits the structure."""
+    from .model import STRUCTURE
 
-    if viewer.holds(STRUCTURE, building_id):
-        return True
-    if viewer.setting("structure.editors", building_id) == "management_and_chair":
-        return viewer.holds(COMMITTEE, building_id) and viewer.holds("tenants.payments.manage", building_id)
-    return False
+    return bool(viewer.holds(STRUCTURE, building_id))
 
 
 # ---------------------------------------------------------------- the transaction rule
@@ -628,14 +627,47 @@ def check_not_vacant(target: dict[str, Any]) -> None:
         raise TenantsError("tenants_unit_vacant", 409, {"unit": target["label"]})
 
 
-def _move_all(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], actor: Actor) -> int:
+MERGE_FILL = ("lives_from", "lives_until", "note")  # blank fields of the surviving card that a merged duplicate fills
+
+
+def _merge_duplicate(conn: sqlite3.Connection, dup: dict[str, Any], target: dict[str, Any], actor: Actor) -> bool:
+    """Q25: `dup` (a card of the unit being merged) has the same number as a live card of `target`: fill that card's blank fields
+    from `dup` (and an unknown consent with a known one), then remove `dup`. False when no card of `target` holds the number."""
+    if not dup["phone_key"]:
+        return False
+    keep = next((c for c in store.cards_of_unit(conn, target["id"]) if c["phone_key"] == dup["phone_key"]), None)
+    if keep is None:
+        return False
+    now = now_iso()
+    sets: dict[str, Any] = {k: dup[k] for k in MERGE_FILL if dup.get(k) and not keep.get(k)}
+    for k in ("wa_consent", "marketing_consent"):
+        if keep[k] == "unknown" and dup[k] != "unknown":
+            sets[k], sets[f"{k}_at"] = dup[k], dup[f"{k}_at"] or now
+            if k == "wa_consent":
+                sets["wa_consent_via"], sets["wa_consent_notice"] = dup["wa_consent_via"], dup["wa_consent_notice"]
+    if sets:
+        assign = ", ".join(f"{k} = ?" for k in sets)
+        conn.execute(f"UPDATE tenant_cards SET {assign}, updated_at = ?, revision = revision + 1 WHERE id = ?", (*sets.values(), now, keep["id"]))
+    store.remove_card(conn, dup["id"], dup["revision"], actor=actor)
+    activity.record(conn, action="card.merged", actor=actor, card_id=dup["id"], unit_id=target["id"], building_id=target["building_id"],
+                    detail={"into": keep["id"], "filled": sorted(k for k in sets if not k.endswith(("_at", "_via", "_notice")))})
+    audit(conn, actor=actor.principal, action="tenants.card.merged", decision="allowed", resource_type="tenant_card", resource_id=keep["id"],
+          request_id=actor.request_id, details={"from_card": dup["id"], "into_card": keep["id"], "unit": target["id"]})
+    return True
+
+
+def _move_all(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], actor: Actor, *, merge_duplicates: bool = False) -> tuple[int, int]:
     """Every live card of `unit_id` to `target` (the number rules of the target apartment hold for each); the caller's atomic()
-    undoes them all when one is refused. A refusal names the card and the unit (review F-13), never the number."""
-    moved = 0
+    undoes them all when one is refused. A refusal names the card and the unit (review F-13), never the number. With
+    `merge_duplicates` (Q25) a card whose number already has a card in `target` is merged into it instead. Returns (moved, merged)."""
+    moved = merged = 0
     cards = store.cards_of_unit(conn, unit_id)
     if cards:
         check_not_vacant(target)
     for c in cards:
+        if merge_duplicates and _merge_duplicate(conn, c, target, actor):
+            merged += 1
+            continue
         try:
             store.move_card(conn, c["id"], c["revision"], target["id"], actor=actor)
         except TenantsError as e:
@@ -645,7 +677,7 @@ def _move_all(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], ac
                 raise TenantsError("tenants_move_phone_limit", 409, {"limit": e.details.get("limit"), "unit": target["label"]}) from e
             raise
         moved += 1
-    return moved
+    return moved, merged
 
 
 def _relink(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], actor: Actor, via: str) -> int:
@@ -673,15 +705,16 @@ def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, move_t
                 raise TenantsError("tenants_unit_gone", 404)
             if target["id"] == unit_id:
                 raise FieldInvalid("move_to", "same")
-            moved = _move_all(conn, unit_id, target, actor)
+            moved, _merged = _move_all(conn, unit_id, target, actor)
             _relink(conn, unit_id, target, actor, "unit_removed")
         store.remove_unit(conn, unit_id, revision, actor=actor)
     return moved
 
 
 def merge(conn: sqlite3.Connection, unit_id: str, revision: int, *, into: str, into_revision: int, label: Any = None,
-          actor: Actor) -> tuple[dict[str, Any], int]:
-    """Merge `unit_id` into `into`: its cards move, it is closed with `merged_into`, and `into` may take a new label - one transaction."""
+          actor: Actor, merge_duplicates: bool = False) -> tuple[dict[str, Any], int, int]:
+    """Merge `unit_id` into `into`: its cards move (a duplicate number merges into the target's card with `merge_duplicates`), it is
+    closed with `merged_into`, and `into` may take a new label - one transaction. Returns (the surviving unit, cards moved, cards merged)."""
     unit = store.get_unit(conn, unit_id)
     target = store.get_unit(conn, into)
     if unit is None or target is None or target["building_id"] != unit["building_id"]:
@@ -691,18 +724,18 @@ def merge(conn: sqlite3.Connection, unit_id: str, revision: int, *, into: str, i
     if unit["revision"] != revision or target["revision"] != into_revision:
         raise TenantsError("tenants_unit_moved", 409)
     with atomic(conn):
-        moved = _move_all(conn, unit_id, target, actor)
+        moved, merged = _move_all(conn, unit_id, target, actor, merge_duplicates=merge_duplicates)
         _relink(conn, unit_id, target, actor, "unit_merged")
         now = now_iso()
         conn.execute("UPDATE tenant_units SET deleted_at = ?, merged_into = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
                      (now, into, now, unit_id))
         activity.record(conn, action="unit.merged", actor=actor, unit_id=unit_id, building_id=unit["building_id"],
-                        detail={"into": into, "cards": moved})
+                        detail={"into": into, "cards": moved, **({"merged": merged} if merged else {})})
         if label is not None and label != target["label"]:
             survivor = store.update_unit(conn, into, into_revision, {"label": label}, actor=actor)
         else:
             survivor = store.get_unit(conn, into) or target
-    return survivor, moved
+    return survivor, moved, merged
 
 
 # ---------------------------------------------------------------- copying a floor's layout

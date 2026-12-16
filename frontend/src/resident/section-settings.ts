@@ -4,14 +4,15 @@
  * page forgets the person at once and tells the gate when it can). Always the last tab.
  * Consent (security review L3, owner decision option a): the gate's `consent_editable` decides whether a control is offered at all
  * (flow.consentMode); "not chosen" and mixed answers are two plain choices; every refused change is said in the part.
- * Row PRIVACY adds "my data" here later (a copy / erasure request) as its own part.
+ * Later rows add their own parts through the registry (registerSettingsPart; row PRIVACY: "my data" - a copy, erasure), drawn after
+ * the phones; a part that fails to draw is left out, the tab stays.
  * The state below belongs to one generation of the page (ctx.generation): after a sign-out the next person starts with none of it,
  * and a late answer for the previous one is dropped (follow-up review P-I4).
  */
 import type { Device, Failure } from './api';
 import { h, icon, ICONS, twoStep } from './dom';
 import { consentMode, managedByRefusal, writeRefusal } from './flow';
-import { registerSection, type SectionCtx } from './registry';
+import { registerSection, settingsPartsFor, type SectionCtx } from './registry';
 import { takePhonesNext } from './section-home';
 import { LANG_SELF, LANGS, WORDS, dateText, text, type Key } from './text';
 
@@ -119,6 +120,19 @@ function consentPart(ctx: SectionCtx): HTMLElement {
     ctx.online || mode === 'managed' ? null : h('p', { class: 'hint' }, say(ctx, 'needsConnection')));
 }
 
+function extraParts(ctx: SectionCtx): Node[] {
+  const out: Node[] = [];
+  for (const p of settingsPartsFor(ctx.me)) {
+    try {
+      const node = p.render(ctx);
+      if (node) out.push(node);
+    } catch {
+      // a broken part never breaks the settings tab: it is simply absent
+    }
+  }
+  return out;
+}
+
 function mainView(ctx: SectionCtx): HTMLElement {
   const details = part('details', ICONS.user, say(ctx, 'detailsTitle'),
     h('ul', { class: 'facts' }, ...ctx.me.cards.map((c) => h('li', null, h('b', null, c.name),
@@ -148,7 +162,7 @@ function mainView(ctx: SectionCtx): HTMLElement {
     }));
   return h('div', { class: 'section settings', attrs: { 'data-screen': 'settings' } },
     h('h2', { class: 'section-title' }, say(ctx, 'tabSettings')),
-    details, consentPart(ctx), language, phones, signout,
+    details, consentPart(ctx), language, phones, ...extraParts(ctx), signout,
     ctx.appVersion ? h('p', { class: 'version' }, say(ctx, 'versionLine', { version: ctx.appVersion })) : null);
 }
 

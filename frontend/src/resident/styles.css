@@ -80,6 +80,12 @@ button {
   background: var(--sw-accent-soft);
   color: var(--sw-accent-text);
 }
+/* TENANTS-ANSWERS-A-2690 (owner Q35): our logo and the developer's on the first screen, side by side, never wider than the row */
+.logos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.875rem; min-inline-size: 0; flex: 1 1 auto; }
+.logos .sw-logo { inline-size: 7rem; block-size: auto; flex: none; }
+.logos .sw-logo .s { fill: var(--sw-accent); }
+.logos .sw-logo .w { fill: var(--sw-text); }
+.logos .dev-logo { block-size: 2.25rem; inline-size: auto; max-inline-size: 7.5rem; object-fit: contain; flex: none; }
 .org { font-size: 0.875rem; font-weight: 600; color: var(--sw-text-2); }
 .lead { color: var(--sw-text-2); font-size: 1rem; }
 .hint { color: var(--sw-text-3); font-size: 0.875rem; }

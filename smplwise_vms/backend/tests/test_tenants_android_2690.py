@@ -127,9 +127,13 @@ def test_the_resident_flavor_has_its_own_icon_and_theme():
     assert (res / "mipmap-anydpi" / "ic_launcher.xml").is_file()
     assert (res / "values" / "themes.xml").is_file()
     assert (res / "values" / "strings.xml").is_file() and (res / "values-en" / "strings.xml").is_file()
-    he = re.findall(r'<string name="([a-z_]+)"', _text(res / "values" / "strings.xml"))
-    en = re.findall(r'<string name="([a-z_]+)"', _text(res / "values-en" / "strings.xml"))
+    # every translatable string in both languages; a string marked translatable="false" (the app's name, owner answer Q61 of 16.12)
+    # has one value for every language and is never repeated in values-en
+    he = re.findall(r'<string name="([a-z_]+)">', _text(res / "values" / "strings.xml"))
+    en = re.findall(r'<string name="([a-z_]+)">', _text(res / "values-en" / "strings.xml"))
+    fixed = re.findall(r'<string name="([a-z_]+)" translatable="false">', _text(res / "values" / "strings.xml"))
     assert he and sorted(he) == sorted(en)
+    assert not set(fixed) & set(re.findall(r'<string name="([a-z_]+)"', _text(res / "values-en" / "strings.xml")))
 
 
 # ================================================================ signing: the owner's key, from the environment only

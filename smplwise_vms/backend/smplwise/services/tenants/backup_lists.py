@@ -15,9 +15,14 @@ services/backup.py reads these lists once (one line there); a later row edits on
   the archive's; the table's triggers refuse DELETE and ignore a REPLACE of an existing row - migration 0243).
 * `rekey_cards`: `tenant_cards.phone_key` is the number hashed under THIS installation's messaging key, which never travels. A restore
   recomputes it from `phone` for every archive row before writing (both modes), and fails before anything is deleted when the key cannot
-  be read; otherwise the once-per-apartment rule, the search by number and the gate's lookup would silently miss every restored card."""
+  be read; otherwise the once-per-apartment rule, the search by number and the gate's lookup would silently miss every restored card.
+* `after_restore` (TENANTS-PRIVACY-2690): the pairings are not in the archive, but the phones paired on THIS installation before the
+  restore are still in its tables - they belonged to the replaced data. Every restore ends them (with their credentials and replayed
+  answers; the pairing attempts stay, so the caps and the pause of a number go on): after a restore every phone pairs again by number
+  and code, so no pairing outlives the data it was made for (security document T19)."""
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -28,12 +33,14 @@ PROJECT: tuple[str, ...] = (
     "tenant_message_templates", "tenant_messages", "tenant_message_recipients",  # row MSG (0245)
     "tenant_inquiries", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_inquiry_canned",  # row INBOX (0246)
     "tenant_charges", "tenant_charge_units", "tenant_payment_reports",  # row PAY (0247)
-    "tenant_privacy_requests",  # row PRIVACY (0256 on its branch; renumbered when it joins a train)
+    "tenant_privacy_requests",  # row PRIVACY (0249): residents' requests for a copy or erasure (no personal data)
 )
 KEEP_WHEN_ABSENT: frozenset[str] = frozenset(PROJECT)
 NEVER: frozenset[str] = frozenset({
     "tenant_building_links", "tenant_pair_attempts", "tenant_devices", "tenant_device_tokens", "tenant_gate_requests",  # row GATE (0244)
     "tenant_app_seen",  # row LINK (0248): per device, follows the devices
+    "tenant_inquiry_photo_refusals",  # row INBOX (0246): this box's daily counts of refused photos - no person; PRIVACY decided it stays here
+    "tenant_join_codes",  # TENANTS-ANSWERS-A-2690 (0250): the administrator's one-time join codes, hashed under this installation's key
 })
 SETTINGS_KEEP_PREFIXES: tuple[str, ...] = ("tenants.gate.",)
 APPEND_ONLY: frozenset[str] = frozenset({"tenant_activity"})
@@ -58,3 +65,31 @@ def rekey_cards(data_dir: Path, data: dict[str, list[dict[str, Any]]]) -> int:
             r["phone_key"] = mr.recipient_key(key, phone) if isinstance(phone, str) and phone.isascii() and phone.isdigit() else ""
             n += 1
     return n
+
+
+def after_restore(conn: sqlite3.Connection, data_dir: Any = None) -> dict[str, int]:
+    """End every live pairing on `conn` (inside the restore's transaction); with `data_dir`, also erase / purge again the residents the
+    log says were erased or purged after the archive was made (services/tenants/privacy.after_restore - review P5; a card that fails is
+    tried again by the next retention pass - re-review N1). One content-free audit row says what the restore did here (review P13).
+    Returns the counts {phones_ended, erased, purged, failed} - the restore's answer carries them. Never raises on a database before the
+    module's migrations (nothing to end)."""
+    from ...audit import audit
+    from ...db import now_iso
+
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'tenant\\_%' ESCAPE '\\'")}
+    if "tenant_devices" not in tables:
+        return {"phones_ended": 0, "erased": 0, "purged": 0, "failed": 0}
+    n = int(conn.execute("UPDATE tenant_devices SET state = 'revoked', ended_reason = 'restore', ended_by = 'system', ended_at = ? "
+                         "WHERE state IN ('active', 'pending_approval')", (now_iso(),)).rowcount or 0)
+    for t in ("tenant_device_tokens", "tenant_gate_requests"):
+        if t in tables:
+            conn.execute(f"DELETE FROM {t}")
+    again = {"erased": 0, "purged": 0, "failed": 0}
+    if data_dir is not None and {"tenant_cards", "tenant_activity"} <= tables:
+        from . import privacy
+
+        again = privacy.after_restore(conn, data_dir)
+    counts = {"phones_ended": n, **again}
+    audit(conn, actor=None, action="tenants.restore.after", decision="allowed", resource_type="tenant_building", resource_id="*",
+          details=counts)
+    return counts

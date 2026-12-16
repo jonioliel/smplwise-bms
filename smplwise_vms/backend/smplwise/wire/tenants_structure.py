@@ -108,6 +108,7 @@ class TenantsUnitAnswer(ExactModel):
     """A unit write (add, edit, merge): the unit as stored now, the cards a merge moved, and the structure."""
     unit: TenantUnit
     moved: int | None = None
+    merged: int | None = None  # TENANTS-ANSWERS-B-2690 Q25: duplicate cards a merge folded into the target's card
     structure: TenantsStructureEditor
 
 
@@ -136,7 +137,7 @@ class TenantsImportColumn(ExactModel):
     """One column of the file: its header and the field it was read as (null = not imported)."""
     index: int
     header: str
-    field: Literal["building", "floor", "unit", "kind", "entrance", "name", "phone", "role", "lang"] | None
+    field: Literal["building", "floor", "unit", "kind", "entrance", "name", "phone", "role", "lang", "wa_consent", "marketing_consent", "note"] | None
 
 
 class TenantsImportTotals(ExactModel):
@@ -148,6 +149,8 @@ class TenantsImportTotals(ExactModel):
     unchanged: int
     errors: int
     warnings: int
+    consents: int = 0  # TENANTS-ANSWERS-B-2690 Q24: rows that set a consent
+    notes: int = 0  # ... and rows that set a card's note
 
 
 class TenantsImportNeeds(ExactModel):
@@ -180,6 +183,7 @@ class TenantsImportRow(ExactModel):
     creates: list[Literal["floor", "unit", "card"]]
     errors: list[str]
     warnings: list[str]
+    sets: list[Literal["wa_consent", "marketing_consent", "note"]] = []  # Q24: the card fields this row sets (never their values)
 
 
 class TenantsImportPreview(ExactModel):

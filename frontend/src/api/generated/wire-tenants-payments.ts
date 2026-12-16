@@ -106,11 +106,15 @@ export interface TenantChargeList {
   charges: TenantCharge[];
 }
 
-/** A card that pressed "I paid" for the row (management only; a purged card has an empty name). */
+/**
+ * A card that pressed "I paid" for the row (management only; a purged card has an empty name). `note`: the resident's short text
+ * of "I paid" ('' = none; TENANTS-ANSWERS-B-2690 Q14) - the treasurer and the management only, never another resident.
+ */
 export interface TenantChargeReporter {
   card_id: string;
   name: string;
   at: string;
+  note?: string;
 }
 
 /**

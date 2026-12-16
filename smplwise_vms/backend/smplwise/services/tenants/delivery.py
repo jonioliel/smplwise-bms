@@ -13,7 +13,8 @@ Per card:
   for a reminder also `whatsapp_pending` (the person's earlier WhatsApp request of this message is still on its way) and
   `whatsapp_limit` (the person already had the message and one reminder by WhatsApp) - the caller passes them in `whatsapp_blocked`.
 * "who will not get it" is counts per reason (CR 8.1 `not_reached: [{reason, n}]`, owner decision on the review: the send preview
-  names nobody); `not_reached_people(names=True)` adds the names for a reader who may see names (the reminder preview).
+  names nobody); `not_reached_people(names=True)` adds the names for a reader who may see names (the reminder preview, and the send
+  preview while the setting `messages.preview_names` is on - owner answer Q47 of 16.12).
 
 The board: the building's enabled notice boards (`notice_boards.building_id`), only while the notice-board module is on.
 The estimate: services/tenants/wa.py `estimate` (the share of the number's budget, or the whole budget for an urgent message). The
@@ -120,15 +121,38 @@ class Plan:
                 for r in REASONS if r in groups]
 
 
-def boards_of_building(conn: sqlite3.Connection, building_id: str) -> list[dict[str, Any]]:
-    """The building's enabled notice boards, while the notice-board module is on (else none: the board channel is unavailable)."""
+def one_building(conn: sqlite3.Connection) -> bool:
+    """The site has exactly one live building (then a board of no building is that building's board too - owner answer Q21)."""
+    return conn.execute("SELECT COUNT(*) FROM buildings b JOIN sites s ON s.id = b.site_id WHERE b.deleted_at IS NULL AND s.deleted_at IS NULL"
+                        ).fetchone()[0] == 1
+
+
+def general_boards(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """TENANTS-ANSWERS-B-2690 Q21: the enabled boards that belong to no building (a screen at the entrance of a complex), while the
+    notice-board module is on."""
+    from ..notices import store as nstore
+
+    if not nstore.module_on(conn):
+        return []
+    rows = conn.execute("SELECT id, name FROM notice_boards WHERE (building_id IS NULL OR building_id = '') AND enabled = 1 "
+                        "AND deleted_at IS NULL ORDER BY name, id").fetchall()
+    return [{"id": r["id"], "name": r["name"]} for r in rows]
+
+
+def boards_of_building(conn: sqlite3.Connection, building_id: str, *, site_boards: bool = False) -> list[dict[str, Any]]:
+    """The building's enabled notice boards, while the notice-board module is on (else none: the board channel is unavailable).
+    Owner answer Q21 of 16.12 (TENANTS-ANSWERS-B-2690): the boards of no building join them on a site with one building, and on any
+    site when the message asks for the complex's boards (`site_boards`; the router checks who may)."""
     from ..notices import store as nstore
 
     if not nstore.module_on(conn):
         return []
     rows = conn.execute("SELECT id, name FROM notice_boards WHERE building_id = ? AND enabled = 1 AND deleted_at IS NULL ORDER BY name, id",
                         (building_id,)).fetchall()
-    return [{"id": r["id"], "name": r["name"]} for r in rows]
+    out = [{"id": r["id"], "name": r["name"]} for r in rows]
+    if site_boards or one_building(conn):
+        out += [b for b in general_boards(conn) if b["id"] not in {x["id"] for x in out}]
+    return out
 
 
 def whatsapp_mapped(conn: sqlite3.Connection) -> bool:
@@ -136,7 +160,7 @@ def whatsapp_mapped(conn: sqlite3.Connection) -> bool:
 
 
 def build(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]], *, urgent: bool, whatsapp: bool, board: bool,
-          publishing: bool, whatsapp_blocked: dict[str, str] | None = None) -> Plan:
+          publishing: bool, whatsapp_blocked: dict[str, str] | None = None, site_boards: bool = False) -> Plan:
     """`whatsapp_blocked`: card id -> a closed reason (`whatsapp_pending`, `whatsapp_limit`) for which WhatsApp must not be used now
     (the reminder); the card keeps the app."""
     blocked = whatsapp_blocked or {}
@@ -162,7 +186,7 @@ def build(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]
             reason = "whatsapp_off"
         entries.append(Entry(c["id"], c["unit_id"], c.get("unit_label") or "", c.get("name") or "", c.get("role") or "", app, ok,
                              None if (app or ok) else reason, c.get("lang") or "he"))
-    plan = Plan(building_id, entries, boards_of_building(conn, building_id) if board else [], mode, mapped)
+    plan = Plan(building_id, entries, boards_of_building(conn, building_id, site_boards=site_boards) if board else [], mode, mapped)
     est = wa.estimate(conn, plan.by_whatsapp, urgent=urgent)
     minutes = est.get("minutes")
     share = int(doc["values"]["messages.whatsapp_share_pct"])

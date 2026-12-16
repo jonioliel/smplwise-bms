@@ -354,3 +354,9 @@ export function isoDay(now: Date = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
 }
+
+/** TENANTS-ANSWERS-B-2690 Q14: the residents' "I paid" notes of a unit's row, in reporting order (the server sends `reporters` - and so
+ * the notes - to the treasurer and the management only; an empty note or a purged card's note is left out). */
+export function notesOf(row: { reporters?: readonly { note?: string }[] | null }): string[] {
+  return (row.reporters ?? []).map((p) => (p.note ?? '').trim()).filter(Boolean);
+}

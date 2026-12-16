@@ -43,6 +43,36 @@ class ResidentConsent(ExactModel):
     answer: Literal["yes", "no"] | None
 
 
+class ResidentTimeouts(ExactModel):
+    """TENANTS-ANSWERS-A-2690 (owner Q57): how long the gate waits for a request's body - a JSON body (`request_ms`), a JSON body of a
+    network that sends slowly (`slow_ms`), a photo upload (`upload_ms`). The page waits a little longer than these for an answer, then
+    stops and offers to try again (nothing is half stored: every write carries its request id)."""
+    request_ms: int
+    slow_ms: int
+    upload_ms: int
+
+
+class ResidentLogos(ExactModel):
+    """TENANTS-ANSWERS-A-2690 (owner Q35): the first screen's logos - ours (drawn by the page itself) on or off, and the developer's
+    company logo as a file name under the gate's `/logo/` route (null: none, or switched off)."""
+    ours: bool
+    developer: str | None
+
+
+class ResidentBuilding(ExactModel):
+    """`GET /<prefix>/api/building` (the link's public face, first screen): the building's public name, the organisation shown above it
+    ('' when `show_site_name` is off), the site kind and language; TENANTS-ANSWERS-A-2690: the page's name ('' = the page's own "My
+    building"), the logos and the timeouts."""
+    building: str
+    organization: str
+    kind: str
+    lang: str
+    page_name: str
+    show_site_name: bool
+    logos: ResidentLogos
+    timeouts: ResidentTimeouts
+
+
 class ResidentMe(ExactModel):
     """`GET /<prefix>/api/me`. `consent_editable`: the resident may change their own WhatsApp consent - the same decision as
     `POST /<prefix>/api/consent` (gate_app.consent_editable); false while the management keeps the consent. A page that reads an older
@@ -53,6 +83,8 @@ class ResidentMe(ExactModel):
     consent_editable: bool
     new_devices: int
     features: list[str]
+    timeouts: ResidentTimeouts
 
 
-MODELS: tuple[type[ExactModel], ...] = (ResidentMe, ResidentDevice, ResidentCard, ResidentConsent, ResidentCardUnit)
+MODELS: tuple[type[ExactModel], ...] = (ResidentMe, ResidentDevice, ResidentCard, ResidentConsent, ResidentTimeouts, ResidentLogos,
+                                        ResidentBuilding, ResidentCardUnit)

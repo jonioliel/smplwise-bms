@@ -42,7 +42,13 @@ router = APIRouter(dependencies=[Depends(module_gate)])
 
 
 def _detail(conn: sqlite3.Connection, viewer: Viewer, ticket_id: str) -> dict[str, Any]:
-    return present.ticket_detail(conn, viewer, access.require_visible(viewer, ticket_id))
+    from ..services.tenants.inquiries import ticket_resident
+
+    out = present.ticket_detail(conn, viewer, access.require_visible(viewer, ticket_id))
+    # TENANTS-ANSWERS-B-2690 Q29: a ticket opened from a resident's inquiry names the resident (name, apartment, building), read live;
+    # the number per the viewer's Tenant Relations phone permission (masked). None for any other ticket or while that module is off.
+    out["resident"] = ticket_resident(conn, viewer.principal, ticket_id)
+    return out
 
 
 # ---------------------------------------------------------------- the module state (answers while the module is off)

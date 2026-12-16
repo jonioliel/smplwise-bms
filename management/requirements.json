@@ -18442,7 +18442,7 @@
   },
   {
     "id": "R-RELEASE-2670-ALL-1",
-    "title": "RELEASE-2670-ALL - the version after 2.66 (release/2660-all plus SUPPORT-WINDOW, SHIFT-AUTO, EVIDENCE-LINK, REPORT-MORE, COUNT-NOUNS; ALARM-STATS and WALL-MORE later)",
+    "title": "RELEASE-2670-ALL - 2.67.0 (2.66.0 plus SUPPORT-WINDOW, SHIFT-AUTO, EVIDENCE-LINK, REPORT-MORE, COUNT-NOUNS, ALARM-STATS, INCIDENTS-SCOPE-LIMIT, SHIFT-SCOPE-LIMIT, WALL-MORE, PERSON-VALIDUNTIL, PROOF-WEAKER-COUNT, WIRE-NULL-TIMES, SUPPORT-WINDOW-READCONN, DEVICES-LIVE-REDS)",
     "statement": "The train cut from release/2660-all (2b7c36ac1) passes ONE full release gate with targeted re-runs; the migrations stay contiguous (0240 EVIDENCE-LINK, renumbered from 0243; 0241 SUPPORT-WINDOW; 0242 SHIFT-AUTO); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
     "task_ids": [
       "RELEASE-2670-ALL"
@@ -18518,6 +18518,118 @@
     "status": "PLANNED",
     "test_ids": [
       "AT-WALL-MORE-2670-1"
+    ]
+  },
+  {
+    "id": "R-PERSON-VALIDUNTIL-2670-1",
+    "title": "A person without an end date answers the access-control person editor and writes: valid_until (and its siblings) nullable in the response models",
+    "statement": "A person without an end date (or with the access fields withheld) answers the person editor, the update, archive, unarchive and photo writes, and the access diagnostics without a response contract drift: valid_until and its sibling fields are nullable in the access-control response models (the add-on's log of 15.12); no route, service or payload change. Change note docs/changes/PERSON-VALIDUNTIL-2670.md.",
+    "task_ids": [
+      "PERSON-VALIDUNTIL-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PERSON-VALIDUNTIL-2670-1"
+    ]
+  },
+  {
+    "id": "R-PROOF-WEAKER-COUNT-2670-1",
+    "title": "Recording proof: counts.weaker counts cameras in the weaker state only - explained and pinned by characterization tests (no code change)",
+    "statement": "counts.weaker counts the cameras in the `weaker` state, one state per camera beside ok / warn / unknown / filling; a camera that is also below its days stays `warn` and carries its own `weaker` mark. No code change; three characterization tests pin the meaning on the lab's shape. Change note docs/changes/PROOF-WEAKER-COUNT-2670.md (open question 1: whether the screen also shows the nights checked only for 'something was recorded' beside a warning).",
+    "task_ids": [
+      "PROOF-WEAKER-COUNT-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PROOF-WEAKER-COUNT-2670-1"
+    ]
+  },
+  {
+    "id": "R-WIRE-NULL-TIMES-2670-1",
+    "title": "Three answers with a time that is null while something is pending (HA entity before its state, a running automation run, a managed WisKey run) and the trace of a running run no longer answers 500",
+    "statement": "The response models allow null where the route answers null while something is pending: HaEntity state / state_seen_at (an entity listed before any state), the automation runs list and run detail finished_at / duration_ms (a run still going), the managed WisKey job finished_at (and core_gate of the upgrade answer) while it runs; automation_trace._ms no longer crashes (500) on the trace of a running run. Change note docs/changes/WIRE-NULL-TIMES-2670.md.",
+    "task_ids": [
+      "WIRE-NULL-TIMES-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WIRE-NULL-TIMES-2670-1"
+    ]
+  },
+  {
+    "id": "R-SUPPORT-WINDOW-READCONN-2670-1",
+    "title": "The installer's two read routes answer their refusal while the write lock is held; kept refusal rows written by the support window's closer (two rounds, the security review of 16.12)",
+    "statement": "The installer's two read routes (GET /support-window/session, /support-window/technical) answer their refusal while the write lock is held; the refusal rows the lock kept out are written by the support window's closer (with `at` = the moment of the refusal), named in the log while they wait; the not_installer row is throttled to one per user in five minutes; the technical view's pause starts only with its row; the eight findings of the security review of 16.12 are closed. Files: services/support_windows.py, routers/support_window.py, main.py, audit.py (optional `at`), tests/test_support_window_2670.py, tests/test_get_routes_read_conn.py (one fixture line). Change note docs/changes/SUPPORT-WINDOW-READCONN-2670.md.",
+    "task_ids": [
+      "SUPPORT-WINDOW-READCONN-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "PILOT",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SUPPORT-WINDOW-READCONN-2670-1"
+    ]
+  },
+  {
+    "id": "R-DEVICES-LIVE-REDS-2670-1",
+    "title": "Live specs red on the tablet / phone: evidence-devices, evidence-plan-studio-4 and the ALLON page of evidence-area-redesign follow the product (test drift; no product change)",
+    "statement": "The live specs that were red on v2.64.1 on the tablet and the phone follow the product: evidence-devices (tablet, phone), evidence-plan-studio-4 (the room point's failure names the click and the quality / preset) and the ALLON page of evidence-area-redesign (tablet). Test changes only, no product file, no pixel baseline; both specs skip without SW_LIVE=1. Open: the frame budgets of plan studio 4 on a GPU (STUDIO-ROOM-OCCLUDE for the tablet room focus; DEVICES-MOCK-VIEWPORTS for the fixture projects). Change note docs/changes/DEVICES-LIVE-REDS-2670.md.",
+    "task_ids": [
+      "DEVICES-LIVE-REDS-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DEVICES-LIVE-REDS-2670-1"
+    ]
+  },
+  {
+    "id": "R-STUDIO-ROOM-OCCLUDE-1",
+    "title": "Plan studio on the tablet: a selected room stays in sight - it no longer disappears behind a wall after the room focus",
+    "statement": "On a narrow stage (tablet, 1024 px) the room focus keeps the selected room in sight and clickable: the camera does not come closer than the walls' height allows, or the walls around the focused room are cut away (the lead's decision of 16.12, option a of DEVICES-LIVE-REDS-2670's open question 2). Then evidence-plan-studio-4's live map 2 step passes on the tablet as on the desktop; desktop and phone keep their look.",
+    "task_ids": [
+      "STUDIO-ROOM-OCCLUDE"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STUDIO-ROOM-OCCLUDE-1"
+    ]
+  },
+  {
+    "id": "R-DEVICES-MOCK-VIEWPORTS-1",
+    "title": "The mocked devices fixture group runs evidence-devices on the tablet and the phone as well as the desktop",
+    "statement": "frontend/tests/fixtures/fixture_specs.json runs evidence-devices.spec.ts on the desktop, tablet and mobile projects (today desktop only, which is why the tablet / phone reds stayed hidden); the three projects pass on the runner before the change is merged (the lead's decision of 16.12, DEVICES-LIVE-REDS-2670's open question 3).",
+    "task_ids": [
+      "DEVICES-MOCK-VIEWPORTS"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DEVICES-MOCK-VIEWPORTS-1"
     ]
   }
 ]

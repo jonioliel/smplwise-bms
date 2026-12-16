@@ -154,11 +154,17 @@ def _card_detail(v: Viewer, c: dict[str, Any]) -> dict[str, Any]:
 def _card_read(request: Request, v: Viewer, c: dict[str, Any]) -> dict[str, Any]:
     """One card in full for a READ: with numbers shown (`privacy.phones_masked` = shown) and a caller who may see them, the number too,
     after its reveal rows are committed (a side write). Only a route on the read connection calls it: a route holding the write
-    connection must never open a side write (a static test walks the routers)."""
+    connection must never open a side write (a static test walks the routers).
+
+    TENANTS-FILE-2690 round 3 (re-review NF1): such a read is a reveal, so it passes the same per-user window as every reveal; past the
+    window the card still answers - with the number masked and nothing logged - so the card screen never breaks."""
     out = _card_detail(v, c)
     if c["phone"] and v.setting("privacy.phones_masked", c["building_id"]) == "shown" and v.sees_phones(c["building_id"]):
-        _log_reveal(request, v.principal, c)
-        out["phone_shown"] = display_phone(c["phone"])
+        from ..services.tenants import file as file_rules  # the window of reveals (imported here: the file's router imports this one)
+
+        if file_rules.take(request.app, v, c["building_id"], "reveal") == 0:
+            _log_reveal(request, v.principal, c)
+            out["phone_shown"] = display_phone(c["phone"])
     return out
 
 
@@ -471,8 +477,9 @@ def reveal_phone(request: Request, card_id: str, principal: Principal = Depends(
 
     Who: `tenants.phones` on the building, or a committee holder while the building's "committee sees phone numbers" is on (CR 7.3). A
     committee holder whose building hides numbers gets 404 (the category is taken away); anyone else without the right gets the audited
-    403. Then the step-up hook (CR 7.3; it asks nothing unless the administrator switched step-up on), then the activity row and its
-    audit mirror are committed, and only then the number leaves."""
+    403. Then the step-up hook (CR 7.3; it asks nothing unless the administrator switched step-up on), then the per-user window of
+    reveals (TENANTS-FILE-2690 round 2: 429 `rate_limited` past it, nothing logged), then the activity row and its audit mirror are
+    committed, and only then the number leaves."""
     v = Viewer(conn, principal)
     c = _readable_card(v, card_id)
     if not v.sees_phones(c["building_id"]):
@@ -482,5 +489,8 @@ def reveal_phone(request: Request, card_id: str, principal: Principal = Depends(
     if not c["phone"]:
         raise ApiError(409, "tenants_no_phone", msg("no_phone"))
     step_up.guard(conn, request, principal, REVEAL)
+    from .tenants_file import take_window  # TENANTS-FILE-2690 round 2 (review F2): every reveal passes one per-user window
+
+    take_window(request, v, c["building_id"], "reveal")
     _log_reveal(request, principal, c)
     return {"phone": c["phone"], "display": display_phone(c["phone"]) or c["phone"]}

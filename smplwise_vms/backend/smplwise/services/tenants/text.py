@@ -30,3 +30,16 @@ register("tenants", TEXTS)
 
 def msg(name: str) -> Msg:
     return t(f"tenants.{name}")
+
+
+# TENANTS-ANSWERS-A-2690 (owner Q58): the administrator's one-time join code
+JOIN_TEXTS: dict[str, tuple[str, str]] = {
+    "not_needed": ("קוד חיבור ידני נדרש רק למספר שסירב לקבל וואטסאפ. דייר אחר מקבל את הקוד בוואטסאפ.",
+                   "A manual join code is only for a number that refused WhatsApp. Other residents get their code by WhatsApp."),
+}
+register("tenants_join", JOIN_TEXTS)
+
+
+def join_msg(name: str, **kw: object) -> Msg:
+    return t(f"tenants_join.{name}", **kw)
+

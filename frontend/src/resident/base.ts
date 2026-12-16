@@ -29,3 +29,12 @@ export function placeOf(pathname: string, hash: string): Place | null {
 export function apiBase(prefix: string): string {
   return `/${prefix}/api/`;
 }
+
+/** TENANTS-ANSWERS-A-2690 (owner Q35): the developer's logo, served by the gate under `/<prefix>/logo/` by its stamped file name. */
+export const LOGO_NAME_RE = /^[0-9a-f]{16}\.(png|svg)$/;
+
+/** The logo's address on this site, or null for a name that is not a stamped logo file (nothing else is ever loaded). */
+export function logoAddress(prefix: string, name: string | null | undefined): string | null {
+  if (!name || !LOGO_NAME_RE.test(name) || !PREFIX_RE.test(prefix)) return null;
+  return `/${prefix}/logo/${name}`;
+}

@@ -37,7 +37,8 @@ export interface Offer {
 
 /** The page's words, each key with its Hebrew and English side by side (RELEASE-2690-TRAIN: the page's pair rule, unit-resident-2690). */
 const TEXT = {
-  title: { he: 'אפליקציית הדיירים', en: "The residents' app" },
+  // the app's name, in English in both languages (owner answer Q61, TENANTS-ANSWERS-A-2690)
+  title: { he: 'SmplWise Resident', en: 'SmplWise Resident' },
   loading: { he: 'טוען…', en: 'Loading…' },
   bad_link: { he: 'הקישור לא שלם. בקשו מההנהלה קישור חדש.', en: 'The link is incomplete. Ask the management for a new link.' },
   dead_link: { he: 'הקישור הזה כבר לא בתוקף. בקשו מההנהלה את הקישור החדש של הבניין.', en: "This link is no longer valid. Ask the management for the building's new link." },

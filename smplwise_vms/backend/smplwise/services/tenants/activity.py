@@ -30,9 +30,11 @@ ACTIONS: frozenset[str] = frozenset({
     "card.unit_added", "card.unit_removed",  # TENANTS-MULTI-UNIT: an extra unit of the card added / removed (the unit id and how)
     # units (STRUCT uses them through store.py)
     "unit.created", "unit.updated", "unit.removed", "unit.merged",
+    "card.merged",  # TENANTS-ANSWERS-B-2690 Q25: a merge folded a duplicate card (same number) into the target unit's card
     # pairing and devices (GATE)
     "pair.started", "pair.completed", "pair.failed", "device.revoked", "device.signed_out", "device.approved",
     "pair.resumed",  # GATE: the management lifted the pause and the caps of a number
+    "pair.join_code",  # TENANTS-ANSWERS-A-2690 Q58: the system administrator produced a one-time join code (audited by the `pair.` prefix)
     # consent (CORE when the management records it; PAGE / PRIVACY from the app or an inbound opt-out)
     "consent.changed",
     # messages (MSG), inquiries (INBOX), payments (PAY)
@@ -44,6 +46,8 @@ ACTIONS: frozenset[str] = frozenset({
     "link.sent", "link.replaced",
     # reveals, exports and privacy (CORE / FILE / PRIVACY)
     "reveal.phone", "reveal.code", "file.exported", "privacy.requested", "privacy.export", "privacy.erase",
+    "privacy.ready", "privacy.declined",  # TENANTS-PRIVACY-2690: a copy made ready for its window; a request declined (closed reason)
+    "privacy.withdrawn",  # TENANTS-PRIVACY-2690: an open request closed because the card's number changed or the card was purged
     # a search of the residents' list by a whole phone number (RESIDENTS): it confirms a number, so it is logged like a reveal
     "search.phone",
 })

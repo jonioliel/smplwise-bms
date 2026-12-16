@@ -45,11 +45,11 @@ const CARDS: TenantCardList = {
 const settings = (enabled: boolean, kind: Kind, revision = 3): TenantsSettings => ({
   revision,
   switches: { enabled, gate_enabled: false, gate_prefix: 'home', gate_browser: true },
-  values: { 'site.kind': kind, 'structure.editors': 'management', 'pairing.phones_per_unit': 4, 'pairing.devices_per_phone': 2, 'pairing.approval': false, 'committee.phones': true },
+  values: { 'site.kind': kind, 'structure.merge_duplicates': true, 'pairing.phones_per_unit': 4, 'pairing.devices_per_phone': 2, 'pairing.approval': false, 'committee.phones': true },
   buildings: {},
   schema: [
     { key: 'site.kind', default: 'residential', type: 'choice', who: 'sys', per_building: true, choices: ['residential', 'commercial', 'mixed'] },
-    { key: 'structure.editors', default: 'management', type: 'choice', who: 'sys', per_building: false, choices: ['management', 'management_and_chair'] },
+    { key: 'structure.merge_duplicates', default: true, type: 'bool', who: 'mgmt', per_building: false },
     { key: 'pairing.phones_per_unit', default: 4, type: 'int', who: 'mgmt', per_building: true, min: 1, max: 20, zero_ok: false },
     { key: 'pairing.devices_per_phone', default: 2, type: 'int', who: 'mgmt', per_building: true, min: 1, max: 10, zero_ok: false },
     { key: 'pairing.approval', default: false, type: 'bool', who: 'mgmt', per_building: false },
@@ -152,7 +152,7 @@ test.describe('Tenant Relations category shell', () => {
     if (test.info().project.name === 'mobile') await page.goto(url('/devices/notices')); // the phone's row may be a list chip
     else {
       const tabs = page.locator('sw-app sw-tabs[data-area-tabs]').first();
-      await expect(tabs.locator('[role="tab"]')).toHaveText(['דיירים', 'לוח הודעות']);
+      await expect(tabs.locator('[role="tab"]')).toHaveText(['דיירים', 'פרטיות', 'לוח הודעות']); // TENANTS-PRIVACY-2690: tenants.manage opens the privacy tab
       await tabs.locator('[role="tab"]', { hasText: 'לוח הודעות' }).click();
     }
     await expect(page).toHaveURL(/#\/tenants\/board$/); // TENANTS-BOARD-2690: the board tab's address (the old one redirects to it)
@@ -165,7 +165,7 @@ test.describe('Tenant Relations category shell', () => {
     await page.goto(url('/tenants/residents'));
     await expect(entry(page, 'tenants')).toHaveAttribute('aria-label', 'פרסום');
     await expect(page.locator('sw-app tenants-residents [data-tenants-unit] h2 .t')).toHaveText('יחידה 6'); // TENANTS-RESIDENTS-2690: the unit word
-    if (test.info().project.name !== 'mobile') await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['עסקים', 'לוח הודעות']);
+    if (test.info().project.name !== 'mobile') await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['עסקים', 'פרטיות', 'לוח הודעות']);
   });
 
   test('a notice-board-only user sees the board alone under the category', async ({ page }) => {

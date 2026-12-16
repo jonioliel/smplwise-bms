@@ -153,6 +153,7 @@ function facts(t: TicketDetail, ctx: OverviewCtx): TemplateResult {
     <div class="facts">
       ${f('location', loct('fLocation'), t.location?.text ?? '', true)}
       ${showOnMapLink(t)}
+      ${residentFact(t)}
       ${f('place', dwt('fPlace'), t.place_text)}
       ${f('device', dwt('fDevice'), t.device_name)}
       ${f('dept', dwt('fDept'), dc)}
@@ -167,6 +168,15 @@ function facts(t: TicketDetail, ctx: OverviewCtx): TemplateResult {
       </div>` : nothing}
     </div>
   </section>`;
+}
+
+/** TENANTS-ANSWERS-B-2690 Q29: "דייר פונה: דנה לוי · דירה 5 · בניין א · 050-•••-••01" - the number only when the server sent it masked. */
+function residentFact(t: TicketDetail): TemplateResult | typeof nothing {
+  const r = t.resident;
+  if (!r) return nothing;
+  const who = r.removed || !r.name ? dwt('residentGone', { unit: r.unit }) : dwt('residentLine', { name: r.name, unit: r.unit });
+  const line = [who, r.building, r.phone_masked ?? ''].filter(Boolean).join(' · ');
+  return html`<div class="f wide" data-fact="resident" data-ticket-resident><small>${dwt('fResident')}</small><span>${bidi(line)}</span></div>`;
 }
 
 /** TKRFQ4: "נפתחה מבקשת הצעת מחיר RFQ-07" - the request (a link when the viewer may open it), and the other items of a split. */

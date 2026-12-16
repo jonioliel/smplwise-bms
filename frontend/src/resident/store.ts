@@ -10,7 +10,8 @@
  * that opens the gate.
  * This module is the only place the page touches localStorage (tests/unit-resident-2690.spec.ts).
  */
-import type { BuildingFace, Me } from './api';
+import { timeoutsOf, type BuildingFace, type Me } from './api';
+import { LOGO_NAME_RE } from './base';
 import { LINK_RE } from './base';
 import type { Lang } from './text';
 
@@ -49,7 +50,19 @@ function faceOf(v: unknown): BuildingFace | null {
   if (!isObj(v)) return null;
   const building = str(v.building);
   const organization = str(v.organization) ?? '';
-  return building ? { building, organization, kind: str(v.kind, 20) ?? 'residential', lang: str(v.lang, 5) ?? 'he' } : null;
+  if (!building) return null;
+  const face: BuildingFace = { building, organization, kind: str(v.kind, 20) ?? 'residential', lang: str(v.lang, 5) ?? 'he' };
+  // TENANTS-ANSWERS-A-2690: the page's name, the logos and the gate's waits, each kept only when it is what the gate sends
+  const pageName = str(v.page_name, 40);
+  if (pageName !== null) face.page_name = pageName;
+  if (typeof v.show_site_name === 'boolean') face.show_site_name = v.show_site_name;
+  if (isObj(v.logos) && typeof v.logos.ours === 'boolean') {
+    const dev = v.logos.developer;
+    face.logos = { ours: v.logos.ours, developer: typeof dev === 'string' && LOGO_NAME_RE.test(dev) ? dev : null };
+  }
+  const waits = timeoutsOf(v.timeouts);
+  if (waits) face.timeouts = waits;
+  return face;
 }
 
 type Card = Me['cards'][number];

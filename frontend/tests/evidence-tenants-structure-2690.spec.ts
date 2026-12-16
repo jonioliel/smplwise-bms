@@ -9,8 +9,8 @@ import { installGeneratorMock, url } from './generator-mocks';
 // the tree and a missing floor is added there; the quick start shows its dry run on the picture and applies exactly it (revision and
 // plan sent back); a unit with cards is not removed without moving its cards; a hand-added unit takes a letter; rename and merge; the
 // file import shows what will be created and the rows with errors before anything is stored, then saves; the commercial wording; a
-// committee member has no tab; the chairperson has the tab, and edits only when the building's setting adds the chairperson (review
-// 2026-12-15); an empty floor added here is removed here; a vacant unit is never offered for moving cards. Nothing scrolls - not the page, not the shell - on desktop, tablet 1024x768 and phone.
+// committee member has no tab; the chairperson has the tab read-only (owner answer Q23 of 16.12, TENANTS-ANSWERS-B-2690: the setting that
+// added the chairperson to the editors is gone); an empty floor added here is removed here; a vacant unit is never offered for moving cards. Nothing scrolls - not the page, not the shell - on desktop, tablet 1024x768 and phone.
 // What it does not prove: the server's rules (tests/test_tenants_structure_2690.py, tests/test_tenants_import_2690.py).
 //   SW_BASE_URL=http://127.0.0.1:<port>/ npx playwright test tests/evidence-tenants-structure-2690.spec.ts --workers=2
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test-results/tenants-struct-2690');
@@ -36,8 +36,6 @@ class Mock {
   rev = 1;
   seq = 100;
   calls: Call[] = [];
-  /** the building's setting `structure.editors` = management_and_chair */
-  chairMode = false;
   constructor(public perms: string[], public kind: Kind) {}
 
   unitView(u: U, f: F) {
@@ -47,7 +45,7 @@ class Mock {
     const floors = [...this.floors].sort((a, b) => a.level - b.level);
     return {
       building_id: 'b1', building_name: 'בניין הדקל', site_kind: this.kind, revision: `r${this.rev}`,
-      can_edit: this.perms.includes('tenants.structure') || (this.chairMode && this.perms.includes('tenants.committee') && this.perms.includes('tenants.payments.manage')),
+      can_edit: this.perms.includes('tenants.structure'),
       can_manage: this.perms.includes('tenants.manage'), units: floors.reduce((n, f) => n + f.units.length, 0), cards: floors.reduce((n, f) => n + f.units.reduce((m, u) => m + u.cards, 0), 0),
       floors: floors.map((f) => ({ id: f.id, name: f.name, level: f.level, removable: !!f.removable && !f.units.length, units: f.units.map((u) => this.unitView(u, f)) })),
       limits: { per_floor: 60, add_floors: 100, level_min: -10, level_max: 200, label_max: 40, import_bytes: 983040, import_rows: 5000 },
@@ -205,9 +203,8 @@ class Mock {
   }
 }
 
-async function install(page: Page, perms = MANAGER, kind: Kind = 'residential', chairMode = false): Promise<Mock> {
+async function install(page: Page, perms = MANAGER, kind: Kind = 'residential'): Promise<Mock> {
   const mock = new Mock(perms, kind);
-  mock.chairMode = chairMode;
   await page.clock.setFixedTime(new Date(NOW));
   await installGeneratorMock(page, { perms, count: 0, modules: { tickets: false, notices: true, tenants: true, tenants_kind: kind } as unknown as { tickets: boolean } });
   await page.route('**/api/v1/notices**', (route) => json(route, { notices: [], can: { view: true, manage: false, manage_all: false, push: false, boards: false, configure: false }, now: NOW,
@@ -246,7 +243,7 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     const s = screen(page);
     await expect(s.locator('[data-structure-picture]')).toBeVisible();
     // the category's tabs: residents, the structure, the notice board (the phone shows the area tabs differently: skipped there, as CORE's shell evidence does)
-    if (!phone(info.project.name)) await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'מבנה הבניין', 'לוח הודעות']);
+    if (!phone(info.project.name)) await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'מבנה הבניין', 'פרטיות', 'לוח הודעות']); // + PRIVACY (tenants.manage)
     await expect(s.locator('[data-structure-counts]')).toContainText('7 דירות ב-3 קומות');
     await expect(s.locator('.u, [data-unit]').first()).toBeAttached();
     await noScroll(page);
@@ -392,24 +389,13 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await shot(page, `commercial-${info.project.name}`);
   });
 
-  test('the chairperson: the tab; editing only when the building adds the chairperson to the editors', async ({ page }, info) => {
-    await install(page, CHAIR, 'residential', true);
+  test('the chairperson has the tab and sees the structure read-only (owner answer Q23)', async ({ page }, info) => {
+    const mock = await install(page, CHAIR, 'residential');
     await page.goto(url('/tenants/structure'));
     const s = screen(page);
     await expect(s.locator('[data-structure-picture]')).toBeVisible();
     // RELEASE-2690-TRAIN: row PAY's tab joins the row for the chairperson (tenants.committee is one of the payments tab's permissions)
     if (!phone(info.project.name)) await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'מבנה הבניין', 'תשלומים', 'לוח הודעות']);
-    await stepTo(page, info.project.name, 'wizard');
-    await expect(s.locator('[data-wizard-preview]')).toBeVisible();
-    await noScroll(page);
-    await shot(page, `chair-edit-${info.project.name}`);
-  });
-
-  test('the chairperson without the setting sees the structure read-only', async ({ page }, info) => {
-    const mock = await install(page, CHAIR, 'residential', false);
-    await page.goto(url('/tenants/structure'));
-    const s = screen(page);
-    await expect(s.locator('[data-structure-picture]')).toBeVisible();
     await expect(s.locator('[data-wizard-preview]')).toHaveCount(0);
     await expect(s.locator('[data-structure-mode]')).toHaveCount(0);
     await stepTo(page, info.project.name, 'floor');

@@ -28,7 +28,6 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-import unicodedata
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -36,6 +35,10 @@ from ...db import new_id, now_iso
 from ...i18n import Msg, register, t
 from . import activity, card_units, registry
 from . import gate_payments as gp
+# the card / account rule lives with the gate's shared rules (a gate module may not import this file); re-exported here for the
+# operator side and its tests (TENANTS-ANSWERS-B-2690: the resident's "I paid" note is checked by the same rule on the gate)
+from .gate_payments import (FIELD_RULES, IBAN_LENGTHS, iban_spans, looks_like_card, looks_like_card_or_account,  # noqa: F401
+                            looks_like_iban, refused_text)
 from . import settings_doc as sd
 from .model import FieldInvalid, clean_text
 
@@ -48,22 +51,6 @@ AMOUNT_MAX = 100_000_000
 ACTIONS: tuple[str, ...] = ("paid", "exempt", "unpaid")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _PERIOD = re.compile(r"^\d{4}-\d{2}$")
-# the length of an IBAN per country (the IBAN registry); a candidate is checked with mod-97 at exactly that length
-IBAN_LENGTHS: dict[str, int] = {
-    "AD": 24, "AE": 23, "AL": 28, "AT": 20, "AZ": 28, "BA": 20, "BE": 16, "BG": 22, "BH": 22, "BR": 29, "BY": 28, "CH": 21, "CR": 22,
-    "CY": 28, "CZ": 24, "DE": 22, "DK": 18, "DO": 28, "EE": 20, "EG": 29, "ES": 24, "FI": 18, "FO": 18, "FR": 27, "GB": 22, "GE": 22,
-    "GI": 23, "GL": 18, "GR": 27, "GT": 28, "HR": 21, "HU": 28, "IE": 22, "IL": 23, "IQ": 23, "IS": 26, "IT": 27, "JO": 30, "KW": 30,
-    "KZ": 20, "LB": 28, "LC": 32, "LI": 21, "LT": 20, "LU": 20, "LV": 21, "MC": 27, "MD": 24, "ME": 22, "MK": 19, "MR": 27, "MT": 31,
-    "MU": 30, "NL": 18, "NO": 15, "PK": 24, "PL": 28, "PS": 29, "PT": 25, "QA": 29, "RO": 24, "RS": 22, "SA": 24, "SC": 31, "SE": 24,
-    "SI": 19, "SK": 24, "SM": 27, "ST": 25, "SV": 28, "TL": 23, "TN": 24, "TR": 26, "UA": 29, "VA": 22, "VG": 24, "XK": 20,
-}
-# how far digits are joined before the card check, per field: `all` every digit of the text; `words` across everything but a word of
-# two letters or more; `separators` across everything but a letter. `iban`: whether an IBAN is refused (else it is allowed and taken
-# out before the card check).
-FIELD_RULES: dict[str, tuple[str, bool]] = {"title": ("all", True), "reference": ("all", True), "payee": ("words", False),
-                                            "pay_link": ("separators", False)}
-_ASCII_DIGITS = frozenset("0123456789")
-_ASCII_ALNUM = frozenset("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 _HOST = re.compile(r"^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 
 TEXTS: dict[str, tuple[str, str]] = {
@@ -90,113 +77,6 @@ class PaymentsError(Exception):
 
 
 # ---------------------------------------------------------------- field rules
-
-def _luhn(digits: str) -> bool:
-    total = 0
-    for i, ch in enumerate(reversed(digits)):
-        d = int(ch)
-        if i % 2:
-            d = d * 2 - 9 if d > 4 else d * 2
-        total += d
-    return total % 10 == 0
-
-
-def _folded(value: str) -> list[tuple[str, int]]:
-    """The text as (character, index in the original) after NFKC, with every decimal digit of any script written as an ASCII digit."""
-    out: list[tuple[str, int]] = []
-    for i, ch in enumerate(value):
-        for c in unicodedata.normalize("NFKC", ch):
-            d = unicodedata.decimal(c, None)
-            out.append((str(d) if d is not None else c, i))
-    return out
-
-
-def _card_prefix(window: str) -> bool:
-    """A card's first digits: 3, 4, 5, 6, or 2221-2720 (fewer false alarms on bank and app reference numbers)."""
-    return window[0] in "3456" or (window[0] == "2" and 2221 <= int(window[:4]) <= 2720)
-
-
-def _digit_runs(value: str, join: str) -> list[str]:
-    chars = [c for c, _ in _folded(value)]
-    if join == "all":
-        return ["".join(c for c in chars if c in _ASCII_DIGITS)]
-    runs: list[str] = []
-    cur: list[str] = []
-    letters = 0
-    for c in chars:
-        if c in _ASCII_DIGITS:
-            cur.append(c)
-            letters = 0
-            continue
-        kind = unicodedata.category(c)[0]
-        if kind == "M":
-            continue  # a mark belongs to the letter before it
-        if kind == "L":
-            letters += 1
-            if join == "separators" or letters >= 2:
-                if cur:
-                    runs.append("".join(cur))
-                cur = []
-            continue
-        letters = 0  # a space, a dash, a dot, a slash, an underscore, any other sign: the digits around it are joined
-    if cur:
-        runs.append("".join(cur))
-    return runs
-
-
-def looks_like_card(value: str, join: str = "all") -> bool:
-    """Every window of 13-19 joined digits with a card's first digits and a valid checksum (a neighbouring number cannot hide one)."""
-    for run in _digit_runs(value, join):
-        for size in range(13, min(19, len(run)) + 1):
-            for at in range(len(run) - size + 1):
-                window = run[at:at + size]
-                if _card_prefix(window) and _luhn(window):
-                    return True
-    return False
-
-
-def _iban_ok(candidate: str) -> bool:
-    moved = candidate[4:] + candidate[:4]
-    return int("".join(str(int(c, 36)) for c in moved)) % 97 == 1
-
-
-def iban_spans(value: str) -> list[tuple[int, int]]:
-    """The IBANs in a text, as (first, last) indexes of the original text: separators of any kind dropped, no word boundary needed,
-    the country's length and a valid mod-97."""
-    compact = [(c.upper(), i) for c, i in _folded(value) if c.upper() in _ASCII_ALNUM]
-    letters = "".join(c for c, _ in compact)
-    out: list[tuple[int, int]] = []
-    at = 0
-    while at <= len(letters) - 15:
-        size = IBAN_LENGTHS.get(letters[at:at + 2])
-        if size and letters[at + 2:at + 4].isdigit() and at + size <= len(letters) and _iban_ok(letters[at:at + size]):
-            out.append((compact[at][1], compact[at + size - 1][1]))
-            at += size
-            continue
-        at += 1
-    return out
-
-
-def looks_like_iban(value: str) -> bool:
-    return bool(iban_spans(value))
-
-
-def looks_like_card_or_account(value: str) -> bool:
-    """A card number (every digit joined) or an IBAN - the strictest rule (the title and the reference)."""
-    return looks_like_card(value, "all") or looks_like_iban(value)
-
-
-def refused_text(field: str, value: str) -> bool:
-    """Whether a free text of this field is refused as card-like (FIELD_RULES; the client's src/tenants/payments-logic.ts `refusedText`
-    keeps the same rule, both checked against contracts/fixtures/tenants_payments_card_vectors.json)."""
-    join, iban = FIELD_RULES[field]
-    spans = iban_spans(value)
-    if spans and iban:
-        return True
-    for first, last in reversed(spans):  # the committee's own account: taken out before the card check
-        value = f"{value[:first]} IBAN {value[last + 1:]}"
-    return looks_like_card(value, join)
-
 
 def _free_text(value: Any, field: str, max_len: int, *, required: bool = False) -> str:
     out = clean_text(value if value is not None else "", field, max_len=max_len, required=required)
@@ -305,14 +185,16 @@ def counts(rows: list[dict[str, Any]], amount_minor: int, on: str) -> dict[str, 
 
 
 def reporters(conn: sqlite3.Connection, row_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
-    """Who reported each row (for the management only - never served to the gate): [{card_id, name, at}]."""
+    """Who reported each row (for the management only - never served to the gate): [{card_id, name, at, note}]. The note is the resident's
+    short text of "I paid" (TENANTS-ANSWERS-B-2690 Q14): shown to a holder of `tenants.payments.manage` only, like the reporter."""
     out: dict[str, list[dict[str, Any]]] = {}
     for i in range(0, len(row_ids), 400):
         chunk = row_ids[i:i + 400]
         marks = ",".join("?" * len(chunk))
-        for r in conn.execute(f"SELECT p.charge_unit_id, p.card_id, c.name, c.purged_at, p.reported_at FROM tenant_payment_reports p "
+        for r in conn.execute(f"SELECT p.charge_unit_id, p.card_id, c.name, c.purged_at, p.reported_at, p.note FROM tenant_payment_reports p "
                               f"JOIN tenant_cards c ON c.id = p.card_id WHERE p.charge_unit_id IN ({marks}) ORDER BY p.reported_at", chunk):
-            out.setdefault(r["charge_unit_id"], []).append({"card_id": r["card_id"], "name": "" if r["purged_at"] else r["name"], "at": r["reported_at"]})
+            out.setdefault(r["charge_unit_id"], []).append({"card_id": r["card_id"], "name": "" if r["purged_at"] else r["name"], "at": r["reported_at"],
+                                                                  "note": "" if r["purged_at"] else (r["note"] or "")})
     return out
 
 

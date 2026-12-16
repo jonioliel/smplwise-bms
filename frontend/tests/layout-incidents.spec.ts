@@ -124,6 +124,7 @@ test.describe('live event: no scrolling', () => {
       await expect(form.locator('[data-setting="incident.enabled"]')).toBeVisible();
       await expect(form.locator('[data-setting="incident.max_live"]')).toHaveValue('4');
       await expect(form.locator('[data-setting="incident.merge_window_s"]')).toHaveValue('5'); // minutes on screen, seconds stored
+      await expect(form.locator('[data-setting="incident.stats.look_min"]')).toHaveCount(0); // Q31: on the settings page only, the sheet keeps its height
       await page.waitForTimeout(300);
       await noScroll(page, `${s.w} sheet`);
       if (!phoneSkipDesktopShot(page)) await page.screenshot({ path: path.join(OUT, `sheet-${s.w}x${s.h}.png`) }); // PHONE-SKIP-DESKTOP-SHOTS-2490: a desktop-wide picture is not taken in the mobile project (desktop and tablet save it)

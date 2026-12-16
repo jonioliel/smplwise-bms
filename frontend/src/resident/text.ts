@@ -14,6 +14,7 @@ export const LANG_SELF: Record<Lang, string> = { he: 'עברית', en: 'English'
 
 export const WORDS = {
   appName: { he: 'הבניין שלי', en: 'My Building' },
+  developerLogo: { he: 'הלוגו של היזם', en: "The developer's logo" },
   loading: { he: 'טוען…', en: 'Loading…' },
 
   // the first opening: the building is known, one field
@@ -47,6 +48,7 @@ export const WORDS = {
   slowDown: { he: 'יותר מדי ניסיונות. נסו שוב בעוד {min} דקות.', en: 'Too many tries. Try again in {min} minutes.' },
   noConnection: { he: 'אין חיבור לרשת. בדקו את החיבור ונסו שוב.', en: 'No connection. Check your connection and try again.' },
   tryLater: { he: 'משהו השתבש אצלנו. נסו שוב בעוד רגע.', en: 'Something went wrong on our side. Try again in a moment.' },
+  tooSlow: { he: 'הרשת איטית והבקשה לא הגיעה בזמן. שום דבר לא נשמר. נסו שוב.', en: 'The network is slow and the request did not arrive in time. Nothing was saved. Try again.' },
   linkDead: { he: 'הקישור הזה כבר לא פעיל. בקשו מהנהלת הבניין את הקישור החדש.', en: 'This link is no longer active. Ask the building management for the new link.' },
   deviceLimit: {
     he: 'למספר הזה כבר מחוברים {n} טלפונים. נתקו אחד מהם בהגדרות שלו, או פנו להנהלה.',

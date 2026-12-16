@@ -76,10 +76,12 @@ class TenantChargeList(ExactModel):
 
 
 class TenantChargeReporter(ExactModel):
-    """A card that pressed "I paid" for the row (management only; a purged card has an empty name)."""
+    """A card that pressed "I paid" for the row (management only; a purged card has an empty name). `note`: the resident's short text
+    of "I paid" ('' = none; TENANTS-ANSWERS-B-2690 Q14) - the treasurer and the management only, never another resident."""
     card_id: str
     name: str
     at: str
+    note: str = ""
 
 
 class TenantChargeUnit(ExactModel):

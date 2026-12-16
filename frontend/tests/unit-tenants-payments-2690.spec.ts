@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  chargeBody, dayOf, dueWindow, emptyForm, kpisOf, looksLikeCardOrAccount, markBody, marksFor, minorOf, moneyText, pagesOf, periodText, refusalOf,
+  chargeBody, dayOf, dueWindow, emptyForm, kpisOf, looksLikeCardOrAccount, markBody, marksFor, minorOf, moneyText, notesOf, pagesOf, periodText, refusalOf,
   refusedText, validateCharge, type ChargeForm,
 } from '../src/tenants/payments-logic';
 
@@ -142,4 +142,11 @@ test.describe('TENANTS-PAY-2690 payments logic', () => {
     expect(pagesOf(0, 6)).toBe(1);
     expect(pagesOf(13, 6)).toBe(3);
   });
+});
+
+// TENANTS-ANSWERS-B-2690 Q14: the residents' "I paid" notes of a row, for the treasurer's unit panel
+test('the "I paid" notes of a row: in reporting order, empty and missing ones left out', () => {
+  expect(notesOf({ reporters: [{ note: 'שילמתי בהעברה' }, { note: '' }, {}, { note: '  ביט ביום ראשון ' }] })).toEqual(['שילמתי בהעברה', 'ביט ביום ראשון']);
+  expect(notesOf({ reporters: [] })).toEqual([]);
+  expect(notesOf({})).toEqual([]); // a reader without the payments right gets no reporters at all
 });

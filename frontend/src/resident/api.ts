@@ -9,7 +9,9 @@
  *    app (bridge.ts) the app answers the code and the session itself and the page never sees what the app holds;
  *  - every write carries a `client_request_id` (the gate stores the answer and replays it for the same id); a section that may send
  *    again passes its own id and reuses it, so a write whose answer was lost is stored once;
- *  - one session exchange at a time: the gate rotates the device credential on every exchange, so parallel callers share one.
+ *  - one session exchange at a time: the gate rotates the device credential on every exchange, so parallel callers share one;
+ *  - TENANTS-ANSWERS-A-2690 (owner Q57): no request waits for ever - the page waits the gate's own wait for a body (from the building's
+ *    face and from `me`) plus `ANSWER_GRACE_MS`, then stops and answers `timeout` (worded "the network is slow, try again").
  * Answers are `{"code": ...}`; the page words them (text.ts).
  */
 import type { ResidentMe } from '../api/generated/wire-tenants-resident';
@@ -26,14 +28,22 @@ export interface Failure {
 }
 export type Result<T> = { ok: true; value: T } | { ok: false; failure: Failure };
 
-export interface BuildingFace { building: string; organization: string; kind: string; lang: string }
+/** TENANTS-ANSWERS-A-2690 (owner Q57): how long the gate waits for a request's body (milliseconds). */
+export interface Timeouts { request_ms: number; slow_ms: number; upload_ms: number }
+/** TENANTS-ANSWERS-A-2690 (owner Q35): the first screen's logos - ours on or off, the developer's file under the gate's `logo/`. */
+export interface Logos { ours: boolean; developer: string | null }
+/** The first screen's public face. The fields of TENANTS-ANSWERS-A-2690 are optional: an older gate, or a face saved before it. */
+export interface BuildingFace {
+  building: string; organization: string; kind: string; lang: string;
+  page_name?: string; show_site_name?: boolean; logos?: Logos; timeouts?: Timeouts;
+}
 interface PairStart { attempt: string; expires_in: number; resend_in: number }
 interface PairVerify { device_id: string; state: string; kind: string }
 interface SessionAnswer { session: string; expires_in: number }
 /** The gate's answer to `me`, as generated from its model (RELEASE-2690-TRAIN: a type import only - erased at build, so the page's bundle
  * still holds src/resident files alone; tsc compares the page with the gate). `consent_editable` (whether the resident may change the
  * consent in the app) stays optional here: an older gate does not send it - see flow.consentMode. */
-export type Me = Omit<ResidentMe, 'consent_editable'> & Partial<Pick<ResidentMe, 'consent_editable'>>;
+export type Me = Omit<ResidentMe, 'consent_editable' | 'timeouts'> & Partial<Pick<ResidentMe, 'consent_editable' | 'timeouts'>>;
 export interface Device { id: string; kind: string; label: string; state: string; paired_at: string; last_seen_at: string | null; this: boolean }
 
 /** A section's own path under the gate api: lower-case segments, no dots, no query, no leading slash. */
@@ -56,6 +66,30 @@ export function failureOf(status: number, body: unknown): Failure {
 }
 
 const OFFLINE: Failure = { status: 0, code: 'offline', retryAfter: 0, attemptsLeft: null, limit: null, offline: true };
+/** No answer within the wait (TENANTS-ANSWERS-A-2690 Q57): not "offline" - the connection may be there, only slow. */
+const TIMED_OUT: Failure = { status: 0, code: 'timeout', retryAfter: 0, attemptsLeft: null, limit: null, offline: false };
+
+/** The gate's defaults (services/tenants/settings_doc.py `gate.request_ms`, `gate.slow_request_ms`, `gate.upload_s`). */
+export const DEFAULT_TIMEOUTS: Timeouts = { request_ms: 3000, slow_ms: 1500, upload_ms: 30000 };
+/** The page waits this much longer than the gate waits for a body: the answer itself still has to be made and come back. */
+export const ANSWER_GRACE_MS = 10_000;
+const WAIT_RANGES: Record<keyof Timeouts, readonly [number, number]> = {
+  request_ms: [1000, 10_000], slow_ms: [1000, 5000], upload_ms: [10_000, 120_000],
+};
+
+/** The gate's timeouts as sent, or null when any is missing or outside the settings' ranges (the page then keeps what it had). */
+export function timeoutsOf(v: unknown): Timeouts | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const out = {} as Timeouts;
+  for (const k of Object.keys(WAIT_RANGES) as (keyof Timeouts)[]) {
+    const n = o[k];
+    const [lo, hi] = WAIT_RANGES[k];
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < lo || n > hi) return null;
+    out[k] = n;
+  }
+  return out;
+}
 const fail = <T>(failure: Failure): Result<T> => ({ ok: false, failure });
 
 /** The longest wait a 429 may ask for that the client waits out and sends once more: two requests of one device at once, the gate
@@ -96,6 +130,8 @@ interface ClientOptions {
   /** waits before the one repeat of a short 429 (tests pass their own) */
   sleep?: (ms: number) => Promise<void>;
   userAgent?: string;
+  /** the extra wait over the gate's own (ANSWER_GRACE_MS; tests pass a short one) */
+  answerGraceMs?: number;
 }
 
 export class GateClient {
@@ -103,6 +139,7 @@ export class GateClient {
   private readonly opts: ClientOptions;
   private session: { value: string; until: number } | null = null;
   private opening: Promise<Result<SessionAnswer>> | null = null;
+  private waits: Timeouts = DEFAULT_TIMEOUTS;
 
   constructor(opts: ClientOptions) {
     this.opts = opts;
@@ -111,6 +148,17 @@ export class GateClient {
 
   get inApp(): boolean {
     return !!this.opts.bridge;
+  }
+
+  /** The gate's timeouts (the building's face, `me`); a missing or odd value keeps the current ones. */
+  useTimeouts(v: unknown): void {
+    const t = timeoutsOf(v);
+    if (t) this.waits = t;
+  }
+
+  /** How long one request may take before the page stops waiting (milliseconds). */
+  get answerWaitMs(): number {
+    return this.waits.request_ms + (this.opts.answerGraceMs ?? ANSWER_GRACE_MS);
   }
 
   private now(): number {
@@ -129,20 +177,29 @@ export class GateClient {
     if (init.link) headers['x-gate-building'] = init.link;
     if (init.session) headers['x-gate-session'] = init.session;
     let res: Response;
-    try {
-      res = await this.opts.fetch(this.base + path, {
-        method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-        ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-      });
-    } catch {
-      return fail(OFFLINE);
-    }
+    let timedOut = false;
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => { timedOut = true; ctl.abort(); }, this.answerWaitMs) : null;
     let body: unknown = null;
     try {
-      const raw = await res.text();
-      body = raw ? JSON.parse(raw) : {};
-    } catch {
-      body = null;
+      try {
+        res = await this.opts.fetch(this.base + path, {
+          method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+          ...(ctl ? { signal: ctl.signal } : {}),
+          ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+        });
+      } catch {
+        return fail(timedOut ? TIMED_OUT : OFFLINE);
+      }
+      try {
+        const raw = await res.text();
+        body = raw ? JSON.parse(raw) : {};
+      } catch {
+        body = null;
+      }
+      if (timedOut) return fail(TIMED_OUT);
+    } finally {
+      if (timer !== null) clearTimeout(timer);
     }
     if (res.status >= 200 && res.status < 300 && body && typeof body === 'object') return { ok: true, value: body as T };
     if (res.status === 429 && !again) {

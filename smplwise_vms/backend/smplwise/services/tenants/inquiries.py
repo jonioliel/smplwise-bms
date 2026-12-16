@@ -303,6 +303,28 @@ def to_ticket(v: Viewer, row: dict[str, Any], body: dict[str, Any], actor: activ
     return int(result.number)
 
 
+def ticket_resident(conn: sqlite3.Connection, principal: Any, ticket_id: str) -> dict[str, Any] | None:
+    """TENANTS-ANSWERS-B-2690 Q29 (owner answer b, 16.12): the resident of a ticket opened from an inquiry - read live through the
+    inquiry, never copied into the ticket - for a caller who already reads the ticket (the tickets module checked that). The name, the
+    apartment and the building pass to every reader of the ticket; the number only masked and only to a reader who may see the
+    building's numbers (`Viewer.sees_phones`). None for a ticket of no inquiry, and while the Tenant Relations module is off. A card
+    that was removed or purged reads as a former resident without a name."""
+    from . import settings_doc as sd
+    from .model import mask_phone
+
+    if not sd.module_on(conn):
+        return None
+    r = conn.execute("SELECT i.id, i.building_id, c.name, c.phone, c.removed_at, c.purged_at, u.label AS unit, b.name AS building "
+                     "FROM tenant_inquiries i LEFT JOIN tenant_cards c ON c.id = i.card_id LEFT JOIN tenant_units u ON u.id = i.unit_id "
+                     "LEFT JOIN buildings b ON b.id = i.building_id WHERE i.ticket_id = ?", (ticket_id,)).fetchone()
+    if r is None:
+        return None
+    gone = r["removed_at"] is not None or r["purged_at"] is not None
+    sees = bool(r["phone"]) and not gone and Viewer(conn, principal).sees_phones(r["building_id"])
+    return {"inquiry_id": r["id"], "name": "" if gone else (r["name"] or ""), "unit": r["unit"] or "", "building": r["building"] or "",
+            "removed": gone, "phone_masked": mask_phone(r["phone"]) if sees else None}
+
+
 def storage_view(v: Viewer) -> dict[str, Any]:
     """The photo storage of inquiries (gate_inquiry_store.storage) and whether this user may free space."""
     return {**st.storage(v.conn), "can_purge": v.holds_installation(INBOX)}

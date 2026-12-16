@@ -35,7 +35,7 @@ from typing import Any, Callable
 
 from ...db import new_id
 from ...test_reset import register_reset
-from . import activity, gate_crypto, gate_devices, store
+from . import activity, gate_crypto, gate_devices, gate_join_codes, store
 from . import settings_doc as sd
 from .gate_devices import iso
 
@@ -302,7 +302,12 @@ def verify(db: Any, key: bytes, attempt_value: str, code: str, spec: DeviceSpec,
             refusal = Refusal(409, "attempt_ended")
         else:
             matches = gate_crypto.equal(gate_crypto.code_hash(key, row["id"], code), row["code_hash"])
-            if not matches or row["state"] != "open" or not row["card_found"]:
+            # TENANTS-ANSWERS-A-2690 Q58: the administrator's one-time join code of the number - read for every try, a decoy's too (T1);
+            # it also opens an attempt whose WhatsApp code never left (`undelivered`: the number refused WhatsApp)
+            join = gate_join_codes.match(conn, key, row["phone_key"], code, now)
+            if join is not None and row["card_found"]:
+                refusal = _complete(conn, key, row, spec, browser_on, now, out, join=join)
+            elif not matches or row["state"] != "open" or not row["card_found"]:
                 refusal, ended = _fail(conn, row, now)
             else:
                 refusal = _complete(conn, key, row, spec, browser_on, now, out)
@@ -314,9 +319,11 @@ def verify(db: Any, key: bytes, attempt_value: str, code: str, spec: DeviceSpec,
 
 
 def _complete(conn: Any, key: bytes, row: dict[str, Any], spec: DeviceSpec, browser_on: bool, now: float,
-              out: dict[str, Any]) -> Refusal | None:
-    used = conn.execute("UPDATE tenant_pair_attempts SET state = 'used', ended_at = ? WHERE id = ? AND state = 'open'", (iso(now), row["id"]))
-    if used.rowcount != 1:
+              out: dict[str, Any], join: str | None = None) -> Refusal | None:
+    states = ("open", "undelivered") if join else ("open", "open")  # a join code (Q58) also opens an attempt whose code never left
+    used = conn.execute("UPDATE tenant_pair_attempts SET state = 'used', ended_at = ? WHERE id = ? AND state IN (?, ?)",
+                        (iso(now), row["id"], *states))
+    if used.rowcount != 1 or (join is not None and not gate_join_codes.use(conn, join, now)):
         return Refusal(409, "attempt_ended")
     phone_key = row["phone_key"]
     cards = gate_devices.cards_of_number(conn, phone_key)
@@ -344,7 +351,8 @@ def _complete(conn: Any, key: bytes, row: dict[str, Any], spec: DeviceSpec, brow
     if len(live) >= limit and at_limit == "refuse":
         full = True
     else:
-        full = hold and len(waiting) >= gate_devices.waiting_cap(limit)
+        cap = gate_devices.waiting_cap(limit, int(sd.effective(conn, "pairing.pending_max", None, doc=doc)))  # Q56: a setting
+        full = hold and cap is not None and len(waiting) >= cap
     if full:
         for card in cards:
             activity.record(conn, action="pair.completed", actor=resident, card_id=card["id"], unit_id=card["unit_id"],
@@ -368,7 +376,7 @@ def _complete(conn: Any, key: bytes, row: dict[str, Any], spec: DeviceSpec, brow
     actor = activity.Actor("resident", device_id)
     for card in cards:
         activity.record(conn, action="pair.completed", actor=actor, card_id=card["id"], unit_id=card["unit_id"], building_id=card["building_id"],
-                        detail={"result": state, "device": device_id, "kind": rules})
+                        detail={"result": state, "device": device_id, "kind": rules, **({"via": "join_code"} if join else {})})
     out.update(device_id=device_id, state=state, kind=rules, credential=credential)
     return None
 

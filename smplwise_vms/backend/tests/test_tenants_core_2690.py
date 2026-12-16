@@ -410,7 +410,8 @@ def test_the_settings_defaults_are_the_change_request(w):
                 "inquiries.address": "committee_and_management", "inquiries.photo": True, "payments.enabled": True,
                 "payments.paid_mark": "report_then_approve", "payments.remind_before_days": 3, "payments.remind_on_day": True,
                 "payments.remind_weekly_after": True, "committee.phones": True, "committee.payments": "chair_treasurer",
-                "committee.file": "basic", "committee.messages": True, "structure.editors": "management", "privacy.phones_masked": "masked",
+                "committee.file": "basic", "committee.messages": True, "structure.merge_duplicates": True, "messages.preview_names": False,
+                "privacy.phones_masked": "masked",
                 "privacy.codes": "hidden_reveal", "privacy.consent_question": "after_first_sign_in", "retention.messages_months": 12,
                 "retention.inquiries_months": 24, "retention.payments_months": 24, "retention.activity_months": 24,
                 "retention.activity_sensitive_months": 36, "retention.former_resident_days": 30, "retention.link_sends_months": 12,
@@ -519,10 +520,10 @@ def test_the_registries_exist_and_are_empty(w):
     from smplwise.services.tenants import registry
 
     assert registry.FILE_PART_IDS == ("details", "inquiries", "access", "payments", "messages", "activity")
-    # RELEASE-2690-TRAIN: exactly the parts and the gate routers of the rows merged on this train, in the registry's order (rows FILE
-    # and PRIVACY add theirs when they merge)
-    assert [p.id for p in registry.file_parts()] == ["inquiries", "payments", "messages"]
-    assert [r.gate_module for r in registry.gate_routers()] == ["gate_messages", "gate_inquiries", "gate_payments", "gate_download"]
+    # RELEASE-2690-TRAIN: exactly the parts and the gate routers of the rows merged on this train, in the registry's order (row FILE
+    # adds details, access and activity; row PRIVACY adds no part - its copy is made without a file section - and adds its gate router)
+    assert [p.id for p in registry.file_parts()] == ["details", "inquiries", "access", "payments", "messages", "activity"]
+    assert [r.gate_module for r in registry.gate_routers()] == ["gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy"]
     assert set(registry.GATE_ROUTER_MODULES) == {"gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy"}
     with w["db"].connection(mode="read") as conn:
         assert registry.device_counts(conn, ["x"]) == {"x": 0}

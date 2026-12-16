@@ -92,6 +92,8 @@ async function serve(page: Page, gate: Gate): Promise<void> {
       const r = gate.rows.find((x) => x.id === rep[1]);
       if (!r) return json(route, 404, { code: 'not_found' });
       if (!gate.canReport) return json(route, 409, { code: 'report_off' });
+      // TENANTS-ANSWERS-B-2690 Q14: the gate refuses a card-like note (the real rule: services/tenants/payments.refused_text)
+      if (typeof body?.note === 'string' && /\d{4}[\s-]?\d{4}[\s-]?\d{4}/.test(body.note)) return json(route, 422, { code: 'validation', details: { fields: ['note'] } });
       r.state = gate.enough ? 'paid' : 'reported';
       r.can_report = false;
       r.notice = null;
@@ -167,6 +169,30 @@ test.describe('TENANTS-PAY-2690 the residents\' payments tab', () => {
     await page.locator('[data-charge="r-late"] [data-action="i-paid"]').click();
     await page.locator('[data-charge="r-late"] [data-action="i-paid-cancel"]').click();
     expect(gate.bodies.filter((b) => b.route === 'POST /charges/r-late/report')).toHaveLength(0);
+  });
+
+  test('"I paid" with a short note for the treasurer: a refused note keeps the box open; the note goes with the report (owner answer Q14)', async ({ page }) => {
+    const gate = newGate();
+    await open(page, gate);
+    await page.locator('nav [data-tab="payments"]').click();
+    const card = page.locator('[data-charge="r-mar"]');
+    await card.locator('[data-action="i-paid"]').click();
+    const note = card.locator('input[data-field="note"]');
+    await expect(note).toHaveAttribute('maxlength', '140');
+    await expect(card).toContainText('רק הגזבר והניהול רואים אותה');
+    await note.fill('4580 4580 4580 4580');
+    await card.locator('[data-action="i-paid-confirm"]').click();
+    await expect(page.locator('[data-pay-message="noteRefused"]')).toBeVisible();
+    await expect(note).toHaveValue('4580 4580 4580 4580'); // the box stays open with the text, to fix it
+    await note.fill('שילמתי בהעברה ביום ראשון');
+    await healthy(page);
+    await page.screenshot({ path: path.resolve(HERE, `../test-results/tenants-answers-b-2690/resident-note-${test.info().project.name}.png`) });
+    await card.locator('[data-action="i-paid-confirm"]').click();
+    await expect(page.locator('[data-pay-message="sentReported"]')).toBeVisible();
+    const sent = gate.bodies.filter((b) => b.route === 'POST /charges/r-mar/report');
+    expect(sent).toHaveLength(2);
+    expect(Object.keys(sent[1].body).sort()).toEqual(['client_request_id', 'note']);
+    expect(sent[1].body.note).toBe('שילמתי בהעברה ביום ראשון');
   });
 
   test('a treasurer-only building has no "I paid"; a building with payments off says so; no feature, no tab', async ({ page }) => {

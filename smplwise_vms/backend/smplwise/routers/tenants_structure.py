@@ -3,8 +3,8 @@ and "Import", 13 "Structure"; services/tenants/structure.py and services/tenants
 
 Every route answers the uniform 404 while the module is off (the router dependency of routers/tenants.py, before any permission check
 or body). A building, floor or unit the caller may not read (`tenants.view` on its building) answers 404, never 403. A write needs
-`tenants.structure` on the building (the management company and the system administrator; services/tenants/structure.py `may_edit`
-adds the chairperson when the setting allows it); a reader without it gets the audited 403. Moving cards (a removal with `move_to`,
+`tenants.structure` on the building (the management company and the system administrator only - owner answer Q23 of 16.12: the
+committee chairperson is no longer an editor); a reader without it gets the audited 403. Moving cards (a removal with `move_to`,
 a merge) also needs `tenants.manage`; an import needs `tenants.structure` when it creates floors or units and `tenants.manage` when it
 creates or updates cards. A write that removes a unit or adds a floor to the site tree calls the step-up gate (a no-op unless an
 administrator switched step-up on).
@@ -369,13 +369,16 @@ def merge_unit(request: Request, unit_id: str, body: MergeIn, principal: Princip
         require(conn, principal, MANAGE, ("building", u["building_id"]))
     _step_up_gate(request, conn, principal)
     try:
-        survivor, moved = structure.merge(conn, unit_id, body.revision, into=body.into, into_revision=body.into_revision, label=body.label,
-                                          actor=_actor(request, principal))
+        # TENANTS-ANSWERS-B-2690 Q25: a duplicate number merges into the target's card (the setting, on by default) - a card write, so
+        # the caller already passed `tenants.manage` above (the source unit holds cards)
+        survivor, moved, merged = structure.merge(conn, unit_id, body.revision, into=body.into, into_revision=body.into_revision,
+                                                  label=body.label, actor=_actor(request, principal),
+                                                  merge_duplicates=bool(v.setting("structure.merge_duplicates", u["building_id"])))
     except FieldInvalid as e:
         raise _invalid(e) from e
     except store.TenantsError as e:
         raise _refusal(e) from e
-    return {"unit": _unit_row(conn, survivor["id"]), "moved": moved, "structure": _editor(conn, v, b)}
+    return {"unit": _unit_row(conn, survivor["id"]), "moved": moved, "merged": merged, "structure": _editor(conn, v, b)}
 
 
 class CopyIn(BaseModel):

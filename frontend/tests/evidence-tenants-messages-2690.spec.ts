@@ -51,7 +51,8 @@ const PEOPLE: Record<string, { card: string; name: string; unit: string; reach: 
   u6: { card: 'c6', name: 'שירה לדוגמה', unit: '6', reach: 'none', reason: 'no_consent', role: 'tenant' },
   u7: { card: 'c7', name: 'עידו לדוגמה', unit: '7', reach: 'whatsapp', role: 'tenant' },
 };
-type Input = { building_id: string; audience: { rule: string; floors?: string[]; units?: string[] }; title: string; body: string; urgent: boolean; board: boolean; whatsapp: boolean; board_days?: number };
+type Input = { building_id: string; audience: { rule: string; floors?: string[]; units?: string[] }; title: string; body: string; urgent: boolean; board: boolean; whatsapp: boolean; board_days?: number;
+  site_boards?: boolean };
 
 function hash(s: string): string {
   let h = 0;
@@ -59,7 +60,7 @@ function hash(s: string): string {
   return `tok${(h >>> 0).toString(16)}`;
 }
 
-function previewOf(input: Input, extra = 0): TenantMessagePreview {
+function previewOf(input: Input, extra = 0, names = false): TenantMessagePreview {
   const floors = new Set(input.audience.floors ?? []);
   const units = new Set(input.audience.units ?? []);
   const all = !floors.size && !units.size;
@@ -77,8 +78,11 @@ function previewOf(input: Input, extra = 0): TenantMessagePreview {
   const key = JSON.stringify({ ...input, extra });
   return {
     building_id: 'b1', people: n, units: new Set(people.map((p) => p.unit)).size + extra, in_app: people.filter((p) => p.reach === 'app').length + extra,
-    by_whatsapp: wa.length, on_board: input.board ? 1 : 0, boards: input.board ? [{ id: 'bd1', name: 'לובי' }] : [],
-    not_reached: [...groups].map(([reason, ps]) => ({ reason, n: ps.length })), // counts only: the preview names nobody
+    by_whatsapp: wa.length, on_board: input.board ? (input.site_boards ? 2 : 1) : 0,
+    boards: input.board ? [{ id: 'bd1', name: 'לובי' }, ...(input.site_boards ? [{ id: 'gb1', name: 'כניסה למתחם' }] : [])] : [],
+    // counts only - unless the setting messages.preview_names is on (TENANTS-ANSWERS-B-2690 Q47): then each reason lists its people
+    not_reached: [...groups].map(([reason, ps]) => (names ? { reason, n: ps.length, people: ps.map((x) => ({ card_id: x.card, name: x.name, unit: x.unit })) } : { reason, n: ps.length })),
+    ...(names ? { names: true } : {}),
     whatsapp: { count: wa.length, mapped: true, minutes: wa.length ? 2 : 0, share_pct: 50, urgent: input.urgent, late: false },
     confirm_needed: n > 1, token: hash(key),
   };
@@ -101,7 +105,7 @@ const detailOf = (m: TenantMessageSent['message'], receipts: TenantMessageDetail
 
 type Call = { method: string; path: string; body: unknown };
 
-async function install(page: Page, o: { changeOnce?: boolean; small?: boolean; remindMiss?: boolean } = {}): Promise<Call[]> {
+async function install(page: Page, o: { changeOnce?: boolean; small?: boolean; remindMiss?: boolean; names?: boolean; site?: boolean } = {}): Promise<Call[]> {
   const calls: Call[] = [];
   let changed = !o.changeOnce;
   const receipts: TenantMessageDetail['receipts'] = o.small ? 'small' : 'names';
@@ -115,8 +119,9 @@ async function install(page: Page, o: { changeOnce?: boolean; small?: boolean; r
     const method = req.method();
     const body = (method === 'GET' ? null : (() => { try { return req.postDataJSON(); } catch { return null; } })()) as Record<string, unknown> | null;
     calls.push({ method, path: p, body });
-    if (p === 'tenants/messages/compose') return json(route, COMPOSE);
-    if (p === 'tenants/messages/preview') return json(route, previewOf(body as unknown as Input));
+    // Q21: the management of a site with several buildings is offered the boards of no building
+    if (p === 'tenants/messages/compose') return json(route, o.site ? { ...COMPOSE, site_boards: [{ id: 'gb1', name: 'כניסה למתחם' }] } : COMPOSE);
+    if (p === 'tenants/messages/preview') return json(route, previewOf(body as unknown as Input, 0, !!o.names));
     if (p === 'tenants/messages' && method === 'POST') {
       const { token, confirm, ...input } = body as Input & { token: string; confirm: boolean };
       const want = previewOf(input as Input, changed ? 0 : 1);
@@ -221,6 +226,46 @@ test.describe('Tenant Relations - messages to residents', () => {
     expect(sent.confirm).toBe(true);
     expect(sent.token).toBe(previewOf(last).token);
     await page.screenshot({ path: path.join(OUT, `sent-${test.info().project.name}.png`) });
+  });
+
+  // TENANTS-ANSWERS-B-2690 Q21 + Q47 (owner 16.12): the boards of the whole complex as a switch for the management, and the names of who
+  // will not get it while the setting is on - one line per reason, the first names and "and N more"; still no number. Nothing scrolls.
+  test('the complex boards switch and the names of who will not get it while the setting is on', async ({ page }) => {
+    const calls = await install(page, { names: true, site: true });
+    await page.goto(url('/tenants/messages'));
+    const screen = page.locator('sw-app tenants-index tenants-messages');
+    await expect(screen.locator('[data-tenants-who]')).toBeVisible();
+    await step(page, 'what');
+    await screen.locator('button[data-template="t1"]').click();
+    const row = screen.locator('[data-site-boards-row]');
+    await expect(row).toContainText('כל המתחם');
+    await row.locator('sw-toggle[data-site-boards]').click();
+    await expect.poll(() => (calls.filter((c) => c.path === 'tenants/messages/preview').at(-1)?.body as Input | undefined)?.site_boards).toBe(true);
+    await noScroll(page);
+    await page.screenshot({ path: path.join(OUT, `site-boards-${test.info().project.name}.png`) });
+    await step(page, 'preview');
+    const pv = screen.locator('[data-tenants-preview]');
+    await expect(pv.locator('[data-on-board="2"]')).toContainText('כניסה למתחם');
+    await expect(pv.locator('[data-not-reached-names]')).toBeVisible();
+    await expect(pv.locator('[data-miss-reason="no_phone"]')).toContainText('אורי לדוגמה, דירה 2');
+    await expect(pv.locator('[data-miss-reason="no_consent"]')).toContainText('שירה לדוגמה, דירה 6');
+    expect(await screen.evaluate((el) => (el.shadowRoot?.textContent ?? '').match(/05\d[-\s]?\d/g))).toBeNull(); // no phone number on the screen
+    await noScroll(page);
+    await page.screenshot({ path: path.join(OUT, `preview-names-${test.info().project.name}.png`) });
+  });
+
+  test('without the setting the preview stays counts only and no complex switch is offered', async ({ page }) => {
+    await install(page);
+    await page.goto(url('/tenants/messages'));
+    const screen = page.locator('sw-app tenants-index tenants-messages');
+    await step(page, 'what');
+    await screen.locator('button[data-template="t1"]').click();
+    await expect(screen.locator('[data-site-boards-row]')).toHaveCount(0);
+    await step(page, 'preview');
+    const pv = screen.locator('[data-tenants-preview]');
+    await expect(pv.locator('[data-not-reached]').first()).toBeVisible();
+    await expect(pv.locator('[data-not-reached-names]')).toHaveCount(0);
+    await expect(pv).not.toContainText('אורי לדוגמה');
   });
 
   test('a changed audience answers with the new preview and nothing is sent until the next press', async ({ page }) => {

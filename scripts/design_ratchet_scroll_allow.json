@@ -1241,6 +1241,13 @@
    "screen": "tenant relations - residents (tree, floor list, results, people, paired phones)"
   },
   {
+   "file": "tenants/tenants-file.ts",
+   "selector": ":host([data-long-lists='scroll']) .rows",
+   "kind": "long-lists-scroll",
+   "screen": "tenant relations - the resident's and the apartment's file (a part's rows)",
+   "reason": "RELEASE-2690-TRAIN (row TENANTS-FILE-2690): the installation's long lists set to scroll - the part's rows scroll inside its own panel; the default stays one measured server page, the screen never scrolls"
+  },
+  {
    "file": "tenants/tenants-payments.ts",
    "selector": ".chips",
    "kind": "picker",

@@ -47,6 +47,8 @@ export interface TenantMessageInput {
   whatsapp: boolean;
   publishing?: boolean;
   board_days?: number;
+  /** TENANTS-ANSWERS-B-2690 Q21: also on the boards of no building (offered to the management in compose `site_boards`) */
+  site_boards?: boolean;
 }
 
 const id = (v: string) => encodeURIComponent(v);

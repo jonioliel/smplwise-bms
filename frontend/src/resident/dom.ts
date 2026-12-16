@@ -74,6 +74,21 @@ export function icon(d: string, cls = 'ic'): SVGSVGElement {
   return svg;
 }
 
+/** TENANTS-ANSWERS-A-2690 (owner Q35): the one image the page loads - the developer's logo from the gate's own `logo/` route (base.ts
+ * `logoAddress`; the CSP's `img-src 'self'`). Any other address draws nothing. A logo that fails to load is removed. */
+const LOGO_ADDRESS_RE = /^\/[A-Za-z0-9][A-Za-z0-9_-]{0,31}\/logo\/[0-9a-f]{16}\.(png|svg)$/;
+
+export function logoImage(address: string, alt: string, cls = 'dev-logo'): HTMLImageElement | null {
+  if (!LOGO_ADDRESS_RE.test(address)) return null;
+  const img = document.createElement('img');
+  img.className = cls;
+  img.alt = alt;
+  img.decoding = 'async';
+  img.addEventListener('error', () => img.remove());
+  img.src = address;
+  return img;
+}
+
 /** A button that asks a second time before it acts (sign out, disconnect a phone). */
 export function twoStep(opts: { label: string; confirm: string; cancel: string; action: string; danger?: boolean; run: () => void }): HTMLElement {
   const box = h('div', { class: 'two-step' });

@@ -40,8 +40,8 @@ export const sendLink = (body: Record<string, unknown>) => post<TenantLinkSent>(
 const REASON_TEXT = (): Record<string, string> => ({
   no_phone: tr('אין מספר טלפון בכרטיס'),
   no_consent: tr('אין הסכמה לקבל הודעות בוואטסאפ'),
-  marketing_consent: tr('ההסכמה היא להודעות שיווק בלבד'),
-  sent_recently: tr('הקישור נשלח אליו ב־24 השעות האחרונות'),
+  marketing_consent: tr('באתר מסחרי או מעורב צריך הסכמה להודעות שיווק, ואין כזו'),
+  sent_recently: tr('הקישור כבר נשלח אליו היום כמספר ההזמנות שנקבע בהגדרות'),
   sent_enough: tr('הקישור נשלח אליו כבר שלוש פעמים. אפשר לשלוח שוב רק מהכרטיס שלו'),
 });
 const BLOCKER_TEXT = (): Record<string, string> => ({
@@ -257,7 +257,7 @@ abstract class InviteBase extends LitElement {
       <div class="groups" data-invite-preview>
         <div class="grp" data-group="gets"><h4>${tr('יקבלו את הקישור')}<span class="num">${read.gets}</span></h4>${this.names('gets', p.gets)}</div>
         <div class="grp" data-group="again"><h4>${tr('קיבלו ולא התקינו')}<span class="num">${read.again}</span></h4>
-          <span class="why">${tr('יקבלו אותו שוב')}</span>${this.names('again', p.again)}</div>
+          <span class="why" data-again-sends=${p.again_sends ? 'yes' : 'no'}>${p.again_sends ? tr('יקבלו אותו שוב') : tr('לא יקבלו אותו שוב: השליחה החוזרת כבויה בהגדרות')}</span>${this.names('again', p.again)}</div>
         <div class="grp" data-group="cannot"><h4>${tr('לא יכולים לקבל')}<span class="num">${read.cannot}</span></h4>
           ${read.reasons.map((r) => html`<span class="why" data-reason=${r.reason}>${REASON_TEXT()[r.reason] ?? r.reason} (${r.n})</span>`)}
           ${this.names('cannot', read.reasons.flatMap((r) => r.people))}</div>

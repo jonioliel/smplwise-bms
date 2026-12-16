@@ -41,6 +41,8 @@ HE: dict[str, str] = {
     "payments.c": "תשלומים",
     "board.r": "לוח הודעות",
     "board.c": "לוח הודעות",
+    "privacy.r": "פרטיות",  # TENANTS-PRIVACY-2690: the privacy tab (requests, erasure, retention)
+    "privacy.c": "פרטיות",
     # the words a screen swaps by the site kind
     "resident.r": "דייר",
     "resident.c": "עסק",
@@ -95,6 +97,8 @@ EN: dict[str, str] = {
     "payments.c": "Payments",
     "board.r": "Notice board",
     "board.c": "Notice board",
+    "privacy.r": "Privacy",
+    "privacy.c": "Privacy",
     "resident.r": "Resident",
     "resident.c": "Business",
     "unit.r": "Apartment",

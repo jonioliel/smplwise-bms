@@ -18,7 +18,7 @@ import type { TenantsStructure } from '../api/generated/wire-tenants';
 import type { TenantCharge, TenantChargeDetail, TenantChargeList, TenantChargeUnit } from '../api/generated/wire-tenants-payments';
 import * as api from './payments-api';
 import {
-  chargeBody, CURRENCIES, dayOf, emptyForm, instantOf, isoDay, KINDS, kpisOf, markBody, marksFor, MEANS, moneyText, pagesOf, periodText, REFERENCE_MAX, refusalOf, STATES,
+  chargeBody, CURRENCIES, dayOf, emptyForm, instantOf, isoDay, KINDS, kpisOf, markBody, marksFor, MEANS, moneyText, notesOf, pagesOf, periodText, REFERENCE_MAX, refusalOf, STATES,
   validateCharge, type ChargeField, type ChargeForm, type FormError, type MarkAction, type Means, type Refusal, type Shown,
 } from './payments-logic';
 import { kindText, meansText, recurrenceText, STATE_SWATCH, stateTag, stateText } from './payments-words';
@@ -96,6 +96,9 @@ export class TenantsPayments extends LitElement {
     .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sw-s-1h) var(--sw-s-3); font-size: var(--sw-fs-sm); margin: 0; flex: none; }
     .facts dt { color: var(--sw-text-2); }
     .facts dd { margin: 0; color: var(--sw-heading); min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Q14: the note on the report's line - its separator is drawn, so the element's text is the note alone */
+    .note-inline::before { content: ' · '; }
+    .note-inline[data-with-row] { display: none; }
     .act { display: flex; flex-direction: column; gap: var(--sw-s-2); flex: none; padding: var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); }
     .act .row { flex-wrap: wrap; }
     .act input { min-inline-size: 0; }
@@ -116,8 +119,14 @@ export class TenantsPayments extends LitElement {
       .mode-note[data-with-marks] { display: none; }
       .cols > .charges { display: none; }
       .charge-picker { display: block; flex: 1 1 calc(var(--sw-tree-w) * 1.2); min-inline-size: 0; max-inline-size: calc(var(--sw-tree-w) * 1.6); }
+      /* TENANTS-ANSWERS-B-2690 Q14: on a tablet the treasurer's decision fills the unit card - the resident's note joins the report's line
+         (undone below 900 px; RELEASE-2690-TRAIN: in the existing breakpoints, no new px value - the design-debt ratchet) */
+      .facts [data-note-row] { display: none; }
+      .note-inline[data-with-row] { display: inline; }
     }
     @media (max-width: 899px) {
+      .facts [data-note-row] { display: revert; }
+      .note-inline[data-with-row] { display: none; }
       .cols { grid-template-columns: minmax(0, 1fr); }
       .fgrid { grid-template-columns: minmax(0, 1fr); }
       .charge-picker { flex-basis: 100%; max-inline-size: none; order: 5; }
@@ -493,6 +502,11 @@ export class TenantsPayments extends LitElement {
     const manage = d.can_manage;
     const marks = manage ? marksFor(row.state) : [];
     const bad = (f: string) => this.markFields.includes(f);
+    // TENANTS-ANSWERS-B-2690 Q14: the residents' "I paid" notes - a row of their own while the treasurer decides (a reported row has the
+    // fewest facts); after the decision, and on a tablet where the decision fills the card, they join the report's line (one line, its
+    // title holds all), so the panel never grows past its height
+    const notes = notesOf(row);
+    const noteRow = notes.length > 0 && row.state === 'reported';
     return html`<section class="panel" data-step="unit" ?data-on=${this.step === 'unit'} data-payments-unit=${row.unit_id}>
       <h2><button type="button" class="pill mini" data-back aria-label=${tr('חזרה לרשימה')} @click=${() => { this.unitId = ''; this.resetMark(); }}><sw-icon name="list" size="15"></sw-icon></button>
         <span class="t">${tr('{unit} {label}', { unit: tr('יחידה'), label: row.unit_label })}</span><small>${row.floor_name}</small><span class="sp"></span>
@@ -500,7 +514,8 @@ export class TenantsPayments extends LitElement {
       <dl class="facts">
         <dt>${tr('סכום')}</dt><dd class="num">${this.money(c, c.amount_minor)}</dd>
         <dt>${tr('תאריך יעד')}</dt><dd>${dayOf(row.due_date)}</dd>
-        ${row.reported_at ? html`<dt>${tr('דיווח "שילמתי"')}</dt><dd>${instantOf(row.reported_at)}${row.reporters?.length ? ` · ${row.reporters.map((p) => p.name || tr('כרטיס שנמחק')).join(', ')}` : ''}</dd>` : nothing}
+        ${row.reported_at ? html`<dt>${tr('דיווח "שילמתי"')}</dt><dd title=${notes.join(' · ')}>${instantOf(row.reported_at)}${row.reporters?.length ? ` · ${row.reporters.map((p) => p.name || tr('כרטיס שנמחק')).join(', ')}` : ''}${notes.length ? html`<span class="note-inline" ?data-with-row=${noteRow} data-report-note>${notes.join(' · ')}</span>` : nothing}</dd>` : nothing}
+        ${noteRow ? html`<dt data-note-row>${tr('הערת הדייר')}</dt><dd data-note-row data-report-note title=${notes.join(' · ')}>${notes.join(' · ')}</dd>` : nothing}
         ${row.state === 'paid' ? html`<dt>${tr('אמצעי')}</dt><dd>${row.paid_via === 'report' ? tr('לפי דיווח הדייר') : meansText(row.means)}</dd>
           ${row.reference ? html`<dt>${tr('אסמכתה')}</dt><dd title=${row.reference}>${row.reference}</dd>` : nothing}` : nothing}
         ${row.decided_at ? html`<dt>${tr('עודכן')}</dt><dd>${instantOf(row.decided_at)}</dd>` : nothing}

@@ -8,7 +8,7 @@ import {
 import { TENANTS_TEXT_KEYS, tenantsKindOf, tenantsWord } from '../src/i18n/tenants';
 import { en as TENANTS_EN } from '../src/i18n/lang/en/i18n/tenants';
 import { en as SCREENS_EN } from '../src/i18n/lang/en/i18n/tenants-screens';
-import { FLOORS_PER_PAGE, SETTING_GROUPS, floorsPage, groupOf, intValid } from '../src/tenants/logic';
+import { FLOORS_PER_PAGE, NAMES_PER_REASON, SETTING_GROUPS, floorsPage, groupOf, intValid, namesOf } from '../src/tenants/logic';
 import type { TenantFloor } from '../src/api/tenants';
 
 // TENANTS-CORE-2690: the category shell of Tenant Relations - the rail entry that replaces the notice board's while the module is on
@@ -66,12 +66,12 @@ test('module on: a notice-board-only user sees the board alone; nothing offered 
 });
 
 test('the tabs: change-request order, only sections with a screen, the board last; the permissions of each', () => {
-  expect(TENANTS_SECTIONS.map((s) => s.id)).toEqual(['messages', 'residents', 'structure', 'inquiries', 'payments', 'board']); // + STRUCT
+  expect(TENANTS_SECTIONS.map((s) => s.id)).toEqual(['messages', 'residents', 'structure', 'inquiries', 'payments', 'privacy', 'board']); // + STRUCT, + PRIVACY
   // RELEASE-2690-TRAIN: the screens of every row on the train (STRUCT, RESIDENTS, MSG, INBOX, PAY); the tabs keep the change request's order
-  expect(Object.keys(TENANTS_SCREENS)).toEqual(['residents', 'structure', 'messages', 'inquiries', 'payments']);
-  expect(TENANTS_TABS.map((t) => t.id)).toEqual(['messages', 'residents', 'structure', 'inquiries', 'payments', 'board']);
+  expect(Object.keys(TENANTS_SCREENS)).toEqual(['residents', 'structure', 'messages', 'inquiries', 'payments', 'privacy']); // TENANTS-PRIVACY-2690: + privacy
+  expect(TENANTS_TABS.map((t) => t.id)).toEqual(['messages', 'residents', 'structure', 'inquiries', 'payments', 'privacy', 'board']);
   expect(TENANTS_TABS.map((t) => t.href)).toEqual(['#/tenants/messages', '#/tenants/residents', '#/tenants/structure', '#/tenants/inquiries',
-    '#/tenants/payments', TENANTS_BOARD_HREF]);
+    '#/tenants/payments', '#/tenants/privacy', TENANTS_BOARD_HREF]);
   expect(TENANTS_BOARD_HREF).toBe('#/tenants/board'); // TENANTS-BOARD-2690: NOTICES_HREF redirects to it while the module is on
   expect(NOTICES_HREF).toBe('#/devices/notices');
   expect(TENANTS_TAB_PERMISSIONS).toEqual({
@@ -80,6 +80,7 @@ test('the tabs: change-request order, only sections with a screen, the board las
     '#/tenants/structure': ['tenants.structure', 'tenants.payments.manage'],
     '#/tenants/inquiries': ['tenants.inbox', 'tenants.inbox.committee'],
     '#/tenants/payments': ['tenants.payments.view', 'tenants.payments.manage', 'tenants.committee'],
+    '#/tenants/privacy': ['tenants.manage'], // TENANTS-PRIVACY-2690: the management of the building
   });
   for (const [href, need] of Object.entries(TENANTS_TAB_PERMISSIONS)) expect(TAB_PERMISSIONS[href]).toEqual(need);
   expect(TAB_PERMISSIONS[TENANTS_BOARD_HREF]).toBeUndefined(); // the board as today: every signed-in user
@@ -165,9 +166,13 @@ test('the building picture pages its floors from the roof down', () => {
 });
 
 test('the settings page: every key in a group, numbers checked against the range (0 where it means off)', () => {
-  expect(SETTING_GROUPS).toEqual(['general', 'pairing', 'messages', 'payments', 'committee', 'privacy', 'app']);
+  expect(SETTING_GROUPS).toEqual(['general', 'pairing', 'messages', 'payments', 'committee', 'privacy', 'app', 'page', 'gate']);
+  expect(groupOf('gate.request_ms')).toBe('gate'); // TENANTS-ANSWERS-A-2690
+  expect(groupOf('page.name')).toBe('page');
+  expect(groupOf('invite.resend')).toBe('page');
   expect(groupOf('site.kind')).toBe('general');
-  expect(groupOf('structure.editors')).toBe('general');
+  expect(groupOf('structure.merge_duplicates')).toBe('general');
+  expect(groupOf('messages.preview_names')).toBe('messages'); // TENANTS-ANSWERS-B-2690 Q47
   expect(groupOf('inquiries.photo')).toBe('messages');
   expect(groupOf('retention.floor_days')).toBe('privacy');
   expect(groupOf('phase1b.door')).toBe('app');
@@ -178,4 +183,17 @@ test('the settings page: every key in a group, numbers checked against the range
   expect(intValid({ min: 30, max: 730, zero_ok: true }, '29')).toBe(false);
   expect(intValid({ min: 1, max: 20, zero_ok: false }, '2.5')).toBe(false);
   expect(intValid({ min: 1, max: 20, zero_ok: false }, '')).toBe(false);
+});
+
+// TENANTS-ANSWERS-B-2690 Q47: the names of who will not get the message, in the pre-send screen (only while the setting is on)
+test('the pre-send names: the first few of each reason and "and N more"; a group without people is counts only', () => {
+  const people = ['א', 'ב', 'ג', 'ד', 'ה'].map((n, i) => ({ name: `דייר ${n}`, unit: String(i + 1) }));
+  const out = namesOf([{ reason: 'no_phone', n: 5, people }, { reason: 'no_consent', n: 2 }, { reason: 'whatsapp_off', n: 0, people: [] },
+    { reason: 'marketing_consent', n: 2, people: [{ name: '', unit: '9' }, { name: 'דייר ו', unit: '8' }] }]);
+  expect(NAMES_PER_REASON).toBe(3);
+  expect(out).toEqual([
+    { reason: 'no_phone', n: 5, names: people.slice(0, 3), more: 2 },
+    { reason: 'no_consent', n: 2, names: [], more: 2 },
+    { reason: 'marketing_consent', n: 2, names: [{ name: 'דייר ו', unit: '8' }], more: 1 }, // a purged card's empty name is counted, not shown
+  ]);
 });

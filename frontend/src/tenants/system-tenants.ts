@@ -184,10 +184,11 @@ export class SystemTenants extends LitElement {
 
   private hint(spec: TenantsSettingSpec, editable: boolean, overridden: boolean): string {
     const parts: string[] = [];
+    if (tsHas(`x.${spec.key}`)) parts.push(tsAny(`x.${spec.key}`)); // a plain explanation (TENANTS-ANSWERS-A-2690: e.g. what a timeout is)
     if (tsHas(`h.${spec.key}`) && spec.type !== 'int') parts.push(tsAny(`h.${spec.key}`));
     if (spec.type === 'int') {
       if (spec.min != null && spec.max != null && spec.max <= RANGE_SHOWN_MAX) parts.push(ts('range', { min: spec.min, max: spec.max }));
-      if (spec.zero_ok) parts.push(spec.key.includes('idle') ? ts('zeroNever') : ts('zeroNone'));
+      if (spec.zero_ok) parts.push(tsHas(`z.${spec.key}`) ? tsAny(`z.${spec.key}`) : spec.key.includes('idle') ? ts('zeroNever') : ts('zeroNone'));
     }
     if (spec.key.startsWith('phase1b.')) parts.push(ts('phase1b'));
     if (!editable) parts.push(spec.who === 'sys' ? ts('sysOnly') : ts('readOnly'));

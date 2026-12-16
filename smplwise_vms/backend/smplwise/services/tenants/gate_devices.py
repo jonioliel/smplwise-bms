@@ -122,10 +122,14 @@ def device_limit(conn: sqlite3.Connection, cards: list[dict[str, Any]], doc: dic
     return limit, str(sd.effective(conn, "pairing.at_limit", None, doc=doc))
 
 
-def waiting_cap(limit: int) -> int:
+def waiting_cap(limit: int, least: int = WAITING_MIN) -> int | None:
     """Approval mode: how many phones of one number may wait for the management at once. A pairing never releases a waiting phone
-    (delta review N5), so this bound keeps the rows few; past it a new pairing is refused (`device_limit`)."""
-    return max(int(limit), WAITING_MIN)
+    (delta review N5), so this bound keeps the rows few; past it a new pairing is refused (`device_limit`). TENANTS-ANSWERS-A-2690
+    (owner Q56): `least` is the setting `pairing.pending_max` - the device limit, but at least that many (default 3); 0 = no limit
+    (None; every waiting phone still needed a code sent to the number, so the code caps bound them)."""
+    if int(least) == 0:
+        return None
+    return max(int(limit), int(least))
 
 
 def approve(conn: sqlite3.Connection, device: dict[str, Any], actor: activity.Actor) -> bool:
@@ -217,7 +221,9 @@ def retention(conn: sqlite3.Connection, now: float | None = None) -> dict[str, i
     attempts = conn.execute("DELETE FROM tenant_pair_attempts WHERE created_at < ?", (iso(now - ATTEMPT_KEEP_S),)).rowcount
     devices = conn.execute("DELETE FROM tenant_devices WHERE state NOT IN (?, ?) AND ended_at < ?", (*LIVE_STATES, iso(now - DEVICE_KEEP_S))).rowcount
     requests = conn.execute("DELETE FROM tenant_gate_requests WHERE created_at < ?", (iso(now - 86400),)).rowcount
-    return {"attempts": attempts, "devices": devices, "requests": requests}
+    # TENANTS-ANSWERS-A-2690 Q58: the administrator's join codes, a day after they ended
+    join_codes = conn.execute("DELETE FROM tenant_join_codes WHERE expires_at < ?", (iso(now - 86400),)).rowcount
+    return {"attempts": attempts, "devices": devices, "requests": requests, "join_codes": join_codes}
 
 
 # ---------------------------------------------------------------- caps and pause of a number
