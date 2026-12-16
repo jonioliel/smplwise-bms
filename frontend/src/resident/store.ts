@@ -53,11 +53,17 @@ function faceOf(v: unknown): BuildingFace | null {
 }
 
 type Card = Me['cards'][number];
+type Role = Card['role'];
+const ROLES: readonly Role[] = ['tenant', 'owner', 'business', 'committee', 'committee_chair', 'committee_treasurer', 'other'];
+/** RELEASE-2690-TRAIN: the saved values narrowed to the gate's own (Me follows the gate's generated answer): a role the page does not know
+ * reads as "other", a card's language as Hebrew unless it is English. */
+const roleOf = (v: unknown): Role => (ROLES as readonly unknown[]).includes(v) ? (v as Role) : 'other';
+const langOf = (v: unknown): Card['lang'] => (v === 'en' ? 'en' : 'he');
 
 function cardOf(v: unknown): Card | null {
   if (!isObj(v)) return null;
   const id = str(v.id, 64);
-  return id ? { id, name: str(v.name) ?? '', role: str(v.role, 40) ?? '', building: str(v.building) ?? '', unit: str(v.unit, 80) ?? '', lang: str(v.lang, 5) ?? '' } : null;
+  return id ? { id, name: str(v.name) ?? '', role: roleOf(v.role), building: str(v.building) ?? '', unit: str(v.unit, 80) ?? '', lang: langOf(v.lang) } : null;
 }
 
 /** The person as saved, rebuilt field by field: a damaged or foreign record reads as nothing (never a page that throws). */
@@ -67,12 +73,13 @@ function meOf(v: unknown): Me | null {
   if (cards.some((c) => c === null)) return null;
   const d = v.device;
   const id = str(d.id, 64);
-  if (!id) return null;
+  const kind = d.kind === 'android' || d.kind === 'browser' ? d.kind : null;  // a device of another kind: a foreign record
+  if (!id || !kind) return null;
   const answer = v.consent.answer === 'yes' || v.consent.answer === 'no' ? v.consent.answer : null;
   const count = typeof v.new_devices === 'number' && Number.isFinite(v.new_devices) && v.new_devices > 0 ? Math.floor(v.new_devices) : 0;
   const features = Array.isArray(v.features) ? v.features.filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(0, 50) : [];
   return {
-    device: { id, kind: str(d.kind, 20) ?? '', label: str(d.label, 80) ?? '', paired_at: str(d.paired_at, 40) ?? '' },
+    device: { id, kind, label: str(d.label, 80) ?? '', paired_at: str(d.paired_at, 40) ?? '' },
     cards: cards as Card[],
     consent: { asked: v.consent.asked === true, answer },
     ...(typeof v.consent_editable === 'boolean' ? { consent_editable: v.consent_editable } : {}),

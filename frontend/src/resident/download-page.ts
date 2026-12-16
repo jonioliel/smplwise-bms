@@ -13,6 +13,8 @@
  *  - anything else (a computer): open the link on the phone, or continue in this browser.
  * No resident name, apartment or number is ever on this page; a link alone opens nothing (CR 10.3).
  */
+import { publicFetch, type PublicFetch } from './api';
+import { registerEntryPage } from './registry';
 
 export type Lang = 'he' | 'en';
 export type Platform = 'android' | 'ios' | 'other';
@@ -33,66 +35,43 @@ export interface Offer {
   file: string;
 }
 
+/** The page's words, each key with its Hebrew and English side by side (RELEASE-2690-TRAIN: the page's pair rule, unit-resident-2690). */
 const TEXT = {
-  he: {
-    title: 'אפליקציית הדיירים',
-    loading: 'טוען…',
-    bad_link: 'הקישור לא שלם. בקשו מההנהלה קישור חדש.',
-    dead_link: 'הקישור הזה כבר לא בתוקף. בקשו מההנהלה את הקישור החדש של הבניין.',
-    failed: 'הדף לא נטען. בדקו את החיבור ונסו שוב.',
-    retry: 'לנסות שוב',
-    download: 'הורדת האפליקציה',
-    version: 'גרסה {v} · {size}',
-    fingerprint: 'טביעת אצבע (SHA-256) לבדיקה:',
-    steps_title: 'התקנה בפעם הראשונה',
-    step1: 'לוחצים "הורדת האפליקציה". הדפדפן עשוי להזהיר שקובץ מסוג זה עלול להזיק - בוחרים "הורדה בכל זאת".',
-    step2: 'פותחים את הקובץ שירד. בפעם הראשונה הטלפון מבקש לאשר התקנה מהדפדפן: נכנסים להגדרות, מפעילים "אישור ממקור זה" וחוזרים. זה נעשה פעם אחת בלבד.',
-    step3: 'לוחצים "התקנה". אם Google Play Protect מציע לסרוק את האפליקציה, אפשר לאשר את הסריקה ואז להתקין. בסוף חוזרים לכאן ולוחצים "פתיחת האפליקציה".',
-    honest: 'הטלפון מזהיר כי האפליקציה מותקנת מהאתר של הבניין ולא מחנות Google Play. זה צפוי. הקישור מגיע רק מההנהלה: בהודעת וואטסאפ מהמספר של הבניין, או בדף מודפס שכתובת האתר כתובה בו מתחת לקוד. בדקו שהכתובת בדפדפן היא {site}. קישור שהגיע ממקום אחר, אל תתקינו.',
-    open_app: 'פתיחת האפליקציה',
-    in_browser: 'להמשיך בדפדפן במקום זאת',
-    no_app: 'האפליקציה עוד לא זמינה להורדה באתר הזה. אפשר להשתמש באותו שירות בדפדפן.',
-    slow_down: 'נסו שוב בעוד רגע.',
-    continue: 'המשך לדף הבניין',
-    ios_hint: 'באייפון הדף נפתח בדפדפן. כדי לחזור אליו בלחיצה, אפשר להוסיף אותו למסך הבית: לחצן השיתוף ואז "הוספה למסך הבית".',
-    other_hint: 'פתחו את הקישור הזה בטלפון: באנדרואיד מתקינים את האפליקציה, באייפון הדף נפתח בדפדפן.',
-    sign_in: 'בכניסה מקלידים את מספר הטלפון ומקבלים קוד חד־פעמי בוואטסאפ. אף אחד לא יבקש מכם את הקוד.',
-  },
-  en: {
-    title: "The residents' app",
-    loading: 'Loading…',
-    bad_link: 'The link is incomplete. Ask the management for a new link.',
-    dead_link: "This link is no longer valid. Ask the management for the building's new link.",
-    failed: 'The page did not load. Check the connection and try again.',
-    retry: 'Try again',
-    download: 'Download the app',
-    version: 'Version {v} · {size}',
-    fingerprint: 'Fingerprint (SHA-256) for checking:',
-    steps_title: 'Installing the first time',
-    step1: 'Press "Download the app". The browser may warn that this type of file can harm your device - choose "Download anyway".',
-    step2: 'Open the downloaded file. The first time, the phone asks to allow installing from the browser: open the settings, turn on "Allow from this source" and come back. This is done only once.',
-    step3: 'Press "Install". If Google Play Protect offers to scan the app, you may allow the scan and then install. Then come back here and press "Open the app".',
-    honest: "The phone warns because the app is installed from the building's site and not from the Google Play store. This is expected. The link comes only from the management: in a WhatsApp message from the building's number, or on a printed sheet with the site's address under the code. Check that the address in the browser is {site}. Do not install from a link that came from anywhere else.",
-    open_app: 'Open the app',
-    in_browser: 'Continue in the browser instead',
-    no_app: 'The app is not available for download on this site yet. The same service works in the browser.',
-    slow_down: 'Try again in a moment.',
-    continue: "Continue to the building's page",
-    ios_hint: 'On an iPhone the page opens in the browser. To come back with one tap, add it to the home screen: the share button, then "Add to Home Screen".',
-    other_hint: 'Open this link on your phone: on Android you install the app, on an iPhone the page opens in the browser.',
-    sign_in: 'To sign in you type your phone number and get a one-time code on WhatsApp. Nobody will ever ask you for it.',
-  },
+  title: { he: 'אפליקציית הדיירים', en: "The residents' app" },
+  loading: { he: 'טוען…', en: 'Loading…' },
+  bad_link: { he: 'הקישור לא שלם. בקשו מההנהלה קישור חדש.', en: 'The link is incomplete. Ask the management for a new link.' },
+  dead_link: { he: 'הקישור הזה כבר לא בתוקף. בקשו מההנהלה את הקישור החדש של הבניין.', en: "This link is no longer valid. Ask the management for the building's new link." },
+  failed: { he: 'הדף לא נטען. בדקו את החיבור ונסו שוב.', en: 'The page did not load. Check the connection and try again.' },
+  retry: { he: 'לנסות שוב', en: 'Try again' },
+  download: { he: 'הורדת האפליקציה', en: 'Download the app' },
+  version: { he: 'גרסה {v} · {size}', en: 'Version {v} · {size}' },
+  fingerprint: { he: 'טביעת אצבע (SHA-256) לבדיקה:', en: 'Fingerprint (SHA-256) for checking:' },
+  steps_title: { he: 'התקנה בפעם הראשונה', en: 'Installing the first time' },
+  step1: { he: 'לוחצים "הורדת האפליקציה". הדפדפן עשוי להזהיר שקובץ מסוג זה עלול להזיק - בוחרים "הורדה בכל זאת".', en: 'Press "Download the app". The browser may warn that this type of file can harm your device - choose "Download anyway".' },
+  step2: { he: 'פותחים את הקובץ שירד. בפעם הראשונה הטלפון מבקש לאשר התקנה מהדפדפן: נכנסים להגדרות, מפעילים "אישור ממקור זה" וחוזרים. זה נעשה פעם אחת בלבד.', en: 'Open the downloaded file. The first time, the phone asks to allow installing from the browser: open the settings, turn on "Allow from this source" and come back. This is done only once.' },
+  step3: { he: 'לוחצים "התקנה". אם Google Play Protect מציע לסרוק את האפליקציה, אפשר לאשר את הסריקה ואז להתקין. בסוף חוזרים לכאן ולוחצים "פתיחת האפליקציה".', en: 'Press "Install". If Google Play Protect offers to scan the app, you may allow the scan and then install. Then come back here and press "Open the app".' },
+  honest: { he: 'הטלפון מזהיר כי האפליקציה מותקנת מהאתר של הבניין ולא מחנות Google Play. זה צפוי. הקישור מגיע רק מההנהלה: בהודעת וואטסאפ מהמספר של הבניין, או בדף מודפס שכתובת האתר כתובה בו מתחת לקוד. בדקו שהכתובת בדפדפן היא {site}. קישור שהגיע ממקום אחר, אל תתקינו.', en: "The phone warns because the app is installed from the building's site and not from the Google Play store. This is expected. The link comes only from the management: in a WhatsApp message from the building's number, or on a printed sheet with the site's address under the code. Check that the address in the browser is {site}. Do not install from a link that came from anywhere else." },
+  open_app: { he: 'פתיחת האפליקציה', en: 'Open the app' },
+  in_browser: { he: 'להמשיך בדפדפן במקום זאת', en: 'Continue in the browser instead' },
+  no_app: { he: 'האפליקציה עוד לא זמינה להורדה באתר הזה. אפשר להשתמש באותו שירות בדפדפן.', en: 'The app is not available for download on this site yet. The same service works in the browser.' },
+  slow_down: { he: 'נסו שוב בעוד רגע.', en: 'Try again in a moment.' },
+  continue: { he: 'המשך לדף הבניין', en: "Continue to the building's page" },
+  ios_hint: { he: 'באייפון הדף נפתח בדפדפן. כדי לחזור אליו בלחיצה, אפשר להוסיף אותו למסך הבית: לחצן השיתוף ואז "הוספה למסך הבית".', en: 'On an iPhone the page opens in the browser. To come back with one tap, add it to the home screen: the share button, then "Add to Home Screen".' },
+  other_hint: { he: 'פתחו את הקישור הזה בטלפון: באנדרואיד מתקינים את האפליקציה, באייפון הדף נפתח בדפדפן.', en: 'Open this link on your phone: on Android you install the app, on an iPhone the page opens in the browser.' },
+  mb: { he: 'מ״ב', en: 'MB' },
+  sign_in: { he: 'בכניסה מקלידים את מספר הטלפון ומקבלים קוד חד־פעמי בוואטסאפ. אף אחד לא יבקש מכם את הקוד.', en: 'To sign in you type your phone number and get a one-time code on WhatsApp. Nobody will ever ask you for it.' },
 } as const;
 
-type TextKey = keyof (typeof TEXT)['he'];
-export const TEXT_KEYS = Object.keys(TEXT.he) as TextKey[];
+type TextKey = keyof typeof TEXT;
+export const TEXT_KEYS = Object.keys(TEXT) as TextKey[];
 
 export function text(lang: Lang, key: TextKey, vars: Record<string, string | number> = {}): string {
-  return (TEXT[lang] ?? TEXT.he)[key].replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+  const pair: { he: string; en: string } = TEXT[key];
+  return (lang === 'en' ? pair.en : pair.he).replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
 export function textTable(lang: Lang): Record<TextKey, string> {
-  return { ...TEXT[lang] };
+  return Object.fromEntries(TEXT_KEYS.map((k) => [k, lang === 'en' ? TEXT[k].en : TEXT[k].he])) as Record<TextKey, string>;
 }
 
 /** The phone, from what the browser says about itself. An iPad that says "Macintosh" is told apart by its touch points. */
@@ -152,7 +131,7 @@ export function offerOf(body: unknown, base: string): Offer | null {
 
 export function sizeText(bytes: number, lang: Lang): string {
   const mb = bytes / (1024 * 1024);
-  return lang === 'he' ? `${mb.toFixed(1)} מ״ב` : `${mb.toFixed(1)} MB`;
+  return `${mb.toFixed(1)} ${text(lang, 'mb')}`;
 }
 
 // ---------------------------------------------------------------- the page
@@ -160,7 +139,8 @@ export function sizeText(bytes: number, lang: Lang): string {
 interface DownloadEnv {
   location: { origin: string; pathname: string; hash: string };
   navigator: { userAgent: string; maxTouchPoints?: number; language?: string };
-  fetch: (input: string, init?: { method?: 'GET' | 'HEAD'; headers?: Record<string, string>; credentials?: 'omit' }) => Promise<{ status: number; json(): Promise<unknown> }>;
+  /** every request of the page: api.ts's public door (no cookie of the site goes with it) */
+  request: PublicFetch;
   /** where the page sets its language and direction (the document element) */
   root?: HTMLElement;
   /** the clock (tests) */
@@ -180,9 +160,9 @@ export function offerStale(offeredAt: number, now: number): boolean {
  * gate with HEAD, which counts nothing there (no download slot, no use of the address, no hour budget - a GET with a Range would be a
  * 206 that counts). "slow" for "slow down" (429) or "busy" (503): the page says so instead of the browser's "download failed". Any
  * other answer, or none, follows the address as before (the browser shows what the download itself answers). */
-export async function probeFile(fetchFn: DownloadEnv['fetch'], file: string): Promise<'go' | 'slow'> {
+export async function probeFile(request: PublicFetch, file: string): Promise<'go' | 'slow'> {
   try {
-    const r = await fetchFn(file, { method: 'HEAD', credentials: 'omit' });
+    const r = await request(file, { method: 'HEAD' });
     return r.status === 429 || r.status === 503 ? 'slow' : 'go';
   } catch {
     return 'go';
@@ -263,7 +243,7 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, attrs:
   return e;
 }
 
-/** Draw the download page into `root` (row PAGE's frame calls it on `/d`). Resolves when the page is drawn. */
+/** Draw the download page into `host` (the page's entry page of `/d`, registered below). Resolves when the page is drawn. */
 export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Promise<void> {
   const doc = host.ownerDocument;
   adoptStyles(doc);
@@ -290,7 +270,7 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
   type Face = { building?: string; organization?: string; lang?: string };
   let face: Face | null = null;
   try {
-    const r = await env.fetch(`${base}/api/building`, { headers, credentials: 'omit' });
+    const r = await env.request(`${base}/api/building`, { headers });
     if (r.status === 404) {
       page.replaceChildren(el(doc, 'h1', {}, text(lang, 'title')), say('dead_link', 'err'));
       return;
@@ -318,7 +298,7 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
   let offer: Offer | null = null;
   let slow = false;
   try {
-    const r = await env.fetch(`${base}/api/app/release`, { headers, credentials: 'omit' });
+    const r = await env.request(`${base}/api/app/release`, { headers });
     // RELEASE-2690-TRAIN (approved): "slow down" (429) or "busy" (503) is a wait, not a missing app - the page says so and offers a retry
     slow = r.status === 429 || r.status === 503;
     offer = r.status === 200 ? offerOf(await r.json(), base) : null;
@@ -347,7 +327,7 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
       return;
     }
     e.preventDefault();
-    void probeFile(env.fetch, anchor.getAttribute('href') ?? '').then((answer) => {
+    void probeFile(env.request, anchor.getAttribute('href') ?? '').then((answer) => {
       wait.hidden = answer !== 'slow';
       if (answer === 'slow') return;
       follow = true;
@@ -355,7 +335,7 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
     });
   });
   keepOfferFresh(doc, page, anchor, async () => {
-    const r = await env.fetch(`${base}/api/app/release`, { headers, credentials: 'omit' });
+    const r = await env.request(`${base}/api/app/release`, { headers });
     return r.status === 200 ? offerOf(await r.json(), base) : null;
   }, env.now ?? Date.now);
   page.replaceChildren(
@@ -373,3 +353,14 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
     browserKey('in_browser'),
   );
 }
+
+// RELEASE-2690-TRAIN: the page's entry page of `/<prefix>/d` (row PAGE's registry; each row had left the mount to the other). The page
+// keeps its own language choice and its own "continue" addresses; every request goes through api.ts's public door.
+registerEntryPage({
+  route: 'd',
+  render: () => {
+    const host = document.createElement('div');
+    void mountDownloadPage(host, { location: window.location, navigator: window.navigator, request: publicFetch(window.fetch.bind(window)), root: document.documentElement });
+    return host;
+  },
+});

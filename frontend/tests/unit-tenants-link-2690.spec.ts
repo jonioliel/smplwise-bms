@@ -4,12 +4,17 @@ import {
   chooseLang, detectPlatform, gateBase, handoffUrl, linkFromHash, offerOf, offerStale, OFFER_REFRESH_MS, probeFile, residentsPageUrl, siteHost, text, textTable,
   TEXT_KEYS, APP_PACKAGE,
 } from '../src/resident/download-page';
+import { publicFetch } from '../src/resident/api';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // TENANTS-LINK-2690: the pure rules of the app-link screens (src/tenants/invite-logic.ts) and of the residents' download page
 // (src/resident/download-page.ts).
 //   npx playwright test -c playwright.unit.config.ts tests/unit-tenants-link-2690.spec.ts
 // Invented sample data only (the link values are made up; no real site).
 
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LINK = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
 const SHA = 'a'.repeat(64);
 
@@ -147,11 +152,12 @@ test('review L5: the page asks for a fresh file address before the old one ends 
 
 test('RELEASE-2690-TRAIN: the press asks the file address with HEAD first; only "slow down" or "busy" holds the download', async () => {
   const asked: { url: string; method?: string; credentials?: string }[] = [];
-  const answer = (status: number | Error) => async (url: string, init?: { method?: 'GET' | 'HEAD'; credentials?: 'omit' }) => {
-    asked.push({ url, method: init?.method, credentials: init?.credentials });
+  // RELEASE-2690-TRAIN: the page asks through api.ts's public door; the browser's function below is what the door calls
+  const answer = (status: number | Error) => publicFetch(async (url, init) => {
+    asked.push({ url, method: init.method, credentials: init.credentials });
     if (status instanceof Error) throw status;
     return { status, json: async () => ({}) };
-  };
+  });
   const file = '/home/app/file/Tk_abc-123';
   expect(await probeFile(answer(429), file)).toBe('slow');
   expect(await probeFile(answer(503), file)).toBe('slow');
@@ -159,6 +165,23 @@ test('RELEASE-2690-TRAIN: the press asks the file address with HEAD first; only 
   expect(await probeFile(answer(404), file)).toBe('go'); // the download itself answers (a fresh offer follows the press)
   expect(await probeFile(answer(new Error('offline')), file)).toBe('go');
   expect(asked.every((x) => x.url === file && x.method === 'HEAD' && x.credentials === 'omit')).toBe(true);
+});
+
+test('RELEASE-2690-TRAIN: every request of the download page goes through the public door, which never sends a cookie of the site', async () => {
+  const seen: { url: string; init: Record<string, unknown> }[] = [];
+  const door = publicFetch(async (url, init) => { seen.push({ url, init: { ...init } }); return { status: 200, json: async () => ({}) }; });
+  await door('/home/api/building', { headers: { 'x-gate-building': LINK } });
+  await door('/home/app/file/Tk_abc-123', { method: 'HEAD' });
+  expect(seen).toEqual([
+    { url: '/home/api/building', init: { method: 'GET', headers: { 'x-gate-building': LINK }, credentials: 'omit' } },
+    { url: '/home/app/file/Tk_abc-123', init: { method: 'HEAD', headers: undefined, credentials: 'omit' } },
+  ]);
+  // the page itself names no credentials option and calls nothing but its door; its entry page hands it the door over the browser's fetch
+  const src = readFileSync(path.join(HERE, '..', 'src', 'resident', 'download-page.ts'), 'utf8');
+  expect(src).not.toMatch(/credentials/);
+  expect(src).not.toMatch(/\bfetch\(/);
+  expect(src).toContain('request: publicFetch(window.fetch.bind(window))');
+  expect(src.match(/env\.request\(/g)?.length).toBe(3);
 });
 
 test('review L7: the printed sheet names the site under the code; the page asks to compare the address', () => {

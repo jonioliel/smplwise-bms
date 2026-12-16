@@ -12,6 +12,7 @@
  *  - one session exchange at a time: the gate rotates the device credential on every exchange, so parallel callers share one.
  * Answers are `{"code": ...}`; the page words them (text.ts).
  */
+import type { ResidentMe } from '../api/generated/wire-tenants-resident';
 import { apiBase } from './base';
 import { bridgeAnswer, type AppBridge } from './bridge';
 
@@ -29,16 +30,10 @@ export interface BuildingFace { building: string; organization: string; kind: st
 interface PairStart { attempt: string; expires_in: number; resend_in: number }
 interface PairVerify { device_id: string; state: string; kind: string }
 interface SessionAnswer { session: string; expires_in: number }
-interface MeCard { id: string; name: string; role: string; building: string; unit: string; lang: string }
-export interface Me {
-  device: { id: string; kind: string; label: string; paired_at: string };
-  cards: MeCard[];
-  consent: { asked: boolean; answer: 'yes' | 'no' | null };
-  /** whether the resident may change the consent in the app (row GATE adds it; an older gate does not send it - see flow.consentMode) */
-  consent_editable?: boolean;
-  new_devices: number;
-  features: string[];
-}
+/** The gate's answer to `me`, as generated from its model (RELEASE-2690-TRAIN: a type import only - erased at build, so the page's bundle
+ * still holds src/resident files alone; tsc compares the page with the gate). `consent_editable` (whether the resident may change the
+ * consent in the app) stays optional here: an older gate does not send it - see flow.consentMode. */
+export type Me = Omit<ResidentMe, 'consent_editable'> & Partial<Pick<ResidentMe, 'consent_editable'>>;
 export interface Device { id: string; kind: string; label: string; state: string; paired_at: string; last_seen_at: string | null; this: boolean }
 
 /** A section's own path under the gate api: lower-case segments, no dots, no query, no leading slash. */
@@ -306,4 +301,21 @@ export class GateClient {
     if (!SECTION_PATH.test(path)) throw new Error('not a gate path');
     return this.write<T>(method, path, body);
   }
+}
+
+// ---------------------------------------------------------------- the public door (RELEASE-2690-TRAIN, the lead's decision)
+
+/** What a public request answers: its status and its body. */
+interface PublicAnswer {
+  status: number;
+  json(): Promise<unknown>;
+}
+/** A request of the page that goes without the device credential: GET (or the HEAD probe of a file address) and its headers only. */
+export type PublicFetch = (url: string, init?: { method?: 'GET' | 'HEAD'; headers?: Record<string, string> }) => Promise<PublicAnswer>;
+
+/** The page's one door for a request that must carry no cookie of this site - the download page's building, release offer and file
+ * probe (row LINK: a public page, opened before any pairing; a paired browser's device cookie never goes with them). It wraps the
+ * browser's own function (tests pass theirs) and always says `credentials: 'omit'`. */
+export function publicFetch(fetchFn: (url: string, init: { method: 'GET' | 'HEAD'; headers?: Record<string, string>; credentials: 'omit' }) => Promise<PublicAnswer>): PublicFetch {
+  return (url, init = {}) => fetchFn(url, { method: init.method ?? 'GET', headers: init.headers, credentials: 'omit' });
 }

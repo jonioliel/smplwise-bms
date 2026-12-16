@@ -5,3 +5,4 @@ import './section-messages'; // row MSG: the residents' messages feed, a home pa
 import './section-inquiries'; // row INBOX: residents' inquiries
 import './section-settings';
 import './section-payments';
+import './download-page'; // row LINK: the download page, the entry page of /<prefix>/d (RELEASE-2690-TRAIN)

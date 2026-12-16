@@ -135,7 +135,7 @@ test('the residents\' tab registers through the page\'s section registry (one im
   const s = reg.sections().find((x) => x.id === 'inquiries');
   expect(s?.feature).toBe('inquiries');
   expect(s?.label).toEqual(W.tab);
-  const me = (features: string[]) => ({ device: { id: 'd', kind: 'browser', label: '', paired_at: '' }, cards: [], consent: { asked: true, answer: null }, new_devices: 0, features });
+  const me = (features: string[]) => ({ device: { id: 'd', kind: 'browser' as const, label: '', paired_at: '' }, cards: [], consent: { asked: true, answer: null }, new_devices: 0, features });
   expect(reg.tabsFor(me(['inquiries'])).map((x) => x.id)).toContain('inquiries');
   expect(reg.tabsFor(me([])).map((x) => x.id)).not.toContain('inquiries');
   expect(readFileSync(path.join(SRC, 'resident', 'sections.ts'), 'utf8')).toContain("import './section-inquiries';");

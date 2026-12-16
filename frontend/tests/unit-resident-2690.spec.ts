@@ -605,6 +605,9 @@ test('the page registers its own two sections, home and settings, through the re
   // the page's own home cards are home parts too, before any content part (a feed of a later row starts at order 10)
   // RELEASE-2690-TRAIN: row MSG's messages feed is the first content part
   expect(reg.homeParts().map((p) => [p.id, p.order])).toEqual([['update', 1], ['new-device', 2], ['consent', 3], ['messages', 10]]);
+  // RELEASE-2690-TRAIN: row LINK's download page is the entry page of /<prefix>/d - it registers itself through the same list
+  expect(list).toContain("import './download-page';");
+  expect(reg.entryPage('d')).not.toBeNull();
 });
 
 test('an entry page answers /<prefix>/d (row LINK: the download page); a later registration of the same route replaces it', async () => {
@@ -626,8 +629,20 @@ test('an entry page answers /<prefix>/d (row LINK: the download page); a later r
 test('the residents\' page imports nothing outside src/resident, and nothing outside it imports the page', () => {
   const files = walk(RES);
   expect(files.length).toBeGreaterThan(8);
+  // RELEASE-2690-TRAIN (the lead's decision): the one exception is a TYPE import of the gate's generated answers, so tsc compares the page
+  // with the gate (FE2-14: a generated family is imported by its client). A type import is erased at build - the bundle test below still
+  // proves the page's bundle holds src/resident files alone. Only `import type`, only that module, only in api.ts.
+  const GATE_TYPES = '../api/generated/wire-tenants-resident';
   for (const f of files) {
-    for (const spec of importsOf(readFileSync(f, 'utf8'))) {
+    const text = readFileSync(f, 'utf8');
+    const typeOnly = [...text.matchAll(/^import type \{[^}]*\} from '([^']+)';$/gm)].map((m) => m[1]);
+    for (const spec of importsOf(text)) {
+      if (spec === GATE_TYPES) {
+        expect(path.basename(f), `${path.relative(SRC, f)} imports ${spec}`).toBe('api.ts');
+        expect(typeOnly, `${path.relative(SRC, f)}: ${spec} only as \`import type\``).toContain(spec);
+        expect(importsOf(text).filter((s) => s === spec).length, `${path.relative(SRC, f)}: one import of ${spec}`).toBe(1);
+        continue;
+      }
       expect(spec.startsWith('./'), `${path.relative(SRC, f)} imports ${spec}`).toBe(true);
       const target = path.resolve(path.dirname(f), spec);
       expect(target.startsWith(RES + path.sep), `${path.relative(SRC, f)} imports ${spec}`).toBe(true);
@@ -680,14 +695,44 @@ test('the page speaks only to the gate: no operator path, one fetch door, no coo
     if (rel !== 'api.ts') expect(src, rel).not.toMatch(/\bfetch\(/);
     if (rel !== 'store.ts' && rel !== 'main.ts') expect(src, rel).not.toMatch(/localStorage|sessionStorage/);
     expect(src, rel).not.toMatch(/createElement\(['"]a['"]\)|h\(['"]a['"]|\.href\s*=/); // no link is built from anything a person wrote
-    // the device credential is the gate's HttpOnly cookie (browser) or stays in the app (Android) - never here; the only use of the word is
-    // fetch's own `credentials: 'same-origin'` option
-    expect(src.replace(/credentials: 'same-origin'/g, ''), rel).not.toMatch(/credential/i);
+    // the device credential is the gate's HttpOnly cookie (browser) or stays in the app (Android) - never here; the only uses of the word
+    // are fetch's own `credentials` option, in api.ts alone: 'same-origin' for the gate client, 'omit' for the public door of the
+    // download page (RELEASE-2690-TRAIN, the lead's decision)
+    const words = rel === 'api.ts' ? src.replace(/credentials: '(?:same-origin|omit)'/g, '') : src;
+    expect(words, rel).not.toMatch(/credential/i);
   }
 });
 
-test('every Hebrew word of the page lives in text.ts (the English report skips src/resident as a public page, so this guard keeps it honest)', () => {
-  for (const f of walk(RES).filter((x) => path.basename(x) !== 'text.ts')) expect(/[֐-׿]/.test(code(f)), path.relative(RES, f)).toBe(false);
+// The page's Hebrew (RELEASE-2690-TRAIN, the lead's decision). Why a guard at all: the English report skips src/resident as a public page,
+// so this test is what keeps every Hebrew word of the page with its English twin. The rule: a Hebrew word lives in text.ts, or in a
+// `{ he: '...', en: '...' }` pair (single or double quotes) whose English side is not empty and holds no Hebrew - the sections that
+// register themselves (inquiries, messages, payments, the download page) keep their words next to their code, each pair checked here.
+// Hebrew anywhere else fails: in a template, an innerHTML, a template literal, a lone string or a pair that misses its English.
+const HEBREW = /[֐-׿]/;
+const QUOTED = String.raw`'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"`;
+const HE_EN_PAIR = new RegExp(String.raw`\{\s*he:\s*(${QUOTED})\s*,\s*en:\s*(${QUOTED})\s*\}`, 'g');
+
+test('every Hebrew word of the page lives in text.ts or in a { he, en } pair with its English (the English report skips src/resident)', () => {
+  let pairs = 0;
+  for (const f of walk(RES).filter((x) => path.basename(x) !== 'text.ts')) {
+    const rel = path.relative(RES, f);
+    const src = code(f);
+    for (const m of src.matchAll(HE_EN_PAIR)) {
+      if (!HEBREW.test(m[1])) continue;
+      pairs++;
+      const en = m[2].slice(1, -1);
+      expect(en.trim(), `${rel}: ${m[1]} has no English`).not.toBe('');
+      expect(HEBREW.test(en), `${rel}: the English of ${m[1]} holds Hebrew`).toBe(false);
+    }
+    const left = src.replace(HE_EN_PAIR, '{}').split('\n').filter((l) => HEBREW.test(l)).map((l) => l.trim().slice(0, 100));
+    expect(left, rel).toEqual([]);
+  }
+  expect(pairs, 'the sections\' words are read as pairs').toBeGreaterThan(100);
+  // the checker itself: a pair passes; a template literal, a lone string, an empty or Hebrew English side do not
+  const probe = (s: string) => s.replace(HE_EN_PAIR, (m: string, _he: string, en: string) => (en.slice(1, -1).trim() && !HEBREW.test(en) ? '{}' : m));
+  expect(HEBREW.test(probe(`x = { he: 'שלום', en: 'Hello' }; y = { he: "צ'ק", en: 'Cheque' };`))).toBe(false);
+  for (const bad of ['x = `שלום`;', "x = 'שלום';", "x = { he: 'שלום', en: '' };", "x = { he: 'שלום', en: 'שלום' };", 'el.innerHTML = "<b>שלום</b>";'])
+    expect(HEBREW.test(probe(bad)), bad).toBe(true);
 });
 
 test('the resident build writes only where its command says (--outDir), never to a folder named by an environment variable', () => {

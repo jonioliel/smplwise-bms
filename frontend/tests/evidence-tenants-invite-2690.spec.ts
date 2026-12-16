@@ -280,8 +280,10 @@ const bundle = (() => {
   return () => {
     if (!code) {
       const entry = path.join(HERE, '..', 'src', 'resident', 'download-page.ts');
+      const door = path.join(HERE, '..', 'src', 'resident', 'api.ts');  // RELEASE-2690-TRAIN: every request through the page's public door
       const out = buildSync({ stdin: { contents: `import { mountDownloadPage } from ${JSON.stringify(entry.split(path.sep).join('/'))};\n`
-        + 'mountDownloadPage(document.getElementById("app"), { location, navigator, fetch: (u, i) => fetch(u, i), root: document.documentElement });',
+        + `import { publicFetch } from ${JSON.stringify(door.split(path.sep).join('/'))};\n`
+        + 'mountDownloadPage(document.getElementById("app"), { location, navigator, request: publicFetch((u, i) => fetch(u, i)), root: document.documentElement });',
         resolveDir: path.join(HERE, '..'), loader: 'ts' }, bundle: true, write: false, format: 'esm', target: 'es2020' });
       code = out.outputFiles[0].text;
     }
@@ -289,15 +291,16 @@ const bundle = (() => {
   };
 })();
 
-interface PageCalls { headers: Record<string, string | undefined>[]; urls: string[]; files: string[] }
+interface PageCalls { headers: Record<string, string | undefined>[]; urls: string[]; files: string[]; cookies: { path: string; cookie: string | undefined }[] }
 
 async function servePage(page: Page, release: boolean | number[] = true, file: number[] = []): Promise<PageCalls> {
   const statuses = Array.isArray(release) ? [...release] : [];  // the release offer's answers in turn (then the offer)
   const probes = [...file];  // the file address's answers to HEAD in turn (then 200)
-  const calls: PageCalls = { headers: [], urls: [], files: [] };
+  const calls: PageCalls = { headers: [], urls: [], files: [], cookies: [] };
   await page.route(`${SITE}/**`, async (route) => {
     const u = new URL(route.request().url());
     calls.urls.push(u.pathname + u.search);
+    calls.cookies.push({ path: u.pathname, cookie: (await route.request().allHeaders())['cookie'] });
     if (u.pathname === '/home/d') {
       return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body><div id="app"></div><script type="module" src="/home/d.js"></script></body></html>' });
     }
@@ -406,6 +409,28 @@ test.describe('TENANTS-LINK-2690 the download page', () => {
       expect(calls.files).toEqual(['HEAD', 'HEAD']);
       await ctx.close();
     }
+  });
+
+  test('RELEASE-2690-TRAIN: the download page sends no cookie of the site - not even from a browser that holds one (the public door)', async ({ browser }) => {
+    const ctx = await browser.newContext({ userAgent: ANDROID, viewport: { width: 390, height: 844 }, locale: 'he-IL' });
+    await ctx.addCookies([{ name: 'sw_probe', value: 'paired-browser', url: SITE }]);
+    const page = await ctx.newPage();
+    await page.addInitScript(() => {
+      document.addEventListener('click', (e) => {
+        if (!e.isTrusted && (e.target as Element | null)?.closest?.('[data-download]')) e.preventDefault();  // no real download
+      }, true);
+    });
+    const calls = await servePage(page);
+    await page.goto(`${SITE}/home/d#${LINK}`);
+    const m = page.locator('main[data-download-page="android"]');
+    await m.locator('[data-download]').click();  // the HEAD probe
+    await expect.poll(() => calls.files).toEqual(['HEAD']);
+    // the control: the browser does send the cookie with the page itself; every request of the page goes without it
+    expect(calls.cookies.find((c) => c.path === '/home/d')?.cookie).toContain('sw_probe=paired-browser');
+    const asked = calls.cookies.filter((c) => c.path.startsWith('/home/api/') || c.path.startsWith('/home/app/'));
+    expect([...new Set(asked.map((c) => c.path))].sort()).toEqual(['/home/api/app/release', '/home/api/building', '/home/app/file/Tk_abc-123']);  // (a fresh offer may follow the press)
+    expect(asked.filter((c) => c.cookie !== undefined)).toEqual([]);
+    await ctx.close();
   });
 
   test('Android, the gate says "slow down": try again in a moment (never "no app"); the retry gets the offer', async ({ browser }) => {
