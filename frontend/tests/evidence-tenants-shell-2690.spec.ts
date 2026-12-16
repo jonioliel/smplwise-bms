@@ -152,7 +152,7 @@ test.describe('Tenant Relations category shell', () => {
     if (test.info().project.name === 'mobile') await page.goto(url('/devices/notices')); // the phone's row may be a list chip
     else {
       const tabs = page.locator('sw-app sw-tabs[data-area-tabs]').first();
-      await expect(tabs.locator('[role="tab"]')).toHaveText(['דיירים', 'לוח הודעות']);
+      await expect(tabs.locator('[role="tab"]')).toHaveText(['דיירים', 'פרטיות', 'לוח הודעות']); // TENANTS-PRIVACY-2690: tenants.manage opens the privacy tab
       await tabs.locator('[role="tab"]', { hasText: 'לוח הודעות' }).click();
     }
     await expect(page).toHaveURL(/#\/tenants\/board$/); // TENANTS-BOARD-2690: the board tab's address (the old one redirects to it)
@@ -165,7 +165,7 @@ test.describe('Tenant Relations category shell', () => {
     await page.goto(url('/tenants/residents'));
     await expect(entry(page, 'tenants')).toHaveAttribute('aria-label', 'פרסום');
     await expect(page.locator('sw-app tenants-residents [data-tenants-unit] h2 .t')).toHaveText('יחידה 6'); // TENANTS-RESIDENTS-2690: the unit word
-    if (test.info().project.name !== 'mobile') await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['עסקים', 'לוח הודעות']);
+    if (test.info().project.name !== 'mobile') await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['עסקים', 'פרטיות', 'לוח הודעות']);
   });
 
   test('a notice-board-only user sees the board alone under the category', async ({ page }) => {

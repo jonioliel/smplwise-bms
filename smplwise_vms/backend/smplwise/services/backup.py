@@ -1153,6 +1153,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         from . import bridge_rotation
 
         bridge_rotation.on_restore()
+    _tenants_backup.after_restore(conn)  # TENANTS-PRIVACY-2690: no phone pairing outlives a restore; every phone pairs again (T19)
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
     _incidents_switch_audit(conn, incidents_were_on, actor_user_id)

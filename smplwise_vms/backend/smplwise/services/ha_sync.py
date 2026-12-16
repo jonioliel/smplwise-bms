@@ -110,6 +110,19 @@ AUTOMATION_EVENTS = ("automation_reloaded", "scene_reloaded", "automation_trigge
 # use has an account; handed to services/tickets/messaging.submit_inbound (a bounded queue). The event is never logged or stored here
 # (it holds a phone number and a message text) and its media_url is never fetched.
 TICKET_EVENTS = ("whatsapp_message_received", "whatsapp_button_pressed")
+
+
+def inbound_wanted(db: Any) -> bool:
+    """Subscribe TICKET_EVENTS while the tickets module wants the replies (services/tickets/messaging.wants_inbound) or Tenant Relations is
+    on (TENANTS-PRIVACY-2690: the residents' WhatsApp opt-out word - services/tenants/privacy.on_ha_event; withdraw only). Each consumer
+    takes an event only while it wants it (tickets: `submit_inbound` drops it; Tenant Relations: its worker reads the module switch)."""
+    from .tenants import privacy as tenants_privacy
+    from .tickets import messaging as tickets_messaging
+
+    if tickets_messaging.RUNTIME.wants_inbound(db):
+        return True
+    with db.connection(mode="read", label="tenants.inbound.wanted") as conn:
+        return tenants_privacy.wanted(conn)
 # DOORWIN2-295 (CR-039 9.1 / 9.5): the ONE custom event an Home Assistant automation fires to start an event-triggered door window
 # ({rule_id, token}); handed to services/door_window_triggers.on_door_window_event (shape-checked, judged on a worker thread, never logged or stored).
 DOOR_WINDOW_EVENTS = ("smplwise_arx_door_window",)
@@ -1354,6 +1367,12 @@ class HaSync:
                     tickets_messaging.submit_inbound(msg)
                 except Exception:  # noqa: BLE001 - never the event in a log line
                     log.warning("ticket reply hand-off failed")
+                from .tenants import privacy as tenants_privacy  # TENANTS-PRIVACY-2690: the residents' opt-out word (withdraw only)
+
+                try:
+                    tenants_privacy.on_ha_event(db, msg)
+                except Exception:  # noqa: BLE001 - never the event in a log line
+                    log.warning("tenants opt-out hand-off failed")
                 return
             if isinstance(event, dict) and event.get("event_type") in DOOR_WINDOW_EVENTS:
                 from . import door_window_triggers
@@ -1769,10 +1788,8 @@ class HaSync:
         if self.db is None:
             return
         if want is None:
-            from .tickets import messaging as tickets_messaging
-
             try:
-                want = await asyncio.get_event_loop().run_in_executor(None, tickets_messaging.RUNTIME.wants_inbound, self.db)
+                want = await asyncio.get_event_loop().run_in_executor(None, inbound_wanted, self.db)
             except Exception as exc:  # noqa: BLE001
                 log.warning("ticket reply subscription check failed: %s", type(exc).__name__)
                 return
@@ -1797,11 +1814,19 @@ class HaSync:
                     log.warning("ticket reply unsubscribe failed: %s", type(exc).__name__)
 
     def tickets_inbound_switched(self, want: bool) -> None:
-        """The tickets channel settings changed (thread-safe): follow them on the live session."""
+        """The tickets channel settings changed (thread-safe): follow them on the live session. TENANTS-PRIVACY-2690: "no longer
+        wanted" by tickets is judged again with Tenant Relations (`inbound_wanted`) - the residents' opt-out word may still need it."""
         loop, call = self._session_loop, self._session_call
         if loop is None or call is None or not STATE.connected:
             return
-        asyncio.run_coroutine_threadsafe(self._tickets_inbound(call, want), loop)
+        asyncio.run_coroutine_threadsafe(self._tickets_inbound(call, True if want else None), loop)
+
+    def inbound_rejudge(self) -> None:
+        """TENANTS-PRIVACY-2690: Tenant Relations was switched on or off (its janitor tick): judge the subscription again."""
+        loop, call = self._session_loop, self._session_call
+        if loop is None or call is None or not STATE.connected:
+            return
+        asyncio.run_coroutine_threadsafe(self._tickets_inbound(call, None), loop)
 
     def refresh_now(self) -> dict[str, Any]:
         """Force a registry refresh from a request thread (the "רענן מ-Home Assistant" button): runs on the live

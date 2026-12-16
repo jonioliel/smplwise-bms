@@ -43,6 +43,7 @@ ACTIONS: frozenset[str] = frozenset({
     "link.sent", "link.replaced",
     # reveals, exports and privacy (CORE / FILE / PRIVACY)
     "reveal.phone", "reveal.code", "file.exported", "privacy.requested", "privacy.export", "privacy.erase",
+    "privacy.ready", "privacy.declined",  # TENANTS-PRIVACY-2690: a copy made ready for its window; a request declined (closed reason)
     # a search of the residents' list by a whole phone number (RESIDENTS): it confirms a number, so it is logged like a reveal
     "search.phone",
 })
