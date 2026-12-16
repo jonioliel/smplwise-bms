@@ -38,6 +38,10 @@ Next step:
 | 4 | `TENANTS-INBOX-2690` | `616bbd7ba` | `ba757c70a` | residents' inquiries: the inbox, replies, canned replies, "open a service ticket" | 0253 -> **0246** |
 | 4 | `TENANTS-PAY-2690` | `6ddc13afa` | `718d07272` | payment demands, per-apartment state, "I paid", approval, reminders, export | 0254 -> **0247** |
 | 4 | `TENANTS-ANDROID-2690` | `31f10b0a6`, then `d1161aacb` | `5bae05013`, `aa3f82070` | the residents' Android app (rounds 1-4; round 4 the live site switch) | - |
+| 5 | `TENANTS-FILE-2690` | `6625ec899` (built on the train at `872f55cd5`) | `25697fb79` | the resident's file and the apartment's file: six parts, paged; the logged reveal and export, one per-user window | - |
+| 5 | `TENANTS-PRIVACY-2690` | `aa5c3f36a` (built on the train at `872f55cd5`) | `fe7bf1016` (+ FILE's merge notes M1-M4) | privacy requests ("my data" copy, erasure), the retention pass, the backup lists | **0249** (made on the train) |
+| 6 | `TENANTS-ANSWERS-A-2690` | `30794b704` (built on the train at `872f55cd5`) | `82874cd87` | the owner's answers, part A: settings, the join limits' defaults, the administrator's one-time join code | **0250** |
+| 6 | `TENANTS-ANSWERS-B-2690` | `d7d919fb7` (built on the train at `872f55cd5`) | `3ca056fa0` (+ `c43a069ee`, `c1785102f`) | the owner's answers, part B: the note of "I paid", structure editors and merging, the import's consents, the resident on a ticket, the alarm statistics' thresholds, canned-answer editing, the names before sending | **0251** (0250 on the branch) |
 
 Every row head matched the expected one after a fetch before its wave and again before the renumbering. GATE moved once, to
 `bbbfba9d4` (round 4: G1, G2/G4 and the limiter's side of LINK's L3 through one placement rule `_place`, G5), and was merged again.
@@ -218,7 +222,8 @@ sequence. In the block's order (`666704767`):
 | LINK | `0255_tenants_link.sql` | `0248_tenants_link.sql` |
 
 Every reference follows: the files' headers, the code comments, the tests that read a file by name or check the applied number, the row
-notes and section 16 of the change request. PRIVACY's 0256 takes the next free number when it joins. **If 2.67 gains a migration before
+notes and section 16 of the change request. PRIVACY joined as `0249_tenants_privacy.sql` (written on the train's numbering, no renumbering needed); 2.67.0 as published adds no
+migration, so the module is 0243-0249. **If 2.67 gains a migration before
 this module ships, the six move up again.** A development or test database that ran a row build keeps the old numbers: delete it (every
 statement is `IF NOT EXISTS`, so a renumbered copy runs harmlessly, but the recorded numbers differ).
 `migration_downgrade_check.py --from origin/release/2670-all`: PASS (0244's triggers on settings are "not compatible" and carry their
@@ -311,6 +316,72 @@ specs, the tenants and residents' page specs on desktop, tablet and mobile **wit
 the bundle budget, ruff on the changed Python files, every `tests/test_tenants_*.py`, the neighbour files and the release check. Queue:
 
     cd ~/work && setsid nohup ~/work/slotc.sh bash ~/work/tr2690_job.sh <head sha> > ~/work/tr2690_job.out 2>&1 < /dev/null &
+
+### Wave 5: FILE and PRIVACY, then 2.67.0 (16.12, evening)
+
+* **FILE** at `6625ec899` (`25697fb79`, no conflict) and **PRIVACY** at `aa5c3f36a` (`fe7bf1016`), both built on the train at
+  `872f55cd5`. Conflicts at PRIVACY's merge, each a line both rows added at the same place: `routers/__init__.py` (both mounts),
+  `scripts/gen_wire_types.py` (both families), `tests/test_tenants_core_2690.py` (the registries: FILE's six parts; the five gate routers
+  with `gate_privacy` - PRIVACY adds no part, its copy is made without a file section, lead decision a); `contracts/API_INVENTORY.md` and
+  `frontend/src/i18n/lang/en.ts` generated, made again.
+* FILE's merge notes, in the merge commit: **M1** `test_tenants_file_2690` - with PRIVACY's P3 a live card's name change is logged as
+  `{"changed": true}` with no values (`test_details_history_says_who_when_and_from_to`, `test_f3_...`; the export no longer carries
+  "from -> to" for a name); **M2** `privacy.withdrawn` - "בקשה בוטלה" / "Request withdrawn" in `services/tenants/file.py` `ACTION_WORDS`,
+  `frontend/src/tenants/file-words.ts` and the English pack; **M3** the management's hand-over of the copy
+  (`POST /tenants/privacy/requests/{id}/copy`) calls `routers.tenants_file.take_window(request, v, building, "export")` after the step-up
+  and right before its log rows; **M4** `gen_wire_types.py`, `i18n-split-langs.mjs`, `api_inventory.py` run again.
+* `fb4100242`: ruff F401 - an unused import in each row's own test file (`PHONE_B`, `PHONE_C`; at the rows' heads too).
+* **2.67.0** as published (`release/2670-all` at `c75a1f33e`, the tag `v2.67.0` at `137fa9ffc`; `5f86f9804`): the release commits and
+  the 2.67 tests updated since (evidence-alarm's tab list, public-ui5's 14 KB ceiling, pixel-wiskey-messaging's baselines) came in as
+  2.67 has them - no conflict in them; `Dockerfile` merged by itself (2.67's version label beside the train's `www-resident` copy);
+  `API_INVENTORY.md` made again (2141 routes). The module's migrations: 0243-0249.
+* **ANSWERS-A** at `30794b704` (`82874cd87`), built on `872f55cd5`. Conflicts, each a line both rows added (both kept):
+  `services/tenants/backup_lists.py` (PRIVACY's photo-refusal counts, A's join codes), `services/tenants/gate_app.py` (A's
+  `GateLimits` import beside PRIVACY's notice version), the English pack of the residents' texts (FILE's file titles, A's join-code
+  texts). A's merge notes: the opt-out word - PRIVACY withdraws the consent in its own inbound hook (`privacy.on_ha_event` from
+  `ha_sync`), not in `intake.accept`; A's intake hook stops only on `off` and `wa.resident_inbound` answers `opt_out` first, so nothing
+  moves. The join code now passes FILE's one per-user window of reveals (`take_window(request, v, building, "reveal")`; A's own copy
+  of the store and its limit sentence removed - FILE's sentence names numbers and codes), with a new test that a number shown and a
+  join code count in one window. The join limits' new defaults (20 / ten minutes, 100 / day): no test of FILE, PRIVACY or 2.67 loops
+  over pairing starts (the gate tests read `limits.start_net` already). `0250_tenants_join_codes.sql` follows 0249 as it is; row
+  ANSWERS-B takes the next free number. Generated files made again (2142 routes); ruff F401 in A's test file (at its head too).
+* **ANSWERS-B** at `d7d919fb7` (`3ca056fa0`), built on `872f55cd5`. No textual conflict: the files B shares with A (`settings_doc.py`,
+  `SETTING_GROUPS` in `tenants/logic.ts`, the groups test in `unit-tenants-core-2690.spec.ts`, `i18n/tenants-screens.ts` and its English)
+  merged with both blocks side by side; B's removal of `structure.editors` and its two new keys stand beside A's keys, and no other
+  branch reads `structure.editors`. **Migration** `0250_tenants_answers_b.sql` became `0251_tenants_answers_b.sql` (A joined first with
+  0250; PRIVACY holds 0249): its header, the comment in `gate_payments.py` and B's change note follow; the sequence is 0001-0251 without
+  a gap. Generated files made again: no change beyond the row's own.
+* `c43a069ee` - the privacy row with rows A and B. A's join codes (red at `82874cd87`: 3 of PRIVACY's tests - the migration-number
+  test, the retention registry, the export registry): `tenant_join_codes` is a gate credential (`NOT_ABOUT_A_PERSON`, retention rule
+  `gate`), deleted at a card's purge and with the number; the migration test finds 0249 by its number. B's note of "I paid" (lead
+  decision: kept like the payment report, deleted with the card): in "my data" with the report (`OWN_TEXT` - "note" stays in
+  `NEVER_IN_A_COPY` for the management's note on a card); deleted with the card at erasure / purge (PRIVACY's purge already deleted
+  the report row: that test was green before the change; a mutation run without that delete turned it red); the payment reports'
+  retention rule names the note (red before the change) and the rows go with their demand - also by `ON DELETE CASCADE` from the
+  payment row, so a mutation run without the payments' retention step (not just its delete) turned that part red. Four new tests:
+  red first (5 failed in the file), green after (55 of 55); the mutations were never committed.
+* `c1785102f` - release_check's design-debt ratchet was up on the train: FILE's long-lists `scroll` fallback rule in
+  `tenants-file.ts` (scroll-container 13 -> 14) is on the reviewed allow-list beside the residents' screen's rule; B's tablet media
+  query (px-literal +2) moved into the existing breakpoints - the same layout. `design_ratchet.py`: no count above the baseline.
+* Checks on the PC, one at a time through the heavy queue (the train worktree moved forward while lanes ran: each result names its tree).
+  - `82874cd87` (FILE, PRIVACY, 2.67.0, A): `gen_wire_types --check` 0 (at `5f86f9804`), `wire_ratchet` = baseline (892),
+    `request_strict_ratchet` 0, `wire_route_coverage` 0, `migration_downgrade_check --from v2.67.0` PASS; `release_check`: the expected
+    `www-resident` placeholder and build stamp, and the design-debt ratchet (fixed in `c1785102f`). Backend: `test_tenants_file_2690`,
+    `test_tenants_core_2690`, `test_backup`, `test_backup_sensitive`, `test_restore_safety`, `test_backup_drill` passed;
+    `test_tenants_privacy_2690` 3 failed (the A x PRIVACY joins, fixed in `c43a069ee`). Frontend: tsc app 0 (at `5f86f9804`), tsc tests 0,
+    eslint 0, unit (the tenants specs) 123 passed, ANSWERS-A's unit spec 7 passed, `vite build` and the budget OK, the residents' page
+    build OK, the tenants and residents evidence specs (with A's two) 297 passed, 3 skipped.
+  - `c1785102f` (final): `test_tenants_privacy_2690` 55 of 55 (red first, see above), `test_offbox_restore` (the tree moved during it),
+    `test_wire_routers_e_2480`, `test_wire_drift_2550` passed; tsc app 0, tsc tests 0; `scripts/gate/lint_backend.py --strict` 0;
+    `count_forms_check` 0 findings; `i18n_missing_keys` 20 missing, none in the tenants modules, hard-coded 0; `design_ratchet.py` no
+    count above the baseline; ruff on the changed files: 42 F811 in B's five test files (the fixture-import pattern, as the base's 30).
+  - NOT_RUN on the PC (stopped by the lead's decision - the runner's full gate `tr2690r1` covers them): the remaining files of the
+    list (migrations, gate_always_run, singletons, count forms, janitor, the read connection), A's files (among them the new test of the
+    join code's shared window), B's files and the frontend lane on the final tree.
+* Pushed `c1785102f` to `release/2690-all` (fast-forward; the secret scan of the range found UI words, the Supervisor's network
+  constant already in `main` and a date). The runner's full gate: `~/smplwise-results/gate2_2690_tr2690r1.log`, started 16.12 22:20 UTC
+  (gate_clean, then `release_gate2.sh release/2690-all --full`; ends with `==== <date> tr2690r1 exit=N`). `pilot/AKUVOX-MEDIA-2700` is
+  not merged (it waits for its security review).
 
 ### The first run, at `81a3503ce` (2026-12-16; `~/work/RELEASE-2690-TRAIN-result.txt`, logs in `~/work/tr2690-out/`)
 
