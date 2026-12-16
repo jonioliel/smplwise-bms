@@ -1,25 +1,25 @@
 # Project status — generated view
 
-Generated: 2026-12-16T06:52:43.468109+00:00
+Generated: 2026-12-16T09:59:11.511797+00:00
 
-Tasks: 977 | Requirements: 1093 | Tests: 1110 | Screens: 32
+Tasks: 984 | Requirements: 1100 | Tests: 1117 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 9
+- BACKLOG: 11
 - BLOCKED: 27
 - DONE: 544
 - IN_PROGRESS: 9
-- REVIEW: 388
+- REVIEW: 393
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
-- PILOT: 35
-- V1: 882
+- PILOT: 36
+- V1: 888
 - V2: 29
 - V3: 3
 
@@ -1027,8 +1027,15 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [EVIDENCE-LINK-2680](tasks/EVIDENCE-LINK-2680.md) | V1 | REVIEW | Hand an investigation file over by a temporary, protected link (off by default) | — |
 | [REPORT-MORE-2670](tasks/REPORT-MORE-2670.md) | V1 | REVIEW | The monthly report's camera health and availability sections follow the reader's camera scope; five review follow-ups | REPORTS-SCOPE-2660, REPORT-UPTIME-2650 |
 | [COUNT-NOUNS-2670](tasks/COUNT-NOUNS-2670.md) | V1 | REVIEW | A counted text names what it counts; numbers beside table words take the count form | TEXTS-FLAKES-2660 |
-| [RELEASE-2670-ALL](tasks/RELEASE-2670-ALL.md) | V1 | IN_PROGRESS | RELEASE-2670-ALL - the version after 2.66 (2.66.0 plus SUPPORT-WINDOW, SHIFT-AUTO, EVIDENCE-LINK, REPORT-MORE, COUNT-NOUNS, ALARM-STATS, INCIDENTS-SCOPE-LIMIT, SHIFT-SCOPE-LIMIT, WALL-MORE) | — |
+| [RELEASE-2670-ALL](tasks/RELEASE-2670-ALL.md) | V1 | IN_PROGRESS | RELEASE-2670-ALL - 2.67.0 (2.66.0 plus SUPPORT-WINDOW, SHIFT-AUTO, EVIDENCE-LINK, REPORT-MORE, COUNT-NOUNS, ALARM-STATS, INCIDENTS-SCOPE-LIMIT, SHIFT-SCOPE-LIMIT, WALL-MORE, PERSON-VALIDUNTIL, PROOF-WEAKER-COUNT, WIRE-NULL-TIMES, SUPPORT-WINDOW-READCONN, DEVICES-LIVE-REDS) | — |
 | [ALARM-STATS-2670](tasks/ALARM-STATS-2670.md) | V1 | REVIEW | The operator's alarm procedure, stage 2: which detector needs a look, response times, and the queue of open alarms | ALARM-PROCEDURE-2660 |
 | [INCIDENTS-SCOPE-LIMIT-2670](tasks/INCIDENTS-SCOPE-LIMIT-2670.md) | V1 | REVIEW | The incidents list filters by permission before it caps | ALARM-PROCEDURE-2660 |
 | [SHIFT-SCOPE-LIMIT-2670](tasks/SHIFT-SCOPE-LIMIT-2670.md) | V1 | REVIEW | The shift summary's incidents section filters by permission before it caps | INCIDENTS-SCOPE-LIMIT-2670, SHIFT-HANDOVER-2640 |
 | [WALL-MORE-2670](tasks/WALL-MORE-2670.md) | V1 | REVIEW | Wall follow-ups of the review of 15.12: a red browser case for the late first picture, two tiles of one camera, the watch reset, the retry key's name and focus, the kiosk health pill | WALL-FOLLOWUPS-2660 |
+| [PERSON-VALIDUNTIL-2670](tasks/PERSON-VALIDUNTIL-2670.md) | V1 | REVIEW | A person without an end date answers the access-control person editor and writes: valid_until (and its siblings) nullable in the response models | — |
+| [PROOF-WEAKER-COUNT-2670](tasks/PROOF-WEAKER-COUNT-2670.md) | V1 | REVIEW | Recording proof: counts.weaker counts cameras in the weaker state only - explained and pinned by characterization tests (no code change) | — |
+| [WIRE-NULL-TIMES-2670](tasks/WIRE-NULL-TIMES-2670.md) | V1 | REVIEW | Three answers with a time that is null while something is pending (HA entity before its state, a running automation run, a managed WisKey run) and the trace of a running run no longer answers 500 | PERSON-VALIDUNTIL-2670 |
+| [SUPPORT-WINDOW-READCONN-2670](tasks/SUPPORT-WINDOW-READCONN-2670.md) | PILOT | REVIEW | The installer's two read routes answer their refusal while the write lock is held; kept refusal rows written by the support window's closer (two rounds, the security review of 16.12) | SUPPORT-WINDOW-2670 |
+| [DEVICES-LIVE-REDS-2670](tasks/DEVICES-LIVE-REDS-2670.md) | V1 | REVIEW | Live specs red on the tablet / phone: evidence-devices, evidence-plan-studio-4 and the ALLON page of evidence-area-redesign follow the product (test drift; no product change) | GATE-REDS-2660 |
+| [STUDIO-ROOM-OCCLUDE](tasks/STUDIO-ROOM-OCCLUDE.md) | V1 | BACKLOG | Plan studio on the tablet: a selected room stays in sight - it no longer disappears behind a wall after the room focus | DEVICES-LIVE-REDS-2670 |
+| [DEVICES-MOCK-VIEWPORTS](tasks/DEVICES-MOCK-VIEWPORTS.md) | V1 | BACKLOG | The mocked devices fixture group runs evidence-devices on the tablet and the phone as well as the desktop | DEVICES-LIVE-REDS-2670 |
