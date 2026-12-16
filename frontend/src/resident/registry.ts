@@ -33,6 +33,9 @@ export interface SectionCtx {
   go(tab: string): void;
   rerender(): void;
   refreshMe(): Promise<void>;
+  /** the page's generation: every sign-out (and a device the gate has ended) starts a new one - a section that keeps state of its own
+   * starts it again when this changes, so the next person on the same page load sees nothing of the previous one */
+  generation: number;
   setLang(lang: Lang): void;
   signout(): Promise<boolean>;
   update: UpdateOffer | null;
