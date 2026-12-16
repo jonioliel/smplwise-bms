@@ -566,7 +566,7 @@ class AutomationsDryRun(ExactModel):
 class AutomationsRunsItem(ExactModel):
     run_id: str
     at: str
-    finished_at: str
+    finished_at: str | None  # WIRE-NULL-TIMES-2670: null while the run is still going (HA's `timestamp.finish`)
     result: str
     sentence: str
 
@@ -596,8 +596,8 @@ class AutomationsRun(ExactModel):
     """§3.1 row 18 - one `RunTrace`, complete (owner decision 9ג)."""
     run_id: str
     at: str
-    finished_at: str
-    duration_ms: Num
+    finished_at: str | None  # WIRE-NULL-TIMES-2670: null while the run is still going (HA's `timestamp.finish`)
+    duration_ms: Num | None  # WIRE-NULL-TIMES-2670: null while the run is still going (HA's `timestamp.finish`)
     result: str
     sentence: str
     trigger: dict[str, str]

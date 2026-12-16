@@ -41,6 +41,10 @@ def _iso(value: Any) -> str | None:
 
 
 def _ms(a: Any, b: Any) -> int | None:
+    # WIRE-NULL-TIMES-2670: a step (or a run) that is still going has no end - no duration, never a crash (parse_utc(None) raised
+    # AttributeError, which the except below did not catch: the trace of a running run answered 500)
+    if not isinstance(a, str) or not isinstance(b, str):
+        return None
     try:
         return max(0, int((parse_utc(b) - parse_utc(a)).total_seconds() * 1000))
     except (TypeError, ValueError):
