@@ -123,12 +123,13 @@ export class TenantsPayments extends LitElement {
     window.clearTimeout(this.noticeTimer);
   }
 
-  private lang(): 'he' | 'en' {
+  /** The page language for money, periods and the export (not `lang`: that is the element's own attribute property). */
+  private textLang(): 'he' | 'en' {
     return docLang(['en']);
   }
 
   private money(c: Pick<TenantCharge, 'currency'>, minor: number): string {
-    return moneyText(minor, c.currency, this.lang());
+    return moneyText(minor, c.currency, this.textLang());
   }
 
   private say(text: string) {
@@ -302,7 +303,7 @@ export class TenantsPayments extends LitElement {
     const d = this.detail;
     if (!d) return;
     try {
-      await api.exportCharge(d.charge.id, d.period, this.lang());
+      await api.exportCharge(d.charge.id, d.period, this.textLang());
     } catch (e) {
       this.detailError = describeError(e);
     }
@@ -405,7 +406,7 @@ export class TenantsPayments extends LitElement {
           const done = k.counts.paid + k.counts.exempt;
           return html`<div role="listitem"><button type="button" class="well" data-charge=${c.id} aria-current=${c.id === this.chargeId ? 'true' : 'false'} @click=${() => void this.pickCharge(c.id)}>
             <div class="tx"><b title=${c.title}>${c.title}</b>
-              <small>${recurrenceText(c.recurrence)} · ${c.recurrence === 'monthly' ? periodText(c.period, this.lang()) : tr('עד {d}', { d: dayOf(c.due_date) })} · ${tr('{n}/{t} הסתיימו', { n: done, t: k.total })}</small>
+              <small>${recurrenceText(c.recurrence)} · ${c.recurrence === 'monthly' ? periodText(c.period, this.textLang()) : tr('עד {d}', { d: dayOf(c.due_date) })} · ${tr('{n}/{t} הסתיימו', { n: done, t: k.total })}</small>
               <div class="bar-meter" aria-hidden="true"><i style="--p:${k.total ? Math.round((done / k.total) * 100) : 0}%"></i></div></div>
             <span class="tags">${c.state === 'closed' ? html`<span class="tag">${tr('סגורה')}</span>` : k.counts.reported ? html`<span class="tag acc num">${tr('{n} לאישור', { n: k.counts.reported })}</span>` : k.counts.late ? html`<span class="tag bad num">${tr('{n} באיחור', { n: k.counts.late })}</span>` : nothing}
               <span class="amt num">${this.money(c, c.amount_minor)}</span></span>
@@ -431,12 +432,12 @@ export class TenantsPayments extends LitElement {
           : html`<sw-state-panel state="empty" quiet icon="building" heading=${tr('בחרו דרישת תשלום')} hint=${tr('תמונת הבניין תראה את מצב התשלום של כל יחידה.')}></sw-state-panel>`}</section>`;
     }
     const c = d.charge;
-    const periods: DropdownItem[] = d.periods.map((p) => ({ id: p, label: periodText(p, this.lang()) }));
+    const periods: DropdownItem[] = d.periods.map((p) => ({ id: p, label: periodText(p, this.textLang()) }));
     const k = kpisOf(d.counts);
     return html`<section class="panel" data-step="building" ?data-on=${this.step === 'building'} data-payments-picture=${c.id}>
       <h2><span class="t" title=${c.title}>${c.title}</span><small>${this.money(c, c.amount_minor)} · ${recurrenceText(c.recurrence)}${c.state === 'closed' ? ` · ${tr('סגורה')}` : ''}</small><span class="sp"></span>
         ${c.recurrence === 'monthly' && periods.length > 1 ? html`<sw-dropdown dd-size="sm" label=${tr('תקופה')} .items=${periods} .value=${d.period} data-period
-          @change=${(e: CustomEvent<{ id: string }>) => void this.pickCharge(c.id, e.detail.id)}></sw-dropdown>` : html`<span class="tag" data-period=${d.period}>${periodText(d.period, this.lang())}</span>`}</h2>
+          @change=${(e: CustomEvent<{ id: string }>) => void this.pickCharge(c.id, e.detail.id)}></sw-dropdown>` : html`<span class="tag" data-period=${d.period}>${periodText(d.period, this.textLang())}</span>`}</h2>
       ${this.detailError ? html`<div class="err" role="alert">${this.detailError}</div>` : nothing}
       <tenants-payments-picture .floors=${d.floors} name=${c.building_name} selected=${this.unitId}
         caption=${tr('{n}/{t} שולמו · עד {d}', { n: k.counts.paid, t: k.total, d: dayOf(d.rows[0]?.due_date ?? c.due_date) })}

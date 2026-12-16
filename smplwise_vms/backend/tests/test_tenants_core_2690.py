@@ -917,6 +917,12 @@ def test_an_export_cell_that_starts_like_a_formula_is_text():
 
 
 EXPORT_WRITERS = re.compile(r"^\s*import csv\b|^\s*from csv import|csv\.(?:writer|DictWriter)\(|\bopenpyxl\b|\bxlsxwriter\b|text/csv", re.M)
+# RELEASE-2690-TRAIN: the modules of the package that only READ a CSV (the import of row STRUCT: `csv.reader`) and write no file. Each
+# stays checked: it must still use the csv module and must hold no writer, no spreadsheet library and no CSV answer - the day it writes,
+# the test below names it again.
+EXPORT_READERS = {"services/tenants/importer.py"}
+EXPORT_WRITE_CALLS = re.compile(r"csv\.(?:writer|DictWriter)\(|^\s*from csv import[^\n]*\b(?:writer|DictWriter)\b|\bopenpyxl\b|\bxlsxwriter\b|text/csv",
+                                re.M)
 
 
 def test_every_tenants_file_that_writes_an_export_goes_through_the_cell_guard():
@@ -925,6 +931,11 @@ def test_every_tenants_file_that_writes_an_export_goes_through_the_cell_guard():
     pkg = Path(__file__).resolve().parents[1] / "smplwise"
     files = [*sorted((pkg / "services/tenants").rglob("*.py")), *sorted((pkg / "routers").glob("tenants*.py"))]
     assert files
-    unguarded = [str(f.relative_to(pkg)) for f in files
-                 if f.name != "export_cells.py" and EXPORT_WRITERS.search(t := f.read_text(encoding="utf-8")) and "export_cells" not in t]
+    unguarded = [f.relative_to(pkg).as_posix() for f in files
+                 if f.name != "export_cells.py" and f.relative_to(pkg).as_posix() not in EXPORT_READERS
+                 and EXPORT_WRITERS.search(t := f.read_text(encoding="utf-8")) and "export_cells" not in t]
     assert unguarded == []
+    for name in sorted(EXPORT_READERS):
+        text = (pkg / name).read_text(encoding="utf-8")
+        assert EXPORT_WRITERS.search(text), f"{name} no longer reads a CSV: drop it from EXPORT_READERS"
+        assert not EXPORT_WRITE_CALLS.search(text), f"{name} writes a CSV or a spreadsheet: it goes through export_cells"

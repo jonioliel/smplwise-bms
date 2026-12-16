@@ -38,8 +38,8 @@ from ..services.tenants import gate_payments as gp
 from ..services.tenants import payments as P
 from ..services.tenants.access import Viewer, live_buildings
 from ..services.tenants.model import FieldInvalid
+from ..services.tenants import export_cells
 from ..services.tenants.text import msg
-from ..services.tickets.text_hygiene import csv_cell
 from ..wire import tenants_payments as W
 from ..wire import wire
 from ._common import rid as _rid
@@ -322,7 +322,7 @@ def export_charge(request: Request, charge_id: str, period: str | None = Query(N
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\r\n")
     for line in table:
-        writer.writerow([csv_cell(x) for x in line])
+        writer.writerow(export_cells.row(line))  # the module's cell guard (row CORE; RELEASE-2690-TRAIN)
     data = ("﻿" + buf.getvalue()).encode("utf-8")
     return Response(content=data, media_type="text/csv; charset=utf-8",
                     headers={**CSV_HEADERS, "Content-Disposition": f'attachment; filename="payments-{chosen}.csv"', "X-Export-Rows": str(len(rows))})
