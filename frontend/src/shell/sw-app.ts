@@ -3169,7 +3169,9 @@ export class SwApp extends LitElement {
         // CALENDARS-UI-2310: the rail entry's address; the screen checks the module and the rights itself
         return html`<calendars-page .route=${r}></calendars-page>`;
       case 'tenants':
-        // TENANTS-CORE-2690: #/tenants/<section> - the category's screens (tenants/shell.ts TENANTS_SCREENS); the notice board tab keeps #/devices/notices
+        // TENANTS-BOARD-2690: the notice board tab - the board's own screen, drawn exactly as at #/devices/notices (which redirects here while the module is on)
+        if (s[1] === 'board') return html`<devices-notices></devices-notices>`;
+        // TENANTS-CORE-2690: #/tenants/<section> - the category's screens (tenants/shell.ts TENANTS_SCREENS)
         return html`<tenants-index .route=${r}></tenants-index>`;
       case 'tickets':
         // CR-038: #/tickets/<id> is a ticket on the full screen (D18); #/tickets/<mine|department|all> the list with its drawer (?t=) and the

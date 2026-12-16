@@ -27,7 +27,7 @@ import {
 import { CHANNEL_TEXT, CONSENT_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
 import { tr } from '../i18n/msg/tenants-residents';
-import { tenantsWord } from '../i18n/tenants';
+import { tenantsWordFor } from './shell';
 
 type Step = 'building' | 'unit';
 
@@ -316,10 +316,14 @@ export class TenantsResidents extends LitElement {
     this.noticeTimer = window.setTimeout(() => (this.notice = ''), 6000);
   }
 
-  /** The site kind of the building on screen (its own `kind`, else the installation's): the word for a unit (דירה / יחידה). */
+  /** The site kind of the building on screen as the server sent it (`tenantsWordFor` reads it, else the installation's kind). */
+  private buildingKind(): unknown {
+    return this.summary?.buildings.find((x) => x.id === this.buildingId)?.kind;
+  }
+
+  /** The word for a unit (דירה / יחידה) in the kind of the building on screen (TENANTS-BOARD-2690: the one reader of the site kind). */
   private unitWord(): string {
-    const b = this.summary?.buildings.find((x) => x.id === this.buildingId);
-    return tenantsWord('unit', b?.kind ?? this.summary?.kind ?? 'residential');
+    return tenantsWordFor('unit', this.buildingKind());
   }
 
   // ---------------------------------------------------------------------------------------------- the tree and the filters
@@ -491,7 +495,7 @@ export class TenantsResidents extends LitElement {
               const rc = r?.reach ?? 'empty';
               return html`<button type="button" class="well" data-unit-row=${u.id} aria-current=${u.id === this.unitId ? 'true' : 'false'} @click=${() => void this.pickUnit(u.id)}>
                 <span class="no" title=${u.label}>${u.label}</span>
-                <div class="tx"><b>${u.kind === 'vacant' ? tr('פנויה') : r?.cards ? tr('{n} דיירים', { n: r.cards }) : tr('אין דיירים')}</b>
+                <div class="tx"><b>${u.kind === 'vacant' ? tr('פנויה') : r?.cards ? tenantsWordFor('residentsCount', this.buildingKind(), { n: r.cards }) : tenantsWordFor('noResidents', this.buildingKind())}</b>
                   <small>${r?.phones ? tr('{n} מספרים', { n: r.phones }) : tr('בלי מספר')}${r?.former ? ` · ${tr('{n} לשעבר', { n: r.former })}` : ''}</small></div>
                 <span class="tag ${rc === 'app' ? 'acc' : rc === 'wa' ? 'ok' : ''}">${this.reachText(rc)}</span></button>`;
             })}
@@ -504,7 +508,7 @@ export class TenantsResidents extends LitElement {
         <span><i style="--c:color-mix(in srgb, var(--sw-accent) 40%, var(--sw-surface))"></i>${tr('טלפון מצומד')}</span>
         <span><i style="--c:color-mix(in srgb, var(--sw-success) 45%, var(--sw-surface))"></i>${tr('וואטסאפ בלבד')}</span>
         <span><i class="dash"></i>${tr('ללא ערוץ קשר')}</span>
-        <span><i style="--c:var(--sw-surface-3)"></i>${tr('אין דיירים')}</span>
+        <span><i style="--c:var(--sw-surface-3)"></i>${tenantsWordFor('noResidents', this.buildingKind())}</span>
       </div>
     </section>`;
   }

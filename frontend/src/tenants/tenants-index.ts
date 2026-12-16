@@ -12,7 +12,8 @@ import { TENANTS_SCREENS, TENANTS_TABS, onTenants, tenantsAreaLabel, tenantsModu
 /**
  * TENANTS-CORE-2690: the Tenant Relations category's page (#/tenants/<section>) - one page heading in the site kind's words, and the
  * section's screen from the registry (tenants/shell.ts TENANTS_SCREENS), loaded on first use and drawn once its chunk landed (never
- * upgraded in place). The shell draws the category's tab row; the notice board tab keeps its own address (#/devices/notices).
+ * upgraded in place). The shell draws the category's tab row; the notice board tab (#/tenants/board) is drawn by the shell itself
+ * (TENANTS-BOARD-2690: the board's own screen, exactly as at #/devices/notices).
  * A bare #/tenants, or a section this user is not offered, opens the first tab he is offered; the module switched off answers with
  * the "off" state (the server answers its uniform "not found" anyway).
  */

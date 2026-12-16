@@ -28,6 +28,7 @@ from ..errors import ApiError, field_error, not_found
 from ..rbac import Principal, require
 from ..services import step_up
 from ..services.tenants import activity, importer, store, structure
+from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind
 from ..services.tenants.access import Viewer, building_of_floor, live_buildings
 from ..services.tenants.model import LABEL_MAX, MANAGE, STRUCTURE, VIEW, FieldInvalid
 from ..services.tenants.text import msg as core_msg
@@ -96,7 +97,7 @@ def _editor(conn: sqlite3.Connection, v: Viewer, building: sqlite3.Row) -> dict[
     view = structure.editor_view(conn, bid)
     can_edit = structure.may_edit(v, bid)
     removable = structure.removable_floors(conn, view["floors"]) if can_edit else set()
-    return {"building_id": bid, "building_name": building["name"], "site_kind": v.setting("site.kind", bid), "revision": view["revision"],
+    return {"building_id": bid, "building_name": building["name"], "site_kind": vocabulary.site_kind(conn, bid, doc=v.doc), "revision": view["revision"],
             "can_edit": can_edit, "can_manage": v.holds(MANAGE, bid), "units": view["units"], "cards": view["cards"],
             "floors": [{"id": f["id"], "name": f["name"], "level": f["level"], "removable": f["id"] in removable,
                         "units": [_unit_view(u) for u in f["units"]]} for f in view["floors"]],
@@ -458,7 +459,7 @@ def import_preview(gate: tuple[Viewer, sqlite3.Row] = Depends(_import_gate), dat
     mode = _card_mode(v, b["id"])
     try:
         out = importer.preview(v.conn, b["id"], b["name"], data, user_id=v.principal.user_id, floor_word=floor_word,
-                               site_kind=v.setting("site.kind", b["id"]), cards=mode)
+                               site_kind=vocabulary.site_kind(v.conn, b["id"], doc=v.doc), cards=mode)
     except importer.ImportRefused as e:
         raise _import_refusal(e) from e
     except FieldInvalid as e:

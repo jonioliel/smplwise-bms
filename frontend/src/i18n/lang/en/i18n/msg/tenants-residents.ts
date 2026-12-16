@@ -32,7 +32,6 @@ export const en = {
   'בניין': 'Building',
   '{floor} · {n} יחידות': '{floor} · {n} units',
   'פנויה': 'Vacant',
-  '{n} דיירים': '{n} residents',
   'אין דיירים': 'No residents',
   '{n} מספרים': '{n} numbers',
   'בלי מספר': 'No number',

@@ -15,6 +15,7 @@ from typing import Any
 from ...db import now_iso
 from . import activity, gate_crypto
 from . import settings_doc as sd
+from . import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind
 
 
 def _building(conn: sqlite3.Connection, building_id: str) -> dict[str, Any] | None:
@@ -82,7 +83,7 @@ def public_face(conn: sqlite3.Connection, building: dict[str, Any]) -> dict[str,
     and the language. Never an address, a unit, a card or a number."""
     doc = sd.read(conn)
     org = sd.effective(conn, "app.name", None, doc=doc) or building["site_name"]
-    return {"building": building["name"], "organization": org, "kind": sd.effective(conn, "site.kind", building["id"], doc=doc),
+    return {"building": building["name"], "organization": org, "kind": vocabulary.site_kind(conn, building["id"], doc=doc),
             "lang": "he"}
 
 

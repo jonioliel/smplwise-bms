@@ -69,6 +69,7 @@ from .. import messaging_runtime as mr
 from ..delayed_worker import DelayedWorker
 from . import activity
 from . import settings_doc as sd
+from . import vocabulary
 from .activity import SYSTEM, Actor
 from .model import CONSENT_VIA
 
@@ -307,7 +308,7 @@ def code_text(code: str, minutes: int, lang: str) -> str:
 # ---------------------------------------------------------------- consent basis and opt-out (the hooks of rows MSG, LINK, PRIVACY)
 
 def site_kind(conn: sqlite3.Connection, building_id: str | None) -> str:
-    return str(sd.effective(conn, "site.kind", building_id))
+    return vocabulary.site_kind(conn, building_id)  # TENANTS-BOARD-2690: the one reader of the site kind
 
 
 def may_receive(conn: sqlite3.Connection, card: dict[str, Any] | None, *, publishing: bool = False) -> str | None:

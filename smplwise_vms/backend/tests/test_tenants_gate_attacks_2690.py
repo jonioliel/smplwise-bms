@@ -601,7 +601,8 @@ def test_gate_modules_import_allow_list():
         "smplwise.services.tickets.public_http", "smplwise.services.tickets.public_prefix", "smplwise.services.tickets.ratelimit",
     }
     tenants = "smplwise.services.tenants."
-    allowed_tenants = {"activity", "model", "settings_doc", "store", "registry", "wa", "text", "backup_lists"}
+    # vocabulary: the one reader of the site kind (TENANTS-BOARD-2690; it imports only settings_doc and model, both listed here)
+    allowed_tenants = {"activity", "model", "settings_doc", "store", "registry", "wa", "text", "backup_lists", "vocabulary"}
     # a later row's module that needs more than the common list names it here, for that file alone (inquiries review L6); a name of
     # this table is never in the common list, so a merge that widened the common list fails here instead of passing quietly
     upload_pair = {"smplwise.services.tickets.image_intake", "smplwise.services.tickets.public_multipart"}

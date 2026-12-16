@@ -15,6 +15,7 @@ import {
 import { navGeneratorPage, navRfqTitle } from '../i18n/nav-label-bridges'; // the two labels whose dictionaries (i18n/he.ts, tickets/rfq-text.ts) stay as they are
 import { tr } from '../i18n/msg/shell'; // I18N-EN-SWITCH-2438: the shell's own words (areas, sections, tabs written here)
 import { TENANTS_SETTINGS_HREF, TENANTS_SETTINGS_NEED, TENANTS_TABS, TENANTS_TAB_PERMISSIONS, tenantsAreaLabel, tenantsModuleOn } from '../tenants/shell'; // TENANTS-CORE-2690
+import { TENANTS_BOARD_HREF, tenantsBoardRedirect } from '../tenants/shell'; // TENANTS-BOARD-2690: the board tab's address and its redirects
 
 /** The WisKey area's tabs before (or without) a WisKey embed API handshake: the older panel's tabs. The first three are
  * the screens SMPLWISE built (CR-005 phase 1b and 2); each renders either that screen or WisKey's own Home Assistant
@@ -767,6 +768,7 @@ export function applyNoticesHidden(on: boolean | null | undefined): boolean {
   const was = HIDDEN_HREFS.has(NOTICES_HREF);
   if (NOTICES_OFF) HIDDEN_HREFS.add(NOTICES_HREF);
   else HIDDEN_HREFS.delete(NOTICES_HREF);
+  if (NOTICES_OFF) HIDDEN_HREFS.add(TENANTS_BOARD_HREF); else HIDDEN_HREFS.delete(TENANTS_BOARD_HREF); // TENANTS-BOARD-2690: the board's tab in Tenant Relations follows the same switch
   if (was !== NOTICES_OFF) for (const l of tabsListeners) l();
   return NOTICES_OFF;
 }
@@ -1981,6 +1983,9 @@ export function legacyRedirect(r: RouteState | null, access?: LegacyAccess): str
   // (a signed-in person only; the server resolves the token for THIS person or answers the same 404)
   if (r && !r.mode && r.segments[0] === 'm' && /^[A-Za-z0-9_-]{16,64}$/.test(r.segments[1] ?? '')) return `/tickets/maintenance/scan/${r.segments[1]}`;
   if (!r?.mode) return null;
+  // TENANTS-BOARD-2690: the notice board's two addresses follow the Tenant Relations switch (on: the category's tab; off: its own page)
+  const board = tenantsBoardRedirect(r, access ? access.ready : true);
+  if (board) return board;
   const q = r.params.toString() ? `?${r.params.toString()}` : '';
   const s = r.segments;
   // the device catalogue left the map for הגדרות › קטלוג התקנים: holders of system.configure land there (the search query

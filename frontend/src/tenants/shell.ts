@@ -6,9 +6,14 @@
  *
  * Module OFF (every installation until an administrator turns it on, and the static demo): nothing here changes the rail - the notice
  * board keeps its own entry exactly as today. Module ON: the category replaces that entry and holds the notice board as its last tab
- * (the board's address, permissions and screen stay as they are: `#/devices/notices`, every signed-in user reads the notices of his
- * audience, the tab follows the notice board's own switch). A tab is offered only when its screen is registered and the user holds one
- * of its permissions anywhere; the category is shown while one of its tabs is visible (a `notices.*`-only user sees the board alone).
+ * (TENANTS-BOARD-2690: the tab's address is `#/tenants/board`, the board's own `#/devices/notices` redirects to it and back again while
+ * the module is off - `tenantsBoardRedirect`; the permissions and the screen stay as they are: every signed-in user reads the notices
+ * of his audience, the tab follows the notice board's own switch). A tab is offered only when its screen is registered and the user holds
+ * one of its permissions anywhere; the category is shown while one of its tabs is visible (a `notices.*`-only user sees the board alone).
+ *
+ * TENANTS-BOARD-2690: the site kind has ONE reader on this side, `tenantsKindFor(buildingKind?)` - a screen about one building passes the
+ * `kind` the server sent for that building (its override, else the installation's: services/tenants/vocabulary.site_kind); everything
+ * else (the rail, the tabs) reads the session's `/me` kind. `tenantsWordFor(word, buildingKind?, vars?)` is the same with the word.
  *
  * One line per later row (no two rows edit the same lines): a row that brings a screen adds its entry to `TENANTS_SCREENS`
  * (messages: MSG, inquiries: INBOX, payments: PAY; residents: RESIDENTS replaces CORE's interim building picture). The notice board
@@ -19,10 +24,11 @@ import { tenantsKindOf, tenantsWord, type TenantsKind, type TenantsWord } from '
 
 export type TenantsSectionId = 'messages' | 'residents' | 'structure' | 'inquiries' | 'payments' | 'board'; // TENANTS-STRUCT-2690: + structure
 
-/** The notice board's address (shell/nav.ts NOTICES_HREF; repeated here so this module imports nothing of the shell). */
-export const TENANTS_BOARD_HREF = '#/devices/notices';
+/** TENANTS-BOARD-2690: the notice board tab's address inside the category (the board's own address, shell/nav.ts NOTICES_HREF
+ * `#/devices/notices`, redirects here while the module is on; this one redirects there while it is off - tenantsBoardRedirect). */
+export const TENANTS_BOARD_HREF = '#/tenants/board';
 export const TENANTS_SETTINGS_HREF = '#/system/tenants';
-export const tenantsHref = (id: TenantsSectionId): string => (id === 'board' ? TENANTS_BOARD_HREF : `#/tenants/${id}`);
+export const tenantsHref = (id: TenantsSectionId): string => `#/tenants/${id}`;
 
 interface SectionDef {
   id: TenantsSectionId;
@@ -80,7 +86,8 @@ const WORD: Record<TenantsSectionId, TenantsWord> = { messages: 'messages', resi
 /** The category's label in the site kind's words ("קשרי דיירים" / "פרסום"). */
 export const tenantsAreaLabel = (kind: TenantsKind = KIND): string => tenantsWord('area', kind);
 
-/** The tabs that have a screen, in order, labelled in the site kind's words (the getter follows a later change of the kind). */
+/** The tabs that have a screen, in order, labelled in the site kind's words (the getter follows a later change of the kind). The board's
+ * screen is the notice board's own (shell/sw-app.ts draws <devices-notices> for #/tenants/board exactly as at its own address). */
 export const TENANTS_TABS: TabItem[] = TENANTS_SECTIONS.filter((s) => s.id === 'board' || TENANTS_SCREENS[s.id as Exclude<TenantsSectionId, 'board'>])
   .map((s) => ({ id: s.id, get label() { return tenantsWord(WORD[s.id], KIND); }, href: tenantsHref(s.id) }));
 
@@ -91,9 +98,31 @@ export const TENANTS_TAB_PERMISSIONS: Readonly<Record<string, readonly string[]>
 /** The settings page answers `tenants.configure` (the management) or `system.configure` (the system administrator). */
 export const TENANTS_SETTINGS_NEED: readonly string[] = ['tenants.configure', 'system.configure'];
 
-/** The section a `#/tenants/<id>` route names, or null. */
+/** The section a `#/tenants/<id>` route names (the board's own address names the board too), or null. */
 export function tenantsSectionOf(segments: readonly string[]): TenantsSectionId | null {
   if (segments[0] !== 'tenants') return segments[0] === 'devices' && segments[1] === 'notices' ? 'board' : null;
   const id = segments[1] as TenantsSectionId;
-  return TENANTS_SECTIONS.some((s) => s.id === id) && id !== 'board' ? id : null;
+  return TENANTS_SECTIONS.some((s) => s.id === id) ? id : null;
 }
+
+/** TENANTS-BOARD-2690 (CR-TENANTS-2690 section 5.10): the notice board's two addresses follow the module switch, so every saved link,
+ * notification and push opens the board - module on: `#/devices/notices[/...]` lands on the tab `#/tenants/board`; module off:
+ * `#/tenants/board` lands on `#/devices/notices`, but only once the session is known (`ready`: while it loads the switch reads off for
+ * everyone). The query travels. Returns the new path (shell/nav.ts legacyRedirect) or null when the address stays. */
+export function tenantsBoardRedirect(r: { mode: string | null; segments: readonly string[]; params: URLSearchParams } | null, ready: boolean): string | null {
+  if (!r?.mode) return null;
+  const q = r.params.toString() ? `?${r.params.toString()}` : '';
+  const rest = r.segments.slice(2).map((x) => `/${encodeURIComponent(x)}`).join('');
+  if (ON && r.mode === 'devices' && r.segments[1] === 'notices') return `/tenants/board${rest}${q}`;
+  if (!ON && ready && r.mode === 'tenants' && r.segments[1] === 'board') return `/devices/notices${rest}${q}`;
+  return null;
+}
+
+/** TENANTS-BOARD-2690: the site kind a screen speaks in - the building's (`kind` as the server sent it for that building: its override,
+ * else the installation's) when the screen is about one building, else the session's (`/me` modules.tenants_kind). */
+export function tenantsKindFor(buildingKind?: unknown): TenantsKind {
+  return buildingKind === 'residential' || buildingKind === 'commercial' || buildingKind === 'mixed' ? buildingKind : KIND;
+}
+/** A word of the vocabulary in that kind (i18n/tenants.ts), with its `{n}`-style values. */
+export const tenantsWordFor = (word: TenantsWord, buildingKind?: unknown, vars?: Record<string, string | number>): string =>
+  tenantsWord(word, tenantsKindFor(buildingKind), undefined, vars);

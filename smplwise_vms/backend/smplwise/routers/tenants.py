@@ -34,6 +34,7 @@ from ..rbac import INSTALLATION, Principal, require
 from ..services import step_up
 from ..services.tenants import activity, store
 from ..services.tenants import settings_doc as sd
+from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind (the screens' words)
 from ..services.tenants.access import Viewer, live_buildings
 from ..services.tenants.model import CONFIGURE, MANAGE, REVEAL, SYSTEM_CONFIGURE, VIEW, FieldInvalid, display_phone, mask_phone
 from ..services.tenants.registry import device_counts
@@ -278,10 +279,10 @@ def summary(principal: Principal = Depends(current_principal_ro), conn: sqlite3.
     out = []
     for b in v.buildings_with(VIEW):
         n = counts.get(b["id"], {"floors": 0, "units": 0, "cards": 0})
-        out.append({"id": b["id"], "name": b["name"], "site_id": b["site_id"], "site_name": b["site_name"], "kind": v.setting("site.kind", b["id"]),
+        out.append({"id": b["id"], "name": b["name"], "site_id": b["site_id"], "site_name": b["site_name"], "kind": vocabulary.site_kind(conn, b["id"], doc=v.doc),
                     "floors": n["floors"], "units": n["units"], "cards": n["cards"], "committee": v.committee_bound(b["id"]),
                     "can_manage": v.holds(MANAGE, b["id"]), "sees_phones": v.sees_phones(b["id"])})
-    return {"kind": v.setting("site.kind", None), "buildings": out, "can": v.can_anywhere()}
+    return {"kind": vocabulary.site_kind(conn, doc=v.doc), "buildings": out, "can": v.can_anywhere()}
 
 
 @router.get("/tenants/buildings/{building_id}/structure", **wire(W.TenantsStructure))
