@@ -44,6 +44,10 @@ interface Gate {
   /** an older gate whose building records consent itself answers POST /consent with its uniform 404 */
   consentManaged: boolean;
   consentFail: number | 'offline' | null;
+  /** POST /consent waits for this before it answers (a write still on its way) */
+  consentHold?: Promise<void>;
+  /** POST /signout answers this status (the gate cannot be told yet) */
+  signoutFail?: number;
   units: string[];
   newDevices: number;
   devices: Array<{ id: string; kind: string; label: string; state: string; paired_at: string; last_seen_at: string; this: boolean }>;
@@ -135,6 +139,7 @@ async function serve(page: Page, gate: Gate): Promise<void> {
           ...(gate.consentEditable === undefined ? {} : { consent_editable: gate.consentEditable }),
         });
       case 'POST /consent':
+        if (gate.consentHold) await gate.consentHold;
         if (gate.consentFail === 'offline') return route.abort('internetdisconnected');
         if (gate.consentFail === 429) return json(route, 429, { code: 'rate_limited', retry_after_s: 1800 });
         if (gate.consentFail) return json(route, gate.consentFail, { code: 'server_error' });
@@ -151,6 +156,7 @@ async function serve(page: Page, gate: Gate): Promise<void> {
         gate.devices = gate.devices.filter((d) => d.id !== 'd2');
         return json(route, 200, { ok: true, id: 'd2' });
       case 'POST /signout':
+        if (gate.signoutFail) return json(route, gate.signoutFail, { code: 'busy', retry_after_s: 30 });
         gate.paired = false;
         gate.session = null;
         return json(route, 200, { ok: true });
@@ -500,4 +506,69 @@ test('consent (owner option a): the switch only where the gate allows it, "not c
   gate.consentManaged = true;
   await sw.click();
   await expect(part).toContainText('מנוהלת אצל הנהלת הבניין');
+});
+
+test('sign-out reaches the gate also when the browser keeps no site storage (cookies only): a reload never opens home again', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('storage is switched off', 'SecurityError'); } });
+  });
+  const gate = newGate({ paired: true, consentAsked: false, consent: 'yes' });
+  await open(page, gate, `/home/#${LINK}`);
+  await expect(page.locator('[data-screen="home"]')).toBeVisible();
+  await page.locator('nav [data-tab="settings"]').click();
+  await page.locator('[data-action="signout"]').click();
+  await page.locator('[data-action="signout-confirm"]').click();
+  await expect(page.locator('[data-screen="first"]')).toBeVisible();
+  await expect.poll(() => gate.paired, { message: 'the gate ended the device' }).toBe(false);
+  expect(gate.calls.filter((c) => c === 'POST /signout')).toHaveLength(1);
+  await page.reload();
+  await expect(page.locator('[data-screen="first"]')).toBeVisible();
+  await expect(page.locator('[data-screen="home"]')).toHaveCount(0);
+});
+
+test('an answer that comes back after sign-out never saves the person again', async ({ page }) => {
+  const gate = newGate({ consentAsked: false, consent: 'yes' });
+  await open(page, gate, `/home/#${LINK}`);
+  await expect(page.locator('[data-screen="first"]')).toBeVisible();
+  gate.paired = true;
+  await page.reload();
+  await expect(page.locator('[data-screen="home"]')).toBeVisible();
+  await page.locator('nav [data-tab="settings"]').click();
+  // a consent change is still on its way when the resident signs out, and the gate cannot be told of the sign-out yet
+  let release: () => void = () => undefined;
+  gate.consentHold = new Promise<void>((r) => { release = r; });
+  gate.signoutFail = 503;
+  await page.locator('[data-action="consent-switch"]').click();
+  await expect.poll(() => gate.calls.includes('POST /consent')).toBe(true);
+  await page.locator('[data-action="signout"]').click();
+  await page.locator('[data-action="signout-confirm"]').click();
+  await expect(page.locator('[data-screen="first"]')).toBeVisible();
+  const from = gate.calls.length;
+  const answered = page.waitForResponse((r) => r.url().endsWith('/home/api/consent'));
+  release();
+  await answered;
+  // the late answer is taken, but nothing of the person is asked for again or kept (an older generation of the page)
+  const late = await page.waitForRequest((r) => r.url().endsWith('/home/api/me'), { timeout: 1500 }).catch(() => null);
+  if (late) await late.response();
+  expect(gate.calls.slice(from), 'no read of the person after sign-out').not.toContain('GET /me');
+  expect(await page.evaluate(() => Object.values(localStorage).join(' '))).not.toContain('דנה');
+  await expect(page.locator('[data-screen="first"]')).toBeVisible();
+});
+
+test('a copy of the person kept without the paired mark (another tab of the page after a sign-out) is forgotten by the next start', async ({ page }) => {
+  const gate = newGate();
+  await open(page, gate, `/home/#${LINK}`);
+  await expect(page.locator('[data-screen="first"]')).toBeVisible();
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('arx-resident:'))!;
+    const rec = JSON.parse(localStorage.getItem(key)!) as Record<string, unknown>;
+    localStorage.setItem(key, JSON.stringify({
+      ...rec, paired: false, savedAt: new Date().toISOString(),
+      me: { device: { id: 'd1', kind: 'browser', label: 'x', paired_at: '' }, cards: [{ id: 'c1', name: 'דנה לוי', role: 'tenant', building: 'b', unit: '23', lang: 'he' }], consent: { asked: false, answer: null }, new_devices: 0, features: [] },
+    }));
+  });
+  await page.reload();
+  await expect(page.locator('[data-screen="first"]')).toBeVisible();
+  expect(await page.evaluate(() => Object.values(localStorage).join(' '))).not.toContain('דנה');
+  expect(await savedLink(page)).toBe(LINK);
 });
