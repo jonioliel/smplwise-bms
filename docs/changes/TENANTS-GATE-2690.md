@@ -267,7 +267,7 @@ NOT_RUN: the wider neighbour lane on the test server (the other migration, backu
 * For CORE (not edited here): `activity.record` refuses a resident actor whose id has seven digits in a row, which a 16-hex id has
   about one time in six. The gate draws device ids without such a run; CORE may prefer to exempt a 16-hex id there (as it already does
   for detail values).
-* The newer CORE commits (0ec147050, 64e0e2e21, a2852a0d9) are not merged into this branch; the train merges CORE first.
+* Row CORE is merged into this branch up to `pilot/TENANTS-CORE-2690` at 87b301a5b (round 3, 6ae26063e); later CORE commits come with the train.
 * `contracts/API_INVENTORY.md` is regenerated at the release (as for CORE's routes).
 * Row CORE's save-time refusal of a reserved or clashing residents' page prefix (security review L4) is merged here (round 3,
   `pilot/TENANTS-CORE-2690` at 87b301a5b, merge commit 6ae26063e; the always-run list kept one line per file). A stored value that
