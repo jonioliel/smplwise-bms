@@ -44,7 +44,7 @@ class AccessControlWritesPersonArchivePerson(ExactModel):
     display_name: str
     active: bool
     valid_from: Any
-    valid_until: str
+    valid_until: str | None  # PERSON-VALIDUNTIL-2670: null = no end date (a permanent person), or the access fields withheld
     revision: Num
     access_category: str
     access_known: bool
@@ -61,8 +61,8 @@ class AccessControlWritesPersonArchivePerson(ExactModel):
     permission_overrides: dict[str, Any]
     has_timing: bool
     archived: bool
-    responsible_person: str
-    access_purpose: str
+    responsible_person: str | None  # PERSON-VALIDUNTIL-2670: null when WisKey withholds the access fields (the editor model's rule)
+    access_purpose: str | None  # PERSON-VALIDUNTIL-2670: null when WisKey withholds the access fields (the editor model's rule)
     photo_configured: bool
     timing_draft: AccessControlWritesPersonArchivePersonTimingDraft | None
     timing_policy: Any
@@ -100,7 +100,7 @@ class AccessControlWritesPersonUnarchivePerson(ExactModel):
     display_name: str
     active: bool
     valid_from: Any
-    valid_until: str
+    valid_until: str | None  # PERSON-VALIDUNTIL-2670: null = no end date (a permanent person), or the access fields withheld
     revision: Num
     access_category: str
     access_known: bool
@@ -117,8 +117,8 @@ class AccessControlWritesPersonUnarchivePerson(ExactModel):
     permission_overrides: dict[str, Any]
     has_timing: bool
     archived: bool
-    responsible_person: str
-    access_purpose: str
+    responsible_person: str | None  # PERSON-VALIDUNTIL-2670: null when WisKey withholds the access fields (the editor model's rule)
+    access_purpose: str | None  # PERSON-VALIDUNTIL-2670: null when WisKey withholds the access fields (the editor model's rule)
     photo_configured: bool
     timing_draft: Any
     timing_policy: Any
@@ -144,7 +144,7 @@ class AccessControlWritesPersonPhotoSetPerson(ExactModel):
     display_name: str
     active: bool
     valid_from: Any
-    valid_until: str
+    valid_until: str | None  # PERSON-VALIDUNTIL-2670: null = no end date (a permanent person), or the access fields withheld
     revision: Num
     access_category: str
     access_known: bool
@@ -161,8 +161,8 @@ class AccessControlWritesPersonPhotoSetPerson(ExactModel):
     permission_overrides: dict[str, Any]
     has_timing: bool
     archived: bool
-    responsible_person: str
-    access_purpose: str
+    responsible_person: str | None  # PERSON-VALIDUNTIL-2670: null when WisKey withholds the access fields (the editor model's rule)
+    access_purpose: str | None  # PERSON-VALIDUNTIL-2670: null when WisKey withholds the access fields (the editor model's rule)
     photo_configured: bool
     timing_draft: AccessControlWritesPersonArchivePersonTimingDraft | None
     timing_policy: Any

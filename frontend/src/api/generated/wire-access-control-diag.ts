@@ -25,7 +25,7 @@ export interface AccessControlDiagDiagCompareCompareLeft {
   active?: boolean;
   archived?: boolean;
   valid_from?: unknown;
-  valid_until?: string;
+  valid_until?: string | null;
   timing_mode?: string;
   enabled?: boolean;
 }
@@ -198,7 +198,7 @@ export interface AccessControlDiagDiagLifecycleLifecycleWithoutCredential {
   access_category: string;
   active: boolean;
   valid_from: unknown;
-  valid_until: string;
+  valid_until: string | null;
   assignment_count: number;
 }
 
@@ -379,18 +379,18 @@ export interface AccessControlDiagDiagScenarioScenarioDesired {
 
 export interface AccessControlDiagDiagScenarioScenarioObserved {
   sync_state: string;
-  last_sync_at: string;
+  last_sync_at: string | null;
   revision_matches: boolean;
   timing: AccessControlDiagDiagScenarioScenarioObservedTiming;
 }
 
 export interface AccessControlDiagDiagScenarioScenarioObservedTiming {
   status: string;
-  mode: string;
-  checked_at: string;
-  valid_from: string;
-  valid_until: string;
-  interval_contains_target: boolean;
+  mode: string | null;
+  checked_at: string | null;
+  valid_from: string | null;
+  valid_until: string | null;
+  interval_contains_target: boolean | null;
 }
 
 export interface AccessControlDiagDiagScenarioScenarioPerson {
@@ -400,7 +400,7 @@ export interface AccessControlDiagDiagScenarioScenarioPerson {
   active: boolean;
   archived: boolean;
   valid_from: unknown;
-  valid_until: string;
+  valid_until: string | null;
   timing_mode: string;
 }
 
