@@ -148,7 +148,8 @@ test.describe('the schedule library editor', () => {
     const m = await boot(page);
     const doc = JSON.stringify({ format: 'hikvision_intercom.schedule_drafts', version: 1, schedules: [{ name: 'שבת', weekly: { Monday: [], Tuesday: [], Wednesday: [], Thursday: [], Friday: [{ start: '08:00', end: '12:00' }], Saturday: [], Sunday: [] }, holidays: [] }] });
     await page.locator(`${LIB} [data-se-file]`).setInputFiles({ name: 'schedules.json', mimeType: 'application/json', buffer: Buffer.from(doc) });
-    await expect(page.locator(`${LIB} sw-dialog[data-se-confirm="import"] [data-se-sentence]`)).toContainText('1');
+    // TEXTS-FLAKES-2660: a count of one is written in the form of one
+    await expect(page.locator(`${LIB} sw-dialog[data-se-confirm="import"] [data-se-sentence]`)).toContainText('לוח זמנים אחד בקובץ');
     await shot(page, info, 'import-preview');
     expect(posts(m, 'import_apply')).toHaveLength(0);
     await confirm(page, 'import');

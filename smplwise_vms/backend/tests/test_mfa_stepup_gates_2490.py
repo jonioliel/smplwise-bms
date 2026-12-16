@@ -448,6 +448,10 @@ AFTER_REQUIRE: dict[str, str] = {
     "services.nvr_batch._new_batch": "the batch targets after the route's require(nvr.configure)",
     "services.nvr_batch.batch_status": "the batch view after the route's require(nvr.configure)",
     "services.nvr_settings._insert_pending": "the pending row after the route's require(nvr.configure)",
+    # RELEASE-2660-FIX: POST /recording-proof/check is gated by its own require(system.configure) (step_up.on_grant, as every
+    # system.configure write); the answer it returns then leaves out the cameras a deny takes away (REPORTS-SCOPE-2660)
+    "routers.recording_proof._answer": "the cameras a deny of system.configure / reports.building takes out of the answer, after the "
+                                        "route's require(system.configure) (REPORTS-SCOPE-2660)",
 }
 
 # routes that judge a door / alarm permission without opening or disarming anything now
