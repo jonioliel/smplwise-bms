@@ -65,7 +65,9 @@ TEXTS: dict[str, tuple[str, str]] = {
     "plan_changed": ("התוכנית שנשלחה אינה תואמת לתצוגה המקדימה. יש להציג אותה שוב לפני השמירה.",
                      "The plan does not match its preview. Show the preview again before saving."),
     "floor_level_taken": ("כבר יש בבניין קומה בגובה הזה.", "The building already has a floor at this level."),
-    "unit_has_cards": ("ביחידה {n} כרטיסים. יש להעביר אותם ליחידה אחרת לפני ההסרה.",
+    # RELEASE-2690-TRAIN (test_count_forms_2660): a number right after a noun reads as its label ("ביחידה 1"), so the count form
+    # never applied and one card read "ביחידה 1 כרטיסים"; the count stands after the verb now ("ליחידה יש כרטיס אחד")
+    "unit_has_cards": ("ליחידה יש {n} כרטיסים. יש להעביר כל כרטיס ליחידה אחרת לפני ההסרה.",
                        "The unit holds {n} cards. Move them to another unit before removing it."),
     "merge_same": ("אי אפשר לאחד יחידה עם עצמה.", "A unit cannot be merged with itself."),
     "import_stale": ("מבנה הבניין או הכרטיסים השתנו מאז התצוגה המקדימה. יש להעלות את הקובץ שוב.",
