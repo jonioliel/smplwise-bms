@@ -1001,7 +1001,8 @@ class GateFamily:
         # as the route streams it (a package is never held whole in memory); its start line carries the same canonical headers as every
         # other answer plus what resuming needs (`content-range`, `accept-ranges`, `etag`). Any other status is buffered and judged as below
         # (the uniform 404, the generic 500).
-        stream = rule.kind == "download"
+        # a download route's GET streams; its HEAD (the download page's probe, RELEASE-2690-TRAIN) is answered like any route and counts nothing
+        stream = rule.kind == "download" and rule.method == "GET"
         streaming = False
         inner = {k: v for k, v in scope.items() if k not in ("headers", "path", "raw_path", "root_path", "query_string", "state")}
         keep = (b"content-type", b"content-length", b"user-agent", b"accept", b"accept-language", b"host") + ((b"range", b"if-range") if stream else ())

@@ -160,7 +160,7 @@ export function sizeText(bytes: number, lang: Lang): string {
 interface DownloadEnv {
   location: { origin: string; pathname: string; hash: string };
   navigator: { userAgent: string; maxTouchPoints?: number; language?: string };
-  fetch: (input: string, init?: { headers?: Record<string, string>; credentials?: 'omit' }) => Promise<{ status: number; json(): Promise<unknown> }>;
+  fetch: (input: string, init?: { method?: 'GET' | 'HEAD'; headers?: Record<string, string>; credentials?: 'omit' }) => Promise<{ status: number; json(): Promise<unknown> }>;
   /** where the page sets its language and direction (the document element) */
   root?: HTMLElement;
   /** the clock (tests) */
@@ -174,6 +174,19 @@ const AFTER_PRESS_MS = 3000;
 
 export function offerStale(offeredAt: number, now: number): boolean {
   return now - offeredAt >= OFFER_REFRESH_MS;
+}
+
+/** RELEASE-2690-TRAIN (the lead's extension of the approved "slow down" change): before the page follows the file address it asks the
+ * gate with HEAD, which counts nothing there (no download slot, no use of the address, no hour budget - a GET with a Range would be a
+ * 206 that counts). "slow" for "slow down" (429) or "busy" (503): the page says so instead of the browser's "download failed". Any
+ * other answer, or none, follows the address as before (the browser shows what the download itself answers). */
+export async function probeFile(fetchFn: DownloadEnv['fetch'], file: string): Promise<'go' | 'slow'> {
+  try {
+    const r = await fetchFn(file, { method: 'HEAD', credentials: 'omit' });
+    return r.status === 429 || r.status === 503 ? 'slow' : 'go';
+  } catch {
+    return 'go';
+  }
 }
 
 /** The host of the page's own address (shown in the honest note: the resident compares it with the printed sheet). */
@@ -324,6 +337,23 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
   }
   const steps = el(doc, 'ol', { 'data-steps': '' }, ...(['step1', 'step2', 'step3'] as const).map((k, i) => el(doc, 'li', {}, el(doc, 'b', {}, String(i + 1)), el(doc, 'span', {}, text(lang, k)))));
   const anchor = el(doc, 'a', { class: 'btn', href: offer.file, download: offer.filename, type: 'application/vnd.android.package-archive', 'data-download': '' }, text(lang, 'download'));
+  // the press asks first (probeFile); only an answer that is not "slow down" follows the address - by a second, programmatic click
+  const wait = say('slow_down', 'err');
+  wait.hidden = true;
+  let follow = false;
+  anchor.addEventListener('click', (e) => {
+    if (follow) {
+      follow = false;
+      return;
+    }
+    e.preventDefault();
+    void probeFile(env.fetch, anchor.getAttribute('href') ?? '').then((answer) => {
+      wait.hidden = answer !== 'slow';
+      if (answer === 'slow') return;
+      follow = true;
+      anchor.click();
+    });
+  });
   keepOfferFresh(doc, page, anchor, async () => {
     const r = await env.fetch(`${base}/api/app/release`, { headers, credentials: 'omit' });
     return r.status === 200 ? offerOf(await r.json(), base) : null;
@@ -331,6 +361,7 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
   page.replaceChildren(
     ...head,
     anchor,
+    wait,
     el(doc, 'p', { class: 'meta', 'data-version': '' }, text(lang, 'version', { v: offer.version_name, size: sizeText(offer.size, lang) })),
     el(doc, 'h2', {}, text(lang, 'steps_title')),
     steps,

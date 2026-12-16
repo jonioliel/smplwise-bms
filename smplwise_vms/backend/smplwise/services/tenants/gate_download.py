@@ -39,6 +39,10 @@ round-2 review, L1-L7):
 * One building link holds at most `TICKETS_PER_LINK` live addresses, one client network on it `TICKETS_PER_NET` (past that its own
   oldest go), one device `TICKETS_PER_DEVICE`. An address younger than `TICKET_KEEP_S` is never dropped to make room for another
   holder's: the offer is refused instead ("slow down"), so nobody can push out an address a resident is about to press (L4, N8).
+* `HEAD` of a file address is the download page's question before it follows the address (RELEASE-2690-TRAIN, the lead's extension
+  of the approved "slow down" change): the same checks as the download and whether a slot is free, answered 200 / 404 / 429 - and
+  nothing is counted: no slot is taken, no open, delivery or byte of the address, and the edge only reads `download_net` (it counts
+  that budget only when a GET streams the file). Like every request of the route it pays one `static_net` request.
 * The package is hashed once per file identity (device, inode, size, change times: N7) and streamed from the same open handle in
   `CHUNK` parts, so a download never holds the whole file in memory, and the bytes served are the bytes checked.
 
@@ -92,6 +96,7 @@ router.gate_rules = {  # type: ignore[attr-defined]
     ("GET", "/api/app/update"): {"kind": "read"},
     ("POST", "/api/app/seen"): {"kind": "write", "body": "json", "max_body": 512},
     ("GET", "/app/file/{ticket}"): {"kind": "download"},
+    ("HEAD", "/app/file/{ticket}"): {"kind": "download", "body": "none"},  # RELEASE-2690-TRAIN: the page's probe, counts nothing
 }
 _RANGE = re.compile(r"bytes=(\d{0,15})-(\d{0,15})")
 
@@ -248,19 +253,29 @@ class _Downloads:
         with self._lock:
             return len(self._leases)
 
+    def _full(self, share: str, holder: str, now: float) -> bool:
+        """Under the lock: no slot for `share` / `holder` now (expired leases dropped first)."""
+        for lease in [x for x in self._leases if now - x.since > DOWNLOAD_MAX_S + LEASE_GRACE_S]:
+            self._leases.discard(lease)  # no way out gave it back: the last backstop (N1)
+        return (len(self._leases) >= DOWNLOADS_AT_ONCE or sum(1 for x in self._leases if x.net == share) >= DOWNLOADS_PER_NET
+                or sum(1 for x in self._leases if x.holder == holder) >= DOWNLOADS_PER_HOLDER)
+
     def enter(self, net: str, holder: str) -> _Lease | None:
         """A slot for one download to the client network `net` on an address of `holder` (_holder), or None: "slow down"."""
         now = self.clock()
         share = _share_key(net)
         with self._lock:
-            for lease in [x for x in self._leases if now - x.since > DOWNLOAD_MAX_S + LEASE_GRACE_S]:
-                self._leases.discard(lease)  # no way out gave it back: the last backstop (N1)
-            if (len(self._leases) >= DOWNLOADS_AT_ONCE or sum(1 for x in self._leases if x.net == share) >= DOWNLOADS_PER_NET
-                    or sum(1 for x in self._leases if x.holder == holder) >= DOWNLOADS_PER_HOLDER):
+            if self._full(share, holder, now):
                 return None
             lease = _Lease(self, share, holder, now)
             self._leases.add(lease)
             return lease
+
+    def free(self, net: str, holder: str) -> bool:
+        """Whether `enter` would give a slot now - the page's probe (HEAD), which takes none (RELEASE-2690-TRAIN)."""
+        now = self.clock()
+        with self._lock:
+            return not self._full(_share_key(net), holder, now)
 
     def _leave(self, lease: _Lease) -> None:
         with self._lock:
@@ -529,11 +544,10 @@ def _slow_down(wait_s: int) -> Response:
                     media_type="application/json", headers={"retry-after": str(int(wait_s))})
 
 
-@router.get("/app/file/{ticket}")
-def app_file(request: Request, ticket: str) -> Response:
-    fam, ctx = request.app.state.family, request.scope["gate"]
-    book = _book(fam)
-    t = book.get(ticket)  # nothing is counted before every check passed (N4, N6)
+def _checked(fam: Any, book: TicketBook, ticket: str) -> tuple[_Ticket, app_release.Release]:
+    """The address and the package it was offered for, or the uniform 404 - the checks a download and its probe share; nothing is
+    counted here (N4, N6)."""
+    t = book.get(ticket)
     if t is None:
         raise GateAnswer(404, "not_found")
     key = fam.key()
@@ -550,6 +564,28 @@ def app_file(request: Request, ticket: str) -> Response:
     release = app_release.load(app_release.downloads_dir())
     if release is None or release.sha256 != t.sha256:
         raise GateAnswer(404, "not_found")
+    return t, release
+
+
+@router.head("/app/file/{ticket}")
+def app_file_probe(request: Request, ticket: str) -> Response:
+    """RELEASE-2690-TRAIN: the download page asks before it follows the address, so a "slow down" reads as a wait on the page and not
+    as the browser's "download failed". 200 when the download would start now, 429 (with Retry-After) when no slot is free, else the
+    uniform 404. It takes no slot and counts no open, delivery or byte of the address; the edge reads `download_net` without counting
+    (it counts only when a GET streams the file)."""
+    fam, ctx = request.app.state.family, request.scope["gate"]
+    t, _release = _checked(fam, _book(fam), ticket)
+    if not _downloads(fam).free(ctx.net, _holder(t)):
+        return _slow_down(DOWNLOAD_BUSY_S)
+    return Response(status_code=200, media_type="application/vnd.android.package-archive",
+                    headers={"cache-control": "no-store", "accept-ranges": "bytes", "etag": f'"{t.sha256}"'})
+
+
+@router.get("/app/file/{ticket}")
+def app_file(request: Request, ticket: str) -> Response:
+    fam, ctx = request.app.state.family, request.scope["gate"]
+    book = _book(fam)
+    t, release = _checked(fam, book, ticket)  # nothing is counted before every check passed (N4, N6)
     etag = f'"{t.sha256}"'
     try:
         span = _span(request, release.size, etag)

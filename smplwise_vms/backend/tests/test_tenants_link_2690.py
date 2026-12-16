@@ -1238,6 +1238,35 @@ def test_n6_a_busy_answer_uses_up_nothing(g, monkeypatch):
     assert r.status_code == 429 and int(r.headers["retry-after"]) > 60, "the network's one download of the hour went to the delivered one"
 
 
+def test_train_head_of_a_file_address_is_a_probe_that_counts_nothing(g, monkeypatch):
+    """RELEASE-2690-TRAIN (the lead's extension of the approved download-page change): the page asks with HEAD before it follows the
+    address. 200 while the download would start, 429 with Retry-After when no slot is free or the network's hour budget is spent, the
+    uniform 404 for a made-up address - and nothing is counted: no slot, no open or delivery of the address, no hour-long series. (A
+    GET with `Range: bytes=0-0` would be a 206, which opens the address and counts the hour budget - so the probe is HEAD.)"""
+    import dataclasses
+
+    from smplwise.services.tenants import gate_download
+
+    fam = g.app.gate_family
+    fam.gate.limits = dataclasses.replace(fam.gate.limits, download_net=((3600.0, 1),))
+    cl = g.public(net(1210))
+    offer = _offer(cl, g)
+    for _ in range(gate_download.OPENS_PER_TICKET + 2):
+        r = cl.head(offer["file"])
+        assert r.status_code == 200 and r.content == b"" and r.headers["cache-control"] == "no-store"
+    assert not [k for k in fam.gate._hits if k[0] == "download_net"], "a probe opens no hour-long series"  # noqa: SLF001
+    assert gate_download._downloads(fam).now == 0, "and holds no slot"  # noqa: SLF001
+    assert cl.head(f"/{PREFIX}/app/file/" + "x" * 32).status_code == 404
+    monkeypatch.setattr(gate_download, "DOWNLOADS_AT_ONCE", 0)
+    r = cl.head(offer["file"])
+    assert r.status_code == 429 and r.headers.get("retry-after"), "no free slot: the page says to try again in a moment"
+    monkeypatch.setattr(gate_download, "DOWNLOADS_AT_ONCE", 6)
+    r = cl.get(offer["file"])
+    assert r.status_code == 200 and r.content == (g.downloads / "SmplWiseResident.apk").read_bytes(), "the probes used up none of it"
+    r = cl.head(offer["file"])
+    assert r.status_code == 429 and int(r.headers["retry-after"]) > 60, "the network's one download of the hour is spent: slow down"
+
+
 # ---------------------------------------------------------------- N7: the package is hashed once per file
 
 def test_n7_the_package_is_hashed_once_per_file(g, monkeypatch):

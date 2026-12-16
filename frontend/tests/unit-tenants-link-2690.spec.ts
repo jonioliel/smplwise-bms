@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { audienceBody, cardBody, cardInviteState, formatBytes, linkInUrl, pageOf, qrPath, readPreview, REASON_ORDER, shaGroups, siteOf, type PreviewLike } from '../src/tenants/invite-logic';
 import {
-  chooseLang, detectPlatform, gateBase, handoffUrl, linkFromHash, offerOf, offerStale, OFFER_REFRESH_MS, residentsPageUrl, siteHost, text, textTable,
+  chooseLang, detectPlatform, gateBase, handoffUrl, linkFromHash, offerOf, offerStale, OFFER_REFRESH_MS, probeFile, residentsPageUrl, siteHost, text, textTable,
   TEXT_KEYS, APP_PACKAGE,
 } from '../src/resident/download-page';
 
@@ -143,6 +143,22 @@ test('review L5: the page asks for a fresh file address before the old one ends 
   expect(OFFER_REFRESH_MS).toBeLessThan(30 * 60 * 1000);
   expect(offerStale(0, OFFER_REFRESH_MS - 1)).toBe(false);
   expect(offerStale(0, OFFER_REFRESH_MS)).toBe(true);
+});
+
+test('RELEASE-2690-TRAIN: the press asks the file address with HEAD first; only "slow down" or "busy" holds the download', async () => {
+  const asked: { url: string; method?: string; credentials?: string }[] = [];
+  const answer = (status: number | Error) => async (url: string, init?: { method?: 'GET' | 'HEAD'; credentials?: 'omit' }) => {
+    asked.push({ url, method: init?.method, credentials: init?.credentials });
+    if (status instanceof Error) throw status;
+    return { status, json: async () => ({}) };
+  };
+  const file = '/home/app/file/Tk_abc-123';
+  expect(await probeFile(answer(429), file)).toBe('slow');
+  expect(await probeFile(answer(503), file)).toBe('slow');
+  expect(await probeFile(answer(200), file)).toBe('go');
+  expect(await probeFile(answer(404), file)).toBe('go'); // the download itself answers (a fresh offer follows the press)
+  expect(await probeFile(answer(new Error('offline')), file)).toBe('go');
+  expect(asked.every((x) => x.url === file && x.method === 'HEAD' && x.credentials === 'omit')).toBe(true);
 });
 
 test('review L7: the printed sheet names the site under the code; the page asks to compare the address', () => {

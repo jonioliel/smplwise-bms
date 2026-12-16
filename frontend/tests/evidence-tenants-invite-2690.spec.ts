@@ -289,11 +289,12 @@ const bundle = (() => {
   };
 })();
 
-interface PageCalls { headers: Record<string, string | undefined>[]; urls: string[] }
+interface PageCalls { headers: Record<string, string | undefined>[]; urls: string[]; files: string[] }
 
-async function servePage(page: Page, release: boolean | number[] = true): Promise<PageCalls> {
+async function servePage(page: Page, release: boolean | number[] = true, file: number[] = []): Promise<PageCalls> {
   const statuses = Array.isArray(release) ? [...release] : [];  // the release offer's answers in turn (then the offer)
-  const calls: PageCalls = { headers: [], urls: [] };
+  const probes = [...file];  // the file address's answers to HEAD in turn (then 200)
+  const calls: PageCalls = { headers: [], urls: [], files: [] };
   await page.route(`${SITE}/**`, async (route) => {
     const u = new URL(route.request().url());
     calls.urls.push(u.pathname + u.search);
@@ -303,6 +304,12 @@ async function servePage(page: Page, release: boolean | number[] = true): Promis
     if (u.pathname === '/home/d.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: bundle() });
     calls.headers.push({ path: u.pathname, link: route.request().headers()['x-gate-building'] });
     if (u.pathname === '/home/api/building') return json(route, { building: 'מגדל הים', organization: 'ניהול דוגמה', lang: 'he' });
+    if (u.pathname === '/home/app/file/Tk_abc-123') {
+      const method = route.request().method();
+      calls.files.push(method);
+      const status = method === 'HEAD' ? probes.shift() ?? 200 : 200;
+      return route.fulfill({ status, headers: status === 429 ? { 'retry-after': '20' } : { 'cache-control': 'no-store' }, contentType: 'application/vnd.android.package-archive', body: method === 'HEAD' ? '' : 'apk' });
+    }
     if (u.pathname === '/home/api/app/release') {
       const status = statuses.shift();
       if (status) return route.fulfill({ status, contentType: 'application/json', headers: { 'retry-after': '20' }, body: JSON.stringify({ code: status === 429 ? 'rate_limited' : 'busy', retry_after_s: 20 }) });
@@ -368,6 +375,37 @@ test.describe('TENANTS-LINK-2690 the download page', () => {
     await page2.goto(`${SITE}/home/d#short`);
     await expect(page2.locator('main [data-bad-link]')).toBeVisible();
     await ctx.close();
+  });
+
+  test('Android, RELEASE-2690-TRAIN: the press asks the file first - a "slow down" reads as try again in a moment, not a failed download', async ({ browser }) => {
+    for (const [locale, words] of [['he-IL', 'נסו שוב בעוד רגע'], ['en-US', 'Try again in a moment']] as const) {
+      const ctx = await browser.newContext({ userAgent: ANDROID, viewport: { width: 390, height: 844 }, locale });
+      const page = await ctx.newPage();
+      // the page's own second click is the one that follows the address: count it and keep the test from downloading anything
+      await page.addInitScript(() => {
+        (window as unknown as { followed: number }).followed = 0;
+        document.addEventListener('click', (e) => {
+          if (!e.isTrusted && (e.target as Element | null)?.closest?.('[data-download]')) {
+            (window as unknown as { followed: number }).followed += 1;
+            e.preventDefault();
+          }
+        }, true);
+      });
+      const calls = await servePage(page, true, [429]);
+      await page.goto(`${SITE}/home/d#${LINK}`);
+      const m = page.locator('main[data-download-page="android"]');
+      const dl = m.locator('[data-download]');
+      await expect(m.locator('[data-slow-down]')).toBeHidden();
+      await dl.click();
+      await expect(m.locator('[data-slow-down]')).toContainText(words);
+      expect(calls.files).toEqual(['HEAD']);
+      expect(await page.evaluate(() => (window as unknown as { followed: number }).followed)).toBe(0); // asked, never followed
+      await dl.click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { followed: number }).followed)).toBe(1);
+      await expect(m.locator('[data-slow-down]')).toBeHidden();
+      expect(calls.files).toEqual(['HEAD', 'HEAD']);
+      await ctx.close();
+    }
   });
 
   test('Android, the gate says "slow down": try again in a moment (never "no app"); the retry gets the offer', async ({ browser }) => {
