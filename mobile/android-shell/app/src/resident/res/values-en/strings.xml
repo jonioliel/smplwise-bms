@@ -17,7 +17,7 @@
     <string name="switch_site">Move</string>
     <string name="switch_site_failed">The move did not happen: this phone could not be prepared to leave the current site. Try again.</string>
     <string name="move_failed_title">The move did not finish</string>
-    <string name="move_failed">The data of the previous site could not be removed from this phone, so no site opens until the move is complete. Tap "Try again". If it happens again, clear the app\'s data in the phone\'s settings (or uninstall and install it again), then open the link from your building\'s page again.</string>
+    <string name="move_failed">The data of the previous site could not be removed from this phone, so no site opens until the move is complete. Tap \"Try again\". If it happens again, clear the app\'s data in the phone\'s settings (or uninstall and install it again), then open the link from your building\'s page again.</string>
     <string name="webview_outdated">This phone\'s display component (Android System WebView) is too old for the app. Update it from Google Play and try again.</string>
     <string name="no_app_for_link">No app on this phone can open the link.</string>
     <string name="error_offline_title">No internet connection</string>

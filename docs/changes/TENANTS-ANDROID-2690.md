@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| Branch | `pilot/TENANTS-ANDROID-2690`, from `pilot/TENANTS-LINK-2690` (`2357b9f7f`), with `pilot/TENANTS-GATE-2690` (`843427bf1`, the security review fixes) and `pilot/TENANTS-PAGE-2690` (`d9aa345f0`, then `0260d13ea`; the residents' page and its bridge contract) merged in; on 2026-12-16 (round 2) `pilot/TENANTS-LINK-2690` again at `160783290` (its security review fixes, with GATE at `97ce2e429` and the residents' / core heads; no conflict). `pilot/TENANTS-PAGE-2690`'s later commits (merges of GATE and CORE, its test notes) were not taken: the bridge contract test still matches |
+| Branch | `pilot/TENANTS-ANDROID-2690`, from `pilot/TENANTS-LINK-2690` (`2357b9f7f`), with `pilot/TENANTS-GATE-2690` (`843427bf1`, the security review fixes) and `pilot/TENANTS-PAGE-2690` (`d9aa345f0`, then `0260d13ea`; the residents' page and its bridge contract) merged in; on 2026-12-16 (round 2) `pilot/TENANTS-LINK-2690` again at `160783290` (its security review fixes, with GATE at `97ce2e429` and the residents' / core heads; no conflict). `pilot/TENANTS-PAGE-2690`'s later commits (merges of GATE and CORE, its test notes) were not taken: the bridge contract test still matches; on 2026-12-16 (round 4) `pilot/TENANTS-LINK-2690` again at `be2c3d972` (the second review of its link fixes; backend only, no conflict; this row's repository test 21 / 21 after it) |
 | Design | `docs/changes/CR-TENANTS-2690.md` 10.2-10.5; `docs/security/TENANTS_RESIDENT_GATE.md` 5.1, 5.3, section 9, T7, T9, T16; owner decisions 15.12 (no data inside the APK; without the owner's key fingerprint the server offers no package) |
 | Migration | none |
-| Security review | `private/review/REVIEW_TENANTS_ANDROID_SECURITY_2026-12-16.md` (approve with conditions; High 0, Medium 3, Low 7, Info 6). Round 2 below ("Security review fixes") closes M1, L1-L5, L7, I1, I4, I5 and part of L6. M2 is closed in round 3: emulator run 2 found that Cache Storage and service-worker registrations survive `deleteAllData()` on WebView 101; the move now restarts the app and its next start deletes the WebView's data folder (lead decision 2026-12-16; emulator run 3: both gone). M3: emulator runs 2 and 3 on a new AVD ran the dialogs, the bridge, containment, key generation and the move (see "Emulator run 2" / "Emulator run 3"); the three-phone check stays with the owner |
-| Status | **Round 3 (lead decision 2026-12-16, the move wipe at the next start): Gradle run 3 (approved) - JVM tests 87 / 87 (residents) and 91 / 91 (operator), the residents' debug package built (still only INTERNET, network state, the installer permission and its own receiver permission; the new restart activity not exported, in its own process); emulator run 3: after each move (two, plus a simulated interrupted one) Cache Storage, the service worker, cookies, local storage and IndexedDB of the old site were gone; repository test 20 / 20. Before that, round 2 (Gradle run 2): JVM tests 74 / 74 (residents) and 91 / 91 (operator), repository test 19 / 19, the residents' debug package built and its permissions checked (no biometric, fingerprint or microphone permission), the residents' release build refused for a renamed copy of the SDK debug key by its fingerprint. Emulator run 2 (new AVD `resident-test-api33`, Android 13, WebView 101, fake gate with the gate's CSP): the three dialogs, the bridge with two signed exchanges, containment and the move passed, with three findings - Cache Storage and the service worker survive the move (M2 gap, open), the redirect hop of an image request passes the app's hook (stopped by the gate's CSP), the emulator's keystore is software only. The three-phone install check is NOT_RUN (the owner runs it).** |
+| Security review | `private/review/REVIEW_TENANTS_ANDROID_SECURITY_2026-12-16.md` (approve with conditions; High 0, Medium 3, Low 7, Info 6). Round 2 below ("Security review fixes") closes M1, L1-L5, L7, I1, I4, I5 and part of L6. M2 is closed in round 3: emulator run 2 found that Cache Storage and service-worker registrations survive `deleteAllData()` on WebView 101; the move now restarts the app and its next start deletes the WebView's data folder (lead decision 2026-12-16; emulator run 3: both gone). M3: emulator runs 2 and 3 on a new AVD ran the dialogs, the bridge, containment, key generation and the move (see "Emulator run 2" / "Emulator run 3"); the three-phone check stays with the owner. Follow-up review of 31f10b0a6 (`private/review/REVIEW_TENANTS_ANDROID_ROUND3_2026-12-16.md`, not ready: Medium 1, Low 5): round 4 closes A-M1 and A-L1-A-L5 (A-L5 without an `apksigner` step in the build), A-I4 and A-I7 (see "Round 4"); emulator run 4 |
+| Status | **Round 4 (follow-up review of 31f10b0a6, "not ready" for one Medium): a pending move is now honoured at every way into the screen, the mark is written first, a failed listing or delete fails, the host is isolated in the dialogs, the release-key check guards every non-debug residents' build type (and needs the pin, or the first-release flag). Red first: JVM 96 tests with 11 failed, repository 21 with 2 failed; green: JVM 96 / 96, repository 21 / 21; Gradle run 4 (approved): residents 96 with 0 failures and 1 skipped (the link case, no privilege on this PC), operator 91 / 91, the debug package built, the release build stopped at the key check as intended; emulator run 4 (approved; uninstalled first): a move cut right after the mark completed at the next start with everything of the old site gone; the "move did not finish" panel shown, and with that process alive two hand-offs, a plain launch and coming back opened nothing (0 requests); "Try again" completed the move.** Round 3 (lead decision 2026-12-16, the move wipe at the next start): Gradle run 3 (approved) - JVM tests 87 / 87 (residents) and 91 / 91 (operator), the residents' debug package built (still only INTERNET, network state, the installer permission and its own receiver permission; the new restart activity not exported, in its own process); emulator run 3: after each move (two, plus a simulated interrupted one) Cache Storage, the service worker, cookies, local storage and IndexedDB of the old site were gone; repository test 20 / 20. Before that, round 2 (Gradle run 2): JVM tests 74 / 74 (residents) and 91 / 91 (operator), repository test 19 / 19, the residents' debug package built and its permissions checked (no biometric, fingerprint or microphone permission), the residents' release build refused for a renamed copy of the SDK debug key by its fingerprint. Emulator run 2 (new AVD `resident-test-api33`, Android 13, WebView 101, fake gate with the gate's CSP): the three dialogs, the bridge with two signed exchanges, containment and the move passed, with three findings - Cache Storage and the service worker survive the move (M2 gap, open), the redirect hop of an image request passes the app's hook (stopped by the gate's CSP), the emulator's keystore is software only. The three-phone install check is NOT_RUN (the owner runs it).** |
 | Next step | 1. the lead registers the follow-up row "key level at pairing" (the app tells the gate whether its device key is in secure hardware, the gate shows it to the operator; touches the gate's wire, after this phase); 2. the lead reviews round 2 and passes the merge notes (below) to the GATE / PAGE / CR rows; 3. the LINK fixes are merged (the "no fingerprint = no package" rule, the stricter package check - minSdk at least 24, one signer in v2 / v3, no rotation - which the build meets, and the removal of the old gate-link replace route, which the app never used); 4. the owner creates the residents' release key (`docs/operations/RESIDENT_APP_HE.md` section 2); 5. **the first release puts the owner's key fingerprint into `app_release.RESIDENT_CERT_SHA256`, into `gradle.properties` `residentCertSha256`** and into the operations guide; 6. the owner runs the three-phone check below |
 
 ## What changed
@@ -131,7 +131,7 @@ The lead chose to close the M2 gap by restarting the app (one more Gradle run an
 - `RestartActivity`: its own short-lived process (`:restart`), not exported, shows nothing; it ends the app's process, waits until
   it is gone (at most 2 s), starts the screen in a new task and ends itself (the "process phoenix" pattern).
 - `SiteSwitch` is unchanged in order: the first-line wipes (`deleteAllData`, cookies, HTTP cache, temporary files) still run before
-  the mark; `rebind` now marks, `openNew` now restarts.
+  the mark; `rebind` now marks, `openNew` now restarts. (Round 4: the mark comes first - `mark`, then the wipes, then `restart`.)
 - L6.2 (the task inspects the keystore, not the produced package; Android Studio's injected signing would bypass it): not built - it
   could not be exercised before the owner's key exists. Instead the guide's release steps compare `apksigner verify --print-certs` with
   the pinned fingerprint, and the server pin refuses any other certificate. L6.4: the operator-key refusal was not run (that key is
@@ -140,6 +140,46 @@ The lead chose to close the M2 gap by restarting the app (one more Gradle run an
   to be tried on the three phones first.
 - I6 sign-out at the old gate before a move: not done (the app calls no sign-out route); the old device is unusable once its
   credential and key are gone and stays listed until the gate's idle limit.
+
+### Round 4: a pending move at every entry (follow-up review of 31f10b0a6, 2026-12-16)
+
+The follow-up review (`private/review/REVIEW_TENANTS_ANDROID_ROUND3_2026-12-16.md`) found one Medium and five Lows. Paths under
+`app/src/resident/`.
+
+- **A-M1 (Medium) - the mark was read only in `onCreate`.** While a mark was pending and the process lived (the "move did not
+  finish" panel; the seconds between the mark and the restart; a blocked restart), a hand-off for the old site, and probably a tap
+  on the icon, opened the old site; a later start could then delete the folders under that WebView, and a credential paired there
+  could reach the new site. Now `entryBlocked()` runs first at every way into the screen - `onNewIntent` (before even asking whether
+  the WebView is usable), `arrive`, `open`, `retry` and `onResume`. With a mark pending nothing opens, neither the old site nor the
+  new one: the app restarts, or the panel stays (`MoveWipe.atEntry`). `webViewStarted` is set in `webViewUsable`, `buildWebView`
+  and `userAgent`, i.e. wherever WebView code first runs in the process. `ResidentStore.moves.complete()` removes every vault slot
+  in the same write that binds the new site, and the start after a move also deletes the device key and the temporary files
+  (`wipeForMove`), so nothing of the old site's pairing survives into the new one. Not done (the review's optional, stronger form):
+  sealing the site into the credential, and the gate origin in the signed exchange message (that touches the gate's wire - for the
+  follow-up row with the key level).
+- **A-L1 - the mark was written last.** `SiteSwitch` now writes the mark (the new site pending) first, in one committed write, before
+  the old page closes and before any wipe; a move interrupted anywhere after the yes completes at the next start. A mark that cannot
+  be written closes and wipes nothing and keeps the old site ("the move did not happen"). A credential that cannot be removed no longer
+  stops the move: the completion write clears it before any page of the new site runs.
+- **A-L2 - a failed listing counted as success; links were followed.** `WebViewData.folders` answers null when a folder that exists
+  cannot be listed; `wipe` fails when a listing fails or any delete reports a failure or throws (the panel then says the move did not
+  finish). The delete walks the tree with `Files.walkFileTree` without following links: a link is deleted as a link, its target is
+  never visited.
+- **A-L3 - unbounded, unretried restart.** The restart count travels with `RestartActivity` (`EXTRA_RESTARTS`); together with the
+  automatic restarts asked from this process it is bounded by `MoveWipe.MAX_RESTARTS` (2) - after that the panel shows, and its
+  "Try again" (the person's tap) restarts once more with a fresh count. A restart asked while the app was in the background is asked
+  again from `onResume`; one request at a time (3 s apart).
+- **A-L4 - the host inside the Hebrew sentence.** The three dialogs get `HandOff.isolated(host)`: U+2066 LEFT-TO-RIGHT ISOLATE, the
+  host, U+2069 POP DIRECTIONAL ISOLATE.
+- **A-L5 - the key check hung on one task name.** `guardsResidentRelease` hangs `checkResidentReleaseKey` on every
+  `preResident<BuildType>Build` except debug and the unit / instrumented test builds, so a build type added later is guarded too.
+  Until the pin exists only a release with `-PresidentFirstRelease=true` passes (the very first one; the guide says so); an
+  unreadable SDK debug keystore stops the check instead of counting as "no debug key". Not done: an `apksigner` check of the built
+  package in the build itself (the guide's manual `apksigner verify --print-certs` step and the server pin stay).
+- **Info.** A-I4: the class comments and the CSP test's docstring name the redirect hops of sub-resources among what only the
+  gate's CSP stops. A-I7: the panel says no site opens until the move completes and how to clear the app's data if it keeps failing;
+  the first-line wipes stay (they shorten what the folder wipe must find; up to 10 s); `switch_site_incomplete` is gone (after the
+  mark nothing is reported - the restart's start removes what is left). A-I6: see NOT_RUN.
 
 ### The experiment and the documents
 
@@ -345,6 +385,48 @@ state. The summary's `results-b.json` is that step-0 page; the page after the pl
 
 Not seen in run 3: the "move did not finish" panel (a failed deletion could not be caused on the emulator; `MoveWipeTest` covers it).
 
+### Round 4 tests (follow-up review)
+
+Red first: the new tests ran against stubs that kept the old behaviour (every entry opens, the mark last, a failed listing is
+"nothing", the bare host), frozen as a copy; the red commit `e302f75fb` builds (Android compile check of that state: 110 classes).
+
+| Suite | Red run | Green run |
+|---|---|---|
+| JVM unit tests of the residents' app (new: `MoveWipeTest` +4 - the entry gate and the bound; `SiteSwitchTest` rewritten - the mark first, a mark not written, a forget that fails no longer stops the move; `WebViewDataTest` +3 - a folder that cannot be listed, a delete that reports a failure or throws, a link deleted as a link; `HandOffTest` +1 - the isolated host) | 96 tests: **11 failed**, 85 passed | **96 / 96 passed** (direct JVM run; in Gradle 96 with 0 failures and 1 skipped - see below) |
+| Repository test (the wiring: `entryBlocked()` in `arrive` / `open` / `onResume`, `webViewStarted` wherever a WebView starts, `complete()` clearing the vault, the isolated host three times; the release-key check on every non-debug residents' build type and the pin / first-release flag) | 21 tests: **2 failed**, 19 passed | **21 / 21 passed** (also after merging `pilot/TENANTS-LINK-2690` at `be2c3d972`) |
+
+The symbolic-link case (`aLinkIsDeletedAsALinkAndItsTargetStays`) is **skipped on this PC**: Windows refuses to create a link
+without a privilege this account lacks (checked separately), so the test skips itself there; it runs wherever links can be made.
+Two older repository assertions followed the new shape (the task name `preResidentReleaseBuild`, the wipe call inside `onCreate`).
+The Android compile check passed (111 classes). Gradle run 4 (approved by the lead; heavy-job queue, offline, 3 min 36 s):
+`testResidentDebugUnitTest` **96 tests, 0 failures, 1 skipped** (the link case), `testOperatorDebugUnitTest` **91 / 91** (up to
+date: nothing of the operator app changed since run 3), `assembleResidentDebug` built. `assembleResidentRelease` was in the same run
+on purpose and **stopped at `checkResidentReleaseKey`** with the "released only with the owner's key" message (no key in that
+environment) - the check is wired into the real task graph by the new matcher; that is the only failure of the run. `aapt dump
+permissions` and the merged manifest: unchanged (the four permissions; `RestartActivity` not exported, process `:restart`).
+After the runs, one resource-only change: the quotes around "Try again" in the panel text are escaped (`\"`), because Android
+dropped them on screen (seen in emulator run 4); not built again.
+
+### Emulator run 4 (lead decision 2026-12-16; one run through the heavy-job queue, 03:28-03:33 UTC)
+
+Same AVD (`resident-test-api33`, no screen lock - checked again), same fake gate with the gate's exact CSP, the package of Gradle run 4.
+**The app was uninstalled and installed afresh first** (after the install: no preferences at all).
+
+| Check | Result |
+|---|---|
+| Dialogs (first bind, move x2) | **passed**: the host is wrapped in U+2066 ... U+2069 in all three messages (read from the screen dumps; the driver's own log line failed to print that character on the Windows console - a driver bug only) |
+| Step 1, first bind to `/home` | **passed** (as in runs 2 and 3): pairing, two signed exchanges verified, the old site's data stored (cookie, local storage, IndexedDB, Cache Storage, service worker); kept: `site`, `link`, `vault.credential.v1`, `offer.page` |
+| Step 2, **a move interrupted right after the mark**: a watcher on the emulator killed the app's process the moment the mark was on disk (after "Move") | **passed**: at the kill the preferences held the mark and the pending site (`move.wipe`, `move.site`, `move.link`) with `/home` still bound; the old site's data was still on disk (3 files naming it, the cookie file with its cookie, its Cache Storage) - i.e. the move was cut before the WebView wipe; the credential and the device key were already gone (the move's own forget ran within those milliseconds); 0 requests for `/other`. A plain launch then deleted the folder, bound `/other` with the second link, cleared the mark; the `/other` page found cookie empty, local storage 0, IndexedDB `[]`, Cache Storage `[]`, service workers `[]`; its `session()` was answered by the app itself with "no credential" (no exchange reached the gate); kept: `site`, `link` only |
+| Step 3, **the "move did not finish" panel** (first time seen on a device): a folder the app cannot empty planted in `app_webview` as root, then a move to `/home` | **passed**: the app restarted (process 3073 -> 3301, the restart process gone) and showed "The move did not finish" with "Try again"; the mark and the pending `/home` stayed, `/other` still bound |
+| Step 3, **with that process alive**: (a) a hand-off for the old, still-bound site `/other`; (b) a hand-off for the pending site; (c) a plain launch; (d) Home and back | **passed, all four**: no dialog, the panel stayed, the same process (3301), **0 requests to the site** - before round 4, (a) and (c) would have opened the old site (A-M1) |
+| Step 4, the lock removed, "Try again" | **passed**: a new process (3559), the folder deleted, `/home` bound with the first link, no mark; the `/home` page found everything empty; no file names the `/other` page's data; the `/other` page never opened again; the device key absent, the vault key kept (empty) |
+| Containment | the CSP page: nothing out; the page without CSP: only the WebSocket and the image redirect hop reached another place (known since run 2; the gate's CSP stops both on real gate pages) |
+| Crashes | none; the emulator, the fake gate and the adb server this run started were stopped; the AVD kept |
+
+Not exercised by this run: the completion clearing a credential that the move could not remove (in step 2 the move's own forget had
+already removed it; the repository test checks that `complete()` removes every vault slot in the same write), and a restart blocked in
+the background (A-L3 retry from `onResume`).
+
 ## NOT_RUN
 
 - **The three-phone install check** (below) - the owner runs it; it stays NOT_RUN until then.
@@ -352,16 +434,20 @@ Not seen in run 3: the "move did not finish" panel (a failed deletion could not 
   copy of the SDK debug key (round 2) were run; the operator-key refusal was not (that key is never touched).
 - A build of both flavors on the test server (runner) - this row built on the PC only, as instructed.
 - **Runtime checks on real phones** (review M3): emulator runs 2 and 3 covered the dialogs, the bridge, containment, key generation
-  (in a software keystore) and the move with its restart on Android 13 with WebView 101 only. Not run anywhere: a key in StrongBox
-  or a trusted environment, the update download and install, the "move did not finish" panel, other API levels (26, 28, 34-36),
-  newer WebView versions, a vendor WebView (`app_hws_webview`), a real gate.
+  (in a software keystore) and the move with its restart on Android 13 with WebView 101 only; run 4 added the "move did not
+  finish" panel, entries into a live process with a move pending, and a move cut right after the mark. Not run anywhere: a key in
+  StrongBox or a trusted environment, the update download and install, other API levels (26, 28, 34-36), newer WebView versions, a
+  vendor WebView (`app_hws_webview`), a real gate, whether Android 14-16 lets `RestartActivity` start the screen, and a restart
+  asked while the app is in the background (A-L3; on a device).
+- The symbolic-link case of `WebViewDataTest` - skipped on this PC (no privilege to create links).
 - The experiment on a phone (only `apksigner` verification of the hinted package was run).
 
 ## Owner actions
 
 1. Create the residents' release key once and keep two offline copies (`docs/operations/RESIDENT_APP_HE.md` section 2). Never in the
    repository; the operator app's key is never used for it.
-2. **At the first release, insert the owner's key fingerprint** (the SHA-256 the build prints) into
+2. **The first release is built with `-PresidentFirstRelease=true`** (without a pin no release build passes otherwise - round 4,
+   A-L5). **Right after it, insert the owner's key fingerprint** (the SHA-256 the build prints) into
    `smplwise_vms/backend/smplwise/services/tenants/app_release.py` `RESIDENT_CERT_SHA256`, into `mobile/android-shell/gradle.properties`
    `residentCertSha256` (from then on the build accepts no other key) and into the guide's fingerprint table. Without it the server
    offers no package at all (decision 15.12).

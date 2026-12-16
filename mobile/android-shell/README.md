@@ -385,13 +385,17 @@ docs/security/TENANTS_RESIDENT_GATE.md section 9). Change note: `docs/changes/TE
   (`intent://open#Intent;scheme=smplwise-resident;package=com.smplwise.resident;S.site=...;S.building=...;end`) and is
   kept. Any web page or app can send such a link, so every hand-off that would bind the app, move it to another site or
   change the kept building link first asks on a native dialog naming the full host; nothing of a new site loads before the
-  yes (`HandOff`). Moving to another site closes the old page, removes the credential and the device key, and wipes the
-  web storage `WebStorage.deleteAllData()` removes, the cookies, the HTTP cache and the app's temporary files (`SiteSwitch`).
-  Because `deleteAllData()` leaves Cache Storage and service-worker registrations (seen on WebView 101), the move then stores
-  the new site as pending with a "wipe needed" mark and restarts the app (`RestartActivity`, its own short-lived process); the
-  next start deletes the WebView's whole data folder (`app_webview`, the WebView cache folders) before any WebView exists, and
-  only after that succeeded binds and opens the new site (`MoveWipe`, `WebViewData`). A failed deletion opens nothing and says
-  so; an interrupted start keeps the mark, so the deletion runs again at the next start. Seen on the emulator (run 3). The WebView shows
+  yes (`HandOff`; the host is a left-to-right island in the Hebrew sentence). Moving to another site first stores the new
+  site as pending with a "wipe needed" mark, in one write, so a move interrupted anywhere after the yes still completes; then
+  it closes the old page, removes the credential and the device key, and wipes the web storage `WebStorage.deleteAllData()`
+  removes, the cookies, the HTTP cache and the app's temporary files (`SiteSwitch`). Because `deleteAllData()` leaves Cache
+  Storage and service-worker registrations (seen on WebView 101), the app then restarts (`RestartActivity`, its own
+  short-lived process); the next start deletes the WebView's whole data folder (`app_webview`, the WebView cache folders,
+  without following links), the device key and the temporary files before any WebView exists, and only after that succeeded
+  binds the new site and clears the mark together with any stored credential, in one write, and opens it (`MoveWipe`,
+  `WebViewData`). While a mark is pending no way into the screen opens anything - a hand-off, a tap on the icon, coming back,
+  a retry: the app restarts (at most twice in a row by itself) or shows "the move did not finish", which also shows when the
+  deletion failed; the mark stays, so the deletion runs again at the next start. Seen on the emulator (runs 3 and 4). The WebView shows
   only the gate's path on that origin; every request that passes the WebView's request hook (documents, scripts, images,
   fetch, frames, service-worker requests) anywhere else gets an empty 403 (the redirect hop of an image request from an
   in-scope address does not pass the hook - seen on WebView 101; the gate's `img-src 'self'` stops it); another https page, mailto: and tel: go to the
@@ -413,10 +417,12 @@ docs/security/TENANTS_RESIDENT_GATE.md section 9). Change note: `docs/changes/TE
   one, higher than the installed one) and the signing certificate all match (`UpdateCheck`, `Updater`). The resident
   confirms every install; there are no silent updates. One update runs at a time, with a pause after each; every run
   has its own temporary file, and the package is hashed again while it is copied into the installer session.
-- **Release key.** `assembleResidentRelease` stops at `checkResidentReleaseKey` without the RESIDENT_* variables, and
-  also refuses the SDK debug key (by its certificate fingerprint, read from this machine's debug keystore, so a renamed copy
-  fails too) and the operator app's key; once `residentCertSha256` (gradle.properties) or `RESIDENT_CERT_SHA256` holds the
-  owner's public fingerprint, any other certificate is refused. It prints the certificate's SHA-256, which the server pins
+- **Release key.** Every residents' build type except debug (`assembleResidentRelease`, and any build type added later) stops
+  at `checkResidentReleaseKey` without the RESIDENT_* variables, and also refuses the SDK debug key (by its certificate
+  fingerprint, read from this machine's debug keystore, so a renamed copy fails too; an unreadable debug keystore stops the
+  check) and the operator app's key; once `residentCertSha256` (gradle.properties) or `RESIDENT_CERT_SHA256` holds the
+  owner's public fingerprint, any other certificate is refused. Until then only the very first release passes, with
+  `-PresidentFirstRelease=true`. It prints the certificate's SHA-256, which the server pins
   (`services/tenants/app_release.RESIDENT_CERT_SHA256`): without that pin the site offers no package at all. The key is
   created once by the owner and kept offline, never in the repository.
 - **Dependencies.** The splash-screen and biometric libraries are the operator app's only (`operatorImplementation`): the
