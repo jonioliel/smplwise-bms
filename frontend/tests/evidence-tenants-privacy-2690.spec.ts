@@ -131,12 +131,13 @@ test.describe("Tenant Relations: residents' privacy requests (operator)", () => 
     const dialog = s.locator('[data-erase-dialog]');
     await expect(dialog).toContainText('אורי לדוגמה');
     await expect(dialog).toContainText('אי אפשר לבטל');
-    await expect(dialog.locator('[data-erase-run]')).toBeDisabled();
+    await expect(dialog.locator('sw-button[data-erase-run]')).toHaveAttribute('disabled', ''); // sw-button reflects it on the host
     await dialog.locator('input[data-erase-confirm]').fill('erase');
-    await expect(dialog.locator('[data-erase-run]')).toBeDisabled(); // the exact word only
+    await expect(dialog.locator('sw-button[data-erase-run]')).toHaveAttribute('disabled', ''); // the exact word only
     await noSidewaysScroll(page);
     await page.screenshot({ path: path.join(OUT, `erase-${test.info().project.name}.png`) });
     await dialog.locator('input[data-erase-confirm]').fill('ERASE');
+    await expect(dialog.locator('sw-button[data-erase-run]')).not.toHaveAttribute('disabled', '');
     await dialog.locator('[data-erase-run]').click();
     await expect(s.locator('[data-privacy-note]')).toContainText('הפרטים נמחקו');
     const sent = calls.find((c) => c.method === 'POST' && c.path === 'tenants/privacy/requests/r2/fulfil');

@@ -34,3 +34,5 @@ smplwise.services.tenants.registry._CARD_HOOKS  # TENANTS-CORE-2690: card hooks;
 smplwise.services.tenants.registry._DEVICE_COUNTER  # TENANTS-CORE-2690: the paired-device counter; register_device_counter() at import of the gate row
 smplwise.services.tenants.registry._FILE_PARTS  # TENANTS-CORE-2690: resident-file parts; register_file_part() at import of the owning rows
 smplwise.services.tenants.inquiries._REPLY_LISTENERS  # TENANTS-INBOX-2690: answer listeners; register_reply_listener() at import of the messages row
+smplwise.services.tenants.gate_privacy_data._PARTS  # TENANTS-PRIVACY-2690: the person's copy parts; register_part() at import (this module, later rows)
+smplwise.services.tenants.gate_privacy_data.SECTION_TABLES  # TENANTS-PRIVACY-2690: section -> table of those parts, filled by register_part()
