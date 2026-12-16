@@ -105,6 +105,13 @@ DERIVED_KEYS: dict[str, tuple[str, ...]] = {
     "tenant_cards": ("building",),
     "tenant_activity": ("from", "to", "via", "notice"),
 }
+# Lines a copy may carry that are not rows of a database table but lines another module builds from the module's tables; the keys
+# are their whole allow-list. "file_lines": the resident file's export table (row FILE, services/tenants/file.py export_table) - one
+# line per row of the person's file in the screen's words, its header as the keys. "who" is the kind of actor in words (resident,
+# management, system), never a staff member's name. Registered by the module that builds the lines (register_part, section "file").
+DERIVED_TABLES: dict[str, tuple[str, ...]] = {
+    "file_lines": ("part", "when", "item", "state", "who", "details"),
+}
 
 
 class ExportLeak(RuntimeError):
@@ -125,13 +132,13 @@ class CopyPart:
 def allowed_keys(table: str) -> tuple[str, ...]:
     """Every key a row of `table` may carry in a copy (its listed columns, its derived keys, the nested keys of its sections)."""
     nested = tuple(k for p in _PARTS.values() if p.table == table for k, _t in p.children)
-    return EXPORT_COLUMNS.get(table, ()) + DERIVED_KEYS.get(table, ()) + nested
+    return EXPORT_COLUMNS.get(table, ()) + DERIVED_TABLES.get(table, ()) + DERIVED_KEYS.get(table, ()) + nested
 
 
 def _check_part(part: CopyPart) -> None:
-    if part.table not in EXPORT_COLUMNS:
+    if part.table not in EXPORT_COLUMNS and part.table not in DERIVED_TABLES:
         raise ValueError(f"{part.section}: {part.table} has no export decision")
-    allowed = set(EXPORT_COLUMNS[part.table]) | set(DERIVED_KEYS.get(part.table, ()))
+    allowed = set(EXPORT_COLUMNS.get(part.table, DERIVED_TABLES.get(part.table, ()))) | set(DERIVED_KEYS.get(part.table, ()))
     bad = [c for c in part.columns if c not in allowed or c in NEVER_IN_A_COPY]
     if bad:
         raise ValueError(f"{part.section}: not on the allow-list of {part.table}: {bad}")

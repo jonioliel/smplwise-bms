@@ -172,7 +172,8 @@ function copyToClipboard(ctx: SectionCtx): void {
 
 function copyView(ctx: SectionCtx, c: CopyAnswer): HTMLElement {
   const rows = SECTION_ORDER.filter((k) => Array.isArray(c.sections[k])).map((k) =>
-    h('li', null, h('b', null, say(ctx, SECTION_WORDS[k])), h('span', null, say(ctx, 'items', { n: String(c.sections[k]!.length) }))));
+    // one line per part (the part's name and its count), so the summary stays short on a phone
+    h('li', null, `${say(ctx, SECTION_WORDS[k])} · ${say(ctx, 'items', { n: String(c.sections[k]!.length) })}`));
   return h('div', { class: 'stack', attrs: { 'data-role': 'privacy-copy-view' } },
     h('p', { class: 'state' }, say(ctx, 'copyHolds', { date: dateText(ctx.lang, c.generated_at, true) })),
     h('ul', { class: 'facts' }, ...rows),
