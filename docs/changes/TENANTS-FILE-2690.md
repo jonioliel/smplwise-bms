@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| Branch | `pilot/TENANTS-FILE-2690`, from `origin/release/2690-all` at `81a3503ce` (every tenants row of the train merged there) |
+| Branch | `pilot/TENANTS-FILE-2690`, from `origin/release/2690-all` at `81a3503ce` (every tenants row of the train merged there); the train merged in again at `cfa162ccf` (round 1) and `872f55cd5` (round 2) |
 | Design | `docs/changes/CR-TENANTS-2690.md` sections 2.1, 5.1, 6, 7.3, 8.1, 13 "Resident file"; owner answers q21-q24 (recommended options); `docs/security/TENANTS_RESIDENT_GATE.md` (nothing of the gate changes) |
-| Status | **Built.** Server, screen, tests. No migration. See "Tests" for what ran and what did not. |
-| Next step | 1. read the test server's job result (`~/work/TENANTS-FILE-2690-out/`, see "Tests") and fix what it finds; 2. the privacy row (`pilot/TENANTS-PRIVACY-2690`) covers the file's data in "my data" and in the erasure (see "Interfaces"); 3. the door phase registers its hidden values in `file.HIDDEN_VALUES` |
+| Status | **Built; round 2 done** (the security and privacy review of 16.12, `private/review/REVIEW_TENANTS_FILE_PRIVACY_2026-12-16.md`: "approved with fixes" - F1-F7 and I1 fixed, red then green, see "Round 2"). No migration. |
+| Next step | 1. the review's second look at round 2; 2. read the test server's job (`~/work/TENANTS-FILE-2690-out/`; queued in round 1, it runs the branch tip when it starts); 3. the door phase registers its hidden values in `file.HIDDEN_VALUES` |
 
 ## What changed
 
@@ -99,6 +99,43 @@ Result: **pending** when this note was written - the job's files are in `~/work/
 **NOT_RUN:** the whole backend suite and the release gate (the train's), pixel baselines (this row adds none and refreshes none),
 any run against a real system.
 
+## Round 2 - the security and privacy review (16.12)
+
+The review's FILE findings and the interface finding I1, each with a test that failed before the fix (the tests-only commit
+`06d20e5c5`: on the PC **8 failed, 16 passed**) and passes after it.
+
+| Finding | The fix | Test (`tests/test_tenants_file_2690.py`) |
+|---|---|---|
+| **F1** the log of a card was not limited to the viewer's buildings: after a move, the new building's manager saw the old building's rows and texts | `file._activity_where`: the history and the log hold only rows of the buildings where this viewer has the **full** file, each row judged by its own building's rules (committee, payments, receipts, inquiries); a row without a building takes its unit's. `_about` resolves an inquiry's subject, a title or an apartment's label only from those buildings (an apartment of another building is "—") | `test_f1_after_a_move_to_another_building_its_manager_sees_no_row_and_no_text_of_the_old_building` |
+| **F2** (lead decision a) showing a number had no limit | One per-user window for **every reveal**: the core's `POST /tenants/cards/{id}/phone/reveal` and the file's `POST .../file/reveal` share it. The mechanism and the value of the search by a whole number (`residents.NumberSearches`, `privacy.phone_search_per_minute` a minute). Counted right before the log row (after the permission, the value and the step-up hook); past it **429 `rate_limited`**, `retry_after_s`, and the sentence "יותר מדי הצגות של מספרי טלפון וקודים בזמן קצר. אפשר לנסות שוב בעוד {wait} שניות." (count form for one by the shared filler). A refused reveal shows nothing and logs nothing; every allowed one is logged as before | `test_f2_showing_a_number_is_limited_per_user_and_every_show_is_still_logged` |
+| **F3** the history showed the names of an erased former resident | `file.without_values`: a row of a card whose details were erased (`purged_at`) says which field changed (`{"changed": true}`) and never a value - also the rows written before the erasure (the reading side); the screen shows the field's name, the export the same | `test_f3_an_erased_former_residents_history_says_the_name_changed_and_never_shows_a_name` |
+| **F4** the committee would see privacy requests in the log (they arrive with the privacy row) | A committee-bound viewer sees no `privacy.*` row (also with the topic "privacy"); the words of `privacy.ready` and `privacy.declined` added (server export and screen) | `test_f4_the_committee_never_sees_privacy_rows_in_the_activity_log` |
+| **F5** (the owner's standing rule) a ticket's trace while the tickets module is off | No `inquiry.to_ticket` (or `ticket.*`) row in the log, its count or the export while the module is off; back with the module | `test_f5_while_the_tickets_module_is_off_the_log_shows_no_ticket_row` |
+| **F6** (owner decision) removed residents in the apartment file for the committee | `Subject(former=...)`: the apartment file takes removed residents' rows and names only for a holder of `tenants.manage` on the building | `test_f6_the_committee_sees_no_removed_resident_in_the_apartment_file` |
+| **F7** the export had no limit | Its own per-user window (the card's and the apartment's exports together), the same mechanism and value; past it 429 with "יותר מדי ייצואים של תיקים בזמן קצר. אפשר לנסות שוב בעוד {wait} שניות.", no file, no log row. (The review's other half - a POST instead of a GET - was not asked for; it stays an open point) | `test_f7_exports_are_limited_per_user_and_a_refused_export_logs_nothing` |
+| **I1** (lead decision: the file's export table is **not** joined to "my data") | Nothing in the code prepared that join; the suggestion is removed from "Interfaces". `export_table` names a staff member only for a viewer who holds `tenants.manage` on the building; any other caller gets the closed actor words | `test_i1_the_export_table_names_staff_only_to_the_management` |
+
+The screen: the two new words, and an evidence test that a refused export or "show" prints the server's sentence and downloads or
+shows nothing (`round 2: past the per-user window ...` in `frontend/tests/evidence-tenants-file-2690.spec.ts`).
+
+**Round 2 - ran on the PC (16.12, through the heavy-command queue, one file at a time), at the fix commit `968c2f980`:**
+
+| What | Result |
+|---|---|
+| `tests/test_tenants_file_2690.py` before the fix (`06d20e5c5`) | **8 failed, 16 passed** (each failure on its finding's assertion) |
+| `tests/test_tenants_file_2690.py` after the fix | **24 passed** |
+| `tests/test_tenants_core_2690.py` (the core route edited) | 45 passed |
+| `tests/test_get_routes_read_conn.py -k tenants` | 27 passed (792 deselected) |
+| `tests/test_tenants_residents_2690.py` (the number search's window, unchanged) | 23 passed |
+| `tests/test_count_forms_2660.py`, `tests/test_i18n_errors_en_2520.py` (the new sentences) | 89 passed, 9 passed |
+| `scripts/gen_wire_types.py --check`, `scripts/api_inventory.py` | clean, no change |
+| `npm run build` (tsc of the app included), `tsc -p tsconfig.tests.json`, eslint of the screen files | clean |
+| unit: the file spec, EN ratchet, ar/ru completeness, language packs | 25 passed |
+| `evidence-tenants-file-2690.spec.ts`, desktop + tablet + phone, `--workers=2` | **33 passed** (11 tests x 3) |
+
+NOT_RUN in round 2: ruff (not installed in the PC's environment; the test server's job runs the backend lane), the whole backend
+suite and the gate, pixel baselines (none of this row's).
+
 ## Interfaces for other rows
 
 * **Row PRIVACY (`pilot/TENANTS-PRIVACY-2690`) - "my data" export and the erasure must cover what the file shows.** The file has no
@@ -109,8 +146,9 @@ any run against a real system.
   * the rows of INBOX, PAY and MSG (their own tables) - covered by those rows' own privacy hooks;
   * `file.HIDDEN_VALUES` (empty in phase 1A): the door phase that stores a code must also register its erasure.
   * The audit log keeps its `tenants.reveal.*` / `tenants.file.exported` rows (append-only, no value in them).
-  * Suggestion: the "my data" export reuses `file.export_table(viewer, Subject(conn, ..., card=card), file.PARTS, lang)` for the parts
-    the resident may see about himself.
+  * Round 2 (I1, the lead's decision): the file's export table is **not** part of "my data"; nothing here registers or prepares it.
+  * The reading side of an erasure is here (F3): once a card has `purged_at`, its history rows show no value. The writing side (stop
+    writing name values, clean old rows) is the privacy row's (its P3).
 * **The door phase:** `file.HIDDEN_VALUES["code"] = provider(conn, card) -> str | None`; the access part and the reveal route need no
   change.
 * **Core:** the file parts `details`, `access`, `activity` are registered; `registry.file_parts()` now lists all six.
@@ -128,6 +166,9 @@ any run against a real system.
 4. **No migration.** No janitor step. No new permission (`tenants.file`, `tenants.file.export`, `tenants.reveal` are the core's).
 5. `GET /tenants/activity` (the building-wide log in the change request's outline) is not built here: the file's log is per card and
    per unit. See the open points.
+6. **Round 2, a core route edited (three lines):** `routers/tenants.py` `reveal_phone` passes the per-user window of reveals right
+   before its log row (`from .tenants_file import take_window`, imported in the function: the file router imports the core router).
+   The core's own tests do not reach the limit (default 10 a minute).
 
 ## Registry lines (for `management/*.json`, not edited by this row)
 
@@ -145,3 +186,7 @@ any run against a real system.
 3. The building-wide activity log (`GET /tenants/activity`) is not built. Recommendation: a later row, with its own screen and paging.
 4. The history is the management's below the full file (a committee with `basic` / `with_payments` sees the card, not its changes).
    Recommendation: keep.
+5. Round 2: the export stays a GET (F7's other half). Recommendation: a POST with the step-up hook, as the privacy hand-over, in a
+   later row together with the residents' and payments' exports, so all exports change alike.
+6. Round 2: the reveals' and exports' windows use the number search's value (10 a minute by default) - the lead's "same values".
+   Recommendation: keep one setting; a separate one only if the owner asks.
