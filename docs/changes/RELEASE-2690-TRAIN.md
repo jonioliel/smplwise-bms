@@ -3,21 +3,20 @@
 Prepared on 2026-12-16. Branch `release/2690-all` (local `train/2690-all`, worktree `C:\cloude\wt-train-2690`; `frontend\node_modules`
 is a junction to the main checkout, removed only with `cmd /c rmdir`), cut from `release/2670-all` (the 2.67 train) at `5b6464cdf`.
 Twelve rows of `CR-TENANTS-2690` merged with `--no-ff`, in the change request's waves; GATE, LINK and ANDROID merged twice and PAGE three
-times (each moved after its first merge), BOARD twice; then `release/2670-all` again at `b0310cbcc` (`0154339cd`) and at `bb09d3ad7`
-(`2413ea8b8`). No install, no site or device contact. Rows FILE and PRIVACY are built on top of this branch later.
+times (each moved after its first merge), BOARD twice; then `release/2670-all` again at `b0310cbcc` (`0154339cd`), at `bb09d3ad7`
+(`2413ea8b8`) and at `6696a14fd` (`e6d53d586`: 2.66.0 merged into 2.67). No install, no site or device contact. Rows FILE and PRIVACY are built on top of this branch later.
 
 ## State and next step
 
 **State: every Tenant Relations row is merged, the module's migrations are renumbered to follow 2.67 (0243-0248, contiguous), the
 merged tree's static gates are clean, and the PC lanes ran on the final tree (section 5): what they found - in the merge and the
 rows' own defects - is fixed on the train, and so is every item of the runner's results on the rows' heads (section 5, the last
-table); what is red on the 2.67 base itself is listed in section 7. The runner job ran once, at `81a3503ce`: its one red of the
+table); what was red on the 2.67 base itself is listed in section 7 (gone after the merge at `6696a14fd`, but the release-time rows). The runner job ran once, at `81a3503ce`: its one red of the
 train (a race in the messages spec) is fixed, the rest is the 2.67 base or made at the release (section 6). Not tagged, not
 published; this is not a release.**
 
 Next step:
-1. Queue the runner job `~/work/tr2690_job.sh` again at the new head (section 6), read its result, fix on the train what it finds.
-   Merge `release/2670-all` once the 2.66 merge into it is pushed (the lead's word), not before.
+1. Read the runner job's second result (queued at the new head, section 6) and fix on the train what it finds.
 2. Merge the rows' next rounds when they land (fetch, merge with `--no-ff`, push fast-forward only). Still open on LINK's side: L3's
    route side - the download count at the stream start is placed by the gate's rule, but its own refusal is not yet honoured.
 3. FILE and PRIVACY build on this branch; PRIVACY's migration takes the next free number (0249 today).
@@ -57,7 +56,15 @@ inventory re-made, 2128 routes under `/api/v1`); ANDROID's round 4, LINK's round
 nothing was generated again); the second round of the PC lanes (`5ab4313a8`, `362501bf1`, `df8fc5d1f`, `2e2a11ad9`, `f19d15e2b`,
 section 2); `release/2670-all` at `bb09d3ad7` (`2413ea8b8`: SUPPORT-WINDOW-READCONN-2670 - one common file, `main.py`, merged by
 itself: the 2.67 shutdown step beside the train's; the generated types, the wire ratchet 892, request-strict and route coverage
-unchanged); BOARD at `27e5df530` (`66e6072a8`); the runner's results on the rows' heads (`2106bb00d`, section 5).
+unchanged); BOARD at `27e5df530` (`66e6072a8`); the runner's results on the rows' heads (`2106bb00d`, section 5); the runner's first run (`9c41909a3`, section 6);
+`release/2670-all` at `6696a14fd` (`e6d53d586`, after the 2.66 merge into it was pushed - the lead's word): 2.66.0, READCONN rounds 1
+and 2, DEVICES-LIVE-REDS, F401, the handover card and the tab lists. No conflict; four common files merged by themselves - `main.py`
+(the 2.67 shutdown step's new name), `gate_always_run.json` (2.67 now lists its four package-walking files; the train's tenants lines
+kept), `test_mfa_stepup_gates_2490.py` (2.67's `recording_proof._answer` line beside the rows' lines), `count_forms_check.mjs`. The base
+adds no migration: the module keeps 0243-0248 (248 files, no number twice). `gen_wire_types --check`, the wire ratchet 892,
+request-strict and route coverage unchanged; `migration_downgrade_check --from v2.66.0 --to HEAD` PASS; `count_forms_check` 0 findings.
+`test_count_forms_2660` (2.66's server guard, first run on the train here) was red on one STRUCT text - fixed in `16b924f1b`
+(section 2).
 
 ## 2. Conflicts and decisions
 
@@ -186,6 +193,10 @@ the builds and the tenants / residents' page specs on three projects. What it fo
     busy PC); it waits for the next demand to open first;
   * structure spec, the quick start: it read the request list right after the press, before the dry run was sent (the runner's
     `wiz.body` of undefined); it waits for exactly one dry run first.
+* **The server's count form for one** (`16b924f1b`, found by 2.66's `test_count_forms_2660`, run on the train after the 2.67 merge):
+  STRUCT's refusal "ביחידה {n} כרטיסים" - a number right after a noun reads as its label ("ביחידה 1"), so the count form never applied
+  and one card read "ביחידה 1 כרטיסים". It reads "ליחידה יש {n} כרטיסים. יש להעביר כל כרטיס ליחידה אחרת לפני ההסרה." now ("ליחידה יש
+  כרטיס אחד"). Red: 88 passed, 1 failed; green: 89 passed; `test_tenants_structure_2690` 33 passed.
 * **gate_always_run** (`f19d15e2b`): ANDROID, BOARD and LINK each brought a test that walks the package or the repository
   (`test_tenants_android_2690.py`, `test_tenants_board_2690.py`, `test_tenants_link_2690.py`); each is listed with what it pins.
 
@@ -249,6 +260,9 @@ again on the final tree):
 | after the base merge: `test_support_window_2670`, `test_singletons_registered`, `test_migrations` | 61, 4, 7 passed |
 | `test_mfa_stepup_gates_2490.py` | 20 passed, **1 failed - the 2.67 base** (section 7), the same after the base merge |
 | `test_gate_always_run.py` | 18 passed, **1 failed - the 2.67 base's four files** (section 7), the same after the base merge; the train's three are listed |
+| after the base merge at `6696a14fd` (`e6d53d586`, `16b924f1b`), one file at a time: `test_gate_always_run`, `test_mfa_stepup_gates_2490`, `test_get_routes_read_conn`, `test_migrations`, `test_migrations_263_upgrade`, `test_migration_downgrade_check`, `test_water_meters_s1`, `test_support_window_2670`, `test_singletons_registered`, `test_tenants_core_2690`, `test_tenants_gate_2690`, `test_tenants_gate_attacks_2690`, `test_count_nouns_2670` | **19, 21, 813**, 7, 2, 29, 19, 70, 4, 45, 46, 76, 12 passed - **0 failed**: the base's mfa and gate_always_run failures are gone with 2.67's own fixes |
+| `test_count_forms_2660` (first run on the train) | red 88 passed, 1 failed (STRUCT's refusal text) -> green **89 passed** after `16b924f1b`; `test_tenants_structure_2690` 33 passed |
+| `test_pdf_ligatures_2660` | skipped on the PC (no `fpdf` in its Python) - NOT_RUN here |
 | `test_release_check.py` | 2 passed, 1 failed: three rows red - `www-resident` (intended), the shipped UI's build stamp and the version tag (both made at the release) |
 
 **Frontend** (the final tree, `f19d15e2b`, lane 4): tsc app / tests / scripts 0 (tests again on `2106bb00d`: 0); eslint 0; the whole unit suite **6858 passed,
@@ -310,8 +324,8 @@ the bundle budget, every `test_tenants_*.py` (core and the rows). Red, each read
 | ruff on the changed files | 30 findings, all F811 in `test_mfa_stepup_gates_2490.py` (`Found 30 errors`). The 90 "F401" are the text `# noqa: F401` inside the code lines ruff quotes with each F811 (`test_alarm` / `test_mfa_stepup_2490` imports), not findings | the 2.67 base (section 4) |
 | `be release-check` rc=1 | the test's own checks pass - one version, **bridge integration copies identical**, bridge version, **migrations contiguous**, `www`, `www-public`, the release documents; only the final "every required check" is red. On the train's tree `release_check.py` lists two FAIL rows: `www-resident` (intended until the release builds the page) and the shipped UI's build stamp (`www` is rebuilt at the release); the green-gate row is NOT_CHECKED off the runner | expected until the release (section 7) |
 
-Not merged yet: `release/2670-all` moved to `d58065fb6` (READCONN round 2) and moves again with the 2.66 merge; the lead's instruction
-is to merge 2.67 into the train only after that merge is pushed.
+`release/2670-all` was merged again at `6696a14fd` after the 2.66 merge into it was pushed (section 1); the job was queued again at
+the new head.
 
 ## 7. Red, and not made by this train
 
@@ -319,7 +333,8 @@ Each was checked on the 2.67 base (a worktree at `b0310cbcc`) or at the row's ow
 take it without a conflict with the train. The base's support-window read routes (`test_get_routes_read_conn.py`, 2 failed) were
 fixed on the 2.67 train (`bb09d3ad7`, merged here: 813 passed).
 
-* **2.67 base** (`release/2670-all`, red at `b0310cbcc` and still at `bb09d3ad7`; told to the lead for the 2.67 train):
+* **2.67 base** (`release/2670-all`, red at `b0310cbcc` and at `bb09d3ad7`; told to the lead for the 2.67 train) - **both test
+  failures fixed on 2.67 and gone on the train after the merge at `6696a14fd`** (19 and 21 passed):
   * `test_mfa_stepup_gates_2490.py`: `POST /recording-proof/check` with `system.configure` (`routers/recording_proof._answer`);
   * `test_gate_always_run.py`: four package-walking test files of 2.66 / 2.67 are not on `gate_always_run.json`
     (`test_count_forms_2660.py`, `test_count_nouns_2670.py`, `test_pdf_ligatures_2660.py`, `test_support_window_2670.py`);

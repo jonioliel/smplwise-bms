@@ -18345,6 +18345,22 @@
     ]
   },
   {
+    "id": "R-RELEASE-2660-FIX-1",
+    "title": "The fixes of the red full gate run2660r1: the total after \"מתוך\", the count-form recordings and baselines, two registry items",
+    "statement": "A number right after \"מתוך\" is a total: its digit and the words after it stay as written (both count-form twins, the shared cases); the English fraction keeps its plural; the tests and recordings that TEXTS-FLAKES-2660's count forms changed follow the wording only (each characterisation answer proven to change by the count words alone, 21 pixel baselines looked at one by one); the two TEXTS-FLAKES scanners run in every gate; POST /recording-proof/check stays gated by its own require(system.configure) and its answer's deny filter is listed after it. Change record docs/changes/RELEASE-2660-ALL.md section 5.4.",
+    "task_ids": [
+      "RELEASE-2660-FIX"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-GATE-REDS-2660-1"
+    ]
+  },
+  {
     "id": "R-SUPPORT-WINDOW-2670-1",
     "title": "A support window for the installer: time-limited access that closes by itself",
     "statement": "A system administrator opens a support window for one installer for two hours, a day or a week (one open window at a time, never extended or reopened): a temporary product user with a one-time link. Everything outside a short fixed list (the installer's own page: health checks, recorders, the cameras' state, video service, storage, versions; optionally the live picture and a redacted diagnostics file, each only when ticked) is refused centrally on every request and socket and written to the audit log. The window ends at its end time on a clock-safe count, by the manager or the installer at once, and at start-up after a long stop; a restore never opens one; the manager sees a short summary. Nothing changes until a window is opened. Migration 0241. Change note docs/changes/SUPPORT-WINDOW-2670.md.",

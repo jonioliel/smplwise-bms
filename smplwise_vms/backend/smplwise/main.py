@@ -619,8 +619,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _shutdown_step("rate limiter final flush", hua_svc.flush_limiter, app.state.db)
         from .services import support_windows as sw_svc
 
-        # SUPPORT-WINDOW-READCONN-2670: the refusal rows the write lock kept out reach the database before the process ends
-        _shutdown_step("support window refusal rows", sw_svc.write_late_rows, app.state.db)
+        # SUPPORT-WINDOW-READCONN-2670: the refusal rows the write lock kept out reach the database before the process ends - after the
+        # closer's own write if one still runs in its thread; a row still not written is named in the log (ids only)
+        _shutdown_step("support window refusal rows", sw_svc.write_late_rows_at_shutdown, app.state.db)
         from .services import events_ingest
         from .services import exports as ex
 

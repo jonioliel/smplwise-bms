@@ -951,7 +951,8 @@ export class InvestigateCaseDetail extends LitElement {
   }
 
   /** EVIDENCE-LINK-2680: the sender's card (hidden unless the server says this reader may share); its hand-delivery button makes the signed
-   * package of the bundle card, the way a file is handed over today. */
+   * package of the bundle card, the way a file is handed over today. It stands after the bundle card (RELEASE-2670-TRAIN): the bundle
+   * action keeps its place inside a 1024 x 768 screen (INVREST-POLISH-2331), and the link is handed over from the package above it. */
   private renderEvidenceLinks(d: CaseDetail) {
     const hand = d.can_manage ? () => void this.run(async () => { await createBundle(d.id); }, tr('החבילה נוצרה; פריטים שאינם עותק שמור מופיעים בה כ"לא נכללו"')) : null;
     return html`<evidence-links-card .caseId=${d.id} .caseTitle=${d.title} .items=${d.items} ?canManage=${d.can_manage} .tz=${this.tz} .handDelivery=${hand}
@@ -1080,8 +1081,8 @@ export class InvestigateCaseDetail extends LitElement {
                   <div class="composer"><sw-field label=${tr('תמונה ממצלמה לתיק (עותק שמור מיידי)')}><select aria-label=${tr('מצלמה לצילום')} data-snapshot-camera @change=${(e: Event) => (this.snapCam = (e.target as HTMLSelectElement).value)}>${this.cams.map((c) => html`<option value=${c.id} ?selected=${c.id === this.snapCam}>${c.name}</option>`)}</select></sw-field><sw-button size="sm" icon="camera" data-snapshot-add ?disabled=${this.busy || !this.snapCam} @click=${() => void this.run(async () => { await addCaseItem(d.id, { kind: 'snapshot', camera_id: this.snapCam }); }, tr('התמונה נשמרה בתיק עם ה־hash שלה'))}>${tr('צלם תמונה לתיק')}</sw-button></div>
                 </sw-card>`
               : nothing}
-            ${this.renderEvidenceLinks(d)}
             ${this.renderBundleCard(d)}
+            ${this.renderEvidenceLinks(d)}
           </div>
         </div>
         ${this.editing

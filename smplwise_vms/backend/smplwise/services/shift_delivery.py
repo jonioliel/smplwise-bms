@@ -42,7 +42,6 @@ from . import messaging_accounts as ma
 from . import messaging_runtime as mr
 from . import shift_handover as handovers
 from . import shift_summary
-from . import shift_text as tx
 from .janitors import Every
 from .timeutil import iso_from_epoch, parse_utc, site_zone
 
