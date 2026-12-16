@@ -8,12 +8,14 @@ first one were not disturbed. No install, no site or device contact.
 
 ## State and next step
 
-**State (16.12, after section 13): the nine rows, 2.66.0 with its release fixes (RELEASE-2660-FIX), the three rows of the lab read
-(section 10), SUPPORT-WINDOW-READCONN-2670 in two rounds (sections 11-12) and DEVICES-LIVE-REDS-2670 are merged; the runner's reds of
-the train are fixed or proven to close with the 2.67 UI rebuild, and the backend static check is clean (section 13). Not tagged, not
-published, no release gate yet.**
+**State (16.12, section 14): the release prep is done - version 2.67.0, its CHANGELOG section, the registry, and `smplwise_vms/www` /
+`smplwise_vms/www-public` rebuilt on the runner and committed. The release prep was done in `C:\cloude\wt-release-2670` (local branch
+`rel/2670`). Next: ONE full release gate on the pushed head (section 14.4); green -> tag `v2.67.0`, main, addon, INBOX line (standing
+approval); no install, no restart.**
 
-Next step:
+The list below is kept for the record (state after section 13); items 1, 2 and 4 are done in section 14, item 3 is read there too.
+
+Next step (after section 13):
 1. The version bump to 2.67.0, the CHANGELOG section, the rebuild of `smplwise_vms/www` and `smplwise_vms/www-public`
    (`npm run build:addon`; it also closes `test_release_check` and the recipient tests of `evidence-evidence-links-2680`, section 13)
    and ONE full release gate (the lead's).
@@ -411,3 +413,59 @@ worktree made from a git bundle of the local head, `vite preview` of the build a
    its own workers, a retry of a flaky test is the gate's.
 
 NOT_RUN: the whole backend suite, the whole browser suite and the release gate (the lead's); a device, Home Assistant or site.
+
+## 14. Release prep: 2.67.0, the registry, the UI rebuild (16.12)
+
+Made by the release agent in `C:\cloude\wt-release-2670` (local branch `rel/2670`, cut from `origin/release/2670-all` at `6696a14fd`;
+`frontend\node_modules` is a junction to the main checkout, removed only with `cmd /c rmdir`).
+
+### 14.1 Version and CHANGELOG (`3843657fd`)
+2.67.0 in `config.yaml`, the Dockerfile label and the backend `__version__`; `contracts/API_INVENTORY.md` regenerated (2066 routes, only
+the version line changed). The CHANGELOG section is written from the change notes of every row of sections 1 and 10-13, Hebrew and
+English, row names left out, security items in neutral words; the new automatic sending (shift summary, camera viewing report) and the
+evidence link are said to be off by default; the 2.66.0 release fixes of section 13 are not listed again (they shipped in 2.66.0);
+DEVICES-LIVE-REDS-2670 (tests only) and PROOF-WEAKER-COUNT-2670 (no code) have no line; the case page's link card order (`23f00b8ef`)
+is part of the evidence link's line. The What's new card reads 21 items (11 new, 4 improved, 6 fixed), none cut by its caps.
+PC: `test_whats_new_2640`, `test_release_notes_marker`, `test_version` 66 passed.
+
+### 14.2 Registry (`3843657fd`)
+As REVIEW: PERSON-VALIDUNTIL-2670 (`69d2586d6`), PROOF-WEAKER-COUNT-2670 (`99ce14fda`), WIRE-NULL-TIMES-2670 (`9ef4904a0`),
+SUPPORT-WINDOW-READCONN-2670 (phase PILOT, `dbcd60573`), DEVICES-LIVE-REDS-2670 (`2c492d4a5`, merge `3a7d01735`), each with one
+requirement and one catalog record (NOT_RUN as a record; the branch runs are in the task evidence). Follow-ups as BACKLOG:
+STUDIO-ROOM-OCCLUDE (the tablet room focus: the camera does not come closer than the walls allow, or the walls around the focused room
+are cut away) and DEVICES-MOCK-VIEWPORTS (tablet and phone for `evidence-devices` in the mocked fixture group). REPORT-MORE-2670's
+evidence records its change note (`5b6464cdf`); RELEASE-2670-ALL brought up to section 13. `scripts/project_status.py --write` PASS
+(984 tasks, 1100 requirements), the views back to LF.
+
+REPORT-MORE-2670's change note (section 7) is in the repository since `5b6464cdf` (written by the lead from the row's draft). The two
+row jobs of the next-step list: WALL-MORE-2670 `wm2670b` part 2 green (player specs 45 passed, 12 skipped; wall pixel specs 20 passed,
+34 skipped; part 1 before it: retry 84 passed, walls 390 passed); SHIFT-SCOPE-LIMIT-2670's runner job red first on the old code, then
+green on the branch and on its merges into `release/2670-all` and `pilot/ALARM-STATS-2670` (`~/work/SHIFT-SCOPE-LIMIT-2670-out/log.txt`).
+
+### 14.3 UI rebuild on the runner (job `~/work/rel2670b.sh` through `slotc`, at `3843657fd`)
+
+| check | result |
+|---|---|
+| `npm run build:addon` (tsc app, the app and public builds, source maps archived, build stamp) | rc 0; stamp version 2.67.0, 2353 input files, sha256 `2e63c5753f57`; shell cache `arx-shell-2.67.0`; 430 source maps moved to the runner's archive, none shipped |
+| the tree after the build | 811 changed files, all under `smplwise_vms/www` and `smplwise_vms/www-public` (563 files in the two folders); nothing else |
+| bundle budget (`--enforce` on `www`) | OK |
+| tsc tests / tsc scripts / eslint src | 0 / 0 / 0 |
+| phone skip list; unused exports | ok (28 files); OK, no export outside the baseline |
+| `count_forms_check` | 50,311 texts, 0 findings |
+| i18n report | keptLiterals 951 (= the ratchet), hard-coded 0, missing 20 (as 2.66) |
+| `lint_backend.py --gate` | 0 findings (ruff 0.17.5) |
+| `selftest_gate.py` | SELFTEST PASSED |
+| `engine_sync.py check` | the installed gate tooling matches the tree (engine sha256 `3edaeb44aa52`) |
+| `release_check.py` | ready but for the tag (and the green-gate warning, required at `--tag`) |
+| `test_release_check`, `test_gate_always_run` | 22 passed, 0 failed |
+| `evidence-evidence-links-2680` with the committed public bundle, desktop / tablet / mobile, `--retries=0` | 30 passed, 0 failed (the 9 recipient tests of section 13 close) |
+
+The two folders were copied to the PC (archive sha256 equal on both machines) and committed as the rebuild commit; the PC's
+`release_check.py` on that tree: the shell cache and the build stamp match this checkout's sources; ready but for the tag. The runner's
+worktree is checked against the pushed commit before the gate and then removed.
+
+### 14.4 Release gate
+ONE full run: `~/gate2/release_gate2.sh release/2670-all --full` (`GATE_BACKEND_SHARDS=3 GATE_PW_SLOTS=10`) after `~/gate_clean.sh`,
+with `~/.gate-pending` set by the release agent at 10:07 UTC (no new slotc job starts; no WisKey run beside it). Status
+`~/smplwise-results/gate_status.json`; log `~/smplwise-results/gate2_2670_run2670r1.log`; report
+`~/smplwise-results/gate_release-2670-all_<sha>.json` and `.gate2.md`. Results follow in this section.
