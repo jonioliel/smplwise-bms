@@ -21,7 +21,14 @@ interface Opts {
   level?: 'full' | 'basic' | 'with_payments';
   ticketsOn?: boolean;
   code?: 'hidden' | 'none' | 'never';
+  /** round 2 (review F2 / F7): the per-user window is full - exports and reveals answer 429 with the server's sentence */
+  limited?: boolean;
 }
+
+const LIMIT = {
+  reveal: 'יותר מדי הצגות של מספרי טלפון וקודים בזמן קצר. אפשר לנסות שוב בעוד 40 שניות.',
+  export: 'יותר מדי ייצואים של תיקים בזמן קצר. אפשר לנסות שוב בעוד 40 שניות.',
+};
 
 interface Calls {
   parts: { part: string; scope: string; q: URLSearchParams }[];
@@ -109,11 +116,13 @@ async function install(page: Page, o: Opts = {}): Promise<Calls> {
     const exp = /^tenants\/(cards|units)\/[^/]+\/file\/export$/.exec(p);
     if (exp) {
       calls.exports.push({ path: p, q: u.searchParams });
+      if (o.limited) return json(route, { code: 'rate_limited', user_message: LIMIT.export, retryable: true, details: { retry_after_s: 40 } }, 429);
       return route.fulfill({ status: 200, contentType: 'text/csv; charset=utf-8', headers: { 'Content-Disposition': `attachment; filename="${exp[1] === 'cards' ? 'resident-file' : 'apartment-file'}.csv"` },
         body: '﻿חלק,מועד,פריט,מצב,מי,פרטים\r\n' });
     }
     if (p === 'tenants/cards/c1/file/reveal' && m === 'POST') {
       calls.reveals.push(req.postDataJSON());
+      if (o.limited) return json(route, { code: 'rate_limited', user_message: LIMIT.reveal, retryable: true, details: { retry_after_s: 40 } }, 429);
       return json(route, { value: 'code', shown: '4821', hide_after_s: 20 });
     }
     const part = /^tenants\/(cards|units)\/([^/]+)\/file\/([a-z]+)$/.exec(p);
@@ -300,6 +309,25 @@ test.describe('TENANTS-FILE-2690 the resident file', () => {
     expect(calls.exports[0].path).toBe('tenants/cards/c1/file/export');
     expect(calls.exports[0].q.get('lang')).toBe('he');
     await expect(s.locator('[data-notice]')).toContainText('נרשם ביומן');
+  });
+
+  test('round 2: past the per-user window an export or a "show" says when to try again, and nothing downloads or shows', async ({ page }) => {
+    const calls = await open(page, { limited: true, code: 'hidden' });
+    const s = scr(page);
+    let downloads = 0;
+    page.on('download', () => (downloads += 1));
+    await s.locator('[data-file-export]').click();
+    await expect(s.locator('[data-export-error]')).toHaveText(LIMIT.export);
+    await expect(s.locator('[data-notice]')).toHaveCount(0);
+    expect(calls.exports).toHaveLength(1);
+    expect(downloads).toBe(0);
+    await pick(page, 'access', 'גישה ודלתות');
+    const code = s.locator('[data-hidden="code"]');
+    await code.locator('[data-reveal-code]').click();
+    await expect(s.locator('[data-code-error]')).toHaveText(LIMIT.reveal);
+    await expect(code.locator('[data-code-shown="no"]')).toHaveText('••••');
+    await noScroll(page);
+    await shot(page, 'limited');
   });
 
   test('the apartment file: from the resident to the whole apartment - all its residents, each a way to their file', async ({ page }) => {

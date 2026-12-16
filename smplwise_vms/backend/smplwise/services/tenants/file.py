@@ -27,19 +27,33 @@ their own cursors (at most `ROWS_MAX` rows each) and sliced here, so the card fi
 file is the union of its residents' parts (every row says whose it is), plus the unit's own rows in `details` and `activity`.
 
 Reveals and exports are logged by the router BEFORE anything leaves (activity `reveal.code` / `file.exported`, sensitive; the activity
-writer mirrors both to the installation's audit log), each exactly once."""
+writer mirrors both to the installation's audit log), each exactly once.
+
+Round 2 (the security and privacy review of 16.12):
+* F1 - the history and the activity log hold only the rows of buildings where this viewer has the full file, each judged by that
+  building's own rules; a row's references (an inquiry's subject, a title, an apartment's label) come only from those buildings.
+* F2 / F7 - one per-user window for every reveal (the core's number, the file's hidden values) and one for exports: the mechanism and
+  the value of the search by a whole number (`residents.NumberSearches`, `privacy.phone_search_per_minute` a minute); past it the
+  router answers 429 `rate_limited` with a sentence that says when to try again. A refused reveal or export logs nothing.
+* F3 - the history of an erased (purged) card says which field changed and nothing more, also for rows written before the erasure.
+* F4 - a committee-bound viewer sees no `privacy.*` row. F5 - no ticket row while the tickets module is off.
+* F6 - the apartment file shows removed residents (their rows and names) to the management only (`Subject(former=...)`).
+* I1 - the export names a staff member only to a viewer who holds `tenants.manage` on the building."""
 from __future__ import annotations
 
 import datetime as dt
 import json
 import sqlite3
+import threading
 from collections.abc import Callable
 from typing import Any
 
+from ...i18n import Msg, register, t
 from . import activity, registry
 from . import gate_payments as gp
 from .access import Viewer
 from .model import MANAGE
+from .residents import NumberSearches
 
 PARTS: tuple[str, ...] = registry.FILE_PART_IDS
 LEVEL_PARTS: dict[str, tuple[str, ...]] = {
@@ -65,6 +79,12 @@ TOPICS: dict[str, tuple[str, ...]] = {
     "privacy": ("reveal.", "file.", "privacy.", "search."),
 }
 SENSITIVE_PREFIXES: tuple[str, ...] = ("reveal.", "file.", "search.", "privacy.export")
+# F4: what a committee-bound viewer never sees in the log (the reveals, the exports, the searches and the privacy requests stay the
+# management's, whose tab the privacy requests are)
+COMMITTEE_HIDDEN_PREFIXES: tuple[str, ...] = ("reveal.", "file.", "search.", "privacy.")
+TICKET_ACTIONS: tuple[str, ...] = ("inquiry.to_ticket",)  # F5: a ticket's trace in the log - none while the tickets module is off
+# F1: the building of a row - its own, else its unit's (a row written without one)
+ROW_BUILDING = "COALESCE(a.building_id, (SELECT f.building_id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE u.id = a.unit_id))"
 
 # The hidden values of the access part: name -> provider(conn, card) -> the value or None. Empty in phase 1A (no door code is stored:
 # owner answer to CR section 18 question 1); the door phase registers "code" here. A provider's value leaves only through a reveal.
@@ -78,6 +98,42 @@ class FileError(Exception):
     def __init__(self, status: int, code: str) -> None:
         super().__init__(code)
         self.status, self.code = status, code
+
+
+# ---------------------------------------------------------------- the per-user windows of reveals and exports (review F2 / F7)
+
+LIMIT_SETTING = "privacy.phone_search_per_minute"  # the value of the search by a whole number, a minute per user
+WINDOWS: dict[str, str] = {"reveal": "tenants_reveals", "export": "tenants_file_exports"}  # the app's state, one store per kind
+LIMIT_TEXTS: dict[str, tuple[str, str]] = {
+    "reveal": ("יותר מדי הצגות של מספרי טלפון וקודים בזמן קצר. אפשר לנסות שוב בעוד {wait} שניות.",
+               "Too many phone numbers and codes shown in a short time. Try again in {wait} seconds."),
+    "export": ("יותר מדי ייצואים של תיקים בזמן קצר. אפשר לנסות שוב בעוד {wait} שניות.",
+               "Too many file exports in a short time. Try again in {wait} seconds."),
+}
+register("tenants_file_limits", LIMIT_TEXTS)
+_WINDOW_LOCK = threading.Lock()
+
+
+def window(app: Any, kind: str) -> NumberSearches:
+    """The app's store of one kind (`reveal`: the core's number and every hidden value; `export`: the card's and the apartment's)."""
+    name = WINDOWS[kind]
+    w = getattr(app.state, name, None)
+    if w is None:
+        with _WINDOW_LOCK:
+            w = getattr(app.state, name, None)
+            if w is None:
+                w = NumberSearches()
+                setattr(app.state, name, w)
+    return w
+
+
+def take(app: Any, v: Viewer, building_id: str, kind: str) -> int:
+    """0 when this caller may (and it is counted), else the seconds to wait. Called right before the log row: a refused one logs nothing."""
+    return window(app, kind).take(v.principal.user_id, int(v.setting(LIMIT_SETTING, building_id)))
+
+
+def limit_msg(kind: str, wait: int) -> Msg:
+    return t(f"tenants_file_limits.{kind}", wait=wait)
 
 
 # ---------------------------------------------------------------- who sees what
@@ -112,7 +168,9 @@ class Subject:
     """What one file is about: one card (`card` set) or one unit (all its residents). `cards` are the live cards whose rows the parts
     show, with their names; `event_cards` are every card id whose activity rows belong here (a removed resident's too)."""
 
-    def __init__(self, conn: sqlite3.Connection, *, building_id: str, unit_id: str, card: dict[str, Any] | None = None) -> None:
+    def __init__(self, conn: sqlite3.Connection, *, building_id: str, unit_id: str, card: dict[str, Any] | None = None,
+                 former: bool = True) -> None:
+        """`former`: whether the removed residents of a unit belong here (F6: the management's alone; the router decides)."""
         self.conn = conn
         self.building_id = building_id
         self.unit_id = unit_id
@@ -123,7 +181,7 @@ class Subject:
         else:
             rows = conn.execute("SELECT id, name, removed_at FROM tenant_cards WHERE unit_id = ? ORDER BY created_at, id", (unit_id,)).fetchall()
             self.cards = [(r["id"], r["name"]) for r in rows if r["removed_at"] is None]
-            self.event_cards = [r["id"] for r in rows]
+            self.event_cards = [r["id"] for r in rows if former or r["removed_at"] is None]
         self.names = dict(conn.execute(
             f"SELECT id, CASE WHEN purged_at IS NULL THEN name ELSE '' END FROM tenant_cards WHERE id IN ({','.join('?' * len(self.event_cards))})",
             self.event_cards).fetchall()) if self.event_cards else {}
@@ -208,29 +266,13 @@ def _names(conn: sqlite3.Connection, user_ids: set[str]) -> dict[str, str]:
     return {r["id"]: (r["display_name"] or r["username"] or "") for r in rows}
 
 
-def _activity_where(v: Viewer, s: Subject, *, actions: tuple[str, ...] | None, who: str | None, topic: tuple[str, ...]) -> tuple[str, list[Any]]:
-    """The SQL condition of the activity rows this viewer sees about this subject."""
-    conn = s.conn
-    b = s.building_id
-    if s.is_unit:
-        cards = s.event_cards
-        cond = [f"(a.card_id IN ({','.join('?' * len(cards))}) OR (a.card_id IS NULL AND a.unit_id = ?))" if cards else "(a.card_id IS NULL AND a.unit_id = ?)"]
-        args: list[Any] = [*cards, s.unit_id]
-    else:
-        cond, args = ["a.card_id = ?"], [s.card["id"]]  # type: ignore[index]
-    if actions is not None:
-        cond.append(f"a.action IN ({','.join('?' * len(actions))})")
-        args.extend(actions)
-    if who:
-        cond.append("a.actor_kind = ?")
-        args.append(who)
-    if topic:
-        cond.append("(" + " OR ".join("a.action LIKE ?" for _ in topic) + ")")
-        args.extend(f"{p}%" for p in topic)
-    # what this viewer may see of the other rows' activity: the same rules as their parts and screens
+def _building_rules(v: Viewer, b: str) -> tuple[list[str], list[Any]]:
+    """What this viewer may see of the other rows' activity in one building: the same rules as their parts and screens."""
+    cond: list[str] = []
+    args: list[Any] = []
     if v.committee_bound(b):
         cond.append("a.class != 'sensitive'")
-        cond.append("a.action NOT LIKE 'reveal.%' AND a.action NOT LIKE 'file.%' AND a.action NOT LIKE 'search.%'")
+        cond.extend(f"a.action NOT LIKE '{p}%'" for p in COMMITTEE_HIDDEN_PREFIXES)
     if not payments_visible(v, b):
         cond.append("a.action NOT LIKE 'payment.%' AND a.action NOT LIKE 'charge.%'")
     from .messages import receipts_mode
@@ -244,13 +286,47 @@ def _activity_where(v: Viewer, s: Subject, *, actions: tuple[str, ...] | None, w
             args.append(b)
         else:
             cond.append("a.action NOT LIKE 'inquiry.%'")
-    _ = conn
-    return " AND ".join(cond), args
+    return cond, args
 
 
-def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> dict[int, str]:
+def _activity_where(v: Viewer, s: Subject, *, actions: tuple[str, ...] | None, who: str | None,
+                    topic: tuple[str, ...]) -> tuple[str, list[Any], list[str]]:
+    """The SQL condition of the activity rows this viewer sees about this subject, and the buildings they may come from (F1: those
+    where this viewer has the full file - the history and the log are parts of the full file - each with its own rules)."""
+    conn = s.conn
+    if s.is_unit:
+        cards = s.event_cards
+        cond = [f"(a.card_id IN ({','.join('?' * len(cards))}) OR (a.card_id IS NULL AND a.unit_id = ?))" if cards else "(a.card_id IS NULL AND a.unit_id = ?)"]
+        args: list[Any] = [*cards, s.unit_id]
+    else:
+        cond, args = ["a.card_id = ?"], [s.card["id"]]  # type: ignore[index]
+    seen = [r[0] for r in conn.execute(f"SELECT DISTINCT {ROW_BUILDING} FROM tenant_activity a WHERE {cond[0]}", args).fetchall()]
+    allowed = sorted(b for b in seen if b and level(v, b) == "full")
+    if actions is not None:
+        cond.append(f"a.action IN ({','.join('?' * len(actions))})")
+        args.extend(actions)
+    if who:
+        cond.append("a.actor_kind = ?")
+        args.append(who)
+    if topic:
+        cond.append("(" + " OR ".join("a.action LIKE ?" for _ in topic) + ")")
+        args.extend(f"{p}%" for p in topic)
+    if not tickets_on(conn):
+        cond.append(f"a.action NOT IN ({','.join('?' * len(TICKET_ACTIONS))}) AND a.action NOT LIKE 'ticket.%'")
+        args.extend(TICKET_ACTIONS)
+    branches: list[str] = []
+    for b in allowed:
+        rules, more = _building_rules(v, b)
+        branches.append("(" + " AND ".join([f"{ROW_BUILDING} = ?", *rules]) + ")")
+        args.extend([b, *more])
+    cond.append("(" + " OR ".join(branches) + ")" if branches else "0")
+    return " AND ".join(cond), args, allowed
+
+
+def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]], allowed: list[str]) -> dict[int, str]:
     """A short reference of a row, from data the viewer already sees in the parts: the subject of an inquiry, the title of a message or
-    of a demand, the labels of the units of a move."""
+    of a demand, the labels of the units of a move - each only from the buildings in `allowed` (F1: an apartment of another building
+    is "—")."""
     out: dict[int, str] = {}
     want: dict[str, set[str]] = {"inquiry": set(), "msg": set(), "charge": set(), "unit": set()}
     for r in rows:
@@ -263,22 +339,37 @@ def _about(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> dict[int, st
                 want["unit"].add(d[k])
 
     def lookup(sql: str, ids: set[str]) -> dict[str, str]:
-        if not ids:
+        if not ids or not allowed:
             return {}
-        return dict(conn.execute(sql.format(q=",".join("?" * len(ids))), sorted(ids)).fetchall())
+        return dict(conn.execute(sql.format(q=",".join("?" * len(ids)), b=",".join("?" * len(allowed))), [*sorted(ids), *allowed]).fetchall())
 
-    subj = lookup("SELECT id, subject FROM tenant_inquiries WHERE id IN ({q})", want["inquiry"])
-    titles = lookup("SELECT id, title FROM tenant_messages WHERE id IN ({q})", want["msg"])
-    charges = lookup("SELECT id, title FROM tenant_charges WHERE id IN ({q})", want["charge"])
-    units = lookup("SELECT id, label FROM tenant_units WHERE id IN ({q})", want["unit"])
+    subj = lookup("SELECT id, subject FROM tenant_inquiries WHERE id IN ({q}) AND building_id IN ({b})", want["inquiry"])
+    titles = lookup("SELECT id, title FROM tenant_messages WHERE id IN ({q}) AND building_id IN ({b})", want["msg"])
+    charges = lookup("SELECT id, title FROM tenant_charges WHERE id IN ({q}) AND building_id IN ({b})", want["charge"])
+    units = lookup("SELECT u.id, u.label FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE u.id IN ({q}) AND f.building_id IN ({b})",
+                   want["unit"])
     for r in rows:
         d = r["detail"]
         text = subj.get(d.get("inquiry") or "") or titles.get(d.get("msg") or "") or charges.get(d.get("charge") or "")
         if not text and (d.get("from_unit") or d.get("to_unit")):
-            text = f"{units.get(d.get('from_unit') or '', '')} → {units.get(d.get('to_unit') or '', '')}"
+            text = f"{units.get(d.get('from_unit') or '') or '—'} → {units.get(d.get('to_unit') or '') or '—'}"
         if text:
             out[r["id"]] = text
     return out
+
+
+def _erased(conn: sqlite3.Connection, card_ids: set[str]) -> set[str]:
+    """The cards among these whose details were erased (purged)."""
+    if not card_ids:
+        return set()
+    ids = sorted(card_ids)
+    return {r[0] for r in conn.execute(f"SELECT id FROM tenant_cards WHERE purged_at IS NOT NULL AND id IN ({','.join('?' * len(ids))})", ids)}
+
+
+def without_values(detail: dict[str, Any]) -> dict[str, Any]:
+    """F3: a change of an erased person's card says which field changed - {"changed": true} - never its old or new value (rows
+    written before the erasure carry the values; the reading side drops them)."""
+    return {k: ({"changed": True} if isinstance(val, dict) and ("from" in val or "to" in val) else val) for k, val in detail.items()}
 
 
 def events(v: Viewer, s: Subject, *, history: bool, who: str = "all", topic: str = "all", offset: int = 0,
@@ -288,9 +379,9 @@ def events(v: Viewer, s: Subject, *, history: bool, who: str = "all", topic: str
     conn = s.conn
     if history:
         actions: tuple[str, ...] | None = HISTORY_ACTIONS + (UNIT_HISTORY_ACTIONS if s.is_unit else ())
-        where, args = _activity_where(v, s, actions=actions, who=None, topic=())
+        where, args, allowed = _activity_where(v, s, actions=actions, who=None, topic=())
     else:
-        where, args = _activity_where(v, s, actions=None, who=WHO[who], topic=TOPICS[topic])
+        where, args, allowed = _activity_where(v, s, actions=None, who=WHO[who], topic=TOPICS[topic])
     total = int(conn.execute(f"SELECT COUNT(*) FROM tenant_activity a WHERE {where}", args).fetchone()[0])
     raw = conn.execute(f"SELECT a.id, a.at, a.card_id, a.unit_id, a.actor_kind, a.actor_ref, a.action, a.detail_json, a.class FROM tenant_activity a "
                        f"WHERE {where} ORDER BY a.id DESC LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
@@ -302,8 +393,12 @@ def events(v: Viewer, s: Subject, *, history: bool, who: str = "all", topic: str
             detail = {}
         rows.append({"id": int(r["id"]), "at": r["at"], "card_id": r["card_id"], "actor_kind": r["actor_kind"], "actor_ref": r["actor_ref"],
                      "action": r["action"], "detail": detail if isinstance(detail, dict) else {}, "sensitive": r["class"] == "sensitive"})
+    erased = _erased(conn, {r["card_id"] for r in rows if r["card_id"]})
+    for r in rows:
+        if r["card_id"] in erased:
+            r["detail"] = without_values(r["detail"])
     names = _names(conn, {r["actor_ref"] for r in rows if r["actor_kind"] == "user" and r["actor_ref"]})
-    about = _about(conn, rows)
+    about = _about(conn, rows, allowed)
     out = []
     for r in rows:
         item = {"id": str(r["id"]), "at": r["at"], "action": r["action"], "actor_kind": r["actor_kind"],
@@ -411,7 +506,7 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "charge.closed": "דרישת תשלום נסגרה", "charge.deleted": "דרישת תשלום נמחקה", "link.sent": "קישור לאפליקציה נשלח",
         "link.replaced": "קישור הבניין הוחלף", "reveal.phone": "הצגת מספר הטלפון", "reveal.code": "הצגת הקוד", "file.exported": "ייצוא התיק",
         "privacy.requested": "בקשת פרטיות", "privacy.export": "ייצוא המידע של הדייר", "privacy.erase": "מחיקת המידע של הדייר",
-        "search.phone": "חיפוש לפי מספר טלפון",
+        "privacy.ready": "עותק המידע מוכן", "privacy.declined": "בקשת פרטיות נדחתה", "search.phone": "חיפוש לפי מספר טלפון",
     },
     "en": {
         "card.created": "Resident card opened", "card.updated": "Details changed", "card.moved": "Moved to another apartment",
@@ -425,7 +520,8 @@ ACTION_WORDS: dict[str, dict[str, str]] = {
         "charge.created": "Payment demand opened", "charge.closed": "Payment demand closed", "charge.deleted": "Payment demand deleted",
         "link.sent": "App link sent", "link.replaced": "Building link replaced", "reveal.phone": "Phone number shown", "reveal.code": "Code shown",
         "file.exported": "File exported", "privacy.requested": "Privacy request", "privacy.export": "Resident's data exported",
-        "privacy.erase": "Resident's data erased", "search.phone": "Search by phone number",
+        "privacy.erase": "Resident's data erased", "privacy.ready": "Data copy ready", "privacy.declined": "Privacy request declined",
+        "search.phone": "Search by phone number",
     },
 }
 STATE_WORDS: dict[str, dict[str, str]] = {
@@ -479,6 +575,7 @@ def export_table(v: Viewer, s: Subject, parts: list[str], lang: str) -> list[lis
         return f" · {r['card_name']}" if s.is_unit and r.get("card_name") else ""
 
     lvl = level(v, s.building_id)
+    staff_names = manager(v, s.building_id)  # I1: a staff member's name only for the management; anyone else gets the closed words
     for p in parts:
         name = PART_WORDS[lang][p]
         if p in ("details", "activity"):
@@ -486,7 +583,7 @@ def export_table(v: Viewer, s: Subject, parts: list[str], lang: str) -> list[lis
                 continue
             _, rows = events(v, s, history=p == "details", offset=0, limit=EXPORT_ROWS_MAX)
             for r in rows:
-                who = r["actor_name"] or actors.get(r["actor_kind"], "")
+                who = (r["actor_name"] if staff_names else None) or actors.get(r["actor_kind"], "")
                 item = words.get(r["action"], r["action"]) + (f": {r['about']}" if r.get("about") else "") + whose(r)
                 out.append([name, local_time(conn, r["at"]), item, "", who, _change_text(r["detail"], lang)])
         elif p == "inquiries":

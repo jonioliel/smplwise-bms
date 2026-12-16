@@ -26,7 +26,7 @@ export const ACTION_TEXT = (): Record<string, string> => ({
   'charge.closed': tr('דרישת תשלום נסגרה'), 'charge.deleted': tr('דרישת תשלום נמחקה'), 'link.sent': tr('קישור לאפליקציה נשלח'),
   'link.replaced': tr('קישור הבניין הוחלף'), 'reveal.phone': tr('הצגת מספר הטלפון'), 'reveal.code': tr('הצגת הקוד'), 'file.exported': tr('ייצוא התיק'),
   'privacy.requested': tr('בקשת פרטיות'), 'privacy.export': tr('ייצוא המידע של הדייר'), 'privacy.erase': tr('מחיקת המידע של הדייר'),
-  'search.phone': tr('חיפוש לפי מספר טלפון'),
+  'privacy.ready': tr('עותק המידע מוכן'), 'privacy.declined': tr('בקשת פרטיות נדחתה'), 'search.phone': tr('חיפוש לפי מספר טלפון'),
 });
 
 export const STATE_TEXT = (): Record<string, string> => ({

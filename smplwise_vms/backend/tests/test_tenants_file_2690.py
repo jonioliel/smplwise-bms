@@ -617,7 +617,8 @@ def test_f5_while_the_tickets_module_is_off_the_log_shows_no_ticket_row(g):
     assert {x["id"]: x["count"] for x in file_of(g, user="olga")["parts"]}["activity"] == on["total"] - 1
     assert "קריאת שירות" not in export(g, "olga").content.decode("utf-8")
     tickets_on(g)
-    assert part(g, "activity", user="olga")["total"] == on["total"]
+    back = part(g, "activity", user="olga", limit=50)["rows"]
+    assert [r["action"] for r in back].count("inquiry.to_ticket") == 1, "the row is back with the module"
 
 
 def test_f6_the_committee_sees_no_removed_resident_in_the_apartment_file(g):

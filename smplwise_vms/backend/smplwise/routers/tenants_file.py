@@ -17,7 +17,11 @@ through the core's POST .../phone/reveal.
 
 Every route reads on the READ connection, so a held write lock never fails a file read (tests/test_get_routes_read_conn.py). A reveal
 and an export write their activity row (and its audit mirror) in a short side write BEFORE the value or the file leaves; a failure to
-log answers 500 with nothing in it."""
+log answers 500 with nothing in it.
+
+Round 2 (review 16.12): a reveal and an export each pass a per-user window first (services/tenants/file.py `take`: the core's number
+and every hidden value share one, exports have their own; the value of the search by a whole number) - past it 429 `rate_limited`
+with the seconds to wait, nothing shown, nothing logged. The apartment file shows removed residents to the management only."""
 from __future__ import annotations
 
 import csv
@@ -82,7 +86,15 @@ def _unit_subject(v: Viewer, unit_id: str) -> tuple[dict[str, Any], F.Subject]:
     u = store.get_unit(v.conn, unit_id)
     if u is None or not v.holds(VIEW, u["building_id"]):
         raise _nf()
-    return u, F.Subject(v.conn, building_id=u["building_id"], unit_id=u["id"])
+    # F6 (owner decision): removed residents - their rows and names - are the management's alone
+    return u, F.Subject(v.conn, building_id=u["building_id"], unit_id=u["id"], former=v.holds(MANAGE, u["building_id"]))
+
+
+def take_window(request: Request, v: Viewer, building_id: str, kind: Literal["reveal", "export"]) -> None:
+    """The per-user window of reveals / exports (review F2 / F7), right before the log row: past it 429 with the seconds to wait."""
+    wait = F.take(request.app, v, building_id, kind)
+    if wait:
+        raise ApiError(429, "rate_limited", F.limit_msg(kind, wait), retryable=True, details={"retry_after_s": wait})
 
 
 def _level(v: Viewer, building_id: str) -> str:
@@ -141,6 +153,7 @@ def _export(request: Request, v: Viewer, s: F.Subject, lang: str, name: str) -> 
     if v.committee_bound(b):
         raise _nf()  # a committee holder exports nothing, also when a role adds the permission (the reveals and exports are the management's)
     step_up.guard(v.conn, request, v.principal, EXPORT)
+    take_window(request, v, b, "export")
     parts = F.parts_for(v, b, lvl)
     table = F.export_table(v, s, parts, lang)
     with request.app.state.db.write_aside(label="tenants.file.export") as w:
@@ -195,6 +208,7 @@ def reveal_hidden(request: Request, card_id: str, body: RevealIn, principal: Pri
     except F.FileError as e:
         raise _refusal(e) from e
     step_up.guard(conn, request, principal, REVEAL)
+    take_window(request, v, b, "reveal")
     with request.app.state.db.write_aside(label="tenants.reveal.code") as w:
         F.log_reveal(w, activity.user(principal, _rid(request)), s, body.value)
     return {"value": body.value, "shown": value, "hide_after_s": F.HIDE_AFTER_S}

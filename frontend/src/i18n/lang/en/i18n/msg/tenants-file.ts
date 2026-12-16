@@ -137,4 +137,6 @@ export const en = {
   'תשלום הוחזר ללא שולם': 'Payment back to unpaid',
   'תשלומים': 'Payments',
   'הקוד מוצג לכמה שניות. ההצגה נרשמה ביומן.': 'The code is shown for a few seconds. Showing it was logged.',
+  'עותק המידע מוכן': 'Data copy ready',
+  'בקשת פרטיות נדחתה': 'Privacy request declined',
 };

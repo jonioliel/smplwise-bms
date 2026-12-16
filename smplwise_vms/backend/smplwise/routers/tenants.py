@@ -418,8 +418,9 @@ def reveal_phone(request: Request, card_id: str, principal: Principal = Depends(
 
     Who: `tenants.phones` on the building, or a committee holder while the building's "committee sees phone numbers" is on (CR 7.3). A
     committee holder whose building hides numbers gets 404 (the category is taken away); anyone else without the right gets the audited
-    403. Then the step-up hook (CR 7.3; it asks nothing unless the administrator switched step-up on), then the activity row and its
-    audit mirror are committed, and only then the number leaves."""
+    403. Then the step-up hook (CR 7.3; it asks nothing unless the administrator switched step-up on), then the per-user window of
+    reveals (TENANTS-FILE-2690 round 2: 429 `rate_limited` past it, nothing logged), then the activity row and its audit mirror are
+    committed, and only then the number leaves."""
     v = Viewer(conn, principal)
     c = _readable_card(v, card_id)
     if not v.sees_phones(c["building_id"]):
@@ -429,5 +430,8 @@ def reveal_phone(request: Request, card_id: str, principal: Principal = Depends(
     if not c["phone"]:
         raise ApiError(409, "tenants_no_phone", msg("no_phone"))
     step_up.guard(conn, request, principal, REVEAL)
+    from .tenants_file import take_window  # TENANTS-FILE-2690 round 2 (review F2): every reveal passes one per-user window
+
+    take_window(request, v, c["building_id"], "reveal")
     _log_reveal(request, principal, c)
     return {"phone": c["phone"], "display": display_phone(c["phone"]) or c["phone"]}
