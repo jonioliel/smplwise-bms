@@ -6,11 +6,14 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { LANGS, RTL, WORDS, pick, text, type Key, type Lang } from '../src/resident/text';
 import { LINK_RE, apiBase, linkOf, placeOf } from '../src/resident/base';
-import { bootPlan, chooseLang, codeReady, digitsOf, exchangeOutcome, pairRefusal, phoneLooksValid } from '../src/resident/flow';
+import {
+  bootPlan, chooseLang, codeReady, consentMode, digitsOf, exchangeOutcome, managedByRefusal, pairRefusal, phoneLooksValid, writeRefusal,
+} from '../src/resident/flow';
 import { GateClient, failureOf, type Failure, type Me } from '../src/resident/api';
-import { SavedState, STORE_KEY, emptySaved } from '../src/resident/store';
+import { MAX_AGE_DAYS, PART_MAX_CHARS, SavedState, STORE_KEY, STORE_PREFIX, emptySaved } from '../src/resident/store';
 import { MAX_TABS, partsFor, tabsFor, type EntryCtx, type EntryPage, type HomePart, type Section, type SectionApi } from '../src/resident/registry';
-import { appBridge, bridgeAnswer, updateOfferOf, type AppBridge } from '../src/resident/bridge';
+import { appBridge, appVersionOf, bridgeAnswer, updateOfferOf, type AppBridge } from '../src/resident/bridge';
+import { attrAllowed } from '../src/resident/dom';
 
 // TENANTS-PAGE-2690: the residents' page - its own bundle (frontend/resident.html -> src/resident/), served only by the residents' gate
 // (docs/changes/CR-TENANTS-2690.md 10.1, docs/security/TENANTS_RESIDENT_GATE.md T9 / T15 / T17 / section 8). Node only: the pure logic of the
@@ -239,6 +242,62 @@ test('the client: a session is opened from the cookie, sent in its header, renew
   await expect(api.get('messages?since=1')).rejects.toThrow();
 });
 
+test('the client keeps a section\'s own request id, so a write whose answer was lost is stored once; a malformed id is replaced', async () => {
+  const g = fakeGate({
+    'POST /home/api/session': [{ status: 200, body: { session: 's1', expires_in: 900 } }, { status: 200, body: { session: 's2', expires_in: 900 } }],
+    'POST /home/api/inquiries': [{ status: 200, body: { ok: true } }],
+    'POST /home/api/payments/claim': [{ status: 401, body: { code: 'session_required' } }, { status: 200, body: { ok: true } }],
+  });
+  let n = 0;
+  const api = new GateClient({ prefix: 'home', fetch: g.fetchFn, link: () => null, newId: () => `req-${(n += 1).toString().padStart(6, '0')}` });
+  // the same item sent twice (the first answer was lost on a weak line): the gate sees the same id both times
+  await api.send('POST', 'inquiries', { text: 'a', client_request_id: 'keep-me-0001' });
+  await api.send('POST', 'inquiries', { text: 'a', client_request_id: 'keep-me-0001' });
+  // an id the gate would refuse (not 8-64 letters, digits or dashes) is replaced by a fresh one, so is a missing one
+  for (const bad of ['bad id!', 'short', 'x'.repeat(65), 12345678, null]) await api.send('POST', 'inquiries', { text: 'a', client_request_id: bad });
+  await api.send('POST', 'inquiries', { text: 'a' });
+  const ids = g.calls.filter((c) => c.url === '/home/api/inquiries').map((c) => (c.body as { client_request_id: unknown }).client_request_id);
+  expect(ids).toEqual(['keep-me-0001', 'keep-me-0001', 'req-000001', 'req-000002', 'req-000003', 'req-000004', 'req-000005', 'req-000006']);
+  // the renewal after a 401 sends the same body with the same id
+  await api.send('POST', 'payments/claim', { client_request_id: 'pay-claim-0001', amount: 1 });
+  const claims = g.calls.filter((c) => c.url === '/home/api/payments/claim');
+  expect(claims.map((c) => c.headers['x-gate-session'])).toEqual(['s1', 's2']);
+  expect(claims.map((c) => c.body)).toEqual([{ client_request_id: 'pay-claim-0001', amount: 1 }, { client_request_id: 'pay-claim-0001', amount: 1 }]);
+  // the page's own writes still get a fresh id each time
+  const own = await api.consent('yes');
+  expect(own.ok).toBe(false);
+  expect((g.calls.at(-1)!.body as { client_request_id: string }).client_request_id).toBe('req-000007');
+});
+
+test('the client opens one session at a time: parallel reads share one exchange, parallel 401 answers lead to one renewal', async () => {
+  const sessions = [1, 2, 3, 4].map((i) => ({ status: 200, body: { session: `s${i}`, expires_in: 900 } }));
+  const g = fakeGate({ 'POST /home/api/session': [...sessions], 'GET /home/api/me': [{ status: 200, body: me() }] });
+  const api = new GateClient({ prefix: 'home', fetch: g.fetchFn, link: () => null });
+  const first = await Promise.all([api.me(), api.me(), api.me()]);
+  expect(first.every((r) => r.ok)).toBe(true);
+  expect(g.calls.filter((c) => c.url === '/home/api/session')).toHaveLength(1); // the gate rotates the credential on every exchange
+  expect(g.calls.filter((c) => c.url === '/home/api/me').map((c) => c.headers['x-gate-session'])).toEqual(['s1', 's1', 's1']);
+
+  // the add-on restarted: every session is refused at once; one renewal serves all three, a late 401 never drops the newer session
+  const g2 = fakeGate({
+    'POST /home/api/session': [...sessions],
+    'GET /home/api/me': [{ status: 401, body: { code: 'session_required' } }, { status: 401, body: { code: 'session_required' } },
+      { status: 401, body: { code: 'session_required' } }, { status: 200, body: me() }],
+  });
+  const api2 = new GateClient({ prefix: 'home', fetch: g2.fetchFn, link: () => null });
+  expect((await api2.openSession()).ok).toBe(true);
+  const again = await Promise.all([api2.me(), api2.me(), api2.me()]);
+  expect(again.every((r) => r.ok)).toBe(true);
+  expect(g2.calls.filter((c) => c.url === '/home/api/session')).toHaveLength(2);
+  expect(g2.calls.filter((c) => c.url === '/home/api/me').map((c) => c.headers['x-gate-session'])).toEqual(['s1', 's1', 's1', 's2', 's2', 's2']);
+  // an explicit exchange while reads are waiting for one joins it too (the boot and a section's read at the same moment)
+  const g3 = fakeGate({ 'POST /home/api/session': [...sessions], 'GET /home/api/me': [{ status: 200, body: me() }] });
+  const api3 = new GateClient({ prefix: 'home', fetch: g3.fetchFn, link: () => null });
+  const [opened] = await Promise.all([api3.openSession(), api3.me(), api3.openSession()]);
+  expect(opened.ok).toBe(true);
+  expect(g3.calls.filter((c) => c.url === '/home/api/session')).toHaveLength(1);
+});
+
 test('the client: offline, the server down, a refusal - each is a failure the page can word', async () => {
   const g = fakeGate({ 'POST /home/api/session': ['offline'], 'GET /home/api/building': [{ status: 503, body: { code: 'busy', retry_after_s: 1 } }] });
   const api = new GateClient({ prefix: 'home', fetch: g.fetchFn, link: () => LINK });
@@ -282,6 +341,11 @@ test('the app bridge: only a complete object counts; with it the code and the se
   expect(seen).toEqual(['verify 43 482913', 'session']);
   expect(g.calls.map((c) => c.url)).toEqual(['/home/api/pair/start', '/home/api/me']);
   expect(g.calls[1].headers['x-gate-session']).toBe('app-s');
+  // the app's version is shown as text only when it has the shape of a version (like the update offer's)
+  expect(appVersionOf(bridge)).toBe('1.0.3');
+  expect(appVersionOf(null)).toBeNull();
+  for (const bad of ['', 'x'.repeat(33), '<b>1</b>', '1.0 beta', 7 as unknown as string]) expect(appVersionOf({ ...bridge, version: () => bad }), String(bad)).toBeNull();
+  expect(appVersionOf({ ...bridge, version: () => { throw new Error('gone'); } })).toBeNull();
 });
 
 // ---------------------------------------------------------------- what is saved in the browser (offline - showing what was saved)
@@ -326,6 +390,104 @@ test('the saved state survives a broken record, a full or missing storage, and n
   const s = new SavedState(st);
   s.writePart('huge', 'x'.repeat(400_000));
   expect((st.map.get(STORE_KEY) ?? '').length).toBeLessThan(300_000);
+});
+
+test('the saved state: its own key prefix (never the public ticket pages\' keys), a per-part cap, and a sign-out still to be sent survives', () => {
+  expect(STORE_PREFIX).toBe('arx-resident:');
+  expect(STORE_KEY.startsWith(STORE_PREFIX)).toBe(true);
+  const st = new FakeStorage();
+  st.map.set('arx.t.lang', 'he'); // a public ticket page's own key on the same origin: never read, never removed
+  const s = new SavedState(st);
+  s.patch({ link: LINK, paired: true, me: me() });
+  s.writePart('messages', [{ id: 'm1' }]);
+  expect([...st.map.keys()].filter((k) => k !== 'arx.t.lang').every((k) => k.startsWith(STORE_PREFIX))).toBe(true);
+  s.forgetPersonal();
+  expect(st.map.get('arx.t.lang')).toBe('he');
+  // no other part of the frontend uses the prefix (the public pages keep their `arx.t.` / `sw-` keys)
+  for (const f of walk(SRC).filter((x) => !x.startsWith(RES + path.sep))) expect(readFileSync(f, 'utf8').includes(STORE_PREFIX), path.relative(SRC, f)).toBe(false);
+  // one part of a section is kept only below its cap (a later row's photo or a whole thread never fills the record)
+  expect(PART_MAX_CHARS).toBeLessThanOrEqual(64_000);
+  s.writePart('small', { a: 1 });
+  s.writePart('big', 'x'.repeat(PART_MAX_CHARS + 1));
+  expect(s.readPart('small')).toEqual({ a: 1 });
+  expect(s.readPart('big')).toBeNull();
+  s.writePart('small', 'y'.repeat(PART_MAX_CHARS + 1)); // too big now: the old copy goes too, never a stale one
+  expect(s.readPart('small')).toBeNull();
+  // a sign-out made without a connection is remembered until the gate has heard it (forgetting the person keeps that mark)
+  s.patch({ me: me(), paired: true, signoutPending: true });
+  s.forgetPersonal();
+  expect(new SavedState(st).read()).toMatchObject({ signoutPending: true, me: null, paired: false, link: LINK });
+  s.patch({ signoutPending: false });
+  expect(new SavedState(st).read().signoutPending).toBe(false);
+});
+
+test('the saved state: what was saved for offline reading expires after its age limit; the record is checked field by field', () => {
+  const st = new FakeStorage();
+  let now = new Date('2026-12-01T10:00:00Z');
+  const s = new SavedState(st, () => now);
+  s.patch({ link: LINK, lang: 'en', paired: true, me: me() });
+  s.writePart('messages', [{ id: 'm1' }]);
+  expect(MAX_AGE_DAYS).toBe(30);
+  now = new Date(now.getTime() + (MAX_AGE_DAYS - 1) * 86_400_000);
+  expect(s.read().me?.cards[0].name).toBe('דנה לוי');
+  now = new Date(now.getTime() + 2 * 86_400_000);
+  const old = s.read();
+  expect(old).toMatchObject({ link: LINK, lang: 'en', me: null, parts: {} }); // the building and the language stay, the person goes
+  expect(old.savedAt).toBeNull();
+  // a damaged or foreign `me` never reaches the page: each field is checked and anything unknown is dropped
+  const put = (m: unknown) => st.map.set(STORE_KEY, JSON.stringify({ link: LINK, paired: true, me: m, savedAt: now.toISOString() }));
+  for (const bad of [{ ...me(), cards: [null] }, { ...me(), cards: [] }, { ...me(), device: { id: 5 } }, { ...me(), cards: 'x' }, { ...me(), consent: null }]) {
+    put(bad);
+    expect(new SavedState(st, () => now).read().me, JSON.stringify(bad).slice(0, 60)).toBeNull();
+  }
+  put({ ...me(), extra: 'x'.repeat(10), new_devices: -3, features: ['messages', 7, 'x'.repeat(100)], consent: { asked: 'yes', answer: 'maybe' }, consent_editable: 'yes' });
+  const m = new SavedState(st, () => now).read().me!;
+  expect(m).not.toHaveProperty('extra');
+  expect(m.new_devices).toBe(0);
+  expect(m.features).toEqual(['messages']);
+  expect(m.consent).toEqual({ asked: false, answer: null });
+  expect(m).not.toHaveProperty('consent_editable');
+  put({ ...me(), consent_editable: false });
+  expect(new SavedState(st, () => now).read().me?.consent_editable).toBe(false);
+});
+
+// ---------------------------------------------------------------- WhatsApp consent: the switch only where it can work (owner decision: option a)
+
+test('consent: the gate\'s `consent_editable` decides; an older gate keeps the old way; "not chosen" and mixed answers are a choice, never an off switch', () => {
+  const f = (status: number, c = 'x', offline = false, retry = 0): Failure => ({ status, code: c, retryAfter: retry, attemptsLeft: null, limit: null, offline });
+  const unset = { asked: false, answer: null };
+  expect(consentMode(me({ consent_editable: false }), false)).toBe('managed');
+  expect(consentMode(me({ consent_editable: false, consent: unset }), false)).toBe('managed');
+  expect(consentMode(me({ consent_editable: true }), true)).toBe('switch'); // the gate's answer wins over an older guess
+  expect(consentMode(me({ consent_editable: true, consent: unset }), false)).toBe('choose');
+  // an older gate (no field): as before - the switch, until its refusal says the management records consent
+  expect(consentMode(me(), false)).toBe('switch');
+  expect(consentMode(me(), true)).toBe('managed');
+  expect(consentMode(me({ consent: unset }), false)).toBe('choose');
+  // only an older gate's refusal is read as "managed by the building", and only its 404 (the gate has no other answer for it)
+  expect(managedByRefusal(me(), f(404, 'not_found'))).toBe(true);
+  expect(managedByRefusal(me({ consent_editable: true }), f(404, 'not_found'))).toBe(false);
+  for (const other of [f(0, 'offline', true), f(429, 'rate_limited'), f(500, 'server_error'), f(403, 'x')]) expect(managedByRefusal(me(), other)).toBe(false);
+  // every other refusal is said in words
+  expect(writeRefusal(f(0, 'offline', true))).toEqual({ key: 'noConnection' });
+  expect(writeRefusal(f(429, 'rate_limited', false, 300))).toEqual({ key: 'slowDown', vars: { min: 5 } });
+  expect(writeRefusal(f(503, 'busy'))).toEqual({ key: 'tryLater' });
+  expect(writeRefusal(f(500, 'server_error'))).toEqual({ key: 'tryLater' });
+  expect(writeRefusal(f(409, 'request_reused'))).toEqual({ key: 'failedAction' });
+  for (const k of ['consentNotSavedNo', 'consentNotSavedYes', 'consentChoose', 'consentAllUnits'] as Key[]) expect(WORDS[k], k).toBeTruthy();
+});
+
+test('dom.h() sets only attributes of an allow list (nothing that navigates, loads or runs code, in any case of letters)', () => {
+  for (const ok of ['type', 'id', 'for', 'role', 'dir', 'lang', 'tabindex', 'inputmode', 'autocomplete', 'maxlength', 'pattern', 'required', 'disabled',
+    'readonly', 'novalidate', 'aria-label', 'aria-describedby', 'data-action', 'data-small-ok']) expect(attrAllowed(ok), ok).toBe(true);
+  for (const bad of ['href', 'src', 'style', 'onclick', 'ONCLICK', 'Onload', 'srcdoc', 'action', 'formaction', 'xlink:href', 'srcset', 'poster', 'data',
+    'data-', 'aria-', 'DATA-X', 'class', 'value', 'background']) expect(attrAllowed(bad), bad).toBe(false);
+  // every attribute the page itself sets passes
+  for (const f of walk(RES)) {
+    for (const m of code(f).matchAll(/attrs:\s*\{([^}]*)\}/g)) {
+      for (const k of `,${m[1]}`.matchAll(/,\s*'?([A-Za-z][A-Za-z0-9:-]*)'?\s*:/g)) expect(attrAllowed(k[1]), `${path.relative(RES, f)}: ${k[1]}`).toBe(true);
+    }
+  }
 });
 
 // ---------------------------------------------------------------- the section registry: messages / inquiries / payments add their screens
@@ -450,6 +612,16 @@ test('the page speaks only to the gate: no operator path, one fetch door, no coo
     // fetch's own `credentials: 'same-origin'` option
     expect(src.replace(/credentials: 'same-origin'/g, ''), rel).not.toMatch(/credential/i);
   }
+});
+
+test('every Hebrew word of the page lives in text.ts (the English report skips src/resident as a public page, so this guard keeps it honest)', () => {
+  for (const f of walk(RES).filter((x) => path.basename(x) !== 'text.ts')) expect(/[֐-׿]/.test(code(f)), path.relative(RES, f)).toBe(false);
+});
+
+test('the resident build writes only where its command says (--outDir), never to a folder named by an environment variable', () => {
+  const cfg = code(path.join(FRONTEND, 'vite.resident.config.ts'));
+  expect(cfg).not.toMatch(/process\.env/);
+  expect(cfg).toMatch(/outDir:\s*'dist-resident'/);
 });
 
 test('resident.html: phone-sized (safe areas), no inline script or style, no manifest, no referrer; styles have safe areas and declared tokens (tokens.css)', () => {

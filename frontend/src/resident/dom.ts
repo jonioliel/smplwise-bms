@@ -11,6 +11,11 @@ interface Props {
   on?: Partial<Record<keyof HTMLElementEventMap, (e: Event) => void>>;
 }
 
+// RED STUB (TENANTS-PAGE-2690 security fixes): today's deny list, replaced by the fix
+export function attrAllowed(k: string): boolean {
+  return !(k === 'href' || k === 'src' || k === 'style' || k.startsWith('on'));
+}
+
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props | null, ...children: Child[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   if (props?.class) el.className = props.class;

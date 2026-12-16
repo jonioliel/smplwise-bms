@@ -12,6 +12,10 @@ import type { Lang } from './text';
 
 export const STORE_KEY = 'arx.resident.v1';
 const MAX_CHARS = 200_000;
+// RED STUB (TENANTS-PAGE-2690 security fixes): today's behaviour, replaced by the fix
+export const STORE_PREFIX = 'arx.resident.';
+export const MAX_AGE_DAYS = Number.POSITIVE_INFINITY;
+export const PART_MAX_CHARS = MAX_CHARS;
 
 export interface Saved {
   link: string | null;

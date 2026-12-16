@@ -48,6 +48,15 @@ export function bridgeAnswer(raw: string): { status: number; body: Record<string
   return { status: 0, body: { code: 'offline' } };
 }
 
+// RED STUB (TENANTS-PAGE-2690 security fixes): today's behaviour, replaced by the fix
+export function appVersionOf(bridge: AppBridge | null): string | null {
+  try {
+    return bridge ? bridge.version() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function updateOfferOf(bridge: AppBridge | null): UpdateOffer | null {
   if (!bridge || typeof bridge.update !== 'function') return null;
   try {

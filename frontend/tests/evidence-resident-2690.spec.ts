@@ -16,6 +16,7 @@ const BUNDLE = [process.env.SW_RESIDENT_BUNDLE, path.resolve(HERE, '../dist-resi
   .find((d) => d && fs.existsSync(path.join(d, 'index.html')));
 const ORIGIN = 'https://res-demo.arx.example.test';
 const LINK = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
+const OTHER = 'ZzYyXxWwVvUuTtSsRrQqPpOoNnMm9876'; // another well-formed link: another building, or an invented one
 const KNOWN = '972501234567';
 const CODE = '482913';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'none'; "
@@ -38,6 +39,12 @@ interface Gate {
   attempts: Map<string, { phone: string; tries: number; dead: boolean }>;
   consentAsked: boolean;
   consent: 'yes' | 'no' | null;
+  /** the gate's `consent_editable` in /api/me; undefined = an older gate that does not send it */
+  consentEditable?: boolean;
+  /** an older gate whose building records consent itself answers POST /consent with its uniform 404 */
+  consentManaged: boolean;
+  consentFail: number | 'offline' | null;
+  units: string[];
   newDevices: number;
   devices: Array<{ id: string; kind: string; label: string; state: string; paired_at: string; last_seen_at: string; this: boolean }>;
   mode: 'up' | 'down' | 'offline';
@@ -50,7 +57,7 @@ interface Gate {
 function newGate(over: Partial<Gate> = {}): Gate {
   return {
     paired: false, pending: false, session: null, n: 0, attempts: new Map(), consentAsked: true, consent: null, newDevices: 0, mode: 'up', linkDead: false,
-    lang: 'he', calls: [], bodies: [],
+    lang: 'he', calls: [], bodies: [], consentManaged: false, consentFail: null, units: ['23'],
     devices: [
       { id: 'd1', kind: 'browser', label: 'Android · Chrome', state: 'active', paired_at: '2026-12-15T09:00:00Z', last_seen_at: '2026-12-15T09:00:00Z', this: true },
       { id: 'd2', kind: 'android', label: 'Android', state: 'active', paired_at: '2026-11-02T18:00:00Z', last_seen_at: '2026-12-14T20:00:00Z', this: false },
@@ -123,10 +130,15 @@ async function serve(page: Page, gate: Gate): Promise<void> {
       case 'GET /me':
         return json(route, 200, {
           device: { id: 'd1', kind: 'browser', label: 'Android · Chrome', paired_at: '2026-12-15T09:00:00Z' },
-          cards: [{ id: 'c1', name: 'דנה לוי', role: 'tenant', building: 'מגדל האלה', unit: '23', lang: gate.lang }],
+          cards: gate.units.map((unit, i) => ({ id: `c${i + 1}`, name: 'דנה לוי', role: 'tenant', building: 'מגדל האלה', unit, lang: gate.lang })),
           consent: { asked: gate.consentAsked, answer: gate.consent }, new_devices: gate.newDevices, features: [],
+          ...(gate.consentEditable === undefined ? {} : { consent_editable: gate.consentEditable }),
         });
       case 'POST /consent':
+        if (gate.consentFail === 'offline') return route.abort('internetdisconnected');
+        if (gate.consentFail === 429) return json(route, 429, { code: 'rate_limited', retry_after_s: 1800 });
+        if (gate.consentFail) return json(route, gate.consentFail, { code: 'server_error' });
+        if (gate.consentEditable === false || (gate.consentEditable === undefined && gate.consentManaged)) return json(route, 404, { code: 'not_found' });
         gate.consent = body?.answer as 'yes' | 'no';
         gate.consentAsked = false;
         return json(route, 200, { consent: { asked: false, answer: gate.consent } });
@@ -378,4 +390,114 @@ test('the other ways in: a dead link, waiting for the management\'s approval, no
   await page.goto('about:blank');
   await page.goto(`${ORIGIN}/home/`);
   await expect(page.locator('[data-screen="need-link"]')).toBeVisible();
+});
+
+/** The building link the page keeps in this browser (whatever key it is under). */
+const savedLink = (page: Page) => page.evaluate(() => Object.values(localStorage)
+  .map((v) => { try { return (JSON.parse(v) as { link?: string }).link ?? null; } catch { return null; } }).find((x) => x) ?? null);
+
+test('a building link in the address never replaces the saved one before the gate has confirmed it (security review L1)', async ({ page }) => {
+  const gate = newGate({ consentAsked: false, consent: 'yes' });
+  await open(page, gate, `/home/#${LINK}`);
+  await expect(page.locator('[data-screen="first"]')).toContainText('מגדל האלה'); // the gate confirmed this link: it is kept
+  expect(await savedLink(page)).toBe(LINK);
+  // a paired resident opens a link of another (or an invented) building: the device decides, and the saved link stays
+  gate.paired = true;
+  await page.goto('about:blank');
+  await page.goto(`${ORIGIN}/home/#${OTHER}`);
+  await expect(page.locator('[data-screen="home"]')).toBeVisible();
+  await expect(page.locator('header')).toContainText('מגדל האלה');
+  expect(await savedLink(page)).toBe(LINK);
+  // not paired: the gate refuses the unknown link, and it is never kept
+  gate.paired = false;
+  gate.session = null;
+  await page.goto('about:blank');
+  await page.goto(`${ORIGIN}/home/#${OTHER}`);
+  await expect(page.locator('[data-screen="link-dead"]')).toBeVisible();
+  expect(await savedLink(page)).toBe(LINK);
+  await page.goto('about:blank');
+  await page.goto(`${ORIGIN}/home/`);
+  await expect(page.locator('[data-screen="first"]')).toContainText('מגדל האלה');
+});
+
+test('sign-out without a connection: the person is forgotten at once, home never opens meanwhile, the gate hears it once online', async ({ page }, info) => {
+  const gate = newGate({ consentAsked: false, consent: 'yes' });
+  await open(page, gate, `/home/#${LINK}`);
+  await expect(page.locator('[data-screen="first"]')).toBeVisible(); // the building's name is saved, as after any pairing
+  gate.paired = true;
+  await page.reload();
+  await expect(page.locator('[data-screen="home"]')).toBeVisible();
+  gate.mode = 'offline';
+  await page.reload();
+  await expect(page.locator('[data-banner="offline"]')).toBeVisible();
+  await page.locator('nav [data-tab="settings"]').click();
+  await page.locator('[data-action="signout"]').click();
+  await page.locator('[data-action="signout-confirm"]').click();
+  await expect(page.locator('[data-screen="first"]')).toContainText('מגדל האלה');
+  expect(await page.evaluate(() => Object.values(localStorage).join(' '))).not.toContain('דנה');
+  expect(gate.paired, 'the gate has not heard it yet').toBe(true);
+  await healthy(page);
+  // a reload while still offline: the browser still holds the device's cookie, but home never opens
+  await page.reload();
+  await expect(page.locator('[data-screen="first"]')).toBeVisible();
+  await expect(page.locator('[data-screen="home"]')).toHaveCount(0);
+  // the connection is back: the sign-out reaches the gate once, the device is ended there
+  gate.mode = 'up';
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => gate.paired).toBe(false);
+  await page.reload();
+  await expect(page.locator('[data-screen="first"]')).toBeVisible();
+  expect(gate.calls.filter((c) => c === 'POST /signout')).toHaveLength(1);
+  await shot(page, info, 'he-12-signed-out-offline');
+});
+
+test('consent (owner option a): the switch only where the gate allows it, "not chosen" is a choice, a refused withdrawal is said', async ({ page }, info) => {
+  const gate = newGate({ paired: true, consentAsked: false, consent: 'yes', consentEditable: false });
+  await open(page, gate, `/home/#${LINK}`);
+  await page.locator('nav [data-tab="settings"]').click();
+  const part = page.locator('[data-part="consent"]');
+  await expect(part).toContainText('מנוהלת אצל הנהלת הבניין');
+  await expect(part.locator('[role="switch"], [data-action^="consent-"]')).toHaveCount(0);
+  // the gate allows it: a withdrawal refused by the hourly limit is said, and the switch stays on
+  gate.consentEditable = true;
+  gate.consentFail = 429;
+  await page.reload();
+  await page.locator('nav [data-tab="settings"]').click();
+  const sw = part.locator('[data-action="consent-switch"]');
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await sw.click();
+  await expect(part.locator('[role="alert"]')).toContainText('ביטול ההסכמה לא נשמר');
+  await expect(part.locator('[role="alert"]')).toContainText('30');
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await healthy(page);
+  await shot(page, info, 'he-10-consent-refused');
+  gate.consentFail = 'offline';
+  await sw.click();
+  await expect(part.locator('[role="alert"]')).toContainText('אין חיבור');
+  // not chosen yet, or different answers on two units: two plain choices, never an "off" switch; a press writes what it says
+  gate.consentFail = null;
+  gate.consent = null;
+  gate.units = ['23', '24'];
+  await page.reload();
+  await page.locator('nav [data-tab="settings"]').click();
+  await expect(part.locator('[role="switch"]')).toHaveCount(0);
+  await expect(part).toContainText('לא נבחר');
+  await expect(part).toContainText('כל הדירות');
+  await healthy(page);
+  await shot(page, info, 'he-11-consent-choose');
+  await part.locator('[data-action="consent-set-no"]').click();
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  expect(gate.bodies.filter((b) => b.route === 'POST /consent').map((b) => (b.body as { answer: string }).answer).at(-1)).toBe('no');
+  // an older gate (no field): a server error is said; only its 404 still reads as "managed by the building"
+  gate.consentEditable = undefined;
+  gate.consentFail = 500;
+  await page.reload();
+  await page.locator('nav [data-tab="settings"]').click();
+  await sw.click();
+  await expect(part.locator('[role="alert"]')).toBeVisible();
+  await expect(part).not.toContainText('מנוהלת אצל הנהלת הבניין');
+  gate.consentFail = null;
+  gate.consentManaged = true;
+  await sw.click();
+  await expect(part).toContainText('מנוהלת אצל הנהלת הבניין');
 });

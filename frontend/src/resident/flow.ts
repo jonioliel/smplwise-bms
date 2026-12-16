@@ -51,6 +51,17 @@ export function pairRefusal(f: Failure): Worded {
   return { key: 'tryLater' };
 }
 
+// RED STUB (TENANTS-PAGE-2690 security fixes): today's behaviour, replaced by the fix
+export function writeRefusal(_f: Failure): Worded {
+  return { key: 'failedAction' };
+}
+export function consentMode(_me: Me, managed: boolean): 'managed' | 'switch' | 'choose' {
+  return managed ? 'managed' : 'switch';
+}
+export function managedByRefusal(_me: Me, f: Failure): boolean {
+  return f.status === 404;
+}
+
 type Exchange = 'ok' | 'signedOut' | 'pending' | 'offline' | 'down' | 'gone';
 
 /** What the session exchange said about this device. */
