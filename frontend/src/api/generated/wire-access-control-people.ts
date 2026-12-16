@@ -114,7 +114,7 @@ export interface AccessControlPeoplePersonEditorPerson {
   display_name: string;
   active: boolean;
   valid_from: unknown;
-  valid_until: string;
+  valid_until: string | null;
   revision: number;
   access_category: string;
   access_known: boolean;
@@ -237,7 +237,7 @@ export interface AccessControlPeoplePersonUpdatePerson {
   display_name: string;
   active: boolean;
   valid_from: unknown;
-  valid_until: string;
+  valid_until: string | null;
   revision: number;
   access_category: string;
   access_known: boolean;
