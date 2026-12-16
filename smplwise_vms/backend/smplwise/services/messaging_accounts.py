@@ -193,6 +193,12 @@ class UseSpec:
     per_department: bool = False
     required: bool = False
     active: Callable[[], bool] = lambda: True
+    # TENANTS-WA-2690: when this use and its parent are unmapped, the INSTALLATION value of the first of these uses that has one
+    # (Tenant Relations: the notifications number, then the tickets number - owner decision Q2, "the same number")
+    fallbacks: tuple[str, ...] = ()
+    # TENANTS-WA-2690: False = the installation's recipient allow-list for handlers and providers (services/wa_policy.py) does not
+    # apply to this use; its sender carries its own basis (a resident card and its consent) and sends with `recipient_policy=False`
+    allow_list: bool = True
 
 
 def tickets_uses(module_on: Callable[[], bool]) -> tuple[UseSpec, ...]:
@@ -244,8 +250,11 @@ def resolve_key(doc: MappingDoc, registry: UseRegistry, use_key: str, *, departm
     own = doc.uses.get(use_key)
     if own:
         return own
-    if spec.inherits:
-        return doc.uses.get(spec.inherits) or None
+    if spec.inherits and doc.uses.get(spec.inherits):
+        return doc.uses[spec.inherits]
+    for other in spec.fallbacks:  # TENANTS-WA-2690
+        if doc.uses.get(other):
+            return doc.uses[other]
     return None
 
 
@@ -581,7 +590,7 @@ class SendLedger(Protocol):
     def record(self, *, account_key: str, use_key: str, recipient_key: str, kind: str, at: dt.datetime) -> None: ...
 
     def times(self, *, since: dt.datetime, account_key: str | None = None, recipient_key: str | None = None,
-              kinds: Iterable[str] | None = None) -> list[dt.datetime]: ...
+              kinds: Iterable[str] | None = None, use_keys: Iterable[str] | None = None) -> list[dt.datetime]: ...
 
     def last_at(self, account_key: str) -> dt.datetime | None: ...
 
@@ -628,10 +637,11 @@ class MemorySendLedger:
             yield self
 
     def times(self, *, since: dt.datetime, account_key: str | None = None, recipient_key: str | None = None,
-              kinds: Iterable[str] | None = None) -> list[dt.datetime]:
+              kinds: Iterable[str] | None = None, use_keys: Iterable[str] | None = None) -> list[dt.datetime]:
         ks = set(kinds) if kinds is not None else None
-        return sorted(at for a, _, r, k, at in self.rows if at > since and (account_key is None or a == account_key)
-                      and (recipient_key is None or r == recipient_key) and (ks is None or k in ks))
+        us = set(use_keys) if use_keys is not None else None
+        return sorted(at for a, u, r, k, at in self.rows if at > since and (account_key is None or a == account_key)
+                      and (recipient_key is None or r == recipient_key) and (ks is None or k in ks) and (us is None or u in us))
 
     def last_at(self, account_key: str) -> dt.datetime | None:
         return max((at for a, *_, at in self.rows if a == account_key), default=None)
@@ -677,7 +687,7 @@ class SqliteSendLedger:
         yield self
 
     def times(self, *, since: dt.datetime, account_key: str | None = None, recipient_key: str | None = None,
-              kinds: Iterable[str] | None = None) -> list[dt.datetime]:
+              kinds: Iterable[str] | None = None, use_keys: Iterable[str] | None = None) -> list[dt.datetime]:
         sql, args = "SELECT at FROM messaging_send_ledger WHERE at > ?", [_iso(since)]
         if account_key is not None:
             sql += " AND account_key = ?"
@@ -689,6 +699,10 @@ class SqliteSendLedger:
             ks = list(kinds)
             sql += f" AND kind IN ({','.join('?' * len(ks))})"
             args.extend(ks)
+        if use_keys is not None:  # TENANTS-WA-2690: the rows of some uses only (a use's share, a code allowance)
+            us = list(use_keys)
+            sql += f" AND use_key IN ({','.join('?' * len(us))})"
+            args.extend(us)
         return [_parse(r[0]) for r in self._conn.execute(sql + " ORDER BY at", args)]
 
     def last_at(self, account_key: str) -> dt.datetime | None:
@@ -703,7 +717,29 @@ class SqliteSendLedger:
 class PacingDecision:
     allowed: bool
     not_before: dt.datetime
-    reason: str | None = None  # gap | hour | day | recipient | code_recipient | test_hour
+    reason: str | None = None  # gap | hour | day | recipient | code_recipient | test_hour | a UseLimit's reason (TENANTS-WA-2690)
+
+
+@dataclass(frozen=True)
+class UseLimit:
+    """TENANTS-WA-2690: at most `cap` ledger rows of `use_keys` in the last `span`, checked inside `reserve`'s atomic step (two
+    senders on different threads never pass it with the same rows). `account`: counted on the sending account only (a use's share of
+    the number's budget), else on every account (an installation-wide allowance); `recipient`: only this recipient's rows (a cap per
+    number). A cap of 0 always waits. `reason` names the limit in the decision."""
+
+    use_keys: tuple[str, ...]
+    span: dt.timedelta
+    cap: int
+    reason: str
+    account: bool = True
+    recipient: bool = False
+
+
+def share_limits(use_keys: tuple[str, ...], pacing: "Pacing", pct: int, prefix: str = "share") -> tuple[UseLimit, UseLimit]:
+    """TENANTS-WA-2690: a use's share (`pct` %) of the account's hourly and daily budget, rounded down (no round-up: a share of 0
+    slots always waits - the notifications share rule). The reasons are `<prefix>_hour` / `<prefix>_day`."""
+    return (UseLimit(use_keys, dt.timedelta(hours=1), pacing.per_hour * pct // 100, f"{prefix}_hour"),
+            UseLimit(use_keys, dt.timedelta(days=1), pacing.per_day * pct // 100, f"{prefix}_day"))
 
 
 @dataclass(frozen=True)
@@ -738,11 +774,13 @@ class PacingGate:
         return self._check_on(self.ledger, account_key=account_key, pacing=pacing, recipient_key=recipient_key, kind=kind, now=now)
 
     def reserve(self, *, account_key: str, pacing: Pacing, use_key: str, recipient_key: str, kind: str,
-                now: dt.datetime) -> tuple[PacingDecision, Reservation | None]:
-        """CU4-16: check and take the slot atomically. (decision, reservation); the reservation is None when not allowed."""
+                now: dt.datetime, limits: Iterable[UseLimit] = ()) -> tuple[PacingDecision, Reservation | None]:
+        """CU4-16: check and take the slot atomically. (decision, reservation); the reservation is None when not allowed.
+        TENANTS-WA-2690: `limits` (a use's share, a code allowance) are checked in the same atomic step."""
         atomic = getattr(self.ledger, "atomic", None)
         with (atomic() if atomic is not None else contextlib.nullcontext(self.ledger)) as led:
-            decision = self._check_on(led, account_key=account_key, pacing=pacing, recipient_key=recipient_key, kind=kind, now=now)
+            decision = self._check_on(led, account_key=account_key, pacing=pacing, recipient_key=recipient_key, kind=kind, now=now,
+                                      limits=tuple(limits))
             if not decision.allowed:
                 return decision, None
             rid = led.record(account_key=account_key, use_key=use_key, recipient_key=recipient_key, kind=kind, at=now)
@@ -761,7 +799,8 @@ class PacingGate:
         if reservation is not None and reservation.ledger_id is not None and forget is not None:
             forget(reservation.ledger_id)
 
-    def _check_on(self, ledger: Any, *, account_key: str, pacing: Pacing, recipient_key: str, kind: str, now: dt.datetime) -> PacingDecision:
+    def _check_on(self, ledger: Any, *, account_key: str, pacing: Pacing, recipient_key: str, kind: str, now: dt.datetime,
+                  limits: tuple[UseLimit, ...] = ()) -> PacingDecision:
         now = now.astimezone(UTC)
         waits: list[tuple[dt.datetime, str]] = []
         last = ledger.last_at(account_key)
@@ -784,6 +823,12 @@ class PacingGate:
             cap(ledger.times(since=now - hour, recipient_key=recipient_key, kinds=("code",)), CODE_RECIPIENT_HOUR, hour, "code_recipient")
         elif kind == "test":
             cap(ledger.times(since=now - hour, account_key=account_key, kinds=("test",)), TEST_ACCOUNT_HOUR, hour, "test_hour")
+        for lim in limits:  # TENANTS-WA-2690
+            if lim.cap <= 0:
+                waits.append((now + lim.span, lim.reason))
+                continue
+            cap(ledger.times(since=now - lim.span, account_key=account_key if lim.account else None,
+                             recipient_key=recipient_key if lim.recipient else None, use_keys=lim.use_keys), lim.cap, lim.span, lim.reason)
         if not waits:
             return PacingDecision(True, now)
         until, reason = max(waits)

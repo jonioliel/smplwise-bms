@@ -20,6 +20,8 @@ test('every key exists in all four languages and placeholders match', () => {
 test('placeholders are filled', () => {
   expect(mw('page', { n: 2, m: 5 }, 'en')).toBe('Page 2 of 5');
   expect(mw('err_minutes', { lo: 1, hi: 240 }, 'he')).toBe('ערך בין 1 ל-240');
+  // TENANTS-WA-2690: the uses the list does not apply to are named by their labels
+  expect(mw('exemptUses', { uses: 'A, B' }, 'en')).toContain('A, B');
 });
 
 test('phone digits: 8-15 digits after cleaning, else null', () => {
