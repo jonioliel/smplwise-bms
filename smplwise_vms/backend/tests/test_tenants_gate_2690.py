@@ -49,6 +49,36 @@ def test_gate_listener_needs_module_and_addon_option(settings, monkeypatch, opti
             assert health_report.tenants_gate_check(conn) is None, "nothing to say while Tenant Relations is off"
 
 
+def test_health_warns_while_the_gate_prefix_clashes(settings, monkeypatch):
+    """Security review L4 / delta review: while the gate's prefix is a reserved name or the tickets prefix, the gate answers nothing -
+    the health line says so as a warning (never "open"), without naming the prefix."""
+    from smplwise.services import health_report
+    from smplwise.services.tickets import links
+    from smplwise.services.tickets import settings_doc as tickets_doc
+
+    g = build_gate(settings, monkeypatch, tickets_option=True)
+
+    def check():
+        with g.db.connection(mode="read") as conn:
+            return health_report.tenants_gate_check(conn)
+
+    assert (check()["meta"]["state"], check()["status"]) == ("open", "ok")
+    with g.db.connection(mode="read") as conn:
+        pub = tickets_doc.read(conn)["public"]
+    theirs = links.effective_prefix(pub["base_url"], pub["path_prefix"])
+    # merged with CORE c9e71a42d: a stored reserved prefix reads as the default `home` (settings_doc.switches), so the gate opens there
+    # and the health line says so; the tickets prefix is not reserved and still clashes
+    set_switch(g.db, "tenants.gate.prefix", "healthz")
+    assert check()["meta"]["state"] == "open"
+    for prefix in (theirs,):
+        set_switch(g.db, "tenants.gate.prefix", prefix)
+        c = check()
+        assert (c["meta"]["state"], c["status"]) == ("conflict", "warn"), (prefix, c)
+        assert c["detail"] and prefix not in c["detail"]
+    set_switch(g.db, "tenants.gate.prefix", "home")
+    assert check()["meta"]["state"] == "open"
+
+
 def test_main_starts_listener_through_wanted():
     from pathlib import Path
 
@@ -142,7 +172,13 @@ def test_prefix_setting_moves_the_family(g):
 def test_gate_prefix_equal_to_tickets_prefix_leaves_tickets_alone(settings, monkeypatch):
     g = build_gate(settings, monkeypatch, tickets_option=True)
     set_switch(g.db, "tickets.enabled", True)
-    g.put_settings(switches={"gate_prefix": "support"})
+    # merged with CORE c9e71a42d: the settings now refuse the tickets prefix when saved; the edge still guards a stored clash (the
+    # tickets prefix moved onto the gate's later), so the value is stored directly here
+    rev = g.c.get(f"{API}/tenants/settings").json()["revision"]
+    r = g.c.put(f"{API}/tenants/settings", json={"revision": rev, "switches": {"gate_prefix": "support"}})
+    assert r.status_code == 422 and r.json()["details"]["problems"] == [{"field": "switch.gate_prefix", "code": "tickets"}], r.text
+    set_switch(g.db, "tenants.gate.prefix", "support")
+    g.refresh()
     cl = g.public()
     assert cl.get("/support/").status_code == 200
     assert cl.get("/support/api/building", headers={"x-gate-building": g.link()}).status_code == 404
@@ -413,14 +449,18 @@ def test_building_link_stable_until_replaced(g):
 
 
 def test_operator_link_route(g):
-    r = g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/gate-link")
+    # row LINK's security review H1: one pair of routes for the building link - the link row's (`GET .../link`, and `POST .../link/replace`
+    # behind `tenants.configure`); this row's `gate-link` pair is gone
+    for method in ("get", "post"):
+        assert getattr(g.c, method)(f"{API}/tenants/buildings/{g.ids['building']}/gate-link").status_code in (404, 405)
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/gate-link/replace").status_code in (404, 405)
+    r = g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/link")
     assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["url"].endswith(f"/{PREFIX}/d#{g.link()}") is False or "#" in body["url"]
-    assert "?" not in body["url"]
-    r = g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/gate-link/replace")
-    assert r.status_code == 200
-    assert r.json()["url"] != body["url"]
+    url = r.json()["url"]  # None in this world (no https public address); the link row's tests check the address itself
+    assert url is None or ("#" in url and "?" not in url)
+    before = g.link()
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/link/replace").status_code == 200
+    assert g.link() != before
 
 
 def test_key_replacement_ends_everything(g):
@@ -527,7 +567,10 @@ def test_later_row_router_plugs_in(settings, monkeypatch):
     anon = g.public(net(200))
     r = anon.get(f"/{PREFIX}/api/messages")
     assert r.status_code == 401 and r.json()["code"] == "session_required"
-    assert [anon.get(f"/{PREFIX}/download/file").status_code for _ in range(7)] == [200] * 6 + [429]
+    from smplwise.services.tenants.gate_limits import GateLimits
+
+    n = GateLimits().download_net[0][1]  # row LINK sized the per-network download budget (its review M4)
+    assert [anon.get(f"/{PREFIX}/download/file").status_code for _ in range(n + 1)] == [200] * n + [429]
     bad = APIRouter()
 
     @bad.post("/api/pair/again")

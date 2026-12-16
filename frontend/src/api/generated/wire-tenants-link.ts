@@ -13,7 +13,7 @@ export interface TenantAppRelease {
   version_name?: string | null;
   size?: number | null;
   sha256?: string | null;
-  problem?: "absent" | "cert_mismatch" | "debug_signed" | "hash_mismatch" | "manifest_mismatch" | "no_folder" | "not_release" | "sidecar_invalid" | "too_large" | "unsigned" | "wrong_app_id" | null;
+  problem?: "absent" | "cert_mismatch" | "debug_signed" | "hash_mismatch" | "manifest_mismatch" | "min_sdk" | "no_folder" | "no_pin" | "not_release" | "sidecar_invalid" | "signer_mismatch" | "too_large" | "unreadable" | "unsigned" | "wrong_app_id" | null;
 }
 
 export interface TenantLinkBuilding {
@@ -33,7 +33,7 @@ export interface TenantLinkCounts {
 }
 
 export interface TenantLinkNotReached {
-  reason: "marketing_consent" | "no_consent" | "no_phone" | "sent_recently";
+  reason: "marketing_consent" | "no_consent" | "no_phone" | "sent_enough" | "sent_recently";
   n: number;
   people: TenantLinkPerson[];
 }
@@ -56,7 +56,7 @@ export interface TenantLinkPreview {
   paired: number;
   recipients: number;
   whatsapp: TenantLinkWhatsapp;
-  blockers: ("gate_off" | "no_address" | "no_channel")[];
+  blockers: ("gate_off" | "no_address" | "no_channel" | "no_page")[];
   plan: string;
 }
 
@@ -67,7 +67,9 @@ export interface TenantLinkSent {
 
 /**
  * The building's app link: `url` is the download page with the link in its fragment (null while the site has no public https
- * address: `address_ready` false); `gate_on` false while the residents' gate is off (the link opens nothing then).
+ * address: `address_ready` false); `gate_on` false while the residents' gate is off (the link opens nothing then); `page_ready` false
+ * while this build has no residents' page (the link would open nothing - it is not sent); `can_replace` whether this caller may replace
+ * the link (`tenants.configure` on the building).
  */
 export interface TenantLinkView {
   building_id: string;
@@ -75,6 +77,8 @@ export interface TenantLinkView {
   url: string | null;
   address_ready: boolean;
   gate_on: boolean;
+  page_ready: boolean;
+  can_replace: boolean;
   counts: TenantLinkCounts;
   release: TenantAppRelease;
 }

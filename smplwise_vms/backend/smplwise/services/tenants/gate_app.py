@@ -10,13 +10,20 @@ off its paths answer the tickets edge's uniform 404, byte for byte). Inside the 
    (registry.gate_routers()); any other path, any query string, any method not in the table -> the uniform 404 (a scan pays the static
    budget). The prefix is mapped exactly like the tickets prefix (public_prefix.resolve_path: plain ASCII, no encoding tricks);
 2. the request's shape before anything else: header count / size (431), both framings (400), a body only where the route takes one
-   (413), JSON (or the route's multipart) only (415), the size cap, a read deadline - the body is read in full before any answer.
-   The body phase is paid BEFORE the first read (`body_net` per network; a network whose bodies timed out three times in ten
-   minutes waits - `slow_body_net`); at most two bodies of one network and eight in all are read at once, so stalled bodies cannot
-   hold the gate's slots (security review M3);
-3. the rate limits (gate_limits) BEFORE any database read - per network, per building link (its hash), per device (from the credential's
-   checked tag or the in-memory session), for the whole installation;
-4. a session route needs `X-Gate-Session` (never a cookie, never a query): unknown or expired -> 401 `session_required`, no database;
+   (413), JSON (or the route's multipart) only (415), the size cap;
+3. the rate limits (gate_limits) BEFORE the body is read and before any database read - per network, per building link (its hash),
+   per device (the in-memory session; the device inside a credential once the body is read), for the whole installation - and the
+   body phase itself (`body_net` per network). A session route needs `X-Gate-Session` (never a cookie, never a query): unknown or
+   expired -> 401 `session_required`, no body read, no database;
+4. the body, in full and bounded, before any answer of the route (security review M3, delta review N1/N2): a JSON body has 3 s in all
+   (2 s without a byte); at most two bodies of one network are read at once, one once half of the reading pool (16) is busy, and a
+   request over a cap is answered 429 at once without being read. Reading a body holds no processing slot (12 in flight), so requests
+   without a body are never kept out by bodies still arriving. A body that took over a second, or timed out (408), counts as slow for
+   its network; a network with many slow bodies gets a shorter read deadline (1.5 s) - it loses time, it is never refused or locked, so
+   a slow phone cannot lock out the other residents who share its network. Every body is at most 16 KiB, except an upload route's own
+   declared cap (kind `photo`, at most UPLOAD_MAX), which applies only once the session is known; uploads have 30 s (5 s without a
+   byte), at most two are read at once in all, and they are held by the device's photo window rather than by the slow-body rule
+   (inquiries review M2, for row INBOX);
 5. the request reaches the inner app with no Cookie header (only the gate's own cookie value, and only on the session exchange and
    sign-out) and no operator identity of any kind; an answer leaves with the listener's security headers (public_http.final_headers: no
    CORS, no cookies except the gate's own, `no-store`), and a 404 or 405 of the inner app is the uniform 404.
@@ -55,11 +62,21 @@ LINK_HEADER = b"x-gate-building"
 MAX_HEADERS = 64
 MAX_HEAD_BYTES = 16 * 1024
 JSON_MAX = 16 * 1024
-DEADLINE_S = 10.0
-IDLE_S = 5.0
-MAX_IN_FLIGHT = 12
-BODY_READS_NET = 2  # bodies of one network read at once
-BODY_READS_MAX = 8  # bodies read at once in all: the other slots stay for requests without a body
+DEADLINE_S = 3.0  # a JSON body (at most 16 KiB) in all (delta review N1: a short body has a short deadline)
+IDLE_S = 2.0  # ... and without a byte
+MULTIPART_DEADLINE_S = 30.0  # an upload (kind `photo`): read only for a known session, two at once in all - a phone's photo on a slow line
+MULTIPART_IDLE_S = 5.0
+SLOW_BODY_S = 1.0  # a body that took longer counts as slow for its network (`slow_body_net`)
+PENALTY_DEADLINE_S = 1.5  # the read deadline of a network with many slow bodies (N2: it loses time, nothing is refused)
+PENALTY_IDLE_S = 1.0
+MAX_IN_FLIGHT = 12  # requests being processed at once (a body is read before a slot is taken)
+BODY_READS_NET = 2  # bodies of one network read at once (one once half of the pool is busy)
+BODY_READS_MAX = 16  # bodies read at once in all
+LARGE_READS_MAX = 2  # of them, bodies whose cap is above JSON_MAX (an upload) - uploads never take the JSON writes' slots
+# a gate route may declare its own body cap; above JSON_MAX (or a multipart body) only the explicit upload kind, never above
+# UPLOAD_MAX, and such a body is read only once the session is known (inquiries review M2 - row INBOX's photo is 8 MiB + 16 KiB)
+UPLOAD_KINDS = frozenset({"photo"})
+UPLOAD_MAX = 8 * 1024 * 1024 + 64 * 1024
 # one reserved list for the gate: the tickets listener's names and the gate's own (security review L4). The gate never claims such a
 # prefix; refusing it when it is saved is CORE's settings page (merge note)
 RESERVED_PREFIXES: frozenset[str] = frozenset(RESERVED | sd.GATE_PREFIX_RESERVED)
@@ -168,15 +185,27 @@ def wanted(db: Any) -> bool:
     return bool(sw["enabled"] and sw["gate_enabled"])
 
 
-def listener_state(conn: Any, option_on: bool, listening: bool) -> str | None:
+def prefix_clash(prefix: str, tickets_prefix: str | None) -> str | None:
+    """Why the gate cannot claim `prefix`: `reserved` (a name of the listener or the gate), `tickets` (the tickets family's prefix), or
+    None (security review L4). The tickets family keeps its prefix and the reserved names."""
+    if prefix in RESERVED_PREFIXES:
+        return "reserved"
+    return "tickets" if tickets_prefix and tickets_prefix == prefix else None
+
+
+def listener_state(conn: Any, option_on: bool, listening: bool, tickets_prefix: str | None = None) -> str | None:
     """Why the residents' gate is (not) active, for the health report (security review L6): None while Tenant Relations is off;
-    `open`; `listener_down` (both on, the listener is not running); `option_off` (the gate is on, the add-on option of the public
-    listener is off - the gate stays closed); `gate_off` (the gate switch is off); `both_off`."""
+    `open`; `conflict` (both on, but the gate's prefix is a reserved name or `tickets_prefix` - the gate answers nothing, L4; the
+    caller reads the tickets prefix, so this module stays inside its import allow-list); `listener_down` (both on, the listener is not
+    running); `option_off` (the gate is on, the add-on option of the public listener is off - the gate stays closed); `gate_off` (the
+    gate switch is off); `both_off`."""
     sw = sd.switches(conn)
     if not sw["enabled"]:
         return None
     gate_on = bool(sw["gate_enabled"])
     if gate_on and option_on:
+        if prefix_clash(str(sw["gate_prefix"]), tickets_prefix):
+            return "conflict"
         return "open" if listening else "listener_down"
     if gate_on:
         return "option_off"
@@ -539,6 +568,34 @@ def _regex(template: str) -> re.Pattern[str]:
     return re.compile("^" + "".join(_SEG if p.startswith("{") else re.escape(p) for p in parts) + "$")
 
 
+def _route_cap(template: str, kind: str, body: str, max_body: int) -> int:
+    """The body cap a gate router route declares (inquiries review M2): JSON_MAX unless it says otherwise; above JSON_MAX, or a
+    multipart body, only for the explicit upload kind; never above UPLOAD_MAX. Anything else stops the table from being built."""
+    if body not in ("none", "json", "multipart"):
+        raise ValueError(f"a gate route's body is none, json or multipart: {template}")
+    if max_body < 0 or max_body > UPLOAD_MAX:
+        raise ValueError(f"a gate route's body cap is at most {UPLOAD_MAX} bytes: {template}")
+    if (body == "multipart" or max_body > JSON_MAX) and kind not in UPLOAD_KINDS:
+        raise ValueError(f"only an upload route may take a multipart body or more than {JSON_MAX} bytes: {template}")
+    return max_body
+
+
+def _feature(router: Any, listed: str) -> str:
+    """The name `/api/me` gives a router's feature: the router's own `gate_feature` when it sets one, else the name of its module
+    (a row that merges before another is not shown under the other's name), else its place in the registry's list."""
+    own = getattr(router, "gate_feature", None)
+    if isinstance(own, str) and own:
+        return own
+    stamped = getattr(router, "gate_module", None)  # LINK: registry.gate_routers stamps each router with its own module's name
+    if isinstance(stamped, str) and stamped:
+        return stamped.removeprefix("gate_")
+    for route in getattr(router, "routes", ()):
+        module = str(getattr(getattr(route, "endpoint", None), "__module__", "") or "").rsplit(".", 1)[-1]
+        if module.startswith("gate_"):
+            return module.removeprefix("gate_")
+    return listed.removeprefix("gate_")
+
+
 def build_inner(family: "GateFamily") -> tuple[FastAPI, list[Rule], list[str]]:
     api = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
     api.state.family = family
@@ -549,7 +606,7 @@ def build_inner(family: "GateFamily") -> tuple[FastAPI, list[Rule], list[str]]:
     features: list[str] = []
     for name, router in zip(registry.GATE_ROUTER_MODULES, registry.gate_routers()):
         api.include_router(router, prefix="/r")
-        features.append(str(getattr(router, "gate_module", name)).removeprefix("gate_"))  # LINK: zip shifts names while rows are missing
+        features.append(_feature(router, name))
         overrides: dict[tuple[str, str], dict[str, Any]] = getattr(router, "gate_rules", {}) or {}
         for route in router.routes:
             for method in sorted(getattr(route, "methods", ()) or ()):
@@ -559,7 +616,8 @@ def build_inner(family: "GateFamily") -> tuple[FastAPI, list[Rule], list[str]]:
                 if kind not in ROUTER_KINDS:
                     raise ValueError(f"a gate router route must be a session, page or download route: {template}")
                 body = spec.get("body", "none" if method == "GET" else "json")
-                rules.append(Rule(method, template, kind, body, int(spec.get("max_body", 0 if body == "none" else JSON_MAX)), _regex(template)))
+                cap = _route_cap(template, kind, body, int(spec.get("max_body", 0 if body == "none" else JSON_MAX)))
+                rules.append(Rule(method, template, kind, body, cap, _regex(template)))
 
     @api.exception_handler(GateAnswer)
     async def _gate_answer(_request: Request, exc: GateAnswer) -> Response:
@@ -601,6 +659,7 @@ class GateFamily:
         self._in_flight = 0
         self._reading: dict[str, int] = {}
         self._reading_all = 0
+        self._reading_large = 0
         self._lock = threading.Lock()
 
     def key(self) -> bytes:
@@ -616,8 +675,7 @@ class GateFamily:
         first = path.split("/", 2)[1] if path.count("/") >= 1 and path.startswith("/") else ""
         if first != self.switch.prefix:
             return False
-        theirs = self.tickets_prefix()
-        clash = "reserved" if first in RESERVED_PREFIXES else ("tickets" if theirs and theirs == first else None)
+        clash = prefix_clash(first, self.tickets_prefix())
         if clash:  # the tickets family keeps its prefix and the reserved names; one log line when the clash starts
             if self.conflict != clash:
                 log.warning("tenants gate: its path prefix is %s - the gate answers nothing until it moves",
@@ -633,17 +691,24 @@ class GateFamily:
                 return rule
         return None
 
-    def _reading_enter(self, net: str) -> bool:
+    def _reading_enter(self, net: str, large: bool = False) -> bool:
+        """A reading slot for one body of `net`: at most BODY_READS_NET of one network, one once half of the pool is busy (a fifth
+        network still gets a slot while four hold theirs - N1), BODY_READS_MAX in all, and of them at most LARGE_READS_MAX bodies
+        above JSON_MAX (`large`, an upload). False = refuse at once, nothing held."""
         with self._lock:
-            if self._reading_all >= BODY_READS_MAX or self._reading.get(net, 0) >= BODY_READS_NET:
+            mine = self._reading.get(net, 0)
+            cap = 1 if self._reading_all * 2 >= BODY_READS_MAX else BODY_READS_NET
+            if self._reading_all >= BODY_READS_MAX or mine >= cap or (large and self._reading_large >= LARGE_READS_MAX):
                 return False
             self._reading[net] = self._reading.get(net, 0) + 1
             self._reading_all += 1
+            self._reading_large += 1 if large else 0
             return True
 
-    def _reading_leave(self, net: str) -> None:
+    def _reading_leave(self, net: str, large: bool = False) -> None:
         with self._lock:
             self._reading_all -= 1
+            self._reading_large -= 1 if large else 0
             left = self._reading.get(net, 1) - 1
             if left > 0:
                 self._reading[net] = left
@@ -660,13 +725,13 @@ class GateFamily:
         await send({"type": "http.response.start", "status": status, "headers": headers})
         await send({"type": "http.response.body", "body": body})
 
-    async def _read_body(self, receive: Callable, limit: int) -> bytes:
+    async def _read_body(self, receive: Callable, limit: int, deadline: float, idle: float) -> bytes:
         loop = asyncio.get_running_loop()
-        end = loop.time() + DEADLINE_S
+        end = loop.time() + deadline
         chunks: list[bytes] = []
         total = 0
         while True:
-            remaining = min(IDLE_S, end - loop.time())
+            remaining = min(idle, end - loop.time())
             if remaining <= 0:
                 raise _Deadline()
             try:
@@ -684,18 +749,10 @@ class GateFamily:
                 return b"".join(chunks)
 
     async def __call__(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
-        with self._lock:
-            busy = self._in_flight >= MAX_IN_FLIGHT
-            if not busy:
-                self._in_flight += 1
-        if busy:
-            await self._send(send, 503, payload("busy", retry_after_s=1), close=True, extra=[(b"retry-after", b"1")])
-            return
-        try:
-            await self._handle(scope, receive, send)
-        finally:
-            with self._lock:
-                self._in_flight -= 1
+        await self._handle(scope, receive, send)
+
+    async def _refuse(self, send: Callable, wait: int, *, close: bool) -> None:
+        await self._send(send, 429, payload("rate_limited", retry_after_s=wait), close=close, extra=[(b"retry-after", str(wait).encode("ascii"))])
 
     async def _handle(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
         method = str(scope.get("method") or "")
@@ -737,8 +794,6 @@ class GateFamily:
                 return
             await self._send(send, 404, UNIFORM_404, close=has_body)
             return
-        # the body, in full and bounded, before any check that answers (no half-read request, no database)
-        body = b""
         if rule.body == "none":
             if has_body:
                 await self._send(send, 413, payload("too_large", max_bytes=0), close=True)
@@ -752,32 +807,16 @@ class GateFamily:
             if declared is not None and declared > rule.max_body:
                 await self._send(send, 413, payload("too_large", max_bytes=rule.max_body), close=True)
                 return
-            if has_body:
-                # the body phase is paid before the first read; a network whose bodies timed out waits; few bodies at once (M3)
-                wait = self.gate.admit("body", [("body_net", net)], also_over=[("slow_body_net", net)])
-                if wait:
-                    await self._send(send, 429, payload("rate_limited", retry_after_s=wait), close=True,
-                                     extra=[(b"retry-after", str(wait).encode("ascii"))])
-                    return
-                if not self._reading_enter(net):
-                    self.gate.note("body_busy")
-                    await self._send(send, 429, payload("rate_limited", retry_after_s=1), close=True, extra=[(b"retry-after", b"1")])
-                    return
-                try:
-                    body = await self._read_body(receive, rule.max_body)
-                except _TooLarge:
-                    await self._send(send, 413, payload("too_large", max_bytes=rule.max_body), close=True)
-                    return
-                except _Deadline:
-                    self.gate.fail("slow_body_net", net)
-                    self.gate.note("body_timeout")
-                    await self._send(send, 408, payload("request_timeout"), close=True)
-                    return
-                finally:
-                    self._reading_leave(net)
-        ctx = GateCtx(net=net, body=body)
+        # the limits, from what the request carries, BEFORE the body is read and before any database read: a slow body pays its
+        # route's window and the body budget like a fast one (delta review N1)
+        ctx = GateCtx(net=net)
         link = want[LINK_HEADER][0].decode("latin-1") if len(want[LINK_HEADER]) == 1 else None
         cookie = _cookie_value(want[b"cookie"]) if rule.template in COOKIE_IN else None
+        if has_body:
+            wait = self.gate.admit("body", [("body_net", net)])
+            if wait:
+                await self._refuse(send, wait, close=True)
+                return
         checks: list[tuple[str, str]] = []
         over: list[tuple[str, str]] = []
         if rule.kind == "page":
@@ -793,18 +832,17 @@ class GateFamily:
         elif rule.kind == "pair_verify":
             checks = [("verify_net", net)]
         elif rule.kind == "exchange":
-            device = _credential_device(self.key(), body, cookie)
-            checks = [("exchange_net", net)] + ([("exchange_device", device)] if device else [])
+            checks = [("exchange_net", net)]  # the device's own window once the body (the credential) is read
         else:
             values = want[SESSION_HEADER]
             session = values[0].decode("latin-1") if len(values) == 1 else None
             wait = self.gate.admit("session", [("session_net", net)])
             if wait:
-                await self._send(send, 429, payload("rate_limited", retry_after_s=wait), extra=[(b"retry-after", str(wait).encode("ascii"))])
+                await self._refuse(send, wait, close=has_body)
                 return
             device_id = self.sessions.device_of(session)
             if device_id is None:
-                await self._send(send, 401, payload("session_required"))
+                await self._send(send, 401, payload("session_required"), close=has_body)
                 return
             ctx.session, ctx.device_id = session, device_id
             checks = [("read_device" if rule.kind == "read" else "write_device", device_id)]
@@ -812,39 +850,108 @@ class GateFamily:
                 checks.append(("photo_device", device_id))
         wait = self.gate.admit(rule.kind, checks, also_over=over)
         if wait:
-            await self._send(send, 429, payload("rate_limited", retry_after_s=wait), extra=[(b"retry-after", str(wait).encode("ascii"))])
+            await self._refuse(send, wait, close=has_body)
             return
+        # the body, in full and bounded, before any answer of the route (no half-read request, no database) - also before the
+        # uniform 404 of a malformed link, which must look exactly like any other 404 (T15)
+        # the body cap: the route's own only once the session is known (an upload); before that, and for every other route, at most
+        # JSON_MAX (inquiries review M2: no large body is read for a caller the gate does not know)
+        limit = rule.max_body if ctx.device_id is not None else min(rule.max_body, JSON_MAX)
+        large = limit > JSON_MAX
+        if has_body:
+            if not self._reading_enter(net, large):
+                self.gate.note("body_busy")
+                await self._send(send, 429, payload("rate_limited", retry_after_s=1), close=True, extra=[(b"retry-after", b"1")])
+                return
+            if rule.body == "multipart":
+                deadline, idle = MULTIPART_DEADLINE_S, MULTIPART_IDLE_S
+            else:
+                deadline, idle = DEADLINE_S, IDLE_S
+            # many slow bodies: this network loses time, it is not refused (N2). An upload is slow by nature and is held by its own limits
+            # (a known session, the device's photo window, the large pool), so it neither counts as slow nor gets the shorter deadline
+            if not large and self.gate.over("slow_body_net", net):
+                deadline, idle = min(deadline, PENALTY_DEADLINE_S), min(idle, PENALTY_IDLE_S)
+            loop = asyncio.get_running_loop()
+            began = loop.time()
+            try:
+                ctx.body = await self._read_body(receive, limit, deadline, idle)
+            except _TooLarge:
+                await self._send(send, 413, payload("too_large", max_bytes=limit), close=True)
+                return
+            except _Deadline:
+                if not large:
+                    self.gate.fail("slow_body_net", net)
+                self.gate.note("body_timeout")
+                await self._send(send, 408, payload("request_timeout"), close=True)
+                return
+            finally:
+                self._reading_leave(net, large)
+            if not large and loop.time() - began > SLOW_BODY_S:
+                self.gate.fail("slow_body_net", net)
         if rule.kind in ("link_read", "pair_start") and not gate_crypto.link_shape_ok(link):
             self.gate.fail("unknown_link_net", net)
             await self._send(send, 404, UNIFORM_404)
             return
+        if rule.kind == "exchange":
+            device = _credential_device(self.key(), ctx.body, cookie)
+            wait = self.gate.admit(rule.kind, [("exchange_device", device)]) if device else None
+            if wait:
+                await self._refuse(send, wait, close=False)
+                return
         ctx.link, ctx.cookie = link, cookie
-        await self._forward(scope, send, rule, path, ctx)
+        with self._lock:
+            busy = self._in_flight >= MAX_IN_FLIGHT
+            if not busy:
+                self._in_flight += 1
+        if busy:
+            await self._send(send, 503, payload("busy", retry_after_s=1), close=True, extra=[(b"retry-after", b"1")])
+            return
+        try:
+            await self._forward(scope, send, rule, path, ctx, outer_receive=receive)  # LINK: a download streams (M4)
+        finally:
+            with self._lock:
+                self._in_flight -= 1
         if ctx.failure == "unknown_link":
             self.gate.fail("unknown_link_net", net)
 
-    async def _forward(self, scope: dict[str, Any], send: Callable, rule: Rule, path: str, ctx: GateCtx) -> None:
+    async def _forward(self, scope: dict[str, Any], send: Callable, rule: Rule, path: str, ctx: GateCtx,
+                       outer_receive: Callable | None = None) -> None:
         inner = {k: v for k, v in scope.items() if k not in ("headers", "path", "raw_path", "root_path", "query_string", "state")}
         keep = (b"content-type", b"content-length", b"user-agent", b"accept", b"accept-language", b"host")
         inner.update(path=path, raw_path=path.encode("ascii"), root_path="", query_string=b"", gate=ctx,
                      headers=[(k, v) for k, v in scope.get("headers") or [] if k.lower() in keep])
         delivered = False
+        # row LINK (security review M4): a `download` route's 200 is passed on in parts as the route streams it (a package is never held
+        # whole in memory); its start line carries the same canonical headers as every other answer. Any other status is buffered and
+        # judged as below (the uniform 404, the generic 500).
+        stream = rule.kind == "download"
+        streaming = False
 
         async def receive() -> dict[str, Any]:
             nonlocal delivered
             if not delivered:
                 delivered = True
                 return {"type": "http.request", "body": ctx.body, "more_body": False}
+            if stream and outer_receive is not None:
+                return await outer_receive()  # a streamed body ends when the client goes away
             return {"type": "http.disconnect"}
 
         got: dict[str, Any] = {"status": 500, "headers": [], "body": []}
 
         async def capture(message: dict[str, Any]) -> None:
+            nonlocal streaming
             if message["type"] == "http.response.start":
                 got["status"] = int(message["status"])
                 got["headers"] = list(message.get("headers") or [])
+                if stream and got["status"] == 200:
+                    streaming = True
+                    kept = [(k.lower(), v) for k, v in got["headers"] if k.lower() in (b"content-type", b"content-length", b"cache-control")]
+                    await send({"type": "http.response.start", "status": 200, "headers": final_headers(kept, close=False)})
             elif message["type"] == "http.response.body":
-                got["body"].append(message.get("body") or b"")
+                if streaming:
+                    await send({"type": "http.response.body", "body": message.get("body") or b"", "more_body": bool(message.get("more_body"))})
+                else:
+                    got["body"].append(message.get("body") or b"")
 
         try:
             await self.api(inner, receive, capture)
@@ -852,7 +959,10 @@ class GateFamily:
             tb = traceback.extract_tb(exc.__traceback__)
             where = f"{Path(tb[-1].filename).name}:{tb[-1].lineno}" if tb else "?"
             log.warning("tenants gate route failed: %s (%s at %s)", rule.template, type(exc).__name__, where)
-            await self._send(send, 500, payload("server_error"))
+            if not streaming:
+                await self._send(send, 500, payload("server_error"))
+            return
+        if streaming:
             return
         status, body = got["status"], b"".join(got["body"])
         if status in (404, 405):

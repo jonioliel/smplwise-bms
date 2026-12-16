@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
-  addsNumber, appState, createBody, dayText, instantDay, filterCount, filterQuery, filtersActive, floorOfUnit, floorsTopDown, formOf, kpisOf, liveDevices, NO_FILTERS, pageCountOf,
+  addsNumber, appState, createBody, dayText, instantDay, filterBody, filterCount, filtersActive, floorOfUnit, floorsTopDown, formOf, kpisOf, liveDevices, NO_FILTERS, pageCountOf,
   patchBody, phoneCell, phoneChangeWarning, phoneLooksValid, phoneUsage, reachMap, refusalOf, statusOf, treePageOf, treeRows, validateForm,
   type CardForm, type TenantDevice, type TreeInput,
 } from '../src/tenants/residents-logic';
@@ -79,11 +79,11 @@ test('the filters: active or not, their count, the query of one page', () => {
   expect(filtersActive({ ...NO_FILTERS, q: 'כהן' })).toBe(true);
   expect(filtersActive({ ...NO_FILTERS, status: 'former' })).toBe(true);
   expect(filterCount({ ...NO_FILTERS, q: 'x', role: 'owner', channel: 'wa', status: 'all' })).toBe(3);
-  expect(filterQuery(NO_FILTERS, 1, 8)).toEqual({ offset: '0', limit: '8' });
-  expect(filterQuery({ ...NO_FILTERS, q: '  דנה ', role: 'committee_any', channel: 'app', consent: 'no', status: 'former', floorId: 'f1', unitId: 'u1' }, 3, 8)).toEqual({
-    q: 'דנה', role: 'committee_any', channel: 'app', consent: 'no', status: 'former', floor_id: 'f1', unit_id: 'u1', offset: '16', limit: '8' });
-  expect(filterQuery({ ...NO_FILTERS, q: 'א'.repeat(200) }, 1, 500).q.length).toBe(80);
-  expect(filterQuery(NO_FILTERS, 1, 500).limit).toBe('100');
+  expect(filterBody(NO_FILTERS, 1, 8)).toEqual({ offset: 0, limit: 8 });
+  expect(filterBody({ ...NO_FILTERS, q: '  דנה ', role: 'committee_any', channel: 'app', consent: 'no', status: 'former', floorId: 'f1', unitId: 'u1' }, 3, 8)).toEqual({
+    q: 'דנה', role: 'committee_any', channel: 'app', consent: 'no', status: 'former', floor_id: 'f1', unit_id: 'u1', offset: 16, limit: 8 });
+  expect(filterBody({ ...NO_FILTERS, q: 'א'.repeat(200) }, 1, 500).q?.length).toBe(80);
+  expect(filterBody(NO_FILTERS, 1, 500).limit).toBe(100);
   expect(pageCountOf(0, 8)).toBe(1);
   expect(pageCountOf(17, 8)).toBe(3);
 });

@@ -12,14 +12,19 @@ The package is offered ONLY when every check passes, on every read (`load`; the 
 1. both are regular files directly in the folder (no link), inside the size caps;
 2. the sidecar is a JSON object with exactly the known fields, each of its type (a malformed or partial sidecar offers nothing);
 3. the application id is the residents' one (`com.smplwise.resident`) - in the sidecar AND in the package's own compiled manifest,
-   and the manifest's version code equals the sidecar's;
+   the manifest's version code equals the sidecar's, and its `minSdkVersion` is at least 24 (Android 7: older phones ignore the v2
+   signature block and would install on the old JAR signature alone);
 4. the SHA-256 the server computes over the file equals the sidecar's (the size is always the server's own);
-5. it is release-signed: the sidecar says `release`, the package carries an APK signature block (scheme v2 or v3), the SHA-256 of
-   its first signer certificate equals the sidecar's `certSha256`, and that certificate is not the Android debug certificate. When
-   `RESIDENT_CERT_SHA256` is set (the owner's release key, recorded by the Android row), the certificate must be exactly that one.
+5. it is release-signed by exactly one key: the sidecar says `release`; the APK signing block carries a scheme v2 block; every scheme
+   block present (v2, v3) holds exactly one signer and the same signer certificate; a v3.1 block or a v3 proof-of-rotation (a key
+   rotation) is refused, because none is expected; that certificate is not the Android debug certificate, its SHA-256 equals the
+   sidecar's `certSha256` AND `RESIDENT_CERT_SHA256` - the owner's residents' release key, recorded in this file by the Android row's
+   first release. While `RESIDENT_CERT_SHA256` is empty NOTHING is offered (`no_pin`): a package signed by any other key would lock
+   every resident who installed it out of the real updates (security review 2026-12-15, H2).
 
 The server does not verify the signature bytes - the phone's installer does, and the app checks the same signer before an update
-(10.4). What the server guarantees is that it never offers a debug build, another flavour or a package that differs from its sidecar.
+(10.4); the release process verifies the package with the platform's own tool first, this check is the second line. What the server
+guarantees is that it never offers a debug build, another flavour, another signer or a package that differs from its sidecar.
 `status()` says why nothing is offered (for the management's screen); the public offer never says why.
 
 Shared with the operator app: the regular-file rule, the hash function and the package mime type (services/app_download.py, read-only
@@ -33,6 +38,7 @@ import re
 import struct
 import threading
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -46,11 +52,13 @@ APK_NAME = "SmplWiseResident.apk"
 SIDECAR_NAME = APK_NAME + ".json"
 APPLICATION_ID = "com.smplwise.resident"
 MIME = app_download.MIME
-MAX_APK_BYTES = app_download.MAX_APK_BYTES
+MAX_APK_BYTES = 64 * 1024 * 1024  # the residents' app is far smaller than the operator app's cap (security review M4)
 MAX_SIDECAR_BYTES = 2048
 MAX_MANIFEST_BYTES = 1024 * 1024
+MIN_SDK = 24  # Android 7: the first version that verifies the v2 block (security review M3)
 # The owner's release certificate of the residents' app (SHA-256 of the DER certificate, lower-case hex). None until the key exists and
-# the Android row records its fingerprint; then every offered package must be signed by exactly this certificate.
+# the Android row's first release records its fingerprint here; while it is None nothing is offered (`no_pin`, fail closed). Tests set
+# their own value.
 RESIDENT_CERT_SHA256: str | None = None
 DEBUG_SUBJECT_CN = "Android Debug"
 
@@ -60,7 +68,7 @@ _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 # why a package is not offered (the management's screen words each one; the residents never see them)
 PROBLEMS = ("no_folder", "absent", "too_large", "sidecar_invalid", "wrong_app_id", "hash_mismatch", "manifest_mismatch", "unsigned",
-            "debug_signed", "cert_mismatch", "not_release")
+            "debug_signed", "cert_mismatch", "not_release", "no_pin", "signer_mismatch", "min_sdk", "unreadable")
 
 
 @dataclass(frozen=True)
@@ -93,10 +101,15 @@ class Status:
 _EOCD = 0x06054B50
 _SIG_MAGIC = b"APK Sig Block 42"
 _V2, _V3, _V31 = 0x7109871A, 0xF05368C0, 0x1B93AD61
+_ROTATION_ATTR = 0x3BA06F8C  # the v3 signer's proof-of-rotation attribute (a lineage of keys)
 
 
 class _Bad(Exception):
     pass
+
+
+class _Signers(Exception):
+    """The blocks do not name exactly one signer: several signers, blocks that disagree, a rotation, or no v2 block."""
 
 
 def _eocd(fh: Any, size: int) -> tuple[int, int]:
@@ -123,19 +136,19 @@ def _lp(buf: bytes, off: int, end: int) -> tuple[bytes, int]:
     return buf[off + 4:off + 4 + n], off + 4 + n
 
 
-def signer_certificates(path: Path) -> list[bytes]:
-    """The first signer's certificate chain (DER) of the APK signature scheme v3.1, v3 or v2 block, or [] when the package carries
-    none (unsigned, or v1 only). Raises _Bad on a malformed block."""
+def _signing_pairs(path: Path) -> dict[int, bytes]:
+    """The id -> value pairs of the APK signing block ({} when the package carries none: unsigned, or JAR only). Raises _Bad on a
+    malformed block."""
     with open(path, "rb") as fh:
         fh.seek(0, 2)
         size = fh.tell()
         cd_off, _ = _eocd(fh, size)
         if cd_off < 32:
-            return []
+            return {}
         fh.seek(cd_off - 24)
         footer = fh.read(24)
         if footer[8:] != _SIG_MAGIC:
-            return []
+            return {}
         block_size = struct.unpack_from("<Q", footer, 0)[0]
         start = cd_off - block_size - 8
         if block_size < 24 or start < 0 or block_size > 64 * 1024 * 1024:
@@ -153,26 +166,64 @@ def signer_certificates(path: Path) -> list[bytes]:
         if n < 4 or off + 8 + n > end:
             raise _Bad("pair length")
         pid = struct.unpack_from("<I", block, off + 8)[0]
+        if pid in pairs and pid in (_V2, _V3, _V31):
+            raise _Signers("a scheme block twice")
         pairs.setdefault(pid, block[off + 12:off + 8 + n])
         off += 8 + n
-    for pid in (_V31, _V3, _V2):
-        value = pairs.get(pid)
-        if value is None:
-            continue
-        signers, _ = _lp(value, 0, len(value))
-        signer, _ = _lp(signers, 0, len(signers))
-        signed, _ = _lp(signer, 0, len(signer))
-        _digests, o = _lp(signed, 0, len(signed))
-        certs_seq, _ = _lp(signed, o, len(signed))
-        certs: list[bytes] = []
-        o = 0
-        while o < len(certs_seq):
-            cert, o = _lp(certs_seq, o, len(certs_seq))
-            certs.append(cert)
-        if not certs:
-            raise _Bad("signer without a certificate")
-        return certs
-    return []
+    return pairs
+
+
+def _seq(buf: bytes) -> list[bytes]:
+    """A length-prefixed sequence of length-prefixed values."""
+    out: list[bytes] = []
+    o = 0
+    while o < len(buf):
+        item, o = _lp(buf, o, len(buf))
+        out.append(item)
+    return out
+
+
+def _block_certificate(pid: int, value: bytes) -> bytes:
+    """The one signer's leaf certificate (DER) of a v2 or v3 scheme block. Raises _Signers for none or several signers and for a v3
+    proof-of-rotation; _Bad when malformed."""
+    signers_seq, _ = _lp(value, 0, len(value))
+    signers = _seq(signers_seq)
+    if len(signers) != 1:
+        raise _Signers("not exactly one signer")
+    signed, _ = _lp(signers[0], 0, len(signers[0]))
+    _digests, o = _lp(signed, 0, len(signed))
+    certs_seq, o = _lp(signed, o, len(signed))
+    certs = _seq(certs_seq)
+    if not certs:
+        raise _Bad("signer without a certificate")
+    if pid == _V3:
+        if o + 8 > len(signed):
+            raise _Bad("v3 signed data")
+        attrs_seq, _ = _lp(signed, o + 8, len(signed))
+        for attr in _seq(attrs_seq):
+            if len(attr) < 4:
+                raise _Bad("attribute")
+            if struct.unpack_from("<I", attr, 0)[0] == _ROTATION_ATTR:
+                raise _Signers("key rotation")
+    return certs[0]
+
+
+def signer_certificate(path: Path) -> bytes | None:
+    """The one signer certificate (DER) of the package, or None when it carries no APK signing block at all. Every scheme block present
+    must name exactly one signer and the same certificate; a v2 block is required (Android 7 and later verify it), a v3.1 block (only
+    made for a key rotation) is refused. Raises _Signers when that does not hold, _Bad when a block is malformed."""
+    pairs = _signing_pairs(path)
+    schemes = {pid: pairs[pid] for pid in (_V2, _V3, _V31) if pid in pairs}
+    if not schemes:
+        return None
+    if _V31 in schemes:
+        raise _Signers("v3.1 block (a key rotation)")
+    if _V2 not in schemes:
+        raise _Signers("no v2 block")
+    leaves = {_block_certificate(pid, value) for pid, value in schemes.items()}
+    if len(leaves) != 1:
+        raise _Signers("the blocks name different signers")
+    return leaves.pop()
 
 
 def is_debug_certificate(der: bytes) -> bool:
@@ -221,43 +272,56 @@ def _strings(buf: bytes, off: int) -> list[str]:
     return out
 
 
-def manifest_identity(manifest: bytes) -> tuple[str | None, int | None]:
-    """(`package`, `android:versionCode`) of the <manifest> element of a compiled AndroidManifest.xml; (None, None) for anything
-    else."""
+def manifest_identity(manifest: bytes) -> tuple[str | None, int | None, int | None]:
+    """(`package`, `android:versionCode`, `android:minSdkVersion`) of a compiled AndroidManifest.xml - the <manifest> element and its
+    <uses-sdk>; (None, None, None) for anything else, and a None minimum when <uses-sdk> or its integer value is missing."""
     try:
         typ, hsize, total = struct.unpack_from("<HHI", manifest, 0)
         if typ != _RES_XML or total > len(manifest):
-            return None, None
+            return None, None, None
         strings: list[str] = []
+        package: str | None = None
+        code: int | None = None
+        min_sdk: int | None = None
+        seen_manifest = False
         off = hsize
         while off + 8 <= total:
             ctype, chsize, csize = struct.unpack_from("<HHI", manifest, off)
             if csize < 8 or off + csize > total:
-                return None, None
+                return None, None, None
             if ctype == _RES_STRING_POOL:
                 strings = _strings(manifest, off)
             elif ctype == _RES_START_ELEMENT:
                 ext = off + chsize
                 _ns, name, a_start, a_size, a_count = struct.unpack_from("<IIHHH", manifest, ext)
-                if name >= len(strings) or strings[name] != "manifest":
-                    return None, None
-                package: str | None = None
-                code: int | None = None
+                tag = strings[name] if name < len(strings) else ""
+                if not seen_manifest and tag != "manifest":
+                    return None, None, None
                 for i in range(a_count):
                     _ans, a_name, raw, _vs, _r0, dtype, data = struct.unpack_from("<IIIHBBI", manifest, ext + a_start + i * a_size)
                     key = strings[a_name] if a_name < len(strings) else ""
-                    if key == "package":
+                    if tag == "manifest" and key == "package":
                         if raw != _NO_INDEX and raw < len(strings):
                             package = strings[raw]
                         elif dtype == _TYPE_STRING and data < len(strings):
                             package = strings[data]
-                    elif key == "versionCode" and dtype in (_TYPE_INT_DEC, _TYPE_INT_HEX):
+                    elif tag == "manifest" and key == "versionCode" and dtype in (_TYPE_INT_DEC, _TYPE_INT_HEX):
                         code = data
-                return package, code
+                    elif tag == "uses-sdk" and key == "minSdkVersion" and dtype in (_TYPE_INT_DEC, _TYPE_INT_HEX):
+                        min_sdk = data
+                if tag == "uses-sdk":
+                    return package, code, min_sdk
+                seen_manifest = True
             off += csize
+        if seen_manifest:
+            return package, code, min_sdk
     except (struct.error, IndexError, _Bad):
-        return None, None
-    return None, None
+        return None, None, None
+    return None, None, None
+
+
+class _Unreadable(Exception):
+    """The archive cannot be read (an encrypted entry, an unknown compression, a broken stream)."""
 
 
 def _manifest_of(path: Path) -> bytes:
@@ -269,6 +333,8 @@ def _manifest_of(path: Path) -> bytes:
             return z.read(info)
     except (KeyError, zipfile.BadZipFile, OSError) as e:
         raise _Bad("no manifest") from e
+    except (RuntimeError, NotImplementedError, zlib.error, EOFError, ValueError) as e:  # security review L3: never a 500
+        raise _Unreadable("archive") from e
 
 
 # ---------------------------------------------------------------- the checks
@@ -310,18 +376,28 @@ def _check(apk: Path, side: Path, apk_size: int, side_size: int) -> Status:
     if meta["signing"] != "release":
         return Status(None, "not_release")
     try:
-        package, code = manifest_identity(_manifest_of(apk))
-        certs = signer_certificates(apk)
+        package, code, min_sdk = manifest_identity(_manifest_of(apk))
+        cert = signer_certificate(apk)
+    except _Unreadable:
+        return Status(None, "unreadable")
+    except _Signers:
+        return Status(None, "signer_mismatch")
     except (_Bad, OSError, struct.error):
         return Status(None, "unsigned")
     if package != APPLICATION_ID or code != meta["versionCode"]:
         return Status(None, "wrong_app_id" if package != APPLICATION_ID else "manifest_mismatch")
-    if not certs:
+    if min_sdk is None or min_sdk < MIN_SDK:
+        return Status(None, "min_sdk")
+    if cert is None:
         return Status(None, "unsigned")
-    if is_debug_certificate(certs[0]):
+    if is_debug_certificate(cert):
         return Status(None, "debug_signed")
-    cert_sha = hashlib.sha256(certs[0]).hexdigest()
-    if cert_sha != meta["certSha256"] or (RESIDENT_CERT_SHA256 is not None and cert_sha != RESIDENT_CERT_SHA256):
+    cert_sha = hashlib.sha256(cert).hexdigest()
+    if cert_sha != meta["certSha256"]:
+        return Status(None, "cert_mismatch")
+    if RESIDENT_CERT_SHA256 is None:
+        return Status(None, "no_pin")  # fail closed: no package before the owner's residents' key is recorded here (H2)
+    if cert_sha != RESIDENT_CERT_SHA256:
         return Status(None, "cert_mismatch")
     return Status(Release(apk, int(meta["versionCode"]), meta["versionName"], apk_size, digest, cert_sha), None)
 
@@ -345,7 +421,10 @@ def status(downloads_dir: Path | None) -> Status:
         hit = _cache.get(str(apk))
         if hit and hit[0] == key:
             return hit[1]
-    result = _check(apk, side, st_a.st_size, st_s.st_size)
+    try:
+        result = _check(apk, side, st_a.st_size, st_s.st_size)
+    except Exception:  # noqa: BLE001 - a package the checks did not foresee is never offered and never a 500 (security review L3)
+        result = Status(None, "unreadable")
     if result.problem:
         log.warning("residents' app package not offered: %s", result.problem)
     with _lock:

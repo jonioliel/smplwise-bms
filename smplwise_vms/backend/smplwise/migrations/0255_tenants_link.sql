@@ -8,6 +8,8 @@
 --   WhatsApp through services/tenants/wa.py; `state` follows the interface's final outcome (`queued` until it arrives); `reason` is the
 --   interface's closed vocabulary. No number, no link, no message text - the card id is the only reference to a person. A send that ended
 --   `sent` or `unknown` also stamps the card (`tenant_cards.link_sent_at`, `link_sent_count`: "link sent"). Kept 12 months (the janitor).
+--   `link_ref` says WHICH link of the building the message carried: a short hash of the stored link hash and key id (never the link) -
+--   a send of a replaced link never counts as "sent recently" for the new one; replacing the link cancels the building's `queued` rows.
 --   Exported with the project backup like the cards it belongs to (services/tenants/backup_lists.py).
 -- tenant_app_seen: per paired device, the residents' app version it last reported (POST /<gate>/api/app/seen) - "update available" on
 --   the card. Follows the device (deleted with it) and is never exported.
@@ -24,12 +26,14 @@ CREATE TABLE IF NOT EXISTS tenant_link_sends (
                CHECK (state IN ('queued', 'sent', 'refused', 'not_sent', 'unknown', 'undelivered', 'cancelled')),
   reason       TEXT,
   actor_ref    TEXT NOT NULL,
+  link_ref     TEXT NOT NULL DEFAULT '',
   created_at   TEXT NOT NULL,
   settled_at   TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_tenant_link_sends_card ON tenant_link_sends (card_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_tenant_link_sends_batch ON tenant_link_sends (batch_id);
 CREATE INDEX IF NOT EXISTS idx_tenant_link_sends_created ON tenant_link_sends (created_at);
+CREATE INDEX IF NOT EXISTS idx_tenant_link_sends_waiting ON tenant_link_sends (building_id, state);
 
 CREATE TABLE IF NOT EXISTS tenant_app_seen (
   device_id     TEXT PRIMARY KEY REFERENCES tenant_devices(id) ON DELETE CASCADE,

@@ -1,6 +1,7 @@
 """Response models of routers/tenants_devices.py (TENANTS-GATE-2690; design docs/security/TENANTS_RESIDENT_GATE.md sections 5, 6, 9).
 The operator's view of a card's paired phones and of its number's pairing state. Nothing here is a secret: no credential, no key, no
-link value outside `TenantGateLink.url`, no number (the device is bound to the number's keyed hash, which never leaves the server)."""
+link value, no number (the device is bound to the number's keyed hash, which never leaves the server). Named after its router, as every
+wire module is (TENANTS-LINK-2690 moved it from wire/tenants_gate.py); the building's link is row LINK's (wire/tenants_link.py)."""
 from __future__ import annotations
 
 from typing import Literal
@@ -45,9 +46,3 @@ class TenantCardDevices(ExactModel):
 class TenantDeviceEnded(ExactModel):
     ok: bool
     id: str
-
-
-class TenantGateLink(ExactModel):
-    """The residents' link of a building: the page address with the link in its fragment (never in a path or a query)."""
-    building_id: str
-    url: str

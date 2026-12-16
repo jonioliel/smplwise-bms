@@ -10,7 +10,7 @@ import qrcode from 'qrcode-generator';
 
 export type AudienceScope = 'building' | 'floor' | 'unit';
 
-export interface AudienceChoice {
+interface AudienceChoice {
   scope: AudienceScope;
   buildingId: string;
   floorId?: string;
@@ -30,9 +30,9 @@ export function cardBody(cardId: string): Record<string, unknown> {
   return { card_id: cardId, again: true };
 }
 
-export type NotReachedReason = 'no_phone' | 'no_consent' | 'marketing_consent' | 'sent_recently';
-export type SendBlocker = 'gate_off' | 'no_address' | 'no_channel';
-export const REASON_ORDER: readonly NotReachedReason[] = ['no_phone', 'no_consent', 'marketing_consent', 'sent_recently'];
+type NotReachedReason = 'no_phone' | 'no_consent' | 'marketing_consent' | 'sent_recently' | 'sent_enough';
+type SendBlocker = 'gate_off' | 'no_address' | 'no_channel' | 'no_page';
+export const REASON_ORDER: readonly NotReachedReason[] = ['no_phone', 'no_consent', 'marketing_consent', 'sent_recently', 'sent_enough'];
 
 export interface PreviewPerson { card_id: string; name: string; unit: string }
 export interface PreviewLike {
@@ -46,7 +46,7 @@ export interface PreviewLike {
   plan: string;
 }
 
-export interface PreviewRead {
+interface PreviewRead {
   gets: number;
   again: number;
   cannot: number;
@@ -82,7 +82,7 @@ export function pageOf<T>(items: readonly T[], page: number, per: number): { ite
 }
 
 /** The card key's state: what the key offers for this card. */
-export type CardInviteState = 'send' | 'again' | 'paired' | 'no_phone';
+type CardInviteState = 'send' | 'again' | 'paired' | 'no_phone';
 
 export function cardInviteState(card: { phone_masked?: string | null; app: { state: string; link_sent_at: string | null } }, hasPhone: boolean): CardInviteState {
   if (card.app.state === 'paired') return 'paired';
@@ -112,6 +112,18 @@ export function qrPath(text: string): { d: string; size: number } {
   let d = '';
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + quiet} ${r + quiet}h1v1h-1z`;
   return { d, size: n + quiet * 2 };
+}
+
+/** The site's address for the printed sheet, under the QR code (`https://site`): a resident can see that the code leads to this site
+ * (a sticker over the code would lead elsewhere). Never the path or the link. */
+export function siteOf(url: string | null): string {
+  if (!url) return '';
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' ? u.host : '';
+  } catch {
+    return '';
+  }
 }
 
 /** The link value inside a page address (`https://site/<prefix>/d#<link>`): only for checks - never shown on its own. */

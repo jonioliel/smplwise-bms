@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { audienceBody, cardBody, cardInviteState, formatBytes, linkInUrl, pageOf, qrPath, readPreview, shaGroups, type PreviewLike } from '../src/tenants/invite-logic';
+import { audienceBody, cardBody, cardInviteState, formatBytes, linkInUrl, pageOf, qrPath, readPreview, REASON_ORDER, shaGroups, siteOf, type PreviewLike } from '../src/tenants/invite-logic';
 import {
-  chooseLang, detectPlatform, gateBase, handoffUrl, linkFromHash, offerOf, residentsPageUrl, text, textTable, TEXT_KEYS, APP_PACKAGE,
+  chooseLang, detectPlatform, gateBase, handoffUrl, linkFromHash, offerOf, offerStale, OFFER_REFRESH_MS, residentsPageUrl, siteHost, text, textTable,
+  TEXT_KEYS, APP_PACKAGE,
 } from '../src/resident/download-page';
 
 // TENANTS-LINK-2690: the pure rules of the app-link screens (src/tenants/invite-logic.ts) and of the residents' download page
@@ -134,4 +135,29 @@ test('the page speaks Hebrew and English, the honest first-install steps in both
   expect(text('en', 'step3')).toContain('Play Protect');
   expect(text('he', 'step3')).toContain('Play Protect');
   expect(text('en', 'version', { v: '1.0.2', size: '15.0 MB' })).toBe('Version 1.0.2 · 15.0 MB');
+});
+
+test('review L5: the page asks for a fresh file address before the old one ends (30 minutes on the gate)', () => {
+  expect(OFFER_REFRESH_MS).toBeLessThan(30 * 60 * 1000);
+  expect(offerStale(0, OFFER_REFRESH_MS - 1)).toBe(false);
+  expect(offerStale(0, OFFER_REFRESH_MS)).toBe(true);
+});
+
+test('review L7: the printed sheet names the site under the code; the page asks to compare the address', () => {
+  expect(siteOf(`https://arx.example.test/home/d#${LINK}`)).toBe('arx.example.test');
+  expect(siteOf('http://arx.example.test/home/d')).toBe('');
+  expect(siteOf(null)).toBe('');
+  expect(siteOf('not a url')).toBe('');
+  expect(siteHost('https://arx.example.test')).toBe('arx.example.test');
+  expect(text('he', 'honest', { site: 'arx.example.test' })).toContain('arx.example.test');
+  expect(text('en', 'honest', { site: 'arx.example.test' })).toContain('printed sheet');
+  expect(text('en', 'honest', { site: 'arx.example.test' })).not.toContain('always comes from');
+});
+
+test('review L6 and M5: the new reason and blocker have their place', () => {
+  expect(REASON_ORDER.at(-1)).toBe('sent_enough');
+  const read = readPreview({ gets: [], again: [], cannot: [{ reason: 'sent_enough', n: 1, people: [] }], paired: 0, recipients: 0,
+    whatsapp: { count: 0, mapped: true, minutes: 0 }, blockers: ['no_page'], plan: 'p'.repeat(32) });
+  expect(read.canSend).toBe(false);
+  expect(read.reasons.map((r) => r.reason)).toEqual(['sent_enough']);
 });

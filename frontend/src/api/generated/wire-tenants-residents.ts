@@ -12,7 +12,8 @@ export interface TenantCardApp {
 
 /**
  * One row of the residents list: the core's card view plus its unit and floor, its status (`former` = removed, purged or moved
- * out; a purged card has an empty name), how it is reached, and whether it was removed (a tombstone: no number, no app state).
+ * out; a purged card has an empty name), how it is reached, and whether it was removed (a tombstone: no number, no app state). For a
+ * caller without `tenants.manage` on the building: no former rows, `incoming` / `leaving` read `current`, `wa` reads `none`.
  */
 export interface TenantResidentRow {
   id: string;
@@ -20,11 +21,11 @@ export interface TenantResidentRow {
   name: string;
   role: "business" | "committee" | "committee_chair" | "committee_treasurer" | "other" | "owner" | "tenant";
   phone_masked: string | null;
-  wa_consent: "no" | "unknown" | "yes";
+  wa_consent: "no" | "unknown" | "yes" | null;
   app: TenantCardApp;
   lives_from: string | null;
   lives_until: string | null;
-  lang: "en" | "he";
+  lang: "en" | "he" | null;
   revision: number;
   unit_label: string;
   floor_id: string;
@@ -67,7 +68,7 @@ export interface TenantsResidentsOverview {
   units: TenantsResidentsUnit[];
 }
 
-/** GET /tenants/buildings/{id}/cards: one page of the building's cards that match the filters, and how many match in all. */
+/** POST /tenants/buildings/{id}/cards/search: one page of the building's cards that match the filters, and how many match in all. */
 export interface TenantsResidentsPage {
   total: number;
   offset: number;
@@ -90,5 +91,5 @@ export interface TenantsResidentsUnit {
 /** The answer of every modelled route of this family: `'METHOD path'` -> type. */
 export interface TenantsResidentsRoutes {
   "GET /api/v1/tenants/buildings/{building_id}/residents": TenantsResidentsOverview;
-  "GET /api/v1/tenants/buildings/{building_id}/cards": TenantsResidentsPage;
+  "POST /api/v1/tenants/buildings/{building_id}/cards/search": TenantsResidentsPage;
 }

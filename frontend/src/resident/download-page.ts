@@ -18,10 +18,10 @@ export type Lang = 'he' | 'en';
 export type Platform = 'android' | 'ios' | 'other';
 
 /** The app's hand-off address (row ANDROID registers it): the scheme and the package of the residents' app. */
-export const APP_SCHEME = 'smplwise-resident';
+const APP_SCHEME = 'smplwise-resident';
 export const APP_PACKAGE = 'com.smplwise.resident';
 /** The gate's building link: 24 bytes as base64url (32 characters). */
-export const LINK_SHAPE = /^[A-Za-z0-9_-]{32}$/;
+const LINK_SHAPE = /^[A-Za-z0-9_-]{32}$/;
 
 export interface Offer {
   available: true;
@@ -48,7 +48,7 @@ const TEXT = {
     step1: 'לוחצים "הורדת האפליקציה". הדפדפן עשוי להזהיר שקובץ מסוג זה עלול להזיק - בוחרים "הורדה בכל זאת".',
     step2: 'פותחים את הקובץ שירד. בפעם הראשונה הטלפון מבקש לאשר התקנה מהדפדפן: נכנסים להגדרות, מפעילים "אישור ממקור זה" וחוזרים. זה נעשה פעם אחת בלבד.',
     step3: 'לוחצים "התקנה". אם Google Play Protect מציע לסרוק את האפליקציה, אפשר לאשר את הסריקה ואז להתקין. בסוף חוזרים לכאן ולוחצים "פתיחת האפליקציה".',
-    honest: 'הטלפון מזהיר כי האפליקציה מותקנת מהאתר של הבניין ולא מחנות Google Play. זה צפוי. הקישור מגיע תמיד ממספר הוואטסאפ של הבניין - קישור שהגיע ממקום אחר, אל תתקינו.',
+    honest: 'הטלפון מזהיר כי האפליקציה מותקנת מהאתר של הבניין ולא מחנות Google Play. זה צפוי. הקישור מגיע רק מההנהלה: בהודעת וואטסאפ מהמספר של הבניין, או בדף מודפס שכתובת האתר כתובה בו מתחת לקוד. בדקו שהכתובת בדפדפן היא {site}. קישור שהגיע ממקום אחר, אל תתקינו.',
     open_app: 'פתיחת האפליקציה',
     in_browser: 'להמשיך בדפדפן במקום זאת',
     no_app: 'האפליקציה עוד לא זמינה להורדה באתר הזה. אפשר להשתמש באותו שירות בדפדפן.',
@@ -71,7 +71,7 @@ const TEXT = {
     step1: 'Press "Download the app". The browser may warn that this type of file can harm your device - choose "Download anyway".',
     step2: 'Open the downloaded file. The first time, the phone asks to allow installing from the browser: open the settings, turn on "Allow from this source" and come back. This is done only once.',
     step3: 'Press "Install". If Google Play Protect offers to scan the app, you may allow the scan and then install. Then come back here and press "Open the app".',
-    honest: "The phone warns because the app is installed from the building's site and not from the Google Play store. This is expected. The link always comes from the building's WhatsApp number - do not install from a link that came from anywhere else.",
+    honest: "The phone warns because the app is installed from the building's site and not from the Google Play store. This is expected. The link comes only from the management: in a WhatsApp message from the building's number, or on a printed sheet with the site's address under the code. Check that the address in the browser is {site}. Do not install from a link that came from anywhere else.",
     open_app: 'Open the app',
     in_browser: 'Continue in the browser instead',
     no_app: 'The app is not available for download on this site yet. The same service works in the browser.',
@@ -82,7 +82,7 @@ const TEXT = {
   },
 } as const;
 
-export type TextKey = keyof (typeof TEXT)['he'];
+type TextKey = keyof (typeof TEXT)['he'];
 export const TEXT_KEYS = Object.keys(TEXT.he) as TextKey[];
 
 export function text(lang: Lang, key: TextKey, vars: Record<string, string | number> = {}): string {
@@ -155,12 +155,60 @@ export function sizeText(bytes: number, lang: Lang): string {
 
 // ---------------------------------------------------------------- the page
 
-export interface DownloadEnv {
+interface DownloadEnv {
   location: { origin: string; pathname: string; hash: string };
   navigator: { userAgent: string; maxTouchPoints?: number; language?: string };
   fetch: (input: string, init?: { headers?: Record<string, string>; credentials?: 'omit' }) => Promise<{ status: number; json(): Promise<unknown> }>;
   /** where the page sets its language and direction (the document element) */
   root?: HTMLElement;
+  /** the clock (tests) */
+  now?: () => number;
+}
+
+/** A file address lives 30 minutes on the gate and serves a few fetches (gate_download TICKET_TTL_S, FETCHES_PER_TICKET): the page asks
+ * for a fresh offer well before that, when it comes back into view after that time, and a moment after each press (security review L5). */
+export const OFFER_REFRESH_MS = 20 * 60 * 1000;
+const AFTER_PRESS_MS = 3000;
+
+export function offerStale(offeredAt: number, now: number): boolean {
+  return now - offeredAt >= OFFER_REFRESH_MS;
+}
+
+/** The host of the page's own address (shown in the honest note: the resident compares it with the printed sheet). */
+export function siteHost(origin: string): string {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return '';
+  }
+}
+
+function keepOfferFresh(doc: Document, page: HTMLElement, anchor: HTMLAnchorElement, fetchOffer: () => Promise<Offer | null>, now: () => number): void {
+  let offeredAt = now();
+  let busy = false;
+  const refresh = async () => {
+    if (busy || !page.isConnected) return;
+    busy = true;
+    try {
+      const fresh = await fetchOffer();
+      if (fresh) {
+        anchor.setAttribute('href', fresh.file);
+        offeredAt = now();
+      }
+    } catch {
+      /* the old address stays; the next tick asks again */
+    } finally {
+      busy = false;
+    }
+  };
+  const timer = setInterval(() => {
+    if (!page.isConnected) clearInterval(timer);
+    else void refresh();
+  }, OFFER_REFRESH_MS);
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.visibilityState === 'visible' && offerStale(offeredAt, now())) void refresh();
+  });
+  anchor.addEventListener('click', () => setTimeout(() => void refresh(), AFTER_PRESS_MS));
 }
 
 // Named colours only: this page belongs to the residents' bundle (no operator design tokens there); row PAGE may restyle it.
@@ -224,7 +272,8 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
   }
   page.replaceChildren(say('loading'));
   const headers = { 'x-gate-building': link };
-  let face: { building?: string; organization?: string; lang?: string } | null = null;
+  type Face = { building?: string; organization?: string; lang?: string };
+  let face: Face | null = null;
   try {
     const r = await env.fetch(`${base}/api/building`, { headers, credentials: 'omit' });
     if (r.status === 404) {
@@ -232,7 +281,7 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
       return;
     }
     if (r.status !== 200) throw new Error('status');
-    face = (await r.json()) as typeof face;
+    face = (await r.json()) as Face;
   } catch {
     const again = el(doc, 'button', { class: 'btn secondary', type: 'button', 'data-retry': '' }, text(lang, 'retry'));
     again.addEventListener('click', () => void mountDownloadPage(host, env));
@@ -263,13 +312,18 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
     return;
   }
   const steps = el(doc, 'ol', { 'data-steps': '' }, ...(['step1', 'step2', 'step3'] as const).map((k, i) => el(doc, 'li', {}, el(doc, 'b', {}, String(i + 1)), el(doc, 'span', {}, text(lang, k)))));
+  const anchor = el(doc, 'a', { class: 'btn', href: offer.file, download: offer.filename, type: 'application/vnd.android.package-archive', 'data-download': '' }, text(lang, 'download'));
+  keepOfferFresh(doc, page, anchor, async () => {
+    const r = await env.fetch(`${base}/api/app/release`, { headers, credentials: 'omit' });
+    return r.status === 200 ? offerOf(await r.json(), base) : null;
+  }, env.now ?? Date.now);
   page.replaceChildren(
     ...head,
-    el(doc, 'a', { class: 'btn', href: offer.file, download: offer.filename, type: 'application/vnd.android.package-archive', 'data-download': '' }, text(lang, 'download')),
+    anchor,
     el(doc, 'p', { class: 'meta', 'data-version': '' }, text(lang, 'version', { v: offer.version_name, size: sizeText(offer.size, lang) })),
     el(doc, 'h2', {}, text(lang, 'steps_title')),
     steps,
-    say('honest', 'note'),
+    el(doc, 'p', { class: 'note', 'data-honest': '' }, text(lang, 'honest', { site: siteHost(env.location.origin) })),
     el(doc, 'a', { class: 'btn', href: handoffUrl(env.location.origin, base, link), 'data-open-app': '' }, text(lang, 'open_app')),
     say('sign_in'),
     el(doc, 'p', { class: 'meta' }, text(lang, 'fingerprint')),

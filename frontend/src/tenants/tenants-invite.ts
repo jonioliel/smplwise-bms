@@ -26,14 +26,14 @@ import type { TenantLinkPreview, TenantLinkSent, TenantLinkView } from '../api/g
 import type { TenantCardDetail, TenantsStructure } from '../api/generated/wire-tenants';
 import { floorsTopDown } from './residents-logic';
 import { residentsCss } from './residents-styles';
-import { audienceBody, cardBody, formatBytes, pageOf, qrPath, readPreview, shaGroups, type AudienceScope, type PreviewPerson } from './invite-logic';
+import { audienceBody, cardBody, formatBytes, pageOf, qrPath, readPreview, shaGroups, siteOf, type AudienceScope, type PreviewPerson } from './invite-logic';
 import { tr } from '../i18n/msg/tenants-link';
 
 // ------------------------------------------------------------------------------------------------ calls
 
-export const buildingLink = (buildingId: string) => get<TenantLinkView>(path`tenants/buildings/${buildingId}/link`);
-export const replaceLink = (buildingId: string) => post<TenantLinkView>(path`tenants/buildings/${buildingId}/link/replace`);
-export const previewSend = (body: Record<string, unknown>) => post<TenantLinkPreview>('tenants/link/send/preview', body);
+const buildingLink = (buildingId: string) => get<TenantLinkView>(path`tenants/buildings/${buildingId}/link`);
+const replaceLink = (buildingId: string) => post<TenantLinkView>(path`tenants/buildings/${buildingId}/link/replace`);
+const previewSend = (body: Record<string, unknown>) => post<TenantLinkPreview>('tenants/link/send/preview', body);
 export const sendLink = (body: Record<string, unknown>) => post<TenantLinkSent>('tenants/link/send', body);
 
 const REASON_TEXT: Record<string, string> = {
@@ -41,11 +41,13 @@ const REASON_TEXT: Record<string, string> = {
   no_consent: 'אין הסכמה לקבל הודעות בוואטסאפ',
   marketing_consent: 'ההסכמה היא להודעות שיווק בלבד',
   sent_recently: 'הקישור נשלח אליו ב־24 השעות האחרונות',
+  sent_enough: 'הקישור נשלח אליו כבר שלוש פעמים. אפשר לשלוח שוב רק מהכרטיס שלו',
 };
 const BLOCKER_TEXT: Record<string, string> = {
   gate_off: 'הכניסה של הדיירים כבויה בהגדרות. הקישור לא יפתח דבר עד שתופעל.',
   no_address: 'לאתר אין עדיין כתובת ציבורית (https). אפשר להגדיר אותה בהגדרות הדפים הציבוריים.',
   no_channel: 'אין מספר וואטסאפ שמשרת את הודעות הדיירים.',
+  no_page: 'דף ההורדה של הדיירים עוד לא מותקן בגרסה הזו, ולכן הקישור עוד לא נשלח.',
 };
 const PROBLEM_TEXT: Record<string, string> = {
   no_folder: 'תיקיית ההורדות לא נמצאה.',
@@ -59,6 +61,10 @@ const PROBLEM_TEXT: Record<string, string> = {
   debug_signed: 'החבילה חתומה במפתח פיתוח, לא במפתח השחרור.',
   cert_mismatch: 'החבילה חתומה במפתח אחר ממפתח השחרור.',
   not_release: 'החבילה אינה גרסת שחרור.',
+  no_pin: 'מפתח השחרור של אפליקציית הדיירים עוד לא נרשם בגרסה הזו, ולכן לא מוצעת חבילה.',
+  signer_mismatch: 'חתימות החבילה אינן של מפתח אחד: יותר מחותם אחד, החלפת מפתח, או שחסרה חתימה מסוג v2.',
+  min_sdk: 'החבילה מתאימה גם לגרסאות אנדרואיד ישנות מ־7, ולכן אינה מוצעת.',
+  unreadable: 'אי אפשר לקרוא את קובץ החבילה.',
 };
 
 const sheetCss = `
@@ -72,6 +78,7 @@ const sheetCss = `
 .tl-print-sheet svg { inline-size: 80mm; block-size: 80mm; }
 .tl-print-sheet ol { text-align: start; font-size: 13pt; line-height: 1.5; margin: 0; padding-inline-start: 7mm; max-inline-size: 150mm; }
 .tl-print-sheet .tl-note { font-size: 11pt; max-inline-size: 150mm; margin: 0; }
+.tl-print-sheet .tl-site { font-size: 14pt; margin: 0; direction: ltr; unicode-bidi: isolate; font-family: ui-monospace, Menlo, Consolas, monospace; }
 `;
 let printStyles: CSSStyleSheet | null = null;
 
@@ -111,9 +118,13 @@ export function printSheet(name: string, url: string, doc: Document = document):
   p.setAttribute('d', q.d);
   p.setAttribute('fill', 'black');
   code.append(bg, p);
+  const site = doc.createElement('p');  // the site's address in words under the code (security review L7)
+  site.className = 'tl-site';
+  site.setAttribute('data-invite-sheet-site', '');
+  site.textContent = siteOf(url);
   const steps = doc.createElement('ol');
   for (const s of [
-    tr('סורקים את הקוד במצלמת הטלפון.'),
+    tr('סורקים את הקוד במצלמת הטלפון. הקוד מוביל לאתר שכתובתו מודפסת מתחתיו.'),
     tr('באנדרואיד מורידים ומתקינים את האפליקציה לפי ההוראות בדף. באייפון הדף נפתח בדפדפן.'),
     tr('בכניסה מקלידים את מספר הטלפון שרשום אצל ההנהלה ומקבלים קוד חד־פעמי בוואטסאפ.'),
   ]) {
@@ -124,7 +135,7 @@ export function printSheet(name: string, url: string, doc: Document = document):
   const note = doc.createElement('p');
   note.className = 'tl-note';
   note.textContent = tr('אף אחד מההנהלה לא יבקש מכם את הקוד. אם הקוד הזה הוחלף, הקוד הישן כבר לא פותח דבר.');
-  sheet.append(h, sub, code, steps, note);
+  sheet.append(h, sub, code, site, steps, note);
   doc.body.append(sheet);
   const html = doc.documentElement;
   const done = () => {
@@ -306,7 +317,7 @@ export class TenantsInviteKey extends InviteBase {
   private async replace() {
     const ok = await confirmDialog({
       heading: tr('החלפת הקישור של הבניין'),
-      body: tr('הקישור הנוכחי יפסיק לעבוד מיד: גם הודעות שכבר נשלחו וגם דפים מודפסים עם הקוד הישן. טלפונים שכבר מחוברים ימשיכו לעבוד. אחרי ההחלפה צריך לשלוח ולהדפיס מחדש.'),
+      body: tr('הקישור הנוכחי יפסיק לעבוד מיד: גם הודעות שכבר נשלחו וגם דפים מודפסים עם הקוד הישן. הודעות שעוד ממתינות לשליחה מבוטלות. טלפונים שכבר מחוברים ימשיכו לעבוד. אחרי ההחלפה צריך לשלוח ולהדפיס מחדש.'),
       confirmLabel: tr('החלפה'),
       danger: true,
     });
@@ -346,11 +357,12 @@ export class TenantsInviteKey extends InviteBase {
             <div class="row">
               <button type="button" class="pill" data-invite-copy @click=${() => void this.copy()}><sw-icon name="copy" size="15"></sw-icon>${this.copied ? tr('הועתק') : tr('העתקה')}</button>
               <button type="button" class="pill" data-invite-print @click=${() => printSheet(v.building.name, v.url!)}><sw-icon name="qr" size="15"></sw-icon>${tr('דף להדפסה')}</button>
-              <button type="button" class="pill danger" data-invite-replace ?disabled=${this.busy} @click=${() => void this.replace()}><sw-icon name="refresh" size="15"></sw-icon>${tr('החלפת הקישור')}</button>
+              ${v.can_replace ? html`<button type="button" class="pill danger" data-invite-replace ?disabled=${this.busy} @click=${() => void this.replace()}><sw-icon name="refresh" size="15"></sw-icon>${tr('החלפת הקישור')}</button>` : nothing}
             </div>
             <span class="muted">${tr('קישור אחד לבניין. הוא מציג רק את שם הבניין; כדי להיכנס צריך גם את מספר הטלפון הרשום וקוד חד־פעמי.')}</span></div></div>`
         : html`<p class="warn" role="alert" data-invite-no-address>${tr(BLOCKER_TEXT.no_address)}</p>`}
       ${v.gate_on ? nothing : html`<p class="warn" role="alert" data-invite-gate-off>${tr(BLOCKER_TEXT.gate_off)}</p>`}
+      ${v.page_ready ? nothing : html`<p class="warn" role="alert" data-invite-no-page>${tr(BLOCKER_TEXT.no_page)}</p>`}
       <div class="facts" data-invite-counts>
         <div class="fact"><b>${v.counts.cards}</b><small>${tr('כרטיסים')}</small></div>
         <div class="fact"><b>${v.counts.paired}</b><small>${tr('מחוברים')}</small></div>

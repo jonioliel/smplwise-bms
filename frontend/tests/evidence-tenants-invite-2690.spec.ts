@@ -19,7 +19,7 @@ const SHA = '3f'.repeat(32);
 const SITE = 'https://res.example.test';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-interface Opts { canManage?: boolean; release?: boolean; address?: boolean; staleOnce?: boolean }
+interface Opts { canManage?: boolean; release?: boolean; address?: boolean; staleOnce?: boolean; canReplace?: boolean; pageReady?: boolean }
 interface Calls { previews: Record<string, unknown>[]; sends: Record<string, unknown>[]; replaces: number }
 
 const unit = (id: string, floor: string, label: string, cards: number) =>
@@ -42,6 +42,7 @@ const detail = (c: ReturnType<typeof card>) => ({
 function linkView(o: Opts, value = LINK) {
   return {
     building_id: 'b1', building: { id: 'b1', name: 'מגדל הים' }, url: o.address === false ? null : `${SITE}/home/d#${value}`, address_ready: o.address !== false, gate_on: true,
+    page_ready: o.pageReady !== false, can_replace: o.canReplace !== false,
     counts: { cards: 14, paired: 5, sent_not_paired: 3, not_sent: 6 },
     release: o.release === false ? { available: false, problem: 'debug_signed' } : { available: true, version_code: 3, version_name: '1.0.2', size: 15 * 1024 * 1024, sha256: SHA, problem: null },
   };
@@ -163,6 +164,18 @@ test.describe('TENANTS-LINK-2690 the residents app link', () => {
     await expect(d.locator('[data-invite-url]')).toHaveText(`${SITE}/home/d#${LINK2}`);
     await expect(d.locator('[data-invite-done]')).toBeVisible();
     expect(calls.replaces).toBe(1);
+  });
+
+  test('without the configure permission there is no replace key; without the residents\' page the dialog says the link is not sent yet', async ({ page }) => {
+    await open(page, { canReplace: false, pageReady: false });
+    const k = key(page);
+    await k.locator('[data-invite-open]').click();
+    const d = k.locator('[data-invite-dialog]');
+    await expect(d.locator('[data-invite-url]')).toBeVisible();
+    await expect(d.locator('[data-invite-copy]')).toBeVisible();
+    await expect(d.locator('[data-invite-replace]')).toHaveCount(0);
+    await expect(d.locator('[data-invite-no-page]')).toBeVisible();
+    await dialogFits(page);
   });
 
   test('send to a floor: the preview in three groups, the paired count, a second confirmation, then the send carries the plan', async ({ page }, info) => {
