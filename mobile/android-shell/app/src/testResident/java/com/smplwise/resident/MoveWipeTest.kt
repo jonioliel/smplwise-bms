@@ -124,4 +124,39 @@ class MoveWipeTest {
         assertEquals(MoveWipe.Start.WipeFailed, MoveWipe(prefs).atStart(webViewStarted = false, wipe = wipe(true)))
         assertEquals("https://old.example.com/home", prefs.bound)
     }
+
+    // ---- follow-up review A-M1 / A-L3: every way into the screen honours a pending move, and restarts are bounded
+
+    @Test
+    fun withoutAMarkEveryEntryOpens() {
+        assertEquals(MoveWipe.Entry.Open, MoveWipe(prefs).atEntry(held = false, restarts = 0))
+    }
+
+    @Test
+    fun anEntryWhileAMoveIsPendingOpensNothingAndAsksForARestart() {
+        MoveWipe(prefs).begin(newSite, newLink)
+        // a hand-off for the old site, a tap on the icon, a retry of the page: none may open the old site
+        assertEquals(MoveWipe.Entry.Restart, MoveWipe(prefs).atEntry(held = false, restarts = 0))
+        assertEquals("https://old.example.com/home", prefs.bound)
+    }
+
+    @Test
+    fun anEntryWhileTheFailedMovePanelIsShownKeepsThePanelAndOpensNothing() {
+        MoveWipe(prefs).begin(newSite, newLink)
+        assertEquals(MoveWipe.Entry.Hold, MoveWipe(prefs).atEntry(held = true, restarts = 0))
+    }
+
+    @Test
+    fun automaticRestartsAreBounded() {
+        MoveWipe(prefs).begin(newSite, newLink)
+        assertEquals(MoveWipe.Entry.Restart, MoveWipe(prefs).atEntry(held = false, restarts = MoveWipe.MAX_RESTARTS - 1))
+        assertEquals(MoveWipe.Entry.Hold, MoveWipe(prefs).atEntry(held = false, restarts = MoveWipe.MAX_RESTARTS))
+        // a start that still finds a WebView running after the last automatic restart shows the panel instead of restarting again
+        assertEquals(MoveWipe.Start.Restart,
+            MoveWipe(prefs).atStart(webViewStarted = true, restarts = MoveWipe.MAX_RESTARTS - 1, wipe = wipe(true)))
+        assertEquals(MoveWipe.Start.WipeFailed,
+            MoveWipe(prefs).atStart(webViewStarted = true, restarts = MoveWipe.MAX_RESTARTS, wipe = wipe(true)))
+        assertEquals(0, wipes)
+    }
 }
+

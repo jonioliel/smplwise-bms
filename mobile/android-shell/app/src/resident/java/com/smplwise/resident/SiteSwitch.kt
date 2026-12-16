@@ -36,11 +36,11 @@ class SiteSwitch(
         /** Main thread: all cookies, flushed to disk; [done] once the cookie store reports back. */
         fun wipeCookies(done: (Boolean) -> Unit)
 
-        /** Main thread: store the new site as pending, with the "wipe needed" mark (MoveWipe.begin); it is bound at the next start. */
-        fun rebind()
+        /** Main thread: store the new site as pending, with the "wipe needed" mark (MoveWipe.begin); false when not written. */
+        fun mark(): Boolean
 
         /** Main thread: restart the app, whose next start deletes the WebView's folders and opens the new site (MoveWipe). */
-        fun openNew()
+        fun restart()
 
         /** Main thread: the credential could not be removed - open the old site again. */
         fun stayOnOld()
@@ -62,9 +62,9 @@ class SiteSwitch(
                     if (!storage) problems += "storage"
                     once(steps::wipeCookies) { cookies ->
                         if (!cookies) problems += "cookies"
-                        if (forgotten) {
-                            steps.rebind()
-                            steps.openNew()
+                        // RED STUB (follow-up review A-L1): the old order - the mark comes last, only when the credential went
+                        if (forgotten && attempt { steps.mark() }) {
+                            steps.restart()
                         } else {
                             steps.stayOnOld()
                         }

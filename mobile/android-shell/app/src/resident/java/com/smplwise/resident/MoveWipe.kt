@@ -15,6 +15,10 @@ package com.smplwise.resident
  * Pure: the preferences are [Marks]; the folder deletion is the caller's (WebViewData).
  */
 class MoveWipe(private val marks: Marks) {
+    companion object {
+        const val MAX_RESTARTS = 2
+    }
+
     interface Marks {
         /** The move waiting for its wipe, or null when there is no mark. */
         fun pending(): Pending?
@@ -42,9 +46,18 @@ class MoveWipe(private val marks: Marks) {
         object Restart : Start()
     }
 
+    // RED STUB (follow-up review A-M1 / A-L3): the old behaviour - every entry opens; restarts are not bounded
+    sealed class Entry {
+        object Open : Entry()
+        object Restart : Entry()
+        object Hold : Entry()
+    }
+
+    fun atEntry(held: Boolean, restarts: Int): Entry = Entry.Open
+
     fun begin(site: String, link: String?): Boolean = marks.mark(site, link)
 
-    fun atStart(webViewStarted: Boolean, wipe: () -> Boolean): Start {
+    fun atStart(webViewStarted: Boolean, restarts: Int = 0, wipe: () -> Boolean): Start {
         val pending = marks.pending() ?: return Start.Normal
         if (webViewStarted) return Start.Restart
         val wiped = try {

@@ -11,7 +11,8 @@ import java.io.File
  * folders.
  */
 object WebViewData {
-    fun folders(dataDir: File, cacheDir: File): List<File> {
+    // RED STUB (follow-up review A-L2): the old behaviour - a failed listing is "nothing", the delete follows links
+    fun folders(dataDir: File, cacheDir: File): List<File>? {
         val data = dataDir.listFiles { f -> f.isDirectory && (f.name.startsWith("app_webview") || f.name.startsWith("app_hws_webview")) }
         val cache = cacheDir.listFiles { f -> f.isDirectory && (f.name.startsWith("WebView") || f.name == "org.chromium.android_webview") }
         return data.orEmpty().toList() + cache.orEmpty().toList()
@@ -19,7 +20,7 @@ object WebViewData {
 
     /** Deletes every WebView folder; true when none is left afterwards (nothing to delete is a success). */
     fun wipe(dataDir: File, cacheDir: File, delete: (File) -> Boolean = { it.deleteRecursively() }): Boolean {
-        folders(dataDir, cacheDir).forEach { delete(it) }
-        return folders(dataDir, cacheDir).isEmpty()
+        folders(dataDir, cacheDir)!!.forEach { delete(it) }
+        return folders(dataDir, cacheDir)!!.isEmpty()
     }
 }

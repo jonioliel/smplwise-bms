@@ -270,12 +270,13 @@ class ResidentActivity : AppCompatActivity() {
                     main.postDelayed({ done(false) }, WIPE_WAIT_MS)
                 }
 
-                override fun rebind() {
+                override fun mark(): Boolean {
                     // the new site is only pending: it is bound at the next start, after the WebView's folders are gone
                     marked = MoveWipe(store.moves).begin(store.kept(to), link)
+                    return marked
                 }
 
-                override fun openNew() {
+                override fun restart() {
                     if (isDestroyed) return
                     if (marked) {
                         restartApp()

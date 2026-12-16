@@ -51,4 +51,12 @@ class HandOffTest {
         assertEquals(HandOff.Step.Open(home, link1), HandOff.decide(home, link1, home, null))
         assertEquals(HandOff.Step.Open(home, link1), HandOff.decide(home, link1, home, "not-a-link"))
     }
+
+    /** Follow-up review A-L4: inside a Hebrew sentence the host is a left-to-right island (LRI ... PDI), so a digits-first or long
+     *  host is drawn in its own order and cannot mix with the sentence around it. */
+    @Test
+    fun theHostIsShownAsAnIsolatedLeftToRightIsland() {
+        assertEquals("\u2066123.example.test:8443\u2069", HandOff.isolated("123.example.test:8443"))
+        assertEquals("\u2066home.example.test\u2069", HandOff.isolated(home.host))
+    }
 }

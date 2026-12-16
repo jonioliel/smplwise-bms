@@ -25,6 +25,9 @@ object HandOff {
         data class AskSwitch(val from: ResidentOrigin.Site, val to: ResidentOrigin.Site, val link: String?, val host: String) : Step()
     }
 
+    // RED STUB (follow-up review A-L4): the old behaviour - the bare host
+    fun isolated(host: String): String = host
+
     /** [bound] / [keptLink]: what the app keeps; [handed] / [handedLink]: the hand-off (null for a plain launch). */
     fun decide(bound: ResidentOrigin.Site?, keptLink: String?, handed: ResidentOrigin.Site?, handedLink: String?): Step {
         val link = handedLink?.takeIf { ResidentOrigin.linkOk(it) }
