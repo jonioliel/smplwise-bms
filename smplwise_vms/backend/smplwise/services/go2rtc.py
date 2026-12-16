@@ -90,6 +90,12 @@ def hikvision_rtsp_url(settings: Settings, channel: int, profile: str) -> str:
 # port, so WisKey's own default port is used.
 WISKEY_RTSP_PORT = 554
 WISKEY_RTSP_PATH = "/Streaming/Channels/101"
+# AKUVOX-MEDIA-2700: the station's RTSP path by its maker (services/station_camera_source.py provider). An Akuvox station (R20K and the
+# rest of its door phones) serves its main stream at /live/ch00_0, not at a Hikvision path; a maker not listed here - Hikvision, or one
+# Arx does not know - keeps the Hikvision path (the behaviour before 2.70).
+AKUVOX_RTSP_PATH = "/live/ch00_0"
+STATION_RTSP_PATHS = {"akuvox": AKUVOX_RTSP_PATH}
+_STATION_PATHS_SHOWN = frozenset({WISKEY_RTSP_PATH, *STATION_RTSP_PATHS.values()})
 _HOSTNAME_RE = re.compile(r"(?=.{1,253}\Z)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*")
 FRAME_MAX = 4 * 1024 * 1024  # WisKey's own cap for a station picture
 FRAME_TIMEOUT_S = 20.0  # one still of a camera: the snapshot path and the check of a silent recorder (services/video_evidence) wait this long
@@ -130,12 +136,18 @@ def rtsp_host(host: str) -> str | None:
     return f"[{ip}]" if ip.version == 6 else str(ip)
 
 
-def wiskey_rtsp_url(host: str, username: str, password: str) -> str:
-    """WisKey's station source with the credentials SMPLWISE holds. Server-side only, like hikvision_rtsp_url."""
+def station_rtsp_path(provider: str | None) -> str:
+    """The RTSP path of a station's main stream by its maker (AKUVOX-MEDIA-2700): Akuvox `/live/ch00_0`, anything else the Hikvision path."""
+    return STATION_RTSP_PATHS.get((provider or "").strip().lower(), WISKEY_RTSP_PATH)
+
+
+def wiskey_rtsp_url(host: str, username: str, password: str, provider: str | None = None) -> str:
+    """WisKey's station source with the credentials SMPLWISE holds. Server-side only, like hikvision_rtsp_url. `provider`
+    (AKUVOX-MEDIA-2700): the station's maker - its path (station_rtsp_path); None keeps the Hikvision path."""
     safe_host = rtsp_host(host)
     if safe_host is None:
         raise ApiError(503, "intercom_camera_host_unknown", "כתובת העמדה שהתקבלה מ־WisKey אינה תקינה.")
-    return rtsp_url(safe_host, WISKEY_RTSP_PORT, WISKEY_RTSP_PATH, username, password)
+    return rtsp_url(safe_host, WISKEY_RTSP_PORT, station_rtsp_path(provider), username, password)
 
 
 HA_STREAM_PREFIX = "smplwise_ha_"  # streams of standalone Home Assistant cameras the owner chose to show live
@@ -170,7 +182,11 @@ def redact_source(name: str, url: str) -> str:
         # CAMERA-STREAM-SOURCES-2410: a camera's own RTSP address may carry a secret in its query too - the scheme only, like an HA camera's
         return redact_ha_source(url)
     if name.startswith(f"{STREAM_PREFIX}wiskey_"):
-        return redact.url_host(url)
+        # AKUVOX-MEDIA-2700: a station stream may now carry its Home Assistant camera's own source (any path, a token in the path or the
+        # query): the path is shown only when it is one of the station paths Arx builds itself, else the scheme only
+        shown = redact.url_host(url)
+        _, sep, rest = shown.partition("://***")
+        return shown if sep and rest in _STATION_PATHS_SHOWN else redact_ha_source(url)
     return redact_url(url)
 
 

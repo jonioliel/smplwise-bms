@@ -148,6 +148,7 @@ def _probe_wiskey(conn: sqlite3.Connection, settings: Settings, value: str) -> s
     that did not answer: `station_failed` says so."""
     from ..services import go2rtc as g2
     from ..services import intercom_sync
+    from ..services import station_camera_source as scs
 
     if not settings.go2rtc_url:
         return "not_configured"
@@ -168,7 +169,8 @@ def _probe_wiskey(conn: sqlite3.Connection, settings: Settings, value: str) -> s
         probe = g2.wiskey_probe_stream_name()
         client = g2.Go2rtc(settings)
         try:
-            source = g2.wiskey_rtsp_url(host, settings.wiskey_user, value)
+            # AKUVOX-MEDIA-2700: the station's path by its maker (Akuvox /live/ch00_0, else Hikvision's)
+            source = g2.wiskey_rtsp_url(host, settings.wiskey_user, value, provider=scs.provider(settings, station["id"]))
             with unlocked(conn):
                 try:
                     client.frame_jpeg(probe, source)

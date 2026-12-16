@@ -110,6 +110,7 @@ SERVED_STATES = ("ready", "ha_unavailable", "connecting", "error")  # the states
 # a camera entity id as Home Assistant spells it (lower-case, digits, underscores). It comes from WisKey's `overview`,
 # which is untrusted input, and is meant to name a media source later, so anything else is not kept.
 CAMERA_ENTITY = re.compile(r"camera\.[a-z0-9_]{1,200}")
+PROVIDER_RE = re.compile(r"[a-z][a-z0-9_]{1,31}")  # AKUVOX-MEDIA-2700: a station maker as the capabilities document spells it
 # WisKey's normalized call states (the coordinator's `normalized`; wiskey-format.ts names each). Anything else - a value a
 # newer WisKey adds, or schema drift - is served as `unknown`, never echoed (CR-036 2.2, D-003).
 CALL_STATES = frozenset({"idle", "ringing", "in_call", "ending", "unavailable", "unknown"})
@@ -1040,6 +1041,9 @@ class IntercomSync(FeedSession):
         # station id -> the station's host from the same `overview` reply. NEVER served: it only builds the station's
         # RTSP source for go2rtc (camera stills), server-side. Kept and dropped together with the copy.
         self._hosts: dict[str, str] = {}
+        # AKUVOX-MEDIA-2700: station id -> the station's maker when the same reply names one (`provider`, `^[a-z][a-z0-9_]{1,31}$` after
+        # strip().lower(), as WisKey's capabilities spell it): picks the RTSP path of the station's own source. Kept and dropped with the copy.
+        self._providers: dict[str, str] = {}
         # CR-036 S4: with the same copy, each station's closed technical part (intercom_adapter.project_station_technical:
         # served only through the adapter's views, to access.stations.read holders) and the `api` facts the feature flags
         # need. Kept and dropped together with the copy; never person data.
@@ -1211,6 +1215,14 @@ class IntercomSync(FeedSession):
             return None
         with self._cache_lock:
             return self._hosts.get(station_id)
+
+    def station_provider(self, settings: Settings, station_id: str) -> str | None:
+        """AKUVOX-MEDIA-2700: the station's maker as WisKey named it in the served copy (`provider`), or None: no served copy, or the
+        reply names none. Server-side; services/station_camera_source.py falls back to the maker the capabilities verified."""
+        if self.served(settings)[1] is None:
+            return None
+        with self._cache_lock:
+            return self._providers.get(station_id)
 
     def snapshot(self, settings: Settings) -> dict[str, Any]:
         configured = ha_client.configured(settings)
@@ -1800,6 +1812,11 @@ class IntercomSync(FeedSession):
             for s in raw.get("stations") or []
             if isinstance(s, dict) and isinstance(s.get("host"), str) and s["host"]
         }
+        providers = {
+            str(s.get("id") or ""): p
+            for s in raw.get("stations") or []
+            if isinstance(s, dict) and isinstance(s.get("provider"), str) and PROVIDER_RE.fullmatch(p := s["provider"].strip().lower())
+        }
         try:
             technical = {
                 str(s.get("id")): intercom_adapter.project_station_technical(s)
@@ -1815,6 +1832,7 @@ class IntercomSync(FeedSession):
             before = list((self._cache or {}).get("stations") or [])
             self._cache = projected
             self._hosts = hosts
+            self._providers = providers
             self._technical = technical
             self._api = api
         if changed:
@@ -1841,6 +1859,7 @@ class IntercomSync(FeedSession):
         with self._cache_lock:
             self._cache = None
             self._hosts = {}
+            self._providers = {}
             self._technical = {}
             self._api = None
         self._tag = None

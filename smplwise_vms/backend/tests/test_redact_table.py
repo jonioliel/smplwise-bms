@@ -42,7 +42,11 @@ SOURCE_BY_NAME = [
     ("smplwise_ha_front_door", HA, "rtsp://***"),
     ("smplwise_cam_1", "rtsp://u:p@192.0.2.9/s?key=1", "rtsp://***"),
     ("smplwise_wiskey_st1", "rtsp://u:p@192.0.2.7:554/Streaming/Channels/101", "rtsp://***/Streaming/Channels/101"),
-    ("smplwise_wiskey_st1", "no-scheme", "no-scheme"),
+    # AKUVOX-MEDIA-2700: a station stream may now hold its Home Assistant camera's own source - only a station path Arx builds itself
+    # is shown (Hikvision's, Akuvox's), anything else the scheme only (was: a value without a scheme shown as it is)
+    ("smplwise_wiskey_st1", "rtsp://u:p@192.0.2.7:554/live/ch00_0", "rtsp://***/live/ch00_0"),
+    ("smplwise_wiskey_st1", HA, "rtsp://***"),
+    ("smplwise_wiskey_st1", "no-scheme", "***"),
     ("smplwise_nvr-1_ch1_sub", "rtsp://u:p@nvr.local/x", "rtsp://***@nvr.local/x"),
     ("other", "rtsp://nvr.local/x", "rtsp://nvr.local/x"),
 ]

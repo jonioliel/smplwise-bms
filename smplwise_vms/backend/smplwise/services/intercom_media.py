@@ -336,7 +336,9 @@ class MediaProvider(Protocol):
 
 
 class LocalProvider:
-    """The interim of D-002: Arx's own station source, video only (main profile, channel 101), no talk."""
+    """The interim of D-002: Arx's own station source, video only (main profile, channel 101), no talk. AKUVOX-MEDIA-2700: the source is
+    the station's own (WisKey's host, the path of the station's maker) or, without a host, its Home Assistant camera read through the
+    bridge (services/station_camera_source.py)."""
 
     name = "local"
     cache = False  # cheap and local (no network): always current with the credentials and the feed
@@ -344,19 +346,22 @@ class LocalProvider:
     TTL_S = 600
 
     def describe(self, conn: Any, settings: Settings, station: dict[str, Any]) -> Descriptor:
-        from . import intercom_sync, wiskey_camera
+        from . import station_camera_source as scs
+        from . import wiskey_camera
 
         sid = station["id"]
         if not station.get("camera_entity"):
             raise Unavailable("no_camera")
         if not settings.go2rtc_url:
             raise Unavailable("no_media")
-        if not intercom_sync.SYNC.station_host(settings, sid):
-            raise Unavailable("no_host")
-        try:
-            wiskey_camera.credentials(conn, settings, sid)
-        except ApiError as exc:
-            raise Unavailable("no_credentials") from exc
+        path = scs.route(conn, settings, station)
+        if path == scs.HOST:
+            try:
+                wiskey_camera.credentials(conn, settings, sid)
+            except ApiError as exc:
+                raise Unavailable("no_credentials") from exc
+        elif path != scs.HA:  # AKUVOX-MEDIA-2700: no host - the station's Home Assistant camera when the bridge can read its source
+            raise Unavailable(path)  # `no_host` | `bridge_too_old`
         now = time.time()
         raw = {
             "schema": SCHEMA,
@@ -375,16 +380,19 @@ class LocalProvider:
         """The stills' in-memory stream (no go2rtc configuration write): registered once through a frame grab (go2rtc's
         GetOrPatch with the source), then named only. The source never leaves this function."""
         from . import go2rtc as g2
-        from . import intercom_sync, wiskey_camera
+        from . import intercom_sync
+        from . import station_camera_source as scs
 
         if profile != "main":
             raise ApiError(409, "intercom_media_profile_unavailable", "האיכות הזו אינה זמינה לעמדה.")
         sid = station["id"]
         host = intercom_sync.SYNC.station_host(settings, sid)
         if not host:
-            raise ApiError(503, "intercom_camera_host_unknown", "כתובת העמדה אינה ידועה.")
-        username, password = wiskey_camera.credentials(conn, settings, sid)
-        source = g2.wiskey_rtsp_url(host, username, password)
+            # AKUVOX-MEDIA-2700: the station's Home Assistant camera, read through the bridge (station_camera_source)
+            if not station.get("camera_entity") or scs.route(conn, settings, station) != scs.HA:
+                raise ApiError(503, "intercom_camera_host_unknown", "כתובת העמדה אינה ידועה.")
+            return scs.stream(conn, settings, station, scs.viewer_of(actor))
+        source = scs.host_source(conn, settings, sid, host)  # the path of the station's maker (Akuvox /live/ch00_0)
         name = g2.wiskey_stream_name(sid)
         digest = hashlib.sha256(source.encode()).hexdigest()
         with g2._REGISTERED_LOCK:
