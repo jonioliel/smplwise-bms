@@ -14,7 +14,7 @@ export interface ResidentCard {
   building: string;
   unit: string;
   lang: "en" | "he";
-  units: ResidentCardUnit[];
+  units?: ResidentCardUnit[];
 }
 
 /** TENANTS-MULTI-UNIT: one unit of a card - the home unit first (`extra` false), then its extra units. */

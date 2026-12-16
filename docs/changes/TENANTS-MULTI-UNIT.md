@@ -88,8 +88,8 @@ Rules (held in `services/tenants/card_units.py`, inside the caller's write trans
   unit adds no second copy of any personal value. An activity row of a link names the unit id only.
 * **Scope.** Rule 1 keeps every unit of a card in one building, so every permission check stays on that building: a caller of another
   building never sees the card through a link.
-* **The gate.** The session decides whose units are served; a `unit_id` from the page only picks among the session's own units
-  (another unit answers the uniform 404).
+* **The gate.** The session decides whose units are served; a `unit_id` from the page only picks among the card's own units
+  (another unit is refused at the field, 422 `unit_id`, without saying whose it is).
 
 ## 5. Results
 

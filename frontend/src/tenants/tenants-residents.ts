@@ -22,8 +22,8 @@ import type { TenantResidentRow, TenantsResidentsOverview, TenantsResidentsPage 
 import * as api from './residents-api';
 import { tenantsStructure, tenantsSummary, tenantsUnitCards } from '../api/tenants';
 import {
-  filterBody, filterCount, filtersActive, floorOfUnit, floorsTopDown, kpisOf, NO_FILTERS, pageCountOf, phoneCell, reachMap, refusalOf, ROLES,
-  treePageOf, treePerPage, treeRows, unitById, type Filters, type Reach,
+  extraUnitChoices, filterBody, filterCount, filtersActive, floorOfUnit, floorsTopDown, kpisOf, NO_FILTERS, pageCountOf, phoneCell, reachMap, refusalOf, ROLES,
+  treePageOf, treePerPage, treeRows, unitById, unitLinkRefusal, type Filters, type Reach, type UnitLinkKey,
 } from './residents-logic';
 import { CHANNEL_TEXT, CONSENT_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
@@ -87,6 +87,9 @@ export class TenantsResidents extends LitElement {
   @state() private moving: TenantCardDetail | null = null;
   @state() private moveTo = '';
   @state() private moveError = '';
+  @state() private addingUnit: TenantCardDetail | null = null; // TENANTS-MULTI-UNIT: the "add an extra unit" dialog
+  @state() private addUnitTo = '';
+  @state() private addUnitError = '';
   @state() private filtersOpen = false;
   @state() private notice = '';
   private lists = new LongListsController(this, () => {
@@ -403,7 +406,57 @@ export class TenantsResidents extends LitElement {
         ? tr('בדירה שנבחרה כבר {n} מספרי טלפון - זו המגבלה של הבניין.', { n: r.limit ?? this.overview?.limits.phones_per_unit ?? 0 })
         : r?.key === 'phone_taken' ? tr('המספר של הכרטיס כבר רשום בכרטיס אחר.')
         : r?.key === 'card_moved' ? tr('הכרטיס השתנה בינתיים. סגרו ופתחו שוב.')
+        : e instanceof ApiError && e.body.code === 'tenants_card_has_units' ? this.unitLinkText('has_units', e)
         : describeError(e);
+    }
+  }
+
+  /** TENANTS-MULTI-UNIT: the words of a refused add / remove of an extra unit. */
+  private unitLinkText(key: UnitLinkKey, e: unknown): string {
+    const texts: Partial<Record<UnitLinkKey, string>> = {
+      phone_taken: tr('המספר של הכרטיס כבר רשום בכרטיס אחר באותה דירה.'),
+      phone_limit: tr('בדירה שנבחרה כבר {n} מספרי טלפון - זו המגבלה של הבניין.', { n: this.overview?.limits.phones_per_unit ?? 0 }),
+      is_home: tr('זו יחידת הבית של הכרטיס.'),
+      linked: tr('היחידה הזו כבר רשומה בכרטיס.'),
+      other_building: tr('יחידה נוספת חייבת להיות באותו בניין.'),
+      vacant: tr('יחידה פנויה לא מקבלת דיירים.'),
+      full: tr('בכרטיס כבר רשום המספר המרבי של יחידות נוספות.'),
+      card_moved: tr('הכרטיס השתנה בינתיים. סגרו ופתחו שוב.'),
+      has_units: tr('לכרטיס יש יחידות נוספות בבניין הזה. הסירו אותן לפני מעבר לבניין אחר.'),
+    };
+    return texts[key] ?? describeError(e);
+  }
+
+  private async addUnit() {
+    const c = this.addingUnit;
+    if (!c || !this.addUnitTo) return;
+    this.addUnitError = '';
+    try {
+      const r = await api.addCardUnit(c.id, c.revision, this.addUnitTo);
+      this.addingUnit = null;
+      const to = unitById(this.structure, this.addUnitTo);
+      this.say(tr('{unit} {label} נוספה לכרטיס של {name}.', { unit: this.unitWord(), label: to?.label ?? '', name: r.card.name }));
+      await Promise.all([this.refreshBuilding(), this.pickCard(r.card.id), this.loadList()]);
+    } catch (e) {
+      this.addUnitError = this.unitLinkText(e instanceof ApiError ? unitLinkRefusal(String(e.body.code)) : 'other', e);
+    }
+  }
+
+  private async removeUnit(c: TenantCardDetail, unitId: string, label: string) {
+    const ok = await confirmDialog({
+      heading: tr('הסרת יחידה נוספת'),
+      body: tr('{unit} {label} תוסר מהכרטיס של {name}. הכרטיס, יחידת הבית והחיובים שכבר נפתחו לא משתנים.', { unit: this.unitWord(), label, name: c.name }),
+      confirmLabel: tr('הסרה'),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.removeCardUnit(c.id, c.revision, unitId);
+      this.say(tr('{unit} {label} הוסרה מהכרטיס של {name}.', { unit: this.unitWord(), label, name: c.name }));
+      const stay = this.unitId === unitId ? c.unit_id : this.unitId;
+      await Promise.all([this.refreshBuilding(), this.pickUnit(stay, { step: false, cardId: c.id }), this.loadList()]);
+    } catch (e) {
+      this.say(this.unitLinkText(e instanceof ApiError ? unitLinkRefusal(String(e.body.code)) : 'other', e));
     }
   }
 
@@ -543,10 +596,11 @@ export class TenantsResidents extends LitElement {
         ${cell.kind === 'masked' ? html`<span class="ph num">${cell.text}</span>` : nothing}
         ${r.removed ? nothing : html`<span class="tag ${r.channel === 'app' ? 'acc' : r.channel === 'wa' ? 'ok' : ''}">${CHANNEL_TEXT()[r.channel]}</span>`}
         ${r.status !== 'current' ? html`<span class="tag ${r.status === 'former' ? 'bad' : 'warn'}">${STATUS_TEXT()[r.status]}</span>` : nothing}
+        ${r.extra_unit ? html`<span class="tag" data-extra-row>${tr('יחידה נוספת')}</span>` : nothing}
       </span>`;
     return r.removed
       ? html`<div class="well" role="listitem" data-result=${r.id} data-removed>${body}</div>`
-      : html`<div role="listitem"><button type="button" class="well" data-result=${r.id} aria-current=${r.id === this.cardId ? 'true' : 'false'}
+      : html`<div role="listitem"><button type="button" class="well" data-result=${r.id} ?data-extra-unit=${!!r.extra_unit} aria-current=${r.id === this.cardId && (!r.extra_unit || r.unit_id === this.unitId) ? 'true' : 'false'}
           @click=${() => void this.pickUnit(r.unit_id, { cardId: r.id })}>${body}</button></div>`;
   }
 
@@ -578,12 +632,14 @@ export class TenantsResidents extends LitElement {
         : html`<div class="unit-top">
             <div class="people scrollable" role="group" aria-label=${tr('הדיירים בדירה')}>
               ${cards.slice((page - 1) * per, page * per).map((c) => html`<button type="button" class="pill who" data-person=${c.id} aria-current=${c.id === this.cardId ? 'true' : 'false'} title=${c.name}
-                @click=${() => void this.pickCard(c.id)}><sw-avatar decorative name=${c.name} size="24"></sw-avatar><span>${c.name}</span></button>`)}
+                ?data-extra-unit=${!!c.extra_unit} @click=${() => void this.pickCard(c.id)}><sw-avatar decorative name=${c.name} size="24"></sw-avatar><span>${c.name}</span>${c.extra_unit ? html`<sw-icon name="link" size="13" title=${tr('יחידה נוספת')}></sw-icon>` : nothing}</button>`)}
             </div>
             ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.peoplePage = e.detail.page)}></sw-pager>` : nothing}
           </div>
           ${this.cardError ? html`<sw-state-panel state="error" compact heading=${tr('הכרטיס לא נטען')} hint=${this.cardError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickCard(this.cardId)}></sw-state-panel>`
-            : this.card ? html`<tenants-resident-card .card=${this.card} ?seesPhones=${!!o?.sees_phones} ?canManage=${manage}
+            : this.card ? html`<tenants-resident-card .card=${this.card} ?seesPhones=${!!o?.sees_phones} ?canManage=${manage} contextUnitId=${u.id} unitWord=${this.unitWord()}
+                @card-unit-add=${() => { this.addingUnit = this.card; this.addUnitTo = ''; this.addUnitError = ''; }}
+                @card-unit-remove=${(e: CustomEvent<{ card: TenantCardDetail; unitId: string; label: string }>) => void this.removeUnit(e.detail.card, e.detail.unitId, e.detail.label)}
                 @card-edit=${() => this.openEditor(this.card)} @card-move=${() => { this.moving = this.card; this.moveTo = ''; this.moveError = ''; }}
                 @card-remove=${() => this.card && void this.removeResident(this.card)} @card-changed=${() => void Promise.all([this.refreshBuilding(), this.pickCard(this.cardId)])}></tenants-resident-card>`
             : html`<sw-state-panel state="loading" compact></sw-state-panel>`}`}
@@ -612,6 +668,24 @@ export class TenantsResidents extends LitElement {
       <div class="foot" slot="footer">
         <button type="button" class="pill" ?disabled=${!filtersActive(f)} @click=${() => this.clearFilters()}>${tr('ניקוי')}</button>
         <button type="button" class="pill primary" @click=${() => (this.filtersOpen = false)}>${tr('הצגת התוצאות')}</button>
+      </div>
+    </sw-dialog>`;
+  }
+
+  /** TENANTS-MULTI-UNIT: "add an extra unit" - a unit of the same building for the same person (the management only). */
+  private unitDialog() {
+    const c = this.addingUnit;
+    if (!c) return nothing;
+    const items: DropdownItem[] = extraUnitChoices(this.structure, c).map(({ floor, unit }) => ({ id: unit.id, label: tr('{unit} {label}', { unit: this.unitWord(), label: unit.label }), group: floor.name }));
+    return html`<sw-dialog open heading=${tr('יחידה נוספת ל{name}', { name: c.name })} @close=${() => (this.addingUnit = null)}>
+      <div class="fgrid" data-unit-dialog>
+        <sw-dropdown block label=${tr('היחידה')} .items=${items} .value=${this.addUnitTo} placeholder=${tr('בחרו יחידה')} @change=${(e: CustomEvent<{ id: string }>) => (this.addUnitTo = e.detail.id)}></sw-dropdown>
+        <p class="muted">${tr('אותו אדם, אותו כרטיס: הודעה תגיע אליו פעם אחת, וכל יחידה תקבל חיוב משלה. המגבלה של מספרים לדירה נבדקת ביחידה שנבחרה.')}</p>
+        ${this.addUnitError ? html`<div class="err" role="alert" data-unit-error>${this.addUnitError}</div>` : nothing}
+      </div>
+      <div class="foot" slot="footer">
+        <button type="button" class="pill" @click=${() => (this.addingUnit = null)}>${tr('ביטול')}</button>
+        <button type="button" class="pill primary" data-unit-save ?disabled=${!this.addUnitTo} @click=${() => void this.addUnit()}>${tr('הוספה')}</button>
       </div>
     </sw-dialog>`;
   }
@@ -673,7 +747,8 @@ export class TenantsResidents extends LitElement {
         .unitPhones=${reachMap(o?.units).get(this.editorCard?.unit_id ?? this.unitId)?.phones ?? 0} .limit=${o?.limits.phones_per_unit ?? 0}
         @close=${() => (this.editorOpen = false)} @saved=${(e: CustomEvent<{ card: TenantCardDetail }>) => void this.onSaved(e.detail.card)}></tenants-resident-editor>
       ${this.filtersDialog()}
-      ${this.moveDialog()}`;
+      ${this.moveDialog()}
+      ${this.unitDialog()}`;
   }
 }
 

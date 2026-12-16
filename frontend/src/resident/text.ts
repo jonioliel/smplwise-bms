@@ -87,6 +87,9 @@ export const WORDS = {
   homeHello: { he: 'שלום, {name}', en: 'Hello, {name}' },
   unitLine: { he: 'דירה {unit}', en: 'Apartment {unit}' },
   unitLineBusiness: { he: 'יחידה {unit}', en: 'Unit {unit}' },
+  // TENANTS-MULTI-UNIT: the unit picker, shown only to a person with more than one unit
+  unitPick: { he: 'בחירת יחידה', en: 'Choose a unit' },
+  unitAll: { he: 'כל היחידות', en: 'All units' },
   homeEmptyTitle: { he: 'אין הודעות חדשות', en: 'No new messages' },
   homeEmptyBody: { he: 'הודעות מהנהלת הבניין יופיעו כאן.', en: 'Messages from the building management will appear here.' },
 

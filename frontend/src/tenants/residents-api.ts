@@ -27,6 +27,9 @@ export const createCard = (body: Record<string, unknown>) => post<TenantCardAnsw
 export const patchCard = (cardId: string, body: Record<string, unknown>) => patch<TenantCardAnswer>(path`tenants/cards/${cardId}`, body);
 export const moveCard = (cardId: string, revision: number, unitId: string) => post<TenantCardAnswer>(path`tenants/cards/${cardId}/move`, { revision, unit_id: unitId });
 export const removeCard = (cardId: string, revision: number) => del(path`tenants/cards/${cardId}` + query({ revision }));
+/** TENANTS-MULTI-UNIT: an extra unit of the same building on a card (the management only), and its removal. */
+export const addCardUnit = (cardId: string, revision: number, unitId: string) => post<TenantCardAnswer>(path`tenants/cards/${cardId}/units`, { revision, unit_id: unitId });
+export const removeCardUnit = (cardId: string, revision: number, unitId: string) => del(path`tenants/cards/${cardId}/units/${unitId}` + query({ revision }));
 /** The number of one card. The server writes its activity and audit rows before it answers. */
 export const revealPhone = (cardId: string) => post<TenantPhoneReveal>(path`tenants/cards/${cardId}/phone/reveal`);
 

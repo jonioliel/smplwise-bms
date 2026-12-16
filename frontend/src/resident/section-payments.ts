@@ -12,7 +12,7 @@
 import type { Result } from './api';
 import { h, icon, ICONS } from './dom';
 import { registerSection, type SectionCtx } from './registry';
-import { dateText, type Lang, type Words } from './text';
+import { dateText, text, type Lang, type Words } from './text';
 
 type State = 'unpaid' | 'late' | 'reported' | 'paid' | 'exempt';
 type Means = 'transfer' | 'cash' | 'cheque' | 'app' | 'other';
@@ -250,16 +250,46 @@ function render(ctx: SectionCtx): Node {
     body = h('div', { class: 'empty', attrs: { 'data-no-charges': '' } }, icon(WALLET, 'ic big'), h('h2', null, say(ctx, 'empty')), h('p', null, say(ctx, 'emptyBody')));
   } else {
     const d = data;
+    const units = unitsOf(d.charges);
+    const pick = unitPick !== null && units.some((u) => u.key === unitPick) ? unitPick : null;
     body = h('div', { class: 'stack' },
       ctx.online ? null : h('p', { class: 'hint' }, say(ctx, 'offline')),
       !d.can_report ? h('p', { class: 'hint', attrs: { 'data-report-off': '' } }, say(ctx, 'reportOff')) : null,
-      ...d.charges.map((c) => chargeCard(ctx, c, d.can_report)));
+      units.length > 1 ? unitPicker(ctx, units, pick) : null,
+      ...d.charges.filter((c) => pick === null || unitKey(c) === pick).map((c) => chargeCard(ctx, c, d.can_report)));
   }
   return h('div', { class: 'section payments', attrs: { 'data-screen': 'payments' } }, ...head, msg, body);
 }
 
+// ---------------------------------------------------------------- TENANTS-MULTI-UNIT: the unit picker
+
+/** The picker's value of a row: its building and unit (each unit of the person has its own rows). */
+export function unitKey(c: Pick<ResidentCharge, 'building' | 'unit'>): string {
+  return `${c.building}|${c.unit}`;
+}
+
+/** The distinct units of the rows, in the order they first appear. */
+export function unitsOf(charges: readonly Pick<ResidentCharge, 'building' | 'unit'>[]): { key: string; building: string; unit: string }[] {
+  const out: { key: string; building: string; unit: string }[] = [];
+  for (const c of charges) if (!out.some((u) => u.key === unitKey(c))) out.push({ key: unitKey(c), building: c.building, unit: c.unit });
+  return out;
+}
+
+let unitPick: string | null = null;
+
+/** All units, or one of them: shown only when the rows belong to more than one unit. */
+function unitPicker(ctx: SectionCtx, units: { key: string; building: string; unit: string }[], pick: string | null): HTMLElement {
+  const buildings = new Set(units.map((u) => u.building));
+  const btn = (key: string | null, label: string) => h('button', { class: 'seg-btn', attrs: { type: 'button', 'aria-pressed': pick === key ? 'true' : 'false', 'data-unit-pick': key ?? 'all' },
+    on: { click: () => { unitPick = key; ctx.rerender(); } } }, label);
+  return h('div', { class: 'seg wide', attrs: { role: 'group', 'aria-label': text(ctx.lang, 'unitPick'), 'data-unit-picker': '' } },
+    btn(null, text(ctx.lang, 'unitAll')),
+    ...units.map((u) => btn(u.key, buildings.size > 1 ? `${u.building} · ${u.unit}` : text(ctx.lang, 'unitLine', { unit: u.unit }))));
+}
+
 /** Forget what this section holds in memory (a sign-out, a test). */
 function resetPayments(): void {
+  unitPick = null;
   data = null;
   off = failed = loading = loadedOnce = busy = false;
   asking = null;

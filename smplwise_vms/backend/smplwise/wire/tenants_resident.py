@@ -34,7 +34,7 @@ class ResidentCard(ExactModel):
     building: str
     unit: str
     lang: Literal["he", "en"]
-    units: list[ResidentCardUnit]
+    units: list[ResidentCardUnit] = []
 
 
 class ResidentConsent(ExactModel):
