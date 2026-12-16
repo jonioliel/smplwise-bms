@@ -65,7 +65,7 @@ export interface WiskeyManagedManagedJob {
   to_version: string | null;
   steps: WiskeyManagedManagedJobStep[];
   started_at: string | null;
-  finished_at: string;
+  finished_at: string | null;
   core_gate: string | null;
   risk_accepted: boolean | null;
   storage_restored: boolean | null;
@@ -151,7 +151,7 @@ export interface WiskeyManagedPostRollbackJob {
   to_version: string;
   steps: WiskeyManagedPostRollbackJobStep[];
   started_at: string;
-  finished_at: string;
+  finished_at: string | null;
   core_gate: unknown;
   risk_accepted: boolean;
   storage_restored: boolean;
@@ -181,8 +181,8 @@ export interface WiskeyManagedPostUpgradeJob {
   to_version: string;
   steps: WiskeyManagedPostUpgradeJobStep[];
   started_at: string;
-  finished_at: string;
-  core_gate: string;
+  finished_at: string | null;
+  core_gate: string | null;
   risk_accepted: boolean;
   storage_restored: boolean;
   rollback_of: unknown;

@@ -74,7 +74,7 @@ class WiskeyManagedManagedJob(ExactModel):
     to_version: str | None
     steps: list[WiskeyManagedManagedJobStep]
     started_at: str | None
-    finished_at: str
+    finished_at: str | None  # WIRE-NULL-TIMES-2670: null while the run is running (answered before its worker ends)
     core_gate: str | None
     risk_accepted: bool | None
     storage_restored: bool | None
@@ -206,8 +206,8 @@ class WiskeyManagedPostUpgradeJob(ExactModel):
     to_version: str
     steps: list[WiskeyManagedPostUpgradeJobStep]
     started_at: str
-    finished_at: str
-    core_gate: str
+    finished_at: str | None  # WIRE-NULL-TIMES-2670: null while the run is running (answered before its worker ends)
+    core_gate: str | None  # WIRE-NULL-TIMES-2670: null until the run's Core gate step
     risk_accepted: bool
     storage_restored: bool
     rollback_of: Any
@@ -236,7 +236,7 @@ class WiskeyManagedPostRollbackJob(ExactModel):
     to_version: str
     steps: list[WiskeyManagedPostRollbackJobStep]
     started_at: str
-    finished_at: str
+    finished_at: str | None  # WIRE-NULL-TIMES-2670: null while the run is running (answered before its worker ends)
     core_gate: Any
     risk_accepted: bool
     storage_restored: bool

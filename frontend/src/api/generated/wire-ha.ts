@@ -214,10 +214,10 @@ export interface HaEntity {
   disabled: boolean;
   hidden: boolean;
   supported_features: number;
-  state: string;
+  state: string | null;
   last_changed: string | null;
   last_updated: string | null;
-  state_seen_at: string;
+  state_seen_at: string | null;
   available: boolean;
   removed_at: string | null;
   first_seen_at: string;

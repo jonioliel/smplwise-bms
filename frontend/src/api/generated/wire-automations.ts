@@ -521,8 +521,8 @@ export interface AutomationsReviewItem {
 export interface AutomationsRun {
   run_id: string;
   at: string;
-  finished_at: string;
-  duration_ms: number;
+  finished_at: string | null;
+  duration_ms: number | null;
   result: string;
   sentence: string;
   trigger: Record<string, string>;
@@ -556,7 +556,7 @@ export interface AutomationsRuns {
 export interface AutomationsRunsItem {
   run_id: string;
   at: string;
-  finished_at: string;
+  finished_at: string | null;
   result: string;
   sentence: string;
 }
