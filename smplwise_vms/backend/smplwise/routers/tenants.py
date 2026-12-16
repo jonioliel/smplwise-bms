@@ -145,11 +145,17 @@ def _card_detail(v: Viewer, c: dict[str, Any]) -> dict[str, Any]:
 def _card_read(request: Request, v: Viewer, c: dict[str, Any]) -> dict[str, Any]:
     """One card in full for a READ: with numbers shown (`privacy.phones_masked` = shown) and a caller who may see them, the number too,
     after its reveal rows are committed (a side write). Only a route on the read connection calls it: a route holding the write
-    connection must never open a side write (a static test walks the routers)."""
+    connection must never open a side write (a static test walks the routers).
+
+    TENANTS-FILE-2690 round 3 (re-review NF1): such a read is a reveal, so it passes the same per-user window as every reveal; past the
+    window the card still answers - with the number masked and nothing logged - so the card screen never breaks."""
     out = _card_detail(v, c)
     if c["phone"] and v.setting("privacy.phones_masked", c["building_id"]) == "shown" and v.sees_phones(c["building_id"]):
-        _log_reveal(request, v.principal, c)
-        out["phone_shown"] = display_phone(c["phone"])
+        from ..services.tenants import file as file_rules  # the window of reveals (imported here: the file's router imports this one)
+
+        if file_rules.take(request.app, v, c["building_id"], "reveal") == 0:
+            _log_reveal(request, v.principal, c)
+            out["phone_shown"] = display_phone(c["phone"])
     return out
 
 

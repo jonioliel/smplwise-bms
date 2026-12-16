@@ -91,7 +91,10 @@ def _unit_subject(v: Viewer, unit_id: str) -> tuple[dict[str, Any], F.Subject]:
 
 
 def take_window(request: Request, v: Viewer, building_id: str, kind: Literal["reveal", "export"]) -> None:
-    """The per-user window of reveals / exports (review F2 / F7), right before the log row: past it 429 with the seconds to wait."""
+    """PUBLIC - the one entry for other rows to the per-user window of reveals / exports (review F2 / F7; the privacy row's hand-over of
+    the management's copy calls it with "export"). Call it right before the log row: past the window it raises 429 `rate_limited`
+    with the seconds to wait (`details.retry_after_s`) and a sentence that says when to try again; nothing is counted when it raises.
+    A route that must answer anyway (the card read with numbers shown) uses `services.tenants.file.take` and masks instead."""
     wait = F.take(request.app, v, building_id, kind)
     if wait:
         raise ApiError(429, "rate_limited", F.limit_msg(kind, wait), retryable=True, details={"retry_after_s": wait})

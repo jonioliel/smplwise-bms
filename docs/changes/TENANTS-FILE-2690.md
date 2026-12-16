@@ -6,8 +6,8 @@
 |---|---|
 | Branch | `pilot/TENANTS-FILE-2690`, from `origin/release/2690-all` at `81a3503ce` (every tenants row of the train merged there); the train merged in again at `cfa162ccf` (round 1) and `872f55cd5` (round 2) |
 | Design | `docs/changes/CR-TENANTS-2690.md` sections 2.1, 5.1, 6, 7.3, 8.1, 13 "Resident file"; owner answers q21-q24 (recommended options); `docs/security/TENANTS_RESIDENT_GATE.md` (nothing of the gate changes) |
-| Status | **Built; round 2 done** (the security and privacy review of 16.12, `private/review/REVIEW_TENANTS_FILE_PRIVACY_2026-12-16.md`: "approved with fixes" - F1-F7 and I1 fixed, red then green, see "Round 2"). No migration. |
-| Next step | 1. the review's second look at round 2; 2. read the test server's job (`~/work/TENANTS-FILE-2690-out/`; queued in round 1, it runs the branch tip when it starts); 3. the door phase registers its hidden values in `file.HIDDEN_VALUES` |
+| Status | **Built; rounds 2 and 3 done** (the security and privacy review of 16.12, `private/review/REVIEW_TENANTS_FILE_PRIVACY_2026-12-16.md`: "approved with fixes" - F1-F7 and I1 fixed, red then green, see "Round 2"; the re-review `private/review/REREVIEW_TENANTS_FILE_PRIVACY_2026-12-16.md`: "approved with light fixes" - NF1 fixed, see "Round 3"). No migration. |
+| Next step | 1. at the merge with the privacy row: M1-M4 of the re-review (see "Merge notes" 7); 2. read the test server's job (`~/work/TENANTS-FILE-2690-out/`; queued in round 1, it runs the branch tip when it starts); 3. the door phase registers its hidden values in `file.HIDDEN_VALUES` |
 
 ## What changed
 
@@ -136,6 +136,28 @@ shows nothing (`round 2: past the per-user window ...` in `frontend/tests/eviden
 NOT_RUN in round 2: ruff (not installed in the PC's environment; the test server's job runs the backend lane), the whole backend
 suite and the gate, pixel baselines (none of this row's).
 
+## Round 3 - the re-review (16.12)
+
+| Finding | The fix | Test |
+|---|---|---|
+| **NF1** with "numbers shown" (`privacy.phones_masked = shown`) a card read (`GET /tenants/cards/{id}`) returned the full number outside the window | `routers/tenants.py` `_card_read`: such a read is a reveal and passes the same per-user window (`services.tenants.file.take(app, v, building, "reveal")`); within it the number is logged (`reveal.phone` + its audit row) and shown as before; past it the card still answers - `phone_shown` absent, the masked number only, **no** log row - so the card screen never breaks (its "show" then answers the 429 with its sentence) | `test_nf1_with_numbers_shown_a_card_read_passes_the_reveal_window_and_past_it_answers_the_card_masked` - red at `b403e5108` (the third read still carried the full number), green after the fix |
+
+**The public entry to the window for other rows:** `smplwise.routers.tenants_file.take_window(request, v, building_id, kind)` with
+`kind` = `"reveal"` or `"export"` - call it right before the log row; past the window it raises 429 `rate_limited` (with
+`details.retry_after_s` and the sentence) and counts nothing. A route that must answer anyway uses the service's
+`smplwise.services.tenants.file.take(app, v, building_id, kind) -> int` (0 = allowed and counted, else the seconds to wait).
+
+Ran on the PC (16.12, through the heavy-command queue, one file at a time):
+
+| What | Result |
+|---|---|
+| `tests/test_tenants_file_2690.py -k nf1` at the tests-only commit `b403e5108` | **1 failed** (the third read carried the full number) |
+| `tests/test_tenants_file_2690.py` after the fix | **25 passed** |
+| `tests/test_tenants_core_2690.py` (the core function edited) | 45 passed |
+| `tests/test_get_routes_read_conn.py -k tenants` | 27 passed (792 deselected) |
+
+NOT_RUN in round 3: the screen (no screen file changed), the whole backend suite and the gate.
+
 ## Interfaces for other rows
 
 * **Row PRIVACY (`pilot/TENANTS-PRIVACY-2690`) - "my data" export and the erasure must cover what the file shows.** The file has no
@@ -169,6 +191,15 @@ suite and the gate, pixel baselines (none of this row's).
 6. **Round 2, a core route edited (three lines):** `routers/tenants.py` `reveal_phone` passes the per-user window of reveals right
    before its log row (`from .tenants_file import take_window`, imported in the function: the file router imports the core router).
    The core's own tests do not reach the limit (default 10 a minute).
+7. **Round 3 (re-review), and what the merge with the privacy row needs:**
+   * a core function edited (four lines): `routers/tenants.py` `_card_read` passes the window of reveals (NF1, see "Round 3");
+   * **M3** - the privacy row's hand-over of the management's copy calls the public entry **`take_window(request, v, building_id,
+     "export")`** (`from .tenants_file import take_window`) right before its log rows, so the copy shares the export window;
+   * **M1** - with the privacy row's P3 ("the name changed", no values), `test_details_history_says_who_when_and_from_to` and
+     `test_f3_...` expect `{"changed": true}` for a live card's name instead of "from -> to";
+   * **M2** - the words of `privacy.withdrawn` in `services/tenants/file.py` `ACTION_WORDS` (he, en) and in
+     `frontend/src/tenants/file-words.ts` with the English pack (the action exists only in the privacy row, so it is added at the merge);
+   * **M4** - re-make the generated files (`python scripts/gen_wire_types.py`, `node scripts/i18n-split-langs.mjs`).
 
 ## Registry lines (for `management/*.json`, not edited by this row)
 
