@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Branch | `pilot/TENANTS-LINK-2690`, from `pilot/TENANTS-GATE-2690` (`46b7e8550`), with `pilot/TENANTS-CORE-2690` and `pilot/TENANTS-RESIDENTS-2690` (`445d099ab`) merged in (`e1378cc22`); review fixes on top of the gate's head `843427bf1` and the residents' / core heads `6fd44c96f` / `7b4c301a3` (merged in `d25e8707d`, `70e5ca351`) |
+| Branch | `pilot/TENANTS-LINK-2690`, from `pilot/TENANTS-GATE-2690` (`46b7e8550`), with `pilot/TENANTS-CORE-2690` and `pilot/TENANTS-RESIDENTS-2690` (`445d099ab`) merged in (`e1378cc22`); review fixes on top of the gate's, the residents' and the core's heads (last merged: gate `97ce2e429` in `782fde2dd`, residents `d86312701` with core `87b301a5b` in `5ac94c51d`) |
 | Design | `docs/changes/CR-TENANTS-2690.md` 5.6, 8.1, 8.2, 10.3, 10.4, 13 "App link"; `docs/security/TENANTS_RESIDENT_GATE.md` section 9, T15, T16, T18; owner decisions 15.12 (direct download link in phase 1, iPhone in the browser, no data inside the APK) |
 | Migration | `0255_tenants_link.sql` |
 | Status | **Built; security review 2026-12-15 fixed (2 High, 7 Medium, 9 of 10 Low - see "Review fixes"); tests see below.** |
@@ -176,6 +176,20 @@ run again; the last number of each file is on the final code.
 | `tests/test_backup.py` | **8 passed** | `0f5727ac9` |
 | `scripts/gen_wire_types.py --check` | **exit 0** | `0f5727ac9`, `707270c9c`, `15ce6551c` |
 
+After merging the gate's `97ce2e429` and the residents' / core heads (`5ac94c51d`), the files those merges touch, run again:
+
+| File | Result | Head |
+|---|---|---|
+| `tests/test_gate_always_run.py` | **19 passed** | `5ac94c51d` |
+| `tests/test_tenants_link_2690.py` | **64 passed, 1 skipped** | `5ac94c51d` |
+| `tests/test_tenants_gate_2690.py` | 43 passed, 1 failed (the gate's new health-clash test against CORE's reading of a stored reserved prefix, merge notes) -> **44 passed** | `5ac94c51d` -> `6c01dcaa6` |
+| `tests/test_tenants_gate_attacks_2690.py` | **65 passed, 1 skipped** | `5ac94c51d` |
+| `tests/test_tenants_core_2690.py` | **43 passed** | `5ac94c51d` |
+| `tests/test_tenants_residents_2690.py` | 22 passed, 1 failed -> that test alone **1 passed**: `test_a_caller_without_tenants_view_and_an_unknown_building_get_404` asserts `"67" not in r.text`, and the answer's random correlation id held `67` by chance (a flaky check of the residents row, not changed here) | `5ac94c51d` |
+| `tests/test_mfa_stepup_gates_2490.py` | **21 passed** | `5ac94c51d` |
+| `tests/test_wire_routers_e_2480.py` | **119 passed** | `5ac94c51d` |
+| `scripts/gen_wire_types.py --check` | **exit 0** | `5ac94c51d` |
+
 Frontend, through the workstation's heavy-run queue:
 - at `2eb28cc37`: `tsc --noEmit` (src) and `-p tsconfig.tests.json` **failed** - 3 errors TS2339 in `src/resident/download-page.ts`
   (the building answer narrowed to `never`; those lines are unchanged since `2357b9f7f`); eslint of the row's files 0 errors (2
@@ -223,6 +237,18 @@ tests still saved those values through the settings and failed after the merge (
 store the value directly, keeping their edge checks (a stored clash still never makes the gate claim the path):
 - `tests/test_tenants_gate_2690.py::test_gate_prefix_equal_to_tickets_prefix_leaves_tickets_alone`
 - `tests/test_tenants_gate_attacks_2690.py::test_gate_never_claims_a_reserved_prefix`
+- `tests/test_tenants_gate_2690.py::test_health_warns_while_the_gate_prefix_clashes` (new in the gate's `97ce2e429`): CORE reads a
+  stored reserved prefix as the default `home`, so the gate opens there and the health line says `open`; the test now expects that
+  for `healthz` and keeps the clash for the tickets prefix. For the lead: the gate row's own branch has not got CORE `c9e71a42d`, so it
+  does not see these three until it merges CORE.
+
+Merging the gate's later head (`97ce2e429`, in `782fde2dd`) - two conflicts, both sides kept:
+- `services/tenants/gate_app.py`: the gate's in-flight cap now wraps `_forward`, which still gets the outer `receive` (a download
+  streams); the gate's `_feature()` names each `/api/me` feature and reads the registry's `gate_module` stamp right after a router's own
+  `gate_feature` (a router whose route functions live in another module - the payments case of this row's test - keeps its own name).
+- `tests/test_tenants_gate_attacks_2690.py`: the gate's per-file import allowances, plus `app_release` in the common tenants list.
+Merging the residents' / core heads (`d86312701` / `87b301a5b`, in `5ac94c51d`): `tests/gate_always_run.json` keeps every entry (the
+core entry's two reasons joined).
 
 Earlier requests to other rows, now settled here: the edge streams downloads (above); one replace route (above); replacing the link is
 behind step-up because CORE added `tenants.configure` to the settings permissions.
