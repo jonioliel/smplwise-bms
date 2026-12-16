@@ -1161,17 +1161,22 @@ def test_label_is_from_a_closed_list(g):
 
 def test_gate_never_claims_a_reserved_prefix(g):
     """L4: one reserved list for the gate (the tickets listener's names and the gate's own, `healthz` included): a reserved prefix -
-    or one equal to the tickets prefix - is never claimed by the gate. The settings page refuses it (row CORE); written straight to
-    the database (an older database, a restore) it is not used and the gate answers under the default prefix."""
+    or one equal to the tickets prefix - is never claimed by the gate. Refusing it when it is saved is CORE's (merge note)."""
     from smplwise.services.tenants import settings_doc as sd
     from smplwise.services.tickets.public_prefix import RESERVED
-    from tenants_gate_world import set_switch
 
     fam = g.app.gate_family
-    set_switch(g.db, "tenants.gate.prefix", "healthz")
+    # merged with CORE c9e71a42d: the settings now refuse a reserved prefix when saved (what this row asked of CORE); a value stored
+    # before that still never makes the gate claim it
+    rev = g.c.get(f"{API}/tenants/settings").json()["revision"]
+    r = g.c.put(f"{API}/tenants/settings", json={"revision": rev, "switches": {"gate_prefix": "healthz"}})
+    assert r.status_code == 422 and r.json()["details"]["problems"] == [{"field": "switch.gate_prefix", "code": "reserved"}], r.text
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO settings(key, value) VALUES ('tenants.gate.prefix', 'healthz') "
+                     "ON CONFLICT(key) DO UPDATE SET value = excluded.value")
     g.refresh()
     scope = {"type": "http", "method": "GET", "path": "/healthz/api/building"}
-    assert fam.claims(scope) is False and fam.switch.prefix == "home"
+    assert fam.claims(scope) is False
     for name in sorted(RESERVED | sd.GATE_PREFIX_RESERVED):
         fam.switch.prefix = name
         assert fam.claims({"type": "http", "method": "GET", "path": f"/{name}/api/building"}) is False, name

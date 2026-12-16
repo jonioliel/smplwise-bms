@@ -173,17 +173,19 @@ def test_prefix_setting_moves_the_family(g):
 
 
 def test_gate_prefix_equal_to_tickets_prefix_leaves_tickets_alone(settings, monkeypatch):
-    """The settings page refuses this prefix (row CORE); written straight to the database (an older database, a restore) the tickets
-    family keeps its prefix and the gate answers nothing there."""
     g = build_gate(settings, monkeypatch, tickets_option=True)
     set_switch(g.db, "tickets.enabled", True)
+    # merged with CORE c9e71a42d: the settings now refuse the tickets prefix when saved; the edge still guards a stored clash (the
+    # tickets prefix moved onto the gate's later), so the value is stored directly here
+    rev = g.c.get(f"{API}/tenants/settings").json()["revision"]
+    r = g.c.put(f"{API}/tenants/settings", json={"revision": rev, "switches": {"gate_prefix": "support"}})
+    assert r.status_code == 422 and r.json()["details"]["problems"] == [{"field": "switch.gate_prefix", "code": "tickets"}], r.text
     set_switch(g.db, "tenants.gate.prefix", "support")
     g.refresh()
     cl = g.public()
     assert cl.get("/support/").status_code == 200
     assert cl.get("/support/api/building", headers={"x-gate-building": g.link()}).status_code == 404
     assert g.app.gate_family.conflict == "tickets", "the clash is visible"
-
 
 
 def test_settings_page_refuses_a_reserved_or_tickets_prefix(settings, monkeypatch):
