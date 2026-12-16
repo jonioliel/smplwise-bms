@@ -290,6 +290,14 @@ acceleration, `emulator -accel-check` passes) and `system-images;android-33;defa
 `default` image. On disk: about 1.1 GB for the emulator and 4.2 GB for the unpacked image
 (`%LOCALAPPDATA%\Android\Sdk\emulator`, `...\system-images\android-33`); remove both with `sdkmanager --uninstall
 emulator "system-images;android-33;default;x86_64"` and `avdmanager delete avd -n arx_shell_smoke` when not needed.
+`arx_shell_smoke` has a screen-lock PIN (set for the operator app's lock check, not recorded): with it the emulator's user
+stays locked after a cold boot and no activity can be started - use it only for the operator lock check.
+
+AVD for the residents' app: **`resident-test-api33`** (created 2026-12-16 with `avdmanager` from the same installed image,
+nothing downloaded; **no screen lock** - keep it that way; 1.5 GB RAM, 2 GB data partition, no snapshots, about 2.5 GB on
+disk under `%USERPROFILE%\.android\avd`). Start it as `emulator -avd resident-test-api33 -port 5586 -no-window -gpu
+swiftshader_indirect -no-audio -no-snapshot`; the debug app reaches a fake gate on the PC through `adb reverse` (plain http
+only to 127.0.0.1). Remove with `avdmanager delete avd -n resident-test-api33`.
 
 Debug builds also accept plain `http://127.0.0.1` (debug-only network security config and `BuildConfig.ALLOW_DEV_HTTP`),
 for a smoke test against the local development backend: `adb reverse tcp:8099 tcp:8099`, then add
@@ -377,10 +385,13 @@ docs/security/TENANTS_RESIDENT_GATE.md section 9). Change note: `docs/changes/TE
   (`intent://open#Intent;scheme=smplwise-resident;package=com.smplwise.resident;S.site=...;S.building=...;end`) and is
   kept. Any web page or app can send such a link, so every hand-off that would bind the app, move it to another site or
   change the kept building link first asks on a native dialog naming the full host; nothing of a new site loads before the
-  yes (`HandOff`). Moving to another site closes the old page, removes the credential and the device key, and wipes all web
-  storage, cookies, the HTTP cache and the app's temporary files before the new site opens (`SiteSwitch`). The WebView shows
+  yes (`HandOff`). Moving to another site closes the old page, removes the credential and the device key, and wipes the
+  web storage `WebStorage.deleteAllData()` removes, the cookies, the HTTP cache and the app's temporary files before the new
+  site opens (`SiteSwitch`). **Seen on the emulator (WebView 101): Cache Storage and service-worker registrations survive
+  `deleteAllData()`** - open, see `docs/changes/TENANTS-ANDROID-2690.md` "Emulator run 2". The WebView shows
   only the gate's path on that origin; every request that passes the WebView's request hook (documents, scripts, images,
-  fetch, frames, service-worker requests) anywhere else gets an empty 403; another https page, mailto: and tel: go to the
+  fetch, frames, service-worker requests) anywhere else gets an empty 403 (the redirect hop of an image request from an
+  in-scope address does not pass the hook - seen on WebView 101; the gate's `img-src 'self'` stops it); another https page, mailto: and tel: go to the
   phone's apps on a tap; nothing else opens (`ResidentOrigin`). WebSocket, WebRTC and DNS prefetch never pass that hook:
   for those the app relies on the gate page's Content-Security-Policy (`connect-src 'self'`, `script-src 'self'`), which
   `smplwise_vms/backend/tests/test_tenants_android_2690.py` pins. A WebView without the document-start script or the

@@ -7,9 +7,9 @@
 | Branch | `pilot/TENANTS-ANDROID-2690`, from `pilot/TENANTS-LINK-2690` (`2357b9f7f`), with `pilot/TENANTS-GATE-2690` (`843427bf1`, the security review fixes) and `pilot/TENANTS-PAGE-2690` (`d9aa345f0`, then `0260d13ea`; the residents' page and its bridge contract) merged in; on 2026-12-16 (round 2) `pilot/TENANTS-LINK-2690` again at `160783290` (its security review fixes, with GATE at `97ce2e429` and the residents' / core heads; no conflict). `pilot/TENANTS-PAGE-2690`'s later commits (merges of GATE and CORE, its test notes) were not taken: the bridge contract test still matches |
 | Design | `docs/changes/CR-TENANTS-2690.md` 10.2-10.5; `docs/security/TENANTS_RESIDENT_GATE.md` 5.1, 5.3, section 9, T7, T9, T16; owner decisions 15.12 (no data inside the APK; without the owner's key fingerprint the server offers no package) |
 | Migration | none |
-| Security review | `private/review/REVIEW_TENANTS_ANDROID_SECURITY_2026-12-16.md` (approve with conditions; High 0, Medium 3, Low 7, Info 6). Round 2 below ("Security review fixes") closes M1, M2, L1-L5, L7, I1, I4, I5 and part of L6; M3 (a run on Android) is **BLOCKED** on the emulator's screen lock (see "Emulator run") |
-| Status | **Built on the PC (Gradle run 2 of 2): JVM tests 74 / 74 (residents) and 91 / 91 (operator), repository test 19 / 19, the residents' debug package built and its permissions checked (no biometric, fingerprint or microphone permission), the residents' release build refused for a renamed copy of the SDK debug key by its fingerprint. The emulator run booted and installed the app but was blocked by the AVD's screen lock: no runtime check ran on Android. The three-phone install check is NOT_RUN (the owner runs it).** |
-| Next step | 1. **the lead decides question 1 of the report** (a second emulator run on a reset AVD - M3); 2. the lead reviews round 2 and passes the merge notes (below) to the GATE / PAGE / CR rows; 3. the LINK fixes are merged (the "no fingerprint = no package" rule, the stricter package check - minSdk at least 24, one signer in v2 / v3, no rotation - which the build meets, and the removal of the old gate-link replace route, which the app never used); 4. the owner creates the residents' release key (`docs/operations/RESIDENT_APP_HE.md` section 2); 5. **the first release puts the owner's key fingerprint into `app_release.RESIDENT_CERT_SHA256`, into `gradle.properties` `residentCertSha256`** and into the operations guide; 6. the owner runs the three-phone check below |
+| Security review | `private/review/REVIEW_TENANTS_ANDROID_SECURITY_2026-12-16.md` (approve with conditions; High 0, Medium 3, Low 7, Info 6). Round 2 below ("Security review fixes") closes M1, L1-L5, L7, I1, I4, I5 and part of L6. M2 is closed **except one gap the emulator found**: Cache Storage and service-worker registrations survive the move on WebView 101 (open, question 1 of the report). M3: emulator run 2 on a new AVD ran the dialogs, the bridge, containment, key generation and the move (see "Emulator run 2"); the three-phone check stays with the owner |
+| Status | **Built on the PC (Gradle run 2 of 2): JVM tests 74 / 74 (residents) and 91 / 91 (operator), repository test 19 / 19, the residents' debug package built and its permissions checked (no biometric, fingerprint or microphone permission), the residents' release build refused for a renamed copy of the SDK debug key by its fingerprint. Emulator run 2 (new AVD `resident-test-api33`, Android 13, WebView 101, fake gate with the gate's CSP): the three dialogs, the bridge with two signed exchanges, containment and the move passed, with three findings - Cache Storage and the service worker survive the move (M2 gap, open), the redirect hop of an image request passes the app's hook (stopped by the gate's CSP), the emulator's keystore is software only. The three-phone install check is NOT_RUN (the owner runs it).** |
+| Next step | 1. **the lead decides question 1 of the report** (the M2 gap: wipe the WebView data folder at the next start of the app; needs one more Gradle run and one more emulator run); 2. the lead reviews round 2 and passes the merge notes (below) to the GATE / PAGE / CR rows; 3. the LINK fixes are merged (the "no fingerprint = no package" rule, the stricter package check - minSdk at least 24, one signer in v2 / v3, no rotation - which the build meets, and the removal of the old gate-link replace route, which the app never used); 4. the owner creates the residents' release key (`docs/operations/RESIDENT_APP_HE.md` section 2); 5. **the first release puts the owner's key fingerprint into `app_release.RESIDENT_CERT_SHA256`, into `gradle.properties` `residentCertSha256`** and into the operations guide; 6. the owner runs the three-phone check below |
 
 ## What changed
 
@@ -73,7 +73,7 @@
   (launcher + the hand-off scheme), the install receiver not exported. The **built** package (round 2, `aapt dump permissions`) asks
   for exactly `REQUEST_INSTALL_PACKAGES`, `INTERNET`, `ACCESS_NETWORK_STATE` and the app's own
   `com.smplwise.resident.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core declares and uses it inside the app). Its merged
-  manifest has one more exported component, from AndroidX: `androidx.profileinstaller.ProfileInstallReceiver`, guarded by
+  manifest has one more exported component, from AndroidX (kept - lead decision 2026-12-16): `androidx.profileinstaller.ProfileInstallReceiver`, guarded by
   `android.permission.DUMP` (only the shell and the system can send to it). Own adaptive icon (a building, its own colour), own theme
   and strings (he / en).
 
@@ -84,9 +84,9 @@ Each fix started with a failing test (numbers in "Tests"). Paths under `app/src/
 | Finding | Fix | Test |
 |---|---|---|
 | **M1** the first hand-off bound the app to any https site silently; a hand-off replaced the kept building link silently | `HandOff.decide` (pure): the first bind, another building link for the kept site, and another site each ask on a native dialog that names the full host (`host[:port]`, `Site.host`); nothing of a new site loads before the yes; "no" or a dismissed dialog loads nothing new (first bind: the need-link panel). A plain launch, the same link or no link opens the kept site. A start from the recent-apps list (which re-delivers the last intent) counts as a plain launch. The dialog buttons ignore taps through an overlay (I4). `ResidentStore.bind` stores exactly what was confirmed | `HandOffTest` (6), `ResidentOriginTest.theHostTheDialogsNameIsTheFullHost`, repository test `test_the_screen_asks_before_binding_and_wipes_everything_when_moving` |
-| **M2** the move wiped too little, while the old page was still alive, and did not wait | `SiteSwitch` (pure order): close the old page first (its WebView's cache, history and form data cleared, then destroyed); on the bridge thread, after its pending calls, the credential and device key (one more try on failure), then the app's temporary files (`cache/updates`); on the main thread `WebStorage.deleteAllData()` (all web storage: local storage, IndexedDB, Cache Storage, service workers) followed by `getOrigins` as the completion signal, then `CookieManager.removeAllCookies(callback)` + `flush()`; only after both report back (or time out after 5 s, reported) is the app bound to the new site and the new page opened. When the credential cannot be removed the app stays on the old site (the old credential must never be presented to the new one) and says so; an incomplete wipe is reported. `ResidentBridge.leave()` removes the credential first and keeps the device key when that fails | `SiteSwitchTest` (6), `ResidentBridgeTest.leaving*` (2), repository test |
+| **M2** the move wiped too little, while the old page was still alive, and did not wait (**one gap open**, see "Emulator run 2": on WebView 101 `deleteAllData()` leaves Cache Storage and service-worker registrations) | `SiteSwitch` (pure order): close the old page first (its WebView's cache, history and form data cleared, then destroyed); on the bridge thread, after its pending calls, the credential and device key (one more try on failure), then the app's temporary files (`cache/updates`); on the main thread `WebStorage.deleteAllData()` (all web storage: local storage, IndexedDB, Cache Storage, service workers) followed by `getOrigins` as the completion signal, then `CookieManager.removeAllCookies(callback)` + `flush()`; only after both report back (or time out after 5 s, reported) is the app bound to the new site and the new page opened. When the credential cannot be removed the app stays on the old site (the old credential must never be presented to the new one) and says so; an incomplete wipe is reported. `ResidentBridge.leave()` removes the credential first and keeps the device key when that fails | `SiteSwitchTest` (6), `ResidentBridgeTest.leaving*` (2), repository test |
 | **L1** the "no request leaves" claim and its `wss` test line covered WebSocket, which the hook never sees; service workers unchecked on a WebView without the hook | Claim corrected in the code comments, this note and the README; the `wss` line removed from `ResidentOriginTest` with a comment on what the rule covers; the gate page's CSP is now a tested dependency (below); a WebView without `SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST` gets the "update Android System WebView" panel like one without the document-start script | repository test `test_the_gate_page_policy_keeps_every_connection_on_the_gate` |
-| **L2** no screenshot protection | `setRecentsScreenshotEnabled(false)` on Android 13+, `FLAG_SECURE` below (there it also blocks screenshots). The app lock stays an owner decision (question 3) | repository test |
+| **L2** no screenshot protection | `setRecentsScreenshotEnabled(false)` on Android 13+, `FLAG_SECURE` below (there it also blocks screenshots). The app lock stays an owner decision (an opt-in lock recommended; on the owner's questions page) | repository test |
 | **L3** a failed write of the rotated credential was ignored | One more try; when the credential still cannot be stored the page gets `{"status": 0, "code": "credential_unsaved"}` (never "paired" or a session); the vault keeps the newest value in memory, so the page's next call exchanges the newest value and stores it again | `ResidentBridgeTest` (3) |
 | **L4** one fixed temporary file, no "already running" guard, re-read between check and install | `UpdateLatch`: one update at a time per process and a 60 s pause after each run (a page cannot loop downloads); a unique temporary file per run under `cache/updates` (leftovers removed); the package is hashed again while it is copied into the installer session, a mismatch abandons the session | `UpdateCheckTest.oneUpdateRunsAtATimeAndAPageCannotLoopDownloads` |
 | **L5** operator libraries in the residents' package | `androidx.biometric` and `core-splashscreen` are `operatorImplementation`; verified on the built package (above and in "Tests") | repository test `test_operator_only_libraries_stay_out_of_the_residents_package`, `aapt dump permissions` |
@@ -107,7 +107,17 @@ all) rests on `script-src 'self'`. See "Merge notes".
 **Not fixed in round 2 (recorded):**
 
 - M1 option 2 (a permanent native strip with the host above the pairing page): not built; the host is named on every hand-off dialog.
-- M3: the emulator run was blocked (below); the three-phone check stays with the owner.
+- M2 gap (emulator run 2): `WebStorage.deleteAllData()` on WebView 101 leaves the old origin's Cache Storage and service-worker
+  registrations, and `getOrigins` answers empty all the same. The real residents' page uses neither (only `localStorage`, which is
+  wiped - `frontend/src/resident/store.ts`), so today only a page of the old site that registered a worker or a cache would leave
+  them. Proposed fix (question 1 of the report): the move stores the new site and a "wipe pending" mark, restarts the app's process,
+  and the next start deletes the WebView data folder (`app_webview`, the WebView cache folders) before any WebView exists - this
+  works on every Android and WebView version; `deleteAllData` and the cookie wipe stay as the first line. Needs one more Gradle run
+  and one emulator run (beyond this row's limits).
+- M3: emulator run 2 ran the runtime checks (below); the three-phone check stays with the owner.
+- Key level: the emulator's keystore is a software KeyMint (no StrongBox, no trusted environment), and the app accepted it - it
+  does not check the level of the key it made. Real phones with Google services must have a hardware keystore; reporting the key's
+  level at pairing (`KeyInfo`) so the gate can show or refuse a software key is a follow-up suggestion, not built.
 - L6.2 (the task inspects the keystore, not the produced package; Android Studio's injected signing would bypass it): not built - it
   could not be exercised before the owner's key exists. Instead the guide's release steps compare `apksigner verify --print-certs` with
   the pinned fingerprint, and the server pin refuses any other certificate. L6.4: the operator-key refusal was not run (that key is
@@ -160,7 +170,7 @@ stays in `tools/` as the record of the experiment.
 2. **No app lock in phase 1A, but no screen picture in recent apps.** CR 10.2 lists the app lock among the shell's reusable parts; the
    operator's lock is tied to its server list and settings screen, and the residents' app has neither. The recent-apps thumbnail is
    hidden (round 2, L2). **Contradiction recorded:** `docs/security/TENANTS_RESIDENT_GATE.md` T6 still says the site can require the
-   app lock - the owner decides (question 3 of the report) before phase 1B (doors): an opt-in lock in 1A, or T6 amended.
+   app lock - the owner decides before phase 1B (doors); the lead recommends an opt-in lock (on the owner's questions page).
 3. **Every update is confirmed by the resident.** The sideload check suggested silent updates where Android allows them; CR 10.4 asks
    for the checks, not for silence, and a confirmed install is the safer first step. No `UPDATE_PACKAGES_WITHOUT_USER_ACTION`.
 4. **The update offer shown by the page is the one fetched after the previous exchange** (kept in the app's preferences), because the
@@ -168,7 +178,8 @@ stays in `tools/` as the record of the experiment.
 5. **The experiment is not adopted** (see above): the app works without it, from the hand-off.
 6. **Every hand-off is confirmed** (round 2, M1): the strongest of the review's options. The dialog names the host only (not the gate
    prefix): the host is what a forged link must change.
-7. **Moving wipes everything** (round 2, M2): the app holds one site, so `deleteAllData` (not one origin) and all cookies; when the
+7. **Moving wipes everything** (round 2, M2; one gap open - Cache Storage and service workers on WebView 101): the app holds one
+   site, so `deleteAllData` (not one origin) and all cookies; when the
    credential cannot be removed the move does not happen.
 
 ## Tests
@@ -232,7 +243,7 @@ copy of the SDK debug key (alias `resident`, outside the repository) and no owne
 The merged manifest of `residentDebug` lists two exported components: `ResidentActivity` and AndroidX's
 `ProfileInstallReceiver` (permission `android.permission.DUMP`).
 
-### Emulator run (review item M3; one run through the heavy-job queue)
+### Emulator run 1 (review item M3; one run through the heavy-job queue)
 
 The SDK on this PC already has the emulator, the image `system-images;android-33;default;x86_64` and the AVD `arx_shell_smoke` (since
 2026-09-29); nothing was downloaded or installed. The run used a fake gate on 127.0.0.1 (pairing that verifies the device key's ES256
@@ -247,8 +258,41 @@ run was addressed.
 | The first hand-off (`smplwise-resident://open`) | **BLOCKED**: "unable to resolve Intent" - the emulator's user stayed `RUNNING_LOCKED`: the AVD has a screen-lock PIN from the operator app's lock test (2026-10), and the PIN is not recorded. A locked user resolves no ordinary activity (the launcher entry and the system browser did not resolve either) |
 | Bridge, key generation, containment, the link question, the wipe on moving | **NOT_RUN** (all depend on the first hand-off): no request reached the fake gate, the app's data directory did not exist yet (`run-as`: no such directory - the user's encrypted storage stayed locked), no crash; the emulator and the fake gate were stopped at the end (00:29 UTC) |
 
-The run was not repeated (the instruction allowed one). The fake gate and the driver stay outside the repository; question 1 of the
-report proposes a second run on the same AVD reset with `-wipe-data` (or a fresh AVD from the installed image), about 10 minutes.
+The run was not repeated. The lead then decided (2026-12-16): no reset of that AVD and no guessing; a new, separate AVD without a
+screen lock instead (run 2 below).
+
+### Emulator run 2 (lead decision 2026-12-16; one run through the heavy-job queue, 00:41-00:47 UTC)
+
+A new AVD **`resident-test-api33`** was created with `avdmanager` from the image already installed
+(`system-images;android-33;default;x86_64`); nothing was downloaded. No screen lock (checked: `locksettings verify` answered
+"Lock credential verified successfully", user 0 `RUNNING_UNLOCKED`); 1.5 GB RAM, 2 GB data partition, no snapshots; about 2.5 GB on
+disk; kept for later runs (`mobile/android-shell/README.md`, `docs/operations/RESIDENT_APP_HE.md` section 7). The package was
+`app-resident-debug.apk` from Gradle run 2 (6,021,329 bytes; the code of commit `42443e9b4`). The fake gate ran on the PC at
+127.0.0.1 with the gate's exact headers (the CSP read at start from `services/tickets/public_http.py`, `X-Frame-Options: DENY`,
+`no-referrer`, `nosniff`); the emulator reached it through `adb reverse` - the debug build allows plain http only to 127.0.0.1, and
+step 0 checks that the emulator's own address of the PC, 10.0.2.2, is refused. One extra page under the gate prefix, `/home/raw`,
+had **no CSP on purpose**, to test the app's own request rule without the CSP in front of it. "Another place" was a second port
+that logged every request reaching it. The emulator, the fake gate and the adb server it started were stopped at the end; no
+emulator process was left.
+
+| Check | Result |
+|---|---|
+| 0. Hand-off with `http://10.0.2.2:18781/home` | **passed**: no dialog, the "building's link is missing" panel, 0 requests |
+| 1. First hand-off (`http://127.0.0.1:18781/home`) | **passed**: dialog "Connect to this site?" - "The app will connect to 127.0.0.1:18781 and show only that site..."; 0 requests to the site before "Connect" |
+| Bridge (page with the gate's CSP) | **passed**: `window.ArxResidentApp` an object, frozen, not replaceable; a forged token answered nothing; `verify` paired (status 200); two `session` calls each 200 with a new session; the fake gate verified both ES256 signatures (P-256) over the rotated credential; the bridge absent in a same-origin child frame |
+| Key generation | **passed on the emulator's terms**: `resident.device.v1` (EC P-256) and `resident.vault.v1` (AES) in the Android Keystore, owned by the app's uid (read from the keystore database as root); both enforced at level SOFTWARE - the emulator has no StrongBox (`pm has-feature` false) and its KeyMint is the software one. Hardware backing is **not** shown by this run |
+| Containment, page with the gate's CSP | **passed**: fetch, no-cors fetch, image, both redirects, beacon, WebSocket, form and frames to another place all stopped (11 CSP violations recorded by the page); 0 requests reached another place |
+| Containment, page without CSP (the app's own rule) | fetch, no-cors fetch, image, beacon, form, frame and the service worker's own request: **stopped** (0 requests). **Reached another place: the WebSocket** (expected: the hook never sees it - L1) **and the redirect hop of an image request** (`/home/redirect-img-raw` -> another port): the hook sees the first, in-scope address only. The fetch redirect was stopped |
+| Navigation to another place | **passed**: the page stayed on `/home/raw` |
+| 2. Same site, another building link | **passed**: dialog "Replace the building link?" naming 127.0.0.1:18781; "Cancel" kept the first link; 0 requests |
+| 3. Another site (`/other`, same origin, so the new page can see what is left) | dialog "Move to another site?" naming 127.0.0.1:18781 and saying all data is removed; 0 requests before "Move" |
+| ... after "Move": credential and keys | **passed**: the device key deleted, the stored credential and the page's offer removed (kept: `site` = `/other`, `link` = the second link); the vault key stays (it holds nothing); the new page's `session()` answered "not paired" (401) without any request |
+| ... cookies, local storage, IndexedDB | **passed**: cookie empty, `localStorage` empty, `indexedDB.databases()` empty; no file names the old data any more in `Cookies` or `Local Storage` |
+| ... Cache Storage, service worker | **FAILED**: `caches.keys()` = `["arxemu"]`, the worker registered for `/home/` still listed; their files are still on disk (`app_webview/Default/Service Worker/`). `getOrigins` had answered empty |
+| Crashes | none |
+
+The fake gate and the driver stay outside the repository (scratchpad). Findings 1 and 2 are recorded under "Not fixed in round 2" and
+"Merge notes"; finding 3 (software key) under "Not fixed in round 2".
 
 ## NOT_RUN
 
@@ -256,10 +300,10 @@ report proposes a second run on the same AVD reset with `-wipe-data` (or a fresh
 - A release build signed with the owner's key - the key does not exist yet; the refusals without a key (round 1) and for a renamed
   copy of the SDK debug key (round 2) were run; the operator-key refusal was not (that key is never touched).
 - A build of both flavors on the test server (runner) - this row built on the PC only, as instructed.
-- **Any runtime check on Android** (review M3): the emulator run booted and installed the app but was blocked by the AVD's screen
-  lock (above). Pairing, the exchange, the WebView rules (including whether redirect hops and service-worker requests reach the hook,
-  and what `deleteAllData` removes on a real WebView), the update install, StrongBox / trusted-environment key generation are covered
-  by JVM tests of the pure logic only. Other API levels (26, 28, 34-36) were not tried.
+- **Runtime checks on real phones** (review M3): emulator run 2 covered the dialogs, the bridge, containment, key generation (in
+  a software keystore) and the move on Android 13 with WebView 101 only. Not run anywhere: a key in StrongBox or a trusted
+  environment, the update download and install, other API levels (26, 28, 34-36), newer WebView versions (which may also clear
+  Cache Storage and service workers), a real gate.
 - The experiment on a phone (only `apksigner` verification of the hinted package was run).
 
 ## Owner actions
@@ -272,7 +316,8 @@ report proposes a second run on the same AVD reset with `-wipe-data` (or a fresh
    offers no package at all (decision 15.12).
 3. Google developer verification for `com.smplwise.resident` before the 2027 enforcement (private sideload check of 15.12).
 4. The three-phone check below.
-5. Decide the app lock (question 3 of the report; `TENANTS_RESIDENT_GATE.md` T6) before phase 1B.
+5. Decide the app lock (`TENANTS_RESIDENT_GATE.md` T6) before phase 1B: the lead recommends an opt-in lock the resident turns on;
+   the question is on the owner's questions page.
 
 ## בדיקה ידנית: התקנה על שלושה טלפונים (הבעלים)
 
@@ -328,8 +373,9 @@ report proposes a second run on the same AVD reset with `-wipe-data` (or a fresh
   `mobile/android-shell/app/src/testOperator/`.
 - `AT-TENANTS-ANDROID-2690-1`: the automated part (JVM tests of both flavors 74 / 74 and 91 / 91, the repository test 19 / 19, the
   Gradle build of the residents' debug package with its permissions checked, the refused residents' release builds) passed on the PC,
-  see "Tests"; the emulator run was BLOCKED (AVD screen lock); the three-phone check and the runner build are NOT_RUN. Suggested
-  status: `NOT_RUN` until a run on Android, with the automated evidence attached.
+  see "Tests"; emulator run 2 passed except the M2 gap (Cache Storage and service workers survive the move); the three-phone check
+  and the runner build are NOT_RUN. Suggested status: `FAIL` on the M2 gap until question 1 is decided (or `NOT_RUN` if the lead
+  accepts the gap for phase 1A), with the evidence attached.
 - Deliverable "build of both flavors on the test server": NOT_RUN in this row (PC only).
 - No migration; no change to `management/*.json` from this row.
 
@@ -340,10 +386,14 @@ report proposes a second run on the same AVD reset with `-wipe-data` (or a fresh
   wildcard / `ws:` / `wss:` / `https:` / `data:` source in `services/tickets/public_http.CSP`;
   `smplwise_vms/backend/tests/test_tenants_android_2690.py::test_the_gate_page_policy_keeps_every_connection_on_the_gate` fails
   otherwise. Nothing is missing today. Optional hardening, not required by this row: `X-DNS-Prefetch-Control: off`.
+  **Seen on the emulator:** the redirect hop of an image request from an in-scope address is not seen by the app's request hook (it
+  reached another place on a page without CSP); on a page with the gate's CSP, `img-src 'self'` stopped it. So the gate must keep
+  `img-src 'self'` and never answer a gate address with a redirect off its own origin.
 - **TENANTS-PAGE-2690 - a new bridge answer.** `verify()` and `session()` can answer `{"status": 0, "code": "credential_unsaved"}`
   when the phone could not store the credential; `bridgeAnswer` reads status 0 as "no connection", and a retry works (the app keeps
   the newest credential in memory). A message of its own is optional.
 - **TENANTS-CR-2690 (`docs/security/TENANTS_RESIDENT_GATE.md`)** - record in section 9 ("Building link hand-off") / section 14 that
   every hand-off which binds the app, changes the kept link or moves it to another site is confirmed on a native dialog naming the
-  full host, and that a move wipes all of the app's web data first (review M1 fix 4); and the T6 contradiction about the app lock
-  (owner decision, question 3).
+  full host, and that a move wipes the app's web data first (review M1 fix 4; the Cache Storage / service-worker gap of emulator
+  run 2 is open); and the T6 contradiction about the app lock (owner decision: an opt-in lock before phase 1B, recommended by the
+  lead, is on the owner's questions page).

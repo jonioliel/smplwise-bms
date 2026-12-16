@@ -237,7 +237,8 @@ class ResidentActivity : AppCompatActivity() {
                 override fun wipeWebStorage(done: (Boolean) -> Unit) {
                     val storage = WebStorage.getInstance()
                     storage.deleteAllData()
-                    // getOrigins is answered after the deletion queued before it: an empty answer means nothing is left
+                    // getOrigins is answered after the deletion queued before it. An empty answer does NOT cover Cache Storage and
+                    // service-worker registrations: WebView 101 kept both (emulator run 2, 2026-12-16; open in the change note)
                     storage.getOrigins { origins -> done(origins == null || origins.isEmpty()) }
                     main.postDelayed({ done(false) }, WIPE_WAIT_MS)
                 }

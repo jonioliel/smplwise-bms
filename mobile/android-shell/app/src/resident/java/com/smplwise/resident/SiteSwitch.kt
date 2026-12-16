@@ -5,8 +5,10 @@ package com.smplwise.resident
  * 1. the old page is closed first (main thread), so no page, timer or worker of the old site runs or writes again;
  * 2. on the worker thread - after the bridge's pending calls, so an exchange in flight cannot store a credential afterwards - the
  *    old site's credential and device key go (one more try when that fails), then the app's temporary files;
- * 3. on the main thread, all web storage (local storage, IndexedDB, Cache Storage, service workers), then all cookies; each reports
- *    back (or times out, reported as failed) before the next starts;
+ * 3. on the main thread, the web storage WebStorage.deleteAllData() removes, then all cookies; each reports back (or times out,
+ *    reported as failed) before the next starts. Seen on the emulator (WebView 101, 2026-12-16): local storage, IndexedDB and the
+ *    cookies go; Cache Storage and service-worker registrations of the old origin stay (docs/changes/TENANTS-ANDROID-2690.md,
+ *    "Emulator run 2" - open);
  * 4. only then is the app bound to the new site and the new page opened.
  * When the credential cannot be removed the app stays on the old site: the old site's credential must never be presented to the new
  * one. Whatever did not complete is reported ([Steps.finished]). Pure: the screen supplies the steps and the two threads; the
