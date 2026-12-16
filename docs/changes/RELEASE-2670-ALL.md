@@ -251,3 +251,25 @@ Checks on the PC on the merged head `4cdac7ebf` (through `run_heavy.sh`, one tes
 
 Registry lines for the three rows and the two new test files are proposed to the lead (the train's agent does not edit
 `management/*.json`). NOT_RUN: the whole backend suite, the browser suite and the backend static check (the release gate).
+
+## 11. SUPPORT-WINDOW-READCONN-2670 (the train's red `test_get_routes_read_conn`)
+
+Merged on 2026-12-16 with `--no-ff` in a temporary detached worktree (`C:\cloude\wt-merge-swreadconn-2670`, removed at the end) on top of
+`b0310cbcc`; the row head was checked after a fetch before the merge. No conflict.
+
+| row | head | merge | what |
+|---|---|---|---|
+| `SUPPORT-WINDOW-READCONN-2670` | `a2a88e80c` | `2b9f92bfa` | `GET /support-window/session` and `/support-window/technical` answered 500 `database_busy` while another connection held the write lock: the refusal of anybody but the window's installer wrote its audit row through `db.write_aside()`, which waits the full lock time. The row now waits 0.5 s at most; when the lock stays busy it is kept in memory and the support window's closer writes it once the lock is free (past 200 kept rows a refusal waits for the lock as before - no row is dropped). The gate's own refusal row uses the same path instead of being given up, the technical view's 10-minute pause starts only with its row, and the kept rows are written at shutdown |
+
+The merged tree is the row's head tree (the train had not moved since the row was cut), so the row's PC checks are the merge's
+(docs/changes/SUPPORT-WINDOW-READCONN-2670.md, section 4; through `run_heavy.sh`, one file per process):
+
+| check | result |
+|---|---|
+| `test_get_routes_read_conn` (whole file) | 792 passed, 0 failed |
+| `test_support_window_2670` (whole file, 7 new tests: red on `b0310cbcc`, green here) | 61 passed, 0 failed |
+| `test_audited_refusals_sa2_04`, `test_refusal_audit_throttle`, `test_singletons_registered`, `test_shutdown_safely`, `test_error_contract_inventory_2490` | 13 + 5 + 4 + 3 + 7 passed, 0 failed |
+| `test_mfa_stepup_gates_2490` | 20 passed, 1 failed: `POST /recording-proof/check` only, the known failure of this base that the 2.66 merge closes; not touched here |
+
+Registry lines for the row are proposed to the lead (no new test file). NOT_RUN: the whole backend suite, the browser suite and the
+release gate.

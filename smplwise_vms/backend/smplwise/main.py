@@ -616,6 +616,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         # SEC3 (review L4): the last sign-in counters reach the database before the process ends
         _shutdown_step("rate limiter final flush", hua_svc.flush_limiter, app.state.db)
+        from .services import support_windows as sw_svc
+
+        # SUPPORT-WINDOW-READCONN-2670: the refusal rows the write lock kept out reach the database before the process ends
+        _shutdown_step("support window refusal rows", sw_svc.write_late_rows, app.state.db)
         from .services import events_ingest
         from .services import exports as ex
 
