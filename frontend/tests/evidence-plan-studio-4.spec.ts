@@ -382,20 +382,35 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     await expect(el).toHaveAttribute('data-selected', ids.lockAnchor);
     expect(await page.evaluate(() => (window as unknown as { __sel: unknown[] }).__sel)).toEqual([{ id: 'dr', kind: 'opening' }]);
     await expect(host.locator('sw-drawer[open]')).toBeAttached();
-    // a wall is a stray click: the lock stays selected. DEVICES-LIVE-REDS-2670: on the 1024 px tablet the west wall's middle lies under
-    // something drawn over the 3D (the click selected nothing at all), so the point is the first one along the wall - its middle first -
-    // whose topmost element is the 3D view's own canvas (not a pill, the room's pill of PLAN3D-R28-UI-2433, the card or a tool)
+    // a wall is a stray click: the lock stays selected. DEVICES-LIVE-REDS-2670: on the 1024 px tablet the level strip (its chips, the
+    // spread switch, the bar) stands over the west wall along its whole length, so the point is the first one along the walls - the west
+    // wall's middle first, then the north, east and south walls - whose topmost element is the 3D view's own canvas (not the strip, a
+    // room's pill of PLAN3D-R28-UI-2433, the card or a tool); the click must still land on a wall (asserted below)
     d = await describe3d(page, HOST);
     const wallAt = await (async () => {
-      const w = part('wall:w#0').position;
-      const zN = part('wall:n#0').position[2]; // the west wall runs from the north wall (plan y 0.1) to the south wall (plan y 0.6)
-      const zS = part('wall:s#0').position[2];
+      const at3 = (id: string) => d.parts.find((p) => p.id === id)?.position;
+      const w = at3('wall:w#0')!;
+      const n = at3('wall:n#0')!;
+      const s0 = at3('wall:s#0')!;
+      const e = at3('wall:e#0');
+      const xW = w[0];
+      const xE = e ? e[0] : xW + 2 * (n[0] - xW); // the north wall's middle lies halfway between the west and east walls
+      const zN = n[2]; // the west wall runs from the north wall (plan y 0.1) to the south wall (plan y 0.6)
+      const zS = s0[2];
+      const ts = [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9];
+      const points: [string, number, [number, number, number]][] = [
+        ...ts.map((t) => ['w', t, [xW, w[1], zN + t * (zS - zN)]] as [string, number, [number, number, number]]),
+        ...ts.map((t) => ['n', t, [xW + t * (xE - xW), n[1], zN]] as [string, number, [number, number, number]]),
+        ...(e ? ts.map((t) => ['e', t, [xE, e[1], zN + t * (zS - zN)]] as [string, number, [number, number, number]]) : []),
+        ...ts.map((t) => ['s', t, [xW + t * (xE - xW), s0[1], zS]] as [string, number, [number, number, number]]),
+      ];
       const box3d = (await el.boundingBox())!;
       const seen: string[] = [];
-      for (const t of [0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9]) {
-        const s = await el.evaluate((node, p) => (node as unknown as { toScreen: (q: [number, number, number]) => { x: number; y: number } | null }).toScreen(p), [w[0], w[1], zN + t * (zS - zN)] as [number, number, number]);
+      for (const [wall, t, q] of points) {
+        const s = await el.evaluate((node, p) => (node as unknown as { toScreen: (q: [number, number, number]) => { x: number; y: number } | null }).toScreen(p), q);
         if (!s) continue;
         const at = { x: box3d.x + s.x, y: box3d.y + s.y };
+        if (at.x <= box3d.x || at.x >= box3d.x + box3d.width || at.y <= box3d.y || at.y >= box3d.y + box3d.height) continue;
         const top = await page.evaluate(({ x, y }) => {
           let e: Element | null = document.elementFromPoint(x, y);
           while (e?.shadowRoot) {
@@ -407,9 +422,9 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
           return e?.localName === 'canvas' && root instanceof ShadowRoot && root.host.localName === 'sw-plan-3d' ? '' : (e?.closest('[class]')?.getAttribute('class') ?? e?.localName ?? 'nothing');
         }, at);
         if (top === '') return at;
-        seen.push(`${t}: ${top}`);
+        seen.push(`${wall} ${t}: ${top}`);
       }
-      throw new Error(`every point of the west wall lies under something drawn over the 3D (${seen.join('; ')})`);
+      throw new Error(`every point of the walls lies under something drawn over the 3D (${seen.join('; ')})`);
     })();
     await page.mouse.click(wallAt.x, wallAt.y);
     await expect.poll(() => page.evaluate(() => (window as unknown as { __sel: { kind: string }[] }).__sel.length)).toBe(2);
