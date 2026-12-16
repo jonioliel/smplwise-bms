@@ -28520,12 +28520,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The train cut from release/2660-all (2b7c36ac1) passes ONE full release gate with targeted re-runs; the migrations stay contiguous (0240 EVIDENCE-LINK, renumbered from 0243; 0241 SUPPORT-WINDOW; 0242 SHIFT-AUTO); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record. | 2026-12-16: PASS recorded from targeted release gate run2670r3 at 3d0a9a454 green in 11 min after the full run run2670r2 at c6ab850ad. full gate run2670r1 at c6ab850ad aborted (the runner froze at about 12:31 UTC and came back at 16:24 with a new boot; no OOM, panic, watchdog or thermal line; not memory); full gate run2670r2 at c6ab850ad red in 186 min: 0 hard failures, 7 test failures in three stale groups of EVIDENCE-LINK-2680 and COUNT-NOUNS-2670 (evidence-alarm :101 x3, evidence-public-ui5 :224 x2, pixel-wiskey-messaging :155 x2), 3 flaky, 0 quarantined (backend 50,658 passed / 0 failed / 2 flaky, preview 31,095 / 5, dev 1,193 / 0, fixture 323 / 0 / 1 flaky, pixel 538 / 2, visual 72 / 0, all other lanes green); fixed test-only in 0a95fe05a and 3d0a9a454 (pixel baselines refreshed on the runner, the whole spec 18 passed); targeted release gate run2670r3 at 3d0a9a454 (--after the run2670r2 report) green in 11 min: backend 4,607 passed, preview 1,016, dev 18, pixel 18, fixture 1, 0 failed, 0 flaky; release_check ready but for the tag.",
+    "commit": "3d0a9a454",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2670-ALL.md section 14.4; tag v2.67.0",
+    "executed_at": "2026-12-16"
   },
   {
     "id": "AT-ALARM-STATS-2670-1",
