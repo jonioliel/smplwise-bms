@@ -64,12 +64,15 @@ import java.util.concurrent.Executors
  * section 9). The site comes only from the download page's hand-off (`smplwise-resident://open` with the extras `site` and `building`),
  * after a yes on a native dialog that names its full host (HandOff: the first bind, another building link, another site), and is kept;
  * moving to another site wipes everything of the old one first (SiteSwitch), then restarts the app, whose next start deletes the
- * WebView's data folder before any WebView exists and only then opens the new site (MoveWipe). The WebView shows nothing but
+ * WebView's data folder before any WebView exists and only then opens the new site (MoveWipe); while a move is pending, no way into
+ * the screen opens anything (entryBlocked; follow-up review A-M1). The WebView shows nothing but
  * `https://<site>/<prefix>/...`:
  * - a navigation elsewhere: another https page, mailto: or tel: goes to the phone's own apps on a tap; everything else is blocked;
  * - every request that passes the WebView's request hook (documents, scripts, images, fetch / XHR, frames, service-worker requests) to
- *   anywhere but the gate gets an empty 403. A WebSocket, WebRTC and DNS prefetch / preconnect never pass that hook: for those the app
- *   relies on the gate page's Content-Security-Policy (`connect-src 'self'`, `script-src 'self'`; security review 2026-12-16 L1);
+ *   anywhere but the gate gets an empty 403. A WebSocket, WebRTC, DNS prefetch / preconnect and the redirect hops of sub-resources
+ *   (an image redirected elsewhere - emulator run 2) never pass that hook: for those the app relies on the gate page's
+ *   Content-Security-Policy (`connect-src 'self'`, `script-src 'self'`, `img-src 'self'`; security review 2026-12-16 L1, follow-up
+ *   review A-I4);
  * - the page's bridge `window.ArxResidentApp` is a frozen object put in place before the page's own scripts, on the gate's origin
  *   only (BridgeProtocol); its calls come back through the WebView's prompt channel, tagged with a per-screen secret, and are
  *   answered by ResidentBridge - which keeps the device credential sealed in the phone and hands the page only the short session.
@@ -101,6 +104,24 @@ class ResidentActivity : AppCompatActivity() {
     private var lastRendererRestart = 0L
     private var dialog: AlertDialog? = null
 
+    /** Automatic restarts that led to this start (RestartActivity; follow-up review A-L3); 0 once a start went through. */
+    private var restarts = 0
+
+    /** The "move did not finish" panel is up: nothing opens until the person's tap restarts the app. */
+    private var moveHeld = false
+
+    /** A move is under way in this screen (SiteSwitch, from the mark to the restart): its own restart step ends it. */
+    private var switching = false
+
+    private var resumed = false
+    private var restartAskedAt = 0L
+
+    /** Automatic restarts asked from this process that did not end it (blocked in the background): they count towards the bound. */
+    private var restartsHere = 0
+
+    /** One look again after a restart request had its time (a single pending one, however often the screen was entered). */
+    private val lookAgain = Runnable { if (!isDestroyed && resumed) entryBlocked() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -124,17 +145,19 @@ class ResidentActivity : AppCompatActivity() {
             val w = webView
             if (w != null && panel.visibility != View.VISIBLE && w.canGoBack()) w.goBack() else finish()
         }
-        // a move to another site completes here, before anything of a WebView runs in this process (MoveWipe)
-        when (MoveWipe(store.moves).atStart(webViewStarted) { WebViewData.wipe(dataDir, cacheDir) }) {
+        restarts = intent.getIntExtra(RestartActivity.EXTRA_RESTARTS, 0).coerceIn(0, MoveWipe.MAX_RESTARTS)
+        // a move to another site completes here, before anything of a WebView runs in this process (MoveWipe): the WebView's folders,
+        // the old site's device key and the temporary files go; the stored credential goes with the new binding (moves.complete)
+        when (MoveWipe(store.moves).atStart(webViewStarted, restarts) { wipeForMove() }) {
             MoveWipe.Start.Restart -> {
                 restartApp()
                 return
             }
             MoveWipe.Start.WipeFailed -> {
-                showPanel(R.string.move_failed_title, getString(R.string.move_failed), retry = true, onRetry = ::restartApp)
+                showMoveFailed()
                 return
             }
-            MoveWipe.Start.Normal, MoveWipe.Start.Moved -> Unit
+            MoveWipe.Start.Normal, MoveWipe.Start.Moved -> restarts = 0
         }
         webViewStarted = true
         if (!webViewUsable()) {
@@ -147,17 +170,86 @@ class ResidentActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (entryBlocked()) return // a hand-off (or a tap on the icon) while a move is pending opens nothing
         if (webViewUsable()) arrive(intent, restoring = false)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        // coming back while a move is pending: a restart asked for in the background may have been blocked - ask again (A-L3)
+        if (::store.isInitialized) entryBlocked()
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
     }
 
     /**
      * The bridge needs the document-start script, and the request rule needs the service-worker hook (without it a service worker's
      * requests would go out unchecked - security review 2026-12-16 L1): a WebView without either is treated as outdated.
      */
-    private fun webViewUsable(): Boolean =
-        WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
+    private fun webViewUsable(): Boolean {
+        webViewStarted = true // asking loads the WebView's package into this process
+        return WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
+    }
+
+    // ---- a pending move (MoveWipe) -----------------------------------------------------------------------------------
+
+    /**
+     * Every way into the screen after its start - a hand-off, a tap on the icon, coming back, a retry, any page opening - asks this
+     * first (follow-up review A-M1). With a move pending nothing opens - neither the old site nor the new one: the app restarts (its
+     * next start completes the move before any WebView exists), or the "move did not finish" panel stays. During this screen's own
+     * move (SiteSwitch) its restart step ends it. True when the caller must open nothing.
+     */
+    private fun entryBlocked(): Boolean {
+        if (switching) return true
+        return when (MoveWipe(store.moves).atEntry(moveHeld, restarts + restartsHere)) {
+            MoveWipe.Entry.Open -> false
+            MoveWipe.Entry.Restart -> {
+                dropDialog()
+                tearDownWebView()
+                hidePanel()
+                progress.visibility = View.VISIBLE
+                if (!restartApp()) {
+                    // a restart was asked a moment ago: look again once it had its time (it ends this process when it works)
+                    main.removeCallbacks(lookAgain)
+                    main.postDelayed(lookAgain, RESTART_GAP_MS)
+                }
+                true
+            }
+            MoveWipe.Entry.Hold -> {
+                showMoveFailed()
+                true
+            }
+        }
+    }
+
+    /** The move could not complete: nothing opens; "Try again" restarts the app (a tap of the person, not counted as automatic). */
+    private fun showMoveFailed() {
+        moveHeld = true
+        dropDialog()
+        tearDownWebView()
+        showPanel(R.string.move_failed_title, getString(R.string.move_failed), retry = true, onRetry = { restartApp(automatic = false) })
+    }
+
+    /** Closes an open question without taking it as an answer (it belongs to what is no longer shown). */
+    private fun dropDialog() {
+        dialog?.let {
+            dialog = null
+            it.dismiss()
+        }
+    }
+
+    /** The start after a move: the WebView's folders, the old site's device key and the temporary files; true when nothing stayed. */
+    private fun wipeForMove(): Boolean {
+        HardwareKeys(this).reset()
+        val files = Updater.wipe(applicationContext)
+        return WebViewData.wipe(dataDir, cacheDir) && files
+    }
 
     // ---- the hand-off ------------------------------------------------------------------------------------------------
 
@@ -166,6 +258,7 @@ class ResidentActivity : AppCompatActivity() {
      * native dialog that names the full host first, and nothing of a new site loads before that (HandOff; security review M1).
      */
     private fun arrive(intent: Intent?, restoring: Boolean) {
+        if (entryBlocked()) return
         val handed = handOff(intent)
         dialog?.dismiss()
         dialog = null
@@ -173,7 +266,7 @@ class ResidentActivity : AppCompatActivity() {
             HandOff.Step.NeedLink -> showNeedLink()
             is HandOff.Step.Open -> open(step.site, step.link, reload = handed == null || !restoring)
             is HandOff.Step.AskBind -> ask(
-                R.string.first_bind_title, getString(R.string.first_bind_message, step.host), R.string.first_bind_ok,
+                R.string.first_bind_title, getString(R.string.first_bind_message, HandOff.isolated(step.host)), R.string.first_bind_ok,
                 yes = {
                     store.bind(step.site, step.link)
                     open(step.site, step.link)
@@ -181,7 +274,7 @@ class ResidentActivity : AppCompatActivity() {
                 no = { if (store.site(dev) == null) showNeedLink() },
             )
             is HandOff.Step.AskLink -> ask(
-                R.string.relink_title, getString(R.string.relink_message, step.host), R.string.relink_ok,
+                R.string.relink_title, getString(R.string.relink_message, HandOff.isolated(step.host)), R.string.relink_ok,
                 yes = {
                     store.bind(step.site, step.link)
                     open(step.site, step.link)
@@ -189,7 +282,7 @@ class ResidentActivity : AppCompatActivity() {
                 no = { open(step.site, store.link, reload = false) },
             )
             is HandOff.Step.AskSwitch -> ask(
-                R.string.switch_site_title, getString(R.string.switch_site_message, step.host), R.string.switch_site,
+                R.string.switch_site_title, getString(R.string.switch_site_message, HandOff.isolated(step.host)), R.string.switch_site,
                 yes = { switchSite(step.from, step.to, step.link) },
                 no = { open(step.from, store.link, reload = false) },
             )
@@ -234,15 +327,16 @@ class ResidentActivity : AppCompatActivity() {
     }
 
     /**
-     * Leaves the old site completely (SiteSwitch; security review 2026-12-16 M2): the old page closes first; the credential and device
-     * key go on the bridge thread (after its pending calls); then the web storage `deleteAllData()` reaches, all cookies, the HTTP
-     * cache and the app's temporary files. Then the new site is stored as pending with a "wipe needed" mark and the app restarts: the
-     * next start deletes the WebView's whole data folder (Cache Storage and service workers included, which `deleteAllData()` leaves
-     * on WebView 101) before any WebView exists, and only then binds and opens the new site (MoveWipe; lead decision 2026-12-16).
+     * Leaves the old site completely (SiteSwitch; security review 2026-12-16 M2, follow-up review A-L1): first the new site is stored
+     * as pending with a "wipe needed" mark (one write); then the old page closes, the credential and device key go on the bridge thread
+     * (after its pending calls), then the web storage `deleteAllData()` reaches, all cookies, the HTTP cache and the app's temporary
+     * files; then the app restarts: the next start deletes the WebView's whole data folder (Cache Storage and service workers
+     * included, which `deleteAllData()` leaves on WebView 101) before any WebView exists, and only then binds and opens the new site
+     * (MoveWipe; lead decision 2026-12-16). When the mark cannot be written nothing is closed or wiped and the old site stays.
      */
     private fun switchSite(from: ResidentOrigin.Site, to: ResidentOrigin.Site, link: String?) {
         val old = bridge ?: newBridge(from)
-        var marked = false
+        switching = true
         progress.visibility = View.VISIBLE
         SiteSwitch(
             object : SiteSwitch.Steps {
@@ -270,32 +364,25 @@ class ResidentActivity : AppCompatActivity() {
                     main.postDelayed({ done(false) }, WIPE_WAIT_MS)
                 }
 
-                override fun mark(): Boolean {
-                    // the new site is only pending: it is bound at the next start, after the WebView's folders are gone
-                    marked = MoveWipe(store.moves).begin(store.kept(to), link)
-                    return marked
-                }
+                // the new site is only pending: it is bound at the next start, after the WebView's folders are gone
+                override fun mark(): Boolean = MoveWipe(store.moves).begin(store.kept(to), link)
 
                 override fun restart() {
-                    if (isDestroyed) return
-                    if (marked) {
-                        restartApp()
-                    } else {
-                        toast(R.string.switch_site_failed)
-                        open(from, store.link)
-                    }
+                    switching = false // from here a blocked restart is asked again when the person comes back (entryBlocked)
+                    if (isDestroyed) return // the mark stays: the next start completes the move
+                    restartApp()
                 }
 
                 override fun stayOnOld() {
-                    if (!isDestroyed) open(from, store.link)
+                    switching = false
+                    if (isDestroyed) return
+                    progress.visibility = View.GONE
+                    open(from, store.link, reload = false)
                 }
 
                 override fun finished(problems: List<String>) {
-                    if (isDestroyed || marked) return // after a mark the restart's folder wipe removes what is left
-                    when {
-                        "device" in problems -> toast(R.string.switch_site_failed)
-                        problems.isNotEmpty() -> toast(R.string.switch_site_incomplete)
-                    }
+                    // after the mark the restart's start removes what is left; without it nothing was touched
+                    if (!isDestroyed && "mark" in problems) toast(R.string.switch_site_failed)
                 }
             },
             worker = { bridgeThread.execute(it) },
@@ -306,6 +393,7 @@ class ResidentActivity : AppCompatActivity() {
     // ---- the page ----------------------------------------------------------------------------------------------------
 
     private fun open(target: ResidentOrigin.Site, link: String?, reload: Boolean = true) {
+        if (entryBlocked()) return
         hidePanel()
         if (site != target || webView == null) {
             tearDownWebView()
@@ -340,6 +428,7 @@ class ResidentActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun buildWebView(target: ResidentOrigin.Site) {
+        webViewStarted = true // whatever way led here (follow-up review A-M1): the folders are never deleted under this WebView
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         val w = WebView(this).apply { layoutParams = FrameLayout.LayoutParams(-1, -1) }
         w.settings.apply {
@@ -396,8 +485,10 @@ class ResidentActivity : AppCompatActivity() {
         site = null
     }
 
-    private fun userAgent(): String =
-        WebSettings.getDefaultUserAgent(this) + " SmplWiseResident/${BuildConfig.VERSION_NAME} (Android app)"
+    private fun userAgent(): String {
+        webViewStarted = true // the default user agent starts the WebView's code in this process
+        return WebSettings.getDefaultUserAgent(this) + " SmplWiseResident/${BuildConfig.VERSION_NAME} (Android app)"
+    }
 
     private inner class Client(private val target: ResidentOrigin.Site) : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -590,6 +681,7 @@ class ResidentActivity : AppCompatActivity() {
     }
 
     private fun retry() {
+        if (entryBlocked()) return
         val target = site ?: store.site(dev)
         if (target == null) return
         val again = failedUrl?.takeIf { ResidentOrigin.mayShow(target, it) }
@@ -606,20 +698,28 @@ class ResidentActivity : AppCompatActivity() {
 
     private fun toast(res: Int) = Toast.makeText(this, res, Toast.LENGTH_LONG).show()
 
-    /** Ends this process and starts the screen in a new one (RestartActivity), whose start completes the move first (MoveWipe). */
-    private fun restartApp() {
+    /**
+     * Ends this process and starts the screen in a new one (RestartActivity), whose start completes the move first (MoveWipe). One
+     * request at a time: false when one was asked less than [RESTART_GAP_MS] ago. An [automatic] restart counts towards
+     * MoveWipe.MAX_RESTARTS; the person's tap on "Try again" starts the count afresh.
+     */
+    private fun restartApp(automatic: Boolean = true): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (restartAskedAt != 0L && now - restartAskedAt < RESTART_GAP_MS) return false
+        restartAskedAt = now
         startActivity(
             Intent(this, RestartActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(RestartActivity.EXTRA_PID, android.os.Process.myPid()),
+                .putExtra(RestartActivity.EXTRA_PID, android.os.Process.myPid())
+                .putExtra(RestartActivity.EXTRA_RESTARTS, if (automatic) restarts + 1 else 0),
         )
+        if (automatic) restartsHere++
+        return true
     }
 
     override fun onDestroy() {
-        dialog?.let {
-            dialog = null // a dismissal by the screen going away is not an answer
-            it.dismiss()
-        }
+        main.removeCallbacks(lookAgain)
+        dropDialog() // a dismissal by the screen going away is not an answer
         tearDownWebView()
         bridgeThread.shutdown()
         updateThread.shutdown()
@@ -632,6 +732,9 @@ class ResidentActivity : AppCompatActivity() {
 
         /** How long a wipe step may take before it counts as failed (and the move goes on, reported). */
         const val WIPE_WAIT_MS = 5_000L
+
+        /** One restart request at a time: RestartActivity waits up to 2 s for this process to end. */
+        const val RESTART_GAP_MS = 3_000L
 
         /** True once anything of a WebView ran in this process: the WebView's folders are never deleted under it (MoveWipe). */
         @Volatile

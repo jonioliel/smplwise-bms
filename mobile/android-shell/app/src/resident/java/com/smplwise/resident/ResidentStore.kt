@@ -36,7 +36,9 @@ class ResidentStore(context: Context) : ResidentBridge.Offers {
 
     /**
      * The pending move and its "wipe needed" mark (MoveWipe): written with commit, so they are on disk before the app restarts. The
-     * completion binds the pending site and link (the link only when well formed), drops the old offer and clears the mark in one write.
+     * completion binds the pending site and link (the link only when well formed), drops the old offer, clears the mark and every
+     * vault slot (the sealed credential - whatever the old site left there never reaches the new one; follow-up review A-M1), in one
+     * write.
      */
     val moves: MoveWipe.Marks = object : MoveWipe.Marks {
         override fun pending(): MoveWipe.Pending? =
@@ -50,6 +52,7 @@ class ResidentStore(context: Context) : ResidentBridge.Offers {
 
         override fun complete(p: MoveWipe.Pending): Boolean {
             val e = prefs.edit().remove(KEY_WIPE).remove(KEY_MOVE_SITE).remove(KEY_MOVE_LINK).remove(KEY_OFFER)
+            prefs.all.keys.filter { it.startsWith(VAULT_PREFIX) }.forEach { e.remove(it) }
             if (p.site != null) e.putString(KEY_SITE, p.site) else e.remove(KEY_SITE)
             if (ResidentOrigin.linkOk(p.link)) e.putString(KEY_LINK, p.link) else e.remove(KEY_LINK)
             return e.commit()

@@ -25,8 +25,12 @@ object HandOff {
         data class AskSwitch(val from: ResidentOrigin.Site, val to: ResidentOrigin.Site, val link: String?, val host: String) : Step()
     }
 
-    // RED STUB (follow-up review A-L4): the old behaviour - the bare host
-    fun isolated(host: String): String = host
+    /**
+     * The host as a left-to-right island inside the dialog's (Hebrew) sentence: LEFT-TO-RIGHT ISOLATE ... POP DIRECTIONAL ISOLATE, so a
+     * host that begins with digits or is long is drawn in its own order and never mixes with the words around it (follow-up review
+     * A-L4). The host itself is `host[:port]` as the phone resolves it, never changed.
+     */
+    fun isolated(host: String): String = "\u2066" + host + "\u2069"
 
     /** [bound] / [keptLink]: what the app keeps; [handed] / [handedLink]: the hand-off (null for a plain launch). */
     fun decide(bound: ResidentOrigin.Site?, keptLink: String?, handed: ResidentOrigin.Site?, handedLink: String?): Step {
