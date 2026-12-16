@@ -1,9 +1,15 @@
 # SUPPORT-WINDOW-READCONN-2670 - the installer's two read routes failed with 500 while another request held the write lock
 
 ## State and next step
-- **State:** fixed, red then green on the PC (section 4). Branch `pilot/SUPPORT-WINDOW-READCONN-2670`, cut from `origin/release/2670-all`
-  at `b0310cbcc`. Merged into the 2.67 train (RELEASE-2670-ALL, section 11).
+- **State:** round 1 fixed and merged (sections 1-5; RELEASE-2670-ALL, section 11). Round 2 - the eight findings of the security review
+  of 16.12 (`private/review/REVIEW_SUPPORT_WINDOW_READCONN_2026-12-16.md`, verdict "approved with fixes") - fixed, each with a test that
+  failed first (section 6), and merged into the 2.67 train (RELEASE-2670-ALL, section 12). Branch `pilot/SUPPORT-WINDOW-READCONN-2670`,
+  round 1 cut from `b0310cbcc`, round 2 built on the train head `bb09d3ad7`.
 - **Next step:** none for this row; the train's release gate runs the whole suite.
+- **Where round 2 changed round 1:** a row is kept only while the closer runs (not with `SW_SUPPORT_WINDOW_WORKER=0`); a kept row's `at`
+  is the moment of the refusal and `written_at` is in its details (round 1 had `refused_at` in details); the `not_installer` row is
+  throttled; `not_done` is replaced by `is_due` / `noted`; the shutdown step is `write_late_rows_at_shutdown`. Sections 3 and 4 describe
+  round 1 as it was merged; section 6 is the current state.
 
 Found on the 2.67 train: `tests/test_get_routes_read_conn.py::test_converted_get_answers_while_the_write_lock_is_held` failed for
 `GET /api/v1/support-window/session` and `GET /api/v1/support-window/technical` (both came with SUPPORT-WINDOW-2670). No site, Home
@@ -98,6 +104,66 @@ NOT_RUN: the whole backend suite, the browser suite and the release gate (the le
 
 ## 5. Registry lines (for the lead; this agent does not edit `management/*.json`)
 - Row `SUPPORT-WINDOW-READCONN-2670` (PILOT, 2.67): the installer's two read routes answer their refusal while the write lock is held;
-  the refusal rows the lock kept out are written by the support window's closer; the technical view's pause starts only with its row.
-  Files: `services/support_windows.py`, `routers/support_window.py`, `main.py`, `tests/test_support_window_2670.py`.
-- Test catalog: `tests/test_support_window_2670.py` gains seven tests (section 4); no new file.
+  the refusal rows the lock kept out are written by the support window's closer, named in the log while they wait; the `not_installer`
+  row is throttled to one per user in five minutes; the technical view's pause starts only with its row. Files:
+  `services/support_windows.py`, `routers/support_window.py`, `main.py`, `audit.py` (optional `at`), `tests/test_support_window_2670.py`,
+  `tests/test_get_routes_read_conn.py` (one fixture line, section 6).
+- Test catalog: `tests/test_support_window_2670.py` gains sixteen tests over the two rounds (sections 11 and 12 of the file); no new file.
+
+## 6. Round 2 - the security review of 16.12
+
+The review (static reading, no tests run by it) found no critical or high finding; F1 and F2 medium, F3-F8 low. The lead asked for all
+eight, and overruled the round-1 choice on F6 (`at` must be the time of the action, MASTER_SPEC section 11).
+
+| # | finding | fix | test (section 12 of the file, unless named) |
+|---|---|---|---|
+| F1 | A kept row lives only in memory: a crash before the closer comes leaves no trace | When a row is kept, one WARNING line in the application log with ids only: `action`, `reason`, `user_id`, `request_id`, `refused_at` (no name, no display name). The same line for every row given up (F3) and every row still not written at shutdown (F4) | `test_f1_a_kept_row_leaves_a_log_line_with_ids_only` |
+| F2 | The `not_installer` row was unthrottled: any signed-in user (the two GET routes need no permission) wrote one row per request, and could fill the 200-row buffer | One row per user in `REFUSAL_AUDIT_EVERY_S` (5 min, the gate's window) through the existing throttle `ha_user_auth.RefusalAudits` (a subclass `_OwnRouteRefusals` with that window; key `not_installer\|<user id>`). The refusals between are counted into the next row (`details.repeats`) or, when the user stops, written by the closer as an end-of-window row (`details.summary = window_end`); a row that could not be written (500) is not folded away - the next refusal writes one and counts it (`missed`). The two "never dropped" comments are corrected: past the cap, a row whose full wait also fails is not written (logged by the gate; own_row answers 500 and the next refusal counts it) | `test_f2_the_not_installer_row_is_written_once_per_user_in_five_minutes_and_the_next_counts_the_rest`, `test_f2_the_count_of_a_user_who_stopped_is_written_by_the_closer`, `test_past_the_cap_a_refusal_waits_for_the_lock_itself_and_the_next_one_counts_it`; `test_the_installers_own_routes_answer_nobody_else` now expects one row per user |
+| F3 | One non-busy failure gave up the whole batch | After a batch failure that is not a busy lock, row by row (`_one_by_one`), each in its own transaction: a busy lock or a full data disk (`db.is_storage_full`) keeps that row and the rest; any other failure gives up that row alone, named in the log | `test_f3_one_bad_row_does_not_cost_the_others_and_a_full_disk_keeps_them` |
+| F4 | Shutdown: a busy lock or a closer write still running in its thread lost rows with no line | `_LATE_WRITE`: one `write_late_rows` at a time, so the shutdown's waits for the closer's. The shutdown step is `write_late_rows_at_shutdown`: every folded count (window over or not), one last write, then a log line for every row left | `test_f4_shutdown_waits_for_the_closers_write_and_names_every_row_left` |
+| F5 | The cap was soft (rows on their way did not count) | `_IN_FLIGHT` counts the rows the closer took; the cap is `len(_LATE) + _IN_FLIGHT` | `test_f5_the_cap_counts_the_rows_on_their_way` |
+| F6 | `at` was the write time | A kept row is written with `at` = the moment of the refusal and `details.written_at` = the moment it reached the database. `audit()` / `_write_audit()` take an optional `at` (None = now: the default is unchanged and no existing caller was changed). The manager's summary (`_summary`, by `at` between the opening and the end plus 15 min) now counts a gate refusal written late. `permission_revision` is still read when the row is written | `test_f6_a_late_row_carries_the_moment_of_the_refusal_and_the_managers_summary_counts_it` |
+| F7 | With `SW_SUPPORT_WINDOW_WORKER=0` kept rows waited until shutdown | `_CLOSER_RUNNING`, set by `worker_loop` while it runs (cleared in its `finally`): only then is a row kept; otherwise the refusal waits for the lock as before | `test_f7_with_the_closer_switched_off_a_refusal_waits_for_the_lock_as_before`; `test_the_closer_writes_the_kept_refusal_rows` checks the flag is cleared |
+| F8 | Technical view: the pause was marked before the row, so a second view at the same moment was handed out with no row | `is_due` (no mark) before, `noted` after the row is written; two views at once write two rows, never none. `not_done` (round 1) is gone | `test_f8_the_view_pause_starts_only_once_its_row_is_written`; `test_a_technical_view_whose_row_could_not_be_written_starts_no_pause` still passes |
+
+`tests/test_get_routes_read_conn.py` gains one line in `test_converted_get_answers_while_the_write_lock_is_held`: it sets the closer's
+flag (`support_windows._CLOSER_RUNNING`), because that test builds the app without its lifespan and `tests/conftest.py` switches the
+closer off, while in the product `main.py` starts it. Without the line the two routes would wait for the lock (F7's rule) and fail there;
+F7's own test checks the closer-off behaviour.
+
+**Red** - the new and adjusted tests against the train head `bb09d3ad7` (round 1): **13 failed, 5 passed**, each failure behavioural:
+
+| test | on `bb09d3ad7` |
+|---|---|
+| `test_the_installers_own_routes_answer_nobody_else` | 10 rows instead of 2 (F2) |
+| `test_the_installers_own_reads_answer_while_the_write_lock_is_held_and_the_refusal_row_follows` | 4 kept rows instead of 2 (F2) |
+| `test_the_closer_writes_the_kept_refusal_rows` | the flag still set after the loop ended (F7) |
+| `test_past_the_cap_a_refusal_waits_for_the_lock_itself_and_the_next_one_counts_it` | the next row did not count the failed one (`[None] == [1]`) |
+| `test_f1_...` | no log line (`0 == 1`) |
+| `test_f2_..._next_counts_the_rest` | 5 rows instead of 1 |
+| `test_f2_the_count_of_a_user_who_stopped_...` | 3 rows instead of 1 |
+| `test_f3_...` | the whole batch given up (`0 == 2`) |
+| `test_f4_...` | no line for the row left at shutdown (`0 == 1`) |
+| `test_f5_...` | a third row kept while two were on their way |
+| `test_f6_...` | `at` = the write time two hours later |
+| `test_f7_...` | 403 with the row kept instead of waiting for the lock |
+| `test_f8_...` | the pause was marked while the row was being written (`[True]`) |
+
+The five that passed are the unchanged round-1 tests and one existing test the `-k` filter also matched.
+
+**Green** (the same filter, before the last small change to `missed`, which keeps the actor for an end-of-window row): **18 passed, 0
+failed**. Then the whole files on the branch head `47a5e4492`, each in its own process through `run_heavy.sh`:
+
+| file | result |
+|---|---|
+| `tests/test_support_window_2670.py` (whole file: 61 before + 9 new) | 70 passed, 0 failed |
+| `tests/test_get_routes_read_conn.py` (whole file) | 792 passed, 0 failed |
+| `tests/test_audited_refusals_sa2_04.py` (the only `test_audit*` file) | 13 passed |
+| `tests/test_refusal_audit_throttle.py` (the throttle class reused here) | 5 passed |
+| `tests/test_singletons_registered.py` (`_OWN_REFUSALS`, `_IN_FLIGHT`, `_CLOSER_RUNNING` registered) | 4 passed |
+| `tests/test_shutdown_safely.py` (the new shutdown step) | 3 passed |
+| `tests/test_error_contract_inventory_2490.py` | 7 passed |
+| `tests/test_mfa_stepup_gates_2490.py` | 20 passed, 1 failed: `POST /recording-proof/check` only - the known failure of the train's base, closed by the 2.66 merge; not touched |
+| `ruff check --select F` over `smplwise/` and the two test files | one finding, not in this row: `services/shift_delivery.py:45` `shift_text` imported but unused (on the train head already; reported to the lead, not changed here). None in the files of this row |
+
+NOT_RUN: the whole backend suite, the browser suite and the release gate (the lead's). No runner job.

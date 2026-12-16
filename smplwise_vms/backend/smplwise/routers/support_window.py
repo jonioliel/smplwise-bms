@@ -113,15 +113,13 @@ def support_technical_view(request: Request, lang: Lang = Query("he"), principal
     """The technical state of the system (services/support_technical.py), from the last known answers of the devices - this asks nobody."""
     row = sw.own_row(conn, principal)
     doc = support_technical.build(settings_of(request), conn, health_report.build(settings_of(request), conn, probe=False), lang)
-    if sw.due(principal.user_id, "view", sw.VIEW_AUDIT_EVERY_S):
+    if sw.is_due(principal.user_id, "view", sw.VIEW_AUDIT_EVERY_S):
         # a read that records one row on success (as GET /reports/viewing): the row waits for the write lock and the data is not handed out
-        # without it (500 database_busy); SUPPORT-WINDOW-READCONN-2670: such a view starts no 10-minute pause, so the next view writes its row
-        try:
-            audit(conn, actor=principal, action="support.technical.viewed", decision="allowed", resource_type="support_window", resource_id=row["id"],
-                  request_id=_rid(request))
-        except BaseException:
-            sw.not_done(principal.user_id, "view")
-            raise
+        # without it (500 database_busy). SUPPORT-WINDOW-READCONN-2670 (review F8): the 10-minute pause starts once the row is written, so
+        # neither a view that failed for the lock nor a second view at the same moment is handed out without a row
+        audit(conn, actor=principal, action="support.technical.viewed", decision="allowed", resource_type="support_window", resource_id=row["id"],
+              request_id=_rid(request))
+        sw.noted(principal.user_id, "view")
     return doc
 
 

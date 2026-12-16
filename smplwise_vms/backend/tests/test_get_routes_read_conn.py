@@ -178,6 +178,12 @@ def test_converted_get_answers_while_the_write_lock_is_held(settings, monkeypatc
 
     from smplwise.db import Database
 
+    from smplwise.services import support_windows
+
+    # SUPPORT-WINDOW-READCONN-2670 (review F7): in the product the support window's closer runs (main.py starts it) and writes the refusal
+    # rows a busy lock kept out of the installer's two read routes; this app is built without its lifespan (and tests/conftest.py switches
+    # the closer off), so the test says it runs - as in the product, the refusal is answered and its row kept for the closer
+    monkeypatch.setattr(support_windows, "_CLOSER_RUNNING", True)
     app = create_app(settings)
     c = TestClient(app)
     assert c.get(f"{API}/me").status_code == 200  # the bootstrap administrator and the user touch exist before the lock is taken

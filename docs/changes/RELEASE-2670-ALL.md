@@ -273,3 +273,26 @@ The merged tree is the row's head tree (the train had not moved since the row wa
 
 Registry lines for the row are proposed to the lead (no new test file). NOT_RUN: the whole backend suite, the browser suite and the
 release gate.
+
+## 12. SUPPORT-WINDOW-READCONN-2670, round 2 (the security review of 16.12)
+
+Merged on 2026-12-16 with `--no-ff` in a temporary detached worktree (`C:\cloude\wt-merge2-swreadconn-2670`, removed at the end) on top of
+`bb09d3ad7`; the row head was checked after a fetch before the merge. No conflict. The merged tree is the row head's tree (the row was
+built on `bb09d3ad7` and the train had not moved), so the row's PC checks are the merge's.
+
+| row | head | merge | what |
+|---|---|---|---|
+| `SUPPORT-WINDOW-READCONN-2670` (round 2) | `dbcd60573` | `f20d0da3f` | The eight findings of `private/review/REVIEW_SUPPORT_WINDOW_READCONN_2026-12-16.md` ("approved with fixes"): a kept refusal row is named in the application log at once (ids only); the `not_installer` row is one per user in five minutes through the existing throttle (`ha_user_auth.RefusalAudits`), the rest counted into the next row or an end-of-window row; after a batch failure the closer writes row by row and keeps rows on a full disk; the shutdown's write waits for the closer's and names every row left; the cap counts the rows on their way; a kept row's `at` is the time of the refusal (`audit()` gains an optional `at`, default unchanged); nothing is kept while the closer is off; the technical view's pause is marked after its row |
+
+Checks on the PC (through `run_heavy.sh`, one file per process; docs/changes/SUPPORT-WINDOW-READCONN-2670.md, section 6):
+
+| check | result |
+|---|---|
+| the round-2 tests against `bb09d3ad7` (red) and the branch (green) | 13 failed, 5 passed -> 18 passed |
+| `test_support_window_2670` (whole file) | 70 passed, 0 failed |
+| `test_get_routes_read_conn` (whole file; one fixture line added: the closer runs, as in the product) | 792 passed, 0 failed |
+| `test_audited_refusals_sa2_04`, `test_refusal_audit_throttle`, `test_singletons_registered`, `test_shutdown_safely`, `test_error_contract_inventory_2490` | 13 + 5 + 4 + 3 + 7 passed, 0 failed |
+| `test_mfa_stepup_gates_2490` | 20 passed, 1 failed: `POST /recording-proof/check` only, the known failure of this base that the 2.66 merge closes |
+| `ruff check --select F` over `smplwise/` | one finding, not from this row: `services/shift_delivery.py:45` `shift_text` imported but unused - already on `bb09d3ad7`; left for its row / the lead (the backend lint lane is blocking at the release gate) |
+
+NOT_RUN: the whole backend suite, the browser suite and the release gate.
