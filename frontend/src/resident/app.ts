@@ -4,10 +4,12 @@
  * filled by the phone), then home. The device decides the first screen: a paired phone opens home with no link; the link only opens the
  * first screen of a new pairing. Offline or while the site updates, the saved content is shown with a banner, never an error page.
  * The bottom bar shows the sections the installation carries and the building switched on (registry.ts), at most five.
+ * Security review: a link in the address is kept in memory until the gate confirms it (L1); sign-out forgets the person at once, also
+ * without a connection, and home never opens again until the gate has heard it (L2).
  */
 import type { BuildingFace, GateClient, Me } from './api';
 import type { Place } from './base';
-import { updateOfferOf, type AppBridge, type UpdateOffer } from './bridge';
+import { appVersionOf, updateOfferOf, type AppBridge, type UpdateOffer } from './bridge';
 import { h, icon, ICONS } from './dom';
 import { bootPlan, chooseLang, codeReady, digitsOf, exchangeOutcome, pairRefusal, phoneLooksValid, type Worded } from './flow';
 import { entryPage, tabsFor, type SectionCtx } from './registry';
@@ -51,6 +53,7 @@ export class ResidentApp {
   private retrying = false;
   private typed = '';
   private timer: ReturnType<typeof setInterval> | null = null;
+  private flushing: Promise<boolean> | null = null;
   private readonly offer: UpdateOffer | null;
 
   constructor(env: Env) {
@@ -58,10 +61,9 @@ export class ResidentApp {
     const saved = env.store.read();
     this.face = saved.face;
     this.link = env.place.link ?? saved.link;
-    if (env.place.link && env.place.link !== saved.link) {
-      env.store.patch({ link: env.place.link, face: null });
-      this.face = null;
-    }
+    // a link in the address stays in memory: toFirst() keeps it once the gate has confirmed it, and a paired device never needs it, so
+    // a link of another (or an invented) building never replaces the saved one (security review L1)
+    if (env.place.link && env.place.link !== saved.link) this.face = null;
     this.tab = saved.tab ?? 'home';
     this.lang = chooseLang(saved.lang, saved.me, saved.face, env.nav);
     this.offer = updateOfferOf(env.bridge);
@@ -90,11 +92,18 @@ export class ResidentApp {
 
   private async boot(): Promise<void> {
     if (this.offer?.required) return this.show('updateRequired');
+    if (await this.flushSignout()) {
+      // signed out while the gate could not be told: whatever the device's cookie still opens, home never opens before the gate hears it
+      this.me = null;
+      this.banner = null;
+      return this.link ? this.toFirst() : this.show('needLink');
+    }
     const saved = this.env.store.read();
     const s = await this.env.api.openSession();
     const outcome = exchangeOutcome(s.ok ? null : s.failure);
     const plan = bootPlan({ exchange: outcome, link: this.link, saved: saved.paired && !!saved.me });
-    if ((plan === 'first' || plan === 'needLink') && saved.paired) this.env.store.forgetPersonal();
+    // a signed-out device forgets the person; so does a gate that answers 404 (switched off, another prefix): nothing will refresh it
+    if (((plan === 'first' || plan === 'needLink') && saved.paired) || outcome === 'gone') this.env.store.forgetPersonal();
     switch (plan) {
       case 'home':
         return this.enter();
@@ -168,6 +177,27 @@ export class ResidentApp {
 
   get hasBanner(): boolean {
     return this.banner !== null || this.view === 'offline' || this.view === 'unavailable';
+  }
+
+  /** The browser is back online: a sign-out made offline reaches the gate, then a screen that waits for the connection tries again. */
+  async back(): Promise<void> {
+    await this.flushSignout();
+    if (this.hasBanner) await this.retry();
+  }
+
+  /** Tells the gate of a sign-out it has not heard yet (one at a time); true while it still could not be told. */
+  private flushSignout(): Promise<boolean> {
+    if (!this.env.store.read().signoutPending) return Promise.resolve(false);
+    if (!this.flushing) {
+      this.flushing = this.env.api.signout().then((r) => {
+        const heard = r.ok || r.failure.status === 401; // 401: the device is already ended
+        if (heard) this.env.store.patch({ signoutPending: false });
+        return !heard;
+      }).finally(() => {
+        this.flushing = null;
+      });
+    }
+    return this.flushing;
   }
 
   // ---------------------------------------------------------------- language
@@ -282,6 +312,7 @@ export class ResidentApp {
     this.busy = true;
     this.firstError = null;
     if (this.view === 'first') this.render();
+    await this.flushSignout(); // an earlier sign-out made offline ends that device first (pairing again replaces its cookie)
     const r = await this.env.api.pairStart(this.phone);
     this.busy = false;
     if (!r.ok) {
@@ -396,7 +427,7 @@ export class ResidentApp {
   }
 
   private async afterPaired(): Promise<void> {
-    this.env.store.patch({ paired: true });
+    this.env.store.patch({ paired: true, signoutPending: false }); // a new device: an old sign-out mark no longer concerns this browser
     const s = await this.env.api.openSession();
     const outcome = exchangeOutcome(s.ok ? null : s.failure);
     if (outcome === 'ok') {
@@ -411,12 +442,6 @@ export class ResidentApp {
 
   private sectionCtx(): SectionCtx {
     const { api, store, bridge } = this.env;
-    let version: string | null = null;
-    try {
-      version = bridge ? bridge.version() : null;
-    } catch {
-      version = null;
-    }
     return {
       lang: this.lang,
       me: this.me!,
@@ -431,7 +456,7 @@ export class ResidentApp {
       signout: () => this.signout(),
       update: this.offer,
       installUpdate: () => this.installUpdate(),
-      appVersion: version,
+      appVersion: appVersionOf(bridge),
     };
   }
 
@@ -455,12 +480,16 @@ export class ResidentApp {
     this.render();
   }
 
+  /** Sign-out: the person is forgotten in this browser at once, with or without a connection; the gate is told now, or at the next
+   * start, return of the connection or pairing (security review L2). Until it has heard it, home never opens again. */
   private async signout(): Promise<boolean> {
-    const r = await this.env.api.signout();
-    if (!r.ok && r.failure.status !== 401) return false;
     this.env.store.forgetPersonal();
+    this.env.store.patch({ signoutPending: true });
+    this.me = null;
     this.banner = null;
     this.tab = 'home';
+    this.show('loading');
+    await this.flushSignout();
     await (this.link ? this.toFirst() : Promise.resolve(this.show('needLink')));
     return true;
   }

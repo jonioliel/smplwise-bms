@@ -48,10 +48,14 @@ export function bridgeAnswer(raw: string): { status: number; body: Record<string
   return { status: 0, body: { code: 'offline' } };
 }
 
-// RED STUB (TENANTS-PAGE-2690 security fixes): today's behaviour, replaced by the fix
+/** The shape of an app version the page shows (the update offer's and `version()`'s alike). */
+const VERSION_RE = /^[0-9A-Za-z.+-]{1,32}$/;
+
+/** The app's version for settings, only when it has the shape of a version (security review L4: shown as text, still bounded). */
 export function appVersionOf(bridge: AppBridge | null): string | null {
   try {
-    return bridge ? bridge.version() : null;
+    const v: unknown = bridge ? bridge.version() : null;
+    return typeof v === 'string' && VERSION_RE.test(v) ? v : null;
   } catch {
     return null;
   }
@@ -63,7 +67,7 @@ export function updateOfferOf(bridge: AppBridge | null): UpdateOffer | null {
     const raw = bridge.update();
     if (!raw) return null;
     const obj = JSON.parse(raw) as { version?: unknown; required?: unknown };
-    if (typeof obj.version !== 'string' || !/^[0-9A-Za-z.+-]{1,32}$/.test(obj.version)) return null;
+    if (typeof obj.version !== 'string' || !VERSION_RE.test(obj.version)) return null;
     return { version: obj.version, required: obj.required === true };
   } catch {
     return null;

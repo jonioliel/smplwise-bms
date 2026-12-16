@@ -7,7 +7,9 @@
  *  - a session goes in `x-gate-session` (never a cookie, never the address); a 401 `session_required` renews it once;
  *  - in a browser the device lives in the gate's HttpOnly cookie, so a session is asked for with an empty body; inside the residents'
  *    app (bridge.ts) the app answers the code and the session itself and the page never sees what the app holds;
- *  - every write carries a `client_request_id` (the gate stores the answer and replays it for the same id).
+ *  - every write carries a `client_request_id` (the gate stores the answer and replays it for the same id); a section that may send
+ *    again passes its own id and reuses it, so a write whose answer was lost is stored once;
+ *  - one session exchange at a time: the gate rotates the device credential on every exchange, so parallel callers share one.
  * Answers are `{"code": ...}`; the page words them (text.ts).
  */
 import { apiBase } from './base';
@@ -32,6 +34,8 @@ export interface Me {
   device: { id: string; kind: string; label: string; paired_at: string };
   cards: MeCard[];
   consent: { asked: boolean; answer: 'yes' | 'no' | null };
+  /** whether the resident may change the consent in the app (row GATE adds it; an older gate does not send it - see flow.consentMode) */
+  consent_editable?: boolean;
   new_devices: number;
   features: string[];
 }
@@ -40,6 +44,8 @@ export interface Device { id: string; kind: string; label: string; state: string
 /** A section's own path under the gate api: lower-case segments, no dots, no query, no leading slash. */
 const SECTION_PATH = /^[a-z0-9][a-z0-9_-]*(\/[A-Za-z0-9_-]+)*$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+/** The gate's shape of a client request id (services/tenants/gate_app). */
+const REQUEST_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 
 export function failureOf(status: number, body: unknown): Failure {
   const b = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
@@ -87,6 +93,7 @@ export class GateClient {
   private readonly base: string;
   private readonly opts: ClientOptions;
   private session: { value: string; until: number } | null = null;
+  private opening: Promise<Result<SessionAnswer>> | null = null;
 
   constructor(opts: ClientOptions) {
     this.opts = opts;
@@ -159,7 +166,14 @@ export class GateClient {
 
   // ---------------------------------------------------------------- the session
 
-  async openSession(): Promise<Result<SessionAnswer>> {
+  /** One exchange at a time: a caller that comes while one runs gets its answer (security review M2 - the gate rotates the device
+   * credential on every exchange and tolerates two holders of one value, not three). */
+  openSession(): Promise<Result<SessionAnswer>> {
+    if (!this.opening) this.opening = this.exchange().finally(() => { this.opening = null; });
+    return this.opening;
+  }
+
+  private async exchange(): Promise<Result<SessionAnswer>> {
     this.session = null;
     let r: Result<SessionAnswer>;
     const bridge = this.opts.bridge;
@@ -203,9 +217,11 @@ export class GateClient {
         const s = await this.openSession();
         if (!s.ok) return fail(s.failure);
       }
-      const r = await this.call<T>(method, path, { body, session: this.session!.value });
+      const used = this.session?.value;
+      if (!used) return fail(failureOf(401, { code: 'session_required' }));
+      const r = await this.call<T>(method, path, { body, session: used });
       if (!r.ok && r.failure.status === 401 && round === 0) {
-        this.session = null;
+        if (this.session?.value === used) this.session = null; // only the refused value: a sibling may have opened a newer one
         continue;
       }
       return r;
@@ -213,8 +229,11 @@ export class GateClient {
     return fail(failureOf(401, { code: 'session_required' }));
   }
 
+  /** A write with its client request id. A section that keeps its own id for a retry (an outbox item written offline) passes it in
+   * the body and it is kept, so a write whose answer was lost is stored once; any other write gets a fresh id here. */
   private write<T>(method: string, path: string, body: Record<string, unknown> = {}): Promise<Result<T>> {
-    const id = this.opts.newId ? this.opts.newId() : randomId();
+    const own = body.client_request_id;
+    const id = typeof own === 'string' && REQUEST_ID_RE.test(own) ? own : this.opts.newId ? this.opts.newId() : randomId();
     return this.authed<T>(method, path, { ...body, client_request_id: id });
   }
 
@@ -255,7 +274,7 @@ export class GateClient {
     return this.authed<T>('GET', path);
   }
 
-  /** A write of a section's own gate route; the request id is added here. */
+  /** A write of a section's own gate route; the request id is added here unless the body carries a valid one of its own (kept). */
   async send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body: Record<string, unknown> = {}): Promise<Result<T>> {
     if (!SECTION_PATH.test(path)) throw new Error('not a gate path');
     return this.write<T>(method, path, body);

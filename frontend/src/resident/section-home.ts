@@ -5,6 +5,7 @@
  */
 import type { Result } from './api';
 import { h, icon, ICONS } from './dom';
+import { writeRefusal } from './flow';
 import { partsFor, registerHomePart, registerSection, type SectionCtx } from './registry';
 import { WORDS, text, type Key } from './text';
 
@@ -20,13 +21,14 @@ function card(name: string, ic: string, title: string, body: string, ...actions:
     actions.length ? h('div', { class: 'actions' }, ...actions) : null);
 }
 
-/** A write from a card: while it runs the buttons wait; a failure is said in the card. */
+/** A write from a card: while it runs the buttons wait; a failure is said in the card (the connection, the hourly limit, the server). */
 function act(ctx: SectionCtx, box: HTMLElement, run: () => Promise<Result<unknown>>): void {
   for (const b of Array.from(box.querySelectorAll('button'))) b.disabled = true;
   void run().then(async (r) => {
     if (r.ok) return ctx.refreshMe();
+    const why = writeRefusal(r.failure);
     box.querySelector('[data-role="refusal"]')?.remove();
-    box.append(h('p', { class: 'refusal', attrs: { role: 'alert', 'data-role': 'refusal' } }, say(ctx, r.failure.offline ? 'noConnection' : 'failedAction')));
+    box.append(h('p', { class: 'refusal', attrs: { role: 'alert', 'data-role': 'refusal' } }, say(ctx, why.key, why.vars)));
     for (const b of Array.from(box.querySelectorAll('button'))) b.disabled = false;
   });
 }
@@ -67,7 +69,7 @@ registerHomePart({
   order: 3,
   feature: null,
   render: (ctx) => {
-    if (!ctx.me.consent.asked) return null;
+    if (!ctx.me.consent.asked || ctx.me.consent_editable === false) return null; // the gate says the building records consent itself
     const box = card('consent', ICONS.chat, say(ctx, 'consentTitle'), say(ctx, 'consentBody'));
     const answer = (a: 'yes' | 'no') => () => act(ctx, box, () => ctx.api.send('POST', 'consent', { answer: a }));
     box.append(h('div', { class: 'actions' },

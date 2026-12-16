@@ -51,15 +51,35 @@ export function pairRefusal(f: Failure): Worded {
   return { key: 'tryLater' };
 }
 
-// RED STUB (TENANTS-PAGE-2690 security fixes): today's behaviour, replaced by the fix
-export function writeRefusal(_f: Failure): Worded {
+/** A refused write of the resident's own (consent, a phone, a card's answer) in words: the connection, the hourly limit, the server. */
+export function writeRefusal(f: Failure): Worded {
+  if (f.offline) return { key: 'noConnection' };
+  if (f.status === 429) return { key: 'slowDown', vars: { min: Math.max(1, Math.ceil(f.retryAfter / 60)) } };
+  if (f.status >= 500) return { key: 'tryLater' };
   return { key: 'failedAction' };
 }
-export function consentMode(_me: Me, managed: boolean): 'managed' | 'switch' | 'choose' {
-  return managed ? 'managed' : 'switch';
+
+/**
+ * How settings offers the WhatsApp consent (security review L3, owner decision: option a). The gate says in `/api/me`
+ * `consent_editable` whether the resident may change it in the app (the building's setting is "ask after the first sign-in"):
+ *  - `false`: no control, only "handled by the building management";
+ *  - `true`, or an older gate without the field: a switch when every card has one answer, else ("not chosen yet", or different answers
+ *    on several cards - the gate sends `answer: null` for both) two plain choices, never a switch drawn as off;
+ *  - an older gate: "managed" only after its refusal said so (`managedByRefusal`, remembered until the page is reloaded).
+ */
+export function consentMode(me: Me, managedByOldGate: boolean): 'managed' | 'switch' | 'choose' {
+  if (me.consent_editable === false) return 'managed';
+  if (me.consent_editable === undefined && managedByOldGate) return 'managed';
+  return me.consent.answer === null ? 'choose' : 'switch';
 }
-export function managedByRefusal(_me: Me, f: Failure): boolean {
-  return f.status === 404;
+
+/**
+ * Does this refusal of a consent change mean "the building records consent itself"? Only for an older gate (no `consent_editable`),
+ * and only its 404: that gate answers so when the setting is not "after the first sign-in", but its 404 is the uniform one (a gate
+ * switched off or a missing route look the same) - it has no answer of its own for this case. With the field, nothing is guessed.
+ */
+export function managedByRefusal(me: Me, f: Failure): boolean {
+  return me.consent_editable === undefined && !f.offline && f.status === 404;
 }
 
 type Exchange = 'ok' | 'signedOut' | 'pending' | 'offline' | 'down' | 'gone';

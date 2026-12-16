@@ -1,10 +1,14 @@
 /**
- * TENANTS-PAGE-2690: settings - my details, WhatsApp consent (the switch; the question itself is a home card), language, my phones (the
- * phones paired to my number, any other one can be disconnected with a second press) and sign out (second press). Always the last tab.
+ * TENANTS-PAGE-2690: settings - my details, WhatsApp consent (the question itself is a home card), language, my phones (the phones paired
+ * to my number, any other one can be disconnected with a second press) and sign out (second press; also without a connection - the
+ * page forgets the person at once and tells the gate when it can). Always the last tab.
+ * Consent (security review L3, owner decision option a): the gate's `consent_editable` decides whether a control is offered at all
+ * (flow.consentMode); "not chosen" and mixed answers are two plain choices; every refused change is said in the part.
  * Row PRIVACY adds "my data" here later (a copy / erasure request) as its own part.
  */
-import type { Device, Result } from './api';
+import type { Device, Failure } from './api';
 import { h, icon, ICONS, twoStep } from './dom';
+import { consentMode, managedByRefusal, writeRefusal } from './flow';
 import { registerSection, type SectionCtx } from './registry';
 import { takePhonesNext } from './section-home';
 import { LANG_SELF, LANGS, WORDS, dateText, text, type Key } from './text';
@@ -13,7 +17,9 @@ type View = 'main' | 'phones';
 let view: View = 'main';
 let devices: Device[] | null = null;
 let devicesError: Key | null = null;
+/** an older gate (no `consent_editable`) refused a change with its 404: the building records consent itself (until a reload) */
 let consentManaged = false;
+let consentRefused: { tried: 'yes' | 'no'; was: 'yes' | 'no' | null; failure: Failure } | null = null;
 let busy = false;
 
 const say = (ctx: SectionCtx, key: Key, vars?: Record<string, string | number>) => text(ctx.lang, key, vars);
@@ -35,28 +41,62 @@ function loadDevices(ctx: SectionCtx): void {
 function setConsent(ctx: SectionCtx, answer: 'yes' | 'no'): void {
   if (busy) return;
   busy = true;
+  consentRefused = null;
+  const was = ctx.me.consent.answer;
   ctx.rerender();
-  void ctx.api.send<unknown>('POST', 'consent', { answer }).then(async (r: Result<unknown>) => {
+  const done = (failure: Failure | null): void => {
     busy = false;
-    if (!r.ok && r.failure.status === 404) consentManaged = true; // the building records consent itself (no question in the app)
-    await ctx.refreshMe();
-  });
+    if (!failure) {
+      void ctx.refreshMe();
+      return;
+    }
+    if (managedByRefusal(ctx.me, failure)) consentManaged = true; // an older gate: the building records consent itself
+    else consentRefused = { tried: answer, was, failure };
+    if (failure.status === 401) void ctx.refreshMe(); // the device was ended: the frame takes the resident to the first screen
+    else ctx.rerender();
+  };
+  void ctx.api.send<unknown>('POST', 'consent', { answer }).then((r) => done(r.ok ? null : r.failure), () => done(noAnswer()));
+}
+
+/** A promise that failed outright (it should not: the client answers every failure) is said like a missing connection. */
+function noAnswer(): Failure {
+  return { status: 0, code: 'offline', retryAfter: 0, attemptsLeft: null, limit: null, offline: true };
+}
+
+function consentRefusal(ctx: SectionCtx): HTMLElement | null {
+  const r = consentRefused;
+  if (!r) return null;
+  const lead: Key = r.tried === 'no' && r.was === 'yes' ? 'consentNotSavedNo' : 'consentNotSavedYes';
+  const why = writeRefusal(r.failure);
+  return h('p', { class: 'refusal', attrs: { role: 'alert', 'data-role': 'refusal' } }, icon(ICONS.alert),
+    `${say(ctx, lead)} ${say(ctx, why.key, why.vars)}`);
 }
 
 function consentPart(ctx: SectionCtx): HTMLElement {
   const answer = ctx.me.consent.answer;
   const on = answer === 'yes';
   const state = answer === 'yes' ? 'consentOn' : answer === 'no' ? 'consentOff' : 'consentUnset';
-  const control = consentManaged
-    ? h('p', { class: 'hint' }, say(ctx, 'consentManaged'))
-    : h('button', {
-      class: 'switch-row', attrs: { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'data-action': 'consent-switch', disabled: busy || !ctx.online },
-      on: { click: () => setConsent(ctx, on ? 'no' : 'yes') },
-    }, h('span', { class: 'grow' }, say(ctx, 'consentSwitch')), h('span', { class: 'switch', attrs: { 'aria-hidden': 'true' } }, h('span', { class: 'knob' })));
+  const mode = consentMode(ctx.me, consentManaged);
+  const off = busy || !ctx.online;
+  const control = mode === 'managed'
+    ? h('p', { class: 'hint', attrs: { 'data-role': 'consent-managed' } }, say(ctx, 'consentManaged'))
+    : mode === 'switch'
+      ? h('button', {
+        class: 'switch-row', attrs: { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'data-action': 'consent-switch', disabled: off },
+        on: { click: () => setConsent(ctx, on ? 'no' : 'yes') },
+      }, h('span', { class: 'grow' }, say(ctx, 'consentSwitch')), h('span', { class: 'switch', attrs: { 'aria-hidden': 'true' } }, h('span', { class: 'knob' })))
+      : h('div', { class: 'stack', attrs: { role: 'group', 'aria-label': say(ctx, 'consentChoose') } },
+        h('p', null, say(ctx, 'consentChoose')),
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'consent-set-yes', disabled: off }, on: { click: () => setConsent(ctx, 'yes') } }, say(ctx, 'consentYes')),
+          h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'consent-set-no', disabled: off }, on: { click: () => setConsent(ctx, 'no') } }, say(ctx, 'consentNo'))));
+  const units = new Set(ctx.me.cards.map((c) => c.id)).size;
   return part('consent', ICONS.chat, say(ctx, 'consentTitle'),
     h('p', { class: 'state' }, say(ctx, state)),
     control,
-    ctx.online ? null : h('p', { class: 'hint' }, say(ctx, 'needsConnection')));
+    mode !== 'managed' && units > 1 ? h('p', { class: 'hint' }, say(ctx, 'consentAllUnits')) : null,
+    mode !== 'managed' ? consentRefusal(ctx) : null,
+    ctx.online || mode === 'managed' ? null : h('p', { class: 'hint' }, say(ctx, 'needsConnection')));
 }
 
 function mainView(ctx: SectionCtx): HTMLElement {
@@ -74,18 +114,17 @@ function mainView(ctx: SectionCtx): HTMLElement {
       class: 'btn soft', attrs: { type: 'button', 'data-action': 'phones', disabled: !ctx.online },
       on: { click: () => { view = 'phones'; loadDevices(ctx); ctx.rerender(); } },
     }, say(ctx, 'phonesTitle')));
+  // sign-out works without a connection too: the page forgets the person at once, the gate is told when it can be (security review L2)
   const signout = part('signout', ICONS.out, say(ctx, 'signoutTitle'),
     h('p', null, say(ctx, 'signoutBody')),
-    ctx.online
-      ? twoStep({
-        label: say(ctx, 'signoutTitle'), confirm: say(ctx, 'signoutConfirm'), cancel: say(ctx, 'cancel'), action: 'signout', danger: true,
-        run: () => {
-          void ctx.signout().then((ok) => {
-            if (!ok) ctx.rerender();
-          });
-        },
-      })
-      : h('p', { class: 'hint' }, say(ctx, 'needsConnection')));
+    twoStep({
+      label: say(ctx, 'signoutTitle'), confirm: say(ctx, 'signoutConfirm'), cancel: say(ctx, 'cancel'), action: 'signout', danger: true,
+      run: () => {
+        void ctx.signout().then((ok) => {
+          if (!ok) ctx.rerender();
+        });
+      },
+    }));
   return h('div', { class: 'section settings', attrs: { 'data-screen': 'settings' } },
     h('h2', { class: 'section-title' }, say(ctx, 'tabSettings')),
     details, consentPart(ctx), language, phones, signout,
@@ -96,13 +135,15 @@ function deviceRow(ctx: SectionCtx, d: Device): HTMLElement {
   const end = d.this ? null : twoStep({
     label: say(ctx, 'endPhone'), confirm: say(ctx, 'endPhoneConfirm'), cancel: say(ctx, 'cancel'), action: 'end', danger: true,
     run: () => {
+      const failed = (key: Key): void => {
+        devicesError = key;
+        ctx.rerender();
+      };
+      // an id the gate would never send (not a plain gate path) makes send() refuse: said like any other failure
       void ctx.api.send('DELETE', `devices/${d.id}`).then((r) => {
         if (r.ok) loadDevices(ctx);
-        else {
-          devicesError = r.failure.offline ? 'noConnection' : 'failedAction';
-          ctx.rerender();
-        }
-      });
+        else failed(r.failure.offline ? 'noConnection' : 'failedAction');
+      }, () => failed('failedAction'));
     },
   });
   return h('li', { class: 'device', attrs: { 'data-device': d.id } },

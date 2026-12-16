@@ -1,6 +1,6 @@
 /**
- * TENANTS-PAGE-2690: the residents' page's only way to build DOM. Text is always a text node; no HTML string is ever parsed, no attribute
- * that navigates or runs code is set, no inline style (the gate's CSP: `script-src 'self'; style-src 'self'`). Icons are static path
+ * TENANTS-PAGE-2690: the residents' page's only way to build DOM. Text is always a text node; no HTML string is ever parsed, only attributes
+ * of an allow list are set (nothing that navigates or runs code), no inline style (the gate's CSP: `script-src 'self'; style-src 'self'`). Icons are static path
  * data drawn as inline SVG (no file, no data: address).
  */
 type Child = Node | string | number | null | undefined | false;
@@ -11,9 +11,12 @@ interface Props {
   on?: Partial<Record<keyof HTMLElementEventMap, (e: Event) => void>>;
 }
 
-// RED STUB (TENANTS-PAGE-2690 security fixes): today's deny list, replaced by the fix
+/** The attributes the page may set (security review I2: an allow list - nothing that navigates, loads, submits or runs code). */
+const ATTRS = new Set(['type', 'id', 'for', 'role', 'dir', 'lang', 'tabindex', 'inputmode', 'autocomplete', 'maxlength', 'pattern', 'required',
+  'disabled', 'readonly', 'novalidate', 'name', 'placeholder']);
+
 export function attrAllowed(k: string): boolean {
-  return !(k === 'href' || k === 'src' || k === 'style' || k.startsWith('on'));
+  return ATTRS.has(k) || /^(aria|data)-[a-z][a-z0-9-]*$/.test(k);
 }
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props | null, ...children: Child[]): HTMLElementTagNameMap[K] {
@@ -21,7 +24,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props | 
   if (props?.class) el.className = props.class;
   for (const [k, v] of Object.entries(props?.attrs ?? {})) {
     if (v === null || v === undefined || v === false) continue;
-    if (k === 'href' || k === 'src' || k === 'style' || k.startsWith('on')) continue;
+    if (!attrAllowed(k)) continue;
     el.setAttribute(k, v === true ? '' : String(v));
   }
   for (const [ev, fn] of Object.entries(props?.on ?? {})) if (fn) el.addEventListener(ev, fn as EventListener);

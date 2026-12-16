@@ -38,7 +38,7 @@ if (root && place) {
     }
   });
   window.addEventListener('online', () => {
-    if (app.hasBanner) void app.retry();
+    void app.back(); // a sign-out made offline reaches the gate; a screen waiting for the connection tries again
   });
   void app.start();
 } else if (root) {

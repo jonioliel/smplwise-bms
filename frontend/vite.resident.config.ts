@@ -31,7 +31,7 @@ export default defineConfig({
   publicDir: false,
   plugins: [entryAsIndex()],
   build: {
-    outDir: process.env.SW_RESIDENT_OUT || 'dist-resident',
+    outDir: 'dist-resident', // the add-on copy is `--outDir ../smplwise_vms/www-resident` (package.json); never a folder from the environment
     emptyOutDir: true,
     sourcemap: false,
     target: 'es2020',
