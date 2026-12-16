@@ -20,7 +20,15 @@ Memory is bounded without forgetting a limit (security review 2026-12-15, M2):
   window (`OVERFLOW`, kept with the fixed ones) instead (delta review N4): while a flood lasts, every new client shares the budget of
   one network - new clients lose rate, nobody is locked out, and no live window is forgotten (`limiter_full` counts these requests).
   Evicting the oldest live series instead was not taken: it would let a flood reset a device's write budget and a network's
-  unknown-link failures, which the M2 fix closed."""
+  unknown-link failures, which the M2 fix closed.
+* the per-device windows (`DEVICE`) live in the fixed store too (delta review 2, R4): their keys are device ids from a session the
+  gate opened or from a credential whose tag this installation made, so their number is bounded by the paired devices - a flood of
+  strangers never pushes a resident's window out and never sends it to an overflow series;
+* a window longer than ten minutes (`start_net`, row LINK's hour-long `download_net`) may take at most `1/LONG_SHARE` of the map
+  (R4): a new client of such a window beyond that share uses the window's overflow series, so one request a few seconds cannot fill
+  the whole map with series that live an hour or a day.
+A refusal decided after the windows were counted - every processing slot taken (503) - gives the counts back (`refund`, R1): a
+"busy, retry in a second" answer spends nothing of the caller's windows."""
 from __future__ import annotations
 
 import threading
@@ -31,6 +39,9 @@ from typing import Any, Callable
 Windows = tuple[tuple[float, int], ...]
 
 FIXED: frozenset[str] = frozenset({"start_all", "link_read_all", "start_link"})
+DEVICE: frozenset[str] = frozenset({"read_device", "write_device", "photo_device", "exchange_device"})  # kept with the fixed (R4)
+LONG_S = 600.0  # a window longer than this ...
+LONG_SHARE = 4  # ... takes at most 1/LONG_SHARE of the map (R4)
 EVICT_SCAN = 64  # series looked at (oldest touched first) to make room for one new key
 OVERFLOW = "~overflow"  # the key of the shared series new clients use while the map is full of live windows (N4)
 
@@ -64,8 +75,9 @@ class GateLimiter:
     limits: GateLimits = field(default_factory=GateLimits)
 
     def __post_init__(self) -> None:
-        self._hits: OrderedDict[tuple[str, str], deque[float]] = OrderedDict()  # per network / device: evicted only when empty
-        self._fixed: dict[tuple[str, str], deque[float]] = {}  # installation-wide and per link: never evicted while live
+        self._hits: OrderedDict[tuple[str, str], deque[float]] = OrderedDict()  # per network: evicted only when empty
+        self._names: dict[str, int] = {}  # series of the map per window name (the share of a long window, R4)
+        self._fixed: dict[tuple[str, str], deque[float]] = {}  # installation-wide, per link, per device, overflow: never evicted while live
         self._refused: dict[str, int] = {}
         self._lock = threading.Lock()
 
@@ -79,8 +91,12 @@ class GateLimiter:
 
     @staticmethod
     def _kept(name: str, key: str) -> bool:
-        """A series of the fixed store: installation-wide, per link, or a window's shared overflow series."""
-        return name in FIXED or key == OVERFLOW
+        """A series of the fixed store: installation-wide, per link, per device, or a window's shared overflow series."""
+        return name in FIXED or name in DEVICE or key == OVERFLOW
+
+    def _crowded(self, name: str) -> bool:
+        """A long window that already holds its share of the map (R4)."""
+        return max(w for w, _n in self._windows(name)) > LONG_S and self._names.get(name, 0) >= self.limits.max_keys // LONG_SHARE
 
     def _get(self, name: str, key: str) -> deque[float] | None:
         k = (name, key)
@@ -103,6 +119,7 @@ class GateLimiter:
                 self._hits.move_to_end(k)
             else:
                 del self._hits[k]
+                self._names[k[0]] -= 1
             scanned += 1
         return len(self._hits) + need <= self.limits.max_keys
 
@@ -126,29 +143,51 @@ class GateLimiter:
             series = self._hits.get(k)
             if series is None:
                 series = self._hits[k] = deque()
+                self._names[name] = self._names.get(name, 0) + 1
         series.append(now)
         cap = max(n for _w, n in self._windows(name))
         while len(series) > cap:
             series.popleft()
 
-    def admit(self, kind: str, checks: list[tuple[str, str]], *, also_over: list[tuple[str, str]] = ()) -> int | None:
-        """None when every window of `checks` has room (then each is counted once); else the seconds to wait. `also_over`: failure
-        windows that refuse when full but are not counted here. While the map is full of live windows, a check that needs a new series
-        uses its window's shared overflow series instead (N4)."""
+    def admit(self, kind: str, checks: list[tuple[str, str]], *, also_over: list[tuple[str, str]] = (),
+              held: list[tuple[str, str, float]] | None = None) -> int | None:
+        """None when every window of `checks` has room (then each is counted once, and `held` gets what was counted, for `refund`);
+        else the seconds to wait. `also_over`: failure windows that refuse when full but are not counted here. While the map is full of
+        live windows, a check that needs a new series uses its window's shared overflow series instead (N4); so does a new client of
+        a long window that holds its share of the map (R4)."""
         now = self.clock()
         with self._lock:
             new = {(n, k) for n, k in checks if not self._kept(n, k) and (n, k) not in self._hits}
-            if new and not self._room(len(new), now):
-                checks = [(n, OVERFLOW) if (n, k) in new else (n, k) for n, k in checks]
-                also_over = [(n, OVERFLOW) if not self._kept(n, k) and (n, k) not in self._hits else (n, k) for n, k in also_over]
+            crowded = {(n, k) for n, k in new if self._crowded(n)}
+            full = bool(new - crowded) and not self._room(len(new - crowded), now)
+            moved = new if full else crowded
+            if moved:
+                checks = [(n, OVERFLOW) if (n, k) in moved else (n, k) for n, k in checks]
                 self._refused["limiter_full"] = self._refused.get("limiter_full", 0) + 1
+            if full:
+                also_over = [(n, OVERFLOW) if not self._kept(n, k) and (n, k) not in self._hits else (n, k) for n, k in also_over]
             wait = max([self._wait(n, k, now) for n, k in (*checks, *also_over)] or [0.0])
             if wait > 0:
                 self._refused[kind] = self._refused.get(kind, 0) + 1
                 return max(1, int(wait + 0.999))
             for n, k in checks:
                 self._count(n, k, now)
+                if held is not None:
+                    held.append((n, k, now))
         return None
+
+    def refund(self, held: list[tuple[str, str, float]]) -> None:
+        """Give back what `admit` counted (`held`) - a refusal decided after the count that must cost nothing (R1)."""
+        with self._lock:
+            for n, k, at in held:
+                series = self._fixed.get((n, k)) if self._kept(n, k) else self._hits.get((n, k))
+                if series is None:
+                    continue
+                for i in range(len(series) - 1, -1, -1):
+                    if series[i] == at:
+                        del series[i]
+                        break
+            held.clear()
 
     def over(self, name: str, key: str) -> bool:
         """True while the window `name` of `key` is full (no count). A key with no series of its own while the map is full reads its

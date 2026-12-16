@@ -32,6 +32,7 @@ Nothing here reaches the operator's identity, sessions or routes (an import allo
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
 import mimetypes
@@ -64,15 +65,20 @@ MAX_HEAD_BYTES = 16 * 1024
 JSON_MAX = 16 * 1024
 DEADLINE_S = 3.0  # a JSON body (at most 16 KiB) in all (delta review N1: a short body has a short deadline)
 IDLE_S = 2.0  # ... and without a byte
-MULTIPART_DEADLINE_S = 30.0  # an upload (kind `photo`): read only for a known session, two at once in all - a phone's photo on a slow line
+MULTIPART_DEADLINE_S = 30.0  # an upload (kind `photo`): read only for a known session - a phone's photo on a slow line
 MULTIPART_IDLE_S = 5.0
+UPLOAD_MIN_RATE = (5.0, 8 * 1024)  # ... and after its first 5 s an upload averages at least 8 KiB/s, else 408 (delta review 2, R3)
 SLOW_BODY_S = 1.0  # a body that took longer counts as slow for its network (`slow_body_net`)
 PENALTY_DEADLINE_S = 1.5  # the read deadline of a network with many slow bodies (N2: it loses time, nothing is refused)
 PENALTY_IDLE_S = 1.0
 MAX_IN_FLIGHT = 12  # requests being processed at once (a body is read before a slot is taken)
-BODY_READS_NET = 2  # bodies of one network read at once (one once half of the pool is busy)
-BODY_READS_MAX = 16  # bodies read at once in all
-LARGE_READS_MAX = 2  # of them, bodies whose cap is above JSON_MAX (an upload) - uploads never take the JSON writes' slots
+# the reading pools (delta review 2, R2/R3): a request whose device is known before the read (a session route's session, a browser
+# exchange's cookie) reads its JSON body in a slot of that device, one at a time, so bodies without a session never keep a signed-in
+# resident out; an upload (kind `photo`) reads in a pool of LARGE_READS_MAX, one per device; every other body (pairing, the app's
+# exchange) in a shared pool of BODY_READS_MAX - a JSON body is at most 16 KiB, so 128 readers are 2 MiB at worst
+BODY_READS_NET = 2  # bodies of one network read at once in the shared pool (one once half of it is busy); IPv6 is counted by /48 here
+BODY_READS_MAX = 128  # bodies read at once in the shared pool
+LARGE_READS_MAX = 4  # uploads read at once in all, one per device - uploads never take the JSON bodies' slots
 # a gate route may declare its own body cap; above JSON_MAX (or a multipart body) only the explicit upload kind, never above
 # UPLOAD_MAX, and such a body is read only once the session is known (inquiries review M2 - row INBOX's photo is 8 MiB + 16 KiB)
 UPLOAD_KINDS = frozenset({"photo"})
@@ -613,10 +619,16 @@ def build_inner(family: "GateFamily") -> tuple[FastAPI, list[Rule], list[str]]:
     for method, template, kind, body, max_body, endpoint in CORE_ROUTES:
         api.add_api_route(template, endpoint, methods=[method])
         rules.append(Rule(method, template, kind, body, max_body, _regex(template)))
+    # the feature names `/api/me` lists - a display hint for the page, never a permission (each row's routes check their own module):
+    # only a gate module's name, each once, or the table is not built (delta review 2, R6)
     features: list[str] = []
+    allowed = {m.removeprefix("gate_") for m in registry.GATE_ROUTER_MODULES}
     for name, router in zip(registry.GATE_ROUTER_MODULES, registry.gate_routers()):
         api.include_router(router, prefix="/r")
-        features.append(_feature(router, name))
+        feature = _feature(router, name)
+        if feature not in allowed or feature in features:
+            raise ValueError(f"a gate router's feature name is one gate module's name, used once: {feature!r}")
+        features.append(feature)
         overrides: dict[tuple[str, str], dict[str, Any]] = getattr(router, "gate_rules", {}) or {}
         for route in router.routes:
             for method in sorted(getattr(route, "methods", ()) or ()):
@@ -667,8 +679,10 @@ class GateFamily:
         self.api, self.rules, self.features = build_inner(self)
         self.conflict: str | None = None  # `reserved` / `tickets` while the gate's prefix cannot be claimed
         self._in_flight = 0
-        self._reading: dict[str, int] = {}
+        self._reading: dict[str, int] = {}  # the shared pool, per network (IPv6 by /48)
         self._reading_all = 0
+        self._reading_devices: set[str] = set()  # devices whose JSON body is being read
+        self._uploading: set[str] = set()  # devices whose upload is being read
         self._reading_large = 0
         self._lock = threading.Lock()
 
@@ -701,29 +715,48 @@ class GateFamily:
                 return rule
         return None
 
-    def _reading_enter(self, net: str, large: bool = False) -> bool:
-        """A reading slot for one body of `net`: at most BODY_READS_NET of one network, one once half of the pool is busy (a fifth
-        network still gets a slot while four hold theirs - N1), BODY_READS_MAX in all, and of them at most LARGE_READS_MAX bodies
-        above JSON_MAX (`large`, an upload). False = refuse at once, nothing held."""
+    def _reading_enter(self, net: str, *, device: str | None = None, upload: bool = False) -> bool:
+        """A reading slot for one body, taken or refused at once (False = refuse, nothing held). An upload of `device`: one per device,
+        LARGE_READS_MAX in all. A JSON body of a known `device`: one per device. Any other body: the shared pool - at most
+        BODY_READS_NET of one network (IPv6 by /48: a cap on concurrency, not a budget), one once half of the pool is busy (a new
+        network still gets a slot - N1), BODY_READS_MAX in all."""
         with self._lock:
-            mine = self._reading.get(net, 0)
+            if upload:
+                if device is None or device in self._uploading or len(self._uploading) >= LARGE_READS_MAX:
+                    return False
+                self._uploading.add(device)
+                self._reading_large = len(self._uploading)
+                return True
+            if device is not None:
+                if device in self._reading_devices:
+                    return False
+                self._reading_devices.add(device)
+                return True
+            key = _reading_key(net)
+            mine = self._reading.get(key, 0)
             cap = 1 if self._reading_all * 2 >= BODY_READS_MAX else BODY_READS_NET
-            if self._reading_all >= BODY_READS_MAX or mine >= cap or (large and self._reading_large >= LARGE_READS_MAX):
+            if self._reading_all >= BODY_READS_MAX or mine >= cap:
                 return False
-            self._reading[net] = self._reading.get(net, 0) + 1
+            self._reading[key] = mine + 1
             self._reading_all += 1
-            self._reading_large += 1 if large else 0
             return True
 
-    def _reading_leave(self, net: str, large: bool = False) -> None:
+    def _reading_leave(self, net: str, *, device: str | None = None, upload: bool = False) -> None:
         with self._lock:
+            if upload:
+                self._uploading.discard(device)
+                self._reading_large = len(self._uploading)
+                return
+            if device is not None:
+                self._reading_devices.discard(device)
+                return
+            key = _reading_key(net)
             self._reading_all -= 1
-            self._reading_large -= 1 if large else 0
-            left = self._reading.get(net, 1) - 1
+            left = self._reading.get(key, 1) - 1
             if left > 0:
-                self._reading[net] = left
+                self._reading[key] = left
             else:
-                self._reading.pop(net, None)
+                self._reading.pop(key, None)
 
     # -- answers on the wire
 
@@ -735,9 +768,13 @@ class GateFamily:
         await send({"type": "http.response.start", "status": status, "headers": headers})
         await send({"type": "http.response.body", "body": body})
 
-    async def _read_body(self, receive: Callable, limit: int, deadline: float, idle: float) -> bytes:
+    async def _read_body(self, receive: Callable, limit: int, deadline: float, idle: float,
+                         min_rate: tuple[float, int] | None = None) -> bytes:
+        """The body in full: at most `limit` bytes, within `deadline` in all and `idle` without a byte; with `min_rate` (after, bytes a
+        second) a body still incomplete `after` seconds in must have averaged that rate (R3: holding an upload slot costs traffic)."""
         loop = asyncio.get_running_loop()
-        end = loop.time() + deadline
+        start = loop.time()
+        end = start + deadline
         chunks: list[bytes] = []
         total = 0
         while True:
@@ -757,6 +794,10 @@ class GateFamily:
             chunks.append(part)
             if not message.get("more_body", False):
                 return b"".join(chunks)
+            if min_rate is not None:
+                spent = loop.time() - start
+                if spent >= min_rate[0] and total < min_rate[1] * spent:
+                    raise _Deadline()
 
     async def __call__(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
         await self._handle(scope, receive, send)
@@ -818,15 +859,14 @@ class GateFamily:
                 await self._send(send, 413, payload("too_large", max_bytes=rule.max_body), close=True)
                 return
         # the limits, from what the request carries, BEFORE the body is read and before any database read: a slow body pays its
-        # route's window and the body budget like a fast one (delta review N1)
+        # route's window and the body budget like a fast one (delta review N1). Who sends it is known first, in memory (delta review
+        # 2, R2/R4/R8): a session route's session, a browser exchange's cookie. A request of a known device is held by that device's
+        # windows and reads its body in that device's slot; only a request that carries none pays the network's windows (`body_net`
+        # included) and reads in the shared pool - so a flood without a session never drains a signed-in resident's budget
         ctx = GateCtx(net=net)
         link = want[LINK_HEADER][0].decode("latin-1") if len(want[LINK_HEADER]) == 1 else None
         cookie = _cookie_value(want[b"cookie"]) if rule.template in COOKIE_IN else None
-        if has_body:
-            wait = self.gate.admit("body", [("body_net", net)])
-            if wait:
-                await self._refuse(send, wait, close=True)
-                return
+        device: str | None = None
         checks: list[tuple[str, str]] = []
         over: list[tuple[str, str]] = []
         if rule.kind == "page":
@@ -842,69 +882,85 @@ class GateFamily:
         elif rule.kind == "pair_verify":
             checks = [("verify_net", net)]
         elif rule.kind == "exchange":
-            checks = [("exchange_net", net)]  # the device's own window once the body (the credential) is read
+            # a browser's cookie names its device before the read (R8): that device's window (12 an hour) and its own reading slot.
+            # The app's credential is in the body: the network's window now, the device's once the body is read
+            device = _credential_device(self.key(), b"", cookie)
+            checks = [("exchange_device", device)] if device else [("exchange_net", net)]
         else:
             values = want[SESSION_HEADER]
             session = values[0].decode("latin-1") if len(values) == 1 else None
-            wait = self.gate.admit("session", [("session_net", net)])
-            if wait:
-                await self._refuse(send, wait, close=has_body)
-                return
-            device_id = self.sessions.device_of(session)
-            if device_id is None:
+            device = self.sessions.device_of(session)
+            if device is None:  # only a request without a valid session pays the network's session window (R4)
+                wait = self.gate.admit("session", [("session_net", net)])
+                if wait:
+                    await self._refuse(send, wait, close=has_body)
+                    return
                 await self._send(send, 401, payload("session_required"), close=has_body)
                 return
-            ctx.session, ctx.device_id = session, device_id
-            checks = [("read_device" if rule.kind == "read" else "write_device", device_id)]
+            ctx.session, ctx.device_id = session, device
+            checks = [("read_device" if rule.kind == "read" else "write_device", device)]
             if rule.kind == "photo":
-                checks.append(("photo_device", device_id))
-        wait = self.gate.admit(rule.kind, checks, also_over=over)
+                checks.append(("photo_device", device))
+        if has_body and device is None:
+            wait = self.gate.admit("body", [("body_net", net)])
+            if wait:
+                await self._refuse(send, wait, close=True)
+                return
+        # the body cap: the route's own only once the session is known (an upload); before that, and for every other route, at most
+        # JSON_MAX (inquiries review M2: no large body is read for a caller the gate does not know). One notion of an upload - the
+        # route's kind (R5): its pool, its deadline and the slow rule follow it
+        limit = rule.max_body if ctx.device_id is not None else min(rule.max_body, JSON_MAX)
+        upload = rule.kind in UPLOAD_KINDS and ctx.device_id is not None
+        # the reading slot is taken (or refused) at once BEFORE the route's windows are counted (R1): a "busy, retry in a second"
+        # answer spends none of them - not a network's pairing starts, not a device's writes or photos (`body_net` stays paid)
+        if has_body and not self._reading_enter(net, device=device, upload=upload):
+            self.gate.note("body_busy")
+            await self._send(send, 429, payload("rate_limited", retry_after_s=1), close=True, extra=[(b"retry-after", b"1")])
+            return
+        held: list[tuple[str, str, float]] = []
+        wait = self.gate.admit(rule.kind, checks, also_over=over, held=held)
         if wait:
+            if has_body:
+                self._reading_leave(net, device=device, upload=upload)
             await self._refuse(send, wait, close=has_body)
             return
         # the body, in full and bounded, before any answer of the route (no half-read request, no database) - also before the
         # uniform 404 of a malformed link, which must look exactly like any other 404 (T15)
-        # the body cap: the route's own only once the session is known (an upload); before that, and for every other route, at most
-        # JSON_MAX (inquiries review M2: no large body is read for a caller the gate does not know)
-        limit = rule.max_body if ctx.device_id is not None else min(rule.max_body, JSON_MAX)
-        large = limit > JSON_MAX
         if has_body:
-            if not self._reading_enter(net, large):
-                self.gate.note("body_busy")
-                await self._send(send, 429, payload("rate_limited", retry_after_s=1), close=True, extra=[(b"retry-after", b"1")])
-                return
-            if rule.body == "multipart":
+            if upload:
                 deadline, idle = MULTIPART_DEADLINE_S, MULTIPART_IDLE_S
             else:
                 deadline, idle = DEADLINE_S, IDLE_S
             # many slow bodies: this network loses time, it is not refused (N2). An upload is slow by nature and is held by its own limits
-            # (a known session, the device's photo window, the large pool), so it neither counts as slow nor gets the shorter deadline
-            if not large and self.gate.over("slow_body_net", net):
+            # (a known session, the device's photo window, one per device, the upload pool, a minimum rate), so it neither counts as slow
+            # nor gets the shorter deadline
+            if not upload and self.gate.over("slow_body_net", net):
                 deadline, idle = min(deadline, PENALTY_DEADLINE_S), min(idle, PENALTY_IDLE_S)
             loop = asyncio.get_running_loop()
             began = loop.time()
             try:
-                ctx.body = await self._read_body(receive, limit, deadline, idle)
+                ctx.body = await self._read_body(receive, limit, deadline, idle, UPLOAD_MIN_RATE if upload else None)
             except _TooLarge:
                 await self._send(send, 413, payload("too_large", max_bytes=limit), close=True)
                 return
             except _Deadline:
-                if not large:
+                if not upload:
                     self.gate.fail("slow_body_net", net)
                 self.gate.note("body_timeout")
                 await self._send(send, 408, payload("request_timeout"), close=True)
                 return
             finally:
-                self._reading_leave(net, large)
-            if not large and loop.time() - began > SLOW_BODY_S:
+                self._reading_leave(net, device=device, upload=upload)
+            if not upload and loop.time() - began > SLOW_BODY_S:
                 self.gate.fail("slow_body_net", net)
         if rule.kind in ("link_read", "pair_start") and not gate_crypto.link_shape_ok(link):
             self.gate.fail("unknown_link_net", net)
             await self._send(send, 404, UNIFORM_404)
             return
         if rule.kind == "exchange":
-            device = _credential_device(self.key(), ctx.body, cookie)
-            wait = self.gate.admit(rule.kind, [("exchange_device", device)]) if device else None
+            # the device the route will use: the app's credential in the body, else the browser's cookie (already counted above)
+            used = _credential_device(self.key(), ctx.body, cookie)
+            wait = self.gate.admit(rule.kind, [("exchange_device", used)], held=held) if used and used != device else None
             if wait:
                 await self._refuse(send, wait, close=False)
                 return
@@ -914,6 +970,7 @@ class GateFamily:
             if not busy:
                 self._in_flight += 1
         if busy:
+            self.gate.refund(held)  # R1: this "busy, retry in a second" costs none of the route's windows either
             await self._send(send, 503, payload("busy", retry_after_s=1), close=True, extra=[(b"retry-after", b"1")])
             return
         try:
@@ -987,16 +1044,27 @@ def _cookie_value(values: list[bytes]) -> str | None:
 
 
 def _credential_device(key: bytes, body: bytes, cookie: str | None) -> str | None:
-    """The device id inside a credential whose tag this installation made (no database) - the per-device exchange budget."""
-    value: Any = cookie
+    """The device id inside a credential whose tag this installation made (no database) - the per-device exchange budget: the
+    credential in the body (the app), else the cookie (a browser sends `{}`, R8) - the one `r_session` uses."""
+    value: Any = None
     if body:
         try:
             obj = json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
             return None
         value = obj.get("credential") if isinstance(obj, dict) else None
-    parsed = gate_crypto.parse_credential(key, value)
+    parsed = gate_crypto.parse_credential(key, cookie if value is None else value)
     return parsed[0] if parsed else None
+
+
+def _reading_key(net: str) -> str:
+    """The key of the shared reading pool's per-network cap: the network, IPv6 by its /48 (R2: one host with a /48 holds two slots,
+    not 65,536 of them; the cap is about concurrency, not a budget)."""
+    try:
+        n = ipaddress.ip_network(net, strict=False)
+    except ValueError:
+        return net
+    return str(n.supernet(new_prefix=48)) if n.version == 6 and n.prefixlen > 48 else net
 
 
 def janitor(family: GateFamily | None, db: Any, *, full: bool = True) -> None:
