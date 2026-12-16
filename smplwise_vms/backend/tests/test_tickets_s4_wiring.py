@@ -7,7 +7,6 @@ The ports are exercised directly (public_store.Sql*), the way the public app cal
 from __future__ import annotations
 
 import contextlib
-import datetime as dt
 import re
 import threading
 import time
@@ -17,7 +16,7 @@ import pytest
 
 from smplwise import db as dbmod
 from smplwise.services import backup
-from smplwise.services.tickets import (address_probe, codes, handler_actions, image_intake, links, public_store, store_links)
+from smplwise.services.tickets import (address_probe, codes, handler_actions, links, public_store, store_links)
 from smplwise.services.tickets.codes import CodeEngine, CodeRefused
 from smplwise.services.tickets.keyring import KEYS
 from smplwise.services.tickets.module_key import ModuleKeyError
