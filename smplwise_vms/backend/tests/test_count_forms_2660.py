@@ -21,7 +21,8 @@ def test_cases_both_sides_answer_alike(text: str, params: dict, want: str) -> No
 # ---------------------------------------------------------------- the guard: no new text that reads wrong for one
 
 ROOT = Path(i18n.__file__).resolve().parent
-HE_LEFT = re.compile(r"(?:^|[\s(\"“·:]|(?<=[א-ת])[־-])1[ \u00a0]([א-ת]+(?:ים|ות))(?![א-ת'\"׳״־-])")
+# RELEASE-2660-FIX: a 1 after "מתוך" is a total and keeps its plural ("1 מתוך 1 מצלמות"); count_form._TOTAL
+HE_LEFT = re.compile(r"(?:^|(?<!מתוך)[\s(\"“·:]|(?<=[א-ת])[־-])1[ \u00a0]([א-ת]+(?:ים|ות))(?![א-ת'\"׳״־-])")
 EN_AFTER = re.compile(r"(?:^|[^\d.#,:/–A-Za-z-])1((?:[ \u00a0][A-Za-z][A-Za-z-]*){1,4})(?![A-Za-z'’=-])")
 # words that end the noun phrase after a number, and verbs that stand after a name
 EN_STOP = frozenset((
@@ -40,6 +41,7 @@ ALLOW_F: tuple[str, ...] = (
     "services/plan_geometry.py: {second} חופפים",  # an id, not a count
     "services/plan_glass.py: {n} לוחות",  # its own text for one beside it
     "services/schedule_policy.py: {hi} תווים",  # a limit
+    "services/storage.py: {len(out['cameras'])} מצלמות",  # a total after "מתוך": keeps its digit and plural (RELEASE-2660-FIX)
 )
 
 
