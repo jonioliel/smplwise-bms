@@ -50,8 +50,9 @@ test('module on: the category replaces the notice board entry and opens on the f
   expect(ids(list)).toEqual(['security', 'multimedia', 'tenants', 'system']);
   expect(list[2].label).toBe('קשרי דיירים');
   expect(list[2].icon).toBe(TENANTS_AREA.icon);
-  // messages has no screen in this row yet: the residents' tab is the first offered
-  expect(list[2].href).toBe('#/tenants/residents');
+  // RELEASE-2690-TRAIN: row MSG gives messages its screen, so a sender opens on messages; a reader without sending on the residents
+  expect(list[2].href).toBe('#/tenants/messages');
+  expect(withNoticesArea(RAIL, undefined, true, holder('tenants.view'))[2].href).toBe('#/tenants/residents');
 });
 
 test('module on: a notice-board-only user sees the board alone; nothing offered (board off too) means no entry', () => {
@@ -86,7 +87,10 @@ test('the tabs: change-request order, only sections with a screen, the board las
   applyNoticesHidden(true);
   applyTenants(true);
   expect(visibleTabs(TENANTS_TABS, true, holder('tenants.view')).map((t) => t.id)).toEqual(['residents', 'board']);
-  expect(visibleTabs(TENANTS_TABS, true, holder('tenants.inbox')).map((t) => t.id)).toEqual(['board']);
+  // RELEASE-2690-TRAIN: row INBOX gives the inquiries their screen; each tab still needs its own permission
+  expect(visibleTabs(TENANTS_TABS, true, holder('tenants.inbox')).map((t) => t.id)).toEqual(['inquiries', 'board']);
+  expect(visibleTabs(TENANTS_TABS, true, holder('tenants.payments.view')).map((t) => t.id)).toEqual(['payments', 'board']);
+  expect(visibleTabs(TENANTS_TABS, true, holder()).map((t) => t.id)).toEqual(['board']);
 });
 
 test('the settings tab: the management or the system administrator, with a backend only, labelled by the site kind', () => {

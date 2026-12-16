@@ -35,7 +35,8 @@ export const REVEAL_MS = 20_000;
 
 /**
  * A paired phone of a card, as the gate row's operator route answers it (GET /tenants/cards/{id}/devices; CR section 8.1
- * `TenantDevice`). Provisional here until TENANTS-GATE-2690 merges and generates its wire type: never a credential, a key or an address.
+ * `TenantDevice`): never a credential, a key or an address. RELEASE-2690-TRAIN: the gate's generated answer (wire-tenants-gate
+ * `TenantDevice`) is read by residents-api.ts and fits this shape; `update_available` (CR 8.1) is not in the gate's model yet.
  */
 export interface TenantDevice {
   id: string;

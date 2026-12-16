@@ -112,7 +112,7 @@ export class TenantsOverview extends LitElement {
   render() {
     if (this.error && !this.summary) return html`<sw-state-panel state="error" heading=${ts('loadError')} hint=${this.error} actionLabel=${ts('retry')} @action=${() => void this.load()}></sw-state-panel>`;
     if (!this.summary) return html`<sw-state-panel state="loading"></sw-state-panel>`;
-    if (!this.summary.buildings.length) return html`<sw-state-panel state="empty" icon="building" heading=${ts('noBuildings')} hint=${ts('noBuildingsHint')} data-tenants-state="no-buildings"></sw-state-panel>`;
+    if (!this.summary.buildings.length) return html`<sw-state-panel icon="building" state="empty" heading=${ts('noBuildings')} hint=${ts('noBuildingsHint')} data-tenants-state="no-buildings"></sw-state-panel>`;
     const b = this.summary.buildings.find((x) => x.id === this.building) ?? this.summary.buildings[0];
     const kind = tenantsKindOf(b.kind);
     const units = tenantsWord('units', kind);
@@ -120,7 +120,7 @@ export class TenantsOverview extends LitElement {
     const top = html`<div class="top">${this.chooser()}<span class="counts" data-building-counts>${ts('counts', { floors: b.floors, n: b.units, units, cards: b.cards })}</span></div>`;
     if (this.error) return html`${top}<sw-state-panel state="error" heading=${ts('loadError')} hint=${this.error} actionLabel=${ts('retry')} @action=${() => void this.load()}></sw-state-panel>`;
     if (!this.structure) return html`${top}<sw-state-panel state="loading"></sw-state-panel>`;
-    if (!b.units) return html`${top}<sw-state-panel state="empty" icon="building" heading=${ts('noUnits', { units })} hint=${ts('noUnitsHint')} data-tenants-state="no-units"></sw-state-panel>`;
+    if (!b.units) return html`${top}<sw-state-panel icon="building" state="empty" heading=${ts('noUnits', { units })} hint=${ts('noUnitsHint')} data-tenants-state="no-units"></sw-state-panel>`;
     return html`${top}<div class="cols">
       <section class="panel"><tenants-building .floors=${this.structure.floors} name=${b.name} kind=${kind} active=${this.unit?.id ?? ''}
         @unit-pick=${(e: CustomEvent<{ id: string }>) => void this.openUnit(e.detail.id)}></tenants-building></section>

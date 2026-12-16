@@ -11,6 +11,7 @@ import './payments-picture';
 import type { DropdownItem } from '../components/sw-dropdown';
 import { confirmDialog } from '../components/confirm-dialog';
 import { ApiError, describeError } from '../api/client';
+import { dateInputLang } from '../api/day-format';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import { tenantsStructure } from '../api/tenants';
 import type { TenantsStructure } from '../api/generated/wire-tenants';
@@ -412,7 +413,7 @@ export class TenantsPayments extends LitElement {
               <span class="amt num">${this.money(c, c.amount_minor)}</span></span>
           </button></div>`;
         })}
-        ${l && !l.charges.length ? html`<sw-state-panel state="empty" compact quiet icon="list" heading=${this.filter === 'closed' ? tr('אין דרישות סגורות') : tr('אין דרישות תשלום')}
+        ${l && !l.charges.length ? html`<sw-state-panel icon="list" state="empty" compact quiet heading=${this.filter === 'closed' ? tr('אין דרישות סגורות') : tr('אין דרישות תשלום')}
           hint=${manage ? tr('פתחו דרישה חדשה - חד-פעמית או חודשית.') : tr('כשהוועד יפתח דרישה, היא תופיע כאן.')} data-no-charges></sw-state-panel>` : nothing}
       </div>
       ${pages > 1 ? html`<div class="foot"><span></span><sw-pager .page=${this.listPage} .pages=${pages}
@@ -429,7 +430,7 @@ export class TenantsPayments extends LitElement {
     if (!d) {
       return html`<section class="panel" data-step="building" ?data-on=${this.step === 'building'} data-payments-picture="">
         ${this.chargeId ? html`<sw-state-panel state="loading" compact></sw-state-panel>`
-          : html`<sw-state-panel state="empty" quiet icon="building" heading=${tr('בחרו דרישת תשלום')} hint=${tr('תמונת הבניין תראה את מצב התשלום של כל יחידה.')}></sw-state-panel>`}</section>`;
+          : html`<sw-state-panel icon="building" state="empty" quiet heading=${tr('בחרו דרישת תשלום')} hint=${tr('תמונת הבניין תראה את מצב התשלום של כל יחידה.')}></sw-state-panel>`}</section>`;
     }
     const c = d.charge;
     const periods: DropdownItem[] = d.periods.map((p) => ({ id: p, label: periodText(p, this.textLang()) }));
@@ -462,7 +463,7 @@ export class TenantsPayments extends LitElement {
             <span class="tag ${stateTag(r.state)}">${stateText(r.state)}</span></button></div>`)}
         </div>
         ${pages > 1 ? html`<div class="foot"><span></span><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.attentionPage = e.detail.page)}></sw-pager></div>` : nothing}`
-        : html`<sw-state-panel state="empty" quiet icon="check" heading=${tr('אין מה לאשר')} hint=${tr('אין דיווחים שממתינים לאישור ואין יחידות באיחור. בחרו יחידה בתמונה כדי לראות אותה.')}></sw-state-panel>`}
+        : html`<sw-state-panel icon="check" state="empty" quiet heading=${tr('אין מה לאשר')} hint=${tr('אין דיווחים שממתינים לאישור ואין יחידות באיחור. בחרו יחידה בתמונה כדי לראות אותה.')}></sw-state-panel>`}
       <p class="hint" data-mode=${d.mode}>${this.modeText(d.mode)}</p>
     </section>`;
   }
@@ -533,7 +534,7 @@ export class TenantsPayments extends LitElement {
         <sw-field class="full" label=${tr('כותרת')}><input data-f="title" maxlength="100" .value=${f.title} placeholder=${tr('למשל: ועד בית ינואר')} @input=${(e: Event) => this.setForm({ title: (e.target as HTMLInputElement).value })} />${err('title')}</sw-field>
         <sw-field label=${tr('סכום ליחידה')}><input data-f="amount" inputmode="decimal" dir="ltr" .value=${f.amount} @input=${(e: Event) => this.setForm({ amount: (e.target as HTMLInputElement).value })} />${err('amount_minor')}</sw-field>
         <sw-dropdown block label=${tr('מטבע')} .items=${currencies} .value=${f.currency} data-f="currency" @change=${(e: CustomEvent<{ id: string }>) => this.setForm({ currency: e.detail.id as ChargeForm['currency'] })}></sw-dropdown>
-        <sw-field label=${f.recurrence === 'monthly' ? tr('תאריך יעד ראשון') : tr('תאריך יעד')}><input data-f="due" type="date" .value=${f.due_date} @input=${(e: Event) => this.setForm({ due_date: (e.target as HTMLInputElement).value })} />${err('due_date')}</sw-field>
+        <sw-field label=${f.recurrence === 'monthly' ? tr('תאריך יעד ראשון') : tr('תאריך יעד')}><input data-f="due" type="date" lang=${dateInputLang()} .value=${f.due_date} @input=${(e: Event) => this.setForm({ due_date: (e.target as HTMLInputElement).value })} />${err('due_date')}</sw-field>
         <sw-segmented block label=${tr('חזרה')} .options=${[{ value: 'once', label: recurrenceText('once') }, { value: 'monthly', label: recurrenceText('monthly') }]} .value=${f.recurrence} data-f="recurrence"
           @change=${(e: CustomEvent<{ value: string }>) => this.setForm({ recurrence: e.detail.value as ChargeForm['recurrence'] })}></sw-segmented>
         <sw-segmented class="full" block label=${tr('למי')} .options=${[{ value: 'all', label: tr('כל הבניין') }, { value: 'floors', label: tr('קומות') }, { value: 'units', label: tr('יחידות') }]} .value=${f.scope} data-f="scope"
@@ -562,12 +563,12 @@ export class TenantsPayments extends LitElement {
   }
 
   render() {
-    if (this.off) return html`<sw-state-panel state="empty" icon="list" heading=${tr('מעקב התשלומים לא פעיל')} hint=${tr('המודול כבוי, הלשונית כבויה בבניינים, או שאין לכם הרשאה לראות תשלומים.')} data-payments-off></sw-state-panel>`;
+    if (this.off) return html`<sw-state-panel icon="list" state="empty" heading=${tr('מעקב התשלומים לא פעיל')} hint=${tr('המודול כבוי, הלשונית כבויה בבניינים, או שאין לכם הרשאה לראות תשלומים.')} data-payments-off></sw-state-panel>`;
     if (this.loadError) return html`<sw-state-panel state="error" heading=${tr('התשלומים לא נטענו')} hint=${this.loadError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.loadList()}></sw-state-panel>`;
     const l = this.list;
     if (!l) return html`<sw-state-panel state="loading"></sw-state-panel>`;
     if (!l.buildings.length) {
-      return html`<sw-state-panel state="empty" icon="building" heading=${tr('אין בניינים להצגה')} hint=${tr('אין בניין שמעקב התשלומים פעיל בו ומותר לכם לראות אותו.')} data-no-buildings></sw-state-panel>`;
+      return html`<sw-state-panel icon="building" state="empty" heading=${tr('אין בניינים להצגה')} hint=${tr('אין בניין שמעקב התשלומים פעיל בו ומותר לכם לראות אותו.')} data-no-buildings></sw-state-panel>`;
     }
     const d = this.detail;
     const manage = this.canManageBuilding();

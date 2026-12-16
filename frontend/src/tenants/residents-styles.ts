@@ -122,5 +122,5 @@ export const residentsCss = css`
   @media (prefers-reduced-motion: no-preference) {
     .panel { animation: rs-in var(--sw-t-slow, 280ms) var(--sw-ease-out) both; }
   }
-  @keyframes rs-in { from { opacity: 0; transform: translateY(var(--sw-s-2)); } }
+  @keyframes rs-in { from { transform: translateY(var(--sw-s-2)); } } /* transform only: a panel that holds text never fades in (OVERLAY-FADE-2520) */
 `;

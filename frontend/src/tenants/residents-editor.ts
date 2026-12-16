@@ -7,6 +7,7 @@ import '../components/sw-segmented';
 import '../components/sw-icon';
 import type { DropdownItem } from '../components/sw-dropdown';
 import { ApiError, describeError } from '../api/client';
+import { dateInputLang } from '../api/day-format';
 import type { TenantCardDetail } from '../api/generated/wire-tenants';
 import { createCard, patchCard } from './residents-api';
 import {
@@ -181,10 +182,10 @@ export class TenantsResidentEditor extends LitElement {
         <sw-segmented class="full" label=${tr('הסכמה לוואטסאפ')} .options=${consents} .value=${f.wa_consent} data-f="consent"
           @change=${(e: CustomEvent<{ value: string }>) => this.set({ wa_consent: e.detail.value as CardForm['wa_consent'] })}></sw-segmented>
         <sw-field label=${tr('גר מתאריך')}>
-          <input data-f="from" type="date" .value=${f.lives_from} @input=${(e: Event) => this.set({ lives_from: (e.target as HTMLInputElement).value })} />
+          <input data-f="from" type="date" lang=${dateInputLang()} .value=${f.lives_from} @input=${(e: Event) => this.set({ lives_from: (e.target as HTMLInputElement).value })} />
         </sw-field>
         <sw-field label=${tr('עד תאריך')} hint=${tr('אחרי התאריך הוא דייר לשעבר.')}>
-          <input data-f="until" type="date" .value=${f.lives_until} @input=${(e: Event) => this.set({ lives_until: (e.target as HTMLInputElement).value })} />
+          <input data-f="until" type="date" lang=${dateInputLang()} .value=${f.lives_until} @input=${(e: Event) => this.set({ lives_until: (e.target as HTMLInputElement).value })} />
           ${this.field('lives_until')}
         </sw-field>
         <sw-field class="full" label=${tr('הערה פנימית')} hint=${tr('רק ההנהלה רואה.')}>

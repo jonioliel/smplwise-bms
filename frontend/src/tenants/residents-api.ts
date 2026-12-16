@@ -14,6 +14,7 @@
 import { del, get, patch, path, post, query } from '../api/client';
 import type { TenantCardAnswer, TenantPhoneReveal } from '../api/generated/wire-tenants';
 import type { TenantsResidentsOverview, TenantsResidentsPage } from '../api/generated/wire-tenants-residents';
+import type { TenantCardDevices } from '../api/generated/wire-tenants-gate';
 import type { CardSearchBody, TenantDevice } from './residents-logic';
 
 export const residentsOf = (buildingId: string) => get<TenantsResidentsOverview>(path`tenants/buildings/${buildingId}/residents`);
@@ -40,8 +41,10 @@ export interface DeviceSource {
 
 const httpDevices: DeviceSource = {
   async list(cardId) {
-    const r = await get<{ devices: TenantDevice[] }>(path`tenants/cards/${cardId}/devices`);
-    return Array.isArray(r?.devices) ? r.devices : [];
+    // RELEASE-2690-TRAIN: the gate's answer, as generated from its model (wire-tenants-gate). CR 8.1 names `update_available`, which
+    // the gate's model does not send yet: false until it does (a follow-up of row GATE) - a value it sends wins.
+    const r = await get<TenantCardDevices>(path`tenants/cards/${cardId}/devices`);
+    return Array.isArray(r?.devices) ? r.devices.map((d): TenantDevice => ({ update_available: false, ...d })) : [];
   },
   async revoke(deviceId) {
     await del(path`tenants/devices/${deviceId}`);

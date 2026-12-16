@@ -394,7 +394,8 @@ test.describe('TENANTS-STRUCT-2690 the building structure editor', () => {
     await page.goto(url('/tenants/structure'));
     const s = screen(page);
     await expect(s.locator('[data-structure-picture]')).toBeVisible();
-    if (!phone(info.project.name)) await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'מבנה הבניין', 'לוח הודעות']);
+    // RELEASE-2690-TRAIN: row PAY's tab joins the row for the chairperson (tenants.committee is one of the payments tab's permissions)
+    if (!phone(info.project.name)) await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'מבנה הבניין', 'תשלומים', 'לוח הודעות']);
     await stepTo(page, info.project.name, 'wizard');
     await expect(s.locator('[data-wizard-preview]')).toBeVisible();
     await noScroll(page);

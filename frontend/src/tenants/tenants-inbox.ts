@@ -17,6 +17,7 @@ import {
 import { BYTE_UNITS_EN, BYTE_UNITS_HE, formatByteSize } from '../format/bytes';
 import { tenantsWord } from '../i18n/tenants';
 import { ti } from '../i18n/tenants-inbox';
+import { uiLocale } from '../i18n/locale';
 import { tenantsKind } from './shell';
 
 /** Rows of the inbox on one page, and messages of the conversation shown at once (control screens never scroll: both page). */
@@ -358,7 +359,7 @@ export class TenantsInbox extends LitElement {
     const who = m.author_kind === 'resident' ? (q.card_name || ti('by.resident')) : ti('by.user', { name: m.author_name });
     const url = m.photo ? this.photos[m.photo.id] : undefined;
     return html`<div class="msg ${m.author_kind}" data-message=${m.id} data-author=${m.author_kind}>
-      <span class="who">${who} · ${new Date(m.at).toLocaleString(document.documentElement.lang || 'he', { dateStyle: 'short', timeStyle: 'short' })}${m.canned ? html` · ${ti('canned')}` : nothing}</span>
+      <span class="who">${who} · ${new Date(m.at).toLocaleString(uiLocale(), { dateStyle: 'short', timeStyle: 'short' })}${m.canned ? html` · ${ti('canned')}` : nothing}</span>
       <p>${m.body}</p>
       ${m.photo ? (url ? html`<img src=${url} alt=${ti('photoAlt')} width=${m.photo.width} height=${m.photo.height} data-photo=${m.photo.id}>`
         : url === '' ? html`<span class="hint">${ti('photoError')}</span>` : nothing) : nothing}</div>`;
@@ -459,7 +460,7 @@ export class TenantsInbox extends LitElement {
   }
 
   render() {
-    if (this.forbidden) return html`<sw-state-panel state="empty" forbidden heading=${ti('forbidden')}></sw-state-panel>`;
+    if (this.forbidden) return html`<sw-state-panel icon="lock" state="empty" forbidden heading=${ti('forbidden')}></sw-state-panel>`;
     if (this.error && !this.page) return html`<sw-state-panel state="error" heading=${ti('loadError')} hint=${this.error} actionLabel=${ti('retry')} @action=${() => void this.load()}></sw-state-panel>`;
     if (!this.page) return html`<sw-state-panel state="loading"></sw-state-panel>`;
     const c = this.page.counts;
@@ -477,7 +478,7 @@ export class TenantsInbox extends LitElement {
       <section class="panel list" data-inbox-list>
         ${list.length ? html`<ul>${list.map((q) => this.row(q))}</ul>
           <sw-pager .page=${this.pageNo} .pages=${Math.max(pages, this.page.next ? this.pageNo + 1 : this.pageNo)} @page-change=${(e: CustomEvent<{ page: number }>) => this.turn(e.detail.page)}></sw-pager>`
-          : html`<sw-state-panel state="empty" compact icon="inbox" heading=${ti('empty')} hint=${ti('emptyHint')} data-inbox-state="empty"></sw-state-panel>`}
+          : html`<sw-state-panel icon="inbox" state="empty" compact heading=${ti('empty')} hint=${ti('emptyHint')} data-inbox-state="empty"></sw-state-panel>`}
       </section>
       <section class="panel reader" data-inbox-reader>${this.reader()}</section>
     </div>${this.ticketDialog()}${this.cannedDialog()}${this.purgeDialog()}`;

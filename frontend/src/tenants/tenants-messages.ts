@@ -658,7 +658,7 @@ export class TenantsMessages extends LitElement {
   render() {
     if (this.error && !this.compose) return html`<sw-state-panel state="error" heading=${tm('loadError')} hint=${this.error} actionLabel=${tm('retry')} @action=${() => void this.load()}></sw-state-panel>`;
     if (!this.compose) return html`<sw-state-panel state="loading"></sw-state-panel>`;
-    if (!this.compose.buildings.length) return html`<sw-state-panel state="empty" icon="building" heading=${tm('noBuildings')} hint=${tm('noBuildingsHint')} data-tenants-state="no-buildings"></sw-state-panel>`;
+    if (!this.compose.buildings.length) return html`<sw-state-panel icon="building" state="empty" heading=${tm('noBuildings')} hint=${tm('noBuildingsHint')} data-tenants-state="no-buildings"></sw-state-panel>`;
     const steps = (['who', 'what', 'preview'] as const).map((s) => ({ value: s, label: tm(`step.${s}`), attrs: { 'data-step-key': s } }));
     return html`<div class="top">${this.chooser()}<span class="sp"></span>
         <button type="button" class="pill" data-history @click=${() => void this.openHistory(0)}><sw-icon name="history" size="16"></sw-icon>${tm('sentList')}</button></div>

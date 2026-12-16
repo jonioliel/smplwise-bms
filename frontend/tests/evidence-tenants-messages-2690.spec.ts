@@ -185,7 +185,7 @@ test.describe('Tenant Relations - messages to residents', () => {
     await step(page, 'what');
     await screen.locator('button[data-template="t1"]').click();
     await expect(screen.locator('input[data-subject]')).toHaveValue('הפסקת מים מחר');
-    await expect(screen.locator('[data-board-row]')).toContainText('1 לוחות');
+    await expect(screen.locator('[data-board-row]')).toContainText('לוח אחד'); // RELEASE-2690-TRAIN: the count form for one (count_forms_check)
     await noScroll(page);
     await page.screenshot({ path: path.join(OUT, `what-${test.info().project.name}.png`) });
     // who gets it

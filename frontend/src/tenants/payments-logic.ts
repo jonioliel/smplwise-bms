@@ -5,6 +5,7 @@
  * bank or standing-order field anywhere.
  */
 import type { TenantCharge, TenantChargeCounts, TenantChargeUnit } from '../api/generated/wire-tenants-payments';
+import { localeFor } from '../i18n/locale';
 
 export type Shown = TenantChargeUnit['state'];
 export type CellState = Shown | 'none';
@@ -38,7 +39,7 @@ export function minorOf(text: string): number | null {
 export function moneyText(minor: number, currency: string, lang: string): string {
   const whole = minor % 100 === 0;
   try {
-    return new Intl.NumberFormat(lang === 'en' ? 'en-IL' : 'he-IL', {
+    return new Intl.NumberFormat(lang === 'en' ? 'en-IL' : localeFor(lang), { // English keeps the Israeli region's money (row PAY)
       style: 'currency', currency, minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2,
     }).format(minor / 100);
   } catch {
@@ -52,7 +53,7 @@ export function periodText(period: string, lang: string): string {
   if (!m) return period ?? '';
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 15));
   try {
-    return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'he-IL', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d);
+    return new Intl.DateTimeFormat(localeFor(lang), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d);
   } catch {
     return period;
   }

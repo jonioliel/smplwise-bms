@@ -522,7 +522,7 @@ export class TenantsResidents extends LitElement {
     const pages = this.lists.paged ? pageCountOf(l.total, per) : 1;
     const sees = !!this.overview?.sees_phones;
     if (!l.rows.length) {
-      return html`<sw-state-panel state="empty" compact icon="search" heading=${tr('אין כרטיסים שמתאימים')} hint=${tr('נסו מילה אחרת, או נקו את הסינון.')}
+      return html`<sw-state-panel icon="search" state="empty" compact heading=${tr('אין כרטיסים שמתאימים')} hint=${tr('נסו מילה אחרת, או נקו את הסינון.')}
         actionLabel=${tr('ניקוי הסינון')} @action=${() => this.clearFilters()} data-no-results></sw-state-panel>`;
     }
     return html`<p class="muted" data-results-count>${tr('{n} כרטיסים מתאימים', { n: l.total })}${!this.lists.paged && l.total > l.rows.length ? ` · ${tr('מוצגים {m} הראשונים', { m: l.rows.length })}` : ''}</p>
@@ -557,7 +557,7 @@ export class TenantsResidents extends LitElement {
     const manage = !!o?.can_manage;
     if (!u) {
       return html`<section class="panel" data-step="unit" ?data-on=${this.step === 'unit'} data-tenants-unit="">
-        <sw-state-panel state="empty" quiet icon="building" heading=${tr('בחרו דירה')} hint=${tr('בתמונת הבניין, ברשימת הקומה או בעץ.')}></sw-state-panel></section>`;
+        <sw-state-panel icon="building" state="empty" quiet heading=${tr('בחרו דירה')} hint=${tr('בתמונת הבניין, ברשימת הקומה או בעץ.')}></sw-state-panel></section>`;
     }
     const floor = this.structure?.floors.find((f) => f.id === u.floor_id);
     const r = reachMap(o?.units).get(u.id);
@@ -635,12 +635,12 @@ export class TenantsResidents extends LitElement {
   }
 
   render() {
-    if (this.off) return html`<sw-state-panel state="empty" icon="users" heading=${tr('ניהול הדיירים לא פעיל')} hint=${tr('המודול כבוי במערכת הזו, או שאין לכם הרשאה לראות דיירים.')} data-tenants-off></sw-state-panel>`;
+    if (this.off) return html`<sw-state-panel icon="users" state="empty" heading=${tr('ניהול הדיירים לא פעיל')} hint=${tr('המודול כבוי במערכת הזו, או שאין לכם הרשאה לראות דיירים.')} data-tenants-off></sw-state-panel>`;
     if (this.loadError) return html`<sw-state-panel state="error" heading=${tr('הדיירים לא נטענו')} hint=${this.loadError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.loadSummary()}></sw-state-panel>`;
     const s = this.summary;
     if (!s) return html`<sw-state-panel state="loading"></sw-state-panel>`;
     if (!s.buildings.length) {
-      return html`<sw-state-panel state="empty" icon="building" heading=${tr('אין בניינים להצגה')} hint=${tr('אין בניין באתר שמותר לכם לראות בו דיירים, או שעוד לא הוגדרו בניינים בעץ המבנה של האתר.')} data-no-buildings></sw-state-panel>`;
+      return html`<sw-state-panel icon="building" state="empty" heading=${tr('אין בניינים להצגה')} hint=${tr('אין בניין באתר שמותר לכם לראות בו דיירים, או שעוד לא הוגדרו בניינים בעץ המבנה של האתר.')} data-no-buildings></sw-state-panel>`;
     }
     const b = s.buildings.find((x) => x.id === this.buildingId);
     const o = this.overview;

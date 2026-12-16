@@ -49,7 +49,7 @@ export class TenantsIndex extends LitElement {
 
   render() {
     const heading = tenantsAreaLabel();
-    if (!tenantsModuleOn()) return html`<sw-page heading=${heading}><sw-state-panel state="empty" icon="users" heading=${ts('offTitle')} hint=${ts('offHint')} data-tenants-state="off"></sw-state-panel></sw-page>`;
+    if (!tenantsModuleOn()) return html`<sw-page heading=${heading}><sw-state-panel icon="users" state="empty" heading=${ts('offTitle')} hint=${ts('offHint')} data-tenants-state="off"></sw-state-panel></sw-page>`;
     const offered = visibleTabs(TENANTS_TABS, isApi(), canNav);
     const id = tenantsSectionOf(this.route?.segments ?? []);
     const tab = offered.find((t) => t.id === id);

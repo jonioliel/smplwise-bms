@@ -2079,6 +2079,9 @@ export const TAB_SECTIONS: TabSectionDef[] = [
     () => plain(TICKETS_PAGE_ROWS[sec].filter((t) => t.id !== 'external' || EXTERNAL_PLACEMENT !== 'access')), 2, { available: () => ticketsModuleOn() })),
   // SERVICEIA3-295: the scopes of the request list (שלי · המחלקה · הכול) - one card, each scope hidden separately
   tabSection('tickets.scopes', () => tst('ticketsScopesLabel', { name: tt('area') }), () => tst('ticketsScopesWhere'), () => plain(TICKETS_SCOPE_TABS), 2, { available: () => ticketsModuleOn() }),
+  // RELEASE-2690-TRAIN (TABSET-293's rule, row TENANTS-CORE-2690's area): the category's tab row while the module is on; its card says
+  // "The {name} tabs" like the tickets area, named by the site kind ("קשרי דיירים" / "פרסום")
+  tabSection('tenants', () => tenantsAreaLabel(), () => tst('ticketsWhere', { name: tenantsAreaLabel() }), () => plain(TENANTS_TABS), 1, { available: () => tenantsModuleOn() }),
   tabSection('system', () => tst('systemLabel'), () => tst('systemWhere'), () => plain(AREA_TABS.system), 1),
   tabSection('system.security', () => tst('systemSecurityLabel'), () => tst('systemSecurityWhere'), () => plain(SECURITY_SETTINGS_TABS), 2),
 ];
@@ -2119,6 +2122,7 @@ export function sectionIdOf(items: readonly TabItem[]): string | null {
     [TICKETS_REQUESTS_PAGES, 'tickets.requests'], // SERVICEIA1-295: the sections' page rows
     [TICKETS_VENDORS_PAGES, 'tickets.vendors'],
     [TICKETS_SCOPE_TABS, 'tickets.scopes'], // SERVICEIA3-295: the list's scope segment
+    [TENANTS_TABS, 'tenants'], // RELEASE-2690-TRAIN: the Tenant Relations category's row
     [AREA_TABS.system, 'system'],
     [SECURITY_SETTINGS_TABS, 'system.security'],
   ]);

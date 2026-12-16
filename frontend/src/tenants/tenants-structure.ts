@@ -458,7 +458,7 @@ export class TenantsStructure extends LitElement {
       ${v.floors.length ? html`<tenants-structure-picture .rows=${rows} kind=${this.kind} current=${this.plan ? '' : this.floorKey} active=${this.plan ? '' : this.unitKey}
           ?interactive=${!this.plan} label=${b?.name ?? ''} @floor-pick=${(e: CustomEvent<{ key: string }>) => this.pickFloor(e.detail.key)}
           @unit-pick=${(e: CustomEvent<{ key: string; floor: string }>) => this.pickUnit(e.detail.key, e.detail.floor)}></tenants-structure-picture>`
-        : html`<sw-state-panel state="empty" compact icon="floor" heading=${this.t('noFloors')} hint=${this.t('noFloorsHint')} data-structure-state="no-floors"></sw-state-panel>`}
+        : html`<sw-state-panel icon="floor" state="empty" compact heading=${this.t('noFloors')} hint=${this.t('noFloorsHint')} data-structure-state="no-floors"></sw-state-panel>`}
       ${this.note ? html`<p class="note" role="status" data-structure-note>${this.note}</p>` : nothing}
     </section>`;
   }
@@ -555,7 +555,7 @@ export class TenantsStructure extends LitElement {
   render() {
     if (this.error && !this.summary) return html`<sw-state-panel state="error" heading=${this.t('loadError')} hint=${this.error} actionLabel=${this.t('retry')} @action=${() => void this.load()}></sw-state-panel>`;
     if (!this.summary) return html`<sw-state-panel state="loading"></sw-state-panel>`;
-    if (!this.summary.buildings.length) return html`<sw-state-panel state="empty" icon="building" heading=${this.t('noBuildings')} hint=${this.t('noBuildingsHint')} data-structure-state="no-buildings"></sw-state-panel>`;
+    if (!this.summary.buildings.length) return html`<sw-state-panel icon="building" state="empty" heading=${this.t('noBuildings')} hint=${this.t('noBuildingsHint')} data-structure-state="no-buildings"></sw-state-panel>`;
     const head = html`<div class="top"><div class="t"><h2>${this.t('title')}</h2><p class="sub">${this.t('sub')}</p></div>${this.chooser()}
       ${this.view && (this.view.can_edit || this.view.can_manage) ? html`<sw-segmented size="sm" label=${this.t('mode')} data-structure-mode .value=${this.mode}
         .options=${(['edit', 'import'] as const).map((m) => ({ value: m, label: this.t(`mode.${m}`), attrs: { 'data-mode': m } }))}
