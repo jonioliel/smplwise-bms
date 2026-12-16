@@ -11,9 +11,22 @@ export interface TenantCardApp {
 }
 
 /**
+ * TENANTS-MULTI-UNIT: one extra unit of a card (same building as its home unit). `lives_from` (the first month its payments
+ * count) is the management's: null for a caller without `tenants.manage` on the building.
+ */
+export interface TenantCardExtraUnit {
+  unit_id: string;
+  label: string;
+  floor_id: string;
+  lives_from: string | null;
+}
+
+/**
  * One row of the residents list: the core's card view plus its unit and floor, its status (`former` = removed, purged or moved
  * out; a purged card has an empty name), how it is reached, and whether it was removed (a tombstone: no number, no app state). For a
  * caller without `tenants.manage` on the building: no former rows, `incoming` / `leaving` read `current`, `wa` reads `none`.
+ * TENANTS-MULTI-UNIT: a person with extra units has one row per unit; on the row of an extra unit `extra_unit` is true and `unit_id`,
+ * `unit_label` and the floor are that unit's.
  */
 export interface TenantResidentRow {
   id: string;
@@ -27,6 +40,8 @@ export interface TenantResidentRow {
   lives_until: string | null;
   lang: "en" | "he" | null;
   revision: number;
+  extra_units?: TenantCardExtraUnit[];
+  extra_unit?: boolean;
   unit_label: string;
   floor_id: string;
   floor_name: string;

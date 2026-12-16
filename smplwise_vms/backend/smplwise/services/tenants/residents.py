@@ -108,9 +108,24 @@ def _order(c: dict[str, Any]) -> tuple[Any, ...]:
     return (-int(c["floor_level"] or 0), c["floor_sort"] or 0, c["unit_sort"] or 0, natural_key(c["unit_label"]), c["created_at"], c["id"])
 
 
+_EXTRA_SQL = (
+    "SELECT c.*, u.id AS place_id, u.label AS unit_label, u.sort_order AS unit_sort, u.floor_id AS floor_id, u.kind AS unit_kind, "
+    "f.name AS floor_name, f.level AS floor_level, f.sort_order AS floor_sort, f.building_id AS building_id FROM tenant_card_units l "
+    "JOIN tenant_cards c ON c.id = l.card_id JOIN tenant_units u ON u.id = l.unit_id JOIN floors f ON f.id = u.floor_id "
+    "WHERE f.building_id = ? AND f.deleted_at IS NULL AND u.deleted_at IS NULL AND c.removed_at IS NULL")
+
+
 def _building_cards(conn: sqlite3.Connection, building_id: str, *, removed: bool) -> list[dict[str, Any]]:
+    """The building's cards, one row per unit of the person (TENANTS-MULTI-UNIT): the home row (`extra_unit` false), then a row for
+    every live extra unit of a live card (`extra_unit` true; `unit_id`, the label and the floor are that unit's). A removed card keeps
+    only its home row."""
     sql = _CARDS_SQL + ("" if removed else " AND c.removed_at IS NULL")
-    return [dict(r) for r in conn.execute(sql, (building_id,))]
+    rows = [{**dict(r), "extra_unit": False} for r in conn.execute(sql, (building_id,))]
+    for r in conn.execute(_EXTRA_SQL, (building_id,)):
+        row = dict(r)
+        row["unit_id"] = row.pop("place_id")
+        rows.append({**row, "extra_unit": True})
+    return rows
 
 
 def phone_query(q: str) -> str | None:
@@ -189,6 +204,8 @@ def overview(conn: sqlite3.Connection, v: Viewer, building_id: str) -> dict[str,
             continue
         channel = _seen_channel(channel_of(c, devices.get(c["id"], 0)), mgmt)
         slot["current"].append(channel)
+        if c["extra_unit"]:
+            continue  # TENANTS-MULTI-UNIT: the person is in this unit's picture, and counted once (on the home row)
         counts["cards"] += 1
         counts[channel] += 1
         if channel != "app" and c["link_sent_at"]:

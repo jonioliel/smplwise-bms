@@ -27,6 +27,7 @@ from ...db import now_iso
 ACTIONS: frozenset[str] = frozenset({
     # cards (CORE)
     "card.created", "card.updated", "card.moved", "card.removed", "card.purged",
+    "card.unit_added", "card.unit_removed",  # TENANTS-MULTI-UNIT: an extra unit of the card added / removed (the unit id and how)
     # units (STRUCT uses them through store.py)
     "unit.created", "unit.updated", "unit.removed", "unit.merged",
     # pairing and devices (GATE)

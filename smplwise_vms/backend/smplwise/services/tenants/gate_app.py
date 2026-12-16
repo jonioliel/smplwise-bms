@@ -50,7 +50,7 @@ from ...db import get_setting, now_iso
 from ..tickets.public_http import UNIFORM_404, final_headers, is_json_type, payload
 from ..tickets.public_prefix import RESERVED, resolve_path
 from ..tickets.ratelimit import classify_client, forwarded_values
-from . import activity, gate_crypto, gate_devices, gate_links, gate_pairing, gate_session, registry
+from . import activity, gate_card_units, gate_crypto, gate_devices, gate_links, gate_pairing, gate_session, registry
 from . import settings_doc as sd
 from .gate_limits import GateLimiter
 from .model import FieldInvalid, normalise_phone
@@ -481,6 +481,11 @@ def _consent_view(cards: list[dict[str, Any]], editable: bool) -> dict[str, Any]
     return {"asked": editable and "unknown" in answers, "answer": answer}
 
 
+def _units_of(conn: Any, card: dict[str, Any]) -> list[dict[str, Any]]:
+    """TENANTS-MULTI-UNIT: every unit of one of the session's cards - the home unit, then its extra units (`extra`: true)."""
+    return [{"id": u["unit_id"], "label": u["label"], "extra": u["extra"]} for u in gate_card_units.units_of_cards(conn, [card])]
+
+
 def r_me(request: Request) -> Response:
     fam = _fam(request)
     with fam.db.connection(mode="read", label="tenants.gate.read") as conn:
@@ -492,7 +497,7 @@ def r_me(request: Request) -> Response:
         return _json(200, {
             "device": {"id": d["id"], "kind": gate_devices.rules_kind(d), "label": d["label"], "paired_at": d["paired_at"]},
             "cards": [{"id": c["id"], "name": c["name"], "role": c["role"], "building": c["building_name"], "unit": c["unit_label"],
-                       "lang": c["lang"]} for c in who.cards],
+                       "lang": c["lang"], "units": _units_of(conn, c)} for c in who.cards],
             "consent": _consent_view(who.cards, editable),
             "consent_editable": editable,
             "new_devices": int(newer),

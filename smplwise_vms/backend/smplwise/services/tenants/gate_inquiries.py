@@ -36,7 +36,7 @@ from ...db import new_id, now_iso
 import smplwise.services.tickets.image_intake as image_intake  # the module itself (the gate's import allow-list names it)
 from ..tickets.public_multipart import FieldRule, MultipartError, boundary_of, parse_form
 from . import activity
-from . import gate_app
+from . import gate_app, gate_card_units
 from . import gate_inquiry_store as st
 from .gate_app import GateAnswer
 
@@ -129,6 +129,16 @@ def _card(who: gate_app.Resident, card_id: Any) -> dict[str, Any]:
     return found
 
 
+def _unit(conn: Any, card: dict[str, Any], unit_id: Any) -> str:
+    """TENANTS-MULTI-UNIT: the unit the new inquiry is about - one of the card's own units (the home unit when none is named); any
+    other id is refused like an unknown card."""
+    if unit_id is None:
+        return card["unit_id"]
+    if unit_id not in {u["unit_id"] for u in gate_card_units.units_of_cards(conn, [card])}:
+        raise GateAnswer(422, "invalid", fields=["unit_id"])
+    return unit_id
+
+
 # ---------------------------------------------------------------- routes
 
 @router.get("/api/inquiries")
@@ -140,8 +150,9 @@ def r_list(request: Request) -> Response:
         rows = conn.execute(f"SELECT * FROM tenant_inquiries WHERE card_id IN ({','.join('?' * len(ids))}) "
                             "ORDER BY updated_at DESC, id DESC LIMIT ?", (*ids, LIST_MAX)).fetchall() if ids else []
         items = [_row(conn, dict(r)) for r in rows]
-        options = [{"card_id": c["id"], "building": c["building_name"], "unit": c["unit_label"], "to": st.addressees(conn, c["building_id"])}
-                   for c in who.cards]
+        # TENANTS-MULTI-UNIT: one option per unit of the person (the home unit first); the page shows a picker only for more than one
+        options = [{"card_id": u["card"]["id"], "unit_id": u["unit_id"], "building": u["card"]["building_name"], "unit": u["label"],
+                    "to": st.addressees(conn, u["building_id"])} for u in gate_card_units.units_of_cards(conn, who.cards)]
         return _json(200, {"inquiries": items, "options": options, "photo": st.photo_allowed(conn),
                                     "unread": sum(1 for i in items if i["unread"])})
 
@@ -149,7 +160,7 @@ def r_list(request: Request) -> Response:
 @router.post("/api/inquiries")
 def r_create(request: Request) -> Response:
     fam = _fam(request)
-    obj = _body(request, {"client_request_id", "to", "subject", "text", "card_id", "photo_id"}, {"client_request_id", "to", "subject"})
+    obj = _body(request, {"client_request_id", "to", "subject", "text", "card_id", "unit_id", "photo_id"}, {"client_request_id", "to", "subject"})
     try:
         with fam.db.connection(label="tenants.gate.write") as conn:
             return _create(request, conn, obj)
@@ -167,6 +178,7 @@ def _create(request: Request, conn: Any, obj: dict[str, Any]) -> Response:
                 raise GateAnswer(409, "request_reused")  # the id names an inquiry that is no longer this session's (never a 500)
             return 201, _conversation(conn, same)  # sent once, also long after the replay store forgot the request
         card = _card(who, obj.get("card_id"))
+        unit_id = _unit(conn, card, obj.get("unit_id"))
         if obj["to"] not in st.ADDRESSEES or obj["to"] not in st.addressees(conn, card["building_id"]):
             raise GateAnswer(422, "invalid", fields=["to"])
         try:
@@ -182,12 +194,12 @@ def _create(request: Request, conn: Any, obj: dict[str, Any]) -> Response:
         iid = new_id()
         conn.execute("INSERT INTO tenant_inquiries(id, card_id, unit_id, building_id, addressed_to, subject, state, device_id, client_request_id, "
                      "created_at, updated_at, last_resident_at) VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?)",
-                     (iid, card["id"], card["unit_id"], card["building_id"], obj["to"], subject, who.device_id, obj["client_request_id"],
+                     (iid, card["id"], unit_id, card["building_id"], obj["to"], subject, who.device_id, obj["client_request_id"],
                       now, now, now))
         mid = st.add_message(conn, iid, author_kind="resident", author_ref=who.device_id, body=body, at=now)
         if photo:
             st.attach_photo(conn, photo, who.device_id, iid, mid)
-        activity.record(conn, action="inquiry.opened", actor=who.actor(), card_id=card["id"], unit_id=card["unit_id"],
+        activity.record(conn, action="inquiry.opened", actor=who.actor(), card_id=card["id"], unit_id=unit_id,
                         building_id=card["building_id"], detail={"inquiry": iid, "to": obj["to"], "photo": bool(photo)})
         return 201, _conversation(conn, st.get(conn, iid) or {})
 

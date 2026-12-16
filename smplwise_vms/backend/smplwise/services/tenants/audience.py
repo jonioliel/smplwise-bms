@@ -10,7 +10,10 @@ A message goes to ONE building. The audience is a rule over that building's live
 
 Ids are checked against the building: a floor or a unit of another building (or one that does not exist) answers "not found" - never
 "forbidden", so ids are not probed. Cards are people, not numbers: a number shared by two cards in the audience still makes two people
-(each card is a recipient row; the WhatsApp interface sends per card). Nothing here reads a phone number."""
+(each card is a recipient row; the WhatsApp interface sends per card). Nothing here reads a phone number.
+
+TENANTS-MULTI-UNIT: a card is in the audience when its home unit OR one of its extra units is in the chosen places - and it is ONE
+recipient however many of its units the rule covers (the item keeps the first of its units that the rule covers, the home unit first)."""
 from __future__ import annotations
 
 import sqlite3
@@ -95,6 +98,40 @@ def resolve_cards(conn: sqlite3.Connection, card_ids: list[str]) -> list[dict[st
     return _with_devices(conn, [dict(r) for r in rows])
 
 
+_LINKED = ("SELECT c.*, u.id AS place_id, u.label AS unit_label, u.floor_id AS floor_id, f.building_id AS building_id, f.level AS level "
+           "FROM tenant_card_units l JOIN tenant_cards c ON c.id = l.card_id JOIN tenant_units u ON u.id = l.unit_id "
+           "JOIN floors f ON f.id = u.floor_id JOIN buildings b ON b.id = f.building_id JOIN tenant_units hu ON hu.id = c.unit_id "
+           "WHERE c.removed_at IS NULL AND u.deleted_at IS NULL AND hu.deleted_at IS NULL AND f.deleted_at IS NULL AND b.deleted_at IS NULL")
+
+
+def _linked(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any], roles: set[str] | None, have: set[str]) -> list[dict[str, Any]]:
+    """TENANTS-MULTI-UNIT: the live cards the rule reaches only through an extra unit (not already in `have`), each once, with the
+    first such unit in the building's order as its place (`unit_id`, `unit_label`, `floor_id`, `level`)."""
+    sql = f"{_LINKED} AND f.building_id = ?"
+    args: list[Any] = [building_id]
+    places: list[str] = []
+    if rule["units"]:
+        places.append(f"l.unit_id IN ({','.join('?' * len(rule['units']))})")
+        args.extend(rule["units"])
+    if rule["floors"]:
+        places.append(f"u.floor_id IN ({','.join('?' * len(rule['floors']))})")
+        args.extend(rule["floors"])
+    if places:
+        sql += " AND (" + " OR ".join(places) + ")"
+    if roles is not None:
+        sql += f" AND c.role IN ({','.join('?' * len(roles))})"
+        args.extend(sorted(roles))
+    out: list[dict[str, Any]] = []
+    for r in conn.execute(sql + " ORDER BY f.level, f.sort_order, u.sort_order, u.label, c.id", args).fetchall():
+        if r["id"] in have:
+            continue
+        have.add(r["id"])
+        row = dict(r)
+        row["unit_id"] = row.pop("place_id")
+        out.append(row)
+    return out
+
+
 def resolve(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any]) -> list[dict[str, Any]]:
     """The live cards the (clean) rule selects, in the building picture's order (floor level, unit, name). Each item carries what
     the channel plan needs - the card row of services/tenants/store (`phone` / `phone_key` stay on the server; the views never copy
@@ -120,7 +157,9 @@ def resolve(conn: sqlite3.Connection, building_id: str, rule: dict[str, Any]) ->
         sql += f" AND c.role IN ({','.join('?' * len(roles))})"
         args.extend(sorted(roles))
     sql += " ORDER BY f.level, f.sort_order, u.sort_order, u.label, c.name, c.id"
-    cards = _with_devices(conn, [dict(r) for r in conn.execute(sql, args).fetchall()])
+    found = [dict(r) for r in conn.execute(sql, args).fetchall()]
+    found += _linked(conn, building_id, rule, roles, {c["id"] for c in found})
+    cards = _with_devices(conn, found)
     if rule["rule"] == "without_app":
         cards = [c for c in cards if c["devices"] == 0]
     return cards

@@ -32,7 +32,7 @@ from ..auth import conn_label, current_principal, current_principal_ro, get_conn
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, require
 from ..services import step_up
-from ..services.tenants import activity, store
+from ..services.tenants import activity, card_units, store
 from ..services.tenants import settings_doc as sd
 from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind (the screens' words)
 from ..services.tenants.access import Viewer, live_buildings
@@ -97,6 +97,9 @@ def _nf() -> ApiError:
 def _refusal(e: store.TenantsError) -> ApiError:
     if e.status == 404:
         return _nf()
+    if e.code in card_units.REFUSALS:  # TENANTS-MULTI-UNIT
+        status, name = card_units.REFUSALS[e.code]
+        return ApiError(status, e.code, card_units.msg(name), details=e.details)
     if e.code in ERRORS:
         status, name = ERRORS[e.code]
         return ApiError(status, e.code, msg(name), details=e.details)
@@ -115,17 +118,23 @@ def _unit_view(u: dict[str, Any], cards: int) -> dict[str, Any]:
             "cards": cards, "state": state, "revision": u["revision"]}
 
 
-def _card_view(v: Viewer, c: dict[str, Any], devices: int) -> dict[str, Any]:
+def _card_view(v: Viewer, c: dict[str, Any], devices: int, extras: dict[str, list[dict[str, Any]]] | None = None,
+               extra_unit: bool = False) -> dict[str, Any]:
     """One card as this caller sees it. CR 7.1 gives `tenants.view` the name, the apartment, the role and the app state (and the number
     per section 7.3); the consent, the dates and the language are the management's: null for a caller without `tenants.manage` on the
-    building (the committee, the treasurer)."""
+    building (the committee, the treasurer). TENANTS-MULTI-UNIT: the card's extra units (labels and ids; their dates the management's)
+    for every reader of the card - `extras` when the caller read them for a whole list, else read here; `extra_unit` marks a card shown
+    in one of its extra units."""
     sees = bool(c["phone"]) and v.sees_phones(c["building_id"])
     mgmt = v.holds(MANAGE, c["building_id"])
+    units = (extras if extras is not None else card_units.extra_units(v.conn, [c["id"]])).get(c["id"], [])
     state = "paired" if devices > 0 else ("link_sent" if c["link_sent_at"] else "none")
     return {"id": c["id"], "unit_id": c["unit_id"], "name": c["name"], "role": c["role"], "phone_masked": mask_phone(c["phone"]) if sees else None,
             "wa_consent": c["wa_consent"] if mgmt else None, "app": {"state": state, "link_sent_at": c["link_sent_at"], "devices": devices},
             "lives_from": c["lives_from"] if mgmt else None, "lives_until": c["lives_until"] if mgmt else None, "lang": c["lang"] if mgmt else None,
-            "revision": c["revision"]}
+            "revision": c["revision"], "extra_unit": extra_unit,
+            "extra_units": [{"unit_id": u["unit_id"], "label": u["label"], "floor_id": u["floor_id"], "lives_from": u["lives_from"] if mgmt else None}
+                            for u in units]}
 
 
 def _card_detail(v: Viewer, c: dict[str, Any]) -> dict[str, Any]:
@@ -301,12 +310,15 @@ def structure(building_id: str, principal: Principal = Depends(current_principal
 
 @router.get("/tenants/units/{unit_id}/cards", **wire(W.TenantCardList))
 def unit_cards(unit_id: str, principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
-    """TENANTS-CORE-2690: one unit and its live cards (masked numbers)."""
+    """TENANTS-CORE-2690: one unit and its live cards (masked numbers); TENANTS-MULTI-UNIT: then the cards that hold it as an extra unit."""
     v = Viewer(conn, principal)
     u = _readable_unit(v, unit_id)
     cards = store.cards_of_unit(conn, unit_id)
-    devices = device_counts(conn, [c["id"] for c in cards])
-    return {"unit": _unit_view(u, len(cards)), "cards": [_card_view(v, c, devices[c["id"]]) for c in cards]}
+    linked = card_units.linked_cards(conn, unit_id)
+    devices = device_counts(conn, [c["id"] for c in cards + linked])
+    extras = card_units.extra_units(conn, [c["id"] for c in cards + linked])
+    return {"unit": _unit_view(u, len(cards) + len(linked)),
+            "cards": [_card_view(v, c, devices[c["id"]], extras) for c in cards] + [_card_view(v, c, devices[c["id"]], extras, True) for c in linked]}
 
 
 class CardFields(BaseModel):
@@ -392,6 +404,47 @@ def move_card(request: Request, card_id: str, body: CardMove, principal: Princip
         require(conn, principal, MANAGE, ("building", target["building_id"]))
     try:
         after = store.move_card(conn, card_id, body.revision, target["id"], actor=activity.user(principal, _rid(request)))
+    except store.TenantsError as e:
+        raise _refusal(e) from e
+    return {"card": _card_detail(v, after)}
+
+
+class CardUnitIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: StrictInt
+    unit_id: StrictStr
+    lives_from: StrictStr | None = None
+
+
+@router.post("/tenants/cards/{card_id}/units", **wire(W.TenantCardAnswer))
+def add_card_unit(request: Request, card_id: str, body: CardUnitIn, principal: Principal = Depends(current_principal),
+                  conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """TENANTS-MULTI-UNIT: add an extra unit of the same building to a card (`tenants.manage` on the building: the management and the
+    system administrator; the committee never). The apartment's number rules count the linked person; logged and audited."""
+    v = Viewer(conn, principal)
+    c = _readable_card(v, card_id)
+    require(conn, principal, MANAGE, ("building", c["building_id"]))
+    target = store.get_unit(conn, body.unit_id)
+    if target is None or not v.holds(VIEW, target["building_id"]):
+        raise _nf()
+    try:
+        after = card_units.add(conn, card_id, body.revision, target["id"], lives_from=body.lives_from, actor=activity.user(principal, _rid(request)))
+    except FieldInvalid as e:
+        raise _invalid(e) from e
+    except store.TenantsError as e:
+        raise _refusal(e) from e
+    return {"card": _card_detail(v, after)}
+
+
+@router.delete("/tenants/cards/{card_id}/units/{unit_id}", **wire(W.TenantCardAnswer))
+def remove_card_unit(request: Request, card_id: str, unit_id: str, revision: int = Query(..., ge=0), principal: Principal = Depends(current_principal),
+                     conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """TENANTS-MULTI-UNIT: remove an extra unit from a card (`tenants.manage` on the building); logged and audited."""
+    v = Viewer(conn, principal)
+    c = _readable_card(v, card_id)
+    require(conn, principal, MANAGE, ("building", c["building_id"]))
+    try:
+        after = card_units.remove(conn, card_id, revision, unit_id, actor=activity.user(principal, _rid(request)))
     except store.TenantsError as e:
         raise _refusal(e) from e
     return {"card": _card_detail(v, after)}

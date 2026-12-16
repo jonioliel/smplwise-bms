@@ -41,7 +41,7 @@ from ...audit import audit
 from ...db import new_id, now_iso
 from ...i18n import Msg, register, t
 from .. import catalog_store
-from . import activity, store
+from . import activity, card_units, store
 from .activity import Actor
 from .model import LABEL_MAX, UNIT_KINDS, FieldInvalid, choice, clean_text
 from .store import TenantsError
@@ -123,10 +123,12 @@ def live_floors(conn: sqlite3.Connection, building_id: str) -> list[dict[str, An
 
 
 def _units(conn: sqlite3.Connection, building_id: str) -> list[dict[str, Any]]:
-    """Every live unit of the building (also on a floor the tree removed), with its live card count."""
+    """Every live unit of the building (also on a floor the tree removed), with its live card count (the cards that hold it as an extra
+    unit included - TENANTS-MULTI-UNIT: such a unit is never removed by the wizard and needs a target to be removed)."""
     return [dict(r) for r in conn.execute(
         "SELECT u.*, f.building_id AS building_id, f.deleted_at AS floor_deleted_at, "
-        "(SELECT COUNT(*) FROM tenant_cards c WHERE c.unit_id = u.id AND c.removed_at IS NULL) AS cards "
+        "(SELECT COUNT(*) FROM tenant_cards c WHERE c.unit_id = u.id AND c.removed_at IS NULL) "
+        "+ (SELECT COUNT(*) FROM tenant_card_units l JOIN tenant_cards c ON c.id = l.card_id WHERE l.unit_id = u.id AND c.removed_at IS NULL) AS cards "
         "FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? AND u.deleted_at IS NULL", (building_id,))]
 
 
@@ -448,7 +450,9 @@ def _execute(conn: sqlite3.Connection, building_id: str, floors: list[PlanFloor]
         for s in f.slots:
             if s.action == "remove":
                 cur = conn.execute("UPDATE tenant_units SET deleted_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND deleted_at IS NULL "
-                                   "AND NOT EXISTS (SELECT 1 FROM tenant_cards c WHERE c.unit_id = tenant_units.id AND c.removed_at IS NULL)",
+                                   "AND NOT EXISTS (SELECT 1 FROM tenant_cards c WHERE c.unit_id = tenant_units.id AND c.removed_at IS NULL) "
+                                   "AND NOT EXISTS (SELECT 1 FROM tenant_card_units l JOIN tenant_cards c ON c.id = l.card_id "
+                                   "WHERE l.unit_id = tenant_units.id AND c.removed_at IS NULL)",
                                    (now, now, s.id))
                 if cur.rowcount != 1:
                     raise TenantsError("tenants_unit_has_cards", 409)
@@ -644,6 +648,13 @@ def _move_all(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], ac
     return moved
 
 
+def _relink(conn: sqlite3.Connection, unit_id: str, target: dict[str, Any], actor: Actor, via: str) -> int:
+    """TENANTS-MULTI-UNIT: the cards that hold `unit_id` as an extra unit follow it to `target` (a vacant target takes none)."""
+    if card_units.live_link_count(conn, unit_id):
+        check_not_vacant(target)
+    return card_units.relink_unit(conn, unit_id, target, actor=actor, via=via)
+
+
 def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, move_to: str | None, actor: Actor) -> int:
     """Remove a unit; one that holds cards only with `move_to` (every card moves, or nothing happens). Returns the cards moved."""
     unit = store.get_unit(conn, unit_id)
@@ -651,7 +662,7 @@ def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, move_t
         raise TenantsError("tenants_unit_gone", 404)
     if unit["revision"] != revision:
         raise TenantsError("tenants_unit_moved", 409)
-    cards = len(store.cards_of_unit(conn, unit_id))
+    cards = len(store.cards_of_unit(conn, unit_id)) + card_units.live_link_count(conn, unit_id)  # TENANTS-MULTI-UNIT: linked people too
     if cards and not move_to:
         raise TenantsError("tenants_unit_has_cards", 409, {"cards": cards})
     with atomic(conn):
@@ -663,6 +674,7 @@ def remove_unit(conn: sqlite3.Connection, unit_id: str, revision: int, *, move_t
             if target["id"] == unit_id:
                 raise FieldInvalid("move_to", "same")
             moved = _move_all(conn, unit_id, target, actor)
+            _relink(conn, unit_id, target, actor, "unit_removed")
         store.remove_unit(conn, unit_id, revision, actor=actor)
     return moved
 
@@ -680,6 +692,7 @@ def merge(conn: sqlite3.Connection, unit_id: str, revision: int, *, into: str, i
         raise TenantsError("tenants_unit_moved", 409)
     with atomic(conn):
         moved = _move_all(conn, unit_id, target, actor)
+        _relink(conn, unit_id, target, actor, "unit_merged")
         now = now_iso()
         conn.execute("UPDATE tenant_units SET deleted_at = ?, merged_into = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
                      (now, into, now, unit_id))

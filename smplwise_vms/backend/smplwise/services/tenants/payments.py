@@ -34,7 +34,7 @@ from urllib.parse import urlsplit
 
 from ...db import new_id, now_iso
 from ...i18n import Msg, register, t
-from . import activity, registry
+from . import activity, card_units, registry
 from . import gate_payments as gp
 from . import settings_doc as sd
 from .model import FieldInvalid, clean_text
@@ -480,6 +480,7 @@ def due_reminders(conn: sqlite3.Connection, on: str) -> list[dict[str, Any]]:
         if kind is None:
             continue
         cards = [c[0] for c in conn.execute("SELECT id FROM tenant_cards WHERE unit_id = ? AND removed_at IS NULL ORDER BY created_at, id", (r["unit_id"],))]
+        cards += [c["id"] for c in card_units.linked_cards(conn, r["unit_id"]) if c["id"] not in cards]  # TENANTS-MULTI-UNIT
         out.append({"row_id": r["id"], "charge_id": r["charge_id"], "building_id": r["building_id"], "unit_id": r["unit_id"], "period": r["period"],
                     "due_date": r["due_date"], "kind": kind, "card_ids": cards})
     return out
@@ -492,7 +493,15 @@ def _file_card(conn: sqlite3.Connection, card_id: str) -> dict[str, Any] | None:
                        "JOIN floors f ON f.id = u.floor_id WHERE c.id = ?", (card_id,)).fetchone()
     if row is None:
         return None
-    return {**dict(row), "since": (row["lives_from"] or "")[:7]}  # the card's rows start at its move-in month (owner decision)
+    # the card's rows start at its move-in month (owner decision); TENANTS-MULTI-UNIT: every extra unit from its own date
+    units = [(row["unit_id"], (row["lives_from"] or "")[:7])]
+    units += [(u["unit_id"], (u["lives_from"] or "")[:7]) for u in card_units.extra_units(conn, [card_id]).get(card_id, [])]
+    return {**dict(row), "since": units[0][1], "units": units}
+
+
+def _file_where(card: dict[str, Any]) -> tuple[str, tuple[Any, ...]]:
+    """`(cu.unit_id = ? AND cu.period >= ?) OR ...` over every unit of the card (TENANTS-MULTI-UNIT)."""
+    return " OR ".join("(cu.unit_id = ? AND cu.period >= ?)" for _ in card["units"]), tuple(x for pair in card["units"] for x in pair)
 
 
 def _file_visible(conn: sqlite3.Connection, viewer: Any, card_id: str) -> dict[str, Any] | None:
@@ -506,7 +515,8 @@ def _file_count(conn: sqlite3.Connection, viewer: Any, card_id: str) -> int:
     card = _file_visible(conn, viewer, card_id)
     if card is None:
         return 0
-    return int(conn.execute("SELECT COUNT(*) FROM tenant_charge_units WHERE unit_id = ? AND period >= ?", (card["unit_id"], card["since"])).fetchone()[0])
+    where, args = _file_where(card)
+    return int(conn.execute(f"SELECT COUNT(*) FROM tenant_charge_units cu WHERE {where}", args).fetchone()[0])
 
 
 def _file_page(conn: sqlite3.Connection, viewer: Any, card_id: str, cursor: str | None, size: int) -> tuple[list[dict[str, Any]], str | None]:
@@ -519,8 +529,8 @@ def _file_page(conn: sqlite3.Connection, viewer: Any, card_id: str, cursor: str 
     manager = bool(viewer.holds(MANAGE, card["building_id"]))  # who reported: the same rule as the payments screen (security review M2)
     rows = conn.execute("SELECT cu.id, cu.charge_id, cu.period, cu.due_date, cu.state, cu.means, c.title, c.amount_minor, c.currency, "
                         "EXISTS (SELECT 1 FROM tenant_payment_reports p WHERE p.charge_unit_id = cu.id AND p.card_id = ?) AS by_card "
-                        "FROM tenant_charge_units cu JOIN tenant_charges c ON c.id = cu.charge_id WHERE cu.unit_id = ? AND cu.period >= ? "
-                        "ORDER BY cu.due_date DESC, cu.id LIMIT ? OFFSET ?", (card_id, card["unit_id"], card["since"], size + 1, offset)).fetchall()
+                        f"FROM tenant_charge_units cu JOIN tenant_charges c ON c.id = cu.charge_id WHERE ({_file_where(card)[0]}) "
+                        "ORDER BY cu.due_date DESC, cu.id LIMIT ? OFFSET ?", (card_id, *_file_where(card)[1], size + 1, offset)).fetchall()
     out: list[dict[str, Any]] = []
     for r in rows[:size]:
         item = {"row_id": r["id"], "charge_id": r["charge_id"], "title": r["title"], "period": r["period"], "due_date": r["due_date"],

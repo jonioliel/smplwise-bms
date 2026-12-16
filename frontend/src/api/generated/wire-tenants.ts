@@ -21,6 +21,8 @@ export interface TenantCard {
   lives_until: string | null;
   lang: "en" | "he" | null;
   revision: number;
+  extra_units?: TenantCardExtraUnit[];
+  extra_unit?: boolean;
 }
 
 /** A card write or read: the card as this caller sees it. */
@@ -53,6 +55,8 @@ export interface TenantCardDetail {
   lives_until: string | null;
   lang: "en" | "he" | null;
   revision: number;
+  extra_units?: TenantCardExtraUnit[];
+  extra_unit?: boolean;
   building_id: string;
   floor_id: string;
   phone_confirmed: boolean | null;
@@ -63,6 +67,17 @@ export interface TenantCardDetail {
   phone_shown?: string | null;
   created_at: string | null;
   updated_at: string | null;
+}
+
+/**
+ * TENANTS-MULTI-UNIT: one extra unit of a card (same building as its home unit). `lives_from` (the first month its payments
+ * count) is the management's: null for a caller without `tenants.manage` on the building.
+ */
+export interface TenantCardExtraUnit {
+  unit_id: string;
+  label: string;
+  floor_id: string;
+  lives_from: string | null;
 }
 
 /** GET /tenants/units/{id}/cards: the unit and its live cards. */
@@ -229,6 +244,8 @@ export interface TenantsRoutes {
   "GET /api/v1/tenants/cards/{card_id}": TenantCardAnswer;
   "PATCH /api/v1/tenants/cards/{card_id}": TenantCardAnswer;
   "POST /api/v1/tenants/cards/{card_id}/move": TenantCardAnswer;
+  "POST /api/v1/tenants/cards/{card_id}/units": TenantCardAnswer;
+  "DELETE /api/v1/tenants/cards/{card_id}/units/{unit_id}": TenantCardAnswer;
   "DELETE /api/v1/tenants/cards/{card_id}": TenantCardRemoved;
   "POST /api/v1/tenants/cards/{card_id}/phone/reveal": TenantPhoneReveal;
   "GET /api/v1/tenants/settings": TenantsSettings;

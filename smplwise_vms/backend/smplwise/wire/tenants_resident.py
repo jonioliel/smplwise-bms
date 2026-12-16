@@ -18,14 +18,23 @@ class ResidentDevice(ExactModel):
     paired_at: str
 
 
+class ResidentCardUnit(ExactModel):
+    """TENANTS-MULTI-UNIT: one unit of a card - the home unit first (`extra` false), then its extra units."""
+    id: str
+    label: str
+    extra: bool
+
+
 class ResidentCard(ExactModel):
-    """One live card of the device's number (a number may sit on several cards)."""
+    """One live card of the device's number (a number may sit on several cards). `unit` is the home unit's label; `units` every unit of
+    the card (TENANTS-MULTI-UNIT: one person, several units)."""
     id: str
     name: str
     role: Literal["owner", "tenant", "committee", "committee_chair", "committee_treasurer", "business", "other"]
     building: str
     unit: str
     lang: Literal["he", "en"]
+    units: list[ResidentCardUnit]
 
 
 class ResidentConsent(ExactModel):
@@ -46,4 +55,4 @@ class ResidentMe(ExactModel):
     features: list[str]
 
 
-MODELS: tuple[type[ExactModel], ...] = (ResidentMe, ResidentDevice, ResidentCard, ResidentConsent)
+MODELS: tuple[type[ExactModel], ...] = (ResidentMe, ResidentDevice, ResidentCard, ResidentConsent, ResidentCardUnit)

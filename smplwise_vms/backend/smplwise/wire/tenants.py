@@ -149,6 +149,15 @@ class TenantCardApp(ExactModel):
     devices: int
 
 
+class TenantCardExtraUnit(ExactModel):
+    """TENANTS-MULTI-UNIT: one extra unit of a card (same building as its home unit). `lives_from` (the first month its payments
+    count) is the management's: null for a caller without `tenants.manage` on the building."""
+    unit_id: str
+    label: str
+    floor_id: str
+    lives_from: str | None
+
+
 class TenantCard(ExactModel):
     """One resident card in a list. `phone_masked`: the last two digits behind dots, null without a number or when the caller may not
     see numbers on this building (the committee settings included). `wa_consent`, `lives_from`, `lives_until` and `lang` are the
@@ -165,6 +174,8 @@ class TenantCard(ExactModel):
     lives_until: str | None
     lang: Literal["he", "en"] | None
     revision: int
+    extra_units: list[TenantCardExtraUnit] = []  # TENANTS-MULTI-UNIT: the card's other units, for every reader of the card
+    extra_unit: bool = False  # TENANTS-MULTI-UNIT: this list shows the card in one of its extra units (not its home unit)
 
 
 class TenantCardDetail(TenantCard):
