@@ -237,6 +237,30 @@ def _walk(obj, path=""):
             yield from _walk(v, path)
 
 
+def _second_manager(g) -> dict:
+    """Another manager of building A: a request the default user recorded in the management is carried out by someone else."""
+    if "noa" not in g.__dict__.setdefault("_bound", set()):
+        g.bind("noa", "tenants_manager", "building", g.ids["building"])
+        g._bound.add("noa")
+    return as_user("noa")
+
+
+def _recorded(g, who: str, kind: str, headers: dict | None = None) -> dict:
+    """The management records a resident's request (the default user unless `headers` say otherwise)."""
+    r = g.c.post(f"{API}/tenants/privacy/requests", json={"card_id": g.cards[who]["id"], "kind": kind}, headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()["request"]
+
+
+def _custom_role(g, role_id: str, permissions: list[str]) -> None:
+    from smplwise.db import bump_permission_revision, now_iso
+
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO custom_roles(id, name_he, permissions_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+                     (role_id, role_id, json.dumps(permissions), now_iso(), now_iso()))
+        bump_permission_revision(conn)
+
+
 def test_a_copy_holds_only_that_persons_data_and_only_allow_listed_columns(g):
     from smplwise.services.tenants import gate_privacy_data as pd
 
@@ -305,49 +329,16 @@ def test_an_export_never_carries_a_column_outside_the_allow_list(g, monkeypatch)
         with pytest.raises(pd.ExportLeak):
             pd.build_copy(conn, [card_row(g, DANA)])
     # through the management's route: 500 with nothing of the person in the answer
-    g.c.post(f"{API}/tenants/privacy/requests", json={"card_id": g.cards[DANA]["id"], "kind": "copy"})
-    req = g.c.get(f"{API}/tenants/privacy/requests").json()["requests"][0]
-    g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/fulfil", json={"revision": req["revision"]})
+    req = _recorded(g, DANA, "copy")
+    g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/fulfil", json={"revision": req["revision"]}, headers=_second_manager(g))
     r = g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/copy")
     assert r.status_code == 500 and DANA not in r.text and "פנימי" not in r.text
 
 
-def test_the_resident_files_export_lines_join_the_copy_through_their_own_allow_list(g, monkeypatch):
-    """The resident file (row FILE) hands its export table to the copy as lines that are not a database table: their keys are the
-    table's header, nothing else; a line with any other key (a staff member's name, a value) stops the copy."""
-    from smplwise.services.tenants import gate_privacy_data as pd
-
-    assert pd.DERIVED_TABLES["file_lines"] == ("part", "when", "item", "state", "who", "details")
-    assert "file_lines" not in pd.EXPORT_COLUMNS  # not a table of the database: the schema walks never see it
-    with pytest.raises(ValueError):
-        pd.register_part(pd.CopyPart("file", "file_lines", ("part", "when", "staff_name"), lambda conn, cards: []))
-    seen: list[list[str]] = []
-
-    def lines(conn, cards):
-        seen.append([c["id"] for c in cards])
-        return [{"part": "גישה", "when": "15.12.2026 10:00", "item": "הצגת מספר הטלפון", "state": "", "who": "הנהלה", "details": ""}]
-
-    part = pd.CopyPart("file", "file_lines", pd.DERIVED_TABLES["file_lines"], lines)
-    monkeypatch.setitem(pd._PARTS, "file", part)
-    monkeypatch.setitem(pd.SECTION_TABLES, "file", "file_lines")
-    pd._check_part(part)
-    _seed_person_data(g)
-    with g.db.connection(mode="read") as conn:
-        copy = pd.build_copy(conn, [card_row(g, DANA)])
-    assert copy["sections"]["file"][0]["item"] == "הצגת מספר הטלפון" and seen == [[g.cards[DANA]["id"]]]
-    leak = pd.CopyPart("file", "file_lines", pd.DERIVED_TABLES["file_lines"],
-                       lambda conn, cards: [{"part": "גישה", "when": "", "item": "", "state": "", "who": "הנהלה", "details": "", "actor_name": "x"}])
-    monkeypatch.setitem(pd._PARTS, "file", leak)
-    with g.db.connection(mode="read") as conn:
-        with pytest.raises(pd.ExportLeak):
-            pd.build_copy(conn, [card_row(g, DANA)])
-
-
 def test_the_managements_copy_is_logged_before_it_leaves_and_reads_on_the_read_connection(g, monkeypatch):
     _seed_person_data(g)
-    g.c.post(f"{API}/tenants/privacy/requests", json={"card_id": g.cards[DANA]["id"], "kind": "copy"})
-    req = g.c.get(f"{API}/tenants/privacy/requests").json()["requests"][0]
-    g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/fulfil", json={"revision": req["revision"]})
+    req = _recorded(g, DANA, "copy")
+    g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/fulfil", json={"revision": req["revision"]}, headers=_second_manager(g))
     r = g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/copy")
     assert r.status_code == 200 and DANA in r.text and "הערה פנימית" not in r.text
     acts = rows(g, "SELECT action, class, actor_kind FROM tenant_activity WHERE card_id = ? AND action LIKE 'privacy.%' ORDER BY id",
@@ -388,10 +379,11 @@ def test_erasure_keeps_the_buildings_records_without_the_persons_details(g):
                      (tid, g.cards[DANA]["id"], g.cards[DANA]["unit_id"], g.ids["building"], iso(NOW), iso(NOW), iso(NOW)))
         conn.execute("INSERT INTO tenant_inquiry_messages(id, inquiry_id, author_kind, body, created_at) VALUES (?, ?, 'resident', 'תקוע בקומה 3', ?)",
                      (new_id(), tid, iso(NOW)))
-    dana = g.card_now(DANA)
-    r = g.c.post(f"{API}/tenants/cards/{dana['id']}/erase", json={"revision": dana["revision"], "confirm": "wrong"})
+    req = _recorded(g, DANA, "erase")  # recorded at the office; another manager carries it out
+    noa = _second_manager(g)
+    r = g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/fulfil", json={"revision": req["revision"], "confirm": "wrong"}, headers=noa)
     assert r.status_code == 422
-    r = g.c.post(f"{API}/tenants/cards/{dana['id']}/erase", json={"revision": dana["revision"], "confirm": "ERASE"})
+    r = g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/fulfil", json={"revision": req["revision"], "confirm": "ERASE"}, headers=noa)
     assert r.status_code == 200, r.text
     c = card_row(g, DANA)
     assert c["purged_at"] and c["removed_at"]
@@ -582,19 +574,28 @@ def test_a_resident_who_left_is_purged_after_the_period_and_old_rows_read_former
     assert card_row(g, DANA)["name"] == DANA
 
 
-def test_lives_until_starts_the_purge_clock(g):
+def test_p8_a_past_lives_until_only_removes_the_card_and_the_purge_waits_the_period(g):
+    """Review P8: a mistyped year in "lives until" removes the card at the next pass (it left), but the purge counts its period from
+    that removal, like a removal by hand - never removed and purged in the same pass."""
     from smplwise.services.tenants import retention
 
     dana = g.card_now(DANA)
-    left = (NOW - dt.timedelta(days=31)).date().isoformat()
-    assert g.c.patch(f"{API}/tenants/cards/{dana['id']}", json={"revision": dana["revision"], "lives_until": left}).status_code == 200
+    typo = (NOW - dt.timedelta(days=400)).date().isoformat()
+    assert g.c.patch(f"{API}/tenants/cards/{dana['id']}", json={"revision": dana["revision"], "lives_until": typo}).status_code == 200
     eli = g.card_now(ELI)
     assert g.c.patch(f"{API}/tenants/cards/{eli['id']}", json={"revision": eli["revision"],
-                                                                 "lives_until": (NOW - dt.timedelta(days=29)).date().isoformat()}).status_code == 200
+                                                                 "lives_until": (NOW + dt.timedelta(days=1)).date().isoformat()}).status_code == 200
     with g.db.connection() as conn:
         retention.run(conn, g.settings.data_dir, NOW)
-    assert card_row(g, DANA)["purged_at"] and card_row(g, DANA)["removed_at"]
-    assert card_row(g, ELI)["purged_at"] is None and card_row(g, ELI)["removed_at"] is None
+    c = card_row(g, DANA)
+    assert c["removed_at"] == iso(NOW) and c["purged_at"] is None and c["name"] == DANA
+    assert card_row(g, ELI)["removed_at"] is None, "lives until tomorrow: still a resident"
+    with g.db.connection() as conn:
+        retention.run(conn, g.settings.data_dir, NOW + dt.timedelta(days=30) - dt.timedelta(seconds=1))
+    assert card_row(g, DANA)["purged_at"] is None
+    with g.db.connection() as conn:
+        retention.run(conn, g.settings.data_dir, NOW + dt.timedelta(days=30, seconds=1))
+    assert card_row(g, DANA)["purged_at"] and card_row(g, DANA)["name"] == ""
 
 
 def test_the_pass_is_registered_in_the_janitor_and_runs_hourly(g, monkeypatch):
@@ -640,7 +641,7 @@ def test_a_backup_carries_the_lists_never_a_pairing_and_a_restore_leaves_every_p
 def test_the_privacy_routes_answer_the_uniform_not_found_while_the_module_is_off(g):
     set_switch(g.db, "tenants.enabled", False)
     for method, path in (("GET", "/tenants/privacy/requests"), ("POST", "/tenants/privacy/requests"), ("GET", "/tenants/privacy/retention"),
-                         ("POST", f"/tenants/cards/{g.cards[DANA]['id']}/erase")):
+                         ("POST", "/tenants/privacy/requests/r-1/fulfil"), ("POST", "/tenants/privacy/requests/r-1/copy")):
         r = g.c.request(method, f"{API}{path}", json={"x": 1} if method == "POST" else None)
         assert r.status_code == 404, (method, path, r.status_code)
 
@@ -749,3 +750,404 @@ def test_an_opt_out_by_the_management_or_by_word_stops_a_queued_whatsapp_message
     finally:
         privacy.INBOUND.reset()
         wa._reset()
+
+
+# ================================================================ review round 2 (security review 16.12; the change note's "Round 2")
+
+def _fulfil(g, req: dict, headers: dict | None = None, confirm: str | None = None):
+    body = {"revision": req["revision"], **({"confirm": confirm} if confirm else {})}
+    return g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/fulfil", json=body, headers=headers)
+
+
+def _listed(g, headers: dict | None = None) -> list[dict]:
+    r = g.c.get(f"{API}/tenants/privacy/requests", headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()["requests"]
+
+
+def _asked_in_app(g, phone: str, kind: str) -> dict:
+    p = signed_in(g, phone)
+    assert g.post(p, "/api/privacy", {"kind": kind, "client_request_id": crid()}).status_code == 200
+    card = {PHONE_A: DANA, PHONE_B: ELI}[phone]
+    return [x for x in _listed(g) if x["card"]["id"] == g.cards[card]["id"] and x["kind"] == kind and x["state"] == "open"][0]
+
+
+def test_p1_a_request_recorded_in_the_management_is_carried_out_by_another_manager(g):
+    """Review P1: no single person can produce a copy (or an erasure) without the resident: a request recorded in the management is made
+    ready / carried out by another manager. The direct "erase now" route (record and carry out in one step) is gone."""
+    noa = _second_manager(g)
+    req = _recorded(g, DANA, "copy")
+    assert req["second_needed"] is True
+    r = _fulfil(g, req)
+    assert r.status_code == 409 and r.json()["code"] == "tenants_privacy_second_manager", r.text
+    mine = [x for x in _listed(g, noa) if x["id"] == req["id"]]
+    assert mine and mine[0]["second_needed"] is False
+    assert _fulfil(g, req, noa).status_code == 200
+    erase = _recorded(g, ELI, "erase")
+    assert _fulfil(g, erase, confirm="ERASE").status_code == 409 and card_row(g, ELI)["purged_at"] is None
+    assert _fulfil(g, erase, noa, confirm="ERASE").status_code == 200 and card_row(g, ELI)["purged_at"]
+    bina = g.card_now(BINA)
+    assert g.c.post(f"{API}/tenants/cards/{bina['id']}/erase", json={"revision": bina["revision"], "confirm": "ERASE"}).status_code in (404, 405)
+    assert card_row(g, BINA)["purged_at"] is None
+
+
+def test_p1_the_managements_copy_leaves_out_what_the_caller_may_not_see_and_says_so(g):
+    """Review P1: the hand-over carries a part only when the caller may see it on the card's building (phones, each inbox, payments,
+    read marks); a part left out is named in the file and in the export's log row. A full number in the file is a number shown."""
+    _seed_person_data(g)
+    dana = g.cards[DANA]
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO tenant_inquiries(id, card_id, unit_id, building_id, addressed_to, subject, created_at, updated_at, "
+                     "last_resident_at) VALUES ('q-com', ?, ?, ?, 'committee', 'תלונה לוועד', ?, ?, ?)",
+                     (dana["id"], dana["unit_id"], g.ids["building"], iso(NOW), iso(NOW), iso(NOW)))
+    _custom_role(g, "privacy_clerk", ["tenants.view", "tenants.manage", "tenants.file.export"])
+    g.bind("tali", "privacy_clerk", "building", g.ids["building"])
+    clerk = as_user("tali")
+    req = _recorded(g, DANA, "copy")
+    assert _fulfil(g, req, _second_manager(g)).status_code == 200
+    number = card_row(g, DANA)["phone"]
+    r = g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/copy", headers=clerk)
+    assert r.status_code == 200, r.text
+    copy = r.json()
+    assert copy["omitted"] == ["inquiries_committee", "inquiries_management", "messages", "payments", "phone"]
+    assert number not in r.text and DIGITS_A not in r.text and "תלונה לוועד" not in r.text
+    assert copy["sections"]["cards"][0]["name"] == DANA and all("phone" not in c for c in copy["sections"]["cards"])
+    for s in ("inquiries", "messages", "payments", "payment_reports"):
+        assert copy["sections"][s] == [], s
+    logged = rows(g, "SELECT action, detail_json FROM tenant_activity WHERE card_id = ? AND action IN ('privacy.export', 'reveal.phone') "
+                     "ORDER BY id", dana["id"])
+    assert [a["action"] for a in logged] == ["privacy.export"]
+    assert json.loads(logged[0]["detail_json"])["omitted"] == copy["omitted"]
+    full = g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/copy")
+    assert full.status_code == 200 and full.json()["omitted"] == [] and full.json()["sections"]["cards"][0]["phone"] == number
+    assert {q["addressed_to"] for q in full.json()["sections"]["inquiries"]} == {"management", "committee"}
+    logged = rows(g, "SELECT action FROM tenant_activity WHERE card_id = ? AND action IN ('privacy.export', 'reveal.phone') ORDER BY id", dana["id"])
+    assert [a["action"] for a in logged] == ["privacy.export", "privacy.export", "reveal.phone"]
+    assert rows(g, "SELECT 1 FROM audit_log WHERE action = 'tenants.reveal.phone'")
+
+
+def test_p2_the_copys_payments_start_at_the_move_in_month_and_never_carry_the_treasurers_means(g):
+    """Review P2: the apartment's rows of the people who lived there before never reach the copy; the treasurer's means, reference and
+    decision time never do (the resident's own report keeps its means). No "lives from": the card's creation month."""
+    from smplwise.services.tenants import gate_privacy_data as pd
+
+    dana, eli = g.cards[DANA], g.cards[ELI]
+    now = iso(NOW)
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET lives_from = '2027-02-01' WHERE id = ?", (dana["id"],))
+        conn.execute("UPDATE tenant_cards SET lives_from = NULL, created_at = '2026-12-01T08:00:00Z' WHERE id = ?", (eli["id"],))
+        cid = new_id()
+        conn.execute("INSERT INTO tenant_charges(id, building_id, title, amount_minor, due_date, recurrence, created_at, updated_at) "
+                     "VALUES (?, ?, 'ועד בית', 25000, '2026-11-10', 'monthly', ?, ?)", (cid, g.ids["building"], now, now))
+        for unit, period, state, means, ref in ((dana["unit_id"], "2027-01", "paid", "cheque", "שיק של משה"),
+                                                (dana["unit_id"], "2027-02", "paid", "transfer", "העברה של דנה"),
+                                                (dana["unit_id"], "2027-03", "unpaid", None, ""),
+                                                (eli["unit_id"], "2026-11", "paid", "cash", "מזומן של רות"),
+                                                (eli["unit_id"], "2026-12", "unpaid", None, "")):
+            conn.execute("INSERT INTO tenant_charge_units(id, charge_id, unit_id, period, due_date, state, paid_via, means, reference, decided_at, "
+                         "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (new_id(), cid, unit, period, f"{period}-10", state, "approval" if means else None, means, ref,
+                          now if means else None, now, now))
+    with g.db.connection(mode="read") as conn:
+        mine = pd.build_copy(conn, [{"id": dana["id"]}])
+        his = pd.build_copy(conn, [{"id": eli["id"]}])
+    assert [p["period"] for p in mine["sections"]["payments"]] == ["2027-02", "2027-03"]
+    assert [p["period"] for p in his["sections"]["payments"]] == ["2026-12"]
+    text = json.dumps([mine, his], ensure_ascii=False)
+    for word in ("משה", "רות", "העברה של דנה", "cheque", "cash"):
+        assert word not in text, word
+    for p in mine["sections"]["payments"] + his["sections"]["payments"]:
+        assert not {"means", "reference", "paid_via", "decided_at", "reported_at"} & set(p), p
+
+
+def test_p3_erasure_leaves_no_name_number_or_date_in_the_activity_log(g):
+    """Review P3: a rename writes "the name changed" without the names; an erasure rewrites the card's older rows that still hold values
+    (an earlier version wrote names, the number's last digits and dates) to "changed", keeping the row."""
+    from smplwise.services.tenants import activity
+
+    dana = g.card_now(DANA)
+    r = g.c.patch(f"{API}/tenants/cards/{dana['id']}", json={"revision": dana["revision"], "name": "דנה לוי-שחר", "lives_from": "2026-03-01"})
+    assert r.status_code == 200, r.text
+    last = rows(g, "SELECT detail_json FROM tenant_activity WHERE card_id = ? AND action = 'card.updated' ORDER BY id DESC LIMIT 1", dana["id"])
+    assert json.loads(last[0]["detail_json"])["name"] == {"changed": True}
+    with g.db.connection() as conn:
+        activity.record(conn, action="card.updated", actor=activity.SYSTEM, card_id=dana["id"], building_id=g.ids["building"],
+                        detail={"name": {"from": "דני לוי", "to": DANA}, "phone": {"from": "··01", "to": "··09"}})
+    before = len(rows(g, "SELECT id FROM tenant_activity WHERE card_id = ? AND action = 'card.updated'", dana["id"]))
+    req = _recorded(g, DANA, "erase")
+    assert _fulfil(g, req, _second_manager(g), confirm="ERASE").status_code == 200
+    kept = rows(g, "SELECT detail_json FROM tenant_activity WHERE card_id = ? AND action = 'card.updated' ORDER BY id", dana["id"])
+    assert len(kept) == before, "the rows stay: they say what changed"
+    dump = json.dumps(rows(g, "SELECT * FROM tenant_activity WHERE card_id = ?", dana["id"]), ensure_ascii=False)
+    for value in ("דני לוי", DANA, "דנה לוי-שחר", "··01", "··09", "2026-03-01"):
+        assert value not in dump, value
+    assert {"name": {"changed": True}, "phone": {"changed": True}} in [json.loads(k["detail_json"]) for k in kept]
+
+
+def test_p3_the_pass_clears_the_values_left_in_the_log_of_a_card_purged_before(g):
+    """Review P3 (3): a card purged by an earlier version kept its log rows with values; the next pass rewrites them once."""
+    from smplwise.services.tenants import activity, retention
+
+    eli = g.cards[ELI]
+    with g.db.connection() as conn:
+        activity.record(conn, action="card.updated", actor=activity.SYSTEM, card_id=eli["id"], building_id=g.ids["building"],
+                        detail={"name": {"from": "אלי מ.", "to": ELI}})
+        conn.execute("UPDATE tenant_cards SET removed_at = ?, purged_at = ?, name = '', phone = '', phone_key = '' WHERE id = ?",
+                     (iso(NOW - dt.timedelta(days=40)), iso(NOW - dt.timedelta(days=10)), eli["id"]))
+        retention.run(conn, g.settings.data_dir, NOW)
+    dump = json.dumps(rows(g, "SELECT * FROM tenant_activity WHERE card_id = ?", eli["id"]), ensure_ascii=False)
+    assert ELI not in dump and "אלי מ." not in dump
+    assert rows(g, "SELECT 1 FROM tenant_activity WHERE card_id = ? AND action = 'card.updated' AND detail_json = ?", eli["id"],
+                '{"name":{"changed":true}}')
+
+
+def test_p4_a_card_on_a_deleted_floor_does_not_stop_the_pass(g):
+    """Review P4 (at run time): the catalogue deletes a floor without asking about its residents. A card there whose "lives until"
+    passed used to stop the whole pass (every clock of the installation) at each hour."""
+    from smplwise.services.tenants import retention
+
+    dana = g.card_now(DANA)
+    left = (NOW - dt.timedelta(days=40)).date().isoformat()
+    assert g.c.patch(f"{API}/tenants/cards/{dana['id']}", json={"revision": dana["revision"], "lives_until": left}).status_code == 200
+    r = g.c.delete(f"{API}/floors/{g.ids['floor2']}")
+    assert r.status_code == 204, r.text
+    old = iso(retention.months_ago(NOW, 13))
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO tenant_messages(id, building_id, title, created_at, sent_at, updated_at) VALUES ('m-old', ?, 't', ?, ?, ?)",
+                     (g.ids["building"], old, old, old))
+        out = retention.run(conn, g.settings.data_dir, NOW)
+    assert rows(g, "SELECT * FROM tenant_messages WHERE id = 'm-old'") == [], "the other clocks ran"
+    c = card_row(g, DANA)
+    assert c["removed_at"] and c["purged_at"] and c["name"] == "", "the floor was deleted more than the period ago"
+    assert not out.get("failed")
+
+
+def test_p4_a_resident_on_a_deleted_floor_can_be_erased(g):
+    """Review P4 (at run time): the erasure of such a resident answered 500."""
+    req = _asked_in_app(g, PHONE_B, "erase")
+    assert g.c.delete(f"{API}/floors/{g.ids['floor3']}").status_code == 204
+    r = _fulfil(g, req, confirm="ERASE")
+    assert r.status_code == 200, r.text
+    c = card_row(g, ELI)
+    assert c["removed_at"] and c["purged_at"] and c["name"] == ""
+
+
+def test_p4_the_cards_of_a_deleted_floor_are_purged_a_period_after_the_deletion(g):
+    """Review P4: a live card of a deleted floor (or building) used to be kept for ever; it counts as removed at the deletion."""
+    from smplwise.services.tenants import retention
+
+    assert g.c.delete(f"{API}/floors/{g.ids['floor_b1']}").status_code == 204
+    deleted = rows(g, "SELECT deleted_at FROM floors WHERE id = ?", g.ids["floor_b1"])[0]["deleted_at"]
+    t0 = dt.datetime.strptime(deleted[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=UTC)
+    with g.db.connection() as conn:
+        retention.run(conn, g.settings.data_dir, t0 + dt.timedelta(days=30) - dt.timedelta(minutes=1))
+    assert card_row(g, BINA)["removed_at"] is None and card_row(g, BINA)["purged_at"] is None
+    with g.db.connection() as conn:
+        retention.run(conn, g.settings.data_dir, t0 + dt.timedelta(days=30, minutes=1))
+    c = card_row(g, BINA)
+    assert c["removed_at"] and c["purged_at"] and c["name"] == ""
+
+
+def test_p4_one_failing_card_does_not_stop_the_others_or_the_other_clocks(g, monkeypatch):
+    """Review P4: each card of the purge in a savepoint of its own; a failure is counted and the pass goes on."""
+    from smplwise.services.tenants import privacy, retention
+
+    for who in (DANA, ELI):
+        c = g.card_now(who)
+        assert g.c.delete(f"{API}/tenants/cards/{c['id']}?revision={c['revision']}").status_code == 200
+    real = privacy.purge_card
+
+    def flaky(conn, card_id, **kw):
+        if card_id == g.cards[DANA]["id"]:
+            conn.execute("UPDATE tenant_cards SET name = 'half done' WHERE id = ?", (card_id,))
+            raise sqlite3.OperationalError("disk I/O error")
+        return real(conn, card_id, **kw)
+
+    monkeypatch.setattr(privacy, "purge_card", flaky)
+    later = dt.datetime.now(UTC) + dt.timedelta(days=31)
+    old = iso(retention.months_ago(later, 13))
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO tenant_messages(id, building_id, title, created_at, sent_at, updated_at) VALUES ('m-old', ?, 't', ?, ?, ?)",
+                     (g.ids["building"], old, old, old))
+        out = retention.run(conn, g.settings.data_dir, later)
+    assert card_row(g, ELI)["purged_at"] and card_row(g, DANA)["purged_at"] is None
+    assert card_row(g, DANA)["name"] == DANA, "the failed card's own changes were rolled back"
+    assert rows(g, "SELECT * FROM tenant_messages WHERE id = 'm-old'") == []
+    assert out["failed"] == 1
+
+
+def test_p5_a_restore_erases_again_whoever_was_erased_after_the_archive(g):
+    """Review P5: the archive was made before the erasure; the log (merged, never replaced, by a restore) says who was erased, and the
+    restore erases them again - with an audit row that counts them."""
+    ids = _seed_person_data(g)
+    e = g.c.post(f"{API}/backups", json={"note": "before"}).json()
+    req = _asked_in_app(g, PHONE_A, "erase")
+    assert _fulfil(g, req, confirm="ERASE").status_code == 200
+    r = g.c.post(f"{API}/backups/{e['name']}/restore", json={"mode": "replace", "confirm": "RESTORE"})
+    assert r.status_code == 200, r.text
+    c = card_row(g, DANA)
+    assert c["purged_at"] and c["removed_at"] and (c["name"], c["phone"], c["phone_key"]) == ("", "", "")
+    assert rows(g, "SELECT * FROM tenant_inquiries WHERE id = ?", ids[DANA]["inquiry"]) == []
+    assert rows(g, "SELECT * FROM tenant_message_recipients WHERE card_id = ?", c["id"]) == []
+    trace = rows(g, "SELECT details_json FROM audit_log WHERE action = 'tenants.restore.after'")
+    assert trace and json.loads(trace[-1]["details_json"])["erased"] == 1
+    assert card_row(g, ELI)["name"] == ELI
+
+
+def test_p6_a_request_is_handled_by_the_manager_of_the_cards_building_now(g):
+    """Review P6: the card moved to another building after the request: its new building's manager handles it, the old one's no more."""
+    req = _asked_in_app(g, PHONE_A, "copy")
+    dana = g.card_now(DANA)
+    moved = g.c.post(f"{API}/tenants/cards/{dana['id']}/move", json={"revision": dana["revision"], "unit_id": g.ids["b1"]})
+    assert moved.status_code == 200, moved.text
+    g.bind("ana", "tenants_manager", "building", g.ids["building"])
+    g.bind("mara", "tenants_manager", "building", g.ids["building_b"])
+    ana, mara = as_user("ana"), as_user("mara")
+    assert [x for x in _listed(g, ana) if x["id"] == req["id"]] == []
+    assert _fulfil(g, req, ana).status_code == 404
+    assert [x["id"] for x in _listed(g, mara)] == [req["id"]]
+    assert _fulfil(g, req, mara).status_code == 200
+
+
+def test_p7_a_new_number_on_the_card_withdraws_its_open_and_ready_requests(g):
+    """Review P7: a card given to the next tenant by editing the number: a ready copy of the previous person never reaches the new number."""
+    copy = _asked_in_app(g, PHONE_A, "copy")
+    _asked_in_app(g, PHONE_A, "erase")
+    assert _fulfil(g, copy).status_code == 200
+    dana = g.card_now(DANA)
+    assert g.c.patch(f"{API}/tenants/cards/{dana['id']}", json={"revision": dana["revision"], "phone": "050-000-0199"}).status_code == 200
+    states = rows(g, "SELECT kind, state FROM tenant_privacy_requests WHERE card_id = ? ORDER BY kind", dana["id"])
+    assert states == [{"kind": "copy", "state": "withdrawn"}, {"kind": "erase", "state": "withdrawn"}]
+    assert len(rows(g, "SELECT 1 FROM tenant_activity WHERE card_id = ? AND action = 'privacy.withdrawn'", dana["id"])) == 2
+    q = signed_in(g, "050-000-0199")
+    assert g.get(q, "/api/privacy/copy").status_code == 404
+
+
+def test_p7_an_erased_card_is_never_used_again(g):
+    """Review P7 (decision): an erased card cannot be edited, moved or given a number again; the next tenant gets a new card."""
+    req = _asked_in_app(g, PHONE_A, "erase")
+    assert _fulfil(g, req, confirm="ERASE").status_code == 200
+    c = card_row(g, DANA)
+    assert g.c.patch(f"{API}/tenants/cards/{c['id']}", json={"revision": c["revision"], "name": "דייר חדש", "phone": "050-000-0198"}).status_code in (404, 409)
+    assert g.c.post(f"{API}/tenants/cards/{c['id']}/move", json={"revision": c["revision"], "unit_id": g.ids["a9"]}).status_code in (404, 409)
+    assert card_row(g, DANA)["name"] == ""
+
+
+def test_p9_a_failed_opt_out_is_tried_again_and_every_outcome_is_counted(g, monkeypatch):
+    """Review P9: a job that failed once (a locked database) is tried again after a delay instead of being dropped; the module counts
+    what was received, applied, matched nothing, retried, given up and dropped - numbers only, in the management's retention view."""
+    from smplwise.services.tenants import privacy, wa
+
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET wa_consent = 'yes' WHERE id = ?", (g.cards[DANA]["id"],))
+    monkeypatch.setattr(privacy, "OPT_OUT_RETRY_S", (0.0, 0.0, 0.0))
+    real, calls = wa.inbound_opt_out, []
+
+    def flaky(conn, **kw):
+        calls.append(1)
+        if len(calls) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real(conn, **kw)
+
+    monkeypatch.setattr(wa, "inbound_opt_out", flaky)
+    assert privacy.on_ha_event(g.db, ha_text(DIGITS_A, "הסר")) is True
+    assert privacy.INBOUND.drain()
+    assert privacy.on_ha_event(g.db, ha_text("972500000998", "הסר")) is True
+    assert privacy.INBOUND.drain()
+    assert card_row(g, DANA)["wa_consent"] == "no"
+    counts = privacy.opt_out_counts()
+    assert counts == {"received": 2, "applied": 1, "unchanged": 1, "retried": 1, "failed": 0, "dropped": 0}
+    assert g.c.get(f"{API}/tenants/privacy/retention").json()["opt_out"] == counts
+
+
+def test_p9_the_opt_out_queue_is_capped_and_a_full_queue_is_counted(g, monkeypatch):
+    from smplwise.services.tenants import privacy
+
+    monkeypatch.setattr(privacy, "OPT_OUT_QUEUE_MAX", 3)
+    w = privacy.OptOutWorker(g.db)
+    w.stop()  # nothing is taken off the queue
+    assert [w.submit(DIGITS_A, "הסר") for _ in range(4)] == [True, True, True, False]
+    assert privacy.opt_out_counts()["dropped"] == 1
+
+
+def test_p10_the_apps_copy_has_a_window_of_its_own(g):
+    """Review P10: a ready copy is read at most five times an hour by the app (each read builds it and writes a sensitive row)."""
+    req = _asked_in_app(g, PHONE_A, "copy")
+    assert _fulfil(g, req).status_code == 200
+    p = signed_in(g, PHONE_A)
+    codes = [g.get(p, "/api/privacy/copy").status_code for _ in range(6)]
+    assert codes == [200, 200, 200, 200, 200, 429]
+    assert len(rows(g, "SELECT 1 FROM tenant_activity WHERE card_id = ? AND action = 'privacy.export'", g.cards[DANA]["id"])) == 5
+
+
+def test_p11_the_pass_never_goes_below_the_system_floor_when_the_stored_set_reads_as_the_defaults(g):
+    """Review P11: a stored set that breaks a rule over several keys reads as the defaults while the stored floor stays (18 months over
+    the default 12): the pass applies the larger of the two."""
+    from smplwise.services.tenants import retention
+    from smplwise.services.tenants import settings_doc as sd
+
+    at = iso(retention.months_ago(NOW, 13))
+    with g.db.connection() as conn:
+        conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)",
+                     (sd.SETTING_KEY, json.dumps({"revision": 9, "values": {"retention.floor_months": 18, "retention.messages_months": 12}})))
+        assert sd.effective(conn, "retention.messages_months") == 12 and sd.effective(conn, "retention.floor_months") == 18
+        conn.execute("INSERT INTO tenant_messages(id, building_id, title, created_at, sent_at, updated_at) VALUES ('m13', ?, 't', ?, ?, ?)",
+                     (g.ids["building"], at, at, at))
+        retention.run(conn, g.settings.data_dir, NOW)
+    assert [r["id"] for r in rows(g, "SELECT id FROM tenant_messages")] == ["m13"]
+
+
+def test_p12_requests_close_with_the_card_and_the_hand_over_respects_the_window_and_the_purge(g):
+    """Review P12: an erasure withdraws the card's other open requests; a hand-over after the window, or of a purged card, is refused."""
+    copy = _asked_in_app(g, PHONE_A, "copy")
+    assert _fulfil(g, copy).status_code == 200
+    with g.db.connection() as conn:  # the window ended a minute ago; the hourly pass has not closed it yet
+        past = iso(dt.datetime.now(UTC) - dt.timedelta(minutes=1))
+        conn.execute("UPDATE tenant_privacy_requests SET ready_until = ? WHERE id = ?", (past, copy["id"]))
+    r = g.c.post(f"{API}/tenants/privacy/requests/{copy['id']}/copy")
+    assert r.status_code == 409 and DANA not in r.text
+    other = _asked_in_app(g, PHONE_B, "copy")
+    erase = _asked_in_app(g, PHONE_B, "erase")
+    assert _fulfil(g, erase, confirm="ERASE").status_code == 200
+    states = {x["kind"]: x["state"] for x in rows(g, "SELECT kind, state FROM tenant_privacy_requests WHERE card_id = ?", g.cards[ELI]["id"])}
+    assert states == {"copy": "withdrawn", "erase": "done"}
+    assert g.c.post(f"{API}/tenants/privacy/requests/{other['id']}/copy").status_code == 409
+
+
+def test_p12_two_asks_at_once_answer_the_open_request_not_an_error(g, monkeypatch):
+    """Review P12: the second of two simultaneous asks meets the unique index; it answers the open request (it used to answer 500)."""
+    from smplwise.services.tenants import gate_privacy_data as pd
+
+    p = signed_in(g, PHONE_B)
+    assert g.post(p, "/api/privacy", {"kind": "copy", "client_request_id": crid()}).status_code == 200
+    real, calls = pd.open_request, []
+
+    def blind_once(conn, card_id, kind):
+        calls.append(1)
+        return None if len(calls) == 1 else real(conn, card_id, kind)  # the first look ran before the other ask committed
+
+    monkeypatch.setattr(pd, "open_request", blind_once)
+    r = g.post(p, "/api/privacy", {"kind": "copy", "client_request_id": crid()})
+    assert r.status_code == 200, r.text
+    assert [x["kind"] for x in r.json()["requests"]] == ["copy"]
+    assert len(rows(g, "SELECT 1 FROM tenant_privacy_requests WHERE card_id = ?", g.cards[ELI]["id"])) == 1
+
+
+def test_p16_the_retention_view_counts_only_the_callers_buildings(g):
+    from smplwise.services.tenants import retention
+
+    old = iso(retention.months_ago(dt.datetime.now(UTC), 13))
+    with g.db.connection() as conn:
+        conn.execute("INSERT INTO tenant_messages(id, building_id, title, created_at, sent_at, updated_at) VALUES ('m-b', ?, 't', ?, ?, ?)",
+                     (g.ids["building_b"], old, old, old))
+    g.bind("ana", "tenants_manager", "building", g.ids["building"])
+    assert g.c.get(f"{API}/tenants/privacy/retention", headers=as_user("ana")).json()["due"]["messages"] == 0
+    assert g.c.get(f"{API}/tenants/privacy/retention").json()["due"]["messages"] == 1
+
+
+def test_i1_the_copy_has_no_file_section_and_no_place_kept_for_one():
+    """Merge decision (lead, 16.12, option a): the copy is complete without the resident file's lines; a later row adds them through a
+    function of its own. Nothing here waits for them."""
+    from smplwise.services.tenants import gate_privacy_data as pd
+
+    assert "file" not in pd._PARTS and not hasattr(pd, "DERIVED_TABLES")
