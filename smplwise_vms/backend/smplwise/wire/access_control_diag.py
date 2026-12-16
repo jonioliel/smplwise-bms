@@ -80,16 +80,16 @@ class AccessControlDiagDiagScenarioScenarioDesired(ExactModel):
 
 class AccessControlDiagDiagScenarioScenarioObservedTiming(ExactModel):
     status: str
-    mode: str
-    checked_at: str
-    valid_from: str
-    valid_until: str
-    interval_contains_target: bool
+    mode: str | None  # PERSON-VALIDUNTIL-2670: null without a readback (`status: unavailable`)
+    checked_at: str | None  # PERSON-VALIDUNTIL-2670: null without a readback (`status: unavailable`)
+    valid_from: str | None  # PERSON-VALIDUNTIL-2670: null without a readback, or no window (a permanent person)
+    valid_until: str | None  # PERSON-VALIDUNTIL-2670: as valid_from
+    interval_contains_target: bool | None  # PERSON-VALIDUNTIL-2670: null without a readback (`status: unavailable`)
 
 
 class AccessControlDiagDiagScenarioScenarioObserved(ExactModel):
     sync_state: str
-    last_sync_at: str
+    last_sync_at: str | None  # PERSON-VALIDUNTIL-2670: null = never synced to the station
     revision_matches: bool
     timing: AccessControlDiagDiagScenarioScenarioObservedTiming
 
@@ -110,7 +110,7 @@ class AccessControlDiagDiagScenarioScenarioPerson(ExactModel):
     active: bool
     archived: bool
     valid_from: Any
-    valid_until: str
+    valid_until: str | None  # PERSON-VALIDUNTIL-2670: null = no end date (a permanent person), or the access fields withheld
     timing_mode: str
 
 
@@ -149,7 +149,7 @@ class AccessControlDiagDiagCompareCompareLeft(ExactModel):
     active: bool = None
     archived: bool = None
     valid_from: Any = None
-    valid_until: str = None
+    valid_until: str | None = None  # PERSON-VALIDUNTIL-2670: null = no end date (a permanent person), or the access fields withheld
     timing_mode: str = None
     enabled: bool = None
 
@@ -374,7 +374,7 @@ class AccessControlDiagDiagLifecycleLifecycleWithoutCredential(ExactModel):
     access_category: str
     active: bool
     valid_from: Any
-    valid_until: str
+    valid_until: str | None  # PERSON-VALIDUNTIL-2670: null = no end date (a permanent person), or the access fields withheld
     assignment_count: Num
 
 

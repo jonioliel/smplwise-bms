@@ -22,7 +22,7 @@ export interface AccessControlWritesPersonArchivePerson {
   display_name: string;
   active: boolean;
   valid_from: unknown;
-  valid_until: string;
+  valid_until: string | null;
   revision: number;
   access_category: string;
   access_known: boolean;
@@ -39,8 +39,8 @@ export interface AccessControlWritesPersonArchivePerson {
   permission_overrides: Record<string, unknown>;
   has_timing: boolean;
   archived: boolean;
-  responsible_person: string;
-  access_purpose: string;
+  responsible_person: string | null;
+  access_purpose: string | null;
   photo_configured: boolean;
   timing_draft: AccessControlWritesPersonArchivePersonTimingDraft | null;
   timing_policy: unknown;
@@ -104,7 +104,7 @@ export interface AccessControlWritesPersonPhotoSetPerson {
   display_name: string;
   active: boolean;
   valid_from: unknown;
-  valid_until: string;
+  valid_until: string | null;
   revision: number;
   access_category: string;
   access_known: boolean;
@@ -121,8 +121,8 @@ export interface AccessControlWritesPersonPhotoSetPerson {
   permission_overrides: Record<string, unknown>;
   has_timing: boolean;
   archived: boolean;
-  responsible_person: string;
-  access_purpose: string;
+  responsible_person: string | null;
+  access_purpose: string | null;
   photo_configured: boolean;
   timing_draft: AccessControlWritesPersonArchivePersonTimingDraft | null;
   timing_policy: unknown;
@@ -148,7 +148,7 @@ export interface AccessControlWritesPersonUnarchivePerson {
   display_name: string;
   active: boolean;
   valid_from: unknown;
-  valid_until: string;
+  valid_until: string | null;
   revision: number;
   access_category: string;
   access_known: boolean;
@@ -165,8 +165,8 @@ export interface AccessControlWritesPersonUnarchivePerson {
   permission_overrides: Record<string, unknown>;
   has_timing: boolean;
   archived: boolean;
-  responsible_person: string;
-  access_purpose: string;
+  responsible_person: string | null;
+  access_purpose: string | null;
   photo_configured: boolean;
   timing_draft: unknown;
   timing_policy: unknown;
