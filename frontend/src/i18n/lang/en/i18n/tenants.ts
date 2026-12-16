@@ -9,6 +9,8 @@ export const en = {
   'messages.c': 'Messages to businesses',
   'residents.r': 'Residents',
   'residents.c': 'Businesses',
+  'structure.r': 'Building structure',
+  'structure.c': 'Building structure',
   'inquiries.r': 'Inquiries',
   'inquiries.c': 'Inquiries',
   'payments.r': 'Payments',

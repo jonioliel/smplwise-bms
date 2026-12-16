@@ -22,6 +22,8 @@ const he = {
   'messages.c': 'הודעות לעסקים',
   'residents.r': 'דיירים',
   'residents.c': 'עסקים',
+  'structure.r': 'מבנה הבניין', // TENANTS-STRUCT-2690
+  'structure.c': 'מבנה הבניין',
   'inquiries.r': 'פניות',
   'inquiries.c': 'פניות',
   'payments.r': 'תשלומים',

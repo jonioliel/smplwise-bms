@@ -1,0 +1,583 @@
+import { LitElement, html, css, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import '../components/sw-state-panel';
+import '../components/sw-segmented';
+import '../components/sw-field';
+import '../components/sw-button';
+import '../components/sw-icon';
+import './structure-picture';
+import './tenants-import';
+import type { SegmentedChange } from '../components/sw-segmented';
+import { ApiError, describeError } from '../api/client';
+import {
+  addTreeFloor, addUnit, changeUnit, copyFloor, mergeUnit, removeTreeFloor, removeUnit, structureBuildings, structureEditor, structureWizard,
+  type TenantsStructureEditor, type TenantsStructurePlan, type TenantsSummary, type UnitKind,
+} from '../api/tenants-structure';
+import {
+  STEPPER_MAX, defaultNumbering, moveTargets, nextLevel, numberingExample, planEmpty, planRows, planTags, storedRows, wizardInput,
+  type Ground, type PicFloor, type PicUnit, type WizardForm,
+} from './structure-logic';
+import { kindWord, siteKindOf, sw, tw, type SiteKind, type TsKey } from '../i18n/tenants-structure';
+
+/** Up to this many buildings the chooser is a segmented control; more go in a list field. */
+const SEGMENTED_MAX = 4;
+/** The floor editor's unit list pages (a control screen never scrolls). */
+const UNITS_PER_PAGE = 8;
+const KINDS: readonly UnitKind[] = ['apartment', 'shop', 'office', 'storage', 'vacant'];
+type Step = 'wizard' | 'building' | 'floor';
+type Ask = { what: 'remove' | 'merge' | 'drop' | 'floor'; key: string } | null;
+
+/**
+ * TENANTS-STRUCT-2690: the "מבנה הבניין" view of Tenant Relations (#/tenants/structure; docs/changes/TENANTS-STRUCT-2690.md) - where
+ * the floors and the units of a building are defined. Buildings and floors are the site's own tree (never a second list): a missing
+ * floor is added to that tree. Units are per floor, each floor with its own count. Three panels: the quick start (a default per floor,
+ * the top floor and the ground floor, the numbering) shown as a dry run on the picture before it is applied; the building picture; the
+ * floor editor (add at the end with a letter, rename, kind, merge with the next unit, remove - a unit with cards only with a move of its
+ * cards - and copy the floor's layout to other floors, also as a dry run first). The file import is the second mode
+ * (tenants/tenants-import.ts). Wide screens show the three panels side by side; a phone shows one at a time (no scrolling anywhere:
+ * the picture pages its floors, the unit list pages). Editing: the management company and the system administrator (the server
+ * decides; a reader sees the picture only). Every save is audited and logged by the server.
+ */
+@customElement('tenants-structure')
+export class TenantsStructure extends LitElement {
+  @property({ attribute: false }) route: unknown = null;
+  @state() private summary: TenantsSummary | null = null;
+  @state() private bid = '';
+  @state() private view: TenantsStructureEditor | null = null;
+  @state() private mode: 'edit' | 'import' = 'edit';
+  @state() private step: Step = 'building';
+  @state() private floorKey = '';
+  @state() private unitKey = '';
+  @state() private unitPage = 0;
+  @state() private error = '';
+  @state() private note = '';
+  @state() private busy = false;
+  @state() private form: WizardForm = { perFloor: 4, topCount: null, ground: 'same', numbering: 'run', addFloors: [] };
+  @state() private plan: TenantsStructurePlan | null = null;
+  @state() private planOf: 'wizard' | 'copy' | null = null;
+  @state() private copyTo: ReadonlySet<string> = new Set();
+  @state() private ask: Ask = null;
+  @state() private blocked: { key: string; n: number } | null = null;
+  @state() private moveTo = '';
+  @state() private nameDraft = '';
+  @state() private floorDraft: { level: number; name: string } | null = null;
+  private seq = 0;
+  /** The building the quick start's form was set up for (a later save keeps the user's choices). */
+  private formFor = '';
+
+  static styles = css`
+    :host { display: flex; flex-direction: column; gap: var(--sw-s-2); min-inline-size: 0; min-block-size: 0; }
+    .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-2) var(--sw-s-3); }
+    .top .t { flex: 1; min-inline-size: 0; }
+    h2 { margin: 0; font-size: var(--sw-fs-lg); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); }
+    .sub { margin: 0; color: var(--sw-text-2); font-size: var(--sw-fs-sm); }
+    .cols { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--sw-gap-lg); align-items: stretch; min-block-size: 0; }
+    .panel { display: flex; flex-direction: column; gap: var(--sw-s-2); background: var(--sw-surface-solid, var(--sw-surface)); border: thin solid var(--sw-border);
+      border-radius: var(--sw-r-lg); padding: var(--sw-s-3); min-inline-size: 0; }
+    .panel h3 { display: flex; align-items: baseline; gap: var(--sw-s-2); margin: 0; font-size: var(--sw-fs-md); color: var(--sw-heading); font-weight: var(--sw-fw-semibold); }
+    .panel h3 small { color: var(--sw-text-2); font-weight: var(--sw-fw-regular); font-size: var(--sw-fs-xs); }
+    .panel h3 .sp, .foot .sp { flex: 1; }
+    .line { display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-ctl-h-md); }
+    .line > .k { flex: 1; min-inline-size: 0; font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); color: var(--sw-text-2); }
+    .line > .k small, .stack > .k small { display: block; font-weight: var(--sw-fw-regular); font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
+    .stack { display: grid; gap: var(--sw-s-1); }
+    .stack > .k { font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); color: var(--sw-text-2); }
+    .num { display: inline-flex; align-items: center; gap: var(--sw-s-1); flex: none; }
+    .num b { min-inline-size: var(--sw-s-6); text-align: center; font-size: var(--sw-fs-lg); font-variant-numeric: tabular-nums; color: var(--sw-heading); }
+    .grow { flex: 1; }
+    .who, .hint { margin: 0; font-size: var(--sw-fs-xs); color: var(--sw-text-2); line-height: var(--sw-lh-tight); }
+    .note { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text); }
+    .tags { display: flex; flex-wrap: wrap; gap: var(--sw-s-1); }
+    .tag { display: inline-flex; align-items: center; min-block-size: var(--sw-s-6); padding: 0 var(--sw-s-2); border-radius: var(--sw-r-pill); background: var(--sw-surface-3);
+      color: var(--sw-text-2); font-size: var(--sw-fs-xs); font-weight: var(--sw-fw-semibold); }
+    .tag[data-tone='acc'] { background: var(--sw-accent-soft); color: var(--sw-accent-text); }
+    .tag[data-tone='warn'] { background: var(--sw-warning-soft); color: var(--sw-warning-text); }
+    .tag[data-tone='bad'] { background: var(--sw-danger-soft); color: var(--sw-danger-text); }
+    .box { display: grid; gap: var(--sw-s-2); padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
+    .box.stop { background: var(--sw-danger-soft); }
+    .box.stop p { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-danger-text); line-height: var(--sw-lh-tight); }
+    .box h4 { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); font-weight: var(--sw-fw-semibold); }
+    .foot { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; }
+    .ulist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sw-s-1); }
+    .ucell { font: inherit; display: flex; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-ctl-h-md); padding: 0 var(--sw-s-2); border-radius: var(--sw-r-md);
+      border: thin solid var(--sw-border); background: var(--sw-surface); color: var(--sw-text); cursor: pointer; min-inline-size: 0; text-align: start; }
+    .ucell[aria-current='true'] { border-color: var(--sw-accent); box-shadow: 0 0 0 var(--sw-focus-w) var(--sw-accent-soft); }
+    .ucell b { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sw-heading); }
+    .ucell small { color: var(--sw-text-2); font-size: var(--sw-fs-xs); white-space: nowrap; }
+    .ucell:focus-visible, .pill:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
+    .pill { font: inherit; display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--sw-ctl-h-sm); min-inline-size: var(--sw-ctl-h-sm);
+      padding: 0 var(--sw-s-2); border-radius: var(--sw-r-pill); border: thin solid var(--sw-border); background: var(--sw-surface); color: var(--sw-text);
+      font-size: var(--sw-fs-sm); cursor: pointer; font-variant-numeric: tabular-nums; }
+    .pill[aria-pressed='true'] { background: var(--sw-accent); border-color: transparent; color: var(--sw-text-inverse); }
+    .pill[disabled] { opacity: var(--sw-disabled-opacity, 0.4); cursor: default; }
+    input.in { font: inherit; min-block-size: var(--sw-ctl-h-sm); padding: 0 var(--sw-s-2); border-radius: var(--sw-r-md); border: thin solid var(--sw-border-strong);
+      background: var(--sw-surface); color: var(--sw-text); min-inline-size: 0; inline-size: 100%; box-sizing: border-box; }
+    .row2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sw-s-2); align-items: end; }
+    .pager { display: flex; align-items: center; justify-content: space-between; font-size: var(--sw-fs-xs); color: var(--sw-text-3); }
+    .cols[data-ro] { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+    .steps { display: none; }
+    @media (max-width: 63.9375em) {
+      .steps { display: block; }
+      .cols { grid-template-columns: minmax(0, 1fr); }
+      .cols > [data-step]:not([data-on]) { display: none; }
+    }
+    @media (pointer: coarse) { .pill, .ucell { min-block-size: var(--sw-touch); } }
+  `;
+
+  connectedCallback() {
+    super.connectedCallback();
+    void this.load();
+  }
+
+  private get kind(): SiteKind {
+    return siteKindOf(this.summary?.buildings.find((b) => b.id === this.bid)?.kind ?? this.summary?.kind);
+  }
+  private t(key: TsKey, vars?: Record<string, string | number>) {
+    return tw(key, this.kind, vars);
+  }
+  private get rows(): PicFloor[] {
+    return this.plan ? planRows(this.plan) : storedRows(this.view?.floors ?? []);
+  }
+  private get stored(): PicFloor[] {
+    return storedRows(this.view?.floors ?? []);
+  }
+  private get floor(): PicFloor | undefined {
+    return this.stored.find((f) => f.key === this.floorKey);
+  }
+  private get canEdit(): boolean {
+    return !!this.view?.can_edit;
+  }
+
+  private async load() {
+    this.error = '';
+    try {
+      this.summary = await structureBuildings();
+      if (!this.summary.buildings.some((b) => b.id === this.bid)) this.bid = this.summary.buildings[0]?.id ?? '';
+      if (this.bid) await this.openBuilding(this.bid);
+    } catch (err) {
+      this.error = describeError(err) || this.t('loadError');
+    }
+  }
+
+  private async openBuilding(id: string) {
+    const mine = ++this.seq;
+    this.bid = id;
+    this.view = null;
+    this.clearPlan();
+    this.note = '';
+    try {
+      const v = await structureEditor(id);
+      if (mine !== this.seq) return;
+      this.show(v);
+    } catch (err) {
+      if (mine === this.seq) this.error = describeError(err) || this.t('loadError');
+    }
+  }
+
+  /** Draw a stored structure (every write answers one): keep the chosen floor and unit when they still exist. */
+  private show(v: TenantsStructureEditor) {
+    this.view = v;
+    const floors = storedRows(v.floors);
+    if (!floors.some((f) => f.key === this.floorKey)) this.floorKey = floors.find((f) => f.units.length)?.key ?? floors[0]?.key ?? '';
+    const f = floors.find((x) => x.key === this.floorKey);
+    if (!f?.units.some((u) => u.key === this.unitKey)) this.unitKey = f?.units[0]?.key ?? '';
+    this.nameDraft = f?.units.find((u) => u.key === this.unitKey)?.label ?? '';
+    if (f) this.unitPage = Math.min(this.unitPage, Math.max(0, Math.ceil(f.units.length / UNITS_PER_PAGE) - 1));
+    if (this.formFor !== v.building_id) {
+      // a newly opened building: the quick start starts from the usual count of its floors (the median), 4 on an empty building
+      this.formFor = v.building_id;
+      const counts = floors.filter((x) => x.units.length).map((x) => x.units.length).sort((a, b) => a - b);
+      const usual = counts.length ? counts[Math.floor((counts.length - 1) / 2)] : 4;
+      this.form = { perFloor: Math.max(1, Math.min(STEPPER_MAX, usual)), topCount: null, ground: 'same', numbering: defaultNumbering(v.floors), addFloors: [] };
+    }
+  }
+
+  private clearPlan() {
+    this.plan = null;
+    this.planOf = null;
+  }
+
+  /** A write: busy while it runs; a moved structure reloads the view and says so; any other refusal is the note. */
+  private async write(fn: () => Promise<void>) {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      await fn();
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : '';
+      if (code === 'tenants_structure_moved' || code === 'tenants_plan_changed' || code === 'tenants_unit_moved') {
+        this.clearPlan();
+        this.show(await structureEditor(this.bid));
+        this.note = this.t('moved');
+      } else if (code === 'tenants_unit_has_cards' && err instanceof ApiError) {
+        this.blocked = { key: this.unitKey, n: Number((err.body.details as { cards?: number } | undefined)?.cards ?? 0) };
+        this.ask = null;
+      } else {
+        this.note = describeError(err);
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private setForm(part: Partial<WizardForm>) {
+    this.form = { ...this.form, ...part };
+    if (this.planOf === 'wizard') this.clearPlan();
+  }
+
+  private wizardBody() {
+    return wizardInput(this.form, this.view?.floors ?? [], this.kind === 'commercial' ? 'office' : 'apartment');
+  }
+
+  private previewWizard() {
+    return this.write(async () => {
+      this.plan = await structureWizard(this.bid, this.wizardBody());
+      this.planOf = 'wizard';
+      this.note = this.t('planNote');
+      this.step = 'building';
+    });
+  }
+
+  private applyPlan() {
+    const plan = this.plan;
+    if (!plan) return;
+    return this.write(async () => {
+      const token = { revision: plan.revision, plan: plan.plan };
+      const done = this.planOf === 'copy' ? await copyFloor(this.floorKey, [...this.copyTo], token) : await structureWizard(this.bid, this.wizardBody(), token);
+      this.clearPlan();
+      this.copyTo = new Set();
+      if (done.structure) this.show(done.structure);
+      this.note = this.t('saved');
+    });
+  }
+
+  /** Remove the chosen floor - only an empty one this screen added (the server checks again: nothing else may use it). */
+  private dropFloor(f: PicFloor) {
+    if (!f.id) return;
+    return this.write(async () => {
+      const r = await removeTreeFloor(f.id as string);
+      this.ask = null;
+      this.floorKey = '';
+      this.show(r.structure);
+      this.note = this.t('floorRemoved', { name: f.name });
+    });
+  }
+
+  private addFloor() {
+    const d = this.floorDraft;
+    if (!d || !d.name.trim()) return;
+    return this.write(async () => {
+      const r = await addTreeFloor(this.bid, d.name.trim(), d.level);
+      this.floorDraft = null;
+      this.clearPlan();
+      this.floorKey = r.floor.id;
+      this.show(r.structure);
+      this.note = '';
+    });
+  }
+
+  private pickUnit(key: string, floor?: string) {
+    if (this.plan) return;
+    if (floor && floor !== this.floorKey) {
+      this.floorKey = floor;
+      this.unitPage = 0;
+      this.copyTo = new Set();
+    }
+    this.unitKey = key;
+    const f = this.floor;
+    const i = f?.units.findIndex((u) => u.key === key) ?? -1;
+    if (i >= 0) this.unitPage = Math.floor(i / UNITS_PER_PAGE);
+    this.nameDraft = f?.units[i]?.label ?? '';
+    this.ask = null;
+    this.blocked = null;
+    this.step = 'floor';
+  }
+
+  private pickFloor(key: string) {
+    if (this.plan) return;
+    this.floorKey = key;
+    this.unitPage = 0;
+    this.copyTo = new Set();
+    this.unitKey = this.floor?.units[0]?.key ?? '';
+    this.nameDraft = this.floor?.units[0]?.label ?? '';
+    this.ask = null;
+    this.blocked = null;
+    this.step = 'floor';
+  }
+
+  private unit(key = this.unitKey): PicUnit | undefined {
+    return this.floor?.units.find((u) => u.key === key);
+  }
+
+  private grow() {
+    const f = this.floor;
+    if (!f?.id) return;
+    return this.write(async () => {
+      const r = await addUnit(f.id as string, undefined, this.kind === 'commercial' ? 'office' : 'apartment');
+      this.unitKey = r.unit.id;
+      this.show(r.structure);
+      this.nameDraft = r.unit.label;
+      this.unitPage = Math.floor(Math.max(0, (this.floor?.units.length ?? 1) - 1) / UNITS_PER_PAGE);
+      this.note = '';
+    });
+  }
+
+  private rename() {
+    const u = this.unit();
+    const label = this.nameDraft.trim();
+    if (!u?.id || !label || label === u.label) return;
+    return this.write(async () => {
+      const r = await changeUnit(u.id as string, u.revision, { label });
+      this.show(r.structure);
+      this.note = '';
+    });
+  }
+
+  private setKind(kind: UnitKind) {
+    const u = this.unit();
+    if (!u?.id || u.kind === kind) return;
+    return this.write(async () => {
+      this.show((await changeUnit(u.id as string, u.revision, { kind })).structure);
+    });
+  }
+
+  private dropUnit(key: string, moveTo?: string) {
+    const u = this.unit(key);
+    if (!u?.id) return;
+    return this.write(async () => {
+      const r = await removeUnit(u.id as string, u.revision, moveTo);
+      const to = moveTo ? this.stored.flatMap((f) => f.units).find((x) => x.id === moveTo)?.label ?? '' : '';
+      this.ask = null;
+      this.blocked = null;
+      this.moveTo = '';
+      this.show(r.structure);
+      this.note = moveTo ? this.t('movedDone', { n: r.moved, to, label: u.label }) : this.t('removeDone', { label: u.label });
+    });
+  }
+
+  /** "Merge with the next": the next unit's cards move into this one and the next unit closes; this one keeps its name. */
+  private merge(key: string) {
+    const f = this.floor;
+    const i = f?.units.findIndex((u) => u.key === key) ?? -1;
+    const keep = f?.units[i];
+    const gone = f?.units[i + 1];
+    if (!keep?.id || !gone?.id) return;
+    return this.write(async () => {
+      const r = await mergeUnit(gone.id as string, gone.revision, keep.id as string, keep.revision);
+      this.ask = null;
+      this.unitKey = keep.key;
+      this.show(r.structure);
+      this.note = this.t('mergeDone', { a: gone.label, b: keep.label, n: r.moved ?? 0 });
+    });
+  }
+
+  private previewCopy() {
+    if (!this.floorKey || !this.copyTo.size) return;
+    return this.write(async () => {
+      this.plan = await copyFloor(this.floorKey, [...this.copyTo]);
+      this.planOf = 'copy';
+      this.note = this.t('planNote');
+      this.step = 'building';
+    });
+  }
+
+  private stepper(value: number, min: number, max: number, set: (n: number) => void, label: string, hook: string) {
+    return html`<span class="num" role="group" aria-label=${label} data-stepper=${hook}>
+      <sw-button size="sm" icon="minus" iconOnly round label=${this.t('less', { label })} ?disabled=${value <= min || this.busy} data-less @click=${() => set(value - 1)}></sw-button>
+      <b>${value}</b>
+      <sw-button size="sm" icon="plus" iconOnly round label=${this.t('more', { label })} ?disabled=${value >= max || this.busy} data-more @click=${() => set(value + 1)}></sw-button></span>`;
+  }
+
+  private chooser() {
+    const list = this.summary?.buildings ?? [];
+    if (list.length < 2) return nothing;
+    if (list.length <= SEGMENTED_MAX) {
+      return html`<sw-segmented size="sm" label=${this.t('building')} value=${this.bid} data-building-chooser
+        .options=${list.map((b) => ({ value: b.id, label: b.name, attrs: { 'data-building': b.id } }))}
+        @change=${(e: CustomEvent<SegmentedChange>) => void this.openBuilding(String(e.detail.value))}></sw-segmented>`;
+    }
+    return html`<sw-field label=${this.t('building')}><select data-building-chooser .value=${this.bid} @change=${(e: Event) => void this.openBuilding((e.target as HTMLSelectElement).value)}>
+      ${list.map((b) => html`<option value=${b.id} ?selected=${b.id === this.bid}>${b.name}</option>`)}</select></sw-field>`;
+  }
+
+  private wizard() {
+    const v = this.view!;
+    const tree = v.floors.length;
+    const ex = numberingExample(this.form.numbering, 5, this.form.perFloor, this.form.perFloor * 4);
+    const ground = v.floors.some((f) => f.level === 0);
+    const top = this.form.topCount ?? this.form.perFloor;
+    const d = this.floorDraft;
+    return html`<section class="panel" data-step="wizard" ?data-on=${this.step === 'wizard'} data-structure-wizard>
+      <h3>${this.t('step.wizard')}</h3>
+      <div class="line"><span class="k">${this.t('floors')}<small>${this.t('floorsHint', { n: tree })}</small></span>
+        <sw-button size="sm" icon="plus" ?disabled=${this.busy || !!d} data-add-floor title=${this.t('addFloorTitle')}
+          @click=${() => (this.floorDraft = { level: nextLevel(v.floors.map((f) => f.level)), name: this.t('floorNameDefault', { n: nextLevel(v.floors.map((f) => f.level)) }) })}>${this.t('addFloor')}</sw-button></div>
+      ${d ? html`<div class="box" data-floor-draft>
+        <h4>${this.t('addFloorTitle')}</h4>
+        <div class="row2"><sw-field label=${this.t('floorName')}><input class="in" dir="auto" data-floor-name .value=${d.name} maxlength="120"
+            @input=${(e: Event) => (this.floorDraft = { ...d, name: (e.target as HTMLInputElement).value })} /></sw-field>
+          <sw-field label=${this.t('floorLevel')}><input class="in" type="number" inputmode="numeric" data-floor-level .value=${String(d.level)} min=${v.limits.level_min} max=${v.limits.level_max}
+            @input=${(e: Event) => (this.floorDraft = { ...d, level: Number((e.target as HTMLInputElement).value) || 0 })} /></sw-field></div>
+        <p class="hint">${this.t('addFloorHint')}</p>
+        <div class="foot"><sw-button size="sm" variant="primary" ?disabled=${this.busy || !d.name.trim()} data-add-floor-save @click=${() => void this.addFloor()}>${this.t('add')}</sw-button>
+          <sw-button size="sm" variant="ghost" @click=${() => (this.floorDraft = null)}>${this.t('cancel')}</sw-button></div></div>` : html`
+      <div class="line"><span class="k">${this.t('perFloor')}<small>${this.t('perFloorHint')}</small></span>${this.stepper(this.form.perFloor, 0, Math.min(STEPPER_MAX, v.limits.per_floor), (n) => this.setForm({ perFloor: n }), this.t('perFloor'), 'per')}</div>
+      <div class="line"><span class="k">${this.t('topFloor')}</span>${this.stepper(top, 0, Math.min(STEPPER_MAX, v.limits.per_floor), (n) => this.setForm({ topCount: n }), this.t('topFloor'), 'top')}</div>
+      <div class="stack"><span class="k">${this.t('numbering')}${ex ? html`<small dir="auto">${this.t('numExample', { ex })}</small>` : nothing}</span>
+        <sw-segmented size="sm" block label=${this.t('numbering')} data-numbering .value=${this.form.numbering}
+          .options=${(['run', 'floor', 'keep'] as const).map((n) => ({ value: n, label: this.t(`num.${n}`) }))}
+          @change=${(e: CustomEvent<SegmentedChange>) => this.setForm({ numbering: e.detail.value as WizardForm['numbering'] })}></sw-segmented></div>
+      ${ground ? html`<div class="stack"><span class="k">${this.t('ground')}</span>
+        <sw-segmented size="sm" block label=${this.t('ground')} data-ground .value=${this.form.ground}
+          .options=${(['same', 'shops', 'none'] as const).map((g) => ({ value: g, label: this.t(`ground.${g}`) }))}
+          @change=${(e: CustomEvent<SegmentedChange>) => this.setForm({ ground: e.detail.value as Ground })}></sw-segmented></div>` : nothing}
+      <div class="grow"></div>
+      <div class="foot">
+        <sw-button size="sm" ?disabled=${this.busy || !tree} data-wizard-preview @click=${() => void this.previewWizard()}>${this.t('preview')}</sw-button>
+        <span class="sp"></span>
+        <sw-button size="sm" variant="primary" ?disabled=${this.busy || this.planOf !== 'wizard' || !this.plan || planEmpty(this.plan.totals)} data-wizard-apply
+          @click=${() => void this.applyPlan()}>${this.t('applyAll')}</sw-button></div>`}
+      <p class="who">${this.t('wizWho')}</p>
+    </section>`;
+  }
+
+  private buildingPanel() {
+    const v = this.view!;
+    const b = this.summary?.buildings.find((x) => x.id === this.bid);
+    const rows = this.rows;
+    const n = rows.reduce((s, f) => s + f.units.length, 0);
+    return html`<section class="panel" data-step="building" ?data-on=${this.step === 'building'} data-structure-building>
+      <h3>${b?.name ?? ''}<small data-structure-counts>${this.t('picTitle', { n, floors: rows.length })}</small></h3>
+      ${this.plan ? html`<div class="box" data-plan=${this.planOf ?? ''}>
+        <div class="tags" data-plan-tags>${planEmpty(this.plan.totals) ? html`<span class="tag">${this.t('plan.none')}</span>`
+          : planTags(this.plan.totals).map((g) => html`<span class="tag" data-tone=${g.tone} data-tag=${g.key}>${this.t(g.key, { n: g.n })}</span>`)}</div>
+        <div class="foot"><span class="hint">${this.t('planNote')}</span><span class="sp"></span>
+          <sw-button size="sm" variant="ghost" data-plan-cancel @click=${() => { this.clearPlan(); this.note = ''; }}>${this.t('cancel')}</sw-button>
+          ${this.planOf === 'copy' ? html`<sw-button size="sm" variant="primary" ?disabled=${this.busy || planEmpty(this.plan.totals)} data-copy-apply @click=${() => void this.applyPlan()}>${this.t('confirm')}</sw-button>` : nothing}
+        </div></div>` : nothing}
+      ${v.floors.length ? html`<tenants-structure-picture .rows=${rows} kind=${this.kind} current=${this.plan ? '' : this.floorKey} active=${this.plan ? '' : this.unitKey}
+          ?interactive=${!this.plan} label=${b?.name ?? ''} @floor-pick=${(e: CustomEvent<{ key: string }>) => this.pickFloor(e.detail.key)}
+          @unit-pick=${(e: CustomEvent<{ key: string; floor: string }>) => this.pickUnit(e.detail.key, e.detail.floor)}></tenants-structure-picture>`
+        : html`<sw-state-panel state="empty" compact icon="floor" heading=${this.t('noFloors')} hint=${this.t('noFloorsHint')} data-structure-state="no-floors"></sw-state-panel>`}
+      ${this.note ? html`<p class="note" role="status" data-structure-note>${this.note}</p>` : nothing}
+    </section>`;
+  }
+
+  private floorPanel() {
+    const f = this.floor;
+    if (!f) return html`<section class="panel" data-step="floor" ?data-on=${this.step === 'floor'} data-structure-floor></section>`;
+    const unitW = sw('unit', this.kind);
+    const cards = f.units.reduce((s, u) => s + u.cards, 0);
+    const u = this.unit();
+    const i = u ? f.units.indexOf(u) : -1;
+    const next = i >= 0 ? f.units[i + 1] : undefined;
+    const pages = Math.max(1, Math.ceil(f.units.length / UNITS_PER_PAGE));
+    const page = Math.min(this.unitPage, pages - 1);
+    const shown = f.units.slice(page * UNITS_PER_PAGE, page * UNITS_PER_PAGE + UNITS_PER_PAGE);
+    const edit = this.canEdit && !this.plan;
+    const targets = this.blocked ? moveTargets(this.stored, u?.id ?? '') : [];
+    const others = this.stored.filter((x) => x.key !== f.key && x.id);
+    return html`<section class="panel" data-step="floor" ?data-on=${this.step === 'floor'} data-structure-floor=${f.key}>
+      <h3><span>${f.name}</span><small>${this.t('floorCards', { n: cards })}</small><span class="sp"></span>
+        ${edit ? this.stepper(f.units.length, 0, this.view!.limits.per_floor, (n) => (n > f.units.length ? void this.grow() : this.shrink(f)),
+          this.t('unitsOnFloor'), 'floor') : nothing}</h3>
+      ${f.units.length ? html`<div class="ulist" role="group" aria-label=${this.t('unitsOnFloor')} data-unit-list>${shown.map((x) => html`<button type="button" class="ucell"
+          aria-current=${x.key === this.unitKey ? 'true' : 'false'} data-cell=${x.label} @click=${() => this.pickUnit(x.key)}>
+          <b title=${x.label}>${x.label}</b><small>${x.cards ? this.t('cardsN', { n: x.cards }) : kindWord(x.kind, this.kind)}</small></button>`)}</div>
+        ${pages > 1 ? html`<div class="pager" data-unit-pager><button class="pill" ?disabled=${page === 0} @click=${() => (this.unitPage = page - 1)} aria-label=${this.t('floorsUp')}><sw-icon name="chevronUp" size="14"></sw-icon></button>
+          <span>${page + 1} / ${pages}</span><button class="pill" ?disabled=${page >= pages - 1} @click=${() => (this.unitPage = page + 1)} aria-label=${this.t('floorsDown')}><sw-icon name="chevronDown" size="14"></sw-icon></button></div>` : nothing}`
+        : html`<p class="hint" data-structure-state="no-units">${this.t('noUnitsOnFloor')}</p>
+          ${edit && f.removable && this.ask?.what !== 'floor' ? html`<div class="foot"><span class="sp"></span><sw-button size="sm" variant="ghost" icon="trash" ?disabled=${this.busy}
+            data-floor-remove @click=${() => { this.blocked = null; this.ask = { what: 'floor', key: f.key }; }}>${this.t('floorRemove')}</sw-button></div>` : nothing}`}
+      ${!edit ? html`<p class="hint" data-structure-readonly>${this.canEdit ? this.t('planNote') : this.t('readOnly')}</p>`
+        : this.blocked && u ? html`<div class="box stop" role="alert" data-blocked=${u.label}>
+            <p>${this.t('blocked', { label: u.label, n: this.blocked.n })}</p>
+            <sw-field label=${this.t('moveTo')}><select data-move-to .value=${this.moveTo} @change=${(e: Event) => (this.moveTo = (e.target as HTMLSelectElement).value)}>
+              <option value="" ?selected=${!this.moveTo}>—</option>
+              ${targets.map((x) => html`<option value=${x.id} ?selected=${x.id === this.moveTo}>${x.floor} · ${unitW} ${x.label}</option>`)}</select></sw-field>
+            <div class="foot"><sw-button size="sm" variant="danger" ?disabled=${this.busy || !this.moveTo} data-move-remove @click=${() => void this.dropUnit(u.key, this.moveTo)}>${this.t('moveAndRemove')}</sw-button>
+              <sw-button size="sm" variant="ghost" @click=${() => { this.blocked = null; this.moveTo = ''; }}>${this.t('cancel')}</sw-button></div></div>`
+        : this.ask?.what === 'floor' ? html`<div class="box" role="alertdialog" aria-label=${this.t('floorRemoveAsk', { name: f.name })} data-ask="floor">
+            <p class="note">${this.t('floorRemoveAsk', { name: f.name })}</p>
+            <div class="foot"><sw-button size="sm" variant="danger" ?disabled=${this.busy} data-ask-yes @click=${() => void this.dropFloor(f)}>${this.t('floorRemove')}</sw-button>
+              <sw-button size="sm" variant="ghost" @click=${() => (this.ask = null)}>${this.t('cancel')}</sw-button></div></div>`
+        : this.ask ? this.askBox(f, this.ask)
+        : u ? html`<div class="box" data-cell-edit=${u.label}>
+            <div class="row2"><sw-field label=${this.t('unitName')} hint=${this.t('unitNameHint')}><input class="in" dir="auto" data-unit-name maxlength=${this.view!.limits.label_max}
+                .value=${this.nameDraft} @input=${(e: Event) => (this.nameDraft = (e.target as HTMLInputElement).value)}
+                @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') void this.rename(); }} /></sw-field>
+              <sw-button size="sm" ?disabled=${this.busy || !this.nameDraft.trim() || this.nameDraft.trim() === u.label} data-rename @click=${() => void this.rename()}>${this.t('saveName')}</sw-button></div>
+            <div class="tags" role="group" aria-label=${this.t('kind')}>${KINDS.map((k) => html`<button type="button" class="pill" aria-pressed=${u.kind === k ? 'true' : 'false'}
+              data-kind=${k} ?disabled=${this.busy} @click=${() => void this.setKind(k)}>${kindWord(k, this.kind)}</button>`)}</div>
+            <div class="foot"><sw-button size="sm" ?disabled=${this.busy || !next} data-merge @click=${() => (this.ask = { what: 'merge', key: u.key })}>${next ? this.t('mergeWith', { label: next.label }) : this.t('merge')}</sw-button>
+              <span class="sp"></span><sw-button size="sm" variant="danger" icon="trash" ?disabled=${this.busy} data-remove
+                @click=${() => (u.cards ? (this.blocked = { key: u.key, n: u.cards }) : (this.ask = { what: 'remove', key: u.key }))}>${this.t('remove')}</sw-button></div></div>`
+        : html`<p class="hint">${this.t('pickUnit')}</p>`}
+      ${edit && others.length ? html`<div class="box" data-copy-box><h4>${this.t('copyTitle')}</h4>
+        <div class="tags">${others.slice(0, 12).map((x) => html`<button type="button" class="pill" aria-pressed=${this.copyTo.has(x.key) ? 'true' : 'false'} data-copy-to=${x.level}
+          aria-label=${x.name} @click=${() => { const s = new Set(this.copyTo); if (s.has(x.key)) s.delete(x.key); else s.add(x.key); this.copyTo = s; }}>${x.level}</button>`)}
+          <sw-button size="sm" icon="copy" ?disabled=${this.busy || !this.copyTo.size} data-copy @click=${() => void this.previewCopy()}>${this.t('copy')}</sw-button></div></div>` : nothing}
+      <div class="grow"></div>
+      <p class="who">${this.t('who')}</p>
+    </section>`;
+  }
+
+  /** "One fewer" on a floor: the last unit is chosen; it is removed after a confirmation, or - holding cards - only with a move. */
+  private shrink(f: PicFloor) {
+    const last = f.units[f.units.length - 1];
+    if (!last) return;
+    this.unitKey = last.key;
+    this.nameDraft = last.label;
+    this.unitPage = Math.floor((f.units.length - 1) / UNITS_PER_PAGE);
+    this.moveTo = '';
+    if (last.cards) {
+      this.ask = null;
+      this.blocked = { key: last.key, n: last.cards };
+    } else {
+      this.blocked = null;
+      this.ask = { what: 'drop', key: last.key };
+    }
+  }
+
+  private askBox(f: PicFloor, ask: NonNullable<Ask>) {
+    const u = f.units.find((x) => x.key === ask.key);
+    if (!u) return nothing;
+    const i = f.units.indexOf(u);
+    const next = f.units[i + 1];
+    const text = ask.what === 'merge' && next ? this.t('mergeAsk', { a: next.label, b: u.label }) : this.t('removeAsk', { label: u.label });
+    return html`<div class="box" role="alertdialog" aria-label=${text} data-ask=${ask.what}>
+      <p class="note">${text}</p>
+      <div class="foot"><sw-button size="sm" variant=${ask.what === 'merge' ? 'primary' : 'danger'} ?disabled=${this.busy} data-ask-yes
+          @click=${() => void (ask.what === 'merge' ? this.merge(u.key) : this.dropUnit(u.key))}>${ask.what === 'merge' ? this.t('merge') : this.t('remove')}</sw-button>
+        <sw-button size="sm" variant="ghost" @click=${() => (this.ask = null)}>${this.t('cancel')}</sw-button></div></div>`;
+  }
+
+  render() {
+    if (this.error && !this.summary) return html`<sw-state-panel state="error" heading=${this.t('loadError')} hint=${this.error} actionLabel=${this.t('retry')} @action=${() => void this.load()}></sw-state-panel>`;
+    if (!this.summary) return html`<sw-state-panel state="loading"></sw-state-panel>`;
+    if (!this.summary.buildings.length) return html`<sw-state-panel state="empty" icon="building" heading=${this.t('noBuildings')} hint=${this.t('noBuildingsHint')} data-structure-state="no-buildings"></sw-state-panel>`;
+    const head = html`<div class="top"><div class="t"><h2>${this.t('title')}</h2><p class="sub">${this.t('sub')}</p></div>${this.chooser()}
+      ${this.view && (this.view.can_edit || this.view.can_manage) ? html`<sw-segmented size="sm" label=${this.t('mode')} data-structure-mode .value=${this.mode}
+        .options=${(['edit', 'import'] as const).map((m) => ({ value: m, label: this.t(`mode.${m}`), attrs: { 'data-mode': m } }))}
+        @change=${(e: CustomEvent<SegmentedChange>) => { this.mode = e.detail.value as 'edit' | 'import'; this.clearPlan(); this.note = ''; }}></sw-segmented>` : nothing}</div>`;
+    if (this.error) return html`${head}<sw-state-panel state="error" heading=${this.t('loadError')} hint=${this.error} actionLabel=${this.t('retry')} @action=${() => void this.load()}></sw-state-panel>`;
+    if (!this.view) return html`${head}<sw-state-panel state="loading"></sw-state-panel>`;
+    if (this.mode === 'import') {
+      const b = this.summary.buildings.find((x) => x.id === this.bid);
+      return html`${head}<tenants-import .view=${this.view} building-name=${b?.name ?? ''} kind=${this.kind}
+        @imported=${(e: CustomEvent<{ structure: TenantsStructureEditor }>) => this.show(e.detail.structure)}></tenants-import>`;
+    }
+    const steps = (['wizard', 'building', 'floor'] as const).filter((s) => s !== 'wizard' || this.canEdit);
+    return html`${head}
+      <sw-segmented class="steps" size="sm" block label=${this.t('steps')} data-structure-steps .value=${this.step}
+        .options=${steps.map((s) => ({ value: s, label: this.t(`step.${s}`), attrs: { 'data-step-key': s } }))}
+        @change=${(e: CustomEvent<SegmentedChange>) => (this.step = e.detail.value as Step)}></sw-segmented>
+      <div class="cols" ?data-ro=${!this.canEdit} data-structure-edit>${this.canEdit ? this.wizard() : nothing}${this.buildingPanel()}${this.floorPanel()}</div>`;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'tenants-structure': TenantsStructure;
+  }
+}

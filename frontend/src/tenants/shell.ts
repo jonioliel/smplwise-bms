@@ -17,7 +17,7 @@
 import type { TabItem } from '../components/sw-tabs';
 import { tenantsKindOf, tenantsWord, type TenantsKind, type TenantsWord } from '../i18n/tenants';
 
-export type TenantsSectionId = 'messages' | 'residents' | 'inquiries' | 'payments' | 'board';
+export type TenantsSectionId = 'messages' | 'residents' | 'structure' | 'inquiries' | 'payments' | 'board'; // TENANTS-STRUCT-2690: + structure
 
 /** The notice board's address (shell/nav.ts NOTICES_HREF; repeated here so this module imports nothing of the shell). */
 export const TENANTS_BOARD_HREF = '#/devices/notices';
@@ -34,6 +34,9 @@ interface SectionDef {
 export const TENANTS_SECTIONS: readonly SectionDef[] = [
   { id: 'messages', need: ['tenants.messages.send', 'tenants.receipts'] },
   { id: 'residents', need: ['tenants.view'] },
+  // TENANTS-STRUCT-2690: the building structure editor - management and the system administrator; the chairperson (committee with the
+  // payments right) when the building's setting `structure.editors` adds them (the screen shows read-only without that setting)
+  { id: 'structure', need: ['tenants.structure', 'tenants.payments.manage'] },
   { id: 'inquiries', need: ['tenants.inbox', 'tenants.inbox.committee'] },
   // the committee may be granted the payments by the building's setting (`committee.payments` = committee), so it is offered the tab
   { id: 'payments', need: ['tenants.payments.view', 'tenants.payments.manage', 'tenants.committee'] },
@@ -50,6 +53,7 @@ interface TenantsScreen {
 export const TENANTS_SCREENS: Partial<Record<Exclude<TenantsSectionId, 'board'>, TenantsScreen>> = {
   // CORE: the interim, read-only building picture until RESIDENTS brings the residents' screen (that row replaces this line)
   residents: { tag: 'tenants-overview', load: () => import('./tenants-overview') },
+  structure: { tag: 'tenants-structure', load: () => import('./tenants-structure') }, // TENANTS-STRUCT-2690
 };
 
 let ON = false;
@@ -72,7 +76,7 @@ export function onTenants(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-const WORD: Record<TenantsSectionId, TenantsWord> = { messages: 'messages', residents: 'residents', inquiries: 'inquiries', payments: 'payments', board: 'board' };
+const WORD: Record<TenantsSectionId, TenantsWord> = { messages: 'messages', residents: 'residents', structure: 'structure', inquiries: 'inquiries', payments: 'payments', board: 'board' };
 
 /** The category's label in the site kind's words ("קשרי דיירים" / "פרסום"). */
 export const tenantsAreaLabel = (kind: TenantsKind = KIND): string => tenantsWord('area', kind);
