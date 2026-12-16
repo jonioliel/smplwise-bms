@@ -7,9 +7,11 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "tsc --noEmit && vite build",
-    "build:addon": "tsc --noEmit && vite build --outDir ../smplwise_vms/www --emptyOutDir && vite build -c vite.public.config.ts --outDir ../smplwise_vms/www-public --emptyOutDir && node scripts/sourcemaps-archive.mjs && node scripts/build-stamp.mjs",
+    "build:addon": "tsc --noEmit && vite build --outDir ../smplwise_vms/www --emptyOutDir && vite build -c vite.public.config.ts --outDir ../smplwise_vms/www-public --emptyOutDir && vite build -c vite.resident.config.ts --outDir ../smplwise_vms/www-resident --emptyOutDir && node scripts/sourcemaps-archive.mjs && node scripts/build-stamp.mjs",
     "build:public": "vite build -c vite.public.config.ts",
     "build:public:addon": "vite build -c vite.public.config.ts --outDir ../smplwise_vms/www-public --emptyOutDir",
+    "build:resident": "vite build -c vite.resident.config.ts",
+    "build:resident:addon": "vite build -c vite.resident.config.ts --outDir ../smplwise_vms/www-resident --emptyOutDir",
     "preview:public": "vite preview -c vite.public.config.ts --host 127.0.0.1 --port 4175",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "typecheck": "tsc --noEmit -p tsconfig.tests.json && tsc --noEmit -p tsconfig.scripts.json",

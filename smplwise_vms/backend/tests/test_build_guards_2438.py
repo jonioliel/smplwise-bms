@@ -53,6 +53,32 @@ def test_shipped_maps_are_findings(tmp_path):
     assert rc.shipped_source_maps(addon) == ["www/assets/index-a.js.map", "www-public/assets/p.js (sourceMappingURL comment)"]
 
 
+def test_the_residents_page_bundle_is_checked_like_the_handler_page(tmp_path, monkeypatch):
+    """TENANTS-PAGE-2690 (security review L5): the residents' gate serves smplwise_vms/www-resident. A release without its build (only
+    the README placeholder) is red, a source map there is a finding, the image ignores one, and the build stamp covers the page's own
+    entry and build config (its sources are under frontend/src already), so a page changed after the rebuild is red too."""
+    addon = tmp_path / "smplwise_vms"
+    res = addon / "www-resident"
+    (res / "assets").mkdir(parents=True)
+    (res / "README.txt").write_text("placeholder until npm run build:addon\n", encoding="utf-8")
+    assert rc.resident_bundle_present(addon) is False
+    (res / "index.html").write_text("<html></html>", encoding="utf-8")
+    assert rc.resident_bundle_present(addon) is False  # an index without the page's entry script is not a build
+    (res / "assets" / "resident-AbCd1234.js").write_text("r();\n", encoding="utf-8")
+    assert rc.resident_bundle_present(addon) is True
+    assert rc.shipped_source_maps(addon) == []
+    (res / "assets" / "resident-AbCd1234.js.map").write_text("{}", encoding="utf-8")
+    assert rc.shipped_source_maps(addon) == ["www-resident/assets/resident-AbCd1234.js.map"]
+    ignore = (ROOT / "smplwise_vms" / ".dockerignore").read_text(encoding="utf-8").split()
+    assert "www-resident/**/*.map" in ignore
+    paths = rc.stamp_input_paths(ROOT)
+    assert "frontend/resident.html" in paths and "frontend/vite.resident.config.ts" in paths
+    monkeypatch.setenv("SW_RESULTS_DIR", str(tmp_path / "no-results-here"))
+    names = [c["name"] for c in rc.run_checks(ROOT)["checks"]]
+    assert "residents' page bundle present in the add-on (www-resident)" in names
+    assert "no debug source map shipped in the add-on (www, www-public, www-resident)" in names
+
+
 def test_the_checkout_ships_no_map():
     assert rc.shipped_source_maps(ROOT / "smplwise_vms") == []
 
