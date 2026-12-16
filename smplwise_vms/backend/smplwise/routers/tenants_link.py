@@ -166,20 +166,21 @@ def send_preview(request: Request, body: AudienceIn, principal: Principal = Depe
 def send_link(request: Request, body: SendIn, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
     """Send the link to the preview's list (the plan must match): one WhatsApp message per card through the residents' share of the
     shared number, each card's consent read again before its send. A send to more than one person asks the step-up hook before
-    anything is written (security review M1); every send writes one audit row (M7)."""
+    anything is written (security review M1), and so does a send to one card once this user started `SINGLE_SENDS_FREE` sends in the
+    last ten minutes (N10); every send writes one audit row (M7)."""
     db = request.app.state.db
     scope = "card" if body.card_id else "units" if body.unit_ids else "floors" if body.floor_ids else "building"
+    actor = activity.user(principal, _rid(request))
     with db.connection(label="tenants.link.send") as conn:
         building_id, cards = _audience(conn, principal, body)
 
         def to_many(recipients: int) -> None:
-            if recipients > 1:
+            if recipients > 1 or link_send.recent_sends(conn, actor) >= link_send.SINGLE_SENDS_FREE:
                 step_up.guard(conn, request, principal, MANAGE)
 
         try:
             out = link_send.send(db, _settings(request).data_dir, building_id, cards, expected_plan=body.plan, again=body.again,
-                                 actor=activity.user(principal, _rid(request)), conn=conn, scope=scope, settings=_settings(request),
-                                 before_write=to_many)
+                                 actor=actor, conn=conn, scope=scope, settings=_settings(request), before_write=to_many)
         except link_send.Refused as e:
             raise ApiError(e.status, e.code, t(f"tenants_link.{e.code}"), details=e.extra) from e
     return link_send.dispatch(db, out)

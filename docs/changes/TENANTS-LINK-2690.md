@@ -7,7 +7,7 @@
 | Branch | `pilot/TENANTS-LINK-2690`, from `pilot/TENANTS-GATE-2690` (`46b7e8550`), with `pilot/TENANTS-CORE-2690` and `pilot/TENANTS-RESIDENTS-2690` (`445d099ab`) merged in (`e1378cc22`); review fixes on top of the gate's, the residents' and the core's heads (last merged: gate `97ce2e429` in `782fde2dd`, residents `d86312701` with core `87b301a5b` in `5ac94c51d`) |
 | Design | `docs/changes/CR-TENANTS-2690.md` 5.6, 8.1, 8.2, 10.3, 10.4, 13 "App link"; `docs/security/TENANTS_RESIDENT_GATE.md` section 9, T15, T16, T18; owner decisions 15.12 (direct download link in phase 1, iPhone in the browser, no data inside the APK) |
 | Migration | `0255_tenants_link.sql` |
-| Status | **Built; security review 2026-12-15 fixed (2 High, 7 Medium, 9 of 10 Low - see "Review fixes"); tests see below.** |
+| Status | **Built; security review 2026-12-15 fixed (2 High, 7 Medium, 9 of 10 Low - see "Review fixes"); the review of the fixes 2026-12-16 fixed (1 High, 3 Medium, 6 of 7 Low, one note - see "Second review fixes"); tests see below.** |
 | Next step | 1. the lead reviews the fixes and registers the row; 2. the PAGE row mounts `src/resident/download-page.ts` on `/d` (until its bundle `www-resident/index.html` is in the image, nothing is sent: blocker `no_page`); 3. the ANDROID row registers the hand-off address; 4. the ANDROID row's first release writes the owner's residents' key fingerprint into `app_release.RESIDENT_CERT_SHA256` - until then NO package is offered (`no_pin`); 5. the owner's counsel answers L9 (below) |
 
 ## What changed
@@ -115,6 +115,32 @@ Known limits kept:
   right after it. Rare (a lost key); a follow-up can clear the stamps where the key is replaced.
 - The ticket book and the downloads counter are per listener, in memory (a restart ends the file addresses; the page asks again).
 
+## Second review fixes (review of the fixes 2026-12-16, `private/review/REVIEW_TENANTS_LINK_FIXES_2026-12-16.md`)
+
+The re-review closed H1, H2, M1, M5, M7 and the signer check, and found 1 High, 3 Medium and 7 Low (N1-N11) plus three notes
+(N12-N14). Tests first (`498dadb0f`, the review's six probes adopted inverted, plus one test or more per item), then the fixes.
+
+| # | Finding | State | What changed |
+|---|---|---|---|
+| N4 | Any request to the file route opened an hour-long `download_net` series (before merge) | fixed | The gate's edge reads `download_net` for a `download` route WITHOUT counting it and counts it only when the answer streams the file (200 or 206). A made-up file address, a refusal or a "slow down" answer touches no limit; the gate's overflow mechanism is unchanged (the gate row fixes its side, R4). |
+| N1 | A client gone before the first part kept its download slot for ever | fixed | The slot is a lease with an idempotent `release()`: given back at the end of the streamed answer whatever ended it (sent, cut, the client gone before or during the stream, an error), by the answer's finaliser when it is never sent at all, and taken back by age (`DOWNLOAD_MAX_S` + `LEASE_GRACE_S`) when the next download asks. |
+| N2 | Slow readers held every slot | fixed | At most 2 downloads at once per client network (`DOWNLOADS_PER_NET`), 4 in all; each part must be taken in time for an average of 16 KiB/s once 10 s have passed (`MIN_RATE_BPS`, `MIN_RATE_AFTER_S`) and within 10 minutes in all (`DOWNLOAD_MAX_S`) - else the stream stops (counted `download_cut`) and the connection closes. |
+| N3 | The listener's age rule cut long downloads and nothing resumed | fixed (resume); measurement open | One byte range (`Range: bytes=a-b`, `a-`, `-n`) on the same address answers 206 with `content-range`; every answer says `accept-ranges: bytes` and carries the package's SHA-256 as `etag` (`if-range` with another value gets the whole file; past the end: 416). An attempt is counted only when the file is delivered to its end; at most 12 started downloads per address. The listener's own 420 s backstop is unchanged (the tickets module's); NOT measured on the owner's tunnel. |
+| N6 | A busy answer used up the address and the network's budget | fixed | The address is looked up without counting; the checks run; the slot is taken; only then the start is counted - a busy answer (429, 20 s) uses up nothing (see N4 for the budget). |
+| N5 | A replacement between a send's commit and its hand-over let the old link leave; a restart blocked a day | fixed | `on_replaced` bumps a per-building replacement count in this process; the hand-over checks it before each message (not handed) and after keeping its handle (withdrawn), and cancels the rows it held back. A message withdrawn too late (already inside the provider call) that left is recorded as it ended (`sent` / `unknown`, reason `link_replaced`), without marking the card; its row carries the old link's reference, so it counts for nothing of the new link. Rows still `queued` from before this process started count for nothing (`sent_recently`) and are settled `unknown` / `lost` by `settle_stale`. |
+| N7 | The package was hashed again on every fetch | fixed | The digest is cached by the open file's identity (device, inode, size, both change times in ns); a rewritten file is hashed again. |
+| N8 | Inside one building one holder could turn over the 400 addresses | fixed | A client network holds at most 40 live addresses on one building link (past that its OWN oldest go); an address younger than 2 minutes is never dropped to make room for another holder's - the offer is refused instead (429 with the wait). The review's stateless HMAC address was not built (the address must fit the 64-character path segment and still name the link). |
+| N9 | The package reader was laxer than the platform | fixed | The end-of-central-directory record must be the last one in the tail (the one `zipfile` reads), its comment must reach the end of the file, and the central directory must end where it starts - else `unreadable`. The manifest's `versionCode` and `minSdkVersion` are taken by resource id (0x0101021b, 0x0101020c) from the resource map; an attribute named so with another id, a non-integer value or a second `<uses-sdk>` is refused. |
+| N10 | Many sends to one card passed the step-up of a send to many | fixed | After 4 sends started by the same user within 10 minutes (any size, counted from the batch rows), a send even to one card asks the step-up hook (`SINGLE_SENDS_FREE`, `SINGLE_SENDS_WINDOW_S`). |
+| N11 | A key change leaves "link sent" and waiting messages | **not fixed** | Rare (a lost or replaced key). Follow-up: run `on_replaced` for every building where the key is replaced. Recorded under "Known limits". |
+| N12 | Guard the fingerprint constant | done | A test fails when `RESIDENT_CERT_SHA256` is neither `None` nor 64 lower-case hex, or is assigned, read from settings or the environment anywhere else; `no_pin` is now said before `cert_mismatch`. |
+| N13 | The edge changes keep the gate's guarantees | note | The stream now also keeps `content-range`, `accept-ranges` and `etag` for a `download` route's 200 / 206, and passes `range` / `if-range` in for that kind only. |
+| N14 | L9 still open | **not fixed** | Open question 8 (counsel). |
+
+Known limits added: the page (`download-page.ts`, row PAGE) shows "no app yet" when an offer answers 429 (the N8 refusal or a
+link-read limit); it should say "try again in a moment". The ANDROID row's release checklist should run the platform's verifier
+(`apksigner verify`) beside recording the fingerprint (the server's check is the second line).
+
 ## Interfaces other rows use
 
 - PAGE: `mountDownloadPage(host, {location, navigator, fetch, root, now?})` from `src/resident/download-page.ts`. It reads
@@ -124,11 +150,14 @@ Known limits kept:
   The update check is `GET /api/app/update` (a session) and `POST /api/app/seen {version_code, version_name, client_request_id}`.
   The package must be release-signed with application id `com.smplwise.resident`, and the sidecar must list exactly the fields above.
   Since the review fixes: `minSdkVersion` 24 or higher; a v2 signature block (apksigner's default); exactly one signer, the same one in
-  every block; no key rotation (no v3.1 block, no proof-of-rotation); at most 64 MB. The first release writes the SHA-256 of the
-  residents' release certificate (lower-case hex, the DER certificate) into `app_release.RESIDENT_CERT_SHA256` - without it nothing is
-  offered.
+  every block; no key rotation (no v3.1 block, no proof-of-rotation); at most 64 MB. Since the second review: no ZIP comment that holds
+  another end-of-central-directory record; `versionCode` and `minSdkVersion` as aapt2 writes them (in the resource map, integers, one
+  `<uses-sdk>`). The first release writes the SHA-256 of the residents' release certificate (lower-case hex, the DER certificate) into
+  `app_release.RESIDENT_CERT_SHA256` - without it nothing is offered - and runs `apksigner verify` on the package.
 - PRIVACY: `link_send.retention(conn)` in its retention pass. `tenant_link_sends` is in the backup's PROJECT list.
-- GATE: `gate_download` uses the edge as it is.
+- GATE: the edge streams a `download` route's 200 or 206 and keeps `content-range`, `accept-ranges` and `etag` for it; it reads
+  `download_net` before such a route without counting and counts it when the answer streams (any later row's download route gets the
+  same per-network limit with no code of its own).
 
 ## Tests
 
@@ -204,6 +233,48 @@ evidence spec's tablet and phone projects; the test server's lane on these fixes
 queue was long; the red proof above ran on the workstation); the whole backend suite (never on the workstation); an `apksigner` check
 of a real residents' package (none exists yet).
 
+### Second review fixes 2026-12-16 (this branch; real runs only, on the workstation, one pytest process per file)
+
+Red first - the tests of `498dadb0f` (tests only; the review's six probes adopted inverted, plus tests for N2, N3, N5, N7, N8, N10, N12)
+on the code of `160783290`: **25 failed, 66 passed, 1 skipped** (`tests/test_tenants_link_2690.py`; the 25 are exactly the new tests
+and the reworked L4 test; the controls - a mid-stream disconnect gives the slot back, a manifest as the build writes it is offered, the
+fingerprint guard - passed). `5c9a17814` (a message withdrawn too late), on a scratch copy of `498dadb0f`: **1 failed** (the new test),
+the adjusted M2 test 1 passed.
+
+On the way: a first run of the row file on a draft of the fixes (the route then counted the budget itself) gave 90 passed, 1
+failed - the restart test: a row settled `lost` still counted as "sent recently"; fixed in the same commit (`lost` rows count for
+nothing), and the budget moved to the edge (decision 9).
+
+After the fixes (the tree of the fix commit; through the workstation's heavy-run queue):
+
+| File | Result |
+|---|---|
+| `tests/test_tenants_link_2690.py` (the row) | **92 passed, 1 skipped** (the symbolic-link test) |
+| `tests/test_tenants_gate_2690.py` | **44 passed** |
+| `tests/test_tenants_gate_attacks_2690.py` | **65 passed, 1 skipped** |
+| `tests/test_tenants_core_2690.py` | **43 passed** |
+| `tests/test_backup.py` | **8 passed** |
+| `tests/test_wire_routers_e_2480.py` | **119 passed** |
+| `tests/test_wire_drift_2550.py` | **15 passed** |
+| `tests/test_wire_ratchet_2480.py` | **7 passed** |
+| `tests/test_wire_route_coverage_2460.py` | **5 passed** |
+| `tests/test_wire_consumption_2450.py` | **13 passed** |
+| `tests/test_singletons_registered.py` | **4 passed** (the two new per-process tables are registered for the per-test reset) |
+| `tests/test_mfa_stepup_gates_2490.py` | **21 passed** |
+| `tests/test_mfa_stepup_2490.py` | **22 passed** |
+| `tests/test_tenants_wa_2690.py` | **30 passed** |
+| `tests/test_tenants_residents_2690.py` | **23 passed** |
+| `tests/test_error_contract_inventory_2490.py` | **7 passed** |
+| `scripts/gen_wire_types.py --check` | **exit 0** |
+
+Not merged in this round: the newer heads of CORE (`1ffc073bf`) and RESIDENTS (`77bc38565`) - no file of this row's fixes in them;
+the next merge should run the core, residents and row files again and the frontend checks (`tenants-residents.ts` is touched on both
+sides).
+
+NOT_RUN in this round: the frontend (no frontend file changed); the test server's lane; the whole backend suite (never on the
+workstation); a download through the owner's tunnel with a throttled phone (N3's measurement); `apksigner` on a real residents'
+package (none exists yet).
+
 ## Merge notes
 
 One-line additions to shared files (keep both sides on a conflict):
@@ -250,6 +321,13 @@ Merging the gate's later head (`97ce2e429`, in `782fde2dd`) - two conflicts, bot
 Merging the residents' / core heads (`d86312701` / `87b301a5b`, in `5ac94c51d`): `tests/gate_always_run.json` keeps every entry (the
 core entry's two reasons joined).
 
+Gate file changed by the second review's fixes (`services/tenants/gate_app.py`; the gate's overflow mechanism and `gate_limits.py` are
+untouched - the gate row fixes its side of R4 in parallel):
+- the edge's checks table: a `download` rule counts no window before the route; `download_net` is read (`also_over`, no count) and
+  counted when the route's answer starts streaming (N4, N6);
+- `_forward`: `range` and `if-range` reach a `download` route (only that kind); its 206 streams like its 200; the stream's start line
+  keeps `content-range` and adds `accept-ranges` / `etag` after `final_headers` (which drops those two for every other answer) (N3).
+
 Earlier requests to other rows, now settled here: the edge streams downloads (above); one replace route (above); replacing the link is
 behind step-up because CORE added `tenants.configure` to the settings permissions.
 
@@ -263,10 +341,23 @@ behind step-up because CORE added `tenants.configure` to the settings permission
    sends again. Recommended: keep it.
 4. The download address is a short-lived ticket, kept in memory only. A restart means the page asks again. Recommended: keep it.
 5. A card leaves a send to many after 3 sends of the live link (`SEND_CEILING`); its own card can still send. Recommended: keep 3.
-6. Download budget: 3 fetches per file address, 30 downloads an hour per network, 4 at once, a 64 MB cap for the residents' package.
-   Recommended: keep these until a real building's numbers say otherwise.
+6. Download budget: 3 downloads delivered to the end per file address (12 started, resumed parts included), 30 downloads an hour
+   per network (each started stream counts, a resumed part too), 4 at once and 2 of them per network, at least 16 KiB/s on average
+   after 10 s, at most 10 minutes per download, a 64 MB cap for the residents' package. Recommended: keep these until a real
+   building's numbers say otherwise.
 7. Every send request is audited (also a send to one card), not only a send to many - who started a send is always worth one row.
    Recommended: keep it.
 8. L9 (open, for the owner's counsel): is the app-link invitation a "publishing" message on a commercial or mixed site? If yes, pass
    `publishing=True` there (it then needs the marketing consent and carries the opt-out line); if no, drop `marketing_consent` from the
    reasons. Recommended: ask counsel; until then the current behaviour (not a publishing message) stays.
+9. Where the network's download budget is counted (N4, the lead's "counted only after a live file address was found; a made-up address
+   does not touch the limits table"): built as "read before the route, counted by the edge when the file starts to leave" - it holds
+   for every download route, also a later row's, without code in the route. A made-up address therefore has no window at all at the
+   edge (it costs one dictionary lookup in a worker thread, bounded by the listener's connection caps and the edge's in-flight cap).
+   Other option: also charge the short page window (`static_net`, 120 a minute) at the edge, as the review proposed - it opens a
+   one-minute series per stranger's network. Recommended: as built.
+10. A full building link (N8) refuses the offer for up to 2 minutes instead of dropping a young address; the stateless signed address
+   the review preferred does not fit the 64-character path segment with the link reference in it. Recommended: as built.
+11. A cut download (slow, deadline, client gone) uses up nothing of its address; a browser resumes it with `Range`. The listener's own
+   420 s backstop stays as it is (the tickets module's); one measurement through the owner's tunnel with a throttled phone is still
+   needed (N3) before the first package. Recommended: measure with the ANDROID row's first release.
