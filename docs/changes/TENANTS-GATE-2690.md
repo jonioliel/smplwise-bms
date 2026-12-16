@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANTS-GATE-2690`, from `pilot/TENANTS-WA-2690` at cede2ccaf (the WhatsApp interface, on CORE 71c9fabc4); the finished WhatsApp row (d3952757e) is merged in |
 | Design | `docs/security/TENANTS_RESIDENT_GATE.md` (the specification of this row) and `docs/changes/CR-TENANTS-2690.md` |
-| Status | **Built, reviewed twice, second round of fixes in.** Security review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_SECURITY_2026-12-15.md`): H1, M1, M2, M3, L1-L4 and L6 (owner rule) fixed in round 1. Delta review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_DELTA_2026-12-15.md`): N1 and N2 (required before merge), N3, N4, N5, N6 and the health line of L4 fixed in round 2 (`fix/TENANTS-GATE-2690`), each with a test that was red first (see "Tests"). L5, L7 and L8 are follow-up tasks (below). For row INBOX (inquiries review 2026-12-16, `private/review/REVIEW_TENANTS_INBOX_SECURITY_2026-12-16.md`): M2 (the photo's 8 MiB cap only after the session) and L6 (the per-file import allowance) fixed here on the gate's side, test red first. Round 3 (2026-12-16, same branch): the resident's consent switch (`consent_editable`), row CORE merged (its save-time prefix refusal) with the health line's `prefix_ignored`, and delta review 2 (`private/review/REVIEW_TENANTS_GATE_DELTA2_2026-12-16.md`): R1 (required before merge), R2, R3, R4, R5, R6 and R8 fixed, each with a test that was red first; R7 and R9-R12 recorded |
+| Status | **Built, reviewed twice, second round of fixes in.** Security review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_SECURITY_2026-12-15.md`): H1, M1, M2, M3, L1-L4 and L6 (owner rule) fixed in round 1. Delta review 2026-12-15 (`private/review/REVIEW_TENANTS_GATE_DELTA_2026-12-15.md`): N1 and N2 (required before merge), N3, N4, N5, N6 and the health line of L4 fixed in round 2 (`fix/TENANTS-GATE-2690`), each with a test that was red first (see "Tests"). L5, L7 and L8 are follow-up tasks (below). For row INBOX (inquiries review 2026-12-16, `private/review/REVIEW_TENANTS_INBOX_SECURITY_2026-12-16.md`): M2 (the photo's 8 MiB cap only after the session) and L6 (the per-file import allowance) fixed here on the gate's side, test red first. Round 3 (2026-12-16, same branch): the resident's consent switch (`consent_editable`), row CORE merged (its save-time prefix refusal) with the health line's `prefix_ignored`, and delta review 2 (`private/review/REVIEW_TENANTS_GATE_DELTA2_2026-12-16.md`): R1 (required before merge), R2, R3, R4, R5, R6 and R8 fixed, each with a test that was red first; R7 and R9-R12 recorded. Round 4 (2026-12-16, same branch; review `private/review/REVIEW_TENANTS_GATE_ROUND3_2026-12-16.md`, verdict "not ready" for G1): G1 (required), G2, G4, G5 and row LINK's L3 (the limiter's side) fixed, each with a test that was red first; G3 and G7 in the notes, G8's docstring corrected |
 | Next step | 1. the lead's merge review; 2. delete every development or test-server database that ran an earlier 0251 (merge notes); 3. CORE: the browser-switch text (merge notes); 4. rows PAGE / LINK / MSG / INBOX / PAY / PRIVACY / ANDROID plug in through the interfaces below (merge notes for them); 5. the migration block joins main with its train |
 
 ## What changed
@@ -161,6 +161,36 @@ Recorded, not changed in this round (the lead's decision):
   refused until the management refuses one. Follow-up: end a phone that waited more than seven days, and show the pairing time next to
   Approve.
 
+### Round 4 (2026-12-16, same branch): the round-3 review
+
+The round-3 review (`private/review/REVIEW_TENANTS_GATE_ROUND3_2026-12-16.md`) closed R1-R6 and R8, and found one medium defect in
+round 3's own long-window share (G1). With row LINK's review (`private/review/REVIEW_TENANTS_LINK_ROUND2_2026-12-16.md`, L3), the
+limiter's side of LINK's finding is fixed here; LINK's own code (its edge read and the count whose refusal it ignores) stays LINK's.
+
+| Finding | Fix | Test (red first) |
+|---|---|---|
+| **G1** (medium, required) the long window's quarter of the map counted series that had expired long ago: once 5,000 networks had started a pairing (or, with LINK, downloaded) since the add-on started, every new network shared one series for the life of the process | `gate_limits.sweep` (every janitor tick, 30 s) drops the map's empty series too and lowers the per-window count, so the share counts live series only; the map stops carrying dead series up to its cap (at most `max_keys` entries walked per tick) | `test_a_long_window_share_counts_live_series_only` (5,000 networks start a pairing, a day passes, one janitor tick, a new network gets a window of its own) |
+| **G2** (low; medium with LINK) a window only READ (`also_over`) never followed the overflow rule | one placement rule, `GateLimiter._place`: a key's own series when it exists, or when its window is not crowded and the map has (or can make) room; else the window's shared series with the same cap - used for every `also_over` key on its own | `test_a_new_network_is_always_measured_under_pressure` |
+| **L3** (row LINK; the code is the limiter's) under pressure the download budget did not apply to a new network | the same rule: a new network is always measured - on its own series or on the shared one with the same cap, never on nothing. LINK's edge reads `download_net` as `also_over`, so its read now refuses on the shared series; LINK still has to honour the refusal of its count (its review, L3) | the same test (a read-only new network against a crowded window and against a full map) |
+| **G4** (low) `over` and `fail` disagreed with `admit` about when a key is in overflow | both use `_place`: a map full of empty series makes room first, so a network that was never slow is not read on the shared slow series | the same test (last part) |
+| **G5** (low, older) a pairing start with a made-up link spent the installation's window (300 an hour) | the edge counts the network's window (`start_net`) and only READS the installation's (`start_all`) and the link's (`start_link`) - a full one still refuses before any database read; the route counts those two once the link resolved, and answers a full one with the edge's own "slow down". Chosen over separate counts: one read at the edge and one count in the route, no new window and no new cache, and a made-up link no longer makes a per-link series in the never-evicted store | `test_a_made_up_link_never_spends_the_installation_window`; `test_start_caps_network_link_installation` unchanged and green |
+
+Notes from the same review:
+
+* **G3** (merge note below) - one JSON body per device at a time: two requests of one device at the same moment, one is answered
+  429 with `Retry-After: 1`.
+* **G6** (info) the shared reading pool: about ninety-six networks that each hold bodies that never complete still fill it; signed-in
+  residents and browsers are not touched, the app's pairing and renewal are (decision 22).
+* **G7** - decision 22 now names the whole pairing stage too.
+* **G8** - the docstring of `consent_editable` says "the installation" (the question is an installation value, not a building's).
+* **G9** (info) the health line `prefix_ignored` - no finding.
+* **G10** (info) row CORE moved on after the merge (`716885cd7`, `1ffc073bf` are not on this branch): the train merges CORE's tip, and
+  the core, gate and wiring files run again after it.
+* G5's change, weighed: the installation's window no longer brakes how fast made-up starts open `start_net` series (a day long). With
+  G1's fix and the share, the most such a flood reaches is the share itself: networks without a series of their own then share
+  `start_net`'s series (5 in ten minutes, 20 a day) for as long as 5,000 networks a day keep starting. Before, 300 made-up starts an
+  hour stopped every pairing of the installation. Recorded under decision 24.
+
 Follow-up tasks (not fixed here by decision; recorded for their rows and the owner):
 
 * **L5** a shared client bucket is invisible: count the source of `classify_client` (e.g. `trusted_no_header`) in the gate's health
@@ -245,6 +275,10 @@ Follow-up tasks (not fixed here by decision; recorded for their rows and the own
 | round 3, the reviewer's seven probes (copied in, run, removed - not committed) against 5f13826ec | PC | 7 failed: none of the findings reproduces any more (P1 served, P2 the 17th network served, P3 the old pool API is gone, P4 the resident served, P5 the 13th exchange refused, P6 read as an upload, P7 the duplicate name stops the table) |
 | round 3, final code head 5f13826ec, one file at a time through the PC's heavy-command queue: `test_tenants_gate_2690`, `test_tenants_core_2690`, `test_gate_always_run`, `test_wire_route_coverage_2460`, `test_wire_ratchet_2480`, `test_wire_drift_2550`, `test_wire_consumption_2450`, `test_error_envelope_step0_2500`, `test_health_report`, `test_health_report_char_2450`, `test_health_warn_2620`, `test_module_health_2610`, `test_i18n_backend_2490b`, `test_tickets_public_app`, `test_tickets_public_server`, `test_tickets_s4_wiring`, `test_janitor`, `test_mfa_stepup_gates_2490`; `scripts/gen_wire_types.py --check` | PC | 46, 43, 19, 5, 7, 15, 13, 17, 1, 2, 19, 22, 13, 54, 36, 39, 12, 21 passed - all exit 0; check exit 0 |
 | round 3, same head: `test_wire_routers_e_2480` | PC | 109 passed, **4 failed** - all four on `smplwise.wire.tenants_devices` missing; present on this branch since f02a3e335 (not caused by round 3), closed by row LINK's rename (merge notes) |
+| after round 3, `ruff check` of `tests/test_tickets_s4_wiring.py` on the test server (the file piped in, no working copy there) | test server | two F401 (unused imports) at 97ce2e429; removed in 204f78092, then "All checks passed!"; the file on the PC: 39 passed |
+| round 4, red: the three new tests at fbe1b68bc against the code before the fix | PC | 3 failed (the share counted dead series; a read-only new network read nothing; the fourth made-up start was refused 429); G2 and G4 also shown on the limiter directly (a read-only new network passed under a full map; a never-slow network read as slow) |
+| round 4, final code head 133d2fc58, one file at a time through the PC's heavy-command queue: `test_tenants_gate_attacks_2690`, `test_tenants_gate_2690`, `test_tenants_core_2690`, `test_tickets_s4_wiring` | PC | 75 passed and 1 skipped (the real-sender test); 46 passed; 43 passed; 39 passed - each exit 0 (counted from the progress line) |
+| round 4 on the test server (Linux lane, `ruff check`) | - | NOT_RUN: the test server is closed to this row's work (the lead's instruction). `ruff` is not on the PC; a small syntax-tree check of the changed functions found no unused name, and the lint selects F rules only |
 | full backend suite, the page and the Android app against the fixed gate | - | NOT_RUN (rows PAGE / ANDROID; the full suite is the release gate's job) |
 | the round-2 job on the test server (red / green / trial merge on Linux, targeted queue) | - | NOT_RUN: queued, but a release gate held the queue for hours; the job was cancelled and its files removed. The lead's Linux lane of this branch covers it |
 | round 3 on the test server (Linux lane, `ruff check`) | - | NOT_RUN: test-server work waits for the 2.66 release check (the lead's instruction); the lead's collection job of 97ce2e429 was left alone. `ruff` is not installed on the PC |
@@ -308,6 +342,11 @@ NOT_RUN: the wider neighbour lane on the test server (the other migration, backu
   `registry.gate_routers`) fits the closed list of R6 as it is - the stamp is a gate module's name. `gate_limits.py`: LINK's
   `download_net` 30 an hour fits the long-window share (R4).
 * LINK's test `test_later_row_router_plugs_in` reads the download budget from `GateLimits` - unchanged here, no conflict.
+* Round 4, `gate_limits.py`: `admit` places every `also_over` key with `_place` (G2 / L3), and `over` / `fail` / `sweep` changed (G1,
+  G4) - keep this side; LINK's `download_net` of 30 an hour comes with LINK (not added here). LINK's edge read of `download_net` now
+  refuses a new network on the shared series under pressure; LINK's count must honour its own refusal (LINK's review, L3).
+* Round 4, `gate_app.py` `_handle`: the `pair_start` branch counts `start_net` and reads `start_link` / `start_all` (`over += ...`);
+  `r_pair_start` counts them after the link resolved. Keep with LINK's `download` branch.
 * `tests/test_wire_routers_e_2480.py` fails 4 tests on this branch since the first build (f02a3e335): it imports
   `smplwise.wire.<router>`, and this row's models file is `wire/tenants_gate.py` while its router is `tenants_devices`. Row LINK's
   15ce6551c renames the file to `wire/tenants_devices.py` (with its H1 route removal, placed in LINK's row by the lead), which closes
@@ -326,6 +365,9 @@ NOT_RUN: the wider neighbour lane on the test server (the other migration, backu
   body. Since round 3 (R3, R5): one upload per device at a time, four in all, at least 8 KiB/s on average after the first 5 s (else
   408), and every route of kind `photo` is read as an upload whatever its cap. The page must shrink a photo before it sends it (a
   2048 px JPEG is 1-3 MB; a full 8 MiB photo needs about 2.2 Mbit/s up to arrive in 30 s).
+* **PAGE, INBOX and ANDROID, round 4 (G3):** one body per device at a time. Two requests of one device at the same moment (two
+  writes, a write during the browser's exchange, a second photo while the first goes up): one of them is answered 429
+  `rate_limited` with `Retry-After: 1`. Nothing was charged; wait the second and send it again once. Send uploads one after another.
 * **All rows with gate routes, round 3:** a busy answer (429 `Retry-After: 1` for a body, or 503) costs none of the caller's windows -
   retrying it is safe (R1). A request with a valid session pays only its device's windows (R4). `router.gate_feature`, when set,
   must be the row's own module name without `gate_` (`registry.GATE_ROUTER_MODULES`), used once - another name stops the route table
@@ -402,7 +444,17 @@ NOT_RUN: the wider neighbour lane on the test server (the other migration, backu
     its device. A request with one is held by that device's windows (in memory, bounded by the paired devices). The app's exchange
     still pays `exchange_net` and `body_net` before the read (its credential is in the body), and loading the page's shell and assets
     pays `static_net`: under a flood that fills the limiter, these can share the drained overflow series - a residual, recorded;
-    giving the app's credential a header would close the first (row ANDROID), the page's own cache the second (row PAGE).
+    giving the app's credential a header would close the first (row ANDROID), the page's own cache the second (row PAGE). The
+    whole pairing stage is in the same place (round-3 review G7): `link_read_net`, `start_net`, `verify_net` and `body_net` are the
+    network's windows, so under a flood that fills the limiter nobody new pairs, and a resident who has to pair again cannot, until
+    the flood ends (the flood needed is unchanged: about 250-330 new networks a second for the short windows; since G1's fix the
+    long windows no longer fill the map, and the residual ends with the flood).
 23. A window longer than ten minutes takes at most a quarter of the limiter's map (round 3, R4): past that, new clients of that window
     share its overflow series (for LINK's download: 30 an hour for all new networks while the share is full), so the rest of the map
-    keeps its room.
+    keeps its room. The share counts live series only (round 4, G1: the janitor drops the map's empty series every tick).
+24. Pairing windows and made-up links (round 4, G5): the edge counts the network's pairing window and only reads the installation's
+    and the link's; the route counts those two once the link resolved. A made-up link costs its network's window and an unknown-link
+    failure, never the installation's 300 an hour. Weighed: made-up starts are no longer braked by the installation window, so a
+    flood of many networks can take `start_net`'s share of the map (5,000 day-long series); new networks then share that window's
+    series until the series age out - strictly harder (5,000 networks) and narrower (new networks only) than the 300 starts an hour
+    that stopped all pairing before. Possible follow-up: key `start_net` by a wider IPv6 prefix under pressure.

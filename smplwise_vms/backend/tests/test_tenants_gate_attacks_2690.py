@@ -1644,3 +1644,83 @@ def test_browser_exchange_meets_its_device_window(g):
     p = g.pair(PHONE_A)
     codes = [g.exchange(p).status_code for _ in range(14)]
     assert codes == [200] * 12 + [429] * 2, codes
+
+
+# ================================================================ round-3 review (round 4): the limiter under pressure
+
+def test_a_long_window_share_counts_live_series_only(g):
+    """Round-3 review G1: the quarter of the limiter's map a long window may take counts LIVE series only. Five thousand networks
+    started a pairing long ago (their day-long windows are empty now); after a janitor tick, which drops the map's empty series, a
+    new network is counted on a window of its own - not on the shared series of every new network - and the share is free again."""
+    from smplwise.services.tenants import gate_app, gate_limits
+
+    fam = g.app.gate_family
+    lim = fam.gate
+    share = lim.limits.max_keys // gate_limits.LONG_SHARE
+    assert share == 5000
+    for i in range(share):
+        assert lim.admit("pair_start", [("start_net", f"old{i}")]) is None
+    assert lim._crowded("start_net"), "the share is taken"
+    g.clock.advance(86400 + 1)  # every one of those windows is empty now
+    gate_app.janitor(fam, g.db, full=False)
+    assert lim.admit("pair_start", [("start_net", "newcomer")]) is None
+    assert ("start_net", "newcomer") in lim._hits, "a window of its own, not the shared series"
+    assert not lim._crowded("start_net") and lim._names["start_net"] == 1
+    for _ in range(4):
+        assert lim.admit("pair_start", [("start_net", "newcomer")]) is None
+    assert lim.admit("pair_start", [("start_net", "newcomer")]) is not None, "its own five in ten minutes"
+
+
+def test_a_new_network_is_always_measured_under_pressure():
+    """Round-3 review G2 and G4, and row LINK's L3: a new network is always measured - on a series of its own, or under pressure (the
+    map full of live series, or a long window holding its share) on the window's shared series, with the same cap - never on nothing.
+    That holds for a window that is only read (`also_over`, as row LINK's download edge reads its window) as it does for a count, and
+    the slow rule's `over` / `fail` place a key exactly as `admit` does (a map full of empty series makes room first)."""
+    from smplwise.services.tenants import gate_limits
+    from tenants_gate_world import Clock
+
+    clock = Clock()
+    # a long window that holds its share: counted and read alike on the shared series (3 an hour for all new networks)
+    lim = gate_limits.GateLimiter(clock, gate_limits.GateLimits(max_keys=400, download_net=((3600.0, 3),)))
+    for i in range(400 // gate_limits.LONG_SHARE):
+        assert lim.admit("download", [("download_net", f"n{i}")]) is None
+    assert lim._crowded("download_net")
+    for i in range(3):
+        assert lim.admit("download", [("download_net", f"new{i}")]) is None
+    assert lim.admit("download", [("download_net", "late")]) is not None, "counted: the shared series is full"
+    assert lim.admit("download", [], also_over=[("download_net", "late")]) is not None, "read only: the same shared series"
+    # the map full of live series: a window only read for a new network reads the shared series too
+    lim = gate_limits.GateLimiter(clock, gate_limits.GateLimits(max_keys=40))
+    for i in range(40):
+        assert lim.admit("static", [("static_net", f"s{i}")]) is None
+    for i in range(20):
+        lim.fail("unknown_link_net", f"bad{i}")  # new networks while the map is full: the shared series
+    for i in range(6):
+        lim.fail("slow_body_net", f"slow{i}")
+    assert lim.admit("link_read", [("link_read_all", "*")], also_over=[("unknown_link_net", "fresh")]) is not None, \
+        "a new network reads the shared failure series while the map is full"
+    assert lim.over("slow_body_net", "fresh"), "the slow rule reads the same shared series"
+    # the map full of EMPTY series: `over` makes room first, as `admit` and `fail` do - a network never slow is not slow
+    clock.advance(61)
+    assert not lim.over("slow_body_net", "never_slow")
+    lim.fail("slow_body_net", "once")
+    assert ("slow_body_net", "once") in lim._hits
+
+
+def test_a_made_up_link_never_spends_the_installation_window(g):
+    """Round-3 review G5: a pairing start with a made-up building link (any text of the right shape) never spends the installation's
+    window or a link's: the edge only READS them (and refuses, before any database read, when they are full); the route counts them
+    once the link resolved. The network's own window still pays at the edge."""
+    from smplwise.services.tenants import gate_crypto, gate_limits
+
+    fam = g.app.gate_family
+    fam.gate.limits = gate_limits.GateLimits(start_all=((3600.0, 3),))
+    made_up = "Z" * len(g.link())
+    for k in range(6):
+        r = g.public(net(800 + k)).post(f"/{PREFIX}/api/pair/start", json={"phone": UNKNOWN}, headers={"x-gate-building": made_up})
+        assert r.status_code == 404, r.status_code
+    assert not fam.gate._fixed.get(("start_link", gate_crypto.sha(made_up))), "no series is kept for a made-up link"
+    codes = [g.start(UNKNOWN, g.public(net(820 + n))).status_code for n in range(4)]
+    assert codes == [200, 200, 200, 429], codes
+    r = g.start(UNKNOWN, g.public(net(830)))
+    assert r.status_code == 429 and int(r.headers["retry-after"]) > 0 and r.json()["code"] == "rate_limited"

@@ -370,6 +370,12 @@ def r_pair_start(request: Request) -> Response:
     if building is None:
         ctx.failure = "unknown_link"
         return _not_found()
+    # the link resolved: now the installation's and the link's windows count (the edge only read them - round-3 review G5); the
+    # answer to a full one is the edge's own "slow down"
+    wait = fam.gate.admit("pair_start", [("start_link", gate_crypto.sha(ctx.link or "")), ("start_all", "*")])
+    if wait:
+        return Response(payload("rate_limited", retry_after_s=wait), status_code=429, media_type="application/json",
+                        headers={"retry-after": str(wait)})
     return _json(200, gate_pairing.start(fam.db, fam.key(), building, digits, client, fam.clock))
 
 
@@ -463,7 +469,7 @@ def r_signout(request: Request) -> Response:
 
 
 def consent_editable(conn: Any) -> bool:
-    """Whether a resident may change their own WhatsApp consent: the module and the gate are on, and the building lets residents answer
+    """Whether a resident may change their own WhatsApp consent: the module and the gate are on, and the installation lets residents answer
     (`privacy.consent_question` = after_first_sign_in; `management_only` = the management keeps the consent). The ONE decision behind
     both `/api/me` `consent_editable` and `POST /api/consent`, so the page's switch and the route never disagree."""
     return _live(conn) and sd.effective(conn, "privacy.consent_question") == "after_first_sign_in"
@@ -881,7 +887,11 @@ class GateFamily:
             if rule.kind == "link_read":
                 checks = [("link_read_net", net), ("link_read_all", "*")]
             else:
-                checks = [("start_net", net), ("start_link", gate_crypto.sha(link or "")), ("start_all", "*")]
+                # the network's window is counted here; the installation's and the link's are only READ here (a full one refuses before
+                # any database read) and counted by the route once the link resolved - a made-up link spends neither, and no series is
+                # kept for it (round-3 review G5)
+                checks = [("start_net", net)]
+                over += [("start_link", gate_crypto.sha(link or "")), ("start_all", "*")]
         elif rule.kind == "pair_verify":
             checks = [("verify_net", net)]
         elif rule.kind == "exchange":
