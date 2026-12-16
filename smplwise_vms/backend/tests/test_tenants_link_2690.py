@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tenants_gate_world import API, BASE, PHONE_A, PHONE_B, PHONE_C, PREFIX, build_gate, net, set_switch
+from tenants_gate_world import API, BASE, PHONE_A, PREFIX, build_gate, net, set_switch
 
 RESIDENT_ID = "com.smplwise.resident"
 PHONE_D = "050-000-0104"
@@ -655,9 +655,26 @@ def test_m2_replacing_the_link_cancels_the_messages_still_waiting(g, monkeypatch
     assert all(m.handle.cancelled for m in fake.messages) and len(fake.messages) == 2
     rows = g.rows("SELECT state, reason FROM tenant_link_sends")
     assert rows == [{"state": "cancelled", "reason": "link_replaced"}] * 2
-    fake.settle_all("sent")
+    for m in fake.messages:  # as the interface ends a withdrawn message
+        fake.settle(m.handle, "cancelled", "withdrawn")
     assert {r["state"] for r in g.rows("SELECT state FROM tenant_link_sends")} == {"cancelled"}
     assert g.card_now("דנה לוי")["link_sent_count"] == 0 and g.card_now("דנה לוי")["app"]["state"] == "none"
+
+
+def test_n5_a_message_withdrawn_too_late_is_recorded_as_left(g, monkeypatch):
+    """The replacement withdrew a message that was already inside the provider call: it left. Its row says so (`sent`, reason
+    `link_replaced`); the card is not marked and the row does not count for the new link."""
+    from tenants_wa_fake import FakeTenantsWa
+
+    fake = FakeTenantsWa.install(monkeypatch, hold=True)
+    p = preview(g, {"building_id": g.ids["building"]})
+    send(g, {"building_id": g.ids["building"], "plan": p["plan"]})
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/link/replace").status_code == 200
+    fake.settle_all("sent")
+    assert g.rows("SELECT state, reason FROM tenant_link_sends") == [{"state": "sent", "reason": "link_replaced"}] * 2
+    assert g.card_now("דנה לוי")["link_sent_count"] == 0 and g.card_now("דנה לוי")["app"]["state"] == "none"
+    again = preview(g, {"building_id": g.ids["building"]})
+    assert names(again["gets"]) == {"דנה לוי", "דפנה רון"}, "the new link can still be sent to them"
 
 
 def test_m2_after_a_replacement_the_new_link_can_be_sent_the_same_day(g):
