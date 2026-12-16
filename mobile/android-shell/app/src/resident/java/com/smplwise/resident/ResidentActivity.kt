@@ -3,6 +3,7 @@ package com.smplwise.resident
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
@@ -17,6 +18,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JsPromptResult
@@ -59,14 +61,18 @@ import java.util.concurrent.Executors
 
 /**
  * The residents' app: one screen, one WebView, one site (docs/changes/CR-TENANTS-2690.md 10.2; docs/security/TENANTS_RESIDENT_GATE.md
- * section 9). The site comes only from the download page's hand-off (`smplwise-resident://open` with the extras `site` and `building`)
- * and is kept; the WebView shows nothing but `https://<site>/<gate prefix>/...`:
+ * section 9). The site comes only from the download page's hand-off (`smplwise-resident://open` with the extras `site` and `building`),
+ * after a yes on a native dialog that names its full host (HandOff: the first bind, another building link, another site), and is kept;
+ * moving to another site wipes everything of the old one first (SiteSwitch). The WebView shows nothing but `https://<site>/<prefix>/...`:
  * - a navigation elsewhere: another https page, mailto: or tel: goes to the phone's own apps on a tap; everything else is blocked;
- * - every request the page makes (scripts, images, fetch, frames, service workers) to anywhere but the gate gets an empty 403;
+ * - every request that passes the WebView's request hook (documents, scripts, images, fetch / XHR, frames, service-worker requests) to
+ *   anywhere but the gate gets an empty 403. A WebSocket, WebRTC and DNS prefetch / preconnect never pass that hook: for those the app
+ *   relies on the gate page's Content-Security-Policy (`connect-src 'self'`, `script-src 'self'`; security review 2026-12-16 L1);
  * - the page's bridge `window.ArxResidentApp` is a frozen object put in place before the page's own scripts, on the gate's origin
  *   only (BridgeProtocol); its calls come back through the WebView's prompt channel, tagged with a per-screen secret, and are
  *   answered by ResidentBridge - which keeps the device credential sealed in the phone and hands the page only the short session.
- * No cookie of another site, no file or content access, no geolocation, camera or microphone, no downloads, no popups.
+ * No cookie of another site, no file or content access, no geolocation, camera or microphone, no downloads, no popups, and no
+ * picture of the screen in the recent-apps list (security review 2026-12-16 L2).
  */
 class ResidentActivity : AppCompatActivity() {
     private val dev get() = BuildConfig.ALLOW_DEV_HTTP
@@ -91,11 +97,14 @@ class ResidentActivity : AppCompatActivity() {
     private var failedUrl: String? = null
     private var lastExternal = 0L
     private var lastRendererRestart = 0L
-    private var switchDialog: AlertDialog? = null
+    private var dialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // the recent-apps thumbnail never shows the pairing code, messages or payment demands (Android 13+ hides only the
+        // thumbnail; below that the only way is a secure window, which also blocks screenshots)
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false) else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         store = ResidentStore(this)
         setContentView(R.layout.activity_resident)
         root = findViewById(R.id.root)
@@ -113,7 +122,7 @@ class ResidentActivity : AppCompatActivity() {
             val w = webView
             if (w != null && panel.visibility != View.VISIBLE && w.canGoBack()) w.goBack() else finish()
         }
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        if (!webViewUsable()) {
             showPanel(R.string.error_other_title, getString(R.string.webview_outdated), retry = false)
             return
         }
@@ -123,60 +132,149 @@ class ResidentActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) arrive(intent, restoring = false)
+        if (webViewUsable()) arrive(intent, restoring = false)
     }
+
+    /**
+     * The bridge needs the document-start script, and the request rule needs the service-worker hook (without it a service worker's
+     * requests would go out unchecked - security review 2026-12-16 L1): a WebView without either is treated as outdated.
+     */
+    private fun webViewUsable(): Boolean =
+        WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
 
     // ---- the hand-off ------------------------------------------------------------------------------------------------
 
-    /** A hand-off binds the app to its site (asking first when that moves it off another site); a plain launch opens the kept one. */
+    /**
+     * A plain launch opens the kept site. A hand-off never binds, moves or changes the kept link silently: the person says yes on a
+     * native dialog that names the full host first, and nothing of a new site loads before that (HandOff; security review M1).
+     */
     private fun arrive(intent: Intent?, restoring: Boolean) {
         val handed = handOff(intent)
-        val bound = store.site(dev)
-        when {
-            handed == null && bound == null -> showPanel(R.string.need_link_title, getString(R.string.need_link), retry = false)
-            handed == null -> open(bound!!, store.link)
-            bound == null || handed.first == bound -> {
-                store.bind(handed.first, handed.second)
-                open(handed.first, handed.second ?: store.link, reload = !restoring)
-            }
-            else -> askToSwitch(bound, handed.first, handed.second)
+        dialog?.dismiss()
+        dialog = null
+        when (val step = HandOff.decide(store.site(dev), store.link, handed?.first, handed?.second)) {
+            HandOff.Step.NeedLink -> showNeedLink()
+            is HandOff.Step.Open -> open(step.site, step.link, reload = handed == null || !restoring)
+            is HandOff.Step.AskBind -> ask(
+                R.string.first_bind_title, getString(R.string.first_bind_message, step.host), R.string.first_bind_ok,
+                yes = {
+                    store.bind(step.site, step.link)
+                    open(step.site, step.link)
+                },
+                no = { if (store.site(dev) == null) showNeedLink() },
+            )
+            is HandOff.Step.AskLink -> ask(
+                R.string.relink_title, getString(R.string.relink_message, step.host), R.string.relink_ok,
+                yes = {
+                    store.bind(step.site, step.link)
+                    open(step.site, step.link)
+                },
+                no = { open(step.site, store.link, reload = false) },
+            )
+            is HandOff.Step.AskSwitch -> ask(
+                R.string.switch_site_title, getString(R.string.switch_site_message, step.host), R.string.switch_site,
+                yes = { switchSite(step.from, step.to, step.link) },
+                no = { open(step.from, store.link, reload = false) },
+            )
         }
     }
 
-    /** (site, building link) from the download page's intent, or null; the link is dropped when malformed. */
+    private fun showNeedLink() = showPanel(R.string.need_link_title, getString(R.string.need_link), retry = false)
+
+    /**
+     * (site, building link) from the download page's intent, or null; the link is dropped when malformed. A start from the recent-apps
+     * list re-delivers the last intent: that is a plain launch, not a new hand-off (no question again for a link already answered).
+     */
     private fun handOff(intent: Intent?): Pair<ResidentOrigin.Site, String?>? {
         if (intent?.action != Intent.ACTION_VIEW) return null
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
         val data = intent.data ?: return null
         if (data.scheme != "smplwise-resident" || data.host != "open") return null
         val s = ResidentOrigin.site(intent.getStringExtra(EXTRA_SITE), dev) ?: return null
         return s to intent.getStringExtra(EXTRA_BUILDING)?.takeIf { ResidentOrigin.linkOk(it) }
     }
 
-    private fun askToSwitch(from: ResidentOrigin.Site, to: ResidentOrigin.Site, link: String?) {
-        switchDialog?.dismiss()
-        switchDialog = AlertDialog.Builder(this)
-            .setTitle(R.string.switch_site_title)
-            .setMessage(getString(R.string.switch_site_message, Uri.parse(to.origin).host ?: to.origin))
-            .setNegativeButton(R.string.cancel) { _, _ -> open(from, store.link) }
-            .setOnCancelListener { open(from, store.link) }
-            .setPositiveButton(R.string.switch_site) { _, _ -> switchSite(from, to, link) }
-            .show()
+    /** One native question at a time; a dismissed dialog counts as "no". Taps through an overlay are ignored. */
+    private fun ask(title: Int, message: String, yesLabel: Int, yes: () -> Unit, no: () -> Unit) {
+        var answered = false
+        val d = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setNegativeButton(R.string.cancel) { _, _ ->
+                answered = true
+                no()
+            }
+            .setPositiveButton(yesLabel) { _, _ ->
+                answered = true
+                yes()
+            }
+            .setOnDismissListener { if (!answered && dialog === it) no() }
+            .create()
+        dialog = d
+        d.show()
+        d.getButton(DialogInterface.BUTTON_POSITIVE)?.filterTouchesWhenObscured = true
+        d.getButton(DialogInterface.BUTTON_NEGATIVE)?.filterTouchesWhenObscured = true
     }
 
-    /** Leaves the old site completely (credential, device key, its cookies and storage), then opens the new one afresh. */
+    /**
+     * Leaves the old site completely, then opens the new one afresh (SiteSwitch; security review 2026-12-16 M2): the old page closes
+     * first; the credential and device key go on the bridge thread (after its pending calls); then all web storage, all cookies, the
+     * HTTP cache and the app's temporary files; the new site opens only when the storage and cookie wipes have reported back.
+     */
     private fun switchSite(from: ResidentOrigin.Site, to: ResidentOrigin.Site, link: String?) {
         val old = bridge ?: newBridge(from)
-        bridgeThread.execute {
-            old.forget()
-            main.post {
-                WebStorage.getInstance().deleteOrigin(from.origin)
-                CookieManager.getInstance().removeAllCookies(null)
-                store.unbind()
-                store.bind(to, link)
-                tearDownWebView()
-                open(to, link ?: store.link)
-            }
-        }
+        progress.visibility = View.VISIBLE
+        SiteSwitch(
+            object : SiteSwitch.Steps {
+                override fun closePage() = tearDownWebView(wipe = true)
+
+                override fun forgetDevice(): Boolean = old.leave()
+
+                override fun wipeFiles(): Boolean = Updater.wipe(applicationContext)
+
+                override fun wipeWebStorage(done: (Boolean) -> Unit) {
+                    val storage = WebStorage.getInstance()
+                    storage.deleteAllData()
+                    // getOrigins is answered after the deletion queued before it: an empty answer means nothing is left
+                    storage.getOrigins { origins -> done(origins == null || origins.isEmpty()) }
+                    main.postDelayed({ done(false) }, WIPE_WAIT_MS)
+                }
+
+                override fun wipeCookies(done: (Boolean) -> Unit) {
+                    val cookies = CookieManager.getInstance()
+                    cookies.removeAllCookies {
+                        cookies.flush()
+                        done(true)
+                    }
+                    main.postDelayed({ done(false) }, WIPE_WAIT_MS)
+                }
+
+                override fun rebind() {
+                    store.unbind()
+                    store.bind(to, link)
+                }
+
+                override fun openNew() {
+                    if (!isDestroyed) open(to, link)
+                }
+
+                override fun stayOnOld() {
+                    if (!isDestroyed) open(from, store.link)
+                }
+
+                override fun finished(problems: List<String>) {
+                    if (isDestroyed) return
+                    when {
+                        "device" in problems -> toast(R.string.switch_site_failed)
+                        problems.isNotEmpty() -> toast(R.string.switch_site_incomplete)
+                    }
+                }
+            },
+            worker = { bridgeThread.execute(it) },
+            main = { main.post(it) },
+        ).run()
     }
 
     // ---- the page ----------------------------------------------------------------------------------------------------
@@ -243,14 +341,11 @@ class ResidentActivity : AppCompatActivity() {
         nonce = BridgeProtocol.newNonce(SecureRandom())
         WebViewCompat.addDocumentStartJavaScript(w, BridgeProtocol.script(nonce, target.prefix), setOf(target.origin))
         bridge = newBridge(target)
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) &&
-            WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
-        ) {
-            ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() {
-                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
-                    if (ResidentOrigin.requestAllowed(target, request.url.toString())) null else blocked()
-            })
-        }
+        // service workers' requests pass the same rule (webViewUsable() made sure the hook exists)
+        ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(object : ServiceWorkerClientCompat() {
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
+                if (ResidentOrigin.requestAllowed(target, request.url.toString())) null else blocked()
+        })
         w.webViewClient = Client(target)
         w.webChromeClient = Chrome(target)
         w.setDownloadListener { _, _, _, _, _ -> } // no downloads into the phone from the page
@@ -258,10 +353,16 @@ class ResidentActivity : AppCompatActivity() {
         webView = w
     }
 
-    private fun tearDownWebView() {
+    /** Removes the page; with [wipe] its HTTP cache (shared by the app), history and form data go first. */
+    private fun tearDownWebView(wipe: Boolean = false) {
         webView?.let { w ->
             (w.parent as? ViewGroup)?.removeView(w)
             w.stopLoading()
+            if (wipe) {
+                w.clearCache(true)
+                w.clearHistory()
+                w.clearFormData()
+            }
             w.destroy()
         }
         webView = null
@@ -413,7 +514,7 @@ class ResidentActivity : AppCompatActivity() {
                     when (outcome) {
                         is Updater.Outcome.Refused -> toast(R.string.update_refused)
                         Updater.Outcome.Failed -> toast(R.string.update_failed)
-                        Updater.Outcome.NoOffer, Updater.Outcome.Handed -> Unit
+                        Updater.Outcome.NoOffer, Updater.Outcome.Handed, Updater.Outcome.Busy -> Unit
                     }
                 }
             }
@@ -480,7 +581,10 @@ class ResidentActivity : AppCompatActivity() {
     private fun toast(res: Int) = Toast.makeText(this, res, Toast.LENGTH_LONG).show()
 
     override fun onDestroy() {
-        switchDialog?.dismiss()
+        dialog?.let {
+            dialog = null // a dismissal by the screen going away is not an answer
+            it.dismiss()
+        }
         tearDownWebView()
         bridgeThread.shutdown()
         updateThread.shutdown()
@@ -490,6 +594,9 @@ class ResidentActivity : AppCompatActivity() {
     private companion object {
         const val EXTRA_SITE = "site"
         const val EXTRA_BUILDING = "building"
+
+        /** How long a wipe step may take before it counts as failed (and the move goes on, reported). */
+        const val WIPE_WAIT_MS = 5_000L
 
         fun blocked() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
     }

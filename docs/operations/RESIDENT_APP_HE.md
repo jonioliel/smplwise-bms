@@ -39,22 +39,35 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 $env:RESIDENT_KEYSTORE_FILE = "D:\keys\resident-release.p12"
 $env:RESIDENT_KEY_ALIAS = "resident"
-$env:RESIDENT_KEYSTORE_PASSWORD = Read-Host "סיסמת המפתח"
+$p = Read-Host "סיסמת המפתח" -AsSecureString
+$env:RESIDENT_KEYSTORE_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($p))
 .\gradlew.bat --no-daemon testResidentDebugUnitTest assembleResidentRelease -PresidentVersionCode=2 -PresidentVersionName=1.0.1
+Remove-Item Env:RESIDENT_*; Remove-Variable p
 ```
 
+- הסיסמה מוקלדת בלי להופיע על המסך. השורה שאחרי הבנייה מוחקת את משתני המפתח. אחרי שמעתיקים את טביעת האצבע שהבנייה הדפיסה
+  (סעיף 4), סוגרים את החלון.
+
 - **בלי המפתח הבנייה נעצרת** בשלב `checkResidentReleaseKey`, עם הודעה מה חסר. הבנייה גם מסרבת למפתח הבדיקות של ה-SDK
-  ולמפתח של אפליקציית המפעיל.
+  (לפי טביעת האצבע שלו, גם אם שינו לו את השם) ולמפתח של אפליקציית המפעיל.
+- אחרי השחרור הראשון רושמים את טביעת האצבע גם ב-`gradle.properties`, בשורה `residentCertSha256=` (סעיף 4). מאותו רגע הבנייה
+  מקבלת רק את המפתח הזה.
 - הבנייה מדפיסה את השורה `Residents' app release certificate SHA-256: ...` - זו טביעת האצבע של המפתח (סעיף 4).
 - בכל גרסה חדשה מעלים את `residentVersionCode` במספר אחד לפחות: האפליקציה מתקינה רק גרסה עם מספר גבוה יותר.
 - הקובץ החתום: `app\build\outputs\apk\resident\release\app-resident-release.apk`.
-- בדיקה: `& "$env:ANDROID_HOME\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs <הקובץ>`.
+- בדיקה: `& "$env:ANDROID_HOME\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs <הקובץ>`. טביעת האצבע
+  שמודפסת חייבת להיות זו שבסעיף 4 (כך נתפסת גם חתימה שהוחלפה מחוץ לבנייה, למשל דרך "Generate signed APK" של Android Studio).
+- בדיקת ההרשאות של הקובץ הבנוי: `& "$env:ANDROID_HOME\build-tools\35.0.0\aapt.exe" dump permissions <הקובץ>`. מותר רק:
+  `INTERNET`, `ACCESS_NETWORK_STATE`, `REQUEST_INSTALL_PACKAGES` וההרשאה הפנימית של האפליקציה עצמה
+  (`com.smplwise.resident.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`). אסור: טביעת אצבע או ביומטריה (`USE_BIOMETRIC`,
+  `USE_FINGERPRINT`), מיקרופון, מצלמה, מיקום, אנשי קשר.
 
 ## 4. טביעת האצבע של המפתח
 
 **עדיין אין מפתח שחרור, ולכן אין טביעת אצבע.** בשחרור הראשון:
 
-1. רושמים כאן את טביעת האצבע (SHA-256 של התעודה, 64 תווים) שהבנייה הדפיסה, כדי שמנהל אתר יוכל להשוות.
+1. רושמים כאן את טביעת האצבע (SHA-256 של התעודה, 64 תווים) שהבנייה הדפיסה, כדי שמנהל אתר יוכל להשוות, וגם ב-`gradle.properties`
+   בשורה `residentCertSha256=` (ערך ציבורי; מאותו רגע הבנייה מסרבת לכל מפתח אחר).
 2. מכניסים את אותה טביעת אצבע לקוד השרת: `RESIDENT_CERT_SHA256` בקובץ
    `smplwise_vms/backend/smplwise/services/tenants/app_release.py`. **בלי טביעת האצבע הזו השרת לא מציע שום קובץ להורדה**
    (החלטה של 15.12): דף ההורדה ובדיקת העדכון באפליקציה יראו שאין גרסה.

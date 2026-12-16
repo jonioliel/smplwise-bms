@@ -59,8 +59,30 @@ object UpdateCheck {
     }
 }
 
-/** RED STUB (test-first): no guard before security review 2026-12-16 L4 - replaced by the implementation. */
-class UpdateLatch(private val clock: () -> Long, private val pauseMs: Long = 60_000L) {
-    fun tryStart(): Boolean = true
-    fun finish() = Unit
+/**
+ * One self-update at a time in the process, and a pause after each run (security review 2026-12-16 L4): a page calling
+ * `installUpdate()` in a loop cannot start overlapping downloads of up to [UpdateCheck.MAX_BYTES] or burn the resident's mobile data.
+ */
+class UpdateLatch(private val clock: () -> Long, private val pauseMs: Long = PAUSE_MS) {
+    private var running = false
+    private var quietUntil = Long.MIN_VALUE
+
+    /** True when a run may start now (and it is then marked as running). */
+    @Synchronized
+    fun tryStart(): Boolean {
+        if (running || clock() < quietUntil) return false
+        running = true
+        return true
+    }
+
+    /** The run ended, however it ended: the next one may start after the pause. */
+    @Synchronized
+    fun finish() {
+        running = false
+        quietUntil = clock() + pauseMs
+    }
+
+    companion object {
+        const val PAUSE_MS = 60_000L
+    }
 }

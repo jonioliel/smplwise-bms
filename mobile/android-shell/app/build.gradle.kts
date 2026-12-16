@@ -1,3 +1,4 @@
+import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.cert.X509Certificate
@@ -75,6 +76,31 @@ val residentKeyPassword: String? = System.getenv("RESIDENT_KEY_PASSWORD")?.takeI
 val canSignResident = residentStoreFile != null && residentStorePassword != null && residentKeyAlias != null
 // The operator app's release certificate (scripts/stage_apk.py EXPECTED_CERT_SHA256): never accepted as the residents' key.
 val operatorCertSha256 = "9ae58b0073900d20d3f745ce31c34f531b258aff23aea7b743e8b03f95949925"
+// The pin (security review 2026-12-16 L6): once the owner's key exists, its PUBLIC certificate SHA-256 goes into gradle.properties
+// (residentCertSha256) or RESIDENT_CERT_SHA256; a release build then accepts that certificate and no other. Empty until then.
+val residentCertSha256: String = ((findProperty("residentCertSha256") as String?)?.takeIf { it.isNotBlank() }
+    ?: System.getenv("RESIDENT_CERT_SHA256") ?: "").trim().lowercase().replace(":", "")
+require(residentCertSha256.isEmpty() || Regex("^[0-9a-f]{64}$").matches(residentCertSha256)) {
+    "residentCertSha256 / RESIDENT_CERT_SHA256 must be empty or a certificate SHA-256 (64 hex characters)"
+}
+
+fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+// The SDK debug certificate(s) of this machine (its debug keystore, with the SDK's well-known password): never accepted as the
+// residents' key, whatever alias or name a copy of it carries (security review 2026-12-16 L6). Read at build time - it differs per
+// machine, so it is never written into the repository. Empty when this machine has no debug keystore.
+fun sdkDebugCertSha256s(): Set<String> {
+    val home = System.getenv("ANDROID_USER_HOME")?.takeIf { it.isNotBlank() }?.let { File(it) }
+        ?: File(System.getProperty("user.home"), ".android")
+    val keystore = File(home, "debug.keystore")
+    if (!keystore.isFile) return emptySet()
+    return try {
+        val store = KeyStore.getInstance(keystore, "android".toCharArray())
+        store.aliases().toList().mapNotNull { store.getCertificate(it)?.encoded }.map { sha256Hex(it) }.toSet()
+    } catch (e: Exception) {
+        emptySet()
+    }
+}
 
 android {
     namespace = "com.smplwise.arx.app"
@@ -171,15 +197,18 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.webkit:webkit:1.14.0")
-    implementation("androidx.core:core-splashscreen:1.0.1")
-    implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.google.android.material:material:1.12.0")
+    // The operator app only: its start-up splash and its app lock. The biometric library adds USE_BIOMETRIC / USE_FINGERPRINT to the
+    // merged manifest, which the residents' app must not ask for (security review 2026-12-16 L5).
+    "operatorImplementation"("androidx.core:core-splashscreen:1.0.1")
+    "operatorImplementation"("androidx.biometric:biometric:1.1.0")
     testImplementation("junit:junit:4.13.2")
 }
 
 // A release build of the residents' app needs the owner's key: without RESIDENT_KEYSTORE_FILE / _PASSWORD / RESIDENT_KEY_ALIAS the
 // build stops here (nothing unsigned or debug-signed is produced under the release name). With them, the certificate must not be
-// the SDK debug key or the operator app's key; its SHA-256 is printed for the operations guide and the server's pin.
+// the SDK debug key (compared by fingerprint) or the operator app's key, and once residentCertSha256 is set it must be exactly that
+// certificate; its SHA-256 is printed for the operations guide and the server's pin.
 val checkResidentReleaseKey = tasks.register("checkResidentReleaseKey") {
     group = "verification"
     description = "Stops a release build of the residents' app without the owner's key (RESIDENT_KEYSTORE_* environment variables)."
@@ -195,12 +224,18 @@ val checkResidentReleaseKey = tasks.register("checkResidentReleaseKey") {
         file(residentStoreFile!!).inputStream().use { store.load(it, residentStorePassword!!.toCharArray()) }
         val cert = store.getCertificate(residentKeyAlias) as? X509Certificate
             ?: throw GradleException("RESIDENT_KEY_ALIAS names no certificate in RESIDENT_KEYSTORE_FILE")
-        if (residentKeyAlias == "androiddebugkey" || cert.subjectX500Principal.name.contains("CN=Android Debug")) {
-            throw GradleException("The residents' app is never released with the SDK debug key")
+        val fingerprint = sha256Hex(cert.encoded)
+        if (fingerprint in sdkDebugCertSha256s()) {
+            throw GradleException("The residents' app is never released with the SDK debug key (its certificate fingerprint is this machine's debug certificate)")
         }
-        val fingerprint = MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
+        if (cert.subjectX500Principal.name.contains("CN=Android Debug")) {
+            throw GradleException("The residents' app is never released with an SDK debug key (CN=Android Debug)")
+        }
         if (fingerprint == operatorCertSha256) {
             throw GradleException("This is the operator app's key; the residents' app has its own key (decision Q20)")
+        }
+        if (residentCertSha256.isNotEmpty() && fingerprint != residentCertSha256) {
+            throw GradleException("This is not the residents' key pinned in residentCertSha256 / RESIDENT_CERT_SHA256 (got $fingerprint)")
         }
         logger.lifecycle("Residents' app release certificate SHA-256: $fingerprint")
     }

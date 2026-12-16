@@ -7,6 +7,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.content.pm.PackageInfoCompat
 import java.io.File
 import java.io.IOException
@@ -21,8 +22,10 @@ import java.security.MessageDigest
  *    offered size (one byte more stops the download), hashed while it is written to the app's private cache;
  * 3. UpdateCheck: size and SHA-256 equal to the offer, the package's own application id, a HIGHER version code (the offered one), and
  *    exactly the running app's signing certificate - read by the platform from the package's verified signature;
- * 4. only then a PackageInstaller session of this package; the system installer asks the resident and enforces the same signer again.
- * Any refusal leaves the installed app as it is and removes the file.
+ * 4. only then a PackageInstaller session of this package, hashed again while it is copied in (the bytes checked are the bytes
+ *    installed; a mismatch abandons the session); the system installer asks the resident and enforces the same signer again.
+ * Any refusal leaves the installed app as it is and removes the file. One run at a time in the process, and a pause after each
+ * (UpdateLatch); each run has its own temporary file under `cache/updates` (security review 2026-12-16 L4).
  */
 class Updater(
     private val context: Context,
@@ -35,11 +38,20 @@ class Updater(
         object Handed : Outcome()
         object NoOffer : Outcome()
         object Failed : Outcome()
+        object Busy : Outcome()
         data class Refused(val reason: UpdateCheck.Refusal) : Outcome()
     }
 
     fun run(): Outcome {
-        val file = File(context.cacheDir, FILE_NAME)
+        if (!latch.tryStart()) return Outcome.Busy
+        val dir = File(context.cacheDir, DIR).apply { mkdirs() }
+        val file = try {
+            File.createTempFile("update-", ".apk", dir)
+        } catch (e: IOException) {
+            latch.finish()
+            return Outcome.Failed
+        }
+        dir.listFiles()?.forEach { if (it != file) it.delete() } // a download a stopped process left behind
         try {
             val s = session() ?: return Outcome.Failed
             val answer = http.get("app/update", s)
@@ -49,12 +61,12 @@ class Updater(
             val (size, sha) = download(url, offer.size, file) ?: return Outcome.Failed
             val verdict = UpdateCheck.check(site, offer, size, sha, archiveOf(file), installed())
             if (verdict is UpdateCheck.Verdict.Refuse) return Outcome.Refused(verdict.reason)
-            install(file)
-            return Outcome.Handed
+            return if (install(file, sha)) Outcome.Handed else Outcome.Refused(UpdateCheck.Refusal.HASH)
         } catch (e: Exception) {
             return Outcome.Failed
         } finally {
             file.delete()
+            latch.finish()
         }
     }
 
@@ -125,7 +137,8 @@ class Updater(
         return sigs.map { s -> sha.digest(s.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet()
     }
 
-    private fun install(file: File) {
+    /** Copies [file] into an installer session, hashing it again on the way; false (session abandoned) when it is not [sha]. */
+    private fun install(file: File, sha: String): Boolean {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
@@ -133,14 +146,28 @@ class Updater(
         val id = installer.createSession(params)
         try {
             installer.openSession(id).use { s ->
+                val digest = MessageDigest.getInstance("SHA-256")
                 s.openWrite("base.apk", 0, file.length()).use { out ->
-                    file.inputStream().use { it.copyTo(out) }
+                    file.inputStream().use { input ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            digest.update(buf, 0, n)
+                            out.write(buf, 0, n)
+                        }
+                    }
                     s.fsync(out)
+                }
+                if (digest.digest().joinToString("") { "%02x".format(it) } != sha) {
+                    s.abandon()
+                    return false
                 }
                 val intent = Intent(context, InstallReceiver::class.java).setPackage(context.packageName)
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                 s.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
             }
+            return true
         } catch (e: Exception) {
             try {
                 installer.abandonSession(id)
@@ -151,7 +178,14 @@ class Updater(
         }
     }
 
-    private companion object {
-        const val FILE_NAME = "resident-update.apk"
+    companion object {
+        private const val DIR = "updates"
+        private val latch = UpdateLatch({ SystemClock.elapsedRealtime() })
+
+        /** The app's temporary files (leftover downloads), removed when the app moves to another site (SiteSwitch). */
+        fun wipe(context: Context): Boolean {
+            val dir = File(context.cacheDir, DIR)
+            return !dir.exists() || dir.deleteRecursively()
+        }
     }
 }

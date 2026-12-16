@@ -7,9 +7,18 @@
     <string name="cancel">ביטול</string>
     <string name="need_link_title">חסר הקישור של הבניין</string>
     <string name="need_link">פתחו את הקישור שההנהלה שלחה בוואטסאפ, או סרקו את הקוד שבלובי, ובחרו \"פתיחת האפליקציה\".</string>
+    <!-- every hand-off is confirmed on a dialog that names the site's full host (security review 2026-12-16 M1) -->
+    <string name="first_bind_title">להתחבר לאתר הזה?</string>
+    <string name="first_bind_message">האפליקציה תתחבר לאתר %1$s ותציג רק אותו. המשיכו רק אם הקישור הגיע מהנהלת הבניין שלכם.</string>
+    <string name="first_bind_ok">התחברות</string>
+    <string name="relink_title">להחליף את קישור הבניין?</string>
+    <string name="relink_message">הקישור פותח את האתר %1$s עם קישור בניין שונה מהשמור. החליפו רק אם הקישור הגיע מהנהלת הבניין שלכם.</string>
+    <string name="relink_ok">החלפה</string>
     <string name="switch_site_title">לעבור לאתר אחר?</string>
-    <string name="switch_site_message">הקישור שייך לאתר %1$s. המעבר מנתק את הטלפון מהאתר הנוכחי, ואחריו מתחברים שוב עם מספר הטלפון וקוד בוואטסאפ.</string>
+    <string name="switch_site_message">הקישור שייך לאתר %1$s. המעבר מוחק מהטלפון את כל הנתונים של האתר הנוכחי, ואחריו מתחברים שוב עם מספר הטלפון וקוד בוואטסאפ. עברו רק אם הקישור הגיע מהנהלת הבניין שלכם.</string>
     <string name="switch_site">מעבר</string>
+    <string name="switch_site_failed">המעבר לא בוצע: לא הצלחנו למחוק מהטלפון את פרטי החיבור לאתר הנוכחי. נסו שוב.</string>
+    <string name="switch_site_incomplete">עברתם לאתר החדש, אבל חלק מהנתונים של האתר הקודם לא נמחקו מהטלפון.</string>
     <string name="webview_outdated">רכיב התצוגה של הטלפון (Android System WebView) ישן מדי לאפליקציה. עדכנו אותו מחנות Google Play ונסו שוב.</string>
     <string name="no_app_for_link">אין בטלפון אפליקציה שיכולה לפתוח את הקישור.</string>
     <string name="error_offline_title">אין חיבור לאינטרנט</string>

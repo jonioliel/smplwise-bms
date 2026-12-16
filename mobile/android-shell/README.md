@@ -375,9 +375,16 @@ docs/security/TENANTS_RESIDENT_GATE.md section 9). Change note: `docs/changes/TE
 
 - **One site.** The site comes only from the download page's hand-off
   (`intent://open#Intent;scheme=smplwise-resident;package=com.smplwise.resident;S.site=...;S.building=...;end`) and is
-  kept. A hand-off to another site asks first and then drops everything of the old one. The WebView shows only the gate's
-  path on that origin; every request of the page anywhere else gets an empty 403 (service workers included); another
-  https page, mailto: and tel: go to the phone's apps on a tap; nothing else opens (`ResidentOrigin`).
+  kept. Any web page or app can send such a link, so every hand-off that would bind the app, move it to another site or
+  change the kept building link first asks on a native dialog naming the full host; nothing of a new site loads before the
+  yes (`HandOff`). Moving to another site closes the old page, removes the credential and the device key, and wipes all web
+  storage, cookies, the HTTP cache and the app's temporary files before the new site opens (`SiteSwitch`). The WebView shows
+  only the gate's path on that origin; every request that passes the WebView's request hook (documents, scripts, images,
+  fetch, frames, service-worker requests) anywhere else gets an empty 403; another https page, mailto: and tel: go to the
+  phone's apps on a tap; nothing else opens (`ResidentOrigin`). WebSocket, WebRTC and DNS prefetch never pass that hook:
+  for those the app relies on the gate page's Content-Security-Policy (`connect-src 'self'`, `script-src 'self'`), which
+  `smplwise_vms/backend/tests/test_tenants_android_2690.py` pins. A WebView without the document-start script or the
+  service-worker hook gets the "update Android System WebView" panel instead of the page.
 - **The page's bridge.** No `addJavascriptInterface`: a document-start script, injected only into the gate's origin and
   only into the top frame of the gate's path, defines the frozen `window.ArxResidentApp` of
   `frontend/src/resident/bridge.ts`. Its synchronous calls come back through the WebView's prompt channel, tagged with a
@@ -390,11 +397,18 @@ docs/security/TENANTS_RESIDENT_GATE.md section 9). Change note: `docs/changes/TE
   `update()`; it reports its version once per run (`POST /api/app/seen`). `installUpdate()` downloads the package from the
   same gate only, and hands it to the system installer only when size, SHA-256, application id, version code (the offered
   one, higher than the installed one) and the signing certificate all match (`UpdateCheck`, `Updater`). The resident
-  confirms every install; there are no silent updates.
+  confirms every install; there are no silent updates. One update runs at a time, with a pause after each; every run
+  has its own temporary file, and the package is hashed again while it is copied into the installer session.
 - **Release key.** `assembleResidentRelease` stops at `checkResidentReleaseKey` without the RESIDENT_* variables, and
-  also refuses the SDK debug key and the operator app's key; it prints the certificate's SHA-256, which the server pins
+  also refuses the SDK debug key (by its certificate fingerprint, read from this machine's debug keystore, so a renamed copy
+  fails too) and the operator app's key; once `residentCertSha256` (gradle.properties) or `RESIDENT_CERT_SHA256` holds the
+  owner's public fingerprint, any other certificate is refused. It prints the certificate's SHA-256, which the server pins
   (`services/tenants/app_release.RESIDENT_CERT_SHA256`): without that pin the site offers no package at all. The key is
   created once by the owner and kept offline, never in the repository.
+- **Dependencies.** The splash-screen and biometric libraries are the operator app's only (`operatorImplementation`): the
+  residents' package asks for no biometric or fingerprint permission (check: `aapt dump permissions`).
+- **Screen privacy.** The recent-apps list shows no picture of the app (Android 13+ hides the thumbnail; below that the
+  window is secure, which also blocks screenshots).
 - **Experiment.** `tools/signing_block_hint.py` puts a site/building hint into the APK Signing Block of a copy of the
   package; the result is recorded in the change note. The app does not depend on it.
 

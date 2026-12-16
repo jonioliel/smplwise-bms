@@ -63,7 +63,9 @@ class ResidentBridge(
         val key = keys.publicKey() ?: return MiniJson.write(linkedMapOf("status" to 0, "code" to "device_key_unavailable"))
         val answer = http.post("pair/verify", GateProtocol.verifyBody(attempt, code, key, versionName), null)
         val body = MiniJson.parseObject(answer.body)
-        GateProtocol.pairedOf(answer.status, body)?.let { vault.save(CredentialVault.Held(it.deviceId, it.credential)) }
+        val paired = GateProtocol.pairedOf(answer.status, body)
+        // a pairing whose credential could not be stored is not reported as paired (security review 2026-12-16 L3)
+        if (paired != null && !keep(CredentialVault.Held(paired.deviceId, paired.credential))) return unsaved()
         return GateProtocol.verifyForPage(answer.status, body)
     }
 
@@ -87,7 +89,10 @@ class ResidentBridge(
         val body = MiniJson.parseObject(answer.body)
         val exchanged = GateProtocol.exchangedOf(answer.status, body)
         if (exchanged != null) {
-            vault.save(CredentialVault.Held(held.deviceId, exchanged.credential))
+            // The gate has rotated the credential. When the new value cannot be stored the page gets no session (status 0, its own
+            // code); the vault keeps the new value in memory, so the page's next call exchanges the newest value and stores it again
+            // - the old one on disk would read as reuse to the gate (security review 2026-12-16 L3).
+            if (!keep(CredentialVault.Held(held.deviceId, exchanged.credential))) return null to unsaved()
             return exchanged to GateProtocol.sessionForPage(exchanged)
         }
         if (GateProtocol.endsDevice(answer.status, body)) {
@@ -111,20 +116,28 @@ class ResidentBridge(
     }
 
     /** Sign-out on this phone: the credential, the device key and the offer go (the page signs out at the gate itself). */
-    @Synchronized
     fun forget(): String {
-        vault.forget()
-        keys.reset()
-        offers.page = ""
-        seenReported = false
+        leave()
         return ""
     }
 
-    /** RED STUB (test-first): the old forget, always "done" - replaced by the implementation. */
+    /**
+     * Leaves the site on this phone: the credential first; only when it is gone the device key and the offer as well. False when the
+     * credential could not be removed - then the key stays too, so the app can stay on its site as it was (SiteSwitch).
+     */
+    @Synchronized
     fun leave(): Boolean {
-        forget()
+        if (!vault.forget()) return false
+        keys.reset()
+        offers.page = ""
+        seenReported = false
         return true
     }
+
+    /** Stores a credential, with one more try when the write fails. */
+    private fun keep(value: CredentialVault.Held): Boolean = vault.save(value) || vault.save(value)
+
+    private fun unsaved(): String = MiniJson.write(linkedMapOf("status" to 0, "code" to "credential_unsaved"))
 
     fun update(): String = offers.page
 

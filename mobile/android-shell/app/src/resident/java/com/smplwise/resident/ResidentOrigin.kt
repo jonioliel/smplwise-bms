@@ -4,9 +4,12 @@ import com.smplwise.arx.app.ServerUrls
 
 /**
  * The single-origin rule of the residents' app (docs/security/TENANTS_RESIDENT_GATE.md T9 and section 9 "Building link hand-off").
- * The app is bound to one site: `https://<host>[:port]/<gate prefix>`, taken only from the download page's hand-off. It shows only that
- * origin and path, lets no request of the page leave for another place, calls only its own gate routes, and downloads its update only
- * from the same gate. The gate prefix follows services/tenants/gate_settings (one lower-case segment, 2-20 characters).
+ * The app is bound to one site: `https://<host>[:port]/<gate prefix>`, taken only from the download page's hand-off (after a yes on a
+ * dialog naming the host - HandOff). It shows only that origin and path, lets no request of the page that passes the WebView's request
+ * hook leave for another place, calls only its own gate routes, and downloads its update only from the same gate. A WebSocket, WebRTC
+ * and DNS prefetch / preconnect never pass that hook: for those the app relies on the gate page's Content-Security-Policy
+ * (`connect-src 'self'`, `script-src 'self'`; pinned by smplwise_vms/backend/tests/test_tenants_android_2690.py - security review
+ * 2026-12-16 L1). The gate prefix follows services/tenants/gate_settings (one lower-case segment, 2-20 characters).
  */
 object ResidentOrigin {
     enum class Decision { IN_APP, EXTERNAL, BLOCK }
@@ -27,8 +30,8 @@ object ResidentOrigin {
         /** `https://host/prefix/` - the gate's page */
         val base: String get() = "$origin/$prefix/"
 
-        /** RED STUB: the host as the old switch dialog showed it */
-        val host: String get() = origin.substringAfter("://").substringBefore(':')
+        /** The full host the dialogs name: `host[:port]` (a default port is never part of [origin]). */
+        val host: String get() = origin.substringAfter("://")
 
         /** The page address; a well-formed building link rides only in the fragment (never sent to a server, never logged). */
         fun pageUrl(link: String?): String = if (linkOk(link)) "$base#$link" else base
@@ -45,7 +48,7 @@ object ResidentOrigin {
 
         /** True when [url] is on this origin, at or below the gate's path, without a dot segment (encoded or not). */
         fun inScope(url: String?): Boolean {
-            if (url.isNullOrEmpty()) return false
+            if (url.isNullOrEmpty() || trailingDotHost(url)) return false
             val p = ServerUrls.parse(url) ?: return false
             if (p.origin != origin) return false
             if (ServerUrls.hasDotSegments(p.rawPath)) return false
@@ -55,7 +58,7 @@ object ResidentOrigin {
 
     /** The site of a hand-off, or null: https only (plain http only to 127.0.0.1 in a debug build), one gate-prefix segment. */
     fun site(raw: String?, allowDevHttp: Boolean = false): Site? {
-        if (raw.isNullOrEmpty() || raw != raw.trim()) return null
+        if (raw.isNullOrEmpty() || raw != raw.trim() || trailingDotHost(raw)) return null
         val p = ServerUrls.parse(raw) ?: return null
         if (p.rawQuery != null || p.rawFragment != null || raw.contains('#') || raw.contains('?')) return null
         val scheme = p.origin.substringBefore("://")
@@ -85,6 +88,17 @@ object ResidentOrigin {
     }
 
     fun linkOk(raw: String?): Boolean = raw != null && LINK.matches(raw)
+
+    /**
+     * `https://host./...`: ServerUrls.parse trims the dot, but a browser treats `host.` as another origin (and the bridge script is
+     * not put there) - so it is never the site and never in scope (security review 2026-12-16 I1).
+     */
+    private fun trailingDotHost(url: String): Boolean {
+        val authority = url.substringAfter("://", "").takeWhile { it != '/' && it != '?' && it != '#' }
+        val host = authority.substringAfterLast('@')
+        val name = if (host.startsWith("[")) host else host.substringBefore(':')
+        return name.endsWith('.')
+    }
 
     /**
      * Where a navigation goes. In the main frame: the gate's own pages stay in the app; another https page, mailto: and tel: go to the

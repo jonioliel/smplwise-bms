@@ -18,10 +18,13 @@ class ResidentStore(context: Context) : ResidentBridge.Offers {
     /** The building link last handed over, or null. */
     val link: String? get() = prefs.getString(KEY_LINK, null)?.takeIf { ResidentOrigin.linkOk(it) }
 
-    /** Binds the app to [site]; a well-formed [link] replaces the stored one (a hand-off without a link keeps it). */
+    /**
+     * Binds the app to [site] with exactly [link] (none when it is null or malformed). Called only after the person said yes on a
+     * dialog naming the host (HandOff: the first bind, another building link, another site) - never silently.
+     */
     fun bind(site: ResidentOrigin.Site, link: String?): Boolean {
         val e = prefs.edit().putString(KEY_SITE, site.origin + "/" + site.prefix)
-        if (ResidentOrigin.linkOk(link)) e.putString(KEY_LINK, link)
+        if (ResidentOrigin.linkOk(link)) e.putString(KEY_LINK, link) else e.remove(KEY_LINK)
         return e.commit()
     }
 

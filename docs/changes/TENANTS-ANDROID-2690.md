@@ -7,8 +7,9 @@
 | Branch | `pilot/TENANTS-ANDROID-2690`, from `pilot/TENANTS-LINK-2690` (`2357b9f7f`), with `pilot/TENANTS-GATE-2690` (`843427bf1`, the security review fixes) and `pilot/TENANTS-PAGE-2690` (`d9aa345f0`, then `0260d13ea`; the residents' page and its bridge contract) merged in; `pilot/TENANTS-LINK-2690` had no newer commit at the last fetch (2026-12-16 01:20) |
 | Design | `docs/changes/CR-TENANTS-2690.md` 10.2-10.5; `docs/security/TENANTS_RESIDENT_GATE.md` 5.1, 5.3, section 9, T7, T9, T16; owner decisions 15.12 (no data inside the APK; without the owner's key fingerprint the server offers no package) |
 | Migration | none |
-| Status | **Built on the PC: JVM tests 54 / 54 and 91 / 91, repository test 14 / 14, both debug packages built, the residents' release build refused without the key. The three-phone install check is NOT_RUN (the owner runs it).** |
-| Next step | 1. the lead registers the row and reviews; 2. merge after the LINK fixes (the "no fingerprint = no package" rule and the removal of the old gate-link replace route are LINK's; this row relies on neither); 3. the owner creates the residents' release key (`docs/operations/RESIDENT_APP_HE.md` section 2); 4. **the first release puts the owner's key fingerprint into `app_release.RESIDENT_CERT_SHA256`** and into the operations guide; 5. the owner runs the three-phone check below |
+| Security review | `private/review/REVIEW_TENANTS_ANDROID_SECURITY_2026-12-16.md` (approve with conditions; High 0, Medium 3, Low 7, Info 6). Round 2 below ("Security review fixes") closes M1, M2, L1-L5, L7, I1, I4, I5 and part of L6; M3 (a run on Android) is **BLOCKED** on the emulator's screen lock (see "Emulator run") |
+| Status | **Built on the PC (Gradle run 2 of 2): JVM tests 74 / 74 (residents) and 91 / 91 (operator), repository test 19 / 19, the residents' debug package built and its permissions checked (no biometric, fingerprint or microphone permission), the residents' release build refused for a renamed copy of the SDK debug key by its fingerprint. The emulator run booted and installed the app but was blocked by the AVD's screen lock: no runtime check ran on Android. The three-phone install check is NOT_RUN (the owner runs it).** |
+| Next step | 1. **the lead decides question 1 of the report** (a second emulator run on a reset AVD - M3); 2. the lead reviews round 2 and passes the merge notes (below) to the GATE / PAGE / CR rows; 3. merge after the LINK fixes (the "no fingerprint = no package" rule and the removal of the old gate-link replace route are LINK's; this row relies on neither); 4. the owner creates the residents' release key (`docs/operations/RESIDENT_APP_HE.md` section 2); 5. **the first release puts the owner's key fingerprint into `app_release.RESIDENT_CERT_SHA256`, into `gradle.properties` `residentCertSha256`** and into the operations guide; 6. the owner runs the three-phone check below |
 
 ## What changed
 
@@ -34,11 +35,14 @@
 
 - `ResidentActivity` - one screen, one WebView, one site.
   - The site comes only from the download page's hand-off (`smplwise-resident://open` with the extras `site` and `building`,
-    `frontend/src/resident/download-page.ts`) and is kept. A hand-off to another site asks first, then drops the credential, the device
-    key, the old site's storage and cookies. Opened without a site: a panel tells the resident to open the management's link again.
+    `frontend/src/resident/download-page.ts`) and is kept. **Every** hand-off that would bind the app, change the kept building link or
+    move it to another site first asks on a native dialog that names the full host (round 2, M1); moving wipes everything of the old
+    site before the new one opens (round 2, M2). Opened without a site: a panel tells the resident to open the management's link again.
   - Navigation (`ResidentOrigin`): only `https://<site>/<gate prefix>/...` in the app; another https page, mailto: and tel: to the
-    phone's apps on a tap (one per second); everything else blocked. Every request of the page and of service workers outside the gate
-    gets an empty 403 (data: and blob: of the origin allowed). A main document outside the gate (a POST form, history) is stopped.
+    phone's apps on a tap (one per second); everything else blocked. Every request that passes the WebView's request hook (documents,
+    scripts, images, fetch / XHR, frames, service-worker requests) outside the gate gets an empty 403 (data: and blob: of the origin
+    allowed). **WebSocket, WebRTC and DNS prefetch / preconnect never pass that hook**: for those the app relies on the gate page's
+    Content-Security-Policy (round 2, L1). A main document outside the gate (a POST form, history) is stopped.
   - WebView hardening as in the operator shell: no file or content access, mixed content never, Safe Browsing, no third-party cookies,
     no geolocation, camera, microphone, file chooser, downloads or popups, no page dialogs, certificate errors never passed, debugging
     only in debug builds, a renderer crash rebuilds the WebView at most once in 30 s.
@@ -65,8 +69,53 @@
   the installed one) and the signer certificate(s) all match. The resident confirms every install (no silent updates).
 - `GateHttp` - the app's own gate calls: only the four routes, no cookies, no redirects, timeouts, capped answers, nothing logged.
 - `MiniJson` - a strict JSON reader / writer (pure Kotlin, so every rule runs in JVM tests).
-- Manifest: `REQUEST_INSTALL_PACKAGES` only (plus the shared INTERNET / network state); one exported activity (launcher + the
-  hand-off scheme), the install receiver not exported. Own adaptive icon (a building, its own colour), own theme and strings (he / en).
+- Manifest: the source manifest asks for `REQUEST_INSTALL_PACKAGES` (plus the shared INTERNET / network state); one exported activity
+  (launcher + the hand-off scheme), the install receiver not exported. The **built** package (round 2, `aapt dump permissions`) asks
+  for exactly `REQUEST_INSTALL_PACKAGES`, `INTERNET`, `ACCESS_NETWORK_STATE` and the app's own
+  `com.smplwise.resident.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (androidx.core declares and uses it inside the app). Its merged
+  manifest has one more exported component, from AndroidX: `androidx.profileinstaller.ProfileInstallReceiver`, guarded by
+  `android.permission.DUMP` (only the shell and the system can send to it). Own adaptive icon (a building, its own colour), own theme
+  and strings (he / en).
+
+### Security review fixes (round 2, 2026-12-16)
+
+Each fix started with a failing test (numbers in "Tests"). Paths under `app/src/resident/java/com/smplwise/resident/`.
+
+| Finding | Fix | Test |
+|---|---|---|
+| **M1** the first hand-off bound the app to any https site silently; a hand-off replaced the kept building link silently | `HandOff.decide` (pure): the first bind, another building link for the kept site, and another site each ask on a native dialog that names the full host (`host[:port]`, `Site.host`); nothing of a new site loads before the yes; "no" or a dismissed dialog loads nothing new (first bind: the need-link panel). A plain launch, the same link or no link opens the kept site. A start from the recent-apps list (which re-delivers the last intent) counts as a plain launch. The dialog buttons ignore taps through an overlay (I4). `ResidentStore.bind` stores exactly what was confirmed | `HandOffTest` (6), `ResidentOriginTest.theHostTheDialogsNameIsTheFullHost`, repository test `test_the_screen_asks_before_binding_and_wipes_everything_when_moving` |
+| **M2** the move wiped too little, while the old page was still alive, and did not wait | `SiteSwitch` (pure order): close the old page first (its WebView's cache, history and form data cleared, then destroyed); on the bridge thread, after its pending calls, the credential and device key (one more try on failure), then the app's temporary files (`cache/updates`); on the main thread `WebStorage.deleteAllData()` (all web storage: local storage, IndexedDB, Cache Storage, service workers) followed by `getOrigins` as the completion signal, then `CookieManager.removeAllCookies(callback)` + `flush()`; only after both report back (or time out after 5 s, reported) is the app bound to the new site and the new page opened. When the credential cannot be removed the app stays on the old site (the old credential must never be presented to the new one) and says so; an incomplete wipe is reported. `ResidentBridge.leave()` removes the credential first and keeps the device key when that fails | `SiteSwitchTest` (6), `ResidentBridgeTest.leaving*` (2), repository test |
+| **L1** the "no request leaves" claim and its `wss` test line covered WebSocket, which the hook never sees; service workers unchecked on a WebView without the hook | Claim corrected in the code comments, this note and the README; the `wss` line removed from `ResidentOriginTest` with a comment on what the rule covers; the gate page's CSP is now a tested dependency (below); a WebView without `SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST` gets the "update Android System WebView" panel like one without the document-start script | repository test `test_the_gate_page_policy_keeps_every_connection_on_the_gate` |
+| **L2** no screenshot protection | `setRecentsScreenshotEnabled(false)` on Android 13+, `FLAG_SECURE` below (there it also blocks screenshots). The app lock stays an owner decision (question 3) | repository test |
+| **L3** a failed write of the rotated credential was ignored | One more try; when the credential still cannot be stored the page gets `{"status": 0, "code": "credential_unsaved"}` (never "paired" or a session); the vault keeps the newest value in memory, so the page's next call exchanges the newest value and stores it again | `ResidentBridgeTest` (3) |
+| **L4** one fixed temporary file, no "already running" guard, re-read between check and install | `UpdateLatch`: one update at a time per process and a 60 s pause after each run (a page cannot loop downloads); a unique temporary file per run under `cache/updates` (leftovers removed); the package is hashed again while it is copied into the installer session, a mismatch abandons the session | `UpdateCheckTest.oneUpdateRunsAtATimeAndAPageCannotLoopDownloads` |
+| **L5** operator libraries in the residents' package | `androidx.biometric` and `core-splashscreen` are `operatorImplementation`; verified on the built package (above and in "Tests") | repository test `test_operator_only_libraries_stay_out_of_the_residents_package`, `aapt dump permissions` |
+| **L6** the debug key refused by name only | Refused by its certificate fingerprint, read at build time from this machine's debug keystore (it differs per machine), plus any `CN=Android Debug` certificate; the positive pin `residentCertSha256` (gradle.properties) / `RESIDENT_CERT_SHA256`, empty until the owner's key exists, then the only certificate accepted. Run in Gradle run 2 with a renamed copy of the SDK debug key: refused by fingerprint | repository test `test_the_sdk_debug_key_is_refused_by_its_fingerprint_not_its_name`, Gradle run 2 |
+| **L7** the guide showed the key password | `Read-Host -AsSecureString`, converted in memory; `Remove-Item Env:RESIDENT_*` right after the build, and the window closed once the fingerprint is copied | repository test `test_the_operations_guide_never_shows_the_key_password` |
+| **I1** `https://host./` counted as in scope | A host with a trailing dot is never the site and never in scope | `ResidentOriginTest.aHostWithATrailingDotIsAnotherOrigin` |
+| **I5** the shrinker comment described only the operator bridge | Comment updated (`app/proguard-rules.pro`) | - |
+
+**What the app relies on from the gate (L1).** WebSocket, WebRTC and DNS prefetch / preconnect never reach `shouldInterceptRequest`, so
+the app cannot stop them. On the real gate they are held by the Content-Security-Policy that every gate answer carries
+(`services/tickets/public_http.CSP`, applied by `public_http.final_headers` in `gate_app.GateFamily._send`): `default-src 'none'`,
+`connect-src 'self'` (fetch, XHR, EventSource and WebSocket only to the gate's own origin), `script-src 'self'` (no inline script, no
+eval - no injected script to open a socket or a peer connection), no `frame-src` / `child-src` / `worker-src` (they fall back to
+`'none'` / `'self'`), `form-action 'none'`, `base-uri 'none'`. The repository test now fails if any of this loosens or a wildcard,
+`ws:`, `wss:`, `https:` or `data:` source appears. Nothing is missing for this row; the residual (WebRTC is not governed by CSP at
+all) rests on `script-src 'self'`. See "Merge notes".
+
+**Not fixed in round 2 (recorded):**
+
+- M1 option 2 (a permanent native strip with the host above the pairing page): not built; the host is named on every hand-off dialog.
+- M3: the emulator run was blocked (below); the three-phone check stays with the owner.
+- L6.2 (the task inspects the keystore, not the produced package; Android Studio's injected signing would bypass it): not built - it
+  could not be exercised before the owner's key exists. Instead the guide's release steps compare `apksigner verify --print-certs` with
+  the pinned fingerprint, and the server pin refuses any other certificate. L6.4: the operator-key refusal was not run (that key is
+  never touched); the debug-key refusal ran with a renamed copy.
+- I3 `setUnlockedDeviceRequired(true)` on both keys: not done - some Android 9 builds refuse such keys after a screen lock change;
+  to be tried on the three phones first.
+- I6 sign-out at the old gate before a move: not done (the app calls no sign-out route); the old device is unusable once its
+  credential and key are gone and stays listed until the gate's idle limit.
 
 ### The experiment and the documents
 
@@ -106,18 +155,25 @@ stays in `tools/` as the record of the experiment.
 
 1. **The bridge goes through the prompt channel, not `addJavascriptInterface`.** The page's contract is synchronous; a JavaScript
    interface would expose a Java object to every frame of the page, while the injected script is limited to the gate's origin, the top
-   frame and the gate's path, and the token is checked on every call. If WebView lacks the document-start feature (very old WebView),
-   the app shows "update Android System WebView" instead of a page without its bridge.
-2. **No app lock in phase 1A.** CR 10.2 lists the app lock among the shell's reusable parts; the operator's lock is tied to its server
-   list and settings screen, and the residents' app has neither. The gate's session is short and the credential never reaches the page.
-   Question 2 in the report proposes an opt-in lock later.
+   frame and the gate's path, and the token is checked on every call. If WebView lacks the document-start feature or the service-worker
+   request hook (very old WebView), the app shows "update Android System WebView" instead of a page without its bridge or its rule.
+2. **No app lock in phase 1A, but no screen picture in recent apps.** CR 10.2 lists the app lock among the shell's reusable parts; the
+   operator's lock is tied to its server list and settings screen, and the residents' app has neither. The recent-apps thumbnail is
+   hidden (round 2, L2). **Contradiction recorded:** `docs/security/TENANTS_RESIDENT_GATE.md` T6 still says the site can require the
+   app lock - the owner decides (question 3 of the report) before phase 1B (doors): an opt-in lock in 1A, or T6 amended.
 3. **Every update is confirmed by the resident.** The sideload check suggested silent updates where Android allows them; CR 10.4 asks
    for the checks, not for silence, and a confirmed install is the safer first step. No `UPDATE_PACKAGES_WITHOUT_USER_ACTION`.
 4. **The update offer shown by the page is the one fetched after the previous exchange** (kept in the app's preferences), because the
    page reads `update()` once when it starts.
 5. **The experiment is not adopted** (see above): the app works without it, from the hand-off.
+6. **Every hand-off is confirmed** (round 2, M1): the strongest of the review's options. The dialog names the host only (not the gate
+   prefix): the host is what a forged link must change.
+7. **Moving wipes everything** (round 2, M2): the app holds one site, so `deleteAllData` (not one origin) and all cookies; when the
+   credential cannot be removed the move does not happen.
 
 ## Tests
+
+### Round 1 (the app)
 
 Red first (the tests were written before the code, against stubs that return wrong values):
 
@@ -141,13 +197,69 @@ Before Gradle, a compile check of the shared and the residents' Android classes 
 Gradle cache passed (77 classes, no error). Built packages are not committed (`.gitignore`); the experiment's copies stayed outside the
 repository.
 
+### Round 2 (security review fixes)
+
+Red first: the new tests ran against stubs that kept the old behaviour (`HandOff` binding silently, `SiteSwitch` in the old order,
+`UpdateLatch` always letting through, `Site.host` without the port, `leave()` always "done"), frozen as a copy before the fixes.
+
+| Suite | Red run | Green run |
+|---|---|---|
+| JVM unit tests of the residents' app (9 classes; 20 new tests) | 74 tests: **15 failed**, 59 passed (the 5 new tests that passed guard behaviour that must stay: a plain launch, the same link, no link, one failed write retried, a working leave) | **74 / 74 passed** (direct JVM run, and again in Gradle) |
+| Repository test (5 new checks) | 19 tests: **4 failed**, 15 passed (the CSP check passed from the start: it pins the gate's existing policy as a dependency) | **19 / 19 passed** |
+
+The Android compile check (shared + residents' classes against `android.jar` and the AndroidX jars) passed: 92 classes, no error. The
+two new build-script functions, copied into a scratch Kotlin file, found this machine's one debug certificate and refused both the SDK
+debug keystore and a renamed copy of it (alias `resident`) by fingerprint.
+
+Gradle run 2 of 2 (the row's limit; heavy-job queue, offline): the same five tasks, with `RESIDENT_KEYSTORE_*` pointing at a renamed
+copy of the SDK debug key (alias `resident`, outside the repository) and no owner key anywhere:
+
+| Task | Result |
+|---|---|
+| `testOperatorDebugUnitTest` | **91 / 91 passed** |
+| `testResidentDebugUnitTest` | **74 / 74 passed** |
+| `assembleOperatorDebug` | up to date (its inputs did not change) |
+| `assembleResidentDebug` | built (`app-resident-debug.apk`, 6,021,329 bytes) |
+| `assembleResidentRelease` | **stopped at `checkResidentReleaseKey`: "never released with the SDK debug key (its certificate fingerprint is this machine's debug certificate)"** - the renamed copy is refused by fingerprint, as intended |
+
+`aapt dump permissions` (build-tools 35.0.0) on the built packages:
+
+| Package | Permissions |
+|---|---|
+| `app-resident-debug.apk` | `REQUEST_INSTALL_PACKAGES`, `INTERNET`, `ACCESS_NETWORK_STATE`; declares and uses its own `com.smplwise.resident.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. **No** `USE_BIOMETRIC`, `USE_FINGERPRINT`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` |
+| `app-operator-debug.apk` (comparison) | `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `USE_BIOMETRIC`, `INTERNET`, `ACCESS_NETWORK_STATE`, `USE_FINGERPRINT`, its own `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` |
+
+The merged manifest of `residentDebug` lists two exported components: `ResidentActivity` and AndroidX's
+`ProfileInstallReceiver` (permission `android.permission.DUMP`).
+
+### Emulator run (review item M3; one run through the heavy-job queue)
+
+The SDK on this PC already has the emulator, the image `system-images;android-33;default;x86_64` and the AVD `arx_shell_smoke` (since
+2026-09-29); nothing was downloaded or installed. The run used a fake gate on 127.0.0.1 (pairing that verifies the device key's ES256
+signatures, a page that probes the bridge, fetch / image / frame / form / redirect / beacon / WebSocket / service-worker requests to
+"another place", and a second page that checks what the move left), reached through `adb reverse`; only the emulator started by the
+run was addressed.
+
+| Step | Result |
+|---|---|
+| Boot (cold, no snapshot saved), Android 13 (API 33), WebView 101.0.4951.61 | passed (about 2 minutes) |
+| Install of `app-resident-debug.apk` from Gradle run 2 | `Success` |
+| The first hand-off (`smplwise-resident://open`) | **BLOCKED**: "unable to resolve Intent" - the emulator's user stayed `RUNNING_LOCKED`: the AVD has a screen-lock PIN from the operator app's lock test (2026-10), and the PIN is not recorded. A locked user resolves no ordinary activity (the launcher entry and the system browser did not resolve either) |
+| Bridge, key generation, containment, the link question, the wipe on moving | **NOT_RUN** (all depend on the first hand-off): no request reached the fake gate, the app's data directory did not exist yet (`run-as`: no such directory - the user's encrypted storage stayed locked), no crash; the emulator and the fake gate were stopped at the end (00:29 UTC) |
+
+The run was not repeated (the instruction allowed one). The fake gate and the driver stay outside the repository; question 1 of the
+report proposes a second run on the same AVD reset with `-wipe-data` (or a fresh AVD from the installed image), about 10 minutes.
+
 ## NOT_RUN
 
 - **The three-phone install check** (below) - the owner runs it; it stays NOT_RUN until then.
-- A release build signed with the owner's key - the key does not exist yet; only the refusal without a key was run.
+- A release build signed with the owner's key - the key does not exist yet; the refusals without a key (round 1) and for a renamed
+  copy of the SDK debug key (round 2) were run; the operator-key refusal was not (that key is never touched).
 - A build of both flavors on the test server (runner) - this row built on the PC only, as instructed.
-- Any run on a phone or an emulator (no phone connection in this row): pairing, the exchange, the WebView rules, the update install,
-  StrongBox / trusted-environment key generation are covered by JVM tests of the pure logic only.
+- **Any runtime check on Android** (review M3): the emulator run booted and installed the app but was blocked by the AVD's screen
+  lock (above). Pairing, the exchange, the WebView rules (including whether redirect hops and service-worker requests reach the hook,
+  and what `deleteAllData` removes on a real WebView), the update install, StrongBox / trusted-environment key generation are covered
+  by JVM tests of the pure logic only. Other API levels (26, 28, 34-36) were not tried.
 - The experiment on a phone (only `apksigner` verification of the hinted package was run).
 
 ## Owner actions
@@ -155,10 +267,12 @@ repository.
 1. Create the residents' release key once and keep two offline copies (`docs/operations/RESIDENT_APP_HE.md` section 2). Never in the
    repository; the operator app's key is never used for it.
 2. **At the first release, insert the owner's key fingerprint** (the SHA-256 the build prints) into
-   `smplwise_vms/backend/smplwise/services/tenants/app_release.py` `RESIDENT_CERT_SHA256` and into the guide's fingerprint table.
-   Without it the server offers no package at all (decision 15.12).
+   `smplwise_vms/backend/smplwise/services/tenants/app_release.py` `RESIDENT_CERT_SHA256`, into `mobile/android-shell/gradle.properties`
+   `residentCertSha256` (from then on the build accepts no other key) and into the guide's fingerprint table. Without it the server
+   offers no package at all (decision 15.12).
 3. Google developer verification for `com.smplwise.resident` before the 2027 enforcement (private sideload check of 15.12).
 4. The three-phone check below.
+5. Decide the app lock (question 3 of the report; `TENANTS_RESIDENT_GATE.md` T6) before phase 1B.
 
 ## בדיקה ידנית: התקנה על שלושה טלפונים (הבעלים)
 
@@ -175,14 +289,26 @@ repository.
 3. פותחים את הקובץ. הטלפון מבקש לאשר "התקנת אפליקציות לא מוכרות" לכרום - מאשרים, וחוזרים.
 4. מתקינים. אם מופיעה הודעה של Play Protect ("מומלץ לסרוק את האפליקציה" או "שליחה לבדיקה") - רושמים מה הופיע, ובוחרים
    "התקנה בכל זאת" או "סריקה" (מה שמוצע).
-5. חוזרים לדף ההורדה ולוחצים "פתיחת האפליקציה". **מצופה:** האפליקציה נפתחת על דף הדיירים של הבניין, בלי שורת כתובת.
+5. חוזרים לדף ההורדה ולוחצים "פתיחת האפליקציה". **מצופה:** חלון שאלה "להתחבר לאתר הזה?" עם השם המלא של האתר (למשל
+   `site.example.com`). בודקים שזה האתר של הבניין ולוחצים "התחברות". **מצופה:** האפליקציה נפתחת על דף הדיירים של הבניין, בלי
+   שורת כתובת. (אם לוחצים "ביטול" - שום דף לא נפתח, ומופיע המסך שמבקש לפתוח את הקישור של הבניין.)
 6. מכניסים את מספר הטלפון, מקבלים קוד בוואטסאפ ומקלידים אותו. **מצופה:** נכנסים לדף הבית של הדייר.
 7. סוגרים את האפליקציה לגמרי ופותחים מהסמל. **מצופה:** נכנסים ישר, בלי קוד חדש.
 8. בטלפון שבו מותקנת גם אפליקציית המפעיל: **מצופה** ששתי האפליקציות מופיעות זו לצד זו, עם סמלים ושמות שונים, ושכל אחת
    נפתחת על שלה.
 9. בתוך האפליקציה לוחצים על קישור חיצוני אם יש (למשל טלפון של ההנהלה). **מצופה:** נפתח החייגן או הדפדפן, לא בתוך האפליקציה.
 10. מוחקים את האפליקציה ומתקינים שוב מאותו קישור, אבל הפעם פותחים מהסמל במקום מ"פתיחת האפליקציה". **מצופה:** מסך שמבקש
-    לפתוח שוב את הקישור של הבניין. פותחים את הקישור מוואטסאפ ולוחצים "פתיחת האפליקציה" - האפליקציה נפתחת על הבניין.
+    לפתוח שוב את הקישור של הבניין. פותחים את הקישור מוואטסאפ ולוחצים "פתיחת האפליקציה" - שוב חלון "להתחבר לאתר הזה?" עם שם
+    האתר; אחרי "התחברות" האפליקציה נפתחת על הבניין.
+10א. פותחים את רשימת האפליקציות האחרונות (הכפתור הריבועי או החלקה מלמטה). **מצופה:** בכרטיס של האפליקציה לא רואים את תוכן
+    המסך (כרטיס ריק או בצבע אחיד).
+
+**בדיקת מעבר לאתר אחר (בטלפון אחד מספיק; צריך אתר בדיקה שני עם קישור בניין):**
+
+10ב. פותחים בטלפון את הקישור של הבניין באתר השני ולוחצים "פתיחת האפליקציה". **מצופה:** חלון "לעבור לאתר אחר?" עם השם המלא
+    של האתר השני. לוחצים "מעבר". **מצופה:** האפליקציה נפתחת על האתר השני ומבקשת מספר טלפון וקוד מחדש.
+10ג. פותחים שוב את הקישור של האתר הראשון ועוברים חזרה. **מצופה:** גם באתר הראשון מבקשים מספר וקוד מחדש, ושום דבר מהביקור
+    הקודם לא מופיע לפני הכניסה (הודעות שמורות, חשבונות) - כל מה שהיה שמור באתר הקודם נמחק במעבר.
 
 **בדיקת עדכון (בטלפון אחד מספיק):**
 
@@ -200,8 +326,24 @@ repository.
 - `TENANTS-ANDROID-2690`: status `REVIEW` (built; tests below), commit = the head of this branch, evidence = this note,
   `smplwise_vms/backend/tests/test_tenants_android_2690.py`, `mobile/android-shell/app/src/testResident/`,
   `mobile/android-shell/app/src/testOperator/`.
-- `AT-TENANTS-ANDROID-2690-1`: the automated part (JVM tests of both flavors, the repository test, the Gradle build of both debug
-  packages and the refused residents' release build) passed on the PC, see "Tests"; the three-phone check and the runner build are
-  NOT_RUN. Suggested status: `NOT_RUN` until the owner's phone check, with the automated evidence attached.
+- `AT-TENANTS-ANDROID-2690-1`: the automated part (JVM tests of both flavors 74 / 74 and 91 / 91, the repository test 19 / 19, the
+  Gradle build of the residents' debug package with its permissions checked, the refused residents' release builds) passed on the PC,
+  see "Tests"; the emulator run was BLOCKED (AVD screen lock); the three-phone check and the runner build are NOT_RUN. Suggested
+  status: `NOT_RUN` until a run on Android, with the automated evidence attached.
 - Deliverable "build of both flavors on the test server": NOT_RUN in this row (PC only).
 - No migration; no change to `management/*.json` from this row.
+
+## Merge notes (for other rows)
+
+- **TENANTS-GATE-2690 / TENANTS-PAGE-2690 - the gate page's CSP is a dependency of the residents' app.** Keep `connect-src 'self'`
+  and `script-src 'self'` (no `'unsafe-inline'`, no `'unsafe-eval'`, no other source), no `frame-src` / `worker-src` widening, and no
+  wildcard / `ws:` / `wss:` / `https:` / `data:` source in `services/tickets/public_http.CSP`;
+  `smplwise_vms/backend/tests/test_tenants_android_2690.py::test_the_gate_page_policy_keeps_every_connection_on_the_gate` fails
+  otherwise. Nothing is missing today. Optional hardening, not required by this row: `X-DNS-Prefetch-Control: off`.
+- **TENANTS-PAGE-2690 - a new bridge answer.** `verify()` and `session()` can answer `{"status": 0, "code": "credential_unsaved"}`
+  when the phone could not store the credential; `bridgeAnswer` reads status 0 as "no connection", and a retry works (the app keeps
+  the newest credential in memory). A message of its own is optional.
+- **TENANTS-CR-2690 (`docs/security/TENANTS_RESIDENT_GATE.md`)** - record in section 9 ("Building link hand-off") / section 14 that
+  every hand-off which binds the app, changes the kept link or moves it to another site is confirmed on a native dialog naming the
+  full host, and that a move wipes all of the app's web data first (review M1 fix 4); and the T6 contradiction about the app lock
+  (owner decision, question 3).
