@@ -107,6 +107,9 @@ Form = tuple[str, str, int]
 _HE_WORD = re.compile(r"([ \u00a0])([\u05d0-\u05ea]+)(?![\u05d0-\u05ea\u05f3\u05f4'\"\u05be-])")
 _HE_PREFIX = re.compile(r"(^|[\s(\"\u201c\u00b7])([ובלמכהש]{1,3})[\u05be-]\Z")
 _FREE = re.compile(r"(?:^|[\s(\[\"\u201c\u00b7:])\Z")
+# RELEASE-2660-FIX: the number after "מתוך" is a total, not a count of the words after it ("{a} מתוך {n} מצלמות מחוברות" with 1 reads
+# "1 מתוך 1 מצלמות מחוברות", never "1 מתוך מצלמה אחת מחוברת"); its digit and the words after it stay as written
+_TOTAL = re.compile(r"(?:^|[\s(\u00b7])ו?מתוך\s\Z")
 _HE_LEAD = re.compile(r"(^|[.\u00b7;:,(\n!?\u2013-]\s?|(?:^|\s)ב\S+\s|\s)((?:לא|כבר|כרגע|עכשיו)\s)?(היו\s)?([\u05d0-\u05ea]+)((?:\s(?:עוד|לפחות|כבר))?\s)\Z")
 
 
@@ -211,7 +214,7 @@ _EN_THROUGH = frozenset(("still", "also", "already", "now", "that", "which", "ju
 
 
 def _en_form(lex: Lexicon, before: str, rest: str) -> Form | None:
-    if re.search(r"[\d.\u2013-]\Z", before):  # a range, a decimal
+    if re.search(r"[\d.\u2013/-]\Z", before):  # a range, a decimal, a fraction ("{a}/{n} cameras": RELEASE-2660-FIX, as in Hebrew)
         return None
     # no noun, the verb follows the number: "{n} are off", "{n} need a look", "{n} of them are waiting"
     bare = re.match(r"((?: of (?:them|these))? )([a-z']+)(?![A-Za-z=])", rest)
@@ -302,7 +305,7 @@ def fill(template: str, params: Mapping[str, Any]) -> str:
             out += m.group(0)
             continue
         value = params[m.group(1)]
-        n = 0 if _is_name(lex, out) else _small(value)
+        n = 0 if _is_name(lex, out) or _TOTAL.search(out) else _small(value)
         rest = template[at:] if n else ""
         form = (_he_form(lex, out, rest, n) or (_en_form(lex, out, rest) if n == 1 else None)) if n else None
         if form:

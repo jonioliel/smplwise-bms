@@ -144,7 +144,8 @@ test.describe('overview tiles (demo data)', () => {
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/devices/building?domain=lights');
     const drawer = panel.locator('sw-drawer');
     await expect(drawer).toHaveAttribute('heading', 'גופי תאורה במבנה');
-    await expect(drawer).toHaveAttribute('subheading', /9 גופי תאורה · ‎?3 דולקים · ‎?1 לא זמינים/);
+    // TEXTS-FLAKES-2660: "1 לא זמין" - the words after a count of one take its form
+    await expect(drawer).toHaveAttribute('subheading', /9 גופי תאורה · ‎?3 דולקים · ‎?1 לא זמין$/);
     const rows = panel.locator('.row[data-entity]');
     await expect(rows).toHaveCount(9);
     // grouped floor › area, in the tree's order

@@ -846,7 +846,7 @@ test.describe.serial('editor: select and move walls, objects and zones (0.1.87)'
       await expect(panel).toHaveAttribute('data-multi-count', '2');
       await expect(page.locator(`${ED} sw-plan-canvas g.zone.selected[data-zone="${zone}"]`)).toHaveCount(0);
       await expect(page.locator(`${ED} [data-level-chip="L1"]`)).toHaveAttribute('selected', ''); // the filter followed the chairs
-      await expect(panel.locator('[data-multi-note]')).toContainText('1 מתוך אזור אחד לא עודכן');
+      await expect(panel.locator('[data-multi-note]')).toContainText('1 מתוך 1 אזורים לא עודכנו'); // RELEASE-2660-FIX: a total after "מתוך"
       await expect(panel.locator('[data-multi-note]')).toContainText('האזור שלא הועבר הוצא מהבחירה');
       for (const id of ['tg1', 'tg2']) await expect.poll(() => levelOf(id), { timeout: 10000 }).toBe('L1');
       expect(((await (await api.get(`api/v1/floors/${ids.floor}/zones`)).json()) as { zones: { id: string; level_id?: string | null }[] }).zones.find((z) => z.id === zone)!.level_id ?? null).toBeNull();
