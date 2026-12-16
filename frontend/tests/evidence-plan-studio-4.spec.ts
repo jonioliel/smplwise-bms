@@ -452,7 +452,7 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     // room's centre selected a device of the room instead (another id each run): what stands at a screen point changes once the room is
     // selected. The point is looked for before each click - the room's centre, then halfway to each corner - the first whose topmost
     // element is the 3D canvas and where the view's own pick (pickAt, the click's pick) meets this room
-    const roomPoint = async (): Promise<{ x: number; y: number }> => {
+    const roomPoint = async (when: string): Promise<{ x: number; y: number }> => {
       const box = (await el.boundingBox())!;
       const pts = await el.evaluate((node, id) => {
         const e = node as unknown as { description: Desc; toScreen: (p: [number, number, number]) => { x: number; y: number } | null };
@@ -481,13 +481,13 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
         if (what === zone) return at;
         seen.push(what);
       }
-      throw new Error(`no point of the room is on the 3D canvas and the room to its pick (${seen.join('; ')})`);
+      throw new Error(`${when}: no point of the room is on the 3D canvas and the room to its pick (${seen.join('; ')}; quality ${await el.getAttribute('data-quality')}, preset ${await el.getAttribute('data-preset')})`);
     };
-    const firstAt = await roomPoint();
+    const firstAt = await roomPoint('before the first click');
     await page.mouse.click(firstAt.x, firstAt.y);
     await expect(el).toHaveAttribute('data-selected', zone);
     await page.waitForTimeout(500); // the selection's own changes on screen settle
-    const againAt = await roomPoint();
+    const againAt = await roomPoint('with the room selected');
     await page.mouse.click(againAt.x, againAt.y);
     await expect(el).toHaveAttribute('data-selected', '');
     // a stale screen hands the builder explicit nulls: the door closes, the lock turns stale, no lamp glows
