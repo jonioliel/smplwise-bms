@@ -822,7 +822,7 @@ class GateFamily:
         if rule.kind == "page":
             checks = [("static_net", net)]
         elif rule.kind == "download":
-            checks = [("download_net", net)]
+            over = [("download_net", net)]  # LINK (fixes review N4, N6): read here; counted only when the answer streams the file (below)
         elif rule.kind in ("link_read", "pair_start"):
             over = [("unknown_link_net", net)]
             if rule.kind == "link_read":
@@ -916,16 +916,17 @@ class GateFamily:
 
     async def _forward(self, scope: dict[str, Any], send: Callable, rule: Rule, path: str, ctx: GateCtx,
                        outer_receive: Callable | None = None) -> None:
+        # row LINK (security review M4): a `download` route's 200 - or 206, a resumed part (review of the fixes N3) - is passed on in parts
+        # as the route streams it (a package is never held whole in memory); its start line carries the same canonical headers as every
+        # other answer plus what resuming needs (`content-range`, `accept-ranges`, `etag`). Any other status is buffered and judged as below
+        # (the uniform 404, the generic 500).
+        stream = rule.kind == "download"
+        streaming = False
         inner = {k: v for k, v in scope.items() if k not in ("headers", "path", "raw_path", "root_path", "query_string", "state")}
-        keep = (b"content-type", b"content-length", b"user-agent", b"accept", b"accept-language", b"host")
+        keep = (b"content-type", b"content-length", b"user-agent", b"accept", b"accept-language", b"host") + ((b"range", b"if-range") if stream else ())
         inner.update(path=path, raw_path=path.encode("ascii"), root_path="", query_string=b"", gate=ctx,
                      headers=[(k, v) for k, v in scope.get("headers") or [] if k.lower() in keep])
         delivered = False
-        # row LINK (security review M4): a `download` route's 200 is passed on in parts as the route streams it (a package is never held
-        # whole in memory); its start line carries the same canonical headers as every other answer. Any other status is buffered and
-        # judged as below (the uniform 404, the generic 500).
-        stream = rule.kind == "download"
-        streaming = False
 
         async def receive() -> dict[str, Any]:
             nonlocal delivered
@@ -943,10 +944,15 @@ class GateFamily:
             if message["type"] == "http.response.start":
                 got["status"] = int(message["status"])
                 got["headers"] = list(message.get("headers") or [])
-                if stream and got["status"] == 200:
+                if stream and got["status"] in (200, 206):
                     streaming = True
-                    kept = [(k.lower(), v) for k, v in got["headers"] if k.lower() in (b"content-type", b"content-length", b"cache-control")]
-                    await send({"type": "http.response.start", "status": 200, "headers": final_headers(kept, close=False)})
+                    # the network's download budget is counted here, when the file leaves - a made-up file address, a refusal or a
+                    # "slow down" answer of the route counts nothing (row LINK, fixes review N4, N6; read without counting above)
+                    self.gate.admit("download", [("download_net", ctx.net)])
+                    kept = [(k.lower(), v) for k, v in got["headers"]
+                            if k.lower() in (b"content-type", b"content-length", b"cache-control", b"content-range")]
+                    resume = [(k.lower(), v) for k, v in got["headers"] if k.lower() in (b"accept-ranges", b"etag")]  # final_headers drops these elsewhere
+                    await send({"type": "http.response.start", "status": got["status"], "headers": final_headers(kept, close=False) + resume})
             elif message["type"] == "http.response.body":
                 if streaming:
                     await send({"type": "http.response.body", "body": message.get("body") or b"", "more_body": bool(message.get("more_body"))})

@@ -8,7 +8,7 @@ A gate router (services/tenants/registry.GATE_ROUTER_MODULES names this module; 
 | `GET /api/app/release` | page (+ the link-read limits, below) | a live building link (`X-Gate-Building`) | the offer, or `{"available": false}` |
 | `GET /api/app/update` | read | a gate session (the installed app) | the offer with `update_available` and the oldest version allowed |
 | `POST /api/app/seen` | write | a gate session | `{version_code, version_name, client_request_id}` -> `{update_available}`; stored per device |
-| `GET /app/file/{ticket}` | download (per network, see gate_limits) | a file address from one of the offers above | the package, streamed |
+| `GET /app/file/{ticket}` | download (counted when the file leaves, below) | a file address from one of the offers above | the package, streamed; `Range` resumes it |
 
 The offer is `{available, version_code, version_name, size, sha256, filename, file}` - only when services/tenants/app_release.py
 passes every check of the package (sidecar, residents' application id, release signature, hash). The public answer never says why a
@@ -17,18 +17,30 @@ only, bound to the building link - or to the device for the installed app - and 
 follows for the download carries neither the building link (T15: never in a path or a query) nor any id of a building, a unit or a
 card; replacing the link, ending the device or changing the package ends it at once.
 
-The budget fits a send to a whole building (security review 2026-12-15, M4, L4): one file address serves `FETCHES_PER_TICKET`
-fetches (a broken download is tried again; the page asks a new offer after that); one building link holds at most
-`TICKETS_PER_LINK` live addresses (every resident of the building opening the page within the half hour) and one device
-`TICKETS_PER_DEVICE`; past that the holder's OWN oldest go first, so one link holder never pushes out another building's or a
-device's addresses (L4); the network's own budget is
-gate_limits' `download_net`; at most `DOWNLOADS_AT_ONCE` packages leave at once (then "slow down", so the listener's request slots stay
-for everyone else). The package is hashed through one open handle and then streamed from that same handle in `CHUNK` parts, so a
-download never holds the whole file in memory, and the bytes served are the bytes checked.
+The budget fits a send to a whole building (security review 2026-12-15, M4, L4; the review of the fixes 2026-12-16, N1-N8):
+
+* A file address serves `FETCHES_PER_TICKET` downloads delivered to the END of the file; a download that was cut, a resumed part that
+  stops short, and a "slow down" answer use up nothing of it (N3, N6). It serves at most `OPENS_PER_TICKET` started downloads in all.
+* A request with a `Range` (one byte range) resumes a download on the same address: 206 with `content-range`; every answer says
+  `accept-ranges: bytes` and carries the package's SHA-256 as its `etag` (an `if-range` with another value gets the whole file) (N3).
+* The network's budget (gate_limits' `download_net`) is read by the gate's edge without counting, and counted by the edge only when the
+  answer streams the file (200 or 206): a made-up address, a refusal or a "slow down" answer touches no limit at all (N4, N6).
+* At most `DOWNLOADS_AT_ONCE` packages leave at once and at most `DOWNLOADS_PER_NET` of them to one client network (N2). A slot is a
+  lease given back on every way out: the end of the answer (sent in full, cut, the client gone - also before the first part - or an
+  error), the answer object dropped without being sent, and, as the last backstop, its age past `DOWNLOAD_MAX_S` + `LEASE_GRACE_S`
+  when the next download asks (N1).
+* A download slower than `MIN_RATE_BPS` on average once `MIN_RATE_AFTER_S` have passed, or older than `DOWNLOAD_MAX_S`, is cut (the
+  connection closes; the browser resumes it with a `Range`) (N2).
+* One building link holds at most `TICKETS_PER_LINK` live addresses, one client network on it `TICKETS_PER_NET` (past that its own
+  oldest go), one device `TICKETS_PER_DEVICE`. An address younger than `TICKET_KEEP_S` is never dropped to make room for another
+  holder's: the offer is refused instead ("slow down"), so nobody can push out an address a resident is about to press (L4, N8).
+* The package is hashed once per file identity (device, inode, size, change times: N7) and streamed from the same open handle in
+  `CHUNK` parts, so a download never holds the whole file in memory, and the bytes served are the bytes checked.
 
 The download page itself is the residents' page shell at `/d` (gate_app; row PAGE's bundle runs src/resident/download-page.ts there)."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -37,7 +49,7 @@ import secrets
 import threading
 import weakref
 from dataclasses import dataclass
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 from fastapi import APIRouter, Request
 from fastapi.responses import Response, StreamingResponse
@@ -45,14 +57,23 @@ from fastapi.responses import Response, StreamingResponse
 from . import app_release, gate_crypto, gate_links, gate_session
 from . import settings_doc as sd
 from .gate_app import GateAnswer, resident, write_once
+from ...test_reset import register_reset
 
 TICKET_TTL_S = 30 * 60
+TICKET_KEEP_S = 120  # an address younger than this is never dropped to make room for another holder's: the offer is refused (N8)
 TICKETS_MAX = 5000
 TICKETS_PER_LINK = 400  # live file addresses per building link: the residents of one building share it (L4)
+TICKETS_PER_NET = 40  # of them held by one client network: past it, that network's own oldest go (N8)
 TICKETS_PER_DEVICE = 10  # live file addresses per installed app (L4)
-FETCHES_PER_TICKET = 3  # downloads one file address serves (M4)
+FETCHES_PER_TICKET = 3  # downloads delivered to the end of the file on one address (M4; a cut or partial one is not counted: N3)
+OPENS_PER_TICKET = 12  # downloads started on one address in all, resumed parts included (N3)
 DOWNLOADS_AT_ONCE = 4  # packages leaving at once in this listener (M4: the listener has 12 request slots in all)
+DOWNLOADS_PER_NET = 2  # of them to one client network (N2)
 DOWNLOAD_BUSY_S = 20
+DOWNLOAD_MAX_S = 600.0  # one download's whole time (N2); past it the connection closes and the browser resumes with a Range (N3)
+MIN_RATE_AFTER_S = 10.0  # once this much of a download has passed, it must average at least MIN_RATE_BPS (N2)
+MIN_RATE_BPS = 16 * 1024
+LEASE_GRACE_S = 60.0  # a slot older than DOWNLOAD_MAX_S + this was given back by no way out: the next download takes it back (N1)
 CHUNK = 256 * 1024
 _VERSION_NAME = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._+-]{0,31}$")
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
@@ -64,6 +85,7 @@ router.gate_rules = {  # type: ignore[attr-defined]
     ("POST", "/api/app/seen"): {"kind": "write", "body": "json", "max_body": 512},
     ("GET", "/app/file/{ticket}"): {"kind": "download"},
 }
+_RANGE = re.compile(r"bytes=(\d{0,15})-(\d{0,15})")
 
 
 @dataclass(frozen=True)
@@ -74,6 +96,15 @@ class _Ticket:
     device_id: str
     sha256: str
     expires: float
+    net: str = ""  # the client network the offer went to (a building link's share per holder: N8)
+
+
+class Full(Exception):
+    """No address can be given now without pushing out one younger than TICKET_KEEP_S: "slow down" for `wait_s` seconds (N8)."""
+
+    def __init__(self, wait_s: int) -> None:
+        super().__init__("full")
+        self.wait_s = wait_s
 
 
 class TicketBook:
@@ -83,17 +114,27 @@ class TicketBook:
         self.clock = clock
         self._lock = threading.Lock()
         self._items: dict[str, _Ticket] = {}
-        self._uses: dict[str, int] = {}
+        self._born: dict[str, float] = {}
+        self._opens: dict[str, int] = {}
+        self._delivered: dict[str, int] = {}
 
     @staticmethod
     def _holder(t: _Ticket) -> str:
         return f"{t.kind}:{t.link_hash or t.device_id}"
 
     def _drop(self, key: str) -> None:
-        self._items.pop(key, None)
-        self._uses.pop(key, None)
+        for table in (self._items, self._born, self._opens, self._delivered):
+            table.pop(key, None)
+
+    def _make_room(self, oldest_first: list[str], now: float) -> None:
+        """Drop the oldest of `oldest_first` - never one younger than TICKET_KEEP_S (then Full)."""
+        age = now - self._born.get(oldest_first[0], now)
+        if age < TICKET_KEEP_S:
+            raise Full(max(1, int(TICKET_KEEP_S - age + 0.999)))
+        self._drop(oldest_first[0])
 
     def issue(self, t: _Ticket) -> str:
+        """A new address for `t`; raises Full when a place could only be made by dropping a young address of another holder."""
         value = secrets.token_urlsafe(24)
         now = self.clock()
         holder = self._holder(t)
@@ -101,52 +142,92 @@ class TicketBook:
             for k in [k for k, v in self._items.items() if v.expires <= now]:
                 self._drop(k)
             mine = [k for k, v in self._items.items() if self._holder(v) == holder]  # oldest first (insertion order)
-            cap = TICKETS_PER_DEVICE if t.kind == "device" else TICKETS_PER_LINK
-            for k in mine[:max(0, len(mine) - cap + 1)]:
-                self._drop(k)
-            while len(self._items) >= TICKETS_MAX:
-                self._drop(next(iter(self._items)))
-            self._items[gate_crypto.sha(value)] = t
+            if t.kind == "device":
+                for k in mine[:max(0, len(mine) - TICKETS_PER_DEVICE + 1)]:
+                    self._drop(k)  # the device's own oldest
+            else:
+                own = [k for k in mine if self._items[k].net == t.net]
+                for k in own[:max(0, len(own) - TICKETS_PER_NET + 1)]:
+                    self._drop(k)  # this network's own oldest (N8)
+                mine = [k for k in mine if k in self._items]
+                if len(mine) >= TICKETS_PER_LINK:
+                    self._make_room(mine, now)
+            if len(self._items) >= TICKETS_MAX:
+                self._make_room(list(self._items), now)
+            key = gate_crypto.sha(value)
+            self._items[key] = t
+            self._born[key] = now
         return value
 
-    def get(self, value: str) -> _Ticket | None:
-        with self._lock:
-            t = self._items.get(gate_crypto.sha(value))
+    def _usable(self, key: str) -> _Ticket | None:
+        t = self._items.get(key)
         if t is None or t.expires <= self.clock():
+            return None
+        if self._delivered.get(key, 0) >= FETCHES_PER_TICKET or self._opens.get(key, 0) >= OPENS_PER_TICKET:
             return None
         return t
 
-    def take(self, value: str) -> _Ticket | None:
-        """The ticket for one more fetch, or None (unknown, expired or used up)."""
+    def get(self, value: str) -> _Ticket | None:
+        """The live ticket of an address that is not used up, or None - nothing is counted (N6)."""
+        with self._lock:
+            return self._usable(gate_crypto.sha(value))
+
+    def open(self, value: str) -> bool:
+        """Count one started download (after every check passed and a slot was taken); False when the address is used up by now."""
         key = gate_crypto.sha(value)
         with self._lock:
-            t = self._items.get(key)
-            if t is None or t.expires <= self.clock():
-                return None
-            used = self._uses.get(key, 0)
-            if used >= FETCHES_PER_TICKET:
-                return None
-            self._uses[key] = used + 1
-            return t
+            if self._usable(key) is None:
+                return False
+            self._opens[key] = self._opens.get(key, 0) + 1
+            return True
+
+    def delivered(self, value: str) -> None:
+        """Count one download delivered to the end of the file (N3)."""
+        key = gate_crypto.sha(value)
+        with self._lock:
+            if key in self._items:
+                self._delivered[key] = self._delivered.get(key, 0) + 1
+
+
+class _Lease:
+    """One download slot: `release()` gives it back, once, whoever calls it first (N1)."""
+
+    __slots__ = ("_slots", "net", "since", "__weakref__")
+
+    def __init__(self, slots: "_Downloads", net: str, since: float) -> None:
+        self._slots, self.net, self.since = slots, net, since
+
+    def release(self) -> None:
+        self._slots._leave(self)  # noqa: SLF001
 
 
 class _Downloads:
-    """How many packages are leaving now (one listener; the worker threads of the streamed bodies end them)."""
+    """The packages leaving now (one listener): at most DOWNLOADS_AT_ONCE, DOWNLOADS_PER_NET of them to one network (N2)."""
 
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], float]) -> None:
+        self.clock = clock
         self._lock = threading.Lock()
-        self.now = 0
+        self._leases: set[_Lease] = set()
 
-    def enter(self) -> bool:
+    @property
+    def now(self) -> int:
         with self._lock:
-            if self.now >= DOWNLOADS_AT_ONCE:
-                return False
-            self.now += 1
-            return True
+            return len(self._leases)
 
-    def leave(self) -> None:
+    def enter(self, net: str) -> _Lease | None:
+        now = self.clock()
         with self._lock:
-            self.now = max(0, self.now - 1)
+            for lease in [x for x in self._leases if now - x.since > DOWNLOAD_MAX_S + LEASE_GRACE_S]:
+                self._leases.discard(lease)  # no way out gave it back: the last backstop (N1)
+            if len(self._leases) >= DOWNLOADS_AT_ONCE or sum(1 for x in self._leases if x.net == net) >= DOWNLOADS_PER_NET:
+                return None
+            lease = _Lease(self, net, now)
+            self._leases.add(lease)
+            return lease
+
+    def _leave(self, lease: _Lease) -> None:
+        with self._lock:
+            self._leases.discard(lease)
 
 
 _BOOKS: "weakref.WeakKeyDictionary[Any, TicketBook]" = weakref.WeakKeyDictionary()
@@ -168,7 +249,7 @@ def _downloads(fam: Any) -> _Downloads:
     with _BOOKS_LOCK:
         d = _DOWNLOADS.get(fam)
         if d is None:
-            d = _DOWNLOADS[fam] = _Downloads()
+            d = _DOWNLOADS[fam] = _Downloads(fam.clock)
         return d
 
 
@@ -199,8 +280,11 @@ def app_release_offer(request: Request) -> Response:
     release = app_release.load(app_release.downloads_dir())
     if release is None:
         return _json({"available": False})
-    ticket = _Ticket("link", building["id"], gate_crypto.sha(ctx.link), "", release.sha256, fam.clock() + TICKET_TTL_S)
-    return _json(_offer(fam, release, ticket))
+    ticket = _Ticket("link", building["id"], gate_crypto.sha(ctx.link), "", release.sha256, fam.clock() + TICKET_TTL_S, net=ctx.net)
+    try:
+        return _json(_offer(fam, release, ticket))
+    except Full as e:
+        return _slow_down(e.wait_s)
 
 
 # ---------------------------------------------------------------- the installed app (a gate session)
@@ -220,7 +304,10 @@ def app_update(request: Request) -> Response:
     if release is None:
         return _json({"available": False, "min_version": minimum})
     ticket = _Ticket("device", "", "", who.device_id, release.sha256, fam.clock() + TICKET_TTL_S)
-    out = _offer(fam, release, ticket)
+    try:
+        out = _offer(fam, release, ticket)
+    except Full as e:
+        return _slow_down(e.wait_s)
     out["min_version"] = minimum
     out["update_available"] = bool(seen and release.version_code > int(seen[0]))
     return _json(out)
@@ -260,10 +347,149 @@ def app_seen(request: Request) -> Response:
 
 # ---------------------------------------------------------------- the package file
 
+_DIGESTS_LOCK = threading.Lock()
+_DIGESTS: dict[tuple[int, ...], str] = {}  # file identity -> SHA-256 (N7); a handful of entries at most
+
+
+def _reset_digests() -> None:
+    with _DIGESTS_LOCK:
+        _DIGESTS.clear()
+
+
+register_reset(__name__, ("_DIGESTS",), _reset_digests)
+
+
+def _hash_file(fh: Any) -> str:
+    digest = hashlib.sha256()
+    fh.seek(0)
+    for part in iter(lambda: fh.read(CHUNK), b""):
+        digest.update(part)
+    return digest.hexdigest()
+
+
+def _digest(fh: Any, st: os.stat_result) -> str:
+    """The SHA-256 of the open package, hashed once per file identity: device, inode, size and both change times in nanoseconds (N7).
+    A file replaced or rewritten has another identity and is hashed again."""
+    ident = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+    with _DIGESTS_LOCK:
+        known = _DIGESTS.get(ident)
+    if known is None:
+        known = _hash_file(fh)
+        with _DIGESTS_LOCK:
+            if len(_DIGESTS) >= 8:
+                _DIGESTS.clear()
+            _DIGESTS[ident] = known
+    return known
+
+
+def _span(request: Request, size: int, etag: str) -> tuple[int, int] | None:
+    """The byte range asked for (first, last), or None for the whole file: no `Range`, an `if-range` with another value, anything but
+    one byte range (RFC 9110 lets a server answer those with the whole file). Raises _Unsatisfiable for a range past the end."""
+    values = request.headers.getlist("range")
+    if len(values) != 1:
+        return None
+    if_range = request.headers.getlist("if-range")
+    if if_range and (len(if_range) != 1 or if_range[0].strip() != etag):
+        return None
+    m = _RANGE.fullmatch(values[0].strip())
+    if m is None or (m[1] == "" and m[2] == ""):
+        return None
+    if m[1] == "":  # the last N bytes
+        if int(m[2]) == 0:
+            raise _Unsatisfiable()
+        return max(0, size - int(m[2])), size - 1
+    first = int(m[1])
+    if first >= size:
+        raise _Unsatisfiable()
+    last = min(int(m[2]), size - 1) if m[2] else size - 1
+    return (first, last) if last >= first else None
+
+
+class _Unsatisfiable(Exception):
+    pass
+
+
+class _Cut(Exception):
+    """The download is slower than the minimum rate or past its deadline (N2), or the file ended early: the stream stops."""
+
+
+def _parts(fh: Any, first: int, last: int) -> Iterator[bytes]:
+    """The bytes first..last of the open package in CHUNK parts (a module function: the answer and its generator form no cycle, so the
+    answer is freed - and its slot given back - the moment nothing holds it)."""
+    fh.seek(first)
+    left = last - first + 1
+    while left > 0:
+        part = fh.read(min(CHUNK, left))
+        if not part:
+            raise _Cut("the file is shorter than its checked size")
+        left -= len(part)
+        yield part
+
+
+def _finish(fh: Any, lease: _Lease) -> None:
+    try:
+        fh.close()
+    finally:
+        lease.release()
+
+
+class _PackageStream(StreamingResponse):
+    """The package (or one range of it), streamed. The slot and the file go back on EVERY way out (N1): the end of `__call__` (the whole
+    answer sent, the stream cut, the client gone - also before the first part - or an error) and, for an answer that is never sent at
+    all, its finaliser. Each part must be taken by the client in time: by the minimum average rate once MIN_RATE_AFTER_S have passed,
+    and within DOWNLOAD_MAX_S in all (N2) - else the stream stops and the connection closes."""
+
+    def __init__(self, fh: Any, first: int, last: int, size: int, lease: _Lease, *, status_code: int, headers: dict[str, str],
+                 on_delivered: Callable[[], None] | None = None, on_cut: Callable[[], None] | None = None) -> None:
+        super().__init__(_parts(fh, first, last), status_code=status_code, media_type=app_release.MIME, headers=headers)
+        self._to_end = last == size - 1
+        self._on_delivered = on_delivered
+        self._on_cut = on_cut
+        self._end = weakref.finalize(self, _finish, fh, lease)
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        loop = asyncio.get_running_loop()
+        began = loop.time()
+        taken = 0
+
+        async def paced(message: dict[str, Any]) -> None:
+            nonlocal taken
+            if message["type"] != "http.response.body":
+                await send(message)
+                return
+            n = len(message.get("body") or b"")
+            due = min(began + DOWNLOAD_MAX_S, max(began + MIN_RATE_AFTER_S, began + (taken + n) / MIN_RATE_BPS))
+            left = due - loop.time()
+            if left <= 0:
+                raise _Cut("slow")
+            try:
+                await asyncio.wait_for(send(message), left)
+            except asyncio.TimeoutError:
+                raise _Cut("slow") from None
+            taken += n
+            if not message.get("more_body") and self._to_end and self._on_delivered is not None:
+                self._on_delivered()
+
+        try:
+            await super().__call__(scope, receive, paced)
+        except _Cut:
+            if self._on_cut is not None:
+                self._on_cut()  # the answer stays unfinished: the listener closes the connection, the browser resumes with a Range
+        finally:
+            self._end()
+
+
+def _slow_down(wait_s: int) -> Response:
+    """429 with the wait in the header too (the page's anchor follows the file address as a plain download)."""
+    return Response(json.dumps({"code": "rate_limited", "retry_after_s": int(wait_s)}).encode("utf-8"), status_code=429,
+                    media_type="application/json", headers={"retry-after": str(int(wait_s))})
+
+
 @router.get("/app/file/{ticket}")
 def app_file(request: Request, ticket: str) -> Response:
-    fam = request.app.state.family
-    t = _book(fam).take(ticket)
+    fam, ctx = request.app.state.family, request.scope["gate"]
+    book = _book(fam)
+    t = book.get(ticket)  # nothing is counted before every check passed (N4, N6)
     if t is None:
         raise GateAnswer(404, "not_found")
     key = fam.key()
@@ -280,38 +506,39 @@ def app_file(request: Request, ticket: str) -> Response:
     release = app_release.load(app_release.downloads_dir())
     if release is None or release.sha256 != t.sha256:
         raise GateAnswer(404, "not_found")
-    slots = _downloads(fam)
-    if not slots.enter():  # "slow down" with the wait in the header too (the page's anchor follows it as a plain download)
-        return Response(json.dumps({"code": "rate_limited", "retry_after_s": DOWNLOAD_BUSY_S}).encode("utf-8"), status_code=429,
-                        media_type="application/json", headers={"retry-after": str(DOWNLOAD_BUSY_S)})
+    etag = f'"{t.sha256}"'
     try:
-        fh = open(release.path, "rb")  # noqa: SIM115 - handed to the streamed body, which closes it
+        span = _span(request, release.size, etag)
+    except _Unsatisfiable:
+        return Response(json.dumps({"code": "range_not_satisfiable"}).encode("utf-8"), status_code=416, media_type="application/json")
+    try:
+        fh = open(release.path, "rb")  # noqa: SIM115 - handed to the streamed answer, which closes it on every way out
     except OSError as exc:
-        slots.leave()
         raise GateAnswer(404, "not_found") from exc
+    lease: _Lease | None = None
     try:
-        size = os.fstat(fh.fileno()).st_size
-        digest = hashlib.sha256()
-        for part in iter(lambda: fh.read(CHUNK), b""):
-            digest.update(part)
-        if size != release.size or digest.hexdigest() != t.sha256:
-            raise GateAnswer(404, "not_found")  # the file changed under its checked sidecar: the next offer re-checks it
-        fh.seek(0)
-    except BaseException:
-        fh.close()
-        slots.leave()
-        raise
-
-    def body() -> Iterator[bytes]:
-        try:
-            for part in iter(lambda: fh.read(CHUNK), b""):
-                yield part
-        finally:
+        st = os.fstat(fh.fileno())
+        if st.st_size != release.size:
+            raise GateAnswer(404, "not_found")
+        lease = _downloads(fam).enter(ctx.net)
+        if lease is None:  # "slow down": nothing of the address or of the network's budget is used (N6)
             fh.close()
-            slots.leave()
-
-    return StreamingResponse(body(), status_code=200, media_type=app_release.MIME,
-                             headers={"cache-control": "no-store", "content-length": str(size)})
+            return _slow_down(DOWNLOAD_BUSY_S)
+        if _digest(fh, st) != t.sha256:
+            raise GateAnswer(404, "not_found")  # the file changed under its checked sidecar: the next offer re-checks it
+        if not book.open(ticket):
+            raise GateAnswer(404, "not_found")
+    except BaseException:
+        if lease is not None:
+            lease.release()
+        fh.close()
+        raise
+    first, last = span if span is not None else (0, release.size - 1)
+    headers = {"cache-control": "no-store", "content-length": str(last - first + 1), "accept-ranges": "bytes", "etag": etag}
+    if span is not None:
+        headers["content-range"] = f"bytes {first}-{last}/{release.size}"
+    return _PackageStream(fh, first, last, release.size, lease, status_code=206 if span is not None else 200, headers=headers,
+                          on_delivered=lambda: book.delivered(ticket), on_cut=lambda: fam.gate.note("download_cut"))
 
 
 def _json(obj: dict[str, Any]) -> Response:

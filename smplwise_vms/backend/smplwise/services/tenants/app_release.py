@@ -113,16 +113,20 @@ class _Signers(Exception):
 
 
 def _eocd(fh: Any, size: int) -> tuple[int, int]:
-    """(central directory offset, its size) from the end-of-central-directory record."""
+    """(central directory offset, its size) from the end-of-central-directory record. The record must be the one every reader takes
+    (review of the fixes N9): the last record signature in the tail - the one `zipfile` reads - whose comment reaches exactly the end
+    of the file (the platform's rule), with the central directory ending exactly where the record starts. A package where these
+    disagree (a second record hidden in the comment) is refused as unreadable."""
     tail = min(size, 22 + 0xFFFF)
     fh.seek(size - tail)
     buf = fh.read(tail)
     i = buf.rfind(struct.pack("<I", _EOCD))
     if i < 0 or i + 22 > len(buf):
         raise _Bad("no end of central directory")
-    cd_size, cd_off = struct.unpack_from("<II", buf, i + 12)
-    if cd_off + cd_size > size:
-        raise _Bad("central directory out of range")
+    cd_size, cd_off, comment = struct.unpack_from("<IIH", buf, i + 12)
+    where = size - tail + i
+    if where + 22 + comment != size or cd_off + cd_size != where:
+        raise _Unreadable("end of central directory")
     return cd_off, cd_size
 
 
@@ -240,7 +244,8 @@ def is_debug_certificate(der: bytes) -> bool:
     return any(str(n).strip().casefold() == DEBUG_SUBJECT_CN.casefold() for n in names)
 
 
-_RES_XML, _RES_STRING_POOL, _RES_START_ELEMENT = 0x0003, 0x0001, 0x0102
+_RES_XML, _RES_STRING_POOL, _RES_START_ELEMENT, _RES_RESOURCE_MAP = 0x0003, 0x0001, 0x0102, 0x0180
+_ATTR_VERSION_CODE, _ATTR_MIN_SDK = 0x0101021B, 0x0101020C  # android:versionCode, android:minSdkVersion (the platform's resource ids)
 _UTF8_FLAG = 0x100
 _TYPE_STRING, _TYPE_INT_DEC, _TYPE_INT_HEX = 0x03, 0x10, 0x11
 _NO_INDEX = 0xFFFFFFFF
@@ -274,15 +279,20 @@ def _strings(buf: bytes, off: int) -> list[str]:
 
 def manifest_identity(manifest: bytes) -> tuple[str | None, int | None, int | None]:
     """(`package`, `android:versionCode`, `android:minSdkVersion`) of a compiled AndroidManifest.xml - the <manifest> element and its
-    <uses-sdk>; (None, None, None) for anything else, and a None minimum when <uses-sdk> or its integer value is missing."""
+    <uses-sdk>; (None, None, None) for anything else. The two android attributes are recognised as the platform recognises them, by
+    their resource id (the document's resource map), never by the name alone (review of the fixes N9): an attribute NAMED like one of
+    them with another id or none makes that value None, and so does a missing, non-integer or second <uses-sdk> minimum."""
     try:
         typ, hsize, total = struct.unpack_from("<HHI", manifest, 0)
         if typ != _RES_XML or total > len(manifest):
             return None, None, None
         strings: list[str] = []
+        ids: tuple[int, ...] = ()
         package: str | None = None
         code: int | None = None
         min_sdk: int | None = None
+        false_code = false_sdk = False
+        sdk_elements = 0
         seen_manifest = False
         off = hsize
         while off + 8 <= total:
@@ -291,30 +301,37 @@ def manifest_identity(manifest: bytes) -> tuple[str | None, int | None, int | No
                 return None, None, None
             if ctype == _RES_STRING_POOL:
                 strings = _strings(manifest, off)
+            elif ctype == _RES_RESOURCE_MAP:
+                ids = struct.unpack_from(f"<{(csize - chsize) // 4}I", manifest, off + chsize)
             elif ctype == _RES_START_ELEMENT:
                 ext = off + chsize
                 _ns, name, a_start, a_size, a_count = struct.unpack_from("<IIHHH", manifest, ext)
                 tag = strings[name] if name < len(strings) else ""
                 if not seen_manifest and tag != "manifest":
                     return None, None, None
+                seen_manifest = True
+                sdk_elements += tag == "uses-sdk"
                 for i in range(a_count):
                     _ans, a_name, raw, _vs, _r0, dtype, data = struct.unpack_from("<IIIHBBI", manifest, ext + a_start + i * a_size)
                     key = strings[a_name] if a_name < len(strings) else ""
+                    rid = ids[a_name] if a_name < len(ids) else 0
+                    number = data if dtype in (_TYPE_INT_DEC, _TYPE_INT_HEX) else None
                     if tag == "manifest" and key == "package":
                         if raw != _NO_INDEX and raw < len(strings):
                             package = strings[raw]
                         elif dtype == _TYPE_STRING and data < len(strings):
                             package = strings[data]
-                    elif tag == "manifest" and key == "versionCode" and dtype in (_TYPE_INT_DEC, _TYPE_INT_HEX):
-                        code = data
-                    elif tag == "uses-sdk" and key == "minSdkVersion" and dtype in (_TYPE_INT_DEC, _TYPE_INT_HEX):
-                        min_sdk = data
-                if tag == "uses-sdk":
-                    return package, code, min_sdk
-                seen_manifest = True
+                    elif tag == "manifest" and rid == _ATTR_VERSION_CODE:
+                        code, false_code = number, false_code or number is None
+                    elif tag == "manifest" and key == "versionCode":
+                        false_code = True  # named so, but not the platform's attribute
+                    elif tag == "uses-sdk" and rid == _ATTR_MIN_SDK:
+                        min_sdk, false_sdk = number, false_sdk or number is None
+                    elif tag == "uses-sdk" and key == "minSdkVersion":
+                        false_sdk = True
             off += csize
         if seen_manifest:
-            return package, code, min_sdk
+            return package, None if false_code else code, None if false_sdk or sdk_elements != 1 else min_sdk
     except (struct.error, IndexError, _Bad):
         return None, None, None
     return None, None, None
@@ -393,11 +410,9 @@ def _check(apk: Path, side: Path, apk_size: int, side_size: int) -> Status:
     if is_debug_certificate(cert):
         return Status(None, "debug_signed")
     cert_sha = hashlib.sha256(cert).hexdigest()
-    if cert_sha != meta["certSha256"]:
-        return Status(None, "cert_mismatch")
-    if RESIDENT_CERT_SHA256 is None:
+    if RESIDENT_CERT_SHA256 is None:  # said first, so the screen names the real reason (review of the fixes N12)
         return Status(None, "no_pin")  # fail closed: no package before the owner's residents' key is recorded here (H2)
-    if cert_sha != RESIDENT_CERT_SHA256:
+    if cert_sha != meta["certSha256"] or cert_sha != RESIDENT_CERT_SHA256:
         return Status(None, "cert_mismatch")
     return Status(Release(apk, int(meta["versionCode"]), meta["versionName"], apk_size, digest, cert_sha), None)
 
