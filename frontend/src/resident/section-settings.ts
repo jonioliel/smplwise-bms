@@ -5,6 +5,8 @@
  * Consent (security review L3, owner decision option a): the gate's `consent_editable` decides whether a control is offered at all
  * (flow.consentMode); "not chosen" and mixed answers are two plain choices; every refused change is said in the part.
  * Row PRIVACY adds "my data" here later (a copy / erasure request) as its own part.
+ * The state below belongs to one generation of the page (ctx.generation): after a sign-out the next person starts with none of it,
+ * and a late answer for the previous one is dropped (follow-up review P-I4).
  */
 import type { Device, Failure } from './api';
 import { h, icon, ICONS, twoStep } from './dom';
@@ -21,6 +23,22 @@ let devicesError: Key | null = null;
 let consentManaged = false;
 let consentRefused: { tried: 'yes' | 'no'; was: 'yes' | 'no' | null; failure: Failure } | null = null;
 let busy = false;
+/** the generation the state above belongs to; `consentManaged` stays - it describes the gate, not the person */
+let stateFor = -1;
+
+/** A new generation (a sign-out, an ended device): the view, the phones, a refused change and a running write are the previous person's. */
+function startFor(ctx: SectionCtx): void {
+  if (ctx.generation === stateFor) return;
+  stateFor = ctx.generation;
+  view = 'main';
+  devices = null;
+  devicesError = null;
+  consentRefused = null;
+  busy = false;
+}
+
+/** An answer still belongs to the person on the page (a sign-out since then makes it the previous person's). */
+const live = (ctx: SectionCtx): boolean => ctx.generation === stateFor;
 
 const say = (ctx: SectionCtx, key: Key, vars?: Record<string, string | number>) => text(ctx.lang, key, vars);
 
@@ -32,6 +50,7 @@ function loadDevices(ctx: SectionCtx): void {
   devices = null;
   devicesError = null;
   void ctx.api.get<{ devices: Device[] }>('devices').then((r) => {
+    if (!live(ctx)) return;
     if (r.ok) devices = Array.isArray(r.value.devices) ? r.value.devices : [];
     else devicesError = r.failure.offline ? 'noConnection' : 'failedAction';
     ctx.rerender();
@@ -45,6 +64,7 @@ function setConsent(ctx: SectionCtx, answer: 'yes' | 'no'): void {
   const was = ctx.me.consent.answer;
   ctx.rerender();
   const done = (failure: Failure | null): void => {
+    if (!live(ctx)) return;
     busy = false;
     if (!failure) {
       void ctx.refreshMe();
@@ -136,11 +156,13 @@ function deviceRow(ctx: SectionCtx, d: Device): HTMLElement {
     label: say(ctx, 'endPhone'), confirm: say(ctx, 'endPhoneConfirm'), cancel: say(ctx, 'cancel'), action: 'end', danger: true,
     run: () => {
       const failed = (key: Key): void => {
+        if (!live(ctx)) return;
         devicesError = key;
         ctx.rerender();
       };
       // an id the gate would never send (not a plain gate path) makes send() refuse: said like any other failure
       void ctx.api.send('DELETE', `devices/${d.id}`).then((r) => {
+        if (!live(ctx)) return;
         if (r.ok) loadDevices(ctx);
         else failed(r.failure.offline ? 'noConnection' : 'failedAction');
       }, () => failed('failedAction'));
@@ -178,6 +200,7 @@ registerSection({
   label: WORDS.tabSettings,
   icon: ICONS.settings,
   render: (ctx) => {
+    startFor(ctx);
     if (takePhonesNext() && ctx.online) {
       view = 'phones';
       loadDevices(ctx);

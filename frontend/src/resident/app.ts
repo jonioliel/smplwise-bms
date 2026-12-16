@@ -151,6 +151,7 @@ export class ResidentApp {
     const saved = this.env.store.read();
     const outcome = exchangeOutcome(r.failure);
     if (outcome === 'signedOut') {
+      this.generation += 1; // the device was ended: the person is gone, like after a sign-out
       this.env.store.forgetPersonal();
       return this.link ? this.toFirst() : this.show('needLink');
     }
@@ -476,6 +477,7 @@ export class ResidentApp {
       go: (tab) => { if (live()) this.go(tab); },
       rerender: () => { if (live()) this.render(); },
       refreshMe: () => (live() ? this.refreshMe() : Promise.resolve()),
+      generation: gen,
       setLang: (l) => this.setLang(l),
       signout: () => this.signout(),
       update: this.offer,
@@ -499,6 +501,7 @@ export class ResidentApp {
       this.me = r.value;
       this.env.store.patch({ me: r.value });
     } else if (exchangeOutcome(r.failure) === 'signedOut') {
+      this.generation += 1; // the device was ended: the person is gone, like after a sign-out
       this.env.store.forgetPersonal();
       await this.toFirst();
       return;
