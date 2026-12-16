@@ -161,6 +161,7 @@ Review fixes (15.12), PC, one test file per run (no `--basetemp` left behind):
 | **green**: the whole file `tests/test_tenants_core_2690.py` at `87b301a5b` | **43 passed**, 0 failed (226.3 s) |
 | **red first** (export cells): the two new tests before the module; the scan with a temporary module of the package that writes a CSV without the guard (removed after the run) | **1 failed** (no module `export_cells`), 1 passed (no writer yet); **1 failed** (the temporary module named) |
 | **green**: `-k export` after the module | **2 passed** (5.2 s) |
+| `frontend/tests/unit-i18n-en-ratchet-2490.spec.ts` (found by the residents tab's PC run) | **red**: Hebrew kept on purpose 877 > 876. The one new kept literal is this row's: the search keywords of the new settings area (`system-index.ts`, inside the `i18n-keep` block of keywords matched against the query - what the rule lets stay Hebrew). The ratchet is raised to 877 with `node scripts/i18n_missing_keys.mjs --ratchet --allow-raise` (`docs/i18n/EN_RATCHET.json`, `keptTotal` only) |
 | `scripts/gen_wire_types.py` (regenerated `wire-tenants.ts`); `scripts/api_inventory.py` | wire file rewritten; inventory unchanged (2057 routes) |
 | tsc, eslint, build, the 27 neighbour files, the unit and browser specs | test-server lane `~/work/corefix2690_job.sh` (below); a PC tsc was queued behind 17 heavy jobs and withdrawn (the lane's build runs tsc) |
 
