@@ -63,6 +63,18 @@ export function failureOf(status: number, body: unknown): Failure {
 const OFFLINE: Failure = { status: 0, code: 'offline', retryAfter: 0, attemptsLeft: null, limit: null, offline: true };
 const fail = <T>(failure: Failure): Result<T> => ({ ok: false, failure });
 
+/** The longest wait a 429 may ask for that the client waits out and sends once more: two requests of one device at once, the gate
+ * refuses the later one before reading it and asks for a second. A longer wait, or a second 429, is the answer the page words. */
+const SHORT_RETRY_S = 2;
+
+/** The seconds a 429 asks to wait: its Retry-After header (whole seconds), else the body's `retry_after_s`; null when it names none. */
+function retryAfterOf(res: Response, body: unknown): number | null {
+  const header = res.headers.get('retry-after')?.trim() ?? '';
+  if (/^[0-9]{1,6}$/.test(header)) return Number(header);
+  const s = body && typeof body === 'object' ? (body as Record<string, unknown>).retry_after_s : undefined;
+  return typeof s === 'number' && Number.isFinite(s) && s >= 0 ? s : null;
+}
+
 /** The phone in words for "my phones" (the gate keeps at most 40 characters and drops anything unusual). */
 function deviceLabel(ua: string): string {
   const os = /iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : '';
@@ -86,6 +98,8 @@ interface ClientOptions {
   bridge?: AppBridge | null;
   newId?: () => string;
   now?: () => number;
+  /** waits before the one repeat of a short 429 (tests pass their own) */
+  sleep?: (ms: number) => Promise<void>;
   userAgent?: string;
 }
 
@@ -108,7 +122,13 @@ export class GateClient {
     return this.opts.now ? this.opts.now() : Date.now();
   }
 
-  private async call<T>(method: string, path: string, init: { body?: unknown; session?: string; link?: string } = {}): Promise<Result<T>> {
+  private sleep(ms: number): Promise<void> {
+    return this.opts.sleep ? this.opts.sleep(ms) : new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  /** One request. A 429 that asks for a short wait is waited out and sent once more, the same body and request id (the gate refused it
+   * before reading it); every other answer is returned as it came. */
+  private async call<T>(method: string, path: string, init: { body?: unknown; session?: string; link?: string } = {}, again = false): Promise<Result<T>> {
     const headers: Record<string, string> = { accept: 'application/json' };
     if (init.body !== undefined) headers['content-type'] = 'application/json';
     if (init.link) headers['x-gate-building'] = init.link;
@@ -130,6 +150,13 @@ export class GateClient {
       body = null;
     }
     if (res.status >= 200 && res.status < 300 && body && typeof body === 'object') return { ok: true, value: body as T };
+    if (res.status === 429 && !again) {
+      const wait = retryAfterOf(res, body);
+      if (wait !== null && wait <= SHORT_RETRY_S) {
+        await this.sleep(wait * 1000);
+        return this.call<T>(method, path, init, true);
+      }
+    }
     return fail(failureOf(res.status, body));
   }
 
