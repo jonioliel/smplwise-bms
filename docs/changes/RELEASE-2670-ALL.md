@@ -226,3 +226,28 @@ the row's evidence says so.
 - The change note of REPORT-MORE-2670 (section 7).
 - The version bump, the CHANGELOG section, the UI rebuild of `smplwise_vms/www`, the release gate, the tag and the publish (the lead's).
 - The owner's answers to the rows' open questions (each row's note); every new automatic action and the evidence link are off by default.
+
+## 10. Three rows from the lab read of 16.12
+
+Merged on 2026-12-16 with `--no-ff` in a temporary detached worktree (`C:\cloude\wt-merge-2670b`, removed at the end) on top of
+`5b6464cdf`. Each row head was checked after a fetch before its merge. The three merges had no conflict; the models and the generated
+wire types merged cleanly, so nothing was regenerated.
+
+| row | head | merge | what |
+|---|---|---|---|
+| `PERSON-VALIDUNTIL-2670` | `69d2586d6` | `a56cb2ad6` | A person without an end date (or with the access fields withheld) answers the person editor, the update, archive, unarchive and photo writes, and the access diagnostics: `valid_until` and its sibling fields are nullable in the access-control models (the add-on's log of 16.12) |
+| `PROOF-WEAKER-COUNT-2670` | `99ce14fda` | `2cf5ba103` | No code: `counts.weaker` counts cameras in the `weaker` state, a partition with ok / warn / unknown / filling; a camera that is also below its days stays in `warn`, and its own `weaker` mark is shown beside it. Three characterization tests pin this |
+| `WIRE-NULL-TIMES-2670` | `9ef4904a0` | `4cdac7ebf` | Three more answers with a time that is null while something is pending: an entity listed before any state (`HaEntity`), an automation run that is still going (runs list and trace), a managed WisKey run answered while it runs; plus `automation_trace._ms`, which crashed (500) on the trace of every running run |
+
+Checks on the PC on the merged head `4cdac7ebf` (through `run_heavy.sh`, one test file per process; counts are the `PASSED` lines of `-rA`):
+
+| check | result |
+|---|---|
+| `python scripts/gen_wire_types.py --check` | exit 0 |
+| `python scripts/wire_ratchet.py` | exit 0, 892 unmodelled JSON routes = baseline |
+| frontend `npx tsc --noEmit -p tsconfig.json` | exit 0, no errors |
+| the three new files | 36 passed, 0 failed: `test_person_validuntil_2670` 26, `test_proof_weaker_count_2670` 3, `test_wire_null_times_2670` 7 |
+| their neighbors | 357 passed, 4 skipped, 0 failed, every file exit 0: `test_wire_drift_2550` 15, `test_access_control_wire` 23, `test_access_writes_wire` 3, `test_wiskey_access_diag` 18, `test_intercom_writes_s11` 41, `test_recording_proof_fix_2641` 66 (1 skipped), `test_recording_proof_review_2641` 99 (3 skipped), `test_wiskey_managed_install_2382` 73, `test_i18n_backend_2490c` 19 |
+
+Registry lines for the three rows and the two new test files are proposed to the lead (the train's agent does not edit
+`management/*.json`). NOT_RUN: the whole backend suite, the browser suite and the backend static check (the release gate).
