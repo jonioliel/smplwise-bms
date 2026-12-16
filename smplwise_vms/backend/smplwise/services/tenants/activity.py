@@ -31,6 +31,7 @@ ACTIONS: frozenset[str] = frozenset({
     "unit.created", "unit.updated", "unit.removed", "unit.merged",
     # pairing and devices (GATE)
     "pair.started", "pair.completed", "pair.failed", "device.revoked", "device.signed_out", "device.approved",
+    "pair.resumed",  # GATE: the management lifted the pause and the caps of a number
     # consent (CORE when the management records it; PAGE / PRIVACY from the app or an inbound opt-out)
     "consent.changed",
     # messages (MSG), inquiries (INBOX), payments (PAY)

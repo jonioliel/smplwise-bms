@@ -485,6 +485,29 @@ def _portal_check() -> dict[str, Any] | None:
     return None
 
 
+def tenants_gate_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
+    """TENANTS-GATE-2690, security review L6: one line on why the residents' gate is (not) active - only while Tenant Relations is on.
+    A warning when the gate is switched on but cannot open (the add-on option of the public listener is off, the listener is not
+    running, or the gate's prefix is a reserved name or the tickets prefix - security review L4), and while a saved prefix that the
+    settings page would refuse (an older database, a restore) is not used (`prefix_ignored`); the gate switched off is said as it is
+    (ok)."""
+    try:
+        from .tenants.gate_app import listener_state
+        from .tickets import links
+        from .tickets import settings_doc as tickets_doc
+        from .tickets.public_runtime import RUNTIME
+
+        pub = tickets_doc.read(conn)["public"]
+        theirs = links.effective_prefix(pub["base_url"], pub["path_prefix"])  # the prefix the tickets family keeps (L4)
+        state = listener_state(conn, bool(RUNTIME.option_on), bool(RUNTIME.listening), theirs)
+    except Exception:  # noqa: BLE001 - a database before the module's migrations: nothing to say
+        return None
+    if state is None:
+        return None
+    status = "warn" if state in ("option_off", "listener_down", "conflict", "prefix_ignored") else "ok"
+    return _check("tenants_gate", t("health.tenants_gate.label"), status, t(f"health.tenants_gate.{state}"), state=state)
+
+
 def _transit_check(conn: sqlite3.Connection) -> dict[str, Any] | None:
     # BUSTIMES-295: the public-transport source (only while the module is in use): last success, age of the data, error count. No ticket action.
     from datetime import datetime, timezone
@@ -689,7 +712,7 @@ def build(settings: Settings, conn: sqlite3.Connection, probe: bool = True) -> d
     checks += _event_checks(settings, conn, ha_only)
     checks += _job_checks(settings, conn, ha_only)
     # the optional checks: each shows only when it has something to say
-    for extra in (_portal_check(), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
+    for extra in (_portal_check(), tenants_gate_check(conn), _transit_check(conn), _restarts_check(settings), _secret_options_check(), _colour_check(settings, conn), _wiskey_requirements_check(settings),
                   _recording_proof_check(conn), _warranty_check(conn), _self_heal_check(settings, conn, ha_only)):
         if extra:
             checks.append(extra)
