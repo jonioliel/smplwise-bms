@@ -66,9 +66,11 @@ test('module on: a notice-board-only user sees the board alone; nothing offered 
 
 test('the tabs: change-request order, only sections with a screen, the board last; the permissions of each', () => {
   expect(TENANTS_SECTIONS.map((s) => s.id)).toEqual(['messages', 'residents', 'structure', 'inquiries', 'payments', 'board']); // + STRUCT
-  expect(Object.keys(TENANTS_SCREENS)).toEqual(['residents', 'structure']);
-  expect(TENANTS_TABS.map((t) => t.id)).toEqual(['residents', 'structure', 'board']);
-  expect(TENANTS_TABS.map((t) => t.href)).toEqual(['#/tenants/residents', '#/tenants/structure', TENANTS_BOARD_HREF]);
+  // RELEASE-2690-TRAIN: the screens of every row on the train (STRUCT, RESIDENTS, MSG, INBOX, PAY); the tabs keep the change request's order
+  expect(Object.keys(TENANTS_SCREENS)).toEqual(['residents', 'structure', 'messages', 'inquiries', 'payments']);
+  expect(TENANTS_TABS.map((t) => t.id)).toEqual(['messages', 'residents', 'structure', 'inquiries', 'payments', 'board']);
+  expect(TENANTS_TABS.map((t) => t.href)).toEqual(['#/tenants/messages', '#/tenants/residents', '#/tenants/structure', '#/tenants/inquiries',
+    '#/tenants/payments', TENANTS_BOARD_HREF]);
   expect(TENANTS_BOARD_HREF).toBe('#/tenants/board'); // TENANTS-BOARD-2690: NOTICES_HREF redirects to it while the module is on
   expect(NOTICES_HREF).toBe('#/devices/notices');
   expect(TENANTS_TAB_PERMISSIONS).toEqual({

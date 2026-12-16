@@ -61,6 +61,7 @@ export const TENANTS_SCREENS: Partial<Record<Exclude<TenantsSectionId, 'board'>,
   structure: { tag: 'tenants-structure', load: () => import('./tenants-structure') }, // TENANTS-STRUCT-2690
   messages: { tag: 'tenants-messages', load: () => import('./tenants-messages') }, // TENANTS-MSG-2690
   inquiries: { tag: 'tenants-inbox', load: () => import('./tenants-inbox') }, // INBOX: residents' inquiries to the committee and the management
+  payments: { tag: 'tenants-payments', load: () => import('./tenants-payments') }, // TENANTS-PAY-2690: payment demands, the building picture by payment state, the treasurer's marks
 };
 
 let ON = false;

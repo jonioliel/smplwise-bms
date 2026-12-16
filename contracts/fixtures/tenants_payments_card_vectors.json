@@ -1,0 +1,87 @@
+{
+  "_about": "TENANTS-PAY-2690: the card / IBAN test vectors of the payments free-text check, read by BOTH smplwise_vms/backend/tests/test_tenants_payments_2690.py (services/tenants/payments.py) and frontend/tests/unit-tenants-payments-2690.spec.ts (src/tenants/payments-logic.ts), so the server and the form keep one rule. Test numbers only (published test cards, the standard example IBANs); invented text. Lists: card = refused in the title, the reference AND the payee; card_all_only = refused in the title and the reference (every digit of the text joined), allowed in the payee (a word between the halves breaks the run there); iban = refused in the title and the reference, allowed in the payee and the link (the committee's own account, owner decision); clean = never refused; clean_payee = allowed in the payee; link_ok / link_bad / link_card = the payment link.",
+  "card": [
+    {"case": "plain", "text": "4111111111111111"},
+    {"case": "spaces", "text": "4111 1111 1111 1111"},
+    {"case": "dashes", "text": "4111-1111-1111-1111"},
+    {"case": "amex 4-6-5", "text": "3782 822463 10005"},
+    {"case": "arabic-indic digits", "text": "٤١١١١١١١١١١١١١١١"},
+    {"case": "full-width digits", "text": "４１１１ １１１１ １１１１ １１１１"},
+    {"case": "zero-width between groups", "text": "4111​1111​1111​1111"},
+    {"case": "followed by an expiry", "text": "4111 1111 1111 1111 12 28"},
+    {"case": "followed by another number", "text": "4111111111111111 123"},
+    {"case": "card, expiry and cvv", "text": "4111 1111 1111 1111 12/28 123"},
+    {"case": "one digit before", "text": "1 4111111111111111"},
+    {"case": "a word and a digit before", "text": "ref 7 4111 1111 1111 1111"},
+    {"case": "dots", "text": "4111.1111.1111.1111"},
+    {"case": "slashes", "text": "4111/1111/1111/1111"},
+    {"case": "underscores", "text": "4111_1111_1111_1111"},
+    {"case": "non-breaking spaces", "text": "4111 1111 1111 1111"},
+    {"case": "narrow non-breaking spaces", "text": "4111 1111 1111 1111"},
+    {"case": "en dash", "text": "4111–1111–1111–1111"},
+    {"case": "em dash", "text": "4111—1111—1111—1111"},
+    {"case": "minus sign", "text": "4111−1111−1111−1111"},
+    {"case": "hebrew maqaf", "text": "4111־1111־1111־1111"},
+    {"case": "spaced dash", "text": "4111 - 1111 - 1111 - 1111"},
+    {"case": "a letter between groups", "text": "4111x1111x1111x1111"},
+    {"case": "two halves joined by a one-letter word", "text": "4111 1111 ו-1111 1111"},
+    {"case": "mastercard with expiry", "text": "5555 5555 5555 4444 exp 12/28"},
+    {"case": "mastercard 2-series", "text": "2223 0031 2200 3222"},
+    {"case": "discover", "text": "6011-1111-1111-1117"},
+    {"case": "amex with a digit before", "text": "9 3782 822463 10005"},
+    {"case": "in a hebrew sentence", "text": "כרטיס 4111 1111 1111 1111 תוקף 12/28"}
+  ],
+  "card_all_only": [
+    {"case": "two halves split by a word", "text": "4111 1111 and 1111 1111"}
+  ],
+  "iban": [
+    {"case": "plain", "text": "IL620108000000099999999"},
+    {"case": "spaces", "text": "IL62 0108 0000 0009 9999 999"},
+    {"case": "dashes", "text": "IL62-0108-0000-0009-9999-999"},
+    {"case": "lower case", "text": "il62 0108 0000 0009 9999 999"},
+    {"case": "dots", "text": "IL62.0108.0000.0009.9999.999"},
+    {"case": "slashes", "text": "IL62/0108/0000/0009/9999/999"},
+    {"case": "non-breaking spaces", "text": "IL62 0108 0000 0009 9999 999"},
+    {"case": "no word boundary", "text": "ibanIL620108000000099999999"},
+    {"case": "letters in the account part", "text": "GB82 WEST 1234 5698 7654 32"}
+  ],
+  "clean": [
+    {"case": "a receipt", "text": "קבלה 12"},
+    {"case": "a short reference", "text": "אסמכתה 88231"},
+    {"case": "a phone number", "text": "050-1234567"},
+    {"case": "an international phone number", "text": "+972-50-123-4567"},
+    {"case": "bank, branch and account in words", "text": "בנק 12 סניף 345 חשבון 678901"},
+    {"case": "letters and digits that are not an iban", "text": "AB12 payment for the roof"},
+    {"case": "an iban shape with wrong check digits", "text": "IL00 0108 0000 0009 9999 999"},
+    {"case": "a date", "text": "2027-03-10"},
+    {"case": "a 13-digit transfer number that passes the checksum but has no card prefix", "text": "העברה 1000000000009"},
+    {"case": "a title with a year", "text": "ועד בית מרץ 2027"},
+    {"case": "a cheque and a bank", "text": "צ'ק 1043 בנק 12"}
+  ],
+  "clean_payee": [
+    {"case": "a phone and the committee's bank account in words", "text": "גזבר הוועד, טל 050-1234567, בנק 12 סניף 345 חשבון 678901"}
+  ],
+  "link_ok": [
+    "https://pay.example.test/building-7",
+    "https://pay.example.test/c/8f3a9b2c41d7e6f05a1b",
+    "https://xn--80ak6aa92e.example/pay",
+    "https://pay.example.test:8443/x?ref=2027-03"
+  ],
+  "link_bad": [
+    "javascript:alert(1)",
+    "http://pay.example.test/x",
+    "https://pay.example.test/a b",
+    "www.example.test",
+    "https://bank.example.test@evil.example/pay",
+    "https://bank.example.test\\@evil.example/pay",
+    "HTTPS://pay.example.test/x",
+    "https://localhost/pay",
+    "https://pay.exämple.test/x",
+    "https:///pay",
+    "https://-bad-.example/x"
+  ],
+  "link_card": [
+    "https://pay.example.test/p/4111111111111111",
+    "https://pay.example.test/p/4111-1111-1111-1111"
+  ]
+}

@@ -521,8 +521,8 @@ def test_the_registries_exist_and_are_empty(w):
     assert registry.FILE_PART_IDS == ("details", "inquiries", "access", "payments", "messages", "activity")
     # RELEASE-2690-TRAIN: exactly the parts and the gate routers of the rows merged on this train, in the registry's order (rows FILE
     # and PRIVACY add theirs when they merge)
-    assert [p.id for p in registry.file_parts()] == ["messages"]
-    assert [r.gate_module for r in registry.gate_routers()] == ["gate_messages", "gate_download"]
+    assert [p.id for p in registry.file_parts()] == ["inquiries", "payments", "messages"]
+    assert [r.gate_module for r in registry.gate_routers()] == ["gate_messages", "gate_inquiries", "gate_payments", "gate_download"]
     assert set(registry.GATE_ROUTER_MODULES) == {"gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy"}
     with w["db"].connection(mode="read") as conn:
         assert registry.device_counts(conn, ["x"]) == {"x": 0}

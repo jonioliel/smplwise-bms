@@ -198,6 +198,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "TenantsMessages": ("wire-tenants-messages.ts", ("tenants_messages",)),  # TENANTS-MSG-2690: messages to residents
     "TenantsLink": ("wire-tenants-link.ts", ("tenants_link",)),  # TENANTS-LINK-2690: the app link, the release offer, sending the link
     "TenantsInquiries": ("wire-tenants-inquiries.ts", ("tenants_inquiries",)),  # TENANTS-INBOX-2690: residents' inquiries, conversation, canned replies
+    "TenantsPayments": ("wire-tenants-payments.ts", ("tenants_payments",)),  # TENANTS-PAY-2690: payment demands, unit rows, the building picture
     "VideoServices": ("wire-video-services.ts", ("video_services",)),  # RELEASE-2590-ALL: the WEBRTC-REACH-2590 route
     "WiskeyInstallerClock": ("wire-wiskey-installer-clock.ts", ("wiskey_installer_clock",)),
     "WiskeyInstallerLifecycle": ("wire-wiskey-installer-lifecycle.ts", ("wiskey_installer_lifecycle",)),

@@ -38,6 +38,7 @@ ACTIONS: frozenset[str] = frozenset({
     "message.delivered", "message.read", "message.whatsapp",
     "inquiry.opened", "inquiry.replied", "inquiry.closed", "inquiry.to_ticket",
     "payment.reported", "payment.approved", "payment.exempt",
+    "payment.reset", "charge.created", "charge.closed", "charge.deleted",  # TENANTS-PAY-2690: back to unpaid; a demand opened / closed / deleted
     # the app link (LINK)
     "link.sent", "link.replaced",
     # reveals, exports and privacy (CORE / FILE / PRIVACY)

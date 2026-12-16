@@ -4,3 +4,4 @@ import './section-home';
 import './section-messages'; // row MSG: the residents' messages feed, a home part (order 10)
 import './section-inquiries'; // row INBOX: residents' inquiries
 import './section-settings';
+import './section-payments';

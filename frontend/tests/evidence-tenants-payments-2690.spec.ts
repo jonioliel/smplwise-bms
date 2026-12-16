@@ -1,0 +1,332 @@
+import { test, expect, type Page, type Route } from '@playwright/test';
+import { installGeneratorMock } from './generator-mocks';
+import { gotoApp } from './helpers/app-ready';
+
+// TENANTS-PAY-2690: the payments tab of Tenant Relations (#/tenants/payments: the category page of TENANTS-CORE-2690 draws
+// `<tenants-payments>` from its screen registry), every project (desktop 1440x900, tablet 1024x768, phone 390x844), against a mocked
+// API: the demands, the building picture by payment state with its counts, the rows that wait for approval, the treasurer's approve
+// (a means and a reference first), exempt and back to unpaid, a stale row, the new demand (no card / bank / standing-order field; a
+// card-like text stopped before the server), close, the export, the committee in view-only, the module off, and no scrolling in the
+// control screen with long Hebrew titles and a crowded floor. Invented data only.
+
+const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+const LONG = 'דמי ועד בית חודשיים לתחזוקת הלובי, המעליות והגינה - מגדל הים בניין מגורים';
+const CYCLE = ['paid', 'reported', 'late', 'unpaid', 'exempt', 'paid', 'none'] as const;
+// the new demand's due date: ten days from the day the test runs (inside the form's window of a monthly demand)
+const DUE = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+
+interface Opts {
+  off?: boolean;
+  canManage?: boolean;
+  mode?: 'report_then_approve' | 'treasurer_only' | 'report_enough';
+  refuseMark?: string;
+  noCharges?: boolean;
+  many?: boolean;
+  canDelete?: boolean;
+}
+
+interface Calls {
+  marks: { path: string; body: Record<string, unknown> }[];
+  creates: Record<string, unknown>[];
+  closes: Record<string, unknown>[];
+  exports: URLSearchParams[];
+  details: string[];
+  deletes: string[];
+}
+
+function picture() {
+  const levels = [6, 5, 4, 3, 2, 1];
+  let i = 0;
+  return levels.map((lv) => ({
+    id: `f${lv}`, name: `קומה ${lv}`, level: lv,
+    units: Array.from({ length: lv === 2 ? 12 : 2 }, (_, k) => {
+      const s = CYCLE[i++ % CYCLE.length];
+      return { id: `u${lv}-${k + 1}`, label: String(lv * 10 + k + 1), kind: 'apartment', row_id: s === 'none' ? null : `r${lv}-${k + 1}`, state: s };
+    }),
+  }));
+}
+
+function rowsOf(floors: ReturnType<typeof picture>, period: string, canManage: boolean) {
+  return floors.flatMap((f) => f.units.filter((u) => u.state !== 'none').map((u) => ({
+    id: u.row_id!, unit_id: u.id, unit_label: u.label, unit_kind: 'apartment', floor_id: f.id, floor_name: f.name, period, due_date: `${period}-10`,
+    state: u.state, paid_via: u.state === 'paid' ? 'approval' : null, means: u.state === 'paid' ? 'transfer' : null, reference: u.state === 'paid' ? 'קבלה 1201' : '',
+    reported_at: u.state === 'reported' ? '2027-03-08T09:00:00Z' : null, decided_at: u.state === 'paid' || u.state === 'exempt' ? '2027-03-09T09:00:00Z' : null, revision: 2,
+    ...(canManage ? { reporters: u.state === 'reported' ? [{ card_id: 'c1', name: 'דנה כהן', at: '2027-03-08T09:00:00Z' }] : [] } : {}),
+  })));
+}
+
+function countsOf(rows: { state: string }[], amount: number) {
+  const c = { unpaid: 0, late: 0, reported: 0, paid: 0, exempt: 0 } as Record<string, number>;
+  for (const r of rows) c[r.state]++;
+  return { unpaid: c.unpaid, late: c.late, reported: c.reported, paid: c.paid, exempt: c.exempt, total: rows.length, expected_minor: (rows.length - c.exempt) * amount, collected_minor: c.paid * amount };
+}
+
+function charge(id: string, title: string, recurrence: 'once' | 'monthly', period: string, amount: number, state: 'open' | 'closed' = 'open') {
+  const rows = rowsOf(picture(), period, true);
+  return {
+    id, building_id: 'b-sea', building_name: 'מגדל הים', title, amount_minor: amount, currency: 'ILS', due_date: `${period}-10`, recurrence, audience: { kinds: ['apartment', 'shop', 'office'] },
+    payee: 'גזבר הוועד, דירה 9', pay_link: '', state, created_at: '2027-01-01T08:00:00Z', closed_at: state === 'closed' ? '2027-03-20T08:00:00Z' : null, revision: 3, period,
+    counts: countsOf(rows, amount),
+  };
+}
+
+async function install(page: Page, o: Opts = {}): Promise<Calls> {
+  await installGeneratorMock(page, { perms: ['tenants.view', 'tenants.payments.view', ...(o.canManage === false ? [] : ['tenants.payments.manage']), 'notices.view'], count: 0,
+    modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
+  const calls: Calls = { marks: [], creates: [], closes: [], exports: [], details: [], deletes: [] };
+  const manage = o.canManage ?? true;
+  const all = o.noCharges ? [] : [
+    charge('ch-month', LONG, 'monthly', '2027-03', 25000),
+    charge('ch-lift', 'שיפוץ המעלית', 'once', '2027-04', 120050),
+    ...Array.from({ length: o.many ? 9 : 0 }, (_, i) => charge(`ch-x${i}`, `דרישה נוספת ${i + 1}`, 'once', '2027-02', 5000)),
+  ];
+  await page.route('**/api/v1/tenants/**', async (route) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    const p = u.pathname.replace(/^.*\/api\/v1\//, '');
+    const m = req.method();
+    if (o.off) return json(route, { code: 'not_found', user_message: 'לא נמצא' }, 404);
+    if (p === 'tenants/charges' && m === 'GET') {
+      const offset = Number(u.searchParams.get('offset') ?? 0);
+      const limit = Number(u.searchParams.get('limit') ?? 50);
+      return json(route, { buildings: [{ id: 'b-sea', name: 'מגדל הים', site_name: 'האתר', can_manage: manage }], total: all.length, offset, limit, charges: all.slice(offset, offset + limit) });
+    }
+    if (p === 'tenants/charges' && m === 'POST') {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      calls.creates.push(body);
+      const c = charge('ch-new', String(body.title), body.recurrence === 'monthly' ? 'monthly' : 'once', String(body.due_date).slice(0, 7), Number(body.amount_minor));
+      all.unshift(c);
+      return json(route, { charge: c }, 201);
+    }
+    const detail = /^tenants\/charges\/([^/]+)$/.exec(p);
+    if (detail && m === 'GET') {
+      calls.details.push(`${detail[1]}@${u.searchParams.get('period') ?? ''}`);
+      const c = all.find((x) => x.id === detail[1]);
+      if (!c) return json(route, { code: 'not_found', user_message: 'לא נמצא' }, 404);
+      const periods = c.recurrence === 'monthly' ? ['2027-03', '2027-02', '2027-01'] : [c.period];
+      const period = u.searchParams.get('period') ?? periods[0];
+      const floors = picture();
+      const rows = rowsOf(floors, period, manage);
+      return json(route, { charge: c, periods, period, rows, floors, counts: countsOf(rows, c.amount_minor), mode: o.mode ?? 'report_then_approve', can_manage: manage,
+        can_delete: manage && !!o.canDelete });
+    }
+    const mark = /^tenants\/charges\/([^/]+)\/units\/([^/]+)\/mark$/.exec(p);
+    if (mark && m === 'POST') {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      calls.marks.push({ path: p, body });
+      if (o.refuseMark) return json(route, { code: o.refuseMark, user_message: 'השורה השתנתה' }, 409);
+      const rows = rowsOf(picture(), String(body.period), true);
+      const row = rows.find((r) => r.unit_id === mark[2])!;
+      return json(route, { row: { ...row, state: body.action, revision: row.revision + 1 } });
+    }
+    if (detail && m === 'DELETE') {
+      calls.deletes.push(`${detail[1]}?revision=${u.searchParams.get('revision') ?? ''}`);
+      const at = all.findIndex((x) => x.id === detail[1]);
+      if (at >= 0) all.splice(at, 1);
+      return json(route, { ok: true, id: detail[1] });
+    }
+    const close = /^tenants\/charges\/([^/]+)\/close$/.exec(p);
+    if (close && m === 'POST') {
+      calls.closes.push(req.postDataJSON() as Record<string, unknown>);
+      const c = all.find((x) => x.id === close[1])!;
+      c.state = 'closed';
+      return json(route, { charge: c });
+    }
+    const exp = /^tenants\/charges\/([^/]+)\/export$/.exec(p);
+    if (exp) {
+      calls.exports.push(u.searchParams);
+      return route.fulfill({ status: 200, contentType: 'text/csv; charset=utf-8', headers: { 'Content-Disposition': 'attachment; filename="payments-2027-03.csv"' }, body: '﻿בניין,קומה,יחידה,מצב\r\n' });
+    }
+    return json(route, { code: 'not_found', user_message: 'לא נמצא' }, 404);
+  });
+  return calls;
+}
+
+const screenUrl = () => '/?design=a&skin=classic&scheme=light#/tenants/payments';
+const scr = (page: Page) => page.locator('sw-app tenants-payments');
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 900;
+const isNarrow = (page: Page) => (page.viewportSize()?.width ?? 1440) < 1100;
+
+async function open(page: Page, o: Opts = {}) {
+  const calls = await install(page, o);
+  await gotoApp(page, screenUrl());
+  await expect(scr(page)).toBeVisible({ timeout: 30_000 });
+  return calls;
+}
+
+/** Nothing in the screen scrolls: not the document, not the screen, not a panel. */
+async function noScroll(page: Page) {
+  const r = await scr(page).evaluate((host) => {
+    const root = host.shadowRoot!;
+    const over = (el: Element) => (el as HTMLElement).scrollHeight > (el as HTMLElement).clientHeight + 1 || (el as HTMLElement).scrollWidth > (el as HTMLElement).clientWidth + 1;
+    const panels = [...root.querySelectorAll('.panel')].filter((p) => (p as HTMLElement).offsetParent !== null);
+    return {
+      doc: document.documentElement.scrollHeight - innerHeight, docW: document.documentElement.scrollWidth - innerWidth,
+      host: (host as HTMLElement).scrollHeight - (host as HTMLElement).clientHeight,
+      panels: panels.filter(over).map((p) => p.getAttribute('data-step') ?? p.className),
+    };
+  });
+  expect(r.doc, 'the document does not scroll').toBeLessThanOrEqual(1);
+  expect(r.docW, 'no sideways scroll').toBeLessThanOrEqual(1);
+  expect(r.host, 'the screen does not scroll').toBeLessThanOrEqual(1);
+  expect(r.panels, 'no panel overflows').toEqual([]);
+}
+
+async function toUnit(page: Page) {
+  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('היחידה').click();
+}
+
+async function toBuilding(page: Page) {
+  if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('הבניין').click();
+}
+
+test.describe('TENANTS-PAY-2690 the payments tab', () => {
+  test('the demands, the picture by payment state with its counts, the rows that wait; nothing scrolls', async ({ page }) => {
+    await open(page, { many: true });
+    const s = scr(page);
+    await expect(page.locator('sw-app tenants-index sw-page[data-tenants-section="payments"]')).toBeVisible();
+    if (!isNarrow(page)) {
+      await expect(s.locator('[data-charge]')).toHaveCount(6);
+      await expect(s.locator('[data-charge="ch-month"]')).toHaveAttribute('aria-current', 'true');
+      await expect(s.locator('[data-charges] sw-pager')).toBeVisible();
+    } else {
+      await expect(s.locator('[data-charge-picker]')).toBeVisible();
+    }
+    if (!isPhone(page)) {
+      await expect(s.locator('[data-kpi="paid"] b')).toHaveText('7');
+      await expect(s.locator('[data-kpi="late"] b')).toHaveText('3');
+      await expect(s.locator('[data-kpi="reported"] b')).toHaveText('3');
+    }
+    const pic = s.locator('tenants-payments-picture');
+    await expect(pic.locator('.fl')).toHaveCount(6);
+    await expect(pic.locator('button.u[data-unit="u6-1"]')).toHaveAttribute('data-s', 'paid');
+    await expect(pic.locator('button.u[data-unit="u6-2"]')).toHaveAttribute('aria-label', /דווח/);
+    await expect(pic.locator('button.u[data-s="none"]').first()).toBeDisabled();
+    await noScroll(page);
+    await toUnit(page);
+    await expect(s.locator('[data-payments-unit=""] [data-attention]').first()).toBeVisible();
+    await expect(s.locator('[data-mode="report_then_approve"]')).toBeVisible();
+    await noScroll(page);
+  });
+
+  test('approve a report: a means and a reference first, then the mark; the reporter is named to the treasurer', async ({ page }) => {
+    const calls = await open(page);
+    const s = scr(page);
+    await toUnit(page);
+    await s.locator('[data-attention="u6-2"]').click();
+    const unit = s.locator('[data-payments-unit="u6-2"]');
+    await expect(unit.locator('[data-row-state]')).toHaveAttribute('data-row-state', 'reported');
+    await expect(unit).toContainText('דנה כהן');
+    await unit.locator('[data-mark="paid"]').click();
+    await expect(unit.locator('[data-mark-error]')).toContainText('אמצעי תשלום ואסמכתה');
+    expect(calls.marks).toEqual([]);
+    await unit.locator('[data-means]').getByText('מזומן').click();
+    await unit.locator('input[data-reference]').fill('קבלה 77');
+    await unit.locator('[data-mark="paid"]').click();
+    await expect.poll(() => calls.marks.length).toBe(1);
+    expect(calls.marks[0]).toEqual({ path: 'tenants/charges/ch-month/units/u6-2/mark', body: { period: '2027-03', action: 'paid', revision: 2, means: 'cash', reference: 'קבלה 77' } });
+    await expect(s.locator('[data-notice]')).toContainText('שולמה');
+    await noScroll(page);
+  });
+
+  test('exempt and back to unpaid; a stale row says so and reloads', async ({ page }) => {
+    const calls = await open(page, { refuseMark: 'tenants_charge_moved' });
+    const s = scr(page);
+    await toBuilding(page);
+    await s.locator('tenants-payments-picture button.u[data-unit="u6-1"]').click();
+    const unit = s.locator('[data-payments-unit="u6-1"]');
+    await expect(unit.locator('[data-row-state]')).toHaveAttribute('data-row-state', 'paid');
+    await expect(unit).toContainText('קבלה 1201');
+    await expect(unit.locator('[data-mark="paid"]')).toHaveCount(0);
+    const before = calls.details.length;
+    await unit.locator('[data-mark="unpaid"]').click();
+    await expect(unit.locator('[data-mark-error]')).toContainText('השתנתה');
+    expect(calls.marks[0].body).toEqual({ period: '2027-03', action: 'unpaid', revision: 2 });
+    await expect.poll(() => calls.details.length).toBeGreaterThan(before);
+  });
+
+  test('a new demand: the form stops a card-like text and a bad link before the server; the body has no payment-detail field', async ({ page }) => {
+    const calls = await open(page);
+    const s = scr(page);
+    await s.locator('[data-new-charge-open]').click();
+    const dlg = s.locator('[data-new-charge]');
+    await expect(dlg).toBeVisible();
+    await expect(dlg).toContainText('אין כאן שדה לכרטיס אשראי');
+    await s.locator('[data-save-charge]').click();
+    await expect(dlg.locator('[data-field-error="title"]')).toBeVisible();
+    await expect(dlg.locator('[data-field-error="amount_minor"]')).toBeVisible();
+    await dlg.locator('input[data-f="title"]').fill('ועד בית אפריל');
+    await dlg.locator('input[data-f="amount"]').fill('250.50');
+    await dlg.locator('input[data-f="due"]').fill(DUE);
+    await dlg.locator('[data-f="recurrence"]').getByText('חודשית').click();
+    await dlg.locator('input[data-f="payee"]').fill('כרטיס 4111 1111 1111 1111');
+    await dlg.locator('input[data-f="link"]').fill('javascript:alert(1)');
+    await s.locator('[data-save-charge]').click();
+    await expect(dlg.locator('[data-field-error="payee"]')).toBeVisible();
+    await expect(dlg.locator('[data-field-error="pay_link"]')).toBeVisible();
+    expect(calls.creates).toEqual([]);
+    await dlg.locator('input[data-f="payee"]').fill('גזבר הוועד, דירה 9');
+    await dlg.locator('input[data-f="link"]').fill('https://pay.example.test/b7');
+    await s.locator('[data-save-charge]').click();
+    await expect.poll(() => calls.creates.length).toBe(1);
+    expect(calls.creates[0]).toEqual({ building_id: 'b-sea', title: 'ועד בית אפריל', amount_minor: 25050, currency: 'ILS', due_date: DUE, recurrence: 'monthly',
+      audience: { kinds: ['apartment', 'shop', 'office'] }, payee: 'גזבר הוועד, דירה 9', pay_link: 'https://pay.example.test/b7' });
+    await expect(s.locator('[data-notice]')).toContainText('נפתחה');
+  });
+
+  test('close asks first; the export downloads the shown period in the page language', async ({ page }) => {
+    const calls = await open(page);
+    const s = scr(page);
+    const download = page.waitForEvent('download');
+    await s.locator('[data-export]').click();
+    expect((await download).suggestedFilename()).toBe('payments-2027-03.csv');
+    expect(calls.exports[0].get('period')).toBe('2027-03');
+    expect(calls.exports[0].get('lang')).toBe('he');
+    await s.locator('[data-close-charge]').click();
+    await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
+    await expect.poll(() => calls.closes.length).toBe(1);
+    expect(calls.closes[0]).toEqual({ revision: 3 });
+  });
+
+  test('a demand with no payment and no report yet can be deleted after a question; otherwise there is no delete', async ({ page }) => {
+    const first = await open(page);
+    await expect(scr(page).locator('[data-delete-charge]')).toHaveCount(0);
+    expect(first.deletes).toEqual([]);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    const calls = await open(page, { canDelete: true });
+    const s = scr(page);
+    await s.locator('[data-delete-charge]').click();
+    await expect(page.locator('sw-confirm-dialog')).toContainText('לא ניתן לבטל');
+    await page.locator('sw-confirm-dialog [data-confirm-ok]').click();
+    await expect.poll(() => calls.deletes).toEqual(['ch-month?revision=3']);
+    await expect(s.locator('[data-notice]')).toContainText('נמחקה');
+    await noScroll(page);
+  });
+
+  test('the committee in view-only: no marks, no new demand, no close, no reporter names', async ({ page }) => {
+    const calls = await open(page, { canManage: false, mode: 'treasurer_only' });
+    const s = scr(page);
+    await expect(s.locator('[data-new-charge-open]')).toHaveCount(0);
+    await expect(s.locator('[data-close-charge]')).toHaveCount(0);
+    await expect(s.locator('[data-delete-charge]')).toHaveCount(0);
+    await toUnit(page);
+    await s.locator('[data-attention="u6-2"]').click();
+    const unit = s.locator('[data-payments-unit="u6-2"]');
+    await expect(unit.locator('[data-mark]')).toHaveCount(0);
+    await expect(unit).not.toContainText('דנה כהן');
+    await expect(unit).toContainText('צפייה בלבד');
+    await expect(unit).toContainText('רק הגזבר מסמן תשלום');
+    expect(calls.marks).toEqual([]);
+  });
+
+  test('no demands yet; the module off', async ({ page }) => {
+    await open(page, { noCharges: true });
+    await expect(scr(page).locator('[data-no-charges]')).toHaveCount(1);
+  if (!isNarrow(page)) await expect(scr(page).locator('[data-no-charges]')).toBeVisible();
+    await noScroll(page);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await install(page, { off: true });
+    await gotoApp(page, screenUrl());
+    await expect(scr(page).locator('[data-payments-off]')).toBeVisible({ timeout: 30_000 });
+  });
+});
