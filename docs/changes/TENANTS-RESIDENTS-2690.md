@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| Branch | `pilot/TENANTS-RESIDENTS-2690`, rebased on `pilot/TENANTS-CORE-2690` at `a2852a0d9` (the core's category shell); the core's review fixes merged at `7b4c301a3`, the core's path refusal at `c9e71a42d` (merge `414d5ae18`), its settings texts at `ea672d19b` (merge `896d7c6b4`) and its labelled module check at `87b301a5b` (merge `73ca0a8b0`) |
+| Branch | `pilot/TENANTS-RESIDENTS-2690`, rebased on `pilot/TENANTS-CORE-2690` at `a2852a0d9` (the core's category shell); the core's review fixes merged at `7b4c301a3`, the core's path refusal at `c9e71a42d` (merge `414d5ae18`), its settings texts at `ea672d19b` (merge `896d7c6b4`), its labelled module check at `87b301a5b` (merge `73ca0a8b0`), its export cell guard at `716885cd7` (merge `346738515`) and its kept-Hebrew count at `1ffc073bf` (merge `6131cd988`) |
 | Design | `docs/changes/CR-TENANTS-2690.md` section 8.1 (the residents tab), 6 (settings), 12 (the building picture); look: the approved mockup, branch `mockup/TENANTS-2690` |
-| Status | **Review fixes in (15.12, see "Review fixes"); the backend and the build checks green; ten browser tests red, all from the row's first commit (see "The residents browser spec").** No migration. |
-| Next step | 1. fix the three panel overflows in "The residents browser spec" and run the spec on three projects; 2. the gate row plugs the paired phones in (`setDeviceSource`, or its routes as outlined below); 3. the row joins its train after the core |
+| Status | **Review fixes in (15.12); the three panel overflows fixed (16.12, see "The residents browser spec"); the backend, the build checks and the browser specs green on the PC (36 of 36 on three projects).** No migration. |
+| Next step | 1. the gate row plugs the paired phones in (`setDeviceSource`, or its routes as outlined below); 2. the row joins its train after the core |
 
 ## What changed
 
@@ -115,6 +115,14 @@ Review fixes (15.12), PC, one test file per run:
 | the whole file `tests/test_tenants_residents_2690.py` at `d86312701` | **1 failed**, 22 passed: the worst-case test looked for `"972"` anywhere in the list and a random hexadecimal id held those digits. It now looks for the numbers themselves in both forms (`8e84640a9`): `-k worst_case` **1 passed** |
 | the empty-building browser test, desktop + tablet, twice each, at the row's original head and at the fixes | **1 of 4** and **2 of 4** red: the screen 4-5 px taller than its room while the panels slide in (their entrance animation). The nothing-scrolls check now waits for the animations to end (`8e84640a9`); in the next full run the test passed on all three projects |
 | PC (heavy queue), the residents spec at `d86312701` + the animation wait | **10 failed, 23 passed** - only the ten panel-overflow failures, the same ten as at the row's original head (see "The residents browser spec") |
+| **red first** (16.12, the panel overflows): the new unit test of the tree's page before `treePerPage`; the ten browser tests above | the unit spec does not load (`treePerPage` is not exported); the ten red tests |
+| **green**: `unit-tenants-residents-2690` after `treePerPage` | **12 passed** (17.7 s) |
+| PC (heavy queue) after the three fixes: tsc app / tests, eslint (`src/tenants`), build, budget, lazy tags, the residents spec and the core's shell spec on three projects | tsc 0 / 0, eslint 0, build 0, budget 0, lazy 0; browser **51 passed**, 0 failed (residents 36 of 36, shell 15 of 15; 2.9 min) |
+| the same run: unused exports, the unit specs | **red**: unused exports 1 above the baseline (the type `TreeRoom` used only in its own file: no longer exported); i18n ratchet: Hebrew kept on purpose 878 > 876 - one from the core's settings keywords (raised in the core, `1ffc073bf`), one from this row's editor (the language's own name, `'עברית'`, marked in `222da0feb`). Raised to 878 with `node scripts/i18n_missing_keys.mjs --ratchet --allow-raise` (`keptTotal` only) |
+| `-k "unknown_building_get_404 or never_carries_a_full_number"` (the lead's note: a red run on `"67"`, again a short digit run inside the random request id) | **2 passed** (88.4 s) after both tests look for the values themselves (`a9ce6c4e9`) |
+| impeccable's detector over `tenants-residents.ts`; design ratchet; spec lint | no finding; every count at its baseline (px-literal 25506); 0 findings in 3 files |
+| PC (heavy queue) after the two corrections: tsc app, unused exports, the unit specs (residents, core, i18n ratchet, language packs) | tsc 0; unused 0; **38 passed**, 0 failed (39.8 s) |
+| the whole file `tests/test_tenants_residents_2690.py` at the head | **23 passed**, 0 failed (156.6 s) |
 
 Before the review (15.12):
 
@@ -134,17 +142,22 @@ Before the review (15.12):
 The test-server lane above replaced the older row (`~/work/res2690_job.sh`, never ran). Not re-run on the test server after
 `222da0feb`: the PC runs above cover the same checks at the head.
 
-### The residents browser spec - ten red tests, all from the row's first commit
+### The residents browser spec - the ten panel overflows (fixed 16.12)
 
-The same ten tests are red at the row's original head (`445d099ab`) and at the fixes, so the fixes did not cause them; they block
-the row's train until fixed. Each is the check "no panel overflows" (a panel's content larger than the panel, clipped by its
-`overflow: hidden`). Found by walking every element of the red panels (a temporary diagnostic copy of the spec, not committed):
+Ten tests were red at the row's original head (`445d099ab`) and after the review fixes alike, each on the check "no panel overflows"
+(a panel's content larger than the panel, clipped by its `overflow: hidden`). Found by walking every element of the red panels (a
+temporary diagnostic copy of the spec, not committed), fixed on the lead's request (16.12) without any scrolling - a control screen
+never scrolls - and in the module's own look (`src/tenants/tenants-residents.ts`, `src/tenants/residents-logic.ts`):
 
-| Where | What is clipped | Likely fix (not made: the row's layout, outside the review) |
+| Where | What was clipped | Fix |
 |---|---|---|
-| the building panel, tablet and phone (4 tests) | the building picker's chip in the panel heading: its chevron sits 17 px past the panel's edge. The building name (`.t`, `flex: none`) keeps its full width and squeezes the chip below its own content; the panel is then scrolled sideways by the browser (focus), which also moves the heading's other side 5 px out | let the building name give way (`flex: 0 1 auto; min-inline-size: 0` with an ellipsis) and keep the chip at its content width (`flex: none`) |
-| the unit panel, the worst case and the long lists set to scroll (5 tests) | the residents' pills row (`.people`, `flex: none`) is as wide as all its pills on one line (691 px paged, 1768 px with every row drawn, in a 436 px panel), with the pager beside it pushed out | `.people { flex: 1 1 0 }` so the row wraps inside the panel (the scroll mode already caps it at two rows); with four long names on a page the row may then take two lines, so the card below must keep fitting |
-| the tree panel, desktop worst case (1 test) | the tree draws one row more than its room: 31 px past the panel's bottom, the pager under it | a page size from the tree's measured height instead of the fixed 12 rows, or fewer rows per page |
+| the building panel, tablet and phone (4 tests) | the building picker's chip in the heading: the building name (`.t`, `flex: none`) kept its full width and squeezed the chip below its content (its chevron 17 px past the panel's edge); the browser then scrolled the clipped panel sideways on focus | the building name (`.t.bn`) gives way with an ellipsis (`flex: 0 1 auto; min-inline-size: 0; text-overflow: ellipsis`); the whole name stays in its `title` and in the heading's text for a screen reader. The picker keeps its own width, at most half the heading, and fits its label inside as it always does (`fit-text`) |
+| the unit panel, the worst case and the long lists set to scroll (5 tests) | the residents' row (`.people`, `flex: none`) was as wide as all its names on one line (691 px paged, 1768 px with every row drawn, in a 436 px panel), the pager pushed out | the row takes the panel's width and wraps (`flex: 1 1 0`), two names to a line at most (`max-inline-size: calc((100% - gap) / 2)`, a long name ends in an ellipsis, its title and the card's heading carry it whole): a page of four is two lines, and the card below keeps its room on all three sizes (the spec checks the lines and that the card does not overflow). So nothing is left over: the "+N" fallback the lead allowed was not needed. With the long lists set to `scroll` (the installation's own choice) the row keeps its two-line cap as before |
+| the tree panel, desktop (1 test) | the tree drew a fixed 12 rows under the building, one more than its room: 31 px past the panel's bottom, the pager under it | the page is what the panel holds, measured on the drawn tree (`measureTree`: the panel's inner height, the tree's heading and padding, one row and its gap, the pager's row) and computed by `treePerPage` (unit-tested); measured again when the panel changes size and after every drawing. The tree shows on desktop only (below 1100 px it folds away by design), so its pages are checked there; the floor list and the residents keep their own pagers on all three sizes |
+
+New checks in the spec: the worst case counts the residents' lines (at most two) and pages the tree on desktop (the next page draws
+inside the panel); a new test checks the long building name: its title, the picker inside the heading, the name cut on the narrow
+sizes. The spec now has 12 tests (36 on three projects).
 
 NOT_RUN: the full backend and frontend suites (the release gate's job); pixel baselines (no pixel spec covers the new screen; none
 refreshed); a lab check (no device is touched); the English interface by eye (texts written, checked only by the i18n unit specs).

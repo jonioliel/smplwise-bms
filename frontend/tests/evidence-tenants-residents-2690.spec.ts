@@ -384,9 +384,21 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     const fits = await nm.evaluate((el) => el.getBoundingClientRect().right <= (el.closest('.rcard') as HTMLElement).getBoundingClientRect().right + 1);
     expect(fits).toBe(true);
     await noScroll(page);
+    // four residents a page wrap inside the panel, at most two lines; the card keeps its room (noScroll: no panel and no card overflows)
+    const tops = await s.locator('[data-person]').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))).size);
+    expect(tops).toBeLessThanOrEqual(2);
     await s.locator('[data-tenants-unit] sw-pager').locator('[data-pager-next]').click();
     await expect(s.locator('[data-person="c2-1-4"]')).toBeVisible();
     await noScroll(page);
+    if (!isNarrow(page)) {
+      // the tree's page is what its panel holds (measured): the floors and the open floor's nine units take more than one page, the
+      // pager under them; the next page draws inside the panel too
+      const tp = s.locator('[data-tenants-tree] sw-pager');
+      await expect(tp.locator('[data-pager-at]')).toHaveText(/^1 \/ [2-9]$/);
+      await tp.locator('[data-pager-next]').click();
+      await expect(tp.locator('[data-pager-at]')).toHaveText(/^2 \/ [2-9]$/);
+      await noScroll(page);
+    }
   });
 
   test('the long lists set to scroll: every row drawn, no pager, the lists scroll inside their panel only', async ({ page }) => {
@@ -396,6 +408,23 @@ test.describe('TENANTS-RESIDENTS-2690 the residents tab', () => {
     await expect(s.locator('[data-person]')).toHaveCount(12);
     await expect(s.locator('[data-tenants-unit] sw-pager')).toHaveCount(0);
     await expect(s).toHaveAttribute('data-long-lists', 'scroll');
+    await noScroll(page);
+  });
+
+  test('a long building name ends in an ellipsis beside the building picker; the whole name is its title', async ({ page }) => {
+    await open(page);
+    const s = scr(page);
+    const name = s.locator('[data-tenants-building] h2 .t');
+    await expect(name).toHaveAttribute('title', 'מגדל הים - בניין מגורים עם שם ארוך מאוד לבדיקה');
+    await settle(page);
+    const g = await s.locator('[data-tenants-building]').evaluate((panel) => {
+      const h2 = panel.querySelector('h2')!.getBoundingClientRect();
+      const chip = panel.querySelector('[data-building-picker]')!.shadowRoot!.querySelector('[data-dropdown-chip]')!.getBoundingClientRect();
+      const t = panel.querySelector('h2 .t') as HTMLElement;
+      return { inside: chip.left >= h2.left - 1 && chip.right <= h2.right + 1, cut: t.scrollWidth > t.clientWidth };
+    });
+    expect(g.inside, 'the picker stays inside the heading').toBe(true);
+    if (isNarrow(page)) expect(g.cut, 'the long name gives way').toBe(true);
     await noScroll(page);
   });
 

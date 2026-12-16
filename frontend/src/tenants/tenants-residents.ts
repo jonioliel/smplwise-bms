@@ -22,7 +22,7 @@ import * as api from './residents-api';
 import { tenantsStructure, tenantsSummary, tenantsUnitCards } from '../api/tenants';
 import {
   filterBody, filterCount, filtersActive, floorOfUnit, floorsTopDown, kpisOf, NO_FILTERS, pageCountOf, phoneCell, reachMap, refusalOf, ROLES,
-  treePageOf, treeRows, unitById, type Filters, type Reach,
+  treePageOf, treePerPage, treeRows, unitById, type Filters, type Reach,
 } from './residents-logic';
 import { CHANNEL_TEXT, CONSENT_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
@@ -31,6 +31,7 @@ import { tenantsWord } from '../i18n/tenants';
 
 type Step = 'building' | 'unit';
 
+/** Rows per page of the tree until its panel is measured (`measureTree`: a page is then what the panel holds). */
 const TREE_PER_PAGE = 12;
 const LIST_PER_PAGE = 7;
 const FLOOR_PER_PAGE = 6;
@@ -65,6 +66,8 @@ export class TenantsResidents extends LitElement {
   @state() private openFloor = '';
   @state() private unitId = '';
   @state() private treePage = 1;
+  /** Rows of the tree under the building row that one page takes in its panel, measured (`measureTree`); -1 until measured, 0 = all fit. */
+  @state() private treeFit = -1;
   @state() private floorPage = 1;
   @state() private filters: Filters = NO_FILTERS;
   @state() private searchText = '';
@@ -94,6 +97,9 @@ export class TenantsResidents extends LitElement {
   });
   private searchTimer = 0;
   private noticeTimer = 0;
+  private treeRo: ResizeObserver | null = null;
+  private treeSeen: Element | null = null;
+  private treeFrame = 0;
   private seq = { building: 0, list: 0, unit: 0, card: 0 };
 
   static styles = [residentsCss, css`
@@ -103,11 +109,18 @@ export class TenantsResidents extends LitElement {
     /* the long lists set to scroll: the residents of a unit scroll inside two rows of names (the card below keeps its room) */
     :host([data-long-lists='scroll']) .people { max-block-size: calc(var(--sw-ctl-h-lg) * 2 + var(--sw-s-1h)); }
     .no { flex: none; inline-size: var(--sw-s-8); block-size: var(--sw-s-8); border-radius: var(--sw-r-sm); display: grid; place-items: center; background: var(--sw-surface-3); color: var(--sw-heading); font-weight: 800; font-size: var(--sw-fs-sm); overflow: hidden; }
-    .people { display: flex; flex-wrap: wrap; gap: var(--sw-s-1h); flex: none; min-inline-size: 0; }
-    .people .pill { max-inline-size: 100%; padding-inline: var(--sw-s-1) var(--sw-s-3); }
+    /* the residents of a unit wrap inside the panel's width, two names to a line at most (a long name ends in an ellipsis; the whole
+       name is its title and the card's heading below): a page of four is two lines, and the card keeps its room */
+    .people { display: flex; flex-wrap: wrap; gap: var(--sw-s-1h); flex: 1 1 0; min-inline-size: 0; }
+    .people .pill { max-inline-size: calc((100% - var(--sw-s-1h)) / 2); min-inline-size: 0; padding-inline: var(--sw-s-1) var(--sw-s-3); }
     .people .pill span { overflow: hidden; text-overflow: ellipsis; min-inline-size: 0; }
     .people .pill.former { opacity: 0.7; }
     .unit-top { display: flex; align-items: center; gap: var(--sw-s-2); flex: none; min-inline-size: 0; }
+    .unit-top sw-pager { flex: none; }
+    /* the building's name gives way to its picker in the heading: it ends in an ellipsis (the whole name stays in its title and in the
+       heading's text for a screen reader); the picker keeps its own width, at most half the heading, and fits its label inside */
+    .panel > h2 .t.bn { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+    .panel > h2 [data-building-picker] { flex: none; max-inline-size: 50%; }
     .rows { display: flex; flex-direction: column; gap: var(--sw-s-1h); flex: 1; min-block-size: 0; }
     .rows .well .tags { display: flex; gap: var(--sw-s-1); flex: none; align-items: center; }
     .rows .well .ph { font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
@@ -126,6 +139,54 @@ export class TenantsResidents extends LitElement {
     super.disconnectedCallback();
     window.clearTimeout(this.searchTimer);
     window.clearTimeout(this.noticeTimer);
+    cancelAnimationFrame(this.treeFrame);
+    this.treeRo?.disconnect();
+    this.treeRo = null;
+    this.treeSeen = null;
+  }
+
+  protected updated(): void {
+    // the tree's page is what its panel holds: measure when the panel changes size (the observer) and after every drawing (the rows
+    // under the building change with the open floor, the building and the overview)
+    const panel = this.renderRoot.querySelector('[data-tenants-tree]');
+    if (panel !== this.treeSeen) {
+      this.treeRo?.disconnect();
+      this.treeSeen = panel;
+      if (panel) {
+        this.treeRo ??= new ResizeObserver(() => this.measureTree());
+        this.treeRo.observe(panel);
+      }
+    }
+    cancelAnimationFrame(this.treeFrame);
+    if (panel) this.treeFrame = requestAnimationFrame(() => this.measureTree());
+  }
+
+  /** How many rows of the tree a page takes: the panel's inner height, the tree's own heading and padding, one row and its gap, and
+   * the pager's row (before the pager is drawn, a row's room - more than it takes) - all read from the drawn tree, never guessed.
+   * Nothing is measured while the tree is folded away (below 1100 px) or not drawn yet. */
+  private measureTree(): void {
+    const panel = this.renderRoot.querySelector<HTMLElement>('[data-tenants-tree]');
+    const tree = panel?.querySelector('sw-place-tree');
+    const lines = tree?.shadowRoot?.querySelectorAll<HTMLElement>('.line');
+    if (!this.lists.paged || !panel || !tree || !panel.offsetParent || !lines || lines.length < 2) return;
+    const ps = getComputedStyle(panel);
+    const nav = tree.shadowRoot?.querySelector('nav');
+    const top = tree.getBoundingClientRect().top;
+    const a = lines[0].getBoundingClientRect();
+    const b = lines[1].getBoundingClientRect();
+    const step = b.top - a.top;
+    const pagerRow = panel.querySelector('.tree-pager');
+    const fit = treePerPage({
+      room: panel.clientHeight - parseFloat(ps.paddingTop) - parseFloat(ps.paddingBottom),
+      chrome: a.top - top + (nav ? parseFloat(getComputedStyle(nav).paddingBottom) : 0),
+      step,
+      gap: b.top - a.bottom,
+      pager: pagerRow ? pagerRow.getBoundingClientRect().height + (parseFloat(ps.rowGap) || 0) : step,
+    }, treeRows({ ...this.treeInput(), perPage: 0, page: 1 }).rows.length - 1);
+    if (step > 0 && fit !== this.treeFit) {
+      this.treeFit = fit;
+      this.treePage = this.treePageNow();
+    }
   }
 
   // ---------------------------------------------------------------------------------------------- loading
@@ -271,7 +332,7 @@ export class TenantsResidents extends LitElement {
     const b = this.summary?.buildings.find((x) => x.id === this.buildingId);
     return {
       buildingId: this.buildingId, buildingName: b?.name ?? '', structure: this.structure, reach: reachMap(this.overview?.units),
-      openFloor: this.openFloor, selectedUnit: this.unitId, perPage: this.lists.paged ? TREE_PER_PAGE : 0, page: this.treePage,
+      openFloor: this.openFloor, selectedUnit: this.unitId, perPage: !this.lists.paged ? 0 : this.treeFit < 0 ? TREE_PER_PAGE : this.treeFit, page: this.treePage,
       unitName: (u: { label: string }, n: number) => (n ? tr('{unit} {label} · {n}', { unit: this.unitWord(), label: u.label, n }) : tr('{unit} {label}', { unit: this.unitWord(), label: u.label })),
       floorName: (f: { name: string }) => f.name,
     };
@@ -407,7 +468,7 @@ export class TenantsResidents extends LitElement {
 
   private middle() {
     const b = this.summary?.buildings.find((x) => x.id === this.buildingId);
-    const head = html`<h2><span class="t" title=${b?.name ?? ''}>${b?.name ?? ''}</span><span class="sp"></span>${this.buildingPicker()}</h2>`;
+    const head = html`<h2><span class="t bn" title=${b?.name ?? ''}>${b?.name ?? ''}</span><span class="sp"></span>${this.buildingPicker()}</h2>`;
     if (filtersActive(this.filters)) return html`<section class="panel" data-step="building" ?data-on=${this.step === 'building'} data-tenants-results>${head}${this.results()}</section>`;
     const floors = floorsTopDown(this.structure);
     const reach = reachMap(this.overview?.units);
@@ -514,7 +575,7 @@ export class TenantsResidents extends LitElement {
               ${cards.slice((page - 1) * per, page * per).map((c) => html`<button type="button" class="pill who" data-person=${c.id} aria-current=${c.id === this.cardId ? 'true' : 'false'} title=${c.name}
                 @click=${() => void this.pickCard(c.id)}><sw-avatar decorative name=${c.name} size="24"></sw-avatar><span>${c.name}</span></button>`)}
             </div>
-            ${pages > 1 ? html`<span class="sp"></span><sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.peoplePage = e.detail.page)}></sw-pager>` : nothing}
+            ${pages > 1 ? html`<sw-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.peoplePage = e.detail.page)}></sw-pager>` : nothing}
           </div>
           ${this.cardError ? html`<sw-state-panel state="error" compact heading=${tr('הכרטיס לא נטען')} hint=${this.cardError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.pickCard(this.cardId)}></sw-state-panel>`
             : this.card ? html`<tenants-resident-card .card=${this.card} ?seesPhones=${!!o?.sees_phones} ?canManage=${manage}

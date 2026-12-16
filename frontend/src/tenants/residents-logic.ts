@@ -111,6 +111,26 @@ export function treeRows(t: TreeInput): TreePage {
   return { rows: [head, ...body.slice((page - 1) * per, page * per)], page, pages };
 }
 
+/** The tree's room, measured on the screen: the height inside its panel, what stands above the first row and under the last (the
+ * tree's own heading and padding), one row with the gap under it, that gap, and the pager's row with the gap above it. */
+interface TreeRoom {
+  room: number;
+  chrome: number;
+  step: number;
+  gap: number;
+  pager: number;
+}
+
+/** How many rows under the building's own row one page of the tree takes in its measured room (a control screen never scrolls, so a
+ * page is what the panel holds): 0 when the building row and all `bodyRows` fit without a pager (one page), else at least 1. Nothing
+ * measured (`step` 0) is 0 as well - the caller keeps its default until it can measure. */
+export function treePerPage(m: TreeRoom, bodyRows: number): number {
+  if (m.step <= 0) return 0;
+  const fit = (h: number) => Math.floor((h - m.chrome + m.gap) / m.step);
+  if (fit(m.room) >= bodyRows + 1) return 0;
+  return Math.max(1, fit(m.room - m.pager) - 1);
+}
+
 /** The page of the tree that shows the selection: the selected unit's row, else its open floor's row (1 when neither is there). */
 export function treePageOf(t: Omit<TreeInput, 'page'>): number {
   const all = treeRows({ ...t, perPage: 0, page: 1 }).rows.slice(1);

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import {
   addsNumber, appState, createBody, dayText, instantDay, filterBody, filterCount, filtersActive, floorOfUnit, floorsTopDown, formOf, kpisOf, liveDevices, NO_FILTERS, pageCountOf,
-  patchBody, phoneCell, phoneChangeWarning, phoneLooksValid, phoneUsage, reachMap, refusalOf, statusOf, treePageOf, treeRows, validateForm,
+  patchBody, phoneCell, phoneChangeWarning, phoneLooksValid, phoneUsage, reachMap, refusalOf, statusOf, treePageOf, treePerPage, treeRows, validateForm,
   type CardForm, type TenantDevice, type TreeInput,
 } from '../src/tenants/residents-logic';
 import { deviceSource, setDeviceSource, type DeviceSource } from '../src/tenants/residents-api';
@@ -58,6 +58,20 @@ test('the tree pages: the building row on every page, the page that holds the se
   expect(treePageOf({ ...tree({ perPage: 2, openFloor: 'f3', selectedUnit: '' }) })).toBe(1);
   expect(treePageOf({ ...tree({ perPage: 0 }) })).toBe(1); // the long lists scroll: one page
   expect(treeRows(tree({ structure: null })).rows.map((r) => r.id)).toEqual(['b:b1']); // nothing defined yet
+});
+
+test('the tree page takes what its panel holds: measured rows, the building row and the pager counted, no pager when all fit', () => {
+  // rows of 44 with a gap of 2 (a step of 46), 44 above the first row and under the last, a pager row of 38 with its gap
+  const m = { room: 606, chrome: 44, step: 46, gap: 2, pager: 38 };
+  expect(treePerPage(m, 11)).toBe(0); // 12 rows (the building and 11) take 44 + 12 * 46 - 2 = 594 <= 606: one page, no pager
+  expect(treePerPage(m, 12)).toBe(10); // 13 rows do not fit: with the pager, 11 rows fit - the building row and 10
+  expect(treePerPage(m, 40)).toBe(10);
+  expect(treePerPage({ ...m, room: 330 }, 40)).toBe(4); // a lower panel takes fewer rows
+  expect(treePerPage({ ...m, room: 100 }, 40)).toBe(1); // never less than one row under the building
+  expect(treePerPage({ ...m, step: 0 }, 40)).toBe(0); // nothing measured: no paging decision (the caller keeps its default)
+  // the pages that follow from it: 5 rows under the building at 2 a page are 3 pages, at 0 (all fit) one page
+  expect(treeRows(tree({ perPage: treePerPage({ ...m, room: 230 }, 5), page: 1 })).pages).toBe(3);
+  expect(treeRows(tree({ perPage: treePerPage(m, 5), page: 1 })).pages).toBe(1);
 });
 
 test('floors and units: top down, the floor of a unit', () => {
