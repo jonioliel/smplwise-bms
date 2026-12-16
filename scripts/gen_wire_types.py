@@ -195,6 +195,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "TenantsStructure": ("wire-tenants-structure.ts", ("tenants_structure",)),  # TENANTS-STRUCT-2690: the structure editor and the file import
     "TenantsResidents": ("wire-tenants-residents.ts", ("tenants_residents",)),  # TENANTS-RESIDENTS-2690: the residents screen's reads
     "TenantsGate": ("wire-tenants-gate.ts", ("tenants_devices",)),  # TENANTS-GATE-2690: residents' paired phones, pairing state, residents' link
+    "TenantsMessages": ("wire-tenants-messages.ts", ("tenants_messages",)),  # TENANTS-MSG-2690: messages to residents
     "VideoServices": ("wire-video-services.ts", ("video_services",)),  # RELEASE-2590-ALL: the WEBRTC-REACH-2590 route
     "WiskeyInstallerClock": ("wire-wiskey-installer-clock.ts", ("wiskey_installer_clock",)),
     "WiskeyInstallerLifecycle": ("wire-wiskey-installer-lifecycle.ts", ("wiskey_installer_lifecycle",)),

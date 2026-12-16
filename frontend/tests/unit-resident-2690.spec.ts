@@ -532,7 +532,8 @@ test('the page registers its own two sections, home and settings, through the re
   expect(code(path.join(RES, 'sections.ts')).trim().split('\n').every((l) => /^import '\.\/[a-z-]+';$/.test(l.trim()))).toBe(true);
   expect(list).toContain("import './section-home';");
   // the page's own home cards are home parts too, before any content part (a feed of a later row starts at order 10)
-  expect(reg.homeParts().map((p) => [p.id, p.order])).toEqual([['update', 1], ['new-device', 2], ['consent', 3]]);
+  // RELEASE-2690-TRAIN: row MSG's messages feed is the first content part
+  expect(reg.homeParts().map((p) => [p.id, p.order])).toEqual([['update', 1], ['new-device', 2], ['consent', 3], ['messages', 10]]);
 });
 
 test('an entry page answers /<prefix>/d (row LINK: the download page); a later registration of the same route replaces it', async () => {

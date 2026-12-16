@@ -5,6 +5,7 @@
  */
 import './tokens.css';
 import './styles.css';
+import './section-messages.css'; // row MSG: the messages feed's stylesheet (a section module imports no .css)
 import './sections';
 import { ResidentApp } from './app';
 import { GateClient } from './api';
