@@ -11,11 +11,13 @@ times (each moved after its first merge), BOARD twice; then `release/2670-all` a
 **State: every Tenant Relations row is merged, the module's migrations are renumbered to follow 2.67 (0243-0248, contiguous), the
 merged tree's static gates are clean, and the PC lanes ran on the final tree (section 5): what they found - in the merge and the
 rows' own defects - is fixed on the train, and so is every item of the runner's results on the rows' heads (section 5, the last
-table); what is red on the 2.67 base itself is listed in section 7. The runner job is written, not started (section 6). Not tagged,
-not published; this is not a release.**
+table); what is red on the 2.67 base itself is listed in section 7. The runner job ran once, at `81a3503ce`: its one red of the
+train (a race in the messages spec) is fixed, the rest is the 2.67 base or made at the release (section 6). Not tagged, not
+published; this is not a release.**
 
 Next step:
-1. Queue the runner job `~/work/tr2690_job.sh` once the runner is open again (section 6), read its result, fix on the train what it finds.
+1. Queue the runner job `~/work/tr2690_job.sh` again at the new head (section 6), read its result, fix on the train what it finds.
+   Merge `release/2670-all` once the 2.66 merge into it is pushed (the lead's word), not before.
 2. Merge the rows' next rounds when they land (fetch, merge with `--no-ff`, push fast-forward only). Still open on LINK's side: L3's
    route side - the download count at the stream start is placed by the gate's rule, but its own refusal is not yet honoured.
 3. FILE and PRIVACY build on this branch; PRIVACY's migration takes the next free number (0249 today).
@@ -296,6 +298,21 @@ the bundle budget, ruff on the changed Python files, every `tests/test_tenants_*
 
     cd ~/work && setsid nohup ~/work/slotc.sh bash ~/work/tr2690_job.sh <head sha> > ~/work/tr2690_job.out 2>&1 < /dev/null &
 
+### The first run, at `81a3503ce` (2026-12-16; `~/work/RELEASE-2690-TRAIN-result.txt`, logs in `~/work/tr2690-out/`)
+
+Green: both builds, tsc app / tests / scripts, eslint `src`, the rows' unit specs (141 passed), the residents' page specs (66 passed),
+the bundle budget, every `test_tenants_*.py` (core and the rows). Red, each read:
+
+| red | what it is | on the train |
+|---|---|---|
+| tenants page specs: 205 passed, 1 skipped, **1 failed** - messages "who, what, who gets it", desktop, `expect(sent.token).toBe(...)` | a race in the spec, not the screen. The two tokens decode (the mock's token is a hash of the preview input) to the same audience with the text **without** the template (`ללא כותרת`, empty body; the spec's `last`) and **with** it (what was sent). The preview counts do not depend on the text, so they already showed from the preview asked before the template, and the spec took that one as the last; the screen sent - correctly - the token of the preview that matches what is written | fixed (`9c41909a3`): the spec waits until the send key is enabled (the screen enables it only for a preview that matches the input) before taking the last preview, and checks that it carries the template's text. **Red, then green, on the PC:** the old spec with the template's preview held back 2.5 s - the same two tokens as the runner (`tok1943ed8b` expected, `tokebf1b56f` sent); the new spec under the same delay passes; without the delay the messages spec passes on the three sizes (18 passed) |
+| `be neighbours` rc=1 | `test_mfa_stepup_gates_2490` (`POST /recording-proof/check`) and `test_gate_always_run` (the four 2.66 / 2.67 files) - nothing else | the 2.67 base (section 7) |
+| ruff on the changed files | 30 findings, all F811 in `test_mfa_stepup_gates_2490.py` (`Found 30 errors`). The 90 "F401" are the text `# noqa: F401` inside the code lines ruff quotes with each F811 (`test_alarm` / `test_mfa_stepup_2490` imports), not findings | the 2.67 base (section 4) |
+| `be release-check` rc=1 | the test's own checks pass - one version, **bridge integration copies identical**, bridge version, **migrations contiguous**, `www`, `www-public`, the release documents; only the final "every required check" is red. On the train's tree `release_check.py` lists two FAIL rows: `www-resident` (intended until the release builds the page) and the shipped UI's build stamp (`www` is rebuilt at the release); the green-gate row is NOT_CHECKED off the runner | expected until the release (section 7) |
+
+Not merged yet: `release/2670-all` moved to `d58065fb6` (READCONN round 2) and moves again with the 2.66 merge; the lead's instruction
+is to merge 2.67 into the train only after that merge is pushed.
+
 ## 7. Red, and not made by this train
 
 Each was checked on the 2.67 base (a worktree at `b0310cbcc`) or at the row's own head; none is fixed here, so the owner of each can
@@ -312,7 +329,7 @@ fixed on the 2.67 train (`bb09d3ad7`, merged here: 813 passed).
 
 ## 8. NOT_RUN
 
-* The runner (Linux, the page pixels of desktop / tablet / mobile): written, not started (section 6).
+* The runner: ran once at `81a3503ce` (section 6, the first run); the messages spec's fix is not yet run there.
 * WisKey: nothing of this train touches it; no WisKey run.
 * The whole backend suite and the whole browser suite: the release gate's job.
 * A real phone, the residents' Android app on a device, a real WhatsApp send, a real tunnel.
