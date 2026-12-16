@@ -572,3 +572,34 @@ test('a copy of the person kept without the paired mark (another tab of the page
   expect(await page.evaluate(() => Object.values(localStorage).join(' '))).not.toContain('דנה');
   expect(await savedLink(page)).toBe(LINK);
 });
+
+test('after a sign-out the next person on the same page load sees nothing of the previous one in settings (a refused change, the phones)', async ({ page }) => {
+  const gate = newGate({ paired: true, consentAsked: false, consent: 'yes' });
+  await open(page, gate, `/home/#${LINK}`);
+  await expect(page.locator('[data-screen="home"]')).toBeVisible();
+  await page.locator('nav [data-tab="settings"]').click();
+  const part = page.locator('[data-part="consent"]');
+  // the first person opens the list of their phones, then a withdrawal of consent is refused and said
+  await page.locator('[data-action="phones"]').click();
+  await expect(page.locator('[data-device="d2"]')).toBeVisible();
+  await page.locator('[data-action="back"]').click();
+  gate.consentFail = 500;
+  await page.locator('[data-action="consent-switch"]').click();
+  await expect(part.locator('[data-role="refusal"]')).toBeVisible();
+  await page.locator('[data-action="signout"]').click();
+  await page.locator('[data-action="signout-confirm"]').click();
+  // another person pairs on the same page load (no reload in between)
+  gate.consentFail = null;
+  gate.units = ['31'];
+  gate.devices = [{ id: 'd7', kind: 'browser', label: 'Android · Chrome', state: 'active', paired_at: '2026-12-16T08:00:00Z', last_seen_at: '2026-12-16T08:00:00Z', this: true }];
+  await pair(page);
+  await page.locator('input[autocomplete="one-time-code"]').pressSequentially(CODE);
+  await expect(page.locator('[data-screen="home"]')).toBeVisible();
+  await page.locator('nav [data-tab="settings"]').click();
+  await expect(part).toBeVisible();
+  await expect(part.locator('[data-role="refusal"]'), 'the earlier person\'s refused change is not said to the next one').toHaveCount(0);
+  await expect(page.locator('[data-role="refusal"]')).toHaveCount(0);
+  await page.locator('[data-action="phones"]').click();
+  await expect(page.locator('[data-device="d7"]')).toBeVisible();
+  await expect(page.locator('[data-device="d2"]')).toHaveCount(0);
+});
