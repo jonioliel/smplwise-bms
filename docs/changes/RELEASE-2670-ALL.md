@@ -2,17 +2,18 @@
 
 Prepared on 2026-12-15 and the night after. Branch `release/2670-all` (local `train/2670-all`, worktree `C:\cloude\wt-train-2670`;
 `frontend\node_modules` is a junction to the main checkout, removed only with `cmd /c rmdir`), cut from `release/2660-all` at
-`2b7c36ac1`; the 2.66.0 release (`2694ab969`) was merged in later. Nine rows merged with `--no-ff`. The night's merges were made in a
+`2b7c36ac1`; the 2.66.0 release (`2694ab969`, then `a69ea141a`) was merged in later. Nine rows merged with `--no-ff`. The night's merges were made in a
 second, detached worktree of the same repository (`C:\cloude\wt-train-2670-m`, removed at the end) so that the PC checks running in the
 first one were not disturbed. No install, no site or device contact.
 
 ## State and next step
 
-**State: the nine rows and 2.66.0 are merged, the migrations are contiguous (0240-0242), the registry is written; the PC checks of the
-first five rows are in section 4, the runner's targeted checks of the head in section 5. Not tagged, not published, no release gate yet.**
+**State: the nine rows and 2.66.0 are merged, the migrations are contiguous (0240-0242), the registry is written; the PC checks are done
+(section 4: every failure found was fixed on the train and run again green); the runner's targeted checks of the head are queued behind
+the 2.66 release gate (section 5). Not tagged, not published, no release gate yet.**
 
 Next step:
-1. Read the runner job `tr2670b` (section 5) and the PC's last steps (section 4) when they land; fix on the train what they find.
+1. Read the runner job `tr2670b` (section 5) when it has run; fix on the train what it finds.
 2. The rows' own jobs that still wait on the runner: WALL-MORE-2670's player and wall pixel specs (`wm2670b`, result
    `~/work/WALL-MORE-2670-result.txt`) and SHIFT-SCOPE-LIMIT-2670's checks (`~/work/SHIFT-SCOPE-LIMIT-2670-out/log.txt`).
 3. The version bump to 2.67.0, the CHANGELOG section, the UI rebuild of `smplwise_vms/www` and ONE full release gate (the lead's).
@@ -32,8 +33,10 @@ Next step:
 | 8 | `SHIFT-SCOPE-LIMIT-2670` | `cc606efdf` | `be35220b8` | The shift summary's incidents section filters by permission before its 5000 cap (built on row 7; the helper is now `scope_clause`); backend only |
 | 9 | `WALL-MORE-2670` | `9e901167b` | `0a59dffd0` | Wall follow-ups of the review of 15.12: a red browser case for the late first picture, findings 5-8; frontend only. Merged before its last runner job, on the lead's word |
 | - | `release/2660-all` | `2694ab969` (2.66.0) | `3ff0803e0` | The 2.66.0 release: GATE-REDS-2660, version 2.66.0, its CHANGELOG section, the UI rebuilt at `ff7964782` |
+| - | `release/2660-all` | `a69ea141a` | `9600e781d` | One spec of 2.66 after its release commit (evidence-site-handover-2640 reads one camera and one item in the form of one); no conflict, and the train's texts for those two notes are 2.66's |
 
-No head moved while the train was built (each was checked after a fetch before its merge and again before the push).
+No row head moved while the train was built (each was checked after a fetch before its merge and again before each push);
+`release/2660-all` moved once, by `a69ea141a`, and was merged again.
 
 The other commits of the train:
 
@@ -44,6 +47,10 @@ The other commits of the train:
 | `89ff05c30` | Registry: the first five rows and the train row (section 6) |
 | `0b880875c` | Two page specs read COUNT-NOUNS's new texts (section 5) |
 | `33cfa17d4` | Registry: rows 6-9, the train row brought up to date (section 6) |
+| `48c80bcea` | This note, first version |
+| `7bbcf128e` | SUPPORT-WINDOW's specs follow 2.66's one-step routes and count forms (section 4) |
+| `8df916134` | `test_delayed_worker_2440`: the floating-point rest of `(now + 0.3) - now` (section 4; the lead's fix, committed as RELEASE-2670-TRAIN) |
+| `6cf19e3c0` | `unit-alarm-stats-2670` compiles against the incidents tables' Partial type (section 4) |
 
 Routes: 2046 in 2.66, 2066 here (SHIFT-AUTO 3, EVIDENCE-LINK 7, SUPPORT-WINDOW 9, ALARM-STATS 1: `GET /incident-stats`;
 SUPPORT-WINDOW's branch had not regenerated `contracts/API_INVENTORY.md`, the train did). The inventory's version line reads 2.66.0 until
@@ -111,8 +118,11 @@ must be recreated: 0240 would try to create the same tables again. The row's not
 
 ## 4. Checks on the PC
 
-All through `run_heavy.sh`, one job of mine at a time (script `checks.sh`, kept outside the repository), on the first five rows' tree
-`0b880875c`. Python `C:\cloude\smplwisebms\.venv\Scripts\python.exe`, Node 24.21.0.
+All through `run_heavy.sh`, one job of mine at a time (scripts `checks.sh`, `checks2.sh`, `checks3.sh`, kept outside the repository).
+Python `C:\cloude\smplwisebms\.venv\Scripts\python.exe`, Node 24.21.0. Part 1 ran on the first five rows' tree `0b880875c`, parts 2
+and 3 on the final tree (`7bbcf128e`, then the tree of `6cf19e3c0`).
+
+**Part 1, at `0b880875c`:**
 
 | batch | files | result |
 |---|---|---|
@@ -123,9 +133,38 @@ All through `run_heavy.sh`, one job of mine at a time (script `checks.sh`, kept 
 | reports | `test_report_more_2670`, `test_report_uptime_2650`, `test_monthly_report_email_2650`, `test_reports_scope_2660`, `test_reports_scope_delivery_2660` | 155 passed, 1 skipped (975 s) |
 | texts | `test_count_nouns_2670`, `test_count_forms_2660`, `test_health_report_char_2450`, `test_recording_certificate_2650`, `test_recording_proof_review_2641`, `test_i18n_errors_en_2520` | 246 passed, 10 skipped (807 s) |
 | shared | `test_backup`, `test_backup_sensitive`, `test_wire_drift_2550`, `test_routers_table_2440` | 65 passed (214 s) |
-| frontend | tsc app, tests, scripts | 0, 0, 0 |
-| frontend | eslint src | 0 |
-| frontend | the unit lane (`playwright.unit.config.ts`, 2 workers), vite build, bundle budget | PENDING (running) |
+| frontend | tsc app, tests, scripts; eslint src | 0, 0, 0; 0 |
+| frontend | the whole unit lane (`playwright.unit.config.ts`, 2 workers) | 6711 passed, **5 failed**, 36 skipped (28.1 min), see below |
+| frontend | vite build; bundle budget | 0 (2 min 29 s, dist 68 MB, removed after); OK, entry gzip 676,569 B / raw 2,312,264 B against 699,000 / 2,396,000 |
+
+The five unit failures:
+- `unit-one-step-route-2660` "no spec fetches an answer and fulfils the request with it" found `support-window-2670-mocks.ts:95`:
+  SUPPORT-WINDOW (built before 2.66) served the built client under `/arx/` with `route.fetch`, then `route.fulfill`, the two-step copy that
+  TEXTS-FLAKES-2660 (in 2.66) took out of every spec. `7bbcf128e` uses the helper's `sendTo` (the request goes to the file's own address,
+  the answer is not touched).
+- `unit-support-window-2670` "the time left is never rounded up": one day and two hours now reads 'יום ושעתיים' (2.66's `fill` writes two
+  hours in the count form), the test expected 'יום ו־2 שעות'. `7bbcf128e`: the expectation follows the product.
+- `unit-arx-local-login` "the local mode is absent unless the server offers it" and two cases of `unit-fix-fe2-2570-ui` (the scenes
+  panel's confirmation): 30 s timeouts while the page loaded, on a PC shared with other agents' jobs. Run again alone (part 2): passed.
+
+**Part 2, on the final tree (`7bbcf128e`):**
+
+| check | result |
+|---|---|
+| unit: `unit-arx-local-login`, `unit-fix-fe2-2570-ui`, `unit-one-step-route-2660`, `unit-support-window-2670`, `unit-alarm-stats-2670`, `unit-live-waits-2660`, `unit-count-nouns-2670` | 70 passed, 4 skipped, 0 failed (3.1 min) |
+| tsc app | 0 |
+| tsc tests | **2 errors**, `tests/unit-alarm-stats-2670.spec.ts:19`: `holes(IT_TABLES.en[k])` and `holes(IT_TABLES.he[k])` pass `string \| undefined` (the incidents tables are `Partial`) to `holes(s: string)`. The line came with ALARM-STATS-2670's review fixes (`69d66bd0d`); its branch ran the spec (which does not type-check) but not tsc on the tests after it. `6cf19e3c0`: `holes(s = '')` |
+| `test_backup`, `test_backup_sensitive`, `test_version`, `test_routers_table_2440`, `test_wire_drift_2550`, `test_singletons_registered`, `test_error_contract_inventory_2490`, `test_water_meters_s1::test_migration_numbers_contiguous`, `test_migrations_263_upgrade` | 80 passed (551 s) |
+
+**Part 3, on the tree of `6cf19e3c0`:**
+
+| check | result |
+|---|---|
+| `test_delayed_worker_2440` with the floating-point bound (`8df916134`: `heap_wait(...) <= 0.3 + 1e-9`; it had failed with 0.3000000000029 when the clock did not move between the two reads) | 13 passed |
+| tsc tests | 0 |
+| `unit-alarm-stats-2670` | 8 passed |
+| vite build | 0 |
+| `evidence-support-window-2670` (with `sendTo`), `evidence-self-heal-2660` and `evidence-wiskey-station-ops` (the two specs of `0b880875c`), desktop, tablet and mobile, own port, `--retries=0` | 57 passed, 6 skipped, 0 failed (5.8 min). The evidence pictures the run wrote under `docs/design/evidence/wiskey-station-ops/` (Windows rendering) were put back; `dist` and `test-results` removed |
 
 Static checks without run_heavy (quick, on the merged trees after merges 3, 5 and again after merges 6-10):
 `i18n_missing_keys --json` keptLiterals 951 = the ratchet, hard-coded 0, missing 20 (as in 2.66); `count_forms_check` 0 findings
@@ -143,13 +182,15 @@ on three widths 846 passed, **5 failed**, 283 skipped, bundle budget OK, `test_c
 expected the old texts: `evidence-self-heal-2660.spec.ts:171` (the self-heal line now reads "מצלמה אחת הועברה לטיפול" and "מצלמה אחת
 חזרה") and `evidence-wiskey-station-ops.spec.ts:191` (now "נכשלו: 1"). Fixed on the train in `0b880875c`.
 
-**The train head `33cfa17d4`**, job `~/work/tr2670b_job.sh` inside `~/work/slotc.sh` (it replaced `tr2670_job.sh`, which never started
-while the 2.66 release gate held the runner): build, tsc app and tests, eslint src, six unit specs of the rows, the two fixed specs, the
+**The train head `9600e781d`**, job `~/work/tr2670b_job.sh` inside `~/work/slotc.sh` (it replaced `tr2670_job.sh`, and was handed the
+newer head each time the train moved; none of them started, because the runner's 2.66 release gate is waiting in its queue and
+`slotc.sh` starts nothing beside a gate): build, tsc app and tests, eslint src, six unit specs of the rows, the two fixed specs, the
 page specs of rows 1-5, the incidents and alarm specs of row 6 (with the page's older specs), the wall specs of row 9, all on desktop,
 tablet and mobile with `--retries=0 --workers=2`, the bundle budget, and seven backend files of rows 6-8. Result
 `~/work/RELEASE-2670-ALL-result.txt`, logs `~/work/tr2670-out/`.
 
-PENDING (queued; it starts when the runner's gate is over).
+PENDING: queued; it starts when the runner's gate is over and removes its own worktree at the end. It runs on a head that already
+holds the PC's fixes; the backend static check (`lint_backend.py`) is not in it.
 
 ## 6. Registry
 
@@ -160,7 +201,7 @@ catalog record NOT_RUN (the gate of this train is the proof); the new rows' cata
 (`test_alarm_stats_2670`, `unit-alarm-stats-2670`, `layout-alarm-queue-2670`, `layout-alarm-stats-2670`,
 `test_incidents_scope_limit_2670` with 6 tests, `test_shift_scope_limit_2670` with 5) and the tests they changed.
 `scripts/project_status.py --write`: PASS, 976 tasks, 1092 requirements; it writes its views with CRLF on Windows, so they were turned back
-to LF before each commit.
+to LF before each commit. The train row's evidence carries the PC results of section 4.
 
 ## 7. REPORT-MORE-2670's change note
 
@@ -181,7 +222,7 @@ the row's evidence says so.
 
 ## 9. What is still missing
 
-- The results marked PENDING in sections 4 and 5.
+- The runner job of section 5 (PENDING).
 - The change note of REPORT-MORE-2670 (section 7).
 - The version bump, the CHANGELOG section, the UI rebuild of `smplwise_vms/www`, the release gate, the tag and the publish (the lead's).
 - The owner's answers to the rows' open questions (each row's note); every new automatic action and the evidence link are off by default.
