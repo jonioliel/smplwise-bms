@@ -143,7 +143,8 @@ def test_first_screen_shows_only_public_names(g):
     r = g.public().get(f"/{PREFIX}/api/building", headers={"x-gate-building": g.link()})
     assert r.status_code == 200, r.text
     body = r.json()
-    assert set(body) == {"building", "organization", "kind", "lang"}
+    # TENANTS-ANSWERS-A-2690: the page's name, the first screen's switches and the request waits - settings, never a resident's data
+    assert set(body) == {"building", "organization", "kind", "lang", "page_name", "show_site_name", "logos", "timeouts"}
     assert body["building"] == "מבנה א"
     text = r.text
     for card in g.cards.values():
@@ -607,7 +608,10 @@ def test_gate_modules_import_allow_list():
     # a later row's module that needs more than the common list names it here, for that file alone (inquiries review L6); a name of
     # this table is never in the common list, so a merge that widened the common list fails here instead of passing quietly
     upload_pair = {"smplwise.services.tickets.image_intake", "smplwise.services.tickets.public_multipart"}
-    per_file: dict[str, set[str]] = {"gate_inquiries.py": upload_pair, "gate_inquiry_store.py": upload_pair}
+    # TENANTS-ANSWERS-A-2690 (owner Q35): the first screen's developer logo is the company logo's one reader (stamped, checked bytes)
+    logo = {"smplwise.services.brand_assets"}
+    per_file: dict[str, set[str]] = {"gate_inquiries.py": upload_pair, "gate_inquiry_store.py": upload_pair, "gate_app.py": logo,
+                                     "gate_links.py": logo}
     assert not allowed & set().union(*per_file.values()), "a per-file allowance is never in the common list"
     found: dict[str, set[str]] = {}
     for path in sorted((PKG / "services" / "tenants").glob("gate_*.py")):
@@ -665,7 +669,7 @@ def test_me_returns_only_own_cards(g):
 def test_rate_gate_before_database(g, monkeypatch):
     cl = g.public(net(90))
     link = g.link()
-    for _ in range(5):
+    for _ in range(g.app.gate_family.gate.limits.start_net[0][1]):  # TENANTS-ANSWERS-A-2690 Q5: a setting (default 20)
         assert g.start(UNKNOWN, cl, link=link).status_code == 200
     opened: list[str] = []
     orig = Database.connection
@@ -926,7 +930,7 @@ def test_limiter_never_forgets_installation_windows():
         assert lim.admit("pair_start", [("start_link", "L")]) is None
     assert lim.admit("pair_start", [("start_all", "*")]) is not None
     assert lim.admit("pair_start", [("start_link", "L")]) is not None
-    for _ in range(5):
+    for _ in range(lim.limits.start_net[0][1]):  # TENANTS-ANSWERS-A-2690 Q5: the per-network join window is a setting (default 20)
         assert lim.admit("pair_start", [("start_net", "victim")]) is None
     assert lim.admit("pair_start", [("start_net", "victim")]) is not None
     flood = [lim.admit("static", [("static_net", f"n{i}")]) for i in range(lim.limits.max_keys + 1)]
@@ -1195,7 +1199,7 @@ def test_full_limiter_still_serves_a_new_network_within_the_overflow_budget():
 
     t = [1000.0]
     lim = GateLimiter(lambda: t[0], GateLimits(max_keys=200))
-    for _ in range(5):
+    for _ in range(lim.limits.start_net[0][1]):  # Q5: the per-network join window (default 20)
         assert lim.admit("pair_start", [("start_net", "victim")]) is None
     for i in range(199):
         assert lim.admit("static", [("static_net", f"n{i}")]) is None
@@ -1666,9 +1670,9 @@ def test_a_long_window_share_counts_live_series_only(g):
     assert lim.admit("pair_start", [("start_net", "newcomer")]) is None
     assert ("start_net", "newcomer") in lim._hits, "a window of its own, not the shared series"
     assert not lim._crowded("start_net") and lim._names["start_net"] == 1
-    for _ in range(4):
+    for _ in range(lim.limits.start_net[0][1] - 1):  # TENANTS-ANSWERS-A-2690 Q5: the ten-minute cap is a setting (default 20)
         assert lim.admit("pair_start", [("start_net", "newcomer")]) is None
-    assert lim.admit("pair_start", [("start_net", "newcomer")]) is not None, "its own five in ten minutes"
+    assert lim.admit("pair_start", [("start_net", "newcomer")]) is not None, "its own cap in ten minutes"
 
 
 def test_a_new_network_is_always_measured_under_pressure():

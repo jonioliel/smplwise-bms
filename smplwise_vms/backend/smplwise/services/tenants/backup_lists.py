@@ -33,6 +33,7 @@ KEEP_WHEN_ABSENT: frozenset[str] = frozenset(PROJECT)
 NEVER: frozenset[str] = frozenset({
     "tenant_building_links", "tenant_pair_attempts", "tenant_devices", "tenant_device_tokens", "tenant_gate_requests",  # row GATE (0244)
     "tenant_app_seen",  # row LINK (0248): per device, follows the devices
+    "tenant_join_codes",  # TENANTS-ANSWERS-A-2690 (0250): the administrator's one-time join codes, hashed under this installation's key
 })
 SETTINGS_KEEP_PREFIXES: tuple[str, ...] = ("tenants.gate.",)
 APPEND_ONLY: frozenset[str] = frozenset({"tenant_activity"})

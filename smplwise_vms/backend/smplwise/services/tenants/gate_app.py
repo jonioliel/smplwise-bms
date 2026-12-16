@@ -39,7 +39,7 @@ import mimetypes
 import re
 import threading
 import traceback
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable
 
@@ -52,7 +52,7 @@ from ..tickets.public_prefix import RESERVED, resolve_path
 from ..tickets.ratelimit import classify_client, forwarded_values
 from . import activity, gate_crypto, gate_devices, gate_links, gate_pairing, gate_session, registry
 from . import settings_doc as sd
-from .gate_limits import GateLimiter
+from .gate_limits import GateLimiter, GateLimits
 from .model import FieldInvalid, normalise_phone
 
 log = logging.getLogger("smplwise.tenants.gate")
@@ -71,6 +71,11 @@ UPLOAD_MIN_RATE = (5.0, 8 * 1024)  # ... and after its first 5 s an upload avera
 SLOW_BODY_S = 1.0  # a body that took longer counts as slow for its network (`slow_body_net`)
 PENALTY_DEADLINE_S = 1.5  # the read deadline of a network with many slow bodies (N2: it loses time, nothing is refused)
 PENALTY_IDLE_S = 1.0
+# TENANTS-ANSWERS-A-2690 (owner Q57): the three waits are settings - `gate.request_ms`, `gate.slow_request_ms`, `gate.upload_s`. The
+# constants above are their defaults: a setting scales the pair (the deadline and the idle wait) by its ratio to the default.
+_REQUEST_MS_DEFAULT = int(sd.SCHEMA["gate.request_ms"].default)
+_SLOW_MS_DEFAULT = int(sd.SCHEMA["gate.slow_request_ms"].default)
+_UPLOAD_S_DEFAULT = int(sd.SCHEMA["gate.upload_s"].default)
 MAX_IN_FLIGHT = 12  # requests being processed at once (a body is read before a slot is taken)
 # the reading pools (delta review 2, R2/R3): a request whose device is known before the read (a session route's session, a browser
 # exchange's cookie) reads its JSON body in a slot of that device, one at a time, so bodies without a session never keep a signed-in
@@ -88,6 +93,7 @@ UPLOAD_MAX = 8 * 1024 * 1024 + 64 * 1024
 RESERVED_PREFIXES: frozenset[str] = frozenset(RESERVED | sd.GATE_PREFIX_RESERVED)
 ASSET_MAX = 8 * 1024 * 1024
 _SEG = "[A-Za-z0-9_-]{1,64}"
+_FILE_SEG = "[A-Za-z0-9][A-Za-z0-9_.-]{0,127}"  # a file name: no slash, never starting with a dot
 _ASSET = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,110}[-.][A-Za-z0-9_-]{8,}\.[a-z0-9]{1,8}$")
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 _VERSION = re.compile(r"^\d{1,4}(?:\.\d{1,4}){0,3}$")  # an app version, or nothing (L3)
@@ -152,21 +158,49 @@ class Resident:
 
 # ---------------------------------------------------------------- the switch
 
+@dataclass(frozen=True)
+class Tuning:
+    """TENANTS-ANSWERS-A-2690: the gate's settings, pushed with its switches (never read on a request) - the join limits per client
+    network (Q5), the tracking table (Q55) and the request waits (Q57)."""
+    join_10min: int = int(sd.SCHEMA["gate.join_per_10min"].default)
+    join_day: int = int(sd.SCHEMA["gate.join_per_day"].default)
+    tracking: int = int(sd.SCHEMA["gate.tracking_size"].default)
+    when_full: str = str(sd.SCHEMA["gate.tracking_full"].default)
+    request_ms: int = _REQUEST_MS_DEFAULT
+    slow_ms: int = _SLOW_MS_DEFAULT
+    upload_s: int = _UPLOAD_S_DEFAULT
+
+    @classmethod
+    def of(cls, values: dict[str, Any]) -> "Tuning":
+        return cls(int(values["gate.join_per_10min"]), int(values["gate.join_per_day"]), int(values["gate.tracking_size"]),
+                   str(values["gate.tracking_full"]), int(values["gate.request_ms"]), int(values["gate.slow_request_ms"]),
+                   int(values["gate.upload_s"]))
+
+    def page(self) -> dict[str, int]:
+        """What the residents' page is told (it stops waiting a little after the gate does)."""
+        return {"request_ms": self.request_ms, "slow_ms": self.slow_ms, "upload_ms": self.upload_s * 1000}
+
+
 class GateSwitch:
     """The gate's switches, pushed (the janitor tick, the settings route, a test) - never read on a request. Off until the first
-    successful refresh (fail closed); a failing read keeps the last value."""
+    successful refresh (fail closed); a failing read keeps the last value. Also pushes the gate's settings (`Tuning`) to
+    `on_tuning` when they changed."""
 
     def __init__(self, db: Any) -> None:
         self.db = db
         self.on = False
         self.prefix = sd.SWITCH_DEFAULTS["gate_prefix"]
         self.browser = bool(sd.SWITCH_DEFAULTS["gate_browser"])
+        self.tuning = Tuning()
+        self.on_tuning: Callable[[Tuning], None] | None = None
+        self._applied: Tuning | None = None
         self._lock = threading.Lock()
 
     def refresh(self) -> bool:
         try:
             with self.db.connection(mode="read", label="tenants.gate.switch") as conn:
                 sw = sd.switches(conn)
+                tuning = Tuning.of(sd.read(conn)["values"])
         except Exception:  # noqa: BLE001 - a database before the module's migrations, a busy moment: keep the last value
             log.debug("tenants gate switch was not refreshed", exc_info=True)
             return self.on
@@ -174,6 +208,11 @@ class GateSwitch:
             self.on = bool(sw["enabled"] and sw["gate_enabled"])
             self.prefix = str(sw["gate_prefix"])
             self.browser = bool(sw["gate_browser"])
+            self.tuning = tuning
+            changed = tuning != self._applied
+            self._applied = tuning
+        if changed and self.on_tuning is not None:
+            self.on_tuning(tuning)
         return self.on
 
     def set(self, on: bool) -> None:
@@ -343,6 +382,28 @@ def r_asset(request: Request, name: str) -> Response:
     return Response(path.read_bytes(), status_code=200, media_type=kind, headers={"cache-control": "public, max-age=31536000, immutable"})
 
 
+_LOGO = re.compile(r"^([0-9a-f]{16})\.(png|svg)$")
+
+
+def r_logo(request: Request, name: str) -> Response:
+    """TENANTS-ANSWERS-A-2690 Q35: the developer's logo of the first screen - the company logo of Settings > General > system look
+    (services/brand_assets.py, light variant: PNG re-encoded or sanitised SVG), served by its stamped name only while the gate is open
+    and `page.show_developer_logo` is on. The page shows it from the gate's own address (`img-src 'self'`); nothing external."""
+    from .. import brand_assets as ba
+
+    m = _LOGO.match(name)
+    if not m:
+        return _not_found()
+    fam = _fam(request)
+    with fam.db.connection(mode="read", label="tenants.gate.page") as conn:
+        if not _live(conn) or not sd.effective(conn, "page.show_developer_logo"):
+            return _not_found()
+        got = ba.read(conn, "light", m.group(1))
+    if got is None or (m.group(2) == "svg") != (got[0] == "image/svg+xml"):
+        return _not_found()
+    return Response(got[1], status_code=200, media_type=got[0], headers={"cache-control": "public, max-age=31536000, immutable"})
+
+
 def r_building(request: Request) -> Response:
     fam, ctx = _fam(request), _ctx(request)
     with fam.db.connection(mode="read", label="tenants.gate.link.read") as conn:
@@ -350,7 +411,7 @@ def r_building(request: Request) -> Response:
         if building is None:
             ctx.failure = "unknown_link"
             return _not_found()
-        return _json(200, gate_links.public_face(conn, building))
+        return _json(200, {**gate_links.public_face(conn, building), "timeouts": fam.switch.tuning.page()})
 
 
 def r_pair_start(request: Request) -> Response:
@@ -497,6 +558,7 @@ def r_me(request: Request) -> Response:
             "consent_editable": editable,
             "new_devices": int(newer),
             "features": fam.features,
+            "timeouts": fam.switch.tuning.page(),  # TENANTS-ANSWERS-A-2690 Q57
         })
 
 
@@ -575,6 +637,7 @@ CORE_ROUTES: tuple[tuple[str, str, str, str, int, Callable[..., Response]], ...]
     ("GET", "/r/", "page", "none", 0, r_page),
     ("GET", "/r/d", "page", "none", 0, r_page),
     ("GET", "/r/assets/{name}", "page", "none", 0, r_asset),
+    ("GET", "/r/logo/{name}", "page", "none", 0, r_logo),  # TENANTS-ANSWERS-A-2690 Q35
     ("GET", "/r/api/building", "link_read", "none", 0, r_building),
     ("POST", "/r/api/pair/start", "pair_start", "json", 1024, r_pair_start),
     ("POST", "/r/api/pair/verify", "pair_verify", "json", 2048, r_pair_verify),
@@ -589,8 +652,11 @@ CORE_ROUTES: tuple[tuple[str, str, str, str, int, Callable[..., Response]], ...]
 
 
 def _regex(template: str) -> re.Pattern[str]:
+    """A route's path pattern: an id segment for every placeholder, a FILE NAME segment for `{name}` (the page's hashed assets and the
+    first screen's logo carry a dot - TENANTS-ANSWERS-A-2690: before this an asset name never matched; the route checks the name
+    itself: `_ASSET`, `_LOGO`)."""
     parts = re.split(r"(\{[^}]+\})", template)
-    return re.compile("^" + "".join(_SEG if p.startswith("{") else re.escape(p) for p in parts) + "$")
+    return re.compile("^" + "".join((_FILE_SEG if p == "{name}" else _SEG) if p.startswith("{") else re.escape(p) for p in parts) + "$")
 
 
 def _route_cap(template: str, kind: str, body: str, max_body: int) -> int:
@@ -684,6 +750,7 @@ class GateFamily:
         self.shell_dir = shell_dir if shell_dir is not None and shell_dir.is_dir() else None
         self.switch = GateSwitch(db)
         self.gate = GateLimiter(self.clock)
+        self.switch.on_tuning = self._tune
         self.sessions = gate_session.Sessions(self.clock)
         self.api, self.rules, self.features = build_inner(self)
         self.conflict: str | None = None  # `reserved` / `tickets` while the gate's prefix cannot be claimed
@@ -697,6 +764,26 @@ class GateFamily:
 
     def key(self) -> bytes:
         return gate_crypto.module_key(self.data_dir)
+
+    def _tune(self, t: Tuning) -> None:
+        """TENANTS-ANSWERS-A-2690 Q5 / Q55: the join windows per client network and the tracking table follow the settings; every
+        other limit is kept as it is."""
+        self.gate.limits = replace(self.gate.limits, start_net=((600.0, t.join_10min), (86400.0, t.join_day)), max_keys=t.tracking,
+                                   when_full=t.when_full if t.when_full in ("shared_slow", "drop_oldest") else GateLimits.when_full)
+
+    def deadlines(self, *, upload: bool, slow: bool) -> tuple[float, float]:
+        """Q57: (the deadline, the idle wait) of a body: an upload, a JSON body, or a JSON body of a network with many slow bodies (the
+        shorter of the two). The module constants are the defaults; a setting scales them by its ratio to its default."""
+        t = self.switch.tuning
+        if upload:
+            f = t.upload_s / _UPLOAD_S_DEFAULT
+            return MULTIPART_DEADLINE_S * f, MULTIPART_IDLE_S * f
+        f = t.request_ms / _REQUEST_MS_DEFAULT
+        deadline, idle = DEADLINE_S * f, IDLE_S * f
+        if slow:
+            p = t.slow_ms / _SLOW_MS_DEFAULT
+            deadline, idle = min(deadline, PENALTY_DEADLINE_S * p), min(idle, PENALTY_IDLE_S * p)
+        return deadline, idle
 
     def route_table(self) -> list[tuple[str, str, str]]:
         return [(r.method, r.template, r.kind) for r in self.rules]
@@ -941,15 +1028,10 @@ class GateFamily:
         # the body, in full and bounded, before any answer of the route (no half-read request, no database) - also before the
         # uniform 404 of a malformed link, which must look exactly like any other 404 (T15)
         if has_body:
-            if upload:
-                deadline, idle = MULTIPART_DEADLINE_S, MULTIPART_IDLE_S
-            else:
-                deadline, idle = DEADLINE_S, IDLE_S
             # many slow bodies: this network loses time, it is not refused (N2). An upload is slow by nature and is held by its own limits
             # (a known session, the device's photo window, one per device, the upload pool, a minimum rate), so it neither counts as slow
-            # nor gets the shorter deadline
-            if not upload and self.gate.over("slow_body_net", net):
-                deadline, idle = min(deadline, PENALTY_DEADLINE_S), min(idle, PENALTY_IDLE_S)
+            # nor gets the shorter deadline. The waits are settings (Q57; `deadlines`)
+            deadline, idle = self.deadlines(upload=upload, slow=not upload and self.gate.over("slow_body_net", net))
             loop = asyncio.get_running_loop()
             began = loop.time()
             try:

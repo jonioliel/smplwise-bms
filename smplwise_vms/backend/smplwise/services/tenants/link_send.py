@@ -25,6 +25,11 @@ its floors or in some of its units (docs/changes/CR-TENANTS-2690.md 5.6, 8.1, 9,
 * The WhatsApp queue lives in this process: rows still `queued` from before this process started will never leave. They count for
   nothing and `settle_stale` settles them `unknown` / `lost` - as it does any row still `queued` after the interface's longest hold
   (from the send, the replacement and the retention pass); a `lost` row never counts as "sent recently" or for the ceiling (L1, N5).
+* TENANTS-ANSWERS-A-2690 (owner answers 16.12): Q6 - on a commercial or mixed site the invitation is a publishing message: it needs the
+  separate marketing consent (`marketing_consent`, live in the preview too) and goes with the opt-out line; a residential site is
+  unchanged. Q18 - `invite.per_card_day` sends of the live link per card per day (default 1: `sent_recently`). Q19 - `invite.resend`
+  (default on): those who got the link and did not install get it again in a send to many; off, they are only listed (`again_sends`
+  false) - the card's own key still sends it on purpose.
 * The message carries the building's page address with the link in its FRAGMENT (`https://<site>/<gate prefix>/d#<link>` - gate_links)
   and the building's public name; never a resident's name, an apartment or a number. Hebrew or English by the card's language.
 
@@ -200,17 +205,20 @@ def _person(c: dict[str, Any]) -> dict[str, Any]:
     return {"card_id": c["id"], "name": c["name"], "unit": c["unit_label"]}
 
 
-def _live_sends(conn: sqlite3.Connection, card_ids: list[str], ref: str) -> tuple[set[str], dict[str, int]]:
-    """(cards sent the LIVE link within RECENT_HOURS - waiting, sent or unknown; per card, how many sends of the live link ended sent or
-    unknown). A send of an older link counts for neither (security review M2); nor does a message that never left because its queue
+def _live_sends(conn: sqlite3.Connection, card_ids: list[str], ref: str) -> tuple[dict[str, int], dict[str, int]]:
+    """(per card, the sends of the LIVE link within RECENT_HOURS - waiting, sent or unknown; per card, how many sends of the live link
+    ended sent or unknown). A send of an older link counts for neither (security review M2); nor does a message that never left because its queue
     was lost - still `queued` from an earlier start of this process, or settled `lost` (review of the fixes N5)."""
     if not card_ids or not ref:
-        return set(), {}
+        return {}, {}
     since = _iso(_now() - dt.timedelta(hours=RECENT_HOURS))
     marks = ",".join("?" * len(card_ids))
     rows = conn.execute(f"SELECT card_id, state, created_at FROM tenant_link_sends WHERE card_id IN ({marks}) AND link_ref = ? "
                         "AND state IN ('queued', 'sent', 'unknown') AND COALESCE(reason, '') != 'lost'", (*card_ids, ref)).fetchall()
-    recent = {r[0] for r in rows if r[2] >= since and (r[1] != "queued" or r[2] >= _STARTED)}  # an earlier start's queue is gone (N5)
+    recent: dict[str, int] = {}
+    for r in rows:
+        if r[2] >= since and (r[1] != "queued" or r[2] >= _STARTED):  # an earlier start's queue is gone (N5)
+            recent[r[0]] = recent.get(r[0], 0) + 1
     done: dict[str, int] = {}
     for r in rows:
         if r[1] in SETTLED_MARKS_CARD:
@@ -224,6 +232,9 @@ def plan(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]]
     phone are sent it again (default) - else they are only listed. `one_card`: a send from the card itself (no ceiling)."""
     counts = registry.device_counts(conn, [c["id"] for c in cards])
     recent, done = _live_sends(conn, [c["id"] for c in cards], link_ref(conn, building_id))
+    doc = sd.read(conn)
+    per_day = int(sd.effective(conn, "invite.per_card_day", building_id, doc=doc))  # Q18
+    again = bool(again) and (one_card or bool(sd.effective(conn, "invite.resend", building_id, doc=doc)))  # Q19
     gets: list[dict[str, Any]] = []
     again_list: list[dict[str, Any]] = []
     cannot: dict[str, list[dict[str, Any]]] = {}
@@ -232,8 +243,8 @@ def plan(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]]
         if counts.get(c["id"], 0) > 0:
             paired += 1
             continue
-        reason = wa.may_receive(conn, c)
-        if reason is None and c["id"] in recent:
+        reason = wa.may_receive(conn, c, publishing=True)  # Q6: a commercial / mixed site needs the marketing consent (no change elsewhere)
+        if reason is None and recent.get(c["id"], 0) >= per_day:
             reason = "sent_recently"
         if reason is None and not one_card and done.get(c["id"], 0) >= SEND_CEILING:
             reason = "sent_enough"
@@ -247,6 +258,7 @@ def plan(conn: sqlite3.Connection, building_id: str, cards: list[dict[str, Any]]
         "building_id": building_id,
         "gets": [_person(c) for c in gets[:LIST_MAX]],
         "again": [_person(c) for c in again_list[:LIST_MAX]],
+        "again_sends": again,
         "cannot": [{"reason": r, "n": len(cannot[r]), "people": [_person(c) for c in cannot[r][:LIST_MAX]]} for r in REASONS if r in cannot],
         "paired": paired,
         "recipients": len(recipients),
@@ -335,7 +347,8 @@ def send(db: Any, data_dir: Path | str, building_id: str, cards: list[dict[str, 
           details={"batch": batch, "scope": scope if scope in SCOPES else "building", "recipients": len(jobs), "again": bool(again),
                    "actor_kind": actor.kind})
     return {"batch_id": batch, "queued": len(jobs), "_jobs": jobs, "_actor": actor.kind, "_building": building_id,
-            "_generation": _generation(conn, building_id)}
+            "_generation": _generation(conn, building_id),
+            "_publishing": wa.site_kind(conn, building_id) in wa.COMMERCIAL_KINDS}  # Q6: the opt-out line and the consent at the send
 
 
 @dataclass(frozen=True)
@@ -392,7 +405,8 @@ def dispatch(db: Any, out: dict[str, Any]) -> dict[str, Any]:
         if _replaced_since(building, written):
             held.append(row_id)
             continue
-        handle = wa.send_message(db, card_id=card_id, text=text, ref=row_id, on_outcome=partial(_settle, db, row_id, kind))
+        handle = wa.send_message(db, card_id=card_id, text=text, ref=row_id, publishing=bool(out.get("_publishing")),
+                                 on_outcome=partial(_settle, db, row_id, kind))
         with _PENDING_LOCK:
             stale = _REPLACED.get(building, 0) > written
             if not stale and not handle.done():

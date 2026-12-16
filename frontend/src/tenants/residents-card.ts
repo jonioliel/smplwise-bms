@@ -5,9 +5,10 @@ import '../components/sw-pager';
 import './tenants-invite'; // TENANTS-LINK-2690: the card's "send the link" key
 import { confirmDialog } from '../components/confirm-dialog';
 import { describeError } from '../api/client';
+import { can } from '../api/session';
 import { LongListsController, perPageFor } from '../api/long-lists';
 import type { TenantCardDetail } from '../api/generated/wire-tenants';
-import { deviceSource, revealPhone } from './residents-api';
+import { deviceSource, makeJoinCode, revealPhone } from './residents-api';
 import { appState, COMMITTEE_ROLES, dayText, instantDay, isoToday, liveDevices, pageCountOf, phoneCell, REVEAL_MS, statusOf, type TenantDevice } from './residents-logic';
 import { CONSENT_TEXT, CONSENT_VIA_TEXT, ROLE_TEXT, STATUS_TEXT } from './residents-words';
 import { residentsCss } from './residents-styles';
@@ -38,6 +39,11 @@ export class TenantsResidentCard extends LitElement {
   @state() private devicesError = '';
   @state() private devPage = 1;
   @state() private busyDevice = '';
+  /** TENANTS-ANSWERS-A-2690 Q58: the join code just made - in memory only, shown once, gone with the card or after its minutes */
+  @state() private joinCode: { card: string; code: string; minutes: number } | null = null;
+  @state() private joinError = '';
+  @state() private joinBusy = false;
+  private joinTimer = 0;
   private lists = new LongListsController(this, () => (this.devPage = 1));
   private hideTimer = 0;
   private loadedFor = '';
@@ -67,6 +73,44 @@ export class TenantsResidentCard extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     window.clearTimeout(this.hideTimer);
+    window.clearTimeout(this.joinTimer);
+    this.joinCode = null;
+  }
+
+  /** TENANTS-ANSWERS-A-2690 (owner Q58): the system administrator's one-time join code for a number that refused WhatsApp. */
+  private async makeJoin(c: TenantCardDetail) {
+    const ok = await confirmDialog({
+      heading: tr('קוד חיבור ידני'),
+      body: tr('המספר הזה סירב לקבל וואטסאפ, ולכן קוד החיבור לא נשלח אליו. אפשר ליצור קוד חד־פעמי ולמסור אותו לדייר באופן אישי. הקוד יוצג פעם אחת בלבד ויירשם ביומן. הסירוב לוואטסאפ נשאר בתוקף.'),
+      confirmLabel: tr('יצירת קוד'),
+    });
+    if (!ok) return;
+    this.joinBusy = true;
+    this.joinError = '';
+    try {
+      const r = await makeJoinCode(c.id);
+      if (this.card?.id !== c.id) return;
+      this.joinCode = { card: c.id, code: r.code, minutes: r.minutes };
+      window.clearTimeout(this.joinTimer);
+      this.joinTimer = window.setTimeout(() => (this.joinCode = null), r.minutes * 60_000);
+    } catch (e) {
+      this.joinError = describeError(e);
+    } finally {
+      this.joinBusy = false;
+    }
+  }
+
+  private joinRow(c: TenantCardDetail) {
+    if (c.wa_consent !== 'no' || !c.phone_masked || !can('system.configure')) return nothing;
+    const made = this.joinCode?.card === c.id ? this.joinCode : null;
+    const value = made
+      ? html`<span class="v ph" data-join-code>${made.code}</span>`
+      : html`<span class="v muted">${tr('לדייר שסירב לוואטסאפ')}</span>`;
+    const action = made
+      ? html`<span class="muted" data-join-valid>${tr('בתוקף {n} דקות', { n: made.minutes })}</span>`
+      : html`<button type="button" class="pill mini" data-join-make ?disabled=${this.joinBusy} @click=${() => void this.makeJoin(c)}><sw-icon name="lock" size="14"></sw-icon>${tr('יצירה')}</button>`;
+    return html`<div class="kv" data-join-row><span class="k">${tr('קוד חיבור ידני')}</span>${value}${action}</div>
+      ${this.joinError ? html`<div class="err" role="alert">${this.joinError}</div>` : nothing}`;
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -226,6 +270,7 @@ export class TenantsResidentCard extends LitElement {
         <span class="v"><span class="tag ${c.wa_consent === 'yes' ? 'ok' : c.wa_consent === 'no' ? 'bad' : ''}" data-consent=${c.wa_consent}>${CONSENT_TEXT()[c.wa_consent]}</span></span>
         <span class="muted">${c.wa_consent_via ? CONSENT_VIA_TEXT()[c.wa_consent_via] : ''}</span></div>` : nothing}
       ${dates ? html`<div class="kv"><span class="k">${tr('מגורים')}</span><span class="v muted">${c.lives_from ? tr('מ־{d}', { d: dayText(c.lives_from) }) : ''}${c.lives_from && c.lives_until ? ' · ' : ''}${c.lives_until ? tr('עד {d}', { d: dayText(c.lives_until) }) : ''}</span><span></span></div>` : nothing}
+      ${this.joinRow(c)}
       ${this.appRows(c)}
       ${c.note ? html`<div class="kv"><span class="k">${tr('הערה')}</span><span class="v note" title=${c.note}>${c.note}</span><span></span></div>` : nothing}
     </div>`;

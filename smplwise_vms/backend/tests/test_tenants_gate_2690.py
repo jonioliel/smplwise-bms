@@ -549,7 +549,8 @@ def test_retention_janitor(g):
 
 def test_rate_limit_writes_one_audit_row_per_window(g):
     cl = g.public(net(180))
-    for _ in range(8):
+    cap = g.app.gate_family.gate.limits.start_net[0][1]  # TENANTS-ANSWERS-A-2690 Q5: a setting (default 20 in ten minutes)
+    for _ in range(cap + 3):
         g.start(UNKNOWN, cl)
     g.app.gate_family.gate.flush_audit(g.db)
     rows = g.rows("SELECT details_json FROM audit_log WHERE action = 'tenants.gate.rate_limited'")

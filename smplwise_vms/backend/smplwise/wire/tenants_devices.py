@@ -46,3 +46,11 @@ class TenantCardDevices(ExactModel):
 class TenantDeviceEnded(ExactModel):
     ok: bool
     id: str
+
+
+class TenantJoinCode(ExactModel):
+    """TENANTS-ANSWERS-A-2690 (owner Q58): the system administrator's one-time join code for a number that refused WhatsApp - shown
+    ONCE, in this answer only (stored as a keyed hash); `minutes` it stays valid; `expires_at` UTC. Never sent by WhatsApp."""
+    code: str
+    minutes: int
+    expires_at: str

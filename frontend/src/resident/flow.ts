@@ -35,12 +35,16 @@ export function phoneLooksValid(raw: string): boolean {
 
 export interface Worded { key: Key; vars?: Record<string, number> }
 
+/** TENANTS-ANSWERS-A-2690 (owner Q57): the page stopped waiting (`timeout`), or the gate stopped waiting for the body (408). */
+export const tooSlow = (f: Failure): boolean => f.code === 'timeout' || f.status === 408 || f.code === 'request_timeout';
+
 /**
  * A refusal of the pairing in words. A decoy (a number on no card) is answered by the gate exactly like a wrong code, so the page words
  * both the same way - it cannot tell them apart and never tries (security design T1).
  */
 export function pairRefusal(f: Failure): Worded {
   if (f.offline) return { key: 'noConnection' };
+  if (tooSlow(f)) return { key: 'tooSlow' };
   if (f.status === 429) return { key: 'slowDown', vars: { min: Math.max(1, Math.ceil(f.retryAfter / 60)) } };
   if (f.code === 'code_invalid') return f.attemptsLeft && f.attemptsLeft > 0 ? { key: 'codeWrong', vars: { n: f.attemptsLeft } } : { key: 'codeEnded' };
   if (f.code === 'attempt_ended') return { key: 'codeEnded' };
@@ -54,6 +58,7 @@ export function pairRefusal(f: Failure): Worded {
 /** A refused write of the resident's own (consent, a phone, a card's answer) in words: the connection, the hourly limit, the server. */
 export function writeRefusal(f: Failure): Worded {
   if (f.offline) return { key: 'noConnection' };
+  if (tooSlow(f)) return { key: 'tooSlow' };
   if (f.status === 429) return { key: 'slowDown', vars: { min: Math.max(1, Math.ceil(f.retryAfter / 60)) } };
   if (f.status >= 500) return { key: 'tryLater' };
   return { key: 'failedAction' };

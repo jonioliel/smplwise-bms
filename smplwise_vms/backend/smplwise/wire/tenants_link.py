@@ -85,6 +85,7 @@ class TenantLinkPreview(ExactModel):
     building_id: str
     gets: list[TenantLinkPerson]
     again: list[TenantLinkPerson]
+    again_sends: bool  # TENANTS-ANSWERS-A-2690 Q19: `again` is sent (the setting `invite.resend`, or a send from the card), else only listed
     cannot: list[TenantLinkNotReached]
     paired: int
     recipients: int

@@ -5,6 +5,8 @@ docs/changes/CR-TENANTS-2690.md section 8.1; docs/security/TENANTS_RESIDENT_GATE
 * DELETE /tenants/devices/{id}               - end a phone at once (`tenants.manage` on a building of one of its number's cards)
 * POST /tenants/cards/{id}/devices/approve   - approve or refuse a phone that waits for approval (`tenants.manage`)
 * POST /tenants/cards/{id}/pairing/resume    - lift the number's pause and caps (`tenants.manage`)
+* POST /tenants/cards/{id}/join-code         - TENANTS-ANSWERS-A-2690 Q58: a one-time join code for a number that refused WhatsApp
+                                               (`system.configure` only; the per-user reveal window; shown once, never sent)
 
 The building's residents' link is NOT here: row LINK's `GET /tenants/buildings/{id}/link` shows it (read first, a write only to make a
 missing link) and its `POST .../link/replace` is the only route that replaces it (`tenants.configure`, the step-up hook, the waiting
@@ -22,10 +24,14 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
 
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
-from ..rbac import Principal, require
-from ..services.tenants import activity, gate_devices
+from ..errors import ApiError
+from ..rbac import INSTALLATION, Principal, require
+from ..services import step_up
+from ..services.tenants import activity, gate_crypto, gate_devices, gate_join_codes
+from ..services.tenants import residents as R
 from ..services.tenants.access import Viewer
-from ..services.tenants.model import MANAGE, VIEW
+from ..services.tenants.model import MANAGE, REVEAL, SYSTEM_CONFIGURE, VIEW
+from ..services.tenants.text import join_msg
 from ..wire import tenants_devices as W
 from ..wire import wire
 from ._common import rid as _rid
@@ -118,3 +124,36 @@ def resume_pairing(request: Request, card_id: str, principal: Principal = Depend
     cards = gate_devices.cards_of_number(conn, card["phone_key"])
     gate_devices.lift_pause(conn, card["phone_key"], cards, activity.user(principal, _rid(request)))
     return _view(conn, card)
+
+
+def reveal_window(app: Any) -> R.NumberSearches:
+    """The per-user window of reveals (`app.state.tenants_reveals`, limit `privacy.phone_search_per_minute` a minute) - the same store
+    row FILE's `take_window(request, v, building, "reveal")` counts (merge note: after FILE joins, this calls that)."""
+    w = getattr(app.state, "tenants_reveals", None)
+    if w is None:
+        w = app.state.tenants_reveals = R.NumberSearches()
+    return w
+
+
+@router.post("/tenants/cards/{card_id}/join-code", **wire(W.TenantJoinCode))
+def join_code(request: Request, card_id: str, principal: Principal = Depends(current_principal),
+              conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """TENANTS-ANSWERS-A-2690 (owner Q58): a one-time join code for the card's number when it refused WhatsApp - the system administrator
+    only (audited 403 otherwise), through the step-up hook and the per-user reveal window (429 past it), for a number that refused
+    WhatsApp only (409 `tenants_join_code_not_needed`). The code is in this answer once; the row keeps its keyed hash; one activity row and
+    its audit mirror. It is never sent - the administrator hands it to the resident, who types it on the page instead of a WhatsApp code.
+    The consent stays as it is."""
+    v = Viewer(conn, principal)
+    card = _readable_card(v, card_id)
+    require(conn, principal, SYSTEM_CONFIGURE, INSTALLATION)
+    if not card["phone_key"]:
+        raise _nf()
+    if not gate_join_codes.needed(conn, card):
+        raise ApiError(409, "tenants_join_code_not_needed", join_msg("not_needed"))
+    step_up.guard(conn, request, principal, REVEAL)
+    wait = reveal_window(request.app).take(principal.user_id, int(v.setting("privacy.phone_search_per_minute", card["building_id"])))
+    if wait:
+        raise ApiError(429, "rate_limited", join_msg("limit", wait=wait), retryable=True, details={"retry_after_s": wait})
+    key = gate_crypto.module_key(request.app.state.settings.data_dir)
+    return gate_join_codes.make(conn, key, card, activity.user(principal, _rid(request)), gate_devices.now_s())
+

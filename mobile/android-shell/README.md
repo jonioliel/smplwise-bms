@@ -376,7 +376,7 @@ docs/security/TENANTS_RESIDENT_GATE.md section 9). Change note: `docs/changes/TE
 | | |
 |---|---|
 | Application id | `com.smplwise.resident` (`services/tenants/app_release.APPLICATION_ID`; never changes once phones have it) |
-| Name / icon | neutral "הבניין שלי" / "My Building" (resources), or `-PresidentAppName=...`; its own green building icon |
+| Name / icon | "SmplWise Resident" in every language (owner answer Q61, TENANTS-ANSWERS-A-2690), or `-PresidentAppName=...`; its own green building icon |
 | Version | `residentVersionCode` / `residentVersionName` in `gradle.properties` (1 / 1.0.0) |
 | Screen | `ResidentActivity`: one WebView on `https://<site>/<gate prefix>/` |
 | Signing | the owner's own key, from `RESIDENT_KEYSTORE_FILE`, `RESIDENT_KEYSTORE_PASSWORD`, `RESIDENT_KEY_ALIAS`, `RESIDENT_KEY_PASSWORD` only |

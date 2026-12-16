@@ -11,7 +11,7 @@ Source: original
 | | |
 |---|---|
 | מזהה האפליקציה | `com.smplwise.resident` - קבוע לתמיד מרגע שיש טלפונים שהתקינו אותה |
-| שם מתחת לסמל | "הבניין שלי" (באנגלית My Building), או שם אחר בזמן הבנייה: `-PresidentAppName=...` |
+| שם מתחת לסמל | "SmplWise Resident" (באנגלית גם בממשק בעברית, תשובת הבעלים ש61), או שם אחר בזמן הבנייה: `-PresidentAppName=...` |
 | גרסה | `residentVersionCode` ו-`residentVersionName` בקובץ `mobile/android-shell/gradle.properties` |
 | מפתח חתימה | מפתח חדש ונפרד של הבעלים. מפתח אפליקציית המפעיל לעולם לא חותם עליה |
 

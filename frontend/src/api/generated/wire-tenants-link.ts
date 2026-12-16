@@ -52,6 +52,7 @@ export interface TenantLinkPreview {
   building_id: string;
   gets: TenantLinkPerson[];
   again: TenantLinkPerson[];
+  again_sends: boolean;
   cannot: TenantLinkNotReached[];
   paired: number;
   recipients: number;
