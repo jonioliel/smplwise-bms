@@ -6,8 +6,8 @@
 |---|---|
 | Branch | `pilot/TENANTS-BOARD-2690`, from `pilot/TENANTS-CORE-2690` (6cabcee3a) |
 | Design | `docs/changes/CR-TENANTS-2690.md` sections 5.10, 6 (`site.kind`), 11 (the vocabulary), 12, 13 ("Notice board") |
-| Status | Built and pushed. PC: backend, unit, type checks, lint, gates and the browser spec green on desktop, tablet and phone. The pixel proof "module off = the same pixels" is queued on the test server (NOT_RUN yet) |
-| Next step | When the test-server job ends: look at the two Linux images it took at the base, commit them as this spec's baselines, and record the compare at the branch tip (below, "Pixel proof") |
+| Status | Built and pushed. Green on the PC and on the test server, including the pixel proof "module off = the same pixels" against the base `a7d31bcfc` (desktop and phone); its two Linux baselines are committed |
+| Next step | Review and merge in the Tenant Relations train (merge notes) |
 
 ## What changed
 
@@ -87,22 +87,22 @@ Green (PC, Windows; every heavy run through the PC limiter):
 | browser: `evidence-tenants-board-2690.spec.ts`, 3 projects (spec at `f59aed912`, build of `26474ac57` - no source change since) | 21 passed, 3 skipped (the pixel test: no Windows baseline, by design) |
 | browser: `evidence-tenants-shell-2690.spec.ts` (the core's), 3 projects | 15 passed |
 
-### Pixel proof "module off = the same pixels" (test server; NOT_RUN yet - queued)
+### Test server (Linux, 16.12; one targeted job through the second queue, after the release check's turn)
 
-The pixel test (`module off: the notice board is pixel-stable against the base`, `-g pixel-stable`) opens the board with the module off
-and compares the whole page. Its Linux baseline is taken at the base before any Tenant Relations change - the merge base with main,
-`a7d31bcfc` (v2.64.1) - and must match at the branch tip without an update. The job `~/work/board2690_job.sh` does it in one go
-(own worktree `~/work/TENANTS-BOARD-2690`, out `~/work/TENANTS-BOARD-2690-out`):
+| What | Result |
+|---|---|
+| base `a7d31bcfc` (v2.64.1, the merge base with main, before any Tenant Relations change), this row's spec file only: build | exit 0 |
+| base: the pixel test, `-g pixel-stable --project=desktop --project=mobile --update-snapshots` | 2 passed - the baselines `board-off-desktop-linux.png`, `board-off-mobile-linux.png` taken |
+| branch tip `fbaea35c5` with those images: build | exit 0 |
+| **tip: the pixel test, the same command without `--update-snapshots`** | **2 passed - module off, the notice board page is the same pixels as before the module existed (desktop and phone)** |
+| tip: `evidence-tenants-board-2690.spec.ts` + `evidence-tenants-shell-2690.spec.ts`, 3 projects | 38 passed, 1 skipped (the pixel test on the tablet: the release gate's pixel lane runs desktop and phone only, so no tablet baseline) |
+| tip: unit (`unit-tenants-board-2690`, `unit-tenants-core-2690`, `unit-noticeadd-295`) | 21 passed |
+| tip: `tsc` of the tests / eslint on `src` / bundle budget | exit 0 / exit 0 / OK |
+| tip: backend - this file, `test_tenants_core_2690`, `test_notices_106`, `test_notices_perm_295`, `test_wire_drift_2550`, `test_wire_route_coverage_2460`, `test_routers_table_2440`, `test_singletons_registered`, `test_rbac_matrix` | 125 passed |
 
-1. at `a7d31bcfc` with this row's spec file: `npm run build`, then
-   `npx playwright test tests/evidence-tenants-board-2690.spec.ts -g pixel-stable --project=desktop --project=mobile --update-snapshots --workers=1`;
-2. at the branch tip with those images in `tests/evidence-tenants-board-2690.spec.ts-snapshots/`: `npm run build`, then the same command
-   without `--update-snapshots` - it must pass;
-3. then the row's lane at the tip: both browser specs, the unit specs, `tsc` of the tests, eslint, the bundle budget, the backend files.
-
-After it: review `board-off-desktop-linux.png` and `board-off-mobile-linux.png`, commit them into
-`frontend/tests/evidence-tenants-board-2690.spec.ts-snapshots/`, and remove the worktree and its out folder on the test server.
-Until the images are committed the release gate's pixel lane reports this test as SKIPPED_NO_BASELINE, like every new pixel test.
+The two baselines were reviewed (the board with the module off: the rail's own notice board entry, no Tenant Relations entry, the
+two fixture notices) and committed in `frontend/tests/evidence-tenants-board-2690.spec.ts-snapshots/`. The job's worktree and out
+folder on the test server were removed after it.
 
 ## Merge notes
 
