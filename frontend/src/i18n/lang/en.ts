@@ -91,91 +91,92 @@ import * as t86 from './en/i18n/msg/screens';
 import * as t87 from './en/i18n/msg/shell';
 import * as t88 from './en/i18n/msg/system-a';
 import * as t89 from './en/i18n/msg/system-b';
-import * as t90 from './en/i18n/msg/tenants-residents';
-import * as t91 from './en/i18n/msg/time';
-import * as t92 from './en/i18n/msg/wiskey';
-import * as t93 from './en/i18n/notice-chips';
-import * as t94 from './en/i18n/notices';
-import * as t95 from './en/i18n/notify-matrix';
-import * as t96 from './en/i18n/notify-whatsapp';
-import * as t97 from './en/i18n/nvr-fields';
-import * as t98 from './en/i18n/partners';
-import * as t99 from './en/i18n/passkey-only';
-import * as t100 from './en/i18n/plan-curves';
-import * as t101 from './en/i18n/plan-glass';
-import * as t102 from './en/i18n/plan-ifc';
-import * as t103 from './en/i18n/plan-package';
-import * as t104 from './en/i18n/polish';
-import * as t105 from './en/i18n/presence';
-import * as t106 from './en/i18n/privacy-mask';
-import * as t107 from './en/i18n/quiet-windows';
-import * as t108 from './en/i18n/recording-proof';
-import * as t109 from './en/i18n/rfq-notify';
-import * as t110 from './en/i18n/scenarios';
-import * as t111 from './en/i18n/schedule-editor';
-import * as t112 from './en/i18n/search-access';
-import * as t113 from './en/i18n/security-public';
-import * as t114 from './en/i18n/settings-cards';
-import * as t115 from './en/i18n/shift-handover';
-import * as t116 from './en/i18n/station-caps';
-import * as t117 from './en/i18n/station-people';
-import * as t118 from './en/i18n/station-permissions';
-import * as t119 from './en/i18n/support-window';
-import * as t120 from './en/i18n/tab-sections';
-import * as t121 from './en/i18n/temperature';
-import * as t122 from './en/i18n/tenants';
-import * as t123 from './en/i18n/tenants-messages';
-import * as t124 from './en/i18n/tenants-screens';
-import * as t125 from './en/i18n/tenants-structure';
-import * as t126 from './en/i18n/transit';
-import * as t127 from './en/i18n/tts-default';
-import * as t128 from './en/i18n/unmapped';
-import * as t129 from './en/i18n/vendor-reports';
-import * as t130 from './en/i18n/viewing-report';
-import * as t131 from './en/i18n/wa-installed';
-import * as t132 from './en/i18n/wiskey-door-tech';
-import * as t133 from './en/i18n/wiskey-embed';
-import * as t134 from './en/i18n/wiskey-feature-status';
-import * as t135 from './en/i18n/wiskey-installer';
-import * as t136 from './en/i18n/wiskey-managed';
-import * as t137 from './en/i18n/wiskey-package';
-import * as t138 from './en/i18n/wiskey-pairing-status';
-import * as t139 from './en/i18n/wiskey-profiles';
-import * as t140 from './en/i18n/wiskey-station-listen';
-import * as t141 from './en/i18n/wiskey-station-media';
-import * as t142 from './en/i18n/wiskey-station-ops';
-import * as t143 from './en/i18n/wiskey-stations';
-import * as t144 from './en/i18n/wiskey-switches';
-import * as t145 from './en/i18n/wiskey-triage';
-import * as t146 from './en/i18n/xsection';
-import * as t147 from './en/tickets/board-text';
-import * as t148 from './en/tickets/calendar-text';
-import * as t149 from './en/tickets/camera-viewfinder';
-import * as t150 from './en/tickets/conversation-text';
-import * as t151 from './en/tickets/cost-text';
-import * as t152 from './en/tickets/delete-text';
-import * as t153 from './en/tickets/device-text';
-import * as t154 from './en/tickets/drawer-text';
-import * as t155 from './en/tickets/list-text';
-import * as t156 from './en/tickets/map-text';
-import * as t157 from './en/tickets/messages-text';
-import * as t158 from './en/tickets/nav-text';
-import * as t159 from './en/tickets/org-locations-text';
-import * as t160 from './en/tickets/overview-text';
-import * as t161 from './en/tickets/quote-text';
-import * as t162 from './en/tickets/rfq-settings-text';
-import * as t163 from './en/tickets/rfq-text';
-import * as t164 from './en/tickets/rules-text';
-import * as t165 from './en/tickets/table-text';
-import * as t166 from './en/tickets/text';
-import * as t167 from './en/tickets/text-deptmgr';
-import * as t168 from './en/tickets/text-needsreview';
-import * as t169 from './en/tickets/text-otp';
-import * as t170 from './en/tickets/text-s4';
-import * as t171 from './en/tickets/text-ui6';
-import * as t172 from './en/tickets/visits-settings-text';
-import * as t173 from './en/tickets/work-calendar-text';
-import * as t174 from './en/water/i18n';
+import * as t90 from './en/i18n/msg/tenants-link';
+import * as t91 from './en/i18n/msg/tenants-residents';
+import * as t92 from './en/i18n/msg/time';
+import * as t93 from './en/i18n/msg/wiskey';
+import * as t94 from './en/i18n/notice-chips';
+import * as t95 from './en/i18n/notices';
+import * as t96 from './en/i18n/notify-matrix';
+import * as t97 from './en/i18n/notify-whatsapp';
+import * as t98 from './en/i18n/nvr-fields';
+import * as t99 from './en/i18n/partners';
+import * as t100 from './en/i18n/passkey-only';
+import * as t101 from './en/i18n/plan-curves';
+import * as t102 from './en/i18n/plan-glass';
+import * as t103 from './en/i18n/plan-ifc';
+import * as t104 from './en/i18n/plan-package';
+import * as t105 from './en/i18n/polish';
+import * as t106 from './en/i18n/presence';
+import * as t107 from './en/i18n/privacy-mask';
+import * as t108 from './en/i18n/quiet-windows';
+import * as t109 from './en/i18n/recording-proof';
+import * as t110 from './en/i18n/rfq-notify';
+import * as t111 from './en/i18n/scenarios';
+import * as t112 from './en/i18n/schedule-editor';
+import * as t113 from './en/i18n/search-access';
+import * as t114 from './en/i18n/security-public';
+import * as t115 from './en/i18n/settings-cards';
+import * as t116 from './en/i18n/shift-handover';
+import * as t117 from './en/i18n/station-caps';
+import * as t118 from './en/i18n/station-people';
+import * as t119 from './en/i18n/station-permissions';
+import * as t120 from './en/i18n/support-window';
+import * as t121 from './en/i18n/tab-sections';
+import * as t122 from './en/i18n/temperature';
+import * as t123 from './en/i18n/tenants';
+import * as t124 from './en/i18n/tenants-messages';
+import * as t125 from './en/i18n/tenants-screens';
+import * as t126 from './en/i18n/tenants-structure';
+import * as t127 from './en/i18n/transit';
+import * as t128 from './en/i18n/tts-default';
+import * as t129 from './en/i18n/unmapped';
+import * as t130 from './en/i18n/vendor-reports';
+import * as t131 from './en/i18n/viewing-report';
+import * as t132 from './en/i18n/wa-installed';
+import * as t133 from './en/i18n/wiskey-door-tech';
+import * as t134 from './en/i18n/wiskey-embed';
+import * as t135 from './en/i18n/wiskey-feature-status';
+import * as t136 from './en/i18n/wiskey-installer';
+import * as t137 from './en/i18n/wiskey-managed';
+import * as t138 from './en/i18n/wiskey-package';
+import * as t139 from './en/i18n/wiskey-pairing-status';
+import * as t140 from './en/i18n/wiskey-profiles';
+import * as t141 from './en/i18n/wiskey-station-listen';
+import * as t142 from './en/i18n/wiskey-station-media';
+import * as t143 from './en/i18n/wiskey-station-ops';
+import * as t144 from './en/i18n/wiskey-stations';
+import * as t145 from './en/i18n/wiskey-switches';
+import * as t146 from './en/i18n/wiskey-triage';
+import * as t147 from './en/i18n/xsection';
+import * as t148 from './en/tickets/board-text';
+import * as t149 from './en/tickets/calendar-text';
+import * as t150 from './en/tickets/camera-viewfinder';
+import * as t151 from './en/tickets/conversation-text';
+import * as t152 from './en/tickets/cost-text';
+import * as t153 from './en/tickets/delete-text';
+import * as t154 from './en/tickets/device-text';
+import * as t155 from './en/tickets/drawer-text';
+import * as t156 from './en/tickets/list-text';
+import * as t157 from './en/tickets/map-text';
+import * as t158 from './en/tickets/messages-text';
+import * as t159 from './en/tickets/nav-text';
+import * as t160 from './en/tickets/org-locations-text';
+import * as t161 from './en/tickets/overview-text';
+import * as t162 from './en/tickets/quote-text';
+import * as t163 from './en/tickets/rfq-settings-text';
+import * as t164 from './en/tickets/rfq-text';
+import * as t165 from './en/tickets/rules-text';
+import * as t166 from './en/tickets/table-text';
+import * as t167 from './en/tickets/text';
+import * as t168 from './en/tickets/text-deptmgr';
+import * as t169 from './en/tickets/text-needsreview';
+import * as t170 from './en/tickets/text-otp';
+import * as t171 from './en/tickets/text-s4';
+import * as t172 from './en/tickets/text-ui6';
+import * as t173 from './en/tickets/visits-settings-text';
+import * as t174 from './en/tickets/work-calendar-text';
+import * as t175 from './en/water/i18n';
 
 export const PACK: LangPack = {
   'api/closed-errors': t0,
@@ -268,89 +269,90 @@ export const PACK: LangPack = {
   'i18n/msg/shell': t87,
   'i18n/msg/system-a': t88,
   'i18n/msg/system-b': t89,
-  'i18n/msg/tenants-residents': t90,
-  'i18n/msg/time': t91,
-  'i18n/msg/wiskey': t92,
-  'i18n/notice-chips': t93,
-  'i18n/notices': t94,
-  'i18n/notify-matrix': t95,
-  'i18n/notify-whatsapp': t96,
-  'i18n/nvr-fields': t97,
-  'i18n/partners': t98,
-  'i18n/passkey-only': t99,
-  'i18n/plan-curves': t100,
-  'i18n/plan-glass': t101,
-  'i18n/plan-ifc': t102,
-  'i18n/plan-package': t103,
-  'i18n/polish': t104,
-  'i18n/presence': t105,
-  'i18n/privacy-mask': t106,
-  'i18n/quiet-windows': t107,
-  'i18n/recording-proof': t108,
-  'i18n/rfq-notify': t109,
-  'i18n/scenarios': t110,
-  'i18n/schedule-editor': t111,
-  'i18n/search-access': t112,
-  'i18n/security-public': t113,
-  'i18n/settings-cards': t114,
-  'i18n/shift-handover': t115,
-  'i18n/station-caps': t116,
-  'i18n/station-people': t117,
-  'i18n/station-permissions': t118,
-  'i18n/support-window': t119,
-  'i18n/tab-sections': t120,
-  'i18n/temperature': t121,
-  'i18n/tenants': t122,
-  'i18n/tenants-messages': t123,
-  'i18n/tenants-screens': t124,
-  'i18n/tenants-structure': t125,
-  'i18n/transit': t126,
-  'i18n/tts-default': t127,
-  'i18n/unmapped': t128,
-  'i18n/vendor-reports': t129,
-  'i18n/viewing-report': t130,
-  'i18n/wa-installed': t131,
-  'i18n/wiskey-door-tech': t132,
-  'i18n/wiskey-embed': t133,
-  'i18n/wiskey-feature-status': t134,
-  'i18n/wiskey-installer': t135,
-  'i18n/wiskey-managed': t136,
-  'i18n/wiskey-package': t137,
-  'i18n/wiskey-pairing-status': t138,
-  'i18n/wiskey-profiles': t139,
-  'i18n/wiskey-station-listen': t140,
-  'i18n/wiskey-station-media': t141,
-  'i18n/wiskey-station-ops': t142,
-  'i18n/wiskey-stations': t143,
-  'i18n/wiskey-switches': t144,
-  'i18n/wiskey-triage': t145,
-  'i18n/xsection': t146,
-  'tickets/board-text': t147,
-  'tickets/calendar-text': t148,
-  'tickets/camera-viewfinder': t149,
-  'tickets/conversation-text': t150,
-  'tickets/cost-text': t151,
-  'tickets/delete-text': t152,
-  'tickets/device-text': t153,
-  'tickets/drawer-text': t154,
-  'tickets/list-text': t155,
-  'tickets/map-text': t156,
-  'tickets/messages-text': t157,
-  'tickets/nav-text': t158,
-  'tickets/org-locations-text': t159,
-  'tickets/overview-text': t160,
-  'tickets/quote-text': t161,
-  'tickets/rfq-settings-text': t162,
-  'tickets/rfq-text': t163,
-  'tickets/rules-text': t164,
-  'tickets/table-text': t165,
-  'tickets/text': t166,
-  'tickets/text-deptmgr': t167,
-  'tickets/text-needsreview': t168,
-  'tickets/text-otp': t169,
-  'tickets/text-s4': t170,
-  'tickets/text-ui6': t171,
-  'tickets/visits-settings-text': t172,
-  'tickets/work-calendar-text': t173,
-  'water/i18n': t174,
+  'i18n/msg/tenants-link': t90,
+  'i18n/msg/tenants-residents': t91,
+  'i18n/msg/time': t92,
+  'i18n/msg/wiskey': t93,
+  'i18n/notice-chips': t94,
+  'i18n/notices': t95,
+  'i18n/notify-matrix': t96,
+  'i18n/notify-whatsapp': t97,
+  'i18n/nvr-fields': t98,
+  'i18n/partners': t99,
+  'i18n/passkey-only': t100,
+  'i18n/plan-curves': t101,
+  'i18n/plan-glass': t102,
+  'i18n/plan-ifc': t103,
+  'i18n/plan-package': t104,
+  'i18n/polish': t105,
+  'i18n/presence': t106,
+  'i18n/privacy-mask': t107,
+  'i18n/quiet-windows': t108,
+  'i18n/recording-proof': t109,
+  'i18n/rfq-notify': t110,
+  'i18n/scenarios': t111,
+  'i18n/schedule-editor': t112,
+  'i18n/search-access': t113,
+  'i18n/security-public': t114,
+  'i18n/settings-cards': t115,
+  'i18n/shift-handover': t116,
+  'i18n/station-caps': t117,
+  'i18n/station-people': t118,
+  'i18n/station-permissions': t119,
+  'i18n/support-window': t120,
+  'i18n/tab-sections': t121,
+  'i18n/temperature': t122,
+  'i18n/tenants': t123,
+  'i18n/tenants-messages': t124,
+  'i18n/tenants-screens': t125,
+  'i18n/tenants-structure': t126,
+  'i18n/transit': t127,
+  'i18n/tts-default': t128,
+  'i18n/unmapped': t129,
+  'i18n/vendor-reports': t130,
+  'i18n/viewing-report': t131,
+  'i18n/wa-installed': t132,
+  'i18n/wiskey-door-tech': t133,
+  'i18n/wiskey-embed': t134,
+  'i18n/wiskey-feature-status': t135,
+  'i18n/wiskey-installer': t136,
+  'i18n/wiskey-managed': t137,
+  'i18n/wiskey-package': t138,
+  'i18n/wiskey-pairing-status': t139,
+  'i18n/wiskey-profiles': t140,
+  'i18n/wiskey-station-listen': t141,
+  'i18n/wiskey-station-media': t142,
+  'i18n/wiskey-station-ops': t143,
+  'i18n/wiskey-stations': t144,
+  'i18n/wiskey-switches': t145,
+  'i18n/wiskey-triage': t146,
+  'i18n/xsection': t147,
+  'tickets/board-text': t148,
+  'tickets/calendar-text': t149,
+  'tickets/camera-viewfinder': t150,
+  'tickets/conversation-text': t151,
+  'tickets/cost-text': t152,
+  'tickets/delete-text': t153,
+  'tickets/device-text': t154,
+  'tickets/drawer-text': t155,
+  'tickets/list-text': t156,
+  'tickets/map-text': t157,
+  'tickets/messages-text': t158,
+  'tickets/nav-text': t159,
+  'tickets/org-locations-text': t160,
+  'tickets/overview-text': t161,
+  'tickets/quote-text': t162,
+  'tickets/rfq-settings-text': t163,
+  'tickets/rfq-text': t164,
+  'tickets/rules-text': t165,
+  'tickets/table-text': t166,
+  'tickets/text': t167,
+  'tickets/text-deptmgr': t168,
+  'tickets/text-needsreview': t169,
+  'tickets/text-otp': t170,
+  'tickets/text-s4': t171,
+  'tickets/text-ui6': t172,
+  'tickets/visits-settings-text': t173,
+  'tickets/work-calendar-text': t174,
+  'water/i18n': t175,
 };

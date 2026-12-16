@@ -12,6 +12,7 @@ import '../components/sw-avatar';
 import './residents-picture';
 import './residents-card';
 import './residents-editor';
+import './tenants-invite'; // TENANTS-LINK-2690: the building's app link key
 import type { DropdownItem } from '../components/sw-dropdown';
 import { confirmDialog } from '../components/confirm-dialog';
 import { ApiError, describeError } from '../api/client';
@@ -654,6 +655,7 @@ export class TenantsResidents extends LitElement {
           <sw-icon name="filter" size="16"></sw-icon><span class="filters-lb">${tr('סינון')}</span>${nf ? html`<span class="tag acc num" data-filter-count>${nf}</span>` : nothing}</button>
         ${filtersActive(this.filters) ? html`<button type="button" class="pill" data-clear-filters @click=${() => this.clearFilters()}><sw-icon name="close" size="15"></sw-icon>${tr('ניקוי')}</button>` : nothing}
         <span class="sp"></span>
+        ${o?.can_manage ? html`<tenants-invite-key buildingId=${this.buildingId} unitId=${this.unitId} .structure=${this.structure}></tenants-invite-key>` : nothing}
         ${o?.can_manage ? html`<button type="button" class="pill primary" data-new-card ?disabled=${!unit} title=${unit ? '' : tr('בחרו דירה קודם')} @click=${() => this.openEditor(null)}>
           <sw-icon name="plus" size="16"></sw-icon><span class="lb">${tr('כרטיס דייר חדש')}</span></button>` : nothing}
       </div>

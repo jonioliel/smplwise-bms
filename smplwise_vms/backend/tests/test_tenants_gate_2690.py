@@ -502,14 +502,18 @@ def test_building_link_stable_until_replaced(g):
 
 
 def test_operator_link_route(g):
-    r = g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/gate-link")
+    # row LINK's security review H1: one pair of routes for the building link - the link row's (`GET .../link`, and `POST .../link/replace`
+    # behind `tenants.configure`); this row's `gate-link` pair is gone
+    for method in ("get", "post"):
+        assert getattr(g.c, method)(f"{API}/tenants/buildings/{g.ids['building']}/gate-link").status_code in (404, 405)
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/gate-link/replace").status_code in (404, 405)
+    r = g.c.get(f"{API}/tenants/buildings/{g.ids['building']}/link")
     assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["url"].endswith(f"/{PREFIX}/d#{g.link()}") is False or "#" in body["url"]
-    assert "?" not in body["url"]
-    r = g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/gate-link/replace")
-    assert r.status_code == 200
-    assert r.json()["url"] != body["url"]
+    url = r.json()["url"]  # None in this world (no https public address); the link row's tests check the address itself
+    assert url is None or ("#" in url and "?" not in url)
+    before = g.link()
+    assert g.c.post(f"{API}/tenants/buildings/{g.ids['building']}/link/replace").status_code == 200
+    assert g.link() != before
 
 
 def test_key_replacement_ends_everything(g):
@@ -616,7 +620,10 @@ def test_later_row_router_plugs_in(settings, monkeypatch):
     anon = g.public(net(200))
     r = anon.get(f"/{PREFIX}/api/messages")
     assert r.status_code == 401 and r.json()["code"] == "session_required"
-    assert [anon.get(f"/{PREFIX}/download/file").status_code for _ in range(7)] == [200] * 6 + [429]
+    from smplwise.services.tenants.gate_limits import GateLimits
+
+    n = GateLimits().download_net[0][1]  # row LINK sized the per-network download budget (its review M4)
+    assert [anon.get(f"/{PREFIX}/download/file").status_code for _ in range(n + 1)] == [200] * n + [429]
     bad = APIRouter()
 
     @bad.post("/api/pair/again")

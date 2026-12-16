@@ -62,7 +62,8 @@ class GateLimits:
     read_device: Windows = ((60.0, 120),)
     write_device: Windows = ((3600.0, 20),)
     photo_device: Windows = ((3600.0, 10),)          # a later row's photo uploads (kind `photo`)
-    download_net: Windows = ((3600.0, 6),)           # row LINK: the app package file, per client network (kind `download`)
+    download_net: Windows = ((3600.0, 30),)          # row LINK: the app package file, per client network (kind `download`; review M4:
+                                                     # one building on one Wi-Fi; each file address serves 3 fetches)
     body_net: Windows = ((60.0, 60),)                # every request that reads a body pays here BEFORE the first read (M3)
     slow_body_net: Windows = ((600.0, 6),)           # bodies that were slow or timed out, per network: then its bodies get the
     #                                                  short read deadline (N2: the network loses time, nothing is refused)

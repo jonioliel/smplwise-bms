@@ -519,9 +519,10 @@ def test_the_registries_exist_and_are_empty(w):
     from smplwise.services.tenants import registry
 
     assert registry.FILE_PART_IDS == ("details", "inquiries", "access", "payments", "messages", "activity")
-    parts = [p.id for p in registry.file_parts()]  # each row registers its own part: any subset of the fixed list, once each
-    assert len(parts) == len(set(parts)) and set(parts) <= set(registry.FILE_PART_IDS), parts
-    assert len(registry.gate_routers()) <= len(registry.GATE_ROUTER_MODULES)  # the gate modules of the rows merged so far
+    # RELEASE-2690-TRAIN: exactly the parts and the gate routers of the rows merged on this train, in the registry's order (rows FILE
+    # and PRIVACY add theirs when they merge)
+    assert [p.id for p in registry.file_parts()] == ["messages"]
+    assert [r.gate_module for r in registry.gate_routers()] == ["gate_messages", "gate_download"]
     assert set(registry.GATE_ROUTER_MODULES) == {"gate_messages", "gate_inquiries", "gate_payments", "gate_download", "gate_privacy"}
     with w["db"].connection(mode="read") as conn:
         assert registry.device_counts(conn, ["x"]) == {"x": 0}

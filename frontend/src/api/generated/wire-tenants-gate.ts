@@ -25,12 +25,6 @@ export interface TenantDeviceEnded {
   id: string;
 }
 
-/** The residents' link of a building: the page address with the link in its fragment (never in a path or a query). */
-export interface TenantGateLink {
-  building_id: string;
-  url: string;
-}
-
 /**
  * The number's pairing state: `paused` after three failed attempts within a day (new pairings only, until `paused_until`);
  * `attempts_today` counts code requests of the last 24 hours (the caps: 1 a minute, 3 an hour, 6 a day).
@@ -48,6 +42,4 @@ export interface TenantsGateRoutes {
   "DELETE /api/v1/tenants/devices/{device_id}": TenantDeviceEnded;
   "POST /api/v1/tenants/cards/{card_id}/devices/approve": TenantCardDevices;
   "POST /api/v1/tenants/cards/{card_id}/pairing/resume": TenantCardDevices;
-  "GET /api/v1/tenants/buildings/{building_id}/gate-link": TenantGateLink;
-  "POST /api/v1/tenants/buildings/{building_id}/gate-link/replace": TenantGateLink;
 }

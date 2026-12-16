@@ -5,8 +5,11 @@ docs/changes/CR-TENANTS-2690.md section 8.1; docs/security/TENANTS_RESIDENT_GATE
 * DELETE /tenants/devices/{id}               - end a phone at once (`tenants.manage` on a building of one of its number's cards)
 * POST /tenants/cards/{id}/devices/approve   - approve or refuse a phone that waits for approval (`tenants.manage`)
 * POST /tenants/cards/{id}/pairing/resume    - lift the number's pause and caps (`tenants.manage`)
-* GET  /tenants/buildings/{id}/gate-link     - the residents' link of a building (`tenants.manage`)
-* POST /tenants/buildings/{id}/gate-link/replace - a new link; the old one is dead at once (`tenants.manage`, audited)
+
+The building's residents' link is NOT here: row LINK's `GET /tenants/buildings/{id}/link` shows it (read first, a write only to make a
+missing link) and its `POST .../link/replace` is the only route that replaces it (`tenants.configure`, the step-up hook, the waiting
+messages cancelled). LINK's security review 2026-12-15, H1, removed this file's pair: `gate-link/replace` under `tenants.manage` let a
+holder of the weaker permission do what the CR gives to `tenants.configure` only, and `gate-link` read on the write connection.
 
 All answer the module's uniform 404 while Tenant Relations is off (CORE's router dependency), and a card or building the caller cannot see
 answers 404 before any permission check. The device is bound to the number's keyed hash; nothing here returns a credential or a key."""
@@ -23,7 +26,7 @@ from ..rbac import Principal, require
 from ..services.tenants import activity, gate_devices
 from ..services.tenants.access import Viewer
 from ..services.tenants.model import MANAGE, VIEW
-from ..wire import tenants_gate as W
+from ..wire import tenants_devices as W
 from ..wire import wire
 from ._common import rid as _rid
 from .tenants import _nf, _readable_card, module_gate
@@ -115,33 +118,3 @@ def resume_pairing(request: Request, card_id: str, principal: Principal = Depend
     cards = gate_devices.cards_of_number(conn, card["phone_key"])
     gate_devices.lift_pause(conn, card["phone_key"], cards, activity.user(principal, _rid(request)))
     return _view(conn, card)
-
-
-def _building_link(request: Request, building_id: str, principal: Principal, conn: sqlite3.Connection, replace: bool) -> dict[str, Any]:
-    from ..services.tenants import gate_app
-    from ..services.tickets import settings_doc as tickets_settings
-
-    v = Viewer(conn, principal)
-    if not v.holds(VIEW, building_id):
-        raise _nf()
-    require(conn, principal, MANAGE, ("building", building_id))
-    base_url = tickets_settings.read(conn)["public"]["base_url"]
-    try:
-        return gate_app.operator_link(conn, request.app.state.settings.data_dir, building_id, base_url, replace=replace,
-                                      actor=activity.user(principal, _rid(request)))
-    except LookupError as e:
-        raise _nf() from e
-
-
-@router.get("/tenants/buildings/{building_id}/gate-link", **wire(W.TenantGateLink))
-def gate_link(request: Request, building_id: str, principal: Principal = Depends(current_principal),
-              conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """The residents' link of a building, for the management to share (made on first use - a write)."""
-    return _building_link(request, building_id, principal, conn, replace=False)
-
-
-@router.post("/tenants/buildings/{building_id}/gate-link/replace", **wire(W.TenantGateLink))
-def replace_gate_link(request: Request, building_id: str, principal: Principal = Depends(current_principal),
-                      conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """A new residents' link: the old one answers "not found" at once; paired phones are not affected. Audited (`link.replaced`)."""
-    return _building_link(request, building_id, principal, conn, replace=True)
