@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-16T09:59:11.511797+00:00
+Generated: 2026-12-16T20:04:49.037475+00:00
 
 Tasks: 984 | Requirements: 1100 | Tests: 1117 | Screens: 32
 
@@ -11,8 +11,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 11
 - BLOCKED: 27
-- DONE: 544
-- IN_PROGRESS: 9
+- DONE: 545
+- IN_PROGRESS: 8
 - REVIEW: 393
 
 ## Release scope counts
@@ -1027,7 +1027,7 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [EVIDENCE-LINK-2680](tasks/EVIDENCE-LINK-2680.md) | V1 | REVIEW | Hand an investigation file over by a temporary, protected link (off by default) | — |
 | [REPORT-MORE-2670](tasks/REPORT-MORE-2670.md) | V1 | REVIEW | The monthly report's camera health and availability sections follow the reader's camera scope; five review follow-ups | REPORTS-SCOPE-2660, REPORT-UPTIME-2650 |
 | [COUNT-NOUNS-2670](tasks/COUNT-NOUNS-2670.md) | V1 | REVIEW | A counted text names what it counts; numbers beside table words take the count form | TEXTS-FLAKES-2660 |
-| [RELEASE-2670-ALL](tasks/RELEASE-2670-ALL.md) | V1 | IN_PROGRESS | RELEASE-2670-ALL - 2.67.0 (2.66.0 plus SUPPORT-WINDOW, SHIFT-AUTO, EVIDENCE-LINK, REPORT-MORE, COUNT-NOUNS, ALARM-STATS, INCIDENTS-SCOPE-LIMIT, SHIFT-SCOPE-LIMIT, WALL-MORE, PERSON-VALIDUNTIL, PROOF-WEAKER-COUNT, WIRE-NULL-TIMES, SUPPORT-WINDOW-READCONN, DEVICES-LIVE-REDS) | — |
+| [RELEASE-2670-ALL](tasks/RELEASE-2670-ALL.md) | V1 | DONE | RELEASE-2670-ALL - 2.67.0 (2.66.0 plus SUPPORT-WINDOW, SHIFT-AUTO, EVIDENCE-LINK, REPORT-MORE, COUNT-NOUNS, ALARM-STATS, INCIDENTS-SCOPE-LIMIT, SHIFT-SCOPE-LIMIT, WALL-MORE, PERSON-VALIDUNTIL, PROOF-WEAKER-COUNT, WIRE-NULL-TIMES, SUPPORT-WINDOW-READCONN, DEVICES-LIVE-REDS) | — |
 | [ALARM-STATS-2670](tasks/ALARM-STATS-2670.md) | V1 | REVIEW | The operator's alarm procedure, stage 2: which detector needs a look, response times, and the queue of open alarms | ALARM-PROCEDURE-2660 |
 | [INCIDENTS-SCOPE-LIMIT-2670](tasks/INCIDENTS-SCOPE-LIMIT-2670.md) | V1 | REVIEW | The incidents list filters by permission before it caps | ALARM-PROCEDURE-2660 |
 | [SHIFT-SCOPE-LIMIT-2670](tasks/SHIFT-SCOPE-LIMIT-2670.md) | V1 | REVIEW | The shift summary's incidents section filters by permission before it caps | INCIDENTS-SCOPE-LIMIT-2670, SHIFT-HANDOVER-2640 |

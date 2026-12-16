@@ -8,10 +8,10 @@ first one were not disturbed. No install, no site or device contact.
 
 ## State and next step
 
-**State (16.12, section 14): the release prep is done - version 2.67.0, its CHANGELOG section, the registry, and `smplwise_vms/www` /
-`smplwise_vms/www-public` rebuilt on the runner and committed. The release prep was done in `C:\cloude\wt-release-2670` (local branch
-`rel/2670`). Next: ONE full release gate on the pushed head (section 14.4); green -> tag `v2.67.0`, main, addon, INBOX line (standing
-approval); no install, no restart.**
+**State (16.12 evening): released as v2.67.0 under the owner's standing approval - tag `v2.67.0`, `main` and `addon` in one
+atomic push. The full gate run2670r2 at `c6ab850ad` (run2670r1 aborted by the runner's freeze) was red only by three stale test
+groups, fixed test-only (`0a95fe05a`, `3d0a9a454`); the targeted gate run2670r3 at `3d0a9a454`, anchored to it, was green
+(section 14.4). No install, no restart.**
 
 The list below is kept for the record (state after section 13); items 1, 2 and 4 are done in section 14, item 3 is read there too.
 
@@ -496,5 +496,11 @@ desktop + mobile, `--workers=2 --retries=0`, nice 19, while `~/.gate-pending` wa
 | (b) `--update-snapshots=changed` on the bulk dialog test only | 2 passed; two files changed: `msg-bulk-results-1440-desktop-linux.png`, `msg-bulk-results-390-mobile-linux.png` (form, confirmation and run screenshots untouched) |
 | (c) the whole spec without `-u` | **18 passed** |
 
-Next: the targeted run `~/gate2/release_gate2.sh release/2670-all --after ~/smplwise-results/gate_release-2670-all_c6ab850ad.json`
-(anchored to run2670r2, a completed full run - CD5-01) on the commit carrying these fixes.
+| Run | Commit | Kind | Started / ended (UTC) | Result |
+|---|---|---|---|---|
+| run2670r3 | `3d0a9a454` | targeted, `--after ~/smplwise-results/gate_release-2670-all_c6ab850ad.json` (run2670r2, a completed full run: CD5-01; the anchor 2 commits and 0 product source files behind) | 19:51:23 / 20:03:18 (11 min) | **PASS**: 0 hard failures, 0 test failures, 0 flaky, 0 quarantined. Selection: backend 172 of 1,336 files, frontend 54 of 1,571 specs. Backend 4,607 passed; preview 1,016; dev 18; pixel 18; fixture 1; requirements, tsc, build, static checks (3), backend lint (0 findings), release_check (ready but for the tag), add-on build: all passed. The three fixed groups ran and passed: `evidence-alarm.spec.ts:101` on desktop, tablet and mobile, `evidence-public-ui5.spec.ts:224` on desktop and mobile, `pixel-wiskey-messaging.spec.ts:155` on desktop and mobile |
+
+Published from the release commit (docs and registry only after `3d0a9a454`): tag `v2.67.0`, `main` and `addon` in one atomic push
+(`publish_2670.sh`, the 2.66 script with the version and the worktree changed). INBOX line `arx-2.67.0-released`; release notes in the
+private planning folder. `~/.gate-pending` was held by the release agent from run2670r2 to the publish; then `~/work/rel2670.closed`
+(the signal a queued WisKey acceptance waits for). No install, no restart.
