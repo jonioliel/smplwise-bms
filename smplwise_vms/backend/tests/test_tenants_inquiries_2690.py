@@ -290,8 +290,8 @@ def test_photo_setting_off_refuses_before_the_form_is_parsed(g, monkeypatch):
     monkeypatch.setattr(gi, "parse_form", lambda *a, **k: calls.append(1) or real(*a, **k))
     r = p["client"].post(f"/{PREFIX}/api/inquiries/photo", content=b"--x\r\nnot a form",
                          headers={"x-gate-session": p["session"], "content-type": "multipart/form-data; boundary=x"})
-    assert r.status_code == 404 and r.json()["code"] == "not_found", r.text
-    assert upload(g, p, jpeg_with_exif()).status_code == 404
+    whole = upload(g, p, jpeg_with_exif())
+    assert r.status_code == whole.status_code == 404 and r.json() == whole.json(), r.text  # the gate's one 404, form or no form
     assert calls == []
 
 
