@@ -8,15 +8,19 @@ first one were not disturbed. No install, no site or device contact.
 
 ## State and next step
 
-**State: the nine rows and 2.66.0 are merged, the migrations are contiguous (0240-0242), the registry is written; the PC checks are done
-(section 4: every failure found was fixed on the train and run again green); the runner's targeted checks of the head are queued behind
-the 2.66 release gate (section 5). Not tagged, not published, no release gate yet.**
+**State (16.12, after section 13): the nine rows, 2.66.0 with its release fixes (RELEASE-2660-FIX), the three rows of the lab read
+(section 10), SUPPORT-WINDOW-READCONN-2670 in two rounds (sections 11-12) and DEVICES-LIVE-REDS-2670 are merged; the runner's reds of
+the train are fixed or proven to close with the 2.67 UI rebuild, and the backend static check is clean (section 13). Not tagged, not
+published, no release gate yet.**
 
 Next step:
-1. Read the runner job `tr2670b` (section 5) when it has run; fix on the train what it finds.
-2. The rows' own jobs that still wait on the runner: WALL-MORE-2670's player and wall pixel specs (`wm2670b`, result
-   `~/work/WALL-MORE-2670-result.txt`) and SHIFT-SCOPE-LIMIT-2670's checks (`~/work/SHIFT-SCOPE-LIMIT-2670-out/log.txt`).
-3. The version bump to 2.67.0, the CHANGELOG section, the UI rebuild of `smplwise_vms/www` and ONE full release gate (the lead's).
+1. The version bump to 2.67.0, the CHANGELOG section, the rebuild of `smplwise_vms/www` and `smplwise_vms/www-public`
+   (`npm run build:addon`; it also closes `test_release_check` and the recipient tests of `evidence-evidence-links-2680`, section 13)
+   and ONE full release gate (the lead's).
+2. The registry lines proposed in sections 10-13 (the lead's; the train's agents do not edit `management/*.json`).
+3. The rows' own runner jobs named before, if not read yet: WALL-MORE-2670 (`wm2670b`, `~/work/WALL-MORE-2670-result.txt`) and
+   SHIFT-SCOPE-LIMIT-2670 (`~/work/SHIFT-SCOPE-LIMIT-2670-out/log.txt`). The train's own job `tr2670b` (section 5) has run: its reds
+   are in section 13.
 4. REPORT-MORE-2670 still has no change note in the repository (section 7).
 
 ## 1. Contents
@@ -296,3 +300,114 @@ Checks on the PC (through `run_heavy.sh`, one file per process; docs/changes/SUP
 | `ruff check --select F` over `smplwise/` | one finding, not from this row: `services/shift_delivery.py:45` `shift_text` imported but unused - already on `bb09d3ad7`; left for its row / the lead (the backend lint lane is blocking at the release gate) |
 
 NOT_RUN: the whole backend suite, the browser suite and the release gate.
+
+## 13. The 2.66.0 release fixes merged (RELEASE-2660-FIX), DEVICES-LIVE-REDS-2670, and the train's reds of the runner
+
+Merged on 2026-12-16 with `--no-ff` in a temporary detached worktree (`C:\cloude\wt-merge-2660into2670`, removed at the end) on top of
+`b0310cbcc`: `release/2660-all` at `d5b9e3a7a` (tag `v2.66.0`), merge `87ba7d41e`. While it was checked the train moved twice (sections
+11 and 12); both were merged in without conflict (`5bfd9846b` on `bb09d3ad7`, `bead3c385` on `d58065fb6`). The train had last taken 2.66 at `a69ea141a`; this
+brings the release fixes made after it:
+
+| commit | what |
+|---|---|
+| `3053016d2` | RELEASE-2660-ALL's note: the full gate run2660r1, every failure with its cause |
+| `d2a8d9708` | The number after "מתוך" is a total: its digit and plural stay, in both twins (`count_form._TOTAL`, `count-form.ts` `TOTAL`); the English fraction "{a}/{n} cameras" keeps its plural; `services/storage.py` back to its plain text; both guards skip a 1 after "מתוך"; nine shared cases |
+| `45cbc445f` | The recordings and expectations of TEXTS-FLAKES-2660's count forms (parse_action answers, golden sentences, health report, two specs); `test_count_forms_2660.py` and `test_pdf_ligatures_2660.py` on `gate_always_run.json`; `routers.recording_proof._answer` in `AFTER_REQUIRE` of `test_mfa_stepup_gates_2490.py` (POST `/recording-proof/check` is gated by its own `require(system.configure)`; the answer then leaves out the cameras a deny takes away) |
+| `dae39e94e` | 21 pixel baselines of six specs follow the count wording |
+| `895701a5f` | The schedule library's import note reads the form of one |
+| `0eef672ad` | The 2.66.0 UI rebuilt at `895701a5f` (`smplwise_vms/www`) |
+| `4a609e1a1` | Two expectations of the total after "מתוך" (`unit-protected-switches`, `evidence-editor-move`) |
+| `d5b9e3a7a` | RELEASE-2660-ALL's note and registry: RELEASE-2660-ALL and RELEASE-2660-FIX DONE |
+
+The version stays 2.66.0 on the train until its own bump to 2.67.0, and the CHANGELOG is unchanged: its 2.66.0 section came in with the
+2.66.0 release (section 1), and is byte for byte 2.66's.
+
+**Conflicts and how they were resolved:**
+
+| file | the two sides | resolution |
+|---|---|---|
+| `smplwise_vms/www` (393 files, `0eef672ad`) | the train's UI (the 2.66.0 build of `ff7964782`) / 2.66.0's UI rebuilt at `895701a5f` | **the train's side** (the lead's decision): the 2.67 UI is rebuilt from the train's sources at its own release; `test_release_check` stays red on the build stamp until then (below) |
+| `frontend/tests/pixel-audit30g-video.spec.ts-snapshots/incidents-{classic,domus}-{dark,light}-{1440-desktop,390-mobile}-linux.png` (8 files) | ALARM-STATS-2670 (`d7711c86f`: with the procedure on, the demo list opens on the queue; taken on a branch without TEXTS-FLAKES-2660) / RELEASE-2660-FIX (`dae39e94e`: the old list with TEXTS-FLAKES's count wording) | neither picture was taken on a tree with both changes, so the train's side was kept and the eight files were listed for a refresh. The compare on the runner (job 1 below, no `-u`) then passed: the queue view shows no count text that changed, so **no refresh is needed** |
+| `management/tasks.json`, `requirements.json`, `test_catalog.json` | 2.66 changed RELEASE-2660-ALL and added RELEASE-2660-FIX / the train added its rows | merged per id from the three index stages (2.66's entries in its order, the train's new ones after them), as in merge 10; no id changed on both sides, nothing deleted; the result differs from the train exactly by `d5b9e3a7a`'s registry changes (+1 task, +1 requirement, +1 catalog record) |
+| `PROJECT_BOARD.html`, `management/STATUS.md`, `management/TRACEABILITY.md` (generated) | both | re-made by `scripts/project_status.py --write` (PASS, 977 tasks, 1093 requirements), line ends back to LF |
+
+No conflict in `count_form.py`, `count-form.ts` or `scripts/count_forms_check.mjs`: on the train since `a69ea141a` only
+COUNT-NOUNS-2670 (`505ae3f10`) changed one of them, its guard `count_forms_check.mjs` (the bare counts and the looked-up words), in other
+lines than 2.66's `HE_LEFT`; the two count-form functions are 2.66's with the `TOTAL` rule, and COUNT-NOUNS's guard and 2.66's both run
+on the merged tree (below). The health report recording
+(`health_report_char_2450.json`) needed no merge: COUNT-NOUNS-2670 had already recorded the same seven lines of 45cbc445f together with
+its own noun lines, so the train's file is kept as it was. The other 13 pixel baselines of `dae39e94e` (`pixel-access-events`,
+`pixel-access-s12`, `pixel-onboarding-2530`, `pixel-round4-leftovers-2390`, `pixel-wiskey-schedule-writes`) were not touched on the train
+and came in as 2.66 made them; the runner's compare of all six specs passed (job 1).
+
+**After the merge, on the train:**
+- `ae32b409a`: `test_gate_always_run` was red on the train at `b0310cbcc` (four package scanners neither listed nor reviewed). 2.66's two
+  (`test_count_forms_2660.py`, `test_pdf_ligatures_2660.py`) came with the merge; the train's two are added, one line each:
+  `test_count_nouns_2670.py` (walks every module for texts with a bare count) and `test_support_window_2670.py` (tries every HTTP route
+  and every socket against the installer's window). All four are now listed once each.
+- `70a807fc0`: the search for an expectation written after the wrong wording. Searched: `frontend/tests` (specs, unit specs, mocks),
+  `smplwise_vms/backend/tests` with its recordings (`fixtures/`), `tests/` and `contracts/`, for "מתוך" (or "ומתוך") before a form of one
+  ("מתוך X אחד/אחת", "מתוך אחד"), a dual ("מתוך שני/שתי/זוג", "מתוך יומיים" and every word in -יים / -תיים), "מתוך 1" or "מתוך 2" before a
+  word (every hit has the plural), and an English fraction "{a}/{n}" or "1/1", "0/1" before a singular. One expectation was found,
+  `unit-count-nouns-2670.spec.ts` (COUNT-NOUNS-2670, written after the function of its day): `dwt('emResult', { ok: 1, total: 1 })` was
+  expected as "אושרו 1 מתוך דלת אחת" and the merged product writes "אושרו 1 מתוך 1 דלתות". Proof (the release agent's method): the merged
+  function's answer equals the template `'אושרו {ok} מתוך {total} דלתות'` filled with the count forms switched off (a plain placeholder
+  fill), character for character, so the count words are the only change (a small script bundled with esbuild from the tree's own
+  `door-windows.ts` and `count-form.ts`, kept outside the repository). The one other hit, "קובץ אחד מתוך שניים" in
+  `evidence-invrest-polish.spec.ts`, is the note of a mocked job (input), not product output, and stays. No backend recording or test needed
+  a change.
+
+**DEVICES-LIVE-REDS-2670** (`2c492d4a5`, merge `3a7d01735`, no conflict): test changes only (its note: no product file, no pixel
+baseline) - `evidence-devices` on the tablet and the phone, `evidence-plan-studio-4`, and the ALLON page of `evidence-area-redesign`;
+its change note `docs/changes/DEVICES-LIVE-REDS-2670.md` (with its open questions: the frame budgets on a GPU, the tablet room-focus
+finding). Both specs skip without `SW_LIVE=1`, as the gate's rest lane runs them.
+
+**The reds the runner found on the train, and the fixes** (none of them comes from the merge of 2.66's fixes):
+
+| red | cause | fix | proof |
+|---|---|---|---|
+| `lint_backend.py --gate` (blocking at the gate): `services/shift_delivery.py:45` F401 | SHIFT-AUTO-2670 (`750ac5b95`) imports `shift_text` and never uses it; `shift_text` holds constants and functions only and registers nothing when imported (`shift_summary` imports it itself) | `476cd4c18`: the import is removed (no noqa needed) | 1 finding -> 0 (runner, ruff 0.17.5, at `8936e62a2` and again at `bead3c385`); `test_shift_auto_2670` 54 passed |
+| `evidence-invrest-polish` "one case", tablet: the bundle action at 894 px, the screen ends at 769 | EVIDENCE-LINK-2680 put its card (hand a file over by link) above the bundle card in the case page's side column; at 1024 x 768 the bundle action leaves the screen, which INVREST-POLISH-2331 rules out (the page does not scroll, its main actions stay in view). For an administrator the card shows even with the feature off, so this is the product's layout, not only the mock's | `23f00b8ef`: the link card follows the bundle card (the package is made above, handed over by link below). No pixel baseline shows the case page | red on `b0310cbcc` (the train before this merge) and on `70a807fc0`; green at `8936e62a2`: 14 passed, 1 skipped, three widths |
+| `evidence-nvr-cameras` "the tab is offered to system administrators only" | EVIDENCE-LINK-2680's settings tab "מסירת תיק בקישור" (always offered to an administrator; it holds the switch) is one more entry of the security tab list | `8936e62a2`: the expected list (and the same two lists of `evidence-security-r1`) carry the tab, as `3778ba0b6` did for SHIFT-HANDOVER's | red at `70a807fc0`; green at `8936e62a2`: 11 passed; `evidence-security-r1` 36 passed, 3 skipped |
+| `evidence-evidence-links-2680`, the recipient's page, 9 tests (the old train run `tr2670b` at `9600e781d`) | the spec loads the public page from the committed `smplwise_vms/www-public`, which is still 2.66.0's build and has no recipient page | none on the train: **they close with the rebuild of `www` and `www-public` at the 2.67 release** (`npm run build:addon`) | with a fresh public bundle (`SW_PUBLIC_BUNDLE`, a scratch build of this tree): 30 passed; with the committed bundle: the same 9 fail |
+| `evidence-wall-retry-2660` :214 (spread 96 ms, needs 350) and :253 (remote channel, "not reached in 30 s"), desktop (`tr2670b`) | load: that run had the runner at load 10-12 beside other jobs | none | whole file, three widths: 84 passed; the two tests three times each on the desktop: 12 passed; on `b0310cbcc`: 4 passed |
+
+**Checks.** PC: `C:\cloude\smplwisebms\.venv\Scripts\python.exe`, Node 24.21.0, every heavy command through `run_heavy.sh`, one test
+file per process. Runner: two jobs through `~/work/slotc.sh` (`m2660into2670.sh`, `m2660into2670c.sh`, kept outside the repository), on a
+worktree made from a git bundle of the local head, `vite preview` of the build against a dead API port as the gate's preview lane,
+`vite` dev for the dev-class specs, `scripts/fixture_job.py` for the fixture spec, `--retries=0`.
+
+| where, head | check | result |
+|---|---|---|
+| PC, `70a807fc0` | `test_gate_always_run` | 19 passed, 0 failed |
+| PC, `70a807fc0` | `test_count_forms_2660` / `test_count_nouns_2670` / `test_readiness_96` | 89 / 12 / 21 passed, 0 failed |
+| PC, `70a807fc0` | `test_mfa_stepup_gates_2490` | 21 passed, 0 failed; the file of `b0310cbcc` on the same tree: 20 passed, 1 failed (`POST /recording-proof/check`), so the merged `AFTER_REQUIRE` line is what closes it |
+| PC, `70a807fc0` | `test_release_check` | 2 passed, **1 failed, expected**: only "shipped UI bundle built from these sources" (stamp `4baad6f02e00`, the sources `f4f7f2c8e88d`), because `www` is the train's 2.66.0 build until the 2.67 rebuild |
+| PC, `70a807fc0` | `node scripts/count_forms_check.mjs` | 50,311 texts, 0 findings |
+| PC, `70a807fc0` | tsc app / tsc tests / eslint src | 0 / 0 / 0 |
+| PC, `70a807fc0` | unit lane, the 38 unit specs that hold "מתוך" and `unit-count-forms-2660` (`playwright.unit.config.ts`, 2 workers) | 433 passed, 0 failed |
+| PC, `23f00b8ef` | eslint `investigate-cases.ts`, tsc app | 0, 0 |
+| runner, `70a807fc0` (job 1) | ruff over the changed Python files | package files 0; the two test files as before the merge (`test_mfa_stepup_gates_2490.py` 30 F811 of its fixture imports, the same on `b0310cbcc`) |
+| runner, `70a807fc0` (job 1) | `test_automation_parse_action_char_2480` (the answers) / `test_automation_text` / `test_health_report_char_2450` / `test_i18n_backend_2490b` | 5151 / 6 / 2 / 13 passed, 0 failed |
+| runner, `70a807fc0` (job 1) | the browser specs that hold "מתוך" in the gate's classes: preview, 38 files on three widths (with `unit-protected-switches`) | 1174 passed, 739 skipped, 0 failed |
+| runner, `70a807fc0` (job 1) | preview, the 17 one-worker files on three widths; `evidence-ha-history`, `evidence-wiskey-embed-phone`, `evidence-nvr-cameras` on their projects | 494 passed, 156 skipped, **1 failed** (`evidence-invrest-polish` tablet, above); 2 + 22 skipped; 10 passed, **1 failed** (above) |
+| runner, `70a807fc0` (job 1) | the six pixel specs of `dae39e94e` with the eight conflicted baselines (desktop, phone, no `-u`) | 85 passed, 5 skipped, 0 failed |
+| runner, `70a807fc0` (job 1) | dev class: 10 files on their projects | 81 + 55 + 8 + 14 + 60 = 218 passed, 3 skipped, 0 failed |
+| runner, `70a807fc0` (job 1) | fixture `evidence-wiskey-people` (group wiskey, desktop) | 7 passed, 3 skipped, PASS |
+| runner, `8936e62a2` (job 2) | `lint_backend.py --gate`; `test_shift_auto_2670`; `test_gate_always_run` | 0 findings; 54 passed; 19 passed |
+| runner, `8936e62a2` (job 2) | `evidence-invrest-polish`, `evidence-nvr-cameras`, `evidence-security-r1`, `evidence-evidence-links-2680` (fresh public bundle), `evidence-wall-retry-2660` (and its two tests x3) | 14 + 11 + 36 + 30 + 84 (+ 12) passed, 0 failed |
+| runner, `b0310cbcc` (job 2, red) | `evidence-invrest-polish` "one case" tablet; the wall's two tests | 1 failed (894 against 769); 4 passed |
+| runner, `bead3c385` | `lint_backend.py --gate` | 0 findings (ruff is not installed on the PC: NOT_RUN there) |
+| PC, `bead3c385` (the final tree) | `test_gate_always_run` / `test_mfa_stepup_gates_2490` / `test_get_routes_read_conn` / `test_support_window_2670` | 19 / 21 / 792 / 70 passed, 0 failed |
+
+**What still stands before 2.67's full release gate** (none of it is a test red of the merged tree):
+1. The version bump to 2.67.0, the CHANGELOG section, and the rebuild of `smplwise_vms/www` and `smplwise_vms/www-public`
+   (`npm run build:addon`): until then `test_release_check` fails on the build stamp and `evidence-evidence-links-2680`'s recipient
+   tests fail on the committed public bundle (both proven above to be only that).
+2. Registry lines the train's agents proposed and did not write (`management/*.json` is the lead's): the three rows of section 10,
+   SUPPORT-WINDOW-READCONN-2670 (sections 11-12), DEVICES-LIVE-REDS-2670 (merged here, `3a7d01735`), and this section's train evidence.
+3. REPORT-MORE-2670's change note (section 7), and DEVICES-LIVE-REDS-2670's open questions (its note; its specs skip in the gate).
+4. Load: `evidence-wall-retry-2660` :214 measures a 350 ms spread and failed only on a runner at load 10-12; the gate runs it with
+   its own workers, a retry of a flaky test is the gate's.
+
+NOT_RUN: the whole backend suite, the whole browser suite and the release gate (the lead's); a device, Home Assistant or site.
