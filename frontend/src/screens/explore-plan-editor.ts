@@ -5198,7 +5198,7 @@ export class ExplorePlanEditor extends LitElement {
           : html`<div class="note">${tr('טוען השוואה…')}</div>`
         : html`<div class="ditems" data-geom-diff-rows>
               ${rows.length
-                ? rows.map(([coll, c]) => html`<div><span>${COLL_LABEL[coll] ?? coll}</span><span>${tr('{addedCount} נוספו · {changedCount} שונו · {removedCount} הוסרו', { addedCount: c.added.length, changedCount: c.changed.length, removedCount: c.removed.length })}</span></div>`)
+                ? rows.map(([coll, c]) => html`<div><span>${COLL_LABEL[coll] ?? coll}</span><span>${tr('נוספו: {addedCount} · שונו: {changedCount} · הוסרו: {removedCount}', { addedCount: c.added.length, changedCount: c.changed.length, removedCount: c.removed.length })}</span></div>`)
                 : html`<div><span>${tr('אין שינוי בפריטים')}</span></div>`}
               ${data.diff.calibration_changed ? html`<div><span>${tr('כיול')}</span><span>${tr('קנה המידה השתנה')}</span></div>` : nothing}
               ${(data.shared_pending ?? []).filter((p) => p.invalid || (p.changes ?? 0) > 0).map((p) => html`<div data-geom-shared-pending>

@@ -9,6 +9,7 @@ import '../components/sw-card';
 import '../components/sw-table';
 import '../components/sw-state-panel';
 import '../components/sw-dialog'; // CR-LOCAL-ID-SWITCH-2442: the confirmation of the feature switch
+import '../components/support-window-card'; // SUPPORT-WINDOW-2670: the installer's time-limited window
 import './system-service-identity'; // USR2 P3: the service-identity card (local channel, system.configure)
 import type { TableColumn } from '../components/sw-table';
 import { ApiError, apiUrl, del, describeError, get, patch, post, put } from '../api/client';
@@ -913,6 +914,7 @@ export class SystemLocalUsers extends LitElement {
       ${this.switched ? html`<div class="note" role="status" data-local-switched>${this.switched}</div>` : nothing}
       ${this.done ? html`<div class="note" role="status" data-local-done>${this.done}
           <sw-button variant="ghost" size="sm" @click=${() => (this.done = '')}>${lit('close')}</sw-button></div>` : nothing}
+      ${d.can_manage ? html`<support-window-card></support-window-card>` : nothing}
       ${d.can_manage ? html`<system-service-identity ?remote=${this.remote}></system-service-identity>` : nothing}
       ${this.error ? html`<div class="note err" role="alert" data-local-error>${this.error}</div>` : nothing}
       ${this.suggest ? html`<div class="note warn" role="status">${this.suggest}</div>` : nothing}

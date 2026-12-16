@@ -458,7 +458,7 @@ export class SystemNotices extends LitElement {
     if (!d) return '';
     const tpl = nt(d.template === 1 ? 'tpl1' : d.template === 2 ? 'tpl2' : 'tpl3');
     const theme = nt(d.theme === 'day' ? 'themeDay' : d.theme === 'night' ? 'themeNight' : 'orAuto');
-    return `${tpl} · ${theme} · ${d.rotate_s} ${nt('seconds')}`;
+    return `${tpl} · ${theme} · ${counted(d.rotate_s, nt('seconds'))}`;
   }
 
   /** CR-CMP2-TABLES-REST-2470 (owner N10): the boards on the shared table - the state chip (shared tones), the name over its display line,
@@ -828,7 +828,7 @@ export class SystemNotices extends LitElement {
     ];
     // NOTICEADD-295: the mockup's "הודעה חדשה ללוח" (2.16.0 offered only the picker of existing notices, and drew nothing without one)
     return html`<div class="panel flush">
-      <div class="toolbar"><h2>${nt('boardNotices')}</h2><span class="chip num">${d.notices.filter((n) => n.state === 'active').length} ${nt('kpiActive')}</span><span class="sp"></span>
+      <div class="toolbar"><h2>${nt('boardNotices')}</h2><span class="chip num">${counted(d.notices.filter((n) => n.state === 'active').length, nt('kpiActive'))}</span><span class="sp"></span>
         ${candidates.length ? html`<sw-field class="short"><select data-add-notice @change=${(e: Event) => this.addItem((e.target as HTMLSelectElement).value)}><option value="">${nt('addToBoard')}…</option>
           ${candidates.map((n) => html`<option value=${n.id}>${n.title}</option>`)}</select></sw-field>` : nothing}
         ${manage ? html`<sw-button variant="primary" icon="plus" data-board-compose @click=${() => this.newNotice(d.board.id)}>${nt('newForBoard')}</sw-button>` : nothing}</div>

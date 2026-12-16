@@ -50,6 +50,8 @@ export interface Me {
   readiness?: MeReadiness | null;
   presence_gate?: unknown;
   local_identity?: MeLocalIdentity;
+  support_window?: MeSupportWindow;
+  support_window_open?: MeSupportWindowOpen;
   demo: MeDemo;
   modules: MeModules;
   interface: HomePolicy | null;
@@ -122,6 +124,23 @@ export interface MeReadiness {
   score: number;
   level: string;
   at: string;
+}
+
+/** SUPPORT-WINDOW-2670: the caller is the installer of a support window - what it holds and the seconds left. */
+export interface MeSupportWindow {
+  name: string;
+  ends_at: string;
+  remaining_s: number;
+  live: boolean;
+  diagnostics: boolean;
+}
+
+/** SUPPORT-WINDOW-2670: a support window is open now (the mark in the header). */
+export interface MeSupportWindowOpen {
+  id: string;
+  name: string;
+  ends_at: string;
+  remaining_s: number;
 }
 
 export interface MeUser {

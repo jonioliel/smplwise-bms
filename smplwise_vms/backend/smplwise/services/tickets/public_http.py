@@ -88,7 +88,8 @@ DRAIN_WAIT_S = 2.0
 _DROPPED_REQUEST = frozenset({b"cookie", b"range", b"if-range", b"if-match", b"if-none-match", b"if-modified-since",
                               b"if-unmodified-since"})
 
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'none'; "
+# EVIDENCE-LINK-2680: `media-src blob:` - the evidence page plays a clip it has already received and checked; never a media address
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; connect-src 'self'; form-action 'none'; "
        "frame-ancestors 'none'; base-uri 'none'; manifest-src 'none'")
 SECURITY_HEADERS: tuple[tuple[bytes, bytes], ...] = (
     (b"content-security-policy", CSP.encode("ascii")),
@@ -216,6 +217,15 @@ ROUTES: tuple[RouteRule, ...] = (
     # uniform 404 for every token that is not live (documents switched off included)
     RouteRule("GET", r"/t/api/doc", "/t/api/doc", "token_read"),
     RouteRule("GET", r"/t/api/doc/file", "/t/api/doc/file", "file_read"),
+    # EVIDENCE-LINK-2680 (services/evidence_links.py, public_evidence.py): an investigation file by a temporary link (`#e.<token>`) and a
+    # separate access code. The device session travels in X-Ticket-Session; the parts of a file have a window of their own. Every route is the
+    # uniform 404 while the feature is off and for every link that is not live
+    RouteRule("GET", r"/t/api/evidence", "/t/api/evidence", "token_read"),
+    _json("/t/api/evidence/open", "token_read", 1024),
+    _json("/t/api/evidence/start", "token_read", 256),
+    _json("/t/api/evidence/part", "evidence_part", 256),
+    _json("/t/api/evidence/receipt", "token_read", 256),
+    _json("/t/api/evidence/leave", "token_read", 64),
 )
 # VPORTAL: the portal session cookie. `__Secure-` (the browser keeps it only from an HTTPS answer and sends it only over HTTPS),
 # HttpOnly (no script reads it), SameSite=Strict (no cross-site request carries it), Path = the portal's API path under the public

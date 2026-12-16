@@ -27,6 +27,7 @@ import { ROW_COLUMNS_CSS } from '../components/frigate-review-card';
 import { REVIEW_ITEMS, reviewDetail as demoDetail, reviewList as demoList, FRIGATE_CAMERAS } from '../fixtures/frigate';
 import { appendPage, applyReviewed, filtersActive, focusAfter, keyAction, nextReviewedValue, settleMark, targetIds, toggleId, viewOf } from './reviews-logic';
 import { fx, frigateLocale } from '../i18n/frigate-text';
+import { fill } from '../i18n/core';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
 import { INVESTIGATE_R5 } from './investigate-r5-css';
@@ -36,6 +37,9 @@ import { counted } from '../i18n/core';
 
 /** The motion layer reads at most the last 24 h whatever the period says: the screen says so. */
 const f_motionCap = (f: { layer: string; period: string }) => f.layer === 'motion' && (f.period === '7d' || f.period === '30d');
+
+/** COUNT-NOUNS-2670: the hint of new items on a layer's tab names them ("התראה אחת חדשה", "3 זיהויים חדשים"). */
+const NEW_OF = { alert: 'newAlert', detection: 'newDetection', motion: 'newMotion' } as const satisfies Record<ReviewLayer, string>;
 
 /** How often the list is re-read while the screen is open and visible (the push socket is a later phase: the study, F1 polling backfill). */
 const POLL_MS = 30_000;
@@ -861,7 +865,7 @@ export class InvestigateReviews extends LitElement {
       <div class="toolbar" data-review-toolbar>
         <div class="layers" role="tablist" aria-label=${r.title}>
           ${LAYERS.map((l: ReviewLayer) => html`<button type="button" role="tab" data-review-layer=${l} data-layer=${l} aria-selected=${String(f.layer === l)} @click=${() => this.setFilter({ layer: l })}>
-            ${LAYER_TEXT[l].many}${list.counts[l] >= 0 ? html`<span class="n">${list.counts[l]}</span>` : nothing}${list.unreviewed[l] > 0 ? html`<span class="new" title=${`${list.unreviewed[l]} ${r.unreviewed}`} data-review-new=${l}></span>` : nothing}
+            ${LAYER_TEXT[l].many}${list.counts[l] >= 0 ? html`<span class="n">${list.counts[l]}</span>` : nothing}${list.unreviewed[l] > 0 ? html`<span class="new" title=${fill(r[NEW_OF[l]], { n: list.unreviewed[l] })} data-review-new=${l}></span>` : nothing}
           </button>`)}
         </div>
         <span class="grow"></span>

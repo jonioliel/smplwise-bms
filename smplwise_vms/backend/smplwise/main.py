@@ -470,6 +470,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # CR-FLEET215: the daily fleet report - the loop only reads its two keys (the `fleet_report_url` add-on option and the
             # `fleet.report_enabled` switch, OFF by default); while either is off it builds, signs and sends nothing
             app.state.fleet_report_task = asyncio.create_task(fleet_report.worker_loop(app.state.db, settings))
+        if os.environ.get("SW_SUPPORT_WINDOW_WORKER", "1") != "0":
+            from .services import support_windows
+
+            # SUPPORT-WINDOW-2670: ends a support window at its time (nothing waits for it: every request and socket judges the window itself)
+            app.state.support_windows_task = asyncio.create_task(support_windows.worker_loop(app.state.db, settings))
         if os.environ.get("SW_WISKEY_FEED_WORKER", "1") != "0":
             from .services import wiskey_feed
 
@@ -599,7 +604,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # ASGI-295 F2: the daily backup loop is cancelled too, and every cancelled task is awaited (bounded; their own errors are not raised).
         # CR-MAIN-RUNTIME-2438: the start-up NVR discovery task is cancelled with them (a shutdown during start-up no longer leaves it running)
         stopping = []
-        for name in ("janitor", "remote_revalidation", "backup_drill_task", "bridge_rotation_task", "fleet_report_task", "wiskey_feed_task", "partner_webhooks_task",
+        for name in ("janitor", "remote_revalidation", "backup_drill_task", "bridge_rotation_task", "fleet_report_task", "wiskey_feed_task", "support_windows_task", "partner_webhooks_task",
                      "backup_task", "discovery"):
             task = getattr(app.state, name, None)
             if task and not task.done():
@@ -611,6 +616,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         # SEC3 (review L4): the last sign-in counters reach the database before the process ends
         _shutdown_step("rate limiter final flush", hua_svc.flush_limiter, app.state.db)
+        from .services import support_windows as sw_svc
+
+        # SUPPORT-WINDOW-READCONN-2670: the refusal rows the write lock kept out reach the database before the process ends - after the
+        # closer's own write if one still runs in its thread; a row still not written is named in the log (ids only)
+        _shutdown_step("support window refusal rows", sw_svc.write_late_rows_at_shutdown, app.state.db)
         from .services import events_ingest
         from .services import exports as ex
 

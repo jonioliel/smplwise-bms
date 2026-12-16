@@ -120,8 +120,8 @@ test.describe('the card', () => {
 
   test('the counts: empty when nothing happened; now + the last 24 hours', () => {
     expect(summaryText(ZERO)).toBe('');
-    expect(summaryText({ ...ZERO, watching: 2, escalated: 1 })).toBe('2 מנותקות במעקב · 1 הועבר לטיפול');
-    expect(summaryText({ ...ZERO, attempts_24h: 3, recovered_24h: 2 })).toBe('ב־24 שעות: 3 אתחולים · 2 חזרו · 0 הועברו לטיפול');
+    expect(summaryText({ ...ZERO, watching: 2, escalated: 1 })).toBe('2 מנותקות במעקב · מצלמה אחת הועברה לטיפול'); // COUNT-NOUNS-2670: "1 הועבר" took the masculine
+    expect(summaryText({ ...ZERO, attempts_24h: 3, recovered_24h: 2 })).toBe('ב־24 שעות: 3 אתחולים · 2 מצלמות חזרו · 0 מצלמות הועברו לטיפול');
   });
 
   test('the recorders it cannot act on, named only when there are several', () => {

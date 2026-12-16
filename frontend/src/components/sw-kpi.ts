@@ -4,6 +4,7 @@ import './sw-icon';
 import type { IconName } from './sw-icon';
 import type { StateKind } from './sw-badge';
 import { fitSchedule, fitTextElement } from './fit-text';
+import { counted } from '../i18n/core';
 
 /** AUDIT30-B-SHARED (finding 7): the two tile tones the module tiles used locally - `warn` (something needs a look) and `alarm` (act now). */
 export type KpiTone = StateKind | 'warn' | 'alarm';
@@ -381,7 +382,8 @@ export class SwKpi extends LitElement {
   /** Everything the tile says, in reading order: the control's accessible name and the host's tooltip. */
   private get words(): string {
     const value = [this.value + (this.unit ? ` ${this.unit}` : ''), this.secondary].filter(Boolean).join(' ');
-    return [`${value} ${this.label}`.trim(), this.detail, this.badge].filter(Boolean).join(' · ');
+    // COUNT-NOUNS-2670: a bare count reads its label in the count's form ("מצלמה אחת מנותקת", not "1 מצלמות מנותקות")
+    return [counted(value, this.label).trim(), this.detail, this.badge].filter(Boolean).join(' · ');
   }
 
   /** Pass 2 (break-ui): the compact value is fitted to its tile on every render and every resize (one measure per frame). */

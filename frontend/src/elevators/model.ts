@@ -12,6 +12,7 @@ import type { AlertChannel, AlertRecipients, AlertSettings, AlertState, AlertSta
 import type { IconName } from '../components/sw-icon';
 import type { StateKind } from '../components/sw-badge';
 import { elt, type EltKey } from '../i18n/elevators';
+import { counted } from '../i18n/core';
 import { ELEVATOR_FILTERS, ELEVATOR_MODES, type ElevatorFilter, type ElevatorMode } from '../api/home-config';
 import { dayMonthTimeText, timeText } from '../api/day-format';
 
@@ -223,7 +224,7 @@ export function widgetView(list: readonly Elevator[], cfg: { hidden: readonly st
 
 /** The combined card's one-line summary: "5 מעליות · 1 בתקלה · 1 בהשבתה · 1 פיקוד כבאים" (only the parts that are not zero). */
 export function summaryLine(k: Kpis): string {
-  return [k.total === 1 ? elt('countOne') : elt('summary', { n: k.total }), k.fault ? elt('summaryFault', { f: k.fault }) : '', k.off ? `${k.off} ${elt('kpiOff')}` : '',
+  return [k.total === 1 ? elt('countOne') : elt('summary', { n: k.total }), k.fault ? elt('summaryFault', { f: k.fault }) : '', k.off ? counted(k.off, elt('kpiOff')) : '',
     k.fire ? elt('summaryFire', { k: k.fire }) : '', k.travel ? elt('summaryTravel', { n: k.travel }) : ''].filter(Boolean).join(' · ');
 }
 

@@ -213,7 +213,7 @@ export class RecorderRebootPanel extends LitElement {
                 <i class="dot" aria-hidden="true"></i><span class="nm">${i.name}</span><span class="rs">${resultText(i.result)}${why ? ` · ${why}` : ''}${back ? ` · ${back}` : ''}</span>
               </li>`;
             })}
-            ${hiddenSent > 0 && !this.showAll ? html`<li class="chip ok" data-reboot-sent-rest><i class="dot" aria-hidden="true"></i>${tr('{n} נשלחו', { n: hiddenSent })}</li>` : nothing}
+            ${hiddenSent > 0 && !this.showAll ? html`<li class="chip ok" data-reboot-sent-rest><i class="dot" aria-hidden="true"></i>${tr('נשלח ל־{n} מצלמות', { n: hiddenSent })}</li>` : nothing}
           </ul>
           ${job.items.length > 0 && (hiddenSent > 0 || this.showAll)
             ? html`<button type="button" class="linkbtn" data-reboot-show-all @click=${() => (this.showAll = !this.showAll)}>${this.showAll ? tr('הצג רק חריגים') : tr('הצג את כל המצלמות')}</button>`

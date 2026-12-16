@@ -28,6 +28,12 @@ const handover = (over: Partial<ShiftHandover> = {}): ShiftHandover => ({
   previous_id: 'h1', reads: [], state: 'waiting', read_by_me: false, can_read: true, summary_available: true, ...over,
 });
 
+/** SHIFT-AUTO-2670: the settings page's second card as it ships (off, nobody chosen). */
+const DELIVERY_OFF = {
+  config: { enabled: false, when: 'handover', at: '07:00', unattended: false, email_users: [], whatsapp_users: [] }, problems: ['no_recipients'], email_ready: true, recipients: [],
+  ineligible: 0, zone: ZONE, next_send: null, shift_hours: 12, last: null, last_test: null, me: { email: null, whatsapp: 'no_address' },
+};
+
 const section = (key: string, title: string, counts: Record<string, number>, attention: number) => ({ key, title, lines: [{ id: `${key}.x`, n: attention, text: '·' }], attention, truncated: false, counts });
 const SECTIONS_HE = [
   section('tickets', 'בקשות שירות', { opened: 7, closed: 5, open: 11, overdue: 2 }, 25),
@@ -445,6 +451,7 @@ test.describe('shift handover evidence', () => {
     await installGeneratorMock(page, { perms: ['system.configure', 'reports.shift'], count: 0, modules: { tickets: false, shift: false } as unknown as { tickets: boolean } });
     let values = { enabled: false, default_hours: 12, keep_days: 365 }; // the shipped default (owner 13.12): off until an administrator turns it on
     const puts: unknown[] = [];
+    await page.route('**/api/v1/shift-handovers/delivery', (route) => json(route, DELIVERY_OFF)); // SHIFT-AUTO-2670: the card beside it
     await page.route('**/api/v1/shift-handovers/settings', async (route) => {
       if (route.request().method() === 'PUT') {
         const b = route.request().postDataJSON();
@@ -477,6 +484,7 @@ test.describe('shift handover evidence', () => {
     const values = { enabled: true, default_hours: 12, keep_days: 365 };
     let pending = 0;
     let saved = 0;
+    await page.route('**/api/v1/shift-handovers/delivery', (route) => json(route, DELIVERY_OFF)); // SHIFT-AUTO-2670: the card beside it
     await page.route('**/api/v1/shift-handovers/settings', async (route) => {
       if (route.request().method() === 'PUT') saved += 1;
       return json(route, { values, ranges: { hours: [8, 12, 24], keep_days: { default: 365, min: 30, max: 1095 } } });

@@ -118,3 +118,45 @@ for (const lang of ['he', 'en'] as const) {
     }
   });
 }
+
+// WALL-MORE-2670 (docs/changes/WALL-MORE-2670.md; review 15.12, finding 8): a long name in the other language (an English recorder name in
+// the Hebrew interface, a Hebrew one in the English) took the page's direction, overflowed on the wrong side, and the three dots hid its
+// first letters. The full sentences were in `title` only: not on a touch kiosk, not by keyboard, not read reliably by a screen reader.
+const OTHER: Record<Lang, string> = {
+  he: 'Main recorder - north warehouse, basement 2, beside the pump room',
+  en: 'מקליט ראשי - מחסן צפוני קומה מינוס 2 ליד חדר המשאבות והגנרטור',
+};
+for (const lang of ['he', 'en'] as const) {
+  test(`${lang}: a long name in the other language shows its beginning, and the pill tells a screen reader the state and every fault`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'the sizes are set here');
+    const [first, second] = dead(lang);
+    const items = [{ ...first, recorder_name: OTHER[lang], label: `${OTHER[lang]}: ${DOWN[lang]}` }, second];
+    for (const [w, h] of [[1280, 800], [1024, 768], [390, 844]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto('about:blank');
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await open(page, lang, items);
+      expect(await faults(page)).toEqual([]);
+      const ends = await pill(page).locator('.what').evaluate((el) => {
+        const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode() as Text;
+        const box = el.getBoundingClientRect();
+        const at = (i: number) => {
+          const r = document.createRange();
+          r.setStart(text, i);
+          r.setEnd(text, i + 1);
+          return r.getBoundingClientRect();
+        };
+        const inside = (r: DOMRect) => r.left >= box.left - 1 && r.right <= box.right + 1;
+        return { cut: el.scrollWidth > el.clientWidth + 1, first: inside(at(0)), last: inside(at(text.length - 1)) };
+      });
+      expect.soft(ends, `${w}x${h}: the name is cut at its end, its first letters are there`).toEqual({ cut: true, first: true, last: false });
+      // the visible words stay short; whoever cannot point at it gets the state and every sentence
+      const word = { he: 'מערכת: שגיאה', en: 'System: Error' }[lang];
+      await expect(pill(page)).not.toContainText(DOWN[lang]);
+      await expect.soft(pill(page)).toHaveAttribute('role', 'status');
+      const said = (await pill(page).getAttribute('aria-label')) ?? '';
+      expect.soft(said.startsWith(word), `${w}x${h}: "${said}"`).toBe(true);
+      for (const item of items) expect.soft(said, `${w}x${h}`).toContain(item.label);
+    }
+  });
+}

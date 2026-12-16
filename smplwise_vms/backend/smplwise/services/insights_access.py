@@ -79,8 +79,11 @@ def section_gate(conn: sqlite3.Connection, principal: Principal) -> Callable[[st
 
 def build_args(conn: sqlite3.Connection, principal: Principal) -> dict[str, Any]:
     """The keyword arguments of building_report.build() that depend on who asks. REPORTS-SCOPE-2660: `hidden_cameras` = the cameras a deny of
-    the report right takes away from him (services/access.denied_cameras); the recording section leaves them out and says how many."""
+    the report right takes away from him (services/access.denied_cameras); the recording section leaves them out and says how many.
+    REPORT-MORE-2670 (REPORTS-SCOPE-2660 question 2): `hidden_event_cameras` = the same for the cameras and availability sections, which name
+    cameras too: a deny of their own permission (`events.read`) or of the report's - he needs both to read them."""
     from .access import denied_cameras
 
     return {"allowed": section_gate(conn, principal), "generator_parts": generator_parts(conn, principal),
-            "hidden_cameras": denied_cameras(conn, principal, SECTION_PERMISSION["recording"])}
+            "hidden_cameras": denied_cameras(conn, principal, SECTION_PERMISSION["recording"]),
+            "hidden_event_cameras": denied_cameras(conn, principal, SECTION_PERMISSION["uptime"], ic.REPORT)}

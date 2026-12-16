@@ -40914,5 +40914,702 @@
     "owner": null,
     "commit": "4a609e1a1",
     "actual_cost_usd": null
+  },
+  {
+    "id": "SUPPORT-WINDOW-2670",
+    "title": "A support window for the installer: time-limited access that closes by itself",
+    "epic": "IDENTITY",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A system administrator opens a support window for one installer for two hours, a day or a week (one open window at a time, never extended or reopened): a temporary product user with a one-time link. Everything outside a short fixed list (the installer's own page: health checks, recorders, the cameras' state, video service, storage, versions; optionally the live picture and a redacted diagnostics file, each only when ticked) is refused centrally on every request and socket and written to the audit log. The window ends at its end time on a clock-safe count, by the manager or the installer at once, and at start-up after a long stop; a restore never opens one; the manager sees a short summary. Nothing changes until a window is opened. Migration 0241. Change note docs/changes/SUPPORT-WINDOW-2670.md."
+    ],
+    "requirement_ids": [
+      "R-SUPPORT-WINDOW-2670-1"
+    ],
+    "test_ids": [
+      "AT-SUPPORT-WINDOW-2670-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SUPPORT-WINDOW-2670, change note docs/changes/SUPPORT-WINDOW-2670.md, migrations/0241_support_windows.sql, services/support_windows.py, services/support_technical.py, routers/support_window.py, components/support-window-card.ts, arx/arx-support.ts, tests/test_support_window_2670.py, evidence-support-window-2670, pixel-support-window-2670, unit-support-window-2670"
+    ],
+    "evidence": [
+      "Runner and PC (change note, Results): at 58874ec2f the 19 nearest backend files 460 passed, 0 failed (runner, 3 shards) and on the PC test_support_window_2670 (54 tests) with six neighbour files 126 passed; at 4fc37dc85 (runner) tsc app and specs, vite build, lazy tags, eslint src, unused exports, design ratchet, spec lint and bundle budget all 0, four unit files 30 passed, the evidence spec on three sizes 18 passed, the pixel spec 9 passed; the review and delta-review tests failed first on the code before their fixes (8 failed, then 5 failed). The whole unit lane last ran at 3b315732f (6655 passed, 34 skipped, 2 failed, both fixed). Release gate NOT_RUN.",
+      "2026-12-15 (RELEASE-2670-ALL): head 3d44bc60d merged at c0d22423b, no conflict; migration 0241 keeps its number; 3fa2c6a05 writes the noun in the installer page's recording count (pRecording) for COUNT-NOUNS-2670's guard; stays REVIEW until the RELEASE-2670-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "3d44bc60d",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SHIFT-AUTO-2670",
+    "title": "The shift summary and the camera viewing report send themselves (off by default)",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [
+      "SHIFT-HANDOVER-2640",
+      "MONTHLY-REPORT-EMAIL-2650"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Off by default, an administrator can have the shift summary send itself by e-mail and / or WhatsApp to chosen people who may read it, when a shift is handed over or every morning at a set hour: one message per shift (a unique key kept across restarts and clock changes; a message that may have left is never sent again; up to 12 hours late it still goes out, after that the shift is marked missed), built at sending time with each recipient's own rights and language, counts only and never the handover's free text; the card shows the last result per person, and a test sends only to the person who pressed. The monthly camera viewing report gets its own mail through the monthly report's delivery (its own switch and readers, audit.read checked at every send). Migration 0242. Change note docs/changes/SHIFT-AUTO-2670.md."
+    ],
+    "requirement_ids": [
+      "R-SHIFT-AUTO-2670-1"
+    ],
+    "test_ids": [
+      "AT-SHIFT-AUTO-2670-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SHIFT-AUTO-2670, change note docs/changes/SHIFT-AUTO-2670.md, migrations/0242_shift_delivery.sql, services/shift_delivery.py, services/viewing_delivery.py, services/insights_delivery.py, routers/shift_handover.py, shift/delivery-card.ts, insights/viewing-delivery.ts, tests/test_shift_auto_2670.py, tests/test_viewing_auto_2670.py, evidence-shift-auto-2670, evidence-viewing-auto-2670, pixel-shift-auto-2670"
+    ],
+    "evidence": [
+      "Runner and PC (change note, What ran, 15.12): backend at 9b66116dc 33 files 1156 passed, 1 skipped, 1 failed (the migration contiguity test, red only on the branch); frontend at 5558588ef tsc app and tests, eslint src and vite build 0, whole unit lane 6665 passed, 34 skipped; after the last fixes (c3c5b85a4) the four specs on three projects 99 passed, 6 skipped; at c2de52603 pixel-shift-auto-2670 + evidence-viewing-auto-2670 29 passed, 4 skipped; PC test_viewing_auto_2670 19 passed, test_shift_auto_2670 54 passed. A real mail server, a real installation and a 2.64 upgrade on a copy of a real database NOT_RUN; every automatic sending is off by default.",
+      "2026-12-15 (RELEASE-2670-ALL): head ebaf91975 merged at d9cf93ca5, no conflict; migration 0242 keeps its number; stays REVIEW until the RELEASE-2670-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "ebaf91975",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "EVIDENCE-LINK-2680",
+    "title": "Hand an investigation file over by a temporary, protected link (off by default)",
+    "epic": "EVIDENCE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Off until an administrator switches it on: a user with cases.share (cases.manage on the whole file and video.export on every camera of the package) packs preserved items of an investigation file into a signed package (the evidence bundle schema without internal data) and opens a temporary link served by the public listener. The recipient needs the link (token in the address fragment, only its hash stored) and a separate 8-digit single-use access code (a keyed hash) said by another channel, types a name, downloads within the link's limits and can verify the package; the sender sees every step and can withdraw the link at once, and a new code ends the device that used the old one. Links, their files and log are never in a backup. Migration 0240 (0243 on its branch). Change note docs/changes/EVIDENCE-LINK-2680.md."
+    ],
+    "requirement_ids": [
+      "R-EVIDENCE-LINK-2680-1"
+    ],
+    "test_ids": [
+      "AT-EVIDENCE-LINK-2680-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/EVIDENCE-LINK-2680, change note docs/changes/EVIDENCE-LINK-2680.md, migrations/0240_evidence_links.sql, services/evidence_links.py, services/evidence_package.py, routers/evidence_links.py, services/tickets/public_evidence.py, evidence-links/card.ts, evidence-links/settings-form.ts, public-ticket/evidence/evidence-page.ts, tests/test_evidence_link_2680.py, tests/test_evidence_link_attacks_2680.py, evidence-evidence-links-2680, unit-evidence-links-2680"
+    ],
+    "evidence": [
+      "Runner and PC (change note, State and sections 13-15): at 030fbc30f (after the review fixes) the row's backend files with the step-up tests 163 passed, 0 failed; tsc, static checks, bundle budget and builds green; unit 14 + 50 passed; the browser spec 30 passed on the PC and on the runner; at 8203fd612 tsc 0, unit 14 passed, static checks OK; the five review findings each failed first. The three migration-sequence tests were red on the branch for the gap at 0240 only. The whole unit lane after the fixes, the live check after the follow-ups and the release gate NOT_RUN. The owner's decision is recommended, not confirmed; off by default.",
+      "2026-12-15 (RELEASE-2670-ALL): head ca412552c merged at 0281e5a95 (conflicts in services/backup.py, error_text_en.json, shell/nav.ts and screens/system-security.ts, both sides kept; frontend/src/i18n/lang/en.ts and contracts/API_INVENTORY.md regenerated, 2065 routes; EN_RATCHET keptTotal 951); b3166f6af renumbers its migration 0243 -> 0240 (it depends on nothing of 0241 or 0242); stays REVIEW until the RELEASE-2670-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "ca412552c",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "REPORT-MORE-2670",
+    "title": "The monthly report's camera health and availability sections follow the reader's camera scope; five review follow-ups",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [
+      "REPORTS-SCOPE-2660",
+      "REPORT-UPTIME-2650"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "In the monthly building report the camera health and availability sections follow the reader's camera scope like the recording section: a camera a deny (events.read or reports.building, on the camera or its floor, building or site) takes away is left out - no row, name, fault or minute, not in a count - every total is over the cameras shown and the section says how many are not shown (never which); with every camera taken away the section is left out as not_permitted; recorders stay; the same in the PDF, the preview, the fallback, the summary and the scheduled mail, and the PDF audit row records the largest number left out. Review follow-ups: the notes print the site's local day, the old-rows note only when it changed a shown camera's lost time, a recorder's row whenever it has a counted span, the first recorder waits the shorter of its own alert and the common one (a range in the note when recorders differ). The change note docs/changes/REPORT-MORE-2670.md is not in the repository (see RELEASE-2670-ALL)."
+    ],
+    "requirement_ids": [
+      "R-REPORT-MORE-2670-1"
+    ],
+    "test_ids": [
+      "AT-REPORT-MORE-2670-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/REPORT-MORE-2670 (cut from pilot/REPORTS-SCOPE-2660 96e2a86ca, merges pilot/REPORT-UPTIME-2650 6b2f47908), services/building_report_extra.py, services/building_report.py, services/building_report_layout.py, services/insights_access.py, routers/insights.py, insights/report-preview.ts, insights/model.ts, tests/test_report_more_2670.py, tests/test_report_uptime_2650.py (one expectation), evidence-insights (three tests); no change note in the repository"
+    ],
+    "evidence": [
+      "Runner (from the row's draft change note, which is not in the repository): red first with the tests at 580d98e14, test_report_more_2670 36 failed, 4 passed; frontend at 5edd50fe9 tsc app and tests, eslint src, vite build 0, bundle budget OK, touched unit specs with the English ratchet and language pack specs 88 passed, 4 skipped, report specs (evidence-insights, insights-polish-2331, reports-scope-2660, reports-access-2660) on three sizes 197 passed, 16 skipped, design ratchet 0; backend at a3596316a the 36 files 2122 passed, 0 failed, the 12 push-listener neighbour files 194 passed, wire types, wire ratchet and ruff clean. Release gate, real add-on and site NOT_RUN.",
+      "2026-12-15 (RELEASE-2670-ALL): head a3596316a merged at c05a2ce0f (conflicts in services/building_report.py summary and services/building_report_extra.py summary_text: 2.66's count_form.fmt kept and the new 'cameras not shown' part filled with fmt too); docs/changes/REPORT-MORE-2670.md missing (the row's tool refused to write it; the train does not write it either); stays REVIEW until the RELEASE-2670-ALL release gate.",
+      "2026-12-15 night (RELEASE-2670-ALL): the owner approved writing the change note from the row's draft; the train agent's write of docs/changes/REPORT-MORE-2670.md was refused by its tool as well, so the note is still missing; the prepared text went to the lead with the train report.",
+      "2026-12-16: docs/changes/REPORT-MORE-2670.md is in the train (5b6464cdf), written by the lead from the row agent's draft with the owner's approval of 15.12; its checks section carries the row's runner results (red 36 failed / 4 passed, green 2122 passed on 36 files) and the train merge (PC 155 passed, 1 skipped)."
+    ],
+    "owner": null,
+    "commit": "a3596316a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "COUNT-NOUNS-2670",
+    "title": "A counted text names what it counts; numbers beside table words take the count form",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [
+      "TEXTS-FLAKES-2660"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A counted Hebrew text whose count of one has no noun writes its noun or reads as 'label: number' (20 frontend and 4 server texts rewritten; the rest are reviewed in contracts/count_bare_reviewed.json with what each counts); a number beside a word looked up by key, a number written as an expression and plural helpers of their own take the count form (the shared oneOr in i18n/core.ts); the guards scripts/count_forms_check.mjs and tests/test_count_nouns_2670.py find a bare count and a stale reviewed entry. Change note docs/changes/COUNT-NOUNS-2670.md."
+    ],
+    "requirement_ids": [
+      "R-COUNT-NOUNS-2670-1"
+    ],
+    "test_ids": [
+      "AT-COUNT-NOUNS-2670-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/COUNT-NOUNS-2670 (from pilot/TEXTS-FLAKES-2660 760979bc5), change note docs/changes/COUNT-NOUNS-2670.md, contracts/count_bare_reviewed.json, scripts/count_forms_check.mjs, i18n/core.ts oneOr, tests/test_count_nouns_2670.py, unit-count-nouns-2670, tests/fixtures/health_report_char_2450.json (re-recorded)"
+    ],
+    "evidence": [
+      "PC and runner (change note, Red first and Checks): red first at 505ae3f10 (guard 121 findings; test_count_nouns_2670 5 failed, 7 passed; unit-count-nouns-2670 fails to load); at e57bf2592 (PC) count_forms_check 49,741 texts, 0 findings, four unit files 36 passed, five backend files 237 passed, 10 skipped; at 86cb84518 (runner) the touched and related backend files 1,843 passed, 2 skipped, whole unit lane 6,662 passed, 2 failed (both fixed after). tsc, eslint, unused exports, lazy tags, the 23 page specs on three widths and the bundle budget NOT_RUN (the runner went off at about 18:09).",
+      "2026-12-15 (RELEASE-2670-ALL): head e985d4c2a merged at 241d7ae3a (conflict in insights/report-preview.ts: the counted events and REPORT-MORE-2670's hidden-cameras note both kept); its guard on the merged tree found one SUPPORT-WINDOW-2670 text, fixed in 3fa2c6a05 (0 findings, 50176 texts); stays REVIEW until the RELEASE-2670-ALL release gate.",
+      "2026-12-15 night (lead's runner rerun at e985d4c2a): tsc app, tests and scripts 0, eslint 0, unused exports and lazy tags 0, the guard 0 findings, four unit specs 36 passed, build OK, the 23 page specs on three widths 846 passed, 5 failed, 283 skipped (the five in evidence-self-heal-2660 and evidence-wiskey-station-ops, which expected the old texts; fixed on the train in 0b880875c), bundle budget OK, test_count_nouns_2670 12 passed."
+    ],
+    "owner": null,
+    "commit": "e985d4c2a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2670-ALL",
+    "title": "RELEASE-2670-ALL - 2.67.0 (2.66.0 plus SUPPORT-WINDOW, SHIFT-AUTO, EVIDENCE-LINK, REPORT-MORE, COUNT-NOUNS, ALARM-STATS, INCIDENTS-SCOPE-LIMIT, SHIFT-SCOPE-LIMIT, WALL-MORE, PERSON-VALIDUNTIL, PROOF-WEAKER-COUNT, WIRE-NULL-TIMES, SUPPORT-WINDOW-READCONN, DEVICES-LIVE-REDS)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The train cut from release/2660-all (2b7c36ac1, later 2.66.0 at 2694ab969 merged in) passes ONE full release gate with targeted re-runs; the migrations stay contiguous (0240 EVIDENCE-LINK, renumbered from 0243; 0241 SUPPORT-WINDOW; 0242 SHIFT-AUTO; the other rows have none); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2670-ALL-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2670-ALL-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch release/2670-all (built in C:\\cloude\\wt-train-2670, local branch train/2670-all; the release prep in C:\\cloude\\wt-release-2670, local branch rel/2670), the row merges, the 2.66.0 merges, the migration renumbering, the registry and docs/changes/RELEASE-2670-ALL.md; the version bump to 2.67.0, the CHANGELOG section, the UI rebuild (www, www-public) and the release gate; tag v2.67.0, main and addon after a green gate (standing approval); no install"
+    ],
+    "evidence": [
+      "2026-12-15: Registered as IN_PROGRESS. Cut from release/2660-all (2b7c36ac1); rows merged with --no-ff: SUPPORT-WINDOW-2670 (c0d22423b), SHIFT-AUTO-2670 (d9cf93ca5), EVIDENCE-LINK-2680 (0281e5a95), REPORT-MORE-2670 (c05a2ce0f), COUNT-NOUNS-2670 (241d7ae3a); b3166f6af renumbers EVIDENCE-LINK's migration 0243 -> 0240; 3fa2c6a05 one SUPPORT-WINDOW text for COUNT-NOUNS's guard. REPORT-MORE-2670 has no change note in the repository. Nothing tagged or published; no gate yet. Acceptance test NOT_RUN as a catalog record.",
+      "2026-12-15 night: merged with --no-ff ALARM-STATS-2670 (161dc37a6) at e0df320b5, INCIDENTS-SCOPE-LIMIT-2670 (6dfe717bd) at 569a8474e, SHIFT-SCOPE-LIMIT-2670 (cc606efdf) at be35220b8, WALL-MORE-2670 (9e901167b) at 0a59dffd0, then origin/release/2660-all (2694ab969, the 2.66.0 release with GATE-REDS-2660) at 3ff0803e0 (conflicts only in the registry, merged per id, and in generated files, re-made); 0b880875c fixes two page specs for COUNT-NOUNS-2670's texts. No migration added after 0242.",
+      "2026-12-15 PC at 0b880875c (run_heavy, one batch after another): migrations and release check 24 passed, 1 failed (test_release_check: only 'shipped UI bundle built from these sources', the UI is not rebuilt yet; 'migrations contiguous' passed); evidence links 90 passed; support window 78 passed; shift and viewing delivery 127 passed; reports 155 passed, 1 skipped; texts 246 passed, 10 skipped; backup and wire 65 passed; tsc app, tests and scripts 0. migration_downgrade_check --from v2.64.1 PASS.",
+      "2026-12-16 night PC (run_heavy, one job at a time): at 0b880875c the unit lane 6711 passed, 5 failed, 36 skipped - two SUPPORT-WINDOW-2670 specs met 2.66's one-step routes and count forms (fixed in 7bbcf128e), three timeouts under the PC's load (unit-arx-local-login, two cases of unit-fix-fe2-2570-ui) passed when run alone; vite build 0; bundle budget OK (entry gzip 676,569 B, raw 2,312,264 B against 699,000 / 2,396,000). On the final tree: those specs with four more of the rows 70 passed, 4 skipped; tsc app 0; tsc tests 2 errors in unit-alarm-stats-2670 (from ALARM-STATS-2670's review fixes; fixed in 6cf19e3c0, then 0; the spec 8 passed); test_backup, test_backup_sensitive, test_version, test_routers_table_2440, test_wire_drift_2550, test_singletons_registered, test_error_contract_inventory_2490 and the two migration-sequence tests 80 passed; test_delayed_worker_2440 with the floating-point bound (8df916134) 13 passed; vite build 0; evidence-support-window-2670, evidence-self-heal-2660 and evidence-wiskey-station-ops on three sizes 57 passed, 6 skipped, 0 failed. 2.66's a69ea141a (one spec) merged at 9600e781d. The runner job tr2670b (targeted checks of the head) waits on the runner behind the 2.66 release gate.",
+      "2026-12-16 (sections 10-13): merged PERSON-VALIDUNTIL-2670 (a56cb2ad6), PROOF-WEAKER-COUNT-2670 (2cf5ba103), WIRE-NULL-TIMES-2670 (4cdac7ebf), SUPPORT-WINDOW-READCONN-2670 round 1 (2b9f92bfa) and round 2 (f20d0da3f), release/2660-all at d5b9e3a7a (v2.66.0 with RELEASE-2660-FIX, 87ba7d41e; the www conflict kept the train's side until the 2.67 rebuild), DEVICES-LIVE-REDS-2670 (3a7d01735). Train fixes: ae32b409a (test_count_nouns_2670 and test_support_window_2670 on gate_always_run.json), 70a807fc0 (one expectation after the corrected wording of the total after 'מתוך'), 476cd4c18 (shift_delivery F401), 23f00b8ef (the case page's link card follows the bundle card: the bundle action stays inside 1024 x 768), 8936e62a2 (the security tab lists carry the evidence link tab). PC at 70a807fc0 / bead3c385: test_gate_always_run 19, test_count_forms_2660 89, test_count_nouns_2670 12, test_readiness_96 21, test_mfa_stepup_gates_2490 21, test_get_routes_read_conn 792, test_support_window_2670 70 passed, 0 failed; count_forms_check 50,311 texts 0 findings; tsc app / tests, eslint src 0; 433 unit tests of the 'מתוך' specs passed; test_release_check 1 failed (only the build stamp, closed by the 2.67 rebuild). Runner (slotc jobs m2660into2670, m2660into2670c): lint_backend --gate 0 findings (at 8936e62a2 and bead3c385); preview specs with 'מתוך' 1174 passed; the six pixel specs 85 passed, 0 failed (no refresh needed); evidence-invrest-polish 14, evidence-nvr-cameras 11, evidence-security-r1 36, evidence-evidence-links-2680 30 (with a fresh public bundle; the 9 recipient tests fail only on the committed 2.66 public bundle), evidence-wall-retry-2660 84 passed.",
+      "2026-12-16 (release prep, C:\\cloude\\wt-release-2670): version 2.67.0 in config.yaml, the Dockerfile label and the backend __version__; contracts/API_INVENTORY.md regenerated (2066 routes, only the version line changed); the 2.67.0 CHANGELOG section written from the change notes of every row of the train (row names left out, security items in neutral words, new automatic actions and the evidence link said to be off by default); docs/changes/REPORT-MORE-2670.md present (5b6464cdf).",
+      "2026-12-16: IN_PROGRESS -> DONE: released as v2.67.0. full gate run2670r1 at c6ab850ad aborted (the runner froze at about 12:31 UTC and came back at 16:24 with a new boot; no OOM, panic, watchdog or thermal line; not memory); full gate run2670r2 at c6ab850ad red in 186 min: 0 hard failures, 7 test failures in three stale groups of EVIDENCE-LINK-2680 and COUNT-NOUNS-2670 (evidence-alarm :101 x3, evidence-public-ui5 :224 x2, pixel-wiskey-messaging :155 x2), 3 flaky, 0 quarantined (backend 50,658 passed / 0 failed / 2 flaky, preview 31,095 / 5, dev 1,193 / 0, fixture 323 / 0 / 1 flaky, pixel 538 / 2, visual 72 / 0, all other lanes green); fixed test-only in 0a95fe05a and 3d0a9a454 (pixel baselines refreshed on the runner, the whole spec 18 passed); targeted release gate run2670r3 at 3d0a9a454 (--after the run2670r2 report) green in 11 min: backend 4,607 passed, preview 1,016, dev 18, pixel 18, fixture 1, 0 failed, 0 flaky; release_check ready but for the tag (docs/changes/RELEASE-2670-ALL.md section 14.4). Published under the owner's standing approval; no installation, no restart."
+    ],
+    "owner": null,
+    "commit": "3d0a9a454",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ALARM-STATS-2670",
+    "title": "The operator's alarm procedure, stage 2: which detector needs a look, response times, and the queue of open alarms",
+    "epic": "EVENTS",
+    "phase": "V1",
+    "dependencies": [
+      "ALARM-PROCEDURE-2660"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "With the alarm procedure on, the incidents page has statistics for a chosen period and place: which detector needs a look (the most false or unexplained alarms, at most three named), response and closing times by place, over time and by operator, each counted only over incidents the reader may see (GET /incident-stats, 422 period_too_large above 20,000 incidents); and a queue of open alarms in handling order with counts of all of them beside the first 500 listed. The detector of an alarm is now kept on the incident. Everything is off with the procedure. No migration. Change note docs/changes/ALARM-STATS-2670.md."
+    ],
+    "requirement_ids": [
+      "R-ALARM-STATS-2670-1"
+    ],
+    "test_ids": [
+      "AT-ALARM-STATS-2670-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/ALARM-STATS-2670, change note docs/changes/ALARM-STATS-2670.md, services/incident_stats.py, services/incident_queue.py, routers/incident_stats.py, wire/incident_stats.py, services/incidents.py and services/backup.py (restore audit), incidents/incident-stats.ts, incidents/incident-queue.ts, screens/investigate-incidents.ts, tests/test_alarm_stats_2670.py, unit-alarm-stats-2670, layout-alarm-queue-2670, layout-alarm-stats-2670, 8 refreshed incidents-* baselines of pixel-audit30g-video"
+    ],
+    "evidence": [
+      "PC and runner (change note, section 5): before the review fixes, at 9a5d2c5e5 (runner) tsc, build, lazy tags, eslint, unused exports, design ratchet, spec lint and entry budget all 0, unit-alarm-stats-2670 5 passed, the two layout specs on three projects 114 passed; at 33cfb06ad the full unit lane 6657 passed, 34 skipped, 0 failed; at d7711c86f the page's six older specs on three projects 293 passed, 1 failed (a known flake of layout-alarm-procedure-worst-2660, 15 of 15 on repeat), pixel-audit30g-video 16 passed. After the review fixes (last code commit e09e6cf63, PC): test_alarm_stats_2670 53 passed, tsc 0, the row's two unit specs 14 passed. The runner checks of the review fixes were still running when the row was merged. Devices, Home Assistant and the release gate NOT_RUN.",
+      "2026-12-15 (RELEASE-2670-ALL): head 161dc37a6 merged at e0df320b5; conflicts only in the generated frontend/src/i18n/lang/en.ts and contracts/API_INVENTORY.md (re-made; 2066 routes with GET /incident-stats); no migration (0240 is EVIDENCE-LINK-2680's on the train); stays REVIEW until the RELEASE-2670-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "161dc37a6",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "INCIDENTS-SCOPE-LIMIT-2670",
+    "title": "The incidents list filters by permission before it caps",
+    "epic": "EVENTS",
+    "phase": "V1",
+    "dependencies": [
+      "ALARM-PROCEDURE-2660"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The incidents summary pill and the open and closed lists filter by the reader's permission inside their statement, before the 500 cap, so a reader of one building is not hidden behind newer incidents of other buildings; a reader of everything gets the same rows as before; the statements use the existing indexes. No migration, no setting, no permission and no change to any answer's shape. Change note docs/changes/INCIDENTS-SCOPE-LIMIT-2670.md."
+    ],
+    "requirement_ids": [
+      "R-INCIDENTS-SCOPE-LIMIT-2670-1"
+    ],
+    "test_ids": [
+      "AT-INCIDENTS-SCOPE-LIMIT-2670-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/INCIDENTS-SCOPE-LIMIT-2670, change note docs/changes/INCIDENTS-SCOPE-LIMIT-2670.md, services/incidents.py (visible, the permission clause), tests/test_incidents_scope_limit_2670.py"
+    ],
+    "evidence": [
+      "PC and runner (change note, section 4): the new file on the old code 4 failed, 2 passed (PC and runner); after the fix 6 passed (PC); at 2d468e833 (runner) the static check 0 findings and four backend files 58 passed; a trial merge into pilot/ALARM-STATS-2670 (161dc37a6) clean, its four backend files 101 passed. The full suites and the release gate NOT_RUN.",
+      "2026-12-15 (RELEASE-2670-ALL): head 6dfe717bd merged at 569a8474e after ALARM-STATS-2670, no conflict (services/incidents.py merged by itself); SHIFT-SCOPE-LIMIT-2670 renames its helper to scope_clause; stays REVIEW until the RELEASE-2670-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "6dfe717bd",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SHIFT-SCOPE-LIMIT-2670",
+    "title": "The shift summary's incidents section filters by permission before it caps",
+    "epic": "OPS",
+    "phase": "V1",
+    "dependencies": [
+      "INCIDENTS-SCOPE-LIMIT-2670",
+      "SHIFT-HANDOVER-2640"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "The live incidents section of the shift summary (GET /reports/shift) filters by the reader's permission inside its statement, before the 5000 cap, through the incidents permission clause (services/incidents.scope_clause, renamed from _readable), so a reader of one building is not hidden behind incidents of other buildings; an administrator's counts are the same as before. No migration, no setting, no permission and no change to the answer's shape. Change note docs/changes/SHIFT-SCOPE-LIMIT-2670.md."
+    ],
+    "requirement_ids": [
+      "R-SHIFT-SCOPE-LIMIT-2670-1"
+    ],
+    "test_ids": [
+      "AT-SHIFT-SCOPE-LIMIT-2670-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SHIFT-SCOPE-LIMIT-2670 (contains INCIDENTS-SCOPE-LIMIT-2670), change note docs/changes/SHIFT-SCOPE-LIMIT-2670.md, services/shift_summary.py (incidents), services/incidents.py (scope_clause), tests/test_shift_scope_limit_2670.py"
+    ],
+    "evidence": [
+      "PC (change note, section 4): the new file on the old code 4 failed, 1 passed; after the fix it and test_incidents_scope_limit_2670 11 passed; a trial merge into the 2.67 train clean (lead). The row's runner job runs after the 2.66 release gate (its log ~/work/SHIFT-SCOPE-LIMIT-2670-out/log.txt). The full suites and the release gate NOT_RUN.",
+      "2026-12-15 (RELEASE-2670-ALL): head cc606efdf merged at be35220b8 on top of INCIDENTS-SCOPE-LIMIT-2670, no conflict; no other use of the old helper name left; stays REVIEW until the RELEASE-2670-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "cc606efdf",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WALL-MORE-2670",
+    "title": "Wall follow-ups of the review of 15.12: a red browser case for the late first picture, two tiles of one camera, the watch reset, the retry key's name and focus, the kiosk health pill",
+    "epic": "VIDEO",
+    "phase": "V1",
+    "dependencies": [
+      "WALL-FOLLOWUPS-2660"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "On the walls: a browser case that is red on the source before WALL-FOLLOWUPS-2660's fix proves that a working camera with a late first picture is not skipped on a rotating kiosk; two tiles of one silent camera share one wait instead of climbing twice as fast; a reset of the video service keeps the waits' listener; the tile's retry key names its camera and keeps the focus; the kiosk's health pill keeps a name in the other language whole and has an accessible name (role status). Frontend only, no look change. Change note docs/changes/WALL-MORE-2670.md."
+    ],
+    "requirement_ids": [
+      "R-WALL-MORE-2670-1"
+    ],
+    "test_ids": [
+      "AT-WALL-MORE-2670-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WALL-MORE-2670 (contains WALL-FOLLOWUPS-2660, already in 2.66), change note docs/changes/WALL-MORE-2670.md, api/live-waits.ts, api/video-service.ts, components/sw-live-player.ts, components/sw-camera-tile.ts, screens/kiosk-wall.ts, new cases in evidence-wall-retry-2660, layout-kiosk-health-pill-2660 and unit-live-waits-2660"
+    ],
+    "evidence": [
+      "PC and runner (change note, Tests): red on the PC for finding 1 at d8d557db4 and findings 5-8 at ab091d76c (unit 2 failed, 11 passed; browser 10 failed, 6 of them for the expected reason, 4 from the loaded PC and green on the runner); green on the runner at 2fb7da0b1 on three projects: build, tsc app and tests, eslint of the touched source, unused exports, bundle budget, lazy tags and spec lint 0; five unit files 35 passed; evidence-wall-retry-2660 84 passed, 0 failed; the wall / kiosk / camera wall lane (27 files) 390 passed, 0 failed, 636 skipped. The four player specs and the four wall pixel specs wait in the runner job wm2670b (result ~/work/WALL-MORE-2670-result.txt), after the 2.66 release gate. Release gate, a real wall tablet and a screen reader NOT_RUN.",
+      "2026-12-15 (RELEASE-2670-ALL): head 9e901167b merged at 0a59dffd0, no conflict (its WALL-FOLLOWUPS-2660 commits were already on the train through 2.66); merged without waiting for wm2670b, on the lead's word; stays REVIEW until the RELEASE-2670-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "9e901167b",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PERSON-VALIDUNTIL-2670",
+    "title": "A person without an end date answers the access-control person editor and writes: valid_until (and its siblings) nullable in the response models",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A person without an end date (or with the access fields withheld) answers the person editor, the update, archive, unarchive and photo writes, and the access diagnostics without a response contract drift: valid_until and its sibling fields are nullable in the access-control response models (the add-on's log of 15.12); no route, service or payload change. Change note docs/changes/PERSON-VALIDUNTIL-2670.md."
+    ],
+    "requirement_ids": [
+      "R-PERSON-VALIDUNTIL-2670-1"
+    ],
+    "test_ids": [
+      "AT-PERSON-VALIDUNTIL-2670-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PERSON-VALIDUNTIL-2670, the access-control wire models, tests/test_person_validuntil_2670.py (new), change note docs/changes/PERSON-VALIDUNTIL-2670.md"
+    ],
+    "evidence": [
+      "PC (change note, section 5): red at 63004af73, green at f50bcce53; source: the lab read of 16.12 (one ERROR line of response contract drift in the add-on log), no site or device touched.",
+      "2026-12-16 (RELEASE-2670-ALL section 10): head 69d2586d6 merged at a56cb2ad6, no conflict. PC on the merged head 4cdac7ebf: gen_wire_types --check 0, wire_ratchet 0 (892 = baseline), tsc 0; test_person_validuntil_2670 26 passed; the neighbour files of the three rows 357 passed, 4 skipped, 0 failed. Stays REVIEW until the RELEASE-2670-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "69d2586d6",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "PROOF-WEAKER-COUNT-2670",
+    "title": "Recording proof: counts.weaker counts cameras in the weaker state only - explained and pinned by characterization tests (no code change)",
+    "epic": "NVR",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "counts.weaker counts the cameras in the `weaker` state, one state per camera beside ok / warn / unknown / filling; a camera that is also below its days stays `warn` and carries its own `weaker` mark. No code change; three characterization tests pin the meaning on the lab's shape. Change note docs/changes/PROOF-WEAKER-COUNT-2670.md (open question 1: whether the screen also shows the nights checked only for 'something was recorded' beside a warning)."
+    ],
+    "requirement_ids": [
+      "R-PROOF-WEAKER-COUNT-2670-1"
+    ],
+    "test_ids": [
+      "AT-PROOF-WEAKER-COUNT-2670-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/PROOF-WEAKER-COUNT-2670, tests/test_proof_weaker_count_2670.py (new), change note docs/changes/PROOF-WEAKER-COUNT-2670.md"
+    ],
+    "evidence": [
+      "PC (change note, section 4): the three characterization tests green; source: the lab read of 16.12, read-only, all test data invented.",
+      "2026-12-16 (RELEASE-2670-ALL section 10): head 99ce14fda merged at 2cf5ba103, no conflict; PC on the merged head 4cdac7ebf: test_proof_weaker_count_2670 3 passed. Stays REVIEW until the RELEASE-2670-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "99ce14fda",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WIRE-NULL-TIMES-2670",
+    "title": "Three answers with a time that is null while something is pending (HA entity before its state, a running automation run, a managed WisKey run) and the trace of a running run no longer answers 500",
+    "epic": "QUALITY",
+    "phase": "V1",
+    "dependencies": [
+      "PERSON-VALIDUNTIL-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The response models allow null where the route answers null while something is pending: HaEntity state / state_seen_at (an entity listed before any state), the automation runs list and run detail finished_at / duration_ms (a run still going), the managed WisKey job finished_at (and core_gate of the upgrade answer) while it runs; automation_trace._ms no longer crashes (500) on the trace of a running run. Change note docs/changes/WIRE-NULL-TIMES-2670.md."
+    ],
+    "requirement_ids": [
+      "R-WIRE-NULL-TIMES-2670-1"
+    ],
+    "test_ids": [
+      "AT-WIRE-NULL-TIMES-2670-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WIRE-NULL-TIMES-2670, wire models ha / automations / wiskey_managed, services/automation_trace.py, tests/test_wire_null_times_2670.py (new), change note docs/changes/WIRE-NULL-TIMES-2670.md"
+    ],
+    "evidence": [
+      "PC (change note, section 4): red then green; found by PERSON-VALIDUNTIL-2670's search, no site or device touched.",
+      "2026-12-16 (RELEASE-2670-ALL section 10): head 9ef4904a0 merged at 4cdac7ebf, no conflict; PC on 4cdac7ebf: test_wire_null_times_2670 7 passed; gen_wire_types --check 0, wire_ratchet 0. Stays REVIEW until the RELEASE-2670-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "9ef4904a0",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "SUPPORT-WINDOW-READCONN-2670",
+    "title": "The installer's two read routes answer their refusal while the write lock is held; kept refusal rows written by the support window's closer (two rounds, the security review of 16.12)",
+    "epic": "IDENTITY",
+    "phase": "PILOT",
+    "dependencies": [
+      "SUPPORT-WINDOW-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The installer's two read routes (GET /support-window/session, /support-window/technical) answer their refusal while the write lock is held; the refusal rows the lock kept out are written by the support window's closer (with `at` = the moment of the refusal), named in the log while they wait; the not_installer row is throttled to one per user in five minutes; the technical view's pause starts only with its row; the eight findings of the security review of 16.12 are closed. Files: services/support_windows.py, routers/support_window.py, main.py, audit.py (optional `at`), tests/test_support_window_2670.py, tests/test_get_routes_read_conn.py (one fixture line). Change note docs/changes/SUPPORT-WINDOW-READCONN-2670.md."
+    ],
+    "requirement_ids": [
+      "R-SUPPORT-WINDOW-READCONN-2670-1"
+    ],
+    "test_ids": [
+      "AT-SUPPORT-WINDOW-READCONN-2670-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/SUPPORT-WINDOW-READCONN-2670 (round 1 a2a88e80c, round 2 dbcd60573), change note docs/changes/SUPPORT-WINDOW-READCONN-2670.md"
+    ],
+    "evidence": [
+      "PC round 1 (change note, section 4): test_get_routes_read_conn 792 passed; test_support_window_2670 61 passed (7 new tests red on b0310cbcc, green on the branch).",
+      "PC round 2 (change note, section 6): the round-2 tests red on bb09d3ad7 13 failed, 5 passed, green 18 passed; test_support_window_2670 70 passed; test_get_routes_read_conn 792 passed; test_audited_refusals_sa2_04 13, test_refusal_audit_throttle 5, test_singletons_registered 4, test_shutdown_safely 3, test_error_contract_inventory_2490 7 passed; test_mfa_stepup_gates_2490 20 passed, 1 failed (POST /recording-proof/check, the base's known failure, closed by the 2.66 merge).",
+      "2026-12-16 (RELEASE-2670-ALL sections 11-13): round 1 merged at 2b9f92bfa, round 2 (head dbcd60573) at f20d0da3f, no conflict; PC on the final train tree bead3c385: test_get_routes_read_conn 792, test_support_window_2670 70, test_mfa_stepup_gates_2490 21 passed, 0 failed. Stays REVIEW until the RELEASE-2670-ALL release gate."
+    ],
+    "owner": null,
+    "commit": "dbcd60573",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "DEVICES-LIVE-REDS-2670",
+    "title": "Live specs red on the tablet / phone: evidence-devices, evidence-plan-studio-4 and the ALLON page of evidence-area-redesign follow the product (test drift; no product change)",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [
+      "GATE-REDS-2660"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "qa",
+    "requires_hardware": false,
+    "acceptance": [
+      "The live specs that were red on v2.64.1 on the tablet and the phone follow the product: evidence-devices (tablet, phone), evidence-plan-studio-4 (the room point's failure names the click and the quality / preset) and the ALLON page of evidence-area-redesign (tablet). Test changes only, no product file, no pixel baseline; both specs skip without SW_LIVE=1. Open: the frame budgets of plan studio 4 on a GPU (STUDIO-ROOM-OCCLUDE for the tablet room focus; DEVICES-MOCK-VIEWPORTS for the fixture projects). Change note docs/changes/DEVICES-LIVE-REDS-2670.md."
+    ],
+    "requirement_ids": [
+      "R-DEVICES-LIVE-REDS-2670-1"
+    ],
+    "test_ids": [
+      "AT-DEVICES-LIVE-REDS-2670-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/DEVICES-LIVE-REDS-2670 (head 2c492d4a5), frontend/tests/evidence-devices.spec.ts, evidence-plan-studio-4.spec.ts, evidence-area-redesign.spec.ts, change note docs/changes/DEVICES-LIVE-REDS-2670.md"
+    ],
+    "evidence": [
+      "Runner (change note): evidence-devices live fixture desktop 42 passed, 1 skipped; tablet and phone 76 passed, 10 skipped (fix5); evidence-plan-studio-4 live (GO2RTC_URL) serial 18 passed, 3 failed, 5 skipped, 16 not run (fix6) - red: the frame budgets (software WebGL on the runner) and live map 2 on the tablet (a product finding: the focused room lies behind the west wall); evidence-area-redesign ALLON tablet 1 passed; evidence-devices-tiles locks desktop 2 passed.",
+      "2026-12-16 (RELEASE-2670-ALL section 13): head 2c492d4a5 merged at 3a7d01735, no conflict. The lead's decisions: the tablet room focus becomes STUDIO-ROOM-OCCLUDE; the frame-rate budget is measured on the workstation when it is quiet; tablet and phone join the fixture group as DEVICES-MOCK-VIEWPORTS. Stays REVIEW until the RELEASE-2670-ALL release gate (the specs skip there without SW_LIVE)."
+    ],
+    "owner": null,
+    "commit": "2c492d4a5",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "STUDIO-ROOM-OCCLUDE",
+    "title": "Plan studio on the tablet: a selected room stays in sight - it no longer disappears behind a wall after the room focus",
+    "epic": "UX",
+    "phase": "V1",
+    "dependencies": [
+      "DEVICES-LIVE-REDS-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "On a narrow stage (tablet, 1024 px) the room focus keeps the selected room in sight and clickable: the camera does not come closer than the walls' height allows, or the walls around the focused room are cut away (the lead's decision of 16.12, option a of DEVICES-LIVE-REDS-2670's open question 2). Then evidence-plan-studio-4's live map 2 step passes on the tablet as on the desktop; desktop and phone keep their look."
+    ],
+    "requirement_ids": [
+      "R-STUDIO-ROOM-OCCLUDE-1"
+    ],
+    "test_ids": [
+      "AT-STUDIO-ROOM-OCCLUDE-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "A frontend change in the 3D plan's room focus (room-focus.ts focusPose / roomCardPlace) with its test; change note docs/changes/STUDIO-ROOM-OCCLUDE.md"
+    ],
+    "evidence": [
+      "2026-12-16: registered by the lead from DEVICES-LIVE-REDS-2670's product finding (its change note, section 4 'Live map 2 on the tablet' and open question 2): with the room selected (quality level 2, the top preset) every point of the room is the west wall to the view's own pick, so the room cannot be clicked again on the tablet; on the desktop the same step passes."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "DEVICES-MOCK-VIEWPORTS",
+    "title": "The mocked devices fixture group runs evidence-devices on the tablet and the phone as well as the desktop",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [
+      "DEVICES-LIVE-REDS-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "qa",
+    "requires_hardware": false,
+    "acceptance": [
+      "frontend/tests/fixtures/fixture_specs.json runs evidence-devices.spec.ts on the desktop, tablet and mobile projects (today desktop only, which is why the tablet / phone reds stayed hidden); the three projects pass on the runner before the change is merged (the lead's decision of 16.12, DEVICES-LIVE-REDS-2670's open question 3)."
+    ],
+    "requirement_ids": [
+      "R-DEVICES-MOCK-VIEWPORTS-1"
+    ],
+    "test_ids": [
+      "AT-DEVICES-MOCK-VIEWPORTS-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/tests/fixtures/fixture_specs.json (projects of evidence-devices.spec.ts) with a runner proof on three projects; change note docs/changes/DEVICES-MOCK-VIEWPORTS.md"
+    ],
+    "evidence": [
+      "2026-12-16: registered by the lead from DEVICES-LIVE-REDS-2670's open question 3 (fixture_specs.json has \"evidence-devices.spec.ts\": {\"gate\": false, \"projects\": [\"desktop\"]})."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

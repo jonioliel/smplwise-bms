@@ -37,7 +37,7 @@ const he = {
   acceptedAt: 'התקבלה',
   src_upload: 'הועלתה',
   src_bundled: 'מצורפת לגרסה',
-  acceptance: 'בדיקות: {passed} עברו, {not_run} לא הורצו',
+  acceptance: '{passed} בדיקות עברו, {not_run} בדיקות לא הורצו',
   changelog: 'מה חדש',
   installedPill: 'מותקנת',
   install: 'התקנה',

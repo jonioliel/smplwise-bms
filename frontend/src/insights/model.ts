@@ -106,20 +106,22 @@ export function reportFigures(model: ReportModel, lang: IxLang = model.lang): Fi
     const ch = d.energy.change_pct;
     out.push({ id: 'energy', label: 'fEnergy', value: fmtNum(d.energy.total_kwh), unit: 'kwh', note: ch === null || ch === undefined ? undefined : fmtChange(ch, lang), tone: ch === null || ch === undefined ? undefined : ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted' });
   }
-  if (d.tickets) out.push({ id: 'tickets', label: 'fTickets', value: fmtNum(d.tickets.opened), note: ix('closedOf', { n: d.tickets.closed }, lang), tone: 'muted' });
+  if (d.tickets) out.push({ id: 'tickets', label: 'fTickets', value: fmtNum(d.tickets.opened), note: ix('closedOfTickets', { n: d.tickets.closed }, lang), tone: 'muted' });
   if (d.doors?.configured) out.push({ id: 'doors', label: 'fDoors', value: fmtNum(d.doors.total.unexplained), note: ix('openings', undefined, lang) + ' ' + fmtNum(d.doors.total.openings), tone: 'muted' });
   if (d.temperature) out.push({ id: 'temp', label: 'fTemp', value: fmtNum(d.temperature.alarms), tone: d.temperature.alarms ? 'up' : 'muted' });
   if (out.length < 4 && d.elevators) out.push({ id: 'elevators', label: 'fElevators', value: fmtHM(d.elevators.down_min), tone: 'muted' });
   if (out.length < 4 && d.generator?.runs) out.push({ id: 'genRuns', label: 'fGenRuns', value: fmtNum(d.generator.runs.runs), note: `${fmtNum(d.generator.runs.hours, 1)} ${ix('hoursShort', undefined, lang)}`, tone: 'muted' });
   else if (out.length < 4 && d.generator) out.push({ id: 'generator', label: 'fGenerator', value: fmtNum(d.generator.total), tone: d.generator.critical ? 'up' : 'muted' });
-  if (out.length < 4 && d.cameras) out.push({ id: 'cameras', label: 'fCameras', value: fmtNum(d.cameras.events), tone: 'muted' });
+  // REPORT-MORE-2670: a figure counted over the cameras shown says that others are not shown (REPORTS-SCOPE-2660's recording figure)
+  const notShown = (n?: number) => (n ? ix('recHiddenN', { n }, lang) : undefined);
+  if (out.length < 4 && d.cameras) out.push({ id: 'cameras', label: 'fCameras', value: fmtNum(d.cameras.events), note: notShown(d.cameras.hidden), tone: 'muted' });
   // MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections fill what is left
   if (out.length < 4 && d.water?.available && d.water.total_m3 !== undefined) {
     const ch = d.water.change_pct;
     out.push({ id: 'water', label: 'fWater', value: fmtNum(d.water.total_m3, 1), unit: 'm3', note: ch === null || ch === undefined ? undefined : fmtChange(ch, lang), tone: ch === null || ch === undefined ? undefined : ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted' });
   }
   if (out.length < 4 && d.incidents) out.push({ id: 'incidents', label: 'fIncidents', value: fmtNum(d.incidents.opened), note: ix('closedOf', { n: d.incidents.closed }, lang), tone: 'muted' });
-  if (out.length < 4 && d.uptime && d.uptime.avg_pct !== null) out.push({ id: 'uptime', label: 'fUptime', value: fmtPct(d.uptime.avg_pct), tone: d.uptime.avg_pct < 99 ? 'up' : 'muted' });
+  if (out.length < 4 && d.uptime && d.uptime.avg_pct !== null) out.push({ id: 'uptime', label: 'fUptime', value: fmtPct(d.uptime.avg_pct), note: notShown(d.uptime.hidden), tone: d.uptime.avg_pct < 99 ? 'up' : 'muted' });
   if (out.length < 4 && d.costs?.totals.length) {
     const t = d.costs.totals[0];
     out.push({ id: 'costs', label: 'fCosts', value: fmtMoney(t.approved_minor, t.currency), note: ix('pendingAmount', { v: fmtMoney(t.pending_minor, t.currency) }, lang), tone: 'muted' });
@@ -399,7 +401,7 @@ export const LOG_REASONS = [
   'connect', 'dns', 'tls', 'auth', 'refused', 'timeout', 'invalid', 'too_large', 'pdf_unavailable', 'pdf_timeout', 'pdf_too_large', 'pdf_page_limit',
   'no_address', 'no_consent', 'not_permitted', 'email_not_configured', 'unknown_outcome', 'send_hours', 'rate_limited', 'channel_down', 'delivery_off',
   'channel_off', 'not_chosen', 'report_off', 'manual_retry', 'provider_refused', 'channel_unavailable', 'internal', 'no_user', 'restart_before_send', 'not_sent', 'claimed', 'missed',
-  'certificate_wait', 'certificate_unavailable',
+  'certificate_wait', 'certificate_unavailable', 'viewing_not_permitted', 'viewing_too_large',
 ] as const;
 
 /** The words of a ledger reason ('' for none). */

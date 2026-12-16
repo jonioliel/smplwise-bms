@@ -124,7 +124,9 @@ FAMILIES_D: dict[str, tuple[str, tuple[str, ...]]] = {
     "HomeV3": ("wire-home-v3.ts", ("home_v3",)),
     "HomeWallEvents": ("wire-home-wall-events.ts", ("home_wall_events",)),
     "Incidents": ("wire-incidents.ts", ("incidents",)),
+    "IncidentStats": ("wire-incident-stats.ts", ("incident_stats",)),  # ALARM-STATS-2670: the statistics of the live incidents
     "LocalPasskeys": ("wire-local-passkeys.ts", ("local_passkeys",)),
+    "SupportWindow": ("wire-support-window.ts", ("support_window",)),  # SUPPORT-WINDOW-2670
     "Me": ("wire-me.ts", ("me",)),
     "Media": ("wire-media.ts", ("media",)),
     "MessagingAccounts": ("wire-messaging-accounts.ts", ("messaging_accounts",)),
@@ -178,6 +180,7 @@ FAMILIES_E: dict[str, tuple[str, tuple[str, ...]]] = {
     "CameraSources": ("wire-camera-sources.ts", ("camera_sources",)),
     "CaptureLease": ("wire-capture-lease.ts", ("capture_lease",)),
     "Cast": ("wire-cast.ts", ("cast",)),
+    "EvidenceLinks": ("wire-evidence-links.ts", ("evidence_links",)),  # EVIDENCE-LINK-2680: the sender's side
     "Ha": ("wire-ha.ts", ("ha",)),
     "IntercomCalls": ("wire-intercom-calls.ts", ("intercom_calls",)),
     "IntercomListen": ("wire-intercom-listen.ts", ("intercom_listen",)),

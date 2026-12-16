@@ -18,6 +18,7 @@ import {
   type ChangeRow, type ControlPolicy, type FirstWrites, type ProfilesView, type SupervisedKind, type WriteClass,
 } from '../api/frigate-control';
 import { fx } from '../i18n/frigate-text';
+import { counted } from '../i18n/core';
 import { adminStyles } from './frigate-admin-shared';
 import { dayTimeText } from '../api/day-format';
 import { ToastController } from './toast-controller';
@@ -322,7 +323,7 @@ export class FrigateControlSettings extends LitElement {
     const admin = can('system.configure');
     const tz = '';
     return html`<div class="box" data-frigate-control-settings>
-      <div class="head"><h4>${t.title}</h4>${pol.classes.some((c) => c.enabled) ? html`<span class="chip accent" data-fcs-any-on>${pol.classes.filter((c) => c.enabled).length} ${t.classesOn}</span>` : html`<span class="chip" data-fcs-all-off>${fx().summary.readOnly}</span>`}</div>
+      <div class="head"><h4>${t.title}</h4>${pol.classes.some((c) => c.enabled) ? html`<span class="chip accent" data-fcs-any-on>${counted(pol.classes.filter((c) => c.enabled).length, t.classesOn)}</span>` : html`<span class="chip" data-fcs-all-off>${fx().summary.readOnly}</span>`}</div>
       <sw-tabs variant="underline-compact" data-fcs-tabs .items=${tabs.map((id) => ({ id, label: t.tabs[id] }))} .active=${tab} @change=${(e: CustomEvent<{ id: string }>) => (this.tab = e.detail.id as Tab)}></sw-tabs>
       ${tab === 'classes' ? this.classesTab(pol) : nothing}
       ${tab === 'profiles' ? this.profilesTab() : nothing}

@@ -159,7 +159,12 @@ NEVER_EXPORTED_TABLES = frozenset({"auth_local_sessions", "auth_local_links", "a
                                    "partner_clients", "partner_tokens", "partner_endpoints", "partner_outbox", "partner_deliveries",
                                    "partner_idempotency", "partner_ticket_links",
                                    # ATTEST232-295: hardware-attestation verdicts - a restore must never manufacture a "verified" device
-                                   "app_refresh_attestations"})
+                                   "app_refresh_attestations",
+                                   # SUPPORT-WINDOW-2670: a restore must never open a support window again (its user and role rows stay out too: `snapshot`)
+                                   "support_windows",
+                                   # EVIDENCE-LINK-2680: the temporary evidence links, their log and the packages on disk - an archive never carries
+                                   # one and a restore can never bring a withdrawn link back
+                                   "evidence_links", "evidence_link_files", "evidence_link_transfers", "evidence_link_events"})
 # CR-019 section 6.6: switch protection is safety state. A `replace` restore of an archive WITHOUT these tables (one written before
 # them) keeps the current rows instead of emptying them - an older backup must never unprotect every switch.
 # Frigate: the change log and the reviewed state are history, so an archive written before them does not empty them; the write-class
@@ -286,7 +291,8 @@ _NEVER_RESTORED_NAME = re.compile(r"(^options\.json$|\.db$|\.db-|\.sqlite|-wal$|
 # fleet report on, and never carries it to another box. READYFLEET-295: `demo.*` (CR-READY96 demo mode; today `demo.allow_remote`) is kept
 # the same way - a restore can never allow a remote demo on a box that did not allow it (stricter than CR-READY96's first note, recorded
 # in docs/changes/READYFLEET-295.md). PARTNERAPI113-295: `partner.*` (the partner switches and limits) are this installation's policy.
-SETTINGS_KEEP_PREFIXES = ("nvr.batch.", "doors.", "fleet.", "demo.", "partner.")
+SETTINGS_KEEP_PREFIXES = ("nvr.batch.", "doors.", "fleet.", "demo.", "partner.",
+                          "evidence_links.")  # EVIDENCE-LINK-2680: sending evidence outside is this installation's policy - a restore never turns it on
 # SAFE2-295 (2.10.0 release notes, open items): the external-grant card switch (GRANTS3-295 X5, `access.external.cards`) is security policy
 # like its siblings above (WISKEYID) - never exported, never taken from an archive, so a restore can never switch card grants on.
 SETTINGS_KEEP = SETTINGS_KEEP | {"access.external.cards", "privacy.local_purge", "privacy.local_purge_days", "privacy.personal_export"}  # IDENT146: purge / export policy of THIS installation
@@ -525,6 +531,12 @@ def snapshot(conn: sqlite3.Connection, include_access: bool = True, include_audi
     for t, cols in NEVER_EXPORTED_COLUMNS.items():
         if t in out:
             out[t] = [{k: v for k, v in r.items() if k not in cols} for r in out[t]]
+    from . import support_windows
+
+    support = support_windows.support_user_ids(conn)
+    for t, key in (("users", "id"), ("auth_local_credentials", "user_id"), ("bindings", "subject_id"), ("identity_links", "local_user_id")):
+        if t in out and support:
+            out[t] = [r for r in out[t] if r.get(key) not in support]
     if "settings" in out:  # review M3: what a restore never writes back (secrets, identity, pairing) never leaves in an archive either
         out["settings"] = [r for r in out["settings"] if not _kept_setting(r.get("key"))]
     return out
@@ -977,6 +989,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
     if int(manifest.get("schema_version") or 0) > current_schema:
         raise ValueError(f"backup schema {manifest.get('schema_version')} is newer than this installation ({current_schema}); update the add-on first")
     existing = _tables(conn)
+    incidents_were_on = _incidents_on(conn)  # ALARM-STATS-2670 review L4: before the settings move
     # EXPORT_ONLY_TABLES (the recording evidence, N1): in the archive, never read from it, never emptied - the live rows stay
     tables = [t for t in PROJECT_TABLES + (ACCESS_TABLES if scope == "project+access" else [])
               if t in existing and t not in NEVER_EXPORTED_TABLES and t not in EXPORT_ONLY_TABLES]
@@ -1108,6 +1121,9 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
             water = water_backup.restore_from_zip(settings, z, names, allowed_meters=allowed_w, replace=(mode == "replace"))
     if scope == "project+access":
         if process_hooks:
+            from . import support_windows
+
+            support_windows.after_restore(conn)  # SUPPORT-WINDOW-2670: no window outlives a replacement of the users and their roles
             bump_permission_revision(conn)
         else:  # the drill's scratch database: the same revision move, without the process-wide lease / grant hooks
             from ..db import permission_revision
@@ -1127,6 +1143,7 @@ def restore(settings: Settings, conn: sqlite3.Connection, path: Path, mode: str 
         bridge_rotation.on_restore()
     lease_settings = _lease_settings_report(conn, data)
     _akuvox_writes_off(conn, actor_user_id, process_hooks)  # never in the answer: the wire model is closed
+    _incidents_switch_audit(conn, incidents_were_on, actor_user_id)
     # CR-006 2a review: a replaced project may no longer have a floor whose skin control images are stored
     from .skins import store as skins_store
 
@@ -1165,6 +1182,24 @@ def _akuvox_writes_off(conn: sqlite3.Connection, actor_user_id: str | None, proc
         audit(conn, actor=_RestoreActor(actor_user_id) if actor_user_id else None, action=key, decision="allowed", resource_type="installation",
               resource_id="*", details={"from": before, "to": "off", "via": "restore"})
     return "off"
+
+
+def _incidents_on(conn: sqlite3.Connection) -> bool:
+    from .incidents import module_on
+
+    return module_on(conn)
+
+
+def _incidents_switch_audit(conn: sqlite3.Connection, were_on: bool, actor_user_id: str | None) -> None:
+    """ALARM-STATS-2670 review L4: the live incidents' switch (`incident.enabled`) travels with the project's settings, so a restore can
+    turn the module on or off. Such a change is audited as the settings page audits it (`incident.module.enable` / `.disable`, plus
+    `via: restore`): the incident statistics read the windows the module was off from exactly these rows."""
+    from ..audit import audit
+
+    now_on = _incidents_on(conn)
+    if now_on != were_on:
+        audit(conn, actor=_RestoreActor(actor_user_id) if actor_user_id else None, action="incident.module.enable" if now_on else "incident.module.disable",
+              decision="allowed", resource_type="installation", resource_id="incidents", details={"from": were_on, "to": now_on, "via": "restore"})
 
 
 class _RestoreActor:

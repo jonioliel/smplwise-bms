@@ -15,6 +15,7 @@ import '../components/sw-avatar';
 import './sw-user-menu';
 import './sw-nav-order';
 import '../components/nvr-restart-banner';
+import '../components/support-window-mark'; // SUPPORT-WINDOW-2670: the corner mark while a support window is open
 // WXH-LEFTOVERS-2405: the bridge-key notice line on every Settings screen while no owner contact is set - ENTRY-DIET-2610: with the
 // settings navigation column, an on-demand chunk (shell/settings-chrome-lazy.ts)
 import {
@@ -2928,6 +2929,7 @@ export class SwApp extends LitElement {
     return html`${lead ? html`<div class="leadbrand" data-lead-brand>${companyLogos}</div>` : nothing}<div class="float" data-float>
         <div class="cornerrow" ?data-brand-strip=${brand}>
           ${pill}
+          ${this.session.mode === 'api' && !this.gated && this.session.me?.support_window_open ? html`<support-window-mark></support-window-mark>` : nothing}
           ${brand && !startSide ? companyLogos : nothing}
           ${dot === nothing && !canSearch
             ? nothing
@@ -3025,7 +3027,7 @@ export class SwApp extends LitElement {
         if (s[1] === 'playback') return html`<investigate-playback .cameraId=${r.params.get('camera') ?? ''} .at=${r.params.get('t') ?? ''} .extraParam=${r.params.get('extra') ?? ''} .fromMap=${r.params.get('from') === 'map'}></investigate-playback>`;
         if (s[1] === 'floors') return html`<investigate-history-map .floorId=${s[2] ?? 'f0'} .at=${r.params.get('t') ?? ''} .camera=${r.params.get('camera') ?? ''}></investigate-history-map>`;
         if (s[1] === 'events' && s[2]) return html`<investigate-event-detail .eventId=${s[2]}></investigate-event-detail>`;
-        if (s[1] === 'incidents') return html`<investigate-incidents .incidentId=${s[2] ? decodeSegment(s[2]) : ''}></investigate-incidents>`; // CR-LIVEEVENT100
+        if (s[1] === 'incidents') return html`<investigate-incidents .incidentId=${s[2] ? decodeSegment(s[2]) : ''} .view=${r.params.get('view') ?? ''}></investigate-incidents>`; // CR-LIVEEVENT100; ALARM-STATS-2670: the list page's view
         if (s[1] === 'events' && sensorEventsOnly() && this.session.mode === 'api') return html`<investigate-ha-events .date=${r.params.get('date') ?? ''}></investigate-ha-events>`; // NVRLESS-295: no recorder events, the sensor events list
         if (s[1] === 'events') return html`<investigate-events .cameraId=${r.params.get('camera') ?? ''} .date=${r.params.get('date') ?? ''}></investigate-events>`;
         // NN5-F1B: the review screen; with no Frigate recorder it renders the event windows itself (investigate-reviews)

@@ -234,6 +234,7 @@ def after_migrate(app: FastAPI, settings: Settings, applied: list[int] | None) -
 def messaging_uses(app: FastAPI, settings: Settings) -> None:
     from .services import temperature_whatsapp as _temperature_whatsapp  # noqa: F401 - TEMPREG-295: joins the messaging use registry at startup (gated by the module state), not when a temperature route first runs
     from .services import insights_delivery as _insights_delivery  # noqa: F401 - CR-INSIGHT215: its WhatsApp use joins the account mapping at startup (shown only while the delivery is on)
+    from .services import shift_delivery as _shift_delivery  # noqa: F401 - SHIFT-AUTO-2670: the same for the shift summary that sends itself
     from .services import access_grants as _access_grants  # noqa: F401 - REGSTART-295: the "access" messaging use joins at import; import it at startup, not via whichever router or worker ran first
     from .services import local_reset as _local_reset  # noqa: F401 - REGSTART-295: the "identity" messaging use joins at import; it was imported only by the housekeeping step and the identity router
 

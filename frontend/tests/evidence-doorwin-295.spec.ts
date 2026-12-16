@@ -193,7 +193,7 @@ test('emergency: the red strip while in effect, released by hold then confirm', 
   const s = page.locator(SCREEN);
   const strip = s.locator('door-emergency-strip');
   await expect(strip.locator('[data-em-strip="lock_secure"]')).toContainText('נעילת כל הדלתות');
-  await expect(strip).toContainText('2 מתוך 4 אושרו');
+  await expect(strip).toContainText('אושרו 2 מתוך 4 דלתות'); // COUNT-NOUNS-2670: names the doors
   await noOverflow(page);
   await shot(page, info, '09-strip');
   await hold(page, `${SCREEN} door-emergency-strip door-hold-button[data-em-release] button`);

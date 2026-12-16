@@ -38,6 +38,7 @@ from ..rbac import INSTALLATION, Principal, authorize, require
 from ..services import bundle as bundle_svc
 from ..services import bundle_import
 from ..services import default_names as dn
+from ..services import evidence_links
 from ..services import cases_store as store
 from ..services.safe_paths import case_file  # BACKEND-SAFETY-2435: stored file paths stay inside their root
 from ..services import signing
@@ -389,6 +390,10 @@ def delete_case(case_id: str, request: Request, principal: Principal = Depends(c
     n = store.delete_case(conn, case_id)
     audit(conn, actor=principal, action="case.delete", decision="allowed", resource_type="case", resource_id=case_id, request_id=_rid(request),
           details={"title": r["title"], "items": n, "origin": r["origin"], "import_sha256": r["import_sha256"]})
+    # EVIDENCE-LINK-2680: what was handed out from this file by a link ends with it (the links' own log stays)
+    at = evidence_links.now_utc()
+    evidence_links.drop_files(conn, settings_of(request).data_dir,
+                              evidence_links.end_many(conn, "case_deleted", at, case_id=case_id, actor=principal, request_id=_rid(request)), at)
     if r["import_sha256"]:
         # the imported copies go with the case. The rows are committed first; then, under the write lock again (the one a
         # re-import of the same bundle takes to put its folder in place), the folder is detached only if no case refers

@@ -18359,5 +18359,277 @@
     "test_ids": [
       "AT-GATE-REDS-2660-1"
     ]
+  },
+  {
+    "id": "R-SUPPORT-WINDOW-2670-1",
+    "title": "A support window for the installer: time-limited access that closes by itself",
+    "statement": "A system administrator opens a support window for one installer for two hours, a day or a week (one open window at a time, never extended or reopened): a temporary product user with a one-time link. Everything outside a short fixed list (the installer's own page: health checks, recorders, the cameras' state, video service, storage, versions; optionally the live picture and a redacted diagnostics file, each only when ticked) is refused centrally on every request and socket and written to the audit log. The window ends at its end time on a clock-safe count, by the manager or the installer at once, and at start-up after a long stop; a restore never opens one; the manager sees a short summary. Nothing changes until a window is opened. Migration 0241. Change note docs/changes/SUPPORT-WINDOW-2670.md.",
+    "task_ids": [
+      "SUPPORT-WINDOW-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SUPPORT-WINDOW-2670-1"
+    ]
+  },
+  {
+    "id": "R-SHIFT-AUTO-2670-1",
+    "title": "The shift summary and the camera viewing report send themselves (off by default)",
+    "statement": "Off by default, an administrator can have the shift summary send itself by e-mail and / or WhatsApp to chosen people who may read it, when a shift is handed over or every morning at a set hour: one message per shift (a unique key kept across restarts and clock changes; a message that may have left is never sent again; up to 12 hours late it still goes out, after that the shift is marked missed), built at sending time with each recipient's own rights and language, counts only and never the handover's free text; the card shows the last result per person, and a test sends only to the person who pressed. The monthly camera viewing report gets its own mail through the monthly report's delivery (its own switch and readers, audit.read checked at every send). Migration 0242. Change note docs/changes/SHIFT-AUTO-2670.md.",
+    "task_ids": [
+      "SHIFT-AUTO-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHIFT-AUTO-2670-1"
+    ]
+  },
+  {
+    "id": "R-EVIDENCE-LINK-2680-1",
+    "title": "Hand an investigation file over by a temporary, protected link (off by default)",
+    "statement": "Off until an administrator switches it on: a user with cases.share (cases.manage on the whole file and video.export on every camera of the package) packs preserved items of an investigation file into a signed package (the evidence bundle schema without internal data) and opens a temporary link served by the public listener. The recipient needs the link (token in the address fragment, only its hash stored) and a separate 8-digit single-use access code (a keyed hash) said by another channel, types a name, downloads within the link's limits and can verify the package; the sender sees every step and can withdraw the link at once, and a new code ends the device that used the old one. Links, their files and log are never in a backup. Migration 0240 (0243 on its branch). Change note docs/changes/EVIDENCE-LINK-2680.md.",
+    "task_ids": [
+      "EVIDENCE-LINK-2680"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-EVIDENCE-LINK-2680-1"
+    ]
+  },
+  {
+    "id": "R-REPORT-MORE-2670-1",
+    "title": "The monthly report's camera health and availability sections follow the reader's camera scope; five review follow-ups",
+    "statement": "In the monthly building report the camera health and availability sections follow the reader's camera scope like the recording section: a camera a deny (events.read or reports.building, on the camera or its floor, building or site) takes away is left out - no row, name, fault or minute, not in a count - every total is over the cameras shown and the section says how many are not shown (never which); with every camera taken away the section is left out as not_permitted; recorders stay; the same in the PDF, the preview, the fallback, the summary and the scheduled mail, and the PDF audit row records the largest number left out. Review follow-ups: the notes print the site's local day, the old-rows note only when it changed a shown camera's lost time, a recorder's row whenever it has a counted span, the first recorder waits the shorter of its own alert and the common one (a range in the note when recorders differ). The change note docs/changes/REPORT-MORE-2670.md is not in the repository (see RELEASE-2670-ALL).",
+    "task_ids": [
+      "REPORT-MORE-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-REPORT-MORE-2670-1"
+    ]
+  },
+  {
+    "id": "R-COUNT-NOUNS-2670-1",
+    "title": "A counted text names what it counts; numbers beside table words take the count form",
+    "statement": "A counted Hebrew text whose count of one has no noun writes its noun or reads as 'label: number' (20 frontend and 4 server texts rewritten; the rest are reviewed in contracts/count_bare_reviewed.json with what each counts); a number beside a word looked up by key, a number written as an expression and plural helpers of their own take the count form (the shared oneOr in i18n/core.ts); the guards scripts/count_forms_check.mjs and tests/test_count_nouns_2670.py find a bare count and a stale reviewed entry. Change note docs/changes/COUNT-NOUNS-2670.md.",
+    "task_ids": [
+      "COUNT-NOUNS-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-COUNT-NOUNS-2670-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2670-ALL-1",
+    "title": "RELEASE-2670-ALL - 2.67.0 (2.66.0 plus SUPPORT-WINDOW, SHIFT-AUTO, EVIDENCE-LINK, REPORT-MORE, COUNT-NOUNS, ALARM-STATS, INCIDENTS-SCOPE-LIMIT, SHIFT-SCOPE-LIMIT, WALL-MORE, PERSON-VALIDUNTIL, PROOF-WEAKER-COUNT, WIRE-NULL-TIMES, SUPPORT-WINDOW-READCONN, DEVICES-LIVE-REDS)",
+    "statement": "The train cut from release/2660-all (2b7c36ac1) passes ONE full release gate with targeted re-runs; the migrations stay contiguous (0240 EVIDENCE-LINK, renumbered from 0243; 0241 SUPPORT-WINDOW; 0242 SHIFT-AUTO); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
+    "task_ids": [
+      "RELEASE-2670-ALL"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2670-ALL-1"
+    ]
+  },
+  {
+    "id": "R-ALARM-STATS-2670-1",
+    "title": "The operator's alarm procedure, stage 2: which detector needs a look, response times, and the queue of open alarms",
+    "statement": "With the alarm procedure on, the incidents page has statistics for a chosen period and place: which detector needs a look (the most false or unexplained alarms, at most three named), response and closing times by place, over time and by operator, each counted only over incidents the reader may see (GET /incident-stats, 422 period_too_large above 20,000 incidents); and a queue of open alarms in handling order with counts of all of them beside the first 500 listed. The detector of an alarm is now kept on the incident. Everything is off with the procedure. No migration. Change note docs/changes/ALARM-STATS-2670.md.",
+    "task_ids": [
+      "ALARM-STATS-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ALARM-STATS-2670-1"
+    ]
+  },
+  {
+    "id": "R-INCIDENTS-SCOPE-LIMIT-2670-1",
+    "title": "The incidents list filters by permission before it caps",
+    "statement": "The incidents summary pill and the open and closed lists filter by the reader's permission inside their statement, before the 500 cap, so a reader of one building is not hidden behind newer incidents of other buildings; a reader of everything gets the same rows as before; the statements use the existing indexes. No migration, no setting, no permission and no change to any answer's shape. Change note docs/changes/INCIDENTS-SCOPE-LIMIT-2670.md.",
+    "task_ids": [
+      "INCIDENTS-SCOPE-LIMIT-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-INCIDENTS-SCOPE-LIMIT-2670-1"
+    ]
+  },
+  {
+    "id": "R-SHIFT-SCOPE-LIMIT-2670-1",
+    "title": "The shift summary's incidents section filters by permission before it caps",
+    "statement": "The live incidents section of the shift summary (GET /reports/shift) filters by the reader's permission inside its statement, before the 5000 cap, through the incidents permission clause (services/incidents.scope_clause, renamed from _readable), so a reader of one building is not hidden behind incidents of other buildings; an administrator's counts are the same as before. No migration, no setting, no permission and no change to the answer's shape. Change note docs/changes/SHIFT-SCOPE-LIMIT-2670.md.",
+    "task_ids": [
+      "SHIFT-SCOPE-LIMIT-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SHIFT-SCOPE-LIMIT-2670-1"
+    ]
+  },
+  {
+    "id": "R-WALL-MORE-2670-1",
+    "title": "Wall follow-ups of the review of 15.12: a red browser case for the late first picture, two tiles of one camera, the watch reset, the retry key's name and focus, the kiosk health pill",
+    "statement": "On the walls: a browser case that is red on the source before WALL-FOLLOWUPS-2660's fix proves that a working camera with a late first picture is not skipped on a rotating kiosk; two tiles of one silent camera share one wait instead of climbing twice as fast; a reset of the video service keeps the waits' listener; the tile's retry key names its camera and keeps the focus; the kiosk's health pill keeps a name in the other language whole and has an accessible name (role status). Frontend only, no look change. Change note docs/changes/WALL-MORE-2670.md.",
+    "task_ids": [
+      "WALL-MORE-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WALL-MORE-2670-1"
+    ]
+  },
+  {
+    "id": "R-PERSON-VALIDUNTIL-2670-1",
+    "title": "A person without an end date answers the access-control person editor and writes: valid_until (and its siblings) nullable in the response models",
+    "statement": "A person without an end date (or with the access fields withheld) answers the person editor, the update, archive, unarchive and photo writes, and the access diagnostics without a response contract drift: valid_until and its sibling fields are nullable in the access-control response models (the add-on's log of 15.12); no route, service or payload change. Change note docs/changes/PERSON-VALIDUNTIL-2670.md.",
+    "task_ids": [
+      "PERSON-VALIDUNTIL-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PERSON-VALIDUNTIL-2670-1"
+    ]
+  },
+  {
+    "id": "R-PROOF-WEAKER-COUNT-2670-1",
+    "title": "Recording proof: counts.weaker counts cameras in the weaker state only - explained and pinned by characterization tests (no code change)",
+    "statement": "counts.weaker counts the cameras in the `weaker` state, one state per camera beside ok / warn / unknown / filling; a camera that is also below its days stays `warn` and carries its own `weaker` mark. No code change; three characterization tests pin the meaning on the lab's shape. Change note docs/changes/PROOF-WEAKER-COUNT-2670.md (open question 1: whether the screen also shows the nights checked only for 'something was recorded' beside a warning).",
+    "task_ids": [
+      "PROOF-WEAKER-COUNT-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PROOF-WEAKER-COUNT-2670-1"
+    ]
+  },
+  {
+    "id": "R-WIRE-NULL-TIMES-2670-1",
+    "title": "Three answers with a time that is null while something is pending (HA entity before its state, a running automation run, a managed WisKey run) and the trace of a running run no longer answers 500",
+    "statement": "The response models allow null where the route answers null while something is pending: HaEntity state / state_seen_at (an entity listed before any state), the automation runs list and run detail finished_at / duration_ms (a run still going), the managed WisKey job finished_at (and core_gate of the upgrade answer) while it runs; automation_trace._ms no longer crashes (500) on the trace of a running run. Change note docs/changes/WIRE-NULL-TIMES-2670.md.",
+    "task_ids": [
+      "WIRE-NULL-TIMES-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-WIRE-NULL-TIMES-2670-1"
+    ]
+  },
+  {
+    "id": "R-SUPPORT-WINDOW-READCONN-2670-1",
+    "title": "The installer's two read routes answer their refusal while the write lock is held; kept refusal rows written by the support window's closer (two rounds, the security review of 16.12)",
+    "statement": "The installer's two read routes (GET /support-window/session, /support-window/technical) answer their refusal while the write lock is held; the refusal rows the lock kept out are written by the support window's closer (with `at` = the moment of the refusal), named in the log while they wait; the not_installer row is throttled to one per user in five minutes; the technical view's pause starts only with its row; the eight findings of the security review of 16.12 are closed. Files: services/support_windows.py, routers/support_window.py, main.py, audit.py (optional `at`), tests/test_support_window_2670.py, tests/test_get_routes_read_conn.py (one fixture line). Change note docs/changes/SUPPORT-WINDOW-READCONN-2670.md.",
+    "task_ids": [
+      "SUPPORT-WINDOW-READCONN-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "PILOT",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SUPPORT-WINDOW-READCONN-2670-1"
+    ]
+  },
+  {
+    "id": "R-DEVICES-LIVE-REDS-2670-1",
+    "title": "Live specs red on the tablet / phone: evidence-devices, evidence-plan-studio-4 and the ALLON page of evidence-area-redesign follow the product (test drift; no product change)",
+    "statement": "The live specs that were red on v2.64.1 on the tablet and the phone follow the product: evidence-devices (tablet, phone), evidence-plan-studio-4 (the room point's failure names the click and the quality / preset) and the ALLON page of evidence-area-redesign (tablet). Test changes only, no product file, no pixel baseline; both specs skip without SW_LIVE=1. Open: the frame budgets of plan studio 4 on a GPU (STUDIO-ROOM-OCCLUDE for the tablet room focus; DEVICES-MOCK-VIEWPORTS for the fixture projects). Change note docs/changes/DEVICES-LIVE-REDS-2670.md.",
+    "task_ids": [
+      "DEVICES-LIVE-REDS-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DEVICES-LIVE-REDS-2670-1"
+    ]
+  },
+  {
+    "id": "R-STUDIO-ROOM-OCCLUDE-1",
+    "title": "Plan studio on the tablet: a selected room stays in sight - it no longer disappears behind a wall after the room focus",
+    "statement": "On a narrow stage (tablet, 1024 px) the room focus keeps the selected room in sight and clickable: the camera does not come closer than the walls' height allows, or the walls around the focused room are cut away (the lead's decision of 16.12, option a of DEVICES-LIVE-REDS-2670's open question 2). Then evidence-plan-studio-4's live map 2 step passes on the tablet as on the desktop; desktop and phone keep their look.",
+    "task_ids": [
+      "STUDIO-ROOM-OCCLUDE"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STUDIO-ROOM-OCCLUDE-1"
+    ]
+  },
+  {
+    "id": "R-DEVICES-MOCK-VIEWPORTS-1",
+    "title": "The mocked devices fixture group runs evidence-devices on the tablet and the phone as well as the desktop",
+    "statement": "frontend/tests/fixtures/fixture_specs.json runs evidence-devices.spec.ts on the desktop, tablet and mobile projects (today desktop only, which is why the tablet / phone reds stayed hidden); the three projects pass on the runner before the change is merged (the lead's decision of 16.12, DEVICES-LIVE-REDS-2670's open question 3).",
+    "task_ids": [
+      "DEVICES-MOCK-VIEWPORTS"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-DEVICES-MOCK-VIEWPORTS-1"
+    ]
   }
 ]

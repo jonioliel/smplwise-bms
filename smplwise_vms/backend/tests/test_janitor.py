@@ -94,6 +94,7 @@ GOLDEN = [
     ("services.water_billing:janitor", ("db", "settings"), "water billing janitor failed", False),
     ("services.generator_runtime:janitor", ("db",), "generator janitor failed", False),
     ("services.insights_delivery:janitor", ("db", "settings"), "insights delivery janitor failed", False),
+    ("services.shift_delivery:janitor", ("db",), "shift delivery janitor failed", False),  # SHIFT-AUTO-2670
     ("services.recording_certificate:janitor", ("db", "settings"), "recording certificate janitor failed", True),  # RECORDING-CERT-2650
     ("services.elevators_runtime:janitor", ("db",), "elevators janitor failed", False),
     ("services.temperature_runtime:janitor", ("db",), "temperature janitor failed", False),
@@ -111,6 +112,7 @@ GOLDEN = [
     ("services.alarm_codes:janitor", ("db",), "alarm code counter janitor failed", False),
     ("services.tickets.retention:janitor", ("db",), "tickets janitor failed", False),
     ("services.tickets.public_runtime:RUNTIME.janitor", ("db",), "tickets public janitor failed", False),
+    ("services.evidence_links:janitor", ("db", "settings"), "evidence links janitor failed", False),  # EVIDENCE-LINK-2680
     ("_tickets_costs", (), "tickets cost janitor failed", False),
     ("services.maintenance.reminders:janitor", ("db",), "maintenance janitor failed", False),
     ("services.docread.service:janitor", ("db",), "docread janitor failed", False),

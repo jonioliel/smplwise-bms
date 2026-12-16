@@ -194,10 +194,10 @@ class HaEntity(ExactModel):
     disabled: bool
     hidden: bool
     supported_features: Num
-    state: str
+    state: str | None  # WIRE-NULL-TIMES-2670: null for an entity HA listed before any state (as HaEntitiesEntity)
     last_changed: str | None
     last_updated: str | None
-    state_seen_at: str
+    state_seen_at: str | None  # WIRE-NULL-TIMES-2670: as state
     available: bool
     removed_at: str | None
     first_seen_at: str

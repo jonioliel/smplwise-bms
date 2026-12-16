@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { ApiError } from '../api/client';
 import { waNotify, type WaDetail, type WaNotifyView, type WaTestResult } from '../api/notify-whatsapp';
 import { nwt, nwtLang } from '../i18n/notify-whatsapp';
+import { counted } from '../i18n/core';
 import { mediaGlassStyles } from '../styles/media-glass';
 import { notifyControls, notifyKnobs } from './notify-css';
 import { nIcon } from './notify-icons';
@@ -215,7 +216,7 @@ export class NotifyWhatsappSection extends LitElement {
       <div class="frow"><div class="l"><b>${nwt('reach')}</b><small>${nwt('reachHint')}</small></div><div class="r"><span class="tag" data-wa-reach><span class="n">${v.reachable_users}</span></span></div></div>
       <div class="frow ${off ? 'dis' : ''}"><div class="l"><b>${nwt('cap')}</b><small>${nwt('capHint')}</small></div><div class="r"><span class="stp"><button type="button" data-wa-cap-step="-1" aria-label=${nwt('less')} ?disabled=${this.busy} @click=${() => void this.save({ per_user_hour: waLogic.stepCap(v, -1) })}>${nIcon('minus')}</button><span class="vv" data-wa-cap><span class="n">${v.per_user_hour}</span></span><button type="button" data-wa-cap-step="1" aria-label=${nwt('more')} ?disabled=${this.busy} @click=${() => void this.save({ per_user_hour: waLogic.stepCap(v, 1) })}>${nIcon('plus')}</button></span></div></div>
       <div class="frow ${off ? 'dis' : ''}"><div class="l"><b>${nwt('dedupe')}</b></div><div class="r"><sw-segmented size="sm" label=${nwt('dedupe')} value=${String(v.dedupe_min)} ?disabled=${this.busy} @change=${(e: CustomEvent<SegmentedChange>) => void this.save({ dedupe_min: Number(e.detail.value) })}
-        .options=${DEDUPE_CHOICES.map((m) => ({ value: String(m), label: `${m} ${nwt('minutes')}`, attrs: { 'data-wa-dedupe': String(m) } }))}></sw-segmented></div></div>
+        .options=${DEDUPE_CHOICES.map((m) => ({ value: String(m), label: counted(m, nwt('minutes')), attrs: { 'data-wa-dedupe': String(m) } }))}></sw-segmented></div></div>
       <div class="frow ${off ? 'dis' : ''}"><div class="l"><b>${nwt('detail')}</b><small>${nwt('detailHint')}</small></div><div class="r"><sw-segmented size="sm" label=${nwt('detail')} value=${v.detail} ?disabled=${this.busy} @change=${(e: CustomEvent<SegmentedChange>) => void this.save({ detail: e.detail.value as WaDetail })}
         .options=${v.detail_levels.map((d) => ({ value: d, label: nwt(`detail_${d}` as 'detail_generic'), attrs: { 'data-wa-detail': d } }))}></sw-segmented></div></div>
       ${(['budget_pct', 'budget_critical_pct'] as const).map((k) => html`<div class="frow ${off ? 'dis' : ''}"><div class="l"><b>${nwt(k === 'budget_pct' ? 'budget' : 'budgetCritical')}</b><small>${nwt(k === 'budget_pct' ? 'budgetHint' : 'budgetCriticalHint')}</small></div><div class="r"><span class="stp"><button type="button" data-wa-budget-step=${`${k}:-10`} aria-label=${nwt('less')} ?disabled=${this.busy} @click=${() => void this.save(waLogic.stepPct(v, k, -10))}>${nIcon('minus')}</button><span class="vv" data-wa-budget=${k}><span class="n">${v[k]}</span><small>%</small></span><button type="button" data-wa-budget-step=${`${k}:10`} aria-label=${nwt('more')} ?disabled=${this.busy} @click=${() => void this.save(waLogic.stepPct(v, k, 10))}>${nIcon('plus')}</button></span></div></div>`)}

@@ -166,7 +166,7 @@ test.describe('bulk camera reboot and recorder restart', () => {
     await expect(panel.locator('[data-reboot-item]')).toHaveCount(3);
     await expect(panel.locator('[data-reboot-item="6"]')).toHaveAttribute('data-result', 'refused');
     await expect(panel.locator('[data-reboot-item="8"]')).toContainText('לא ידוע');
-    await expect(panel.locator('[data-reboot-sent-rest]')).toContainText('5 נשלחו');
+    await expect(panel.locator('[data-reboot-sent-rest]')).toContainText('נשלח ל־5 מצלמות'); // COUNT-NOUNS-2670: names the cameras
     await expect(panel).not.toContainText('אותחל');
     await expect(panel.locator('[data-reboot-item="7"]')).toContainText('לא נשלחה · קיבלה פקודה לפני פחות מ־5 דק׳');
     await shot(page, info, 'bulk-reboot-results');

@@ -115,6 +115,10 @@ class Page {
       this.render(); // CR-VENDORQ-294: the lazy document chunk; the token stays in memory only
       import('./doc/doc-page').then((m) => m.mountDocument({ root: this.root, token: boot.token as string, lang: this.lang,
         setLang: (l) => store(STORE.lang, l), unavailable: () => { this.phase = 'unavailable'; this.render(); } })).catch(() => { this.phase = 'error'; this.render(); });
+    } else if (boot.mode === 'evidence' && boot.token) {
+      this.render(); // EVIDENCE-LINK-2680: the lazy evidence chunk; the token and the session stay in memory only
+      import('./evidence/evidence-page').then((m) => m.mountEvidence({ root: this.root, token: boot.token as string, lang: this.lang,
+        setLang: (l) => store(STORE.lang, l), unavailable: () => { this.phase = 'unavailable'; this.render(); } })).catch(() => { this.phase = 'error'; this.render(); });
     } else if (boot.mode === 'rfq' && boot.token) {
       this.startRfq(boot.token);
     } else if (boot.token) {

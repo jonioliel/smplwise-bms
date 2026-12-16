@@ -326,13 +326,15 @@ def _merge_target(conn: sqlite3.Connection, floor_id: str | None, window_s: int,
 def open_incident(conn: sqlite3.Connection, *, source: str, title: str, floor_id: str | None = None, x: float | None = None, y: float | None = None,
                   anchor_id: str | None = None, source_ref: str | None = None, source_camera: str | None = None, actor: Principal | None = None,
                   request_id: str | None = None, event_label: str | None = None, incident_type: str | None = None,
-                  event_type: str | None = None, event_raw_type: str | None = None) -> tuple[sqlite3.Row, bool]:
+                  event_type: str | None = None, event_raw_type: str | None = None, detector: dict[str, str] | None = None) -> tuple[sqlite3.Row, bool]:
     """Open an incident - or, within the merge window, attach this trigger to the open incident of the same floor as a chain step.
     Returns (row, merged). Raises Disabled while the module is off. The caller has checked the permission (events.ack at the floor).
     ALARM-PROCEDURE-2660: a new incident gets its type (`incident_type` as chosen, else decided from the trigger) and, while procedures
     are on, the procedure of that type. A merged trigger keeps the steps ticked so far; when its type is MORE severe it raises the
     incident's type and appends that type's missing required steps (incident_procedures.raise_type, review M5). A fire or a panic
-    chosen by hand never disappears into an incident of another, more severe type: it opens its own incident."""
+    chosen by hand never disappears into an incident of another, more severe type: it opens its own incident.
+    ALARM-STATS-2670: `detector` (the alarm's zone, the event's sensor) is kept in the snapshot, so the statistics can name it later - the
+    title alone named it before, and a zone that is on no plan was lost. A merged trigger leaves the first detector."""
     from . import incident_procedures as procs
 
     if source not in SOURCES:
@@ -372,6 +374,10 @@ def open_incident(conn: sqlite3.Connection, *, source: str, title: str, floor_id
         "cameras": [{"camera_id": c["camera_id"], "name": names.get(c["camera_id"], c["camera_id"]), "relation": c["relation"]} for c in near["cameras"][:MAX_CAMERAS]],
         "doors": [{"entity_id": d["entity_id"], "name": d["name"] or d["entity_id"]} for d in doors],
     }
+    if detector is None and source == "event" and source_camera:
+        detector = {"kind": "camera", "id": source_camera, "name": names.get(source_camera, source_camera)}
+    if detector:
+        facts["detector"] = detector
     iid = new_id()
     conn.execute(
         """INSERT INTO incidents(id, status, source, source_ref, title, building_id, floor_id, anchor_id, x, y, zone, opened_at, opened_by, opened_by_user_id,
@@ -603,20 +609,53 @@ def serialize(conn: sqlite3.Connection, row: sqlite3.Row, principal: Principal, 
     return d
 
 
+LIST_MAX = 500  # rows one list read returns at most (the list's cap since stage 1; applied after the permission filter)
+
+
+def scope_clause(conn: sqlite3.Connection, principal: Principal, status: str = "all") -> tuple[str, list[Any]] | None:
+    """INCIDENTS-SCOPE-LIMIT-2670: the incidents' permission filter as a clause of a statement over `incidents` (column `floor_id`), so a
+    cap applies after it - the list (`visible`) and the shift summary's incidents section (SHIFT-SCOPE-LIMIT-2670). One
+    authorize(events.read) per distinct floor the incidents of `status` name, at target_of (the floor, else the installation) - the
+    decisions of before, taken per target instead of per row of a capped page. ("", []) = every one is readable (no clause: the statement
+    of before); None = none is."""
+    one = "" if status == "all" else " WHERE status = ?"
+    floors: list[str] = []
+    null_ok = refused = False
+    for r in conn.execute(f"SELECT DISTINCT floor_id FROM incidents{one}", [] if status == "all" else [status]).fetchall():
+        if not authorize(conn, principal, "events.read", target_of(r)).allowed:
+            refused = True
+        elif r["floor_id"] is None:
+            null_ok = True
+        else:
+            floors.append(r["floor_id"])
+    if not refused:
+        return "", []
+    parts, args = [], []
+    if floors:
+        parts.append("floor_id IN (SELECT value FROM json_each(?))")  # one parameter, any number of floors
+        args.append(json.dumps(floors))
+    if null_ok:
+        parts.append("floor_id IS NULL")
+    return ("(" + " OR ".join(parts) + ")", args) if parts else None
+
+
 def visible(conn: sqlite3.Connection, principal: Principal, *, status: str = "all", limit: int = 50) -> list[sqlite3.Row]:
-    where, args = ("", []) if status == "all" else ("WHERE status = ?", [status])
-    rows = conn.execute(f"SELECT * FROM incidents {where} ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, opened_at DESC, rowid DESC LIMIT 500", args).fetchall()
-    out = []
-    cache: dict[tuple[str, str], bool] = {}
-    for r in rows:
-        t = target_of(r)
-        if t not in cache:
-            cache[t] = authorize(conn, principal, "events.read", t).allowed
-        if cache[t]:
-            out.append(r)
-            if len(out) >= limit:
-                break
-    return out
+    """The incidents this viewer may read (events.read at the incident's floor, else the installation), open first, newest first, at
+    most `limit` (at least one, at most LIST_MAX). INCIDENTS-SCOPE-LIMIT-2670: the permission filter is part of the statement, before
+    the cap. Before, the 500 newest rows were read first and filtered after, so a reader of one building behind 500 newer incidents of
+    another building got fewer of their own, or none (the summary, the closed list). A reader who may read every incident gets the
+    answer of before (no clause is added). One status orders by (opened_at, rowid) alone - the CASE term is constant there - which is
+    the order idx_incidents_status keeps, so the page stops at the limit instead of sorting every row of that status."""
+    scope = scope_clause(conn, principal, status)
+    if scope is None:
+        return []
+    where, args = ([], []) if status == "all" else (["status = ?"], [status])
+    if scope[0]:
+        where.append(scope[0])
+        args += scope[1]
+    order = "CASE status WHEN 'open' THEN 0 ELSE 1 END, opened_at DESC, rowid DESC" if status == "all" else "opened_at DESC, rowid DESC"
+    sql = f"SELECT * FROM incidents{' WHERE ' + ' AND '.join(where) if where else ''} ORDER BY {order} LIMIT ?"
+    return conn.execute(sql, [*args, max(1, min(int(limit), LIST_MAX))]).fetchall()
 
 
 SUMMARY_MAX = 500
@@ -748,19 +787,27 @@ def on_ha_state(conn: sqlite3.Connection, old: dict[str, Any] | None, new: dict[
 
 
 def _open_from_alarm(conn: sqlite3.Connection, panel_id: str, new: dict[str, Any]) -> sqlite3.Row | None:
-    anchor, title = alarm_location(conn, panel_id, new)
+    anchor, title, detector = alarm_source(conn, panel_id, new)
     row, _merged = open_incident(conn, source="alarm", title=title, floor_id=anchor["floor_id"] if anchor else None, x=anchor["x"] if anchor else None,
                                  y=anchor["y"] if anchor else None, anchor_id=anchor["id"] if anchor else None, source_ref=panel_id, actor=None,
-                                 event_label="אזעקת פריצה")
+                                 event_label="אזעקת פריצה", detector=detector)
     return row
 
 
 def alarm_location(conn: sqlite3.Connection, panel_id: str, new: dict[str, Any] | None = None, *, lang: str = "he") -> tuple[sqlite3.Row | None, str]:
-    """(anchor, title) of an alarm panel's incident: the first open zone of the panel placed on a floor plan, else the panel's own anchor,
-    else none; the title names the zone (or the panel). Used by the automatic hook and by the alarm screen's manual button."""
+    """(anchor, title) of an alarm panel's incident (alarm_source without the detector)."""
+    anchor, title, _detector = alarm_source(conn, panel_id, new, lang=lang)
+    return anchor, title
+
+
+def alarm_source(conn: sqlite3.Connection, panel_id: str, new: dict[str, Any] | None = None, *, lang: str = "he") -> tuple[sqlite3.Row | None, str, dict[str, str]]:
+    """(anchor, title, detector) of an alarm panel's incident: the first open zone of the panel placed on a floor plan, else the panel's own
+    anchor, else none; the title names the zone (or the panel). The detector (ALARM-STATS-2670) is the zone the title names - also when it
+    is on no plan - or the panel itself when no zone was open. Used by the automatic hook and by the alarm screen's manual button."""
     from . import alarm as alarm_svc
 
     zone_name = None
+    zone_id = None
     anchor = None
     try:
         disc = alarm_svc.discover(conn)
@@ -770,9 +817,10 @@ def alarm_location(conn: sqlite3.Connection, panel_id: str, new: dict[str, Any] 
     for z in (panel or {}).get("zones") or []:
         if z.get("open"):
             a = anchor_of(conn, "ha_entity", z["entity_id"])
-            zone_name = zone_name or z.get("name")
+            if zone_id is None:
+                zone_id, zone_name = z["entity_id"], z.get("name")
             if a is not None:
-                anchor, zone_name = a, z.get("name")
+                anchor, zone_id, zone_name = a, z["entity_id"], z.get("name")
                 break
     if anchor is None:
         anchor = anchor_of(conn, "ha_entity", panel_id)
@@ -781,7 +829,8 @@ def alarm_location(conn: sqlite3.Connection, panel_id: str, new: dict[str, Any] 
     from . import default_names as dn  # I18N-EN-2490 (owner N53): the button's caller language; the automatic hook stays Hebrew
 
     title = dn.name("incident.burglary_at", lang, name=zone_name or pname)
-    return anchor, title
+    detector = {"kind": "sensor", "id": zone_id, "name": zone_name or zone_id} if zone_id else {"kind": "panel", "id": panel_id, "name": pname}
+    return anchor, title, detector
 
 
 def anchor_row(conn: sqlite3.Connection, anchor_id: str) -> sqlite3.Row | None:

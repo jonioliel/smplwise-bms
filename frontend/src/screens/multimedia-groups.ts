@@ -2,6 +2,7 @@ import { html, css, nothing, type TemplateResult } from 'lit';
 import { liftRef } from '../components/top-layer';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { countHtml } from '../i18n/count-html';
+import { oneOr } from '../i18n/core';
 import { classMap } from 'lit/directives/class-map.js';
 import '../components/media-group-dialog';
 import '../components/media-preset-editor';
@@ -34,7 +35,7 @@ import { tr } from '../i18n/msg/media';
 
 const PATH = '/multimedia/groups';
 const asLive = (l: unknown) => l as PlayerLive;
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
+const plural = oneOr;
 
 /** What a saved group's card shows while and after "הפעל": a spinner, then the outcome by room. */
 interface PresetRun {

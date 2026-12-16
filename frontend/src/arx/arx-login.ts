@@ -48,6 +48,8 @@ export class ArxLogin extends LitElement {
   @property({ type: Boolean }) localEnabled = false;
   /** USR2: open straight in the "משתמש Arx" mode (after the welcome page saved a password). */
   @property() initialMode: '' | 'infra' | 'local' = '';
+  /** SUPPORT-WINDOW-2670: the user name of the link that was just used (the sign-in form is filled with it). */
+  @property() presetUser = '';
   /** USR2 phase 4: the server allows passkey-only sign-in (remote-config `local_passkey_first`): the local mode shows the button. */
   @property({ type: Boolean }) passkeyFirst = false;
   /** MFA-SCREENS-2510 (owner answer 2026-11-24 Q14: not yet): the screen hook for "a sign-in with a recovery code asks to set up the
@@ -887,7 +889,7 @@ export class ArxLogin extends LitElement {
           </form>`
         : this.step === 'credentials'
         ? html`<form @submit=${this.onCredentials} novalidate>
-            <label>${tr('שם משתמש')}<input id="username" class="ltr" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required ?disabled=${this.busy} /></label>
+            <label>${tr('שם משתמש')}<input id="username" class="ltr" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" .value=${this.presetUser} required ?disabled=${this.busy} /></label>
             <label>${tr('סיסמה')}<input id="password" class="ltr" name="password" type="password" autocomplete="current-password" required ?disabled=${this.busy} /></label>
             <button type="submit" ?disabled=${this.busy} data-arx-submit>${this.busy ? tr('מתחבר…') : tr('כניסה')}</button>
             ${this.localEnabled && this.mode === 'local'

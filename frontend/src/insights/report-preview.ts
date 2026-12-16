@@ -3,6 +3,7 @@ import '../components/sw-table';
 import type { TableColumn } from '../components/sw-table';
 import type { ReportModel, SectionId } from '../api/insights';
 import { ix, type IxKey, type IxLang } from '../i18n/insights';
+import { counted } from '../i18n/core';
 import { deviceLabel, fmtChange, fmtDayText, fmtHM, fmtMoney, fmtNum, fmtPct, fmtWhen, monthLabel, reportFigures, shiftMonth } from './model';
 
 /**
@@ -138,7 +139,7 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
     case 'doors': {
       const x = d.doors;
       if (!x) return { head, body: nothing };
-      const link = o.canDoors ? html`<a class="muted" href="#/infra/doors" data-go="doors">${fmtNum(x.total.openings)} ${T('openings')}</a>` : html`<span class="muted num">${fmtNum(x.total.openings)} ${T('openings')}</span>`;
+      const link = o.canDoors ? html`<a class="muted" href="#/infra/doors" data-go="doors">${counted(fmtNum(x.total.openings), T('openings'))}</a>` : html`<span class="muted num">${counted(fmtNum(x.total.openings), T('openings'))}</span>`;
       if (x.configured && x.has_history === false) return { head, body: historyNote(x) }; // CU3-06: not "0 of 0"
       return {
         head,
@@ -156,11 +157,12 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
       if (!c) return { head, body: nothing };
       return {
         head,
-        right: html`<span class="num">${fmtNum(c.events)} ${T('events')}</span>`,
-        body: c.top.length
+        right: html`<span class="num">${counted(fmtNum(c.events), T('events'))}</span>`,
+        // REPORT-MORE-2670: cameras a deny takes away - how many, never which (building_report.section_html, `rec_hidden`)
+        body: html`${c.hidden ? html`<div class="muted" data-hidden-note>${T('recHidden', { n: c.hidden })}</div>` : nothing}${c.top.length
           ? html`<div class="tw"><table><thead><tr>${th(lang, 'cameraOrRecorder')}${th(lang, 'events', 'n')}${th(lang, 'minutes', 'n')}</tr></thead>
             <tbody>${c.top.map((r) => html`<tr><td>${r.name ?? T('recorder')}</td><td class="n">${r.count}</td><td class="n">${r.minutes}</td></tr>`)}</tbody></table></div>`
-          : html`<div class="muted">${T('none')}</div>`,
+          : html`<div class="muted">${T('none')}</div>`}`,
       };
     }
     // MONTHLY-REPORT-EMAIL-2650: the 2.64.0 sections (each is in the model only when it holds data - an empty one is `no_data`)
@@ -169,7 +171,7 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
       if (!x) return { head, body: nothing };
       return {
         head,
-        right: x.available ? html`<span class="num">${fmtNum(x.total_m3, 1)} ${T('m3')}</span>` : html`<span class="num">${x.alerts} ${T('waterAlerts')}</span>`,
+        right: x.available ? html`<span class="num">${fmtNum(x.total_m3, 1)} ${T('m3')}</span>` : html`<span class="num">${counted(x.alerts, T('waterAlerts'))}</span>`,
         body: html`${x.available ? grid<(typeof x.meters)[number]>([
             { key: 'name', label: T('waterMeter'), render: (m) => m.name },
             numCol('m3', T('m3'), (m) => fmtNum(m.m3, 1)),
@@ -208,7 +210,7 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
       if (!x) return { head, body: nothing };
       return {
         head,
-        right: html`<span class="num">${x.claims} ${T('claimsCol')}</span>`,
+        right: html`<span class="num">${counted(x.claims, T('claimsCol'))}</span>`,
         body: html`${grid<(typeof x.totals)[number]>([
             { key: 'cur', label: T('currencyCol'), render: (t) => t.currency },
             numCol('ok', T('approvedCol'), (t) => fmtMoney(t.approved_minor, t.currency)),
@@ -234,19 +236,25 @@ function sectionBody(s: SectionId, model: ReportModel, lang: IxLang, o: PreviewO
       ];
       const recsDown = x.recorders.filter((r) => r.pct < 100);
       const wait = x.wait_min ?? { camera: 2, recorder: 5 };
-      const from = x.measured_from ? fmtDayText(x.measured_from.slice(0, 10)) : ''; // the day, as the PDF writes it (building_report._day)
-      // review R1-2: the recorders' alerts off - the line of a month without an outage speaks of the cameras (building_report_extra.all_up_text)
-      const full = wait.recorder === null ? (from ? T('upAllFullCamerasFrom', { d: from }) : T('upAllFullCameras')) : from ? T('upAllFullFrom', { d: from }) : T('upAllFull');
-      const upgraded = x.spared && x.upgrade_at ? fmtDayText(x.upgrade_at.slice(0, 10)) : ''; // review R1-1 (building_report_extra.old_note)
+      // the day, as the PDF writes it: REPORT-MORE-2670 (review F5) the site's local day the server sends, else (an older model) the UTC text's
+      const from = x.measured_from ? fmtDayText(x.measured_from_day ?? x.measured_from.slice(0, 10)) : '';
+      // review R1-2: the recorders' alerts off - the line of a month without an outage speaks of the cameras (building_report_extra.all_up_text);
+      // REPORT-MORE-2670: with cameras not shown, of the cameras shown
+      const fullKey = x.hidden ? 'upAllFullShown' : wait.recorder === null ? 'upAllFullCameras' : 'upAllFull';
+      const full = from ? T(`${fullKey}From` as IxKey, { d: from }) : T(fullKey);
+      const upgraded = x.spared && x.upgrade_at ? fmtDayText(x.upgrade_day ?? x.upgrade_at.slice(0, 10)) : ''; // review R1-1 (building_report_extra.old_note)
+      // review R1-5: the first recorder's own alert can tell it sooner than the others' - a range (building_report_extra.wait_text)
+      const recWait = wait.recorder_low !== undefined && wait.recorder_low !== null ? T('upRange', { a: wait.recorder_low, b: String(wait.recorder) }) : String(wait.recorder);
       // review F4: the line of a month without an outage is decided by the count of outages (building_report_extra.all_up), not by a rounded 100 %
       return {
         head,
         right: html`<span class="num">${fmtPct(x.avg_pct)}</span>`,
         body: html`${from ? html`<div class="muted" data-measured="partial">${T('upMeasuredFrom', { d: from })}</div>` : nothing}
+          ${x.hidden ? html`<div class="muted" data-hidden-note>${T('recHidden', { n: x.hidden })}</div>` : nothing}
           ${!x.outages && !x.lowest.length && !recsDown.length ? html`<div class="muted" data-uptime-full>${full}</div>` : nothing}
           ${x.lowest.length ? grid(upCols('cameraCol'), x.lowest, 'uptime-cameras') : nothing}
           ${recsDown.length ? grid(upCols('recorder'), recsDown, 'uptime-recorders') : nothing}
-          <div class="muted up-note" data-up-note>${T(wait.recorder === null ? 'upNoteCameras' : 'upNote', { c: String(wait.camera), r: String(wait.recorder) })}</div>
+          <div class="muted up-note" data-up-note>${T(wait.recorder === null ? 'upNoteCameras' : 'upNote', { c: String(wait.camera), r: recWait })}</div>
           ${upgraded ? html`<div class="muted up-note" data-up-old>${T('upOldNote', { d: upgraded })}</div>` : nothing}`,
       };
     }

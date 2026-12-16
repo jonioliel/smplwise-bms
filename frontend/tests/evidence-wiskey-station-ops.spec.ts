@@ -188,7 +188,7 @@ test.describe('station maintenance: the list action', () => {
     await expect(page.locator(`${SCREEN} wk-stations-maintenance [data-wk-maint-row="lab"]`)).toHaveAttribute('data-status', 'unknown');
     await expect(page.locator(`${SCREEN} wk-stations-maintenance [data-wk-maint-row="gate"]`)).toHaveAttribute('data-status', 'completed');
     await expect(page.locator(`${SCREEN} wk-stations-maintenance [data-wk-maint-row="store"]`)).toHaveCount(0);
-    await expect(page.locator(`${SCREEN} wk-stations-maintenance [data-wk-maint-progress]`)).toContainText('1 נכשל');
+    await expect(page.locator(`${SCREEN} wk-stations-maintenance [data-wk-maint-progress]`)).toContainText('נכשלו: 1');
     await shot(page, info, 'list-results');
     const text = await page.locator(`${SCREEN} wk-stations-maintenance`).evaluate((el) => el.shadowRoot?.textContent ?? '');
     expect(text).not.toMatch(BANNED);

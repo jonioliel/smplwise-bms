@@ -270,13 +270,14 @@ def test_the_note_names_the_waiting_times_that_are_set(db):
     with db.connection() as conn:
         three_recorders(conn)
         he, en = build(conn, "he"), build(conn, "en")
-        assert he["data"]["uptime"]["wait_min"] == {"camera": 2, "recorder": 5}  # the defaults: the camera alert's 120 s, offline_after_min
+        # the defaults: the camera alert's 120 s, offline_after_min; REPORT-MORE-2670 (review R1-5): the first recorder's own alert, 120 s
+        assert he["data"]["uptime"]["wait_min"] == {"camera": 2, "recorder": 5, "recorder_low": 2}
         assert "2 דק׳ למצלמה" in note_of(he) and "5 דק׳ למקליט" in note_of(he) and "שתי דקות" not in note_of(he)
         assert "2 min for a camera" in note_of(en) and "5 min for a recorder" in note_of(en) and "two minutes" not in note_of(en)
         set_setting(conn, rh.SETTING_KEY, json.dumps({"offline_after_min": 12}))
         notify.policies.ensure_defaults(conn)  # (the rows are made when the policies are first read)
         assert conn.execute("UPDATE notify_policies SET after_s = 90 WHERE source = 'camera.offline'").rowcount == 1
-        assert build(conn)["data"]["uptime"]["wait_min"] == {"camera": 1.5, "recorder": 12}
+        assert build(conn)["data"]["uptime"]["wait_min"] == {"camera": 1.5, "recorder": 12, "recorder_low": 2}
         conn.execute("UPDATE notify_policies SET after_s = 1800 WHERE source = 'recorder.unreachable'")  # the alert's own delay, when it is the longer one
         assert build(conn)["data"]["uptime"]["wait_min"]["recorder"] == 30
 

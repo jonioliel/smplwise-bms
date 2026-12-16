@@ -483,7 +483,7 @@ export const en = {
   'נשארו {n} החלטה': '{n} decision left',
   'נשארו {n} החלטות': '{n} decisions left',
   'אין החלטות פתוחות': 'No open decisions',
-  '{done} הוחלטו · {total} בסך הכל': '{done} decided · {total} in all',
+  'הוחלטו {done} מתוך {total}': '{done} decided · {total} in all',
   'השאר את כולם "לא משויך" לעכשיו': 'Leave them all "Unassigned" for now',
   'כל הפריטים במקום': 'Every item is in place',
   'אפשר להמשיך לסיכום.': 'You can continue to the summary.',

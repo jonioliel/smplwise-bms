@@ -11,6 +11,7 @@ import { lit } from '../i18n/local-identity';
 import { getPasskey } from './webauthn';
 import type * as LocalWire from '../api/generated/wire-local-identity';
 import type * as PkWire from '../api/generated/wire-local-passkeys';
+import type * as MeWire from '../api/generated/wire-me';
 
 /* The sign-in answers are the backend's response models (smplwise_vms/backend/smplwise/wire/local_identity.py, generated into
  * ../api/generated/wire-local-identity.ts; code review 07:F8 step 2): a session (200) or the pending second-factor step (202, `methods`
@@ -22,6 +23,9 @@ type LocalSignIn = Pick<LocalWire.LocalSignInSession, 'second_factor'> &
 interface LocalMe {
   user: { id: string; source: string };
   local_identity?: { gate: string | null; admin_permissions_blocked: boolean; must_change_password: boolean };
+  /** SUPPORT-WINDOW-2670: this user is the installer of a support window - boot.ts shows the support page instead of the application. */
+  support_window?: MeWire.MeSupportWindow;
+  remote?: { default_profile?: 'main' | 'sub'; mse_fallback?: boolean } | null;
 }
 
 async function call<T>(path: string, init: RequestInit): Promise<{ status: number; data: T }> {
@@ -98,6 +102,12 @@ export async function localMe(): Promise<LocalMe | null> {
 export function welcomeToken(hash: string = window.location.hash): string | null {
   const m = /^#\/welcome\?(?:.*&)?t=([A-Za-z0-9_-]{20,128})(?:&|$)/.exec(hash);
   return m ? m[1] : null;
+}
+
+/** SUPPORT-WINDOW-2670: the user name a support link carries beside its token (`#/welcome?t=<token>&u=<name>`), to fill the sign-in page. */
+export function welcomeUser(hash: string = window.location.hash): string {
+  const m = /^#\/welcome\?(?:.*&)?u=([a-z0-9._-]{1,64})(?:&|$)/.exec(hash);
+  return m ? m[1] : '';
 }
 
 /** Take the token out of the address bar (it is single use; nothing should keep it in the history). */

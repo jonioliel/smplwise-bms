@@ -17,8 +17,11 @@ installStepUp(); // MFA-STEPUP-TRAIN-2490: a 403 step_up_required opens the code
 setTimeout(() => void import('./shell/push-approval-watch').then((m) => m.installPushApprovalWatch()), 3000);
 import { syncUiLang } from './i18n/ui-lang';
 // CR-SHELL-LAZY-2436 (review 07:F4 c): the remote start-up (sign-in, welcome, local identity words) is a chunk of its own, fetched only on the remote channel
+// The server's choice wins over this browser's copy (one reload when they differ). SUPPORT-WINDOW-2670: on the remote channel it is read
+// once the session is known (arx/boot.ts startApp, which every remote start passes); the installer of a support window never reads it -
+// that user may ask for the window's own routes only, and an early read would be a refused request in the window's record
 if (REMOTE) void import('./arx/boot').then((m) => m.bootRemote());
-void syncUiLang(); // the server's choice wins over this browser's copy (one reload when they differ)
+else void syncUiLang();
 import './pwa/arx-pwa-prompts'; // CR-008 P3: service worker, install prompt, iOS hint, update notice
 import { installOverflowDebug } from './debug/overflow';
 

@@ -95,6 +95,10 @@ const he = {
   // REPORT-UPTIME-2650 (review R1-2): the recorders' alerts are off - the line speaks of the cameras only (`up_all_full_cameras*`)
   upAllFullCameras: 'כל המצלמות היו זמינות לאורך כל החודש.',
   upAllFullCamerasFrom: 'כל המצלמות היו זמינות מאז תחילת המדידה, {d}.',
+  // REPORT-MORE-2670: cameras a deny takes away are not shown (`up_all_full_shown*`); a recorder's waiting time as a range (`up_range`)
+  upAllFullShown: 'כל המצלמות המוצגות היו זמינות לאורך כל החודש.',
+  upAllFullShownFrom: 'כל המצלמות המוצגות היו זמינות מאז תחילת המדידה, {d}.',
+  upRange: '{a} עד {b}',
   // review R1-1: rows of the versions before 2.64.1 left out for the cameras this month (`up_old_note`)
   upOldNote: 'לפני עדכון המערכת ב־{d}, התראות מידע על מקליטים והפסקות מקליט של פחות מ־5 דק׳ נספרו למקליט בלבד, לא למצלמות שלו.',
   // REPORT-UPTIME-2650: the PDF's own words (services/building_report_extra.py `up_note`; tests/test_report_uptime_2650.py compares them)
@@ -136,6 +140,7 @@ const he = {
   minShort: 'דק׳',
   hoursShort: 'שע׳',
   closedOf: '{n} נסגרו',
+  closedOfTickets: '{n} בקשות נסגרו',
   fromN: 'מ־{n}',
   department: 'מחלקה',
   opened: 'נפתחו',
@@ -431,6 +436,21 @@ const he = {
   runs_off: 'לא להציג',
   protectedTitle: 'מתגים מוגנים',
   protectedOpen: 'ניהול',
+  // SHIFT-AUTO-2670: the camera viewing report's part of the monthly delivery card
+  viewingTitle: 'דוח צפייה במצלמות',
+  viewingWhat: 'מי צפה באילו מצלמות בחודש הקודם, בהודעה נפרדת באותו מועד. ההרשאה לדוח נבדקת לפני כל שליחה.',
+  viewingOn: 'פעילה',
+  viewingEnable: 'שליחה חודשית של דוח הצפייה',
+  viewingMailOf: 'דוח צפייה בדוא״ל אל {name}',
+  viewingTestSend: 'שליחת בדיקה אליי עכשיו',
+  viewingTurnedOn: 'שליחת דוח הצפייה הופעלה',
+  viewingTurnedOff: 'שליחת דוח הצפייה כובתה',
+  viewingLastNone: 'דוח הצפייה עדיין לא נשלח',
+  testErr_viewing_not_permitted: 'אין הרשאה לדוח הצפייה',
+  testErr_viewing_too_large: 'החודש גדול מדי לדוח אחד',
+  problem_viewing_no_recipients: 'לבחור נמען אחד לפחות',
+  why_viewing_not_permitted: 'אין הרשאה לדוח הצפייה',
+  why_viewing_too_large: 'החודש גדול מדי לדוח אחד',
   switchNeedsAdmin: 'שינוי מתג דורש מנהל מערכת',
 };
 

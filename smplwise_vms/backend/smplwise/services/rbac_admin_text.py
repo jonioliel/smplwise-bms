@@ -41,6 +41,7 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "bridge.key.rotate": ("החלפת מפתח הגשר (הפעלה והמשך)", "Replace the bridge key (start and continue)"),
     "partner.manage": ("ניהול ממשק השותפים: אסימונים, יעדי הודעות ויומן משלוחים", "Manage the partner API: tokens, message destinations and the delivery log"),
     "video.export": ("ייצוא וידאו", "Video export"),
+    "cases.share": ("תיקי חקירה: מסירת תיק לגורם חיצוני בקישור מוגן", "Investigation files: hand a file to an outside party by a protected link"),
     "ha.entity.control": ("שליטה בישויות HA", "Control HA entities"),
     "audio.talk": ("דיבור דו־כיווני", "Two-way talk"),
     "camera.ptz": ("שליטת PTZ", "PTZ control"),

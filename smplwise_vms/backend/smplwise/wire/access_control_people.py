@@ -80,7 +80,7 @@ class AccessControlPeoplePersonEditorPerson(ExactModel):
     display_name: str
     active: bool
     valid_from: Any
-    valid_until: str
+    valid_until: str | None  # PERSON-VALIDUNTIL-2670: null = no end date (a permanent person), or the access fields withheld
     revision: Num
     access_category: str
     access_known: bool
@@ -214,7 +214,7 @@ class AccessControlPeoplePersonUpdatePerson(ExactModel):
     display_name: str
     active: bool
     valid_from: Any
-    valid_until: str
+    valid_until: str | None  # PERSON-VALIDUNTIL-2670: null = no end date (a permanent person), or the access fields withheld
     revision: Num
     access_category: str
     access_known: bool

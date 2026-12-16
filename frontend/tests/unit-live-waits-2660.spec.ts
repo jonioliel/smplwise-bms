@@ -98,8 +98,9 @@ test.describe('the independent review of 15.12', () => {
   });
 
   test('1. a cut try is one silent try at most; nothing is counted without accepted time or a bound; the camera that plays starts afresh', () => {
-    const { w } = watch();
+    const { t, w } = watch();
     expect(w.cut('a', 50_000, WHOLE, 'x')).toBe(3000);
+    t.now += w.left('a'); // WALL-MORE-2670 (finding 5): the next try comes after the wait, as a tile makes it
     expect(w.cut('a', 1, WHOLE, 'x')).toBe(6000); // what was left over (less than a whole try) carries
     expect(w.get('a')!.fails).toBe(2);
     expect([w.cut('b', 0, WHOLE, 'x'), w.cut('b', -5, WHOLE, 'x'), w.cut('b', 5000, 0, 'x'), w.get('b')]).toEqual([0, 0, 0, undefined]);
@@ -168,4 +169,40 @@ test('the cameras a read of the list shows online again', () => {
   const cam = (id: string, status: string) => ({ id, status });
   expect(backOnline([cam('a', 'online'), cam('b', 'offline'), cam('c', 'unknown')], [cam('a', 'online'), cam('b', 'online'), cam('c', 'offline'), cam('d', 'online')])).toEqual(['b', 'd']);
   expect(backOnline(null, [cam('a', 'online')])).toEqual(['a']);
+});
+
+// WALL-MORE-2670 (docs/changes/WALL-MORE-2670.md): the review of 15.12, findings 5 and 6, written before the fix.
+test.describe('the review of 15.12, the later findings', () => {
+  test('5. two tiles of one camera: a silent try while the wait another tile set still runs adds nothing, the tile waits for its rest', () => {
+    const { t, w } = watch();
+    tries(w, t, 'a', 5);
+    t.now += w.left('a');
+    // the camera wall's focus tile and the same camera in the grid fail together: one try of the camera, not two
+    expect(w.silent('a', 'x')).toBe(60_000);
+    t.now += 1500;
+    expect(w.silent('a', 'x')).toBe(58_500);
+    expect(w.get('a')).toMatchObject({ fails: 6, delay: 60_000 });
+    // round after round, two tiles reach the 5-minute wait after as many rounds as one tile does (eight), not after four
+    const two = watch();
+    const rounds: number[] = [];
+    for (let round = 0; round < 8; round++) {
+      two.t.now += two.w.left('b');
+      rounds.push(two.w.silent('b', 'x'));
+      two.w.silent('b', 'x'); // the second tile, a moment later in the same round
+    }
+    expect(rounds).toEqual([3000, 6000, 12_000, 24_000, 30_000, 60_000, 120_000, 300_000]);
+    expect(two.w.get('b')!.fails).toBe(8);
+    // what ends a wait early still ends it for both: the next silent try counts again
+    two.w.played('b');
+    expect(two.w.silent('b', 'x')).toBe(3000);
+  });
+
+  test('6. the shared watch reset (a test helper) keeps the waits\' own listener: the video service back still asks every camera', () => {
+    videoService.reset();
+    liveWaits.silent('reset-a', 'x');
+    videoService.markDown();
+    (videoService as unknown as { apply(s: string): void }).apply('reachable');
+    expect(liveWaits.get('reset-a')).toBeUndefined();
+    videoService.reset();
+  });
 });

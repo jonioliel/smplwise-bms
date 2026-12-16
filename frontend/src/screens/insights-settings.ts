@@ -8,6 +8,7 @@ import '../components/sw-dialog';
 import '../components/sw-icon';
 import '../components/sw-state-panel';
 import '../components/sw-table';
+import '../insights/viewing-delivery';
 import type { TableColumn } from '../components/sw-table';
 import { ApiError } from '../api/client';
 import { dateInputLang } from '../api/day-format';
@@ -20,6 +21,7 @@ import {
 import { refreshInsightsVisibility } from '../insights/access';
 import { BOUNDS, fieldHint, fmtWhen, fromForm, hasField, logRowView, monthLabel, numErrors, reasonWords, toForm, type NumKey, type SettingsForm } from '../insights/model';
 import { insightCss } from '../insights/styles';
+import { retryMonths, unknownMonths } from '../insights/viewing-delivery-logic';
 import { ix, type IxKey } from '../i18n/insights';
 import { SkinController } from '../design/skin';
 import { bubbleChrome } from '../styles/bubble-chrome';
@@ -251,7 +253,7 @@ export class InsightsSettings extends LitElement {
 
   // ---------------------------------------------------------------- the scheduled monthly delivery
 
-  private dv<K extends keyof DeliveryEdit>(k: K): NonNullable<DeliveryEdit[K]> {
+  private dv<K extends Exclude<keyof DeliveryEdit, 'viewing' | 'viewing_users'>>(k: K): NonNullable<DeliveryEdit[K]> {
     return (this.delEdit[k] ?? this.del!.config[k]) as NonNullable<DeliveryEdit[K]>;
   }
   private setDel(patch: DeliveryEdit) {
@@ -280,6 +282,23 @@ export class InsightsSettings extends LitElement {
     }
   }
 
+  /** SHIFT-AUTO-2670: the viewing report's switch is stored at once, like the building report's (nothing else is unsaved then: the switch is
+   * locked while there are edits). */
+  private async saveViewing(on: boolean) {
+    this.setDel({ viewing: on });
+    await this.saveDelivery();
+    if (this.delNote?.tone === 'ok') this.delNote = { tone: 'ok', text: ix(on ? 'viewingTurnedOn' : 'viewingTurnedOff') };
+    else this.delEdit = {};
+  }
+
+  private viewingPart(d: DeliveryAnswer, dirty: boolean) {
+    if (!d.viewing) return nothing;
+    return html`<viewing-delivery data-viewing .info=${d.viewing} .users=${this.delEdit.viewing_users ?? d.viewing.users} ?locked=${this.delBusy || dirty} ?canEnable=${d.can_enable} ?mailReady=${d.email_ready}
+      .meEmail=${d.me_email} @viewing-users=${(e: CustomEvent<{ users: string[] }>) => this.setDel({ viewing_users: e.detail.users })}
+      @viewing-switch=${(e: CustomEvent<{ on: boolean }>) => void this.saveViewing(e.detail.on)}
+      @viewing-tested=${() => void getDelivery().then((x) => (this.del = x), () => undefined)}></viewing-delivery>`;
+  }
+
   private async sendTest() {
     if (!this.del || this.testBusy) return;
     this.testBusy = true;
@@ -295,10 +314,10 @@ export class InsightsSettings extends LitElement {
     }
   }
 
-  private async retryMonth(month: string, includeUnknown: boolean) {
+  private async retryMonth(month: string, includeUnknown: boolean, unknown = 0) {
     if (!this.del || this.retryBusy) return;
     // review 11: a report that may have arrived goes out again only when the manager says so on purpose - it can duplicate
-    if (includeUnknown && !(await confirmDialog({ body: ix('logRetryUnknownConfirm', { n: this.del.last?.unknown ?? 0 }), confirmLabel: ix('logRetryUnknownGo') }))) return;
+    if (includeUnknown && !(await confirmDialog({ body: ix('logRetryUnknownConfirm', { n: unknown }), confirmLabel: ix('logRetryUnknownGo') }))) return;
     this.retryBusy = true;
     try {
       const ans = await retryDelivery(month, includeUnknown);
@@ -313,7 +332,7 @@ export class InsightsSettings extends LitElement {
   }
 
   private problemText(p: string): string {
-    return p === 'no_channel' || p === 'email_not_configured' || p === 'no_recipients' || p === 'report_off' ? ix(`problem_${p}` as IxKey) : p;
+    return p === 'no_channel' || p === 'email_not_configured' || p === 'no_recipients' || p === 'report_off' || p === 'viewing_no_recipients' ? ix(`problem_${p}` as IxKey) : p;
   }
 
   /** The people the report can go to: holders of the report permission only (review 6: the server lists only them and people already
@@ -379,14 +398,12 @@ export class InsightsSettings extends LitElement {
   private logTable(d: DeliveryAnswer) {
     if (!d.log.length) return html`<div class="pad muted" data-delivery-log-empty>${ix('logEmpty')}</div>`;
     const rows = this.delAllLog ? d.log : d.log.slice(0, 6);
-    const retryMonths = [...new Set(d.log.filter((r) => r.retryable).map((r) => r.month))];
-    const unknownMonth = d.last?.unknown ? d.last.month : null;
     const more = d.log.length > 6;
-    const retries = d.config.enabled ? retryMonths : [];
-    const unknownRetry = d.config.enabled && unknownMonth;
+    const retries = retryMonths(d);
+    const unknowns = unknownMonths(d);
     const cols: TableColumn<DeliveryLogRow>[] = [
       { key: 'month', label: ix('month'), render: (r) => html`<span class="num">${monthLabel(r.month)}</span>` },
-      { key: 'who', label: ix('deliveryRecipients'), render: (r) => r.recipient ?? ix('logGoneAddress') },
+      { key: 'who', label: ix('deliveryRecipients'), render: (r) => html`${r.recipient ?? ix('logGoneAddress')}${r.document === 'viewing' ? html`<span class="t2" data-log-document="viewing">${ix('viewingTitle')}</span>` : nothing}` },
       { key: 'channel', label: ix('deliveryChannels'), hideBelow: 'tablet', render: (r) => ix(r.channel === 'email' ? 'chEmail' : 'chWhatsapp') },
       {
         key: 'status', label: ix('colStatus'),
@@ -400,10 +417,10 @@ export class InsightsSettings extends LitElement {
     ];
     return html`<sw-table bare static-rows data-delivery-log .columns=${cols as unknown as TableColumn[]} .rows=${rows as unknown as Record<string, unknown>[]}
         .rowAttrs=${(r: Record<string, unknown>) => ({ 'data-log-row': String(r.id) })}></sw-table>
-      ${more || retries.length || unknownRetry ? html`<div class="pad log-foot">
+      ${more || retries.length || unknowns.length ? html`<div class="pad log-foot">
         ${more ? html`<button class="btn" data-delivery-all-log aria-expanded=${this.delAllLog ? 'true' : 'false'} @click=${() => (this.delAllLog = !this.delAllLog)}>${this.delAllLog ? ix('showFewer') : ix('logShowAll', { n: d.log.length })}</button>` : nothing}
         ${retries.map((m) => html`<button class="btn" data-log-retry=${m} ?disabled=${this.retryBusy} @click=${() => void this.retryMonth(m, false)}><sw-icon name="refresh" size="16"></sw-icon>${ix('logRetry', { month: monthLabel(m) })}</button>`)}
-        ${unknownRetry ? html`<button class="btn" data-log-retry-unknown=${unknownMonth} ?disabled=${this.retryBusy} @click=${() => void this.retryMonth(unknownMonth, true)}>${ix('logRetryUnknown', { n: d.last?.unknown ?? 0 })}</button>` : nothing}
+        ${unknowns.map((u) => html`<button class="btn" data-log-retry-unknown=${u.month} ?disabled=${this.retryBusy} @click=${() => void this.retryMonth(u.month, true, u.n)}>${ix('logRetryUnknown', { n: u.n })}</button>`)}
       </div>` : nothing}`;
   }
 
@@ -448,6 +465,7 @@ export class InsightsSettings extends LitElement {
       </div>
       ${this.recipientsTable(d)}
       ${this.testRow(d)}
+      ${this.viewingPart(d, dirty)}
       <div class="ch-h sub"><h3>${ix('logTitle')}</h3></div>
       ${this.logTable(d)}
       <div class="pad set-foot"><span class="muted" data-delivery-last>${last}</span>
