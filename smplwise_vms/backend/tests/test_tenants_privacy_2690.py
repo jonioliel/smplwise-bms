@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 from conftest import as_user
-from tenants_gate_world import API, PHONE_A, PHONE_B, PHONE_C, UNKNOWN, build_gate, crid, set_switch
+from tenants_gate_world import API, PHONE_A, PHONE_B, UNKNOWN, build_gate, crid, set_switch
 
 from smplwise.db import new_id
 

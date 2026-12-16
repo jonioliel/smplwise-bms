@@ -19,7 +19,7 @@ import json
 from zoneinfo import ZoneInfo
 
 import pytest
-from tenants_gate_world import API, PHONE_A, PHONE_B, build_gate, crid, net, set_switch
+from tenants_gate_world import API, PHONE_A, build_gate, crid, net, set_switch
 
 PARTS = ["details", "inquiries", "access", "payments", "messages", "activity"]
 ZONE = ZoneInfo("Asia/Jerusalem")
