@@ -67,6 +67,31 @@ test.describe('the area screen redesign', () => {
 
   const area = (page: Page) => page.locator('devices-area');
 
+  /** DEVICES-LIVE-REDS-2670: since NOSCROLL-1366-2437 (7498521e8, 12.11) the area screen's cards region keeps the window's height from
+   * 1024x560 and pages its cards (`sw-pager[data-area-pager]`, the cards of another page `data-band-off`, hidden): on the 1024x768
+   * tablet the switches card of this 30-device room is on the second page. Brings `el` on screen by its page, from the first page;
+   * where there is no pager it only waits for `el`. */
+  async function onItsPage(page: Page, el: ReturnType<Page['locator']>) {
+    await expect(el).toBeAttached({ timeout: 30000 });
+    const pager = area(page).locator('sw-pager[data-area-pager]');
+    await expect.poll(async () => (await el.isVisible()) || (await pager.isVisible()), { timeout: 30000 }).toBe(true);
+    await page.waitForTimeout(300); // the region is measured a frame after the cards are drawn
+    if (!(await el.isVisible())) {
+      // from the first page forward (the pages are measured again when a card grows, so the one holding `el` may lie behind); each turn
+      // waits for the pager's "n / m" to move and for the page's cards to be shown (a frame after the pager moves)
+      const at = pager.locator('[data-pager-at]');
+      const turn = async (button: string) => {
+        const before = (await at.textContent()) ?? '';
+        await pager.locator(button).click();
+        await expect(at).not.toHaveText(before);
+        await page.waitForTimeout(300);
+      };
+      for (let i = 0; i < 8 && (await pager.locator('[data-pager-prev]:not([disabled])').count()); i++) await turn('[data-pager-prev]');
+      for (let i = 0; i < 8 && !(await el.isVisible()) && (await pager.locator('[data-pager-next]:not([disabled])').count()); i++) await turn('[data-pager-next]');
+    }
+    await expect(el).toBeVisible();
+  }
+
   async function scrolls(page: Page): Promise<string[]> {
     return page.evaluate(() => {
       const out: string[] = [];
@@ -188,7 +213,7 @@ test.describe('the area screen redesign', () => {
       const sw = a.locator('sw-card[data-card="switches"]');
       const on = sw.locator('[data-section-bulk-kind="switches_on"]');
       const off = sw.locator('[data-section-bulk-kind="switches_off"]');
-      await expect(on).toBeVisible({ timeout: 30000 });
+      await onItsPage(page, on);
       await on.scrollIntoViewIfNeeded();
       await expect(on).toContainText('הדלק הכל');
       await expect(on).toHaveAttribute('icon', 'bolt');
@@ -211,6 +236,7 @@ test.describe('the area screen redesign', () => {
       await page.keyboard.press('Escape');
       await expect(a.locator('devices-bulk-dialog sw-dialog[open]')).toHaveCount(0);
       // lighting: four lights are off
+      await onItsPage(page, a.locator('sw-card[data-card="lighting"] [data-section-bulk-kind="lights_on"]'));
       await a.locator('sw-card[data-card="lighting"] [data-section-bulk-kind="lights_on"]').click();
       await expect(dlg.locator('[data-bulk-count]')).toHaveAttribute('data-bulk-count', '4', { timeout: 15000 });
       await expect(dlg.locator('[data-bulk-question]')).toHaveText(/^להדליק \u200E?4 גופי תאורה\?$/);
@@ -219,13 +245,13 @@ test.describe('the area screen redesign', () => {
       // the off switches protected (a boiler / valve): nothing could be turned on -> no "הדלק הכל"; "כבה הכל" stays
       for (const i of [4, 5, 6]) expect((await request.put(`/api/v1/devices/entities/switch.ar2_s${i}/bulk-protected`, { data: { protected: true } })).status()).toBe(200);
       await open(page);
-      await expect(area(page).locator('sw-card[data-card="switches"] [data-section-bulk-kind="switches_off"]')).toBeVisible({ timeout: 30000 });
+      await onItsPage(page, area(page).locator('sw-card[data-card="switches"] [data-section-bulk-kind="switches_off"]'));
       await expect(area(page).locator('sw-card[data-card="switches"] [data-section-bulk-kind="switches_on"]')).toHaveCount(0);
       for (const i of [4, 5, 6]) expect((await request.put(`/api/v1/devices/entities/switch.ar2_s${i}/bulk-protected`, { data: { protected: false } })).status()).toBe(200);
       // every light on: no "הדלק הכל" in the lighting section
       expect((await request.post('/api/v1/ha/dev/states', { data: { states: [7, 8, 9, 10].map((i) => ({ entity_id: `light.ar2_l${i}`, state: 'on', attributes: { brightness: 200 } })) } })).status()).toBe(200);
       await open(page);
-      await expect(area(page).locator('sw-card[data-card="lighting"] [data-section-bulk-kind="lights_off"]')).toBeVisible({ timeout: 30000 });
+      await onItsPage(page, area(page).locator('sw-card[data-card="lighting"] [data-section-bulk-kind="lights_off"]'));
       await expect(area(page).locator('sw-card[data-card="lighting"] [data-section-bulk-kind="lights_on"]')).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     } finally {
