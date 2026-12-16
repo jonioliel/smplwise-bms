@@ -133,6 +133,8 @@ test('the page speaks Hebrew and English, the honest first-install steps in both
   expect(text('en', 'step1')).toContain('harm your device');
   expect(text('en', 'step2')).toContain('only once');
   expect(text('en', 'step3')).toContain('Play Protect');
+  // RELEASE-2690-TRAIN (approved): a "slow down" answer reads as a wait in both languages, never as a missing app
+  expect([text('he', 'slow_down'), text('en', 'slow_down')]).toEqual(['נסו שוב בעוד רגע.', 'Try again in a moment.']);
   expect(text('he', 'step3')).toContain('Play Protect');
   expect(text('en', 'version', { v: '1.0.2', size: '15.0 MB' })).toBe('Version 1.0.2 · 15.0 MB');
 });

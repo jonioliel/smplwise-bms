@@ -291,7 +291,8 @@ const bundle = (() => {
 
 interface PageCalls { headers: Record<string, string | undefined>[]; urls: string[] }
 
-async function servePage(page: Page, release = true): Promise<PageCalls> {
+async function servePage(page: Page, release: boolean | number[] = true): Promise<PageCalls> {
+  const statuses = Array.isArray(release) ? [...release] : [];  // the release offer's answers in turn (then the offer)
   const calls: PageCalls = { headers: [], urls: [] };
   await page.route(`${SITE}/**`, async (route) => {
     const u = new URL(route.request().url());
@@ -303,6 +304,8 @@ async function servePage(page: Page, release = true): Promise<PageCalls> {
     calls.headers.push({ path: u.pathname, link: route.request().headers()['x-gate-building'] });
     if (u.pathname === '/home/api/building') return json(route, { building: 'מגדל הים', organization: 'ניהול דוגמה', lang: 'he' });
     if (u.pathname === '/home/api/app/release') {
+      const status = statuses.shift();
+      if (status) return route.fulfill({ status, contentType: 'application/json', headers: { 'retry-after': '20' }, body: JSON.stringify({ code: status === 429 ? 'rate_limited' : 'busy', retry_after_s: 20 }) });
       return json(route, release ? { available: true, version_code: 3, version_name: '1.0.2', size: 15 * 1024 * 1024, sha256: SHA, filename: 'SmplWiseResident-1.0.2.apk', file: '/home/app/file/Tk_abc-123' } : { available: false });
     }
     return route.fulfill({ status: 404, body: '' });
@@ -364,6 +367,30 @@ test.describe('TENANTS-LINK-2690 the download page', () => {
     await servePage(page2);
     await page2.goto(`${SITE}/home/d#short`);
     await expect(page2.locator('main [data-bad-link]')).toBeVisible();
+    await ctx.close();
+  });
+
+  test('Android, the gate says "slow down": try again in a moment (never "no app"); the retry gets the offer', async ({ browser }) => {
+    for (const [locale, words] of [['he-IL', 'נסו שוב בעוד רגע'], ['en-US', 'Try again in a moment']] as const) {
+      const ctx = await browser.newContext({ userAgent: ANDROID, viewport: { width: 390, height: 844 }, locale });
+      const page = await ctx.newPage();
+      const calls = await servePage(page, [429]);
+      await page.goto(`${SITE}/home/d#${LINK}`);
+      const m = page.locator('main[data-download-page="android"]');
+      await expect(m.locator('[data-slow-down]')).toContainText(words);
+      await expect(m.locator('[data-no-app]')).toHaveCount(0);
+      await expect(m.locator('[data-download]')).toHaveCount(0);
+      await m.locator('[data-retry]').click();
+      await expect(m.locator('[data-download]')).toHaveAttribute('href', '/home/app/file/Tk_abc-123');
+      expect(calls.urls.filter((x) => x.includes('/api/app/release'))).toHaveLength(2);
+      await ctx.close();
+    }
+    const ctx = await browser.newContext({ userAgent: ANDROID, viewport: { width: 390, height: 844 }, locale: 'he-IL' });
+    const page = await ctx.newPage();
+    await servePage(page, [503]);
+    await page.goto(`${SITE}/home/d#${LINK}`);
+    await expect(page.locator('main [data-slow-down]')).toBeVisible();
+    await expect(page.locator('main [data-no-app]')).toHaveCount(0);
     await ctx.close();
   });
 });

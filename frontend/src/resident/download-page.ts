@@ -52,6 +52,7 @@ const TEXT = {
     open_app: 'פתיחת האפליקציה',
     in_browser: 'להמשיך בדפדפן במקום זאת',
     no_app: 'האפליקציה עוד לא זמינה להורדה באתר הזה. אפשר להשתמש באותו שירות בדפדפן.',
+    slow_down: 'נסו שוב בעוד רגע.',
     continue: 'המשך לדף הבניין',
     ios_hint: 'באייפון הדף נפתח בדפדפן. כדי לחזור אליו בלחיצה, אפשר להוסיף אותו למסך הבית: לחצן השיתוף ואז "הוספה למסך הבית".',
     other_hint: 'פתחו את הקישור הזה בטלפון: באנדרואיד מתקינים את האפליקציה, באייפון הדף נפתח בדפדפן.',
@@ -75,6 +76,7 @@ const TEXT = {
     open_app: 'Open the app',
     in_browser: 'Continue in the browser instead',
     no_app: 'The app is not available for download on this site yet. The same service works in the browser.',
+    slow_down: 'Try again in a moment.',
     continue: "Continue to the building's page",
     ios_hint: 'On an iPhone the page opens in the browser. To come back with one tap, add it to the home screen: the share button, then "Add to Home Screen".',
     other_hint: 'Open this link on your phone: on Android you install the app, on an iPhone the page opens in the browser.',
@@ -301,11 +303,20 @@ export async function mountDownloadPage(host: HTMLElement, env: DownloadEnv): Pr
     return;
   }
   let offer: Offer | null = null;
+  let slow = false;
   try {
     const r = await env.fetch(`${base}/api/app/release`, { headers, credentials: 'omit' });
+    // RELEASE-2690-TRAIN (approved): "slow down" (429) or "busy" (503) is a wait, not a missing app - the page says so and offers a retry
+    slow = r.status === 429 || r.status === 503;
     offer = r.status === 200 ? offerOf(await r.json(), base) : null;
   } catch {
     offer = null;
+  }
+  if (!offer && slow) {
+    const again = el(doc, 'button', { class: 'btn secondary', type: 'button', 'data-retry': '' }, text(lang, 'retry'));
+    again.addEventListener('click', () => void mountDownloadPage(host, env));
+    page.replaceChildren(...head, say('slow_down'), again, browserKey('in_browser'));
+    return;
   }
   if (!offer) {
     page.replaceChildren(...head, say('no_app'), browserKey('continue', true));
