@@ -31,16 +31,17 @@ interface Calls {
 
 const card = (id: string, name: string, role = 'owner', i = 0) => ({
   id, unit_id: 'u5', name, role, phone_masked: `••••••${String(10 + i).slice(-2)}`, wa_consent: i ? 'unknown' : 'yes', lives_from: '2024-05-01', lives_until: null, lang: 'he', revision: 3,
-  app: i === 0 ? { state: 'paired', link_sent_at: '2026-12-01T08:00:00Z', devices: 0 } : { state: 'none', link_sent_at: null, devices: 0 },
+  app: i === 0 ? { state: 'link_sent', link_sent_at: '2026-12-01T08:00:00Z', devices: 0 } : { state: 'none', link_sent_at: null, devices: 0 },
 });
 const RESIDENTS = [card('c1', LONG, 'committee_chair', 0), card('c2', 'נועם לוי', 'owner', 1), card('c3', 'מיכל אברהם-גולדשטיין', 'tenant', 2)];
 
 function events(n: number, cardName?: string) {
-  const kinds = ['resident', 'user', 'system'] as const;
-  const actions = ['card.updated', 'pair.completed', 'message.read', 'inquiry.opened', 'reveal.phone', 'consent.changed'];
+  // the management edits the card and shows the number; the resident pairs, reads and asks; the system delivers
+  const kinds = ['user', 'resident', 'system'] as const;
+  const residentActions = ['pair.completed', 'message.read', 'inquiry.opened', 'consent.changed'];
   return Array.from({ length: n }, (_, i) => {
     const kind = kinds[i % 3];
-    const action = kind === 'user' ? (i % 2 ? 'card.updated' : 'reveal.phone') : actions[i % actions.length];
+    const action = kind === 'user' ? (i % 2 ? 'reveal.phone' : 'card.updated') : kind === 'resident' ? residentActions[i % residentActions.length] : 'message.whatsapp';
     return {
       id: String(1000 - i), at: `2026-12-${String(1 + (i % 28)).padStart(2, '0')}T0${i % 10}:15:00Z`, action, actor_kind: kind,
       actor_name: kind === 'user' ? 'אולגה מחברת הניהול' : null, sensitive: action.startsWith('reveal.'),
@@ -146,6 +147,8 @@ const fileUrl = (scope: 'card' | 'unit', id: string) => `/?design=a&skin=classic
 const scr = (page: Page) => page.locator('sw-app tenants-residents tenants-file');
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 900;
 const isNarrow = (page: Page) => (page.viewportSize()?.width ?? 1440) < 1100;
+/** A picture for the change note's evidence (test-results/tenants-file-2690/<project>-<name>.png; not a pixel baseline). */
+const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/tenants-file-2690/${test.info().project.name}-${name}.png` });
 
 async function open(page: Page, o: Opts = {}, scope: 'card' | 'unit' = 'card', id = scope === 'card' ? 'c1' : 'u5') {
   const calls = await install(page, o);
@@ -212,6 +215,7 @@ test.describe('TENANTS-FILE-2690 the resident file', () => {
     }
     expect(calls.parts.some((c) => c.part === 'details' && Number(c.q.get('limit')) >= 1 && Number(c.q.get('limit')) <= 50)).toBe(true);
     await noScroll(page);
+    await shot(page, 'details');
   });
 
   test('the activity log: both directions, the "who" filter and the server pages', async ({ page }) => {
@@ -233,6 +237,7 @@ test.describe('TENANTS-FILE-2690 the resident file', () => {
     await expect(s.locator('[data-actor="resident"]')).toHaveCount(0);
     await expect(s.locator('[data-actor="user"]').first()).toBeVisible();
     await noScroll(page);
+    await shot(page, 'activity');
   });
 
   test('inquiries carry their ticket only while the tickets module is on', async ({ page }) => {
@@ -263,6 +268,7 @@ test.describe('TENANTS-FILE-2690 the resident file', () => {
     expect(calls.reveals).toEqual([{ value: 'code' }]);
     await expect(code.locator('[data-reveal-code]')).toBeDisabled();
     await noScroll(page);
+    await shot(page, 'access');
   });
 
   test('access with nothing stored: no "show" key at all', async ({ page }) => {
@@ -308,6 +314,7 @@ test.describe('TENANTS-FILE-2690 the resident file', () => {
     await pick(page, 'activity', 'יומן פעילות');
     await expect(s.locator('[data-file-row]').first()).toContainText(LONG);
     await noScroll(page);
+    await shot(page, 'apartment');
     await residents.filter({ hasText: 'נועם לוי' }).first().click();
     await expect(s.locator('[data-file-head="card"] [data-file-name]')).toHaveText('נועם לוי');
   });

@@ -95,6 +95,8 @@ export class TenantsFile extends LitElement {
     .tabs-narrow { display: none; }
     .tools { display: flex; align-items: center; gap: var(--sw-s-2); flex: none; min-inline-size: 0; }
     .tools .muted { margin-inline-start: auto; }
+    .pagerow .span { font-variant-numeric: tabular-nums; }
+    .item .tx small .who-n { display: none; }
     .rows { display: flex; flex-direction: column; gap: var(--sw-s-1h); flex: 1; min-block-size: 0; overflow: hidden; }
     :host([data-long-lists='scroll']) .rows { overflow-y: auto; overscroll-behavior: contain; }
     .item { flex: none; block-size: var(--sw-ctl-h-lg); box-sizing: content-box; }
@@ -137,6 +139,9 @@ export class TenantsFile extends LitElement {
       .details > [data-dv] { display: none; }
       .details > [data-dv][data-on] { display: flex; }
       .tools .muted { display: none; }
+      /* a phone row keeps its words: who moves into the second line, the end keeps the time only */
+      .item .end .tag[data-actor-tag] { display: none; }
+      .item .tx small .who-n { display: inline; }
     }
   `];
 
@@ -445,7 +450,7 @@ export class TenantsFile extends LitElement {
     const pages = pagesOf(total, per);
     const { from, to } = spanOf(this.page, per, total);
     return html`<div class="pagerow" data-file-pager>
-      <span class="muted num" data-file-span>${total ? tr('{from}–{to} מתוך {total}', { from, to, total }) : ''}</span>
+      <span class="muted span" data-file-span>${total ? tr('{from}–{to} מתוך {total}', { from, to, total }) : ''}</span>
       ${pages > 1 ? html`<sw-pager .page=${Math.min(this.page, pages)} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => this.turn(e.detail.page)}></sw-pager>` : nothing}
     </div>`;
   }
@@ -493,12 +498,15 @@ export class TenantsFile extends LitElement {
   private eventRow(row: TenantFileRow) {
     const who = row.actor_kind === 'user' ? row.actor_name || tr('משתמש') : row.actor_kind === 'resident' ? tenantsWordFor('resident', this.kind) : tr('המערכת');
     const lines = changeLines(row.detail);
-    const change = lines.map((l) => (l.bare ? fieldText(l.field) : tr('{field}: {from} ← {to}', { field: fieldText(l.field), from: l.from || '—', to: l.to || '—' }))).join(' · ');
+    const arrow = tr('←'); // the way the change reads: from the old value to the new one, in the page's direction
+    const change = lines.map((l) => (l.bare ? fieldText(l.field) : `${fieldText(l.field)}: ${l.from || '—'} ${arrow} ${l.to || '—'}`)).join(' · ');
+    // each value isolated (<bdi>): a masked number ("··77") or an English name keeps its own direction inside the Hebrew line
+    const changeHtml = lines.map((l, i) => html`${i ? ' · ' : ''}${l.bare ? fieldText(l.field) : html`${fieldText(l.field)}: <bdi>${l.from || '—'}</bdi> ${arrow} <bdi>${l.to || '—'}</bdi>`}`);
     const about = row.about ? `: ${row.about}` : '';
-    return html`<div class="well item" data-file-row=${row.id} data-action=${row.action ?? ''}>
+    return html`<div class="well item" data-file-row=${row.id} data-action=${row.action ?? ''} data-actor=${row.actor_kind ?? ''}>
       <sw-icon class="ic" name=${row.sensitive ? 'eye' : row.actor_kind === 'resident' ? 'user' : row.actor_kind === 'user' ? 'users' : 'system'} size="18"></sw-icon>
-      <div class="tx"><b>${actionText(row.action)}${about}${this.whose(row)}</b><small title=${change}>${change || who}</small></div>
-      <span class="end"><span class="tag ${row.actor_kind === 'user' ? 'acc' : ''}" data-actor=${row.actor_kind ?? ''}>${who}</span><span class="when">${whenText(row.at)}</span></span></div>`;
+      <div class="tx"><b>${actionText(row.action)}${about}${this.whose(row)}</b><small title=${change}>${change ? html`<span class="who-n">${who} · </span>${changeHtml}` : who}</small></div>
+      <span class="end"><span class="tag ${row.actor_kind === 'user' ? 'acc' : ''}" data-actor-tag>${who}</span><span class="when">${whenText(row.at)}</span></span></div>`;
   }
 
   private details() {
@@ -526,7 +534,8 @@ export class TenantsFile extends LitElement {
     const canReveal = this.scope === 'card' && !!this.head?.can.reveal;
     const hiddenRow = (h: TenantFileHidden) => {
       const shown = h.state === 'hidden' && this.shownCode;
-      const note = h.state === 'never' ? tr('ההגדרות לא מאפשרות להציג קודים') : h.state === 'none' ? tr('אין קוד שמור') : tr('הקוד מוסתר. הצגה נרשמת ביומן.');
+      const note = h.state === 'never' ? tr('ההגדרות לא מאפשרות להציג קודים') : h.state === 'none' ? tr('אין קוד שמור')
+        : shown ? tr('הקוד מוצג לכמה שניות. ההצגה נרשמה ביומן.') : tr('הקוד מוסתר. הצגה נרשמת ביומן.');
       return html`<div class="well" data-hidden=${h.value} data-state=${h.state}><sw-icon class="ic" name="lock" size="18"></sw-icon>
         <div class="tx"><b>${tr('קוד אישי')}</b><small>${note}</small></div>
         ${h.state === 'hidden' ? html`<span class="code" data-code-shown=${shown ? 'yes' : 'no'}>${shown || '••••'}</span>` : nothing}

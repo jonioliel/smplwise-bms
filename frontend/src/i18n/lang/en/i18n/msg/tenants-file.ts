@@ -3,7 +3,7 @@
 /* eslint-disable */
 
 export const en = {
-  '{field}: {from} ← {to}': '{field}: {from} → {to}',
+  '←': '→',
   '{floor} · {building}': '{floor} · {building}',
   '{from}–{to} מתוך {total}': '{from}–{to} of {total}',
   '{n} דיירים לשעבר': '{n} former residents',
@@ -136,4 +136,5 @@ export const en = {
   'תשלום אושר': 'Payment approved',
   'תשלום הוחזר ללא שולם': 'Payment back to unpaid',
   'תשלומים': 'Payments',
+  'הקוד מוצג לכמה שניות. ההצגה נרשמה ביומן.': 'The code is shown for a few seconds. Showing it was logged.',
 };
