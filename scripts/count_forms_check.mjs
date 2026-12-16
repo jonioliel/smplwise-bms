@@ -114,7 +114,8 @@ function* leaves(table, prefix = '') {
   }
 }
 
-const HE_LEFT = /(?:^|[\s("“·:]|(?<=[א-ת])[־-])1[ \u00a0]([א-ת]+(?:ים|ות))(?![א-ת'"׳״־-])/;
+// RELEASE-2660-FIX: a 1 after "מתוך" is a total and keeps its plural ("1 מתוך 1 מצלמות"; count-form.ts TOTAL)
+const HE_LEFT = /(?:^|(?<!מתוך)[\s("“·:]|(?<=[א-ת])[־-])1[ \u00a0]([א-ת]+(?:ים|ות))(?![א-ת'"׳״־-])/;
 const EN_AFTER = /(?:^|[^\d.#,:/–A-Za-z-])1((?:[ \u00a0][A-Za-z][A-Za-z-]*){1,4})(?![A-Za-z'’=-])/;
 /** The words that are right after a 1: the nouns' singulars ("bus") and the verbs of one ("1 carries over"). */
 const enOne = new Set([...COUNT_WORDS.en.split(' '), ...`${COUNT_WORDS.enOther} ${COUNT_WORDS.enVerbs}`.split(' ').map((e) => e.split(':')[0])]);

@@ -218,7 +218,7 @@ def build(settings: Settings, tz_name: str, cams: list[dict[str, Any]], now: dt.
     r["measured_days_min"] = min(measured) if measured else None
     r["measured_days_max"] = max(measured) if measured else None
     r["measured_reason"] = (
-        f"נמדד: ההקלטה המוקדמת ביותר לכל מצלמה בחיפוש {LOOKBACK_DAYS} ימים אחורה ({len(measured)} מתוך {counted(len(out['cameras']), 'מצלמות')} ענו)"
+        f"נמדד: ההקלטה המוקדמת ביותר לכל מצלמה בחיפוש {LOOKBACK_DAYS} ימים אחורה ({len(measured)} מתוך {len(out['cameras'])} מצלמות ענו)"
         if measured else "לא נמדד: אף מצלמה לא החזירה הקלטה בחלון החיפוש"
     )
     r["bitrate_total_kbps"] = total_kbps
