@@ -40811,7 +40811,7 @@
     "test_ids": [
       "AT-RELEASE-2660-ALL-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -40827,10 +40827,11 @@
       "2026-12-15: Registered as IN_PROGRESS. Cut from release/2650-all (55b59b514); rows merged with --no-ff: HARDEN-2660 (9ee907eca), CLEAN-TEXT-2660 (a25267223), TEXTS-FLAKES-2660 (f0194e3a3, then 4ee71dd5c), REPORTS-ACCESS-2660 (562e6ab01), REPORTS-SCOPE-2660 (d01438353), WALL-FOLLOWUPS-2660 (8792284db). Nothing tagged or published; no gate yet. Acceptance test NOT_RUN as a catalog record.",
       "2026-12-15 PC, on the merged tree (8792284db; the later commits change only the registry and one test): the train's backend test files in six batches through run_heavy with a 1 GB disk guard (lowest free 1,475 MB): 856 passed, 6 skipped, 4 failed in batch 1 - test_crashguard_2332 looked for the plural of one crash (TEXTS-FLAKES-2660 writes the form of one; test fixed in 81fef6760, the file then 17 passed, 1 skipped) and three test_upstream_watch cases that need files the sparse worktree had left out (with those 63 paths checked out, 60 passed). Merge 6 sanity: tsc app and tests, eslint of the changed files 0. NOT_RUN on the PC, waiting for disk space: eslint src, vite build, bundle budget, the unit lane, the i18n report, count forms, design ratchet, gen_wire_types --check.",
       "2026-12-15 PC frontend checks at 2b7c36ac1 (run_heavy, one step after another): tsc app, tests and scripts 0; eslint src 0; vite build 0 (dist 68 MB, removed after the budget); bundle budget OK, entry gzip 673,470 B / raw 2,303,317 B against 699,000 / 2,396,000; i18n report keptLiterals 950 (= EN_RATCHET keptTotal), hardcoded 0; count_forms_check 49,767 texts, 0 findings; design ratchet no count above the baseline (px-literal 25,504, color-literal 1,984); gen_wire_types --check 0. The unit lane did not run on the PC (it stopped at load in the sparse worktree: unit-palettes reads docs/design/palettes/palettes.json, not checked out): NOT_RUN on the PC; the release gate runs it (its result is recorded below).",
-      "2026-12-15 evening: GATE-REDS-2660 (4c2bfa6f4) merged at ee32004fe (one conflict in evidence-devices-tiles, resolved to the row's protected-switches test). PC on the merged tree: test_f3a_doorwin_dw03_295, test_version, test_plan_versions 12 passed. Version 2.66.0 (config.yaml, Dockerfile label, backend __version__, contracts/API_INVENTORY.md regenerated, 2046 routes, only the version line changed) and the 2.66.0 CHANGELOG section written from the eight change notes. Version 2.65 is not published; the WisKey package follows in a later version."
+      "2026-12-15 evening: GATE-REDS-2660 (4c2bfa6f4) merged at ee32004fe (one conflict in evidence-devices-tiles, resolved to the row's protected-switches test). PC on the merged tree: test_f3a_doorwin_dw03_295, test_version, test_plan_versions 12 passed. Version 2.66.0 (config.yaml, Dockerfile label, backend __version__, contracts/API_INVENTORY.md regenerated, 2046 routes, only the version line changed) and the 2.66.0 CHANGELOG section written from the eight change notes. Version 2.65 is not published; the WisKey package follows in a later version.",
+      "2026-12-16: IN_PROGRESS -> DONE: released as v2.66.0. Full gate run2660r1 at 2694ab969 red (92 failures, all from TEXTS-FLAKES-2660's count forms, one of them a product text defect; docs section 5.2), fixed by RELEASE-2660-FIX; targeted run run2660r2 at dae39e94e red by two release-process items (section 5.5); the full run run2660r3 at 0eef672ad red by one test expectation (section 5.6); targeted release gate run2660r4 at 4a609e1a1 green in 11 min (backend 4,506 passed, preview 999 passed, 0 failed; release_check ready but for the tag) after the full run run2660r3 at 0eef672ad (backend 50,269 passed / 0 failed, preview 30,689 / 3 failed - one test expectation, fixed - / 1 flaky, pixel 526 / 0, all other lanes green) (docs/changes/RELEASE-2660-ALL.md section 5.7). The unit lane: run by every gate run. Published under the owner's standing approval; no installation, no restart."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "4a609e1a1",
     "actual_cost_usd": null
   },
   {
@@ -40871,6 +40872,47 @@
     ],
     "owner": null,
     "commit": "4c2bfa6f4",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2660-FIX",
+    "title": "The fixes of the red full gate run2660r1: the total after \"מתוך\", the count-form recordings and baselines, two registry items",
+    "epic": "QUALITY",
+    "phase": "V1",
+    "dependencies": [
+      "RELEASE-2660-ALL"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A number right after \"מתוך\" is a total: its digit and the words after it stay as written (both count-form twins, the shared cases); the English fraction keeps its plural; the tests and recordings that TEXTS-FLAKES-2660's count forms changed follow the wording only (each characterisation answer proven to change by the count words alone, 21 pixel baselines looked at one by one); the two TEXTS-FLAKES scanners run in every gate; POST /recording-proof/check stays gated by its own require(system.configure) and its answer's deny filter is listed after it. Change record docs/changes/RELEASE-2660-ALL.md section 5.4."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2660-FIX-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2660-FIX-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "On release/2660-all: d2a8d9708 (product: count-form.ts TOTAL, count_form._TOTAL, services/storage.py, contracts/count_forms_cases.json +9, both guards), 45cbc445f (recordings, expectations, gate_always_run.json, the step-up ratchet), dae39e94e (21 pixel baselines), 895701a5f (the second count expectation of the import test), 0eef672ad (the UI rebuilt at 895701a5f), 4a609e1a1 (two expectations of the total after \"מתוך\"); docs/changes/RELEASE-2660-ALL.md section 5.4"
+    ],
+    "evidence": [
+      "2026-12-16: the lead's decision after the red full gate run2660r1 (not counted as the train's second small fix). PC: unit-count-forms-2660 6 passed; count_forms_check 49,767 texts, 0 findings, synced; the eight changed backend files 5,312 passed, 0 failed. Runner pixel refresh (~/work/rel2660pix.sh at 45cbc445f): before 20 failed / 65 passed, after --update-snapshots=changed 21 files, verify 85 passed, 0 failed; every diff looked at, count wording only.",
+      "2026-12-16: targeted run run2660r2 at dae39e94e red (the import test's second count expectation; the UI bundle not rebuilt after the product fix), fixed by 895701a5f and 0eef672ad; full run run2660r3 at 0eef672ad red by one test expectation of the corrected wording, fixed by 4a609e1a1; targeted release gate run2660r4 at 4a609e1a1 green in 11 min (backend 4,506 passed, preview 999 passed, 0 failed; release_check ready but for the tag) after the full run run2660r3 at 0eef672ad (backend 50,269 passed / 0 failed, preview 30,689 / 3 failed - one test expectation, fixed - / 1 flaky, pixel 526 / 0, all other lanes green) (docs/changes/RELEASE-2660-ALL.md sections 5.5-5.7)."
+    ],
+    "owner": null,
+    "commit": "4a609e1a1",
     "actual_cost_usd": null
   }
 ]

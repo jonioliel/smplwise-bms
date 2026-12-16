@@ -28320,12 +28320,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The train cut from release/2650-all (55b59b514) passes ONE full release gate with targeted re-runs; the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record.",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-15; NOT_RUN as a catalog record. | 2026-12-16: PASS recorded from targeted release gate run2660r4 at 4a609e1a1 green in 11 min (backend 4,506 passed, preview 999 passed, 0 failed; release_check ready but for the tag) after the full run run2660r3 at 0eef672ad (backend 50,269 passed / 0 failed, preview 30,689 / 3 failed - one test expectation, fixed - / 1 flaky, pixel 526 / 0, all other lanes green) after the full run run2660r1 (docs/changes/RELEASE-2660-ALL.md section 5).",
+    "commit": "4a609e1a1",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2660-ALL.md section 5; tag v2.66.0",
+    "executed_at": "2026-12-16"
   },
   {
     "id": "AT-GATE-REDS-2660-1",
@@ -28351,5 +28351,30 @@
     "environment": null,
     "evidence": [],
     "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2660-FIX-1",
+    "requirement_ids": [
+      "R-RELEASE-2660-FIX-1"
+    ],
+    "task_ids": [
+      "RELEASE-2660-FIX"
+    ],
+    "title": "The total after \"מתוך\" keeps its digit; the count-form recordings and baselines follow the wording",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "A number right after \"מתוך\" is a total: its digit and the words after it stay as written (both count-form twins, the shared cases); the English fraction keeps its plural; the tests and recordings that TEXTS-FLAKES-2660's count forms changed follow the wording only (each characterisation answer proven to change by the count words alone, 21 pixel baselines looked at one by one); the two TEXTS-FLAKES scanners run in every gate; POST /recording-proof/check stays gated by its own require(system.configure) and its answer's deny filter is listed after it. Change record docs/changes/RELEASE-2660-ALL.md section 5.4.",
+    "status": "PASS",
+    "notes": "Registered 2026-12-16. | 2026-12-16: PASS recorded from targeted release gate run2660r4 at 4a609e1a1 green in 11 min (backend 4,506 passed, preview 999 passed, 0 failed; release_check ready but for the tag) after the full run run2660r3 at 0eef672ad (backend 50,269 passed / 0 failed, preview 30,689 / 3 failed - one test expectation, fixed - / 1 flaky, pixel 526 / 0, all other lanes green).",
+    "commit": "4a609e1a1",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2660-ALL.md sections 5.4-5.7",
+    "executed_at": "2026-12-16"
   }
 ]
