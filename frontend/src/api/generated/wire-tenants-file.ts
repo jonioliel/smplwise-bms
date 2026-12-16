@@ -143,7 +143,8 @@ export interface TenantFileReveal {
  *   or a demand's title, the units of a move) and `sensitive` (reveals and exports);
  * * inquiries: `subject`, `addressed_to`, `state`, `ticket`;
  * * payments: `charge_id`, `title`, `period`, `due_date`, `state`, `amount_minor`, `currency`, `means`, `reported_by_card` (to a
- *   holder of `tenants.payments.manage` only, in the resident file);
+ *   holder of `tenants.payments.manage` only, in the resident file), `unit_label` (TENANTS-MULTI-UNIT: the row's unit, when the card
+ *   holds more than one);
  * * messages: `title`, `urgent`, `state`, `reach`, `delivered_at` / `read_at` (null unless the reader sees receipts by name),
  *   `whatsapp`.
  */
@@ -170,6 +171,7 @@ export interface TenantFileRow {
   currency?: string | null;
   means?: string | null;
   reported_by_card?: boolean | null;
+  unit_label?: string | null;
   urgent?: boolean | null;
   reach?: string | null;
   delivered_at?: string | null;

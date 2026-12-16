@@ -410,8 +410,10 @@ def _file_page(conn: sqlite3.Connection, viewer: Any, card_id: str, cursor: str 
     on = gp.today(conn)
     manager = bool(viewer.holds(MANAGE, card["building_id"]))  # who reported: the same rule as the payments screen (security review M2)
     rows = conn.execute("SELECT cu.id, cu.charge_id, cu.period, cu.due_date, cu.state, cu.means, c.title, c.amount_minor, c.currency, "
+                        "u.label AS unit_label, "
                         "EXISTS (SELECT 1 FROM tenant_payment_reports p WHERE p.charge_unit_id = cu.id AND p.card_id = ?) AS by_card "
-                        f"FROM tenant_charge_units cu JOIN tenant_charges c ON c.id = cu.charge_id WHERE ({_file_where(card)[0]}) "
+                        "FROM tenant_charge_units cu JOIN tenant_charges c ON c.id = cu.charge_id JOIN tenant_units u ON u.id = cu.unit_id "
+                        f"WHERE ({_file_where(card)[0]}) "
                         "ORDER BY cu.due_date DESC, cu.id LIMIT ? OFFSET ?", (card_id, *_file_where(card)[1], size + 1, offset)).fetchall()
     out: list[dict[str, Any]] = []
     for r in rows[:size]:
@@ -420,6 +422,8 @@ def _file_page(conn: sqlite3.Connection, viewer: Any, card_id: str, cursor: str 
                 "means": r["means"]}
         if manager:
             item["reported_by_card"] = bool(r["by_card"])
+        if len(card["units"]) > 1:  # TENANTS-MULTI-UNIT: a person with several units sees whose unit each row is
+            item["unit_label"] = r["unit_label"]
         out.append(item)
     return out, (str(offset + size) if len(rows) > size else None)
 

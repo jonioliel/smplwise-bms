@@ -70,11 +70,12 @@ Rules (held in `services/tenants/card_units.py`, inside the caller's write trans
 | Residents list and search | one row per unit of the person; the extra-unit row carries `extra_unit: true` and that unit's place; a search by unit label finds the person under the extra unit too |
 | Messages | the audience is the live cards whose home unit **or** extra unit is in the chosen places; each card once (the recipient row keeps the first unit of the person that the rule covers, the home unit first) |
 | Payments | the demand's rows stay per unit; the treasurer's reminders reach the cards of the unit and the cards linked to it; the resident's file's payments part lists the rows of every unit of the card |
-| Import | a column "extra units" / "יחידות נוספות": unit labels separated by commas; a label that is not a unit of the building makes the row a refused row (`extra_unit_unknown`); the import adds links, never removes one |
+| Import | a column "extra units" / "יחידות נוספות": unit labels separated by commas; a label that is not an existing unit of the building refuses the row (`extra_unit_unknown`), as a vacant one (`extra_unit_vacant`), a number already in that unit (`extra_unit_phone_taken`), the unit's number limit (`phone_limit`) or more than 20 (`extra_units_full`); a caller without card rights is refused the column (`cards_not_allowed`); the import adds links, never removes one (`totals.links`, `sets: extra_units`) |
 | Residents' gate | `/api/me` gives each card its `units` (home first, then the extra units, `extra: true`); `/api/charges` covers every unit of the session's cards, each row with its unit; "I paid" on a row of an extra unit is accepted; a new inquiry may name `unit_id` among the card's units (stored on the inquiry) |
 | Residents' page | the header and the settings list every unit; the inquiry form and the payments list show a unit picker only when the person has more than one unit |
 | WhatsApp | a broadcast is one message per person (it follows the recipients); opt-out by the agreed word already covers every card of the number |
-| Privacy | "my data" lists every unit of the card; the erasure deletes the links; the purge deletes the links |
+| Privacy | "my data" has a section `extra_units` (the date and the unit's label, kind and entrance - never an id) and its payments section covers every unit (an extra unit from its own "lives from", else the month it was added); the purge - and so the erasure and the re-purge after a restore - deletes the links; retention rule `purge` |
+| Resident file | the payments part covers every unit of the card; a row names its unit (`unit_label`) only when the card holds more than one. The apartment file stays the unit's home residents (a linked person is reached through their own file - see the merge notes) |
 | Backup | `tenant_card_units` is exported and restored with the cards |
 
 ## 4. Permissions and privacy
@@ -97,7 +98,23 @@ Filled with real runs only (NOT_RUN where a check did not run).
 
 ## 6. Merge notes
 
-To be written.
+* **Base.** Cut from `origin/release/2690-all` at 872f55cd5; the train's local head `train/2690-all` at c1785102f (FILE, PRIVACY, 2.67,
+  ANSWERS-A, ANSWERS-B) is merged in (not yet on `origin` when merged). Conflicts resolved: `structure.py` (`_move_all` answers
+  `(moved, merged)`; the links follow after it, also after ANSWERS-B's duplicate merge), `wire/tenants_resident.py` (MODELS: the
+  train's models and `ResidentCardUnit`), `residents-card.ts` / `tenants-residents.ts` (the file link and the extra-unit marks side by
+  side), the English catalogue (both lists). Generated wire types regenerated.
+* **Migration** `0252_tenants_card_units.sql` - the train ends at 0251 (answers B). Re-checked before the push; if the train takes
+  0252 first, this file is renumbered (one new table, no data change).
+* **Shared registrations (one-line additions):** `activity.ACTIONS` (`card.unit_added`, `card.unit_removed`), `backup_lists.PROJECT`
+  (`tenant_card_units` after the cards), `retention.RULES` (`tenant_card_units`: purge), `gate_privacy_data` (`EXPORT_COLUMNS` /
+  `EXCLUDED_COLUMNS` for the table and the copy section `extra_units`), `privacy.purge_card` (one call, `card_units.delete_for_card`).
+* **Wire:** `TenantCard.extra_units` / `extra_unit` (defaults: older readers unchanged), `ResidentCard.units` (default empty),
+  `TenantFileRow.unit_label`, the import's `extra_units` column / `sets` word and `totals.links` (default 0).
+* **Gate allow-list:** the gate modules read the links through `gate_card_units.py` (a `gate_*` module, read-only); `card_units.py`
+  holds the rules and the writes and is never imported by a gate module.
+* **Not changed on purpose:** the apartment file (row FILE) shows the unit's home residents only - a linked person's parts would carry
+  the rows of their other units into it; the person is reached through their own file, which covers every unit. A follow-up can add
+  linked residents with per-unit filtering if the owner wants it.
 
 ## 7. Questions for the owner (built with the recommendation)
 

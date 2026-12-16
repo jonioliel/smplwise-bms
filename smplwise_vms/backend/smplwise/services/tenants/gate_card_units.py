@@ -7,14 +7,14 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-_LINK_SQL = ("SELECT l.card_id, l.unit_id, l.lives_from, u.label, u.floor_id, f.building_id FROM tenant_card_units l "
+_LINK_SQL = ("SELECT l.card_id, l.unit_id, l.lives_from, l.created_at, u.label, u.floor_id, f.building_id FROM tenant_card_units l "
              "JOIN tenant_units u ON u.id = l.unit_id JOIN floors f ON f.id = u.floor_id "
              "WHERE u.deleted_at IS NULL AND f.deleted_at IS NULL")
 
 
 def extra_units(conn: sqlite3.Connection, card_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
-    """{card id: [{unit_id, label, floor_id, building_id, lives_from}]} - the live extra units of these cards in the building's order
-    (the lowest floor first, then the unit's order and label); a card without one is absent."""
+    """{card id: [{unit_id, label, floor_id, building_id, lives_from, added_at}]} - the live extra units of these cards in the
+    building's order (the lowest floor first, then the unit's order and label); a card without one is absent."""
     out: dict[str, list[dict[str, Any]]] = {}
     ids = sorted(set(card_ids))
     for i in range(0, len(ids), 400):
@@ -22,7 +22,7 @@ def extra_units(conn: sqlite3.Connection, card_ids: list[str]) -> dict[str, list
         rows = conn.execute(f"{_LINK_SQL} AND l.card_id IN ({','.join('?' * len(chunk))}) ORDER BY f.level, u.sort_order, u.label, u.id", chunk)
         for r in rows:
             out.setdefault(r["card_id"], []).append({"unit_id": r["unit_id"], "label": r["label"], "floor_id": r["floor_id"],
-                                                     "building_id": r["building_id"], "lives_from": r["lives_from"]})
+                                                     "building_id": r["building_id"], "lives_from": r["lives_from"], "added_at": r["created_at"]})
     return out
 
 

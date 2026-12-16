@@ -15,10 +15,10 @@ type Kind = 'copy' | 'erase';
 type State = 'open' | 'ready' | 'done' | 'declined' | 'withdrawn';
 interface PrivacyRequest { id: string; kind: Kind; state: State; created_at: string; handled_at: string | null; ready_until: string | null; reason: string | null }
 interface PrivacyAnswer { requests: PrivacyRequest[]; copy_ready: boolean }
-type SectionName = 'cards' | 'consent_history' | 'messages' | 'inquiries' | 'payments' | 'payment_reports' | 'devices' | 'activity' | 'link_sends'
-  | 'privacy_requests';
+type SectionName = 'cards' | 'extra_units' | 'consent_history' | 'messages' | 'inquiries' | 'payments' | 'payment_reports' | 'devices' | 'activity'
+  | 'link_sends' | 'privacy_requests';
 interface CopyAnswer { generated_at: string; sections: Partial<Record<SectionName, unknown[]>> }
-const SECTION_ORDER: readonly SectionName[] = ['cards', 'consent_history', 'messages', 'inquiries', 'payments', 'payment_reports', 'devices', 'activity',
+const SECTION_ORDER: readonly SectionName[] = ['cards', 'extra_units', 'consent_history', 'messages', 'inquiries', 'payments', 'payment_reports', 'devices', 'activity',
   'link_sends', 'privacy_requests'];
 
 /** The words of this part, Hebrew and English side by side. */
@@ -34,6 +34,7 @@ export const PRIVACY_WORDS = {
   copyAll: { he: 'העתקת העותק המלא', en: 'Copy the full copy' },
   copied: { he: 'העותק המלא הועתק. אפשר להדביק אותו בהודעה או בקובץ.', en: 'The full copy was copied. You can paste it into a message or a file.' },
   sCards: { he: 'הפרטים שלי ושל הדירה', en: 'My details and apartment' },
+  sExtraUnits: { he: 'יחידות נוספות שלי', en: 'My extra units' }, // TENANTS-MULTI-UNIT
   sConsent: { he: 'היסטוריית ההסכמה לוואטסאפ', en: 'WhatsApp consent history' },
   sMessages: { he: 'הודעות שקיבלתי', en: 'Messages I received' },
   sInquiries: { he: 'הפניות שלי', en: 'My inquiries' },
@@ -61,7 +62,7 @@ export const PRIVACY_WORDS = {
 
 type WordKey = keyof typeof PRIVACY_WORDS;
 const SECTION_WORDS: Record<SectionName, WordKey> = {
-  cards: 'sCards', consent_history: 'sConsent', messages: 'sMessages', inquiries: 'sInquiries', payments: 'sPayments', payment_reports: 'sReports',
+  cards: 'sCards', extra_units: 'sExtraUnits', consent_history: 'sConsent', messages: 'sMessages', inquiries: 'sInquiries', payments: 'sPayments', payment_reports: 'sReports',
   devices: 'sDevices', activity: 'sActivity', link_sends: 'sLinks', privacy_requests: 'sRequests',
 };
 

@@ -124,6 +124,16 @@ def _check_target(conn: sqlite3.Connection, card: dict[str, Any], unit: dict[str
     store.check_phone_rules(conn, unit, card["phone_key"], exclude_card=card["id"])
 
 
+def add_current(conn: sqlite3.Connection, card_id: str, unit_id: str, *, actor: Actor, via: str) -> dict[str, Any]:
+    """`add` at the card's current revision - for the file import, whose plan was checked against the building's cards token."""
+    row = conn.execute("SELECT revision FROM tenant_cards WHERE id = ?", (card_id,)).fetchone()
+    if row is None:
+        from .store import TenantsError
+
+        raise TenantsError("tenants_card_gone", 404)
+    return add(conn, card_id, int(row["revision"]), unit_id, actor=actor, via=via)
+
+
 def remove(conn: sqlite3.Connection, card_id: str, revision: int, unit_id: str, *, actor: Actor, via: str = "management") -> dict[str, Any]:
     """Remove `unit_id` from the card's extra units (404 when the card does not hold it)."""
     from . import store

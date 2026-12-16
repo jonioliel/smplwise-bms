@@ -57,7 +57,7 @@ from xml.parsers import expat
 
 from ...audit import audit
 from ...db import new_id, now_iso
-from . import activity, store, structure
+from . import activity, card_units, store, structure
 from . import settings_doc as sd
 from .activity import Actor
 from .model import ENTRANCE_MAX, LABEL_MAX, NAME_MAX, NOTE_MAX, FieldInvalid, clean_text, mask_phone, normalise_phone
@@ -83,7 +83,8 @@ ANSWER_ROWS_BAD = 1000
 ANSWER_UNITS = 300
 FLOOR_WORD_MAX = 30
 
-FIELDS: tuple[str, ...] = ("building", "floor", "unit", "kind", "entrance", "name", "phone", "role", "lang", "wa_consent", "marketing_consent", "note")
+FIELDS: tuple[str, ...] = ("building", "floor", "unit", "kind", "entrance", "name", "phone", "role", "lang", "wa_consent", "marketing_consent", "note",
+                          "extra_units")
 ALIASES: dict[str, str] = {}
 for _field, _names in {
     "building": ("בניין", "מבנה", "שם הבניין", "building", "bldg", "tower"),
@@ -98,6 +99,8 @@ for _field, _names in {
     "wa_consent": ("הסכמה לוואטסאפ", "הסכמה לווטסאפ", "הסכמה להודעות", "הסכמה", "whatsapp consent", "wa consent", "consent"),
     "marketing_consent": ("הסכמה לשיווק", "הסכמה לדיוור", "הסכמה לפרסום", "marketing consent", "marketing"),
     "note": ("הערה", "הערות", "note", "notes", "remarks"),
+    # TENANTS-MULTI-UNIT: the person's other units in this building, labels separated by commas
+    "extra_units": ("יחידות נוספות", "דירות נוספות", "יחידה נוספת", "extra units", "additional units", "other units"),
 }.items():
     for _n in _names:
         ALIASES[_n] = _field
@@ -484,6 +487,7 @@ class Plan:
     cards_update: list[dict[str, Any]]
     totals: dict[str, int]
     needs: dict[str, bool]
+    links: list[dict[str, Any]] = field(default_factory=list)  # TENANTS-MULTI-UNIT: {"card": a card id or "new:<n>", "unit_id"}
 
 
 _PLANS: dict[str, Plan] = {}
@@ -603,6 +607,15 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
     cards_update: list[dict[str, Any]] = []
     results: list[dict[str, Any]] = []
     touched_cards: set[str] = set()
+    links: list[dict[str, Any]] = []
+    linked: dict[str, set[str]] = {}  # TENANTS-MULTI-UNIT: {card id: its extra unit ids}; a linked card's number counts in that unit
+    for r in conn.execute("SELECT l.card_id, l.unit_id, c.phone_key FROM tenant_card_units l JOIN tenant_cards c ON c.id = l.card_id "
+                          "JOIN tenant_units u ON u.id = l.unit_id JOIN floors f ON f.id = u.floor_id "
+                          "WHERE f.building_id = ? AND c.removed_at IS NULL AND u.deleted_at IS NULL", (building_id,)):
+        linked.setdefault(r["card_id"], set()).add(r["unit_id"])
+        target = next((x for x in units.values() if x.id == r["unit_id"]), None)
+        if target is not None and r["phone_key"]:
+            target.keys.add(r["phone_key"])
     bname = _word(building_name)
 
     for line, cells in zip(lines, body):
@@ -658,10 +671,11 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             continue
         phone_raw = get.get("phone", "").strip()
         extra_raw = {k: get.get(k, "").strip() for k in CARD_EXTRA if get.get(k, "").strip()}
-        if cards == "none" and extra_raw:  # Q24: a consent or a note is a card field - refused like a name to a caller without card rights
+        extra_units_raw = get.get("extra_units", "").strip()
+        if cards == "none" and (extra_raw or extra_units_raw):  # Q24: a consent or a note is a card field - refused like a name to a caller without card rights
             bad("cards_not_allowed")
             continue
-        if (phone_raw or extra_raw) and not name:
+        if (phone_raw or extra_raw or extra_units_raw) and not name:
             bad("name_missing")
             continue
         # review F-01: the card part follows the caller's card right - refused before any number is read or looked up
@@ -706,6 +720,25 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
         if name and ((unit is None and kind == "vacant") or (unit is not None and unit.kind == "vacant")):
             bad("vacant_with_card")  # review F-08: a vacant unit holds no card
             continue
+        # TENANTS-MULTI-UNIT: the extra units - existing units of this building, not vacant, never the row's own unit
+        extra_targets: list[_Unit] = []
+        extra_problem = ""
+        for part in re.split(r"[,;،]", extra_units_raw) if extra_units_raw else []:
+            lab = _clean(part)
+            if not lab or lab.casefold() == label.casefold():
+                continue
+            target = units.get(lab.casefold())
+            if target is None or target.id is None:
+                extra_problem = "extra_unit_unknown"
+            elif target.kind == "vacant":
+                extra_problem = extra_problem or "extra_unit_vacant"
+            elif target not in extra_targets:
+                extra_targets.append(target)
+        if not extra_problem and len(extra_targets) > card_units.EXTRA_UNITS_MAX:
+            extra_problem = "extra_units_full"
+        if extra_problem:
+            bad(extra_problem)
+            continue
         if floor is None and level not in new_floors and len(tree) + len(new_floors) >= structure.FLOORS_MAX:
             bad("floor_limit")  # review F-03: the building's floor cap
             continue
@@ -749,6 +782,19 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
                 card_op = {"new": {"name": name, "role": role or default_role, "phone": digits, "lang": lang or "he", **extra}}
                 if not digits:
                     warnings.append("no_phone")
+        # TENANTS-MULTI-UNIT: the links this row adds (an existing link stays; the import never removes one) and the extra units'
+        # number rules - once per apartment, at most `limit` numbers
+        card_id = card_op["update"]["id"] if card_op and "update" in card_op else None
+        new_links = [t for t in extra_targets if t.id not in linked.get(card_id or "", set())]
+        if key and any(key in t.keys for t in new_links):
+            bad("extra_unit_phone_taken")
+            continue
+        if key and any(len(t.keys) + 1 > limit for t in new_links):
+            bad("phone_limit")
+            continue
+        if card_id and len(linked.get(card_id, set()) | {t.id for t in new_links if t.id}) > card_units.EXTRA_UNITS_MAX:
+            bad("extra_units_full")
+            continue
         # the row is good: commit its effects to the plan
         if floor is None and level not in new_floors:
             new_floors[level] = {"level": level, "name": f"{floor_word} {level}"}
@@ -761,6 +807,7 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             creates.append("unit")
         if card_op and "new" in card_op:
             cards_new.append({"unit": unit.key, **card_op["new"]})
+            card_id = f"new:{len(cards_new) - 1}"
             if key:
                 unit.keys.add(key)
             else:
@@ -770,6 +817,12 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             touched_cards.add(card_op["update"]["id"])
             if card_op["patch"]:
                 cards_update.append({"card_id": card_op["update"]["id"], "revision": card_op["update"]["revision"], "patch": card_op["patch"]})
+        for t in new_links:
+            links.append({"card": card_id, "unit_id": t.id})
+            if key:
+                t.keys.add(key)
+            if card_id and not card_id.startswith("new:"):
+                linked.setdefault(card_id, set()).add(t.id)
         res["role"] = (card_op["new"]["role"] if card_op and "new" in card_op else (role or (card_op["update"]["role"] if card_op else None)))
         res["creates"] = creates
         res["warnings"] = warnings
@@ -777,9 +830,11 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
             res["sets"] = [k for k in CARD_EXTRA if k in extra]
         elif card_op and "update" in card_op:
             res["sets"] = [k for k in CARD_EXTRA if k in card_op["patch"]]
+        if new_links:
+            res["sets"] = [*res["sets"], "extra_units"]
         if creates:
             res["action"] = "create"
-        elif card_op and "update" in card_op and card_op["patch"]:
+        elif card_op and "update" in card_op and (card_op["patch"] or new_links):
             res["action"] = "update"
         else:
             res["action"] = "unchanged"
@@ -788,12 +843,12 @@ def _preview(conn: sqlite3.Connection, building_id: str, building_name: str, dat
               "cards_updated": len(cards_update), "unchanged": sum(1 for r in results if r["action"] == "unchanged"),
               "errors": sum(1 for r in results if r["errors"]), "warnings": sum(1 for r in results if r["warnings"]),
               "consents": sum(1 for r in results if {"wa_consent", "marketing_consent"} & set(r["sets"])),
-              "notes": sum(1 for r in results if "note" in r["sets"])}
-    needs = {"structure": bool(new_floors or new_units), "manage": bool(cards_new or cards_update)}
+              "notes": sum(1 for r in results if "note" in r["sets"]), "links": len(links)}
+    needs = {"structure": bool(new_floors or new_units), "manage": bool(cards_new or cards_update or links)}
     plan = Plan(secrets.token_hex(8), user_id, building_id, _clock(), structure.revision_token(conn, building_id),
                 structure.cards_token(conn, building_id), sorted(new_floors.values(), key=lambda f: f["level"]),
                 [{"key": u.key, "level": u.level, "floor_id": u.floor_id, "label": u.label, "kind": u.kind, "entrance": u.entrance} for u in new_units],
-                cards_new, cards_update, totals, needs)
+                cards_new, cards_update, totals, needs, links)
     if totals["rows"] > totals["errors"]:
         _keep(plan)
     bad_rows = [r for r in results if r["errors"]][:ANSWER_ROWS_BAD]
@@ -854,14 +909,18 @@ def apply(conn: sqlite3.Connection, plan: Plan, *, actor: Actor) -> dict[str, in
                          (uid, fid, u["label"], u["kind"], u.get("entrance", ""), order[fid], now, now))
             activity.record(conn, action="unit.created", actor=actor, unit_id=uid, building_id=bid, detail={"kind": u["kind"], "via": "import"})
             unit_ids[u["key"]] = uid
+        new_cards: list[str] = []
         for c in plan.cards_new:
             fields = {k: c[k] for k in ("name", "role", "lang", *CARD_EXTRA) if k in c}
             if c["phone"]:
                 fields["phone"] = c["phone"]
             # Q24: the same checks as a hand edit; a consent is recorded with the source "import" and this time
-            store.create_card(conn, unit_id=unit_ids.get(c["unit"], c["unit"]), fields=fields, actor=actor, consent_via="import")
+            new_cards.append(store.create_card(conn, unit_id=unit_ids.get(c["unit"], c["unit"]), fields=fields, actor=actor, consent_via="import")["id"])
         for c in plan.cards_update:
             store.update_card(conn, c["card_id"], c["revision"], c["patch"], actor=actor, consent_via="import")
+        for link in plan.links:  # TENANTS-MULTI-UNIT: the same rules as a hand add (a refusal rolls the whole import back)
+            card_id = new_cards[int(link["card"][4:])] if link["card"].startswith("new:") else link["card"]
+            card_units.add_current(conn, card_id, link["unit_id"], actor=actor, via="import")
         audit(conn, actor=actor.principal, action="tenants.import", decision="allowed", resource_type="tenant_building", resource_id=bid,
               request_id=actor.request_id, details=dict(plan.totals))
     return dict(plan.totals)

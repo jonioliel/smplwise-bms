@@ -8,6 +8,8 @@ not the home unit, not vacant, not twice, the apartment's number rules count the
 device, phone or network (the gate world's fake WhatsApp)."""
 from __future__ import annotations
 
+import json
+
 import pytest
 from conftest import as_user
 from tenants_gate_world import API, PHONE_A, PHONE_B, build_gate, crid, net, set_switch
@@ -323,3 +325,115 @@ def test_a_removed_card_leaves_its_extra_units(g):
     assert g.c.get(f"{API}/tenants/units/{g.ids['a6']}/cards").json()["cards"] == []
     assert _unit(g, "a6")["state"] == "empty"
     g.card("a6", "דיירת חדשה", PHONE_A)  # the number is free in A-6 again
+
+
+# ---------------------------------------------------------------- with the train's rows: privacy, the file, the import
+
+def _charge(g, title: str = "ועד מרץ") -> dict:
+    r = g.c.post(f"{API}/tenants/charges", json={"building_id": g.ids["building"], "title": title, "amount_minor": 25000, "currency": "ILS",
+                                                 "due_date": "2027-03-10", "recurrence": "once", "payee": "הגזבר"})
+    assert r.status_code == 201, r.text
+    return r.json()["charge"] if "charge" in r.json() else r.json()
+
+
+def test_my_data_lists_the_extra_units_and_their_payments_without_an_id(g):
+    from smplwise.services.tenants import gate_privacy_data as pd
+
+    link(g, "דנה לוי", "a6", lives_from="2027-01-01")
+    _charge(g)
+    with g.db.connection(mode="read") as conn:
+        copy = pd.build_copy(conn, [{"id": g.cards["דנה לוי"]["id"]}])
+    units = copy["sections"]["extra_units"]
+    assert [(u["lives_from"], u["apartment"]["label"]) for u in units] == [("2027-01-01", "6")]
+    assert set(units[0]) <= set(pd.allowed_keys("tenant_card_units")) and "unit_id" not in units[0] and "card_id" not in units[0]
+    assert len(copy["sections"]["payments"]) == 2, "the home unit's row and the extra unit's row"
+
+
+def test_the_erasure_and_the_purge_delete_the_links(g):
+    from pathlib import Path
+
+    from smplwise.services.tenants import privacy
+    from smplwise.services.tenants.activity import SYSTEM
+
+    link(g, "דנה לוי", "a6")
+    link(g, "אלי מזרחי", "a6")
+    dana, eli = g.cards["דנה לוי"]["id"], g.cards["אלי מזרחי"]["id"]
+    with g.db.connection() as conn:
+        privacy.erase_card(conn, Path(g.settings.data_dir), dana, SYSTEM)
+    assert g.rows("SELECT card_id FROM tenant_card_units") == [{"card_id": eli}]
+    card = g.card_now("אלי מזרחי")
+    r = g.c.delete(f"{API}/tenants/cards/{eli}?revision={card['revision']}")
+    assert r.status_code == 200, r.text
+    assert len(g.rows("SELECT id FROM tenant_card_units")) == 1, "a removed card's link stays until the purge (nothing reads it)"
+    with g.db.connection() as conn:
+        assert privacy.purge_card(conn, eli, why="test") == 1
+    assert g.rows("SELECT id FROM tenant_card_units") == []
+    assert acts(g, "card.unit_removed") == [], "the erasure and the purge delete the links without a link row"
+
+
+def test_the_link_table_has_a_retention_rule_and_an_export_decision():
+    from smplwise.services.tenants import gate_privacy_data as pd
+    from smplwise.services.tenants import retention
+
+    assert retention.RULES["tenant_card_units"].kind == "purge"
+    assert pd.EXPORT_COLUMNS["tenant_card_units"] == ("lives_from", "created_at")
+    assert set(pd.EXCLUDED_COLUMNS["tenant_card_units"]) == {"id", "card_id", "unit_id"}
+
+
+def test_the_file_names_the_unit_of_each_payment_row_only_for_several_units(g):
+    _charge(g)
+    dana = g.cards["דנה לוי"]["id"]
+    r = g.c.get(f"{API}/tenants/cards/{dana}/file/payments")
+    assert r.status_code == 200, r.text
+    rows_ = r.json()["rows"]
+    assert rows_ and all(x.get("unit_label") is None for x in rows_), "one unit: no unit on the row"
+    link(g, "דנה לוי", "a6")
+    _charge(g, "ועד אפריל")
+    rows_ = g.c.get(f"{API}/tenants/cards/{dana}/file/payments").json()["rows"]
+    assert sorted(r["unit_label"] for r in rows_ if r["title"] == "ועד אפריל") == ["5", "6"]
+
+
+def _level(g, floor: str) -> int:
+    return g.rows("SELECT level FROM floors WHERE id = ?", g.ids[floor])[0]["level"]
+
+
+def test_the_import_column_adds_extra_units_and_refuses_an_unknown_one(g):
+    f2, f3 = _level(g, "floor2"), _level(g, "floor3")
+    lines = ["קומה,דירה,שם,טלפון,יחידות נוספות",
+             f"{f2},5,דנה לוי,{PHONE_A},6",            # an existing card gains A-6
+             f"{f3},9,רון חדש,{PHONE_E},\"6, 5\"",     # a new card in A-9 with A-6 and A-5
+             f"{f2},5,נועה,050-000-0107,77",          # no unit 77
+             f"{f2},5,גל,050-000-0108,10",            # A-10 is vacant
+             f"{f2},5,יוסי,{PHONE_B},9"]              # Eli's number is in A-9 already
+    data = "\r\n".join(lines).encode("utf-8")
+    r = g.c.post(f"{API}/tenants/import/preview", params={"building_id": g.ids["building"]}, content=data,
+                 headers={"Content-Type": "application/octet-stream"})
+    assert r.status_code == 200, r.text
+    p = r.json()
+    assert [c["field"] for c in p["columns"]] == ["floor", "unit", "name", "phone", "extra_units"]
+    errors = {row["name"]: row["errors"] for row in p["rows"]}
+    assert errors == {"דנה לוי": [], "רון חדש": [], "נועה": ["extra_unit_unknown"], "גל": ["extra_unit_vacant"],
+                      "יוסי": ["extra_unit_phone_taken"]}, errors
+    assert p["totals"]["links"] == 3 and p["needs"]["manage"] is True
+    assert "extra_units" in next(row for row in p["rows"] if row["name"] == "דנה לוי")["sets"]
+    r = g.c.post(f"{API}/tenants/import/apply", json={"plan_id": p["plan_id"]})
+    assert r.status_code == 200, r.text
+    assert labels(g.card_now("דנה לוי")) == ["6"]
+    ron = g.rows("SELECT id FROM tenant_cards WHERE name = 'רון חדש'")[0]["id"]
+    linked = g.rows("SELECT u.label FROM tenant_card_units l JOIN tenant_units u ON u.id = l.unit_id WHERE l.card_id = ? ORDER BY u.label", ron)
+    assert [x["label"] for x in linked] == ["5", "6"]
+    assert {json.loads(a["detail_json"])["via"] for a in acts(g, "card.unit_added")} == {"import"}
+    assert len(acts(g, "card.unit_added")) == 3
+
+
+def test_the_committee_may_not_import_extra_units(g):
+    g.bind("kobi", "tenants_committee", "building", g.ids["building"])
+    data = f"קומה,דירה,שם,יחידות נוספות\r\n{_level(g, 'floor2')},5,דנה לוי,6".encode("utf-8")
+    r = g.c.post(f"{API}/tenants/import/preview", params={"building_id": g.ids["building"]}, content=data,
+                 headers={**as_user("kobi"), "Content-Type": "application/octet-stream"})
+    assert r.status_code in (200, 403), r.text
+    if r.status_code == 200:
+        assert r.json()["totals"]["links"] == 0, "a caller without card rights adds no extra unit"
+        if r.json().get("plan_id") and r.json()["can_apply"]:
+            g.c.post(f"{API}/tenants/import/apply", json={"plan_id": r.json()["plan_id"]}, headers=as_user("kobi"))
+    assert g.rows("SELECT id FROM tenant_card_units") == []
