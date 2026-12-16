@@ -6,14 +6,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * TENANTS-ANDROID-2690, security review 2026-12-16 M2: leaving one site for another. The old page closes first; then the old site's
- * credential and device key go and everything the WebView holds is wiped; the new site opens only after the storage and cookie wipes
- * have reported back. When the credential cannot be removed, the app stays on the old site (its credential must never reach the new
- * one) and says that the move did not complete.
+ * TENANTS-ANDROID-2690, security review 2026-12-16 M2 and the follow-up review A-L1: leaving one site for another. First the move is
+ * marked (the new site pending, "wipe needed") in one write, BEFORE anything is closed or wiped, so a move interrupted anywhere after
+ * the person said yes completes at the next start (MoveWipe); then the old page closes, the old site's credential and device key go
+ * and the WebView's stores are wiped as a first line; then the app restarts. When the mark cannot be written nothing is wiped
+ * and the app stays on the old site. A credential that cannot be removed no longer stops the move: the next start clears the stored
+ * credential together with the new binding (ResidentStore.moves.complete) and deletes the device key.
  */
 class SiteSwitchTest {
     private class Recorder : SiteSwitch.Steps {
         val log = mutableListOf<String>()
+        var markOk = true
+        var markThrows = false
         var forgetAnswers = ArrayDeque(listOf(true))
         var forgetThrows = false
         var files = true
@@ -22,6 +26,11 @@ class SiteSwitchTest {
         var problems: List<String>? = null
 
         override fun closePage() { log += "closePage" }
+        override fun mark(): Boolean {
+            log += "mark"
+            if (markThrows) throw IllegalStateException("disk")
+            return markOk
+        }
         override fun forgetDevice(): Boolean {
             log += "forgetDevice"
             if (forgetThrows) throw IllegalStateException("keystore")
@@ -30,8 +39,7 @@ class SiteSwitchTest {
         override fun wipeFiles(): Boolean { log += "wipeFiles"; return files }
         override fun wipeWebStorage(done: (Boolean) -> Unit) { log += "wipeWebStorage"; storageCallback = done }
         override fun wipeCookies(done: (Boolean) -> Unit) { log += "wipeCookies"; cookieCallback = done }
-        override fun rebind() { log += "rebind" }
-        override fun openNew() { log += "openNew" }
+        override fun restart() { log += "restart" }
         override fun stayOnOld() { log += "stayOnOld" }
         override fun finished(problems: List<String>) { log += "finished"; this.problems = problems }
     }
@@ -41,14 +49,14 @@ class SiteSwitchTest {
     private val switch = SiteSwitch(steps, worker = { threads += "worker"; it() }, main = { threads += "main"; it() })
 
     @Test
-    fun theOldPageClosesFirstAndTheNewSiteOpensOnlyAfterEveryWipeReportedBack() {
+    fun theMoveIsMarkedFirstBeforeAnythingIsClosedOrWiped() {
         switch.run()
-        assertEquals(listOf("closePage", "forgetDevice", "wipeFiles", "wipeWebStorage"), steps.log)
+        assertEquals(listOf("mark", "closePage", "forgetDevice", "wipeFiles", "wipeWebStorage"), steps.log)
         steps.storageCallback!!(true)
         assertEquals("wipeCookies", steps.log.last())
-        assertFalse("opened before the cookies were gone", "openNew" in steps.log)
+        assertFalse("restarted before the cookies were gone", "restart" in steps.log)
         steps.cookieCallback!!(true)
-        assertEquals(listOf("closePage", "forgetDevice", "wipeFiles", "wipeWebStorage", "wipeCookies", "rebind", "openNew", "finished"),
+        assertEquals(listOf("mark", "closePage", "forgetDevice", "wipeFiles", "wipeWebStorage", "wipeCookies", "restart", "finished"),
             steps.log)
         assertEquals(emptyList<String>(), steps.problems)
         // the credential and the files on the worker thread (after the bridge's pending calls), the WebView's stores on the main one
@@ -56,48 +64,55 @@ class SiteSwitchTest {
     }
 
     @Test
-    fun aLateSecondAnswerOpensNothingTwice() {
+    fun aMarkThatCannotBeWrittenClosesAndWipesNothingAndStaysOnTheOldSite() {
+        steps.markOk = false
+        switch.run()
+        assertEquals(listOf("mark", "stayOnOld", "finished"), steps.log)
+        assertEquals(listOf("mark"), steps.problems)
+        assertEquals(emptyList<String>(), threads)
+    }
+
+    @Test
+    fun aMarkThatThrowsCountsAsNotWritten() {
+        steps.markThrows = true
+        switch.run()
+        assertEquals(listOf("mark", "stayOnOld", "finished"), steps.log)
+        assertEquals(listOf("mark"), steps.problems)
+    }
+
+    @Test
+    fun aLateSecondAnswerRestartsOnlyOnce() {
         switch.run()
         steps.storageCallback!!(true)
         steps.storageCallback!!(false)
         steps.cookieCallback!!(true)
         steps.cookieCallback!!(false) // e.g. the time-out after the real answer
         assertEquals(1, steps.log.count { it == "wipeCookies" })
-        assertEquals(1, steps.log.count { it == "openNew" })
+        assertEquals(1, steps.log.count { it == "restart" })
         assertEquals(emptyList<String>(), steps.problems)
     }
 
     @Test
-    fun aFailedForgetIsTriedOnceMoreThenTheWipeStillRunsAndTheAppStaysOnTheOldSite() {
+    fun aFailedForgetIsTriedOnceMoreAndTheMoveStillCompletesAtTheNextStart() {
         steps.forgetAnswers = ArrayDeque(listOf(false, false))
         switch.run()
         steps.storageCallback!!(true)
         steps.cookieCallback!!(true)
         assertEquals(2, steps.log.count { it == "forgetDevice" })
         assertTrue("wipeWebStorage" in steps.log && "wipeCookies" in steps.log && "wipeFiles" in steps.log)
-        assertFalse("rebind" in steps.log || "openNew" in steps.log)
-        assertEquals("stayOnOld", steps.log[steps.log.size - 2])
+        assertEquals(listOf("restart", "finished"), steps.log.takeLast(2))
+        assertFalse("stayOnOld" in steps.log)
         assertEquals(listOf("device"), steps.problems)
     }
 
     @Test
-    fun aForgetThatThrowsCountsAsFailed() {
+    fun aForgetThatThrowsIsReportedAndTheMoveGoesOn() {
         steps.forgetThrows = true
         switch.run()
         steps.storageCallback!!(true)
         steps.cookieCallback!!(true)
-        assertFalse("openNew" in steps.log)
+        assertTrue("restart" in steps.log)
         assertEquals(listOf("device"), steps.problems)
-    }
-
-    @Test
-    fun aSecondForgetThatWorksMovesOn() {
-        steps.forgetAnswers = ArrayDeque(listOf(false, true))
-        switch.run()
-        steps.storageCallback!!(true)
-        steps.cookieCallback!!(true)
-        assertEquals(listOf("rebind", "openNew", "finished"), steps.log.takeLast(3))
-        assertEquals(emptyList<String>(), steps.problems)
     }
 
     @Test
@@ -106,7 +121,7 @@ class SiteSwitchTest {
         switch.run()
         steps.storageCallback!!(false)
         steps.cookieCallback!!(false)
-        assertTrue("openNew" in steps.log)
+        assertTrue("restart" in steps.log)
         assertEquals(listOf("files", "storage", "cookies"), steps.problems)
     }
 }

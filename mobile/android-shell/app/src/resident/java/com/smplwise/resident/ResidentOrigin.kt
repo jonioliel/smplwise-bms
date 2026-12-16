@@ -6,10 +6,11 @@ import com.smplwise.arx.app.ServerUrls
  * The single-origin rule of the residents' app (docs/security/TENANTS_RESIDENT_GATE.md T9 and section 9 "Building link hand-off").
  * The app is bound to one site: `https://<host>[:port]/<gate prefix>`, taken only from the download page's hand-off (after a yes on a
  * dialog naming the host - HandOff). It shows only that origin and path, lets no request of the page that passes the WebView's request
- * hook leave for another place, calls only its own gate routes, and downloads its update only from the same gate. A WebSocket, WebRTC
- * and DNS prefetch / preconnect never pass that hook: for those the app relies on the gate page's Content-Security-Policy
- * (`connect-src 'self'`, `script-src 'self'`; pinned by smplwise_vms/backend/tests/test_tenants_android_2690.py - security review
- * 2026-12-16 L1). The gate prefix follows services/tenants/gate_settings (one lower-case segment, 2-20 characters).
+ * hook leave for another place, calls only its own gate routes, and downloads its update only from the same gate. A WebSocket, WebRTC,
+ * DNS prefetch / preconnect and the redirect hops of sub-resources (an image redirected elsewhere - emulator run 2) never pass that
+ * hook: for those the app relies on the gate page's Content-Security-Policy (`connect-src 'self'`, `script-src 'self'`,
+ * `img-src 'self'`; pinned by smplwise_vms/backend/tests/test_tenants_android_2690.py - security review 2026-12-16 L1, follow-up
+ * review A-I4). The gate prefix follows services/tenants/gate_settings (one lower-case segment, 2-20 characters).
  */
 object ResidentOrigin {
     enum class Decision { IN_APP, EXTERNAL, BLOCK }

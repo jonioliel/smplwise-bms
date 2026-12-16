@@ -83,12 +83,16 @@ val residentCertSha256: String = ((findProperty("residentCertSha256") as String?
 require(residentCertSha256.isEmpty() || Regex("^[0-9a-f]{64}$").matches(residentCertSha256)) {
     "residentCertSha256 / RESIDENT_CERT_SHA256 must be empty or a certificate SHA-256 (64 hex characters)"
 }
+// Until the pin exists, a release build of the residents' app needs this one-time flag (-PresidentFirstRelease=true): the very first
+// release, whose printed fingerprint then becomes the pin (follow-up review A-L5). Once the pin is set the flag changes nothing.
+val residentFirstRelease: Boolean = (findProperty("residentFirstRelease") as String?)?.trim() == "true"
 
 fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
 // The SDK debug certificate(s) of this machine (its debug keystore, with the SDK's well-known password): never accepted as the
 // residents' key, whatever alias or name a copy of it carries (security review 2026-12-16 L6). Read at build time - it differs per
 // machine, so it is never written into the repository. Empty when this machine has no debug keystore.
+// A debug keystore that exists but cannot be read stops the check (follow-up review A-L5): it never silently counts as "no debug key".
 fun sdkDebugCertSha256s(): Set<String> {
     val home = System.getenv("ANDROID_USER_HOME")?.takeIf { it.isNotBlank() }?.let { File(it) }
         ?: File(System.getProperty("user.home"), ".android")
@@ -98,7 +102,7 @@ fun sdkDebugCertSha256s(): Set<String> {
         val store = KeyStore.getInstance(keystore, "android".toCharArray())
         store.aliases().toList().mapNotNull { store.getCertificate(it)?.encoded }.map { sha256Hex(it) }.toSet()
     } catch (e: Exception) {
-        emptySet()
+        throw GradleException("This machine's SDK debug keystore ($keystore) cannot be read, so the residents' release key cannot be compared with it: ${e.message}")
     }
 }
 
@@ -205,10 +209,12 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
-// A release build of the residents' app needs the owner's key: without RESIDENT_KEYSTORE_FILE / _PASSWORD / RESIDENT_KEY_ALIAS the
-// build stops here (nothing unsigned or debug-signed is produced under the release name). With them, the certificate must not be
-// the SDK debug key (compared by fingerprint) or the operator app's key, and once residentCertSha256 is set it must be exactly that
-// certificate; its SHA-256 is printed for the operations guide and the server's pin.
+// A release build of the residents' app - every build type of the resident flavor except debug, a build type added later too
+// (follow-up review A-L5) - needs the owner's key: without RESIDENT_KEYSTORE_FILE / _PASSWORD / RESIDENT_KEY_ALIAS the build stops
+// here (nothing unsigned or debug-signed is produced under a release name). With them, the certificate must not be the SDK debug key
+// (compared by fingerprint) or the operator app's key, and it must be exactly the pinned certificate (residentCertSha256) - only the
+// very first release, before a pin exists, passes without one, with -PresidentFirstRelease=true; its SHA-256 is printed for the
+// operations guide and the server's pin.
 val checkResidentReleaseKey = tasks.register("checkResidentReleaseKey") {
     group = "verification"
     description = "Stops a release build of the residents' app without the owner's key (RESIDENT_KEYSTORE_* environment variables)."
@@ -237,10 +243,22 @@ val checkResidentReleaseKey = tasks.register("checkResidentReleaseKey") {
         if (residentCertSha256.isNotEmpty() && fingerprint != residentCertSha256) {
             throw GradleException("This is not the residents' key pinned in residentCertSha256 / RESIDENT_CERT_SHA256 (got $fingerprint)")
         }
+        if (residentCertSha256.isEmpty() && !residentFirstRelease) {
+            throw GradleException(
+                "No residents' key is pinned yet (residentCertSha256 in gradle.properties). Only the very first release passes without " +
+                    "it, with -PresidentFirstRelease=true; then pin the fingerprint it prints (docs/operations/RESIDENT_APP_HE.md section 4).",
+            )
+        }
         logger.lifecycle("Residents' app release certificate SHA-256: $fingerprint")
     }
 }
-tasks.matching { it.name == "preResidentReleaseBuild" }.configureEach { dependsOn(checkResidentReleaseKey) }
+// Every residents' variant that is not debug: preResident<BuildType>Build, except the debug build type and the unit / instrumented test
+// builds (which produce no package of their own).
+fun guardsResidentRelease(task: String): Boolean {
+    val variant = Regex("^preResident(.+)Build$").matchEntire(task)?.groupValues?.get(1) ?: return false
+    return variant != "Debug" && !variant.endsWith("UnitTest") && !variant.endsWith("AndroidTest")
+}
+tasks.matching { guardsResidentRelease(it.name) }.configureEach { dependsOn(checkResidentReleaseKey) }
 
 if (!canSignRelease) {
     logger.lifecycle("SmplWise Arx shell: no release signing configured (keystore.properties or ARX_KEYSTORE_*); assembleOperatorRelease builds an unsigned APK")

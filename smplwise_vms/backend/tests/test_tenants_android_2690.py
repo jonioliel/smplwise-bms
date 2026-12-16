@@ -145,7 +145,7 @@ def test_release_signing_reads_the_residents_key_from_the_environment_only():
     rel = types[types.index('getByName("release") {'):]
     rel = rel[:rel.index("\n        }\n")]
     assert "signingConfig" not in rel
-    assert "checkResidentReleaseKey" in g and "preResidentReleaseBuild" in g
+    assert "checkResidentReleaseKey" in g and "guardsResidentRelease(" in g  # which builds: the next test
     assert "GradleException" in g
 
 
@@ -187,8 +187,9 @@ def test_operator_only_libraries_stay_out_of_the_residents_package():
 
 
 def test_the_gate_page_policy_keeps_every_connection_on_the_gate():
-    """Security review 2026-12-16 L1: the app's request rule cannot see WebSocket, WebRTC or DNS prefetch (Android WebView never passes
-    them through shouldInterceptRequest). For those the residents' app relies on the gate page's Content-Security-Policy, which every
+    """Security review 2026-12-16 L1: the app's request rule cannot see WebSocket, WebRTC, DNS prefetch or the redirect hops of
+    sub-resources (Android WebView never passes them through shouldInterceptRequest; an image's redirect hop - emulator run 2,
+    follow-up review A-I4). For those the residents' app relies on the gate page's Content-Security-Policy, which every
     gate answer carries (public_http.final_headers): connections only to the gate itself, scripts only from the gate (no inline, no
     eval), no frames, no form posts elsewhere. A change here needs this row's review."""
     from smplwise.services.tickets import public_http
@@ -229,7 +230,12 @@ def test_a_move_restarts_the_app_and_wipes_the_webview_folder_before_any_webview
     JVM-tested: MoveWipeTest, WebViewDataTest)."""
     act = _code(_text(RES_PKG / "ResidentActivity.kt"))
     start = act[act.index("override fun onCreate"):act.index("override fun onNewIntent")]
-    assert ".atStart(" in start and "WebViewData.wipe(" in start
+    assert ".atStart(" in start and "wipeForMove()" in start
+    wipe = act[act.index("private fun wipeForMove("):]
+    wipe = wipe[:wipe.index("\n    }\n")]
+    # the WebView's folders, the old site's device key and the temporary files - nothing of a WebView itself
+    assert "WebViewData.wipe(" in wipe and "HardwareKeys(this).reset()" in wipe and "Updater.wipe(" in wipe
+    assert "webViewUsable" not in wipe and "CookieManager" not in wipe and "WebStorage" not in wipe
     before = start[:start.index(".atStart(")]
     for touch in ("webViewUsable()", "WebView", "CookieManager", "WebStorage", "arrive("):
         assert touch not in before, touch  # nothing of the WebView runs before the wipe in this process
@@ -240,11 +246,54 @@ def test_a_move_restarts_the_app_and_wipes_the_webview_folder_before_any_webview
     assert "store.bind(" not in move  # the new site is bound only after the wipe, at the next start
     restart = _code(_text(RES_PKG / "RestartActivity.kt"))
     assert "killProcess(" in restart and "FLAG_ACTIVITY_CLEAR_TASK" in restart
+    # follow-up review A-M1: every other way into the screen honours a pending move too, and every WebView start is known
+    def body(name: str) -> str:
+        i = act.index(name)
+        nxt = act.find("\n    private fun ", i + 1)
+        nxt2 = act.find("\n    override fun ", i + 1)
+        ends = [x for x in (nxt, nxt2) if x != -1]
+        return act[i:min(ends)] if ends else act[i:]
+    for entry in ("private fun arrive(", "private fun open(", "override fun onResume("):
+        assert "entryBlocked()" in body(entry), entry
+    gate = body("private fun entryBlocked(")
+    assert ".atEntry(" in gate and "restartApp(" in gate
+    for touch in ("private fun webViewUsable(", "private fun buildWebView(", "private fun userAgent("):
+        assert "webViewStarted = true" in body(touch), touch
+    # the move's completion clears any stored credential in the same write as the new binding
+    store = _code(_text(RES_PKG / "ResidentStore.kt"))
+    complete = store[store.index("override fun complete("):]
+    complete = complete[:complete.index("return e.commit()")]
+    assert "VAULT_PREFIX" in complete and "remove(" in complete
+    # the host in the three dialogs is a left-to-right island (A-L4)
+    assert act.count("HandOff.isolated(step.host)") == 3
     m = _text(SRC / "resident" / "AndroidManifest.xml")
     block = m[m.index('android:name="com.smplwise.resident.RestartActivity"'):]
     block = block[:block.index("/>")]
     assert 'android:exported="false"' in block and 'android:process=":restart"' in block
     assert m.count('android:exported="true"') == 1
+
+
+def test_the_release_key_check_guards_every_non_debug_residents_build_and_needs_the_pin():
+    """Follow-up review A-L5: the key check is not tied to one task name - every residents' build type except debug runs it (a build
+    type added later too) - and a release needs the pinned certificate, except the very first one, with an explicit flag."""
+    g = _text(GRADLE)
+    assert 'it.name == "preResidentReleaseBuild"' not in g
+    m = re.search(r'Regex\("(\^preResident[^"]+)"\)', g)
+    assert m, "the residents' variant matcher"
+    rx = re.compile(m.group(1).replace("\\\\", "\\"))
+    guarded = [n for n in ("preResidentReleaseBuild", "preResidentBenchmarkReleaseBuild", "preResidentNonMinifiedReleaseBuild",
+                           "preResidentDebugBuild", "preResidentDebugUnitTestBuild", "preResidentReleaseUnitTestBuild",
+                           "preOperatorReleaseBuild") if rx.match(n)]
+    fn = g[g.index("fun guardsResidentRelease("):]
+    fn = fn[:fn.index("\n}\n")]
+    assert '"Debug"' in fn and "UnitTest" in fn and "AndroidTest" in fn
+    assert "preOperatorReleaseBuild" not in guarded
+    assert {"preResidentReleaseBuild", "preResidentBenchmarkReleaseBuild"} <= set(guarded)
+    assert "tasks.matching { guardsResidentRelease(it.name) }" in g
+    check = g[g.index('tasks.register("checkResidentReleaseKey")'):]
+    assert "residentFirstRelease" in check and "residentCertSha256.isEmpty()" in check
+    guide = _text(ROOT / "docs" / "operations" / "RESIDENT_APP_HE.md")
+    assert "-PresidentFirstRelease=true" in guide
 
 
 def test_the_operations_guide_never_shows_the_key_password():

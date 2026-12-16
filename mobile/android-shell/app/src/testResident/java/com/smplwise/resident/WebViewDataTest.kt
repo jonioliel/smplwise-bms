@@ -2,7 +2,9 @@ package com.smplwise.resident
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -65,7 +67,48 @@ class WebViewDataTest {
         put(data, "app_webview/Default/Cookies")
         put(cache, "WebView/x")
         put(data, "app_web/x") // another folder that only starts like it
-        assertEquals(listOf("WebView", "app_webview"), WebViewData.folders(data, cache).map { it.name }.sorted())
+        assertEquals(listOf("WebView", "app_webview"), WebViewData.folders(data, cache)!!.map { it.name }.sorted())
+        root.deleteRecursively()
+    }
+
+    /** Follow-up review A-L2: a delete that reports a failure, or throws, is a failure even when the folder looks gone afterwards. */
+    @Test
+    fun aDeleteThatReportsAFailureIsAFailure() {
+        put(data, "app_webview/Default/Cookies")
+        assertFalse(WebViewData.wipe(data, cache, delete = { it.deleteRecursively(); false }))
+        put(data, "app_webview/Default/Cookies")
+        assertFalse(WebViewData.wipe(data, cache, delete = { it.deleteRecursively(); throw java.io.IOException("busy") }))
+        root.deleteRecursively()
+    }
+
+    /** Follow-up review A-L2: a folder that exists but cannot be listed is a failure, never "nothing left". */
+    @Test
+    fun aFolderThatCannotBeListedIsAFailure() {
+        val notAFolder = File(root, "data-as-file").apply { writeText("x") } // exists, but listing it gives nothing
+        assertNull(WebViewData.folders(notAFolder, cache))
+        assertFalse(WebViewData.wipe(notAFolder, cache))
+        root.deleteRecursively()
+    }
+
+    /** Follow-up review A-L2: a link inside (or named like) a WebView folder is deleted as a link; what it points to stays. */
+    @Test
+    fun aLinkIsDeletedAsALinkAndItsTargetStays() {
+        val outside = File(root, "outside").apply { mkdirs() }
+        val precious = put(outside, "keep.txt")
+        put(data, "app_webview/Default/Cookies")
+        val linked = try {
+            Files.createSymbolicLink(File(data, "app_webview/Default/link").toPath(), outside.toPath())
+            Files.createSymbolicLink(File(data, "app_webview_linked").toPath(), outside.toPath())
+            true
+        } catch (e: Exception) {
+            false // this machine does not allow links (Windows without the privilege): the case cannot be built here
+        }
+        assumeTrue("symbolic links cannot be created on this machine", linked)
+        assertTrue(WebViewData.wipe(data, cache))
+        assertFalse(File(data, "app_webview").exists())
+        assertFalse(Files.exists(File(data, "app_webview_linked").toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+        assertTrue(precious.exists())
         root.deleteRecursively()
     }
 }
+
