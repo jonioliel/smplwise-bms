@@ -1,0 +1,60 @@
+/**
+ * TENANTS-RESIDENTS-2690: the calls of the residents screen (design docs/changes/CR-TENANTS-2690.md section 8.1).
+ *
+ *  - the core's card routes (routers/tenants.py, TENANTS-CORE-2690): one card, create / edit / move / remove, the logged reveal of one
+ *    number (the summary, the building picture and a unit's cards are the core's own calls, api/tenants.ts);
+ *  - this row's two reads (routers/tenants_residents.py): the residents picture of a building and the paged, filtered card list (a POST
+ *    with the filters in its body: the search text - a name or a phone number - is never part of an address, which logs keep);
+ *  - the PAIRED PHONES of a card - the plug point for TENANTS-GATE-2690. The gate row owns GET /tenants/cards/{id}/devices and
+ *    DELETE /tenants/devices/{id} (revoke). The screen asks for the list only when the card's `app.devices` (the core's device-counter
+ *    registry, 0 for every card until the gate registers its counter) is above 0, so before the gate merges nothing is fetched and the
+ *    panel shows the app-link state. `setDeviceSource()` swaps the source (the gate row's own client, or a fake in a demo); the default
+ *    is the HTTP source below, written to the change request's outline (`{devices: TenantDevice[]}`).
+ */
+import { del, get, patch, path, post, query } from '../api/client';
+import type { TenantCardAnswer, TenantPhoneReveal } from '../api/generated/wire-tenants';
+import type { TenantsResidentsOverview, TenantsResidentsPage } from '../api/generated/wire-tenants-residents';
+import type { CardSearchBody, TenantDevice } from './residents-logic';
+
+export const residentsOf = (buildingId: string) => get<TenantsResidentsOverview>(path`tenants/buildings/${buildingId}/residents`);
+
+export const cardsPage = (buildingId: string, body: CardSearchBody) =>
+  post<TenantsResidentsPage>(path`tenants/buildings/${buildingId}/cards/search`, body);
+
+export const cardOf = (cardId: string) => get<TenantCardAnswer>(path`tenants/cards/${cardId}`);
+export const createCard = (body: Record<string, unknown>) => post<TenantCardAnswer>('tenants/cards', body);
+export const patchCard = (cardId: string, body: Record<string, unknown>) => patch<TenantCardAnswer>(path`tenants/cards/${cardId}`, body);
+export const moveCard = (cardId: string, revision: number, unitId: string) => post<TenantCardAnswer>(path`tenants/cards/${cardId}/move`, { revision, unit_id: unitId });
+export const removeCard = (cardId: string, revision: number) => del(path`tenants/cards/${cardId}` + query({ revision }));
+/** The number of one card. The server writes its activity and audit rows before it answers. */
+export const revealPhone = (cardId: string) => post<TenantPhoneReveal>(path`tenants/cards/${cardId}/phone/reveal`);
+
+// ------------------------------------------------------------------------------------------------ paired phones (TENANTS-GATE-2690)
+
+export interface DeviceSource {
+  /** The paired phones of a card (every state; the screen lists the live ones). */
+  list(cardId: string): Promise<TenantDevice[]>;
+  /** End one pairing at once (the gate checks the device's state on every request: access ends on the next one). */
+  revoke(deviceId: string): Promise<void>;
+}
+
+const httpDevices: DeviceSource = {
+  async list(cardId) {
+    const r = await get<{ devices: TenantDevice[] }>(path`tenants/cards/${cardId}/devices`);
+    return Array.isArray(r?.devices) ? r.devices : [];
+  },
+  async revoke(deviceId) {
+    await del(path`tenants/devices/${deviceId}`);
+  },
+};
+
+let source: DeviceSource = httpDevices;
+
+/** The gate row (or a demo) plugs its own source in; null puts the HTTP source back. */
+export function setDeviceSource(s: DeviceSource | null): void {
+  source = s ?? httpDevices;
+}
+
+export function deviceSource(): DeviceSource {
+  return source;
+}
