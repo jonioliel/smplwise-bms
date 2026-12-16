@@ -37,6 +37,16 @@
             </intent-filter>
         </activity>
 
+        <!-- a move to another site restarts the app in a new process, so that its start deletes the WebView's data folder before
+             any WebView exists (MoveWipe): this activity lives in its own short-lived process, shows nothing, is not exported -->
+        <activity
+            android:name="com.smplwise.resident.RestartActivity"
+            android:exported="false"
+            android:process=":restart"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- the system installer's answer to a self-update session (explicit, not exported) -->
         <receiver
             android:name="com.smplwise.resident.InstallReceiver"

@@ -6,10 +6,11 @@ package com.smplwise.resident
  * 2. on the worker thread - after the bridge's pending calls, so an exchange in flight cannot store a credential afterwards - the
  *    old site's credential and device key go (one more try when that fails), then the app's temporary files;
  * 3. on the main thread, the web storage WebStorage.deleteAllData() removes, then all cookies; each reports back (or times out,
- *    reported as failed) before the next starts. Seen on the emulator (WebView 101, 2026-12-16): local storage, IndexedDB and the
- *    cookies go; Cache Storage and service-worker registrations of the old origin stay (docs/changes/TENANTS-ANDROID-2690.md,
- *    "Emulator run 2" - open);
- * 4. only then is the app bound to the new site and the new page opened.
+ *    reported as failed) before the next starts. On WebView 101 this leaves Cache Storage and service-worker registrations (emulator
+ *    run 2), so it is only the first line:
+ * 4. then the new site is stored as pending with a "wipe needed" mark ([Steps.rebind]) and the app restarts ([Steps.openNew]); the
+ *    next start deletes the WebView's whole data folder before any WebView exists, and only then binds and opens the new site
+ *    (MoveWipe; emulator run 3 showed Cache Storage and service workers gone).
  * When the credential cannot be removed the app stays on the old site: the old site's credential must never be presented to the new
  * one. Whatever did not complete is reported ([Steps.finished]). Pure: the screen supplies the steps and the two threads; the
  * callbacks of [Steps.wipeWebStorage] and [Steps.wipeCookies] come on the main thread.
@@ -35,10 +36,10 @@ class SiteSwitch(
         /** Main thread: all cookies, flushed to disk; [done] once the cookie store reports back. */
         fun wipeCookies(done: (Boolean) -> Unit)
 
-        /** Main thread: bind the app to the new site (the old binding, link and offer go). */
+        /** Main thread: store the new site as pending, with the "wipe needed" mark (MoveWipe.begin); it is bound at the next start. */
         fun rebind()
 
-        /** Main thread: open the new site. */
+        /** Main thread: restart the app, whose next start deletes the WebView's folders and opens the new site (MoveWipe). */
         fun openNew()
 
         /** Main thread: the credential could not be removed - open the old site again. */

@@ -63,7 +63,9 @@ import java.util.concurrent.Executors
  * The residents' app: one screen, one WebView, one site (docs/changes/CR-TENANTS-2690.md 10.2; docs/security/TENANTS_RESIDENT_GATE.md
  * section 9). The site comes only from the download page's hand-off (`smplwise-resident://open` with the extras `site` and `building`),
  * after a yes on a native dialog that names its full host (HandOff: the first bind, another building link, another site), and is kept;
- * moving to another site wipes everything of the old one first (SiteSwitch). The WebView shows nothing but `https://<site>/<prefix>/...`:
+ * moving to another site wipes everything of the old one first (SiteSwitch), then restarts the app, whose next start deletes the
+ * WebView's data folder before any WebView exists and only then opens the new site (MoveWipe). The WebView shows nothing but
+ * `https://<site>/<prefix>/...`:
  * - a navigation elsewhere: another https page, mailto: or tel: goes to the phone's own apps on a tap; everything else is blocked;
  * - every request that passes the WebView's request hook (documents, scripts, images, fetch / XHR, frames, service-worker requests) to
  *   anywhere but the gate gets an empty 403. A WebSocket, WebRTC and DNS prefetch / preconnect never pass that hook: for those the app
@@ -122,6 +124,19 @@ class ResidentActivity : AppCompatActivity() {
             val w = webView
             if (w != null && panel.visibility != View.VISIBLE && w.canGoBack()) w.goBack() else finish()
         }
+        // a move to another site completes here, before anything of a WebView runs in this process (MoveWipe)
+        when (MoveWipe(store.moves).atStart(webViewStarted) { WebViewData.wipe(dataDir, cacheDir) }) {
+            MoveWipe.Start.Restart -> {
+                restartApp()
+                return
+            }
+            MoveWipe.Start.WipeFailed -> {
+                showPanel(R.string.move_failed_title, getString(R.string.move_failed), retry = true, onRetry = ::restartApp)
+                return
+            }
+            MoveWipe.Start.Normal, MoveWipe.Start.Moved -> Unit
+        }
+        webViewStarted = true
         if (!webViewUsable()) {
             showPanel(R.string.error_other_title, getString(R.string.webview_outdated), retry = false)
             return
@@ -219,12 +234,15 @@ class ResidentActivity : AppCompatActivity() {
     }
 
     /**
-     * Leaves the old site completely, then opens the new one afresh (SiteSwitch; security review 2026-12-16 M2): the old page closes
-     * first; the credential and device key go on the bridge thread (after its pending calls); then all web storage, all cookies, the
-     * HTTP cache and the app's temporary files; the new site opens only when the storage and cookie wipes have reported back.
+     * Leaves the old site completely (SiteSwitch; security review 2026-12-16 M2): the old page closes first; the credential and device
+     * key go on the bridge thread (after its pending calls); then the web storage `deleteAllData()` reaches, all cookies, the HTTP
+     * cache and the app's temporary files. Then the new site is stored as pending with a "wipe needed" mark and the app restarts: the
+     * next start deletes the WebView's whole data folder (Cache Storage and service workers included, which `deleteAllData()` leaves
+     * on WebView 101) before any WebView exists, and only then binds and opens the new site (MoveWipe; lead decision 2026-12-16).
      */
     private fun switchSite(from: ResidentOrigin.Site, to: ResidentOrigin.Site, link: String?) {
         val old = bridge ?: newBridge(from)
+        var marked = false
         progress.visibility = View.VISIBLE
         SiteSwitch(
             object : SiteSwitch.Steps {
@@ -238,7 +256,7 @@ class ResidentActivity : AppCompatActivity() {
                     val storage = WebStorage.getInstance()
                     storage.deleteAllData()
                     // getOrigins is answered after the deletion queued before it. An empty answer does NOT cover Cache Storage and
-                    // service-worker registrations: WebView 101 kept both (emulator run 2, 2026-12-16; open in the change note)
+                    // service-worker registrations (WebView 101 kept both, emulator run 2): the folder wipe at the restart removes them
                     storage.getOrigins { origins -> done(origins == null || origins.isEmpty()) }
                     main.postDelayed({ done(false) }, WIPE_WAIT_MS)
                 }
@@ -253,12 +271,18 @@ class ResidentActivity : AppCompatActivity() {
                 }
 
                 override fun rebind() {
-                    store.unbind()
-                    store.bind(to, link)
+                    // the new site is only pending: it is bound at the next start, after the WebView's folders are gone
+                    marked = MoveWipe(store.moves).begin(store.kept(to), link)
                 }
 
                 override fun openNew() {
-                    if (!isDestroyed) open(to, link)
+                    if (isDestroyed) return
+                    if (marked) {
+                        restartApp()
+                    } else {
+                        toast(R.string.switch_site_failed)
+                        open(from, store.link)
+                    }
                 }
 
                 override fun stayOnOld() {
@@ -266,7 +290,7 @@ class ResidentActivity : AppCompatActivity() {
                 }
 
                 override fun finished(problems: List<String>) {
-                    if (isDestroyed) return
+                    if (isDestroyed || marked) return // after a mark the restart's folder wipe removes what is left
                     when {
                         "device" in problems -> toast(R.string.switch_site_failed)
                         problems.isNotEmpty() -> toast(R.string.switch_site_incomplete)
@@ -548,13 +572,13 @@ class ResidentActivity : AppCompatActivity() {
         showPanel(title, getString(message), retry = true)
     }
 
-    private fun showPanel(title: Int, message: String, retry: Boolean) {
+    private fun showPanel(title: Int, message: String, retry: Boolean, onRetry: (() -> Unit)? = null) {
         progress.visibility = View.GONE
         panel.findViewById<TextView>(R.id.panelTitle).setText(title)
         panel.findViewById<TextView>(R.id.panelMessage).text = message
         panel.findViewById<MaterialButton>(R.id.panelRetry).apply {
             visibility = if (retry) View.VISIBLE else View.GONE
-            setOnClickListener { retry() }
+            setOnClickListener { if (onRetry != null) onRetry() else retry() }
         }
         panel.visibility = View.VISIBLE
         panel.bringToFront()
@@ -581,6 +605,15 @@ class ResidentActivity : AppCompatActivity() {
 
     private fun toast(res: Int) = Toast.makeText(this, res, Toast.LENGTH_LONG).show()
 
+    /** Ends this process and starts the screen in a new one (RestartActivity), whose start completes the move first (MoveWipe). */
+    private fun restartApp() {
+        startActivity(
+            Intent(this, RestartActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(RestartActivity.EXTRA_PID, android.os.Process.myPid()),
+        )
+    }
+
     override fun onDestroy() {
         dialog?.let {
             dialog = null // a dismissal by the screen going away is not an answer
@@ -598,6 +631,10 @@ class ResidentActivity : AppCompatActivity() {
 
         /** How long a wipe step may take before it counts as failed (and the move goes on, reported). */
         const val WIPE_WAIT_MS = 5_000L
+
+        /** True once anything of a WebView ran in this process: the WebView's folders are never deleted under it (MoveWipe). */
+        @Volatile
+        var webViewStarted = false
 
         fun blocked() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
     }

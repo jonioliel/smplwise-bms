@@ -17,7 +17,9 @@
     <string name="switch_site_title">לעבור לאתר אחר?</string>
     <string name="switch_site_message">הקישור שייך לאתר %1$s. המעבר מוחק מהטלפון את כל הנתונים של האתר הנוכחי, ואחריו מתחברים שוב עם מספר הטלפון וקוד בוואטסאפ. עברו רק אם הקישור הגיע מהנהלת הבניין שלכם.</string>
     <string name="switch_site">מעבר</string>
-    <string name="switch_site_failed">המעבר לא בוצע: לא הצלחנו למחוק מהטלפון את פרטי החיבור לאתר הנוכחי. נסו שוב.</string>
+    <string name="switch_site_failed">המעבר לא בוצע: לא הצלחנו להכין את הטלפון למעבר מהאתר הנוכחי. נסו שוב.</string>
+    <string name="move_failed_title">המעבר לא הושלם</string>
+    <string name="move_failed">לא הצלחנו למחוק מהטלפון את הנתונים של האתר הקודם, ולכן האתר החדש לא נפתח. לחצו על "נסה שוב". אם זה חוזר, סגרו את האפליקציה ופתחו אותה שוב.</string>
     <string name="switch_site_incomplete">עברתם לאתר החדש, אבל חלק מהנתונים של האתר הקודם לא נמחקו מהטלפון.</string>
     <string name="webview_outdated">רכיב התצוגה של הטלפון (Android System WebView) ישן מדי לאפליקציה. עדכנו אותו מחנות Google Play ונסו שוב.</string>
     <string name="no_app_for_link">אין בטלפון אפליקציה שיכולה לפתוח את הקישור.</string>

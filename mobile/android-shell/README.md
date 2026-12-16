@@ -386,9 +386,12 @@ docs/security/TENANTS_RESIDENT_GATE.md section 9). Change note: `docs/changes/TE
   kept. Any web page or app can send such a link, so every hand-off that would bind the app, move it to another site or
   change the kept building link first asks on a native dialog naming the full host; nothing of a new site loads before the
   yes (`HandOff`). Moving to another site closes the old page, removes the credential and the device key, and wipes the
-  web storage `WebStorage.deleteAllData()` removes, the cookies, the HTTP cache and the app's temporary files before the new
-  site opens (`SiteSwitch`). **Seen on the emulator (WebView 101): Cache Storage and service-worker registrations survive
-  `deleteAllData()`** - open, see `docs/changes/TENANTS-ANDROID-2690.md` "Emulator run 2". The WebView shows
+  web storage `WebStorage.deleteAllData()` removes, the cookies, the HTTP cache and the app's temporary files (`SiteSwitch`).
+  Because `deleteAllData()` leaves Cache Storage and service-worker registrations (seen on WebView 101), the move then stores
+  the new site as pending with a "wipe needed" mark and restarts the app (`RestartActivity`, its own short-lived process); the
+  next start deletes the WebView's whole data folder (`app_webview`, the WebView cache folders) before any WebView exists, and
+  only after that succeeded binds and opens the new site (`MoveWipe`, `WebViewData`). A failed deletion opens nothing and says
+  so; an interrupted start keeps the mark, so the deletion runs again at the next start. Seen on the emulator (run 3). The WebView shows
   only the gate's path on that origin; every request that passes the WebView's request hook (documents, scripts, images,
   fetch, frames, service-worker requests) anywhere else gets an empty 403 (the redirect hop of an image request from an
   in-scope address does not pass the hook - seen on WebView 101; the gate's `img-src 'self'` stops it); another https page, mailto: and tel: go to the
