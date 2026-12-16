@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| Branch | `pilot/TENANTS-RESIDENTS-2690`, rebased on `pilot/TENANTS-CORE-2690` at `a2852a0d9` (the core's category shell); the core's review fixes merged at `7b4c301a3`, the core's path refusal at `c9e71a42d` (merge `414d5ae18`) and its settings texts at `ea672d19b` (merge `896d7c6b4`) |
+| Branch | `pilot/TENANTS-RESIDENTS-2690`, rebased on `pilot/TENANTS-CORE-2690` at `a2852a0d9` (the core's category shell); the core's review fixes merged at `7b4c301a3`, the core's path refusal at `c9e71a42d` (merge `414d5ae18`), its settings texts at `ea672d19b` (merge `896d7c6b4`) and its labelled module check at `87b301a5b` (merge `73ca0a8b0`) |
 | Design | `docs/changes/CR-TENANTS-2690.md` section 8.1 (the residents tab), 6 (settings), 12 (the building picture); look: the approved mockup, branch `mockup/TENANTS-2690` |
-| Status | **Review fixes in (15.12, see "Review fixes"); the row's tests green on the PC; the test-server browser lane queued.** No migration. |
-| Next step | 1. read the test-server lane (see "Tests"); 2. the gate row plugs the paired phones in (`setDeviceSource`, or its routes as outlined below); 3. the row joins its train after the core |
+| Status | **Review fixes in (15.12, see "Review fixes"); the backend and the build checks green; ten browser tests red, all from the row's first commit (see "The residents browser spec").** No migration. |
+| Next step | 1. fix the three panel overflows in "The residents browser spec" and run the spec on three projects; 2. the gate row plugs the paired phones in (`setDeviceSource`, or its routes as outlined below); 3. the row joins its train after the core |
 
 ## What changed
 
@@ -106,7 +106,15 @@ Review fixes (15.12), PC, one test file per run:
 | the review's probes, adapted to the POST search (a private file, not committed) | 8 of 9 ran to the end: module off - every bad body 404; shown-mode create 201 in 0.2 s, no reveal row; the administrator: masked number, "show" 200, `committee` false; number searches by a committee member: whole 1, wrong 0, 4 digits 0, three log rows (the 9-digit search is a whole landline number); former rows for the committee: none; the note never reaches the committee; 10 parallel creates with X = 2: two stored; REPLACE of an activity row changes nothing. The ninth stops in the probe's own helper (a committee member may not read the settings, so there is no revision to send) |
 | the neighbours the fixes touch, one file per run at `6fd44c96f`: `test_local_auth_inventory`, `test_mfa_stepup_gates_2490`, `test_wire_drift_2550`, `test_singletons_registered`, `test_wire_route_coverage_2460`, `test_routers_table_2440`, `test_audited_refusals_sa2_04` | **72 passed**, 0 failed (4 + 21 + 15 + 4 + 5 + 10 + 13) |
 | PC (heavy queue) at `414d5ae18`: tsc app, tsc tests, eslint over the touched files, the unit specs `unit-tenants-residents-2690` + `unit-tenants-core-2690` | tsc 0 errors each; eslint exit 0; **21 passed** (25.2 s) |
-| the browser specs (residents, the core's shell) on three projects, build, gates | test server (`~/work/resfix2690_job.sh`); see below |
+| test server lane `~/work/resfix2690_job.sh` at `414d5ae18`: the row's file, the core's file and 13 neighbours (wire, inventory, i18n, step-up, routers table, singletons, audited refusals); wire check; build; tsc; eslint; unused exports; budget; lazy tags | **310 passed**, 0 failed (210 s); every check exit 0 |
+| the same lane: spec lint, design ratchet, the i18n unit specs | **red**, all three from the row's first commit, not from the fixes: a geometry read without an animation wait (spec line 381), px-literal +2 (the two breakpoints), one hard-coded language name (`'עברית'` in the editor). Fixed in `222da0feb` (an animation wait; the breakpoints in em, the same widths; the language names in a marked constant): spec lint 0 findings, design ratchet at its baseline, the i18n report 0 hard-coded literals (PC) |
+| the same lane: the core's shell spec / the residents spec, three projects | shell **15 passed**; residents **17 failed, 16 passed** - see "The residents browser spec" below |
+| PC (heavy queue) at `222da0feb` + the module-off fix: tsc app / tests, eslint, build, budget, unused exports, the unit specs, the two browser specs | tsc 0 / 0, eslint 0, build 0, budget 0, unused 0; unit **21 passed**; browser **12 failed, 36 passed** (shell 15 of 15; residents 21 of 33) |
+| PC (heavy queue), the residents spec at the row's head BEFORE the review fixes (`445d099ab`, a temporary worktree) | **13 failed, 20 passed** - the same ten panel-overflow failures, and the module-off test on all three projects |
+| `tests/test_get_routes_read_conn.py -k tenants`, `tests/test_gate_always_run.py` after the core's labelled module check | **6 passed**; **19 passed** once `test_tenants_residents_2690.py` is on `tests/gate_always_run.json` (`d86312701`; its walk over the application's routes makes it a scanner) |
+| the whole file `tests/test_tenants_residents_2690.py` at `d86312701` | **1 failed**, 22 passed: the worst-case test looked for `"972"` anywhere in the list and a random hexadecimal id held those digits. It now looks for the numbers themselves in both forms (`8e84640a9`): `-k worst_case` **1 passed** |
+| the empty-building browser test, desktop + tablet, twice each, at the row's original head and at the fixes | **1 of 4** and **2 of 4** red: the screen 4-5 px taller than its room while the panels slide in (their entrance animation). The nothing-scrolls check now waits for the animations to end (`8e84640a9`); in the next full run the test passed on all three projects |
+| PC (heavy queue), the residents spec at `d86312701` + the animation wait | **10 failed, 23 passed** - only the ten panel-overflow failures, the same ten as at the row's original head (see "The residents browser spec") |
 
 Before the review (15.12):
 
@@ -123,10 +131,20 @@ Before the review (15.12):
 | eslint over `src/tenants` | PC | 0 errors |
 | browser specs `evidence-tenants-residents-2690` (11 tests) and the core's `evidence-tenants-shell-2690`, three projects; red run on the core's head | test server | **NOT_RUN at the time of writing**: the job (`~/work/res2690_job.sh`, result file `~/work/TENANTS-RESIDENTS-2690-result.txt`) waits in the server's queue behind other rows' jobs |
 
-NOT_RUN (review fixes): until the test-server lane `nohup ~/work/slotc.sh bash ~/work/resfix2690_job.sh <head>` is read (result file
-`~/work/resfix2690-result.txt`, last line `DONE TENANTS-RESIDENTS-2690`): tsc, eslint, the unit specs, the browser specs on three
-projects, the backend neighbours (wire, inventory, i18n, step-up, routers table, singletons, audited refusals). The older row above
-(`~/work/res2690_job.sh`) never ran and is replaced by this lane.
+The test-server lane above replaced the older row (`~/work/res2690_job.sh`, never ran). Not re-run on the test server after
+`222da0feb`: the PC runs above cover the same checks at the head.
+
+### The residents browser spec - ten red tests, all from the row's first commit
+
+The same ten tests are red at the row's original head (`445d099ab`) and at the fixes, so the fixes did not cause them; they block
+the row's train until fixed. Each is the check "no panel overflows" (a panel's content larger than the panel, clipped by its
+`overflow: hidden`). Found by walking every element of the red panels (a temporary diagnostic copy of the spec, not committed):
+
+| Where | What is clipped | Likely fix (not made: the row's layout, outside the review) |
+|---|---|---|
+| the building panel, tablet and phone (4 tests) | the building picker's chip in the panel heading: its chevron sits 17 px past the panel's edge. The building name (`.t`, `flex: none`) keeps its full width and squeezes the chip below its own content; the panel is then scrolled sideways by the browser (focus), which also moves the heading's other side 5 px out | let the building name give way (`flex: 0 1 auto; min-inline-size: 0` with an ellipsis) and keep the chip at its content width (`flex: none`) |
+| the unit panel, the worst case and the long lists set to scroll (5 tests) | the residents' pills row (`.people`, `flex: none`) is as wide as all its pills on one line (691 px paged, 1768 px with every row drawn, in a 436 px panel), with the pager beside it pushed out | `.people { flex: 1 1 0 }` so the row wraps inside the panel (the scroll mode already caps it at two rows); with four long names on a page the row may then take two lines, so the card below must keep fitting |
+| the tree panel, desktop worst case (1 test) | the tree draws one row more than its room: 31 px past the panel's bottom, the pager under it | a page size from the tree's measured height instead of the fixed 12 rows, or fewer rows per page |
 
 NOT_RUN: the full backend and frontend suites (the release gate's job); pixel baselines (no pixel spec covers the new screen; none
 refreshed); a lab check (no device is touched); the English interface by eye (texts written, checked only by the i18n unit specs).
