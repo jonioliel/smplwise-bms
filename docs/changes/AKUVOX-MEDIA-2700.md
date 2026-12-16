@@ -11,7 +11,7 @@
      first, the maker's default only when it is missing (commit `6bb7314a9`);
   3. the review round of 16.12 (section 3a): the camera-source policy and the foreign-stream rule on the host path, the published
      still route no longer used, removal of station streams nothing wants, the reader and catalogue rules, per-station delays and a
-     read budget of its own, wider secret checks.
+     read budget of its own, wider secret checks (commit `66322abcc`).
 - Results: section 6 (real runs only).
 - Next: the lead reviews the open questions (section 7); the branch boards the next train. On the site: WisKey rc.23 sends no host, so
   the Home Assistant path is what shows the Akuvox camera there - bridge 0.3.1 or later, and an administrator opens the entry center
