@@ -72,6 +72,10 @@ const he = {
   cannedBody: 'נוסח התשובה',
   cannedAdd: 'הוספה',
   cannedDelete: 'מחיקה',
+  // TENANTS-ANSWERS-B-2690 Q45: editing a canned reply
+  cannedEdit: 'עריכה',
+  cannedSave: 'שמירת השינוי',
+  cannedEditCancel: 'ביטול העריכה',
   cannedEmpty: 'אין עדיין תשובות מוכנות',
   close: 'סגירה',
   page: 'עמוד {page} מתוך {pages}',

@@ -35,9 +35,10 @@ belong to a floor, each floor with its own count.
   anything. Formula-like cells (`=`, `+`, `-`, `@`) are stored as literal text; an Excel formula cell is its formula text, never its
   cached result. Numbers are masked in every answer.
 * **Who** - editing needs `tenants.structure` on the building: the management company and the system administrator (owner decision:
-  not the committee). With the building setting `structure.editors = management_and_chair`, the committee chairperson (a committee
-  holder who also holds `tenants.payments.manage` on the building) may edit too; the tab is offered to that holder, and without the
-  setting the screen is read-only with a note. Moving cards (a removal with a move, a merge) also needs `tenants.manage`; an import
+  not the committee). ~~With the building setting `structure.editors = management_and_chair`, the committee chairperson (a committee
+  holder who also holds `tenants.payments.manage` on the building) may edit too~~ - superseded by owner answer Q23 of 16.12
+  (TENANTS-ANSWERS-B-2690): the setting is gone and the chairperson never edits; the tab is still offered to that holder, read-only
+  with a note. Moving cards (a removal with a move, a merge) also needs `tenants.manage`; an import
   needs `tenants.structure` when it creates floors or units and `tenants.manage` when it creates or updates cards. The import preview
   follows the caller's card right: without `tenants.manage` a row with a name or a phone number is refused (`cards_not_allowed`)
   before anything is looked up; with it but without seeing numbers, a row with a number is refused (`phones_not_allowed`). A

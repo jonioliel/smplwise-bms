@@ -5,6 +5,8 @@
  * whom to pay and the payment link as text to copy. "I paid" (POST charges/{id}/report, an optional means word) moves the apartment's
  * row to "reported" - or to "paid" where the building lets a report be enough; the gate answers with the row and never tells which
  * resident of the apartment reported. There is no card, bank or standing-order field: the payment itself happens outside the system.
+ * TENANTS-ANSWERS-B-2690 Q14 (owner 16.12): "I paid" takes a short optional note (plain text, at most NOTE_MAX characters) - only the
+ * treasurer and the management see it, never another resident; the server cleans it and refuses a card-like number.
  * Offline: the last answer is shown from the section's saved copy; "I paid" waits for a connection.
  * The tab exists only where the installation carries the gate's payments router (`feature: 'payments'`); a building whose payments
  * tab is off answers 404 and the section says so.
@@ -37,6 +39,8 @@ interface ChargesAnswer { charges: ResidentCharge[]; can_report: boolean }
 
 const MEANS: readonly Means[] = ['transfer', 'app', 'cash', 'cheque', 'other'];
 const SAVED_KEY = 'charges';
+/** Q14: the longest "I paid" note (the server's gate_payments.NOTE_MAX) */
+export const NOTE_MAX = 140;
 const WALLET = 'M3 7.5A1.5 1.5 0 0 1 4.5 6h13A1.5 1.5 0 0 1 19 7.5V9h1.5v6H19v1.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 3 16.5zM15 12h.01M3 9h16';
 
 /** The words of this section, Hebrew and English side by side (the page's own table belongs to its row). */
@@ -68,6 +72,9 @@ export const PAY_WORDS = {
   copied: { he: 'הקישור הועתק', en: 'Link copied' },
   iPaid: { he: 'שילמתי', en: 'I paid' },
   howPaid: { he: 'איך שילמתם? (רשות)', en: 'How did you pay? (optional)' },
+  note: { he: 'הערה לגזבר (רשות)', en: 'A note for the treasurer (optional)' },
+  noteHint: { he: 'רק הגזבר והניהול רואים אותה. בלי מספרי כרטיס או חשבון.', en: 'Only the treasurer and the management see it. No card or account numbers.' },
+  noteRefused: { he: 'ההערה לא נשלחה: היא ארוכה מדי או נראית כמו מספר כרטיס או חשבון.', en: 'The note was not sent: it is too long or looks like a card or account number.' },
   confirm: { he: 'לשלוח "שילמתי"', en: 'Send "I paid"' },
   cancel: { he: 'ביטול', en: 'Cancel' },
   sentReported: { he: 'הדיווח נשלח. הוועד יאשר את התשלום.', en: 'Sent. The committee will confirm the payment.' },
@@ -91,6 +98,7 @@ let loading = false;
 let loadedOnce = false;
 let asking: string | null = null;
 let means: Means | null = null;
+let note = '';
 let busy = false;
 let message: { key: PayKey; ok: boolean } | null = null;
 let copied: string | null = null;
@@ -156,10 +164,17 @@ function report(ctx: SectionCtx, c: ResidentCharge): void {
   busy = true;
   message = null;
   ctx.rerender();
-  void ctx.api.send<{ charge: ResidentCharge }>('POST', `charges/${c.id}/report`, means ? { means } : {}).then((r) => {
+  const text = note.trim();
+  void ctx.api.send<{ charge: ResidentCharge }>('POST', `charges/${c.id}/report`, { ...(means ? { means } : {}), ...(text ? { note: text } : {}) }).then((r) => {
     busy = false;
+    if (!r.ok && r.failure.status === 422) {  // the note was refused: the box stays open with the text, to fix it
+      message = { key: 'noteRefused', ok: false };
+      ctx.rerender();
+      return;
+    }
     asking = null;
     means = null;
+    note = '';
     if (r.ok) message = { key: r.value.charge?.state === 'paid' ? 'sentPaid' : 'sentReported', ok: true };
     else message = { key: r.failure.code === 'report_off' ? 'reportOff' : r.failure.status === 404 ? 'moved' : r.failure.offline ? 'needsConnection' : 'failed', ok: false };
     loading = false;
@@ -195,7 +210,7 @@ function reportBox(ctx: SectionCtx, c: ResidentCharge, allowed: boolean): HTMLEl
   if (!ctx.online) return h('p', { class: 'hint' }, say(ctx, 'needsConnection'));
   if (asking !== c.id) {
     return h('div', { class: 'actions' }, h('button', {
-      class: 'btn', attrs: { type: 'button', 'data-action': 'i-paid' }, on: { click: () => { asking = c.id; means = null; message = null; ctx.rerender(); } },
+      class: 'btn', attrs: { type: 'button', 'data-action': 'i-paid' }, on: { click: () => { asking = c.id; means = null; note = ''; message = null; ctx.rerender(); } },
     }, icon(ICONS.check), say(ctx, 'iPaid')));
   }
   return h('div', { class: 'stack', attrs: { 'data-report': c.id } },
@@ -206,9 +221,19 @@ function reportBox(ctx: SectionCtx, c: ResidentCharge, allowed: boolean): HTMLEl
         class: 'seg-btn', attrs: { type: 'button', 'aria-pressed': means === m ? 'true' : 'false', 'data-means': m },
         on: { click: () => { means = means === m ? null : m; ctx.rerender(); } },
       }, say(ctx, m)))))),
+    noteField(ctx),
     h('div', { class: 'two-step' },
       h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'i-paid-confirm', disabled: busy }, on: { click: () => report(ctx, c) } }, say(ctx, 'confirm')),
-      h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'i-paid-cancel' }, on: { click: () => { asking = null; means = null; ctx.rerender(); } } }, say(ctx, 'cancel'))));
+      h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'i-paid-cancel' }, on: { click: () => { asking = null; means = null; note = ''; ctx.rerender(); } } }, say(ctx, 'cancel'))));
+}
+
+/** Q14: the optional note of "I paid" (one line; the counter is the browser's maxlength, the server checks again). */
+function noteField(ctx: SectionCtx): HTMLElement {
+  const input = h('input', { class: 'field', attrs: { type: 'text', maxlength: NOTE_MAX, autocomplete: 'off', 'data-field': 'note', 'aria-describedby': 'pay-note-hint' },
+    on: { input: (e) => { note = (e.target as HTMLInputElement).value; } } });
+  input.value = note;
+  return h('label', { class: 'stack' }, h('span', { class: 'label' }, say(ctx, 'note')), input,
+    h('span', { class: 'hint', attrs: { id: 'pay-note-hint' } }, say(ctx, 'noteHint')));
 }
 
 function chargeCard(ctx: SectionCtx, c: ResidentCharge, allowed: boolean): HTMLElement {

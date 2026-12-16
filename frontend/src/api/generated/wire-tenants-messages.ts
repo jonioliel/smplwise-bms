@@ -63,6 +63,7 @@ export interface TenantMessageCompose {
   limits: TenantMessageComposeLimits;
   floors?: TenantMessageComposeFloor[] | null;
   boards?: TenantMessageBoard[] | null;
+  site_boards?: TenantMessageBoard[] | null;
   notices_on?: boolean | null;
   whatsapp?: TenantMessageComposeWhatsapp | null;
   may_urgent?: boolean | null;
@@ -163,7 +164,13 @@ export interface TenantMessagePerson {
   unit: string;
 }
 
+/**
+ * The pre-send screen. `not_reached`: counts per reason; with `names` (TENANTS-ANSWERS-B-2690 Q47: the setting
+ * `messages.preview_names` on and a sender who may see the residents) each group also lists its people - names and units, never a
+ * number.
+ */
 export interface TenantMessagePreview {
+  names?: boolean;
   building_id: string;
   people: number;
   units: number;
@@ -171,7 +178,7 @@ export interface TenantMessagePreview {
   by_whatsapp: number;
   on_board: number;
   boards: TenantMessageBoard[];
-  not_reached: TenantMessageNotReachedCount[];
+  not_reached: (TenantMessageNotReachedCount | TenantMessageNotReached)[];
   whatsapp: TenantMessageEstimate;
   confirm_needed: boolean;
   token: string;

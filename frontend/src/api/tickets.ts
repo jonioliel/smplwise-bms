@@ -179,7 +179,12 @@ export interface TicketDetail extends Omit<TicketItem, 'excerpt'> {
   /** TKRFQ4 (RFQ contract 18.4): the request for quotation this item was opened from (a work order) - full view only; `id` null when the
    * viewer may not open the request; `siblings` = the other items the same request opened (a split, one per vendor) the viewer may see */
   rfq_origin?: RfqOrigin | null;
+  /** TENANTS-ANSWERS-B-2690 Q29: the resident of a request opened from a Tenant Relations inquiry (null for any other request, and while
+   * that module is off; absent from older servers); `phone_masked` only for a viewer who may see the building's numbers */
+  resident?: TicketResident | null;
 }
+
+export interface TicketResident { inquiry_id: string; name: string; unit: string; building: string; removed: boolean; phone_masked: string | null }
 
 interface RfqOrigin { id: string | null; number: number; ref: string; work_from: string | null; work_to: string | null; siblings: { id: string; number: number }[];
   /** RFQ-VENDOR-UPLOAD (contract 19.10): the awarded vendor's files the work order references - [] without tickets.costs.view */

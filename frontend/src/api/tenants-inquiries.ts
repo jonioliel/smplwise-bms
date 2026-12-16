@@ -4,7 +4,7 @@
  * `tenants.inbox.committee` for the committee); "open a service ticket" goes through the tickets module on the server. A photo is read
  * as a blob through the client (the same credentials as every call), never by a bare image address.
  */
-import { apiBlob, del, get, post } from './client';
+import { apiBlob, del, get, patch, post } from './client';
 import type {
   TenantInquiryDetail, TenantInquiryPage, TenantInquiryPhotoStorage, TenantInquiryPhotosPurged, TenantInquiryReplies, TenantInquiryReplyAnswer, TenantInquiryReplyDeleted,
 } from './generated/wire-tenants-inquiries';
@@ -62,6 +62,9 @@ export const purgeInquiryPhotos = (closedDays: number) => post<TenantInquiryPhot
 export const cannedReplies = () => get<TenantInquiryReplies>('tenants/inquiry-replies');
 export const createCannedReply = (body: { title: string; body: string; lang?: 'he' | 'en'; sort_order?: number }) =>
   post<TenantInquiryReplyAnswer>('tenants/inquiry-replies', body);
+/** TENANTS-ANSWERS-B-2690 Q45: edit a canned reply - its revision is sent back (a stale one answers 409) and grows by one. */
+export const updateCannedReply = (replyId: string, revision: number, body: { title?: string; body?: string }) =>
+  patch<TenantInquiryReplyAnswer>(`tenants/inquiry-replies/${id(replyId)}`, { revision, ...body });
 export const deleteCannedReply = (replyId: string, revision: number) =>
   del(`tenants/inquiry-replies/${id(replyId)}?revision=${revision}`) as unknown as Promise<TenantInquiryReplyDeleted>;
 

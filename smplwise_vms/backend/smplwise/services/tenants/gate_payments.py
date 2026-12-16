@@ -37,6 +37,7 @@ import datetime as dt
 import json
 import re
 import time
+import unicodedata
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -48,9 +49,10 @@ from ...db import get_setting, new_id, now_iso
 from . import activity
 from . import settings_doc as sd
 from .gate_app import GateAnswer, resident, write_once
-from .model import UNIT_KINDS, FieldInvalid
+from .model import UNIT_KINDS, FieldInvalid, clean_text
 
 MEANS: tuple[str, ...] = ("cash", "cheque", "transfer", "app", "other")
+NOTE_MAX = 140  # TENANTS-ANSWERS-B-2690 Q14: the resident's note of "I paid" (migration 0251 holds the same cap; 0250 on the row branch)
 CURRENCIES: tuple[str, ...] = ("ILS", "USD", "EUR")
 RECURRENCES: tuple[str, ...] = ("once", "monthly")
 STORED_STATES: tuple[str, ...] = ("unpaid", "reported", "paid", "exempt")
@@ -65,6 +67,136 @@ AUDIENCE_MAX = 500
 ZONE_KEY = "time.zone"
 DEFAULT_ZONE = "Asia/Jerusalem"
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+
+
+# ---------------------------------------------------------------- the card / account rule
+# Moved here from services/tenants/payments.py (TENANTS-ANSWERS-B-2690): the resident's "I paid" note is checked on the gate by
+# the same rule as the demand's fields, and a gate module may not import the operator's file; payments.py re-exports these.
+
+# the length of an IBAN per country (the IBAN registry); a candidate is checked with mod-97 at exactly that length
+IBAN_LENGTHS: dict[str, int] = {
+    "AD": 24, "AE": 23, "AL": 28, "AT": 20, "AZ": 28, "BA": 20, "BE": 16, "BG": 22, "BH": 22, "BR": 29, "BY": 28, "CH": 21, "CR": 22,
+    "CY": 28, "CZ": 24, "DE": 22, "DK": 18, "DO": 28, "EE": 20, "EG": 29, "ES": 24, "FI": 18, "FO": 18, "FR": 27, "GB": 22, "GE": 22,
+    "GI": 23, "GL": 18, "GR": 27, "GT": 28, "HR": 21, "HU": 28, "IE": 22, "IL": 23, "IQ": 23, "IS": 26, "IT": 27, "JO": 30, "KW": 30,
+    "KZ": 20, "LB": 28, "LC": 32, "LI": 21, "LT": 20, "LU": 20, "LV": 21, "MC": 27, "MD": 24, "ME": 22, "MK": 19, "MR": 27, "MT": 31,
+    "MU": 30, "NL": 18, "NO": 15, "PK": 24, "PL": 28, "PS": 29, "PT": 25, "QA": 29, "RO": 24, "RS": 22, "SA": 24, "SC": 31, "SE": 24,
+    "SI": 19, "SK": 24, "SM": 27, "ST": 25, "SV": 28, "TL": 23, "TN": 24, "TR": 26, "UA": 29, "VA": 22, "VG": 24, "XK": 20,
+}
+# how far digits are joined before the card check, per field: `all` every digit of the text; `words` across everything but a word of
+# two letters or more; `separators` across everything but a letter. `iban`: whether an IBAN is refused (else it is allowed and taken
+# out before the card check).
+FIELD_RULES: dict[str, tuple[str, bool]] = {"title": ("all", True), "reference": ("all", True), "payee": ("words", False),
+                                            "pay_link": ("separators", False),
+                                            "report_note": ("all", True)}  # TENANTS-ANSWERS-B-2690 Q14: the resident's "I paid" note
+_ASCII_DIGITS = frozenset("0123456789")
+_ASCII_ALNUM = frozenset("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+
+
+def _luhn(digits: str) -> bool:
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if i % 2:
+            d = d * 2 - 9 if d > 4 else d * 2
+        total += d
+    return total % 10 == 0
+
+
+def _folded(value: str) -> list[tuple[str, int]]:
+    """The text as (character, index in the original) after NFKC, with every decimal digit of any script written as an ASCII digit."""
+    out: list[tuple[str, int]] = []
+    for i, ch in enumerate(value):
+        for c in unicodedata.normalize("NFKC", ch):
+            d = unicodedata.decimal(c, None)
+            out.append((str(d) if d is not None else c, i))
+    return out
+
+
+def _card_prefix(window: str) -> bool:
+    """A card's first digits: 3, 4, 5, 6, or 2221-2720 (fewer false alarms on bank and app reference numbers)."""
+    return window[0] in "3456" or (window[0] == "2" and 2221 <= int(window[:4]) <= 2720)
+
+
+def _digit_runs(value: str, join: str) -> list[str]:
+    chars = [c for c, _ in _folded(value)]
+    if join == "all":
+        return ["".join(c for c in chars if c in _ASCII_DIGITS)]
+    runs: list[str] = []
+    cur: list[str] = []
+    letters = 0
+    for c in chars:
+        if c in _ASCII_DIGITS:
+            cur.append(c)
+            letters = 0
+            continue
+        kind = unicodedata.category(c)[0]
+        if kind == "M":
+            continue  # a mark belongs to the letter before it
+        if kind == "L":
+            letters += 1
+            if join == "separators" or letters >= 2:
+                if cur:
+                    runs.append("".join(cur))
+                cur = []
+            continue
+        letters = 0  # a space, a dash, a dot, a slash, an underscore, any other sign: the digits around it are joined
+    if cur:
+        runs.append("".join(cur))
+    return runs
+
+
+def looks_like_card(value: str, join: str = "all") -> bool:
+    """Every window of 13-19 joined digits with a card's first digits and a valid checksum (a neighbouring number cannot hide one)."""
+    for run in _digit_runs(value, join):
+        for size in range(13, min(19, len(run)) + 1):
+            for at in range(len(run) - size + 1):
+                window = run[at:at + size]
+                if _card_prefix(window) and _luhn(window):
+                    return True
+    return False
+
+
+def _iban_ok(candidate: str) -> bool:
+    moved = candidate[4:] + candidate[:4]
+    return int("".join(str(int(c, 36)) for c in moved)) % 97 == 1
+
+
+def iban_spans(value: str) -> list[tuple[int, int]]:
+    """The IBANs in a text, as (first, last) indexes of the original text: separators of any kind dropped, no word boundary needed,
+    the country's length and a valid mod-97."""
+    compact = [(c.upper(), i) for c, i in _folded(value) if c.upper() in _ASCII_ALNUM]
+    letters = "".join(c for c, _ in compact)
+    out: list[tuple[int, int]] = []
+    at = 0
+    while at <= len(letters) - 15:
+        size = IBAN_LENGTHS.get(letters[at:at + 2])
+        if size and letters[at + 2:at + 4].isdigit() and at + size <= len(letters) and _iban_ok(letters[at:at + size]):
+            out.append((compact[at][1], compact[at + size - 1][1]))
+            at += size
+            continue
+        at += 1
+    return out
+
+
+def looks_like_iban(value: str) -> bool:
+    return bool(iban_spans(value))
+
+
+def looks_like_card_or_account(value: str) -> bool:
+    """A card number (every digit joined) or an IBAN - the strictest rule (the title and the reference)."""
+    return looks_like_card(value, "all") or looks_like_iban(value)
+
+
+def refused_text(field: str, value: str) -> bool:
+    """Whether a free text of this field is refused as card-like (FIELD_RULES; the client's src/tenants/payments-logic.ts `refusedText`
+    keeps the same rule, both checked against contracts/fixtures/tenants_payments_card_vectors.json)."""
+    join, iban = FIELD_RULES[field]
+    spans = iban_spans(value)
+    if spans and iban:
+        return True
+    for first, last in reversed(spans):  # the committee's own account: taken out before the card check
+        value = f"{value[:first]} IBAN {value[last + 1:]}"
+    return looks_like_card(value, join)
 
 
 # ---------------------------------------------------------------- the calendar
@@ -340,8 +472,27 @@ def report_effect(mode: str, stored: str) -> str | None:
     return "paid" if mode == "report_enough" else "reported"
 
 
-def record_report(conn: Any, row: dict[str, Any], card: dict[str, Any], actor: activity.Actor, means: str | None, mode: str) -> dict[str, Any]:
-    """"I paid" for one row by one of the session's cards (write connection). Returns the row as it is now."""
+def clean_note(value: Any) -> str:
+    """TENANTS-ANSWERS-B-2690 Q14: the resident's short note of "I paid" - plain text (controls and direction marks removed, one line),
+    at most NOTE_MAX characters, refused when it looks like a card or an account number (the payments' own rule, `refused_text`).
+    GateAnswer 422 otherwise."""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise GateAnswer(422, "invalid", fields=["note"])
+    try:
+        out = clean_text(value, "note", max_len=NOTE_MAX)
+    except FieldInvalid as exc:
+        raise GateAnswer(422, "invalid", fields=["note"]) from exc
+    if out and refused_text("report_note", out):
+        raise GateAnswer(422, "invalid", fields=["note"])
+    return out
+
+
+def record_report(conn: Any, row: dict[str, Any], card: dict[str, Any], actor: activity.Actor, means: str | None, mode: str,
+                  note: str = "") -> dict[str, Any]:
+    """"I paid" for one row by one of the session's cards (write connection). Returns the row as it is now. The note (Q14) is stored on
+    the report row only - the activity and audit rows never carry it."""
     new = report_effect(mode, row["state"])
     if new is None:
         return row
@@ -351,8 +502,8 @@ def record_report(conn: Any, row: dict[str, Any], card: dict[str, Any], actor: a
                        "WHERE id = ? AND state = 'unpaid'", (new, "report" if paid else None, means if paid else None, stamp, stamp, row["id"]))
     if cur.rowcount != 1:
         return row
-    conn.execute("INSERT INTO tenant_payment_reports(id, charge_unit_id, card_id, means, reported_at) VALUES (?, ?, ?, ?, ?)",
-                 (new_id(), row["id"], card["id"], means, stamp))
+    conn.execute("INSERT INTO tenant_payment_reports(id, charge_unit_id, card_id, means, reported_at, note) VALUES (?, ?, ?, ?, ?, ?)",
+                 (new_id(), row["id"], card["id"], means, stamp, note))
     activity.record(conn, action="payment.reported", actor=actor, card_id=card["id"], unit_id=row["unit_id"], building_id=row["building_id"],
                     detail={"charge": row["charge_id"], "period": row["period"], "to": new, **({"means": means} if means else {})})
     # the installation's audit log too (security review M3): with "a report is enough" this press marks the row paid
@@ -411,10 +562,11 @@ def my_charges(request: Request) -> Response:
 def report_paid(request: Request, row_id: str) -> Response:
     """"I paid" for one of my apartment's rows (once per client request id)."""
     fam = request.app.state.family
-    obj = _body(request, {"client_request_id", "means"})
+    obj = _body(request, {"client_request_id", "means", "note"})
     means = obj.get("means")
     if means is not None and means not in MEANS:
         raise GateAnswer(422, "invalid", fields=["means"])
+    note = clean_note(obj.get("note"))
     with fam.db.connection(label="tenants.gate.payments.report") as conn:
         who = resident(request, conn)
         on = today(conn)
@@ -428,7 +580,7 @@ def report_paid(request: Request, row_id: str) -> Response:
             mode = paid_mark(conn, doc)
             if mode == "treasurer_only":
                 raise GateAnswer(409, "report_off")
-            now = record_report(conn, dict(row), units[row["unit_id"]], who.actor(), means, mode)
+            now = record_report(conn, dict(row), units[row["unit_id"]], who.actor(), means, mode, note)
             return 200, {"charge": resident_view(now, on, remind_cfg(conn, doc), mode)}
 
         return write_once(request, f"payments.report:{row_id}", obj, conn, who, do)

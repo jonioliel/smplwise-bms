@@ -136,8 +136,14 @@ SCHEMA: dict[str, Spec] = {
     "committee.payments": _choice("chair_treasurer", ("chair_treasurer", "committee", "nobody"), "mgmt", True),
     "committee.file": _choice("basic", ("basic", "with_payments", "full"), "mgmt", True),
     "committee.messages": _bool(True, "mgmt", True),
-    # who edits the structure (Q25)
-    "structure.editors": _choice("management", ("management", "management_and_chair"), "sys"),
+    # TENANTS-ANSWERS-B-2690 Q23 (owner 16.12, answer b): only the management and the system administrator edit the structure - the
+    # setting `structure.editors` that could add the committee chairperson is gone (a stored old value is an unknown key: it grants
+    # nothing). Q25 (answer b): merging two units where both hold a card with the same number merges the duplicate card (on by
+    # default); off = the merge is refused with the duplicate card named, as before.
+    "structure.merge_duplicates": _bool(True),
+    # TENANTS-ANSWERS-B-2690 Q47: the pre-send screen also names those who will not get the message, for a sender who may see the
+    # building's residents (off by default: counts and reasons only)
+    "messages.preview_names": _bool(False),
     # privacy
     "privacy.phones_masked": _choice("masked", ("masked", "shown")),
     "privacy.codes": _choice("hidden_reveal", ("hidden_reveal", "never"), "sys"),  # applies from phase 1B

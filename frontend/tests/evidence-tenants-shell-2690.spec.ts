@@ -45,11 +45,11 @@ const CARDS: TenantCardList = {
 const settings = (enabled: boolean, kind: Kind, revision = 3): TenantsSettings => ({
   revision,
   switches: { enabled, gate_enabled: false, gate_prefix: 'home', gate_browser: true },
-  values: { 'site.kind': kind, 'structure.editors': 'management', 'pairing.phones_per_unit': 4, 'pairing.devices_per_phone': 2, 'pairing.approval': false, 'committee.phones': true },
+  values: { 'site.kind': kind, 'structure.merge_duplicates': true, 'pairing.phones_per_unit': 4, 'pairing.devices_per_phone': 2, 'pairing.approval': false, 'committee.phones': true },
   buildings: {},
   schema: [
     { key: 'site.kind', default: 'residential', type: 'choice', who: 'sys', per_building: true, choices: ['residential', 'commercial', 'mixed'] },
-    { key: 'structure.editors', default: 'management', type: 'choice', who: 'sys', per_building: false, choices: ['management', 'management_and_chair'] },
+    { key: 'structure.merge_duplicates', default: true, type: 'bool', who: 'mgmt', per_building: false },
     { key: 'pairing.phones_per_unit', default: 4, type: 'int', who: 'mgmt', per_building: true, min: 1, max: 20, zero_ok: false },
     { key: 'pairing.devices_per_phone', default: 2, type: 'int', who: 'mgmt', per_building: true, min: 1, max: 10, zero_ok: false },
     { key: 'pairing.approval', default: false, type: 'bool', who: 'mgmt', per_building: false },

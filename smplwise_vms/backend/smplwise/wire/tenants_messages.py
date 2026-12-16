@@ -60,6 +60,10 @@ class TenantMessageEstimate(ExactModel):
 
 
 class TenantMessagePreview(ExactModel):
+    """The pre-send screen. `not_reached`: counts per reason; with `names` (TENANTS-ANSWERS-B-2690 Q47: the setting
+    `messages.preview_names` on and a sender who may see the residents) each group also lists its people - names and units, never a
+    number."""
+    names: bool = False
     building_id: str
     people: int
     units: int
@@ -67,7 +71,7 @@ class TenantMessagePreview(ExactModel):
     by_whatsapp: int
     on_board: int
     boards: list[TenantMessageBoard]
-    not_reached: list[TenantMessageNotReachedCount]
+    not_reached: list[TenantMessageNotReachedCount | TenantMessageNotReached]
     whatsapp: TenantMessageEstimate
     confirm_needed: bool
     token: str
@@ -237,6 +241,7 @@ class TenantMessageCompose(ExactModel):
     limits: TenantMessageComposeLimits
     floors: list[TenantMessageComposeFloor] | None = None
     boards: list[TenantMessageBoard] | None = None
+    site_boards: list[TenantMessageBoard] | None = None  # Q21: the boards of no building this caller may add (the management)
     notices_on: bool | None = None
     whatsapp: TenantMessageComposeWhatsapp | None = None
     may_urgent: bool | None = None

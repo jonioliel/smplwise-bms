@@ -19,6 +19,7 @@ import { tenantsWord } from '../i18n/tenants';
 import { uiLocale } from '../i18n/locale';
 import { tm, tmAny } from '../i18n/tenants-messages';
 import { tenantsKind } from './shell';
+import { namesOf, type NotReachedGroup } from './logic';
 
 /** Up to this many buildings the chooser is a segmented control; more go in a list field. */
 const SEGMENTED_MAX = 4;
@@ -59,7 +60,9 @@ function chosenUnits(floors: readonly TenantMessageComposeFloor[], floorSel: Rea
  * TENANTS-MSG-2690: messages to residents (CR-TENANTS-2690 sections 12-13; the approved mockup's three columns). The screen answers one
  * question before anything is sent: WHO gets this. Who: a ready rule, narrowed on the building picture (a press on a floor or a unit);
  * what: a template or free text, urgency, the channels; who gets it: the server's preview - people, in the app, by WhatsApp, on the
- * board, how many will NOT get it and why (counts only - no names in a preview), the WhatsApp count and its estimated time. The send
+ * board, how many will NOT get it and why (counts; names too only while the setting `messages.preview_names` is on and the sender may see
+ * the residents - TENANTS-ANSWERS-B-2690 Q47), the WhatsApp count and its estimated time. The management on a site of several
+ * buildings may add the boards of no building (the complex's entrance - Q21). The send
  * carries the preview's token (what is sent equals what was shown; the token is a one-time send key, so a repeated request answers the
  * first message) and asks a second press above the setting's size; a press while a send is under way does nothing. The sent messages
  * (a dialog, paged) show delivery, read receipts as the setting allows (hidden for a counts-only reader below three people), every
@@ -80,6 +83,8 @@ export class TenantsMessages extends LitElement {
   @state() private urgent = false;
   @state() private board = false;
   @state() private boardDays = 7;
+  /** Q21: also on the boards of no building (only when compose offers them) */
+  @state() private siteBoards = false;
   @state() private wa = true;
   @state() private step: Step = 'who';
   @state() private preview: TenantMessagePreview | null = null;
@@ -162,6 +167,8 @@ export class TenantsMessages extends LitElement {
     .legend i.dash { background: transparent; border: thin dashed var(--sw-text-3); }
     .miss { margin: 0; font-size: var(--sw-fs-sm); color: var(--sw-text-2); line-height: 1.5; }
     .miss b { color: var(--sw-text); font-weight: var(--sw-fw-semibold); }
+    .miss p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* Q47: one line per reason - the panel never scrolls */
+    .miss p span { color: var(--sw-text); }
     .msg { display: grid; gap: var(--sw-s-1); padding: var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; }
     .msg[data-urgent] { background: color-mix(in srgb, var(--sw-danger) 12%, var(--sw-surface)); }
     .msg b { color: var(--sw-heading); overflow-wrap: anywhere; }
@@ -221,6 +228,7 @@ export class TenantsMessages extends LitElement {
       this.unitSel = new Set();
       this.floorPage = 0;
       this.board = !!(c.boards && c.boards.length);
+      this.siteBoards = false;
       this.wa = c.whatsapp ? c.whatsapp.mode !== 'never' : true;
       if (!c.may_urgent) this.urgent = false;
       this.list = null;
@@ -238,6 +246,7 @@ export class TenantsMessages extends LitElement {
     return {
       building_id: c.building_id, audience: { rule: this.rule, floors: [...this.floorSel].sort(), units: [...this.unitSel].sort() },
       title: this.subject.trim() || tm('noSubject'), body: this.body, urgent: this.urgent, board: this.board, whatsapp: this.wa, board_days: this.boardDays,
+      ...(c.site_boards?.length ? { site_boards: this.board && this.siteBoards } : {}),
     };
   }
 
@@ -407,7 +416,8 @@ export class TenantsMessages extends LitElement {
     const c = this.compose!;
     const lim = c.limits;
     const boards = c.boards ?? [];
-    const boardUsable = !!c.notices_on && boards.length > 0;
+    const site = c.site_boards ?? [];
+    const boardUsable = !!c.notices_on && (boards.length > 0 || site.length > 0);
     const waMode = c.whatsapp?.mode ?? 'never';
     const waUsable = waMode !== 'never' && !!c.whatsapp?.mapped;
     const waHint = !c.whatsapp?.mapped ? tm('wa.unmapped') : tmAny(`wa.${waMode}`);
@@ -425,13 +435,17 @@ export class TenantsMessages extends LitElement {
           @change=${switchPress(this.urgent, () => { this.urgent = !this.urgent; this.changed(); })}></sw-toggle></div>
       <div class="well"><sw-icon name="phone" size="18"></sw-icon><div class="tx"><b>${tm('app')}</b><small>${tm('appHint')}</small></div><span class="tag">${tm('always')}</span></div>
       <div class="well" data-board-row><sw-icon name="pin" size="18"></sw-icon><div class="tx"><b>${tm('board')}</b>
-        <small>${!c.notices_on ? tm('boardOff') : !boards.length ? tm('boardNone') : tm('boardHint', { n: boards.length, days: this.boardDays })}</small></div>
+        <small>${!c.notices_on ? tm('boardOff') : !boards.length && !site.length ? tm('boardNone') : tm('boardHint', { n: boards.length, days: this.boardDays })}</small></div>
         <sw-toggle label=${tm('board')} labelHidden data-board .checked=${live(this.board && boardUsable)} ?disabled=${!boardUsable}
           @change=${switchPress(this.board, () => { this.board = !this.board; this.changed(); })}></sw-toggle></div>
       ${this.board && boardUsable ? html`<div class="row"><span class="muted">${tm('boardDays')}</span><span class="sp"></span>
         <sw-segmented size="sm" label=${tm('boardDays')} value=${String(this.boardDays)} data-board-days
           .options=${BOARD_DAYS.map((d) => ({ value: String(d), label: tm('days', { n: d }) }))}
           @change=${(e: CustomEvent<SegmentedChange>) => { this.boardDays = Number(e.detail.value); this.changed(); }}></sw-segmented></div>` : nothing}
+      ${this.board && boardUsable && site.length ? html`<div class="row" data-site-boards-row title=${site.map((b) => b.name).join(' · ')}>
+        <span class="muted">${tm('siteBoards', { n: site.length })}</span><span class="sp"></span>
+        <sw-toggle label=${tm('siteBoards', { n: site.length })} labelHidden data-site-boards .checked=${live(this.siteBoards)}
+          @change=${switchPress(this.siteBoards, () => { this.siteBoards = !this.siteBoards; this.changed(); })}></sw-toggle></div>` : nothing}
       <div class="well" data-wa-row><sw-icon name="share" size="18"></sw-icon><div class="tx"><b>${tm('whatsapp')}</b><small>${waHint}</small></div>
         <sw-toggle label=${tm('whatsapp')} labelHidden data-wa .checked=${live(this.wa && waUsable)} ?disabled=${!waUsable}
           @change=${switchPress(this.wa, () => { this.wa = !this.wa; this.changed(); })}></sw-toggle></div>
@@ -440,11 +454,15 @@ export class TenantsMessages extends LitElement {
 
   // ---------------------------------------------------------------- who gets it
 
-  /** Who will not get it: counts per reason (the preview names nobody). */
-  private missLine(groups: readonly { reason: string; n: number }[]) {
+  /** Who will not get it: counts per reason; with `names` (Q47: the setting on and a sender who sees residents) the first few names of
+   * each reason, the rest as "and N more" (the panel never scrolls). */
+  private missLine(groups: readonly NotReachedGroup[], names = false) {
     const total = groups.reduce((a, g) => a + g.n, 0);
     if (!total) return nothing;
-    return html`<p class="miss" data-not-reached=${total}><b>${tm('missTitle')}</b> ${whyLine(groups)}</p>`;
+    if (!names) return html`<p class="miss" data-not-reached=${total}><b>${tm('missTitle')}</b> ${whyLine(groups)}</p>`;
+    return html`<div class="miss" data-not-reached=${total} data-not-reached-names><b>${tm('missTitle')}</b>
+      ${namesOf(groups).map((g) => html`<p data-miss-reason=${g.reason}><span>${tmAny(`why.${g.reason}`)} ${g.n}:</span>
+        ${g.names.map((p) => tm('missPerson', p)).join(' · ')}${g.more ? ` ${tm('missMore', { n: g.more })}` : ''}</p>`)}</div>`;
   }
 
   private waLine(e: TenantMessageEstimate) {
@@ -476,7 +494,7 @@ export class TenantsMessages extends LitElement {
         ${this.waLine(p.whatsapp)}
         ${p.on_board ? html`<div class="well" data-on-board=${p.on_board}><sw-icon name="pin" size="16"></sw-icon><div class="tx"><b>${tm('onBoard', { n: p.on_board })}</b>
           <small>${p.boards.map((b) => b.name).join(' · ')}</small></div></div>` : nothing}
-        ${this.missLine(p.not_reached)}`;
+        ${this.missLine(p.not_reached, !!p.names)}`;
     }
     const ready = !!p && this.fresh() && !!this.subject.trim() && p.people > 0;
     return html`<section class="panel" data-step="preview" ?data-on=${this.step === 'preview'} data-tenants-preview aria-live="polite">
