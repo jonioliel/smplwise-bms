@@ -95,7 +95,7 @@ test.describe("Tenant Relations: residents' privacy requests (operator)", () => 
     await expect(s.locator('[data-privacy-list] sw-pager')).toBeVisible();
     await expect(s.locator('[data-request="r1"]')).toContainText('נועה לדוגמה');
     await expect(s.locator('[data-request="r3"]')).toContainText('נרשמה בהנהלה');
-    await expect(s.locator('[data-request="r3"] [data-second]')).toContainText('ממתינה למנהל אחר');
+    await expect(s.locator('[data-request="r3"] [data-second]')).toContainText('ממתינה לאישור של מנהל נוסף או של מנהל המערכת');
     await expect(s.locator('[data-request="r3"] [data-prepare]')).toHaveCount(0);
     if (wide()) {
       await expect(page.locator('sw-app sw-tabs[data-area-tabs]').first().locator('[role="tab"]')).toHaveText(['דיירים', 'פרטיות', 'לוח הודעות']);

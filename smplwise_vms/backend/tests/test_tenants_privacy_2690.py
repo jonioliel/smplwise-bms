@@ -780,6 +780,7 @@ def test_p1_a_request_recorded_in_the_management_is_carried_out_by_another_manag
     assert req["second_needed"] is True
     r = _fulfil(g, req)
     assert r.status_code == 409 and r.json()["code"] == "tenants_privacy_second_manager", r.text
+    assert "מנהל המערכת" in r.json()["user_message"], "the refusal says who can carry it out (re-review N2: a single manager)"
     mine = [x for x in _listed(g, noa) if x["id"] == req["id"]]
     assert mine and mine[0]["second_needed"] is False
     assert _fulfil(g, req, noa).status_code == 200
@@ -1151,3 +1152,58 @@ def test_i1_the_copy_has_no_file_section_and_no_place_kept_for_one():
     from smplwise.services.tenants import gate_privacy_data as pd
 
     assert "file" not in pd._PARTS and not hasattr(pd, "DERIVED_TABLES")
+
+
+# ---------------------------------------------------------------- review round 3 (the re-review of 16.12)
+
+def test_r3_a_re_erasure_that_fails_in_a_restore_is_reported_and_the_next_pass_finishes_it(g, monkeypatch):
+    """Re-review N1: erasing a resident again during a restore failed (a file, any error): the restore's answer says so (not only the
+    audit row), and the hourly pass runs the same reconciliation - whoever the log says was erased and still holds data is erased."""
+    from smplwise.services.tenants import privacy, retention
+
+    ids = _seed_person_data(g)
+    e = g.c.post(f"{API}/backups", json={"note": "before"}).json()
+    req = _asked_in_app(g, PHONE_A, "erase")
+    assert _fulfil(g, req, confirm="ERASE").status_code == 200
+
+    def broken(*_a, **_k):
+        raise OSError("a photo file is busy")
+
+    monkeypatch.setattr(privacy, "erase_card", broken)
+    r = g.c.post(f"{API}/backups/{e['name']}/restore", json={"mode": "replace", "confirm": "RESTORE"})
+    assert r.status_code == 200, r.text
+    again = r.json()["tenants"]
+    assert (again["erased"], again["purged"], again["failed"]) == (0, 0, 1), again
+    trace = rows(g, "SELECT details_json FROM audit_log WHERE action = 'tenants.restore.after'")
+    assert json.loads(trace[-1]["details_json"])["failed"] == 1
+    assert card_row(g, DANA)["name"] == DANA and card_row(g, DANA)["purged_at"] is None  # back, for now
+    monkeypatch.undo()
+    with g.db.connection() as conn:
+        out = retention.run(conn, g.settings.data_dir, dt.datetime.now(UTC))
+    c = card_row(g, DANA)
+    assert out["erased_again"] == 1 and out["failed"] == 0, out
+    assert c["purged_at"] and (c["name"], c["phone"], c["phone_key"]) == ("", "", "")
+    assert rows(g, "SELECT * FROM tenant_inquiries WHERE id = ?", ids[DANA]["inquiry"]) == []
+    with g.db.connection() as conn:
+        assert retention.run(conn, g.settings.data_dir, dt.datetime.now(UTC))["erased_again"] == 0  # nothing left to do
+    assert card_row(g, ELI)["name"] == ELI and card_row(g, ELI)["purged_at"] is None
+
+
+def test_r3_a_card_id_with_a_dash_is_purged_like_any_other(g):
+    """Re-review N3: a restored archive may carry ids of the path-safe charset ('-'); the savepoint's name never comes from the id, so
+    such a card is purged and the pass counts no failure."""
+    from smplwise.services.tenants import retention
+
+    odd = "ab-cd_0123456789"
+    src = g.cards[ELI]["id"]
+    left = iso(NOW - dt.timedelta(days=400))
+    with g.db.connection() as conn:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(tenant_cards)")]
+        rest = [c for c in cols if c != "id"]
+        pick = {"removed_at": "?", "phone": "''", "phone_key": "''"}
+        conn.execute(f"INSERT INTO tenant_cards(id, {', '.join(rest)}) SELECT ?, {', '.join(pick.get(c, c) for c in rest)} "
+                     f"FROM tenant_cards WHERE id = ?", (odd, left, src))
+        out = retention.run(conn, g.settings.data_dir, NOW)
+    c = rows(g, "SELECT * FROM tenant_cards WHERE id = ?", odd)[0]
+    assert out["failed"] == 0, out
+    assert c["purged_at"] and c["name"] == ""
