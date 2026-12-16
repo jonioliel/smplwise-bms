@@ -469,7 +469,9 @@ export class TenantsStructure extends LitElement {
     const unitW = sw('unit', this.kind);
     const cards = f.units.reduce((s, u) => s + u.cards, 0);
     const u = this.unit();
-    const i = u ? f.units.indexOf(u) : -1;
+    // by key: `this.floor` builds the rows afresh on every read, so the unit from this.unit() is never the same object as f's (an
+    // indexOf here found nothing and left "merge" disabled for every unit - RELEASE-2690-TRAIN)
+    const i = u ? f.units.findIndex((x) => x.key === u.key) : -1;
     const next = i >= 0 ? f.units[i + 1] : undefined;
     const pages = Math.max(1, Math.ceil(f.units.length / UNITS_PER_PAGE));
     const page = Math.min(this.unitPage, pages - 1);

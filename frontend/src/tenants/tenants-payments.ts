@@ -83,6 +83,11 @@ export class TenantsPayments extends LitElement {
   static styles = [residentsCss, css`
     :host { flex: 1 1 0; contain: size; }
     .cols { grid-template-columns: calc(var(--sw-tree-w) * 1.15) minmax(0, 1.25fr) minmax(0, 1fr); }
+    /* RELEASE-2690-TRAIN: a demand's title is free text - it gives way with an ellipsis (its whole text is its title), and the period
+       picker keeps its width; residents-styles.ts keeps the residents' short headings unshrinkable, which let a long title push the
+       picker out of the panel */
+    .panel > h2 .t { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+    .panel > h2 sw-dropdown, .panel > h2 .tag { flex: none; }
     .charge-picker { display: none; }
     .well .amt { font-weight: var(--sw-fw-semibold); color: var(--sw-heading); font-size: var(--sw-fs-sm); }
     .bar-meter { block-size: var(--sw-s-1); border-radius: var(--sw-r-pill); background: var(--sw-surface-3); overflow: hidden; margin-block-start: var(--sw-s-1); }
@@ -95,7 +100,9 @@ export class TenantsPayments extends LitElement {
     .act .row { flex-wrap: wrap; }
     .act input { min-inline-size: 0; }
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
-    .hint { color: var(--sw-text-2); font-size: var(--sw-fs-sm); flex: none; }
+    .hint { color: var(--sw-text-2); font-size: var(--sw-fs-sm); flex: none; margin: 0; } /* a <p>: no default margins (the panel's gap spaces it) */
+    /* the building's payment mode closes the unit card at the bottom of the panel (it was a spacer element: one more gap) */
+    .mode-note { margin-block-start: auto; }
     .notice { flex: none; padding: var(--sw-s-1h) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-success-soft); color: var(--sw-success-text); font-size: var(--sw-fs-sm); }
     .chips { display: flex; flex-wrap: wrap; gap: var(--sw-s-1h); max-block-size: calc(var(--sw-ctl-h-sm) * 4 + var(--sw-s-1h) * 3); overflow-y: auto; }
     .fgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sw-s-3); }
@@ -104,6 +111,9 @@ export class TenantsPayments extends LitElement {
     sw-state-panel { flex: 1; min-block-size: 0; }
     @media (max-width: 1099px) {
       .cols { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+      /* RELEASE-2690-TRAIN (no scrolling in a control screen): on a tablet or a phone a unit card with the treasurer's decision keeps its
+         room for the decision - the building's mode is said in the list of rows that wait (data-mode), and stays on a view-only card */
+      .mode-note[data-with-marks] { display: none; }
       .cols > .charges { display: none; }
       .charge-picker { display: block; flex: 1 1 calc(var(--sw-tree-w) * 1.2); min-inline-size: 0; max-inline-size: calc(var(--sw-tree-w) * 1.6); }
     }
@@ -510,8 +520,7 @@ export class TenantsPayments extends LitElement {
           ${marks.includes('exempt') ? html`<button type="button" class="pill" data-mark="exempt" ?disabled=${this.busy} @click=${() => void this.mark(row, 'exempt')}>${tr('פטור')}</button>` : nothing}
           ${marks.includes('unpaid') ? html`<button type="button" class="pill" data-mark="unpaid" ?disabled=${this.busy} @click=${() => void this.mark(row, 'unpaid')}>${row.state === 'reported' ? tr('דחיית הדיווח') : tr('חזרה ל"לא שולם"')}</button>` : nothing}
         </div>` : html`<p class="hint">${tr('צפייה בלבד: סימון תשלומים שמור לגזבר ולמי שקיבל הרשאה לנהל תשלומים.')}</p>`}
-      <span class="sp"></span>
-      <p class="hint">${this.modeText(d.mode)}</p>
+      <p class="hint mode-note" ?data-with-marks=${marks.length > 0}>${this.modeText(d.mode)}</p>
     </section>`;
   }
 

@@ -1,6 +1,7 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { installGeneratorMock } from './generator-mocks';
 import { gotoApp } from './helpers/app-ready';
+import { settle } from './helpers/settle';
 
 // TENANTS-PAY-2690: the payments tab of Tenant Relations (#/tenants/payments: the category page of TENANTS-CORE-2690 draws
 // `<tenants-payments>` from its screen registry), every project (desktop 1440x900, tablet 1024x768, phone 390x844), against a mocked
@@ -156,6 +157,9 @@ async function open(page: Page, o: Opts = {}) {
 
 /** Nothing in the screen scrolls: not the document, not the screen, not a panel. */
 async function noScroll(page: Page) {
+  // RELEASE-2690-TRAIN: the panels slide in (residents-styles.ts rs-in, a transform that counts in the overflow while it runs); measure the
+  // resting layout once the animations have ended, as the residents' spec does
+  await settle(page);
   const r = await scr(page).evaluate((host) => {
     const root = host.shadowRoot!;
     const over = (el: Element) => (el as HTMLElement).scrollHeight > (el as HTMLElement).clientHeight + 1 || (el as HTMLElement).scrollWidth > (el as HTMLElement).clientWidth + 1;
@@ -293,6 +297,8 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await expect(scr(page).locator('[data-delete-charge]')).toHaveCount(0);
     expect(first.deletes).toEqual([]);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
+    // RELEASE-2690-TRAIN: the same address again is only a hash change (no new page, no new answers); start from a blank page
+    await page.goto('about:blank');
     const calls = await open(page, { canDelete: true });
     const s = scr(page);
     await s.locator('[data-delete-charge]').click();
@@ -326,6 +332,7 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await noScroll(page);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await install(page, { off: true });
+    await page.goto('about:blank'); // a new page, not a hash change (RELEASE-2690-TRAIN)
     await gotoApp(page, screenUrl());
     await expect(scr(page).locator('[data-payments-off]')).toBeVisible({ timeout: 30_000 });
   });

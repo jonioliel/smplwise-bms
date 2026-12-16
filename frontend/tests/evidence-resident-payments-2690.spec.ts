@@ -179,12 +179,15 @@ test.describe('TENANTS-PAY-2690 the residents\' payments tab', () => {
     gate.off = true;
     await page.goto('about:blank');
     await page.goto(`${ORIGIN}/home/`);
-    await expect(page.locator('[data-screen="home"]')).toBeVisible({ timeout: 30_000 });
-    await page.locator('nav [data-tab="payments"]').click();
+    // RELEASE-2690-TRAIN: the page opens again on the tab it was left on (TENANTS-PAGE-2690 keeps the tab), so the payments tab is
+    // already in front and says the building turned it off; it used to wait for home here (red at this row's own head as well)
+    await expect(page.locator('[data-screen="payments"]')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('nav [data-tab="payments"]')).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('[data-payments-off]')).toBeVisible();
     gate.features = [];
     await page.goto('about:blank');
     await page.goto(`${ORIGIN}/home/`);
+    // no feature, no tab: the kept tab is gone, so the page opens on home
     await expect(page.locator('[data-screen="home"]')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('nav [data-tab="payments"]')).toHaveCount(0);
   });

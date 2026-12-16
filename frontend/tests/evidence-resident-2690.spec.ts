@@ -166,7 +166,9 @@ async function serve(page: Page, gate: Gate): Promise<void> {
   });
 }
 
-async function open(page: Page, gate: Gate, where = `/home/d#${LINK}`): Promise<void> {
+// RELEASE-2690-TRAIN: the residents' page itself is `/home/#<link>`; `/home/d#<link>` is the download page of row LINK, mounted on the
+// page's entry slot ("continue in this browser" leads here) - see the test after the first opening
+async function open(page: Page, gate: Gate, where = `/home/#${LINK}`): Promise<void> {
   await page.addInitScript(() => {
     (window as unknown as { __csp: string[] }).__csp = [];
     document.addEventListener('securitypolicyviolation', (e) => (window as unknown as { __csp: string[] }).__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
@@ -247,6 +249,19 @@ test('first opening: the building\'s name and one field; the code screen continu
   expect(gate.bodies.filter((b) => b.route === 'POST /pair/verify').map((b) => (b.body as { code: string }).code)).toEqual([CODE, '111111', CODE]);
   expect(gate.calls.every((c) => !c.includes('/v1'))).toBe(true);
   expect(errors.filter((e) => !/40[134]|Failed to load resource/.test(e))).toEqual([]);
+});
+
+test('the link the management sends opens the download page first (row LINK); "continue in the browser" opens the first screen', async ({ page }) => {
+  const gate = newGate();
+  await open(page, gate, `/home/d#${LINK}`);
+  const dl = page.locator('[data-download-page]'); // "other" on a computer, "android" on the phone project (no app offered here)
+  await expect(dl).toContainText('מגדל האלה');
+  await expect(page.locator('[data-screen="first"]')).toHaveCount(0);
+  await expect(dl.locator('[data-continue]')).toHaveAttribute('href', `/home/#${LINK}`);
+  await dl.locator('[data-continue]').click();
+  await expect(page.locator('[data-screen="first"]')).toContainText('מגדל האלה');
+  await expect(page.locator('[data-screen="first"] input')).toHaveCount(1);
+  await healthy(page);
 });
 
 test('home: the frame, the consent question once, a new phone notice, at most the tabs that exist (home and settings here)', async ({ page }, info) => {
@@ -384,7 +399,7 @@ test('the other ways in: a dead link, waiting for the management\'s approval, no
   const waiting = newGate({ pending: true });
   await serve(page, waiting);
   await page.goto('about:blank');
-  await page.goto(`${ORIGIN}/home/d#${LINK}`);
+  await page.goto(`${ORIGIN}/home/#${LINK}`);
   await pair(page);
   await page.locator('input[autocomplete="one-time-code"]').pressSequentially(CODE);
   await expect(page.locator('[data-screen="approval"]')).toBeVisible();
