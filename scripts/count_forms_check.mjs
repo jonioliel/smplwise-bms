@@ -38,7 +38,7 @@ const ALLOW_WORDS = {
   בתבניות: JOINED, באחוזים: JOINED, ומדביקים: JOINED, כאזורים: JOINED, מהנמענים: JOINED, ובקשות: JOINED, בשבועיים: JOINED,
   יסתיים: 'a singular verb after a name', הופכות: 'after a whole phrase ("7 אירועים"), never a number',
   ends: VERB, returns: VERB, stays: VERB, overlaps: VERB, equals: VERB, decides: VERB, happens: VERB, chooses: VERB, opens: VERB, waits: VERB,
-  needs: VERB, exists: VERB, points: VERB, judges: VERB,
+  needs: VERB, exists: VERB, points: VERB, judges: VERB, takes: VERB,
   passes: VERB, gets: VERB, towards: 'not a noun', ms: 'a unit', בהתנגשות: JOINED, אימות: 'a singular noun', האפשרות: 'a singular noun',
   mains: '"mains failures": the power network', stairs: '"stairs, ramps and elevators": the heading of a list', pts: 'a unit',
 };
@@ -54,6 +54,10 @@ const ALLOW_SOURCE = {
   'components/sw-camera-tile.ts: he.frigate.live.seconds': 'an abbreviation ("שנ׳") that stays the same after any number',
   'format/bytes.ts: units.b': 'a unit symbol ("B")',
   'generator/gen-live-page.ts: G.rows.hoursUnit': 'the run hours are written with one decimal ("2.0 שעות")',
+  // RELEASE-2690-TRAIN: the Tenant Relations words are keyed by site kind ('unit.r', 'residentsCount.r'), so a key `r` now holds counted words
+  'map/sw-plan-canvas.ts: a.r': 'an arc radius in pixels beside another (an SVG path), not a word',
+  'map/sw-plan-canvas.ts: arc.r': 'an arc radius in pixels beside another (an SVG path), not a word',
+  'tenants/tenants-structure.ts: x.label': 'the unit word before the unit\'s own label ("דירה 12"), not a count',
 };
 /** English words that end the noun phrase after a number: nothing past them is counted by it. */
 const EN_STOP = new Set(('a all an and are as at because before between by can cannot for from had has have if in into is it its more-than no not of off on once only or over per so than that the their then this to was were '

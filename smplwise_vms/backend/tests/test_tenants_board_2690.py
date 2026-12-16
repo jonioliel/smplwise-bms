@@ -250,7 +250,7 @@ def test_the_vocabulary_swaps_the_words_by_kind_in_both_languages():
     assert v.word("committee", "commercial") == "נציגות" and v.word("committee", "mixed") == "ועד הבית"
     assert v.word("residentsCount", "commercial", n=3) == "3 עסקים"
     assert v.word("residentsCount", "residential", "en", n=2) == "2 residents"
-    assert v.word("residentsCount", "mixed", n=4) == "4 דיירים ועסקים"
+    assert v.word("residentsCount", "mixed", n=4) == "דיירים ועסקים: 4"  # RELEASE-2690-TRAIN: a total of both (count forms)
     # an unknown kind reads as residential; an unknown word is refused (a typo must not reach a message)
     assert v.word("unit", "castle") == "דירה"
     with pytest.raises(KeyError):

@@ -55,7 +55,7 @@ HE: dict[str, str] = {
     # resident / residents in the phrases the screens and messages repeat
     "residentsCount.r": "{n} דיירים",
     "residentsCount.c": "{n} עסקים",
-    "residentsCount.m": "{n} דיירים ועסקים",
+    "residentsCount.m": "דיירים ועסקים: {n}",
     "noResidents.r": "אין דיירים",
     "noResidents.c": "אין עסקים",
     "noResidents.m": "אין דיירים או עסקים",
@@ -107,7 +107,7 @@ EN: dict[str, str] = {
     "committee.c": "Representatives",
     "residentsCount.r": "{n} residents",
     "residentsCount.c": "{n} businesses",
-    "residentsCount.m": "{n} residents and businesses",
+    "residentsCount.m": "Residents and businesses: {n}",
     "noResidents.r": "No residents",
     "noResidents.c": "No businesses",
     "noResidents.m": "No residents or businesses",

@@ -1241,6 +1241,13 @@
    "screen": "tenant relations - residents (tree, floor list, results, people, paired phones)"
   },
   {
+   "file": "tenants/tenants-payments.ts",
+   "selector": ".chips",
+   "kind": "picker",
+   "screen": "tenant relations - payments - new payment demand (dialog)",
+   "reason": "the floors / units / unit kinds choice inside the new-demand dialog, capped at four rows (RELEASE-2690-TRAIN)"
+  },
+  {
    "file": "tickets/calendar-view.ts",
    "selector": ".leg",
    "kind": "phone",

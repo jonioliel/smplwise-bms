@@ -17,7 +17,7 @@ import { dateText, type Lang, type Words } from './text';
 type State = 'unpaid' | 'late' | 'reported' | 'paid' | 'exempt';
 type Means = 'transfer' | 'cash' | 'cheque' | 'app' | 'other';
 
-export interface ResidentCharge {
+interface ResidentCharge {
   id: string;
   title: string;
   amount_minor: number;
@@ -259,7 +259,7 @@ function render(ctx: SectionCtx): Node {
 }
 
 /** Forget what this section holds in memory (a sign-out, a test). */
-export function resetPayments(): void {
+function resetPayments(): void {
   data = null;
   off = failed = loading = loadedOnce = busy = false;
   asking = null;

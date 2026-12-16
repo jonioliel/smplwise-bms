@@ -17,7 +17,7 @@ import type { TenantsStructure } from '../api/generated/wire-tenants';
 import type { TenantCharge, TenantChargeDetail, TenantChargeList, TenantChargeUnit } from '../api/generated/wire-tenants-payments';
 import * as api from './payments-api';
 import {
-  chargeBody, CURRENCIES, dayOf, emptyForm, instantOf, isoDay, KINDS, kpisOf, markBody, marksFor, MEANS, moneyText, pagesOf, periodText, refusalOf, STATES,
+  chargeBody, CURRENCIES, dayOf, emptyForm, instantOf, isoDay, KINDS, kpisOf, markBody, marksFor, MEANS, moneyText, pagesOf, periodText, REFERENCE_MAX, refusalOf, STATES,
   validateCharge, type ChargeField, type ChargeForm, type FormError, type MarkAction, type Means, type Refusal, type Shown,
 } from './payments-logic';
 import { kindText, meansText, recurrenceText, STATE_SWATCH, stateTag, stateText } from './payments-words';
@@ -497,7 +497,7 @@ export class TenantsPayments extends LitElement {
           <sw-segmented block label=${tr('אמצעי תשלום')} .options=${MEANS.map((m) => ({ value: m, label: meansText(m) }))} .value=${this.means} data-means
             ?data-invalid=${bad('means')} @change=${(e: CustomEvent<{ value: string }>) => { this.means = e.detail.value as Means; this.markFields = this.markFields.filter((f) => f !== 'means'); }}></sw-segmented>
           <sw-field label=${tr('אסמכתה')} hint=${tr('מספר קבלה או אסמכתה קצרה. לא מספר כרטיס או חשבון.')}>
-            <input data-reference maxlength="40" autocomplete="off" .value=${this.reference} aria-invalid=${bad('reference') ? 'true' : 'false'}
+            <input data-reference maxlength=${REFERENCE_MAX} autocomplete="off" .value=${this.reference} aria-invalid=${bad('reference') ? 'true' : 'false'}
               @input=${(e: Event) => { this.reference = (e.target as HTMLInputElement).value; this.markFields = this.markFields.filter((f) => f !== 'reference'); }} />
           </sw-field>
           <div class="row"><button type="button" class="pill primary" data-mark="paid" ?disabled=${this.busy} @click=${() => void this.mark(row, 'paid')}>

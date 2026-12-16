@@ -31,7 +31,7 @@ export interface WizardInput {
   exceptions?: { floor_id?: string | null; level?: number | null; count: number; kind?: UnitKind | null }[];
 }
 
-export interface PlanToken {
+interface PlanToken {
   revision: string;
   plan: string;
 }
@@ -54,7 +54,7 @@ export const removeTreeFloor = (floorId: string) => api<TenantsFloorRemoved>(pat
 export const addUnit = (floorId: string, label?: string, kind: UnitKind = 'apartment') =>
   post<TenantsUnitAnswer>('tenants/units', { floor_id: floorId, kind, ...(label ? { label } : {}) });
 
-export interface UnitChange {
+interface UnitChange {
   label?: string;
   kind?: UnitKind;
   entrance?: string;

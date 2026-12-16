@@ -90,7 +90,7 @@ const he = {
   purgeNone: 'אין תמונות של פניות שנסגרו לפני זמן רב כל כך',
   purgeConfirm: 'מחיקת התמונות',
   purged: 'נמחקו {n} תמונות ({size})',
-  purgedSome: 'נמחקו {n} תמונות. {failed} לא נמחקו, אפשר לנסות שוב',
+  purgedSome: 'נמחקו {n} תמונות. {failed} תמונות לא נמחקו, אפשר לנסות שוב',
 } as const;
 type Key = keyof typeof he;
 

@@ -31,7 +31,7 @@ export const en = {
   'committee.c': 'Representatives',
   'residentsCount.r': '{n} residents',
   'residentsCount.c': '{n} businesses',
-  'residentsCount.m': '{n} residents and businesses',
+  'residentsCount.m': 'Residents and businesses: {n}',
   'noResidents.r': 'No residents',
   'noResidents.c': 'No businesses',
   'noResidents.m': 'No residents or businesses',

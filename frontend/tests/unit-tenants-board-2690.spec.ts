@@ -126,7 +126,7 @@ test('one reader of the site kind: a building screen passes the building kind th
   expect(tenantsKindFor('castle')).toBe('commercial');
   expect(tenantsWordFor('unit')).toBe('יחידה');
   expect(tenantsWordFor('unit', 'residential')).toBe('דירה');
-  expect(tenantsWordFor('residentsCount', 'mixed', { n: 5 })).toBe('5 דיירים ועסקים');
+  expect(tenantsWordFor('residentsCount', 'mixed', { n: 5 })).toBe('דיירים ועסקים: 5'); // RELEASE-2690-TRAIN: one count of both reads as a total (count forms)
   // the rail and the tabs follow the session's kind
   expect(TENANTS_TABS.find((t) => t.id === 'residents')?.label).toBe('עסקים');
   applyTenants(true, 'mixed');

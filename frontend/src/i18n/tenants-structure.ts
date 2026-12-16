@@ -76,8 +76,8 @@ const he = {
   'plan.created': '{n} {units} חדשות',
   'plan.renamed': '{n} שינויי שם',
   'plan.changed': '{n} שינויי סוג',
-  'plan.removed': '{n} יוסרו',
-  'plan.blocked': '{n} נשארות: יש בהן {cards}',
+  'plan.removed': 'יוסרו: {n}',
+  'plan.blocked': 'נשארות (יש בהן {cards}): {n}',
   'plan.none': 'אין שינויים',
   saved: 'המבנה נשמר',
   // the building picture
@@ -219,7 +219,7 @@ type Lang = 'he' | 'en';
 const TABLES: Record<Lang, Partial<Record<TsKey, string>>> = { he, en };
 
 const WORDS = ['unit', 'units', 'cards', 'residents'] as const;
-export type StructureWord = (typeof WORDS)[number];
+type StructureWord = (typeof WORDS)[number];
 
 /** A site kind from the server; anything else reads as residential. */
 export const siteKindOf = (v: unknown): SiteKind => (v === 'commercial' || v === 'mixed' ? v : 'residential');

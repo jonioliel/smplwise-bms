@@ -48,7 +48,7 @@ const he = {
   // TENANTS-BOARD-2690 (owner 15.12): resident / residents follow the kind too - the phrases the screens and messages repeat
   'residentsCount.r': '{n} דיירים',
   'residentsCount.c': '{n} עסקים',
-  'residentsCount.m': '{n} דיירים ועסקים',
+  'residentsCount.m': 'דיירים ועסקים: {n}',
   'noResidents.r': 'אין דיירים',
   'noResidents.c': 'אין עסקים',
   'noResidents.m': 'אין דיירים או עסקים',

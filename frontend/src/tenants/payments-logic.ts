@@ -18,12 +18,12 @@ export const STATES: readonly Shown[] = ['late', 'unpaid', 'reported', 'paid', '
 export const MEANS: readonly Means[] = ['transfer', 'cash', 'cheque', 'app', 'other'];
 export const CURRENCIES: readonly Currency[] = ['ILS', 'USD', 'EUR'];
 export const KINDS = ['apartment', 'shop', 'office', 'storage', 'vacant'] as const;
-export const DEFAULT_KINDS: readonly string[] = ['apartment', 'shop', 'office'];
+const DEFAULT_KINDS: readonly string[] = ['apartment', 'shop', 'office'];
 export const TITLE_MAX = 80;
-export const PAYEE_MAX = 120;
-export const LINK_MAX = 200;
+const PAYEE_MAX = 120;
+const LINK_MAX = 200;
 export const REFERENCE_MAX = 40;
-export const AMOUNT_MAX = 100_000_000;
+const AMOUNT_MAX = 100_000_000;
 
 /** The typed amount ("1,250", "1250.5", "₪ 300") in minor units; null when it is not a positive amount with at most two decimals. */
 export function minorOf(text: string): number | null {
@@ -127,7 +127,7 @@ export const emptyForm = (today: string): ChargeForm => ({
 // digits with a card's first digits and a valid checksum; an IBAN by country, length and mod-97. A best-effort net: the server decides.
 
 type Join = 'all' | 'words' | 'separators';
-export type TextField = 'title' | 'reference' | 'payee' | 'pay_link';
+type TextField = 'title' | 'reference' | 'payee' | 'pay_link';
 const FIELD_RULES: Record<TextField, [Join, boolean]> = { title: ['all', true], reference: ['all', true], payee: ['words', false], pay_link: ['separators', false] };
 const IBAN_LENGTHS: Record<string, number> = {
   AD: 24, AE: 23, AL: 28, AT: 20, AZ: 28, BA: 20, BE: 16, BG: 22, BH: 22, BR: 29, BY: 28, CH: 21, CR: 22, CY: 28, CZ: 24, DE: 22, DK: 18, DO: 28, EE: 20,
@@ -194,7 +194,7 @@ function digitRuns(text: string, join: Join): string[] {
 }
 
 /** Every window of 13-19 joined digits with a card's first digits and a valid checksum. */
-export function looksLikeCard(text: string, join: Join = 'all'): boolean {
+function looksLikeCard(text: string, join: Join = 'all'): boolean {
   for (const run of digitRuns(String(text ?? ''), join)) {
     for (let size = 13; size <= Math.min(19, run.length); size++) {
       for (let at = 0; at + size <= run.length; at++) {
@@ -217,7 +217,7 @@ function ibanOk(candidate: string): boolean {
 }
 
 /** The IBANs of a text as [first, last] indexes of the original text (separators dropped, no word boundary, mod-97). */
-export function ibanSpans(text: string): [number, number][] {
+function ibanSpans(text: string): [number, number][] {
   const compact = folded(String(text ?? '')).map(([c, i]) => [c.toUpperCase(), i] as [string, number]).filter(([c]) => /^[0-9A-Z]$/.test(c));
   const letters = compact.map(([c]) => c).join('');
   const out: [number, number][] = [];
@@ -234,7 +234,7 @@ export function ibanSpans(text: string): [number, number][] {
   return out;
 }
 
-export const looksLikeIban = (text: string): boolean => ibanSpans(text).length > 0;
+const looksLikeIban = (text: string): boolean => ibanSpans(text).length > 0;
 
 /** A card number (every digit joined) or an IBAN - the strictest rule (the title and the reference). */
 export const looksLikeCardOrAccount = (text: string): boolean => looksLikeCard(text, 'all') || looksLikeIban(text);
@@ -252,7 +252,7 @@ export function refusedText(field: TextField, text: string): boolean {
 
 /** The payment link: one https address of a named host (the server's `_link_field`): ASCII only, no spaces, quotes or backslash, no
  * user-info before the host (a look-alike), a host name with a dot, an optional port. */
-export function linkProblem(link: string): 'link' | 'card_like' | null {
+function linkProblem(link: string): 'link' | 'card_like' | null {
   if (!link) return null;
   if (!link.startsWith('https://') || /[^\x20-\x7e]/.test(link) || /[\s<>"'`\\]/.test(link)) return 'link';
   const rest = link.slice('https://'.length);

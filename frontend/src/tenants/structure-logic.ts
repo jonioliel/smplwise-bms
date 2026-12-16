@@ -133,7 +133,7 @@ export function numberingExample(numbering: WizardForm['numbering'], level: numb
   return '';
 }
 
-export interface SummaryTag {
+interface SummaryTag {
   key: 'plan.floors' | 'plan.created' | 'plan.renamed' | 'plan.changed' | 'plan.removed' | 'plan.blocked';
   n: number;
   tone: '' | 'acc' | 'warn' | 'bad';
