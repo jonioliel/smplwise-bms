@@ -448,18 +448,47 @@ test.describe.serial('plan studio phase 4 (SW A)', () => {
     await expect(el).toHaveAttribute('data-selected', 'lk');
     await page.waitForTimeout(500);
     expect(sent).toHaveLength(0);
-    // a room toggles its selection on the live map, as in 2D
-    const roomAt = await el.evaluate((node, id) => {
-      const e = node as unknown as { description: Desc; toScreen: (p: [number, number, number]) => { x: number; y: number } | null };
-      const room = e.description.parts.find((p) => p.id === `room:${id}`)!;
-      const n = room.polygon!.length;
-      const [cx, cz] = room.polygon!.reduce(([x, z], q) => [x + q[0] / n, z + q[1] / n], [0, 0]);
-      return e.toScreen([room.position[0] + cx, room.position[1] + 0.01, room.position[2] + cz]);
-    }, zone);
-    const elBox = (await el.boundingBox())!;
-    await page.mouse.click(elBox.x + roomAt!.x, elBox.y + roomAt!.y);
+    // a room toggles its selection on the live map, as in 2D. DEVICES-LIVE-REDS-2670: on the 1024 px tablet the second click on the
+    // room's centre selected a device of the room instead (another id each run): what stands at a screen point changes once the room is
+    // selected. The point is looked for before each click - the room's centre, then halfway to each corner - the first whose topmost
+    // element is the 3D canvas and where the view's own pick (pickAt, the click's pick) meets this room
+    const roomPoint = async (): Promise<{ x: number; y: number }> => {
+      const box = (await el.boundingBox())!;
+      const pts = await el.evaluate((node, id) => {
+        const e = node as unknown as { description: Desc; toScreen: (p: [number, number, number]) => { x: number; y: number } | null };
+        const room = e.description.parts.find((p) => p.id === `room:${id}`)!;
+        const poly = room.polygon!;
+        const n = poly.length;
+        const [cx, cz] = poly.reduce(([x, z], q) => [x + q[0] / n, z + q[1] / n], [0, 0]);
+        const cands: [number, number][] = [[cx, cz], ...poly.map((q) => [cx + (q[0] - cx) / 2, cz + (q[1] - cz) / 2] as [number, number])];
+        return cands.map(([x, z]) => e.toScreen([room.position[0] + x, room.position[1] + 0.01, room.position[2] + z]));
+      }, zone);
+      const seen: string[] = [];
+      for (const s of pts) {
+        if (!s) continue;
+        const at = { x: box.x + s.x, y: box.y + s.y };
+        const what = await el.evaluate((node, c) => {
+          let e: Element | null = document.elementFromPoint(c.x, c.y);
+          while (e?.shadowRoot) {
+            const inner = e.shadowRoot.elementFromPoint(c.x, c.y);
+            if (!inner || inner === e) break;
+            e = inner;
+          }
+          const root = e?.getRootNode();
+          if (!(e?.localName === 'canvas' && root instanceof ShadowRoot && root.host === node)) return `under ${e?.closest('[class]')?.getAttribute('class') ?? e?.localName ?? 'nothing'}`;
+          return (node as unknown as { view: { pickAt: (x: number, y: number) => { id: string } | null } }).view.pickAt(c.x, c.y)?.id ?? 'nothing';
+        }, at);
+        if (what === zone) return at;
+        seen.push(what);
+      }
+      throw new Error(`no point of the room is on the 3D canvas and the room to its pick (${seen.join('; ')})`);
+    };
+    const firstAt = await roomPoint();
+    await page.mouse.click(firstAt.x, firstAt.y);
     await expect(el).toHaveAttribute('data-selected', zone);
-    await page.mouse.click(elBox.x + roomAt!.x, elBox.y + roomAt!.y);
+    await page.waitForTimeout(500); // the selection's own changes on screen settle
+    const againAt = await roomPoint();
+    await page.mouse.click(againAt.x, againAt.y);
     await expect(el).toHaveAttribute('data-selected', '');
     // a stale screen hands the builder explicit nulls: the door closes, the lock turns stale, no lamp glows
     await host.evaluate((n) => { (n as unknown as { screenState: string }).screenState = 'stale'; });
