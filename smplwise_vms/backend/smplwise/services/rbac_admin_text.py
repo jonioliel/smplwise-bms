@@ -196,6 +196,23 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "calendar.guests": ("יומנים: צפייה בפרטי אורחים (שם וטלפון)", "Calendars: view guest details (name and phone)"),
     "calendar.configure": ("יומנים: הגדרות המודול", "Calendars: module settings"),
     "calendar.connect": ("יומנים: חיבור יומנים חיצוניים ופידים", "Calendars: connect external calendars and feeds"),
+    # TENANTS-CORE-2690: Tenant Relations (CR-TENANTS-2690 section 7.1)
+    "tenants.view": ("קשרי דיירים: צפייה בדירות ובכרטיסי הדיירים (בלי מספרי טלפון)", "Tenant Relations: view apartments and resident cards (without phone numbers)"),
+    "tenants.manage": ("קשרי דיירים: ניהול כרטיסי דיירים, ייבוא, שליחת קישור לאפליקציה וניתוק טלפונים", "Tenant Relations: manage resident cards, import, send the app link and disconnect phones"),
+    "tenants.structure": ("קשרי דיירים: עריכת מבנה הדירות (אשף, קומות, איחוד והסרה)", "Tenant Relations: edit the apartment structure (wizard, floors, merge and remove)"),
+    "tenants.phones": ("קשרי דיירים: צפייה במספרי הטלפון של הדיירים (כל חשיפה נרשמת)", "Tenant Relations: see residents' phone numbers (every reveal is logged)"),
+    "tenants.file": ("קשרי דיירים: תיק דייר ותיק דירה מלאים", "Tenant Relations: the full resident file and apartment file"),
+    "tenants.file.export": ("קשרי דיירים: ייצוא תיק או יומן פעילות (נרשם)", "Tenant Relations: export a file or the activity log (logged)"),
+    "tenants.reveal": ("קשרי דיירים: הצגת ערך מוסתר בתיק (נרשמת)", "Tenant Relations: show a hidden value in the file (logged)"),
+    "tenants.messages.send": ("קשרי דיירים: כתיבה ושליחה של הודעות לדיירים", "Tenant Relations: write and send messages to residents"),
+    "tenants.messages.urgent": ("קשרי דיירים: סימון הודעה כדחופה (וואטסאפ לכולם)", "Tenant Relations: mark a message urgent (WhatsApp to everybody)"),
+    "tenants.receipts": ("קשרי דיירים: מי קרא הודעה, לפי שם", "Tenant Relations: who read a message, by name"),
+    "tenants.inbox": ("קשרי דיירים: פניות לחברת הניהול (קריאה ומענה)", "Tenant Relations: inquiries to the management (read and answer)"),
+    "tenants.inbox.committee": ("קשרי דיירים: פניות לוועד (קריאה ומענה)", "Tenant Relations: inquiries to the committee (read and answer)"),
+    "tenants.payments.view": ("קשרי דיירים: צפייה בדרישות תשלום ובמי ששילם", "Tenant Relations: see payment demands and who paid"),
+    "tenants.payments.manage": ("קשרי דיירים: ניהול דרישות תשלום ואישור תשלומים", "Tenant Relations: manage payment demands and approve payments"),
+    "tenants.committee": ("קשרי דיירים: מסמן חבר ועד (הגדרות הוועד קובעות מה הוא רואה)", "Tenant Relations: marks a committee member (the committee settings decide what they see)"),
+    "tenants.configure": ("קשרי דיירים: הגדרות המודול של חברת הניהול וקישור הבניין", "Tenant Relations: the management's module settings and the building link"),
 }
 
 TEXTS: dict[str, tuple[str, str]] = {

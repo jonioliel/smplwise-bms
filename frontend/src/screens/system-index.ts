@@ -5,6 +5,7 @@ import type { IconName } from '../components/sw-icon';
 import type { RouteState } from '../router';
 import { hot } from '../i18n/handover'; // SITE-HANDOVER-2640: the handover row's label
 import { vrt } from '../i18n/viewing-report'; // VIEWING-REPORT-2640: the viewing report row's label
+import { tenantsAreaLabel } from '../tenants/shell'; // TENANTS-CORE-2690
 
 /**
  * SET-polish (2026-10-10): the index of the settings - every destination an administrator can reach under הגדרות, grouped the
@@ -67,6 +68,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { tab: 'general', label: tr('אפליקציה לנייד'), href: `${GEN}?tab=mobile`, sub: true, keywords: 'נוכחות presence טלפון שיתוף נתונים חיישנים', keywordsEn: 'mobile app phone presence data sharing sensors companion' },
       { tab: 'wall', label: tr('מסכי קיר'), href: '#/system/wall', keywords: 'wall טאבלט קיוסק תצוגה', keywordsEn: 'wall screens tablet kiosk display' },
       { tab: 'notices', label: tr('לוח הודעות'), href: '#/system/notices', keywords: 'הודעות לבניין לוח תצוגה טלוויזיה מסך לובי TV board notices קישור QR', keywordsEn: 'notices notice board building display television tv lobby screen qr link' },
+      // TENANTS-CORE-2690: the Tenant Relations module (its switch, the management's settings, each building's overrides); the label follows the site kind
+      { tab: 'tenants', get label() { return tenantsAreaLabel(); }, href: '#/system/tenants', keywords: 'קשרי דיירים דיירים ועד בית דירות פרסום עסקים טלפונים אפליקציה הודעות פניות תשלומים', keywordsEn: 'tenant relations tenants residents committee apartments publishing businesses phones app messages inquiries payments' },
       { tab: 'transit', label: tr('תחבורה ציבורית'), href: '#/system/transit', keywords: 'אוטובוס אוטובוסים תחנה תחנות קו זמני הגעה לוח הודעות מסך bus transit stop timetable', keywordsEn: 'public transport transit bus buses stop stops line arrival times timetable notice board screen' },
     ],
   },

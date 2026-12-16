@@ -77,7 +77,8 @@ MAX_MARKS = 20000
 # The permissions whose WRITE use needs a fresh proof: settings (system and module configuration, restore, update, the bridge key, the
 # partner interface), users (Arx-only users, HA users) and permissions (role bindings, custom roles). Reads are never gated.
 SETTINGS_PERMISSIONS = frozenset({"system.configure", "sources.configure", "nvr.configure", "site.content.configure", "calendar.configure",
-                                  "tickets.configure", "backup.manage", "system.update", "bridge.key.rotate", "partner.manage"})
+                                  "tickets.configure", "backup.manage", "system.update", "bridge.key.rotate", "partner.manage",
+                                  "tenants.configure"})  # TENANTS-CORE-2690: the Tenant Relations settings (management)
 USERS_PERMISSIONS = frozenset({"identity.local.manage", "users.ha_manage"})
 PERMISSIONS_PERMISSIONS = frozenset({"rbac.assign", "rbac.roles.manage"})
 GATED_PERMISSIONS = SETTINGS_PERMISSIONS | USERS_PERMISSIONS | PERMISSIONS_PERMISSIONS

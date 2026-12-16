@@ -81,6 +81,7 @@ import { dismissHint, loadDismissal, onDismissal, resetDismissalFor } from '../a
 import { dismissOnboarding, loadOnboardingDismissal, ONBOARDING_HREF, onboardingActive, onboardingLoaded, onOnboardingDismissed, onOnboardingEnabled, parseEnabled, resetOnboardingFor, setOnboardingEnabled } from '../api/onboarding';
 import { hintVisible, SETUP_HINT_TEXT, summarizeSetup, type SetupDismissal, type SetupSummary } from './setup-hint';
 import { AREA_TABS, NAV_A, areaOf, activeAreaTab, visibleTabs, visibleAreas, demoRedirect, legacyRedirect, isTicketsEntryAddress, liveOverviewTarget, applySnapshotHidden, applySchedulesHidden, applyAutomationsHidden, applyMultimediaHidden, applyTicketsHidden, applyNoticesHidden, applyAnnounceHidden, applySynopticHidden, areaDot, incidentsOpen, isHomeEditRoute, isHomeRoute, isMultimediaEditRoute, applyAlarmPresent, HIDDEN_HREFS, START_ROUTES, MAP_HREFS, WISKEY_TABS, applyWiskeyUi, applyWiskeyHidden, applyExternalPlacement, applyDoorWindowsTab, WISKEY_HIDDEN, wiskeyRoute, onWiskeyEmbedNav, applyCapabilities, SECTION_TABS, pageTargets, rememberSection, sectionOf, securityTarget, visibleSections, settingsEntry, landingTarget, applyTabsConfig, onTabsConfig, areaBadge, areaRowSection, infraEntryHref, isSectionConfigured, tabStyleOf, tabGroupOf, type LegacyAccess, tabAllowed, kavarnitSegments, type NavTabId, ticketsPageOf, ticketsPageTabs, ticketsSectionOf, ticketsSectionRowShown } from './nav';
+import { applyTenants, onTenants } from '../tenants/shell'; // TENANTS-CORE-2690: the Tenant Relations switch and site kind
 import { blockKind, routeMissing, sensorEventsOnly, type BlockKind } from './nav-capabilities';
 import { ddPlaceDeclined } from './dd-place-fit';
 import { PillReserve } from './pill-reserve'; // ALARM-FOLLOWUPS-2641: the incident pill's room on the first row
@@ -231,6 +232,7 @@ export class SwApp extends LitElement {
   private stopTabsMode?: () => void;
   private stopPair?: () => void;
   private stopMobileOptions?: () => void;
+  private stopTenants?: () => void;
   private stopBrandLogo?: () => void;
   private navOrderUser: string | null = null;
   /** Bubble foundation: the skin in force (the bubble skin's phone shell is a dock row: pill stack + home button). */
@@ -2120,12 +2122,14 @@ export class SwApp extends LitElement {
     this.stopTabsMode = onTabsMode(() => this.requestUpdate()); // 0.1.153: tabs / hybrid / dropdown follows at once
     this.stopBrandLogo = onBrandLogo(() => this.requestUpdate()); // LOGOS-295: a saved logo / size shows at once
     this.stopMobileOptions = onMobileOptions(() => this.requestUpdate()); // הגדרות › כללי › אפשרויות נייד: the phone guards follow at once
+    this.stopTenants = onTenants(() => this.requestUpdate()); // TENANTS-CORE-2690: the rail follows the module's switch at once
     this.stopSession = onSession((s) => {
       this.session = s;
       applyCapabilities(s.mode === 'api' ? s.capabilities : null); // NN1: what the installation has decides which areas are offered (nav-capabilities.ts)
       // CR-038: the optional tickets module - its switch and its configured name (D33) arrive with the session (OFF by default, the static demo too: shell/nav.ts visibleAreas)
       if (!applyTicketsHidden({ 'tickets.enabled': s.mode === 'demo' ? 'false' : String(!!s.me?.modules?.tickets) })) startRfqQuestions(); // RFQQUESTIONS: the nav badge
       applyNoticesHidden(s.mode === 'api' && !!s.me?.modules?.notices); // CR-NOTICE106: the notice board tab (OFF by default, the static demo too)
+      applyTenants(s.mode === 'api' && !!s.me?.modules?.tenants, s.me?.modules?.tenants_kind); // TENANTS-CORE-2690: OFF by default, the static demo too
       applyAnnounceHidden(s.mode === 'api' && !!s.me?.modules?.announce); // FIX2200: the הכרזות tab follows announce.enabled (OFF by default, the static demo too)
       wireCalendars(); // CALENDARS-UI-2310: the module asks GET /calendar/module on every session (OFF in the navigation until it answers)
       setTicketNames(s.me?.modules?.tickets_name);
@@ -2488,6 +2492,7 @@ export class SwApp extends LitElement {
     this.stopTabsMode?.();
     this.stopPair?.();
     this.stopMobileOptions?.();
+    this.stopTenants?.();
     this.stopBrandLogo?.();
     this.phoneMq.removeEventListener('change', this.onPhoneMq);
     window.removeEventListener('keydown', this.onGlobalKey);
@@ -3058,6 +3063,7 @@ export class SwApp extends LitElement {
         if (s[1] === 'schedules') return html`<system-schedules></system-schedules>`; // הגדרות › תזמונים (CR-014)
         if (s[1] === 'wall') return html`<system-wall></system-wall>`; // הגדרות › מסכי קיר (CR-030)
         if (s[1] === 'notices') return html`<system-notices .boardId=${s[2] ?? ''}></system-notices>`; // הגדרות › לוח הודעות (CR-NOTICE106)
+        if (s[1] === 'tenants') return html`<system-tenants></system-tenants>`; // TENANTS-CORE-2690: הגדרות › קשרי דיירים (answers while the module is off)
         if (s[1] === 'calendars') return html`<system-calendars .route=${r}></system-calendars>`; // CALENDARS-UI-2310: הגדרות › יומנים
         if (s[1] === 'calendar-sync') return html`<system-calendar-sync></system-calendar-sync>`; // CALENDARS-UI-2310: הגדרות › חיבורי יומן
         if (s[1] === 'transit') return html`<system-transit></system-transit>`; // הגדרות › תחבורה ציבורית (BUSTIMES-295)
@@ -3162,6 +3168,9 @@ export class SwApp extends LitElement {
       case 'calendars':
         // CALENDARS-UI-2310: the rail entry's address; the screen checks the module and the rights itself
         return html`<calendars-page .route=${r}></calendars-page>`;
+      case 'tenants':
+        // TENANTS-CORE-2690: #/tenants/<section> - the category's screens (tenants/shell.ts TENANTS_SCREENS); the notice board tab keeps #/devices/notices
+        return html`<tenants-index .route=${r}></tenants-index>`;
       case 'tickets':
         // CR-038: #/tickets/<id> is a ticket on the full screen (D18); #/tickets/<mine|department|all> the list with its drawer (?t=) and the
         // create form (?new=1). #/tickets opens this user's first visible scope tab. The screens answer "the module is off" themselves.
@@ -3408,7 +3417,7 @@ export class SwApp extends LitElement {
           this.orderOpen = true;
           this.overlay.push();
         }}>${this.renderMenuPills()}</sw-user-menu>
-      <sw-nav-order .open=${this.orderOpen} .tabs=${visibleAreas(api, canNav, this.navOrder).filter((a) => a.id !== 'notices' && a.id !== 'calendars') /* NOTICEADD-295: follows מולטימדיה, not movable; CALENDARS-UI-2310: follows ראשי */} .order=${[...this.navOrder]}
+      <sw-nav-order .open=${this.orderOpen} .tabs=${visibleAreas(api, canNav, this.navOrder).filter((a) => a.id !== 'notices' && a.id !== 'calendars' && a.id !== 'tenants') /* NOTICEADD-295: follows מולטימדיה, not movable (TENANTS-CORE-2690: nor the category in its place); CALENDARS-UI-2310: follows ראשי */} .order=${[...this.navOrder]}
         .onSave=${(o: string[]) => saveNavOrder(o)} .onReset=${() => resetNavOrder()}
         @close=${() => {
           if (!this.orderOpen) return;
