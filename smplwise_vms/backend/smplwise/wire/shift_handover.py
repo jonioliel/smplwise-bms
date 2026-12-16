@@ -127,3 +127,97 @@ class ShiftHandoverSettings(ExactModel):
     """SHIFT-HANDOVER-2640: the switch of the shift summary and handover, the default shift length and how long the history is kept."""
     values: ShiftHandoverSettingsValues
     ranges: ShiftHandoverRanges
+
+
+# ---------------------------------------------------------------- SHIFT-AUTO-2670: the summary sends itself
+
+ShiftDeliveryChannel = Literal["email", "whatsapp"]
+
+
+class ShiftDeliveryConfig(ExactModel):
+    """The editable setup and the switch: `when` a shift is handed over or every morning `at` a local hour; `unattended` = also the shifts
+    nobody closed / the days nobody worked."""
+    enabled: bool
+    when: Literal["handover", "morning"]
+    at: str
+    unattended: bool
+    email_users: list[str]
+    whatsapp_users: list[str]
+
+
+class ShiftDeliveryRecipient(ExactModel):
+    """A person who may read the summary (or one already chosen who no longer may): how he can be reached; the address only masked."""
+    id: str
+    name: str
+    reach: Literal["ok", "no_address", "no_consent", "no_permission"]
+    email_reach: Literal["ok", "no_address", "no_permission"]
+    email_hint: str | None
+    roles: list[str]
+
+
+class ShiftDeliveryCounts(ExactModel):
+    sent: int
+    waiting: int
+    failed: int
+    skipped: int
+
+
+class ShiftDeliveryRow(ExactModel):
+    """One person's message of the last shift, by name."""
+    recipient: str | None
+    channel: ShiftDeliveryChannel
+    status: Literal["queued", "held", "retry", "sent", "failed", "skipped"]
+    reason: str | None
+    at: str | None
+
+
+class ShiftDeliveryLast(ExactModel):
+    """The last shift the automatic sending dealt with: `planned` = a message for every chosen person; `nobody` worked; `already_sent` = closed
+    after its message had gone out; `missed` = the server was not running for too long."""
+    kind: Literal["handover", "morning", "unattended"]
+    from_: str = Field(alias="from")
+    to: str
+    outcome: Literal["planned", "nobody", "already_sent", "missed"]
+    at: str
+    counts: ShiftDeliveryCounts
+    rows: list[ShiftDeliveryRow]
+
+
+class ShiftDeliveryTest(ExactModel):
+    """The last "send me a test now"."""
+    status: Literal["sent", "failed"]
+    reason: str | None
+    channel: ShiftDeliveryChannel
+    to: str | None
+    at: str
+    by: str | None
+
+
+class ShiftDeliveryMe(ExactModel):
+    """Where the caller's own test would go: the masked e-mail, and whether a number is there with consent."""
+    email: str | None
+    whatsapp: Literal["ok", "no_address", "no_consent"]
+
+
+class ShiftDeliveryView(ExactModel):
+    """GET / PUT /shift-handovers/delivery."""
+    config: ShiftDeliveryConfig
+    problems: list[Literal["shift_off", "no_recipients", "email_not_configured"]]
+    email_ready: bool
+    recipients: list[ShiftDeliveryRecipient]
+    ineligible: int
+    zone: str
+    next_send: str | None
+    shift_hours: int
+    last: ShiftDeliveryLast | None
+    last_test: ShiftDeliveryTest | None
+    me: ShiftDeliveryMe
+
+
+class ShiftDeliveryTestAnswer(ExactModel):
+    """POST /shift-handovers/delivery/test: what happened to the test message (`to` = the masked e-mail, null for WhatsApp)."""
+    status: Literal["sent", "failed"]
+    reason: str | None
+    channel: ShiftDeliveryChannel
+    to: str | None
+    at: str

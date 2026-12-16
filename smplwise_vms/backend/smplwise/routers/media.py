@@ -33,6 +33,7 @@ from ..services import camera_cards as cc
 from ..services import ha_camera_streams as hls
 from ..services import go2rtc as g2
 from ..services import live_codec as lc
+from ..services import support_windows
 from ..services.access import camera_decision, require_camera
 from ..services.leases import CameraLease
 from ..services.relay import close_with_error, relay_ws, sanitize_upstream_frame
@@ -501,7 +502,9 @@ async def _principal_for_ws(websocket: WebSocket) -> Principal | None:
         # caller here, so none of them is a way around the block. The refusal's audit row commits (Database.connection on ApiError).
         # LOWS-BACKEND-2550 (SEC-6): and the home-interface gate (auth.shared_steps runs it for every HTTP request) - a person limited to
         # the home interface opens only the home interface's own sockets, and not a category the administrator hid for them.
-        from ..services import home_interface, presence, service_identity
+        # SUPPORT-WINDOW-2670: and the support window's own judgement once more (as auth.shared_steps does for HTTP), whatever kind of
+        # session the socket came with - the product session judged it already (local_identity.remote_principal_ws), an app session did not.
+        from ..services import home_interface, presence, service_identity, support_windows
 
         with db.connection() as conn:
             service_identity.refuse_service_principal(conn, principal, None)
@@ -511,6 +514,7 @@ async def _principal_for_ws(websocket: WebSocket) -> Principal | None:
                              root_path=websocket.scope.get("root_path") or "")
             home_interface.enforce(conn, principal, websocket.scope.get("path") or "", None,
                                    root_path=websocket.scope.get("root_path") or "", method="GET")
+            support_windows.enforce(conn, principal, websocket.scope.get("path") or "", root_path=websocket.scope.get("root_path") or "", socket=True)
 
     try:
         await run_in_threadpool(_touch)
@@ -774,7 +778,8 @@ async def live_ws(websocket: WebSocket, camera_id: str, profile: str = Query("su
             make_stream=lambda: ensure_live_stream(settings, cam, choice, hardware=h265_conf.get("hw", lc.DEFAULT_TRANSCODE_HW) == "auto"),
             # T055: the relay keeps the camera only while the viewer still holds video.live on it (re-checked on every access
             # change of the user and every leases.RECHECK_S) - a revoke of an unrelated camera no longer ends this stream
-            lease=CameraLease(db, principal, camera_id, "video.live"), chain=chain, remote_cap=remote_cap, cap=cap, hello=hello,
+            # SUPPORT-WINDOW-2670: an installer's picture also ends with the support window itself, from memory (guard_lease)
+            lease=support_windows.guard_lease(CameraLease(db, principal, camera_id, "video.live")), chain=chain, remote_cap=remote_cap, cap=cap, hello=hello,
             extra=_merge(profile_fallback_details(profile, fallback), transport_fallback_details(websocket, transport_fallback, principal.user_id)),
         )
     finally:

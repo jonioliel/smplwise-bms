@@ -1,0 +1,1 @@
+const i=[["d10","fire","high","waiting","חדר חשמל","קומה -1",74,null],["d11","intrusion","high","seen","מחסן צפוני","קומת קרקע",1290,null]],n=[["d12","door_forced","medium","handled","יציאת חירום 2","קומה 1",2400,"יוסי לוי"],["d13","device_offline","low","waiting","מצלמת גג","גג",7300,null]];export{n as DEMO_QUEUE_AFTER,i as DEMO_QUEUE_BEFORE};

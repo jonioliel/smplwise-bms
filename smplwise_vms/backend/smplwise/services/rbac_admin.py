@@ -91,6 +91,9 @@ PERMISSION_LABELS: dict[str, str] = {
     # built-in system_admin only, never in a custom role, never delegable; a local Arx identity needs the second factor for it.
     "partner.manage": "ניהול ממשק השותפים: אסימונים, יעדי הודעות ויומן משלוחים",
     "video.export": "ייצוא וידאו",
+    # EVIDENCE-LINK-2680: hand an investigation file to somebody outside by a temporary protected link (site_admin, system_admin; SENSITIVE; the
+    # feature itself is OFF until switched on). Also needed: cases.manage on the whole file and video.export on every camera in it
+    "cases.share": "תיקי חקירה: מסירת תיק לגורם חיצוני בקישור מוגן",
     "ha.entity.control": "שליטה בישויות HA",
     "audio.talk": "דיבור דו־כיווני",
     "camera.ptz": "שליטת PTZ",
@@ -1012,7 +1015,9 @@ def local_binding_check(conn: sqlite3.Connection, principal: Principal, user_id:
     (Ingress) channel - on the remote channel (or when the caller's channel is unknown: `remote` defaults to True, fail closed)
     the refusal looks exactly like the dedicated routes' (404 `not_found`, as if the route did not exist), audited
     `rbac.bind` denied `local_admin_target_remote`."""
-    from ..services import local_identity
+    from ..services import local_identity, support_windows
+
+    support_windows.refuse_support_user(conn, user_id)  # SUPPORT-WINDOW-2670: no role, ever (the window's own is written with the window)
 
     def refuse(code: str, message: str, status: int) -> ApiError:
         audit(conn, actor=principal, action="rbac.bind", decision="denied", resource_type="user", resource_id=user_id, reason=code, details={"role_id": role_id})

@@ -178,7 +178,8 @@ def test_heap_wait_and_wait_idle():
     now = time.monotonic()
     assert heap_wait([]) == dw.MAX_WAIT_S == 1.0
     assert heap_wait([(now - 5, 0, "j")]) == 0.0, "an overdue job: no wait"
-    assert 0.0 < heap_wait([(now + 0.3, 0, "j")]) <= 0.3
+    # 1e-9: with no clock tick between the two reads, (now + 0.3) - now is 0.3000000000029 in floating point, not exactly 0.3
+    assert 0.0 < heap_wait([(now + 0.3, 0, "j")]) <= 0.3 + 1e-9
     assert heap_wait([(now + 60, 0, 1, "j")]) == 1.0, "never longer than a second, whatever the entry's shape"
     assert wait_idle(lambda: True, 0.0) is True, "asked at least once"
     t0 = time.monotonic()

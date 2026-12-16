@@ -59,7 +59,7 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 # never skips its tables - tests/test_self_heal_2660.py checks this list holds the file's real number
 # ALARM-PROCEDURE-2660 review H2: 0239 (the incident procedures; 0238 was its pilot number and SELF-HEAL-2660's final one)
 # RECORDING-CERT-2650: 0237 (the recording certificates; the lead's plan 2026-12-13, 0236 is SHIFT-HANDOVER-2640)
-GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239")
+GUARDED_MIGRATIONS = ("0036", "0037", "0232", "0233", "0234", "0235", "0237", "0238", "0239", "0241")
 # one `ALTER TABLE <t> ADD COLUMN <c> ...;` statement of a migration file (its table and column)
 _ADD_COLUMN = re.compile(r"^ALTER TABLE (\w+) ADD COLUMN (\w+)[^;]*;", re.M)
 # one `CREATE [UNIQUE] INDEX ...;` statement of a migration file

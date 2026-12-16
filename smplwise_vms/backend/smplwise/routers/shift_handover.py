@@ -14,11 +14,15 @@ own rights. Reading a handover's free text is audited once per user and handover
 * `GET  /shift-handovers?page=&size=`      the history, newest first (at most 20 a page; site-wide)
 * `GET  /shift-handovers/settings`         the switch, the default shift length, the history kept (system.configure, installation)
 * `PUT  /shift-handovers/settings`         change them (system.configure, installation; audited `shift.handover.settings`)
+* `GET  /shift-handovers/delivery`         SHIFT-AUTO-2670: the summary that sends itself - setup, last result (system.configure, installation)
+* `PUT  /shift-handovers/delivery`         change it, turn it on or off (system.configure, installation; audited `shift.delivery.update`)
+* `POST /shift-handovers/delivery/test`    "send me a test now" to the caller only (system.configure + reports.shift; audited `shift.delivery.test`)
 * `GET  /shift-handovers/{id}`             one handover (site-wide)
 * `POST /shift-handovers`                  end the shift: write a handover (site-wide; audited `shift.handover.create`)
 * `POST /shift-handovers/{id}/read`        acknowledge it (site-wide, never the author; audited `shift.handover.read` the first time)
 
-Read-only towards the building: nothing here operates a device, sends a message or changes Home Assistant."""
+Read-only towards the building: nothing here operates a device or changes Home Assistant. The only message a route sends is the test, to the
+person who asked for it; the shifts' own messages leave from the housekeeping pass (services/shift_delivery.py)."""
 from __future__ import annotations
 
 import math
@@ -27,12 +31,14 @@ import time
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
 
 from ..audit import audit
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..errors import ApiError, field_error, not_found
 from ..rbac import INSTALLATION, Principal, permissions_anywhere, require
+from ..services import shift_delivery as auto
 from ..services import shift_handover as svc
 from ..wire import shift_handover as W
 from ..wire import wire
@@ -174,6 +180,80 @@ def put_settings(request: Request, body: SettingsIn, principal: Principal = Depe
           request_id=_rid(request), details={"changed": sorted(k for k in changes if before[k] != after[k]),
                                              **({"enabled": after["enabled"]} if "enabled" in changes else {})})
     return _settings_answer(conn)
+
+
+# ---------------------------------------------------------------- SHIFT-AUTO-2670: the summary sends itself
+
+@router.get("/shift-handovers/delivery", **wire(W.ShiftDeliveryView))
+def get_delivery(principal: Principal = Depends(current_principal_ro), conn: sqlite3.Connection = Depends(get_read_conn)) -> dict[str, Any]:
+    """SHIFT-AUTO-2670: the automatic sending - its setup, what is missing, who may be chosen, the last shift's result and the last test."""
+    require(conn, principal, CONFIGURE, INSTALLATION)
+    return auto.view(conn, principal, now_ts())
+
+
+class DeliveryIn(BaseModel):
+    """A partial change of the setup (services/shift_delivery.EDITABLE; each value is checked there) and / or the switch."""
+    model_config = ConfigDict(extra="forbid")
+    config: dict[str, Any] | None = None
+    enabled: StrictBool | None = None
+
+
+@router.put("/shift-handovers/delivery", **wire(W.ShiftDeliveryView))
+def put_delivery(request: Request, body: DeliveryIn, principal: Principal = Depends(current_principal),
+                 conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
+    """SHIFT-AUTO-2670: save the setup and / or turn the automatic sending on or off. Turning it on needs the shift part on, somebody chosen and,
+    for e-mail, outgoing mail (422 `setup_incomplete` naming what is missing). A person who may not read the summary cannot be chosen.
+    Audited with counts only."""
+    require(conn, principal, CONFIGURE, INSTALLATION)
+    before = auto.load(conn)
+    try:
+        cfg = auto.save(conn, auto.validate(conn, body.config or {}), body.enabled, principal.user_id, now_ts())
+    except auto.Invalid as e:
+        if e.code == "setup_incomplete":
+            raise field_error("ההגדרה לא הושלמה.", e.fields, code="setup_incomplete") from None
+        raise field_error("ערך לא תקין.", e.fields) from None
+    audit(conn, actor=principal, action="shift.delivery.update", decision="allowed", resource_type="settings", resource_id=auto.CONFIG_KEY, request_id=_rid(request),
+          details={"enabled": cfg["enabled"], "was_enabled": before["enabled"], "when": cfg["when"], "at": cfg["at"], "unattended": cfg["unattended"],
+                   "email_users": len(cfg["email_users"]), "whatsapp_users": len(cfg["whatsapp_users"])})
+    return auto.view(conn, principal, now_ts())
+
+
+class DeliveryTestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    channel: Literal["email", "whatsapp"]
+
+
+TEST_REFUSED = {
+    "shift_off": (409, "סיכום המשמרת כבוי."),
+    "not_permitted": (403, "אין הרשאה לסיכום המשמרת."),
+    "email_not_configured": (409, "הדואר היוצא עדיין לא הוגדר."),
+    "no_address": (422, "אין כתובת או מספר לשליחת הבדיקה."),
+    "no_consent": (422, "אין אישור לקבלת הודעות למספר הזה."),
+}
+
+
+@router.post("/shift-handovers/delivery/test", **wire(W.ShiftDeliveryTestAnswer))
+def test_delivery(request: Request, body: DeliveryTestIn, principal: Principal = Depends(current_principal_ro),
+                  conn: sqlite3.Connection = Depends(get_read_conn)) -> Any:
+    """SHIFT-AUTO-2670: the last shift's summary NOW, to the caller's own e-mail or number, with the caller's rights and language. system.configure
+    and reports.shift; 3 a minute per user (429 + Retry-After), WhatsApp also 3 an hour. Never counts as a shift's message; kept as the
+    last test. Audited without the address."""
+    require(conn, principal, CONFIGURE, INSTALLATION)
+    wait = auto.test_wait(principal.user_id, body.channel)
+    if wait is not None:
+        err = ApiError(429, "rate_limited", "יותר מדי בדיקות. אפשר לנסות שוב מאוחר יותר.", retryable=True, details={"retry_after_s": wait})
+        return JSONResponse(status_code=429, content=err.payload(_rid(request) or ""), headers={"Retry-After": str(wait)})
+    trail = {"actor": principal, "action": "shift.delivery.test", "resource_type": "settings", "resource_id": auto.CONFIG_KEY, "request_id": _rid(request)}
+    try:
+        out = auto.send_test(request.app.state.db, principal, body.channel, now_ts())
+    except auto.Refused as e:
+        status, text = TEST_REFUSED[e.code]
+        with request.app.state.db.write_aside(label="shift.delivery.test") as w:
+            audit(w, **trail, decision="denied" if status == 403 else "allowed", reason=e.code, details={"channel": body.channel})
+        raise ApiError(status, e.code, text) from None
+    with request.app.state.db.write_aside(label="shift.delivery.test") as w:
+        audit(w, **trail, decision="allowed", details={"channel": body.channel, "status": out["status"], "reason": out["reason"]})
+    return {k: out[k] for k in ("status", "reason", "channel", "to", "at")}
 
 
 @router.get("/shift-handovers/{hid}", **wire(W.ShiftHandoverDetail))

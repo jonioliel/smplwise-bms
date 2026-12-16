@@ -38,6 +38,7 @@ os.environ.setdefault("SW_ACCESS_GRANTS_WORKER", "0")
 os.environ.setdefault("SW_TRANSIT", "0")
 # CR-039 DOORWIN-295: the door-windows watchdog thread stays off; tests call door_windows.WORKER.run_once / sync / watch with explicit instants
 os.environ.setdefault("SW_DOORWIN_WORKER", "0")
+os.environ.setdefault("SW_SUPPORT_WINDOW_WORKER", "0")  # SUPPORT-WINDOW-2670: tests call support_windows.tick directly
 os.environ.setdefault("SW_WISKEY_FEED_WORKER", "0")  # WISKEY-FEED-2600: tests call wiskey_feed.check / tick directly
 os.environ.setdefault("SW_WISKEY_BUNDLE_STARTUP", "0")  # WISKEY-BUNDLE-2631: tests call wiskey_package.bundle_startup directly
 os.environ.setdefault("SW_STARTUP_WARMUP", "0")  # WARMUP-POLISH-2421: no warm-up thread in the test apps (tests call startup_warmup.run)

@@ -110,7 +110,14 @@ def custom_roles(conn: sqlite3.Connection) -> dict[str, list[str]]:
     return cached
 
 
+# SUPPORT-WINDOW-2670: roles the product gives by itself and no person can give - not in roles.json, so absent from `all_roles` (every picker,
+# the custom-role editor, validate_binding). A binding with one counts only for the user of an open support window (`_active_bindings`).
+INTERNAL_ROLES: dict[str, list[str]] = {"support_window_live": ["video.live"]}
+
+
 def role_permissions(conn: sqlite3.Connection, role_id: str) -> list[str]:
+    if role_id in INTERNAL_ROLES:
+        return list(INTERNAL_ROLES[role_id])
     return ROLES.get(role_id) or custom_roles(conn).get(role_id, [])
 
 
@@ -301,7 +308,11 @@ def _active_bindings(conn: sqlite3.Connection, principal: Principal) -> list[sql
         # USR2 defence in depth: a local identity never holds system_admin, and never anything through a group (the routes refuse
         # both; a row written behind their back - a restored archive, a hand edit - still grants nothing)
         rows = [b for b in rows if b["role_id"] != "system_admin" and b["subject_kind"] == "user"]
-    return _drop_dead_allows(conn, rows)
+    # SUPPORT-WINDOW-2670: the user of a support window holds its own internal role while the window is open and nothing else, ever; on
+    # anybody else that role grants nothing
+    from .services import support_windows
+
+    return _drop_dead_allows(conn, support_windows.only_own_bindings(conn, str(principal.user_id or ""), rows))
 
 
 def _demo_refuses(conn: sqlite3.Connection, permission: str) -> bool:
@@ -471,7 +482,7 @@ def role_name(conn: sqlite3.Connection, role_id: str) -> str:
     the tickets grant roles say "{tickets}"), rendered here with the configured name; a custom role keeps the name it was saved with."""
     name = ROLE_NAMES_HE.get(role_id)
     if name is None:
-        return role_id
+        return t("support.role_live") if role_id in INTERNAL_ROLES and "support.role_live" in _CATALOGUE else role_id
     if "{" in name:
         from .services.tickets import naming
 
