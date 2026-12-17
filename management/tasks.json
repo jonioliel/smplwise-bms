@@ -41611,5 +41611,965 @@
     "owner": null,
     "commit": null,
     "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-CORE-2690",
+    "title": "Tenant Relations foundation: units and cards, activity log, settings, permissions and roles, module switch, category shell",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Migration 0243 (the change request's 0250) (tenant_units, tenant_cards, tenant_activity). With tenants.enabled off nothing changes for any role, route, screen or backup. With it on: a user without a tenants.* permission sees nothing of the list; a building-scoped holder never gets a row of another building (list, id probe, audience); a number is stored once per apartment; a list never carries a full number and 'show' writes its log row first; the activity log refuses updates; settings keep their bounds and audit every change; the roles tenants_manager / tenants_committee / tenants_treasurer and the committee visibility settings work as CR section 7. The file-part registry and the gate-router registry exist as empty interfaces. Design: docs/changes/CR-TENANTS-2690.md. Change note docs/changes/TENANTS-CORE-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-CORE-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-CORE-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "deep",
+      "review": "deep",
+      "effort": "high",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-CORE-2690, change note docs/changes/TENANTS-CORE-2690.md, tests/test_tenants_core_2690.py, frontend/tests/unit-tenants-core-2690.spec.ts; areas: migrations/0243_tenants_core.sql (the row branch's 0250), services/tenants/ (model, store, settings_doc, access, activity, scope), routers/tenants.py, wire/tenants.py, roles.json, rbac texts, backup lists, frontend src/tenants shell + settings page + rail entry behind the switch; migration 0243 (the change request's 0250)"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 1, wave 1): head 1ffc073bf merged at 7171c8c08; migration 0250 renumbered to 0243 (666704767). PC (section 5): test_tenants_core_2690 45 passed (first round 44 passed, 1 failed - the export cell guard, fixed in f3ee1e053), and 45 passed again after the 2.67 merge at e6d53d586.",
+      "2026-12-17 (section 6, gate run 3): the row's new Settings tab moved the Settings strip - 24 desktop pixel failures in 9 files, the diffs read (the strip's text line only), 35 baselines re-taken on the runner (f76638545: 37 passed, 3 skipped, 0 failed); two WisKey backend specs learn the three tenants_* roles and the module's switches (76c86ab87; with test_tenants_core_2690 and test_rbac_matrix 138 passed).",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "1ffc073bf",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-WA-2690",
+    "title": "Tenant Relations: the two WhatsApp uses on the shared number - share, code allowance, consent basis",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-CORE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Uses tenants.codes and tenants.messages join the use mapping and resolve, when unmapped, to the notifications then the tickets number. tenants.messages takes at most its share (default 50 %) of the number's hourly and daily budget, also under parallel senders; urgent ignores the share, never the number's ceiling; a pairing code goes ahead of queued broadcasts, has its own allowance and is cancelled when it could not leave in two minutes; a message goes only to a card with consent; the handlers' allow-list behaves as today for every other use. Interface services/tenants/wa.py: send_code, send_message. No migration. Design: docs/changes/CR-TENANTS-2690.md. Change note docs/changes/TENANTS-WA-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-WA-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-WA-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "deep",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-WA-2690, change note docs/changes/TENANTS-WA-2690.md, tests/test_tenants_wa_2690.py; the existing pacing and messaging-account tests stay green; areas: services/tenants/wa.py, smallest change in services/messaging_accounts.py (per-use share), messaging-channel settings card texts; no migration"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 1, wave 2): pilot/TENANTS-WAFIX-2690 at 473df2473 (contains pilot/TENANTS-WA-2690 at 82296bf5a) merged at 1b724c296; the review-fix branch was not approved on the test server. PC (section 5): test_tenants_wa_2690 32 passed, test_tenants_wa_budget_2690 13 passed.",
+      "Full gate run 1 (tr2690r1, environment failure): 'database is locked' in test_tenants_wa_2690 under the runner's load; it passes alone (32/32) - follow-up TENANTS-WA-AUDIT-FLAKE.",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "473df2473",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-STRUCT-2690",
+    "title": "Tenant Relations: structure editor - wizard, per-floor edit, rename / merge / remove with a move, file import with a preview",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-CORE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A wizard run produces exactly the units of its dry run; floors come from the tree and a missing floor can be added; per-floor counts differ; a unit with cards cannot be removed without moving them; rename keeps cards and pairings; merge moves the cards in one transaction; a hand-added unit gets a letter and does not renumber its neighbours; a CSV or Excel import shows what will be created and which rows are wrong before anything is stored, and applying a stale preview is refused; commercial wording. No scrolling on desktop, tablet and phone. No migration. Design: docs/changes/CR-TENANTS-2690.md. Change note docs/changes/TENANTS-STRUCT-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-STRUCT-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-STRUCT-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-STRUCT-2690, change note docs/changes/TENANTS-STRUCT-2690.md, tests/test_tenants_structure_2690.py, tests/test_tenants_import_2690.py, frontend/tests/evidence-tenants-structure-2690.spec.ts; areas: services/tenants/structure.py, importer.py, routers/tenants_structure.py, wire/tenants_structure.py, frontend src/tenants/tenants-structure.ts + import dialog; no migration"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 1, wave 2): head 9b460792a merged at 6784b116a. Train fixes: the import's card-rights test (5ab4313a8), 'merge' disabled for every unit (a product fix: the floor panel finds the selected unit by key; f19d15e2b), the quick start's wait (2106bb00d), the 'unit holds cards' refusal's count form for one (16b924f1b). PC (section 5): test_tenants_structure_2690 33 passed, test_tenants_import_2690 31 passed; evidence-tenants-structure-2690 24 of 24 runs; test_count_forms_2660 red 88 passed / 1 failed, green 89 passed.",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "9b460792a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-RESIDENTS-2690",
+    "title": "Tenant Relations: the residents screen - tree, building picture, card panel, card editing, paired phones",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-CORE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Tree of building, floors and units beside the building picture by contact channel; the card panel shows name, role, masked phone with logged 'show', consent, app state (link not sent / link sent / paired phones with version) and revoke; create, edit, move and remove a card; changing the number warns that pairings end; the paired-phones list is empty-state safe before the gate row merges; committee holders see what the settings allow. Three screen sizes, both languages, no scrolling. No migration. Design: docs/changes/CR-TENANTS-2690.md. Change note docs/changes/TENANTS-RESIDENTS-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-RESIDENTS-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-RESIDENTS-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-RESIDENTS-2690, change note docs/changes/TENANTS-RESIDENTS-2690.md, frontend/tests/evidence-tenants-residents-2690.spec.ts, frontend/tests/unit-tenants-residents-2690.spec.ts; areas: frontend src/tenants/tenants-residents.ts, card panel and editor; card routes only where the screen needs a field; no migration"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 1, wave 2): head 77bc38565 merged at 7204fd743. PC (section 5): test_tenants_residents_2690 23 passed; evidence-tenants-residents-2690 36 of 36 runs (12 tests on desktop, tablet and phone) with nothing scrolling.",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "77bc38565",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-GATE-2690",
+    "title": "Tenant Relations: the residents' gate and device pairing (server) - building links, one-time code, device credential, sessions, limits, revoke",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-CORE-2690",
+      "TENANTS-WA-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Migration 0244 (the change request's 0251). The gate is a closed route family on the public listener, off by default, uniform 'not found' while off. Pairing by a number that is on a card and a one-time WhatsApp code; an unknown number is indistinguishable from outside; five wrong codes end the attempt; caps per number, network, link and installation before any database read; the device credential rotates at every exchange and reuse ends the device; Android exchanges are signed by a hardware-held key; limits X (numbers per apartment) and Y (devices per number) hold under parallel pairing; revoke, sign-out, number change and card removal end access on the next request; no gate value is accepted by an operator route and no operator route exists on the gate; nothing secret reaches a log, audit or activity row. Every test of the security document's test map for the server passes. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-GATE-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-GATE-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-GATE-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "deep",
+      "review": "deep",
+      "effort": "high",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-GATE-2690, change note docs/changes/TENANTS-GATE-2690.md, tests/test_tenants_gate_2690.py, tests/test_tenants_gate_attacks_2690.py; the public listener's isolation tests stay green; areas: migrations/0244_tenants_gate.sql (the row branch's 0251), services/tenants/gate_*.py, the listener's start condition and route family (public edge / runtime, smallest change), routers/tenants_devices.py, wire/tenants_gate.py; migration 0244 (the change request's 0251)"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 1, wave 2): head 204f78092 merged at e2fc14d2d, round 4 (bbbfba9d4) at b83902540; migration 0251 renumbered to 0244. PC (section 5): test_tenants_gate_2690 46 passed, test_tenants_gate_attacks_2690 76 passed (again after the 2.67 merge at e6d53d586). Security reviews of 15.12 and 16.12 closed in rounds 1-4 (change note).",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "bbbfba9d4",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-BOARD-2690",
+    "title": "Tenant Relations: notice board as a tab, notice-board-only mode, site kind and its vocabulary",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-CORE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "With the module off the rail and the notice board are unchanged (same pixels, same addresses, same permissions). With it on the notice board is a tab of the category, old addresses still open, and a user with only notices.* works as before inside that single tab; a building without units keeps its boards. The setting site.kind (residential / commercial / mixed) swaps the vocabulary in both languages. No migration. Design: docs/changes/CR-TENANTS-2690.md. Change note docs/changes/TENANTS-BOARD-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-BOARD-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-BOARD-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "low",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-BOARD-2690, change note docs/changes/TENANTS-BOARD-2690.md, tests/test_tenants_board_2690.py, frontend/tests/evidence-tenants-board-2690.spec.ts; areas: rail and router entries, redirects, site.kind setting, vocabulary keys; no migration"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 1, wave 2): head fbaea35c5 merged at 34d06213a, the fast-forward to 27e5df530 (two Linux baselines of the switched-off board) at 66e6072a8. PC (section 5): test_tenants_board_2690 9 passed.",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "27e5df530",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-PAGE-2690",
+    "title": "Tenant Relations: the residents' page - own bundle, pairing screens, home frame, settings, offline, both languages",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-GATE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A separate entry built to its own output folder and served only by the gate; neither bundle contains the other's modules (repository test). First opening with the building's name and one field, the code screen that continues by itself, home, settings (consent, language, my phones, sign out), the update card, 'offline - showing what was saved'; a switched-off feature has no tab; at most five tabs; Hebrew and English; phone-sized layouts with safe areas. A section registry lets the messages, inquiries and payments rows add their screens. No migration. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-PAGE-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-PAGE-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-PAGE-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-PAGE-2690, change note docs/changes/TENANTS-PAGE-2690.md, frontend/tests/unit-resident-2690.spec.ts, frontend/tests/evidence-resident-2690.spec.ts, the bundle-separation repository test; areas: frontend/resident.html, frontend/src/resident/, build entry and output folder; no migration"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 1, wave 3): head a6eafa210 merged at 1cd2fe134, 217b32591 at e3821f8e3, b1315fbe2 at 5b2521d11. Train fixes: the page's Hebrew pairs, one public fetch, the download page mounted on /<prefix>/d (2e2a11ad9); the residents' page bundle www-resident built and committed at 399bc5b1c. PC (section 5): the residents' page spec after its fix 45 passed; the runner's first run (81a3503ce): the residents' page specs 66 passed.",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "b1315fbe2",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-MSG-2690",
+    "title": "Tenant Relations: messages - audience, preview, delivery to app / board / WhatsApp, receipts, reminder",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-CORE-2690",
+      "TENANTS-WA-2690",
+      "TENANTS-GATE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Migration 0245 (the change request's 0252). An audience is chosen by a ready rule or on the building picture; the preview (people, in the app, by WhatsApp, on the board, who will not get it and why, WhatsApp count and estimated time) equals what is sent; a second press confirms; the message reaches the app of every card in the audience and nobody else; WhatsApp goes only where the setting and the consent allow, inside the share; the notice-board item appears on that building's boards only; a withdrawn message leaves the app; read receipts follow the setting; a reminder goes to those who did not read; recipients are fixed at send time. Resident side: the home feed and 'read'. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-MSG-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-MSG-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-MSG-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-MSG-2690, change note docs/changes/TENANTS-MSG-2690.md, tests/test_tenants_messages_2690.py, frontend/tests/evidence-tenants-messages-2690.spec.ts; areas: migrations/0245_tenants_messages.sql (the row branch's 0252), services/tenants/messages.py, audience.py, delivery.py, gate_messages.py, routers/tenants_messages.py, wire/tenants_messages.py, frontend src/tenants/tenants-messages.ts, src/resident/section-messages.ts; migration 0245 (the change request's 0252)"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 1, wave 3): head b345660e6 merged at 0f2e879b9; migration 0252 renumbered to 0245. Train fixes: the estimate test with the residents' ceiling (362501bf1), 'who, what, who gets it' and the estimate's count form for one (2106bb00d), the spec takes the last preview once the send key is ready (9c41909a3; red then green on the PC under a 2.5 s delay, 18 passed on three sizes). PC (section 5): test_tenants_messages_2690 40 passed; unit-tenants-messages-2690 7 passed.",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "b345660e6",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-LINK-2690",
+    "title": "Tenant Relations: the app link - per-building link, send to one or many, printed sheet, download page, release offer",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-GATE-2690",
+      "TENANTS-WA-2690",
+      "TENANTS-RESIDENTS-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Migration 0248 (the change request's 0255). One link per building that names the building and nothing else; replacing it ends the old one at once; send from a card or to everybody without a paired phone by building, floor or unit, with a preview of who gets it, who got it and did not install, and who cannot get it; a printable sheet with the same link as a code to scan; the card states 'link not sent / link sent / paired'. The download page detects the phone: Android gets the download and the honest one-time steps, iPhone continues to the page. The package is offered only when its sidecar validates, the application id is the residents' one and it is release-signed; the release offer carries version, size and SHA-256. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-LINK-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-LINK-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-LINK-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-LINK-2690, change note docs/changes/TENANTS-LINK-2690.md, tests/test_tenants_link_2690.py, frontend/tests/evidence-tenants-invite-2690.spec.ts; areas: migrations/0248_tenants_link.sql (the row branch's 0255), services/tenants/link_send.py, app_release.py, gate_download.py, routers/tenants_link.py, frontend src/tenants/tenants-invite.ts, src/resident/download-page.ts; migration 0248 (the change request's 0255)"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 1, wave 3): head be2c3d972 merged at d3498d4e8 (+ 3e3f7b662), round 3 (a772394de) at 5763466e6 (+ c82bb3396: HEAD on the gate counts nothing); migration 0255 renumbered to 0248. PC (section 5): test_tenants_link_2690 107 passed, 1 skipped (a symbolic link cannot be made on the Windows account). No residents' package is offered until RESIDENT_CERT_SHA256 is recorded (no_pin).",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "a772394de",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-INBOX-2690",
+    "title": "Tenant Relations: inquiries - resident side, inbox, replies, turn into a service ticket",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-GATE-2690",
+      "TENANTS-PAGE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Migration 0246 (the change request's 0253). A resident writes to the committee or to the management with a subject and one photo (through the existing image intake); the inquiry appears as new only for those it was addressed to; free and canned replies reach the resident's app; 'open a service ticket' creates exactly one ticket through the single ticket-creation path, needs tickets.create, and is absent while the tickets module is off; the resident sees 'in handling' with the ticket's number and the close; an offline inquiry is sent once. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-INBOX-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-INBOX-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-INBOX-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-INBOX-2690, change note docs/changes/TENANTS-INBOX-2690.md, tests/test_tenants_inquiries_2690.py, frontend/tests/evidence-tenants-inbox-2690.spec.ts; areas: migrations/0246_tenants_inquiries.sql (the row branch's 0253), services/tenants/inquiries.py, gate_inquiries.py, routers/tenants_inquiries.py, wire/tenants_inquiries.py, frontend src/tenants/tenants-inbox.ts, src/resident/section-inquiries.ts; migration 0246 (the change request's 0253)"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 1, wave 4): head 616bbd7ba merged at ba757c70a; migration 0253 renumbered to 0246. PC (section 5): test_tenants_inquiries_2690 42 passed.",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "616bbd7ba",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-PAY-2690",
+    "title": "Tenant Relations: payment tracking - demands, per-apartment state, 'I paid', approval, reminders, export",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-GATE-2690",
+      "TENANTS-PAGE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Migration 0247 (the change request's 0254). A demand (one-off or monthly; amount as an integer of minor units) creates one row per unit of its audience; states unpaid / reported / paid / late / exempt on the building picture; 'I paid' moves the unit to reported and only an approval with a means and a reference moves it to paid (per the setting); reminders in the app before, on and after the due date; a resident sees only their own apartment and never which co-resident reported; the committee sees per the setting; the export matches the screen. No card, bank or standing-order field exists; the tab can be switched off. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-PAY-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-PAY-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-PAY-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-PAY-2690, change note docs/changes/TENANTS-PAY-2690.md, tests/test_tenants_payments_2690.py, frontend/tests/evidence-tenants-payments-2690.spec.ts; areas: migrations/0247_tenants_payments.sql (the row branch's 0254), services/tenants/payments.py, gate_payments.py, routers/tenants_payments.py, wire/tenants_payments.py, frontend src/tenants/tenants-payments.ts, src/resident/section-payments.ts; migration 0247 (the change request's 0254)"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 1, wave 4): head 6ddc13afa merged at 718d07272; migration 0254 renumbered to 0247. Train fixes: the CSV export through export_cells and the screen's language helper (f3ee1e053), the building panel, the unit card on a tablet and a phone, the spec's waits (f19d15e2b, 2106bb00d). PC (section 5): test_tenants_payments_2690 37 passed.",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "6ddc13afa",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-ANDROID-2690",
+    "title": "Tenant Relations: the residents' Android app - flavor, credential storage, single origin, self-update checks, signing configuration",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-GATE-2690",
+      "TENANTS-PAGE-2690",
+      "TENANTS-LINK-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "A second flavor of the existing shell with its own application id, name, icon and signing configuration, installed beside the operator app; no server list and no operator source set; opens one origin and path only; holds the device credential in hardware-backed storage and gives the page only a short session through one frozen object; self-update refuses a package whose size, SHA-256, application id, version code (must be higher) or signing certificate does not match; a release build is impossible without the owner's key, which is never in the repository. The building hand-off experiment (address inside the package without breaking the signature) is recorded with its result; the app works without it. The three-phone install check is a recorded manual check. No migration. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-ANDROID-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-ANDROID-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-ANDROID-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "deep",
+      "review": "deep",
+      "effort": "high",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-ANDROID-2690, change note docs/changes/TENANTS-ANDROID-2690.md, JVM unit tests under mobile/android-shell (origin rule, update checks, credential store); build of both flavors on the test server; phone matrix NOT_RUN until phones are provided; areas: mobile/android-shell/ (flavors, resident source set, signing configuration from the environment), docs/operations guide; no migration"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 1, wave 4): head 31f10b0a6 merged at 5bae05013, round 4 (d1161aacb) at aa3f82070. PC (section 5): test_tenants_android_2690 21 passed. The residents' release key's fingerprint is not recorded yet: no residents' package ships with 2.69 (TENANTS-LINK-2690's no_pin).",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "d1161aacb",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-FILE-2690",
+    "title": "Tenant Relations: the resident file and the apartment file - six parts, history, logged reveal, export",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-RESIDENTS-2690",
+      "TENANTS-MSG-2690",
+      "TENANTS-INBOX-2690",
+      "TENANTS-PAY-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "The file opens from the card and from the unit: details with the change history (who, when, from -> to), inquiries and tickets (tickets read from the tickets module; inquiries only while it is off), access (empty state until the door phase; the hidden-value 'show' mechanism with its log row), payments, messages with delivery and read per the setting, and the activity log in both directions with filters. The apartment file shows all the unit's residents. Every reveal and export is in the activity log and the audit log; the committee sees exactly what the settings allow; long lists page without scrolling; export to a file. No migration. Design: docs/changes/CR-TENANTS-2690.md. Change note docs/changes/TENANTS-FILE-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-FILE-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-FILE-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-FILE-2690, change note docs/changes/TENANTS-FILE-2690.md, tests/test_tenants_file_2690.py, frontend/tests/evidence-tenants-file-2690.spec.ts; areas: services/tenants/file.py, routers/tenants_file.py, wire/tenants_file.py, frontend src/tenants/tenants-file.ts; no migration"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 6, wave 5): head 6625ec899 (built on the train at 872f55cd5) merged at 25697fb79, no conflict; merge notes M1-M4 in PRIVACY's merge (fe7bf1016); fb4100242 (ruff F401). PC at 82874cd87: test_tenants_file_2690 passed; the tenants unit specs 123 passed; the tenants and residents' evidence specs 297 passed, 3 skipped.",
+      "2026-12-17 (section 6, gate run 3): unit-empty-state-icons failed on three projects (the file's empty lists named no icon) - fixed in the product (2ae1683e0: each part's own icon, the lock on the committee's notice); with unit-uxfix-rtl on three projects 51 passed, and with unit-tenants-file-2690 21 passed.",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "6625ec899",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-PRIVACY-2690",
+    "title": "Tenant Relations: consent question, opt-out, retention pass, purge, 'my data' export and erasure, backup rules",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-GATE-2690",
+      "TENANTS-PAGE-2690",
+      "TENANTS-MSG-2690",
+      "TENANTS-INBOX-2690",
+      "TENANTS-PAY-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Migration 0249 (the change request's 0256). The WhatsApp consent question appears once after the first sign-in and is stored with its time, way and notice version; an opt-out (app, management, or the agreed word on WhatsApp - inbound can only withdraw) stops WhatsApp before the next send; the retention pass deletes exactly what is due for every table of the module; a resident who left is purged after the period and old rows show 'former resident'; a copy of 'everything about me' contains only that person's data from an allow-list of columns; erasure keeps the building's records without the person's details; a project backup carries the lists and never a pairing, and a restore leaves every phone to pair again. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-PRIVACY-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-PRIVACY-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "deep",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-PRIVACY-2690, change note docs/changes/TENANTS-PRIVACY-2690.md, tests/test_tenants_privacy_2690.py; areas: migrations/0249_tenants_privacy.sql (the change request's 0256; made on the train's numbering), services/tenants/privacy.py, retention.py, gate_privacy.py, janitor registration, routers/tenants_privacy.py, consent screen of the page, inbound opt-out hook; migration 0249 (the change request's 0256)"
+    ],
+    "evidence": [
+      "2026-12-16 (RELEASE-2690-TRAIN section 6, wave 5): head aa5c3f36a (built on the train at 872f55cd5) merged at fe7bf1016 (conflicts in routers/__init__.py, gen_wire_types.py, test_tenants_core_2690.py - both rows' lines; generated files re-made); migration 0249 made on the train. c43a069ee joins it with rows A and B (join codes as a gate credential; the note of 'I paid' in my data, erasure and retention): red first 5 failed, green 55 of 55 at c1785102f; the mutation runs were never committed.",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "aa5c3f36a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-ANSWERS-A-2690",
+    "title": "Tenant Relations: the owner's answers of 16.12, part A - the gate's join limits, timeouts and tracking table, invitation rules, residents' WhatsApp inbound off by default, WhatsApp reminders, the page name and logos, waiting phones, the administrator's one-time join code, the app name",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-GATE-2690",
+      "TENANTS-LINK-2690",
+      "TENANTS-WA-2690",
+      "TENANTS-PAGE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Every new setting is a row of Settings > Tenant Relations with its default, range and owner (gate.join_per_10min 20, gate.join_per_day 100, gate.tracking_size 20000 and gate.tracking_full, gate.request_ms / gate.slow_request_ms / gate.upload_s, invite.per_card_day 1, invite.resend on, page.name, page.show_* logos, pairing.pending_max 3, messages.whatsapp_inbound off, messages.whatsapp_reminders off); a commercial or mixed site's invitation needs the marketing consent; the opt-out word is honoured first and a resident's WhatsApp message reaches no ticket while inbound is off; the system administrator's one-time join code (six digits, 30 minutes, one live code per number, used once, logged, never sent by WhatsApp) for a number that refused WhatsApp passes the per-user reveal window; the page's assets match the gate's file-name route; the residents' app is named SmplWise Resident. Migration 0250 (tenant_join_codes). Change note docs/changes/TENANTS-ANSWERS-A-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-ANSWERS-A-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-ANSWERS-A-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-ANSWERS-A-2690 (cut from release/2690-all at 872f55cd5), migration 0250_tenants_join_codes.sql, change note docs/changes/TENANTS-ANSWERS-A-2690.md"
+    ],
+    "evidence": [
+      "PC (change note, Tests): red first test_tenants_answers_a_2690 32 failed, 4 passed; green 38 passed; the touched tenants files passed (messages and android after their expectations moved); gen_wire_types --check and wire_ratchet (892) passed; tsc app / tests 0; unit 67 passed, 1 skipped, then 42 passed after the page build (the page bundle 38.4 KB gzip of 40 KB); evidence-tenants-settings-answers-a-2690 9 passed, evidence-resident-answers-a-2690 9 passed (three sizes).",
+      "2026-12-16 (RELEASE-2690-TRAIN section 6, wave 5): head 30794b704 merged at 82874cd87 (conflicts in backup_lists.py, gate_app.py and the residents' English pack - both rows' lines kept; the join code passes FILE's one per-user window). PC at 82874cd87: ANSWERS-A's unit spec 7 passed; the tenants and residents' evidence specs with A's two 297 passed, 3 skipped. A's backend files were not run on the PC at the train (the full gate covers them).",
+      "2026-12-17 (section 6, gate run 3): unit-uxfix-rtl failed on three projects (the developer-logo hint joined the Hebrew path with U+203A) - fixed in 2ae1683e0 (the shared left-pointing separator); 51 passed with unit-empty-state-icons.",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "30794b704",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-ANSWERS-B-2690",
+    "title": "Tenant Relations: the owner's answers of 16.12, part B - the note of 'I paid', boards of no building, structure editors, consents and notes in the import, merging duplicate cards, the resident on a ticket, the alarm statistics' thresholds, editing canned replies, the names in the message preview",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-PAY-2690",
+      "TENANTS-MSG-2690",
+      "TENANTS-INBOX-2690",
+      "TENANTS-STRUCT-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "'I paid' takes an optional one-line note (at most 140 characters, a card or account number refused) seen only by the treasurer and the management; a board of no building carries a site's messages (one building) or the management's 'whole complex' switch; only the management and the system administrator edit the structure (structure.editors removed); the import brings the WhatsApp and marketing consents (via import) and the note; a unit merge folds a duplicate card with the same number (structure.merge_duplicates, on), logged with both ids; a ticket from an inquiry names the resident (phone masked by the viewer's right; nothing while Tenant Relations is off); incident.stats.look_min (3) and incident.stats.look_share (50) drive the alarm statistics' 'worth checking'; canned replies are edited with their revision; messages.preview_names (off) lists the names of those who will not get a message. Migration 0251 (tenant_payment_reports.note). Change note docs/changes/TENANTS-ANSWERS-B-2690.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-ANSWERS-B-2690-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-ANSWERS-B-2690-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-ANSWERS-B-2690 (cut from release/2690-all at 872f55cd5), migration 0251_tenants_answers_b.sql (0250 on the branch), change note docs/changes/TENANTS-ANSWERS-B-2690.md"
+    ],
+    "evidence": [
+      "PC (change note, Results): the five new backend files red first (27 failed, 2 passed on existing behaviour), green 29 of 29; every touched existing backend file passed; the frontend checks and evidence specs that ran passed.",
+      "2026-12-16 (RELEASE-2690-TRAIN section 6, wave 5): head d7d919fb7 merged at 3ca056fa0, no textual conflict; migration 0250 renumbered to 0251; c43a069ee (with PRIVACY: the note in my data, erasure and retention) and c1785102f (the design-debt ratchet back at its baseline). B's files were not run on the PC at the train (the full gate covers them).",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "d7d919fb7",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AKUVOX-MEDIA-2700",
+    "title": "An intercom station's picture and live video whatever its maker and whether WisKey sent its host: WisKey's published route, the maker's default path, or the station's camera in the home system through the bridge",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "The station source order: WisKey's published media.rtsp route; with a host and no route, the maker's default path on port 554 (Akuvox /live/ch00_0, Hikvision and unknown /Streaming/Channels/101 as before); with no host, a catalogued camera entity that is not a recorder channel through the bridge (>= 0.3.1), read as an identity that holds sources.configure; else no_host / bridge_too_old / needs_admin. Every station source passes the camera-source policy and the foreign-stream rule (exact names) before go2rtc sees it (a link-local station is refused: 422 source_not_allowed); no source leaves the server; a station stream nothing wants is removed by exact name (janitor step 'station camera reconcile'); per-station and per-identity delays, a read budget of its own; a station id that is not a plain stream name answers 422 intercom_station_id_unsupported; the Frigate restream answers 409 frigate_restream_refused for a refused recorder address. Change note docs/changes/AKUVOX-MEDIA-2700.md."
+    ],
+    "requirement_ids": [
+      "R-AKUVOX-MEDIA-2700-1"
+    ],
+    "test_ids": [
+      "AT-AKUVOX-MEDIA-2700-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/AKUVOX-MEDIA-2700 (cut from release/2670-all at c6ab850ad), services/station_camera_source.py (new), intercom_sync / intercom_media / wiskey_camera / go2rtc / frigate_restream changes, change note docs/changes/AKUVOX-MEDIA-2700.md"
+    ],
+    "evidence": [
+      "PC (change note, section 6): red first test_akuvox_media_2700 17 failed / 3 passed on a stand-in module, test_akuvox_media_contract_2700 26 failed / 5 passed, test_akuvox_media_review_2700 21 failed / 4 errors / 4 passed, then the second review's nine new tests red; green on the final code each file in its own process (34 files): test_akuvox_media_review_2700 38, test_akuvox_media_2700 20, test_akuvox_media_contract_2700 31, test_intercom 184, test_get_routes_read_conn 792 passed, and the rest as listed; ruff clean; evidence-akuvox-media-2700 7 passed, 2 skipped (round 1, no frontend change after it). No site, device, WisKey, home-system or go2rtc contact.",
+      "2026-12-17 (RELEASE-2690-TRAIN): head daab7d065 (review round 3) merged into the 2.69 train at 523362d0c. A look at the real station is still to be done at the site. Known limit found by the follow-up AKUVOX-MEDIA-NOMEDIA-2700: a WisKey contract row with a host and no media still gets the maker's default path; fixed on that branch for the 2.70 train (no effect on a pre-contract WisKey).",
+      "The full gate run 3 (tr2690r3, --full, at 399bc5b1c, 17.12): none of its 32 failures was in this row's own backend or browser test files. Stays REVIEW until the 2.69 release gate (tr2690r4, the targeted re-run of run 3, was started at 2fb02bfd9)."
+    ],
+    "owner": null,
+    "commit": "daab7d065",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "FLAKES-2700",
+    "title": "The 2.67 gate's flaky tests: two backend test bugs with a proven cause, the platform sign-in without the extra /me lookup, the tickets board's no-scroll check hardened (the 2.70 train)",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "qa",
+    "requires_hardware": false,
+    "acceptance": [
+      "test_an_origin_not_heard_of_for_too_long_counts_as_unknown no longer sits on the floating-point edge of the uptime (a parametrized test over five uptimes); the recordings report tests never run beside the app's startup work; the platform sign-in (arx-login.ts, boot.ts) mounts the shell without waiting for api/v1/me (unit-arx-platform-signin-2700); layout-noscroll-1366's settle poll waits up to 20 s and measures twice; each proven by 20 runs under load. Change note docs/changes/FLAKES-2700.md."
+    ],
+    "requirement_ids": [
+      "R-FLAKES-2700-1"
+    ],
+    "test_ids": [
+      "AT-FLAKES-2700-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/FLAKES-2700 (cut from release/2670-all at c75a1f33e; code 83f2ad264, head f6e3d3a20), change note docs/changes/FLAKES-2700.md"
+    ],
+    "evidence": [
+      "PC (change note, section 5; run_heavy with six busy processes): the two backend tests 20 of 20 and 20 of 20 (before the final fix 19 of 20, the '9 == 2 * 4'); test_bridge_cast_policy and test_recdb_card_2600 whole passed; unit-arx-platform-signin-2700 2 passed then 20 of 20 (the old boot.ts failed the first); evidence-arx-second-factor 21 of 21 with and without load (a fresh fixture backend every three runs: the second-factor reset is limited to three an hour); layout-noscroll-1366 tickets board 40 passed unchanged and 40 passed hardened; tsc and eslint clean. NOT_RUN: pixels, the release gate, the runner.",
+      "2026-12-17: merged into the 2.70 train (release/2700-all) at ab25bf5c7; NOT in 2.69. Stays REVIEW until the 2.70 release gate."
+    ],
+    "owner": null,
+    "commit": "f6e3d3a20",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TICKETS-NOSCROLL-FLAKE-2670",
+    "title": "The tickets board at 1440x900 scrolled once in the 2.66 gate (layout-noscroll-1366.spec.ts:129): investigated, not reproduced; the spec's settle hardened",
+    "epic": "QA",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "qa",
+    "requires_hardware": false,
+    "acceptance": [
+      "The intermittent vertical scroll of the tickets board at 1440x900 seen once in the 2.66 gate (run2660r3) is investigated under load; when it is not reproduced and no product defect is found, the spec's settle wait is hardened (a 20 s ceiling, measured twice, the worse counting) and the row closes as not reproduced; it reopens on the next failure with the spec's printed 'bad' line."
+    ],
+    "requirement_ids": [
+      "R-TICKETS-NOSCROLL-FLAKE-2670-1"
+    ],
+    "test_ids": [
+      "AT-TICKETS-NOSCROLL-FLAKE-2670-1"
+    ],
+    "status": "DONE",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "FLAKES-2700 section 4 (branch pilot/FLAKES-2700, code 83f2ad264), frontend/tests/layout-noscroll-1366.spec.ts"
+    ],
+    "evidence": [
+      "2026-12-16: seen once in the 2.66 gate run2660r3 (layout-noscroll-1366.spec.ts:129, vertical scroll in the tickets board at 1440x900); it passed alone.",
+      "2026-12-17 (FLAKES-2700 section 4): not reproduced - 20 repeats of the board case and of its long-lists-scroll variant (40 tests) with six busy processes passed with the unchanged spec, and a probe sampling the board's overflow every 250 ms for 10 s in 5 skins with the CPU throttled 4x and 10x (30 boards) found 0 overflow at the first sample every time. No product defect found. The spec's settle poll is hardened (test only): 40 passed again. Closed as not reproduced; reopen on the next failure with its 'bad' line. The hardened spec rides the 2.70 train (FLAKES-2700 merged at ab25bf5c7)."
+    ],
+    "owner": null,
+    "commit": "83f2ad264",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-PRIVACY-ON-BEHALF",
+    "title": "Tenant Relations: an operator screen to record a privacy request (a copy or erasure) on behalf of a resident",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-PRIVACY-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "A holder of tenants.manage records a resident's request for a copy or for erasure from the privacy tab (the server route already exists; the client call recordRequest was removed in 2.69 because no screen used it); the request follows the existing rules (one open request per card and kind, a request the same user recorded is handled by another manager), Hebrew and English, no scrolling."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-PRIVACY-ON-BEHALF-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-ON-BEHALF-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-PRIVACY-ON-BEHALF, the privacy tab, its unit and evidence specs, change note"
+    ],
+    "evidence": [
+      "2026-12-17: Registered as BACKLOG (owner page of 17.12, recommendation: open the row). Not started."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "AKUVOX-MEDIA-NOMEDIA-2700",
+    "title": "A WisKey contract row with a host and no published video route means 'no video now': no default path guessed and the station stream removed (the 2.70 train)",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [
+      "AKUVOX-MEDIA-2700"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "A WisKey row of the media contract (provider and api_profile) with a host and no published, accepted RTSP route is 'no route': Arx never builds the maker's default path with its own credentials for it, the station's go2rtc stream is removed, and the home-system camera stays the fallback; a pre-contract row keeps the default path; one copy of the decision under one lock (a newer copy meanwhile answers 503). Change note docs/changes/AKUVOX-MEDIA-NOMEDIA-2700.md."
+    ],
+    "requirement_ids": [
+      "R-AKUVOX-MEDIA-NOMEDIA-2700-1"
+    ],
+    "test_ids": [
+      "AT-AKUVOX-MEDIA-NOMEDIA-2700-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P1",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/AKUVOX-MEDIA-NOMEDIA-2700 (head 990d966e7, code 056f9aa13), to be merged into the 2.70 train"
+    ],
+    "evidence": [
+      "2026-12-17: Registered as BACKLOG for the 2.70 train. Built on pilot/AKUVOX-MEDIA-NOMEDIA-2700: round 1 (a62c802be) and the review round 2 (990d966e7; red 11 of 25, green 25 of 25; neighbours 115, 431 and 144 passed; ruff clean - the row's report). Not merged into a train; not in 2.69. Open: WisKey to confirm the exact provider value and whether a still-only station (R29S) has RTSP."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-WA-AUDIT-FLAKE",
+    "title": "test_tenants_wa_2690 met 'database is locked' under the runner's load (full gate run 1 of 2.69): a deterministic wait and a 20-run proof",
+    "epic": "QA",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-WA-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "qa",
+    "requires_hardware": false,
+    "acceptance": [
+      "The audit / ledger writes of the residents' WhatsApp tests never meet 'database is locked' under load: the test waits for the sender thread deterministically (no sleep), and 20 runs under load pass; no product change unless a real lock defect is found (then a regression test first)."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-WA-AUDIT-FLAKE-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-WA-AUDIT-FLAKE-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "The test file (and the product only if a real defect is proven), the 20-run proof, change note"
+    ],
+    "evidence": [
+      "2026-12-17: Registered as BACKLOG. Seen in the full gate run 1 of 2.69 (tr2690r1, an environment failure under memory pressure); the file passed alone (32/32) and in gate run 3. The 2.70 train agent was asked to make the wait deterministic and run it 20 times."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2690-TRAIN",
+    "title": "RELEASE-2690-TRAIN - 2.69.0 (2.67.0 plus Tenant Relations phase 1A: CORE, WA, STRUCT, RESIDENTS, GATE, BOARD, PAGE, MSG, LINK, INBOX, PAY, ANDROID, FILE, PRIVACY, ANSWERS-A, ANSWERS-B; and AKUVOX-MEDIA-2700)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The train cut from release/2670-all (5b6464cdf, later 2.67.0 at c75a1f33e merged in) passes ONE full release gate with targeted re-runs; the migrations stay contiguous (0243-0248 the module's six, renumbered from 0250-0255; 0249 PRIVACY; 0250 ANSWERS-A; 0251 ANSWERS-B); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2690-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2690-TRAIN-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch release/2690-all (worktree C:\\cloude\\wt-train-2690, local branch train/2690-all), the row merges, the 2.67 merges, the migration renumbering, docs/changes/RELEASE-2690-TRAIN.md; the version bump to 2.69.0, the CHANGELOG section, the registry, the UI rebuild (www, www-public, www-resident) and the release gate; tag v2.69.0, main and addon after a green gate (standing approval); no install"
+    ],
+    "evidence": [
+      "2026-12-16: cut from release/2670-all at 5b6464cdf; the sixteen TENANTS rows merged with --no-ff in the change request's waves (RELEASE-2690-TRAIN sections 1, 2 and 6), 666704767 renumbers the module's migrations 0250-0255 -> 0243-0248, PRIVACY 0249, ANSWERS-A 0250, ANSWERS-B 0251; release/2670-all merged at 0154339cd, 2413ea8b8, e6d53d586 and 5f86f9804 (2.67.0 as published); the merged tree's static gates and the PC lanes fixed on the train (section 2 and 5: backend files one at a time, the whole unit suite 6858 passed, 34 skipped, 0 failed; the tenants and residents' page specs 273 runs, every one passed in lane 4 or the run after it).",
+      "2026-12-17: AKUVOX-MEDIA-2700 (daab7d065) merged at 523362d0c; train fixes 8106e9801-8487e9207; the UI and the residents' page rebuilt at 399bc5b1c. Full gate run 1 (tr2690r1 at c1785102f): an environment failure (six backend shards out of memory, Playwright timeouts) - not a base for --after. Run 2 (tr2690r2 at 399bc5b1c): cut off when the runner restarted at 07:43:57Z. Run 3 (tr2690r3 at 399bc5b1c, --full --resume, 3 shards, 10 Playwright slots, ended 12:21:19Z, exit 1): no hard failure, 32 test failures (each failed again alone), 3 flakes; all 32 fixed on the train (2ae1683e0, 76c86ab87, f76638545; section 6). The targeted re-run tr2690r4 (release_gate2.sh --after the run-3 report) was started at 2fb02bfd9.",
+      "2026-12-17 (release prep, this worktree): version 2.69.0 in config.yaml, the Dockerfile label and the backend __version__; contracts/API_INVENTORY.md regenerated (2142 routes, only the version line changed); the 2.69.0 CHANGELOG section (17 items in the What's new card, none cut); the registry of the train's rows. Nothing tagged or published."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
   }
 ]

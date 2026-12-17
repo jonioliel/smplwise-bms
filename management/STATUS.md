@@ -1,26 +1,26 @@
 # Project status — generated view
 
-Generated: 2026-12-16T20:04:49.037475+00:00
+Generated: 2026-12-17T13:26:45.323171+00:00
 
-Tasks: 984 | Requirements: 1100 | Tests: 1117 | Screens: 32
+Tasks: 1007 | Requirements: 1123 | Tests: 1140 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
 Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DONE; READY, IN_PROGRESS, VALIDATION and DONE need every dependency DONE. OBSOLETE cards are BLOCKED with a blocker starting "Excluded - OBSOLETE" and an EXCLUDED evidence line (the registry has no OBSOLETE status); a dependency on an OBSOLETE card counts as satisfied under every rule (BOARD-DECISIONS-2407, owner decision 2026-11-07).
 
 ## Status counts
-- BACKLOG: 11
+- BACKLOG: 14
 - BLOCKED: 27
-- DONE: 545
-- IN_PROGRESS: 8
-- REVIEW: 393
+- DONE: 546
+- IN_PROGRESS: 9
+- REVIEW: 411
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
-- V1: 888
-- V2: 29
+- V1: 893
+- V2: 47
 - V3: 3
 
 ## Blockers
@@ -1039,3 +1039,26 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [DEVICES-LIVE-REDS-2670](tasks/DEVICES-LIVE-REDS-2670.md) | V1 | REVIEW | Live specs red on the tablet / phone: evidence-devices, evidence-plan-studio-4 and the ALLON page of evidence-area-redesign follow the product (test drift; no product change) | GATE-REDS-2660 |
 | [STUDIO-ROOM-OCCLUDE](tasks/STUDIO-ROOM-OCCLUDE.md) | V1 | BACKLOG | Plan studio on the tablet: a selected room stays in sight - it no longer disappears behind a wall after the room focus | DEVICES-LIVE-REDS-2670 |
 | [DEVICES-MOCK-VIEWPORTS](tasks/DEVICES-MOCK-VIEWPORTS.md) | V1 | BACKLOG | The mocked devices fixture group runs evidence-devices on the tablet and the phone as well as the desktop | DEVICES-LIVE-REDS-2670 |
+| [TENANTS-CORE-2690](tasks/TENANTS-CORE-2690.md) | V2 | REVIEW | Tenant Relations foundation: units and cards, activity log, settings, permissions and roles, module switch, category shell | — |
+| [TENANTS-WA-2690](tasks/TENANTS-WA-2690.md) | V2 | REVIEW | Tenant Relations: the two WhatsApp uses on the shared number - share, code allowance, consent basis | TENANTS-CORE-2690 |
+| [TENANTS-STRUCT-2690](tasks/TENANTS-STRUCT-2690.md) | V2 | REVIEW | Tenant Relations: structure editor - wizard, per-floor edit, rename / merge / remove with a move, file import with a preview | TENANTS-CORE-2690 |
+| [TENANTS-RESIDENTS-2690](tasks/TENANTS-RESIDENTS-2690.md) | V2 | REVIEW | Tenant Relations: the residents screen - tree, building picture, card panel, card editing, paired phones | TENANTS-CORE-2690 |
+| [TENANTS-GATE-2690](tasks/TENANTS-GATE-2690.md) | V2 | REVIEW | Tenant Relations: the residents' gate and device pairing (server) - building links, one-time code, device credential, sessions, limits, revoke | TENANTS-CORE-2690, TENANTS-WA-2690 |
+| [TENANTS-BOARD-2690](tasks/TENANTS-BOARD-2690.md) | V2 | REVIEW | Tenant Relations: notice board as a tab, notice-board-only mode, site kind and its vocabulary | TENANTS-CORE-2690 |
+| [TENANTS-PAGE-2690](tasks/TENANTS-PAGE-2690.md) | V2 | REVIEW | Tenant Relations: the residents' page - own bundle, pairing screens, home frame, settings, offline, both languages | TENANTS-GATE-2690 |
+| [TENANTS-MSG-2690](tasks/TENANTS-MSG-2690.md) | V2 | REVIEW | Tenant Relations: messages - audience, preview, delivery to app / board / WhatsApp, receipts, reminder | TENANTS-CORE-2690, TENANTS-WA-2690, TENANTS-GATE-2690 |
+| [TENANTS-LINK-2690](tasks/TENANTS-LINK-2690.md) | V2 | REVIEW | Tenant Relations: the app link - per-building link, send to one or many, printed sheet, download page, release offer | TENANTS-GATE-2690, TENANTS-WA-2690, TENANTS-RESIDENTS-2690 |
+| [TENANTS-INBOX-2690](tasks/TENANTS-INBOX-2690.md) | V2 | REVIEW | Tenant Relations: inquiries - resident side, inbox, replies, turn into a service ticket | TENANTS-GATE-2690, TENANTS-PAGE-2690 |
+| [TENANTS-PAY-2690](tasks/TENANTS-PAY-2690.md) | V2 | REVIEW | Tenant Relations: payment tracking - demands, per-apartment state, 'I paid', approval, reminders, export | TENANTS-GATE-2690, TENANTS-PAGE-2690 |
+| [TENANTS-ANDROID-2690](tasks/TENANTS-ANDROID-2690.md) | V2 | REVIEW | Tenant Relations: the residents' Android app - flavor, credential storage, single origin, self-update checks, signing configuration | TENANTS-GATE-2690, TENANTS-PAGE-2690, TENANTS-LINK-2690 |
+| [TENANTS-FILE-2690](tasks/TENANTS-FILE-2690.md) | V2 | REVIEW | Tenant Relations: the resident file and the apartment file - six parts, history, logged reveal, export | TENANTS-RESIDENTS-2690, TENANTS-MSG-2690, TENANTS-INBOX-2690, TENANTS-PAY-2690 |
+| [TENANTS-PRIVACY-2690](tasks/TENANTS-PRIVACY-2690.md) | V2 | REVIEW | Tenant Relations: consent question, opt-out, retention pass, purge, 'my data' export and erasure, backup rules | TENANTS-GATE-2690, TENANTS-PAGE-2690, TENANTS-MSG-2690, TENANTS-INBOX-2690, TENANTS-PAY-2690 |
+| [TENANTS-ANSWERS-A-2690](tasks/TENANTS-ANSWERS-A-2690.md) | V2 | REVIEW | Tenant Relations: the owner's answers of 16.12, part A - the gate's join limits, timeouts and tracking table, invitation rules, residents' WhatsApp inbound off by default, WhatsApp reminders, the page name and logos, waiting phones, the administrator's one-time join code, the app name | TENANTS-GATE-2690, TENANTS-LINK-2690, TENANTS-WA-2690, TENANTS-PAGE-2690 |
+| [TENANTS-ANSWERS-B-2690](tasks/TENANTS-ANSWERS-B-2690.md) | V2 | REVIEW | Tenant Relations: the owner's answers of 16.12, part B - the note of 'I paid', boards of no building, structure editors, consents and notes in the import, merging duplicate cards, the resident on a ticket, the alarm statistics' thresholds, editing canned replies, the names in the message preview | TENANTS-PAY-2690, TENANTS-MSG-2690, TENANTS-INBOX-2690, TENANTS-STRUCT-2690 |
+| [AKUVOX-MEDIA-2700](tasks/AKUVOX-MEDIA-2700.md) | V1 | REVIEW | An intercom station's picture and live video whatever its maker and whether WisKey sent its host: WisKey's published route, the maker's default path, or the station's camera in the home system through the bridge | — |
+| [FLAKES-2700](tasks/FLAKES-2700.md) | V1 | REVIEW | The 2.67 gate's flaky tests: two backend test bugs with a proven cause, the platform sign-in without the extra /me lookup, the tickets board's no-scroll check hardened (the 2.70 train) | — |
+| [TICKETS-NOSCROLL-FLAKE-2670](tasks/TICKETS-NOSCROLL-FLAKE-2670.md) | V1 | DONE | The tickets board at 1440x900 scrolled once in the 2.66 gate (layout-noscroll-1366.spec.ts:129): investigated, not reproduced; the spec's settle hardened | — |
+| [TENANTS-PRIVACY-ON-BEHALF](tasks/TENANTS-PRIVACY-ON-BEHALF.md) | V2 | BACKLOG | Tenant Relations: an operator screen to record a privacy request (a copy or erasure) on behalf of a resident | TENANTS-PRIVACY-2690 |
+| [AKUVOX-MEDIA-NOMEDIA-2700](tasks/AKUVOX-MEDIA-NOMEDIA-2700.md) | V1 | BACKLOG | A WisKey contract row with a host and no published video route means 'no video now': no default path guessed and the station stream removed (the 2.70 train) | AKUVOX-MEDIA-2700 |
+| [TENANTS-WA-AUDIT-FLAKE](tasks/TENANTS-WA-AUDIT-FLAKE.md) | V2 | BACKLOG | test_tenants_wa_2690 met 'database is locked' under the runner's load (full gate run 1 of 2.69): a deterministic wait and a 20-run proof | TENANTS-WA-2690 |
+| [RELEASE-2690-TRAIN](tasks/RELEASE-2690-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2690-TRAIN - 2.69.0 (2.67.0 plus Tenant Relations phase 1A: CORE, WA, STRUCT, RESIDENTS, GATE, BOARD, PAGE, MSG, LINK, INBOX, PAY, ANDROID, FILE, PRIVACY, ANSWERS-A, ANSWERS-B; and AKUVOX-MEDIA-2700) | — |

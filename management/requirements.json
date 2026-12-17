@@ -18631,5 +18631,373 @@
     "test_ids": [
       "AT-DEVICES-MOCK-VIEWPORTS-1"
     ]
+  },
+  {
+    "id": "R-TENANTS-CORE-2690-1",
+    "title": "Tenant Relations foundation: units and cards, activity log, settings, permissions and roles, module switch, category shell",
+    "statement": "Migration 0243 (the change request's 0250) (tenant_units, tenant_cards, tenant_activity). With tenants.enabled off nothing changes for any role, route, screen or backup. With it on: a user without a tenants.* permission sees nothing of the list; a building-scoped holder never gets a row of another building (list, id probe, audience); a number is stored once per apartment; a list never carries a full number and 'show' writes its log row first; the activity log refuses updates; settings keep their bounds and audit every change; the roles tenants_manager / tenants_committee / tenants_treasurer and the committee visibility settings work as CR section 7. The file-part registry and the gate-router registry exist as empty interfaces. Design: docs/changes/CR-TENANTS-2690.md. Change note docs/changes/TENANTS-CORE-2690.md.",
+    "task_ids": [
+      "TENANTS-CORE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-CORE-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-WA-2690-1",
+    "title": "Tenant Relations: the two WhatsApp uses on the shared number - share, code allowance, consent basis",
+    "statement": "Uses tenants.codes and tenants.messages join the use mapping and resolve, when unmapped, to the notifications then the tickets number. tenants.messages takes at most its share (default 50 %) of the number's hourly and daily budget, also under parallel senders; urgent ignores the share, never the number's ceiling; a pairing code goes ahead of queued broadcasts, has its own allowance and is cancelled when it could not leave in two minutes; a message goes only to a card with consent; the handlers' allow-list behaves as today for every other use. Interface services/tenants/wa.py: send_code, send_message. No migration. Design: docs/changes/CR-TENANTS-2690.md. Change note docs/changes/TENANTS-WA-2690.md.",
+    "task_ids": [
+      "TENANTS-WA-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-WA-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-STRUCT-2690-1",
+    "title": "Tenant Relations: structure editor - wizard, per-floor edit, rename / merge / remove with a move, file import with a preview",
+    "statement": "A wizard run produces exactly the units of its dry run; floors come from the tree and a missing floor can be added; per-floor counts differ; a unit with cards cannot be removed without moving them; rename keeps cards and pairings; merge moves the cards in one transaction; a hand-added unit gets a letter and does not renumber its neighbours; a CSV or Excel import shows what will be created and which rows are wrong before anything is stored, and applying a stale preview is refused; commercial wording. No scrolling on desktop, tablet and phone. No migration. Design: docs/changes/CR-TENANTS-2690.md. Change note docs/changes/TENANTS-STRUCT-2690.md.",
+    "task_ids": [
+      "TENANTS-STRUCT-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-STRUCT-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-RESIDENTS-2690-1",
+    "title": "Tenant Relations: the residents screen - tree, building picture, card panel, card editing, paired phones",
+    "statement": "Tree of building, floors and units beside the building picture by contact channel; the card panel shows name, role, masked phone with logged 'show', consent, app state (link not sent / link sent / paired phones with version) and revoke; create, edit, move and remove a card; changing the number warns that pairings end; the paired-phones list is empty-state safe before the gate row merges; committee holders see what the settings allow. Three screen sizes, both languages, no scrolling. No migration. Design: docs/changes/CR-TENANTS-2690.md. Change note docs/changes/TENANTS-RESIDENTS-2690.md.",
+    "task_ids": [
+      "TENANTS-RESIDENTS-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-RESIDENTS-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-GATE-2690-1",
+    "title": "Tenant Relations: the residents' gate and device pairing (server) - building links, one-time code, device credential, sessions, limits, revoke",
+    "statement": "Migration 0244 (the change request's 0251). The gate is a closed route family on the public listener, off by default, uniform 'not found' while off. Pairing by a number that is on a card and a one-time WhatsApp code; an unknown number is indistinguishable from outside; five wrong codes end the attempt; caps per number, network, link and installation before any database read; the device credential rotates at every exchange and reuse ends the device; Android exchanges are signed by a hardware-held key; limits X (numbers per apartment) and Y (devices per number) hold under parallel pairing; revoke, sign-out, number change and card removal end access on the next request; no gate value is accepted by an operator route and no operator route exists on the gate; nothing secret reaches a log, audit or activity row. Every test of the security document's test map for the server passes. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-GATE-2690.md.",
+    "task_ids": [
+      "TENANTS-GATE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-GATE-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-BOARD-2690-1",
+    "title": "Tenant Relations: notice board as a tab, notice-board-only mode, site kind and its vocabulary",
+    "statement": "With the module off the rail and the notice board are unchanged (same pixels, same addresses, same permissions). With it on the notice board is a tab of the category, old addresses still open, and a user with only notices.* works as before inside that single tab; a building without units keeps its boards. The setting site.kind (residential / commercial / mixed) swaps the vocabulary in both languages. No migration. Design: docs/changes/CR-TENANTS-2690.md. Change note docs/changes/TENANTS-BOARD-2690.md.",
+    "task_ids": [
+      "TENANTS-BOARD-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-BOARD-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PAGE-2690-1",
+    "title": "Tenant Relations: the residents' page - own bundle, pairing screens, home frame, settings, offline, both languages",
+    "statement": "A separate entry built to its own output folder and served only by the gate; neither bundle contains the other's modules (repository test). First opening with the building's name and one field, the code screen that continues by itself, home, settings (consent, language, my phones, sign out), the update card, 'offline - showing what was saved'; a switched-off feature has no tab; at most five tabs; Hebrew and English; phone-sized layouts with safe areas. A section registry lets the messages, inquiries and payments rows add their screens. No migration. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-PAGE-2690.md.",
+    "task_ids": [
+      "TENANTS-PAGE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PAGE-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-MSG-2690-1",
+    "title": "Tenant Relations: messages - audience, preview, delivery to app / board / WhatsApp, receipts, reminder",
+    "statement": "Migration 0245 (the change request's 0252). An audience is chosen by a ready rule or on the building picture; the preview (people, in the app, by WhatsApp, on the board, who will not get it and why, WhatsApp count and estimated time) equals what is sent; a second press confirms; the message reaches the app of every card in the audience and nobody else; WhatsApp goes only where the setting and the consent allow, inside the share; the notice-board item appears on that building's boards only; a withdrawn message leaves the app; read receipts follow the setting; a reminder goes to those who did not read; recipients are fixed at send time. Resident side: the home feed and 'read'. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-MSG-2690.md.",
+    "task_ids": [
+      "TENANTS-MSG-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-MSG-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-LINK-2690-1",
+    "title": "Tenant Relations: the app link - per-building link, send to one or many, printed sheet, download page, release offer",
+    "statement": "Migration 0248 (the change request's 0255). One link per building that names the building and nothing else; replacing it ends the old one at once; send from a card or to everybody without a paired phone by building, floor or unit, with a preview of who gets it, who got it and did not install, and who cannot get it; a printable sheet with the same link as a code to scan; the card states 'link not sent / link sent / paired'. The download page detects the phone: Android gets the download and the honest one-time steps, iPhone continues to the page. The package is offered only when its sidecar validates, the application id is the residents' one and it is release-signed; the release offer carries version, size and SHA-256. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-LINK-2690.md.",
+    "task_ids": [
+      "TENANTS-LINK-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-LINK-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-INBOX-2690-1",
+    "title": "Tenant Relations: inquiries - resident side, inbox, replies, turn into a service ticket",
+    "statement": "Migration 0246 (the change request's 0253). A resident writes to the committee or to the management with a subject and one photo (through the existing image intake); the inquiry appears as new only for those it was addressed to; free and canned replies reach the resident's app; 'open a service ticket' creates exactly one ticket through the single ticket-creation path, needs tickets.create, and is absent while the tickets module is off; the resident sees 'in handling' with the ticket's number and the close; an offline inquiry is sent once. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-INBOX-2690.md.",
+    "task_ids": [
+      "TENANTS-INBOX-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-INBOX-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PAY-2690-1",
+    "title": "Tenant Relations: payment tracking - demands, per-apartment state, 'I paid', approval, reminders, export",
+    "statement": "Migration 0247 (the change request's 0254). A demand (one-off or monthly; amount as an integer of minor units) creates one row per unit of its audience; states unpaid / reported / paid / late / exempt on the building picture; 'I paid' moves the unit to reported and only an approval with a means and a reference moves it to paid (per the setting); reminders in the app before, on and after the due date; a resident sees only their own apartment and never which co-resident reported; the committee sees per the setting; the export matches the screen. No card, bank or standing-order field exists; the tab can be switched off. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-PAY-2690.md.",
+    "task_ids": [
+      "TENANTS-PAY-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PAY-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-ANDROID-2690-1",
+    "title": "Tenant Relations: the residents' Android app - flavor, credential storage, single origin, self-update checks, signing configuration",
+    "statement": "A second flavor of the existing shell with its own application id, name, icon and signing configuration, installed beside the operator app; no server list and no operator source set; opens one origin and path only; holds the device credential in hardware-backed storage and gives the page only a short session through one frozen object; self-update refuses a package whose size, SHA-256, application id, version code (must be higher) or signing certificate does not match; a release build is impossible without the owner's key, which is never in the repository. The building hand-off experiment (address inside the package without breaking the signature) is recorded with its result; the app works without it. The three-phone install check is a recorded manual check. No migration. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-ANDROID-2690.md.",
+    "task_ids": [
+      "TENANTS-ANDROID-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-ANDROID-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-FILE-2690-1",
+    "title": "Tenant Relations: the resident file and the apartment file - six parts, history, logged reveal, export",
+    "statement": "The file opens from the card and from the unit: details with the change history (who, when, from -> to), inquiries and tickets (tickets read from the tickets module; inquiries only while it is off), access (empty state until the door phase; the hidden-value 'show' mechanism with its log row), payments, messages with delivery and read per the setting, and the activity log in both directions with filters. The apartment file shows all the unit's residents. Every reveal and export is in the activity log and the audit log; the committee sees exactly what the settings allow; long lists page without scrolling; export to a file. No migration. Design: docs/changes/CR-TENANTS-2690.md. Change note docs/changes/TENANTS-FILE-2690.md.",
+    "task_ids": [
+      "TENANTS-FILE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-FILE-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PRIVACY-2690-1",
+    "title": "Tenant Relations: consent question, opt-out, retention pass, purge, 'my data' export and erasure, backup rules",
+    "statement": "Migration 0249 (the change request's 0256). The WhatsApp consent question appears once after the first sign-in and is stored with its time, way and notice version; an opt-out (app, management, or the agreed word on WhatsApp - inbound can only withdraw) stops WhatsApp before the next send; the retention pass deletes exactly what is due for every table of the module; a resident who left is purged after the period and old rows show 'former resident'; a copy of 'everything about me' contains only that person's data from an allow-list of columns; erasure keeps the building's records without the person's details; a project backup carries the lists and never a pairing, and a restore leaves every phone to pair again. Design: docs/changes/CR-TENANTS-2690.md and docs/security/TENANTS_RESIDENT_GATE.md. Change note docs/changes/TENANTS-PRIVACY-2690.md.",
+    "task_ids": [
+      "TENANTS-PRIVACY-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-ANSWERS-A-2690-1",
+    "title": "Tenant Relations: the owner's answers of 16.12, part A - the gate's join limits, timeouts and tracking table, invitation rules, residents' WhatsApp inbound off by default, WhatsApp reminders, the page name and logos, waiting phones, the administrator's one-time join code, the app name",
+    "statement": "Every new setting is a row of Settings > Tenant Relations with its default, range and owner (gate.join_per_10min 20, gate.join_per_day 100, gate.tracking_size 20000 and gate.tracking_full, gate.request_ms / gate.slow_request_ms / gate.upload_s, invite.per_card_day 1, invite.resend on, page.name, page.show_* logos, pairing.pending_max 3, messages.whatsapp_inbound off, messages.whatsapp_reminders off); a commercial or mixed site's invitation needs the marketing consent; the opt-out word is honoured first and a resident's WhatsApp message reaches no ticket while inbound is off; the system administrator's one-time join code (six digits, 30 minutes, one live code per number, used once, logged, never sent by WhatsApp) for a number that refused WhatsApp passes the per-user reveal window; the page's assets match the gate's file-name route; the residents' app is named SmplWise Resident. Migration 0250 (tenant_join_codes). Change note docs/changes/TENANTS-ANSWERS-A-2690.md.",
+    "task_ids": [
+      "TENANTS-ANSWERS-A-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-ANSWERS-A-2690-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-ANSWERS-B-2690-1",
+    "title": "Tenant Relations: the owner's answers of 16.12, part B - the note of 'I paid', boards of no building, structure editors, consents and notes in the import, merging duplicate cards, the resident on a ticket, the alarm statistics' thresholds, editing canned replies, the names in the message preview",
+    "statement": "'I paid' takes an optional one-line note (at most 140 characters, a card or account number refused) seen only by the treasurer and the management; a board of no building carries a site's messages (one building) or the management's 'whole complex' switch; only the management and the system administrator edit the structure (structure.editors removed); the import brings the WhatsApp and marketing consents (via import) and the note; a unit merge folds a duplicate card with the same number (structure.merge_duplicates, on), logged with both ids; a ticket from an inquiry names the resident (phone masked by the viewer's right; nothing while Tenant Relations is off); incident.stats.look_min (3) and incident.stats.look_share (50) drive the alarm statistics' 'worth checking'; canned replies are edited with their revision; messages.preview_names (off) lists the names of those who will not get a message. Migration 0251 (tenant_payment_reports.note). Change note docs/changes/TENANTS-ANSWERS-B-2690.md.",
+    "task_ids": [
+      "TENANTS-ANSWERS-B-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-ANSWERS-B-2690-1"
+    ]
+  },
+  {
+    "id": "R-AKUVOX-MEDIA-2700-1",
+    "title": "An intercom station's picture and live video whatever its maker and whether WisKey sent its host: WisKey's published route, the maker's default path, or the station's camera in the home system through the bridge",
+    "statement": "The station source order: WisKey's published media.rtsp route; with a host and no route, the maker's default path on port 554 (Akuvox /live/ch00_0, Hikvision and unknown /Streaming/Channels/101 as before); with no host, a catalogued camera entity that is not a recorder channel through the bridge (>= 0.3.1), read as an identity that holds sources.configure; else no_host / bridge_too_old / needs_admin. Every station source passes the camera-source policy and the foreign-stream rule (exact names) before go2rtc sees it (a link-local station is refused: 422 source_not_allowed); no source leaves the server; a station stream nothing wants is removed by exact name (janitor step 'station camera reconcile'); per-station and per-identity delays, a read budget of its own; a station id that is not a plain stream name answers 422 intercom_station_id_unsupported; the Frigate restream answers 409 frigate_restream_refused for a refused recorder address. Change note docs/changes/AKUVOX-MEDIA-2700.md.",
+    "task_ids": [
+      "AKUVOX-MEDIA-2700"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AKUVOX-MEDIA-2700-1"
+    ]
+  },
+  {
+    "id": "R-FLAKES-2700-1",
+    "title": "The 2.67 gate's flaky tests: two backend test bugs with a proven cause, the platform sign-in without the extra /me lookup, the tickets board's no-scroll check hardened (the 2.70 train)",
+    "statement": "test_an_origin_not_heard_of_for_too_long_counts_as_unknown no longer sits on the floating-point edge of the uptime (a parametrized test over five uptimes); the recordings report tests never run beside the app's startup work; the platform sign-in (arx-login.ts, boot.ts) mounts the shell without waiting for api/v1/me (unit-arx-platform-signin-2700); layout-noscroll-1366's settle poll waits up to 20 s and measures twice; each proven by 20 runs under load. Change note docs/changes/FLAKES-2700.md.",
+    "task_ids": [
+      "FLAKES-2700"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-FLAKES-2700-1"
+    ]
+  },
+  {
+    "id": "R-TICKETS-NOSCROLL-FLAKE-2670-1",
+    "title": "The tickets board at 1440x900 scrolled once in the 2.66 gate (layout-noscroll-1366.spec.ts:129): investigated, not reproduced; the spec's settle hardened",
+    "statement": "The intermittent vertical scroll of the tickets board at 1440x900 seen once in the 2.66 gate (run2660r3) is investigated under load; when it is not reproduced and no product defect is found, the spec's settle wait is hardened (a 20 s ceiling, measured twice, the worse counting) and the row closes as not reproduced; it reopens on the next failure with the spec's printed 'bad' line.",
+    "task_ids": [
+      "TICKETS-NOSCROLL-FLAKE-2670"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TICKETS-NOSCROLL-FLAKE-2670-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-PRIVACY-ON-BEHALF-1",
+    "title": "Tenant Relations: an operator screen to record a privacy request (a copy or erasure) on behalf of a resident",
+    "statement": "A holder of tenants.manage records a resident's request for a copy or for erasure from the privacy tab (the server route already exists; the client call recordRequest was removed in 2.69 because no screen used it); the request follows the existing rules (one open request per card and kind, a request the same user recorded is handled by another manager), Hebrew and English, no scrolling.",
+    "task_ids": [
+      "TENANTS-PRIVACY-ON-BEHALF"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P3",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-PRIVACY-ON-BEHALF-1"
+    ]
+  },
+  {
+    "id": "R-AKUVOX-MEDIA-NOMEDIA-2700-1",
+    "title": "A WisKey contract row with a host and no published video route means 'no video now': no default path guessed and the station stream removed (the 2.70 train)",
+    "statement": "A WisKey row of the media contract (provider and api_profile) with a host and no published, accepted RTSP route is 'no route': Arx never builds the maker's default path with its own credentials for it, the station's go2rtc stream is removed, and the home-system camera stays the fallback; a pre-contract row keeps the default path; one copy of the decision under one lock (a newer copy meanwhile answers 503). Change note docs/changes/AKUVOX-MEDIA-NOMEDIA-2700.md.",
+    "task_ids": [
+      "AKUVOX-MEDIA-NOMEDIA-2700"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-AKUVOX-MEDIA-NOMEDIA-2700-1"
+    ]
+  },
+  {
+    "id": "R-TENANTS-WA-AUDIT-FLAKE-1",
+    "title": "test_tenants_wa_2690 met 'database is locked' under the runner's load (full gate run 1 of 2.69): a deterministic wait and a 20-run proof",
+    "statement": "The audit / ledger writes of the residents' WhatsApp tests never meet 'database is locked' under load: the test waits for the sender thread deterministically (no sleep), and 20 runs under load pass; no product change unless a real lock defect is found (then a regression test first).",
+    "task_ids": [
+      "TENANTS-WA-AUDIT-FLAKE"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TENANTS-WA-AUDIT-FLAKE-1"
+    ]
+  },
+  {
+    "id": "R-RELEASE-2690-TRAIN-1",
+    "title": "RELEASE-2690-TRAIN - 2.69.0 (2.67.0 plus Tenant Relations phase 1A: CORE, WA, STRUCT, RESIDENTS, GATE, BOARD, PAGE, MSG, LINK, INBOX, PAY, ANDROID, FILE, PRIVACY, ANSWERS-A, ANSWERS-B; and AKUVOX-MEDIA-2700)",
+    "statement": "The train cut from release/2670-all (5b6464cdf, later 2.67.0 at c75a1f33e merged in) passes ONE full release gate with targeted re-runs; the migrations stay contiguous (0243-0248 the module's six, renumbered from 0250-0255; 0249 PRIVACY; 0250 ANSWERS-A; 0251 ANSWERS-B); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
+    "task_ids": [
+      "RELEASE-2690-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V1",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2690-TRAIN-1"
+    ]
   }
 ]
