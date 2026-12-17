@@ -53,7 +53,8 @@ COPY_HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": 
                 "Content-Disposition": 'attachment; filename="resident-data.json"'}
 _CODES = {"tenants_privacy_moved": "moved", "tenants_privacy_not_open": "not_open", "tenants_privacy_not_ready": "not_ready",
           "tenants_privacy_card_purged": "card_purged", "tenants_privacy_files": "files", "tenants_privacy_second_manager": "second_manager",
-          "tenants_privacy_no_actor": "no_actor", "tenants_privacy_on_hold": "on_hold"}
+          "tenants_privacy_no_actor": "no_actor", "tenants_privacy_on_hold": "on_hold",
+          "tenants_privacy_behalf_limit": "behalf_limit", "tenants_privacy_resident_cancelled": "resident_cancelled"}
 _FIELD_TEXTS = {"confirm": "confirm", "revision": "moved", "attested": "attested", "channel": "channel"}
 
 

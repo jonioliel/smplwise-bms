@@ -17,8 +17,10 @@ PrivacyKind = Literal["copy", "erase"]
 PrivacyState = Literal["open", "ready", "done", "declined", "withdrawn"]
 PrivacyVia = Literal["app", "management"]
 DeclineReason = Literal["not_verified", "records_kept", "duplicate", "other"]
-# TENANTS-PRIVACY-ON-BEHALF (owner M1): how the resident was told ('' = a request from the app); why a request was withdrawn
-PrivacyNotice = Literal["", "app", "whatsapp", "app_whatsapp", "none", "off", "failed"]
+# TENANTS-PRIVACY-ON-BEHALF (owner M1, re-review L1/L2/M2): how the resident was told ('' = a request from the app): `page` = posted on
+# the residents' page; the WhatsApp notice queued / sent / failed / limited; `page_` + the WhatsApp state when both. Why it was withdrawn
+PrivacyNotice = Literal["", "page", "whatsapp_queued", "whatsapp_sent", "whatsapp_failed", "whatsapp_limited", "page_whatsapp_queued",
+                        "page_whatsapp_sent", "page_whatsapp_failed", "page_whatsapp_limited", "none", "off"]
 WithdrawnWhy = Literal["number_changed", "card_purged", "not_requested"]
 
 

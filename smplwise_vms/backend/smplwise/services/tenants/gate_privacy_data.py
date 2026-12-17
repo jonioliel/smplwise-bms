@@ -48,9 +48,11 @@ OPEN_STATES: tuple[str, ...] = ("open", "ready")
 VIA: tuple[str, ...] = ("app", "management")
 # TENANTS-PRIVACY-ON-BEHALF (review M2): how a request the management records on the resident's behalf reached it
 CHANNELS: tuple[str, ...] = ("in_person", "phone", "written")
-# TENANTS-PRIVACY-ON-BEHALF (owner M1): how the resident was told of a request recorded on their behalf ('' = a request from the app);
-# `failed` = the WhatsApp notice did not leave. Why a request was withdrawn (migration 0253)
-NOTICES: tuple[str, ...] = ("", "app", "whatsapp", "app_whatsapp", "none", "off", "failed")
+# TENANTS-PRIVACY-ON-BEHALF (owner M1, re-review L1/L2/M2): how the resident was told of a request recorded on their behalf ('' = a
+# request from the app): `page` = posted on the residents' page; the WhatsApp notice queued / sent / failed / limited (held by the
+# one-a-day limit); `page_` + the WhatsApp state when both. Why a request was withdrawn (migration 0253)
+NOTICES: tuple[str, ...] = ("", "page", "whatsapp_queued", "whatsapp_sent", "whatsapp_failed", "whatsapp_limited", "page_whatsapp_queued",
+                            "page_whatsapp_sent", "page_whatsapp_failed", "page_whatsapp_limited", "none", "off")
 WITHDRAWN_WHY: tuple[str, ...] = ("number_changed", "card_purged", "not_requested")
 DECLINE_REASONS: tuple[str, ...] = ("not_verified", "records_kept", "duplicate", "other")
 # parts of a copy the management's hand-over leaves out when the caller may not see them (closed words; the copy lists the ones left out)
@@ -78,7 +80,7 @@ EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
     "tenant_payment_reports": ("means", "reported_at", "note"),
     "tenant_link_sends": ("channel", "state", "created_at", "settled_at"),
     "tenant_privacy_requests": ("kind", "state", "via", "reason", "created_at", "handled_at", "ready_until", "hold_until", "notice",
-                                "withdrawn_why"),
+                                "withdrawn_why", "whatsapp_at"),
     "tenant_card_units": ("lives_from", "created_at"),  # TENANTS-MULTI-UNIT: the person's extra units (the unit's label under "apartment")
 }
 EXCLUDED_COLUMNS: dict[str, tuple[str, ...]] = {
@@ -430,7 +432,7 @@ def open_request(conn: sqlite3.Connection, card_id: str, kind: str) -> dict[str,
 
 def ask_one(conn: sqlite3.Connection, *, card: dict[str, Any], kind: str, via: str, actor: activity.Actor, asked_by: str,
             device_id: str = "", client_request_id: str = "", word: dict[str, Any] | None = None, hold_until: str | None = None,
-            notice: str = "") -> tuple[dict[str, Any] | None, bool]:
+            notice: str = "", whatsapp_at: str | None = None) -> tuple[dict[str, Any] | None, bool]:
     """The card's open request of `kind`, on the caller's write connection: (the request, True) when this call wrote it; (the open
     one, False) when one was open already or another ask wrote it first - the unique open index refused this insert. The write
     decides, never a look before it (review L2). A request the management records (`via` management) is on the resident's behalf:
@@ -442,9 +444,9 @@ def ask_one(conn: sqlite3.Connection, *, card: dict[str, Any], kind: str, via: s
     if open_request(conn, card["id"], kind) is None:
         try:
             conn.execute("INSERT INTO tenant_privacy_requests(id, card_id, building_id, kind, via, asked_by, device_id, client_request_id, "
-                         "created_at, hold_until, notice) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         "created_at, hold_until, notice, whatsapp_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                          (new_id(), card["id"], card["building_id"], kind, via, asked_by, device_id, client_request_id, now_iso(), hold_until,
-                          notice))
+                          notice, whatsapp_at))
         except sqlite3.IntegrityError:
             pass  # another ask of the same card and kind came first (the unique open index): its request is the answer
         else:
@@ -476,8 +478,10 @@ def not_requested(conn: sqlite3.Connection, *, cards: list[dict[str, Any]], requ
                      "AND via = 'management' AND state = 'open'", (request_id, *ids)).fetchone()
     if r is None:
         return False
-    conn.execute("UPDATE tenant_privacy_requests SET state = 'withdrawn', withdrawn_why = 'not_requested', handled_at = ?, handled_by = ?, "
-                 "revision = revision + 1 WHERE id = ? AND state = 'open'", (now_iso(), actor.ref or actor.kind, r["id"]))
+    done = conn.execute("UPDATE tenant_privacy_requests SET state = 'withdrawn', withdrawn_why = 'not_requested', handled_at = ?, "
+                        "handled_by = ?, revision = revision + 1 WHERE id = ? AND state = 'open'", (now_iso(), actor.ref or actor.kind, r["id"]))
+    if done.rowcount != 1:  # re-review L5: nothing changed (no log row) - the write lock makes this unreachable today
+        return False
     unit_id = next((c.get("unit_id") for c in cards if c["id"] == r["card_id"]), None)
     activity.record(conn, action="privacy.withdrawn", actor=actor, card_id=r["card_id"], unit_id=unit_id, building_id=r["building_id"],
                     detail={"kind": r["kind"], "why": "not_requested"})

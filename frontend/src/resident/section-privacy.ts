@@ -61,6 +61,7 @@ const PRIVACY_WORDS = {
   onBehalf: { he: 'הבקשה הוגשה בשמך על ידי חברת הניהול. אם לא ביקשת אותה, אפשר לפנות לחברת הניהול.', en: 'This request was made on your behalf by the management. If you did not ask for it, contact the management.' },
   hold: { he: 'המחיקה לא תבוצע לפני {date}.', en: 'It will not be carried out before {date}.' },
   notMine: { he: 'לא ביקשתי', en: 'I did not ask for this' },
+  notMineConfirm: { he: 'כן, לא ביקשתי', en: 'Yes, I did not ask for it' },
   cancelled: { he: 'הבקשה בוטלה. חברת הניהול תראה שלא ביקשת אותה.', en: 'The request was cancelled. The management will see you did not ask for it.' },
   declined: { he: 'הבקשה האחרונה לא אושרה ({reason}). אפשר לפנות לחברת הניהול.', en: 'Your last request was not approved ({reason}). You can contact the management.' },
   not_verified: { he: 'לא ניתן היה לאמת את הבקשה', en: 'the request could not be verified' },
@@ -208,10 +209,11 @@ function behalfMark(ctx: SectionCtx, req: PrivacyRequest | undefined): HTMLEleme
   if (req?.via !== 'management') return null;
   const mark = h('p', { class: 'hint', attrs: { 'data-role': 'privacy-on-behalf', 'data-kind': req.kind } }, say(ctx, 'onBehalf'));
   if (req.state !== 'open') return mark;
+  // re-review L4: a short confirmation, the page's own two-step control
+  const step = twoStep({ label: say(ctx, 'notMine'), confirm: say(ctx, 'notMineConfirm'), cancel: say(ctx, 'cancel'), action: 'privacy-not-mine', run: () => ask(ctx, req.kind, req.id) });
+  if (busy || !ctx.online) step.querySelectorAll('button').forEach((b) => b.setAttribute('disabled', ''));
   return h('div', { class: 'stack' }, mark,
-    req.hold_until ? h('p', { class: 'hint', attrs: { 'data-role': 'privacy-hold' } }, say(ctx, 'hold', { date: dateText(ctx.lang, req.hold_until) })) : null,
-    h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'privacy-not-mine', disabled: busy || !ctx.online }, on: { click: () => ask(ctx, req.kind, req.id) } },
-      say(ctx, 'notMine')));
+    req.hold_until ? h('p', { class: 'hint', attrs: { 'data-role': 'privacy-hold' } }, say(ctx, 'hold', { date: dateText(ctx.lang, req.hold_until) })) : null, step);
 }
 
 function copyRow(ctx: SectionCtx): HTMLElement {

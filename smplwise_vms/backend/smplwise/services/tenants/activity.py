@@ -50,6 +50,7 @@ ACTIONS: frozenset[str] = frozenset({
     "privacy.withdrawn",  # TENANTS-PRIVACY-2690: an open request closed because the card's number changed or the card was purged
     # (TENANTS-PRIVACY-ON-BEHALF: or because the resident said they did not ask for a request recorded on their behalf)
     "privacy.notice",  # TENANTS-PRIVACY-ON-BEHALF (owner M1): how the resident was told of a request recorded on their behalf, or why not
+    "privacy.erase_held",  # TENANTS-PRIVACY-ON-BEHALF (re-review L3): an attempt to carry out an erasure before its wait ended (refused)
     # a search of the residents' list by a whole phone number (RESIDENTS): it confirms a number, so it is logged like a reveal
     "search.phone",
 })

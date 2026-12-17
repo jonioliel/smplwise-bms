@@ -30,11 +30,18 @@ const reasonText = (r: string | null): string => r === 'not_verified' ? tr('לא
 const stateText = (s: TenantPrivacyRequest['state']): string => s === 'open' ? tr('פתוחה') : s === 'ready' ? tr('מוכנה') : s === 'done' ? tr('בוצעה')
   : s === 'declined' ? tr('נדחתה') : tr('בוטלה');
 
-/** TENANTS-PRIVACY-ON-BEHALF (owner M1): how the resident was told of a request recorded on their behalf ('' for a request from the app). */
-const noticeText = (n: TenantPrivacyRequest['notice'], resident: string): string => n === 'app' ? tr('נשלחה הודעה ל{resident} בדף שלו', { resident })
-  : n === 'whatsapp' ? tr('נשלחה הודעה ל{resident} בוואטסאפ', { resident }) : n === 'app_whatsapp' ? tr('נשלחה הודעה ל{resident} בדף שלו ובוואטסאפ', { resident })
-  : n === 'none' ? tr('לא נשלחה הודעה: אין ל{resident} ערוץ', { resident }) : n === 'off' ? tr('ההודעה ל{resident} כבויה בהגדרות', { resident })
-  : n === 'failed' ? tr('ההודעה בוואטסאפ לא נשלחה') : '';
+/** TENANTS-PRIVACY-ON-BEHALF (owner M1): how the resident was told of a request recorded on their behalf ('' for a request from the app).
+ * Round 3 (re-review L1, L2, M2): the page notice is posted on the resident's page (not read); a WhatsApp notice is queued until its
+ * sending is confirmed, or held by the one-a-day limit. */
+const noticeText = (n: TenantPrivacyRequest['notice'], resident: string): string => {
+  if (n === 'none') return tr('לא נשלחה הודעה: אין ל{resident} ערוץ', { resident });
+  if (n === 'off') return tr('ההודעה ל{resident} כבויה בהגדרות', { resident });
+  const wa = n.replace(/^page_?/, '');
+  return [n.startsWith('page') ? tr('פורסמה ל{resident} בדף שלו', { resident }) : '',
+    wa === 'whatsapp_queued' ? tr('הודעת וואטסאפ בתור, טרם אושרה') : wa === 'whatsapp_sent' ? tr('נשלחה הודעה ל{resident} בוואטסאפ', { resident })
+      : wa === 'whatsapp_failed' ? tr('הודעת הוואטסאפ לא נשלחה') : wa === 'whatsapp_limited' ? tr('וואטסאפ לא נשלח: כבר נשלחה הודעה ב־24 השעות האחרונות') : '',
+  ].filter(Boolean).join(' · ');
+};
 
 const day = (iso: string | null | undefined): string => {
   if (!iso) return '';

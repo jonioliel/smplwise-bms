@@ -58,7 +58,7 @@ export interface TenantPrivacyRequest {
   second_needed: boolean;
   hold_until: string | null;
   on_hold: boolean;
-  notice: "" | "app" | "app_whatsapp" | "failed" | "none" | "off" | "whatsapp";
+  notice: "" | "none" | "off" | "page" | "page_whatsapp_failed" | "page_whatsapp_limited" | "page_whatsapp_queued" | "page_whatsapp_sent" | "whatsapp_failed" | "whatsapp_limited" | "whatsapp_queued" | "whatsapp_sent";
   withdrawn_why: "card_purged" | "not_requested" | "number_changed" | null;
   card: TenantPrivacyCard;
 }

@@ -569,7 +569,8 @@ def test_zero_days_carries_an_erasure_out_at_once_and_the_wait_stays_inside_its_
     req = _record(g, ELI, "erase", _manager(g)).json()["request"]
     assert (req["hold_until"], req["on_hold"]) == (None, False)
     assert _fulfil(g, req, confirm="ERASE").status_code == 200
-    # a wait set later does not hold a request recorded before it (the wait is fixed when the request is recorded)
+    # re-review L6: this part checks only that a new wait applies to a request recorded after the change (30 days from now); that a
+    # request recorded BEFORE a change keeps its date is test_a_wait_shortened_after_the_request_was_recorded_does_not_shorten_it
     _wait_days(g, 30)
     req = _record(g, DANA, "erase", _manager(g)).json()["request"]
     assert req["hold_until"] == "2027-01-16T08:00:00Z"
@@ -994,3 +995,33 @@ def test_the_two_settings_take_no_building_override_no_other_type_and_no_mixed_c
     values = g.c.get(f"{API}/tenants/settings").json()["values"]
     assert (values["privacy.phones_masked"], values["privacy.behalf_erase_wait_days"]) == ("masked", 7)
 
+
+
+def test_i_did_not_ask_logs_nothing_when_its_update_changed_no_row(g, monkeypatch):
+    """Re-review L5: the withdrawal checks that its update changed the row before it writes the log row. A request closed between the read
+    and the update (unreachable under today's write lock - simulated here) answers like none, and nothing is logged."""
+    from smplwise.services.tenants import activity
+    from smplwise.services.tenants import gate_privacy_data as pd
+
+    _at(monkeypatch, T0)
+    req = _record(g, DANA, "erase", _manager(g)).json()["request"]
+
+    class Racing:
+        """The real connection; just before the withdrawal's update, another writer declines the request."""
+
+        def __init__(self, conn):
+            self.conn = conn
+
+        def execute(self, sql, args=()):
+            if sql.startswith("UPDATE tenant_privacy_requests SET state = 'withdrawn'"):
+                self.conn.execute("UPDATE tenant_privacy_requests SET state = 'declined', reason = 'duplicate' WHERE id = ?", (req["id"],))
+            return self.conn.execute(sql, args)
+
+        def __getattr__(self, name):
+            return getattr(self.conn, name)
+
+    with g.db.connection() as conn:
+        card = dict(conn.execute("SELECT id, unit_id FROM tenant_cards WHERE id = ?", (g.cards[DANA]["id"],)).fetchone())
+        assert pd.not_requested(Racing(conn), cards=[card], request_id=req["id"], actor=activity.Actor("resident", "d-1")) is False
+    assert g.rows("SELECT state, withdrawn_why FROM tenant_privacy_requests WHERE id = ?", req["id"]) == [{"state": "declined", "withdrawn_why": None}]
+    assert g.rows("SELECT 1 FROM tenant_activity WHERE action = 'privacy.withdrawn'") == []

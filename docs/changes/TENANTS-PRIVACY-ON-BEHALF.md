@@ -7,8 +7,9 @@
 | Branch | `pilot/TENANTS-PRIVACY-ON-BEHALF-2710`, from `origin/release/2700-all` 27002cb01 |
 | Design | `docs/changes/CR-TENANTS-2690.md` sections 5.7-5.9; `docs/security/TENANTS_RESIDENT_GATE.md` sections 10, 11; `docs/changes/TENANTS-PRIVACY-2690.md` (the privacy row this one extends) |
 | Status | **Built**, round 1 red first (tests `db91f60ce`, code `b4ce7f99d`, the evidence fix and screenshots `63dfccfb7`); **round 2 built** (red `157d9af51`, `e1562b30c`, then the code). Every number in "Tests" is from a real run on the PC |
-| Round 2 | The review (`private/review/REVIEW_TENANTS_PRIVACY_ON_BEHALF_2710_2026-12-17.md`, APPROVED with minor fixes) and the owner's decision on its M1 (17.12): see "Round 2" below. Red first (`157d9af51` the review's tests, `e1562b30c` the owner's M1), then the code |
-| Migration | **0253_tenants_privacy_behalf.sql** (round 2, the owner's M1): `hold_until`, `notice`, `withdrawn_why` on `tenant_privacy_requests`. **The number is re-checked when the train merges this branch** (0253 = the next free number after 0252 on `release/2700-all`; a row that lands first with 0253 means this file is renumbered - nothing reads the number) |
+| Round 2 | The review (`private/review/REVIEW_TENANTS_PRIVACY_ON_BEHALF_2710_2026-12-17.md`, APPROVED with minor fixes) and the owner's decision on its M1 (17.12): see "Round 2" below. Red first (`157d9af51` the review's tests, `e1562b30c` the owner's M1), then the code (`41f51faad`) |
+| Round 3 | The re-review (`..._R2_2026-12-18.md`, APPROVED with minor fixes) and the lead's decisions 18.12: see "Round 3" below. Red first (`b3bdddfc5`), then the code |
+| Migration | **0253_tenants_privacy_behalf.sql** (round 2, the owner's M1; round 3: `whatsapp_at` and the backfill of open erasures recorded on behalf before it): `hold_until`, `notice`, `withdrawn_why`, `whatsapp_at` on `tenant_privacy_requests`. **The number is re-checked when the train merges this branch** (0253 = the next free number after 0252 on `release/2700-all`; a row that lands first with 0253 means this file is renumbered - nothing reads the number) |
 | Next step | 1. the train merges this branch (no conflict expected outside the files listed in "Merge notes"; re-check the migration number); 2. the registry lines at the end go into `management/*.json` (this row does not edit them) |
 
 ## What changed
@@ -112,13 +113,39 @@ The review's M1: an erasure recorded on the resident's behalf could be carried o
 
 
 
+## Round 3 - the re-review (`REVIEW_TENANTS_PRIVACY_ON_BEHALF_2710_R2_2026-12-18.md`, APPROVED with minor fixes) and the lead's decisions
+
+No way around the wait was found. The lead decided (18.12):
+
+* **M1 - requests from before 0253.** Migration 0253 gives an open erasure recorded on the resident's behalf before it (2.69 and 2.70
+  already had the route) the default wait - 7 days from the upgrade - and `notice: none` (nobody told the resident). A copy, the
+  resident's own request and a handled one are left as they were. A restore does not bring one back without its wait either: a
+  restored archive made before 0253 carries such rows with no `hold_until`, and `privacy.hold_legacy` (run by `after_restore`) gives
+  them the same wait from the restore.
+* **M2 - repeated records and notices,** fixed limits in code (`privacy.py`: `BEHALF_RECORDS_MAX`, `BEHALF_RECORDS_DAYS`,
+  `NOT_REQUESTED_DAYS`, `WHATSAPP_NOTICE_HOURS`), documented in the security document section 11: at most 3 records on the resident's
+  behalf per card and kind in 30 days (409 `tenants_privacy_behalf_limit`, Hebrew and English); none of that kind for 30 days after
+  "I did not ask for this" (409 `tenants_privacy_resident_cancelled`) - the resident may still ask in the app; at most one WhatsApp
+  notice on the resident's behalf per card in 24 hours - a held one is `..._limited`, logged and shown to the management. A record
+  while a request of that kind is open is not limited (the open request is the answer; nothing is written).
+* **L1** the page notice is `page` - "posted on the resident's page" (never "told" or "read"). **L2** a WhatsApp notice is
+  `..._queued` until the transport confirms it (`..._sent`) or refuses it (`..._failed`); an unknown outcome or a stop between the
+  commit and the send leaves it queued. The notice is now one closed word of `page`, the WhatsApp state, or both (`page_...`), plus
+  `none` / `off` (migration 0253's CHECK; new column `whatsapp_at` for the one-a-day limit). **L3** an early attempt to carry out an
+  erasure is refused and logged and audited (`privacy.erase_held` with `hold_until`). **L4** "לא ביקשתי" has a confirmation step -
+  the page's own two-step control ("כן, לא ביקשתי" / "ביטול"). **L5** `not_requested` checks that its update changed one row before
+  it logs. **L6** a test pins that a wait shortened after the request was recorded does not shorten it.
+* The re-review's 13 missing cases are tests (marked "re-review case N" in the row's test file).
+
+## Decisions (open questions took the recommended option)
+
 1. **No new permission - `tenants.manage`.** The route already required it on the card's building; the built-in management role holds
    every permission of the module, so a separate "record on behalf" permission would be held by the same people and separate nobody
    (the same reasoning as TENANTS-PRIVACY-2690 decision 9). The control that matters is the existing second-manager rule.
 2. **The resident sees "by the management", not the staff member's name.** The security document (section 11) keeps staff identities
    away from the resident (the copy has no acting user's name; the gate's views carry no handler). The management's own list and the
    resident file's log name the recorder; the resident's page says only that the management made it on their behalf, and how to object.
-3. **No migration.** The recorder is the request's existing `asked_by`, the mark is the existing `via`; the name is read at read time
+3. **No migration (round 1; round 2 added 0253 for the owner's M1).** The recorder is the request's existing `asked_by`, the mark is the existing `via`; the name is read at read time
    (a renamed user shows the new name, as in the resident file's log). The log row itself is the permanent record of who did it.
 4. **An explicit `on_behalf` in the log row,** although `via: management` implies it: the installation's audit log is read outside this
    module (exports, reviews) and should say it in words.
@@ -206,6 +233,42 @@ Every number below is from a real run on the PC (`run_heavy`); nothing here is a
   Checked by eye: RTL, the module's look, nothing clipped, no sideways scroll. The settings page scrolls on a phone as it did before
   (the privacy group already had 13 rows; it now has 15).
 
+### Round 3 (the re-review and the lead's decisions; every number from a real run on the PC, `run_heavy`)
+
+**Red first** (`b3bdddfc5`, tests only, against the round 2 code `41f51faad`):
+* backend `test_tenants_privacy_on_behalf_2710.py`: **9 failed, 34 passed**. Failed: the notice words (WhatsApp queued, the WhatsApp
+  failure, the page notice, the two cards of one number - `app` instead of `page`), the restore of an archive from before 0253 (no
+  wait, no `none`), the cap and the one-a-day WhatsApp limit, the 30 days after "I did not ask" (a fourth record answered 200), the
+  early attempt (no `privacy.erase_held` row), the unknown WhatsApp outcome. The migration test passed in that run only because the
+  round 3 migration file was already on disk; run alone against the round 2 migration file it **failed** (`hold_until` stayed
+  `NULL`). The 34 passing at once include the cases that pin behaviour already right (L6's shortened wait, the resident's own erasure
+  during the wait, a moved or removed card, `wa_consent = no`, the declined / replayed / malformed "I did not ask", the settings'
+  refusals).
+* L5's test was written after the code: run against `not_requested` without the row-count check it **failed** (`True is False`, the
+  log row written); with the check it passes.
+* evidence (`-g "waits: until when|home screen tells"`, the round 2 builds): **6 failed** (3 sizes x 2): the new notice words and the
+  confirmation step.
+
+**Green** (the code commit after `b3bdddfc5`):
+* `on_behalf` + `test_tenants_privacy_2690` + `test_migrations` + `test_wire_drift_2550` + `test_wire_consumption_2450`: **133 passed**,
+  exit 0.
+* `test_routers_table_2440` + `test_tenants_file_2690` + `test_tenants_core_2690` + `test_tenants_gate_attacks_2690` +
+  `test_tenants_gate_2690` + `test_tenants_wa_2690`: **234 passed**, exit 0.
+* After the last test edits (L5's test, L6's comment), `on_behalf` + the two wire checks: **72 passed**, exit 0 (the row's file: 44 of 44).
+* `ruff check` (the touched server files and tests): clean. `gen_wire_types.py` re-made (`PrivacyNotice`); no route changed, so
+  `contracts/API_INVENTORY.md` is unchanged.
+* `tsc` app and tests: exit 0; `eslint` (the touched files): exit 0 (3 warnings, none new); `gate:unused-exports` (`--enforce`): exit 0;
+  `npm run build` and `npm run build:resident`: exit 0.
+* unit: `unit-tenants-privacy-behalf` + `unit-resident-2690` with `SW_RESIDENT_BUNDLE=frontend/dist-resident`: **42 passed**.
+* **The residents' page weight** (js + css of `dist-resident`, node gzip - the budget test's own measure): **42,495 bytes** of the
+  43,008-byte budget (42 KB), **513 bytes left** (round 2: about 42,100). The confirmation step reuses the page's `twoStep` control.
+* evidence, three sizes, `--workers=2`: `evidence-tenants-privacy-behalf` + `evidence-tenants-privacy-2690` +
+  `evidence-resident-privacy-2690` + `evidence-tenants-settings-answers-a-2690`: **54 passed** (the answers-a-2690 screenshots it
+  rewrites were restored, not committed).
+* Screenshots (three sizes): `waiting-*` (the new notice words: posted on the page, WhatsApp queued / sent / held by the 24 hours),
+  new `resident-not-mine-confirm-*` (the confirmation step); `dialog-*`, `existing-*`, `settings-*` re-shot by the same run. Checked by
+  eye: RTL, nothing clipped, the module's look.
+
 **NOT_RUN**: the full backend suite (not allowed on the PC); the test server (reserved for the 2.70 train); `test_tenants_gate_2690.py`
 (no privacy route in it; the gate's `GET` / `POST /api/privacy` answers are covered by `test_tenants_privacy_2690.py`, the new file
 and the gate attacks file); pixel baselines (none exist for these screens, and none were uploaded); any real site.
@@ -232,18 +295,23 @@ the owner file (`head -1 | cut -d' ' -f1`), or refuse a command with a newline.
   sends the new required fields; the copy's log order includes `privacy.notice`).
 * **Migration 0253_tenants_privacy_behalf.sql: re-check the number at merge** (another row that lands first with 0253 means this file
   is renumbered; nothing reads the number, and the migration is additive).
-* The residents' bundle: about 42,100 bytes gzip of the 42 KB budget (`unit-resident-2690`), about 900 bytes left.
+* The residents' bundle: **42,495 bytes** gzip of the 43,008-byte budget (`unit-resident-2690`), **513 bytes left** (round 3). A row
+  that lands first and grows the page may push it over: re-measure after the merge.
+* Round 3 touched: migration 0253 (new notice words, `whatsapp_at`, the backfill), `activity.py` (`privacy.erase_held`),
+  `privacy.py` (limits, notice, `hold_legacy`, `after_restore`), `routers/tenants_privacy.py` (two codes), `gate_privacy_data.py`
+  (`NOTICES`, the copy's columns, L5), `wire/tenants_privacy.py` (`PrivacyNotice`), `tenants-privacy.ts` and its English pack,
+  `resident/section-privacy.ts` (the confirmation step).
 
 ## Release note line
 
-* he: קשרי דיירים: איש הנהלה יכול להגיש בקשת פרטיות (עותק או מחיקה) בשם דייר שאין לו גישה לאפליקציה; ההגשה נרשמת ביומן על שמו עם אופן הפנייה, הדייר מקבל הודעה ויכול לבטל ("לא ביקשתי"), מחיקה ממתינה 7 ימים (ניתן לשינוי בהגדרות) ומנהל נוסף מבצע אותה.
-* en: Tenant Relations: a manager can record a privacy request (a copy or erasure) on behalf of a resident without app access; it is logged under their name with how it came, the resident is told and can cancel it ("I did not ask for this"), an erasure waits 7 days (a setting) and another manager carries it out.
+* he: קשרי דיירים: איש הנהלה יכול להגיש בקשת פרטיות (עותק או מחיקה) בשם דייר שאין לו גישה לאפליקציה; ההגשה נרשמת ביומן על שמו עם אופן הפנייה, הדייר מקבל הודעה ויכול לבטל ("לא ביקשתי"), מחיקה ממתינה 7 ימים (ניתן לשינוי בהגדרות) ומנהל נוסף מבצע אותה. ההגשות בשם דייר מוגבלות (3 מכל סוג ב־30 יום; אף אחת במשך 30 יום אחרי "לא ביקשתי"; הודעת וואטסאפ אחת ביום).
+* en: Tenant Relations: a manager can record a privacy request (a copy or erasure) on behalf of a resident without app access; it is logged under their name with how it came, the resident is told and can cancel it ("I did not ask for this"), an erasure waits 7 days (a setting) and another manager carries it out. Records on a resident's behalf are limited (3 per kind in 30 days; none for 30 days after "I did not ask"; one WhatsApp notice a day).
 
 ## Registry lines (for `management/*.json`; not edited by this row)
 
 * tasks.json, row `TENANTS-PRIVACY-ON-BEHALF`: state `review`, branch `pilot/TENANTS-PRIVACY-ON-BEHALF-2710`, head (see the report),
   change note `docs/changes/TENANTS-PRIVACY-ON-BEHALF.md`.
-* test_catalog.json: `smplwise_vms/backend/tests/test_tenants_privacy_on_behalf_2710.py` (31 tests, tier M, security),
+* test_catalog.json: `smplwise_vms/backend/tests/test_tenants_privacy_on_behalf_2710.py` (44 tests, tier M, security),
   `frontend/tests/unit-tenants-privacy-behalf.spec.ts` (7 tests), `frontend/tests/evidence-tenants-privacy-behalf.spec.ts` (8 tests x 3
   projects).
 * The migration list: `0253_tenants_privacy_behalf.sql` (re-check the number at merge).

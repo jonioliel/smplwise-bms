@@ -70,6 +70,13 @@ TEXTS: dict[str, tuple[str, str]] = {
     "attested": ("יש לאשר שהבקשה התקבלה מהדייר עצמו.", "Confirm that the resident made the request themself."),
     "channel": ("יש לבחור איך הבקשה הגיעה: באופן אישי, בטלפון או בכתב.", "Choose how the request came: in person, by phone or in writing."),
     "no_actor": ("לא ניתן לזהות מי רושם את הבקשה. דבר לא נרשם.", "Who is recording the request is not known. Nothing was recorded."),
+    "behalf_limit": ("כבר נרשמו בשם הדייר 3 בקשות מהסוג הזה ב־30 הימים האחרונים, ולכן הבקשה לא נרשמה. הדייר יכול להגיש אותה בעצמו.",
+                     "3 requests of this kind were already recorded on the resident's behalf in the last 30 days, so this one was not recorded. "
+                     "The resident can ask for it themself."),
+    "resident_cancelled": ("הדייר ביטל לאחרונה בקשה כזאת שנרשמה בשמו (\"לא ביקשתי\"). במשך 30 יום אי אפשר לרשום בשמו בקשה מהסוג הזה; "
+                           "הדייר יכול להגיש אותה בעצמו.",
+                           "The resident recently cancelled such a request made on their behalf (\"I did not ask for this\"). For 30 days a "
+                           "request of this kind cannot be recorded on their behalf; the resident can ask for it themself."),
     "on_hold": ("בקשת מחיקה שהוגשה בשם הדייר ממתינה, כדי שהדייר יקבל הודעה ויוכל לבטל אותה. אפשר לבצע אותה כשההמתנה מסתיימת; המועד מופיע "
                 "בשורת הבקשה.",
                 "An erasure recorded on the resident's behalf waits, so the resident is told and can cancel it. It can be carried out once "
@@ -119,6 +126,14 @@ _LIST_SQL = ("SELECT r.*, c.name AS card_name, c.removed_at AS card_removed_at, 
              "FROM tenant_privacy_requests r "
              "LEFT JOIN tenant_cards c ON c.id = r.card_id LEFT JOIN tenant_units u ON u.id = c.unit_id LEFT JOIN floors f ON f.id = u.floor_id "
              f"LEFT JOIN buildings b ON b.id = {_CARD_BUILDING} LEFT JOIN users ua ON ua.id = r.asked_by")
+
+
+# TENANTS-PRIVACY-ON-BEHALF, re-review M2 (lead's decision 18.12): fixed limits - code, not settings (security document section 11)
+BEHALF_RECORDS_MAX = 3  # records on the resident's behalf per card and kind ...
+BEHALF_RECORDS_DAYS = 30  # ... in this many days
+NOT_REQUESTED_DAYS = 30  # no record of that kind on the resident's behalf this long after "I did not ask for this"
+WHATSAPP_NOTICE_HOURS = 24  # at most one WhatsApp notice on the resident's behalf per card in this many hours
+LEGACY_WAIT_DAYS = 7  # re-review M1: an erasure recorded on the resident's behalf before 0253 waits this long from the upgrade / restore
 
 
 def _now() -> dt.datetime:
@@ -224,35 +239,61 @@ def record(conn: sqlite3.Connection, card: Mapping[str, Any], kind: str, actor: 
         raise FieldInvalid("attested", "required")
     if not isinstance(channel, str) or channel not in pd.CHANNELS:
         raise FieldInvalid("channel", "choice")
+    if pd.open_request(conn, card["id"], kind) is None:
+        _within_limits(conn, card["id"], kind)  # re-review M2: only a record that would write a new request
     doc = sd.read(conn)
     days = int(doc["values"]["privacy.behalf_erase_wait_days"])
     hold_until = _iso(_now() + dt.timedelta(days=days)) if kind == "erase" and days > 0 else None
     notice = _notice_way(conn, card, bool(doc["values"]["privacy.behalf_notice"]))
+    queued = notice.endswith("whatsapp_queued")
     one, created = pd.ask_one(conn, card=dict(card), kind=kind, via="management", actor=actor, asked_by=actor.ref,
-                              word={"attested": True, "channel": channel}, hold_until=hold_until, notice=notice)
+                              word={"attested": True, "channel": channel}, hold_until=hold_until, notice=notice,
+                              whatsapp_at=_iso(_now()) if queued else None)
     if one is None:
         raise PrivacyError(409, "tenants_privacy_moved")
     job = None
     if created:
         activity.record(conn, action="privacy.notice", actor=actor, card_id=card["id"], unit_id=card.get("unit_id"),
                         building_id=card["building_id"], detail={"kind": kind, "notice": notice})
-        if notice in ("whatsapp", "app_whatsapp"):
+        if queued:
             job = {"request_id": one["id"], "card_id": card["id"], "kind": kind, "text": notice_text(kind, card.get("lang"), hold_until)}
     return view(get_request(conn, one["id"]) or {}, actor.ref), not created, job
 
 
+def _within_limits(conn: sqlite3.Connection, card_id: str, kind: str) -> None:
+    """Re-review M2: no record of this kind on the resident's behalf for `NOT_REQUESTED_DAYS` after they said "I did not ask for this",
+    and at most `BEHALF_RECORDS_MAX` in `BEHALF_RECORDS_DAYS` (409 each; nothing is written). The resident's own ask is never limited."""
+    said_no = _iso(_now() - dt.timedelta(days=NOT_REQUESTED_DAYS))
+    if conn.execute("SELECT 1 FROM tenant_privacy_requests WHERE card_id = ? AND kind = ? AND withdrawn_why = 'not_requested' "
+                    "AND handled_at >= ? LIMIT 1", (card_id, kind, said_no)).fetchone():
+        raise PrivacyError(409, "tenants_privacy_resident_cancelled")
+    since = _iso(_now() - dt.timedelta(days=BEHALF_RECORDS_DAYS))
+    n = conn.execute("SELECT COUNT(*) FROM tenant_privacy_requests WHERE card_id = ? AND kind = ? AND via = 'management' AND created_at >= ?",
+                     (card_id, kind, since)).fetchone()[0]
+    if n >= BEHALF_RECORDS_MAX:
+        raise PrivacyError(409, "tenants_privacy_behalf_limit")
+
+
 def _notice_way(conn: sqlite3.Connection, card: Mapping[str, Any], on: bool) -> str:
-    """How the resident can be told now (owner M1: the module's existing ways only): the residents' page when the card's number has a
-    paired phone (`app`), WhatsApp when it may reach the card and a number is mapped to the residents' messages, both, `none`, or
-    `off` (the setting)."""
+    """How the resident can be told now (owner M1: the module's existing ways only): posted on the residents' page when the card's
+    number has a paired phone (`page` - not that they read it, re-review L1), and a WhatsApp notice when it may reach the card and a
+    number is mapped to the residents' messages - `whatsapp_queued` until its sending is confirmed (re-review L2), or
+    `whatsapp_limited` when one was queued for this card in the last `WHATSAPP_NOTICE_HOURS` (re-review M2); `none`, or `off` (the
+    setting)."""
     if not on:
         return "off"
     from . import delivery
 
-    app = bool(card.get("phone_key")) and conn.execute(
+    page = bool(card.get("phone_key")) and conn.execute(
         "SELECT 1 FROM tenant_devices WHERE phone_key = ? AND state = 'active' LIMIT 1", (card["phone_key"],)).fetchone() is not None
-    whatsapp = wa.may_receive(conn, dict(card)) is None and delivery.whatsapp_mapped(conn)
-    return "app_whatsapp" if app and whatsapp else "app" if app else "whatsapp" if whatsapp else "none"
+    whatsapp = ""
+    if wa.may_receive(conn, dict(card)) is None and delivery.whatsapp_mapped(conn):
+        recent = conn.execute("SELECT 1 FROM tenant_privacy_requests WHERE card_id = ? AND whatsapp_at >= ? LIMIT 1",
+                              (card["id"], _iso(_now() - dt.timedelta(hours=WHATSAPP_NOTICE_HOURS)))).fetchone()
+        whatsapp = "whatsapp_limited" if recent else "whatsapp_queued"
+    if page:
+        return f"page_{whatsapp}" if whatsapp else "page"
+    return whatsapp or "none"
 
 
 def notice_text(kind: str, lang: Any, hold_until: str | None) -> str:
@@ -265,8 +306,8 @@ def notice_text(kind: str, lang: Any, hold_until: str | None) -> str:
 
 def dispatch_notice(db: Any, job: dict[str, Any] | None) -> None:
     """Hand the resident's WhatsApp notice to the module's WhatsApp interface - AFTER the request's transaction committed. Its outcome
-    is logged (`privacy.notice` with `outcome`); one that did not leave marks the request's notice `failed` (or `app` when the
-    residents' page told them too)."""
+    is logged (`privacy.notice` with `outcome`) and moves the request's notice from `..._queued` to `..._sent` or `..._failed`; an
+    unknown outcome leaves it queued (re-review L2)."""
     if not job:
         return
     wa.send_message(db, card_id=job["card_id"], text=job["text"], ref=job["request_id"],
@@ -281,9 +322,10 @@ def _notice_outcome(db: Any, request_id: str, kind: str, outcome: Any) -> None:
                 return
             activity.record(conn, action="privacy.notice", actor=activity.Actor("system", "privacy"), card_id=r["card_id"],
                             building_id=r["building_id"], detail={"kind": kind, "notice": "whatsapp", "outcome": outcome.state})
-            if outcome.state not in (wa.SENT, wa.UNKNOWN):
-                conn.execute("UPDATE tenant_privacy_requests SET notice = ? WHERE id = ? AND notice IN ('whatsapp', 'app_whatsapp')",
-                             ("app" if r["notice"] == "app_whatsapp" else "failed", request_id))
+            if outcome.state != wa.UNKNOWN and str(r["notice"]).endswith("whatsapp_queued"):
+                state = "whatsapp_sent" if outcome.state == wa.SENT else "whatsapp_failed"
+                conn.execute("UPDATE tenant_privacy_requests SET notice = ? WHERE id = ? AND notice = ?",
+                             (str(r["notice"]).replace("whatsapp_queued", state), request_id, r["notice"]))
     except Exception:  # noqa: BLE001 - an outcome that could not be stored leaves the notice as planned; no content logged
         log.warning("tenants privacy notice outcome was not stored")
 
@@ -293,7 +335,19 @@ def before_erase(conn: sqlite3.Connection, r: Mapping[str, Any], actor: activity
     behalf is not carried out before its `hold_until` (409 `tenants_privacy_on_hold`) - the resident was told and may cancel it
     meanwhile. Nothing runs by itself when the wait ends: another manager carries it out, as before."""
     if _on_hold(r):
+        # re-review L3: an early attempt leaves a trace - an activity row and its audit row (the refusal's transaction commits)
+        activity.record(conn, action="privacy.erase_held", actor=actor, card_id=r["card_id"], building_id=r.get("building_id"),
+                        detail={"kind": "erase", "hold_until": r["hold_until"]})
         raise PrivacyError(409, "tenants_privacy_on_hold", hold_until=r["hold_until"])
+
+
+def hold_legacy(conn: sqlite3.Connection) -> int:
+    """Re-review M1: an open erasure recorded on the resident's behalf without a wait and without a notice - written before 0253 (an
+    upgrade does this in the migration; a restored archive made before 0253 brings such rows back) - waits `LEGACY_WAIT_DAYS` from now,
+    `none` (nobody told the resident). A copy, the resident's own request and a handled one are left as they were. Returns the count."""
+    return conn.execute("UPDATE tenant_privacy_requests SET hold_until = ?, notice = 'none' WHERE via = 'management' AND kind = 'erase' "
+                        "AND state = 'open' AND hold_until IS NULL AND notice = ''",
+                        (_iso(_now() + dt.timedelta(days=LEGACY_WAIT_DAYS)),)).rowcount
 
 
 def fulfil(conn: sqlite3.Connection, data_dir: Path, r: Mapping[str, Any], revision: Any, actor: activity.Actor, *, confirm: Any = None) -> dict[str, Any]:
@@ -491,7 +545,9 @@ def reconcile(conn: sqlite3.Connection, data_dir: Path | str, actor: activity.Ac
 
 def after_restore(conn: sqlite3.Connection, data_dir: Path | str) -> dict[str, int]:
     """After a restore (review P5): `reconcile` as the restore. Returns {"erased", "purged", "failed"} - the restore's answer and its
-    audit row carry them."""
+    audit row carry them. TENANTS-PRIVACY-ON-BEHALF (re-review M1): first, an archive from before 0253 brings no erasure recorded on
+    the resident's behalf back without its wait (`hold_legacy`)."""
+    hold_legacy(conn)
     return reconcile(conn, data_dir, activity.Actor("system", "restore"))
 
 
