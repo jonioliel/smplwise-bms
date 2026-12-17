@@ -670,6 +670,20 @@ def test_a_failed_job_logs_only_the_error_type_and_the_ref(w, monkeypatch, caplo
         f"tenants whatsapp job failed use={wa.USE_MESSAGES} ref=msg-9 error=RuntimeError"}
 
 
+class _LoggedAfterCapture(logging.Handler):
+    """Sets `seen` when a record whose message holds `marker` is written. Added to the root logger after pytest's capture handler, so
+    when `seen` is set the record is already in `caplog` (handlers of one logger run in their order)."""
+
+    def __init__(self, marker: str) -> None:
+        super().__init__()
+        self.marker = marker
+        self.seen = threading.Event()
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if self.marker in record.getMessage():
+            self.seen.set()
+
+
 def test_a_failed_job_whose_outcome_cannot_be_written_logs_no_provider_text(w, monkeypatch, caplog):
     caplog.set_level(logging.DEBUG)
     card = w.card()
@@ -679,8 +693,17 @@ def test_a_failed_job_whose_outcome_cannot_be_written_logs_no_provider_text(w, m
         raise sqlite3.OperationalError("database is locked")
 
     monkeypatch.setattr(wa, "_finish", finish_fails)
-    w.code(card, code="918273", ref="att-8")
-    w.settle()
+    # RELEASE-2700-TRAIN (flake in the 2.70 train's PC run): the job leaves the in-flight count in `_run_due`'s `finally` BEFORE its
+    # error reaches the worker loop's own log (delayed_worker `_loop`: "... worker step failed"), so `settle()` (drain) may return
+    # before that line is written - under load the test read the log too early. Wait for the line itself, not for a time.
+    step_log = _LoggedAfterCapture("tenants whatsapp worker step failed")
+    logging.getLogger().addHandler(step_log)
+    try:
+        w.code(card, code="918273", ref="att-8")
+        w.settle()
+        assert step_log.seen.wait(20.0), "the worker's own step log was never written"
+    finally:
+        logging.getLogger().removeHandler(step_log)
     assert "database is locked" in caplog.text  # the worker's own step log ran
     for secret in (card["phone"][-7:], "918273", "provider rejected"):
         assert secret not in caplog.text
