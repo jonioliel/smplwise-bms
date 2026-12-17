@@ -74,9 +74,9 @@ export class TenantsResidentCard extends LitElement {
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
     .dpager { display: flex; justify-content: flex-end; flex: none; }
     .units { display: flex; flex-wrap: nowrap; gap: var(--sw-s-1); min-inline-size: 0; overflow: hidden; }
-    .units .tag { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+    .units .tag { display: inline-flex; align-items: center; gap: calc(var(--sw-s-1) / 2); flex: none; }
     .units .tag button { all: unset; cursor: pointer; display: inline-flex; border-radius: var(--sw-r-pill); color: var(--sw-text-2); }
-    .units .tag button:focus-visible { outline: 2px solid var(--sw-focus); }
+    .units .tag button:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); }
   `];
 
   disconnectedCallback(): void {
