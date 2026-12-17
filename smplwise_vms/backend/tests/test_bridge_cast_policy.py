@@ -167,7 +167,10 @@ def test_an_origin_not_heard_of_for_too_long_counts_as_unknown(bridge, monkeypat
     verifier, calls, call = bridge
     announce(verifier)
     at = service._origin_mono[0]
-    assert service.current_origin(at + service.ORIGIN_MAX_AGE_S) == ORIGIN and service.current_origin(at + service.ORIGIN_MAX_AGE_S + 1) is None
+    # FLAKES-2700: one second each side of the limit, never the limit itself. `(at + MAX) - at` is not exactly MAX in floating point when
+    # the sum crosses a power of two (for example at = 1048572.849: 600.0000000001 > 600), so a test sitting on the limit failed for
+    # some values of the machine's uptime and never for others.
+    assert service.current_origin(at + service.ORIGIN_MAX_AGE_S - 1) == ORIGIN and service.current_origin(at + service.ORIGIN_MAX_AGE_S + 1) is None
     assert service.ORIGIN_MAX_AGE_S >= 5 * 60, "several missed pushes are tolerated"
     monkeypatch.setattr(service, "ORIGIN_MAX_AGE_S", -1.0)  # the last announcement is now too old
     out = run(service.async_handle_cast_stream(Hass(), verifier, msg(), platform_of, call))
@@ -176,6 +179,20 @@ def test_an_origin_not_heard_of_for_too_long_counts_as_unknown(bridge, monkeypat
     monkeypatch.setattr(service, "ORIGIN_MAX_AGE_S", 600.0)
     announce(verifier)
     assert run(service.async_handle_cast_stream(Hass(), verifier, msg(), platform_of, call))["ok"] is True
+
+
+@pytest.mark.parametrize("uptime_s", [1048560.41, 1048572.849, 261855.269, 32568.607, 500000.0])
+def test_the_freshness_limit_holds_whatever_the_machine_uptime_is(bridge, uptime_s):
+    """FLAKES-2700: the clock is time.monotonic(), whose value is the machine's uptime. Across a power of two (2 ** 20 s = 12.1 days, 2 ** 19 s,
+    ...) `(at + MAX) - at` is not exactly MAX, so a check sitting exactly on the limit flipped for some uptimes. The limit is what counts: just
+    inside it the origin is known, just outside it is not, for any uptime."""
+    verifier, _calls, _call = bridge
+    announce(verifier)
+    service._origin_mono[0] = uptime_s
+    limit = service.ORIGIN_MAX_AGE_S
+    assert service.current_origin(uptime_s) == ORIGIN
+    assert service.current_origin(uptime_s + limit - 1) == ORIGIN
+    assert service.current_origin(uptime_s + limit + 1) is None
 
 
 def test_the_handler_refuses_a_bad_signature_an_unknown_user_and_a_storm(bridge):

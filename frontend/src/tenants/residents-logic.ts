@@ -357,6 +357,26 @@ export function phoneChangeWarning(creating: boolean, f: CardForm): boolean {
   return !creating && newPhone(f) !== null;
 }
 
+// ------------------------------------------------------------------------------------------------ extra units (TENANTS-MULTI-UNIT)
+
+/** The units a card may take as an extra unit, top floor first: every live unit of its building except its home unit, the units it
+ * already holds and a vacant unit (the server holds the same rules; this only keeps the list short). */
+export function extraUnitChoices(s: Pick<TenantsStructure, 'floors'> | null, card: Pick<TenantCardDetail, 'unit_id' | 'extra_units'>): { floor: TenantFloor; unit: TenantUnit }[] {
+  const held = new Set([card.unit_id, ...(card.extra_units ?? []).map((u) => u.unit_id)]);
+  return floorsTopDown(s).flatMap((floor) => floor.units.filter((u) => !held.has(u.id) && u.kind !== 'vacant').map((unit) => ({ floor, unit })));
+}
+
+/** The text key of a refused add of an extra unit (the codes of services/tenants/card_units.py and the apartment's number rules). */
+export type UnitLinkKey = 'phone_taken' | 'phone_limit' | 'is_home' | 'linked' | 'other_building' | 'vacant' | 'full' | 'card_moved' | 'has_units' | 'other';
+export function unitLinkRefusal(code: string): UnitLinkKey {
+  const map: Record<string, UnitLinkKey> = {
+    tenants_phone_taken: 'phone_taken', tenants_phone_limit: 'phone_limit', tenants_unit_is_home: 'is_home', tenants_unit_linked: 'linked',
+    tenants_unit_other_building: 'other_building', tenants_unit_vacant: 'vacant', tenants_units_full: 'full', tenants_card_moved: 'card_moved',
+    tenants_card_has_units: 'has_units',
+  };
+  return map[code] ?? 'other';
+}
+
 // ------------------------------------------------------------------------------------------------ refusals
 
 type RefusalKey = 'phone_taken' | 'phone_limit' | 'card_moved' | 'unit_moved' | 'gone' | 'forbidden' | 'invalid' | 'other';

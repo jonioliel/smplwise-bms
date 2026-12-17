@@ -21,6 +21,8 @@ export interface TenantCard {
   lives_until: string | null;
   lang: "en" | "he" | null;
   revision: number;
+  extra_units?: TenantCardExtraUnit[];
+  extra_unit?: boolean;
 }
 
 /** The residents' app on this card: `paired` with at least one active device, `link_sent` after a link was sent, else `none`. */
@@ -28,6 +30,17 @@ export interface TenantCardApp {
   state: "link_sent" | "none" | "paired";
   link_sent_at: string | null;
   devices: number;
+}
+
+/**
+ * TENANTS-MULTI-UNIT: one extra unit of a card (same building as its home unit). `lives_from` (the first month its payments
+ * count) is the management's: null for a caller without `tenants.manage` on the building.
+ */
+export interface TenantCardExtraUnit {
+  unit_id: string;
+  label: string;
+  floor_id: string;
+  lives_from: string | null;
 }
 
 /**
@@ -74,6 +87,8 @@ export interface TenantFileCard {
   lives_until: string | null;
   lang: "en" | "he" | null;
   revision: number;
+  extra_units?: TenantCardExtraUnit[];
+  extra_unit?: boolean;
   unit_label: string;
   floor_id: string;
   floor_name: string;
@@ -128,7 +143,8 @@ export interface TenantFileReveal {
  *   or a demand's title, the units of a move) and `sensitive` (reveals and exports);
  * * inquiries: `subject`, `addressed_to`, `state`, `ticket`;
  * * payments: `charge_id`, `title`, `period`, `due_date`, `state`, `amount_minor`, `currency`, `means`, `reported_by_card` (to a
- *   holder of `tenants.payments.manage` only, in the resident file);
+ *   holder of `tenants.payments.manage` only, in the resident file), `unit_label` (TENANTS-MULTI-UNIT: the row's unit, when the card
+ *   holds more than one);
  * * messages: `title`, `urgent`, `state`, `reach`, `delivered_at` / `read_at` (null unless the reader sees receipts by name),
  *   `whatsapp`.
  */
@@ -155,6 +171,7 @@ export interface TenantFileRow {
   currency?: string | null;
   means?: string | null;
   reported_by_card?: boolean | null;
+  unit_label?: string | null;
   urgent?: boolean | null;
   reach?: string | null;
   delivered_at?: string | null;

@@ -11,6 +11,7 @@ import { settingsStyles } from '../styles/settings';
 import { installerStyles } from './installer-styles';
 import { ApiError } from '../api/client';
 import { dateInputLang } from '../api/day-format';
+import { technicalDetails } from '../components/wiskey-technical';
 import {
   DOOR_FIELDS,
   applyChange,
@@ -396,7 +397,7 @@ export class InstallerPlatform extends LitElement {
         ? html`<div class="hint">${X.noJobs}</div>`
         : html`<div class="list">${q.records.map((j: MaintJob) => html`<div class="item" data-maint-job=${j.id ?? ''} data-state=${j.state ?? ''}>
             <div class="grow"><b>${X.jobStates[j.state ?? 'unknown'] ?? j.state}</b>
-              ${j.rows.map((r) => html`<span class="muted"><span dir="auto">${r.name ?? r.station_id}</span> · ${X.rowStates[r.state ?? 'unknown'] ?? r.state}${r.code ? ` (${r.code})` : ''}</span>`)}</div>
+              ${j.rows.map((r) => html`<span class="muted"><span dir="auto">${r.name ?? r.station_id}</span> · ${X.rowStates[r.state ?? 'unknown'] ?? r.state}${technicalDetails(r.code)}</span>`)}</div>
             ${j.state === 'queued' || j.state === 'awaiting_approval'
               ? html`<sw-button size="sm" variant="ghost" @click=${() => (this.confirm = { heading: X.cancelHeading, body: X.cancelBody, maxSeconds: 15, send: () => cancelMaintenance(j), done: () => void this.load() })} data-maint-cancel>${X.cancelJob}</sw-button>`
               : nothing}

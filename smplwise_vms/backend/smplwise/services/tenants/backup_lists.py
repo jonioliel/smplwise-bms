@@ -28,6 +28,7 @@ from typing import Any
 
 PROJECT: tuple[str, ...] = (
     "tenant_units", "tenant_cards", "tenant_activity",  # migration 0243 (CORE)
+    "tenant_card_units",  # TENANTS-MULTI-UNIT (0252): the extra units of a card, restored with the cards
     "tenant_link_sends",  # row LINK (0248): who was sent the app link, with the outcome (the card's history)
     "tenant_message_templates", "tenant_messages", "tenant_message_recipients",  # row MSG (0245)
     "tenant_inquiries", "tenant_inquiry_messages", "tenant_inquiry_files", "tenant_inquiry_canned",  # row INBOX (0246)

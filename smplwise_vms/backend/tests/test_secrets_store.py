@@ -340,7 +340,8 @@ def test_the_wiskey_test_uses_the_shared_account_on_a_station_without_its_own(se
     overview = {"stations": [{"id": "gate", "name": "שער", "camera_entity": "camera.gate", "online": True},
                              {"id": "lobby", "name": "לובי", "camera_entity": "camera.lobby", "online": True}]}
     monkeypatch.setattr(intercom_sync.SYNC, "served", lambda _s: ("ready", overview))
-    monkeypatch.setattr(intercom_sync.SYNC, "station_host", lambda _s, sid: "door-" + sid + ".test")
+    # AKUVOX-MEDIA-NOMEDIA-2700: the station's own source is decided and built from one copy of WisKey's reply (station_source_facts)
+    monkeypatch.setattr(intercom_sync.SYNC, "station_source_facts", lambda _s, sid: intercom_sync.SourceFacts("door-" + sid + ".test", None, False, {}))
     grabs: list[tuple[str, str]] = []
 
     def fake_frame(self, name, src):

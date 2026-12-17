@@ -4,6 +4,7 @@
 // ("WisKey סירב: ..."), as the owner asked.
 import { docLang, fill, registerCatalogue } from './core';
 import { packTable } from './lang-packs';
+import { wiskeyReasonText } from '../api/wiskey-refusal';
 const he = {
   manageTitle: 'ניהול ספריית לוחות הזמנים',
   manageOpen: 'ניהול הספרייה',
@@ -307,6 +308,6 @@ export const REASONS: Record<string, string> = {
   schedule_operation_interrupted: 'הבדיקה נקטעה',
 };
 
-export const reasonOf = (code: string | null | undefined): string => (code && REASONS[code]) || code || '';
+export const reasonOf = (code: string | null | undefined): string => (code && REASONS[code]) || wiskeyReasonText(code); // WISKEY-REFUSAL-HE: never the raw code
 
 registerCatalogue('i18n/schedule-editor', { he, en });

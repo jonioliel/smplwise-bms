@@ -1,8 +1,8 @@
 # Project status — generated view
 
-Generated: 2026-12-17T14:20:04.263067+00:00
+Generated: 2026-12-17T23:09:34.368041+00:00
 
-Tasks: 1007 | Requirements: 1123 | Tests: 1140 | Screens: 32
+Tasks: 1012 | Requirements: 1128 | Tests: 1145 | Screens: 32
 
 No VMS implementation or hardware test is implied by this planning registry.
 
@@ -11,16 +11,16 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 14
 - BLOCKED: 27
-- DONE: 547
+- DONE: 548
 - IN_PROGRESS: 8
-- REVIEW: 411
+- REVIEW: 415
 
 ## Release scope counts
 - BETA: 20
 - G0: 8
 - PILOT: 36
-- V1: 893
-- V2: 47
+- V1: 897
+- V2: 48
 - V3: 3
 
 ## Blockers
@@ -1059,6 +1059,11 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [FLAKES-2700](tasks/FLAKES-2700.md) | V1 | REVIEW | The 2.67 gate's flaky tests: two backend test bugs with a proven cause, the platform sign-in without the extra /me lookup, the tickets board's no-scroll check hardened (the 2.70 train) | — |
 | [TICKETS-NOSCROLL-FLAKE-2670](tasks/TICKETS-NOSCROLL-FLAKE-2670.md) | V1 | DONE | The tickets board at 1440x900 scrolled once in the 2.66 gate (layout-noscroll-1366.spec.ts:129): investigated, not reproduced; the spec's settle hardened | — |
 | [TENANTS-PRIVACY-ON-BEHALF](tasks/TENANTS-PRIVACY-ON-BEHALF.md) | V2 | BACKLOG | Tenant Relations: an operator screen to record a privacy request (a copy or erasure) on behalf of a resident | TENANTS-PRIVACY-2690 |
-| [AKUVOX-MEDIA-NOMEDIA-2700](tasks/AKUVOX-MEDIA-NOMEDIA-2700.md) | V1 | BACKLOG | A WisKey contract row with a host and no published video route means 'no video now': no default path guessed and the station stream removed (the 2.70 train) | AKUVOX-MEDIA-2700 |
-| [TENANTS-WA-AUDIT-FLAKE](tasks/TENANTS-WA-AUDIT-FLAKE.md) | V2 | BACKLOG | test_tenants_wa_2690 met 'database is locked' under the runner's load (full gate run 1 of 2.69): a deterministic wait and a 20-run proof | TENANTS-WA-2690 |
+| [AKUVOX-MEDIA-NOMEDIA-2700](tasks/AKUVOX-MEDIA-NOMEDIA-2700.md) | V1 | REVIEW | A WisKey contract row with a host and no published video route means 'no video now': no default path guessed and the station stream removed (the 2.70 train) | AKUVOX-MEDIA-2700 |
+| [TENANTS-WA-AUDIT-FLAKE](tasks/TENANTS-WA-AUDIT-FLAKE.md) | V2 | REVIEW | test_tenants_wa_2690 met 'database is locked' under the runner's load (full gate run 1 of 2.69): a deterministic wait and a 20-run proof | TENANTS-WA-2690 |
 | [RELEASE-2690-TRAIN](tasks/RELEASE-2690-TRAIN.md) | V1 | DONE | RELEASE-2690-TRAIN - 2.69.0 (2.67.0 plus Tenant Relations phase 1A: CORE, WA, STRUCT, RESIDENTS, GATE, BOARD, PAGE, MSG, LINK, INBOX, PAY, ANDROID, FILE, PRIVACY, ANSWERS-A, ANSWERS-B; and AKUVOX-MEDIA-2700) | — |
+| [TENANTS-MULTI-UNIT](tasks/TENANTS-MULTI-UNIT.md) | V2 | REVIEW | Tenant Relations: one person, several units - a card's extra units in the same building, messages once per person, payments per unit (the 2.70 train) | TENANTS-CORE-2690 |
+| [WISKEY-REFUSAL-HE](tasks/WISKEY-REFUSAL-HE.md) | V1 | REVIEW | A WisKey refusal code is never shown raw: a Hebrew and English catalogue of the known codes, a general sentence for an unknown one, the code in a folded 'Technical details' block (the 2.70 train) | — |
+| [RELEASE-2700-TRAIN](tasks/RELEASE-2700-TRAIN.md) | V1 | DONE | RELEASE-2700-TRAIN - 2.70.0 (2.69.0 plus TENANTS-MULTI-UNIT, FLAKES-2700, WISKEY-REFUSAL-HE and AKUVOX-MEDIA-NOMEDIA-2700) | — |
+| [ACCESS-CENTER-UNAVAILABLE-TYPE](tasks/ACCESS-CENTER-UNAVAILABLE-TYPE.md) | V1 | BACKLOG | The entry center's frontend type IntercomCameraAccess lists 'unavailable', which the backend answers since AKUVOX-MEDIA-NOMEDIA-2700 | AKUVOX-MEDIA-NOMEDIA-2700 |
+| [WISKEY-SNAPSHOT-ONLY-RTSP](tasks/WISKEY-SNAPSHOT-ONLY-RTSP.md) | V1 | BACKLOG | Still-only door stations (R29S): live video only once WisKey publishes an RTSP route for them; until then snapshot-only with the home-system camera as the fallback | AKUVOX-MEDIA-NOMEDIA-2700 |

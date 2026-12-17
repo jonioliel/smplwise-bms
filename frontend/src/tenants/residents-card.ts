@@ -32,6 +32,9 @@ export class TenantsResidentCard extends LitElement {
   @property({ attribute: false }) card: TenantCardDetail | null = null;
   @property({ type: Boolean }) seesPhones = false;
   @property({ type: Boolean }) canManage = false;
+  /** TENANTS-MULTI-UNIT: the unit the screen shows the card in (its home unit or one of its extra units) and the word for a unit. */
+  @property() contextUnitId = '';
+  @property() unitWord = '';
   /** TENANTS-FILE-2690: the address of this resident's file (empty: no file key - the caller may not open one, or the card is in the file). */
   @property() fileHref = '';
   @state() private shown = '';
@@ -70,6 +73,10 @@ export class TenantsResidentCard extends LitElement {
     .pill.icon { padding: 0; inline-size: var(--sw-ctl-h-md); justify-content: center; }
     .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
     .dpager { display: flex; justify-content: flex-end; flex: none; }
+    .units { display: flex; flex-wrap: nowrap; gap: var(--sw-s-1); min-inline-size: 0; overflow: hidden; }
+    .units .tag { display: inline-flex; align-items: center; gap: calc(var(--sw-s-1) / 2); flex: none; }
+    .units .tag button { all: unset; cursor: pointer; display: inline-flex; border-radius: var(--sw-r-pill); color: var(--sw-text-2); }
+    .units .tag button:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); }
   `];
 
   disconnectedCallback(): void {
@@ -244,6 +251,20 @@ export class TenantsResidentCard extends LitElement {
       ${this.devicesError ? html`<div class="err" role="alert">${this.devicesError}</div>` : nothing}`;
   }
 
+  /** TENANTS-MULTI-UNIT: the card's extra units - a chip each (with "remove" for the management) and "add" for the management; shown
+   * for every reader who sees the card (the committee sees the labels only). */
+  private unitsRow(c: TenantCardDetail) {
+    // only when the card holds one (the add is the header's link button: a card without extra units stays as short as before)
+    const extras = c.extra_units ?? [];
+    if (!extras.length) return nothing;
+    const word = this.unitWord || tr('דירה');
+    return html`<div class="kv" data-extra-units><span class="k">${tr('יחידות נוספות')}</span>
+      <span class="v units">${extras.map((u) => html`<span class="tag acc" data-extra-unit=${u.unit_id}>${tr('{unit} {label}', { unit: word, label: u.label })}
+        ${this.canManage ? html`<button type="button" data-remove-unit=${u.unit_id} aria-label=${tr('הסרת {unit} {label} מהכרטיס', { unit: word, label: u.label })}
+          @click=${() => this.dispatchEvent(new CustomEvent('card-unit-remove', { detail: { card: c, unitId: u.unit_id, label: u.label }, bubbles: true, composed: true }))}><sw-icon name="close" size="12"></sw-icon></button>` : nothing}</span>`)}</span>
+      <span></span></div>`;
+  }
+
   private deviceLine(d: TenantDevice): string {
     const parts: string[] = [];
     if (d.state === 'pending_approval') parts.push(tr('ממתין לאישור ההנהלה'));
@@ -262,10 +283,12 @@ export class TenantsResidentCard extends LitElement {
     return html`<div class="rcard" data-tenants-card=${c.id}>
       <h3><span class="nm" title=${c.name}>${c.name}</span><span class="tag ${COMMITTEE_ROLES.has(c.role) ? 'warn' : ''}">${ROLE_TEXT()[c.role]}</span>
         ${status !== 'current' ? html`<span class="tag ${status === 'former' ? 'bad' : 'acc'}" data-status=${status}>${STATUS_TEXT()[status]}</span>` : nothing}
+        ${this.contextUnitId && this.contextUnitId !== c.unit_id ? html`<span class="tag" data-extra-here>${tr('יחידה נוספת')}</span>` : nothing}
         ${this.fileHref ? html`<a class="pill mini icon" data-open-file href=${this.fileHref} aria-label=${tr('תיק הדייר')} title=${tr('תיק הדייר')}><sw-icon name="case" size="15"></sw-icon></a>` : nothing}
         ${this.canManage ? html`<span class="acts">
           <button type="button" class="pill mini icon" data-edit aria-label=${tr('עריכה')} title=${tr('עריכה')} @click=${() => this.fire('card-edit')}><sw-icon name="edit" size="15"></sw-icon></button>
           <button type="button" class="pill mini icon" data-move aria-label=${tr('העברה')} title=${tr('העברה')} @click=${() => this.fire('card-move')}><sw-icon name="move" size="15"></sw-icon></button>
+          <button type="button" class="pill mini icon" data-add-unit aria-label=${tr('הוספת יחידה נוספת')} title=${tr('הוספת יחידה נוספת')} @click=${() => this.fire('card-unit-add')}><sw-icon name="link" size="15"></sw-icon></button>
           <button type="button" class="pill mini icon danger" data-remove aria-label=${tr('הסרה')} title=${tr('הסרה')} @click=${() => this.fire('card-remove')}><sw-icon name="trash" size="15"></sw-icon></button>
         </span>` : nothing}</h3>
       ${this.phoneRow(c)}
@@ -273,6 +296,7 @@ export class TenantsResidentCard extends LitElement {
         <span class="v"><span class="tag ${c.wa_consent === 'yes' ? 'ok' : c.wa_consent === 'no' ? 'bad' : ''}" data-consent=${c.wa_consent}>${CONSENT_TEXT()[c.wa_consent]}</span></span>
         <span class="muted">${c.wa_consent_via ? CONSENT_VIA_TEXT()[c.wa_consent_via] : ''}</span></div>` : nothing}
       ${dates ? html`<div class="kv"><span class="k">${tr('מגורים')}</span><span class="v muted">${c.lives_from ? tr('מ־{d}', { d: dayText(c.lives_from) }) : ''}${c.lives_from && c.lives_until ? ' · ' : ''}${c.lives_until ? tr('עד {d}', { d: dayText(c.lives_until) }) : ''}</span><span></span></div>` : nothing}
+      ${this.unitsRow(c)}
       ${this.joinRow(c)}
       ${this.appRows(c)}
       ${c.note ? html`<div class="kv"><span class="k">${tr('הערה')}</span><span class="v note" title=${c.note}>${c.note}</span><span></span></div>` : nothing}

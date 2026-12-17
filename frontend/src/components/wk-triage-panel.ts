@@ -11,6 +11,8 @@ import './sw-drawer';
 import './sw-icon';
 import type { StateKind } from './sw-badge';
 import { describeError } from '../api/client';
+import { wiskeyReasonText } from '../api/wiskey-refusal';
+import { technicalDetails } from './wiskey-technical';
 import { getAlerts, getConflicts, getStatusStations, type FleetAlert, type SyncConflict } from '../api/access-status';
 import type { DisplayZone } from '../api/intercom';
 import {
@@ -515,7 +517,7 @@ export class WkTriagePanel extends LitElement {
   private renderResult(res: StepOutcome, at?: string): TemplateResult {
     return html`<div class="result" data-wkt-result=${res.status} role=${res.status === 'failed' || res.status === 'stale' ? 'alert' : 'status'}>
       <sw-badge kind=${TONE[res.status]} label=${tt.statusShort[res.status] ?? res.status}></sw-badge>
-      <span>${res.message || tt.status[res.status]}${res.code && res.status !== 'acknowledged' && res.status !== 'completed' ? html` <code>${res.code}</code>` : nothing}${at ? html` · <bdi>${this.time(at)}</bdi>` : nothing}</span>
+      <span>${res.message || tt.status[res.status]}${res.code && res.status !== 'acknowledged' && res.status !== 'completed' ? technicalDetails(res.code) : nothing}${at ? html` · <bdi>${this.time(at)}</bdi>` : nothing}</span>
     </div>`;
   }
 
@@ -550,7 +552,7 @@ export class WkTriagePanel extends LitElement {
       @close=${(e: Event) => e.target === e.currentTarget && this.closeReview()}>
       <div class="rv">
         ${this.reviewBusy ? html`<div class="note" data-wkt-reading aria-busy="true">${tt.drawer.reading}</div>` : html`<div class="muted">${tt.drawer.intro}</div>`}
-        ${this.reviewError ? html`<div class="err" role="alert" data-wkt-review-error>${this.reviewError.message || tt.status[this.reviewError.status]} ${this.reviewError.code ? html`<code>${this.reviewError.code}</code>` : nothing}</div>` : nothing}
+        ${this.reviewError ? html`<div class="err" role="alert" data-wkt-review-error>${this.reviewError.message || tt.status[this.reviewError.status]} ${this.reviewError.code ? technicalDetails(this.reviewError.code) : nothing}</div>` : nothing}
         ${r
           ? html`<div class="muted" data-wkt-reviewed>${tt.drawer.reviewed}: <bdi>${this.time(r.impact.reviewed_at)}</bdi> · <span data-wkt-ttl>${tt.drawer.expires(left)}</span></div>
               ${r.kind === 'person'
@@ -585,7 +587,7 @@ export class WkTriagePanel extends LitElement {
                   ${c.allowed
                     ? html`<div><sw-button size="sm" variant=${c.direction === 'central' ? 'primary' : 'secondary'} data-wkt-choose=${c.direction}
                         ?disabled=${this.sending || left <= 0 || !!this.resolved} @click=${() => (this.asking = c.direction)}>${tt.direction[c.direction].label}</sw-button></div>`
-                    : html`<span class="why">${tt.drawer.notAllowed}: ${tt.reason[c.reason ?? 'unknown'] ?? c.reason}</span>`}
+                    : html`<span class="why">${tt.drawer.notAllowed}: ${tt.reason[c.reason ?? 'unknown'] ?? wiskeyReasonText(c.reason)}</span>`}
                 </div>`,
               )}
               ${this.resolved ? html`<div data-wkt-resolved>${this.renderResult(this.resolved)}</div>` : nothing}`

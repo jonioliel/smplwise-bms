@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ApiError } from '../src/api/client';
+import { ApiError, describeError } from '../src/api/client';
 import type { AccessControlDoorRelease } from '../src/api/generated/wire-access-control-door';
 import { enStationsText, fill, heStationsText } from '../src/i18n/wiskey-stations';
 import { StationActions, failure, releaseLevel, releaseText, type ActionDeps, type ReleaseLevel } from '../src/screens/wiskey-stations-actions';
@@ -23,6 +23,10 @@ interface Answer {
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', 'akuvox_unlock_2621.json'), 'utf-8')) as { answers: Record<string, Answer> };
 const ANSWERS = Object.entries(FIXTURE.answers);
 
+// the error the stations screen gets for a non-success answer; its sentence is a stub that names the Arx code
+const errorOf = (answer: Answer) =>
+  new ApiError(answer.status, { code: answer.body.code ?? '', user_message: `msg ${answer.body.code}`, retryable: false, correlation_id: '', details: answer.body.details ?? {} });
+
 function harness(answer: Answer) {
   const releases: [string, number][] = [];
   let wall = 1_000_000;
@@ -30,7 +34,7 @@ function harness(answer: Answer) {
     release: (id, lock) => {
       releases.push([id, lock]);
       if (answer.status === 200) return Promise.resolve({ ...answer.body, command_id: 'c1', door_request_id: 'd1' });
-      return Promise.reject(new ApiError(answer.status, { code: answer.body.code ?? '', user_message: `msg ${answer.body.code}`, retryable: false, correlation_id: '', details: answer.body.details ?? {} }));
+      return Promise.reject(errorOf(answer));
     },
     signal: () => Promise.resolve({ call: null }),
     station: () => undefined,
@@ -117,7 +121,11 @@ test('the stations screen: one request per confirmation, worded by the answer; r
     }
     const outcome = a.body.details?.outcome;
     if (outcome === 'refused') {
-      expect(result, name).toMatchObject({ tone: 'err', text: `msg ${a.body.code}` });
+      // WISKEY-REFUSAL-HE: the line is the answer's sentence as describeError reads it - a stub sentence that names WisKey's code
+      // (`msg intercom_release_preflight_failed` holds `release_preflight_failed`) reads as the catalogue's Hebrew words; never the code
+      expect(result, name).toMatchObject({ tone: 'err', text: describeError(errorOf(a)) });
+      const code = a.body.details?.wiskey_code;
+      if (code) expect(result.text, name).not.toContain(code);
       expect(h.actions.isHeld('lobby/1'), name).toBe(false);
     } else {
       expect(outcome, name).toBe('unknown');

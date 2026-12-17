@@ -555,10 +555,11 @@ export class ResidentApp {
   private unitLines(me: Me): string {
     const business = this.face?.kind === 'commercial';
     const buildings = new Set(me.cards.map((c) => c.building));
-    return me.cards.map((c) => {
-      const unit = this.t(business ? 'unitLineBusiness' : 'unitLine', { unit: c.unit });
+    // TENANTS-MULTI-UNIT: every unit of every card (the home unit first), each once
+    return me.cards.flatMap((c) => (c.units?.length ? c.units.map((u) => u.label) : [c.unit]).map((label) => {
+      const unit = this.t(business ? 'unitLineBusiness' : 'unitLine', { unit: label });
       return buildings.size > 1 ? `${c.building} · ${unit}` : unit;
-    }).filter((x, i, all) => all.indexOf(x) === i).join(' · ');
+    })).filter((x, i, all) => all.indexOf(x) === i).join(' · ');
   }
 
   private appFrame(): HTMLElement {

@@ -35,6 +35,7 @@
 import { ApiError, describeError } from './client';
 import { actionOutcome } from './intercom';
 import { physicalOutcome } from './physical-outcome';
+import { wiskeyRefusalTechnical } from './wiskey-refusal';
 import { tr } from '../i18n/msg/api-devices';
 
 export type DoorLevel = 'completed' | 'accepted' | 'received' | 'relay_not_restored';
@@ -50,6 +51,8 @@ export interface DoorResult {
   text: string;
   /** How long the door's button should wait (ms): the backend's `retry_after_s` after an unknown outcome or "still in progress"; 0 otherwise. */
   holdMs: number;
+  /** WISKEY-REFUSAL-HE: the WisKey code of a refusal whose sentence carried it - for a folded "technical details" block, never the line itself. */
+  technical?: string;
 }
 
 /** The longest the backend can hold a relay when an answer did not say (the stations screen's UNKNOWN_HOLD_FALLBACK_MS). */
@@ -153,5 +156,6 @@ export function doorFailure(err: unknown, route: DoorRoute = 'release'): DoorRes
   const outcome = failureOutcome(err, route);
   if (outcome === 'unknown') return { outcome, tone: 'warn', text: doorUnknownText(), holdMs: holdOf(err) };
   const inProgress = err instanceof ApiError && err.code === 'intercom_release_in_progress';
-  return { outcome, tone: 'err', text: describeError(err), holdMs: inProgress ? holdOf(err) : 0 };
+  const technical = wiskeyRefusalTechnical(err);
+  return { outcome, tone: 'err', text: describeError(err), holdMs: inProgress ? holdOf(err) : 0, ...(technical ? { technical } : {}) };
 }

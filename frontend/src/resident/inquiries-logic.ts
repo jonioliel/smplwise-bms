@@ -21,7 +21,8 @@ interface InquiryRow {
   updated_at: string;
   unread: boolean;
 }
-interface CardOption { card_id: string; building: string; unit: string; to: Addressee[] }
+/** One unit the resident may write about (TENANTS-MULTI-UNIT: one per unit of each card; `unit_id` absent from an older gate). */
+interface CardOption { card_id: string; unit_id?: string; building: string; unit: string; to: Addressee[] }
 export interface InquiryList { inquiries: InquiryRow[]; options: CardOption[]; photo: boolean; unread: number }
 export interface Message { id: string; author: 'resident' | Addressee; text: string; at: string; photo: { id: string } | null }
 export interface Conversation { inquiry: InquiryRow; messages: Message[] }
@@ -89,7 +90,12 @@ export function authorLine(lang: Lang, author: Message['author']): string {
 
 // ---------------------------------------------------------------- a new inquiry
 
-export interface Draft { card_id: string; to: Addressee | ''; subject: string; text: string }
+export interface Draft { card_id: string; unit_id?: string; to: Addressee | ''; subject: string; text: string }
+
+/** The picker's value of an option: the card and the unit (TENANTS-MULTI-UNIT). */
+export function optionKey(o: { card_id: string; unit_id?: string }): string {
+  return `${o.card_id}|${o.unit_id ?? ''}`;
+}
 
 /** The addressees the chosen card may write to (the building's setting decides); empty when the card is unknown. */
 export function addresseesOf(list: Pick<InquiryList, 'options'> | null, cardId: string): Addressee[] {
@@ -98,14 +104,17 @@ export function addresseesOf(list: Pick<InquiryList, 'options'> | null, cardId: 
 
 /** A fresh draft: the only card, and the first addressee it may write to. */
 export function freshDraft(list: Pick<InquiryList, 'options'> | null): Draft {
-  const card = list?.options[0]?.card_id ?? '';
-  return { card_id: card, to: addresseesOf(list, card)[0] ?? '', subject: '', text: '' };
+  const first = list?.options[0];
+  const card = first?.card_id ?? '';
+  const d: Draft = { card_id: card, to: addresseesOf(list, card)[0] ?? '', subject: '', text: '' };
+  if (first?.unit_id) d.unit_id = first.unit_id;
+  return d;
 }
 
 /** The problems of a draft, by field (empty: it may be sent). */
 export function draftProblems(d: Draft, list: Pick<InquiryList, 'options'> | null): Partial<Record<'card_id' | 'to' | 'subject' | 'text', WordKey>> {
   const out: Partial<Record<'card_id' | 'to' | 'subject' | 'text', WordKey>> = {};
-  if (!list?.options.some((o) => o.card_id === d.card_id)) out.card_id = 'noAddressee';
+  if (!list?.options.some((o) => optionKey(o) === optionKey(d))) out.card_id = 'noAddressee';
   else if (!d.to || !addresseesOf(list, d.card_id).includes(d.to)) out.to = 'noAddressee';
   const subject = d.subject.trim();
   if (!subject) out.subject = 'subjectMissing';
@@ -114,11 +123,14 @@ export function draftProblems(d: Draft, list: Pick<InquiryList, 'options'> | nul
   return out;
 }
 
-/** The body of POST inquiries (the card only when the resident has more than one). */
+/** The body of POST inquiries (the card and the unit only when the resident has more than one to choose from). */
 export function createBody(d: Draft, list: Pick<InquiryList, 'options'> | null): Record<string, unknown> {
   const body: Record<string, unknown> = { to: d.to, subject: d.subject.trim() };
   if (d.text.trim()) body.text = d.text.trim();
-  if ((list?.options.length ?? 0) > 1) body.card_id = d.card_id;
+  if ((list?.options.length ?? 0) > 1) {
+    body.card_id = d.card_id;
+    if (d.unit_id) body.unit_id = d.unit_id;
+  }
   return body;
 }
 

@@ -685,14 +685,16 @@ export class SwHome extends LitElement implements P3Host {
 
   // ---------------------------------------------------------------- toasts and commands
 
-  toast(text: string, undo: (() => void) | null = null, tone: '' | 'warn' = '') {
+  /** `warn`: the amber line (not known whether it ran); `err`: a refusal or a failure - its reason wraps on the phone like the amber
+   *  line, in the same look (RELEASE-2700-TRAIN). */
+  toast(text: string, undo: (() => void) | null = null, tone: '' | 'warn' | 'err' = '') {
     this.toastUndo = undo;
     this.toaster.show(text, { tone });
   }
 
   private async outcome(p: Promise<act.Outcome>, okText?: string) {
     const o = await p;
-    if (!o.ok) this.toast(o.note || tr('הפעולה לא הצליחה.'), null, o.unknown ? 'warn' : '');
+    if (!o.ok) this.toast(o.note || tr('הפעולה לא הצליחה.'), null, o.unknown ? 'warn' : 'err');
     else if (okText) this.toast(okText);
     this.scheduleRefresh(900);
   }
@@ -1079,8 +1081,8 @@ export class SwHome extends LitElement implements P3Host {
     void act.openDoor(d).then((o) => {
       // DOOR-RESULT-2630: a door opened through the door path (a WisKey door), or any door whose opening failed, reads as the stations
       // screen's door - accepted / completed / received, amber when it is not known, the server's reason when refused; never "opened"
-      if (o.door) this.toast(`${d.name} · ${o.door.text}`, null, o.door.tone === 'warn' ? 'warn' : '');
-      else if (!o.ok) this.toast(o.note || tr('הדלת לא נפתחה.'), null, o.unknown ? 'warn' : '');
+      if (o.door) this.toast(`${d.name} · ${o.door.text}`, null, o.door.tone === 'warn' ? 'warn' : o.door.tone === 'err' ? 'err' : '');
+      else if (!o.ok) this.toast(o.note || tr('הדלת לא נפתחה.'), null, o.unknown ? 'warn' : 'err');
       else this.toast(d.kind === 'gate' ? tr('{name}: נשלחה פקודת פתיחה. השער ייסגר שוב מעצמו.', { name: d.name }) : tr('{name}: נשלחה פקודת פתיחה. הדלת תינעל שוב מעצמה.', { name: d.name }));
       this.scheduleRefresh(1500);
     });

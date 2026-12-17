@@ -10,6 +10,7 @@
  */
 import { ApiError, get, post } from './client';
 import { commandId } from './request-id';
+import { wiskeyReasonText } from './wiskey-refusal';
 import { serverNow } from './intercom';
 import type { Period, StationPolicy, WeekdayName } from './access-stations';
 import { fill } from '../i18n/wiskey-stations';
@@ -285,7 +286,7 @@ export const shownPhraseFor = (template: string, slot: number) => shownConfirmWo
 
 export function reasonText(code: string | null, t: DoorTechText): string {
   if (!code) return '';
-  return (t.reasons as Record<string, string>)[code] ?? (code.startsWith('schedule_') ? t.reasons.schedule_invalid : code);
+  return (t.reasons as Record<string, string>)[code] ?? (code.startsWith('schedule_') ? t.reasons.schedule_invalid : wiskeyReasonText(code)); // WISKEY-REFUSAL-HE: never the raw code
 }
 
 /** The result line of one write. `refused` is WisKey's refusal and says so with its reason (the task's "WisKey refused: <reason>"). */

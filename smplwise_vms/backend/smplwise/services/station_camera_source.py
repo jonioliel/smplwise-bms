@@ -9,9 +9,18 @@ The order:
    b. no published RTSP route: the path of the station's maker on port 554 (go2rtc.station_rtsp_path): Hikvision - and any maker Arx
       does not know - `/Streaming/Channels/101` exactly as before, Akuvox `/live/ch00_0`. The maker is WisKey's `provider` in the same
       reply (intercom_sync.station_provider), else the one Arx verified through the station capabilities (akuvox_readonly.provider_of).
+      AKUVOX-MEDIA-NOMEDIA-2700 (WisKey's answer of 17.12, the lead's decisions of 17.12): NOT for an Akuvox row of the media
+      contract - `provider` akuvox and an `api_profile` of any value but None on the row - that has no published RTSP route Arx accepts
+      (`no_media_now`: no media, only refused routes, or a still route alone). There the host is the station's connection only: WisKey
+      publishes no media route now (camera off, station offline, a profile without one), so no source is inferred from it and the
+      station goes on to 2. as if it had no host (`own_host` is None), ending in `no_media_route` instead of `no_host`. The decision and
+      the source are taken from ONE copy of WisKey's reply (intercom_sync.station_source_facts), and `sources_with` checks the rule again
+      on the copy it builds from. A row from before the contract (no `provider` or no `api_profile`: WisKey rc.23) keeps b.; Hikvision
+      is unchanged.
    A published still route (`media.snapshot`) is never used: it is http(s), a class the camera-source policy refuses (go2rtc would GET
    it with Arx's credentials - in clear text over http - and an http(s) URL can reach go2rtc's own API). The still then comes from the
-   RTSP stream of b.; a station WisKey published a still only for still offers no live video (`no_video`).
+   RTSP stream of b.; a station WisKey published a still only for still offers no live video (`no_video`) - on a row from before the
+   contract only: on a contract row a still route alone is "no route" (above).
    The host and the route are WisKey's row, so they are untrusted: every station source passes the camera-source policy before it is
    built into anything go2rtc sees (`source_refusal`: services/source_policy.py - rtsp(s) only; no loopback, localhost, link-local,
    multicast or IPv6 zone id, in any spelling or behind a name; and never go2rtc's own host, on ANY port: a station is a device, not
@@ -25,7 +34,9 @@ The order:
    the foreign-stream rule), registered IN GO2RTC'S MEMORY under the station's own stream name (go2rtc's GetOrPatch through a frame
    grab, as the HOST path - no go2rtc configuration write). No Arx credential is needed on this path. WisKey sends no host for an
    Akuvox station today (nor for a Hikvision one on its non-administrator channel), so this is what shows its camera.
-3. neither: `no_host` (`bridge_too_old` when the bridge is there but older than the stream-source service).
+3. neither: `no_host` (`bridge_too_old` when the bridge is there but older than the stream-source service); `no_media_route` for a
+   contract row without a media route (above): 503 `intercom_camera_no_media_route` on the still and live video, `unavailable` in the
+   entry center's `camera_access` (its own words for "no picture from the camera right now").
 
 Whose identity reads the source (the bridge answers an active Home Assistant administrator only: a raw camera source is a credential):
 - the administrator who chose to show this very camera live (ha_camera_streams' opt-in, `camera_card.ha_live`) while they still hold
@@ -53,8 +64,9 @@ refused with 422 `intercom_station_id_unsupported` on every path (the still, liv
 Cleanup (`reconcile`, run by the janitor; `frame` / `stream` revoke on the way): a station stream go2rtc holds is deleted - by exact
 name, inside `smplwise_wiskey_` only, never a leased (`.w10.`) or probe stream - once nothing wants it: the station left WisKey's
 overview, its camera changed or went, the camera left the catalogue or became an NVR channel, the bridge can no longer be used, a host
-appeared (the station's own source takes the name) or a station without a host holds no read this process may serve (a host WisKey
-stopped sending - Arx's credentials do not stay in go2rtc - or a read of an earlier run), or the identity it was read as no longer may
+appeared (the station's own source takes the name; for a contract row: a media route appeared) or a station without a host holds no
+read this process may serve (a host WisKey stopped sending - Arx's credentials do not stay in go2rtc - or a read of an earlier run; a
+media route WisKey withdrew from a contract row: `no_media_route`), or the identity it was read as no longer may
 (the opt-in turned off, that person lost `sources.configure`). `held` answers False for such a stream at once. Each removal is audited
 (`intercom.station_camera.stream_removed`, the reason).
 
@@ -62,8 +74,8 @@ Secrets (ha_camera_streams' rule): a source travels bridge (or this process, for
 log line, an audit row, the database, an API answer or an error. This process keeps only the digest go2rtc's adapter keeps for any
 registration (`go2rtc._REGISTERED`). GET /media/streams shows such a station stream's source as the scheme only (go2rtc.redact_source).
 
-Tests: tests/test_akuvox_media_2700.py, tests/test_akuvox_media_contract_2700.py, tests/test_akuvox_media_review_2700.py (fake WisKey
-overview, fake go2rtc, fake bridge transport; made-up addresses only)."""
+Tests: tests/test_akuvox_media_2700.py, tests/test_akuvox_media_contract_2700.py, tests/test_akuvox_media_review_2700.py,
+tests/test_akuvox_media_nomedia_2700.py (fake WisKey overview, fake go2rtc, fake bridge transport; made-up addresses only)."""
 from __future__ import annotations
 
 import hashlib
@@ -87,7 +99,9 @@ from . import source_policy
 log = logging.getLogger("smplwise.station_camera")
 
 HOST, HA, NO_HOST, BRIDGE_TOO_OLD = "host", "ha", "no_host", "bridge_too_old"
+NO_MEDIA_ROUTE = "no_media_route"  # AKUVOX-MEDIA-NOMEDIA-2700: a contract row with a host but no media route (no_media_now)
 READY, NEEDS_ADMIN = "ready", "needs_admin"
+UNAVAILABLE = "unavailable"  # camera_access of NO_MEDIA_ROUTE: the entry center's "no picture from the camera right now"
 AUDIT_ACTION = "intercom.station_camera.source"
 REMOVED_ACTION = "intercom.station_camera.stream_removed"
 REREAD_MIN_INTERVAL_S = 30.0  # after a success a station's source is read again at most this often; also the first delay after a failure
@@ -108,7 +122,11 @@ def _not_allowed(code: str = "source_not_allowed") -> ApiError:
 
 def provider(settings: Settings, station_id: str) -> str | None:
     """The station's maker, lower case: WisKey's `provider` in the served reply, else the maker the capabilities verified; None unknown."""
-    named = intercom_sync.SYNC.station_provider(settings, station_id)
+    return _maker(intercom_sync.SYNC.station_provider(settings, station_id), station_id)
+
+
+def _maker(named: str | None, station_id: str) -> str | None:
+    """`named` (WisKey's `provider` of the copy at hand), else the maker the capabilities verified; None unknown."""
     if named:
         return named
     from . import akuvox_readonly
@@ -125,6 +143,45 @@ def provider(settings: Settings, station_id: str) -> str | None:
 def published(settings: Settings, station_id: str) -> dict[str, tuple[str, int, str]]:
     """The media routes WisKey published for the station (`rtsp`, `snapshot`), checked; {} when none (intercom_sync.station_media)."""
     return intercom_sync.SYNC.station_media(settings, station_id)
+
+
+def facts(settings: Settings, station_id: str) -> intercom_sync.SourceFacts | None:
+    """The station's host, maker, `api_profile` mark and accepted routes from ONE served copy (intercom_sync.station_source_facts)."""
+    return intercom_sync.SYNC.station_source_facts(settings, station_id)
+
+
+def _no_route(f: intercom_sync.SourceFacts | None) -> bool:
+    """`no_media_now` on one copy's facts."""
+    return f is not None and bool(f.host) and f.provider == "akuvox" and f.api_profile and "rtsp" not in f.routes
+
+
+def _own(f: intercom_sync.SourceFacts | None) -> str | None:
+    """`own_host` on one copy's facts."""
+    return f.host if f is not None and f.host and not _no_route(f) else None
+
+
+def no_media_now(settings: Settings, station_id: str) -> bool:
+    """AKUVOX-MEDIA-NOMEDIA-2700 (WisKey's answer of 17.12): the station's row is an Akuvox row of the media contract (`provider` akuvox,
+    strip().lower(), in the served reply AND an `api_profile` of any value but None on the row) with a host but no published RTSP route
+    Arx accepts - no media, only routes Arx refuses, or a still route alone (the lead's decision of 17.12: on a contract row RTSP is
+    never guessed; a published still route is never fetched over http(s) either). WisKey then has no media route for the station now
+    (its camera is off, it is offline, or its profile offers none): the host is the station's connection, never an RTSP source. False
+    for a row from before the contract (no `provider` or no `api_profile`: WisKey rc.23) and for any other maker (Hikvision unchanged -
+    the answer speaks of Akuvox rows only)."""
+    return _no_route(facts(settings, station_id))
+
+
+def own_host(settings: Settings, station_id: str) -> str | None:
+    """The host the station's own source is built from: WisKey's host, None without one or when `no_media_now` (one copy). Every path
+    that decides on the station's own source asks this one; `sources_with` checks the same rule again on the copy it builds from."""
+    return _own(facts(settings, station_id))
+
+
+def no_media_route() -> ApiError:
+    """503 for a contract row without a media route (no_media_now) and no way through Home Assistant either; retryable: WisKey may
+    publish the route again (the camera back on, the station back online)."""
+    return ApiError(503, "intercom_camera_no_media_route", "WisKey לא מפרסם כרגע נתיב וידאו לעמדה (למשל המצלמה כבויה או שהעמדה אינה מחוברת), ולכן אין ממנה תמונה.",
+                    retryable=True)
 
 
 def video_only_off(settings: Settings, station_id: str) -> bool:
@@ -149,19 +206,26 @@ def source_refusal(settings: Settings, src: str) -> str | None:
     return source_policy.source_refusal(src, targets)  # type: ignore[arg-type] - _EveryPort stands in for the port set
 
 
-def sources_with(settings: Settings, station_id: str, host: str, username: str, password: str) -> tuple[str | None, str]:
-    """(live video source or None, still source) of a station with a host, with the given credentials. WisKey's published `media.rtsp`
-    (scheme, port and path as given), else the maker's default path on port 554 (Akuvox `/live/ch00_0`, else Hikvision's). The still
-    comes from that RTSP stream: the two share the station's stream name (go2rtc keeps one source per name), and a published still route
-    (http(s)) is never used. None for the video when WisKey published a still only. ApiError 422 when the camera-source policy refuses
-    the source (review F1: the host, port and path are WisKey's row), 503 `intercom_camera_host_unknown` for a host that is not a plain
-    address or name. Server-side only."""
-    routes = published(settings, station_id)
+def sources_with(settings: Settings, station_id: str, username: str, password: str) -> tuple[str | None, str]:
+    """(live video source or None, still source) of the station's own source, with the given credentials, built from ONE served copy
+    (`facts`): its host with WisKey's published `media.rtsp` (scheme, port and path as given), else the maker's default path on port 554
+    (Akuvox `/live/ch00_0`, else Hikvision's). The still comes from that RTSP stream: the two share the station's stream name (go2rtc
+    keeps one source per name), and a published still route (http(s)) is never used. None for the video when WisKey published a still
+    only (a row from before the contract). AKUVOX-MEDIA-NOMEDIA-2700: the rule of `no_media_now` is checked here again on the same copy
+    (review finding 1: a copy stored after the caller decided never yields a guessed source) - 503 `intercom_camera_no_media_route`; 503
+    `intercom_camera_host_unknown` when that copy has no host (or one that is not a plain address or name); ApiError 422 when the
+    camera-source policy refuses the source (review F1: the host, port and path are WisKey's row). Server-side only."""
+    f = facts(settings, station_id)
+    if f is None or not f.host:
+        raise ApiError(503, "intercom_camera_host_unknown", "WisKey לא מסר את כתובת העמדה, ולכן אין ממנה תמונה.")
+    if _no_route(f):
+        raise no_media_route()
+    host, routes = f.host, f.routes
     if "rtsp" in routes:
         video: str | None = g2.station_route_url(host, routes["rtsp"], username, password)
         still = video
     else:
-        still = g2.wiskey_rtsp_url(host, username, password, provider=provider(settings, station_id))
+        still = g2.wiskey_rtsp_url(host, username, password, provider=_maker(f.provider, station_id))
         video = None if "snapshot" in routes else still
     code = source_refusal(settings, still)  # type: ignore[arg-type]
     if code:
@@ -169,18 +233,18 @@ def sources_with(settings: Settings, station_id: str, host: str, username: str, 
     return video, still  # type: ignore[return-value]
 
 
-def host_video_source(conn: Any, settings: Settings, station_id: str, host: str) -> str | None:
+def host_video_source(conn: Any, settings: Settings, station_id: str) -> str | None:
     """The station's own live-video source with the credentials SMPLWISE holds (policy-checked); None when WisKey published a still only."""
     from . import wiskey_camera
 
-    return sources_with(settings, station_id, host, *wiskey_camera.credentials(conn, settings, station_id))[0]
+    return sources_with(settings, station_id, *wiskey_camera.credentials(conn, settings, station_id))[0]
 
 
-def host_still_source(conn: Any, settings: Settings, station_id: str, host: str) -> str:
+def host_still_source(conn: Any, settings: Settings, station_id: str) -> str:
     """The station's own source for a still (its RTSP stream), with SMPLWISE's credentials (policy-checked)."""
     from . import wiskey_camera
 
-    return sources_with(settings, station_id, host, *wiskey_camera.credentials(conn, settings, station_id))[1]
+    return sources_with(settings, station_id, *wiskey_camera.credentials(conn, settings, station_id))[1]
 
 
 def admit(client: g2.Go2rtc, name: str, src: str) -> None:
@@ -217,14 +281,17 @@ def eligible(conn: Any, entity_id: str) -> bool:
 
 
 def route(conn: Any, settings: Settings, station: dict[str, Any], *, bridge: str | None = None) -> str:
-    """HOST | HA | BRIDGE_TOO_OLD | NO_HOST for one served station (`bridge`: a bridge_state the caller already has)."""
-    if intercom_sync.SYNC.station_host(settings, station["id"]):
+    """HOST | HA | BRIDGE_TOO_OLD | NO_HOST | NO_MEDIA_ROUTE for one served station (`bridge`: a bridge_state the caller already has).
+    A contract row without a media route (no_media_now) is not HOST: its Home Assistant camera stays the fallback, else NO_MEDIA_ROUTE."""
+    f = facts(settings, station["id"])  # one copy for the whole decision
+    if _own(f):
         return HOST
+    gap = NO_MEDIA_ROUTE if _no_route(f) else NO_HOST
     entity = station.get("camera_entity")
     if not entity or not eligible(conn, entity):
-        return NO_HOST
+        return gap
     state = bridge if bridge is not None else bridge_state(conn, settings)
-    return HA if state == "ok" else BRIDGE_TOO_OLD if state == "too_old" else NO_HOST
+    return HA if state == "ok" else BRIDGE_TOO_OLD if state == "too_old" else gap
 
 
 def require_ha(conn: Any, settings: Settings, station: dict[str, Any]) -> None:
@@ -235,6 +302,8 @@ def require_ha(conn: Any, settings: Settings, station: dict[str, Any]) -> None:
 
         raise ApiError(503, "intercom_camera_bridge_too_old", "רכיב החיבור בתשתית המערכת ישן מדי להצגת מצלמת העמדה; יש לעדכן אותו.",
                        details={"required": hls.BRIDGE_REQUIRED})
+    if r == NO_MEDIA_ROUTE:
+        raise no_media_route()
     if r != HA:
         raise ApiError(503, "intercom_camera_host_unknown", "WisKey לא מסר את כתובת העמדה, ולכן אין ממנה תמונה.")
 
@@ -370,7 +439,7 @@ def _reader_ok(conn: Any, rec: _Rec) -> bool:
 def _why_not(conn: Any, settings: Settings, station: dict[str, Any], rec: _Rec) -> str | None:
     """None while the Home Assistant source registered under the station's stream may still be served, else why not (the reason a
     removal records)."""
-    if intercom_sync.SYNC.station_host(settings, station["id"]):
+    if own_host(settings, station["id"]):  # a contract row without a media route keeps its Home Assistant fallback
         return "host_reported"
     entity = station.get("camera_entity")
     if not entity:
@@ -395,10 +464,13 @@ def held(conn: Any, settings: Settings, station: dict[str, Any]) -> bool:
 
 
 def access(conn: Any, settings: Settings, station: dict[str, Any], viewer: Principal | None, *, bridge: str | None = None) -> str:
-    """For a station WITHOUT a host: `ready`, `needs_admin`, `bridge_too_old` or `no_host` (wiskey_camera.camera_access)."""
+    """For a station WITHOUT a host of its own (own_host): `ready`, `needs_admin`, `bridge_too_old`, `no_host` or `unavailable` (a
+    contract row without a media route) (wiskey_camera.camera_access)."""
     r = route(conn, settings, station, bridge=bridge)
     if r == HOST:
         return READY
+    if r == NO_MEDIA_ROUTE:
+        return UNAVAILABLE
     if r != HA:
         return r
     if held(conn, settings, station) or reader(conn, settings, station["camera_entity"], viewer) is not None:
@@ -530,8 +602,8 @@ def reconcile(db: Any, settings: Settings, *, force: bool = False) -> dict[str, 
                 if st is None:
                     if _STATION_STREAM_RE.fullmatch(name):
                         verdicts.append((name, "station_gone", None, None))
-                elif not intercom_sync.SYNC.station_host(settings, st["id"]):
-                    verdicts.append((name, "not_held", st["id"], None))
+                elif not _own(f := facts(settings, st["id"])):  # no host, or a contract row whose media route WisKey withdrew
+                    verdicts.append((name, NO_MEDIA_ROUTE if _no_route(f) else "not_held", st["id"], None))
     for name, why, sid, rec in verdicts:
         if _remove(db, client, name, why, station_id=sid, expect=rec):
             out["deleted"] += 1

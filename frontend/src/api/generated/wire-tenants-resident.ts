@@ -19,7 +19,10 @@ export interface ResidentBuilding {
   timeouts: ResidentTimeouts;
 }
 
-/** One live card of the device's number (a number may sit on several cards). */
+/**
+ * One live card of the device's number (a number may sit on several cards). `unit` is the home unit's label; `units` every unit of
+ * the card (TENANTS-MULTI-UNIT: one person, several units).
+ */
 export interface ResidentCard {
   id: string;
   name: string;
@@ -27,6 +30,14 @@ export interface ResidentCard {
   building: string;
   unit: string;
   lang: "en" | "he";
+  units?: ResidentCardUnit[];
+}
+
+/** TENANTS-MULTI-UNIT: one unit of a card - the home unit first (`extra` false), then its extra units. */
+export interface ResidentCardUnit {
+  id: string;
+  label: string;
+  extra: boolean;
 }
 
 /** The WhatsApp consent of the cards: `asked` = the page should ask now; `answer` = the one answer of all cards, or null. */

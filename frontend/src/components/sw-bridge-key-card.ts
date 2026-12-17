@@ -15,6 +15,7 @@ import { WISKEY_HIDDEN } from '../shell/nav';
 import { mayOpenPanel, targetHref } from '../wiskey/deep-links';
 import { bkt, bktCode, bktLang } from '../i18n/bridge-key';
 import { hostBlockStyles, ltrStyles } from '../styles/fragments';
+import { technicalDetails } from './wiskey-technical';
 
 function when(iso: string | null | undefined): string {
   if (!iso) return '';
@@ -227,7 +228,7 @@ export class SwBridgeKeyCard extends LitElement {
           </div>
           <div class="note" data-bridge-key-grant-no-cards>${bkt('sgNoCards')}</div>`
         : nothing}
-      ${code ? html`<div class="note" data-bridge-key-grant-code>${bkt('sgCode')} <bdi class="ltr" dir="ltr">${code}</bdi></div>` : nothing}
+      ${code ? html`<div class="note" data-bridge-key-grant-code>${technicalDetails(code)}</div>` : nothing}
       <div class="row" data-bridge-key-grant-owner>
         <span class="val">${bkt('sgOwner')}</span>
         ${panel ? html`<a class="link" href=${targetHref({ tab: 'tools', tool: null })} data-bridge-key-grant-open>${bkt('sgOpen')}</a>` : nothing}
