@@ -1,21 +1,23 @@
 {
  "schema": 1,
  "version": "2.67.0",
- "inputs_sha256": "2e63c5753f571bc9ce1d4316ee9cf24897dd49d1fbcb087b9787885cd5cca23c",
- "files": 2353,
+ "inputs_sha256": "87d2934890fc8c547b3b4b09b542f1f9c8ef94f9b75e1849a274f7574ac764ab",
+ "files": 2449,
  "inputs": [
   "frontend/src",
   "frontend/public",
   "frontend/index.html",
   "frontend/notice-tv.html",
   "frontend/public-ticket.html",
+  "frontend/resident.html",
   "frontend/vite.config.ts",
   "frontend/vite.public.config.ts",
+  "frontend/vite.resident.config.ts",
   "frontend/package.json",
   "frontend/package-lock.json",
   "frontend/tsconfig.json"
  ],
- "source_commit": "3843657fd15db17b9d2a5382aec65b8b1cab2ce3",
- "built_at": "2026-12-16T10:04:49.463Z",
+ "source_commit": "8487e9207243b7271e2659dd79e49fe641dc2b90",
+ "built_at": "2026-12-17T04:32:32.420Z",
  "tool": "frontend/scripts/build-stamp.mjs"
 }
