@@ -61,7 +61,8 @@ for (const [code, words] of [['door_exotic_code', 'מסיבה שאינה מוכ�
     await expect(toast).toContainText(words);
     expect(await toast.innerText()).not.toMatch(CODE);
     // RELEASE-2700-TRAIN: the refusal sentence wraps inside the screen like the amber line - on the phone it ran past the left edge,
-    // cut without an ellipsis (a nowrap line in a grid column that grew with the text)
+    // cut without an ellipsis (a nowrap line in a grid column that grew with the text). The toast slides in: measure it at rest.
+    await settle(page);
     const fit = await toast.evaluate((el) => {
       const r = el.getBoundingClientRect();
       const s = el.querySelector('span') as HTMLElement;
