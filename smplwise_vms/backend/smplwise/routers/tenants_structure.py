@@ -28,6 +28,7 @@ from ..errors import ApiError, field_error, not_found
 from ..rbac import Principal, require
 from ..services import step_up
 from ..services.tenants import activity, importer, store, structure
+from ..services.tenants import router_store as rstore
 from ..services.tenants import vocabulary  # TENANTS-BOARD-2690: the one reader of the site kind
 from ..services.tenants.access import Viewer, building_of_floor, live_buildings
 from ..services.tenants.model import LABEL_MAX, MANAGE, STRUCTURE, VIEW, FieldInvalid
@@ -108,7 +109,7 @@ def _editor(conn: sqlite3.Connection, v: Viewer, building: sqlite3.Row) -> dict[
 
 def _unit_row(conn: sqlite3.Connection, unit_id: str) -> dict[str, Any]:
     u = store.get_unit(conn, unit_id) or {}
-    n = conn.execute("SELECT COUNT(*) FROM tenant_cards WHERE unit_id = ? AND removed_at IS NULL", (unit_id,)).fetchone()[0]
+    n = rstore.live_card_count(conn, unit_id)
     return _unit_view({**u, "cards": n})
 
 

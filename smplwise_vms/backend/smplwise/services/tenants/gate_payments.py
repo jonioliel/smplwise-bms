@@ -47,6 +47,7 @@ from fastapi.responses import Response
 from ...audit import audit
 from ...db import get_setting, new_id, now_iso
 from . import activity
+from . import gate_payments_store as pstore
 from . import settings_doc as sd
 from .gate_app import GateAnswer, resident, write_once
 from .model import UNIT_KINDS, FieldInvalid, clean_text
@@ -313,15 +314,11 @@ def clean_audience(conn: Any, building_id: str, raw: Any) -> dict[str, list[str]
     if set(rule.get("kinds", ())) - set(UNIT_KINDS):
         raise FieldInvalid("audience.kinds", "choice")
     if rule.get("floors"):
-        marks = ",".join("?" * len(rule["floors"]))
-        n = conn.execute(f"SELECT COUNT(*) FROM floors WHERE building_id = ? AND deleted_at IS NULL AND id IN ({marks})",
-                         (building_id, *rule["floors"])).fetchone()[0]
+        n = pstore.live_floor_count(conn, building_id, rule["floors"])
         if n != len(rule["floors"]):
             raise FieldInvalid("audience.floors", "not_in_building")
     if rule.get("units"):
-        marks = ",".join("?" * len(rule["units"]))
-        n = conn.execute(f"SELECT COUNT(*) FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? AND u.deleted_at IS NULL "
-                         f"AND f.deleted_at IS NULL AND u.id IN ({marks})", (building_id, *rule["units"])).fetchone()[0]
+        n = pstore.live_unit_count(conn, building_id, rule["units"])
         if n != len(rule["units"]):
             raise FieldInvalid("audience.units", "not_in_building")
     if not audience_units(conn, building_id, rule):
@@ -331,21 +328,7 @@ def clean_audience(conn: Any, building_id: str, raw: Any) -> dict[str, list[str]
 
 def audience_units(conn: Any, building_id: str, rule: dict[str, Any]) -> list[str]:
     """The live units of the rule now, from the roof down."""
-    sql = ("SELECT u.id FROM tenant_units u JOIN floors f ON f.id = u.floor_id WHERE f.building_id = ? AND u.deleted_at IS NULL "
-           "AND f.deleted_at IS NULL")
-    args: list[Any] = [building_id]
-    if rule.get("units"):
-        sql += f" AND u.id IN ({','.join('?' * len(rule['units']))})"
-        args += rule["units"]
-    else:
-        if rule.get("floors"):
-            sql += f" AND u.floor_id IN ({','.join('?' * len(rule['floors']))})"
-            args += rule["floors"]
-        kinds = rule.get("kinds") or DEFAULT_KINDS
-        sql += f" AND u.kind IN ({','.join('?' * len(kinds))})"
-        args += list(kinds)
-    sql += " ORDER BY f.level DESC, f.sort_order, u.sort_order, u.label"
-    return [r[0] for r in conn.execute(sql, args).fetchall()]
+    return pstore.audience_unit_ids(conn, building_id, rule, DEFAULT_KINDS)
 
 
 # ---------------------------------------------------------------- periods
@@ -356,19 +339,16 @@ def open_period(conn: Any, charge: dict[str, Any], due: str, stamp: str, *, late
     rule = json.loads(charge["audience_json"] or "{}")
     n = 0
     for unit_id in audience_units(conn, charge["building_id"], rule):
-        cur = conn.execute("INSERT OR IGNORE INTO tenant_charge_units(id, charge_id, unit_id, period, due_date, opened_late, created_at, updated_at) "
-                           "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (new_id(), charge["id"], unit_id, period_of(due), due, 1 if late else 0, stamp, stamp))
-        n += cur.rowcount
+        n += pstore.insert_period_row(conn, new_id(), charge["id"], unit_id, period_of(due), due, 1 if late else 0, stamp)
     return n
 
 
 def missing_periods(conn: Any, on: str, charge_id: str | None = None) -> list[tuple[dict[str, Any], int, str]]:
     """The periods of open monthly demands that should be open on day `on` and are not: (demand, period index, due date) - at most
     `PERIODS_PER_PASS` per demand, none for a building whose payments tab is off, none past the calendar's end."""
-    sql = ("SELECT * FROM tenant_charges WHERE state = 'open' AND recurrence = 'monthly'" + (" AND id = ?" if charge_id else ""))
     out: list[tuple[dict[str, Any], int, str]] = []
     horizon = (_date(on) + dt.timedelta(days=OPEN_AHEAD_DAYS)).isoformat()
-    rows = conn.execute(sql, (charge_id,) if charge_id else ()).fetchall()
+    rows = pstore.open_monthly_charges(conn, charge_id)
     if not rows:
         return out
     doc = sd.read(conn)
@@ -398,17 +378,12 @@ def ensure_periods(conn: Any, on: str, charge_id: str | None = None) -> int:
     opened = 0
     for charge, k, due in missing_periods(conn, on, charge_id):
         open_period(conn, charge, due, stamp, late=k > 0 and due < on)
-        conn.execute("UPDATE tenant_charges SET opened_periods = ? WHERE id = ? AND opened_periods = ?", (k + 1, charge["id"], k))
+        pstore.advance_opened_periods(conn, charge["id"], k)
         opened += 1
     return opened
 
 
 # ---------------------------------------------------------------- the resident's rows and "I paid"
-
-_ROW_SQL = ("SELECT cu.*, c.title, c.amount_minor, c.currency, c.payee, c.pay_link, c.building_id, c.state AS charge_state, "
-            "u.label AS unit_label, b.name AS building_name FROM tenant_charge_units cu JOIN tenant_charges c ON c.id = cu.charge_id "
-            "JOIN tenant_units u ON u.id = cu.unit_id JOIN buildings b ON b.id = c.building_id")
-
 
 def _resident_units(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any]) -> dict[str, dict[str, Any]] | None:
     """{unit id: the session's card in it} over the buildings whose payments tab is on; None when no building is left."""
@@ -427,8 +402,7 @@ def move_in_periods(conn: Any, units: dict[str, dict[str, Any]]) -> dict[str, st
     ids = [c["id"] for c in units.values()]
     if not ids:
         return {}
-    marks = ",".join("?" * len(ids))
-    found = {r[0]: (r[1] or "")[:7] for r in conn.execute(f"SELECT id, lives_from FROM tenant_cards WHERE id IN ({marks})", ids).fetchall()}
+    found = {r[0]: (r[1] or "")[:7] for r in pstore.cards_lives_from(conn, ids)}
     return {unit_id: found.get(card["id"], "") for unit_id, card in units.items()}
 
 
@@ -441,11 +415,7 @@ def resident_rows(conn: Any, cards: list[dict[str, Any]], doc: dict[str, Any]) -
     if not units:
         return []
     since = move_in_periods(conn, units)
-    where = " OR ".join("(cu.unit_id = ? AND cu.period >= ?)" for _ in since)
-    args = tuple(x for unit_id, first in since.items() for x in (unit_id, first))
-    base = f"{_ROW_SQL} WHERE c.state = 'open' AND ({where})"
-    todo = conn.execute(f"{base} AND cu.state IN ('unpaid', 'reported') ORDER BY cu.due_date, c.title, cu.id LIMIT {int(RESIDENT_OPEN_MAX)}", args).fetchall()
-    done = conn.execute(f"{base} AND cu.state IN ('paid', 'exempt') ORDER BY cu.due_date DESC, c.title, cu.id LIMIT {int(RESIDENT_ROWS_MAX)}", args).fetchall()
+    todo, done = pstore.resident_rows(conn, since, RESIDENT_OPEN_MAX, RESIDENT_ROWS_MAX)
     return [dict(r) for r in todo] + [dict(r) for r in done]
 
 
@@ -498,12 +468,9 @@ def record_report(conn: Any, row: dict[str, Any], card: dict[str, Any], actor: a
         return row
     stamp = now_iso()
     paid = new == "paid"
-    cur = conn.execute("UPDATE tenant_charge_units SET state = ?, paid_via = ?, means = ?, reported_at = ?, updated_at = ?, revision = revision + 1 "
-                       "WHERE id = ? AND state = 'unpaid'", (new, "report" if paid else None, means if paid else None, stamp, stamp, row["id"]))
-    if cur.rowcount != 1:
+    if pstore.mark_reported(conn, row["id"], new, "report" if paid else None, means if paid else None, stamp) != 1:
         return row
-    conn.execute("INSERT INTO tenant_payment_reports(id, charge_unit_id, card_id, means, reported_at, note) VALUES (?, ?, ?, ?, ?, ?)",
-                 (new_id(), row["id"], card["id"], means, stamp, note))
+    pstore.insert_report(conn, new_id(), row["id"], card["id"], means, stamp, note)
     activity.record(conn, action="payment.reported", actor=actor, card_id=card["id"], unit_id=row["unit_id"], building_id=row["building_id"],
                     detail={"charge": row["charge_id"], "period": row["period"], "to": new, **({"means": means} if means else {})})
     # the installation's audit log too (security review M3): with "a report is enough" this press marks the row paid
@@ -574,7 +541,7 @@ def report_paid(request: Request, row_id: str) -> Response:
 
         def do() -> tuple[int, dict[str, Any]]:
             units = _resident_units(conn, who.cards, doc) or {}
-            row = conn.execute(f"{_ROW_SQL} WHERE cu.id = ? AND c.state = 'open'", (row_id,)).fetchone()
+            row = pstore.open_row(conn, row_id)
             if row is None or row["unit_id"] not in units or row["period"] < move_in_periods(conn, units).get(row["unit_id"], ""):
                 raise GateAnswer(404, "not_found")  # another apartment's row, or a period before the move-in: exactly like no row (T10)
             mode = paid_mark(conn, doc)

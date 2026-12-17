@@ -40,6 +40,7 @@ from ..rbac import Principal, require
 from ..services import step_up
 from ..services.tenants import activity, store, vocabulary
 from ..services.tenants import export_cells
+from ..services.tenants import router_store as rstore
 from ..services.tenants import file as F
 from ..services.tenants.access import Viewer
 from ..services.tenants.model import FILE, MANAGE, REVEAL, VIEW
@@ -109,8 +110,7 @@ def _level(v: Viewer, building_id: str) -> str:
 
 
 def _place(conn: sqlite3.Connection, floor_id: str) -> dict[str, str]:
-    r = conn.execute("SELECT f.name AS floor_name, b.id AS building_id, b.name AS building_name FROM floors f JOIN buildings b ON b.id = f.building_id "
-                     "WHERE f.id = ?", (floor_id,)).fetchone()
+    r = rstore.floor_place(conn, floor_id)
     return {"floor_name": r["floor_name"] if r else "", "building_id": r["building_id"] if r else "", "building_name": r["building_name"] if r else ""}
 
 
@@ -131,7 +131,7 @@ def card_file(card_id: str, principal: Principal = Depends(current_principal_ro)
     card = {**_card_view(v, c, device_counts(conn, [c["id"]])[c["id"]]), **_place(conn, c["floor_id"])}
     unit = store.get_unit(conn, c["unit_id"]) or {}
     card.update(unit_label=unit.get("label", ""), floor_id=c["floor_id"])
-    residents = int(conn.execute("SELECT COUNT(*) FROM tenant_cards WHERE unit_id = ? AND removed_at IS NULL", (c["unit_id"],)).fetchone()[0])
+    residents = rstore.live_card_count(conn, c["unit_id"])
     order = ("id", "unit_id", "name", "role", "phone_masked", "wa_consent", "app", "lives_from", "lives_until", "lang", "revision",
              "unit_label", "floor_id", "floor_name", "building_id", "building_name")
     return {"card": {k: card[k] for k in order}, "kind": vocabulary.site_kind(conn, b, doc=v.doc), "level": lvl,
@@ -228,7 +228,7 @@ def unit_file(unit_id: str, principal: Principal = Depends(current_principal_ro)
     lvl = _level(v, b)
     cards = store.cards_of_unit(conn, unit_id)
     devices = device_counts(conn, [c["id"] for c in cards])
-    former = int(conn.execute("SELECT COUNT(*) FROM tenant_cards WHERE unit_id = ? AND removed_at IS NOT NULL", (unit_id,)).fetchone()[0]) if v.holds(MANAGE, b) else 0
+    former = rstore.removed_card_count(conn, unit_id) if v.holds(MANAGE, b) else 0
     place = _place(conn, u["floor_id"])
     return {"unit": {"id": u["id"], "label": u["label"], "kind": u["kind"], "floor_id": u["floor_id"], **place},
             "kind": vocabulary.site_kind(conn, b, doc=v.doc), "level": lvl, "residents": [_card_view(v, c, devices[c["id"]]) for c in cards],

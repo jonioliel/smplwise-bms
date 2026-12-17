@@ -166,6 +166,37 @@ def inquiry_by_request(conn: sqlite3.Connection, device_id: str, client_request_
     return dict(r) if r else None
 
 
+# ---------------------------------------------------------------- the residents' routes' own statements (gate_inquiries.py)
+# Moved from the gate routes unchanged (CR-ROUTER-SQL-2450 pattern, tests/test_router_sql_ratchet_2620.py): same text, same arguments,
+# same order; each runs on the connection the route hands it.
+
+def inquiries_of_cards(conn: sqlite3.Connection, card_ids: list[str], limit: int) -> list[sqlite3.Row]:
+    """The inquiries of the session's cards, the newest change first (at least one card id)."""
+    return conn.execute(f"SELECT * FROM tenant_inquiries WHERE card_id IN ({','.join('?' * len(card_ids))}) "
+                        "ORDER BY updated_at DESC, id DESC LIMIT ?", (*card_ids, limit)).fetchall()
+
+
+def insert_inquiry(conn: sqlite3.Connection, inquiry_id: str, card_id: str, unit_id: str, building_id: str, addressed_to: str, subject: str,
+                   device_id: str, client_request_id: str, at: str) -> None:
+    """A resident's new inquiry, state `new` (write connection); its first message is added by the caller."""
+    conn.execute("INSERT INTO tenant_inquiries(id, card_id, unit_id, building_id, addressed_to, subject, state, device_id, client_request_id, "
+                 "created_at, updated_at, last_resident_at) VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?)",
+                 (inquiry_id, card_id, unit_id, building_id, addressed_to, subject, device_id, client_request_id, at, at, at))
+
+
+def photo_row_exists(conn: sqlite3.Connection, photo_id: str) -> bool:
+    return conn.execute("SELECT 1 FROM tenant_inquiry_files WHERE id = ?", (photo_id,)).fetchone() is not None
+
+
+def mark_replies_seen(conn: sqlite3.Connection, inquiry_id: str, replies: int) -> None:
+    """The resident read the conversation: the app's "new reply" mark clears (never moves back)."""
+    conn.execute("UPDATE tenant_inquiries SET replies_seen = ? WHERE id = ? AND replies_seen < ?", (replies, inquiry_id, replies))
+
+
+def resident_replied(conn: sqlite3.Connection, inquiry_id: str, state: str, at: str) -> None:
+    conn.execute("UPDATE tenant_inquiries SET state = ?, last_resident_at = ?, updated_at = ? WHERE id = ?", (state, at, at, inquiry_id))
+
+
 # ---------------------------------------------------------------- limits of new inquiries (in the database)
 
 def _ago(*, days: float = 0, hours: float = 0, now: dt.datetime | None = None) -> str:

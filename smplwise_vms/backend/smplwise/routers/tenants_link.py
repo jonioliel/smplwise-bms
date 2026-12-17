@@ -29,6 +29,7 @@ from ..i18n import register, t
 from ..rbac import Principal, require
 from ..services import step_up
 from ..services.tenants import activity, app_release, gate_app, link_send
+from ..services.tenants import router_store as rstore
 from ..services.tenants import settings_doc as sd
 from ..services.tenants.access import Viewer
 from ..services.tenants.model import CONFIGURE, MANAGE, VIEW
@@ -52,7 +53,7 @@ def _settings(request: Request) -> Any:
 
 
 def _building_name(conn: sqlite3.Connection, building_id: str) -> str:
-    row = conn.execute("SELECT name FROM buildings WHERE id = ? AND deleted_at IS NULL", (building_id,)).fetchone()
+    row = rstore.live_building_name(conn, building_id)
     if row is None:
         raise _nf()
     return str(row[0])

@@ -28,6 +28,7 @@ from ..errors import ApiError
 from ..rbac import INSTALLATION, Principal, require
 from ..services import step_up
 from ..services.tenants import activity, gate_crypto, gate_devices, gate_join_codes
+from ..services.tenants import router_store as rstore
 from ..services.tenants.access import Viewer
 from ..services.tenants.model import MANAGE, REVEAL, SYSTEM_CONFIGURE, VIEW
 from ..services.tenants.text import join_msg
@@ -39,16 +40,10 @@ from .tenants_file import take_window
 
 router = APIRouter(dependencies=[Depends(module_gate)])
 
-_DEVICE_COLS = ("id", "kind", "label", "state", "paired_at", "last_seen_at", "app_version")
-
-
 def _devices(conn: sqlite3.Connection, phone_key: str) -> list[dict[str, Any]]:
     if not phone_key:
         return []
-    cols = ", ".join(f"{gate_devices.SHOWN_KIND_SQL} AS kind" if c == "kind" else c for c in _DEVICE_COLS)  # an unattested app key shows as a browser
-    rows = conn.execute(f"SELECT {cols} FROM tenant_devices WHERE phone_key = ? AND state IN ('active', 'pending_approval') "
-                        "ORDER BY paired_at, id", (phone_key,)).fetchall()
-    return [dict(r) for r in rows]
+    return [dict(r) for r in rstore.live_phone_devices(conn, phone_key)]  # an unattested app key shows as a browser
 
 
 def _pairing(conn: sqlite3.Connection, phone_key: str) -> dict[str, Any]:

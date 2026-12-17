@@ -65,6 +65,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import Response, StreamingResponse
 
 from . import app_release, gate_crypto, gate_links, gate_session
+from . import gate_download_store as dstore
 from . import settings_doc as sd
 from .gate_app import GateAnswer, resident, write_once
 from ...test_reset import register_reset
@@ -352,7 +353,7 @@ def app_update(request: Request) -> Response:
     with fam.db.connection(mode="read", label="tenants.gate.read") as conn:
         who = resident(request, conn)
         minimum = _min_version(conn)
-        seen = conn.execute("SELECT version_code FROM tenant_app_seen WHERE device_id = ?", (who.device_id,)).fetchone()
+        seen = dstore.seen_version(conn, who.device_id)
     release = app_release.load(app_release.downloads_dir())
     if release is None:
         return _json({"available": False, "min_version": minimum})
@@ -389,10 +390,7 @@ def app_seen(request: Request) -> Response:
         def do() -> tuple[int, dict[str, Any]]:
             from ...db import now_iso
 
-            conn.execute("INSERT INTO tenant_app_seen(device_id, version_code, version_name, seen_at) VALUES (?, ?, ?, ?) "
-                         "ON CONFLICT(device_id) DO UPDATE SET version_code = excluded.version_code, version_name = excluded.version_name, "
-                         "seen_at = excluded.seen_at", (who.device_id, code, name, now_iso()))
-            conn.execute("UPDATE tenant_devices SET app_version = ? WHERE id = ?", (name[:20], who.device_id))
+            dstore.record_seen(conn, who.device_id, code, name, now_iso())
             return 200, {"update_available": bool(release is not None and release.version_code > code)}
 
         return write_once(request, "app.seen", obj, conn, who, do)
@@ -555,8 +553,7 @@ def _checked(fam: Any, book: TicketBook, ticket: str) -> tuple[_Ticket, app_rele
         if not _live(conn):
             raise GateAnswer(404, "not_found")
         if t.kind == "link":
-            ok = conn.execute("SELECT 1 FROM tenant_building_links WHERE building_id = ? AND link_hash = ? AND key_id = ?",
-                              (t.building_id, t.link_hash, gate_crypto.key_id(key))).fetchone() is not None
+            ok = dstore.link_is_current(conn, t.building_id, t.link_hash, gate_crypto.key_id(key))
         else:
             ok = gate_session.authenticate(conn, key, t.device_id) is not None
     if not ok:

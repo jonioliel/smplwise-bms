@@ -137,8 +137,7 @@ def r_list(request: Request) -> Response:
     with fam.db.connection(mode="read", label="tenants.gate.read") as conn:
         who = gate_app.resident(request, conn)
         ids = who.card_ids
-        rows = conn.execute(f"SELECT * FROM tenant_inquiries WHERE card_id IN ({','.join('?' * len(ids))}) "
-                            "ORDER BY updated_at DESC, id DESC LIMIT ?", (*ids, LIST_MAX)).fetchall() if ids else []
+        rows = st.inquiries_of_cards(conn, ids, LIST_MAX) if ids else []
         items = [_row(conn, dict(r)) for r in rows]
         options = [{"card_id": c["id"], "building": c["building_name"], "unit": c["unit_label"], "to": st.addressees(conn, c["building_id"])}
                    for c in who.cards]
@@ -180,10 +179,7 @@ def _create(request: Request, conn: Any, obj: dict[str, Any]) -> Response:
             raise _refuse(e) from None
         now = now_iso()
         iid = new_id()
-        conn.execute("INSERT INTO tenant_inquiries(id, card_id, unit_id, building_id, addressed_to, subject, state, device_id, client_request_id, "
-                     "created_at, updated_at, last_resident_at) VALUES (?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?)",
-                     (iid, card["id"], card["unit_id"], card["building_id"], obj["to"], subject, who.device_id, obj["client_request_id"],
-                      now, now, now))
+        st.insert_inquiry(conn, iid, card["id"], card["unit_id"], card["building_id"], obj["to"], subject, who.device_id, obj["client_request_id"], now)
         mid = st.add_message(conn, iid, author_kind="resident", author_ref=who.device_id, body=body, at=now)
         if photo:
             st.attach_photo(conn, photo, who.device_id, iid, mid)
@@ -249,7 +245,7 @@ def r_photo(request: Request) -> Response:
                 return 201, {"photo": st.photo_view(row)}
 
             answer = gate_app.write_once(request, "inquiries.photo", obj, conn, who, do)
-            used = stored is not None and conn.execute("SELECT 1 FROM tenant_inquiry_files WHERE id = ?", (photo_id,)).fetchone() is not None
+            used = stored is not None and st.photo_row_exists(conn, photo_id)
         kept = used  # committed
     except GateAnswer as e:
         raise _noted(fam, e) from None
@@ -271,7 +267,7 @@ def r_get(request: Request, inquiry_id: str) -> Response:
         unseen = int(row["replies"]) > int(row["replies_seen"])
     if unseen:  # reading the conversation clears the app's "new reply" mark
         with fam.db.connection(label="tenants.gate.write") as conn:
-            conn.execute("UPDATE tenant_inquiries SET replies_seen = ? WHERE id = ? AND replies_seen < ?", (row["replies"], row["id"], row["replies"]))
+            st.mark_replies_seen(conn, row["id"], row["replies"])
         answer["inquiry"]["unread"] = False
     return _json(200, answer)
 
@@ -309,7 +305,7 @@ def _reply(request: Request, conn: Any, inquiry_id: str, obj: dict[str, Any]) ->
         except st.InquiryError as e:
             raise _refuse(e) from None
         state = "open" if row["state"] == "answered" else row["state"]
-        conn.execute("UPDATE tenant_inquiries SET state = ?, last_resident_at = ?, updated_at = ? WHERE id = ?", (state, now, now, row["id"]))
+        st.resident_replied(conn, row["id"], state, now)
         activity.record(conn, action="inquiry.replied", actor=who.actor(), card_id=row["card_id"], unit_id=row["unit_id"],
                         building_id=row["building_id"], detail={"inquiry": row["id"], "by": "resident", "photo": bool(photo)})
         return 200, _conversation(conn, st.get(conn, row["id"]) or row)
