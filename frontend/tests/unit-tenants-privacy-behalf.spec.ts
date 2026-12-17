@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import {
   BEHALF_CHANNELS, BEHALF_RESULTS, behalfBody, behalfBuildings, behalfMissing, behalfMore, behalfOutcome, behalfSearchBody, behalfSource, type BehalfDraft,
 } from '../src/tenants/privacy-behalf-logic';
+import { settingWarning } from '../src/tenants/logic';
 
 // TENANTS-PRIVACY-ON-BEHALF (docs/changes/TENANTS-PRIVACY-ON-BEHALF.md): the pure logic of "a request on behalf of a resident" in the
 // privacy tab - which buildings offer it, the picker's search body (a body, five at most), what is still missing before it can be
@@ -55,6 +56,16 @@ test.describe('TENANTS-PRIVACY-ON-BEHALF pure logic', () => {
     expect(behalfOutcome({ existing: false, request: { via: 'management' } })).toBe('recorded');
     expect(behalfOutcome({ existing: true, request: { via: 'app' } })).toBe('open_app');
     expect(behalfOutcome({ existing: true, request: { via: 'management' } })).toBe('open_management');
+  });
+
+  test('the settings warn when the resident\'s wait or notice is switched off (owner M1)', () => {
+    expect(settingWarning('privacy.behalf_erase_wait_days', 0)).toBe('w.privacy.behalf_erase_wait_days');
+    expect(settingWarning('privacy.behalf_erase_wait_days', 1)).toBe('');
+    expect(settingWarning('privacy.behalf_erase_wait_days', 7)).toBe('');
+    expect(settingWarning('privacy.behalf_notice', false)).toBe('w.privacy.behalf_notice');
+    expect(settingWarning('privacy.behalf_notice', true)).toBe('');
+    expect(settingWarning('privacy.phones_masked', 'shown')).toBe(''); // other keys warn nothing here
+    expect(settingWarning('retention.former_resident_days', 0)).toBe('');
   });
 
   test('a row says where the request came from: the app, or a manager on the resident\'s behalf by name', () => {

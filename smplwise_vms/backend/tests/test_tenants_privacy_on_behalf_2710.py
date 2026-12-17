@@ -23,6 +23,13 @@ Round 2 (review REVIEW_TENANTS_PRIVACY_ON_BEHALF_2710, lead decisions):
   installation manager as recorders, the resident's copy, another building's list, a card that moved, a new number (P7 withdraws the
   request - the review expected it to go on; recorded in the change note), and the module off.
 
+Round 2, the owner's decision on M1 (17.12, option a, with settings): an erasure recorded on the resident's behalf waits
+`privacy.behalf_erase_wait_days` (default 7, 0-30) before any manager may carry it out - 409 `tenants_privacy_on_hold` before, never
+by itself after; a copy never waits. The resident gets a notice through the module's existing ways (WhatsApp when it may reach them,
+the residents' page when a phone is paired) - never a staff name; no way at all is logged and shown to the management. The resident
+may answer "I did not ask for it" while it is open (the gate: only their own request); the management sees "the resident cancelled".
+Both settings are the system administrator's and every change is audited. Time is set by the test (`privacy._now`), never slept.
+
 Every name, number and address here is invented (the 050-000-0xxx block and example.test hosts)."""
 from __future__ import annotations
 
@@ -30,7 +37,7 @@ import datetime as dt
 import json
 
 import pytest
-from tenants_gate_world import API, PHONE_A, build_gate, crid, set_switch
+from tenants_gate_world import API, PHONE_A, PHONE_B, PREFIX, build_gate, crid, set_switch
 
 UTC = dt.timezone.utc
 DANA, ELI = "דנה לוי", "אלי מזרחי"
@@ -96,6 +103,33 @@ def _signed_in(g, phone: str = PHONE_A) -> dict:
 def _manager(g, user: str = "noa") -> dict:
     """A manager of building A (the default user is the system administrator)."""
     return g.bind(user, "tenants_manager", "building", g.ids["building"])
+
+
+T0 = dt.datetime(2026, 12, 17, 8, 0, tzinfo=UTC)
+
+
+def _at(monkeypatch, when: dt.datetime) -> None:
+    """The module's clock for the resident's wait (privacy._now): set by the test, never slept."""
+    from smplwise.services.tenants import privacy
+
+    monkeypatch.setattr(privacy, "_now", lambda: when)
+
+
+def _wait_days(g, days: int) -> None:
+    g.put_settings(values={"privacy.behalf_erase_wait_days": days})
+
+
+def _whatsapp_reaches(g, monkeypatch, who: str) -> None:
+    """The card agreed to WhatsApp and a number is mapped to the residents' messages (the fake sends it)."""
+    from smplwise.services.tenants import wa
+
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET wa_consent = 'yes' WHERE id = ?", (g.cards[who]["id"],))
+    monkeypatch.setattr(wa, "estimate", lambda conn, count, **kw: {"count": int(count), "mapped": True, "minutes": int(count)})
+
+
+def _not_requested(g, p: dict, req: dict):
+    return g.post(p, "/api/privacy/not-requested", {"request_id": req["id"], "client_request_id": crid()})
 
 
 def _user_id(username: str) -> str:
@@ -222,6 +256,7 @@ def test_a_request_recorded_on_behalf_takes_the_apps_path_and_never_closes_by_it
 
 
 def test_an_erasure_recorded_on_behalf_waits_for_another_manager_and_its_typed_word(g):
+    _wait_days(g, 0)  # the resident's wait is pinned below; here only the second manager and the typed word
     noa = _manager(g)
     req = _record(g, ELI, "erase", noa).json()["request"]
     assert _fulfil(g, req, noa, confirm="ERASE").status_code == 409
@@ -309,6 +344,7 @@ def test_the_record_route_answers_the_uniform_not_found_while_the_module_is_off(
 # ================================================================ round 2: who carries it out (review cases 4, 5, 8, L3)
 
 def test_the_system_administrator_or_an_installation_manager_who_recorded_it_does_not_carry_it_out(g):
+    _wait_days(g, 0)  # the resident's wait is pinned below
     ira = g.bind("ira", "tenants_manager")  # the whole installation
     mine = _record(g, DANA, "erase").json()["request"]  # the system administrator recorded it
     refused = _fulfil(g, mine, confirm="ERASE")
@@ -474,3 +510,189 @@ def test_two_records_at_once_the_one_that_did_not_write_says_the_open_request_is
     assert [x["id"] for x in _requests(g)] == [other]
     assert _logged(g) == [], "this manager recorded nothing"
 
+
+# ================================================================ round 2: the owner's M1 decision - the resident's wait
+
+def test_an_erasure_recorded_on_behalf_waits_seven_days_and_is_never_carried_out_by_itself(g, monkeypatch):
+    _at(monkeypatch, T0)
+    noa = _manager(g)
+    req = _record(g, ELI, "erase", noa).json()["request"]
+    assert (req["hold_until"], req["on_hold"]) == ("2026-12-24T08:00:00Z", True)
+    refused = _fulfil(g, req, confirm="ERASE")
+    assert refused.status_code == 409 and refused.json()["code"] == "tenants_privacy_on_hold", refused.text
+    assert "ממתינה" in refused.json()["user_message"]
+    _at(monkeypatch, T0 + dt.timedelta(days=7) - dt.timedelta(minutes=1))
+    assert _fulfil(g, req, confirm="ERASE").status_code == 409, "a minute early is still early"
+    assert g.rows("SELECT purged_at FROM tenant_cards WHERE id = ?", g.cards[ELI]["id"])[0]["purged_at"] is None
+    # the wait is over: nothing happened by itself - another manager carries it out, as before
+    _at(monkeypatch, T0 + dt.timedelta(days=7, minutes=1))
+    listed = [x for x in _listed(g) if x["id"] == req["id"]][0]
+    assert (listed["state"], listed["on_hold"], listed["hold_until"]) == ("open", False, "2026-12-24T08:00:00Z")
+    assert g.rows("SELECT purged_at FROM tenant_cards WHERE id = ?", g.cards[ELI]["id"])[0]["purged_at"] is None
+    assert _fulfil(g, req, noa, confirm="ERASE").json()["code"] == "tenants_privacy_second_manager"
+    assert _fulfil(g, req, confirm="ERASE").status_code == 200
+    assert g.rows("SELECT purged_at FROM tenant_cards WHERE id = ?", g.cards[ELI]["id"])[0]["purged_at"]
+
+
+def test_a_copy_and_the_residents_own_erasure_never_wait(g, monkeypatch):
+    _at(monkeypatch, T0)
+    copy = _record(g, DANA, "copy", _manager(g)).json()["request"]
+    assert (copy["hold_until"], copy["on_hold"]) == (None, False)
+    assert _fulfil(g, copy).status_code == 200
+    eli = _signed_in(g, PHONE_B)
+    assert g.post(eli, "/api/privacy", {"kind": "erase", "client_request_id": crid()}).status_code == 200
+    own = [x for x in _listed(g) if x["card"]["id"] == g.cards[ELI]["id"]][0]
+    assert (own["via"], own["hold_until"], own["on_hold"]) == ("app", None, False)
+    assert _fulfil(g, own, confirm="ERASE").status_code == 200
+
+
+def test_zero_days_carries_an_erasure_out_at_once_and_the_wait_stays_inside_its_range(g, monkeypatch):
+    _at(monkeypatch, T0)
+    rev = g.c.get(f"{API}/tenants/settings").json()["revision"]
+    for bad in (31, -1, "7", True):
+        r = g.c.put(f"{API}/tenants/settings", json={"revision": rev, "values": {"privacy.behalf_erase_wait_days": bad}})
+        assert r.status_code == 422, (bad, r.status_code, r.text)
+    _wait_days(g, 0)
+    req = _record(g, ELI, "erase", _manager(g)).json()["request"]
+    assert (req["hold_until"], req["on_hold"]) == (None, False)
+    assert _fulfil(g, req, confirm="ERASE").status_code == 200
+    # a wait set later does not hold a request recorded before it (the wait is fixed when the request is recorded)
+    _wait_days(g, 30)
+    req = _record(g, DANA, "erase", _manager(g)).json()["request"]
+    assert req["hold_until"] == "2027-01-16T08:00:00Z"
+
+
+# ================================================================ round 2: M1 - the notice to the resident
+
+def test_without_any_way_to_reach_the_resident_no_notice_is_sent_and_the_log_says_so(g, monkeypatch):
+    _at(monkeypatch, T0)
+    req = _record(g, DANA, "erase", _manager(g)).json()["request"]  # not paired, no WhatsApp consent
+    assert req["notice"] == "none"
+    assert [json.loads(x["detail_json"]) for x in _logged(g, "privacy.notice")] == [{"kind": "erase", "notice": "none"}]
+    audit = g.rows("SELECT resource_id, details_json FROM audit_log WHERE action = 'tenants.privacy.notice'")
+    assert len(audit) == 1 and audit[0]["resource_id"] == g.cards[DANA]["id"]
+    assert g.wa.messages == []
+    assert [x["notice"] for x in _listed(g) if x["id"] == req["id"]] == ["none"]
+
+
+def test_the_notice_goes_by_whatsapp_when_it_may_reach_the_resident_and_names_no_staff_member(g, monkeypatch):
+    _at(monkeypatch, T0)
+    _whatsapp_reaches(g, monkeypatch, ELI)
+    with g.db.connection() as conn:
+        conn.execute("UPDATE users SET display_name = ? WHERE id = ?", ("נועה כהן", _user_id("noa")))
+    noa = _manager(g)
+    req = _record(g, ELI, "erase", noa).json()["request"]
+    assert req["notice"] == "whatsapp"
+    sent = [m for m in g.wa.messages if m.card_id == g.cards[ELI]["id"]]
+    assert len(sent) == 1
+    text = sent[0].text
+    for staff in ("noa", "נועה", "כהן", _user_id("noa"), "joni"):
+        assert staff not in text, staff
+    assert "24.12.2026" in text and "http" not in text
+    logged = [json.loads(x["detail_json"]) for x in _logged(g, "privacy.notice")]
+    assert logged[0] == {"kind": "erase", "notice": "whatsapp"}
+    assert {"kind": "erase", "notice": "whatsapp", "outcome": "sent"} in logged, "the WhatsApp outcome is logged too"
+    # a copy recorded on behalf is told as well (it never waits)
+    _record(g, ELI, "copy", noa)
+    assert len([m for m in g.wa.messages if m.card_id == g.cards[ELI]["id"]]) == 2
+    # asking again answers the open request: no second notice
+    _record(g, ELI, "erase", noa)
+    assert len([m for m in g.wa.messages if m.card_id == g.cards[ELI]["id"]]) == 2
+
+
+def test_a_whatsapp_notice_that_did_not_leave_says_so_to_the_management(g, monkeypatch):
+    from smplwise.services.tenants import wa
+
+    _at(monkeypatch, T0)
+    _whatsapp_reaches(g, monkeypatch, ELI)
+    g.wa.default, g.wa.reason = wa.NOT_SENT, sorted(wa.REASONS)[0]
+    req = _record(g, ELI, "erase", _manager(g)).json()["request"]
+    assert [x["notice"] for x in _listed(g) if x["id"] == req["id"]] == ["failed"]
+
+
+def test_a_paired_resident_is_told_on_the_residents_page(g, monkeypatch):
+    _at(monkeypatch, T0)
+    p = _signed_in(g)
+    assert g.get(p, "/api/me").json()["privacy_behalf"] == 0
+    req = _record(g, DANA, "erase", _manager(g)).json()["request"]
+    assert req["notice"] == "app"
+    assert g.get(p, "/api/me").json()["privacy_behalf"] == 1
+    mine = g.get(p, "/api/privacy").json()["requests"]
+    assert [(x["kind"], x["via"], x["hold_until"]) for x in mine] == [("erase", "management", "2026-12-24T08:00:00Z")]
+
+
+def test_the_notice_switched_off_sends_nothing_and_says_so(g, monkeypatch):
+    _at(monkeypatch, T0)
+    _whatsapp_reaches(g, monkeypatch, ELI)
+    g.put_settings(values={"privacy.behalf_notice": False})
+    req = _record(g, ELI, "erase", _manager(g)).json()["request"]
+    assert req["notice"] == "off" and g.wa.messages == []
+    assert [json.loads(x["detail_json"]) for x in _logged(g, "privacy.notice")] == [{"kind": "erase", "notice": "off"}]
+
+
+# ================================================================ round 2: M1 - "I did not ask for it"
+
+def test_only_the_resident_cancels_a_request_made_on_their_behalf_and_the_management_sees_why(g, monkeypatch):
+    _at(monkeypatch, T0)
+    dana = _signed_in(g)
+    eli = _signed_in(g, PHONE_B)
+    noa = _manager(g)
+    req = _record(g, DANA, "erase", noa).json()["request"]
+    # another resident: exactly like a request that does not exist
+    assert _not_requested(g, eli, req).status_code == 404
+    # staff: the gate answers only a resident's session; the operator side has no such route
+    no_session = g.public().post(f"/{PREFIX}/api/privacy/not-requested", json={"request_id": req["id"], "client_request_id": crid()})
+    assert no_session.status_code == 401, no_session.text
+    assert g.c.post(f"{API}/tenants/privacy/requests/{req['id']}/not-requested", json={}, headers=noa).status_code in (404, 405)
+    assert g.rows("SELECT state FROM tenant_privacy_requests WHERE id = ?", req["id"]) == [{"state": "open"}]
+    # the resident herself
+    r = _not_requested(g, dana, req)
+    assert r.status_code == 200, r.text
+    assert [(x["id"], x["state"]) for x in r.json()["requests"]] == [(req["id"], "withdrawn")]
+    row = g.rows("SELECT state, withdrawn_why, handled_by FROM tenant_privacy_requests WHERE id = ?", req["id"])[0]
+    assert (row["state"], row["withdrawn_why"]) == ("withdrawn", "not_requested") and row["handled_by"] == dana["device_id"]
+    log = g.rows("SELECT actor_kind, detail_json FROM tenant_activity WHERE action = 'privacy.withdrawn'")
+    assert [(x["actor_kind"], json.loads(x["detail_json"])) for x in log] == [("resident", {"kind": "erase", "why": "not_requested"})]
+    audit = g.rows("SELECT details_json FROM audit_log WHERE action = 'tenants.privacy.withdrawn'")
+    assert len(audit) == 1 and json.loads(audit[0]["details_json"])["why"] == "not_requested"
+    seen = [x for x in _listed(g) if x["id"] == req["id"]][0]
+    assert (seen["state"], seen["withdrawn_why"]) == ("withdrawn", "not_requested")
+    assert _fulfil(g, seen, confirm="ERASE").status_code == 409
+    assert g.get(dana, "/api/me").json()["privacy_behalf"] == 0
+    # her own request from the app is not "made on her behalf": the button is not for it
+    own = g.post(dana, "/api/privacy", {"kind": "copy", "client_request_id": crid()}).json()["requests"][0]
+    assert _not_requested(g, dana, own).status_code == 404
+
+
+def test_i_did_not_ask_does_nothing_once_the_request_was_handled(g, monkeypatch):
+    _at(monkeypatch, T0)
+    _wait_days(g, 0)
+    dana = _signed_in(g)
+    copy = _record(g, DANA, "copy", _manager(g)).json()["request"]
+    assert _fulfil(g, copy).status_code == 200  # ready: carried out
+    assert _not_requested(g, dana, copy).status_code == 404
+    assert g.rows("SELECT state FROM tenant_privacy_requests WHERE id = ?", copy["id"]) == [{"state": "ready"}]
+    erase = _record(g, DANA, "erase", _manager(g)).json()["request"]
+    assert _fulfil(g, erase, confirm="ERASE").status_code == 200  # erased: the resident's phone is signed out with the card
+    assert _not_requested(g, dana, erase).status_code in (401, 404)
+    assert g.rows("SELECT state FROM tenant_privacy_requests WHERE id = ?", erase["id"]) == [{"state": "done"}]
+
+
+# ================================================================ round 2: M1 - the settings
+
+def test_the_wait_and_the_notice_are_the_system_administrators_settings_and_every_change_is_audited(g):
+    settings = g.c.get(f"{API}/tenants/settings").json()
+    assert (settings["values"]["privacy.behalf_erase_wait_days"], settings["values"]["privacy.behalf_notice"]) == (7, True)
+    specs = {x["key"]: x for x in settings["schema"]}
+    assert specs["privacy.behalf_erase_wait_days"]["who"] == "sys" and specs["privacy.behalf_notice"]["who"] == "sys"
+    # a manager of the module cannot weaken the resident's protection against the management itself
+    _custom_role(g, "tenants_configurer", ["tenants.view", "tenants.configure"])
+    ron = g.bind("ron", "tenants_configurer")
+    r = g.c.put(f"{API}/tenants/settings", json={"revision": settings["revision"], "values": {"privacy.behalf_erase_wait_days": 0}}, headers=ron)
+    assert r.status_code == 403
+    g.put_settings(values={"privacy.behalf_erase_wait_days": 0, "privacy.behalf_notice": False})
+    audit = g.rows("SELECT actor_username, details_json FROM audit_log WHERE action = 'tenants.settings' AND decision = 'allowed' ORDER BY rowid")
+    changes = json.loads(audit[-1]["details_json"])["changes"]
+    assert changes["privacy.behalf_erase_wait_days"] == {"from": 7, "to": 0}
+    assert changes["privacy.behalf_notice"] == {"from": True, "to": False}
+    assert audit[-1]["actor_username"] == "joni"

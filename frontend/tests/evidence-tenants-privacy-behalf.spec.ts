@@ -14,6 +14,9 @@ import type { TenantResidentRow } from '../src/api/generated/wire-tenants-reside
 // manager handles it and the resident sees it was made on their behalf. The row then names who recorded it; recording again answers the
 // open request and says so; a user who manages no building is not offered it. On the residents' page the request reads "made on your
 // behalf by the management" - never a staff name - also once it was declined (review L1); an older gate without `via` shows no mark.
+// The owner's M1 decision (17.12): an erasure made on the resident's behalf waits (the row says until when, and whether the resident was
+// told - or that nobody could be); the residents' page tells the resident on its home screen and offers "I did not ask for it" beside
+// the request while it is open; the module's settings hold the wait and the notice, each warning when it is switched off.
 // Three sizes; screenshots in docs/design/evidence/TENANTS-PRIVACY-ON-BEHALF/.
 //   npm run build && npm run build:resident && npx playwright test tests/evidence-tenants-privacy-behalf.spec.ts --workers=2
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -42,18 +45,19 @@ const RETENTION: TenantRetention = {
 };
 const request = (id: string, card: TenantResidentRow, kind: 'copy' | 'erase', o: Partial<TenantPrivacyRequest> = {}): TenantPrivacyRequest => ({
   id, kind, state: 'open', via: 'app', asked_by_name: '', reason: null, created_at: '2026-12-16T09:00:00Z', handled_at: null, ready_until: null, revision: 1,
+  hold_until: null, on_hold: false, notice: '', withdrawn_why: null,
   building_id: 'b1', building: 'בניין הדקל', second_needed: false, card: { id: card.id, name: card.name, unit: card.unit_label, removed: false, purged: false }, ...o,
 });
 
 type Call = { method: string; path: string; body: unknown };
 
-async function install(page: Page, o: { manage?: boolean; existing?: boolean } = {}): Promise<Call[]> {
+async function install(page: Page, o: { manage?: boolean; existing?: boolean; rows?: TenantPrivacyRequest[] } = {}): Promise<Call[]> {
   const calls: Call[] = [];
   await page.clock.setFixedTime(new Date(NOW));
   await installGeneratorMock(page, { perms: PERMS, count: 0,
     modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
   const manage = o.manage ?? true;
-  const rows: TenantPrivacyRequest[] = [request('r1', RESIDENTS[2], 'copy')];
+  const rows: TenantPrivacyRequest[] = o.rows ?? [request('r1', RESIDENTS[2], 'copy')];
   await page.route('**/api/v1/tenants/**', async (route) => {
     const req = route.request();
     const u = new URL(req.url());
@@ -175,6 +179,91 @@ test.describe('Tenant Relations: a privacy request on behalf of a resident (oper
     await expect(screen(page).locator('[data-request="r1"]')).toBeVisible();
     await expect(screen(page).locator('[data-behalf-open]')).toHaveCount(0);
   });
+
+  test('an erasure made on the resident\'s behalf waits: until when, whether the resident was told, and a cancel by the resident (owner M1)', async ({ page }, info) => {
+    const made = { via: 'management' as const, asked_by_name: ME, created_at: NOW };
+    await install(page, { rows: [
+      request('w1', RESIDENTS[6], 'erase', { ...made, hold_until: '2026-12-24T08:00:00Z', on_hold: true, notice: 'none' }),
+      request('w2', RESIDENTS[1], 'erase', { ...made, hold_until: '2026-12-24T08:00:00Z', on_hold: true, notice: 'app_whatsapp', second_needed: true }),
+      request('w3', RESIDENTS[0], 'copy', { ...made, state: 'withdrawn', notice: 'whatsapp', withdrawn_why: 'not_requested', handled_at: NOW }),
+      request('w4', RESIDENTS[3], 'erase', { ...made, hold_until: '2026-12-10T08:00:00Z', on_hold: false, notice: 'off' }),
+    ] });
+    await page.goto(url('/tenants/privacy'));
+    const s = screen(page);
+    const waiting = s.locator('[data-request="w1"]');
+    await expect(waiting.locator('[data-hold]')).toContainText('ממתינה עד 24.12.2026');
+    await expect(waiting.locator('[data-erase]')).toHaveCount(0); // nobody carries it out before the wait is over
+    await expect(waiting.locator('[data-notice="none"]')).toContainText('לא נשלחה הודעה: אין לדייר ערוץ');
+    await expect(s.locator('[data-request="w2"] [data-notice="app_whatsapp"]')).toContainText('נשלחה הודעה לדייר');
+    await expect(s.locator('[data-request="w2"] [data-hold]')).toBeVisible();
+    await expect(s.locator('[data-request="w3"]')).toContainText('הדייר ביטל: לא ביקש');
+    const over = s.locator('[data-request="w4"]');
+    await expect(over.locator('[data-hold]')).toHaveCount(0); // the wait is over: another manager may carry it out
+    await expect(over.locator('[data-erase]')).toBeVisible();
+    await expect(over.locator('[data-notice="off"]')).toContainText('ההודעה לדייר כבויה');
+    await noScroll(page);
+    await shot(page, info, 'waiting');
+  });
+});
+
+// ---------------------------------------------------------------- the module's settings (owner M1: the wait and the notice)
+
+const SETTINGS_SCHEMA = [
+  { key: 'site.kind', default: 'residential', type: 'choice', who: 'sys', per_building: true, choices: ['residential', 'commercial', 'mixed'] },
+  { key: 'privacy.phones_masked', default: 'masked', type: 'choice', who: 'mgmt', per_building: false, choices: ['masked', 'shown'] },
+  { key: 'privacy.behalf_erase_wait_days', default: 7, type: 'int', who: 'sys', per_building: false, min: 0, max: 30, zero_ok: false },
+  { key: 'privacy.behalf_notice', default: true, type: 'bool', who: 'sys', per_building: false },
+  { key: 'retention.former_resident_days', default: 30, type: 'int', who: 'mgmt', per_building: false, min: 1, max: 365, zero_ok: false },
+];
+
+async function installSettings(page: Page): Promise<Array<Record<string, unknown>>> {
+  const puts: Array<Record<string, unknown>> = [];
+  await installGeneratorMock(page, { perms: [...PERMS, 'tenants.configure', 'system.configure'], count: 0,
+    modules: { tickets: false, notices: true, tenants: true, tenants_kind: 'residential' } as unknown as { tickets: boolean } });
+  let d = {
+    revision: 3, switches: { enabled: true, gate_enabled: true, gate_prefix: 'home', gate_browser: true },
+    values: Object.fromEntries(SETTINGS_SCHEMA.map((x) => [x.key, x.default])), buildings: {}, schema: SETTINGS_SCHEMA,
+    can: { mgmt: true, sys: true, mgmt_buildings: ['b1'] }, places: [{ id: 'b1', name: 'בניין הדקל', site_name: 'אתר לדוגמה' }],
+  };
+  await page.route('**/api/v1/tenants/**', async (route) => {
+    const req = route.request();
+    const p = new URL(req.url()).pathname.replace(/^.*\/api\/v1\//, '');
+    if (p === 'tenants/settings' && req.method() === 'GET') return json(route, d);
+    if (p === 'tenants/settings' && req.method() === 'PUT') {
+      const b = req.postDataJSON() as { values?: Record<string, unknown> };
+      puts.push(b);
+      d = { ...d, revision: d.revision + 1, values: { ...d.values, ...(b.values ?? {}) } };
+      return json(route, d);
+    }
+    return json(route, { code: 'not_found', user_message: 'x', retryable: false, correlation_id: 'm', details: {} }, 404);
+  });
+  return puts;
+}
+
+test.describe('Tenant Relations settings: the resident\'s wait and notice for a request made on their behalf (owner M1)', () => {
+  test('seven days and the notice on by default; 0 days or the notice off each warn; the save sends both', async ({ page }, info) => {
+    const puts = await installSettings(page);
+    await page.goto(url('/system/tenants'));
+    const root = page.locator('system-tenants');
+    await root.locator('select[data-group]').selectOption('privacy');
+    const wait = root.locator('[data-row="privacy.behalf_erase_wait_days"]');
+    const notice = root.locator('[data-row="privacy.behalf_notice"]');
+    await expect(wait.locator('input[data-setting]')).toHaveValue('7');
+    await expect(wait).toContainText('ימים');
+    await expect(root.locator('[data-warn]')).toHaveCount(0);
+    await wait.locator('input[data-setting]').fill('0');
+    await expect(wait.locator('[data-warn]')).toContainText('מחיקה בשם דייר תתבצע בלי זמן המתנה לדייר');
+    await notice.locator('sw-toggle').click();
+    await expect(notice.locator('[data-warn]')).toContainText('בלי הודעה לדייר');
+    await wait.locator('input[data-setting]').fill('31');
+    await expect(root.locator('sw-button[data-settings-save]')).toHaveAttribute('disabled', ''); // 0-30 only
+    await wait.locator('input[data-setting]').fill('0');
+    await noScroll(page);
+    await shot(page, info, 'settings');
+    await root.locator('sw-button[data-settings-save]').click();
+    await expect.poll(() => puts.length).toBe(1);
+    expect(puts[0].values).toEqual({ 'privacy.behalf_erase_wait_days': 0, 'privacy.behalf_notice': false });
+  });
 });
 
 // ---------------------------------------------------------------- the residents' page (its built bundle)
@@ -187,8 +276,9 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 const HEADERS = { 'content-security-policy': CSP, 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' };
 const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
-async function serveResident(page: Page, requests: unknown[]): Promise<void> {
+async function serveResident(page: Page, requests: unknown[], o: { behalf?: number; posts?: unknown[] } = {}): Promise<void> {
   let session: string | null = null;
+  let list = requests;
   const reply = (route: Route, status: number, body: unknown) =>
     route.fulfill({ status, headers: { ...HEADERS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   await page.route(`${ORIGIN}/**`, async (route) => {
@@ -212,9 +302,17 @@ async function serveResident(page: Page, requests: unknown[]): Promise<void> {
         device: { id: 'd1', kind: 'browser', label: 'Android · Chrome', paired_at: '2026-12-15T09:00:00Z' },
         cards: [{ id: 'c1', name: 'רינה לדוגמה', role: 'tenant', building: 'בניין הדקל', unit: '10', lang: 'he' }],
         consent: { asked: false, answer: 'yes' }, consent_editable: true, new_devices: 0, features: ['privacy'],
+        ...(o.behalf !== undefined ? { privacy_behalf: o.behalf } : {}),
       });
     }
-    if (name === 'GET /privacy') return reply(route, 200, { requests, copy_ready: false });
+    if (name === 'GET /privacy') return reply(route, 200, { requests: list, copy_ready: false });
+    if (name === 'POST /privacy/not-requested') {
+      const b = req.postDataJSON() as { request_id: string };
+      o.posts?.push(b);
+      list = list.map((r) => ((r as { id: string }).id === b.request_id ? { ...(r as object), state: 'withdrawn' } : r));
+      o.behalf = 0;
+      return reply(route, 200, { requests: list });
+    }
     return reply(route, 404, { code: 'not_found' });
   });
 }
@@ -279,5 +377,51 @@ test.describe('Tenant Relations: a request made on the resident\'s behalf, on th
     await expect(old.locator('[data-role="privacy-erase"]')).toContainText('בקשת המחיקה התקבלה');
     await expect(old.locator('[data-role="privacy-declined"]')).toBeVisible();
     await expect(old.locator('[data-role="privacy-on-behalf"]')).toHaveCount(0);
+  });
+
+  test('the home screen tells the resident; "I did not ask for it" beside the waiting request cancels it (owner M1)', async ({ page }, info) => {
+    const at = '2026-12-17T08:00:00Z';
+    const posts: unknown[] = [];
+    await serveResident(page, [
+      { id: 'p6', kind: 'erase', state: 'open', via: 'management', created_at: at, handled_at: null, ready_until: null, reason: null, hold_until: '2026-12-24T08:00:00Z' },
+    ], { behalf: 1, posts });
+    await page.goto(`${ORIGIN}/home/`);
+    const home = page.locator('[data-screen="home"]');
+    await expect(home).toBeVisible({ timeout: 30_000 });
+    const note = home.locator('[data-card="privacy-behalf"]');
+    await expect(note).toContainText('חברת הניהול הגישה בקשה בשמך');
+    await expect(note).not.toContainText(ME);
+    await shot(page, info, 'resident-home');
+    await note.locator('[data-action="privacy-behalf-open"]').click();
+    const part = page.locator('[data-part="privacy"]');
+    await expect(part.locator('[data-role="privacy-hold"]')).toContainText('24.12.2026');
+    const button = part.locator('[data-action="privacy-not-mine"]');
+    await expect(button).toHaveText('לא ביקשתי');
+    await button.scrollIntoViewIfNeeded();
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(over, 'no sideways scroll').toBeLessThanOrEqual(0);
+    await shot(page, info, 'resident-not-mine');
+    await button.click();
+    await expect(part).toContainText('הבקשה בוטלה');
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ request_id: 'p6' });
+    expect(Object.keys(posts[0] as object).sort()).toEqual(['client_request_id', 'request_id']);
+    await expect(part.locator('[data-action="privacy-not-mine"]')).toHaveCount(0);
+  });
+
+  test('no "I did not ask" once the request was handled, nor for the resident\'s own request', async ({ page }) => {
+    const at = '2026-12-17T08:00:00Z';
+    await serveResident(page, [
+      { id: 'p8', kind: 'copy', state: 'ready', via: 'management', created_at: at, handled_at: at, ready_until: '2026-12-31T08:00:00Z', reason: null },
+      { id: 'p7', kind: 'erase', state: 'open', via: 'app', created_at: at, handled_at: null, ready_until: null, reason: null },
+    ]);
+    await page.goto(`${ORIGIN}/home/`);
+    await expect(page.locator('[data-screen="home"]')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-card="privacy-behalf"]')).toHaveCount(0);
+    await page.locator('nav [data-tab="settings"]').click();
+    const part = page.locator('[data-part="privacy"]');
+    await expect(part.locator('[data-role="privacy-erase"]')).toContainText('בקשת המחיקה התקבלה');
+    await expect(part.locator('[data-role="privacy-on-behalf"]')).toHaveCount(1); // the ready copy still says so
+    await expect(part.locator('[data-action="privacy-not-mine"]')).toHaveCount(0);
   });
 });

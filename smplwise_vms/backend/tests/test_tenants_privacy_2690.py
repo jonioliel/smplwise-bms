@@ -249,8 +249,14 @@ def _second_manager(g) -> dict:
 
 
 def _recorded(g, who: str, kind: str, headers: dict | None = None) -> dict:
-    """The management records a resident's request (the default user unless `headers` say otherwise)."""
-    r = g.c.post(f"{API}/tenants/privacy/requests", json={"card_id": g.cards[who]["id"], "kind": kind}, headers=headers)
+    """The management records a resident's request (the default user unless `headers` say otherwise). TENANTS-PRIVACY-ON-BEHALF: with
+    the manager's word and the channel (required), and - for an erasure - without the resident's wait (the owner's M1 decision, pinned
+    in test_tenants_privacy_on_behalf_2710.py; here the erasure itself is the subject)."""
+    if kind == "erase" and "no_wait" not in g.__dict__.setdefault("_bound", set()):
+        g.put_settings(values={"privacy.behalf_erase_wait_days": 0})
+        g._bound.add("no_wait")
+    r = g.c.post(f"{API}/tenants/privacy/requests", json={"card_id": g.cards[who]["id"], "kind": kind, "attested": True, "channel": "in_person"},
+                 headers=headers)
     assert r.status_code == 200, r.text
     return r.json()["request"]
 
