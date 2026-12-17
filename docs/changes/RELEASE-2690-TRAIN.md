@@ -8,6 +8,15 @@ times (each moved after its first merge), BOARD twice; then `release/2670-all` a
 
 ## State and next step
 
+**State on 2026-12-17: the full gate's run 3 (`tr2690r3` at `399bc5b1c`, no hard failure) left 32 test failures and 3 flakes; all
+32 are fixed on the train (section 6, "The full gate, run 3, and its fixes") and the targeted re-run (`tr2690r4`,
+`release_gate2.sh release/2690-all --after ...399bc5b1c.json`) was started on the runner. The shipped UI (`www`) is NOT rebuilt
+for the two frontend fixes (`npm run build:addon` belongs to the release), so that run's release check fails on the build stamp
+until the release rebuild.**
+
+Next step: read `~/smplwise-results/gate2_2690_tr2690r4.log`; then rebuild the shipped UI at the release and run
+`scripts/release_check.py` on the runner. The text below is the state before run 3.
+
 **State: every Tenant Relations row is merged, the module's migrations are renumbered to follow 2.67 (0243-0248, contiguous), the
 merged tree's static gates are clean, and the PC lanes ran on the final tree (section 5): what they found - in the merge and the
 rows' own defects - is fixed on the train, and so is every item of the runner's results on the rows' heads (section 5, the last
@@ -398,6 +407,43 @@ the bundle budget, every `test_tenants_*.py` (core and the rows). Red, each read
 `release/2670-all` was merged again at `6696a14fd` after the 2.66 merge into it was pushed (section 1); the job was queued again at
 the new head.
 
+### The full gate, run 3, and its fixes (17.12; `~/smplwise-results/gate_release-2690-all_399bc5b1c.gate2.md`)
+
+`tr2690r3` (`--full --resume`, 3 backend shards, 10 Playwright slots) at `399bc5b1c`, ended 12:21 UTC: no hard failure, 32 test
+failures (each failed again alone), 3 flakes. Every failure was a 2.69 change the older specs did not know, or a 2.69 screen that
+missed a rule:
+
+| failure | cause | fix |
+|---|---|---|
+| `unit-empty-state-icons.spec.ts:30` x3 projects | `tenants/tenants-file.ts`: the shared part list's empty panel (`:463`) and the committee's "history is the management's" notice (`:527`) had no `icon=` (the neutral tray) | product (`2ae1683e0`): each part's empty list names its own icon (`EMPTY_ICON`: history, ticket, list, mail, activity; door for access); the notice the lock |
+| `unit-uxfix-rtl.spec.ts:60` x3 projects | `i18n/tenants-screens.ts:219`, the developer-logo hint, joined the Hebrew path with U+203A | product (`2ae1683e0`): the shared left-pointing U+2039 (`CRUMB_SEP`); the English text keeps its separator |
+| `test_wiskey_door_path.py::test_d3_grant_card_switches_users_groups_and_custom_roles` | the door-grant card lists the three new built-in roles as `per_user`; they hold `tenants.*` and `notices.view` only | spec (`76c86ab87`): the expected map lists them as `per_user` |
+| `test_wiskey_managed_install_2382.py::test_no_code_path_writes_the_managed_switches_except_the_owners_writer` | the static scan matched `services/tenants/settings_doc.py`'s own `SWITCH_KEYS` (the module's switches) | spec (`76c86ab87`): the closed-list names count only in the WisKey module and the files that import it (the scoping the spec already uses for `set_switch`); the key constants and the literal keys are still matched everywhere |
+| 24 desktop pixel tests in 9 files (`evidence-wiskey-installer` x4, `pixel-access-s12`, `pixel-wiskey-messaging` x3, `evidence-audit30c-tickets`, `evidence-wiskey-live-validation-2390` x2, `pixel-access-status` x5, `pixel-access-wiskey-status-2520` x3, `pixel-settings-intercom-cards-2401` x2, `pixel-skin-qa-2403` x3) | TENANTS-CORE's new Settings tab "קשרי דיירים" (`screens/system-index.ts`), after "לוח הודעות" in the Settings section strip | baselines (`f76638545`), below |
+
+The pixel diffs, read before any refresh: every diff image and every re-taken PNG compared with HEAD by a script (pixels that differ by
+more than 16 levels). In all 35 the change is inside the strip's text line only (y 25-38 of 1440x900); the side column and the page
+did not move. 29 baselines show the strip at its start: the item under the scroll key's fade was "תחבורה ציבורית", now "קשרי דיירים"
+(288-350 px). 6 show the strip scrolled to its end (the installer x4, the tickets settings light / dark): the tabs before the new one
+move one tab towards the scroll key (665 and 2112-2148 px). No clipped text, overlap or colour change beyond the strip's existing
+overflow. Re-taken on the runner in `~/work/fix2690` (this tree; build, vite preview with no API, desktop, one worker):
+
+| run | result |
+|---|---|
+| the 9 files, without `-u` (the diffs above) | 13 passed, 3 skipped, **24 failed** - the gate's 24 |
+| `--update-snapshots=changed`, the 9 files | 37 passed, 3 skipped; **35 PNG written** (the 24, and 11 later screenshots of the same tests that the first failure had hidden) |
+| the 9 files, without `-u`, after the update | **37 passed, 3 skipped, 0 failed** |
+| backend: `test_wiskey_door_path`, `test_wiskey_managed_install_2382`, `test_tenants_core_2690`, `test_rbac_matrix` | **138 passed** |
+
+On the PC (`run_heavy`, at `76c86ab87`): tsc app exit 0; eslint `src` exit 0; `unused-exports.mjs --enforce` OK (46 / 51 = the
+baseline); `npm run build` exit 0; `unit-empty-state-icons` + `unit-uxfix-rtl` on desktop, tablet and mobile **51 passed**;
+the same two and `unit-tenants-file-2690` under `playwright.unit.config.ts` **21 passed**.
+
+`scripts/release_check.py` on this tree: one FAIL, the shipped UI's build stamp (`tenants-file.ts` and `tenants-screens.ts` changed after
+the rebuild at `8487e9207`). Not rebuilt here (`npm run build:addon` belongs to the release). The three flakes are recorded, not
+fixed: `layout-alarm-pill-2641.spec.ts:231` on tablet and on mobile, and
+`test_adoptr6_295.py::test_wr6_01_a_previous_receipt_is_never_the_receipt_of_a_later_local_mismatch[first0-result]`.
+
 ## 7. Red, and not made by this train
 
 Each was checked on the 2.67 base (a worktree at `b0310cbcc`) or at the row's own head; none is fixed here, so the owner of each can
@@ -415,6 +461,9 @@ fixed on the 2.67 train (`bb09d3ad7`, merged here: 813 passed).
 
 ## 8. NOT_RUN
 
+* Run 3's fixes (17.12): the re-taken pixel files on tablet and mobile (the 24 failures and the strip are desktop only; the gate ran
+  the files on their projects and only desktop failed); the shipped UI rebuild and the release check after it; the targeted re-run
+  `tr2690r4` was started, its result is not read here.
 * The runner: ran once at `81a3503ce` (section 6, the first run); the messages spec's fix is not yet run there.
 * WisKey: nothing of this train touches it; no WisKey run.
 * The whole backend suite and the whole browser suite: the release gate's job.
