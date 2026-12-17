@@ -63,7 +63,7 @@ export interface HomePart {
   render(ctx: SectionCtx): Node | null;
 }
 
-export interface SettingsPart {
+interface SettingsPart {
   id: string;
   order: number;
   feature: string | null;

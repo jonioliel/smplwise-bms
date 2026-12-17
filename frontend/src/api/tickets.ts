@@ -184,7 +184,7 @@ export interface TicketDetail extends Omit<TicketItem, 'excerpt'> {
   resident?: TicketResident | null;
 }
 
-export interface TicketResident { inquiry_id: string; name: string; unit: string; building: string; removed: boolean; phone_masked: string | null }
+interface TicketResident { inquiry_id: string; name: string; unit: string; building: string; removed: boolean; phone_masked: string | null }
 
 interface RfqOrigin { id: string | null; number: number; ref: string; work_from: string | null; work_to: string | null; siblings: { id: string; number: number }[];
   /** RFQ-VENDOR-UPLOAD (contract 19.10): the awarded vendor's files the work order references - [] without tickets.costs.view */

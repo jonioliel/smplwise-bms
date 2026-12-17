@@ -8,7 +8,6 @@ export type FileScope = 'card' | 'unit';
 export type PartId = 'details' | 'inquiries' | 'access' | 'payments' | 'messages' | 'activity';
 export type Who = 'all' | 'resident' | 'management' | 'system';
 
-export const PART_ORDER: readonly PartId[] = ['details', 'inquiries', 'access', 'payments', 'messages', 'activity'];
 export const WHO_ORDER: readonly Who[] = ['all', 'resident', 'management', 'system'];
 /** The server's page limit (services/tenants/file.py PAGE_MAX). */
 export const PAGE_MAX = 50;
@@ -39,7 +38,7 @@ export function spanOf(page: number, per: number, total: number): { from: number
   return { from: Math.min(from, total), to: Math.min(total, from + per - 1) };
 }
 
-export interface ChangeLine {
+interface ChangeLine {
   field: string;
   from: string;
   to: string;

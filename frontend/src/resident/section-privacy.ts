@@ -22,7 +22,7 @@ const SECTION_ORDER: readonly SectionName[] = ['cards', 'consent_history', 'mess
   'link_sends', 'privacy_requests'];
 
 /** The words of this part, Hebrew and English side by side. */
-export const PRIVACY_WORDS = {
+const PRIVACY_WORDS = {
   title: { he: 'הנתונים שלי', en: 'My data' },
   lead: { he: 'אפשר לבקש עותק של כל מה שנשמר עליכם במערכת, או לבקש למחוק אותו. חברת הניהול מטפלת בבקשה.', en: 'You can ask for a copy of everything kept about you, or ask to have it erased. The management handles the request.' },
   askCopy: { he: 'לבקש עותק של הנתונים', en: 'Ask for a copy of my data' },

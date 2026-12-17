@@ -35,7 +35,7 @@ export const STATE_TEXT = (): Record<string, string> => ({
   delivered: tr('התקבלה'), unpaid: tr('לא שולם'), late: tr('באיחור'), reported: tr('דווח'), paid: tr('שולם'), exempt: tr('פטור'),
 });
 
-export const FIELD_TEXT = (): Record<string, string> => ({
+const FIELD_TEXT = (): Record<string, string> => ({
   name: tr('שם'), role: tr('תפקיד'), phone: tr('טלפון'), lang: tr('שפה'), lives_from: tr('מגורים מ־'), lives_until: tr('מגורים עד'), note: tr('הערה'),
   marketing_consent: tr('הסכמה לפרסום'), wa_consent: tr('הסכמה לוואטסאפ'), from_unit: tr('מדירה'), to_unit: tr('לדירה'),
 });

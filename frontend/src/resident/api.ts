@@ -29,7 +29,7 @@ export interface Failure {
 export type Result<T> = { ok: true; value: T } | { ok: false; failure: Failure };
 
 /** TENANTS-ANSWERS-A-2690 (owner Q57): how long the gate waits for a request's body (milliseconds). */
-export interface Timeouts { request_ms: number; slow_ms: number; upload_ms: number }
+interface Timeouts { request_ms: number; slow_ms: number; upload_ms: number }
 /** TENANTS-ANSWERS-A-2690 (owner Q35): the first screen's logos - ours on or off, the developer's file under the gate's `logo/`. */
 export interface Logos { ours: boolean; developer: string | null }
 /** The first screen's public face. The fields of TENANTS-ANSWERS-A-2690 are optional: an older gate, or a face saved before it. */

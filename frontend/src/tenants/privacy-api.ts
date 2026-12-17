@@ -12,7 +12,6 @@ export type PrivacyFilter = 'open' | 'all';
 export type DeclineReason = 'not_verified' | 'records_kept' | 'duplicate' | 'other';
 
 export const privacyRequests = (filter: PrivacyFilter) => get<TenantPrivacyRequests>('tenants/privacy/requests' + (filter === 'open' ? query({ state: 'open' }) : ''));
-export const recordRequest = (cardId: string, kind: 'copy' | 'erase') => post<TenantPrivacyRequestOne>('tenants/privacy/requests', { card_id: cardId, kind });
 export const fulfilRequest = (requestId: string, revision: number, confirm?: string) =>
   post<TenantPrivacyRequestOne>(path`tenants/privacy/requests/${requestId}/fulfil`, { revision, ...(confirm ? { confirm } : {}) });
 export const declineRequest = (requestId: string, revision: number, reason: DeclineReason) =>

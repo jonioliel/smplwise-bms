@@ -11,7 +11,7 @@ import type { FileScope, PartId, Who } from './file-logic';
 export const cardFile = (cardId: string) => get<TenantFile>(path`tenants/cards/${cardId}/file`);
 export const unitFile = (unitId: string) => get<TenantUnitFile>(path`tenants/units/${unitId}/file`);
 
-export interface PartQuery {
+interface PartQuery {
   offset: number;
   limit: number;
   who?: Who;
