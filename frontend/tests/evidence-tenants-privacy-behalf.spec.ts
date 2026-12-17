@@ -114,7 +114,7 @@ test.describe('Tenant Relations: a privacy request on behalf of a resident (oper
     await expect(s.locator('[data-request="r1"]')).toContainText('מהאפליקציה');
     await s.locator('[data-behalf-open]').click();
     const d = page.locator('sw-dialog[data-behalf-dialog]');
-    await expect(d).toBeVisible();
+    await expect(d.locator('[data-behalf-search]')).toBeVisible(); // the dialog's host is not laid out (its box is in the top layer)
     await expect(d.locator('[data-behalf-building] option')).toHaveText(['בניין הדקל', 'מגדל האלה']); // only the buildings this user manages
     await expect(d.locator('[data-behalf-results] label.pick')).toHaveCount(5); // five at most: the dialog never scrolls
     await expect(d.locator('[data-behalf-more]')).toContainText('יש עוד 2');
