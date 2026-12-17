@@ -72,6 +72,7 @@ import re
 import threading
 import time
 from collections import deque
+from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
 from ..config import Settings
@@ -131,6 +132,17 @@ def media_route(raw: Any, kind: str) -> tuple[str, int, str] | None:
     if not isinstance(path, str) or len(path) > 128 or not MEDIA_PATH.fullmatch(path) or any(seg in (".", "..") for seg in path.split("/")):
         return None
     return scheme.lower(), port, path
+
+
+@dataclass(frozen=True)
+class SourceFacts:
+    """AKUVOX-MEDIA-NOMEDIA-2700: what ONE served copy says about a station's own media source, read under one lock, so a decision and
+    the source built on it never mix two copies (review finding 1). Server-side only, like each part."""
+
+    host: str | None  # WisKey's host of the station (never served)
+    provider: str | None  # the maker, strip().lower() and PROVIDER_RE (station_provider)
+    api_profile: bool  # the row carries `api_profile` with any value but None: with provider akuvox, a row of the media contract
+    routes: dict[str, tuple[str, int, str]]  # the media routes Arx accepts (station_media)
 
 
 def media_routes(raw: dict[str, Any]) -> dict[str, tuple[str, int, str]]:
@@ -1071,6 +1083,10 @@ class IntercomSync(FeedSession):
         # strip().lower(), as WisKey's capabilities spell it): picks the RTSP path of the station's own source. Kept and dropped with the copy.
         self._providers: dict[str, str] = {}
         self._media: dict[str, dict[str, tuple[str, int, str]]] = {}  # AKUVOX-MEDIA-2700: published media routes, server-side only
+        # AKUVOX-MEDIA-NOMEDIA-2700: the stations whose row carries WisKey's `api_profile` with any value but None (review finding 3: a
+        # value that is not text marks the row too). With `provider` akuvox it marks a row of the media contract of 16.12
+        # (services/station_camera_source.py no_media_now). Presence only; kept and dropped with the copy.
+        self._profiled: frozenset[str] = frozenset()
         # CR-036 S4: with the same copy, each station's closed technical part (intercom_adapter.project_station_technical:
         # served only through the adapter's views, to access.stations.read holders) and the `api` facts the feature flags
         # need. Kept and dropped together with the copy; never person data.
@@ -1258,6 +1274,15 @@ class IntercomSync(FeedSession):
             return {}
         with self._cache_lock:
             return dict(self._media.get(station_id) or {})
+
+    def station_source_facts(self, settings: Settings, station_id: str) -> SourceFacts | None:
+        """AKUVOX-MEDIA-NOMEDIA-2700: the station's host, maker, `api_profile` mark and accepted media routes from ONE copy (one lock),
+        or None without a served copy. services/station_camera_source.py decides and builds the station's own source on it."""
+        if self.served(settings)[1] is None:
+            return None
+        with self._cache_lock:
+            return SourceFacts(self._hosts.get(station_id), self._providers.get(station_id), station_id in self._profiled,
+                               dict(self._media.get(station_id) or {}))
 
     def snapshot(self, settings: Settings) -> dict[str, Any]:
         configured = ha_client.configured(settings)
@@ -1857,6 +1882,11 @@ class IntercomSync(FeedSession):
             for s in raw.get("stations") or []
             if isinstance(s, dict) and isinstance(s.get("host"), str) and s["host"] and (routes := media_routes(s))
         }
+        profiled = frozenset(  # AKUVOX-MEDIA-NOMEDIA-2700: rows of the media contract (with `provider`); any value but None, presence only
+            str(s.get("id") or "")
+            for s in raw.get("stations") or []
+            if isinstance(s, dict) and s.get("api_profile") is not None
+        )
         try:
             technical = {
                 str(s.get("id")): intercom_adapter.project_station_technical(s)
@@ -1874,6 +1904,7 @@ class IntercomSync(FeedSession):
             self._hosts = hosts
             self._providers = providers
             self._media = media
+            self._profiled = profiled
             self._technical = technical
             self._api = api
         if changed:
@@ -1902,6 +1933,7 @@ class IntercomSync(FeedSession):
             self._hosts = {}
             self._providers = {}
             self._media = {}
+            self._profiled = frozenset()
             self._technical = {}
             self._api = None
         self._tag = None

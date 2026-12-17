@@ -28,7 +28,8 @@ def overview(request: Request, principal: Principal = Depends(current_principal_
     state (`ha_not_configured`, `connecting`, `ha_unavailable`, `not_installed`, `forbidden`, `error`, `ready`).
     `overview` is null whenever there is nothing honest to show; `fresh` is false for a copy from before a disconnect.
     `camera_access` says, per station with a camera, whether its still can be had (`ready`) or why not (`no_media`,
-    `no_host`, `no_credentials`; AKUVOX-MEDIA-2700: `bridge_too_old`, `needs_admin`) - see wiskey_camera.camera_access."""
+    `no_host`, `no_credentials`; AKUVOX-MEDIA-2700: `bridge_too_old`, `needs_admin`; AKUVOX-MEDIA-NOMEDIA-2700: `unavailable`, WisKey
+    publishes no media route for the station now) - see wiskey_camera.camera_access."""
     require(conn, principal, READ, INSTALLATION)
     settings = settings_of(request)
     body = intercom_sync.SYNC.snapshot(settings)
