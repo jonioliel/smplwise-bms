@@ -1,25 +1,23 @@
-# RELEASE-2700-TRAIN - one person several units, the 2.67 gate's flakes, WisKey refusals in Hebrew
+# RELEASE-2700-TRAIN - one person several units, the 2.67 gate's flakes, WisKey refusals in Hebrew, station video without a route
 
 Prepared on 2026-12-17. Branch `release/2700-all` (local `train/2700-all`, worktree `C:\cloude\wt-train-2700`; `frontend\node_modules`
 is a junction to the main checkout, removed only with `cmd /c rmdir`), cut from `origin/release/2690-all` at `399bc5b1c` (the 2.69
-train head, under its full gate while this branch was made). Three rows merged with `--no-ff`, no rebase, no force. Everything ran on the
+train head, under its full gate while this branch was made). Four rows merged with `--no-ff`, no rebase, no force. Everything ran on the
 PC through `run_heavy.sh`; the test server (runner) was not used at all (the 2.69 full gate runs there). No install, no site or device
 contact. Not tagged, not published, no release gate started: this is not a release.
 
 ## State and next step
 
-**State: the three rows are merged, one merge fix is on the train (the design-debt ratchet), the PC checks of section 4 ran on the
-final tree.** The residents' page is inside its 42 KB budget (section 5).
+**State: the four rows are merged, three fixes are on the train (the design-debt ratchet; then, on the lead's decisions 1-a and 2-a,
+the phone's refusal toast and the WhatsApp test's race), the PC checks of section 4 ran.** The residents' page is inside its 42 KB
+budget (section 5).
 
 Next step:
-1. Merge `pilot/AKUVOX-MEDIA-NOMEDIA-2700` at its final head when the lead sends it (it is in a review round; section 6), then run its
-   files: `test_akuvox_media_nomedia_2700`, `test_akuvox_media_2700`, `test_akuvox_media_review_2700`, `test_intercom_media`,
-   `test_janitor`, `test_i18n_errors_en_2520` (and `test_router_sql_ratchet_2620`, `test_no_ip_literals`).
-2. When 2.69 is published, merge the published `release/2690-all` head (and its gate fixes) into this branch (`--no-ff`), then
+1. When 2.69 is published, merge the published `release/2690-all` head (and its gate fixes) into this branch (`--no-ff`), then
    re-run the checks of section 4 that its changes touch.
-3. The release agent runs `build:addon` (www, www-public, www-resident and the stamp) after the version bump; until then
+2. The release agent runs `build:addon` (www, www-public, www-resident and the stamp) after the version bump; until then
    `test_release_check` stays red on the shipped-UI stamp only (section 4).
-4. Full gate on the runner when it is free (section 6 lists what only the runner runs).
+3. Full gate on the runner when it is free (section 6 lists what only the runner runs).
 
 ## 1. Contents
 
@@ -28,8 +26,9 @@ Next step:
 | 1 | `TENANTS-MULTI-UNIT` | `fe2a39572` | `release/2690-all` at `872f55cd5`, merged with the train at `c1785102f` | `713a322ab` | one person, several units: extra units of a card, payments per unit, messages per person, the residents' page unit picker, import column, privacy and backup | **0252** `tenant_card_units` (one new table, no data change; the train ends at 0251) |
 | 2 | `FLAKES-2700` | `f6e3d3a20` | `release/2670-all` at `c75a1f33e` | `ab25bf5c7` | the 2.67 gate's flakes: two backend test fixes, the platform sign-in mounts the shell without the `api/v1/me` lookup (`arx-login.ts`, `boot.ts`), two specs wait on state | - |
 | 3 | `WISKEY-REFUSAL-HE` | `2d516368a` | `release/2670-all` at `c75a1f33e` | `152d72d2c` | a WisKey refusal code is never shown raw: a catalogue of the known codes in Hebrew and English, the reason fallbacks use the general sentence, the code in a folded "Technical details" block | - |
+| 4 | `AKUVOX-MEDIA-NOMEDIA-2700` | `990d966e7` (after its security review round; the lead's final head) | `release/2690-all` at `399bc5b1c` | `bb6074dd3` | an Akuvox row of WisKey's media contract with a host and no published RTSP route builds no station source: still and live video answer `intercom_camera_no_media_route`, the entry center says `unavailable`, the shared-password test and the stream cleanup follow the same rule; rows from before the contract (WisKey rc.23) keep the maker's default path. Backend only | - |
 
-Train commit after the merges: `b5fc350f9` (section 3).
+Train commits after the merges of rows 1-3: `b5fc350f9`, `537915dc0`, `ac6a1de5a` (section 3); row 4 was merged after them.
 
 ## 2. Conflicts and their resolution
 
@@ -40,17 +39,37 @@ Train commit after the merges: `b5fc350f9` (section 3).
 | MULTI-UNIT | `services/tenants/gate_payments.py` (`move_in_periods`) | the lives-from read stays `pstore.cards_lives_from(conn, ids)` (2.69); the row's rule stays: an extra unit starts at its own date (`since_date`), never at the home unit's. |
 | WISKEY-REFUSAL-HE | `frontend/src/i18n/lang/en.ts` | no textual conflict, but the row registered its English pack in this GENERATED index by hand (`tWkRef`). Regenerated with `node scripts/i18n-split-langs.mjs` (0 tables moved): the pack takes its generated place (`t2`) and the aliases after it are renumbered; the pack keys are unchanged. |
 | FLAKES-2700 | - | clean; `release/2670-all` is already in the train, the 8 files of the row are the only change. |
+| AKUVOX-MEDIA-NOMEDIA-2700 | - | clean (cut from the train's base `399bc5b1c`; no file shared with rows 1-3 or the fixes). Generated wire types: `--check` exit 0. |
 
 Checked after the MULTI-UNIT merge: `test_router_sql_ratchet_2620.py` 4 passed with the baseline unchanged (2 WisKey entries only);
 the row adds no SQL to `routers/tenants.py` or `routers/tenants_residents.py` (they call `card_units`). Generated wire types:
 `python scripts/gen_wire_types.py --check` exit 0 (nothing to regenerate). Migrations contiguous to 0252.
 
-## 3. Fix on the train
+## 3. Fixes on the train
 
 * `b5fc350f9` - `release_check`'s design-debt ratchet went up after MULTI-UNIT: px-literal 25506 -> 25508, both in the extra-unit chip
   of `tenants/residents-card.ts` (`gap: 2px`, `outline: 2px solid`). Same values through existing tokens: `calc(var(--sw-s-1) / 2)`
   (used 13 times already) and `var(--sw-focus-w)` (2px, 291 rules). Same rendering; baseline not raised. `design_ratchet.py`: no count
   above the baseline.
+* `537915dc0` - lead decision 1-a: **the home screen's refusal toast wraps inside the phone's screen.** On the phone the sentence ran
+  past the left edge, cut without an ellipsis (`home-door-before-*_mobile.png`): `.toast2 > span` is one `nowrap` line and the
+  `.toasts` grid column grew with the text, so `max-inline-size: 100%` never held. Now a refusal or a failure is shown with tone `err`
+  (`sw-home.ts`: the door result `err`, a failed opening, a failed action that is not "unknown"), and `err` wraps exactly like the
+  amber line (`REVIEW-FIXES-2631`), in the same look - no new colour or edge. The toasts column is `minmax(0, 1fr)` and the line may
+  shrink, so any long one-line toast now ends in an ellipsis inside the screen. Regression check in
+  `evidence-wiskey-refusal-he-2700.spec.ts`: the toast starts and ends inside the screen and its sentence is not cut - **red before
+  the fix on the phone (left at -206 px and -354 px), green after**. `evidence-door-result-2630.spec.ts`: its refused case now expects
+  tone `err` (it pinned "no tone"). Pictures, three sizes: `docs/design/evidence/WISKEY-REFUSAL-HE/home-door-before-*` (the train at
+  `b454ff89a`) and `home-door-*` (after): desktop and tablet are the same one line, the phone wraps to three lines. No baseline
+  raised (design ratchet unchanged).
+* `ac6a1de5a` - lead decision 2-a: **`test_tenants_wa_2690::test_a_failed_job_whose_outcome_cannot_be_written_logs_no_provider_text`
+  (test only).** Root cause: when `_finish` fails inside `_job_failed`, `wa._Worker._run_due` lowers the in-flight count in its
+  `finally` BEFORE the error reaches the worker loop's own log (`delayed_worker._loop`: `... worker step failed`, whose traceback
+  carries `database is locked`), so `settle()` (drain) can return before that line exists; under load the test read the log too
+  early. The test now waits for that log line itself: a logging handler added to the root logger after pytest's capture handler sets
+  an event when the line is written (so it is already in `caplog`), `seen.wait(20)` - no sleep. Proof (a probe, not committed, that
+  delays the loop's log by one second): the old body fails with exactly the gate's message (`'database is locked' in '...job failed
+  ... error=RuntimeError'`), the new body passes. **The file, 20 runs, each its own pytest process, beside two CPU-bound processes: 20 of 20 passed (32 of 32 tests each).**
 
 ## 4. Checks on this PC (real runs, final tree unless noted)
 
@@ -84,6 +103,26 @@ All through `C:/cloude/smplwisebms/private/handoff-package/scripts-2026-12-15/ru
 | `layout-noscroll-1366` (FLAKES, the hardened settle), desktop | **66 passed** |
 | `evidence-arx-second-factor` (FLAKES; `SW_LIVE=1 SW_ARX_FIXTURE=1`, `tests/fixtures/arx_fake_ha.py` on a fresh data dir, local only), desktop | **1 passed** (19.7 s), one run |
 
+**After the lead's decisions** (at `537915dc0` and the WhatsApp fix; same rules)
+
+| run | result |
+|---|---|
+| `evidence-wiskey-refusal-he-2700` with the new fit check, three sizes, at `b454ff89a` (before the fix) | 10 passed, **2 failed (phone: left -206 / -354 px)** - the red run |
+| `npx eslint src/home/sw-home.ts src/home/home-styles.ts`, `npm run build` (tsc + vite build) | exit 0, exit 0 (152 s) |
+| `evidence-wiskey-refusal-he-2700`, three sizes, `SW_SHOTS=1` | **12 passed** (the `home-door-*` pictures) |
+| neighbours of the home toast, three sizes: `evidence-door-result-2630` (42), `evidence-review-fixes-2631` (21), `evidence-fix-mh4-2572` (33) | first run 76 passed, 17 skipped (the specs' own desktop-only cases), **3 failed**: door-result's refused case pinned "no tone" (now `err`, spec updated); **then `evidence-door-result-2630` 42 passed** |
+| `npx tsc --noEmit -p tsconfig.tests.json` (after the spec edits) | 0 errors (305 s) |
+| `python scripts/design_ratchet.py` | no count above the baseline |
+| `test_tenants_wa_2690.py`, 20 runs, each its own pytest process, while two CPU-bound processes ran (started and stopped by the run), through `run_heavy.sh` | **20 of 20 runs passed, 32 of 32 tests in each** (85-148 s a run) |
+
+**Row 4, `AKUVOX-MEDIA-NOMEDIA-2700`** (at `bb6074dd3`, after its merge; same rules)
+
+| run | result |
+|---|---|
+| `pytest` through `run_heavy.sh`, 12 files in one process: `test_akuvox_media_nomedia_2700`, `test_akuvox_media_2700`, `test_akuvox_media_review_2700`, `test_akuvox_media_contract_2700`, `test_intercom_media`, `test_intercom`, `test_janitor`, `test_secrets_store`, `test_i18n_errors_en_2520`, `test_router_sql_ratchet_2620` (no baseline raised), `test_no_ip_literals`, `test_wiskey_live_validation_2390` | **434 passed** (818 s) |
+| `ruff check smplwise/` (from `smplwise_vms/backend`, the repo's `pyproject.toml`) | All checks passed |
+| `python ../../scripts/gen_wire_types.py --check` | exit 0 |
+
 The resident evidence ran with `SW_RESIDENT_BUNDLE=frontend/dist-resident` - without it these specs and the budget test prefer the
 committed `smplwise_vms/www-resident` (the 2.69 build), not this tree's page. The pictures the MULTI-UNIT and resident specs rewrite on
 every run (`docs/evidence/tenants-multi-unit/`, `docs/design/evidence/resident-2690/`, `.../resident-inquiries-2690/`) were put back
@@ -107,27 +146,20 @@ next change to the residents' page should measure first.
 
 * The release gate and the full gate on the runner (forbidden while the 2.69 gate runs; none started).
 * Everything only the runner runs: the sharded full backend suite, the full Playwright lanes (preview, dev, a11y), the pixel lane and
-  the pixel baselines. No baseline is refreshed: MULTI-UNIT and WISKEY-REFUSAL-HE add no pixel spec, FLAKES changes no UI, and
-  `b5fc350f9` renders the same values.
+  the pixel baselines. No baseline is refreshed: MULTI-UNIT and WISKEY-REFUSAL-HE add no pixel spec, FLAKES changes no UI,
+  `b5fc350f9` renders the same values, and no pixel spec shows the home screen's toast (`537915dc0`; searched `tests/pixel-*`).
 * The full backend suite on the PC (rule); only the files of section 4.
 * `build:addon` (www, www-public, www-resident, the build stamp) - the publish step; so `test_release_check` stays red on the stamp.
   `contracts/API_INVENTORY.md` is not re-made either (MULTI-UNIT adds two card routes; the inventory is re-made with the version bump).
 * A real sign-in with the local-identity feature ON (FLAKES' item 3: only its bundled-boot unit spec covers it); the second-factor spec
   ran once, not as a series.
-* `AKUVOX-MEDIA-NOMEDIA-2700`: not in this train. On the coordinator's first message it was merged locally (`fba4a7530`, clean) and its
-  tests were started; on the correction (the branch is in a review round, its head will move) the run was stopped before a result and
-  the merge was removed with `git reset --keep b5fc350f9` before any push. It is merged separately at its final head.
+* `AKUVOX-MEDIA-NOMEDIA-2700`: merged at its final head `990d966e7` (row 4). History: on the lead's first message it was merged
+  locally at `a62c802be` (`fba4a7530`); on the correction (a review round was still open) its test run was stopped before a result
+  and that merge was removed with `git reset --keep b5fc350f9` before any push. Its frontend is unchanged; its full backend
+  neighbourhood beyond the files of section 4 and any device or WisKey candidate run are NOT_RUN.
 
-## 7. Open questions (recommendation first)
+## 7. Questions and the lead's decisions (17.12)
 
-1. **The home screen's toast is cut on the phone.** In WISKEY-REFUSAL-HE's phone pictures (`home-door-*_mobile.png`) the refusal
-   sentence runs past the left edge: `.toast2 > span` is `nowrap`, and the `.toasts` grid column grows with the text, so
-   `max-inline-size: 100%` never applies (no ellipsis either). Not made by the row - the old line with the code was longer still - and
-   the incoming-call banner wraps correctly. (a, recommended) a small follow-up row for 2.70: a refusal toast wraps on the phone like the
-   amber tone (`REVIEW-FIXES-2631`) and the column is `minmax(0, 1fr)`; (b) leave it.
-2. **`test_tenants_wa_2690` under load.** One test checks its log before the worker has written its last line; it failed once in the
-   24-file run and passed alone (32/32). (a, recommended) a test-only flake fix (wait for the worker's end of the job, not only the
-   queue), or the quarantine rule with a ticket if the gate meets it first; (b) nothing now.
-3. **The generated pack index.** `en.ts` was regenerated (alias renumbering, 716 lines of diff, same keys) rather than keeping the row's
-   hand-added `tWkRef`. (a, recommended) keep the generated form; (b) the hand edit (smaller diff, but the next regeneration moves it
-   anyway).
+1. The home screen's toast cut on the phone - **decided 1-a: fixed on the train** (`537915dc0`, section 3).
+2. `test_tenants_wa_2690` under load - **decided 2-a: test-only fix on the train** (`ac6a1de5a`, section 3).
+3. The generated pack index - **decided 3-a: keep the regenerated `en.ts`.**
