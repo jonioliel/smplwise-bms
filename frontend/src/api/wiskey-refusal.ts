@@ -17,6 +17,7 @@ const he = {
   // the sentences
   ui_refused: 'WisKey דחה את הפעולה: {reason}. הפעולה לא בוצעה.',
   ui_generic: 'WisKey דחה את הפעולה מסיבה שאינה מוכרת ל־Arx. הפעולה לא בוצעה.',
+  ui_unknown: 'WisKey לא אישר שהפעולה בוצעה. ייתכן שבוצעה וייתכן שלא - בדקו לפני שמנסים שוב.',
   ui_generic_reason: 'סיבה שאינה מוכרת ל־Arx',
   ui_technical: 'פרטים טכניים',
   // the reasons, by WisKey's code
@@ -109,8 +110,22 @@ export function wiskeyRefusalTechnical(err: unknown): string | null {
   return typeof msg !== 'string' || !msg || msg.includes(code) ? code : null;
 }
 
-/** The sentence that replaces an error answer's own sentence when that carries a WisKey code; null when it does not. */
+/** The server's own sentence with WisKey's code taken out ("... ({code}). ..." -> ".... ..."); '' when nothing but the code was there. */
+function withoutCode(msg: string, code: string): string {
+  const rest = msg.split(`(${code})`).join('').split(code).join('').replace(/\s+([.,:;])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  return /[^\s.,:;()-]/.test(rest) ? rest : '';
+}
+
+/** The sentence that replaces an error answer's own sentence when that carries a WisKey code; null when it does not.
+ * RELEASE-2700-TRAIN: an unknown outcome (`details.outcome` "unknown": sent, no clear answer - it may have happened) is never "refused,
+ * not done": it keeps the server's own sentence (what may have happened, what to check) without the code, or the general "not
+ * confirmed" sentence when the sentence was only the code. */
 export function wiskeyRefusalOf(err: unknown): string | null {
   const code = wiskeyRefusalTechnical(err);
-  return code === null ? null : wiskeyRefusalText(code);
+  if (code === null) return null;
+  if (detailsOf(err).outcome === 'unknown') {
+    const msg = (err as { body?: { user_message?: unknown } }).body?.user_message;
+    return (typeof msg === 'string' ? withoutCode(msg, code) : '') || word('ui_unknown', docLang(['en']));
+  }
+  return wiskeyRefusalText(code);
 }

@@ -74,3 +74,26 @@ test('the per-screen reason lines never fall back to the raw code', () => {
   expect(stationReason(null, sot())).toBe('');
   expect(reasonOf(null)).toBe('');
 });
+
+// RELEASE-2700-TRAIN (gate tr2700r1, evidence-wiskey-capture.spec.ts:297): an unknown outcome (sent, no clear answer - it may have
+// happened) whose sentence names WisKey's code read as "WisKey refused the action ... The action was not done": a false "nothing
+// happened" on a physical action. It reads as the server's own sentence (what may have happened, what to check) without the code.
+test('an unknown outcome is never "refused, not done": the server sentence stays, only the code goes', () => {
+  const said = 'WisKey לא אישר שהפקודה בוצעה (capture_start_unconfirmed). ייתכן שהקורא בעמדה נכנס למצב קריאת כרטיס וממתין לכרטיס עד שתי דקות (עד שהזמן של WisKey יפוג) - שום כרטיס לא יתווסף לאדם בלי אישורכם.';
+  const capture = err(504, 'intercom_outcome_unknown', said, { outcome: 'unknown', wiskey_code: 'capture_start_unconfirmed' });
+  expect(describeError(capture)).toBe(said.replace(' (capture_start_unconfirmed)', ''));
+  expect(wiskeyRefusalTechnical(capture)).toBe('capture_start_unconfirmed');
+  // a code the catalogue has words for is still not a refusal when the outcome is unknown
+  const known = err(504, 'intercom_outcome_unknown', 'WisKey לא אישר שהפקודה בוצעה (storage_or_internal_error). ייתכן שהשינוי נשמר וייתכן שלא - טענו מחדש את הרשומה ובדקו את הגרסה שלה לפני שמנסים שוב.',
+    { outcome: 'unknown', wiskey_code: 'storage_or_internal_error' });
+  // a sentence that is nothing but the code: the general "not confirmed" sentence
+  const bare = err(504, 'intercom_outcome_unknown', 'release_unconfirmed', { outcome: 'unknown', wiskey_code: 'release_unconfirmed' });
+  for (const e of [capture, known, bare]) {
+    const text = describeError(e);
+    expect(text).toMatch(HEBREW);
+    expect(text).not.toMatch(LATIN_CODE);
+    expect(text).not.toContain('לא בוצעה');
+    expect(text).not.toContain('דחה');
+    expect(text).toContain('ייתכן');
+  }
+});

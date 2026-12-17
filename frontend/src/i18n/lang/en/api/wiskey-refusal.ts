@@ -4,6 +4,7 @@
 export const en = {
   ui_refused: 'WisKey refused the action: {reason}. The action was not done.',
   ui_generic: 'WisKey refused the action for a reason Arx does not recognise. The action was not done.',
+  ui_unknown: 'WisKey did not confirm the action. It may or may not have been done - check before trying again.',
   ui_generic_reason: 'a reason Arx does not recognise',
   ui_technical: 'Technical details',
   unauthorized: 'Arx has no permission for this action in WisKey',
