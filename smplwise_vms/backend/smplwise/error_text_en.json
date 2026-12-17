@@ -2531,5 +2531,12 @@
 "אחד הפריטים שנבחרו כבר לא בתיק. רענן ונסה שוב.": "One of the chosen items is no longer in the file. Refresh and try again.",
 "אחד הפריטים שנבחרו עדיין בלי עותק שמור. שמור אותו ונסה שוב.": "One of the chosen items has no preserved copy yet. Preserve it and try again.",
 "אין מספיק מקום פנוי בדיסק של התוסף לחבילה הזו. פנה מקום ונסה שוב.": "There is not enough free space on the add-on's disk for this package. Free some space and try again.",
-"חבילה אחרת נמצאת עכשיו בהכנה. נסה שוב בעוד רגע.": "Another package is being prepared now. Try again in a moment."
+"חבילה אחרת נמצאת עכשיו בהכנה. נסה שוב בעוד רגע.": "Another package is being prepared now. Try again in a moment.",
+"כתובת מקור השידור של העמדה אינה מותרת.": "The station's video source address is not allowed.",
+"רכיב החיבור בתשתית המערכת ישן מדי להצגת מצלמת העמדה; יש לעדכן אותו.": "The platform's connection component is too old to show the station camera; update it.",
+"מזהה העמדה שמסר WisKey אינו נתמך להצגת המצלמה שלה.": "The station ID WisKey provided is not supported for showing its camera.",
+"מצלמת העמדה מוצגת דרך מצלמה של תשתית המערכת; מנהל צריך לפתוח אותה פעם אחת או להפעיל לה שידור חי.": "The station camera is shown through a platform camera; an administrator needs to open it once or turn on its live video.",
+"מקור מצלמת העמדה אינו זמין כרגע.": "The station camera source is not available right now.",
+"לעמדה הזו יש תמונה בלבד, בלי וידאו חי.": "This station has a still image only, without live video.",
+"כתובת המקליט נדחתה.": "The recorder address was refused."
 }

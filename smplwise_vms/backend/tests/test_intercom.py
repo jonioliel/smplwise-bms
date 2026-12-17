@@ -2350,7 +2350,8 @@ def fake_go2rtc(monkeypatch):
 
     Like go2rtc's GetOrPatch, `state["streams"]` holds the in-memory streams: a raw `rtsp://` src with a `name` registers
     (or re-points) that name; a bare name it does not know is a 404 (clearing it = a go2rtc restart). The process-wide
-    registration map in services/go2rtc.py starts empty for every test."""
+    registration map in services/go2rtc.py starts empty for every test. GET /api/streams (the listing the station source's
+    foreign-stream check reads, AKUVOX-MEDIA-2700) is answered from `streams` and not recorded in `seen`."""
     import httpx
 
     from smplwise.services import go2rtc as g2
@@ -2360,6 +2361,8 @@ def fake_go2rtc(monkeypatch):
     state: dict[str, Any] = {"answer": lambda req: httpx.Response(200, content=JPEG, headers={"Content-Type": "image/jpeg"}), "streams": streams}
 
     def handler(req: httpx.Request) -> httpx.Response:
+        if req.method == "GET" and req.url.path == "/api/streams":
+            return httpx.Response(200, json={n: {"producers": [{"url": s}]} for n, s in streams.items()})
         seen.append(req)
         src = req.url.params.get("src", "")
         if src.startswith("rtsp://"):

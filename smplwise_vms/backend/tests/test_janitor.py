@@ -87,6 +87,7 @@ GOLDEN = [
     ("services.local_privacy:janitor", ("db",), "local privacy janitor failed", False),
     ("services.zone_counts:janitor", ("db",), "zone count janitor failed", False),
     ("services.ha_camera_streams:reconcile", ("db", "settings"), "ha live reconcile failed", False),
+    ("services.station_camera_source:reconcile", ("db", "settings"), "station camera reconcile failed", False),
     ("services.camera_sources:reconcile", ("db", "settings"), "camera sources reconcile failed", False),
     ("services.energy_sampler:janitor", ("db", "settings"), "energy janitor failed", False),
     ("services.water_sampler:janitor", ("db", "settings"), "water janitor failed", False),

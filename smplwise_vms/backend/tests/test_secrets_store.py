@@ -352,6 +352,10 @@ def test_the_wiskey_test_uses_the_shared_account_on_a_station_without_its_own(se
     deleted: list[str] = []
     monkeypatch.setattr(g2.Go2rtc, "frame_jpeg", fake_frame)
     monkeypatch.setattr(g2.Go2rtc, "delete_stream", lambda self, name: deleted.append(name))
+    monkeypatch.setattr(g2.Go2rtc, "list_streams", lambda self: {})  # AKUVOX-MEDIA-2700: the foreign-stream check reads the listing first
+    from smplwise.services import source_policy as sp
+
+    monkeypatch.setattr(sp, "resolve_host", lambda host, timeout=2.0: [])  # made-up names: never a real lookup
     s = dataclasses.replace(settings, go2rtc_url="http://go2rtc.test:1984", wiskey_user="door")
     app = create_app(s)
     with Database(s.db_path).connection() as conn:  # the gate has its own account: the shared one is tested on the lobby

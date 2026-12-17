@@ -90,6 +90,13 @@ def hikvision_rtsp_url(settings: Settings, channel: int, profile: str) -> str:
 # port, so WisKey's own default port is used.
 WISKEY_RTSP_PORT = 554
 WISKEY_RTSP_PATH = "/Streaming/Channels/101"
+# AKUVOX-MEDIA-2700: the station's RTSP path by its maker (services/station_camera_source.py provider). An Akuvox station (R20K and the
+# rest of its door phones) serves its main stream at /live/ch00_0, not at a Hikvision path; a maker not listed here - Hikvision, or one
+# Arx does not know - keeps the Hikvision path (the behaviour before 2.70).
+AKUVOX_RTSP_PATH = "/live/ch00_0"
+STATION_RTSP_PATHS = {"akuvox": AKUVOX_RTSP_PATH}
+AKUVOX_SNAPSHOT_PATH = "/picture.jpg"  # WisKey's published still route of an Akuvox station (media.snapshot)
+_STATION_PATHS_SHOWN = frozenset({WISKEY_RTSP_PATH, *STATION_RTSP_PATHS.values(), AKUVOX_SNAPSHOT_PATH})
 _HOSTNAME_RE = re.compile(r"(?=.{1,253}\Z)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*")
 FRAME_MAX = 4 * 1024 * 1024  # WisKey's own cap for a station picture
 FRAME_TIMEOUT_S = 20.0  # one still of a camera: the snapshot path and the check of a silent recorder (services/video_evidence) wait this long
@@ -119,7 +126,8 @@ def wiskey_probe_stream_name() -> str:
 
 def rtsp_host(host: str) -> str | None:
     """The host as it may stand in an RTSP URL (an IPv6 address bracketed), or None when it is not a plain IP address
-    or host name. The value comes from WisKey's `overview`, which is untrusted input."""
+    or host name. The value comes from WisKey's `overview`, which is untrusted input. An IPv6 address with a zone id (`fe80::1%eth0`)
+    is refused (AKUVOX-MEDIA-2700 review F6): Python accepts any zone text, and in a go2rtc source a `#` starts go2rtc's own options."""
     import ipaddress
 
     bare = host[1:-1] if host.startswith("[") and host.endswith("]") else host
@@ -127,15 +135,34 @@ def rtsp_host(host: str) -> str | None:
         ip = ipaddress.ip_address(bare)
     except ValueError:
         return host if _HOSTNAME_RE.fullmatch(host) else None
+    if ip.version == 6 and ip.scope_id is not None:
+        return None
     return f"[{ip}]" if ip.version == 6 else str(ip)
 
 
-def wiskey_rtsp_url(host: str, username: str, password: str) -> str:
-    """WisKey's station source with the credentials SMPLWISE holds. Server-side only, like hikvision_rtsp_url."""
+def station_rtsp_path(provider: str | None) -> str:
+    """The RTSP path of a station's main stream by its maker (AKUVOX-MEDIA-2700): Akuvox `/live/ch00_0`, anything else the Hikvision path."""
+    return STATION_RTSP_PATHS.get((provider or "").strip().lower(), WISKEY_RTSP_PATH)
+
+
+def wiskey_rtsp_url(host: str, username: str, password: str, provider: str | None = None) -> str:
+    """WisKey's station source with the credentials SMPLWISE holds. Server-side only, like hikvision_rtsp_url. `provider`
+    (AKUVOX-MEDIA-2700): the station's maker - its path (station_rtsp_path); None keeps the Hikvision path."""
     safe_host = rtsp_host(host)
     if safe_host is None:
         raise ApiError(503, "intercom_camera_host_unknown", "כתובת העמדה שהתקבלה מ־WisKey אינה תקינה.")
-    return rtsp_url(safe_host, WISKEY_RTSP_PORT, WISKEY_RTSP_PATH, username, password)
+    return rtsp_url(safe_host, WISKEY_RTSP_PORT, station_rtsp_path(provider), username, password)
+
+
+def station_route_url(host: str, route: tuple[str, int, str], username: str, password: str) -> str:
+    """AKUVOX-MEDIA-2700: a station source from a media route WisKey published (intercom_sync.media_route: scheme, port and path, already
+    checked) with the credentials SMPLWISE holds, assembled like rtsp_url. Server-side only. The caller runs the camera-source policy on
+    the result before go2rtc sees it (station_camera_source.sources_with); only the `rtsp(s)` route is used."""
+    safe_host = rtsp_host(host)
+    if safe_host is None:
+        raise ApiError(503, "intercom_camera_host_unknown", "כתובת העמדה שהתקבלה מ־WisKey אינה תקינה.")
+    scheme, port, path = route
+    return f"{scheme}://{quote(username, safe='')}:{quote(password, safe='')}@{safe_host}:{port}{path}"
 
 
 HA_STREAM_PREFIX = "smplwise_ha_"  # streams of standalone Home Assistant cameras the owner chose to show live
@@ -170,7 +197,11 @@ def redact_source(name: str, url: str) -> str:
         # CAMERA-STREAM-SOURCES-2410: a camera's own RTSP address may carry a secret in its query too - the scheme only, like an HA camera's
         return redact_ha_source(url)
     if name.startswith(f"{STREAM_PREFIX}wiskey_"):
-        return redact.url_host(url)
+        # AKUVOX-MEDIA-2700: a station stream may now carry its Home Assistant camera's own source (any path, a token in the path or the
+        # query): the path is shown only when it is one of the station paths Arx builds itself, else the scheme only
+        shown = redact.url_host(url)
+        _, sep, rest = shown.partition("://***")
+        return shown if sep and rest in _STATION_PATHS_SHOWN else redact_ha_source(url)
     return redact_url(url)
 
 
@@ -886,10 +917,12 @@ class Go2rtc:
 # (when the feature gives one) of its exact shape - the intercom project's streams and every other foreign name stay untouchable.
 
 
-def names_foreign_stream(src: str, stream_names: Any, own_prefix: str) -> bool:
+def names_foreign_stream(src: str, stream_names: Any, own_prefix: str, *, exact: bool = False) -> bool:
     """True when the first path segment (or any longer "/"-ending prefix, or the whole path) of `src` (raw, percent-decoded twice, dot segments resolved, case-insensitive) is the name of a
     go2rtc stream outside `own_prefix`: an alias of go2rtc's RTSP restream (`rtsp://<go2rtc, by any name>:8554/<another stream>`) that
-    would re-publish someone else's stream under one of our names. An address that does not parse counts as foreign (refused)."""
+    would re-publish someone else's stream under one of our names. An address that does not parse counts as foreign (refused).
+    `exact` (AKUVOX-MEDIA-2700 review N6): `own_prefix` is one stream's whole name, and every other name is foreign - a WisKey station's
+    stream `smplwise_wiskey_st1` may not name `smplwise_wiskey_st10`."""
     try:
         path = urlsplit(src).path
     except ValueError:
@@ -903,7 +936,10 @@ def names_foreign_stream(src: str, stream_names: Any, own_prefix: str) -> bool:
         segs = form.strip("/").split("/")
         names.update("/".join(segs[:i]).lower() for i in range(1, len(segs) + 1))
     names.discard("")
-    return bool(names & {str(n).lower() for n in stream_names if not str(n).startswith(own_prefix)})
+    def own(n: str) -> bool:
+        return n == own_prefix if exact else n.startswith(own_prefix)
+
+    return bool(names & {str(n).lower() for n in stream_names if not own(str(n))})
 
 
 def refuse_foreign(src: str, own_prefix: str, refusal: Callable[[], ApiError]) -> Callable[[dict[str, StreamInfo]], None]:

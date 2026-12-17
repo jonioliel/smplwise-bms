@@ -88,22 +88,32 @@ def clear_override(conn: sqlite3.Connection, station_id: str) -> bool:
     return conn.execute("DELETE FROM wiskey_station_credentials WHERE station_id = ?", (station_id,)).rowcount > 0
 
 
-def camera_access(conn: sqlite3.Connection, settings: Settings, overview: dict[str, Any] | None) -> dict[str, str]:
+def camera_access(conn: sqlite3.Connection, settings: Settings, overview: dict[str, Any] | None, viewer: Any = None) -> dict[str, str]:
     """Per station with a camera, whether its still can be asked for at all, so the entry center can say why not
     instead of showing a broken image: `ready`, `no_media` (go2rtc not configured), `no_host` (WisKey sent no host),
-    `no_credentials` (neither an override nor the shared default)."""
+    `no_credentials` (neither an override nor the shared default).
+
+    AKUVOX-MEDIA-2700: a station WisKey sent no host for is shown from its Home Assistant camera when the bridge can read that
+    camera's source (services/station_camera_source.py): then `ready` without any Arx credential, `bridge_too_old` when the bridge
+    is too old for it, `needs_admin` when neither the camera's live-video opt-in nor `viewer` (the caller, a Principal) may read
+    the source and go2rtc holds no earlier read. `no_host` stays what it was: no host, and no way through Home Assistant either."""
+    from . import station_camera_source as scs
+
     stations = [s for s in (overview or {}).get("stations", []) if s.get("camera_entity")]
     if not stations:
         return {}
     overrides = {r["station_id"] for r in conn.execute("SELECT station_id FROM wiskey_station_credentials").fetchall()}
     default = default_configured(settings)
+    bridge: str | None = None
     out: dict[str, str] = {}
     for s in stations:
         sid = s["id"]
         if not settings.go2rtc_url:
             out[sid] = "no_media"
         elif not intercom_sync.SYNC.station_host(settings, sid):
-            out[sid] = "no_host"
+            if bridge is None:
+                bridge = scs.bridge_state(conn, settings)  # once per answer, not per station
+            out[sid] = scs.access(conn, settings, s, viewer, bridge=bridge)
         elif sid not in overrides and not default:
             out[sid] = "no_credentials"
         else:

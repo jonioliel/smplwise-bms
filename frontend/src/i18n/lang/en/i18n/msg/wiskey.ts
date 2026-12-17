@@ -463,6 +463,10 @@ export const en = {
   'לא הוגדרו פרטי גישה למצלמות העמדות (הגדרות ה־Add-on)': 'No access details are set for the station cameras (add-on settings)',
   'WisKey לא מסר את כתובת העמדה, ולכן אין ממנה תמונה': "WisKey did not give the station's address, so there is no picture from it",
   'שרת המדיה לא הוגדר, ולכן אין תמונות מצלמה': 'The media server is not set up, so there are no camera pictures',
+  'רכיב החיבור ישן מדי להצגת מצלמת העמדה - יש לעדכן אותו לגרסה 0.3.1 ומעלה':
+    "The connection component is too old to show the station's camera - update it to version 0.3.1 or later",
+  'מצלמת העמדה תוצג אחרי שמנהל יפתח אותה פעם אחת או יפעיל לה שידור חי בהגדרות המצלמות':
+    "The station's camera is shown once an administrator opens it here or turns on its live video in the camera settings",
   'מענה': 'Answer',
   'דחייה': 'Decline',
   'סיום שיחה': 'End call',
