@@ -236,6 +236,13 @@ commits do not touch it). Nothing ran on the runner. Not built, not tagged, not 
   stations have RTSP). One requirement and one NOT_RUN acceptance test per new row. `scripts/project_status.py --write`: PASS, 1012
   tasks, 1128 requirements; the regenerated views put back to LF.
 
+* **WisKey's answers of 17.12 (relayed by the lead).** The `provider` value is always exactly `akuvox` and the model comes in `model`,
+  so AKUVOX-MEDIA-NOMEDIA-2700's exact comparison matches the contract, and its behaviour with no route or a refused route matches it
+  too. R29S stays still-only (RTSP is enabled only in the R20K profile of the current WisKey version), with the home-system camera as
+  the fallback, until WisKey adds and verifies RTSP for it; 2.70 already behaves so. Recorded in `docs/changes/AKUVOX-MEDIA-NOMEDIA-2700.md`
+  section 6a and in the registry (`WISKEY-SNAPSHOT-ONLY-RTSP` stays BACKLOG with WisKey's answer; `AKUVOX-MEDIA-NOMEDIA-2700` evidence).
+  No code, CHANGELOG or test change: the card already says a still-only station has no route.
+
 **Checks on this PC** (at `cd2b257b0`; through `run_heavy.sh`, Python from the main checkout's `.venv`)
 
 | run | result |

@@ -1,4 +1,4 @@
-# WISKEY-SNAPSHOT-ONLY-RTSP — Waiting for WisKey: does a still-only door station (R29S) offer RTSP? Until it answers, a contract row with media.snapshot alone has no live video and no guessed route
+# WISKEY-SNAPSHOT-ONLY-RTSP — Still-only door stations (R29S): live video only once WisKey publishes an RTSP route for them; until then snapshot-only with the home-system camera as the fallback
 
 > Generated card. Edit management/tasks.json, then run this script with --write.
 
@@ -23,10 +23,10 @@
 ```
 
 ## Acceptance
-- **R-WISKEY-SNAPSHOT-ONLY-RTSP-1 / AT-WISKEY-SNAPSHOT-ONLY-RTSP-1:** WisKey answers whether still-only stations (R29S) offer RTSP and whether it will publish media.rtsp for them. If WisKey publishes the route, nothing changes in Arx (a published, accepted route is used); if it says the station has RTSP but will not publish it, the lead decides whether Arx may use a route WisKey did not publish (a test first); if not, the row closes as not needed and the rule of AKUVOX-MEDIA-NOMEDIA-2700 stays (no live video, the home-system camera as the fallback). media.snapshot is never fetched over http(s).
+- **R-WISKEY-SNAPSHOT-ONLY-RTSP-1 / AT-WISKEY-SNAPSHOT-ONLY-RTSP-1:** When WisKey publishes media.rtsp for R29S (after it adds and verifies RTSP for it in the firmware), a published, accepted route is used with no Arx change - checked once against that WisKey version; until then an R29S row of the media contract stays still-only (a still route alone is 'no route', no guessed RTSP path) with the station's home-system camera as the fallback, as AKUVOX-MEDIA-NOMEDIA-2700 decision 2 already does. media.snapshot is never fetched over http(s).
 
 ## Deliverables
-- WisKey's answer recorded in docs/changes/AKUVOX-MEDIA-NOMEDIA-2700.md; a code change only if the answer requires one
+- WisKey's answer recorded in docs/changes/AKUVOX-MEDIA-NOMEDIA-2700.md section 6a; when WisKey publishes the R29S route: one check against that WisKey version, a code change only if it shows one is needed
 
 ## Guardrails
 Read AGENTS.md and the linked master chapters. Inspect legacy code before replacement. No production configuration writes, physical commands, spending, or claims of passing unrun tests. Record commit, environment, commands and evidence.

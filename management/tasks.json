@@ -42488,7 +42488,8 @@
     ],
     "evidence": [
       "2026-12-17: Registered as BACKLOG for the 2.70 train. Built on pilot/AKUVOX-MEDIA-NOMEDIA-2700: round 1 (a62c802be) and the review round 2 (990d966e7; red 11 of 25, green 25 of 25; neighbours 115, 431 and 144 passed; ruff clean - the row's report). Not merged into a train; not in 2.69. Open: WisKey to confirm the exact provider value and whether a still-only station (R29S) has RTSP.",
-      "2026-12-17: BACKLOG -> REVIEW. Head 990d966e7 (after its security review round) merged into the 2.70 train at bb6074dd3 (RELEASE-2700-TRAIN section 1, row 4; clean). PC through run_heavy (section 4): 12 files in one process - test_akuvox_media_nomedia_2700, _media_2700, _media_review_2700, _media_contract_2700, test_intercom_media, test_intercom, test_janitor, test_secrets_store, test_i18n_errors_en_2520, test_router_sql_ratchet_2620, test_no_ip_literals, test_wiskey_live_validation_2390 - 434 passed; ruff clean; gen_wire_types --check exit 0. NOT_RUN: a look at a real station, a WisKey candidate run. Open: WisKey to confirm the provider value and whether still-only stations have RTSP (WISKEY-SNAPSHOT-ONLY-RTSP); the frontend type lacks 'unavailable' (ACCESS-CENTER-UNAVAILABLE-TYPE). Stays REVIEW until the 2.70 release gate (the full gate tr2700r1 was started on the runner at 583dfd457)."
+      "2026-12-17: BACKLOG -> REVIEW. Head 990d966e7 (after its security review round) merged into the 2.70 train at bb6074dd3 (RELEASE-2700-TRAIN section 1, row 4; clean). PC through run_heavy (section 4): 12 files in one process - test_akuvox_media_nomedia_2700, _media_2700, _media_review_2700, _media_contract_2700, test_intercom_media, test_intercom, test_janitor, test_secrets_store, test_i18n_errors_en_2520, test_router_sql_ratchet_2620, test_no_ip_literals, test_wiskey_live_validation_2390 - 434 passed; ruff clean; gen_wire_types --check exit 0. NOT_RUN: a look at a real station, a WisKey candidate run. Open: WisKey to confirm the provider value and whether still-only stations have RTSP (WISKEY-SNAPSHOT-ONLY-RTSP); the frontend type lacks 'unavailable' (ACCESS-CENTER-UNAVAILABLE-TYPE). Stays REVIEW until the 2.70 release gate (the full gate tr2700r1 was started on the runner at 583dfd457).",
+      "2026-12-17: WisKey answered both open questions (change note section 6a): provider is always exactly 'akuvox' (the model is in the separate model field), so the exact comparison matches the contract, and the behaviour for a contract row with no route or a refused route matches the contract; R29S stays snapshot-only with the home-system camera as the fallback until WisKey adds and verifies RTSP for it (WISKEY-SNAPSHOT-ONLY-RTSP stays BACKLOG). No code change."
     ],
     "owner": null,
     "commit": "990d966e7",
@@ -42740,7 +42741,7 @@
   },
   {
     "id": "WISKEY-SNAPSHOT-ONLY-RTSP",
-    "title": "Waiting for WisKey: does a still-only door station (R29S) offer RTSP? Until it answers, a contract row with media.snapshot alone has no live video and no guessed route",
+    "title": "Still-only door stations (R29S): live video only once WisKey publishes an RTSP route for them; until then snapshot-only with the home-system camera as the fallback",
     "epic": "ACCESS",
     "phase": "V1",
     "dependencies": [
@@ -42751,7 +42752,7 @@
     "owner_role": "backend",
     "requires_hardware": false,
     "acceptance": [
-      "WisKey answers whether still-only stations (R29S) offer RTSP and whether it will publish media.rtsp for them. If WisKey publishes the route, nothing changes in Arx (a published, accepted route is used); if it says the station has RTSP but will not publish it, the lead decides whether Arx may use a route WisKey did not publish (a test first); if not, the row closes as not needed and the rule of AKUVOX-MEDIA-NOMEDIA-2700 stays (no live video, the home-system camera as the fallback). media.snapshot is never fetched over http(s)."
+      "When WisKey publishes media.rtsp for R29S (after it adds and verifies RTSP for it in the firmware), a published, accepted route is used with no Arx change - checked once against that WisKey version; until then an R29S row of the media contract stays still-only (a still route alone is 'no route', no guessed RTSP path) with the station's home-system camera as the fallback, as AKUVOX-MEDIA-NOMEDIA-2700 decision 2 already does. media.snapshot is never fetched over http(s)."
     ],
     "requirement_ids": [
       "R-WISKEY-SNAPSHOT-ONLY-RTSP-1"
@@ -42769,10 +42770,11 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "WisKey's answer recorded in docs/changes/AKUVOX-MEDIA-NOMEDIA-2700.md; a code change only if the answer requires one"
+      "WisKey's answer recorded in docs/changes/AKUVOX-MEDIA-NOMEDIA-2700.md section 6a; when WisKey publishes the R29S route: one check against that WisKey version, a code change only if it shows one is needed"
     ],
     "evidence": [
-      "2026-12-17: Registered as BACKLOG (RELEASE-2700-TRAIN release prep) from AKUVOX-MEDIA-NOMEDIA-2700 decision 2: the lead asks WisKey; waiting for its answer."
+      "2026-12-17: Registered as BACKLOG (RELEASE-2700-TRAIN release prep) from AKUVOX-MEDIA-NOMEDIA-2700 decision 2: the lead asks WisKey; waiting for its answer.",
+      "WisKey answered 17.12: R29S stays snapshot-only with the HA camera fallback until WisKey adds and verifies RTSP for it; Arx 2.70 already behaves this way"
     ],
     "owner": null,
     "commit": null,

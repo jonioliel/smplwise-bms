@@ -2,13 +2,14 @@
 
 ## State and next step
 
-- Branch `pilot/AKUVOX-MEDIA-NOMEDIA-2700`, cut from `origin/release/2690-all` (`399bc5b1c`). Not merged into a train.
+- Branch `pilot/AKUVOX-MEDIA-NOMEDIA-2700`, cut from `origin/release/2690-all` (`399bc5b1c`). Merged into the 2.70 train
+  (`release/2700-all`) at `bb6074dd3` (head `990d966e7`). WisKey answered both open WisKey questions on 17.12 (section 6a): no code change.
 - Round 1 (commits `7f69b7c26`, `a62c802be`): the rule, the new code, the cleanup. Round 2 (this note's latest commit): the independent
   review of 17.12 (APPROVED with minor fixes) and the lead's decisions on it - the decision and the source taken from one copy of
   WisKey's reply, a still route alone is "no route" on a contract row, any `api_profile` but None marks a contract row, tests through
   real copies of the feed (section 3a).
 - Built and tested on the PC (section 5). Nothing ran on the runner or against a device (by the task's rule).
-- Next: the lead boards the branch on the next train; the lead asks WisKey whether stations with a still only (R29S) have RTSP. On the
+- Next: boarded on the 2.70 train; WisKey was asked whether still-only stations (R29S) have RTSP and answered (section 6a). On the
   site nothing changes while WisKey rc.23 is installed (a row from before the contract: no `api_profile`), so its default path stays.
   With WisKey's next candidate a station whose camera is off or that is offline says "no picture from the camera right now" instead of
   trying a guessed RTSP path.
@@ -155,9 +156,23 @@ at a real station (no device access by rule).
 
 1. A `provider` that names Akuvox with more than the maker (for example "Akuvox R20K") is not `akuvox` after strip + lower, so such a row
    reads as an unknown maker (the Hikvision path, as before this row) - (a, recommended) keep the exact maker as WisKey's contract spells
-   it and ask WisKey to confirm the value; (b) treat any `provider` that starts with "akuvox" as Akuvox.
+   it and ask WisKey to confirm the value; (b) treat any `provider` that starts with "akuvox" as Akuvox. **Answered by WisKey on 17.12
+   (section 6a): (a) is right; nothing to change.**
 2. The frontend type `IntercomCameraAccess` does not list `unavailable` (it renders correctly already) - (a, recommended) add it with the
    next frontend change of the entry center; (b) a frontend change of its own now.
+
+## 6a. WisKey's answers of 17.12 (relayed by the lead, read as data)
+
+1. **The `provider` value** is always exactly `akuvox` (lower case); the station's model comes in the separate `model` field. The exact
+   comparison of this row (strip + lower, then equal to `akuvox`) matches the contract. WisKey also confirmed that this row's behaviour
+   for a contract row with no route, or with only a route Arx refuses, matches the contract.
+2. **Still-only stations (R29S):** in the current WisKey version RTSP is enabled only in the R20K profile; an R29S station publishes a
+   still only, so it stays still-only, with the station's Home Assistant camera as the fallback. WisKey will publish `media.rtsp` for
+   R29S only after it adds and verifies RTSP for it in the firmware. This row already behaves so (decision 2): a still route alone is
+   "no route" on a contract row, and `media.snapshot` is never fetched. Follow-up row `WISKEY-SNAPSHOT-ONLY-RTSP` stays BACKLOG until
+   WisKey publishes such a route; then a published, accepted route is used with no Arx change.
+
+No code or test change follows from either answer.
 
 ## Release notes line
 

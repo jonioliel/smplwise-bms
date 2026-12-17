@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-17T18:23:01.426246+00:00
+Generated: 2026-12-17T18:34:55.847605+00:00
 
 Tasks: 1012 | Requirements: 1128 | Tests: 1145 | Screens: 32
 
@@ -1066,4 +1066,4 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [WISKEY-REFUSAL-HE](tasks/WISKEY-REFUSAL-HE.md) | V1 | REVIEW | A WisKey refusal code is never shown raw: a Hebrew and English catalogue of the known codes, a general sentence for an unknown one, the code in a folded 'Technical details' block (the 2.70 train) | — |
 | [RELEASE-2700-TRAIN](tasks/RELEASE-2700-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2700-TRAIN - 2.70.0 (2.69.0 plus TENANTS-MULTI-UNIT, FLAKES-2700, WISKEY-REFUSAL-HE and AKUVOX-MEDIA-NOMEDIA-2700) | — |
 | [ACCESS-CENTER-UNAVAILABLE-TYPE](tasks/ACCESS-CENTER-UNAVAILABLE-TYPE.md) | V1 | BACKLOG | The entry center's frontend type IntercomCameraAccess lists 'unavailable', which the backend answers since AKUVOX-MEDIA-NOMEDIA-2700 | AKUVOX-MEDIA-NOMEDIA-2700 |
-| [WISKEY-SNAPSHOT-ONLY-RTSP](tasks/WISKEY-SNAPSHOT-ONLY-RTSP.md) | V1 | BACKLOG | Waiting for WisKey: does a still-only door station (R29S) offer RTSP? Until it answers, a contract row with media.snapshot alone has no live video and no guessed route | AKUVOX-MEDIA-NOMEDIA-2700 |
+| [WISKEY-SNAPSHOT-ONLY-RTSP](tasks/WISKEY-SNAPSHOT-ONLY-RTSP.md) | V1 | BACKLOG | Still-only door stations (R29S): live video only once WisKey publishes an RTSP route for them; until then snapshot-only with the home-system camera as the fallback | AKUVOX-MEDIA-NOMEDIA-2700 |
