@@ -1,0 +1,56 @@
+"""Response models of routers/tenants_devices.py (TENANTS-GATE-2690; design docs/security/TENANTS_RESIDENT_GATE.md sections 5, 6, 9).
+The operator's view of a card's paired phones and of its number's pairing state. Nothing here is a secret: no credential, no key, no
+link value, no number (the device is bound to the number's keyed hash, which never leaves the server). Named after its router, as every
+wire module is (TENANTS-LINK-2690 moved it from wire/tenants_gate.py); the building's link is row LINK's (wire/tenants_link.py)."""
+from __future__ import annotations
+
+from typing import Literal
+
+from . import ExactModel
+
+# routes without a JSON body
+NO_JSON: frozenset[str] = frozenset()
+# JSON routes without a model yet (counted by scripts/wire_ratchet.py)
+UNMODELLED: frozenset[str] = frozenset()
+
+DeviceKind = Literal["android", "browser"]
+DeviceState = Literal["active", "pending_approval"]
+
+
+class TenantDevice(ExactModel):
+    """One paired phone or browser of the card's number. `last_seen_at` is rounded to the hour."""
+    id: str
+    kind: DeviceKind
+    label: str
+    state: DeviceState
+    paired_at: str
+    last_seen_at: str
+    app_version: str
+
+
+class TenantPairingState(ExactModel):
+    """The number's pairing state: `paused` after three failed attempts within a day (new pairings only, until `paused_until`);
+    `attempts_today` counts code requests of the last 24 hours (the caps: 1 a minute, 3 an hour, 6 a day)."""
+    paused: bool
+    paused_until: str | None
+    attempts_today: int
+    last_attempt_at: str | None
+
+
+class TenantCardDevices(ExactModel):
+    card_id: str
+    devices: list[TenantDevice]
+    pairing: TenantPairingState
+
+
+class TenantDeviceEnded(ExactModel):
+    ok: bool
+    id: str
+
+
+class TenantJoinCode(ExactModel):
+    """TENANTS-ANSWERS-A-2690 (owner Q58): the system administrator's one-time join code for a number that refused WhatsApp - shown
+    ONCE, in this answer only (stored as a keyed hash); `minutes` it stays valid; `expires_at` UTC. Never sent by WhatsApp."""
+    code: str
+    minutes: int
+    expires_at: str

@@ -142,15 +142,20 @@ def summary(settings: Settings, doc: dict[str, Any] | None) -> dict[str, Any]:
 def source_url(settings: Settings, stream: str) -> str:
     """The RTSP source Arx's go2rtc pulls: `rtsp://[user:pass@]<frigate host>:<restream port>/<stream>`. Server-side only; never
     returned to a browser or logged unredacted (`go2rtc.redact_source`). Refused (409 `frigate_restream_refused`) when the shared
-    camera-source policy refuses it - e.g. the go2rtc host's own port 8554."""
+    camera-source policy refuses it - e.g. the go2rtc host's own port 8554 - or when the recorder address is set but is not a plain
+    address or name (an IPv6 zone id: go2rtc.rtsp_host; reason `source_not_supported`, as the policy answered it before that check -
+    AKUVOX-MEDIA-2700 review N4)."""
     from .. import source_policy
     from ..go2rtc import rtsp_host
 
     if not STREAM_NAME.fullmatch(stream or ""):
         raise ApiError(409, "frigate_restream_refused", "מקור השידור החי אינו תקין.", details={"reason": "stream_name"})
-    host = rtsp_host((settings.nvr_host or "").strip())
-    if not host:
+    raw = (settings.nvr_host or "").strip()
+    if not raw:
         raise ApiError(503, "source_not_configured", "כתובת המקליט לא הוגדרה.")
+    host = rtsp_host(raw)
+    if not host:
+        raise ApiError(409, "frigate_restream_refused", "כתובת המקליט נדחתה.", details={"reason": "source_not_supported"})
     auth = ""
     if auth_mode(settings) == "account":
         if not settings.nvr_user or not settings.nvr_password:

@@ -188,6 +188,8 @@ STEPS: tuple[Step, ...] = (
     Step("zone counts", "services.zone_counts:janitor", ("db",), "zone count janitor failed"),
     # a standalone HA camera shown live: drop the opt-in of a camera that is gone, delete go2rtc streams nobody wants (throttled)
     Step("ha live reconcile", "services.ha_camera_streams:reconcile", ("db", "settings"), "ha live reconcile failed"),
+    # AKUVOX-MEDIA-2700 (review F2): delete `smplwise_wiskey_<station>` streams nothing wants any more (throttled; never a leased or probe stream)
+    Step("station camera reconcile", "services.station_camera_source:reconcile", ("db", "settings"), "station camera reconcile failed"),
     # CAMERA-STREAM-SOURCES-2410: delete `smplwise_cam_` streams no manual source wants (throttled; nothing outside that shape)
     Step("camera sources reconcile", "services.camera_sources:reconcile", ("db", "settings"), "camera sources reconcile failed"),
     # CR-023: electricity retention (hourly inside; energy.db only, its own gate)
@@ -266,6 +268,9 @@ STEPS: tuple[Step, ...] = (
     Step("wiskey installation reconcile", "services.wiskey_auto_install:reconcile_due", ("db", "settings"), "wiskey installation reconcile failed"),
     # CR-038 S5b: the ticket outbox (90 days) and inbound (30 days) retention, hourly inside
     Step("tickets messaging", "services.tickets.messaging:RUNTIME.janitor", ("db",), "tickets messaging janitor failed"),
+    Step("tenants inquiry photos", "services.tenants.inquiries:janitor", ("db", "data_dir"), "tenants inquiry photos janitor failed"),  # TENANTS-INBOX-2690: unused photos
+    # TENANTS-PRIVACY-2690: the residents' data retention pass (hourly inside) and the WhatsApp opt-out subscription following the module
+    Step("tenants retention", "services.tenants.retention:janitor", ("db", "data_dir"), "tenants retention janitor failed"),
     # NVR-less mode: no NVR storage report to keep warm, no NVR recording to stop (these two were never guarded)
     Step("storage warm", "services.storage:warm", ("db", "settings"), None, nvr_only=True),  # non-blocking; keeps the storage report warm between opens
     Step("manual recordings stop", "services.nvr_write:stop_expired_manual", ("db", "settings"), None, nvr_only=True),  # A1: manual recordings past their planned stop

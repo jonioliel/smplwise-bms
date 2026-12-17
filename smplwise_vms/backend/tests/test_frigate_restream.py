@@ -85,6 +85,21 @@ def test_source_url_default_port_and_no_credentials(settings):
     assert frs.source_url(s2, "cam_front") == f"rtsp://{USER}:{PASSWORD}@{HOST}:18554/cam_front"
 
 
+def test_a_recorder_address_the_policy_refuses_is_named_refused_not_unset(settings):
+    """AKUVOX-MEDIA-2700 review N4: an address with an IPv6 zone id (go2rtc.rtsp_host refuses it) answers what it answered before
+    that check - refused by the source policy - not "the recorder address is not set"."""
+    for bad in ("fe80::1%eth0", "[fe80::1%25eth0]"):
+        s = dataclasses.replace(settings_for(settings), nvr_host=bad, go2rtc_url=GO2RTC)
+        with pytest.raises(ApiError) as e:
+            frs.source_url(s, "cam_front")
+        assert (e.value.status, e.value.code, e.value.details) == (409, "frigate_restream_refused", {"reason": "source_not_supported"}), bad
+        assert e.value.user_message == "כתובת המקליט נדחתה."
+    unset = dataclasses.replace(settings_for(settings), nvr_host="  ", go2rtc_url=GO2RTC)
+    with pytest.raises(ApiError) as e:
+        frs.source_url(unset, "cam_front")
+    assert (e.value.status, e.value.code) == (503, "source_not_configured"), "an unset address is still named unset"
+
+
 def test_source_url_refuses_go2rtc_itself_and_bad_names(settings):
     s = dataclasses.replace(settings_for(settings), nvr_host="192.0.2.50", go2rtc_url="http://192.0.2.50:1984")
     with pytest.raises(ApiError) as e:

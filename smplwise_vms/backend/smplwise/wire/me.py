@@ -51,6 +51,8 @@ class MeModules(WireModel):
     incidents: bool
     announce: bool
     shift: bool  # SHIFT-HANDOVER-2640: the shift summary and handover switch
+    tenants: bool  # TENANTS-CORE-2690: Tenant Relations (OFF by default)
+    tenants_kind: Literal["residential", "commercial", "mixed"]  # the installation's site kind: the category's words
 
 
 class MeWall(WireModel):

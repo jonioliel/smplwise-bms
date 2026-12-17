@@ -351,9 +351,12 @@ def test_no_code_path_writes_the_managed_switches_except_the_owners_writer():
     offenders = []
     for path in PACKAGE.rglob("*.py"):
         source = path.read_text(encoding="utf-8")
+        # RELEASE-2690-TRAIN: the closed lists' names count only where they are this module's (the module itself or a file that imports it);
+        # another module's own SWITCH_KEYS (services/tenants/settings_doc.py: the Tenant Relations switches) is unrelated, as for set_switch below
+        ours = path.name == "wiskey_managed_install.py" or "wiskey_managed_install" in source
         for m in call.finditer(source):
             args = m.group(0)
-            if re.search(r"K_ENABLED|K_RISK|K_STARTUP\b|SWITCH_KEYS|DEPENDENT_KEYS|wiskey\.managed\.(enabled|core_risk|startup)\b", args):
+            if re.search(r"K_ENABLED|K_RISK|K_STARTUP\b|wiskey\.managed\.(enabled|core_risk|startup)\b", args) or (ours and re.search(r"SWITCH_KEYS|DEPENDENT_KEYS", args)):
                 offenders.append(f"{path.relative_to(BACKEND).as_posix()}: {args[:80]}")
     assert offenders == []  # set_switch writes only by the closed lists (`k`, `dep`) behind check_switch, never by naming the key
     # the two loop writes, both inside set_switch: the asked key (`k == key`) and a dependent switch going OFF with the managed switch

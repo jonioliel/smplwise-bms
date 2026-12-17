@@ -342,6 +342,18 @@ ROUTERS: tuple[Mount | Load | Step, ...] = (
     Step("calendar_runtime"),  # CALCONNECT-2330: sealed credentials and the built-in adapters, before the feeds router
     Mount("calendar_feeds", "calendar"),
     Mount("calendar_feeds", "calendar", attr="public_router"),  # the token document: no signed-in person (a subscriber cannot sign in)
+    # TENANTS-CORE-2690: קשרי דיירים / פרסום - Tenant Relations (module OFF by default) | settings and switches: answer while the module is off
+    Mount("tenants", "tenants", attr="open_router"),
+    Mount("tenants", "tenants"),  # units, resident cards, the building picture (the uniform 404 while off)
+    Mount("tenants_structure", "tenants"),  # TENANTS-STRUCT-2690: the structure editor - wizard, unit edits, floor copy, file import
+    Mount("tenants_residents", "tenants"),  # TENANTS-RESIDENTS-2690: the residents screen's building picture and card list (404 while off)
+    Mount("tenants_devices", "tenants"),  # TENANTS-GATE-2690: residents' paired phones, the pairing pause, the building's residents' link
+    Mount("tenants_messages", "tenants"),  # TENANTS-MSG-2690: messages to residents (preview, send, receipts, reminder, withdraw)
+    Mount("tenants_link", "tenants"),  # TENANTS-LINK-2690: the building's app link, its replacement, sending it (preview + send)
+    Mount("tenants_inquiries", "tenants"),  # TENANTS-INBOX-2690: residents' inquiries - the inbox, replies, canned replies, "open a service ticket"
+    Mount("tenants_payments", "tenants"),  # TENANTS-PAY-2690: payment demands, the state of every unit, the treasurer's marks, the export
+    Mount("tenants_file", "tenants"),  # TENANTS-FILE-2690: the resident file and the apartment file (six parts, paged; the logged reveal and export)
+    Mount("tenants_privacy", "tenants"),  # TENANTS-PRIVACY-2690: residents' privacy requests (copy, erasure), erasure, the retention view
     Mount("transit", "transit"),  # BUSTIMES-295: הגדרות › תחבורה ציבורית (stops, catalogue, health); the TV digest is a notices display route
     Mount("home_interface", "home"),  # HOME-SIMPLE-2420: the home interface (policy, rooms, favourites, wall panel exit)
     Mount("home_v3", "home"),  # HOME-V3-P1-2430: room wallpapers for everyone, the doors a guest may be given

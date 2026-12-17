@@ -16,6 +16,7 @@ nothing was rated.
 
 A detector is worth a look when at least LOOK_MIN of its alarms in the period were false or a technical fault and they are at least
 LOOK_SHARE percent of its rated ones. Fewer than LOOK_MIN rated alarms in the whole period: there is not enough to say anything.
+TENANTS-ANSWERS-B-2690 Q31: both thresholds are settings of the live incident module (`rule()`); LOOK_MIN / LOOK_SHARE are the defaults.
 
 Times are medians ("the typical time": one alarm that waited a whole night does not hide thirty quick ones), each with the number of
 incidents it was measured on:
@@ -298,7 +299,15 @@ def _bad(c: dict[str, Any]) -> int:
     return c["false_alarm"] + c["technical_fault"]
 
 
-def _detector_rows(items: list[Item], finder: Detectors, floors: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+def rule(conn: sqlite3.Connection) -> tuple[int, int]:
+    """TENANTS-ANSWERS-B-2690 Q31: the "needs a look" thresholds in use - the settings incident.stats.look_min / look_share of the live
+    incident module (defaults LOOK_MIN / LOOK_SHARE, the owner's 3 and half)."""
+    cfg = svc.read_settings(conn)
+    return int(cfg["incident.stats.look_min"]), int(cfg["incident.stats.look_share"])
+
+
+def _detector_rows(items: list[Item], finder: Detectors, floors: dict[str, dict[str, Any]], look_min: int = LOOK_MIN,
+                   look_share: int = LOOK_SHARE) -> list[dict[str, Any]]:
     groups: dict[str, list[Item]] = {}
     for i in items:
         if i.detector:
@@ -307,7 +316,7 @@ def _detector_rows(items: list[Item], finder: Detectors, floors: dict[str, dict[
     for key, group in groups.items():
         d, c = group[-1].detector, count(group)
         assert d is not None
-        look = _bad(c) >= LOOK_MIN and 100 * _bad(c) >= LOOK_SHARE * c["rated"]
+        look = _bad(c) >= look_min and 100 * _bad(c) >= look_share * c["rated"]
         out.append({"key": key, "kind": d.kind, "name": d.name, "removed": finder.gone(d), "place": floor_label(floors, group[-1].row["floor_id"]), "look": look,
                     "reason": ("false_alarm" if c["false_alarm"] >= c["technical_fault"] else "technical_fault") if look else None, "counts": c})
     out.sort(key=lambda r: (not r["look"], -_bad(r["counts"]), -(r["counts"]["false_share"] or 0), -r["counts"]["incidents"], r["name"].casefold(), r["key"]))
@@ -533,9 +542,10 @@ def build(conn: sqlite3.Connection, principal: Principal, p: Period, area: str |
     cover = _coverage(conn, oldest, p)
     measured = cover.measured(start, hi)
     totals = count(items) if measured != "none" or items else None
-    detectors = _detector_rows(items, finder, floors)
+    look_min, look_share = rule(conn)
+    detectors = _detector_rows(items, finder, floors, look_min, look_share)
     look = [d["key"] for d in detectors if d["look"]][:LOOK_MAX]
-    state = "look" if look else "fine" if totals and totals["rated"] >= LOOK_MIN else "not_enough"
+    state = "look" if look else "fine" if totals and totals["rated"] >= look_min else "not_enough"
 
     by_floor: dict[str | None, list[Item]] = {}
     for i in items:
@@ -558,7 +568,7 @@ def build(conn: sqlite3.Connection, principal: Principal, p: Period, area: str |
         "data": {"incidents_from": iso_utc(cover.start) if cover.start else None, "classified_from": classified, "measured": measured,
                  "off": [{"from": iso_utc(b), "to": iso_utc(e)} for b, e in cover.off if e > max(start, cover.start or start) and b < min(hi, cover.now)],
                  "auto_open": bool(svc.read_settings(conn)["incident.auto_open.alarm"]), "retention_days": p.retention_days},
-        "rule": {"min": LOOK_MIN, "share": LOOK_SHARE},
+        "rule": {"min": look_min, "share": look_share},
         "totals": totals, "no_detector": sum(1 for i in items if i.detector is None),
         "advice": {"state": state, "detectors": look},
         "detectors": detectors, "areas": areas, "spans": spans,

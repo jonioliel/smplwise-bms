@@ -1,0 +1,557 @@
+import{cx as ve,bb as we,n as D,E as x,a as B,b as n,A as p,q as j,o as u,z as y,an as We,c as V,be as q,cb as E,J as O,cd as je,cc as ge,bo as Xe,M as Ge,eA as ke,bt as Ve,bs as Ke,bu as Ye,G as Je,aY as Qe,bc as Ze,BU as M}from"./index-A2QZCT6j.js";import"./sw-place-tree-BMVyaDok.js";import"./sw-pager-DzQVDvTw.js";import{c as K}from"./confirm-dialog-BpGjZxj7.js";import{c as et}from"./architect-request-BSBVlFwL.js";import{r as H}from"./residents-styles-BhEeJOoS.js";import{q as tt}from"./qrcode-CWKHzRGU.js";import{f as st,a as it,B as at}from"./bytes-QYSxC3WX.js";import{L as $e,p as ee}from"./long-lists-DbxFaA4I.js";import{b as qe,c as nt,a as Ee}from"./tenants-on_P5sPr.js";import"./sw-logo-art-PLtEZJxU.js";const Ae=["owner","tenant","committee","committee_chair","committee_treasurer","business","other"],rt=new Set(["committee","committee_chair","committee_treasurer"]),ot=["unknown","yes","no"],ue=80,me=1e3,lt=80,dt=2e4,ct={app:"live",wa:"ok",none:"off",empty:null};function R(e){return[...e?.floors??[]].sort((t,s)=>s.level-t.level)}function pt(e,t){return e?.floors.find(s=>s.units.some(i=>i.id===t))?.id??""}function oe(e,t){for(const s of e?.floors??[])for(const i of s.units)if(i.id===t)return i;return null}function fe(e){const t=[];let s=0;for(const c of R(e.structure)){const g=c.id===e.openFloor,f=c.units.reduce((w,_)=>w+(e.reach.get(_.id)?.cards??0),0);if(s+=f,t.push({id:`f:${c.id}`,kind:"floor",name:e.floorName(c),depth:0,count:f,dot:null,open:g}),!!g)for(const w of c.units){const _=e.reach.get(w.id);t.push({id:`u:${w.id}`,kind:"area",name:e.unitName(w,_?.cards??0),depth:1,count:_?.cards??0,dot:ct[_?.reach??"empty"]})}}const i={id:`b:${e.buildingId}`,kind:"all",name:e.buildingName,depth:0,count:s,dot:null},r=e.perPage>0?e.perPage:Math.max(1,t.length),d=Math.max(1,Math.ceil(t.length/r)),l=Math.min(Math.max(1,Math.floor(e.page)||1),d);return{rows:[i,...t.slice((l-1)*r,l*r)],page:l,pages:d}}function ht(e,t){if(e.step<=0)return 0;const s=i=>Math.floor((i-e.chrome+e.gap)/e.step);return s(e.room)>=t+1?0:Math.max(1,s(e.room-e.pager)-1)}function ut(e){const t=fe({...e,perPage:0,page:1}).rows.slice(1),s=t.findIndex(d=>d.id===`u:${e.selectedUnit}`),i=s>=0?s:t.findIndex(d=>d.id===`f:${e.openFloor}`),r=e.perPage>0?e.perPage:Math.max(1,t.length);return i<0?1:Math.floor(i/r)+1}function W(e){return new Map((e??[]).map(t=>[t.id,t]))}function mt(e){if(!e)return{units:0,cards:0,appPct:0,waPct:0,none:0,former:0};const t=s=>e.cards>0?Math.round(s/e.cards*100):0;return{units:e.units,cards:e.cards,appPct:t(e.app),waPct:t(e.wa),none:e.none,former:e.former}}const le={q:"",role:"",channel:"",consent:"",status:"current",floorId:"",unitId:""};function J(e){return!!(e.q.trim()||e.role||e.channel||e.consent||e.status!=="current"||e.floorId||e.unitId)}function ft(e){return[e.role,e.channel,e.consent,e.status!=="current"?e.status:"",e.floorId,e.unitId].filter(Boolean).length}function vt(e,t,s){const i=Math.min(100,Math.max(1,Math.floor(s)||1)),r={offset:(Math.max(1,Math.floor(t)||1)-1)*i,limit:i},d=e.q.trim().slice(0,lt);return d&&(r.q=d),e.role&&(r.role=e.role),e.channel&&(r.channel=e.channel),e.consent&&(r.consent=e.consent),e.status!=="current"&&(r.status=e.status),e.floorId&&(r.floor_id=e.floorId),e.unitId&&(r.unit_id=e.unitId),r}function te(e,t){return Math.max(1,Math.ceil(Math.max(0,e)/Math.max(1,t)))}function wt(e=new Date){const t=e.getFullYear(),s=String(e.getMonth()+1).padStart(2,"0"),i=String(e.getDate()).padStart(2,"0");return`${t}-${s}-${i}`}function gt(e,t){return e.removed||e.lives_until&&e.lives_until<t?"former":e.lives_from&&e.lives_from>t?"incoming":e.lives_until?"leaving":"current"}function Ne(e,t){return t?e.phone_masked?{kind:"masked",text:e.phone_masked}:{kind:"none"}:{kind:"hidden"}}function $t(e){return e.state==="paired"||e.devices>0?{kind:"paired",devices:Math.max(1,e.devices)}:e.state==="link_sent"?{kind:"link_sent",at:e.link_sent_at}:{kind:"none"}}function bt(e){return e.filter(t=>t.state==="active"||t.state==="pending_approval").sort((t,s)=>t.paired_at<s.paired_at?1:t.paired_at>s.paired_at?-1:0)}function Pe(e){return{name:e?.name??"",role:e?.role??"tenant",phone:"",clearPhone:!1,lang:e?.lang??"he",wa_consent:e?.wa_consent??"unknown",lives_from:e?.lives_from??"",lives_until:e?.lives_until??"",note:e?.note??""}}const yt=/[\s\-.()‎‏]/g;function xt(e){const t=e.replace(yt,"");return/^(\+|00)?\d{8,15}$/.test(t)}function _t(e){const t={},s=e.name.trim();return s?s.length>ue&&(t.name="too_long"):t.name="required",!e.clearPhone&&e.phone.trim()&&!xt(e.phone)&&(t.phone="format"),e.lives_from&&e.lives_until&&e.lives_until<e.lives_from&&(t.lives_until="before_from"),e.note.length>me&&(t.note="too_long"),t}function kt(e,t,s){const i={unit_id:e,name:t.name.trim(),role:t.role,lang:t.lang,wa_consent:t.wa_consent};return t.phone.trim()&&(i.phone=t.phone.trim()),t.lives_from&&(i.lives_from=t.lives_from),t.lives_until&&(i.lives_until=t.lives_until),t.note.trim()&&(i.note=t.note),i}function be(e){return e.clearPhone?"":e.phone.trim()?e.phone.trim():null}function Et(e,t){const s={};t.name.trim()!==e.name&&(s.name=t.name.trim()),t.role!==e.role&&(s.role=t.role),t.lang!==e.lang&&(s.lang=t.lang);const i=be(t);return i!==null&&(s.phone=i),(t.wa_consent!==e.wa_consent||i!==null&&t.wa_consent!=="unknown")&&(s.wa_consent=t.wa_consent),(t.lives_from||null)!==e.lives_from&&(s.lives_from=t.lives_from||null),(t.lives_until||null)!==e.lives_until&&(s.lives_until=t.lives_until||null),typeof e.note=="string"&&t.note!==e.note&&(s.note=t.note),Object.keys(s).length?{revision:e.revision,...s}:null}function Pt(e,t,s){const i=Math.max(0,e);return{used:i,limit:t,full:s&&i+1>t}}function zt(e,t,s){return e?!!s.phone.trim():!t&&!!be(s)}function Tt(e,t){return!e&&be(t)!==null}const It=new Set(["name","phone","role","lives_from","lives_until","note","lang","wa_consent","unit_id"]);function Le(e,t,s){const i=s??{};if(t==="tenants_phone_taken")return{key:"phone_taken",field:"phone"};if(t==="tenants_phone_limit")return{key:"phone_limit",field:"phone",limit:typeof i.limit=="number"?i.limit:void 0};if(t==="tenants_card_moved")return{key:"card_moved"};if(t==="tenants_unit_moved")return{key:"unit_moved"};if(e===404)return{key:"gone"};if(e===403)return{key:"forbidden"};if(e===422){const r=Array.isArray(i.fields)?i.fields.filter(c=>typeof c=="string"):[],d=Array.isArray(i.problems)?i.problems.map(c=>c&&typeof c=="object"?String(c.field??""):""):[],l=[...r,...d].find(c=>It.has(c));return l?{key:"invalid",field:l}:{key:"invalid"}}return{key:"other"}}function ze(e){const t=/^(\d{4})-(\d{2})-(\d{2})$/.exec(e??"");return t?`${Number(t[3])}.${Number(t[2])}.${t[1]}`:""}function de(e){const t=e?Date.parse(e):NaN;if(!Number.isFinite(t))return"";const s=new Date(t);return`${s.getDate()}.${s.getMonth()+1}.${s.getFullYear()}`}const a=ve("msg/tenants-residents",we("en","i18n/msg/tenants-residents","en"));var Ct=Object.defineProperty,St=Object.getOwnPropertyDescriptor,U=(e,t,s,i)=>{for(var r=i>1?void 0:i?St(t,s):t,d=e.length-1,l;d>=0;d--)(l=e[d])&&(r=(i?l(t,s,r):l(r))||r);return i&&r&&Ct(t,s,r),r};let F=class extends B{constructor(){super(...arguments),this.structure=null,this.reach=new Map,this.name="",this.selected="",this.floor=""}fire(e,t){this.dispatchEvent(new CustomEvent(e,{detail:{id:t},bubbles:!0,composed:!0}))}reachText(e){return a(e==="app"?"טלפון מצומד":e==="wa"?"וואטסאפ בלבד":e==="none"?"ללא ערוץ קשר":"אין דיירים")}render(){const e=R(this.structure),t=e.reduce((s,i)=>s+i.units.length,0);return e.length?n`<div class="b" role="group" aria-label=${a("תמונת הבניין לפי ערוץ קשר")}>
+      <div class="cap" title=${this.name}><b>${this.name}</b><small>${a("{f} קומות · {u} יחידות",{f:e.length,u:t})}</small></div>
+      <div class="roof" aria-hidden="true"></div>
+      <div class="fls">
+        ${e.map(s=>n`<div class="fl" data-floor=${s.id}>
+          <button type="button" class="fno" aria-pressed=${s.id===this.floor?"true":"false"} aria-label=${a("קומה {name}",{name:s.name})} title=${s.name}
+            @click=${()=>this.fire("floor-pick",s.id)}>${s.level}</button>
+          ${s.units.length?s.units.map(i=>{const r=this.reach.get(i.id)?.reach??"empty";return n`<button type="button" class="u" data-unit=${i.id} data-s=${r} data-kind=${i.kind} aria-current=${i.id===this.selected?"true":"false"}
+                  aria-label=${a("יחידה {label}, {floor}, {reach}",{label:i.label,floor:s.name,reach:this.reachText(r)})} title=${`${i.label} · ${this.reachText(r)}`}
+                  @click=${()=>this.fire("unit-pick",i.id)}><span>${i.label}</span></button>`}):n`<span class="u" data-s="empty" aria-hidden="true"></span>`}
+        </div>`)}
+      </div>
+      <div class="ground" aria-hidden="true">${a("כניסה")}</div>
+    </div>${p}`:n`<p class="none">${a("לבניין הזה עוד אין קומות בעץ המבנה של האתר.")}</p>`}};F.styles=D`
+    :host { display: flex; flex-direction: column; min-block-size: 0; min-inline-size: 0; flex: 1; }
+    .b { display: flex; flex-direction: column; gap: var(--sw-s-1); flex: 1; min-block-size: 0; }
+    .cap { display: flex; align-items: baseline; gap: var(--sw-s-1h); font-size: var(--sw-fs-sm); color: var(--sw-text-2); flex: none; min-inline-size: 0; }
+    .cap b { color: var(--sw-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+    .cap small { white-space: nowrap; }
+    .roof { block-size: var(--sw-s-1h); margin-inline-start: calc(var(--sw-s-8) + var(--sw-s-1)); border-radius: var(--sw-r-xs) var(--sw-r-xs) 0 0; background: var(--sw-border-strong); flex: none; }
+    .fls { display: flex; flex-direction: column; gap: var(--sw-s-1); flex: 1; min-block-size: 0; justify-content: flex-end; }
+    .fl { display: flex; align-items: stretch; gap: var(--sw-s-1); flex: 1 1 0; min-block-size: 0; max-block-size: var(--sw-s-10); }
+    button { font: inherit; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; min-block-size: 0; }
+    .fno { flex: none; inline-size: var(--sw-s-8); border-radius: var(--sw-r-sm); background: transparent; color: var(--sw-text-2); font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); font-variant-numeric: tabular-nums; overflow: hidden; }
+    .fno[aria-pressed='true'] { color: var(--sw-accent-text); background: var(--sw-accent-soft); }
+    .u {
+      position: relative; flex: 1 1 0; min-inline-size: 0; border-radius: var(--sw-r-sm); background: var(--sw-surface-3); color: var(--sw-text-2);
+      font-size: var(--sw-fs-xs); font-weight: var(--sw-fw-semibold); font-variant-numeric: tabular-nums; display: grid; place-items: center; overflow: hidden;
+      white-space: nowrap; text-overflow: clip;
+      transition: background-color var(--sw-t-fast) var(--sw-ease), transform var(--sw-t-press) var(--sw-ease-out);
+    }
+    .u span { overflow: hidden; max-inline-size: 100%; }
+    .u:active, .fno:active { transform: scale(0.94); }
+    .u:focus-visible, .fno:focus-visible { outline: var(--sw-focus-w) solid var(--sw-focus); outline-offset: var(--sw-focus-offset); }
+    .u[data-s='app'] { background: color-mix(in srgb, var(--sw-accent) 24%, var(--sw-surface)); color: var(--sw-accent-text); }
+    .u[data-s='wa'] { background: color-mix(in srgb, var(--sw-success) 28%, var(--sw-surface)); color: var(--sw-success-text); }
+    .u[data-s='none'] { background: transparent; outline: var(--sw-focus-w) dashed var(--sw-text-3); outline-offset: calc(var(--sw-focus-w) * -1); color: var(--sw-text-3); }
+    .u[data-s='empty'] { background: var(--sw-surface-3); color: var(--sw-text-3); }
+    .u[data-kind='vacant'] { opacity: 0.55; }
+    .u[aria-current='true'] { box-shadow: 0 0 0 var(--sw-focus-w) var(--sw-surface), 0 0 0 calc(var(--sw-focus-w) * 2) var(--sw-heading); z-index: 1; }
+    .ground { flex: none; display: grid; place-items: center; block-size: var(--sw-s-4); margin-inline-start: calc(var(--sw-s-8) + var(--sw-s-1)); border-radius: 0 0 var(--sw-r-xs) var(--sw-r-xs); background: var(--sw-surface-3); color: var(--sw-text-3); font-size: var(--sw-fs-xs); }
+    .none { margin: auto; color: var(--sw-text-2); font-size: var(--sw-fs-sm); text-align: center; }
+    @media (hover: hover) and (pointer: fine) {
+      .u:hover { box-shadow: 0 0 0 var(--sw-focus-w) var(--sw-border-strong); }
+      .fno:hover { background: var(--sw-hover-wash); }
+    }
+  `;U([x({attribute:!1})],F.prototype,"structure",2);U([x({attribute:!1})],F.prototype,"reach",2);U([x()],F.prototype,"name",2);U([x()],F.prototype,"selected",2);U([x()],F.prototype,"floor",2);F=U([j("tenants-residents-picture")],F);function Ot(e){const t={building_id:e.buildingId,again:e.again};return e.scope==="floor"&&e.floorId&&(t.floor_ids=[e.floorId]),e.scope==="unit"&&e.unitId&&(t.unit_ids=[e.unitId]),t}function Mt(e){return{card_id:e,again:!0}}const Te=["no_phone","no_consent","marketing_consent","sent_recently","sent_enough"];function Ie(e){const t=[...e.cannot].sort((i,r)=>Te.indexOf(i.reason)-Te.indexOf(r.reason)),s=t.reduce((i,r)=>i+r.n,0);return{gets:e.gets.length,again:e.again.length,cannot:s,paired:e.paired,recipients:e.recipients,canSend:e.recipients>0&&e.blockers.length===0,confirm:e.recipients>1,reasons:t}}function Rt(e,t,s){const i=Math.max(1,Math.ceil(e.length/Math.max(1,s))),r=Math.min(Math.max(1,t),i);return{items:e.slice((r-1)*s,r*s),page:r,pages:i}}function Ft(e,t="he"){return st(e,{units:t==="he"?it:at,minKb:1})}function jt(e){return(e.match(/.{1,8}/g)??[]).join(" ")}function De(e){const t=tt(0,"M");t.addData(e),t.make();const s=t.getModuleCount(),i=4;let r="";for(let d=0;d<s;d++)for(let l=0;l<s;l++)t.isDark(d,l)&&(r+=`M${l+i} ${d+i}h1v1h-1z`);return{d:r,size:s+i*2}}function qt(e){if(!e)return"";try{const t=new URL(e);return t.protocol==="https:"?t.host:""}catch{return""}}const h=ve("msg/tenants-link",we("en","i18n/msg/tenants-link","en"));var At=Object.defineProperty,Nt=Object.getOwnPropertyDescriptor,k=(e,t,s,i)=>{for(var r=i>1?void 0:i?Nt(t,s):t,d=e.length-1,l;d>=0;d--)(l=e[d])&&(r=(i?l(t,s,r):l(r))||r);return i&&r&&At(t,s,r),r};const Lt=e=>q(E`tenants/buildings/${e}/link`),Dt=e=>O(E`tenants/buildings/${e}/link/replace`),Bt=e=>O("tenants/link/send/preview",e),Ht=e=>O("tenants/link/send",e),Ut=()=>({no_phone:h("אין מספר טלפון בכרטיס"),no_consent:h("אין הסכמה לקבל הודעות בוואטסאפ"),marketing_consent:h("באתר מסחרי או מעורב צריך הסכמה להודעות שיווק, ואין כזו"),sent_recently:h("הקישור כבר נשלח אליו היום כמספר ההזמנות שנקבע בהגדרות"),sent_enough:h("הקישור נשלח אליו כבר שלוש פעמים. אפשר לשלוח שוב רק מהכרטיס שלו")}),se=()=>({gate_off:h("הכניסה של הדיירים כבויה בהגדרות. הקישור לא יפתח דבר עד שתופעל."),no_address:h("לאתר אין עדיין כתובת ציבורית (https). אפשר להגדיר אותה בהגדרות הדפים הציבוריים."),no_channel:h("אין מספר וואטסאפ שמשרת את הודעות הדיירים."),no_page:h("דף ההורדה של הדיירים עוד לא מותקן בגרסה הזו, ולכן הקישור עוד לא נשלח.")}),Wt=()=>({no_folder:h("תיקיית ההורדות לא נמצאה."),absent:h("עוד לא הועלתה חבילת אפליקציה לדיירים."),too_large:h("קובץ החבילה גדול מהמותר."),sidecar_invalid:h("קובץ הפרטים שליד החבילה חסר או פגום."),wrong_app_id:h("החבילה אינה אפליקציית הדיירים."),hash_mismatch:h("החבילה אינה תואמת את קובץ הפרטים שלה."),manifest_mismatch:h("פרטי הגרסה בחבילה אינם תואמים את קובץ הפרטים."),unsigned:h("החבילה אינה חתומה."),debug_signed:h("החבילה חתומה במפתח פיתוח, לא במפתח השחרור."),cert_mismatch:h("החבילה חתומה במפתח אחר ממפתח השחרור."),not_release:h("החבילה אינה גרסת שחרור."),no_pin:h("מפתח השחרור של אפליקציית הדיירים עוד לא נרשם בגרסה הזו, ולכן לא מוצעת חבילה."),signer_mismatch:h("חתימות החבילה אינן של מפתח אחד: יותר מחותם אחד, החלפת מפתח, או שחסרה חתימה מסוג v2."),min_sdk:h("החבילה מתאימה גם לגרסאות אנדרואיד ישנות מ־7, ולכן אינה מוצעת."),unreadable:h("אי אפשר לקרוא את קובץ החבילה.")}),Xt=`
+@media print {
+  html.tl-printing body > *:not(.tl-print-sheet) { display: none !important; }
+  html.tl-printing .tl-print-sheet { display: flex !important; }
+}
+.tl-print-sheet { display: none; flex-direction: column; align-items: center; gap: 8mm; padding: 18mm 14mm; font-family: system-ui, Arial, sans-serif; color: black; text-align: center; }
+.tl-print-sheet h1 { font-size: 26pt; margin: 0; }
+.tl-print-sheet .tl-sub { font-size: 15pt; margin: 0; }
+.tl-print-sheet svg { inline-size: 80mm; block-size: 80mm; }
+.tl-print-sheet ol { text-align: start; font-size: 13pt; line-height: 1.5; margin: 0; padding-inline-start: 7mm; max-inline-size: 150mm; }
+.tl-print-sheet .tl-note { font-size: 11pt; max-inline-size: 150mm; margin: 0; }
+.tl-print-sheet .tl-site { font-size: 14pt; margin: 0; direction: ltr; unicode-bidi: isolate; font-family: ui-monospace, Menlo, Consolas, monospace; }
+`;let X=null;function Gt(e,t,s=document){try{X||(X=new CSSStyleSheet,X.replaceSync(Xt)),s.adoptedStyleSheets.includes(X)||(s.adoptedStyleSheets=[...s.adoptedStyleSheets,X])}catch{}s.querySelectorAll(".tl-print-sheet").forEach(re=>re.remove());const i="http://www.w3.org/2000/svg",r=De(t),d=s.createElement("section");d.className="tl-print-sheet",d.setAttribute("data-invite-sheet",""),d.setAttribute("dir",s.documentElement.getAttribute("dir")||"rtl");const l=s.createElement("h1");l.textContent=e;const c=s.createElement("p");c.className="tl-sub",c.textContent=h("אפליקציית הדיירים של הבניין");const g=s.createElementNS(i,"svg");g.setAttribute("viewBox",`0 0 ${r.size} ${r.size}`),g.setAttribute("shape-rendering","crispEdges"),g.setAttribute("role","img"),g.setAttribute("aria-label",h("קוד QR של הקישור"));const f=s.createElementNS(i,"rect");f.setAttribute("width",String(r.size)),f.setAttribute("height",String(r.size)),f.setAttribute("fill","white");const w=s.createElementNS(i,"path");w.setAttribute("d",r.d),w.setAttribute("fill","black"),g.append(f,w);const _=s.createElement("p");_.className="tl-site",_.setAttribute("data-invite-sheet-site",""),_.textContent=qt(t);const z=s.createElement("ol");for(const re of[h("סורקים את הקוד במצלמת הטלפון. הקוד מוביל לאתר שכתובתו מודפסת מתחתיו."),h("באנדרואיד מורידים ומתקינים את האפליקציה לפי ההוראות בדף. באייפון הדף נפתח בדפדפן."),h("בכניסה מקלידים את מספר הטלפון שרשום אצל ההנהלה ומקבלים קוד חד־פעמי בוואטסאפ.")]){const _e=s.createElement("li");_e.textContent=re,z.append(_e)}const ne=s.createElement("p");ne.className="tl-note",ne.textContent=h("אף אחד מההנהלה לא יבקש מכם את הקוד. אם הקוד הזה הוחלף, הקוד הישן כבר לא פותח דבר."),d.append(l,c,g,_,z,ne),s.body.append(d);const ye=s.documentElement,xe=()=>{ye.classList.remove("tl-printing"),d.remove(),window.removeEventListener("afterprint",xe)};window.addEventListener("afterprint",xe),ye.classList.add("tl-printing"),requestAnimationFrame(()=>window.print())}const Be=D`
+  :host { display: contents; }
+  .ivx { display: flex; flex-direction: column; gap: var(--sw-s-3); min-inline-size: 0; }
+  .row { display: flex; align-items: center; gap: var(--sw-s-2); flex-wrap: wrap; min-inline-size: 0; }
+  .link { display: grid; grid-template-columns: auto 1fr; gap: var(--sw-s-3); align-items: center; }
+  .qr { inline-size: 8.25rem; block-size: 8.25rem; border-radius: var(--sw-r-md); background: white; padding: var(--sw-s-1); box-sizing: border-box; }
+  .url { font-family: var(--sw-font-mono, ui-monospace, monospace); font-size: var(--sw-fs-xs); direction: ltr; unicode-bidi: isolate; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sw-text-2); min-inline-size: 0; }
+  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sw-s-2); }
+  .fact { background: var(--sw-surface-2); border-radius: var(--sw-r-md); padding: var(--sw-s-2); text-align: center; }
+  .fact b { display: block; font-size: var(--sw-fs-lg); }
+  .fact small { color: var(--sw-text-2); }
+  .rel { font-size: var(--sw-fs-sm); }
+  .rel .sha { font-family: var(--sw-font-mono, ui-monospace, monospace); font-size: var(--sw-fs-xs); direction: ltr; unicode-bidi: isolate; color: var(--sw-text-2); user-select: all; }
+  .warn { color: var(--sw-warning-text); }
+  .err { color: var(--sw-danger-text); }
+  .groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sw-s-2); }
+  .grp { border: thin solid var(--sw-border); border-radius: var(--sw-r-md); padding: var(--sw-s-2); display: flex; flex-direction: column; gap: var(--sw-s-1); min-inline-size: 0; }
+  .grp h4 { margin: 0; font-size: var(--sw-fs-sm); display: flex; justify-content: space-between; gap: var(--sw-s-2); }
+  .grp ul { margin: 0; padding: 0; list-style: none; font-size: var(--sw-fs-xs); }
+  .grp li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .grp .why { color: var(--sw-text-2); font-size: var(--sw-fs-xs); }
+  .pg { display: flex; align-items: center; gap: var(--sw-s-1); font-size: var(--sw-fs-xs); }
+  .sp { flex: 1; }
+  @media (max-width: 56.1875em) {
+    [data-invite-open] .lb { display: none; }
+  }
+  @media (max-width: 45em) {
+    .groups, .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .link { grid-template-columns: 1fr; justify-items: center; }
+  }
+`,Vt=5,Kt=3,Yt=()=>typeof matchMedia=="function"&&matchMedia("(max-width: 45em)").matches?Kt:Vt;class A extends B{constructor(){super(...arguments),this.preview=null,this.previewError="",this.busy=!1,this.done="",this.pages={}}async loadPreview(){this.previewError="",this.done="",this.busy=!0;try{this.preview=await Bt(this.audience()),this.pages={}}catch(t){this.preview=null,this.previewError=y(t)}finally{this.busy=!1}}async send(){const t=this.preview;if(!t)return;const s=Ie(t);if(s.canSend&&!(s.confirm&&!await K({heading:h("שליחת הקישור לאפליקציה"),body:h("הקישור יישלח בוואטסאפ אל {n} אנשים. ההודעות יוצאות לאט, לפי חלק הדיירים במספר המשותף (כ־{m} דקות).",{n:s.recipients,m:t.whatsapp.minutes??"—"}),confirmLabel:h("שליחה")}))){this.busy=!0,this.previewError="";try{const i=await Ht({...this.audience(),plan:t.plan});this.done=h("הקישור יצא אל {n} אנשים. הכרטיסים יתעדכנו כשההודעות יישלחו.",{n:i.queued}),this.preview=null,this.dispatchEvent(new CustomEvent("card-changed",{bubbles:!0,composed:!0}))}catch(i){i instanceof V&&i.code==="plan_changed"?(this.previewError=h("רשימת הנמענים השתנתה מאז הבדיקה. הנה הרשימה המעודכנת - בדקו ושלחו שוב."),await this.loadPreview(),this.previewError=h("רשימת הנמענים השתנתה מאז הבדיקה. הנה הרשימה המעודכנת - בדקו ושלחו שוב.")):this.previewError=y(i)}finally{this.busy=!1}}}names(t,s){const i=Rt(s,this.pages[t]??1,Yt());return n`<ul>${i.items.map(r=>n`<li title=${`${r.name} · ${r.unit}`}>${r.name} · ${r.unit}</li>`)}</ul>
+      ${i.pages>1?n`<div class="pg"><sw-pager .page=${i.page} .pages=${i.pages}
+          @page-change=${r=>this.pages={...this.pages,[t]:r.detail.page}}></sw-pager></div>`:p}`}previewView(){const t=this.preview;if(!t)return p;const s=Ie(t);return n`
+      <div class="groups" data-invite-preview>
+        <div class="grp" data-group="gets"><h4>${h("יקבלו את הקישור")}<span class="num">${s.gets}</span></h4>${this.names("gets",t.gets)}</div>
+        <div class="grp" data-group="again"><h4>${h("קיבלו ולא התקינו")}<span class="num">${s.again}</span></h4>
+          <span class="why" data-again-sends=${t.again_sends?"yes":"no"}>${t.again_sends?h("יקבלו אותו שוב"):h("לא יקבלו אותו שוב: השליחה החוזרת כבויה בהגדרות")}</span>${this.names("again",t.again)}</div>
+        <div class="grp" data-group="cannot"><h4>${h("לא יכולים לקבל")}<span class="num">${s.cannot}</span></h4>
+          ${s.reasons.map(i=>n`<span class="why" data-reason=${i.reason}>${Ut()[i.reason]??i.reason} (${i.n})</span>`)}
+          ${this.names("cannot",s.reasons.flatMap(i=>i.people))}</div>
+      </div>
+      ${s.paired?n`<p class="rel" data-paired>${h("{n} כבר מחוברים לאפליקציה ולא יקבלו את הקישור.",{n:s.paired})}</p>`:p}
+      ${t.blockers.map(i=>n`<p class="warn" role="alert" data-blocker=${i}>${se()[i]??i}</p>`)}
+      <div class="row"><span class="sp"></span>
+        <button type="button" class="pill primary" data-invite-send ?disabled=${!s.canSend||this.busy} @click=${()=>void this.send()}>
+          <sw-icon name="share" size="16"></sw-icon>${s.recipients?h("שליחה אל {n}",{n:s.recipients}):h("אין למי לשלוח")}</button></div>`}}k([u()],A.prototype,"preview",2);k([u()],A.prototype,"previewError",2);k([u()],A.prototype,"busy",2);k([u()],A.prototype,"done",2);k([u()],A.prototype,"pages",2);let I=class extends A{constructor(){super(...arguments),this.buildingId="",this.structure=null,this.unitId="",this.open=!1,this.view=null,this.error="",this.copied=!1,this.scope="building",this.floorId="",this.pickedUnit="",this.tab="link"}audience(){return Ot({scope:this.scope,buildingId:this.buildingId,floorId:this.floorId,unitId:this.pickedUnit,again:!0})}async show(){this.open=!0,this.view=null,this.error="",this.preview=null,this.done="";const e=R(this.structure);this.pickedUnit=this.unitId||"",this.floorId=e.find(t=>t.units.some(s=>s.id===this.unitId))?.id??e[0]?.id??"",this.scope="building",this.tab="link";try{this.view=await Lt(this.buildingId)}catch(t){this.error=y(t)}}async copy(){this.view?.url&&(this.copied=await et(this.view.url),this.copied&&setTimeout(()=>this.copied=!1,2500))}async replace(){if(await K({heading:h("החלפת הקישור של הבניין"),body:h("הקישור הנוכחי יפסיק לעבוד מיד: גם הודעות שכבר נשלחו וגם דפים מודפסים עם הקוד הישן. הודעות שעוד ממתינות לשליחה מבוטלות. טלפונים שכבר מחוברים ימשיכו לעבוד. אחרי ההחלפה צריך לשלוח ולהדפיס מחדש."),confirmLabel:h("החלפה"),danger:!0})){this.busy=!0;try{this.view=await Dt(this.buildingId),this.done=h("הקישור הוחלף. הקישור הישן כבר לא פותח דבר.")}catch(t){this.error=y(t)}finally{this.busy=!1}}}qr(e){const t=De(e);return n`<svg class="qr" viewBox="0 0 ${t.size} ${t.size}" shape-rendering="crispEdges" role="img" aria-label=${h("קוד QR של הקישור")} data-invite-qr>${We`<path d=${t.d} fill="black"></path>`}</svg>`}body(){if(this.error&&!this.view)return n`<p class="err" role="alert" data-invite-error>${this.error}</p>`;const e=this.view;if(!e)return n`<p class="muted">${h("טוען…")}</p>`;const t=e.release,s=R(this.structure),i=s.find(d=>d.id===this.floorId)?.units??[],r=n`<sw-segmented size="sm" block label=${h("הקישור לאפליקציית הדיירים")} data-invite-tabs .value=${this.tab}
+      .options=${[{value:"link",label:h("הקישור")},{value:"send",label:h("שליחה לדיירים")}]}
+      @change=${d=>this.tab=d.detail.value}></sw-segmented>`;return n`<div class="ivx" data-invite-dialog data-tab=${this.tab}>
+      ${r}
+      ${this.tab==="link"?n`
+      ${e.url?n`<div class="link">${this.qr(e.url)}<div class="ivx">
+            <span class="url" data-invite-url title=${e.url}>${e.url}</span>
+            <div class="row">
+              <button type="button" class="pill" data-invite-copy @click=${()=>void this.copy()}><sw-icon name="copy" size="15"></sw-icon>${this.copied?h("הועתק"):h("העתקה")}</button>
+              <button type="button" class="pill" data-invite-print @click=${()=>Gt(e.building.name,e.url)}><sw-icon name="qr" size="15"></sw-icon>${h("דף להדפסה")}</button>
+              ${e.can_replace?n`<button type="button" class="pill danger" data-invite-replace ?disabled=${this.busy} @click=${()=>void this.replace()}><sw-icon name="refresh" size="15"></sw-icon>${h("החלפת הקישור")}</button>`:p}
+            </div>
+            <span class="muted">${h("קישור אחד לבניין. הוא מציג רק את שם הבניין; כדי להיכנס צריך גם את מספר הטלפון הרשום וקוד חד־פעמי.")}</span></div></div>`:n`<p class="warn" role="alert" data-invite-no-address>${se().no_address}</p>`}
+      ${e.gate_on?p:n`<p class="warn" role="alert" data-invite-gate-off>${se().gate_off}</p>`}
+      ${e.page_ready?p:n`<p class="warn" role="alert" data-invite-no-page>${se().no_page}</p>`}
+      <div class="facts" data-invite-counts>
+        <div class="fact"><b>${e.counts.cards}</b><small>${h("כרטיסים")}</small></div>
+        <div class="fact"><b>${e.counts.paired}</b><small>${h("מחוברים")}</small></div>
+        <div class="fact"><b>${e.counts.sent_not_paired}</b><small>${h("קישור נשלח")}</small></div>
+        <div class="fact"><b>${e.counts.not_sent}</b><small>${h("קישור לא נשלח")}</small></div>
+      </div>
+      <div class="rel" data-invite-release=${t.available?"available":t.problem??"none"}>
+        ${t.available?n`${h("האפליקציה זמינה להורדה: גרסה {v} · {s}",{v:t.version_name??"",s:Ft(t.size??0)})}<br>
+              <span class="sha" title="SHA-256">${jt(t.sha256??"")}</span>`:n`<span class="warn">${h("אנדרואיד: האפליקציה לא מוצעת כרגע להורדה.")} ${Wt()[t.problem??""]??""}</span>
+              <span class="muted">${h("באייפון ובמחשב הקישור עובד בדפדפן גם בלי החבילה.")}</span>`}
+      </div>
+      `:n`
+      <div class="row">
+        <sw-segmented size="sm" label=${h("למי לשלוח")} data-invite-scope .value=${this.scope}
+          .options=${[{value:"building",label:h("כל הבניין")},{value:"floor",label:h("קומה")},{value:"unit",label:h("דירה")}]}
+          @change=${d=>{this.scope=d.detail.value,this.preview=null}}></sw-segmented>
+        ${this.scope!=="building"?n`<sw-dropdown dd-size="sm" label=${h("קומה")} data-invite-floor .value=${this.floorId}
+            .items=${s.map(d=>({id:d.id,label:d.name}))}
+            @change=${d=>{this.floorId=d.detail.id,this.pickedUnit="",this.preview=null}}></sw-dropdown>`:p}
+        ${this.scope==="unit"?n`<sw-dropdown dd-size="sm" label=${h("דירה")} placeholder=${h("בחרו דירה")} data-invite-unit .value=${this.pickedUnit}
+            .items=${i.map(d=>({id:d.id,label:d.label}))}
+            @change=${d=>{this.pickedUnit=d.detail.id,this.preview=null}}></sw-dropdown>`:p}
+        <span class="sp"></span>
+        <button type="button" class="pill" data-invite-check ?disabled=${this.busy||this.scope==="unit"&&!this.pickedUnit} @click=${()=>void this.loadPreview()}>
+          <sw-icon name="users" size="15"></sw-icon>${h("מי יקבל?")}</button>
+      </div>
+      ${this.previewView()}
+      `}
+      ${this.previewError?n`<p class="err" role="alert" data-invite-error>${this.previewError}</p>`:p}
+      ${this.error&&this.view?n`<p class="err" role="alert">${this.error}</p>`:p}
+      ${this.done?n`<p class="rel" role="status" data-invite-done>${this.done}</p>`:p}
+    </div>`}render(){return n`<button type="button" class="pill" data-invite-open aria-label=${h("קישור לאפליקציה")} title=${h("קישור לאפליקציה")} ?disabled=${!this.buildingId} @click=${()=>void this.show()}>
+        <sw-icon name="link" size="16"></sw-icon><span class="lb">${h("קישור לאפליקציה")}</span></button>
+      <sw-dialog .open=${this.open} wide heading=${h("הקישור לאפליקציית הדיירים")} subheading=${this.view?.building.name??""}
+        @close=${()=>this.open=!1}>${this.open?this.body():p}</sw-dialog>`}};I.styles=[H,Be];k([x()],I.prototype,"buildingId",2);k([x({attribute:!1})],I.prototype,"structure",2);k([x()],I.prototype,"unitId",2);k([u()],I.prototype,"open",2);k([u()],I.prototype,"view",2);k([u()],I.prototype,"error",2);k([u()],I.prototype,"copied",2);k([u()],I.prototype,"scope",2);k([u()],I.prototype,"floorId",2);k([u()],I.prototype,"pickedUnit",2);k([u()],I.prototype,"tab",2);I=k([j("tenants-invite-key")],I);let Y=class extends A{constructor(){super(...arguments),this.card=null,this.open=!1}audience(){return Mt(this.card?.id??"")}show(){this.open=!0,this.preview=null,this.done="",this.loadPreview()}render(){const e=this.card;if(!e||e.app.state==="paired")return n`<span></span>`;const t=!!e.app.link_sent_at;return n`<button type="button" class="pill mini" data-invite-card=${t?"again":"send"} @click=${()=>this.show()}>
+        <sw-icon name="share" size="14"></sw-icon>${h(t?"שליחה שוב":"שליחת קישור")}</button>
+      <sw-dialog .open=${this.open} heading=${h("שליחת הקישור לאפליקציה")} subheading=${e.name} @close=${()=>this.open=!1}>
+        ${this.open?n`<div class="ivx" data-invite-card-dialog>
+          ${this.busy&&!this.preview?n`<p class="muted">${h("טוען…")}</p>`:p}
+          ${this.previewView()}
+          ${this.previewError?n`<p class="err" role="alert" data-invite-error>${this.previewError}</p>`:p}
+          ${this.done?n`<p class="rel" role="status" data-invite-done>${this.done}</p>`:p}</div>`:p}
+      </sw-dialog>`}};Y.styles=[H,Be];k([x({attribute:!1})],Y.prototype,"card",2);k([u()],Y.prototype,"open",2);Y=k([j("tenants-invite-card")],Y);const Ce=e=>q(E`tenants/buildings/${e}/residents`),Jt=(e,t)=>O(E`tenants/buildings/${e}/cards/search`,t),He=e=>q(E`tenants/cards/${e}`),Qt=e=>O("tenants/cards",e),Zt=(e,t)=>Xe(E`tenants/cards/${e}`,t),es=(e,t,s)=>O(E`tenants/cards/${e}/move`,{revision:t,unit_id:s}),ts=(e,t)=>je(E`tenants/cards/${e}`+ge({revision:t})),ss=e=>O(E`tenants/cards/${e}/phone/reveal`),is=e=>O(E`tenants/cards/${e}/join-code`),as={async list(e){const t=await q(E`tenants/cards/${e}/devices`);return Array.isArray(t?.devices)?t.devices.map(s=>({update_available:!1,...s})):[]},async revoke(e){await je(E`tenants/devices/${e}`)}};let ns=as;function Se(){return ns}const L=()=>({owner:a("בעל דירה"),tenant:a("שוכר"),committee:a("חבר ועד"),committee_chair:a("יו״ר ועד"),committee_treasurer:a("גזבר ועד"),business:a("עסק"),other:a("אחר")}),ae=()=>({unknown:a("לא ידוע"),yes:a("הסכים"),no:a("סירב")}),rs=()=>({app:a("באפליקציה"),import:a("בייבוא"),inbound:a("בהודעה נכנסת"),management:a("בידי ההנהלה")}),ie=()=>({current:a("גר כעת"),incoming:a("נכנס"),leaving:a("עוזב"),former:a("דייר לשעבר")}),Oe=()=>({app:a("אפליקציה"),wa:a("וואטסאפ"),none:a("ללא ערוץ")});var os=Object.defineProperty,ls=Object.getOwnPropertyDescriptor,T=(e,t,s,i)=>{for(var r=i>1?void 0:i?ls(t,s):t,d=e.length-1,l;d>=0;d--)(l=e[d])&&(r=(i?l(t,s,r):l(r))||r);return i&&r&&os(t,s,r),r};const ds=2;let P=class extends B{constructor(){super(...arguments),this.card=null,this.seesPhones=!1,this.canManage=!1,this.fileHref="",this.shown="",this.revealError="",this.revealing=!1,this.devices=null,this.devicesError="",this.devPage=1,this.busyDevice="",this.joinCode=null,this.joinError="",this.joinBusy=!1,this.joinTimer=0,this.lists=new $e(this,()=>this.devPage=1),this.hideTimer=0,this.loadedFor=""}disconnectedCallback(){super.disconnectedCallback(),window.clearTimeout(this.hideTimer),window.clearTimeout(this.joinTimer),this.joinCode=null}async makeJoin(e){if(await K({heading:a("קוד חיבור ידני"),body:a("המספר הזה סירב לקבל וואטסאפ, ולכן קוד החיבור לא נשלח אליו. אפשר ליצור קוד חד־פעמי ולמסור אותו לדייר באופן אישי. הקוד יוצג פעם אחת בלבד ויירשם ביומן. הסירוב לוואטסאפ נשאר בתוקף."),confirmLabel:a("יצירת קוד")})){this.joinBusy=!0,this.joinError="";try{const s=await is(e.id);if(this.card?.id!==e.id)return;this.joinCode={card:e.id,code:s.code,minutes:s.minutes},window.clearTimeout(this.joinTimer),this.joinTimer=window.setTimeout(()=>this.joinCode=null,s.minutes*6e4)}catch(s){this.joinError=y(s)}finally{this.joinBusy=!1}}}joinRow(e){if(e.wa_consent!=="no"||!e.phone_masked||!Ge("system.configure"))return p;const t=this.joinCode?.card===e.id?this.joinCode:null,s=t?n`<span class="v ph" data-join-code>${t.code}</span>`:n`<span class="v muted">${a("לדייר שסירב לוואטסאפ")}</span>`,i=t?n`<span class="muted" data-join-valid>${a("בתוקף {n} דקות",{n:t.minutes})}</span>`:n`<button type="button" class="pill mini" data-join-make ?disabled=${this.joinBusy} @click=${()=>void this.makeJoin(e)}><sw-icon name="lock" size="14"></sw-icon>${a("יצירה")}</button>`;return n`<div class="kv" data-join-row><span class="k">${a("קוד חיבור ידני")}</span>${s}${i}</div>
+      ${this.joinError?n`<div class="err" role="alert">${this.joinError}</div>`:p}`}willUpdate(e){if(e.has("card")){const t=this.card?`${this.card.id}:${this.card.revision}:${this.card.app.devices}`:"",s=e.get("card");(!s||!this.card||s.id!==this.card.id)&&(this.shown="",this.revealError="",this.devPage=1,window.clearTimeout(this.hideTimer)),t!==this.loadedFor&&(this.loadedFor=t,this.loadDevices())}}fire(e){this.dispatchEvent(new CustomEvent(e,{detail:{card:this.card},bubbles:!0,composed:!0}))}async loadDevices(){const e=this.card;if(this.devicesError="",!e||e.app.devices<=0){this.devices=null;return}try{const t=await Se().list(e.id);this.card?.id===e.id&&(this.devices=bt(t))}catch(t){this.card?.id===e.id&&(this.devices=[],this.devicesError=y(t))}}async reveal(){const e=this.card;if(!(!e||this.revealing)){this.revealing=!0,this.revealError="";try{const t=await ss(e.id);if(this.card?.id!==e.id)return;this.shown=t.display,window.clearTimeout(this.hideTimer),this.hideTimer=window.setTimeout(()=>this.shown="",dt)}catch(t){this.revealError=y(t)}finally{this.revealing=!1}}}async revoke(e){if(await K({heading:a("ניתוק טלפון מצומד"),body:a('הטלפון "{label}" יפסיק לקבל את עדכוני הבניין מהבקשה הבאה שלו. כדי לחזור, הדייר יתחבר שוב עם מספר הטלפון וקוד חד־פעמי.',{label:e.label}),confirmLabel:a("ניתוק"),danger:!0})){this.busyDevice=e.id,this.devicesError="";try{await Se().revoke(e.id),this.devices=(this.devices??[]).filter(s=>s.id!==e.id),this.fire("card-changed")}catch(s){this.devicesError=y(s)}finally{this.busyDevice=""}}}phoneRow(e){const t=this.shown||e.phone_shown||"",s=Ne(e,this.seesPhones);let i,r=p;return t?(i=n`<span class="v ph" data-phone-shown>${t}</span>`,r=this.shown?n`<span class="tag" data-reveal-logged>${a("החשיפה נרשמה ביומן")}</span>`:n`<span class="tag">${a("מוצג לפי ההגדרות")}</span>`):s.kind==="masked"?(i=n`<span class="v ph" data-phone-masked>${s.text}</span>`,r=n`<button type="button" class="pill mini" data-reveal ?disabled=${this.revealing} @click=${()=>this.reveal()}><sw-icon name="eye" size="14"></sw-icon>${a("הצגה")}</button>`):s.kind==="hidden"?i=n`<span class="v muted" data-phone-hidden>${a("מוסתר לפי הגדרות הוועד")}</span>`:i=n`<span class="v muted" data-phone-none>${a("אין מספר")}</span>`,n`<div class="kv"><span class="k">${a("נייד")}</span>${i}${r}</div>
+      ${this.revealError?n`<div class="err" role="alert">${this.revealError}</div>`:p}`}appRows(e){const t=$t(e.app);if(t.kind!=="paired"){const c=t.kind==="link_sent"?a("קישור נשלח {date} · אין טלפון מצומד",{date:de(t.at)||"—"}):a("הקישור לאפליקציה עוד לא נשלח");return n`<div class="kv" data-app-state=${t.kind}><span class="k">${a("אפליקציה")}</span><span class="v muted">${c}</span>${this.canManage?n`<tenants-invite-card .card=${e}></tenants-invite-card>`:n`<span></span>`}</div>`}const s=this.devices,i=ee(this.lists.paged,ds,s?.length??0),r=te(s?.length??0,i),d=Math.min(this.devPage,r),l=(s??[]).slice((d-1)*i,d*i);return n`<div class="kv" data-app-state="paired"><span class="k">${a("אפליקציה")}</span>
+        <span class="v">${a("{n} טלפונים מצומדים",{n:s?s.length:t.devices})}</span><span></span></div>
+      <div class="devs scrollable" data-devices role="list" aria-label=${a("טלפונים מצומדים")}>
+        ${s===null?n`<div class="dev"><span></span><small>${a("טוען…")}</small><span></span></div>`:p}
+        ${s&&!s.length&&!this.devicesError?n`<div class="dev"><span></span><small>${a("אין טלפון מצומד פעיל.")}</small><span></span></div>`:p}
+        ${l.map(c=>n`<div class="dev" role="listitem" data-device=${c.id}>
+          <sw-icon name=${c.kind==="browser"?"globe":"phone"} size="15"></sw-icon>
+          <span><b title=${c.label}>${c.label}</b><small>${this.deviceLine(c)}</small></span>
+          ${this.canManage?n`<button type="button" class="pill mini danger" data-revoke=${c.id} ?disabled=${this.busyDevice===c.id} @click=${()=>this.revoke(c)}>${a("ניתוק")}</button>`:n`<span></span>`}
+        </div>`)}
+      </div>
+      ${r>1?n`<div class="dpager"><sw-pager .page=${d} .pages=${r} @page-change=${c=>this.devPage=c.detail.page}></sw-pager></div>`:p}
+      ${this.devicesError?n`<div class="err" role="alert">${this.devicesError}</div>`:p}`}deviceLine(e){const t=[];return e.state==="pending_approval"&&t.push(a("ממתין לאישור ההנהלה")),t.push(e.kind==="browser"?a("בדפדפן"):e.app_version?a("גרסה {v}",{v:e.app_version}):a("אפליקציה")),e.update_available&&t.push(a("יש עדכון")),e.last_seen_at&&t.push(a("פעיל {date}",{date:de(e.last_seen_at)})),t.push(a("צומד {date}",{date:de(e.paired_at)})),t.join(" · ")}render(){const e=this.card;if(!e)return p;const t=gt(e,wt()),s=e.lives_from||e.lives_until;return n`<div class="rcard" data-tenants-card=${e.id}>
+      <h3><span class="nm" title=${e.name}>${e.name}</span><span class="tag ${rt.has(e.role)?"warn":""}">${L()[e.role]}</span>
+        ${t!=="current"?n`<span class="tag ${t==="former"?"bad":"acc"}" data-status=${t}>${ie()[t]}</span>`:p}
+        ${this.fileHref?n`<a class="pill mini icon" data-open-file href=${this.fileHref} aria-label=${a("תיק הדייר")} title=${a("תיק הדייר")}><sw-icon name="case" size="15"></sw-icon></a>`:p}
+        ${this.canManage?n`<span class="acts">
+          <button type="button" class="pill mini icon" data-edit aria-label=${a("עריכה")} title=${a("עריכה")} @click=${()=>this.fire("card-edit")}><sw-icon name="edit" size="15"></sw-icon></button>
+          <button type="button" class="pill mini icon" data-move aria-label=${a("העברה")} title=${a("העברה")} @click=${()=>this.fire("card-move")}><sw-icon name="move" size="15"></sw-icon></button>
+          <button type="button" class="pill mini icon danger" data-remove aria-label=${a("הסרה")} title=${a("הסרה")} @click=${()=>this.fire("card-remove")}><sw-icon name="trash" size="15"></sw-icon></button>
+        </span>`:p}</h3>
+      ${this.phoneRow(e)}
+      ${e.wa_consent?n`<div class="kv"><span class="k">${a("וואטסאפ")}</span>
+        <span class="v"><span class="tag ${e.wa_consent==="yes"?"ok":e.wa_consent==="no"?"bad":""}" data-consent=${e.wa_consent}>${ae()[e.wa_consent]}</span></span>
+        <span class="muted">${e.wa_consent_via?rs()[e.wa_consent_via]:""}</span></div>`:p}
+      ${s?n`<div class="kv"><span class="k">${a("מגורים")}</span><span class="v muted">${e.lives_from?a("מ־{d}",{d:ze(e.lives_from)}):""}${e.lives_from&&e.lives_until?" · ":""}${e.lives_until?a("עד {d}",{d:ze(e.lives_until)}):""}</span><span></span></div>`:p}
+      ${this.joinRow(e)}
+      ${this.appRows(e)}
+      ${e.note?n`<div class="kv"><span class="k">${a("הערה")}</span><span class="v note" title=${e.note}>${e.note}</span><span></span></div>`:p}
+    </div>`}};P.styles=[H,D`
+    :host { display: flex; padding: 0; gap: 0; block-size: auto; flex: 1; min-block-size: 0; overflow: hidden; }
+    .rcard { display: flex; flex-direction: column; gap: var(--sw-s-1); padding: var(--sw-s-3) var(--sw-s-3h); border-radius: var(--sw-r-md); background: var(--sw-surface-2); min-inline-size: 0; flex: 1; min-block-size: 0; overflow: hidden; }
+    h3 { margin: 0 0 var(--sw-s-1); display: flex; align-items: center; gap: var(--sw-s-1h); font-size: var(--sw-fs-lg); color: var(--sw-heading); min-inline-size: 0; flex: none; }
+    h3 .nm { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kv { display: grid; grid-template-columns: calc(var(--sw-s-10) * 2) minmax(0, 1fr) auto; align-items: center; gap: var(--sw-s-2); min-block-size: var(--sw-ctl-h-lg); font-size: var(--sw-fs-sm); border-block-start: thin solid color-mix(in srgb, var(--sw-border) 60%, transparent); flex: none; }
+    .kv .k { color: var(--sw-text-2); line-height: 1.2; }
+    .kv .v { min-inline-size: 0; color: var(--sw-heading); font-weight: var(--sw-fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kv .v.muted { font-weight: var(--sw-fw-regular); color: var(--sw-text-2); }
+    .kv .v.ph { font-variant-numeric: tabular-nums; unicode-bidi: isolate; direction: ltr; text-align: end; justify-self: start; letter-spacing: 0.04em; }
+    .kv .v.note { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-weight: var(--sw-fw-regular); }
+    .devs { display: flex; flex-direction: column; min-block-size: 0; flex: 0 1 auto; }
+    .dev { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--sw-s-2); padding-block: var(--sw-s-1); border-block-start: thin solid color-mix(in srgb, var(--sw-border) 60%, transparent); }
+    .dev sw-icon { color: var(--sw-text-2); }
+    .dev b { display: block; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--sw-fs-sm); color: var(--sw-heading); unicode-bidi: plaintext; }
+    .dev small { display: block; color: var(--sw-text-2); font-size: var(--sw-fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .acts { display: inline-flex; gap: var(--sw-s-1); flex: none; margin-inline-start: var(--sw-s-1); }
+    .pill.icon { padding: 0; inline-size: var(--sw-ctl-h-md); justify-content: center; }
+    .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
+    .dpager { display: flex; justify-content: flex-end; flex: none; }
+  `];T([x({attribute:!1})],P.prototype,"card",2);T([x({type:Boolean})],P.prototype,"seesPhones",2);T([x({type:Boolean})],P.prototype,"canManage",2);T([x()],P.prototype,"fileHref",2);T([u()],P.prototype,"shown",2);T([u()],P.prototype,"revealError",2);T([u()],P.prototype,"revealing",2);T([u()],P.prototype,"devices",2);T([u()],P.prototype,"devicesError",2);T([u()],P.prototype,"devPage",2);T([u()],P.prototype,"busyDevice",2);T([u()],P.prototype,"joinCode",2);T([u()],P.prototype,"joinError",2);T([u()],P.prototype,"joinBusy",2);P=T([j("tenants-resident-card")],P);var cs=Object.defineProperty,ps=Object.getOwnPropertyDescriptor,S=(e,t,s,i)=>{for(var r=i>1?void 0:i?ps(t,s):t,d=e.length-1,l;d>=0;d--)(l=e[d])&&(r=(i?l(t,s,r):l(r))||r);return i&&r&&cs(t,s,r),r};const hs=[{value:"he",label:"עברית"},{value:"en",label:"English"}];let C=class extends B{constructor(){super(...arguments),this.open=!1,this.card=null,this.unitId="",this.unitName="",this.unitPhones=0,this.limit=0,this.form=Pe(),this.errors={},this.refusal=null,this.failure="",this.busy=!1}willUpdate(e){e.has("open")&&this.open&&(this.form=Pe(this.card),this.errors={},this.refusal=null,this.failure="",this.busy=!1)}set(e){this.form={...this.form,...e};const t=Object.keys(e);if(t.some(s=>s in this.errors)){const s={...this.errors};for(const i of t)delete s[i];this.errors=s}this.refusal?.field&&t.includes(this.refusal.field)&&(this.refusal=null)}close(){this.dispatchEvent(new CustomEvent("close"))}get usage(){const e=!this.card;return Pt(this.unitPhones,this.limit,zt(e,!!this.card?.phone_masked||!!this.card?.phone_shown,this.form))}async save(){const e=_t(this.form);if(this.errors=e,this.failure="",this.refusal=null,!Object.keys(e).length){if(this.limit>0&&this.usage.full){this.refusal={key:"phone_limit",field:"phone",limit:this.limit};return}this.busy=!0;try{let t;if(!this.card)t=(await Qt(kt(this.unitId,this.form,!0))).card;else{const s=Et(this.card,this.form);if(!s){this.close();return}t=(await Zt(this.card.id,s)).card}this.dispatchEvent(new CustomEvent("saved",{detail:{card:t},bubbles:!0,composed:!0}))}catch(t){if(t instanceof V){const s=Le(t.status,t.body.code,t.body.details);this.refusal=s,(s.key==="other"||s.key==="forbidden"||s.key==="gone")&&(this.failure=y(t))}else this.failure=y(t)}finally{this.busy=!1}}}errorText(e,t){return e?e==="required"?a("חובה למלא שם."):e==="too_long"?t==="note"?a("עד {n} תווים.",{n:me}):a("עד {n} תווים.",{n:ue}):a(e==="format"?"מספר הטלפון לא נראה תקין. כתבו את כל הספרות, אפשר עם קידומת +.":"תאריך העזיבה לפני תאריך הכניסה."):""}refusalText(e){switch(e.key){case"phone_taken":return a("המספר הזה כבר רשום בכרטיס אחר באותו בניין.");case"phone_limit":return a("בדירה כבר {n} מספרי טלפון - זו המגבלה של הבניין. הסירו מספר מכרטיס אחר או בקשו מההנהלה להעלות את המגבלה.",{n:e.limit??this.limit});case"card_moved":return a("הכרטיס השתנה בינתיים בידי מישהו אחר. סגרו ופתחו שוב כדי לערוך את הגרסה העדכנית.");case"unit_moved":return a("הדירה השתנתה בינתיים. סגרו ונסו שוב.");case"invalid":return a("יש ערך לא תקין בטופס.");default:return""}}field(e){const t=this.errors[e]?this.errorText(this.errors[e],e):this.refusal?.field===e?this.refusalText(this.refusal):"";return t?n`<span slot="message" class="err" role="alert" data-field-error=${e}>${t}</span>`:p}render(){if(!this.open)return p;const e=!this.card,t=this.form,s=this.usage,i=!e&&(!!this.card?.phone_masked||!!this.card?.phone_shown),r=Ae.map(c=>({id:c,label:L()[c]})),d=ot.map(c=>({value:c,label:ae()[c]})),l=this.refusal&&!this.refusal.field?this.refusalText(this.refusal):"";return n`<sw-dialog open wide heading=${a(e?"כרטיס דייר חדש":"עריכת כרטיס דייר")} subheading=${this.unitName} ?locked=${this.busy} @close=${()=>this.close()}>
+      <div class="form" data-tenants-editor>
+        <sw-field class="full" label=${a("שם")}>
+          <input data-f="name" .value=${t.name} maxlength=${ue+20} autocomplete="off" @input=${c=>this.set({name:c.target.value})} />
+          ${this.field("name")}
+        </sw-field>
+        <sw-dropdown block label=${a("תפקיד")} .items=${r} .value=${t.role} data-f="role" @change=${c=>this.set({role:c.detail.id})}></sw-dropdown>
+        <sw-segmented label=${a("שפת ההודעות")} .options=${hs} .value=${t.lang}
+          @change=${c=>this.set({lang:c.detail.value})}></sw-segmented>
+        <sw-field class="full" label=${a(i?"מספר טלפון חדש":"מספר טלפון")} hint=${i?a("השאירו ריק כדי לשמור את המספר הקיים ({m}).",{m:this.card?.phone_masked??""}):""}>
+          <input data-f="phone" dir="ltr" inputmode="tel" autocomplete="off" .value=${t.phone} ?disabled=${t.clearPhone} @input=${c=>this.set({phone:c.target.value})} />
+          ${this.field("phone")}
+        </sw-field>
+        <div class="full usage" data-phone-usage>
+          <sw-icon name="phone" size="15"></sw-icon>
+          <span>${a("מספרים בדירה: {used} מתוך {limit}",{used:s.used,limit:this.limit})}</span>
+          <span class="sp"></span>
+          ${i?n`<button type="button" class="pill mini ${t.clearPhone?"":"danger"}" data-clear-phone aria-pressed=${t.clearPhone?"true":"false"}
+            @click=${()=>this.set({clearPhone:!t.clearPhone,phone:""})}>${t.clearPhone?a("ביטול ההסרה"):a("הסרת המספר")}</button>`:p}
+        </div>
+        ${Tt(e,t)?n`<div class="full note-box" role="status" data-phone-change>
+          <sw-icon name="warning" size="16"></sw-icon><span>${a("שינוי המספר מנתק את כל הטלפונים שצומדו לכרטיס ומאפס את ההסכמה לוואטסאפ. הדייר יתחבר מחדש עם המספר החדש.")}</span></div>`:p}
+        <sw-segmented class="full" label=${a("הסכמה לוואטסאפ")} .options=${d} .value=${t.wa_consent} data-f="consent"
+          @change=${c=>this.set({wa_consent:c.detail.value})}></sw-segmented>
+        <sw-field label=${a("גר מתאריך")}>
+          <input data-f="from" type="date" lang=${ke()} .value=${t.lives_from} @input=${c=>this.set({lives_from:c.target.value})} />
+        </sw-field>
+        <sw-field label=${a("עד תאריך")} hint=${a("אחרי התאריך הוא דייר לשעבר.")}>
+          <input data-f="until" type="date" lang=${ke()} .value=${t.lives_until} @input=${c=>this.set({lives_until:c.target.value})} />
+          ${this.field("lives_until")}
+        </sw-field>
+        <sw-field class="full" label=${a("הערה פנימית")} hint=${a("רק ההנהלה רואה.")}>
+          <textarea data-f="note" rows="2" maxlength=${me+50} .value=${t.note} @input=${c=>this.set({note:c.target.value})}></textarea>
+          ${this.field("note")}
+        </sw-field>
+        ${l?n`<div class="full note-box bad" role="alert" data-refusal=${this.refusal?.key??""}>${l}</div>`:p}
+        ${this.failure?n`<div class="full note-box bad" role="alert" data-failure>${this.failure}</div>`:p}
+      </div>
+      <div class="foot" slot="footer">
+        <button type="button" class="pill" @click=${()=>this.close()} ?disabled=${this.busy}>${a("ביטול")}</button>
+        <button type="button" class="pill primary" data-save ?disabled=${this.busy} @click=${()=>this.save()}><sw-icon name="check" size="16"></sw-icon>${a(e?"יצירת הכרטיס":"שמירה")}</button>
+      </div>
+    </sw-dialog>`}};C.styles=[H,D`
+    :host { display: contents; }
+    .full { grid-column: 1 / -1; }
+    .usage { display: flex; align-items: center; gap: var(--sw-s-2); font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
+    .note-box { display: flex; gap: var(--sw-s-2); align-items: flex-start; padding: var(--sw-s-2) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-warning-soft); color: var(--sw-warning-text); font-size: var(--sw-fs-sm); }
+    .note-box.bad { background: var(--sw-danger-soft); color: var(--sw-danger-text); }
+    .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
+    .foot { display: flex; justify-content: flex-end; gap: var(--sw-s-2); inline-size: 100%; }
+    textarea { resize: none; }
+  `];S([x({type:Boolean})],C.prototype,"open",2);S([x({attribute:!1})],C.prototype,"card",2);S([x()],C.prototype,"unitId",2);S([x()],C.prototype,"unitName",2);S([x({type:Number})],C.prototype,"unitPhones",2);S([x({type:Number})],C.prototype,"limit",2);S([u()],C.prototype,"form",2);S([u()],C.prototype,"errors",2);S([u()],C.prototype,"refusal",2);S([u()],C.prototype,"failure",2);S([u()],C.prototype,"busy",2);C=S([j("tenants-resident-editor")],C);const us=e=>q(E`tenants/cards/${e}/file`),ms=e=>q(E`tenants/units/${e}/file`),Me=(e,t,s,i)=>q((e==="card"?E`tenants/cards/${t}/file/${s}`:E`tenants/units/${t}/file/${s}`)+ge({offset:i.offset,limit:i.limit,...i.who&&i.who!=="all"?{who:i.who}:{}})),fs=(e,t)=>O(E`tenants/cards/${e}/file/reveal`,{value:t});async function vs(e,t,s){const i=e==="card"?E`tenants/cards/${t}/file/export`:E`tenants/units/${t}/file/export`,r=await Ve(i+ge({lang:s}));Ke(r.blob,Ye(r.headers.get("Content-Disposition"),e==="card"?"resident-file.csv":"apartment-file.csv"))}const ws=["all","resident","management","system"],Ue=50;function gs(e){const t=e??[];if(t[0]!=="tenants"||t[1]!=="residents"||t[2]!=="file")return null;const s=t[3],i=t[4]??"";return(s==="card"||s==="unit")&&i?{scope:s,id:i}:null}const G=(e,t)=>`#/tenants/residents/file/${e}/${encodeURIComponent(t)}`;function $s(e,t,s){return!(e>0)||!(t>0)?1:Math.max(1,Math.min(Ue,Math.floor((e+Math.max(0,s))/(t+Math.max(0,s)))))}const ce=(e,t)=>Math.max(1,Math.ceil(Math.max(0,e)/Math.max(1,t)));function bs(e,t,s){if(s<=0)return{from:0,to:0};const i=(Math.max(1,e)-1)*t+1;return{from:Math.min(i,s),to:Math.min(s,i+t-1)}}function ys(e){const t=[];for(const[s,i]of Object.entries(e??{})){if(!i||typeof i!="object")continue;const r=i;"from"in r||"to"in r?t.push({field:s,from:r.from==null?"":String(r.from),to:r.to==null?"":String(r.to),bare:!1}):r.changed===!0&&t.push({field:s,from:"",to:"",bare:!0})}return t}function N(e,t){return e?/^\d{4}-\d{2}-\d{2}$/.test(e)?Je(e,{lang:t}):Qe(e,{lang:t}):""}function xs(e){const t=Number(e??0)/100;return Number.isInteger(t)?String(t):t.toFixed(2)}const o=ve("msg/tenants-file",we("en","i18n/msg/tenants-file","en")),_s=()=>({details:o("פרטים"),inquiries:o("פניות וקריאות"),access:o("גישה ודלתות"),payments:o("תשלומים"),messages:o("הודעות"),activity:o("יומן פעילות")}),ks=()=>({all:o("הכול"),resident:o("הדייר"),management:o("הנהלה"),system:o("המערכת")}),Es=()=>({"card.created":o("כרטיס הדייר נפתח"),"card.updated":o("עדכון פרטים"),"card.moved":o("העברה לדירה אחרת"),"card.removed":o("הכרטיס הוסר"),"card.purged":o("הפרטים נמחקו"),"unit.created":o("היחידה נוצרה"),"unit.updated":o("עדכון היחידה"),"unit.removed":o("היחידה הוסרה"),"unit.merged":o("היחידה מוזגה"),"pair.started":o("בקשת קוד התחברות"),"pair.completed":o("טלפון צומד"),"pair.failed":o("ניסיון צימוד נכשל"),"pair.resumed":o("הצימוד שוחרר"),"device.revoked":o("צימוד הסתיים"),"device.signed_out":o("יציאה מהאפליקציה"),"device.approved":o("טלפון אושר"),"consent.changed":o("שינוי הסכמה לוואטסאפ"),"message.delivered":o("הודעה התקבלה"),"message.read":o("הודעה נקראה"),"message.whatsapp":o("הודעת וואטסאפ"),"inquiry.opened":o("פנייה חדשה"),"inquiry.replied":o("תשובה בפנייה"),"inquiry.closed":o("פנייה נסגרה"),"inquiry.to_ticket":o("נפתחה קריאת שירות"),"payment.reported":o("דיווח תשלום"),"payment.approved":o("תשלום אושר"),"payment.exempt":o("פטור מתשלום"),"payment.reset":o("תשלום הוחזר ללא שולם"),"charge.created":o("דרישת תשלום נפתחה"),"charge.closed":o("דרישת תשלום נסגרה"),"charge.deleted":o("דרישת תשלום נמחקה"),"link.sent":o("קישור לאפליקציה נשלח"),"link.replaced":o("קישור הבניין הוחלף"),"reveal.phone":o("הצגת מספר הטלפון"),"reveal.code":o("הצגת הקוד"),"file.exported":o("ייצוא התיק"),"privacy.requested":o("בקשת פרטיות"),"privacy.export":o("ייצוא המידע של הדייר"),"privacy.erase":o("מחיקת המידע של הדייר"),"privacy.ready":o("עותק המידע מוכן"),"privacy.declined":o("בקשת פרטיות נדחתה"),"search.phone":o("חיפוש לפי מספר טלפון"),"privacy.withdrawn":o("בקשה בוטלה")}),Ps=()=>({new:o("חדשה"),open:o("פתוחה"),answered:o("נענתה"),closed:o("סגורה"),sent:o("נשלחה"),withdrawn:o("בוטלה"),read:o("נקראה"),delivered:o("התקבלה"),unpaid:o("לא שולם"),late:o("באיחור"),reported:o("דווח"),paid:o("שולם"),exempt:o("פטור")}),zs=()=>({name:o("שם"),role:o("תפקיד"),phone:o("טלפון"),lang:o("שפה"),lives_from:o("מגורים מ־"),lives_until:o("מגורים עד"),note:o("הערה"),marketing_consent:o("הסכמה לפרסום"),wa_consent:o("הסכמה לוואטסאפ"),from_unit:o("מדירה"),to_unit:o("לדירה")}),Ts=()=>({cash:o("מזומן"),cheque:o("צ'ק"),transfer:o("העברה בנקאית"),app:o("אפליקציית תשלום"),other:o("אחר")}),Is=()=>({committee:o("לוועד"),management:o("להנהלה")});function pe(e){switch(e){case"paid":case"answered":case"read":return"ok";case"reported":case"open":case"new":case"delivered":return"acc";case"late":case"withdrawn":return"bad";default:return""}}const Cs=e=>e?Es()[e]??e:"",he=e=>e?Ps()[e]??e:"",Q=e=>zs()[e]??e;var Ss=Object.defineProperty,Os=Object.getOwnPropertyDescriptor,b=(e,t,s,i)=>{for(var r=i>1?void 0:i?Os(t,s):t,d=e.length-1,l;d>=0;d--)(l=e[d])&&(r=(i?l(t,s,r):l(r))||r);return i&&r&&Ss(t,s,r),r};const Z=6,Ms={details:"history",inquiries:"ticket",access:"door",payments:"list",messages:"mail",activity:"activity"};let $=class extends B{constructor(){super(...arguments),this.scope="card",this.subjectId="",this.head=null,this.unitHead=null,this.headError="",this.gone=!1,this.tab="details",this.page=1,this.who="all",this.rows=null,this.rowsError="",this.fit=-1,this.detail=null,this.detailsView="card",this.side=null,this.sidePage=1,this.exporting=!1,this.exportError="",this.notice="",this.shownCode="",this.codeError="",this.revealing=!1,this.lists=new $e(this,()=>{this.page=1,this.loadPart()}),this.seq={head:0,part:0},this.ro=null,this.watched=null,this.frame=0,this.codeTimer=0,this.noticeTimer=0}connectedCallback(){super.connectedCallback(),this.ro=new ResizeObserver(()=>this.measureSoon())}disconnectedCallback(){super.disconnectedCallback(),this.ro?.disconnect(),this.ro=null,this.watched=null,window.clearTimeout(this.codeTimer),window.clearTimeout(this.noticeTimer),cancelAnimationFrame(this.frame)}willUpdate(e){(e.has("scope")||e.has("subjectId"))&&(this.tab="details",this.page=1,this.who="all",this.rows=null,this.detail=null,this.side=null,this.sidePage=1,this.shownCode="",this.codeError="",this.exportError="",this.detailsView="card",this.loadHead())}updated(){const e=this.renderRoot.querySelector("[data-file-rows]");e!==this.watched&&(this.watched&&this.ro?.unobserve(this.watched),this.watched=e,e&&this.ro?.observe(e),this.measureSoon())}get parts(){return(this.scope==="card"?this.head?.parts:this.unitHead?.parts)??[]}get kind(){return(this.scope==="card"?this.head?.kind:this.unitHead?.kind)??void 0}async loadHead(){const e=++this.seq.head;this.headError="",this.gone=!1,this.head=null,this.unitHead=null;try{if(this.scope==="card"){const t=await us(this.subjectId);if(e!==this.seq.head)return;this.head=t,this.loadSide(t.card.unit_id),this.loadDetail(t.card.id)}else{const t=await ms(this.subjectId);if(e!==this.seq.head)return;this.unitHead=t,this.side=t.residents}this.parts.some(t=>t.id===this.tab)||(this.tab=this.parts[0]?.id??"details"),this.loadPart()}catch(t){if(e!==this.seq.head)return;t instanceof V&&(t.status===404||t.status===403)?this.gone=!0:this.headError=y(t)}}async loadSide(e){try{const t=await qe(e);this.side=t.cards}catch{this.side=[]}}async loadDetail(e){try{this.detail=(await He(e)).card}catch{this.detail=null}}get per(){return this.lists.paged?this.fit:Ue}async loadPart(){if(!this.parts.length||!this.subjectId)return;const e=this.tab;if(e==="access")return void this.loadAccess();const t=this.per;if(t<1)return;const s=++this.seq.part;this.rowsError="";try{const i=await Me(this.scope,this.subjectId,e,{offset:(this.page-1)*t,limit:t,who:e==="activity"?this.who:void 0});if(s!==this.seq.part)return;this.rows=i;const r=ce(i.total,t);this.page>r&&(this.page=r,this.loadPart())}catch(i){if(s!==this.seq.part)return;this.rows=null,this.rowsError=y(i)}}async loadAccess(){const e=++this.seq.part;this.rowsError="";try{const t=await Me(this.scope,this.subjectId,"access",{offset:0,limit:1});e===this.seq.part&&(this.rows=t)}catch(t){e===this.seq.part&&(this.rowsError=y(t))}}measureSoon(){cancelAnimationFrame(this.frame),this.frame=requestAnimationFrame(()=>this.measure())}measure(){const e=this.renderRoot.querySelector("[data-file-rows]");if(!e)return;const t=getComputedStyle(e),s=parseFloat(t.rowGap)||0,r=e.querySelector(".item")?.offsetHeight||this.rowToken(e),d=$s(e.clientHeight,r,s);if(d!==this.fit){const l=this.fit>0?(this.page-1)*this.fit:0;this.fit=d,this.page=Math.floor(l/d)+1,this.loadPart()}}rowToken(e){const t=document.createElement("div");t.className="well item",t.style.visibility="hidden",e.appendChild(t);const s=t.offsetHeight;return t.remove(),s||52}pick(e){e===this.tab||!this.parts.some(t=>t.id===e)||(this.tab=e,this.page=1,this.rows=null,this.rowsError="",this.loadPart())}turn(e){this.page=e,this.loadPart()}setWho(e){e!==this.who&&(this.who=e,this.page=1,this.loadPart())}async exportNow(){if(!this.exporting){this.exporting=!0,this.exportError="";try{await vs(this.scope,this.subjectId,Ze(["en"])==="en"?"en":"he"),this.say(o("התיק יוצא לקובץ. הייצוא נרשם ביומן הפעילות.")),this.tab==="activity"&&this.loadPart()}catch(e){this.exportError=y(e)}finally{this.exporting=!1}}}async revealCode(){if(!(this.revealing||this.scope!=="card")){this.revealing=!0,this.codeError="";try{const e=await fs(this.subjectId,"code");this.shownCode=e.shown,window.clearTimeout(this.codeTimer),this.codeTimer=window.setTimeout(()=>this.shownCode="",Math.max(1,e.hide_after_s)*1e3)}catch(e){this.codeError=y(e)}finally{this.revealing=!1}}}say(e){this.notice=e,window.clearTimeout(this.noticeTimer),this.noticeTimer=window.setTimeout(()=>this.notice="",6e3)}unitWord(){return M("unit",this.kind)}headPanel(){const e=this.head,t=this.unitHead,s=e?e.card.unit_id:t?.unit.id??"",i=!!(e?.can.export||t?.can.export),r=n`<sw-segmented size="sm" label=${o("תיק")} data-file-scope .value=${this.scope}
+      .options=${[{value:"card",label:M("resident",this.kind),disabled:this.scope==="unit"},{value:"unit",label:o("כל ה{unit}",{unit:this.unitWord()})}]}
+      @change=${l=>{l.detail.value==="unit"&&s&&(window.location.hash=G("unit",s).slice(1))}}></sw-segmented>`,d=n`<div class="acts">
+      ${r}
+      ${i?n`<button type="button" class="pill" data-file-export ?disabled=${this.exporting} @click=${()=>void this.exportNow()}>
+        <sw-icon name="download" size="16"></sw-icon><span class="lb">${o("ייצוא לקובץ")}</span></button>`:p}
+      <a class="pill" data-file-back href="#/tenants/residents"><sw-icon name="chevron" size="16"></sw-icon><span class="lb">${o("חזרה לדיירים")}</span></a>
+    </div>`;if(e){const l=e.card;return n`<section class="panel fhead" data-file-head="card">
+        <sw-avatar decorative name=${l.name} size="44"></sw-avatar>
+        <div class="who">
+          <h2><span class="nm" data-file-name title=${l.name}>${l.name}</span><span class="tag">${L()[l.role]}</span>
+            ${e.level!=="full"?n`<span class="tag warn" data-file-level=${e.level}>${o("תצוגת ועד")}</span>`:p}</h2>
+          <div class="meta">
+            <span>${o("{unit} {label} · {floor} · {building}",{unit:this.unitWord(),label:l.unit_label,floor:l.floor_name,building:l.building_name})}</span>
+            ${l.phone_masked?n`<span>${o("נייד")} <span class="ph" data-file-phone>${l.phone_masked}</span></span>`:p}
+            <span>${o("אפליקציה")}: ${l.app.state==="paired"?o("מחוברת"):l.app.state==="link_sent"?o("קישור נשלח"):o("לא מחוברת")}</span>
+            ${l.wa_consent?n`<span>${o("וואטסאפ")}: ${ae()[l.wa_consent]}</span>`:p}
+          </div>
+        </div>
+        ${d}
+      </section>`}return t?n`<section class="panel fhead" data-file-head="unit">
+        <sw-avatar decorative name=${t.unit.label} size="44"></sw-avatar>
+        <div class="who">
+          <h2><span class="nm" data-file-name>${o("תיק {unit} {label}",{unit:this.unitWord(),label:t.unit.label})}</span>
+            ${t.level!=="full"?n`<span class="tag warn" data-file-level=${t.level}>${o("תצוגת ועד")}</span>`:p}</h2>
+          <div class="meta">
+            <span>${o("{floor} · {building}",{floor:t.unit.floor_name,building:t.unit.building_name})}</span>
+            <span data-file-residents>${o("{n} דיירים",{n:t.residents.length})}</span>
+            ${t.former?n`<span>${o("{n} דיירים לשעבר",{n:t.former})}</span>`:p}
+          </div>
+          <div class="people-narrow">${t.residents.map(l=>n`<a class="pill mini" data-file-resident=${l.id} href=${G("card",l.id)}>${l.name}</a>`)}</div>
+        </div>
+        ${d}
+      </section>`:p}tabs(){const e=_s(),t=this.parts.map(s=>({id:s.id,label:e[s.id],...s.id!=="access"&&s.id!=="details"?{pill:s.count}:{},attrs:{"data-part-tab":s.id}}));return n`<sw-tabs class="tabs-wide" variant="underline-compact" controlled data-file-tabs .items=${t} .active=${this.tab}
+        @change=${s=>this.pick(s.detail.id)}></sw-tabs>
+      <sw-tabs class="tabs-narrow" variant="dropdown" block controlled data-file-tabs-narrow .items=${t} .active=${this.tab}
+        @change=${s=>this.pick(s.detail.id)}></sw-tabs>`}pager(){if(!this.lists.paged)return p;const e=this.rows?.part===this.tab?this.rows:null,t=Math.max(1,this.per),s=e?.total??0,i=ce(s,t),{from:r,to:d}=bs(this.page,t,s);return n`<div class="pagerow" data-file-pager>
+      <span class="muted span" data-file-span>${s?o("{from}–{to} מתוך {total}",{from:r,to:d,total:s}):""}</span>
+      ${i>1?n`<sw-pager .page=${Math.min(this.page,i)} .pages=${i} @page-change=${l=>this.turn(l.detail.page)}></sw-pager>`:p}
+    </div>`}list(e){const t=this.rows,s=this.rowsError?n`<sw-state-panel state="error" compact heading=${o("החלק לא נטען")} hint=${this.rowsError} actionLabel=${o("לנסות שוב")} @action=${()=>void this.loadPart()}></sw-state-panel>`:!t||t.part!==this.tab?p:t.rows.length?t.rows.map(i=>this.rowOf(i)):n`<sw-state-panel icon=${Ms[this.tab]} state="empty" compact quiet heading=${e} data-file-empty></sw-state-panel>`;return n`<div class="rows" data-file-rows>${s}</div>${this.pager()}`}whose(e){return this.scope==="unit"&&e.card_name?n` <span class="by">· ${e.card_name}</span>`:p}rowOf(e){switch(this.tab){case"inquiries":{const t=e.ticket;return n`<div class="well item" data-file-row=${e.id}><sw-icon class="ic" name="inbox" size="18"></sw-icon>
+          <div class="tx"><b>${e.subject}${this.whose(e)}</b><small>${Is()[e.addressed_to??""]??""} · ${N(e.at)}</small></div>
+          <span class="end">${t?n`<span class="tag acc" data-ticket=${t.number}>${o("קריאה {n}",{n:t.number})}${t.status?` · ${t.status}`:""}</span>`:p}
+            <span class="tag ${pe(e.state)}">${he(e.state)}</span></span></div>`}case"payments":return n`<div class="well item" data-file-row=${e.id}><sw-icon class="ic" name="case" size="18"></sw-icon>
+          <div class="tx"><b>${e.title}${this.whose(e)}</b><small>${e.period} · ${o("לתשלום עד {d}",{d:N(e.due_date)})}${e.means?` · ${Ts()[e.means]??""}`:""}</small></div>
+          <span class="end"><span class="num">${xs(e.amount_minor)} ${e.currency==="ILS"?"₪":e.currency??""}</span>
+            <span class="tag ${pe(e.state)}">${he(e.state)}</span></span></div>`;case"messages":{const t=e.read_at?"read":e.delivered_at?"delivered":"";return n`<div class="well item" data-file-row=${e.id}><sw-icon class="ic" name="mail" size="18"></sw-icon>
+          <div class="tx"><b>${e.title}${this.whose(e)}</b><small>${N(e.at)}${e.read_at?` · ${o("נקראה {d}",{d:N(e.read_at)})}`:e.delivered_at?` · ${o("התקבלה {d}",{d:N(e.delivered_at)})}`:""}</small></div>
+          <span class="end">${e.urgent?n`<span class="tag bad">${o("דחופה")}</span>`:p}
+            <span class="tag ${pe(t||e.state)}">${he(t||e.state)}</span></span></div>`}default:return this.eventRow(e)}}eventRow(e){const t=e.actor_kind==="user"?e.actor_name||o("משתמש"):e.actor_kind==="resident"?M("resident",this.kind):o("המערכת"),s=ys(e.detail),i=o("←"),r=s.map(c=>c.bare?Q(c.field):`${Q(c.field)}: ${c.from||"—"} ${i} ${c.to||"—"}`).join(" · "),d=s.map((c,g)=>n`${g?" · ":""}${c.bare?Q(c.field):n`${Q(c.field)}: <bdi>${c.from||"—"}</bdi> ${i} <bdi>${c.to||"—"}</bdi>`}`),l=e.about?`: ${e.about}`:"";return n`<div class="well item" data-file-row=${e.id} data-action=${e.action??""} data-actor=${e.actor_kind??""}>
+      <sw-icon class="ic" name=${e.sensitive?"eye":e.actor_kind==="resident"?"user":e.actor_kind==="user"?"users":"system"} size="18"></sw-icon>
+      <div class="tx"><b>${Cs(e.action)}${l}${this.whose(e)}</b><small title=${r}>${r?n`<span class="who-n">${t} · </span>${d}`:t}</small></div>
+      <span class="end"><span class="tag ${e.actor_kind==="user"?"acc":""}" data-actor-tag>${t}</span><span class="when">${N(e.at)}</span></span></div>`}details(){const t=!!this.rows?.limited,s=this.scope==="card"?n`<div data-dv="card" ?data-on=${this.detailsView==="card"}><h3>${o("פרטים")}</h3>
+          ${this.detail?n`<tenants-resident-card .card=${this.detail} ?seesPhones=${!!this.head?.can.reveal_phone}></tenants-resident-card>`:n`<sw-state-panel state="loading" compact></sw-state-panel>`}</div>`:n`<div data-dv="card" ?data-on=${this.detailsView==="card"}><h3>${o("הדיירים ב{unit}",{unit:this.unitWord()})}</h3>
+          <div class="list">${(this.unitHead?.residents??[]).slice(0,Z).map(i=>this.residentLink(i))}</div></div>`;return n`<sw-segmented class="dview" block size="sm" label=${o("תצוגה")} .value=${this.detailsView}
+        .options=${[{value:"card",label:o("פרטים")},{value:"history",label:o("היסטוריית שינויים")}]}
+        @change=${i=>this.detailsView=i.detail.value}></sw-segmented>
+      <div class="details">
+        ${s}
+        <div data-dv="history" ?data-on=${this.detailsView==="history"}><h3>${o("היסטוריית שינויים")}</h3>
+          ${t?n`<sw-state-panel icon="lock" state="empty" compact quiet heading=${o("היסטוריית השינויים מוצגת להנהלה")} data-file-limited></sw-state-panel>`:this.list(o("אין שינויים רשומים"))}</div>
+      </div>`}access(){const e=this.rows?.part==="access"?this.rows.access:null,t=this.scope==="card"&&!!this.head?.can.reveal,s=i=>{const r=i.state==="hidden"&&this.shownCode,d=i.state==="never"?o("ההגדרות לא מאפשרות להציג קודים"):i.state==="none"?o("אין קוד שמור"):o(r?"הקוד מוצג לכמה שניות. ההצגה נרשמה ביומן.":"הקוד מוסתר. הצגה נרשמת ביומן.");return n`<div class="well" data-hidden=${i.value} data-state=${i.state}><sw-icon class="ic" name="lock" size="18"></sw-icon>
+        <div class="tx"><b>${o("קוד אישי")}</b><small>${d}</small></div>
+        ${i.state==="hidden"?n`<span class="code" data-code-shown=${r?"yes":"no"}>${r||"••••"}</span>`:p}
+        ${i.state==="hidden"&&t?n`<button type="button" class="pill mini" data-reveal-code ?disabled=${this.revealing||!!r} @click=${()=>void this.revealCode()}>
+          <sw-icon name="eye" size="15"></sw-icon>${o("הצגה")}</button>`:p}</div>`};return n`<div class="access" data-file-access>
+      ${this.rowsError?n`<sw-state-panel state="error" compact heading=${o("החלק לא נטען")} hint=${this.rowsError} actionLabel=${o("לנסות שוב")} @action=${()=>void this.loadPart()}></sw-state-panel>`:e?n`${this.scope==="card"?e.hidden.map(s):p}
+          ${this.codeError?n`<div class="err" role="alert" data-code-error>${this.codeError}</div>`:p}
+          <sw-state-panel icon="door" state="empty" heading=${o("הרשאות לדלתות יופיעו כאן")} hint=${o("בשלב הדלתות יוצגו כאן ההרשאות, הקודים והיסטוריית הכניסות.")} data-file-door-phase></sw-state-panel>`:n`<sw-state-panel state="loading" compact></sw-state-panel>`}
+    </div>`}body(){switch(this.tab){case"details":return this.details();case"access":return this.access();case"activity":return n`<div class="tools"><sw-segmented size="sm" label=${o("מי")} data-file-who .value=${this.who}
+            .options=${ws.map(e=>({value:e,label:e==="resident"?M("resident",this.kind):ks()[e]}))}
+            @change=${e=>this.setWho(e.detail.value)}></sw-segmented>
+          <span class="muted">${o("הפעולות של הדייר ושל ההנהלה")}</span></div>
+          ${this.list(o("אין פעולות רשומות"))}`;case"inquiries":return n`${this.head?.tickets_on??this.unitHead?.tickets_on?p:n`<p class="muted" data-tickets-off>${o("מודול הקריאות כבוי: מוצגות הפניות בלבד.")}</p>`}
+          ${this.list(o("אין פניות"))}`;case"payments":return this.list(o("אין דרישות תשלום"));case"messages":return this.list(o("אין הודעות"))}}residentLink(e){const t=this.scope==="card"&&e.id===this.subjectId;return n`<a class="well" data-file-resident=${e.id} href=${G("card",e.id)} aria-current=${t?"true":"false"}>
+      <sw-avatar decorative name=${e.name} size="28"></sw-avatar>
+      <span class="tx"><b>${e.name}</b><small>${L()[e.role]}</small></span></a>`}sidePanel(){const e=this.side??[],t=ce(e.length,Z),s=Math.min(this.sidePage,t),i=this.head?.card.unit_label??this.unitHead?.unit.label??"";return n`<aside class="panel fside" data-file-side>
+      <h3>${o("הדיירים ב{unit} {label}",{unit:this.unitWord(),label:i})}</h3>
+      <div class="list">${this.side?e.slice((s-1)*Z,s*Z).map(r=>this.residentLink(r)):n`<sw-state-panel state="loading" compact></sw-state-panel>`}</div>
+      ${t>1?n`<sw-pager .page=${s} .pages=${t} @page-change=${r=>this.sidePage=r.detail.page}></sw-pager>`:p}
+      <p class="foot-note">${o("התיק המלא מוצג לחברת הניהול ולמנהל המערכת. ועד הבית רואה רק מה שהותר לו בהגדרות. כל הצגת קוד וכל ייצוא נרשמים ביומן.")}</p>
+    </aside>`}render(){return this.gone?n`<sw-state-panel icon="users" state="empty" heading=${o("התיק לא זמין")} hint=${o("הדייר או הדירה לא נמצאו, או שאין לכם הרשאה לראות את התיק.")} data-file-gone
+        actionLabel=${o("חזרה לדיירים")} @action=${()=>window.location.hash="/tenants/residents"}></sw-state-panel>`:this.headError?n`<sw-state-panel state="error" heading=${o("התיק לא נטען")} hint=${this.headError} actionLabel=${o("לנסות שוב")} @action=${()=>void this.loadHead()}></sw-state-panel>`:!this.head&&!this.unitHead?n`<sw-state-panel state="loading"></sw-state-panel>`:n`
+      ${this.headPanel()}
+      ${this.notice?n`<div class="notice" role="status" data-notice>${this.notice}</div>`:p}
+      ${this.exportError?n`<div class="err" role="alert" data-export-error>${this.exportError}</div>`:p}
+      <div class="fcols">
+        <section class="panel fmain" data-file-part=${this.tab}>${this.tabs()}${this.body()}</section>
+        ${this.sidePanel()}
+      </div>`}};$.styles=[H,D`
+    :host { flex: 1 1 0; contain: size; }
+    .fhead { flex: none; flex-direction: row; align-items: center; gap: var(--sw-s-3); padding-block: var(--sw-s-3); }
+    .fhead .who { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--sw-s-1); }
+    .fhead .who h2 { margin: 0; display: flex; align-items: center; gap: var(--sw-s-1h); font-size: var(--sw-fs-xl); font-weight: 800; color: var(--sw-heading); min-inline-size: 0; }
+    .fhead .who h2 .nm { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fhead .meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sw-s-1h) var(--sw-s-3); font-size: var(--sw-fs-sm); color: var(--sw-text-2); min-inline-size: 0; }
+    .fhead .meta .ph { font-variant-numeric: tabular-nums; unicode-bidi: isolate; direction: ltr; letter-spacing: 0.04em; color: var(--sw-heading); }
+    .fhead .acts { display: flex; align-items: center; gap: var(--sw-s-2); flex: none; }
+    .fhead .acts sw-segmented { flex: none; }
+    .fcols { flex: 1; min-block-size: 0; display: grid; gap: var(--sw-s-3); grid-template-columns: minmax(0, 1fr) calc(var(--sw-tree-w) * 1.1); }
+    .fmain { gap: var(--sw-s-2); }
+    .tabs-narrow { display: none; }
+    .tools { display: flex; align-items: center; gap: var(--sw-s-2); flex: none; min-inline-size: 0; }
+    .tools .muted { margin-inline-start: auto; }
+    .pagerow .span { font-variant-numeric: tabular-nums; }
+    .item .tx small .who-n { display: none; }
+    .rows { display: flex; flex-direction: column; gap: var(--sw-s-1h); flex: 1; min-block-size: 0; overflow: hidden; }
+    :host([data-long-lists='scroll']) .rows { overflow-y: auto; overscroll-behavior: contain; }
+    .item { flex: none; block-size: var(--sw-ctl-h-lg); box-sizing: content-box; }
+    .item .ic { color: var(--sw-text-2); flex: none; }
+    .item .tx b .by { font-weight: var(--sw-fw-regular); color: var(--sw-text-2); }
+    .item .end { display: flex; align-items: center; gap: var(--sw-s-1); flex: none; }
+    .item .when { font-size: var(--sw-fs-xs); color: var(--sw-text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .pagerow { display: flex; align-items: center; justify-content: space-between; gap: var(--sw-s-2); flex: none; min-block-size: var(--sw-ctl-h-lg); }
+    .details { flex: 1; min-block-size: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--sw-s-3); }
+    .details > * { min-block-size: 0; display: flex; flex-direction: column; gap: var(--sw-s-2); }
+    .details h3, .fside h3 { margin: 0; font-size: var(--sw-fs-sm); font-weight: var(--sw-fw-semibold); color: var(--sw-text-2); flex: none; }
+    .dview { display: none; flex: none; }
+    .access { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--sw-s-3); }
+    .access .code { font-variant-numeric: tabular-nums; unicode-bidi: isolate; direction: ltr; letter-spacing: 0.2em; font-weight: 800; color: var(--sw-heading); }
+    .fside { gap: var(--sw-s-2); }
+    .fside .list { flex: 1; min-block-size: 0; overflow: hidden; }
+    .fside a.well { text-decoration: none; color: inherit; }
+    .fside a.well[aria-current='true'] { background: var(--sw-accent-soft); }
+    .foot-note { flex: none; margin: 0; font-size: var(--sw-fs-xs); color: var(--sw-text-2); line-height: 1.5; }
+    .notice { flex: none; padding: var(--sw-s-1h) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-success-soft); color: var(--sw-success-text); font-size: var(--sw-fs-sm); }
+    .err { color: var(--sw-danger-text); font-size: var(--sw-fs-sm); }
+    sw-state-panel { flex: 1; min-block-size: 0; }
+    .people-narrow { display: none; }
+    @media (max-width: 68.6875em) { /* 1099px */
+      .fcols { grid-template-columns: minmax(0, 1fr); }
+      .fside { display: none; }
+      .people-narrow { display: flex; flex-wrap: wrap; gap: var(--sw-s-1); }
+    }
+    @media (max-width: 56.1875em) { /* 899px */
+      .fhead { flex-wrap: wrap; padding: var(--sw-s-2) var(--sw-s-3); gap: var(--sw-s-2); }
+      .fhead sw-avatar { display: none; }
+      .fhead .who h2 { font-size: var(--sw-fs-lg); }
+      .fhead .acts { inline-size: 100%; }
+      .fhead .acts sw-segmented { flex: 1; }
+      .fhead .acts .lb { display: none; }
+      .tabs-wide { display: none; }
+      .tabs-narrow { display: block; flex: none; }
+      .details { grid-template-columns: minmax(0, 1fr); }
+      .dview { display: block; }
+      .details > [data-dv] { display: none; }
+      .details > [data-dv][data-on] { display: flex; }
+      .tools .muted { display: none; }
+      /* a phone row keeps its words: who moves into the second line, the end keeps the time only */
+      .item .end .tag[data-actor-tag] { display: none; }
+      .item .tx small .who-n { display: inline; }
+    }
+  `];b([x()],$.prototype,"scope",2);b([x()],$.prototype,"subjectId",2);b([u()],$.prototype,"head",2);b([u()],$.prototype,"unitHead",2);b([u()],$.prototype,"headError",2);b([u()],$.prototype,"gone",2);b([u()],$.prototype,"tab",2);b([u()],$.prototype,"page",2);b([u()],$.prototype,"who",2);b([u()],$.prototype,"rows",2);b([u()],$.prototype,"rowsError",2);b([u()],$.prototype,"fit",2);b([u()],$.prototype,"detail",2);b([u()],$.prototype,"detailsView",2);b([u()],$.prototype,"side",2);b([u()],$.prototype,"sidePage",2);b([u()],$.prototype,"exporting",2);b([u()],$.prototype,"exportError",2);b([u()],$.prototype,"notice",2);b([u()],$.prototype,"shownCode",2);b([u()],$.prototype,"codeError",2);b([u()],$.prototype,"revealing",2);$=b([j("tenants-file")],$);var Rs=Object.defineProperty,Fs=Object.getOwnPropertyDescriptor,v=(e,t,s,i)=>{for(var r=i>1?void 0:i?Fs(t,s):t,d=e.length-1,l;d>=0;d--)(l=e[d])&&(r=(i?l(t,s,r):l(r))||r);return i&&r&&Rs(t,s,r),r};const js=12,Re=7,qs=6,Fe=4,As=300;let m=class extends B{constructor(){super(...arguments),this.route=null,this.summary=null,this.loadError="",this.off=!1,this.buildingId="",this.structure=null,this.overview=null,this.buildingError="",this.openFloor="",this.unitId="",this.treePage=1,this.treeFit=-1,this.floorPage=1,this.filters=le,this.searchText="",this.listPage=1,this.list=null,this.listError="",this.unitCards=null,this.unitError="",this.peoplePage=1,this.cardId="",this.card=null,this.cardError="",this.step="building",this.editorOpen=!1,this.editorCard=null,this.moving=null,this.moveTo="",this.moveError="",this.filtersOpen=!1,this.notice="",this.lists=new $e(this,()=>{this.treePage=1,this.floorPage=1,this.peoplePage=1,this.listPage=1,this.loadList()}),this.searchTimer=0,this.noticeTimer=0,this.treeRo=null,this.treeSeen=null,this.treeFrame=0,this.seq={building:0,list:0,unit:0,card:0}}connectedCallback(){super.connectedCallback(),this.loadSummary()}disconnectedCallback(){super.disconnectedCallback(),window.clearTimeout(this.searchTimer),window.clearTimeout(this.noticeTimer),cancelAnimationFrame(this.treeFrame),this.treeRo?.disconnect(),this.treeRo=null,this.treeSeen=null}updated(){const e=this.renderRoot.querySelector("[data-tenants-tree]");e!==this.treeSeen&&(this.treeRo?.disconnect(),this.treeSeen=e,e&&(this.treeRo??=new ResizeObserver(()=>this.measureTree()),this.treeRo.observe(e))),cancelAnimationFrame(this.treeFrame),e&&(this.treeFrame=requestAnimationFrame(()=>this.measureTree()))}measureTree(){const e=this.renderRoot.querySelector("[data-tenants-tree]"),t=e?.querySelector("sw-place-tree"),s=t?.shadowRoot?.querySelectorAll(".line");if(!this.lists.paged||!e||!t||!e.offsetParent||!s||s.length<2)return;const i=getComputedStyle(e),r=t.shadowRoot?.querySelector("nav"),d=t.getBoundingClientRect().top,l=s[0].getBoundingClientRect(),c=s[1].getBoundingClientRect(),g=c.top-l.top,f=e.querySelector(".tree-pager"),w=ht({room:e.clientHeight-parseFloat(i.paddingTop)-parseFloat(i.paddingBottom),chrome:l.top-d+(r?parseFloat(getComputedStyle(r).paddingBottom):0),step:g,gap:c.top-l.bottom,pager:f?f.getBoundingClientRect().height+(parseFloat(i.rowGap)||0):g},fe({...this.treeInput(),perPage:0,page:1}).rows.length-1);g>0&&w!==this.treeFit&&(this.treeFit=w,this.treePage=this.treePageNow())}async loadSummary(){this.loadError="",this.off=!1;try{const e=await nt();this.summary=e;const t=e.buildings[0]?.id??"";t&&!e.buildings.some(s=>s.id===this.buildingId)&&await this.pickBuilding(t)}catch(e){e instanceof V&&e.status===404?this.off=!0:this.loadError=y(e)}}async pickBuilding(e){const t=++this.seq.building;this.buildingId=e,this.structure=null,this.overview=null,this.buildingError="",this.unitId="",this.openFloor="",this.unitCards=null,this.card=null,this.cardId="",this.filters=le,this.searchText="",this.list=null,this.treePage=this.floorPage=this.listPage=1;try{const[s,i]=await Promise.all([Ee(e),Ce(e)]);if(t!==this.seq.building)return;this.structure=s,this.overview=i;const r=W(i.units),d=R(s),l=d.flatMap(c=>c.units).find(c=>(r.get(c.id)?.cards??0)>0);this.openFloor=l?.floor_id??d[0]?.id??"",l&&await this.pickUnit(l.id,{step:!1}),this.treePage=this.treePageNow()}catch(s){t===this.seq.building&&(this.buildingError=y(s))}}async refreshBuilding(){const e=this.buildingId;if(e)try{const[t,s]=await Promise.all([Ee(e),Ce(e)]);if(e!==this.buildingId)return;this.structure=t,this.overview=s}catch{}}async loadList(){if(!this.buildingId||!J(this.filters)){this.list=null,this.listError="";return}const e=++this.seq.list,t=ee(this.lists.paged,Re,100);try{const s=await Jt(this.buildingId,vt(this.filters,this.lists.paged?this.listPage:1,t));if(e!==this.seq.list)return;this.list=s,this.listError=""}catch(s){e===this.seq.list&&(this.listError=y(s))}}async pickUnit(e,t={}){const s=++this.seq.unit;this.unitId=e,this.openFloor=pt(this.structure,e)||this.openFloor,this.treePage=this.treePageNow(),this.unitCards=null,this.unitError="",this.peoplePage=1,this.card=null,this.cardId="",t.step!==!1&&(this.step="unit");try{const i=await qe(e);if(s!==this.seq.unit)return;this.unitCards=i;const r=t.cardId&&i.cards.some(d=>d.id===t.cardId)?t.cardId:i.cards[0]?.id??"";if(r){const d=i.cards.findIndex(l=>l.id===r);this.peoplePage=this.lists.paged?Math.floor(d/Fe)+1:1,await this.pickCard(r)}}catch(i){s===this.seq.unit&&(this.unitError=y(i))}}async pickCard(e){const t=++this.seq.card;this.cardId=e,this.cardError="";try{const s=await He(e);t===this.seq.card&&(this.card=s.card)}catch(s){t===this.seq.card&&(this.card=null,this.cardError=y(s))}}say(e){this.notice=e,window.clearTimeout(this.noticeTimer),this.noticeTimer=window.setTimeout(()=>this.notice="",6e3)}buildingKind(){return this.summary?.buildings.find(e=>e.id===this.buildingId)?.kind}unitWord(){return M("unit",this.buildingKind())}treePageNow(){return ut(this.treeInput())}treeInput(){const e=this.summary?.buildings.find(t=>t.id===this.buildingId);return{buildingId:this.buildingId,buildingName:e?.name??"",structure:this.structure,reach:W(this.overview?.units),openFloor:this.openFloor,selectedUnit:this.unitId,perPage:this.lists.paged?this.treeFit<0?js:this.treeFit:0,page:this.treePage,unitName:(t,s)=>s?a("{unit} {label} · {n}",{unit:this.unitWord(),label:t.label,n:s}):a("{unit} {label}",{unit:this.unitWord(),label:t.label}),floorName:t=>t.name}}onTree(e,t){if(e.startsWith("f:")){const s=e.slice(2);this.openFloor=t&&this.openFloor===s?"":s,this.floorPage=1;return}e.startsWith("u:")&&this.pickUnit(e.slice(2))}setFilters(e){this.filters={...this.filters,...e},this.listPage=1,this.loadList()}onSearch(e){this.searchText=e,window.clearTimeout(this.searchTimer),this.searchTimer=window.setTimeout(()=>this.setFilters({q:e.trim()}),As)}clearFilters(){window.clearTimeout(this.searchTimer),this.searchText="",this.filters=le,this.list=null,this.listPage=1}openEditor(e){this.editorCard=e,this.editorOpen=!0}async onSaved(e){const t=!this.editorCard;this.editorOpen=!1,this.say(t?a("הכרטיס של {name} נוצר.",{name:e.name}):a("השינויים בכרטיס של {name} נשמרו.",{name:e.name})),await Promise.all([this.refreshBuilding(),this.pickUnit(e.unit_id,{step:!1,cardId:e.id}),this.loadList()])}async move(){const e=this.moving;if(!(!e||!this.moveTo)){this.moveError="";try{const t=await es(e.id,e.revision,this.moveTo);this.moving=null;const s=oe(this.structure,t.card.unit_id);this.say(a("{name} הועבר לדירה {label}.",{name:t.card.name,label:s?.label??""})),await Promise.all([this.refreshBuilding(),this.pickUnit(t.card.unit_id,{step:!1,cardId:t.card.id}),this.loadList()])}catch(t){const s=t instanceof V?Le(t.status,t.body.code,t.body.details):null;this.moveError=s?.key==="phone_limit"?a("בדירה שנבחרה כבר {n} מספרי טלפון - זו המגבלה של הבניין.",{n:s.limit??this.overview?.limits.phones_per_unit??0}):s?.key==="phone_taken"?a("המספר של הכרטיס כבר רשום בכרטיס אחר."):s?.key==="card_moved"?a("הכרטיס השתנה בינתיים. סגרו ופתחו שוב."):y(t)}}}async removeResident(e){if(await K({heading:a("הסרת כרטיס דייר"),body:a("הכרטיס של {name} יוסר מהדירה ויופיע ברשימה כדייר לשעבר. הטלפונים שצומדו לכרטיס יתנתקו, ולא יישלחו אליו עוד הודעות.",{name:e.name}),confirmLabel:a("הסרה"),danger:!0}))try{await ts(e.id,e.revision),this.say(a("הכרטיס של {name} הוסר.",{name:e.name})),await Promise.all([this.refreshBuilding(),this.pickUnit(e.unit_id,{step:!1}),this.loadList()])}catch(s){this.cardError=y(s)}}kpis(){const e=mt(this.overview?.counts),t=this.filters,s=(d,l,c,g,f,w)=>{const _=n`<span class="dot"></span><div><b class="num">${c}</b><span class="l">${g}</span></div>`;return w?n`<button type="button" class="kpi" data-kpi=${d} style="--c:${l}" aria-pressed=${f?"true":"false"} @click=${w}>${_}</button>`:n`<div class="kpi" data-kpi=${d} style="--c:${l}">${_}</div>`},i=d=>()=>this.setFilters({channel:t.channel===d?"":d,status:"current"}),r=!!this.overview?.can_manage;return n`<div class="kpis" role="group" aria-label=${a("מספרי הבניין")}>
+      ${s("units","var(--sw-unknown)",e.units,a("יחידות"),null)}
+      ${s("cards","var(--sw-unknown)",e.cards,a("דיירים כעת"),null)}
+      ${s("app","var(--sw-accent)",`${e.appPct}%`,a("עם טלפון מצומד"),t.channel==="app",i("app"))}
+      ${r?s("wa","var(--sw-success)",`${e.waPct}%`,a("וואטסאפ בלבד"),t.channel==="wa",i("wa")):p}
+      ${s("none","var(--sw-text-3)",e.none,a("ללא ערוץ קשר"),t.channel==="none",i("none"))}
+      ${r?s("former","var(--sw-text-3)",e.former,a("דיירים לשעבר"),t.status==="former",()=>this.setFilters({status:t.status==="former"?"current":"former",channel:""})):p}
+    </div>`}tree(){const e=fe(this.treeInput());return n`<section class="panel tree" data-tenants-tree>
+      <sw-place-tree class="grow scrollable" heading=${a("קומות ודירות")} foldLabel=${a("קיפול")} unfoldLabel=${a("פתיחה")} .rows=${e.rows}
+        .selected=${this.unitId?`u:${this.unitId}`:`b:${this.buildingId}`}
+        @place-select=${t=>this.onTree(t.detail,!1)} @place-toggle=${t=>this.onTree(t.detail,!0)}></sw-place-tree>
+      ${e.pages>1?n`<div class="tree-pager"><sw-pager .page=${e.page} .pages=${e.pages} @page-change=${t=>this.treePage=t.detail.page}></sw-pager></div>`:p}
+    </section>`}reachText(e){return a(e==="app"?"טלפון מצומד":e==="wa"?"וואטסאפ":e==="none"?"ללא ערוץ":"ריקה")}buildingPicker(){const e=this.summary?.buildings??[];if(e.length<2)return p;const t=e.map(s=>({id:s.id,label:s.name,count:s.cards}));return n`<sw-dropdown dd-size="sm" label=${a("בניין")} icon="building" .items=${t} .value=${this.buildingId} data-building-picker
+      @change=${s=>void this.pickBuilding(s.detail.id)}></sw-dropdown>`}middle(){const e=this.summary?.buildings.find(f=>f.id===this.buildingId),t=n`<h2><span class="t bn" title=${e?.name??""}>${e?.name??""}</span><span class="sp"></span>${this.buildingPicker()}</h2>`;if(J(this.filters))return n`<section class="panel" data-step="building" ?data-on=${this.step==="building"} data-tenants-results>${t}${this.results()}</section>`;const s=R(this.structure),i=W(this.overview?.units),r=s.find(f=>f.id===this.openFloor)??null,d=r?.units??[],l=ee(this.lists.paged,qs,d.length),c=te(d.length,l),g=Math.min(this.floorPage,c);return n`<section class="panel" data-step="building" ?data-on=${this.step==="building"} data-tenants-building>
+      ${t}
+      <div class="mid">
+        <tenants-residents-picture .structure=${this.structure} .reach=${i} name=${e?.name??""} selected=${this.unitId} floor=${this.openFloor}
+          @unit-pick=${f=>void this.pickUnit(f.detail.id)}
+          @floor-pick=${f=>{this.openFloor=f.detail.id,this.floorPage=1,this.treePage=this.treePageNow()}}></tenants-residents-picture>
+        ${r?n`<div class="floor" data-floor-list=${r.id}>
+          <h3>${a("{floor} · {n} יחידות",{floor:r.name,n:d.length})}</h3>
+          <div class="list scrollable grow">
+            ${d.slice((g-1)*l,g*l).map(f=>{const w=i.get(f.id),_=w?.reach??"empty";return n`<button type="button" class="well" data-unit-row=${f.id} aria-current=${f.id===this.unitId?"true":"false"} @click=${()=>void this.pickUnit(f.id)}>
+                <span class="no" title=${f.label}>${f.label}</span>
+                <div class="tx"><b>${f.kind==="vacant"?a("פנויה"):w?.cards?M("residentsCount",this.buildingKind(),{n:w.cards}):M("noResidents",this.buildingKind())}</b>
+                  <small>${w?.phones?a("{n} מספרים",{n:w.phones}):a("בלי מספר")}${w?.former?` · ${a("{n} לשעבר",{n:w.former})}`:""}</small></div>
+                <span class="tag ${_==="app"?"acc":_==="wa"?"ok":""}">${this.reachText(_)}</span></button>`})}
+            ${d.length?p:n`<p class="muted">${a("בקומה הזו אין יחידות.")}</p>`}
+          </div>
+          ${c>1?n`<sw-pager .page=${g} .pages=${c} @page-change=${f=>this.floorPage=f.detail.page}></sw-pager>`:p}
+        </div>`:p}
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><i style="--c:color-mix(in srgb, var(--sw-accent) 40%, var(--sw-surface))"></i>${a("טלפון מצומד")}</span>
+        <span><i style="--c:color-mix(in srgb, var(--sw-success) 45%, var(--sw-surface))"></i>${a("וואטסאפ בלבד")}</span>
+        <span><i class="dash"></i>${a("ללא ערוץ קשר")}</span>
+        <span><i style="--c:var(--sw-surface-3)"></i>${M("noResidents",this.buildingKind())}</span>
+      </div>
+    </section>`}results(){if(this.listError)return n`<sw-state-panel state="error" compact heading=${a("הרשימה לא נטענה")} hint=${this.listError} actionLabel=${a("לנסות שוב")} @action=${()=>void this.loadList()}></sw-state-panel>`;const e=this.list;if(!e)return n`<sw-state-panel state="loading" compact></sw-state-panel>`;const t=this.lists.paged?Re:e.limit,s=this.lists.paged?te(e.total,t):1,i=!!this.overview?.sees_phones;return e.rows.length?n`<p class="muted" data-results-count>${a("{n} כרטיסים מתאימים",{n:e.total})}${!this.lists.paged&&e.total>e.rows.length?` · ${a("מוצגים {m} הראשונים",{m:e.rows.length})}`:""}</p>
+      <div class="rows scrollable" role="list" aria-label=${a("תוצאות")}>
+        ${e.rows.map(r=>this.resultRow(r,i))}
+      </div>
+      ${s>1?n`<div class="foot"><span></span><sw-pager .page=${this.listPage} .pages=${s}
+        @page-change=${r=>{this.listPage=r.detail.page,this.loadList()}}></sw-pager></div>`:p}`:n`<sw-state-panel icon="search" state="empty" compact heading=${a("אין כרטיסים שמתאימים")} hint=${a("נסו מילה אחרת, או נקו את הסינון.")}
+        actionLabel=${a("ניקוי הסינון")} @action=${()=>this.clearFilters()} data-no-results></sw-state-panel>`}resultRow(e,t){const s=e.name||a("כרטיס שנמחק"),i=Ne(e,t),r=a("{unit} {label} · {floor}",{unit:this.unitWord(),label:e.unit_label,floor:e.floor_name}),d=n`<sw-avatar decorative name=${s} size="28"></sw-avatar>
+      <div class="tx"><b title=${s}>${s}</b><small>${r} · ${L()[e.role]}</small></div>
+      <span class="tags">
+        ${i.kind==="masked"?n`<span class="ph num">${i.text}</span>`:p}
+        ${e.removed?p:n`<span class="tag ${e.channel==="app"?"acc":e.channel==="wa"?"ok":""}">${Oe()[e.channel]}</span>`}
+        ${e.status!=="current"?n`<span class="tag ${e.status==="former"?"bad":"warn"}">${ie()[e.status]}</span>`:p}
+      </span>`;return e.removed?n`<div class="well" role="listitem" data-result=${e.id} data-removed>${d}</div>`:n`<div role="listitem"><button type="button" class="well" data-result=${e.id} aria-current=${e.id===this.cardId?"true":"false"}
+          @click=${()=>void this.pickUnit(e.unit_id,{cardId:e.id})}>${d}</button></div>`}unitPanel(){const e=this.unitId?oe(this.structure,this.unitId):null,t=this.summary?.buildings.find(z=>z.id===this.buildingId),s=this.overview,i=!!s?.can_manage;if(!e)return n`<section class="panel" data-step="unit" ?data-on=${this.step==="unit"} data-tenants-unit="">
+        <sw-state-panel icon="building" state="empty" quiet heading=${a("בחרו דירה")} hint=${a("בתמונת הבניין, ברשימת הקומה או בעץ.")}></sw-state-panel></section>`;const r=this.structure?.floors.find(z=>z.id===e.floor_id),d=W(s?.units).get(e.id),l=s?.limits.phones_per_unit??0,c=d?.phones??0,g=this.unitCards?.cards??[],f=ee(this.lists.paged,Fe,g.length),w=te(g.length,f),_=Math.min(this.peoplePage,w);return n`<section class="panel" data-step="unit" ?data-on=${this.step==="unit"} data-tenants-unit=${e.id}>
+      <h2><span class="t">${a("{unit} {label}",{unit:this.unitWord(),label:e.label})}</span><small title=${`${r?.name??""} · ${t?.name??""}`}>${r?.name??""} · ${t?.name??""}</small><span class="sp"></span>
+        <span class="tag ${l&&c>=l?"warn":""}" data-unit-phones title=${l&&c>=l?a("הדירה הגיעה למגבלת המספרים"):a("מספרי טלפון שונים בדירה, מתוך המגבלה של הבניין")}>${a("{used}/{limit} מספרים",{used:c,limit:l})}</span>
+        ${this.opensFiles()?n`<a class="pill mini" data-open-unit-file href=${G("unit",e.id)} title=${a("תיק הדירה")}><sw-icon name="case" size="15"></sw-icon><span class="lb">${a("תיק הדירה")}</span></a>`:p}
+        ${i?n`<button type="button" class="pill mini" data-add-to-unit @click=${()=>this.openEditor(null)}><sw-icon name="plus" size="15"></sw-icon><span class="lb">${a("דייר לדירה")}</span></button>`:p}</h2>
+      ${this.unitError?n`<sw-state-panel state="error" compact heading=${a("הדירה לא נטענה")} hint=${this.unitError} actionLabel=${a("לנסות שוב")} @action=${()=>void this.pickUnit(e.id,{step:!1})}></sw-state-panel>`:this.unitCards?g.length?n`<div class="unit-top">
+            <div class="people scrollable" role="group" aria-label=${a("הדיירים בדירה")}>
+              ${g.slice((_-1)*f,_*f).map(z=>n`<button type="button" class="pill who" data-person=${z.id} aria-current=${z.id===this.cardId?"true":"false"} title=${z.name}
+                @click=${()=>void this.pickCard(z.id)}><sw-avatar decorative name=${z.name} size="24"></sw-avatar><span>${z.name}</span></button>`)}
+            </div>
+            ${w>1?n`<sw-pager .page=${_} .pages=${w} @page-change=${z=>this.peoplePage=z.detail.page}></sw-pager>`:p}
+          </div>
+          ${this.cardError?n`<sw-state-panel state="error" compact heading=${a("הכרטיס לא נטען")} hint=${this.cardError} actionLabel=${a("לנסות שוב")} @action=${()=>void this.pickCard(this.cardId)}></sw-state-panel>`:this.card?n`<tenants-resident-card .card=${this.card} ?seesPhones=${!!s?.sees_phones} ?canManage=${i} fileHref=${this.opensFiles()?G("card",this.card.id):""}
+                @card-edit=${()=>this.openEditor(this.card)} @card-move=${()=>{this.moving=this.card,this.moveTo="",this.moveError=""}}
+                @card-remove=${()=>this.card&&void this.removeResident(this.card)} @card-changed=${()=>void Promise.all([this.refreshBuilding(),this.pickCard(this.cardId)])}></tenants-resident-card>`:n`<sw-state-panel state="loading" compact></sw-state-panel>`}`:n`<div class="well" data-empty-unit><div class="tx"><b>${e.kind==="vacant"?a("היחידה מסומנת כפנויה"):a("הדירה ריקה")}</b>
+            <small>${a(i?"אין כרטיסי דייר. הוסיפו דייר כדי שיקבל הודעות ויוכל להתחבר לאפליקציה.":"אין כרטיסי דייר.")}</small></div></div>`:n`<sw-state-panel state="loading" compact></sw-state-panel>`}
+    </section>`}filtersDialog(){if(!this.filtersOpen)return p;const e=this.filters,t=[{id:"",label:a("כל התפקידים")},{id:"committee_any",label:a("כל חברי הוועד")},...Ae.map(l=>({id:l,label:L()[l]}))],s=[{id:"",label:a("כל הקומות")},...R(this.structure).map(l=>({id:l.id,label:l.name}))],i=a("הכול"),r=!!this.overview?.can_manage,d=r?["app","wa","none"]:["app","none"];return n`<sw-dialog open heading=${a("סינון הדיירים")} @close=${()=>this.filtersOpen=!1}>
+      <div class="fgrid" data-filters>
+        ${r?n`<sw-segmented block label=${a("מצב")} .options=${[{value:"current",label:ie().current},{value:"former",label:ie().former},{value:"all",label:i}]} .value=${e.status}
+          data-filter="status" @change=${l=>this.setFilters({status:l.detail.value})}></sw-segmented>`:p}
+        <sw-segmented block label=${a("ערוץ קשר")} .options=${[{value:"",label:i},...d.map(l=>({value:l,label:Oe()[l]}))]} .value=${e.channel}
+          data-filter="channel" @change=${l=>this.setFilters({channel:l.detail.value})}></sw-segmented>
+        ${r?n`<sw-segmented block label=${a("הסכמה לוואטסאפ")} .options=${[{value:"",label:i},...["yes","no","unknown"].map(l=>({value:l,label:ae()[l]}))]} .value=${e.consent}
+          data-filter="consent" @change=${l=>this.setFilters({consent:l.detail.value})}></sw-segmented>`:p}
+        <sw-dropdown block label=${a("תפקיד")} .items=${t} .value=${e.role} data-filter="role" @change=${l=>this.setFilters({role:l.detail.id})}></sw-dropdown>
+        <sw-dropdown block label=${a("קומה")} .items=${s} .value=${e.floorId} data-filter="floor" @change=${l=>this.setFilters({floorId:l.detail.id,unitId:""})}></sw-dropdown>
+      </div>
+      <div class="foot" slot="footer">
+        <button type="button" class="pill" ?disabled=${!J(e)} @click=${()=>this.clearFilters()}>${a("ניקוי")}</button>
+        <button type="button" class="pill primary" @click=${()=>this.filtersOpen=!1}>${a("הצגת התוצאות")}</button>
+      </div>
+    </sw-dialog>`}moveDialog(){const e=this.moving;if(!e)return p;const t=R(this.structure).flatMap(s=>s.units.filter(i=>i.id!==e.unit_id).map(i=>({id:i.id,label:a("{unit} {label}",{unit:this.unitWord(),label:i.label}),group:s.name})));return n`<sw-dialog open heading=${a("העברת {name} לדירה אחרת",{name:e.name})} @close=${()=>this.moving=null}>
+      <div class="fgrid" data-move-dialog>
+        <sw-dropdown block label=${a("הדירה החדשה")} .items=${t} .value=${this.moveTo} placeholder=${a("בחרו דירה")} @change=${s=>this.moveTo=s.detail.id}></sw-dropdown>
+        <p class="muted">${a("המספר, ההסכמה והטלפונים המצומדים עוברים עם הכרטיס. המגבלה של מספרים לדירה נבדקת בדירה החדשה.")}</p>
+        ${this.moveError?n`<div class="err" role="alert" data-move-error>${this.moveError}</div>`:p}
+      </div>
+      <div class="foot" slot="footer">
+        <button type="button" class="pill" @click=${()=>this.moving=null}>${a("ביטול")}</button>
+        <button type="button" class="pill primary" data-move-save ?disabled=${!this.moveTo} @click=${()=>void this.move()}>${a("העברה")}</button>
+      </div>
+    </sw-dialog>`}opensFiles(){const e=this.summary?.buildings.find(t=>t.id===this.buildingId);return!!(this.summary?.can.file||e?.committee)}render(){const e=gs(this.route?.segments);if(e)return n`<tenants-file .scope=${e.scope} .subjectId=${e.id}></tenants-file>`;if(this.off)return n`<sw-state-panel icon="users" state="empty" heading=${a("ניהול הדיירים לא פעיל")} hint=${a("המודול כבוי במערכת הזו, או שאין לכם הרשאה לראות דיירים.")} data-tenants-off></sw-state-panel>`;if(this.loadError)return n`<sw-state-panel state="error" heading=${a("הדיירים לא נטענו")} hint=${this.loadError} actionLabel=${a("לנסות שוב")} @action=${()=>void this.loadSummary()}></sw-state-panel>`;const t=this.summary;if(!t)return n`<sw-state-panel state="loading"></sw-state-panel>`;if(!t.buildings.length)return n`<sw-state-panel icon="building" state="empty" heading=${a("אין בניינים להצגה")} hint=${a("אין בניין באתר שמותר לכם לראות בו דיירים, או שעוד לא הוגדרו בניינים בעץ המבנה של האתר.")} data-no-buildings></sw-state-panel>`;const s=t.buildings.find(c=>c.id===this.buildingId),i=this.overview,r=ft(this.filters)-(this.filters.q.trim()?1:0),d=i?.sees_phones?a("חיפוש לפי שם, דירה או מספר טלפון"):a("חיפוש לפי שם או דירה"),l=this.unitId?oe(this.structure,this.unitId):null;return n`
+      <div class="bar">
+        <sw-field type="search" .value=${this.searchText} placeholder=${d} label=${a("חיפוש דיירים")} data-search
+          @input=${c=>this.onSearch(c.target.value)} @search-clear=${()=>this.onSearch("")}></sw-field>
+        <button type="button" class="pill" data-open-filters aria-haspopup="dialog" @click=${()=>this.filtersOpen=!0}>
+          <sw-icon name="filter" size="16"></sw-icon><span class="filters-lb">${a("סינון")}</span>${r?n`<span class="tag acc num" data-filter-count>${r}</span>`:p}</button>
+        ${J(this.filters)?n`<button type="button" class="pill" data-clear-filters @click=${()=>this.clearFilters()}><sw-icon name="close" size="15"></sw-icon>${a("ניקוי")}</button>`:p}
+        <span class="sp"></span>
+        ${i?.can_manage?n`<tenants-invite-key buildingId=${this.buildingId} unitId=${this.unitId} .structure=${this.structure}></tenants-invite-key>`:p}
+        ${i?.can_manage?n`<button type="button" class="pill primary" data-new-card ?disabled=${!l} title=${l?"":a("בחרו דירה קודם")} @click=${()=>this.openEditor(null)}>
+          <sw-icon name="plus" size="16"></sw-icon><span class="lb">${a("כרטיס דייר חדש")}</span></button>`:p}
+      </div>
+      ${this.notice?n`<div class="notice" role="status" data-notice>${this.notice}</div>`:p}
+      ${this.kpis()}
+      <sw-segmented class="steps" block label=${a("תצוגה")} .options=${[{value:"building",label:a("הבניין")},{value:"unit",label:a("הדירה")}]} .value=${this.step}
+        @change=${c=>this.step=c.detail.value}></sw-segmented>
+      ${this.buildingError?n`<sw-state-panel state="error" heading=${a("הבניין לא נטען")} hint=${this.buildingError} actionLabel=${a("לנסות שוב")} @action=${()=>void this.pickBuilding(this.buildingId)}></sw-state-panel>`:this.structure?n`<div class="cols">${this.tree()}${this.middle()}${this.unitPanel()}</div>`:n`<sw-state-panel state="loading"></sw-state-panel>`}
+      <tenants-resident-editor .open=${this.editorOpen} .card=${this.editorCard} unitId=${this.editorCard?.unit_id??this.unitId}
+        unitName=${l?a("{unit} {label} · {building}",{unit:this.unitWord(),label:l.label,building:s?.name??""}):""}
+        .unitPhones=${W(i?.units).get(this.editorCard?.unit_id??this.unitId)?.phones??0} .limit=${i?.limits.phones_per_unit??0}
+        @close=${()=>this.editorOpen=!1} @saved=${c=>void this.onSaved(c.detail.card)}></tenants-resident-editor>
+      ${this.filtersDialog()}
+      ${this.moveDialog()}`}};m.styles=[H,D`
+    /* the room the category page leaves under its heading, whatever the content: size containment keeps the content from growing the
+       page (the page never scrolls; every list inside pages), flex takes what is left */
+    :host { flex: 1 1 0; contain: size; }
+    /* the long lists set to scroll: the residents of a unit scroll inside two rows of names (the card below keeps its room) */
+    :host([data-long-lists='scroll']) .people { max-block-size: calc(var(--sw-ctl-h-lg) * 2 + var(--sw-s-1h)); }
+    .no { flex: none; inline-size: var(--sw-s-8); block-size: var(--sw-s-8); border-radius: var(--sw-r-sm); display: grid; place-items: center; background: var(--sw-surface-3); color: var(--sw-heading); font-weight: 800; font-size: var(--sw-fs-sm); overflow: hidden; }
+    /* the residents of a unit wrap inside the panel's width, two names to a line at most (a long name ends in an ellipsis; the whole
+       name is its title and the card's heading below): a page of four is two lines, and the card keeps its room */
+    .people { display: flex; flex-wrap: wrap; gap: var(--sw-s-1h); flex: 1 1 0; min-inline-size: 0; }
+    .people .pill { max-inline-size: calc((100% - var(--sw-s-1h)) / 2); min-inline-size: 0; padding-inline: var(--sw-s-1) var(--sw-s-3); }
+    .people .pill span { overflow: hidden; text-overflow: ellipsis; min-inline-size: 0; }
+    .people .pill.former { opacity: 0.7; }
+    .unit-top { display: flex; align-items: center; gap: var(--sw-s-2); flex: none; min-inline-size: 0; }
+    .unit-top sw-pager { flex: none; }
+    /* the building's name gives way to its picker in the heading: it ends in an ellipsis (the whole name stays in its title and in the
+       heading's text for a screen reader); the picker keeps its own width, at most half the heading, and fits its label inside */
+    .panel > h2 .t.bn { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+    .panel > h2 [data-building-picker] { flex: none; max-inline-size: 50%; }
+    .rows { display: flex; flex-direction: column; gap: var(--sw-s-1h); flex: 1; min-block-size: 0; }
+    .rows .well .tags { display: flex; gap: var(--sw-s-1); flex: none; align-items: center; }
+    .rows .well .ph { font-size: var(--sw-fs-sm); color: var(--sw-text-2); }
+    .notice { flex: none; padding: var(--sw-s-1h) var(--sw-s-3); border-radius: var(--sw-r-md); background: var(--sw-success-soft); color: var(--sw-success-text); font-size: var(--sw-fs-sm); }
+    .fgrid { display: grid; gap: var(--sw-s-3); }
+    .tree-pager { display: flex; justify-content: center; flex: none; }
+    /* TENANTS-FILE-2690: the apartment's file key keeps to its icon where the heading is narrow (its name stays its title) */
+    @media (max-width: 68.6875em) { [data-open-unit-file] .lb { display: none; } }
+    sw-state-panel { flex: 1; min-block-size: 0; }
+  `];v([x({attribute:!1})],m.prototype,"route",2);v([u()],m.prototype,"summary",2);v([u()],m.prototype,"loadError",2);v([u()],m.prototype,"off",2);v([u()],m.prototype,"buildingId",2);v([u()],m.prototype,"structure",2);v([u()],m.prototype,"overview",2);v([u()],m.prototype,"buildingError",2);v([u()],m.prototype,"openFloor",2);v([u()],m.prototype,"unitId",2);v([u()],m.prototype,"treePage",2);v([u()],m.prototype,"treeFit",2);v([u()],m.prototype,"floorPage",2);v([u()],m.prototype,"filters",2);v([u()],m.prototype,"searchText",2);v([u()],m.prototype,"listPage",2);v([u()],m.prototype,"list",2);v([u()],m.prototype,"listError",2);v([u()],m.prototype,"unitCards",2);v([u()],m.prototype,"unitError",2);v([u()],m.prototype,"peoplePage",2);v([u()],m.prototype,"cardId",2);v([u()],m.prototype,"card",2);v([u()],m.prototype,"cardError",2);v([u()],m.prototype,"step",2);v([u()],m.prototype,"editorOpen",2);v([u()],m.prototype,"editorCard",2);v([u()],m.prototype,"moving",2);v([u()],m.prototype,"moveTo",2);v([u()],m.prototype,"moveError",2);v([u()],m.prototype,"filtersOpen",2);v([u()],m.prototype,"notice",2);m=v([j("tenants-residents")],m);export{m as TenantsResidents};

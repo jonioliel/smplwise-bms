@@ -55,6 +55,9 @@ class Runtime:
         self.listening = False
         self._retention_at = 0.0
         self._lock = threading.Lock()
+        self.settings: Any = None  # TENANTS-GATE-2690: kept by start() so the janitor can start the listener when the gate is turned on
+        self._gate_start_at = -1e18
+        self._gate_retention_at = -1e18
 
     # ---------------------------------------------------------------- start-up / shut-down
 
@@ -90,7 +93,8 @@ class Runtime:
         from . import public_claims, public_consent, public_documents, public_evidence, public_portal, public_quotes, public_rfq  # slice 9: claims (11A); TK257: quote; TKRFQVP: RFQ; VPORTAL; WA-CONSENT-LINK; CR-VENDORQ-294
         from .public_routes import build_router
 
-        switch = CachedSwitch(lambda: _module_on(db))
+        # TENANTS-GATE-2690: the tickets family opens only with the add-on option and its module (the listener needs the option, L6)
+        switch = CachedSwitch(lambda: self.option_on and _module_on(db))
         switch.refresh()
         with db.connection(mode="read", label="tickets.public.build") as conn:
             doc = settings_doc.read(conn)
@@ -130,13 +134,23 @@ class Runtime:
             claim_files=public_claims.SqlClaimFileSink(db, clock=clock), **deps_kw,
         )
         app = create_public_app(deps)
-        try:  # PARTNERAPI113-295: the partner API at /p/v1 on this same listener (answers the uniform 404 while `partner.api` is off)
-            from ..partner.api_app import PartnerApp
+        edge = app.edge
+        if self.option_on:  # TENANTS-GATE-2690: never attached to an app built without the add-on option
+            try:  # PARTNERAPI113-295: the partner API at /p/v1 on this same listener (answers the uniform 404 while `partner.api` is off)
+                from ..partner.api_app import PartnerApp
 
-            edge = app.edge
-            app.partner = PartnerApp(db, trusted=lambda: edge.trusted, client_ip_header=lambda: edge.client_ip_header.decode("ascii"))
-        except Exception:  # noqa: BLE001 - the handler page never depends on the partner app
-            log.warning("partner app not attached", exc_info=True)
+                app.partner = PartnerApp(db, trusted=lambda: edge.trusted, client_ip_header=lambda: edge.client_ip_header.decode("ascii"))
+            except Exception:  # noqa: BLE001 - the handler page never depends on the partner app
+                log.warning("partner app not attached", exc_info=True)
+        try:  # TENANTS-GATE-2690: the residents' gate, its own family under its own prefix (uniform 404 while it is off)
+            from ..tenants.gate_app import GateFamily
+
+            app.gate_family = GateFamily(db, clock=clock, trusted=lambda: edge.trusted,
+                                         client_ip_header=lambda: edge.client_ip_header.decode("ascii"),
+                                         tickets_prefix=lambda: edge.prefix if self.option_on else None, shell_dir=self.resident_shell())
+            app.gate_family.switch.refresh()
+        except Exception:  # noqa: BLE001 - the handler page never depends on the gate
+            log.warning("residents' gate not attached", exc_info=True)
         app.edge.set_portal(bool(doc.get("vendor_portal", {}).get("enabled")))  # VPORTAL: the bare / any-case root only while it is on
         try:
             app.gate.restore_from(db)  # both scopes: the windows and the known-good marks (wiring item 2; after migrate - W15)
@@ -146,9 +160,24 @@ class Runtime:
         self.app = app
         return app
 
+    def resident_shell(self) -> Path | None:
+        """TENANTS-GATE-2690: the residents' page bundle beside the public tickets pages (`www-resident`), when the build has one."""
+        if not self.www_public:
+            return None
+        shell = Path(self.www_public).parent / "www-resident"
+        return shell if shell.is_dir() else None
+
+    def wanted(self, db: Database) -> bool:  # noqa: ARG002 - the database is no longer read here (kept for the callers)
+        """TENANTS-GATE-2690, security review L6 (owner rule): the outside-facing listener opens only with the add-on option
+        (`tickets_public`, an installation decision). Each family then opens by its own switch: the tickets family by its module, the
+        residents' gate by Tenant Relations and its gate switch - so the gate needs both, and with the option off it stays closed
+        whatever the settings say (the health report explains why: gate_app.listener_state)."""
+        return bool(self.option_on)
+
     def start(self, db: Database, settings: Any) -> bool:
         """Blocking (up to 5 s): call through run_in_threadpool from `_start_janitor` (W14)."""
-        if not self.option_on:
+        self.settings = settings
+        if not self.wanted(db):
             return False
         try:
             app = self.build_app(db)
@@ -181,6 +210,7 @@ class Runtime:
     # ---------------------------------------------------------------- the janitor and the settings routes
 
     def janitor(self, db: Database, *, force: bool = False) -> None:
+        self._gate_janitor(db)
         app, switch = self.app, self.switch
         if switch is not None:
             switch.refresh()  # W3: the module switch follows the setting within one tick even without the settings route
@@ -212,11 +242,31 @@ class Runtime:
             if KEYS.configured and KEYS.can_rotate():
                 KEYS.retire_unused(in_use)  # a key file no live link and no phone key names any more (after a rotation)
 
+    def _gate_janitor(self, db: Database) -> None:
+        """TENANTS-GATE-2690: the residents' gate's tick - its switch follows the settings, its refusal counts reach the audit log, idle
+        pairings end, old attempts and ended devices go; the listener is started when the gate is turned on while it is not running
+        (at most once a minute)."""
+        try:
+            from ..tenants import gate_app
+
+            app = self.app
+            now = time.monotonic()
+            full = now - self._gate_retention_at >= 600.0
+            if full:
+                self._gate_retention_at = now
+            gate_app.janitor(getattr(app, "gate_family", None) if app is not None else None, db, full=full)
+            if (not self.listening and self.settings is not None and now - self._gate_start_at >= 60.0 and self.option_on
+                    and gate_app.wanted(db)):  # never for the gate alone: the listener needs the add-on option (L6)
+                self._gate_start_at = now
+                self.start(db, self.settings)
+        except Exception:  # noqa: BLE001 - the tickets janitor goes on
+            log.warning("residents' gate janitor failed", exc_info=True)
+
     def module_switched(self, on: bool) -> None:
         """Right after `tickets.enabled` changed (the settings route): the listener's switch follows at once, and the first
         module key is minted when the module is turned on and nothing depends on a key yet (W12)."""
         if self.switch is not None:
-            self.switch.set(on)
+            self.switch.set(on and self.option_on)  # TENANTS-GATE-2690: never open the tickets family on a gate-only listener
         if on and KEYS.configured and KEYS.ensure() is None:
             log.error("tickets module key is %s and rows depend on a key: restore secrets/ from the backup", KEYS.status().get("state"))
 
