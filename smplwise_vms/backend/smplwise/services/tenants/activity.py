@@ -48,6 +48,8 @@ ACTIONS: frozenset[str] = frozenset({
     "reveal.phone", "reveal.code", "file.exported", "privacy.requested", "privacy.export", "privacy.erase",
     "privacy.ready", "privacy.declined",  # TENANTS-PRIVACY-2690: a copy made ready for its window; a request declined (closed reason)
     "privacy.withdrawn",  # TENANTS-PRIVACY-2690: an open request closed because the card's number changed or the card was purged
+    # (TENANTS-PRIVACY-ON-BEHALF: or because the resident said they did not ask for a request recorded on their behalf)
+    "privacy.notice",  # TENANTS-PRIVACY-ON-BEHALF (owner M1): how the resident was told of a request recorded on their behalf, or why not
     # a search of the residents' list by a whole phone number (RESIDENTS): it confirms a number, so it is logged like a reveal
     "search.phone",
 })

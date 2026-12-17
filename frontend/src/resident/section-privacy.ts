@@ -7,7 +7,9 @@
  * The part exists only where the installation carries the gate's privacy router (`feature: 'privacy'`). Its state belongs to one
  * generation of the page: after a sign-out the next person starts with none of it.
  * TENANTS-PRIVACY-ON-BEHALF: a request the management recorded on the resident's behalf (`via: 'management'`) says so under its line -
- * "made on your behalf by the management"; the gate never names the staff member.
+ * "made on your behalf by the management"; the gate never names the staff member. The owner's M1 decision: while it is open, "I did not
+ * ask for this" beside it withdraws it (POST privacy/not-requested - the gate checks it is this person's own), and an erasure says the
+ * day before which it is not carried out (`hold_until`).
  */
 import { h, icon, ICONS, twoStep } from './dom';
 import { registerSettingsPart, type SectionCtx } from './registry';
@@ -19,6 +21,7 @@ interface PrivacyRequest {
   id: string; kind: Kind; state: State; created_at: string; handled_at: string | null; ready_until: string | null; reason: string | null;
   /** TENANTS-PRIVACY-ON-BEHALF: `management` = recorded by the management on the resident's behalf (absent from an older gate: the app's own). */
   via?: 'app' | 'management';
+  hold_until?: string | null;
 }
 interface PrivacyAnswer { requests: PrivacyRequest[]; copy_ready: boolean }
 type SectionName = 'cards' | 'extra_units' | 'consent_history' | 'messages' | 'inquiries' | 'payments' | 'payment_reports' | 'devices' | 'activity'
@@ -56,6 +59,9 @@ const PRIVACY_WORDS = {
   eraseAsked: { he: 'בקשת המחיקה התקבלה ב־{date}. חברת הניהול תטפל בה.', en: 'Your erasure request was received on {date}. The management will handle it.' },
   // TENANTS-PRIVACY-ON-BEHALF: the request was recorded by the management on the resident's behalf (no staff name: the gate never names one)
   onBehalf: { he: 'הבקשה הוגשה בשמך על ידי חברת הניהול. אם לא ביקשת אותה, אפשר לפנות לחברת הניהול.', en: 'This request was made on your behalf by the management. If you did not ask for it, contact the management.' },
+  hold: { he: 'המחיקה לא תבוצע לפני {date}.', en: 'It will not be carried out before {date}.' },
+  notMine: { he: 'לא ביקשתי', en: 'I did not ask for this' },
+  cancelled: { he: 'הבקשה בוטלה. חברת הניהול תראה שלא ביקשת אותה.', en: 'The request was cancelled. The management will see you did not ask for it.' },
   declined: { he: 'הבקשה האחרונה לא אושרה ({reason}). אפשר לפנות לחברת הניהול.', en: 'Your last request was not approved ({reason}). You can contact the management.' },
   not_verified: { he: 'לא ניתן היה לאמת את הבקשה', en: 'the request could not be verified' },
   records_kept: { he: 'יש רישומים שהבניין חייב לשמור', en: 'some records must be kept by the building' },
@@ -117,18 +123,22 @@ function load(ctx: SectionCtx): void {
   });
 }
 
-function ask(ctx: SectionCtx, kind: Kind): void {
+function ask(ctx: SectionCtx, kind: Kind, notMine?: string): void {
   if (busy) return;
   busy = true;
   done = null;
   failed = false;
   ctx.rerender();
-  void ctx.api.send<{ requests: PrivacyRequest[] }>('POST', 'privacy', { kind }).then((r) => {
+  void ctx.api.send<{ requests: PrivacyRequest[] }>('POST', notMine ? 'privacy/not-requested' : 'privacy', notMine ? { request_id: notMine } : { kind }).then((r) => {
     if (!live(ctx)) return;
     busy = false;
     if (r.ok) {
       answer = null;
       load(ctx);
+      if (notMine) {
+        done = 'cancelled';
+        void ctx.refreshMe(); // the home screen's notice goes
+      }
     } else {
       failed = true;
       if (r.failure.status === 401) void ctx.refreshMe();
@@ -192,9 +202,16 @@ function copyView(ctx: SectionCtx, c: CopyAnswer): HTMLElement {
 
 const open = (kind: Kind): PrivacyRequest | undefined => answer?.requests.find((r) => r.kind === kind && (r.state === 'open' || r.state === 'ready'));
 
-/** The mark of a request the management recorded on the resident's behalf (null for the resident's own). */
+/** The mark of a request the management recorded on the resident's behalf (null for the resident's own); while it is open, its wait
+ * and "I did not ask for this". */
 function behalfMark(ctx: SectionCtx, req: PrivacyRequest | undefined): HTMLElement | null {
-  return req?.via === 'management' ? h('p', { class: 'hint', attrs: { 'data-role': 'privacy-on-behalf', 'data-kind': req.kind } }, say(ctx, 'onBehalf')) : null;
+  if (req?.via !== 'management') return null;
+  const mark = h('p', { class: 'hint', attrs: { 'data-role': 'privacy-on-behalf', 'data-kind': req.kind } }, say(ctx, 'onBehalf'));
+  if (req.state !== 'open') return mark;
+  return h('div', { class: 'stack' }, mark,
+    req.hold_until ? h('p', { class: 'hint', attrs: { 'data-role': 'privacy-hold' } }, say(ctx, 'hold', { date: dateText(ctx.lang, req.hold_until) })) : null,
+    h('button', { class: 'btn soft', attrs: { type: 'button', 'data-action': 'privacy-not-mine', disabled: busy || !ctx.online }, on: { click: () => ask(ctx, req.kind, req.id) } },
+      say(ctx, 'notMine')));
 }
 
 function copyRow(ctx: SectionCtx): HTMLElement {
@@ -233,7 +250,7 @@ function lastDeclined(ctx: SectionCtx): HTMLElement | null {
   const last = answer?.requests[0];
   if (!last || last.state !== 'declined') return null;
   const reason = (last.reason && last.reason in PRIVACY_WORDS ? last.reason : 'other') as WordKey;
-  return h('p', { class: 'hint', attrs: { 'data-role': 'privacy-declined' } }, say(ctx, 'declined', { reason: say(ctx, reason) }));
+  return h('div', null, h('p', { class: 'hint', attrs: { 'data-role': 'privacy-declined' } }, say(ctx, 'declined', { reason: say(ctx, reason) })), behalfMark(ctx, last));
 }
 
 function render(ctx: SectionCtx): Node {

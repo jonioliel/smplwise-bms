@@ -109,6 +109,7 @@ function meOf(v: unknown): Me | null {
     consent: { asked: v.consent.asked === true, answer },
     ...(typeof v.consent_editable === 'boolean' ? { consent_editable: v.consent_editable } : {}),
     new_devices: count,
+    ...(typeof v.privacy_behalf === 'number' && v.privacy_behalf > 0 ? { privacy_behalf: Math.min(9, Math.floor(v.privacy_behalf)) } : {}),
     features,
   };
 }

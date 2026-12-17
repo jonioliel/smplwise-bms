@@ -34,6 +34,14 @@ export function groupOf(key: string): SettingGroup {
   return 'app';
 }
 
+/** TENANTS-PRIVACY-ON-BEHALF (the owner's M1 decision): a resident's protection that is switched off warns beside its setting - no
+ * wait before an erasure recorded on their behalf, or no notice to them. The text key ('' = no warning). */
+export function settingWarning(key: string, value: unknown): string {
+  if (key === 'privacy.behalf_erase_wait_days' && value === 0) return 'w.privacy.behalf_erase_wait_days';
+  if (key === 'privacy.behalf_notice' && value === false) return 'w.privacy.behalf_notice';
+  return '';
+}
+
 /** An integer field's raw text against the setting's range (0 also when the setting takes 0 as off / never / none). */
 export function intValid(spec: Pick<TenantsSettingSpec, 'min' | 'max' | 'zero_ok'>, raw: string): boolean {
   if (!/^\d+$/.test(raw.trim())) return false;

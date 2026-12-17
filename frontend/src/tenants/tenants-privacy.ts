@@ -30,6 +30,12 @@ const reasonText = (r: string | null): string => r === 'not_verified' ? tr('לא
 const stateText = (s: TenantPrivacyRequest['state']): string => s === 'open' ? tr('פתוחה') : s === 'ready' ? tr('מוכנה') : s === 'done' ? tr('בוצעה')
   : s === 'declined' ? tr('נדחתה') : tr('בוטלה');
 
+/** TENANTS-PRIVACY-ON-BEHALF (owner M1): how the resident was told of a request recorded on their behalf ('' for a request from the app). */
+const noticeText = (n: TenantPrivacyRequest['notice'], resident: string): string => n === 'app' ? tr('נשלחה הודעה ל{resident} בדף שלו', { resident })
+  : n === 'whatsapp' ? tr('נשלחה הודעה ל{resident} בוואטסאפ', { resident }) : n === 'app_whatsapp' ? tr('נשלחה הודעה ל{resident} בדף שלו ובוואטסאפ', { resident })
+  : n === 'none' ? tr('לא נשלחה הודעה: אין ל{resident} ערוץ', { resident }) : n === 'off' ? tr('ההודעה ל{resident} כבויה בהגדרות', { resident })
+  : n === 'failed' ? tr('ההודעה בוואטסאפ לא נשלחה') : '';
+
 const day = (iso: string | null | undefined): string => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -211,6 +217,7 @@ export class TenantsPrivacy extends LitElement {
   private row(r: TenantPrivacyRequest) {
     const off = !!this.busy;
     const unit = tenantsWord('unit', tenantsKind());
+    const resident = tenantsWord('resident', tenantsKind()).toLowerCase();
     return html`<li class="row" data-request=${r.id} data-kind=${r.kind} data-state=${r.state}>
       <div class="line">
         <b>${this.who(r)}</b>
@@ -223,12 +230,15 @@ export class TenantsPrivacy extends LitElement {
         <span>${tr('התקבלה {date}', { date: day(r.created_at) })}</span>
         ${r.state === 'ready' && r.ready_until ? html`<span>${tr('אפשר לצפות עד {date}', { date: day(r.ready_until) })}</span>` : nothing}
         ${r.state === 'declined' && r.reason ? html`<span>${reasonText(r.reason)}</span>` : nothing}
+        ${r.withdrawn_why === 'not_requested' ? html`<span data-withdrawn="not_requested">${tr('ה{resident} ביטל: לא ביקש', { resident })}</span>` : nothing}
+        ${r.via === 'management' && r.notice ? html`<span data-notice=${r.notice}>${noticeText(r.notice, resident)}</span>` : nothing}
       </div>
       ${r.state === 'open' || r.state === 'ready' ? html`<div class="actions">
+        ${r.on_hold ? html`<span class="hint" data-hold>${tr('ממתינה עד {date}, כדי שה{resident} יוכל לבטל', { date: day(r.hold_until), resident })}</span>` : nothing}
         ${r.second_needed ? html`<span class="hint" data-second>${tr('ממתינה לאישור של מנהל נוסף או של מנהל המערכת: מי שרשם את הבקשה לא מבצע אותה')}</span>` : nothing}
         ${r.kind === 'copy' && r.state === 'open' && !r.second_needed ? html`<sw-button size="sm" variant="primary" data-prepare ?disabled=${off} @click=${() => this.prepare(r)}>${tr('להכין עותק')}</sw-button>` : nothing}
         ${r.kind === 'copy' && r.state === 'ready' ? html`<sw-button size="sm" data-download ?disabled=${off} @click=${() => this.download(r)}>${tr('להוריד את העותק')}</sw-button>` : nothing}
-        ${r.kind === 'erase' && r.state === 'open' && !r.second_needed ? html`<sw-button size="sm" variant="danger" data-erase ?disabled=${off} @click=${() => { this.typed = ''; this.erasing = r; }}>${tr('למחוק')}</sw-button>` : nothing}
+        ${r.kind === 'erase' && r.state === 'open' && !r.second_needed && !r.on_hold ? html`<sw-button size="sm" variant="danger" data-erase ?disabled=${off} @click=${() => { this.typed = ''; this.erasing = r; }}>${tr('למחוק')}</sw-button>` : nothing}
         ${r.state === 'open' ? html`<sw-button size="sm" variant="ghost" data-decline ?disabled=${off} @click=${() => { this.reason = 'not_verified'; this.declining = r; }}>${tr('לדחות')}</sw-button>` : nothing}
       </div>` : nothing}
     </li>`;

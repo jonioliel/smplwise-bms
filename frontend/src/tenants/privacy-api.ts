@@ -5,7 +5,7 @@
 import { apiBlob, get, path, post, query } from '../api/client';
 import { dispositionName, saveBlob } from '../api/download';
 import type { TenantPrivacyRecorded, TenantPrivacyRequestOne, TenantPrivacyRequests, TenantRetention } from '../api/generated/wire-tenants-privacy';
-import type { BehalfKind } from './privacy-behalf-logic';
+import type { BehalfBody } from './privacy-behalf-logic';
 
 export type { TenantPrivacyRequest, TenantRetention } from '../api/generated/wire-tenants-privacy';
 
@@ -20,7 +20,7 @@ export const declineRequest = (requestId: string, revision: number, reason: Decl
 export const retentionView = () => get<TenantRetention>('tenants/privacy/retention');
 /** TENANTS-PRIVACY-ON-BEHALF: record a resident's request on their behalf (logged under this user; another manager carries it out).
  * `existing`: the open request of that kind was the answer - nothing new was recorded. */
-export const recordRequest = (cardId: string, kind: BehalfKind) => post<TenantPrivacyRecorded>('tenants/privacy/requests', { card_id: cardId, kind });
+export const recordRequest = (body: BehalfBody) => post<TenantPrivacyRecorded>('tenants/privacy/requests', { ...body });
 
 /** The ready copy as a file, saved through the browser's own download (the server logs and audits it before it leaves). */
 export async function saveCopy(requestId: string): Promise<void> {

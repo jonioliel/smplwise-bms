@@ -3,7 +3,8 @@
 the copy: services/tenants/gate_privacy_data.py; the retention pass: services/tenants/retention.py.
 
 * GET  /tenants/privacy/requests                   the requests of the cards in the buildings the caller manages (`tenants.manage`)
-* POST /tenants/privacy/requests                   record a resident's request {card_id, kind} (`tenants.manage` on the card's building)
+* POST /tenants/privacy/requests                   record a resident's request on their behalf {card_id, kind, attested: true, channel}
+                                                    (`tenants.manage` on the card's building; TENANTS-PRIVACY-ON-BEHALF)
 * POST /tenants/privacy/requests/{id}/fulfil       a copy becomes ready for the resident's app; an erasure is carried out ({confirm: ERASE},
                                                     the step-up hook). A request recorded in the management: another manager than the one
                                                     who recorded it (409 `tenants_privacy_second_manager`)
@@ -25,7 +26,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
 
 from ..auth import current_principal, current_principal_ro, get_conn, get_read_conn
 from ..errors import ApiError, field_error
@@ -51,17 +52,19 @@ RECEIPTS = "tenants.receipts"
 COPY_HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
                 "Content-Disposition": 'attachment; filename="resident-data.json"'}
 _CODES = {"tenants_privacy_moved": "moved", "tenants_privacy_not_open": "not_open", "tenants_privacy_not_ready": "not_ready",
-          "tenants_privacy_card_purged": "card_purged", "tenants_privacy_files": "files", "tenants_privacy_second_manager": "second_manager"}
+          "tenants_privacy_card_purged": "card_purged", "tenants_privacy_files": "files", "tenants_privacy_second_manager": "second_manager",
+          "tenants_privacy_no_actor": "no_actor", "tenants_privacy_on_hold": "on_hold"}
+_FIELD_TEXTS = {"confirm": "confirm", "revision": "moved", "attested": "attested", "channel": "channel"}
 
 
 def _refusal(e: P.PrivacyError) -> ApiError:
     if e.status == 404:
         return _nf()
-    return ApiError(e.status, e.code, P.text(_CODES.get(e.code, "not_open")))
+    return ApiError(e.status, e.code, P.text(_CODES.get(e.code, "not_open")), details=e.details or None)
 
 
 def _invalid(e: FieldInvalid) -> ApiError:
-    message = P.text("confirm") if e.field == "confirm" else P.text("moved") if e.field == "revision" else P.text("not_open")
+    message = P.text(_FIELD_TEXTS.get(e.field, "not_open"))
     return field_error(message, [e.field], problems=[{"field": e.field, "code": e.code}])
 
 
@@ -119,21 +122,29 @@ class RequestIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     card_id: StrictStr
     kind: StrictStr
+    attested: StrictBool  # TENANTS-PRIVACY-ON-BEHALF (review M2): the manager's word that the resident asked - must be true
+    channel: StrictStr  # how the request reached the management: in_person / phone / written (gate_privacy_data.CHANNELS)
 
 
 @router.post("/tenants/privacy/requests", status_code=200, **wire(W.TenantPrivacyRecorded))
-def record_request(request: Request, body: RequestIn, principal: Principal = Depends(current_principal),
-                   conn: sqlite3.Connection = Depends(get_conn)) -> dict[str, Any]:
-    """Record a request a resident made to the management (at the office, by phone) on the resident's behalf (TENANTS-PRIVACY-ON-BEHALF:
-    logged with who, for whom and when; the resident's page says it was recorded on their behalf); one open request per kind and card -
-    `existing` says the answer is the open one."""
-    v = Viewer(conn, principal)
-    c = _readable_card(v, body.card_id)
-    require(conn, principal, MANAGE, ("building", c["building_id"]))
-    try:
-        one, existing = P.record(conn, c, body.kind, _actor(request, principal))
-    except FieldInvalid as e:
-        raise _invalid(e) from None
+def record_request(request: Request, body: RequestIn, principal: Principal = Depends(current_principal_ro)) -> dict[str, Any]:
+    """Record a request a resident made to the management (in person, by phone, in writing) on the resident's behalf
+    (TENANTS-PRIVACY-ON-BEHALF: the manager's word `attested: true` and the `channel` are required; logged and audited with who, for
+    whom, when and the word; the resident's page says it was recorded on their behalf); one open request per kind and card -
+    `existing` says the answer is the open one. The owner's M1 decision: a new erasure waits (`hold_until`), and the resident's notice
+    leaves AFTER this transaction committed (the request exists before anything is sent)."""
+    db = request.app.state.db
+    with db.connection(label="tenants.privacy.record") as conn:
+        v = Viewer(conn, principal)
+        c = _readable_card(v, body.card_id)
+        require(conn, principal, MANAGE, ("building", c["building_id"]))  # the audited 403 (an ApiError commits its audit row)
+        try:
+            one, existing, job = P.record(conn, c, body.kind, _actor(request, principal), attested=body.attested, channel=body.channel)
+        except FieldInvalid as e:
+            raise _invalid(e) from None
+        except P.PrivacyError as e:
+            raise _refusal(e) from None
+    P.dispatch_notice(db, job)
     return {"request": one, "existing": existing}
 
 

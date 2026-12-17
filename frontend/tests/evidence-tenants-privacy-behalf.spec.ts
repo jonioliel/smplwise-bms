@@ -133,7 +133,9 @@ test.describe('Tenant Relations: a privacy request on behalf of a resident (oper
     await d.locator('[data-card="c7"]').click();
     await expect(d.locator('sw-button[data-behalf-run]')).toHaveAttribute('disabled', ''); // not before the confirmation
     await d.locator('[data-behalf-kind] [data-kind="erase"]').click();
-    await expect(d.locator('[data-behalf-erase-note]')).toContainText('מנהל נוסף יבצע אותה אחרי הקלדת ERASE');
+    // the owner's M1 decision: the resident is told and can cancel it; another manager carries it out after the wait
+    await expect(d.locator('[data-behalf-erase-note]')).toContainText('יקבל הודעה ויוכל לבטל אותה');
+    await expect(d.locator('[data-behalf-erase-note]')).toContainText('מנהל נוסף יבצע אותה אחרי זמן ההמתנה ואחרי הקלדת ERASE');
     // how the request came: nothing is chosen for the manager (review M2)
     await expect(d.locator('[data-behalf-channel] [data-channel]')).toHaveText(['באופן אישי', 'בטלפון', 'בכתב']);
     await expect(d.locator('[data-behalf-channel] [aria-checked="true"]')).toHaveCount(0);
@@ -230,7 +232,7 @@ async function installSettings(page: Page): Promise<Array<Record<string, unknown
     const p = new URL(req.url()).pathname.replace(/^.*\/api\/v1\//, '');
     if (p === 'tenants/settings' && req.method() === 'GET') return json(route, d);
     if (p === 'tenants/settings' && req.method() === 'PUT') {
-      const b = req.postDataJSON() as { values?: Record<string, unknown> };
+      const b = req.postDataJSON() as { values?: Record<string, string | number | boolean> };
       puts.push(b);
       d = { ...d, revision: d.revision + 1, values: { ...d.values, ...(b.values ?? {}) } };
       return json(route, d);
@@ -371,7 +373,8 @@ test.describe('Tenant Relations: a request made on the resident\'s behalf, on th
       { id: 'p4', kind: 'erase', state: 'open', created_at: at, handled_at: null, ready_until: null, reason: null },
     ]);
     await page.goto(`${ORIGIN}/home/`);
-    await expect(page.locator('[data-screen="home"]')).toBeVisible({ timeout: 30_000 });
+    // the page reopens on the tab it was left on (settings here)
+    await expect(page.locator('[data-screen="home"], [data-screen="settings"]').first()).toBeVisible({ timeout: 30_000 });
     await page.locator('nav [data-tab="settings"]').click();
     const old = page.locator('[data-part="privacy"]');
     await expect(old.locator('[data-role="privacy-erase"]')).toContainText('בקשת המחיקה התקבלה');
@@ -394,7 +397,9 @@ test.describe('Tenant Relations: a request made on the resident\'s behalf, on th
     await shot(page, info, 'resident-home');
     await note.locator('[data-action="privacy-behalf-open"]').click();
     const part = page.locator('[data-part="privacy"]');
-    await expect(part.locator('[data-role="privacy-hold"]')).toContainText('24.12.2026');
+    const hold = part.locator('[data-role="privacy-hold"]'); // the date in the page's own format (day, month's name, year)
+    await expect(hold).toContainText('המחיקה לא תבוצע לפני');
+    await expect(hold).toContainText('2026');
     const button = part.locator('[data-action="privacy-not-mine"]');
     await expect(button).toHaveText('לא ביקשתי');
     await button.scrollIntoViewIfNeeded();

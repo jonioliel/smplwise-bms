@@ -14,7 +14,9 @@ import { tenantsWordFor } from './shell';
 import { tr } from '../i18n/msg/tenants-privacy';
 import { cardsPage } from './residents-api';
 import { recordRequest } from './privacy-api';
-import { BEHALF_RESULTS, behalfMissing, behalfMore, behalfOutcome, behalfSearchBody, type BehalfKind } from './privacy-behalf-logic';
+import {
+  BEHALF_CHANNELS, BEHALF_RESULTS, behalfBody, behalfMissing, behalfMore, behalfOutcome, behalfSearchBody, type BehalfChannel, type BehalfDraft, type BehalfKind,
+} from './privacy-behalf-logic';
 
 /** What the tab hears once a request was recorded (or the open one answered): its words and the person's name. */
 export interface BehalfRecorded { outcome: ReturnType<typeof behalfOutcome>; name: string }
@@ -25,8 +27,10 @@ const SEARCH_WAIT_MS = 250;
  * TENANTS-PRIVACY-ON-BEHALF: the privacy tab's dialog "a request on behalf of a resident" - for a resident who has no access to the app
  * or asked for help (design docs/changes/TENANTS-PRIVACY-ON-BEHALF.md). The manager picks the building (when there are several), finds
  * the resident (current residents only, five at most - the dialog never scrolls; a longer list asks for a narrower search), picks a copy
- * or erasure, and confirms the resident asked for it themself. The dialog says what happens next: the request is logged under this
- * user, another manager carries it out, and the resident's page says it was recorded on their behalf. The server keeps every rule
+ * or erasure, says how the request came (in person, by phone, in writing - nothing is chosen for them) and confirms the resident asked
+ * for it themself; both reach the server and its log (review M2). The dialog says what happens next: the request is logged under this
+ * user, the resident is told and may cancel it, an erasure waits (the owner's M1 decision), another manager carries it out, and the
+ * resident's page says it was recorded on their behalf. The server keeps every rule
  * (tenants.manage on the card's building, one open request per card and kind); an open request of that kind is the answer, said so.
  */
 @customElement('tenants-privacy-behalf')
@@ -40,6 +44,7 @@ export class TenantsPrivacyBehalf extends LitElement {
   @state() private searchError = '';
   @state() private cardId = '';
   @state() private kind: BehalfKind = 'copy';
+  @state() private channel: BehalfChannel | '' = '';
   @state() private confirmed = false;
   @state() private busy = false;
   @state() private error = '';
@@ -131,13 +136,18 @@ export class TenantsPrivacyBehalf extends LitElement {
     this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
   }
 
+  private draft(): BehalfDraft {
+    return { buildingId: this.buildingId, cardId: this.cardId, kind: this.kind, channel: this.channel, confirmed: this.confirmed, busy: this.busy };
+  }
+
   private async submit() {
     const card = this.rows?.find((r) => r.id === this.cardId);
-    if (!card || behalfMissing({ buildingId: this.buildingId, cardId: this.cardId, kind: this.kind, confirmed: this.confirmed, busy: this.busy })) return;
+    const body = behalfBody(this.draft());
+    if (!card || !body) return;
     this.busy = true;
     this.error = '';
     try {
-      const answer = await recordRequest(card.id, this.kind);
+      const answer = await recordRequest(body);
       const detail: BehalfRecorded = { outcome: behalfOutcome(answer), name: card.name };
       this.dispatchEvent(new CustomEvent<BehalfRecorded>('recorded', { detail, bubbles: true, composed: true }));
     } catch (err) {
@@ -167,7 +177,7 @@ export class TenantsPrivacyBehalf extends LitElement {
   render() {
     const resident = this.resident();
     const card = this.rows?.find((r) => r.id === this.cardId);
-    const missing = behalfMissing({ buildingId: this.buildingId, cardId: this.cardId, kind: this.kind, confirmed: this.confirmed, busy: this.busy });
+    const missing = behalfMissing(this.draft());
     const b = this.building();
     return html`<sw-dialog open heading=${tr('בקשה בשם {resident}', { resident })} subheading=${this.buildings.length === 1 ? (b?.name ?? '') : ''}
       data-behalf-dialog>
@@ -181,11 +191,14 @@ export class TenantsPrivacyBehalf extends LitElement {
         <sw-segmented size="sm" block label=${tr('סוג הבקשה')} value=${this.kind} data-behalf-kind
           .options=${[{ value: 'copy', label: tr('עותק של המידע'), attrs: { 'data-kind': 'copy' } }, { value: 'erase', label: tr('מחיקה'), attrs: { 'data-kind': 'erase' } }]}
           @change=${(e: CustomEvent<SegmentedChange>) => (this.kind = String(e.detail.value) as BehalfKind)}></sw-segmented>
-        ${this.kind === 'erase' ? html`<p class="warn" data-behalf-erase-note>${tr('המחיקה לא מתבצעת עכשיו: מנהל נוסף יבצע אותה אחרי הקלדת ERASE, כמו בבקשה מהאפליקציה.')}</p>` : nothing}
+        ${this.kind === 'erase' ? html`<p class="warn" data-behalf-erase-note>${tr('המחיקה לא מתבצעת עכשיו: ה{resident} יקבל הודעה ויוכל לבטל אותה, ומנהל נוסף יבצע אותה אחרי זמן ההמתנה ואחרי הקלדת ERASE.', { resident })}</p>` : nothing}
+        <sw-segmented size="sm" block label=${tr('איך הבקשה הגיעה')} value=${this.channel} data-behalf-channel radio
+          .options=${BEHALF_CHANNELS.map((c) => ({ value: c, label: c === 'in_person' ? tr('באופן אישי') : c === 'phone' ? tr('בטלפון') : tr('בכתב'), attrs: { 'data-channel': c } }))}
+          @change=${(e: CustomEvent<SegmentedChange>) => (this.channel = String(e.detail.value) as BehalfChannel)}></sw-segmented>
         <sw-checkbox data-behalf-confirm .checked=${this.confirmed} ?disabled=${!card}
-          label=${card ? tr('הבקשה התקבלה מ{name} באופן אישי (בטלפון, במשרד או בכתב)', { name: card.name }) : tr('הבקשה התקבלה מה{resident} באופן אישי (בטלפון, במשרד או בכתב)', { resident })}
+          label=${card ? tr('אישור: הבקשה התקבלה ישירות מ{name}', { name: card.name }) : tr('אישור: הבקשה התקבלה ישירות מה{resident}', { resident })}
           @change=${(e: Event) => (this.confirmed = checkedOf(e))}></sw-checkbox>
-        <p class="note" data-behalf-transparency>${tr('הבקשה תירשם ביומן הפעולות על שמך, עם השעה ושם ה{resident}. מנהל נוסף או מנהל המערכת יטפל בה, וה{resident} יראה בדף שלו שהיא הוגשה בשמו על ידי ההנהלה.', { resident })}</p>
+        <p class="note" data-behalf-transparency>${tr('הבקשה תירשם ביומן הפעולות על שמך, עם השעה ושם ה{resident}. ה{resident} יקבל הודעה, מנהל נוסף או מנהל המערכת יטפל בה, וה{resident} יראה בדף שלו שהיא הוגשה בשמו על ידי ההנהלה.', { resident })}</p>
         ${this.error ? html`<p class="error" role="alert" data-behalf-error>${this.error}</p>` : nothing}
       </div>
       <sw-button slot="footer" @click=${() => this.close()}>${tr('ביטול')}</sw-button>

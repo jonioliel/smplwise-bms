@@ -604,7 +604,8 @@ test('the page registers its own two sections, home and settings, through the re
   expect(list).toContain("import './section-home';");
   // the page's own home cards are home parts too, before any content part (a feed of a later row starts at order 10)
   // RELEASE-2690-TRAIN: row MSG's messages feed is the first content part
-  expect(reg.homeParts().map((p) => [p.id, p.order])).toEqual([['update', 1], ['new-device', 2], ['consent', 3], ['messages', 10]]);
+  // TENANTS-PRIVACY-ON-BEHALF (owner M1): the page's own notice of a request the management recorded on the resident's behalf
+  expect(reg.homeParts().map((p) => [p.id, p.order])).toEqual([['update', 1], ['new-device', 2], ['consent', 3], ['privacy-behalf', 4], ['messages', 10]]);
   // RELEASE-2690-TRAIN: row LINK's download page is the entry page of /<prefix>/d - it registers itself through the same list
   expect(list).toContain("import './download-page';");
   expect(reg.entryPage('d')).not.toBeNull();

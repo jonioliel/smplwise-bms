@@ -424,7 +424,8 @@ def test_a_new_number_on_the_card_withdraws_a_request_recorded_on_behalf_too(g):
     req = _record(g, DANA, "copy", noa).json()["request"]
     dana = g.card_now(DANA)
     assert g.c.patch(f"{API}/tenants/cards/{dana['id']}", json={"revision": dana["revision"], "phone": "050-000-0199"}).status_code == 200
-    assert g.rows("SELECT state, handled_by FROM tenant_privacy_requests WHERE id = ?", req["id"]) == [{"state": "withdrawn", "handled_by": "system"}]
+    assert g.rows("SELECT state, handled_by, withdrawn_why FROM tenant_privacy_requests WHERE id = ?", req["id"]) == [
+        {"state": "withdrawn", "handled_by": "system", "withdrawn_why": "number_changed"}]  # the management's list says why (0253)
     assert [json.loads(x["detail_json"]) for x in _logged(g, "privacy.withdrawn")] == [{"kind": "copy", "why": "number_changed"}]
     again = _record(g, DANA, "copy", noa)
     assert again.status_code == 200 and again.json()["existing"] is False

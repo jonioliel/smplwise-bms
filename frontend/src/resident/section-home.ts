@@ -81,6 +81,17 @@ registerHomePart({
   },
 });
 
+// TENANTS-PRIVACY-ON-BEHALF (owner M1): the residents' page's own notice of a request the management recorded on this person's behalf
+registerHomePart({
+  id: 'privacy-behalf',
+  order: 4,
+  feature: 'privacy',
+  render: (ctx) => ctx.me.privacy_behalf
+    ? card('privacy-behalf', ICONS.shield, say(ctx, 'behalfTitle'), say(ctx, 'behalfBody'),
+      h('button', { class: 'btn', attrs: { type: 'button', 'data-action': 'privacy-behalf-open' }, on: { click: () => ctx.go('settings') } }, say(ctx, 'behalfAction')))
+    : null,
+});
+
 /** "My phones" from the new-phone card opens the settings on that list (section-settings reads it once). */
 let phonesNext = false;
 function showPhonesNext(): void {

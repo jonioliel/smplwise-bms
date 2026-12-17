@@ -7,6 +7,9 @@
 import type { CardSearchBody } from './residents-logic';
 
 export type BehalfKind = 'copy' | 'erase';
+/** How the request reached the management (review M2: the server's closed list, kept in the log with the manager's word). */
+export type BehalfChannel = 'in_person' | 'phone' | 'written';
+export const BEHALF_CHANNELS: readonly BehalfChannel[] = ['in_person', 'phone', 'written'];
 
 /** The most residents one search shows: the dialog never scrolls, so a longer list asks for a narrower search. */
 export const BEHALF_RESULTS = 5;
@@ -34,19 +37,30 @@ export interface BehalfDraft {
   buildingId: string;
   cardId: string;
   kind: BehalfKind | '';
-  /** The manager confirms the resident asked for this themself (by phone, at the office, in writing). */
+  /** How it came - chosen by the manager, never assumed. */
+  channel: BehalfChannel | '';
+  /** The manager confirms the resident asked for this themself. */
   confirmed: boolean;
   busy: boolean;
 }
 
 /** What is still missing before the request can be recorded, in the order the dialog asks for it ('' = ready). */
-export function behalfMissing(d: BehalfDraft): '' | 'building' | 'resident' | 'kind' | 'confirm' | 'busy' {
+export function behalfMissing(d: BehalfDraft): '' | 'building' | 'resident' | 'kind' | 'channel' | 'confirm' | 'busy' {
   if (d.busy) return 'busy';
   if (!d.buildingId) return 'building';
   if (!d.cardId) return 'resident';
   if (!d.kind) return 'kind';
+  if (!d.channel) return 'channel';
   if (!d.confirmed) return 'confirm';
   return '';
+}
+
+export interface BehalfBody { card_id: string; kind: BehalfKind; attested: true; channel: BehalfChannel }
+
+/** The record's body - only once nothing is missing: `attested` is the manager's ticked word, never sent without it (review M2). */
+export function behalfBody(d: BehalfDraft): BehalfBody | null {
+  if (behalfMissing(d) !== '' || !d.kind || !d.channel) return null;
+  return { card_id: d.cardId, kind: d.kind, attested: true, channel: d.channel };
 }
 
 /** The record's answer in the screen's words: a new request, or the open one of that kind (asked in the app, or recorded earlier). */

@@ -151,6 +151,11 @@ SCHEMA: dict[str, Spec] = {
     # searches of the residents' list by a whole phone number, per user per minute (each one is logged; the next answers 429): a
     # system key - a management that could raise it would weaken its own check
     "privacy.phone_search_per_minute": _int(10, 1, 60, "sys"),
+    # TENANTS-PRIVACY-ON-BEHALF (the owner's decision on review M1, 17.12): an erasure recorded on a resident's behalf waits this many
+    # days before any manager may carry it out (0 = no wait), and the resident is told when it is recorded. System keys: a management
+    # that could shorten the wait or silence the notice would weaken the resident's protection against the management itself
+    "privacy.behalf_erase_wait_days": _int(7, 0, 30, "sys"),
+    "privacy.behalf_notice": _bool(True, "sys"),
     # retention (CR section 5.8): the management sets the values inside floors the system administrator sets
     "retention.messages_months": _int(12, 1, 120),
     "retention.inquiries_months": _int(24, 1, 120),

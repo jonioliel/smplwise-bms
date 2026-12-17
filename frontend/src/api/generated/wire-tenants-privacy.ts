@@ -37,8 +37,10 @@ export interface TenantPrivacyRecorded {
 /**
  * One request. `ready_until`: a ready copy can be downloaded until then. `reason`: why it was declined. `building_id`: the card's
  * building now. `second_needed`: the caller recorded this open request in the management - another manager carries it out.
- * `asked_by_name` (TENANTS-PRIVACY-ON-BEHALF): who recorded it in the management on the resident's behalf ("" for a request from the
- * app, or a user no longer known).
+ * `asked_by_name` (TENANTS-PRIVACY-ON-BEHALF): who recorded it in the management on the resident's behalf - the display name, with
+ * the username beside it when they differ ("" for a request from the app, or an account purged since or not known here). The owner's
+ * M1 decision: `hold_until` - an erasure recorded on the resident's behalf is not carried out before it; `on_hold` - it is open and
+ * that time has not come (409 `tenants_privacy_on_hold` until then); `notice` - how the resident was told; `withdrawn_why`.
  */
 export interface TenantPrivacyRequest {
   id: string;
@@ -54,6 +56,10 @@ export interface TenantPrivacyRequest {
   building_id: string;
   building: string;
   second_needed: boolean;
+  hold_until: string | null;
+  on_hold: boolean;
+  notice: "" | "app" | "app_whatsapp" | "failed" | "none" | "off" | "whatsapp";
+  withdrawn_why: "card_purged" | "not_requested" | "number_changed" | null;
   card: TenantPrivacyCard;
 }
 

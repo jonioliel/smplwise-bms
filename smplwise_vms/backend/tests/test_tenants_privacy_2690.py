@@ -352,7 +352,8 @@ def test_the_managements_copy_is_logged_before_it_leaves_and_reads_on_the_read_c
     assert r.status_code == 200 and DANA in r.text and "הערה פנימית" not in r.text
     acts = rows(g, "SELECT action, class, actor_kind FROM tenant_activity WHERE card_id = ? AND action LIKE 'privacy.%' ORDER BY id",
                 g.cards[DANA]["id"])
-    assert [a["action"] for a in acts] == ["privacy.requested", "privacy.ready", "privacy.export"]
+    # TENANTS-PRIVACY-ON-BEHALF (owner M1): a request recorded in the management also logs how the resident was told (`privacy.notice`)
+    assert [a["action"] for a in acts] == ["privacy.requested", "privacy.notice", "privacy.ready", "privacy.export"]
     assert acts[-1]["class"] == "sensitive"
     assert rows(g, "SELECT 1 FROM audit_log WHERE action = 'tenants.privacy.export'")
     # the resident's reads are on the read connection; the copy's log row is a separate short write after it was built
