@@ -3,6 +3,7 @@
  * the HA Ingress prefix and on the dev server. Errors follow the server's error model.
  */
 import { closedErrorText } from './closed-errors';
+import { wiskeyRefusalOf } from './wiskey-refusal';
 import { tr } from '../i18n/msg/api-core';
 import type { ErrorEnvelope, FieldProblem } from './generated/wire-errors';
 import { noteDateHeader, serverNow } from './server-clock';
@@ -434,7 +435,8 @@ export function describeError(err: unknown): string {
     // FC-08: an answer without the server's error model (a proxy's 502 page, an empty body) carries `http_<status>` and the HTTP status
     // text (empty over HTTP/2, English over HTTP/1.1) - the translated sentence with the status, never the raw code
     const bare = err.body.code.startsWith('http_');
-    return closedErrorText(err.body.code) ?? ((!bare && (err.body.user_message || err.body.code)) || tr('השרת דחה את הבקשה ({status})', { status: err.status }));
+    // WISKEY-REFUSAL-HE: a sentence that carries WisKey's own code reads as the code's words (or the general sentence), never the code
+    return closedErrorText(err.body.code) ?? (!bare ? wiskeyRefusalOf(err) : null) ?? ((!bare && (err.body.user_message || err.body.code)) || tr('השרת דחה את הבקשה ({status})', { status: err.status }));
   }
   if (isNoConnection(err)) return tr('אין חיבור לשרת.');
   return err instanceof Error ? err.message : String(err);
