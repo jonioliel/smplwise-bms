@@ -254,15 +254,15 @@ export class TenantsResidentCard extends LitElement {
   /** TENANTS-MULTI-UNIT: the card's extra units - a chip each (with "remove" for the management) and "add" for the management; shown
    * for every reader who sees the card (the committee sees the labels only). */
   private unitsRow(c: TenantCardDetail) {
+    // only when the card holds one (the add is the header's link button: a card without extra units stays as short as before)
     const extras = c.extra_units ?? [];
-    if (!extras.length && !this.canManage) return nothing;
+    if (!extras.length) return nothing;
     const word = this.unitWord || tr('דירה');
     return html`<div class="kv" data-extra-units><span class="k">${tr('יחידות נוספות')}</span>
-      <span class="v units">${extras.length ? extras.map((u) => html`<span class="tag acc" data-extra-unit=${u.unit_id}>${tr('{unit} {label}', { unit: word, label: u.label })}
+      <span class="v units">${extras.map((u) => html`<span class="tag acc" data-extra-unit=${u.unit_id}>${tr('{unit} {label}', { unit: word, label: u.label })}
         ${this.canManage ? html`<button type="button" data-remove-unit=${u.unit_id} aria-label=${tr('הסרת {unit} {label} מהכרטיס', { unit: word, label: u.label })}
-          @click=${() => this.dispatchEvent(new CustomEvent('card-unit-remove', { detail: { card: c, unitId: u.unit_id, label: u.label }, bubbles: true, composed: true }))}><sw-icon name="close" size="12"></sw-icon></button>` : nothing}</span>`)
-        : html`<span class="muted">${tr('אין')}</span>`}</span>
-      ${this.canManage ? html`<button type="button" class="pill mini" data-add-unit @click=${() => this.fire('card-unit-add')}><sw-icon name="plus" size="14"></sw-icon>${tr('הוספה')}</button>` : html`<span></span>`}</div>`;
+          @click=${() => this.dispatchEvent(new CustomEvent('card-unit-remove', { detail: { card: c, unitId: u.unit_id, label: u.label }, bubbles: true, composed: true }))}><sw-icon name="close" size="12"></sw-icon></button>` : nothing}</span>`)}</span>
+      <span></span></div>`;
   }
 
   private deviceLine(d: TenantDevice): string {
@@ -288,6 +288,7 @@ export class TenantsResidentCard extends LitElement {
         ${this.canManage ? html`<span class="acts">
           <button type="button" class="pill mini icon" data-edit aria-label=${tr('עריכה')} title=${tr('עריכה')} @click=${() => this.fire('card-edit')}><sw-icon name="edit" size="15"></sw-icon></button>
           <button type="button" class="pill mini icon" data-move aria-label=${tr('העברה')} title=${tr('העברה')} @click=${() => this.fire('card-move')}><sw-icon name="move" size="15"></sw-icon></button>
+          <button type="button" class="pill mini icon" data-add-unit aria-label=${tr('הוספת יחידה נוספת')} title=${tr('הוספת יחידה נוספת')} @click=${() => this.fire('card-unit-add')}><sw-icon name="link" size="15"></sw-icon></button>
           <button type="button" class="pill mini icon danger" data-remove aria-label=${tr('הסרה')} title=${tr('הסרה')} @click=${() => this.fire('card-remove')}><sw-icon name="trash" size="15"></sw-icon></button>
         </span>` : nothing}</h3>
       ${this.phoneRow(c)}

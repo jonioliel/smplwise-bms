@@ -173,7 +173,7 @@ export const en = {
   // TENANTS-MULTI-UNIT: one person, several units
   'יחידות נוספות': 'Extra units',
   'הסרת {unit} {label} מהכרטיס': 'Remove {unit} {label} from the card',
-  'אין': 'None',
+  'הוספת יחידה נוספת': 'Add an extra unit',
   'הוספה': 'Add',
   'יחידה נוספת': 'Extra unit',
   'דירה': 'Apt',

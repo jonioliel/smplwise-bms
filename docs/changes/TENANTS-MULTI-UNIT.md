@@ -8,10 +8,11 @@
 
 ## State and next step
 
-**State:** design written (this file). Red tests, code and evidence follow in this order; the results section below is filled with
-real runs only.
+**State:** built, tested and pushed on `pilot/TENANTS-MULTI-UNIT` (merged with `origin/release/2690-all` at c1785102f). Backend,
+gate, operator screens, residents' page, privacy, resident file and import are done; the row's tests are green (section 5).
 
-**Next step:** see "Results" and "Merge notes".
+**Next step:** the lead merges the row into the 2.70 train. Two notes there: the residents' page size budget is already red at the
+train head (section 5), and the five owner questions (section 7) are built with the recommendation.
 
 ## 1. What it is
 
@@ -77,6 +78,7 @@ Rules (held in `services/tenants/card_units.py`, inside the caller's write trans
 | Privacy | "my data" has a section `extra_units` (the date and the unit's label, kind and entrance - never an id) and its payments section covers every unit (an extra unit from its own "lives from", else the month it was added); the purge - and so the erasure and the re-purge after a restore - deletes the links; retention rule `purge` |
 | Resident file | the payments part covers every unit of the card; a row names its unit (`unit_label`) only when the card holds more than one. The apartment file stays the unit's home residents (a linked person is reached through their own file - see the merge notes) |
 | Backup | `tenant_card_units` is exported and restored with the cards |
+| Residents tab (operator) | the card shows "extra units" (only when it holds one; a manager removes one after a confirmation); a manager adds one with the link button in the card's header - a dialog offers only the units the card may take and says a refusal at its field; the person appears in each extra unit marked "extra unit" (the unit's people, the card's header, the list row) |
 
 ## 4. Permissions and privacy
 
@@ -94,12 +96,33 @@ Rules (held in `services/tenants/card_units.py`, inside the caller's write trans
 
 ## 5. Results
 
-Filled with real runs only (NOT_RUN where a check did not run).
+Real runs only.
+
+* **Red first** (the backend file on the base 872f55cd5, a copy of the backend with only the new test file): 16 failed, 1 passed (the
+  module-off guard also answers the uniform 404 when the route is missing).
+* **Runner, at c07a34ba0** (every file on its own): `test_tenants_multi_unit_2700` 22 passed / 1 failed (the file part's row lost
+  its unit in `file.py`'s mapping) and `test_tenants_import_2690` 1 failed (its exact totals saw the new `links` key) - both fixed in
+  fb28e77af. Green on the runner: tenants core, structure, residents, messages, payments, gate, gate attacks, inquiries, privacy,
+  file, answers A, answers B (struct, pay, msg, inbox), board, link, wa, `test_migrations`, `test_backup`, the wire ratchet,
+  consumption, drift, route coverage, routers E; the wire types check; the app build; the residents' page build; eslint; unit specs
+  `unit-tenants-multi-unit-2700` 6, inbox 11, resident payments 5, resident answers A 7, residents 12, structure 11, file 4, i18n packs
+  10, i18n ratchet 6; evidence (three sizes each) `evidence-tenants-multi-unit-2700` 15, `evidence-resident-multi-unit-2700` 9,
+  structure 21, file 33, resident 45, resident payments 12, resident inquiries 12, resident privacy 12. Two reds there:
+  `evidence-tenants-residents-2690` on the phone (the "extra units" row made every card taller, so the phones pager covered the
+  "end pairing" button) - fixed: the row shows only when the card holds an extra unit, and the add is a link button in the card's
+  header; `unit-resident-2690` "within 40 KB gzip" - see below. `tsc -p tsconfig.tests.json` hit its 900 s limit there.
+* **This PC, at the final head** (through run_heavy): `test_tenants_multi_unit_2700` 23 passed, `test_tenants_import_2690` and
+  `test_tenants_file_2690` green; eslint on the touched files, `tsc` (app and tests), the app build, `evidence-tenants-multi-unit-2700`
+  15 passed, `evidence-tenants-residents-2690` 36 passed, unit specs (multi-unit and residents) 18 passed.
+* **Residents' page size budget** (`unit-resident-2690`, 40 KB gzip of js+css): the train head c1785102f already builds 41,280 bytes
+  (red before this row); this row adds 548 bytes (41,828). The budget or the train's page needs the lead's decision.
+* **NOT_RUN:** the residents' page evidence again after the last operator-only change (the page's files did not change after the
+  runner run); the full backend suite (never on this PC); pixel baselines (this row adds no pixel spec).
 
 ## 6. Merge notes
 
-* **Base.** Cut from `origin/release/2690-all` at 872f55cd5; the train's local head `train/2690-all` at c1785102f (FILE, PRIVACY, 2.67,
-  ANSWERS-A, ANSWERS-B) is merged in (not yet on `origin` when merged). Conflicts resolved: `structure.py` (`_move_all` answers
+* **Base.** Cut from `origin/release/2690-all` at 872f55cd5; the train head c1785102f (FILE, PRIVACY, 2.67, ANSWERS-A, ANSWERS-B) is
+  merged in - it was the train's local head when merged and is `origin/release/2690-all` since. Conflicts resolved: `structure.py` (`_move_all` answers
   `(moved, merged)`; the links follow after it, also after ANSWERS-B's duplicate merge), `wire/tenants_resident.py` (MODELS: the
   train's models and `ResidentCardUnit`), `residents-card.ts` / `tenants-residents.ts` (the file link and the extra-unit marks side by
   side), the English catalogue (both lists). Generated wire types regenerated.
