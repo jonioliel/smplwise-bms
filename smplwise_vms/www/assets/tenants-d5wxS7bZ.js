@@ -1,1 +1,0 @@
-import{be as s,bg as a}from"./index-BQpe2WC-.js";const n=t=>encodeURIComponent(t),o=()=>s("tenants/summary"),c=t=>s(`tenants/buildings/${n(t)}/structure`),r=t=>s(`tenants/units/${n(t)}/cards`),i=()=>s("tenants/settings"),u=t=>a("tenants/settings",t);export{c as a,r as b,o as c,u as s,i as t};

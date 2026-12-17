@@ -8,7 +8,13 @@ times (each moved after its first merge), BOARD twice; then `release/2670-all` a
 
 ## State and next step
 
-**State on 2026-12-17: the full gate's run 3 (`tr2690r3` at `399bc5b1c`, no hard failure) left 32 test failures and 3 flakes; all
+**State (17.12, section 9): the release prep is done - version 2.69.0, its CHANGELOG section, the API inventory, the registry of the
+train's rows, and `smplwise_vms/www` rebuilt on the PC and committed (`www-public` and `www-resident` came out of the build
+byte-identical to the committed ones). The PC's `release_check.py` on the pushed tree: ready but for the tag. Next: the targeted re-run `tr2690r4`
+ran at `2fb02bfd9`, before the release commits - read it, then the last check on the release head (the release check with the
+rebuilt UI runs there); green -> tag `v2.69.0`, main, addon, INBOX line (standing approval); no install, no restart.** The state below is kept for the record.
+
+**State on 2026-12-17 (before the release prep): the full gate's run 3 (`tr2690r3` at `399bc5b1c`, no hard failure) left 32 test failures and 3 flakes; all
 32 are fixed on the train (section 6, "The full gate, run 3, and its fixes") and the targeted re-run (`tr2690r4`,
 `release_gate2.sh release/2690-all --after ...399bc5b1c.json`) was started on the runner. The shipped UI (`www`) is NOT rebuilt
 for the two frontend fixes (`npm run build:addon` belongs to the release), so that run's release check fails on the build stamp
@@ -468,3 +474,52 @@ fixed on the 2.67 train (`bb09d3ad7`, merged here: 813 passed).
 * WisKey: nothing of this train touches it; no WisKey run.
 * The whole backend suite and the whole browser suite: the release gate's job.
 * A real phone, the residents' Android app on a device, a real WhatsApp send, a real tunnel.
+
+## 9. Release prep: 2.69.0, the registry, the UI rebuild (17.12)
+
+Made by the release agent in this worktree on `train/2690-all` at `2fb02bfd9` (= `origin/release/2690-all`), on the PC only; the
+runner was not used (`tr2690r4` was running there).
+
+### 9.1 Version, CHANGELOG, API inventory (`ffeab463a`)
+2.69.0 in `config.yaml`, the Dockerfile label and the backend `__version__`; `contracts/API_INVENTORY.md` regenerated (2142 routes;
+only the version line changed - 76 routes more than 2.67.0's 2066, all under `/api/v1/tenants`, none removed). The CHANGELOG section is
+written from the change notes of every row (CR-TENANTS-2690, the sixteen TENANTS notes, AKUVOX-MEDIA-2700) and this note, Hebrew and
+English, row names left out, security items in neutral words. Said to be off by default: the module, the residents' gate (it also needs
+the add-on option `tickets_public` with a public address), residents' inquiries by WhatsApp, WhatsApp reminders, the names in the
+message preview; how the module is turned on (Settings > Tenant Relations, by a system administrator) and that the residents' Android
+app is not offered yet; the station source order (WisKey's published route, the station's address with the maker's default path, the
+station's camera in the home system through bridge 0.3.1+) and the link-local behaviour change (also under Install); rollback to 2.67.0
+by the auto-pre-upgrade backup. AKUVOX-MEDIA-NOMEDIA-2700's limit (contract rows only) is not in the public text; it is in the owner's
+notes. The What's new card (`services/whats_new.py` on the section): **17 items (14 new, 2 improved, 1 fixed), none cut** (the longest
+half 879 characters of 900; summary 708 / 1013 characters); no row-id token.
+
+### 9.2 Registry (`c431a0a11`)
+None of the train's rows was in `management/tasks.json`. Registered, each with one requirement and one catalog record (NOT_RUN as a
+record; the branch runs are in the task evidence; the test files of the row named in the procedure):
+* REVIEW, commit = the row head merged: the sixteen `TENANTS-*-2690` rows (the fourteen of the change request's draft
+  `ROWS_DRAFT_2690.json`, their migration numbers moved to the train's 0243-0249, and ANSWERS-A / ANSWERS-B) and AKUVOX-MEDIA-2700.
+  They stay REVIEW until the 2.69 release gate.
+* RELEASE-2690-TRAIN: IN_PROGRESS (sections 1-6 and this section in its evidence).
+* FLAKES-2700: REVIEW; merged into the 2.70 train (`ab25bf5c7`), not into 2.69.
+* TICKETS-NOSCROLL-FLAKE-2670: DONE as not reproduced, its acceptance PASS with FLAKES-2700's recorded runs (40 passed with the unchanged
+  spec under load, 40 with the hardened settle, at `83f2ad264`); the hardened spec rides the 2.70 train; reopen on the next failure.
+* BACKLOG: TENANTS-PRIVACY-ON-BEHALF (an operator screen for a privacy request on behalf of a resident), AKUVOX-MEDIA-NOMEDIA-2700
+  (for the 2.70 train; branch head `990d966e7`), TENANTS-WA-AUDIT-FLAKE ('database is locked' in run 1).
+
+`scripts/project_status.py --write`: PASS, 1007 tasks, 1123 requirements; the views back to LF.
+
+### 9.3 UI rebuild on the PC (`run_heavy.sh npm run build:addon`, Node 24.21.0)
+
+| check | result |
+|---|---|
+| `npm run build:addon` (tsc app, the app, public and residents' builds, source maps archived, build stamp) | rc 0; stamp version 2.69.0, 2449 input files, sha256 `d71379b34e95`, source commit `c431a0a11`; shell cache `arx-shell-2.69.0`; 442 source maps moved to `frontend/.sourcemaps/2.69.0` (ignored), none shipped |
+| the tree after the build | changes only under `smplwise_vms/www` (399 files replaced, 3 changed); `www-public` and `www-resident` byte-identical to the committed builds (their sources did not change after `399bc5b1c`) |
+| `release_check.py` | ready but for the tag (one version everywhere; migrations contiguous to 0251; the shipped bundle built for 2.69.0 and from these sources; no source map in `www`, `www-public`, `www-resident`; the green-gate row NOT_CHECKED off the runner) |
+| `bundle-budget.mjs --enforce` (on `www`) | OK: entry gzip 662.7 KB of 682.6 KB (699000 B), raw within budget; 0 `.map` |
+| `unused-exports.mjs --enforce` | OK (46 / 51 = the baseline) |
+| eslint `src` / tsc app / tsc tests and scripts | 0 / 0 / 0 |
+| `unit-resident-2690.spec.ts` with `SW_RESIDENT_BUNDLE=smplwise_vms/www-resident`, three projects, two workers | 105 passed |
+| `test_release_check`, `test_version`, `test_whats_new_2640`, `test_release_notes_marker`, `test_build_guards_2438` | 81 passed (twice: in the run above and again to read the count) |
+
+NOT_RUN here: the runner (no gate, no targeted run on the release head yet); the pixel specs; the whole backend and browser suites;
+everything of section 8.
