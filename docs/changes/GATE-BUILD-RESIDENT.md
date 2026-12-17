@@ -60,8 +60,13 @@ Results on the workstation (Windows, 2026-12-17): 10 passed, 2 skipped (the POSI
 runner's backend suite). Gate self-tests run on the workstation, all passed: `selftest_engine_sync.py`, `selftest_gate_fast.py`,
 `selftest_gate_trust.py`, `selftest_gate_speed_2550.py`, `selftest_gate_mem_2630.py`, `selftest_entry_check.py`,
 `selftest_gate_plan_mem_2600.py`, `test_selftest_hermetic.py`. NOT_RUN (POSIX only: process groups and fake executables):
-`selftest_gate.py`, `selftest_gate_engine_2580.py`, `selftest_gate_oom_2590.py`, `selftest_fe_static.py`. The existing
-`tests/test_gate_*.py` files: see the branch report.
+`selftest_gate.py`, `selftest_gate_engine_2580.py`, `selftest_gate_oom_2590.py`, `selftest_fe_static.py`. The existing gate
+tests with the new engine, in one run with the database files of DOOR-AUTOMATION-SHARD-DB-FLAKE (`test_gate_addon_build`,
+`test_gate_engine_2580`, `test_gate_hygiene`, `test_gate_speed`, `test_gate_trust_2570`, `test_gate_trust_2571`,
+`test_gate_always_run`, `test_gate_tablet_allowlist`, `test_gate_visual_block_t074`, `test_gate2_select`, `test_release_check`
+and 7 database / app files): 530 passed, 15 skipped, 3 failed - the 3 are `test_gate_trust_2570` process tests that call
+`os.killpg`, which Windows lacks; they fail the same way with the engine of `219f0d797` (checked) and run on the runner.
+ruff (pyflakes, the backend configuration): the changed files are clean.
 
 ## 4. How it reaches the runner (engine_sync)
 

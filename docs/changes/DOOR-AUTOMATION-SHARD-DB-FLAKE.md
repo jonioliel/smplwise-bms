@@ -94,8 +94,11 @@ Hypotheses checked and set aside:
 | `test_unclosed_pools_exhaust_the_open_file_limit_as_in_the_gate_and_closed_ones_do_not` (Linux) | the reproduction: collector off, the soft limit lowered to 40 above the current count; unclosed apps fail with `unable to open database file` (or EMFILE) within a handful; the same apps closed after each one run 15 times without an error |
 
 Results on the workstation (Windows, 2026-12-17): 4 passed, 1 skipped (the Linux reproduction: NOT_RUN here, no open-file limit
-to lower on Windows). `tests/test_door_automation_295.py`: 93 passed with the fix. The other files run on the workstation are listed
-in the branch report.
+to lower on Windows). `tests/test_door_automation_295.py`: 93 passed with the fix. Files that exercise the pool, the template
+and module-scoped apps, with the conftest hook active (`test_db_conn_pool`, `test_db_template`, `test_db_gate`, `test_db_locking`,
+`test_calendar_attendees_2343`, `test_mfa_stepup_gates_2490`, `test_rbac_camera_scope`, in one run with 11 gate test files):
+530 passed, 15 skipped, 3 failed - the 3 are Windows-only `os.killpg` failures of `test_gate_trust_2570`, the same with the
+base engine. ruff: the changed files are clean. The full backend suite was NOT run on the workstation (the gate runs it).
 
 ## 6. Rollback
 
