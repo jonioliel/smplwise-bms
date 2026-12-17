@@ -29274,7 +29274,7 @@
     ],
     "expected": "test_an_origin_not_heard_of_for_too_long_counts_as_unknown no longer sits on the floating-point edge of the uptime (a parametrized test over five uptimes); the recordings report tests never run beside the app's startup work; the platform sign-in (arx-login.ts, boot.ts) mounts the shell without waiting for api/v1/me (unit-arx-platform-signin-2700); layout-noscroll-1366's settle poll waits up to 20 s and measures twice; each proven by 20 runs under load. Change note docs/changes/FLAKES-2700.md.",
     "status": "NOT_RUN",
-    "notes": "Registered 2026-12-17 (RELEASE-2690-TRAIN release prep); NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the 2.69 release gate is the proof).",
+    "notes": "Registered 2026-12-17 (RELEASE-2690-TRAIN release prep); NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the 2.70 release gate is the proof).",
     "commit": null,
     "environment": null,
     "evidence": [],
@@ -29348,11 +29348,12 @@
       "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
     ],
     "procedure": [
-      "Run the tests or checks named in the change record against the commit recorded here."
+      "Run the tests or checks named in the change record against the commit recorded here.",
+      "Test files: smplwise_vms/backend/tests/test_akuvox_media_nomedia_2700.py; smplwise_vms/backend/tests/test_akuvox_media_2700.py; smplwise_vms/backend/tests/test_akuvox_media_review_2700.py; smplwise_vms/backend/tests/test_akuvox_media_contract_2700.py; smplwise_vms/backend/tests/test_secrets_store.py."
     ],
     "expected": "A WisKey row of the media contract (provider and api_profile) with a host and no published, accepted RTSP route is 'no route': Arx never builds the maker's default path with its own credentials for it, the station's go2rtc stream is removed, and the home-system camera stays the fallback; a pre-contract row keeps the default path; one copy of the decision under one lock (a newer copy meanwhile answers 503). Change note docs/changes/AKUVOX-MEDIA-NOMEDIA-2700.md.",
     "status": "NOT_RUN",
-    "notes": "Registered 2026-12-17 (RELEASE-2690-TRAIN release prep) as a follow-up; NOT_RUN.",
+    "notes": "Registered 2026-12-17 (RELEASE-2690-TRAIN release prep) as a follow-up; NOT_RUN. | 2026-12-17 (RELEASE-2700-TRAIN release prep): merged into the 2.70 train; NOT_RUN as a catalog record (the PC runs are in the task evidence; the 2.70 release gate is the proof).",
     "commit": null,
     "environment": null,
     "evidence": [],
@@ -29373,11 +29374,12 @@
       "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
     ],
     "procedure": [
-      "Run the tests or checks named in the change record against the commit recorded here."
+      "Run the tests or checks named in the change record against the commit recorded here.",
+      "Test files: smplwise_vms/backend/tests/test_tenants_wa_2690.py (20 runs, each its own pytest process, under load)."
     ],
     "expected": "The audit / ledger writes of the residents' WhatsApp tests never meet 'database is locked' under load: the test waits for the sender thread deterministically (no sleep), and 20 runs under load pass; no product change unless a real lock defect is found (then a regression test first).",
     "status": "NOT_RUN",
-    "notes": "Registered 2026-12-17 (RELEASE-2690-TRAIN release prep) as a follow-up; NOT_RUN.",
+    "notes": "Registered 2026-12-17 (RELEASE-2690-TRAIN release prep) as a follow-up; NOT_RUN. | 2026-12-17 (RELEASE-2700-TRAIN release prep): fixed on the 2.70 train at ac6a1de5a (20 of 20 runs under load on the PC, task evidence); NOT_RUN as a catalog record until the 2.70 release gate.",
     "commit": null,
     "environment": null,
     "evidence": [],
@@ -29407,5 +29409,132 @@
     "environment": "release gate, Linux runner",
     "evidence": "docs/changes/RELEASE-2690-TRAIN.md section 9.4; tag v2.69.0",
     "executed_at": "2026-12-17"
+  },
+  {
+    "id": "AT-TENANTS-MULTI-UNIT-1",
+    "requirement_ids": [
+      "R-TENANTS-MULTI-UNIT-1"
+    ],
+    "task_ids": [
+      "TENANTS-MULTI-UNIT"
+    ],
+    "title": "Tenant Relations: one person, several units - a card's extra units in the same building, messages once per person, payments per unit (the 2.70 train)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here.",
+      "Test files: smplwise_vms/backend/tests/test_tenants_multi_unit_2700.py; smplwise_vms/backend/tests/test_tenants_import_2690.py; smplwise_vms/backend/tests/test_tenants_file_2690.py; frontend/tests/unit-tenants-multi-unit-2700.spec.ts; frontend/tests/evidence-tenants-multi-unit-2700.spec.ts; frontend/tests/evidence-resident-multi-unit-2700.spec.ts; frontend/tests/unit-resident-2690.spec.ts."
+    ],
+    "expected": "Migration 0252 (tenant_card_units). A card keeps its home unit and gains up to 20 extra units of the same building (live, not vacant, not the home unit, not twice); only tenants.manage on the building adds or removes one (POST / DELETE /tenants/cards/{card_id}/units, revision-checked, logged and audited; a committee caller gets the audited 403). Messages count and send once per person; payment rows stay per unit and reach the linked cards; the apartment's number rules count linked cards; merge / remove with a target / wizard removal / card move treat links like cards; the residents' list and search show the person in each unit (extra_unit); the gate's api/me, api/charges and a new inquiry know every unit of the card and refuse another unit (422 unit_id); the residents' page shows a unit picker only for more than one unit; the import's 'extra units' column adds links and never removes one; 'my data', the purge, the erasure, retention and the backup cover the links. Change note docs/changes/TENANTS-MULTI-UNIT.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-17 (RELEASE-2700-TRAIN release prep); NOT_RUN as a catalog record (the branch runs are in the change note and the task evidence; the 2.70 release gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-WISKEY-REFUSAL-HE-1",
+    "requirement_ids": [
+      "R-WISKEY-REFUSAL-HE-1"
+    ],
+    "task_ids": [
+      "WISKEY-REFUSAL-HE"
+    ],
+    "title": "A WisKey refusal code is never shown raw: a Hebrew and English catalogue of the known codes, a general sentence for an unknown one, the code in a folded 'Technical details' block (the 2.70 train)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here.",
+      "Test files: frontend/tests/unit-wiskey-refusal-he-2700.spec.ts; frontend/tests/evidence-wiskey-refusal-he-2700.spec.ts; frontend/tests/unit-door-result-2630.spec.ts; frontend/tests/unit-wiskey-door-tech.spec.ts; frontend/tests/unit-wiskey-station-ops.spec.ts; frontend/tests/unit-i18n-api-2442.spec.ts; frontend/tests/evidence-door-result-2630.spec.ts."
+    ],
+    "expected": "When an error answer carries details.wiskey_code, describeError shows the catalogue's sentence in the page's language; the door result's text never holds the code (it is in `technical`); the per-screen reason tables (station operations, door technical writes, schedule editor, conflicts / alerts panel) fall back to the general reason, never the code; the conflicts / alerts panel, the bridge-key card's service-grant refusal and the installer's maintenance job rows show the code only in a folded 'Technical details' block; every catalogue entry has Hebrew and English without the code. Display only: no permission, outcome or door logic changes. On the phone the home screen's refusal toast stays inside the screen (train fix 537915dc0). Change note docs/changes/WISKEY-REFUSAL-HE.md.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-17 (RELEASE-2700-TRAIN release prep); NOT_RUN as a catalog record (the train's PC runs are in the task evidence; the 2.70 release gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-RELEASE-2700-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2700-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2700-TRAIN"
+    ],
+    "title": "RELEASE-2700-TRAIN - 2.70.0 (2.69.0 plus TENANTS-MULTI-UNIT, FLAKES-2700, WISKEY-REFUSAL-HE and AKUVOX-MEDIA-NOMEDIA-2700)",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "The train cut from release/2690-all (399bc5b1c, the published 2.69.0 at f6e398a47 merged in at 32e1e1dca) passes ONE full release gate with targeted re-runs; the migrations stay contiguous (0252 TENANTS-MULTI-UNIT's one new table, after 2.69's 0251); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-17; NOT_RUN as a catalog record (the release gate is the proof).",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-ACCESS-CENTER-UNAVAILABLE-TYPE-1",
+    "requirement_ids": [
+      "R-ACCESS-CENTER-UNAVAILABLE-TYPE-1"
+    ],
+    "task_ids": [
+      "ACCESS-CENTER-UNAVAILABLE-TYPE"
+    ],
+    "title": "The entry center's frontend type IntercomCameraAccess lists 'unavailable', which the backend answers since AKUVOX-MEDIA-NOMEDIA-2700",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "frontend/src/api/intercom.ts IntercomCameraAccess gains 'unavailable' (the backend's camera_access for a WisKey contract row without a published route); the entry center's text for it stays 'no picture from the camera right now' (wiskey-overview.ts STILL_TEXT, which already handles it); tsc app and tests clean; a unit spec pins the type's members against the backend's values. Done with the next frontend change of the entry center (AKUVOX-MEDIA-NOMEDIA-2700 open question 2, recommendation a).",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-17 (RELEASE-2700-TRAIN release prep) as a follow-up; NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
+  },
+  {
+    "id": "AT-WISKEY-SNAPSHOT-ONLY-RTSP-1",
+    "requirement_ids": [
+      "R-WISKEY-SNAPSHOT-ONLY-RTSP-1"
+    ],
+    "task_ids": [
+      "WISKEY-SNAPSHOT-ONLY-RTSP"
+    ],
+    "title": "Waiting for WisKey: does a still-only door station (R29S) offer RTSP? Until it answers, a contract row with media.snapshot alone has no live video and no guessed route",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit",
+      "Fakes and fixtures only unless the owner approves a lab step; no live device, door, recorder, phone number or home-system action"
+    ],
+    "procedure": [
+      "Run the tests or checks named in the change record against the commit recorded here."
+    ],
+    "expected": "WisKey answers whether still-only stations (R29S) offer RTSP and whether it will publish media.rtsp for them. If WisKey publishes the route, nothing changes in Arx (a published, accepted route is used); if it says the station has RTSP but will not publish it, the lead decides whether Arx may use a route WisKey did not publish (a test first); if not, the row closes as not needed and the rule of AKUVOX-MEDIA-NOMEDIA-2700 stays (no live video, the home-system camera as the fallback). media.snapshot is never fetched over http(s).",
+    "status": "NOT_RUN",
+    "notes": "Registered 2026-12-17 (RELEASE-2700-TRAIN release prep) as a follow-up; NOT_RUN.",
+    "commit": null,
+    "environment": null,
+    "evidence": [],
+    "executed_at": null
   }
 ]

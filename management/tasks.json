@@ -42367,7 +42367,8 @@
     ],
     "evidence": [
       "PC (change note, section 5; run_heavy with six busy processes): the two backend tests 20 of 20 and 20 of 20 (before the final fix 19 of 20, the '9 == 2 * 4'); test_bridge_cast_policy and test_recdb_card_2600 whole passed; unit-arx-platform-signin-2700 2 passed then 20 of 20 (the old boot.ts failed the first); evidence-arx-second-factor 21 of 21 with and without load (a fresh fixture backend every three runs: the second-factor reset is limited to three an hour); layout-noscroll-1366 tickets board 40 passed unchanged and 40 passed hardened; tsc and eslint clean. NOT_RUN: pixels, the release gate, the runner.",
-      "2026-12-17: merged into the 2.70 train (release/2700-all) at ab25bf5c7; NOT in 2.69. Stays REVIEW until the 2.70 release gate."
+      "2026-12-17: merged into the 2.70 train (release/2700-all) at ab25bf5c7; NOT in 2.69. Stays REVIEW until the 2.70 release gate.",
+      "2026-12-17 (RELEASE-2700-TRAIN sections 4 and 8): on the train test_bridge_cast_policy and test_recdb_card_2600 passed in backend batch 1 (936 passed, the one failure the shipped-UI stamp), unit-arx-platform-signin-2700 2 passed, layout-noscroll-1366 desktop 66 passed, evidence-arx-second-factor desktop 1 passed (one run). Stays REVIEW until the 2.70 release gate (the full gate tr2700r1 was started on the runner at 583dfd457)."
     ],
     "owner": null,
     "commit": "f6e3d3a20",
@@ -42473,7 +42474,7 @@
     "test_ids": [
       "AT-AKUVOX-MEDIA-NOMEDIA-2700-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P1",
     "model_policy": {
@@ -42483,13 +42484,14 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "Branch pilot/AKUVOX-MEDIA-NOMEDIA-2700 (head 990d966e7, code 056f9aa13), to be merged into the 2.70 train"
+      "Branch pilot/AKUVOX-MEDIA-NOMEDIA-2700 (cut from release/2690-all at 399bc5b1c; round 1 a62c802be, review round 2 head 990d966e7), services/intercom_sync.py (station_source_facts), services/station_camera_source.py (no_media_now, own_host, sources_with), routers/access_control_stills.py, intercom_media, wiskey_camera, routers/app_secrets.py, error_text_en.json, tests/test_akuvox_media_nomedia_2700.py, change note docs/changes/AKUVOX-MEDIA-NOMEDIA-2700.md"
     ],
     "evidence": [
-      "2026-12-17: Registered as BACKLOG for the 2.70 train. Built on pilot/AKUVOX-MEDIA-NOMEDIA-2700: round 1 (a62c802be) and the review round 2 (990d966e7; red 11 of 25, green 25 of 25; neighbours 115, 431 and 144 passed; ruff clean - the row's report). Not merged into a train; not in 2.69. Open: WisKey to confirm the exact provider value and whether a still-only station (R29S) has RTSP."
+      "2026-12-17: Registered as BACKLOG for the 2.70 train. Built on pilot/AKUVOX-MEDIA-NOMEDIA-2700: round 1 (a62c802be) and the review round 2 (990d966e7; red 11 of 25, green 25 of 25; neighbours 115, 431 and 144 passed; ruff clean - the row's report). Not merged into a train; not in 2.69. Open: WisKey to confirm the exact provider value and whether a still-only station (R29S) has RTSP.",
+      "2026-12-17: BACKLOG -> REVIEW. Head 990d966e7 (after its security review round) merged into the 2.70 train at bb6074dd3 (RELEASE-2700-TRAIN section 1, row 4; clean). PC through run_heavy (section 4): 12 files in one process - test_akuvox_media_nomedia_2700, _media_2700, _media_review_2700, _media_contract_2700, test_intercom_media, test_intercom, test_janitor, test_secrets_store, test_i18n_errors_en_2520, test_router_sql_ratchet_2620, test_no_ip_literals, test_wiskey_live_validation_2390 - 434 passed; ruff clean; gen_wire_types --check exit 0. NOT_RUN: a look at a real station, a WisKey candidate run. Open: WisKey to confirm the provider value and whether still-only stations have RTSP (WISKEY-SNAPSHOT-ONLY-RTSP); the frontend type lacks 'unavailable' (ACCESS-CENTER-UNAVAILABLE-TYPE). Stays REVIEW until the 2.70 release gate (the full gate tr2700r1 was started on the runner at 583dfd457)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "990d966e7",
     "actual_cost_usd": null
   },
   {
@@ -42513,7 +42515,7 @@
     "test_ids": [
       "AT-TENANTS-WA-AUDIT-FLAKE-1"
     ],
-    "status": "BACKLOG",
+    "status": "REVIEW",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -42523,13 +42525,14 @@
       "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
     },
     "deliverables": [
-      "The test file (and the product only if a real defect is proven), the 20-run proof, change note"
+      "Test only: smplwise_vms/backend/tests/test_tenants_wa_2690.py (test_a_failed_job_whose_outcome_cannot_be_written_logs_no_provider_text waits for the worker loop's own log line through a logging handler and an event, no sleep), on the 2.70 train at ac6a1de5a; docs/changes/RELEASE-2700-TRAIN.md section 3"
     ],
     "evidence": [
-      "2026-12-17: Registered as BACKLOG. Seen in the full gate run 1 of 2.69 (tr2690r1, an environment failure under memory pressure); the file passed alone (32/32) and in gate run 3. The 2.70 train agent was asked to make the wait deterministic and run it 20 times."
+      "2026-12-17: Registered as BACKLOG. Seen in the full gate run 1 of 2.69 (tr2690r1, an environment failure under memory pressure); the file passed alone (32/32) and in gate run 3. The 2.70 train agent was asked to make the wait deterministic and run it 20 times.",
+      "2026-12-17: BACKLOG -> REVIEW. Root cause (RELEASE-2700-TRAIN section 3, lead decision 2-a): when _finish fails inside _job_failed, the worker lowers its in-flight count in its finally BEFORE the error reaches the loop's own log line ('worker step failed', whose traceback carries 'database is locked'), so settle() could return before that line existed and the test read the log too early. Test-only fix ac6a1de5a: the test waits for that log line itself (a root-logger handler sets an event, seen.wait(20)). Proof: a probe delaying the loop's log by 1 s fails the old body with the gate's message and passes the new one; the file 20 runs, each its own pytest process, beside two CPU-bound processes: 20 of 20 passed (32 of 32 tests each). No product change (no lock defect found). Stays REVIEW until the 2.70 release gate (the full gate tr2700r1 was started on the runner at 583dfd457)."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "ac6a1de5a",
     "actual_cost_usd": null
   },
   {
@@ -42572,6 +42575,207 @@
     ],
     "owner": null,
     "commit": "f9160b3de",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "TENANTS-MULTI-UNIT",
+    "title": "Tenant Relations: one person, several units - a card's extra units in the same building, messages once per person, payments per unit (the 2.70 train)",
+    "epic": "TENANTS",
+    "phase": "V2",
+    "dependencies": [
+      "TENANTS-CORE-2690"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "fullstack",
+    "requires_hardware": false,
+    "acceptance": [
+      "Migration 0252 (tenant_card_units). A card keeps its home unit and gains up to 20 extra units of the same building (live, not vacant, not the home unit, not twice); only tenants.manage on the building adds or removes one (POST / DELETE /tenants/cards/{card_id}/units, revision-checked, logged and audited; a committee caller gets the audited 403). Messages count and send once per person; payment rows stay per unit and reach the linked cards; the apartment's number rules count linked cards; merge / remove with a target / wizard removal / card move treat links like cards; the residents' list and search show the person in each unit (extra_unit); the gate's api/me, api/charges and a new inquiry know every unit of the card and refuse another unit (422 unit_id); the residents' page shows a unit picker only for more than one unit; the import's 'extra units' column adds links and never removes one; 'my data', the purge, the erasure, retention and the backup cover the links. Change note docs/changes/TENANTS-MULTI-UNIT.md."
+    ],
+    "requirement_ids": [
+      "R-TENANTS-MULTI-UNIT-1"
+    ],
+    "test_ids": [
+      "AT-TENANTS-MULTI-UNIT-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/TENANTS-MULTI-UNIT (cut from release/2690-all at 872f55cd5, merged with it at c1785102f; head fe2a39572), change note docs/changes/TENANTS-MULTI-UNIT.md, tests/test_tenants_multi_unit_2700.py, frontend/tests/unit-tenants-multi-unit-2700.spec.ts, evidence-tenants-multi-unit-2700 and evidence-resident-multi-unit-2700; migration 0252_tenants_card_units.sql"
+    ],
+    "evidence": [
+      "Row (change note section 5): red first 16 failed / 1 passed on the base; runner at c07a34ba0 two reds fixed in fb28e77af; this PC at the final head: test_tenants_multi_unit_2700 23 passed, test_tenants_import_2690 and test_tenants_file_2690 green, evidence-tenants-multi-unit-2700 15 passed, evidence-tenants-residents-2690 36 passed, unit specs 18 passed.",
+      "2026-12-17 (RELEASE-2700-TRAIN sections 1-4): head fe2a39572 merged into the 2.70 train at 713a322ab (conflicts in gate_inquiries.py and gate_payments.py resolved, section 2); b5fc350f9 puts the extra-unit chip's two px literals on tokens. PC at 152d72d2c: the 24 tenants files 727 passed, 1 failed (the WhatsApp race, fixed in ac6a1de5a), 1 skipped; after the 2.69 merge (32e1e1dca) 728 passed, 0 failed, 1 skipped. Evidence three sizes 84 passed; the resident page configs 54 and 12 passed; unit-resident-2690 35 passed (41,828 bytes gzip, 1,180 under the 43,008 budget, not raised).",
+      "Stays REVIEW until the 2.70 release gate (the full gate tr2700r1 was started on the runner at 583dfd457)."
+    ],
+    "owner": null,
+    "commit": "fe2a39572",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WISKEY-REFUSAL-HE",
+    "title": "A WisKey refusal code is never shown raw: a Hebrew and English catalogue of the known codes, a general sentence for an unknown one, the code in a folded 'Technical details' block (the 2.70 train)",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "engineering",
+    "requires_hardware": false,
+    "acceptance": [
+      "When an error answer carries details.wiskey_code, describeError shows the catalogue's sentence in the page's language; the door result's text never holds the code (it is in `technical`); the per-screen reason tables (station operations, door technical writes, schedule editor, conflicts / alerts panel) fall back to the general reason, never the code; the conflicts / alerts panel, the bridge-key card's service-grant refusal and the installer's maintenance job rows show the code only in a folded 'Technical details' block; every catalogue entry has Hebrew and English without the code. Display only: no permission, outcome or door logic changes. On the phone the home screen's refusal toast stays inside the screen (train fix 537915dc0). Change note docs/changes/WISKEY-REFUSAL-HE.md."
+    ],
+    "requirement_ids": [
+      "R-WISKEY-REFUSAL-HE-1"
+    ],
+    "test_ids": [
+      "AT-WISKEY-REFUSAL-HE-1"
+    ],
+    "status": "REVIEW",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch pilot/WISKEY-REFUSAL-HE (cut from release/2670-all at c75a1f33e; head 2d516368a), change note docs/changes/WISKEY-REFUSAL-HE.md, frontend/src/api/wiskey-refusal.ts and its English pack, components/wiskey-technical.ts, frontend/tests/unit-wiskey-refusal-he-2700.spec.ts, frontend/tests/evidence-wiskey-refusal-he-2700.spec.ts"
+    ],
+    "evidence": [
+      "Row (change note, Results): unit batch 13 files at the first commit 125 passed, 8 skipped, 4 failed (old assertions that pinned the raw code, fixed in the specs); tsc and eslint clean; the re-run of the four fixed specs and the evidence run were NOT_RUN on the branch.",
+      "2026-12-17 (RELEASE-2700-TRAIN sections 1-4): head 2d516368a merged at 152d72d2c (the English pack index regenerated, lead decision 3-a). PC: unit-wiskey-refusal-he-2700 6 passed and the four fixed specs (unit-door-result-2630 10, unit-wiskey-door-tech 9, unit-wiskey-station-ops 8, unit-i18n-api-2442 28) passed in the unit run (259 passed, 8 skipped, 0 failed); evidence-wiskey-refusal-he-2700 three sizes 12 passed, 12 pictures in docs/design/evidence/WISKEY-REFUSAL-HE/. Lead decision 1-a: 537915dc0 wraps the home screen's refusal toast inside the phone (red before on the phone: left -206 / -354 px; green after, 12 passed); evidence-door-result-2630 42 passed with its refused case on tone err.",
+      "Stays REVIEW until the 2.70 release gate (the full gate tr2700r1 was started on the runner at 583dfd457)."
+    ],
+    "owner": null,
+    "commit": "2d516368a",
+    "actual_cost_usd": null
+  },
+  {
+    "id": "RELEASE-2700-TRAIN",
+    "title": "RELEASE-2700-TRAIN - 2.70.0 (2.69.0 plus TENANTS-MULTI-UNIT, FLAKES-2700, WISKEY-REFUSAL-HE and AKUVOX-MEDIA-NOMEDIA-2700)",
+    "epic": "RELEASE",
+    "phase": "V1",
+    "dependencies": [],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "release",
+    "requires_hardware": false,
+    "acceptance": [
+      "The train cut from release/2690-all (399bc5b1c, the published 2.69.0 at f6e398a47 merged in at 32e1e1dca) passes ONE full release gate with targeted re-runs; the migrations stay contiguous (0252 TENANTS-MULTI-UNIT's one new table, after 2.69's 0251); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval."
+    ],
+    "requirement_ids": [
+      "R-RELEASE-2700-TRAIN-1"
+    ],
+    "test_ids": [
+      "AT-RELEASE-2700-TRAIN-1"
+    ],
+    "status": "IN_PROGRESS",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "Branch release/2700-all (worktree C:\\cloude\\wt-train-2700, local branch train/2700-all), the four row merges, the train fixes, docs/changes/RELEASE-2700-TRAIN.md; the version bump to 2.70.0, the CHANGELOG section, the registry, the UI rebuild (www, www-public, www-resident) after the full gate's fixes and the release gate; tag v2.70.0, main and addon after a green gate (standing approval); no install"
+    ],
+    "evidence": [
+      "2026-12-17: cut from release/2690-all at 399bc5b1c; TENANTS-MULTI-UNIT (fe2a39572) at 713a322ab, FLAKES-2700 (f6e3d3a20) at ab25bf5c7, WISKEY-REFUSAL-HE (2d516368a) at 152d72d2c, AKUVOX-MEDIA-NOMEDIA-2700 (990d966e7) at bb6074dd3; train fixes b5fc350f9 (design-debt ratchet), 537915dc0 (the phone's refusal toast, decision 1-a), ac6a1de5a (the WhatsApp test's race, decision 2-a); the published 2.69.0 merged at 32e1e1dca (no conflict). PC checks (RELEASE-2700-TRAIN sections 4 and 8): eslint, tsc app and tests 0 errors, unused exports at baseline, build and build:resident exit 0, backend batch 1 936 passed, 1 failed (only the shipped-UI stamp), 1 skipped, batch 2 728 passed, 0 failed, 1 skipped, row 4's 12 files 434 passed. The full gate tr2700r1 (--full) was started on the runner at 583dfd457.",
+      "2026-12-17 (release prep, this worktree): version 2.70.0 in config.yaml, the Dockerfile label and the backend __version__; contracts/API_INVENTORY.md regenerated (2144 routes, 2142 at 2.69.0: the two card-unit routes); the 2.70.0 CHANGELOG section; the registry of the train's rows. build:addon is left for after the full gate's fixes. Nothing tagged or published."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "ACCESS-CENTER-UNAVAILABLE-TYPE",
+    "title": "The entry center's frontend type IntercomCameraAccess lists 'unavailable', which the backend answers since AKUVOX-MEDIA-NOMEDIA-2700",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [
+      "AKUVOX-MEDIA-NOMEDIA-2700"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "frontend",
+    "requires_hardware": false,
+    "acceptance": [
+      "frontend/src/api/intercom.ts IntercomCameraAccess gains 'unavailable' (the backend's camera_access for a WisKey contract row without a published route); the entry center's text for it stays 'no picture from the camera right now' (wiskey-overview.ts STILL_TEXT, which already handles it); tsc app and tests clean; a unit spec pins the type's members against the backend's values. Done with the next frontend change of the entry center (AKUVOX-MEDIA-NOMEDIA-2700 open question 2, recommendation a)."
+    ],
+    "requirement_ids": [
+      "R-ACCESS-CENTER-UNAVAILABLE-TYPE-1"
+    ],
+    "test_ids": [
+      "AT-ACCESS-CENTER-UNAVAILABLE-TYPE-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P3",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "frontend/src/api/intercom.ts (one union member), a unit spec; no backend change"
+    ],
+    "evidence": [
+      "2026-12-17: Registered as BACKLOG (RELEASE-2700-TRAIN release prep) from AKUVOX-MEDIA-NOMEDIA-2700's open question 2: the screen renders 'unavailable' correctly already; only the type is behind."
+    ],
+    "owner": null,
+    "commit": null,
+    "actual_cost_usd": null
+  },
+  {
+    "id": "WISKEY-SNAPSHOT-ONLY-RTSP",
+    "title": "Waiting for WisKey: does a still-only door station (R29S) offer RTSP? Until it answers, a contract row with media.snapshot alone has no live video and no guessed route",
+    "epic": "ACCESS",
+    "phase": "V1",
+    "dependencies": [
+      "AKUVOX-MEDIA-NOMEDIA-2700"
+    ],
+    "chapters": [],
+    "screens": [],
+    "owner_role": "backend",
+    "requires_hardware": false,
+    "acceptance": [
+      "WisKey answers whether still-only stations (R29S) offer RTSP and whether it will publish media.rtsp for them. If WisKey publishes the route, nothing changes in Arx (a published, accepted route is used); if it says the station has RTSP but will not publish it, the lead decides whether Arx may use a route WisKey did not publish (a test first); if not, the row closes as not needed and the rule of AKUVOX-MEDIA-NOMEDIA-2700 stays (no live video, the home-system camera as the fallback). media.snapshot is never fetched over http(s)."
+    ],
+    "requirement_ids": [
+      "R-WISKEY-SNAPSHOT-ONLY-RTSP-1"
+    ],
+    "test_ids": [
+      "AT-WISKEY-SNAPSHOT-ONLY-RTSP-1"
+    ],
+    "status": "BACKLOG",
+    "blocker": null,
+    "priority": "P2",
+    "model_policy": {
+      "implementation": "balanced",
+      "review": "balanced",
+      "effort": "medium",
+      "escalation": "Triage the failure; at most 2 repair attempts, then explicit review. No automatic spending authorization."
+    },
+    "deliverables": [
+      "WisKey's answer recorded in docs/changes/AKUVOX-MEDIA-NOMEDIA-2700.md; a code change only if the answer requires one"
+    ],
+    "evidence": [
+      "2026-12-17: Registered as BACKLOG (RELEASE-2700-TRAIN release prep) from AKUVOX-MEDIA-NOMEDIA-2700 decision 2: the lead asks WisKey; waiting for its answer."
+    ],
+    "owner": null,
+    "commit": null,
     "actual_cost_usd": null
   }
 ]
