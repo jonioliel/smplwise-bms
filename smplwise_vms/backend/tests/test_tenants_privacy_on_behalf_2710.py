@@ -30,6 +30,18 @@ the residents' page when a phone is paired) - never a staff name; no way at all 
 may answer "I did not ask for it" while it is open (the gate: only their own request); the management sees "the resident cancelled".
 Both settings are the system administrator's and every change is audited. Time is set by the test (`privacy._now`), never slept.
 
+Round 3 (re-review REVIEW_TENANTS_PRIVACY_ON_BEHALF_2710_R2, lead decisions):
+* M1 - an open erasure recorded on the resident's behalf before 0253 (an upgrade, or a restored archive made before it) waits 7 days from
+  then, `notice: none`; a copy and the resident's own request are left as they were;
+* M2 - fixed limits (code, not settings): at most 3 records on the resident's behalf per card and kind in 30 days (409
+  `tenants_privacy_behalf_limit`); none of that kind for 30 days after the resident said "I did not ask for it" (409
+  `tenants_privacy_resident_cancelled`; the resident may still ask in the app); at most one WhatsApp notice on the resident's behalf per
+  card in 24 hours - a held one is logged (`..._limited`);
+* L1 the page notice is "posted on the page" (`page`), never "read"; L2 a WhatsApp notice is `..._queued` until its sending is confirmed
+  (`..._sent` / `..._failed`; an unknown outcome stays queued); L3 an early attempt to carry it out is logged and audited
+  (`privacy.erase_held`); L6 a wait shortened after the request was recorded does not shorten it;
+* the re-review's 13 missing cases (marked "re-review case N").
+
 Every name, number and address here is invented (the 050-000-0xxx block and example.test hosts)."""
 from __future__ import annotations
 
@@ -583,7 +595,8 @@ def test_the_notice_goes_by_whatsapp_when_it_may_reach_the_resident_and_names_no
         conn.execute("UPDATE users SET display_name = ? WHERE id = ?", ("נועה כהן", _user_id("noa")))
     noa = _manager(g)
     req = _record(g, ELI, "erase", noa).json()["request"]
-    assert req["notice"] == "whatsapp"
+    assert req["notice"] == "whatsapp_queued", "queued until its sending is confirmed (re-review L2)"
+    assert [x["notice"] for x in _listed(g) if x["id"] == req["id"]] == ["whatsapp_sent"]
     sent = [m for m in g.wa.messages if m.card_id == g.cards[ELI]["id"]]
     assert len(sent) == 1
     text = sent[0].text
@@ -591,14 +604,16 @@ def test_the_notice_goes_by_whatsapp_when_it_may_reach_the_resident_and_names_no
         assert staff not in text, staff
     assert "24.12.2026" in text and "http" not in text
     logged = [json.loads(x["detail_json"]) for x in _logged(g, "privacy.notice")]
-    assert logged[0] == {"kind": "erase", "notice": "whatsapp"}
+    assert logged[0] == {"kind": "erase", "notice": "whatsapp_queued"}
     assert {"kind": "erase", "notice": "whatsapp", "outcome": "sent"} in logged, "the WhatsApp outcome is logged too"
-    # a copy recorded on behalf is told as well (it never waits)
-    _record(g, ELI, "copy", noa)
-    assert len([m for m in g.wa.messages if m.card_id == g.cards[ELI]["id"]]) == 2
+    # a copy recorded on behalf the same day: one WhatsApp notice per card in 24 hours (re-review M2) - held, and logged as held
+    copy = _record(g, ELI, "copy", noa).json()["request"]
+    assert copy["notice"] == "whatsapp_limited"
+    assert len([m for m in g.wa.messages if m.card_id == g.cards[ELI]["id"]]) == 1
+    assert [json.loads(x["detail_json"]) for x in _logged(g, "privacy.notice")][-1] == {"kind": "copy", "notice": "whatsapp_limited"}
     # asking again answers the open request: no second notice
     _record(g, ELI, "erase", noa)
-    assert len([m for m in g.wa.messages if m.card_id == g.cards[ELI]["id"]]) == 2
+    assert len([m for m in g.wa.messages if m.card_id == g.cards[ELI]["id"]]) == 1
 
 
 def test_a_whatsapp_notice_that_did_not_leave_says_so_to_the_management(g, monkeypatch):
@@ -608,7 +623,7 @@ def test_a_whatsapp_notice_that_did_not_leave_says_so_to_the_management(g, monke
     _whatsapp_reaches(g, monkeypatch, ELI)
     g.wa.default, g.wa.reason = wa.NOT_SENT, sorted(wa.REASONS)[0]
     req = _record(g, ELI, "erase", _manager(g)).json()["request"]
-    assert [x["notice"] for x in _listed(g) if x["id"] == req["id"]] == ["failed"]
+    assert [x["notice"] for x in _listed(g) if x["id"] == req["id"]] == ["whatsapp_failed"]
 
 
 def test_a_paired_resident_is_told_on_the_residents_page(g, monkeypatch):
@@ -616,7 +631,7 @@ def test_a_paired_resident_is_told_on_the_residents_page(g, monkeypatch):
     p = _signed_in(g)
     assert g.get(p, "/api/me").json()["privacy_behalf"] == 0
     req = _record(g, DANA, "erase", _manager(g)).json()["request"]
-    assert req["notice"] == "app"
+    assert req["notice"] == "page", "posted on the residents' page - not that the resident read it (re-review L1)"
     assert g.get(p, "/api/me").json()["privacy_behalf"] == 1
     mine = g.get(p, "/api/privacy").json()["requests"]
     assert [(x["kind"], x["via"], x["hold_until"]) for x in mine] == [("erase", "management", "2026-12-24T08:00:00Z")]
@@ -697,3 +712,285 @@ def test_the_wait_and_the_notice_are_the_system_administrators_settings_and_ever
     assert changes["privacy.behalf_erase_wait_days"] == {"from": 7, "to": 0}
     assert changes["privacy.behalf_notice"] == {"from": True, "to": False}
     assert audit[-1]["actor_username"] == "joni"
+
+
+# ================================================================ round 3: requests from before 0253 (re-review M1, cases 1 and 11)
+
+def test_an_erasure_recorded_on_behalf_before_the_upgrade_waits_seven_days_from_the_upgrade(settings, tmp_path, monkeypatch):
+    """Re-review M1 / case 1: 2.69 and 2.70 already let the management record an erasure on a resident's behalf. 0253 gives such an open
+    request the default wait from the upgrade and `notice: none` (nobody told the resident); a copy, the resident's own request and a
+    handled one are left as they were. The server's hold refuses it until then."""
+    import shutil
+
+    from smplwise import db as dbmod
+    from smplwise.services.tenants import activity, privacy
+
+    real = dbmod.MIGRATIONS_DIR
+    older = tmp_path / "before-0253"
+    older.mkdir()
+    for f in real.glob("*.sql"):
+        if int(f.name.split("_", 1)[0]) < 253:
+            shutil.copy(f, older / f.name)
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", older)
+    database = dbmod.Database(settings.db_path)
+    database.migrate()
+    old_rows = (("r-erase", "erase", "management", "open"), ("r-copy", "copy", "management", "open"), ("r-own", "erase", "app", "open"),
+                ("r-declined", "erase", "management", "declined"))
+    with database.connection() as conn:
+        for rid, kind, via, state in old_rows:
+            conn.execute("INSERT INTO tenant_privacy_requests(id, card_id, building_id, kind, state, via, asked_by, created_at) "
+                         "VALUES (?, ?, 'b', ?, ?, ?, ?, '2026-12-10T08:00:00Z')", (rid, f"c-{rid}", kind, state, via, "dev-noa" if via == "management" else ""))
+    monkeypatch.setattr(dbmod, "MIGRATIONS_DIR", real)
+    before = dt.datetime.now(UTC).replace(microsecond=0)
+    assert 253 in database.migrate()
+    after = dt.datetime.now(UTC)
+    with database.connection(mode="read") as conn:
+        got = {r["id"]: dict(r) for r in conn.execute("SELECT * FROM tenant_privacy_requests")}
+    hold = dt.datetime.strptime(got["r-erase"]["hold_until"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    assert before + dt.timedelta(days=7) <= hold <= after + dt.timedelta(days=7)
+    assert got["r-erase"]["notice"] == "none"
+    for rid in ("r-copy", "r-own", "r-declined"):
+        assert (got[rid]["hold_until"], got[rid]["notice"]) == (None, ""), rid
+    with database.connection() as conn:
+        with pytest.raises(privacy.PrivacyError) as refused:
+            privacy.before_erase(conn, got["r-erase"], activity.Actor("user", "dev-joni"))
+    assert (refused.value.status, refused.value.code) == (409, "tenants_privacy_on_hold")
+    _at(monkeypatch, hold + dt.timedelta(minutes=1))
+    with database.connection() as conn:
+        privacy.before_erase(conn, got["r-erase"], activity.Actor("user", "dev-joni"))  # the wait is over: it passes
+
+
+def test_a_restored_archive_from_before_0253_does_not_bring_back_an_erasure_without_its_wait(g, monkeypatch):
+    """Re-review case 11: an archive made before 0253 carries an open erasure recorded on the resident's behalf without `hold_until`. The
+    restore gives it the default wait from the restore and `notice: none`, like the upgrade."""
+    _at(monkeypatch, T0)
+    req = _record(g, ELI, "erase", _manager(g)).json()["request"]
+    with g.db.connection() as conn:  # the row as a 2.70 archive holds it
+        conn.execute("UPDATE tenant_privacy_requests SET hold_until = NULL, notice = '' WHERE id = ?", (req["id"],))
+    e = g.c.post(f"{API}/backups", json={"note": "before 0253"}).json()
+    _at(monkeypatch, T0 + dt.timedelta(days=2))
+    r = g.c.post(f"{API}/backups/{e['name']}/restore", json={"mode": "replace", "confirm": "RESTORE"})
+    assert r.status_code == 200, r.text
+    row = g.rows("SELECT state, hold_until, notice FROM tenant_privacy_requests WHERE id = ?", req["id"])[0]
+    assert row == {"state": "open", "hold_until": "2026-12-26T08:00:00Z", "notice": "none"}
+    listed = [x for x in _listed(g) if x["id"] == req["id"]][0]
+    assert _fulfil(g, listed, confirm="ERASE").json()["code"] == "tenants_privacy_on_hold"
+    _at(monkeypatch, T0 + dt.timedelta(days=9, minutes=1))
+    assert _fulfil(g, listed, confirm="ERASE").status_code == 200
+
+
+# ================================================================ round 3: repeated records and notices (re-review M2, cases 3 and 4)
+
+def test_records_on_behalf_are_capped_and_one_whatsapp_notice_a_day_reaches_the_resident(g, monkeypatch):
+    """Re-review M2 / case 3: one manager recording, declining and recording again. At most 3 records on the resident's behalf per card and
+    kind in 30 days (the fourth: 409, nothing written); at most one WhatsApp notice on the resident's behalf per card in 24 hours - the
+    held ones are logged."""
+    _at(monkeypatch, T0)
+    _whatsapp_reaches(g, monkeypatch, ELI)
+    noa = _manager(g)
+    notices = []
+    for _ in range(3):
+        r = _record(g, ELI, "erase", noa)
+        assert r.status_code == 200 and r.json()["existing"] is False, r.text
+        req = r.json()["request"]
+        notices.append(req["notice"])
+        assert _decline(g, req, noa, reason="duplicate").status_code == 200
+    assert notices == ["whatsapp_queued", "whatsapp_limited", "whatsapp_limited"]
+    assert len([m for m in g.wa.messages if m.card_id == g.cards[ELI]["id"]]) == 1
+    held = [json.loads(x["detail_json"]) for x in _logged(g, "privacy.notice") if "outcome" not in json.loads(x["detail_json"])]
+    assert [x["notice"] for x in held] == notices
+    before = len(_requests(g))
+    fourth = _record(g, ELI, "erase", noa)
+    assert fourth.status_code == 409 and fourth.json()["code"] == "tenants_privacy_behalf_limit", fourth.text
+    assert "3" in fourth.json()["user_message"] and "30" in fourth.json()["user_message"]
+    assert len(_requests(g)) == before and len(g.wa.messages) == 1
+    assert _record(g, ELI, "erase").json()["code"] == "tenants_privacy_behalf_limit", "the limit is the card's, not the manager's"
+    # a day later another kind is told again
+    _at(monkeypatch, T0 + dt.timedelta(hours=25))
+    assert _record(g, ELI, "copy", noa).json()["request"]["notice"] == "whatsapp_queued"
+    assert len(g.wa.messages) == 2
+    # the resident's own request is never capped
+    eli = _signed_in(g, PHONE_B)
+    assert g.post(eli, "/api/privacy", {"kind": "erase", "client_request_id": crid()}).status_code == 200
+
+
+def test_after_i_did_not_ask_the_management_cannot_record_that_kind_for_thirty_days(g, monkeypatch):
+    """Re-review M2 / case 4: the resident said "I did not ask for it". For 30 days no manager records that kind on their behalf (409); the
+    other kind may be recorded, and the resident may still ask in the app themself."""
+    _at(monkeypatch, T0)
+    dana = _signed_in(g)
+    noa = _manager(g)
+    req = _record(g, DANA, "erase", noa).json()["request"]
+    assert _not_requested(g, dana, req).status_code == 200
+    before = len(_requests(g))
+    for who in (noa, None):
+        again = _record(g, DANA, "erase", who)
+        assert again.status_code == 409 and again.json()["code"] == "tenants_privacy_resident_cancelled", again.text
+        assert "30" in again.json()["user_message"]
+    assert len(_requests(g)) == before
+    assert _record(g, DANA, "copy", noa).status_code == 200, "the other kind"
+    own = g.post(dana, "/api/privacy", {"kind": "erase", "client_request_id": crid()})
+    assert own.status_code == 200 and [x["via"] for x in own.json()["requests"] if x["kind"] == "erase" and x["state"] == "open"] == ["app"]
+    # 30 days on, the management may record it again (Eli, the same way)
+    eli = _signed_in(g, PHONE_B)
+    first = _record(g, ELI, "erase", noa).json()["request"]
+    assert _not_requested(g, eli, first).status_code == 200
+    assert _record(g, ELI, "erase", noa).status_code == 409
+    _at(monkeypatch, dt.datetime.now(UTC) + dt.timedelta(days=31))
+    later = _record(g, ELI, "erase", noa)
+    assert later.status_code == 200 and later.json()["existing"] is False, later.text
+
+
+# ================================================================ round 3: the wait holds (re-review L3, L6, cases 2, 5, 9, 10)
+
+def test_an_early_attempt_to_carry_it_out_is_logged_and_audited(g, monkeypatch):
+    """Re-review L3 / case 9: trying to carry out an erasure before its wait ended is refused (409) and leaves a trace - an activity row and
+    an audit row with the request's `hold_until`; nothing is erased."""
+    _at(monkeypatch, T0)
+    req = _record(g, ELI, "erase", _manager(g)).json()["request"]
+    assert _fulfil(g, req, confirm="ERASE").status_code == 409
+    log = g.rows("SELECT actor_ref, card_id, detail_json FROM tenant_activity WHERE action = 'privacy.erase_held'")
+    assert [(x["actor_ref"], x["card_id"], json.loads(x["detail_json"])) for x in log] == [
+        (_user_id("joni"), g.cards[ELI]["id"], {"kind": "erase", "hold_until": "2026-12-24T08:00:00Z"})]
+    audit = g.rows("SELECT actor_username, resource_id, details_json FROM audit_log WHERE action = 'tenants.privacy.erase_held'")
+    assert len(audit) == 1 and (audit[0]["actor_username"], audit[0]["resource_id"]) == ("joni", g.cards[ELI]["id"])
+    assert json.loads(audit[0]["details_json"])["hold_until"] == "2026-12-24T08:00:00Z"
+    assert g.rows("SELECT purged_at FROM tenant_cards WHERE id = ?", g.cards[ELI]["id"])[0]["purged_at"] is None
+
+
+def test_a_wait_shortened_after_the_request_was_recorded_does_not_shorten_it(g, monkeypatch):
+    """Re-review L6 / case 2: the wait is fixed when the request is recorded - the resident was told that date. Setting 0 days afterwards
+    does not let it run, and 30 days does not move it."""
+    _at(monkeypatch, T0)
+    req = _record(g, ELI, "erase", _manager(g)).json()["request"]
+    _wait_days(g, 0)
+    assert _fulfil(g, req, confirm="ERASE").json()["code"] == "tenants_privacy_on_hold"
+    _wait_days(g, 30)
+    listed = [x for x in _listed(g) if x["id"] == req["id"]][0]
+    assert (listed["hold_until"], listed["on_hold"]) == ("2026-12-24T08:00:00Z", True)
+
+
+def test_the_residents_own_erasure_asked_during_the_wait_is_the_same_request_and_waits(g, monkeypatch):
+    """Re-review case 5: the resident asks the same erasure in the app while it waits - the open request is the answer (one per card and
+    kind); its wait and its source stay."""
+    _at(monkeypatch, T0)
+    dana = _signed_in(g)
+    req = _record(g, DANA, "erase", _manager(g)).json()["request"]
+    r = g.post(dana, "/api/privacy", {"kind": "erase", "client_request_id": crid()})
+    assert r.status_code == 200
+    assert [(x["id"], x["via"], x["hold_until"]) for x in r.json()["requests"]] == [(req["id"], "management", "2026-12-24T08:00:00Z")]
+    assert len(_requests(g)) == 1
+    assert _fulfil(g, req, confirm="ERASE").json()["code"] == "tenants_privacy_on_hold"
+
+
+def test_a_card_that_moves_or_is_removed_during_the_wait_keeps_it(g, monkeypatch):
+    """Re-review case 10: moving the card to another building, or removing it, does not end the wait."""
+    _at(monkeypatch, T0)
+    noa = _manager(g)
+    moved = _record(g, DANA, "erase", noa).json()["request"]
+    dana = g.card_now(DANA)
+    assert g.c.post(f"{API}/tenants/cards/{dana['id']}/move", json={"revision": dana["revision"], "unit_id": g.ids["b1"]}).status_code == 200
+    mara = g.bind("mara", "tenants_manager", "building", g.ids["building_b"])
+    theirs = [x for x in _listed(g, mara) if x["id"] == moved["id"]][0]
+    assert (theirs["on_hold"], theirs["hold_until"]) == (True, "2026-12-24T08:00:00Z")
+    assert _fulfil(g, theirs, mara, confirm="ERASE").json()["code"] == "tenants_privacy_on_hold"
+    removed = _record(g, ELI, "erase", noa).json()["request"]
+    eli = g.card_now(ELI)
+    assert g.c.delete(f"{API}/tenants/cards/{eli['id']}?revision={eli['revision']}").status_code == 200
+    left = [x for x in _listed(g) if x["id"] == removed["id"]]
+    if left:  # still listed for the former resident: still waiting
+        assert left[0]["on_hold"] is True
+        assert _fulfil(g, left[0], confirm="ERASE").status_code != 200
+    assert g.rows("SELECT purged_at FROM tenant_cards WHERE id = ?", g.cards[ELI]["id"])[0]["purged_at"] is None
+
+
+# ================================================================ round 3: the notice (re-review L2, cases 6, 13)
+
+def test_a_resident_who_said_no_to_whatsapp_gets_no_notice_there(g, monkeypatch):
+    """Re-review case 6: `wa_consent = no` (not only no answer) - `none`, no message; the wait still applies."""
+    _at(monkeypatch, T0)
+    _whatsapp_reaches(g, monkeypatch, ELI)
+    with g.db.connection() as conn:
+        conn.execute("UPDATE tenant_cards SET wa_consent = 'no' WHERE id = ?", (g.cards[ELI]["id"],))
+    req = _record(g, ELI, "erase", _manager(g)).json()["request"]
+    assert (req["notice"], req["on_hold"]) == ("none", True)
+    assert g.wa.messages == []
+
+
+def test_a_whatsapp_notice_stays_queued_until_its_sending_is_confirmed(g, monkeypatch):
+    """Re-review L2 / case 13: an unknown outcome leaves the notice queued (never "sent"); a stop between the commit and the send (nothing
+    dispatched) leaves it queued too."""
+    from smplwise.services.tenants import activity, privacy, store, wa
+
+    _at(monkeypatch, T0)
+    _whatsapp_reaches(g, monkeypatch, ELI)
+    g.wa.default = wa.UNKNOWN
+    req = _record(g, ELI, "erase", _manager(g)).json()["request"]
+    assert [x["notice"] for x in _listed(g) if x["id"] == req["id"]] == ["whatsapp_queued"]
+    assert {"kind": "erase", "notice": "whatsapp", "outcome": "unknown"} in [json.loads(x["detail_json"]) for x in _logged(g, "privacy.notice")]
+    # the process stops after the commit, before the send: nothing was dispatched - the row still says queued, not sent
+    _whatsapp_reaches(g, monkeypatch, DANA)
+    with g.db.connection() as conn:
+        card = store.get_card(conn, g.cards[DANA]["id"])
+        one, existing, job = privacy.record(conn, card, "erase", activity.Actor("user", _user_id("noa")), attested=True, channel="phone")
+    assert (one["notice"], existing, job is not None) == ("whatsapp_queued", False, True)
+    assert [x["notice"] for x in _listed(g) if x["id"] == one["id"]] == ["whatsapp_queued"]
+
+
+# ================================================================ round 3: "I did not ask for it" (re-review L5, cases 7, 12)
+
+def test_i_did_not_ask_refuses_a_declined_request_replays_the_same_answer_and_checks_its_body(g, monkeypatch):
+    """Re-review case 7: a declined request is not open (404); the same client id answers the same way without a second log row; a body
+    that is not exactly {request_id, client_request_id} is 422."""
+    _at(monkeypatch, T0)
+    dana = _signed_in(g)
+    noa = _manager(g)
+    declined = _record(g, DANA, "copy", noa).json()["request"]
+    assert _decline(g, declined, noa).status_code == 200
+    assert _not_requested(g, dana, declined).status_code == 404
+    req = _record(g, DANA, "erase", noa).json()["request"]
+    body = {"request_id": req["id"], "client_request_id": crid()}
+    first = g.post(dana, "/api/privacy/not-requested", body)
+    again = g.post(dana, "/api/privacy/not-requested", body)
+    assert first.status_code == again.status_code == 200 and first.json() == again.json()
+    assert len(g.rows("SELECT 1 FROM tenant_activity WHERE action = 'privacy.withdrawn'")) == 1
+    for bad in ({"request_id": req["id"]}, {**body, "client_request_id": crid(), "extra": 1}, {"request_id": "x", "client_request_id": crid()},
+                {"request_id": 5, "client_request_id": crid()}):
+        assert g.post(dana, "/api/privacy/not-requested", bad).status_code == 422, bad
+
+
+def test_two_cards_of_one_number_both_reach_its_phone(g, monkeypatch):
+    """Re-review case 12: a second card on Dana's number (another apartment). Her phone's page counts the request recorded for either card
+    and may cancel it; another number's phone may not."""
+    _at(monkeypatch, T0)
+    g.card("a9", "דנה לוי ב", PHONE_A)
+    dana = _signed_in(g)
+    eli = _signed_in(g, PHONE_B)
+    req = _record(g, "דנה לוי ב", "erase", _manager(g)).json()["request"]
+    assert req["notice"] == "page"
+    assert g.get(dana, "/api/me").json()["privacy_behalf"] == 1
+    assert g.get(eli, "/api/me").json()["privacy_behalf"] == 0
+    assert _not_requested(g, eli, req).status_code == 404
+    assert _not_requested(g, dana, req).status_code == 200
+    assert g.rows("SELECT withdrawn_why FROM tenant_privacy_requests WHERE id = ?", req["id"]) == [{"withdrawn_why": "not_requested"}]
+
+
+# ================================================================ round 3: the settings (re-review case 8)
+
+def test_the_two_settings_take_no_building_override_no_other_type_and_no_mixed_change_from_a_module_manager(g):
+    """Re-review case 8: neither key may be set per building (422), the notice takes a boolean only (422), and a change that mixes a
+    system key with a management key from a role without `system.configure` is refused whole (403) - nothing changes."""
+    for buildings in ({g.ids["building"]: {"privacy.behalf_notice": False}}, {g.ids["building"]: {"privacy.behalf_erase_wait_days": 0}}):
+        rev = g.c.get(f"{API}/tenants/settings").json()["revision"]
+        assert g.c.put(f"{API}/tenants/settings", json={"revision": rev, "buildings": buildings}).status_code == 422, buildings
+    for bad in ("no", 0, None, "false"):
+        rev = g.c.get(f"{API}/tenants/settings").json()["revision"]
+        assert g.c.put(f"{API}/tenants/settings", json={"revision": rev, "values": {"privacy.behalf_notice": bad}}).status_code == 422, bad
+    _custom_role(g, "tenants_configurer", ["tenants.view", "tenants.configure"])
+    ron = g.bind("ron", "tenants_configurer")
+    rev = g.c.get(f"{API}/tenants/settings").json()["revision"]
+    mixed = {"privacy.phones_masked": "shown", "privacy.behalf_erase_wait_days": 0}
+    assert g.c.put(f"{API}/tenants/settings", json={"revision": rev, "values": mixed}, headers=ron).status_code == 403
+    values = g.c.get(f"{API}/tenants/settings").json()["values"]
+    assert (values["privacy.phones_masked"], values["privacy.behalf_erase_wait_days"]) == ("masked", 7)
+

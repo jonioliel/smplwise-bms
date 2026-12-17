@@ -186,9 +186,10 @@ test.describe('Tenant Relations: a privacy request on behalf of a resident (oper
     const made = { via: 'management' as const, asked_by_name: ME, created_at: NOW };
     await install(page, { rows: [
       request('w1', RESIDENTS[6], 'erase', { ...made, hold_until: '2026-12-24T08:00:00Z', on_hold: true, notice: 'none' }),
-      request('w2', RESIDENTS[1], 'erase', { ...made, hold_until: '2026-12-24T08:00:00Z', on_hold: true, notice: 'app_whatsapp', second_needed: true }),
-      request('w3', RESIDENTS[0], 'copy', { ...made, state: 'withdrawn', notice: 'whatsapp', withdrawn_why: 'not_requested', handled_at: NOW }),
+      request('w2', RESIDENTS[1], 'erase', { ...made, hold_until: '2026-12-24T08:00:00Z', on_hold: true, notice: 'page_whatsapp_queued', second_needed: true }),
+      request('w3', RESIDENTS[0], 'copy', { ...made, state: 'withdrawn', notice: 'whatsapp_sent', withdrawn_why: 'not_requested', handled_at: NOW }),
       request('w4', RESIDENTS[3], 'erase', { ...made, hold_until: '2026-12-10T08:00:00Z', on_hold: false, notice: 'off' }),
+      request('w5', RESIDENTS[4], 'copy', { ...made, notice: 'page_whatsapp_limited' }),
     ] });
     await page.goto(url('/tenants/privacy'));
     const s = screen(page);
@@ -196,9 +197,16 @@ test.describe('Tenant Relations: a privacy request on behalf of a resident (oper
     await expect(waiting.locator('[data-hold]')).toContainText('ממתינה עד 24.12.2026');
     await expect(waiting.locator('[data-erase]')).toHaveCount(0); // nobody carries it out before the wait is over
     await expect(waiting.locator('[data-notice="none"]')).toContainText('לא נשלחה הודעה: אין לדייר ערוץ');
-    await expect(s.locator('[data-request="w2"] [data-notice="app_whatsapp"]')).toContainText('נשלחה הודעה לדייר');
+    // re-review L1/L2: the page notice is posted (not read); a WhatsApp notice is queued until its sending is confirmed
+    const told = s.locator('[data-request="w2"] [data-notice="page_whatsapp_queued"]');
+    await expect(told).toContainText('פורסמה לדייר בדף שלו');
+    await expect(told).toContainText('הודעת וואטסאפ בתור');
+    await expect(told).not.toContainText('נשלחה');
     await expect(s.locator('[data-request="w2"] [data-hold]')).toBeVisible();
     await expect(s.locator('[data-request="w3"]')).toContainText('הדייר ביטל: לא ביקש');
+    await expect(s.locator('[data-request="w3"] [data-notice="whatsapp_sent"]')).toContainText('נשלחה הודעה לדייר בוואטסאפ');
+    // re-review M2: one WhatsApp notice per resident in 24 hours - a held one says so
+    await expect(s.locator('[data-request="w5"] [data-notice="page_whatsapp_limited"]')).toContainText('כבר נשלחה הודעה');
     const over = s.locator('[data-request="w4"]');
     await expect(over.locator('[data-hold]')).toHaveCount(0); // the wait is over: another manager may carry it out
     await expect(over.locator('[data-erase]')).toBeVisible();
@@ -406,7 +414,17 @@ test.describe('Tenant Relations: a request made on the resident\'s behalf, on th
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(over, 'no sideways scroll').toBeLessThanOrEqual(0);
     await shot(page, info, 'resident-not-mine');
+    // re-review L4: a short confirmation (the page's own two-step control) - a slip of the finger cancels nothing
     await button.click();
+    const confirm = part.locator('[data-action="privacy-not-mine-confirm"]');
+    await expect(confirm).toHaveText('כן, לא ביקשתי');
+    expect(posts).toHaveLength(0);
+    await part.locator('[data-action="privacy-not-mine-cancel"]').click();
+    await expect(part.locator('[data-action="privacy-not-mine"]')).toBeVisible();
+    expect(posts).toHaveLength(0);
+    await part.locator('[data-action="privacy-not-mine"]').click();
+    await shot(page, info, 'resident-not-mine-confirm');
+    await part.locator('[data-action="privacy-not-mine-confirm"]').click();
     await expect(part).toContainText('הבקשה בוטלה');
     expect(posts).toHaveLength(1);
     expect(posts[0]).toMatchObject({ request_id: 'p6' });
