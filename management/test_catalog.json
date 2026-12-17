@@ -29480,12 +29480,12 @@
       "Run the tests or checks named in the change record against the commit recorded here."
     ],
     "expected": "The train cut from release/2690-all (399bc5b1c, the published 2.69.0 at f6e398a47 merged in at 32e1e1dca) passes ONE full release gate with targeted re-runs; the migrations stay contiguous (0252 TENANTS-MULTI-UNIT's one new table, after 2.69's 0251); the lead tags and publishes it only after a green gate, and installs or restarts only with the owner's approval.",
-    "status": "NOT_RUN",
-    "notes": "Registered 2026-12-17; NOT_RUN as a catalog record (the release gate is the proof).",
-    "commit": null,
-    "environment": null,
-    "evidence": [],
-    "executed_at": null
+    "status": "PASS",
+    "notes": "Registered 2026-12-17; NOT_RUN as a catalog record (the release gate is the proof). | 2026-12-18: PASS recorded from the release gate tr2700r2 at 219f0d797, green in 186 min 47 s (the FULL tier: the --after report of tr2700r1 had stopped before its end, TR-09). The full gate tr2700r1 (--full at 583dfd457) FAIL: 3 hard failures (spec-wait lint, release_check on the 2.69 UI build stamp, its floor), 15 test failures, 28 flaky; all fixed on the train (02674c3b5, b5189c3d8 - a product defect: an unknown WisKey outcome read as 'refused, not done' -, 873c45213, 9b6df59fa the release rebuild). tr2700r2: 0 hard failures, 0 test failures, 6 flaky (preview, each passed alone), 0 quarantined; backend 51,572 passed, preview 31,946, dev 1,193, fixture 324, pixel 542, visual 72; release_check ready but for the tag; add-on build passed.",
+    "commit": "219f0d797",
+    "environment": "release gate, Linux runner",
+    "evidence": "docs/changes/RELEASE-2700-TRAIN.md section 11; tag v2.70.0",
+    "executed_at": "2026-12-17"
   },
   {
     "id": "AT-ACCESS-CENTER-UNAVAILABLE-TYPE-1",

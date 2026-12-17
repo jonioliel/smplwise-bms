@@ -10,6 +10,12 @@ contact. Not tagged, not published, no release gate started: this is not a relea
 
 ## State and next step
 
+**State (18.12, section 11): released as v2.70.0 under the owner's standing approval - tag `v2.70.0`, `main` and `addon` in
+one atomic push. The first full gate `tr2700r1` at `583dfd457` was red (3 hard failures, 15 test failures, 28 flaky); every
+hard and test failure was fixed on the train (section 10), one of them a product defect (an unknown WisKey outcome read as
+"refused, not done"). The release gate `tr2700r2` at the release head `219f0d797` ran the full tier and was green (section 11). No install, no
+restart.** The states below are kept for the record.
+
 **State: the four rows are merged, three fixes are on the train (the design-debt ratchet; then, on the lead's decisions 1-a and 2-a,
 the phone's refusal toast and the WhatsApp test's race), the PC checks of section 4 ran. The published 2.69.0 is merged
 (`32e1e1dca`, no conflict) and the PC checks re-ran on it (section 8). The full gate `tr2700r1` (`--full`) runs on the runner at
@@ -310,3 +316,27 @@ NOT_RUN: the full backend suite and the evidence / pixel specs beyond the failed
 (`~/work/r2700g2.sh`, a copy of `r2690g4.sh`: `release/2700-all`, `--after /home/sw/smplwise-results/gate_release-2700-all_583dfd457.json`,
 log `~/smplwise-results/gate2_2700_tr2700r2.log`, last line `==== dd.mm HH:MM:SS UTC tr2700r2 exit=N`, start file
 `~/work/r2700g2_start.txt`), started with `setsid nohup` after this push.
+
+## 11. The release gate tr2700r2 and the publish (17-18.12)
+
+`tr2700r2` is `~/gate2/release_gate2.sh release/2700-all --after ~/smplwise-results/gate_release-2700-all_583dfd457.json`
+(`~/work/r2700g2.sh`), 3 backend shards, 10 Playwright slots, the gate tooling installed from `219f0d797`. The engine ran the
+**full tier** instead of the targeted selection (TR-09): the `tr2700r1` report stopped before its end (at the release-check floor),
+so no earlier run anchors a targeted re-run. The full tier is also the green full gate at the release head that TR-03 asks for.
+
+| Run | Commit | Started / ended (UTC) | Result |
+|---|---|---|---|
+| tr2700r1 | `583dfd457` (`--full`; before the release rebuild) | 15:22:55 / 18:29:47 (186 min 52 s) | FAIL: 3 hard failures (the spec-wait lint on `evidence-wiskey-refusal-he-2700.spec.ts:66`; `release_check` on the shipped UI's build stamp, `www` still the 2.69 build; the release-check floor from it), 15 test failures, 28 flaky (26 of them `test_door_automation_295` in one shard). All fixed in section 10 |
+| tr2700r2 | `219f0d797` (the release head) | 19:56:51 / 23:03:38 (186 min 47 s) | **PASS**: 0 hard failures, 0 test failures, 6 flaky (preview, each failed once and passed alone), 0 quarantined, 0 recovered shards. Backend 51,572 passed (34 skipped); preview 31,946 (10,984 skipped, environment-gated); dev 1,193; fixture 324; pixel 542 (89 skipped); visual 72 (0 changed); requirements, tsc, build, static checks (3: bundle budget, unused exports, eslint), backend lint (ruff F, 0 findings), `release_check` (ready for the owner's approval: only the tag `v2.70.0` missing; TR-03 warned that no green tier-L report existed yet at an ancestor - this run is that report) and the add-on build as the Supervisor builds it (both base images) passed |
+
+The 6 flaky of `tr2700r2`: `layout-dd-click.spec.ts:66` (tablet), `evidence-tickets-calendar.spec.ts:47` (phone),
+`evidence-shift-handover-2640.spec.ts:295` (phone), `evidence-wiskey-people-native.spec.ts:544` (phone) and `:100` (desktop),
+`evidence-tenants-structure-2690.spec.ts:276` (desktop). None of `tr2700r1`'s flaky came back, the 26 `test_door_automation_295`
+errors among them. Report: `~/smplwise-results/gate_release-2700-all_219f0d797.gate2.md` and the `.json` beside it.
+
+Published from the release commit (docs and registry only after `219f0d797`): tag `v2.70.0`, `main` and `addon` in one atomic
+push (`publish_2700.sh`, the 2.69 script with the version, the worktree and the gated commit changed; after the push it starts the
+runner's auto-clean, RUNNER-AUTO-CLEAN). INBOX line `arx-2.70.0-released`; release notes in the private planning folder. The rows
+`TENANTS-MULTI-UNIT`, `FLAKES-2700`, `WISKEY-REFUSAL-HE`, `AKUVOX-MEDIA-NOMEDIA-2700` and `TENANTS-WA-AUDIT-FLAKE` stay REVIEW in
+the registry (section 9). The fix branch `fix/2700-gate` (section 10, contained in `release/2700-all`) is deleted on origin after the
+publish, on the lead's decision 3-a. No install, no restart.

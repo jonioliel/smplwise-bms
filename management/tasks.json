@@ -42679,7 +42679,7 @@
     "test_ids": [
       "AT-RELEASE-2700-TRAIN-1"
     ],
-    "status": "IN_PROGRESS",
+    "status": "DONE",
     "blocker": null,
     "priority": "P2",
     "model_policy": {
@@ -42693,10 +42693,12 @@
     ],
     "evidence": [
       "2026-12-17: cut from release/2690-all at 399bc5b1c; TENANTS-MULTI-UNIT (fe2a39572) at 713a322ab, FLAKES-2700 (f6e3d3a20) at ab25bf5c7, WISKEY-REFUSAL-HE (2d516368a) at 152d72d2c, AKUVOX-MEDIA-NOMEDIA-2700 (990d966e7) at bb6074dd3; train fixes b5fc350f9 (design-debt ratchet), 537915dc0 (the phone's refusal toast, decision 1-a), ac6a1de5a (the WhatsApp test's race, decision 2-a); the published 2.69.0 merged at 32e1e1dca (no conflict). PC checks (RELEASE-2700-TRAIN sections 4 and 8): eslint, tsc app and tests 0 errors, unused exports at baseline, build and build:resident exit 0, backend batch 1 936 passed, 1 failed (only the shipped-UI stamp), 1 skipped, batch 2 728 passed, 0 failed, 1 skipped, row 4's 12 files 434 passed. The full gate tr2700r1 (--full) was started on the runner at 583dfd457.",
-      "2026-12-17 (release prep, this worktree): version 2.70.0 in config.yaml, the Dockerfile label and the backend __version__; contracts/API_INVENTORY.md regenerated (2144 routes, 2142 at 2.69.0: the two card-unit routes); the 2.70.0 CHANGELOG section; the registry of the train's rows. build:addon is left for after the full gate's fixes. Nothing tagged or published."
+      "2026-12-17 (release prep, this worktree): version 2.70.0 in config.yaml, the Dockerfile label and the backend __version__; contracts/API_INVENTORY.md regenerated (2144 routes, 2142 at 2.69.0: the two card-unit routes); the 2.70.0 CHANGELOG section; the registry of the train's rows. build:addon is left for after the full gate's fixes. Nothing tagged or published.",
+      "2026-12-17 (RELEASE-2700-TRAIN section 10): the full gate tr2700r1 (--full at 583dfd457, 186 min) FAIL - 3 hard failures (the spec-wait lint on evidence-wiskey-refusal-he-2700.spec.ts:66; release_check on the shipped UI's build stamp, www still the 2.69 build; the release-check floor from it), 15 test failures, 28 flaky (26 test_door_automation_295 setup errors in one shard, 'unable to open database file'; 2 preview). Fixed on fix/2700-gate, pushed to release/2700-all without force: 02674c3b5 (settle before the toast geometry; the stations spec reads the refusal catalogue's words), b5189c3d8 (product defect: an unknown WisKey outcome read as 'refused, not done'; now its own sentence or ui_unknown, regression test unit-wiskey-refusal-he-2700 red first), c4c38e41a (row notes), 873c45213 (the 4 refused service approval pixel baselines, classic and domus, desktop and phone), 9b6df59fa (build:addon at c4c38e41a: stamp 2.70.0, 2452 inputs, arx-shell-2.70.0, no source map; www and www-resident changed, www-public not), 219f0d797 (the change note). PC: eslint, tsc, unused exports, spec-wait lint, 22 + 234 unit specs, release_check ready but for the tag, 16 backend release tests passed. Runner (outside the gate): 36 + 6 + 16 specs passed on 9b6df59fa.",
+      "2026-12-18: IN_PROGRESS -> DONE: released as v2.70.0. The release gate tr2700r2 at 219f0d797 (release_gate2.sh --after the tr2700r1 report; the engine ran the FULL tier because that report stopped before its end, TR-09) green in 186 min 47 s (17.12 19:56:51Z - 23:03:38Z): 0 hard failures, 0 test failures, 6 flaky (preview, each passed alone), 0 quarantined; backend 51,572 passed, preview 31,946, dev 1,193, fixture 324, pixel 542, visual 72 (0 changed); requirements, tsc, build, static checks (3), backend lint (0 findings), release_check (ready but for the tag) and the add-on build passed (docs/changes/RELEASE-2700-TRAIN.md section 11). Published under the owner's standing approval; no installation, no restart."
     ],
     "owner": null,
-    "commit": null,
+    "commit": "219f0d797",
     "actual_cost_usd": null
   },
   {

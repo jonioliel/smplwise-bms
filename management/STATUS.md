@@ -1,6 +1,6 @@
 # Project status — generated view
 
-Generated: 2026-12-17T18:34:55.847605+00:00
+Generated: 2026-12-17T23:09:34.368041+00:00
 
 Tasks: 1012 | Requirements: 1128 | Tests: 1145 | Screens: 32
 
@@ -11,8 +11,8 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 ## Status counts
 - BACKLOG: 14
 - BLOCKED: 27
-- DONE: 547
-- IN_PROGRESS: 9
+- DONE: 548
+- IN_PROGRESS: 8
 - REVIEW: 415
 
 ## Release scope counts
@@ -1064,6 +1064,6 @@ Dependency rule (BOARD-RULE-2404): REVIEW needs every dependency in REVIEW or DO
 | [RELEASE-2690-TRAIN](tasks/RELEASE-2690-TRAIN.md) | V1 | DONE | RELEASE-2690-TRAIN - 2.69.0 (2.67.0 plus Tenant Relations phase 1A: CORE, WA, STRUCT, RESIDENTS, GATE, BOARD, PAGE, MSG, LINK, INBOX, PAY, ANDROID, FILE, PRIVACY, ANSWERS-A, ANSWERS-B; and AKUVOX-MEDIA-2700) | — |
 | [TENANTS-MULTI-UNIT](tasks/TENANTS-MULTI-UNIT.md) | V2 | REVIEW | Tenant Relations: one person, several units - a card's extra units in the same building, messages once per person, payments per unit (the 2.70 train) | TENANTS-CORE-2690 |
 | [WISKEY-REFUSAL-HE](tasks/WISKEY-REFUSAL-HE.md) | V1 | REVIEW | A WisKey refusal code is never shown raw: a Hebrew and English catalogue of the known codes, a general sentence for an unknown one, the code in a folded 'Technical details' block (the 2.70 train) | — |
-| [RELEASE-2700-TRAIN](tasks/RELEASE-2700-TRAIN.md) | V1 | IN_PROGRESS | RELEASE-2700-TRAIN - 2.70.0 (2.69.0 plus TENANTS-MULTI-UNIT, FLAKES-2700, WISKEY-REFUSAL-HE and AKUVOX-MEDIA-NOMEDIA-2700) | — |
+| [RELEASE-2700-TRAIN](tasks/RELEASE-2700-TRAIN.md) | V1 | DONE | RELEASE-2700-TRAIN - 2.70.0 (2.69.0 plus TENANTS-MULTI-UNIT, FLAKES-2700, WISKEY-REFUSAL-HE and AKUVOX-MEDIA-NOMEDIA-2700) | — |
 | [ACCESS-CENTER-UNAVAILABLE-TYPE](tasks/ACCESS-CENTER-UNAVAILABLE-TYPE.md) | V1 | BACKLOG | The entry center's frontend type IntercomCameraAccess lists 'unavailable', which the backend answers since AKUVOX-MEDIA-NOMEDIA-2700 | AKUVOX-MEDIA-NOMEDIA-2700 |
 | [WISKEY-SNAPSHOT-ONLY-RTSP](tasks/WISKEY-SNAPSHOT-ONLY-RTSP.md) | V1 | BACKLOG | Still-only door stations (R29S): live video only once WisKey publishes an RTSP route for them; until then snapshot-only with the home-system camera as the fallback | AKUVOX-MEDIA-NOMEDIA-2700 |
