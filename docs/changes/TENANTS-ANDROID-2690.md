@@ -325,14 +325,14 @@ disk; kept for later runs (`mobile/android-shell/README.md`, `docs/operations/RE
 `app-resident-debug.apk` from Gradle run 2 (6,021,329 bytes; the code of commit `42443e9b4`). The fake gate ran on the PC at
 127.0.0.1 with the gate's exact headers (the CSP read at start from `services/tickets/public_http.py`, `X-Frame-Options: DENY`,
 `no-referrer`, `nosniff`); the emulator reached it through `adb reverse` - the debug build allows plain http only to 127.0.0.1, and
-step 0 checks that the emulator's own address of the PC, 10.0.2.2, is refused. One extra page under the gate prefix, `/home/raw`,
+step 0 checks that the emulator's own alias of the PC (its fixed host-loopback alias) is refused. One extra page under the gate prefix, `/home/raw`,
 had **no CSP on purpose**, to test the app's own request rule without the CSP in front of it. "Another place" was a second port
 that logged every request reaching it. The emulator, the fake gate and the adb server it started were stopped at the end; no
 emulator process was left.
 
 | Check | Result |
 |---|---|
-| 0. Hand-off with `http://10.0.2.2:18781/home` | **passed**: no dialog, the "building's link is missing" panel, 0 requests |
+| 0. Hand-off with `http://<emulator host alias>:18781/home` | **passed**: no dialog, the "building's link is missing" panel, 0 requests |
 | 1. First hand-off (`http://127.0.0.1:18781/home`) | **passed**: dialog "Connect to this site?" - "The app will connect to 127.0.0.1:18781 and show only that site..."; 0 requests to the site before "Connect" |
 | Bridge (page with the gate's CSP) | **passed**: `window.ArxResidentApp` an object, frozen, not replaceable; a forged token answered nothing; `verify` paired (status 200); two `session` calls each 200 with a new session; the fake gate verified both ES256 signatures (P-256) over the rotated credential; the bridge absent in a same-origin child frame |
 | Key generation | **passed on the emulator's terms**: `resident.device.v1` (EC P-256) and `resident.vault.v1` (AES) in the Android Keystore, owned by the app's uid (read from the keystore database as root); both enforced at level SOFTWARE - the emulator has no StrongBox (`pm has-feature` false) and its KeyMint is the software one. Hardware backing is **not** shown by this run |
@@ -369,7 +369,7 @@ screen) plus AndroidX's DUMP-guarded receiver.
 Same AVD (`resident-test-api33`, no screen lock - checked again), same fake gate with the gate's exact CSP, the package of Gradle run 3.
 **A deviation in the driver:** it did not uninstall the app of run 2 first, so the app started bound to `/other` with run 2's
 leftovers still in its WebView folder (the Cache Storage `arxemu` and the service worker for `/home/` - exactly the M2 gap). So step
-0's hand-off to 10.0.2.2 was refused (no dialog) but the app opened its kept site `/other` instead of the "link missing" panel; step
+0's hand-off to the emulator host alias was refused (no dialog) but the app opened its kept site `/other` instead of the "link missing" panel; step
 1 asked "Move to another site?" instead of the first-bind question (the first-bind dialog was seen in run 2; its code did not
 change); and the `/other` page of step 0 recorded the leftovers before any move. That turned step 1 into a real move from a dirty
 state. The summary's `results-b.json` is that step-0 page; the page after the planned move is `results-b-2.json`.
