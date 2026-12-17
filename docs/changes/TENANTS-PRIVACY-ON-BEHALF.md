@@ -6,7 +6,7 @@
 |---|---|
 | Branch | `pilot/TENANTS-PRIVACY-ON-BEHALF-2710`, from `origin/release/2700-all` 27002cb01 |
 | Design | `docs/changes/CR-TENANTS-2690.md` sections 5.7-5.9; `docs/security/TENANTS_RESIDENT_GATE.md` sections 10, 11; `docs/changes/TENANTS-PRIVACY-2690.md` (the privacy row this one extends) |
-| Status | **Built**, red first (tests `db91f60ce`, code `b4ce7f99d`, the evidence spec's fix and the screenshots after it). Every number in "Tests" is from a real run on the PC |
+| Status | **Built**, red first (tests `db91f60ce`, code `b4ce7f99d`, the evidence spec's fix and the screenshots `63dfccfb7`). Every number in "Tests" is from a real run on the PC |
 | Migration | **None** (no new column: the recorder is the existing `asked_by`, the mark is the existing `via`) |
 | Next step | 1. the train merges this branch (no conflict expected outside the files listed in "Merge notes"); 2. the registry lines at the end go into `management/*.json` (this row does not edit them) |
 
@@ -109,6 +109,7 @@ Every number below is from a real run on the PC (`run_heavy`); nothing here is a
   `test_wire_consumption_2450.py` (one pytest run): **96 passed**, exit 0.
 * `test_tenants_privacy_on_behalf_2710.py` + `test_routers_table_2440.py` + `test_tenants_file_2690.py` + `test_tenants_core_2690.py`
   (one pytest run): **86 passed**, exit 0. The new file: **6 of 6** in both runs.
+* `test_tenants_gate_attacks_2690.py` (the gate's route walk; the gate's privacy answers gained `via`): **76 passed**, exit 0.
 * `ruff check` (the four server files and the new test): clean. `scripts/gen_wire_types.py` and `scripts/api_inventory.py` re-made
   (the drift and route-table tests above read them).
 * `tsc --noEmit -p tsconfig.json`: exit 0; `tsc --noEmit -p tsconfig.tests.json`: exit 0; `eslint` (the touched sources): exit 0;
@@ -129,9 +130,8 @@ Every number below is from a real run on the PC (`run_heavy`); nothing here is a
   The impeccable detector (`impeccable detect`) on the three changed UI files: no finding.
 
 **NOT_RUN**: the full backend suite (not allowed on the PC); the test server (reserved for the 2.70 train); `test_tenants_gate_2690.py`
-and `test_tenants_gate_attacks_2690.py` (the gate's `GET` / `POST /api/privacy` answers gained `via` - covered by
-`test_tenants_privacy_2690.py` and the new file, not by a gate-file run); pixel baselines (none exist for these screens, and none were
-uploaded); any real site.
+(no privacy route in it; the gate's `GET` / `POST /api/privacy` answers are covered by `test_tenants_privacy_2690.py`, the new file
+and the gate attacks file); pixel baselines (none exist for these screens, and none were uploaded); any real site.
 
 **Note for the lead (the PC's heavy-job queue)**: one `run_heavy` call of this row passed a multi-line `bash -c` script; `run_heavy.sh`
 reads a slot owner with `cut -d' ' -f1`, which gives one value per line, so the owner check never matched and the call held both slots
