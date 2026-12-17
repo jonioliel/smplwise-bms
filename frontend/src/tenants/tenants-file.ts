@@ -8,6 +8,7 @@ import '../components/sw-icon';
 import '../components/sw-avatar';
 import './residents-card';
 import type { TabItem } from '../components/sw-tabs';
+import type { IconName } from '../components/sw-icon';
 import { ApiError, describeError } from '../api/client';
 import { LongListsController } from '../api/long-lists';
 import { docLang } from '../i18n/core';
@@ -27,6 +28,8 @@ import { tr } from '../i18n/msg/tenants-file';
 const SIDE_PER_PAGE = 6;
 /** The details part on a narrow screen: the card or its history, one at a time (never a scrolling stack). */
 type DetailsView = 'card' | 'history';
+/** RELEASE-2690-TRAIN (UXFIX-A11Y-295): the empty list of each part names its own topical icon, never the neutral tray. */
+const EMPTY_ICON: Record<PartId, IconName> = { details: 'history', inquiries: 'ticket', access: 'door', payments: 'list', messages: 'mail', activity: 'activity' };
 
 /**
  * TENANTS-FILE-2690 `<tenants-file>`: the resident file (`scope` card) and the apartment file (`scope` unit) of Tenant Relations
@@ -460,7 +463,7 @@ export class TenantsFile extends LitElement {
     const body = this.rowsError
       ? html`<sw-state-panel state="error" compact heading=${tr('החלק לא נטען')} hint=${this.rowsError} actionLabel=${tr('לנסות שוב')} @action=${() => void this.loadPart()}></sw-state-panel>`
       : !r || r.part !== this.tab ? nothing
-      : !r.rows.length ? html`<sw-state-panel state="empty" compact quiet heading=${empty} data-file-empty></sw-state-panel>`
+      : !r.rows.length ? html`<sw-state-panel icon=${EMPTY_ICON[this.tab]} state="empty" compact quiet heading=${empty} data-file-empty></sw-state-panel>`
       : r.rows.map((row) => this.rowOf(row));
     return html`<div class="rows" data-file-rows>${body}</div>${this.pager()}`;
   }
@@ -524,7 +527,7 @@ export class TenantsFile extends LitElement {
       <div class="details">
         ${first}
         <div data-dv="history" ?data-on=${this.detailsView === 'history'}><h3>${tr('היסטוריית שינויים')}</h3>
-          ${limited ? html`<sw-state-panel state="empty" compact quiet heading=${tr('היסטוריית השינויים מוצגת להנהלה')} data-file-limited></sw-state-panel>`
+          ${limited ? html`<sw-state-panel icon="lock" state="empty" compact quiet heading=${tr('היסטוריית השינויים מוצגת להנהלה')} data-file-limited></sw-state-panel>`
             : this.list(tr('אין שינויים רשומים'))}</div>
       </div>`;
   }

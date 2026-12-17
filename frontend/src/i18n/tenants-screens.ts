@@ -216,7 +216,7 @@ const he = {
   'h.page.name': 'ריק = הבניין שלי',
   'k.page.show_our_logo': 'הלוגו של SmplWise במסך הראשון',
   'k.page.show_developer_logo': 'הלוגו של היזם במסך הראשון',
-  'h.page.show_developer_logo': 'לוגו החברה מהגדרות › כללי › מראה המערכת',
+  'h.page.show_developer_logo': 'לוגו החברה מהגדרות ‹ כללי ‹ מראה המערכת',
   'k.page.show_site_name': 'שם האתר במסך הראשון',
   'k.phase1b.door': 'פתיחת דלת מהאפליקציה',
   'c.phase1b.door.off': 'כבוי',
